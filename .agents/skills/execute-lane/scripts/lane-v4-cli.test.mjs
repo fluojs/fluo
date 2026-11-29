@@ -731,9 +731,10 @@ const endpoint = args.find(arg => arg.startsWith('repos/'));
 const explicit = args.includes('--repo') ? args[args.indexOf('--repo') + 1]
   : endpoint?.startsWith('repos/fluojs/fluo/') || args.some(arg => arg.includes('repository(owner:"fluojs",name:"fluo")'))
     ? 'github.com/fluojs/fluo' : null;
-if (explicit && explicit !== 'github.com/fluojs/fluo') process.exit(2);
-const state = !explicit && fixtureState.defaultRepo
-  ? { ...fixtureState, ...fixtureState.defaultRepo } : fixtureState;
+const repository = explicit?.toLowerCase();
+const selectedRepo = repository ? fixtureState.repositories?.[repository] : fixtureState.defaultRepo;
+if (repository && repository !== 'github.com/fluojs/fluo' && !selectedRepo) process.exit(2);
+const state = selectedRepo ? { ...fixtureState, ...selectedRepo } : fixtureState;
 const subject = args[0] === 'issue' && args[2] !== '42' ? args[2] : args[0];
 if (state.unavailable || state.fail === subject) process.exit(1);
 if (state.malformed === subject) { process.stdout.write('{}'); process.exit(0); }
@@ -1681,6 +1682,58 @@ test('add-issue: duplicate, invalid flags or unverified issue -> existing lane b
   writeFileSync(ledger, v2);
   f.cli('add-issue', ['--lane', ledger, ...valid], false);
   assert.equal(readFileSync(ledger, 'utf8'), v2);
+});
+
+test('add-issue: first receipt binds a legacy lane -> origin case changes pass but another repository is rejected', (t) => {
+  const f = fixture(t);
+  prepareAddition(f, 43, 44);
+  f.state.repositories = { 'github.com/other/fluo': {
+    issues: { 45: { ...observedAddition(45), url: 'https://github.com/other/fluo/issues/45' } },
+  } };
+  f.update();
+  const legacy = join(f.root, '.omo/lanes-v4/fixture.json');
+  mkdirSync(dirname(legacy), { recursive: true });
+  renameSync(f.lanePath, legacy);
+  const add = (number, ok = true) => f.cli('add-issue',
+    ['--lane', legacy, '--issue', String(number), '--reason', 'Explicitly approved follow-up'], ok);
+  add(43);
+  f.git(f.root, 'remote', 'set-url', 'origin', 'https://github.com/FLUOJS/Fluo.git');
+  add(44);
+  const prior = readFileSync(legacy);
+  f.git(f.root, 'remote', 'set-url', 'origin', 'https://github.com/other/fluo.git');
+
+  const rejected = add(45, false);
+
+  assert.equal(rejected.status, 1);
+  assert.equal(rejected.stderr.split('\n').find(line => line.startsWith('TypeError:')),
+    'TypeError: Lane is bound to GitHub repository fluojs/fluo; cannot add an issue from other/fluo');
+  assert.deepEqual(readFileSync(legacy), prior);
+  const queries = readFileSync(f.ghLog, 'utf8').trim().split('\n').map(line => JSON.parse(line));
+  assert.ok(queries.some(args => args[2] === '45' && args.includes('github.com/other/fluo')));
+});
+
+test('add-issue: malformed prior addition receipt -> reject without changing lane bytes', (t) => {
+  const f = fixture(t);
+  prepareAddition(f, 43, 44);
+  const add = (number, ok = true) => f.cli('add-issue',
+    ['--lane', f.lanePath, '--issue', String(number), '--reason', 'Explicitly approved follow-up'], ok);
+  add(43);
+  const lane = JSON.parse(readFileSync(f.lanePath));
+  const valid = lane.issues['43'].addition;
+  for (const receipt of [null, { ...valid, reason: ' ' },
+    { ...valid, issue: { ...valid.issue, repository: 'not a repository' } },
+    { ...valid, issue: { ...valid.issue, url: 'https://github.com/other/fluo/issues/43' } }]) {
+    lane.issues['43'].addition = receipt;
+    const prior = Buffer.from(JSON.stringify(lane));
+    writeFileSync(f.lanePath, prior);
+
+    const rejected = add(44, false);
+
+    assert.equal(rejected.status, 1);
+    assert.equal(rejected.stderr.split('\n').find(line => line.startsWith('TypeError:')),
+      'TypeError: Issue 43 has an invalid addition receipt');
+    assert.deepEqual(readFileSync(f.lanePath), prior);
+  }
 });
 
 test('added issue: gh default differs from origin -> preflight and cleanup use the admitted repository', (t) => {

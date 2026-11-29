@@ -40,10 +40,12 @@ const githubOrigin = (root) => {
 	return /^(?:https:\/\/github\.com\/|ssh:\/\/git@github\.com\/|git@github\.com:)([a-z0-9-]+\/[a-z0-9_.-]+?)(?:\.git)?\/?$/iu.exec(origin)?.[1];
 };
 
+const repositoryPattern = /^[a-z0-9-]+\/[a-z0-9_.-]+$/iu;
+
 export const addedIssueRepository = (entry) => {
 	if (!Object.hasOwn(entry, "addition")) return undefined;
 	const repository = entry.addition?.issue?.repository;
-	if (typeof repository !== "string" || !/^[a-z0-9-]+\/[a-z0-9_.-]+$/iu.test(repository)) {
+	if (typeof repository !== "string" || !repositoryPattern.test(repository)) {
 		throw new TypeError(`Issue ${entry.issue} has no valid admission repository`);
 	}
 	return repository;
@@ -61,6 +63,27 @@ export const matchesRootRepository = (root, repository) => {
 export const githubObjectUrlMatches = (observed, repository, kind, number) =>
 	observed?.number === number && typeof observed.url === "string"
 	&& observed.url.toLowerCase() === `https://github.com/${repository}/${kind}/${number}`.toLowerCase();
+
+export const assertAdditionRepository = (issues, repository) => {
+	for (const [key, entry] of Object.entries(issues)) {
+		if (!Object.hasOwn(entry, "addition")) continue;
+		const receipt = entry.addition;
+		const observed = receipt?.issue;
+		const prior = observed?.repository;
+		const timestamp = typeof receipt?.observed_at === "string" ? Date.parse(receipt.observed_at) : NaN;
+		if (typeof prior !== "string" || !repositoryPattern.test(prior)
+			|| !Number.isSafeInteger(entry.issue) || entry.issue < 1 || String(entry.issue) !== key
+			|| !githubObjectUrlMatches(observed, prior, "issues", entry.issue) || observed.state !== "OPEN"
+			|| typeof observed.sha256 !== "string" || !/^[a-f0-9]{64}$/u.test(observed.sha256)
+			|| typeof receipt.reason !== "string" || !receipt.reason.trim()
+			|| !Number.isFinite(timestamp) || receipt.observed_at !== new Date(timestamp).toISOString()) {
+			throw new TypeError(`Issue ${key} has an invalid addition receipt`);
+		}
+		if (prior.toLowerCase() !== repository.toLowerCase()) {
+			throw new TypeError(`Lane is bound to GitHub repository ${prior}; cannot add an issue from ${repository}`);
+		}
+	}
+};
 
 export const githubApiArgs = (repository, flags, path) => [
 	"api", ...(repository ? ["--hostname", "github.com"] : []),

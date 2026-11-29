@@ -64,6 +64,13 @@ GitHub lookup. A closed or missing issue, PR, mismatched identity, failed
 observation or duplicate membership rejects the request without changing lane
 state. Do not create an issue, edit the v2 source, or rerun `init`.
 
+For legacy v4 state with no stored repository identity, the first successful
+`add-issue` binds subsequent admissions to the repository in its receipt.
+Every later addition must match all existing addition receipts
+case-insensitively. Changing the checkout's `origin` does not rebind the lane.
+A conflicting repository or malformed prior receipt rejects the addition
+under the same write lock without changing the execution file.
+
 One atomic write adds the member and its `addition` receipt (reason,
 observation time, repository, issue number, URL, observed state, and title/body
 digest). Existing entries, dependencies, and planning evidence remain intact.
