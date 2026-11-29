@@ -1,5 +1,11 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Inject, Module } from '@fluojs/core';
 import { FluoFactory, defineModule } from '@fluojs/runtime';
+import { createClient } from '@libsql/client';
+import { drizzle } from 'drizzle-orm/libsql';
+import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import { describe, expect, it, vi } from 'vitest';
 import type { DrizzleDatabaseFacade, DrizzleHandleProvider } from './index.js';
 import {
@@ -1732,6 +1738,74 @@ describe('@fluojs/drizzle', () => {
       expect(events).toEqual(['root:query', 'transaction:start', 'tx:query', 'transaction:end']);
     } finally {
       await app.close();
+    }
+  });
+
+  it('forwards injected libSQL queries to the active transaction without falling back for root-only batch', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'fluo-drizzle-facade-'));
+    const client = createClient({ url: `file:${join(directory, 'database.sqlite')}` });
+
+    try {
+      await client.execute('CREATE TABLE entries (id INTEGER PRIMARY KEY, name TEXT NOT NULL)');
+      const entries = sqliteTable('entries', {
+        id: integer().primaryKey(),
+        name: text().notNull(),
+      });
+      const database = drizzle(client);
+      const namedDatabase = drizzle(client);
+      type Root = typeof database;
+      type NativeTransaction = Parameters<Parameters<Root['transaction']>[0]>[0];
+      type NativeOptions = Parameters<Root['transaction']>[1];
+
+      @Inject(DrizzleDatabase, DRIZZLE_DATABASE, getDrizzleDatabaseToken('reporting'))
+      class Consumer {
+        constructor(
+          readonly facade: DrizzleDatabaseFacade<Root, NativeTransaction, NativeOptions>,
+          readonly raw: Root,
+          readonly namedRaw: Root,
+        ) {}
+      }
+
+      class AppModule {}
+      defineModule(AppModule, {
+        imports: [
+          DrizzleModule.forRoot<Root, NativeTransaction, NativeOptions>({ database, strictTransactions: true }),
+          DrizzleModule.forRoot<Root, NativeTransaction, NativeOptions>({ database: namedDatabase, name: 'reporting' }),
+        ],
+        providers: [Consumer],
+      });
+
+      const app = await FluoFactory.create(AppModule);
+      try {
+        const { facade, raw, namedRaw } = await app.container.resolve(Consumer);
+        const baseline = { id: 1, name: 'committed' };
+        const pending = { id: 2, name: 'rolled back' };
+        const rollback = new Error('roll back the facade write');
+        await raw.insert(entries).values(baseline);
+
+        expect(raw).toBe(database);
+        expect(namedRaw).toBe(namedDatabase);
+        expect(facade.current()).toBe(raw);
+        expect(typeof Reflect.get(facade, 'batch')).toBe('function');
+        expect(await facade.select().from(entries)).toEqual([baseline]);
+        expect(await raw.batch([raw.select().from(entries)])).toEqual([[baseline]]);
+
+        await expect(facade.transaction(async () => {
+          await facade.insert(entries).values(pending);
+
+          expect(facade.current()).not.toBe(raw);
+          expect(await facade.select().from(entries).orderBy(entries.id)).toEqual([baseline, pending]);
+          expect(Reflect.get(facade, 'batch')).toBeUndefined();
+          throw rollback;
+        })).rejects.toBe(rollback);
+
+        expect(await facade.select().from(entries)).toEqual([baseline]);
+      } finally {
+        await app.close();
+      }
+    } finally {
+      client.close();
+      rmSync(directory, { force: true, recursive: true });
     }
   });
 

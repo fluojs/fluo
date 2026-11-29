@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { accessSync, constants, existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { accessSync, constants, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { basename, delimiter, dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,7 +13,8 @@ import { assertIssueImplementIdentity, assertIssueImplementInput, assertIssueImp
 import { dispatchFor, DispatchPreparationError, readRegisteredAgents, reviewerTargets, validateDispatchTarget } from './dispatch-targets.mjs';
 import { observeReviewRetention } from './lane-v4-cli.mjs';
 import { retentionFreshAxes } from '../../review-head/scripts/contracts.mjs';
-import { reportPath, reporterPath, validateVitestProof, vitestBodyPreload } from './fix-back-vitest-reporter.mjs';
+import { reportPath, reporterHash, reporterPath, validateVitestProof, vitestBodyPreload, vitestBodyRunner,
+  vitestBodyRunnerHash } from './fix-back-vitest-reporter.mjs';
 import { biomeRunner, captureBiomeDiagnostic } from './fix-back-biome.mjs';
 
 export class WorkflowPreparationError extends TypeError {
@@ -230,7 +231,7 @@ function changesPath(source, simpleCommand = false) {
 }
 
 // Read only the supported leading PATH assignment, never evaluate shell code.
-function commandPath(command) {
+function commandPath(command, exactRemainder) {
   const assignment = /^\s*(export[ \t]+)?PATH=/u.exec(command);
   const unsupported = () => {
     throw new WorkflowPreparationError(`implement preparation: unsupported command PATH: ${command}`);
@@ -273,7 +274,8 @@ function commandPath(command) {
   const remainder = command.slice(offset);
   const next = assignment[1] ? /^[ \t]*;[ \t]*(\S[\s\S]*)$/u.exec(remainder)
     : /^[ \t]+([^;&|][\s\S]*)$/u.exec(remainder);
-  if (!next || changesPath(next[1], !assignment[1])) unsupported();
+  if (!next || (exactRemainder !== undefined && next[1] !== exactRemainder)
+    || changesPath(next[1], !assignment[1])) unsupported();
   return value.split(delimiter);
 }
 
@@ -735,10 +737,14 @@ const checkoutFile = (checkout, path, label) => {
     throw new WorkflowPreparationError(`${label}: missing output: ${error.message}`);
   }
 };
-const runEvidenceCommand = (checkout, argv, { runner, executable }) => {
+const runEvidenceCommand = (checkout, argv, { runner, executable, existingOutput }) => {
   const started = performance.now();
   // node:test's context must not leak into an independent runner.
-  const { NODE_TEST_CONTEXT: _context, ...environment } = process.env;
+  const { NODE_TEST_CONTEXT: _context, FLUO_EXISTING_VITEST_OUTPUT: _output, ...inherited } = process.env;
+  const environment = existingOutput === undefined ? inherited : {
+    CI: 'true', TZ: 'UTC', LANG: 'C', PATH: `${dirname(executable)}${delimiter}/usr/bin${delimiter}/bin`,
+    FLUO_EXISTING_VITEST_OUTPUT: existingOutput,
+  };
   const runID = runner === 'vitest' ? randomBytes(32).toString('hex') : null;
   if (runID !== null) {
     // Never inherit caller preloads. Forks receive only the collector's body observer.
@@ -758,10 +764,10 @@ const requireVitestRun = (report, runID, label) => {
   catch (error) { throw new WorkflowPreparationError(`${label}: invalid reporter completion: ${error.message}`); }
   requireInput(digest(runID) && observed === runID, `${label}: reporter completion belongs to a different run`);
 };
-const vitestCompletion = (checkout, result, runID, label) => {
+const vitestCompletion = (checkout, result, runID, label, path = reportPath) => {
   const completion = result.output[3];
   requireInput(Buffer.isBuffer(completion) && completion.length > 0, `${label}: missing private reporter completion`);
-  const report = checkoutFile(checkout, reportPath, label);
+  const report = checkoutFile(checkout, path, label);
   requireInput(report.equals(completion), `${label}: reporter output differs from private completion`);
   requireVitestRun(report, runID, label);
   return { report, completion };
@@ -770,6 +776,294 @@ const artifactWriter = (root) => (path, bytes) => {
   writeFileSync(resolve(root, path), bytes, { flag: 'wx' });
   return { path, bytes: bytes.length, sha256: sha256(bytes) };
 };
+
+const existingStage = 'fix-back-existing-vitest';
+const existingEvidenceScope = Object.freeze({
+  dependencies: 'shared-preparer-node-modules',
+  proves: 'unchanged-selected-assertions-only',
+  certifies_target_installed_dependencies: false,
+  compares_target_installed_dependency_graphs: false,
+});
+const frozenInstallArgv = ['pnpm', 'install', '--frozen-lockfile'];
+const frozenInstallCommand = frozenInstallArgv.join(' ');
+function matchesFrozenInstall(command) {
+  if (command === frozenInstallCommand) return true;
+  if (!command.startsWith('PATH=')) return false;
+  try {
+    commandPath(command, frozenInstallCommand);
+    return true;
+  } catch (error) {
+    if (!(error instanceof WorkflowPreparationError)) throw error;
+    return false;
+  }
+}
+const existingVersions = ['4.1.11', '4.1.12'];
+const existingConfig = 'vitest.config.ts';
+const existingEntrypoint = 'node_modules/vitest/vitest.mjs';
+const existingLabel = 'existing tooling Vitest';
+const bytesReference = (path, bytes) => ({ path, bytes: bytes.length, sha256: sha256(bytes) });
+const inside = (root, path) => path === root || pathSafe(relative(root, path));
+const canonicalGit = (root, ...args) => {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
+  try {
+    return execFileSync('git', ['--no-replace-objects', ...args], {
+      cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024,
+    });
+  } catch (error) {
+    throw new WorkflowPreparationError(`${existingLabel}: git ${args.join(' ')}: ${error.stderr?.toString() ?? error.message}`);
+  }
+};
+const canonicalText = (root, ...args) => canonicalGit(root, ...args).toString().trim();
+const nulPaths = (bytes) => bytes.toString().split('\0').filter(Boolean);
+
+function existingToolchain(version) {
+  const modules = realpathSync(fileURLToPath(new URL('../../../../node_modules', import.meta.url)));
+  const entrypoint = realpathSync(resolve(modules, 'vitest/vitest.mjs'));
+  const runtime = createRequire(entrypoint);
+  const manifest = JSON.parse(readFileSync(resolve(dirname(entrypoint), 'package.json')));
+  const runner = realpathSync(vitestBodyRunner());
+  const body = sha256(readFileSync(runner));
+  requireInput(manifest.name === 'vitest' && manifest.version === version && body === vitestBodyRunnerHash
+    && runner === realpathSync(resolve(dirname(runtime.resolve('@vitest/runner')), 'chunk-artifact.js')),
+  `${existingLabel}: requires approved Vitest ${version} and audited runner body`);
+  const packageFiles = (root, path = '') => readdirSync(resolve(root, path), { withFileTypes: true })
+    .sort((left, right) => left.name < right.name ? -1 : Number(left.name > right.name))
+    .flatMap((entry) => {
+      const name = path ? `${path}/${entry.name}` : entry.name;
+      requireInput(entry.isFile() || entry.isDirectory(), `${existingLabel}: non-regular toolchain file ${name}`);
+      return entry.isDirectory() ? packageFiles(root, name) : [[name, sha256(readFileSync(resolve(root, name)))]];
+    });
+  const executable = realpathSync(process.execPath);
+  return { modules, entrypoint, executable, node_version: process.version, node_sha256: sha256(readFileSync(executable)),
+    version: manifest.version, vitest_sha256: contractDigest(packageFiles(dirname(entrypoint))),
+    runner_sha256: contractDigest(packageFiles(dirname(dirname(runner)))), body_sha256: body,
+    vite_sha256: contractDigest(packageFiles(dirname(runtime.resolve('vite/package.json')))), reporter_sha256: reporterHash() };
+}
+
+function existingComparison(input) {
+  requireInput([input.root, input.checkout, input.previous_checkout, input.accepted_contract_path]
+    .every((path) => typeof path === 'string' && isAbsolute(path)), `${existingLabel}: invalid absolute paths`);
+  validatePreflight(input.contract);
+  const { previous_head_sha: previous, head_sha: head } = input.implementation ?? {};
+  requireInput(input.issue === input.contract.issue && input.implementation?.mode === 'fix-back'
+    && commit(previous) && commit(head), `${existingLabel}: wrong issue/mode/head`);
+  requireInput(existingVersions.includes(input.vitest_version), `${existingLabel}: unsupported explicit Vitest version`);
+  const root = realpathSync(input.root);
+  const oldCheckout = realpathSync(input.previous_checkout);
+  const checkout = realpathSync(input.checkout);
+  requireInput(new Set([root, oldCheckout, checkout]).size === 3,
+    `${existingLabel}: requires two separate exact-head checkouts`);
+  const previousTree = implementationBinding(root, input.implementation, head, input.contract);
+  canonicalGit(root, 'merge-base', '--is-ancestor', input.contract.base_sha, previous);
+  canonicalGit(root, 'merge-base', '--is-ancestor', previous, head);
+  const tree = canonicalText(root, 'rev-parse', `${head}^{tree}`);
+  requireInput(canonicalText(root, 'rev-parse', `${previous}^{commit}`, `${previous}^{tree}`, `${head}^{commit}`)
+    === `${previous}\n${previousTree}\n${head}` && previousTree !== tree,
+  `${existingLabel}: invalid commits/trees`);
+  const repo = (path) => realpathSync(resolve(path, canonicalText(path, 'rev-parse', '--git-common-dir')));
+  const selected = input.selections;
+  requireInput(Array.isArray(selected) && selected.length >= 1 && selected.length <= 4,
+    `${existingLabel}: expected one to four selections`);
+  for (const failure of selected) {
+    exact(failure, ['file', 'line', 'test'], `${existingLabel} selection`);
+    requireInput(pathSafe(failure.file) && /^tooling\/[A-Za-z0-9_./-]+\.test\.ts$/u.test(failure.file)
+      && Number.isSafeInteger(failure.line) && failure.line > 0 && typeof failure.test === 'string'
+      && failure.test.length <= 400 && failure.test.trim() === failure.test && failure.test.length > 0
+      && !/[\x00-\x1f\x7f\u2028\u2029]/u.test(failure.test), `${existingLabel}: invalid selector`);
+  }
+  requireInput(new Set(selected.map(({file, test}) => `${file}\0${test}`)).size === selected.length,
+    `${existingLabel}: duplicate test selection`);
+  const testFiles = [...new Set(selected.map(({ file }) => file))].sort();
+  const configPaths = [existingConfig, '.env', '.env.local', '.env.test', '.env.test.local',
+    'tsconfig.json', 'tsconfig.base.json', 'tsconfig.tools.json', 'tooling/ci/local-verification-manifest.json',
+    'tooling/babel/babel.config.cjs', 'tooling/vitest/src', 'tooling/vite/src', 'packages/vite/src'];
+  const inventory = (commitSha) => nulPaths(canonicalGit(root, '--literal-pathspecs', 'ls-tree', '-r',
+    '--name-only', '-z', commitSha, '--', ...configPaths)).filter((file) => !/\.(?:test|spec)\.[cm]?[jt]sx?$/u.test(file));
+  const configs = inventory(previous);
+  requireInput(configs.includes(existingConfig) && isDeepStrictEqual(configs, inventory(head)),
+    `${existingLabel}: changed or missing runner config inventory`);
+  const fileBinding = (worktree, commitSha, path) => {
+    requireInput(pathSafe(path), `${existingLabel}: non-local config or setup file`);
+    const entry = /^100(?:644|755) blob ([a-f0-9]{40})\t/u.exec(canonicalText(root, '--literal-pathspecs',
+      'ls-tree', commitSha, '--', path));
+    requireInput(entry, `${existingLabel}: expected regular tracked file ${path}`);
+    const bytes = checkoutFile(worktree, path, existingLabel);
+    requireInput(bytes.equals(canonicalGit(root, 'cat-file', 'blob', entry[1])),
+      `${existingLabel}: ${path} differs from committed bytes`);
+    return { blob_sha: entry[1], ...bytesReference(path, bytes) };
+  };
+  const binding = (worktree, commitSha, treeSha, runner, setupFiles) => {
+    requireInput(canonicalText(worktree, 'rev-parse', '--show-toplevel') === worktree && repo(worktree) === repo(root)
+      && canonicalText(worktree, 'rev-parse', 'HEAD', 'HEAD^{tree}') === `${commitSha}\n${treeSha}`
+      && canonicalGit(worktree, 'status', '--porcelain=v1', '--untracked-files=all', '--ignore-submodules=none').length === 0
+      && nulPaths(canonicalGit(worktree, 'ls-files', '-v', '-z')).every((path) => path.startsWith('H '))
+      && nulPaths(canonicalGit(worktree, 'ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '-z'))
+        .every((path) => path === 'node_modules' || path === 'node_modules/'),
+    `${existingLabel}: wrong head, dirty checkout or hidden/untracked inputs`);
+    requireInput(realpathSync(resolve(worktree, 'node_modules')) === runner.modules
+      && realpathSync(resolve(worktree, existingEntrypoint)) === runner.entrypoint,
+    `${existingLabel}: checkout must use the same approved installed runner`);
+    return { head_sha: commitSha, tree_sha: treeSha, checkout: worktree,
+      tests: testFiles.map((path) => fileBinding(worktree, commitSha, path)),
+      config: configs.map((path) => fileBinding(worktree, commitSha, path)),
+      setup: setupFiles.map((path) => fileBinding(worktree, commitSha, path)) };
+  };
+  const observe = (setupFiles = []) => {
+    requireInput(isDeepStrictEqual(JSON.parse(readFileSync(input.accepted_contract_path)), input.contract),
+      `${existingLabel}: stale accepted contract`);
+    const runner = existingToolchain(input.vitest_version);
+    const red = binding(oldCheckout, previous, previousTree, runner, setupFiles);
+    const green = binding(checkout, head, tree, runner, setupFiles);
+    requireInput(isDeepStrictEqual(red.tests, green.tests), `${existingLabel}: selected committed test bytes changed`);
+    requireInput(isDeepStrictEqual(red.config, green.config) && isDeepStrictEqual(red.setup, green.setup),
+      `${existingLabel}: runner config or setup bytes changed`);
+    return { runner, red, green };
+  };
+  return { observe, selected, root, checkout, oldCheckout, previous, previousTree, head, tree };
+}
+
+function existingRun(comparison, artifactRoot, issue, contract) {
+  const { observe, selected, previous, previousTree, head, tree } = comparison;
+  const before = observe();
+  const store = (path, bytes) => {
+    writeFileSync(resolve(artifactRoot, path), bytes, { flag: 'wx', mode: 0o444 });
+    return bytesReference(path, bytes);
+  };
+  const pairs = selected.map((failure, index) => {
+    // Vitest's reporter joins the name chain with " > "; its name filter joins it with spaces.
+    const pattern = `^${failure.test.replaceAll(' > ', ' ').replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}$`;
+    const argv = [before.runner.executable, existingEntrypoint, 'run', '--project=tooling',
+      `--config=${existingConfig}`, '--configLoader=bundle', failure.file, `--testNamePattern=${pattern}`,
+      `--reporter=${fileURLToPath(reporterPath)}`, `--outputFile=${reportPath}`, '--maxWorkers=1',
+      '--no-file-parallelism', '--no-cache', '--no-color'];
+    const command = ['node', ...argv.slice(1)].map((arg) => /^[\w./=:-]+$/u.test(arg)
+      ? arg : `'${arg.replaceAll("'", "'\\''")}'`).join(' ');
+    const run = (phase, state, exit) => {
+      const stem = `${index}-${phase}`;
+      const resultsPath = `${stem}.report.json`;
+      requireInput(isDeepStrictEqual(before, observe()), `${existingLabel}: observation changed before capture`);
+      const { result, runID, duration } = runEvidenceCommand(before[phase].checkout, argv, {
+        runner: 'vitest', executable: before.runner.executable, existingOutput: resolve(artifactRoot, resultsPath),
+      });
+      const stdout = store(`${stem}.stdout`, result.stdout ?? Buffer.alloc(0));
+      const stderr = store(`${stem}.stderr`, result.stderr ?? Buffer.alloc(0));
+      requireInput(!result.error && result.status === exit && result.signal === null,
+        `${existingLabel} ${stem}: unexpected exit=${result.status}, signal=${result.signal}: ${result.error?.message ?? ''}`);
+      const { report, completion } = vitestCompletion(artifactRoot, result, runID, `${existingLabel} ${stem}`, resultsPath);
+      const parsed = vitestProof(report, failure, state);
+      requireInput(parsed.settings?.testNamePattern === new RegExp(pattern, 'u').source && Array.isArray(parsed.settings.setupFiles),
+        `${existingLabel}: runner did not use the exact selector and tooling settings`);
+      const observed = observe(parsed.settings.setupFiles);
+      const withoutSetup = ({ setup: _setup, ...binding }) => ({ ...binding, setup: [] });
+      requireInput(isDeepStrictEqual(before, { runner: observed.runner,
+        red: withoutSetup(observed.red), green: withoutSetup(observed.green) }),
+      `${existingLabel}: observation changed during capture`);
+      return { run_id: runID, exit_code: result.status, signal: result.signal, duration_ms: duration, stdout, stderr,
+        test_results: bytesReference(resultsPath, report), completion: store(`${stem}.fd3`, completion),
+        settings: parsed.settings, setup: observed[phase].setup };
+    };
+    const red = run('red', 'failed', 1);
+    const green = run('green', 'passed', 0);
+    requireInput(isDeepStrictEqual(red.settings, green.settings) && isDeepStrictEqual(red.setup, green.setup),
+      `${existingLabel}: RED and GREEN used different runner settings`);
+    return { failure, command, argv, red, green };
+  });
+  const receipt = { version: 1, complete: true, producer: 'lead', kind: existingStage, issue,
+    evidence_scope: existingEvidenceScope,
+    contract_sha256: contract.sha256, previous_head_sha: previous, previous_tree_sha: previousTree, head_sha: head, tree_sha: tree,
+    runner: before.runner, previous_checkout: before.red.checkout, checkout: before.green.checkout,
+    config: before.red.config, tests: before.red.tests, pairs };
+  const reference = store('receipt.json', Buffer.from(`${JSON.stringify(receipt, null, 2)}\n`));
+  return { reference, receipt };
+}
+
+function captureExistingVitest(input) {
+  exact(input, ['version', 'stage', 'root', 'checkout', 'previous_checkout', 'artifact_root', 'accepted_contract_path',
+    'issue', 'contract', 'implementation', 'vitest_version', 'selections'], existingLabel);
+  requireInput(input.version === 1 && input.stage === existingStage && typeof input.artifact_root === 'string'
+    && isAbsolute(input.artifact_root), `${existingLabel}: invalid stage/artifact root`);
+  const comparison = existingComparison(input);
+  const artifactRoot = resolve(realpathSync(dirname(input.artifact_root)), basename(input.artifact_root));
+  requireInput(!inside(comparison.checkout, artifactRoot) && !inside(comparison.oldCheckout, artifactRoot),
+    `${existingLabel}: artifacts must be outside execution checkouts`);
+  mkdirSync(artifactRoot);
+  const { reference } = existingRun(comparison, artifactRoot, input.issue, input.contract);
+  return { status: 'captured', kind: existingStage, proof: reference };
+}
+
+function observeFrozenInstallCheckout(comparison, install, sharedModules) {
+  const cwd = install.cwd;
+  requireInput(typeof cwd === 'string' && isAbsolute(cwd) && realpathSync(cwd) === cwd
+    && ![comparison.root, comparison.checkout, comparison.oldCheckout].includes(cwd)
+    && canonicalText(cwd, 'rev-parse', '--show-toplevel') === cwd
+    && realpathSync(resolve(cwd, canonicalText(cwd, 'rev-parse', '--git-common-dir')))
+      === realpathSync(resolve(comparison.root, canonicalText(comparison.root, 'rev-parse', '--git-common-dir')))
+    && canonicalText(cwd, 'rev-parse', 'HEAD', 'HEAD^{tree}') === `${comparison.head}\n${comparison.tree}`
+    && canonicalText(cwd, 'status', '--porcelain=v1', '--untracked-files=all', '--ignore-submodules=none') === ''
+    && nulPaths(canonicalGit(cwd, 'ls-files', '-v', '-z')).every((path) => path.startsWith('H '))
+    && resolve(cwd, 'node_modules') !== sharedModules
+    && lstatSync(resolve(cwd, 'node_modules')).isDirectory(),
+  `${existingLabel}: frozen install must use a separate clean current-head checkout with its own node_modules`);
+}
+
+function admitExistingVitest(input, reference, readEvidence, frozenInstall) {
+  const receipt = JSON.parse(readEvidence(reference, existingLabel));
+  const directory = dirname(reference.path);
+  requireInput(directory !== '.' && basename(reference.path) === 'receipt.json' && Array.isArray(receipt?.pairs),
+    `${existingLabel}: missing comparison subdirectory or receipt`);
+  const comparison = existingComparison({ ...input, previous_checkout: receipt.previous_checkout,
+    vitest_version: receipt.runner?.version, selections: receipt.pairs.map((pair) => pair.failure) });
+  const artifactRoot = realpathSync(input.artifact_root);
+  requireInput(!inside(comparison.checkout, artifactRoot) && !inside(comparison.oldCheckout, artifactRoot),
+    `${existingLabel}: artifacts must be outside execution checkouts`);
+  const before = comparison.observe();
+  requireInput(receipt.version === 1 && receipt.complete === true && receipt.producer === 'lead'
+    && receipt.kind === existingStage && receipt.issue === input.issue && receipt.contract_sha256 === input.contract.sha256
+    && receipt.previous_head_sha === before.red.head_sha && receipt.previous_tree_sha === before.red.tree_sha
+    && receipt.head_sha === before.green.head_sha && receipt.tree_sha === before.green.tree_sha
+    && receipt.checkout === before.green.checkout && receipt.previous_checkout === before.red.checkout
+    && isDeepStrictEqual(receipt.evidence_scope, existingEvidenceScope)
+    && isDeepStrictEqual(receipt.runner, before.runner)
+    && isDeepStrictEqual(receipt.config, before.red.config) && isDeepStrictEqual(receipt.tests, before.red.tests),
+  `${existingLabel}: stale receipt issue/contract/head/tree/checkout or runner`);
+  const inspect = (proof, prefix, read) => {
+    const runs = new Set();
+    return { ...proof, pairs: proof.pairs.map((pair, index) => {
+      const inspectRun = (phase, state, exit) => {
+        const run = pair[phase];
+        const readFile = (key, suffix) => {
+          const path = `${index}-${phase}.${suffix}`;
+          requireInput(run[key]?.path === path, `${existingLabel}: rebound ${key} artifact`);
+          return read({ ...run[key], path: `${prefix}/${path}` }, `${existingLabel} ${key}`);
+        };
+        readFile('stdout', 'stdout');
+        readFile('stderr', 'stderr');
+        const results = readFile('test_results', 'report.json');
+        requireInput(readFile('completion', 'fd3').equals(results) && !runs.has(run.run_id)
+          && run.exit_code === exit && run.signal === null && Number.isFinite(run.duration_ms) && run.duration_ms >= 0,
+        `${existingLabel}: inconsistent runner completion`);
+        requireVitestRun(results, run.run_id, existingLabel);
+        runs.add(run.run_id);
+        const { run_id: _id, ...report } = vitestProof(results, pair.failure, state);
+        const { run_id: _run, duration_ms: _duration, test_results: _result, completion: _completion, ...stable } = run;
+        return { ...stable, report };
+      };
+      return { ...pair, red: inspectRun('red', 'failed', 1), green: inspectRun('green', 'passed', 0) };
+    }) };
+  };
+  observeFrozenInstallCheckout(comparison, frozenInstall, before.runner.modules);
+  const captured = inspect(receipt, directory, readEvidence);
+  const freshRoot = mkdtempSync(resolve(artifactRoot, 'existing-vitest-replay-'));
+  const replay = existingRun(comparison, freshRoot, input.issue, input.contract);
+  const replayDirectory = basename(freshRoot);
+  requireInput(isDeepStrictEqual(captured, inspect(replay.receipt, replayDirectory,
+    (ref, label) => readPreparationArtifact(artifactRoot, ref, label))),
+  `${existingLabel}: stale or altered receipt differs from fresh replay`);
+  observeFrozenInstallCheckout(comparison, frozenInstall, before.runner.modules);
+  return { reference, receipt, frozen_install: frozenInstall,
+    replay: { reference: { ...replay.reference, path: `${replayDirectory}/${replay.reference.path}` },
+    receipt: replay.receipt } };
+}
 
 // This lead preparation mode is separate from issue-implement/reviewer authority.
 const captureFixBackRed = (input) => {
@@ -951,7 +1245,8 @@ const captureFixBackGreen = (input) => {
  */
 export function prepareReviewInput(input) {
   const footprint = authenticatedFootprint(input.root, input.footprint);
-  const { readable_index: suppliedIndex, fix_back_red: redReference, fix_back_biome: biomeRequest, ...preparation } = input;
+  const { readable_index: suppliedIndex, fix_back_red: redReference, fix_back_biome: biomeRequest,
+    fix_back_existing_vitest: existingReference, ...preparation } = input;
   exact(preparation, ['version', 'stage', 'root', 'checkout', 'issue', 'issue_sha256', 'contract',
     'policy', 'base_ref', 'base_head_sha', 'head_sha', 'artifact_root', 'diff',
     'changed_paths', 'required_checks', 'evidence', 'footprint', 'accepted_contract_path', 'observation',
@@ -1000,7 +1295,11 @@ export function prepareReviewInput(input) {
   let redRoot;
   const hasRed = Object.hasOwn(input, 'fix_back_red');
   const hasBiome = Object.hasOwn(input, 'fix_back_biome');
-  requireInput(!hasBiome || !hasRed, 'fix-back: cannot combine Biome and assertion proofs');
+  const hasExisting = Object.hasOwn(input, 'fix_back_existing_vitest');
+  requireInput(Number(hasRed) + Number(hasBiome) + Number(hasExisting) <= 1,
+    'fix-back: cannot combine Biome and assertion proofs');
+  requireInput(!hasExisting || (input.implementation.mode === 'fix-back' && existingReference),
+    'fix-back: existing tooling Vitest proof must be non-null and bound to fix-back');
   if (hasRed) {
     requireInput(input.implementation.mode === 'fix-back', 'RED receipt is only valid for fix-back');
     try { red = JSON.parse(readPreparationArtifact(input.artifact_root, redReference, 'fix-back RED')); }
@@ -1072,8 +1371,18 @@ export function prepareReviewInput(input) {
   'review preparation: missing required focused evidence inventory');
   requireInput(!hasBiome || input.required_checks.includes('pnpm lint'),
     'Biome fix-back: original pnpm lint also requires a passing focused receipt');
+  let frozenInstallCheck;
+  if (hasExisting) {
+    const approvedInstalls = (accepted.validation_requirements ?? [])
+      .filter(({ kind, command }) => kind === 'local' && matchesFrozenInstall(command));
+    requireInput(approvedInstalls.length > 0,
+    `${existingLabel}: accepted preflight must declare the canonical local frozen install command`);
+    frozenInstallCheck = input.required_checks.find((command) => approvedInstalls.some((entry) => entry.command === command));
+    requireInput(frozenInstallCheck !== undefined,
+      `${existingLabel}: missing required frozen install focused receipt`);
+  }
   const tree = text(checkout, 'rev-parse', 'HEAD^{tree}');
-  const releaseMetadata = input.implementation.mode === 'fix-back' && !hasRed && !hasBiome
+  const releaseMetadata = input.implementation.mode === 'fix-back' && !hasRed && !hasBiome && !hasExisting
     ? authenticateFixBackReleaseMetadata(input, baseHead, { previousTree, tree }) : undefined;
   const observedCommands = new Set();
   const indexCommands = [];
@@ -1111,6 +1420,7 @@ export function prepareReviewInput(input) {
     return Object.hasOwn(summary, 'tests') ? { source, summary } : null;
   };
   let capturedGreen;
+  let frozenInstall;
   for (const check of input.evidence) {
     exact(check, ['command', 'receipt'], 'focused evidence');
     requireInput(input.required_checks.includes(check.command) && !observedCommands.has(check.command),
@@ -1134,6 +1444,11 @@ export function prepareReviewInput(input) {
     }
     const stdout = readEvidence(receipt.stdout, 'focused stdout').toString();
     readEvidence(receipt.stderr, 'focused stderr');
+    if (hasExisting && check.command === frozenInstallCheck) {
+      requireInput(isDeepStrictEqual(receipt.argv, frozenInstallArgv),
+        `${existingLabel}: frozen install receipt argv must match the canonical command`);
+      frozenInstall = { command: check.command, receipt: check.receipt, cwd: receipt.cwd };
+    }
     let testResults = null;
     if (red?.test_results && check.command === red.command) {
       const report = greenWitness(receipt, receiptBytes);
@@ -1221,6 +1536,14 @@ export function prepareReviewInput(input) {
       throw new WorkflowPreparationError(`Biome fix-back: ${error.message}`);
     }
   }
+  let existingVitest;
+  if (hasExisting) {
+    try { existingVitest = admitExistingVitest(input, existingReference, readEvidence, frozenInstall); }
+    catch (error) {
+      if (error instanceof WorkflowPreparationError) throw error;
+      throw new WorkflowPreparationError(`${existingLabel}: ${error.message}`);
+    }
+  }
   for (const { reference, label } of authenticated) readPreparationArtifact(input.artifact_root, reference, label);
   if (red) {
     requireInput(observedCommands.has(red.command), 'RED receipt: no matching passing focused command');
@@ -1256,6 +1579,7 @@ export function prepareReviewInput(input) {
     implementation: input.implementation,
     ...(red === undefined ? {} : { fix_back_red: { reference: redReference, receipt: red } }),
     ...(biome === undefined ? {} : { fix_back_biome: biome }),
+    ...(existingVitest === undefined ? {} : { fix_back_existing_vitest: existingVitest }),
     ...(releaseMetadata === undefined ? {} : { fix_back_release_metadata: releaseMetadata }),
     ...(retention === undefined ? {} : { retention, fresh_axes: freshAxes }) };
   return { status: 'prepared', kind: 'review-input', common,
@@ -1435,8 +1759,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
     const [stage, path] = process.argv.slice(2);
     requireInput(['preflight', 'finalize-preflight', 'implement', 'implement-result', 'review', 'review-read', 'fix-back-red',
-      'fix-back-green'].includes(stage) && path && process.argv.length === 4,
-    'Usage: node workflow-preparation.mjs <preflight|finalize-preflight|implement|implement-result|review|review-read|fix-back-red|fix-back-green> <input.json>');
+      'fix-back-green', existingStage].includes(stage) && path && process.argv.length === 4,
+    'Usage: node workflow-preparation.mjs <preflight|finalize-preflight|implement|implement-result|review|review-read|fix-back-red|fix-back-green|fix-back-existing-vitest> <input.json>');
     const input = JSON.parse(readFileSync(path, 'utf8'));
     if (stage === 'preflight') {
       exact(input, ['version', 'stage', 'root', 'footprint'], 'preflight preparation');
@@ -1466,6 +1790,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       case 'implement-result': result = prepareImplementResult(input); break;
       case 'fix-back-red': result = captureFixBackRed(input); break;
       case 'fix-back-green': result = captureFixBackGreen(input); break;
+      case existingStage: result = captureExistingVitest(input); break;
       case 'preflight':
         result = { status: 'prepared', kind: 'preflight-input',
           dispatch: registeredDispatch(input.root, dispatchFor('preflight')),

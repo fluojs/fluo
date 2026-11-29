@@ -151,8 +151,8 @@ token health integrations read for `createPlatformStatusSnapshot()`.
 ### Wrapper and facade: which injection does what
 
 Injecting the `DrizzleDatabase` class gives you the wrapper. Because the
-module binds a facade in front of it, **query properties on the injected
-service forward to `current()`**: `this.db.insert(...)` inside
+module binds a facade in front of it, **direct queries supported by both
+handles forward to `current()`**: `this.db.insert(...)` inside
 `@Transaction` runs on the transaction handle, and outside transactions it runs
 on the root handle. This is why `OrdersRepository` above never touches a `tx`
 variable.
@@ -166,9 +166,13 @@ The wrapper's own methods are always available through the same injection:
 - `afterCommit(callback)` - registers post-commit work.
 - `createPlatformStatusSnapshot()` - lifecycle/capability diagnostics.
 
-If you need the raw driver handle (for a driver-specific API that fluo does not
-wrap), inject `DRIZZLE_DATABASE` instead - it bypasses the wrapper and the
-ambient selection, so queries through it never join a transaction.
+Root-only methods such as libSQL's `batch(...)` are not part of the facade
+type. Move those calls to the root handle injected through `DRIZZLE_DATABASE`
+and run them outside the ambient boundary. The raw handle does not select the
+active transaction or participate in its commit or rollback. If you need
+atomicity, rewrite the work using queries both handles support and call them
+through the facade within the boundary. See the
+[Drizzle README migration example](https://github.com/fluojs/fluo/blob/main/packages/drizzle/README.md#migrating-root-only-calls).
 
 ### Transactions and nesting
 

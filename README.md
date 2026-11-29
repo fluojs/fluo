@@ -128,19 +128,21 @@ The generated app separates these roles into files and includes a repository, he
 
 ## A Modular Ecosystem
 
-Connect the capabilities you need. These are representative packages; the [package chooser](./docs/reference/package-chooser.md) provides the full catalog and selection guidance.
+Find packages by what you want to add to your app. The [package chooser](./docs/reference/package-chooser.md) explains when to use them and how to combine them.
 
-| Category | Packages |
-| :--- | :--- |
-| **Foundations** | [Core](./packages/core/README.md), [DI](./packages/di/README.md), [Runtime](./packages/runtime/README.md), [Config](./packages/config/README.md), [I18n](./packages/i18n/README.md) |
-| **HTTP/API** | [HTTP](./packages/http/README.md), [Validation](./packages/validation/README.md), [Serialization](./packages/serialization/README.md), [OpenAPI](./packages/openapi/README.md), [GraphQL](./packages/graphql/README.md) |
-| **Host adapters** | [Fastify](./packages/platform-fastify/README.md), [Express](./packages/platform-express/README.md), [Node.js](./packages/platform-nodejs/README.md), [Next.js](./packages/platform-nextjs/README.md), [Bun](./packages/platform-bun/README.md), [Workers](./packages/platform-cloudflare-workers/README.md) |
-| **Authentication** | [JWT](./packages/jwt/README.md), [Passport](./packages/passport/README.md) |
-| **Data and caching** | [Prisma](./packages/prisma/README.md), [Drizzle](./packages/drizzle/README.md), [Mongoose](./packages/mongoose/README.md), [Redis](./packages/redis/README.md), [Cache Manager](./packages/cache-manager/README.md) |
-| **Messaging and jobs** | [Microservices](./packages/microservices/README.md), [CQRS](./packages/cqrs/README.md), [Event Bus](./packages/event-bus/README.md), [Queue](./packages/queue/README.md), [Cron](./packages/cron/README.md) |
-| **Realtime and notifications** | [WebSockets](./packages/websockets/README.md), [Socket.IO](./packages/socket.io/README.md), [Notifications](./packages/notifications/README.md), [Email](./packages/email/README.md), [Slack](./packages/slack/README.md), [Discord](./packages/discord/README.md) |
-| **Operations** | [Health (Terminus)](./packages/terminus/README.md), [Metrics](./packages/metrics/README.md), [Throttler](./packages/throttler/README.md) |
-| **React and developer tools** | [React](./packages/react/README.md), [CLI](./packages/cli/README.md), [Testing](./packages/testing/README.md), [Vite](./packages/vite/README.md), [Studio](./packages/studio/README.md) |
+| Package group | What it helps you do | Packages (`@fluojs/` omitted) |
+| :--- | :--- | :--- |
+| **Application foundations** | Define modules, wire dependencies, start and configure apps, and localize content | [`core`](./packages/core/README.md), [`di`](./packages/di/README.md), [`runtime`](./packages/runtime/README.md), [`config`](./packages/config/README.md), [`i18n`](./packages/i18n/README.md) |
+| **HTTP and APIs** | Route requests, validate inputs, shape responses, define and document APIs, and limit request rates | [`http`](./packages/http/README.md), [`validation`](./packages/validation/README.md), [`serialization`](./packages/serialization/README.md), [`openapi`](./packages/openapi/README.md), [`graphql`](./packages/graphql/README.md), [`throttler`](./packages/throttler/README.md) |
+| **Host adapters** | Connect an app to a server or runtime | [`platform-fastify`](./packages/platform-fastify/README.md), [`platform-express`](./packages/platform-express/README.md), [`platform-nodejs`](./packages/platform-nodejs/README.md), [`platform-nextjs`](./packages/platform-nextjs/README.md), [`platform-bun`](./packages/platform-bun/README.md), [`platform-cloudflare-workers`](./packages/platform-cloudflare-workers/README.md) |
+| **Full-stack React** | Render React pages on fluo HTTP routes | [`react`](./packages/react/README.md) |
+| **Authentication and identity** | Model user identity, authenticate HTTP requests, handle tokens, and integrate Passport strategies | [`auth`](./packages/auth/README.md), [`auth-http`](./packages/auth-http/README.md), [`jwt`](./packages/jwt/README.md), [`passport`](./packages/passport/README.md) |
+| **Data, transactions, and caching** | Connect databases, define transaction boundaries, use Redis, and cache data | [`persistence`](./packages/persistence/README.md), [`prisma`](./packages/prisma/README.md), [`drizzle`](./packages/drizzle/README.md), [`mongoose`](./packages/mongoose/README.md), [`redis`](./packages/redis/README.md), [`cache-manager`](./packages/cache-manager/README.md) |
+| **Messaging, events, and background jobs** | Exchange service messages, handle commands and queries, publish events, and queue or schedule jobs | [`microservices`](./packages/microservices/README.md), [`cqrs`](./packages/cqrs/README.md), [`event-bus`](./packages/event-bus/README.md), [`queue`](./packages/queue/README.md), [`cron`](./packages/cron/README.md) |
+| **Realtime communication** | Build WebSocket and Socket.IO gateways | [`websockets`](./packages/websockets/README.md), [`socket.io`](./packages/socket.io/README.md) |
+| **Notifications and delivery channels** | Coordinate notifications and deliver them through email, Slack, or Discord | [`notifications`](./packages/notifications/README.md), [`email`](./packages/email/README.md), [`slack`](./packages/slack/README.md), [`discord`](./packages/discord/README.md) |
+| **Operations and observability** | Check health, collect metrics, and read shared diagnostics data | [`terminus`](./packages/terminus/README.md), [`metrics`](./packages/metrics/README.md), [`diagnostics`](./packages/diagnostics/README.md) |
+| **Development, build, and test tools** | Scaffold, build, test, and inspect apps | [`cli`](./packages/cli/README.md), [`vite`](./packages/vite/README.md), [`testing`](./packages/testing/README.md), [`studio`](./packages/studio/README.md) |
 
 **Runtime support is package-specific.** Having an adapter does not make every package portable to that host. Check host support and driver limitations in the [Canonical Runtime Package Matrix](./docs/reference/package-surface.md), and installation, startup, and shutdown requirements in the owning package README.
 

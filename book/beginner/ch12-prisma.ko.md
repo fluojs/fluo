@@ -186,7 +186,9 @@ export class AppModule {}
 트래픽이 많은 환경에서는 데이터베이스 연결을 효율적으로 관리하는 것이 중요합니다. Prisma는 대부분의 작업을 자동으로 처리하지만, 대규모 애플리케이션에서는 `new PrismaClient(...)`를 만들 때 연결 동작을 세밀하게 조정하고 싶을 수 있습니다. `PrismaModule.forRoot(...)`는 그렇게 구성된 클라이언트를 받아 fluo 안에서 수명 주기만 관리하며, 세부적인 풀·datasource 튜닝 자체는 Prisma Client 구성에 속합니다.
 
 ### Global vs. Scoped Registration
-`AppModule`에서 기본 애플리케이션 전역 Prisma Client를 등록할 때는 여전히 `forRoot`를 사용하며, 하나의 컨테이너에서 여러 Prisma Client가 필요할 때도 동일한 표준 entrypoint에 명시적인 이름을 부여합니다. `PrismaModule.forRoot({ name: 'analytics', client })`로 등록한 뒤 `@Inject(getPrismaServiceToken('analytics'))`로 대응되는 서비스를 주입하세요. 이렇게 하면 하나의 애플리케이션이 기본 트랜잭션 데이터베이스와 보조 분석 웨어하우스를 함께 사용하더라도 토큰 해석이 명시적으로 유지됩니다.
+`AppModule`에 이름 없는 기본 등록을 하나만 두고, 여러 feature가 같은 클라이언트를 쓰면 새로 등록하지 말고 같은 등록 모듈을 공유하세요. 기본 등록을 전역으로 노출해야 한다면 `global: true`를 지정할 수 있지만 이름 있는 등록은 scoped로 유지됩니다. 별도의 분석 데이터베이스에는 `PrismaModule.forRoot({ name: 'analytics', client })`처럼 trim 후 고유한 이름을 주고 `@Inject(getPrismaServiceToken('analytics'))`로 대응되는 서비스를 주입하세요.
+
+한 앱에서 별도 등록 두 개가 같은 식별자를 쓰면 Prisma 팩터리와 연결·해제 호출 전에 부팅이 실패합니다. 독립 앱에서 같은 이름을 쓰는 것은 충돌이 아닙니다. 기존 앱의 업그레이드는 [Prisma 등록 마이그레이션](../../docs/getting-started/migrate-prisma-registration.ko.md#중복-등록-정리)을 참고하세요.
 
 ## 12.6 Using PrismaService
 

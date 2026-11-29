@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, globSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import test from 'node:test';
 import { captureStarterSnapshot, prepareStarterDependencies } from '../../../tooling/cli/starter-lockfile.mjs';
 import * as starterLockfile from '../../../tooling/cli/starter-lockfile.mjs';
@@ -216,4 +217,72 @@ test('pnpm consumes JSON-form YAML lockfiles in frozen mode', (t) => {
 
   // Then
   assert.equal(result.status, 0, result.stdout + result.stderr);
+});
+
+test('Studio patch version bump preserves frozen happy-dom resolution', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'fluo-studio-frozen-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const readManifest = (path) => JSON.parse(readFileSync(path, 'utf8'));
+  const studioPath = 'packages/studio/package.json';
+  const manifests = globSync(['apps/*/package.json', 'examples/*/package.json',
+    'packages/*/package.json', 'tooling/*/package.json'], { cwd: repositoryRoot });
+
+  // Keep the real root settings and peer graph; only dependency-install inputs are needed.
+  for (const path of ['package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml', ...manifests]) {
+    const target = join(root, path);
+    mkdirSync(dirname(target), { recursive: true });
+    copyFileSync(new URL(path, repositoryRoot), target);
+  }
+  const studio = join(root, studioPath);
+  const manifest = readManifest(new URL(studioPath, repositoryRoot));
+  assert.equal(readManifest(studio).version, manifest.version);
+  const [major, minor, patch] = manifest.version.split('.').map(Number);
+  assert.match(manifest.version, /^\d+\.\d+\.\d+$/u);
+  const nextVersion = `${major}.${minor}.${patch + 1}`;
+  t.diagnostic(`Studio version: ${manifest.version} -> ${nextVersion}`);
+  writeFileSync(studio, JSON.stringify({ ...manifest, version: nextVersion }));
+  const lockfile = join(root, 'pnpm-lock.yaml');
+  const originalLock = readFileSync(lockfile);
+
+  const run = (args, timeout) => {
+    const result = spawnSync('pnpm', args, {
+      cwd: root,
+      env: {
+        ...process.env,
+        PATH: [dirname(process.execPath), process.env.PATH].join(delimiter),
+        CI: 'true',
+        COREPACK_ENABLE_NETWORK: '0',
+      },
+      encoding: 'utf8',
+      timeout,
+      killSignal: 'SIGKILL',
+    });
+    if (result.error || result.signal || result.status === null) {
+      throw new Error(`pnpm ${args.join(' ')} did not complete: ${result.error ?? result.signal}`);
+    }
+    return result;
+  };
+  const pnpm = run(['--version'], 10_000);
+  const expectedPnpm = readManifest(join(root, 'package.json')).packageManager;
+  if (pnpm.status !== 0 || `pnpm@${pnpm.stdout.trim()}` !== expectedPnpm) {
+    throw new Error(`Expected ${expectedPnpm}, got ${pnpm.stdout}${pnpm.stderr}`);
+  }
+  const install = run(['install', '--frozen-lockfile', '--offline', '--ignore-scripts'], 120_000);
+  const output = install.stdout + install.stderr;
+  if (install.status !== 0 && !(output.includes('ERR_PNPM_OUTDATED_LOCKFILE')
+    && output.includes(studioPath) && output.includes('"happy-dom"'))) {
+    throw new Error(`Frozen install could not verify Studio resolution:\n${output}`);
+  }
+  assert.equal(install.status, 0, output);
+  assert.deepEqual(readFileSync(lockfile), originalLock);
+  assert.equal(readManifest(studio).version, nextVersion);
+
+  const studioRequire = createRequire(studio);
+  const vitest = realpathSync(studioRequire.resolve('vitest/package.json'));
+  const vitestRequire = createRequire(vitest);
+  const direct = realpathSync(join(dirname(studio), 'node_modules/happy-dom/package.json'));
+  const peer = realpathSync(join(dirname(vitest), '../happy-dom/package.json'));
+  assert.equal(dirname(direct), dirname(peer));
+  assert.equal(readManifest(direct).version, '21.0.4');
+  assert.equal(realpathSync(studioRequire.resolve('happy-dom')), realpathSync(vitestRequire.resolve('happy-dom')));
 });

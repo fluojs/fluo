@@ -170,7 +170,8 @@ const resolveBareScope = (selections) => {
   ]);
 };
 
-const renderPackageCatalog = () => {
+const renderPackageCatalog = (mode) => {
+  const legacy = mode === undefined;
   const packageNumbers = new Map(packageEntries.map(({ slug, number }) => [slug, number]));
   const rows = groupEntries.map(({ slug, number, label }) => {
     const description = groupDescriptions[slug];
@@ -178,9 +179,14 @@ const renderPackageCatalog = () => {
       throw new TypeError(`Missing description for group ${slug}.`);
     }
     const members = readStrings(groups[slug], `group ${slug}`)
-      .map((name) => `${packageNumbers.get(name)}. ${publicName(name)} (${name})`)
+      .map((name) => {
+        const number = packageNumbers.get(name);
+        const prefix = legacy ? `${number}. ` : mode === 'package' ? `(${number}) ` : '';
+        return `${prefix}${publicName(name)} (${name})`;
+      })
       .join(', ');
-    return `| ${slug} | ${number}. ${label} | ${description}; ${members} |`;
+    const prefix = legacy ? `${number}. ` : mode === 'group' ? `[${number}] ` : '';
+    return `| ${slug} | ${prefix}${label} | ${description}; ${members} |`;
   });
   return ['| 패키지군 | 설명 | 포함 패키지 |', '| --- | --- | --- |', ...rows].join('\n');
 };
@@ -219,7 +225,17 @@ try {
   let output;
   switch (command) {
     case 'modes': output = targetModes; break;
-    case 'packages': output = renderPackageCatalog(); break;
+    case 'packages': {
+      const [mode, extra] = arguments_;
+      if (mode !== undefined && mode !== 'group' && mode !== 'package') {
+        throw new IntakeError('unknown_package_catalog_mode', mode, ['group', 'package']);
+      }
+      if (extra !== undefined) {
+        throw new IntakeError('unexpected_argument', extra);
+      }
+      output = renderPackageCatalog(mode);
+      break;
+    }
     case 'purposes': output = renderPurposeCatalog(); break;
     case 'resolve': {
       const [mode, ...selections] = arguments_;

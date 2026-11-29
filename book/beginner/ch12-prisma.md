@@ -186,7 +186,9 @@ With this registration, Fluo connects to the database automatically when the app
 In high-traffic environments, managing database connections efficiently is important. Prisma handles most of the work automatically, but for large applications you may want to tune connection behavior when you construct `new PrismaClient(...)`. `PrismaModule.forRoot(...)` receives that client and manages its lifecycle inside fluo; detailed pool or datasource tuning still belongs to the Prisma client configuration itself.
 
 ### Global vs. Scoped Registration
-You still use `forRoot` for the default application-wide Prisma client in `AppModule`, and when one container needs multiple Prisma clients you register each additional client with an explicit name on the same canonical entrypoint. Use `PrismaModule.forRoot({ name: 'analytics', client })`, then inject the matching service with `@Inject(getPrismaServiceToken('analytics'))`. That keeps token resolution explicit when a single application talks to both a primary transactional database and a secondary analytics warehouse.
+Keep one unnamed default registration in `AppModule`. When multiple features use the same client, share the registration module instead of registering it again. Set `global: true` if the default registration needs to be visible globally; named registrations remain scoped. For a separate analytics database, use a name that stays unique after trimming, as in `PrismaModule.forRoot({ name: 'analytics', client })`, then inject the matching service with `@Inject(getPrismaServiceToken('analytics'))`.
+
+If two separate registrations in one app use the same identity, bootstrap fails before calling the Prisma factories or connection and disconnection methods. Using the same name in independent apps is not a conflict. To upgrade an existing app, see [Migrate Prisma Registration](../../docs/getting-started/migrate-prisma-registration.md#resolve-duplicate-registrations).
 
 ## 12.6 Using PrismaService
 
