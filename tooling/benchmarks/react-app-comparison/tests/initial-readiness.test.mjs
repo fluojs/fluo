@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 import { installInitialReadiness, waitForInitialReadiness } from '../src/initial-readiness.mjs';
 
-async function observer(existingHook, options) {
+async function observer(existingHook, options, markers = []) {
   let install;
   let arguments_;
   let deadline;
@@ -16,7 +16,7 @@ async function observer(existingHook, options) {
   runInNewContext(`(${install.toString()})(arguments_)`, {
     window, performance, arguments_,
     setTimeout(callback, ms) { deadline = ms; return setTimeout(callback, ms); }, clearTimeout,
-    document: { querySelectorAll() { return []; } },
+    document: { querySelectorAll() { return markers; } },
   });
   return { window, load: listeners.get('load'), hook: window.__REACT_DEVTOOLS_GLOBAL_HOOK__, deadline };
 }
@@ -94,5 +94,79 @@ test('unknown production renderer fails closed without falling back to document 
   state.load();
   const evidence = await state.window.__benchmarkInitialCompletion;
   await assert.rejects(waitForInitialReadiness({ evaluate() { return evidence; } }), /unsupported renderer/u);
+  assert.equal(evidence.completedAt, null);
+});
+
+const nextRenderer = '19.3.0-canary-278794d7-20261002';
+const suspense = (memoizedState) => ({ tag: 13, memoizedState, child: null, sibling: null });
+
+const blockedReadiness = [
+  ['pending lanes', (fiberRoot) => { fiberRoot.pendingLanes = 16; }],
+  ['a dehydrated root', (fiberRoot) => { fiberRoot.current.memoizedState.isDehydrated = true; }],
+  ['a missing root element', (fiberRoot) => { fiberRoot.current.memoizedState.element = null; }],
+  ['dehydrated Suspense', (fiberRoot) => {
+    fiberRoot.current.child = suspense({ dehydrated: { nodeType: 8 } });
+  }],
+  ['a Suspense fallback', (fiberRoot) => { fiberRoot.current.child = suspense({ dehydrated: null }); }],
+  ['unflushed passive effects', (fiberRoot) => { fiberRoot.current.subtreeFlags = 2048; }, 'post-passive'],
+  ['an unfinished hydration marker', (_fiberRoot, marker) => { marker.value = 'false'; }],
+];
+
+for (const [condition, block, completionEvent = 'commit'] of blockedReadiness) {
+  test(`Next renderer waits for ${condition} to clear`, async () => {
+    const marker = { tagName: 'DIV', value: 'true', getAttribute() { return this.value; } };
+    const state = await observer(undefined, undefined, [marker]);
+    const id = state.hook.inject({ version: nextRenderer, bundleType: 0 });
+    const actualRoot = root();
+    block(actualRoot, marker);
+    state.load();
+    state.hook.onCommitFiberRoot(id, actualRoot);
+    const pending = state.window.__benchmarkInitialReadiness;
+    assert.equal(pending.error, undefined, 'the renderer is recognized, not rejected');
+    assert.equal(pending.completedAt, null);
+
+    marker.value = 'true';
+    if (completionEvent === 'post-passive') {
+      state.hook.onPostCommitFiberRoot(id, actualRoot);
+    } else {
+      Object.assign(actualRoot, root());
+      state.hook.onCommitFiberRoot(id, actualRoot);
+    }
+    const evidence = await state.window.__benchmarkInitialCompletion;
+    assert.equal(evidence.error, null);
+    assert.equal(evidence.events.at(-1).event, completionEvent);
+    assert.ok(evidence.completedAt >= evidence.loadAt);
+  });
+}
+
+test('Next development renderer keeps the Fast Refresh registry and completes on a real commit signal', async () => {
+  const state = await observer();
+  let refreshHandler;
+  const renderer = { version: nextRenderer, bundleType: 1, setRefreshHandler(handler) { refreshHandler = handler; } };
+  const id = state.hook.inject(renderer);
+  assert.equal(state.hook.renderers.get(id), renderer);
+  const handler = () => {};
+  state.hook.renderers.forEach((registered) => {
+    registered.setRefreshHandler(handler);
+  });
+  assert.equal(refreshHandler, handler);
+
+  state.load();
+  assert.equal(state.window.__benchmarkInitialReadiness.completedAt, null);
+  state.hook.onCommitFiberRoot(id, root());
+  const evidence = await state.window.__benchmarkInitialCompletion;
+  assert.equal(evidence.error, null);
+  assert.equal(evidence.events.at(-1).version, nextRenderer);
+});
+
+test('Next renderer fails closed on a failed commit even after a clean post-commit', async () => {
+  const state = await observer();
+  const id = state.hook.inject({ version: nextRenderer, bundleType: 0 });
+  const actualRoot = root();
+  state.hook.onCommitFiberRoot(id, actualRoot, undefined, true);
+  state.load();
+  state.hook.onPostCommitFiberRoot(id, actualRoot);
+  const evidence = await state.window.__benchmarkInitialCompletion;
+  await assert.rejects(waitForInitialReadiness({ evaluate() { return evidence; } }), /failed commit/u);
   assert.equal(evidence.completedAt, null);
 });

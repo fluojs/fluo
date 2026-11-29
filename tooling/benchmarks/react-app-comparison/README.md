@@ -953,9 +953,14 @@ script and stylesheet request identities must settle successfully before cold CP
 asset/request inventory sampling and the warm trigger. This is not a DOM-presence,
 sleep or network-idle heuristic.
 
-Support is limited to the frozen production renderers `19.2.8` and Next's bundled
-`19.3.0-canary-cbb046ab-20260731`, whose commit/passive hooks and Fiber fields were
-checked. Timeout, absent observer, unsupported renderer or failed initial resource
+Support is limited to the exact checked renderers `19.2.8` and Next's bundled
+`19.3.0-canary-cbb046ab-20260731` and `19.3.0-canary-278794d7-20261002`.
+For the latter, Next `16.4.5`'s installed production and development client
+renderers were checked against the preceding bundle for HostRoot hydration,
+lanes, Suspense, and commit/passive hooks. The Next production webpack browser
+test checks the actual committed renderer and its production registration
+(`bundleType: 0`), not the declared `react-dom` version. Timeout, absent
+observer, unsupported renderer or failed initial resource
 throws, producing a nonzero/inconclusive run rather than load-only fallback.
 This does not guarantee completion of arbitrary asynchronous effect work,
 future roots, or background prefetch. Next's native RSC prefetch is unchanged;
