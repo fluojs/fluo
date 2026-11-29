@@ -80,6 +80,10 @@ inherited merge or cleanup grant. Run ordinary fresh preflight even if a
 branch, worktree or PR already exists. Admission does not replan existing work:
 it changes no stored dependencies, grants, or approved scope. In opted-in lanes,
 the normal live [overlap and ancestry rules](integration.md) still apply.
+An added issue externally closed or merged after any accepted preflight
+continues terminal handling after an issue-body edit. An edit on an issue
+with live work still requires a current preflight. Both paths require fresh,
+repository-bound observation; cleanup remains a separate approval.
 
 For an added member, the admission repository pins issue, PR, CI, and
 retrospective lookups independently of `gh`'s default repository. The root

@@ -12,7 +12,7 @@
 // - CI is a subscription (`gh pr checks --watch` in the CLI), never a
 //   polling ceremony.
 
-import { contractDigest, evaluatePreflight } from '../../issue-preflight/scripts/contracts.mjs';
+import { contractDigest, evaluatePreflight, validatePreflight } from '../../issue-preflight/scripts/contracts.mjs';
 import { retentionFreshAxes, validateReviewFact } from '../../review-head/scripts/contracts.mjs';
 import { dispatchFor } from './dispatch-targets.mjs';
 
@@ -222,6 +222,19 @@ export const trackStalls = (counts, next, threshold) => {
 	return { counts: nextCounts, stalled };
 };
 
+const hasAcceptedPreflight = (lane, obs) => {
+	if (obs.repository !== lane.addition.issue.repository || obs.preflight?.issue !== lane.issue) {
+		return false;
+	}
+	try {
+		validatePreflight(obs.preflight);
+		return true;
+	} catch (error) {
+		if (!(error instanceof TypeError)) throw error;
+		return false;
+	}
+};
+
 /**
  * Decide the next action for one issue. Pure function of
  * (lane state, fresh observation). Returns { action, reason?, ... }.
@@ -241,9 +254,12 @@ export const decideNext = (lane, obs) => {
 
 	// 2. Merged PR: converge to cleanup, then done.
 	const isAdded = Object.hasOwn(lane, 'addition');
-	// A preexisting PR or checkout is not evidence of the new member's preflight.
-	const awaitsBoundPreflight = isAdded && (!obs.preflight || obs.preflight.issue_sha256 !== obs.issueSha256);
-	if (!awaitsBoundPreflight && obs.pr?.state === 'MERGED') {
+	const merged = obs.pr?.state === 'MERGED';
+	const externallyClosed = obs.issueState === 'CLOSED' && !obs.pr;
+	// Historical acceptance is enough only for terminal handling. Live work
+	// below must still validate the contract against current issue content.
+	const mayFinalize = (merged || externallyClosed) && (!isAdded || hasAcceptedPreflight(lane, obs));
+	if (mayFinalize && merged) {
 		if (obs.branch || obs.worktree) {
 			if (isAdded) {
 				const repository = lane.addition.issue.repository;
@@ -255,7 +271,7 @@ export const decideNext = (lane, obs) => {
 		}
 		return { action: 'done', pr: obs.pr.number };
 	}
-	if (!awaitsBoundPreflight && obs.issueState === 'CLOSED' && !obs.pr) {
+	if (mayFinalize && externallyClosed) {
 		return { action: 'done', reason: 'issue-closed-externally' };
 	}
 

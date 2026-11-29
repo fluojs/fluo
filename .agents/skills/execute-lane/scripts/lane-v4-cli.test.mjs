@@ -1891,10 +1891,50 @@ test('#4398 terminal retrospective repository binding: foreign same-identity CI 
   assert.equal(collected.request.subjectKey, after.retrospective.subjectKey);
   const own = collected.events.filter(event => event.data.run?.repository === 'fluojs/fluo');
   assert.equal(own.length, 2);
+  const ownTiming = own.find(event => event.data.complete);
   assert.deepEqual(collected.ciFailurePatterns, [{ job: 'Admitted verify', failures: 1, cancellations: 0,
     eventIds: [own.find(event => event.data.job).eventId] }]);
   assert.deepEqual(collected.ciTimings.map(timing => [timing.run.repository, timing.elapsedMs, timing.eventIds]),
-    [['fluojs/fluo', 60_000, [own.find(event => event.data.complete).eventId]]]);
+    [['fluojs/fluo', 60_000, [ownTiming.eventId]]]);
+  const report = { version: 1, scope: 'lane', laneId: after.retrospective.laneId,
+    subjectKey: after.retrospective.subjectKey, coverage: 'complete', totalElapsedMs: null,
+    summary: 'Review the admitted CI failure', bottlenecks: [], startEarlier: [], improvements: [], unknowns: [] };
+  const foreignFinding = { ...report, bottlenecks: [{
+    finding: 'Unrelated CI failure', confidence: 'confirmed', eventIds: [foreign[0].eventId],
+  }] };
+  const rejected = f.cli('retro-report', [...lane, '--value', JSON.stringify(foreignFinding)], false);
+  assert.match(rejected.stderr, /Retrospective finding lacks recorded evidence/u);
+  assert.equal(existsSync(after.retrospective.report), false);
+  const saved = JSON.parse(f.cli('retro-report', [...lane, '--value', JSON.stringify(report)]).stdout);
+  const stored = JSON.parse(readFileSync(saved.report));
+  const markdown = readFileSync(saved.markdown, 'utf8');
+
+  assert.equal(uncollected.integrationMeasurements.counts.ci, 0);
+  assert.deepEqual(collected.integrationMeasurements.runs.map(unit => [unit.eventId, unit.measurement.elapsedMs]),
+    [[ownTiming.eventId, 60_000]]);
+  assert.deepEqual(stored.ciTimings, collected.ciTimings);
+  assert.deepEqual(new Set(stored.evidence.map(item => item.eventId)), new Set(own.map(event => event.eventId)));
+  assert.match(markdown, /Timing evidence: .+\n {2}- Job 501: Admitted verify/u);
+  assert.ok(markdown.includes(`Timing evidence: ${ownTiming.eventId}`));
+  assert.ok(foreign.every(({ eventId, path }) => existsSync(path) && !markdown.includes(eventId)));
+
+  const completed = plan();
+  assert.equal(completed.retrospective.action, 'done');
+  const reportBytes = readFileSync(saved.report);
+  f.state.issues['43'].body += '\nA note added after completion.';
+  f.update();
+  const edited = JSON.parse(f.cli('plan', issue).stdout);
+
+  assert.notEqual(edited.obs.issueSha256, obs.issueSha256);
+  assert.deepEqual(edited.decision, { action: 'done', pr: 143 });
+  assert.deepEqual(plan(), completed);
+  const reused = JSON.parse(f.cli('retro-report', [...lane, '--value', JSON.stringify(report)]).stdout);
+  assert.deepEqual(reused, completed.retrospective);
+  assert.deepEqual(readFileSync(saved.report), reportBytes);
+  f.git(f.root, 'remote', 'set-url', 'origin', 'https://github.com/other/fluo.git');
+  const drifted = JSON.parse(f.cli('plan', issue).stdout);
+  assert.equal(drifted.decision.action, 'observation-failed');
+  assert.deepEqual(plan().retrospective, { action: 'wait-lane', remaining: [43] });
 });
 
 test('added issue: overlap-enabled plan-all -> external PR predictions use each issue repository', (t) => {
@@ -1958,6 +1998,34 @@ test('added issue: closes without a PR before first plan -> added member still n
   assert.equal(added.obs.pr, null);
   assert.equal(added.decision.action, 'preflight');
   assert.deepEqual(original.decision, { action: 'done', reason: 'issue-closed-externally' });
+});
+
+test('#4398 accepted preflight: body edit refreshes live work but does not revive an externally closed issue', (t) => {
+  const f = fixture(t);
+  prepareAddition(f, 43);
+  const issue = ['--lane', f.lanePath, '--issue', '43'];
+  const plan = () => JSON.parse(f.cli('plan', issue).stdout);
+  f.cli('add-issue', [...issue, '--reason', 'Follow up on the open issue']);
+  const { obs } = plan();
+  const preflight = createPreflight({ ...f.preflight(), issue: 43, issue_sha256: obs.issueSha256 });
+  f.cli('set-fact', [...issue, '--kind', 'preflight', '--value', JSON.stringify(preflight)]);
+  assert.equal(plan().decision.action, 'implement');
+  f.state.issues['43'].body += '\nClarify acceptance while open.';
+  f.update();
+
+  const live = plan();
+  assert.equal(live.decision.action, 'preflight');
+  assert.equal(live.decision.reason, 'stale-preflight-binding');
+  const refreshed = createPreflight({ ...preflight, issue_sha256: live.obs.issueSha256 });
+  f.cli('set-fact', [...issue, '--kind', 'preflight', '--value', JSON.stringify(refreshed)]);
+  f.state.issues['43'].state = 'CLOSED';
+  f.update();
+  const done = { action: 'done', reason: 'issue-closed-externally' };
+  assert.deepEqual(plan().decision, done);
+  f.state.issues['43'].body += '\nRecord why the issue was closed.';
+  f.update();
+
+  assert.deepEqual(plan().decision, done);
 });
 
 for (const source of ['pr', 'issue', '43']) {
@@ -4069,6 +4137,7 @@ test('#4398 live admission safety: preserve original grant until an actual overl
   const mergeCommit = f.git(f.root, 'rev-parse', 'issue-41');
   f.state.prs = { 'issue-41': { number: 141, url: 'https://github.com/fluojs/fluo/pull/141',
     state: 'MERGED', headRefOid: mergeCommit, mergeCommit: { oid: mergeCommit }, statusCheckRollup: [] } };
+  f.state.issues['41'].body += '\nPost-merge bookkeeping.';
   f.update();
 
   const unpublishedBase = f.planIssue(42).decision;

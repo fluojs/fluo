@@ -58,11 +58,17 @@ export const reviewReadinessState = (row) => {
     sequence: current ? fact.value.sequence : null };
 };
 
+export const overlapPreflightStatus = ({ issue, obs }) => {
+  // A body edit cannot hide an already observed merge from sibling ancestry checks.
+  const issueSha256 = obs.repository && obs.pr?.state === 'MERGED' && !obs.observationFailures?.length
+    ? obs.preflight?.issue_sha256 : obs.issueSha256;
+  return evaluatePreflight(obs.preflight, { ...obs, issue, issueSha256 });
+};
+
 /** Accepted predictions coordinate review entry using already returned grants. */
 export const coordinatePreflightOverlap = (lane, snapshots) => {
   if (lane.preflight_overlap !== 1) return snapshots;
-  const policies = new Map(snapshots.map((row) => [row.issue,
-    evaluatePreflight(row.obs.preflight, { ...row.obs, issue: row.issue })]));
+  const policies = new Map(snapshots.map(row => [row.issue, overlapPreflightStatus(row)]));
   const overlaps = (left, right) => policies.get(left.issue).valid && policies.get(right.issue).valid
     ? [...new Set(left.obs.preflight.predicted_files.filter(file =>
       right.obs.preflight.predicted_files.includes(file)))].sort() : [];

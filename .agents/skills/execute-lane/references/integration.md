@@ -16,9 +16,11 @@ and save. Never backfill existing lane files.
 
 For opted-in lanes, `plan`, `plan-all` and `watch` expose `overlaps` with
 the sibling issue, observed head, PR, state and sorted intersecting files.
-Only two currently valid accepted preflights' explicit `predicted_files`
-intersect; scope prefixes and file kinds do not alter that rule. Ready
-preflights and implementations remain parallel.
+Only accepted preflights' explicit `predicted_files` intersect; scope
+prefixes and file kinds do not alter that rule. Live work requires a
+currently valid contract. For an observed merged admission, an issue-body
+edit does not discard its accepted prediction for sibling ancestry checks.
+Ready preflights and implementations remain parallel.
 
 Only review ordering uses a narrower blocking intersection: at least one
 shared file must fail the existing `isRetentionProsePath` allowlist.

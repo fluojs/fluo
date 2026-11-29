@@ -63,7 +63,8 @@ import {
 	retentionFreshAxes,
 	validateReviewFact,
 } from "../../review-head/scripts/contracts.mjs";
-import { coordinateGeneratedIntegration, coordinatePreflightOverlap, externalOverlapObservation, reviewReadinessState, validateGeneratedIntegration, validateStageMeasurements } from "./generated-integration.mjs";
+import { coordinateGeneratedIntegration, coordinatePreflightOverlap, externalOverlapObservation, overlapPreflightStatus,
+	reviewReadinessState, validateGeneratedIntegration, validateStageMeasurements } from "./generated-integration.mjs";
 import { observeKnownBaseline, validateKnownBaseline } from "./known-baseline.mjs";
 import { assertAgentIdentity, dispatchFor, DispatchPreparationError, readRegisteredAgents, validateDispatchTarget, validateUnavailableTarget } from "./dispatch-targets.mjs";
 import { initialLanePath } from "./execution-lane-path.mjs";
@@ -1336,8 +1337,7 @@ const main = async () => {
 		});
 		// Legacy lanes take the exact old observation path, without ancestry probes.
 		if (fresh.preflight_overlap === 1) {
-			const accepted = snapshots.filter(row =>
-				evaluatePreflight(row.obs.preflight, { ...row.obs, issue: row.issue }).valid);
+			const accepted = snapshots.filter(row => overlapPreflightStatus(row).valid);
 			const merged = accepted.filter(row => row.obs.pr?.state === "MERGED");
 			for (const row of accepted.filter(row => row.decision.action === "review")) {
 				const related = merged.filter(sibling => sibling.issue !== row.issue &&
