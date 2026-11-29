@@ -14,6 +14,7 @@ import { dispatchFor, DispatchPreparationError, readRegisteredAgents, reviewerTa
 import { observeReviewRetention } from './lane-v4-cli.mjs';
 import { retentionFreshAxes } from '../../review-head/scripts/contracts.mjs';
 import { reportPath, reporterPath, validateVitestProof, vitestBodyPreload } from './fix-back-vitest-reporter.mjs';
+import { biomeRunner, captureBiomeDiagnostic } from './fix-back-biome.mjs';
 
 export class WorkflowPreparationError extends TypeError {
   constructor(reason) {
@@ -837,6 +838,65 @@ const correctedCheckout = (root, checkout, head, tree) => {
     && text(checkout, 'status', '--porcelain=v1') === '', 'GREEN Vitest capture: wrong/dirty corrected checkout');
 };
 
+function authenticateBiomeFixBack(input, root, checkout, previousTree, tree, request) {
+  exact(request, ['previous_checkout', 'failure'], 'Biome fix-back');
+  const { failure } = request;
+  exact(failure, ['file', 'line', 'rule'], 'Biome fix-back diagnostic');
+  requireInput(input.implementation.mode === 'fix-back'
+    && typeof request.previous_checkout === 'string' && isAbsolute(request.previous_checkout)
+    && pathSafe(failure.file) && /\.(?:test|spec)\.[cm]?[jt]sx?$/u.test(failure.file)
+    && /^[A-Za-z0-9_./-]+$/u.test(failure.file) && !failure.file.startsWith('-')
+    && Number.isSafeInteger(failure.line) && failure.line > 0
+    && /^lint\/[A-Za-z0-9]+\/[A-Za-z0-9]+$/u.test(failure.rule),
+  'Biome fix-back: expected a single test-file lint diagnostic');
+  const previous = input.implementation.previous_head_sha;
+  const head = input.head_sha;
+  const oldCheckout = realpathSync(request.previous_checkout);
+  requireInput(oldCheckout !== root && oldCheckout !== checkout, 'Biome fix-back: previous checkout must be separate');
+  const delta = git(root, '--no-replace-objects', 'diff', '--name-status', '--no-renames', '-z', previous, head);
+  requireInput(delta.equals(Buffer.from(`M\0${failure.file}\0`)) && input.changed_paths.includes(failure.file),
+    'Biome fix-back: expected exactly one modified authored test file');
+  const patch = git(root, '--no-replace-objects', 'diff', '--binary', '--full-index', '--no-renames', previous, head);
+  const patchText = patch.toString('utf8');
+  requireInput(patch.length > 0 && Buffer.from(patchText).equals(patch),
+    'Biome fix-back: expected a complete UTF-8 correction patch');
+  const binding = (worktree, commitSha, treeSha) => {
+    requireInput(realpathSync(resolve(root, text(root, 'rev-parse', '--git-common-dir')))
+      === realpathSync(resolve(worktree, text(worktree, 'rev-parse', '--git-common-dir')))
+      && text(worktree, '--no-replace-objects', 'rev-parse', 'HEAD', 'HEAD^{tree}') === `${commitSha}\n${treeSha}`
+      && text(worktree, 'status', '--porcelain=v1', '--untracked-files=all') === '',
+    'Biome fix-back: wrong or dirty checkout');
+    const file = (path) => {
+      requireInput(/^100(?:644|755) blob /u.test(text(root, '--no-replace-objects', '--literal-pathspecs',
+        'ls-tree', commitSha, '--', path)), `Biome fix-back: ${path} must be a regular committed file`);
+      const bytes = checkoutFile(worktree, path, 'Biome fix-back');
+      requireInput(bytes.equals(git(root, '--no-replace-objects', 'cat-file', 'blob', `${commitSha}:${path}`)),
+        `Biome fix-back: ${path} differs from its committed bytes`);
+      return sha256(bytes);
+    };
+    const config = JSON.parse(checkoutFile(worktree, 'biome.json', 'Biome fix-back'));
+    requireInput(config && !config.extends && !config.plugins && !config.overrides,
+      'Biome fix-back: the repository config must not import settings or plugins');
+    return { head_sha: commitSha, tree_sha: treeSha, file_sha256: file(failure.file), config_sha256: file('biome.json') };
+  };
+  const red = binding(oldCheckout, previous, previousTree);
+  const green = binding(checkout, head, tree);
+  requireInput(red.config_sha256 === green.config_sha256 && red.file_sha256 !== green.file_sha256,
+    'Biome fix-back: configuration or file change does not match the expected diagnostic correction');
+  const runner = biomeRunner();
+  const args = ['lint', '--config-path=biome.json', '--reporter=json', '--diagnostic-level=error',
+    '--max-diagnostics=none', '--', failure.file];
+  const redRun = captureBiomeDiagnostic(oldCheckout, runner.executable, args, failure, 'RED');
+  const greenRun = captureBiomeDiagnostic(checkout, runner.executable, args, failure, 'GREEN');
+  requireInput(isDeepStrictEqual(red, binding(oldCheckout, previous, previousTree))
+    && isDeepStrictEqual(green, binding(checkout, head, tree))
+    && isDeepStrictEqual(runner, biomeRunner()), 'Biome fix-back: checkout or runner changed during capture');
+  return { version: 1, kind: 'biome-lint', issue: input.issue, contract_sha256: input.contract.sha256,
+    failure, runner, command: ['biome', ...args].join(' '), argv: [runner.executable, ...args],
+    correction: { patch: patchText, bytes: patch.length, sha256: sha256(patch) },
+    red: { ...red, ...redRun }, green: { ...green, ...greenRun } };
+}
+
 const captureFixBackGreen = (input) => {
   exact(input, ['version', 'stage', 'root', 'checkout', 'artifact_root', 'issue', 'contract',
     'implementation', 'command', 'argv', 'regression_patch', 'failure'], 'GREEN capture');
@@ -891,7 +951,7 @@ const captureFixBackGreen = (input) => {
  */
 export function prepareReviewInput(input) {
   const footprint = authenticatedFootprint(input.root, input.footprint);
-  const { readable_index: suppliedIndex, fix_back_red: redReference, ...preparation } = input;
+  const { readable_index: suppliedIndex, fix_back_red: redReference, fix_back_biome: biomeRequest, ...preparation } = input;
   exact(preparation, ['version', 'stage', 'root', 'checkout', 'issue', 'issue_sha256', 'contract',
     'policy', 'base_ref', 'base_head_sha', 'head_sha', 'artifact_root', 'diff',
     'changed_paths', 'required_checks', 'evidence', 'footprint', 'accepted_contract_path', 'observation',
@@ -939,6 +999,8 @@ export function prepareReviewInput(input) {
   let red;
   let redRoot;
   const hasRed = Object.hasOwn(input, 'fix_back_red');
+  const hasBiome = Object.hasOwn(input, 'fix_back_biome');
+  requireInput(!hasBiome || !hasRed, 'fix-back: cannot combine Biome and assertion proofs');
   if (hasRed) {
     requireInput(input.implementation.mode === 'fix-back', 'RED receipt is only valid for fix-back');
     try { red = JSON.parse(readPreparationArtifact(input.artifact_root, redReference, 'fix-back RED')); }
@@ -1008,8 +1070,10 @@ export function prepareReviewInput(input) {
   requireInput(list(input.required_checks) && input.required_checks.length > 0
     && Array.isArray(input.evidence) && input.evidence.length === input.required_checks.length,
   'review preparation: missing required focused evidence inventory');
+  requireInput(!hasBiome || input.required_checks.includes('pnpm lint'),
+    'Biome fix-back: original pnpm lint also requires a passing focused receipt');
   const tree = text(checkout, 'rev-parse', 'HEAD^{tree}');
-  const releaseMetadata = input.implementation.mode === 'fix-back' && !hasRed
+  const releaseMetadata = input.implementation.mode === 'fix-back' && !hasRed && !hasBiome
     ? authenticateFixBackReleaseMetadata(input, baseHead, { previousTree, tree }) : undefined;
   const observedCommands = new Set();
   const indexCommands = [];
@@ -1149,6 +1213,14 @@ export function prepareReviewInput(input) {
     requireInput(isDeepStrictEqual(readReport(suppliedIndex, 'readable index'), readableIndex),
       'readable index: rebound or stale source metadata');
   }
+  let biome;
+  if (hasBiome) {
+    try { biome = authenticateBiomeFixBack(input, root, checkout, previousTree, tree, biomeRequest); }
+    catch (error) {
+      if (error instanceof WorkflowPreparationError) throw error;
+      throw new WorkflowPreparationError(`Biome fix-back: ${error.message}`);
+    }
+  }
   for (const { reference, label } of authenticated) readPreparationArtifact(input.artifact_root, reference, label);
   if (red) {
     requireInput(observedCommands.has(red.command), 'RED receipt: no matching passing focused command');
@@ -1183,6 +1255,7 @@ export function prepareReviewInput(input) {
     required_checks: input.required_checks, evidence: input.evidence, readable_index: readableIndex, footprint,
     implementation: input.implementation,
     ...(red === undefined ? {} : { fix_back_red: { reference: redReference, receipt: red } }),
+    ...(biome === undefined ? {} : { fix_back_biome: biome }),
     ...(releaseMetadata === undefined ? {} : { fix_back_release_metadata: releaseMetadata }),
     ...(retention === undefined ? {} : { retention, fresh_axes: freshAxes }) };
   return { status: 'prepared', kind: 'review-input', common,

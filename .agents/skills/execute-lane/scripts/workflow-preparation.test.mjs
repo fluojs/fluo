@@ -1084,6 +1084,90 @@ function callerFootprint(value) {
     matches: [{ path: 'source.mjs', line: 1, text: 'export const value = 1;' }] }] };
 }
 
+function biomeFixFixture(t, { previousClean = false, correctedDirty = false, mixedDelta = false } = {}) {
+  const value = fixture(t);
+  const { root, input, store } = value;
+  const file = 'example.test.mjs';
+  const red = 'export const check = (values) => values.forEach((value) => String(value));\n';
+  const green = 'export const check = (values) => values.forEach((value) => { String(value); });\n';
+  writeFileSync(join(root, 'biome.json'), '{"linter":{"enabled":true,"rules":{"recommended":true}}}\n');
+  writeFileSync(join(root, file), previousClean ? green : red);
+  git(root, 'add', 'biome.json', file);
+  git(root, 'commit', '-qm', 'lint baseline');
+  const previous = git(root, 'rev-parse', 'HEAD');
+  const previousCheckout = join(root, 'previous');
+  git(root, 'worktree', 'add', '--quiet', '--detach', previousCheckout, previous);
+  writeFileSync(join(root, file), previousClean ? `${green}\n` : correctedDirty ? `${red}\n` : green);
+  git(root, 'add', file);
+  if (mixedDelta) {
+    writeFileSync(join(root, 'source.mjs'), 'export const value = 3;\n');
+    git(root, 'add', 'source.mjs');
+  }
+  git(root, 'commit', '-qm', 'lint correction');
+  const head = git(root, 'rev-parse', 'HEAD');
+  git(input.checkout, 'checkout', '--quiet', '--detach', head);
+  const command = 'pnpm lint';
+  const changed = ['biome.json', file, 'source.mjs'];
+  const contract = createPreflight({ ...input.contract, scope: changed, predicted_files: changed, validation: [command] });
+  const policy = evaluatePreflight(contract, { issue: 42, issueSha256: input.issue_sha256,
+    baseSha: value.base, changedFiles: changed }).policy;
+  writeFileSync(input.accepted_contract_path, JSON.stringify(contract));
+  Object.assign(input, {
+    contract, policy, head_sha: head, changed_paths: changed, required_checks: [command],
+    implementation: { mode: 'fix-back', previous_head_sha: previous, head_sha: head, contract_sha256: contract.sha256 },
+    observation: store('lint-plan.json', { issue: 42, decision: { action: 'review' }, obs: {
+      preflight: contract, preflightPolicy: policy, issueSha256: input.issue_sha256,
+      baseSha: value.base, headSha: head, changedFiles: changed,
+    } }),
+    diff: store('lint.diff', execFileSync('git', ['diff', '--binary', '--full-index', '--no-renames',
+      value.baseHead, head], { cwd: root, encoding: 'utf8' })),
+    evidence: [{ command, receipt: store('lint-focused.json', { ...value.receipt, command,
+      head_sha: head, tree_sha: git(input.checkout, 'rev-parse', 'HEAD^{tree}'), contract_sha256: contract.sha256 }) }],
+    fix_back_biome: { previous_checkout: previousCheckout,
+      failure: { file, line: 1, rule: 'lint/suspicious/useIterableCallbackReturn' } },
+  });
+  return { ...value, previous, previousCheckout, head };
+}
+
+test('#4345 real Biome: previous rule error and clean corrected file -> shared exact-head proof', (t) => {
+  const { input, root, previous, head } = biomeFixFixture(t);
+  const prepared = prepareReviewInput(input);
+  const proof = prepared.common.fix_back_biome;
+  const correction = execFileSync('git', ['diff', '--binary', '--full-index', '--no-renames', previous, head], { cwd: root });
+
+  assert.equal(proof.red.head_sha, previous);
+  assert.equal(proof.green.head_sha, head);
+  assert.equal(proof.red.config_sha256, proof.green.config_sha256);
+  assert.equal(proof.red.exit_code, 1);
+  assert.equal(proof.green.exit_code, 0);
+  assert.equal(JSON.parse(proof.red.stdout).diagnostics[0].category, input.fix_back_biome.failure.rule);
+  assert.deepEqual(JSON.parse(proof.green.stdout).diagnostics, []);
+  assert.deepEqual(proof.correction, {
+    patch: correction.toString('utf8'), bytes: correction.length, sha256: hash(correction),
+  });
+  assert.notEqual(proof.correction.sha256, prepared.common.diff.sha256);
+  for (const { input: review } of prepared.reviewers) assert.deepEqual(review.fix_back_biome, proof);
+});
+
+for (const [label, options, adjust, pattern] of [
+  ['unrelated diagnostic', {}, ({ input }) => { input.fix_back_biome.failure.line = 2; }, /reported rule and source location/u],
+  ['stale previous checkout', {}, ({ input }) => { input.fix_back_biome.previous_checkout = input.checkout; }, /must be separate/u],
+  ['dirty previous checkout', {}, ({ previousCheckout }) => { writeFileSync(join(previousCheckout, 'untracked.txt'), 'dirty'); }, /wrong or dirty checkout/u],
+  ['caller-supplied output', {}, ({ input }) => { input.fix_back_biome.report = { diagnostics: [] }; }, /non-canonical keys/u],
+  ['mixed assertion route', {}, ({ input }) => { input.fix_back_red = null; }, /cannot combine/u],
+  ['passing baseline', { previousClean: true }, () => {}, /RED: unexpected Biome execution result/u],
+  ['still-failing correction', { correctedDirty: true }, () => {}, /GREEN: unexpected Biome execution result/u],
+  ['mixed committed delta', { mixedDelta: true }, () => {}, /exactly one modified authored test/u],
+]) {
+  test(`#4345 Biome fix-back: ${label} -> typed preparation block`, (t) => {
+    const value = biomeFixFixture(t, options);
+    adjust(value);
+
+    assert.throws(() => prepareReviewInput(value.input),
+      (error) => error.kind === 'input-preparation' && error.fix_back_eligible === false && pattern.test(error.message));
+  });
+}
+
 const metadataPath = '.changeset/readme-correction.md';
 const metadataOwner = '@fluojs/core';
 const patchMetadata = (frontmatter = `"${metadataOwner}": patch`) =>

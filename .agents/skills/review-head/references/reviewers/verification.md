@@ -174,9 +174,12 @@ Every verdict includes both arrays. Each evidence entry has exactly
 `acceptance` (a non-empty criterion identifier) and `locations` (one or more
 repository-relative `file:line` strings). PASS needs at least one evidence
 entry. Observations are non-empty strings, or an empty array, and never affect
-aggregation. For an executable fix-back, inspect the authenticated
+aggregation. For an assertion-driven fix-back, inspect the authenticated
 `common.fix_back_red` and its previous-head assertion with the matching
-current-head GREEN. For a Changeset-only fix-back, inspect the identical
+current-head GREEN. For Biome lint-only fix-back, inspect
+`common.fix_back_biome` for the same runner/config, the exact previous-head
+diagnostic and corrected-head success, and verify the focused `pnpm lint`
+receipt. For a Changeset-only fix-back, inspect the identical
 `common.fix_back_release_metadata` as Git evidence, not a PASS or waiver.
 Required focused evidence, the readable index, and CI and release checks
 still apply.
