@@ -189,6 +189,108 @@ describe('ConfigModule watch mode', () => {
     expect(service.get('PORT')).toBe('4100');
   });
 
+  it('retries the same file bytes when a failed manual listener bootstraps watching', async () => {
+    const envPath = join(cwd, '.env');
+    writeFileSync(envPath, 'PORT=1000\n');
+    const container = new Container();
+    container.register(...extractProviders(ConfigModule.forRoot({ envFilePaths: [envPath], watch: true })));
+    const manager = await container.resolve(ConfigReloadManager);
+    activeManager = manager;
+    const reloader = await container.resolve<ConfigReloader>(CONFIG_RELOADER);
+    const service = await container.resolve(ConfigService);
+    writeFileSync(envPath, 'PORT=2000\n');
+    expect(reloader.reload().PORT).toBe('2000');
+    expect(watchCallbacks.size).toBe(0);
+    const failure = new Error('manual reload listener failed');
+    const subscription = reloader.subscribe(() => {
+      manager.onApplicationBootstrap();
+      throw failure;
+    });
+
+    writeFileSync(envPath, 'PORT=3000\n');
+    expect(() => reloader.reload()).toThrow(expect.toSatisfy((error: unknown) => error === failure));
+    subscription.unsubscribe();
+    expect(reloader.current().PORT).toBe('2000');
+    expect(service.get('PORT')).toBe('2000');
+    expect(watchCallbacks.size).toBe(1);
+
+    const observed = vi.fn();
+    reloader.subscribe(observed);
+    emitWatchChange();
+    vi.runAllTimers();
+    expect(observed).toHaveBeenCalledExactlyOnceWith({ PORT: '3000' }, 'watch');
+    expect(reloader.current().PORT).toBe('3000');
+    expect(service.get('PORT')).toBe('3000');
+  });
+
+  it('applies a parser-requested manual reload after the bootstrap snapshot', async () => {
+    const envPath = join(cwd, '.env');
+    writeFileSync(envPath, '1000');
+    const container = new Container();
+    container.register(...extractProviders(ConfigModule.forRoot({
+      envFilePaths: [envPath],
+      watch: true,
+      parse(content) {
+        if (content === '2000') {
+          writeFileSync(envPath, '3000');
+          activeManager?.reload();
+        }
+        return { PORT: content };
+      },
+    })));
+    const manager = await container.resolve(ConfigReloadManager);
+    activeManager = manager;
+    const service = await container.resolve(ConfigService);
+    const observed = vi.fn();
+    manager.subscribe(observed);
+
+    writeFileSync(envPath, '2000');
+    manager.onApplicationBootstrap();
+
+    expect(service.get('PORT')).toBe('3000');
+    expect(manager.current().PORT).toBe('3000');
+    expect(watchCallbacks.size).toBe(1);
+    emitWatchChange();
+    vi.runAllTimers();
+    expect(observed).toHaveBeenCalledExactlyOnceWith({ PORT: '3000' }, 'manual');
+  });
+
+  it('discards a parser-requested reload when bootstrap cannot acquire the watcher', async () => {
+    const envPath = join(cwd, '.env');
+    writeFileSync(envPath, '1000');
+    const container = new Container();
+    container.register(...extractProviders(ConfigModule.forRoot({
+      envFilePaths: [envPath],
+      watch: true,
+      parse(content) {
+        if (content === '2000') {
+          writeFileSync(envPath, '3000');
+          activeManager?.reload();
+        }
+        return { PORT: content };
+      },
+    })));
+    const manager = await container.resolve(ConfigReloadManager);
+    activeManager = manager;
+    const service = await container.resolve(ConfigService);
+    const observed = vi.fn();
+    manager.subscribe(observed);
+    const failure = new Error('watch acquisition failed');
+    vi.mocked(watch).mockImplementationOnce(() => { throw failure; });
+
+    writeFileSync(envPath, '2000');
+    expect(() => manager.onApplicationBootstrap()).toThrow(expect.toSatisfy((error: unknown) => error === failure));
+    expect(service.get('PORT')).toBe('1000');
+    expect(manager.current().PORT).toBe('1000');
+    expect(watchCallbacks.size).toBe(0);
+    expect(observed).not.toHaveBeenCalled();
+
+    manager.onApplicationBootstrap();
+    expect(service.get('PORT')).toBe('3000');
+    expect(watchCallbacks.size).toBe(1);
+    expect(observed).not.toHaveBeenCalled();
+  });
+
   it.each(['close', 'onModuleDestroy'] as const)('does not activate or publish when parse calls %s during bootstrap', async (shutdown) => {
     const envPath = join(cwd, '.env');
     writeFileSync(envPath, '4000');

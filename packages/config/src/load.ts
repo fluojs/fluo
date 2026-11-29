@@ -561,28 +561,41 @@ function currentSnapshot(state: ReloaderState): ConfigDictionary {
   return cloneConfigDictionary(state.preview ?? state.committed.snapshot);
 }
 
-function applyReload(state: ReloaderState, reason: ConfigReloadReason): void {
+type ReloadOperation = ConfigReloadReason | (() => void);
+
+function applyReload(state: ReloaderState, operation: ReloadOperation): void {
   if (state.reloading) {
-    state.pendingReloadReason = reason;
+    if (typeof operation === 'function') {
+      operation();
+    } else {
+      state.pendingReloadReason = operation;
+    }
     return;
   }
 
   state.reloading = true;
-  let activeReason: ConfigReloadReason | undefined = reason;
+  let active: ReloadOperation | undefined = operation;
   let failure: { error: unknown; reason: ConfigReloadReason } | undefined;
 
   try {
-    while (activeReason && !state.closed) {
+    while (active !== undefined && !state.closed) {
       state.pendingReloadReason = undefined;
       try {
-        applyReloadNow(state, activeReason);
+        if (typeof active === 'function') {
+          active();
+        } else {
+          applyReloadNow(state, active);
+        }
       } catch (error: unknown) {
-        failure = { error, reason: activeReason };
+        if (typeof active === 'function') {
+          throw error;
+        }
+        failure = { error, reason: active };
         break;
       } finally {
         state.preview = undefined;
       }
-      activeReason = state.pendingReloadReason;
+      active = state.pendingReloadReason;
     }
   } finally {
     state.pendingReloadReason = undefined;
@@ -590,7 +603,7 @@ function applyReload(state: ReloaderState, reason: ConfigReloadReason): void {
   }
 
   if (failure) {
-    if (reason === 'manual') {
+    if (operation !== 'watch') {
       throw failure.error;
     }
     for (const listener of state.errorListeners) {
@@ -690,33 +703,39 @@ function releaseWatchers(watchers: readonly ConfigFileWatcher[]): void {
   }
 }
 
-function activateWatch(state: ReloaderState, refresh: boolean): boolean {
+function activateWatch(state: ReloaderState, publishSnapshot?: (snapshot: ConfigDictionary) => void): void {
   if (!state.watch || state.closed || state.startingOrWatching) {
-    return false;
+    return;
   }
 
+  // A reentrant bootstrap can open watchers, but the active reload owns the snapshot and baseline.
+  const refresh = state.reloading ? undefined : publishSnapshot;
   state.startingOrWatching = true;
-  try {
-    const commit = refresh ? readReloadCommit(state.normalized, true) : state.committed;
-    if (state.closed) {
-      return false;
+  applyReload(state, () => {
+    try {
+      const commit = refresh && readReloadCommit(state.normalized, true);
+      if (state.closed) {
+        return;
+      }
+      const watchers = startReloaderWatcher(state);
+      if (state.closed) {
+        releaseWatchers(watchers);
+        return;
+      }
+      state.watchers = watchers;
+      if (refresh && commit) {
+        refresh(commit.snapshot);
+        state.committed = commit;
+      }
+    } catch (error: unknown) {
+      state.startingOrWatching = false;
+      throw error;
     }
-    const watchers = startReloaderWatcher(state);
-    if (state.closed) {
-      releaseWatchers(watchers);
-      return false;
-    }
-    state.watchers = watchers;
-    state.committed = commit;
-    return true;
-  } catch (error: unknown) {
-    state.startingOrWatching = false;
-    throw error;
-  }
+  });
 }
 
 type ReloadCore = ConfigReloader & {
-  activateWatch(refresh: boolean): boolean;
+  activateWatch(publishSnapshot?: (snapshot: ConfigDictionary) => void): void;
 };
 
 /**
@@ -747,8 +766,8 @@ export class ConfigReloadCore {
     };
 
     return {
-      activateWatch(refresh): boolean {
-        return activateWatch(state, refresh);
+      activateWatch(publishSnapshot): void {
+        activateWatch(state, publishSnapshot);
       },
       close(): void {
         state.closed = true;

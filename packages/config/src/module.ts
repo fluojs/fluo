@@ -72,7 +72,7 @@ export class ConfigReloadManager implements ConfigReloader {
     );
 
     manager.connectReloader(reloader);
-    reloader.activateWatch(false);
+    reloader.activateWatch();
     return manager;
   }
 
@@ -115,10 +115,9 @@ export class ConfigReloadManager implements ConfigReloader {
       return;
     }
 
-    const reloader = this.ensureReloader();
-    if (reloader.activateWatch(true)) {
-      replaceConfigServiceSnapshotUnchecked(this.config, reloader.current());
-    }
+    this.ensureReloader().activateWatch((snapshot) => {
+      replaceConfigServiceSnapshotUnchecked(this.config, snapshot);
+    });
   }
 
   onModuleDestroy(): void {
