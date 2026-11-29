@@ -2,7 +2,11 @@
 // This is not a public React readiness API.
 export async function installInitialReadiness(page, { timeoutMs = 10_000 } = {}) {
   await page.addInitScript(({ timeoutMs }) => {
-    const supported = ['19.2.8', '19.3.0-canary-cbb046ab-20260731'];
+    const supported = [
+      '19.2.8',
+      '19.3.0-canary-cbb046ab-20260731',
+      '19.3.0-canary-278794d7-20261002',
+    ];
     const roots = new Map();
     const renderers = new Map();
     const evidence = {

@@ -25,6 +25,10 @@ test('initial completion observes actual production React, passive effects and S
   expect(latest.pendingLanes).toBe(0);
   expect(latest.suspensePending).toBe(0);
   expect(latest.passivePending).toBe(false);
+  if (testInfo.project.name === 'next') {
+    expect(latest.version).toBe('19.3.0-canary-278794d7-20261002');
+    expect(readiness.renderers).toContainEqual({ id: latest.id, version: latest.version, bundleType: 0 });
+  }
   await testInfo.attach('initial-readiness', {
     body: JSON.stringify(readiness, null, 2), contentType: 'application/json',
   });

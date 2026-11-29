@@ -22,7 +22,7 @@
     "@types/react": "19.2.8",
     "@types/react-dom": "19.2.3",
     "typescript": "5.9.3",
-    "vite": "8.0.16"
+    "vite": "8.1.6"
   },
   "pnpm": {
     "overrides": {
