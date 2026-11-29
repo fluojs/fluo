@@ -75,17 +75,17 @@ type DeclarationProgramFactory = (
   configFileParsingDiagnostics?: readonly ts.Diagnostic[],
 ) => ts.Program;
 
-function collectRemovedDeclarationImportDiagnostics(createProgram: DeclarationProgramFactory = ts.createProgram): readonly ts.Diagnostic[] {
-  const consumerEntryPath = resolve(packageRootPath, 'dist/__fluo-removed-public-consumer__.ts');
-  const consumerEntrySource = `${removedPublicSurfaces
-    .map((surface) => `import { ${surface} } from './index.js';`)
-    .join('\n')}\n`;
+function createDeclarationConsumerProgram(
+  sources: Readonly<Record<string, string>>,
+  options: { readonly skipLibCheck?: boolean; readonly createProgram?: DeclarationProgramFactory } = {},
+): ts.Program {
+  const entries = new Map(Object.entries(sources).map(([name, source]) => [resolve(packageRootPath, 'dist', name), source]));
   const compilerOptions: ts.CompilerOptions = {
     declaration: false,
     module: ts.ModuleKind.ESNext,
     moduleResolution: ts.ModuleResolutionKind.Bundler,
     noEmit: true,
-    skipLibCheck: false,
+    skipLibCheck: options.skipLibCheck ?? false,
     strict: true,
     target: ts.ScriptTarget.ES2022,
     types: [],
@@ -93,17 +93,56 @@ function collectRemovedDeclarationImportDiagnostics(createProgram: DeclarationPr
   const host = ts.createCompilerHost(compilerOptions, true);
   const originalGetSourceFile = host.getSourceFile.bind(host);
 
-  host.fileExists = ((fileName: string) =>
-    resolve(fileName) === consumerEntryPath || ts.sys.fileExists(fileName)) as typeof host.fileExists;
-  host.readFile = ((fileName: string) =>
-    resolve(fileName) === consumerEntryPath ? consumerEntrySource : ts.sys.readFile(fileName)) as typeof host.readFile;
-  host.getSourceFile = ((fileName: string, languageVersionOrOptions, ...rest) =>
-    resolve(fileName) === consumerEntryPath
-      ? ts.createSourceFile(fileName, consumerEntrySource, languageVersionOrOptions, true, ts.ScriptKind.TS)
-      : originalGetSourceFile(fileName, languageVersionOrOptions, ...rest)) as typeof host.getSourceFile;
+  host.fileExists = (fileName) => entries.has(resolve(fileName)) || ts.sys.fileExists(fileName);
+  host.readFile = (fileName) => entries.get(resolve(fileName)) ?? ts.sys.readFile(fileName);
+  host.getSourceFile = (fileName, languageVersionOrOptions, ...rest) => {
+    const source = entries.get(resolve(fileName));
+    return source === undefined
+      ? originalGetSourceFile(fileName, languageVersionOrOptions, ...rest)
+      : ts.createSourceFile(fileName, source, languageVersionOrOptions, true, ts.ScriptKind.TS);
+  };
 
-  return ts.getPreEmitDiagnostics(createProgram([consumerEntryPath], compilerOptions, host));
+  return (options.createProgram ?? ts.createProgram)([...entries.keys()], compilerOptions, host);
 }
+
+function collectRemovedDeclarationImportDiagnostics(createProgram?: DeclarationProgramFactory): readonly ts.Diagnostic[] {
+  const program = createDeclarationConsumerProgram({
+    '__fluo-removed-public-consumer__.ts': removedPublicSurfaces
+      .map((surface) => `import { ${surface} } from './index.js';`)
+      .join('\n'),
+  }, { createProgram });
+
+  return ts.getPreEmitDiagnostics(program);
+}
+
+const libsqlConsumer = `
+import type { DrizzleDatabaseFacade } from '@fluojs/drizzle';
+import type { drizzle } from 'drizzle-orm/libsql';
+import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+
+type Root = ReturnType<typeof drizzle>;
+type NativeTransaction = Parameters<Parameters<Root['transaction']>[0]>[0];
+type NativeOptions = Parameters<Root['transaction']>[1];
+declare const facade: DrizzleDatabaseFacade<Root, NativeTransaction, NativeOptions>;
+const entries = sqliteTable('entries', {
+  id: integer().primaryKey(),
+  name: text(),
+});
+`;
+
+const delegatesConsumer = `
+import type { DrizzleDatabaseFacade } from '@fluojs/drizzle';
+
+interface Transaction {
+  lookup(mode: 'shared' | 'tx-only'): number;
+  rollback(): never;
+}
+interface Root {
+  lookup(mode: 'shared' | 'root-only'): string;
+  transaction<T>(callback: (tx: Transaction) => Promise<T>): Promise<T>;
+}
+declare const facade: DrizzleDatabaseFacade<Root, Transaction>;
+`;
 
 describe('@fluojs/drizzle published artifact surface', () => {
   beforeAll(async () => {
@@ -151,6 +190,70 @@ describe('@fluojs/drizzle published artifact surface', () => {
     // Then
     expect(programs).toBe(1);
     expect(diagnostics).not.toHaveLength(0);
+  });
+
+  it('publishes a facade that rejects libSQL batch but preserves select, raw batch, and wrapper types', () => {
+    const program = createDeclarationConsumerProgram({
+      'facade-invalid.ts': `${libsqlConsumer}
+facade.batch([facade.select().from(entries)]);
+`,
+      'delegates-invalid.ts': `${delegatesConsumer}
+facade.lookup('root-only');
+facade.rollback();
+`,
+      'facade-valid.ts': `${libsqlConsumer}
+type Equal<A, B> =
+  (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false;
+declare function exact<T extends true>(): void;
+declare const root: Root;
+
+const rows = facade.select({ label: entries.name }).from(entries);
+exact<Equal<Awaited<typeof rows>, { label: string | null }[]>>();
+const batch = root.batch([root.select().from(entries)]);
+exact<Equal<Awaited<typeof batch>[0], { id: number; name: string | null }[]>>();
+
+const transaction = facade.transaction(async () => 42, { behavior: 'immediate' }, { requireAfterCommit: true });
+const request = facade.requestTransaction(async () => 'ok', undefined, { behavior: 'deferred' });
+exact<Equal<Parameters<typeof facade.transaction>[1], NativeOptions>>();
+exact<Equal<Parameters<typeof facade.requestTransaction>[2], NativeOptions>>();
+exact<Equal<ReturnType<typeof facade.current>, Root | NativeTransaction>>();
+exact<Equal<typeof transaction, Promise<number>>>();
+exact<Equal<typeof request, Promise<string>>>();
+`,
+      'delegates-valid.ts': `${delegatesConsumer}
+const result: number | string = facade.lookup('shared');
+declare const fake: DrizzleDatabaseFacade<{ ping(): 'ready' }>;
+const status: 'ready' = fake.ping();
+`,
+    // Match the workspace consumer policy: Drizzle ORM also loads declarations for optional dialects.
+    }, { skipLibCheck: true });
+
+    const diagnostics = ts.getPreEmitDiagnostics(program);
+    expect(diagnostics.map(({ code, file, start, length, messageText }) => ({
+      code,
+      file: file && resolve(file.fileName),
+      token: file && start !== undefined && length !== undefined ? file.text.slice(start, start + length) : undefined,
+      message: ts.flattenDiagnosticMessageText(messageText, '\n'),
+    }))).toEqual([
+      {
+        code: 2345,
+        file: resolve(packageRootPath, 'dist/delegates-invalid.ts'),
+        token: "'root-only'",
+        message: expect.stringContaining('not assignable'),
+      },
+      {
+        code: 2339,
+        file: resolve(packageRootPath, 'dist/delegates-invalid.ts'),
+        token: 'rollback',
+        message: expect.stringContaining("Property 'rollback' does not exist"),
+      },
+      {
+        code: 2339,
+        file: resolve(packageRootPath, 'dist/facade-invalid.ts'),
+        token: 'batch',
+        message: expect.stringContaining("Property 'batch' does not exist"),
+      },
+    ]);
   });
 
   it('declares @fluojs/http only as a test-only Drizzle dependency', () => {

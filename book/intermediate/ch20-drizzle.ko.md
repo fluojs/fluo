@@ -91,7 +91,9 @@ FluoShop production 주문 서비스에는 `strictTransactions: true`를 권장�
 
 ## 20.4 Repositories and Connection Management
 
-Fluo에서는 리포지토리에 `DrizzleDatabase` 서비스를 주입합니다. 리포지토리가 Drizzle query 메서드를 직접 호출한다면 주입 값을 `DrizzleDatabaseFacade<TDatabase>`로 타입 지정하세요. 이 값은 컨텍스트 인식 프록시 역할을 하며, 쿼리가 루트 데이터베이스 핸들 또는 활성 트랜잭션 핸들 중 올바른 대상에서 실행되도록 맞춰 줍니다. `current()`, `transaction(...)`, `requestTransaction(...)`, 상태 스냅샷 같은 wrapper 메서드만 필요하면 `DrizzleDatabase<TDatabase>`를 사용합니다.
+Fluo에서는 리포지토리에 `DrizzleDatabase` 서비스를 주입합니다. 루트와 트랜잭션 핸들 양쪽이 지원하는 `select().from(...)` 같은 query를 직접 호출한다면 주입 값을 `DrizzleDatabaseFacade<TDatabase>`로 타입 지정하세요. facade는 활성 트랜잭션 핸들이 있으면 그 핸들로, 없으면 루트 핸들로 이러한 호출을 전달합니다. `current()`, `transaction(...)`, `requestTransaction(...)`, 상태 스냅샷 같은 wrapper 메서드만 필요하면 `DrizzleDatabase<TDatabase>`를 사용합니다.
+
+libSQL의 `batch(...)`처럼 루트에만 있는 메서드는 facade 타입에 포함되지 않습니다. [Drizzle README의 이관 예제](../../packages/drizzle/README.ko.md#루트-전용-호출-이관)처럼 `DRIZZLE_DATABASE`로 주입받은 루트 핸들에서 ambient 경계 밖에 호출하세요. 이 raw 핸들은 활성 트랜잭션을 선택하지 않고 그 commit이나 rollback에도 참여하지 않습니다. 원자성이 필요하다면 양쪽 핸들이 지원하는 query로 다시 구성해 같은 경계 안에서 facade를 사용하세요.
 
 ```typescript
 import { DrizzleDatabase, type DrizzleDatabaseFacade } from '@fluojs/drizzle';
