@@ -143,7 +143,10 @@ entry. Observations are non-empty strings, or an empty array, and never affect
 aggregation. For an assertion-driven fix-back, inspect the authenticated
 `common.fix_back_red` and its previous-head assertion. For Biome lint-only
 fix-back, use `common.fix_back_biome` and verify the complete correction is
-lint-only and the authored behavior is unchanged. For a Changeset-only
+lint-only and the authored behavior is unchanged. For unchanged tooling
+Vitest, inspect `common.fix_back_existing_vitest` for the unchanged selected
+test bytes and review the actual committed correction, not a test projection.
+For a Changeset-only
 fix-back, inspect the identical `common.fix_back_release_metadata`: the
 previous-to-current delta is only the committed Changeset, but the complete
 authored diff remains the review scope. Treat the metadata as Git evidence,

@@ -16,22 +16,24 @@ export const reporterHash = () =>
 export const vitestBodyPreload = new URL("#body-provenance", reporterPath).href;
 const bodyProof = "fluoFixBackBodyRunId";
 const installedVitest = () => createRequire(require.resolve("vitest/package.json"));
+export const vitestBodyRunner = () => resolve(
+	dirname(installedVitest().resolve("@vitest/runner")),
+	"chunk-artifact.js",
+);
+export const vitestBodyRunnerHash =
+	"bf6af6d2f4469911879a67e83b8f9e7b20332cf42795032c53457b10ccc1c617";
 
 // The collector preloads this in the isolated fork. Instrument only the
 // audited runner artifact, in memory, without replacing the runner or config.
 if (import.meta.url === vitestBodyPreload) {
-	const runnerURL = pathToFileURL(resolve(
-		dirname(installedVitest().resolve("@vitest/runner")),
-		"chunk-artifact.js",
-	)).href;
+	const runnerURL = pathToFileURL(vitestBodyRunner()).href;
 	const runID = process.env.FLUO_FIX_BACK_VITEST_RUN_ID;
 	registerHooks({
 		load(url, context, nextLoad) {
 			const loaded = nextLoad(url, context);
 			if (url !== runnerURL) return loaded;
 			const source = Buffer.from(loaded.source).toString("utf8");
-			if (createHash("sha256").update(source).digest("hex") !==
-				"bf6af6d2f4469911879a67e83b8f9e7b20332cf42795032c53457b10ccc1c617") {
+			if (createHash("sha256").update(source).digest("hex") !== vitestBodyRunnerHash) {
 				throw new Error("fix-back Vitest: unsupported installed runner body provenance");
 			}
 			const fixtureEnd = source.indexOf("function isAutoFixture(");
@@ -184,14 +186,45 @@ export function validateVitestProof(report, failure, state) {
 // result().errors is therefore not a snapshot of errors raised by that hook.
 export default class FixBackVitestReporter {
 	onInit(context) {
+		this.existingOutput = process.env.FLUO_EXISTING_VITEST_OUTPUT;
+		const expectedProject = this.existingOutput === undefined ? "packages" : "tooling";
 		if (
 			context.projects.length !== 1 ||
-			context.projects[0].config.name !== "packages" ||
+			context.projects[0].config.name !== expectedProject ||
 			context.projects[0].config.pool !== "forks"
 		) {
 			throw new Error(
-				"fix-back Vitest: requires the isolated packages forks pool",
+				`fix-back Vitest: requires the isolated ${expectedProject} forks pool`,
 			);
+		}
+		if (this.existingOutput !== undefined) {
+			const { config } = context.projects[0];
+			const setupFiles = config.setupFiles.map((path) => relative(config.root, path));
+			if (context.config.root !== process.cwd() || config.root !== process.cwd() ||
+				config.environment !== "node" || config.isolate !== true ||
+				(config.retry ?? 0) !== 0 || config.passWithNoTests || context.config.passWithNoTests || config.watch ||
+				config.maxWorkers !== 1 || config.fileParallelism !== false ||
+				config.browser?.enabled || config.runner || config.globalSetup.length ||
+				config.execArgv.length || config.dangerouslyIgnoreUnhandledErrors ||
+				setupFiles.length > 1 ||
+				setupFiles.some((path) => path !== "tooling/vitest/src/symbol-metadata.setup.ts")) {
+				throw new Error("fix-back Vitest: unsupported existing tooling settings");
+			}
+			this.settings = {
+				project: config.name,
+				pool: config.pool,
+				environment: config.environment,
+				isolate: config.isolate,
+				retry: config.retry ?? 0,
+				maxWorkers: config.maxWorkers,
+				fileParallelism: config.fileParallelism,
+				testNamePattern: config.testNamePattern.source,
+				setupFiles,
+				include: config.include,
+				exclude: config.exclude,
+				testTimeout: config.testTimeout,
+				hookTimeout: config.hookTimeout,
+			};
 		}
 		const installed = installedVitest();
 		this.parseStacktrace =
@@ -274,15 +307,16 @@ export default class FixBackVitestReporter {
 				passed: tests.filter((test) => test.state === "passed").length,
 				failed: tests.filter((test) => test.state === "failed").length,
 			},
+			...(this.settings === undefined ? {} : { settings: this.settings }),
 		};
-		const output = resolve(context.config.root, reportPath);
+		const output = this.existingOutput ?? resolve(context.config.root, reportPath);
 		if (context.config.outputFile !== reportPath) {
 			throw new Error("fix-back Vitest: non-canonical output");
 		}
 		mkdirSync(dirname(output), { recursive: true });
 		// A worker-created lookalike must make the run fail, never replace evidence.
 		const bytes = JSON.stringify(report);
-		writeFileSync(output, bytes, { flag: "wx" });
+		writeFileSync(output, bytes, { flag: "wx", ...(this.settings && { mode: 0o444 }) });
 		// The collector reserves fd 3 in the runner; worker stdout and worker
 		// files cannot stand in for successful reporter completion.
 		writeFileSync(3, bytes);

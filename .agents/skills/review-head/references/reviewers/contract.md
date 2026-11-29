@@ -173,7 +173,10 @@ entry. Observations are non-empty strings, or an empty array, and never affect
 aggregation. For an assertion-driven fix-back, inspect the authenticated
 `common.fix_back_red` and its previous-head assertion. For Biome lint-only
 fix-back, inspect `common.fix_back_biome` and verify the test correction
-preserves all accepted behavior and test assertions. For a Changeset-only
+preserves all accepted behavior and test assertions. For unchanged tooling
+Vitest, use `common.fix_back_existing_vitest` to match each selected RED/GREEN
+pair to the original blocker and accepted contract; the lead owns replay.
+For a Changeset-only
 fix-back, inspect the identical `common.fix_back_release_metadata` against
 the authored diff: the prior bilingual README owner and committed stable
 patch intent must match the approved contract. This is not execution evidence

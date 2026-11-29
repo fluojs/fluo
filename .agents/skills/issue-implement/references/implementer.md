@@ -146,6 +146,13 @@ focused check. An unfixable or non-reproducible blocker is failure evidence,
 not permission to change its identity or acceptance scope. The lane, not this
 task, decides retry limits and human escalation.
 
+For an existing tooling Vitest CI assertion, preserve the selected test files
+and tell the lead each full test name and first assertion source location.
+Do not edit a test to create a projection, collect the lead's paired proof,
+or add proof keys to `Result`. The lead owns exact-head capture and replay in
+[`review-head`](../../review-head/SKILL.md#unchanged-existing-tooling-vitest-assertions);
+a focused pass alone is not paired remediation evidence.
+
 ## Task report and stop condition
 
 Return exactly `Result` in `workflow.md`, accepted by

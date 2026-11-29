@@ -1084,6 +1084,178 @@ function callerFootprint(value) {
     matches: [{ path: 'source.mjs', line: 1, text: 'export const value = 1;' }] }] };
 }
 
+function existingVitestFixture(t, scenario = 'assertion') {
+  const value = fixture(t);
+  const { root, input, store } = value;
+  const file = 'tooling/contract.test.ts';
+  const second = 'tooling/other.test.ts';
+  const setupFile = 'tooling/vitest/src/symbol-metadata.setup.ts';
+  const testSource = (nested = false) => [
+    "import { describe, expect, it } from 'vitest';",
+    "import { readFile } from 'node:fs/promises';",
+    "const read = () => readFile(new URL('../policy.txt', import.meta.url), 'utf8');",
+    nested
+      ? "describe('workspace/tooling', () => it('matches the policy (first)', async () => { expect(await read()).toBe('green'); }));"
+      : `${scenario === 'skipped' ? 'it.skip' : 'it'}('matches the policy (first)', async () => { expect(await read()).toBe('green'); });`,
+    "it('matches the policy [second]', async () => { expect(await read()).toBe('green'); });",
+    "it('is not selected', () => { expect(false).toBe(true); });",
+  ].join('\n');
+  mkdirSync(join(root, 'tooling/vitest/src'), { recursive: true });
+  writeFileSync(join(root, file), testSource());
+  writeFileSync(join(root, second), testSource(true));
+  writeFileSync(join(root, '.gitignore'), '.omo/\nnode_modules\n');
+  writeFileSync(join(root, setupFile), scenario === 'setup-error' ? "throw new Error('setup failed');" : 'export {};');
+  writeFileSync(join(root, 'vitest.config.ts'), `export default { test: {
+    projects: [{ test: { name: 'tooling', pool: 'forks', setupFiles: ['./${setupFile}'], include: ['tooling/**/*.test.ts'] } }]
+  } };`);
+  writeFileSync(join(root, 'policy.txt'), 'red');
+  git(root, 'add', '.gitignore', file, second, setupFile, 'vitest.config.ts', 'policy.txt');
+  git(root, 'commit', '-qm', 'Add existing tooling assertions');
+  const previous = git(root, 'rev-parse', 'HEAD');
+  const previousCheckout = join(root, 'previous');
+  git(root, 'worktree', 'add', '--quiet', '--detach', previousCheckout, previous);
+  writeFileSync(join(root, 'policy.txt'), scenario === 'green-red' ? 'still red' : 'green');
+  if (scenario === 'changed-test') writeFileSync(join(root, file), `${testSource()}\n`);
+  if (scenario === 'changed-setup') writeFileSync(join(root, setupFile), 'export { };\n');
+  git(root, 'add', 'policy.txt', file, setupFile);
+  git(root, 'commit', '-qm', 'Correct policy data only');
+  const head = git(root, 'rev-parse', 'HEAD');
+  git(input.checkout, 'checkout', '--quiet', '--detach', head);
+  for (const checkout of [previousCheckout, input.checkout]) {
+    symlinkSync(vitestModules, join(checkout, 'node_modules'), 'dir');
+  }
+  const changed = git(root, 'diff', '--name-only', value.baseHead, head).split('\n');
+  const contract = createPreflight({ ...input.contract, scope: changed, predicted_files: changed });
+  const policy = evaluatePreflight(contract, { issue: 42, issueSha256: input.issue_sha256,
+    baseSha: value.base, changedFiles: changed }).policy;
+  writeFileSync(input.accepted_contract_path, JSON.stringify(contract));
+  Object.assign(input, {
+    contract, policy, head_sha: head, changed_paths: changed,
+    implementation: { mode: 'fix-back', previous_head_sha: previous, head_sha: head, contract_sha256: contract.sha256 },
+    observation: store('existing-plan.json', { issue: 42, decision: { action: 'review' }, obs: {
+      preflight: contract, preflightPolicy: policy, issueSha256: input.issue_sha256,
+      baseSha: value.base, headSha: head, changedFiles: changed,
+    } }),
+    diff: store('existing.diff', execFileSync('git', ['diff', '--binary', '--full-index', '--no-renames',
+      value.baseHead, head], { cwd: root, encoding: 'utf8' })),
+    evidence: [{ command: value.receipt.command, receipt: store('existing-focused.json', { ...value.receipt,
+      head_sha: head, tree_sha: git(input.checkout, 'rev-parse', 'HEAD^{tree}'), contract_sha256: contract.sha256 }) }],
+  });
+  const capture = {
+    version: 1, stage: 'fix-back-existing-vitest', root, checkout: input.checkout,
+    artifact_root: join(input.artifact_root, 'comparison'), previous_checkout: previousCheckout,
+    issue: input.issue, contract, accepted_contract_path: input.accepted_contract_path,
+    implementation: input.implementation,
+    vitest_version: JSON.parse(readFileSync(join(vitestModules, 'vitest/package.json'))).version,
+    selections: [
+      { file, line: 4, test: 'matches the policy (first)' },
+      { file, line: 5, test: 'matches the policy [second]' },
+      { file: second, line: 4, test: 'workspace/tooling > matches the policy (first)' },
+    ],
+  };
+  return { ...value, capture, previousCheckout, setupFile };
+}
+
+function captureExistingVitest({ capture, store }) {
+  const request = store('existing-request.json', capture);
+  return spawnSync(process.execPath, [modulePath, capture.stage, join(capture.artifact_root, '..', request.path)],
+    { encoding: 'utf8' });
+}
+
+test('#4348 existing tooling Vitest: three unchanged selections across two files -> exact-head RED/GREEN and admission', (t) => {
+  const value = existingVitestFixture(t);
+  const { capture, input, store } = value;
+  const result = captureExistingVitest(value);
+  assert.equal(result.status, 0, result.stderr);
+  const { proof } = JSON.parse(result.stdout);
+  input.fix_back_existing_vitest = { ...proof, path: `comparison/${proof.path}` };
+  const prepared = prepareReviewInput(input);
+  const evidence = prepared.common.fix_back_existing_vitest;
+  assert.equal(evidence.receipt.pairs.length, 3);
+  assert.deepEqual(evidence.receipt.pairs.map(({ red, green }) => [red.exit_code, green.exit_code]), [[1, 0], [1, 0], [1, 0]]);
+  assert.equal(evidence.receipt.runner.version, capture.vitest_version);
+  assert.equal(evidence.receipt.previous_head_sha, capture.implementation.previous_head_sha);
+  assert.notEqual(evidence.receipt.pairs[0].red.run_id, evidence.replay.receipt.pairs[0].red.run_id);
+  assert.ok(prepared.reviewers.every(({ input: common }) => common.fix_back_existing_vitest === evidence));
+  assert.equal(git(capture.previous_checkout, 'status', '--porcelain'), '');
+  assert.equal(git(capture.checkout, 'status', '--porcelain'), '');
+
+  const rebound = structuredClone(evidence.receipt);
+  rebound.previous_tree_sha = rebound.tree_sha;
+  mkdirSync(join(input.artifact_root, 'stale'));
+  input.fix_back_existing_vitest = store('stale/receipt.json', rebound);
+  assert.throws(() => prepareReviewInput(input), /stale receipt/u);
+  input.fix_back_existing_vitest = evidence.reference;
+  const stdout = join(capture.artifact_root, evidence.receipt.pairs[0].red.stdout.path);
+  chmodSync(stdout, 0o644);
+  writeFileSync(stdout, 'altered\n');
+  assert.throws(() => prepareReviewInput(input), /truncated artifact|artifact digest mismatch/u);
+
+  const forged = structuredClone(evidence.receipt);
+  forged.pairs[0].red.stdout = { path: '0-red.stdout', bytes: 8, sha256: hash('altered\n') };
+  const proofPath = join(input.artifact_root, evidence.reference.path);
+  const bytes = JSON.stringify(forged);
+  chmodSync(proofPath, 0o644);
+  writeFileSync(proofPath, bytes);
+  input.fix_back_existing_vitest = { path: evidence.reference.path, bytes: Buffer.byteLength(bytes), sha256: hash(bytes) };
+  assert.throws(() => prepareReviewInput(input), /stale or altered receipt differs from fresh replay/u);
+});
+
+for (const [scenario, expected] of [
+  ['changed-test', /selected committed test bytes changed/u],
+  ['changed-setup', /runner config or setup bytes changed/u],
+  ['dirty-setup', /dirty checkout/u],
+  ['wrong-head', /wrong head/u],
+  ['bad-runner', /same approved installed runner/u],
+  ['wrong-runner-version', /requires approved Vitest/u],
+  ['bad-selector', /invalid selector/u],
+  ['extra-argv', /non-canonical keys/u],
+  ['no-test', /unexpected exit|unrelated, multiple or incomplete test results/u],
+  ['skipped', /unexpected exit|selected test did not execute exactly once/u],
+  ['wrong-line', /expected one test-body assertion at the first source file\/line/u],
+  ['green-red', /0-green: unexpected exit=1/u],
+  ['setup-error', /missing private reporter completion|incomplete or unsuccessful real Vitest report|module, setup or suite hook failure/u],
+]) {
+  test(`#4348 existing tooling Vitest: ${scenario} -> no proof`, (t) => {
+    const value = existingVitestFixture(t, scenario);
+    const { capture, previousCheckout, setupFile } = value;
+    capture.selections.length = 1;
+    if (scenario === 'dirty-setup') writeFileSync(join(previousCheckout, setupFile), "throw new Error('dirty setup');");
+    if (scenario === 'wrong-head') git(previousCheckout, 'checkout', '-q', '--detach', capture.implementation.head_sha);
+    if (scenario === 'bad-runner') {
+      unlinkSync(join(previousCheckout, 'node_modules'));
+      mkdirSync(join(previousCheckout, 'node_modules'));
+    }
+    if (scenario === 'bad-selector') capture.selections[0].test = 'not\na name';
+    if (scenario === 'wrong-runner-version') {
+      capture.vitest_version = capture.vitest_version === '4.1.11' ? '4.1.12' : '4.1.11';
+    }
+    if (scenario === 'extra-argv') capture.argv = ['node', '--import', 'arbitrary.mjs'];
+    if (scenario === 'no-test') capture.selections[0].test = 'an absent test';
+    if (scenario === 'wrong-line') capture.selections[0].line = 3;
+
+    const result = captureExistingVitest(value);
+
+    assert.equal(result.status, 1, result.stderr);
+    const blocked = JSON.parse(result.stderr);
+    assert.equal(blocked.kind, 'input-preparation');
+    assert.equal(blocked.fix_back_eligible, false);
+    assert.match(blocked.error, expected);
+    assert.equal(existsSync(join(capture.artifact_root, 'receipt.json')), false);
+  });
+}
+
+test('#4348 review input: null or mixed existing proof -> never fallback to another proof mode', (t) => {
+  const { input } = existingVitestFixture(t);
+  input.fix_back_existing_vitest = null;
+  assert.throws(() => prepareReviewInput(input), /proof must be non-null/u);
+  input.fix_back_red = null;
+  assert.throws(() => prepareReviewInput(input), /cannot combine/u);
+  delete input.fix_back_red;
+  input.fix_back_biome = null;
+  assert.throws(() => prepareReviewInput(input), /cannot combine/u);
+});
+
 function biomeFixFixture(t, { previousClean = false, correctedDirty = false, mixedDelta = false } = {}) {
   const value = fixture(t);
   const { root, input, store } = value;
