@@ -277,23 +277,26 @@ export function normalizeConfigLoadOptions(options: ConfigLoadOptions): Normaliz
   };
 }
 
-function readEnvFiles(envFiles: readonly string[]): (Buffer | undefined)[] {
+type EnvFileRead = { readonly bytes: Buffer | undefined } | { readonly error: unknown };
+
+function* readEnvFiles(envFiles: readonly string[]): Iterable<EnvFileRead> {
   if (envFiles.length === 0) {
-    return [];
+    return;
   }
 
   const fs = nodeFs();
-  return envFiles.map((envFile) => {
+  for (const envFile of envFiles) {
+    let bytes: Buffer | undefined;
     try {
-      return fs.readFileSync(envFile);
+      bytes = fs.readFileSync(envFile);
     } catch (error: unknown) {
-      if (isNodeFsError(error) && error.code === 'ENOENT') {
-        return undefined;
+      if (!isNodeFsError(error) || error.code !== 'ENOENT') {
+        yield { error };
+        return;
       }
-
-      throw error;
     }
-  });
+    yield { bytes };
+  }
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -436,31 +439,34 @@ function validateConfig(options: NormalizedLoadOptions, merged: ConfigDictionary
 }
 
 type SnapshotInputs = NormalizedLoadOptions & {
-  readonly contents?: readonly (Buffer | undefined)[];
+  readonly contents?: Iterable<EnvFileRead>;
+  readonly captureBytes?: (Buffer | undefined)[];
 };
-
-function buildMergedConfig(options: SnapshotInputs): ConfigDictionary {
-  const contents = options.contents ?? readEnvFiles(options.envFiles);
-  const layers = contents.flatMap((bytes) => bytes === undefined
-    ? []
-    : [parseEnvContent(bytes.toString('utf8'), options.safeProcessEnv, options.parse)]);
-  return mergeConfigSources(
-    options.defaults,
-    ...layers,
-    options.safeProcessEnv,
-    options.runtimeOverrides,
-  );
-}
 
 /**
  * Merges and validates a detached configuration snapshot.
  *
  * @internal
- * @param options Normalized sources, optionally with the ordered bytes used for a watch baseline.
+ * @param options Normalized sources, optionally reusing or capturing the reads for a watch baseline.
  * @returns The validated configuration dictionary.
  */
 export function resolveConfigSnapshot(options: SnapshotInputs): ConfigDictionary {
-  return validateConfig(options, buildMergedConfig(options));
+  const layers: ConfigDictionary[] = [];
+  for (const input of options.contents ?? readEnvFiles(options.envFiles)) {
+    if ('error' in input) {
+      throw input.error;
+    }
+    options.captureBytes?.push(input.bytes);
+    if (input.bytes !== undefined) {
+      layers.push(parseEnvContent(input.bytes.toString('utf8'), options.safeProcessEnv, options.parse));
+    }
+  }
+  return validateConfig(options, mergeConfigSources(
+    options.defaults,
+    ...layers,
+    options.safeProcessEnv,
+    options.runtimeOverrides,
+  ));
 }
 
 function createSubscription<T>(listeners: Set<T>, listener: T): ConfigReloadSubscription {
@@ -509,29 +515,41 @@ function hashEnvFileListContent(contents: readonly (Buffer | undefined)[]): stri
 }
 
 function readReloadCommit(normalized: NormalizedLoadOptions, watch: boolean): ReloadCommit {
-  const contents = readEnvFiles(normalized.envFiles);
-  const hash = watch ? hashEnvFileListContent(contents) : undefined;
-  return { snapshot: resolveConfigSnapshot({ ...normalized, contents }), hash };
+  const captureBytes: (Buffer | undefined)[] | undefined = watch ? [] : undefined;
+  const snapshot = resolveConfigSnapshot({ ...normalized, captureBytes });
+  return { snapshot, hash: captureBytes === undefined ? undefined : hashEnvFileListContent(captureBytes) };
+}
+
+function readWatchReloadCommit(state: ReloaderState): ReloadCommit | undefined {
+  // Compare bytes before invoking the parser on duplicate watch events. Retain any read failure
+  // in its original slot so parsing an earlier file can still fail first.
+  const contents = [...readEnvFiles(state.normalized.envFiles)];
+  const comparison = contents.every((input) => 'bytes' in input)
+    ? { hash: hashEnvFileListContent(contents.map(({ bytes }) => bytes)) }
+    : undefined;
+  if (comparison && comparison.hash === state.committed.hash) {
+    return undefined;
+  }
+  return {
+    snapshot: resolveConfigSnapshot({ ...state.normalized, contents }),
+    hash: comparison?.hash,
+  };
 }
 
 function applyReloadNow(state: ReloaderState, reason: ConfigReloadReason): void {
-  const contents = readEnvFiles(state.normalized.envFiles);
-  const hash = state.watch ? hashEnvFileListContent(contents) : undefined;
-  if (reason === 'watch' && hash === state.committed.hash) {
+  const commit = reason === 'watch'
+    ? readWatchReloadCommit(state)
+    : readReloadCommit(state.normalized, state.watch);
+  if (commit === undefined || state.closed) {
     return;
   }
 
-  const snapshot = resolveConfigSnapshot({ ...state.normalized, contents });
-  if (state.closed) {
-    return;
-  }
-
-  state.preview = snapshot;
+  state.preview = commit.snapshot;
   for (const listener of state.listeners) {
-    listener(cloneConfigDictionary(snapshot), reason);
+    listener(cloneConfigDictionary(commit.snapshot), reason);
   }
   if (!state.closed) {
-    state.committed = { snapshot, hash };
+    state.committed = commit;
   }
 }
 

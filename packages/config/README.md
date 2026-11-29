@@ -109,6 +109,21 @@ Configuration is merged in the following order (highest precedence wins):
 
 An explicit `envFilePaths` list takes precedence: use one entry for one file or an ordered list for layered files. Relative entries resolve from `cwd`. If the list is omitted, the loader uses `<cwd>/.env` only when `cwd` is explicit, `watch: true`, or none of `defaults`, `processEnv`, and `runtimeOverrides` are supplied. `envFilePaths: []` always disables file loading. `envFile` and `envFilePath` are removed and fail with `INVALID_CONFIG` so JavaScript consumers receive the same migration guidance as TypeScript consumers. `parse` lets callers replace dotenv parsing with a custom parser for flat key/value files. Missing env files are treated as empty input during load; watch mode also observes the parent directory so creating the file later can trigger a reload.
 
+### Upgrading: Keeping Env Files Disabled
+
+Review calls that omit `envFilePaths` because the previous README said an explicit `defaults`, `processEnv`, or `runtimeOverrides` source alone was enough to suppress file loading. With an explicit `cwd` or `watch: true`, omitting the list uses `<cwd>/.env` even when you supply one of those in-memory sources. If the call should use only in-memory input, pass `envFilePaths: []` explicitly:
+
+```typescript
+ConfigModule.forRoot({
+  cwd: '/path/to/app',
+  watch: true,
+  defaults: { PORT: '3000' },
+  envFilePaths: [],
+});
+```
+
+This opt-out also applies to `ConfigModule.load(...)` and `ConfigReloadManager.create(...)`. If file input is intentional, keep your explicit list or continue using the documented default selection.
+
 ### Ordered Multi-File Env Loading
 
 `envFilePaths` accepts one explicit, ordered list of env files. The list is merged from lowest to highest precedence into the single env-file tier, so it still sits above `defaults` and below `processEnv` and `runtimeOverrides`.

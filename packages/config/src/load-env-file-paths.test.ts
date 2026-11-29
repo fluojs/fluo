@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync as makeTempDirectory, readFileSync, renameSync, rmSync, watch, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync as makeTempDirectory, readFileSync, renameSync, rmSync, watch, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { getModuleMetadata } from '@fluojs/core/internal';
@@ -23,6 +23,25 @@ function createConfigReloader(options: Parameters<typeof ConfigReloadManager.cre
   const reloader = ConfigReloadManager.create(options);
   reloaders.add(reloader);
   return reloader;
+}
+
+function orderedFailureFixture() {
+  const cwd = mkdtempSync(join(tmpdir(), 'fluo-config-ordered-failure-'));
+  const first = join(cwd, '.env');
+  const later = join(cwd, '.env.overlay');
+  const failure = Object.assign(new Error('parser input missing'), { code: 'ENOENT' });
+
+  const options = {
+    envFilePaths: [first, later],
+    watch: true,
+    parse(content: string) {
+      if (content === 'invalid') {
+        throw failure;
+      }
+      return { PORT: content };
+    },
+  };
+  return { cwd, first, later, failure, options };
 }
 
 type WatchListener = (eventType: string, filename: string | null) => void;
@@ -363,6 +382,72 @@ describe('loadConfig envFilePaths ordered multi-file loading', () => {
     expect(receiveError).toHaveBeenCalledExactlyOnceWith(failure, 'watch');
     expect(receiveError.mock.calls[0]?.[0]).toBe(failure);
     expect(reloader.current().PORT).toBe('4000');
+  });
+
+  it.each([
+    ['ConfigModule.load', loadConfig],
+    ['injected snapshot factory', (options: Parameters<typeof loadConfig>[0]) => {
+      const provider = getModuleMetadata(ConfigModule.forRoot(options))?.providers?.find(
+        (entry) => entry !== null && typeof entry === 'object' && 'provide' in entry && entry.provide === ConfigService,
+      );
+      if (provider === null || typeof provider !== 'object' || !('useFactory' in provider) || typeof provider.useFactory !== 'function') {
+        throw new Error('Expected the ConfigService provider factory.');
+      }
+      return provider.useFactory();
+    }],
+    ['ConfigReloadManager.create', createConfigReloader],
+  ] as const)('%s preserves the earlier parser error before a later read failure', (_name, load) => {
+    const { first, later, failure, options } = orderedFailureFixture();
+    writeFileSync(first, 'invalid');
+    mkdirSync(later);
+
+    const attempt = vi.fn(() => load(options));
+    expect(attempt).toThrow();
+    expect(attempt.mock.results[0]?.value).toBe(failure);
+
+    writeFileSync(first, '4000');
+    expect(() => load(options)).toThrowError(expect.objectContaining({ code: 'EISDIR' }));
+  });
+
+  it('manual reload preserves the earlier parser error and the committed watch baseline', () => {
+    const { cwd, first, later, failure, options } = orderedFailureFixture();
+    writeFileSync(first, '4000');
+    writeFileSync(later, '4100');
+    const reloader = createConfigReloader(options);
+    const receiveReload = vi.fn();
+    const receiveError = vi.fn();
+    reloader.subscribe(receiveReload);
+    reloader.subscribeError(receiveError);
+
+    writeFileSync(first, 'invalid');
+    rmSync(later);
+    mkdirSync(later);
+    const attempt = vi.fn(() => reloader.reload());
+    expect(attempt).toThrow();
+    expect(attempt.mock.results[0]?.value).toBe(failure);
+    expect(reloader.current()).toEqual({ PORT: '4100' });
+
+    emitWatchChange(cwd, basename(first));
+    flushWatchDebounce();
+    expect(receiveError).toHaveBeenCalledExactlyOnceWith(failure, 'watch');
+    expect(receiveError.mock.calls[0]?.[0]).toBe(failure);
+    expect(reloader.current()).toEqual({ PORT: '4100' });
+
+    writeFileSync(first, '4000');
+    expect(() => reloader.reload()).toThrowError(expect.objectContaining({ code: 'EISDIR' }));
+    expect(reloader.current()).toEqual({ PORT: '4100' });
+
+    rmSync(later, { recursive: true });
+    writeFileSync(later, '4100');
+    emitWatchChange(cwd, basename(later));
+    flushWatchDebounce();
+    expect(receiveReload).not.toHaveBeenCalled();
+
+    writeFileSync(later, '4200');
+    emitWatchChange(cwd, basename(later));
+    flushWatchDebounce();
+    expect(receiveReload).toHaveBeenCalledExactlyOnceWith({ PORT: '4200' }, 'watch');
+    expect(reloader.current()).toEqual({ PORT: '4200' });
   });
 
   it('treats an empty list as an explicit opt out of env-file loading', () => {

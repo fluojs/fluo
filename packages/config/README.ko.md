@@ -102,6 +102,21 @@ class MyService {
 
 명시적인 `envFilePaths` 목록이 우선합니다. 한 파일에는 한 항목 목록을, 계층화에는 순서가 있는 목록을 사용하세요. 상대 경로는 `cwd` 기준으로 해석합니다. 목록을 생략하면 `cwd`를 명시했거나, `watch: true`이거나, `defaults`, `processEnv`, `runtimeOverrides`를 모두 전달하지 않았을 때만 `<cwd>/.env`를 읽습니다. `envFilePaths: []`는 항상 파일 로드를 해제합니다. `envFile`과 `envFilePath`는 제거되었고 JavaScript consumer도 TypeScript consumer와 같은 migration 안내를 받도록 `INVALID_CONFIG`로 실패합니다. `parse`를 사용하면 flat key/value 파일을 위한 custom parser로 dotenv parsing을 대체할 수 있습니다. 누락된 env file은 load 시 빈 입력처럼 처리됩니다. watch mode에서는 parent directory도 관찰하므로 나중에 파일을 생성해도 reload를 트리거할 수 있습니다.
 
+### 업그레이드: Env 파일 로드 해제 유지
+
+기존 README에서 `defaults`, `processEnv`, `runtimeOverrides` 중 하나를 명시하기만 하면 파일을 읽지 않는다고 안내했기 때문에 `envFilePaths`를 생략한 호출을 확인하세요. `cwd`를 명시하거나 `watch: true`를 사용하면, 이런 인메모리 소스를 전달하더라도 목록을 생략할 때 `<cwd>/.env`를 읽습니다. 인메모리 입력만 사용하려는 호출에는 `envFilePaths: []`를 명시하세요.
+
+```ts
+ConfigModule.forRoot({
+  cwd: '/path/to/app',
+  watch: true,
+  defaults: { PORT: '3000' },
+  envFilePaths: [],
+});
+```
+
+이 설정은 `ConfigModule.load(...)`와 `ConfigReloadManager.create(...)`에도 적용됩니다. 파일 입력이 의도된 호출은 기존 명시적 목록을 유지하거나 문서에 설명된 기본 선택 규칙을 계속 사용해도 됩니다.
+
 ### 순서가 있는 다중 env file loading
 
 `envFilePaths`는 명시적으로 순서가 정해진 env file 목록 하나를 받습니다. 목록은 낮은 우선순위에서 높은 우선순위로 병합되어 단일 env-file tier를 구성하므로, 여전히 `defaults`보다 위에 있고 `processEnv`와 `runtimeOverrides`보다 아래에 있습니다.

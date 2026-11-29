@@ -73,6 +73,41 @@ describe('ConfigService – get() isolation (issue #451)', () => {
     }
   });
 
+  it('detaches Buffer-containing plain data with an own getter on construction and reads', () => {
+    const cert = Buffer.from('ab');
+    const tls = {
+      cert,
+      mode: 'strict',
+      get certificate() {
+        return cert;
+      },
+    };
+    const service = new ConfigService({ tls });
+
+    tls.mode = 'changed';
+    cert[0] = 0x7a;
+
+    for (const copy of [service.get('tls'), service.getOrThrow('tls'), service.snapshot().tls as typeof tls]) {
+      expect(copy?.mode).toBe('strict');
+      if (copy === undefined) {
+        throw new Error('Expected a TLS config object.');
+      }
+      for (const bytes of [copy.cert, copy.certificate]) {
+        expect(bytes).toBeInstanceOf(Buffer);
+        expect(bytes.buffer).not.toBe(cert.buffer);
+        expect(bytes.toString()).toBe('ab');
+      }
+
+      copy.mode = 'changed again';
+      copy.cert[0] = 0x79;
+      copy.certificate[1] = 0x79;
+      const current = service.getOrThrow('tls');
+      expect(current.mode).toBe('strict');
+      expect(current.cert.toString()).toBe('ab');
+      expect(current.certificate.toString()).toBe('ab');
+    }
+  });
+
   it('resolves an optional parent only when present and gives direct keys precedence', () => {
     const service = new ConfigService<{ db?: { port: number } }>({});
     expect(service.get('db.port')).toBeUndefined();
