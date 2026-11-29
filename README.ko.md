@@ -128,19 +128,21 @@ await app.listen();
 
 ## 모듈형 생태계
 
-필요한 기능만 선택해 연결합니다. 아래는 대표 패키지이며, 전체 목록과 선택 기준은 [패키지 선택 가이드](./docs/reference/package-chooser.ko.md)에 있습니다.
+앱에 추가하려는 기능을 기준으로 패키지를 찾아보세요. 구체적인 조합과 선택 기준은 [패키지 선택 가이드](./docs/reference/package-chooser.ko.md)를 참고하세요.
 
-| 카테고리 | 패키지 |
-| :--- | :--- |
-| **기반** | [Core](./packages/core/README.ko.md), [DI](./packages/di/README.ko.md), [Runtime](./packages/runtime/README.ko.md), [Config](./packages/config/README.ko.md), [I18n](./packages/i18n/README.ko.md) |
-| **HTTP/API** | [HTTP](./packages/http/README.ko.md), [Validation](./packages/validation/README.ko.md), [Serialization](./packages/serialization/README.ko.md), [OpenAPI](./packages/openapi/README.ko.md), [GraphQL](./packages/graphql/README.ko.md) |
-| **호스트 어댑터** | [Fastify](./packages/platform-fastify/README.ko.md), [Express](./packages/platform-express/README.ko.md), [Node.js](./packages/platform-nodejs/README.ko.md), [Next.js](./packages/platform-nextjs/README.ko.md), [Bun](./packages/platform-bun/README.ko.md), [Workers](./packages/platform-cloudflare-workers/README.ko.md) |
-| **인증** | [JWT](./packages/jwt/README.ko.md), [Passport](./packages/passport/README.ko.md) |
-| **데이터·캐시** | [Prisma](./packages/prisma/README.ko.md), [Drizzle](./packages/drizzle/README.ko.md), [Mongoose](./packages/mongoose/README.ko.md), [Redis](./packages/redis/README.ko.md), [Cache Manager](./packages/cache-manager/README.ko.md) |
-| **메시징·작업 처리** | [Microservices](./packages/microservices/README.ko.md), [CQRS](./packages/cqrs/README.ko.md), [Event Bus](./packages/event-bus/README.ko.md), [Queue](./packages/queue/README.ko.md), [Cron](./packages/cron/README.ko.md) |
-| **실시간 통신·알림** | [WebSockets](./packages/websockets/README.ko.md), [Socket.IO](./packages/socket.io/README.ko.md), [Notifications](./packages/notifications/README.ko.md), [Email](./packages/email/README.ko.md), [Slack](./packages/slack/README.ko.md), [Discord](./packages/discord/README.ko.md) |
-| **운영** | [Health (Terminus)](./packages/terminus/README.ko.md), [Metrics](./packages/metrics/README.ko.md), [Throttler](./packages/throttler/README.ko.md) |
-| **React·개발 도구** | [React](./packages/react/README.ko.md), [CLI](./packages/cli/README.ko.md), [Testing](./packages/testing/README.ko.md), [Vite](./packages/vite/README.ko.md), [Studio](./packages/studio/README.ko.md) |
+| 패키지군 | 주요 용도 | 패키지 (`@fluojs/` 생략) |
+| :--- | :--- | :--- |
+| **애플리케이션 기반** | 모듈, DI, 앱 시작, 설정, 국제화 | [`core`](./packages/core/README.ko.md), [`di`](./packages/di/README.ko.md), [`runtime`](./packages/runtime/README.ko.md), [`config`](./packages/config/README.ko.md), [`i18n`](./packages/i18n/README.ko.md) |
+| **HTTP·API** | 라우팅, 입력 검증, 응답 변환, API 스키마·문서, 요청 제한 | [`http`](./packages/http/README.ko.md), [`validation`](./packages/validation/README.ko.md), [`serialization`](./packages/serialization/README.ko.md), [`openapi`](./packages/openapi/README.ko.md), [`graphql`](./packages/graphql/README.ko.md), [`throttler`](./packages/throttler/README.ko.md) |
+| **호스트 어댑터** | 앱을 실행할 서버나 런타임 연결 | [`platform-fastify`](./packages/platform-fastify/README.ko.md), [`platform-express`](./packages/platform-express/README.ko.md), [`platform-nodejs`](./packages/platform-nodejs/README.ko.md), [`platform-nextjs`](./packages/platform-nextjs/README.ko.md), [`platform-bun`](./packages/platform-bun/README.ko.md), [`platform-cloudflare-workers`](./packages/platform-cloudflare-workers/README.ko.md) |
+| **React 풀스택** | Fluo의 HTTP 라우트 위에서 React 페이지 렌더링 | [`react`](./packages/react/README.ko.md) |
+| **인증·사용자 식별** | 사용자 식별, HTTP 인증, 토큰, Passport 전략 연동 | [`auth`](./packages/auth/README.ko.md), [`auth-http`](./packages/auth-http/README.ko.md), [`jwt`](./packages/jwt/README.ko.md), [`passport`](./packages/passport/README.ko.md) |
+| **데이터·트랜잭션·캐시** | DB 연동, 트랜잭션 경계, Redis, 캐싱 | [`persistence`](./packages/persistence/README.ko.md), [`prisma`](./packages/prisma/README.ko.md), [`drizzle`](./packages/drizzle/README.ko.md), [`mongoose`](./packages/mongoose/README.ko.md), [`redis`](./packages/redis/README.ko.md), [`cache-manager`](./packages/cache-manager/README.ko.md) |
+| **메시징·이벤트·백그라운드 작업** | 서비스 간 메시지, 명령·조회 처리, 이벤트, 큐, 예약 실행 | [`microservices`](./packages/microservices/README.ko.md), [`cqrs`](./packages/cqrs/README.ko.md), [`event-bus`](./packages/event-bus/README.ko.md), [`queue`](./packages/queue/README.ko.md), [`cron`](./packages/cron/README.ko.md) |
+| **실시간 통신** | WebSocket·Socket.IO 게이트웨이 | [`websockets`](./packages/websockets/README.ko.md), [`socket.io`](./packages/socket.io/README.ko.md) |
+| **알림·외부 채널** | 다중 채널 알림, 이메일, Slack, Discord 발송 | [`notifications`](./packages/notifications/README.ko.md), [`email`](./packages/email/README.ko.md), [`slack`](./packages/slack/README.ko.md), [`discord`](./packages/discord/README.ko.md) |
+| **운영·관측성** | 상태 확인, 메트릭, 공유 진단 데이터 | [`terminus`](./packages/terminus/README.ko.md), [`metrics`](./packages/metrics/README.ko.md), [`diagnostics`](./packages/diagnostics/README.ko.md) |
+| **개발·빌드·테스트 도구** | 프로젝트 생성, 빌드, 테스트, 앱 구조 탐색 | [`cli`](./packages/cli/README.ko.md), [`vite`](./packages/vite/README.ko.md), [`testing`](./packages/testing/README.ko.md), [`studio`](./packages/studio/README.ko.md) |
 
 **런타임 지원은 패키지별입니다.** 어댑터가 있다고 모든 패키지가 해당 호스트에서 실행되는 것은 아닙니다. 호스트별 지원 상태·드라이버 제약은 [Canonical Runtime Package Matrix](./docs/reference/package-surface.ko.md), 설치·시작·종료 조건은 담당 패키지 README를 확인하세요.
 
