@@ -146,7 +146,9 @@ test('Next development renderer keeps the Fast Refresh registry and completes on
   const id = state.hook.inject(renderer);
   assert.equal(state.hook.renderers.get(id), renderer);
   const handler = () => {};
-  state.hook.renderers.forEach((registered) => registered.setRefreshHandler(handler));
+  state.hook.renderers.forEach((registered) => {
+    registered.setRefreshHandler(handler);
+  });
   assert.equal(refreshHandler, handler);
 
   state.load();
