@@ -242,17 +242,20 @@ export const decideNext = (lane, obs) => {
 	// 2. Merged PR: converge to cleanup, then done.
 	const isAdded = Object.hasOwn(lane, 'addition');
 	// A preexisting PR or checkout is not evidence of the new member's preflight.
-	const awaitsFirstPreflight = isAdded && !obs.preflight;
-	if (!awaitsFirstPreflight && obs.pr?.state === 'MERGED') {
+	const awaitsBoundPreflight = isAdded && (!obs.preflight || obs.preflight.issue_sha256 !== obs.issueSha256);
+	if (!awaitsBoundPreflight && obs.pr?.state === 'MERGED') {
 		if (obs.branch || obs.worktree) {
-			if (isAdded && lane.approvals?.cleanup !== obs.pr.number) {
-				return { action: 'request-cleanup-approval', pr: obs.pr.number };
+			if (isAdded) {
+				const repository = lane.addition.issue.repository;
+				const approved = obs.repository === repository
+					&& lane.approvals?.cleanup?.repository === repository && lane.approvals.cleanup.pr === obs.pr.number;
+				return { action: approved ? 'cleanup' : 'request-cleanup-approval', repository, pr: obs.pr.number };
 			}
 			return { action: 'cleanup', pr: obs.pr.number };
 		}
 		return { action: 'done', pr: obs.pr.number };
 	}
-	if (!awaitsFirstPreflight && obs.issueState === 'CLOSED' && !obs.pr) {
+	if (!awaitsBoundPreflight && obs.issueState === 'CLOSED' && !obs.pr) {
 		return { action: 'done', reason: 'issue-closed-externally' };
 	}
 

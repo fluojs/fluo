@@ -67,7 +67,8 @@ import { coordinateGeneratedIntegration, coordinatePreflightOverlap, externalOve
 import { observeKnownBaseline, validateKnownBaseline } from "./known-baseline.mjs";
 import { assertAgentIdentity, dispatchFor, DispatchPreparationError, readRegisteredAgents, validateDispatchTarget, validateUnavailableTarget } from "./dispatch-targets.mjs";
 import { initialLanePath } from "./execution-lane-path.mjs";
-import { newLaneIssue, observeIssueAddition, parseMembershipArgs } from "./lane-membership.mjs";
+import { addedIssueRepository, githubApiArgs, githubObjectUrlMatches, matchesRootRepository,
+	newLaneIssue, observeIssueAddition, parseMembershipArgs } from "./lane-membership.mjs";
 import {
 	applyChildResult,
 	decideNext,
@@ -169,22 +170,23 @@ const registeredDispatch = (root, dispatch) => {
 /** Supplementary incident capture never supplies execution or merge approval. */
 export const captureRetroCi = (root, lane, issue, query = run) => {
 	const entry = issueEntry(lane, issue);
+	const repository = addedIssueRepository(entry);
 	const recorded = [];
 	const gap = (code) => {
 		recorded.push(recordRetroEvent(root, lane.lane_id, issue, "gap", {
 			source: "GitHub Actions",
 			code,
 			branch: entry.branch,
+			...(repository ? { repository } : {}),
 		}));
 	};
-	const output = query(root, "gh", [
-		"api",
-		"--paginate",
-		"--slurp",
-		`repos/{owner}/{repo}/actions/runs?branch=${
-			encodeURIComponent(entry.branch)
-		}&event=pull_request&per_page=100`,
-	]);
+	if (repository && !matchesRootRepository(root, repository)) {
+		gap("repository-origin-mismatch");
+		return recorded;
+	}
+	const api = (flags, path) => query(root, "gh", githubApiArgs(repository, flags, path));
+	const output = api(["--paginate", "--slurp"],
+		`actions/runs?branch=${encodeURIComponent(entry.branch)}&event=pull_request&per_page=100`);
 	if (output === null) {
 		gap("ci-run-history-unavailable");
 		return recorded;
@@ -200,7 +202,8 @@ export const captureRetroCi = (root, lane, issue, query = run) => {
 		readRetroEvents(root, lane.lane_id)
 			.filter((event) =>
 				event.issue === issue && event.kind === "ci" &&
-				Object.hasOwn(event.data, "conclusion") && event.data.complete === true
+				Object.hasOwn(event.data, "conclusion") && event.data.complete === true &&
+				event.data.run.repository === repository
 			)
 			.map(({ data: { run } }) => `${run.id}:${run.attempt}:${run.head}:${run.workflow}`),
 	);
@@ -220,10 +223,7 @@ export const captureRetroCi = (root, lane, issue, query = run) => {
 			if (known.has(`${latest.id}:${attempt}:${latest.head_sha}:${latest.path}`)) continue;
 			const attemptJson = attempt === latest.run_attempt
 				? null
-				: query(root, "gh", [
-					"api",
-					`repos/{owner}/{repo}/actions/runs/${latest.id}/attempts/${attempt}`,
-				]);
+				: api([], `actions/runs/${latest.id}/attempts/${attempt}`);
 			if (attempt !== latest.run_attempt && attemptJson === null) {
 				gap(`ci-attempt-unavailable:${latest.id}:${attempt}`);
 				continue;
@@ -236,12 +236,8 @@ export const captureRetroCi = (root, lane, issue, query = run) => {
 				gap(`ci-attempt-identity-mismatch:${latest.id}:${attempt}`);
 				continue;
 			}
-			const jobsJson = query(root, "gh", [
-				"api",
-				"--paginate",
-				"--slurp",
-				`repos/{owner}/{repo}/actions/runs/${latest.id}/attempts/${attempt}/jobs?per_page=100`,
-			]);
+			const jobsJson = api(["--paginate", "--slurp"],
+				`actions/runs/${latest.id}/attempts/${attempt}/jobs?per_page=100`);
 			if (jobsJson === null) {
 				gap(`ci-jobs-unavailable:${latest.id}:${attempt}`);
 				continue;
@@ -259,7 +255,7 @@ export const captureRetroCi = (root, lane, issue, query = run) => {
 				continue;
 			}
 			recorded.push(
-				...recordCiSnapshot(root, lane.lane_id, issue, current, jobs),
+				...recordCiSnapshot(root, lane.lane_id, issue, current, jobs, repository),
 			);
 		}
 	}
@@ -328,9 +324,13 @@ const validateReadiness = (lane) => {
 // migration, readiness or save paths. Every failure stays supplementary.
 // Only repository identity is process-local; overlap data is never cached.
 const externalRepositories = new Map();
-const externalOverlapCandidates = (root, lanePath, lane, snapshots) => {
+const externalOverlapCandidates = (root, lanePath, lane, snapshots, repository) => {
 	const candidates = { laneMatches: [], prMatches: [], unknowns: [] };
 	const unknown = (source, subject, code) => candidates.unknowns.push({ source, subject, code });
+	if (repository && !matchesRootRepository(root, repository)) {
+		unknown("repository", repository, "origin-mismatch");
+		return candidates;
+	}
 	const record = value => value !== null && typeof value === "object" && !Array.isArray(value);
 	const sha = value => typeof value === "string" && /^[a-f0-9]{40}$/u.test(value);
 	const external = [];
@@ -393,10 +393,16 @@ const externalOverlapCandidates = (root, lanePath, lane, snapshots) => {
 				unknown("lane", `${other.lane_id}:${key}`, "invalid-issue");
 				continue;
 			}
-			external.push({ lane: other, entry });
+			try {
+				external.push({ lane: other, entry, repository: addedIssueRepository(entry) });
+			} catch (error) {
+				if (!(error instanceof TypeError)) throw error;
+				unknown("repository", `${other.lane_id}:${key}`, "invalid-admission-repository");
+			}
 		}
 	}
-	if (!snapshots.some(row => evaluatePreflight(row.obs.preflight, { ...row.obs, issue: row.issue }).valid)) {
+	if (!snapshots.some(row => (!repository || row.obs.repository === repository) &&
+		evaluatePreflight(row.obs.preflight, { ...row.obs, issue: row.issue }).valid)) {
 		return candidates;
 	}
 	const query = (source, subject, args) => {
@@ -417,17 +423,17 @@ const externalOverlapCandidates = (root, lanePath, lane, snapshots) => {
 			return null;
 		}
 	};
-	const identity = externalRepositories.get(root) ??
+	const identity = repository ? { nameWithOwner: repository } : externalRepositories.get(root) ??
 		query("repository", "current", ["repo", "view", "--json", "nameWithOwner"]);
 	if (typeof identity?.nameWithOwner !== "string" ||
 		! /^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/u.test(identity.nameWithOwner)) {
 		unknown("repository", "current", "identity-unavailable");
 		return candidates;
 	}
-	externalRepositories.set(root, identity);
+	if (!repository) externalRepositories.set(root, identity);
 	const [owner, name] = identity.nameWithOwner.split("/");
 	const graphql = (operation, fields) => {
-		const response = query("github", operation, ["api", "graphql", "-f",
+		const response = query("github", operation, ["api", ...(repository ? ["--hostname", "github.com"] : []), "graphql", "-f",
 			`query=query ${operation} { repository(owner:${JSON.stringify(owner)},name:${JSON.stringify(name)}) { ${fields} } }`]);
 		if (!record(response)) {
 			unknown("github", operation, "invalid-response");
@@ -451,7 +457,8 @@ const externalOverlapCandidates = (root, lanePath, lane, snapshots) => {
 	const prs = graphql("ExternalOverlapPullRequests",
 		"pullRequests(first:100,states:OPEN,orderBy:{field:CREATED_AT,direction:ASC}) { totalCount pageInfo { hasNextPage } nodes { number headRefName headRefOid files(first:100) { totalCount pageInfo { hasNextPage } nodes { path } } } }");
 	const ownBranches = new Set(Object.values(lane.issues).map(entry => entry.branch));
-	const ownPrs = new Set(snapshots.map(row => row.obs.pr?.number).filter(Boolean));
+	const ownPrs = new Set(snapshots.filter(row => repository
+		? row.obs.repository === repository : !row.obs.repository).map(row => row.obs.pr?.number).filter(Boolean));
 	if (prs) for (const pr of connection(prs.pullRequests, "pr", "OPEN", 100)) {
 		if (!Number.isSafeInteger(pr?.number) || pr.number < 1 || !sha(pr.headRefOid) ||
 			typeof pr.headRefName !== "string") { unknown("pr", "OPEN", "invalid-pr"); continue; }
@@ -463,8 +470,10 @@ const externalOverlapCandidates = (root, lanePath, lane, snapshots) => {
 		}
 		candidates.prMatches.push({ pr: pr.number, head: pr.headRefOid, files });
 	}
-	for (const { lane: other, entry } of external.slice(50)) unknown("issue", `${other.lane_id}:${entry.issue}`, "limit-exceeded");
-	const bounded = external.slice(0, 50);
+	const applicable = external.filter(candidate => !candidate.repository ||
+		candidate.repository.toLowerCase() === identity.nameWithOwner.toLowerCase());
+	for (const { lane: other, entry } of applicable.slice(50)) unknown("issue", `${other.lane_id}:${entry.issue}`, "limit-exceeded");
+	const bounded = applicable.slice(0, 50);
 	if (!bounded.length) return candidates;
 	const fields = bounded.map(({ entry }, index) =>
 		`issue${index}:issue(number:${entry.issue}) { state title body } branch${index}:pullRequests(first:1,states:[OPEN,CLOSED,MERGED],headRefName:${JSON.stringify(entry.branch)},orderBy:{field:UPDATED_AT,direction:DESC}) { totalCount pageInfo { hasNextPage } nodes { number state headRefOid } }`).join(" ");
@@ -829,11 +838,15 @@ export const authenticateReviewRetention = (root, retention, policy, worktree, b
 export const observeIssue = (root, lane, issue, candidateBase = null) => {
 	const entry = issueEntry(lane, issue);
 	const branch = branchFor(entry);
+	const repository = addedIssueRepository(entry);
 	const observationFailures = [];
+	const originMismatch = repository && !matchesRootRepository(root, repository);
+	if (originMismatch) observationFailures.push({ source: "repository", subject: repository, code: "origin-mismatch" });
 	const github = (source, subject, args, valid) => {
+		if (originMismatch) return null;
 		let output;
 		try {
-			output = execFileSync("gh", args, {
+			output = execFileSync("gh", repository ? [...args, "--repo", `github.com/${repository}`] : args, {
 				cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
 				env: { ...process.env, GH_PAGER: "cat" },
 			});
@@ -945,8 +958,9 @@ export const observeIssue = (root, lane, issue, candidateBase = null) => {
 		"view",
 		branch,
 		"--json",
-		"number,state,headRefOid,mergeable,statusCheckRollup,mergeCommit,mergedAt",
+		`number,state,headRefOid,mergeable,statusCheckRollup,mergeCommit,mergedAt${repository ? ",url" : ""}`,
 	], (value) => value !== null && Number.isSafeInteger(value.number) && value.number > 0
+		&& (!repository || githubObjectUrlMatches(value, repository, "pull", value.number))
 		&& ["OPEN", "CLOSED", "MERGED"].includes(value.state)
 		&& typeof value.headRefOid === "string" && /^[a-f0-9]{40}$/u.test(value.headRefOid)
 		&& (value.statusCheckRollup === null || (Array.isArray(value.statusCheckRollup)
@@ -988,8 +1002,9 @@ export const observeIssue = (root, lane, issue, candidateBase = null) => {
 			mergeCommit: parsed.mergeCommit?.oid ?? null,
 			mergedAt: parsed.mergedAt ?? null,
 		};
-		const runJson = ["OPEN", "MERGED"].includes(parsed.state) ? run(root, "gh", ["api", "--paginate", "--slurp",
-			`repos/{owner}/{repo}/actions/runs?branch=${encodeURIComponent(branch)}&event=pull_request&per_page=100`]) : null;
+		const runJson = ["OPEN", "MERGED"].includes(parsed.state) ? run(root, "gh",
+			githubApiArgs(repository, ["--paginate", "--slurp"],
+				`actions/runs?branch=${encodeURIComponent(branch)}&event=pull_request&per_page=100`)) : null;
 		pr.ciRuns = null;
 		if (parsed.state === "OPEN") {
 			let pages = null;
@@ -1055,8 +1070,9 @@ export const observeIssue = (root, lane, issue, candidateBase = null) => {
 		"view",
 		String(issue),
 		"--json",
-		"state,title,body",
+		repository ? "number,url,state,title,body" : "state,title,body",
 	], (value) => value !== null && ["OPEN", "CLOSED"].includes(value.state)
+		&& (!repository || githubObjectUrlMatches(value, repository, "issues", issue))
 		&& typeof value.title === "string" && typeof value.body === "string");
 	const issueState = issueData?.state ?? null;
 	const issueSha256 = typeof issueData?.title === "string" &&
@@ -1145,6 +1161,7 @@ export const observeIssue = (root, lane, issue, candidateBase = null) => {
 		laneId: lane.lane_id,
 		observationFailures,
 		issue,
+		...(repository ? { repository, issueData } : {}),
 		issueState,
 		issueSha256,
 		changedFiles,
@@ -1398,10 +1415,15 @@ const main = async () => {
 		// Supplementary network work cannot affect the committed decisions or
 		// readiness grants and must not delay a concurrent record writer.
 		if (fresh.preflight_overlap === 1 && ["plan", "plan-all", "watch"].includes(command)) {
-			const candidates = externalOverlapCandidates(root, lanePath, fresh, coordinated);
+			const candidatesByRepository = new Map();
 			for (const row of coordinated) {
+				const repository = row.obs.repository;
+				if (!candidatesByRepository.has(repository)) {
+					candidatesByRepository.set(repository, externalOverlapCandidates(root, lanePath, fresh, coordinated, repository));
+				}
 				const valid = evaluatePreflight(row.obs.preflight, { ...row.obs, issue: row.issue }).valid;
-				row.obs.externalOverlaps = externalOverlapObservation(valid ? row.obs.preflight.predicted_files : null, candidates);
+				row.obs.externalOverlaps = externalOverlapObservation(valid ? row.obs.preflight.predicted_files : null,
+					candidatesByRepository.get(repository));
 			}
 		}
 		if ((fresh.preflight_overlap === 1 || fresh.predicted_conflicts?.some((hint) => hint.generated)) &&
@@ -1550,7 +1572,7 @@ const main = async () => {
 		if (decision.action !== "request-cleanup-approval") {
 			throw new TypeError("approve-cleanup requires an added issue currently awaiting cleanup approval");
 		}
-		entry.approvals.cleanup = decision.pr;
+		entry.approvals.cleanup = { repository: decision.repository, pr: decision.pr };
 		saveLane(lanePath, lane);
 		process.stdout.write("ok\n");
 		return;
@@ -1649,6 +1671,9 @@ const main = async () => {
 		const result = JSON.parse(arg(args, "--result-json"));
 		const { obs: observed, admits } = phase === "review"
 			? observeReviewAdmission() : { obs: observeIssue(root, lane, issue), admits: true };
+		if (observed.repository && observed.observationFailures?.length && result?.ok === true) {
+			throw new TypeError("Stage success requires valid observations from the admitted repository");
+		}
 		if (!admits) {
 			// Retired results are evidence of the old wave, not inputs to the current one.
 			recordRetroEvent(root, lane.lane_id, issue, "stage", {
@@ -1800,6 +1825,9 @@ const main = async () => {
 			validatePreflight(value);
 			const previousObs = observeIssue(root, lane, issue);
 			const obs = observeIssue(root, lane, issue, value.base_sha);
+			if (obs.repository && obs.observationFailures?.length) {
+				throw new TypeError("Preflight requires valid observations from the admitted repository");
+			}
 			const status = evaluatePreflight(value, { ...obs, issue });
 			if (!status.valid) {
 				throw new TypeError(`preflight rejected: ${status.reason}`);
@@ -1831,7 +1859,7 @@ const main = async () => {
 			let storedValue;
 			const { obs, admits } = kind === "review"
 				? observeReviewAdmission() : { obs: observeIssue(root, lane, issue), admits: true };
-			if (head !== obs.headSha || !obs.preflightPolicy) {
+			if (head !== obs.headSha || !obs.preflightPolicy || (obs.repository && obs.observationFailures?.length)) {
 				throw new TypeError(
 					`${kind} requires current head and valid preflight`,
 				);
@@ -1905,6 +1933,10 @@ const main = async () => {
 		return;
 	}
 	if (command === "approve-merge") {
+		const repository = addedIssueRepository(entry);
+		if (repository && !matchesRootRepository(root, repository)) {
+			throw new TypeError("Merge approval requires the admitted repository as the root GitHub origin");
+		}
 		entry.approvals.merge = true;
 		saveLane(lanePath, lane);
 		process.stdout.write("ok\n");

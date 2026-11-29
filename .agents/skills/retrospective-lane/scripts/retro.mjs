@@ -276,7 +276,7 @@ const attemptTiming = (run, jobs) => {
 };
 
 /** A CI failure is keyed to a real run attempt and completed job, not a polling tick. */
-export const recordCiSnapshot = (root, laneId, issue, run, jobs) => {
+export const recordCiSnapshot = (root, laneId, issue, run, jobs, repository) => {
 	if (
 		!Number.isSafeInteger(run?.id) || run.id <= 0 ||
 		!Number.isSafeInteger(run.run_attempt) || run.run_attempt < 1 ||
@@ -290,6 +290,7 @@ export const recordCiSnapshot = (root, laneId, issue, run, jobs) => {
 		head: run.head_sha,
 		workflow: run.path,
 		url: run.html_url,
+		...(repository ? { repository } : {}),
 	};
 	const recorded = [];
 	for (const job of jobs) {
@@ -614,6 +615,7 @@ export const retrospectiveRequest = (root, laneId, snapshots) => {
 		else if (runs.some((run) => !events.some((event) => event.issue === issue && event.kind === "ci"
 			&& event.data.complete === true && event.data.status === "completed"
 			&& event.data.run.id === run.id && event.data.run.attempt === run.attempt
+			&& event.data.run.repository === obs.repository
 			&& event.data.run.head === pr.headSha && event.data.run.workflow === run.workflow
 			&& event.data.conclusion === run.conclusion))) reason = "missing-final-ci-collection";
 		if (reason) requirements.push({ issue, pr: pr.number, head: pr.headSha, reason });
@@ -626,6 +628,7 @@ export const retrospectiveRequest = (root, laneId, snapshots) => {
 		head: obs.pr?.headSha ?? null,
 		mergeCommit: obs.pr?.mergeCommit ?? null,
 		ciRuns: obs.pr?.ciRuns ?? [],
+		...(obs.repository ? { repository: obs.repository } : {}),
 	})).sort((a, b) => a.issue - b.issue);
 	const subjectKey = digest({ laneId, units });
 	const path = resolve(
@@ -661,6 +664,9 @@ export const retrospectiveEvidence = (root, laneId, snapshots) => {
 	const request = retrospectiveRequest(root, laneId, snapshots);
 	const lifecycleGaps = [];
 	const events = readRetroEvents(root, laneId, lifecycleGaps);
+	const repositories = new Map(snapshots.map(({ issue, obs }) => [issue, obs.repository]));
+	const ciEvents = events.filter(event => event.kind === "ci" &&
+		event.data.run?.repository === repositories.get(event.issue));
 	const reviewBlockers = new Map();
 	const unstructuredReviewEventIds = new Set();
 	for (const event of events) {
@@ -706,8 +712,8 @@ export const retrospectiveEvidence = (root, laneId, snapshots) => {
 		}
 	}
 	const failures = new Map();
-	for (const event of events) {
-		if (event.kind !== "ci" || !event.data.job) continue;
+	for (const event of ciEvents) {
+		if (!event.data.job) continue;
 		const job = event.data.job;
 		const key = `${event.data.run.id}:${event.data.run.attempt}:${job.id}`;
 		if (!failures.has(key)) failures.set(key, event);
@@ -763,7 +769,7 @@ export const retrospectiveEvidence = (root, laneId, snapshots) => {
 		ciFailurePatterns: [...byJob.values()].sort((a, b) =>
 			b.failures - a.failures || a.job.localeCompare(b.job)
 		),
-		ciTimings: summarizeCiTimings(events),
+		ciTimings: summarizeCiTimings(ciEvents),
 		totalElapsedMs: null,
 		stageLifecycle: { ...summarizeStageLifecycle(events), storageGaps: lifecycleGaps },
 		externalOverlapObservations,

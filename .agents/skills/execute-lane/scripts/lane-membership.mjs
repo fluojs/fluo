@@ -30,14 +30,45 @@ const observedJson = (root, command, args) => execFileSync(command, args, {
 	env: { ...process.env, GH_PAGER: "cat" },
 }).trim();
 
-export const observeIssueAddition = (root, { issue, reason }) => {
+const githubOrigin = (root) => {
 	let origin;
 	try {
 		origin = observedJson(root, "git", ["remote", "get-url", "origin"]);
 	} catch (error) {
 		throw new TypeError("Could not observe the root repository's GitHub origin", { cause: error });
 	}
-	const repository = /^(?:https:\/\/github\.com\/|ssh:\/\/git@github\.com\/|git@github\.com:)([a-z0-9-]+\/[a-z0-9_.-]+?)(?:\.git)?\/?$/iu.exec(origin)?.[1];
+	return /^(?:https:\/\/github\.com\/|ssh:\/\/git@github\.com\/|git@github\.com:)([a-z0-9-]+\/[a-z0-9_.-]+?)(?:\.git)?\/?$/iu.exec(origin)?.[1];
+};
+
+export const addedIssueRepository = (entry) => {
+	if (!Object.hasOwn(entry, "addition")) return undefined;
+	const repository = entry.addition?.issue?.repository;
+	if (typeof repository !== "string" || !/^[a-z0-9-]+\/[a-z0-9_.-]+$/iu.test(repository)) {
+		throw new TypeError(`Issue ${entry.issue} has no valid admission repository`);
+	}
+	return repository;
+};
+
+export const matchesRootRepository = (root, repository) => {
+	try {
+		return githubOrigin(root)?.toLowerCase() === repository.toLowerCase();
+	} catch (error) {
+		if (!(error instanceof TypeError)) throw error;
+		return false;
+	}
+};
+
+export const githubObjectUrlMatches = (observed, repository, kind, number) =>
+	observed?.number === number && typeof observed.url === "string"
+	&& observed.url.toLowerCase() === `https://github.com/${repository}/${kind}/${number}`.toLowerCase();
+
+export const githubApiArgs = (repository, flags, path) => [
+	"api", ...(repository ? ["--hostname", "github.com"] : []),
+	...flags, `repos/${repository ?? "{owner}/{repo}"}/${path}`,
+];
+
+export const observeIssueAddition = (root, { issue, reason }) => {
+	const repository = githubOrigin(root);
 	if (!repository) {
 		throw new TypeError("The root repository must have a github.com origin");
 	}
@@ -51,8 +82,7 @@ export const observeIssueAddition = (root, { issue, reason }) => {
 		throw new TypeError(`Could not verify GitHub issue ${repository}#${issue}`, { cause: error });
 	}
 	const expectedUrl = `https://github.com/${repository}/issues/${issue}`;
-	if (observed?.number !== issue || observed.state !== "OPEN"
-		|| typeof observed.url !== "string" || observed.url.toLowerCase() !== expectedUrl.toLowerCase()
+	if (!githubObjectUrlMatches(observed, repository, "issues", issue) || observed.state !== "OPEN"
 		|| typeof observed.title !== "string" || typeof observed.body !== "string") {
 		throw new TypeError(`Expected an OPEN GitHub issue at ${expectedUrl}`);
 	}

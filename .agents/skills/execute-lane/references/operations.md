@@ -71,6 +71,15 @@ The new member has no dependencies, completed stages, review evidence, or
 inherited merge or cleanup grant. Run ordinary fresh preflight even if a
 branch, worktree or PR already exists. Admission does not replan existing work.
 
+For an added member, the admission repository pins issue, PR, CI, and
+retrospective lookups independently of `gh`'s default repository. The root
+checkout's GitHub `origin` must still match that repository. For preflight,
+take the current issue URL, title, and body from `plan`'s `obs.issueData`,
+and use its `obs.issueSha256` for the contract binding. Do not dispatch on
+`observation-failed`. For operator GitHub checks outside the CLI, use
+`--repo github.com/<obs.repository>` with issue/PR/run commands and explicit
+`repos/<obs.repository>/…` endpoints with `gh api --hostname github.com`.
+
 For an added issue, obtain separate issue-specific approval before
 `approve-merge`. After an observed merge, `request-cleanup-approval` means
 do not delete any worktree or branch. Obtain separate explicit approval for
@@ -81,9 +90,11 @@ node .agents/skills/execute-lane/scripts/lane-v4-cli.mjs approve-cleanup \
   --root . --lane .omo/lanes/my-lane.json --issue 1234
 ```
 
-This records a grant for the issue's currently observed merged PR; it does not
-delete anything. Re-plan and act only on `cleanup` for that PR. Original
-members retain their existing approval rules.
+This records a grant for both the admission repository and the issue's
+currently observed merged PR number; it does not delete anything. Re-plan
+and act only on `cleanup` for that repository and PR together. A previously
+recorded PR number alone does not authorize cleanup for an added member.
+Original members retain their existing approval rules.
 
 
 ### Registered dispatch and admission
@@ -705,7 +716,9 @@ this blocker do not need the new option.
 Required PR, issue and dependency GitHub observations fail closed.
 `plan` and `plan-all` return the `observation-failed` action with
 `failures: [{source, subject, code}]`, where source is `pr`, `issue` or
-`dependency`, and code is `command-failed` or `invalid-response`. `watch`
+`dependency`, and code is `command-failed` or `invalid-response`. An added
+member whose root origin no longer matches reports `repository` with code
+`origin-mismatch`. `watch`
 uses the same decisions and emits the matching action transition.
 The explicit `gh pr view` no-pull-request outcome remains a successful absence;
 authentication, network and other errors cannot become absence or changed issue
