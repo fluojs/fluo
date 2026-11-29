@@ -1,13 +1,13 @@
 ---
 name: search-issue
-description: Evidence-backed Fluo package issue discovery invoked with leading $search-issue. Asks for package scope and audit purposes, runs native reviewer tasks in parallel, maintains one shared ledger, drafts and triages issues, automatically registers approved drafts under explicit harness authority, and emits the create-lane handoff.
+description: Evidence-backed Fluo package issue discovery invoked with leading $search-issue. Asks for package scope and audit purposes, runs native reviewer tasks in parallel, maintains one shared ledger, drafts and triages issues, automatically registers approved drafts under explicit harness authority, and emits the create-ledger handoff.
 ---
 
 # Search issue
 
 Use this skill only inside the Fluo repository. It is the native OMO workflow
 for package issue discovery, draft triage, authorized registration, and
-create-lane handoff.
+`$create-ledger` handoff.
 
 ## Intake
 
@@ -45,7 +45,7 @@ Follow `references/workflow.md` end to end:
 8. Automatically register only approved drafts when explicit harness authority
    is present and investigation-only mode is false.
 9. Publish the canonical v2 search artifact under
-   `.omo/search-issue/artifacts/` and emit the native `$create-lane` handoff.
+   `.omo/search-issue/artifacts/` and emit the native `$create-ledger` handoff.
    Never emit or maintain an active `.opencode` handoff.
 
 The lead is the only ledger writer and the only owner of GitHub mutations.

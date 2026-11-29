@@ -13,7 +13,7 @@
 
 ```text
 node --test .agents/skills/execute-lane/scripts/*.test.mjs
-pnpm exec vitest run tooling/governance/omo-native-contracts.test.ts tooling/governance/search-issue-native.test.ts tooling/governance/search-artifact-migration.test.ts tooling/governance/create-lane-invocation.test.ts tooling/governance/create-lane-multi.test.ts tooling/governance/issue-implement-native.test.ts tooling/governance/review-head-native.test.ts tooling/governance/omo-native-assets.test.ts
+pnpm exec vitest run tooling/governance/omo-native-contracts.test.ts tooling/governance/search-issue-native.test.ts tooling/governance/search-artifact-migration.test.ts tooling/governance/create-ledger-*.test.ts tooling/governance/issue-implement-native.test.ts tooling/governance/review-head-native.test.ts tooling/governance/omo-native-assets.test.ts
 ```
 
 Exercise the real CLI with isolated git/GitHub fixtures. Cover mandatory

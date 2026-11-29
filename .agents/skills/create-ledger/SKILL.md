@@ -1,9 +1,9 @@
 ---
-name: create-lane
-description: Native OMO lane planning invoked with leading $create-lane. Accepts a canonical search artifact, bulk issue numbers, or a verbal issue-collection request; optionally recommends related issues with --recommend-issues or -ri and atomically creates one source-bound v2 lane ledger.
+name: create-ledger
+description: Native OMO lane planning invoked with leading $create-ledger. Accepts a canonical search artifact, bulk issue numbers, or a verbal issue-collection request; optionally recommends related issues with --recommend-issues or -ri and atomically creates one source-bound v2 lane ledger.
 ---
 
-# Create lane
+# Create ledger
 
 Use this skill only inside the Fluo repository. It is the native OMO producer
 for a ready lane ledger. Read `references/workflow.md` and use the shared JSON
@@ -14,11 +14,11 @@ contracts in `.agents/workflow-contracts`.
 Accept exactly one of these intake forms:
 
 ```text
-$create-lane .omo/search-issue/artifacts/<search-run-id>.json
-$create-lane 4101 4102 4103
-$create-lane collect the open runtime cleanup issues into one lane
-$create-lane 4101 4102 4103 --recommend-issues
-$create-lane 4101 4102 4103 -ri
+$create-ledger .omo/search-issue/artifacts/<search-run-id>.json
+$create-ledger 4101 4102 4103
+$create-ledger collect the open runtime cleanup issues into one lane
+$create-ledger 4101 4102 4103 --recommend-issues
+$create-ledger 4101 4102 4103 -ri
 ```
 
 Artifact intake accepts canonical native or importer-owned legacy paths. Bulk
@@ -28,7 +28,7 @@ Clarification needed to identify the intended issue set is collection, not an
 approval gate. Do not ask the user to reconfirm the resulting initial set.
 
 Verify every direct or collected issue read-only, generate a safe
-`create-lane-issues-*` or `create-lane-verbal-*` run ID, publish the exact
+`create-ledger-issues-*` or `create-ledger-verbal-*` run ID, publish the exact
 ordered set through `publishSearchArtifact()`, then re-read and validate the
 canonical `search-artifact-v2`. All three forms enter the same artifact
 boundary before recommendation or planning. Reject empty, duplicate,
@@ -180,7 +180,7 @@ that opt-in is rejected as `recommendations_not_requested`.
 After collecting the trusted lead's existing approval evidence, run:
 
 ```text
-node .agents/skills/create-lane/scripts/publish.mjs \
+node .agents/skills/create-ledger/scripts/publish.mjs \
   --input <trusted-lead-input.json> --root <repository-root>
 ```
 
@@ -203,11 +203,14 @@ Build a v2 lane value, bind `source.artifact_id` and `source.sha256` exactly to
 the accepted or generated artifact, and validate both values with
 `.agents/workflow-contracts/contracts.mjs`. Normal lanes omit
 `lane_plan_approval_sha256`; release handoffs bind it to the exceptional
-authority receipt. Exclusively create `.omo/lanes/<lane-id>.json` and the three
-stage receipts as one atomic unit. Lane queues must partition every included
+authority receipt. Exclusively create `.omo/ledgers/<lane-id>.json` and the three
+stage receipts as one atomic unit. Keep the v2 `created_by` value `create-lane`
+as a wire-format token; it is not the skill invocation name.
+Lane queues must partition every included
 issue exactly once. A target/receipt collision is terminal, preserves existing
 files, and rolls back newly linked receipts without deleting generated
-provenance. Refuse symlinked output directories.
+provenance. A same-ID file under `.omo/lanes/` or `.omo/lanes-v4/` is also a
+collision. Refuse symlinked output directories.
 
 The new ready ledger is planning evidence: it omits legacy execution state,
 lane cursors and the plan-only excluded/backlog copies. Retain full original
@@ -217,12 +220,12 @@ per-field consumer classification and legacy validation boundary.
 For deterministic contract exercises, run:
 
 ```text
-node .agents/skills/create-lane/scripts/fixtures/run-scenario.mjs \
+node .agents/skills/create-ledger/scripts/fixtures/run-scenario.mjs \
   --fixture-only --scenario <fixture.json> --out <repository-root>
 ```
 
 On success, emit the ledger path and `$execute-lane
-.omo/lanes/<lane-id>.json` handoff. On rejection, report the named reason and
+.omo/ledgers/<lane-id>.json` handoff. On rejection, report the named reason and
 emit no handoff. `$execute-lane` imports the planning ledger into v4 execution
 state and derives each next action from fresh git/GitHub observations. It
 preserves approved issue dependencies without constructing a DAG or requiring

@@ -44,7 +44,7 @@ for task, child and run identity. Missing native telemetry does not block
 result admission or final CI collection.
 
 Records live under `.omo/retros/<encoded-lane-id>/issue-<n>/events/`, **not**
-`.omo/lanes/` or `.omo/lanes-v4/`. Their stable content identity deduplicates
+`.omo/ledgers/`, `.omo/lanes/`, or legacy `.omo/lanes-v4/`. Their stable content identity deduplicates
 replayed observations. They do not supply PASS, approvals, stage identity, or
 the next execution action. Later success never overwrites an earlier blocker.
 Keep this root outside issue worktrees so cleanup cannot erase it.

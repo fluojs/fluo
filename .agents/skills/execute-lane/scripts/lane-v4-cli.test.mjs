@@ -4,7 +4,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer } from 'node:net';
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import test from 'node:test';
@@ -13,6 +13,7 @@ import { enforcePackageProductionInputs, productionInputClassifier } from '../..
 import { buildVerificationPlan, digest, readVerificationManifest } from '../../../../tooling/ci/local-verification.mjs';
 import { collectIdentity } from '../../../../tooling/ci/verify-local.mjs';
 import { generatedHintDigest } from '../../../workflow-contracts/contracts.mjs';
+import { readyLedger } from '../../create-ledger/scripts/plan-contracts.mjs';
 import { createPreflight, evaluatePreflight } from '../../issue-preflight/scripts/contracts.mjs';
 import { readRetroEvents } from '../../retrospective-lane/scripts/retro.mjs';
 import { summarizeIntegrationMeasurements } from './generated-integration.mjs';
@@ -87,7 +88,7 @@ process.once('beforeExit', () => {
 
 test('#4136 CLI: forced SQLite warnings -> successful init keeps stdout and empty stderr', (t) => {
   const f = sqliteWarningFixture(t);
-  const lanePath = join(f.root, '.omo/lanes-v4/warnings.json');
+  const lanePath = join(f.root, '.omo/lanes/warnings.json');
 
   const result = f.run([script, 'init', '--root', f.root, '--lane-id', 'warnings', '--issue', '42']);
 
@@ -1386,7 +1387,7 @@ for (const [name, retry_policy] of Object.entries({
     const result = f.cli('init', ['--from-lane-v2', ledger], false);
 
     assert.match(result.stderr, /TypeError: retry_policy/u);
-    assert.equal(existsSync(join(f.root, '.omo/lanes-v4/retry-policy.json')), false);
+    assert.equal(existsSync(join(f.root, '.omo/lanes/retry-policy.json')), false);
     assert.deepEqual(readFileSync(f.lanePath), before);
   });
 }
@@ -1538,6 +1539,41 @@ test('init: existing manual or imported lane -> reject and preserve all bytes', 
     assert.equal(result.status, 1);
     assert.deepEqual(readFileSync(f.lanePath), original);
   }
+});
+
+test('init: old plan occupies the execution path -> initializes separately without rewriting the plan', (t) => {
+  const f = fixture(t);
+  const ledger = '.omo/lanes/old-plan.json';
+  const planBytes = JSON.stringify({ version: 2, lane_id: 'old-plan', confirmed_issues: [42] });
+  writeFileSync(join(f.root, ledger), planBytes);
+
+  const result = f.cli('init', ['--from-lane-v2', ledger]);
+
+  const legacyPath = join(f.root, '.omo/lanes-v4/old-plan.json');
+  assert.equal(result.stdout.trim(), legacyPath);
+  const state = JSON.parse(readFileSync(legacyPath, 'utf8'));
+  assert.deepEqual(state.source_ledger, {
+    path: ledger, sha256: createHash('sha256').update(planBytes).digest('hex'),
+  });
+  assert.equal(readFileSync(join(f.root, ledger), 'utf8'), planBytes);
+});
+
+test('init: existing legacy execution state -> refuses duplicate and supports writes in place', (t) => {
+  const f = fixture(t);
+  const legacyPath = join(f.root, '.omo/lanes-v4/fixture.json');
+  mkdirSync(dirname(legacyPath));
+  renameSync(f.lanePath, legacyPath);
+  const bytes = readFileSync(legacyPath, 'utf8');
+
+  const result = f.cli('init', ['--lane-id', 'fixture', '--issue', '42'], false);
+
+  assert.equal(result.status, 1);
+  assert.ok(result.stderr.includes(legacyPath));
+  assert.equal(existsSync(f.lanePath), false);
+  assert.equal(readFileSync(legacyPath, 'utf8'), bytes);
+  f.cli('approve-merge', ['--lane', legacyPath, '--issue', '42']);
+  assert.equal(JSON.parse(readFileSync(legacyPath, 'utf8')).issues['42'].approvals.merge, true);
+  assert.equal(existsSync(f.lanePath), false);
 });
 
 for (const source of ['pr', 'issue', '43']) {
@@ -2744,6 +2780,7 @@ const externalFixture = (t) => {
   lane.preflight_overlap = 1;
   writeFileSync(f.lanePath, JSON.stringify(lane));
   const externalPath = join(f.root, '.omo/lanes-v4/other.json');
+  mkdirSync(dirname(externalPath));
   const external = { version: 4, lane_id: 'other', base_branch: 'main', issues: {
     99: { issue: 99, branch: 'issue-99', depends_on: [], attempts: {}, approvals: { merge: false }, blocker: null,
       facts: { preflight: { value: createPreflight({ ...lane.issues['42'].facts.preflight.value, issue: 99 }) } } },
@@ -2957,6 +2994,25 @@ test('#4130 external discovery: current lane identity and marker external lane -
   assert.deepEqual(observation.laneMatches.map(item => [item.lane_id, item.issue]), [['other', 99]]);
   assert.equal(readFileSync(alias, 'utf8'), bytes);
   assert.equal(existsSync(`${alias}.lock`), false);
+});
+
+test('external discovery: current and legacy storage -> finds execution state and skips valid historical plans', (t) => {
+  const f = externalFixture(t);
+  const canonicalPath = join(f.root, '.omo/lanes/other.json');
+  const { plan, artifacts, intake } = JSON.parse(readFileSync(new URL(
+    '../../../../tooling/governance/fixtures/create-lane-native/valid-multi-issue.json', import.meta.url,
+  ), 'utf8'));
+  writeFileSync(join(f.root, `.omo/lanes/${plan.lane_id}.json`), JSON.stringify(
+    readyLedger(plan, artifacts[intake.artifact_path], intake.artifact_path),
+  ));
+
+  const before = f.plan().obs.externalOverlaps;
+  renameSync(f.externalPath, canonicalPath);
+  const after = f.plan().obs.externalOverlaps;
+
+  assert.equal(before.status, 'complete');
+  assert.deepEqual(before.laneMatches, [{ lane_id: 'other', issue: 99, files: ['docs/guide.md'] }]);
+  assert.deepEqual(after, before);
 });
 
 for (const scenario of ['missing', 'enumeration-failed']) {
@@ -4718,7 +4774,7 @@ test('CLI overlap marker: explicit flag with v2 import -> reject without creatin
 
     assert.match(result.stderr, /--preflight-overlap.*--from-lane-v2/u);
     assert.deepEqual(readFileSync(ledger), bytes);
-    assert.equal(existsSync(join(f.root, `.omo/lanes-v4/${value.lane_id}.json`)), false);
+    assert.equal(existsSync(join(f.root, `.omo/lanes/${value.lane_id}.json`)), false);
   }
 });
 

@@ -6,6 +6,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
@@ -199,7 +200,7 @@ describe('$search-issue native registration workflow', () => {
         drafts: [{ draft_id: 'D1' }, { draft_id: 'D2' }],
         handoff: {
           artifact_path: artifactPath,
-          command: `$create-lane ${artifactPath}`,
+          command: `$create-ledger ${artifactPath}`,
         },
       });
       expect(ghCalls).toEqual([{ draft_id: 'D1', issue_number: 4101 }]);
@@ -211,6 +212,27 @@ describe('$search-issue native registration workflow', () => {
         selected_issues: [4101],
       });
       expect(existsSync(resolve(run.outputDirectory, 'search-artifact.json'))).toBe(false);
+    } finally {
+      rmSync(run.outputDirectory, { recursive: true, force: true });
+    }
+  });
+
+  it('resume: stored legacy handoff -> emits the new command for the same artifact', () => {
+    const run = runScenario('full-registration.json');
+    try {
+      const path = resolve(run.outputDirectory, 'ledger.json');
+      const ledger = parseJsonFile(path);
+      const artifactPath = '.omo/search-issue/artifacts/search-native-full-registration.json';
+      const historical = { artifact_path: artifactPath, command: `$create-lane ${artifactPath}` };
+      writeFileSync(path, JSON.stringify({ ...ledger, handoff: historical }));
+
+      const result = parseRecord(execFileSync(process.execPath, [
+        resolve(skillRoot, 'scripts/run.mjs'), 'resume', '--root', resolve(run.outputDirectory, '..'),
+        '--out', run.outputDirectory,
+      ], { encoding: 'utf8' }));
+
+      expect(result['handoff']).toEqual({ ...historical, command: `$create-ledger ${artifactPath}` });
+      expect(parseJsonFile(path)['handoff']).toEqual(historical);
     } finally {
       rmSync(run.outputDirectory, { recursive: true, force: true });
     }

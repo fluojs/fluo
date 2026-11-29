@@ -61,7 +61,7 @@ function parseNativeAssetManifest(): NativeAssetManifest {
 }
 
 const expectedEntrypoints = [
-  'create-lane',
+  'create-ledger',
   'docs-sync-guardian',
   'execute-lane',
   'search-issue',
@@ -233,7 +233,7 @@ describe('OMO native asset manifest', () => {
 
     expect(plan).not.toContain('.opencode-backup/commands/');
     expect(plan).toContain('.agents/skills/search-issue/SKILL.md');
-    expect(plan).toContain('.agents/skills/create-lane/SKILL.md');
+    expect(plan).toContain('.agents/skills/create-ledger/SKILL.md');
     expect(plan).toContain('.agents/skills/execute-lane/SKILL.md');
     expect(plan).toContain('.omo/search-issue/artifacts/');
     expect(plan).toContain('.omo/lanes/');

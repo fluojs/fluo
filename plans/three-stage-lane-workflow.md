@@ -6,21 +6,21 @@ The active top-level workflow is discovery, planning, then execution:
 
 ```text
 $search-issue
-$create-lane .omo/search-issue/artifacts/<search_run_id>.json
-$execute-lane .omo/lanes/<lane_id>.json
+$create-ledger .omo/search-issue/artifacts/<search_run_id>.json
+$execute-lane .omo/ledgers/<lane_id>.json
 ```
 
 | Stage | Active contract | Responsibility |
 | --- | --- | --- |
 | Search | .agents/skills/search-issue/SKILL.md | Evidence-backed discovery and approved issue registration |
-| Create | .agents/skills/create-lane/SKILL.md | Artifact, bulk issue, or verbal intake into one provenance-bound lane |
+| Create | .agents/skills/create-ledger/SKILL.md | Artifact, bulk issue, or verbal intake into one provenance-bound lane |
 | Execute | .agents/skills/execute-lane/SKILL.md | Sole decision loop over lane intent and fresh git/GitHub observations |
 
-Create-lane owns intake normalization, optional recommendation, dependency
+`$create-ledger` owns intake normalization, optional recommendation, dependency
 planning, authority, and atomic v2 ledger publication. Its skill is the
 normative planning contract; execution does not introduce another approval or
 planning workflow. Search artifacts live under .omo/search-issue/artifacts/;
-planning ledgers live under .omo/lanes/.
+new planning ledgers live under `.omo/ledgers/`.
 
 ## Execution stages
 
@@ -51,7 +51,8 @@ facts. Both must be current before publication.
 
 ## State, resume, and authority
 
-The v4 CLI imports a v2 planning ledger into .omo/lanes-v4/. It observes live
+The v4 CLI imports a v2 planning ledger into `.omo/lanes/` by default.
+Existing `.omo/lanes-v4/` execution files are resumed in place. It observes live
 branch, worktree, PR, checks, and issue state on every plan. Preflight and
 contract/head-bound facts are persisted, while task/goal/todo state is only a
 projection. A different coordinator can resume without a DAG or session ID.

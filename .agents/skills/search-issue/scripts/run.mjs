@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 
 import { prepareRun } from './contracts.mjs';
-import { assertLedger, domain } from './ledger-contract.mjs';
+import { assertLedger, domain, planningHandoff } from './ledger-contract.mjs';
 import { collectResult, createDrafts, createLedger, startInvocation } from './ledger.mjs';
 import { githubTransport, registerLedger } from './registration.mjs';
 import { publishLedger, runStore } from './runtime-store.mjs';
@@ -73,7 +73,9 @@ try {
     }
     store.save(ledger);
   }
-  process.stdout.write(`${JSON.stringify(store.read())}\n`);
+  const result = store.read();
+  const handoff = result.handoff === null ? null : planningHandoff(result.handoff.artifact_path);
+  process.stdout.write(`${JSON.stringify({ ...result, handoff })}\n`);
 } catch (error) {
   // Only validated state can be rewritten. Preserve the last saved receipts
   // when a later registration fails.

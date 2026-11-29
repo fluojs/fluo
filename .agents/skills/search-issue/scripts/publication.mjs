@@ -2,7 +2,7 @@ import { linkSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { searchArtifactDigest } from '../../../workflow-contracts/contracts.mjs';
-import { assertLedger } from './ledger-contract.mjs';
+import { assertLedger, planningHandoff } from './ledger-contract.mjs';
 
 const safeRunId = /^(?!.*(?:\.|\.lock)$)[A-Za-z0-9][A-Za-z0-9+._-]*$/u;
 
@@ -50,13 +50,7 @@ export const publishRun = ({ ghCalls, ledger, outputDirectory, runId }) => {
   const completedLedger = {
     ...ledger,
     status: 'completed',
-    handoff:
-      artifactPath === null
-        ? null
-        : {
-            artifact_path: artifactPath,
-            command: `$create-lane ${artifactPath}`,
-          },
+    handoff: artifactPath === null ? null : planningHandoff(artifactPath),
   };
   assertLedger(completedLedger);
 

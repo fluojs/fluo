@@ -4,7 +4,7 @@ Run commands from the repository root; resolve reference paths relative to this 
 
 ### Generated consumer integration coordination
 
-New create-lane plans opt into preflight overlap coordination with
+New `$create-ledger` plans opt into preflight overlap coordination with
 `preflight_overlap: 1`. Direct `init --issue` also serves lane recovery and
 omits the marker by default. Activate a new manual lane explicitly with
 `init --lane-id <id> --issue <n> --preflight-overlap`; this boolean flag records 1
@@ -44,11 +44,12 @@ use `unobservable`. An unavailable current prediction is unknown, not a complete
 empty intersection.
 
 Each fresh snapshot reads sorted immediate `.json` children of
-`--root/.omo/lanes-v4/`, excluding its own file and lane identity. Normal external
-v4 lanes participate with or without the marker. Discovery never locks, saves,
+`--root/.omo/lanes/` and legacy `--root/.omo/lanes-v4/`, excluding its own file
+and lane identity. Valid historical v2 ledgers under `.omo/lanes/` are skipped.
+External v4 lanes participate with or without the marker. Discovery never locks, saves,
 migrates, grants readiness or invalidates external facts. A missing directory
-means no local candidates; enumeration/read failures, malformed JSON, legacy
-versions, invalid marker/readiness/issue structure and symlinks escaping the
+means no local candidates there; enumeration/read failures, malformed JSON,
+unsupported versions, invalid structure and symlinks escaping the
 directory remain explicit unknowns. Accepted external preflights must pass the
 existing canonical digest, issue number/content, pinned-base existence and
 ancestry, and current merge-base-to-head scope checks. Fresh issue and linked

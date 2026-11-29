@@ -26,7 +26,7 @@
 
 import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, linkSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, readdirSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
@@ -40,7 +40,8 @@ import {
 } from "../../../../tooling/ci/local-verification.mjs";
 import { collectIdentity } from "../../../../tooling/ci/verify-local.mjs";
 import { productionInputClassifier } from "../../../../tooling/governance/package-production-inputs.mjs";
-import { assertPredictedConflicts } from "../../../workflow-contracts/contracts.mjs";
+import { assertContract, assertPredictedConflicts } from "../../../workflow-contracts/contracts.mjs";
+import { executionLaneDirectory, legacyExecutionLaneDirectory } from "../../../workflow-contracts/lane-storage.mjs";
 import {
 	evaluatePreflight,
 	isRetentionProsePath,
@@ -63,6 +64,7 @@ import {
 import { coordinateGeneratedIntegration, coordinatePreflightOverlap, externalOverlapObservation, reviewReadinessState, validateGeneratedIntegration, validateStageMeasurements } from "./generated-integration.mjs";
 import { observeKnownBaseline, validateKnownBaseline } from "./known-baseline.mjs";
 import { assertAgentIdentity, dispatchFor, DispatchPreparationError, readRegisteredAgents, validateDispatchTarget, validateUnavailableTarget } from "./dispatch-targets.mjs";
+import { initialLanePath } from "./execution-lane-path.mjs";
 import {
 	applyChildResult,
 	decideNext,
@@ -278,7 +280,11 @@ class ReviewReadinessError extends TypeError {
 }
 
 const loadLane = (path) => {
-	const lane = validateOverlapMarker(JSON.parse(readFileSync(path, "utf8")));
+	const lane = JSON.parse(readFileSync(path, "utf8"));
+	if (lane?.version !== 4) {
+		throw new TypeError(`--lane requires v4 execution state: ${path}`);
+	}
+	validateOverlapMarker(lane);
 	if (lane.preflight_overlap !== 1) return lane;
 	return validateReadiness(lane);
 };
@@ -324,17 +330,22 @@ const externalOverlapCandidates = (root, lanePath, lane, snapshots) => {
 	const unknown = (source, subject, code) => candidates.unknowns.push({ source, subject, code });
 	const record = value => value !== null && typeof value === "object" && !Array.isArray(value);
 	const sha = value => typeof value === "string" && /^[a-f0-9]{40}$/u.test(value);
-	const directory = resolve(root, ".omo/lanes-v4");
 	const external = [];
-	let names = [];
-	try {
-		if (realpathSync(directory) !== resolve(realpathSync(root), ".omo/lanes-v4")) {
-			unknown("lane-directory", directory, "outside-boundary");
-		} else names = readdirSync(directory).filter(name => name.endsWith(".json")).sort();
-	} catch (error) {
-		if (error.code !== "ENOENT") unknown("lane-directory", directory, "enumeration-failed");
-	}
-	for (const name of names) {
+	const entries = [executionLaneDirectory, legacyExecutionLaneDirectory].flatMap(relativeDirectory => {
+		const directory = resolve(root, relativeDirectory);
+		try {
+			if (realpathSync(directory) !== resolve(realpathSync(root), relativeDirectory)) {
+				unknown("lane-directory", directory, "outside-boundary");
+				return [];
+			}
+			return readdirSync(directory).filter(name => name.endsWith(".json")).sort()
+				.map(name => ({ name, directory, relativeDirectory }));
+		} catch (error) {
+			if (error.code !== "ENOENT") unknown("lane-directory", directory, "enumeration-failed");
+			return [];
+		}
+	});
+	for (const { name, directory, relativeDirectory } of entries) {
 		const path = resolve(directory, name);
 		if (path === lanePath) continue;
 		let other;
@@ -344,12 +355,17 @@ const externalOverlapCandidates = (root, lanePath, lane, snapshots) => {
 				unknown("lane", name, "outside-boundary");
 				continue;
 			}
-			other = loadLane(target);
-			if (other?.lane_id === lane.lane_id) continue;
+			other = JSON.parse(readFileSync(target, "utf8"));
+			if (relativeDirectory === executionLaneDirectory && other?.version === 2) {
+				assertContract("lane-ledger-v2", other);
+				continue;
+			}
 			if (other?.version !== 4) {
 				unknown("lane", name, "unsupported-version");
 				continue;
 			}
+			if (other.lane_id === lane.lane_id) continue;
+			validateOverlapMarker(other);
 			if (!record(other) || typeof other.lane_id !== "string" || !other.lane_id ||
 				typeof other.base_branch !== "string" || !other.base_branch ||
 				!record(other.issues) || !Object.keys(other.issues).length) {
@@ -642,7 +658,7 @@ export const isConsumerVisibleFile = (file, {
 export const isChangesetFile = (file) =>
 	/^\.changeset\/.+\.md$/.test(file) && !file.endsWith("README.md");
 
-// `$create-lane` emits a canonical lane v2 ledger at `.omo/lanes/<lane-id>.json`.
+// `$create-ledger` emits a canonical lane v2 ledger at `.omo/ledgers/<lane-id>.json`.
 // v4 consumes issues, dependencies, merge approval, hints and retry policy;
 // other v2 execution fields belong to the former runtime. Exported
 // so the translation is testable rather than buried in argument parsing.
@@ -1169,7 +1185,7 @@ const main = async () => {
 	});
 
 	if (command === "init") {
-		// Either translate a `$create-lane` v2 ledger, or take explicit --issue specs.
+		// Either translate a `$create-ledger` v2 ledger, or take explicit --issue specs.
 		const fromLaneV2 = args.includes("--from-lane-v2")
 			? arg(args, "--from-lane-v2")
 			: null;
@@ -1219,8 +1235,10 @@ const main = async () => {
 				"init requires positive --issue values; deps must be lane members (N:dep1,dep2)",
 			);
 		}
-		const dir = resolve(root, ".omo", "lanes-v4");
-		mkdirSync(dir, { recursive: true });
+		if (typeof laneId !== "string" || !/^(?!.*(?:\.|\.lock)$)[A-Za-z0-9][A-Za-z0-9._-]*$/u.test(laneId)) {
+			throw new TypeError("init requires a safe lane ID");
+		}
+		const path = initialLanePath(root, laneId, fromLaneV2);
 		const lane = {
 			version: 4,
 			...(preflightOverlap === undefined ? {} : { preflight_overlap: preflightOverlap }),
@@ -1243,7 +1261,6 @@ const main = async () => {
 				}]),
 			),
 		};
-		const path = resolve(dir, `${laneId}.json`);
 		saveLane(path, lane, true);
 		process.stdout.write(`${path}\n`);
 		return;

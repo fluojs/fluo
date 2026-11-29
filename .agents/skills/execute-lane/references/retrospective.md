@@ -137,4 +137,4 @@ run is not a review verdict, product blocker or fix-back authorization.
 Recommendations do not automatically change workflow, tests, skills, rules,
 models, or remote state. Applying them is separate scoped work. All incident
 data and reports live in `.omo/retros/`, outside disposable issue worktrees
-and separate from `.omo/lanes/` and `.omo/lanes-v4/`.
+and separate from `.omo/ledgers/`, `.omo/lanes/`, and legacy `.omo/lanes-v4/`.

@@ -92,7 +92,7 @@ After valid intake:
 2. Resolve public package names and group membership once.
 3. Never expand the immutable package list later.
 4. Create a run goal containing scope, purposes, read-only reviewer boundary,
-   registration authority, and create-lane non-goals.
+   registration authority, and `$create-ledger` non-goals.
 5. Create the full ledger under
    `.omo/search-issue/runs/<run-id>/ledger.json`.
 6. Mirror each expected invocation into native todo using the stable key
@@ -268,7 +268,7 @@ is inserted:
 }
 ```
 
-Emit `$create-lane .omo/search-issue/artifacts/<run-id>.json`. Do not emit
+Emit `$create-ledger .omo/search-issue/artifacts/<run-id>.json`. Do not emit
 or retain an active `.opencode` handoff.
 
 When zero issues are created, create no search artifact and report
@@ -291,4 +291,4 @@ blockers before resuming. An invalid ledger is left untouched.
 
 Report scope, purposes, invocation counts, P0/P1/P2 findings, feature briefs,
 dedupe results, draft mappings, triage counts, registered/deferred/rejected
-issues, artifact path or `none`, and the native `$create-lane` handoff.
+issues, artifact path or `none`, and the native `$create-ledger` handoff.

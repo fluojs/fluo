@@ -6,12 +6,12 @@ Run commands from the repository root; resolve reference paths relative to this 
 
 - `../scripts/lane-v4.mjs`: pure next-action engine.
 - `../scripts/lane-v4-cli.mjs`: observation, validation, and persistence.
-- `.omo/lanes-v4/<lane-id>.json`: execution state.
+- `.omo/lanes/<lane-id>.json`: default execution state.
 
 Run commands from the repository root using the full script path:
 
 ```text
-node .agents/skills/execute-lane/scripts/lane-v4-cli.mjs init --from-lane-v2 .omo/lanes/<lane-id>.json
+node .agents/skills/execute-lane/scripts/lane-v4-cli.mjs init --from-lane-v2 .omo/ledgers/<lane-id>.json
 node .agents/skills/execute-lane/scripts/lane-v4-cli.mjs plan --root . --lane <lane.json> --issue <n>
 ```
 
@@ -29,8 +29,12 @@ terminal flag false. Invalid policies raise `TypeError` before any lane is
 created. The pure engine applies the same validation before handling any result;
 a missing or nonnumeric bounded limit never becomes unlimited retries.
 
-`init` rejects an existing lane file, for both explicit issue specs and v2
-intake, preserving its bytes. It never resets an active lane. State writers
+`init` prints the execution state path. A historical v2 plan can still be
+imported from `.omo/lanes/`; when that plan occupies the target filename, its
+initial execution state goes under `.omo/lanes-v4/` instead. Nothing is moved.
+`init` rejects an existing lane file in either location, preserving its bytes.
+Resume it with `--lane` pointing at the existing v4 state, not the v2 plan.
+State writers
 (`record`, `record-review-preparation-blocker`, `set-fact`, `approve-merge`,
 `clear-blocker`) serialize the entire
 read/validate/update operation with a per-file exclusive lock and publish complete

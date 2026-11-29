@@ -147,7 +147,8 @@ export const assertLedger = (ledger) => {
       ledger.registration_results.length !== ledger.drafts.length) throw new TypeError('Incomplete registration.');
   const path = `.omo/search-issue/artifacts/${ledger.run_id}.json`;
   if (ledger.handoff !== null && (!numbers.length ||
-      !equal(ledger.handoff, { artifact_path: path, command: `$create-lane ${path}` }))) {
+      (!equal(ledger.handoff, planningHandoff(path)) &&
+       !equal(ledger.handoff, { artifact_path: path, command: `$create-lane ${path}` })))) {
     throw new TypeError('Invalid publication handoff.');
   }
   if (ledger.status === 'completed' && (numbers.length > 0) !== (ledger.handoff !== null)) {
@@ -156,3 +157,8 @@ export const assertLedger = (ledger) => {
   if ((ledger.status === 'blocked') !== (ledger.blocked_reason !== null)) throw new TypeError('Invalid blocked reason.');
   return ledger;
 };
+
+export const planningHandoff = (path) => ({
+  artifact_path: path,
+  command: `$create-ledger ${path}`,
+});

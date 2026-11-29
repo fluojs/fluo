@@ -5,13 +5,13 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const root = process.cwd();
-const { planIsCanonical, readyLedger } = await import(resolve(root, '.agents/skills/create-lane/scripts/plan-contracts.mjs'));
+const { planIsCanonical, readyLedger } = await import(resolve(root, '.agents/skills/create-ledger/scripts/plan-contracts.mjs'));
 const { searchArtifactDigest, assertLaneSourceBinding } = await import(resolve(root, '.agents/workflow-contracts/contracts.mjs'));
 const { validateLedger } = await import(resolve(root, 'tooling/governance/lane-ledger-state.mjs'));
-const { approvalBinding, validateApprovals } = await import(resolve(root, '.agents/skills/create-lane/scripts/approval-contracts.mjs'));
+const { approvalBinding, validateApprovals } = await import(resolve(root, '.agents/skills/create-ledger/scripts/approval-contracts.mjs'));
 const { laneV2ToInitSpecs } = await import(resolve(root, '.agents/skills/execute-lane/scripts/lane-v4-cli.mjs'));
-const { generatedConsumerGraph, withGeneratedConflicts } = await import(resolve(root, '.agents/skills/create-lane/scripts/generated-conflicts.mjs'));
-const { prepareScenario } = await import(resolve(root, '.agents/skills/create-lane/scripts/contracts.mjs'));
+const { generatedConsumerGraph, withGeneratedConflicts } = await import(resolve(root, '.agents/skills/create-ledger/scripts/generated-conflicts.mjs'));
+const { prepareScenario } = await import(resolve(root, '.agents/skills/create-ledger/scripts/contracts.mjs'));
 
 const artifact = {
   version: 2, artifact_id: 'search:generated-fixture', search_run_id: 'generated-fixture',
@@ -33,7 +33,7 @@ const hint = { surface: 'examples/react-vite-ssr/src/generated/react-pages.ts', 
 const withHint = { ...plan, predicted_conflicts: [hint] };
 const ledger = () => readyLedger(withHint, artifact, '.omo/search-issue/artifacts/generated-fixture.json');
 
-describe('create-lane generated conflicts', () => {
+describe('create-ledger generated conflicts', () => {
   it('preflight overlap: opt-in plan -> bound receipt and lossless ledger/import', () => {
     const opted = { ...plan, preflight_overlap: 1 };
     const approval = { gate: 'lane-plan', approval_id: 'overlap', approved: true, release_handoff_attestations: [] };

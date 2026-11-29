@@ -6,7 +6,7 @@ const root = process.cwd();
 const intakeContracts = await import(
   resolve(
     root,
-    '.agents/skills/create-lane/scripts/intake-contracts.mjs',
+    '.agents/skills/create-ledger/scripts/intake-contracts.mjs',
   )
 );
 
@@ -15,7 +15,7 @@ const parseInvocation: unknown = Reflect.get(
   'parseCreateLaneInvocation',
 );
 
-describe('$create-lane invocation', () => {
+describe('$create-ledger invocation', () => {
   it('keeps related issue recommendations disabled by default', () => {
     // Given
     const args = ['4101', '4102'];
