@@ -1,7 +1,7 @@
 import { DtoValidationError, type ValidationIssue } from '@fluojs/validation';
 
 import { I18nError, isI18nError } from './errors.js';
-import type { I18nService } from './service.js';
+import { type I18nService, translateI18nCatalogCandidate } from './service.js';
 import type { I18nInterpolationValues, I18nLocale, I18nTranslationKey } from './types.js';
 
 /**
@@ -27,7 +27,7 @@ export type ValidationIssueTranslationKeyBuilder = (
 export interface LocalizeValidationIssuesOptions {
   /** Locale used for validation issue message lookup. */
   readonly locale: I18nLocale;
-  /** Optional namespace passed to `I18nService.translate(...)`. Defaults to `validation`. */
+  /** Optional catalog namespace. Defaults to `validation`. */
   readonly namespace?: I18nTranslationKey;
   /** Optional prefix prepended to generated candidate keys. */
   readonly keyPrefix?: I18nTranslationKey;
@@ -113,14 +113,10 @@ export function localizeValidationIssue(
 
   for (const key of keys) {
     try {
-      return {
-        ...issue,
-        message: i18n.translate(key, {
-          locale: options.locale,
-          namespace,
-          values,
-        }),
-      };
+      const message = translateI18nCatalogCandidate(i18n, key, { locale: options.locale, namespace, values });
+      if (message !== undefined) {
+        return { ...issue, message };
+      }
     } catch (error) {
       if (isMissingMessageError(error)) {
         continue;
