@@ -8,75 +8,70 @@ projections of it.
 
 `domain.json` in this reference directory is the catalog source of truth.
 Intake is a mode-first state machine. Values explicitly supplied with the
-leading invocation count as answered; begin at the first missing state. Each
-state is one structured question asked through the runtime's structured
-question tool (`ask_user_question` in the current OMO runtime); the lead waits
-for the returned answer and branches on it before the next state. Only the
-lead calls the tool; intake is never delegated to a subagent. The tool accepts
-at most four questions per call and four options per question, so a catalog is
-split across questions of one call — or, only when one call cannot hold it,
-across consecutive calls — offering every entry exactly once. When the runtime
-does not expose the tool, use the numbered plain-text fallback of each state
-instead of claiming or calling an unavailable tool.
-
-Every option shows a visible Korean name where the catalog defines one, with
-the canonical slug in its description; never ask the user to remember or enter
-an unexplained internal ID. Selected labels and slugs are accepted resolve
-tokens, so the structured path needs no selection numbers.
-Run intake commands below from the repository root.
+leading invocation count as answered. Validate them in order without displaying
+their menus or asking for them again. Do not infer a missing mode from a scope
+token or guess which kind of target an ambiguous bare name refers to. Only the
+lead handles intake. Run the commands below from the repository root.
 
 1. `target_mode`
    - Ask only whether the target is all packages, one or more package groups, or
      one or more direct packages.
-   - Structured: one single-select question whose options come from
-     `node .agents/skills/search-issue/scripts/intake.mjs modes`, the Korean label as the option label and
-     the catalog description as the option description.
-   - Fallback: show `1. 전체 패키지`, `2. 특정 패키지군`, `3. 특정 패키지`
-     as numbered plain-text choices and accept a visible name, number or slug.
+   - When `ask_user_question` is available, use it only here: one single-select
+     question with exactly three options, from
+     `node .agents/skills/search-issue/scripts/intake.mjs modes`. Use the Korean
+     option labels and catalog descriptions, including the canonical mode slugs
+     in the descriptions. Wait for the returned answer before advancing. On a
+     timeout result, repeat this question once; on a second timeout, stop
+     fail-closed.
+   - Without the structured tool, show `1. 전체 패키지`, `2. 특정 패키지군`,
+     `3. 특정 패키지` in an ordinary chat message and wait for a visible name,
+     number or slug.
 2. `package_scope`
-   - `all` resolves every package and needs no follow-up.
-   - `group`: present every package group as multi-select chips in one call,
-     split across questions of at most four options each; the Korean group
-     name is the label and the group description plus member packages form the
-     description.
-   - `package`: present every package as multi-select chips paginated over
-     consecutive calls of at most sixteen options each until every package has
-     been offered exactly once; the public `@fluojs/*` name is the label and
-     the owning group name is the description.
-   - On the structured path the populated option descriptions are the
-     user-facing presentation; echoing the stdout table is not required. On the
-     fallback, first render the complete package-group/package table from
-     `node .agents/skills/search-issue/scripts/intake.mjs packages`. Bash output may be collapsed in OMO:
-     copy every table row into the user-facing response immediately before
-     asking; an ID-only list is not a valid substitute. Ask for one or more
-     visible names, selection numbers, or canonical slugs as comma-separated
-     text, and never expose an unexplained internal ID. A bare token that
-     names both a group and package is ambiguous and must be clarified, not
-     guessed.
+   - `all` resolves every package without a scope table or scope question.
+   - For a missing scope in `group` or `package` mode, run
+     `node .agents/skills/search-issue/scripts/intake.mjs packages <mode>` with
+     that exact mode. Copy the entire rendered Markdown table (header,
+     separator and every row) unchanged into the ordinary user-facing message,
+     immediately before asking for a comma-separated chat reply. Do not rely
+     on tool output, paginate, or open another structured question.
+   - Accept bare selection numbers, visible names, and canonical slugs for
+     the chosen mode, including public `@fluojs/*` names in package mode.
+     `[9]` in the group table and `(9)` in the package table are display only;
+     in either mode the user enters `9`. Only the chosen mode determines what
+     that number means.
    - Resolve the immutable package list through
-     `node .agents/skills/search-issue/scripts/intake.mjs resolve <mode> [selection...]`, passing the
-     selected labels or slugs — the union across that state's questions — as
-     the selections.
+     `node .agents/skills/search-issue/scripts/intake.mjs resolve <mode> [selection...]`.
+     For `all`, pass only the mode. Wait for successful scope resolution before
+     advancing.
 3. `purposes`
-   - Structured: present every purpose as multi-select chips in one call split
-     across questions of at most four options each; the Korean purpose name is
-     the label and the purpose description plus its reviewer slugs form the
-     description.
-   - Fallback: render the complete purpose/description/reviewer table from
-     `node .agents/skills/search-issue/scripts/intake.mjs purposes`, copy every rendered row into the
-     user-facing response immediately before asking, and never rely on
-     collapsed tool output or omit the descriptions. Ask for one or more
-     visible purpose names, selection numbers, or canonical slugs as
-     comma-separated text.
+   - When purposes are missing, run
+     `node .agents/skills/search-issue/scripts/intake.mjs purposes`. Copy the
+     entire rendered Markdown table (header, separator and all ten rows)
+     unchanged into the ordinary user-facing message immediately before
+     asking for a comma-separated chat reply. Accept visible purpose names,
+     selection numbers, or canonical slugs. Do not rely on tool output or
+     open a structured question.
    - Resolve the response through
      `node .agents/skills/search-issue/scripts/intake.mjs resolve-purposes [selection...]`.
 
-Never open with a free-form request for package names or purpose memory. Empty,
-cancelled, or unsupported answers stop before repository discovery, goal
-creation, todo creation, ledger creation, reviewer tasks, or GitHub access.
-Every structured ask waits for the returned answer before the next state; on a
-timeout result, re-ask that state once, and on a second timeout stop
-fail-closed before any state creation.
+For each scope or purpose chat reply, split on commas and trim both ends of
+each token without changing their order. If any token is empty, reject the
+entire answer before calling its resolver; never filter out empty tokens.
+For example, `9, 10` yields two arguments (`9`, `10`), while `9,,10` and `9,`
+are invalid. Pass each token as a separate literal CLI argument, preserving
+spaces within a visible name. For example, purpose reply `2, 5` calls
+`node .agents/skills/search-issue/scripts/intake.mjs resolve-purposes 2 5`,
+not `resolve-purposes "2, 5"`. Use only the canonical values returned by the
+resolvers for downstream state.
+
+End the turn after posting a chat question and wait for the next user message;
+do not add a timer or choose a default. Empty, cancelled (including `취소`),
+or unsupported answers stop the intake, including when a resolver rejects a
+token. Report the reason without advancing or running a valid subset. After
+stopping, do not treat later chat as an answer to the old question; a new audit
+requires a fresh explicit invocation. Before the mode, scope and purposes are
+valid, do not start repository discovery, create a goal, todo or ledger, dispatch
+reviewers, or access GitHub.
 
 An explicit leading `$search-issue` invocation records
 `explicit_harness_invocation: true`. If the user explicitly requests
