@@ -2,8 +2,8 @@ import { FormatError, IntlMessageFormat } from 'intl-messageformat';
 import type { Formats } from 'intl-messageformat';
 
 import { I18nError } from './errors.js';
-import { I18nService, isCompatibleI18nService, resolveI18nMessageProvenance } from './service.js';
-import type { I18nInterpolationValues, I18nLocale, I18nModuleOptions, I18nTranslateOptions } from './types.js';
+import { I18nService, isCompatibleI18nService, translateI18nWithOrigin } from './service.js';
+import type { I18nInterpolationValues, I18nModuleOptions, I18nTranslateOptions } from './types.js';
 
 /**
  * Primitive values accepted by the ICU MessageFormat subpath.
@@ -53,10 +53,6 @@ function toMessageFormatValues(values: I18nIcuValues | undefined): Record<string
   }
 
   return Object.fromEntries(Object.entries(values));
-}
-
-function resolveMessageLocale(service: I18nService, key: string, options: I18nIcuTranslateOptions): I18nLocale {
-  return resolveI18nMessageProvenance(service, key, options.locale, options.namespace)?.locale ?? options.locale;
 }
 
 function normalizeMessageFormatError(error: unknown, key: string): I18nError {
@@ -114,16 +110,18 @@ export class IcuI18nService {
    * @throws {I18nError} When the core lookup fails or the ICU pattern/values are invalid.
    */
   translate(key: string, options: I18nIcuTranslateOptions): string {
-    const message = this.service.translate(key, {
-      defaultValue: options.defaultValue,
-      locale: options.locale,
-      namespace: options.namespace,
-      values: toCoreInterpolationValues(options.values),
+    const { message, catalogLocale } = translateI18nWithOrigin(this.service, key, {
+      catalogOnly: false,
+      options: {
+        defaultValue: options.defaultValue,
+        locale: options.locale,
+        namespace: options.namespace,
+        values: toCoreInterpolationValues(options.values),
+      },
     });
-    const messageLocale = resolveMessageLocale(this.service, key, options);
 
     try {
-      const formatter = new IntlMessageFormat(message, messageLocale, options.formats);
+      const formatter = new IntlMessageFormat(message, catalogLocale ?? options.locale, options.formats);
       const formatted = formatter.format(toMessageFormatValues(options.values));
 
       if (typeof formatted === 'string') {

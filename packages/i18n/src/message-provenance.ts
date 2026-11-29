@@ -15,13 +15,13 @@ export interface I18nMessageProvenance {
  *
  * @param catalogs Locale-scoped message catalogs, if configured.
  * @param locales Ordered locale chain to search in each pass.
- * @param key Fully qualified translation key.
- * @returns The matched message and supplying locale, or `undefined` if neither pass finds a message.
+ * @param lookup Fully qualified key and whether the caller needs the previous v1 lookup only.
+ * @returns The matched message and supplying locale, or `undefined` if no enabled pass finds a message.
  */
 export function resolveMessageProvenance(
   catalogs: I18nMessageCatalogs | undefined,
   locales: readonly I18nLocale[],
-  key: string,
+  { key, legacyOnly = false }: { readonly key: string; readonly legacyOnly?: boolean },
 ): I18nMessageProvenance | undefined {
   for (const resolveMessage of CATALOG_LOOKUP_PASSES) {
     for (const locale of locales) {
@@ -30,6 +30,10 @@ export function resolveMessageProvenance(
       if (message !== undefined) {
         return Object.freeze({ locale, message });
       }
+    }
+
+    if (legacyOnly) {
+      break;
     }
   }
 

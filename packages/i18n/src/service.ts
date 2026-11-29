@@ -1,6 +1,6 @@
 import { FrameworkService } from '@fluojs/core/internal';
 import { isPlainObject } from './catalog.js';
-import { type I18nMessageProvenance, resolveMessageProvenance } from './message-provenance.js';
+import { resolveMessageProvenance } from './message-provenance.js';
 import { snapshotI18nModuleOptions } from './options.js';
 import { I18nError } from './errors.js';
 import type {
@@ -17,7 +17,14 @@ import type {
 
 const I18N_SERVICE_OWNER = Symbol.for('@fluojs/i18n/I18nService.owner');
 const I18N_SERVICE_OWNER_VERSION = 1;
-const catalogTranslators = new WeakMap<I18nService, (key: string, options: I18nTranslateOptions) => string>();
+const I18N_TRANSLATION_ORIGIN = Symbol.for('@fluojs/i18n/I18nService.translation-origin.v1');
+
+type InternalTranslationOptions = I18nTranslateOptions & {
+  readonly [I18N_TRANSLATION_ORIGIN]?: {
+    readonly catalogOnly: boolean;
+    readonly recordCatalogLocale: (locale: I18nLocale | null) => void;
+  };
+};
 
 function normalizeTranslationKey(key: unknown, namespace: unknown): string {
   if (typeof key !== 'string') {
@@ -152,7 +159,6 @@ export class I18nService {
    */
   constructor(options: I18nModuleOptions = {}) {
     this.options = snapshotI18nModuleOptions(options);
-    catalogTranslators.set(this, (key, request) => I18nService.#translate.call(this, key, request, 'catalog'));
     Object.defineProperty(this, I18N_SERVICE_OWNER, {
       configurable: false,
       enumerable: false,
@@ -353,10 +359,6 @@ export class I18nService {
    * @throws {I18nError} When options are invalid or the message cannot be resolved.
    */
   translate(key: string, options: I18nTranslateOptions): string {
-    return I18nService.#translate.call(this, key, options, 'standard');
-  }
-
-  static #translate(this: I18nService, key: string, options: I18nTranslateOptions, mode: 'catalog' | 'standard'): string {
     if (options === undefined || typeof options !== 'object' || options === null) {
       throw new I18nError('Translation options are required.', 'I18N_INVALID_OPTIONS');
     }
@@ -367,12 +369,16 @@ export class I18nService {
     const resolvedKey = normalizeTranslationKey(key, options.namespace);
     const locales = this.resolveLocales(options.locale);
 
-    const message = resolveMessageProvenance(this.options.catalogs, locales, resolvedKey);
+    const request: InternalTranslationOptions = options;
+    const origin = request[I18N_TRANSLATION_ORIGIN];
+    const message = resolveMessageProvenance(this.options.catalogs, locales, { key: resolvedKey });
 
     if (message !== undefined) {
+      origin?.recordCatalogLocale(message.locale);
       return interpolate(message.message, options.values);
     }
 
+    origin?.recordCatalogLocale(null);
     if (options.defaultValue !== undefined) {
       return interpolate(options.defaultValue, options.values);
     }
@@ -384,13 +390,50 @@ export class I18nService {
       values: options.values,
     });
 
-    if (missing !== undefined && mode === 'standard') {
+    if (missing !== undefined && origin?.catalogOnly !== true) {
       return interpolate(missing, options.values);
     }
 
     throw new I18nError(`Missing i18n message: ${resolvedKey}`, 'I18N_MISSING_MESSAGE');
   }
 
+}
+
+/**
+ * Translates once and identifies the catalog locale, if any, that supplied the result.
+ *
+ * @param service Core service that owns the actual translation.
+ * @param key Translation key, optionally prefixed by the request namespace.
+ * @param request Translation options and the internal catalog-only mode.
+ * @returns The translated string with its catalog locale, or `null` as the locale for a default or hook result.
+ * @internal
+ */
+export function translateI18nWithOrigin(
+  service: I18nService,
+  key: string,
+  { options, catalogOnly }: { readonly options: I18nTranslateOptions; readonly catalogOnly: boolean },
+): { readonly message: string; readonly catalogLocale: I18nLocale | null } {
+  // A per-call signal works through same-realm copies and transparent proxies without changing the string API.
+  let catalogLocale: I18nLocale | null | undefined;
+  const request: InternalTranslationOptions = {
+    ...options,
+    [I18N_TRANSLATION_ORIGIN]: {
+      catalogOnly,
+      recordCatalogLocale: (locale) => { catalogLocale = locale; },
+    },
+  };
+  const message = service.translate(key, request);
+  if (catalogLocale !== undefined || !isCompatibleI18nService(service)) {
+    return { message, catalogLocale: catalogLocale ?? null };
+  }
+
+  // Previous v1 cores only use the legacy pass against their immutable catalog snapshot and locale chain.
+  const resolvedKey = normalizeTranslationKey(key, options.namespace);
+  const legacy = resolveMessageProvenance(service.snapshotOptions().catalogs, service.resolveLocales(options.locale), {
+    key: resolvedKey,
+    legacyOnly: true,
+  });
+  return { message, catalogLocale: legacy?.locale ?? null };
 }
 
 /**
@@ -407,14 +450,8 @@ export function translateI18nCatalogCandidate(
   key: string,
   options: Omit<I18nTranslateOptions, 'defaultValue'>,
 ): string | undefined {
-  const translateCatalog = catalogTranslators.get(service);
-  if (translateCatalog !== undefined && service.translate === I18nService.prototype.translate) {
-    return translateCatalog(key, options);
-  }
-
-  // Compatible copies may only expose the public translation method. Preserve its errors first.
-  const message = service.translate(key, options);
-  return resolveI18nMessageProvenance(service, key, options.locale, options.namespace) === undefined ? undefined : message;
+  const { message, catalogLocale } = translateI18nWithOrigin(service, key, { options, catalogOnly: true });
+  return catalogLocale === null ? undefined : message;
 }
 
 /**
@@ -439,27 +476,4 @@ export function isCompatibleI18nService(value: unknown): value is I18nService {
     && typeof Reflect.get(value, 'formatPercent') === 'function'
     && typeof Reflect.get(value, 'formatList') === 'function'
     && typeof Reflect.get(value, 'formatRelativeTime') === 'function';
-}
-
-/**
- * Resolves the message template and the locale that supplied it for a given translation key.
- *
- * @param service Service instance that owns the message catalogs and fallback configuration.
- * @param key Translation key to look up.
- * @param locale Target locale requested by the caller.
- * @param namespace Optional translation namespace prefix.
- * @returns The message provenance containing the supplying locale and message pattern, or `undefined` when missing.
- */
-export function resolveI18nMessageProvenance(
-  service: I18nService,
-  key: string,
-  locale: I18nLocale,
-  namespace: string | undefined,
-): I18nMessageProvenance | undefined {
-  if (!isCompatibleI18nService(service)) {
-    return undefined;
-  }
-  const options = service.snapshotOptions();
-  const resolvedKey = normalizeTranslationKey(key, namespace);
-  return resolveMessageProvenance(options.catalogs, service.resolveLocales(locale), resolvedKey);
 }
