@@ -1,6 +1,6 @@
 import type { TransactionRollbackObserver } from './result-rollback.js';
 import type { AsyncModuleOptions, Token } from '@fluojs/core';
-import type { Provider } from '@fluojs/di';
+import type { FactoryProvider, Provider, ValueProvider } from '@fluojs/di';
 
 import { definePrismaModule, type PrismaModuleType } from './integration.js';
 import { createPrismaServiceFacade, PrismaService } from './service.js';
@@ -45,6 +45,7 @@ export type PrismaAsyncModuleOptions<
 };
 
 const PRISMA_NORMALIZED_OPTIONS = Symbol('fluo.prisma.normalized-options');
+const PRISMA_REGISTRATION_NAMES = Symbol.for('fluo.prisma.registration-names');
 
 type PrismaRuntimeOptions = {
   strictTransactions: boolean;
@@ -105,11 +106,11 @@ function createPrismaServiceProvider<
   TClient extends PrismaClientLike<TTransactionClient, TTransactionOptions>,
   TTransactionClient,
   TTransactionOptions,
->(provide: Token, clientToken: Token, optionsToken: Token): Provider {
+>(provide: Token, inject: [guard: Token, client: Token, options: Token]): Provider {
   return {
-    inject: [clientToken, optionsToken],
+    inject,
     provide,
-    useFactory: (client: unknown, serviceOptions: unknown) =>
+    useFactory: (_guard: unknown, client: unknown, serviceOptions: unknown) =>
       createPrismaServiceFacade<TClient, TTransactionClient, TTransactionOptions>(
         client as TClient,
         serviceOptions as PrismaRuntimeOptions,
@@ -122,15 +123,40 @@ function createPrismaRuntimeProviders<
   TTransactionClient,
   TTransactionOptions,
 >(
-  normalizedOptionsProvider: Provider,
+  normalizedOptionsProvider: FactoryProvider | ValueProvider,
   name?: string,
 ): Provider[] {
   const normalizedOptionsToken = getPrismaNormalizedOptionsToken(name);
   const clientToken = getPrismaClientToken(name);
   const optionsToken = getPrismaOptionsToken(name);
+  const guardToken = Symbol('fluo.prisma.registration-guard');
 
   return [
-    normalizedOptionsProvider,
+    // Multi contributions survive last-wins selection, one per compiled registration module.
+    { multi: true, provide: PRISMA_REGISTRATION_NAMES, useValue: name ?? null },
+    {
+      inject: [PRISMA_REGISTRATION_NAMES],
+      provide: guardToken,
+      useFactory: (registrations: unknown) => {
+        const seen = new Set<string | null>();
+        for (const registration of registrations as readonly (string | null)[]) {
+          if (seen.has(registration)) {
+            const label = registration === null ? 'unnamed default' : JSON.stringify(registration);
+            throw new Error(
+              `Duplicate Prisma registration for ${label}. Remove the duplicate registration or use a unique name.`,
+            );
+          }
+          seen.add(registration);
+        }
+      },
+    },
+    'useFactory' in normalizedOptionsProvider
+      ? {
+        ...normalizedOptionsProvider,
+        inject: [guardToken, ...normalizedOptionsProvider.inject ?? []],
+        useFactory: (_guard: unknown, ...deps: unknown[]) => normalizedOptionsProvider.useFactory(...deps),
+      }
+      : normalizedOptionsProvider,
     {
       inject: [normalizedOptionsToken],
       provide: clientToken,
@@ -150,8 +176,7 @@ function createPrismaRuntimeProviders<
       ? [
         createPrismaServiceProvider<TClient, TTransactionClient, TTransactionOptions>(
           PrismaService,
-          clientToken,
-          optionsToken,
+          [guardToken, clientToken, optionsToken],
         ),
         {
           provide: getPrismaServiceToken(),
@@ -161,8 +186,7 @@ function createPrismaRuntimeProviders<
       : [
         createPrismaServiceProvider<TClient, TTransactionClient, TTransactionOptions>(
           getPrismaServiceToken(name),
-          clientToken,
-          optionsToken,
+          [guardToken, clientToken, optionsToken],
         ),
       ]),
   ];
@@ -175,6 +199,7 @@ export class PrismaModule {
   /**
    * Registers Prisma providers from static options.
    *
+   * @remarks Bootstrapping rejects separate Prisma registrations that share the same identity.
    * @param options Prisma module options with client handle and strict transaction mode.
    * @returns A module definition that exports `PrismaService` and related Prisma tokens.
    */
@@ -215,6 +240,7 @@ export class PrismaModule {
   /**
    * Registers Prisma providers from an async DI factory.
    *
+   * @remarks Pass `name` in the registration options. Duplicate identities reject bootstrap before the factory runs.
    * @param options Async module options that resolve Prisma client/module configuration.
    * @returns A module definition that resolves async options once per application container.
    */

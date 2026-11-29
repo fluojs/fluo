@@ -150,7 +150,7 @@ Snapshot 호출은 단순한 복사가 아니라 registration contract의 일부
 
 문법을 걷어 내고 보면 `forRoot(...)` helper는 보통 두 가지 일을 합니다. 옵션으로부터 안정적인 provider definition을 계산하고, 그 definition을 새로운 module type에 묶습니다.
 
-`PrismaModule.forRoot()`는 아주 좋은 참고 구현입니다. `path:packages/prisma/src/module.ts:161-195`는 새로운 class를 만들고, `defineModule(...)`을 호출해 의도된 public provider set을 export하며, 정규화된 옵션 value provider를 내부 normalized-options token 아래에 등록합니다. 나머지 runtime provider(예: 데이터베이스 클라이언트 자체)는 이 내부 options token으로부터 DI를 통해 파생됩니다.
+`PrismaModule.forRoot()`는 아주 좋은 참고 구현입니다. `path:packages/prisma/src/module.ts`의 `definePrismaModule(...)`은 새로운 class를 만들고 의도한 public provider set을 export합니다. 정규화된 옵션은 내부 normalized-options token에 value provider로 등록합니다. 나머지 runtime provider(예: 데이터베이스 클라이언트 자체)는 이 내부 options token으로부터 DI를 통해 파생됩니다.
 
 등록 API의 핵심 형태는 `PrismaModule.forRoot()`가 직접 소유합니다.
 
@@ -163,15 +163,14 @@ class PrismaModule {
   TTransactionOptions = InferPrismaTransactionOptions<TClient>,
 >(
   options: PrismaModuleOptions<TClient, TTransactionClient, TTransactionOptions>,
-): ModuleType {
-  class PrismaRootModuleDefinition {}
+): PrismaModuleType {
   const normalizedOptions = normalizePrismaModuleOptions(options);
 
   if (normalizedOptions.name !== undefined && normalizedOptions.global) {
     throw new Error('Named Prisma registrations are scoped and cannot be registered globally.');
   }
 
-  return defineModule(PrismaRootModuleDefinition, {
+  return definePrismaModule({
     exports: normalizedOptions.name === undefined
       ? [
         PrismaService,
@@ -189,12 +188,14 @@ class PrismaModule {
       provide: getPrismaNormalizedOptionsToken(normalizedOptions.name),
       useValue: normalizedOptions,
     }, normalizedOptions.name),
-  });
+  }, 'PrismaRootModuleDefinition');
   }
 }
 ```
 
 이 코드는 `forRoot()` 자체가 options provider를 먼저 만들고, 그 provider를 포함한 runtime provider 배열을 새 module class에 묶는다는 점을 보여 줍니다. 이름 없는 등록은 `PrismaService`와 default token을 export하고, named registration은 대응되는 token만 export하면서 scoped로 유지됩니다. 따라서 static 호출 하나가 등록 표면 전체를 설명합니다.
+
+앱의 여러 import 경로에서 동일한 등록 class에 도달하면 등록 하나로 처리합니다. 반면 `forRoot(...)` 또는 `forRootAsync(...)`를 별도로 호출해 같은 식별자를 만들면, `duplicateProviderPolicy: 'warn'`이나 `'ignore'`에서도 한 앱의 부팅은 거부됩니다. 독립 앱끼리는 같은 이름이나 등록 class를 사용할 수 있습니다. 기존 구성을 바꾸는 방법은 [Prisma 등록 마이그레이션](../../docs/getting-started/migrate-prisma-registration.ko.md#중복-등록-정리)을 참고하세요.
 
 이 "옵션 생산"과 "서비스 생산"의 분리는 Fluo의 중요한 설계 특징입니다. 정규화된 옵션을 실제 provider로 등록하면, 모듈 구성이 패키지 내부 provider factory에서 관찰 가능한 값이 됩니다. 소비자 코드는 `PrismaService`, `PRISMA_CLIENT`, `PRISMA_OPTIONS`, 이름 있는 token helper처럼 `@fluojs/prisma`가 export하는 공개 facade token만 주입해야 합니다. normalized-options token은 내부 등록 identity와 visibility metadata도 담기 때문에 의도적으로 구현 세부사항으로 남습니다.
 
@@ -383,7 +384,7 @@ function buildEmailModuleAsync(options: AsyncModuleOptions<EmailModuleOptions>):
 
 이 memoization은 cosmetic이 아닙니다. 이것은 시스템의 정확성을 위한 핵심 기능입니다. 명시적으로 memoize된 promise나 컨테이너가 resolution promise를 공유하는 singleton provider 중 하나가 없다면, options token을 소비하는 downstream consumer마다 별도의 비동기 구성 로드(파일 읽기나 API 호출 등)가 중복해서 일어날 수 있습니다. 이런 공유 전략이 있으면 해당 module registration의 resolution은 애플리케이션 컨테이너마다 정확히 한 번만 일어납니다.
 
-`PrismaModule.forRootAsync()`도 `path:packages/prisma/src/module.ts:171-208`에서 볼 수 있듯이 정규화된 Prisma 옵션에 대해 같은 중앙화 원칙을 사용합니다. 하나의 singleton async options provider를 등록하고, 공개 client/options/service provider를 그 내부 값에서 파생하므로 bootstrap이 이를 resolve한 뒤에는 패키지의 나머지 부분이 해당 옵션을 동기적으로 소비할 수 있습니다.
+`PrismaModule.forRootAsync()`도 `path:packages/prisma/src/module.ts`에서 볼 수 있듯이 정규화된 Prisma 옵션에 대해 같은 중앙화 원칙을 사용합니다. `name`은 factory 반환값이 아니라 최상위 등록 옵션이므로, Prisma는 팩터리와 연결·해제 호출 전에 한 앱의 등록 충돌을 검사할 수 있습니다. 충돌이 없으면 하나의 singleton async options provider가 앱마다 한 번 실행되고, 공개 client/options/service provider는 그 내부 값을 사용합니다.
 
 여기서 미묘하지만 중요한 관찰이 나옵니다. async helper는 static helper와 본질적으로 다르지 않습니다. options provider가 `useValue` 대신 `useFactory` singleton이 된 것뿐입니다. 그 아래에 있는 다른 provider는 여전히 평범한 DI token을 동기적으로 봅니다.
 
