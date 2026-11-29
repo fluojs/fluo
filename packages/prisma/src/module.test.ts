@@ -1871,6 +1871,176 @@ describe('@fluojs/prisma', () => {
   });
 });
 
+describe('PrismaModule registration ownership', () => {
+  it.each([
+    { entry: 'app', policy: undefined, kinds: ['static', 'static'], names: [undefined, undefined], label: 'unnamed default' },
+    { entry: 'context', policy: 'warn', kinds: ['static', 'static'], names: [' analytics ', 'analytics'], label: '"analytics"' },
+    { entry: 'app', policy: 'ignore', kinds: ['static', 'async'], names: [' analytics ', 'analytics'], label: '"analytics"' },
+    { entry: 'context', policy: undefined, kinds: ['async', 'static'], names: ['analytics', ' analytics '], label: '"analytics"' },
+    { entry: 'context', policy: 'ignore', kinds: ['async', 'async'], names: [' analytics ', 'analytics'], label: '"analytics"' },
+    { entry: 'app', policy: 'throw', kinds: ['async', 'async'], names: [' analytics ', 'analytics'], label: '"analytics"' },
+  ] as const)(
+    'rejects $kinds collisions for $label in $entry ($policy) without running Prisma resources',
+    async ({ entry, policy, kinds, names, label }) => {
+      const events: string[] = [];
+      const client = {
+        async $connect() {
+          events.push('connect');
+        },
+        async $disconnect() {
+          events.push('disconnect');
+        },
+      };
+      const useFactory = () => {
+        events.push('factory');
+        return { client };
+      };
+      const [first, second] = kinds.map((kind, index) => kind === 'static'
+        ? PrismaModule.forRoot({ client, name: names[index] })
+        : PrismaModule.forRootAsync({ name: names[index], useFactory }));
+
+      class FirstFeature {}
+      class SecondFeature {}
+      class AppModule {}
+      defineModule(FirstFeature, { imports: [first] });
+      defineModule(SecondFeature, { imports: [second] });
+      defineModule(AppModule, {
+        imports: [PrismaModule.forRootAsync({ name: 'other', useFactory }), FirstFeature, SecondFeature],
+      });
+
+      const options = policy === undefined ? {} : { duplicateProviderPolicy: policy };
+      const boot = entry === 'app'
+        ? FluoFactory.create(AppModule, options)
+        : FluoFactory.createApplicationContext(AppModule, options);
+
+      await expect(boot.then((app) => app.close())).rejects.toThrow(policy === 'throw'
+        ? /Duplicate provider token/
+        : `Duplicate Prisma registration for ${label}. Remove the duplicate registration or use a unique name.`);
+      expect(events).toEqual([]);
+    },
+  );
+
+  it('does not disconnect static raw clients through shutdown hooks when duplicate registration rejects boot', async () => {
+    const client = {
+      $connect: vi.fn(async () => {}),
+      $disconnect: vi.fn(async () => {}),
+      onApplicationShutdown() {
+        return this.$disconnect();
+      },
+    };
+    class AppModule {}
+    defineModule(AppModule, {
+      imports: [
+        PrismaModule.forRoot({ client, name: 'analytics' }),
+        PrismaModule.forRoot({ client: { ...client }, name: 'analytics' }),
+      ],
+    });
+
+    const boot = FluoFactory.create(AppModule, { duplicateProviderPolicy: 'ignore' });
+
+    await expect(boot.then((app) => app.close())).rejects.toThrow('Duplicate Prisma registration for "analytics"');
+    expect(client.$connect).not.toHaveBeenCalled();
+    expect(client.$disconnect).not.toHaveBeenCalled();
+  });
+
+  it('reuses one registration reached via two features and distinguishes unnamed, named default and case variants', async () => {
+    const client = { $connect: vi.fn(async () => {}), $disconnect: vi.fn(async () => {}) };
+    const namedDefault = { async $connect() {}, async $disconnect() {} };
+    const namedUppercase = { async $connect() {}, async $disconnect() {} };
+    const useFactory = vi.fn(() => ({ client }));
+    const shared = PrismaModule.forRootAsync({ useFactory });
+
+    class FirstFeature {}
+    class SecondFeature {}
+    class AppModule {}
+    defineModule(FirstFeature, { imports: [shared] });
+    defineModule(SecondFeature, { imports: [shared] });
+    defineModule(AppModule, {
+      imports: [
+        FirstFeature,
+        SecondFeature,
+        PrismaModule.forRoot({ client: namedDefault, name: 'default' }),
+        PrismaModule.forRoot({ client: namedUppercase, name: 'Default' }),
+      ],
+    });
+
+    const app = await FluoFactory.createApplicationContext(AppModule, { duplicateProviderPolicy: 'throw' });
+
+    try {
+      expect(await app.container.resolve(PRISMA_CLIENT)).toBe(client);
+      expect(await app.container.resolve(getPrismaClientToken('default'))).toBe(namedDefault);
+      expect(await app.container.resolve(getPrismaClientToken('Default'))).toBe(namedUppercase);
+      expect(useFactory).toHaveBeenCalledOnce();
+      expect(client.$connect).toHaveBeenCalledOnce();
+    } finally {
+      await app.close();
+    }
+    expect(client.$disconnect).toHaveBeenCalledOnce();
+  });
+
+  it('isolates a failed app from independent apps sharing the same named async registration', async () => {
+    const firstClient = { $connect: vi.fn(async () => {}), $disconnect: vi.fn(async () => {}) };
+    const secondClient = { $connect: vi.fn(async () => {}), $disconnect: vi.fn(async () => {}) };
+    const useFactory = vi.fn(() => ({ client: firstClient }))
+      .mockReturnValueOnce({ client: firstClient })
+      .mockReturnValueOnce({ client: secondClient });
+    const registration = PrismaModule.forRootAsync({ name: 'analytics', useFactory });
+    const token = getPrismaClientToken('analytics');
+    class ValidApp {}
+    class InvalidApp {}
+    defineModule(ValidApp, { imports: [registration] });
+    defineModule(InvalidApp, {
+      imports: [PrismaModule.forRoot({ client: secondClient, name: 'analytics' }), registration],
+    });
+
+    const firstApp = await FluoFactory.createApplicationContext(ValidApp);
+    try {
+      await expect(FluoFactory.createApplicationContext(InvalidApp).then((app) => app.close()))
+        .rejects.toThrow('Duplicate Prisma registration for "analytics"');
+      expect(firstClient.$disconnect).not.toHaveBeenCalled();
+      expect(secondClient.$connect).not.toHaveBeenCalled();
+      expect(secondClient.$disconnect).not.toHaveBeenCalled();
+      expect(useFactory).toHaveBeenCalledOnce();
+
+      const secondApp = await FluoFactory.createApplicationContext(ValidApp);
+      try {
+        expect(await firstApp.container.resolve(token)).toBe(firstClient);
+        expect(await secondApp.container.resolve(token)).toBe(secondClient);
+        expect(useFactory).toHaveBeenCalledTimes(2);
+        expect(firstClient.$connect).toHaveBeenCalledOnce();
+        expect(secondClient.$connect).toHaveBeenCalledOnce();
+        await firstApp.close();
+        expect(firstClient.$disconnect).toHaveBeenCalledOnce();
+        expect(secondClient.$disconnect).not.toHaveBeenCalled();
+      } finally {
+        await secondApp.close();
+      }
+    } finally {
+      await firstApp.close();
+    }
+    expect(secondClient.$disconnect).toHaveBeenCalledOnce();
+  });
+
+  it('does not count a manual Prisma token override as a second module registration', async () => {
+    const client = { async $connect() {}, async $disconnect() {} };
+    const override = { strictTransactions: true };
+    class AppModule {}
+    defineModule(AppModule, {
+      imports: [PrismaModule.forRoot({ client })],
+      providers: [{ provide: PRISMA_OPTIONS, useValue: override }],
+    });
+
+    const app = await FluoFactory.createApplicationContext(AppModule, { duplicateProviderPolicy: 'ignore' });
+
+    try {
+      expect(await app.container.resolve(PRISMA_OPTIONS)).toBe(override);
+      expect(await app.container.resolve(PRISMA_CLIENT)).toBe(client);
+    } finally {
+      await app.close();
+    }
+  });
+});
+
 describe('PrismaModule.forRootAsync', () => {
   function makeFakeClient() {
     const events: string[] = [];

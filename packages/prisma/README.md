@@ -138,7 +138,11 @@ This is a request-boundary pattern, not a replacement for service `@Transaction(
 
 ### Named Registrations for Multiple Clients
 
-When one application container needs more than one Prisma client, register each client with an explicit `name` and inject the matching token with `getPrismaServiceToken(name)`. For named clients, pass an accessor to `@Transaction()` to target the correct service. Default `@Transaction()` resolution only selects Prisma service/facade-shaped properties; transaction-like objects from other persistence integrations are ignored so ambiguous hosts must use an explicit accessor.
+Keep at most one unnamed default registration per application. If several features use the same client, share the module returned by one call instead of calling `forRoot(...)` or `forRootAsync(...)` again. For each additional client, give it a top-level `name` that is unique after trimming and use that same name with `getPrismaServiceToken(name)`, `getPrismaClientToken(name)`, and `getPrismaOptionsToken(name)` to inject the tokens you need. For `forRootAsync(...)`, put `name` in the registration options, not in the factory result. Names are case-sensitive, and a registration named `'default'` is distinct from the unnamed default.
+
+If separate registrations reachable from one app share an identity, both `FluoFactory.create(...)` and `FluoFactory.createApplicationContext(...)` fail before calling Prisma registrations' `useFactory`, `$connect()`, or `$disconnect()`. This does not undo construction of a static client object already created by application code. Independent app bootstraps can reuse the same name or async registration module. The general `duplicateProviderPolicy` is unchanged, and neither `warn` nor `ignore` allows conflicting Prisma registrations. Before upgrading, follow [Migrate Prisma Registration](../../docs/getting-started/migrate-prisma-registration.md#resolve-duplicate-registrations).
+
+For named clients, pass an accessor to `@Transaction()` to target the correct service. Default `@Transaction()` resolution only selects Prisma service/facade-shaped properties; transaction-like objects from other persistence integrations are ignored so ambiguous hosts must use an explicit accessor.
 
 ```typescript
 import { Inject } from '@fluojs/core';

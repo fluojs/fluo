@@ -150,7 +150,7 @@ Developers coming from other ecosystems should especially notice that this class
 
 Once you strip away the syntax, a `forRoot(...)` helper usually does two things. It computes stable Provider definitions from options, then binds those definitions to a new Module type.
 
-`PrismaModule.forRoot()` is a very good reference implementation. `path:packages/prisma/src/module.ts:161-195` creates a new class, calls `defineModule(...)`, exports the intended public Provider set, and registers a normalized option value Provider under an internal normalized-options Token. The remaining runtime Providers, such as the database client itself, are derived through DI from that internal options Token.
+`PrismaModule.forRoot()` is a very good reference implementation. In `path:packages/prisma/src/module.ts`, `definePrismaModule(...)` creates a new class and exports the intended public Provider set. The normalized options are registered as a value Provider under an internal normalized-options Token. The remaining runtime Providers, such as the database client itself, are derived through DI from that internal options Token.
 
 The core shape of the registration API is owned directly by `PrismaModule.forRoot()`.
 
@@ -163,15 +163,14 @@ class PrismaModule {
   TTransactionOptions = InferPrismaTransactionOptions<TClient>,
 >(
   options: PrismaModuleOptions<TClient, TTransactionClient, TTransactionOptions>,
-): ModuleType {
-  class PrismaRootModuleDefinition {}
+): PrismaModuleType {
   const normalizedOptions = normalizePrismaModuleOptions(options);
 
   if (normalizedOptions.name !== undefined && normalizedOptions.global) {
     throw new Error('Named Prisma registrations are scoped and cannot be registered globally.');
   }
 
-  return defineModule(PrismaRootModuleDefinition, {
+  return definePrismaModule({
     exports: normalizedOptions.name === undefined
       ? [
         PrismaService,
@@ -189,12 +188,14 @@ class PrismaModule {
       provide: getPrismaNormalizedOptionsToken(normalizedOptions.name),
       useValue: normalizedOptions,
     }, normalizedOptions.name),
-  });
+  }, 'PrismaRootModuleDefinition');
   }
 }
 ```
 
 This code shows that `forRoot()` itself first creates an options Provider, then binds the runtime Provider array containing that Provider to a new Module class. The unnamed registration exports `PrismaService` and default tokens, while named registrations export only their matching tokens and remain scoped. One static call therefore describes the whole registration surface.
+
+When several import paths reach the same registration class, the app counts it once. If separate calls to `forRoot(...)` or `forRootAsync(...)` produce the same identity, that app refuses to boot even with `duplicateProviderPolicy: 'warn'` or `'ignore'`. Independent apps can use the same name or registration class. To update an existing configuration, see [Migrate Prisma Registration](../../docs/getting-started/migrate-prisma-registration.md#resolve-duplicate-registrations).
 
 This separation between "option production" and "service production" is an important Fluo design trait. When normalized options are registered as an actual Provider, Module configuration becomes observable to the package's own Provider factories. Consumer code should inject only the public facade Tokens exported by `@fluojs/prisma`, such as `PrismaService`, `PRISMA_CLIENT`, `PRISMA_OPTIONS`, or the named-token helpers. The normalized-options Token also carries internal registration identity and visibility metadata, so it intentionally remains an implementation detail.
 
@@ -383,7 +384,7 @@ function buildEmailModuleAsync(options: AsyncModuleOptions<EmailModuleOptions>):
 
 This memoization is not cosmetic. It is central to system correctness. Without either an explicit memoized promise or a singleton Provider whose resolution promise is shared by the container, every downstream consumer of the options Token could repeat a separate asynchronous configuration load, such as a file read or API call. With one of those sharing strategies, resolution happens exactly once per application container for that Module registration.
 
-`PrismaModule.forRootAsync()` follows the same centralization principle for normalized Prisma options, as shown in `path:packages/prisma/src/module.ts:171-208`. It registers one singleton async options Provider and derives the public client, options, and service Providers from that internal value, so the rest of the package can consume those options synchronously after bootstrap resolves them.
+`PrismaModule.forRootAsync()` follows the same centralization principle for normalized Prisma options, as shown in `path:packages/prisma/src/module.ts`. Since `name` is a top-level registration option rather than a factory result, Prisma can check one app for registration conflicts before calling the factories or connection and disconnection methods. If there is no conflict, one singleton async options Provider runs once per app, and the public client, options, and service Providers use that internal value.
 
 This leads to a subtle but important observation. An async helper is not fundamentally different from a static helper. The options Provider changed from `useValue` to a singleton `useFactory`. Every other Provider below it still sees an ordinary DI Token synchronously.
 
