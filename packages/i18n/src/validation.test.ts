@@ -7,6 +7,7 @@ import type { LocalizeValidationIssuesOptions, ValidationIssueTranslationKeyBuil
 import {
   createValidationIssueTranslationKeys,
   localizeDtoValidationError,
+  localizeValidationIssue,
   localizeValidationIssues,
 } from './validation.js';
 
@@ -159,6 +160,94 @@ describe('@fluojs/i18n/validation localized validation errors', () => {
     });
 
     expect(() => localizeValidationIssues(i18n, error.issues, { fallbackToIssueMessage: false, locale: 'en' })).toThrow(I18nError);
+  });
+
+  describe('with a string-returning missing-message hook', () => {
+    const i18n = I18nService.create({
+      catalogs: {
+        en: { validation: { email: { EMAIL: 'Default locale', EMPTY: 'Not empty' } } },
+        fr: { validation: { email: { EMAIL: '{{ source }}.{{ field }}: {{ code }} ({{ message }})', EMPTY: '' } } },
+        ko: { validation: { EMAIL: 'Less specific requested-locale message' } },
+      },
+      defaultLocale: 'en',
+      fallbackLocales: { ko: ['fr'] },
+      missingMessage: ({ key }) => `Hook for ${key}: {{ field }}`,
+    });
+    const issue = Object.freeze({ code: 'EMAIL', field: 'email', message: 'original', source: 'body' });
+
+    it('selects the later catalog candidate in the fallback locale before less specific candidates', () => {
+      const localized = localizeValidationIssue(i18n, issue, { locale: 'ko' });
+
+      expect(localized.message).toBe('body.email: EMAIL (original)');
+    });
+
+    it('selects an empty catalog message instead of the hook or another locale', () => {
+      const localized = localizeValidationIssue(i18n, { ...issue, code: 'EMPTY' }, { locale: 'ko' });
+
+      expect(localized.message).toBe('');
+    });
+
+    it('preserves the original issue in a new snapshot when all candidates miss', () => {
+      const missing = { ...issue, code: 'UNKNOWN' };
+
+      const localized = localizeValidationIssue(i18n, missing, { locale: 'ko' });
+
+      expect(localized).toEqual(missing);
+      expect(localized).not.toBe(missing);
+    });
+
+    it('throws a missing-message I18nError in strict mode when all candidates miss', () => {
+      const missing = { ...issue, code: 'UNKNOWN' };
+
+      expect(() => localizeValidationIssue(i18n, missing, { fallbackToIssueMessage: false, locale: 'ko' })).toThrow(
+        expect.objectContaining({ code: 'I18N_MISSING_MESSAGE', constructor: I18nError }),
+      );
+    });
+
+    it('still interpolates the hook result for ordinary translations of a missing key', () => {
+      const message = i18n.translate('body.email.EMAIL', { locale: 'ko', namespace: 'validation', values: { field: 'email' } });
+
+      expect(message).toBe('Hook for validation.body.email.EMAIL: email');
+    });
+  });
+
+  it.each([
+    new I18nError('hook failed', 'I18N_INVALID_OPTIONS'),
+    Object.assign(new Error('unbranded hook error'), { code: 'I18N_MISSING_MESSAGE' }),
+  ])('propagates a hook failure unchanged: %s', (failure) => {
+    const i18n = I18nService.create({
+      catalogs: { en: { validation: { EMAIL: 'The remaining candidate' } } },
+      defaultLocale: 'en',
+      missingMessage: () => { throw failure; },
+    });
+    const issue = { code: 'EMAIL', field: 'email', message: 'original' };
+
+    expect(() => localizeValidationIssue(i18n, issue, { locale: 'en' })).toThrow(
+      expect.toSatisfy((error: unknown) => error === failure),
+    );
+  });
+
+  it('continues after hook text and a compatible-copy missing error in custom key order', async () => {
+    const { I18nService: ForeignService } = await import(`${new URL('./service.ts', import.meta.url).href}?validation-copy`);
+    const { I18nError: ForeignError } = await import(`${new URL('./errors.ts', import.meta.url).href}?validation-copy`);
+    const i18n = ForeignService.create({
+      catalogs: { en: { validation: { later: 'Later candidate', last: 'Last candidate' } } },
+      defaultLocale: 'en',
+      missingMessage: ({ key }: { key: string }) => {
+        if (key === 'validation.throw') {
+          throw new ForeignError('Missing message', 'I18N_MISSING_MESSAGE');
+        }
+        return 'Hook text';
+      },
+    });
+    const issue = { code: 'EMAIL', field: 'email', message: 'original' };
+
+    const localized = localizeValidationIssue(i18n, issue, {
+      keyBuilder: () => ['hook', 'throw', 'later', 'last'],
+      locale: 'en',
+    });
+
+    expect(localized.message).toBe('Later candidate');
   });
 
   it('supports source/path-specific keys, key prefixes, namespaces, and custom key builders', () => {

@@ -17,6 +17,7 @@ import type {
 
 const I18N_SERVICE_OWNER = Symbol.for('@fluojs/i18n/I18nService.owner');
 const I18N_SERVICE_OWNER_VERSION = 1;
+const catalogTranslators = new WeakMap<I18nService, (key: string, options: I18nTranslateOptions) => string>();
 
 function normalizeTranslationKey(key: unknown, namespace: unknown): string {
   if (typeof key !== 'string') {
@@ -151,6 +152,7 @@ export class I18nService {
    */
   constructor(options: I18nModuleOptions = {}) {
     this.options = snapshotI18nModuleOptions(options);
+    catalogTranslators.set(this, (key, request) => this.#translate(key, request, 'catalog'));
     Object.defineProperty(this, I18N_SERVICE_OWNER, {
       configurable: false,
       enumerable: false,
@@ -351,6 +353,10 @@ export class I18nService {
    * @throws {I18nError} When options are invalid or the message cannot be resolved.
    */
   translate(key: string, options: I18nTranslateOptions): string {
+    return this.#translate(key, options, 'standard');
+  }
+
+  #translate(key: string, options: I18nTranslateOptions, mode: 'catalog' | 'standard'): string {
     if (options === undefined || typeof options !== 'object' || options === null) {
       throw new I18nError('Translation options are required.', 'I18N_INVALID_OPTIONS');
     }
@@ -378,13 +384,37 @@ export class I18nService {
       values: options.values,
     });
 
-    if (missing !== undefined) {
+    if (missing !== undefined && mode === 'standard') {
       return interpolate(missing, options.values);
     }
 
     throw new I18nError(`Missing i18n message: ${resolvedKey}`, 'I18N_MISSING_MESSAGE');
   }
 
+}
+
+/**
+ * Translates a catalog candidate without treating a missing-message hook result as a hit.
+ *
+ * @param service Service instance that owns the message catalogs and fallback configuration.
+ * @param key Dot-path catalog key, optionally prefixed by `options.namespace`.
+ * @param options Explicit locale, namespace, and interpolation values.
+ * @returns The interpolated catalog message, or `undefined` for a hook result from a compatible service copy.
+ * @internal
+ */
+export function translateI18nCatalogCandidate(
+  service: I18nService,
+  key: string,
+  options: Omit<I18nTranslateOptions, 'defaultValue'>,
+): string | undefined {
+  const translateCatalog = catalogTranslators.get(service);
+  if (translateCatalog !== undefined && service.translate === I18nService.prototype.translate) {
+    return translateCatalog(key, options);
+  }
+
+  // Compatible copies may only expose the public translation method. Preserve its errors first.
+  const message = service.translate(key, options);
+  return resolveI18nMessageProvenance(service, key, options.locale, options.namespace) === undefined ? undefined : message;
 }
 
 /**
