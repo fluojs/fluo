@@ -158,9 +158,9 @@ function createPrismaRuntimeProviders<
       }
       : normalizedOptionsProvider,
     {
-      inject: [normalizedOptionsToken],
+      inject: [guardToken, normalizedOptionsToken],
       provide: clientToken,
-      useFactory: (options: unknown) =>
+      useFactory: (_guard: unknown, options: unknown) =>
         (options as NormalizedPrismaModuleOptions<TClient, TTransactionClient, TTransactionOptions>).client,
     },
     {

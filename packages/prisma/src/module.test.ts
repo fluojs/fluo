@@ -1920,6 +1920,29 @@ describe('PrismaModule registration ownership', () => {
     },
   );
 
+  it('does not disconnect static raw clients through shutdown hooks when duplicate registration rejects boot', async () => {
+    const client = {
+      $connect: vi.fn(async () => {}),
+      $disconnect: vi.fn(async () => {}),
+      onApplicationShutdown() {
+        return this.$disconnect();
+      },
+    };
+    class AppModule {}
+    defineModule(AppModule, {
+      imports: [
+        PrismaModule.forRoot({ client, name: 'analytics' }),
+        PrismaModule.forRoot({ client: { ...client }, name: 'analytics' }),
+      ],
+    });
+
+    const boot = FluoFactory.create(AppModule, { duplicateProviderPolicy: 'ignore' });
+
+    await expect(boot.then((app) => app.close())).rejects.toThrow('Duplicate Prisma registration for "analytics"');
+    expect(client.$connect).not.toHaveBeenCalled();
+    expect(client.$disconnect).not.toHaveBeenCalled();
+  });
+
   it('reuses one registration reached via two features and distinguishes unnamed, named default and case variants', async () => {
     const client = { $connect: vi.fn(async () => {}), $disconnect: vi.fn(async () => {}) };
     const namedDefault = { async $connect() {}, async $disconnect() {} };
