@@ -2,6 +2,7 @@ import { DefaultValidator, DtoValidationError, IsEmail, IsString, MinLength } fr
 import { describe, expect, it } from 'vitest';
 
 import { I18nError } from './errors.js';
+import { IcuI18nService } from './icu.js';
 import { I18nService } from './index.js';
 import type { LocalizeValidationIssuesOptions, ValidationIssueTranslationKeyBuilder } from './validation.js';
 import {
@@ -33,6 +34,29 @@ async function collectValidationError(): Promise<DtoValidationError> {
 
   throw new Error('Expected validation to fail.');
 }
+
+describe('transparent i18n service receivers', () => {
+  it('translates a catalog message through a transparent Proxy', () => {
+    const i18n = new Proxy(I18nService.create({ catalogs: { en: { hello: 'Hello' } }, defaultLocale: 'en' }), {});
+    let message: string | undefined;
+
+    expect(() => {
+      message = i18n.translate('hello', { locale: 'en' });
+    }).not.toThrow();
+    expect(message).toBe('Hello');
+  });
+
+  it('uses a compatible transparent Proxy and its catalog locale for ICU formatting', () => {
+    const i18n = new Proxy(I18nService.create({
+      catalogs: { fr: { items: '{count, plural, one {un article} other {# articles}}' } },
+      defaultLocale: 'fr',
+    }), {});
+    const icu = IcuI18nService.create(i18n);
+
+    expect(icu.getCoreService()).toBe(i18n);
+    expect(icu.translate('items', { locale: 'en', values: { count: 0 } })).toBe('un article');
+  });
+});
 
 describe('@fluojs/i18n/validation localized validation errors', () => {
   it('keeps validation messages unchanged until applications explicitly localize them', async () => {

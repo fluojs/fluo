@@ -152,7 +152,7 @@ export class I18nService {
    */
   constructor(options: I18nModuleOptions = {}) {
     this.options = snapshotI18nModuleOptions(options);
-    catalogTranslators.set(this, (key, request) => this.#translate(key, request, 'catalog'));
+    catalogTranslators.set(this, (key, request) => I18nService.#translate.call(this, key, request, 'catalog'));
     Object.defineProperty(this, I18N_SERVICE_OWNER, {
       configurable: false,
       enumerable: false,
@@ -353,10 +353,10 @@ export class I18nService {
    * @throws {I18nError} When options are invalid or the message cannot be resolved.
    */
   translate(key: string, options: I18nTranslateOptions): string {
-    return this.#translate(key, options, 'standard');
+    return I18nService.#translate.call(this, key, options, 'standard');
   }
 
-  #translate(key: string, options: I18nTranslateOptions, mode: 'catalog' | 'standard'): string {
+  static #translate(this: I18nService, key: string, options: I18nTranslateOptions, mode: 'catalog' | 'standard'): string {
     if (options === undefined || typeof options !== 'object' || options === null) {
       throw new I18nError('Translation options are required.', 'I18N_INVALID_OPTIONS');
     }
