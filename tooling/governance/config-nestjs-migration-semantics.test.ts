@@ -1,4 +1,6 @@
-import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -12,6 +14,65 @@ function read(relativePath: string): string {
 }
 
 describe('NestJS config migration semantics', () => {
+  it('selects env files from the explicit list or the conditional .env default', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'fluo-config-migration-env-'));
+
+    try {
+      const explicitCwd = join(directory, 'explicit');
+      mkdirSync(explicitCwd);
+      writeFileSync(join(directory, '.env'), 'FILE_SOURCE=ambient-default\n');
+      writeFileSync(join(explicitCwd, '.env'), 'FILE_SOURCE=explicit-cwd-default\nDEFAULT_ONLY=not-listed\n');
+      writeFileSync(join(explicitCwd, 'base.env'), 'FILE_SOURCE=base\nBASE_ONLY=retained\n');
+      writeFileSync(join(explicitCwd, 'overlay.env'), 'FILE_SOURCE=overlay\n');
+
+      const memory = { VALUE: 'in-memory' };
+      const loads = {
+        orderedList: { cwd: explicitCwd, envFilePaths: ['base.env', 'overlay.env'] },
+        orderedListReversed: { cwd: explicitCwd, envFilePaths: ['overlay.env', 'base.env'] },
+        emptyWithCwd: { cwd: explicitCwd, envFilePaths: [] },
+        emptyWithWatch: { watch: true, envFilePaths: [] },
+        emptyWithoutOtherOptions: { envFilePaths: [] },
+        defaultsOnly: { defaults: memory },
+        processEnvOnly: { processEnv: memory },
+        runtimeOverridesOnly: { runtimeOverrides: memory },
+        omittedWithCwd: { cwd: explicitCwd, defaults: memory },
+        omittedWithWatch: { watch: true, defaults: memory },
+        omittedWithoutOtherOptions: {},
+      };
+
+      // Only the child process sees the fixture as its ambient cwd.
+      const stdout = execFileSync(process.execPath, [
+        '--input-type=module',
+        '-e',
+        `
+          const [entry, loads] = process.argv.slice(1);
+          const { ConfigModule } = await import(entry);
+          const snapshots = Object.entries(JSON.parse(loads))
+            .map(([scenario, options]) => [scenario, ConfigModule.load(options)]);
+          process.stdout.write(JSON.stringify(Object.fromEntries(snapshots)));
+        `,
+        new URL('../../packages/config/dist/index.js', import.meta.url).href,
+        JSON.stringify(loads),
+      ], { cwd: directory, encoding: 'utf8', timeout: 5_000 });
+
+      expect(JSON.parse(stdout)).toEqual({
+        orderedList: { FILE_SOURCE: 'overlay', BASE_ONLY: 'retained' },
+        orderedListReversed: { FILE_SOURCE: 'base', BASE_ONLY: 'retained' },
+        emptyWithCwd: {},
+        emptyWithWatch: {},
+        emptyWithoutOtherOptions: {},
+        defaultsOnly: { VALUE: 'in-memory' },
+        processEnvOnly: { VALUE: 'in-memory' },
+        runtimeOverridesOnly: { VALUE: 'in-memory' },
+        omittedWithCwd: { FILE_SOURCE: 'explicit-cwd-default', DEFAULT_ONLY: 'not-listed', VALUE: 'in-memory' },
+        omittedWithWatch: { FILE_SOURCE: 'ambient-default', VALUE: 'in-memory' },
+        omittedWithoutOtherOptions: { FILE_SOURCE: 'ambient-default' },
+      });
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
   it.each([
     [
       'packages/config/README.md',
