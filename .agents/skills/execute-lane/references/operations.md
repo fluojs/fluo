@@ -187,7 +187,23 @@ error-level diagnostics after, and an ordinary passing focused receipt for the o
 not permission to substitute another review route. The authored diff and all
 other focused and remote CI obligations remain unchanged.
 
-Before assertion-driven fix-back dispatch, confirm the permitted runner, complete projected
+For an existing, unchanged `tooling/**/*.test.ts` assertion, the lead may
+instead capture the bounded
+[unchanged existing tooling Vitest comparison](../../review-head/SKILL.md#unchanged-existing-tooling-vitest-assertions).
+Use one fixed installation of the explicit, approved Vitest version observed
+for the blocker for both clean exact heads, one independent pair per selected
+test, no test patch, and pass the `fix_back_existing_vitest` proof reference
+to `review`. The comparison proves assertions in the shared preparer
+environment, not either head's installed graph. Also supply the accepted
+local `pnpm install --frozen-lockfile` focused receipt from a separate clean
+current-head installation checkout. Keep any supported leading `PATH=...`
+assignment in the exact approved command string. Admission authenticates it
+before replay;
+neither a prior CI failure nor a claimed focused pass can supply the pair.
+Any graph comparison needs separate per-head installation and resolution
+evidence. Keep normal focused checks and CI.
+
+Before projected assertion-driven fix-back dispatch, confirm the permitted runner, complete projected
 test/necessary-fixture patch, named body assertion's first source file/positive
 line and real corrected-head GREEN using identical command/argv. Node TAP
 retains its existing command forms. Packages Vitest uses only the fixed
@@ -270,9 +286,10 @@ publishable on this evidence. Local Result admission does not satisfy this gate.
 Only independently extra coverage may be separately approved and scoped as
 ordinary implementation, after original acceptance and review are satisfied
 without that coverage or mutation evidence and no required blocker remains.
-Do not relabel the existing fix-back, waive evidence, or introduce another
-evidence path. The bounded Changeset-only Git evidence above is unchanged and
-does not apply to tests or fixtures.
+Do not relabel the existing fix-back, waive evidence, or substitute another
+proof for an invalid supplied projection. The unchanged tooling comparison
+cannot admit a changed selected test file. The bounded Changeset-only Git
+evidence above is unchanged and does not apply to tests or fixtures.
 
 ### Implementation and review input details
 

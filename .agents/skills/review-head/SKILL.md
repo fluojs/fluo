@@ -97,10 +97,11 @@ Review input also requires `implementation:{mode,previous_head_sha,head_sha,
 contract_sha256}`. Modes are `implement`, `fix-back`, and `resolve-conflict`.
 Bind the current commit and accepted contract; the previous commit must be an
 ancestor. For fix-back, take both heads from the actual implementer Result,
-not the fixed verification base. A fix-back requires either authenticated
-native RED/GREEN or the Git-only release-metadata evidence below. Ordinary
-implementation and conflict resolution need neither. Missing or inconsistent
-evidence stops before dispatch as non-fixable `input-preparation`.
+not the fixed verification base. A fix-back requires one of the authenticated
+proof modes below: projected assertions, unchanged tooling Vitest assertions,
+Biome lint-only, or Git-only release metadata. Ordinary implementation and
+conflict resolution need none. Missing or inconsistent evidence stops before
+dispatch as non-fixable `input-preparation`.
 
 The lead applies the
 [test-only executable fix-back rules](../execute-lane/references/operations.md#test-only-executable-fix-back)
@@ -251,7 +252,98 @@ complete previous-to-current Git patch with its digest. Inspect that correction
 separately from the full authored diff for lint-only scope. A passing
 exact-head `pnpm lint` receipt and all other required checks still apply.
 
-For a Changeset-only fix-back, leave `fix_back_red` absent. Review preparation
+### Unchanged existing tooling Vitest assertions
+
+When a fix-back corrects inputs and the selected committed
+`tooling/**/*.test.ts` files already exist unchanged on both heads, the lead
+may compare them without a test projection:
+
+```text
+node .agents/skills/execute-lane/scripts/workflow-preparation.mjs fix-back-existing-vitest <input.json>
+```
+
+The exact input is `{version:1,stage:"fix-back-existing-vitest",root,checkout,
+previous_checkout,artifact_root,accepted_contract_path,issue,contract,
+implementation,vitest_version,selections}`. Supply the accepted contract and review
+`implementation` unchanged. Use absolute paths, including two separate clean
+checkouts in the same repository at the actual prior and corrected commits.
+Do not bring ignored build output, `.env.local`, or other local inputs into
+either checkout; only the shared root `node_modules` is allowed.
+`artifact_root` is a new directory inside the review artifact root, outside
+both execution checkouts. `selections` holds one to four distinct
+`{file,line,test}` objects, one per independent named test. Use the reporter's
+full name (`suite > test`) and the CI assertion's first file/line, not a regex.
+No command, argv, runner/config override, preload, test delta or fixture
+projection is an input.
+
+Set `vitest_version` to the exact version observed for the original blocker.
+Only **4.1.11** and **4.1.12** have approved body instrumentation; for a
+failure observed on 4.1.12, such as #4333, request 4.1.12 explicitly. Use a
+dedicated lead-approved installation at the preparer's `node_modules` with
+that version and the audited `@vitest/runner` body artifact. Both
+execution checkouts must resolve their root `node_modules` and actual
+entrypoint to that same installation; do not link either one to an active
+product worktree. The manifests/lockfiles at the exact heads remain untouched
+and may be the inputs under test. Their declared version ranges do not select
+the runner. If the preparer's normal install resolves a different Vitest,
+prepare an isolated approval-scoped installation first; never fall back to
+the base's or either target's separate dependency install. The narrow mode
+uses the committed `vitest.config.ts` with its default bundle loader, the
+isolated `tooling` forks project, no global setup or custom exec arguments
+and at most the tracked `tooling/vitest/src/symbol-metadata.setup.ts`.
+
+Each pair uses identical generated argv and independently proves one expected
+test-body assertion RED (exit 1) followed by the same selected test GREEN
+(exit 0). Preparations bind the committed test and config bytes, issue and
+accepted contract, both heads/trees, and runner/Node/reporter fingerprints.
+The collector uses a fresh nonce and matching private fd 3 completion for
+each run, retaining complete raw streams, report, completion and receipt
+without overwriting. No-test, skip, setup, fixture, hook, retry, unrelated
+failure or stale/dirty checkout cannot supply proof.
+
+Both executions share the preparer's dependencies. The receipt and replay
+classify this as `evidence_scope.dependencies:"shared-preparer-node-modules"`
+and `evidence_scope.proves:"unchanged-selected-assertions-only"`, with both
+target installed-dependency certification and graph comparison set to `false`.
+Changing a manifest or lockfile under test does not change the installed
+dependencies used by these executions.
+
+Before `review`, obtain a separate passing exact-current-head focused receipt
+for `pnpm install --frozen-lockfile`. The accepted preflight must declare it
+as a `local` requirement, either bare or with one supported leading `PATH=...`
+assignment and that exact remainder. Preserve the full approved command
+unchanged in `required_checks`, `evidence`, and the receipt. In addition to
+the usual head/tree/contract,
+exit and complete stdout/stderr bindings, the receipt must include
+`argv:["pnpm","install","--frozen-lockfile"]` and the absolute real `cwd` of
+the actual, separate clean corrected-head checkout with its own `node_modules`.
+Keep that checkout available through admission. Do not install in either
+assertion checkout or link to the preparer's `node_modules` for the install.
+Compound commands, export/env wrappers, extra flags, CI-only approval, and
+receipt or stream artifacts outside the review `artifact_root` do not qualify.
+A successful frozen install
+only witnesses that install at the corrected head; it proves neither the
+assertions against that installation nor a comparison of dependency graphs.
+To claim a prior-to-current installed dependency or resolution change, retain
+separate exact-head install and actual resolution evidence for **each** head.
+
+Pass the returned `proof:{path,sha256,bytes}` as `fix_back_existing_vitest`
+on `review`, with its path relative to the review `artifact_root` (include the
+comparison subdirectory). Nested streams/report references are relative to
+their respective receipt's directory. This key must be absent for all other
+modes; it is mutually exclusive with projected RED, Biome, and Changeset-only
+evidence. A null or invalid reference blocks instead of falling back.
+Admission authenticates the original receipt and streams, then executes a
+fresh paired replay before dispatch and rejects differing normalized reports
+or raw logs. All axes receive the same
+`common.fix_back_existing_vitest:{reference,receipt,frozen_install,replay}`;
+`frozen_install` links to the independent focused receipt. Reviewers inspect
+that evidence read-only. This proof does not replace ordinary focused
+receipts, canonical review, or remote CI.
+
+### Changeset-only fix-back
+
+Leave all explicit fix-back proof keys absent. Review preparation
 checks the complete previous-to-current Git delta: exactly one approved, newly
 added regular top-level `.changeset/*.md` file, excluding `.changeset/README.md`.
 The previous head's own merge-base-to-head diff must change both package-root
@@ -262,9 +354,11 @@ All axes receive the same `common.fix_back_release_metadata`, identifying both
 heads and trees, the issue and contract, the prior authored merge base, the
 committed Changeset path/blob/byte digest, and the owner and intent. This is
 Git evidence, not an execution receipt or a waiver; it never replaces an
-invalid supplied RED, including `null`. Full authored diff, focused receipts,
+invalid supplied proof, including `null`. Full authored diff, focused receipts,
 readable index, and normal CI and release policy still apply. Inline and
 bounded transfer carry identical evidence.
+
+### Review evidence handoff
 
 `common.readable_index` is decoder-free machine metadata derived from those
 authenticated receipts and raw artifacts, with exact head/tree, distinct

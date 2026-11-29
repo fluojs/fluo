@@ -62,7 +62,7 @@ must retain its exact digest in output and cannot change the contract, choose
 fewer review axes, or substitute a new preflight. Report scope conflicts to the
 lane instead of silently widening or narrowing the task.
 
-Before assigning a fix-back, the lead confirms the regression's supported
+Before assigning a projected assertion fix-back, the lead confirms the regression's supported
 runner, complete projected test/necessary-fixture patch, test-body assertion
 identity and first source file/positive line, and availability of real GREEN
 on the corrected head with the identical command/argv. Supported capture
@@ -70,8 +70,15 @@ runners are the existing Node TAP runner and the canonical packages Vitest
 runner documented in `../review-head/SKILL.md`. Setup, hook, import or runtime
 failure is not assertion RED. A regression outside those boundaries returns
 to preparation; do not duplicate it in another runner merely to obtain a
-receipt. This check grants neither implementers nor reviewers lead capture
-authority.
+receipt. If the original CI blocker is an already-existing tooling Vitest
+assertion, preserve the test file and point the lead to its full named test and
+first assertion location. The lead can use the separate
+[unchanged tooling comparison](../review-head/SKILL.md#unchanged-existing-tooling-vitest-assertions)
+with the same pinned runner on both committed heads; do not manufacture a
+projection or claim installed dependencies from this comparison. Review
+requires an independent, accepted local frozen-install receipt for the
+corrected head. This check grants neither implementers nor reviewers lead
+capture authority and does not change `Result`.
 
 For test-only executable fix-back, follow the lead-owned
 [decision and evidence retention rules](../execute-lane/references/operations.md#test-only-executable-fix-back).
