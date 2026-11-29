@@ -626,14 +626,25 @@ test('packaged Fluo serves both routers in a real Next 16 production build', {
           }
         });
       }
-      await t.test(`${facade}: HEAD preserves byte-range metadata`, async () => {
+      await t.test(`${facade}: HEAD ignores Range and returns full metadata without a body`, async () => {
         const response = await capture(`/api/${facade}/head-bytes`, {
           method: 'HEAD', headers: { range: 'bytes=1-3' },
         });
+
+        assert.equal(response.status, 200);
+        assert.equal(response.headers['content-range'], undefined);
+        assert.equal(response.headers['content-length'], '5');
+        assert.equal(response.body, '');
+      });
+      await t.test(`${facade}: GET with Range returns only the requested bytes`, async () => {
+        const response = await capture(`/api/${facade}/head-bytes`, {
+          headers: { range: 'bytes=1-3' },
+        });
+
         assert.equal(response.status, 206);
         assert.equal(response.headers['content-range'], 'bytes 1-3/5');
         assert.equal(response.headers['content-length'], '3');
-        assert.equal(response.body, '');
+        assert.equal(response.body, 'ell');
       });
       await t.test(`${facade}: HEAD cancels the stream and disposes its request scope`, async () => {
         const id = randomUUID();
