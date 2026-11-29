@@ -67,8 +67,8 @@ import { coordinateGeneratedIntegration, coordinatePreflightOverlap, externalOve
 import { observeKnownBaseline, validateKnownBaseline } from "./known-baseline.mjs";
 import { assertAgentIdentity, dispatchFor, DispatchPreparationError, readRegisteredAgents, validateDispatchTarget, validateUnavailableTarget } from "./dispatch-targets.mjs";
 import { initialLanePath } from "./execution-lane-path.mjs";
-import { addedIssueRepository, assertAdditionRepository, githubApiArgs, githubObjectUrlMatches, matchesRootRepository,
-	newLaneIssue, observeIssueAddition, parseMembershipArgs } from "./lane-membership.mjs";
+import { addedIssueRepository, githubApiArgs, githubObjectUrlMatches, matchesRootRepository,
+	newLaneIssue, nextAdditionSequence, observeIssueAddition, parseMembershipArgs } from "./lane-membership.mjs";
 import {
 	applyChildResult,
 	decideNext,
@@ -1297,8 +1297,8 @@ const main = async () => {
 			throw new TypeError(`issue ${issue} is already in this lane`);
 		}
 		const addition = observeIssueAddition(root, membership);
-		assertAdditionRepository(lane.issues, addition.issue.repository);
-		lane.issues[issue] = { ...newLaneIssue(issue, [], false), addition };
+		const sequence = nextAdditionSequence(lane.issues, addition.issue.repository);
+		lane.issues[issue] = { ...newLaneIssue(issue, [], false), addition: { ...addition, sequence } };
 		saveLane(lanePath, lane);
 		process.stdout.write("ok\n");
 		return;

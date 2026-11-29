@@ -2017,6 +2017,7 @@ test('concurrent CLI: add-issue, record and set-fact writers -> complete JSON an
   assert.deepEqual(Object.keys(after.issues), ['42', '43', '44', '45']);
   assert.equal(after.issues['44'].addition.reason, 'First independently approved follow-up');
   assert.equal(after.issues['45'].addition.reason, 'Second independently approved follow-up');
+  assert.deepEqual(['44', '45'].map(issue => after.issues[issue].addition.sequence).sort((a, b) => a - b), [1, 2]);
   for (const issue of ['42', '43']) {
     assert.equal(after.issues[issue].attempts.implement, 3);
     assert.equal(after.issues[issue].blocker, null);
@@ -3923,6 +3924,96 @@ const readinessFixture = (t, predictions = { 42: ['docs/shared.md'], 43: ['docs/
   const all = () => JSON.parse(f.cli('plan-all', ['--lane', f.lanePath]).stdout);
   return { ...f, planIssue, implementIssue, recordIssue, readiness, all };
 };
+
+const addOverlapIssue = (f, issue, files) => {
+  const args = ['--lane', f.lanePath, '--issue', String(issue)];
+  f.cli('add-issue', [...args, '--reason', 'Approved overlap follow-up']);
+  const { obs } = f.planIssue(issue);
+  const preflight = createPreflight({ issue, issue_sha256: obs.issueSha256, base_sha: obs.baseSha,
+    scope: ['src/'], non_scope: [], acceptance: ['Keep shared behavior'], validation: ['node --test'],
+    predicted_files: files });
+  f.cli('set-fact', [...args, '--kind', 'preflight', '--value', JSON.stringify(preflight)]);
+  f.implementIssue(issue, files[0]);
+};
+
+for (const [scenario, predictions, addedFiles, expected] of [
+  ['number tie', { 42: ['src/shared.ts'] }, ['src/shared.ts'],
+    [[41, 'wait-preflight-overlap', [42]], [42, 'review', []]]],
+  ['neighbor score', { 42: ['src/shared.ts', 'src/added.ts'], 43: ['src/shared.ts'] }, ['src/added.ts'],
+    [[41, 'wait-preflight-overlap', [42]], [42, 'review', []], [43, 'wait-preflight-overlap', [42]]]],
+]) {
+  test(`#4398 live admission priority: ${scenario} -> original ungranted review order survives`, (t) => {
+    const f = readinessFixture(t, predictions);
+    prepareAddition(f, 41);
+    for (const issue of Object.keys(predictions).map(Number)) f.implementIssue(issue);
+    if (predictions[43]) assert.equal(f.planIssue(43).decision.action, 'wait-preflight-overlap');
+    addOverlapIssue(f, 41, addedFiles);
+    assert.equal(f.readiness(42), undefined);
+    assert.equal(f.readiness(41), undefined);
+
+    const rows = f.all();
+
+    assert.deepEqual(rows.map(({ issue, decision }) => [issue, decision.action,
+      decision.siblings?.map(sibling => sibling.issue) ?? []]), expected);
+    assert.equal(f.readiness(42).value.active, true);
+    assert.equal(f.readiness(41), undefined);
+  });
+}
+
+test('#4398 live admission priority: earlier eligible admission wins even with a higher issue number', (t) => {
+  const f = readinessFixture(t, { 42: ['src/shared.ts'] });
+  prepareAddition(f, 41, 45);
+  addOverlapIssue(f, 45, ['src/shared.ts']);
+  addOverlapIssue(f, 41, ['src/shared.ts']);
+  assert.equal(f.readiness(45), undefined);
+  assert.equal(f.readiness(41), undefined);
+
+  const rows = f.all();
+
+  assert.deepEqual(rows.filter(row => row.issue !== 42).map(({ issue, decision }) =>
+    [issue, decision.action, decision.siblings?.map(sibling => sibling.issue) ?? []]),
+  [[41, 'wait-preflight-overlap', [45]], [45, 'review', []]]);
+  assert.equal(f.readiness(45).value.active, true);
+  assert.equal(f.readiness(41), undefined);
+  const grant = f.readiness(45);
+  f.implementIssue(42, 'src/shared.ts');
+  const original = f.planIssue(42).decision;
+  assert.equal(original.action, 'wait-preflight-overlap');
+  assert.deepEqual(original.siblings.map(sibling => sibling.issue), [45]);
+  assert.deepEqual(f.readiness(45), grant);
+  assert.equal(f.readiness(42), undefined);
+});
+
+test('#4398 live admission safety: preserve original grant until an actual overlapping merge requires integration', (t) => {
+  const f = readinessFixture(t, { 42: ['src/shared.ts'] });
+  prepareAddition(f, 41);
+  f.implementIssue(42, 'src/shared.ts');
+  assert.equal(f.planIssue(42).decision.action, 'review');
+  const original = f.readiness(42);
+  addOverlapIssue(f, 41, ['src/shared.ts']);
+  assert.equal(f.planIssue(41).decision.action, 'wait-preflight-overlap');
+  assert.equal(f.planIssue(42).decision.action, 'review');
+  assert.deepEqual(f.readiness(42), original);
+  const mergeCommit = f.git(f.root, 'rev-parse', 'issue-41');
+  f.state.prs = { 'issue-41': { number: 141, url: 'https://github.com/fluojs/fluo/pull/141',
+    state: 'MERGED', headRefOid: mergeCommit, mergeCommit: { oid: mergeCommit }, statusCheckRollup: [] } };
+  f.update();
+
+  const unpublishedBase = f.planIssue(42).decision;
+  assert.deepEqual(unpublishedBase.failures, [
+    { source: 'preflight-overlap', subject: 41, code: 'merge-ancestry-unavailable' },
+  ]);
+  assert.equal(unpublishedBase.action, 'observation-failed');
+  f.git(f.root, 'merge', '--ff-only', 'issue-41');
+  f.git(f.root, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+  const integrate = f.planIssue(42).decision;
+
+  assert.equal(integrate.action, 'resolve-conflict');
+  assert.equal(integrate.reason, 'preflight-overlap-base-integration');
+  assert.equal(integrate.base, mergeCommit);
+  assert.deepEqual(integrate.siblings, [{ issue: 41, commit: mergeCommit }]);
+  assert.deepEqual(f.readiness(42), { ...original, value: { ...original.value, active: false } });
+});
 
 const parkReviewPreparation = f => {
   const { head, value: { policy_sha256, sequence } } = f.readiness(42);

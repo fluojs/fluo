@@ -72,11 +72,14 @@ A conflicting repository or malformed prior receipt rejects the addition
 under the same write lock without changing the execution file.
 
 One atomic write adds the member and its `addition` receipt (reason,
-observation time, repository, issue number, URL, observed state, and title/body
-digest). Existing entries, dependencies, and planning evidence remain intact.
+observation time, repository, issue number, URL, observed state, title/body
+digest, and monotone admission sequence). Existing entries, dependencies, and
+planning evidence remain intact.
 The new member has no dependencies, completed stages, review evidence, or
 inherited merge or cleanup grant. Run ordinary fresh preflight even if a
-branch, worktree or PR already exists. Admission does not replan existing work.
+branch, worktree or PR already exists. Admission does not replan existing work:
+it changes no stored dependencies, grants, or approved scope. In opted-in lanes,
+the normal live [overlap and ancestry rules](integration.md) still apply.
 
 For an added member, the admission repository pins issue, PR, CI, and
 retrospective lookups independently of `gh`'s default repository. The root

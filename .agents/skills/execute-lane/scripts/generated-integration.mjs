@@ -122,14 +122,28 @@ export const coordinatePreflightOverlap = (lane, snapshots) => {
   for (const occupant of occupants.filter(row => readiness.get(row.issue).current)) {
     if (!selected.some(other => blockingOverlap(occupant, other))) selected.push(occupant);
   }
-  let remaining = occupants.filter(row => !readiness.get(row.issue).current &&
+  const ungranted = occupants.filter(row => !readiness.get(row.issue).current &&
     !selected.some(other => blockingOverlap(row, other)));
+  const addition = row => lane.issues?.[row.issue]?.addition;
+  // An admission must not change the original queue's neighbor scores.
+  let remaining = ungranted.filter(row => !addition(row));
   while (remaining.length) {
     const degree = row => remaining.filter(other => other.issue !== row.issue && blockingOverlap(row, other)).length;
     remaining.sort((a, b) => degree(a) - degree(b) || a.issue - b.issue);
     const candidate = remaining[0];
     selected.push(candidate);
     remaining = remaining.filter(row => row.issue !== candidate.issue && !blockingOverlap(row, candidate));
+  }
+  const additions = ungranted.filter(row => addition(row)).sort((a, b) => {
+    const left = addition(a);
+    const right = addition(b);
+    const sequence = (left.sequence ?? 0) - (right.sequence ?? 0);
+    const priorOrder = left.sequence === undefined && right.sequence === undefined
+      ? Date.parse(left.observed_at) - Date.parse(right.observed_at) : 0;
+    return sequence || priorOrder || a.issue - b.issue;
+  });
+  for (const candidate of additions) {
+    if (!selected.some(other => blockingOverlap(candidate, other))) selected.push(candidate);
   }
   return eligible.map(row => {
     if (!reviewReadinessState(row).grantable || !row.decision.overlaps) return row;

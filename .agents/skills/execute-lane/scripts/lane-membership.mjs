@@ -64,7 +64,9 @@ export const githubObjectUrlMatches = (observed, repository, kind, number) =>
 	observed?.number === number && typeof observed.url === "string"
 	&& observed.url.toLowerCase() === `https://github.com/${repository}/${kind}/${number}`.toLowerCase();
 
-export const assertAdditionRepository = (issues, repository) => {
+export const nextAdditionSequence = (issues, repository) => {
+	const sequences = new Set();
+	let latest = 0;
 	for (const [key, entry] of Object.entries(issues)) {
 		if (!Object.hasOwn(entry, "addition")) continue;
 		const receipt = entry.addition;
@@ -82,7 +84,19 @@ export const assertAdditionRepository = (issues, repository) => {
 		if (prior.toLowerCase() !== repository.toLowerCase()) {
 			throw new TypeError(`Lane is bound to GitHub repository ${prior}; cannot add an issue from ${repository}`);
 		}
+		if (Object.hasOwn(receipt, "sequence")) {
+			const { sequence } = receipt;
+			if (!Number.isSafeInteger(sequence) || sequence < 1 || sequences.has(sequence)) {
+				throw new TypeError(`Issue ${key} has an invalid addition receipt`);
+			}
+			sequences.add(sequence);
+			latest = Math.max(latest, sequence);
+		}
 	}
+	if (!Number.isSafeInteger(latest + 1)) {
+		throw new TypeError("Lane addition sequence exhausted");
+	}
+	return latest + 1;
 };
 
 export const githubApiArgs = (repository, flags, path) => [

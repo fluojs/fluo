@@ -106,12 +106,19 @@ preflight, implementation head, successful own observation and an action of `rev
 `create-pr`, `push`, `wait-ci`, `wait-mergeability`, `request-merge-approval` or
 `merge`, excluding CLOSED issues and CLOSED/MERGED PRs. Select occupants with
 valid active grants first by readiness sequence, then issue number, preserving
-their priority. From the remaining occupants that do not block a selected
-occupant, choose the one with the fewest blocking-overlap neighbors still
-remaining, breaking ties by issue number. Remove it and its blocking neighbors
-and repeat. This deterministic greedy selection is maximal, not necessarily
-maximum in cardinality. OPEN PRs, current PASS, timestamps and input order give
-no priority. For the measured #4128/#4129/#4130 star after #4127 integration,
+their priority regardless of when the issue joined. Among the remaining
+original occupants that do not block a selected occupant, choose the one
+with the fewest remaining **original** blocking-overlap neighbors, breaking
+ties by issue number. Remove it and its blocking neighbors and repeat.
+Then consider remaining added occupants by their recorded admission sequence,
+oldest first. Receipts written before that sequence existed precede sequenced
+receipts and use their observation time, then issue number, as a best-effort
+historical order. Select an added occupant only if it does not block any
+selected occupant. An original issue that is not selectable does not reserve
+a slot, and later eligibility never displaces a valid active grant.
+This deterministic selection is maximal, not necessarily maximum in
+cardinality. OPEN PRs and current PASS give no priority.
+For the measured #4128/#4129/#4130 star after #4127 integration,
 ungranted #4129 and #4130 review together and #4128 waits for both; an existing
 valid #4128 grant retains its priority.
 A GRANTABLE row that is not an OCCUPANT reserves no place against siblings.
@@ -127,7 +134,7 @@ and same-head re-observation does not deactivate it.
 invalidate directly established changes in their own write transaction.
 Keep inactive facts: a new grant uses the lane-wide maximum preserved sequence
 plus one. Independent reviews first returned in one snapshot share a sequence.
-Neither timestamps nor clock movement affect ordering. New heads and recovered
+Neither timestamps nor clock movement affect grant ordering. New heads and recovered
 issues receive new grants rather than inheriting their former place.
 
 The lead's [`record-review-preparation-blocker`](./operations.md#release-a-review-grant-when-prior-head-red-is-unavailable)
@@ -174,7 +181,9 @@ including when they happen to contain a malformed readiness key.
 When an overlapping sibling merges, use the full original intersection,
 including explanatory prose, and verify its actual PR `mergeCommit` is in
 observed origin/base and the review head. Missing or unreadable base ancestry
-fails closed. If the head lacks that commit, resolve its integration eligibility
+fails closed. This also applies to a later-added sibling: admission does not
+rewrite the old plan, but an actual overlapping merge changes the observed
+base and must not be ignored. If the head lacks that commit, resolve its integration eligibility
 before selecting occupants: handle `resolve-conflict` with reason
 `preflight-overlap-base-integration` through the existing lead integration path,
 including when the issue has no PR (the decision then omits `pr`). Merge the
