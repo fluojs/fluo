@@ -301,6 +301,32 @@ each run, retaining complete raw streams, report, completion and receipt
 without overwriting. No-test, skip, setup, fixture, hook, retry, unrelated
 failure or stale/dirty checkout cannot supply proof.
 
+Both executions share the preparer's dependencies. The receipt and replay
+classify this as `evidence_scope.dependencies:"shared-preparer-node-modules"`
+and `evidence_scope.proves:"unchanged-selected-assertions-only"`, with both
+target installed-dependency certification and graph comparison set to `false`.
+Changing a manifest or lockfile under test does not change the installed
+dependencies used by these executions.
+
+Before `review`, obtain a separate passing exact-current-head focused receipt
+for `pnpm install --frozen-lockfile`. The accepted preflight must declare it
+as a `local` requirement, either bare or with one supported leading `PATH=...`
+assignment and that exact remainder. Preserve the full approved command
+unchanged in `required_checks`, `evidence`, and the receipt. In addition to
+the usual head/tree/contract,
+exit and complete stdout/stderr bindings, the receipt must include
+`argv:["pnpm","install","--frozen-lockfile"]` and the absolute real `cwd` of
+the actual, separate clean corrected-head checkout with its own `node_modules`.
+Keep that checkout available through admission. Do not install in either
+assertion checkout or link to the preparer's `node_modules` for the install.
+Compound commands, export/env wrappers, extra flags, CI-only approval, and
+receipt or stream artifacts outside the review `artifact_root` do not qualify.
+A successful frozen install
+only witnesses that install at the corrected head; it proves neither the
+assertions against that installation nor a comparison of dependency graphs.
+To claim a prior-to-current installed dependency or resolution change, retain
+separate exact-head install and actual resolution evidence for **each** head.
+
 Pass the returned `proof:{path,sha256,bytes}` as `fix_back_existing_vitest`
 on `review`, with its path relative to the review `artifact_root` (include the
 comparison subdirectory). Nested streams/report references are relative to
@@ -310,7 +336,8 @@ evidence. A null or invalid reference blocks instead of falling back.
 Admission authenticates the original receipt and streams, then executes a
 fresh paired replay before dispatch and rejects differing normalized reports
 or raw logs. All axes receive the same
-`common.fix_back_existing_vitest:{reference,receipt,replay}`. Reviewers inspect
+`common.fix_back_existing_vitest:{reference,receipt,frozen_install,replay}`;
+`frozen_install` links to the independent focused receipt. Reviewers inspect
 that evidence read-only. This proof does not replace ordinary focused
 receipts, canonical review, or remote CI.
 

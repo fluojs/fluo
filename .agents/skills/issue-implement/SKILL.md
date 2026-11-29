@@ -75,8 +75,10 @@ assertion, preserve the test file and point the lead to its full named test and
 first assertion location. The lead can use the separate
 [unchanged tooling comparison](../review-head/SKILL.md#unchanged-existing-tooling-vitest-assertions)
 with the same pinned runner on both committed heads; do not manufacture a
-projection. This check grants neither implementers nor reviewers lead capture
-authority and does not change `Result`.
+projection or claim installed dependencies from this comparison. Review
+requires an independent, accepted local frozen-install receipt for the
+corrected head. This check grants neither implementers nor reviewers lead
+capture authority and does not change `Result`.
 
 For test-only executable fix-back, follow the lead-owned
 [decision and evidence retention rules](../execute-lane/references/operations.md#test-only-executable-fix-back).

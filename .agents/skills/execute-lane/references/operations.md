@@ -192,10 +192,16 @@ instead capture the bounded
 [unchanged existing tooling Vitest comparison](../../review-head/SKILL.md#unchanged-existing-tooling-vitest-assertions).
 Use one fixed installation of the explicit, approved Vitest version observed
 for the blocker for both clean exact heads, one independent pair per selected
-test, no test patch, and pass only the
-`fix_back_existing_vitest` proof reference to `review`. Admission replays the
-comparison; neither a prior CI failure nor a claimed focused pass can supply
-that proof. Keep normal focused checks and CI.
+test, no test patch, and pass the `fix_back_existing_vitest` proof reference
+to `review`. The comparison proves assertions in the shared preparer
+environment, not either head's installed graph. Also supply the accepted
+local `pnpm install --frozen-lockfile` focused receipt from a separate clean
+current-head installation checkout. Keep any supported leading `PATH=...`
+assignment in the exact approved command string. Admission authenticates it
+before replay;
+neither a prior CI failure nor a claimed focused pass can supply the pair.
+Any graph comparison needs separate per-head installation and resolution
+evidence. Keep normal focused checks and CI.
 
 Before projected assertion-driven fix-back dispatch, confirm the permitted runner, complete projected
 test/necessary-fixture patch, named body assertion's first source file/positive

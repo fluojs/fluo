@@ -151,7 +151,10 @@ and tell the lead each full test name and first assertion source location.
 Do not edit a test to create a projection, collect the lead's paired proof,
 or add proof keys to `Result`. The lead owns exact-head capture and replay in
 [`review-head`](../../review-head/SKILL.md#unchanged-existing-tooling-vitest-assertions);
-a focused pass alone is not paired remediation evidence.
+a focused pass alone is not paired remediation evidence. The pair runs on
+shared preparer dependencies and does not certify either installed graph.
+Report any actual dependency resolution evidence separately; the lead needs
+an independent accepted current-head frozen-install receipt for review.
 
 ## Task report and stop condition
 

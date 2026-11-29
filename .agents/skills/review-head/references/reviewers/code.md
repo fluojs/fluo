@@ -146,6 +146,8 @@ fix-back, use `common.fix_back_biome` and verify the complete correction is
 lint-only and the authored behavior is unchanged. For unchanged tooling
 Vitest, inspect `common.fix_back_existing_vitest` for the unchanged selected
 test bytes and review the actual committed correction, not a test projection.
+The runners used shared preparer dependencies; inspect any claim about actual
+dependency resolution against separate evidence from each head.
 For a Changeset-only
 fix-back, inspect the identical `common.fix_back_release_metadata`: the
 previous-to-current delta is only the committed Changeset, but the complete

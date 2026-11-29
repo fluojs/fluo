@@ -231,7 +231,7 @@ function changesPath(source, simpleCommand = false) {
 }
 
 // Read only the supported leading PATH assignment, never evaluate shell code.
-function commandPath(command) {
+function commandPath(command, exactRemainder) {
   const assignment = /^\s*(export[ \t]+)?PATH=/u.exec(command);
   const unsupported = () => {
     throw new WorkflowPreparationError(`implement preparation: unsupported command PATH: ${command}`);
@@ -274,7 +274,8 @@ function commandPath(command) {
   const remainder = command.slice(offset);
   const next = assignment[1] ? /^[ \t]*;[ \t]*(\S[\s\S]*)$/u.exec(remainder)
     : /^[ \t]+([^;&|][\s\S]*)$/u.exec(remainder);
-  if (!next || changesPath(next[1], !assignment[1])) unsupported();
+  if (!next || (exactRemainder !== undefined && next[1] !== exactRemainder)
+    || changesPath(next[1], !assignment[1])) unsupported();
   return value.split(delimiter);
 }
 
@@ -777,6 +778,25 @@ const artifactWriter = (root) => (path, bytes) => {
 };
 
 const existingStage = 'fix-back-existing-vitest';
+const existingEvidenceScope = Object.freeze({
+  dependencies: 'shared-preparer-node-modules',
+  proves: 'unchanged-selected-assertions-only',
+  certifies_target_installed_dependencies: false,
+  compares_target_installed_dependency_graphs: false,
+});
+const frozenInstallArgv = ['pnpm', 'install', '--frozen-lockfile'];
+const frozenInstallCommand = frozenInstallArgv.join(' ');
+function matchesFrozenInstall(command) {
+  if (command === frozenInstallCommand) return true;
+  if (!command.startsWith('PATH=')) return false;
+  try {
+    commandPath(command, frozenInstallCommand);
+    return true;
+  } catch (error) {
+    if (!(error instanceof WorkflowPreparationError)) throw error;
+    return false;
+  }
+}
 const existingVersions = ['4.1.11', '4.1.12'];
 const existingConfig = 'vitest.config.ts';
 const existingEntrypoint = 'node_modules/vitest/vitest.mjs';
@@ -949,6 +969,7 @@ function existingRun(comparison, artifactRoot, issue, contract) {
     return { failure, command, argv, red, green };
   });
   const receipt = { version: 1, complete: true, producer: 'lead', kind: existingStage, issue,
+    evidence_scope: existingEvidenceScope,
     contract_sha256: contract.sha256, previous_head_sha: previous, previous_tree_sha: previousTree, head_sha: head, tree_sha: tree,
     runner: before.runner, previous_checkout: before.red.checkout, checkout: before.green.checkout,
     config: before.red.config, tests: before.red.tests, pairs };
@@ -970,7 +991,22 @@ function captureExistingVitest(input) {
   return { status: 'captured', kind: existingStage, proof: reference };
 }
 
-function admitExistingVitest(input, reference, readEvidence) {
+function observeFrozenInstallCheckout(comparison, install, sharedModules) {
+  const cwd = install.cwd;
+  requireInput(typeof cwd === 'string' && isAbsolute(cwd) && realpathSync(cwd) === cwd
+    && ![comparison.root, comparison.checkout, comparison.oldCheckout].includes(cwd)
+    && canonicalText(cwd, 'rev-parse', '--show-toplevel') === cwd
+    && realpathSync(resolve(cwd, canonicalText(cwd, 'rev-parse', '--git-common-dir')))
+      === realpathSync(resolve(comparison.root, canonicalText(comparison.root, 'rev-parse', '--git-common-dir')))
+    && canonicalText(cwd, 'rev-parse', 'HEAD', 'HEAD^{tree}') === `${comparison.head}\n${comparison.tree}`
+    && canonicalText(cwd, 'status', '--porcelain=v1', '--untracked-files=all', '--ignore-submodules=none') === ''
+    && nulPaths(canonicalGit(cwd, 'ls-files', '-v', '-z')).every((path) => path.startsWith('H '))
+    && resolve(cwd, 'node_modules') !== sharedModules
+    && lstatSync(resolve(cwd, 'node_modules')).isDirectory(),
+  `${existingLabel}: frozen install must use a separate clean current-head checkout with its own node_modules`);
+}
+
+function admitExistingVitest(input, reference, readEvidence, frozenInstall) {
   const receipt = JSON.parse(readEvidence(reference, existingLabel));
   const directory = dirname(reference.path);
   requireInput(directory !== '.' && basename(reference.path) === 'receipt.json' && Array.isArray(receipt?.pairs),
@@ -986,6 +1022,7 @@ function admitExistingVitest(input, reference, readEvidence) {
     && receipt.previous_head_sha === before.red.head_sha && receipt.previous_tree_sha === before.red.tree_sha
     && receipt.head_sha === before.green.head_sha && receipt.tree_sha === before.green.tree_sha
     && receipt.checkout === before.green.checkout && receipt.previous_checkout === before.red.checkout
+    && isDeepStrictEqual(receipt.evidence_scope, existingEvidenceScope)
     && isDeepStrictEqual(receipt.runner, before.runner)
     && isDeepStrictEqual(receipt.config, before.red.config) && isDeepStrictEqual(receipt.tests, before.red.tests),
   `${existingLabel}: stale receipt issue/contract/head/tree/checkout or runner`);
@@ -1014,6 +1051,7 @@ function admitExistingVitest(input, reference, readEvidence) {
       return { ...pair, red: inspectRun('red', 'failed', 1), green: inspectRun('green', 'passed', 0) };
     }) };
   };
+  observeFrozenInstallCheckout(comparison, frozenInstall, before.runner.modules);
   const captured = inspect(receipt, directory, readEvidence);
   const freshRoot = mkdtempSync(resolve(artifactRoot, 'existing-vitest-replay-'));
   const replay = existingRun(comparison, freshRoot, input.issue, input.contract);
@@ -1021,7 +1059,9 @@ function admitExistingVitest(input, reference, readEvidence) {
   requireInput(isDeepStrictEqual(captured, inspect(replay.receipt, replayDirectory,
     (ref, label) => readPreparationArtifact(artifactRoot, ref, label))),
   `${existingLabel}: stale or altered receipt differs from fresh replay`);
-  return { reference, receipt, replay: { reference: { ...replay.reference, path: `${replayDirectory}/${replay.reference.path}` },
+  observeFrozenInstallCheckout(comparison, frozenInstall, before.runner.modules);
+  return { reference, receipt, frozen_install: frozenInstall,
+    replay: { reference: { ...replay.reference, path: `${replayDirectory}/${replay.reference.path}` },
     receipt: replay.receipt } };
 }
 
@@ -1331,6 +1371,16 @@ export function prepareReviewInput(input) {
   'review preparation: missing required focused evidence inventory');
   requireInput(!hasBiome || input.required_checks.includes('pnpm lint'),
     'Biome fix-back: original pnpm lint also requires a passing focused receipt');
+  let frozenInstallCheck;
+  if (hasExisting) {
+    const approvedInstalls = (accepted.validation_requirements ?? [])
+      .filter(({ kind, command }) => kind === 'local' && matchesFrozenInstall(command));
+    requireInput(approvedInstalls.length > 0,
+    `${existingLabel}: accepted preflight must declare the canonical local frozen install command`);
+    frozenInstallCheck = input.required_checks.find((command) => approvedInstalls.some((entry) => entry.command === command));
+    requireInput(frozenInstallCheck !== undefined,
+      `${existingLabel}: missing required frozen install focused receipt`);
+  }
   const tree = text(checkout, 'rev-parse', 'HEAD^{tree}');
   const releaseMetadata = input.implementation.mode === 'fix-back' && !hasRed && !hasBiome && !hasExisting
     ? authenticateFixBackReleaseMetadata(input, baseHead, { previousTree, tree }) : undefined;
@@ -1370,6 +1420,7 @@ export function prepareReviewInput(input) {
     return Object.hasOwn(summary, 'tests') ? { source, summary } : null;
   };
   let capturedGreen;
+  let frozenInstall;
   for (const check of input.evidence) {
     exact(check, ['command', 'receipt'], 'focused evidence');
     requireInput(input.required_checks.includes(check.command) && !observedCommands.has(check.command),
@@ -1393,6 +1444,11 @@ export function prepareReviewInput(input) {
     }
     const stdout = readEvidence(receipt.stdout, 'focused stdout').toString();
     readEvidence(receipt.stderr, 'focused stderr');
+    if (hasExisting && check.command === frozenInstallCheck) {
+      requireInput(isDeepStrictEqual(receipt.argv, frozenInstallArgv),
+        `${existingLabel}: frozen install receipt argv must match the canonical command`);
+      frozenInstall = { command: check.command, receipt: check.receipt, cwd: receipt.cwd };
+    }
     let testResults = null;
     if (red?.test_results && check.command === red.command) {
       const report = greenWitness(receipt, receiptBytes);
@@ -1482,7 +1538,7 @@ export function prepareReviewInput(input) {
   }
   let existingVitest;
   if (hasExisting) {
-    try { existingVitest = admitExistingVitest(input, existingReference, readEvidence); }
+    try { existingVitest = admitExistingVitest(input, existingReference, readEvidence, frozenInstall); }
     catch (error) {
       if (error instanceof WorkflowPreparationError) throw error;
       throw new WorkflowPreparationError(`${existingLabel}: ${error.message}`);

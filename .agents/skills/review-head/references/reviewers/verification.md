@@ -181,7 +181,11 @@ current-head GREEN. For Biome lint-only fix-back, inspect
 diagnostic and corrected-head success, and verify the focused `pnpm lint`
 receipt. For unchanged tooling Vitest, inspect `common.fix_back_existing_vitest`
 for the single approved runner/config, exact heads/trees, each named same-command
-pair and the independently replayed completion. Do not rerun it as a reviewer.
+pair and the independently replayed completion. Verify `receipt.evidence_scope`
+limits the pair to shared-runner assertions and `frozen_install` points to the
+independent accepted current-head focused receipt. Neither proves a graph
+comparison; require separate per-head install/resolution evidence for that
+claim. Do not rerun these checks as a reviewer.
 For a Changeset-only fix-back, inspect the identical
 `common.fix_back_release_metadata` as Git evidence, not a PASS or waiver.
 Required focused evidence, the readable index, and CI and release checks
