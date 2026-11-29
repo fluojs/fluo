@@ -16,16 +16,22 @@ lead handles intake. Run the commands below from the repository root.
 1. `target_mode`
    - Ask only whether the target is all packages, one or more package groups, or
      one or more direct packages.
-   - When `ask_user_question` is available, use it only here: one single-select
-     question with exactly three options, from
-     `node .agents/skills/search-issue/scripts/intake.mjs modes`. Use the Korean
-     option labels and catalog descriptions, including the canonical mode slugs
-     in the descriptions. Wait for the returned answer before advancing. On a
-     timeout result, repeat this question once; on a second timeout, stop
-     fail-closed.
-   - Without the structured tool, show `1. 전체 패키지`, `2. 특정 패키지군`,
-     `3. 특정 패키지` in an ordinary chat message and wait for a visible name,
-     number or slug.
+   - Use a structured question tool only here: one single-select question
+     with exactly three catalog options from
+     `node .agents/skills/search-issue/scripts/intake.mjs modes`. Prefer
+     `ask_user_question` when callable (`multiSelect: false`,
+     `waitForAnswer: true`); otherwise use `request_user_input` when callable
+     (`id: target_mode`, `multiSelect: false`, `wait_for_answer: true`).
+     Use the Korean option labels and catalog descriptions, including the
+     canonical mode slugs in the descriptions. Map each displayed option to
+     the catalog mode, even if the tool requires a recommendation suffix.
+     Do not add an `Other` option yourself or treat unrecognized free text
+     as a mode. Wait for the answer before advancing. On a timeout, repeat
+     the structured question once; on a second timeout, stop fail-closed.
+   - Only when neither structured tool is callable, show `1. 전체 패키지`,
+     `2. 특정 패키지군`, `3. 특정 패키지` in an ordinary chat message and wait
+     for a visible name, number or slug. Do not use chat as a fallback for
+     a timeout or dismissal.
 2. `package_scope`
    - `all` resolves every package without a scope table or scope question.
    - For a missing scope in `group` or `package` mode, run
