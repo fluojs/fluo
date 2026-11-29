@@ -140,8 +140,10 @@ Every verdict includes both arrays. Each evidence entry has exactly
 `acceptance` (a non-empty criterion identifier) and `locations` (one or more
 repository-relative `file:line` strings). PASS needs at least one evidence
 entry. Observations are non-empty strings, or an empty array, and never affect
-aggregation. For an executable fix-back, inspect the authenticated
-`common.fix_back_red` and its previous-head assertion. For a Changeset-only
+aggregation. For an assertion-driven fix-back, inspect the authenticated
+`common.fix_back_red` and its previous-head assertion. For Biome lint-only
+fix-back, use `common.fix_back_biome` and verify the complete correction is
+lint-only and the authored behavior is unchanged. For a Changeset-only
 fix-back, inspect the identical `common.fix_back_release_metadata`: the
 previous-to-current delta is only the committed Changeset, but the complete
 authored diff remains the review scope. Treat the metadata as Git evidence,

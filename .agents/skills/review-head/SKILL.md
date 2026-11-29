@@ -241,6 +241,15 @@ authenticates and rechecks the Vitest artifact along with the existing raw
 streams/patch/head/tree/contract bindings and shares it in the same common
 evidence/readable index with every active reviewer axis.
 
+For a single test-file Biome lint-only fix-back, review preparation receives
+`fix_back_biome: { previous_checkout, failure: { file, line, rule } }` instead
+of the assertion RED reference and runs the same fixed native Biome command
+against both clean committed trees. Every axis receives the identical
+`common.fix_back_biome` producer output including rule, file, runner digest,
+both heads and trees, configuration digest, exit status, and streams. Inspect
+the complete previous-to-current delta for lint-only scope. A passing
+exact-head `pnpm lint` receipt and all other required checks still apply.
+
 For a Changeset-only fix-back, leave `fix_back_red` absent. Review preparation
 checks the complete previous-to-current Git delta: exactly one approved, newly
 added regular top-level `.changeset/*.md` file, excluding `.changeset/README.md`.

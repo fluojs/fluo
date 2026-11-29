@@ -153,7 +153,7 @@ stderr and packed evidence admission; transfer does not replace any of them.
 Supply review preparation's required `implementation` context with mode
 `implement`, `fix-back`, or `resolve-conflict`, previous/current heads and the
 accepted contract digest. For fix-back use the actual implementer Result's
-`previous_head_sha` and `head_sha`. For executable fix-back the lead runs
+`previous_head_sha` and `head_sha`. For an assertion-driven fix-back the lead runs
 `node .agents/skills/execute-lane/scripts/workflow-preparation.mjs fix-back-red <input.json>`
 in a separate clean reproduction checkout at that previous head. Supply the
 post-head regression-test/necessary-fixture patch, focused command/argv and
@@ -175,7 +175,19 @@ Ordinary implementation/conflict review needs neither form of evidence. This
 limited lead reproduction authority belongs only to review preparation;
 issue-implement's `leadAuthority` and every reviewer remain unchanged.
 
-Before executable fix-back dispatch, confirm the permitted runner, complete projected
+For a lint-only correction to one modified authored test file, set
+`fix_back_biome: { previous_checkout, failure: { file, line, rule } }` on the
+`review` input. Do not supply a test RED or an output report. Review preparation
+uses the preparer's installed native Biome platform package and one
+fixed lint command against the two clean exact-head checkouts. It requires the
+same committed self-contained `biome.json`, one matching error before, no
+error-level diagnostics after, and an ordinary passing focused receipt for the original
+`pnpm lint`. It binds the runner bytes, heads/trees, rule, and streams in
+`common.fix_back_biome`. Unsupported or invalid evidence is `input-preparation`,
+not permission to substitute another review route. The authored diff and all
+other focused and remote CI obligations remain unchanged.
+
+Before assertion-driven fix-back dispatch, confirm the permitted runner, complete projected
 test/necessary-fixture patch, named body assertion's first source file/positive
 line and real corrected-head GREEN using identical command/argv. Node TAP
 retains its existing command forms. Packages Vitest uses only the fixed
