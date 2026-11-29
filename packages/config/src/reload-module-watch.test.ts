@@ -189,6 +189,31 @@ describe('ConfigModule watch mode', () => {
     expect(service.get('PORT')).toBe('4100');
   });
 
+  it('reconciles a pre-watch file change when a successful manual listener bootstraps watching', async () => {
+    const envPath = join(cwd, '.env');
+    writeFileSync(envPath, 'PORT=1000\n');
+    const container = new Container();
+    container.register(...extractProviders(ConfigModule.forRoot({ envFilePaths: [envPath], watch: true })));
+    const manager = await container.resolve(ConfigReloadManager);
+    activeManager = manager;
+    const reloader = await container.resolve<ConfigReloader>(CONFIG_RELOADER);
+    const service = await container.resolve(ConfigService);
+    reloader.subscribe((snapshot, reason) => {
+      expect(snapshot.PORT).toBe('2500');
+      expect(reason).toBe('manual');
+      writeFileSync(envPath, 'PORT=3000\n');
+      manager.onApplicationBootstrap();
+    });
+    writeFileSync(envPath, 'PORT=2500\n');
+
+    const reloaded = reloader.reload();
+
+    expect(service.get('PORT')).toBe('3000');
+    expect(reloader.current().PORT).toBe('3000');
+    expect(reloaded.PORT).toBe('3000');
+    expect(watchCallbacks.size).toBe(1);
+  });
+
   it('retries the same file bytes when a failed manual listener bootstraps watching', async () => {
     const envPath = join(cwd, '.env');
     writeFileSync(envPath, 'PORT=1000\n');

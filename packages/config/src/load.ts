@@ -497,6 +497,7 @@ type ReloaderState = {
   committed: ReloadCommit;
   preview: ConfigDictionary | undefined;
   pendingReloadReason: ConfigReloadReason | undefined;
+  pendingWatchRefresh: (() => void) | undefined;
   reloading: boolean;
   startingOrWatching: boolean;
   watchReloadTimer: ReturnType<typeof setTimeout> | undefined;
@@ -595,10 +596,17 @@ function applyReload(state: ReloaderState, operation: ReloadOperation): void {
       } finally {
         state.preview = undefined;
       }
+      // Compare against the successful reload's commit before draining queued reloads.
+      const refresh = state.pendingWatchRefresh;
+      state.pendingWatchRefresh = undefined;
+      if (refresh && !state.closed) {
+        refresh();
+      }
       active = state.pendingReloadReason;
     }
   } finally {
     state.pendingReloadReason = undefined;
+    state.pendingWatchRefresh = undefined;
     state.reloading = false;
   }
 
@@ -708,12 +716,11 @@ function activateWatch(state: ReloaderState, publishSnapshot?: (snapshot: Config
     return;
   }
 
-  // A reentrant bootstrap can open watchers, but the active reload owns the snapshot and baseline.
-  const refresh = state.reloading ? undefined : publishSnapshot;
+  const reentrant = state.reloading;
   state.startingOrWatching = true;
   applyReload(state, () => {
     try {
-      const commit = refresh && readReloadCommit(state.normalized, true);
+      const commit = !reentrant && publishSnapshot && readReloadCommit(state.normalized, true);
       if (state.closed) {
         return;
       }
@@ -723,9 +730,29 @@ function activateWatch(state: ReloaderState, publishSnapshot?: (snapshot: Config
         return;
       }
       state.watchers = watchers;
-      if (refresh && commit) {
-        refresh(commit.snapshot);
+      if (!publishSnapshot) {
+        return;
+      }
+      if (commit) {
+        publishSnapshot(commit.snapshot);
         state.committed = commit;
+      } else if (reentrant) {
+        // Open the watchers now, but do not publish over the active reload's preview.
+        state.pendingWatchRefresh = () => {
+          try {
+            const latest = readWatchReloadCommit(state);
+            if (latest && !state.closed) {
+              publishSnapshot(latest.snapshot);
+              state.committed = latest;
+            }
+          } catch (error: unknown) {
+            clearWatchReloadTimer(state);
+            // Preserve the bootstrap failure even if releasing its watchers also fails.
+            closeWatchers(state.watchers.splice(0));
+            state.startingOrWatching = false;
+            throw error;
+          }
+        };
       }
     } catch (error: unknown) {
       state.startingOrWatching = false;
@@ -759,6 +786,7 @@ export class ConfigReloadCore {
         : { snapshot: initialSnapshot, hash: undefined },
       preview: undefined,
       pendingReloadReason: undefined,
+      pendingWatchRefresh: undefined,
       reloading: false,
       startingOrWatching: false,
       watchReloadTimer: undefined,
@@ -773,6 +801,7 @@ export class ConfigReloadCore {
         state.closed = true;
         state.preview = undefined;
         state.pendingReloadReason = undefined;
+        state.pendingWatchRefresh = undefined;
         clearWatchReloadTimer(state);
         state.listeners.clear();
         state.errorListeners.clear();
