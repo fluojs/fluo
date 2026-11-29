@@ -745,6 +745,7 @@ if (args[0] === 'repo' && args[1] === 'view' && args.includes('nameWithOwner')) 
   if (!pr) { process.stderr.write('no pull requests found for branch "' + args[2] + '"'); process.exit(1); }
   process.stdout.write(JSON.stringify(pr));
 } else if (args[0] === 'issue' && args[1] === 'view') {
+  if (args.includes('--repo') && args[args.indexOf('--repo') + 1] !== 'github.com/fluojs/fluo') process.exit(2);
   const issue = state.issues?.[args[2]] ?? state.issue;
   process.stdout.write(args.includes('--jq') ? issue.state : JSON.stringify(issue));
 } else if (args[0] === 'api' && args[1] === '--paginate' && args[2] === '--slurp'
@@ -1581,6 +1582,136 @@ test('init: existing legacy execution state -> refuses duplicate and supports wr
   assert.equal(existsSync(f.lanePath), false);
 });
 
+const observedAddition = (number) => ({
+  number, url: `https://github.com/fluojs/fluo/issues/${number}`, state: 'OPEN',
+  title: 'Follow up on lane execution', body: 'Found during focused verification.',
+});
+const prepareAddition = (f, ...issues) => {
+  f.git(f.root, 'remote', 'add', 'origin', 'git@github.com:fluojs/fluo.git');
+  f.state.issues = Object.fromEntries(issues.map(number => [number, observedAddition(number)]));
+  f.update();
+};
+
+for (const legacy of [false, true]) {
+  test(`add-issue: ${legacy ? 'legacy' : 'current'} v4 state -> append only the issue and observation receipt`, (t) => {
+    const f = fixture(t);
+    prepareAddition(f, 43);
+    const sourcePath = '.omo/ledgers/approved.json';
+    const relativeLane = legacy ? '.omo/lanes-v4/approved.json' : '.omo/lanes/approved.json';
+    const source = JSON.stringify({ version: 2, lane_id: 'approved', confirmed_issues: [41, 42] });
+    mkdirSync(join(f.root, '.omo/ledgers'));
+    writeFileSync(join(f.root, sourcePath), source);
+    const lane = JSON.parse(readFileSync(f.lanePath, 'utf8'));
+    lane.lane_id = 'approved';
+    lane.source_ledger = { path: sourcePath, sha256: digest(source) };
+    lane.issues['41'] = { ...structuredClone(lane.issues['42']), issue: 41, branch: 'issue-41' };
+    Object.assign(lane.issues['42'], { depends_on: [41], approvals: { merge: true },
+      attempts: { implement: 2 }, facts: { preflight: { value: f.preflight() } },
+      blocker: { type: 'attempts-exhausted', phase: 'review' } });
+    mkdirSync(dirname(join(f.root, relativeLane)), { recursive: true });
+    writeFileSync(join(f.root, relativeLane), JSON.stringify(lane));
+    const reason = 'Discovered while verifying the existing issues';
+
+    f.cli('add-issue', ['--lane', relativeLane, '--issue', '43', '--reason', reason]);
+
+    const after = JSON.parse(readFileSync(join(f.root, relativeLane), 'utf8'));
+    const { addition, ...entry } = after.issues['43'];
+    assert.deepEqual(entry, { issue: 43, branch: 'issue-43', depends_on: [], attempts: {},
+      approvals: { merge: false }, blocker: null, facts: {} });
+    assert.equal(addition.reason, reason);
+    assert.equal(new Date(addition.observed_at).toISOString(), addition.observed_at);
+    assert.deepEqual(addition.issue, {
+      repository: 'fluojs/fluo', number: 43, url: 'https://github.com/fluojs/fluo/issues/43', state: 'OPEN',
+      sha256: digest(JSON.stringify({ body: 'Found during focused verification.', title: 'Follow up on lane execution' })),
+    });
+    delete after.issues['43'];
+    assert.deepEqual(after, lane);
+    assert.equal(readFileSync(join(f.root, sourcePath), 'utf8'), source);
+    assert.equal(JSON.parse(f.cli('plan', ['--lane', join(f.root, relativeLane), '--issue', '43']).stdout).decision.action, 'preflight');
+    const saved = readFileSync(join(f.root, relativeLane));
+    f.cli('add-issue', ['--lane', relativeLane, '--issue', '43', '--reason', 'Do not replace the original receipt'], false);
+    assert.deepEqual(readFileSync(join(f.root, relativeLane)), saved);
+  });
+}
+
+test('add-issue: duplicate, invalid flags or unverified issue -> existing lane bytes are unchanged', (t) => {
+  const f = fixture(t);
+  prepareAddition(f, 43);
+  const add = (args) => f.cli('add-issue', ['--lane', f.lanePath, ...args], false);
+  const original = readFileSync(f.lanePath);
+  const valid = ['--issue', '43', '--reason', 'Explicit membership approval'];
+  for (const args of [
+    ['--issue', '42', '--reason', 'Already a member'], ['--issue', '43'], ['--issue', '43', '--reason', '  '],
+    ['--issue', '43:42', '--reason', 'No dependency edits'], [...valid, '--issue', '44'],
+    [...valid, '--reason', 'Duplicate flag'], [...valid, '--approve-merge'],
+  ]) {
+    assert.equal(add(args).status, 1);
+    assert.deepEqual(readFileSync(f.lanePath), original);
+  }
+  for (const invalid of [
+    { state: 'CLOSED' }, { number: 44 }, { url: 'https://github.com/fluojs/fluo/pull/43' },
+    { url: 'https://github.com/other/fluo/issues/43' }, { body: null },
+  ]) {
+    f.state.issues['43'] = { ...observedAddition(43), ...invalid };
+    f.update();
+    assert.equal(add(valid).status, 1);
+    assert.deepEqual(readFileSync(f.lanePath), original);
+  }
+  f.state.issues['43'] = observedAddition(43);
+  f.state.fail = '43';
+  f.update();
+  assert.equal(add(valid).status, 1);
+  assert.deepEqual(readFileSync(f.lanePath), original);
+  delete f.state.fail;
+  f.update();
+  f.git(f.root, 'remote', 'set-url', 'origin', 'https://example.org/fluojs/fluo.git');
+  assert.equal(add(valid).status, 1);
+  assert.deepEqual(readFileSync(f.lanePath), original);
+  const ledger = join(f.root, '.omo/lanes/historical-plan.json');
+  const v2 = JSON.stringify({ version: 2, lane_id: 'historical-plan', confirmed_issues: [42] });
+  writeFileSync(ledger, v2);
+  f.cli('add-issue', ['--lane', ledger, ...valid], false);
+  assert.equal(readFileSync(ledger, 'utf8'), v2);
+});
+
+test('added issue: existing merged PR -> fresh preflight, then explicit issue-specific cleanup approval', (t) => {
+  const f = fixture(t);
+  prepareAddition(f, 43);
+  const head = f.git(f.root, 'rev-parse', 'HEAD');
+  const main = { state: 'MERGED', headRefOid: head, statusCheckRollup: [] };
+  f.git(f.root, 'branch', 'issue-42');
+  f.git(f.root, 'worktree', 'add', '-b', 'issue-43', join(f.root, '.worktrees/issue-43'), 'main');
+  f.state.prs = { 'issue-42': { ...main, number: 142 }, 'issue-43': { ...main, number: 143 } };
+  f.update();
+  const issue = ['--lane', f.lanePath, '--issue', '43'];
+  const plan = () => JSON.parse(f.cli('plan', issue).stdout);
+  f.cli('add-issue', [...issue, '--reason', 'Review the discovered issue separately']);
+
+  const first = plan();
+  assert.equal(first.decision.action, 'preflight');
+  assert.equal(f.plan().decision.action, 'cleanup');
+  const before = readFileSync(f.lanePath);
+  assert.equal(f.cli('approve-cleanup', issue, false).status, 1);
+  assert.deepEqual(readFileSync(f.lanePath), before);
+  const preflight = createPreflight({ ...f.preflight(), issue: 43, issue_sha256: first.obs.issueSha256 });
+  f.cli('set-fact', [...issue, '--kind', 'preflight', '--value', JSON.stringify(preflight)]);
+  f.cli('approve-merge', issue);
+  const waiting = { action: 'request-cleanup-approval', pr: 143 };
+  assert.deepEqual(plan().decision, waiting);
+  const all = () => JSON.parse(f.cli('plan-all', ['--lane', f.lanePath]).stdout);
+  assert.deepEqual(all().find(row => row.issue === 43).decision, waiting);
+  assert.match(f.cli('watch', ['--lane', f.lanePath, '--once']).stdout, /issue 43: .* -> request-cleanup-approval/u);
+
+  f.cli('approve-cleanup', issue);
+
+  assert.deepEqual(plan().decision, { action: 'cleanup', pr: 143 });
+  assert.equal(f.git(f.root, 'rev-parse', 'issue-43'), head);
+  assert.ok(existsSync(join(f.root, '.worktrees/issue-43')));
+  f.state.prs['issue-43'].number = 144;
+  f.update();
+  assert.deepEqual(plan().decision, { action: 'request-cleanup-approval', pr: 144 });
+});
+
 for (const source of ['pr', 'issue', '43']) {
   for (const defect of ['fail', 'malformed']) {
     test(`observation: ${defect} ${source} -> plan, plan-all and watch fail closed`, (t) => {
@@ -1642,8 +1773,9 @@ test('clear-blocker: matching phase -> reset only target and retain observable r
   assert.equal(events[0].data.phase, 'implement');
 });
 
-test('concurrent CLI: separate record and set-fact writers -> complete JSON and no lost updates', async (t) => {
+test('concurrent CLI: add-issue, record and set-fact writers -> complete JSON and no lost updates', async (t) => {
   const f = fixture(t);
+  prepareAddition(f, 44, 45);
   const preflight = f.preflight();
   const lane = JSON.parse(readFileSync(f.lanePath));
   lane.retry_policy = { retry_count_is_terminal: false, max_same_failure_repeats: null,
@@ -1653,6 +1785,8 @@ test('concurrent CLI: separate record and set-fact writers -> complete JSON and 
   writeFileSync(f.lanePath, JSON.stringify(lane));
   const preflight43 = createPreflight({ ...preflight, issue: 43 });
   const commands = [
+    ['add-issue', '--issue', '44', '--reason', 'First independently approved follow-up'],
+    ['add-issue', '--issue', '45', '--reason', 'Second independently approved follow-up'],
     ['set-fact', '--issue', '42', '--kind', 'preflight', '--value', JSON.stringify(preflight)],
     ['set-fact', '--issue', '43', '--kind', 'preflight', '--value', JSON.stringify(preflight43)],
     ...Array.from({ length: 6 }, (_, i) => ['record', '--issue', i % 2 ? '43' : '42',
@@ -1704,6 +1838,9 @@ test('concurrent CLI: separate record and set-fact writers -> complete JSON and 
   assert.deepEqual(readerMessages.filter(message => message.error), []);
   assert.ok(readerMessages.some(message => message.reads > 0));
   const after = JSON.parse(readFileSync(f.lanePath));
+  assert.deepEqual(Object.keys(after.issues), ['42', '43', '44', '45']);
+  assert.equal(after.issues['44'].addition.reason, 'First independently approved follow-up');
+  assert.equal(after.issues['45'].addition.reason, 'Second independently approved follow-up');
   for (const issue of ['42', '43']) {
     assert.equal(after.issues[issue].attempts.implement, 3);
     assert.equal(after.issues[issue].blocker, null);

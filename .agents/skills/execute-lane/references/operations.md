@@ -35,8 +35,8 @@ initial execution state goes under `.omo/lanes-v4/` instead. Nothing is moved.
 `init` rejects an existing lane file in either location, preserving its bytes.
 Resume it with `--lane` pointing at the existing v4 state, not the v2 plan.
 State writers
-(`record`, `record-review-preparation-blocker`, `set-fact`, `approve-merge`,
-`clear-blocker`) serialize the entire
+(`add-issue`, `record`, `record-review-preparation-blocker`, `set-fact`,
+`approve-merge`, `approve-cleanup`, `clear-blocker`) serialize the entire
 read/validate/update operation with a per-file exclusive lock and publish complete
 JSON atomically. Readers can continue during a write. Node's built-in SQLite
 holds an OS-owned write transaction on the persistent `.lock` file, with a
@@ -45,6 +45,45 @@ releases a killed writer's ownership, so subsequent writers recover without
 deleting the lock file or stealing ownership from a live process. Concurrent
 recovery contenders serialize through that same OS lock; no PID reuse or
 elapsed-time guess determines ownership. Lane data remains JSON, not SQL.
+
+### Adding an issue to a running lane
+
+Obtain explicit membership approval naming the target lane and one already
+registered issue. The lead records the reason supplied with that approval:
+
+```sh
+node .agents/skills/execute-lane/scripts/lane-v4-cli.mjs add-issue \
+  --root . --lane .omo/lanes/my-lane.json --issue 1234 \
+  --reason "Follow-up discovered while verifying the lane"
+```
+
+Use `.omo/lanes-v4/<lane-id>.json` instead if that is the existing execution
+file. The file must be v4 state within the root repository. The CLI resolves
+the repository from its `github.com` Git `origin` and performs a read-only
+GitHub lookup. A closed or missing issue, PR, mismatched identity, failed
+observation or duplicate membership rejects the request without changing lane
+state. Do not create an issue, edit the v2 source, or rerun `init`.
+
+One atomic write adds the member and its `addition` receipt (reason,
+observation time, repository, issue number, URL, observed state, and title/body
+digest). Existing entries, dependencies, and planning evidence remain intact.
+The new member has no dependencies, completed stages, review evidence, or
+inherited merge or cleanup grant. Run ordinary fresh preflight even if a
+branch, worktree or PR already exists. Admission does not replan existing work.
+
+For an added issue, obtain separate issue-specific approval before
+`approve-merge`. After an observed merge, `request-cleanup-approval` means
+do not delete any worktree or branch. Obtain separate explicit approval for
+cleanup of that issue, then run:
+
+```sh
+node .agents/skills/execute-lane/scripts/lane-v4-cli.mjs approve-cleanup \
+  --root . --lane .omo/lanes/my-lane.json --issue 1234
+```
+
+This records a grant for the issue's currently observed merged PR; it does not
+delete anything. Re-plan and act only on `cleanup` for that PR. Original
+members retain their existing approval rules.
 
 
 ### Registered dispatch and admission

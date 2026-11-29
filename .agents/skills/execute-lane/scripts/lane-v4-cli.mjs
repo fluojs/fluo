@@ -3,6 +3,7 @@
 //
 // Commands:
 //   init            --root . --lane-id <id> --issue <n> [--issue <n> ...] [--preflight-overlap]
+//   add-issue       --root . --lane <path> --issue <n> --reason <reason>
 //   plan            --root . --lane <path> --issue <n>
 //   plan-all        --root . --lane <path> [--with-retro]
 //   watch           --root . --lane <path> [--interval 60] [--once] [--stall-after 15]
@@ -11,6 +12,7 @@
 //   set-fact        --root . --lane <path> --issue <n> --kind local-checks|local-ci-waiver|review --head <sha> --value <json>
 //   set-fact        --root . --lane <path> --issue <n> --kind preflight --value <json>
 //   approve-merge   --root . --lane <path> --issue <n>
+//   approve-cleanup --root . --lane <path> --issue <n>
 //   clear-blocker   --root . --lane <path> --issue <n> --phase <p>
 //   retro-record    --root . --lane <path> --issue <n> --kind review|implementer|incident|stage-lifecycle --value <json>
 //   retro-ci        --root . --lane <path> --issue <n>
@@ -65,6 +67,7 @@ import { coordinateGeneratedIntegration, coordinatePreflightOverlap, externalOve
 import { observeKnownBaseline, validateKnownBaseline } from "./known-baseline.mjs";
 import { assertAgentIdentity, dispatchFor, DispatchPreparationError, readRegisteredAgents, validateDispatchTarget, validateUnavailableTarget } from "./dispatch-targets.mjs";
 import { initialLanePath } from "./execution-lane-path.mjs";
+import { newLaneIssue, observeIssueAddition, parseMembershipArgs } from "./lane-membership.mjs";
 import {
 	applyChildResult,
 	decideNext,
@@ -1173,6 +1176,8 @@ export const observeIssue = (root, lane, issue, candidateBase = null) => {
 
 const main = async () => {
 	const [command, ...args] = process.argv.slice(2);
+	const membership = ["add-issue", "approve-cleanup"].includes(command)
+		? parseMembershipArgs(command, args) : null;
 	const preparationBlocker = command === "record-review-preparation-blocker"
 		? parseReviewPreparationBlocker(args) : null;
 	const root = resolve(arg(args, "--root", "."));
@@ -1250,15 +1255,7 @@ const main = async () => {
 			...(predictedConflicts === undefined ? {} : { predicted_conflicts: predictedConflicts }),
 			...(retryPolicy === undefined ? {} : { retry_policy: retryPolicy }),
 			issues: Object.fromEntries(
-				specs.map(({ n, deps }) => [String(n), {
-					issue: n,
-					branch: `issue-${n}`,
-					depends_on: deps,
-					attempts: {},
-					approvals: { merge: mergeApproved },
-					blocker: null,
-					facts: {},
-				}]),
+				specs.map(({ n, deps }) => [String(n), newLaneIssue(n, deps, mergeApproved)]),
 			),
 		};
 		saveLane(path, lane, true);
@@ -1266,11 +1263,28 @@ const main = async () => {
 		return;
 	}
 
-	const lanePath = resolve(root, arg(args, "--lane"));
-	const release = (preparationBlocker || ["record", "set-fact", "approve-merge", "clear-blocker"].includes(command))
+	const lanePath = realpathSync(resolve(root, arg(args, "--lane")));
+	if (membership) {
+		const laneRelativePath = relative(realpathSync(root), lanePath);
+		if (laneRelativePath === ".." || laneRelativePath.startsWith(`..${sep}`)) {
+			throw new TypeError("Membership changes require a lane file inside the root repository");
+		}
+	}
+	const release = (membership || preparationBlocker || ["record", "set-fact", "approve-merge", "clear-blocker"].includes(command))
 		? await lockLane(lanePath) : null;
 	try {
 	const lane = loadLane(lanePath);
+	if (command === "add-issue") {
+		const { issue } = membership;
+		if (Object.hasOwn(lane.issues, issue)) {
+			throw new TypeError(`issue ${issue} is already in this lane`);
+		}
+		const addition = observeIssueAddition(root, membership);
+		lane.issues[issue] = { ...newLaneIssue(issue, [], false), addition };
+		saveLane(lanePath, lane);
+		process.stdout.write("ok\n");
+		return;
+	}
 	const invalidateReadiness = (number, force = false) => {
 		if (lane.preflight_overlap !== 1) return;
 		const current = issueEntry(lane, number);
@@ -1531,6 +1545,16 @@ const main = async () => {
 
 	const issue = Number(arg(args, "--issue"));
 	const entry = issueEntry(lane, issue);
+	if (command === "approve-cleanup") {
+		const decision = decideNext(entry, observeIssue(root, lane, issue));
+		if (decision.action !== "request-cleanup-approval") {
+			throw new TypeError("approve-cleanup requires an added issue currently awaiting cleanup approval");
+		}
+		entry.approvals.cleanup = decision.pr;
+		saveLane(lanePath, lane);
+		process.stdout.write("ok\n");
+		return;
+	}
 	const reviewParked = entry.blocker?.type === "input-preparation" && entry.blocker.phase === "review" &&
 		entry.blocker.reason === "prior-head-red-unavailable";
 	const observeReviewAdmission = () => {

@@ -31,6 +31,12 @@ exclusive SQLite write-lock and atomic publication rules. Existing lanes are
 never reset: pass their state path to `--lane` instead of initializing again.
 V2 source bytes remain provenance; import does not expand authority.
 
+After explicit approval for one already-open issue, use `add-issue --root .
+--lane <existing-v4.json> --issue <n> --reason "<why>"`. Follow
+[Adding an issue to a running lane](references/operations.md#adding-an-issue-to-a-running-lane).
+The new member starts at preflight and inherits no review, merge or cleanup
+authority. Do not edit the planning ledger or re-run `init`.
+
 ## Canonical order
 
 ```text
@@ -273,8 +279,11 @@ keeps original reviewer heads and requires a fresh contract review. It never
 carries local-check/waiver or remote CI evidence to the new head. Keep conflict
 resolution inside the existing identity.
 
-After observed merge, clean the issue and review worktrees and branches under
-the existing grant, record cleanup, and cancel issue children. Keep reviewer
+After observed merge, clean the issue and review worktrees and branches only
+under the applicable grant. For an issue admitted by `add-issue`,
+`request-cleanup-approval` authorizes no deletion: obtain explicit approval
+for that issue, record `approve-cleanup`, and re-plan before acting on
+`cleanup`. Then record cleanup and cancel issue children. Keep reviewer
 sessions available for readjudication until the issue is done; implementation
 children can be retired once their output is verified. No session identity is
 needed to resume the lane from persisted facts and live observations.
