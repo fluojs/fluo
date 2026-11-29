@@ -519,7 +519,15 @@ function hashEnvFileListContent(contents: readonly (Buffer | undefined)[]): stri
   return digest.digest('hex');
 }
 
-function readReloadCommit(normalized: NormalizedLoadOptions, watch: boolean): ReloadCommit {
+/**
+ * Reads and validates a snapshot with its comparison baseline when watching.
+ *
+ * @internal
+ * @param normalized The normalized sources to load.
+ * @param watch Whether to hash the same ordered bytes used to build the snapshot.
+ * @returns A candidate snapshot and its comparison baseline.
+ */
+export function readReloadCommit(normalized: NormalizedLoadOptions, watch: boolean): ReloadCommit {
   const captureBytes: (Buffer | undefined)[] | undefined = watch ? [] : undefined;
   const snapshot = resolveConfigSnapshot({ ...normalized, captureBytes });
   return { snapshot, hash: captureBytes === undefined ? undefined : hashEnvFileListContent(captureBytes) };
@@ -567,6 +575,7 @@ type ReloadOperation = ConfigReloadReason | (() => void);
 function applyReload(state: ReloaderState, operation: ReloadOperation): void {
   if (state.reloading) {
     if (typeof operation === 'function') {
+      // Acquire watchers synchronously; only the refresh must wait for the active commit.
       operation();
     } else {
       state.pendingReloadReason = operation;
@@ -576,11 +585,11 @@ function applyReload(state: ReloaderState, operation: ReloadOperation): void {
 
   state.reloading = true;
   let active: ReloadOperation | undefined = operation;
+  let queued = false;
   let failure: { error: unknown; reason: ConfigReloadReason } | undefined;
 
   try {
     while (active !== undefined && !state.closed) {
-      state.pendingReloadReason = undefined;
       try {
         if (typeof active === 'function') {
           active();
@@ -588,21 +597,23 @@ function applyReload(state: ReloaderState, operation: ReloadOperation): void {
           applyReloadNow(state, active);
         }
       } catch (error: unknown) {
-        if (typeof active === 'function') {
+        if (!queued && active !== 'watch') {
           throw error;
         }
-        failure = { error, reason: active };
+        failure = { error, reason: typeof active === 'function' ? 'watch' : active };
         break;
       } finally {
         state.preview = undefined;
       }
       // Compare against the successful reload's commit before draining queued reloads.
-      const refresh = state.pendingWatchRefresh;
-      state.pendingWatchRefresh = undefined;
-      if (refresh && !state.closed) {
-        refresh();
+      if (state.pendingWatchRefresh) {
+        active = state.pendingWatchRefresh;
+        state.pendingWatchRefresh = undefined;
+      } else {
+        active = state.pendingReloadReason;
+        state.pendingReloadReason = undefined;
       }
-      active = state.pendingReloadReason;
+      queued = true;
     }
   } finally {
     state.pendingReloadReason = undefined;
@@ -611,11 +622,17 @@ function applyReload(state: ReloaderState, operation: ReloadOperation): void {
   }
 
   if (failure) {
-    if (operation !== 'watch') {
-      throw failure.error;
-    }
-    for (const listener of state.errorListeners) {
-      listener(failure.error, failure.reason);
+    const { error, reason } = failure;
+    const report = (): void => {
+      for (const listener of state.errorListeners) {
+        listener(error, reason);
+      }
+    };
+    if (operation === 'watch') {
+      report();
+    } else {
+      // Neither the queued error nor a reporting callback can throw from the successful caller.
+      queueMicrotask(report);
     }
   }
 }
@@ -771,7 +788,7 @@ type ReloadCore = ConfigReloader & {
  * @internal
  */
 export class ConfigReloadCore {
-  static create(options: ConfigLoadOptions, initialSnapshot?: ConfigDictionary): ReloadCore {
+  static create(options: ConfigLoadOptions, initialCommit?: ReloadCommit): ReloadCore {
     const loadOptions = snapshotConfigLoadOptions(options);
     const normalized = normalizeConfigLoadOptions(loadOptions);
     const watch = loadOptions.watch === true;
@@ -781,9 +798,7 @@ export class ConfigReloadCore {
       listeners: new Set(),
       errorListeners: new Set(),
       closed: false,
-      committed: initialSnapshot === undefined
-        ? readReloadCommit(normalized, watch)
-        : { snapshot: initialSnapshot, hash: undefined },
+      committed: initialCommit ?? readReloadCommit(normalized, watch),
       preview: undefined,
       pendingReloadReason: undefined,
       pendingWatchRefresh: undefined,

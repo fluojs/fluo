@@ -11,6 +11,7 @@ import { ConfigService } from './service.js';
 import type { ConfigDictionary, ConfigReloader } from './types.js';
 
 const watchCallbacks = vi.hoisted(() => new Set<() => void>());
+const readEnvFile = vi.fn(readFileSync);
 let cwd: string;
 let activeManager: ConfigReloadManager | undefined;
 
@@ -60,7 +61,7 @@ function installNodeBuiltinMock(): void {
     if (id === 'node:fs') {
       return {
         existsSync,
-        readFileSync,
+        readFileSync: readEnvFile,
         watch,
       };
     }
@@ -102,6 +103,7 @@ beforeEach(() => {
   cwd = mkdtempSync(join(tmpdir(), 'fluo-config-reload-module-watch-'));
   activeManager = undefined;
   watchCallbacks.clear();
+  readEnvFile.mockClear();
   vi.useFakeTimers();
   installNodeBuiltinMock();
 });
@@ -248,6 +250,117 @@ describe('ConfigModule watch mode', () => {
     expect(service.get('PORT')).toBe('3000');
   });
 
+  it('reports a deferred bootstrap parser failure without failing the committed manual reload', async () => {
+    const envPath = join(cwd, '.env');
+    writeFileSync(envPath, '1000');
+    const failure = new Error('deferred bootstrap parser failed');
+    const onReloadError = vi.fn();
+    const container = new Container();
+    container.register(...extractProviders(ConfigModule.forRoot({
+      envFilePaths: [envPath],
+      watch: true,
+      onReloadError,
+      parse(content) {
+        if (content === 'bad') {
+          throw failure;
+        }
+        return { PORT: content };
+      },
+    })));
+    const manager = await container.resolve(ConfigReloadManager);
+    activeManager = manager;
+    const reloader = await container.resolve<ConfigReloader>(CONFIG_RELOADER);
+    const service = await container.resolve(ConfigService);
+    const errors = vi.fn();
+    reloader.subscribeError(errors);
+    const subscription = reloader.subscribe(() => {
+      writeFileSync(envPath, 'bad');
+      manager.onApplicationBootstrap();
+      emitWatchChange();
+    });
+    writeFileSync(envPath, '2500');
+
+    let reloaded: ConfigDictionary | undefined;
+    expect(() => { reloaded = reloader.reload(); }).not.toThrow();
+    subscription.unsubscribe();
+    expect(reloaded?.PORT).toBe('2500');
+    expect(reloader.current().PORT).toBe('2500');
+    expect(service.get('PORT')).toBe('2500');
+    expect(watchCallbacks.size).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+    await Promise.resolve();
+    for (const report of [onReloadError, errors]) {
+      expect(report).toHaveBeenCalledExactlyOnceWith(failure, 'watch');
+      expect(report.mock.calls[0]?.[0]).toBe(failure);
+    }
+
+    writeFileSync(envPath, '3000');
+    manager.onApplicationBootstrap();
+    manager.onApplicationBootstrap();
+    expect(watchCallbacks.size).toBe(1);
+    expect(reloader.current().PORT).toBe('3000');
+    expect(service.get('PORT')).toBe('3000');
+  });
+
+  it('keeps the initial watched bytes after the first manual reload fails during bootstrap reentry', async () => {
+    const envPath = join(cwd, '.env');
+    writeFileSync(envPath, '1000');
+    const parse = vi.fn((content: string) => {
+      if (content === '1000') {
+        writeFileSync(envPath, '2000');
+      }
+      return { PORT: content };
+    });
+    const container = new Container();
+    container.register(...extractProviders(ConfigModule.forRoot({ envFilePaths: [envPath], watch: true, parse })));
+    const manager = await container.resolve(ConfigReloadManager);
+    activeManager = manager;
+    const reloader = await container.resolve<ConfigReloader>(CONFIG_RELOADER);
+    const service = await container.resolve(ConfigService);
+    expect(readEnvFile).toHaveBeenCalledExactlyOnceWith(envPath);
+    expect(parse).toHaveBeenCalledExactlyOnceWith('1000');
+    const failure = new Error('first manual listener failed');
+    const subscription = reloader.subscribe(() => {
+      manager.onApplicationBootstrap();
+      throw failure;
+    });
+    expect(() => reloader.reload()).toThrow(expect.toSatisfy((error: unknown) => error === failure));
+    subscription.unsubscribe();
+    expect(watchCallbacks.size).toBe(1);
+    expect(reloader.current().PORT).toBe('1000');
+    expect(service.get('PORT')).toBe('1000');
+    const observed = vi.fn();
+    reloader.subscribe(observed);
+    parse.mockClear();
+
+    writeFileSync(envPath, '1000');
+    emitWatchChange();
+    vi.runAllTimers();
+
+    expect(parse).not.toHaveBeenCalled();
+    expect(observed).not.toHaveBeenCalled();
+    writeFileSync(envPath, '2000');
+    emitWatchChange();
+    vi.runAllTimers();
+    expect(observed).toHaveBeenCalledExactlyOnceWith({ PORT: '2000' }, 'watch');
+    expect(reloader.current().PORT).toBe('2000');
+    expect(service.get('PORT')).toBe('2000');
+  });
+
+  it('loads and reloads injected config without hashing when watching is disabled', async () => {
+    const envPath = join(cwd, '.env');
+    writeFileSync(envPath, 'PORT=1000');
+    const container = new Container();
+    container.register(...extractProviders(ConfigModule.forRoot({ envFilePaths: [envPath], watch: false })));
+    const manager = await container.resolve(ConfigReloadManager);
+    activeManager = manager;
+    writeFileSync(envPath, 'PORT=2000');
+
+    expect(manager.reload().PORT).toBe('2000');
+    expect(readEnvFile.mock.calls).toEqual([[envPath], [envPath]]);
+    expect(processWithGetBuiltinModule.getBuiltinModule).not.toHaveBeenCalledWith('node:crypto');
+  });
+
   it('applies a parser-requested manual reload after the bootstrap snapshot', async () => {
     const envPath = join(cwd, '.env');
     writeFileSync(envPath, '1000');
@@ -278,6 +391,57 @@ describe('ConfigModule watch mode', () => {
     emitWatchChange();
     vi.runAllTimers();
     expect(observed).toHaveBeenCalledExactlyOnceWith({ PORT: '3000' }, 'manual');
+  });
+
+  it('reports a queued manual parser failure without failing the committed bootstrap', async () => {
+    const envPath = join(cwd, '.env');
+    writeFileSync(envPath, '1000');
+    const failure = new Error('queued manual parser failed');
+    const parse = vi.fn((content: string) => {
+      if (content === '2000' && activeManager) {
+        writeFileSync(envPath, 'bad');
+        activeManager.reload();
+      }
+      if (content === 'bad') {
+        throw failure;
+      }
+      return { PORT: content };
+    });
+    const onReloadError = vi.fn();
+    const container = new Container();
+    container.register(...extractProviders(ConfigModule.forRoot({ envFilePaths: [envPath], watch: true, parse, onReloadError })));
+    const manager = await container.resolve(ConfigReloadManager);
+    activeManager = manager;
+    const service = await container.resolve(ConfigService);
+    const errors = vi.fn();
+    const observed = vi.fn();
+    manager.subscribeError(errors);
+    manager.subscribe(observed);
+    writeFileSync(envPath, '2000');
+
+    expect(() => manager.onApplicationBootstrap()).not.toThrow();
+    expect(manager.current().PORT).toBe('2000');
+    expect(service.get('PORT')).toBe('2000');
+    expect(watchCallbacks.size).toBe(1);
+    await Promise.resolve();
+    for (const report of [onReloadError, errors]) {
+      expect(report).toHaveBeenCalledExactlyOnceWith(failure, 'manual');
+      expect(report.mock.calls[0]?.[0]).toBe(failure);
+    }
+
+    parse.mockClear();
+    writeFileSync(envPath, '2000');
+    emitWatchChange();
+    vi.runAllTimers();
+    expect(parse).not.toHaveBeenCalled();
+    expect(observed).not.toHaveBeenCalled();
+
+    writeFileSync(envPath, '3000');
+    emitWatchChange();
+    vi.runAllTimers();
+    expect(observed).toHaveBeenCalledExactlyOnceWith({ PORT: '3000' }, 'watch');
+    expect(manager.current().PORT).toBe('3000');
+    expect(service.get('PORT')).toBe('3000');
   });
 
   it('discards a parser-requested reload when bootstrap cannot acquire the watcher', async () => {

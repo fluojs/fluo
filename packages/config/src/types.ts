@@ -70,7 +70,7 @@ export interface ConfigModuleOptions {
    *  returns a flat key-value record. Defaults to dotenv parsing. */
   parse?: (content: string) => Record<string, string>;
   watch?: boolean;
-  /** Receives automatic watch reload failures owned by `ConfigModule`. */
+  /** Receives automatic watch and queued reload failures. */
   onReloadError?: ConfigReloadErrorListener;
   /** Whether the module should expose `ConfigService` globally. Defaults to `true`. */
   global?: boolean;
@@ -94,7 +94,7 @@ export type ConfigReloadReason = 'manual' | 'watch';
 export type ConfigReloadListener = (snapshot: ConfigDictionary, reason: ConfigReloadReason) => void;
 
 /**
- * Listener invoked when a watched reload attempt fails.
+ * Listener invoked when an automatic watch or queued reload attempt fails.
  */
 export type ConfigReloadErrorListener = (error: unknown, reason: ConfigReloadReason) => void;
 

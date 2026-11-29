@@ -2,7 +2,7 @@ import { Inject, InvariantError } from '@fluojs/core';
 import { defineFrameworkServiceIdentity, defineModuleMetadata, type ModuleMetadata } from '@fluojs/core/internal';
 
 import { cloneConfigDictionary } from './clone.js';
-import { ConfigReloadCore, normalizeConfigLoadOptions, resolveConfigSnapshot } from './load.js';
+import { ConfigReloadCore, normalizeConfigLoadOptions, readReloadCommit, resolveConfigSnapshot } from './load.js';
 import { snapshotConfigModuleOptions } from './options.js';
 import {
   ConfigService,
@@ -20,6 +20,7 @@ import type {
 } from './types.js';
 
 const CONFIG_MODULE_OPTIONS = Symbol('fluo.config.module-options');
+const initialWatchHashes = new WeakMap<ConfigService, string>();
 
 /**
  * Injection token for ConfigModule's shared manual reload and subscription contract.
@@ -131,7 +132,10 @@ export class ConfigReloadManager implements ConfigReloader {
   }
 
   private ensureReloader(): ReturnType<typeof ConfigReloadCore.create> {
-    return this.reloader ?? this.connectReloader(ConfigReloadCore.create(this.options, this.config.snapshot()));
+    return this.reloader ?? this.connectReloader(ConfigReloadCore.create(this.options, {
+      snapshot: this.config.snapshot(),
+      hash: initialWatchHashes.get(this.config),
+    }));
   }
 
   private connectReloader(reloader: ReturnType<typeof ConfigReloadCore.create>): ReturnType<typeof ConfigReloadCore.create> {
@@ -208,7 +212,17 @@ export class ConfigModule {
     const providers: NonNullable<ModuleMetadata['providers']> = [
       {
         provide: ConfigService,
-        useFactory: () => createConfigServiceFromSnapshot(ConfigModule.load(loadOptions)),
+        useFactory: () => {
+          if (loadOptions.watch !== true) {
+            return createConfigServiceFromSnapshot(ConfigModule.load(loadOptions));
+          }
+          const { snapshot, hash } = readReloadCommit(normalizeConfigLoadOptions(loadOptions), true);
+          const service = createConfigServiceFromSnapshot(cloneConfigDictionary(snapshot));
+          if (hash !== undefined) {
+            initialWatchHashes.set(service, hash);
+          }
+          return service;
+        },
       },
       {
         provide: CONFIG_MODULE_OPTIONS,
