@@ -91,7 +91,9 @@ export class PersistenceModule {}
 
 ## 20.4 Repositories and Connection Management
 
-In Fluo, repositories receive the `DrizzleDatabase` service through injection. When repositories call Drizzle query methods directly, type the injected value as `DrizzleDatabaseFacade<TDatabase>`. It acts as a context-aware proxy, ensuring that queries run against the correct target: either the root database handle or the active transaction handle. Use `DrizzleDatabase<TDatabase>` for providers that only need wrapper methods such as `current()`, `transaction(...)`, `requestTransaction(...)`, or status snapshots.
+In Fluo, repositories receive the `DrizzleDatabase` service through injection. For direct queries supported by both the root and transaction handles, such as `select().from(...)`, type the injected value as `DrizzleDatabaseFacade<TDatabase>`. The facade forwards those calls to the active transaction handle when one exists and to the root handle otherwise. Use `DrizzleDatabase<TDatabase>` for providers that only need wrapper methods such as `current()`, `transaction(...)`, `requestTransaction(...)`, or status snapshots.
+
+The facade type excludes root-only methods such as libSQL's `batch(...)`. Call them outside the ambient boundary on the root handle injected with `DRIZZLE_DATABASE`, as shown in the [Drizzle README migration example](../../packages/drizzle/README.md#migrating-root-only-calls). That raw handle does not select the active transaction or participate in its commit or rollback. If you need atomicity, rewrite the work using queries both handles support and call them through the facade inside the same boundary.
 
 ```typescript
 import { DrizzleDatabase, type DrizzleDatabaseFacade } from '@fluojs/drizzle';

@@ -37,7 +37,7 @@ npm install @fluojs/drizzle drizzle-orm@^0.45.2
 npm install pg
 ```
 
-`@fluojs/drizzle`은 Drizzle ORM `>=0.45.2`를 요구합니다. 더 오래된 Drizzle ORM release를 사용하던 consumer는 이 major `@fluojs/drizzle` release를 적용하기 전에 peer를 업그레이드하고 lockfile을 갱신해야 합니다. fluo integration API는 그대로지만, 애플리케이션은 업그레이드된 ORM을 대상으로 driver별 query 및 migration test를 실행해야 합니다.
+`@fluojs/drizzle`은 Drizzle ORM `>=0.45.2`를 요구합니다. 더 오래된 Drizzle ORM release를 사용 중이라면 peer를 업그레이드하고 lockfile을 갱신한 뒤, 업그레이드된 ORM을 대상으로 driver별 query 및 migration test를 실행하세요.
 
 ## 런타임 지원
 
@@ -128,7 +128,7 @@ export class UserRepository {
   constructor(private readonly db: DrizzleDatabaseFacade<AppDatabase>) {}
 
   async create(data: any) {
-    // facade 타입은 표준 Drizzle 메서드를 노출합니다.
+    // facade 타입은 루트와 트랜잭션 핸들 양쪽에서 지원하는 Drizzle 호출을 노출합니다.
     // @Transaction() 내부에서 호출되면 자동으로 활성 트랜잭션에 참여합니다.
     const [user] = await this.db.insert(users).values(data).returning();
 
@@ -362,7 +362,7 @@ class AnalyticsService {
 `getDrizzleHandleProviderToken`은 trim된 이름마다 서로 다른 안정적인 identity를 반환합니다. 이름 있는 client는
 non-global이며 ALS transaction context, shutdown drain, disposal, status를 독립적으로 소유합니다. consumer는 일치하는
 이름 있는 token을 export하는 module을 import해야 하며, 이름이 runtime container를 분리하지는 않습니다. `name`을 생략하면
-기존 default token과 `DrizzleDatabase` class token은 유지됩니다. module-owned facade는 직접 Drizzle 호출을
+기존 default token과 `DrizzleDatabase` class token은 유지됩니다. module-owned facade는 두 핸들이 지원하는 직접 Drizzle 호출을
 `DrizzleDatabase.current()`로 전달하며, request-wide transaction에는 명시적
 `DrizzleDatabase.requestTransaction(...)` boundary가 필요합니다.
 
@@ -451,9 +451,31 @@ import {
 
 `DrizzleModule`은 importing module을 위해 `DRIZZLE_DATABASE`, `DRIZZLE_DISPOSE`, `DRIZZLE_OPTIONS`를 export합니다. `DRIZZLE_DATABASE`는 설정된 raw Drizzle handle을 주입하므로 lifecycle-aware facade와 ambient transaction handle 선택을 우회합니다. 애플리케이션 repository에는 `DrizzleDatabase` 또는 `DrizzleDatabaseFacade`를 우선 사용하고, 설정된 driver handle이 꼭 필요한 integration에만 raw token을 주입하세요. `DRIZZLE_DISPOSE`는 설정된 선택적 cleanup hook을, `DRIZZLE_OPTIONS`는 정규화된 runtime option을 노출합니다.
 
-애플리케이션 database는 `DrizzleModule.forRoot(...)` 또는 `DrizzleModule.forRootAsync(...)`로 등록하세요. provider가 `current()`, `transaction(...)`, `requestTransaction(...)`, `createPlatformStatusSnapshot()` 같은 wrapper 메서드만 필요로 하면 `DrizzleDatabase<TDatabase>`를 사용하세요. 리포지토리 주입에서 Drizzle query 메서드를 직접 호출해야 한다면 `DrizzleDatabaseFacade<TDatabase>`를 사용합니다. 이 module-owned facade는 활성 트랜잭션 handle이 있으면 그 handle로, 없으면 root handle로 호출을 전달합니다.
+애플리케이션 database는 `DrizzleModule.forRoot(...)` 또는 `DrizzleModule.forRootAsync(...)`로 등록하세요. provider가 `current()`, `transaction(...)`, `requestTransaction(...)`, `createPlatformStatusSnapshot()` 같은 wrapper 메서드만 필요로 하면 `DrizzleDatabase<TDatabase>`를 사용하세요. 리포지토리에서 양쪽 handle이 지원하는 `select().from(...)` 같은 query를 직접 호출하려면 `DrizzleDatabaseFacade<TDatabase>`를 사용합니다. 이 facade는 wrapper 메서드를 그대로 유지하며, 직접 query는 활성 트랜잭션 handle이 있으면 그 handle로, 없으면 root handle로 전달합니다. 활성 handle에 없는 멤버를 root handle에서 다시 찾지 않습니다.
 
 `Transaction`은 서비스 계층 트랜잭션 경계를 위한 표준 TC39 method decorator입니다. Canonical 형식은 `Transaction(accessor, nativeOptions?, boundary?)`입니다. 무인자와 options-only target 탐색은 기존 단일 target용 legacy 호환 동작이며 다른 database나 ORM을 도입하기 전에 마이그레이션해야 합니다.
+
+### 루트 전용 호출 이관
+
+기존 `facade.batch(...)` 같은 libSQL 루트 전용 호출은 이제 타입 검사에서 거부됩니다. 아래처럼 `DRIZZLE_DATABASE`로 원래 루트 handle을 주입받는 provider로 옮기세요. 이름 있는 등록에는 대응하는 `getDrizzleDatabaseToken(name)`을 사용합니다. 아래 provider는 이름 없는 libSQL 등록을 import하는 모듈에 추가하며, `./schema`에는 등록된 DB의 `entries` 테이블이 있다고 가정합니다.
+
+```ts
+import { Inject } from '@fluojs/core';
+import { DRIZZLE_DATABASE } from '@fluojs/drizzle';
+import type { drizzle } from 'drizzle-orm/libsql';
+import { entries } from './schema';
+
+@Inject(DRIZZLE_DATABASE)
+export class EntryBatchReader {
+  constructor(private readonly root: ReturnType<typeof drizzle>) {}
+
+  read() {
+    return this.root.batch([this.root.select().from(entries)]);
+  }
+}
+```
+
+이 provider는 ambient 트랜잭션 경계 밖에서 호출하세요. Raw token은 활성 트랜잭션 handle을 선택하지 않으며, 호출을 경계 안에 배치해도 해당 경계의 commit이나 rollback에 참여하지 않습니다. 원자성이 필요하다면 배치 작업을 두 handle이 지원하는 query로 다시 구성하고 facade를 통해 같은 트랜잭션 안에서 실행하세요.
 
 ### `DrizzleModule`
 

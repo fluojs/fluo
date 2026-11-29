@@ -37,7 +37,7 @@ npm install @fluojs/drizzle drizzle-orm@^0.45.2
 npm install pg
 ```
 
-`@fluojs/drizzle` requires Drizzle ORM `>=0.45.2`. Consumers using an older Drizzle ORM release must upgrade the peer and refresh their lockfile before adopting this major `@fluojs/drizzle` release. The fluo integration API is unchanged, but applications should run their driver-specific query and migration tests against the upgraded ORM.
+`@fluojs/drizzle` requires Drizzle ORM `>=0.45.2`. If you are using an older Drizzle ORM release, upgrade the peer and refresh your lockfile, then run your driver-specific query and migration tests against the upgraded ORM.
 
 ## Runtime Support
 
@@ -128,7 +128,7 @@ export class UserRepository {
   constructor(private readonly db: DrizzleDatabaseFacade<AppDatabase>) {}
 
   async create(data: any) {
-    // The facade type exposes standard Drizzle methods.
+    // The facade type exposes Drizzle calls supported by both the root and transaction handles.
     // When called inside @Transaction(), they automatically participate in the ambient transaction.
     const [user] = await this.db.insert(users).values(data).returning();
 
@@ -363,7 +363,7 @@ class AnalyticsService {
 non-global and independently own ALS transaction context, shutdown drain, disposal, and status. A consumer must import
 a module that exports the matching named token; names do not create isolated runtime containers. Omitting `name`
 preserves the existing default tokens and `DrizzleDatabase` class token. The module-owned facade
-forwards direct Drizzle calls to `DrizzleDatabase.current()`; request-wide transactions require an
+forwards direct Drizzle calls supported by both handles to `DrizzleDatabase.current()`; request-wide transactions require an
 explicit `DrizzleDatabase.requestTransaction(...)` boundary.
 
 Register at most one unnamed `DrizzleModule.forRoot(...)` or `forRootAsync(...)` per application container.
@@ -451,9 +451,31 @@ import {
 
 `DrizzleModule` exports `DRIZZLE_DATABASE`, `DRIZZLE_DISPOSE`, and `DRIZZLE_OPTIONS` for importing modules. `DRIZZLE_DATABASE` injects the configured raw Drizzle handle, so it bypasses the lifecycle-aware facade and ambient transaction-handle selection. Prefer `DrizzleDatabase` or `DrizzleDatabaseFacade` for application repositories; inject the raw token only for integrations that require the configured driver handle. `DRIZZLE_DISPOSE` exposes the configured optional cleanup hook, and `DRIZZLE_OPTIONS` exposes normalized runtime options.
 
-Use `DrizzleDatabase<TDatabase>` when a provider only needs wrapper methods such as `current()`, `transaction(...)`, `requestTransaction(...)`, or `createPlatformStatusSnapshot()`. Use `DrizzleDatabaseFacade<TDatabase>` for repository injections that call Drizzle query methods directly; the module-owned facade forwards those calls to the active transaction handle when one exists and to the root handle otherwise. Register application handles only through `DrizzleModule.forRoot(...)` or `DrizzleModule.forRootAsync(...)`.
+Register application handles through `DrizzleModule.forRoot(...)` or `DrizzleModule.forRootAsync(...)`. Use `DrizzleDatabase<TDatabase>` when a provider only needs wrapper methods such as `current()`, `transaction(...)`, `requestTransaction(...)`, or `createPlatformStatusSnapshot()`. Use `DrizzleDatabaseFacade<TDatabase>` for repositories that directly call queries supported by both handles, such as `select().from(...)`. The facade retains the wrapper methods and forwards direct queries to the active transaction handle when one exists and to the root handle otherwise. It does not look on the root handle for a member missing from the active handle.
 
 `Transaction` is a standard TC39 method decorator for service-layer transaction boundaries. Its canonical form is `Transaction(accessor, nativeOptions?, boundary?)`. No-argument and options-only target discovery remains legacy single-target compatibility and should be migrated before introducing another database or ORM.
+
+### Migrating root-only calls
+
+TypeScript now rejects root-only calls such as libSQL's `facade.batch(...)`. Move them to a provider that injects the original root handle with `DRIZZLE_DATABASE`, as shown below. For a named registration, use the matching `getDrizzleDatabaseToken(name)`. Add this provider to a module that imports the unnamed libSQL registration; `./schema` supplies the `entries` table in that database.
+
+```ts
+import { Inject } from '@fluojs/core';
+import { DRIZZLE_DATABASE } from '@fluojs/drizzle';
+import type { drizzle } from 'drizzle-orm/libsql';
+import { entries } from './schema';
+
+@Inject(DRIZZLE_DATABASE)
+export class EntryBatchReader {
+  constructor(private readonly root: ReturnType<typeof drizzle>) {}
+
+  read() {
+    return this.root.batch([this.root.select().from(entries)]);
+  }
+}
+```
+
+Call this provider outside the ambient transaction boundary. The raw token does not select the active transaction handle, and calling it inside that boundary does not make it participate in the boundary's commit or rollback. If the work must be atomic, rewrite the batch using queries supported by both handles and run them through the facade within the same transaction.
 
 ### `DrizzleModule`
 

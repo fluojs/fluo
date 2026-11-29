@@ -839,12 +839,12 @@ export class DrizzleDatabase<
 }
 
 /**
- * Injection-facing Drizzle facade type that combines the Fluo wrapper methods with the registered database handle.
+ * Injection-facing Drizzle facade type with Fluo wrapper methods and members shared by both database handles.
  *
  * @remarks
- * `DrizzleModule` resolves `DrizzleDatabase` to a proxy that forwards unknown properties to `current()`. Use this type
- * in repositories that call Drizzle query methods directly, and use `DrizzleDatabase<TDatabase>` when only the wrapper
- * methods (`current()`, `transaction(...)`, `requestTransaction(...)`, and status snapshots) are needed.
+ * `DrizzleModule` resolves `DrizzleDatabase` to a proxy that forwards non-wrapper members to `current()`. Direct calls
+ * must be supported by both the root and transaction handles. For root-only operations, inject `DRIZZLE_DATABASE`
+ * and call them outside the ambient boundary; the raw handle does not participate in that boundary.
  *
  * @typeParam TDatabase Root Drizzle database handle registered in the module.
  * @typeParam TTransactionDatabase Transaction-scoped handle inferred from the native callback by default.
@@ -855,4 +855,4 @@ export type DrizzleDatabaseFacade<
   TTransactionDatabase = DefaultTransactionDatabase<TDatabase>,
   TTransactionOptions = DefaultTransactionOptions<TDatabase>,
 > = DrizzleDatabase<TDatabase, TTransactionDatabase, TTransactionOptions> &
-  Omit<TDatabase, keyof DrizzleDatabase<TDatabase, TTransactionDatabase, TTransactionOptions>>;
+  Omit<TDatabase | TTransactionDatabase, keyof DrizzleDatabase<TDatabase, TTransactionDatabase, TTransactionOptions>>;
