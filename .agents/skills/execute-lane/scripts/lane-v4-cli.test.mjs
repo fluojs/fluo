@@ -1906,11 +1906,19 @@ test('added issue: overlap-enabled plan-all -> external PR predictions use each 
   f.set('preflight', f.preflight());
   const headRefOid = f.git(f.root, 'rev-parse', 'HEAD');
   const connection = nodes => ({ totalCount: nodes.length, pageInfo: { hasNextPage: false }, nodes });
-  const observations = number => ({ data: { repository: { pullRequests: connection([{
-    number, headRefName: 'external', headRefOid, files: connection([{ path: 'docs/guide.md' }]),
-  }]) } } });
-  f.state.externalPrs = observations(101);
-  f.state.defaultRepo = { externalRepository: { nameWithOwner: 'other/fluo' }, externalPrs: observations(202) };
+  const observations = candidates => ({ data: { repository: { pullRequests: connection(candidates.map(
+    ([number, headRefName]) => ({ number, headRefName, headRefOid, files: connection([{ path: 'docs/guide.md' }]) }),
+  )) } } });
+  const open = { state: 'OPEN', headRefOid, statusCheckRollup: [] };
+  f.state.prs = { 'issue-43': { ...open, number: 303, url: 'https://github.com/fluojs/fluo/pull/303' } };
+  const original = { ...open, number: 302 };
+  f.state.externalPrs = observations([
+    [101, 'issue-42'], [302, 'external-original-number'], [102, 'issue-43'], [303, 'admitted-pr-branch'],
+  ]);
+  f.state.defaultRepo = { externalRepository: { nameWithOwner: 'other/fluo' }, prs: { 'issue-42': original },
+    externalPrs: observations([
+      [202, 'issue-43'], [303, 'external-admitted-number'], [203, 'issue-42'], [302, 'original-pr-branch'],
+    ]) };
   f.update();
   const issue = ['--lane', f.lanePath, '--issue', '43'];
   f.cli('add-issue', [...issue, '--reason', 'Check overlap in the admitted repository']);
@@ -1918,10 +1926,20 @@ test('added issue: overlap-enabled plan-all -> external PR predictions use each 
   const preflight = createPreflight({ ...f.preflight(), issue: 43, issue_sha256: obs.issueSha256 });
   f.cli('set-fact', [...issue, '--kind', 'preflight', '--value', JSON.stringify(preflight)]);
 
-  const rows = JSON.parse(f.cli('plan-all', ['--lane', f.lanePath]).stdout);
+  const matches = () => JSON.parse(f.cli('plan-all', ['--lane', f.lanePath]).stdout)
+    .map(row => [row.issue, row.externalOverlaps.prMatches.map(match => match.pr)]);
 
-  assert.deepEqual(rows.map(row => [row.issue, row.externalOverlaps.prMatches.map(match => match.pr)]),
-    [[42, [202]], [43, [101]]]);
+  assert.deepEqual(matches(), [[42, [202, 303]], [43, [101, 302]]]);
+
+  const sameRepository = observations([
+    [101, 'issue-42'], [102, 'issue-43'], [302, 'original-pr-branch'], [303, 'admitted-pr-branch'], [404, 'external'],
+  ]);
+  f.state.externalPrs = sameRepository;
+  f.state.defaultRepo.externalRepository = { nameWithOwner: 'FlUoJs/FLUO' };
+  f.state.defaultRepo.externalPrs = sameRepository;
+  f.update();
+
+  assert.deepEqual(matches(), [[42, [404]], [43, [404]]]);
 });
 
 test('added issue: closes without a PR before first plan -> added member still needs preflight', (t) => {

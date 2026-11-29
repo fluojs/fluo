@@ -56,12 +56,15 @@ ancestry, and current merge-base-to-head scope checks. Fresh issue and linked
 branch PR observations exclude only `done` issues; a merged issue with local
 branch/worktree cleanup remaining is active.
 
-Supplemental GitHub work is shared once per snapshot: at most one repository identity
-call, one batch of up to 100 OPEN PRs with up to 100 files each, and one batch
-for the first 50 sorted external issue candidates and their branch PR states.
-Successful repository identity is reused within the process; failed identity
-queries are retried on the next snapshot. PR files and external issue states are
-always observed afresh, never cached across snapshots. With no valid current
+Supplemental GitHub work is shared within each snapshot: resolve the default
+repository at most once and use one batch of up to 100 OPEN PRs with up to 100
+files each, and one batch for the first 50 sorted external issue candidates
+and their branch PR states, per default or pinned repository query.
+Exclude lane-owned branches and PR numbers only when that member's
+repository matches the query repository case-insensitively. Original members
+use the observed default repository; admitted members use their receipt.
+Repository identity, PR files and external issue states are observed afresh
+on subsequent snapshots. With no valid current
 prediction, supplemental GitHub calls cannot produce a comparison and are
 omitted; the observation remains `unobservable`. No external lane candidates
 means no issue batch. Supplementary reads and event recording run after the

@@ -323,8 +323,7 @@ const validateReadiness = (lane) => {
 // This boundary reads other ledgers without entering their observation, lock,
 // migration, readiness or save paths. Every failure stays supplementary.
 // Only repository identity is process-local; overlap data is never cached.
-const externalRepositories = new Map();
-const externalOverlapCandidates = (root, lanePath, lane, snapshots, repository) => {
+const externalOverlapCandidates = (root, lanePath, lane, snapshots, { repository, repositories }) => {
 	const candidates = { laneMatches: [], prMatches: [], unknowns: [] };
 	const unknown = (source, subject, code) => candidates.unknowns.push({ source, subject, code });
 	if (repository && !matchesRootRepository(root, repository)) {
@@ -423,15 +422,18 @@ const externalOverlapCandidates = (root, lanePath, lane, snapshots, repository) 
 			return null;
 		}
 	};
-	const identity = repository ? { nameWithOwner: repository } : externalRepositories.get(root) ??
-		query("repository", "current", ["repo", "view", "--json", "nameWithOwner"]);
-	if (typeof identity?.nameWithOwner !== "string" ||
-		! /^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/u.test(identity.nameWithOwner)) {
-		unknown("repository", "current", "identity-unavailable");
-		return candidates;
+	if (!repository || snapshots.some(row => !row.obs.repository)) {
+		if (!Object.hasOwn(repositories, "defaultRepository")) {
+			const name = query("repository", "current", ["repo", "view", "--json", "nameWithOwner"])?.nameWithOwner;
+			repositories.defaultRepository = typeof name === "string" &&
+				/^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/u.test(name) ? name : null;
+		}
+		if (!repositories.defaultRepository) unknown("repository", "current", "identity-unavailable");
 	}
-	if (!repository) externalRepositories.set(root, identity);
-	const [owner, name] = identity.nameWithOwner.split("/");
+	const queryRepository = repository ?? repositories.defaultRepository;
+	if (!queryRepository) return candidates;
+	const queryKey = queryRepository.toLowerCase();
+	const [owner, name] = queryRepository.split("/");
 	const graphql = (operation, fields) => {
 		const response = query("github", operation, ["api", ...(repository ? ["--hostname", "github.com"] : []), "graphql", "-f",
 			`query=query ${operation} { repository(owner:${JSON.stringify(owner)},name:${JSON.stringify(name)}) { ${fields} } }`]);
@@ -456,9 +458,10 @@ const externalOverlapCandidates = (root, lanePath, lane, snapshots, repository) 
 	};
 	const prs = graphql("ExternalOverlapPullRequests",
 		"pullRequests(first:100,states:OPEN,orderBy:{field:CREATED_AT,direction:ASC}) { totalCount pageInfo { hasNextPage } nodes { number headRefName headRefOid files(first:100) { totalCount pageInfo { hasNextPage } nodes { path } } } }");
-	const ownBranches = new Set(Object.values(lane.issues).map(entry => entry.branch));
-	const ownPrs = new Set(snapshots.filter(row => repository
-		? row.obs.repository === repository : !row.obs.repository).map(row => row.obs.pr?.number).filter(Boolean));
+	const ownRows = snapshots.filter(row =>
+		(row.obs.repository ?? repositories.defaultRepository)?.toLowerCase() === queryKey);
+	const ownBranches = new Set(ownRows.map(row => issueEntry(lane, row.issue).branch));
+	const ownPrs = new Set(ownRows.map(row => row.obs.pr?.number).filter(Boolean));
 	if (prs) for (const pr of connection(prs.pullRequests, "pr", "OPEN", 100)) {
 		if (!Number.isSafeInteger(pr?.number) || pr.number < 1 || !sha(pr.headRefOid) ||
 			typeof pr.headRefName !== "string") { unknown("pr", "OPEN", "invalid-pr"); continue; }
@@ -471,7 +474,7 @@ const externalOverlapCandidates = (root, lanePath, lane, snapshots, repository) 
 		candidates.prMatches.push({ pr: pr.number, head: pr.headRefOid, files });
 	}
 	const applicable = external.filter(candidate => !candidate.repository ||
-		candidate.repository.toLowerCase() === identity.nameWithOwner.toLowerCase());
+		candidate.repository.toLowerCase() === queryKey);
 	for (const { lane: other, entry } of applicable.slice(50)) unknown("issue", `${other.lane_id}:${entry.issue}`, "limit-exceeded");
 	const bounded = applicable.slice(0, 50);
 	if (!bounded.length) return candidates;
@@ -1417,10 +1420,12 @@ const main = async () => {
 		// readiness grants and must not delay a concurrent record writer.
 		if (fresh.preflight_overlap === 1 && ["plan", "plan-all", "watch"].includes(command)) {
 			const candidatesByRepository = new Map();
+			const repositories = {};
 			for (const row of coordinated) {
 				const repository = row.obs.repository;
 				if (!candidatesByRepository.has(repository)) {
-					candidatesByRepository.set(repository, externalOverlapCandidates(root, lanePath, fresh, coordinated, repository));
+					candidatesByRepository.set(repository,
+						externalOverlapCandidates(root, lanePath, fresh, coordinated, { repository, repositories }));
 				}
 				const valid = evaluatePreflight(row.obs.preflight, { ...row.obs, issue: row.issue }).valid;
 				row.obs.externalOverlaps = externalOverlapObservation(valid ? row.obs.preflight.predicted_files : null,
