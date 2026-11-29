@@ -15,7 +15,7 @@ import { collectIdentity } from '../../../../tooling/ci/verify-local.mjs';
 import { generatedHintDigest } from '../../../workflow-contracts/contracts.mjs';
 import { readyLedger } from '../../create-ledger/scripts/plan-contracts.mjs';
 import { createPreflight, evaluatePreflight } from '../../issue-preflight/scripts/contracts.mjs';
-import { readRetroEvents } from '../../retrospective-lane/scripts/retro.mjs';
+import { readRetroEvents, recordCiSnapshot } from '../../retrospective-lane/scripts/retro.mjs';
 import { summarizeIntegrationMeasurements } from './generated-integration.mjs';
 import { localCheckBinding } from './lane-v4.mjs';
 import { isConsumerVisibleFile } from './lane-v4-cli.mjs';
@@ -1841,6 +1841,60 @@ test('added issue: gh default differs from origin -> plan-all and retro-ci consu
   assert.ok(events.some(event => event.data.run?.id === 1431 && event.data.run.repository === 'fluojs/fluo'
     && event.data.complete === true && event.data.conclusion === 'success'));
   assert.ok(events.every(event => event.data.run?.id !== 9431));
+});
+
+test('#4398 terminal retrospective repository binding: foreign same-identity CI cannot satisfy collection or aggregation', (t) => {
+  const f = fixture(t);
+  const issue = ['--lane', f.lanePath, '--issue', '43'];
+  const lane = ['--lane', f.lanePath];
+  const plan = () => JSON.parse(f.cli('plan-all', [...lane, '--with-retro']).stdout);
+  const evidence = () => JSON.parse(f.cli('retro-evidence', lane).stdout);
+  prepareAddition(f, 43);
+  f.cli('add-issue', [...issue, '--reason', 'Collect definitive CI for the follow-up']);
+  const { obs } = JSON.parse(f.cli('plan', issue).stdout);
+  const preflight = createPreflight({ ...f.preflight(), issue: 43, issue_sha256: obs.issueSha256 });
+  f.cli('set-fact', [...issue, '--kind', 'preflight', '--value', JSON.stringify(preflight)]);
+  const head = f.git(f.root, 'rev-parse', 'HEAD');
+  const run = { id: 1431, run_attempt: 1, head_sha: head, path: '.github/workflows/ci.yml',
+    status: 'completed', conclusion: 'failure', created_at: '2026-10-13T01:00:00Z',
+    run_started_at: '2026-10-13T01:00:10Z' };
+  const job = { id: 501, run_id: run.id, run_attempt: run.run_attempt, name: 'Admitted verify',
+    status: 'completed', conclusion: 'failure', started_at: '2026-10-13T01:00:15Z',
+    completed_at: '2026-10-13T01:01:00Z' };
+  f.state.issue.state = 'CLOSED';
+  f.state.issues['43'].state = 'CLOSED';
+  f.state.prs = { 'issue-43': { number: 143, url: 'https://github.com/fluojs/fluo/pull/143',
+    state: 'MERGED', headRefOid: head, mergeCommit: { oid: head }, statusCheckRollup: [] } };
+  f.state.actionsPages = [{ total_count: 1, workflow_runs: [run] }];
+  f.state.jobs = [job];
+  f.update();
+  const foreign = recordCiSnapshot(f.root, 'fixture', 43, run, [{
+    ...job, name: 'Foreign verify', completed_at: '2026-10-13T01:03:00Z',
+  }], 'other/fluo');
+
+  const before = plan();
+  const uncollected = evidence();
+
+  assert.deepEqual(before.issues.map(({ issue, decision }) => [issue, decision.action]), [[42, 'done'], [43, 'done']]);
+  assert.deepEqual(before.retrospective, { action: 'collect-ci', kind: 'input-preparation', issues: [43],
+    requirements: [{ issue: 43, pr: 143, head, reason: 'missing-final-ci-collection' }] });
+  assert.deepEqual(uncollected.request, before.retrospective);
+  assert.deepEqual(new Set(uncollected.events.map(event => event.eventId)), new Set(foreign.map(event => event.eventId)));
+  assert.deepEqual(uncollected.ciFailurePatterns, []);
+  assert.deepEqual(uncollected.ciTimings, []);
+
+  f.cli('retro-ci', issue);
+  const after = plan();
+  const collected = evidence();
+
+  assert.equal(after.retrospective.action, 'retro');
+  assert.equal(collected.request.subjectKey, after.retrospective.subjectKey);
+  const own = collected.events.filter(event => event.data.run?.repository === 'fluojs/fluo');
+  assert.equal(own.length, 2);
+  assert.deepEqual(collected.ciFailurePatterns, [{ job: 'Admitted verify', failures: 1, cancellations: 0,
+    eventIds: [own.find(event => event.data.job).eventId] }]);
+  assert.deepEqual(collected.ciTimings.map(timing => [timing.run.repository, timing.elapsedMs, timing.eventIds]),
+    [['fluojs/fluo', 60_000, [own.find(event => event.data.complete).eventId]]]);
 });
 
 test('added issue: overlap-enabled plan-all -> external PR predictions use each issue repository', (t) => {
