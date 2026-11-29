@@ -63,8 +63,10 @@ and their branch PR states, per default or pinned repository query.
 Exclude lane-owned branches and PR numbers only when that member's
 repository matches the query repository case-insensitively. Original members
 use the observed default repository; admitted members use their receipt.
-Repository identity, PR files and external issue states are observed afresh
-on subsequent snapshots. With no valid current
+Lanes containing only original members reuse a successful default repository
+lookup for the life of the process; failed lookups are retried on the next
+snapshot. Mixed lanes resolve the default afresh per snapshot. PR files and
+external issue states are always observed afresh. With no valid current
 prediction, supplemental GitHub calls cannot produce a comparison and are
 omitted; the observation remains `unobservable`. No external lane candidates
 means no issue batch. Supplementary reads and event recording run after the

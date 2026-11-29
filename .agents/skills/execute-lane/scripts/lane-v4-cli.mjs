@@ -1380,6 +1380,7 @@ const main = async () => {
 
 	// Watch runs for a long time: re-load the lane file every tick so
 	// facts/approvals recorded by concurrent operator commands are seen.
+	let originalLaneDefaultRepository;
 	const snapshotAll = (withObservations = false, previous = null) => {
 		const unlock = lane.preflight_overlap === 1 ? lockLane(lanePath) : null;
 		let fresh;
@@ -1420,7 +1421,9 @@ const main = async () => {
 		// readiness grants and must not delay a concurrent record writer.
 		if (fresh.preflight_overlap === 1 && ["plan", "plan-all", "watch"].includes(command)) {
 			const candidatesByRepository = new Map();
-			const repositories = {};
+			const allOriginal = coordinated.every(row => !row.obs.repository);
+			const repositories = allOriginal && originalLaneDefaultRepository
+				? { defaultRepository: originalLaneDefaultRepository } : {};
 			for (const row of coordinated) {
 				const repository = row.obs.repository;
 				if (!candidatesByRepository.has(repository)) {
@@ -1431,6 +1434,7 @@ const main = async () => {
 				row.obs.externalOverlaps = externalOverlapObservation(valid ? row.obs.preflight.predicted_files : null,
 					candidatesByRepository.get(repository));
 			}
+			if (allOriginal && repositories.defaultRepository) originalLaneDefaultRepository = repositories.defaultRepository;
 		}
 		if ((fresh.preflight_overlap === 1 || fresh.predicted_conflicts?.some((hint) => hint.generated)) &&
 			["plan", "plan-all", "watch"].includes(command)) {
