@@ -443,14 +443,7 @@ type SnapshotInputs = NormalizedLoadOptions & {
   readonly captureBytes?: (Buffer | undefined)[];
 };
 
-/**
- * Merges and validates a detached configuration snapshot.
- *
- * @internal
- * @param options Normalized sources, optionally reusing or capturing the reads for a watch baseline.
- * @returns The validated configuration dictionary.
- */
-export function resolveConfigSnapshot(options: SnapshotInputs): ConfigDictionary {
+function buildMergedConfig(options: SnapshotInputs): ConfigDictionary {
   const layers: ConfigDictionary[] = [];
   for (const input of options.contents ?? readEnvFiles(options.envFiles)) {
     if ('error' in input) {
@@ -461,12 +454,23 @@ export function resolveConfigSnapshot(options: SnapshotInputs): ConfigDictionary
       layers.push(parseEnvContent(input.bytes.toString('utf8'), options.safeProcessEnv, options.parse));
     }
   }
-  return validateConfig(options, mergeConfigSources(
+  return mergeConfigSources(
     options.defaults,
     ...layers,
     options.safeProcessEnv,
     options.runtimeOverrides,
-  ));
+  );
+}
+
+/**
+ * Merges and validates a detached configuration snapshot.
+ *
+ * @internal
+ * @param options Normalized sources, optionally reusing or capturing the reads for a watch baseline.
+ * @returns The validated configuration dictionary.
+ */
+export function resolveConfigSnapshot(options: SnapshotInputs): ConfigDictionary {
+  return validateConfig(options, buildMergedConfig(options));
 }
 
 function createSubscription<T>(listeners: Set<T>, listener: T): ConfigReloadSubscription {
