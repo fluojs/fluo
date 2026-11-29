@@ -1130,9 +1130,10 @@ function biomeFixFixture(t, { previousClean = false, correctedDirty = false, mix
 }
 
 test('#4345 real Biome: previous rule error and clean corrected file -> shared exact-head proof', (t) => {
-  const { input, previous, head } = biomeFixFixture(t);
+  const { input, root, previous, head } = biomeFixFixture(t);
   const prepared = prepareReviewInput(input);
   const proof = prepared.common.fix_back_biome;
+  const correction = execFileSync('git', ['diff', '--binary', '--full-index', '--no-renames', previous, head], { cwd: root });
 
   assert.equal(proof.red.head_sha, previous);
   assert.equal(proof.green.head_sha, head);
@@ -1141,6 +1142,10 @@ test('#4345 real Biome: previous rule error and clean corrected file -> shared e
   assert.equal(proof.green.exit_code, 0);
   assert.equal(JSON.parse(proof.red.stdout).diagnostics[0].category, input.fix_back_biome.failure.rule);
   assert.deepEqual(JSON.parse(proof.green.stdout).diagnostics, []);
+  assert.deepEqual(proof.correction, {
+    patch: correction.toString('utf8'), bytes: correction.length, sha256: hash(correction),
+  });
+  assert.notEqual(proof.correction.sha256, prepared.common.diff.sha256);
   for (const { input: review } of prepared.reviewers) assert.deepEqual(review.fix_back_biome, proof);
 });
 

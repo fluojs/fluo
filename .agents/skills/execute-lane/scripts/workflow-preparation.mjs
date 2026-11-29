@@ -856,6 +856,10 @@ function authenticateBiomeFixBack(input, root, checkout, previousTree, tree, req
   const delta = git(root, '--no-replace-objects', 'diff', '--name-status', '--no-renames', '-z', previous, head);
   requireInput(delta.equals(Buffer.from(`M\0${failure.file}\0`)) && input.changed_paths.includes(failure.file),
     'Biome fix-back: expected exactly one modified authored test file');
+  const patch = git(root, '--no-replace-objects', 'diff', '--binary', '--full-index', '--no-renames', previous, head);
+  const patchText = patch.toString('utf8');
+  requireInput(patch.length > 0 && Buffer.from(patchText).equals(patch),
+    'Biome fix-back: expected a complete UTF-8 correction patch');
   const binding = (worktree, commitSha, treeSha) => {
     requireInput(realpathSync(resolve(root, text(root, 'rev-parse', '--git-common-dir')))
       === realpathSync(resolve(worktree, text(worktree, 'rev-parse', '--git-common-dir')))
@@ -889,6 +893,7 @@ function authenticateBiomeFixBack(input, root, checkout, previousTree, tree, req
     && isDeepStrictEqual(runner, biomeRunner()), 'Biome fix-back: checkout or runner changed during capture');
   return { version: 1, kind: 'biome-lint', issue: input.issue, contract_sha256: input.contract.sha256,
     failure, runner, command: ['biome', ...args].join(' '), argv: [runner.executable, ...args],
+    correction: { patch: patchText, bytes: patch.length, sha256: sha256(patch) },
     red: { ...red, ...redRun }, green: { ...green, ...greenRun } };
 }
 
@@ -1208,6 +1213,14 @@ export function prepareReviewInput(input) {
     requireInput(isDeepStrictEqual(readReport(suppliedIndex, 'readable index'), readableIndex),
       'readable index: rebound or stale source metadata');
   }
+  let biome;
+  if (hasBiome) {
+    try { biome = authenticateBiomeFixBack(input, root, checkout, previousTree, tree, biomeRequest); }
+    catch (error) {
+      if (error instanceof WorkflowPreparationError) throw error;
+      throw new WorkflowPreparationError(`Biome fix-back: ${error.message}`);
+    }
+  }
   for (const { reference, label } of authenticated) readPreparationArtifact(input.artifact_root, reference, label);
   if (red) {
     requireInput(observedCommands.has(red.command), 'RED receipt: no matching passing focused command');
@@ -1232,14 +1245,6 @@ export function prepareReviewInput(input) {
       previousReview: retention.previous_review, previousAcceptedAt: retention.previous_accepted_at,
       headSha: input.head_sha, baseHeadSha: baseHead, policy: input.policy, worktree: checkout,
     })), 'review preparation: retention changed during preparation');
-  }
-  let biome;
-  if (hasBiome) {
-    try { biome = authenticateBiomeFixBack(input, root, checkout, previousTree, tree, biomeRequest); }
-    catch (error) {
-      if (error instanceof WorkflowPreparationError) throw error;
-      throw new WorkflowPreparationError(`Biome fix-back: ${error.message}`);
-    }
   }
   const common = { version: 1, stage: 'review', issue: input.issue, checkout,
     head_sha: input.head_sha, tree_sha: tree, contract: input.contract,

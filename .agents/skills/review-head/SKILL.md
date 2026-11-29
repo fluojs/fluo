@@ -246,8 +246,9 @@ For a single test-file Biome lint-only fix-back, review preparation receives
 of the assertion RED reference and runs the same fixed native Biome command
 against both clean committed trees. Every axis receives the identical
 `common.fix_back_biome` producer output including rule, file, runner digest,
-both heads and trees, configuration digest, exit status, and streams. Inspect
-the complete previous-to-current delta for lint-only scope. A passing
+both heads and trees, configuration digest, exit status, streams, and the
+complete previous-to-current Git patch with its digest. Inspect that correction
+separately from the full authored diff for lint-only scope. A passing
 exact-head `pnpm lint` receipt and all other required checks still apply.
 
 For a Changeset-only fix-back, leave `fix_back_red` absent. Review preparation
