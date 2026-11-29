@@ -171,6 +171,69 @@ describe('@fluojs/i18n root public surface', () => {
     expect(service.translate('common.action.save', { locale: 'en' })).toBe('Save');
   });
 
+  const dottedKeyCollisions: readonly { readonly en: I18nMessageCatalogs['en']; readonly expected: string }[] = [
+    { en: { 'common.action.save': 'Root', common: { action: { save: 'Path' }, 'action.save': 'Literal' } }, expected: 'Root' },
+    { en: { common: { action: { save: 'Path' }, 'action.save': 'Literal' } }, expected: 'Path' },
+    { en: { common: { 'action.save': 'Literal' } }, expected: 'Literal' },
+    { en: { common: { 'action.save': '' } }, expected: '' },
+  ];
+  it.each(dottedKeyCollisions)(
+    'resolves both key forms to $expected with root and nested path precedence',
+    ({ en, expected }) => {
+      const service = I18nService.create({ catalogs: { en }, defaultLocale: 'en' });
+
+      expect(service.translate('common.action.save', { locale: 'en', defaultValue: 'Missing' })).toBe(expected);
+      expect(service.translate('action.save', { locale: 'en', namespace: 'common', defaultValue: 'Missing' })).toBe(expected);
+    },
+  );
+
+  it('finds deeper dotted leaves under a slash namespace but does not return objects or inherited properties', () => {
+    const service = I18nService.create({
+      catalogs: {
+        en: { 'admin/common': { editor: { 'action.save': 'Save {{ name }}', 'action.group': { title: 'Group' } } } },
+      },
+      defaultLocale: 'en',
+    });
+    const options = { locale: 'en', namespace: 'admin/common' };
+
+    expect(service.translate('editor.action.save', { ...options, values: { name: 'Mina' }, defaultValue: 'Missing' })).toBe('Save Mina');
+    expectI18nCode(() => service.translate('editor.action.group', options), 'I18N_MISSING_MESSAGE');
+    expectI18nCode(() => service.translate('editor.__proto__.action.save', options), 'I18N_MISSING_MESSAGE');
+  });
+
+  it('exhausts legacy lookup across locales before trying nested dotted literals in the same locale order', () => {
+    const service = I18nService.create({
+      catalogs: {
+        ko: {
+          'common.action.update': { label: 'Object' },
+          common: {
+            action: { update: 'Shadowed path' },
+            'action.save': 'Requested literal',
+            'action.update': 'Requested literal',
+            'action.reset': 'Requested literal',
+            'action.print': 'Requested literal',
+          },
+        },
+        fr: {
+          common: {
+            action: { save: 'Configured', update: 'Configured' },
+            'action.cancel': 'Configured literal',
+            'action.print': 'Configured literal',
+          },
+        },
+        en: { common: { action: { save: 'Default', update: 'Default', reset: 'Default' }, 'action.cancel': 'Default literal' } },
+      },
+      defaultLocale: 'en',
+      fallbackLocales: { ko: ['fr'] },
+    });
+
+    expect(service.translate('common.action.save', { locale: 'ko' })).toBe('Configured');
+    expect(service.translate('common.action.update', { locale: 'ko' })).toBe('Configured');
+    expect(service.translate('common.action.reset', { locale: 'ko' })).toBe('Default');
+    expect(service.translate('common.action.print', { locale: 'ko', defaultValue: 'Missing' })).toBe('Requested literal');
+    expect(service.translate('common.action.cancel', { locale: 'ko', defaultValue: 'Missing' })).toBe('Configured literal');
+  });
+
   it('uses deterministic fallback order before default values and missing-message hooks', () => {
     const service = I18nService.create({
       catalogs: {

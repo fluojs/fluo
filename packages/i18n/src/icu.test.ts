@@ -137,6 +137,22 @@ describe('@fluojs/i18n/icu MessageFormat subpath', () => {
     expect(service.translate('ordinal', { locale: 'ko', values: { count: 1 } })).toBe('1st result');
   });
 
+  it('uses the supplying locale for both legacy and nested dotted fallback messages', () => {
+    const ordinal = '{count, selectordinal, one {#st result} other {#th result}}';
+    const service = IcuI18nService.create({
+      catalogs: {
+        en: { common: { legacy: { ordinal }, 'literal.ordinal': ordinal } },
+        ko: { common: { 'legacy.ordinal': 'Requested literal' } },
+      },
+      defaultLocale: 'en',
+      fallbackLocales: { ko: ['en'] },
+    });
+    const options = { locale: 'ko', namespace: 'common', values: { count: 1 }, defaultValue: 'Missing' };
+
+    expect(service.translate('legacy.ordinal', options)).toBe('1st result');
+    expect(service.translate('literal.ordinal', options)).toBe('1st result');
+  });
+
   it('wraps invalid ICU patterns and missing ICU values with stable i18n errors', () => {
     const service = IcuI18nService.create({
       catalogs: {

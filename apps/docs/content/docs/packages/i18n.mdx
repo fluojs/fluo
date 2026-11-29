@@ -123,19 +123,17 @@ The loader reads `${rootDir}/${locale}/${namespace}.json` - `locales/ko/common.j
 
 ## How translation works, step by step
 
-`i18n.translate(key, options)` is synchronous and resolves in this exact order:
+`i18n.translate(key, options)` is synchronous. It requires `options.locale` and throws `I18N_INVALID_OPTIONS` for an empty locale or one outside the configured `supportedLocales`. The service builds a frozen, deduplicated chain from the requested locale, then `fallbackLocales` (a global array or a per-locale map such as `{ ko: ['en'] }`), then `defaultLocale` if not already present.
 
-1. **The requested locale** (`options.locale`, required). If `supportedLocales` is configured, the locale must be on the list; an unsupported or empty locale fails immediately with `I18nError` code `I18N_INVALID_OPTIONS` rather than silently falling back.
-2. **The fallback chain** for that locale, from `fallbackLocales` - either a global array or a per-locale map like `{ ko: ['en'] }`.
-3. **`defaultLocale`**.
-4. **`options.defaultValue`** - a caller-provided fallback string, interpolated with the same values.
-5. **`missingMessage`** - the configured hook, receiving `{ locale, key, attemptedLocales, values }` and returning a string (or `undefined` to give up).
+1. **Existing lookup across the chain**: In each locale, try the full key at the catalog root first. If the root does not have that key, try the nested path split on dots. A non-string full key at the root is a miss for that locale in this pass.
+2. **Nested dotted literals**: Only when the entire first pass misses, retry in the same locale order. Follow nested path segments and look for the remaining dotted suffix as a single key below the root. A first-pass result in a fallback locale still wins over a new dotted literal in the requested locale.
+3. **`options.defaultValue`**, then **`missingMessage`**: If both catalog passes miss, use the caller's fallback string or call the configured hook with `{ locale, key, attemptedLocales, values }`. Both strings are interpolated with the supplied values.
 
-If all five fail, `translate` throws `I18nError` with code `I18N_MISSING_MESSAGE`. The chain is computed per call as a frozen locale list, deduplicated, with the default locale always last.
+If nothing resolves, `translate` throws `I18nError` with code `I18N_MISSING_MESSAGE`.
 
 Key resolution details:
 
-- **Namespaces prefix the key**: `translate('title', { namespace: 'common' })` looks up `common.title`. Nested catalogs nest keys: `{ app: { title: ... } }` is `app.title`. These are the same fully qualified keys the [typegen subpath](#catalog-type-generation) emits.
+- **Namespaces prefix the key**: `translate('title', { namespace: 'common' })` looks up `common.title`. With `{ common: { 'action.save': 'Save' } }`, use `common.action.save` or `action.save` with `namespace: 'common'`. These are the same fully qualified and namespace-relative keys the [typegen subpath](#catalog-type-generation) emits. Only own string properties count as matches, including empty strings.
 - **Interpolation** replaces `{{ name }}` placeholders from `values` (a plain object of primitives; anything else is rejected with `I18N_INVALID_OPTIONS`). A missing value leaves the placeholder untouched; `undefined`/`null` values render as empty strings.
 - **Catalogs are detached snapshots.** Options and catalogs are captured immutably at creation; mutating the objects you passed in afterwards changes nothing. The service holds no other state, so one instance is safely shared app-wide.
 

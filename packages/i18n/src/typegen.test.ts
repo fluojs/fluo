@@ -6,6 +6,7 @@ import ts from 'typescript';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { I18nError } from './errors.js';
+import { I18nService } from './index.js';
 import {
   generateI18nCatalogTypes,
   generateI18nCatalogTypesFromDirectory,
@@ -96,6 +97,18 @@ describe('@fluojs/i18n/typegen', () => {
 
     // Then: the valid own key appears in the generated union.
     expect(output).toContain('export type I18nCatalogKey = "__proto__";');
+  });
+
+  it('generates both key forms accepted by translation for the same namespaced dotted leaf', () => {
+    const messages = { 'action.save': 'Save' };
+    const service = I18nService.create({ catalogs: { en: { common: messages } }, defaultLocale: 'en' });
+
+    const output = generateI18nCatalogTypes([{ locale: 'en', namespace: 'common', messages }]);
+
+    expect(output).toContain('export type I18nCatalogKey = "common.action.save";');
+    expect(output).toContain('readonly "common": "action.save";');
+    expect(service.translate('common.action.save', { locale: 'en', defaultValue: 'Missing' })).toBe('Save');
+    expect(service.translate('action.save', { locale: 'en', namespace: 'common', defaultValue: 'Missing' })).toBe('Save');
   });
 
   it('rejects cyclic in-memory catalogs with the stable invalid catalog code', () => {

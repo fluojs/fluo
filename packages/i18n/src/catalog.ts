@@ -89,3 +89,48 @@ export function resolveCatalogMessage(tree: I18nMessageTree | undefined, key: st
 
   return typeof current === 'string' ? current : undefined;
 }
+
+/**
+ * Resolves an own dotted string key below the catalog root, following ordinary path segments to each candidate node.
+ *
+ * @param tree Locale-scoped catalog tree to inspect.
+ * @param key Fully qualified key whose remaining suffix may be a literal leaf.
+ * @returns The first matching nested literal string, or `undefined` if none matches.
+ * @internal
+ */
+export function resolveNestedDottedCatalogMessage(tree: I18nMessageTree | undefined, key: string): string | undefined {
+  let current: unknown = tree;
+  let start = 0;
+  let dot = key.indexOf('.');
+
+  while (dot !== -1) {
+    const nextDot = key.indexOf('.', dot + 1);
+    if (nextDot === -1) {
+      break;
+    }
+
+    const segment = key.slice(start, dot);
+    if (!isPlainObject(current) || !Object.hasOwn(current, segment)) {
+      break;
+    }
+
+    const child = current[segment];
+    if (!isPlainObject(child)) {
+      break;
+    }
+
+    const suffix = key.slice(dot + 1);
+    if (Object.hasOwn(child, suffix)) {
+      const message = child[suffix];
+      if (typeof message === 'string') {
+        return message;
+      }
+    }
+
+    current = child;
+    start = dot + 1;
+    dot = nextDot;
+  }
+
+  return undefined;
+}
