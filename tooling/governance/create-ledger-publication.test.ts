@@ -6,8 +6,6 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const root = process.cwd();
-const realOmoDirectory = resolve(root, execFileSync('git', ['rev-parse', '--git-common-dir'],
-  { cwd: root, encoding: 'utf8' }).trim(), '..', '.omo');
 const skill = resolve(root, '.agents/skills/create-ledger/scripts');
 const { approvalBinding } = await import(resolve(skill, 'approval-contracts.mjs'));
 const { assertLaneSourceBinding } = await import(resolve(root, '.agents/workflow-contracts/contracts.mjs'));
@@ -30,9 +28,7 @@ const snapshot = (path: string): unknown => existsSync(path)
         : entry.isDirectory() ? snapshot(resolve(path, entry.name)) : readFileSync(resolve(path, entry.name), 'utf8'),
     ]))
   : null;
-const laneStorageSnapshot = () => ['ledgers', 'lanes', 'lanes-v4'].map(
-  (directory) => snapshot(resolve(realOmoDirectory, directory)),
-);
+const callerCheckout = (temp: string) => resolve(temp, 'caller');
 const sandbox = () => {
   const temp = mkdtempSync(resolve(tmpdir(), 'fluo-4096-publish-'));
   const value = fixture();
@@ -46,11 +42,18 @@ const sandbox = () => {
   return { temp, value, input };
 };
 const run = (temp: string, input: unknown, fixtureOnly = false) => {
+  const cwd = callerCheckout(temp);
+  if (!existsSync(cwd)) {
+    mkdirSync(cwd);
+    execFileSync('git', ['init', '--quiet'], { cwd });
+  }
   const path = resolve(temp, fixtureOnly ? 'fixture.json' : 'input.json');
   writeFileSync(path, JSON.stringify(input));
-  return JSON.parse(execFileSync(process.execPath, fixtureOnly
+  const stdout = execFileSync(process.execPath, fixtureOnly
     ? [resolve(skill, 'fixtures/run-scenario.mjs'), '--fixture-only', '--scenario', path, '--out', temp]
-    : [resolve(skill, 'publish.mjs'), '--input', path, '--root', temp], { encoding: 'utf8' }));
+    : [resolve(skill, 'publish.mjs'), '--input', path, '--root', temp], { cwd, encoding: 'utf8' });
+  expect(existsSync(resolve(cwd, '.omo'))).toBe(false);
+  return JSON.parse(stdout);
 };
 
 describe('create-ledger real publication boundary', () => {
@@ -80,7 +83,6 @@ describe('create-ledger real publication boundary', () => {
   it('publish CLI and fixture CLI: same trusted input -> identical ledgers, receipts and v4 imports', () => {
     const production = sandbox();
     const fixtureRun = sandbox();
-    const realBefore = laneStorageSnapshot();
     try {
       expect(run(production.temp, production.input)).toEqual({ status: 'ready',
         ledger: '.omo/ledgers/lane-4101-4103-runtime.json' });
@@ -95,7 +97,8 @@ describe('create-ledger real publication boundary', () => {
         expect(() => assertLaneSourceBinding(ledger, value.artifacts[value.intake.artifact_path])).not.toThrow();
         expect(() => validateLedger(path, ledger)).not.toThrow();
         execFileSync(process.execPath, [resolve(root, '.agents/skills/execute-lane/scripts/lane-v4-cli.mjs'),
-          'init', '--root', temp, '--from-lane-v2', path], { encoding: 'utf8' });
+          'init', '--root', temp, '--from-lane-v2', path], { cwd: callerCheckout(temp), encoding: 'utf8' });
+        expect(existsSync(resolve(callerCheckout(temp), '.omo'))).toBe(false);
       }
       const execution = (temp: string) => {
         const ledger = JSON.parse(readFileSync(resolve(temp, '.omo/lanes/lane-4101-4103-runtime.json'), 'utf8'));
@@ -103,7 +106,6 @@ describe('create-ledger real publication boundary', () => {
         return ledger;
       };
       expect(execution(production.temp)).toEqual(execution(fixtureRun.temp));
-      expect(laneStorageSnapshot()).toEqual(realBefore);
     } finally {
       for (const { temp } of [production, fixtureRun]) rmSync(temp, { recursive: true, force: true });
     }
@@ -119,7 +121,6 @@ describe('create-ledger real publication boundary', () => {
   ]) {
     it(`publish CLI: ${mode} -> rejects and preserves existing files`, () => {
       const { temp, value, input } = sandbox();
-      const realBefore = laneStorageSnapshot();
       try {
         if (mode === 'approval') input.approvals[0].approved = false;
         if (mode === 'substitution') {
@@ -165,7 +166,6 @@ describe('create-ledger real publication boundary', () => {
         if (mode === 'receipt-replay') {
           expect(readdirSync(resolve(temp, '.omo/approvals'))).toEqual([`${input.approvals[1].approval_id}.json`]);
         }
-        expect(laneStorageSnapshot()).toEqual(realBefore);
       } finally {
         rmSync(temp, { recursive: true, force: true });
       }

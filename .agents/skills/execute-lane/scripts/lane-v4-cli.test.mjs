@@ -1541,22 +1541,27 @@ test('init: existing manual or imported lane -> reject and preserve all bytes', 
   }
 });
 
-test('init: old plan occupies the execution path -> initializes separately without rewriting the plan', (t) => {
-  const f = fixture(t);
-  const ledger = '.omo/lanes/old-plan.json';
-  const planBytes = JSON.stringify({ version: 2, lane_id: 'old-plan', confirmed_issues: [42] });
-  writeFileSync(join(f.root, ledger), planBytes);
+for (const source of ['direct path', 'symlinked checkout path']) {
+  test(`init: old plan via ${source} -> initializes separately without rewriting the plan`, (t) => {
+    const f = fixture(t);
+    const ledger = '.omo/lanes/old-plan.json';
+    const planBytes = JSON.stringify({ version: 2, lane_id: 'old-plan', confirmed_issues: [42] });
+    writeFileSync(join(f.root, ledger), planBytes);
+    const alias = join(f.root, 'checkout-alias');
+    if (source === 'symlinked checkout path') symlinkSync(f.root, alias, 'dir');
+    const input = source === 'direct path' ? ledger : join(alias, ledger);
 
-  const result = f.cli('init', ['--from-lane-v2', ledger]);
+    const result = f.cli('init', ['--from-lane-v2', input]);
 
-  const legacyPath = join(f.root, '.omo/lanes-v4/old-plan.json');
-  assert.equal(result.stdout.trim(), legacyPath);
-  const state = JSON.parse(readFileSync(legacyPath, 'utf8'));
-  assert.deepEqual(state.source_ledger, {
-    path: ledger, sha256: createHash('sha256').update(planBytes).digest('hex'),
+    const legacyPath = join(f.root, '.omo/lanes-v4/old-plan.json');
+    assert.equal(result.stdout.trim(), legacyPath);
+    const state = JSON.parse(readFileSync(legacyPath, 'utf8'));
+    assert.deepEqual(state.source_ledger, {
+      path: input, sha256: createHash('sha256').update(planBytes).digest('hex'),
+    });
+    assert.equal(readFileSync(join(f.root, ledger), 'utf8'), planBytes);
   });
-  assert.equal(readFileSync(join(f.root, ledger), 'utf8'), planBytes);
-});
+}
 
 test('init: existing legacy execution state -> refuses duplicate and supports writes in place', (t) => {
   const f = fixture(t);

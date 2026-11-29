@@ -1,4 +1,4 @@
-import { lstatSync, mkdirSync } from 'node:fs';
+import { lstatSync, mkdirSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
   executionLaneDirectory,
@@ -14,6 +14,15 @@ const ensureDirectory = (path) => {
   }
 };
 
+const sameFile = (source, target) => {
+  const destination = statSync(target, { bigint: true, throwIfNoEntry: false });
+  if (destination === undefined) {
+    return false;
+  }
+  const input = statSync(source, { bigint: true });
+  return input.dev === destination.dev && input.ino === destination.ino;
+};
+
 export const initialLanePath = (root, laneId, sourcePath) => {
   const filename = `${laneId}.json`;
   const currentDirectory = resolve(root, executionLaneDirectory);
@@ -25,7 +34,7 @@ export const initialLanePath = (root, laneId, sourcePath) => {
     throw new TypeError(`Lane already exists; resume with --lane ${legacy}`);
   }
   // A validated old planning ledger can occupy the new execution filename.
-  if (sourcePath !== null && resolve(root, sourcePath) === current) {
+  if (sourcePath !== null && sameFile(resolve(root, sourcePath), current)) {
     ensureDirectory(legacyDirectory);
     return legacy;
   }
