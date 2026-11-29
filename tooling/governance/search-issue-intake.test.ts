@@ -150,13 +150,24 @@ describe('$search-issue target intake', () => {
 });
 
 describe('$search-issue purpose intake', () => {
-  it('renders every purpose with a user-facing description', () => {
+  it('renders all selectable purposes with their numbers, names, and ordered reviewer routes', () => {
+    const labels: Readonly<Record<string, string>> = domain.intake.purpose_labels;
+    const expected = Object.entries(domain.purposes).map(([slug, reviewers], index) => ({
+      slug,
+      number: String(index + 1),
+      label: labels[slug],
+      reviewers,
+    }));
+
     const catalog = runIntake('purposes');
 
-    expect(catalog).toContain('| 감사 목적 | 살펴보는 내용 |');
-    expect(catalog).toContain('| bug-finding |');
-    expect(catalog).toContain('| contract-api |');
-    expect(catalog).toContain('| release-impact |');
-    expect(catalog).toContain('| comprehensive |');
+    const rows = catalog.split('\n').slice(2).map((line) => {
+      const cells = line.split('|').map((cell) => cell.trim());
+      expect(cells).toHaveLength(5);
+      const [, slug, details, route] = cells;
+      const [, number, label] = details.match(/^(\d+)\. (.+?) — \S/u) ?? [];
+      return { slug, number, label, reviewers: route.split(', ') };
+    });
+    expect(rows).toEqual(expected);
   });
 });

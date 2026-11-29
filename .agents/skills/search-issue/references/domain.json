@@ -57,16 +57,16 @@
       "comprehensive": "종합 감사"
     },
     "purpose_descriptions": {
-      "bug-finding": "재현 가능한 correctness 결함과 edge case를 찾습니다.",
-      "refactoring": "복잡도, 책임 경계, 유지보수성 문제를 찾습니다.",
-      "feature-addition": "추가할 기능의 근거, 범위, 선행 조건을 조사합니다.",
-      "contract-api": "public API, type, runtime contract 불일치를 찾습니다.",
-      "architecture-boundary": "package 책임과 dependency boundary를 감사합니다.",
-      "tests-edge": "누락된 실패 경로, 비결정성, 회귀 방어를 찾습니다.",
-      "docs-book-sync": "README, API docs, book과 실제 동작의 차이를 찾습니다.",
-      "release-impact": "changeset, 호환성, 배포 준비 상태를 감사합니다.",
-      "nestjs-migration-gap": "NestJS migration과 parity 차이를 찾습니다.",
-      "comprehensive": "contract, architecture, correctness를 함께 감사합니다."
+      "bug-finding": "잘못된 동작의 원인을 찾을 때 선택합니다. 코드 구조와 실패 경로를 따라가고, 문제를 재현할 수 있는 테스트를 확인합니다.",
+      "refactoring": "기존 공개 계약을 유지하면서 복잡한 코드를 정리할 때 선택합니다. 초기화 책임이 흩어진 곳, 중복 로직, 불필요한 결합을 찾습니다.",
+      "feature-addition": "아직 해결되지 않은 사용자 문제에 새 기능이 필요한지 판단할 때 선택합니다. 근거, 기능 범위와 선행 조건을 연구하며 구현하지 않습니다.",
+      "contract-api": "공개 API가 약속대로 동작하는지 확인할 때 선택합니다. 실제 공개 타입, 기본값, 오류, 호출 순서를 계약과 대조합니다.",
+      "architecture-boundary": "계층이나 패키지의 경계가 어긋났는지 확인할 때 선택합니다. 계층별 책임, 의존 방향, 자원의 생성·해제 책임을 살핍니다.",
+      "tests-edge": "테스트가 회귀나 경계 상황을 놓치는지 확인할 때 선택합니다. 빠진 회귀 테스트와 경계값·실패 경로의 검증 공백을 찾습니다.",
+      "docs-book-sync": "사용 안내가 실제 동작과 맞는지 확인할 때 선택합니다. README, API 문서, Book, 예제를 현재 공개 동작과 대조합니다.",
+      "release-impact": "변경 사항의 출시 영향을 검토할 때 선택합니다. Changeset, 기존 사용자의 호환성, 이전 안내를 확인하며 배포하지 않습니다.",
+      "nestjs-migration-gap": "NestJS에서 Fluo로 이전할 때 무엇이 달라지는지 확인할 때 선택합니다. 같은 사용 사례에서 설정, 호출 순서, 오류 등 실제 동작을 대조합니다.",
+      "comprehensive": "계약/API, 구조, 테스트를 한 번에 검토할 때 선택합니다. 이 세 영역만 포함하며, 문서·릴리스·NestJS 이전·신기능 연구는 별도 목적입니다."
     }
   },
   "packages": [
