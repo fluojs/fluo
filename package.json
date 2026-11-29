@@ -7,7 +7,7 @@
     "node": ">=24.11.0 <27"
   },
   "devDependencies": {
-    "@babel/cli": "^8.1.0",
+    "@babel/cli": "^8.0.6",
     "@babel/core": "^8.0.6",
     "@babel/plugin-proposal-decorators": "^8.0.2",
     "@babel/preset-typescript": "^8.0.1",
@@ -16,8 +16,8 @@
     "@changesets/cli": "^2.31.0",
     "@types/node": "^22.13.10",
     "typescript": "^6.0.2",
-    "vite": "^8.2.4",
-    "vitest": "^4.1.12"
+    "vite": "^8.2.2",
+    "vitest": "^4.1.11"
   },
   "scripts": {
     "build": "pnpm -r --filter './packages/*' --if-present run build",
