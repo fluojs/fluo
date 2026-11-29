@@ -37,7 +37,9 @@ describe('@fluojs/config public API surface', () => {
     expect(moduleSource).toMatch(
       /static load\(options: ConfigLoadOptions\): ConfigDictionary \{\s+const normalized = normalizeConfigLoadOptions\(options\);\s+return cloneConfigDictionary\(resolveConfigSnapshot\(normalized\)\);/s,
     );
-    expect(moduleSource).toContain('ConfigReloadCore.create(this.options, initialSnapshot)');
+    expect(moduleSource).toMatch(
+      /static create\(options: ConfigLoadOptions\): ConfigReloadManager \{\s+const loadOptions = snapshotConfigModuleOptions\(options\);\s+const reloader = ConfigReloadCore\.create\(loadOptions\);/s,
+    );
     expect(loadSource).not.toContain('export function loadConfig(');
     expect(loadSource).not.toContain('export function createConfigReloader(');
   });

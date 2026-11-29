@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, renameSync, watch, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync as makeTempDirectory, readFileSync, renameSync, rmSync, watch, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { getModuleMetadata } from '@fluojs/core/internal';
@@ -10,7 +10,20 @@ import { ConfigService, replaceConfigServiceSnapshot } from './service.js';
 import type { ConfigDictionary, ConfigLoadOptions, ConfigModuleOptions, ConfigReloader, ConfigSchema } from './types.js';
 
 const loadConfig = ConfigModule.load;
-const createConfigReloader = ConfigReloadManager.create;
+const tempDirectories: string[] = [];
+const reloaders = new Set<ConfigReloader>();
+
+function mkdtempSync(prefix: string): string {
+  const directory = makeTempDirectory(prefix);
+  tempDirectories.push(directory);
+  return directory;
+}
+
+function createConfigReloader(options: ConfigLoadOptions): ConfigReloadManager {
+  const reloader = ConfigReloadManager.create(options);
+  reloaders.add(reloader);
+  return reloader;
+}
 
 const watchCallbacks = vi.hoisted(() => new Set<() => void>());
 
@@ -163,11 +176,10 @@ function createConfigModuleWatchHarness(moduleRef: new () => ConfigModule): {
   }
 
   const service = configProvider.useFactory();
+  const manager = new managerClass(service, optionsProvider.useValue);
+  reloaders.add(manager);
 
-  return {
-    manager: new managerClass(service, optionsProvider.useValue),
-    service,
-  };
+  return { manager, service };
 }
 
 beforeEach(() => {
@@ -177,9 +189,19 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  vi.useRealTimers();
-  vi.restoreAllMocks();
-  vi.unstubAllGlobals();
+  try {
+    for (const reloader of reloaders) {
+      reloader.close();
+    }
+  } finally {
+    reloaders.clear();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    for (const directory of tempDirectories.splice(0)) {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  }
 });
 
 async function expectWatchReload(
@@ -639,12 +661,30 @@ describe('loadConfig', () => {
         'EMPTY_VALUE=',
         'EMPTY_COLON_FALLBACK=${EMPTY_VALUE:-from-empty-colon-fallback}',
         'EMPTY_DASH_FALLBACK=${EMPTY_VALUE-from-empty-dash-fallback}',
+        `ADJACENT=\${LOCAL_HOST}\${LATER_VALUE}`,
+        `ADJACENT_ESCAPED=\\\${LOCAL_HOST}\${LATER_VALUE}`,
+        'EARLY=from-file',
+        `EARLY_COLON=\${EARLY:-early-fallback}`,
+        `EARLY_DASH=\${EARLY-early-fallback}`,
+        `LATE_COLON=\${LATE:-late-fallback}`,
+        `LATE_DASH=\${LATE-late-fallback}`,
+        'LATE=from-file',
       ].join('\n'),
     );
 
-    const loaded = loadConfig({ cwd, envFilePaths: [envPath], processEnv: { PROCESS_PRECEDENCE: 'from-process', PUBLIC_HOST: 'example.com' } });
+    const loaded = loadConfig({
+      cwd,
+      envFilePaths: [envPath],
+      processEnv: { EARLY: '', LATE: '', PROCESS_PRECEDENCE: 'from-process', PUBLIC_HOST: 'example.com' },
+    });
 
     expect(loaded).toMatchObject({
+      ADJACENT: 'localhostavailable-later',
+      ADJACENT_ESCAPED: `\${LOCAL_HOST}available-later`,
+      EARLY_COLON: 'early-fallback',
+      EARLY_DASH: '',
+      LATE_COLON: 'late-fallback',
+      LATE_DASH: '',
       ESCAPED: '$LOCAL_HOST',
       FORWARD_REF: 'available-later',
       LOCAL_URL: 'postgres://localhost:5432/app',
@@ -1060,7 +1100,7 @@ describe('loadConfig', () => {
 
       writeFileSync(envPath, 'PORT=4100\n');
       await expectWatchReload(reloader, emitWatchChange, (snapshot, reason) => reason === 'watch' && snapshot['PORT'] === '4100');
-      expect(reloader.current()['PORT']).toBe('4100');
+      expect(reloader.current().PORT).toBe('4100');
     } finally {
       reloader.close();
     }
@@ -1243,21 +1283,24 @@ describe('loadConfig', () => {
     }
   });
 
-  it('reports queued manual reload failures with the manual reason during watch reloads', async () => {
+  it.each([new Error('queued manual listener failed'), 'queued manual listener failed'])('reports a queued manual failure (%s) and preserves the successful watch commit', (failure) => {
     const cwd = mkdtempSync(join(tmpdir(), 'fluo-config-watch-manual-error-reason-'));
     const envPath = join(cwd, '.env.dev');
 
     writeFileSync(envPath, 'PORT=4000\n');
 
+    const onReloadError = vi.fn();
     const reloader = createConfigReloader({
       cwd,
       envFilePaths: [envPath],
       processEnv: {},
       watch: true,
+      onReloadError,
     });
 
     try {
-      const errorReasons: string[] = [];
+      const receiveError = vi.fn();
+      const receiveReload = vi.fn();
       let queuedManualReload = false;
 
       reloader.subscribe((_snapshot, reason) => {
@@ -1269,21 +1312,82 @@ describe('loadConfig', () => {
         }
 
         if (reason === 'manual') {
-          throw new Error('queued manual listener failed');
+          throw failure;
         }
       });
-      reloader.subscribeError((_error, reason) => {
-        errorReasons.push(reason);
-      });
+      reloader.subscribe(receiveReload);
+      reloader.subscribeError(receiveError);
 
       writeFileSync(envPath, 'PORT=4100\n');
-      await expectWatchError(reloader, emitWatchChange, (reason) => reason === 'manual');
+      emitWatchChange();
+      vi.runAllTimers();
 
-      expect(errorReasons).toEqual(['manual']);
+      expect(onReloadError.mock.calls).toEqual([[failure, 'manual']]);
+      expect(receiveError.mock.calls).toEqual([[failure, 'manual']]);
       expect(reloader.current()['PORT']).toBe('4100');
+
+      writeFileSync(envPath, 'PORT=4100\n');
+      emitWatchChange();
+      vi.runAllTimers();
+      expect(receiveReload.mock.calls).toEqual([[{ PORT: '4100' }, 'watch']]);
+
+      writeFileSync(envPath, 'PORT=4200\n');
+      emitWatchChange();
+      vi.runAllTimers();
+      expect(receiveReload.mock.calls.at(-1)).toEqual([{ PORT: '4200' }, 'watch']);
+      expect(reloader.current().PORT).toBe('4200');
     } finally {
       reloader.close();
     }
+  });
+
+  it('watches a return to the original bytes after a manual commit, then deduplicates those bytes', () => {
+    const envPath = join(mkdtempSync(join(tmpdir(), 'fluo-config-watch-manual-baseline-')), '.env');
+    writeFileSync(envPath, 'PORT=4000');
+    const reloader = createConfigReloader({ envFilePaths: [envPath], watch: true });
+    const receiveReload = vi.fn();
+    reloader.subscribe(receiveReload);
+
+    writeFileSync(envPath, 'PORT=4100');
+    emitWatchChange();
+    expect(reloader.reload().PORT).toBe('4100');
+    vi.runAllTimers();
+    expect(receiveReload.mock.calls).toEqual([[{ PORT: '4100' }, 'manual']]);
+
+    writeFileSync(envPath, 'PORT=4000');
+    emitWatchChange();
+    vi.runAllTimers();
+    emitWatchChange();
+    vi.runAllTimers();
+
+    expect(receiveReload.mock.calls).toEqual([
+      [{ PORT: '4100' }, 'manual'],
+      [{ PORT: '4000' }, 'watch'],
+    ]);
+    expect(reloader.current().PORT).toBe('4000');
+  });
+
+  it('compares the exact bytes parsed during standalone initialization even when the parser replaces the file', () => {
+    const envPath = join(mkdtempSync(join(tmpdir(), 'fluo-config-watch-exact-bytes-')), '.env');
+    writeFileSync(envPath, Buffer.from([0xff]));
+    const reloader = createConfigReloader({
+      envFilePaths: [envPath],
+      watch: true,
+      parse(content) {
+        writeFileSync(envPath, Buffer.from([0xfe]));
+        return { VALUE: content };
+      },
+    });
+    const receiveReload = vi.fn();
+    reloader.subscribe(receiveReload);
+
+    emitWatchChange();
+    vi.runAllTimers();
+    emitWatchChange();
+    vi.runAllTimers();
+
+    // Both byte sequences decode to U+FFFD, but the first event still carries different input bytes.
+    expect(receiveReload.mock.calls).toEqual([[{ VALUE: '\ufffd' }, 'watch']]);
   });
 
   it('stops watch notifications after close', async () => {

@@ -37,13 +37,15 @@ export type DotPaths<T, Prefix extends string = ''> = T extends Record<string, u
 /**
  * Resolves a dot-path key to its leaf value type.
  */
-export type DotValue<T, K extends string> = K extends keyof T
-  ? T[K]
-  : K extends `${infer Head}.${infer Tail}`
-    ? Head extends keyof T
-      ? DotValue<T[Head], Tail>
+export type DotValue<T, K extends string> = T extends unknown
+  ? K extends keyof T
+    ? T[K]
+    : K extends `${infer Head}.${infer Tail}`
+      ? Head extends keyof T
+        ? DotValue<T[Head], Tail>
+        : never
       : never
-    : never;
+  : never;
 
 /**
  * Module-level configuration options for loading and validating application config.

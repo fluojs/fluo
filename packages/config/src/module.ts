@@ -47,9 +47,8 @@ function createSubscription<T>(listeners: Set<T>, listener: T): ConfigReloadSubs
 @Inject(ConfigService, CONFIG_MODULE_OPTIONS)
 export class ConfigReloadManager implements ConfigReloader {
   private closed = false;
-  private reloader: ConfigReloader | undefined;
-  private reloadForwarder: ConfigReloadSubscription | undefined;
-  private errorForwarder: ConfigReloadSubscription | undefined;
+  private reloader: ReturnType<typeof ConfigReloadCore.create> | undefined;
+  private previousDuringNotification: ConfigDictionary | undefined;
   private readonly reloadListeners = new Set<ConfigReloadListener>();
   private readonly errorListeners = new Set<ConfigReloadErrorListener>();
 
@@ -66,13 +65,14 @@ export class ConfigReloadManager implements ConfigReloader {
    */
   static create(options: ConfigLoadOptions): ConfigReloadManager {
     const loadOptions = snapshotConfigModuleOptions(options);
+    const reloader = ConfigReloadCore.create(loadOptions);
     const manager = new ConfigReloadManager(
-      createConfigServiceFromSnapshot(ConfigModule.load(loadOptions)),
+      createConfigServiceFromSnapshot(reloader.current()),
       loadOptions,
     );
 
-    manager.ensureReloader();
-    manager.onApplicationBootstrap();
+    manager.connectReloader(reloader);
+    reloader.activateWatch(false);
     return manager;
   }
 
@@ -100,14 +100,14 @@ export class ConfigReloadManager implements ConfigReloader {
 
   close(): void {
     this.closed = true;
-    this.reloadForwarder?.unsubscribe();
-    this.reloadForwarder = undefined;
-    this.errorForwarder?.unsubscribe();
-    this.errorForwarder = undefined;
-    this.reloader?.close();
-    this.reloader = undefined;
+    if (this.previousDuringNotification !== undefined) {
+      replaceConfigServiceSnapshotUnchecked(this.config, this.previousDuringNotification);
+    }
     this.reloadListeners.clear();
     this.errorListeners.clear();
+    const reloader = this.reloader;
+    this.reloader = undefined;
+    reloader?.close();
   }
 
   onApplicationBootstrap(): void {
@@ -115,8 +115,10 @@ export class ConfigReloadManager implements ConfigReloader {
       return;
     }
 
-    const reloader = this.ensureReloader(true);
-    replaceConfigServiceSnapshotUnchecked(this.config, reloader.current());
+    const reloader = this.ensureReloader();
+    if (reloader.activateWatch(true)) {
+      replaceConfigServiceSnapshotUnchecked(this.config, reloader.current());
+    }
   }
 
   onModuleDestroy(): void {
@@ -129,16 +131,14 @@ export class ConfigReloadManager implements ConfigReloader {
     }
   }
 
-  private ensureReloader(refreshForWatchBootstrap = false): ConfigReloader {
-    if (this.reloader) {
-      return this.reloader;
-    }
+  private ensureReloader(): ReturnType<typeof ConfigReloadCore.create> {
+    return this.reloader ?? this.connectReloader(ConfigReloadCore.create(this.options, this.config.snapshot()));
+  }
 
-    const initialSnapshot = refreshForWatchBootstrap ? undefined : this.config.snapshot();
-    const reloader = ConfigReloadCore.create(this.options, initialSnapshot);
-
-    this.reloadForwarder = reloader.subscribe((snapshot, reason) => {
+  private connectReloader(reloader: ReturnType<typeof ConfigReloadCore.create>): ReturnType<typeof ConfigReloadCore.create> {
+    reloader.subscribe((snapshot, reason) => {
       const previousConfig = this.config.snapshot();
+      this.previousDuringNotification = previousConfig;
 
       try {
         replaceConfigServiceSnapshotUnchecked(this.config, snapshot);
@@ -148,9 +148,11 @@ export class ConfigReloadManager implements ConfigReloader {
       } catch (error: unknown) {
         replaceConfigServiceSnapshotUnchecked(this.config, previousConfig);
         throw error;
+      } finally {
+        this.previousDuringNotification = undefined;
       }
     });
-    this.errorForwarder = reloader.subscribeError((error, reason) => {
+    reloader.subscribeError((error, reason) => {
       this.options.onReloadError?.(error, reason);
       for (const listener of this.errorListeners) {
         listener(error, reason);

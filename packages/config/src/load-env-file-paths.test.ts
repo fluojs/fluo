@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, watch, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync as makeTempDirectory, readFileSync, renameSync, rmSync, watch, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { getModuleMetadata } from '@fluojs/core/internal';
@@ -10,7 +10,20 @@ import { ConfigService } from './service.js';
 import type { ConfigDictionary, ConfigReloader, ConfigSchema } from './types.js';
 
 const loadConfig = ConfigModule.load;
-const createConfigReloader = ConfigReloadManager.create;
+const tempDirectories: string[] = [];
+const reloaders = new Set<ConfigReloader>();
+
+function mkdtempSync(prefix: string): string {
+  const directory = makeTempDirectory(prefix);
+  tempDirectories.push(directory);
+  return directory;
+}
+
+function createConfigReloader(options: Parameters<typeof ConfigReloadManager.create>[0]): ConfigReloadManager {
+  const reloader = ConfigReloadManager.create(options);
+  reloaders.add(reloader);
+  return reloader;
+}
 
 type WatchListener = (eventType: string, filename: string | null) => void;
 
@@ -21,17 +34,16 @@ type MockWatcher = { close: () => void };
  * instead of inspecting mock call history.
  */
 const watchHarness = vi.hoisted(() => {
-  const callbacks = new Set<() => void>();
+  const callbacks = new Map<WatchListener, string>();
 
   return {
     callbacks,
-    open(listener: (eventType: string, filename: string | null) => void): { close: () => void } {
-      const callback = () => listener('change', null);
-      callbacks.add(callback);
+    open(directory: string, listener: WatchListener): MockWatcher {
+      callbacks.set(listener, directory);
 
       return {
         close: () => {
-          callbacks.delete(callback);
+          callbacks.delete(listener);
         },
       };
     },
@@ -50,7 +62,7 @@ vi.mock('node:fs', async (importOriginal) => {
 
   return {
     ...actual,
-    watch: vi.fn((_filename, _options, listener) => watchHarness.open(listener)),
+    watch: vi.fn((filename, _options, listener) => watchHarness.open(filename.toString(), listener)),
   };
 });
 
@@ -70,7 +82,7 @@ function queueWatchImplementations(...implementations: readonly WatchMockImpleme
   }
 }
 
-const openMockWatcher: WatchMockImplementation = (_filename, _options, listener) => watchHarness.open(listener);
+const openMockWatcher: WatchMockImplementation = (filename, _options, listener) => watchHarness.open(filename, listener);
 
 function openWatcherCount(): number {
   return watchHarness.callbacks.size;
@@ -115,9 +127,11 @@ function installNodeBuiltinMock(): void {
   }) as typeof process.getBuiltinModule);
 }
 
-function emitWatchChange(): void {
-  for (const callback of [...watchHarness.callbacks]) {
-    callback();
+function emitWatchChange(directory?: string, filename: string | null = null, eventType = 'change'): void {
+  for (const [callback, watchedDirectory] of [...watchHarness.callbacks]) {
+    if (directory === undefined || directory === watchedDirectory) {
+      callback(eventType, filename);
+    }
   }
 }
 
@@ -213,9 +227,19 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  vi.useRealTimers();
-  vi.restoreAllMocks();
-  vi.unstubAllGlobals();
+  try {
+    for (const reloader of reloaders) {
+      reloader.close();
+    }
+  } finally {
+    reloaders.clear();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    for (const directory of tempDirectories.splice(0)) {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  }
 });
 
 describe('loadConfig envFilePaths ordered multi-file loading', () => {
@@ -285,6 +309,60 @@ describe('loadConfig envFilePaths ordered multi-file loading', () => {
       NAME: 'from-local',
       PORT: '3000',
     });
+  });
+
+  it('propagates non-ENOENT filesystem errors for a listed entry', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'fluo-config-ordered-not-a-file-'));
+    expect(() => loadConfig({ envFilePaths: [directory] })).toThrowError(
+      expect.objectContaining({ code: 'EISDIR' }),
+    );
+  });
+
+  it('does not need crypto for initial and manual file loads with watch disabled', () => {
+    const envPath = join(mkdtempSync(join(tmpdir(), 'fluo-config-no-watch-hash-')), '.env');
+    writeFileSync(envPath, 'PORT=4000');
+    const reloader = createConfigReloader({ envFilePaths: [envPath] });
+    writeFileSync(envPath, 'PORT=4100');
+
+    expect(reloader.reload().PORT).toBe('4100');
+    expect(processWithGetBuiltinModule.getBuiltinModule).not.toHaveBeenCalledWith('node:crypto');
+  });
+
+  it('propagates parser ENOENT as-is instead of dropping a readable file', () => {
+    const envPath = join(mkdtempSync(join(tmpdir(), 'fluo-config-parser-enoent-')), '.env');
+    const failure = Object.assign(new Error('parser input missing'), { code: 'ENOENT' });
+    const options = {
+      envFilePaths: [envPath],
+      watch: true,
+      parse(content: string) {
+        if (content === 'invalid') {
+          throw failure;
+        }
+        return { PORT: content };
+      },
+    };
+    writeFileSync(envPath, '4000');
+    const reloader = createConfigReloader(options);
+    const receiveError = vi.fn();
+    reloader.subscribeError(receiveError);
+    writeFileSync(envPath, 'invalid');
+
+    const thrown: unknown[] = [];
+    for (const action of [() => loadConfig(options), () => reloader.reload()]) {
+      try {
+        action();
+      } catch (error: unknown) {
+        thrown.push(error);
+      }
+    }
+    expect(thrown).toHaveLength(2);
+    expect(thrown[0]).toBe(failure);
+    expect(thrown[1]).toBe(failure);
+    emitWatchChange();
+    flushWatchDebounce();
+    expect(receiveError).toHaveBeenCalledExactlyOnceWith(failure, 'watch');
+    expect(receiveError.mock.calls[0]?.[0]).toBe(failure);
+    expect(reloader.current().PORT).toBe('4000');
   });
 
   it('treats an empty list as an explicit opt out of env-file loading', () => {
@@ -477,10 +555,17 @@ describe('createConfigReloader envFilePaths', () => {
 
     try {
       const nextWatchSnapshot = watchReloadSignal(reloader);
+      const receiveReload = vi.fn();
+      reloader.subscribe(receiveReload);
 
       writeFileSync(replacement, 'PORT=4200\n');
       renameSync(replacement, overlay);
-      emitWatchChange();
+      emitWatchChange(cwd, basename(replacement), 'rename');
+      flushWatchDebounce();
+      expect(receiveReload).not.toHaveBeenCalled();
+      expect(reloader.current().PORT).toBe('4100');
+
+      emitWatchChange(cwd, basename(overlay), 'rename');
       flushWatchDebounce();
 
       await expect(nextWatchSnapshot()).resolves.toMatchObject({ PORT: '4200' });
@@ -488,6 +573,21 @@ describe('createConfigReloader envFilePaths', () => {
     } finally {
       reloader.close();
     }
+  });
+
+  it('reloads listed files when a directory event has no filename', () => {
+    const cwd = mkdtempSync(join(tmpdir(), 'fluo-config-ordered-watch-null-'));
+    const envPath = join(cwd, '.env');
+    writeFileSync(envPath, 'PORT=4000');
+    const reloader = createConfigReloader({ envFilePaths: [envPath], watch: true });
+    const receiveReload = vi.fn();
+    reloader.subscribe(receiveReload);
+
+    writeFileSync(envPath, 'PORT=4100');
+    emitWatchChange(cwd, null);
+    flushWatchDebounce();
+
+    expect(receiveReload).toHaveBeenCalledExactlyOnceWith({ PORT: '4100' }, 'watch');
   });
 
   it('keeps the last valid snapshot when a watched list reload fails validation', async () => {
@@ -565,6 +665,41 @@ describe('createConfigReloader envFilePaths', () => {
     reloader.close();
 
     expect(openWatcherCount()).toBe(0);
+  });
+
+  it('closes the other watchers and cancels pending reloads even when one close throws', () => {
+    const first = mkdtempSync(join(tmpdir(), 'fluo-config-close-failure-a-'));
+    const second = mkdtempSync(join(tmpdir(), 'fluo-config-close-failure-b-'));
+    const base = join(first, '.env');
+    writeFileSync(base, 'PORT=4000');
+    const closeFailure = new Error('first watcher close failed');
+    let staleEvent: (() => void) | undefined;
+    queueWatchImplementations((directory, _options, listener) => {
+      const watcher = watchHarness.open(directory, listener);
+      staleEvent = () => listener('change', '.env');
+      return {
+        close() {
+          watcher.close();
+          throw closeFailure;
+        },
+      };
+    }, openMockWatcher);
+    const reloader = createConfigReloader({ envFilePaths: [base, join(second, '.env')], watch: true });
+    const receiveReload = vi.fn();
+    reloader.subscribe(receiveReload);
+
+    writeFileSync(base, 'PORT=4100');
+    emitWatchChange(first, '.env');
+    expect(vi.getTimerCount()).toBe(1);
+    expect(() => reloader.close()).toThrowError(closeFailure);
+
+    expect(openWatcherCount()).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+    staleEvent?.();
+    expect(vi.getTimerCount()).toBe(0);
+    expect(receiveReload).not.toHaveBeenCalled();
+    expect(reloader.current().PORT).toBe('4000');
+    expect(() => reloader.reload()).toThrowError(/after shutdown/);
   });
 
   it('closes already-open watchers and rethrows when a later directory watch fails', () => {

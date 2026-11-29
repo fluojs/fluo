@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, watch, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, watch, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { getModuleMetadata } from '@fluojs/core/internal';
@@ -11,6 +11,8 @@ import { ConfigService } from './service.js';
 import type { ConfigDictionary, ConfigReloader } from './types.js';
 
 const watchCallbacks = vi.hoisted(() => new Set<() => void>());
+let cwd: string;
+let activeManager: ConfigReloadManager | undefined;
 
 type ProcessWithGetBuiltinModule = typeof process & {
   getBuiltinModule?: typeof process.getBuiltinModule;
@@ -97,19 +99,25 @@ async function expectWatchReload(reloader: ConfigReloader, trigger: () => void, 
 
 
 beforeEach(() => {
+  cwd = mkdtempSync(join(tmpdir(), 'fluo-config-reload-module-watch-'));
+  activeManager = undefined;
   watchCallbacks.clear();
   vi.useFakeTimers();
   installNodeBuiltinMock();
 });
 
 afterEach(() => {
-  vi.useRealTimers();
-  vi.restoreAllMocks();
+  try {
+    activeManager?.close();
+  } finally {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    rmSync(cwd, { recursive: true, force: true });
+  }
 });
 
 describe('ConfigModule watch mode', () => {
   it('creates one watcher during module bootstrap and closes it during module shutdown', async () => {
-    const cwd = mkdtempSync(join(tmpdir(), 'fluo-config-reload-module-watch-provider-'));
     const envPath = join(cwd, '.env.dev');
 
     writeFileSync(envPath, 'PORT=4000\n');
@@ -122,6 +130,7 @@ describe('ConfigModule watch mode', () => {
     })));
 
     const manager = await container.resolve(ConfigReloadManager);
+    activeManager = manager;
     const reloader = await container.resolve<ConfigReloader>(CONFIG_RELOADER);
     const service = await container.resolve(ConfigService);
 
@@ -130,17 +139,44 @@ describe('ConfigModule watch mode', () => {
     expect(watchCallbacks.size).toBe(0);
 
     try {
+      writeFileSync(envPath, 'PORT=4050\n');
+      expect(reloader.reload().PORT).toBe('4050');
+      expect(service.get('PORT')).toBe('4050');
+      expect(watchCallbacks.size).toBe(0);
+
+      writeFileSync(envPath, 'PORT=4075\n');
       manager.onApplicationBootstrap();
+      expect(service.get('PORT')).toBe('4075');
+
+      writeFileSync(envPath, 'PORT=4100\n');
       manager.onApplicationBootstrap();
+      expect(service.get('PORT')).toBe('4075');
 
       expect(watchCallbacks.size).toBe(1);
 
-      writeFileSync(envPath, 'PORT=4100\n');
       await expectWatchReload(manager, emitWatchChange, (snapshot, reason) => reason === 'watch' && snapshot['PORT'] === '4100');
 
       expect(reloader.current().PORT).toBe('4100');
       expect(service.get('PORT')).toBe('4100');
       expect(watchCallbacks.size).toBe(1);
+
+      writeFileSync(envPath, 'PORT=4150\n');
+      emitWatchChange();
+      expect(reloader.reload().PORT).toBe('4150');
+      expect(service.get('PORT')).toBe('4150');
+
+      writeFileSync(envPath, 'PORT=4100\n');
+      const restored = vi.fn();
+      const subscription = reloader.subscribe(restored);
+      emitWatchChange();
+      vi.runAllTimers();
+      emitWatchChange();
+      vi.runAllTimers();
+      subscription.unsubscribe();
+      expect(restored).toHaveBeenCalledExactlyOnceWith({ PORT: '4100' }, 'watch');
+      expect(reloader.current().PORT).toBe('4100');
+      expect(service.get('PORT')).toBe('4100');
+      expect(await container.resolve(ConfigService)).toBe(service);
     } finally {
       manager.onModuleDestroy();
     }
@@ -151,5 +187,31 @@ describe('ConfigModule watch mode', () => {
     emitWatchChange();
 
     expect(service.get('PORT')).toBe('4100');
+  });
+
+  it.each(['close', 'onModuleDestroy'] as const)('does not activate or publish when parse calls %s during bootstrap', async (shutdown) => {
+    const envPath = join(cwd, '.env');
+    writeFileSync(envPath, '4000');
+    const container = new Container();
+    container.register(...extractProviders(ConfigModule.forRoot({
+      envFilePaths: [envPath],
+      watch: true,
+      parse(content) {
+        activeManager?.[shutdown]();
+        return { PORT: content };
+      },
+    })));
+
+    const manager = await container.resolve(ConfigReloadManager);
+    const service = await container.resolve(ConfigService);
+    activeManager = manager;
+    writeFileSync(envPath, '4100');
+    manager.onApplicationBootstrap();
+    manager.onApplicationBootstrap();
+
+    expect(watchCallbacks.size).toBe(0);
+    expect(manager.current().PORT).toBe('4000');
+    expect(service.get('PORT')).toBe('4000');
+    expect(() => manager.reload()).toThrowError(/after shutdown/);
   });
 });

@@ -42,21 +42,44 @@ describe('ConfigService – get() isolation (issue #451)', () => {
     expect(service.getOrThrow('app')).toEqual({ flags: ['alpha'], options: { retries: 3 } });
   });
 
-  it('returns detached Buffer values on the fallback clone path without deprecation warnings', () => {
+  it.each([false, true])('preserves detached Buffers with function sibling: %s', (withFunction) => {
     const emitWarning = vi.spyOn(process, 'emitWarning').mockImplementation(() => undefined);
 
     try {
-      const service = new ConfigService({ tls: { cert: Buffer.from('ab'), onReload: () => undefined } });
+      const cert = Buffer.from('ab');
+      const tls = withFunction ? { cert, onReload: () => undefined } : { cert };
+      const service = new ConfigService({ tls });
+      cert[0] = 0x7a;
 
-      const tls = service.get('tls') as { cert: Buffer };
-      tls.cert[0] = 0x7a;
+      const copies = [
+        service.get('tls')?.cert,
+        service.getOrThrow('tls.cert'),
+        (service.snapshot().tls as typeof tls).cert,
+      ];
+      for (const copy of copies) {
+        if (!Buffer.isBuffer(copy)) {
+          expect(copy).toBeInstanceOf(Buffer);
+          continue;
+        }
+        expect(copy.buffer).not.toBe(cert.buffer);
+        expect(copy.toString()).toBe('ab');
+        copy[0] = 0x79;
+        expect(service.getOrThrow('tls.cert').toString()).toBe('ab');
+      }
 
       expect(emitWarning).not.toHaveBeenCalled();
-      expect(Buffer.isBuffer(tls.cert)).toBe(true);
-      expect((service.get('tls') as { cert: Buffer }).cert.toString()).toBe('ab');
     } finally {
       emitWarning.mockRestore();
     }
+  });
+
+  it('resolves an optional parent only when present and gives direct keys precedence', () => {
+    const service = new ConfigService<{ db?: { port: number } }>({});
+    expect(service.get('db.port')).toBeUndefined();
+    expect(() => service.getOrThrow('db.port')).toThrowError(expect.objectContaining({ code: 'CONFIG_KEY_MISSING' }));
+
+    const direct = new ConfigService({ db: { port: 5432 }, 'db.port': 6432 });
+    expect(direct.getOrThrow('db.port')).toBe(6432);
   });
 
   it('returns scalar values directly without cloning', () => {

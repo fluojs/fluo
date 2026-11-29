@@ -33,8 +33,7 @@ type NodeFsError = {
 
 type NodeFsModule = {
   existsSync(path: string): boolean;
-  readFileSync(path: string): string;
-  readFileSync(path: string, encoding: 'utf8'): string;
+  readFileSync(path: string): Buffer;
   watch(
     filename: string,
     options: { persistent: boolean },
@@ -96,7 +95,6 @@ type ConfigSchemaSuccessResult = {
   readonly value: ConfigDictionary;
 };
 
-const reloadFailureReasons = new WeakMap<object, ConfigReloadReason>();
 const nodeBuiltinRuntimeRequirement = 'Supported env-file loading and watch mode in @fluojs/config require Node.js >=24.0.0 <27.';
 const watchEventDebounceMs = 100;
 let requireNodeBuiltin: NodeBuiltinRequire | undefined;
@@ -177,20 +175,6 @@ function resolveCurrentWorkingDirectory(): string {
 
 function isNodeFsError(error: unknown): error is NodeFsError {
   return typeof error === 'object' && error !== null && 'code' in error;
-}
-
-function markReloadFailure(error: unknown, reason: ConfigReloadReason): void {
-  if (typeof error === 'object' && error !== null) {
-    reloadFailureReasons.set(error, reason);
-  }
-}
-
-function getReloadFailureReason(error: unknown): ConfigReloadReason | undefined {
-  if (typeof error !== 'object' || error === null) {
-    return undefined;
-  }
-
-  return reloadFailureReasons.get(error);
 }
 
 function parseEnvContent(content: string, safeProcessEnv: Record<string, string>, customParser?: (content: string) => Record<string, string>): Record<string, string> {
@@ -293,22 +277,23 @@ export function normalizeConfigLoadOptions(options: ConfigLoadOptions): Normaliz
   };
 }
 
-function readEnvFileValues(options: NormalizedLoadOptions): ConfigDictionary[] {
-  const layers: ConfigDictionary[] = [];
+function readEnvFiles(envFiles: readonly string[]): (Buffer | undefined)[] {
+  if (envFiles.length === 0) {
+    return [];
+  }
 
-  for (const envFile of options.envFiles) {
+  const fs = nodeFs();
+  return envFiles.map((envFile) => {
     try {
-      layers.push(parseEnvContent(nodeFs().readFileSync(envFile, 'utf8'), options.safeProcessEnv, options.parse));
+      return fs.readFileSync(envFile);
     } catch (error: unknown) {
       if (isNodeFsError(error) && error.code === 'ENOENT') {
-        continue;
+        return undefined;
       }
 
       throw error;
     }
-  }
-
-  return layers;
+  });
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -346,15 +331,6 @@ function mergeConfigSources(...sources: ConfigDictionary[]): ConfigDictionary {
   }
 
   return merged;
-}
-
-function buildMergedConfig(options: NormalizedLoadOptions): ConfigDictionary {
-  return mergeConfigSources(
-    options.defaults,
-    ...readEnvFileValues(options),
-    options.safeProcessEnv,
-    options.runtimeOverrides,
-  );
 }
 
 function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
@@ -444,6 +420,8 @@ function validateConfig(options: NormalizedLoadOptions, merged: ConfigDictionary
     const result = options.schema['~standard'].validate(merged);
 
     if (isPromiseLike(result)) {
+      // Reject the async result synchronously while owning any later rejection.
+      void Promise.resolve(result).catch(() => undefined);
       throw new Error('Config schemas must validate synchronously. Async Standard Schema validation is not supported by the synchronous config API.');
     }
 
@@ -457,14 +435,31 @@ function validateConfig(options: NormalizedLoadOptions, merged: ConfigDictionary
   }
 }
 
+type SnapshotInputs = NormalizedLoadOptions & {
+  readonly contents?: readonly (Buffer | undefined)[];
+};
+
+function buildMergedConfig(options: SnapshotInputs): ConfigDictionary {
+  const contents = options.contents ?? readEnvFiles(options.envFiles);
+  const layers = contents.flatMap((bytes) => bytes === undefined
+    ? []
+    : [parseEnvContent(bytes.toString('utf8'), options.safeProcessEnv, options.parse)]);
+  return mergeConfigSources(
+    options.defaults,
+    ...layers,
+    options.safeProcessEnv,
+    options.runtimeOverrides,
+  );
+}
+
 /**
  * Merges and validates a detached configuration snapshot.
  *
  * @internal
- * @param options Normalized source and synchronous validation options.
+ * @param options Normalized sources, optionally with the ordered bytes used for a watch baseline.
  * @returns The validated configuration dictionary.
  */
-export function resolveConfigSnapshot(options: NormalizedLoadOptions): ConfigDictionary {
+export function resolveConfigSnapshot(options: SnapshotInputs): ConfigDictionary {
   return validateConfig(options, buildMergedConfig(options));
 }
 
@@ -478,131 +473,112 @@ function createSubscription<T>(listeners: Set<T>, listener: T): ConfigReloadSubs
   };
 }
 
+type ReloadCommit = {
+  readonly snapshot: ConfigDictionary;
+  readonly hash: string | undefined;
+};
+
 type ReloaderState = {
-  current: ConfigDictionary;
+  readonly normalized: NormalizedLoadOptions;
+  readonly watch: boolean;
+  readonly listeners: Set<ConfigReloadListener>;
+  readonly errorListeners: Set<ConfigReloadErrorListener>;
+  closed: boolean;
+  committed: ReloadCommit;
+  preview: ConfigDictionary | undefined;
   pendingReloadReason: ConfigReloadReason | undefined;
   reloading: boolean;
-  watchedEnvFileHash: string | undefined;
+  startingOrWatching: boolean;
   watchReloadTimer: ReturnType<typeof setTimeout> | undefined;
   watchers: ConfigFileWatcher[];
 };
 
-function hashEnvFileContent(envFile: string): string | undefined {
-  try {
-    return nodeCrypto().createHash('sha256').update(nodeFs().readFileSync(envFile)).digest('hex');
-  } catch (error: unknown) {
-    if (isNodeFsError(error) && error.code === 'ENOENT') {
-      return undefined;
-    }
-
-    throw error;
-  }
-}
-
-function hashEnvFileListContent(envFiles: readonly string[]): string | undefined {
-  if (envFiles.length === 0) {
+function hashEnvFileListContent(contents: readonly (Buffer | undefined)[]): string | undefined {
+  if (!contents.some((bytes) => bytes !== undefined)) {
     return undefined;
   }
 
-  const digest = nodeCrypto().createHash('sha256');
-  let hasAnyFile = false;
-
-  for (const envFile of envFiles) {
-    const fileHash = hashEnvFileContent(envFile);
-
-    if (fileHash !== undefined) {
-      hasAnyFile = true;
-    }
-
-    digest.update(`${envFile}\u0000${fileHash ?? ''}\u0000`);
+  const crypto = nodeCrypto();
+  const digest = crypto.createHash('sha256');
+  for (const bytes of contents) {
+    // Paths are fixed in this reloader; include each slot, even when its file is missing.
+    digest.update(bytes === undefined ? '-' : crypto.createHash('sha256').update(bytes).digest('hex'));
   }
 
-  return hasAnyFile ? digest.digest('hex') : undefined;
+  return digest.digest('hex');
 }
 
-function notifyReloadListeners(
-  listeners: ReadonlySet<ConfigReloadListener>,
-  snapshot: ConfigDictionary,
-  reason: ConfigReloadReason,
-): void {
-  for (const listener of listeners) {
+function readReloadCommit(normalized: NormalizedLoadOptions, watch: boolean): ReloadCommit {
+  const contents = readEnvFiles(normalized.envFiles);
+  const hash = watch ? hashEnvFileListContent(contents) : undefined;
+  return { snapshot: resolveConfigSnapshot({ ...normalized, contents }), hash };
+}
+
+function applyReloadNow(state: ReloaderState, reason: ConfigReloadReason): void {
+  const contents = readEnvFiles(state.normalized.envFiles);
+  const hash = state.watch ? hashEnvFileListContent(contents) : undefined;
+  if (reason === 'watch' && hash === state.committed.hash) {
+    return;
+  }
+
+  const snapshot = resolveConfigSnapshot({ ...state.normalized, contents });
+  if (state.closed) {
+    return;
+  }
+
+  state.preview = snapshot;
+  for (const listener of state.listeners) {
     listener(cloneConfigDictionary(snapshot), reason);
   }
-}
-
-function notifyReloadErrorListeners(
-  listeners: ReadonlySet<ConfigReloadErrorListener>,
-  error: unknown,
-  reason: ConfigReloadReason,
-): void {
-  for (const listener of listeners) {
-    listener(error, reason);
+  if (!state.closed) {
+    state.committed = { snapshot, hash };
   }
 }
 
-function applyReloadNow(
-  normalized: NormalizedLoadOptions,
-  state: ReloaderState,
-  listeners: ReadonlySet<ConfigReloadListener>,
-  reason: ConfigReloadReason,
-): ConfigDictionary {
-  const previous = state.current;
-  const next = resolveConfigSnapshot(normalized);
-
-  state.current = next;
-
-  try {
-    notifyReloadListeners(listeners, next, reason);
-  } catch (error) {
-    state.current = previous;
-    throw error;
-  }
-
-  return cloneConfigDictionary(next);
+function currentSnapshot(state: ReloaderState): ConfigDictionary {
+  return cloneConfigDictionary(state.preview ?? state.committed.snapshot);
 }
 
-function applyReload(
-  normalized: NormalizedLoadOptions,
-  state: ReloaderState,
-  listeners: ReadonlySet<ConfigReloadListener>,
-  reason: ConfigReloadReason,
-): ConfigDictionary {
+function applyReload(state: ReloaderState, reason: ConfigReloadReason): void {
   if (state.reloading) {
     state.pendingReloadReason = reason;
-    return cloneConfigDictionary(state.current);
+    return;
   }
 
   state.reloading = true;
-  let activeReason = reason;
+  let activeReason: ConfigReloadReason | undefined = reason;
+  let failure: { error: unknown; reason: ConfigReloadReason } | undefined;
 
   try {
-    let latest = applyReloadNow(normalized, state, listeners, activeReason);
-
-    while (state.pendingReloadReason) {
-      const pendingReason = state.pendingReloadReason;
+    while (activeReason && !state.closed) {
       state.pendingReloadReason = undefined;
-      activeReason = pendingReason;
-      latest = applyReloadNow(normalized, state, listeners, pendingReason);
+      try {
+        applyReloadNow(state, activeReason);
+      } catch (error: unknown) {
+        failure = { error, reason: activeReason };
+        break;
+      } finally {
+        state.preview = undefined;
+      }
+      activeReason = state.pendingReloadReason;
     }
-
-    return latest;
-  } catch (error: unknown) {
-    markReloadFailure(error, activeReason);
-    throw error;
   } finally {
     state.pendingReloadReason = undefined;
     state.reloading = false;
   }
+
+  if (failure) {
+    if (reason === 'manual') {
+      throw failure.error;
+    }
+    for (const listener of state.errorListeners) {
+      listener(failure.error, failure.reason);
+    }
+  }
 }
 
-function startReloaderWatcher(
-  normalized: NormalizedLoadOptions,
-  options: ConfigLoadOptions,
-  state: ReloaderState,
-  listeners: ReadonlySet<ConfigReloadListener>,
-  errorListeners: ReadonlySet<ConfigReloadErrorListener>,
-): ConfigFileWatcher[] {
-  if (!options.watch || normalized.envFiles.length === 0) {
+function startReloaderWatcher(state: ReloaderState): ConfigFileWatcher[] {
+  if (state.normalized.envFiles.length === 0) {
     return [];
   }
 
@@ -610,7 +586,7 @@ function startReloaderWatcher(
   const fs = nodeFs();
   const watchedNamesByDirectory = new Map<string, Set<string>>();
 
-  for (const envFile of normalized.envFiles) {
+  for (const envFile of state.normalized.envFiles) {
     const directory = path.dirname(envFile);
     const watchedNames = watchedNamesByDirectory.get(directory);
 
@@ -623,24 +599,14 @@ function startReloaderWatcher(
   }
 
   const scheduleWatchReload = (): void => {
-    if (state.watchReloadTimer !== undefined) {
-      clearTimeout(state.watchReloadTimer);
+    if (state.closed) {
+      return;
     }
 
+    clearWatchReloadTimer(state);
     state.watchReloadTimer = setTimeout(() => {
       state.watchReloadTimer = undefined;
-
-      try {
-        const nextEnvFileHash = hashEnvFileListContent(normalized.envFiles);
-        if (nextEnvFileHash === state.watchedEnvFileHash) {
-          return;
-        }
-
-        applyReload(normalized, state, listeners, 'watch');
-        state.watchedEnvFileHash = nextEnvFileHash;
-      } catch (error: unknown) {
-        notifyReloadErrorListeners(errorListeners, error, getReloadFailureReason(error) ?? 'watch');
-      }
+      applyReload(state, 'watch');
     }, watchEventDebounceMs);
   };
 
@@ -648,6 +614,9 @@ function startReloaderWatcher(
 
   try {
     for (const [directory, watchedNames] of watchedNamesByDirectory) {
+      if (state.closed) {
+        break;
+      }
       if (!fs.existsSync(directory)) {
         continue;
       }
@@ -661,81 +630,127 @@ function startReloaderWatcher(
       }));
     }
   } catch (error: unknown) {
-    rollBackStartedWatchers(watchers);
+    clearWatchReloadTimer(state);
+    // Keep acquisition failure primary, regardless of cleanup failures.
+    closeWatchers(watchers);
     throw error;
   }
 
   return watchers;
 }
 
-function rollBackStartedWatchers(watchers: readonly ConfigFileWatcher[]): void {
+function closeWatchers(watchers: readonly ConfigFileWatcher[]): unknown[] {
+  const failures: unknown[] = [];
   for (const watcher of watchers) {
     try {
       watcher.close();
-    } catch {
-      // A cleanup failure must never mask the watcher initialization error being rethrown.
+    } catch (error: unknown) {
+      failures.push(error);
     }
   }
+  return failures;
 }
 
-function closeReloader(
-  state: ReloaderState,
-  listeners: Set<ConfigReloadListener>,
-  errorListeners: Set<ConfigReloadErrorListener>,
-): void {
+function clearWatchReloadTimer(state: ReloaderState): void {
   if (state.watchReloadTimer !== undefined) {
     clearTimeout(state.watchReloadTimer);
     state.watchReloadTimer = undefined;
   }
-
-  for (const watcher of state.watchers) {
-    watcher.close();
-  }
-
-  state.watchers = [];
-
-  listeners.clear();
-  errorListeners.clear();
 }
 
+function releaseWatchers(watchers: readonly ConfigFileWatcher[]): void {
+  const failures = closeWatchers(watchers);
+  if (failures.length === 1) {
+    throw failures[0];
+  }
+  if (failures.length > 1) {
+    throw new AggregateError(failures, 'Failed to close config file watchers.');
+  }
+}
+
+function activateWatch(state: ReloaderState, refresh: boolean): boolean {
+  if (!state.watch || state.closed || state.startingOrWatching) {
+    return false;
+  }
+
+  state.startingOrWatching = true;
+  try {
+    const commit = refresh ? readReloadCommit(state.normalized, true) : state.committed;
+    if (state.closed) {
+      return false;
+    }
+    const watchers = startReloaderWatcher(state);
+    if (state.closed) {
+      releaseWatchers(watchers);
+      return false;
+    }
+    state.watchers = watchers;
+    state.committed = commit;
+    return true;
+  } catch (error: unknown) {
+    state.startingOrWatching = false;
+    throw error;
+  }
+}
+
+type ReloadCore = ConfigReloader & {
+  activateWatch(refresh: boolean): boolean;
+};
+
 /**
-/** @internal State builder shared by ConfigModule's static APIs and reload lifecycle. */
+ * Builds the state shared by standalone and injected config reload managers.
+ *
+ * @internal
+ */
 export class ConfigReloadCore {
-  static create(options: ConfigLoadOptions, initialSnapshot?: ConfigDictionary): ConfigReloader {
-  const loadOptions = snapshotConfigLoadOptions(options);
-  const normalized = normalizeConfigLoadOptions(loadOptions);
-  const state: ReloaderState = {
-    current: initialSnapshot === undefined
-      ? resolveConfigSnapshot(normalized)
-      : cloneConfigDictionary(initialSnapshot),
-    pendingReloadReason: undefined,
-    reloading: false,
-    watchedEnvFileHash: hashEnvFileListContent(normalized.envFiles),
-    watchReloadTimer: undefined,
-    watchers: [],
-  };
-  const listeners = new Set<ConfigReloadListener>();
-  const errorListeners = new Set<ConfigReloadErrorListener>();
+  static create(options: ConfigLoadOptions, initialSnapshot?: ConfigDictionary): ReloadCore {
+    const loadOptions = snapshotConfigLoadOptions(options);
+    const normalized = normalizeConfigLoadOptions(loadOptions);
+    const watch = loadOptions.watch === true;
+    const state: ReloaderState = {
+      normalized,
+      watch,
+      listeners: new Set(),
+      errorListeners: new Set(),
+      closed: false,
+      committed: initialSnapshot === undefined
+        ? readReloadCommit(normalized, watch)
+        : { snapshot: initialSnapshot, hash: undefined },
+      preview: undefined,
+      pendingReloadReason: undefined,
+      reloading: false,
+      startingOrWatching: false,
+      watchReloadTimer: undefined,
+      watchers: [],
+    };
 
-  state.watchers = startReloaderWatcher(normalized, loadOptions, state, listeners, errorListeners);
-
-  return {
-    close(): void {
-      closeReloader(state, listeners, errorListeners);
-    },
-    current(): ConfigDictionary {
-      return cloneConfigDictionary(state.current);
-    },
-    reload(): ConfigDictionary {
-      return applyReload(normalized, state, listeners, 'manual');
-    },
-    subscribe(listener: ConfigReloadListener): ConfigReloadSubscription {
-      return createSubscription(listeners, listener);
-    },
-    subscribeError(listener: ConfigReloadErrorListener): ConfigReloadSubscription {
-      return createSubscription(errorListeners, listener);
-    },
-  };
+    return {
+      activateWatch(refresh): boolean {
+        return activateWatch(state, refresh);
+      },
+      close(): void {
+        state.closed = true;
+        state.preview = undefined;
+        state.pendingReloadReason = undefined;
+        clearWatchReloadTimer(state);
+        state.listeners.clear();
+        state.errorListeners.clear();
+        releaseWatchers(state.watchers.splice(0));
+      },
+      current(): ConfigDictionary {
+        return currentSnapshot(state);
+      },
+      reload(): ConfigDictionary {
+        applyReload(state, 'manual');
+        return currentSnapshot(state);
+      },
+      subscribe(listener: ConfigReloadListener): ConfigReloadSubscription {
+        return createSubscription(state.listeners, listener);
+      },
+      subscribeError(listener: ConfigReloadErrorListener): ConfigReloadSubscription {
+        return createSubscription(state.errorListeners, listener);
+      },
+    };
   }
 }
 
