@@ -19,10 +19,12 @@ export function isProsePath(path) {
 
 export function shouldForceFullVerificationByPath(changedFiles, scope = defaultScope) {
   for (const path of changedFiles) {
+    // Exact inputs can be executable Markdown; only prefix rules defer to prose.
+    if (scope.fullPaths.includes(path)) return `changed graph or global verification input ${path}`;
     if (isProsePath(path)) continue;
     if (path === 'package.json' || path.endsWith('/package.json')
       || /(?:global[-_]?setup|(?:^|\/)(?:tsconfig|vitest\.config|vite\.config))/u.test(path)
-      || scope.fullPaths.includes(path) || scope.fullPrefixes.some((prefix) => path.startsWith(prefix))) {
+      || scope.fullPrefixes.some((prefix) => path.startsWith(prefix))) {
       return `changed graph or global verification input ${path}`;
     }
   }

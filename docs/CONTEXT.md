@@ -1,5 +1,17 @@
 # fluo — AI Context Document
 
+<!-- fluo:cache-http-key-strategy: default=route+query;route=query-insensitive-opt-in;full=removed -->
+
+Use the [Book](https://github.com/fluojs/fluo-books/blob/main/book/README.md) for product exercises. Framework guarantees remain in the contracts and package READMEs indexed below.
+
+Framework recipes: [one-pass configuration](./guides/config-bootstrap.md), [Next.js hosting](./guides/nextjs-hosting.md), [core metadata](./reference/core-metadata.md).
+
+For guard inputs, response ownership and cancellation, see [HTTP requests](./guides/http-request.md).
+
+For dedicated subscriber connections and shutdown, see [Redis Pub/Sub](./guides/redis-pubsub.md).
+
+For Slack and Discord registration and readiness, see [chat delivery](./guides/chat-delivery.md).
+
 For `rememberCacheErrors: 'throw' | 'bypass'` (default `'throw'`), follow the [cache-manager API owner](../packages/cache-manager/README.md#remember-store-error-policy) and [caching architecture](./architecture/caching.md). Bypass contains only `remember` store reads/writes while preserving loader failure identity, same-instance coalescing/invalidation, and once-per-caller privacy-safe error observations.
 
 Direct ioredis cache clients satisfy `RedisCompatibleClient` without adapters or type assertions; the application owns their connection lifecycle. The [Redis client API contract](../packages/cache-manager/README.md#redis-storage) and [NestJS migration example](./getting-started/migrate-from-nestjs.md#cache-manager-ttl-key-visibility-and-store-ownership-migration) are checked with the actual installed ioredis types and all six EN/KO snippets by [consumer regression tests](../packages/cache-manager/src/redis-client.consumer.test.ts). The public scan seam follows reset's MATCH/COUNT call while preserving legacy custom clients.
@@ -79,7 +91,7 @@ The [Health and Readiness Contract](./contracts/health-and-readiness.md) owns th
 
 Docs is the normative framework contract layer for AI. Read constraints in this CONTEXT, use the [documentation map](./README.md#source-ownership) and [package chooser](./reference/package-chooser.md) to find the owning Docs or delegated package README, then read its contract and implementation, test, and execution evidence. Package READMEs remain owners of installation, public APIs, defaults, and limitations without duplication into `docs/`. The [documentation authority policy](./contracts/documentation-authority.md) defines concise Markdown fields for scope, inputs, outputs, defaults, order, failures, resource ownership, limitations, public imports, prerequisites, and evidence.
 
-The primary human learning path is the [three-volume product and pattern series](../book/README.md): build FluoBlog, add a merchandise shop to the same service, then examine Fluo internals. The Book explains the same Docs contracts through product narrative; app-domain policies are not framework guarantees. AI does not need to read the Book first to establish a contract. The [short HTTP exercise](../apps/docs/content/docs/tutorial/index.mdx) and [initial executable checkpoints](../examples/fluo-blog/README.md) are companions.
+The primary human learning path is the [three-volume product and pattern series](https://github.com/fluojs/fluo-books/blob/main/book/README.md): build FluoBlog, add a merchandise shop to the same service, then examine Fluo internals. The Book explains the same Docs contracts through product narrative; app-domain policies are not framework guarantees. AI does not need to read the Book first to establish a contract. The [short HTTP exercise](../apps/docs/content/docs/tutorial/index.mdx) and [initial executable checkpoints](../examples/fluo-blog/README.md) are companions.
 
 Follow Docs contract establishment → evidence verification → Korean Book application → English alignment → handoff. Initial authoring finalizes the entire Korean edition first. Existing Book corrections freeze the whole affected Korean set, including dependent chapters, before English translation; every mergeable increment must include both locales. Resolve conflicts against existing contracts, implementation, and tests without silently reducing guarantees to match implementation. The contract sections, stable links, and machine sentinels below remain valid until migrated; this guidance does not declare complete package or chapter migration.
 
@@ -539,6 +551,8 @@ The complete listener-style HTTP portability suite is discoverable in [Chapter 1
 
 ## Cron Migration Option Boundary
 
+See [scheduling](./guides/scheduling.md) for overlap and distributed-lock ownership.
+
 The Cron NestJS migration surfaces record that NestJS `timeZone` becomes fluo `timezone`, while `waitForCompletion` has no direct fluo option because scheduler protection and the in-process running guard always skip overlapping ticks for the same task instance rather than queueing another run. Work that relied on NestJS overlap must move to an application-owned queue or worker, and cross-instance exclusion still requires Redis distributed locking.
 
 ## Cron Scheduler Handle Retention
@@ -650,7 +664,7 @@ Studio bridge discoverability is split between [`packages/runtime/README.md`](..
 | Need | Read first | Follow with |
 | --- | --- | --- |
 | Passport refresh-token module ownership and alias visibility | `packages/passport/README.md` | `apps/docs/content/docs/guides/auth.mdx` and `packages/passport/src/refresh/refresh-token.ts` |
-| `@fluojs/email` NestJS migration | `packages/email/README.md` | `docs/getting-started/migrate-from-nestjs.md` and `book/intermediate/ch16-email.md` |
+| `@fluojs/email` NestJS migration | `packages/email/README.md` | `docs/getting-started/migrate-from-nestjs.md` and [delivery and transport ownership](./guides/email-delivery.md) |
 | Repository identity and non-negotiable rules | `docs/CONTEXT.md` | `docs/contracts/behavioral-contract-policy.md` |
 | Architecture model, request flow, and runtime boundaries | `docs/architecture/architecture-overview.md` | `docs/reference/glossary-and-mental-model.md` |
 | HTTP catch-all grammar decision and revisit gates | `docs/architecture/http-catch-all-route-grammar.md` | `packages/http/README.md` and `packages/react/README.md` for the active explicit-route contract |

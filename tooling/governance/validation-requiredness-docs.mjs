@@ -31,9 +31,9 @@ function sectionLines(text, heading, path) {
  */
 export function enforceValidationRequirednessDocs(readText = defaultReadText) {
   for (const locale of ['', '.ko']) {
-    const chapterPath = `book/beginner/ch06-validation${locale}.md`;
+    const chapterPath = `docs/guides/validation-dto${locale}.md`;
     const chapter = readText(chapterPath);
-    const section = sectionLines(chapter, '## 6.2 Defining CreatePostDto with Validation Rules', chapterPath).join('\n');
+    const section = sectionLines(chapter, locale ? '## 필수 필드' : '## Required fields', chapterPath).join('\n');
     const examples = [...section.matchAll(/^```typescript\n([\s\S]*?)^```$/gmu)]
       .map((match) => match[1]);
     const example = examples[0];

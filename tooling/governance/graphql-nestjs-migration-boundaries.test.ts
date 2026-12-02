@@ -20,8 +20,8 @@ const governedDocumentationPaths = [
   'docs/getting-started/migrate-from-nestjs.ko.md',
   'packages/graphql/README.md',
   'packages/graphql/README.ko.md',
-  'book/intermediate/ch18-graphql.md',
-  'book/intermediate/ch18-graphql.ko.md',
+  'docs/guides/graphql-registration.md',
+  'docs/guides/graphql-registration.ko.md',
 ] as const;
 const canonicalMigrationLinks = [
   ['docs/CONTEXT.md', './getting-started/migrate-from-nestjs.md#graphql-migration-boundaries'],

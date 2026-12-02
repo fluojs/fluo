@@ -189,7 +189,7 @@ Raw Node adapter 생성은 `@fluojs/platform-nodejs`의 `NodeHttpApplicationAdap
 등록하고 `MongooseConnection`을 주입하며, 명시적 request boundary는 request
 signal을 `requestTransaction(...)`에 전달하는 애플리케이션 소유 코드로 유지하세요.
 
-Microservices transport 학습 경로는 패키지 계약 원천으로 다시 연결됩니다. [TCP](../../book/intermediate/ch02-tcp.ko.md), [RabbitMQ](../../book/intermediate/ch04-rabbitmq.ko.md), [gRPC](../../book/intermediate/ch08-grpc.ko.md)는 `packages/microservices/README.ko.md`를 보완하지만 facade, shutdown, transport ownership 계약의 기준을 대체하지 않습니다.
+Microservices transport 학습 경로는 패키지 계약 원천으로 다시 연결됩니다. [TCP](https://github.com/fluojs/fluo-books/blob/main/book/intermediate/ch02-tcp.ko.md), [RabbitMQ](https://github.com/fluojs/fluo-books/blob/main/book/intermediate/ch04-rabbitmq.ko.md), [gRPC](https://github.com/fluojs/fluo-books/blob/main/book/intermediate/ch08-grpc.ko.md)는 `packages/microservices/README.ko.md`를 보완하지만 facade, shutdown, transport ownership 계약의 기준을 대체하지 않습니다.
 
 ### Notifications 상태 계약
 

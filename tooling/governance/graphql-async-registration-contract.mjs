@@ -16,8 +16,8 @@ const documentationPaths = [
   'packages/graphql/README.ko.md',
   'docs/getting-started/migrate-from-nestjs.md',
   'docs/getting-started/migrate-from-nestjs.ko.md',
-  'book/intermediate/ch18-graphql.md',
-  'book/intermediate/ch18-graphql.ko.md',
+  'docs/guides/graphql-registration.md',
+  'docs/guides/graphql-registration.ko.md',
   'docs/CONTEXT.md',
   'docs/CONTEXT.ko.md',
   'docs/reference/package-surface.md',
@@ -58,13 +58,13 @@ const localizedAsyncRegistrationSections = [
     start: '## GraphQL 비동기 등록 마이그레이션',
   },
   {
-    end: '## 18.4',
-    path: 'book/intermediate/ch18-graphql.md',
+    end: '### NestJS Migration Boundaries',
+    path: 'docs/guides/graphql-registration.md',
     start: '### Resolving Module Options Asynchronously',
   },
   {
-    end: '## 18.4',
-    path: 'book/intermediate/ch18-graphql.ko.md',
+    end: '### NestJS 마이그레이션 경계',
+    path: 'docs/guides/graphql-registration.ko.md',
     start: '### 비동기 Module Option 해석',
   },
   {

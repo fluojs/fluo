@@ -27,8 +27,8 @@ const migrationDocumentationSurfaces = [
   'docs/getting-started/migrate-from-nestjs.ko.md',
   'docs/contracts/nestjs-parity-gaps.md',
   'docs/contracts/nestjs-parity-gaps.ko.md',
-  'book/intermediate/ch12-cron.md',
-  'book/intermediate/ch12-cron.ko.md',
+  'docs/guides/scheduling.md',
+  'docs/guides/scheduling.ko.md',
   'docs/CONTEXT.md',
   'docs/CONTEXT.ko.md',
 ] as const;

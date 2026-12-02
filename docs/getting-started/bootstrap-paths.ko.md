@@ -108,6 +108,6 @@ Factory 생성 실패는 확보한 runtime 자원, lifecycle instance, 전달된
 - [Fastify 구현](../../packages/platform-fastify/src/adapter.ts)과 [테스트](../../packages/platform-fastify/src/adapter.test.ts): 숫자 검증, logging, listen, Node signal 연결.
 - [Runtime bootstrap](../../packages/runtime/src/bootstrap.ts)과 [테스트](../../packages/runtime/src/bootstrap.test.ts): 공통 초기화와 실패 정리.
 - [CLI scaffold](../../packages/cli/src/new/scaffold.ts)와 [테스트](../../packages/cli/src/new/scaffold.test.ts): 생성 import, 등록, script, port parser.
-- [명시적 minimal 진입점](../../examples/minimal/src/main.ts), [FluoBlog checkpoint 진입점](../../examples/fluo-blog/00-start/src/main.ts), [Book 첫 애플리케이션](../../book/01-fluoblog/ch01-first-app.ko.md): 서로 다른 환경과 애플리케이션 정책.
+- [명시적 minimal 진입점](../../examples/minimal/src/main.ts), [FluoBlog checkpoint 진입점](../../examples/fluo-blog/00-start/src/main.ts), [Book 첫 애플리케이션](https://github.com/fluojs/fluo-books/blob/main/book/01-fluoblog/ch01-first-app.ko.md): 서로 다른 환경과 애플리케이션 정책.
 
 지원되는 Node에서 의존성을 설치한 저장소 checkout을 기준으로 `pnpm docs:sync-check`는 웹사이트 counterpart 존재를, `pnpm exec vitest run --project tooling tooling/governance/verify-standard-decorator-docs.test.ts`는 기존 decorator 문서 검사를 수행합니다. 이 검사는 locale 의미, 네트워크 동작, 최신 배포 패키지 내용을 증명하지 않으며 실제 범위별 실행과 한계는 별도로 기록합니다.

@@ -21,7 +21,25 @@
 | Redis client 통합 | `redis.client`는 직접 전달한 `RedisCompatibleClient`를 받고 `@fluojs/redis`를 load하지 않은 채 가장 높은 우선순위를 가지며, 해당 client의 lifecycle은 애플리케이션이 소유합니다. 이 값이 없으면 cache module이 `@fluojs/redis`를 선택적으로 load하고 기본 또는 `redis.clientName` raw-client token을 해석합니다. | `packages/cache-manager/src/types.ts`, `packages/cache-manager/src/module.ts` |
 | Redis namespace 소유권 | Top-level `keyPrefix`는 기본값이 `fluo:cache:`이고 모든 Redis key와 `reset()` scan 범위를 제한합니다. 비어 있지 않은 prefix의 Redis glob metacharacter는 `SCAN` 전에 escape되어 prefix가 literal로 match됩니다. 빈 prefix는 wildcard scan을 비활성화하고 reset을 현재 `RedisStore` 인스턴스가 추적한 key로 제한합니다. | `packages/cache-manager/src/module.ts`, `packages/cache-manager/src/stores/redis-store.ts` |
 
+### 앱 소유 Redis 클라이언트
+
+ioredis `Redis` 인스턴스는 adapter나 type assertion 없이 공개 `RedisCompatibleClient` 계약을 직접 만족합니다. 연결은 앱이 소유하고 종료할 때 닫습니다. 이 경로에는 `@fluojs/redis`가 필요하지 않습니다.
+
+```ts
+import Redis from 'ioredis';
+import { Module } from '@fluojs/core';
+import { CacheModule } from '@fluojs/cache-manager';
+
+const cacheClient = new Redis({ host: 'localhost', port: 6379 });
+@Module({
+  imports: [CacheModule.forRoot({ store: 'redis', redis: { client: cacheClient } })],
+})
+export class AppModule {}
+```
+
 ## 캐시 키 규칙
+
+<!-- fluo:cache-http-key-strategy: default=route+query;route=query-insensitive-opt-in;full=removed -->
 
 | 규칙 | 현재 계약 | 소스 기준 |
 | --- | --- | --- |

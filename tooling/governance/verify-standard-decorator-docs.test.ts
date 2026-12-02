@@ -3,7 +3,7 @@ import { join, relative } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-const DOCUMENTATION_ROOTS = ['README.md', 'README.ko.md', 'docs', 'book', 'packages', 'apps/docs'] as const;
+const DOCUMENTATION_ROOTS = ['README.md', 'README.ko.md', 'docs', 'packages', 'apps/docs'] as const;
 const SKIPPED_DIRECTORIES = new Set(['.git', '.worktrees', 'coverage', 'dist', 'node_modules']);
 const DOCUMENTATION_EXTENSIONS = new Set(['.md', '.mdx']);
 
@@ -140,11 +140,15 @@ class Service {
     expect(collectParameterInjectExamples(markdownFiles)).toEqual([]);
   });
 
+  it('keeps the preserved manuscript free of parameter and property injection examples', () => {
+    expect(collectParameterInjectExamples(collectMarkdownFiles(join(process.cwd(), 'book')))).toEqual([]);
+  });
+
   it('keeps constructor injection and forwardRef migration boundaries explicit in both locales', () => {
-    const englishBeginner = readFileSync('book/beginner/ch04-decorators-intro.md', 'utf8');
-    const koreanBeginner = readFileSync('book/beginner/ch04-decorators-intro.ko.md', 'utf8');
-    const englishAdvanced = readFileSync('book/advanced/ch16-custom-package.md', 'utf8');
-    const koreanAdvanced = readFileSync('book/advanced/ch16-custom-package.ko.md', 'utf8');
+    const englishBeginner = readFileSync('docs/reference/decorator-defaults.md', 'utf8');
+    const koreanBeginner = readFileSync('docs/reference/decorator-defaults.ko.md', 'utf8');
+    const englishAdvanced = readFileSync('docs/architecture/di-and-modules.md', 'utf8');
+    const koreanAdvanced = readFileSync('docs/architecture/di-and-modules.ko.md', 'utf8');
     const englishMigration = readFileSync('docs/getting-started/migrate-from-nestjs.md', 'utf8');
     const koreanMigration = readFileSync('docs/getting-started/migrate-from-nestjs.ko.md', 'utf8');
 

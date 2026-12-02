@@ -729,6 +729,11 @@ const ssotPairs = [
 
 const contractGateTriggers = new Set([
   ...nextjsRecipePaths,
+  'docs/guides/jwt-module.md',
+  'docs/guides/jwt-module.ko.md',
+  'docs/guides/jwt-module-example.md',
+  'docs/guides/config-bootstrap.md',
+  'docs/guides/config-bootstrap.ko.md',
   'docs/architecture/auth-and-jwt.md',
   'docs/architecture/auth-and-jwt.ko.md',
   'docs/architecture/http-catch-all-route-grammar.md',
@@ -785,17 +790,17 @@ const contractGateTriggers = new Set([
 ]);
 
 const studioReportBootstrapFailureCompanionPaths = [
-  'book/advanced/ch15-studio.md',
-  'book/advanced/ch15-studio.ko.md',
+  'docs/reference/toolchain-contract-matrix.md',
+  'docs/reference/toolchain-contract-matrix.ko.md',
   'docs/getting-started/migrate-from-nestjs.md',
   'docs/getting-started/migrate-from-nestjs.ko.md',
   'packages/cli/src/public-api.test.ts',
-  'book/advanced/toc.md',
-  'book/advanced/toc.ko.md',
+  'docs/README.md',
+  'docs/README.ko.md',
 ];
 const studioReportBootstrapFailureContractPaths = [
-  'book/advanced/ch15-studio.md',
-  'book/advanced/ch15-studio.ko.md',
+  'docs/reference/toolchain-contract-matrix.md',
+  'docs/reference/toolchain-contract-matrix.ko.md',
   'docs/getting-started/migrate-from-nestjs.md',
   'docs/getting-started/migrate-from-nestjs.ko.md',
 ];
@@ -1041,8 +1046,8 @@ export function enforceCacheManagerNestjsMigrationDocs(readText = read) {
           : '### Cache-Manager TTL, Key, Visibility, Store Ownership 마이그레이션',
       ],
       [
-        `book/beginner/ch17-cache${locale}.md`,
-        '### 17.3.2 Injected Async Configuration and Secret Management: Best Practices',
+        `docs/architecture/caching${locale}.md`,
+        locale === '' ? '### Application-owned Redis client' : '### 앱 소유 Redis 클라이언트',
       ],
     ]) {
       const markdown = readText(document).replace(/<!--[\s\S]*?(?:-->|$)/gu, '');
@@ -1189,12 +1194,12 @@ function hasRequestContextSecondArgumentGuidance(markdown) {
 
 export function enforceHttpBookRequestContracts(readText = read) {
   const guardChapterPaths = [
-    'book/beginner/ch09-guards-interceptors.md',
-    'book/beginner/ch09-guards-interceptors.ko.md',
+    'docs/guides/http-request.md',
+    'docs/guides/http-request.ko.md',
   ];
   const bunChapterPaths = [
-    'book/intermediate/ch22-bun.md',
-    'book/intermediate/ch22-bun.ko.md',
+    'docs/guides/bun-host.md',
+    'docs/guides/bun-host.ko.md',
   ];
 
   for (const chapterPath of guardChapterPaths) {
@@ -1734,8 +1739,8 @@ const emailMigrationCompanions = [
   'docs/contracts/nestjs-parity-gaps.ko.md',
   'docs/CONTEXT.md',
   'docs/CONTEXT.ko.md',
-  'book/intermediate/ch16-email.md',
-  'book/intermediate/ch16-email.ko.md',
+  'docs/guides/email-delivery.md',
+  'docs/guides/email-delivery.ko.md',
   'tooling/governance/verify-platform-consistency-governance.mjs',
   'tooling/governance/verify-platform-consistency-governance.test.ts',
 ];
@@ -2285,8 +2290,8 @@ const cloudflareWorkerFetchEnvForbiddenClaims = {
 const cloudflareWorkerFetchEnvGovernedDocs = [
   ['packages/platform-cloudflare-workers/README.md', cloudflareWorkerFetchEnvForbiddenClaims.english],
   ['packages/platform-cloudflare-workers/README.ko.md', cloudflareWorkerFetchEnvForbiddenClaims.korean],
-  ['book/intermediate/ch24-cloudflare.md', cloudflareWorkerFetchEnvForbiddenClaims.english],
-  ['book/intermediate/ch24-cloudflare.ko.md', cloudflareWorkerFetchEnvForbiddenClaims.korean],
+  ['docs/guides/worker-host.md', cloudflareWorkerFetchEnvForbiddenClaims.english],
+  ['docs/guides/worker-host.ko.md', cloudflareWorkerFetchEnvForbiddenClaims.korean],
   ['docs/getting-started/migrate-from-nestjs.md', cloudflareWorkerFetchEnvForbiddenClaims.english],
   ['docs/getting-started/migrate-from-nestjs.ko.md', cloudflareWorkerFetchEnvForbiddenClaims.korean],
   ['apps/docs/content/docs/guides/runtime-adapters.mdx', cloudflareWorkerFetchEnvForbiddenClaims.english],
@@ -2299,8 +2304,8 @@ const cloudflareWorkersLifecycleDocRequirements = [
   ['packages/platform-cloudflare-workers/README.ko.md', ['CloudflareWorkersWebSocketModule.forRoot()', 'app.listen()', 'timed-out close', 'host가 호출하는 shutdown callback', '성공한 `worker.close()`는 의도적으로 재시작 가능', ...cloudflareWorkerFetchEnvMarkers.korean]],
   ['docs/reference/package-surface.md', ['executionContext.waitUntil(...)', 'underlying drain', 'bootstrap a fresh application', 'Cloudflare Worker close ownership', 'host-invoked shutdown callback', 'successful host close is restartable']],
   ['docs/reference/package-surface.ko.md', ['executionContext.waitUntil(...)', 'underlying drain', '새 application을 bootstrap', 'Cloudflare Worker close 소유권', 'host가 호출하는 shutdown callback', '성공한 host close는 재시작 가능']],
-  ['book/intermediate/ch24-cloudflare.md', ['CloudflareWorkersWebSocketModule.forRoot()', 'ctx.waitUntil()', 'underlying drain', 'does not invoke `worker.close()`', 'successful host close is restartable', ...cloudflareWorkerFetchEnvMarkers.english, 'Partial<WorkerEnv>', 'export class WorkerBindingsModule', 'export class DatabaseModule']],
-  ['book/intermediate/ch24-cloudflare.ko.md', ['CloudflareWorkersWebSocketModule.forRoot()', 'ctx.waitUntil()', 'underlying drain', 'host는 exported `fetch` handler에 대해 `worker.close()`를 호출하지 않으며', '성공한 host close는 terminal이 아니라 재시작 가능', ...cloudflareWorkerFetchEnvMarkers.korean, 'Partial<WorkerEnv>', 'export class WorkerBindingsModule', 'export class DatabaseModule']],
+  ['docs/guides/worker-host.md', ['CloudflareWorkersWebSocketModule.forRoot()', 'ctx.waitUntil()', 'underlying drain', 'does not invoke `worker.close()`', 'successful host close is restartable', ...cloudflareWorkerFetchEnvMarkers.english, 'Partial<WorkerEnv>', 'export class WorkerBindingsModule', 'export class DatabaseModule']],
+  ['docs/guides/worker-host.ko.md', ['CloudflareWorkersWebSocketModule.forRoot()', 'ctx.waitUntil()', 'underlying drain', 'host는 exported `fetch` handler에 대해 `worker.close()`를 호출하지 않으며', '성공한 host close는 terminal이 아니라 재시작 가능', ...cloudflareWorkerFetchEnvMarkers.korean, 'Partial<WorkerEnv>', 'export class WorkerBindingsModule', 'export class DatabaseModule']],
   ['docs/getting-started/migrate-from-nestjs.md', ['fetch(request, env, ctx)', 'CloudflareWorkersWebSocketModule.forRoot()', 'ctx.waitUntil(...)', '@fluojs/config', 'no host-invoked shutdown callback', 'successful host `close()` is restartable', ...cloudflareWorkerFetchEnvMarkers.english]],
   ['docs/getting-started/migrate-from-nestjs.ko.md', ['fetch(request, env, ctx)', 'CloudflareWorkersWebSocketModule.forRoot()', 'ctx.waitUntil(...)', '@fluojs/config', 'host가 호출하는 shutdown callback이 없으므로', '성공한 host `close()`는 재시작 가능', ...cloudflareWorkerFetchEnvMarkers.korean]],
   ['apps/docs/content/docs/guides/runtime-adapters.mdx', ['CloudflareWorkersWebSocketModule.forRoot()', 'executionContext.waitUntil(...)', 'request.cloudflare.env', 'underlying drain', 'host-invoked shutdown callback', 'successful host close is restartable', ...cloudflareWorkerFetchEnvMarkers.english, 'Partial<WorkerEnv>', 'export class WorkerBindingsModule']],
@@ -2349,7 +2354,7 @@ const serializerResponseOwnershipDocRequirements = [
     ],
   ],
   [
-    'book/beginner/ch07-serialization.md',
+    'docs/guides/http-request.md',
     [
       'Framework-Managed vs Handler-Owned Responses',
       'returns the value it received from `next.handle()` unchanged',
@@ -2358,7 +2363,7 @@ const serializerResponseOwnershipDocRequirements = [
     ],
   ],
   [
-    'book/beginner/ch07-serialization.ko.md',
+    'docs/guides/http-request.ko.md',
     [
       'Framework-managed response와 handler-owned response',
       '`next.handle()`에서 받은 값을 그대로 반환',
@@ -2504,11 +2509,11 @@ const expressRuntimeMigrationDocRequirements = [
     [nodeListenerEngineRange, 'TC39 표준 데코레이터', 'class-level `@Inject(...)`', '명시적 module/provider registration'],
   ],
   [
-    'book/intermediate/ch21-express-node.md',
+    'docs/guides/express-listener.md',
     [nodeListenerEngineRange, 'engines.node', 'getListenTarget()', 'explicit DI/module wiring'],
   ],
   [
-    'book/intermediate/ch21-express-node.ko.md',
+    'docs/guides/express-listener.ko.md',
     [nodeListenerEngineRange, 'engines.node', 'getListenTarget()', '명시적 DI/module wiring'],
   ],
   [
@@ -2526,8 +2531,8 @@ const expressRuntimeMigrationDocRequirements = [
 ];
 
 const expressListenTargetExamplePaths = [
-  'book/intermediate/ch21-express-node.md',
-  'book/intermediate/ch21-express-node.ko.md',
+  'docs/guides/express-listener.md',
+  'docs/guides/express-listener.ko.md',
   'apps/docs/content/docs/guides/runtime-adapters.mdx',
 ];
 
@@ -2652,32 +2657,32 @@ export function enforceCanonicalRuntimeMatrixReferences(readText = read) {
   const cacheManagerReadmeKo = readFileSync(join(repoRoot, 'packages/cache-manager/README.ko.md'), 'utf8');
   const testingReadme = readFileSync(join(repoRoot, 'packages/testing/README.md'), 'utf8');
   const testingReadmeKo = readFileSync(join(repoRoot, 'packages/testing/README.ko.md'), 'utf8');
-  const healthChapter = readFileSync(join(repoRoot, 'book/beginner/ch18-health.md'), 'utf8');
-  const healthChapterKo = readFileSync(join(repoRoot, 'book/beginner/ch18-health.ko.md'), 'utf8');
+  const healthChapter = readFileSync(join(repoRoot, 'docs/contracts/deployment.md'), 'utf8');
+  const healthChapterKo = readFileSync(join(repoRoot, 'docs/contracts/deployment.ko.md'), 'utf8');
   const notificationsReadme = readFileSync(join(repoRoot, 'packages/notifications/README.md'), 'utf8');
   const notificationsReadmeKo = readFileSync(join(repoRoot, 'packages/notifications/README.ko.md'), 'utf8');
-  const notificationsChapter = readFileSync(join(repoRoot, 'book/intermediate/ch15-notifications.md'), 'utf8');
-  const notificationsChapterKo = readFileSync(join(repoRoot, 'book/intermediate/ch15-notifications.ko.md'), 'utf8');
+  const notificationsChapter = read('docs/guides/email-delivery.md');
+  const notificationsChapterKo = read('docs/guides/email-delivery.ko.md');
   const cronReadme = readFileSync(join(repoRoot, 'packages/cron/README.md'), 'utf8');
   const cronReadmeKo = readFileSync(join(repoRoot, 'packages/cron/README.ko.md'), 'utf8');
-  const cronChapter = readFileSync(join(repoRoot, 'book/intermediate/ch12-cron.md'), 'utf8');
-  const cronChapterKo = readFileSync(join(repoRoot, 'book/intermediate/ch12-cron.ko.md'), 'utf8');
+  const cronChapter = readFileSync(join(repoRoot, 'docs/guides/scheduling.md'), 'utf8');
+  const cronChapterKo = readFileSync(join(repoRoot, 'docs/guides/scheduling.ko.md'), 'utf8');
   const lifecycleAndShutdown = readFileSync(join(repoRoot, 'docs/architecture/lifecycle-and-shutdown.md'), 'utf8');
   const lifecycleAndShutdownKo = readFileSync(join(repoRoot, 'docs/architecture/lifecycle-and-shutdown.ko.md'), 'utf8');
   const cliReadme = readFileSync(join(repoRoot, 'packages/cli/README.md'), 'utf8');
   const cliReadmeKo = readFileSync(join(repoRoot, 'packages/cli/README.ko.md'), 'utf8');
   const studioReadme = readFileSync(join(repoRoot, 'packages/studio/README.md'), 'utf8');
   const studioReadmeKo = readFileSync(join(repoRoot, 'packages/studio/README.ko.md'), 'utf8');
-  const beginnerIntro = readFileSync(join(repoRoot, 'book/beginner/ch00-introduction.md'), 'utf8');
-  const beginnerIntroKo = readFileSync(join(repoRoot, 'book/beginner/ch00-introduction.ko.md'), 'utf8');
-  const beginnerCliSetup = readFileSync(join(repoRoot, 'book/beginner/ch02-cli-setup.md'), 'utf8');
-  const beginnerCliSetupKo = readFileSync(join(repoRoot, 'book/beginner/ch02-cli-setup.ko.md'), 'utf8');
-  const beginnerProduction = readFileSync(join(repoRoot, 'book/beginner/ch21-production.md'), 'utf8');
-  const beginnerProductionKo = readFileSync(join(repoRoot, 'book/beginner/ch21-production.ko.md'), 'utf8');
-  const customAdapter = readFileSync(join(repoRoot, 'book/advanced/ch13-custom-adapter.md'), 'utf8');
-  const customAdapterKo = readFileSync(join(repoRoot, 'book/advanced/ch13-custom-adapter.ko.md'), 'utf8');
-  const bunChapter = readFileSync(join(repoRoot, 'book/intermediate/ch22-bun.md'), 'utf8');
-  const bunChapterKo = readFileSync(join(repoRoot, 'book/intermediate/ch22-bun.ko.md'), 'utf8');
+  const beginnerIntro = read('docs/reference/node-support.md');
+  const beginnerIntroKo = read('docs/reference/node-support.ko.md');
+  const beginnerCliSetup = read('docs/getting-started/quick-start.md');
+  const beginnerCliSetupKo = read('docs/getting-started/quick-start.ko.md');
+  const beginnerProduction = read('docs/guides/fastify-tls.md');
+  const beginnerProductionKo = read('docs/guides/fastify-tls.ko.md');
+  const customAdapter = read('docs/guides/custom-http-adapter.md');
+  const customAdapterKo = read('docs/guides/custom-http-adapter.ko.md');
+  const bunChapter = readFileSync(join(repoRoot, 'docs/guides/bun-host.md'), 'utf8');
+  const bunChapterKo = readFileSync(join(repoRoot, 'docs/guides/bun-host.ko.md'), 'utf8');
   const runtimeAdaptersGuide = readFileSync(join(repoRoot, 'apps/docs/content/docs/guides/runtime-adapters.mdx'), 'utf8');
   const realtimeGuide = readFileSync(join(repoRoot, 'apps/docs/content/docs/guides/realtime.mdx'), 'utf8');
   const viteReadme = readFileSync(join(repoRoot, 'packages/vite/README.md'), 'utf8');
@@ -3040,7 +3045,7 @@ export function enforceCanonicalRuntimeMatrixReferences(readText = read) {
   assert(
     packageSurface.includes('lifecycle-owned connect/quit timeout guardrails') &&
       docsContext.includes('RedisModule.forRoot({ lifecycle })') &&
-      docsContext.includes('book/intermediate/ch03-redis-transport.md'),
+      docsContext.includes('guides/redis-pubsub.md'),
     'docs/CONTEXT.md must keep Redis lifecycle timeout guardrails and Redis transport book guidance discoverable when package-surface.md documents them.',
   );
   assert(
@@ -3051,7 +3056,7 @@ export function enforceCanonicalRuntimeMatrixReferences(readText = read) {
   assert(
     packageSurfaceKo.includes('lifecycle-owned connect/quit timeout guardrail') &&
       docsContextKo.includes('RedisModule.forRoot({ lifecycle })') &&
-      docsContextKo.includes('book/intermediate/ch03-redis-transport.ko.md'),
+      docsContextKo.includes('guides/redis-pubsub.ko.md'),
     'docs/CONTEXT.ko.md must keep Redis lifecycle timeout guardrails and Redis transport book guidance discoverable when package-surface.ko.md documents them.',
   );
   assert(
@@ -3124,7 +3129,7 @@ export function enforceCanonicalRuntimeMatrixReferences(readText = read) {
       packageSurface.includes('NotificationsService.createPlatformStatusSnapshot()') &&
       packageSurface.includes('immutable observation snapshots') &&
       docsContext.includes('packages/notifications/README.md') &&
-      docsContext.includes('book/intermediate/ch15-notifications.md') &&
+      docsContext.includes('guides/email-delivery.md') &&
       docsContext.includes('concrete queue/event-bus ownership') &&
       docsContext.includes('Lifecycle publishers receive immutable observer snapshots') &&
       notificationsReadme.includes('dispatchMany(...)') &&
@@ -3141,7 +3146,7 @@ export function enforceCanonicalRuntimeMatrixReferences(readText = read) {
       packageSurfaceKo.includes('NotificationsService.createPlatformStatusSnapshot()') &&
       packageSurfaceKo.includes('immutable observation snapshot') &&
       docsContextKo.includes('packages/notifications/README.ko.md') &&
-      docsContextKo.includes('book/intermediate/ch15-notifications.ko.md') &&
+      docsContextKo.includes('guides/email-delivery.ko.md') &&
       docsContextKo.includes('concrete queue/event-bus ownership') &&
       docsContextKo.includes('immutable observer snapshot') &&
       notificationsReadmeKo.includes('dispatchMany(...)') &&
@@ -3156,7 +3161,7 @@ export function enforceCanonicalRuntimeMatrixReferences(readText = read) {
     packageSurface.includes('@fluojs/cron') &&
       packageSurface.includes('health/readiness status snapshots') &&
       docsContext.includes('packages/cron/README.md') &&
-      docsContext.includes('book/intermediate/ch12-cron.md') &&
+      docsContext.includes('guides/scheduling.md') &&
       docsContext.includes('dynamic-start lifecycle guarantees'),
     'docs/CONTEXT.md must keep cron scheduling, status snapshot, and book lifecycle guidance discoverable when package-surface.md documents them.',
   );
@@ -3164,7 +3169,7 @@ export function enforceCanonicalRuntimeMatrixReferences(readText = read) {
     packageSurfaceKo.includes('@fluojs/cron') &&
       packageSurfaceKo.includes('health/readiness status snapshot') &&
       docsContextKo.includes('packages/cron/README.ko.md') &&
-      docsContextKo.includes('book/intermediate/ch12-cron.ko.md') &&
+      docsContextKo.includes('guides/scheduling.ko.md') &&
       docsContextKo.includes('dynamic-start lifecycle guarantee'),
     'docs/CONTEXT.ko.md must keep cron scheduling, status snapshot, and book lifecycle guidance discoverable when package-surface.ko.md documents them.',
   );
@@ -3726,8 +3731,8 @@ export function enforceHttpRuntimeCancellationAndContextIsolation(readText = rea
     'docs/architecture/http-runtime.ko.md',
     'packages/http/README.md',
     'packages/http/README.ko.md',
-    'book/advanced/ch11-request-pipeline.md',
-    'book/advanced/ch11-request-pipeline.ko.md',
+    'docs/guides/http-request.md',
+    'docs/guides/http-request.ko.md',
   ]) {
     const documentation = readText(documentationPath).toLowerCase();
     assert(
@@ -3745,8 +3750,8 @@ export function enforceHttpRuntimeCancellationAndContextIsolation(readText = rea
     'docs/architecture/http-runtime.ko.md',
     'packages/http/README.md',
     'packages/http/README.ko.md',
-    'book/advanced/ch11-request-pipeline.md',
-    'book/advanced/ch11-request-pipeline.ko.md',
+    'docs/guides/http-request.md',
+    'docs/guides/http-request.ko.md',
   ]) {
     const documentation = readText(documentationPath).toLowerCase();
     assert(
@@ -3829,8 +3834,8 @@ export function enforceHttpCustomMethodContract() {
     'docs/architecture/http-runtime.ko.md',
     'packages/http/README.md',
     'packages/http/README.ko.md',
-    'book/beginner/ch05-routing-controllers.md',
-    'book/beginner/ch05-routing-controllers.ko.md',
+    'docs/guides/http-request.md',
+    'docs/guides/http-request.ko.md',
   ];
 
   for (const documentationPath of documentationPaths) {
@@ -3928,13 +3933,13 @@ export function enforceHttpAdapterPortabilityDocumentationContract(readText = re
   const discoverabilityPaths = [
     'docs/CONTEXT.md',
     'docs/CONTEXT.ko.md',
-    'book/advanced/ch14-portability-testing.md',
-    'book/advanced/ch14-portability-testing.ko.md',
+    'docs/guides/custom-http-adapter.md',
+    'docs/guides/custom-http-adapter.ko.md',
   ];
 
   for (const documentationPath of discoverabilityPaths) {
     const documentation = readText(documentationPath);
-    const suiteStartMarker = documentationPath.startsWith('docs/')
+    const suiteStartMarker = documentationPath.startsWith('docs/CONTEXT')
       ? '## HTTP Portability Harness Contract'
       : "describe('MyCustomAdapter Portability', () => {";
     const suiteStart = documentation.indexOf(suiteStartMarker);
@@ -4013,8 +4018,8 @@ export function enforceOpenApiNullableNormalizationContract(readText = read) {
   const rejectionSentinel = 'fluo:openapi-31-rejection: legacy-nullable-and-boolean-exclusive-bounds-rejected';
   const documentationPaths = [
     'apps/docs/content/docs/guides/http-api.mdx',
-    'book/beginner/ch10-openapi.md',
-    'book/beginner/ch10-openapi.ko.md',
+    'docs/architecture/openapi-migration.md',
+    'docs/architecture/openapi-migration.ko.md',
     'docs/CONTEXT.md',
     'docs/CONTEXT.ko.md',
     'docs/architecture/openapi.md',
@@ -4077,12 +4082,12 @@ const openApiMigrationDocumentRequirements = [
   {
     heading: '### Default Error Contract',
     markers: [],
-    path: 'book/beginner/ch10-openapi.md',
+    path: 'docs/architecture/openapi-migration.md',
   },
   {
     heading: '### 기본 오류 계약',
     markers: [],
-    path: 'book/beginner/ch10-openapi.ko.md',
+    path: 'docs/architecture/openapi-migration.ko.md',
   },
 ];
 
@@ -4129,10 +4134,10 @@ export function enforceGraphqlRuntimeBoundaryDiscoverability() {
     'docs/CONTEXT.ko.md',
     'docs/getting-started/migrate-from-nestjs.md',
     'docs/getting-started/migrate-from-nestjs.ko.md',
-    'book/intermediate/ch18-graphql.md',
-    'book/intermediate/ch18-graphql.ko.md',
-    'book/intermediate/ch25-final.md',
-    'book/intermediate/ch25-final.ko.md',
+    'docs/guides/graphql-registration.md',
+    'docs/guides/graphql-registration.ko.md',
+    'docs/contracts/deployment.md',
+    'docs/contracts/deployment.ko.md',
   ];
 
   for (const contractPath of contractPaths) {
@@ -4228,8 +4233,8 @@ export function enforcePersistenceTransactionInterceptorCompatibility(readText =
   for (const contractPath of [
     'packages/drizzle/README.md',
     'packages/drizzle/README.ko.md',
-    'book/intermediate/ch20-drizzle.md',
-    'book/intermediate/ch20-drizzle.ko.md',
+    'docs/getting-started/migrate-persistence-contracts.md',
+    'docs/getting-started/migrate-persistence-contracts.ko.md',
     'docs/CONTEXT.md',
     'docs/CONTEXT.ko.md',
     'docs/architecture/transactions.md',
@@ -4365,8 +4370,8 @@ const queueWorkerOwnershipContractPaths = [
   'docs/getting-started/migrate-from-nestjs.ko.md',
   'docs/reference/package-surface.md',
   'docs/reference/package-surface.ko.md',
-  'book/intermediate/ch11-queue.md',
-  'book/intermediate/ch11-queue.ko.md',
+  'docs/guides/scheduling.md',
+  'docs/guides/scheduling.ko.md',
 ];
 const queueWorkerOwnershipSourcePaths = [
   ...queueWorkerOwnershipContractPaths,
@@ -4615,7 +4620,7 @@ export function enforceStudioStaticGraphLimitsContract(readText = read) {
   const documentationCompanions = [
     ['docs/CONTEXT.md', 'docs/CONTEXT.ko.md'],
     ['packages/studio/README.md', 'packages/studio/README.ko.md'],
-    ['book/advanced/ch15-studio.md', 'book/advanced/ch15-studio.ko.md'],
+    ['docs/reference/toolchain-contract-matrix.md', 'docs/reference/toolchain-contract-matrix.ko.md'],
     ['docs/getting-started/migrate-from-nestjs.md', 'docs/getting-started/migrate-from-nestjs.ko.md'],
   ];
 
@@ -4691,6 +4696,9 @@ export function enforceNotificationsQueueCancellationDocumentationContract(readT
 }
 
 export async function main() {
+  // Reject invalid canonical DTOs before materializing the repository-wide
+  // production input snapshots; this local check needs no Git observations.
+  enforceValidationRequirednessDocs();
   enforcePackageProductionInputs();
   const changedFiles = changedFilesFromGit();
   const behavioralChanges = behavioralChangedFiles(
@@ -4727,7 +4735,6 @@ export async function main() {
   enforceCronNestjsMigrationDocs();
   enforceConfigNestjsMigrationDocs();
   enforceValidationMappedTypesImportBoundary();
-  enforceValidationRequirednessDocs();
   enforceCliMigrationTransformDocs();
   enforceGraphqlAsyncRegistrationContract();
   enforceJwtAsyncRegistrationContract();

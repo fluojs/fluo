@@ -2,6 +2,10 @@
 
 <p><a href="./decorator-defaults.md"><kbd>English</kbd></a> <strong><kbd>한국어</kbd></strong></p>
 
+클래스 수준 `@Inject(...)`는 생성자 토큰을 명시합니다. 속성 주입 데코레이터가 아닙니다.
+
+소비자 커스텀 코드는 `context.metadata`에 패키지가 소유한 키를 기록합니다. 런타임에 `Symbol.metadata`가 없다면 데코레이터가 적용된 모듈을 불러오기 전에 metadata 지원을 preload하거나 `ensureMetadataSymbol()`을 호출하세요. 프레임워크의 요청 통합은 `@fluojs/core/request-pipeline`을 사용하며 `@fluojs/core/internal`은 앱 확장 API가 아닙니다. `path:packages/core/src/metadata/injection.ts:28-34`의 내부 writer가 이 경계의 예입니다. [core metadata](./core-metadata.ko.md)를 참고하세요.
+
 OpenAPI `ApiResponse`는 필수 `status`가 있는 하나의 object를 받고, `ApiBody`는 명시적 media `content`를 사용하며 빈 body와 description-only body는 DTO inference를 보존합니다. [OpenAPI 3 마이그레이션 가이드](../architecture/openapi-migration.ko.md)를 참고하세요.
 
 이 문서는 [#3701](https://github.com/fluojs/fluo/issues/3701)의 조사표를 최종 구현과 대조한 결과입니다.

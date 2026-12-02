@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { verifiedSourceFixture } from './verified-source-fixture.js';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -141,12 +142,12 @@ describe('cache-manager direct Redis client documentation guard', () => {
       '### Cache-Manager TTL, Key, Visibility, Store Ownership 마이그레이션',
     ],
     [
-      'book/beginner/ch17-cache.md',
-      '### 17.3.2 Injected Async Configuration and Secret Management: Best Practices',
+      'docs/architecture/caching.md',
+      '### Application-owned Redis client',
     ],
     [
-      'book/beginner/ch17-cache.ko.md',
-      '### 17.3.2 Injected Async Configuration and Secret Management: Best Practices',
+      'docs/architecture/caching.ko.md',
+      '### 앱 소유 Redis 클라이언트',
     ],
   ];
   const documents = contractSections.map(([document]) => document);
@@ -985,8 +986,8 @@ describe('advanced runtime branching source excerpts', () => {
   };
 
   const documentationPaths = [
-    'book/advanced/ch10-runtime-branching.md',
-    'book/advanced/ch10-runtime-branching.ko.md',
+    'docs/reference/toolchain-contract-matrix.md',
+    'docs/reference/toolchain-contract-matrix.ko.md',
   ] as const;
   const excerpts: readonly RuntimeSourceExcerpt[] = [
     {
@@ -1122,7 +1123,7 @@ describe('advanced runtime branching source excerpts', () => {
       const source = readFileSync(join(repoRoot, excerpt.sourcePath), 'utf8');
       const documents = documentationPaths.map((documentationPath) => ({
         documentationPath,
-        markdown: readFileSync(join(repoRoot, documentationPath), 'utf8'),
+        markdown: verifiedSourceFixture(documentationPath, 'runtime'),
       }));
 
       for (const document of documents) {
@@ -1140,7 +1141,7 @@ describe('advanced runtime branching source excerpts', () => {
     const bootstrapExcerpt = excerpts[0];
     const bootstrapReference = sourceReference(bootstrapExcerpt);
     const bootstrapSource = readFileSync(join(repoRoot, bootstrapExcerpt.sourcePath), 'utf8');
-    const markdown = readFileSync(join(repoRoot, documentationPaths[0]), 'utf8');
+    const markdown = verifiedSourceFixture(documentationPaths[0], 'runtime');
 
     expect(() =>
       assertExcerptCompleteness(
@@ -1161,7 +1162,7 @@ describe('advanced runtime branching source excerpts', () => {
     const packageExcerpt = excerpts[3];
     const packageReference = sourceReference(packageExcerpt);
     const packageSource = readFileSync(join(repoRoot, packageExcerpt.sourcePath), 'utf8');
-    const markdown = readFileSync(join(repoRoot, documentationPaths[0]), 'utf8');
+    const markdown = verifiedSourceFixture(documentationPaths[0], 'runtime');
     const jsonBlockMarker = `\`path:${packageReference}\`\n\`\`\`json\n`;
 
     expect(() =>
@@ -1252,7 +1253,7 @@ function requireWorkflowStepIndex(workflow: string, stepName: string): number {
 async function loadGovernanceInternals() {
   const governance = (await import('./verify-platform-consistency-governance.mjs')) as unknown as {
     changedFilesFromGit: (runCommand?: RunCommand, env?: { GITHUB_BASE_REF?: string }) => string[];
-    enforceAdvancedBookCoreBoundaryCompanions: (changedFiles: string[]) => void;
+    enforceAdvancedBookCoreBoundaryCompanions: (changedFiles: string[], readText?: (path: string) => string) => void;
     enforceContractCompanionUpdates: (
       changedFiles: string[],
       migrationGuideSnapshots?: Readonly<Record<string, { base: string; head: string }>>,
@@ -1587,8 +1588,8 @@ describe('enforceContractCompanionUpdates', () => {
         ...changedFiles,
         'docs/CONTEXT.md',
         'docs/CONTEXT.ko.md',
-        'book/intermediate/ch16-email.md',
-        'book/intermediate/ch16-email.ko.md',
+        'docs/guides/email-delivery.md',
+        'docs/guides/email-delivery.ko.md',
         'tooling/governance/verify-platform-consistency-governance.mjs',
         'tooling/governance/verify-platform-consistency-governance.test.ts',
       ]),
@@ -2044,8 +2045,8 @@ describe('enforceContractCompanionUpdates', () => {
 
   describe('Lifecycle shutdown contract companions', () => {
     const lifecycleChangedFiles = [
-      'book/advanced/ch09-app-context.md',
-      'book/advanced/ch09-app-context.ko.md',
+      'docs/architecture/di-and-modules.md',
+      'docs/architecture/di-and-modules.ko.md',
       'docs/architecture/lifecycle-and-shutdown.md',
       'docs/architecture/lifecycle-and-shutdown.ko.md',
       'packages/runtime/README.md',
@@ -2760,12 +2761,12 @@ describe('enforceNoNodeGlobalBufferInCloudflareWorkerServices', () => {
 
 describe('enforceHttpBookRequestContracts', () => {
   const guardRegressionCases = [
-    'book/beginner/ch09-guards-interceptors.md',
-    'book/beginner/ch09-guards-interceptors.ko.md',
+    'docs/guides/http-request.md',
+    'docs/guides/http-request.ko.md',
   ] as const;
   const bunRegressionCases = [
-    'book/intermediate/ch22-bun.md',
-    'book/intermediate/ch22-bun.ko.md',
+    'docs/guides/bun-host.md',
+    'docs/guides/bun-host.ko.md',
   ] as const;
 
   it('accepts the current bilingual Guard and Bun request-binding examples', async () => {
@@ -2816,11 +2817,11 @@ describe('enforceCloudflareWorkersLifecycleDocsSync', () => {
       'Fetch-time Worker env binding은 bootstrap 중 `ConfigModule.forRoot(...)`로 매핑할 수 있습니다.',
     ],
     [
-      'book/intermediate/ch24-cloudflare.md',
+      'docs/guides/worker-host.md',
       'Map request-bound Worker env into `@fluojs/config` during bootstrap.',
     ],
     [
-      'book/intermediate/ch24-cloudflare.ko.md',
+      'docs/guides/worker-host.ko.md',
       'Worker env binding은 매핑해야 하며 `ConfigModule.forRoot(...)` bootstrap provider에서 사용합니다.',
     ],
     [
@@ -2932,7 +2933,7 @@ describe('enforceExpressRuntimeMigrationDocsSync', () => {
     const readText = (relativePath: string): string => {
       const content = readFileSync(join(repoRoot, relativePath), 'utf8');
 
-      if (relativePath !== 'book/intermediate/ch21-express-node.md') {
+      if (relativePath !== 'docs/guides/express-listener.md') {
         return content;
       }
 
@@ -2942,7 +2943,7 @@ describe('enforceExpressRuntimeMigrationDocsSync', () => {
     };
 
     expect(() => enforceExpressRuntimeMigrationDocsSync(readText)).toThrowError(
-      /book\/intermediate\/ch21-express-node\.md/,
+      /docs\/guides\/express-listener\.md/,
     );
   });
 
@@ -3018,10 +3019,22 @@ describe('changedFilesFromGit', () => {
 
 describe('enforceAdvancedBookCoreBoundaryCompanions', () => {
   it.each([
-    ['book/advanced/ch02-metadata.md', 'getInjectionSchema', 2],
-    ['book/advanced/ch02-metadata.ko.md', 'getInjectionSchema', 2],
-    ['book/advanced/ch03-custom-decorators.md', 'defineInjectionMetadata', 1],
-    ['book/advanced/ch03-custom-decorators.ko.md', 'defineInjectionMetadata', 1],
+    ['docs/reference/core-metadata.md', 'ensureMetadataSymbol()'],
+    ['docs/reference/core-metadata.ko.md', '@fluojs/core/request-pipeline'],
+    ['docs/reference/decorator-defaults.md', '@fluojs/core/internal'],
+    ['docs/reference/decorator-defaults.ko.md', 'context.metadata'],
+  ])('rejects a missing boundary in %s without a chapter change', async (owner, token) => {
+    const { enforceAdvancedBookCoreBoundaryCompanions } = await loadGovernanceInternals();
+    expect(() => enforceAdvancedBookCoreBoundaryCompanions([], (path: string) => {
+      const content = readFileSync(join(repoRoot, path), 'utf8');
+      return path === owner ? content.replaceAll(token, '') : content;
+    })).toThrow(`${owner} must keep ${token}`);
+  });
+  it.each([
+    ['docs/reference/core-metadata.md', 'getInjectionSchema', 2],
+    ['docs/reference/core-metadata.ko.md', 'getInjectionSchema', 2],
+    ['docs/reference/decorator-defaults.md', 'defineInjectionMetadata', 1],
+    ['docs/reference/decorator-defaults.ko.md', 'defineInjectionMetadata', 1],
   ] as const)('resolves injection source citations to the complete declaration in %s', (chapterPath, declarationName, citationCount) => {
     // Given: the real injection declarations and the chapter's path:line references.
     const source = createSourceFile(
@@ -3054,8 +3067,8 @@ describe('enforceAdvancedBookCoreBoundaryCompanions', () => {
   it('keeps the advanced metadata key-merge examples synchronized with core source', () => {
     // Given: the authoritative core implementation and both localized chapter mirrors.
     const source = readFileSync(join(repoRoot, 'packages/core/src/metadata/shared.ts'), 'utf8');
-    const english = readFileSync(join(repoRoot, 'book/advanced/ch02-metadata.md'), 'utf8');
-    const korean = readFileSync(join(repoRoot, 'book/advanced/ch02-metadata.ko.md'), 'utf8');
+    const english = readFileSync(join(repoRoot, 'docs/reference/core-metadata.md'), 'utf8');
+    const korean = readFileSync(join(repoRoot, 'docs/reference/core-metadata.ko.md'), 'utf8');
 
     // When: the implementation and path-anchored documentation examples are extracted.
     const implementationMatch = /export function mergeMetadataPropertyKeys[\s\S]*?\n\}\n/u.exec(source);
@@ -3076,8 +3089,8 @@ describe('enforceAdvancedBookCoreBoundaryCompanions', () => {
   it('requires advanced metadata chapter EN/KO companions to change together', async () => {
     const { enforceAdvancedBookCoreBoundaryCompanions } = await loadGovernanceInternals();
 
-    expect(() => enforceAdvancedBookCoreBoundaryCompanions(['book/advanced/ch02-metadata.md'])).toThrowError(
-      /book\/advanced\/ch02-metadata\.md and book\/advanced\/ch02-metadata\.ko\.md/,
+    expect(() => enforceAdvancedBookCoreBoundaryCompanions(['docs/reference/core-metadata.md'])).toThrowError(
+      /docs\/reference\/core-metadata\.md and docs\/reference\/core-metadata\.ko\.md/,
     );
   });
 
@@ -3086,10 +3099,10 @@ describe('enforceAdvancedBookCoreBoundaryCompanions', () => {
 
     expect(() =>
       enforceAdvancedBookCoreBoundaryCompanions([
-        'book/advanced/ch02-metadata.md',
-        'book/advanced/ch02-metadata.ko.md',
-        'book/advanced/ch03-custom-decorators.md',
-        'book/advanced/ch03-custom-decorators.ko.md',
+        'docs/reference/core-metadata.md',
+        'docs/reference/core-metadata.ko.md',
+        'docs/reference/decorator-defaults.md',
+        'docs/reference/decorator-defaults.ko.md',
       ]),
     ).toThrowError(/executable regression evidence/);
   });
@@ -3099,10 +3112,10 @@ describe('enforceAdvancedBookCoreBoundaryCompanions', () => {
 
     expect(() =>
       enforceAdvancedBookCoreBoundaryCompanions([
-        'book/advanced/ch02-metadata.md',
-        'book/advanced/ch02-metadata.ko.md',
-        'book/advanced/ch03-custom-decorators.md',
-        'book/advanced/ch03-custom-decorators.ko.md',
+        'docs/reference/core-metadata.md',
+        'docs/reference/core-metadata.ko.md',
+        'docs/reference/decorator-defaults.md',
+        'docs/reference/decorator-defaults.ko.md',
         'packages/core/src/public-api.test.ts',
         'packages/core/src/request-pipeline-public-api.test.ts',
       ]),
@@ -3239,8 +3252,8 @@ describe('enforceContractCompanionUpdates', () => {
       ...fastifyRawContextCompanions,
       'docs/contracts/nestjs-parity-gaps.md',
       'docs/contracts/nestjs-parity-gaps.ko.md',
-      'book/beginner/ch06-validation.md',
-      'book/beginner/ch06-validation.ko.md',
+      'docs/guides/validation-dto.md',
+      'docs/guides/validation-dto.ko.md',
       'docs/CONTEXT.md',
       'docs/CONTEXT.ko.md',
       'tooling/governance/verify-platform-consistency-governance.test.ts',
@@ -3261,8 +3274,8 @@ describe('enforceContractCompanionUpdates', () => {
       'docs/getting-started/migrate-from-nestjs.md',
       'docs/getting-started/migrate-from-nestjs.ko.md',
       ...fastifyRawContextCompanions,
-      'book/advanced/ch16-custom-package.md',
-      'book/advanced/ch16-custom-package.ko.md',
+      'docs/architecture/di-and-modules.md',
+      'docs/architecture/di-and-modules.ko.md',
     ];
 
     expect(() => enforceContractCompanionUpdates(guidanceFiles)).toThrow(
@@ -3289,7 +3302,7 @@ describe('enforceContractCompanionUpdates', () => {
 
   it('requires companions for additive edits inside the bounded #3338 contract region', async () => {
     const { enforceStudioReportBootstrapFailureCompanions } = await loadGovernanceInternals();
-    const path = 'book/advanced/ch15-studio.md';
+    const path = 'docs/reference/toolchain-contract-matrix.md';
     const region = '<!-- fluo-studio-report-bootstrap-failure-contract: begin -->\\ncontract section\\n<!-- fluo-studio-report-bootstrap-failure-contract: end -->';
     const changedRegion = '<!-- fluo-studio-report-bootstrap-failure-contract: begin -->\\ncontract section\\nadjacent addition\\n<!-- fluo-studio-report-bootstrap-failure-contract: end -->';
 
@@ -3324,19 +3337,19 @@ describe('enforceContractCompanionUpdates', () => {
   it('requires exact #3338 companions when the sentinel is introduced', async () => {
     const { enforceStudioReportBootstrapFailureCompanions } = await loadGovernanceInternals();
     const exactCompanions = [
-      'book/advanced/ch15-studio.md',
-      'book/advanced/ch15-studio.ko.md',
+      'docs/reference/toolchain-contract-matrix.md',
+      'docs/reference/toolchain-contract-matrix.ko.md',
       'docs/getting-started/migrate-from-nestjs.md',
       'docs/getting-started/migrate-from-nestjs.ko.md',
       'packages/cli/src/public-api.test.ts',
-      'book/advanced/toc.md',
-      'book/advanced/toc.ko.md',
+      'docs/README.md',
+      'docs/README.ko.md',
     ];
     const snapshots = Object.fromEntries(
       exactCompanions.slice(0, 4).map((path) => [
         path,
         {
-          base: path === 'book/advanced/ch15-studio.md' ? '' : '<!-- fluo-studio-report-bootstrap-failure-contract: begin -->\n<!-- fluo-studio-report-bootstrap-failure-contract: end -->',
+          base: path === 'docs/reference/toolchain-contract-matrix.md' ? '' : '<!-- fluo-studio-report-bootstrap-failure-contract: begin -->\n<!-- fluo-studio-report-bootstrap-failure-contract: end -->',
           head: '<!-- fluo-studio-report-bootstrap-failure-contract: begin -->\n<!-- fluo-studio-report-bootstrap-failure-contract: end -->',
         },
       ]),
@@ -3355,7 +3368,7 @@ describe('enforceContractCompanionUpdates', () => {
 
   it('fails closed when a changed #3338 contract path removes the sentinel', async () => {
     const { enforceStudioReportBootstrapFailureCompanions } = await loadGovernanceInternals();
-    const path = 'book/advanced/ch15-studio.md';
+    const path = 'docs/reference/toolchain-contract-matrix.md';
 
     expect(() =>
       enforceStudioReportBootstrapFailureCompanions([path], {
@@ -3369,7 +3382,7 @@ describe('enforceContractCompanionUpdates', () => {
 
   it('fails closed when HEAD mixes a canonical pair with a legacy sentinel', async () => {
     const { enforceStudioReportBootstrapFailureCompanions } = await loadGovernanceInternals();
-    const path = 'book/advanced/ch15-studio.md';
+    const path = 'docs/reference/toolchain-contract-matrix.md';
     const canonicalPair = '<!-- fluo-studio-report-bootstrap-failure-contract: begin -->\n<!-- fluo-studio-report-bootstrap-failure-contract: end -->';
 
     expect(() =>
@@ -3384,7 +3397,7 @@ describe('enforceContractCompanionUpdates', () => {
 
   it('fails closed when BASE mixes a canonical pair with legacy sentinels', async () => {
     const { enforceStudioReportBootstrapFailureCompanions } = await loadGovernanceInternals();
-    const path = 'book/advanced/ch15-studio.md';
+    const path = 'docs/reference/toolchain-contract-matrix.md';
     const canonicalPair = '<!-- fluo-studio-report-bootstrap-failure-contract: begin -->\n<!-- fluo-studio-report-bootstrap-failure-contract: end -->';
 
     expect(() =>
@@ -3399,7 +3412,7 @@ describe('enforceContractCompanionUpdates', () => {
 
   it('fails closed when a changed #3338 contract path has duplicate sentinel decoys', async () => {
     const { enforceStudioReportBootstrapFailureCompanions } = await loadGovernanceInternals();
-    const path = 'book/advanced/ch15-studio.md';
+    const path = 'docs/reference/toolchain-contract-matrix.md';
 
     expect(() =>
       enforceStudioReportBootstrapFailureCompanions([path], {
@@ -3416,7 +3429,7 @@ describe('enforceContractCompanionUpdates', () => {
 
   it('fails closed when a changed #3338 contract path has unavailable or malformed snapshots', async () => {
     const { enforceStudioReportBootstrapFailureCompanions } = await loadGovernanceInternals();
-    const path = 'book/advanced/ch15-studio.md';
+    const path = 'docs/reference/toolchain-contract-matrix.md';
 
     for (const snapshots of [
       undefined,
@@ -3445,13 +3458,13 @@ describe('enforceContractCompanionUpdates', () => {
   ])('fails closed when a later changed #3338 contract path %s its sentinel', async (_action, invalidHead) => {
     const { enforceStudioReportBootstrapFailureCompanions } = await loadGovernanceInternals();
     const exactCompanions = [
-      'book/advanced/ch15-studio.md',
-      'book/advanced/ch15-studio.ko.md',
+      'docs/reference/toolchain-contract-matrix.md',
+      'docs/reference/toolchain-contract-matrix.ko.md',
       'docs/getting-started/migrate-from-nestjs.md',
       'docs/getting-started/migrate-from-nestjs.ko.md',
       'packages/cli/src/public-api.test.ts',
-      'book/advanced/toc.md',
-      'book/advanced/toc.ko.md',
+      'docs/README.md',
+      'docs/README.ko.md',
     ];
     const snapshots = Object.fromEntries(
       exactCompanions.slice(0, 4).map((path) => [
@@ -3459,9 +3472,9 @@ describe('enforceContractCompanionUpdates', () => {
         {
           base: '<!-- fluo-studio-report-bootstrap-failure-contract: begin -->\n<!-- fluo-studio-report-bootstrap-failure-contract: end --> contract section',
           head:
-            path === 'book/advanced/ch15-studio.md'
+            path === 'docs/reference/toolchain-contract-matrix.md'
               ? '<!-- fluo-studio-report-bootstrap-failure-contract: begin -->\nchanged contract section\n<!-- fluo-studio-report-bootstrap-failure-contract: end -->'
-              : path === 'book/advanced/ch15-studio.ko.md'
+              : path === 'docs/reference/toolchain-contract-matrix.ko.md'
                 ? invalidHead
                 : '<!-- fluo-studio-report-bootstrap-failure-contract: begin -->\n<!-- fluo-studio-report-bootstrap-failure-contract: end --> contract section',
         },
@@ -3474,20 +3487,20 @@ describe('enforceContractCompanionUpdates', () => {
   });
 
   it.each([
-    'book/advanced/ch15-studio.md',
-    'book/advanced/ch15-studio.ko.md',
+    'docs/reference/toolchain-contract-matrix.md',
+    'docs/reference/toolchain-contract-matrix.ko.md',
     'docs/getting-started/migrate-from-nestjs.md',
     'docs/getting-started/migrate-from-nestjs.ko.md',
   ])('requires exact #3338 companions for a contract edit in %s', async (triggerPath) => {
     const { enforceStudioReportBootstrapFailureCompanions } = await loadGovernanceInternals();
     const exactCompanions = [
-      'book/advanced/ch15-studio.md',
-      'book/advanced/ch15-studio.ko.md',
+      'docs/reference/toolchain-contract-matrix.md',
+      'docs/reference/toolchain-contract-matrix.ko.md',
       'docs/getting-started/migrate-from-nestjs.md',
       'docs/getting-started/migrate-from-nestjs.ko.md',
       'packages/cli/src/public-api.test.ts',
-      'book/advanced/toc.md',
-      'book/advanced/toc.ko.md',
+      'docs/README.md',
+      'docs/README.ko.md',
     ];
     const snapshots = Object.fromEntries(
       exactCompanions.slice(0, 4).map((path) => [
@@ -3563,8 +3576,8 @@ describe('enforceContractCompanionUpdates', () => {
         ...fastifyRawContextCompanions,
         'docs/CONTEXT.md',
         'docs/CONTEXT.ko.md',
-        'book/intermediate/ch19-mongoose.md',
-        'book/intermediate/ch19-mongoose.ko.md',
+        'docs/getting-started/migrate-persistence-contracts.md',
+        'docs/getting-started/migrate-persistence-contracts.ko.md',
         'tooling/governance/verify-platform-consistency-governance.test.ts',
       ]),
     ).not.toThrow();
@@ -3588,8 +3601,8 @@ describe('enforceContractCompanionUpdates', () => {
         'docs/reference/package-surface.ko.md',
         'docs/CONTEXT.md',
         'docs/CONTEXT.ko.md',
-        'book/beginner/ch10-openapi.md',
-        'book/beginner/ch10-openapi.ko.md',
+        'docs/architecture/openapi-migration.md',
+        'docs/architecture/openapi-migration.ko.md',
         'packages/openapi/src/openapi-module.test.ts',
         'tooling/governance/verify-platform-consistency-governance.test.ts',
       ]),
@@ -3616,13 +3629,13 @@ describe('enforceContractCompanionUpdates', () => {
     expect(() => enforceOpenApiMigrationDocumentStructure((relativePath) => {
       const content = readFileSync(join(repoRoot, relativePath), 'utf8');
 
-      return relativePath === 'book/beginner/ch10-openapi.ko.md'
+      return relativePath === 'docs/architecture/openapi-migration.ko.md'
         ? content.replace(
           '### 기본 오류 계약',
           '### 기본 오류 계약\n\n### 기본 오류 계약',
         )
         : content;
-    })).toThrow(/ch10-openapi\.ko\.md must contain exactly one 기본 오류 계약 heading/u);
+    })).toThrow(/openapi-migration\.ko\.md must contain exactly one 기본 오류 계약 heading/u);
   });
 
   it.each([
@@ -3656,10 +3669,10 @@ describe('enforceContractCompanionUpdates', () => {
         ...fastifyRawContextCompanions,
         'docs/CONTEXT.md',
         'docs/CONTEXT.ko.md',
-        'book/intermediate/ch18-graphql.md',
-        'book/intermediate/ch18-graphql.ko.md',
-        'book/intermediate/ch25-final.md',
-        'book/intermediate/ch25-final.ko.md',
+        'docs/guides/graphql-registration.md',
+        'docs/guides/graphql-registration.ko.md',
+        'docs/contracts/deployment.md',
+        'docs/contracts/deployment.ko.md',
         'packages/graphql/package.json',
         'packages/graphql/src/runtime-support.test.ts',
         'tooling/governance/verify-platform-consistency-governance.test.ts',
@@ -3678,8 +3691,8 @@ describe('enforceContractCompanionUpdates', () => {
         'docs/reference/package-surface.ko.md',
         'docs/CONTEXT.md',
         'docs/CONTEXT.ko.md',
-        'book/intermediate/ch11-queue.md',
-        'book/intermediate/ch11-queue.ko.md',
+        'docs/guides/scheduling.md',
+        'docs/guides/scheduling.ko.md',
         'packages/queue/src/dead-letter-manager.test.ts',
         'packages/queue/src/module.test.ts',
         'packages/queue/src/public-surface.test.ts',
@@ -3699,8 +3712,8 @@ describe('enforceContractCompanionUpdates', () => {
         'docs/reference/package-surface.ko.md',
         'docs/CONTEXT.md',
         'docs/CONTEXT.ko.md',
-        'book/beginner/ch14-jwt.md',
-        'book/beginner/ch14-jwt.ko.md',
+        'docs/guides/jwt-module.md',
+        'docs/guides/jwt-module.ko.md',
         'tooling/governance/verify-platform-consistency-governance.test.ts',
       ]),
     ).not.toThrow();
@@ -3779,8 +3792,8 @@ describe('enforceContractCompanionUpdates', () => {
         ...fastifyRawContextCompanions,
         'docs/CONTEXT.md',
         'docs/CONTEXT.ko.md',
-        'book/intermediate/ch01-microservices-intro.md',
-        'book/intermediate/ch01-microservices-intro.ko.md',
+        'docs/guides/microservice-ingress.md',
+        'docs/guides/microservice-ingress.ko.md',
         'tooling/governance/verify-platform-consistency-governance.test.ts',
       ]),
     ).not.toThrow();
@@ -3801,8 +3814,8 @@ describe('enforceContractCompanionUpdates', () => {
   });
 
   it('keeps HTTP request lifecycle limitations aligned across the advanced book and context docs', () => {
-    const englishChapter = readFileSync(join(repoRoot, 'book/advanced/ch11-request-pipeline.md'), 'utf8');
-    const koreanChapter = readFileSync(join(repoRoot, 'book/advanced/ch11-request-pipeline.ko.md'), 'utf8');
+    const englishChapter = readFileSync(join(repoRoot, 'docs/guides/http-request.md'), 'utf8');
+    const koreanChapter = readFileSync(join(repoRoot, 'docs/guides/http-request.ko.md'), 'utf8');
     const englishContext = readFileSync(join(repoRoot, 'docs/CONTEXT.md'), 'utf8');
     const koreanContext = readFileSync(join(repoRoot, 'docs/CONTEXT.ko.md'), 'utf8');
 
@@ -3812,13 +3825,13 @@ describe('enforceContractCompanionUpdates', () => {
       expect(chapter).toContain('application-owned');
       expect(chapter).toContain('request scope');
     }
-    expect(englishContext).toContain('book/advanced/ch11-request-pipeline.md');
-    expect(koreanContext).toContain('book/advanced/ch11-request-pipeline.ko.md');
+    expect(englishContext).toContain('guides/http-request.md');
+    expect(koreanContext).toContain('guides/http-request.ko.md');
   });
 
   it('keeps custom adapter examples on the complete request and response contracts', () => {
-    const englishChapter = readFileSync(join(repoRoot, 'book/advanced/ch13-custom-adapter.md'), 'utf8');
-    const koreanChapter = readFileSync(join(repoRoot, 'book/advanced/ch13-custom-adapter.ko.md'), 'utf8');
+    const englishChapter = readFileSync(join(repoRoot, 'docs/guides/custom-http-adapter.md'), 'utf8');
+    const koreanChapter = readFileSync(join(repoRoot, 'docs/guides/custom-http-adapter.ko.md'), 'utf8');
 
     for (const chapter of [englishChapter, koreanChapter]) {
       expect(chapter).toContain('path: url.pathname');
@@ -3832,8 +3845,8 @@ describe('enforceContractCompanionUpdates', () => {
   });
 
   it('keeps route hierarchy and NestJS parameter migration limits explicit in both locales', () => {
-    const englishRouting = readFileSync(join(repoRoot, 'book/beginner/ch05-routing-controllers.md'), 'utf8');
-    const koreanRouting = readFileSync(join(repoRoot, 'book/beginner/ch05-routing-controllers.ko.md'), 'utf8');
+    const englishRouting = readFileSync(join(repoRoot, 'docs/guides/http-request.md'), 'utf8');
+    const koreanRouting = readFileSync(join(repoRoot, 'docs/guides/http-request.ko.md'), 'utf8');
     const englishMigration = readFileSync(join(repoRoot, 'docs/getting-started/migrate-from-nestjs.md'), 'utf8');
     const koreanMigration = readFileSync(join(repoRoot, 'docs/getting-started/migrate-from-nestjs.ko.md'), 'utf8');
 
@@ -3864,8 +3877,8 @@ describe('enforceContractCompanionUpdates', () => {
         'docs/contracts/nestjs-parity-gaps.ko.md',
         'docs/CONTEXT.md',
         'docs/CONTEXT.ko.md',
-        'book/intermediate/ch16-email.md',
-        'book/intermediate/ch16-email.ko.md',
+        'docs/guides/email-delivery.md',
+        'docs/guides/email-delivery.ko.md',
         'tooling/governance/verify-platform-consistency-governance.mjs',
         'tooling/governance/verify-platform-consistency-governance.test.ts',
       ]),
@@ -3877,8 +3890,8 @@ describe('enforceContractCompanionUpdates', () => {
 
     expect(() =>
       enforceContractCompanionUpdates([
-        'book/beginner/ch16-throttler.md',
-        'book/beginner/ch16-throttler.ko.md',
+        'docs/reference/package-surface.md',
+        'docs/reference/package-surface.ko.md',
         'docs/getting-started/migrate-from-nestjs.md',
         'docs/getting-started/migrate-from-nestjs.ko.md',
         ...fastifyRawContextCompanions,
@@ -3896,8 +3909,8 @@ describe('enforceContractCompanionUpdates', () => {
 
     expect(() =>
       enforceContractCompanionUpdates([
-        'book/intermediate/ch15-notifications.md',
-        'book/intermediate/ch15-notifications.ko.md',
+        'docs/guides/email-delivery.md',
+        'docs/guides/email-delivery.ko.md',
         'docs/reference/package-surface.md',
         'docs/reference/package-surface.ko.md',
         'docs/CONTEXT.md',
@@ -3915,8 +3928,8 @@ describe('enforceContractCompanionUpdates', () => {
       enforceContractCompanionUpdates([
         'packages/notifications/README.md',
         'packages/notifications/README.ko.md',
-        'book/intermediate/ch15-notifications.md',
-        'book/intermediate/ch15-notifications.ko.md',
+        'docs/guides/email-delivery.md',
+        'docs/guides/email-delivery.ko.md',
         'docs/getting-started/migrate-from-nestjs.md',
         'docs/getting-started/migrate-from-nestjs.ko.md',
         ...fastifyRawContextCompanions,
@@ -4080,8 +4093,8 @@ describe('enforceContractCompanionUpdates', () => {
     'docs/contracts/nestjs-parity-gaps.ko.md',
     'docs/CONTEXT.md',
     'docs/CONTEXT.ko.md',
-    'book/intermediate/ch16-email.md',
-    'book/intermediate/ch16-email.ko.md',
+    'docs/guides/email-delivery.md',
+    'docs/guides/email-delivery.ko.md',
     'tooling/governance/verify-platform-consistency-governance.mjs',
     'tooling/governance/verify-platform-consistency-governance.test.ts',
   ];
@@ -4210,8 +4223,8 @@ describe('enforceContractCompanionUpdates', () => {
     'docs/contracts/nestjs-parity-gaps.ko.md',
     'docs/CONTEXT.md',
     'docs/CONTEXT.ko.md',
-    'book/intermediate/ch16-email.md',
-    'book/intermediate/ch16-email.ko.md',
+    'docs/guides/email-delivery.md',
+    'docs/guides/email-delivery.ko.md',
     'tooling/governance/verify-platform-consistency-governance.mjs',
     'tooling/governance/verify-platform-consistency-governance.test.ts',
   ])('rejects an Email migration update missing %s', (missingCompanion) => {
@@ -4224,8 +4237,8 @@ describe('enforceContractCompanionUpdates', () => {
       'docs/contracts/nestjs-parity-gaps.ko.md',
       'docs/CONTEXT.md',
       'docs/CONTEXT.ko.md',
-      'book/intermediate/ch16-email.md',
-      'book/intermediate/ch16-email.ko.md',
+      'docs/guides/email-delivery.md',
+      'docs/guides/email-delivery.ko.md',
       'tooling/governance/verify-platform-consistency-governance.mjs',
       'tooling/governance/verify-platform-consistency-governance.test.ts',
     ];
@@ -4242,8 +4255,8 @@ describe('enforceContractCompanionUpdates', () => {
     const nestjsMigrationKo = readFileSync(join(repoRoot, 'docs/getting-started/migrate-from-nestjs.ko.md'), 'utf8');
     const docsContext = readFileSync(join(repoRoot, 'docs/CONTEXT.md'), 'utf8');
     const docsContextKo = readFileSync(join(repoRoot, 'docs/CONTEXT.ko.md'), 'utf8');
-    const slackBookChapter = readFileSync(join(repoRoot, 'book/intermediate/ch17-slack-discord.md'), 'utf8');
-    const slackBookChapterKo = readFileSync(join(repoRoot, 'book/intermediate/ch17-slack-discord.ko.md'), 'utf8');
+    const slackBookChapter = readFileSync(join(repoRoot, 'docs/guides/chat-delivery.md'), 'utf8');
+    const slackBookChapterKo = readFileSync(join(repoRoot, 'docs/guides/chat-delivery.ko.md'), 'utf8');
 
     const asyncRegistrationParagraphs = [
       slackReadme.split('\n\n').find((paragraph) => paragraph.startsWith('Async registration supports')) ?? '',
@@ -4308,8 +4321,8 @@ describe('enforceContractCompanionUpdates', () => {
         ...fastifyRawContextCompanions,
         'docs/CONTEXT.md',
         'docs/CONTEXT.ko.md',
-        'book/intermediate/ch12-cron.md',
-        'book/intermediate/ch12-cron.ko.md',
+        'docs/guides/scheduling.md',
+        'docs/guides/scheduling.ko.md',
         'tooling/governance/verify-platform-consistency-governance.test.ts',
       ]),
     ).not.toThrow();
@@ -4347,8 +4360,8 @@ describe('enforceContractCompanionUpdates', () => {
         ...fastifyRawContextCompanions,
         'docs/CONTEXT.md',
         'docs/CONTEXT.ko.md',
-        'book/beginner/ch07-serialization.md',
-        'book/beginner/ch07-serialization.ko.md',
+        'docs/guides/http-request.md',
+        'docs/guides/http-request.ko.md',
         'tooling/governance/verify-platform-consistency-governance.test.ts',
       ]),
     ).not.toThrow();
@@ -4506,14 +4519,14 @@ describe('repository governance contracts', () => {
     const packageSurfaceKo = readFileSync(resolve(repoRoot, 'docs/reference/package-surface.ko.md'), 'utf8');
     const packageChooser = readFileSync(resolve(repoRoot, 'docs/reference/package-chooser.md'), 'utf8');
     const packageChooserKo = readFileSync(resolve(repoRoot, 'docs/reference/package-chooser.ko.md'), 'utf8');
-    const beginnerIntro = readFileSync(resolve(repoRoot, 'book/beginner/ch00-introduction.md'), 'utf8');
-    const beginnerIntroKo = readFileSync(resolve(repoRoot, 'book/beginner/ch00-introduction.ko.md'), 'utf8');
-    const beginnerCliSetup = readFileSync(resolve(repoRoot, 'book/beginner/ch02-cli-setup.md'), 'utf8');
-    const beginnerCliSetupKo = readFileSync(resolve(repoRoot, 'book/beginner/ch02-cli-setup.ko.md'), 'utf8');
-    const beginnerProduction = readFileSync(resolve(repoRoot, 'book/beginner/ch21-production.md'), 'utf8');
-    const beginnerProductionKo = readFileSync(resolve(repoRoot, 'book/beginner/ch21-production.ko.md'), 'utf8');
-    const customAdapter = readFileSync(resolve(repoRoot, 'book/advanced/ch13-custom-adapter.md'), 'utf8');
-    const customAdapterKo = readFileSync(resolve(repoRoot, 'book/advanced/ch13-custom-adapter.ko.md'), 'utf8');
+    const beginnerIntro = readFileSync(resolve(repoRoot, 'docs/reference/node-support.md'), 'utf8');
+    const beginnerIntroKo = readFileSync(resolve(repoRoot, 'docs/reference/node-support.ko.md'), 'utf8');
+    const beginnerCliSetup = readFileSync(resolve(repoRoot, 'docs/getting-started/quick-start.md'), 'utf8');
+    const beginnerCliSetupKo = readFileSync(resolve(repoRoot, 'docs/getting-started/quick-start.ko.md'), 'utf8');
+    const beginnerProduction = readFileSync(resolve(repoRoot, 'docs/guides/fastify-tls.md'), 'utf8');
+    const beginnerProductionKo = readFileSync(resolve(repoRoot, 'docs/guides/fastify-tls.ko.md'), 'utf8');
+    const customAdapter = readFileSync(resolve(repoRoot, 'docs/guides/custom-http-adapter.md'), 'utf8');
+    const customAdapterKo = readFileSync(resolve(repoRoot, 'docs/guides/custom-http-adapter.ko.md'), 'utf8');
     const runtimeAdaptersGuide = readFileSync(resolve(repoRoot, 'apps/docs/content/docs/guides/runtime-adapters.mdx'), 'utf8');
     const fastifyAdapterSource = readFileSync(resolve(repoRoot, 'packages/platform-fastify/src/adapter.ts'), 'utf8');
     const fastifyReadme = readFileSync(resolve(repoRoot, 'packages/platform-fastify/README.md'), 'utf8');
@@ -4618,8 +4631,8 @@ describe('repository governance contracts', () => {
     const transactionsDocKo = readFileSync(resolve(repoRoot, 'docs/architecture/transactions.ko.md'), 'utf8');
     const nestMigrationDoc = readFileSync(resolve(repoRoot, 'docs/getting-started/migrate-from-nestjs.md'), 'utf8');
     const nestMigrationDocKo = readFileSync(resolve(repoRoot, 'docs/getting-started/migrate-from-nestjs.ko.md'), 'utf8');
-    const drizzleBook = readFileSync(resolve(repoRoot, 'book/intermediate/ch20-drizzle.md'), 'utf8');
-    const drizzleBookKo = readFileSync(resolve(repoRoot, 'book/intermediate/ch20-drizzle.ko.md'), 'utf8');
+    const drizzleBook = readFileSync(resolve(repoRoot, 'docs/getting-started/migrate-persistence-contracts.md'), 'utf8');
+    const drizzleBookKo = readFileSync(resolve(repoRoot, 'docs/getting-started/migrate-persistence-contracts.ko.md'), 'utf8');
     const packageSurface = readFileSync(resolve(repoRoot, 'docs/reference/package-surface.md'), 'utf8');
     const packageSurfaceKo = readFileSync(resolve(repoRoot, 'docs/reference/package-surface.ko.md'), 'utf8');
     const packageChooser = readFileSync(resolve(repoRoot, 'docs/reference/package-chooser.md'), 'utf8');
@@ -4746,8 +4759,8 @@ describe('repository governance contracts', () => {
     const transactionsDocKo = readFileSync(resolve(repoRoot, 'docs/architecture/transactions.ko.md'), 'utf8');
     const nestMigrationDoc = readFileSync(resolve(repoRoot, 'docs/getting-started/migrate-from-nestjs.md'), 'utf8');
     const nestMigrationDocKo = readFileSync(resolve(repoRoot, 'docs/getting-started/migrate-from-nestjs.ko.md'), 'utf8');
-    const mongooseBook = readFileSync(resolve(repoRoot, 'book/intermediate/ch19-mongoose.md'), 'utf8');
-    const mongooseBookKo = readFileSync(resolve(repoRoot, 'book/intermediate/ch19-mongoose.ko.md'), 'utf8');
+    const mongooseBook = readFileSync(resolve(repoRoot, 'docs/getting-started/migrate-persistence-contracts.md'), 'utf8');
+    const mongooseBookKo = readFileSync(resolve(repoRoot, 'docs/getting-started/migrate-persistence-contracts.ko.md'), 'utf8');
     const packageSurface = readFileSync(resolve(repoRoot, 'docs/reference/package-surface.md'), 'utf8');
     const packageSurfaceKo = readFileSync(resolve(repoRoot, 'docs/reference/package-surface.ko.md'), 'utf8');
     const mongooseReadme = readFileSync(resolve(repoRoot, 'packages/mongoose/README.md'), 'utf8');
@@ -5048,8 +5061,8 @@ describe('package surface microservices transport discoverability', () => {
     const koreanMigration = readFileSync(join(repoRoot, 'docs/getting-started/migrate-from-nestjs.ko.md'), 'utf8');
     const englishContext = readFileSync(join(repoRoot, 'docs/CONTEXT.md'), 'utf8');
     const koreanContext = readFileSync(join(repoRoot, 'docs/CONTEXT.ko.md'), 'utf8');
-    const englishChapter = readFileSync(join(repoRoot, 'book/intermediate/ch01-microservices-intro.md'), 'utf8');
-    const koreanChapter = readFileSync(join(repoRoot, 'book/intermediate/ch01-microservices-intro.ko.md'), 'utf8');
+    const englishChapter = readFileSync(join(repoRoot, 'docs/guides/microservice-ingress.md'), 'utf8');
+    const koreanChapter = readFileSync(join(repoRoot, 'docs/guides/microservice-ingress.ko.md'), 'utf8');
 
     for (const markdown of [
       englishReadme,
@@ -5104,12 +5117,12 @@ describe('package surface microservices transport discoverability', () => {
     const englishMigration = readFileSync(join(repoRoot, 'docs/getting-started/migrate-from-nestjs.md'), 'utf8');
     const koreanMigration = readFileSync(join(repoRoot, 'docs/getting-started/migrate-from-nestjs.ko.md'), 'utf8');
     const transportChapters = [
-      ['book/intermediate/ch04-rabbitmq.md', '@fluojs/microservices/rabbitmq'],
-      ['book/intermediate/ch04-rabbitmq.ko.md', '@fluojs/microservices/rabbitmq'],
-      ['book/intermediate/ch05-kafka.md', '@fluojs/microservices/kafka'],
-      ['book/intermediate/ch05-kafka.ko.md', '@fluojs/microservices/kafka'],
-      ['book/intermediate/ch06-nats.md', '@fluojs/microservices/nats'],
-      ['book/intermediate/ch06-nats.ko.md', '@fluojs/microservices/nats'],
+      ['docs/guides/microservice-ingress.md', '@fluojs/microservices/rabbitmq'],
+      ['docs/guides/microservice-ingress.ko.md', '@fluojs/microservices/rabbitmq'],
+      ['docs/guides/microservice-ingress.md', '@fluojs/microservices/kafka'],
+      ['docs/guides/microservice-ingress.ko.md', '@fluojs/microservices/kafka'],
+      ['docs/guides/microservice-ingress.md', '@fluojs/microservices/nats'],
+      ['docs/guides/microservice-ingress.ko.md', '@fluojs/microservices/nats'],
     ] as const;
 
     for (const markdown of [
@@ -5158,8 +5171,8 @@ describe('package surface microservices transport discoverability', () => {
     const koreanSurface = readFileSync(join(repoRoot, 'docs/reference/package-surface.ko.md'), 'utf8');
     const englishReadme = readFileSync(join(repoRoot, 'packages/microservices/README.md'), 'utf8');
     const koreanReadme = readFileSync(join(repoRoot, 'packages/microservices/README.ko.md'), 'utf8');
-    const englishChapter = readFileSync(join(repoRoot, 'book/intermediate/ch02-tcp.md'), 'utf8');
-    const koreanChapter = readFileSync(join(repoRoot, 'book/intermediate/ch02-tcp.ko.md'), 'utf8');
+    const englishChapter = readFileSync(join(repoRoot, 'docs/guides/microservice-ingress.md'), 'utf8');
+    const koreanChapter = readFileSync(join(repoRoot, 'docs/guides/microservice-ingress.ko.md'), 'utf8');
     const regression = readFileSync(
       join(repoRoot, 'packages/microservices/src/transports/tcp-transport.utf8-framing.test.ts'),
       'utf8',
@@ -5437,10 +5450,10 @@ describe('GraphQL runtime boundary discoverability', () => {
     const koreanReadme = readFileSync(join(repoRoot, 'packages/graphql/README.ko.md'), 'utf8');
     const englishContext = readFileSync(join(repoRoot, 'docs/CONTEXT.md'), 'utf8');
     const koreanContext = readFileSync(join(repoRoot, 'docs/CONTEXT.ko.md'), 'utf8');
-    const englishChapter = readFileSync(join(repoRoot, 'book/intermediate/ch18-graphql.md'), 'utf8');
-    const koreanChapter = readFileSync(join(repoRoot, 'book/intermediate/ch18-graphql.ko.md'), 'utf8');
-    const englishFinalChapter = readFileSync(join(repoRoot, 'book/intermediate/ch25-final.md'), 'utf8');
-    const koreanFinalChapter = readFileSync(join(repoRoot, 'book/intermediate/ch25-final.ko.md'), 'utf8');
+    const englishChapter = readFileSync(join(repoRoot, 'docs/guides/graphql-registration.md'), 'utf8');
+    const koreanChapter = readFileSync(join(repoRoot, 'docs/guides/graphql-registration.ko.md'), 'utf8');
+    const englishFinalChapter = readFileSync(join(repoRoot, 'docs/contracts/deployment.md'), 'utf8');
+    const koreanFinalChapter = readFileSync(join(repoRoot, 'docs/contracts/deployment.ko.md'), 'utf8');
 
     for (const content of [englishReadme, englishContext, englishChapter]) {
       expect(content).toContain(`Node.js \`${nodeListenerEngineRange}\``);
@@ -5504,8 +5517,8 @@ describe('Queue lifecycle and migration discoverability', () => {
   const koreanSurface = readFileSync(join(repoRoot, 'docs/reference/package-surface.ko.md'), 'utf8');
   const englishReadme = readFileSync(join(repoRoot, 'packages/queue/README.md'), 'utf8');
   const koreanReadme = readFileSync(join(repoRoot, 'packages/queue/README.ko.md'), 'utf8');
-  const englishChapter = readFileSync(join(repoRoot, 'book/intermediate/ch11-queue.md'), 'utf8');
-  const koreanChapter = readFileSync(join(repoRoot, 'book/intermediate/ch11-queue.ko.md'), 'utf8');
+  const englishChapter = readFileSync(join(repoRoot, 'docs/guides/scheduling.md'), 'utf8');
+  const koreanChapter = readFileSync(join(repoRoot, 'docs/guides/scheduling.ko.md'), 'utf8');
   const englishMigration = readFileSync(join(repoRoot, 'docs/getting-started/migrate-from-nestjs.md'), 'utf8');
   const koreanMigration = readFileSync(join(repoRoot, 'docs/getting-started/migrate-from-nestjs.ko.md'), 'utf8');
   const governanceSource = readFileSync(
@@ -5522,8 +5535,8 @@ describe('Queue lifecycle and migration discoverability', () => {
     'docs/getting-started/migrate-from-nestjs.ko.md': koreanMigration,
     'docs/reference/package-surface.md': englishSurface,
     'docs/reference/package-surface.ko.md': koreanSurface,
-    'book/intermediate/ch11-queue.md': englishChapter,
-    'book/intermediate/ch11-queue.ko.md': koreanChapter,
+    'docs/guides/scheduling.md': englishChapter,
+    'docs/guides/scheduling.ko.md': koreanChapter,
     'packages/queue/src/worker-ownership.ts': readFileSync(
       join(repoRoot, 'packages/queue/src/worker-ownership.ts'),
       'utf8',
@@ -5759,13 +5772,13 @@ describe('Queue lifecycle and migration discoverability', () => {
     const englishQueueMigrationRegions = [
       extractMarkdownLine(englishContext, 'Queue lifecycle'),
       extractMarkdownSection(englishReadme, '## Migrating from NestJS Queue Workers'),
-      extractMarkdownSection(englishChapter, '### 11.3.3 Migration checkpoint: replace NestJS worker discovery'),
+      extractMarkdownSection(englishChapter, '## Migrating queue workers'),
       extractMarkdownLines(englishMigration, ['| `@nestjs/bull`', '- Queue migration', '- Queue owns processor lifecycle']),
     ];
     const koreanQueueMigrationRegions = [
       extractMarkdownLine(koreanContext, 'Queue lifecycle'),
       extractMarkdownSection(koreanReadme, '## NestJS Queue Worker에서 마이그레이션'),
-      extractMarkdownSection(koreanChapter, '### 11.3.3 Migration checkpoint: NestJS worker discovery 교체'),
+      extractMarkdownSection(koreanChapter, '## Queue worker 이전'),
       extractMarkdownLines(koreanMigration, ['| `@Processor(...)`', '- Queue migration', '- Queue는 processor lifecycle']),
     ];
 
@@ -5809,8 +5822,8 @@ describe('Notifications discoverability', () => {
   const koreanReadme = readFileSync(join(repoRoot, 'packages/notifications/README.ko.md'), 'utf8');
   const englishSurface = readFileSync(join(repoRoot, 'docs/reference/package-surface.md'), 'utf8');
   const koreanSurface = readFileSync(join(repoRoot, 'docs/reference/package-surface.ko.md'), 'utf8');
-  const englishChapter = readFileSync(join(repoRoot, 'book/intermediate/ch15-notifications.md'), 'utf8');
-  const koreanChapter = readFileSync(join(repoRoot, 'book/intermediate/ch15-notifications.ko.md'), 'utf8');
+  const englishChapter = readFileSync(join(repoRoot, 'docs/guides/email-delivery.md'), 'utf8');
+  const koreanChapter = readFileSync(join(repoRoot, 'docs/guides/email-delivery.ko.md'), 'utf8');
   const englishMigration = readFileSync(join(repoRoot, 'docs/getting-started/migrate-from-nestjs.md'), 'utf8');
   const koreanMigration = readFileSync(join(repoRoot, 'docs/getting-started/migrate-from-nestjs.ko.md'), 'utf8');
 
@@ -5888,8 +5901,8 @@ describe('Cron scheduling discoverability', () => {
   const koreanReadme = readFileSync(join(repoRoot, 'packages/cron/README.ko.md'), 'utf8');
   const englishMigration = readFileSync(join(repoRoot, 'docs/getting-started/migrate-from-nestjs.md'), 'utf8');
   const koreanMigration = readFileSync(join(repoRoot, 'docs/getting-started/migrate-from-nestjs.ko.md'), 'utf8');
-  const englishChapter = readFileSync(join(repoRoot, 'book/intermediate/ch12-cron.md'), 'utf8');
-  const koreanChapter = readFileSync(join(repoRoot, 'book/intermediate/ch12-cron.ko.md'), 'utf8');
+  const englishChapter = readFileSync(join(repoRoot, 'docs/guides/scheduling.md'), 'utf8');
+  const koreanChapter = readFileSync(join(repoRoot, 'docs/guides/scheduling.ko.md'), 'utf8');
   const englishLifecycle = readFileSync(join(repoRoot, 'docs/architecture/lifecycle-and-shutdown.md'), 'utf8');
   const koreanLifecycle = readFileSync(join(repoRoot, 'docs/architecture/lifecycle-and-shutdown.ko.md'), 'utf8');
 
@@ -5897,7 +5910,7 @@ describe('Cron scheduling discoverability', () => {
     for (const content of [englishContext, koreanContext]) {
       expect(content).toContain('packages/cron/README');
       expect(content).toContain('docs/reference/package-surface');
-      expect(content).toContain('book/intermediate/ch12-cron');
+      expect(content).toContain('guides/scheduling');
       expect(content).toContain('dynamic-start lifecycle guarantee');
     }
 
@@ -5962,8 +5975,8 @@ describe('Cron scheduling discoverability', () => {
       ].join('\n'),
       extractMarkdownLines(englishMigration, ['| `@nestjs/schedule`', '- NestJS cron options']),
       [
-        extractMarkdownSection(englishChapter, '### 12.3.2 Migrating NestJS cron options'),
-        extractMarkdownSection(englishChapter, '## 12.4 Distributed locking across multiple instances'),
+        extractMarkdownSection(englishChapter, '## Migrating NestJS cron options'),
+        extractMarkdownSection(englishChapter, '## Distributed locking'),
       ].join('\n'),
     ];
     const koreanCronRegions = [
@@ -5974,8 +5987,8 @@ describe('Cron scheduling discoverability', () => {
       ].join('\n'),
       extractMarkdownLines(koreanMigration, ['| `@nestjs/schedule`', '- NestJS cron option']),
       [
-        extractMarkdownSection(koreanChapter, '### 12.3.2 Migrating NestJS cron options'),
-        extractMarkdownSection(koreanChapter, '## 12.4 Distributed locking across multiple instances'),
+        extractMarkdownSection(koreanChapter, '## NestJS cron 옵션 이전'),
+        extractMarkdownSection(koreanChapter, '## 분산 락'),
       ].join('\n'),
     ];
 
@@ -6215,8 +6228,8 @@ describe('Slack delivery discoverability', () => {
   const koreanReadme = readFileSync(join(repoRoot, 'packages/slack/README.ko.md'), 'utf8');
   const englishSurface = readFileSync(join(repoRoot, 'docs/reference/package-surface.md'), 'utf8');
   const koreanSurface = readFileSync(join(repoRoot, 'docs/reference/package-surface.ko.md'), 'utf8');
-  const englishBook = readFileSync(join(repoRoot, 'book/intermediate/ch17-slack-discord.md'), 'utf8');
-  const koreanBook = readFileSync(join(repoRoot, 'book/intermediate/ch17-slack-discord.ko.md'), 'utf8');
+  const englishBook = readFileSync(join(repoRoot, 'docs/guides/chat-delivery.md'), 'utf8');
+  const koreanBook = readFileSync(join(repoRoot, 'docs/guides/chat-delivery.ko.md'), 'utf8');
   const englishMigration = readFileSync(join(repoRoot, 'docs/getting-started/migrate-from-nestjs.md'), 'utf8');
   const koreanMigration = readFileSync(join(repoRoot, 'docs/getting-started/migrate-from-nestjs.ko.md'), 'utf8');
 
@@ -6266,8 +6279,8 @@ describe('Discord delivery discoverability', () => {
   const koreanReadme = readFileSync(join(repoRoot, 'packages/discord/README.ko.md'), 'utf8');
   const englishSurface = readFileSync(join(repoRoot, 'docs/reference/package-surface.md'), 'utf8');
   const koreanSurface = readFileSync(join(repoRoot, 'docs/reference/package-surface.ko.md'), 'utf8');
-  const englishBook = readFileSync(join(repoRoot, 'book/intermediate/ch17-slack-discord.md'), 'utf8');
-  const koreanBook = readFileSync(join(repoRoot, 'book/intermediate/ch17-slack-discord.ko.md'), 'utf8');
+  const englishBook = readFileSync(join(repoRoot, 'docs/guides/chat-delivery.md'), 'utf8');
+  const koreanBook = readFileSync(join(repoRoot, 'docs/guides/chat-delivery.ko.md'), 'utf8');
   const englishMigration = readFileSync(join(repoRoot, 'docs/getting-started/migrate-from-nestjs.md'), 'utf8');
   const koreanMigration = readFileSync(join(repoRoot, 'docs/getting-started/migrate-from-nestjs.ko.md'), 'utf8');
 
@@ -6288,7 +6301,7 @@ describe('Discord delivery discoverability', () => {
     for (const content of [englishContext, koreanContext]) {
       expect(content).toContain('packages/discord/README');
       expect(content).toContain('docs/reference/package-surface');
-      expect(content).toContain('book/intermediate/ch17-slack-discord');
+      expect(content).toContain('guides/chat-delivery');
     }
 
     for (const content of [englishBook, koreanBook]) {
@@ -6345,7 +6358,7 @@ describe('Studio public docs and migration expectations', () => {
   const staticLiveCompanionPairs = [
     ['docs/CONTEXT.md', 'docs/CONTEXT.ko.md'],
     ['packages/studio/README.md', 'packages/studio/README.ko.md'],
-    ['book/advanced/ch15-studio.md', 'book/advanced/ch15-studio.ko.md'],
+    ['docs/reference/toolchain-contract-matrix.md', 'docs/reference/toolchain-contract-matrix.ko.md'],
     ['docs/getting-started/migrate-from-nestjs.md', 'docs/getting-started/migrate-from-nestjs.ko.md'],
   ] as const;
 

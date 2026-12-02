@@ -1,16 +1,16 @@
 # fluo Docs Hub
 
-Use this map to find APIs, support boundaries, and behavioral contracts for your task. Start with the [quick start](../README.md#quick-start) to run your first app, or the [Book](../book/README.md) to learn by building a product. Website documentation is English-only; repository documentation is maintained in English and Korean.
+Use this map to find APIs, support boundaries, and behavioral contracts for your task. Start with the [quick start](../README.md#quick-start) to run your first app, or the [Book](https://github.com/fluojs/fluo-books/blob/main/book/README.md) to learn by building a product. Website documentation is English-only; repository documentation is maintained in English and Korean.
 
 ## Choose a reading path
 
 | Your goal | Start here | What you will find |
 | --- | --- | --- |
 | Write or review code with AI | [AI context](./CONTEXT.md) | Constraints -> [contract reference index](./knowledge-index.json) and the ownership table/package chooser below -> owning contract -> implementation, tests, and execution evidence. |
-| Learn backend design through a product | [Three-volume series](../book/README.md) | Seventy-two chapters from FluoBlog to a merchandise shop to Fluo internals. |
+| Learn backend design through a product | [Three-volume series](https://github.com/fluojs/fluo-books/blob/main/book/README.md) | Seventy-two chapters from FluoBlog to a merchandise shop to Fluo internals. |
 | Check the first HTTP feature quickly | [FluoBlog exercise](../apps/docs/content/docs/tutorial/index.mdx) | An executable companion for initial routing, DI, and validation. |
 | Add a feature to an existing app | [Task guides](../apps/docs/content/docs/guides/index.mdx) | Focused instructions and capability choices; not a second beginner course. |
-| Understand framework implementation | [Volume 3: Inside Fluo](../book/03-internals/toc.md) | A deeper course tracing the two products through source and contracts. |
+| Understand framework implementation | [Volume 3: Inside Fluo](https://github.com/fluojs/fluo-books/blob/main/book/03-internals/toc.md) | A deeper course tracing the two products through source and contracts. |
 | Check an API or supported behavior | [Package chooser](./reference/package-chooser.md) | Owning package READMEs and shared behavioral contracts. |
 | Run or compare working code | [Examples](../examples/README.md) | Executable applications, including the tutorial checkpoints. |
 
@@ -26,7 +26,7 @@ Docs is the normative framework contract layer for AI; the Book is the human pro
 
 | Subject | Maintained source | Other surfaces |
 | --- | --- | --- |
-| The complete product/pattern learning path | `book/series.json` and the three new volumes | The Book is the primary human learning path, deriving framework facts from Docs contracts; the website and root README route readers to its volumes and chapters. |
+| The complete product/pattern learning path | [`fluo-books` series manifest](https://github.com/fluojs/fluo-books/blob/main/book/series.json) and three volumes | The Book derives framework facts from Docs contracts. See the [repository migration record](./book-repository-migration.md) for old URLs, source identity, and verification. |
 | Initial HTTP exercise instructions | `apps/docs/content/docs/tutorial/` | A companion for checking the first routing, DI, and validation path, not a replacement for the entire book. |
 | Tutorial checkpoint behavior | `examples/fluo-blog/` source and tests | Lessons explain the same files and observable results in EN/KO. |
 | Package API and package-specific limitations | The owning `packages/*/README.md` and its Korean companion | Guides give a selected use case and link to the full contract. |
@@ -61,7 +61,7 @@ Determine whether a discrepancy is a documentation error or an implementation re
 - Testing guide: [`contracts/testing-guide.md`](./contracts/testing-guide.md)
 - Testing package contract: [`../packages/testing/README.md`](../packages/testing/README.md)
 - Testing learning path: [FluoBlog request tests](../apps/docs/content/docs/tutorial/testing.mdx)
-- Testing background: [`../book/beginner/ch20-testing.md`](../book/beginner/ch20-testing.md)
+- Testing background: [Testing (previous edition)](https://github.com/fluojs/fluo-books/blob/main/book/beginner/ch20-testing.md)
 
 The website should link to these canonical files when a page summarizes governed package or runtime facts instead of duplicating the source of truth.
 

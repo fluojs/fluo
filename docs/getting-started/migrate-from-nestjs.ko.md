@@ -40,7 +40,7 @@ OpenAPI는 module-owned `OpenApiModule.forRoot(...)` / `forRootAsync(...)`를 �
 NestJS application에서 GraphQL option을 비동기로 해석했다면 `GraphqlModule.forRootAsync({ inject, useFactory })`를 사용하세요. Injected token은 기존 fluo application graph에서 해석되고, factory는 endpoint wiring 전에 application context마다 한 번 해석됩니다.
 `GraphqlModule.forRoot(...)`는 동기 option 경로로 유지되지만, 지원되는 유일한 GraphQL 등록 경로는 아닙니다.
 
-이는 NestJS dynamic-module 호환성이 아닙니다. `imports`, `useClass`, `useExisting`, 암시적 provider discovery는 거부합니다. 필요한 provider를 application graph에 등록하고 token을 `inject`에 명시적으로 나열하세요. 별도 migration example은 추가하지 않습니다. 유지 관리되는 실행형 예제는 `@fluojs/graphql` README와 [Book Chapter 18](../../book/intermediate/ch18-graphql.ko.md)입니다.
+이는 NestJS dynamic-module 호환성이 아닙니다. `imports`, `useClass`, `useExisting`, 암시적 provider discovery는 거부합니다. 필요한 provider를 application graph에 등록하고 token을 `inject`에 명시적으로 나열하세요. 별도 migration example은 추가하지 않습니다. 유지 관리되는 실행형 예제는 `@fluojs/graphql` README와 [Book Chapter 18](https://github.com/fluojs/fluo-books/blob/main/book/intermediate/ch18-graphql.ko.md)입니다.
 
 Resolver class는 소유 module의 `providers`에 등록하세요. `resolvers`는 이미 등록된 후보에서 고르는 선택적 allowlist일 뿐이므로, 모든 provider-backed resolver를 발견하려면 생략하거나 `[]`를 전달하세요. Operation 범위 batching은 `createDataLoader(batch, options)` 대신 `OperationScopedDataLoader.create(batch, options)`로 이전하세요. Application에서 upstream `dataloader` constructor나 type이 필요하면 해당 package에서 직접 import하세요. `@Query('name')`, `@FieldResolver('name')` 같은 문자열 decorator shorthand는 각각 `@Query({ fieldName: 'name' })`, `@FieldResolver({ fieldName: 'name' })`로 바꾸세요.
 
@@ -79,7 +79,7 @@ clearCookie(context.response, 'session', { path: '/' });
 
 ## 실행 가능한 JWT 학습 경로
 
-완전한 Chapter 14 경로에서는 `JwtModule.forRootAsync(...)`보다 먼저 `ConfigModule.forRoot()`와 global `AuthPersistenceModule`을 import합니다. `AuthPersistenceModule`은 durable `REFRESH_TOKEN_STORE` 및 `CREDENTIALS_VERIFIER` token을 export하고, `AuthModule`은 `AuthService`를 `providers`에, `AuthController`를 `controllers`에 등록합니다. 이는 NestJS dynamic-module configuration이 아니라 application-graph wiring입니다. 전체 실행 가능한 module은 [`book/beginner/ch14-jwt.ko.md`](../../book/beginner/ch14-jwt.ko.md)를 따르세요.
+완전한 JWT 경로에서는 `JwtModule.forRootAsync(...)`보다 먼저 `ConfigModule.forRoot()`와 global `AuthPersistenceModule`을 import합니다. `AuthPersistenceModule`은 durable `REFRESH_TOKEN_STORE` 및 `CREDENTIALS_VERIFIER` token을 export하고, `AuthModule`은 `AuthService`를 `providers`에, `AuthController`를 `controllers`에 등록합니다. 이는 NestJS dynamic-module configuration이 아니라 application-graph wiring입니다. [실행 가능한 JWT 모듈](../guides/jwt-module.ko.md)을 참고하세요.
 
 ## Decorator metadata 사전 로드 순서
 
@@ -165,6 +165,8 @@ Studio report는 bootstrap 이후 artifact다. `fluo inspect`는 snapshot, timin
 | `imports`, `useClass`, `useExisting`, `isGlobal`, 또는 custom internal provider token을 가정하는 NestJS Discord module | `@fluojs/discord`의 `DiscordModule.forRoot({ ..., global? })` 또는 `DiscordModule.forRootAsync({ inject, useFactory, global? })` | fluo Discord registration은 singleton 중심이며 async setup은 injected factory만 지원한다. 이 패키지는 `global: false`가 설정되지 않으면 `DiscordService`, `DiscordChannel`, `DISCORD_CHANNEL`을 기본 global로 export하고, 내부 provider helper와 option token은 의도적으로 private으로 유지한다. |
 
 ## 이메일 Transport, Ownership, Delivery 마이그레이션
+
+이메일 전송 구성을 옮길 때는 [전송 방식과 소유권](../guides/email-delivery.ko.md)을 참고하세요.
 
 <!-- fluo-email-nestjs-migration: async=injected-factory->supported;async-negative=imports->unsupported,useClass->unsupported,useExisting->unsupported;ownership=portable->application,node-factory->email-module,nodemailer->caller;delivery=direct->pre-rendered,template->rendered;precedence=notification.subject->rendered.subject,payload.text->rendered.text,payload.html->rendered.html,payload.to->notification.recipients;api=EmailModule.forRootAsync,inject,useFactory,global: false,EmailTransport,NodemailerEmailTransport.createFactory(...),NodemailerEmailTransport.create(...),EmailService.send(...),EmailService.sendNotification(...),payload.templateData -->
 
@@ -1300,7 +1302,7 @@ const files = assertRequestContext().request.files ?? [];
 - [CQRS Contract](../architecture/cqrs.ko.md)
 - [i18n Ecosystem Bridge Decision](../reference/i18n-ecosystem-bridges.ko.md)
 - [fluo new Support Matrix](../reference/fluo-new-support-matrix.ko.md)
-- [Book Chapter 5: Routing and Controllers](../../book/beginner/ch05-routing-controllers.ko.md)
-- [Book Chapter 9: Guards and Interceptors](../../book/beginner/ch09-guards-interceptors.ko.md)
-- [Book Chapter 11: Request Pipeline Anatomy](../../book/advanced/ch11-request-pipeline.ko.md)
-- [Book Chapter 12: Execution Chain and Exception Chain](../../book/advanced/ch12-execution-chain.ko.md)
+- [Book Chapter 5: Routing and Controllers](https://github.com/fluojs/fluo-books/blob/main/book/beginner/ch05-routing-controllers.ko.md)
+- [Book Chapter 9: Guards and Interceptors](https://github.com/fluojs/fluo-books/blob/main/book/beginner/ch09-guards-interceptors.ko.md)
+- [Book Chapter 11: Request Pipeline Anatomy](https://github.com/fluojs/fluo-books/blob/main/book/advanced/ch11-request-pipeline.ko.md)
+- [Book Chapter 12: Execution Chain and Exception Chain](https://github.com/fluojs/fluo-books/blob/main/book/advanced/ch12-execution-chain.ko.md)

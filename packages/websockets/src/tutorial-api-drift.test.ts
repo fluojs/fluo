@@ -4,12 +4,12 @@ import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
 const tutorialPaths = [
-  '../../../book/intermediate/ch13-websockets.md',
-  '../../../book/intermediate/ch13-websockets.ko.md',
-  '../../../book/intermediate/ch22-bun.md',
-  '../../../book/intermediate/ch22-bun.ko.md',
-  '../../../book/intermediate/ch24-cloudflare.md',
-  '../../../book/intermediate/ch24-cloudflare.ko.md',
+  '../../../docs/guides/http-request.md',
+  '../../../docs/guides/http-request.ko.md',
+  '../../../docs/guides/bun-host.md',
+  '../../../docs/guides/bun-host.ko.md',
+  '../../../docs/guides/worker-host.md',
+  '../../../docs/guides/worker-host.ko.md',
 ] as const;
 
 function readTutorial(relativePath: string): string {
@@ -28,12 +28,12 @@ describe('@fluojs/websockets tutorial API alignment', () => {
 
   it('keeps fetch-style runtime tutorials wired to their runtime modules', () => {
     const cases = [
-      { chapter: 'ch22-bun', module: 'BunWebSocketModule', subpath: 'bun', decorators: ['OnConnect', 'WebSocketGateway'] },
-      { chapter: 'ch24-cloudflare', module: 'CloudflareWorkersWebSocketModule', subpath: 'cloudflare-workers', decorators: ['WebSocketGateway'] },
+      { chapter: 'bun-host', module: 'BunWebSocketModule', subpath: 'bun', decorators: ['OnConnect', 'WebSocketGateway'] },
+      { chapter: 'worker-host', module: 'CloudflareWorkersWebSocketModule', subpath: 'cloudflare-workers', decorators: ['WebSocketGateway'] },
     ];
     for (const testCase of cases) {
       for (const locale of ['', '.ko']) {
-        const content = readTutorial(`../../../book/intermediate/${testCase.chapter}${locale}.md`);
+        const content = readTutorial(`../../../docs/guides/${testCase.chapter}${locale}.md`);
         const code = [...content.matchAll(/^```(?:ts|typescript)[^\n]*\n([\s\S]*?)^```/gm)]
           .map((match) => match[1]).join('\n');
         const source = ts.createSourceFile('tutorial.ts', code, ts.ScriptTarget.Latest, true);
@@ -75,8 +75,8 @@ describe('@fluojs/websockets tutorial API alignment', () => {
   });
 
   it('documents root and fetch-style pre-upgrade guards at their runtime import boundaries', () => {
-    const chapter = readTutorial('../../../book/intermediate/ch13-websockets.md');
-    const chapterKo = readTutorial('../../../book/intermediate/ch13-websockets.ko.md');
+    const chapter = readTutorial('../../../docs/guides/http-request.md');
+    const chapterKo = readTutorial('../../../docs/guides/http-request.ko.md');
 
     expect(chapter).not.toContain('request instanceof Request');
     expect(chapter).toContain('request.headers.authorization');

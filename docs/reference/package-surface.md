@@ -188,7 +188,7 @@ Refer to [glossary-and-mental-model.md](./glossary-and-mental-model.md) for arch
 `MongooseConnection`, and keep an explicit request boundary application-owned
 by forwarding the request signal to `requestTransaction(...)`.
 
-Microservices transport learning paths link back to the package contract source: [TCP](../../book/intermediate/ch02-tcp.md), [RabbitMQ](../../book/intermediate/ch04-rabbitmq.md), and [gRPC](../../book/intermediate/ch08-grpc.md) complement `packages/microservices/README.md` without replacing its facade, shutdown, and transport ownership contracts.
+Microservices transport learning paths link back to the package contract source: [TCP](https://github.com/fluojs/fluo-books/blob/main/book/intermediate/ch02-tcp.md), [RabbitMQ](https://github.com/fluojs/fluo-books/blob/main/book/intermediate/ch04-rabbitmq.md), and [gRPC](https://github.com/fluojs/fluo-books/blob/main/book/intermediate/ch08-grpc.md) complement `packages/microservices/README.md` without replacing its facade, shutdown, and transport ownership contracts.
 
 ### Notifications status contract
 

@@ -103,17 +103,17 @@ const requirements = [
     'shutdownRegistration',
     'adapter.close(signal?)',
   ]],
-  ['book/beginner/ch11-config.md', [
+  ['docs/guides/config-bootstrap.md', [
     'FluoFactory.createApplicationContext(AppModule)',
     'await app.listen();',
   ]],
-  ['book/beginner/ch11-config.ko.md', [
+  ['docs/guides/config-bootstrap.ko.md', [
     'FluoFactory.createApplicationContext(AppModule)',
     'await app.listen();',
   ]],
   ['docs/CONTEXT.md', [
     '@nestjs/config',
-    'book/beginner/ch11-config.md',
+    'guides/config-bootstrap.md',
     'plain-object deep merge',
     'FluoFactory.createApplicationContext(AppModule)',
     'only `listen()` requires',
@@ -123,7 +123,7 @@ const requirements = [
   ]],
   ['docs/CONTEXT.ko.md', [
     '@nestjs/config',
-    'book/beginner/ch11-config.ko.md',
+    'guides/config-bootstrap.ko.md',
     'plain-object deep merge',
     'FluoFactory.createApplicationContext(AppModule)',
     '`listen()`에만 적용',
@@ -360,8 +360,8 @@ function enforceConfigServiceSingleKeyCallShape(sourceText) {
 const bootstrapRecipes = [
   ['docs/getting-started/migrate-from-nestjs.md', 'moduleOptions', 'validatedConfig.http.port'],
   ['docs/getting-started/migrate-from-nestjs.ko.md', 'moduleOptions', 'validatedConfig.http.port'],
-  ['book/beginner/ch11-config.md', 'configRegistration', 'validatedConfig.PORT'],
-  ['book/beginner/ch11-config.ko.md', 'configRegistration', 'validatedConfig.PORT'],
+  ['docs/guides/config-bootstrap.md', 'configRegistration', 'validatedConfig.PORT'],
+  ['docs/guides/config-bootstrap.ko.md', 'configRegistration', 'validatedConfig.PORT'],
 ];
 
 function failRecipe(relativePath, code) {

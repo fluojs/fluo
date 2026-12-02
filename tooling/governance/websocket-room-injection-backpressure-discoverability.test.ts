@@ -16,14 +16,14 @@ describe('WebSocket room injection token and backpressure runtime limit discover
       read('docs/reference/package-surface.md'),
       read('docs/CONTEXT.md'),
       read('docs/getting-started/migrate-from-nestjs.md'),
-      read('book/intermediate/ch13-websockets.md'),
+      read('docs/guides/http-request.md'),
     ];
     const koreanDocs = [
       read('packages/websockets/README.ko.md'),
       read('docs/reference/package-surface.ko.md'),
       read('docs/CONTEXT.ko.md'),
       read('docs/getting-started/migrate-from-nestjs.ko.md'),
-      read('book/intermediate/ch13-websockets.ko.md'),
+      read('docs/guides/http-request.ko.md'),
     ];
 
     for (const source of [...englishDocs, ...koreanDocs]) {
@@ -39,14 +39,14 @@ describe('WebSocket room injection token and backpressure runtime limit discover
       read('docs/reference/package-surface.md'),
       read('docs/CONTEXT.md'),
       read('docs/getting-started/migrate-from-nestjs.md'),
-      read('book/intermediate/ch13-websockets.md'),
+      read('docs/guides/http-request.md'),
     ];
     const koreanDocs = [
       read('packages/websockets/README.ko.md'),
       read('docs/reference/package-surface.ko.md'),
       read('docs/CONTEXT.ko.md'),
       read('docs/getting-started/migrate-from-nestjs.ko.md'),
-      read('book/intermediate/ch13-websockets.ko.md'),
+      read('docs/guides/http-request.ko.md'),
     ];
 
     for (const source of [...englishDocs, ...koreanDocs]) {

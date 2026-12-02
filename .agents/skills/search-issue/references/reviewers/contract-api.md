@@ -23,7 +23,7 @@ without caller impact belongs to the architecture reviewer.
    baseline?
 4. Do English and Korean package contracts describe the same shipped behavior?
 5. Would correcting the divergence require companion updates in `docs/`,
-   `book/`, examples, or package-selection guidance?
+   examples, package-selection guidance, or a teaching companion in `fluojs/fluo-books`?
 6. Is the smallest valid correction contract-preserving, or is an explicit
    behavior or API change unavoidable?
 7. Could current callers reasonably rely on the divergent behavior, type,

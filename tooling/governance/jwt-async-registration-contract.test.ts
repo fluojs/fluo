@@ -56,8 +56,8 @@ describe('JWT async registration contract', () => {
     'packages/jwt/README.ko.md',
     'docs/getting-started/migrate-from-nestjs.md',
     'docs/getting-started/migrate-from-nestjs.ko.md',
-    'book/beginner/ch14-jwt.md',
-    'book/beginner/ch14-jwt.ko.md',
+    'docs/guides/jwt-module.md',
+    'docs/guides/jwt-module.ko.md',
     'docs/CONTEXT.md',
     'docs/CONTEXT.ko.md',
   ] as const)('reports missing contract guidance in %s', (targetPath) => {
@@ -94,12 +94,12 @@ describe('JWT async registration contract', () => {
       /must not claim that NestJS imports\/useClass\/useExisting fields are accepted/,
     ],
     [
-      'book/beginner/ch14-jwt.md',
+      'docs/guides/jwt-module.md',
       '`JwtModule.forRootAsync(...)` automatically discovers providers from imported modules.',
       /must not claim implicit module or provider discovery/,
     ],
     [
-      'book/beginner/ch14-jwt.ko.md',
+      'docs/guides/jwt-module.ko.md',
       '`JwtModule.forRootAsync(...)`는 imported module의 provider를 자동 탐색합니다.',
       /must not claim implicit module or provider discovery/,
     ],
@@ -150,11 +150,11 @@ describe('JWT async registration contract', () => {
 
   it.each([
     [
-      'book/beginner/ch14-jwt.md',
+      'docs/guides/jwt-module.md',
       '`JwtModule.forRootAsync(...)` supports applications whose providers are registered before the factory resolves. Neither `imports` nor `useClass` nor `useExisting` is supported.',
     ],
     [
-      'book/beginner/ch14-jwt.ko.md',
+      'docs/guides/jwt-module.ko.md',
       '`JwtModule.forRootAsync(...)`는 factory가 resolve되기 전에 provider를 등록한 애플리케이션을 지원합니다. `imports`, `useClass`, `useExisting` 중 어느 것도 지원하지 않습니다.',
     ],
   ] as const)('accepts a supported external configuration and rejected options in %s', (targetPath, guidance) => {
@@ -204,11 +204,11 @@ describe('JWT async registration contract', () => {
 
   it.each([
     [
-      'book/beginner/ch14-jwt.md',
+      'docs/guides/jwt-module.md',
       '`JwtModule.forRootAsync(...)` can inject a provider local only to its parent module providers.',
     ],
     [
-      'book/beginner/ch14-jwt.ko.md',
+      'docs/guides/jwt-module.ko.md',
       '`JwtModule.forRootAsync(...)`는 부모 module providers에만 local인 provider를 주입할 수 있습니다.',
       /must not claim parent-local providers are visible to the JWT options provider/,
     ],

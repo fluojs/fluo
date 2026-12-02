@@ -548,9 +548,9 @@ describe('OpenApiModule', () => {
     );
   });
 
-  it('keeps Chapter 10 supported OpenAPI examples aligned with the shipped API surface', async () => {
-    expectExamplesToUsePublicExports('book/beginner/ch10-openapi.md');
-    expectExamplesToUsePublicExports('book/beginner/ch10-openapi.ko.md');
+  it('keeps canonical OpenAPI examples aligned with the shipped API surface', async () => {
+    expectExamplesToUsePublicExports('docs/architecture/openapi-migration.md');
+    expectExamplesToUsePublicExports('docs/architecture/openapi-migration.ko.md');
 
     class UserListResponse {
       @IsString()

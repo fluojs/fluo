@@ -72,14 +72,14 @@ describe('Microservices safety guidance governance', () => {
     // Given
     const englishPaths = [
       'packages/microservices/README.md',
-      'book/intermediate/ch06-nats.md',
+      'docs/guides/microservice-ingress.md',
       'docs/CONTEXT.md',
       'docs/architecture/lifecycle-and-shutdown.md',
       'docs/reference/package-surface.md',
     ];
     const koreanPaths = [
       'packages/microservices/README.ko.md',
-      'book/intermediate/ch06-nats.ko.md',
+      'docs/guides/microservice-ingress.ko.md',
       'docs/CONTEXT.ko.md',
       'docs/architecture/lifecycle-and-shutdown.ko.md',
       'docs/reference/package-surface.ko.md',
@@ -102,8 +102,8 @@ describe('Microservices safety guidance governance', () => {
       'utf8',
     );
     const chapters = [
-      readFileSync(resolve(repoRoot, 'book/intermediate/ch08-grpc.md'), 'utf8'),
-      readFileSync(resolve(repoRoot, 'book/intermediate/ch08-grpc.ko.md'), 'utf8'),
+      readFileSync(resolve(repoRoot, 'docs/guides/grpc-streaming.md'), 'utf8'),
+      readFileSync(resolve(repoRoot, 'docs/guides/grpc-streaming.ko.md'), 'utf8'),
     ];
 
     // When / Then
@@ -118,8 +118,8 @@ describe('Microservices safety guidance governance', () => {
 
   it('limits gRPC streaming guidance to source-backed server-stream outcomes and per-mode cleanup', () => {
     // Given
-    const englishChapter = readFileSync(resolve(repoRoot, 'book/intermediate/ch08-grpc.md'), 'utf8');
-    const koreanChapter = readFileSync(resolve(repoRoot, 'book/intermediate/ch08-grpc.ko.md'), 'utf8');
+    const englishChapter = readFileSync(resolve(repoRoot, 'docs/guides/grpc-streaming.md'), 'utf8');
+    const koreanChapter = readFileSync(resolve(repoRoot, 'docs/guides/grpc-streaming.ko.md'), 'utf8');
     const transportSource = readFileSync(
       resolve(repoRoot, 'packages/microservices/src/transports/grpc-transport.ts'),
       'utf8',
@@ -186,7 +186,7 @@ describe('Microservices safety guidance governance', () => {
         'before reader iteration starts',
         [
           'packages/microservices/README.md',
-          'book/intermediate/ch01-microservices-intro.md',
+          'docs/guides/microservice-ingress.md',
           'docs/CONTEXT.md',
           'docs/reference/package-surface.md',
         ],
@@ -195,7 +195,7 @@ describe('Microservices safety guidance governance', () => {
         'reader iteration 시작 전',
         [
           'packages/microservices/README.ko.md',
-          'book/intermediate/ch01-microservices-intro.ko.md',
+          'docs/guides/microservice-ingress.ko.md',
           'docs/CONTEXT.ko.md',
           'docs/reference/package-surface.ko.md',
         ],
@@ -204,7 +204,7 @@ describe('Microservices safety guidance governance', () => {
         'returns early',
         [
           'packages/microservices/README.md',
-          'book/intermediate/ch01-microservices-intro.md',
+          'docs/guides/microservice-ingress.md',
           'docs/CONTEXT.md',
           'docs/reference/package-surface.md',
         ],
@@ -213,7 +213,7 @@ describe('Microservices safety guidance governance', () => {
         'early return',
         [
           'packages/microservices/README.ko.md',
-          'book/intermediate/ch01-microservices-intro.ko.md',
+          'docs/guides/microservice-ingress.ko.md',
           'docs/CONTEXT.ko.md',
           'docs/reference/package-surface.ko.md',
         ],
@@ -222,7 +222,7 @@ describe('Microservices safety guidance governance', () => {
         'only once',
         [
           'packages/microservices/README.md',
-          'book/intermediate/ch01-microservices-intro.md',
+          'docs/guides/microservice-ingress.md',
           'docs/CONTEXT.md',
           'docs/reference/package-surface.md',
         ],
@@ -231,7 +231,7 @@ describe('Microservices safety guidance governance', () => {
         '한 번만',
         [
           'packages/microservices/README.ko.md',
-          'book/intermediate/ch01-microservices-intro.ko.md',
+          'docs/guides/microservice-ingress.ko.md',
           'docs/CONTEXT.ko.md',
           'docs/reference/package-surface.ko.md',
         ],

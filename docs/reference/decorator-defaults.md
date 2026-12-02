@@ -2,6 +2,10 @@
 
 <p><strong><kbd>English</kbd></strong> <a href="./decorator-defaults.ko.md"><kbd>한국어</kbd></a></p>
 
+Use class-level `@Inject(...)` to specify constructor tokens. It is not a property-injection Decorator.
+
+For consumer custom code, write a package-owned key to `context.metadata`. If the runtime lacks `Symbol.metadata`, preload metadata support or call `ensureMetadataSymbol()` before loading decorated modules. First-party request integration uses `@fluojs/core/request-pipeline`; `@fluojs/core/internal` is not an application extension API. The internal writer at `path:packages/core/src/metadata/injection.ts:28-34` illustrates that distinction. See [core metadata](./core-metadata.md).
+
 OpenAPI `ApiResponse` accepts one object with its required `status`; `ApiBody` uses explicit media `content` while empty and description-only bodies preserve DTO inference. See [OpenAPI 3 Migration Guide](../architecture/openapi-migration.md).
 
 This is the final implementation reconciliation of [#3701](https://github.com/fluojs/fluo/issues/3701),

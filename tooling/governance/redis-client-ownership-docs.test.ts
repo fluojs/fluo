@@ -24,7 +24,7 @@ import { collectWorkspaceAliases } from '../vitest/src/index.js';
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const documentPairs = [
   ['packages/redis/README.md', 'packages/redis/README.ko.md'],
-  ['book/intermediate/ch03-redis-transport.md', 'book/intermediate/ch03-redis-transport.ko.md'],
+  ['docs/guides/redis-pubsub.md', 'docs/guides/redis-pubsub.ko.md'],
 ] as const;
 
 function read(relativePath: string): string {
@@ -374,10 +374,10 @@ describe('Redis client ownership documentation', () => {
 
     expect(read('packages/redis/README.md')).toContain('does not adopt an externally constructed client');
     expect(read('packages/redis/README.ko.md')).toContain('외부에서 만든 client를 채택하지 않습니다');
-    expect(read('book/intermediate/ch03-redis-transport.md')).toContain('Closing the transport only unsubscribes the subscriber');
-    expect(read('book/intermediate/ch03-redis-transport.ko.md')).toContain('Transport를 닫아도 subscriber 구독만 해제되므로');
-    expect(read('book/intermediate/ch03-redis-transport.md')).toContain(failureSafeShutdown);
-    expect(read('book/intermediate/ch03-redis-transport.ko.md')).toContain(failureSafeShutdown);
+    expect(read('docs/guides/redis-pubsub.md')).toContain('Closing the transport only unsubscribes the subscriber');
+    expect(read('docs/guides/redis-pubsub.ko.md')).toContain('Transport를 닫아도 subscriber 구독만 해제되므로');
+    expect(read('docs/guides/redis-pubsub.md')).toContain(failureSafeShutdown);
+    expect(read('docs/guides/redis-pubsub.ko.md')).toContain(failureSafeShutdown);
     expect(read('docs/getting-started/migrate-from-nestjs.md')).toContain('rather than accepting or adopting an external client');
     expect(read('docs/getting-started/migrate-from-nestjs.ko.md')).toContain('외부 client를 받거나 채택하지 않고');
     expect(read('docs/CONTEXT.md')).toContain('Each `RedisModule.forRoot(...)` registration creates a new client');
@@ -394,8 +394,8 @@ describe('Redis client ownership documentation', () => {
     const namedTokenFactoryExamples: ReadonlyArray<readonly [string, string]> = [
       ['packages/redis/README.md', 'PubSubTransportFactory'],
       ['packages/redis/README.ko.md', 'PubSubTransportFactory'],
-      ['book/intermediate/ch03-redis-transport.md', 'NotificationTransportFactory'],
-      ['book/intermediate/ch03-redis-transport.ko.md', 'NotificationTransportFactory'],
+      ['docs/guides/redis-pubsub.md', 'NotificationTransportFactory'],
+      ['docs/guides/redis-pubsub.ko.md', 'NotificationTransportFactory'],
     ];
 
     for (const [relativePath, factoryName] of namedTokenFactoryExamples) {

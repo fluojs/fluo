@@ -15,9 +15,9 @@ const migrationDocuments = [
   'docs/getting-started/migrate-from-nestjs.md',
   'docs/getting-started/migrate-from-nestjs.ko.md',
 ];
-const bookDocuments = [
-  'book/beginner/ch15-passport.md',
-  'book/beginner/ch15-passport.ko.md',
+const authDocuments = [
+  'docs/architecture/auth-and-jwt.md',
+  'docs/architecture/auth-and-jwt.ko.md',
 ];
 const contextDocuments = [
   'docs/CONTEXT.md',
@@ -53,10 +53,10 @@ function enforceDocument(relativePath, content) {
 export function enforcePassportJsBridgeNestjsMigration(
   readText = (relativePath) => readFileSync(join(repoRoot, relativePath), 'utf8'),
 ) {
-  for (const relativePath of [...migrationDocuments, ...bookDocuments, ...contextDocuments]) {
+  for (const relativePath of [...migrationDocuments, ...authDocuments, ...contextDocuments]) {
     enforceDocument(relativePath, readText(relativePath));
   }
-  for (const relativePath of [...migrationDocuments, ...bookDocuments]) {
+  for (const relativePath of [...migrationDocuments, ...authDocuments]) {
     enforcePassportBridgeExample(relativePath, readText(relativePath));
   }
   enforcePassportBridgeSourceAst(readText);

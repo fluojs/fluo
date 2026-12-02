@@ -1,5 +1,17 @@
 # fluo — AI Context Document
 
+<!-- fluo:cache-http-key-strategy: default=route+query;route=query-insensitive-opt-in;full=removed -->
+
+제품 실습은 [Book](https://github.com/fluojs/fluo-books/blob/main/book/README.ko.md)을 참고하세요. 프레임워크의 보장은 아래에 색인된 계약과 패키지 README에서 정의합니다.
+
+프레임워크 예제: [한 번만 검증하는 설정](./guides/config-bootstrap.ko.md), [Next.js 호스팅](./guides/nextjs-hosting.ko.md), [core metadata](./reference/core-metadata.ko.md).
+
+Guard 입력, 응답 소유권과 취소는 [HTTP 요청](./guides/http-request.ko.md)을 참고하세요.
+
+전용 subscriber 연결과 종료 처리는 [Redis Pub/Sub](./guides/redis-pubsub.ko.md)를 참고하세요.
+
+Slack 및 Discord 등록과 readiness는 [채팅 알림 전송](./guides/chat-delivery.ko.md)을 참고하세요.
+
 `rememberCacheErrors: 'throw' | 'bypass'`(기본 `'throw'`)는 [cache-manager API 원본](../packages/cache-manager/README.ko.md#remember-저장소-오류-정책)과 [캐시 아키텍처](./architecture/caching.ko.md)를 따릅니다. Bypass는 `remember`의 store 읽기·쓰기만 격리하며 loader 오류 identity, 같은 인스턴스의 병합·무효화, 호출당 한 번의 privacy-safe error 관측을 보존합니다.
 
 직접 전달한 ioredis cache client는 adapter나 type assertion 없이 `RedisCompatibleClient`를 만족하며 연결 lifecycle은 애플리케이션이 소유합니다. [Redis client API 계약](../packages/cache-manager/README.ko.md#redis-저장소-사용)과 [NestJS 마이그레이션 예제](./getting-started/migrate-from-nestjs.ko.md#cache-manager-ttl-key-visibility-store-ownership-마이그레이션)는 [consumer 회귀 테스트](../packages/cache-manager/src/redis-client.consumer.test.ts)가 실제 설치된 ioredis 타입 및 여섯 EN/KO snippet으로 검증합니다. 공개 scan seam은 reset의 MATCH/COUNT 호출을 따르며 기존 custom client 호환성을 유지합니다.
@@ -80,7 +92,7 @@ OpenAPI 애플리케이션 등록은 `OpenApiModule.forRoot(...)` 또는 `OpenAp
 
 Docs는 AI가 사용하는 프레임워크의 규범적 계약 계층입니다. 이 CONTEXT에서 제약을 확인한 다음 [문서 지도](./README.ko.md#원본-책임)와 [패키지 선택기](./reference/package-chooser.ko.md)로 담당 Docs 또는 위임된 패키지 README를 찾고, 그 계약과 구현·테스트·실행 근거를 읽으세요. 패키지 README는 설치·공개 API·기본값·제약의 원본으로 유지하며 `docs/`에 복제하지 않습니다. [문서 권위 정책](./contracts/documentation-authority.ko.md)은 적용 범위, 입력·출력·기본값, 순서·실패·자원 소유권, 제약·공개 import·전제·근거를 간결한 Markdown으로 기록하는 형식을 정의합니다.
 
-사람의 중심 학습 경로는 [제품·패턴 중심 3권 시리즈](../book/README.ko.md)입니다. FluoBlog를 만들고 같은 서비스에 머천다이즈 숍을 추가한 뒤 Fluo 내부 구조를 살펴봅니다. Book은 같은 Docs 계약을 제품 서사로 설명하며, 앱 도메인 정책은 프레임워크 보장이 아닙니다. AI가 계약을 확인하기 위해 Book을 먼저 읽을 필요는 없습니다. [짧은 HTTP 실습](../apps/docs/content/docs/tutorial/index.mdx)과 [초기 실행 체크포인트](../examples/fluo-blog/README.ko.md)는 보조 자료입니다.
+사람의 중심 학습 경로는 [제품·패턴 중심 3권 시리즈](https://github.com/fluojs/fluo-books/blob/main/book/README.ko.md)입니다. FluoBlog를 만들고 같은 서비스에 머천다이즈 숍을 추가한 뒤 Fluo 내부 구조를 살펴봅니다. Book은 같은 Docs 계약을 제품 서사로 설명하며, 앱 도메인 정책은 프레임워크 보장이 아닙니다. AI가 계약을 확인하기 위해 Book을 먼저 읽을 필요는 없습니다. [짧은 HTTP 실습](../apps/docs/content/docs/tutorial/index.mdx)과 [초기 실행 체크포인트](../examples/fluo-blog/README.ko.md)는 보조 자료입니다.
 
 Docs 기준 확정 → 근거 검증 → Book 한국어 적용 → 영어 대응 → 인계 순서를 따르세요. 최초 집필은 한국어 전체를 먼저 확정합니다. 기존 Book 정정은 의존 장을 포함한 영향받는 한국어 묶음 전체를 동결한 뒤 영어로 옮기며, 병합 가능한 각 증분에는 양언어 대응이 모두 있어야 합니다. 충돌은 기존 계약·구현·테스트로 판정하고 구현에 맞춰 보장을 조용히 낮추지 않습니다. 아직 이전하지 않은 아래 계약 절, 안정 링크와 machine sentinel은 그대로 유효하며, 이 안내는 전체 패키지·장 이전 완료를 뜻하지 않습니다.
 
@@ -536,6 +548,8 @@ Studio의 배포 Node.js `>=24.0.0 <27` engine contract는 package-owned입니�
 
 ## Cron Migration Option Boundary
 
+실행 중첩과 distributed-lock 소유권은 [스케줄링](./guides/scheduling.ko.md)을 참고하세요.
+
 Cron NestJS migration surface는 NestJS `timeZone`을 fluo `timezone`으로 바꿔야 한다는 점을 기록합니다. `waitForCompletion`은 fluo에 직접 대응하는 option이 없으며 scheduler protection과 in-process running guard가 같은 task instance의 overlapping tick을 queue하지 않고 항상 건너뜁니다. NestJS overlap에 의존한 작업은 application-owned queue나 worker로 옮겨야 하고, application instance 사이의 exclusion에는 여전히 Redis distributed locking이 필요합니다.
 
 ## Cron Scheduler Handle Retention
@@ -646,7 +660,7 @@ Studio bridge discoverability는 [`packages/runtime/README.ko.md`](../packages/r
 | Need | Read first | Follow with |
 | --- | --- | --- |
 | Passport refresh-token module 소유권과 alias visibility | `packages/passport/README.ko.md` | `apps/docs/content/docs/guides/auth.mdx` 및 `packages/passport/src/refresh/refresh-token.ts` |
-| `@fluojs/email` NestJS 마이그레이션 | `packages/email/README.ko.md` | `docs/getting-started/migrate-from-nestjs.ko.md` 및 `book/intermediate/ch16-email.ko.md` |
+| `@fluojs/email` NestJS 마이그레이션 | `packages/email/README.ko.md` | `docs/getting-started/migrate-from-nestjs.ko.md` 및 [전송 방식과 소유권](./guides/email-delivery.ko.md) |
 | 저장소 정체성과 위반 불가 규칙 확인 | `docs/CONTEXT.md` | `docs/contracts/behavioral-contract-policy.md` |
 | 아키텍처 모델, 요청 흐름, 런타임 경계 확인 | `docs/architecture/architecture-overview.md` | `docs/reference/glossary-and-mental-model.md` |
 | HTTP catch-all grammar 결정과 재검토 gate 확인 | `docs/architecture/http-catch-all-route-grammar.ko.md` | 활성 explicit-route contract는 `packages/http/README.ko.md` 및 `packages/react/README.ko.md` |

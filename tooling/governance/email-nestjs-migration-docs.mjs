@@ -18,8 +18,8 @@ const migrationDocuments = [
   'docs/getting-started/migrate-from-nestjs.ko.md',
 ];
 const learningPathDocuments = [
-  'book/intermediate/ch16-email.md',
-  'book/intermediate/ch16-email.ko.md',
+  'docs/guides/email-delivery.md',
+  'docs/guides/email-delivery.ko.md',
 ];
 const learningPathMarker =
   '<!-- fluo-email-nestjs-learning-path: registration=injected-factory;transport-ownership=explicit;delivery=direct-and-template -->';
@@ -27,7 +27,7 @@ const contextDocuments = ['docs/CONTEXT.md', 'docs/CONTEXT.ko.md'];
 const requiredContextTargets = [
   'packages/email/README',
   'docs/getting-started/migrate-from-nestjs',
-  'book/intermediate/ch16-email',
+  'guides/email-delivery',
 ];
 
 function assert(condition, message) {

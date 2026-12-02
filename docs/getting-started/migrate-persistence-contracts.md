@@ -9,7 +9,17 @@ moves to `@fluojs/persistence`. Existing public imports are not removed; consume
 The [transaction context contract](../architecture/transactions.md) owns shared semantics;
 each ORM README owns execution APIs and driver support.
 
+## Mongoose connection ownership
+
+<!-- fluo-mongoose-contract: application-owned-connection, ambient-session-merge, preserves-operation-options, strict-fail-open, explicit-target -->
+
+Supply the concrete Mongoose connection the application owns. The facade preserves operation options and merges the ambient session for supported operations including `create`, `findOne`, `aggregate`, and `bulkWrite`. If the connection lacks transaction support, fail-open mode runs the callback **without rollback atomicity**; use `strictTransactions` when that is unacceptable. For live drain counts use `MongooseConnection.createPlatformStatusSnapshot()`; `createMongoosePlatformStatusSnapshot(...)` is the lower-level helper.
+
 ## Optional import transition
+
+### Drizzle transaction target
+
+For Bun and Cloudflare, `DATABASE` token examples refer to a raw Drizzle driver handle provided by the application. Use `DrizzleDatabase.requestTransaction(...)` at a controller or service boundary when work must share a transaction. A decorator such as `@Transaction((self) => self.database)` selects the target explicitly. Configure `strictTransactions` if fail-open execution without rollback would be unsafe.
 
 ```ts
 // Existing imports remain valid.

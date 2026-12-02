@@ -11,8 +11,8 @@ describe('Terminus Prisma optional-peer discoverability', () => {
     const koreanContext = readFileSync(join(repoRoot, 'docs/CONTEXT.ko.md'), 'utf8');
     const englishSurface = readFileSync(join(repoRoot, 'docs/reference/package-surface.md'), 'utf8');
     const koreanSurface = readFileSync(join(repoRoot, 'docs/reference/package-surface.ko.md'), 'utf8');
-    const englishChapter = readFileSync(join(repoRoot, 'book/beginner/ch18-health.md'), 'utf8');
-    const koreanChapter = readFileSync(join(repoRoot, 'book/beginner/ch18-health.ko.md'), 'utf8');
+    const englishChapter = readFileSync(join(repoRoot, 'docs/contracts/deployment.md'), 'utf8');
+    const koreanChapter = readFileSync(join(repoRoot, 'docs/contracts/deployment.ko.md'), 'utf8');
     const englishReadme = readFileSync(join(repoRoot, 'packages/terminus/README.md'), 'utf8');
     const koreanReadme = readFileSync(join(repoRoot, 'packages/terminus/README.ko.md'), 'utf8');
 

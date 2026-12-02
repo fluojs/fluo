@@ -6,8 +6,9 @@ compatibility: omo
 
 # Fluo docs governance
 
-Maintain parity across root READMEs, `docs/`, `book/`,
-example READMEs, and package READMEs.
+Maintain parity across root READMEs, `docs/`, example READMEs, and package
+READMEs. Author the Book in `fluojs/fluo-books`, not this repository's
+preserved `book/` tree.
 The official website under `apps/docs/content/docs/` is English-only.
 Do not add localized website files or locale selection. Old `/en/docs` and
 `/ko/docs` URLs redirect to the canonical `/docs` pages.
@@ -57,8 +58,10 @@ package/chapter migration.
 differences. Review repository EN/KO instructions together and exercise
 the affected tutorial checkpoints, including intermediate states.
 
-Use `pnpm book:check:ko` during Korean authoring and `pnpm book:check` after
-translation. These validate the manifest, identities, local links, TOC ordering,
+In the Book checkout, use `pnpm book:check:ko` during Korean authoring and
+`pnpm book:check` after translation. During migration, the root commands of
+the same names check only the preserved manuscript, not destination `main`.
+These validate the manifest, identities, local links, TOC ordering,
 package coverage, and translated code/heading structure, not prose quality.
 Review meaning, defaults, failures, and ownership separately; do not add prose-
 or prompt-pinning tests. Record exact checkout/head, affected Docs owners and Book

@@ -124,10 +124,10 @@ describe('NestJS cache-manager migration documentation', () => {
     'packages/cache-manager/README.ko.md',
     'docs/getting-started/migrate-from-nestjs.md',
     'docs/getting-started/migrate-from-nestjs.ko.md',
-    'book/01-fluoblog/ch20-caching.md',
-    'book/01-fluoblog/ch20-caching.ko.md',
-    'book/02-fluoshop/ch21-commerce-caching.md',
-    'book/02-fluoshop/ch21-commerce-caching.ko.md',
+    'docs/architecture/caching.md',
+    'docs/architecture/caching.ko.md',
+    'docs/CONTEXT.md',
+    'docs/CONTEXT.ko.md',
   ])('reports HTTP key strategy contract drift in %s', (driftedPath) => {
     const readWithoutKeyStrategyContract = (relativePath: string): string =>
       relativePath === driftedPath
@@ -145,10 +145,10 @@ describe('NestJS cache-manager migration documentation', () => {
     'packages/cache-manager/README.ko.md',
     'docs/getting-started/migrate-from-nestjs.md',
     'docs/getting-started/migrate-from-nestjs.ko.md',
-    'book/01-fluoblog/ch20-caching.md',
-    'book/01-fluoblog/ch20-caching.ko.md',
-    'book/02-fluoshop/ch21-commerce-caching.md',
-    'book/02-fluoshop/ch21-commerce-caching.ko.md',
+    'docs/architecture/caching.md',
+    'docs/architecture/caching.ko.md',
+    'docs/CONTEXT.md',
+    'docs/CONTEXT.ko.md',
   ])('rejects an obsolete route-default claim injected into %s', (driftedPath) => {
     const readWithObsoleteRouteDefaultClaim = (relativePath: string): string =>
       relativePath === driftedPath

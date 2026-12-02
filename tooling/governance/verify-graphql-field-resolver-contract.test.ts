@@ -94,8 +94,8 @@ describe('GraphQL object field resolver contract governance', () => {
       'docs/CONTEXT.ko.md',
       'docs/getting-started/migrate-from-nestjs.md',
       'docs/getting-started/migrate-from-nestjs.ko.md',
-      'book/intermediate/ch18-graphql.md',
-      'book/intermediate/ch18-graphql.ko.md',
+      'docs/guides/graphql-registration.md',
+      'docs/guides/graphql-registration.ko.md',
     ].map(read);
 
     for (const content of contractSurfaces) {

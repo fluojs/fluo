@@ -78,8 +78,8 @@ function appendMergedInterfaceOverload(methodName: SingleKeyMethod): string {
 const recipePaths = [
   'docs/getting-started/migrate-from-nestjs.md',
   'docs/getting-started/migrate-from-nestjs.ko.md',
-  'book/beginner/ch11-config.md',
-  'book/beginner/ch11-config.ko.md',
+  'docs/guides/config-bootstrap.md',
+  'docs/guides/config-bootstrap.ko.md',
 ] as const;
 
 type RecipePart = 'registration' | 'wiring' | 'adapter';
@@ -124,7 +124,7 @@ function replaceOnce(source: string, before: string, after: string): string {
 
 function mutateRecipe(relativePath: string, part: RecipePart, replacement: (text: string) => string): string {
   const markdown = read(relativePath);
-  const chapter = relativePath.startsWith('book/');
+  const chapter = relativePath.startsWith('docs/guides/config-bootstrap');
   const fence = recipeFence(markdown, chapter && part === 'adapter');
   const source = ts.createSourceFile('recipe.ts', fence, ts.ScriptTarget.Latest, true);
   let targets: ts.Node[];
@@ -393,8 +393,8 @@ describe('NestJS config migration documentation', () => {
 
   it('keeps the listen-only adapter boundary explicit in the bilingual config chapter', () => {
     // Given
-    const englishChapter = read('book/beginner/ch11-config.md');
-    const koreanChapter = read('book/beginner/ch11-config.ko.md');
+    const englishChapter = read('docs/guides/config-bootstrap.md');
+    const koreanChapter = read('docs/guides/config-bootstrap.ko.md');
 
     // When
     const chapters = [englishChapter, koreanChapter] as const;
@@ -420,7 +420,7 @@ describe('NestJS config migration documentation', () => {
     // Then
     for (const contextDoc of contextDocs) {
       expect(contextDoc).toContain('@nestjs/config');
-      expect(contextDoc).toContain('book/beginner/ch11-config');
+      expect(contextDoc).toContain('guides/config-bootstrap');
       expect(contextDoc).toContain('ConfigModule.forRoot(...)');
       expect(contextDoc).toContain('processEnv');
       expect(contextDoc).toContain('FluoFactory.createApplicationContext(AppModule)');

@@ -59,10 +59,10 @@ afterEach(() => {
 });
 
 describe('book series verification', () => {
-  it('discovers both test and spec files in the published book configuration', () => {
-    // Given: the exact configuration readers copy in the testing chapter.
+  it.each(['testing-guide.md', 'testing-guide.ko.md'])('discovers both test and spec files in %s', (guide) => {
+    // Exercise the configuration readers copy from the framework contract.
     const chapter = readFileSync(
-      new URL('../../book/01-fluoblog/ch04-testing-from-the-start.ko.md', import.meta.url),
+      new URL(`../../docs/contracts/${guide}`, import.meta.url),
       'utf8',
     );
     const config = [...chapter.matchAll(/```ts\n([\s\S]*?)\n```/g)]

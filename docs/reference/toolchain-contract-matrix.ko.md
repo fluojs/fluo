@@ -83,6 +83,13 @@ dependency graph를 평가합니다.
 
 ## inspect artifact output contract
 
+[런타임 소스 범위](../../tooling/governance/fixtures/source-ranges/runtime.txt)는 검증 대상 export map, 부트스트랩, Node 리스너 발췌를 명시합니다. digest는 지정된 들여쓰기 조정 후의 정확한 발췌에 적용됩니다.
+
+<!-- studio-static-live-contract: static=inspect-successful-bootstrap-no-compiled-di-graph; live=node-compiled-di-graph -->
+<!-- fluo-studio-report-bootstrap-failure-contract: begin -->
+`fluo inspect`는 앱 부트스트랩이 성공해야 정적 report를 생성합니다. 실패하면 stderr에서 오류를 확인하세요. stdout이나 지정한 출력 파일에 부분 컴파일 DI graph를 제공하지 않습니다. Node의 live inspector는 별도 인터페이스입니다.
+<!-- fluo-studio-report-bootstrap-failure-contract: end -->
+
 `fluo inspect`는 한 번에 하나의 주요 artifact 출력 모드만 지원합니다. 가능한 모드는 `--json`, `--mermaid`, `--report`입니다. `--timing`은 JSON 출력에 bootstrap timing diagnostics를 덧붙이며, 명시적인 출력 모드를 고르지 않으면 JSON을 기본값으로 사용합니다. `--output <path>`는 선택된 payload를 요청한 경로에 쓰고, 필요한 parent directory를 생성하며, 해당 payload의 terminal 출력을 생략합니다. `--output`이 없으면 선택된 payload를 stdout에 쓰므로 CI artifact용 shell redirection도 계속 유효합니다.
 
 | 모드 | payload | artifact 계약 |

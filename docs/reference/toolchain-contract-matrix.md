@@ -85,6 +85,13 @@ without adding a source scanner or another route discovery path.
 
 ## inspect artifact output contract
 
+[Runtime source ranges](../../tooling/governance/fixtures/source-ranges/runtime.txt) identify the checked export map, bootstrap, and Node listener excerpts. The digest covers the exact excerpt after its recorded indentation adjustment.
+
+<!-- studio-static-live-contract: static=inspect-successful-bootstrap-no-compiled-di-graph; live=node-compiled-di-graph -->
+<!-- fluo-studio-report-bootstrap-failure-contract: begin -->
+`fluo inspect` produces a static report only after successful application bootstrap. If bootstrap fails, inspect the error on stderr: neither stdout nor the requested output file contains a partial compiled DI graph. The live Node inspector is a separate interface.
+<!-- fluo-studio-report-bootstrap-failure-contract: end -->
+
 `fluo inspect` supports exactly one primary artifact output mode at a time: `--json`, `--mermaid`, or `--report`. `--timing` augments JSON output with bootstrap timing diagnostics and defaults to JSON when no explicit output mode is selected. `--output <path>` writes the selected payload to the requested path, creating parent directories when needed, and omits terminal output for that payload. Without `--output`, the selected payload is written to stdout so shell redirection remains valid for CI artifacts.
 
 | mode | payload | artifact contract |

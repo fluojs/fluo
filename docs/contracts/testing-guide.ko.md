@@ -4,6 +4,22 @@
 
 `Test`는 app과 testing module 생성을 위한 유일한 공개 entrypoint이며 `@fluojs/testing` 또는 `@fluojs/testing/module`에서 import합니다. **Breaking migration:** free-function import를 `Test`로 바꾸고 `Test.createApp(options)` / `Test.createTestingModule(options)`를 사용하세요. 기존 app subpath는 제거됩니다. Provider override에는 `overrideProvider(token).useValue(value)`, `.useClass(Type)`, `.useFactory(factory, inject?)`, `.useExisting(otherToken)` 중 하나를 사용하고, 제거된 두 인자 호출은 `.useValue(value)`로 바꾸세요. Application HTTP test는 synthetic app/module `dispatch(...)` 경로 대신 `app.request(...).send()`를 사용합니다. 각 harness class는 기존 conformance/portability subpath에서 import하고 free factory 대신 `XHarness.create(options)`를 호출하세요. Option, override, assertion, cleanup은 유지합니다. [패키지 migration 안내](../../packages/testing/README.ko.md#빠른-시작)를 참고하세요.
 
+Vitest 프로젝트에서 단위·통합 테스트를 `src/`와 `test/`에 둔다면 두 파일명 규칙을 모두 포함하세요. 그렇지 않으면 `.spec.tsx` 파일을 발견하지 못한 채 검사가 통과할 수 있습니다.
+
+```ts
+import { fluoDecoratorsPlugin } from '@fluojs/vite';
+import { defineConfig } from 'vitest/config';
+
+export default defineConfig({
+  plugins: [fluoDecoratorsPlugin({ sourceMaps: true, transformBoundary: 'test' })],
+  test: {
+    environment: 'node',
+    include: ['src/**/*.{test,spec}.{ts,tsx}', 'test/**/*.{test,spec}.{ts,tsx}'],
+    setupFiles: ['@fluojs/core/metadata-preload'],
+  },
+});
+```
+
 ## 테스트 유형 (Test Types)
 
 | 테스트 유형 | 필수 적용 표면 | 저장소 기준 도구 및 패턴 |

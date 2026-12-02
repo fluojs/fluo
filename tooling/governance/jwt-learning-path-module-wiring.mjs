@@ -7,7 +7,7 @@ import { probeJwtLearningPathRuntimeGraph } from './jwt-learning-path-module-run
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
-const chapterPaths = ['book/beginner/ch14-jwt.md', 'book/beginner/ch14-jwt.ko.md'];
+const guidePaths = ['docs/guides/jwt-module.md', 'docs/guides/jwt-module.ko.md'];
 const learningFilePaths = [
   'src/auth/auth.persistence.ts',
   'src/auth/auth.service.ts',
@@ -203,27 +203,29 @@ function collectDiagnostics(files) {
 }
 
 /**
- * Typechecks the complete Chapter 14 JWT learning path as virtual source files
+ * Typechecks the shared JWT module example as virtual source files
  * against the workspace's public package declarations.
  */
 export async function enforceJwtLearningPathModuleWiring(
   readText = (relativePath) => readFileSync(join(repoRoot, relativePath), 'utf8'),
   runtime,
 ) {
-  for (const relativePath of chapterPaths) {
+  for (const relativePath of guidePaths) {
     const markdown = readText(relativePath);
     enforceBootstrapRepositoryBindings(relativePath, markdown);
-    const files = extractLearningFiles(relativePath, markdown);
-    enforceExplicitModuleWiring(relativePath, files);
-    const diagnostics = collectDiagnostics(files);
-
-    if (diagnostics.length > 0) {
-      fail(
-        relativePath,
-        `must typecheck as the complete virtual JWT learning path:\n${diagnostics.join('\n')}`,
-      );
-    }
-
-    await probeJwtLearningPathRuntimeGraph(relativePath, files, runtime);
+    if (!markdown.includes('](./jwt-module-example.md)')) fail(relativePath, 'must link the executable module');
   }
+  const relativePath = 'docs/guides/jwt-module-example.md';
+  const files = extractLearningFiles(relativePath, readText(relativePath));
+  enforceExplicitModuleWiring(relativePath, files);
+  const diagnostics = collectDiagnostics(files);
+
+  if (diagnostics.length > 0) {
+    fail(
+      relativePath,
+      `must typecheck as the complete virtual JWT learning path:\n${diagnostics.join('\n')}`,
+    );
+  }
+
+  await probeJwtLearningPathRuntimeGraph(relativePath, files, runtime);
 }

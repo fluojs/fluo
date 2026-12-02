@@ -56,5 +56,5 @@ examples/graphql/
 
 - `../README.md` — official examples catalog
 - `../../packages/graphql/README.md` — `@fluojs/graphql` contracts and API
-- `../../book/intermediate/ch18-graphql.md` — GraphQL learning path
+- [GraphQL learning path](https://github.com/fluojs/fluo-books/blob/main/book/intermediate/ch18-graphql.md)
 - `../../docs/CONTEXT.md` — package-surface discoverability

@@ -21,7 +21,25 @@ The API owner for `rememberCacheErrors` is [remember Store Error Policy](../../p
 | Redis client integration | `redis.client` accepts a directly supplied `RedisCompatibleClient` and takes precedence without loading `@fluojs/redis`; the application owns that client's lifecycle. Otherwise the cache module optionally loads `@fluojs/redis` and resolves its default or `redis.clientName` raw-client token. | `packages/cache-manager/src/types.ts`, `packages/cache-manager/src/module.ts` |
 | Redis namespace ownership | Top-level `keyPrefix` defaults to `fluo:cache:` and scopes every Redis key plus `reset()` scanning. Redis glob metacharacters in a non-empty prefix are escaped before `SCAN`, so the prefix is matched literally. An empty prefix disables wildcard scanning and limits reset to keys tracked by the current `RedisStore` instance. | `packages/cache-manager/src/module.ts`, `packages/cache-manager/src/stores/redis-store.ts` |
 
+### Application-owned Redis client
+
+An ioredis `Redis` instance satisfies the public `RedisCompatibleClient` contract directly, without an adapter or type assertion. The application owns the connection and closes it at shutdown. This path does not need `@fluojs/redis`.
+
+```ts
+import Redis from 'ioredis';
+import { Module } from '@fluojs/core';
+import { CacheModule } from '@fluojs/cache-manager';
+
+const cacheClient = new Redis({ host: 'localhost', port: 6379 });
+@Module({
+  imports: [CacheModule.forRoot({ store: 'redis', redis: { client: cacheClient } })],
+})
+export class AppModule {}
+```
+
 ## Cache Key Rules
+
+<!-- fluo:cache-http-key-strategy: default=route+query;route=query-insensitive-opt-in;full=removed -->
 
 | Rule | Current contract | Source anchor |
 | --- | --- | --- |
