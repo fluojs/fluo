@@ -75,7 +75,9 @@ test.beforeAll(async () => {
   test.setTimeout(180_000);
   await mkdir(resolve(project, 'node_modules/.cache'), { recursive: true });
   directory = await mkdtemp(resolve(project, 'node_modules/.cache/deployment-ab-'));
-  const [outputA, outputB] = await Promise.all([builtOutput('A'), builtOutput('B')]);
+  // Vite locks the project root even when each build has its own output directory.
+  const outputA = await builtOutput('A');
+  const outputB = await builtOutput('B');
   const [urlA, urlB] = await Promise.all([server(outputA.output), server(outputB.output)]);
   a = { url: urlA, buildId: outputA.buildId, asset: outputA.asset };
   b = { url: urlB, buildId: outputB.buildId, asset: outputB.asset };
