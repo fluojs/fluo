@@ -2,6 +2,7 @@ import { FormatError, IntlMessageFormat } from 'intl-messageformat';
 import type { Formats } from 'intl-messageformat';
 
 import { I18nError } from './errors.js';
+import { preserveIcuBranchArguments } from './icu-pattern.js';
 import { I18nService, isCompatibleI18nService, translateI18nWithOrigin } from './service.js';
 import type { I18nInterpolationValues, I18nModuleOptions, I18nTranslateOptions } from './types.js';
 
@@ -110,7 +111,7 @@ export class IcuI18nService {
    * @throws {I18nError} When the core lookup fails or the ICU pattern/values are invalid.
    */
   translate(key: string, options: I18nIcuTranslateOptions): string {
-    const { message, catalogLocale } = translateI18nWithOrigin(this.service, key, {
+    const { message, catalogLocale, rawMessage } = translateI18nWithOrigin(this.service, key, {
       catalogOnly: false,
       options: {
         defaultValue: options.defaultValue,
@@ -121,7 +122,7 @@ export class IcuI18nService {
     });
 
     try {
-      const formatter = new IntlMessageFormat(message, catalogLocale ?? options.locale, options.formats);
+      const formatter = new IntlMessageFormat(preserveIcuBranchArguments(message, rawMessage), catalogLocale ?? options.locale, options.formats);
       const formatted = formatter.format(toMessageFormatValues(options.values));
 
       if (typeof formatted === 'string') {
