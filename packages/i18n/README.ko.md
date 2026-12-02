@@ -215,6 +215,7 @@ const i18n = IcuI18nService.create({
   catalogs: {
     en: {
       inbox: 'Hello {{ name }}. {count, plural, =0 {No messages} one {One message} other {# messages}}.',
+      greeting: '{role, select, named {{host}} other {Guest}}',
       invite:
         '{gender, select, female {{host} invited {count, plural, one {one guest} other {# guests}}} other {{host} invited {count, plural, one {one guest} other {# guests}}}}',
     },
@@ -226,6 +227,12 @@ i18n.translate('inbox', {
   values: { count: 3, name: 'Mina' },
 });
 // "Hello Mina. 3 messages."
+
+i18n.translate('greeting', {
+  locale: 'en',
+  values: { role: 'named', host: 'Mina' },
+});
+// "Mina"
 ```
 
 Invalid ICU pattern, 누락된 ICU value, string이 아닌 rich formatting result는 `I18N_INVALID_MESSAGE_FORMAT` 코드의 `I18nError`로 보고됩니다. 이 subpath는 `intl-messageformat`이 사용하는 host `Intl.NumberFormat`, `Intl.DateTimeFormat`, `Intl.PluralRules` 구현에 의존합니다.

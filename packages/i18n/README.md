@@ -215,6 +215,7 @@ const i18n = IcuI18nService.create({
   catalogs: {
     en: {
       inbox: 'Hello {{ name }}. {count, plural, =0 {No messages} one {One message} other {# messages}}.',
+      greeting: '{role, select, named {{host}} other {Guest}}',
       invite:
         '{gender, select, female {{host} invited {count, plural, one {one guest} other {# guests}}} other {{host} invited {count, plural, one {one guest} other {# guests}}}}',
     },
@@ -226,6 +227,12 @@ i18n.translate('inbox', {
   values: { count: 3, name: 'Mina' },
 });
 // "Hello Mina. 3 messages."
+
+i18n.translate('greeting', {
+  locale: 'en',
+  values: { role: 'named', host: 'Mina' },
+});
+// "Mina"
 ```
 
 Invalid ICU patterns, missing ICU values, and non-string rich formatting results are reported as `I18nError` with code `I18N_INVALID_MESSAGE_FORMAT`. The subpath relies on the host `Intl.NumberFormat`, `Intl.DateTimeFormat`, and `Intl.PluralRules` implementations used by `intl-messageformat`.

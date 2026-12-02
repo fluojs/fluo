@@ -23,8 +23,14 @@ type InternalTranslationOptions = I18nTranslateOptions & {
   readonly [I18N_TRANSLATION_ORIGIN]?: {
     readonly catalogOnly: boolean;
     readonly recordCatalogLocale: (locale: I18nLocale | null) => void;
+    readonly recordRawMessage?: (raw: RawInterpolation, interpolated: string) => void;
   };
 };
+
+interface RawInterpolation {
+  readonly pattern: string;
+  readonly replacements: readonly { readonly start: number; readonly end: number; readonly value: string }[];
+}
 
 function normalizeTranslationKey(key: unknown, namespace: unknown): string {
   if (typeof key !== 'string') {
@@ -106,19 +112,30 @@ function formatWithIntlErrorBoundary(label: string, action: () => string): strin
   }
 }
 
-function interpolate(message: string, values: I18nTranslateOptions['values']): string {
+function interpolate(
+  message: string,
+  values: I18nTranslateOptions['values'],
+  recordRawMessage?: (raw: RawInterpolation, interpolated: string) => void,
+): string {
   if (values === undefined) {
     return message;
   }
 
-  return message.replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (placeholder, name: string) => {
+  const replacements: { start: number; end: number; value: string }[] = [];
+  const interpolated = message.replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (placeholder, name: string, start: number) => {
     if (!Object.hasOwn(values, name)) {
       return placeholder;
     }
 
     const value = values[name];
-    return value === undefined || value === null ? '' : String(value);
+    const replacement = value === undefined || value === null ? '' : String(value);
+    if (recordRawMessage !== undefined) {
+      replacements.push({ start, end: start + placeholder.length, value: replacement });
+    }
+    return replacement;
   });
+  recordRawMessage?.({ pattern: message, replacements }, interpolated);
+  return interpolated;
 }
 
 function pushUnique(locales: I18nLocale[], locale: I18nLocale | undefined): void {
@@ -375,12 +392,12 @@ export class I18nService {
 
     if (message !== undefined) {
       origin?.recordCatalogLocale(message.locale);
-      return interpolate(message.message, options.values);
+      return interpolate(message.message, options.values, origin?.recordRawMessage);
     }
 
     origin?.recordCatalogLocale(null);
     if (options.defaultValue !== undefined) {
-      return interpolate(options.defaultValue, options.values);
+      return interpolate(options.defaultValue, options.values, origin?.recordRawMessage);
     }
 
     const missing = this.options.missingMessage?.({
@@ -391,7 +408,7 @@ export class I18nService {
     });
 
     if (missing !== undefined && origin?.catalogOnly !== true) {
-      return interpolate(missing, options.values);
+      return interpolate(missing, options.values, origin?.recordRawMessage);
     }
 
     throw new I18nError(`Missing i18n message: ${resolvedKey}`, 'I18N_MISSING_MESSAGE');
@@ -405,26 +422,37 @@ export class I18nService {
  * @param service Core service that owns the actual translation.
  * @param key Translation key, optionally prefixed by the request namespace.
  * @param request Translation options and the internal catalog-only mode.
- * @returns The translated string with its catalog locale, or `null` as the locale for a default or hook result.
+ * @returns The translated string with its catalog locale (or `null` for defaults and hooks), and raw interpolation
+ * evidence when provided by the core for that result.
  * @internal
  */
 export function translateI18nWithOrigin(
   service: I18nService,
   key: string,
   { options, catalogOnly }: { readonly options: I18nTranslateOptions; readonly catalogOnly: boolean },
-): { readonly message: string; readonly catalogLocale: I18nLocale | null } {
+): { readonly message: string; readonly catalogLocale: I18nLocale | null; readonly rawMessage?: RawInterpolation } {
   // A per-call signal works through same-realm copies and transparent proxies without changing the string API.
   let catalogLocale: I18nLocale | null | undefined;
+  let rawMessage: RawInterpolation | undefined;
+  let interpolatedMessage: string | undefined;
   const request: InternalTranslationOptions = {
     ...options,
     [I18N_TRANSLATION_ORIGIN]: {
       catalogOnly,
       recordCatalogLocale: (locale) => { catalogLocale = locale; },
+      recordRawMessage: catalogOnly ? undefined : (raw, interpolated) => {
+        rawMessage = raw;
+        interpolatedMessage = interpolated;
+      },
     },
   };
   const message = service.translate(key, request);
   if (catalogLocale !== undefined || !isCompatibleI18nService(service)) {
-    return { message, catalogLocale: catalogLocale ?? null };
+    return {
+      message,
+      catalogLocale: catalogLocale ?? null,
+      rawMessage: message === interpolatedMessage ? rawMessage : undefined,
+    };
   }
 
   // Previous v1 cores only use the legacy pass against their immutable catalog snapshot and locale chain.
