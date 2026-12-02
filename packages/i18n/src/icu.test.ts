@@ -78,6 +78,25 @@ describe('@fluojs/i18n/icu MessageFormat subpath', () => {
     );
   });
 
+  it('preserves legacy interpolation for ICU-incompatible branch argument names', () => {
+    const service = IcuI18nService.create({ defaultLocale: 'en' });
+    for (const name of ['branch.text', 'branch-text']) {
+      const defaultValue = `{role, select, named {{${name}}} other {Guest}}`;
+      const translate = () => service.translate('invite', {
+        locale: 'en', defaultValue, values: { role: 'named', [name]: '{Welcome}' },
+      });
+      expect(() => translate()).not.toThrow();
+      expect(translate()).toBe('Welcome');
+    }
+    for (const name of ['1', '_host', 'host1']) {
+      expect(service.translate('invite', {
+        locale: 'en',
+        defaultValue: `{role, select, named {{${name}}} other {Guest}}`,
+        values: { role: 'named', [name]: 'Mina' },
+      })).toBe('Mina');
+    }
+  });
+
   it('preserves interpolation-dependent ICU quoting that exposes a select branch', () => {
     const service = IcuI18nService.create({
       defaultLocale: 'en',

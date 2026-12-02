@@ -29,18 +29,21 @@ export function preserveIcuBranchArguments(message: string, raw: RawInterpolatio
     return message;
   }
 
-  let probe = '';
   let pattern = '';
   let cursor = 0;
   for (const { start, end, value } of raw.replacements) {
     const literal = raw.pattern.slice(cursor, start);
-    probe += literal;
     pattern += literal;
-    if (expectsBranch(probe)) {
-      probe += '{x}';
-      pattern += raw.pattern.slice(start, end);
+    if (expectsBranch(pattern)) {
+      const placeholder = raw.pattern.slice(start, end);
+      try {
+        // Core interpolation names are not necessarily valid ICU identifiers.
+        new IntlMessageFormat(placeholder.slice(1, -1));
+        pattern += placeholder;
+      } catch {
+        pattern += value;
+      }
     } else {
-      probe += value;
       pattern += value;
     }
     cursor = end;
@@ -48,7 +51,7 @@ export function preserveIcuBranchArguments(message: string, raw: RawInterpolatio
   const suffix = raw.pattern.slice(cursor);
 
   try {
-    new IntlMessageFormat(probe + suffix);
+    new IntlMessageFormat(pattern + suffix);
   } catch {
     // Keep the existing interpolation-then-format behavior for patterns that
     // require interpolation to become parseable. The final parser owns errors.
