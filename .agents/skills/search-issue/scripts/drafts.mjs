@@ -4,7 +4,7 @@ const canonical = (value) => JSON.stringify(value, (_key, item) =>
     ? Object.fromEntries(Object.keys(item).sort().map((key) => [key, item[key]]))
     : item);
 
-export const collectRecords = (invocations, type) => {
+export const collectRecords = (invocations, type, preserveRoute = false) => {
   const records = invocations.flatMap((invocation) =>
     invocation.result.result_type === type
       ? invocation.result.records.map((record) => ({
@@ -15,6 +15,7 @@ export const collectRecords = (invocations, type) => {
   for (const record of records) {
     const key = canonical({
       package: record.package,
+      ...(preserveRoute ? { safety_route: record.safety_route } : {}),
       evidence: [...(record.evidence ?? record.evidence_basis ?? [])].sort(),
       theme: record.problem_theme ?? record.problem ?? record.user_problem,
       contract_impact: record.contract_impact,
@@ -51,8 +52,46 @@ export const buildDrafts = ({ packages, findings, rdBriefs, domain }) =>
 
 // The default stays package-local. Cross-package bundling is deliberately not inferred.
 export const draftState = (ledger, domain) => {
-  const findings = collectRecords(ledger.invocations, 'audit_finding');
-  const rdBriefs = collectRecords(ledger.invocations, 'rd_brief');
+  const findings = collectRecords(ledger.invocations, 'audit_finding', ledger.version === 2);
+  const rdBriefs = collectRecords(ledger.invocations, 'rd_brief', ledger.version === 2);
+  if (ledger.version === 2) {
+    const candidates = new Map();
+    const remaining = ledger.invocations.map((invocation) => {
+      if (invocation.result.result_type !== 'audit_finding') return invocation;
+      const records = invocation.result.records.filter((record, index) => {
+        if (!['documentation', 'maintenance'].includes(record.synthesis_kind) ||
+            record.safety_route !== 'public-issue') return true;
+        const id = `${invocation.invocation_id}#${index + 1}`;
+        candidates.set(id, { ...record, package: invocation.package,
+          invocation_id: invocation.invocation_id, finding_id: id });
+        return false;
+      });
+      return { ...invocation, result: { ...invocation.result, records } };
+    });
+    const residual = collectRecords(remaining, 'audit_finding', true);
+    const packages = ledger.intake.packages;
+    const drafts = buildDrafts({ packages, findings: residual, rdBriefs, domain });
+    const assigned = new Set();
+    const order = new Map([...candidates.keys()].map((id, index) => [id, index]));
+    for (const group of ledger.synthesis) {
+      const members = group.finding_ids.map((id) => {
+        if (!candidates.has(id) || assigned.has(id)) throw new TypeError(`Invalid synthesis reference: ${id}`);
+        assigned.add(id);
+        return candidates.get(id);
+      }).sort((a, b) => order.get(a.finding_id) - order.get(b.finding_id));
+      const owner = members[0].package;
+      if (members.some((member) => member.package !== owner)) throw new TypeError('Cross-package synthesis.');
+      const [draft] = buildDrafts({ packages: [owner], findings: members, rdBriefs: [], domain });
+      drafts.push({ ...draft, title: `[${owner}] ${group.title}`, root_cause: group.root_cause,
+        acceptance_criteria: group.acceptance_criteria });
+    }
+    if (assigned.size !== candidates.size) throw new TypeError('Missing synthesis references.');
+    const firstSource = (draft) => order.get(draft.findings[0]?.finding_id) ?? -1;
+    drafts.sort((a, b) => packages.indexOf(a.package) - packages.indexOf(b.package) ||
+      firstSource(a) - firstSource(b));
+    return { findings, rd_briefs: rdBriefs,
+      drafts: drafts.map((draft, index) => ({ ...draft, draft_id: `D${index + 1}` })) };
+  }
   return {
     findings, rd_briefs: rdBriefs,
     drafts: buildDrafts({ packages: ledger.intake.packages, findings, rdBriefs, domain }),

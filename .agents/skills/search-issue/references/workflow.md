@@ -176,9 +176,30 @@ Keep `audit_finding` and `rd_brief` records separate. Deduplicate findings by
 package, evidence, problem theme, contract impact, and affected surfaces.
 Compare viable drafts with open GitHub issues before triage.
 
-Default to one issue draft per package. Bundle packages only when root cause,
-fix theme, contract impact, and ownership are identical. Assign stable draft
-IDs `D1`, `D2`, and so on in immutable scope order.
+For a new (v2) run, the lead performs **issue synthesis** after collection
+and before registration triage. Read the original invocation records, not
+only the deduplicated list. Select only `audit_finding` records explicitly
+marked `documentation` or `maintenance` in `synthesis_kind` and `public-issue`
+in `safety_route`. Reference each as `<invocation_id>#<1-based record index>`.
+Do not include other evidence in a group's text. Treat each candidate as a
+separate issue unless one evidenced cause and one verifiable outcome close
+all its observations. Similar wording, package, file or priority is not
+evidence of a shared cause. Do not infer cross-package groups.
+
+Pass the ordered groups to `drafts --input <groups.json>`:
+
+```json
+[{"finding_ids":["package:runtime/reviewer:docs-sync#1"],
+  "title":"Correct the README example","root_cause":"The example uses the retired name.",
+  "acceptance_criteria":["The example uses the documented public name."]}]
+```
+
+Cover each eligible source exactly once. Order groups by first source in
+immutable invocation/record order. With no eligible findings use `drafts`
+without input. Remaining findings and eligible briefs follow the existing
+package-local path. The ledger stores the synthesis decisions so resume does
+not rerun semantic grouping. Existing v1 runs keep their original drafts,
+markers and receipts. Synthesis cannot grant public registration.
 
 Draft bodies contain:
 

@@ -40,7 +40,9 @@ Follow `references/workflow.md` end to end:
 4. Dispatch package/reviewer pairs through one background native `task` batch
    per parallel wave.
 5. Validate and aggregate typed reviewer envelopes.
-6. Deduplicate findings and create stable issue drafts.
+6. Synthesize eligible ordinary documentation and maintenance findings into
+   stable drafts by shared root cause and completion criteria. Follow
+   `references/workflow.md#finding-intake-and-drafts`; synthesis is not triage.
 7. Run one read-only registration-triage task.
 8. Automatically register only approved drafts when explicit harness authority
    is present and investigation-only mode is false.
