@@ -16,9 +16,21 @@ and save. Never backfill existing lane files.
 
 For opted-in lanes, `plan`, `plan-all` and `watch` expose `overlaps` with
 the sibling issue, observed head, PR, state and sorted intersecting files.
-Only two currently valid accepted preflights' explicit `predicted_files`
-intersect; scope prefixes and file kinds do not alter that rule. Ready
-preflights and implementations remain parallel.
+Only accepted preflights' explicit `predicted_files` intersect; scope
+prefixes and file kinds do not alter that rule. Live work requires a
+currently valid contract. For an observed merged admission, an issue-body
+edit does not discard its accepted prediction for sibling ancestry checks.
+Ready preflights and implementations remain parallel.
+
+In a lane with later admissions, each coordinated snapshot resolves the
+original members' default GitHub repository once and uses the admission
+receipt for added members. GitHub observations, review occupancy, merged
+sibling ancestry and generated-conflict waits use the same host and
+case-insensitive repository identity. Same filenames and PR numbers in
+different repositories do not create sibling waits or ancestry requirements.
+An unavailable default identity blocks coordinated decisions rather than
+assuming its siblings are related or unrelated. Original-only lanes keep
+their established observation and cache behavior.
 
 Only review ordering uses a narrower blocking intersection: at least one
 shared file must fail the existing `isRetentionProsePath` allowlist.
@@ -56,12 +68,17 @@ ancestry, and current merge-base-to-head scope checks. Fresh issue and linked
 branch PR observations exclude only `done` issues; a merged issue with local
 branch/worktree cleanup remaining is active.
 
-Supplemental GitHub work is shared once per snapshot: at most one repository identity
-call, one batch of up to 100 OPEN PRs with up to 100 files each, and one batch
-for the first 50 sorted external issue candidates and their branch PR states.
-Successful repository identity is reused within the process; failed identity
-queries are retried on the next snapshot. PR files and external issue states are
-always observed afresh, never cached across snapshots. With no valid current
+Supplemental GitHub work is shared within each snapshot: resolve the default
+repository at most once and use one batch of up to 100 OPEN PRs with up to 100
+files each, and one batch for the first 50 sorted external issue candidates
+and their branch PR states, per observed repository.
+Exclude lane-owned branches and PR numbers only when that member's
+repository matches the query repository case-insensitively. Original members
+use the observed default repository; admitted members use their receipt.
+Lanes containing only original members reuse a successful default repository
+lookup for the life of the process; failed lookups are retried on the next
+snapshot. Mixed lanes reuse the coordinated snapshot's resolved identity. PR files and
+external issue states are always observed afresh. With no valid current
 prediction, supplemental GitHub calls cannot produce a comparison and are
 omitted; the observation remains `unobservable`. No external lane candidates
 means no issue batch. Supplementary reads and event recording run after the
@@ -106,12 +123,19 @@ preflight, implementation head, successful own observation and an action of `rev
 `create-pr`, `push`, `wait-ci`, `wait-mergeability`, `request-merge-approval` or
 `merge`, excluding CLOSED issues and CLOSED/MERGED PRs. Select occupants with
 valid active grants first by readiness sequence, then issue number, preserving
-their priority. From the remaining occupants that do not block a selected
-occupant, choose the one with the fewest blocking-overlap neighbors still
-remaining, breaking ties by issue number. Remove it and its blocking neighbors
-and repeat. This deterministic greedy selection is maximal, not necessarily
-maximum in cardinality. OPEN PRs, current PASS, timestamps and input order give
-no priority. For the measured #4128/#4129/#4130 star after #4127 integration,
+their priority regardless of when the issue joined. Among the remaining
+original occupants that do not block a selected occupant, choose the one
+with the fewest remaining **original** blocking-overlap neighbors, breaking
+ties by issue number. Remove it and its blocking neighbors and repeat.
+Then consider remaining added occupants by their recorded admission sequence,
+oldest first. Receipts written before that sequence existed precede sequenced
+receipts and use their observation time, then issue number, as a best-effort
+historical order. Select an added occupant only if it does not block any
+selected occupant. An original issue that is not selectable does not reserve
+a slot, and later eligibility never displaces a valid active grant.
+This deterministic selection is maximal, not necessarily maximum in
+cardinality. OPEN PRs and current PASS give no priority.
+For the measured #4128/#4129/#4130 star after #4127 integration,
 ungranted #4129 and #4130 review together and #4128 waits for both; an existing
 valid #4128 grant retains its priority.
 A GRANTABLE row that is not an OCCUPANT reserves no place against siblings.
@@ -127,7 +151,7 @@ and same-head re-observation does not deactivate it.
 invalidate directly established changes in their own write transaction.
 Keep inactive facts: a new grant uses the lane-wide maximum preserved sequence
 plus one. Independent reviews first returned in one snapshot share a sequence.
-Neither timestamps nor clock movement affect ordering. New heads and recovered
+Neither timestamps nor clock movement affect grant ordering. New heads and recovered
 issues receive new grants rather than inheriting their former place.
 
 The lead's [`record-review-preparation-blocker`](./operations.md#release-a-review-grant-when-prior-head-red-is-unavailable)
@@ -174,7 +198,9 @@ including when they happen to contain a malformed readiness key.
 When an overlapping sibling merges, use the full original intersection,
 including explanatory prose, and verify its actual PR `mergeCommit` is in
 observed origin/base and the review head. Missing or unreadable base ancestry
-fails closed. If the head lacks that commit, resolve its integration eligibility
+fails closed. This also applies to a later-added sibling: admission does not
+rewrite the old plan, but an actual overlapping merge changes the observed
+base and must not be ignored. If the head lacks that commit, resolve its integration eligibility
 before selecting occupants: handle `resolve-conflict` with reason
 `preflight-overlap-base-integration` through the existing lead integration path,
 including when the issue has no PR (the decision then omits `pr`). Merge the

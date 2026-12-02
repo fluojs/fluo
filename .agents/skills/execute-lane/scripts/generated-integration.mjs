@@ -22,6 +22,11 @@ export const externalOverlapObservation = (predictedFiles, candidates) => {
     unknowns };
 };
 
+export const sameSnapshotRepository = (left, right) => {
+  const scope = left.obs.effectiveRepository;
+  return scope !== null && scope === right.obs.effectiveRepository;
+};
+
 /** Only ready, related, independently merge-authorized siblings defer a real conflict. */
 export const coordinateGeneratedIntegration = (lane, snapshots) => snapshots.map((row) => {
   const hints = (lane.predicted_conflicts ?? []).filter((hint) =>
@@ -30,6 +35,7 @@ export const coordinateGeneratedIntegration = (lane, snapshots) => snapshots.map
     row.obs.pr?.state !== 'OPEN' || row.obs.pr.headSha !== row.obs.headSha ||
     row.obs.pr.mergeable !== 'CONFLICTING') return row;
   const ready = snapshots.filter((sibling) => sibling.issue !== row.issue &&
+    sameSnapshotRepository(row, sibling) &&
     sibling.decision.action === 'merge' &&
     hints.some((hint) => hint.issues.includes(sibling.issue)));
   if (!ready.length) return { ...row, decision: { action: 'resolve-conflict', pr: row.obs.pr.number } };
@@ -58,12 +64,19 @@ export const reviewReadinessState = (row) => {
     sequence: current ? fact.value.sequence : null };
 };
 
+export const overlapPreflightStatus = ({ issue, obs }) => {
+  // A body edit cannot hide an already observed merge from sibling ancestry checks.
+  const issueSha256 = obs.repository && obs.pr?.state === 'MERGED' && !obs.observationFailures?.length
+    ? obs.preflight?.issue_sha256 : obs.issueSha256;
+  return evaluatePreflight(obs.preflight, { ...obs, issue, issueSha256 });
+};
+
 /** Accepted predictions coordinate review entry using already returned grants. */
 export const coordinatePreflightOverlap = (lane, snapshots) => {
   if (lane.preflight_overlap !== 1) return snapshots;
-  const policies = new Map(snapshots.map((row) => [row.issue,
-    evaluatePreflight(row.obs.preflight, { ...row.obs, issue: row.issue })]));
-  const overlaps = (left, right) => policies.get(left.issue).valid && policies.get(right.issue).valid
+  const policies = new Map(snapshots.map(row => [row.issue, overlapPreflightStatus(row)]));
+  const overlaps = (left, right) => sameSnapshotRepository(left, right) &&
+    policies.get(left.issue).valid && policies.get(right.issue).valid
     ? [...new Set(left.obs.preflight.predicted_files.filter(file =>
       right.obs.preflight.predicted_files.includes(file)))].sort() : [];
   const blockingOverlap = (left, right) => overlaps(left, right).some(file => !isRetentionProsePath(file));
@@ -99,6 +112,7 @@ export const coordinatePreflightOverlap = (lane, snapshots) => {
     }));
     const unreadable = integrations.filter(({ sibling, evidence }) =>
       !sha(sibling.obs.pr.mergeCommit) || evidence?.commit !== sibling.obs.pr.mergeCommit ||
+      evidence.repository !== row.obs.effectiveRepository ||
       !sha(evidence?.base) || evidence.inBase !== true || typeof evidence.inHead !== 'boolean');
     if (unreadable.length) return { ...row, decision: { action: 'observation-failed', overlaps: targets,
       failures: unreadable.map(({ sibling }) => ({
@@ -122,14 +136,28 @@ export const coordinatePreflightOverlap = (lane, snapshots) => {
   for (const occupant of occupants.filter(row => readiness.get(row.issue).current)) {
     if (!selected.some(other => blockingOverlap(occupant, other))) selected.push(occupant);
   }
-  let remaining = occupants.filter(row => !readiness.get(row.issue).current &&
+  const ungranted = occupants.filter(row => !readiness.get(row.issue).current &&
     !selected.some(other => blockingOverlap(row, other)));
+  const addition = row => lane.issues?.[row.issue]?.addition;
+  // An admission must not change the original queue's neighbor scores.
+  let remaining = ungranted.filter(row => !addition(row));
   while (remaining.length) {
     const degree = row => remaining.filter(other => other.issue !== row.issue && blockingOverlap(row, other)).length;
     remaining.sort((a, b) => degree(a) - degree(b) || a.issue - b.issue);
     const candidate = remaining[0];
     selected.push(candidate);
     remaining = remaining.filter(row => row.issue !== candidate.issue && !blockingOverlap(row, candidate));
+  }
+  const additions = ungranted.filter(row => addition(row)).sort((a, b) => {
+    const left = addition(a);
+    const right = addition(b);
+    const sequence = (left.sequence ?? 0) - (right.sequence ?? 0);
+    const priorOrder = left.sequence === undefined && right.sequence === undefined
+      ? Date.parse(left.observed_at) - Date.parse(right.observed_at) : 0;
+    return sequence || priorOrder || a.issue - b.issue;
+  });
+  for (const candidate of additions) {
+    if (!selected.some(other => blockingOverlap(candidate, other))) selected.push(candidate);
   }
   return eligible.map(row => {
     if (!reviewReadinessState(row).grantable || !row.decision.overlaps) return row;

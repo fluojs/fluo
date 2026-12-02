@@ -276,7 +276,7 @@ const attemptTiming = (run, jobs) => {
 };
 
 /** A CI failure is keyed to a real run attempt and completed job, not a polling tick. */
-export const recordCiSnapshot = (root, laneId, issue, run, jobs) => {
+export const recordCiSnapshot = (root, laneId, issue, run, jobs, repository) => {
 	if (
 		!Number.isSafeInteger(run?.id) || run.id <= 0 ||
 		!Number.isSafeInteger(run.run_attempt) || run.run_attempt < 1 ||
@@ -290,6 +290,7 @@ export const recordCiSnapshot = (root, laneId, issue, run, jobs) => {
 		head: run.head_sha,
 		workflow: run.path,
 		url: run.html_url,
+		...(repository ? { repository } : {}),
 	};
 	const recorded = [];
 	for (const job of jobs) {
@@ -592,6 +593,12 @@ const summarizeCiTimings = (events) => {
 };
 
 /** Aggregate only after the existing issue engine says every work unit is done. */
+const repositoryScopedEvents = (events, issueRepositories) => {
+	const repositories = new Map(issueRepositories);
+	return events.filter(event => event.kind !== "ci" ||
+		event.data.run?.repository === repositories.get(event.issue));
+};
+
 export const retrospectiveRequest = (root, laneId, snapshots) => {
 	if (!Array.isArray(snapshots) || snapshots.length === 0) {
 		throw new TypeError("Missing lane observations");
@@ -600,7 +607,8 @@ export const retrospectiveRequest = (root, laneId, snapshots) => {
 		item.decision.action !== "done"
 	).map((item) => item.issue);
 	if (remaining.length) return { action: "wait-lane", remaining };
-	const events = readRetroEvents(root, laneId);
+	const events = repositoryScopedEvents(readRetroEvents(root, laneId),
+		snapshots.map(({ issue, obs }) => [issue, obs.repository]));
 	const requirements = [];
 	for (const { issue, obs } of snapshots) {
 		const pr = obs.pr;
@@ -626,6 +634,7 @@ export const retrospectiveRequest = (root, laneId, snapshots) => {
 		head: obs.pr?.headSha ?? null,
 		mergeCommit: obs.pr?.mergeCommit ?? null,
 		ciRuns: obs.pr?.ciRuns ?? [],
+		...(obs.repository ? { repository: obs.repository } : {}),
 	})).sort((a, b) => a.issue - b.issue);
 	const subjectKey = digest({ laneId, units });
 	const path = resolve(
@@ -661,6 +670,8 @@ export const retrospectiveEvidence = (root, laneId, snapshots) => {
 	const request = retrospectiveRequest(root, laneId, snapshots);
 	const lifecycleGaps = [];
 	const events = readRetroEvents(root, laneId, lifecycleGaps);
+	const scopedEvents = repositoryScopedEvents(events, snapshots.map(({ issue, obs }) => [issue, obs.repository]));
+	const ciEvents = scopedEvents.filter(event => event.kind === "ci");
 	const reviewBlockers = new Map();
 	const unstructuredReviewEventIds = new Set();
 	for (const event of events) {
@@ -706,8 +717,8 @@ export const retrospectiveEvidence = (root, laneId, snapshots) => {
 		}
 	}
 	const failures = new Map();
-	for (const event of events) {
-		if (event.kind !== "ci" || !event.data.job) continue;
+	for (const event of ciEvents) {
+		if (!event.data.job) continue;
 		const job = event.data.job;
 		const key = `${event.data.run.id}:${event.data.run.attempt}:${job.id}`;
 		if (!failures.has(key)) failures.set(key, event);
@@ -763,7 +774,7 @@ export const retrospectiveEvidence = (root, laneId, snapshots) => {
 		ciFailurePatterns: [...byJob.values()].sort((a, b) =>
 			b.failures - a.failures || a.job.localeCompare(b.job)
 		),
-		ciTimings: summarizeCiTimings(events),
+		ciTimings: summarizeCiTimings(ciEvents),
 		totalElapsedMs: null,
 		stageLifecycle: { ...summarizeStageLifecycle(events), storageGaps: lifecycleGaps },
 		externalOverlapObservations,
@@ -773,7 +784,7 @@ export const retrospectiveEvidence = (root, laneId, snapshots) => {
 			heads: [...heads].sort(([a], [b]) => a.localeCompare(b)).map(([head, eventIds]) => ({ head, eventIds })),
 			eventIds: [...new Set([...heads.values()].flat())].sort(), history: "unknown",
 		})),
-		integrationMeasurements: summarizeIntegrationMeasurements(events,
+		integrationMeasurements: summarizeIntegrationMeasurements(scopedEvents,
 			Object.fromEntries(snapshots.map(({ issue, obs }) => [issue, obs.headSha ?? obs.pr?.headSha]))),
 		limitations: [
 			"Recorded timestamps are observation times, not execution start/end times.",
@@ -810,11 +821,9 @@ export const recordRetrospective = (root, request, report) => {
 	) {
 		throw new TypeError("Wrong or incomplete retrospective report");
 	}
-	const events = new Map(
-		readRetroEvents(root, report.laneId).map((
-			event,
-		) => [event.eventId, event]),
-	);
+	const scopedEvents = repositoryScopedEvents(readRetroEvents(root, report.laneId),
+		request.units.map(({ issue, repository }) => [issue, repository]));
+	const events = new Map(scopedEvents.map(event => [event.eventId, event]));
 	for (
 		const item of [
 			...report.bottlenecks,
@@ -877,7 +886,7 @@ export const recordRetrospective = (root, request, report) => {
 		...report,
 		recordedAt: new Date().toISOString(),
 		evidence,
-		ciTimings: summarizeCiTimings(events.values()),
+		ciTimings: summarizeCiTimings(scopedEvents),
 	};
 	mkdirSync(retroDirectory(root, report.laneId), { recursive: true });
 	const sections = [["Bottlenecks", report.bottlenecks], [

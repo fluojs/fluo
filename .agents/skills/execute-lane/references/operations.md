@@ -35,8 +35,8 @@ initial execution state goes under `.omo/lanes-v4/` instead. Nothing is moved.
 `init` rejects an existing lane file in either location, preserving its bytes.
 Resume it with `--lane` pointing at the existing v4 state, not the v2 plan.
 State writers
-(`record`, `record-review-preparation-blocker`, `set-fact`, `approve-merge`,
-`clear-blocker`) serialize the entire
+(`add-issue`, `record`, `record-review-preparation-blocker`, `set-fact`,
+`approve-merge`, `approve-cleanup`, `clear-blocker`) serialize the entire
 read/validate/update operation with a per-file exclusive lock and publish complete
 JSON atomically. Readers can continue during a write. Node's built-in SQLite
 holds an OS-owned write transaction on the persistent `.lock` file, with a
@@ -45,6 +45,70 @@ releases a killed writer's ownership, so subsequent writers recover without
 deleting the lock file or stealing ownership from a live process. Concurrent
 recovery contenders serialize through that same OS lock; no PID reuse or
 elapsed-time guess determines ownership. Lane data remains JSON, not SQL.
+
+### Adding an issue to a running lane
+
+Obtain explicit membership approval naming the target lane and one already
+registered issue. The lead records the reason supplied with that approval:
+
+```sh
+node .agents/skills/execute-lane/scripts/lane-v4-cli.mjs add-issue \
+  --root . --lane .omo/lanes/my-lane.json --issue 1234 \
+  --reason "Follow-up discovered while verifying the lane"
+```
+
+Use `.omo/lanes-v4/<lane-id>.json` instead if that is the existing execution
+file. The file must be v4 state within the root repository. The CLI resolves
+the repository from its `github.com` Git `origin` and performs a read-only
+GitHub lookup. A closed or missing issue, PR, mismatched identity, failed
+observation or duplicate membership rejects the request without changing lane
+state. Do not create an issue, edit the v2 source, or rerun `init`.
+
+For legacy v4 state with no stored repository identity, the first successful
+`add-issue` binds subsequent admissions to the repository in its receipt.
+Every later addition must match all existing addition receipts
+case-insensitively. Changing the checkout's `origin` does not rebind the lane.
+A conflicting repository or malformed prior receipt rejects the addition
+under the same write lock without changing the execution file.
+
+One atomic write adds the member and its `addition` receipt (reason,
+observation time, repository, issue number, URL, observed state, title/body
+digest, and monotone admission sequence). Existing entries, dependencies, and
+planning evidence remain intact.
+The new member has no dependencies, completed stages, review evidence, or
+inherited merge or cleanup grant. Run ordinary fresh preflight even if a
+branch, worktree or PR already exists. Admission does not replan existing work:
+it changes no stored dependencies, grants, or approved scope. In opted-in lanes,
+the normal live [overlap and ancestry rules](integration.md) still apply.
+An added issue externally closed or merged after any accepted preflight
+continues terminal handling after an issue-body edit. An edit on an issue
+with live work still requires a current preflight. Both paths require fresh,
+repository-bound observation; cleanup remains a separate approval.
+
+For an added member, the admission repository pins issue, PR, CI, and
+retrospective lookups independently of `gh`'s default repository. The root
+checkout's GitHub `origin` must still match that repository. For preflight,
+take the current issue URL, title, and body from `plan`'s `obs.issueData`,
+and use its `obs.issueSha256` for the contract binding. Do not dispatch on
+`observation-failed`. For operator GitHub checks outside the CLI, use
+`--repo github.com/<obs.repository>` with issue/PR/run commands and explicit
+`repos/<obs.repository>/…` endpoints with `gh api --hostname github.com`.
+
+For an added issue, obtain separate issue-specific approval before
+`approve-merge`. After an observed merge, `request-cleanup-approval` means
+do not delete any worktree or branch. Obtain separate explicit approval for
+cleanup of that issue, then run:
+
+```sh
+node .agents/skills/execute-lane/scripts/lane-v4-cli.mjs approve-cleanup \
+  --root . --lane .omo/lanes/my-lane.json --issue 1234
+```
+
+This records a grant for both the admission repository and the issue's
+currently observed merged PR number; it does not delete anything. Re-plan
+and act only on `cleanup` for that repository and PR together. A previously
+recorded PR number alone does not authorize cleanup for an added member.
+Original members retain their existing approval rules.
 
 
 ### Registered dispatch and admission
@@ -666,7 +730,9 @@ this blocker do not need the new option.
 Required PR, issue and dependency GitHub observations fail closed.
 `plan` and `plan-all` return the `observation-failed` action with
 `failures: [{source, subject, code}]`, where source is `pr`, `issue` or
-`dependency`, and code is `command-failed` or `invalid-response`. `watch`
+`dependency`, and code is `command-failed` or `invalid-response`. An added
+member whose root origin no longer matches reports `repository` with code
+`origin-mismatch`. `watch`
 uses the same decisions and emits the matching action transition.
 The explicit `gh pr view` no-pull-request outcome remains a successful absence;
 authentication, network and other errors cannot become absence or changed issue
