@@ -728,18 +728,28 @@ const args = process.argv.slice(2);
 appendFileSync(process.env.GH_LOG, JSON.stringify(args) + '\\n');
 const fixtureState = JSON.parse(readFileSync(process.env.GH_STATE));
 const endpoint = args.find(arg => arg.startsWith('repos/'));
+const hostname = args.includes('--hostname') ? args[args.indexOf('--hostname') + 1] : 'github.com';
+const restRepo = /^repos\\/([a-z0-9_.-]+\\/[a-z0-9_.-]+)\\//i.exec(endpoint)?.[1];
+const graphRepo = args.map(arg => /repository\\(owner:"([^"]+)",name:"([^"]+)"\\)/.exec(arg)).find(Boolean);
 const explicit = args.includes('--repo') ? args[args.indexOf('--repo') + 1]
-  : endpoint?.startsWith('repos/fluojs/fluo/') || args.some(arg => arg.includes('repository(owner:"fluojs",name:"fluo")'))
-    ? 'github.com/fluojs/fluo' : null;
+  : restRepo ? hostname + '/' + restRepo : graphRepo ? hostname + '/' + graphRepo[1] + '/' + graphRepo[2] : null;
 const repository = explicit?.toLowerCase();
-const selectedRepo = repository ? fixtureState.repositories?.[repository] : fixtureState.defaultRepo;
+const defaultName = fixtureState.defaultRepo?.externalRepository?.nameWithOwner?.toLowerCase();
+const selectedRepo = (repository ? fixtureState.repositories?.[repository] : null) ??
+  (!repository || repository === 'github.com/' + defaultName ? fixtureState.defaultRepo : null);
 if (repository && repository !== 'github.com/fluojs/fluo' && !selectedRepo) process.exit(2);
 const state = selectedRepo ? { ...fixtureState, ...selectedRepo } : fixtureState;
+if (selectedRepo && repository === 'github.com/fluojs/fluo' && defaultName === 'fluojs/fluo') {
+  state.prs = { ...fixtureState.prs, ...selectedRepo.prs };
+  state.issues = { ...fixtureState.issues, ...selectedRepo.issues };
+}
 const subject = args[0] === 'issue' && args[2] !== '42' ? args[2] : args[0];
 if (state.unavailable || state.fail === subject) process.exit(1);
 if (state.malformed === subject) { process.stdout.write('{}'); process.exit(0); }
-if (args[0] === 'repo' && args[1] === 'view' && args.includes('nameWithOwner')) {
-  process.stdout.write(JSON.stringify(state.externalRepository ?? { nameWithOwner: 'fluojs/fluo' }));
+if (args[0] === 'repo' && args[1] === 'view' && args.some(arg => arg.startsWith('nameWithOwner'))) {
+  const identity = state.externalRepository ?? { nameWithOwner: 'fluojs/fluo' };
+  process.stdout.write(JSON.stringify(identity.nameWithOwner
+    ? { url: 'https://github.com/' + identity.nameWithOwner, ...identity } : identity));
 } else if (args[0] === 'api' && args.includes('graphql') && args.some(arg => arg.includes('ExternalOverlapPullRequests'))) {
   if (process.env.GH_PAGER !== 'cat') process.exit(3);
   process.stdout.write(JSON.stringify(Object.hasOwn(state, 'externalPrs') ? state.externalPrs : { data: { repository: { pullRequests: {
@@ -751,11 +761,14 @@ if (args[0] === 'repo' && args[1] === 'view' && args.includes('nameWithOwner')) 
 } else if (args[0] === 'pr' && args[1] === 'view') {
   const pr = Object.hasOwn(state.prs ?? {}, args[2]) ? state.prs[args[2]] : state.pr;
   if (!pr) { process.stderr.write('no pull requests found for branch "' + args[2] + '"'); process.exit(1); }
-  process.stdout.write(JSON.stringify(pr));
+  const url = repository && args.some(arg => arg.endsWith(',url')) ? 'https://' + repository + '/pull/' + pr.number : undefined;
+  process.stdout.write(JSON.stringify({ url, ...pr }));
 } else if (args[0] === 'issue' && args[1] === 'view') {
   const issue = state.issues?.[args[2]] ?? state.issue;
-  process.stdout.write(args.includes('--jq') ? issue.state : JSON.stringify(issue));
-} else if (args[0] === 'api' && /^repos\\/(?:\\{owner\\}\\/\\{repo\\}|fluojs\\/fluo)\\/actions\\/runs\\?branch=[^&]+&event=pull_request&per_page=100$/.test(endpoint)) {
+  const bound = repository && args.some(arg => arg.startsWith('number,url,'))
+    ? { number: Number(args[2]), url: 'https://' + repository + '/issues/' + args[2], ...issue } : issue;
+  process.stdout.write(args.includes('--jq') ? issue.state : JSON.stringify(bound));
+} else if (args[0] === 'api' && (restRepo || endpoint?.startsWith('repos/{owner}/{repo}/')) && endpoint.includes('/actions/runs?')) {
   if (Object.hasOwn(state, 'actionsRaw')) { process.stdout.write(state.actionsRaw); process.exit(0); }
   const branch = new URLSearchParams(endpoint.split('?')[1]).get('branch');
   const pr = Object.hasOwn(state.prs ?? {}, branch) ? state.prs[branch] : state.pr;
@@ -4076,6 +4089,58 @@ const addOverlapIssue = (f, issue, files) => {
   f.implementIssue(issue, files[0]);
 };
 
+for (const scenario of ['different', 'same', 'unknown']) {
+  test(`#4398 sibling repositories: ${scenario} repository -> scope overlap and merged ancestry`, (t) => {
+    const f = readinessFixture(t, { 42: ['src/shared.ts'] });
+    prepareAddition(f, 43);
+    f.implementIssue(42, 'src/shared.ts');
+    addOverlapIssue(f, 43, ['src/shared.ts']);
+    const same = scenario === 'same';
+    f.state.defaultRepo = { externalRepository: scenario === 'unknown' ? {}
+      : { nameWithOwner: same ? 'FlUoJs/FlUo' : 'other/fluo' } };
+    f.update();
+
+    const ready = f.all();
+
+    if (scenario === 'unknown') {
+      assert.deepEqual(ready.map(row => [row.issue, row.decision]), [42, 43].map(issue => [issue, {
+        action: 'observation-failed',
+        failures: [{ source: 'repository', subject: 'default', code: 'identity-unavailable' }],
+      }]));
+      assert.equal(f.readiness(42), undefined);
+      assert.equal(f.readiness(43), undefined);
+      return;
+    }
+    const commit = same ? f.git(f.root, 'rev-parse', 'issue-42') : 'f'.repeat(40);
+    f.state.defaultRepo.prs = { 'issue-42': { number: 142, state: 'MERGED',
+      headRefOid: commit, mergeCommit: { oid: commit }, statusCheckRollup: [] } };
+    f.update();
+    const before = readFileSync(f.ghLog, 'utf8').trim().split('\n').length;
+    const after = f.planIssue(43);
+
+    if (!same) {
+      assert.equal(after.decision.action, 'review');
+      assert.equal(after.obs.overlapIntegrations, undefined);
+      assert.deepEqual(ready.map(row => row.decision.action), ['review', 'review']);
+      assert.ok(ready.every(row => !row.decision.overlaps));
+      const calls = readFileSync(f.ghLog, 'utf8').trim().split('\n').slice(before).map(line => JSON.parse(line));
+      assert.equal(calls.filter(args => args[0] === 'repo' && args[1] === 'view').length, 1);
+      return;
+    }
+    assert.deepEqual(ready.map(row => row.decision.action), ['review', 'wait-preflight-overlap']);
+    assert.deepEqual(after.decision.failures, [
+      { source: 'preflight-overlap', subject: 42, code: 'merge-ancestry-unavailable' },
+    ]);
+    assert.equal(after.decision.action, 'observation-failed');
+    f.git(f.root, 'merge', '--ff-only', 'issue-42');
+    f.git(f.root, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+    const integrated = f.planIssue(43).decision;
+
+    assert.equal(integrated.reason, 'preflight-overlap-base-integration');
+    assert.deepEqual(integrated.siblings, [{ issue: 42, commit }]);
+  });
+}
+
 for (const [scenario, predictions, addedFiles, expected] of [
   ['number tie', { 42: ['src/shared.ts'] }, ['src/shared.ts'],
     [[41, 'wait-preflight-overlap', [42]], [42, 'review', []]]],
@@ -4122,6 +4187,35 @@ test('#4398 live admission priority: earlier eligible admission wins even with a
   assert.deepEqual(original.siblings.map(sibling => sibling.issue), [45]);
   assert.deepEqual(f.readiness(45), grant);
   assert.equal(f.readiness(42), undefined);
+});
+
+test('#4398 pre-sequence receipts: plan-all preserves historical time and number order ahead of new admissions', (t) => {
+  const f = readinessFixture(t, { 42: ['src/shared.ts'] });
+  prepareAddition(f, 39, 41, 44, 45);
+  for (const issue of [45, 44, 41]) addOverlapIssue(f, issue, ['src/shared.ts']);
+  const historical = JSON.parse(readFileSync(f.lanePath));
+  for (const [issue, time] of [[45, '01'], [44, '01'], [41, '02']]) {
+    const receipt = historical.issues[issue].addition;
+    delete receipt.sequence;
+    receipt.observed_at = `2026-10-13T01:00:${time}.000Z`;
+  }
+  writeFileSync(f.lanePath, JSON.stringify(historical));
+  addOverlapIssue(f, 39, ['src/shared.ts']);
+  const state = JSON.parse(readFileSync(f.lanePath));
+  state.issues['39'].addition.observed_at = '2026-10-13T01:00:00.000Z';
+  writeFileSync(f.lanePath, JSON.stringify(state));
+
+  const reviewOrder = [];
+  for (let step = 0; step < 4; step++) {
+    const reviews = f.all().filter(row => row.decision.action === 'review');
+    assert.equal(reviews.length, 1);
+    const [{ issue }] = reviews;
+    reviewOrder.push(issue);
+    f.state.issues[issue].state = 'CLOSED';
+    f.update();
+  }
+
+  assert.deepEqual(reviewOrder, [44, 45, 41, 39]);
 });
 
 test('#4398 live admission safety: preserve original grant until an actual overlapping merge requires integration', (t) => {

@@ -326,6 +326,17 @@ test('coordination: invalid target review on real conflicting head -> wait then 
   assert.equal(coordinateGeneratedIntegration(lane, [row(42, 'preflight'), rows[1]])[0].decision.action, 'preflight');
 });
 
+test('#4398 generated coordination: only a ready sibling in the same observed repository defers resolution', () => {
+  const effectiveRepository = 'github.com/fluojs/fluo';
+  const target = row(42, 'resolve-conflict', { effectiveRepository });
+  const lane = { predicted_conflicts: [hint] };
+
+  const decisions = [effectiveRepository, 'github.com/other/fluo'].map(repository =>
+    coordinateGeneratedIntegration(lane, [target, row(43, 'merge', { effectiveRepository: repository })])[0].decision.action);
+
+  assert.deepEqual(decisions, ['wait-generated-integration', 'resolve-conflict']);
+});
+
 test('watch: unchanged wait action with changed ready sibling head -> observable coordination transition', () => {
   const previous = [{ issue: 42, decision: { action: 'wait-generated-integration', siblings: [{ issue: 43, head }] } }];
   const next = [{ issue: 42, decision: { action: 'wait-generated-integration', siblings: [{ issue: 44, head }] } }];

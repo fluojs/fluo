@@ -22,6 +22,16 @@ currently valid contract. For an observed merged admission, an issue-body
 edit does not discard its accepted prediction for sibling ancestry checks.
 Ready preflights and implementations remain parallel.
 
+In a lane with later admissions, each coordinated snapshot resolves the
+original members' default GitHub repository once and uses the admission
+receipt for added members. GitHub observations, review occupancy, merged
+sibling ancestry and generated-conflict waits use the same host and
+case-insensitive repository identity. Same filenames and PR numbers in
+different repositories do not create sibling waits or ancestry requirements.
+An unavailable default identity blocks coordinated decisions rather than
+assuming its siblings are related or unrelated. Original-only lanes keep
+their established observation and cache behavior.
+
 Only review ordering uses a narrower blocking intersection: at least one
 shared file must fail the existing `isRetentionProsePath` allowlist.
 Explanatory prose alone, such as `docs/guides/overlap.md`, does not delay a
@@ -61,13 +71,13 @@ branch/worktree cleanup remaining is active.
 Supplemental GitHub work is shared within each snapshot: resolve the default
 repository at most once and use one batch of up to 100 OPEN PRs with up to 100
 files each, and one batch for the first 50 sorted external issue candidates
-and their branch PR states, per default or pinned repository query.
+and their branch PR states, per observed repository.
 Exclude lane-owned branches and PR numbers only when that member's
 repository matches the query repository case-insensitively. Original members
 use the observed default repository; admitted members use their receipt.
 Lanes containing only original members reuse a successful default repository
 lookup for the life of the process; failed lookups are retried on the next
-snapshot. Mixed lanes resolve the default afresh per snapshot. PR files and
+snapshot. Mixed lanes reuse the coordinated snapshot's resolved identity. PR files and
 external issue states are always observed afresh. With no valid current
 prediction, supplemental GitHub calls cannot produce a comparison and are
 omitted; the observation remains `unobservable`. No external lane candidates

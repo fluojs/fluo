@@ -60,9 +60,35 @@ export const matchesRootRepository = (root, repository) => {
 	}
 };
 
-export const githubObjectUrlMatches = (observed, repository, kind, number) =>
+export const observeLaneRepositories = (root, issues) => {
+	const admissions = Object.entries(issues).map(([issue, entry]) => [Number(issue), addedIssueRepository(entry)]);
+	if (!admissions.some(([, repository]) => repository)) return null;
+	const hasOriginal = admissions.some(([, repository]) => !repository);
+	let defaultRepository = null;
+	if (hasOriginal) {
+		let identity;
+		try {
+			identity = JSON.parse(observedJson(root, "gh", ["repo", "view", "--json", "nameWithOwner,url"]));
+		} catch (error) {
+			if (!(error instanceof Error)) throw error;
+			return { unavailable: true };
+		}
+		const name = identity?.nameWithOwner;
+		const url = typeof identity?.url === "string" ? URL.parse(identity.url) : null;
+		if (typeof name !== "string" || !repositoryPattern.test(name) || !url ||
+			url.protocol !== "https:" || url.port || url.username || url.password || url.search || url.hash ||
+			url.pathname.toLowerCase() !== `/${name.toLowerCase()}`) {
+			return { unavailable: true };
+		}
+		defaultRepository = `${url.hostname}/${name}`.toLowerCase();
+	}
+	return { defaultRepository, byIssue: new Map(admissions.map(([issue, repository]) =>
+		[issue, repository ? `github.com/${repository.toLowerCase()}` : defaultRepository])) };
+};
+
+export const githubObjectUrlMatches = (observed, repository, kind, number, hostname = "github.com") =>
 	observed?.number === number && typeof observed.url === "string"
-	&& observed.url.toLowerCase() === `https://github.com/${repository}/${kind}/${number}`.toLowerCase();
+	&& observed.url.toLowerCase() === `https://${hostname}/${repository}/${kind}/${number}`.toLowerCase();
 
 export const nextAdditionSequence = (issues, repository) => {
 	const sequences = new Set();
@@ -99,8 +125,8 @@ export const nextAdditionSequence = (issues, repository) => {
 	return latest + 1;
 };
 
-export const githubApiArgs = (repository, flags, path) => [
-	"api", ...(repository ? ["--hostname", "github.com"] : []),
+export const githubApiArgs = (repository, flags, path, hostname = "github.com") => [
+	"api", ...(repository ? ["--hostname", hostname] : []),
 	...flags, `repos/${repository ?? "{owner}/{repo}"}/${path}`,
 ];
 

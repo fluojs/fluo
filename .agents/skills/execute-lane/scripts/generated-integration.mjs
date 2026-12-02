@@ -22,6 +22,11 @@ export const externalOverlapObservation = (predictedFiles, candidates) => {
     unknowns };
 };
 
+export const sameSnapshotRepository = (left, right) => {
+  const scope = left.obs.effectiveRepository;
+  return scope !== null && scope === right.obs.effectiveRepository;
+};
+
 /** Only ready, related, independently merge-authorized siblings defer a real conflict. */
 export const coordinateGeneratedIntegration = (lane, snapshots) => snapshots.map((row) => {
   const hints = (lane.predicted_conflicts ?? []).filter((hint) =>
@@ -30,6 +35,7 @@ export const coordinateGeneratedIntegration = (lane, snapshots) => snapshots.map
     row.obs.pr?.state !== 'OPEN' || row.obs.pr.headSha !== row.obs.headSha ||
     row.obs.pr.mergeable !== 'CONFLICTING') return row;
   const ready = snapshots.filter((sibling) => sibling.issue !== row.issue &&
+    sameSnapshotRepository(row, sibling) &&
     sibling.decision.action === 'merge' &&
     hints.some((hint) => hint.issues.includes(sibling.issue)));
   if (!ready.length) return { ...row, decision: { action: 'resolve-conflict', pr: row.obs.pr.number } };
@@ -69,7 +75,8 @@ export const overlapPreflightStatus = ({ issue, obs }) => {
 export const coordinatePreflightOverlap = (lane, snapshots) => {
   if (lane.preflight_overlap !== 1) return snapshots;
   const policies = new Map(snapshots.map(row => [row.issue, overlapPreflightStatus(row)]));
-  const overlaps = (left, right) => policies.get(left.issue).valid && policies.get(right.issue).valid
+  const overlaps = (left, right) => sameSnapshotRepository(left, right) &&
+    policies.get(left.issue).valid && policies.get(right.issue).valid
     ? [...new Set(left.obs.preflight.predicted_files.filter(file =>
       right.obs.preflight.predicted_files.includes(file)))].sort() : [];
   const blockingOverlap = (left, right) => overlaps(left, right).some(file => !isRetentionProsePath(file));
@@ -105,6 +112,7 @@ export const coordinatePreflightOverlap = (lane, snapshots) => {
     }));
     const unreadable = integrations.filter(({ sibling, evidence }) =>
       !sha(sibling.obs.pr.mergeCommit) || evidence?.commit !== sibling.obs.pr.mergeCommit ||
+      evidence.repository !== row.obs.effectiveRepository ||
       !sha(evidence?.base) || evidence.inBase !== true || typeof evidence.inHead !== 'boolean');
     if (unreadable.length) return { ...row, decision: { action: 'observation-failed', overlaps: targets,
       failures: unreadable.map(({ sibling }) => ({
