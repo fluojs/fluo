@@ -2,7 +2,7 @@ import { Inject, InvariantError } from '@fluojs/core';
 import { defineFrameworkServiceIdentity, defineModuleMetadata, type ModuleMetadata } from '@fluojs/core/internal';
 
 import { cloneConfigDictionary } from './clone.js';
-import { ConfigReloadCore, normalizeConfigLoadOptions, resolveConfigSnapshot } from './load.js';
+import { ConfigReloadCore, normalizeConfigLoadOptions, readReloadCommit, resolveConfigSnapshot } from './load.js';
 import { snapshotConfigModuleOptions } from './options.js';
 import {
   ConfigService,
@@ -20,6 +20,7 @@ import type {
 } from './types.js';
 
 const CONFIG_MODULE_OPTIONS = Symbol('fluo.config.module-options');
+const initialWatchHashes = new WeakMap<ConfigService, string>();
 
 /**
  * Injection token for ConfigModule's shared manual reload and subscription contract.
@@ -47,9 +48,8 @@ function createSubscription<T>(listeners: Set<T>, listener: T): ConfigReloadSubs
 @Inject(ConfigService, CONFIG_MODULE_OPTIONS)
 export class ConfigReloadManager implements ConfigReloader {
   private closed = false;
-  private reloader: ConfigReloader | undefined;
-  private reloadForwarder: ConfigReloadSubscription | undefined;
-  private errorForwarder: ConfigReloadSubscription | undefined;
+  private reloader: ReturnType<typeof ConfigReloadCore.create> | undefined;
+  private previousDuringNotification: ConfigDictionary | undefined;
   private readonly reloadListeners = new Set<ConfigReloadListener>();
   private readonly errorListeners = new Set<ConfigReloadErrorListener>();
 
@@ -66,13 +66,14 @@ export class ConfigReloadManager implements ConfigReloader {
    */
   static create(options: ConfigLoadOptions): ConfigReloadManager {
     const loadOptions = snapshotConfigModuleOptions(options);
+    const reloader = ConfigReloadCore.create(loadOptions);
     const manager = new ConfigReloadManager(
-      createConfigServiceFromSnapshot(ConfigModule.load(loadOptions)),
+      createConfigServiceFromSnapshot(reloader.current()),
       loadOptions,
     );
 
-    manager.ensureReloader();
-    manager.onApplicationBootstrap();
+    manager.connectReloader(reloader);
+    reloader.activateWatch();
     return manager;
   }
 
@@ -100,14 +101,14 @@ export class ConfigReloadManager implements ConfigReloader {
 
   close(): void {
     this.closed = true;
-    this.reloadForwarder?.unsubscribe();
-    this.reloadForwarder = undefined;
-    this.errorForwarder?.unsubscribe();
-    this.errorForwarder = undefined;
-    this.reloader?.close();
-    this.reloader = undefined;
+    if (this.previousDuringNotification !== undefined) {
+      replaceConfigServiceSnapshotUnchecked(this.config, this.previousDuringNotification);
+    }
     this.reloadListeners.clear();
     this.errorListeners.clear();
+    const reloader = this.reloader;
+    this.reloader = undefined;
+    reloader?.close();
   }
 
   onApplicationBootstrap(): void {
@@ -115,8 +116,9 @@ export class ConfigReloadManager implements ConfigReloader {
       return;
     }
 
-    const reloader = this.ensureReloader(true);
-    replaceConfigServiceSnapshotUnchecked(this.config, reloader.current());
+    this.ensureReloader().activateWatch((snapshot) => {
+      replaceConfigServiceSnapshotUnchecked(this.config, snapshot);
+    });
   }
 
   onModuleDestroy(): void {
@@ -129,16 +131,17 @@ export class ConfigReloadManager implements ConfigReloader {
     }
   }
 
-  private ensureReloader(refreshForWatchBootstrap = false): ConfigReloader {
-    if (this.reloader) {
-      return this.reloader;
-    }
+  private ensureReloader(): ReturnType<typeof ConfigReloadCore.create> {
+    return this.reloader ?? this.connectReloader(ConfigReloadCore.create(this.options, {
+      snapshot: this.config.snapshot(),
+      hash: initialWatchHashes.get(this.config),
+    }));
+  }
 
-    const initialSnapshot = refreshForWatchBootstrap ? undefined : this.config.snapshot();
-    const reloader = ConfigReloadCore.create(this.options, initialSnapshot);
-
-    this.reloadForwarder = reloader.subscribe((snapshot, reason) => {
+  private connectReloader(reloader: ReturnType<typeof ConfigReloadCore.create>): ReturnType<typeof ConfigReloadCore.create> {
+    reloader.subscribe((snapshot, reason) => {
       const previousConfig = this.config.snapshot();
+      this.previousDuringNotification = previousConfig;
 
       try {
         replaceConfigServiceSnapshotUnchecked(this.config, snapshot);
@@ -148,9 +151,11 @@ export class ConfigReloadManager implements ConfigReloader {
       } catch (error: unknown) {
         replaceConfigServiceSnapshotUnchecked(this.config, previousConfig);
         throw error;
+      } finally {
+        this.previousDuringNotification = undefined;
       }
     });
-    this.errorForwarder = reloader.subscribeError((error, reason) => {
+    reloader.subscribeError((error, reason) => {
       this.options.onReloadError?.(error, reason);
       for (const listener of this.errorListeners) {
         listener(error, reason);
@@ -207,7 +212,17 @@ export class ConfigModule {
     const providers: NonNullable<ModuleMetadata['providers']> = [
       {
         provide: ConfigService,
-        useFactory: () => createConfigServiceFromSnapshot(ConfigModule.load(loadOptions)),
+        useFactory: () => {
+          if (loadOptions.watch !== true) {
+            return createConfigServiceFromSnapshot(ConfigModule.load(loadOptions));
+          }
+          const { snapshot, hash } = readReloadCommit(normalizeConfigLoadOptions(loadOptions), true);
+          const service = createConfigServiceFromSnapshot(cloneConfigDictionary(snapshot));
+          if (hash !== undefined) {
+            initialWatchHashes.set(service, hash);
+          }
+          return service;
+        },
       },
       {
         provide: CONFIG_MODULE_OPTIONS,

@@ -107,7 +107,27 @@ Configuration is merged in the following order (highest precedence wins):
 
 `@fluojs/config` does not scan ambient environment variables automatically. Pass an explicit `processEnv` snapshot at the bootstrap boundary when process-backed values should participate in precedence.
 
-`envFilePaths` is the only file input: use a one-entry list for one file and an ordered list for layered files. Relative entries resolve from `cwd`. Omitting the option selects the default `<cwd>/.env` only for a file-capable load; explicit in-memory `defaults`, `processEnv`, or `runtimeOverrides` sources suppress that default. `envFilePaths: []` disables file loading. `envFile` and `envFilePath` are removed and fail with `INVALID_CONFIG` so JavaScript consumers receive the same migration guidance as TypeScript consumers. `parse` lets callers replace dotenv parsing with a custom parser for flat key/value files. Missing env files are treated as empty input during load; watch mode also observes the parent directory so creating the file later can trigger a reload.
+An explicit `envFilePaths` list takes precedence: use one entry for one file or an ordered list for layered files. Relative entries resolve from `cwd`. If the list is omitted, the loader uses `<cwd>/.env` only when `cwd` is explicit, `watch: true`, or none of `defaults`, `processEnv`, and `runtimeOverrides` are supplied. `envFilePaths: []` always disables file loading. `envFile` and `envFilePath` are removed and fail with `INVALID_CONFIG` so JavaScript consumers receive the same migration guidance as TypeScript consumers. `parse` lets callers replace dotenv parsing with a custom parser for flat key/value files. Missing env files are treated as empty input during load; watch mode also observes the parent directory so creating the file later can trigger a reload.
+
+### Upgrading: Keeping Env Files Disabled
+
+Review calls that omit `envFilePaths` because the previous README said an explicit `defaults`, `processEnv`, or `runtimeOverrides` source alone was enough to suppress file loading. With an explicit `cwd` or `watch: true`, omitting the list uses `<cwd>/.env` even when you supply one of those in-memory sources. If the call should use only in-memory input, pass `envFilePaths: []` explicitly:
+
+```typescript
+ConfigModule.forRoot({
+  watch: true,
+  defaults: { PORT: '3000' },
+  envFilePaths: [],
+});
+
+ConfigModule.load({
+  cwd: '/path/to/app',
+  defaults: { PORT: '3000' },
+  envFilePaths: [],
+});
+```
+
+This opt-out also applies to `ConfigModule.load(...)` and `ConfigReloadManager.create(...)`. If file input is intentional, keep your explicit list or continue using the documented default selection.
 
 ### Ordered Multi-File Env Loading
 
@@ -165,7 +185,11 @@ The `schema` option accepts a synchronous [Standard Schema](https://standardsche
 
 `ConfigReloadManager.reload()` serializes reload work. If another reload is requested while the current reload is notifying listeners, the follow-up reload is queued and applied after the active notification finishes; if the active notification fails, the previous snapshot is restored and the queued reload is discarded. `ConfigReloadManager.create(...)` provides the same standalone serialization and rollback contract, including manual reloads queued during watch-triggered notifications.
 
-Module registration and standalone reloader creation snapshot caller-owned options before storing them, including nested Standard Schema validator objects supplied through `schema`. This capture happens synchronously when `ConfigModule.forRoot(...)` or `ConfigReloadManager.create(...)` is called, before provider resolution or application bootstrap. Config dictionaries, `processEnv`, and the Standard Schema descriptor are detached, while callable values such as `parse`, `onReloadError`, and the schema validator remain the references captured at that call. Later mutations to the option object or its snapshotted nested objects do not affect bootstrap, manual reloads, or watch reloads. When `ConfigModule.forRoot({ watch: true, ... })` is used, the module starts its one env-file watcher during application bootstrap, first aligns the injected `ConfigService` with the watch reloader baseline, and then updates the same injected `ConfigService` instance after successful watch reloads. Pass `onReloadError` when the application needs ownership of automatic watch reload failures from `ConfigModule`. In watch mode, each listed file's parent directory is watched once, so creating or atomically replacing a listed env file can trigger reload. Watch reloads compare the final ordered env-file content with the last committed watch baseline before reloading, so unchanged saves and change-then-revert bursts do not replace the in-process config snapshot.
+A direct reload or bootstrap call throws its own failure. If an operation was queued during a successful synchronous call, its failure is reported after that call returns through `onReloadError` and `subscribeError`, with `manual` for a queued manual reload or `watch` for a deferred bootstrap refresh. It does not undo the preceding commit. A failed deferred bootstrap refresh closes its watchers so bootstrap can be retried.
+
+Module registration and standalone reloader creation snapshot caller-owned options before storing them, including nested Standard Schema validator objects supplied through `schema`. This capture happens synchronously when `ConfigModule.forRoot(...)` or `ConfigReloadManager.create(...)` is called, before provider resolution or application bootstrap. Config dictionaries, `processEnv`, and the Standard Schema descriptor are detached, while callable values such as `parse`, `onReloadError`, and the schema validator remain the references captured at that call. Later mutations to the option object or its snapshotted nested objects do not affect bootstrap, manual reloads, or watch reloads.
+
+With `ConfigModule.forRoot({ watch: true, ... })`, manual `reload()` is available before bootstrap without starting a watcher. Application bootstrap reads the latest files, aligns the injected `ConfigService` with that baseline, and starts watching once. `ConfigReloadManager.create({ watch: true, ... })` starts watching immediately. In either case, each listed file's parent directory is watched once, so creating or atomically replacing a listed env file can trigger reload. Watch events skip file content that matches the last committed snapshot's ordered input bytes, including after a manual reload. Failed reloads keep both that snapshot and its baseline. Pass `onReloadError` to handle failures from watch processing; a queued manual failure is reported as `manual`.
 
 `ConfigModule` is the only module registration path. Its public `CONFIG_RELOADER` token has one stable same-realm identity across compatible duplicate package copies, allowing a consumer loaded from one copy to resolve the application-owned reloader registered by another. It always exports the shared `CONFIG_RELOADER` contract for manual reloads and subscriptions; it creates a Node watcher only when `watch: true`, and closes that watcher during module shutdown. `ConfigReloadManager` shutdown is terminal: after `close()` or `onModuleDestroy()`, the manager never creates another reloader or watcher, `reload()`, `subscribe()`, and `subscribeError()` throw an `InvariantError`, and `current()` keeps returning the last committed snapshot. Inject `CONFIG_RELOADER` from the same `ConfigModule.forRoot(...)` registration; no second reload registration is needed.
 

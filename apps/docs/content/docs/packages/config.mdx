@@ -107,7 +107,7 @@ const config = ConfigModule.load({
 
 Given one `forRoot(...)`/`load(...)` call, the snapshot is computed in five steps:
 
-**1. Source collection.** The env-file tier is read first. `envFilePaths` is the *only* file input: an ordered list merged lowest-to-highest into a single tier. Relative entries resolve from `cwd` (or the `cwd` option for `load`); missing files contribute nothing and never fail; `envFilePaths: []` disables file loading outright. Omitting `envFilePaths` selects the default `<cwd>/.env` only for a *file-capable* load - pass any explicit in-memory source (`defaults`, `processEnv`, `runtimeOverrides`) and the silent default disappears. A custom `parse(content)` function can replace dotenv parsing for flat key/value formats.
+**1. Source collection.** The env-file tier is read first. An explicit `envFilePaths` list takes precedence and is merged lowest-to-highest into a single tier. Relative entries resolve from `cwd`; missing files contribute nothing. If the list is omitted, the loader uses `<cwd>/.env` only with an explicit `cwd`, `watch: true`, or no explicit `defaults`, `processEnv`, or `runtimeOverrides`. `envFilePaths: []` always disables file loading. A custom `parse(content)` function can replace dotenv parsing for flat key/value formats.
 
 **2. Precedence merge.** Four tiers, highest wins:
 
@@ -162,7 +162,7 @@ The contract is precise:
 - `reload()` calls are serialized. A request arriving while listeners are being notified is queued and applied after; if the active notification throws, the previous snapshot is restored and the queued reload is discarded.
 - If a reload listener throws, the manager rolls the snapshot back to the previous value and rethrows the listener error. A listener that cannot accept a snapshot must not leave the process in a half-observed state.
 - Watch reloads compare final env-file content with the last committed baseline: unchanged saves and change-then-revert bursts do not replace the snapshot. Each listed file's parent directory is watched, so creating or atomically replacing a listed file triggers reload, and deleting a higher-precedence file falls back to the remaining list. Validation failures during watch keep the last valid snapshot and surface through `subscribeError` / `onReloadError`.
-- `ConfigModule` creates its watcher during application bootstrap and closes it during module shutdown. There is exactly one manager per registration; do not register a second reload manager for the same files.
+- `ConfigModule` starts watching during application bootstrap and closes all its watchers during module shutdown. There is exactly one manager per registration; do not register a second reload manager for the same files.
 
 For standalone use outside a module graph, `ConfigReloadManager.create(options)` builds a terminal manager with its own `ConfigService`: it is active immediately, `close()` is permanent (later `reload()`/`subscribe()` throw `InvariantError`, while `current()` keeps returning the last committed snapshot), and `onModuleDestroy()` closes it in module-based setups.
 
@@ -170,13 +170,13 @@ For standalone use outside a module graph, `ConfigReloadManager.create(options)`
 
 | Concern | Default |
 | --- | --- |
-| `envFilePaths` | Omitted = default `<cwd>/.env` **only** when the load is file-capable; any explicit in-memory source suppresses it; `[]` always disables |
+| `envFilePaths` | Explicit list takes precedence, and `[]` always disables files. Omitted = `<cwd>/.env` only with an explicit `cwd`, `watch: true`, or no explicit in-memory sources. |
 | `global` | `true` - `ConfigService` and `CONFIG_RELOADER` are exported globally |
 | `watch` | `false` - no watcher is created, and no watcher exists to close |
 | Schema | Optional; without one, merged values pass through unvalidated |
 | Precedence | `runtimeOverrides` > `processEnv` > env files > `defaults` |
 
-Ownership is narrow and easy to reason about: the module owns one `ConfigService` and one optional watcher; the watcher's lifecycle is bootstrap-to-module-destroy; the snapshot is immutable to consumers (clones on read); and `process.env` itself is never touched or mutated - you pass the slice you want. Nothing else in the process is owned or blocked, so the module is safe to compose alongside anything else that reads environment variables.
+Ownership is narrow and easy to reason about: the module owns one `ConfigService` and, when watching, one watcher per existing parent directory from bootstrap through module shutdown. The snapshot is immutable to consumers (clones on read), and `process.env` itself is never touched or mutated - you pass the slice you want. Nothing else in the process is owned or blocked, so the module is safe to compose alongside anything else that reads environment variables.
 
 ## Failures, limits, and common mistakes
 
@@ -187,7 +187,7 @@ Ownership is narrow and easy to reason about: the module owns one `ConfigService
 - **Passing the whole `process.env`.** Technically assignable (`NodeJS.ProcessEnv` matches the structural type), but it defeats the auditability of an explicit snapshot; pass the variables your schema actually consumes.
 - **Async validators.** Rejected up front. If a validator must fetch something, fetch it before registration and validate the *result*.
 - **Second registrations.** One `ConfigModule.forRoot(...)` per application. A second one creates a second snapshot and a second reload manager; inject `CONFIG_RELOADER` from the registration you actually bootstrapped.
-- **Relying on silent `.env` pickup in tests.** An omitted `envFilePaths` silently loads `<cwd>/.env` on Node. Tests should pass `envFilePaths: []` and explicit in-memory sources to stay hermetic.
+- **Relying on implicit `.env` pickup in tests.** An omitted `envFilePaths` can pick up `<cwd>/.env` under the source selection rules above. Pass `envFilePaths: []` and explicit in-memory sources to keep tests independent of local files.
 
 ## Testing configuration
 

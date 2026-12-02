@@ -55,7 +55,7 @@ FluoBlog이 몇 개의 파일에서 수십 개의 모듈로 성장하면 설정 
 예측 가능성은 `AppModule`을 보는 것만으로 애플리케이션이 어떤 외부 서비스와 설정에 의존하는지 파악할 수 있다는 뜻입니다. 같은 구조는 로컬 개발 환경에서 클라우드 환경으로, 단일 인스턴스에서 글로벌 클러스터로 이동할 때도 도움이 됩니다. 설정 경계가 분명하면 배포 환경이 바뀌어도 확인해야 할 지점이 줄어듭니다.
 
 ### Understanding the Internal Mechanism of Configuration
-fluo 애플리케이션이 시작될 때, `ConfigModule`은 설정 소스를 명시적으로 조합합니다. 명시적인 순서형 `envFilePaths` 목록이 있으면 이를 읽고, 그 키-값 쌍을 `defaults`와 명시적 `processEnv` 스냅샷에 병합합니다. `envFilePaths`를 생략하면 file-capable load에서만 기본 `.env`를 선택하며, 명시적 in-memory source는 이 기본값을 억제하고 `envFilePaths: []`는 파일 loading을 해제합니다.
+fluo 애플리케이션이 시작될 때, `ConfigModule`은 설정 소스를 명시적으로 조합합니다. 명시적인 순서형 `envFilePaths` 목록이 있으면 이를 읽고, 그 키-값 쌍을 `defaults`와 명시적 `processEnv` 스냅샷에 병합합니다. 목록을 생략하면 `cwd`를 명시했거나, `watch: true`이거나, `defaults`, `processEnv`, `runtimeOverrides`를 모두 전달하지 않았을 때만 `<cwd>/.env`를 읽습니다. `envFilePaths: []`는 항상 파일 로드를 해제합니다.
 
 이 초기화 단계는 `ConfigModule`이 module graph bootstrap 중 provider를 생성할 때 첫 snapshot을 로드하기 때문에 중요합니다. `AppModule`이 완전히 로드될 때쯤이면 `ConfigService`는 이미 설정의 최종 병합 상태로 채워져 있으며, 가장 필요한 곳에 주입될 준비가 된 상태입니다. `watch: true`를 활성화하면 file watching은 이후 application bootstrap 중에 시작되고, 같은 injected `ConfigService` instance를 성공한 reload와 계속 맞춰 둡니다.
 
@@ -146,7 +146,7 @@ const configSources = {
 } satisfies ConfigModuleOptions;
 ```
 
-목록 안의 누락된 파일은 load를 실패시키지 않고 건너뛰므로, 일부 파일만 존재하는 머신에서도 같은 목록을 그대로 사용할 수 있습니다. `envFilePaths: []`는 파일 loading을 해제하며, file-capable 기본 `.env` 동작이 의도된 경우에만 option을 생략하세요.
+목록 안의 누락된 파일은 load를 실패시키지 않고 건너뛰므로, 일부 파일만 존재하는 머신에서도 같은 목록을 그대로 사용할 수 있습니다. 다른 옵션에 관계없이 파일 로드를 해제하려면 `envFilePaths: []`를 지정하세요.
 
 ### Best Practices for Config Defaults
 `ConfigModule.load`에서 `defaults`를 설정할 때, 애플리케이션이 "안전하지만 제한적인" 모드로 시작할 수 있도록 하는 값을 목표로 하세요. 예를 들어, `PORT`를 3000으로 기본 설정하는 것은 표준이지만, `DATABASE_URL`에 대한 기본값을 제공하는 것은 지양해야 합니다. 데이터베이스 설정이 누락된 경우, 일반적인 연결 문자열로 시도하다 실패하는 것보다는 앱이 즉시 중단(Fail-Fast)되는 것이 훨씬 낫습니다.

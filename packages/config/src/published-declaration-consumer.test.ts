@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
@@ -22,15 +23,25 @@ const requiredArtifactPaths = [declarationRootPath, declarationTypesPath] as con
  * ambient types does: `types: []` removes every automatically included `@types/*`
  * package, so any leaked `NodeJS.*` reference fails to resolve.
  */
-function collectCleanConsumerDiagnostics(): readonly ts.Diagnostic[] {
+function collectCleanConsumerDiagnostics(example = ''): readonly ts.Diagnostic[] {
   const consumerEntryPath = resolve(packageRootPath, 'dist/__fluo-clean-consumer__.ts');
   const consumerEntrySource = [
-    "import { ConfigModule, ConfigReloadManager, type ConfigModuleOptions } from './index.js';",
+    "import { ConfigModule, ConfigReloadManager, ConfigService, type ConfigModuleOptions } from './index.js';",
     '',
     'export const processEnv: ConfigModuleOptions[\'processEnv\'] = { PORT: \'3000\', UNSET: undefined };',
     'export const snapshot = ConfigModule.load({ processEnv });',
     'export const reloader = ConfigReloadManager.create({ envFilePaths: [], processEnv });',
-    '',
+    'declare const service: ConfigService<{ db?: { port: number } }>;',
+    'const port = service.get("db.port");',
+    'const requiredPort = service.getOrThrow("db.port");',
+    'type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false;',
+    'type Assert<T extends true> = T;',
+    'export type OptionalPort = Assert<Equal<typeof port, number | undefined>>;',
+    'export type RequiredPort = Assert<Equal<typeof requiredPort, number>>;',
+    'declare const direct: ConfigService<{ db?: { port: number }; "db.port": string }>;',
+    'const directPort = direct.getOrThrow("db.port");',
+    'export type DirectPort = Assert<Equal<typeof directPort, string>>;',
+    example,
   ].join('\n');
   const compilerOptions: ts.CompilerOptions = {
     declaration: false,
@@ -141,6 +152,88 @@ describe('@fluojs/config published declaration consumer surface', () => {
     // Then: no declaration member depends on an unresolvable ambient Node namespace.
     expect(formatDiagnostics(diagnostics)).toBe('');
   }, 60_000);
+
+  it.each([
+    ['README.md', 'Upgrading: Keeping Env Files Disabled'],
+    ['README.ko.md', '업그레이드: Env 파일 로드 해제 유지'],
+  ])('typechecks the %s env-file opt-out migration example against published declarations', (filename, heading) => {
+    const markdown = readFileSync(resolve(packageRootPath, filename), 'utf8');
+    const section = markdown.split(`### ${heading}\n`)[1]?.split('\n### ')[0];
+    const example = section?.match(/```(?:typescript|ts)\n([\s\S]+?)\n```/)?.[1];
+    expect(example).toBeDefined();
+    expect(formatDiagnostics(collectCleanConsumerDiagnostics(example))).toBe('');
+  }, 60_000);
+
+  it('rejects async validation synchronously on every load path without unhandled rejections', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'fluo-config-async-schema-'));
+    try {
+      const { stderr } = await execFileAsync(process.execPath, [
+        '--unhandled-rejections=strict', '--input-type=module', '-e', `
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs';
+          import { join } from 'node:path';
+          import { getModuleMetadata } from '@fluojs/core/internal';
+          import { ConfigModule, ConfigReloadManager, ConfigService } from './dist/index.js';
+
+          const getBuiltinModule = process.getBuiltinModule.bind(process);
+          let emitFileChange;
+          process.getBuiltinModule = (id) => id === 'node:fs' ? {
+            ...fs,
+            watch(_directory, _options, callback) {
+              emitFileChange = () => callback('change', '.env');
+              return { close() { emitFileChange = undefined; } };
+            },
+          } : getBuiltinModule(id);
+
+          const envPath = join(process.argv[1], '.env');
+          const isInvalid = (error) => error.code === 'INVALID_CONFIG'
+            && /validate synchronously/.test(error.cause.message);
+          for (const asyncValidate of [
+            () => Promise.resolve({ value: { PORT: 'async-result' } }),
+            () => Promise.reject(new Error('unowned schema rejection')),
+          ]) {
+            let validate = (value) => ({ value });
+            const options = {
+              envFilePaths: [envPath],
+              watch: true,
+              schema: { '~standard': { version: 1, vendor: 'test', validate: (value) => validate(value) } },
+            };
+            fs.writeFileSync(envPath, 'PORT=4000');
+            const reloader = ConfigReloadManager.create(options);
+            try {
+              validate = asyncValidate;
+              assert.throws(() => ConfigModule.load(options), isInvalid);
+              const module = ConfigModule.forRoot(options);
+              const provider = getModuleMetadata(module).providers.find(({ provide }) => provide === ConfigService);
+              assert.throws(() => provider.useFactory(), isInvalid);
+              fs.writeFileSync(envPath, 'PORT=4100');
+              assert.throws(() => reloader.reload(), isInvalid);
+              assert.equal(reloader.current().PORT, '4000');
+
+              await new Promise((resolve, reject) => {
+                reloader.subscribeError((error, reason) => {
+                  try {
+                    assert.equal(reason, 'watch');
+                    assert.ok(isInvalid(error));
+                    resolve();
+                  } catch (failure) {
+                    reject(failure);
+                  }
+                });
+                emitFileChange();
+              });
+              assert.equal(reloader.current().PORT, '4000');
+            } finally {
+              reloader.close();
+            }
+          }
+        `, directory,
+      ], { cwd: packageRootPath, timeout: 10_000 });
+      expect(stderr).toBe('');
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  }, 15_000);
 
   it('rejects all removed declarations while retaining static consumer APIs', () => {
     // Given: a built-package consumer importing each removed root name.

@@ -37,13 +37,15 @@ export type DotPaths<T, Prefix extends string = ''> = T extends Record<string, u
 /**
  * Resolves a dot-path key to its leaf value type.
  */
-export type DotValue<T, K extends string> = K extends keyof T
-  ? T[K]
-  : K extends `${infer Head}.${infer Tail}`
-    ? Head extends keyof T
-      ? DotValue<T[Head], Tail>
+export type DotValue<T, K extends string> = T extends unknown
+  ? K extends keyof T
+    ? T[K]
+    : K extends `${infer Head}.${infer Tail}`
+      ? Head extends keyof T
+        ? DotValue<T[Head], Tail>
+        : never
       : never
-    : never;
+  : never;
 
 /**
  * Module-level configuration options for loading and validating application config.
@@ -68,7 +70,7 @@ export interface ConfigModuleOptions {
    *  returns a flat key-value record. Defaults to dotenv parsing. */
   parse?: (content: string) => Record<string, string>;
   watch?: boolean;
-  /** Receives automatic watch reload failures owned by `ConfigModule`. */
+  /** Receives automatic watch and queued reload failures. */
   onReloadError?: ConfigReloadErrorListener;
   /** Whether the module should expose `ConfigService` globally. Defaults to `true`. */
   global?: boolean;
@@ -92,7 +94,7 @@ export type ConfigReloadReason = 'manual' | 'watch';
 export type ConfigReloadListener = (snapshot: ConfigDictionary, reason: ConfigReloadReason) => void;
 
 /**
- * Listener invoked when a watched reload attempt fails.
+ * Listener invoked when an automatic watch or queued reload attempt fails.
  */
 export type ConfigReloadErrorListener = (error: unknown, reason: ConfigReloadReason) => void;
 

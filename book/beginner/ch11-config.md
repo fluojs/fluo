@@ -55,7 +55,7 @@ Using `ConfigModule` makes the application's configuration path predictable. Man
 Predictability means that by looking at `AppModule`, you can understand which external services and settings the application depends on. The same structure helps when moving from a local development environment to the cloud, or from a single instance to a global cluster. When configuration boundaries are clear, there are fewer points to check as deployment environments change.
 
 ### Understanding the Internal Mechanism of Configuration
-When a fluo application starts, `ConfigModule` explicitly composes configuration sources. It reads the explicit ordered `envFilePaths` list when one is supplied, then merges those key-value pairs with `defaults` and an explicit `processEnv` snapshot. Omitting `envFilePaths` selects the default `.env` only for a file-capable load; explicit in-memory sources suppress that default, and `envFilePaths: []` disables file loading.
+When a fluo application starts, `ConfigModule` explicitly composes configuration sources. It reads the explicit ordered `envFilePaths` list when one is supplied, then merges those key-value pairs with `defaults` and an explicit `processEnv` snapshot. If the list is omitted, the loader uses `<cwd>/.env` only with an explicit `cwd`, `watch: true`, or no explicit `defaults`, `processEnv`, or `runtimeOverrides`. `envFilePaths: []` always disables file loading.
 
 This initialization step is important because `ConfigModule` loads the first snapshot while the provider is created during module graph bootstrap. By the time `AppModule` has fully loaded, `ConfigService` is already populated with the final merged configuration state and ready to be injected where it's needed most. If `watch: true` is enabled, file watching starts later during application bootstrap and keeps the same injected `ConfigService` instance aligned with successful reloads.
 
@@ -146,7 +146,7 @@ const configSources = {
 } satisfies ConfigModuleOptions;
 ```
 
-Missing files in the list are skipped instead of failing the load, so the same list can cover machines where only some of the files exist. `envFilePaths: []` disables file loading; omit the option only when the file-capable default `.env` behavior is intended.
+Missing files in the list are skipped instead of failing the load, so the same list can cover machines where only some of the files exist. Set `envFilePaths: []` when you want to disable file loading regardless of the other options.
 
 ### Best Practices for Config Defaults
 When setting `defaults` in `ConfigModule.load`, aim for values that let the application start in a "safe but limited" mode. For example, defaulting `PORT` to 3000 is standard, but you should avoid providing a default for `DATABASE_URL`. If database configuration is missing, it's far better for the app to fail fast than to try a generic connection string and fail later.
