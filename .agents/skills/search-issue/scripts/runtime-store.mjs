@@ -5,7 +5,7 @@ import {
 import { randomUUID } from 'node:crypto';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 
-import { assertLedger } from './ledger-contract.mjs';
+import { assertLedger, planningHandoff } from './ledger-contract.mjs';
 import { publishSearchArtifact } from './publish-search-artifact.mjs';
 import { searchArtifact } from './publication.mjs';
 
@@ -73,7 +73,7 @@ export const publishLedger = (ledger, store) => {
   const artifactPath = `.omo/search-issue/artifacts/${ledger.run_id}.json`;
   const completed = assertLedger({
     ...ledger, status: 'completed',
-    handoff: selected.length ? { artifact_path: artifactPath, command: `$create-lane ${artifactPath}` } : null,
+    handoff: selected.length ? planningHandoff(artifactPath) : null,
   });
   if (selected.length) {
     try {

@@ -15,19 +15,21 @@ No DAG, supervisor graph, journal identity, or session rollover is required.
 
 - `scripts/lane-v4.mjs`: pure next-action engine.
 - `scripts/lane-v4-cli.mjs`: observation, validation, and persistence.
-- `.omo/lanes-v4/<lane-id>.json`: execution state.
+- `.omo/lanes/<lane-id>.json`: default execution state. Resume existing
+  `.omo/lanes-v4/<lane-id>.json` files in place.
 
 Run commands from the repository root using the full script path:
 
 ```text
-node .agents/skills/execute-lane/scripts/lane-v4-cli.mjs init --from-lane-v2 .omo/lanes/<lane-id>.json
+node .agents/skills/execute-lane/scripts/lane-v4-cli.mjs init --from-lane-v2 .omo/ledgers/<lane-id>.json
 node .agents/skills/execute-lane/scripts/lane-v4-cli.mjs plan --root . --lane <lane.json> --issue <n>
 ```
 
 Before initialization read [operations.md](references/operations.md#files-and-intake)
 for v2 intake and retry validation. Before recording state read that section's
-exclusive SQLite write-lock and atomic publication rules. Existing lanes are never
-reset. V2 source bytes remain provenance; import does not expand authority.
+exclusive SQLite write-lock and atomic publication rules. Existing lanes are
+never reset: pass their state path to `--lane` instead of initializing again.
+V2 source bytes remain provenance; import does not expand authority.
 
 ## Canonical order
 

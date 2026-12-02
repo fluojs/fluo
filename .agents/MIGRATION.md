@@ -3,7 +3,7 @@
 ## Active workflow
 
 ```text
-search-issue -> create-lane -> execute-lane
+search-issue -> create-ledger -> execute-lane
                               preflight -> implement -> selected review
                               -> local CI -> PR -> remote CI -> merge -> cleanup
 ```
@@ -15,8 +15,10 @@ are retired, not retained as alternate orchestration paths.
 
 ## State and authority
 
-- Planning provenance: `.omo/search-issue/artifacts/` and `.omo/lanes/`.
-- Execution intent and contract/head-bound facts: `.omo/lanes-v4/`.
+- Planning provenance: `.omo/search-issue/artifacts/` and `.omo/ledgers/`.
+- Execution intent and contract/head-bound facts: `.omo/lanes/` by default.
+- Keep historical plans in `.omo/lanes/` and resume historical execution state
+  in `.omo/lanes-v4/` without moving or reinitializing either file.
 - Current branch, worktree, PR, checks, and merge state: fresh git/GitHub.
 - Only the lead persists shared execution state and performs remote writes.
 - Children implement or review one assignment; goal/todo state is a projection.
@@ -24,6 +26,10 @@ are retired, not retained as alternate orchestration paths.
 No DAG bindings, parent-session identities, supervisor stores, event chains,
 or leases are prerequisites for v4 execution. Historical shared schemas remain
 available to validate historical artifacts; they are not active execution inputs.
+
+`$create-ledger` replaces `$create-lane`. An old search handoff's artifact
+path remains valid; use it with `$create-ledger`. The v2 ledger's existing
+`created_by` token remains unchanged.
 
 ## Cutover
 

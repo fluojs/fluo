@@ -841,7 +841,7 @@ test('C5: a non-array snapshot is rejected', () => {
 	assert.throws(() => trackStalls(null, null, 3), TypeError);
 });
 
-// --- C4: `$create-lane` v2 ledger intake ---
+// --- C4: `$create-ledger` v2 ledger intake ---
 // v4 consumes the issue set, dependency edges, and the authority
 // grant (`authority_scope.pr_merge` -> every issue's merge approval) from a
 // v2 ledger; the rest of v2 describes v1 DAG machinery that v4 does not have.
@@ -873,7 +873,7 @@ test('C4: v2 ledger without a dependency graph yields independent issues', () =>
 });
 
 test('C4: v2 ledger pr_merge grant is imported as the merge approval', () => {
-	// create-lane already lands the maintainer's merge grant in
+	// create-ledger already lands the maintainer's merge grant in
 	// authority_scope.pr_merge; v4 must not drop it and re-ask per issue.
 	const { mergeApproved } = laneV2ToInitSpecs({
 		version: 2,
@@ -911,9 +911,9 @@ test('C4: empty or malformed confirmed_issues is rejected', () => {
 // point at the exact ledger bytes it was initialized from, so planning
 // evidence and runtime state stay linked after the ledger or the lane moves.
 test('C4b: sourceLedgerRef binds the ledger path to a sha256 of its bytes', () => {
-	const ref = sourceLedgerRef('.omo/lanes/lane-x.json', 'abc');
+	const ref = sourceLedgerRef('.omo/ledgers/lane-x.json', 'abc');
 	assert.deepEqual(ref, {
-		path: '.omo/lanes/lane-x.json',
+		path: '.omo/ledgers/lane-x.json',
 		// sha256("abc") — fixed vector, so a hash-algorithm drift fails loudly.
 		sha256: 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
 	});

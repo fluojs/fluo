@@ -8,7 +8,7 @@ Runtime state belongs under `.omo/`; skills and memory are not run-state stores.
 {
   "schemaVersion": 1,
   "skills": [
-    { "kind": "entrypoint", "name": "create-lane", "path": ".agents/skills/create-lane/SKILL.md" },
+    { "kind": "entrypoint", "name": "create-ledger", "path": ".agents/skills/create-ledger/SKILL.md" },
     { "kind": "entrypoint", "name": "docs-sync-guardian", "path": ".agents/skills/docs-sync-guardian/SKILL.md" },
     { "kind": "entrypoint", "name": "execute-lane", "path": ".agents/skills/execute-lane/SKILL.md" },
     { "kind": "entrypoint", "name": "search-issue", "path": ".agents/skills/search-issue/SKILL.md" },

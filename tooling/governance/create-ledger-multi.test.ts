@@ -17,13 +17,13 @@ const fixtureRoot = resolve(
 );
 const runner = resolve(
   root,
-  '.agents/skills/create-lane/scripts/fixtures/run-scenario.mjs',
+  '.agents/skills/create-ledger/scripts/fixtures/run-scenario.mjs',
 );
 const verifier = resolve(root, 'tooling/governance/verify-lane-ledger.mjs');
 const { approvalBinding } = (await import(
   resolve(
     root,
-    '.agents/skills/create-lane/scripts/approval-contracts.mjs',
+    '.agents/skills/create-ledger/scripts/approval-contracts.mjs',
   )
 )) as {
   approvalBinding: (
@@ -51,7 +51,7 @@ const runValue = (
   readonly result: Readonly<Record<string, unknown>>;
 } => {
   const inputRoot = mkdtempSync(resolve(tmpdir(), 'fluo-create-input-'));
-  const outputRoot = mkdtempSync(resolve(tmpdir(), 'fluo-create-lane-'));
+  const outputRoot = mkdtempSync(resolve(tmpdir(), 'fluo-create-ledger-'));
   const path = resolve(inputRoot, 'scenario.json');
   try {
     writeFileSync(path, `${JSON.stringify(scenario, null, 2)}\n`, 'utf8');
@@ -94,7 +94,7 @@ const rebindApprovals = (
   );
 };
 
-describe('$create-lane multi-issue planning', () => {
+describe('$create-ledger multi-issue planning', () => {
   it('rejects related recommendations when opt-in was not requested', () => {
     const fixture = parseRecord(
       readFileSync(resolve(fixtureRoot, 'valid-multi-issue.json'), 'utf8'),
@@ -119,7 +119,7 @@ describe('$create-lane multi-issue planning', () => {
     try {
       const ledgerPath = resolve(
         run.outputRoot,
-        '.omo/lanes/lane-4101-4103-runtime.json',
+        '.omo/ledgers/lane-4101-4103-runtime.json',
       );
       const ledger = parseRecord(readFileSync(ledgerPath, 'utf8'));
       expect(ledger['confirmed_issues']).toEqual([4101, 4102, 4103]);
@@ -167,7 +167,7 @@ describe('$create-lane multi-issue planning', () => {
             verifier,
             resolve(
               run.outputRoot,
-              '.omo/lanes/lane-4101-4103-runtime.json',
+              '.omo/ledgers/lane-4101-4103-runtime.json',
             ),
           ],
           { encoding: 'utf8' },

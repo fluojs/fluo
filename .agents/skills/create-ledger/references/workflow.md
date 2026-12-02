@@ -1,4 +1,4 @@
-# Native `$create-lane` workflow
+# Native `$create-ledger` workflow
 
 The native producer normalizes one artifact path, bulk issue list, or verbal
 collection request into one canonical search artifact and one ready v2 lane
@@ -125,7 +125,7 @@ Construct the exact `lane-ledger-v2` object. Its source copies both
 the cross-contract source binding through
 `.agents/workflow-contracts/contracts.mjs`.
 
-After validation, calculate `.omo/lanes/<lane-id>.json` beneath the primary
+After validation, calculate `.omo/ledgers/<lane-id>.json` beneath the primary
 repository root and publish the ledger plus three stage receipts exclusively
 as one atomic unit. Never overwrite a target, follow a symlinked output
 directory, or leave candidate/receipt files on failure or collision. Never
@@ -135,7 +135,7 @@ The trusted lead supplies `artifact_path`, `plan`, `approvals`,
 `recommend_issues`, and `recommended_issue_numbers` to:
 
 ```text
-node .agents/skills/create-lane/scripts/publish.mjs \
+node .agents/skills/create-ledger/scripts/publish.mjs \
   --input <trusted-lead-input.json> --root <repository-root>
 ```
 
@@ -217,7 +217,7 @@ fields and original hashes.
 
 Success returns `status: ready` and the relative ledger path. Rejection returns
 `status: rejected` with a stable reason. The next workflow is
-`$execute-lane .omo/lanes/<lane-id>.json`. That consumer imports the planning
+`$execute-lane .omo/ledgers/<lane-id>.json`. That consumer imports the planning
 ledger into v4 intent and derives next actions from live git/GitHub state,
 without a DAG or session-bound supervisor. Create-lane itself performs no
 execution side effect.

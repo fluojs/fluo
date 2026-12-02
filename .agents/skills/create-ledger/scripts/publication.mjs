@@ -9,6 +9,11 @@ import {
 } from 'node:fs';
 import { resolve } from 'node:path';
 
+import {
+  executionLaneDirectory,
+  legacyExecutionLaneDirectory,
+  planningLedgerDirectory,
+} from '../../../workflow-contracts/lane-storage.mjs';
 import { publishSearchArtifact } from '../../search-issue/scripts/publish-search-artifact.mjs';
 
 class UnsafeOutputPathError extends TypeError {}
@@ -26,12 +31,12 @@ const ensureDirectory = (path) => {
 const ensureOutputDirectories = (outputRoot) => {
   ensureDirectory(outputRoot);
   const omoDirectory = resolve(outputRoot, '.omo');
-  const laneDirectory = resolve(omoDirectory, 'lanes');
+  const ledgerDirectory = resolve(outputRoot, planningLedgerDirectory);
   const approvalDirectory = resolve(omoDirectory, 'approvals');
   ensureDirectory(omoDirectory);
-  ensureDirectory(laneDirectory);
+  ensureDirectory(ledgerDirectory);
   ensureDirectory(approvalDirectory);
-  return { laneDirectory, approvalDirectory };
+  return { ledgerDirectory, approvalDirectory };
 };
 
 const writeCandidate = (directory, name, value) => {
@@ -60,10 +65,11 @@ const publishReadyLane = (outputRoot, prepared) => {
     throw error;
   }
 
-  const relativeTarget = `.omo/lanes/${prepared.ledger.lane_id}.json`;
+  const filename = `${prepared.ledger.lane_id}.json`;
+  const relativeTarget = `${planningLedgerDirectory}/${filename}`;
   const target = resolve(outputRoot, relativeTarget);
   const ledgerCandidate = writeCandidate(
-    directories.laneDirectory,
+    directories.ledgerDirectory,
     prepared.ledger.lane_id,
     prepared.ledger,
   );
@@ -107,6 +113,12 @@ const publishReadyLane = (outputRoot, prepared) => {
       }
     }
     try {
+      // The execution directory also contains historical v2 planning ledgers.
+      for (const directory of [executionLaneDirectory, legacyExecutionLaneDirectory]) {
+        if (lstatSync(resolve(outputRoot, directory, filename), { throwIfNoEntry: false })) {
+          return { status: 'rejected', reason: 'target_collision' };
+        }
+      }
       linkSync(ledgerCandidate, target);
     } catch (error) {
       if (error instanceof Error && 'code' in error && error.code === 'EEXIST') {

@@ -22,7 +22,7 @@ const importerPath = resolve(
 );
 const createLaneFixture = resolve(
   root,
-  '.agents/skills/create-lane/scripts/fixtures/run-scenario.mjs',
+  '.agents/skills/create-ledger/scripts/fixtures/run-scenario.mjs',
 );
 const ledgerVerifier = resolve(
   root,
@@ -164,7 +164,7 @@ describe('legacy search artifact migration', () => {
     }
   });
 
-  it('feeds an imported legacy artifact into create-lane', () => {
+  it('feeds an imported legacy artifact into create-ledger', () => {
     const outputRoot = mkdtempSync(resolve(tmpdir(), 'fluo-search-migration-'));
     const { source } = createLegacyFixture(outputRoot);
     const target = resolve(outputRoot, '.omo/search-issue/artifacts/legacy');
@@ -269,11 +269,11 @@ describe('legacy search artifact migration', () => {
       );
       expect(result).toEqual({
         status: 'ready',
-        ledger: '.omo/lanes/lane-legacy-runtime.json',
+        ledger: '.omo/ledgers/lane-legacy-runtime.json',
       });
       const ledgerPath = resolve(
         createOutput,
-        '.omo/lanes/lane-legacy-runtime.json',
+        '.omo/ledgers/lane-legacy-runtime.json',
       );
       const ledger = parseRecord(readFileSync(ledgerPath, 'utf8'));
       expect(

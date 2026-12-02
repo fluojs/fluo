@@ -6,8 +6,8 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const root = process.cwd();
-const { planIsCanonical, readyLedger } = await import(resolve(root, '.agents/skills/create-lane/scripts/plan-contracts.mjs'));
-const { approvalBinding } = await import(resolve(root, '.agents/skills/create-lane/scripts/approval-contracts.mjs'));
+const { planIsCanonical, readyLedger } = await import(resolve(root, '.agents/skills/create-ledger/scripts/plan-contracts.mjs'));
+const { approvalBinding } = await import(resolve(root, '.agents/skills/create-ledger/scripts/approval-contracts.mjs'));
 const { assertContract, assertLaneSourceBinding, assertSameHeadReview } = await import(resolve(root, '.agents/workflow-contracts/contracts.mjs'));
 const { validateLedger } = await import(resolve(root, 'tooling/governance/lane-ledger-state.mjs'));
 const { laneV2ToInitSpecs, sourceLedgerRef } = await import(resolve(root, '.agents/skills/execute-lane/scripts/lane-v4-cli.mjs'));
@@ -34,7 +34,7 @@ const validators = [
   (ledger: unknown) => validateLedger('compatibility', ledger),
 ];
 
-describe('create-lane planning storage compatibility', () => {
+describe('create-ledger planning storage compatibility', () => {
   for (const shape of ['planning', 'legacy']) {
     for (const [boundary, validate] of [
       ['assertContract', validators[0]],
