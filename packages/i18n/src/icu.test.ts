@@ -1,10 +1,32 @@
 import { readFileSync } from 'node:fs';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { I18nError, I18nService } from './index.js';
+import { resolveCatalogMessage } from './catalog.js';
+import { I18nError, I18nService, type I18nModuleOptions, type I18nTranslateOptions } from './index.js';
 import { IcuI18nService } from './icu.js';
 import type { I18nIcuValues } from './icu.js';
+import { localizeValidationIssue } from './validation.js';
+
+// Reproduce the previous v1 translation path for valid requests using its unchanged single-locale lookup.
+class LegacyV1Core extends I18nService {
+  override translate(key: string, { locale, namespace, values, defaultValue }: I18nTranslateOptions): string {
+    const resolvedKey = namespace === undefined ? key : `${namespace}.${key}`;
+    const attemptedLocales = this.resolveLocales(locale);
+    const { catalogs, missingMessage } = this.snapshotOptions();
+    const catalogMessage = attemptedLocales
+      .map((candidate) => resolveCatalogMessage(catalogs?.[candidate], resolvedKey))
+      .find((message) => message !== undefined);
+    const message = catalogMessage ?? defaultValue ?? missingMessage?.({ attemptedLocales, key: resolvedKey, locale, values });
+    if (message === undefined) {
+      throw new I18nError(`Missing i18n message: ${resolvedKey}`, 'I18N_MISSING_MESSAGE');
+    }
+
+    return values === undefined ? message : message.replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (placeholder, name: string) =>
+      Object.hasOwn(values, name) ? String(values[name] ?? '') : placeholder,
+    );
+  }
+}
 
 function expectI18nCode(action: () => unknown, code: I18nError['code']): void {
   try {
@@ -137,6 +159,22 @@ describe('@fluojs/i18n/icu MessageFormat subpath', () => {
     expect(service.translate('ordinal', { locale: 'ko', values: { count: 1 } })).toBe('1st result');
   });
 
+  it('uses the supplying locale for both legacy and nested dotted fallback messages', () => {
+    const ordinal = '{count, selectordinal, one {#st result} other {#th result}}';
+    const service = IcuI18nService.create({
+      catalogs: {
+        en: { common: { legacy: { ordinal }, 'literal.ordinal': ordinal } },
+        ko: { common: { 'legacy.ordinal': 'Requested literal' } },
+      },
+      defaultLocale: 'en',
+      fallbackLocales: { ko: ['en'] },
+    });
+    const options = { locale: 'ko', namespace: 'common', values: { count: 1 }, defaultValue: 'Missing' };
+
+    expect(service.translate('legacy.ordinal', options)).toBe('1st result');
+    expect(service.translate('literal.ordinal', options)).toBe('1st result');
+  });
+
   it('wraps invalid ICU patterns and missing ICU values with stable i18n errors', () => {
     const service = IcuI18nService.create({
       catalogs: {
@@ -205,12 +243,84 @@ describe('@fluojs/i18n/icu MessageFormat subpath', () => {
     expect(icu.translate('ordinal', { locale: 'ko', values: { count: 1 } })).toBe('1st result');
   });
 
+  describe('previous v1 core lookup', () => {
+    const ordinal = '{count, selectordinal, one {#st result} other {#th result}}';
+    const options = { locale: 'ko', namespace: 'common', values: { count: 1 } };
+
+    function createLegacyCore() {
+      const missingMessage = vi.fn<NonNullable<I18nModuleOptions['missingMessage']>>(() => ordinal);
+      const core = new LegacyV1Core({
+        catalogs: {
+          en: {
+            common: { legacy: { ordinal }, 'literal.ordinal': ordinal },
+            validation: { 'body.email.EMAIL': ordinal, email: { EMAIL: 'Catalog message for {{ field }}' } },
+          },
+        },
+        defaultLocale: 'en',
+        fallbackLocales: { ko: ['en'] },
+        missingMessage,
+      });
+      return { core, missingMessage };
+    }
+
+    it('uses the requested locale for a default identical to a legacy-missed literal', () => {
+      const { core, missingMessage } = createLegacyCore();
+      const icu = IcuI18nService.create(core);
+
+      const message = icu.translate('literal.ordinal', { ...options, defaultValue: ordinal });
+
+      expect(message).toBe('1th result');
+      expect(missingMessage).not.toHaveBeenCalled();
+    });
+
+    it('uses the requested locale for a hook result identical to a legacy-missed literal', () => {
+      const { core, missingMessage } = createLegacyCore();
+      const icu = IcuI18nService.create(core);
+
+      const message = icu.translate('literal.ordinal', options);
+
+      expect(message).toBe('1th result');
+      expect(missingMessage.mock.calls).toEqual([[{
+        attemptedLocales: ['ko', 'en'],
+        key: 'common.literal.ordinal',
+        locale: 'ko',
+        values: { count: 1 },
+      }]]);
+    });
+
+    it('keeps the previous v1 instance and uses the supplier for a genuine catalog hit with the same pattern', () => {
+      const { core, missingMessage } = createLegacyCore();
+      const icu = IcuI18nService.create(core);
+
+      const message = icu.translate('legacy.ordinal', { ...options, defaultValue: ordinal });
+
+      expect(icu.getCoreService()).toBe(core);
+      expect(message).toBe('1st result');
+      expect(missingMessage).not.toHaveBeenCalled();
+    });
+
+    it('continues DTO localization past a hook result to the next legacy catalog candidate', () => {
+      const { core, missingMessage } = createLegacyCore();
+      const issue = { code: 'EMAIL', field: 'email', message: 'Original message', source: 'body' as const };
+
+      const localized = localizeValidationIssue(core, issue, { locale: 'ko' });
+
+      expect(localized.message).toBe('Catalog message for email');
+      expect(missingMessage.mock.calls).toEqual([[{
+        attemptedLocales: ['ko', 'en'],
+        key: 'validation.body.email.EMAIL',
+        locale: 'ko',
+        values: issue,
+      }]]);
+    });
+  });
+
   it('keeps fallback provenance when wrapping a compatible query-isolated core service', async () => {
     const copyA = await import(`${new URL('./service.ts', import.meta.url).href}?copy-a`);
     const foreign = copyA.I18nService.create({
       catalogs: {
         en: {
-          ordinal: '{count, selectordinal, one {#st result} other {#th results}}',
+          common: { 'literal.ordinal': '{count, selectordinal, one {#st result} other {#th results}}' },
         },
         ko: {},
       },
@@ -223,6 +333,6 @@ describe('@fluojs/i18n/icu MessageFormat subpath', () => {
 
     expect(foreign).not.toBeInstanceOf(I18nService);
     expect(icu.getCoreService()).toBe(foreign);
-    expect(icu.translate('ordinal', { locale: 'ko', values: { count: 1 } })).toBe('1st result');
+    expect(icu.translate('literal.ordinal', { locale: 'ko', namespace: 'common', values: { count: 1 } })).toBe('1st result');
   });
 });
