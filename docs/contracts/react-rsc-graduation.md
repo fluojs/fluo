@@ -168,7 +168,7 @@ Policy and future graduation changes run:
 ```bash
 pnpm vitest run tooling/governance/react-rsc-discoverability.test.ts
 pnpm --dir packages/react test
-pnpm docs:sync-check
+pnpm verify:docs
 pnpm verify:platform-consistency-governance
 pnpm verify:release-readiness
 ```

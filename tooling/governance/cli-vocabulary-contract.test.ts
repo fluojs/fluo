@@ -117,7 +117,6 @@ describe('CLI vocabulary governance contract', () => {
     const documents = [
       'packages/cli/README.md',
       'packages/cli/README.ko.md',
-      'apps/docs/content/docs/guides/cli.mdx',
       'docs/CONTEXT.md',
       'docs/CONTEXT.ko.md',
     ].map((path) => readFileSync(join(repoRoot, path), 'utf8'));

@@ -1071,7 +1071,7 @@
       "inputs": [],
       "definitions": {
         ".github/CODEOWNERS": "8dab977f1cda089655ef6972bb87f5b3ac218267c7e0ac326142d24c9aeb0451",
-        "pnpm-workspace.yaml": "206cfc7df9505ef0c91b05791bd100259d3e45addbbe754c6ecc1f457a0f87ac",
+        "pnpm-workspace.yaml": "c79c2f4a17c05c142a4fbf7ceb8bfe0a3e75585997b54ede88a7bdc4ca39e8d8",
         "tsconfig.base.json": "2e2f8ef6cef1847ef65e9c8abc363b5e9c08ea2f5830226601fd5cfacdbf1e25",
         "tooling/tsconfig/base.json": "801559e01d22e54dd9c5daa2570777ecf37677638923cae145b8be361679fe54",
         "tooling/babel/babel.config.cjs": "eadcaf8a4b9a2842457a11f79157f32f64c051f0c6d34300ffe38d44f7516bff",
@@ -1168,9 +1168,9 @@
         "packages/vite/tsconfig.build.json": "ce6041ae0497d5809f0825210d2bb31ded2b72fcead98c2116355b8e557abb31",
         "packages/websockets/tsconfig.json": "1a3ae27a2d98d063d5ed52cb1dee3f70d90ab3c4f5fa55f8b9b73ca3001bfccc",
         "packages/websockets/tsconfig.build.json": "63767b4c5a201c2ad796f3a7940775ae57eeca4874fb1713e7550c8dc0496eaa",
-        ".github/workflows/ci.yml": "43c6a04090c749c1a7e2da7b6b8e7653f63ded7e13413907da74b77b0ca6d9c4",
+        ".github/workflows/ci.yml": "d919c2359893e8f267858be2eaf639610cea8b58a7d7dda4d071f1602c9d5ad8",
         ".github/workflows/extended-verification.yml": "be64442619b209313009b16c79f9b101853a8a39b3ec006d5a66c96ae6d2bb94",
-        ".github/workflows/node-verification.yml": "863af63f818aebcbf0f070ef6210d140bb61202bff952b6cab44d2e781efb798",
+        ".github/workflows/node-verification.yml": "b0f5306d9e4dabd6131bae1dc9ee7c5b0b0a5c2c9b8a93907348e89c1a3227c1",
         ".github/workflows/react-app-performance.yml": "68b995721efe575c31c75c848b087b8d904955a76ef8e90a88d405d7ac32a963",
         ".github/workflows/react-reliability-soak.yml": "436de9a7c1923b171d3d65f9addb60d7c84a8cdb0c51455469b961342f3ed3e9",
         ".github/workflows/release-single-package.yml": "a0ac9e39960ccb5e7f36450c3516455abc2a96b9441945c475fb675e4a893696",
@@ -1422,7 +1422,6 @@
     }
   ],
   "manifests": {
-    "apps/docs/package.json": "af66d6303a046b9c058cfe2fc7a2aed7fb14b70f96e9cb324a1c26ae5184d408",
     "examples/auth-jwt-passport/package.json": "da2ffb4db33fae2b3df4f91f0cfdb9c101d6636080bca1fc580cc7acd22bb4b8",
     "examples/fluo-blog/package.json": "d74465a3b35c88198dfbd2d0abc71b0a6239f2ee26b51d40c3e60b4121be78ce",
     "examples/graphql/package.json": "87a6bf81e54aa3d22877c7a8689785f500a8a67b353e1a4c72b95191a5b8aa0d",
@@ -1432,7 +1431,7 @@
     "examples/react-stable-ssr/package.json": "c073c1ffbd5c554ab2a8da5f5c09d094f705a2c9b79db2e09d5b6cd0fa027338",
     "examples/react-vite-ssr/package.json": "5e7b70fb775ed042ec5435a75fdd9ce96d08a5c9bb34b8b0e281ba7826ca9a82",
     "examples/realworld-api/package.json": "408e75ae9d5ca78a44e592fdd1967dc32aeb570eec0bcf824060f0eafb81848c",
-    "package.json": "473f55702efb425562a3aa1505ab853510311ca6f11de6b688391b42dcd30048",
+    "package.json": "6fe96bcee9897e1abe03d9d54ce91e0bf5adf38b3470f2e149ec25c17eca9057",
     "packages/auth-http/package.json": "b9f8d60ae29a5704b603a88ca59e54efdf84d34b075ad8bb4f58ee2be73d51c4",
     "packages/auth/package.json": "fb8c8b572cf81886e12b7b9ae16f2a7630b1acee567e0471009dfb7f50e097ab",
     "packages/cache-manager/package.json": "255299ce19410a891d9187c8795d4ee4c49c51b4ccf84fff8796d3d369f0ed2f",
@@ -1523,10 +1522,6 @@
     },
     {
       "path": "examples/",
-      "testsOnly": false
-    },
-    {
-      "path": "apps/",
       "testsOnly": false
     },
     {

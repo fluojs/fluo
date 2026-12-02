@@ -19,7 +19,6 @@ import {
 } from './email-nestjs-migration-docs.mjs';
 import { enforceExpressApplicationOwnershipDocs } from './express-application-ownership-docs.mjs';
 import { enforceGraphqlAsyncRegistrationContract } from './graphql-async-registration-contract.mjs';
-import { enforceExpressSseDocumentationContract } from './express-sse-documentation-contract.mjs';
 import { enforceGraphqlNestjsMigrationBoundaries } from './graphql-nestjs-migration-boundaries.mjs';
 import { enforceJwtAsyncRegistrationContract } from './jwt-async-registration-contract.mjs';
 import { enforceJwtLearningPathModuleWiring } from './jwt-learning-path-module-wiring.mjs';
@@ -119,7 +118,6 @@ export { enforceAdvancedBookCoreBoundaryCompanions } from './advanced-book-core-
 export { enforceCronNestjsMigrationDocs } from './cron-nestjs-migration-docs.mjs';
 export { enforceEmailLifecycleDocsContract } from './email-lifecycle-docs-contract.mjs';
 export { enforceExpressApplicationOwnershipDocs } from './express-application-ownership-docs.mjs';
-export { enforceExpressSseDocumentationContract } from './express-sse-documentation-contract.mjs';
 export { enforceJwtAsyncRegistrationContract } from './jwt-async-registration-contract.mjs';
 export { enforceJwtLearningPathModuleWiring } from './jwt-learning-path-module-wiring.mjs';
 export { enforceJwtVerifiedClaimsContract } from './jwt-verified-claims-contract.mjs';
@@ -614,72 +612,30 @@ export function enforceSocketIoNodeEngineAlignment(readText = read) {
   }
 }
 
-export function enforcePlatformFastifyEngineDocumentation(readText = read) {
-  const manifest = JSON.parse(readText('packages/platform-fastify/package.json'));
+function enforcePackageEngineSection(readText, directory, sections, rangeMarker) {
+  const manifest = JSON.parse(readText(`packages/${directory}/package.json`));
   const engineRange = manifest.engines?.node;
-
-  assert(
-    typeof engineRange === 'string' && engineRange.length > 0,
-    '@fluojs/platform-fastify must declare engines.node.',
-  );
-
-  for (const relativePath of [
-    'apps/docs/content/docs/guides/runtime-adapters.mdx',
-  ]) {
-    const content = readText(relativePath);
-    const fastifyHeadingMatches = [...content.matchAll(/^## Fastify\s*$/gmu)];
-
-    assert(
-      fastifyHeadingMatches.length === 1,
-      `${relativePath} must include exactly one ## Fastify heading; found ${fastifyHeadingMatches.length}.`,
-    );
-
-    const fastifySectionStart = fastifyHeadingMatches[0].index;
-    const nextSectionStart = content.indexOf('\n## ', fastifySectionStart + 1);
-    const fastifySection = content.slice(
-      fastifySectionStart,
-      nextSectionStart === -1 ? undefined : nextSectionStart,
-    );
-
-    assert(
-      fastifySection.includes(`\`${engineRange}\``),
-      `${relativePath} Fastify section must state @fluojs/platform-fastify engines.node ${engineRange}.`,
-    );
+  assert(typeof engineRange === 'string' && engineRange.length > 0, `@fluojs/${directory} must declare engines.node.`);
+  for (const [suffix, heading] of sections) {
+    const relativePath = `packages/${directory}/README${suffix}.md`;
+    const lines = readText(relativePath).split('\n');
+    const headings = lines.filter(line => line === heading);
+    assert(headings.length === 1, `${relativePath} must include exactly one ${heading} heading; found ${headings.length}.`);
+    const section = lines.slice(lines.indexOf(heading) + 1);
+    const end = section.findIndex(line => line.startsWith('## '));
+    assert(section.slice(0, end < 0 ? undefined : end).join('\n').includes(rangeMarker(engineRange)),
+      `${relativePath} ${heading} section must state @fluojs/${directory} engines.node ${engineRange}.`);
   }
 }
 
+export function enforcePlatformFastifyEngineDocumentation(readText = read) {
+  enforcePackageEngineSection(readText, 'platform-fastify',
+    [['', '## Runtime Requirements'], ['.ko', '## 런타임 요구 사항']], range => `\`engines.node ${range}\``);
+}
+
 export function enforcePlatformNodejsEngineDocumentation(readText = read) {
-  const manifest = JSON.parse(readText('packages/platform-nodejs/package.json'));
-  const engineRange = manifest.engines?.node;
-
-  assert(
-    typeof engineRange === 'string' && engineRange.length > 0,
-    '@fluojs/platform-nodejs must declare engines.node.',
-  );
-
-  for (const relativePath of [
-    'apps/docs/content/docs/guides/runtime-adapters.mdx',
-  ]) {
-    const content = readText(relativePath);
-    const headingMatches = [...content.matchAll(/^## Raw Node\.js\s*$/gmu)];
-
-    assert(
-      headingMatches.length === 1,
-      `${relativePath} must include exactly one ## Raw Node.js heading; found ${headingMatches.length}.`,
-    );
-    const sectionStart = headingMatches[0].index;
-
-    const nextSectionStart = content.indexOf('\n## ', sectionStart + 1);
-    const rawNodeSection = content.slice(
-      sectionStart,
-      nextSectionStart === -1 ? undefined : nextSectionStart,
-    );
-
-    assert(
-      rawNodeSection.includes(`\`${engineRange}\``),
-      `${relativePath} Raw Node.js section must state @fluojs/platform-nodejs engines.node ${engineRange}.`,
-    );
-  }
+  enforcePackageEngineSection(readText, 'platform-nodejs',
+    [['', '## Installation'], ['.ko', '## 설치']], range => `\`${range}\``);
 }
 
 export function isSupportedNodeListenerVersion(version) {
@@ -766,9 +722,6 @@ const contractGateTriggers = new Set([
   // Includes Bun fetch-style lifecycle, synchronous manual fetch-host ownership,
   // pre-listen realtime binding, WebSocket runtime-subpath/return-value, and
   // metadata migration boundaries.
-  'apps/docs/content/docs/guides/realtime.mdx',
-  'apps/docs/content/docs/guides/runtime-adapters.mdx',
-  'apps/docs/content/docs/guides/auth.mdx',
   // Queue worker ownership and NestJS/Bull migration boundaries.
   'packages/queue/README.md',
   'packages/queue/README.ko.md',
@@ -2289,7 +2242,6 @@ const cloudflareWorkerFetchEnvGovernedDocs = [
   ['book/intermediate/ch24-cloudflare.ko.md', cloudflareWorkerFetchEnvForbiddenClaims.korean],
   ['docs/getting-started/migrate-from-nestjs.md', cloudflareWorkerFetchEnvForbiddenClaims.english],
   ['docs/getting-started/migrate-from-nestjs.ko.md', cloudflareWorkerFetchEnvForbiddenClaims.korean],
-  ['apps/docs/content/docs/guides/runtime-adapters.mdx', cloudflareWorkerFetchEnvForbiddenClaims.english],
   ['docs/CONTEXT.md', cloudflareWorkerFetchEnvForbiddenClaims.english],
   ['docs/CONTEXT.ko.md', cloudflareWorkerFetchEnvForbiddenClaims.korean],
 ];
@@ -2303,8 +2255,6 @@ const cloudflareWorkersLifecycleDocRequirements = [
   ['book/intermediate/ch24-cloudflare.ko.md', ['CloudflareWorkersWebSocketModule.forRoot()', 'ctx.waitUntil()', 'underlying drain', 'host는 exported `fetch` handler에 대해 `worker.close()`를 호출하지 않으며', '성공한 host close는 terminal이 아니라 재시작 가능', ...cloudflareWorkerFetchEnvMarkers.korean, 'Partial<WorkerEnv>', 'export class WorkerBindingsModule', 'export class DatabaseModule']],
   ['docs/getting-started/migrate-from-nestjs.md', ['fetch(request, env, ctx)', 'CloudflareWorkersWebSocketModule.forRoot()', 'ctx.waitUntil(...)', '@fluojs/config', 'no host-invoked shutdown callback', 'successful host `close()` is restartable', ...cloudflareWorkerFetchEnvMarkers.english]],
   ['docs/getting-started/migrate-from-nestjs.ko.md', ['fetch(request, env, ctx)', 'CloudflareWorkersWebSocketModule.forRoot()', 'ctx.waitUntil(...)', '@fluojs/config', 'host가 호출하는 shutdown callback이 없으므로', '성공한 host `close()`는 재시작 가능', ...cloudflareWorkerFetchEnvMarkers.korean]],
-  ['apps/docs/content/docs/guides/runtime-adapters.mdx', ['CloudflareWorkersWebSocketModule.forRoot()', 'executionContext.waitUntil(...)', 'request.cloudflare.env', 'underlying drain', 'host-invoked shutdown callback', 'successful host close is restartable', ...cloudflareWorkerFetchEnvMarkers.english, 'Partial<WorkerEnv>', 'export class WorkerBindingsModule']],
-  ['apps/docs/content/docs/guides/realtime.mdx', ['CloudflareWorkersWebSocketModule.forRoot()', 'executionContext.waitUntil(...)', 'JSON `503`', 'does not send a shutdown callback', 'successful host close is restartable']],
   ['docs/CONTEXT.md', ['packages/platform-cloudflare-workers/README.md', 'docs/getting-started/migrate-from-nestjs.md', 'website runtime/realtime guides', 'fetch-time `env` boundary is mirrored specifically in the package README, intermediate book, NestJS migration map, and website runtime guide', 'request-bound bindings are validated and narrowed', 'A Worker `fetch` handler has no host-invoked shutdown callback', 'successful host close is restartable']],
   ['docs/CONTEXT.ko.md', ['packages/platform-cloudflare-workers/README.ko.md', 'docs/getting-started/migrate-from-nestjs.ko.md', 'website runtime/realtime guide', 'Fetch-time `env` boundary는 package README, intermediate book, NestJS migration map, website runtime guide에만 명시적으로 반영', 'request-bound binding은 application-shaped 값이 provider method에 전달되기 전에 검증하고 좁혀야 합니다', 'Worker `fetch` handler에는 host가 호출하는 shutdown callback이 없으므로', '성공한 host close는 재시작 가능']],
 ];
@@ -2512,10 +2462,6 @@ const expressRuntimeMigrationDocRequirements = [
     [nodeListenerEngineRange, 'engines.node', 'getListenTarget()', '명시적 DI/module wiring'],
   ],
   [
-    'apps/docs/content/docs/guides/runtime-adapters.mdx',
-    [nodeListenerEngineRange, 'engines.node', 'getListenTarget()', 'explicit DI/module wiring'],
-  ],
-  [
     'docs/CONTEXT.md',
     [nodeListenerEngineRange, 'engines.node', 'getListenTarget()', 'explicit DI/module wiring'],
   ],
@@ -2528,7 +2474,6 @@ const expressRuntimeMigrationDocRequirements = [
 const expressListenTargetExamplePaths = [
   'book/intermediate/ch21-express-node.md',
   'book/intermediate/ch21-express-node.ko.md',
-  'apps/docs/content/docs/guides/runtime-adapters.mdx',
 ];
 
 function includesMarkersInOrder(content, markers) {
@@ -2678,8 +2623,6 @@ export function enforceCanonicalRuntimeMatrixReferences(readText = read) {
   const customAdapterKo = readFileSync(join(repoRoot, 'book/advanced/ch13-custom-adapter.ko.md'), 'utf8');
   const bunChapter = readFileSync(join(repoRoot, 'book/intermediate/ch22-bun.md'), 'utf8');
   const bunChapterKo = readFileSync(join(repoRoot, 'book/intermediate/ch22-bun.ko.md'), 'utf8');
-  const runtimeAdaptersGuide = readFileSync(join(repoRoot, 'apps/docs/content/docs/guides/runtime-adapters.mdx'), 'utf8');
-  const realtimeGuide = readFileSync(join(repoRoot, 'apps/docs/content/docs/guides/realtime.mdx'), 'utf8');
   const viteReadme = readFileSync(join(repoRoot, 'packages/vite/README.md'), 'utf8');
   const viteReadmeKo = readFileSync(join(repoRoot, 'packages/vite/README.ko.md'), 'utf8');
   const quickStart = readFileSync(join(repoRoot, 'docs/getting-started/quick-start.md'), 'utf8');
@@ -2882,16 +2825,13 @@ export function enforceCanonicalRuntimeMatrixReferences(readText = read) {
       packageChooser.includes('Need Fastify-owned HTTPS/TLS startup') &&
       packageChooser.includes('plain HTTP behind that boundary') &&
       docsContext.includes('Fastify adapter discoverability') &&
-      docsContext.includes('apps/docs/content/docs/guides/runtime-adapters.mdx') &&
+      docsContext.includes('https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/guides/runtime-adapters.mdx') &&
       docsContext.includes(nodeListenerEngineMarker) &&
       beginnerIntro.includes(nodeListenerEngineRange) &&
       beginnerCliSetup.includes('plain HTTP for local development') &&
       beginnerProduction.includes('Fastify adapter `https` option') &&
       beginnerProduction.startsWith('<!-- packages: @fluojs/core, @fluojs/http, @fluojs/platform-fastify -->') &&
-      customAdapter.startsWith('<!-- packages: @fluojs/http, @fluojs/core, @fluojs/di, @fluojs/platform-fastify -->') &&
-      runtimeAdaptersGuide.includes('### Fastify HTTPS/TLS') &&
-      runtimeAdaptersGuide.includes('Node.js `https.ServerOptions`') &&
-      runtimeAdaptersGuide.includes('plain HTTP behind that infrastructure boundary'),
+      customAdapter.startsWith('<!-- packages: @fluojs/http, @fluojs/core, @fluojs/di, @fluojs/platform-fastify -->'),
     'Fastify README, package-surface, package-chooser, docs/CONTEXT.md, book metadata, and website guidance must keep the Node.js 24 runtime floor and HTTPS/TLS startup boundary discoverable together.',
   );
   assert(
@@ -2904,7 +2844,7 @@ export function enforceCanonicalRuntimeMatrixReferences(readText = read) {
       packageChooserKo.includes('Fastify가 HTTPS/TLS 시작을 직접 소유해야 함') &&
       packageChooserKo.includes('일반 HTTP로 유지하세요') &&
       docsContextKo.includes('Fastify adapter discoverability') &&
-      docsContextKo.includes('apps/docs/content/docs/guides/runtime-adapters.mdx') &&
+      docsContextKo.includes('https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/guides/runtime-adapters.mdx') &&
       docsContextKo.includes(nodeListenerEngineMarker) &&
       beginnerIntroKo.includes(nodeListenerEngineRange) &&
       beginnerCliSetupKo.includes('일반 HTTP로 실행') &&
@@ -2940,10 +2880,6 @@ export function enforceCanonicalRuntimeMatrixReferences(readText = read) {
       bunChapter.includes('BunHttpApplicationAdapter.create({') &&
       bunChapter.includes('shutdownRegistration: createBunShutdownSignalRegistration(),') &&
       bunChapter.includes('await app.listen();') &&
-      runtimeAdaptersGuide.includes('const handler = createBunFetchHandler({') &&
-      !runtimeAdaptersGuide.includes('await createBunFetchHandler') &&
-      runtimeAdaptersGuide.includes('manual `Bun.serve(...)` call') &&
-      realtimeGuide.includes('adapter exposes only an `upgrade(...)` host') &&
       migrateFromNestjs.includes('manual hosts own shutdown, websocket upgrades, and native `routes` acceleration') &&
       docsContext.includes('synchronous `createBunFetchHandler(...)` usage'),
     'Bun adapter docs must keep synchronous manual fetch hosting, pre-listen realtime binding, and signal-driven shutdown ownership discoverable together.',
@@ -4012,7 +3948,6 @@ export function enforceHttpAdapterPortabilityDocumentationContract(readText = re
 export function enforceOpenApiNullableNormalizationContract(readText = read) {
   const rejectionSentinel = 'fluo:openapi-31-rejection: legacy-nullable-and-boolean-exclusive-bounds-rejected';
   const documentationPaths = [
-    'apps/docs/content/docs/guides/http-api.mdx',
     'book/beginner/ch10-openapi.md',
     'book/beginner/ch10-openapi.ko.md',
     'docs/CONTEXT.md',
@@ -4146,7 +4081,6 @@ export function enforceGraphqlRuntimeBoundaryDiscoverability() {
 export function enforcePersistenceTransactionInterceptorCompatibility(readText = read) {
   const compatibilityExports = [];
   const contractPaths = [
-    'apps/docs/content/docs/guides/persistence.mdx',
     'docs/CONTEXT.md',
     'docs/CONTEXT.ko.md',
     'docs/architecture/transactions.md',
@@ -4193,36 +4127,6 @@ export function enforcePersistenceTransactionInterceptorCompatibility(readText =
         `${contractPath} must keep ${interceptor} compatibility discoverable.`,
       );
     }
-  }
-
-  for (const guidePath of [
-    'apps/docs/content/docs/guides/persistence.mdx',
-  ]) {
-    const guide = readText(guidePath);
-    const requestTransactionsRow = /^\| Request transactions \|.*$/mu.exec(guide)?.[0];
-    const prismaPublicApiRow = /^\| `@fluojs\/prisma` \|.*$/mu.exec(guide)?.[0];
-    const drizzlePublicApiRow = /^\| `@fluojs\/drizzle` \|.*$/mu.exec(guide)?.[0];
-
-    assert(
-      requestTransactionsRow !== undefined &&
-        requestTransactionsRow.includes('requestTransaction') &&
-        !requestTransactionsRow.includes('PrismaTransactionInterceptor') &&
-        !requestTransactionsRow.includes('DrizzleTransactionInterceptor') &&
-        !requestTransactionsRow.includes('MongooseTransactionInterceptor'),
-      `${guidePath} Request transactions row must use explicit requestTransaction boundaries without removed interceptor exports.`,
-    );
-    assert(
-      prismaPublicApiRow !== undefined &&
-        !prismaPublicApiRow.includes('PrismaTransactionInterceptor') &&
-        prismaPublicApiRow.includes('requestTransaction'),
-      `${guidePath} @fluojs/prisma Public API row must expose explicit request transactions without the removed interceptor.`,
-    );
-    assert(
-      drizzlePublicApiRow !== undefined &&
-        drizzlePublicApiRow.includes('DrizzleDatabase.requestTransaction') &&
-        !drizzlePublicApiRow.includes('DrizzleTransactionInterceptor'),
-      `${guidePath} @fluojs/drizzle Public API row must document the explicit request transaction boundary.`,
-    );
   }
 
   for (const contractPath of [
@@ -4737,7 +4641,6 @@ export async function main() {
   enforcePassportJsBridgeNestjsMigration();
   enforcePassportCookiePresetContract();
   enforceExpressApplicationOwnershipDocs();
-  enforceExpressSseDocumentationContract();
   enforceExpressRuntimeMigrationDocsSync();
   enforceFastifyNativeConfigurationDocsSync();
   enforceStudioRuntimeBridgeDiscoverability();

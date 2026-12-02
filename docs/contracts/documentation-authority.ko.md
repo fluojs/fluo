@@ -59,7 +59,7 @@ Docs는 AI가 Fluo 코드를 작성하고 검토할 때 사용하는 프레임�
 
 ## Change sequence and bilingual increments
 
-웹사이트 언어 예외: `apps/docs/content/docs/`는 영문 전용이다. 한국어 웹 파일은
+웹사이트 언어 예외: [fluo-docs의 웹 콘텐츠](https://github.com/fluojs/fluo-docs/tree/main/apps/docs/content/docs)는 영문 전용이다. 한국어 웹 파일은
 제거하고 기존 언어별 URL은 `/docs`로 이동한다. 아래 양언어 순서는 저장소 계약, 패키지 README와 Book에
 계속 적용한다. 영문 전용 웹 설명이 원본 문서의 양언어 의무를 면제하지는 않는다.
 
@@ -71,4 +71,4 @@ Docs는 AI가 Fluo 코드를 작성하고 검토할 때 사용하는 프레임�
 
 Docs 변경마다 Book 영향을 검토한다. 의미가 바뀌면 해당 장을 수정하고, 편집만 바뀌어 Book 수정이 불필요하면 그 근거를 기록한다. Book의 필수 설명을 링크로 대체하지 않는다. KRW 선택, 게시글·주문 상태, 앱 주소, 영속성·재시도 정책은 앱 소유 정책으로 구분한다. 의도적으로 실패하는 중간 코드나 비교 실험은 최종 권장 구현과 명확히 구별한다.
 
-기존 machine sentinel, 안정 링크와 검사 소비자를 이전할 때는 담당 문서·trigger·assertion·negative regression을 같은 검증된 변경에서 맞추고 검출력을 낮추지 않는다. 한국어 집필 중에는 `pnpm book:check:ko`, 양언어 증분에는 `pnpm book:check`를 사용한다. `pnpm docs:sync-check`는 한국어 웹 파일이 남아 있지 않은지 확인하는 검사이며 EN/KO 의미 검토를 대신하지 않는다. 자연어 문장이나 prompt를 고정하는 테스트는 추가하지 않는다.
+기존 machine sentinel, 안정 링크와 검사 소비자를 이전할 때는 담당 문서·trigger·assertion·negative regression을 같은 검증된 변경에서 맞추고 검출력을 낮추지 않는다. 한국어 집필 중에는 `pnpm book:check:ko`, 양언어 증분에는 `pnpm book:check`를 사용한다. `fluo-docs`에서 실행하는 `pnpm verify`는 한국어 웹 파일이 남아 있지 않은지 확인하며 EN/KO 의미 검토를 대신하지 않는다. 자연어 문장이나 prompt를 고정하는 테스트는 추가하지 않는다.

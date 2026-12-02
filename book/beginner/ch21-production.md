@@ -33,7 +33,7 @@ Earlier chapters used FluoBlog to explain the following concerns. This does not 
 5.  **Operations**: Caching, health checks, metrics, and observability.
 6.  **Quality Assurance**: Unit tests and integration tests.
 
-These structures and operational mechanisms are design items to implement for your app and check before serving real traffic. Verify beginner practice in the [current tutorial’s testing step](../../apps/docs/content/docs/tutorial/testing.mdx); that alone does not guarantee production suitability.
+These structures and operational mechanisms are design items to implement for your app and check before serving real traffic. Verify beginner practice in the [current tutorial’s testing step](https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/tutorial/testing.mdx); that alone does not guarantee production suitability.
 
 ## 21.2 Production Checklist: Security
 Before exposing an application to the internet, make sure the following security measures are in place. Production security is not only a code concern. It is also a matter of defensive configuration and operational procedure.

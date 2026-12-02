@@ -11,7 +11,7 @@
 <!-- fluo:docs-navigation:end -->
 The third volume of the fluo series goes beyond using the framework and asks *why* the framework behaves the way it does. We trace where its performance comes from and how Dependency Injection (DI) and runtime abstraction appear directly in the source code.
 
-The Advanced volume is deep-dive reading for framework and contributor work. Follow the [current tutorial](../../apps/docs/content/docs/tutorial/index.mdx) for your first application, then select internal components here to read alongside their source and contracts. Completing the Beginner and Intermediate volumes is not required.
+The Advanced volume is deep-dive reading for framework and contributor work. Follow the [current tutorial](https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/tutorial/index.mdx) for your first application, then select internal components here to read alongside their source and contracts. Completing the Beginner and Intermediate volumes is not required.
 
 ## The Source-Analysis Posture
 

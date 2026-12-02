@@ -145,7 +145,6 @@ test('real Docker Vitest: apps and separate benchmark Node coverage -> authentic
   for (let index = 2; index <= 4; index += 1) rmSync(join(root, `apps/docs/fixture-${index}.test.ts`));
   const check = 'import assert from "node:assert/strict";import {readFileSync} from "node:fs";assert.equal(JSON.parse(readFileSync("tooling/ci/local-verification-manifest.json")).tasks.length,17);';
   put('check.mjs', check);
-  put('docs.mjs', `${check}import {mkdirSync,writeFileSync} from "node:fs";mkdirSync(".artifacts/docs-site",{recursive:true});writeFileSync(".artifacts/docs-site/index.html","verified docs fixture");`);
   put('tooling/release/verify-changeset-release-lane.mjs',
     'import assert from "node:assert/strict";assert.ok(process.argv.some(arg=>/^--base-ref=[a-f0-9]{40}$/.test(arg)));');
   put('tooling/ci/verification-runner.docker-test.mjs',
@@ -153,7 +152,7 @@ test('real Docker Vitest: apps and separate benchmark Node coverage -> authentic
   put('package.json', JSON.stringify({ name: 'docs-linux-fixture', private: true, packageManager: 'pnpm@10.4.1',
     devDependencies: { vitest: '4.1.11' }, scripts: {
       'verify:platform-consistency-governance': 'node check.mjs',
-      'verify:docs': 'node docs.mjs', 'docs:package': 'node check.mjs', 'docs:release-check': 'node check.mjs',
+      'verify:docs': 'node check.mjs',
     } }));
   const manifest = readVerificationManifest();
   put('tooling/ci/local-verification-manifest.json', JSON.stringify(manifest));
@@ -194,7 +193,7 @@ test('real Docker Vitest: apps and separate benchmark Node coverage -> authentic
   const genuine = readFileSync(resultPath, 'utf8');
   for (const mutation of [
     (result) => { result.commands.pop(); },
-    (result) => { result.artifacts = []; },
+    (result) => { result.logs.pop(); },
     (result) => { result.headSha = 'a'.repeat(40); },
     (result) => { result.status = 'cancelled'; },
   ]) {
@@ -208,8 +207,11 @@ test('real Docker Vitest: apps and separate benchmark Node coverage -> authentic
   cpSync(output, join(evidence, 'results'), { recursive: true });
   cpSync(artifacts, join(evidence, 'artifacts'), { recursive: true });
   copyFileSync(path, join(evidence, 'plan.json'));
-  writeFileSync(join(artifacts, 'docs-site/index.html'), 'tampered');
-  assert.throws(() => aggregateResults(plan, output, artifacts, jobs, root), /artifact changed/u);
+  const logPath = join(output, JSON.parse(genuine).logs.at(-1).path);
+  const originalLog = readFileSync(logPath);
+  writeFileSync(logPath, 'tampered');
+  assert.throws(() => aggregateResults(plan, output, artifacts, jobs, root), /task log changed/u);
+  writeFileSync(logPath, originalLog);
   rmSync(resultPath);
   assert.throws(() => aggregateResults(plan, output, artifacts, jobs, root), /missing task/u);
 });
@@ -305,7 +307,7 @@ test('real Docker Linux checkout runs a command and exports failure evidence wit
   staticTask.commands = [
     { executable: 'pnpm', argv: ['install', '--frozen-lockfile'], cwd: '.' },
     { executable: 'node', argv: ['-e',
-      'if(process.ppid===1)throw Error("RUNNER_REQUIRES_INIT_REAPER");const fs=require("node:fs");if(!fs.existsSync("node_modules/fixture-lib")||!fs.existsSync("packages/cli/dist/cli.js")){console.error("INSTALL_OR_BUILD_MISSING");process.exit(6)}if(!require("./tooling/ci/prepared-build.mjs").verifyPreparedBuild(process.cwd(),process.env.FLUO_VERIFIED_BUILD))throw Error("PREPARED_BUILD_MISSING");if(!(fs.statSync("packages/cli/dist/cli.js").mode&0o111))throw Error("PNPM_BIN_NOT_EXECUTABLE");if(!fs.existsSync((process.env.XDG_DATA_HOME??"/tmp/pnpm-cache")+"/cross-task-proof"))throw Error("CACHE_NOT_SHARED");fs.mkdirSync(".artifacts/docs-site",{recursive:true});fs.writeFileSync(".artifacts/docs-site/index.html","linux artifact");console.log("TASK_OWNER",process.getuid(),process.getgid());console.log("LINUX_TASK_OK",process.platform,process.arch)'], cwd: '.' },
+      'if(process.ppid===1)throw Error("RUNNER_REQUIRES_INIT_REAPER");const fs=require("node:fs");if(!fs.existsSync("node_modules/fixture-lib")||!fs.existsSync("packages/cli/dist/cli.js")){console.error("INSTALL_OR_BUILD_MISSING");process.exit(6)}if(!require("./tooling/ci/prepared-build.mjs").verifyPreparedBuild(process.cwd(),process.env.FLUO_VERIFIED_BUILD))throw Error("PREPARED_BUILD_MISSING");if(!(fs.statSync("packages/cli/dist/cli.js").mode&0o111))throw Error("PNPM_BIN_NOT_EXECUTABLE");if(!fs.existsSync((process.env.XDG_DATA_HOME??"/tmp/pnpm-cache")+"/cross-task-proof"))throw Error("CACHE_NOT_SHARED");console.log("TASK_OWNER",process.getuid(),process.getgid());console.log("LINUX_TASK_OK",process.platform,process.arch)'], cwd: '.' },
   ];
   const failingTask = manifest.tasks.find(({ id }) => id === 'packages-1');
   for (const id of ['compatibility-floor', 'compatibility-next']) {
@@ -385,14 +387,16 @@ test('real Docker Linux checkout runs a command and exports failure evidence wit
   assert.equal(passed.commands[0].exitCode, 0);
   assert.equal(passed.commands[1].identityBefore.statusDigest, digest(''));
   assert.equal(passed.commands[1].identityAfter.statusDigest, digest(''));
-  assert.equal(readFileSync(join(artifacts, 'docs-site/index.html'), 'utf8'), 'linux artifact');
+  assert.deepEqual(passed.artifacts, []);
   assert.equal(validateTaskResult(plan, plan.tasks.find(({ id }) => id === 'static'),
     passed, output, artifacts), passed);
   assert.throws(() => aggregateResults(plan, output, artifacts, null, root), /missing task/u);
-  writeFileSync(join(artifacts, 'docs-site/index.html'), 'tampered');
-  assert.throws(() => validateTaskResult(plan, plan.tasks.find(({ id }) => id === 'static'),
-    passed, output, artifacts), /artifact changed/u);
-  writeFileSync(join(artifacts, 'docs-site/index.html'), 'linux artifact');
+  const metadataPath = join(artifacts, 'build.json');
+  const metadata = readFileSync(metadataPath);
+  writeFileSync(metadataPath, 'tampered');
+  assert.throws(() => validateTaskResult(plan, plan.tasks.find(({ id }) => id === 'build'),
+    built, output, artifacts), /artifact changed/u);
+  writeFileSync(metadataPath, metadata);
 
   // When: A separate isolated consumer fails after a real frozen installation.
   const failure = spawnSync(process.execPath, [script, '--plan', path, '--task', 'packages-1',

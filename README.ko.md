@@ -151,8 +151,8 @@ await app.listen();
 | 목적 | 시작할 문서 |
 | --- | --- |
 | 제품을 만들며 백엔드 설계 배우기 | [Book 3권 과정](./book/README.ko.md): FluoBlog → FluoShop → Fluo 내부 구조. [1권 목차](./book/01-fluoblog/toc.ko.md)부터 시작하세요. |
-| 첫 HTTP 기능을 짧게 실습하기 | [FluoBlog 실습(영문)](./apps/docs/content/docs/tutorial/index.mdx): 라우트, DI, 요청 검증, 테스트를 저장소 체크포인트로 학습합니다. |
-| 기존 앱에 기능 추가하기 | [작업별 가이드(영문)](./apps/docs/content/docs/guides/index.mdx)와 [패키지 선택 가이드](./docs/reference/package-chooser.ko.md). |
+| 첫 HTTP 기능을 짧게 실습하기 | [FluoBlog 실습(영문)](https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/tutorial/index.mdx): 라우트, DI, 요청 검증, 테스트를 저장소 체크포인트로 학습합니다. |
+| 기존 앱에 기능 추가하기 | [작업별 가이드(영문)](https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/guides/index.mdx)와 [패키지 선택 가이드](./docs/reference/package-chooser.ko.md). |
 | API·기본값·지원 범위 확인하기 | [문서 지도](./docs/README.ko.md)에서 계약 소유 문서와 패키지 README를 찾으세요. |
 | AI와 구현하거나 검토하기 | [AI Context](./docs/CONTEXT.ko.md) → 문서 지도·패키지 선택 가이드 → 소유 계약 → 구현·테스트·실행 근거 순서로 읽으세요. |
 | 실행 가능한 코드 비교하기 | [예제 앱](./examples/README.ko.md)에서 각 예제의 환경과 검증 범위를 확인하세요. |

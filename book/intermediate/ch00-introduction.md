@@ -12,7 +12,7 @@
 <!-- fluo:docs-navigation:end -->
 The Intermediate volume is supplementary reading for capabilities and architecture you need after the tutorial. It is not a required course in adopting microservices or adding every feature.
 
-Build your first app in the [current FluoBlog tutorial](../../apps/docs/content/docs/tutorial/index.mdx). Once you understand modules, explicit DI, and the basic HTTP flow, jump to the chapter you need. You do not need to finish the Beginner Book or bring an existing FluoShop app.
+Build your first app in the [current FluoBlog tutorial](https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/tutorial/index.mdx). Once you understand modules, explicit DI, and the basic HTTP flow, jump to the chapter you need. You do not need to finish the Beginner Book or bring an existing FluoShop app.
 
 The intermediate volume moves beyond web server basics and focuses on the cost and responsibility of system design. Data Locality, network partitions, and Service Discovery are no longer side topics. In a monolith, a single database and local transactions provide much of the consistency story. In a distributed system, local function calls must be treated as network messages, and Eventual Consistency must become an explicit design condition.
 
@@ -113,4 +113,4 @@ CQRS and event models make search, analytics, and dashboard experiences more fle
 
 You will read transports, events, queues, and realtime connections as parts of one system. You will be able to explain why FluoShop's next change is necessary. It is fine if difficult concepts do not become clear all at once. What matters is widening your systems thinking a little in each chapter. When questions come up, there is a community, code to experiment with, and examples to reread. Use the foundations from the current tutorial to explore the design space you need. Distributed systems are hard, but they can be learned, and fluo is designed to support that learning.
 
-Choose a capability from the [topic index](./toc.md), or return to the [current tutorial’s next steps](../../apps/docs/content/docs/tutorial/next-steps.mdx).
+Choose a capability from the [topic index](./toc.md), or return to the [current tutorial’s next steps](https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/tutorial/next-steps.mdx).

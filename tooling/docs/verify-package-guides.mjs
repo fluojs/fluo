@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, lstatSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,19 +28,8 @@ export async function verifyPackageGuides(repoRoot, { changedFiles = [] } = {}) 
     }
   }
 
-  const pages = new Map();
-  for (const file of await filesUnder(path.join(root, 'apps/docs/content/docs'))) {
-    if (!file.endsWith('.mdx')) continue;
-    const text = await readFile(file, 'utf8');
-    const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1] ?? '';
-    const name = /^package:\s*["']?(@fluojs\/[^"'\s]+)["']?\s*$/m.exec(frontmatter)?.[1];
-    if (!name) continue;
-    const relative = path.relative(root, file).split(path.sep).join('/');
-    if (!packages.has(name)) issues.push({ code: 'unknown-package', package: name, path: relative });
-    if (pages.has(name)) issues.push({ code: 'duplicate-guide', package: name, path: relative });
-    pages.set(name, relative);
-  }
-
+  // Page identities are relative to fluo-docs; source and test evidence belongs to this checkout.
+  const pages = new Set();
   const evidence = new Map();
   const fixtureRoot = path.join(root, 'tooling/docs/fixtures/package-guides');
   for (const file of await filesUnder(fixtureRoot)) {
@@ -49,18 +38,26 @@ export async function verifyPackageGuides(repoRoot, { changedFiles = [] } = {}) 
     for (const [name, item] of Object.entries(entries)) {
       if (evidence.has(name)) issues.push({ code: 'duplicate-evidence', package: name });
       if (!packages.has(name)) issues.push({ code: 'unknown-package', package: name, path: file });
+      if (item?.page) {
+        if (pages.has(item.page)) issues.push({ code: 'duplicate-guide', package: name, path: item.page });
+        pages.add(item.page);
+      }
       evidence.set(name, item);
     }
   }
 
   const affected = [];
   for (const [name, prefix] of packages) {
-    const page = pages.get(name);
+    const item = evidence.get(name);
+    const page = item?.page;
     if (!page) {
       issues.push({ code: 'missing-guide', package: name });
       continue;
     }
-    const item = evidence.get(name);
+    const slug = path.posix.basename(prefix);
+    const route = name === '@fluojs/di' ? 'fundamentals/dependency-injection'
+      : `packages/${name === '@fluojs/socket.io' ? 'socket-io' : slug}`;
+    if (page !== `apps/docs/content/docs/${route}.mdx`) issues.push({ code: 'evidence-page-mismatch', package: name });
     const fields = ['sources', 'tests', 'compositions', 'verifiedCommands'];
     if (!item || fields.some((field) =>
       !Array.isArray(item[field]) || item[field].length === 0 ||
@@ -68,10 +65,9 @@ export async function verifyPackageGuides(repoRoot, { changedFiles = [] } = {}) 
     )) {
       issues.push({ code: 'incomplete-evidence', package: name });
     } else {
-      if (item.page !== page) issues.push({ code: 'evidence-page-mismatch', package: name });
       for (const source of [...item.sources, ...item.tests]) {
         const absolute = path.resolve(root, source);
-        if (!absolute.startsWith(`${root}${path.sep}`) || !existsSync(absolute)) {
+        if (!absolute.startsWith(`${root}${path.sep}`) || !lstatSync(absolute, { throwIfNoEntry: false })?.isFile()) {
           issues.push({ code: 'missing-evidence-path', package: name, path: source });
         }
       }
@@ -80,7 +76,7 @@ export async function verifyPackageGuides(repoRoot, { changedFiles = [] } = {}) 
       }
     }
     if (changedFiles.some((file) => file.startsWith(prefix))) {
-      affected.push({ package: name, page, pageChanged: changedFiles.includes(page) });
+      affected.push({ package: name, page });
     }
   }
   return { packages: packages.size, guides: pages.size, affected, issues };
@@ -90,7 +86,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const root = fileURLToPath(new URL('../../', import.meta.url));
   const result = await verifyPackageGuides(root, { changedFiles: process.argv.slice(2) });
   for (const entry of result.affected) {
-    console.log(`DOCS_IMPACT ${entry.package} ${entry.page} changed=${entry.pageChanged}`);
+    console.log(`DOCS_IMPACT ${entry.package} https://github.com/fluojs/fluo-docs/blob/main/${entry.page}`);
   }
   for (const issue of result.issues) console.error(JSON.stringify(issue));
   if (result.issues.length) process.exitCode = 1;

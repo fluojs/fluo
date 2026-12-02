@@ -75,7 +75,7 @@ for (const [mode, profile, changedFiles, floorNode] of [
     ]);
     expect(tasks).toHaveLength(plan.tasks.length - (mode === 'full' && profile === 'pr' ? 11 : mode !== 'docs' ? 3 : 0));
     expect(fields.has_build).toBe(String(plan.tasks.some(({ id }) => id === 'build')));
-    expect(fields.has_docs).toBe(String(plan.tasks.some(({ outputs }) => outputs.includes('docs-site'))));
+    expect(fields.has_docs).toBeUndefined();
     expect(JSON.parse(fields.compatibility ?? 'null')).toEqual(plan.tasks.map(({ id }) => id).filter((id) => id.startsWith('compatibility-')));
     const jobs = workflow.slice(workflow.indexOf('\njobs:\n'));
     expect([...jobs.matchAll(/^ {2}([a-zA-Z_][\w-]*):\n/gm)].map((match) => match[1]))
@@ -220,13 +220,13 @@ it('requires producer provenance before any shared build consumer runs', () => {
   expect(task).toContain('if-no-files-found: error');
 });
 
-it('keeps documentation artifacts and failed task evidence visible', () => {
+it('retains failed task evidence without expecting a website artifact', () => {
   // Given
   const task = job(taskWorkflow, 'task');
 
   // When / Then
-  expect(task).toContain(`name: docs-site-\${{ inputs.source-sha }}`);
-  expect(task).toContain('path: .omo/ci/artifacts/docs-site');
+  expect(task).not.toContain('docs-site');
+  expect(job(workflow, 'verify')).not.toContain('docs-site');
   expect(task).toMatch(/name: Upload task evidence including failures\n\s+if: \$\{\{ always\(\) && steps\.task-history\.outcome == 'success' \}\}/u);
   expect(task).toContain(`name: ci-result-\${{ inputs.task-id }}`);
   expect(job(workflow, 'verify')).toContain('needs: [plan, build, verification, compatibility]');
@@ -241,7 +241,7 @@ it('keeps retry-safe canonical artifacts without discarding historical task evid
 
   // When / Then
   for (const [steps, name] of [
-    [taskSteps, 'ci-build-'], [taskSteps, 'docs-site-'], [taskSteps, 'ci-result-'],
+    [taskSteps, 'ci-build-'], [taskSteps, 'ci-result-'],
     [planSteps, 'ci-plan'], [planSteps, 'ci-result-host-checks'],
   ] as const) {
     const uploads = steps.filter((step) => step.includes('uses: actions/upload-artifact@v6')
