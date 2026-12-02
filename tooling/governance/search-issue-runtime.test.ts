@@ -71,6 +71,61 @@ afterEach(() => {
 });
 
 describe('#4095 search runtime', () => {
+  it('synthesizes ordinary observations without exposing unrelated non-public records', () => {
+    const run = setup();
+    put(run.input, { ...json(run.input), intake: {
+      scope_mode: 'package', packages: ['runtime'], purposes: ['docs-book-sync'],
+    } });
+    run.ok('init', '--input', run.input);
+    const id = 'package:runtime/reviewer:docs-sync';
+    run.ok('start', '--invocation', id, '--task-id', 'native-docs');
+    const problems = ['English example uses retired name', 'Korean example uses retired name',
+      'Guide lists wrong minimum version', 'Private placeholder'];
+    put(run.input, envelope({ invocation_id: id, package: 'runtime', reviewer: 'docs-sync',
+      result_type: 'audit_finding', status: 'completed', records: problems.map((problem, i) => ({
+        severity: 'P2', evidence: [`README.md:${i + 1}`], problem, contract_impact: 'none',
+        affected_surfaces: ['docs'], synthesis_kind: 'documentation',
+        safety_route: i === 3 ? 'security-disclosure' : 'public-issue',
+      })) }));
+    run.ok('collect', '--input', run.input);
+    const example = { finding_ids: [`${id}#1`, `${id}#2`], title: 'Update both examples',
+      root_cause: 'Renamed API', acceptance_criteria: ['Both examples use the public name.'] };
+    const version = { finding_ids: [`${id}#3`], title: 'Correct supported version',
+      root_cause: 'Stale version table', acceptance_criteria: ['Guide matches manifest.'] };
+    for (const bad of [[example], [example, example], [example, version,
+      { ...version, finding_ids: [`${id}#4`] }]]) {
+      put(run.input, bad);
+      expect(run.cli('drafts', '--input', run.input).status).not.toBe(0);
+      run.ok('resume');
+    }
+    put(run.input, [version, { ...example, finding_ids: [...example.finding_ids].reverse() }]);
+    run.ok('drafts', '--input', run.input);
+    const drafts = run.ledger().drafts;
+    expect(drafts).toMatchObject([
+      { draft_id: 'D1', findings: [{ safety_route: 'security-disclosure' }] },
+      { draft_id: 'D2', findings: example.finding_ids.map((finding_id) => ({ finding_id })) },
+      { draft_id: 'D3', findings: [{ finding_id: `${id}#3` }] },
+    ]);
+    const decision = (index: number, outcome: string) => ({
+      draft_id: drafts[index].draft_id, decision: outcome, reason: 'Fixture review',
+      labels: drafts[index].labels, confidence: 'high', safety_route: 'public-issue', duplicate_of: null,
+    });
+    put(run.input, [decision(0, 'register'), decision(1, 'register'), decision(2, 'defer')]);
+    expect(run.cli('triage', '--input', run.input).stderr).toContain('Non-public source');
+    run.ok('resume');
+    put(run.input, [{ ...decision(0, 'reject'), safety_route: 'security-disclosure' },
+      decision(1, 'register'), decision(2, 'defer')]);
+    run.ok('triage', '--input', run.input);
+    run.ok('register');
+    run.ok('publish');
+    const creates = run.calls().filter((args) => args[1] === 'create');
+    expect(creates).toHaveLength(1);
+    const body = creates[0][creates[0].indexOf('--body') + 1];
+    expect(body).toContain(example.acceptance_criteria[0]);
+    expect(body).not.toContain('Private placeholder');
+    expect(body).not.toContain(version.root_cause);
+    expect(json(resolve(run.directory, run.ledger().handoff.artifact_path)).selected_issues).toEqual([8001]);
+  });
   it.each(['recover', 'create', 'failed', 'truncated', 'malformed', 'ambiguous'])(
     'registration: large paginated history %s preserves safe registration', async (mode) => {
       const run = setup();

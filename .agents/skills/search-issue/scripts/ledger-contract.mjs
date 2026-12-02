@@ -14,6 +14,7 @@ const digest = (value) => createHash('sha256').update(JSON.stringify(value)).dig
 const equal = (left, right) => JSON.stringify(left) === JSON.stringify(right);
 
 export const identityDigest = (ledger) => digest({
+  ...(ledger.version === 2 ? { version: 2 } : {}),
   run_id: ledger.run_id, repository: ledger.repository,
   intake: ledger.intake, authority: ledger.authority,
 });
@@ -68,6 +69,10 @@ export const assertTriage = (ledger, catalog = domain) => {
         throw new TypeError(`Unexpected package labels for ${decision.draft_id}.`);
       }
       const priority = draft.labels.find((label) => label.startsWith('priority:'));
+      if (ledger.version === 2 && [...draft.findings, ...draft.rd_briefs].some((record) =>
+        Object.hasOwn(record, 'safety_route') && record.safety_route !== 'public-issue')) {
+        throw new TypeError(`Non-public source in ${decision.draft_id}.`);
+      }
       if (decision.safety_route !== 'public-issue' || !['high', 'medium'].includes(decision.confidence) ||
           decision.duplicate_of !== null || !decision.labels.includes(priority) ||
           decision.labels.filter((label) => label.startsWith('priority:')).length !== 1 ||
@@ -85,6 +90,9 @@ export const assertTriage = (ledger, catalog = domain) => {
 export const assertLedger = (ledger) => {
   const failure = schemaFailure(schema, ledger, 'ledger');
   if (failure !== null) throw new TypeError(failure);
+  if ((ledger.version === 2) !== Object.hasOwn(ledger, 'synthesis')) {
+    throw new TypeError('Synthesis does not match run version.');
+  }
   if (identityDigest(ledger) !== ledger.identity_sha256) throw new TypeError('Immutable intake changed.');
   const prepared = prepareRun({ intake: { ...ledger.intake, scope_mode: ledger.intake.mode } });
   if (prepared.kind !== 'ready' || !equal(prepared.scope, ledger.intake) ||

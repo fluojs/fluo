@@ -40,7 +40,7 @@ try {
         ledger = collectResult(ledger, input());
         break;
       case 'drafts':
-        ledger = createDrafts(ledger, domain);
+        ledger = createDrafts(ledger, domain, args.includes('--input') ? input() : []);
         break;
       case 'triage':
         if (ledger.status !== 'triage' || ledger.registration_triage.length !== 0) {

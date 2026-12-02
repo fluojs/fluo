@@ -4,7 +4,7 @@ import { assertLedger, assertReviewerResult, identityDigest } from './ledger-con
 
 export const createLedger = (prepared) => {
   const ledger = {
-    version: 1, run_id: prepared.scenario.run_id,
+    version: 2, synthesis: [], run_id: prepared.scenario.run_id,
     repository: prepared.scenario.repository,
     identity_sha256: '', status: 'running',
     intake: prepared.scope, authority: prepared.scenario.authority,
@@ -47,12 +47,15 @@ export const collectResult = (ledger, result) => {
   });
 };
 
-export const createDrafts = (ledger, domain) => {
+export const createDrafts = (ledger, domain, synthesis = []) => {
   assertLedger(ledger);
   if (ledger.status !== 'running' || ledger.invocations.some((item) => item.status !== 'completed')) {
     throw new TypeError('Every native invocation must complete before drafting.');
   }
-  return assertLedger({ ...ledger, status: 'triage', ...draftState(ledger, domain) });
+  if (ledger.version === 1 && synthesis.length) throw new TypeError('Legacy run cannot accept synthesis.');
+  const next = ledger.version === 2 ? { ...ledger, synthesis } : ledger;
+  assertLedger(next);
+  return assertLedger({ ...next, status: 'triage', ...draftState(next, domain) });
 };
 
 // Fixture adaptation stops here. Construction, collection, drafts, validation and
@@ -72,7 +75,7 @@ export const buildLedger = (prepared) => {
       verification: { checked_paths: [], evidence_complete: true }, ...result,
     });
   }
-  ledger = createDrafts(ledger, prepared.domain);
+  ledger = createDrafts(ledger, prepared.domain, scenario.synthesis);
   return assertLedger({ ...ledger, registration_triage: scenario.registration_triage });
 };
 

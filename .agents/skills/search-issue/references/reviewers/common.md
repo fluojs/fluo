@@ -44,6 +44,11 @@ one-by-one dispatch is not a parallel wave.
   within one result.
 - Treat security-sensitive findings and support questions as safety-routing
   inputs, never as public registration recommendations.
+- For an ordinary documentation or maintenance finding suitable for public
+  review, set `synthesis_kind` to `documentation` or `maintenance` and
+  `safety_route` to `public-issue`. This is not registration approval. Never
+  tag uncertain, security, support, or other findings as synthesis candidates.
+  Record a known non-public route explicitly (`security-disclosure` or `support`).
 
 ## Output envelopes
 

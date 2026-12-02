@@ -77,6 +77,8 @@ export const githubTransport = ({ repository, intake }) => ({
       `Packages: ${draft.packages.join(', ')}`,
       `Audit purposes: ${intake.purposes.join(', ')}`,
       `Registration rationale: ${decision.reason}`,
+      ...(draft.acceptance_criteria ? [`Root cause: ${draft.root_cause}`, 'Acceptance criteria:',
+        ...draft.acceptance_criteria.map((criterion) => `- [ ] ${criterion}`)] : []),
       'Audit findings:', JSON.stringify(draft.findings, null, 2),
       'R&D briefs:', JSON.stringify(draft.rd_briefs, null, 2), marker,
     ].join('\n');
