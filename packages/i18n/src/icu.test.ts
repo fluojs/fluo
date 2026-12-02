@@ -68,6 +68,26 @@ describe('@fluojs/i18n/icu MessageFormat subpath', () => {
     expect(translate('unknown')).toBe('Guest');
   });
 
+  it('preserves interpolation-dependent ICU quoting that hides a select branch', () => {
+    const service = IcuI18nService.create({
+      defaultLocale: 'en',
+      catalogs: { en: { invite: '{{quote}}{role, select, named {{host}} other {Guest}}{{quote}}' } },
+    });
+    expect(service.translate('invite', { locale: 'en', values: { quote: "'", role: 'named', host: 'Mina' } })).toBe(
+      '{role, select, named Mina other {Guest}}',
+    );
+  });
+
+  it('preserves interpolation-dependent ICU quoting that exposes a select branch', () => {
+    const service = IcuI18nService.create({
+      defaultLocale: 'en',
+      catalogs: { en: { invite: "'{{empty}}'' {role, select, named {{host}} other {Guest}}'" } },
+    });
+    const translate = () => service.translate('invite', { locale: 'en', values: { empty: '', role: 'named', host: 'Mina' } });
+    expect(() => translate()).not.toThrow();
+    expect(translate()).toBe("'' Mina'");
+  });
+
   it('exposes ICU helpers on the dedicated subpath', async () => {
     const icu = await import('./icu.js');
 
