@@ -108,8 +108,13 @@ class MyService {
 
 ```ts
 ConfigModule.forRoot({
-  cwd: '/path/to/app',
   watch: true,
+  defaults: { PORT: '3000' },
+  envFilePaths: [],
+});
+
+ConfigModule.load({
+  cwd: '/path/to/app',
   defaults: { PORT: '3000' },
   envFilePaths: [],
 });

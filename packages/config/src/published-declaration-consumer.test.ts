@@ -23,7 +23,7 @@ const requiredArtifactPaths = [declarationRootPath, declarationTypesPath] as con
  * ambient types does: `types: []` removes every automatically included `@types/*`
  * package, so any leaked `NodeJS.*` reference fails to resolve.
  */
-function collectCleanConsumerDiagnostics(): readonly ts.Diagnostic[] {
+function collectCleanConsumerDiagnostics(example = ''): readonly ts.Diagnostic[] {
   const consumerEntryPath = resolve(packageRootPath, 'dist/__fluo-clean-consumer__.ts');
   const consumerEntrySource = [
     "import { ConfigModule, ConfigReloadManager, ConfigService, type ConfigModuleOptions } from './index.js';",
@@ -41,7 +41,7 @@ function collectCleanConsumerDiagnostics(): readonly ts.Diagnostic[] {
     'declare const direct: ConfigService<{ db?: { port: number }; "db.port": string }>;',
     'const directPort = direct.getOrThrow("db.port");',
     'export type DirectPort = Assert<Equal<typeof directPort, string>>;',
-    '',
+    example,
   ].join('\n');
   const compilerOptions: ts.CompilerOptions = {
     declaration: false,
@@ -151,6 +151,17 @@ describe('@fluojs/config published declaration consumer surface', () => {
 
     // Then: no declaration member depends on an unresolvable ambient Node namespace.
     expect(formatDiagnostics(diagnostics)).toBe('');
+  }, 60_000);
+
+  it.each([
+    ['README.md', 'Upgrading: Keeping Env Files Disabled'],
+    ['README.ko.md', '업그레이드: Env 파일 로드 해제 유지'],
+  ])('typechecks the %s env-file opt-out migration example against published declarations', (filename, heading) => {
+    const markdown = readFileSync(resolve(packageRootPath, filename), 'utf8');
+    const section = markdown.split(`### ${heading}\n`)[1]?.split('\n### ')[0];
+    const example = section?.match(/```(?:typescript|ts)\n([\s\S]+?)\n```/)?.[1];
+    expect(example).toBeDefined();
+    expect(formatDiagnostics(collectCleanConsumerDiagnostics(example))).toBe('');
   }, 60_000);
 
   it('rejects async validation synchronously on every load path without unhandled rejections', async () => {

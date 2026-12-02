@@ -115,8 +115,13 @@ Review calls that omit `envFilePaths` because the previous README said an explic
 
 ```typescript
 ConfigModule.forRoot({
-  cwd: '/path/to/app',
   watch: true,
+  defaults: { PORT: '3000' },
+  envFilePaths: [],
+});
+
+ConfigModule.load({
+  cwd: '/path/to/app',
   defaults: { PORT: '3000' },
   envFilePaths: [],
 });
