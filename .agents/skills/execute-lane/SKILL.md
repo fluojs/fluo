@@ -167,6 +167,10 @@ restarting commands, killing processes, auto-committing or inventing a Result.
 Observation failure is `input-preparation`, `fix_back_eligible:false`; restore
 observation before proceeding. The full interface is in operations.md.
 Preparation never installs, builds, tests, writes ledgers or dispatches children.
+The separate missing-directory test-assumption capture and review admission in
+operations.md applies only to an explicitly preflight-scoped existing tooling
+test correction. It authenticates the original and corrected unprojected
+test bytes and full-file focused evidence, not a projected RED waiver.
 Large review results retain bounded authenticated transfer files; small review
 CLI calls and JSON stay unchanged. Follow
 `../review-head/SKILL.md#bounded-complete-review-transfer` for the manifest,

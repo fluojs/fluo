@@ -84,7 +84,7 @@ function withFixtures(fn, options) {
 }
 
 /** Authenticate a complete runner report at the RED/GREEN evidence boundary. */
-export function validateVitestProof(report, failure, state) {
+export function validateVitestProof(report, failure, state, testAssumption = false) {
 	const requireProof = (condition, message) => {
 		if (!condition) throw new TypeError(message);
 	};
@@ -168,16 +168,22 @@ export function validateVitestProof(report, failure, state) {
 	);
 	const error = test.errors[0];
 	const location = error.locations?.[0];
+	const expectedError = testAssumption
+		? error.name === "Error" && error.code === "ENOENT" &&
+			error.syscall === "scandir" && error.path === failure.missing_directory
+		: error.name === "AssertionError" &&
+			(error.code === null || error.code === "ERR_ASSERTION");
 	requireProof(
 		error.body === true &&
-			error.name === "AssertionError" &&
-			(error.code === null || error.code === "ERR_ASSERTION") &&
+			expectedError &&
 			Array.isArray(error.locations) &&
 			location?.file === failure.file &&
 			location.line === failure.line &&
 			Number.isSafeInteger(location.column) &&
 			location.column > 0,
-		"expected one test-body assertion at the first source file/line",
+		testAssumption
+			? "expected one test-body missing-directory scandir at the first source file/line"
+			: "expected one test-body assertion at the first source file/line",
 	);
 	return report;
 }
@@ -252,6 +258,8 @@ export default class FixBackVitestReporter {
 				return {
 					name: error.name ?? null,
 					code: error.code ?? null,
+					syscall: error.syscall ?? null,
+					path: typeof error.path === "string" ? file(error.path) : null,
 					stack: typeof error.stack === "string" ? error.stack : null,
 					body: typeof runID === "string" &&
 						error[bodyProof] === runID &&
