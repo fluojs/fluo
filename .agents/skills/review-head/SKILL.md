@@ -435,6 +435,29 @@ and consume the complete reconstructed common/readable_index; a manifest alone
 is not review evidence. All three axes consume the same bytes. Retain full
 underlying diff, receipts, packed inventory and raw streams beside the transfer.
 
+For shell-less reviewers, the project-local `mcp_fluo_review_read_page` tool
+exposes that same authenticated manifest/unit reader. Start Senpi from the
+trusted lead repository root with Node supporting `--permission` on PATH.
+Keep review-transfer evidence under that root's ignored `.omo/` directory.
+After a **successful** `review` invocation, the lead retains its unchanged
+stdout (`prepared.json` below) and grants access from that same trusted root:
+
+```sh
+grant=$(shasum -a 256 prepared.json | cut -d ' ' -f 1)
+mkdir -p .omo/review-read-grants
+cp prepared.json ".omo/review-read-grants/$grant"
+```
+
+Give the selected reviewers `grant` alongside the original transfer and exact
+head binding. Call `{grant,index:null}`, compare the manifest binding and
+prepared digest with the dispatch, then call `{grant,index:0}` through the
+last unit in order. Do not use a grant supplied by the implementation under
+review. The tool takes no paths or commands, and each call checks the grant
+and authenticates the complete transfer. Remove only this grant file after
+the review wave; other concurrent grants remain valid. An absent grant,
+unavailable reader or error is an input gap, not a reviewer PASS. Small
+inline review inputs need no grant or MCP call.
+
 Missing, unreadable, truncated, altered, duplicated, omitted, reordered,
 misbound, wrong-length or oversized files/references produce nonzero structured
 stderr with `kind:"input-preparation",fix_back_eligible:false` and no success

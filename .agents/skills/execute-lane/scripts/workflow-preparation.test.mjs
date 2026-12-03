@@ -2921,6 +2921,32 @@ function readerInput(value, index = null) {
     transfer: value.transfer, index };
 }
 
+test('review MCP serves only granted authenticated pages and fails closed after revocation', (t) => {
+  const value = transferFixture(t);
+  const directory = join(value.root, '.omo/review-read-grants');
+  mkdirSync(directory);
+  const bytes = JSON.stringify(value.envelope);
+  const grant = hash(bytes);
+  const grantPath = join(directory, grant);
+  writeFileSync(grantPath, bytes);
+  const call = (args) => {
+    const input = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call',
+      params: { name: 'read_page', arguments: args } });
+    const result = execFileSync(process.execPath, [fileURLToPath(new URL('./review-reader-mcp.mjs', import.meta.url))],
+      { cwd: value.root, input: `${input}\n`, encoding: 'utf8' });
+    return JSON.parse(result).result;
+  };
+  assert.deepEqual(JSON.parse(call({ grant, index: null }).content[0].text), value.manifest);
+  assert.equal(call({ grant, index: 0 }).content[0].text, cli(value, 'review-read', readerInput(value, 0)).stdout);
+  assert.equal(call({ grant, index: 0, artifact_root: value.root }).isError, true);
+  assert.equal(call({ grant: '../some-file', index: null }).isError, true);
+  const last = value.manifest.units.at(-1).reference;
+  writeFileSync(join(value.input.artifact_root, last.path), 'changed');
+  assert.equal(call({ grant, index: 0 }).isError, true);
+  unlinkSync(grantPath);
+  assert.equal(call({ grant, index: null }).isError, true);
+});
+
 test('#4231 transfer reader: UTF-8 escaped long value -> identical complete input on all axes', (t) => {
   const value = transferFixture(t);
   const expected = prepareReviewInput(value.input);

@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "fluo_review": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["--permission", "--allow-fs-read=.agents", "--allow-fs-read=tooling", "--allow-fs-read=.omo", ".agents/skills/execute-lane/scripts/review-reader-mcp.mjs"],
+      "exposure": "direct",
+      "includeTools": ["read_page"]
+    }
+  }
+}

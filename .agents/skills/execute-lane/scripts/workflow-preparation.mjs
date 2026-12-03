@@ -1680,6 +1680,15 @@ export function readReviewTransfer(root, transfer) {
   }
 }
 
+export function readReviewPage(root, transfer, index) {
+  const { manifest, units } = consumeReviewTransfer(root, transfer);
+  requireInput(index === null || (Number.isSafeInteger(index) && index >= 0 && index < units.length),
+    'review transfer read: invalid unit index');
+  const output = JSON.stringify(index === null ? manifest : units[index]);
+  boundedReviewUnit(Buffer.from(output));
+  return output;
+}
+
 /** Keep small CLI results unchanged; retain large results as bounded authenticated files. */
 export function prepareReviewTransfer(input) {
   const prepared = prepareReviewInput(input);
@@ -1775,14 +1784,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         exact(input, ['version', 'stage', 'artifact_root', 'transfer', 'index'], 'review transfer read');
         requireInput(input.version === 1 && input.stage === stage && typeof input.artifact_root === 'string'
           && isAbsolute(input.artifact_root), 'review transfer read: invalid version/stage/root');
-        const { manifest, units } = consumeReviewTransfer(input.artifact_root, input.transfer);
-        requireInput(input.index === null || (Number.isSafeInteger(input.index) && input.index >= 0
-          && input.index < units.length), 'review transfer read: invalid unit index');
-        result = input.index === null ? manifest : units[input.index];
-        // The authenticated file's compact representation is the bounded reader output.
-        const output = Buffer.from(JSON.stringify(result));
-        boundedReviewUnit(output);
-        process.stdout.write(output);
+        process.stdout.write(readReviewPage(input.artifact_root, input.transfer, input.index));
         break;
       }
       case 'finalize-preflight': result = finalizePreflight(input); break;
