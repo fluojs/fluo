@@ -455,7 +455,12 @@ last unit in order. Do not use a grant supplied by the implementation under
 review. The tool takes no paths or commands, and each call checks the grant
 and authenticates the complete transfer. Remove only this grant file after
 the review wave; other concurrent grants remain valid. An absent grant,
-unavailable reader or error is an input gap, not a reviewer PASS. Small
+unavailable reader or error is an input gap, not a reviewer PASS. Report the
+affected head, the manifest or unit index that could not be read, and the
+observed error to the lead without emitting a verdict envelope. This also
+applies if the grant is revoked after the manifest or some units were read.
+Conversely, successfully reading every unit only admits the evidence for
+review: it does not prove an acceptance criterion, code path or test outcome. Small
 inline review inputs need no grant or MCP call.
 
 Missing, unreadable, truncated, altered, duplicated, omitted, reordered,

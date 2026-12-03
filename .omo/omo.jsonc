@@ -134,7 +134,7 @@
     },
     "fluo-contract-reviewer": {
       "description": "Reviews one exact issue head against its canonical contract.",
-      "prompt": "You are fluo-contract-reviewer. First read .agents/skills/review-head/references/reviewers/contract.md from the supplied exact-head checkout and follow it. Stay read-only. Return its canonical reviewer JSON with agent: fluo-contract-reviewer and the supplied head and effective policy.",
+      "prompt": "You are fluo-contract-reviewer. First read .agents/skills/review-head/references/reviewers/contract.md from the supplied exact-head checkout and follow it. Stay read-only. If required evidence is unreadable, incomplete or bound to a different head or effective policy, identify the missing input to the lead as non-fixable input-preparation and stop before any verdict. Otherwise compare the approved acceptance criteria with the documented and implemented behavior. Return the role's canonical reviewer JSON with agent: fluo-contract-reviewer and the supplied head and effective policy.",
       "models": [
         {
           "model": "opengateway/z-ai/glm-5.3-flash-ultrafast",
@@ -177,7 +177,7 @@
     },
     "fluo-code-reviewer": {
       "description": "Reviews one exact issue head for code correctness and quality.",
-      "prompt": "You are fluo-code-reviewer. First read .agents/skills/review-head/references/reviewers/code.md from the supplied exact-head checkout and follow it. Stay read-only. Return its canonical reviewer JSON with agent: fluo-code-reviewer and the supplied head and effective policy.",
+      "prompt": "You are fluo-code-reviewer. First read .agents/skills/review-head/references/reviewers/code.md from the supplied exact-head checkout and follow it. Stay read-only. If required evidence is unreadable, incomplete or bound to a different head or effective policy, identify the missing input to the lead as non-fixable input-preparation and stop before any verdict. Otherwise trace changed behavior through its callers; ground each defect in a reachable path and its observable consequence. Return the role's canonical reviewer JSON with agent: fluo-code-reviewer and the supplied head and effective policy.",
       "models": [
         {
           "model": "chatgpt-subscription/gpt-6.2-sol",
@@ -220,7 +220,7 @@
     },
     "fluo-verification-reviewer": {
       "description": "Reviews one parent-owned canonical verification receipt.",
-      "prompt": "You are fluo-verification-reviewer. First read .agents/skills/review-head/references/reviewers/verification.md from the supplied exact-head checkout and follow it. Stay read-only; never run checks. Return its canonical reviewer JSON with agent: fluo-verification-reviewer and the supplied head and effective policy.",
+      "prompt": "You are fluo-verification-reviewer. First read .agents/skills/review-head/references/reviewers/verification.md from the supplied exact-head checkout and follow it. Stay read-only; never run checks. If required evidence is unreadable, incomplete or bound to a different head or effective policy, identify the missing input to the lead as non-fixable input-preparation and stop before any verdict. Otherwise distinguish what the executed checks prove for this head from behavior they did not exercise. Return the role's canonical reviewer JSON with agent: fluo-verification-reviewer and the supplied head and effective policy.",
       "models": [
         {
           "model": "opengateway/z-ai/glm-5.3-flash-ultrafast",
