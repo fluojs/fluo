@@ -148,6 +148,12 @@ Vitest, inspect `common.fix_back_existing_vitest` for the unchanged selected
 test bytes and review the actual committed correction, not a test projection.
 The runners used shared preparer dependencies; inspect any claim about actual
 dependency resolution against separate evidence from each head.
+For `common.fix_back_test_assumption_vitest`, inspect the complete committed
+one-file correction and distinct previous/current test bindings. Ensure that
+the stale directory assumption alone changes, with independent expectations,
+positive/negative assertions and adjacent tests preserved. Verify no dummy
+directory, silent skip, product change or unrelated coverage deletion is used.
+The selected test's pass does not prove assertion preservation.
 For a Changeset-only
 fix-back, inspect the identical `common.fix_back_release_metadata`: the
 previous-to-current delta is only the committed Changeset, but the complete
