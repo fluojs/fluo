@@ -74,7 +74,9 @@ The workspace and the published Babel peer baseline are on Babel 8 (`@babel/core
 The React SSR + Vite starter keeps its decorator-bearing application declarations in `src/app.ts`;
 JSX rendering remains in `.tsx` modules such as `src/page.tsx`.
 
-Set `babelConfigFile` to an existing filesystem path, a `file://` URL string such as `new URL('./babel.config.cjs', import.meta.url).href`, or a `(filePath) => string` resolver when a workspace needs a root Babel configuration. The resolver runs for each eligible source module and may return either form; URL strings are converted to filesystem paths before Babel loads the config. The default `false` disables Babel configuration discovery. If the selected config is missing or cannot load, the transform diagnostic identifies the source and config, preserves the original error as `cause`, and does not recommend reinstalling Babel peers. Genuine missing Babel peers retain the install guidance. Re-enabling `experimentalDecorators` or relying on direct esbuild decorator handling is outside the documented fluo support contract.
+`babelConfigFile` defaults to `false`, disabling Babel configuration discovery. It accepts an existing filesystem path, a `file://` URL string, or a `(filePath) => string` resolver that selects either form for each eligible source module. URL resolution, missing config and config loading diagnostics identify the source and config and preserve the original error as `cause`, distinct from genuine missing Babel peer diagnostics with install guidance. See [Babel configuration and diagnostics](https://github.com/fluojs/fluo/blob/main/packages/vite/docs/babel-configuration.md) for configuration details and examples.
+
+Re-enabling `experimentalDecorators` or relying on direct esbuild decorator handling is outside the documented fluo support contract.
 
 ## Public API
 
