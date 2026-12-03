@@ -32,4 +32,6 @@ FluoBlog의 제품 개발 과정, FluoShop의 결제·재고 실험, Internals�
 
 Node 24.21.0, pnpm 10.4.1에서 `pnpm book:check:ko && pnpm book:check`로 72장을 확인했습니다. 보존된 `book/`의 파일 읽기를 금지한 상태에서도 platform governance가 통과했습니다. `pnpm verify:docs`는 정적 페이지 113개를 빌드했고, 렌더링된 페이지 6개에서 새 저장소로 연결했습니다. 변경된 패키지 테스트 5개 파일에서는 66건이 통과했습니다. `node --test tooling/ci/verification-plan.test.mjs`는 63건이 통과했습니다. 실행형 Markdown은 회귀 shard를 선택하고 일반 문서는 문서 전용 plan을 유지합니다.
 
-첫 read-only release-readiness 실행은 통과가 아닙니다. 하위 프로세스의 npm·pnpm을 고정한 뒤 package·app·tooling 테스트는 통과했으나 전체 CLI sandbox가 요구하는 Chrome channel을 실행하지 못했습니다. 최종 root HEAD의 release-readiness와 GitHub `Verify`는 각각 별도 receipt가 필요하며, 대상 CI의 성공으로 대체할 수 없습니다.
+첫 read-only release-readiness 실행은 통과가 아닙니다. 하위 프로세스의 npm·pnpm을 고정한 뒤 package·app·tooling 테스트는 통과했으나 전체 CLI sandbox가 요구하는 Chrome channel을 실행하지 못했습니다. 이후 maintainer가 Chrome을 설치했습니다. 2026년 12월 3일 root head `d0f46e37bedfc1c4bf38d5e4dbc2c486b9a5b64e`에서 전체 `pnpm verify:release-readiness && node tooling/release/verify-changeset-release-lane.mjs --lane=stable --base-ref=origin/main` 재실행이 종료 코드 0으로 끝났습니다. 전체 CLI sandbox, read-only release-readiness 및 stable Changesets lane이 통과했습니다. 이전 실패 실행은 실패 기록으로 유지하며, smoke 전용 결과는 전체 검증이 아닙니다.
+
+이 성공 receipt는 기록한 root head에만 적용되며, 이 문서를 정정하는 commit이나 이후 head에는 적용되지 않습니다. 정정된 head의 해당 검사와 root GitHub `Verify`에는 별도의 exact-head 근거가 필요하며, 대상 CI의 성공으로 대체할 수 없습니다. Canonical release workflow의 전체 release-readiness 검증 의무도 유지됩니다.
