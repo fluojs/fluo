@@ -8,9 +8,12 @@
 | --- | --- |
 | 프레임워크 원본 `984140aec8e1cab4d6c84da27bc2c8fa75a33d51` | 이전 판, 집필 기준, manifest를 포함해 `book/` 아래 299개 추적 경로가 있습니다. |
 | 보존 import `b5138c96da1568e0c2634765ea67407da57ef8df` | 대상 `main`에서 도달할 수 있으며 299개 경로·mode·blob이 원본과 일치합니다. |
-| [대상 `69ee98e`](https://github.com/fluojs/fluo-books/tree/69ee98e608a515e1e5390c9d01d78dd1599c137f) | 299개 경로를 보존했습니다. 프레임워크 링크는 고정된 근거를 사용하며 독립 CI [run 46862730062](https://github.com/fluojs/fluo-books/actions/runs/46862730062)가 성공했습니다. |
+| [초기 대상 `69ee98e`](https://github.com/fluojs/fluo-books/tree/69ee98e608a515e1e5390c9d01d78dd1599c137f) | coverage와 anchor의 두 결함을 수정하기 전 독립 CI [run 46862730062](https://github.com/fluojs/fluo-books/actions/runs/46862730062)가 성공했습니다. |
+| [정정된 대상 main `c52b5196a35f94202964383f4bdbd746520c8e78`](https://github.com/fluojs/fluo-books/tree/c52b5196a35f94202964383f4bdbd746520c8e78) | 초기 대상의 원고 299개 경로는 변경되지 않았습니다. 독립 main CI [run 47080088369](https://github.com/fluojs/fluo-books/actions/runs/47080088369)가 성공했습니다. |
 
 2026년 12월 2일 대상 저장소의 frozen install, `book:check:ko`, `book:check`, `test`, `verify`가 모두 종료 코드 0으로 끝났습니다. 72장(24/28/20), 양 언어의 내부 fragment 1,324개, 테스트 22건을 검증했습니다. 깨져 있던 링크 58개를 수정해 이 실행에서 남은 오류는 없었습니다. 별도 비공개 백업도 원본 blob 299개와 일치했습니다. 이는 72개 완성 앱을 빌드·배포하거나 실제 데이터베이스·브로커·메일·결제 연동을 검증한 결과가 아닙니다.
+
+2026년 12월 3일 [PR #1](https://github.com/fluojs/fluo-books/pull/1)에서 독립 리뷰의 두 blocker를 수정했습니다. Package coverage는 고정 manifest 46개의 inventory를 digest `9107e4019f7b890816e70fbf8c9a4090ef5492b6bb7a27c9da7751df27350cf2`에 바인딩하며, 장의 packages와 framework inventory를 동시에 축소하는 negative regression을 거부합니다. Framework website alias는 MDX 파일 8개의 실제 고정 anchor에 fragment를 대조하고 존재하지 않는 fragment를 negative regression으로 검출합니다. `f1c0b48c5f0703208bf0c0c02723f8c88c988c5c`에서 독립 리뷰와 [PR CI 47078744737](https://github.com/fluojs/fluo-books/actions/runs/47078744737)가 통과했습니다. 해당 head와 정정된 main은 tree `1342c8d1fa4a863e57348c2797bf7eac90019850`가 동일합니다. 정정된 main의 로컬 검증에서 원격 main 일치, import 조상 관계 및 정확한 import tree 299개 항목을 독립적으로 확인했습니다. Frozen install, `book:check:ko`, `book:check`, `test`, `verify` 모두 종료 코드 0이었습니다(Node 24.21.0, pnpm 10.4.1). 두 모드 모두 72장을 검사했고 테스트 25건이 모두 통과했습니다. 양 언어 내부 Markdown fragment는 1,324개로 유지되었으며 오류는 없었습니다. 이는 framework website anchor의 개수가 아닙니다.
 
 FluoBlog의 제품 개발 과정, FluoShop의 결제·재고 실험, Internals의 소스 추적은 Book이 소유합니다. 의도적으로 실패하는 예제와 비교 실험은 학습 자료이지 프레임워크 보장이 아닙니다. 공개 import, 기본값, 실패, lifecycle, 자원 소유권은 기존 프레임워크 Docs 및 위임된 패키지 README가 정의합니다. Root CI는 Book 저장소에 네트워크로 접근하지 않고도 이를 검사할 수 있어야 합니다.
 
@@ -30,8 +33,12 @@ FluoBlog의 제품 개발 과정, FluoShop의 결제·재고 실험, Internals�
 
 ## Root 검증
 
+아래 과거 결과는 대상 저장소 fix-back 이전에 해당합니다.
+
 Node 24.21.0, pnpm 10.4.1에서 `pnpm book:check:ko && pnpm book:check`로 72장을 확인했습니다. 보존된 `book/`의 파일 읽기를 금지한 상태에서도 platform governance가 통과했습니다. `pnpm verify:docs`는 정적 페이지 113개를 빌드했고, 렌더링된 페이지 6개에서 새 저장소로 연결했습니다. 변경된 패키지 테스트 5개 파일에서는 66건이 통과했습니다. `node --test tooling/ci/verification-plan.test.mjs`는 63건이 통과했습니다. 실행형 Markdown은 회귀 shard를 선택하고 일반 문서는 문서 전용 plan을 유지합니다.
 
 첫 read-only release-readiness 실행은 통과가 아닙니다. 하위 프로세스의 npm·pnpm을 고정한 뒤 package·app·tooling 테스트는 통과했으나 전체 CLI sandbox가 요구하는 Chrome channel을 실행하지 못했습니다. 이후 maintainer가 Chrome을 설치했습니다. 2026년 12월 3일 root head `d0f46e37bedfc1c4bf38d5e4dbc2c486b9a5b64e`에서 전체 `pnpm verify:release-readiness && node tooling/release/verify-changeset-release-lane.mjs --lane=stable --base-ref=origin/main` 재실행이 종료 코드 0으로 끝났습니다. 전체 CLI sandbox, read-only release-readiness 및 stable Changesets lane이 통과했습니다. 이전 실패 실행은 실패 기록으로 유지하며, smoke 전용 결과는 전체 검증이 아닙니다.
 
 이 성공 receipt는 기록한 root head에만 적용되며, 이 문서를 정정하는 commit이나 이후 head에는 적용되지 않습니다. 정정된 head의 해당 검사와 root GitHub `Verify`에는 별도의 exact-head 근거가 필요하며, 대상 CI의 성공으로 대체할 수 없습니다. Canonical release workflow의 전체 release-readiness 검증 의무도 유지됩니다.
+
+12월 3일 fix-back에서는 migration receipt 두 파일을 수정한 상태의 root HEAD `fe8796b44a5dcaab3673ea4fb0bc1d9b38e656fb`를 merge-base `984140aec8e1cab4d6c84da27bc2c8fa75a33d51`과 비교했습니다. 작성한 `book/` 변경은 없었으며 299개 경로 모두 존재했습니다. V5–V8, V9b 및 V10은 종료 코드 0이었지만 V9a(`FLUO_CLI_SANDBOX_PROFILE=smoke pnpm verify:release-readiness`)는 package Vitest suite에서 종료 코드 1이었습니다(4건 실패, 8,828건 통과). Smoke 또는 전체 release-readiness 성공이 아닙니다. 비공개 백업 재검증(V3)과 원래 동시 실행 Node suite(V11)는 lead가 확인할 항목이며, 최종 commit root head에는 별도 근거가 필요합니다. 로컬 browser 검사(V9c)는 실행하지 않았으며 planner가 선택한 원격 검사는 실제 결과 확인이 필요합니다.
