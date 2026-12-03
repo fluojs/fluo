@@ -4,7 +4,7 @@
 
 This document defines the minimal feature-slice structure used in fluo applications. The canonical examples in this repository are `examples/minimal/src/hello.*` and `examples/realworld-api/src/users/*`.
 
-For step-by-step instructions, use the [FluoBlog tutorial](../../apps/docs/content/docs/tutorial/index.mdx). This page remains the structural reference for an existing application.
+For step-by-step instructions, use the [FluoBlog tutorial](https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/tutorial/index.mdx). This page remains the structural reference for an existing application.
 
 The snippets below show feature wiring, not a replacement starter or a complete second application. In a CLI-generated app, retain the existing config, greeting, and health registrations and tests, and keep its `FluoFactory.create(...)` + `app.listen()` entrypoint. The isolated `AppModule` fragment illustrates adding `UsersModule` to those existing imports. `examples/minimal` uses the same Factory and static adapter path; see [bootstrap paths](./bootstrap-paths.md) for its ownership and metadata-before-decorated-evaluation prerequisites.
 

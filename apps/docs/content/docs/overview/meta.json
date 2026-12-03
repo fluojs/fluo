@@ -1,4 +1,0 @@
-{
-  "title": "Overview",
-  "pages": ["modules", "controllers", "providers", "validation", "serialization", "error-handling", "testing"]
-}

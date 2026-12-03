@@ -32,7 +32,6 @@ jobs:
       source-sha: ${{ steps.plan.outputs.source_sha }}
       tasks: ${{ steps.plan.outputs.tasks }}
       has-build: ${{ steps.plan.outputs.has_build }}
-      has-docs: ${{ steps.plan.outputs.has_docs }}
       compatibility: ${{ steps.plan.outputs.compatibility }}
       image-cache-key: ${{ steps.environment.outputs.cache_key }}
     steps:
@@ -82,8 +81,7 @@ jobs:
             if (JSON.stringify(taskIds) !== JSON.stringify(expected)) throw new Error('Unexpected full CI task inventory');
           }
           const hasBuild = plan.tasks.some(({ id }) => id === 'build');
-          const hasDocs = plan.tasks.some(({ outputs }) => outputs.includes('docs-site'));
-          appendFileSync(process.env.GITHUB_OUTPUT, `source_sha=${plan.identity.headSha}\ntasks=${JSON.stringify(tasks)}\ncompatibility=${JSON.stringify(compatibility)}\nhas_build=${hasBuild}\nhas_docs=${hasDocs}\n`);
+          appendFileSync(process.env.GITHUB_OUTPUT, `source_sha=${plan.identity.headSha}\ntasks=${JSON.stringify(tasks)}\ncompatibility=${JSON.stringify(compatibility)}\nhas_build=${hasBuild}\n`);
           EOF
       - name: Report available runtime updates without changing the lock
         if: github.event_name == 'schedule'
@@ -241,12 +239,6 @@ jobs:
           ARTIFACT_DIGEST: ${{ needs.build.outputs.build-artifact-digest }}
           SOURCE_SHA: ${{ needs.plan.outputs.source-sha }}
         run: node tooling/ci/acquire-build-artifact.mjs --id "$ARTIFACT_ID" --digest "$ARTIFACT_DIGEST" --sha "$SOURCE_SHA" --name "ci-build-$SOURCE_SHA" --run-id "$GITHUB_RUN_ID" --output .omo/ci/artifacts/build.tar
-      - name: Restore documentation outputs for evidence validation
-        if: needs.plan.outputs.has-docs == 'true'
-        uses: actions/download-artifact@v5
-        with:
-          name: docs-site-${{ needs.plan.outputs.source-sha }}
-          path: .omo/ci/artifacts/docs-site
       - name: Require every planned capability and job result
         if: ${{ always() }}
         env:

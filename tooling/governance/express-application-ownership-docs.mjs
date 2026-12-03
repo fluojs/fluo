@@ -14,7 +14,6 @@ const governedDocuments = [
   ['docs/getting-started/migrate-from-nestjs.ko.md', 'ko'],
   ['book/intermediate/ch21-express-node.md', 'en'],
   ['book/intermediate/ch21-express-node.ko.md', 'ko'],
-  ['apps/docs/content/docs/guides/runtime-adapters.mdx', 'en'],
   ['docs/reference/package-surface.md', 'en'],
   ['docs/reference/package-surface.ko.md', 'ko'],
   ['docs/reference/package-chooser.md', 'en'],

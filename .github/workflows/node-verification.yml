@@ -76,7 +76,7 @@ jobs:
           const plan = JSON.parse(readFileSync('.omo/ci-plan/plan.json', 'utf8'));
           const task = plan.tasks.find(({ id }) => id === process.env.TASK_ID);
           if (!task) throw new Error('Unselected task');
-          appendFileSync(process.env.GITHUB_OUTPUT, `needs_build=${task.inputs.length > 0}\nhas_docs=${task.outputs.includes('docs-site')}\n`);
+          appendFileSync(process.env.GITHUB_OUTPUT, `needs_build=${task.inputs.length > 0}\n`);
           EOF
       - name: Acquire provenance-bound primary build
         if: steps.selected.outputs.needs_build == 'true'
@@ -101,16 +101,6 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
-      - name: Upload standalone documentation preview
-        if: steps.selected.outputs.has_docs == 'true'
-        uses: actions/upload-artifact@v6
-        with:
-          name: docs-site-${{ inputs.source-sha }}
-          path: .omo/ci/artifacts/docs-site
-          overwrite: true
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 7
       - name: Preserve this attempt's task evidence
         if: ${{ always() }}
         id: task-history

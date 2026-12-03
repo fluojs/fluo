@@ -874,87 +874,6 @@ describe('Fastify raw-context README companion classification', () => {
   });
 });
 
-describe('FluoBlog tutorial source copies', () => {
-  const sourceLessons = [
-    'first-route',
-    'dependency-injection',
-    'validation-errors',
-    'testing',
-  ] as const;
-
-  for (const lesson of sourceLessons) {
-    it(`ships the tested checkpoint files for ${lesson}`, () => {
-      // Given: the tutorial page identifies its complete source-file examples.
-      const page = readFileSync(
-        join(repoRoot, 'apps/docs/content/docs/tutorial', `${lesson}.mdx`),
-        'utf8',
-      );
-      const copies = [...page.matchAll(
-        /\{\/\* fluo-tutorial-source: (examples\/fluo-blog\/[^\s]+) \*\/\}\s*\n```[^\n]*\n([\s\S]*?)\n```/g,
-      )];
-      expect(copies.length, `${lesson} must identify its source copies`).toBeGreaterThan(0);
-
-      for (const copy of copies) {
-        const sourcePath = copy[1];
-        const printedSource = copy[2];
-        if (sourcePath === undefined || printedSource === undefined) {
-          throw new Error('A tutorial source marker must include a path and code fence');
-        }
-
-        // When: the complete snippet is compared with the executable source.
-        const source = readFileSync(join(repoRoot, sourcePath), 'utf8');
-
-        // Then: documentation cannot silently diverge from its tested example.
-        expect(printedSource.trimEnd(), sourcePath).toBe(source.trimEnd());
-      }
-    });
-  }
-
-  for (const suffix of ['']) {
-    it(`builds every cumulative source state from the starter and ${suffix || 'English'} lesson edits`, () => {
-      // Given: the learner begins with the health-only application.
-      const exampleRoot = join(repoRoot, 'examples/fluo-blog');
-      const readSources = (checkpoint: string) => {
-        const directory = join(exampleRoot, checkpoint, 'src');
-        return new Map(
-          readdirSync(directory, { recursive: true, encoding: 'utf8' })
-            .filter((path) => path.endsWith('.ts') && !path.endsWith('.test.ts'))
-            .map((path) => [path, readFileSync(join(directory, path), 'utf8').trimEnd()]),
-        );
-      };
-      const learnerFiles = readSources('00-start');
-      const lessons = [
-        ['first-route', '01-first-route'],
-        ['dependency-injection', '02-dependency-injection'],
-        ['validation-errors', '03-validation-errors'],
-      ] as const;
-
-      for (const [lesson, checkpoint] of lessons) {
-        const page = readFileSync(
-          join(repoRoot, 'apps/docs/content/docs/tutorial', `${lesson}${suffix}.mdx`),
-          'utf8',
-        );
-        // When: complete source-file edits are applied in lesson order.
-        for (const copy of page.matchAll(
-          /\{\/\* fluo-tutorial-source: examples\/fluo-blog\/[^/]+\/src\/([^\s]+) \*\/\}\s*\n```[^\n]*\n([\s\S]*?)\n```/g,
-        )) {
-          const path = copy[1];
-          const code = copy[2];
-          if (path === undefined || code === undefined) {
-            throw new Error('A cumulative tutorial edit must name a source file');
-          }
-          if (!path.endsWith('.test.ts')) {
-            learnerFiles.set(path, code.trimEnd());
-          }
-        }
-
-        // Then: no omitted file or import is hidden by an already-complete snapshot.
-        expect(learnerFiles, `${lesson}${suffix}`).toEqual(readSources(checkpoint));
-      }
-    });
-  }
-});
-
 describe('static asset contract companions', () => {
   it('requires focused portable, Node, and real-listener regressions', () => {
     expect(() => enforceContractCompanionUpdates(staticAssetContractCompanions)).toThrow(
@@ -1389,14 +1308,6 @@ describe('enforcePersistenceTransactionInterceptorCompatibility', () => {
       (source: string) => source.replace(
         '`@fluojs/mongoose`는 `createMongooseProviders(...)`와\n`MongooseTransactionInterceptor`를 export하지 않습니다.',
         '`@fluojs/mongoose`는 `createMongooseProviders(...)`와\n`MongooseTransactionInterceptor`를 export합니다.',
-      ),
-    ],
-    [
-      'English canonical request transaction summary',
-      'apps/docs/content/docs/guides/persistence.mdx',
-      (source: string) => source.replace(
-        '`DrizzleDatabase.requestTransaction(...)` request transaction boundary',
-        '`DrizzleDatabase.requestBoundary(...)` request transaction boundary',
       ),
     ],
     [
@@ -2454,7 +2365,7 @@ describe('enforceMandatoryFirstPartyDependencyEngineAlignment', () => {
 
 describe('enforcePlatformFastifyEngineDocumentation', () => {
   const fastifyGuidePaths = [
-    'apps/docs/content/docs/guides/runtime-adapters.mdx',
+    'packages/platform-fastify/README.md',
   ] as const;
 
   it('pins the Fastify guide engine range to the platform manifest', async () => {
@@ -2468,7 +2379,7 @@ describe('enforcePlatformFastifyEngineDocumentation', () => {
     const readText = (relativePath: string) => {
       const content = readFileSync(join(repoRoot, relativePath), 'utf8');
 
-      return relativePath === 'apps/docs/content/docs/guides/runtime-adapters.mdx'
+      return relativePath === 'packages/platform-fastify/README.md'
         ? content.replace('>=24.0.0 <27', '>=24.0.0 <28')
         : content;
     };
@@ -2478,7 +2389,7 @@ describe('enforcePlatformFastifyEngineDocumentation', () => {
     );
 
     expect(() => enforcePlatformFastifyEngineDocumentation(readText))
-      .toThrow(/runtime-adapters\.mdx Fastify section/u);
+      .toThrow(/README\.md ## Runtime Requirements section/u);
     expect(governanceSource).toContain('enforcePlatformFastifyEngineDocumentation();');
   });
 
@@ -2491,9 +2402,9 @@ describe('enforcePlatformFastifyEngineDocumentation', () => {
       expect(() => enforcePlatformFastifyEngineDocumentation((relativePath) => {
         const content = readFileSync(join(repoRoot, relativePath), 'utf8');
         return relativePath === targetPath
-          ? content.replace('## Fastify', '### Fastify')
+          ? content.replace('## Runtime Requirements', '### Runtime Requirements')
           : content;
-      })).toThrowError(/exactly one ## Fastify heading; found 0/u);
+      })).toThrowError(/exactly one ## Runtime Requirements heading; found 0/u);
     },
   );
 
@@ -2507,11 +2418,11 @@ describe('enforcePlatformFastifyEngineDocumentation', () => {
         const content = readFileSync(join(repoRoot, relativePath), 'utf8');
         return relativePath === targetPath
           ? content.replace(
-            '## Fastify',
-            '## Fastify\n\n`>=24.0.0 <27`\n\n## Fastify',
+            '## Runtime Requirements',
+            '## Runtime Requirements\n\n`engines.node >=24.0.0 <27`\n\n## Runtime Requirements',
           )
           : content;
-      })).toThrowError(/exactly one ## Fastify heading; found 2/u);
+      })).toThrowError(/exactly one ## Runtime Requirements heading; found 2/u);
     },
   );
 
@@ -2526,7 +2437,7 @@ describe('enforcePlatformFastifyEngineDocumentation', () => {
     };
 
     expect(() => enforcePlatformFastifyEngineDocumentation(readText))
-      .toThrow(/runtime-adapters\.mdx Fastify section/u);
+      .toThrow(/README\.md ## Runtime Requirements section/u);
   });
 });
 
@@ -2542,9 +2453,9 @@ describe('enforcePlatformNodejsEngineDocumentation', () => {
     const readText = (relativePath: string) => {
       const content = readFileSync(join(repoRoot, relativePath), 'utf8');
 
-      return relativePath === 'apps/docs/content/docs/guides/runtime-adapters.mdx'
+      return relativePath === 'packages/platform-nodejs/README.md'
         ? content.replace(
-          /(## Raw Node\.js[\s\S]*?)>=24\.0\.0 <27/u,
+          /(## Installation[\s\S]*?)>=24\.0\.0 <27/u,
           '$1>=24.0.0 <28',
         )
         : content;
@@ -2555,7 +2466,7 @@ describe('enforcePlatformNodejsEngineDocumentation', () => {
     );
 
     expect(() => enforcePlatformNodejsEngineDocumentation(readText))
-      .toThrow(/runtime-adapters\.mdx Raw Node\.js section/u);
+      .toThrow(/README\.md ## Installation section/u);
     expect(governanceSource).toContain('enforcePlatformNodejsEngineDocumentation();');
   });
 
@@ -2570,44 +2481,44 @@ describe('enforcePlatformNodejsEngineDocumentation', () => {
     };
 
     expect(() => enforcePlatformNodejsEngineDocumentation(readText))
-      .toThrow(/runtime-adapters\.mdx Raw Node\.js section must state @fluojs\/platform-nodejs engines\.node >=24\.0\.0 <28\./u);
+      .toThrow(/README\.md ## Installation section must state @fluojs\/platform-nodejs engines\.node >=24\.0\.0 <28\./u);
     expect(() => enforcePlatformNodejsEngineDocumentation()).not.toThrow();
   });
 
   it.each([
-    'apps/docs/content/docs/guides/runtime-adapters.mdx',
-  ])('rejects a level-three Raw Node.js heading in %s', async (targetPath) => {
+    'packages/platform-nodejs/README.md',
+  ])('rejects a level-three installation heading in %s', async (targetPath) => {
     const { enforcePlatformNodejsEngineDocumentation } = await loadGovernanceInternals();
     const readText = (relativePath: string) => {
       const content = readFileSync(join(repoRoot, relativePath), 'utf8');
 
       return relativePath === targetPath
-        ? content.replace('## Raw Node.js', '### Raw Node.js')
+        ? content.replace('## Installation', '### Installation')
         : content;
     };
 
     expect(() => enforcePlatformNodejsEngineDocumentation(readText))
-      .toThrowError(/must include exactly one ## Raw Node\.js heading; found 0\./u);
+      .toThrowError(/must include exactly one ## Installation heading; found 0\./u);
     expect(() => enforcePlatformNodejsEngineDocumentation()).not.toThrow();
   });
 
   it.each([
-    'apps/docs/content/docs/guides/runtime-adapters.mdx',
-  ])('rejects a duplicate Raw Node.js heading in %s', async (targetPath) => {
+    'packages/platform-nodejs/README.md',
+  ])('rejects a duplicate installation heading in %s', async (targetPath) => {
     const { enforcePlatformNodejsEngineDocumentation } = await loadGovernanceInternals();
     const readText = (relativePath: string) => {
       const content = readFileSync(join(repoRoot, relativePath), 'utf8');
 
       return relativePath === targetPath
         ? content.replace(
-          '## Raw Node.js',
-          '## Raw Node.js\n\n`>=24.0.0 <27`\n\n## Raw Node.js',
+          '## Installation',
+          '## Installation\n\n`>=24.0.0 <27`\n\n## Installation',
         )
         : content;
     };
 
     expect(() => enforcePlatformNodejsEngineDocumentation(readText))
-      .toThrowError(/must include exactly one ## Raw Node\.js heading; found 2\./u);
+      .toThrowError(/must include exactly one ## Installation heading; found 2\./u);
     expect(() => enforcePlatformNodejsEngineDocumentation()).not.toThrow();
   });
 });
@@ -2832,7 +2743,7 @@ describe('enforceCloudflareWorkersLifecycleDocsSync', () => {
       'Fetch-time Worker env binding은 bootstrap 중 `ConfigModule.forRoot(...)`로 매핑할 수 있습니다.',
     ],
     [
-      'apps/docs/content/docs/guides/runtime-adapters.mdx',
+      'packages/platform-cloudflare-workers/README.md',
       'Map request-bound Worker env into `@fluojs/config` during bootstrap.',
     ],
     [
@@ -4514,7 +4425,6 @@ describe('repository governance contracts', () => {
     const beginnerProductionKo = readFileSync(resolve(repoRoot, 'book/beginner/ch21-production.ko.md'), 'utf8');
     const customAdapter = readFileSync(resolve(repoRoot, 'book/advanced/ch13-custom-adapter.md'), 'utf8');
     const customAdapterKo = readFileSync(resolve(repoRoot, 'book/advanced/ch13-custom-adapter.ko.md'), 'utf8');
-    const runtimeAdaptersGuide = readFileSync(resolve(repoRoot, 'apps/docs/content/docs/guides/runtime-adapters.mdx'), 'utf8');
     const fastifyAdapterSource = readFileSync(resolve(repoRoot, 'packages/platform-fastify/src/adapter.ts'), 'utf8');
     const fastifyReadme = readFileSync(resolve(repoRoot, 'packages/platform-fastify/README.md'), 'utf8');
     const fastifyReadmeKo = readFileSync(resolve(repoRoot, 'packages/platform-fastify/README.ko.md'), 'utf8');
@@ -4547,15 +4457,8 @@ describe('repository governance contracts', () => {
       expect(source).toMatch(/^<!-- packages: .*@fluojs\/platform-fastify.* -->/u);
     }
 
-    expect(runtimeAdaptersGuide).toContain('### Fastify HTTPS/TLS');
-    expect(runtimeAdaptersGuide).toContain('Node.js `https.ServerOptions`');
-    expect(runtimeAdaptersGuide).toContain('FastifyHttpApplicationAdapter.create');
-    expect(runtimeAdaptersGuide).not.toContain('bootstrapFastifyApplication(...)');
-    expect(runtimeAdaptersGuide).not.toContain('runFastifyApplication(...)');
-
-    expect(runtimeAdaptersGuide).toContain('plain HTTP behind that infrastructure boundary');
-    expect(docsContext).toContain('apps/docs/content/docs/guides/runtime-adapters.mdx');
-    expect(docsContextKo).toContain('apps/docs/content/docs/guides/runtime-adapters.mdx');
+    expect(docsContext).toContain('https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/guides/runtime-adapters.mdx');
+    expect(docsContextKo).toContain('https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/guides/runtime-adapters.mdx');
 
     expect(fastifyReadme).toContain('`shutdownTimeoutMs: 0` starts Fastify close immediately');
     expect(fastifyReadme).toContain('the wait may time out on the next timer turn');

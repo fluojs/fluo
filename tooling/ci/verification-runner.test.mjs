@@ -178,8 +178,7 @@ test('aggregate requires every full PR shard result and rejects cancelled jobs d
         identityBefore: identityBoundary, identityAfter: identityBoundary });
     }
     const files = [];
-    for (const name of task.outputs) {
-      const path = name === 'docs-site' ? `${name}/index.html` : name;
+    for (const path of task.outputs) {
       mkdirSync(dirname(join(artifacts, path)), { recursive: true });
       writeFileSync(join(artifacts, path), 'synthetic archive');
       const bytes = readFileSync(join(artifacts, path));

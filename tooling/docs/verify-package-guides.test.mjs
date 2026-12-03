@@ -45,34 +45,44 @@ test('requires a guide for every public package, excluding private fixtures', as
 
 test('accepts a guide with existing evidence and reports affected packages', async () => {
   await fixture(async (root, put) => {
-    await put(page, '---\ntitle: Sample\npackage: "@fluojs/sample"\n---\n');
     await put(evidenceFile, JSON.stringify(evidence));
     const result = await verifyPackageGuides(root, { changedFiles: ['packages/sample/src/index.ts'] });
     assert.deepEqual(result.issues, []);
-    assert.deepEqual(result.affected, [{ package: '@fluojs/sample', page, pageChanged: false }]);
+    assert.deepEqual(result.affected, [{ package: '@fluojs/sample', page }]);
   });
 });
 
 test('rejects duplicate guides, unknown package IDs and broken evidence paths', async () => {
   await fixture(async (root, put) => {
-    await put(page, '---\npackage: "@fluojs/sample"\n---\n');
-    await put('apps/docs/content/docs/duplicate.mdx', '---\npackage: "@fluojs/sample"\n---\n');
-    await put('apps/docs/content/docs/unknown.mdx', '---\npackage: "@fluojs/missing"\n---\n');
+    await put('packages/other/package.json', JSON.stringify({ name: '@fluojs/other' }));
     await put(evidenceFile, JSON.stringify({
-      '@fluojs/sample': { ...evidence['@fluojs/sample'], tests: ['missing.test.ts'] },
+      '@fluojs/sample': { ...evidence['@fluojs/sample'], tests: ['missing.test.ts', 'packages/sample/src'] },
+      '@fluojs/other': evidence['@fluojs/sample'],
+      '@fluojs/missing': evidence['@fluojs/sample'],
     }));
-    const codes = (await verifyPackageGuides(root)).issues.map((issue) => issue.code);
+    const { issues } = await verifyPackageGuides(root);
+    const codes = issues.map((issue) => issue.code);
     assert.ok(codes.includes('duplicate-guide'));
     assert.ok(codes.includes('unknown-package'));
-    assert.ok(codes.includes('missing-evidence-path'));
+    assert.deepEqual(issues.filter(issue => issue.code === 'missing-evidence-path').map(issue => issue.path),
+      ['missing.test.ts', 'packages/sample/src']);
+    assert.ok(codes.includes('evidence-page-mismatch'));
   });
 });
 
 test('never counts a page-only entry as execution evidence', async () => {
   await fixture(async (root, put) => {
-    await put(page, '---\npackage: "@fluojs/sample"\n---\n');
     await put(evidenceFile, JSON.stringify({ '@fluojs/sample': { page } }));
     const result = await verifyPackageGuides(root);
     assert.ok(result.issues.some((issue) => issue.code === 'incomplete-evidence'));
+  });
+});
+
+test('rejects two evidence owners for one package even when they agree', async () => {
+  await fixture(async (root, put) => {
+    await put(evidenceFile, JSON.stringify(evidence));
+    await put('tooling/docs/fixtures/package-guides/other/evidence.json', JSON.stringify(evidence));
+    assert.ok((await verifyPackageGuides(root)).issues.some(issue =>
+      issue.code === 'duplicate-evidence' && issue.package === '@fluojs/sample'));
   });
 });

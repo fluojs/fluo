@@ -401,4 +401,4 @@ By the end of this chapter, you don't need to memorize every API. It is enough t
 
 ## Next Chapter Preview
 
-For your first run, continue with [Create an app](../../apps/docs/content/docs/tutorial/create-app.mdx) in the current tutorial. The older [CLI chapter](./ch02-cli-setup.md) is supplementary reading about generated structure and tooling.
+For your first run, continue with [Create an app](https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/tutorial/create-app.mdx) in the current tutorial. The older [CLI chapter](./ch02-cli-setup.md) is supplementary reading about generated structure and tooling.

@@ -31,6 +31,7 @@ export interface ProductionInputDeclaration {
   readonly nonProduction: readonly NonProductionInput[];
 }
 export interface ProductionInputSnapshot {
+  readonly privateAppManifests: readonly string[];
   readonly declaration: ProductionInputDeclaration;
   readonly manifests: readonly {
     readonly packageJsonPath: string;

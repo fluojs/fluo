@@ -38,7 +38,9 @@ PR verification selects changed workspace owners and their transitive reverse
 dependents across all four dependency sections. Clean builds include prerequisite
 declarations and explicit native, starter, browser and packed-consumer companions.
 Prose-only changes run documentation and governance checks without runtime suites;
-Changesets remain release metadata and do not by themselves request a docs-site build.
+package-local Markdown also selects `pnpm verify:docs` without dropping applicable
+package checks. Changesets alone remain release metadata. The English-only website
+is built and tested separately in [fluo-docs](https://github.com/fluojs/fluo-docs).
 Unknown ownership, dependency graph or global verification changes run the full
 profile. Use `--full`, `CI_FORCE_FULL_VERIFY=1`, or the `ci:full-verify` PR label to
 request full verification; that choice is frozen in the plan. Extended verification
@@ -47,8 +49,8 @@ and artifact, and admits skipped workflow groups only when they were not selecte
 
 The test catalog reads the target checkout using the same include/exclude patterns
 as Vitest. Apps currently has no matching Vitest suite, so only its test command
-and capability are explicitly excluded with a `no-suite` reason. Docs-site, app
-typecheck and the remaining coverage of all 16 full tasks are retained; actual
+and capability are explicitly excluded with a `no-suite` reason. Root documentation
+governance and the remaining full-plan coverage are retained; actual
 apps tests are automatically included when added. A selected command with zero
 tests fails. Losing coverage by deleting the last test or renaming it outside
 its owner or test pattern is not a pre-existing absent suite: it is blocked by

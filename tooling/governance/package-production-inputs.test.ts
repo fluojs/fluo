@@ -340,4 +340,37 @@ describe('declared package production inputs', () => {
     delete fixture.data.manifests[path];
     expect(() => assertProductionInputsPreserved(previous, fixture.load())).toThrow(/removed command\/runtime definition/u);
   });
+
+  it('allows a retired private app only after its entire tracked directory is removed', () => {
+    const fixture = declaredFixture();
+    const path = 'apps/site/package.json';
+    const manifest = { name: 'site', private: true, scripts: { build: 'next build' } };
+    fixture.files.set(path, JSON.stringify(manifest));
+    fixture.files.set('apps/site/page.ts', 'export {};');
+    fixture.data.manifests[path] = productionManifestDigest(manifest);
+    const previous = fixture.load();
+    fixture.files.delete(path);
+    delete fixture.data.manifests[path];
+    expect(() => assertProductionInputsPreserved(previous, fixture.load())).toThrow(/removed command\/runtime definition/u);
+    fixture.files.delete('apps/site/page.ts');
+    expect(() => assertProductionInputsPreserved(previous, fixture.load())).not.toThrow();
+  });
+
+  it('does not infer private app retirement from a path or stale historical digest', () => {
+    const fixture = declaredFixture();
+    const path = 'apps/site/package.json';
+    const manifest = { name: 'site', private: true };
+    fixture.files.set(path, JSON.stringify(manifest));
+    fixture.data.manifests[path] = productionManifestDigest({ ...manifest, private: false });
+    fixture.save();
+    const stale = validatePackageProductionInputs({ ...fixture.source(), validation: 'historical' });
+    fixture.files.set(path, JSON.stringify({ ...manifest, private: false }));
+    const nonprivate = fixture.load();
+    fixture.files.delete(path);
+    delete fixture.data.manifests[path];
+    const current = fixture.load();
+    for (const previous of [stale, nonprivate]) {
+      expect(() => assertProductionInputsPreserved(previous, current)).toThrow(/removed command\/runtime definition/u);
+    }
+  });
 });

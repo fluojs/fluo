@@ -58,7 +58,7 @@ because the opposite call was made and overturned in a real review:
    (#3347); another correctly REMOVED a major changeset because the
    changed docs were root `docs/**` and never entered the tarball (#3395).
 2. **Classify the documentation surface**: package README (ships) ≠ root
-   `docs/**` (does not ship) ≠ `apps/docs` website (does not ship). A
+   `docs/**` (does not ship) ≠ the separate `fluo-docs` website (does not ship in npm packages). A
    version bump on a package whose tarball is byte-identical announces a
    change that does not exist.
 3. **Patch vs major for behavior corrections**: if the public type or

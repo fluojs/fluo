@@ -17,7 +17,7 @@
         { "executable": "node", "argv": ["tooling/testing/node-runtime-floor.mjs", "--bundle", "--dist", "--output", ".omo/verification/runtime-floor"], "cwd": "." },
         { "executable": "node", "argv": ["tooling/testing/node-runtime-floor.mjs", ".omo/verification/runtime-floor/runtime-floor-exercise.mjs", "--self-test"], "cwd": "." }
       ] },
-    { "id": "static", "runtime": "primary", "dependencies": ["build"], "capabilities": ["node-tests", "typecheck", "lint", "platform-governance", "changeset", "docs", "docs-package", "docs-release", "declaration-importers", "documentation-governance", "global-setup-contract", "manifest-lockfile", "package-dependency-closure", "source-copy-inventory", "isolated-benchmark", "react-app-benchmark"], "inputs": ["build.tar"], "outputs": ["docs-site"],
+    { "id": "static", "runtime": "primary", "dependencies": ["build"], "capabilities": ["node-tests", "typecheck", "lint", "platform-governance", "changeset", "docs", "declaration-importers", "documentation-governance", "global-setup-contract", "manifest-lockfile", "package-dependency-closure", "source-copy-inventory", "isolated-benchmark", "react-app-benchmark"], "inputs": ["build.tar"], "outputs": [],
       "commands": [
         { "executable": "pnpm", "argv": ["install", "--frozen-lockfile"], "cwd": "." },
         { "executable": "node", "argv": ["tooling/ci/prepare-react-typegen.mjs"], "cwd": "." },
@@ -27,8 +27,6 @@
         { "executable": "pnpm", "argv": ["verify:platform-consistency-governance"], "cwd": "." },
         { "executable": "node", "argv": ["tooling/release/verify-changeset-release-lane.mjs", "--lane=stable", "--base-ref={baseSha}"], "cwd": "." },
         { "executable": "pnpm", "argv": ["verify:docs"], "cwd": "." },
-        { "executable": "pnpm", "argv": ["docs:package"], "cwd": "." },
-        { "executable": "pnpm", "argv": ["docs:release-check", "--require-clean"], "cwd": "." },
         { "executable": "pnpm", "argv": ["--dir", "tooling/benchmarks/http-comparison", "--ignore-workspace", "install", "--frozen-lockfile"], "cwd": ".", "when": "isolated-benchmark" },
         { "executable": "pnpm", "argv": ["--dir", "tooling/benchmarks/http-comparison", "--ignore-workspace", "typecheck"], "cwd": ".", "when": "isolated-benchmark" },
         { "executable": "pnpm", "argv": ["--dir", "tooling/benchmarks/http-comparison", "--ignore-workspace", "test"], "cwd": ".", "when": "isolated-benchmark" },

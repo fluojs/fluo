@@ -93,7 +93,7 @@ describe('installed Changesets YAML consumers', () => {
   });
 
   it('getPackages: actual workspace -> discovered package set matches workspace owners', async () => {
-    const expected = ['apps', 'packages', 'tooling', 'examples'].flatMap((owner) =>
+    const expected = ['packages', 'tooling', 'examples'].flatMap((owner) =>
       readdirSync(join(root, owner)).flatMap((name) => {
         const path = join(root, owner, name, 'package.json');
         return existsSync(path) ? [JSON.parse(readFileSync(path, 'utf8')).name] : [];

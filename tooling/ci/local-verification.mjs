@@ -48,7 +48,7 @@ function isCleanDistChange(path) {
 
 function isDocsChange(path) {
   return path.startsWith('docs/') || path.startsWith('book/') || /(^|\/)README(?:\.ko)?\.md$/u.test(path)
-    || path.startsWith('tooling/governance/');
+    || /^packages\/[^/]+\/.+\.md$/u.test(path) || path.startsWith('tooling/governance/');
 }
 
 export function verificationModeForChanges(changedFiles, manifest = readVerificationManifest()) {
@@ -208,8 +208,8 @@ export function buildVerificationPlan({ changedFiles, identity, manifest = readV
     const appPaths = selection.packageDirectories.filter((path) => path.startsWith('apps/')).map((path) => `${path}/`);
     const toolingPaths = [...new Set([...selection.toolingPaths.filter((path) => !path.endsWith('.mjs')),
       ...selection.packageDirectories.filter((path) => path.startsWith('tooling/')).map((path) => `${path}/`)])].sort();
-    const docs = changedFiles.some((path) => isProsePath(path) && !path.startsWith('.changeset/'))
-      || selection.packageDirectories.includes('apps/docs');
+    const docs = companionIds.includes('documentation-governance')
+      || changedFiles.some((path) => isProsePath(path) && !path.startsWith('.changeset/'));
     const needsBuild = mode === 'scoped' && selection.buildDirectories.length > 0;
     if (needsBuild) selected.add('build');
     const buildCommands = [install, command('pnpm', ['-r', ...selection.buildFilters, '--if-present', 'run', 'build'])];
@@ -220,7 +220,7 @@ export function buildVerificationPlan({ changedFiles, identity, manifest = readV
     const staticTask = task('static');
     staticTask.dependencies = needsBuild ? ['build'] : [];
     staticTask.inputs = needsBuild ? ['build.tar'] : [];
-    staticTask.outputs = docs ? ['docs-site'] : [];
+    staticTask.outputs = [];
     staticTask.commands = [install];
     staticTask.capabilities = ['changeset', 'platform-governance'];
     const typecheckNames = selection.typecheckNames;
@@ -245,9 +245,8 @@ export function buildVerificationPlan({ changedFiles, identity, manifest = readV
     staticTask.commands.push(command('pnpm', ['verify:platform-consistency-governance']),
       command('node', ['tooling/release/verify-changeset-release-lane.mjs', '--lane=stable', `--base-ref=${identity.baseSha}`]));
     if (docs) {
-      staticTask.commands.push(...['verify:docs', 'docs:package'].map((name) => command('pnpm', [name])),
-        command('pnpm', ['docs:release-check', '--require-clean']));
-      staticTask.capabilities.push('docs', 'docs-package', 'docs-release', 'documentation-governance');
+      staticTask.commands.push(command('pnpm', ['verify:docs']));
+      staticTask.capabilities.push('docs', 'documentation-governance');
     }
     if (companionIds.includes('source-copy-inventory')) {
       staticTask.commands.push(command('node', ['--test', 'tooling/ci/prepared-build.test.mjs']));

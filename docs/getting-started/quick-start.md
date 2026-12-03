@@ -4,7 +4,7 @@
 
 ## Prerequisites
 
-This is the CLI setup command reference. For a guided first application, use the [FluoBlog tutorial](../../apps/docs/content/docs/tutorial/create-app.mdx).
+This is the CLI setup command reference. For a guided first application, use the [FluoBlog tutorial](https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/tutorial/create-app.mdx).
 
 - Node.js `>=24.0.0 <27` available on the host system.
 - `pnpm` available on the host system.

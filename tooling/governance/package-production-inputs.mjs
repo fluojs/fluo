@@ -10,6 +10,8 @@ const manifestKeys = ['name', 'private', 'scripts', 'type', 'files', 'main', 'mo
 const testModule = /\.test\.(?:mjs|cjs|js|jsx|ts|cts|mts|tsx)$/u;
 const fixtureModule = /\.test-fixture\.(?:mjs|cjs|js|jsx|ts|cts|mts|tsx)$/u;
 const hash = text => createHash('sha256').update(text).digest('hex');
+const isWorkspaceManifest = file => file === 'package.json' ||
+  /^(?:packages|apps|examples|tooling)\/[^/]+\/package\.json$/u.test(file);
 const fail = message => { throw new TypeError(`${productionInputsPath}: ${message}`); };
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const covers = (scope, path) => scope.endsWith('/') ? path.startsWith(scope) : path === scope;
@@ -71,8 +73,7 @@ export function validatePackageProductionInputs({ files, readText, readBytes = p
     }
     unique(values.map(rule => rule.path), 'input path');
   };
-  const manifestPaths = files.filter(file => file === 'package.json' ||
-    /^(?:packages|apps|examples|tooling)\/[^/]+\/package\.json$/u.test(file)).sort();
+  const manifestPaths = files.filter(isWorkspaceManifest).sort();
   if (Object.keys(declaration.manifests).sort().join('\0') !== manifestPaths.join('\0')) fail('workspace manifest inventory mismatch');
   const manifests = manifestPaths.map(packageJsonPath => {
     let manifest;
@@ -138,11 +139,20 @@ export function validatePackageProductionInputs({ files, readText, readBytes = p
     if (!declaration.producers.some(producer => producer.consumers.includes(name))) fail(`missing producer for ${name}`);
   }
   rules(declaration.nonProduction, 'testsOnly');
-  return { declaration, manifests: publicManifests.filter(item => publicNames.includes(item.manifest.name)), files };
+  const privateAppManifests = manifests.filter(({ packageJsonPath, manifest }) =>
+    packageJsonPath.startsWith('apps/') && manifest.private === true
+    && declaration.manifests[packageJsonPath] === productionManifestDigest(manifest)).map(item => item.packageJsonPath);
+  return { declaration, manifests: publicManifests.filter(item => publicNames.includes(item.manifest.name)), privateAppManifests, files };
 }
 
 export function assertProductionInputsPreserved(previous, current) {
-  if (Object.keys(previous.declaration.manifests).some(path => !Object.hasOwn(current.declaration.manifests, path))) fail('removed command/runtime definition');
+  for (const path of Object.keys(previous.declaration.manifests)) {
+    if (Object.hasOwn(current.declaration.manifests, path)) continue;
+    const directory = path.slice(0, -'package.json'.length);
+    if (!previous.privateAppManifests.includes(path) || current.files.some(file => file.startsWith(directory))) {
+      fail(`removed command/runtime definition ${path}`);
+    }
+  }
   const retained = (before, after, label) => {
     for (const input of before) {
       if (!after.some(next => covers(next.path, input.path) &&
@@ -192,11 +202,36 @@ export function consumerVisibleFromInputs(file, snapshot) {
 export function readPackageProductionInputs(root = repoRoot, ref = 'HEAD', validation = 'current') {
   const git = args => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   const records = git(['ls-tree', '-r', '-z', ref]).split('\0').filter(Boolean);
-  const modes = new Map(records.map(record => [record.slice(record.indexOf('\t') + 1), record.slice(0, 6)]));
-  const files = [...modes.keys()];
+  const entries = new Map(records.map(record => {
+    const tab = record.indexOf('\t');
+    const [mode, , oid] = record.slice(0, tab).split(' ');
+    return [record.slice(tab + 1), { mode, oid }];
+  }));
+  const files = [...entries.keys()];
+  const regular = entry => entry?.mode === '100644' || entry?.mode === '100755';
+  // Both snapshots need every workspace manifest. Read immutable blobs together
+  // rather than starting a separate Git process for each one, at each ref.
+  const ids = [...new Set(files.filter(isWorkspaceManifest).map(path => entries.get(path)).filter(regular).map(entry => entry.oid))];
+  const cached = new Map();
+  if (ids.length) {
+    const batch = execFileSync('git', ['cat-file', '--batch'], {
+      cwd: root, input: `${ids.join('\n')}\n`, maxBuffer: 64 * 1024 * 1024,
+    });
+    let start = 0;
+    for (const oid of ids) {
+      const end = batch.indexOf(10, start);
+      const [id, type, size] = batch.toString('ascii', start, end).split(' ');
+      if (end < 0 || id !== oid || type !== 'blob' || !/^\d+$/u.test(size)) fail(`invalid Git blob ${oid}`);
+      const next = end + 1 + Number(size);
+      if (batch[next] !== 10) fail(`incomplete Git blob ${oid}`);
+      cached.set(oid, batch.subarray(end + 1, next));
+      start = next + 1;
+    }
+  }
   const readBytes = path => {
-    if (!['100644', '100755'].includes(modes.get(path))) fail(`missing or unsupported Git file ${ref}:${path}`);
-    return execFileSync('git', ['show', `${ref}:${path}`], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+    const entry = entries.get(path);
+    if (!regular(entry)) fail(`missing or unsupported Git file ${ref}:${path}`);
+    return cached.get(entry.oid) ?? execFileSync('git', ['cat-file', 'blob', entry.oid], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
   };
   return validatePackageProductionInputs({ files, readText: path => readBytes(path).toString('utf8'), readBytes, validation });
 }

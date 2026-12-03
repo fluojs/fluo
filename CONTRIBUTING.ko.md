@@ -36,8 +36,10 @@ CI 실행 코드·설정, manifest, lockfile을 포함한 모든 승인된 변�
 PR 검증은 네 가지 dependency section에서 변경 workspace owner와 전이 reverse
 dependents를 선택합니다. Clean build에는 선행 타입 선언과 명시적인 native, starter,
 browser, packed consumer companion이 포함됩니다. 일반 문서만 바뀌면 runtime suite
-없이 문서·governance 검증을 실행합니다. Changeset은 release metadata이며 그 자체로
-docs-site build를 요구하지 않습니다. Owner가 불명확하거나 dependency graph 또는
+없이 문서·governance 검증을 실행합니다. 패키지 내부 Markdown 변경도 해당 패키지 검증을
+유지하면서 `pnpm verify:docs`를 선택합니다. Changeset만 바뀌면 release metadata로 처리합니다.
+영문 전용 웹사이트는 [fluo-docs](https://github.com/fluojs/fluo-docs)에서 별도로 빌드하고 검증합니다.
+Owner가 불명확하거나 dependency graph 또는
 공통 검증 설정이 바뀌면 full profile을 실행합니다. `--full`, `CI_FORCE_FULL_VERIFY=1`,
 `ci:full-verify` PR label로 전체 검증을 요청할 수 있으며 선택은 plan에 고정됩니다.
 Extended 검증은 항상 전체 suite를 실행합니다. `Verify` 집계는 선택된 모든 결과와
@@ -45,8 +47,8 @@ artifact를 요구하며, 선택되지 않은 workflow group에 대해서만 ski
 
 Test catalog는 검증 대상 checkout에서 Vitest와 공유하는 include/exclude로 읽습니다.
 현재 apps에는 일치하는 Vitest suite가 없으므로 apps test command와 capability만
-`no-suite` 사유로 명시적으로 제외합니다. Docs-site, app typecheck와 나머지 full
-16 task의 검증은 유지하며, 실제 apps 테스트가 생기면 자동으로 포함합니다.
+`no-suite` 사유로 명시적으로 제외합니다. 루트 문서 governance와 나머지 full plan 검증은
+유지하며, 실제 apps 테스트가 생기면 자동으로 포함합니다.
 선택된 command의 테스트가 0개이면 실패합니다. 마지막 테스트 삭제나 owner 밖 또는
 test pattern 밖으로의 rename으로 coverage가 사라진 경우는 원래 없는 suite가 아니며
 `coverage-loss` 거부 또는 실제 runner의 zero-match 실패로 차단합니다.
