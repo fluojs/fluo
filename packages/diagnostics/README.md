@@ -1,6 +1,6 @@
 # @fluojs/diagnostics
 
-<p><strong><kbd>English</kbd></strong> <a href="./README.ko.md"><kbd>한국어</kbd></a></p>
+<p><strong><kbd>English</kbd></strong> <a href="https://github.com/fluojs/fluo/blob/main/packages/diagnostics/README.ko.md"><kbd>한국어</kbd></a></p>
 
 Portable contracts for reading shared diagnostic data without installing runtime implementation or Studio UI. The public root and every public subpath perform no host builtin import, environment lookup, metadata installation, I/O, timer registration or resource creation on import. The package declares no package-wide `engines.node`.
 
@@ -24,7 +24,7 @@ Type-only applications may use a development dependency. Deployed code executing
 
 Diagnostics owns shared declarations and wire discrimination/validation. Runtime owns actual snapshot/timing production, bootstrap, PlatformShell start/stop, probes and resource management. Studio owns public reader facades, filters, Mermaid and the viewer. CLI owns inspect bootstrap/close, artifact writing and sidecar transport. Prometheus, counter/histogram backends and general logging execution are excluded.
 
-Each feature continues to own its lifecycle union, health/readiness decisions, critical/reason/code, dependency metadata and details. `PlatformStatusSnapshot<TDetails>` retains narrow details types, including Notifications' concrete members and readonly dependencies. Resource ownership flags describe actual connect/disconnect responsibility; diagnostic severity is not health/readiness or traffic admission. Follow the [Health and Readiness Contract](../../docs/contracts/health-and-readiness.md).
+Each feature continues to own its lifecycle union, health/readiness decisions, critical/reason/code, dependency metadata and details. `PlatformStatusSnapshot<TDetails>` retains narrow details types, including Notifications' concrete members and readonly dependencies. Resource ownership flags describe actual connect/disconnect responsibility; diagnostic severity is not health/readiness or traffic admission. Follow the [Health and Readiness Contract](https://github.com/fluojs/fluo/blob/main/docs/contracts/health-and-readiness.md).
 
 ## Usage
 
@@ -57,11 +57,6 @@ Existing loose static acceptance is not replaced with a stricter schema. This pa
 
 ## Compatibility and evidence
 
-Existing runtime root/devtools, core/internal, Studio root and feature status imports remain available, referring to the shared declarations. The removed `@fluojs/studio/contracts` is not restored. See the [optional import migration](../../docs/getting-started/migrate-diagnostics.md). Studio's Node `>=24.0.0 <27` and CLI's Node `>=24.11.0 <27` policies remain unchanged.
+Existing runtime root/devtools, core/internal, Studio root and feature status imports remain available, referring to the shared declarations. The removed `@fluojs/studio/contracts` is not restored. See the [optional import migration](https://github.com/fluojs/fluo/blob/main/docs/getting-started/migrate-diagnostics.md). Studio's Node `>=24.0.0 <27` and CLI's Node `>=24.11.0 <27` policies remain unchanged.
 
-Execution evidence: `src/contracts.test.ts`, `src/portable-boundary.test.ts`, `../runtime/src/diagnostics-conformance.test.ts`, `../studio/src/contracts.test.ts`, `../cli/src/cli.test.ts` and feature `src/status.test.ts` suites. Isolated consumer tests install built dist and verify public imports and declarations with diagnostics alone.
-
-```bash
-pnpm --filter @fluojs/diagnostics build
-pnpm exec vitest run packages/diagnostics/src packages/runtime/src/diagnostics-conformance.test.ts packages/studio/src/contracts.test.ts --maxWorkers=1
-```
+See [verification evidence and commands](https://github.com/fluojs/fluo/blob/main/packages/diagnostics/docs/verification.md) for detailed execution evidence.
