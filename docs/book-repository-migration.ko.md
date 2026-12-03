@@ -45,4 +45,23 @@ Node 24.21.0, pnpm 10.4.1에서 `pnpm book:check:ko && pnpm book:check`로 72장
 
 12월 3일 fix-back에서는 migration receipt 두 파일을 수정한 상태의 root HEAD `fe8796b44a5dcaab3673ea4fb0bc1d9b38e656fb`를 merge-base `984140aec8e1cab4d6c84da27bc2c8fa75a33d51`과 비교했습니다. 작성한 `book/` 변경은 없었으며 299개 경로 모두 존재했습니다. V5–V8, V9b 및 V10은 종료 코드 0이었지만 V9a(`FLUO_CLI_SANDBOX_PROFILE=smoke pnpm verify:release-readiness`)는 package Vitest suite에서 종료 코드 1이었습니다(4건 실패, 8,828건 통과). Smoke 또는 전체 release-readiness 성공이 아닙니다. 비공개 백업 재검증(V3)과 원래 동시 실행 Node suite(V11)는 lead가 확인할 항목이며, 최종 commit root head에는 별도 근거가 필요합니다. 로컬 browser 검사(V9c)는 실행하지 않았으며 planner가 선택한 원격 검사는 실제 결과 확인이 필요합니다.
 
-실패한 실행의 inherited PATH에는 실행 가능한 `npm`이 없었습니다. 개별 assertion 메시지는 보존되지 않았으므로 이는 확인된 환경 차이이지 네 실패의 원인이 확정됐다는 뜻은 아닙니다. 통합 head는 고정 toolchain과 실행 가능한 npm으로 집중 검사를 새로 실행하고, 원래 동시 실행 Node suite 및 exact-head 리뷰를 거쳐야 합니다.
+실패한 실행의 inherited PATH에는 실행 가능한 `npm`이 없었습니다. 개별 assertion 메시지는 보존되지 않았으므로 이는 확인된 환경 차이이지 네 실패의 원인이 확정됐다는 뜻은 아닙니다.
+
+이후 검증된 통합 head는 `660f83cfbfb298e66c0d1a6e16b3f8c96df36386`, 실제 merge-base는 `8071311a76571728cc334b8918b21d4598bbc031`입니다. 해당 head에서 집중 검사 command receipt 13개 모두 종료 코드 0이었습니다.
+
+| 검사 | 명령 및 결과 |
+| --- | --- |
+| 준비 | `pnpm install --frozen-lockfile`, `pnpm build && pnpm prepare:react-typegen` 통과. |
+| V1 | Git merge-base, 작성 Book diff 및 보존 경로 검사: 작성 변경 0건, 299개 경로. |
+| V2–V4 | 대상 Git tree/remote main 검사, 비공개 백업 blob 대조(299개 일치, lead 소유), 대상 frozen install, `book:check:ko`, `book:check`, `test`, `verify` 통과. |
+| V5 | `pnpm book:check:ko && pnpm book:check` 통과. |
+| V6 | `pnpm exec vitest run --project tooling tooling/docs/verify-book-series.test.ts tooling/governance tooling/ci/detect-pr-verification-scope.test.ts --maxWorkers=1`: 104개 파일, 3,483건 통과. |
+| V7 | `pnpm verify:platform-consistency-governance && node tooling/governance/package-production-inputs.mjs` 통과. |
+| V8 | `pnpm verify:docs` 통과(knowledge, coverage 및 Book 검사이며 이전 root 웹사이트 빌드는 아님). |
+| V9a | `FLUO_CLI_SANDBOX_PROFILE=smoke pnpm verify:release-readiness` 통과: package 664개 파일/8,832건, apps 16개 파일/108건, tooling 193개 파일/4,203건 및 HTTP, WebSocket HMR, build, typecheck, test, generator를 포함한 CLI sandbox smoke. |
+| V9b | `node tooling/release/verify-changeset-release-lane.mjs --lane=stable --base-ref=origin/main` 통과. |
+| V10 | `node --test tooling/ci/verification-plan.test.mjs`: 65건 통과. |
+
+V9a는 Darwin arm64에서 Node 24.21.0, pnpm 10.4.1 및 실행 가능한 npm 11.19.0으로 실행했으며, inherited subprocess PATH 앞에 고정 pnpm bin과 공식 Node bin을 추가했습니다. `CI`와 `NODE_OPTIONS`는 설정되지 않았습니다. Root catalog는 위 apps 테스트를 선택했으며 웹사이트 suite는 선택하지 않았습니다. 독립 웹사이트 검증은 별도로 기록했습니다. Lead 소유의 원래 `pnpm test:node`(V11)도 기본 파일 간 동시 실행으로 통합 head에서 통과했습니다: 총 1,866건, 1,865건 통과, 1건 skip, 실패 0건.
+
+이는 과거 exact-head 결과이며 이를 기록하는 문서 전용 commit 자체의 검증은 아닙니다. 새 head에는 별도로 첨부한 최신 lane 근거 및 exact-head 리뷰가 필요합니다. V9a는 smoke 전용입니다. V9c Chrome interaction/browser HMR 및 full-only `test:browser`는 maintainer 지시에 따라 로컬에서 보류하며, planner가 선택한 PR browser 검사는 실제 결과가 필요하고 canonical release workflow의 전체 `pnpm verify:release-readiness --skip-build` 의무는 유지됩니다. 전체 `pnpm verify:local` 및 새 root PR CI의 성공은 주장하지 않습니다.

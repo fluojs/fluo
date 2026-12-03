@@ -45,4 +45,23 @@ That successful receipt applies only to the recorded root head, not to the commi
 
 During the December 3 fix-back, root HEAD `fe8796b44a5dcaab3673ea4fb0bc1d9b38e656fb` with the two migration receipt edits was checked against merge-base `984140aec8e1cab4d6c84da27bc2c8fa75a33d51`: zero authored `book/` changes and all 299 paths present. V5–V8, V9b and V10 exited 0; V9a (`FLUO_CLI_SANDBOX_PROFILE=smoke pnpm verify:release-readiness`) exited 1 in the package Vitest suite (4 failed, 8,828 passed). This is not a successful smoke or full release-readiness run. Private backup revalidation (V3) and the original concurrent Node suite (V11) remain lead-owned checks; the final committed root head requires separate evidence. Local browser checks (V9c) are not run; planner-selected remote checks require their actual results.
 
-The failed run lacked an executable `npm` in its inherited PATH; individual assertion messages were not retained, so this is an observed environment difference rather than a proven cause of all four failures. The integrated head requires fresh focused checks with the pinned toolchain and an executable npm, followed by the original concurrent Node suite and exact-head review.
+The failed run lacked an executable `npm` in its inherited PATH; individual assertion messages were not retained, so this is an observed environment difference rather than a proven cause of all four failures.
+
+The subsequently verified integration head was `660f83cfbfb298e66c0d1a6e16b3f8c96df36386`, with actual merge-base `8071311a76571728cc334b8918b21d4598bbc031`. All 13 focused command receipts exited 0 on that head:
+
+| Check | Command and result |
+| --- | --- |
+| Preparation | `pnpm install --frozen-lockfile` and `pnpm build && pnpm prepare:react-typegen` passed. |
+| V1 | Git merge-base, authored Book diff and preserved path checks: zero authored Book changes, 299 paths. |
+| V2–V4 | Destination Git tree/remote-main checks, private backup blob comparison (299 matches, lead-owned), and destination frozen install, `book:check:ko`, `book:check`, `test`, `verify` passed. |
+| V5 | `pnpm book:check:ko && pnpm book:check` passed. |
+| V6 | `pnpm exec vitest run --project tooling tooling/docs/verify-book-series.test.ts tooling/governance tooling/ci/detect-pr-verification-scope.test.ts --maxWorkers=1`: 104 files, 3,483 tests passed. |
+| V7 | `pnpm verify:platform-consistency-governance && node tooling/governance/package-production-inputs.mjs` passed. |
+| V8 | `pnpm verify:docs` passed (knowledge, coverage and Book checks, not the former root website build). |
+| V9a | `FLUO_CLI_SANDBOX_PROFILE=smoke pnpm verify:release-readiness` passed: packages 664 files/8,832 tests, apps 16 files/108 tests, tooling 193 files/4,203 tests, and CLI sandbox smoke including HTTP, WebSocket HMR, build, typecheck, tests and generators. |
+| V9b | `node tooling/release/verify-changeset-release-lane.mjs --lane=stable --base-ref=origin/main` passed. |
+| V10 | `node --test tooling/ci/verification-plan.test.mjs`: 65 tests passed. |
+
+V9a ran on Darwin arm64 with Node 24.21.0, pnpm 10.4.1 and executable npm 11.19.0, with the pinned pnpm bin and official Node bin prepended to the inherited subprocess PATH; `CI` and `NODE_OPTIONS` were unset. The root catalog selected the apps tests above, not a website suite; independent website verification is recorded separately. The lead-owned original `pnpm test:node` (V11), using default inter-file concurrency, also passed on the integration head: 1,866 total, 1,865 passed, one skipped, zero failed.
+
+These are historical exact-head results, not self-verification of the documentation-only commit recording them. That new head requires separately attached fresh lane evidence and exact-head review. V9a is smoke only: V9c Chrome interaction/browser HMR and full-only `test:browser` remain deferred locally by maintainer direction; planner-selected PR browser checks require actual results, and the canonical release workflow still requires full `pnpm verify:release-readiness --skip-build`. Neither full `pnpm verify:local` nor fresh root PR CI is claimed.
