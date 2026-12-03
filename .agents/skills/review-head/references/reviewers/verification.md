@@ -186,6 +186,12 @@ limits the pair to shared-runner assertions and `frozen_install` points to the
 independent accepted current-head focused receipt. Neither proves a graph
 comparison; require separate per-head install/resolution evidence for that
 claim. Do not rerun these checks as a reviewer.
+For `common.fix_back_test_assumption_vitest`, match the original committed
+test-body ENOENT/scandir and exact missing directory to the observed blocker.
+Inspect both actual test bindings, same-selection pass, capture/replay,
+frozen install and passing full-file focused receipt. Confirm the corrected
+test retains independent expectations and neighboring negative checks.
+This evidence does not prove projected RED or an installed-graph comparison.
 For a Changeset-only fix-back, inspect the identical
 `common.fix_back_release_metadata` as Git evidence, not a PASS or waiver.
 Required focused evidence, the readable index, and CI and release checks

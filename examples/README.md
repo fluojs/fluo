@@ -2,7 +2,7 @@
 
 <p><strong><kbd>English</kbd></strong> <a href="./README.ko.md"><kbd>한국어</kbd></a></p>
 
-Choose an official repository example to run or test the capability you need. To create a new application, use the [root quick start](../README.md#quick-start). Start with the [three-volume Book](https://github.com/fluojs/fluo-books/blob/main/book/README.md) for the complete product and pattern learning path. The [short FluoBlog exercise](../apps/docs/content/docs/tutorial/index.mdx) and its [complete checkpoints](./fluo-blog/README.md) are companions for the initial HTTP/DI path. Other examples are independent capability references, not later chapters of that project. If you are an AI tool or need contract references, start from `../docs/CONTEXT.md`.
+Choose an official repository example to run or test the capability you need. To create a new application, use the [root quick start](../README.md#quick-start). Start with the [three-volume Book](https://github.com/fluojs/fluo-books/blob/main/book/README.md) for the complete product and pattern learning path. The [short FluoBlog exercise](https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/tutorial/index.mdx) and its [complete checkpoints](./fluo-blog/README.md) are companions for the initial HTTP/DI path. Other examples are independent capability references, not later chapters of that project. If you are an AI tool or need contract references, start from `../docs/CONTEXT.md`.
 
 These examples cover the HTTP side of the published `fluo new` v2 matrix through shared public framework APIs, not identical scaffolds or bootstrap policies. They are `repository-example` workspaces; generated applications use registry dependencies and their own CLI lifecycle scripts. The other first-class starter contracts are the runnable application starter variants for Express, raw Node.js HTTP, Bun, and Cloudflare Workers; the runnable microservice starter paths (TCP by default, plus Redis Streams, NATS, Kafka, RabbitMQ, MQTT, and gRPC); and the mixed single-package path (Fastify HTTP app + attached TCP microservice).
 
@@ -43,7 +43,7 @@ To try an app in a browser or with `curl`, follow the build/start commands and e
 
 ## recommended reading order
 
-Follow the [Book](https://github.com/fluojs/fluo-books/blob/main/book/README.md) for the complete learning path, or use the [FluoBlog exercise](../apps/docs/content/docs/tutorial/index.mdx) to check the initial HTTP behavior quickly. Choose the standalone examples below by the capability you need:
+Follow the [Book](https://github.com/fluojs/fluo-books/blob/main/book/README.md) for the complete learning path, or use the [FluoBlog exercise](https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/tutorial/index.mdx) to check the initial HTTP behavior quickly. Choose the standalone examples below by the capability you need:
 
 1. `./minimal/README.md` — smallest bootstrap and request path
 2. `./realworld-api/README.md` — first real domain module and DTO boundary

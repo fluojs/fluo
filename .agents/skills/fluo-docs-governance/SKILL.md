@@ -9,7 +9,7 @@ compatibility: omo
 Maintain parity across root READMEs, `docs/`, example READMEs, and package
 READMEs. Author the Book in `fluojs/fluo-books`, not this repository's
 preserved `book/` tree.
-The official website under `apps/docs/content/docs/` is English-only.
+The official website in [fluo-docs](https://github.com/fluojs/fluo-docs) is English-only.
 Do not add localized website files or locale selection. Old `/en/docs` and
 `/ko/docs` URLs redirect to the canonical `/docs` pages.
 This website exception does not change repository or Book translation rules.
@@ -46,7 +46,7 @@ locale incompleteness is allowed only during authoring; every mergeable incremen
 contains the finalized Korean set and its English companions and passes existing
 bilingual checks. Do not mix untranslated drafts into those increments.
 
-`apps/docs/content/docs/tutorial/` and `examples/fluo-blog/` provide a short,
+[The website tutorial](https://github.com/fluojs/fluo-docs/tree/main/apps/docs/content/docs/tutorial) and `examples/fluo-blog/` provide a short,
 executable HTTP/DI companion, not complete applications for all Book chapters.
 Legacy beginner/intermediate/advanced chapter URLs retain their contract evidence.
 Preserve existing headings/anchors, links, machine sentinels, and checker consumers
@@ -54,7 +54,7 @@ until their owners, triggers, assertions, and negative regressions migrate toget
 without weaker detection. Authority guidance alone does not establish complete
 package/chapter migration.
 
-`docs:sync-check` rejects localized website files, not semantic translation
+In `fluo-docs`, `pnpm verify` rejects localized website files, not semantic translation
 differences. Review repository EN/KO instructions together and exercise
 the affected tutorial checkpoints, including intermediate states.
 

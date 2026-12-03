@@ -11,7 +11,6 @@ import {
   DiagnosticCategory,
   flattenDiagnosticMessageText,
   getDecorators,
-  getPreEmitDiagnostics,
   isCallExpression,
   isClassDeclaration,
   isConstructorDeclaration,
@@ -113,7 +112,17 @@ function readmeSnippetDiagnostics(
       : createSourceFile(fileName, source, languageVersion, true, ScriptKind.TS);
   };
 
-  return getPreEmitDiagnostics(createProgram([sourcePath], options, host))
+  const program = createProgram([sourcePath], options, host);
+  // Resolve against real package types, but only type-check the README fixture files.
+  const diagnostics = [
+    ...program.getOptionsDiagnostics(),
+    ...program.getGlobalDiagnostics(),
+    ...program.getSourceFiles().filter((file) => virtualFiles.has(file.fileName)).flatMap((file) => [
+      ...program.getSyntacticDiagnostics(file),
+      ...program.getSemanticDiagnostics(file),
+    ]),
+  ];
+  return diagnostics
     .filter((diagnostic) => diagnostic.category === DiagnosticCategory.Error
       && (diagnostic.file === undefined || virtualFiles.has(diagnostic.file.fileName)))
     .map((diagnostic) => {

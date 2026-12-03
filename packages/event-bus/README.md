@@ -140,7 +140,7 @@ async function requireReactions(eventBus: EventBusService, event: object): Promi
 }
 ```
 
-Even this policy cannot prove that a missing required handler was configured. Verify required local handler registration in application tests, and design a separate acknowledgement contract if remote processing completion is required. The [two consumer examples in the messaging guide](../../apps/docs/content/docs/guides/messaging-workflows.mdx) contrast legacy best-effort `publish` for last-used bookkeeping after successful authentication, carrying only a token record ID, with explicit checks for result-required reactions.
+Even this policy cannot prove that a missing required handler was configured. Verify required local handler registration in application tests, and design a separate acknowledgement contract if remote processing completion is required. The [two consumer examples in the messaging guide](https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/guides/messaging-workflows.mdx) contrast legacy best-effort `publish` for last-used bookkeeping after successful authentication, carrying only a token record ID, with explicit checks for result-required reactions.
 
 Handler/transport failure logs reported by `publish` retain the existing safe target/status messages but do not pass the raw handler/outbound transport error argument to the logger. This matches the result contract that excludes raw errors and handler return values. Logs written directly by application handlers or adapters remain the application's responsibility; this is not a global sanitization policy for inbound delivery logs.
 

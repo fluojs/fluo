@@ -53,7 +53,7 @@ test('catalog: absent apps suite -> explicit exclusion without losing full or do
     assert.equal(plan.capabilityTasks.apps, undefined);
     assert.equal(plan.notApplicableCapabilities.apps, 'no-suite: apps has no matching test files in target checkout');
     assert.ok(plan.notApplicableCommands.some(({ command, reason }) => command.argv.includes('apps') && reason.startsWith('no-suite:')));
-    assert.ok(plan.tasks.find(({ id }) => id === 'static').outputs.includes('docs-site'));
+    assert.deepEqual(plan.tasks.find(({ id }) => id === 'static').outputs, []);
     assert.ok(plan.capabilityTasks.typecheck);
     if (options.forceFull || options.profile === 'extended') {
       assert.equal(plan.tasks.length, options.profile === 'extended' ? 17 : 25);
@@ -300,6 +300,24 @@ test('buildVerificationPlan: prose docs -> no build or runtime prerequisites', (
   assert.deepEqual(plan.tasks[0].dependencies, []);
   assert.deepEqual(plan.tasks[0].inputs, []);
   assert.ok(plan.tasks[0].commands.some(({ argv }) => argv.includes('verify:docs')));
+});
+
+test('buildVerificationPlan: a single package Markdown guide selects documentation governance', () => {
+  const plan = buildVerificationPlan({ changedFiles: ['packages/graphql/field-resolver-rfc.md'], identity });
+
+  assert.deepEqual(plan.capabilityTasks['documentation-governance'], ['static']);
+  assert.ok(plan.selection.packageNames.includes('@fluojs/graphql'));
+  assert.ok(plan.tasks.find(({ id }) => id === 'static').commands.some(({ executable, argv }) =>
+    executable === 'pnpm' && argv.join(' ') === 'verify:docs'));
+});
+
+test('buildVerificationPlan: adding package Markdown preserves a source change’s runtime and companion selection', () => {
+  const source = 'packages/graphql/src/index.ts';
+  const original = buildVerificationPlan({ changedFiles: [source], identity });
+  const mixed = buildVerificationPlan({ changedFiles: [source, 'packages/graphql/field-resolver-rfc.md'], identity });
+  assert.deepEqual(mixed.selection, original.selection);
+  assert.deepEqual(mixed.tasks.filter(({ id }) => id !== 'static'), original.tasks.filter(({ id }) => id !== 'static'));
+  assert.deepEqual(mixed.capabilityTasks['documentation-governance'], ['static']);
 });
 
 test('buildVerificationPlan: explicit full and extended -> exact expanded task inventories', () => {
@@ -683,13 +701,13 @@ for (const path of ['packages/email/src/index.ts', 'docs/reference/node-support.
       assert.deepEqual(plan.selection.buildDirectories, []);
       assert.deepEqual(plan.tasks.map(({ id, dependencies, inputs, outputs }) =>
         ({ id, dependencies, inputs, outputs })), [
-        { id: 'static', dependencies: [], inputs: [], outputs: ['docs-site'] },
+        { id: 'static', dependencies: [], inputs: [], outputs: [] },
       ]);
       assert.deepEqual(plan.tasks[0].commands.map(({ executable, argv }) => [executable, ...argv]), [
         ['pnpm', 'install', '--frozen-lockfile'],
         ['pnpm', 'verify:platform-consistency-governance'],
         ['node', 'tooling/release/verify-changeset-release-lane.mjs', '--lane=stable', `--base-ref=${identity.baseSha}`],
-        ['pnpm', 'verify:docs'], ['pnpm', 'docs:package'], ['pnpm', 'docs:release-check', '--require-clean'],
+        ['pnpm', 'verify:docs'],
       ]);
     } else {
       assert.deepEqual(plan.selection.packageDirectories, ['packages/email']);
@@ -753,12 +771,12 @@ test('scoped product selection owns browser capture exactly once with retained r
     if (file.startsWith('docs/')) {
       assert.deepEqual(plan.tasks.map(({ id }) => id), ['static']);
       assert.deepEqual(plan.tasks[0].capabilities,
-        ['changeset', 'platform-governance', 'docs', 'docs-package', 'docs-release', 'documentation-governance']);
+        ['changeset', 'platform-governance', 'docs', 'documentation-governance']);
       assert.deepEqual(plan.tasks[0].commands.map(({ argv }) => argv.join(' ')), [
         'install --frozen-lockfile',
         'verify:platform-consistency-governance',
         `tooling/release/verify-changeset-release-lane.mjs --lane=stable --base-ref=${identity.baseSha}`,
-        'verify:docs', 'docs:package', 'docs:release-check --require-clean',
+        'verify:docs',
       ]);
     }
     if (selectsProduct) {

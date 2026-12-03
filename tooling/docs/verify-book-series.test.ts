@@ -188,19 +188,18 @@ describe('book series verification', () => {
     expect(result.issues.some((issue) => issue.code === 'manifest-shape')).toBe(true);
   });
 
-  it('resolves legacy locale website references to the English website owner', () => {
-    // Given: legacy website URLs redirect, unlike relative repository file paths.
+  it('requires external source links rather than treating website routes as repository paths', () => {
     const root = fixture();
-    put(root, 'apps/docs/content/docs/tutorial/index.mdx', '# Tutorial\n');
+    const routes = ['/ko/docs/tutorial/index', '/en/docs/tutorial/index', '/docs/tutorial/index'];
     put(root, 'book/01-volume/README.ko.md', [
-      '[Legacy Korean URL](/ko/docs/tutorial/index)',
-      '[Legacy English URL](/en/docs/tutorial/index)',
-      '[Canonical URL](/docs/tutorial/index)',
+      ...routes.map(route => `[Website route](${route})`),
+      '[Tutorial source](https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/tutorial/index.mdx)',
       '',
     ].join('\n'));
 
-    // When / Then: every legacy locale reference resolves to the English owner.
-    expect(verifyBookSeries(root, { locale: 'ko' }).issues).toEqual([]);
+    expect(verifyBookSeries(root, { locale: 'ko' }).issues).toEqual(routes.map(target => ({
+      code: 'broken-link', path: 'book/01-volume/README.ko.md', target,
+    })));
   });
 
   it('rejects a deleted relative Korean source even when an English source exists', () => {

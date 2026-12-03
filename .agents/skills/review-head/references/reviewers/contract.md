@@ -58,7 +58,7 @@ because the opposite call was made and overturned in a real review:
    (#3347); another correctly REMOVED a major changeset because the
    changed docs were root `docs/**` and never entered the tarball (#3395).
 2. **Classify the documentation surface**: package README (ships) ≠ root
-   `docs/**` (does not ship) ≠ `apps/docs` website (does not ship). A
+   `docs/**` (does not ship) ≠ the separate `fluo-docs` website (does not ship in npm packages). A
    version bump on a package whose tarball is byte-identical announces a
    change that does not exist.
 3. **Patch vs major for behavior corrections**: if the public type or
@@ -178,6 +178,12 @@ Vitest, use `common.fix_back_existing_vitest` to match each selected RED/GREEN
 pair to the original blocker and accepted contract; the lead owns replay.
 Do not use the shared-runner scope or the corrected-head frozen-install
 receipt to satisfy a claim about a change in installed dependency graphs.
+For `common.fix_back_test_assumption_vitest`, review the one-file correction
+and the original missing-directory body failure against the accepted scope.
+Verify the directory is no longer a required owner, the independent expected
+outcome and negative checks remain required, and no other blocker is waived.
+Inspect the replay, frozen install and full-file focused receipt; this is
+test-assumption evidence, not product or projected RED proof.
 For a Changeset-only
 fix-back, inspect the identical `common.fix_back_release_metadata` against
 the authored diff: the prior bilingual README owner and committed stable

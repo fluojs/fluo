@@ -373,9 +373,6 @@ function insideTask(plan, task, output, artifacts) {
       files: Object.fromEntries(archiveNames.map((name) => [name, hashFile(join(artifacts, name))])) };
     writeFileSync(join(artifacts, 'build.json'), `${JSON.stringify(metadata)}\n`);
   }
-  if (!failure && task.outputs.includes('docs-site')) {
-    cpSync(join(root, '.artifacts/docs-site'), join(artifacts, 'docs-site'), { recursive: true });
-  }
   if (!failure) {
     for (const name of task.outputs) {
       const path = join(artifacts, name);

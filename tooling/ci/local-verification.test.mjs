@@ -39,7 +39,7 @@ function receiptFor(plan, receiptIdentity = plan.identity) {
     imageId: `sha256:${'1'.repeat(64)}`, headSha: plan.source.headSha, treeSha: plan.source.treeSha,
     planDigest, environment: testEnvironment(plan.environment.lock),
     logs: task.commands.map((_, index) => ({ commandIndex: index, path: `${task.id}-${index}.log`, digest: digest('log') })),
-    artifacts: task.outputs.map((name) => ({ path: name === 'docs-site' ? `${name}/index.html` : name, digest: digest('archive') })),
+    artifacts: task.outputs.map((path) => ({ path, digest: digest('archive') })),
     commands: task.commands.map((command) => ({ command, exitCode: 0, signal: null, spawnError: null,
       identityBefore: { headSha: plan.source.headSha, treeSha: plan.source.treeSha, statusDigest: digest('') },
       identityAfter: { headSha: plan.source.headSha, treeSha: plan.source.treeSha, statusDigest: digest('') } })),
@@ -262,11 +262,11 @@ test('the extended profile executes full secondary verification exactly once per
 });
 
 test('scoped static lint tolerates changed directories that biome.json does not include', () => {
-  const plan = buildVerificationPlan({ changedFiles: ['apps/docs/content/docs/packages/serialization.mdx'], identity });
+  const plan = buildVerificationPlan({ changedFiles: ['examples/minimal/src/main.ts'], identity });
   const lint = plan.tasks.find((task) => task.id === 'static')?.commands.find(({ argv }) =>
     argv[0] === 'exec' && argv[1] === 'biome' && argv[2] === 'lint');
   assert.ok(lint, 'static task lints the scoped directory');
-  assert.deepEqual(lint.argv, ['exec', 'biome', 'lint', '--no-errors-on-unmatched', 'apps/docs']);
+  assert.deepEqual(lint.argv, ['exec', 'biome', 'lint', '--no-errors-on-unmatched', 'examples/minimal']);
 });
 
 test('receipt: required typegen preparation omitted or failed -> cannot certify the canonical plan', () => {

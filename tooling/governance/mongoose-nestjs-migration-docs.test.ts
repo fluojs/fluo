@@ -17,7 +17,6 @@ const governedDocumentationPaths = [
   'docs/CONTEXT.ko.md',
   'packages/mongoose/README.md',
   'packages/mongoose/README.ko.md',
-  'apps/docs/content/docs/guides/persistence.mdx',
   'docs/getting-started/migrate-persistence-contracts.md',
   'docs/getting-started/migrate-persistence-contracts.ko.md',
 ] as const;
@@ -37,10 +36,6 @@ const mongooseRemovalClaim =
 const mongooseRemovalRequirements = [
   { path: 'packages/mongoose/README.md', heading: '# @fluojs/mongoose' },
   { path: 'packages/mongoose/README.ko.md', heading: '# @fluojs/mongoose' },
-  { path: 'apps/docs/content/docs/guides/persistence.mdx', heading: '## Mongoose' },
-] as const;
-const mongooseFacadeExamplePaths = [
-  'apps/docs/content/docs/guides/persistence.mdx',
 ] as const;
 const saveDocumentRequirements = [
   {
@@ -234,28 +229,6 @@ describe('NestJS Mongoose migration documentation', () => {
       'MongooseModule barrel export',
     );
   });
-
-  it.each(mongooseFacadeExamplePaths)(
-    'rejects a non-facade findById example in %s',
-    (driftedPath) => {
-      const readWithUnsupportedFacadeMethod = (relativePath: string): string =>
-        relativePath === driftedPath
-          ? read(relativePath)
-              .replace('User.findOne({ _id: id })', 'User.findById(id)')
-              .replace(
-                "type UserModel = MongooseModelFacade<unknown, unknown, Promise<User | null>>;",
-                'type UserModel = MongooseModelFacade;',
-              )
-          : read(relativePath);
-
-      expect(() => enforceMongooseNestjsMigrationDocs(readWithUnsupportedFacadeMethod)).toThrow(
-        driftedPath,
-      );
-      expect(() => enforceMongooseNestjsMigrationDocs(readWithUnsupportedFacadeMethod)).toThrow(
-        'MongooseModelFacade.findOne',
-      );
-    },
-  );
 
   it.each([
     [explicitDiExamplePaths[0], ''],

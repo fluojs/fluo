@@ -151,8 +151,8 @@ Find packages by what you want to add to your app. The [package chooser](./docs/
 | Your goal | Start here |
 | --- | --- |
 | Learn backend design by building a product | [Three-volume Book](https://github.com/fluojs/fluo-books/blob/main/book/README.md): FluoBlog → FluoShop → Fluo internals. Start with the [volume 1 contents](https://github.com/fluojs/fluo-books/blob/main/book/01-fluoblog/toc.md). |
-| Try a short first HTTP feature | [FluoBlog exercise](./apps/docs/content/docs/tutorial/index.mdx): Learn routes, DI, request validation, and tests through repository checkpoints. |
-| Add a capability to an existing app | [Task guides](./apps/docs/content/docs/guides/index.mdx) and the [package chooser](./docs/reference/package-chooser.md). |
+| Try a short first HTTP feature | [FluoBlog exercise](https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/tutorial/index.mdx): Learn routes, DI, request validation, and tests through repository checkpoints. |
+| Add a capability to an existing app | [Task guides](https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/guides/index.mdx) and the [package chooser](./docs/reference/package-chooser.md). |
 | Check APIs, defaults, and support | Use the [documentation map](./docs/README.md) to find the owning contract and package README. |
 | Implement or review with AI | Read [AI Context](./docs/CONTEXT.md), then the documentation map/package chooser, the owning contract, and implementation, test, and execution evidence. |
 | Compare runnable code | Check each app's environment and verification scope in the [examples catalog](./examples/README.md). |

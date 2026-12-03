@@ -271,6 +271,25 @@ neither a prior CI failure nor a claimed focused pass can supply the pair.
 Any graph comparison needs separate per-head installation and resolution
 evidence. Keep normal focused checks and CI.
 
+For an explicitly scoped correction of an existing tooling test's stale
+missing-directory assumption, use the separate
+[missing-directory test-assumption correction](../../review-head/SKILL.md#missing-directory-test-assumption-correction)
+route. Before dispatch, preserve the original CI/local failure and reconcile
+the specific test path, original assumption, required assertions and
+full-file focused check in preflight. The lead captures the original
+unprojected previous test and corrected committed test on separate clean
+exact heads using `fix-back-test-assumption-vitest`. The entire
+previous-to-current delta is one approved modified regular tooling test;
+the previous selected body must authentically fail with `ENOENT`/`scandir`
+against its declared absent top-level directory, and the same corrected
+selection must actually pass. Supply `fix_back_test_assumption_vitest`
+and the independent frozen install and full-file suite receipts to review.
+Admission replays both runs. This proves only the test-assumption correction,
+not product or projected assertion RED; reviewers independently verify that
+the owner topology really changed and all existing assertions remain.
+It neither clears an unrelated CI failure nor allows other runtime errors,
+test-only deltas, new coverage, or a reduction of focused/remote checks.
+
 Before projected assertion-driven fix-back dispatch, confirm the permitted runner, complete projected
 test/necessary-fixture patch, named body assertion's first source file/positive
 line and real corrected-head GREEN using identical command/argv. Node TAP
@@ -317,11 +336,12 @@ contract.
 
 Classify the complete actual Git delta between the implementer Result's
 `previous_head_sha` and corrected `head_sha`, not the submitter's label.
-Test/fixture-only changes do not qualify for different evidence. Mixed,
+Test/fixture-only changes do not qualify for different evidence except
+for the explicitly bounded missing-directory test-assumption route above. Mixed,
 runner/configuration or build-input changes, and uncertain classifications
 remain subject to the existing gate.
 
-In a separate, initially clean worktree at that actual `previous_head_sha`,
+For projected assertion evidence, in a separate, initially clean worktree at that actual `previous_head_sha`,
 project only the complete regression-test and necessary fixture changes from
 the corrected head. If the named test passes there, the test-only fix-back
 cannot proceed: it has not shown that the blocker is reproduced on the

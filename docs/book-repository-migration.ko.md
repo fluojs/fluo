@@ -31,6 +31,8 @@ FluoBlog의 제품 개발 과정, FluoShop의 결제·재고 실험, Internals�
 
 이관한 원고에는 독립적인 앱 빌드가 없습니다. 검증에서 test/spec 발견 실습을 실제로 실행하지만 장별 제품 앱을 인증하지는 않습니다. 루트 작성 diff는 대상 SHA가 아니라 실제 root `git rev-parse HEAD`, `git merge-base origin/main HEAD`, `git diff --exit-code <merge-base> HEAD -- book/`로 확인합니다. 구현 때 관찰한 `origin/main`은 `528cb7d312d71435288da085b20172932532ecb0`, 이슈와의 merge-base는 고정 원본이었습니다. 확인한 Book 및 웹사이트 진입점에는 sibling diff가 없었습니다. 전체 로컬 `pnpm verify:local`은 요청되지 않았습니다.
 
+#4326이 `8071311a76571728cc334b8918b21d4598bbc031`로 병합된 뒤, 통합에서는 보존된 299개 경로에 새 변경을 작성하지 않고 sibling의 Book 변경을 유지하며 `apps/docs/` 제거 상태를 보존했습니다. 웹사이트 검증은 이제 `fluojs/fluo-docs`가 소유합니다. 해당 저장소의 [PR #1](https://github.com/fluojs/fluo-docs/pull/1)은 메시징 가이드의 Book 링크 다섯 개(Event Bus, CQRS, Queue, Cron, Notifications)를 정정했으며, 리뷰한 head `c8850b1799000f261a2abb62b1c47eb683af0365`의 [PR CI 47090856035](https://github.com/fluojs/fluo-docs/actions/runs/47090856035)가 통과했습니다. 병합된 main `da4ec46ab617d31b89a063220d7c6aa1b311f2be`의 [독립 main CI 47091404610](https://github.com/fluojs/fluo-docs/actions/runs/47091404610)도 통과했습니다. 커밋 전 로컬 검사에서도 guide test 114개, route 109개, 내부 링크·앵커 1,812개와 렌더링된 Book 링크 다섯 개를 확인했지만, 이 변경 상태의 artifact는 clean main CI receipt가 아닙니다. Framework root `pnpm verify:docs`는 이제 knowledge, package guide coverage 및 Book 검사를 실행하며 웹사이트 빌드와 locale 검사는 독립 소유 범위로 유지됩니다. 배포는 수행하지 않았습니다.
+
 ## Root 검증
 
 아래 과거 결과는 대상 저장소 fix-back 이전에 해당합니다.
@@ -42,3 +44,5 @@ Node 24.21.0, pnpm 10.4.1에서 `pnpm book:check:ko && pnpm book:check`로 72장
 이 성공 receipt는 기록한 root head에만 적용되며, 이 문서를 정정하는 commit이나 이후 head에는 적용되지 않습니다. 정정된 head의 해당 검사와 root GitHub `Verify`에는 별도의 exact-head 근거가 필요하며, 대상 CI의 성공으로 대체할 수 없습니다. Canonical release workflow의 전체 release-readiness 검증 의무도 유지됩니다.
 
 12월 3일 fix-back에서는 migration receipt 두 파일을 수정한 상태의 root HEAD `fe8796b44a5dcaab3673ea4fb0bc1d9b38e656fb`를 merge-base `984140aec8e1cab4d6c84da27bc2c8fa75a33d51`과 비교했습니다. 작성한 `book/` 변경은 없었으며 299개 경로 모두 존재했습니다. V5–V8, V9b 및 V10은 종료 코드 0이었지만 V9a(`FLUO_CLI_SANDBOX_PROFILE=smoke pnpm verify:release-readiness`)는 package Vitest suite에서 종료 코드 1이었습니다(4건 실패, 8,828건 통과). Smoke 또는 전체 release-readiness 성공이 아닙니다. 비공개 백업 재검증(V3)과 원래 동시 실행 Node suite(V11)는 lead가 확인할 항목이며, 최종 commit root head에는 별도 근거가 필요합니다. 로컬 browser 검사(V9c)는 실행하지 않았으며 planner가 선택한 원격 검사는 실제 결과 확인이 필요합니다.
+
+실패한 실행의 inherited PATH에는 실행 가능한 `npm`이 없었습니다. 개별 assertion 메시지는 보존되지 않았으므로 이는 확인된 환경 차이이지 네 실패의 원인이 확정됐다는 뜻은 아닙니다. 통합 head는 고정 toolchain과 실행 가능한 npm으로 집중 검사를 새로 실행하고, 원래 동시 실행 Node suite 및 exact-head 리뷰를 거쳐야 합니다.

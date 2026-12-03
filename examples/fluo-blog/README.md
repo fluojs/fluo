@@ -4,7 +4,7 @@
 
 Build a small posts API with Node.js 24, Fastify, pnpm, explicit module
 registration, constructor injection, DTO validation, and request-pipeline tests.
-The [FluoBlog tutorial](../../apps/docs/content/docs/tutorial/index.mdx) starts
+The [FluoBlog tutorial](https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/tutorial/index.mdx) starts
 with `00-start`: edit this same application throughout the course. The complete
 `01-first-route`, `02-dependency-injection`, and `03-validation-errors`
 directories are immutable comparison/recovery snapshots, not the files you edit

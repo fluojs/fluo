@@ -708,8 +708,8 @@ const redCommand = (command, argv, paths, checkout) => {
   return { runner: 'tap', executable: argv[0] };
 };
 
-const vitestProof = (bytes, failure, state) => {
-  try { return validateVitestProof(JSON.parse(bytes), failure, state); }
+const vitestProof = (bytes, failure, state, testAssumption = false) => {
+  try { return validateVitestProof(JSON.parse(bytes), failure, state, testAssumption); }
   catch (error) { throw new WorkflowPreparationError(`Vitest proof: ${error.message}`); }
 };
 
@@ -778,11 +778,16 @@ const artifactWriter = (root) => (path, bytes) => {
 };
 
 const existingStage = 'fix-back-existing-vitest';
+const testAssumptionStage = 'fix-back-test-assumption-vitest';
 const existingEvidenceScope = Object.freeze({
   dependencies: 'shared-preparer-node-modules',
   proves: 'unchanged-selected-assertions-only',
   certifies_target_installed_dependencies: false,
   compares_target_installed_dependency_graphs: false,
+});
+const testAssumptionEvidenceScope = Object.freeze({
+  ...existingEvidenceScope,
+  proves: 'changed-test-missing-directory-assumption-only',
 });
 const frozenInstallArgv = ['pnpm', 'install', '--frozen-lockfile'];
 const frozenInstallCommand = frozenInstallArgv.join(' ');
@@ -791,6 +796,18 @@ function matchesFrozenInstall(command) {
   if (!command.startsWith('PATH=')) return false;
   try {
     commandPath(command, frozenInstallCommand);
+    return true;
+  } catch (error) {
+    if (!(error instanceof WorkflowPreparationError)) throw error;
+    return false;
+  }
+}
+function matchesAssumptionSuite(command, argv) {
+  const expected = argv.join(' ');
+  if (command === expected) return true;
+  if (!command.startsWith('PATH=')) return false;
+  try {
+    commandPath(command, expected);
     return true;
   } catch (error) {
     if (!(error instanceof WorkflowPreparationError)) throw error;
@@ -840,7 +857,8 @@ function existingToolchain(version) {
     vite_sha256: contractDigest(packageFiles(dirname(runtime.resolve('vite/package.json')))), reporter_sha256: reporterHash() };
 }
 
-function existingComparison(input) {
+function existingComparison(input, kind = existingStage) {
+  const testAssumption = kind === testAssumptionStage;
   requireInput([input.root, input.checkout, input.previous_checkout, input.accepted_contract_path]
     .every((path) => typeof path === 'string' && isAbsolute(path)), `${existingLabel}: invalid absolute paths`);
   validatePreflight(input.contract);
@@ -862,10 +880,10 @@ function existingComparison(input) {
   `${existingLabel}: invalid commits/trees`);
   const repo = (path) => realpathSync(resolve(path, canonicalText(path, 'rev-parse', '--git-common-dir')));
   const selected = input.selections;
-  requireInput(Array.isArray(selected) && selected.length >= 1 && selected.length <= 4,
+  requireInput(Array.isArray(selected) && selected.length >= 1 && selected.length <= (testAssumption ? 1 : 4),
     `${existingLabel}: expected one to four selections`);
   for (const failure of selected) {
-    exact(failure, ['file', 'line', 'test'], `${existingLabel} selection`);
+    exact(failure, ['file', 'line', 'test', ...(testAssumption ? ['missing_directory'] : [])], `${existingLabel} selection`);
     requireInput(pathSafe(failure.file) && /^tooling\/[A-Za-z0-9_./-]+\.test\.ts$/u.test(failure.file)
       && Number.isSafeInteger(failure.line) && failure.line > 0 && typeof failure.test === 'string'
       && failure.test.length <= 400 && failure.test.trim() === failure.test && failure.test.length > 0
@@ -874,6 +892,20 @@ function existingComparison(input) {
   requireInput(new Set(selected.map(({file, test}) => `${file}\0${test}`)).size === selected.length,
     `${existingLabel}: duplicate test selection`);
   const testFiles = [...new Set(selected.map(({ file }) => file))].sort();
+  let correction;
+  if (testAssumption) {
+    const [{ file, missing_directory: directory }] = selected;
+    requireInput(typeof directory === 'string' && /^[A-Za-z0-9_-]+$/u.test(directory)
+      && input.contract.scope.includes(file) && input.contract.predicted_files.includes(file),
+    'test-assumption Vitest: expected an explicitly approved test and missing top-level directory');
+    requireInput(canonicalGit(root, 'diff', '--name-status', '--no-renames', '-z', previous, head)
+      .equals(Buffer.from(`M\0${file}\0`)), 'test-assumption Vitest: expected exactly one modified test file');
+    const mode = (sha) => /^100(?:644|755) blob /u.exec(canonicalText(root, '--literal-pathspecs', 'ls-tree', sha, '--', file))?.[0];
+    requireInput(mode(previous) && mode(previous) === mode(head),
+      'test-assumption Vitest: test must retain its regular Git mode');
+    correction = canonicalGit(root, 'diff', '--binary', '--full-index', '--no-renames', previous, head);
+    requireInput(correction.length > 0, 'test-assumption Vitest: empty correction');
+  }
   const configPaths = [existingConfig, '.env', '.env.local', '.env.test', '.env.test.local',
     'tsconfig.json', 'tsconfig.base.json', 'tsconfig.tools.json', 'tooling/ci/local-verification-manifest.json',
     'tooling/babel/babel.config.cjs', 'tooling/vitest/src', 'tooling/vite/src', 'packages/vite/src'];
@@ -914,16 +946,25 @@ function existingComparison(input) {
     const runner = existingToolchain(input.vitest_version);
     const red = binding(oldCheckout, previous, previousTree, runner, setupFiles);
     const green = binding(checkout, head, tree, runner, setupFiles);
-    requireInput(isDeepStrictEqual(red.tests, green.tests), `${existingLabel}: selected committed test bytes changed`);
+    if (testAssumption) {
+      const directory = selected[0].missing_directory;
+      requireInput(!isDeepStrictEqual(red.tests, green.tests) &&
+        [previous, head].every((sha) => canonicalGit(root, '--literal-pathspecs', 'ls-tree', sha, '--', directory).length === 0) &&
+        [oldCheckout, checkout].every((worktree) => absent(resolve(worktree, directory))),
+      'test-assumption Vitest: expected changed test bytes and absent committed/local directory at both heads');
+    } else {
+      requireInput(isDeepStrictEqual(red.tests, green.tests), `${existingLabel}: selected committed test bytes changed`);
+    }
     requireInput(isDeepStrictEqual(red.config, green.config) && isDeepStrictEqual(red.setup, green.setup),
       `${existingLabel}: runner config or setup bytes changed`);
     return { runner, red, green };
   };
-  return { observe, selected, root, checkout, oldCheckout, previous, previousTree, head, tree };
+  return { observe, selected, root, checkout, oldCheckout, previous, previousTree, head, tree, kind, correction };
 }
 
 function existingRun(comparison, artifactRoot, issue, contract) {
-  const { observe, selected, previous, previousTree, head, tree } = comparison;
+  const { observe, selected, previous, previousTree, head, tree, kind, correction } = comparison;
+  const testAssumption = kind === testAssumptionStage;
   const before = observe();
   const store = (path, bytes) => {
     writeFileSync(resolve(artifactRoot, path), bytes, { flag: 'wx', mode: 0o444 });
@@ -950,7 +991,7 @@ function existingRun(comparison, artifactRoot, issue, contract) {
       requireInput(!result.error && result.status === exit && result.signal === null,
         `${existingLabel} ${stem}: unexpected exit=${result.status}, signal=${result.signal}: ${result.error?.message ?? ''}`);
       const { report, completion } = vitestCompletion(artifactRoot, result, runID, `${existingLabel} ${stem}`, resultsPath);
-      const parsed = vitestProof(report, failure, state);
+      const parsed = vitestProof(report, failure, state, testAssumption);
       requireInput(parsed.settings?.testNamePattern === new RegExp(pattern, 'u').source && Array.isArray(parsed.settings.setupFiles),
         `${existingLabel}: runner did not use the exact selector and tooling settings`);
       const observed = observe(parsed.settings.setupFiles);
@@ -968,27 +1009,28 @@ function existingRun(comparison, artifactRoot, issue, contract) {
       `${existingLabel}: RED and GREEN used different runner settings`);
     return { failure, command, argv, red, green };
   });
-  const receipt = { version: 1, complete: true, producer: 'lead', kind: existingStage, issue,
-    evidence_scope: existingEvidenceScope,
+  const receipt = { version: 1, complete: true, producer: 'lead', kind, issue,
+    evidence_scope: testAssumption ? testAssumptionEvidenceScope : existingEvidenceScope,
     contract_sha256: contract.sha256, previous_head_sha: previous, previous_tree_sha: previousTree, head_sha: head, tree_sha: tree,
     runner: before.runner, previous_checkout: before.red.checkout, checkout: before.green.checkout,
-    config: before.red.config, tests: before.red.tests, pairs };
+    config: before.red.config, tests: before.red.tests, pairs,
+    ...(testAssumption ? { corrected_tests: before.green.tests, correction: store('correction.patch', correction) } : {}) };
   const reference = store('receipt.json', Buffer.from(`${JSON.stringify(receipt, null, 2)}\n`));
   return { reference, receipt };
 }
 
-function captureExistingVitest(input) {
+function captureExistingVitest(input, kind = existingStage) {
   exact(input, ['version', 'stage', 'root', 'checkout', 'previous_checkout', 'artifact_root', 'accepted_contract_path',
     'issue', 'contract', 'implementation', 'vitest_version', 'selections'], existingLabel);
-  requireInput(input.version === 1 && input.stage === existingStage && typeof input.artifact_root === 'string'
+  requireInput(input.version === 1 && input.stage === kind && typeof input.artifact_root === 'string'
     && isAbsolute(input.artifact_root), `${existingLabel}: invalid stage/artifact root`);
-  const comparison = existingComparison(input);
+  const comparison = existingComparison(input, kind);
   const artifactRoot = resolve(realpathSync(dirname(input.artifact_root)), basename(input.artifact_root));
   requireInput(!inside(comparison.checkout, artifactRoot) && !inside(comparison.oldCheckout, artifactRoot),
     `${existingLabel}: artifacts must be outside execution checkouts`);
   mkdirSync(artifactRoot);
   const { reference } = existingRun(comparison, artifactRoot, input.issue, input.contract);
-  return { status: 'captured', kind: existingStage, proof: reference };
+  return { status: 'captured', kind, proof: reference };
 }
 
 function observeFrozenInstallCheckout(comparison, install, sharedModules) {
@@ -1006,26 +1048,33 @@ function observeFrozenInstallCheckout(comparison, install, sharedModules) {
   `${existingLabel}: frozen install must use a separate clean current-head checkout with its own node_modules`);
 }
 
-function admitExistingVitest(input, reference, readEvidence, frozenInstall) {
+function admitExistingVitest(input, reference, readEvidence, frozenInstall, kind = existingStage) {
+  const testAssumption = kind === testAssumptionStage;
   const receipt = JSON.parse(readEvidence(reference, existingLabel));
   const directory = dirname(reference.path);
   requireInput(directory !== '.' && basename(reference.path) === 'receipt.json' && Array.isArray(receipt?.pairs),
     `${existingLabel}: missing comparison subdirectory or receipt`);
   const comparison = existingComparison({ ...input, previous_checkout: receipt.previous_checkout,
-    vitest_version: receipt.runner?.version, selections: receipt.pairs.map((pair) => pair.failure) });
+    vitest_version: receipt.runner?.version, selections: receipt.pairs.map((pair) => pair.failure) }, kind);
   const artifactRoot = realpathSync(input.artifact_root);
   requireInput(!inside(comparison.checkout, artifactRoot) && !inside(comparison.oldCheckout, artifactRoot),
     `${existingLabel}: artifacts must be outside execution checkouts`);
   const before = comparison.observe();
   requireInput(receipt.version === 1 && receipt.complete === true && receipt.producer === 'lead'
-    && receipt.kind === existingStage && receipt.issue === input.issue && receipt.contract_sha256 === input.contract.sha256
+    && receipt.kind === kind && receipt.issue === input.issue && receipt.contract_sha256 === input.contract.sha256
     && receipt.previous_head_sha === before.red.head_sha && receipt.previous_tree_sha === before.red.tree_sha
     && receipt.head_sha === before.green.head_sha && receipt.tree_sha === before.green.tree_sha
     && receipt.checkout === before.green.checkout && receipt.previous_checkout === before.red.checkout
-    && isDeepStrictEqual(receipt.evidence_scope, existingEvidenceScope)
+    && isDeepStrictEqual(receipt.evidence_scope, testAssumption ? testAssumptionEvidenceScope : existingEvidenceScope)
     && isDeepStrictEqual(receipt.runner, before.runner)
     && isDeepStrictEqual(receipt.config, before.red.config) && isDeepStrictEqual(receipt.tests, before.red.tests),
   `${existingLabel}: stale receipt issue/contract/head/tree/checkout or runner`);
+  if (testAssumption) {
+    requireInput(isDeepStrictEqual(receipt.corrected_tests, before.green.tests) &&
+      receipt.correction?.path === 'correction.patch' &&
+      readEvidence({ ...receipt.correction, path: `${directory}/correction.patch` }, 'test-assumption correction')
+        .equals(comparison.correction), 'test-assumption Vitest: stale or altered correction');
+  }
   const inspect = (proof, prefix, read) => {
     const runs = new Set();
     return { ...proof, pairs: proof.pairs.map((pair, index) => {
@@ -1044,7 +1093,7 @@ function admitExistingVitest(input, reference, readEvidence, frozenInstall) {
         `${existingLabel}: inconsistent runner completion`);
         requireVitestRun(results, run.run_id, existingLabel);
         runs.add(run.run_id);
-        const { run_id: _id, ...report } = vitestProof(results, pair.failure, state);
+        const { run_id: _id, ...report } = vitestProof(results, pair.failure, state, testAssumption);
         const { run_id: _run, duration_ms: _duration, test_results: _result, completion: _completion, ...stable } = run;
         return { ...stable, report };
       };
@@ -1246,7 +1295,7 @@ const captureFixBackGreen = (input) => {
 export function prepareReviewInput(input) {
   const footprint = authenticatedFootprint(input.root, input.footprint);
   const { readable_index: suppliedIndex, fix_back_red: redReference, fix_back_biome: biomeRequest,
-    fix_back_existing_vitest: existingReference, ...preparation } = input;
+    fix_back_existing_vitest: existingReference, fix_back_test_assumption_vitest: assumptionReference, ...preparation } = input;
   exact(preparation, ['version', 'stage', 'root', 'checkout', 'issue', 'issue_sha256', 'contract',
     'policy', 'base_ref', 'base_head_sha', 'head_sha', 'artifact_root', 'diff',
     'changed_paths', 'required_checks', 'evidence', 'footprint', 'accepted_contract_path', 'observation',
@@ -1296,10 +1345,13 @@ export function prepareReviewInput(input) {
   const hasRed = Object.hasOwn(input, 'fix_back_red');
   const hasBiome = Object.hasOwn(input, 'fix_back_biome');
   const hasExisting = Object.hasOwn(input, 'fix_back_existing_vitest');
-  requireInput(Number(hasRed) + Number(hasBiome) + Number(hasExisting) <= 1,
+  const hasAssumption = Object.hasOwn(input, 'fix_back_test_assumption_vitest');
+  requireInput(Number(hasRed) + Number(hasBiome) + Number(hasExisting) + Number(hasAssumption) <= 1,
     'fix-back: cannot combine Biome and assertion proofs');
   requireInput(!hasExisting || (input.implementation.mode === 'fix-back' && existingReference),
     'fix-back: existing tooling Vitest proof must be non-null and bound to fix-back');
+  requireInput(!hasAssumption || (input.implementation.mode === 'fix-back' && assumptionReference),
+    'fix-back: test-assumption Vitest proof must be non-null and bound to fix-back');
   if (hasRed) {
     requireInput(input.implementation.mode === 'fix-back', 'RED receipt is only valid for fix-back');
     try { red = JSON.parse(readPreparationArtifact(input.artifact_root, redReference, 'fix-back RED')); }
@@ -1372,7 +1424,7 @@ export function prepareReviewInput(input) {
   requireInput(!hasBiome || input.required_checks.includes('pnpm lint'),
     'Biome fix-back: original pnpm lint also requires a passing focused receipt');
   let frozenInstallCheck;
-  if (hasExisting) {
+  if (hasExisting || hasAssumption) {
     const approvedInstalls = (accepted.validation_requirements ?? [])
       .filter(({ kind, command }) => kind === 'local' && matchesFrozenInstall(command));
     requireInput(approvedInstalls.length > 0,
@@ -1381,8 +1433,25 @@ export function prepareReviewInput(input) {
     requireInput(frozenInstallCheck !== undefined,
       `${existingLabel}: missing required frozen install focused receipt`);
   }
+  let assumptionSuite;
+  if (hasAssumption) {
+    let receipt;
+    try { receipt = JSON.parse(readPreparationArtifact(input.artifact_root, assumptionReference, 'test-assumption proof')); }
+    catch (error) {
+      if (error instanceof WorkflowPreparationError) throw error;
+      throw new WorkflowPreparationError(`test-assumption proof: invalid receipt: ${error.message}`);
+    }
+    const file = receipt?.pairs?.[0]?.failure?.file;
+    requireInput(pathSafe(file) && /^tooling\/[A-Za-z0-9_./-]+\.test\.ts$/u.test(file) && changedPaths.includes(file),
+      'test-assumption Vitest: invalid full-file suite selection');
+    const argv = ['pnpm', 'exec', 'vitest', 'run', '--project', 'tooling', file, '--maxWorkers=1'];
+    const approved = (accepted.validation_requirements ?? []).find(({ kind, command }) =>
+      kind === 'local' && matchesAssumptionSuite(command, argv) && input.required_checks.includes(command));
+    requireInput(approved, 'test-assumption Vitest: missing approved full-file suite focused receipt');
+    assumptionSuite = { command: approved.command, argv };
+  }
   const tree = text(checkout, 'rev-parse', 'HEAD^{tree}');
-  const releaseMetadata = input.implementation.mode === 'fix-back' && !hasRed && !hasBiome && !hasExisting
+  const releaseMetadata = input.implementation.mode === 'fix-back' && !hasRed && !hasBiome && !hasExisting && !hasAssumption
     ? authenticateFixBackReleaseMetadata(input, baseHead, { previousTree, tree }) : undefined;
   const observedCommands = new Set();
   const indexCommands = [];
@@ -1421,6 +1490,7 @@ export function prepareReviewInput(input) {
   };
   let capturedGreen;
   let frozenInstall;
+  let fullFileSuite;
   for (const check of input.evidence) {
     exact(check, ['command', 'receipt'], 'focused evidence');
     requireInput(input.required_checks.includes(check.command) && !observedCommands.has(check.command),
@@ -1444,10 +1514,25 @@ export function prepareReviewInput(input) {
     }
     const stdout = readEvidence(receipt.stdout, 'focused stdout').toString();
     readEvidence(receipt.stderr, 'focused stderr');
-    if (hasExisting && check.command === frozenInstallCheck) {
+    if ((hasExisting || hasAssumption) && check.command === frozenInstallCheck) {
       requireInput(isDeepStrictEqual(receipt.argv, frozenInstallArgv),
         `${existingLabel}: frozen install receipt argv must match the canonical command`);
       frozenInstall = { command: check.command, receipt: check.receipt, cwd: receipt.cwd };
+    }
+    if (hasAssumption && check.command === assumptionSuite.command) {
+      requireInput(isDeepStrictEqual(receipt.argv, assumptionSuite.argv),
+        'test-assumption Vitest: full-file suite receipt argv differs');
+      requireInput(typeof receipt.cwd === 'string' && isAbsolute(receipt.cwd) && realpathSync(receipt.cwd) === receipt.cwd &&
+        canonicalText(receipt.cwd, 'rev-parse', '--show-toplevel') === receipt.cwd &&
+        realpathSync(resolve(receipt.cwd, canonicalText(receipt.cwd, 'rev-parse', '--git-common-dir'))) ===
+          realpathSync(resolve(root, canonicalText(root, 'rev-parse', '--git-common-dir'))) &&
+        canonicalText(receipt.cwd, 'rev-parse', 'HEAD', 'HEAD^{tree}') === `${input.head_sha}\n${tree}` &&
+        canonicalGit(receipt.cwd, 'status', '--porcelain=v1', '--untracked-files=all', '--ignore-submodules=none').length === 0 &&
+        nulPaths(canonicalGit(receipt.cwd, 'ls-files', '-v', '-z')).every((path) => path.startsWith('H ')) &&
+        nulPaths(canonicalGit(receipt.cwd, 'ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '-z'))
+          .every((path) => path === 'node_modules' || path === 'node_modules/'),
+      'test-assumption Vitest: full-file suite requires a clean exact-head checkout');
+      fullFileSuite = { command: check.command, receipt: check.receipt };
     }
     let testResults = null;
     if (red?.test_results && check.command === red.command) {
@@ -1544,6 +1629,17 @@ export function prepareReviewInput(input) {
       throw new WorkflowPreparationError(`${existingLabel}: ${error.message}`);
     }
   }
+  let testAssumptionVitest;
+  if (hasAssumption) {
+    try {
+      requireInput(fullFileSuite, 'test-assumption Vitest: missing full-file suite focused receipt');
+      const comparison = admitExistingVitest(input, assumptionReference, readEvidence, frozenInstall, testAssumptionStage);
+      testAssumptionVitest = { ...comparison, full_file_suite: fullFileSuite };
+    } catch (error) {
+      if (error instanceof WorkflowPreparationError) throw error;
+      throw new WorkflowPreparationError(`test-assumption Vitest: ${error.message}`);
+    }
+  }
   for (const { reference, label } of authenticated) readPreparationArtifact(input.artifact_root, reference, label);
   if (red) {
     requireInput(observedCommands.has(red.command), 'RED receipt: no matching passing focused command');
@@ -1580,6 +1676,7 @@ export function prepareReviewInput(input) {
     ...(red === undefined ? {} : { fix_back_red: { reference: redReference, receipt: red } }),
     ...(biome === undefined ? {} : { fix_back_biome: biome }),
     ...(existingVitest === undefined ? {} : { fix_back_existing_vitest: existingVitest }),
+    ...(testAssumptionVitest === undefined ? {} : { fix_back_test_assumption_vitest: testAssumptionVitest }),
     ...(releaseMetadata === undefined ? {} : { fix_back_release_metadata: releaseMetadata }),
     ...(retention === undefined ? {} : { retention, fresh_axes: freshAxes }) };
   return { status: 'prepared', kind: 'review-input', common,
@@ -1680,6 +1777,15 @@ export function readReviewTransfer(root, transfer) {
   }
 }
 
+export function readReviewPage(root, transfer, index) {
+  const { manifest, units } = consumeReviewTransfer(root, transfer);
+  requireInput(index === null || (Number.isSafeInteger(index) && index >= 0 && index < units.length),
+    'review transfer read: invalid unit index');
+  const output = JSON.stringify(index === null ? manifest : units[index]);
+  boundedReviewUnit(Buffer.from(output));
+  return output;
+}
+
 /** Keep small CLI results unchanged; retain large results as bounded authenticated files. */
 export function prepareReviewTransfer(input) {
   const prepared = prepareReviewInput(input);
@@ -1759,8 +1865,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
     const [stage, path] = process.argv.slice(2);
     requireInput(['preflight', 'finalize-preflight', 'implement', 'implement-result', 'review', 'review-read', 'fix-back-red',
-      'fix-back-green', existingStage].includes(stage) && path && process.argv.length === 4,
-    'Usage: node workflow-preparation.mjs <preflight|finalize-preflight|implement|implement-result|review|review-read|fix-back-red|fix-back-green|fix-back-existing-vitest> <input.json>');
+      'fix-back-green', existingStage, testAssumptionStage].includes(stage) && path && process.argv.length === 4,
+    `Usage: node workflow-preparation.mjs <preflight|finalize-preflight|implement|implement-result|review|review-read|fix-back-red|fix-back-green|${existingStage}|${testAssumptionStage}> <input.json>`);
     const input = JSON.parse(readFileSync(path, 'utf8'));
     if (stage === 'preflight') {
       exact(input, ['version', 'stage', 'root', 'footprint'], 'preflight preparation');
@@ -1775,14 +1881,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         exact(input, ['version', 'stage', 'artifact_root', 'transfer', 'index'], 'review transfer read');
         requireInput(input.version === 1 && input.stage === stage && typeof input.artifact_root === 'string'
           && isAbsolute(input.artifact_root), 'review transfer read: invalid version/stage/root');
-        const { manifest, units } = consumeReviewTransfer(input.artifact_root, input.transfer);
-        requireInput(input.index === null || (Number.isSafeInteger(input.index) && input.index >= 0
-          && input.index < units.length), 'review transfer read: invalid unit index');
-        result = input.index === null ? manifest : units[input.index];
-        // The authenticated file's compact representation is the bounded reader output.
-        const output = Buffer.from(JSON.stringify(result));
-        boundedReviewUnit(output);
-        process.stdout.write(output);
+        process.stdout.write(readReviewPage(input.artifact_root, input.transfer, input.index));
         break;
       }
       case 'finalize-preflight': result = finalizePreflight(input); break;
@@ -1791,6 +1890,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       case 'fix-back-red': result = captureFixBackRed(input); break;
       case 'fix-back-green': result = captureFixBackGreen(input); break;
       case existingStage: result = captureExistingVitest(input); break;
+      case testAssumptionStage: result = captureExistingVitest(input, testAssumptionStage); break;
       case 'preflight':
         result = { status: 'prepared', kind: 'preflight-input',
           dispatch: registeredDispatch(input.root, dispatchFor('preflight')),

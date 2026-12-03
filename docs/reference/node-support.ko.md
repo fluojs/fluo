@@ -103,8 +103,10 @@ Packed/starter inventory와 tooling declaration 검사는 무관한 package test
 계약의 범위를 좁히지는 않습니다.
 
 일반 문서만 바뀌면 package runtime suite 없이 문서·governance를 실행합니다.
-Executable docs와 enforcement는 일반 문서가 아닙니다. Changeset은 release
-검사를 요구하며 docs-site build를 요구하지 않습니다. Owner가 불명확하거나
+패키지 내부 Markdown은 해당 패키지·companion 테스트를 유지하면서 `verify:docs`도
+선택합니다. Executable docs와 enforcement는 일반 문서가 아닙니다. Changeset만 변경하면
+release 검사를 요구하며 문서 governance는 선택하지 않습니다. 웹사이트 빌드와 산출물
+검증은 별도 `fluo-docs` 저장소가 담당합니다. Owner가 불명확하거나
 local graph edge를 해석할 수 없는 경우, manifest 변경, 공통 CI/build/test 입력
 변경은 full 검증을 강제합니다. `--full`, `CI_FORCE_FULL_VERIFY=1`,
 `ci:full-verify` PR label은 full 검증을 명시적으로 요청하며 canonical plan에

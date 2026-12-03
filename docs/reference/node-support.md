@@ -110,8 +110,10 @@ retain the shared `examples/tsconfig.json` typecheck; filtering a workspace does
 not narrow that shared compiler contract.
 
 Prose-only changes run documentation and governance without package runtime
-suites. Executable docs and enforcement are not prose. Changesets request release
-checks, not a docs-site build. Unknown ownership, unresolved local graph edges,
+suites. Package-local Markdown also selects `verify:docs` without dropping applicable
+package or companion tests. Executable docs and enforcement are not prose. Changesets
+alone request release checks, not documentation governance. The separate `fluo-docs`
+repository owns website build and artifact verification. Unknown ownership, unresolved local graph edges,
 manifest changes and global CI/build/test inputs force full verification.
 `--full`, `CI_FORCE_FULL_VERIFY=1` and the `ci:full-verify` PR label explicitly
 request full verification, frozen into the canonical plan. Extended verification

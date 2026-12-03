@@ -52,10 +52,6 @@ const documentationRequirements = [
     requiresExplicitDiExample: true,
   },
   {
-    heading: '## Mongoose',
-    path: 'apps/docs/content/docs/guides/persistence.mdx',
-  },
-  {
     heading: '## Mongoose connection ownership',
     path: 'docs/getting-started/migrate-persistence-contracts.md',
   },
@@ -88,10 +84,6 @@ const mongooseRemovalFields = new Map([
 const mongooseRemovalRequirements = [
   { heading: '# @fluojs/mongoose', path: 'packages/mongoose/README.md' },
   { heading: '# @fluojs/mongoose', path: 'packages/mongoose/README.ko.md' },
-  { heading: '## Mongoose', path: 'apps/docs/content/docs/guides/persistence.mdx' },
-];
-const mongooseFacadeExamplePaths = [
-  'apps/docs/content/docs/guides/persistence.mdx',
 ];
 
 function assert(condition, message) {
@@ -249,31 +241,6 @@ function enforceMongooseModuleRemovalSourceStructure(readText) {
   }
 }
 
-function enforceMongooseFacadeExample(content, relativePath) {
-  const examples = [...content.matchAll(/```(?:ts|typescript)\s*\n([\s\S]*?)```/gu)]
-    .map((match) => match[1] ?? '')
-    .filter(
-      (example) =>
-        example.includes('MongooseConnection') &&
-        example.includes('class UserRepository') &&
-        example.includes('findById'),
-    );
-
-  assert(
-    examples.length === 1,
-    `${relativePath} must include exactly one Mongoose UserRepository facade example.`,
-  );
-
-  const example = examples[0];
-  assert(
-    example.includes("type UserModel = MongooseModelFacade<unknown, unknown, Promise<User | null>>;") &&
-      example.includes("this.conn.model<UserModel>('User')") &&
-      example.includes('User.findOne({ _id: id })') &&
-      !example.includes('User.findById('),
-    `${relativePath} must use a typed MongooseModelFacade.findOne({ _id: id }) example.`,
-  );
-}
-
 export function enforceMongooseNestjsMigrationDocs(
   readText = (relativePath) => readFileSync(join(repoRoot, relativePath), 'utf8'),
 ) {
@@ -297,10 +264,6 @@ export function enforceMongooseNestjsMigrationDocs(
 
   for (const requirement of mongooseRemovalRequirements) {
     enforceMongooseRemovalClaim(readText(requirement.path), requirement);
-  }
-
-  for (const relativePath of mongooseFacadeExamplePaths) {
-    enforceMongooseFacadeExample(readText(relativePath), relativePath);
   }
 
   enforceMongooseModuleRemovalSourceStructure(readText);

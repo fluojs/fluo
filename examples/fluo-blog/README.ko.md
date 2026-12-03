@@ -4,7 +4,7 @@
 
 Node.js 24, Fastify, pnpm으로 작은 게시물 API를 만듭니다. 명시적 모듈 등록,
 생성자 주입, DTO 검증, 요청 파이프라인 테스트를 배웁니다.
-[FluoBlog 튜토리얼(영문)](../../apps/docs/content/docs/tutorial/index.mdx)은
+[FluoBlog 튜토리얼(영문)](https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/tutorial/index.mdx)은
 `00-start`에서 시작하며 과정 내내 이 앱을 직접 수정합니다.
 `01-first-route`, `02-dependency-injection`, `03-validation-errors`는
 수정하지 않는 비교·복구용 완성 스냅샷이며 학습 중 편집할 파일이 아닙니다.

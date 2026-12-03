@@ -16,7 +16,7 @@ You should know TypeScript functions, classes, Promises, and basic HTTP concepts
 
 The reader's application is the CLI-generated fluo-blog. We distinguish application file paths from implementation-evidence paths in the Fluo repository. Each example states whether it is a complete file or a fragment to apply to existing code. Current package READMEs and behavioral contracts govern actual package behavior.
 
-The [short HTTP exercise](../../apps/docs/content/docs/tutorial/index.mdx) and [executable initial checkpoints](../../examples/fluo-blog/README.md) can help you compare the first HTTP, DI, and validation path. They do not supply a completed application containing this volume's database, authentication, or subscription features.
+The [short HTTP exercise](https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/tutorial/index.mdx) and [executable initial checkpoints](../../examples/fluo-blog/README.md) can help you compare the first HTTP, DI, and validation path. They do not supply a completed application containing this volume's database, authentication, or subscription features.
 
 ## How the volume progresses
 

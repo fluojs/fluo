@@ -8,8 +8,6 @@ export const nextjsRecipePaths = [
   'packages/platform-nextjs/README.ko.md',
   'docs/guides/nextjs-hosting.md',
   'docs/guides/nextjs-hosting.ko.md',
-  'apps/docs/content/docs/guides/runtime-adapters.mdx',
-  'apps/docs/content/docs/packages/http-platform.mdx',
 ];
 
 const root = '@fluojs/platform-nextjs';

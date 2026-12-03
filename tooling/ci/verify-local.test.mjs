@@ -127,8 +127,7 @@ export function runTask(plan, id, output, artifacts) {
     const path=id+'-'+index+'.log'; put(join(output,path),'task execution boundary');
     return {path,commandIndex:index,digest:digest('task execution boundary')};
   });
-  const files=task.outputs.map(name=>{
-    const path=name==='docs-site'?'docs-site/index.html':name;
+  const files=task.outputs.map(path=>{
     put(join(artifacts,path),'artifact execution boundary');
     const bytes=readFileSync(join(artifacts,path));
     return {path,digest:digest(bytes),size:bytes.length};
@@ -219,12 +218,18 @@ if (process.argv[1] && import.meta.url === new URL('file://'+process.argv[1]).hr
   writeFileSync(logPath, 'tampered log');
   assert.notEqual(aggregate().status, 0);
   writeFileSync(logPath, logBytes);
-  const requiredArtifact = receipt.artifacts[0];
-  const artifactPath = join(root, requiredArtifact.path);
-  const artifactBytes = readFileSync(artifactPath);
-  rmSync(artifactPath);
-  assert.notEqual(aggregate().status, 0);
-  writeFileSync(artifactPath, artifactBytes);
+  if (scenario === 'docs') {
+    assert.deepEqual(receipt.artifacts, []);
+    rmSync(logPath);
+    assert.notEqual(aggregate().status, 0);
+    writeFileSync(logPath, logBytes);
+  } else {
+    const artifactPath = join(root, receipt.artifacts[0].path);
+    const artifactBytes = readFileSync(artifactPath);
+    rmSync(artifactPath);
+    assert.notEqual(aggregate().status, 0);
+    writeFileSync(artifactPath, artifactBytes);
+  }
 
   if (scenario === 'scoped') {
     const eventPath = join(root, '.omo/full-event.json');

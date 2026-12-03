@@ -18,7 +18,6 @@ const governedPaths = [
   'docs/getting-started/migrate-from-nestjs.ko.md',
   'docs/contracts/nestjs-parity-gaps.md',
   'docs/contracts/nestjs-parity-gaps.ko.md',
-  'apps/docs/content/docs/guides/validation-serialization.mdx',
   'docs/guides/validation-dto.md',
   'docs/guides/validation-dto.ko.md',
   'docs/reference/package-surface.md',

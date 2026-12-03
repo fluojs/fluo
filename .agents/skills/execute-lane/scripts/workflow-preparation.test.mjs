@@ -1102,6 +1102,13 @@ function existingVitestFixture(t, scenario = 'assertion') {
   const file = 'tooling/contract.test.ts';
   const second = 'tooling/other.test.ts';
   const setupFile = 'tooling/vitest/src/symbol-metadata.setup.ts';
+  const assumption = scenario.startsWith('test-assumption');
+  const assumptionSource = (owners) => [
+    "import { expect, it } from 'vitest';",
+    "import { readdirSync } from 'node:fs';",
+    `it('discovers workspace owners', () => { const names = ${JSON.stringify(owners)}.flatMap((owner) => readdirSync(new URL('../' + owner, import.meta.url))); expect(names).toEqual(['local']); });`,
+    "it('keeps independent adjacent checks', () => { expect(readdirSync(new URL('../packages', import.meta.url))).toEqual(['local']); });",
+  ].join('\n');
   const testSource = (nested = false) => [
     "import { describe, expect, it } from 'vitest';",
     "import { readFile } from 'node:fs/promises';",
@@ -1113,10 +1120,10 @@ function existingVitestFixture(t, scenario = 'assertion') {
     "it('is not selected', () => { expect(false).toBe(true); });",
   ].join('\n');
   mkdirSync(join(root, 'tooling/vitest/src'), { recursive: true });
-  writeFileSync(join(root, file), testSource());
+  writeFileSync(join(root, file), assumption ? assumptionSource(scenario === 'test-assumption-old-green' ? ['packages'] : ['apps', 'packages']) : testSource());
   writeFileSync(join(root, second), testSource(true));
   writeFileSync(join(root, '.gitignore'), '.omo/\nnode_modules\n');
-  writeFileSync(join(root, setupFile), scenario === 'setup-error' ? "throw new Error('setup failed');" : 'export {};');
+  writeFileSync(join(root, setupFile), scenario === 'setup-error' || scenario === 'test-assumption-setup-error' ? "throw new Error('setup failed');" : 'export {};');
   writeFileSync(join(root, 'vitest.config.ts'), `export default { test: {
     projects: [{ test: { name: 'tooling', pool: 'forks', setupFiles: ['./${setupFile}'], include: ['tooling/**/*.test.ts'] } }]
   } };`);
@@ -1143,7 +1150,10 @@ importers:
   const previous = git(root, 'rev-parse', 'HEAD');
   const previousCheckout = join(root, 'previous');
   git(root, 'worktree', 'add', '--quiet', '--detach', previousCheckout, previous);
-  writeFileSync(join(root, 'policy.txt'), scenario === 'green-red' ? 'still red' : 'green');
+  if (!assumption || scenario === 'test-assumption-mixed') writeFileSync(join(root, 'policy.txt'), scenario === 'green-red' ? 'still red' : 'green');
+  if (assumption) writeFileSync(join(root, file),
+    assumptionSource(scenario === 'test-assumption-new-fails' ? ['apps'] : ['packages']) +
+    (scenario === 'test-assumption-old-green' ? '\n' : ''));
   if (scenario === 'changed-test') writeFileSync(join(root, file), `${testSource()}\n`);
   if (scenario === 'changed-setup') writeFileSync(join(root, setupFile), 'export { };\n');
   git(root, 'add', 'policy.txt', file, setupFile);
@@ -1160,9 +1170,11 @@ importers:
     ? { validation: frozenValidation, kind: 'ci-only', check: fixtureFrozenCommand, reason: 'CI only' }
     : local(frozenValidation, scenario === 'path-install'
       ? fixturePathFrozenCommand : (rejectedFrozenCommands[scenario] ?? fixtureFrozenCommand));
+  const fullFileCommand = `pnpm exec vitest run --project tooling ${file} --maxWorkers=1`;
   const contract = createPreflight({ ...input.contract, scope: changed, predicted_files: changed,
-    validation: [...input.contract.validation, frozenValidation],
-    validation_requirements: [local(value.receipt.command, value.receipt.command), frozenRequirement] });
+    validation: [...input.contract.validation, frozenValidation, ...(assumption ? [fullFileCommand] : [])],
+    validation_requirements: [local(value.receipt.command, value.receipt.command), frozenRequirement,
+      ...(assumption ? [local(fullFileCommand, fullFileCommand)] : [])] });
   const policy = evaluatePreflight(contract, { issue: 42, issueSha256: input.issue_sha256,
     baseSha: value.base, changedFiles: changed }).policy;
   writeFileSync(input.accepted_contract_path, JSON.stringify(contract));
@@ -1179,18 +1191,18 @@ importers:
       head_sha: head, tree_sha: git(input.checkout, 'rev-parse', 'HEAD^{tree}'), contract_sha256: contract.sha256 }) }],
   });
   const capture = {
-    version: 1, stage: 'fix-back-existing-vitest', root, checkout: input.checkout,
+    version: 1, stage: assumption ? 'fix-back-test-assumption-vitest' : 'fix-back-existing-vitest', root, checkout: input.checkout,
     artifact_root: join(input.artifact_root, 'comparison'), previous_checkout: previousCheckout,
     issue: input.issue, contract, accepted_contract_path: input.accepted_contract_path,
     implementation: input.implementation,
     vitest_version: JSON.parse(readFileSync(join(vitestModules, 'vitest/package.json'))).version,
-    selections: [
+    selections: assumption ? [{ file, line: 3, test: 'discovers workspace owners', missing_directory: 'apps' }] : [
       { file, line: 4, test: 'matches the policy (first)' },
       { file, line: 5, test: 'matches the policy [second]' },
       { file: second, line: 4, test: 'workspace/tooling > matches the policy (first)' },
     ],
   };
-  return { ...value, capture, previousCheckout, setupFile };
+  return { ...value, capture, previousCheckout, setupFile, fullFileCommand };
 }
 
 function captureExistingVitest({ capture, store }) {
@@ -1394,6 +1406,89 @@ test('#4348 review input: null or mixed existing proof -> never fallback to anot
   input.fix_back_biome = null;
   assert.throws(() => prepareReviewInput(input), /cannot combine/u);
 });
+
+test('test-assumption Vitest: actual missing workspace directory -> changed test proof and review replay', (t) => {
+  const value = existingVitestFixture(t, 'test-assumption');
+  const { capture, input, store, fullFileCommand } = value;
+  const result = captureExistingVitest(value);
+  assert.equal(result.status, 0, result.stderr);
+  const { proof } = JSON.parse(result.stdout);
+  input.fix_back_test_assumption_vitest = { ...proof, path: `comparison/${proof.path}` };
+  captureFixtureFrozenInstall(value);
+  assert.throws(() => prepareReviewInput(input), /missing approved full-file suite focused receipt/u);
+  const argv = fullFileCommand.split(' ');
+  const cwd = realpathSync(input.checkout);
+  const started = performance.now();
+  const suite = spawnSync(argv[0], argv.slice(1), { cwd, timeout: 30_000 });
+  assert.ifError(suite.error);
+  assert.equal(suite.status, 0, suite.stderr.toString());
+  const stream = (path, bytes) => {
+    writeFileSync(join(input.artifact_root, path), bytes);
+    return { path, bytes: bytes.length, sha256: hash(bytes) };
+  };
+  const fullCheck = { command: fullFileCommand, receipt: store('full-file-suite.json', {
+    ...value.receipt, command: fullFileCommand, argv, cwd,
+    head_sha: input.head_sha, tree_sha: git(input.checkout, 'rev-parse', 'HEAD^{tree}'),
+    contract_sha256: input.contract.sha256, duration_ms: performance.now() - started,
+    stdout: stream('full-file.stdout', suite.stdout), stderr: stream('full-file.stderr', suite.stderr),
+  }) };
+  input.required_checks.push(fullFileCommand);
+  input.evidence.push(fullCheck);
+  git(cwd, 'update-index', '--assume-unchanged', capture.selections[0].file);
+  assert.throws(() => prepareReviewInput(input), /full-file suite requires a clean exact-head checkout/u);
+  git(cwd, 'update-index', '--no-assume-unchanged', capture.selections[0].file);
+  const prepared = prepareReviewInput(input);
+  const evidence = prepared.common.fix_back_test_assumption_vitest;
+  assert.equal(evidence.receipt.evidence_scope.proves, 'changed-test-missing-directory-assumption-only');
+  assert.notEqual(evidence.receipt.tests[0].blob_sha, evidence.receipt.corrected_tests[0].blob_sha);
+  assert.deepEqual(evidence.full_file_suite, fullCheck);
+  assert.deepEqual([evidence.receipt.pairs[0].red.exit_code, evidence.receipt.pairs[0].green.exit_code], [1, 0]);
+  assert.notEqual(evidence.receipt.pairs[0].red.run_id, evidence.replay.receipt.pairs[0].red.run_id);
+  assert.ok(prepared.reviewers.every(({ input: common }) => common.fix_back_test_assumption_vitest === evidence));
+  assert.equal(git(capture.previous_checkout, 'status', '--porcelain'), '');
+  assert.equal(git(capture.checkout, 'status', '--porcelain'), '');
+  const report = JSON.parse(readFileSync(join(capture.artifact_root, evidence.receipt.pairs[0].red.test_results.path)));
+  const [error] = report.tests.find((entry) => entry.state === 'failed').errors;
+  assert.deepEqual([error.code, error.syscall, error.path, error.body], ['ENOENT', 'scandir', 'apps', true]);
+  const correction = join(capture.artifact_root, evidence.receipt.correction.path);
+  chmodSync(correction, 0o644);
+  writeFileSync(correction, 'not the committed correction');
+  assert.throws(() => prepareReviewInput(input), /truncated artifact|artifact digest mismatch/u);
+  input.fix_back_existing_vitest = input.fix_back_test_assumption_vitest;
+  assert.throws(() => prepareReviewInput(input), /cannot combine/u);
+});
+
+for (const [scenario, expected] of [
+  ['test-assumption-mixed', /exactly one modified test file/u],
+  ['test-assumption-wrong-directory', /test-body missing-directory scandir/u],
+  ['test-assumption-existing-directory', /absent committed\/local directory/u],
+  ['test-assumption-wrong-line', /test-body missing-directory scandir/u],
+  ['test-assumption-old-green', /unexpected exit=0/u],
+  ['test-assumption-new-fails', /0-green: unexpected exit=1/u],
+  ['test-assumption-setup-error', /missing private reporter completion|incomplete or unsuccessful real Vitest report|module, setup or suite hook failure/u],
+  ['test-assumption-no-test', /unexpected exit|unrelated, multiple or incomplete test results/u],
+  ['test-assumption-existing-route', /selected committed test bytes changed/u],
+]) {
+  test(`test-assumption Vitest: ${scenario} -> no proof`, (t) => {
+    const value = existingVitestFixture(t, scenario);
+    const { capture } = value;
+    if (scenario === 'test-assumption-wrong-directory') capture.selections[0].missing_directory = 'other';
+    if (scenario === 'test-assumption-existing-directory') capture.selections[0].missing_directory = 'packages';
+    if (scenario === 'test-assumption-wrong-line') capture.selections[0].line = 2;
+    if (scenario === 'test-assumption-no-test') capture.selections[0].test = 'absent';
+    if (scenario === 'test-assumption-existing-route') {
+      capture.stage = 'fix-back-existing-vitest';
+      delete capture.selections[0].missing_directory;
+    }
+    const result = captureExistingVitest(value);
+    assert.equal(result.status, 1, result.stderr);
+    const blocked = JSON.parse(result.stderr);
+    assert.equal(blocked.kind, 'input-preparation');
+    assert.equal(blocked.fix_back_eligible, false);
+    assert.match(blocked.error, expected);
+    assert.equal(existsSync(join(capture.artifact_root, 'receipt.json')), false);
+  });
+}
 
 function biomeFixFixture(t, { previousClean = false, correctedDirty = false, mixedDelta = false } = {}) {
   const value = fixture(t);
@@ -2920,6 +3015,32 @@ function readerInput(value, index = null) {
   return { version: 1, stage: 'review-read', artifact_root: value.input.artifact_root,
     transfer: value.transfer, index };
 }
+
+test('review MCP serves only granted authenticated pages and fails closed after revocation', (t) => {
+  const value = transferFixture(t);
+  const directory = join(value.root, '.omo/review-read-grants');
+  mkdirSync(directory);
+  const bytes = JSON.stringify(value.envelope);
+  const grant = hash(bytes);
+  const grantPath = join(directory, grant);
+  writeFileSync(grantPath, bytes);
+  const call = (args) => {
+    const input = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call',
+      params: { name: 'read_page', arguments: args } });
+    const result = execFileSync(process.execPath, [fileURLToPath(new URL('./review-reader-mcp.mjs', import.meta.url))],
+      { cwd: value.root, input: `${input}\n`, encoding: 'utf8' });
+    return JSON.parse(result).result;
+  };
+  assert.deepEqual(JSON.parse(call({ grant, index: null }).content[0].text), value.manifest);
+  assert.equal(call({ grant, index: 0 }).content[0].text, cli(value, 'review-read', readerInput(value, 0)).stdout);
+  assert.equal(call({ grant, index: 0, artifact_root: value.root }).isError, true);
+  assert.equal(call({ grant: '../some-file', index: null }).isError, true);
+  const last = value.manifest.units.at(-1).reference;
+  writeFileSync(join(value.input.artifact_root, last.path), 'changed');
+  assert.equal(call({ grant, index: 0 }).isError, true);
+  unlinkSync(grantPath);
+  assert.equal(call({ grant, index: null }).isError, true);
+});
 
 test('#4231 transfer reader: UTF-8 escaped long value -> identical complete input on all axes', (t) => {
   const value = transferFixture(t);

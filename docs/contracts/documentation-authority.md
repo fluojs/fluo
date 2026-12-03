@@ -59,7 +59,7 @@ Resolve conflicts in the owning document before updating Books and summaries. If
 
 ## Change sequence and bilingual increments
 
-Website language exception: `apps/docs/content/docs/` is English-only.
+Website language exception: [the website content in fluo-docs](https://github.com/fluojs/fluo-docs/tree/main/apps/docs/content/docs) is English-only.
 Previous localized website URLs redirect to `/docs`; translated website files
 are removed. The bilingual sequence
 below still governs repository contracts, package READMEs and Books; an
@@ -73,4 +73,4 @@ English-only website explanation does not waive those source-owner obligations.
 
 Review Book impact for every Docs change. Update affected chapters for semantic changes; record why Book edits are unnecessary for editorial-only changes. Do not replace essential Book explanations with links. Distinguish KRW choices, post/order states, app addresses, and persistence/retry policies as application-owned policies. Clearly separate intentionally failing intermediate code and comparison experiments from the final recommended implementation.
 
-When migrating existing machine sentinels, stable links, and checker consumers, align the owner document, triggers, assertions, and negative regressions in the same verified change without reducing detection strength. Use `pnpm book:check:ko` during Korean authoring and `pnpm book:check` for bilingual increments. `pnpm docs:sync-check` rejects translated website files and does not replace EN/KO meaning review. Do not add tests that pin natural-language sentences or prompts.
+When migrating existing machine sentinels, stable links, and checker consumers, align the owner document, triggers, assertions, and negative regressions in the same verified change without reducing detection strength. Use `pnpm book:check:ko` during Korean authoring and `pnpm book:check` for bilingual increments. In `fluo-docs`, `pnpm verify` rejects translated website files and does not replace EN/KO meaning review. Do not add tests that pin natural-language sentences or prompts.

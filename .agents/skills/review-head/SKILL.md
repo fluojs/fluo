@@ -99,7 +99,8 @@ Bind the current commit and accepted contract; the previous commit must be an
 ancestor. For fix-back, take both heads from the actual implementer Result,
 not the fixed verification base. A fix-back requires one of the authenticated
 proof modes below: projected assertions, unchanged tooling Vitest assertions,
-Biome lint-only, or Git-only release metadata. Ordinary implementation and
+missing-directory test-assumption correction, Biome lint-only, or Git-only
+release metadata. Ordinary implementation and
 conflict resolution need none. Missing or inconsistent evidence stops before
 dispatch as non-fixable `input-preparation`.
 
@@ -114,7 +115,10 @@ the corrected head with identical command and argv. Without that pair, stop
 as `input-preparation`, `fix_back_eligible:false`: no reviewer verdict, no PASS
 and no remediation of the original required blocker. Preserve it as unresolved
 for maintainer/scope adjudication. Neither the bounded Changeset-only path
-below nor a mode change can admit it. Separately approved extra coverage can
+below nor a mode change can admit it. The distinct missing-directory
+test-assumption route below applies only to an explicitly approved correction
+of an existing test's own stale assumption, not to projected assertion RED.
+Separately approved extra coverage can
 go through ordinary implementation only after the original acceptance and
 review are independently satisfied without that coverage or mutation evidence
 and no required blocker remains.
@@ -341,6 +345,60 @@ or raw logs. All axes receive the same
 that evidence read-only. This proof does not replace ordinary focused
 receipts, canonical review, or remote CI.
 
+### Missing-directory test-assumption correction
+
+When an existing tooling test itself contains a stale assumption that a
+top-level repository directory still exists, the lead may use the distinct
+`fix-back-test-assumption-vitest` capture. The accepted preflight must
+explicitly name the one regular `tooling/**/*.test.ts` file in both `scope`
+and `predicted_files`, describe the original failure and required assertion
+preservation, and approve the full-file focused suite. This is not a
+general-purpose test-only or runtime-error exception, nor projected RED.
+
+Use the same exact input keys, two clean execution checkouts, approved runner
+installation, fixed args, frozen-install requirements, and output confinement
+as the unchanged tooling comparison above, with `stage` set to
+`fix-back-test-assumption-vitest`. Supply exactly one selection
+`{file,line,test,missing_directory}`; `missing_directory` is a safe single
+top-level directory name. The entire Git delta from actual previous head to
+corrected head must be exactly one modified authored regular selected test
+file with unchanged Git mode and different committed bytes. The named
+directory must be absent in both committed trees and both real checkouts.
+All runner config and setup bytes remain unchanged.
+
+The lead runs the same named existing test, using the original unprojected
+test bytes at the previous head and corrected bytes at the new head. The
+previous run must exit 1 with exactly one authenticated test-body `Error`
+with `code: "ENOENT"`, `syscall: "scandir"`, the declared missing directory
+and first source file/line. Setup, fixture, hook, unrelated errors, other
+syscalls or error classes, multiple failures, skip/retry, and a passing
+previous test are rejected. The corrected run must execute the same test
+once and pass. The collector binds both test blobs, exact patch, both trees,
+runner, raw streams and private completion, and review admission performs
+a fresh replay. The receipt's evidence scope is
+`changed-test-missing-directory-assumption-only`; it proves neither
+projected RED nor product behavior or dependency graph equality.
+
+Pass the returned proof as `fix_back_test_assumption_vitest` on `review`,
+mutually exclusive with all other fix-back proof keys. Keep the separately
+authenticated frozen-install receipt and an approved passing focused
+`pnpm exec vitest run --project tooling <file> --maxWorkers=1` full-file
+suite receipt (bare or supported single leading `PATH=...` prefix).
+The full-file receipt records exact `argv`, canonical absolute `cwd` of a
+clean current-head checkout in the same repository, and the normal
+head/tree/contract/stream bindings. A name-filtered run cannot substitute.
+Each axis receives identical `common.fix_back_test_assumption_vitest`
+with the capture, replay, frozen install and full-file receipt.
+
+Reviewers must determine whether the missing directory is genuinely no
+longer a required owner, whether the changed test preserves the independent
+expected outcome, adjacent checks and negative cases, and whether all
+original blockers are resolved. A silent skip, weakened assertion,
+dummy directory, unrelated missing input, or product change cannot qualify.
+A successful selected test is not evidence that the assertions were
+preserved; judge the complete correction diff and full-file test evidence.
+All ordinary focused checks, review and exact-head remote CI remain required.
+
 ### Changeset-only fix-back
 
 Leave all explicit fix-back proof keys absent. Review preparation
@@ -434,6 +492,34 @@ any stdout. Read every index in order without clipping, decode each JSON `text`,
 and consume the complete reconstructed common/readable_index; a manifest alone
 is not review evidence. All three axes consume the same bytes. Retain full
 underlying diff, receipts, packed inventory and raw streams beside the transfer.
+
+For shell-less reviewers, the project-local `mcp_fluo_review_read_page` tool
+exposes that same authenticated manifest/unit reader. Start Senpi from the
+trusted lead repository root with Node supporting `--permission` on PATH.
+Keep review-transfer evidence under that root's ignored `.omo/` directory.
+After a **successful** `review` invocation, the lead retains its unchanged
+stdout (`prepared.json` below) and grants access from that same trusted root:
+
+```sh
+grant=$(shasum -a 256 prepared.json | cut -d ' ' -f 1)
+mkdir -p .omo/review-read-grants
+cp prepared.json ".omo/review-read-grants/$grant"
+```
+
+Give the selected reviewers `grant` alongside the original transfer and exact
+head binding. Call `{grant,index:null}`, compare the manifest binding and
+prepared digest with the dispatch, then call `{grant,index:0}` through the
+last unit in order. Do not use a grant supplied by the implementation under
+review. The tool takes no paths or commands, and each call checks the grant
+and authenticates the complete transfer. Remove only this grant file after
+the review wave; other concurrent grants remain valid. An absent grant,
+unavailable reader or error is an input gap, not a reviewer PASS. Report the
+affected head, the manifest or unit index that could not be read, and the
+observed error to the lead without emitting a verdict envelope. This also
+applies if the grant is revoked after the manifest or some units were read.
+Conversely, successfully reading every unit only admits the evidence for
+review: it does not prove an acceptance criterion, code path or test outcome. Small
+inline review inputs need no grant or MCP call.
 
 Missing, unreadable, truncated, altered, duplicated, omitted, reordered,
 misbound, wrong-length or oversized files/references produce nonzero structured
