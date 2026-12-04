@@ -22,7 +22,9 @@ import { isConsumerVisibleFile } from './lane-v4-cli.mjs';
 
 const script = new URL('./lane-v4-cli.mjs', import.meta.url).pathname;
 
-test('implementation recovery CLI: native fixture observations and canonical correction gate review until record', (t) => {
+for (const postObservationFailure of [false, true]) test(postObservationFailure
+  ? 'implementation recovery CLI: retry original and follow-up native returns after post-observation failure'
+  : 'implementation recovery CLI: native fixture observations and canonical correction gate review until record', (t) => {
   const f = fixture(t, true);
   const oldCommand = `${process.execPath} -e 'require("node:assert/strict").equal("item2".match(/^[a-z]+$/)?.[0],"item2")'`;
   const command = oldCommand.replace('[a-z]', '[a-z0-9]');
@@ -65,6 +67,27 @@ test('implementation recovery CLI: native fixture observations and canonical cor
     return (raw) => { Object.assign(record, { status: 'completed', terminal_at: new Date().toISOString(), final_response: raw }); save(); };
   };
   const recovery = (action, args = [], ok = true) => f.cli('recovery', [...f.common, '--action', action, ...args], ok);
+  const returnAfterObservationFailure = (file) => {
+    const state = JSON.parse(readFileSync(f.lanePath)).issues['42'].facts['implementation-recovery'].value;
+    const artifact = join(f.root, '.omo/implementation-recovery', state.id, file);
+    f.env.FAIL_AFTER_RETURN = artifact;
+    const blocked = recovery('return', [], false);
+    assert.equal(blocked.status, 1);
+    assert.equal(blocked.stdout, '');
+    assert.equal(JSON.parse(blocked.stderr).kind, 'input-preparation');
+    const bytes = readFileSync(artifact);
+    const pending = JSON.parse(readFileSync(f.lanePath)).issues['42'].facts['implementation-recovery'].value;
+    const retryBlocked = recovery('return', [], false);
+    assert.equal(retryBlocked.status, 1);
+    assert.equal(retryBlocked.stdout, '');
+    assert.deepEqual(readFileSync(artifact), bytes);
+    delete f.env.FAIL_AFTER_RETURN;
+    const retried = recovery('return', [], file === 'followup-return.json');
+    assert.equal(retried.status, file === 'followup-return.json' ? 0 : 2, retried.stderr);
+    assert.equal(pending.stage, file === 'followup-return.json' ? 'followup-return-pending' : 'return-pending');
+    assert.deepEqual(readFileSync(artifact), bytes);
+    return retried;
+  };
   const opened = JSON.parse(recovery('open', ['--assignment-file', assignment]).stdout);
   assert.equal(JSON.parse(recovery('bind', ['--task-id', 'st_f00'], false).stderr).kind, 'input-preparation');
   const finishOriginal = task('st_a', opened.marker);
@@ -72,7 +95,8 @@ test('implementation recovery CLI: native fixture observations and canonical cor
   f.commit('docs/guide.md', 'implemented\n');
   const head = f.git(f.worktree, 'rev-parse', 'HEAD');
   finishOriginal('No Result: command failed');
-  const incomplete = recovery('return', [], false);
+  const incomplete = postObservationFailure
+    ? returnAfterObservationFailure('return.json') : recovery('return', [], false);
   assert.equal(incomplete.status, 2);
   assert.equal(JSON.parse(incomplete.stderr).kind, 'incomplete-run');
   assert.equal(f.plan().decision.reason, 'implementation-recovery-pending');
@@ -91,18 +115,22 @@ test('implementation recovery CLI: native fixture observations and canonical cor
     verification: [{ command, status: 'passed' }], fix_back_result: 'not-applicable',
     addressed_blockers: [], remaining_blockers: [] };
   finishFollowup(JSON.stringify(result));
-  const observer = join(f.root, 'bin/ps');
-  writeFileSync(observer, '#!/bin/sh\nexit 71\n');
-  chmodSync(observer, 0o755);
-  const blocked = recovery('return', [], false);
-  assert.equal(blocked.status, 1);
-  assert.equal(blocked.stdout, '');
-  assert.equal(JSON.parse(blocked.stderr).kind, 'input-preparation');
-  const pending = JSON.parse(readFileSync(f.lanePath)).issues['42'].facts['implementation-recovery'].value;
-  assert.equal(pending.stage, 'followup-return-pending');
-  assert.equal(f.plan().decision.reason, 'implementation-recovery-pending');
-  rmSync(observer);
-  recovery('return');
+  if (postObservationFailure) {
+    returnAfterObservationFailure('followup-return.json');
+  } else {
+    const observer = join(f.root, 'bin/ps');
+    writeFileSync(observer, '#!/bin/sh\nexit 71\n');
+    chmodSync(observer, 0o755);
+    const blocked = recovery('return', [], false);
+    assert.equal(blocked.status, 1);
+    assert.equal(blocked.stdout, '');
+    assert.equal(JSON.parse(blocked.stderr).kind, 'input-preparation');
+    const pending = JSON.parse(readFileSync(f.lanePath)).issues['42'].facts['implementation-recovery'].value;
+    assert.equal(pending.stage, 'followup-return-pending');
+    assert.equal(f.plan().decision.reason, 'implementation-recovery-pending');
+    rmSync(observer);
+    recovery('return');
+  }
   recovery('admit', [], false);
   const record = { ok: true, agent: 'fluo-issue-implementer', implementation_result: result };
   f.cli('record', [...f.common, '--phase', 'implement', '--result-json', JSON.stringify(record)], false);
@@ -815,8 +843,9 @@ const fixture = (t, isolatedOrchestrator = false, parent = process.env.FLUO_PROD
     run: { id: 101, run_attempt: 1, path: '.github/workflows/ci.yml', status: 'completed', conclusion: 'success' } };
   const update = () => writeFileSync(ghState, JSON.stringify(state));
   update();
-  writeFileSync(join(bin, 'gh'), `#!${process.execPath}\nimport { appendFileSync, readFileSync } from 'node:fs';
+  writeFileSync(join(bin, 'gh'), `#!${process.execPath}\nimport { appendFileSync, existsSync, readFileSync } from 'node:fs';
 const args = process.argv.slice(2);
+if (args[0] === 'issue' && process.env.FAIL_AFTER_RETURN && existsSync(process.env.FAIL_AFTER_RETURN)) process.exit(1);
 appendFileSync(process.env.GH_LOG, JSON.stringify(args) + '\\n');
 const fixtureState = JSON.parse(readFileSync(process.env.GH_STATE));
 const endpoint = args.find(arg => arg.startsWith('repos/'));

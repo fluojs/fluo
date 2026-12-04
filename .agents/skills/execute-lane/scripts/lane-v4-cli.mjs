@@ -68,7 +68,7 @@ import { coordinateGeneratedIntegration, coordinatePreflightOverlap, externalOve
 import { observeKnownBaseline, validateKnownBaseline } from "./known-baseline.mjs";
 import { assertAgentIdentity, dispatchFor, DispatchPreparationError, readRegisteredAgents, validateDispatchTarget, validateUnavailableTarget } from "./dispatch-targets.mjs";
 import { initialLanePath } from "./execution-lane-path.mjs";
-import { recoveryStep } from "./workflow-preparation.mjs";
+import { recoveryStep, WorkflowPreparationError } from "./workflow-preparation.mjs";
 import { addedIssueRepository, githubApiArgs, githubObjectUrlMatches, matchesRootRepository,
 	newLaneIssue, nextAdditionSequence, observeIssueAddition, observeLaneRepositories, parseMembershipArgs } from "./lane-membership.mjs";
 import {
@@ -1647,11 +1647,23 @@ const main = async () => {
 			throw recoveryError(`recovery: unavailable input: ${error.message}`);
 		}
 		recoveryObservation(action === "open" ? argument.input : recovery?.binding ?? {}, accepted);
-		const outcome = recoveryStep(root, accepted, recovery, action, argument);
-		recoveryObservation(outcome.state.binding, accepted);
-		entry.facts["implementation-recovery"] = { value: outcome.state };
-		invalidateReadiness(issue, true);
-		saveLane(lanePath, lane);
+		const persistRecovery = (state) => {
+			entry.facts["implementation-recovery"] = { value: state };
+			invalidateReadiness(issue, true);
+			saveLane(lanePath, lane);
+		};
+		const outcome = recoveryStep(root, accepted, recovery, action, argument, undefined, {
+			capture: persistRecovery,
+			observe: (binding) => {
+				try {
+					recoveryObservation(binding, accepted);
+				} catch (error) {
+					throw new WorkflowPreparationError(error.message);
+				}
+			},
+		});
+		if (action !== "return") recoveryObservation(outcome.state.binding, accepted);
+		persistRecovery(outcome.state);
 		if (outcome.output.status === "incomplete") {
 			process.stderr.write(`${JSON.stringify(outcome.output)}\n`);
 			process.exitCode = 2;

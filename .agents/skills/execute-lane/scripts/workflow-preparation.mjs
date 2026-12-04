@@ -730,7 +730,7 @@ function recoveryReceipt(store, ref, contract, candidate, requirement) {
 
 /** Called only by the lead CLI under the lane lock; the observer argument is
  * an in-process test seam, never a CLI option or imported production receipt. */
-export function recoveryStep(root, accepted, state, action, argument, observeTask = observeRecoveryTask) {
+export function recoveryStep(root, accepted, state, action, argument, observeTask = observeRecoveryTask, returnObservation) {
   try {
     root = realpathSync(root);
     validatePreflight(accepted);
@@ -787,9 +787,10 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
     }
     if (action === 'return') {
       const reobserve = ['incomplete', 'followup-incomplete'].includes(state.stage);
+      const captured = ['return-captured', 'followup-return-captured'].includes(state.stage);
       const pending = ['return-pending', 'followup-return-pending'].includes(state.stage);
-      requireInput(reobserve || pending || ['bound', 'followup-bound'].includes(state.stage), 'recovery: unexpected return');
-      const followup = ['followup-bound', 'followup-incomplete', 'followup-return-pending'].includes(state.stage);
+      requireInput(reobserve || captured || pending || ['bound', 'followup-bound'].includes(state.stage), 'recovery: unexpected return');
+      const followup = ['followup-bound', 'followup-incomplete', 'followup-return-pending', 'followup-return-captured'].includes(state.stage);
       const dispatch = store.json(followup ? state.followupDispatch : state.dispatch);
       let ref;
       let returned;
@@ -803,10 +804,10 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
           && isDeepStrictEqual(dispatch.identity, returned.observed.identity)
           && isDeepStrictEqual(recoveryResult(returned.observed.task.final_response), returned.result),
         'recovery: only an unchanged valid process-blocked Result can be readmitted');
-      } else if (pending) {
+      } else if (pending || captured) {
         const failures = state[followup ? 'followupObservationFailures' : 'observationFailures'];
-        requireInput(Array.isArray(failures) && failures.length > 0
-          && failures.every((failure) => store.json(failure).kind === 'input-preparation'),
+        requireInput(captured || (Array.isArray(failures) && failures.length > 0
+          && failures.every((failure) => store.json(failure).kind === 'input-preparation')),
         'recovery: missing pending observation failure');
         ref = followup ? state.followupReturn : state.returned;
         returned = store.json(ref);
@@ -824,6 +825,11 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
       const wrapper = { version: 1, stage: 'implement-result', root,
         accepted_contract_path: store.path(followup ? 'current-contract.json' : 'original-contract.json'),
         contract: accepted, input: assignment, result };
+      if (!reobserve && !pending && !captured) {
+        returnObservation?.capture(next(followup
+          ? { followupReturn: ref, stage: 'followup-return-captured' }
+          : { returned: ref, stage: 'return-captured' }).state);
+      }
       let admission;
       try {
         admission = prepareImplementResult(wrapper);
@@ -831,6 +837,7 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
           requireInput(observed.task.status === 'completed', 'recovery: follow-up task did not complete');
           candidate();
         }
+        returnObservation?.observe(state.binding);
       } catch (error) {
         if (!(error instanceof WorkflowPreparationError) || reobserve) throw error;
         const key = followup ? 'followupObservationFailures' : 'observationFailures';

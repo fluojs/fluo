@@ -608,8 +608,9 @@ external service, Git mutation or direct ledger edit is needed.
    return, and appends a separate fresh admission observation. Until the
    fresh observation accepts, review remains blocked. Do not restart commands
    or replace the original incomplete wrapper.
-   If admission observation itself fails, the CLI preserves the native return
-   and records a pending return with a separate input-preparation diagnostic
+   Before admission observations, the CLI persists non-success custody of the
+   captured native return. If local admission or the subsequent live lane
+   observation fails, the CLI records a pending return with a separate input-preparation diagnostic
    (exit 1). After restoring observation access, repeat `recovery --action
    return` to authenticate the retained bytes and perform fresh admission.
    This also applies to the follow-up return; no new child return is inferred.
