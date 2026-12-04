@@ -544,6 +544,90 @@ Do not rerun a completed command merely to recover clipped terminal output.
 The prepared reviewer input includes one identical readable, authenticated index
 of actual focused results and packed command/report metadata for every axis.
 
+### Implementation contract recovery
+
+This prospective path uses the existing authenticated lead/owner filesystem
+trust boundary, not a task ID or a child-supplied receipt as authority. Run
+every command below from the trusted lead checkout, with that checkout's
+`lane-v4-cli.mjs --root <root>` (not the candidate's copy). Include `--lane`
+and `--issue` on each invocation. No custom extension, new role permission,
+external service, Git mutation or direct ledger edit is needed.
+
+1. Before the original dispatch, call `recovery --action open
+   --assignment-file <ordinary implement preparation input>`. This runs the
+   unchanged strict-start preparation against the lane's accepted contract.
+   Supply its full prepared assignment and exact `marker` as a standalone
+   line in the registered child's native dispatch prompt. Immediately after
+   the actual native task is created, call `recovery --action bind --task-id
+   <actual returned task ID>` while the child is live. Native task and
+   session records, including parent/child lineage, are read from the owner
+   runtime; arbitrary source paths or fabricated task records are not accepted.
+   The supported runtime is the standard OMO project task store. An unavailable
+   native observation is an input block, not a fallback to a supplied transcript.
+2. After the child settles, call `recovery --action return`. It reads the
+   actual terminal native return, parses at most one completed Result (raw JSON
+   or a JSON fence), and runs ordinary `implement-result` admission. An
+   incomplete admission exits 2 and retains the original native return and
+   wrapper. If ordinary admission succeeds, record the unchanged Result using
+   the success wrapper described below; no correction is necessary.
+3. For a clean, committed, settled candidate with no valid original Result,
+   retain the original failure and raw return. Independently reproduce the
+   defective old validation through `recovery --action failure --validation
+   <exact original validation label>`. This new lead execution is not a
+   retroactive receipt for the child's old execution. If the old command
+   does not actually fail, do not approve a correction through this path.
+4. Obtain a normal registered preflight and finalize its contract. Compare
+   the full original and proposed contract; the lead independently checks
+   that the changed command corrects the defect without weakening any
+   assertion or losing coverage. Register it using ordinary
+   `set-fact --kind preflight --value <finalized contract JSON>
+   --recovery-reason "<specific defect and preserved verification coverage>"`.
+   The CLI accepts only command changes with an observed failed original
+   execution, unchanged validation labels, tools/artifacts, issue/base,
+   scope/non-scope/predicted files, acceptance and review policy. The
+   authenticated lead's semantic check is part of this official acceptance,
+   not a claim that arbitrary shell programs can be proved equivalent by
+   comparing their strings. The correction is recorded at the locked
+   acceptance boundary. An independently assembled pair of valid contracts
+   is insufficient.
+5. Call `recovery --action prepare`. Dispatch the registered implementer
+   with the returned `recovery-input` (effective Input, current contract,
+   observed candidate and exact standalone marker). Its original starting
+   head remains the cumulative diff anchor; the candidate is independently
+   bound, not substituted into the ordinary strict-start validator. Bind
+   the actual new native task with `recovery --action bind --task-id ...`
+   while live, then `recovery --action return` after settlement. The child
+   must return a new canonical Result for this contract and candidate.
+6. With the child closed, call `recovery --action verify`. The trusted lead
+   runner executes every current local validation command in declaration
+   order at the observed candidate. It opens separate complete stream
+   files before each subprocess and records actual exit/signal, duration,
+   PATH/tool observations and checkout/contract/head/tree bindings after
+   close. Failure or incomplete coverage cannot admit completion; no
+   automatic retry or replacement of failed evidence occurs. CI-only
+   requirements remain remote checks. The returned `artifact_root` and
+   `evidence` are the existing focused receipt inventory for review.
+7. Call `recovery --action admit`. Only an accepted unchanged native Result
+   is eligible for `record --phase <original mode> --result-json
+   '{"ok":true,"agent":"fluo-issue-implementer","implementation_result":<Result>}'`.
+   Recording revalidates the admission and raw Result. Then obtain a fresh
+   plan. Pending recovery blocks review/readiness and cannot be released
+   by `clear-blocker` or an ordinary successful record. The engine's pure
+   decisions, ordinary validators and prior review retention remain unchanged.
+
+The run directory is exclusively created at
+`.omo/implementation-recovery/<generated-run-id>/` under the owner checkout;
+the locked lane fact references the produced bytes. Do not supply an artifact
+root, import a receipt, overwrite a run, or edit the fact by hand. Contract,
+task, receipt and stream references are checked again on admission; hashes
+detect substitution, not producer identity. The lead independently observes
+the candidate and cumulative no-renames scope, branch/repository, pinned base,
+PR, clean state and running processes before admission and around execution.
+This independent focused execution does not grant implementation edits to
+the lead or replace post-review canonical local CI, required reviews, remote
+CI, mergeability or merge authority. Historical runs with no original
+prospective binding are not enrolled retroactively and remain incomplete.
+
 ### Declared production inputs
 
 Use the owning [release contract](../../../../docs/contracts/release-governance.md#production-input-declarations)

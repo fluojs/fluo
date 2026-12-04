@@ -68,6 +68,7 @@ import { coordinateGeneratedIntegration, coordinatePreflightOverlap, externalOve
 import { observeKnownBaseline, validateKnownBaseline } from "./known-baseline.mjs";
 import { assertAgentIdentity, dispatchFor, DispatchPreparationError, readRegisteredAgents, validateDispatchTarget, validateUnavailableTarget } from "./dispatch-targets.mjs";
 import { initialLanePath } from "./execution-lane-path.mjs";
+import { recoveryStep } from "./workflow-preparation.mjs";
 import { addedIssueRepository, githubApiArgs, githubObjectUrlMatches, matchesRootRepository,
 	newLaneIssue, nextAdditionSequence, observeIssueAddition, observeLaneRepositories, parseMembershipArgs } from "./lane-membership.mjs";
 import {
@@ -1315,7 +1316,7 @@ const main = async () => {
 			throw new TypeError("Membership changes require a lane file inside the root repository");
 		}
 	}
-	const release = (membership || preparationBlocker || ["record", "set-fact", "approve-merge", "clear-blocker"].includes(command))
+	const release = (membership || preparationBlocker || ["record", "set-fact", "approve-merge", "clear-blocker", "recovery"].includes(command))
 		? await lockLane(lanePath) : null;
 	try {
 	const lane = loadLane(lanePath);
@@ -1349,7 +1350,10 @@ const main = async () => {
 		const snapshots = Object.keys(fresh.issues).map((key) => {
 			const n = Number(key);
 			const obs = observeIssue(root, fresh, n, { repositories });
-			const decision = decideNext(fresh.issues[key], obs);
+			const recovery = fresh.issues[key].facts?.["implementation-recovery"]?.value;
+			const decision = recovery && recovery.stage !== "recorded"
+				? { action: "blocked", reason: "implementation-recovery-pending", stage: recovery.stage }
+				: decideNext(fresh.issues[key], obs);
 			return {
 				issue: n,
 				decision,
@@ -1604,6 +1608,56 @@ const main = async () => {
 
 	const issue = Number(arg(args, "--issue"));
 	const entry = issueEntry(lane, issue);
+	const recovery = entry.facts?.["implementation-recovery"]?.value;
+	const recoveryPending = recovery && recovery.stage !== "recorded";
+	const recoveryError = (message) => Object.assign(new TypeError(message),
+		{ name: "WorkflowPreparationError", kind: "input-preparation", fix_back_eligible: false });
+	const recoveryObservation = (binding, accepted) => {
+		if (realpathSync(root) !== realpathSync(fileURLToPath(new URL("../../../../", import.meta.url)))) {
+			throw recoveryError("recovery requires the trusted lead checkout");
+		}
+		const obs = observeIssue(root, lane, issue);
+		const issueUrl = typeof binding.issue_url === "string" ? binding.issue_url : "";
+		const repositoryUrl = issueUrl.endsWith(`/issues/${issue}`) ? issueUrl.slice(0, -`/issues/${issue}`.length) : null;
+		if (binding.lane_id !== lane.lane_id || binding.issue_number !== issue ||
+			binding.base_branch !== lane.base_branch || binding.branch !== obs.branch ||
+			resolve(root, binding.worktree) !== obs.worktree ||
+			obs.issueState !== "OPEN" || obs.issueSha256 !== accepted.issue_sha256 ||
+			obs.baseSha !== accepted.base_sha || obs.observationFailures?.length ||
+			(obs.pr?.number ?? null) !== (binding.existing_pr?.number ?? null) ||
+			!repositoryUrl || (obs.effectiveRepository && repositoryUrl !== `https://${obs.effectiveRepository}`) ||
+			(obs.pr && (obs.pr.state !== "OPEN" ||
+				binding.existing_pr.url !== `${repositoryUrl}/pull/${obs.pr.number}`))) {
+			throw recoveryError("recovery: live lane/issue/base/branch/worktree/PR binding mismatch");
+		}
+	};
+	if (command === "recovery") {
+		const action = arg(args, "--action");
+		const accepted = entry.facts?.preflight?.value;
+		if (!accepted || entry.blocker) throw recoveryError("recovery requires an accepted contract and unblocked lane");
+		if (!["open", "bind", "return", "failure", "prepare", "verify", "admit"].includes(action)) {
+			throw recoveryError("recovery: unknown action");
+		}
+		let argument;
+		try {
+			argument = action === "open" ? JSON.parse(readFileSync(arg(args, "--assignment-file"), "utf8"))
+				: action === "bind" ? arg(args, "--task-id")
+				: action === "failure" ? arg(args, "--validation") : undefined;
+		} catch (error) {
+			throw recoveryError(`recovery: unavailable input: ${error.message}`);
+		}
+		recoveryObservation(action === "open" ? argument.input : recovery?.binding ?? {}, accepted);
+		const outcome = recoveryStep(root, accepted, recovery, action, argument);
+		recoveryObservation(outcome.state.binding, accepted);
+		entry.facts["implementation-recovery"] = { value: outcome.state };
+		invalidateReadiness(issue, true);
+		saveLane(lanePath, lane);
+		if (outcome.output.status === "incomplete") {
+			process.stderr.write(`${JSON.stringify(outcome.output)}\n`);
+			process.exitCode = 2;
+		} else process.stdout.write(`${JSON.stringify(outcome.output)}\n`);
+		return;
+	}
 	if (command === "approve-cleanup") {
 		const decision = decideNext(entry, observeIssue(root, lane, issue));
 		if (decision.action !== "request-cleanup-approval") {
@@ -1617,6 +1671,7 @@ const main = async () => {
 	const reviewParked = entry.blocker?.type === "input-preparation" && entry.blocker.phase === "review" &&
 		entry.blocker.reason === "prior-head-red-unavailable";
 	const observeReviewAdmission = () => {
+		if (recoveryPending) throw recoveryError("recovery: review requires recorded implementation admission");
 		const retired = entry.facts?.["retired-review-sequence"];
 		if (reviewParked || lane.preflight_overlap !== 1 || (!retired && !args.includes("--review-sequence"))) {
 			return { obs: observeIssue(root, lane, issue), admits: !reviewParked };
@@ -1706,6 +1761,14 @@ const main = async () => {
 	if (command === "record") {
 		const phase = arg(args, "--phase");
 		const result = JSON.parse(arg(args, "--result-json"));
+		let recordedRecovery;
+		if (recoveryPending && result?.ok === true && phase !== "preflight") {
+			if (phase !== recovery.binding.mode) throw recoveryError("recovery: stage success before implementation admission");
+			const accepted = entry.facts.preflight.value;
+			recoveryObservation(recovery.binding, accepted);
+			recordedRecovery = recoveryStep(root, accepted, recovery, "record", result.implementation_result).state;
+			recoveryObservation(recordedRecovery.binding, accepted);
+		}
 		const { obs: observed, admits } = phase === "review"
 			? observeReviewAdmission() : { obs: observeIssue(root, lane, issue), admits: true };
 		if (observed.effectiveRepository !== undefined && observed.observationFailures?.length && result?.ok === true) {
@@ -1755,6 +1818,7 @@ const main = async () => {
 		const next = unavailable
 			? { ...entry, blocker: { ...result.error, type: "input-preparation", phase } }
 			: applyChildResult(entry, phase, result, { retryPolicy: lane.retry_policy ?? undefined, now: Date.now() });
+		if (recordedRecovery) next.facts["implementation-recovery"] = { value: recordedRecovery };
 		const childContractError = next.blocker?.type === "child-contract-error" && stoppedByContract;
 		if (!childContractError && phase === "resolve-conflict" && result?.ok === true) {
 			const obs = observeIssue(root, lane, issue);
@@ -1887,6 +1951,14 @@ const main = async () => {
 				);
 			}
 			if (entry.facts.preflight?.value?.sha256 !== value.sha256) {
+				if (recoveryPending) {
+					const accepted = entry.facts.preflight.value;
+					recoveryObservation(recovery.binding, accepted);
+					const outcome = recoveryStep(root, accepted, recovery, "correct",
+						{ contract: value, reason: arg(args, "--recovery-reason", "") });
+					recoveryObservation(outcome.state.binding, accepted);
+					entry.facts["implementation-recovery"] = { value: outcome.state };
+				}
 				entry.facts.preflight = { value };
 				delete entry.facts.review;
 				delete entry.facts["local-checks"];
@@ -1982,6 +2054,7 @@ const main = async () => {
 		return;
 	}
 	if (command === "clear-blocker") {
+		if (recoveryPending) throw recoveryError("recovery: cannot clear pending implementation evidence");
 		const phase = arg(args, "--phase");
 		if (!entry.blocker || entry.blocker.phase !== phase) {
 			throw new TypeError("clear-blocker requires the current blocker's phase");
@@ -2023,6 +2096,9 @@ if (
 		if (error instanceof ReviewReadinessError) {
 			process.stderr.write(`${JSON.stringify({ status: "blocked", name: error.name, code: error.code,
 				issue: error.issue, field: error.field, error: error.message })}\n`);
+		} else if (error.name === "WorkflowPreparationError") {
+			process.stderr.write(`${JSON.stringify({ status: "blocked", kind: error.kind,
+				error: error.message, fix_back_eligible: false })}\n`);
 		} else {
 			if (!(error instanceof DispatchPreparationError)) throw error;
 			process.stderr.write(`${JSON.stringify({ status: "blocked", kind: error.kind,

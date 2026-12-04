@@ -6,7 +6,7 @@ import { once } from 'node:events';
 import { createServer } from 'node:net';
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative } from 'node:path';
+import { basename, dirname, join, relative } from 'node:path';
 import test from 'node:test';
 import { aborted } from 'node:util';
 import { enforcePackageProductionInputs, productionInputClassifier } from '../../../../tooling/governance/package-production-inputs.mjs';
@@ -21,6 +21,87 @@ import { localCheckBinding } from './lane-v4.mjs';
 import { isConsumerVisibleFile } from './lane-v4-cli.mjs';
 
 const script = new URL('./lane-v4-cli.mjs', import.meta.url).pathname;
+
+test('implementation recovery CLI: native fixture observations and canonical correction gate review until record', (t) => {
+  const f = fixture(t, true);
+  const oldCommand = `${process.execPath} -e 'require("node:assert/strict").equal("item2".match(/^[a-z]+$/)?.[0],"item2")'`;
+  const command = oldCommand.replace('[a-z]', '[a-z0-9]');
+  const requirements = [{ validation: 'classification', kind: 'local', command: oldCommand,
+    prerequisites: { tools: [], artifacts: [] } }];
+  const original = f.preflight({ validation: ['classification'], validation_requirements: requirements });
+  const current = createPreflight({ ...original, validation_requirements: [{ ...requirements[0], command }] });
+  f.set('preflight', original);
+  f.git(f.root, 'worktree', 'add', '-b', 'issue-42', f.worktree, 'main');
+  const start = f.git(f.worktree, 'rev-parse', 'HEAD');
+  const acceptedPath = join(f.root, '.omo/accepted-original.json');
+  writeFileSync(acceptedPath, JSON.stringify(original));
+  const input = { version: 1, lane_id: 'fixture', issue_number: 42,
+    issue_url: 'https://github.com/fluojs/fluo/issues/42', issue_title: f.state.issue.title,
+    base_branch: 'main', branch: 'issue-42', worktree: '.worktrees/issue-42',
+    starting_head_sha: start, preflight_sha256: original.sha256, mode: 'implement',
+    existing_pr: null, blockers: [], fix_back_attempt: null };
+  const assignment = join(f.root, '.omo/assignment.json');
+  writeFileSync(assignment, JSON.stringify({ version: 1, stage: 'implement', root: f.root,
+    accepted_contract_path: acceptedPath, contract: original, input }));
+  const agent = join(f.root, '.omo/fixture-host');
+  const leadFile = join(agent, 'sessions/lead.jsonl');
+  mkdirSync(dirname(leadFile), { recursive: true });
+  writeFileSync(leadFile, JSON.stringify({ type: 'session', id: 'fixture-lead', cwd: f.root }) + '\n');
+  Object.assign(f.env, { OMO_CODING_AGENT_DIR: agent, PI_SESSION_FILE: leadFile, PI_SESSION_ID: 'fixture-lead' });
+  const native = join(agent, 'projects',
+    `${basename(f.root)}-${createHash('sha256').update(f.root).digest('hex').slice(0, 12)}`, 'senpi-task');
+  mkdirSync(join(native, 'tasks'), { recursive: true });
+  const task = (id, marker) => {
+    const session = join(native, 'children', id, 'sessions/child.jsonl');
+    mkdirSync(dirname(session), { recursive: true });
+    const header = { type: 'session', id: `${id}-child`, spawnedBy: { taskId: id, parentSessionId: 'fixture-lead' } };
+    writeFileSync(session, JSON.stringify(header) + '\n');
+    const record = { task_id: id, agent_type: 'fluo-issue-implementer', parent_session_id: 'fixture-lead',
+      root_session_id: 'fixture-lead', child_session_id: header.id, background_mode: 'background',
+      spawn_spec: { cwd: f.root, prompt: marker }, host_session: { session_path: session },
+      status: 'running', run_start_epoch: 0, notification: { run_epoch: 0 } };
+    const save = () => writeFileSync(join(native, 'tasks', `${id}.json`), JSON.stringify(record));
+    save();
+    return (raw) => { Object.assign(record, { status: 'completed', terminal_at: new Date().toISOString(), final_response: raw }); save(); };
+  };
+  const recovery = (action, args = [], ok = true) => f.cli('recovery', [...f.common, '--action', action, ...args], ok);
+  const opened = JSON.parse(recovery('open', ['--assignment-file', assignment]).stdout);
+  assert.equal(JSON.parse(recovery('bind', ['--task-id', 'st_f00'], false).stderr).kind, 'input-preparation');
+  const finishOriginal = task('st_a', opened.marker);
+  recovery('bind', ['--task-id', 'st_a']);
+  f.commit('docs/guide.md', 'implemented\n');
+  const head = f.git(f.worktree, 'rev-parse', 'HEAD');
+  finishOriginal('No Result: command failed');
+  const incomplete = recovery('return', [], false);
+  assert.equal(incomplete.status, 2);
+  assert.equal(JSON.parse(incomplete.stderr).kind, 'incomplete-run');
+  assert.equal(f.plan().decision.reason, 'implementation-recovery-pending');
+  f.cli('set-fact', [...f.common, '--kind', 'preflight', '--value', JSON.stringify(current)], false);
+  recovery('failure', ['--validation', 'classification']);
+  f.cli('record', [...f.common, '--phase', 'preflight', '--result-json',
+    JSON.stringify({ ok: true, agent: 'fluo-issue-preflight' })]);
+  f.cli('set-fact', [...f.common, '--kind', 'preflight', '--value', JSON.stringify(current),
+    '--recovery-reason', 'Correct the character class, retaining the exact equality assertion']);
+  const prepared = JSON.parse(recovery('prepare').stdout);
+  const finishFollowup = task('st_b', prepared.marker);
+  recovery('bind', ['--task-id', 'st_b']);
+  const result = { version: 1, result: 'completed', mode: 'implement', lane_id: 'fixture', issue_number: 42,
+    branch: input.branch, worktree: input.worktree, pr: null, preflight_sha256: current.sha256,
+    previous_head_sha: start, head_sha: head, commit_sha: head, changed_files: ['docs/guide.md'],
+    verification: [{ command, status: 'passed' }], fix_back_result: 'not-applicable',
+    addressed_blockers: [], remaining_blockers: [] };
+  finishFollowup(JSON.stringify(result));
+  recovery('return');
+  recovery('admit', [], false);
+  const record = { ok: true, agent: 'fluo-issue-implementer', implementation_result: result };
+  f.cli('record', [...f.common, '--phase', 'implement', '--result-json', JSON.stringify(record)], false);
+  const verified = JSON.parse(recovery('verify').stdout);
+  assert.equal(verified.receipts[0].status, 'passed');
+  assert.deepEqual(JSON.parse(recovery('admit').stdout).result, result);
+  assert.equal(f.plan().decision.reason, 'implementation-recovery-pending');
+  f.cli('record', [...f.common, '--phase', 'implement', '--result-json', JSON.stringify(record)]);
+  assert.equal(f.plan().decision.action, 'review');
+});
 
 function writeProductionDeclaration(root, packages, producers = [], manifests = []) {
   const manifestKeys = ['name', 'private', 'scripts', 'type', 'files', 'main', 'module', 'types', 'typings', 'exports', 'bin', 'imports'];
@@ -804,7 +885,8 @@ if (args[0] === 'repo' && args[1] === 'view' && args.some(arg => arg.startsWith(
   if (isolatedOrchestrator) {
     cpSync(new URL('../../../', import.meta.url), join(root, '.agents'), { recursive: true });
     cpSync(new URL('../../../../tooling/ci/', import.meta.url), join(root, 'tooling/ci'), { recursive: true });
-    for (const file of ['tooling/governance/package-production-inputs.mjs', 'tooling/release/release-intents.mjs']) {
+    for (const file of ['tooling/governance/package-production-inputs.mjs', 'tooling/release/release-intents.mjs',
+      'tooling/release/verify-changeset-release-lane.mjs', 'tooling/release/node-engine-range.mjs']) {
       mkdirSync(dirname(join(root, file)), { recursive: true });
       cpSync(new URL(`../../../../${file}`, import.meta.url), join(root, file));
     }

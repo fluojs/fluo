@@ -166,6 +166,14 @@ that wrapper, watch existing commands, then resume the same assignment without
 restarting commands, killing processes, auto-committing or inventing a Result.
 Observation failure is `input-preparation`, `fix_back_eligible:false`; restore
 observation before proceeding. The full interface is in operations.md.
+For prospective command-correction recovery of an incomplete implementation,
+use the lead-owned `lane-v4-cli.mjs recovery` lifecycle in
+[operations.md](references/operations.md#implementation-contract-recovery).
+It captures the native task before its return, preserves the original
+admission, records a command-only correction during canonical preflight
+acceptance, and requires a new registered implementer return and independent
+lead execution of all current local validation requirements. It cannot
+retroactively authenticate a historical run or change ordinary preparation.
 Preparation never installs, builds, tests, writes ledgers or dispatches children.
 The separate missing-directory test-assumption capture and review admission in
 operations.md applies only to an explicitly preflight-scoped existing tooling
