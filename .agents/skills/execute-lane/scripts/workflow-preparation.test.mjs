@@ -3501,12 +3501,12 @@ test('authored diff guard mutation: removing byte comparison -> authenticated wr
       /does not match complete merge-base-to-head authored diff/);
   `;
 
-  assert.throws(() => execFileSync(process.execPath, ['--input-type=module', '-e', driver],
-    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }), (error) => {
+  assert.throws(() => execFileSync(process.execPath, ['--input-type=module', '-'],
+    { encoding: 'utf8', input: driver }), (error) => {
     assert.equal(error.status, 1);
     assert.match(error.stderr, /Missing expected exception/u);
     process.stdout.write(`${JSON.stringify({ kind: 'mutation-evidence',
-      guard: 'authored-diff-bytes', command: [process.execPath, '--input-type=module', '-e', driver],
+      guard: 'authored-diff-bytes', command: [process.execPath, '--input-type=module', '-'], stdin_sha256: hash(driver),
       exit_code: error.status, stdout: error.stdout, stderr: error.stderr })}\n`);
     return true;
   });
@@ -3781,7 +3781,7 @@ test('#4231 transfer digest mutation: authenticated altered content -> regressio
       JSON.parse(fs.readFileSync(${JSON.stringify(path)}))), /review transfer: prepared digest mismatch/);
   `;
 
-  const result = spawnSync(process.execPath, ['--input-type=module', '-e', driver], { encoding: 'utf8' });
+  const result = spawnSync(process.execPath, ['--input-type=module', '-'], { encoding: 'utf8', input: driver });
 
   assert.equal(result.status, 1, result.stderr);
   assert.match(result.stderr, /Missing expected exception/u);
