@@ -570,6 +570,12 @@ external service, Git mutation or direct ledger edit is needed.
    incomplete admission exits 2 and retains the original native return and
    wrapper. If ordinary admission succeeds, record the unchanged Result using
    the success wrapper described below; no correction is necessary.
+   If a valid Result is incomplete solely because commands remain running,
+   observe their normal settlement, then call the same `recovery --action
+   return` again. This uses the preserved native Result, not a second task
+   return, and appends a separate fresh admission observation. Until the
+   fresh observation accepts, review remains blocked. Do not restart commands
+   or replace the original incomplete wrapper.
 3. For a clean, committed, settled candidate with no valid original Result,
    retain the original failure and raw return. Independently reproduce the
    defective old validation through `recovery --action failure --validation
@@ -598,6 +604,8 @@ external service, Git mutation or direct ledger edit is needed.
    the actual new native task with `recovery --action bind --task-id ...`
    while live, then `recovery --action return` after settlement. The child
    must return a new canonical Result for this contract and candidate.
+   The same process-only readmission rule applies to this follow-up return;
+   independent verification still requires an accepted fresh observation.
 6. With the child closed, call `recovery --action verify`. The trusted lead
    runner executes every current local validation command in declaration
    order at the observed candidate. It opens separate complete stream

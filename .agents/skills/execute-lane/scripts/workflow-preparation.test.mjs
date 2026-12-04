@@ -2006,6 +2006,62 @@ test('implementation recovery: command correction requires an actual lead-owned 
     (error) => error.kind === 'input-preparation');
 });
 
+test('implementation recovery: original valid Result can be readmitted after normal process settlement', async (t) => {
+  const value = completion(t);
+  const { result: _result, ...assignment } = { ...value.wrapper, stage: 'implement' };
+  const accepted = assignment.contract;
+  let state;
+  let result;
+  let nativeReturns = 0;
+  const identity = { id: 'st_a', parent: 'fixture-lead', child: 'fixture-child', epoch: 0 };
+  const observeTask = (_root, _id, _marker, previous) => {
+    if (previous) nativeReturns += 1;
+    return { identity, task: { status: previous ? 'completed' : 'running',
+      final_response: previous ? JSON.stringify(result) : null } };
+  };
+  const step = (action, argument) => {
+    const outcome = preparation.recoveryStep(value.root, accepted, state, action, argument, observeTask);
+    state = outcome.state;
+    return outcome.output;
+  };
+  step('open', assignment);
+  step('bind', 'st_a');
+  result = value.commitChange();
+  const command = await runningCommand(t, value.worktree);
+  let initial;
+  assert.doesNotThrow(() => { initial = step('return'); });
+  assert.deepEqual(initial.reasons, ['running-processes']);
+  assert.equal(initial.result.valid, true);
+  const dir = join(value.root, '.omo/implementation-recovery', state.id);
+  const originalReturn = readFileSync(join(dir, 'return.json'));
+  const originalAdmission = readFileSync(join(dir, 'incomplete.json'));
+  // A fresh admission must still authenticate the original raw return and
+  // observe the assigned branch, not merely acknowledge process settlement.
+  writeFileSync(join(dir, 'return.json'), '{}');
+  assert.throws(() => step('return'), (error) => error.kind === 'input-preparation');
+  writeFileSync(join(dir, 'return.json'), originalReturn);
+  git(value.worktree, 'checkout', '--detach', '-q');
+  assert.throws(() => step('return'), (error) => error.kind === 'input-preparation');
+  git(value.worktree, 'checkout', '-q', assignment.input.branch);
+  let transient;
+  assert.doesNotThrow(() => { transient = step('return'); });
+  assert.deepEqual(transient.reasons, ['running-processes']);
+  assert.equal(state.stage, 'incomplete');
+  await command.stop();
+  let settled;
+  assert.doesNotThrow(() => { settled = step('return'); });
+  assert.deepEqual(settled.result, result);
+  assert.equal(state.stage, 'ordinary-completed');
+  assert.equal(nativeReturns, 1);
+  assert.deepEqual(readFileSync(join(dir, 'return.json')), originalReturn);
+  assert.deepEqual(readFileSync(join(dir, 'incomplete.json')), originalAdmission);
+  assert.equal(state.admissionObservations.length, 2);
+  assert.deepEqual(state.admissionObservations.map(({ path }) =>
+    JSON.parse(readFileSync(join(dir, path), 'utf8')).status), ['incomplete', 'accepted']);
+  assert.deepEqual(step('record', result).result, result);
+  assert.equal(state.stage, 'recorded');
+});
+
 test('implementation recovery: prospective task custody, official correction and independent exact-head execution', async (t) => {
   const value = completion(t);
   const oldCommand = `${process.execPath} -e 'const a=require("node:assert/strict");a.equal("item2".match(/^[a-z]+$/)?.[0],"item2")'`;
@@ -2026,12 +2082,16 @@ test('implementation recovery: prospective task custody, official correction and
   let state;
   let marker;
   let terminal = null;
+  let nativeReturns = 0;
   const observeTask = (_root, id, binding, previous) => {
     assert.equal(binding, marker);
     assert.ok(['st_a', 'st_b'].includes(id));
     const identity = { id, parent: 'fixture-lead', child: `${id}-child`, epoch: 0,
       prompt_sha256: 'fixture', sessionPath: 'fixture' };
-    if (previous) assert.deepEqual(previous, identity);
+    if (previous) {
+      nativeReturns += 1;
+      assert.deepEqual(previous, identity);
+    }
     return { identity, task: { status: previous ? 'completed' : 'running',
       final_response: previous ? terminal : null }, header: { id: identity.child } };
   };
@@ -2055,6 +2115,7 @@ test('implementation recovery: prospective task custody, official correction and
   const incomplete = step('return');
   assert.equal(incomplete.kind, 'incomplete-run');
   assert.equal(incomplete.result.present, false);
+  reject('return');
   reject('correct', { contract: current, reason: 'Preserve classification coverage' });
   const failed = step('failure', 'classification');
   assert.equal(failed.exit_code, 1);
@@ -2082,7 +2143,27 @@ test('implementation recovery: prospective task custody, official correction and
   result.preflight_sha256 = current.sha256;
   result.verification = current.validation_requirements.map(({ command }) => ({ command, status: 'passed' }));
   terminal = JSON.stringify(result);
-  step('return');
+  const pendingCommand = await runningCommand(t, value.worktree);
+  let followupIncomplete;
+  assert.doesNotThrow(() => { followupIncomplete = step('return'); });
+  assert.deepEqual(followupIncomplete.reasons, ['running-processes']);
+  assert.equal(followupIncomplete.result.valid, true);
+  assert.equal(state.stage, 'followup-incomplete');
+  const initialFollowupAdmission = readFileSync(join(dir, 'followup-admission.json'));
+  const initialFollowupReturn = readFileSync(join(dir, 'followup-return.json'));
+  reject('verify');
+  let transient;
+  assert.doesNotThrow(() => { transient = step('return'); });
+  assert.deepEqual(transient.reasons, ['running-processes']);
+  await pendingCommand.stop();
+  let settled;
+  assert.doesNotThrow(() => { settled = step('return'); });
+  assert.equal(settled.kind, 'recovery-return');
+  assert.equal(state.stage, 'returned');
+  assert.equal(state.followupAdmissionObservations.length, 2);
+  assert.equal(nativeReturns, 2);
+  assert.deepEqual(readFileSync(join(dir, 'followup-admission.json')), initialFollowupAdmission);
+  assert.deepEqual(readFileSync(join(dir, 'followup-return.json')), initialFollowupReturn);
   reject('admit');
   const verification = step('verify');
   assert.equal(verification.receipts.length, 2);

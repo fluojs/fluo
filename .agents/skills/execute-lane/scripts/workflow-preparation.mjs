@@ -759,10 +759,15 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
     const marker = `Fluo recovery dispatch: ${state.id}:${dispatchRef.sha256}:${JSON.stringify(store.json(dispatchRef))}`;
     const candidate = () => recoveryCandidate(root, original, accepted, state.candidate);
     const next = (patch, output) => ({ state: { ...state, ...patch }, output });
+    const observationKey = (followup) => followup ? 'followupAdmissionObservations' : 'admissionObservations';
+    const latestAdmission = (followup) => [
+      followup ? state.followupAdmission : state.incomplete,
+      ...(state[observationKey(followup)] ?? []),
+    ].map(store.json).at(-1);
     if (action === 'record' && state.stage === 'ordinary-completed') {
       const returned = store.json(state.returned);
       requireInput(isDeepStrictEqual(returned.result, argument)
-        && isDeepStrictEqual(store.json(state.incomplete).result, argument),
+        && isDeepStrictEqual(latestAdmission(false).result, argument),
       'recovery: ordinary Result differs from native return');
       const admission = prepareImplementResult({ version: 1, stage: 'implement-result', root,
         accepted_contract_path: store.path('original-contract.json'), contract: accepted,
@@ -780,29 +785,55 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
         { status: 'captured', kind: 'recovery-dispatch' });
     }
     if (action === 'return') {
-      requireInput(['bound', 'followup-bound'].includes(state.stage), 'recovery: unexpected return');
-      const followup = state.stage === 'followup-bound';
+      const reobserve = ['incomplete', 'followup-incomplete'].includes(state.stage);
+      requireInput(reobserve || ['bound', 'followup-bound'].includes(state.stage), 'recovery: unexpected return');
+      const followup = ['followup-bound', 'followup-incomplete'].includes(state.stage);
       const dispatch = store.json(followup ? state.followupDispatch : state.dispatch);
-      const observed = observeTask(root, dispatch.identity.id, marker, dispatch.identity);
-      const result = recoveryResult(observed.task.final_response);
-      const ref = store.put(followup ? 'followup-return.json' : 'return.json', { observed, result });
+      let ref;
+      let returned;
+      if (reobserve) {
+        const previous = latestAdmission(followup);
+        ref = followup ? state.followupReturn : state.returned;
+        returned = store.json(ref);
+        requireInput(previous.kind === 'incomplete-run' && previous.result.valid === true
+          && isDeepStrictEqual(previous.reasons, ['running-processes'])
+          && previous.current_head_sha === returned.result?.head_sha
+          && isDeepStrictEqual(dispatch.identity, returned.observed.identity)
+          && isDeepStrictEqual(recoveryResult(returned.observed.task.final_response), returned.result),
+        'recovery: only an unchanged valid process-blocked Result can be readmitted');
+      } else {
+        const observed = observeTask(root, dispatch.identity.id, marker, dispatch.identity);
+        returned = { observed, result: recoveryResult(observed.task.final_response) };
+        ref = store.put(followup ? 'followup-return.json' : 'return.json', returned);
+        if (!followup) store.put('original-contract.json', accepted);
+      }
+      const { observed, result } = returned;
       const assignment = followup ? store.json(state.followup).input : original.input;
       const wrapper = { version: 1, stage: 'implement-result', root,
         accepted_contract_path: store.path(followup ? 'current-contract.json' : 'original-contract.json'),
         contract: accepted, input: assignment, result };
-      if (!followup) store.put('original-contract.json', accepted);
       const admission = prepareImplementResult(wrapper);
-      const admissionRef = store.put(followup ? 'followup-admission.json' : 'incomplete.json', admission);
+      const patch = {};
+      if (reobserve) {
+        const key = observationKey(followup);
+        const observations = state[key] ?? [];
+        const admissionRef = store.put(`${followup ? 'followup-' : ''}admission-observation-${observations.length + 1}.json`, admission);
+        patch[key] = [...observations, admissionRef];
+      } else {
+        const admissionRef = store.put(followup ? 'followup-admission.json' : 'incomplete.json', admission);
+        Object.assign(patch, followup ? { followupReturn: ref, followupAdmission: admissionRef }
+          : { returned: ref, incomplete: admissionRef });
+      }
       if (!followup) {
-        return next({ returned: ref, incomplete: admissionRef,
+        return next({ ...patch,
           stage: admission.status === 'accepted' ? 'ordinary-completed' : 'incomplete' }, admission);
       }
       if (admission.status === 'incomplete') {
-        return next({ followupReturn: ref, followupAdmission: admissionRef, stage: 'followup-incomplete' }, admission);
+        return next({ ...patch, stage: 'followup-incomplete' }, admission);
       }
       requireInput(observed.task.status === 'completed', 'recovery: follow-up task did not complete');
       candidate();
-      return next({ followupReturn: ref, followupAdmission: admissionRef, stage: 'returned' },
+      return next({ ...patch, stage: 'returned' },
         { status: 'captured', kind: 'recovery-return' });
     }
     const originalAdmission = state.incomplete && store.json(state.incomplete);
@@ -860,7 +891,7 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
     requireInput(isDeepStrictEqual(dispatch.identity, returned.observed.identity)
       && returned.observed.task.status === 'completed'
       && isDeepStrictEqual(recoveryResult(returned.observed.task.final_response), returned.result)
-      && isDeepStrictEqual(store.json(state.followupAdmission).result, returned.result)
+      && isDeepStrictEqual(latestAdmission(true).result, returned.result)
       && isDeepStrictEqual(followup.original, state.original), 'recovery: follow-up provenance mismatch');
     const observed = candidate();
     const admission = () => prepareImplementResult({ version: 1, stage: 'implement-result', root,
