@@ -79,15 +79,19 @@ const localImage = () => {
 
 // Each command has its own immutable candidate filesystem and container lifetime.
 // The host, not the candidate, opens both stream files.
-const captureCommand = (image, root, index, argv, timeout = 120_000) => {
+const captureCommand = (image, root, index, argv, timeout = 120_000, workspaceDependencies = false) => {
   const name = `fluo-migration-${randomUUID()}`;
   const streams = [`${index}.stdout`, `${index}.stderr`];
   const fds = streams.map((path) => openSync(resolve(root, path), 'wx', 0o600));
   let created = false;
   let closed = false;
+  const scratch = ['/tmp:rw,nosuid,nodev', ...(workspaceDependencies
+    ? ['/workspace/source/node_modules/.vite-temp:rw,nosuid,nodev,uid=1000,gid=1000,mode=0700',
+      '/workspace/source/node_modules/.vite:rw,nosuid,nodev,uid=1000,gid=1000,mode=0700'] : [])];
   try {
     docker('create', '--name', name, '--network=none', '--read-only', '--cap-drop=ALL',
-      '--security-opt=no-new-privileges', '--user=1000:1000', '--tmpfs', '/tmp:rw,nosuid,nodev',
+      '--security-opt=no-new-privileges', '--user=1000:1000',
+      ...scratch.flatMap((entry) => ['--tmpfs', entry]),
       '--workdir', '/workspace/source', '--env', 'HOME=/tmp', '--env', 'GIT_OPTIONAL_LOCKS=0',
       '--entrypoint', argv[0], image, ...argv.slice(1));
     created = true;
@@ -97,6 +101,8 @@ const captureCommand = (image, root, index, argv, timeout = 120_000) => {
       container.HostConfig.PidMode === '' && container.Config.User === '1000:1000' &&
       container.HostConfig.CapDrop.includes('ALL') &&
       container.HostConfig.SecurityOpt.some((option) => option.startsWith('no-new-privileges')) &&
+      isDeepStrictEqual(Object.keys(container.HostConfig.Tmpfs ?? {}).sort(),
+        scratch.map((entry) => entry.split(':')[0]).sort()) &&
       container.Path === argv[0] && isDeepStrictEqual(container.Args, argv.slice(1)) &&
       container.Config.WorkingDir === '/workspace/source',
     'container isolation unavailable');
@@ -119,6 +125,55 @@ const captureCommand = (image, root, index, argv, timeout = 120_000) => {
     if (!closed) for (const fd of fds) closeSync(fd);
     if (created) docker('rm', '--force', name);
   }
+};
+
+const dependencyInputs = ['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml'];
+const dependencyInventory = (checkout, head) => git(checkout, 'ls-tree', '-r', '-z', head).split('\0')
+  .filter((entry) => /(?:\t|\/)(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.npmrc|\.pnpmfile\.[cm]?js)$/u.test(entry));
+
+const buildImage = (root, name, tag, context, recipe, network, timeout) => {
+  const stdout = openSync(resolve(root, `${name}.stdout`), 'wx', 0o600);
+  const stderr = openSync(resolve(root, `${name}.stderr`), 'wx', 0o600);
+  let result;
+  const start = process.hrtime.bigint();
+  const argv = ['build', '--network', network, '--platform=linux/arm64',
+    '--pull=false', '--tag', tag, '--file', '-',
+    ...['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY', 'http_proxy', 'https_proxy', 'all_proxy', 'no_proxy']
+      .flatMap((key) => ['--build-arg', `${key}=`]), context];
+  try {
+    result = spawnSync('docker', argv,
+    { input: recipe, stdio: ['pipe', stdout, stderr], timeout, killSignal: 'SIGKILL' });
+  } finally {
+    closeSync(stdout);
+    closeSync(stderr);
+  }
+  store(root, `${name}.json`, { argv: ['docker', ...argv], recipe_sha256: sha(recipe),
+    complete: !result.error && result.signal === null,
+    exit_code: result.status, signal: result.signal, duration_ms: Number(process.hrtime.bigint() - start) / 1e6,
+    stdout: reference(root, `${name}.stdout`), stderr: reference(root, `${name}.stderr`) });
+  requireCapture(!result.error && result.signal === null && result.status === 0, `${name} failed`);
+};
+
+// Only the independently approved producer's committed dependency inputs may
+// reach the registry. Candidate installation and all candidate runs are offline.
+const prepareDependencyImage = (checkout, head, producer, environment, root, tag) => {
+  requireCapture(isDeepStrictEqual(dependencyInventory(checkout, head),
+    dependencyInventory(sourceRoot, producer.head)), 'candidate dependency inputs differ from the approved producer');
+  const context = resolve(root, 'dependencies');
+  mkdirSync(context, { mode: 0o700 });
+  for (const path of dependencyInputs) {
+    requireCapture(/^100644 blob /u.test(git(sourceRoot, 'ls-tree', producer.head, '--', path)),
+      'missing approved dependency input');
+    const bytes = execFileSync('git', ['--no-replace-objects', '-C', sourceRoot, 'cat-file', 'blob', `${producer.head}:${path}`]);
+    writeFileSync(resolve(context, path), bytes, { flag: 'wx' });
+  }
+  const recipe = `FROM ${environment.tag}\n`
+    + `RUN touch /opt/migration-user.npmrc /opt/migration-global.npmrc\n`
+    + `ENV NPM_CONFIG_USERCONFIG=/opt/migration-user.npmrc NPM_CONFIG_GLOBALCONFIG=/opt/migration-global.npmrc NPM_CONFIG_REGISTRY=https://registry.npmjs.org HOME=/tmp\n`
+    + `WORKDIR /workspace/dependencies\nCOPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./\n`
+    + `RUN pnpm fetch --frozen-lockfile --ignore-scripts --store-dir /opt/pnpm-store && rm -rf /workspace/dependencies\n`
+    + `WORKDIR /workspace\n`;
+  buildImage(root, 'dependency-fetch', tag, context, recipe, 'default', 600_000);
 };
 
 /**
@@ -167,14 +222,21 @@ export function captureMigrationReceipt(input) {
   mkdirSync(bundleRoot, { mode: 0o700 });
   git(checkout, 'bundle', 'create', resolve(bundleRoot, 'candidate.bundle'), 'HEAD');
   const image = `fluo-migration-capture:${capture_id}`;
-  const recipe = `FROM ${environment.tag}\nCOPY candidate.bundle /tmp/candidate.bundle\n`
-    + `RUN git clone --no-checkout /tmp/candidate.bundle /workspace/source && `
-    + `git -C /workspace/source checkout --detach ${head} && rm /tmp/candidate.bundle && `
-    + `chown -R 1000:1000 /workspace/source\n`;
+  const dependencies = `fluo-migration-dependencies:${capture_id}`;
   let built = false;
+  let dependenciesBuilt = false;
   try {
-    run('docker', ['build', '--network=none', '--platform=linux/arm64', '--tag', image,
-      '--file', '-', bundleRoot], { input: recipe, timeout: 300_000, stdio: ['pipe', 'pipe', 'pipe'] });
+    if (!fixture) {
+      prepareDependencyImage(checkout, head, producer, environment, root, dependencies);
+      dependenciesBuilt = true;
+    }
+    const recipe = `FROM ${fixture ? environment.tag : dependencies}\nCOPY candidate.bundle /tmp/candidate.bundle\n`
+      + `RUN git clone --no-checkout /tmp/candidate.bundle /workspace/source && `
+      + `git -C /workspace/source checkout --detach ${head} && rm /tmp/candidate.bundle && `
+      + (!fixture ? `cd /workspace/source && pnpm install --offline --frozen-lockfile --ignore-scripts --store-dir /opt/pnpm-store && `
+        + `mkdir -p node_modules/.vite-temp node_modules/.vite && ` : '')
+      + `chown -R 1000:1000 /workspace/source\n`;
+    buildImage(root, 'candidate-build', image, bundleRoot, recipe, 'none', 600_000);
     built = true;
     const [candidate] = JSON.parse(docker('image', 'inspect', image));
     const imageId = candidate.Id;
@@ -184,13 +246,14 @@ export function captureMigrationReceipt(input) {
     const beforeStatus = captureCommand(imageId, root, 'before-status', ['git', 'status', '--porcelain=v1', '--untracked-files=all']);
     requireCapture(beforeStatus.exit_code === 0 && beforeStatus.stdout.bytes === 0, 'isolated source is dirty');
     const runtime = captureCommand(imageId, root, 'runtime', runtimeProbeArgv);
+    requireCapture(runtime.exit_code === 0, 'runtime probe failed');
     const actual = JSON.parse(readFileSync(resolve(root, runtime.stdout.path), 'utf8'));
     requireCapture(runtime.exit_code === 0 && actual.platform === 'linux' && actual.arch === 'arm64' &&
       actual.version === `v${environment.lock.node.primary.version}` &&
       actual.pnpm === environment.lock.pnpm.version && typeof actual.npm === 'string' &&
       actual.executable === `/opt/node/${environment.lock.node.primary.version}/bin/node`, 'runtime mismatch');
     const commands = migrationCommands(base, head).map(({ command, argv }, index) =>
-      ({ command, ...captureCommand(imageId, root, index, argv, fixture ? 5_000 : undefined) }));
+      ({ command, ...captureCommand(imageId, root, index, argv, fixture ? 5_000 : undefined, !fixture && index === 1) }));
     const after = captureCommand(imageId, root, 'after', ['git', 'rev-parse', 'HEAD', 'HEAD^{tree}']);
     const afterStatus = captureCommand(imageId, root, 'after-status', ['git', 'status', '--porcelain=v1', '--untracked-files=all']);
     requireCapture(after.exit_code === 0 && readFileSync(resolve(root, after.stdout.path), 'utf8').trim() ===
@@ -212,6 +275,7 @@ export function captureMigrationReceipt(input) {
     return { capture_id, receipt: receiptRef, observation };
   } finally {
     if (built) docker('image', 'rm', image);
+    if (dependenciesBuilt) docker('image', 'rm', dependencies);
   }
 }
 

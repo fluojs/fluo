@@ -251,6 +251,14 @@ retain its returned receipt and observation references separately. The
 supplemental profile uses a locally prepared pinned Linux/arm64 image, a Git
 bundle of the exact candidate commit, and fresh, networkless, read-only
 containers without host mounts. The host opens both stdout/stderr files.
+For the operational profile, the independently approved producer's committed
+dependency inventory must match the candidate. The producer fetches that
+trusted lockfile's dependencies in a separate container build using the public
+registry, empty user/global package-manager configuration and no lifecycle
+scripts. Only then does the candidate receive its frozen offline install in a
+networkless build. Candidate executions remain read-only and networkless;
+the generated Vite cache directories use container-only tmpfs scratch, never
+host mounts. Retain the actual dependency-fetch and candidate-build streams.
 Do not mount the evidence root, private backup, credentials or Docker socket.
 An unavailable pinned image or unsupported completion blocks this route.
 This is a new supplemental execution, not a historical execution receipt,

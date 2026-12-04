@@ -143,25 +143,37 @@ const native = (record, agent, parent, root) => {
 };
 
 const nativePages = (events, grant, manifest, reference) => {
-  const calls = new Map();
-  const pages = new Set();
+  const calls = new Set();
+  let pending = null;
+  let delivered = 0;
   for (const { message } of events) {
     if (message?.role === 'assistant') {
       for (const item of message.content ?? []) {
         if (item.type === 'toolCall' && item.name === 'mcp_fluo_review_read_page' &&
-          item.arguments?.grant === grant) calls.set(item.id, item.arguments.index);
+          item.arguments?.grant === grant) {
+          requireEvidence(typeof item.id === 'string' && item.id.length > 0 &&
+            pending === null && delivered <= manifest.units.length && !calls.has(item.id) &&
+            item.arguments.index === (delivered === 0 ? null : delivered - 1), 'native review page order');
+          calls.add(item.id);
+          pending = { id: item.id, index: item.arguments.index };
+        }
       }
-    } else if (message?.role === 'toolResult' && calls.has(message.toolCallId) && !message.isError) {
-      const index = calls.get(message.toolCallId);
+    } else if (message?.role === 'toolResult' && calls.has(message.toolCallId)) {
+      requireEvidence(pending?.id === message.toolCallId && !message.isError, 'native review page order or incomplete delivery');
+      const index = pending.index;
       const expected = index === null ? reference : manifest.units[index]?.reference;
       const text = message.content?.[0]?.text;
       requireEvidence(expected && typeof text === 'string' && Buffer.byteLength(text) === expected.bytes &&
         hash(text) === expected.sha256, 'native review page mismatch');
-      pages.add(index);
+      pending = null;
+      delivered++;
     }
   }
-  requireEvidence(pages.size === manifest.units.length + 1, 'incomplete native review delivery');
+  requireEvidence(pending === null && delivered === manifest.units.length + 1, 'incomplete native review delivery');
 };
+
+const blockerInventory = (blockers) => blockers.map(({ reviewer, signature, evidence, fix_back_eligible, status }) =>
+  JSON.stringify([reviewer, signature, evidence, fix_back_eligible, status])).sort();
 
 /** The lead chooses the authority file independently of the submitted review input. */
 export function authenticateMigrationFixBack(input, request, { readReviewTransfer, readPreparationArtifact,
@@ -233,7 +245,7 @@ export function authenticateMigrationFixBack(input, request, { readReviewTransfe
   const aggregate = json(original.aggregate);
   const gate = aggregateReviewerGate(aggregate, common.policy);
   requireEvidence(gate.verdict === 'block', 'original canonical BLOCK unavailable');
-  same(aggregate.active_axes, common.policy.active_axes, 'original axes mismatch');
+  same(aggregate.active_axes.slice().sort(), common.policy.active_axes.slice().sort(), 'original axes mismatch');
   requireEvidence(aggregate.head_sha === previous && aggregate.preflight_sha256 === common.policy.sha256 &&
     original.reviewers.length === prior.reviewers.length && aggregate.reviews.length === prior.reviewers.length,
   'original aggregate mismatch');
@@ -292,8 +304,8 @@ export function authenticateMigrationFixBack(input, request, { readReviewTransfe
     worktreeGit('status', '--porcelain=v1', '--untracked-files=all', '--ignore-submodules=none') === '' &&
     worktreeGit('ls-files', '-v', '-z').split('\0').filter(Boolean).every((entry) => entry.startsWith('H ')),
   'active or stale implementation worktree');
-  same(assignment.input.blockers, blockers, 'original blockers differ from assignment');
-  same(gate.blockers, blockers, 'original canonical blockers differ from native returns');
+  same(blockerInventory(assignment.input.blockers), blockerInventory(blockers), 'original blockers differ from assignment');
+  same(blockerInventory(gate.blockers), blockerInventory(blockers), 'original canonical blockers differ from native returns');
   const pair = authority.approved_pair;
   requireEvidence(Array.isArray(pair) && pair.length === 2 && pair.every((path) =>
     /^docs\/(?:[a-z0-9-]+\/)*[a-z0-9-]+(?:\.ko)?\.md$/u.test(path) &&

@@ -1417,7 +1417,7 @@ test('migration receipt proof cannot fall back to another proof or select its ow
   assert.throws(() => prepareReviewInput(input), /cannot combine/u);
 });
 
-test('migration receipt: synthetic authority records exercise exact-head review admission, never runtime approval', (t) => {
+function migrationReceiptFixture(t, reversedBlockers = false) {
   const value = fixture(t);
   const { input, store } = value;
   const root = realpathSync(value.root);
@@ -1482,9 +1482,11 @@ test('migration receipt: synthetic authority records exercise exact-head review 
   };
   const blocker = { reviewer: 'contract', signature: 'receipt:stale', evidence: 'Historical status stale',
     fix_back_eligible: true, status: 'unresolved' };
+  const codeBlocker = { ...blocker, reviewer: 'code', signature: 'receipt:content' };
   const reviews = transfer.reviewers.map(({ reviewer, dispatch }) => ({
     reviewer, agent: dispatch.subagent_type, reviewed_head_sha: previous, preflight_sha256: policy.sha256,
-    verdict_signal: reviewer === 'contract' ? 'BLOCK' : 'PASS', blockers: reviewer === 'contract' ? [blocker] : [],
+    verdict_signal: reviewer === 'contract' || (reversedBlockers && reviewer === 'code') ? 'BLOCK' : 'PASS',
+    blockers: reviewer === 'contract' ? [blocker] : reversedBlockers && reviewer === 'code' ? [codeBlocker] : [],
     evidence: [{ acceptance: 'fixture', locations: [`${pair[0]}:1`] }], observations: [],
   }));
   const reviewers = reviews.map((review, index) => native(`st_1${index}`, review.agent, review,
@@ -1496,7 +1498,7 @@ test('migration receipt: synthetic authority records exercise exact-head review 
         content: [{ type: 'text', text: readFileSync(join(input.artifact_root, reference.path), 'utf8') }] } }];
     })));
   const aggregate = file('prior-aggregate.json', { head_sha: previous, preflight_sha256: policy.sha256,
-    active_axes: policy.active_axes, reviews });
+    active_axes: policy.active_axes, reviews: reversedBlockers ? reviews.slice().reverse() : reviews });
   git(root, 'checkout', '-q', 'main');
   const worktree = '.worktrees/issue-42';
   const candidate = join(root, worktree);
@@ -1505,7 +1507,7 @@ test('migration receipt: synthetic authority records exercise exact-head review 
     issue_url: 'https://example.invalid/issues/42', issue_title: 'Fixture migration',
     base_branch: 'main', branch: 'issue-42', worktree, starting_head_sha: previous,
     preflight_sha256: contract.sha256, mode: 'fix-back', existing_pr: null,
-    blockers: [blocker], fix_back_attempt: 1 };
+    blockers: reversedBlockers ? [codeBlocker, blocker] : [blocker], fix_back_attempt: 1 };
   const wrapper = { version: 1, stage: 'implement', root, accepted_contract_path: input.accepted_contract_path,
     contract, input: assignmentInput };
   const preparedAssignment = spawnSync(process.execPath, [modulePath, 'implement',
@@ -1521,7 +1523,7 @@ test('migration receipt: synthetic authority records exercise exact-head review 
     issue_number: 42, branch: 'issue-42', worktree, pr: null, preflight_sha256: contract.sha256,
     previous_head_sha: previous, head_sha: head, commit_sha: head, changed_files: pair.slice().sort(),
     verification: [{ command, status: 'passed' }], fix_back_result: 'remediated',
-    addressed_blockers: [{ ...blocker, status: 'remediated' }], remaining_blockers: [] };
+    addressed_blockers: assignmentInput.blockers.map((entry) => ({ ...entry, status: 'remediated' })), remaining_blockers: [] };
   const resultWrapper = { ...wrapper, stage: 'implement-result', result };
   const admitted = preparation.prepareImplementResult(resultWrapper);
   assert.equal(admitted.status, 'accepted', JSON.stringify(admitted));
@@ -1585,6 +1587,35 @@ test('migration receipt: synthetic authority records exercise exact-head review 
     else process.env.FLUO_MIGRATION_RECEIPT_AUTHORITY = old; });
   process.env.FLUO_MIGRATION_RECEIPT_AUTHORITY = authorityPath;
   input.fix_back_migration_receipt = { capture_id };
+  return { input, previous, head, identity, pair, captureRoot, captureStore, evidence_parent,
+    binding, receipt, observation, aggregate, authority, authorityPath, reviewers };
+}
+
+test('migration receipt: ordered native delivery rejects reordered authenticated pages', (t) => {
+  const { input, reviewers } = migrationReceiptFixture(t);
+  const session = reviewers[0].session;
+  const events = readFileSync(session, 'utf8').split('\n');
+  const reordered = [...events.slice(0, 3), ...events.slice(5, 7), ...events.slice(3, 5), ...events.slice(7)];
+  writeFileSync(session, reordered.join('\n'));
+  assert.throws(() => prepareReviewInput(input), /native review page order/u);
+});
+
+test('migration receipt: canonical blockers admit harmless reviewer and assignment order', (t) => {
+  const { input } = migrationReceiptFixture(t, true);
+  assert.doesNotThrow(() => prepareReviewInput(input));
+});
+
+test('migration receipt: ordered native delivery rejects duplicate authenticated pages', (t) => {
+  const { input, reviewers } = migrationReceiptFixture(t);
+  const session = reviewers[0].session;
+  const events = readFileSync(session, 'utf8').split('\n');
+  writeFileSync(session, [...events.slice(0, 5), ...events.slice(3, 5), ...events.slice(5)].join('\n'));
+  assert.throws(() => prepareReviewInput(input), /native review page order/u);
+});
+
+test('migration receipt: synthetic authority records exercise exact-head review admission, never runtime approval', (t) => {
+  const { input, previous, head, identity, pair, captureRoot, captureStore, evidence_parent,
+    binding, receipt, observation, aggregate, authority, authorityPath } = migrationReceiptFixture(t);
   const admittedReview = prepareReviewInput(input);
   assert.ok(admittedReview.reviewers.every(({ input }) => input.fix_back_migration_receipt.kind === 'migration-receipt'));
   assert.equal(admittedReview.common.fix_back_migration_receipt.original_delivery.head_sha, previous);
