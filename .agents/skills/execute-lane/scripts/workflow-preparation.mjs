@@ -787,8 +787,9 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
     }
     if (action === 'return') {
       const reobserve = ['incomplete', 'followup-incomplete'].includes(state.stage);
-      requireInput(reobserve || ['bound', 'followup-bound'].includes(state.stage), 'recovery: unexpected return');
-      const followup = ['followup-bound', 'followup-incomplete'].includes(state.stage);
+      const pending = ['return-pending', 'followup-return-pending'].includes(state.stage);
+      requireInput(reobserve || pending || ['bound', 'followup-bound'].includes(state.stage), 'recovery: unexpected return');
+      const followup = ['followup-bound', 'followup-incomplete', 'followup-return-pending'].includes(state.stage);
       const dispatch = store.json(followup ? state.followupDispatch : state.dispatch);
       let ref;
       let returned;
@@ -802,6 +803,16 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
           && isDeepStrictEqual(dispatch.identity, returned.observed.identity)
           && isDeepStrictEqual(recoveryResult(returned.observed.task.final_response), returned.result),
         'recovery: only an unchanged valid process-blocked Result can be readmitted');
+      } else if (pending) {
+        const failures = state[followup ? 'followupObservationFailures' : 'observationFailures'];
+        requireInput(Array.isArray(failures) && failures.length > 0
+          && failures.every((failure) => store.json(failure).kind === 'input-preparation'),
+        'recovery: missing pending observation failure');
+        ref = followup ? state.followupReturn : state.returned;
+        returned = store.json(ref);
+        requireInput(isDeepStrictEqual(dispatch.identity, returned.observed.identity)
+          && isDeepStrictEqual(recoveryResult(returned.observed.task.final_response), returned.result),
+        'recovery: pending native return binding mismatch');
       } else {
         const observed = observeTask(root, dispatch.identity.id, marker, dispatch.identity);
         returned = { observed, result: recoveryResult(observed.task.final_response) };
@@ -813,7 +824,22 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
       const wrapper = { version: 1, stage: 'implement-result', root,
         accepted_contract_path: store.path(followup ? 'current-contract.json' : 'original-contract.json'),
         contract: accepted, input: assignment, result };
-      const admission = prepareImplementResult(wrapper);
+      let admission;
+      try {
+        admission = prepareImplementResult(wrapper);
+        if (followup && admission.status === 'accepted') {
+          requireInput(observed.task.status === 'completed', 'recovery: follow-up task did not complete');
+          candidate();
+        }
+      } catch (error) {
+        if (!(error instanceof WorkflowPreparationError) || reobserve) throw error;
+        const key = followup ? 'followupObservationFailures' : 'observationFailures';
+        const failures = state[key] ?? [];
+        const output = { status: 'blocked', kind: error.kind, fix_back_eligible: false, error: error.message };
+        const failure = store.put(`${followup ? 'followup-' : ''}observation-failure-${failures.length + 1}.json`, output);
+        return next({ ...(followup ? { followupReturn: ref, stage: 'followup-return-pending' }
+          : { returned: ref, stage: 'return-pending' }), [key]: [...failures, failure] }, output);
+      }
       const patch = {};
       if (reobserve) {
         const key = observationKey(followup);
@@ -832,8 +858,6 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
       if (admission.status === 'incomplete') {
         return next({ ...patch, stage: 'followup-incomplete' }, admission);
       }
-      requireInput(observed.task.status === 'completed', 'recovery: follow-up task did not complete');
-      candidate();
       return next({ ...patch, stage: 'returned' },
         { status: 'captured', kind: 'recovery-return' });
     }

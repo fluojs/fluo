@@ -2273,6 +2273,50 @@ test('implementation recovery: command correction requires an actual lead-owned 
     (error) => error.kind === 'input-preparation');
 });
 
+test('implementation recovery: native return survives unavailable process observation', (t) => {
+  const value = completion(t);
+  const { result: _result, ...assignment } = { ...value.wrapper, stage: 'implement' };
+  let state;
+  let result;
+  const identity = { id: 'st_a', parent: 'fixture-lead', child: 'fixture-child', epoch: 0 };
+  const observeTask = (_root, _id, _marker, previous) => ({
+    identity, task: { status: previous ? 'completed' : 'running',
+      final_response: previous ? JSON.stringify(result) : null },
+  });
+  const step = (action, argument) => {
+    const outcome = preparation.recoveryStep(value.root, assignment.contract, state, action, argument, observeTask);
+    state = outcome.state;
+    return outcome.output;
+  };
+  step('open', assignment);
+  step('bind', 'st_a');
+  result = value.commitChange();
+  const dir = join(value.root, '.omo/implementation-recovery', state.id);
+  const path = process.env.PATH;
+  const observer = join(value.toolDir, 'ps');
+  writeFileSync(observer, '#!/bin/sh\nexit 71\n');
+  chmodSync(observer, 0o755);
+  let blocked;
+  try {
+    process.env.PATH = `${value.toolDir}:${path}`;
+    try { blocked = step('return'); }
+    catch (error) { blocked = error; }
+  } finally { process.env.PATH = path; }
+  assert.equal(blocked.kind, 'input-preparation');
+  assert.equal(blocked.fix_back_eligible, false);
+  const native = readFileSync(join(dir, 'return.json'));
+  const contract = readFileSync(join(dir, 'original-contract.json'));
+  let admitted;
+  assert.doesNotThrow(() => { admitted = step('return'); });
+  assert.deepEqual(admitted.result, result);
+  assert.equal(state.stage, 'ordinary-completed');
+  assert.deepEqual(readFileSync(join(dir, 'return.json')), native);
+  assert.deepEqual(readFileSync(join(dir, 'original-contract.json')), contract);
+  assert.equal(state.observationFailures.length, 1);
+  assert.equal(JSON.parse(readFileSync(join(dir, state.observationFailures[0].path))).kind, 'input-preparation');
+  assert.deepEqual(step('record', result).result, result);
+});
+
 test('implementation recovery: original valid Result can be readmitted after normal process settlement', async (t) => {
   const value = completion(t);
   const { result: _result, ...assignment } = { ...value.wrapper, stage: 'implement' };
@@ -2410,6 +2454,20 @@ test('implementation recovery: prospective task custody, official correction and
   result.preflight_sha256 = current.sha256;
   result.verification = current.validation_requirements.map(({ command }) => ({ command, status: 'passed' }));
   terminal = JSON.stringify(result);
+  const observerPath = process.env.PATH;
+  writeFileSync(join(value.toolDir, 'ps'), '#!/bin/sh\nexit 71\n');
+  chmodSync(join(value.toolDir, 'ps'), 0o755);
+  try {
+    process.env.PATH = `${value.toolDir}:${observerPath}`;
+    const blocked = step('return');
+    assert.equal(blocked.kind, 'input-preparation');
+    assert.equal(blocked.fix_back_eligible, false);
+    assert.equal(state.stage, 'followup-return-pending');
+  } finally { process.env.PATH = observerPath; }
+  const pendingReturn = readFileSync(join(dir, 'followup-return.json'));
+  writeFileSync(join(dir, 'followup-return.json'), '{}');
+  reject('return');
+  writeFileSync(join(dir, 'followup-return.json'), pendingReturn);
   const pendingCommand = await runningCommand(t, value.worktree);
   let followupIncomplete;
   assert.doesNotThrow(() => { followupIncomplete = step('return'); });
@@ -2418,6 +2476,7 @@ test('implementation recovery: prospective task custody, official correction and
   assert.equal(state.stage, 'followup-incomplete');
   const initialFollowupAdmission = readFileSync(join(dir, 'followup-admission.json'));
   const initialFollowupReturn = readFileSync(join(dir, 'followup-return.json'));
+  assert.deepEqual(initialFollowupReturn, pendingReturn);
   reject('verify');
   let transient;
   assert.doesNotThrow(() => { transient = step('return'); });

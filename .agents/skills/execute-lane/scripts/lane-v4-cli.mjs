@@ -1655,6 +1655,9 @@ const main = async () => {
 		if (outcome.output.status === "incomplete") {
 			process.stderr.write(`${JSON.stringify(outcome.output)}\n`);
 			process.exitCode = 2;
+		} else if (outcome.output.status === "blocked") {
+			process.stderr.write(`${JSON.stringify(outcome.output)}\n`);
+			process.exitCode = 1;
 		} else process.stdout.write(`${JSON.stringify(outcome.output)}\n`);
 		return;
 	}

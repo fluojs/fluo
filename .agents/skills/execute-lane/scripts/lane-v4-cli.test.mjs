@@ -91,6 +91,17 @@ test('implementation recovery CLI: native fixture observations and canonical cor
     verification: [{ command, status: 'passed' }], fix_back_result: 'not-applicable',
     addressed_blockers: [], remaining_blockers: [] };
   finishFollowup(JSON.stringify(result));
+  const observer = join(f.root, 'bin/ps');
+  writeFileSync(observer, '#!/bin/sh\nexit 71\n');
+  chmodSync(observer, 0o755);
+  const blocked = recovery('return', [], false);
+  assert.equal(blocked.status, 1);
+  assert.equal(blocked.stdout, '');
+  assert.equal(JSON.parse(blocked.stderr).kind, 'input-preparation');
+  const pending = JSON.parse(readFileSync(f.lanePath)).issues['42'].facts['implementation-recovery'].value;
+  assert.equal(pending.stage, 'followup-return-pending');
+  assert.equal(f.plan().decision.reason, 'implementation-recovery-pending');
+  rmSync(observer);
   recovery('return');
   recovery('admit', [], false);
   const record = { ok: true, agent: 'fluo-issue-implementer', implementation_result: result };
