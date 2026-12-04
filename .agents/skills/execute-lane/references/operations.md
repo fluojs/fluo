@@ -243,6 +243,30 @@ Ordinary implementation/conflict review needs neither form of evidence. This
 limited lead reproduction authority belongs only to review preparation;
 issue-implement's `leadAuthority` and every reviewer remain unchanged.
 
+For a migration receipt EN/KO correction, the lead may use the separate
+[migration receipt evidence route](../../review-head/SKILL.md#migration-receipt-correction).
+Select the producer from an independently approved clean checkout, never the
+candidate. Run its `migration-receipt-capture.mjs` with a lead-owned input and
+retain its returned receipt and observation references separately. The
+supplemental profile uses a locally prepared pinned Linux/arm64 image, a Git
+bundle of the exact candidate commit, and fresh, networkless, read-only
+containers without host mounts. The host opens both stdout/stderr files.
+Do not mount the evidence root, private backup, credentials or Docker socket.
+An unavailable pinned image or unsupported completion blocks this route.
+This is a new supplemental execution, not a historical execution receipt,
+host-local check, full local CI, or review verdict.
+
+The lead selects `FLUO_MIGRATION_RECEIPT_AUTHORITY` outside the submitted review
+input; it names the independently retained original native review delivery,
+fix-back assignment and admission, current observation, approved exact paired
+delta and supplemental capture. The review input supplies only
+`fix_back_migration_receipt: { capture_id }`. Missing authority, changed bytes,
+fixture evidence or an unrelated correction fails closed. Never derive the
+authority file by copying the candidate's request. Native original review
+delivery authenticates delivered bytes, not the original execution environment.
+Keep unavailable original evidence and separately observed reruns distinct.
+All original local receipts and CI-only obligations remain required.
+
 For a lint-only correction to one modified authored test file, set
 `fix_back_biome: { previous_checkout, failure: { file, line, rule } }` on the
 `review` input. Do not supply a test RED or an output report. Review preparation
