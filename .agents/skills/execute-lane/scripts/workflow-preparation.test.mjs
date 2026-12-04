@@ -3466,12 +3466,12 @@ test('artifact guard mutation: removing digest comparison -> tampered artifact r
       /focused stdout: artifact digest mismatch/);
   `;
 
-  assert.throws(() => execFileSync(process.execPath, ['--input-type=module', '-e', driver],
-    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }), (error) => {
+  assert.throws(() => execFileSync(process.execPath, ['--input-type=module', '-'],
+    { encoding: 'utf8', input: driver }), (error) => {
     assert.equal(error.status, 1);
     assert.match(error.stderr, /Missing expected exception/u);
     process.stdout.write(`${JSON.stringify({ kind: 'mutation-evidence',
-      guard: 'artifact-sha256', command: [process.execPath, '--input-type=module', '-e', driver],
+      guard: 'artifact-sha256', command: [process.execPath, '--input-type=module', '-'], stdin_sha256: hash(driver),
       exit_code: error.status, stdout: error.stdout, stderr: error.stderr })}\n`);
     return true;
   });
