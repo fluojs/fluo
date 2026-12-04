@@ -15,6 +15,7 @@ import { prepareReviewInput, prepareReviewTransfer, readReviewTransfer, reviewTr
 import * as preparation from './workflow-preparation.mjs';
 import { readRegisteredAgents, validateDispatchTarget } from './dispatch-targets.mjs';
 import { createCommandRunner } from '../../../../examples/react-vite-ssr/tests/verify-background-starter.mjs';
+import { migrationCommands, migrationEnvironmentRecipe, runtimeProbeArgv } from './migration-receipt-capture.mjs';
 
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const git = (root, ...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
@@ -1405,6 +1406,272 @@ test('#4348 review input: null or mixed existing proof -> never fallback to anot
   delete input.fix_back_red;
   input.fix_back_biome = null;
   assert.throws(() => prepareReviewInput(input), /cannot combine/u);
+});
+
+test('migration receipt proof cannot fall back to another proof or select its own authority', (t) => {
+  const { input } = existingVitestFixture(t);
+  input.fix_back_migration_receipt = null;
+  assert.throws(() => prepareReviewInput(input), /migration receipt proof must be non-null/u);
+  input.fix_back_migration_receipt = { capture_id: 'a' };
+  input.fix_back_existing_vitest = input.diff;
+  assert.throws(() => prepareReviewInput(input), /cannot combine/u);
+});
+
+function migrationReceiptFixture(t, reversedBlockers = false) {
+  const value = fixture(t);
+  const { input, store } = value;
+  const root = realpathSync(value.root);
+  const pair = ['docs/migration-receipt.md', 'docs/migration-receipt.ko.md'];
+  mkdirSync(join(root, 'docs'));
+  for (const path of pair) writeFileSync(join(root, path), 'Historical failure preserved; rerun pending.\n');
+  git(root, 'add', ...pair);
+  git(root, 'commit', '-qm', 'prior receipt');
+  const previous = git(root, 'rev-parse', 'HEAD');
+  const paths = [...pair, 'source.mjs'].sort();
+  const command = 'node focused check';
+  const contract = createPreflight({ ...input.contract, scope: paths, predicted_files: paths,
+    acceptance: ['Preserve historical records', 'Fixture contract: ' + 'x'.repeat(20_000)] });
+  const policy = evaluatePreflight(contract, { issue: 42, issueSha256: input.issue_sha256,
+    baseSha: value.base, changedFiles: paths }).policy;
+  writeFileSync(input.accepted_contract_path, JSON.stringify(contract));
+  Object.assign(input, { contract, policy, changed_paths: paths });
+  const update = (head, mode, prefix) => {
+    git(input.checkout, 'checkout', '--quiet', '--detach', head);
+    Object.assign(input, { head_sha: head, implementation: { mode, previous_head_sha: mode === 'fix-back' ? previous : value.base,
+      head_sha: head, contract_sha256: contract.sha256 } });
+    input.diff = store(`${prefix}.diff`, execFileSync('git', ['diff', '--binary', '--full-index',
+      '--no-renames', value.baseHead, head], { cwd: root, encoding: 'utf8' }));
+    input.observation = store(`${prefix}-plan.json`, { issue: 42, decision: { action: 'review' }, obs: {
+      preflight: contract, preflightPolicy: policy, issueSha256: input.issue_sha256,
+      headSha: head, baseSha: value.base, changedFiles: paths,
+    } });
+    input.evidence = [{ command, receipt: store(`${prefix}-receipt.json`, {
+      ...value.receipt, command, head_sha: head, tree_sha: git(root, 'rev-parse', `${head}^{tree}`),
+      contract_sha256: contract.sha256, stdout: store(`${prefix}.stdout`, 'fixture output\n'),
+      stderr: store(`${prefix}.stderr`, ''),
+    }) }];
+  };
+  update(previous, 'implement', 'prior');
+  const transfer = prepareReviewTransfer(input);
+  assert.equal(transfer.kind, 'review-transfer');
+  const file = (name, data) => {
+    const path = join(realpathSync(input.artifact_root), name);
+    writeFileSync(path, typeof data === 'string' ? data : JSON.stringify(data));
+    return path;
+  };
+  const prepared = file('prior-prepared.json', transfer);
+  const grant = hash(readFileSync(prepared));
+  const manifest = JSON.parse(readFileSync(join(input.artifact_root, transfer.transfer.manifest.path)));
+  const pageRefs = [transfer.transfer.manifest, ...manifest.units.map(({ reference }) => reference)];
+  const parent = 'fixture-parent';
+  const native_root = join(realpathSync(input.artifact_root), 'native');
+  mkdirSync(join(native_root, 'tasks'), { recursive: true });
+  const native = (id, agent, result, calls) => {
+    const text = JSON.stringify(result);
+    const directory = join(native_root, 'children', id, 'sessions', id);
+    mkdirSync(directory, { recursive: true });
+    const task = join(native_root, 'tasks', `${id}.json`);
+    const session = join(directory, `fixture_${id}-session.jsonl`);
+    writeFileSync(task, JSON.stringify({ task_id: id, status: 'completed', agent_type: agent,
+      parent_session_id: parent, root_session_id: parent, child_session_id: `${id}-session`, final_response: text }));
+    writeFileSync(session, [
+      { type: 'session', id: `${id}-session`, spawnedBy: { taskId: id, parentSessionId: parent, rootSessionId: parent } },
+      ...calls, { message: { role: 'assistant', content: [{ type: 'text', text }] } },
+    ].map((entry) => JSON.stringify(entry)).join('\n'));
+    return { task, session };
+  };
+  const blocker = { reviewer: 'contract', signature: 'receipt:stale', evidence: 'Historical status stale',
+    fix_back_eligible: true, status: 'unresolved' };
+  const codeBlocker = { ...blocker, reviewer: 'code', signature: 'receipt:content' };
+  const reviews = transfer.reviewers.map(({ reviewer, dispatch }) => ({
+    reviewer, agent: dispatch.subagent_type, reviewed_head_sha: previous, preflight_sha256: policy.sha256,
+    verdict_signal: reviewer === 'contract' || (reversedBlockers && reviewer === 'code') ? 'BLOCK' : 'PASS',
+    blockers: reviewer === 'contract' ? [blocker] : reversedBlockers && reviewer === 'code' ? [codeBlocker] : [],
+    evidence: [{ acceptance: 'fixture', locations: [`${pair[0]}:1`] }], observations: [],
+  }));
+  const reviewers = reviews.map((review, index) => native(`st_1${index}`, review.agent, review,
+    pageRefs.flatMap((reference, page) => {
+      const id = `page-${page}`;
+      return [{ message: { role: 'assistant', content: [{ type: 'toolCall', id,
+        name: 'mcp_fluo_review_read_page', arguments: { grant, index: page === 0 ? null : page - 1 } }] } },
+      { message: { role: 'toolResult', toolCallId: id, isError: false,
+        content: [{ type: 'text', text: readFileSync(join(input.artifact_root, reference.path), 'utf8') }] } }];
+    })));
+  const aggregate = file('prior-aggregate.json', { head_sha: previous, preflight_sha256: policy.sha256,
+    active_axes: policy.active_axes, reviews: reversedBlockers ? reviews.slice().reverse() : reviews });
+  git(root, 'checkout', '-q', 'main');
+  const worktree = '.worktrees/issue-42';
+  const candidate = join(root, worktree);
+  git(root, 'worktree', 'add', '--quiet', candidate, 'issue-42');
+  const assignmentInput = { version: 1, lane_id: 'fixture-lane', issue_number: 42,
+    issue_url: 'https://example.invalid/issues/42', issue_title: 'Fixture migration',
+    base_branch: 'main', branch: 'issue-42', worktree, starting_head_sha: previous,
+    preflight_sha256: contract.sha256, mode: 'fix-back', existing_pr: null,
+    blockers: reversedBlockers ? [codeBlocker, blocker] : [blocker], fix_back_attempt: 1 };
+  const wrapper = { version: 1, stage: 'implement', root, accepted_contract_path: input.accepted_contract_path,
+    contract, input: assignmentInput };
+  const preparedAssignment = spawnSync(process.execPath, [modulePath, 'implement',
+    file('assignment-input.json', wrapper)], { encoding: 'utf8' });
+  assert.equal(preparedAssignment.status, 0, preparedAssignment.stderr);
+  const assignment = file('assignment.json', JSON.parse(preparedAssignment.stdout));
+  for (const path of pair) writeFileSync(join(candidate, path),
+    `Historical failure preserved; later rerun separate.\nDelivery head: ${previous}\n`);
+  git(candidate, 'add', ...pair);
+  git(candidate, 'commit', '-qm', 'correct historical receipt');
+  const head = git(candidate, 'rev-parse', 'HEAD');
+  const result = { version: 1, result: 'completed', mode: 'fix-back', lane_id: assignmentInput.lane_id,
+    issue_number: 42, branch: 'issue-42', worktree, pr: null, preflight_sha256: contract.sha256,
+    previous_head_sha: previous, head_sha: head, commit_sha: head, changed_files: pair.slice().sort(),
+    verification: [{ command, status: 'passed' }], fix_back_result: 'remediated',
+    addressed_blockers: assignmentInput.blockers.map((entry) => ({ ...entry, status: 'remediated' })), remaining_blockers: [] };
+  const resultWrapper = { ...wrapper, stage: 'implement-result', result };
+  const admitted = preparation.prepareImplementResult(resultWrapper);
+  assert.equal(admitted.status, 'accepted', JSON.stringify(admitted));
+  const fix_back = { assignment, wrapper: file('result.json', resultWrapper), admission: file('admission.json', admitted),
+    native: native('st_20', 'fluo-issue-implementer', result, [
+      { message: { role: 'assistant', content: [{ type: 'toolCall', id: 'assignment-read', name: 'read',
+        arguments: { path: assignment, offset: 1 } }] } },
+      { message: { role: 'toolResult', toolCallId: 'assignment-read', isError: false,
+        content: [{ type: 'text', text: readFileSync(assignment, 'utf8') }] } },
+    ]) };
+  update(head, 'fix-back', 'current');
+
+  // Synthetic collector records belong to this isolated test only.
+  const capture_id = '11111111-1111-4111-8111-111111111111';
+  const evidence_parent = realpathSync(input.artifact_root);
+  const captureRoot = join(evidence_parent, capture_id);
+  mkdirSync(captureRoot);
+  const captureStore = (path, data) => {
+    const bytes = Buffer.from(typeof data === 'string' ? data : JSON.stringify(data));
+    writeFileSync(join(captureRoot, path), bytes);
+    return { path, bytes: bytes.length, sha256: hash(bytes) };
+  };
+  const identity = { repository: realpathSync(join(root, '.git')), checkout: candidate,
+    base: value.base, head, tree: git(candidate, 'rev-parse', 'HEAD^{tree}') };
+  const image_id = `sha256:${'1'.repeat(64)}`;
+  const image_key = migrationEnvironmentRecipe().key;
+  const actual = { platform: 'linux', arch: 'arm64', version: 'v24.21.0',
+    executable: '/opt/node/24.21.0/bin/node', PATH: '/opt/node/24.21.0/bin:/opt/pnpm/bin:/usr/bin',
+    pnpm: '10.4.1', npm: '11.19.0', CI: '1', NODE_OPTIONS: null };
+  const producer = { path: '/fixture/trusted-producer', sha256: '3'.repeat(64), head: value.base };
+  const binding = { version: 1, capture_id, identity, lane_id: 'fixture-lane', issue: 42,
+    contract_sha256: contract.sha256, producer, image_id, image_key, candidate_image_id: image_id };
+  let sequence = 0;
+  const captured = (argv, stdout) => {
+    const id = ++sequence;
+    return { argv, cwd: '/workspace/source', exit_code: 0, signal: null, duration_ms: 5,
+      container_id: String(id).padStart(64, '0'), image_id, started_at: '2026-01-01T00:00:00Z',
+      finished_at: '2026-01-01T00:00:01Z',
+      stdout: captureStore(`${id}.stdout`, stdout), stderr: captureStore(`${id}.stderr`, '') };
+  };
+  const probe = () => captured(['git', 'rev-parse', 'HEAD', 'HEAD^{tree}'], `${head}\n${identity.tree}\n`);
+  const status = () => captured(['git', 'status', '--porcelain=v1', '--untracked-files=all'], '');
+  const receipt = captureStore('receipt.json', { ...binding, kind: 'migration-receipt-rerun', complete: true,
+    fixture: false, candidate_image_id: image_id, actual,
+    probes: [probe(), status(), captured(runtimeProbeArgv, JSON.stringify(actual)), probe(), status()],
+    commands: migrationCommands(value.base, head).map(({ command, argv }) => ({ command, ...captured(argv, '') })) });
+  const observation = captureStore('observation.json', { ...binding, receipt });
+  const authority = { lane_id: 'fixture-lane', parent_session_id: parent, native_root, approved_pair: pair,
+    approved_delta_sha256: hash(execFileSync('git', ['diff', '--binary', '--full-index', '--no-renames', previous, head], { cwd: root })),
+    unavailable: ['Original execution environment unavailable'],
+    claims: { preserved: [{ en: 'Historical failure preserved', ko: 'Historical failure preserved' }],
+      delivery: { head_sha: previous, en: `Delivery head: ${previous}`, ko: `Delivery head: ${previous}` },
+      rerun_scope: { en: 'later rerun separate', ko: 'later rerun separate' } },
+    capture: { ...binding, evidence_parent, receipt, observation },
+    original: { prepared, aggregate, reviewers }, fix_back,
+    current: { artifact_root: input.artifact_root, accepted_contract: realpathSync(input.accepted_contract_path),
+      observation: input.observation, evidence: input.evidence } };
+  const authorityPath = file('authority.json', authority);
+  const old = process.env.FLUO_MIGRATION_RECEIPT_AUTHORITY;
+  t.after(() => { if (old === undefined) delete process.env.FLUO_MIGRATION_RECEIPT_AUTHORITY;
+    else process.env.FLUO_MIGRATION_RECEIPT_AUTHORITY = old; });
+  process.env.FLUO_MIGRATION_RECEIPT_AUTHORITY = authorityPath;
+  input.fix_back_migration_receipt = { capture_id };
+  return { input, previous, head, identity, pair, captureRoot, captureStore, evidence_parent,
+    binding, receipt, observation, aggregate, authority, authorityPath, reviewers };
+}
+
+test('migration receipt: ordered native delivery rejects reordered authenticated pages', (t) => {
+  const { input, reviewers } = migrationReceiptFixture(t);
+  const session = reviewers[0].session;
+  const events = readFileSync(session, 'utf8').split('\n');
+  const reordered = [...events.slice(0, 3), ...events.slice(5, 7), ...events.slice(3, 5), ...events.slice(7)];
+  writeFileSync(session, reordered.join('\n'));
+  assert.throws(() => prepareReviewInput(input), /native review page order/u);
+});
+
+test('migration receipt: canonical blockers admit harmless reviewer and assignment order', (t) => {
+  const { input } = migrationReceiptFixture(t, true);
+  assert.doesNotThrow(() => prepareReviewInput(input));
+});
+
+test('migration receipt: ordered native delivery rejects duplicate authenticated pages', (t) => {
+  const { input, reviewers } = migrationReceiptFixture(t);
+  const session = reviewers[0].session;
+  const events = readFileSync(session, 'utf8').split('\n');
+  writeFileSync(session, [...events.slice(0, 5), ...events.slice(3, 5), ...events.slice(5)].join('\n'));
+  assert.throws(() => prepareReviewInput(input), /native review page order/u);
+});
+
+test('migration receipt: synthetic authority records exercise exact-head review admission, never runtime approval', (t) => {
+  const { input, previous, head, identity, pair, captureRoot, captureStore, evidence_parent,
+    binding, receipt, observation, aggregate, authority, authorityPath } = migrationReceiptFixture(t);
+  const admittedReview = prepareReviewInput(input);
+  assert.ok(admittedReview.reviewers.every(({ input }) => input.fix_back_migration_receipt.kind === 'migration-receipt'));
+  assert.equal(admittedReview.common.fix_back_migration_receipt.original_delivery.head_sha, previous);
+  const reject = (pattern) => assert.throws(() => prepareReviewInput(input),
+    (error) => error.kind === 'input-preparation' && error.fix_back_eligible === false && pattern.test(error.message));
+  input.fix_back_migration_receipt.root = evidence_parent;
+  reject(/invalid capture request/);
+  delete input.fix_back_migration_receipt.root;
+  writeFileSync(join(captureRoot, '1.stdout'), 'altered fixture bytes');
+  reject(/artifact bytes changed/);
+  writeFileSync(join(captureRoot, '1.stdout'), `${head}\n${identity.tree}\n`);
+  const originalCapture = readFileSync(join(captureRoot, 'receipt.json'));
+  const originalObservation = readFileSync(join(captureRoot, 'observation.json'));
+  for (const [change, expected] of [
+    [(receipt) => { receipt.complete = false; }, /incomplete, fixture/],
+    [(receipt) => { receipt.commands[0].argv = ['git', 'status']; }, /substituted command/],
+    [(receipt) => { receipt.commands[1].container_id = receipt.commands[0].container_id; }, /incomplete command/],
+    [(receipt) => { receipt.commands[1].stderr = receipt.commands[0].stderr; }, /duplicate raw stream/],
+    [(receipt) => { receipt.commands[0].exit_code = 1; }, /incomplete command/],
+    [(receipt) => { receipt.fixture = true; }, /fixture/],
+  ]) {
+    const modified = JSON.parse(originalCapture);
+    change(modified);
+    authority.capture.receipt = captureStore('receipt.json', modified);
+    authority.capture.observation = captureStore('observation.json', { ...binding, receipt: authority.capture.receipt });
+    writeFileSync(authorityPath, JSON.stringify(authority));
+    reject(expected);
+  }
+  writeFileSync(join(captureRoot, 'receipt.json'), originalCapture);
+  writeFileSync(join(captureRoot, 'observation.json'), originalObservation);
+  Object.assign(authority.capture, { receipt, observation });
+  writeFileSync(authorityPath, JSON.stringify(authority));
+  const originalAggregate = readFileSync(aggregate);
+  const alteredAggregate = JSON.parse(originalAggregate);
+  alteredAggregate.reviews[0].observations = ['Different fixture return'];
+  writeFileSync(aggregate, JSON.stringify(alteredAggregate));
+  reject(/review aggregate differs from native return/);
+  writeFileSync(aggregate, originalAggregate);
+  const originalRequired = input.required_checks;
+  const originalEvidence = input.evidence;
+  input.required_checks = [];
+  input.evidence = [];
+  reject(/missing required focused evidence inventory/);
+  Object.assign(input, { required_checks: originalRequired, evidence: originalEvidence });
+  const originalPair = authority.approved_pair;
+  authority.approved_pair = [pair[0]];
+  writeFileSync(authorityPath, JSON.stringify(authority));
+  reject(/missing approved locale pair/);
+  authority.approved_pair = originalPair;
+  authority.claims.preserved.push({ en: 'unavailable assertion', ko: 'unavailable assertion' });
+  writeFileSync(authorityPath, JSON.stringify(authority));
+  reject(/locale historical claims differ/);
+  authority.claims.preserved.pop();
+  authority.approved_delta_sha256 = '0'.repeat(64);
+  writeFileSync(authorityPath, JSON.stringify(authority));
+  reject(/unapproved historical correction/);
 });
 
 test('test-assumption Vitest: actual missing workspace directory -> changed test proof and review replay', (t) => {

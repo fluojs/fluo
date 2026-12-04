@@ -16,6 +16,7 @@ import { retentionFreshAxes } from '../../review-head/scripts/contracts.mjs';
 import { reportPath, reporterHash, reporterPath, validateVitestProof, vitestBodyPreload, vitestBodyRunner,
   vitestBodyRunnerHash } from './fix-back-vitest-reporter.mjs';
 import { biomeRunner, captureBiomeDiagnostic } from './fix-back-biome.mjs';
+import { authenticateMigrationFixBack } from './fix-back-migration-receipt.mjs';
 
 export class WorkflowPreparationError extends TypeError {
   constructor(reason) {
@@ -1288,6 +1289,16 @@ const captureFixBackGreen = (input) => {
   return { status: 'captured', kind: 'fix-back-green', receipt: store('vitest-green.json', bytes) };
 };
 
+function migrationEvidenceForReview(input) {
+  try {
+    return authenticateMigrationFixBack(input, input.fix_back_migration_receipt, {
+      readReviewTransfer, readPreparationArtifact, prepareImplementResult,
+      authorityPath: process.env.FLUO_MIGRATION_RECEIPT_AUTHORITY });
+  } catch (error) {
+    throw new WorkflowPreparationError(`migration receipt proof: ${error.message}`);
+  }
+}
+
 /**
  * The lead calls this after canonical plan observes "review", before spawning
  * any reviewer. It is preparation, not an engine, dispatcher or ledger writer.
@@ -1295,7 +1306,8 @@ const captureFixBackGreen = (input) => {
 export function prepareReviewInput(input) {
   const footprint = authenticatedFootprint(input.root, input.footprint);
   const { readable_index: suppliedIndex, fix_back_red: redReference, fix_back_biome: biomeRequest,
-    fix_back_existing_vitest: existingReference, fix_back_test_assumption_vitest: assumptionReference, ...preparation } = input;
+    fix_back_existing_vitest: existingReference, fix_back_test_assumption_vitest: assumptionReference,
+    fix_back_migration_receipt: migrationRequest, ...preparation } = input;
   exact(preparation, ['version', 'stage', 'root', 'checkout', 'issue', 'issue_sha256', 'contract',
     'policy', 'base_ref', 'base_head_sha', 'head_sha', 'artifact_root', 'diff',
     'changed_paths', 'required_checks', 'evidence', 'footprint', 'accepted_contract_path', 'observation',
@@ -1346,8 +1358,11 @@ export function prepareReviewInput(input) {
   const hasBiome = Object.hasOwn(input, 'fix_back_biome');
   const hasExisting = Object.hasOwn(input, 'fix_back_existing_vitest');
   const hasAssumption = Object.hasOwn(input, 'fix_back_test_assumption_vitest');
-  requireInput(Number(hasRed) + Number(hasBiome) + Number(hasExisting) + Number(hasAssumption) <= 1,
+  const hasMigration = Object.hasOwn(input, 'fix_back_migration_receipt');
+  requireInput(Number(hasRed) + Number(hasBiome) + Number(hasExisting) + Number(hasAssumption) + Number(hasMigration) <= 1,
     'fix-back: cannot combine Biome and assertion proofs');
+  requireInput(!hasMigration || (input.implementation.mode === 'fix-back' && migrationRequest),
+    'fix-back: migration receipt proof must be non-null and bound to fix-back');
   requireInput(!hasExisting || (input.implementation.mode === 'fix-back' && existingReference),
     'fix-back: existing tooling Vitest proof must be non-null and bound to fix-back');
   requireInput(!hasAssumption || (input.implementation.mode === 'fix-back' && assumptionReference),
@@ -1451,7 +1466,7 @@ export function prepareReviewInput(input) {
     assumptionSuite = { command: approved.command, argv };
   }
   const tree = text(checkout, 'rev-parse', 'HEAD^{tree}');
-  const releaseMetadata = input.implementation.mode === 'fix-back' && !hasRed && !hasBiome && !hasExisting && !hasAssumption
+  const releaseMetadata = input.implementation.mode === 'fix-back' && !hasRed && !hasBiome && !hasExisting && !hasAssumption && !hasMigration
     ? authenticateFixBackReleaseMetadata(input, baseHead, { previousTree, tree }) : undefined;
   const observedCommands = new Set();
   const indexCommands = [];
@@ -1606,8 +1621,17 @@ export function prepareReviewInput(input) {
       exit_code: receipt.exit_code, signal: receipt.signal, duration_ms: receipt.duration_ms,
       stdout: receipt.stdout, stderr: receipt.stderr, test_results: testResults, packed_commands: packedCommands });
   }
+  let migrationReceipt;
+  if (hasMigration) {
+    requireInput(retention === undefined, 'migration receipt: fresh independent review required');
+    requireInput(canonicalText(checkout, 'rev-parse', 'HEAD', 'HEAD^{tree}') === `${input.head_sha}\n${tree}` &&
+      nulPaths(canonicalGit(checkout, 'ls-files', '-v', '-z')).every((path) => path.startsWith('H ')) &&
+      observeImplementProcesses(checkout).length === 0, 'migration receipt: active or stale review checkout');
+    migrationReceipt = migrationEvidenceForReview(input);
+  }
   const readable = { version: 1, head_sha: input.head_sha, tree_sha: tree,
-    contract_sha256: input.contract.sha256, policy_sha256: input.policy.sha256, commands: indexCommands };
+    contract_sha256: input.contract.sha256, policy_sha256: input.policy.sha256, commands: indexCommands,
+    ...(migrationReceipt === undefined ? {} : { migration_receipt_capture: migrationReceipt.capture }) };
   const readableIndex = { ...readable, sha256: contractDigest(readable) };
   if (Object.hasOwn(input, 'readable_index')) {
     requireInput(isDeepStrictEqual(readReport(suppliedIndex, 'readable index'), readableIndex),
@@ -1665,6 +1689,10 @@ export function prepareReviewInput(input) {
       headSha: input.head_sha, baseHeadSha: baseHead, policy: input.policy, worktree: checkout,
     })), 'review preparation: retention changed during preparation');
   }
+  if (migrationReceipt !== undefined) {
+    requireInput(isDeepStrictEqual(migrationReceipt, migrationEvidenceForReview(input)),
+      'migration receipt: authority changed during preparation');
+  }
   const common = { version: 1, stage: 'review', issue: input.issue, checkout,
     head_sha: input.head_sha, tree_sha: tree, contract: input.contract,
     contract_sha256: input.contract.sha256, policy: input.policy, preflight_sha256: input.policy.sha256,
@@ -1678,6 +1706,7 @@ export function prepareReviewInput(input) {
     ...(existingVitest === undefined ? {} : { fix_back_existing_vitest: existingVitest }),
     ...(testAssumptionVitest === undefined ? {} : { fix_back_test_assumption_vitest: testAssumptionVitest }),
     ...(releaseMetadata === undefined ? {} : { fix_back_release_metadata: releaseMetadata }),
+    ...(migrationReceipt === undefined ? {} : { fix_back_migration_receipt: migrationReceipt }),
     ...(retention === undefined ? {} : { retention, fresh_axes: freshAxes }) };
   return { status: 'prepared', kind: 'review-input', common,
     reviewers: freshAxes.map((reviewer) => ({
@@ -1858,6 +1887,10 @@ export function prepareReviewTransfer(input) {
     && text(input.root, 'rev-parse', `${input.base_ref}^{commit}`) === prepared.common.base_head_sha
     && isDeepStrictEqual(JSON.parse(readFileSync(input.accepted_contract_path, 'utf8')), input.contract),
   'review transfer: observation changed during transfer');
+  if (prepared.common.fix_back_migration_receipt !== undefined) {
+    requireInput(isDeepStrictEqual(prepared.common.fix_back_migration_receipt, migrationEvidenceForReview(input)),
+      'migration receipt: authority changed during transfer');
+  }
   return result;
 }
 
