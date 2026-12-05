@@ -171,7 +171,10 @@ use the lead-owned `lane-v4-cli.mjs recovery` lifecycle in
 [operations.md](references/operations.md#implementation-contract-recovery).
 It captures the native task before its return and preserves the original
 admission. A settled clean initial no-Result/unchanged-head admission may
-explicitly prepare a new ordinary dispatch with the same Input and contract;
+explicitly prepare a new ordinary dispatch with the same Input and contract.
+Its registered worker waits outside the issue checkout using `resume-wait`
+until the live binding is durably saved; dispatch artifact creation alone
+does not release work. The worker then proceeds in the same execution epoch.
 a committed candidate instead requires an observed failure and command-only
 correction during canonical preflight acceptance. Both require a new
 registered implementer return and independent

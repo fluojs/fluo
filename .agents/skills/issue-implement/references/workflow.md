@@ -260,8 +260,11 @@ retry or escalation.
 
 For an eligible settled, clean initial no-Result/unchanged-head assignment,
 the lead explicitly prepares a new ordinary `implement-input` with unchanged
-Input and contract and a distinct native marker. The follow-up child uses
-strict starting-HEAD identity and produces a new nonempty scoped commit and
+Input and contract and a distinct native marker. The follow-up child must
+first wait at the trusted root via `resume-wait` with the supplied lane,
+issue and marker; only the persisted live binding to its own task and epoch
+releases it. It then reads the assigned role reference, uses strict
+starting-HEAD identity and produces a new nonempty scoped commit and
 Result. The first incomplete admission is retained, never replaced.
 
 For the distinct prospective command-correction relationship, the lead uses

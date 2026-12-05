@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { accessSync, closeSync, constants, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, readlinkSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { accessSync, closeSync, constants, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, readlinkSync, realpathSync, statSync, watch, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { basename, delimiter, dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -552,17 +552,19 @@ function recoveryStore(root, id) {
 }
 
 /** Read native custody from the owner runtime, not caller-selected task files. */
-function observeRecoveryTask(root, id, marker, previous) {
+function observeRecoveryTask(root, id, marker, previous, worker = false) {
   requireInput(/^st_[a-f0-9]+$/u.test(id), 'recovery: invalid native task ID');
   const agentDir = process.env.OMO_CODING_AGENT_DIR ?? process.env.SENPI_CODING_AGENT_DIR;
   const leadSession = process.env.PI_SESSION_FILE;
   requireInput(isAbsolute(agentDir ?? '') && isAbsolute(leadSession ?? ''),
     'recovery: native host observation unavailable');
   requireInput(realpathSync(leadSession) === leadSession
-    && leadSession.startsWith(`${realpathSync(agentDir)}/sessions/`),
+    && leadSession.startsWith(`${realpathSync(agentDir)}/${worker ? 'projects' : 'sessions'}/`),
   'recovery: lead session outside native custody');
   const lead = JSON.parse(readFileSync(leadSession, 'utf8').split('\n')[0]);
-  requireInput(lead.type === 'session' && lead.id === process.env.PI_SESSION_ID && !lead.spawnedBy
+  requireInput(lead.type === 'session' && lead.id === process.env.PI_SESSION_ID
+    && (worker ? lead.spawnedBy?.taskId === id
+      && lead.spawnedBy.parentSessionId === lead.spawnedBy.rootSessionId : !lead.spawnedBy)
     && realpathSync(lead.cwd) === root, 'recovery: not the lead session');
   // The standard OMO project store uses the real project path and its hash.
   // A runtime with another state directory must fail closed rather than
@@ -572,7 +574,7 @@ function observeRecoveryTask(root, id, marker, previous) {
   const path = resolve(store, 'tasks', `${id}.json`);
   requireInput(realpathSync(path) === path, 'recovery: native task path mismatch');
   const task = JSON.parse(readFileSync(path, 'utf8'));
-  const parent = previous?.parent ?? lead.id;
+  const parent = previous?.parent ?? (worker ? lead.spawnedBy.parentSessionId : lead.id);
   requireInput(task.task_id === id && task.agent_type === 'fluo-issue-implementer'
     && task.parent_session_id === parent && task.root_session_id === parent
     && task.background_mode === 'background'
@@ -588,16 +590,115 @@ function observeRecoveryTask(root, id, marker, previous) {
   requireInput(header.type === 'session' && header.id === task.child_session_id
     && header.spawnedBy?.taskId === id && header.spawnedBy.parentSessionId === parent,
   'recovery: native child lineage mismatch');
+  if (worker) requireInput(sessionPath === leadSession && header.id === lead.id
+    && header.spawnedBy.rootSessionId === parent && task.status === 'running',
+  'recovery: worker is not the live registered child');
   const identity = { id, parent, child: header.id, epoch: task.run_start_epoch,
     prompt_sha256: sha256(task.spawn_spec.prompt), sessionPath };
   requireInput(Number.isSafeInteger(identity.epoch) && identity.epoch >= 0
     && (!previous || isDeepStrictEqual(identity, previous)), 'recovery: changed native dispatch');
+  if (worker) requireInput(task.notification?.run_epoch === identity.epoch,
+    'recovery: worker execution epoch changed');
   if (!previous) requireInput(['running', 'pending'].includes(task.status),
     'recovery: dispatch was not prospectively observed');
   else requireInput(['completed', 'error', 'interrupted', 'cancelled'].includes(task.status)
     && task.notification?.run_epoch === identity.epoch && typeof task.terminal_at === 'string',
   'recovery: native return unavailable');
   return { identity, task, header };
+}
+
+// The lane file, not the dispatch artifact, is the release authority. This
+// reader neither locks nor writes the lane: the lead must be able to bind while
+// the child waits outside the issue checkout.
+export function observeResumeRelease(root, lane, issue, marker, previous, observeTask) {
+  try {
+    const entry = lane.issues?.[String(issue)];
+    const state = entry?.facts?.['implementation-recovery']?.value;
+    const accepted = entry?.facts?.preflight?.value;
+    requireInput(lane.version === 4 && state && !entry.blocker && !state.correction
+      && ['prepared', 'followup-bound'].includes(state.stage),
+      'recovery: resume is not awaiting release');
+    const store = recoveryStore(root, state.id);
+    const original = store.json(state.original);
+    const followup = store.json(state.followup);
+    validatePreflight(accepted);
+    assertIssueImplementInput(original.input);
+    requireInput(followup.relationship === 'unchanged-head-resume'
+      && lane.lane_id === original.input.lane_id && issue === original.input.issue_number
+      && lane.base_branch === original.input.base_branch
+      && isDeepStrictEqual(accepted, original.contract)
+      && isDeepStrictEqual(original.input, state.binding)
+      && isDeepStrictEqual(followup.input, original.input)
+      && isDeepStrictEqual(followup.original, state.original)
+      && isDeepStrictEqual(followup.dispatch, state.dispatch)
+      && isDeepStrictEqual(followup.returned, state.returned)
+      && isDeepStrictEqual(followup.admission, state.incomplete)
+      && marker === `Fluo recovery dispatch: ${state.id}:${state.followup.sha256}:${JSON.stringify(followup)}`,
+    'recovery: stale resume release binding');
+    const first = store.json(state.dispatch).identity;
+    store.read(state.returned);
+    store.read(state.incomplete);
+    requireInput(isDeepStrictEqual(JSON.parse(readFileSync(store.path('original-contract.json'), 'utf8')), accepted),
+      'recovery: changed resume contract');
+    const observed = observeTask(marker);
+    const identity = observed.identity;
+    requireInput(observed.task.status === 'running'
+      && identity.id !== first.id && identity.child !== first.child && identity.parent === first.parent
+      && (!previous || isDeepStrictEqual(identity, previous)), 'recovery: stale resume worker identity');
+    if (state.stage === 'prepared') return { identity, released: false };
+    requireInput(isDeepStrictEqual(store.json(state.followupDispatch).identity, identity),
+      'recovery: persisted binding does not release this worker');
+    return { identity, released: true };
+  } catch (error) {
+    if (error instanceof WorkflowPreparationError) throw error;
+    throw new WorkflowPreparationError(`recovery: resume release observation failed: ${error.message}`);
+  }
+}
+
+export async function waitResumeRelease(root, lanePath, issue, marker) {
+  try {
+    root = realpathSync(root);
+    requireInput(process.cwd() === root && realpathSync(lanePath) === lanePath
+      && lanePath.startsWith(`${root}/.omo/`), 'recovery: wait outside checkout at trusted root');
+    const header = JSON.parse(readFileSync(process.env.PI_SESSION_FILE, 'utf8').split('\n')[0]);
+    const observe = (expectedMarker) => observeRecoveryTask(root, header.spawnedBy?.taskId,
+      expectedMarker, null, true);
+    return await new Promise((resolveWait, rejectWait) => {
+      let identity;
+      let timer;
+      let watcher;
+      let settled = false;
+      const finish = (error) => {
+        if (settled) return;
+        settled = true;
+        watcher?.close();
+        clearTimeout(timer);
+        if (error) rejectWait(error);
+        else resolveWait({ status: 'released', kind: 'resume-release' });
+      };
+      const check = () => {
+        if (settled) return;
+        try {
+          requireInput(realpathSync(lanePath) === lanePath, 'recovery: lane path changed');
+          const observed = observeResumeRelease(root, JSON.parse(readFileSync(lanePath, 'utf8')),
+            issue, marker, identity, observe);
+          identity = observed.identity;
+          if (observed.released) finish();
+        } catch (error) { finish(error); }
+      };
+      // Subscribe before the first read; saveLane atomically replaces the file.
+      watcher = watch(dirname(lanePath), (_event, filename) => {
+        if (filename === null || filename === basename(lanePath)) check();
+      });
+      watcher.on('error', finish);
+      timer = setTimeout(() => finish(new WorkflowPreparationError('recovery: timed out awaiting persisted binding')), 45_000);
+      check();
+      if (!settled) process.stderr.write('RESUME-WAITING\n');
+    });
+  } catch (error) {
+    if (error instanceof WorkflowPreparationError) throw error;
+    throw new WorkflowPreparationError(`recovery: resume wait failed: ${error.message}`);
+  }
 }
 
 function recoveryResult(raw) {
@@ -832,7 +933,16 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
         requireInput(observed.identity.child !== first.child && observed.identity.parent === first.parent,
           'recovery: reused child or changed lineage');
       }
-      const ref = store.put(state.followup ? 'followup-dispatch.json' : 'dispatch.json', observed);
+      const name = state.followup ? 'followup-dispatch.json' : 'dispatch.json';
+      // A failed post-bind observation or interrupted lane save can leave the
+      // append-only capture behind. Reauthenticate the same live identity
+      // before persisting it; never replace it or release a different child.
+      let ref;
+      if (resumed && existsSync(store.path(name))) {
+        ref = store.reference(name);
+        requireInput(isDeepStrictEqual(store.json(ref).identity, observed.identity),
+          'recovery: interrupted binding belongs to a different worker');
+      } else ref = store.put(name, observed);
       return next(state.followup ? { followupDispatch: ref, stage: 'followup-bound' } : { dispatch: ref, stage: 'bound' },
         { status: 'captured', kind: 'recovery-dispatch' });
     }

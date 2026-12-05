@@ -42,7 +42,15 @@ and commit history. Stop on identity drift; never repair it by replacing an
 identity or moving changes to another worktree.
 
 An explicit unchanged-head resume carries ordinary `implement-input`, the
-original Input and contract, and a separate native marker. Follow the strict
+original Input and contract, and a separate native marker. For this follow-up
+only, read the trusted lead-root role reference first instead of the assigned
+checkout reference. Run the lead-supplied `resume-wait` command from the
+trusted root before entering or reading the assigned checkout or running any
+worktree commands. The successful `status:"released"` response authenticates
+the persisted binding to this native task and epoch, not merely an artifact
+or a lead message. On failure or timeout, return input-preparation failure
+evidence without starting work. Do not end the turn or start a new epoch to
+wait. After successful release, read the assigned reference and follow the strict
 starting HEAD contract and create a new scoped commit and Result; do not
 reconstruct the first missing Result or edit its evidence. The lead owns
 native custody, separate admission and independent exact-head validation.

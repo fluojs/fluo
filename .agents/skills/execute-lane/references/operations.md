@@ -652,8 +652,26 @@ external service, Git mutation or direct ledger edit is needed.
    the unchanged assigned checkout and prerequisites. The prepared
    `implement-input` retains the original Input and contract and includes a
    distinct native marker. It does not run or retry anything. Dispatch the
-   registered implementer normally at the strict starting HEAD; bind its new
-   live task and child identity before it returns. The child must implement,
+   registered implementer with an explicit wait-first instruction including
+   the trusted root, lane path, issue and exact marker. Its first shell
+   operation must run from the trusted root, outside the issue checkout:
+   `node .agents/skills/execute-lane/scripts/lane-v4-cli.mjs resume-wait
+   --root <root> --lane <lane> --issue <issue> --marker <exact quoted marker>`.
+   Do not enter the assigned checkout, read its role/source files, run Git,
+   edit or test until this command exits successfully with `status:"released"`.
+   Read the trusted root role reference for this exception to ordinary first-read
+   ordering. This is a cooperative role protocol under the existing owner
+   trust boundary, not a host permission change.
+   While the worker is live, bind its actual new task as above. The bounded
+   wait authenticates its own native task, child, parent/root, epoch and marker
+   against the persisted lane's `followup-bound` state and digest-bound
+   assignment. A dispatch artifact alone cannot release it. A failed bind
+   or interrupted save leaves it waiting; the same live identity may bind
+   again if the captured artifact is unchanged. A saved binding releases it
+   even if the lead is interrupted before delivering a notification. A stale
+   or unavailable identity, observation failure or timeout is an input block,
+   not permission to begin or redispatch. Continue in the same live epoch.
+   The child must then perform strict starting-HEAD checks, implement,
    run focused checks, commit a nonempty scoped diff and return a new Result.
    The original incomplete admission remains immutable. After the follow-up
    return, a settled accepted Result pins the new candidate for steps 6–7.

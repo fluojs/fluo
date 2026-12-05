@@ -2374,7 +2374,29 @@ test('implementation recovery: clean unchanged no-Result assignment can resume',
   assert.notEqual(prepared.marker, opened.marker);
   reject('prepare');
   reject('bind', 'st_a');
+  const lane = (saved) => ({ version: 4, lane_id: assignment.input.lane_id, base_branch: assignment.input.base_branch,
+    issues: { [assignment.input.issue_number]: { facts: {
+      preflight: { value: assignment.contract }, 'implementation-recovery': { value: saved },
+    } } } });
+  const waitingState = state;
+  const worker = observeTask(value.root, 'st_b', prepared.marker, null);
+  const release = (saved, observed = worker, marker = prepared.marker) =>
+    preparation.observeResumeRelease(value.root, lane(saved), assignment.input.issue_number,
+      marker, worker.identity, () => observed);
+  assert.equal(release(waitingState).released, false);
   step('bind', 'st_b');
+  // The append-only artifact exists, but a reader of the old durable lane
+  // state must remain waiting until the lead persists the binding.
+  assert.equal(release(waitingState).released, false);
+  assert.equal(release(state).released, true);
+  for (const observed of [
+    observeTask(value.root, 'st_a', opened.marker, null),
+    observeTask(value.root, 'st_c', prepared.marker, null),
+    { ...worker, identity: { ...worker.identity, epoch: 1 } },
+    { ...worker, identity: { ...worker.identity, parent: 'other-lead' } },
+    { ...worker, task: { status: 'completed' } },
+  ]) assert.throws(() => release(state, observed), { kind: 'input-preparation' });
+  assert.throws(() => release(state, worker, opened.marker), { kind: 'input-preparation' });
   reject('bind', 'st_b');
   const result = value.commitChange();
   result.verification = [{ command, status: 'passed' }];
