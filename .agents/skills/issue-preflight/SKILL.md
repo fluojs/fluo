@@ -83,6 +83,30 @@ machine-consumed Markdown, and executable examples are not automatically
 explanatory docs. On ambiguity, retain the full set. Extra axes may be selected
 when the contract needs them; omission requires an empty review scope.
 
+### Indirect focused companions
+
+In addition to direct checks, the lead runs the selector from the trusted
+workflow checkout before finalizing preflight. Supply the complete predicted
+repository-relative changed paths (including removed manifests/owners) as
+NUL-delimited input to:
+
+```sh
+node .agents/skills/execute-lane/scripts/focused-companions.mjs
+```
+
+Use the returned `file`, `reasons` (trigger paths and rationale), and `argv`
+to add the existing checks to `validation` and corresponding
+`validation_requirements`, declaring runtime/PATH and install/build
+prerequisites as for direct checks. Shared manifest paths are conservative
+triggers because the affected dependency fields may change. For deleted
+benchmark tests, retain the selection rationale and reconcile the runnable
+lint target and coverage with the actual diff; do not claim deleted files
+passed lint. No result replaces a direct check or canonical CI.
+
+Before review, repeat selection with the complete actual authored diff as
+described in the execution operations. If scope or the accepted validation
+contract needs to change, return to preflight; never silently drop a check.
+
 ### Risk-specific boundary combinations
 
 When source investigation identifies an affected lifetime, cleanup,
