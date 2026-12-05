@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -156,21 +156,84 @@ export function verifyBookSeries(repoRoot, { locale = 'both' } = {}) {
   return { chapters: counts.reduce((sum, count) => sum + count, 0), locales, issues };
 }
 
+const compatibilityChapters = [
+  'beginner/ch18-health',
+  'beginner/ch19-metrics',
+  'intermediate/ch01-microservices-intro',
+  'intermediate/ch02-tcp',
+  'intermediate/ch03-redis-transport',
+  'intermediate/ch04-rabbitmq',
+  'intermediate/ch05-kafka',
+  'intermediate/ch06-nats',
+  'intermediate/ch07-mqtt',
+  'intermediate/ch08-grpc',
+  'intermediate/ch16-email',
+  'intermediate/ch18-graphql',
+  'intermediate/ch21-express-node',
+];
+
+function verifyCompatibilityPages(root) {
+  // This is the fixed framework retirement inventory, not a manifest inferred
+  // from the files that happen to remain. Both CLI modes require both locales.
+  const expected = new Set(compatibilityChapters.flatMap(chapter =>
+    ['', '.ko'].map(suffix => `book/${chapter}${suffix}.md`)));
+  const issues = [];
+  const found = new Set();
+  const allowedDirectories = new Set(['book/beginner', 'book/intermediate']);
+  const visit = directory => {
+    for (const entry of readdirSync(join(root, directory), { withFileTypes: true })) {
+      const path = `${directory}/${entry.name}`;
+      if (entry.isDirectory() && allowedDirectories.has(path)) {
+        visit(path);
+      } else if (entry.isFile() && expected.has(path)) {
+        found.add(path);
+      } else {
+        issues.push({ code: 'unexpected-compatibility-path', path });
+      }
+    }
+  };
+  const book = join(root, 'book');
+  if (existsSync(book) && lstatSync(book).isDirectory()) {
+    visit('book');
+  }
+  for (const path of expected) {
+    if (!found.has(path)) {
+      issues.push({ code: 'missing-file', path });
+      continue;
+    }
+    const text = readFileSync(join(root, path), 'utf8');
+    const parsed = parseMarkdown(text);
+    const target = `https://github.com/fluojs/fluo-books/blob/main/${path}`;
+    const intro = /^book\/intermediate\/ch01-microservices-intro(?:\.ko)?\.md$/u.test(path);
+    const expectedLinks = intro ? [target, `${target}#123-transport-capability-chooser`] : [target];
+    // Pointer pages contain visible prose, not executable snippets, HTML
+    // comments, or code-formatted links masquerading as navigation.
+    if (parsed.unclosed || parsed.blocks.length || /[`<>]|[!\\]\[|^(?: {4}|\t)/mu.test(text)
+      || JSON.stringify(parsed.links) !== JSON.stringify(expectedLinks)) {
+      issues.push({ code: 'compatibility-link', path, target });
+    }
+    if (intro && !/^### 1\.2\.3 Transport Capability Chooser$/mu.test(text)) {
+      issues.push({ code: 'compatibility-anchor', path, target: '123-transport-capability-chooser' });
+    }
+  }
+  return { pages: found.size, issues };
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   if (args.length !== 0 && !(args.length === 2 && args[0] === '--locale' && ['ko', 'both'].includes(args[1]))) {
     console.error('Usage: node tooling/docs/verify-book-series.mjs [--locale ko|both]');
     process.exitCode = 1;
   } else {
-    const result = verifyBookSeries(process.cwd(), { locale: args[1] ?? 'both' });
+    const result = verifyCompatibilityPages(process.cwd());
     for (const issue of result.issues) {
       console.error(JSON.stringify(issue));
     }
     if (result.issues.length > 0) {
-      console.error(`Book series verification failed: ${result.issues.length} issue(s).`);
+      console.error(`Book compatibility verification failed: ${result.issues.length} issue(s).`);
       process.exitCode = 1;
     } else {
-      console.log(`Book series verification passed: ${result.chapters} chapters, ${result.locales.join('/')}.`);
+      console.log(`Book compatibility verification passed: ${result.pages} compatibility pages, 13 EN/KO pairs (offline).`);
     }
   }
 }

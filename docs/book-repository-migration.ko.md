@@ -31,7 +31,7 @@
 
 이 경로는 배포된 GraphQL, Microservices, Platform NodeJS README의 참조와 두 소개 장의 `123-transport-capability-chooser`를 보존합니다. 추가된 여섯 문서는 EN/KO 마이그레이션 가이드와 CONTEXT의 보호된 Email 마이그레이션 섹션 및 Terminus와 Observability 참조를 보존합니다. 각 canonical chapter를 가리키는 문서이며 리디렉션이나 전체 원고가 아닙니다. 나머지 기존 프레임워크 `blob/main/book/`, `tree/main/book/` URL(시리즈 허브, manifest, 집필 문서, 권별 목차, 장 및 fragment)은 기존 위치에서 제공을 중단합니다. 학습은 대상 저장소의 해당 경로를, 과거 인용은 고정 원본을 사용하세요.
 
-Root `verify:docs`는 knowledge, package-guide coverage, 실행 가능한 프레임워크 fixture와 Book fixture 회귀를 검사하며 원고 집필 검증은 Book 저장소가 담당합니다. 아래 과거 receipt는 기록한 head에만 해당하며 이 제거 후보의 검증 결과가 아닙니다.
+Root `verify:docs`는 기존 명령 구성인 knowledge, package-guide coverage 및 `book:check`를 유지합니다. Root의 `book:check`와 `book:check:ko`는 모두 EN/KO 호환성 문서 13쌍(26개 경로), 정확한 canonical 장 URL 및 필수 기존 heading과 fragment를 오프라인으로 검사합니다. 실행 가능한 프레임워크 예제와 엄격한 원고 fixture 회귀는 `pnpm docs:examples-check` 및 `pnpm exec vitest run --project tooling tooling/docs/verify-book-series.test.ts --maxWorkers=1`을 별도로 실행해 확인합니다. 실제 원고 집필 검증은 Book 저장소가 담당합니다. 아래 과거 receipt는 기록한 head에만 해당하며 이 제거 후보의 검증 결과가 아닙니다.
 
 CONTEXT의 장 경로 링크 label 및 inline code·경로 이름은 해당 Book 장을 식별하는 표기이며 필수 로컬 프레임워크 input이 아닙니다. 남은 상대 링크는 유지하는 호환성 문서만 가리키며, 나머지 실제 장 링크는 대상 저장소를 사용합니다. 과거 snapshot 인용과 synthetic fixture 경로는 원래 의미를 유지합니다.
 

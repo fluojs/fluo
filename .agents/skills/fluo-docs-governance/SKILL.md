@@ -61,10 +61,16 @@ the affected tutorial checkpoints, including intermediate states.
 
 In the Book checkout, use `pnpm book:check:ko` during Korean authoring and
 `pnpm book:check` after translation. In the framework checkout,
-`pnpm verify:docs` checks knowledge, package guide coverage, and executable
-framework documentation regressions; it does not validate the Book manuscript.
-These validate the manifest, identities, local links, TOC ordering,
-package coverage, and translated code/heading structure, not prose quality.
+both `pnpm book:check:ko` and `pnpm book:check` check the fixed 13 EN/KO
+compatibility pairs offline, including exact chapter URLs and preserved legacy
+anchors. `pnpm verify:docs` checks knowledge, package guide coverage, and
+these compatibility pages. Also run `pnpm docs:examples-check` and
+`pnpm exec vitest run --project tooling tooling/docs/verify-book-series.test.ts --maxWorkers=1`
+when changing the Book verification boundary; this preserves executable framework
+documentation and manuscript fixture regressions. The root checks do not validate
+the destination manuscript itself. Destination authorship checks validate the
+manifest, identities, local links, TOC ordering, package coverage, and translated
+code/heading structure, not prose quality.
 Review meaning, defaults, failures, and ownership separately; do not add prose-
 or prompt-pinning tests. Record exact checkout/head, affected Docs owners and Book
 chapters (or why no Book edit is needed), actual commands, exit codes, observations,
