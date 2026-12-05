@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { verifiedSourceFixture } from './verified-source-fixture.js';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -19,6 +19,7 @@ import { describe, expect, it } from 'vitest';
 import { readVerificationManifest } from '../ci/local-verification.mjs';
 
 import { enforceEmailNestjsMigrationDocs } from './email-nestjs-migration-docs.mjs';
+import { behavioralChangedFiles } from './docs-navigation-changes.mjs';
 import {
   collectDirectProcessEnvViolations,
   collectNodeGlobalBufferViolations,
@@ -28,6 +29,7 @@ import {
   enforceCloudflareWorkersLifecycleDocsSync,
   enforceContractCompanionUpdates as enforceContractCompanionUpdatesFromSources,
   enforceEmailMigrationCompanions,
+  enforceTerminusRuntimeHealthContractCompanions,
   enforceExpressRuntimeMigrationDocsSync,
   enforceGraphqlRuntimeBoundaryDiscoverability,
   enforceHttpAdapterPortabilityDocumentationContract,
@@ -52,8 +54,90 @@ import {
   isSupportedNodeListenerVersion,
   mandatoryProductionImporterPackageNamesForLockfileChange,
   migrationGuideSnapshotsFromGit,
+  navigationSnapshotsFromGit,
   parsePackageNamesFromFamilyTable,
 } from './verify-platform-consistency-governance.mjs';
+
+describe('navigation snapshots for retired Book documents', () => {
+  const chapter = 'book/beginner/ch18-health.md';
+  const context = 'docs/CONTEXT.md';
+  const env = { GITHUB_BASE_REF: 'main' };
+
+  function fixture(check: (root: string, git: RunCommand) => void) {
+    const root = mkdtempSync(join(repoRoot, 'node_modules', 'navigation-snapshot-'));
+    const git: RunCommand = (command, args) => {
+      const result = spawnSync(command, args, { cwd: root, encoding: 'utf8' });
+      return { status: result.status ?? 1, stdout: result.stdout };
+    };
+    const execute = (...args: string[]) => {
+      expect(git('git', args).status).toBe(0);
+    };
+    try {
+      execute('init', '-q');
+      for (const path of [chapter, context]) {
+        mkdirSync(dirname(join(root, path)), { recursive: true });
+        writeFileSync(join(root, path), '# Original\n');
+      }
+      execute('add', '.');
+      execute('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'base');
+      execute('update-ref', 'refs/remotes/origin/main', 'HEAD');
+      check(root, git);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+
+  it.each(['unstaged', 'staged', 'committed'])('keeps %s deletions behavioral', (mode) => {
+    fixture((root, git) => {
+      rmSync(join(root, chapter));
+      if (mode !== 'unstaged') expect(git('git', ['add', '-u']).status).toBe(0);
+      if (mode === 'committed') {
+        expect(git('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+          'commit', '-qm', 'retire']).status).toBe(0);
+      }
+      const snapshots = navigationSnapshotsFromGit([chapter], git, env, root);
+      expect(snapshots?.[chapter]).toEqual({ base: '# Original\n', head: undefined });
+      expect(behavioralChangedFiles([chapter], snapshots)).toEqual([chapter]);
+      const ownerChanges = behavioralChangedFiles([chapter, context], snapshots);
+      expect(() => enforceTerminusRuntimeHealthContractCompanions(ownerChanges,
+        () => '- <!-- fluo-terminus-contract: unhealthy-status=503 -->\n+ <!-- fluo-terminus-contract: unhealthy-status=200 -->'))
+        .toThrow('docs/contracts/health-and-readiness.md');
+    });
+  });
+
+  it('uses the actual retained page and rejects missing required Docs', () => {
+    fixture((root, git) => {
+      writeFileSync(join(root, chapter), '# Compatibility\n');
+      expect(navigationSnapshotsFromGit([chapter], git, env, root)?.[chapter])
+        .toEqual({ base: '# Original\n', head: '# Compatibility\n' });
+      rmSync(join(root, context));
+      expect(() => navigationSnapshotsFromGit([context], git, env, root)).toThrow('ENOENT');
+    });
+  });
+
+  it('does not trust failed or unrelated Git deletion evidence', () => {
+    fixture((root, git) => {
+      rmSync(join(root, chapter));
+      for (const result of [{ status: 1, stdout: `${chapter}\0` }, { status: 0, stdout: `${context}\0` }]) {
+        const untrusted: RunCommand = (command, args) => args.includes('--diff-filter=D') ? result : git(command, args);
+        expect(() => navigationSnapshotsFromGit([chapter], untrusted, env, root)).toThrow('ENOENT');
+      }
+      expect(navigationSnapshotsFromGit([chapter], git, { GITHUB_BASE_REF: 'missing' }, root)).toBeUndefined();
+    });
+  });
+
+  it('does not hide directory or dangling-symlink read failures', () => {
+    fixture((root, git) => {
+      const path = join(root, chapter);
+      rmSync(path);
+      mkdirSync(path);
+      expect(() => navigationSnapshotsFromGit([chapter], git, env, root)).toThrow('EISDIR');
+      rmSync(path, { recursive: true });
+      symlinkSync('missing.md', path);
+      expect(() => navigationSnapshotsFromGit([chapter], git, env, root)).toThrow('ENOENT');
+    });
+  });
+});
 
 describe('declared production-input runner enforcement', () => {
   it('fails the actual governance command when the shared declaration guard rejects evidence', () => {

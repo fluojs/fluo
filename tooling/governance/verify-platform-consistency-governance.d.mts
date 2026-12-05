@@ -54,6 +54,12 @@ export function migrationGuideSnapshotsFromGit(
   ) => { status: number; stdout: string },
   env?: { GITHUB_BASE_REF?: string },
 ): Record<string, { base: string; head: string }> | undefined;
+export function navigationSnapshotsFromGit(
+  paths: readonly string[],
+  runCommand?: Parameters<typeof migrationGuideSnapshotsFromGit>[0],
+  env?: { GITHUB_BASE_REF?: string },
+  root?: string,
+): Record<string, { base: string; head: string | undefined }> | undefined;
 export function enforceEmailMigrationCompanions(changedFiles: readonly string[]): void;
 export function enforceTerminusRuntimeHealthContractCompanions(
   changedFiles: readonly string[],
