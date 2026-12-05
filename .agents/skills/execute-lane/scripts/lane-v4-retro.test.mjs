@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
 	existsSync,
 	mkdirSync,
@@ -552,11 +553,16 @@ test("CI failures can be retained before the whole run settles without fabricati
 
 test("lane retrospective waits for all original execution decisions and deduplicates a completed merge set", (t) => {
 	const root = fixture(t, true);
+	const pendingObs = { pr: { state: "MERGED", number: 11 }, branch: "issue-2", worktree: ".worktrees/issue-2" };
 	const pending = [...snapshots, {
 		issue: 2,
-		decision: { action: "cleanup" },
-		obs: {},
+		decision: decideNext({ blocker: null }, pendingObs),
+		obs: pendingObs,
 	}];
+	const pendingEvidence = retrospectiveEvidence(root, laneId, pending);
+	assert.equal(pendingEvidence.workUnits[1].remoteMerged, true);
+	assert.equal(pendingEvidence.workUnits[1].engineDone, false);
+	assert.equal(pendingEvidence.workUnits[1].engineDecision, "cleanup");
 	assert.equal(
 		retrospectiveRequest(root, laneId, pending).action,
 		"wait-lane",
@@ -891,14 +897,14 @@ console.log(JSON.stringify(args[0]==='api'?api:args[0]==='pr'?pr:{state:'CLOSED'
 		}[stage];
 		writeFileSync(taskFile, JSON.stringify({
 			task_id: taskId, child_session_id: childSessionId, parent_session_id: parentSessionId,
-			agent_type: agentType, background_mode: "background", ...task,
+			agent_type: agentType, background_mode: "background", prompt: "secret-task-prompt", ...task,
 		}));
-		const entries = checkpoints.map(([seq, runId, runActive, endedBy, epoch = 1]) => ({
+		const entries = checkpoints.map(([seq, runId, runActive, endedBy, epoch = 1, deadlineStop = false]) => ({
 			type: "custom", customType: "session-lifecycle", id: `${runId}-${seq}`,
 			timestamp: `2026-10-08T01:00:0${seq}.000Z`,
 			data: { taskId, parentSessionId, sessionId: childSessionId, role: "child",
 				epoch, seq, runId, runActive, persisted: true, restoring: false,
-				...(endedBy ? { lastTurnEnd: { endedBy, deadlineStop: false, budgetSpent: false } } : {}) },
+				...(endedBy ? { lastTurnEnd: { endedBy, deadlineStop, message: "secret-child-output" } } : {}) },
 		}));
 		if (checkpoints.length > 0) writeFileSync(sessionFile, [
 			{ type: "session", id: childSessionId, spawnedBy: { taskId, parentSessionId } },
@@ -927,13 +933,44 @@ console.log(JSON.stringify(args[0]==='api'?api:args[0]==='pr'?pr:{state:'CLOSED'
 	native("d", "implement", [[1, "active", true]]);
 	native("e", "fix-back", [[1, "end-only", false, "provider-error"]]);
 	native("f", "fix-back", [[1, "conflict", true], [2, "conflict", false, "clean", 2]]);
+	const cancelledCapture = native("ab", "implement", [[1, "deadline", true], [2, "deadline", false, "clean", 1, true]], {
+		task: { run_start_epoch: 1, notification: { run_epoch: 1, message: "secret-notification" },
+			status: "cancelled", terminal_at: "2026-10-08T01:00:05.000Z",
+			run_stats: { duration_status: "monotonic", runtime_ms: 42 } },
+	});
 	const damagedId = "0".repeat(64);
 	const damaged = resolve(root, ".omo", "retros", laneId, "issue-1", "events", `lifecycle-${damagedId}.json`);
 	writeFileSync(damaged, "{");
 
 	const observed = invoke("retro-evidence");
-	const [reviewCode, reviewContract, preflight, implement, fixBack, conflict] = observed.stageLifecycle.dispatches;
-	assert.equal(observed.stageLifecycle.observedStarts, 5);
+	assert.doesNotMatch(JSON.stringify(observed), /secret-task-prompt|secret-child-output|secret-notification/u);
+	assert.equal(observed.workUnits[0].remoteMerged, true);
+	assert.equal(observed.workUnits[0].engineDone, true);
+	const savedCode = observed.events.find(({ eventId }) => eventId === code.eventId);
+	assert.equal(savedCode.data.checkpoints.find(({ entryId }) => entryId === "first-2").lastTurnEnd.endedBy, "provider-error");
+	const savedContract = observed.events.find(({ eventId }) => eventId === contract.eventId);
+	assert.equal(savedContract.data.nativeTask.notification.run_epoch, 0);
+	assert.equal(savedContract.data.nativeTask.run_stats.duration_status, "monotonic");
+	const savedCancelled = observed.events.find(({ eventId }) => eventId === cancelledCapture.eventId);
+	assert.equal(savedCancelled.data.checkpoints[1].lastTurnEnd.deadlineStop, true);
+	assert.equal(savedCancelled.data.nativeTask.status, "cancelled");
+	for (const suffix of ["a", "ab", "b", "c", "d", "e", "f"]) {
+		rmSync(resolve(root, `${suffix}.json`), { force: true });
+		rmSync(resolve(root, `${suffix}.jsonl`), { force: true });
+	}
+	assert.deepEqual(invoke("retro-evidence").stageLifecycle, observed.stageLifecycle);
+	invoke("retro-record", ["--issue", "1", "--kind", "stage-lifecycle", "--value", JSON.stringify({
+		stage: "review:code", taskId: "st_a", parentSessionId: "lead-session",
+		taskFile: resolve(root, "a.json"), sessionFile: resolve(root, "a.jsonl"),
+	})]);
+	const afterCleanup = invoke("retro-evidence");
+	assert.equal(afterCleanup.stageLifecycle.observedStarts, observed.stageLifecycle.observedStarts);
+	assert.deepEqual(afterCleanup.stageLifecycle.dispatches[0].runs, observed.stageLifecycle.dispatches[0].runs);
+	assert.deepEqual(afterCleanup.events.find(({ eventId }) => eventId === code.eventId), savedCode);
+	const [reviewCode, deadline, reviewContract, preflight, implement, fixBack, conflict] = observed.stageLifecycle.dispatches;
+	assert.equal(deadline.runs[0].outcome, "interrupted");
+	assert.equal(deadline.attempts[0].terminalObservations[0].status, "cancelled");
+	assert.equal(observed.stageLifecycle.observedStarts, 6);
 	assert.equal(observed.stageLifecycle.coverage, "partial");
 	assert.equal(observed.totalElapsedMs, null);
 	assert.deepEqual(reviewCode.runs.map(({ runId, outcome, elapsedMs, head }) =>
@@ -1075,6 +1112,52 @@ test("retro-evidence: missing and mismatched notification epochs retain unmeasur
 		{ code: "attempt-notification-epoch-mismatch", epoch: 1, notificationEpoch: 0, path: taskFile, eventId: stale.eventId },
 		{ code: "attempt-notification-epoch-missing", epoch: 1, notificationEpoch: null, path: taskFile, eventId: missing.eventId },
 	]);
+	const { events } = retrospectiveEvidence(root, laneId, snapshots);
+	assert.deepEqual(events.find(({ eventId }) => eventId === stale.eventId).data.nativeTask.notification, { run_epoch: 0 });
+	assert.deepEqual(events.find(({ eventId }) => eventId === missing.eventId).data.nativeTask.notification, { run_epoch: null });
+});
+
+const writeLifecycleFixture = (root, data) => {
+	const identity = { version: 1, laneId, issue: 1, kind: "stage-lifecycle", data };
+	const eventId = createHash("sha256").update(JSON.stringify(identity, (_key, value) =>
+		value && typeof value === "object" && !Array.isArray(value)
+			? Object.fromEntries(Object.keys(value).sort().map((key) => [key, value[key]])) : value)).digest("hex");
+	const directory = resolve(root, ".omo/retros", laneId, "issue-1", "events");
+	mkdirSync(directory, { recursive: true });
+	writeFileSync(resolve(directory, `lifecycle-${eventId}.json`), JSON.stringify({
+		...identity, eventId, recordedAt: "2026-10-08T01:00:05.000Z",
+	}));
+	return eventId;
+};
+
+test("retro-evidence: legacy lifecycle observations remain readable without invented provenance", (t) => {
+	const root = fixture(t);
+	const data = { stage: "review:code", taskId: "st_a", parentSessionId: "lead-session", childSessionId: "child-attempt",
+		checkpoints: [{ runId: "legacy-run", epoch: 1, seq: 1, active: true, outcome: null,
+			entryId: "legacy-start", path: resolve(root, "removed.jsonl"), recordedAt: null }],
+		attempt: null, unknowns: [] };
+	const eventId = writeLifecycleFixture(root, data);
+	const { events, stageLifecycle } = retrospectiveEvidence(root, laneId, snapshots);
+	assert.deepEqual(events[0].data, data);
+	assert.equal(stageLifecycle.observedStarts, 1);
+	assert.equal(stageLifecycle.dispatches[0].runs[0].outcome, null);
+	assert.deepEqual(stageLifecycle.dispatches[0].unknowns, [{ code: "legacy-native-fields-unrecorded", eventId }]);
+});
+
+test("retro-evidence: inconsistent stored derivation cannot supply a clock after source cleanup", (t) => {
+	const root = fixture(t);
+	const sessionFile = writeAttemptStart(root);
+	const capture = captureTaskAttempt(root, sessionFile, 137);
+	const { data } = JSON.parse(readFileSync(capture.path, "utf8"));
+	const damagedId = writeLifecycleFixture(root, { ...data, attempt: { ...data.attempt, elapsedMs: 151 } });
+	rmSync(capture.path);
+	rmSync(sessionFile);
+	rmSync(resolve(root, "task.json"));
+	const { events, stageLifecycle } = retrospectiveEvidence(root, laneId, snapshots);
+	assert.deepEqual(events, []);
+	assert.equal(stageLifecycle.observedStarts, null);
+	assert.deepEqual(stageLifecycle.storageGaps.map(({ code, eventId }) => [code, eventId]),
+		[["capture-unreadable", damagedId]]);
 });
 
 test("retro-evidence: completed and error task observations with equal duration remain distinct", (t) => {
@@ -1141,6 +1224,11 @@ for (const { name, captures, unknown } of [
 		name: "non-monotonic task duration",
 		captures: [[137, "unavailable"]],
 		unknown: "attempt-clock-unavailable",
+	},
+	{
+		name: "conflicting monotonic and non-monotonic terminal observations",
+		captures: [[137, "monotonic"], [137, "non-monotonic"]],
+		unknown: "conflicting-attempt-clock",
 	},
 ]) {
 	test(`retro-evidence: ${name} do not supply elapsed time (${unknown})`, (t) => {

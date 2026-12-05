@@ -12,7 +12,20 @@ const stageAgents = new Map([
 const text = (value) => typeof value === "string" && value.trim().length > 0;
 const index = (value) => Number.isSafeInteger(value) && value >= 0;
 const iso = (value) => typeof value === "string" &&
-	/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/u.test(value) && Number.isFinite(Date.parse(value));
+	/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/u.test(value) && Number.isFinite(Date.parse(value)) &&
+	new Date(value).toISOString() === value;
+const terminalStatuses = ["completed", "error", "interrupted", "cancelled"];
+const endReasons = ["clean", "provider-error", "policy-rejection", "user-abort",
+	"system-abort", "provider-abort", "unknown-abort"];
+const finite = (value) => Number.isFinite(value) ? value : null;
+const boolean = (value) => typeof value === "boolean" ? value : null;
+const parseRecord = (bytes) => {
+	const value = JSON.parse(bytes);
+	if (!value || typeof value !== "object" || Array.isArray(value)) {
+		throw new SyntaxError("Expected native record");
+	}
+	return value;
+};
 
 const readSource = (path, parse, unknowns) => {
 	if (!text(path) || !isAbsolute(path)) {
@@ -52,18 +65,33 @@ export const collectStageLifecycle = (input) => {
 		throw new TypeError("Stage lifecycle requires the lead's stage, native task ID and parent session ID");
 	}
 	const unknowns = [];
-	const task = readSource(taskFile, JSON.parse, unknowns);
+	const task = readSource(taskFile, parseRecord, unknowns);
 	const taskMatches = task?.task_id === taskId && task.parent_session_id === parentSessionId &&
 		task.agent_type === stageAgents.get(stage) && task.background_mode === "background";
 	if (task !== null && !taskMatches) unknowns.push({ code: "task-identity-mismatch", path: taskFile });
+	const nativeTask = taskMatches ? {
+		path: taskFile, task_id: task.task_id, parent_session_id: task.parent_session_id,
+		child_session_id: text(task.child_session_id) ? task.child_session_id : null,
+		agent_type: task.agent_type, background_mode: task.background_mode,
+		run_start_epoch: index(task.run_start_epoch) ? task.run_start_epoch : null,
+		notification: { run_epoch: index(task.notification?.run_epoch) ? task.notification.run_epoch : null },
+		status: terminalStatuses.includes(task.status) ? task.status : null,
+		terminal_at: iso(task.terminal_at) ? task.terminal_at : null,
+		run_stats: {
+			duration_status: ["monotonic", "unavailable", "non-monotonic"].includes(task.run_stats?.duration_status)
+				? task.run_stats.duration_status : null,
+			runtime_ms: finite(task.run_stats?.runtime_ms),
+		},
+	} : null;
 
 	const lines = readSource(sessionFile, (bytes) => bytes.trimEnd().split("\n"), unknowns);
 	const checkpoints = [];
+	let nativeSession = null;
 	let childSessionId = taskMatches && text(task.child_session_id) ? task.child_session_id : null;
 	if (lines !== null) {
 		const parseLine = (line, offset) => {
 			try {
-				return JSON.parse(line);
+				return parseRecord(line);
 			} catch (error) {
 				if (!(error instanceof SyntaxError)) throw error;
 				unknowns.push({ code: "source-invalid", path: sessionFile, line: offset + 1 });
@@ -76,6 +104,8 @@ export const collectStageLifecycle = (input) => {
 			(childSessionId === null || childSessionId === header.id) && (task === null || taskMatches);
 		if (linked) {
 			childSessionId = header.id;
+			nativeSession = { path: sessionFile, type: header.type, id: header.id,
+				spawnedBy: { taskId: header.spawnedBy.taskId, parentSessionId: header.spawnedBy.parentSessionId } };
 			for (const [offset, line] of lines.entries()) {
 				if (offset === 0) continue;
 				const entry = parseLine(line, offset);
@@ -96,6 +126,13 @@ export const collectStageLifecycle = (input) => {
 					runId: record.runId, epoch: record.epoch, seq: record.seq, active: record.runActive,
 					outcome: record.runActive ? null : outcomeFor(record),
 					entryId: entry.id, path: sessionFile, recordedAt: iso(entry.timestamp) ? entry.timestamp : null,
+					taskId: record.taskId, parentSessionId: record.parentSessionId,
+					sessionId: record.sessionId, role: record.role,
+					persisted: record.persisted, restoring: record.restoring,
+					lastTurnEnd: record.runActive || !record.lastTurnEnd ? null : {
+						endedBy: endReasons.includes(record.lastTurnEnd.endedBy) ? record.lastTurnEnd.endedBy : null,
+						deadlineStop: boolean(record.lastTurnEnd.deadlineStop),
+					},
 				});
 			}
 		} else {
@@ -105,6 +142,9 @@ export const collectStageLifecycle = (input) => {
 
 	// This clock belongs to the task runner, not to any one engine run in its session.
 	let attempt = null;
+	if (taskMatches && !index(task.run_start_epoch)) {
+		unknowns.push({ code: "attempt-epoch-missing", path: taskFile });
+	}
 	if (taskMatches && childSessionId !== null && index(task.run_start_epoch)) {
 		const epoch = task.run_start_epoch;
 		const notificationEpoch = task.notification?.run_epoch;
@@ -115,7 +155,7 @@ export const collectStageLifecycle = (input) => {
 				epoch, notificationEpoch: observed ? notificationEpoch : null, path: taskFile,
 			});
 		} else {
-			const terminal = ["completed", "error", "interrupted", "cancelled"].includes(task.status) &&
+			const terminal = terminalStatuses.includes(task.status) &&
 				iso(task.terminal_at) ? { status: task.status, terminalAt: task.terminal_at } : null;
 			attempt = {
 				epoch,
@@ -127,11 +167,56 @@ export const collectStageLifecycle = (input) => {
 			};
 		}
 	}
-	return { stage, taskId, parentSessionId, childSessionId, checkpoints, attempt, unknowns };
+	return { stage, taskId, parentSessionId, childSessionId, checkpoints, attempt, unknowns, nativeTask, nativeSession };
+};
+
+// Validate stored lineage and boundary projections without reopening native sources.
+// Legacy captures lack native fields and are only structurally verifiable.
+export const validStageLifecycleCapture = (data) => {
+	if (!data || !stageAgents.has(data.stage) || typeof data.taskId !== "string" ||
+		!/^st_[a-f0-9]+$/u.test(data.taskId) || !text(data.parentSessionId) ||
+		(data.childSessionId !== null && !text(data.childSessionId)) ||
+		!Array.isArray(data.checkpoints) || !Array.isArray(data.unknowns) ||
+		!data.unknowns.every((gap) => gap && text(gap.code))) return false;
+	const { taskId, parentSessionId, childSessionId, checkpoints, attempt, nativeTask, nativeSession } = data;
+	if (!checkpoints.every((row) => row && text(row.runId) && index(row.epoch) && index(row.seq) &&
+		typeof row.active === "boolean" && [null, "completed", "failed", "interrupted"].includes(row.outcome) &&
+		text(row.entryId) && text(row.path) && isAbsolute(row.path) &&
+		(row.recordedAt === null || text(row.recordedAt)))) return false;
+	if (attempt !== null && (!attempt || !index(attempt.epoch) || !text(attempt.path) ||
+		!isAbsolute(attempt.path) || (attempt.elapsedMs !== null &&
+			(!Number.isFinite(attempt.elapsedMs) || attempt.elapsedMs < 0)))) return false;
+	if (!Object.hasOwn(data, "nativeTask") && !Object.hasOwn(data, "nativeSession")) return true;
+	if (nativeSession !== null && (!nativeSession || !text(nativeSession.path) || !isAbsolute(nativeSession.path) ||
+		nativeSession.type !== "session" ||
+		nativeSession.id !== childSessionId || nativeSession.spawnedBy?.taskId !== taskId ||
+		nativeSession.spawnedBy?.parentSessionId !== parentSessionId)) return false;
+	if (!checkpoints.every((row) => nativeSession && row.path === nativeSession.path &&
+		row.taskId === taskId && row.parentSessionId === parentSessionId && row.sessionId === childSessionId &&
+		row.role === "child" && row.persisted === true && row.restoring === false &&
+		row.outcome === (row.active ? null : outcomeFor(row)))) return false;
+	if (nativeTask === null) return attempt === null;
+	if (!nativeTask || !text(nativeTask.path) || !isAbsolute(nativeTask.path) ||
+		nativeTask.task_id !== taskId || nativeTask.parent_session_id !== parentSessionId ||
+		nativeTask.agent_type !== stageAgents.get(data.stage) || nativeTask.background_mode !== "background" ||
+		(nativeTask.child_session_id !== null && nativeTask.child_session_id !== childSessionId)) return false;
+	const epoch = nativeTask.run_start_epoch;
+	const attributable = childSessionId !== null && index(epoch) && epoch === nativeTask.notification?.run_epoch;
+	if (!attributable) return attempt === null;
+	const terminal = terminalStatuses.includes(nativeTask.status) && iso(nativeTask.terminal_at);
+	const elapsedMs = terminal && nativeTask.run_stats?.duration_status === "monotonic" &&
+		Number.isFinite(nativeTask.run_stats.runtime_ms) && nativeTask.run_stats.runtime_ms >= 0
+		? nativeTask.run_stats.runtime_ms : null;
+	return attempt !== null && attempt.epoch === epoch && attempt.path === nativeTask.path &&
+		attempt.elapsedMs === elapsedMs && (terminal
+			? attempt.terminal?.status === nativeTask.status && attempt.terminal?.terminalAt === nativeTask.terminal_at
+			: attempt.terminal === undefined);
 };
 
 const sameBoundary = (a, b) => a.active === b.active && a.outcome === b.outcome &&
-	a.epoch === b.epoch && a.entryId === b.entryId && a.recordedAt === b.recordedAt;
+	a.epoch === b.epoch && a.entryId === b.entryId && a.recordedAt === b.recordedAt &&
+	(!Object.hasOwn(a, "lastTurnEnd") || !Object.hasOwn(b, "lastTurnEnd") ||
+		(a.lastTurnEnd?.endedBy === b.lastTurnEnd?.endedBy && a.lastTurnEnd?.deadlineStop === b.lastTurnEnd?.deadlineStop));
 const sortedIds = (ids) => [...new Set(ids)].sort();
 
 const summarizeRun = (checkpoints) => {
@@ -165,16 +250,18 @@ const summarizeAttempts = (observations) => {
 	return [...attempts].sort(([a], [b]) => a - b).map(([epoch, events]) => {
 		const measured = events.filter(({ data }) => data.attempt.elapsedMs !== null);
 		const values = new Set(measured.map(({ data }) => data.attempt.elapsedMs));
+		const conflicting = values.size > 1 || (values.size === 1 && events.some(({ data }) =>
+			data.attempt.terminal && data.attempt.elapsedMs === null));
 		const terminalObservations = events.flatMap(({ eventId, data: { attempt } }) =>
 			attempt.terminal ? [{ ...attempt.terminal, path: attempt.path, eventId }] : [])
 			.sort((a, b) => a.eventId.localeCompare(b.eventId));
 		return {
 			epoch, childSessionId: events[0].data.childSessionId,
-			elapsedMs: values.size === 1 ? [...values][0] : null,
-			clock: values.size === 1 ? "native-task-monotonic" : null,
+			elapsedMs: !conflicting && values.size === 1 ? [...values][0] : null,
+			clock: !conflicting && values.size === 1 ? "native-task-monotonic" : null,
 			eventIds: sortedIds(events.map(({ eventId }) => eventId)),
 			sources: sortedIds(events.map(({ data }) => data.attempt.path)),
-			unknown: values.size === 1 ? null : values.size > 1 ? "conflicting-attempt-clock" : "attempt-clock-unavailable",
+			unknown: conflicting ? "conflicting-attempt-clock" : values.size === 1 ? null : "attempt-clock-unavailable",
 			...(terminalObservations.length ? { terminalObservations } : {}),
 		};
 	});
@@ -209,6 +296,8 @@ export const summarizeStageLifecycle = (events) => {
 			runs, attempts,
 			unknowns: consistent ? [
 				...observations.flatMap(({ eventId, data }) => data.unknowns.map((gap) => ({ ...gap, eventId }))),
+				...observations.filter(({ data }) => !Object.hasOwn(data, "nativeTask"))
+					.map(({ eventId }) => ({ code: "legacy-native-fields-unrecorded", eventId })),
 				...(runs.some(({ start }) => start !== null) ? [] : [{ code: "start-unobserved" }]),
 			] : [{ code: "conflicting-dispatch-binding" }],
 		};

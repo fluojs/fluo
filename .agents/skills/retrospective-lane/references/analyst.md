@@ -26,6 +26,12 @@ unchanged; write analysis in Korean.
 Use `stageLifecycle` dispatches and their original checkpoint references for
 native work, not stage outcomes or recorded timestamps. Keep native task
 terminal observations, engine run outcomes, and lane verdicts separate.
+After cleanup, inspect the immutable event's allowlisted `nativeTask`,
+`nativeSession`, and checkpoint fields together with its source references
+and digest; do not require the source file to still exist. Legacy events
+without these fields retain their original projections, not reconstructed
+proof. Use `workUnits[].remoteMerged` separately from `engineDecision` and
+`engineDone`; pending cleanup is not completion.
 Missing or mismatched notification epochs are source-linked gaps, not measured
 attempts. Keep task-attempt elapsed separate from engine-run elapsed. A null
 start, end, clock, or head is not evidence of no work, zero time,
