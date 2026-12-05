@@ -322,9 +322,29 @@ the owner topology really changed and all existing assertions remain.
 It neither clears an unrelated CI failure nor allows other runtime errors,
 test-only deltas, new coverage, or a reduction of focused/remote checks.
 
-Before projected assertion-driven fix-back dispatch, confirm the permitted runner, complete projected
-test/necessary-fixture patch, named body assertion's first source file/positive
-line and real corrected-head GREEN using identical command/argv. Node TAP
+At the first observation of a regression, and no later than before assigning
+its projected assertion-driven fix-back, the lead verifies recoverability of
+the historical RED inputs and observation: actual prior HEAD and tree, original
+canonical blocker or failure source, complete test-only/necessary-fixture patch,
+supported runner, exact named selection, command and argv, body assertion's
+first source file and positive line, actual exit/signal and full stdout/stderr.
+Read the referenced files and preserve their bytes in lead-owned durable
+evidence storage outside disposable issue, reproduction and review worktrees
+and cleanup-targeted temporary paths. Link them to the existing retrospective
+incident's lane/issue/head and event/source reference; see
+`../../retrospective-lane/SKILL.md#continuous-work-unit-recording`.
+Recording a path whose target will be deleted is not preservation.
+
+This pre-assignment check preserves already observed RED and establishes
+whether the existing canonical capture can be performed after correction.
+It does not certify a corrected HEAD or GREEN that does not exist yet.
+If required evidence cannot be recovered within existing authority, withhold
+the assignment and report `input-preparation`, `fix_back_eligible:false`.
+Do not substitute present-day diagnostics for historical observation.
+After correction, verify the preserved complete projection matches the
+actual committed test/fixture delta between the implementer Result's
+`previous_head_sha` and `head_sha`, then obtain canonical RED and identical
+selection/command/argv GREEN as specified below and in review-head. Node TAP
 retains its existing command forms. Packages Vitest uses only the fixed
 installed entrypoint, packages project, one projected test file/name selection,
 approved reporter and output path, and bounded worker options specified in
@@ -387,7 +407,18 @@ hook, import or runtime failures cannot supply canonical RED.
 The lead owns this preparation decision and retains both observed commits and
 trees, the complete projection patch, exact runner/selection/command/argv,
 outcomes and full raw logs with their provenance in existing work-unit
-evidence. Keep a previous-head projection pass as that observation, not a
+evidence. If replay is needed, retain the original observation and each new
+execution separately, including source, HEAD, outcome and full streams.
+Current diagnostic output, mutation failures, a different head, setup/hook/
+import/runtime failures, a projection PASS, clipped output or missing original
+evidence cannot substitute for the historical assertion RED. Before authorized
+cleanup, reopen the retained files and references and verify the original and
+subsequent observations remain linked and readable. Neither preservation nor
+successful capture grants cleanup authority; later review/CI success does not
+overwrite the original failure. The existing #4317 and #4491 admission rules
+remain unchanged; #4258's unrecovered historical RED is not retroactively
+certified and its original blocker is not thereby remediated.
+Keep a previous-head projection pass as that observation, not a
 RED receipt. If a product mutation is used to diagnose test sensitivity,
 retain its checkout identity, mutation patch, outcome and logs separately as
 diagnostic evidence; verify restoration and keep the corrected review checkout
