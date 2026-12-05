@@ -49,6 +49,28 @@ replayed observations. They do not supply PASS, approvals, stage identity, or
 the next execution action. Later success never overwrites an earlier blocker.
 Keep this root outside issue worktrees so cleanup cannot erase it.
 
+At first observation of a projected assertion regression, and no later than
+before assigning its fix-back, the lead follows the
+[workflow input preparation rules](../execute-lane/references/operations.md#workflow-input-preparation).
+Preserve the original observed HEAD/tree, blocker/source, complete test-only
+and necessary fixture patch bytes, runner, named selection, command/argv, first
+assertion source file/positive line, actual exit/signal and full raw streams.
+Keep the actual evidence files in lead-owned durable storage outside disposable
+issue/reproduction/review worktrees and cleanup-targeted temporary paths; link
+them to the existing incident's lane/issue/head and event/source references.
+An event referencing a deleted file does not preserve its evidence.
+
+Retain each subsequent reproduction as a separate observation with its own
+source, HEAD, outcome and full streams, linked to the original incident.
+Preserve diagnostic mutations and projection passes as such, never as
+historical assertion RED. Before authorized cleanup, reopen the retained
+files and references and verify the original and subsequent observations
+remain linked and readable. Missing required original evidence blocks projected
+fix-back preparation; retrospective records do not certify future GREEN,
+retroactively recover #4258's missing RED, authorize cleanup or replace
+canonical review admission. Later review and CI success never erase the
+original failure or establish remediation of an unresolved blocker.
+
 ## Lane-end analysis
 
 1. Read `references/analyst.md`.
