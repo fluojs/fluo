@@ -32,8 +32,8 @@ const contractDocuments = [
   'docs/getting-started/migrate-from-nestjs.ko.md',
   'docs/CONTEXT.md',
   'docs/CONTEXT.ko.md',
-  'book/beginner/ch18-health.md',
-  'book/beginner/ch18-health.ko.md',
+  'docs/contracts/deployment.md',
+  'docs/contracts/deployment.ko.md',
 ];
 const authoritativePaths = new Set([
   ...contractOwners,

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { verifiedSourceFixture } from './verified-source-fixture.js';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -156,7 +157,7 @@ describe('source excerpt guard', () => {
 describe('DI disposal ownership governance', () => {
   it('keeps all five ownership guarantees in the English package and advanced book', () => {
     // Given
-    const companions = [read('packages/di/README.md'), read('book/advanced/ch05-scopes.md')];
+    const companions = [read('packages/di/README.md'), read('docs/architecture/di-and-modules.md')];
 
     // When / Then
     for (const companion of companions) {
@@ -168,7 +169,7 @@ describe('DI disposal ownership governance', () => {
 
   it('keeps all five ownership guarantees in the Korean package and advanced book', () => {
     // Given
-    const companions = [read('packages/di/README.ko.md'), read('book/advanced/ch05-scopes.ko.md')];
+    const companions = [read('packages/di/README.ko.md'), read('docs/architecture/di-and-modules.ko.md')];
 
     // When / Then
     for (const companion of companions) {
@@ -180,7 +181,8 @@ describe('DI disposal ownership governance', () => {
 
   it('keeps current origin-aware source excerpts and executable evidence discoverable', () => {
     // Given
-    const chapters = [read('book/advanced/ch05-scopes.md'), read('book/advanced/ch05-scopes.ko.md')];
+    const chapters = ['docs/architecture/di-and-modules.md', 'docs/architecture/di-and-modules.ko.md']
+      .map((owner) => verifiedSourceFixture(owner, 'disposal'));
     const packageReadmes = [read('packages/di/README.md'), read('packages/di/README.ko.md')];
     const containerSource = read('packages/di/src/container.ts');
     const ownershipEvidence = read('packages/di/src/container-disposal-ownership.test.ts');

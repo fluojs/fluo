@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { InvariantError } from '../../packages/core/src/index.js';
 import { defineModule, FluoFactory } from '../../packages/runtime/src/bootstrap.js';
+import { verifiedSourceFixture } from './verified-source-fixture.js';
 
 const repoRoot = join(import.meta.dirname, '../..');
 
@@ -351,12 +352,12 @@ function expectSourceExampleToMatchRuntime(
   expect(sourceExample(content, sourceMarker)).toBe(expected);
 }
 
-describe('legacy Book runtime source consumers', () => {
+describe('framework shutdown source fixtures', () => {
   it.each([
-    'book/advanced/ch09-app-context.md',
-    'book/advanced/ch09-app-context.ko.md',
+    'docs/architecture/lifecycle-and-shutdown.md',
+    'docs/architecture/lifecycle-and-shutdown.ko.md',
   ])('keeps Chapter 9 runtime source excerpts byte-aligned with their owners in %s', (relativePath) => {
-    const content = read(relativePath);
+    const content = verifiedSourceFixture(relativePath, 'shutdown');
     const contextMarker = 'path:packages/runtime/src/internal/application-context.ts:14-54';
     const listenMarker = 'path:packages/runtime/src/internal/application.ts:175-251';
     const contextGet = sourceExample(content, contextMarker);
@@ -400,10 +401,10 @@ describe('legacy Book runtime source consumers', () => {
   });
 
   it.each([
-    'book/advanced/ch09-app-context.md',
-    'book/advanced/ch09-app-context.ko.md',
+    'docs/architecture/lifecycle-and-shutdown.md',
+    'docs/architecture/lifecycle-and-shutdown.ko.md',
   ])('rejects a changed source excerpt without governing narrative in %s', (relativePath) => {
-    const content = read(relativePath);
+    const content = verifiedSourceFixture(relativePath, 'shutdown');
     const marker = 'path:packages/runtime/src/internal/application-context.ts:14-54';
     const excerpt = sourceExample(content, marker);
     const changed = content.replace(excerpt, `${excerpt}\n// source drift`);

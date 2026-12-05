@@ -6,7 +6,7 @@ Check:
 
 1. `README.md` and `README.ko.md` parity.
 2. `docs/**/*.md` and localized companion parity.
-3. `book/**/*.md` and package README companion updates.
+3. Package README companions and framework-owned recipes. For Book changes review the corresponding `fluojs/fluo-books` EN/KO chapters; do not edit the preserved framework manuscript.
 4. Links, generated indexes, docs sync tooling, and CI enforcement.
 5. Evidence tying documentation claims to source behavior or contracts.
 

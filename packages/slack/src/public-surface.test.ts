@@ -41,9 +41,9 @@ describe('@fluojs/slack public API surface', () => {
   });
 
   it('keeps the Slack tutorial lifecycle snapshot examples aligned with the service contract', () => {
-    const tutorial = readFileSync(resolve(import.meta.dirname, '../../../book/intermediate/ch17-slack-discord.md'), 'utf8');
+    const tutorial = readFileSync(resolve(import.meta.dirname, '../../../docs/guides/chat-delivery.md'), 'utf8');
     const koreanTutorial = readFileSync(
-      resolve(import.meta.dirname, '../../../book/intermediate/ch17-slack-discord.ko.md'),
+      resolve(import.meta.dirname, '../../../docs/guides/chat-delivery.ko.md'),
       'utf8',
     );
 

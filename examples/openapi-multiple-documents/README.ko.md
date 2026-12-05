@@ -49,4 +49,4 @@ examples/openapi-multiple-documents/
 - `../README.ko.md` — 공식 예제 인덱스
 - `../../packages/openapi/README.ko.md` — `@fluojs/openapi` 계약과 옵션
 - `../../docs/architecture/openapi.ko.md` — OpenAPI runtime architecture와 collision 동작
-- `../../book/beginner/ch10-openapi.ko.md` — 초급 OpenAPI 안내
+- [초급 OpenAPI 안내](https://github.com/fluojs/fluo-books/blob/main/book/beginner/ch10-openapi.ko.md)

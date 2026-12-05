@@ -146,6 +146,8 @@ Plan preview 모드는 실제 scaffold와 같은 프로젝트 이름, target dir
 
 ## Development Server
 
+기본 Fastify 스타터는 로컬에서 일반 HTTP로 실행합니다. 리스너가 TLS를 담당하려면 어댑터의 [https 옵션](../guides/fastify-tls.ko.md)을 설정하세요.
+
 프로젝트 루트 기준 생성된 프로젝트 시작 명령:
 
 ```bash

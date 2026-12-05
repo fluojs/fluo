@@ -80,3 +80,53 @@ Principal-handling constraints:
 | Unverified input | The returned object is unverified input. Any claim value read from `decode()` — including `sub`, `roles`, `scopes`, `iss`, `aud`, and `exp` — must be treated as attacker-controlled until `verify()` succeeds. | `packages/jwt/src/service.ts` |
 | Authorization prohibition | `decode()` output MUST NOT be used for authorization decisions, identity resolution, or any code path that grants access. Use `JwtService.verify(token, policy?)` to obtain the normalized `JwtPrincipal`; pass per-call `algorithms`, `audience`, `issuer`, `clockSkewSeconds`, `maxAge`, or `requireExp` in `policy`. | `packages/jwt/src/service.ts`, `packages/jwt/src/signing/verifier.ts`, `packages/jwt/README.md` |
 | Permitted uses | `decode()` is for diagnostics and non-authoritative inspection only, such as reading token metadata for logging or selecting a verification key before calling `verify()`. | `packages/jwt/src/service.ts` |
+## Wiring a Passport.js strategy
+
+The strategy, sessions, and serializers remain application-owned. Supply the strategy provider and its bridge registrations explicitly. `mapPrincipal` validates the provider's user before `AuthGuard` writes the result to `requestContext.principal`.
+
+```typescript
+import { Module } from '@fluojs/core';
+import type { Principal } from '@fluojs/http';
+import { createPassportJsStrategyBridge, PassportModule } from '@fluojs/passport';
+import { GoogleStrategy } from './google.strategy.js';
+
+function mapGoogleUser(user: unknown): Principal {
+  if (typeof user !== 'object' || user === null || !('id' in user)
+    || typeof user.id !== 'string' || user.id.length === 0) {
+    throw new TypeError('Google strategy returned a user without a string id.');
+  }
+  return { claims: { ...user }, subject: user.id };
+}
+
+const googleBridge = createPassportJsStrategyBridge('google', GoogleStrategy, {
+  mapPrincipal: ({ user }) => mapGoogleUser(user),
+});
+
+@Module({
+  imports: [
+    PassportModule.forRoot(
+      { defaultStrategy: 'google' },
+      [googleBridge.strategy],
+    ),
+  ],
+  providers: [GoogleStrategy, ...googleBridge.providers],
+})
+export class AuthModule {}
+```
+
+For a route that requires a scope, apply authentication and authorization to the same method:
+
+```typescript
+import { Controller, Delete, type RequestContext } from '@fluojs/http';
+import { RequireScopes, UseAuth } from '@fluojs/passport';
+
+@Controller('/users')
+export class UsersController {
+  @Delete('/:id')
+  @UseAuth('jwt')
+  @RequireScopes('users:delete')
+  deleteUser(_input: never, ctx: RequestContext) {
+    return { deletedBy: ctx.principal?.subject };
+  }
+}
+```

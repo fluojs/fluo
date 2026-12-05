@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const files = {
-  bookEn: 'book/beginner/ch19-metrics.md',
-  bookKo: 'book/beginner/ch19-metrics.ko.md',
+  architectureEn: 'docs/architecture/observability.md',
+  architectureKo: 'docs/architecture/observability.ko.md',
   readmeEn: 'packages/metrics/README.md',
   readmeKo: 'packages/metrics/README.ko.md',
 } as const;

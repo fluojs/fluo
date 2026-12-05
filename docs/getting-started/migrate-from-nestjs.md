@@ -47,7 +47,7 @@ This is not NestJS dynamic-module compatibility: `imports`, `useClass`, `useExis
 implicit provider discovery are rejected. Register the required providers in the application graph
 and list their tokens explicitly in `inject`. No standalone migration example is added; the
 maintained executable-style examples are the `@fluojs/graphql` README and
-[Book Chapter 18](../../book/intermediate/ch18-graphql.md).
+[Book Chapter 18](https://github.com/fluojs/fluo-books/blob/main/book/intermediate/ch18-graphql.md).
 
 Register resolver classes in the owning module's `providers`. `resolvers` is only an optional
 allowlist over those registered candidates: omit it or pass `[]` to discover every provider-backed
@@ -93,7 +93,7 @@ Do not assume those fields have matching native types or add unsafe `unknown` ca
 
 ## Executable JWT learning path
 
-For the complete Chapter 14 path, import `ConfigModule.forRoot()` and the global `AuthPersistenceModule` before `JwtModule.forRootAsync(...)`. `AuthPersistenceModule` exports the durable `REFRESH_TOKEN_STORE` and `CREDENTIALS_VERIFIER` tokens, while `AuthModule` registers `AuthService` in `providers` and `AuthController` in `controllers`. This is application-graph wiring, not NestJS dynamic-module configuration; follow [`book/beginner/ch14-jwt.md`](../../book/beginner/ch14-jwt.md) for the complete executable module.
+For the complete JWT path, import `ConfigModule.forRoot()` and the global `AuthPersistenceModule` before `JwtModule.forRootAsync(...)`. `AuthPersistenceModule` exports the durable `REFRESH_TOKEN_STORE` and `CREDENTIALS_VERIFIER` tokens, while `AuthModule` registers `AuthService` in `providers` and `AuthController` in `controllers`. This is application-graph wiring, not NestJS dynamic-module configuration; follow the [executable JWT module](../guides/jwt-module.md).
 
 ## Decorator metadata preload ordering
 
@@ -179,6 +179,8 @@ Studio reports are post-bootstrap artifacts: `fluo inspect` must complete applic
 | NestJS Discord modules that assume `imports`, `useClass`, `useExisting`, `isGlobal`, or custom internal provider tokens | `DiscordModule.forRoot({ ..., global? })` or `DiscordModule.forRootAsync({ inject, useFactory, global? })` from `@fluojs/discord` | fluo Discord registration is singleton-oriented and injected-factory-only for async setup. The package exports `DiscordService`, `DiscordChannel`, and `DISCORD_CHANNEL` globally by default unless `global: false` is set; internal provider helpers and option tokens are intentionally private. |
 
 ## Email Transport, Ownership, and Delivery Migration
+
+For a concise migration checklist, see [delivery and transport ownership](../guides/email-delivery.md).
 
 <!-- fluo-email-nestjs-migration: async=injected-factory->supported;async-negative=imports->unsupported,useClass->unsupported,useExisting->unsupported;ownership=portable->application,node-factory->email-module,nodemailer->caller;delivery=direct->pre-rendered,template->rendered;precedence=notification.subject->rendered.subject,payload.text->rendered.text,payload.html->rendered.html,payload.to->notification.recipients;api=EmailModule.forRootAsync,inject,useFactory,global: false,EmailTransport,NodemailerEmailTransport.createFactory(...),NodemailerEmailTransport.create(...),EmailService.send(...),EmailService.sendNotification(...),payload.templateData -->
 
@@ -1317,7 +1319,7 @@ Replace parallel NestJS Bull producer calls with `Queue.enqueueMany(entries)` th
 - [CQRS Contract](../architecture/cqrs.md)
 - [i18n Ecosystem Bridge Decision](../reference/i18n-ecosystem-bridges.md)
 - [fluo new Support Matrix](../reference/fluo-new-support-matrix.md)
-- [Book Chapter 5: Routing and Controllers](../../book/beginner/ch05-routing-controllers.md)
-- [Book Chapter 9: Guards and Interceptors](../../book/beginner/ch09-guards-interceptors.md)
-- [Book Chapter 11: Request Pipeline Anatomy](../../book/advanced/ch11-request-pipeline.md)
-- [Book Chapter 12: Execution Chain and Exception Chain](../../book/advanced/ch12-execution-chain.md)
+- [Book Chapter 5: Routing and Controllers](https://github.com/fluojs/fluo-books/blob/main/book/beginner/ch05-routing-controllers.md)
+- [Book Chapter 9: Guards and Interceptors](https://github.com/fluojs/fluo-books/blob/main/book/beginner/ch09-guards-interceptors.md)
+- [Book Chapter 11: Request Pipeline Anatomy](https://github.com/fluojs/fluo-books/blob/main/book/advanced/ch11-request-pipeline.md)
+- [Book Chapter 12: Execution Chain and Exception Chain](https://github.com/fluojs/fluo-books/blob/main/book/advanced/ch12-execution-chain.md)

@@ -100,8 +100,8 @@ describe('Passport.js bridge NestJS migration contract', () => {
   );
 
   it.each([
-    'book/beginner/ch15-passport.md',
-    'book/beginner/ch15-passport.ko.md',
+    'docs/architecture/auth-and-jwt.md',
+    'docs/architecture/auth-and-jwt.ko.md',
   ] as const)('rejects an incomplete GoogleStrategy provider list in %s', (targetPath) => {
     // Given
     const readWithoutStrategyProvider = (relativePath: string): string => {
@@ -162,7 +162,7 @@ describe('Passport.js bridge NestJS migration contract', () => {
       expect(content).toContain('application-owned');
       expect(content).toContain('automatic strategy discovery');
       expect(content).toContain('docs/getting-started/migrate-from-nestjs');
-      expect(content).toContain('book/beginner/ch15-passport');
+      expect(content).toContain('architecture/auth-and-jwt');
     }
   });
 

@@ -17,20 +17,20 @@ const localizedAsyncRegistrationSections = [
   ['packages/graphql/README.ko.md', '## 공개 API', '동기 전용 등록'],
   ['docs/getting-started/migrate-from-nestjs.md', '## GraphQL async registration migration', 'synchronous-only registration'],
   ['docs/getting-started/migrate-from-nestjs.ko.md', '## GraphQL 비동기 등록 마이그레이션', '동기 전용 등록'],
-  ['book/intermediate/ch18-graphql.md', '### Resolving Module Options Asynchronously', 'synchronous-only registration'],
-  ['book/intermediate/ch18-graphql.ko.md', '### 비동기 Module Option 해석', '동기 전용 등록'],
+  ['docs/guides/graphql-registration.md', '### Resolving Module Options Asynchronously', 'synchronous-only registration'],
+  ['docs/guides/graphql-registration.ko.md', '### 비동기 Module Option 해석', '동기 전용 등록'],
   ['docs/reference/package-surface.md', '## GraphQL async module registration', 'synchronous-only registration'],
   ['docs/reference/package-surface.ko.md', '## GraphQL 비동기 module 등록', '동기 전용 등록'],
 ] as const;
 
 const semanticSynchronousOnlyClaims = [
   [
-    'book/intermediate/ch18-graphql.md',
+    'docs/guides/graphql-registration.md',
     '### Resolving Module Options Asynchronously',
     'GraphqlModule only supports synchronous registration.',
   ],
   [
-    'book/intermediate/ch18-graphql.ko.md',
+    'docs/guides/graphql-registration.ko.md',
     '### 비동기 Module Option 해석',
     'GraphqlModule은 동기 등록만 지원합니다.',
   ],

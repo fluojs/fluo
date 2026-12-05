@@ -4,6 +4,12 @@
 
 ## 프로덕션 체크리스트 (Production Checklist)
 
+Cloudflare Worker는 GraphQL 요청을 Node.js `>=24.0.0 <27` 서비스로 전달할 수 있지만 `@fluojs/graphql`을 호스팅하지 않습니다.
+
+`TerminusModule.forRoot`로 상태 경로를 명시적으로 등록하세요. 루트 진입점에는 선택적 Redis 또는 Prisma peer가 필요하지 않습니다. 배포 환경이 해당 의존성을 사용할 때만 indicator를 추가하고, 집계 진단을 이진 요청 허용 probe 대신 사용하지 마세요. [상태·준비 계약](./health-and-readiness.ko.md)을 참고하세요.
+
+<!-- fluo-terminus-contract: registration=application-owned-TerminusModule.forRoot;health=aggregated-diagnostics;ready-admission=binary;ready-body=ready|starting|unavailable;default-liveness=absent;unhealthy-status=503;route-protection=path-scoped-external-boundary;indicator-readiness=opt-out;readiness-checks=additive -->
+
 | 항목 | 요구사항 |
 | --- | --- |
 | Build output | 패키징 또는 publish 전에 `pnpm build`를 실행해야 합니다. 루트 스크립트는 `packages/*` 아래 모든 workspace package를 빌드합니다. |

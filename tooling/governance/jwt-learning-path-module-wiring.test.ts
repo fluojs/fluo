@@ -75,11 +75,11 @@ function replaceInLearningFile(
 
 describe('JWT Chapter 14 executable module wiring', () => {
   it.each([
-    'book/beginner/ch14-jwt.md',
-    'book/beginner/ch14-jwt.ko.md',
+    'docs/guides/jwt-module.md',
+    'docs/guides/jwt-module.ko.md',
   ])(
     '%s resolves its complete learning path through tracked public source and the runtime module graph',
-    async (_relativePath) => {
+    async (relativePath) => {
       // Given
       const readOnlyPath = (candidatePath: string): string => read(candidatePath);
 
@@ -88,6 +88,9 @@ describe('JWT Chapter 14 executable module wiring', () => {
 
       // Then
       await expect(typecheckLearningPath).resolves.toBeUndefined();
+      await expect(enforceJwtLearningPathModuleWiring((path) =>
+        path === relativePath ? read(path).replace('](./jwt-module-example.md)', '') : read(path), runtimeGraph))
+        .rejects.toThrow(/must link the executable module/);
     },
     semanticCheckTimeoutMs,
   );
@@ -112,7 +115,7 @@ describe('JWT Chapter 14 executable module wiring', () => {
     async (_name, before, after) => {
       // Given
       const readWithMutation = (relativePath: string): string =>
-        relativePath === 'book/beginner/ch14-jwt.md'
+        relativePath === 'docs/guides/jwt-module-example.md'
           ? replaceInLearningFile(read(relativePath), 'src/auth/auth.module.ts', before, after)
           : read(relativePath);
 
@@ -144,7 +147,7 @@ describe('JWT Chapter 14 executable module wiring', () => {
     async (_name, binding) => {
       // Given
       const readWithoutBootstrapBinding = (relativePath: string): string =>
-        relativePath === 'book/beginner/ch14-jwt.md'
+        relativePath === 'docs/guides/jwt-module.md'
           ? read(relativePath).replace(binding, '')
           : read(relativePath);
 
@@ -167,7 +170,7 @@ describe('JWT Chapter 14 executable module wiring', () => {
       const readWithWrongPersistenceImport = (relativePath: string): string => {
         const content = read(relativePath);
 
-        return relativePath === 'book/beginner/ch14-jwt.md'
+        return relativePath === 'docs/guides/jwt-module-example.md'
           ? content.replace('} from \'./auth.persistence.js\';', '} from \'./auth.module.js\';')
           : content;
       };
@@ -195,7 +198,7 @@ describe('JWT Chapter 14 executable module wiring', () => {
       const readWithoutInjectionMetadata = (relativePath: string): string => {
         const content = read(relativePath);
 
-        return relativePath === 'book/beginner/ch14-jwt.md'
+        return relativePath === 'docs/guides/jwt-module-example.md'
           ? content.replace(metadata, '')
           : content;
       };
@@ -219,7 +222,7 @@ describe('JWT Chapter 14 executable module wiring', () => {
       const readWithBareClassProvider = (relativePath: string): string => {
         const content = read(relativePath);
 
-        return relativePath === 'book/beginner/ch14-jwt.md'
+        return relativePath === 'docs/guides/jwt-module-example.md'
           ? content.replace(
             "{\n      provide: REFRESH_TOKEN_STORE,\n      useClass: DatabaseRefreshTokenStore,\n      inject: [REFRESH_TOKEN_REPOSITORY],\n    },",
             'DatabaseRefreshTokenStore,',

@@ -225,7 +225,7 @@ describe('public CLI package API', () => {
     expect(payload.health.status).toBe('healthy');
   });
 
-  it('keeps injected inspect payload stdout empty and closes once when bootstrap fails', async () => {
+  it.each(['file', 'stdout'])('keeps injected inspect payload stdout empty and closes once when bootstrap fails (%s)', async (destination) => {
     const workspaceDirectory = mkdtempSync(join(tmpdir(), 'fluo-cli-public-api-'));
     tempDirectories.push(workspaceDirectory);
     const lifecycleLogPath = join(workspaceDirectory, 'close.log');
@@ -240,7 +240,9 @@ describe('public CLI package API', () => {
     let exitCode: number;
 
     try {
-      exitCode = await runInspectCommand([inspectBootstrapFailureFixtureModulePath, '--report', '--output', reportPath], {
+      const args = [inspectBootstrapFailureFixtureModulePath, '--report'];
+      if (destination === 'file') args.push('--output', reportPath);
+      exitCode = await runInspectCommand(args, {
         cwd: process.cwd(),
         loadRuntimeInspectionModule,
         stderr: { write: (message) => stderrBuffer.push(message) },

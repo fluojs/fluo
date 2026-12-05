@@ -1,5 +1,9 @@
 # Lifecycle & Shutdown Guarantees
 
+`beforeApplicationShutdown` is unsupported. There is no compatibility shim: place cleanup in the appropriate destroy or shutdown hook rather than registering a callback the runtime will never invoke.
+
+The [shutdown source ranges](../../tooling/governance/fixtures/source-ranges/shutdown.txt) identify the checked bootstrap, disposal, and listener implementations by path, inclusive lines and SHA-256.
+
 <p><strong><kbd>English</kbd></strong> <a href="./lifecycle-and-shutdown.ko.md"><kbd>한국어</kbd></a></p>
 
 ## Scope and Prerequisites

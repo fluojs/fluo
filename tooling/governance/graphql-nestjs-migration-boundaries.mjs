@@ -50,11 +50,11 @@ const migrationDocumentationRequirements = [
   },
   {
     heading: '### NestJS Migration Boundaries',
-    path: 'book/intermediate/ch18-graphql.md',
+    path: 'docs/guides/graphql-registration.md',
   },
   {
     heading: '### NestJS 마이그레이션 경계',
-    path: 'book/intermediate/ch18-graphql.ko.md',
+    path: 'docs/guides/graphql-registration.ko.md',
   },
 ];
 const resolverMigrationDocumentationRequirements = [

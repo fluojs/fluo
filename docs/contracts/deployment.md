@@ -4,6 +4,12 @@
 
 ## Production Checklist
 
+A Cloudflare Worker can forward GraphQL requests to a Node.js `>=24.0.0 <27` service; it does not host `@fluojs/graphql`.
+
+Register health endpoints explicitly through `TerminusModule.forRoot`. The root entry does not require the optional Redis or Prisma peers. Add the relevant indicator only when the deployment uses that dependency; do not use aggregate diagnostics as the binary admission probe. See the [health and readiness contract](./health-and-readiness.md).
+
+<!-- fluo-terminus-contract: registration=application-owned-TerminusModule.forRoot;health=aggregated-diagnostics;ready-admission=binary;ready-body=ready|starting|unavailable;default-liveness=absent;unhealthy-status=503;route-protection=path-scoped-external-boundary;indicator-readiness=opt-out;readiness-checks=additive -->
+
 | Item | Requirement |
 | --- | --- |
 | Build output | Run `pnpm build` before packaging or publishing. The root script builds all workspace packages under `packages/*`. |

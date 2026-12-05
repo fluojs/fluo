@@ -140,8 +140,8 @@ ioredis publishClient subscribeClient
     const guides = [
       ['packages/event-bus/README.md', '## Installation', '### Distributed Fan-out (Redis)'],
       ['packages/event-bus/README.ko.md', '## 설치', '### 분산 팬아웃 (Redis)'],
-      ['book/intermediate/ch09-event-bus.md', '### 9.2.2 Module wiring with Redis fan-out', undefined],
-      ['book/intermediate/ch09-event-bus.ko.md', '### 9.2.2 Module wiring with Redis fan-out', undefined],
+      ['docs/guides/redis-pubsub.md', '## Event Bus fan-out', undefined],
+      ['docs/guides/redis-pubsub.ko.md', '## Event Bus fan-out', undefined],
     ] as const;
 
     for (const [path, primaryHeading, redisHeading] of guides) {
@@ -226,20 +226,20 @@ describe('Event Bus handler failure isolation documentation', () => {
     // Given
     const englishParagraphs = [
       ['packages/event-bus/README.md', 'Handler failure isolation'],
-      ['book/intermediate/ch09-event-bus.md', '`publish(...)` completion'],
+      ['docs/guides/redis-pubsub.md', '`publish(...)` completion'],
       ['docs/CONTEXT.md', 'Event-bus package-surface discoverability'],
     ] as const;
     const englishListItems = [
-      ['book/intermediate/ch09-event-bus.md', '- Local and inbound transport listener failures'],
+      ['docs/architecture/cqrs.md', '- Local and inbound transport listener failures'],
       ['docs/getting-started/migrate-from-nestjs.md', '- Event-bus publisher completion'],
     ] as const;
     const koreanParagraphs = [
       ['packages/event-bus/README.ko.md', 'Handler failure isolation'],
-      ['book/intermediate/ch09-event-bus.ko.md', '`publish(...)` completion'],
+      ['docs/guides/redis-pubsub.ko.md', '`publish(...)` completion'],
       ['docs/CONTEXT.ko.md', 'Event-bus package-surface discoverability'],
     ] as const;
     const koreanListItems = [
-      ['book/intermediate/ch09-event-bus.ko.md', '- Local 및 inbound transport listener 실패'],
+      ['docs/architecture/cqrs.ko.md', '- Local 및 inbound transport listener 실패'],
       ['docs/getting-started/migrate-from-nestjs.ko.md', '- Event-bus publisher completion'],
     ] as const;
     const englishMarkers = [

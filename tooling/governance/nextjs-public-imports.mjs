@@ -6,8 +6,8 @@ import ts from 'typescript';
 export const nextjsRecipePaths = [
   'packages/platform-nextjs/README.md',
   'packages/platform-nextjs/README.ko.md',
-  'book/03-internals/ch15-nextjs-hosting.md',
-  'book/03-internals/ch15-nextjs-hosting.ko.md',
+  'docs/guides/nextjs-hosting.md',
+  'docs/guides/nextjs-hosting.ko.md',
 ];
 
 const root = '@fluojs/platform-nextjs';
@@ -27,6 +27,8 @@ export function enforceNextjsPublicImports(
   readText = (path) => readFileSync(fileURLToPath(new URL(`../../${path}`, import.meta.url)), 'utf8'),
 ) {
   for (const path of nextjsRecipePaths) {
+    const required = new Set(path.startsWith('docs/guides/nextjs-hosting')
+      ? [`${root}:NextHttpApplicationAdapter`, `${root}/app-router:createNextAppRouterHandler`] : []);
     for (const match of readText(path).matchAll(/^```(?:ts|typescript|tsx|js|javascript)\s*\n([\s\S]*?)^```\s*$/gm)) {
       const source = ts.createSourceFile(path, match[1], ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
       const namespaces = new Map();
@@ -48,6 +50,7 @@ export function enforceNextjsPublicImports(
           for (const entry of bindings.elements) {
             const name = (entry.propertyName ?? entry.name).text;
             if (!allowed.has(name)) reject(name, owner);
+            required.delete(`${owner}:${name}`);
           }
         }
       }
@@ -61,6 +64,9 @@ export function enforceNextjsPublicImports(
         ts.forEachChild(node, visit);
       };
       visit(source);
+    }
+    if (required.size) {
+      throw new Error(`NEXTJS_PUBLIC_IMPORT: ${path}: missing required imports: ${[...required].join(', ')}.`);
     }
   }
 }

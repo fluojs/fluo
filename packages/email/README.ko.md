@@ -1,5 +1,7 @@
 # @fluojs/email
 
+프레임워크가 관리하는 [이메일 전송 방식과 소유권](../../docs/guides/email-delivery.ko.md)은 저장소 Docs를 참고하세요.
+
 <p><a href="./README.md"><kbd>English</kbd></a> <strong><kbd>한국어</kbd></strong></p>
 
 fluo를 위한 transport-agnostic 이메일 코어 패키지입니다. Nest-like 모듈 API, standalone 사용을 위한 주입 가능한 `EmailService`, 그리고 특정 런타임 transport를 내장하지 않는 `@fluojs/notifications` 연동용 1st-party channel/queue adapter를 제공합니다.

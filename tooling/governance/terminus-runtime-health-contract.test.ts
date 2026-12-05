@@ -29,8 +29,8 @@ const governedSurfaces = [
   'docs/getting-started/migrate-from-nestjs.ko.md',
   'docs/CONTEXT.md',
   'docs/CONTEXT.ko.md',
-  'book/beginner/ch18-health.md',
-  'book/beginner/ch18-health.ko.md',
+  'docs/contracts/deployment.md',
+  'docs/contracts/deployment.ko.md',
 ] as const;
 
 describe('Terminus runtime health contract governance', () => {
@@ -55,8 +55,8 @@ describe('Terminus runtime health contract governance', () => {
   });
 
   it.each([
-    'book/beginner/ch18-health.md',
-    'book/beginner/ch18-health.ko.md',
+    'docs/contracts/deployment.md',
+    'docs/contracts/deployment.ko.md',
   ])('does not promote a changed legacy Book summary into an owner: %s', (path) => {
     expect(() => enforceTerminusRuntimeHealthContractCompanions([path])).not.toThrow();
   });

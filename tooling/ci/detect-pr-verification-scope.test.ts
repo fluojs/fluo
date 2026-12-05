@@ -53,6 +53,15 @@ it('resolveVerificationScope: leaf and foundation changes -> real companion cons
 });
 
 describe('shouldForceFullVerificationByPath', () => {
+  it.each([
+    'book/series.json',
+    'docs/guides/jwt-module-example.md',
+    'docs/contracts/testing-guide.ko.md',
+    'tooling/governance/fixtures/source-ranges/shutdown.txt',
+  ])('keeps full verification for an isolated manuscript or migrated framework input: %s', (path) => {
+    expect(resolveVerificationScope([path]).mode).toBe('full');
+  });
+
   it('treats changeset files as neutral when a package changes', () => {
     const changedFiles = ['packages/http/src/index.ts', '.changeset/quiet-pandas-smile.md'];
 

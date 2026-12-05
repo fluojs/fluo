@@ -25,7 +25,7 @@
 
 **fluo**는 TC39 표준 데코레이터와 명시적인 의존성 주입을 사용하는 TypeScript 백엔드 프레임워크입니다. 컨트롤러, 서비스, 모듈로 API 서버를 구성하고, 같은 HTTP 처리 흐름에 React 페이지를 연결해 풀스택 애플리케이션을 만듭니다. 필요한 데이터베이스·인증·메시징 패키지는 선택해 추가합니다.
 
-[빠른 시작](#빠른-시작) · [앱 유형 선택](#앱-유형-선택) · [Book](./book/README.ko.md) · [문서 지도](./docs/README.ko.md) · [예제](./examples/README.ko.md)
+[빠른 시작](#빠른-시작) · [앱 유형 선택](#앱-유형-선택) · [Book](https://github.com/fluojs/fluo-books/blob/main/book/README.ko.md) · [문서 지도](./docs/README.ko.md) · [예제](./examples/README.ko.md)
 
 ## 빠른 시작
 
@@ -150,7 +150,7 @@ await app.listen();
 
 | 목적 | 시작할 문서 |
 | --- | --- |
-| 제품을 만들며 백엔드 설계 배우기 | [Book 3권 과정](./book/README.ko.md): FluoBlog → FluoShop → Fluo 내부 구조. [1권 목차](./book/01-fluoblog/toc.ko.md)부터 시작하세요. |
+| 제품을 만들며 백엔드 설계 배우기 | [Book 3권 과정](https://github.com/fluojs/fluo-books/blob/main/book/README.ko.md): FluoBlog → FluoShop → Fluo 내부 구조. [1권 목차](https://github.com/fluojs/fluo-books/blob/main/book/01-fluoblog/toc.ko.md)부터 시작하세요. |
 | 첫 HTTP 기능을 짧게 실습하기 | [FluoBlog 실습(영문)](https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/tutorial/index.mdx): 라우트, DI, 요청 검증, 테스트를 저장소 체크포인트로 학습합니다. |
 | 기존 앱에 기능 추가하기 | [작업별 가이드(영문)](https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/guides/index.mdx)와 [패키지 선택 가이드](./docs/reference/package-chooser.ko.md). |
 | API·기본값·지원 범위 확인하기 | [문서 지도](./docs/README.ko.md)에서 계약 소유 문서와 패키지 README를 찾으세요. |

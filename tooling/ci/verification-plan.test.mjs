@@ -329,6 +329,16 @@ test('buildVerificationPlan: explicit full and extended -> exact expanded task i
   }
 });
 
+test('a framework recipe changed alone retains the executable regression shards in the frozen PR plan', () => {
+  for (const path of ['docs/guides/jwt-module-example.md', 'docs/architecture/caching.ko.md']) {
+    const plan = buildVerificationPlan({ changedFiles: [path], identity });
+    assert.equal(plan.mode, 'full');
+    for (const id of ['build', 'static', 'tooling-1', 'tooling-2', 'packages-1', 'packages-2', 'packages-3', 'packages-4']) {
+      assert.ok(plan.tasks.some((task) => task.id === id), `${path}: ${id}`);
+    }
+  }
+});
+
 test('buildVerificationPlan: representative affected inputs -> full coverage and explicit apps exclusion', () => {
   for (const changedFiles of [
     ['packages/email/src/index.ts'],

@@ -9,7 +9,17 @@
 [트랜잭션 문맥 계약](../architecture/transactions.ko.md)이 공유 의미를,
 각 ORM README가 실행 API와 driver 지원을 소유합니다.
 
+## Mongoose 연결 소유권
+
+<!-- fluo-mongoose-contract: application-owned-connection, ambient-session-merge, preserves-operation-options, strict-fail-open, explicit-target -->
+
+앱 소유의 concrete Mongoose connection을 전달하세요. facade는 `create`, `findOne`, `aggregate`, `bulkWrite` 등 지원하는 연산의 옵션을 보존하고 ambient session을 병합합니다. 연결이 트랜잭션을 지원하지 않으면 fail-open 모드에서는 **rollback 원자성 없이** 콜백이 실행됩니다. 이를 허용할 수 없다면 `strictTransactions`를 사용하세요. 실제 drain 수치는 `MongooseConnection.createPlatformStatusSnapshot()`으로 확인하며, `createMongoosePlatformStatusSnapshot(...)`은 저수준 helper입니다.
+
 ## 선택적인 import 전환
+
+### Drizzle 트랜잭션 대상
+
+Bun과 Cloudflare의 `DATABASE` token 예시는 앱이 제공하는 raw Drizzle driver handle을 가리킵니다. 작업을 한 트랜잭션에 묶어야 하면 컨트롤러 또는 서비스 경계에서 `DrizzleDatabase.requestTransaction(...)`을 사용하세요. `@Transaction((self) => self.database)`처럼 데코레이터 대상을 명시할 수도 있습니다. rollback 없이 fail-open으로 실행하면 안 되는 경우 `strictTransactions`를 설정하세요.
 
 ```ts
 // Existing imports remain valid.

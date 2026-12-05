@@ -21,8 +21,8 @@ const examplePath = join(repoRoot, 'tooling', 'governance', 'jwt-async-registrat
 const governedDocuments = [
   'packages/jwt/README.md',
   'packages/jwt/README.ko.md',
-  'book/beginner/ch14-jwt.md',
-  'book/beginner/ch14-jwt.ko.md',
+  'docs/guides/jwt-module.md',
+  'docs/guides/jwt-module.ko.md',
 ] as const;
 
 function read(relativePath: string): string {

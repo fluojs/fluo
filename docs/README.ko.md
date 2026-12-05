@@ -1,16 +1,16 @@
 # fluo 문서 허브
 
-작업에 맞는 API·지원 범위·동작 계약을 찾는 문서 지도입니다. 처음 앱을 실행하려면 [빠른 시작](../README.ko.md#빠른-시작), 제품을 만들며 배우려면 [Book](../book/README.ko.md)에서 시작하세요. 웹사이트 문서는 영문으로 제공하고, 저장소 문서는 EN/KO를 함께 유지합니다.
+작업에 맞는 API·지원 범위·동작 계약을 찾는 문서 지도입니다. 처음 앱을 실행하려면 [빠른 시작](../README.ko.md#빠른-시작), 제품을 만들며 배우려면 [Book](https://github.com/fluojs/fluo-books/blob/main/book/README.ko.md)에서 시작하세요. 웹사이트 문서는 영문으로 제공하고, 저장소 문서는 EN/KO를 함께 유지합니다.
 
 ## 읽기 경로 선택
 
 | 목적 | 시작할 문서 | 제공하는 내용 |
 | --- | --- | --- |
 | AI로 코드 작성·검토하기 | [AI 컨텍스트](./CONTEXT.ko.md) | 제약 확인 → [계약 참조 색인](./knowledge-index.json)과 아래 원본 책임 표·패키지 선택기 → 담당 계약 → 구현·테스트·실행 근거. |
-| 제품을 만들며 백엔드 설계 배우기 | [3권 시리즈](../book/README.ko.md) | FluoBlog → 머천다이즈 숍 → Fluo 내부 구조로 이어지는 72장. |
+| 제품을 만들며 백엔드 설계 배우기 | [3권 시리즈](https://github.com/fluojs/fluo-books/blob/main/book/README.ko.md) | FluoBlog → 머천다이즈 숍 → Fluo 내부 구조로 이어지는 72장. |
 | 첫 HTTP 기능을 짧게 확인하기 | [FluoBlog 실습](https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/tutorial/index.mdx) | 초기 라우트·DI·검증 경로의 실행 가능한 보조 과정. |
 | 기존 앱에 기능 추가하기 | [작업별 가이드](https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/guides/index.mdx) | 특정 작업의 방법과 기능 선택 기준이며 별도의 입문 과정은 아닙니다. |
-| 프레임워크 구현 이해하기 | [3권 Inside Fluo](../book/03-internals/toc.ko.md) | 두 제품의 실행 경로를 소스와 계약으로 추적하는 심화 과정. |
+| 프레임워크 구현 이해하기 | [3권 Inside Fluo](https://github.com/fluojs/fluo-books/blob/main/book/03-internals/toc.ko.md) | 두 제품의 실행 경로를 소스와 계약으로 추적하는 심화 과정. |
 | API나 지원 동작 확인하기 | [패키지 선택기](./reference/package-chooser.ko.md) | 담당 패키지 README와 공통 동작 계약. |
 | 실행하거나 내 코드와 비교하기 | [예제](../examples/README.ko.md) | 튜토리얼 단계별 코드를 포함한 실행 가능한 애플리케이션. |
 
@@ -26,7 +26,7 @@ Docs는 AI가 사용하는 프레임워크의 규범적 계약 계층이며, Boo
 
 | 주제 | 관리하는 원본 | 다른 문서의 역할 |
 | --- | --- | --- |
-| 제품·패턴 중심의 전체 학습 경로 | `book/series.json`과 새 3권 본문 | Book은 사람의 중심 학습 경로이며, 프레임워크 사실은 Docs 계약에서 가져옵니다. 사이트와 루트 README는 해당 권과 장으로 안내합니다. |
+| 제품·패턴 중심의 전체 학습 경로 | [`fluo-books` 시리즈 manifest](https://github.com/fluojs/fluo-books/blob/main/book/series.json)와 3권 본문 | Book은 프레임워크 사실을 Docs 계약에서 가져옵니다. 기존 URL, 원본 식별자 및 검증은 [저장소 이전 기록](./book-repository-migration.ko.md)을 참고하세요. |
 | 초기 HTTP 실습 지침 | [튜토리얼 소스](https://github.com/fluojs/fluo-docs/tree/main/apps/docs/content/docs/tutorial) | 첫 라우트·DI·검증을 직접 확인하는 보조 과정이며 책 전체를 대체하지 않습니다. |
 | 튜토리얼 단계별 동작 | `examples/fluo-blog/` 소스와 테스트 | 같은 파일과 관찰 가능한 결과를 EN/KO 실습에서 설명합니다. |
 | 패키지 API와 패키지별 제약 | 담당 `packages/*/README.md`와 한국어 문서 | 가이드는 한 사용 사례를 설명하고 전체 계약으로 연결합니다. |
@@ -59,7 +59,7 @@ Docs는 AI가 사용하는 프레임워크의 규범적 계약 계층이며, Boo
 - 테스트 가이드: [`contracts/testing-guide.ko.md`](./contracts/testing-guide.ko.md)
 - Testing package 계약: [`../packages/testing/README.ko.md`](../packages/testing/README.ko.md)
 - Testing 학습 경로: [FluoBlog 요청 테스트](https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/tutorial/testing.mdx)
-- Testing 배경 설명: [`../book/beginner/ch20-testing.ko.md`](../book/beginner/ch20-testing.ko.md)
+- Testing 배경 설명: [이전 판 테스트 장](https://github.com/fluojs/fluo-books/blob/main/book/beginner/ch20-testing.ko.md)
 
 웹사이트는 거버넌스가 적용되는 패키지나 런타임 사실을 요약할 때 source of truth를 중복하지 말고 이 정식 파일로 연결해야 합니다.
 

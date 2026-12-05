@@ -146,6 +146,8 @@ Plan preview mode resolves the same project name, target directory, shape, runti
 
 ## Development Server
 
+The default Fastify starter uses plain HTTP for local development. For listener-owned TLS, configure the adapter's [https option](../guides/fastify-tls.md).
+
 Generated project start command from the project root:
 
 ```bash

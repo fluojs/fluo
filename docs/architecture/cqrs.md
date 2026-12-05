@@ -1,5 +1,7 @@
 # CQRS Contract
 
+- Local and inbound transport listener failures are logged and isolated, while other matching listeners continue. A local listener failure alone does not reject `publish(...)`, and inbound callback completion does not surface isolated listener failures. Publisher completion does not prove that every listener succeeded. Timeout, cancellation, transport publication, bootstrap, and other publisher failures are outside this listener-failure contract. Those failures retain their own separately documented behavior.
+
 <p><strong><kbd>English</kbd></strong> <a href="./cqrs.ko.md"><kbd>한국어</kbd></a></p>
 
 This document defines the current CQRS contract implemented by `@fluojs/cqrs` and `@fluojs/event-bus`.

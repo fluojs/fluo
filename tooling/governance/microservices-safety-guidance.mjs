@@ -8,8 +8,8 @@ const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const safetyGuidancePaths = [
   'packages/microservices/README.md',
   'packages/microservices/README.ko.md',
-  'book/intermediate/ch01-microservices-intro.md',
-  'book/intermediate/ch01-microservices-intro.ko.md',
+  'docs/guides/microservice-ingress.md',
+  'docs/guides/microservice-ingress.ko.md',
   'docs/CONTEXT.md',
   'docs/CONTEXT.ko.md',
   'docs/reference/package-surface.md',
@@ -31,8 +31,8 @@ const ingressGuidancePaths = [
   'packages/runtime/README.ko.md',
   'packages/microservices/README.md',
   'packages/microservices/README.ko.md',
-  'book/intermediate/ch01-microservices-intro.md',
-  'book/intermediate/ch01-microservices-intro.ko.md',
+  'docs/guides/microservice-ingress.md',
+  'docs/guides/microservice-ingress.ko.md',
   'docs/CONTEXT.md',
   'docs/CONTEXT.ko.md',
   'docs/architecture/lifecycle-and-shutdown.md',
@@ -52,10 +52,10 @@ const ingressGuidanceAnchors = [
 const streamIngressGuidancePaths = [
   'packages/microservices/README.md',
   'packages/microservices/README.ko.md',
-  'book/intermediate/ch01-microservices-intro.md',
-  'book/intermediate/ch01-microservices-intro.ko.md',
-  'book/intermediate/ch08-grpc.md',
-  'book/intermediate/ch08-grpc.ko.md',
+  'docs/guides/microservice-ingress.md',
+  'docs/guides/microservice-ingress.ko.md',
+  'docs/guides/grpc-streaming.md',
+  'docs/guides/grpc-streaming.ko.md',
   'docs/CONTEXT.md',
   'docs/CONTEXT.ko.md',
   'docs/architecture/lifecycle-and-shutdown.md',
@@ -107,7 +107,7 @@ const localizedStreamingCleanupClaims = [
     'before reader iteration starts',
     [
       'packages/microservices/README.md',
-      'book/intermediate/ch01-microservices-intro.md',
+      'docs/guides/microservice-ingress.md',
       'docs/CONTEXT.md',
       'docs/reference/package-surface.md',
     ],
@@ -116,7 +116,7 @@ const localizedStreamingCleanupClaims = [
     'reader iteration 시작 전',
     [
       'packages/microservices/README.ko.md',
-      'book/intermediate/ch01-microservices-intro.ko.md',
+      'docs/guides/microservice-ingress.ko.md',
       'docs/CONTEXT.ko.md',
       'docs/reference/package-surface.ko.md',
     ],
@@ -125,7 +125,7 @@ const localizedStreamingCleanupClaims = [
     'returns early',
     [
       'packages/microservices/README.md',
-      'book/intermediate/ch01-microservices-intro.md',
+      'docs/guides/microservice-ingress.md',
       'docs/CONTEXT.md',
       'docs/reference/package-surface.md',
     ],
@@ -134,7 +134,7 @@ const localizedStreamingCleanupClaims = [
     'early return',
     [
       'packages/microservices/README.ko.md',
-      'book/intermediate/ch01-microservices-intro.ko.md',
+      'docs/guides/microservice-ingress.ko.md',
       'docs/CONTEXT.ko.md',
       'docs/reference/package-surface.ko.md',
     ],
@@ -143,7 +143,7 @@ const localizedStreamingCleanupClaims = [
     'only once',
     [
       'packages/microservices/README.md',
-      'book/intermediate/ch01-microservices-intro.md',
+      'docs/guides/microservice-ingress.md',
       'docs/CONTEXT.md',
       'docs/reference/package-surface.md',
     ],
@@ -152,7 +152,7 @@ const localizedStreamingCleanupClaims = [
     '한 번만',
     [
       'packages/microservices/README.ko.md',
-      'book/intermediate/ch01-microservices-intro.ko.md',
+      'docs/guides/microservice-ingress.ko.md',
       'docs/CONTEXT.ko.md',
       'docs/reference/package-surface.ko.md',
     ],
@@ -161,7 +161,7 @@ const localizedStreamingCleanupClaims = [
 
 const grpcStreamingWriterGuidance = [
   [
-    'book/intermediate/ch08-grpc.md',
+    'docs/guides/grpc-streaming.md',
     [
       'writer: ServerStreamWriter,',
       'Regression coverage proves server-streaming `end()` completion, `ServerStreamWriter.error()` propagation, and server-stream outbound cancellation.',
@@ -171,7 +171,7 @@ const grpcStreamingWriterGuidance = [
     ],
   ],
   [
-    'book/intermediate/ch08-grpc.ko.md',
+    'docs/guides/grpc-streaming.ko.md',
     [
       'writer: ServerStreamWriter,',
       '회귀 테스트는 서버 스트리밍의 `end()` 완료, `ServerStreamWriter.error()` 전파, 서버 스트림 outbound 취소를 검증합니다.',
@@ -184,11 +184,11 @@ const grpcStreamingWriterGuidance = [
 
 const overclaimedGrpcStreamingGuidance = [
   [
-    'book/intermediate/ch08-grpc.md',
+    'docs/guides/grpc-streaming.md',
     'Regression coverage proves `end()` completion, `error()` propagation, outbound cancellation, and `AbortSignal` listener cleanup across the three streaming modes.',
   ],
   [
-    'book/intermediate/ch08-grpc.ko.md',
+    'docs/guides/grpc-streaming.ko.md',
     '회귀 테스트는 세 스트리밍 모드에서 `end()` 완료, `error()` 전파, outbound 취소, `AbortSignal` listener cleanup을 검증합니다.',
   ],
 ];
@@ -275,7 +275,7 @@ const natsRequestCallbackGuidance = [
   [
     [
       'packages/microservices/README.md',
-      'book/intermediate/ch06-nats.md',
+      'docs/guides/microservice-ingress.md',
       'docs/CONTEXT.md',
       'docs/architecture/lifecycle-and-shutdown.md',
       'docs/reference/package-surface.md',
@@ -285,7 +285,7 @@ const natsRequestCallbackGuidance = [
   [
     [
       'packages/microservices/README.ko.md',
-      'book/intermediate/ch06-nats.ko.md',
+      'docs/guides/microservice-ingress.ko.md',
       'docs/CONTEXT.ko.md',
       'docs/architecture/lifecycle-and-shutdown.ko.md',
       'docs/reference/package-surface.ko.md',

@@ -7,8 +7,8 @@ import { enforcePassportJsBridgeNestjsMigration } from './passport-js-bridge-nes
 
 const repoRoot = join(import.meta.dirname, '..', '..');
 const bookDocuments = [
-  'book/beginner/ch15-passport.md',
-  'book/beginner/ch15-passport.ko.md',
+  'docs/architecture/auth-and-jwt.md',
+  'docs/architecture/auth-and-jwt.ko.md',
 ] as const;
 
 function read(relativePath: string): string {

@@ -279,18 +279,18 @@ describe('runtime matrix docs contract', () => {
     }
   });
 
-  it('keeps book setup prerequisites aligned to the Node.js listener baseline', () => {
+  it('keeps framework setup prerequisites aligned to the Node.js listener baseline', () => {
     const nodeListenerEngine = '>=24.0.0 <27';
 
     for (const path of [
-      'book/README.md',
-      'book/README.ko.md',
-      'book/beginner/ch02-cli-setup.md',
-      'book/beginner/ch02-cli-setup.ko.md',
-      'book/beginner/ch20-testing.md',
-      'book/beginner/ch20-testing.ko.md',
-      'book/advanced/ch17-contributing.md',
-      'book/advanced/ch17-contributing.ko.md',
+      'README.md',
+      'README.ko.md',
+      'docs/getting-started/quick-start.md',
+      'docs/getting-started/quick-start.ko.md',
+      'docs/contracts/testing-guide.md',
+      'docs/contracts/testing-guide.ko.md',
+      'docs/reference/toolchain-contract-matrix.md',
+      'docs/reference/toolchain-contract-matrix.ko.md',
     ]) {
       expect(read(path)).toContain(nodeListenerEngine);
     }

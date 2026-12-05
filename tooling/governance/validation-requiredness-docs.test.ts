@@ -15,11 +15,11 @@ describe('validation requiredness documentation governance', () => {
   });
 
   for (const locale of ['', '.ko']) {
-    const chapterPath = `book/beginner/ch06-validation${locale}.md`;
+    const chapterPath = `docs/guides/validation-dto${locale}.md`;
     const parityPath = `docs/contracts/nestjs-parity-gaps${locale}.md`;
 
     for (const [path, heading] of [
-      [chapterPath, '## 6.2 Defining CreatePostDto with Validation Rules'],
+      [chapterPath, locale ? '## 필수 필드' : '## Required fields'],
       [parityPath, '## Not Implemented'],
     ]) {
       it.each([

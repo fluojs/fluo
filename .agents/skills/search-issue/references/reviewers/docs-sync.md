@@ -10,7 +10,7 @@ behavior; do not turn wording preferences into findings.
 - `docs/CONTEXT.md` and `docs/CONTEXT.ko.md`
 - `docs/reference/package-surface.md`
 - relevant `docs/reference/*` and `docs/contracts/*`
-- relevant `book/*/toc*.md`, chapter files, and `.ko.md` companions
+- relevant TOCs, chapters and `.ko.md` companions in `fluojs/fluo-books`; use framework Docs and local executable examples for framework guarantees
 - examples that import or demonstrate the assigned package
 
 ## Focus questions

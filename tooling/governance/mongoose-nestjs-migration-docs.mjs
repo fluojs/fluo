@@ -52,12 +52,12 @@ const documentationRequirements = [
     requiresExplicitDiExample: true,
   },
   {
-    heading: '# Chapter 19. MongoDB and Mongoose',
-    path: 'book/intermediate/ch19-mongoose.md',
+    heading: '## Mongoose connection ownership',
+    path: 'docs/getting-started/migrate-persistence-contracts.md',
   },
   {
-    heading: '# Chapter 19. MongoDB and Mongoose',
-    path: 'book/intermediate/ch19-mongoose.ko.md',
+    heading: '## Mongoose 연결 소유권',
+    path: 'docs/getting-started/migrate-persistence-contracts.ko.md',
   },
 ];
 const saveDocumentContractMarker =

@@ -61,14 +61,12 @@ const documentationRequirements = [
   ['packages/runtime/README.ko.md', ['beforeApplicationShutdown', '지원하지', 'onModuleDestroy()', 'onApplicationShutdown(signal?)', 'compatibility shim']],
   ['docs/getting-started/migrate-from-nestjs.md', ['beforeApplicationShutdown', 'unsupported', 'onModuleDestroy()', 'onApplicationShutdown(signal?)', 'compatibility shim']],
   ['docs/getting-started/migrate-from-nestjs.ko.md', ['beforeApplicationShutdown', '지원하지', 'onModuleDestroy()', 'onApplicationShutdown(signal?)', 'compatibility shim']],
-  ['book/advanced/ch08-module-graph.md', ['beforeApplicationShutdown', 'unsupported', 'onModuleDestroy()', 'onApplicationShutdown(signal?)', 'compatibility shim']],
-  ['book/advanced/ch08-module-graph.ko.md', ['beforeApplicationShutdown', '지원하지', 'onModuleDestroy()', 'onApplicationShutdown(signal?)', 'compatibility shim']],
-  ['book/advanced/ch09-app-context.md', ['beforeApplicationShutdown', 'unsupported', 'onModuleDestroy()', 'onApplicationShutdown(signal?)', 'compatibility shim']],
-  ['book/advanced/ch09-app-context.ko.md', ['beforeApplicationShutdown', '지원하지', 'onModuleDestroy()', 'onApplicationShutdown(signal?)', 'compatibility shim']],
+  ['docs/architecture/di-and-modules.md', ['beforeApplicationShutdown', 'unsupported', 'onModuleDestroy()', 'onApplicationShutdown(signal?)', 'compatibility shim']],
+  ['docs/architecture/di-and-modules.ko.md', ['beforeApplicationShutdown', '지원하지', 'onModuleDestroy()', 'onApplicationShutdown(signal?)', 'compatibility shim']],
   ['docs/CONTEXT.md', ['beforeApplicationShutdown', 'unsupported', 'onModuleDestroy()', 'onApplicationShutdown(signal?)', 'compatibility shim']],
   ['docs/CONTEXT.ko.md', ['beforeApplicationShutdown', '지원하지', 'onModuleDestroy()', 'onApplicationShutdown(signal?)', 'compatibility shim']],
-  ['docs/architecture/lifecycle-and-shutdown.md', ['onModuleInit()', 'onApplicationBootstrap()', 'onModuleDestroy()', 'onApplicationShutdown(signal?)']],
-  ['docs/architecture/lifecycle-and-shutdown.ko.md', ['onModuleInit()', 'onApplicationBootstrap()', 'onModuleDestroy()', 'onApplicationShutdown(signal?)']],
+  ['docs/architecture/lifecycle-and-shutdown.md', ['beforeApplicationShutdown', 'unsupported', 'compatibility shim', 'onModuleInit()', 'onApplicationBootstrap()', 'onModuleDestroy()', 'onApplicationShutdown(signal?)']],
+  ['docs/architecture/lifecycle-and-shutdown.ko.md', ['beforeApplicationShutdown', '지원하지', 'compatibility shim', 'onModuleInit()', 'onApplicationBootstrap()', 'onModuleDestroy()', 'onApplicationShutdown(signal?)']],
 ];
 
 const unsupportedHookPattern = /beforeApplicationShutdown(?:\s*\([^)]*\))?/iu;

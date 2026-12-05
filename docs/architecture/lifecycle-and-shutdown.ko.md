@@ -1,5 +1,9 @@
 # 라이프사이클 및 종료 보장
 
+`beforeApplicationShutdown`은 지원하지 않습니다. compatibility shim이 없으므로 런타임이 호출하지 않는 콜백을 등록하는 대신 destroy 또는 shutdown hook에 정리 코드를 두세요.
+
+[종료 소스 범위](../../tooling/governance/fixtures/source-ranges/shutdown.txt)는 검증 대상인 부트스트랩·disposal·리스너 구현의 경로, 양 끝을 포함한 줄 범위와 SHA-256을 명시합니다.
+
 <p><a href="./lifecycle-and-shutdown.md"><kbd>English</kbd></a> <strong><kbd>한국어</kbd></strong></p>
 
 ## 범위와 사전 조건

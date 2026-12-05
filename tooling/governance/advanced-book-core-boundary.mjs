@@ -7,8 +7,8 @@ const repoRoot = resolve(scriptDirectory, '..', '..');
 
 const advancedBookCoreBoundaryPairs = [
   {
-    englishPath: 'book/advanced/ch02-metadata.md',
-    koreanPath: 'book/advanced/ch02-metadata.ko.md',
+    englishPath: 'docs/reference/core-metadata.md',
+    koreanPath: 'docs/reference/core-metadata.ko.md',
     requiredEnglishSnippets: ['global polyfill'],
     requiredKoreanSnippets: ['전역 polyfill'],
     requiredSharedSnippets: [
@@ -19,8 +19,8 @@ const advancedBookCoreBoundaryPairs = [
     ],
   },
   {
-    englishPath: 'book/advanced/ch03-custom-decorators.md',
-    koreanPath: 'book/advanced/ch03-custom-decorators.ko.md',
+    englishPath: 'docs/reference/decorator-defaults.md',
+    koreanPath: 'docs/reference/decorator-defaults.ko.md',
     requiredEnglishSnippets: ['consumer custom code'],
     requiredKoreanSnippets: ['소비자 커스텀 코드'],
     requiredSharedSnippets: [
@@ -56,23 +56,22 @@ function includesAny(changedFiles, predicate) {
   return changedFiles.some(predicate);
 }
 
-export function enforceAdvancedBookCoreBoundaryCompanions(changedFiles) {
+export function enforceAdvancedBookCoreBoundaryCompanions(changedFiles, readText = read) {
   const touchedPairs = advancedBookCoreBoundaryPairs.filter(
     ({ englishPath, koreanPath }) => hasChanged(changedFiles, englishPath) || hasChanged(changedFiles, koreanPath),
   );
 
-  if (touchedPairs.length === 0) {
-    return;
-  }
-
-  for (const { englishPath, koreanPath, requiredEnglishSnippets, requiredKoreanSnippets, requiredSharedSnippets } of touchedPairs) {
+  for (const { englishPath, koreanPath } of touchedPairs) {
     assert(
       hasChanged(changedFiles, englishPath) && hasChanged(changedFiles, koreanPath),
       `${englishPath} and ${koreanPath} must change together so advanced-book core boundary guidance preserves EN/KO companion scope.`,
     );
 
-    const englishMarkdown = read(englishPath);
-    const koreanMarkdown = read(koreanPath);
+  }
+
+  for (const { englishPath, koreanPath, requiredEnglishSnippets, requiredKoreanSnippets, requiredSharedSnippets } of advancedBookCoreBoundaryPairs) {
+    const englishMarkdown = readText(englishPath);
+    const koreanMarkdown = readText(koreanPath);
 
     for (const snippet of requiredSharedSnippets) {
       assert(
@@ -93,6 +92,7 @@ export function enforceAdvancedBookCoreBoundaryCompanions(changedFiles) {
     }
   }
 
+  if (!touchedPairs.length) return;
   assert(
     includesAny(changedFiles, (path) => advancedBookCoreBoundaryRegressionPaths.has(path)),
     'advanced-book core boundary guidance updates must include executable regression evidence in packages/core tests or the governance verifier test.',

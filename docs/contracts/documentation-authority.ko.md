@@ -13,7 +13,7 @@ Docs는 AI가 Fluo 코드를 작성하고 검토할 때 사용하는 프레임�
 | `docs/contracts/`, `docs/architecture/`와 관련 Docs 작업 지침 | 공통 프레임워크 계약, 아키텍처 약속, 범위가 명시된 실행 recipe | 서로 다른 계약을 하나로 합치거나 실제 근거 없이 보장을 추가하지 않는다. |
 | `packages/*/README.md`와 한국어 대응 문서 | Docs 계층에서 위임받은 패키지별 공개 API와 제약 | 설치, 정확한 공개 import, 필수 사용법, 기본값, 보장 요약을 유지하고 공통 계약으로 연결한다. 단순 링크만 남기거나 API 본문을 `docs/`에 복제하지 않는다. |
 | `docs/CONTEXT.md`와 한국어 대응 문서, Docs 허브 | AI 작업별 담당 문서 탐색 | 안내와 요약은 별도의 계약 원본이 아니다. |
-| Books와 `book/series.json` | 사람을 위한 제품 서사와 24/28/20장 학습 과정 | 프레임워크 사실은 담당 Docs 계약에서 가져온다. 제품 정책과 학습용 반례를 프레임워크 보장으로 승격하지 않는다. |
+| [Books와 `book/series.json`](https://github.com/fluojs/fluo-books/blob/main/book/series.json) | 사람을 위한 제품 서사와 24/28/20장 학습 과정 | 프레임워크 사실은 담당 Docs 계약에서 가져온다. 제품 정책과 학습용 반례를 프레임워크 보장으로 승격하지 않는다. |
 | 웹사이트, 루트 README, 다른 요약 | 계약의 설명과 발견 경로 | 독립 API 원본이나 중복 지원 매트릭스를 유지하지 않는다. |
 | 구현, 테스트, 실행 예제 | 기존 계약을 대조하고 검증하는 근거 | 구현이 다르거나 테스트가 통과한다는 사실만으로 기존 약속을 덮어쓰지 않는다. |
 
@@ -49,7 +49,7 @@ Docs는 AI가 Fluo 코드를 작성하고 검토할 때 사용하는 프레임�
 | Examples and alternatives | 완전한 실행 예제 또는 범위가 명시된 부분 코드, 기대 결과, 대안의 선택 조건, 관련 계약과 Book 적용 장. |
 | Evidence | 실제 구현·공개 export·테스트·실행 예제의 경로와 관련 동작. 검증 명령과 필요한 환경을 제시하고, 미실행·외부 의존 범위를 구분한다. |
 
-실행 날짜, 정확한 checkout/head, 변경 파일, 명령, exit code, 실제 stdout/관찰 결과, 실행하지 못한 범위는 검증 receipt에 기록한다. 구조·링크·코드 일치 검사는 번역 의미나 런타임 동작을 자동 증명하지 않는다. 이 권위 정책 자체는 런타임 API가 아니라 문서 정책이므로, 적용 근거는 [Docs 허브](../README.ko.md), [Book 집필 기준](../../book/EDITORIAL.ko.md), 프로젝트 로컬 [문서 skill](../../.agents/skills/fluo-docs-governance/SKILL.md)과 [계약 skill](../../.agents/skills/fluo-contract-governance/SKILL.md)이다.
+실행 날짜, 정확한 checkout/head, 변경 파일, 명령, exit code, 실제 stdout/관찰 결과, 실행하지 못한 범위는 검증 receipt에 기록한다. 구조·링크·코드 일치 검사는 번역 의미나 런타임 동작을 자동 증명하지 않는다. 이 권위 정책 자체는 런타임 API가 아니라 문서 정책이므로, 적용 근거는 [Docs 허브](../README.ko.md), [Book 집필 기준](https://github.com/fluojs/fluo-books/blob/main/book/EDITORIAL.ko.md), 프로젝트 로컬 [문서 skill](../../.agents/skills/fluo-docs-governance/SKILL.md)과 [계약 skill](../../.agents/skills/fluo-contract-governance/SKILL.md)이다.
 
 ## Conflicting sources
 

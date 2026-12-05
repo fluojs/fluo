@@ -1,5 +1,7 @@
 # @fluojs/email
 
+For the framework-owned [delivery and transport ownership guide](../../docs/guides/email-delivery.md), see the repository Docs.
+
 <p><strong><kbd>English</kbd></strong> <a href="./README.ko.md"><kbd>한국어</kbd></a></p>
 
 Transport-agnostic email delivery core for fluo. It provides a Nest-like module API, an injectable `EmailService` for standalone usage, and a first-party channel/queue adapter pair for `@fluojs/notifications` integration without hard-coding any runtime-specific transport.

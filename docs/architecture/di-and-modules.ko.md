@@ -1,5 +1,13 @@
 # DI Resolution Rules
 
+Fluo는 순환 모듈 import를 거부합니다. `imports` 항목을 `ForwardRef.create()`로 감싸지 마세요. 대신 의존성 방향을 바꾸세요.
+
+shared attempt를 시작한 caller가 direct 또는 parent ownership을 결정합니다. public `child.dispose()`를 직접 호출하면 request child는 active attempt가 settle된 뒤 parent graph에서 분리됩니다. 분리된 child 참조를 유지한 caller는 `dispose()`를 다시 호출할 수 있습니다. parent 또는 root disposal이 먼저 진입한 child는 실패 후에도 parent가 계속 추적합니다. parent가 유지한 child를 나중에 `child.dispose()`로 직접 재시도하면 해당 시도가 settle된 뒤 분리됩니다.
+
+근거: `path:packages/di/src/container.ts:734-763`, [검증된 disposal 범위](../../tooling/governance/fixtures/source-ranges/disposal.txt), `packages/di/src/container-disposal-ownership.test.ts`, `packages/di/src/container-disposal-retry.test.ts`.
+
+Provider 정리는 `onModuleDestroy()` 또는 `onApplicationShutdown(signal?)`에서 수행합니다. NestJS의 `beforeApplicationShutdown` hook은 지원하지 않으며 compatibility shim도 없습니다. [종료 순서](./lifecycle-and-shutdown.ko.md)를 참고하세요.
+
 <p><a href="./di-and-modules.md"><kbd>English</kbd></a> <strong><kbd>한국어</kbd></strong></p>
 
 ## Provider Registration

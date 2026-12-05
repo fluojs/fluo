@@ -78,8 +78,8 @@ describe('Redis client consumer compatibility', () => {
       'packages/cache-manager/README.ko.md',
       'docs/getting-started/migrate-from-nestjs.md',
       'docs/getting-started/migrate-from-nestjs.ko.md',
-      'book/beginner/ch17-cache.md',
-      'book/beginner/ch17-cache.ko.md',
+      'docs/architecture/caching.md',
+      'docs/architecture/caching.ko.md',
     ];
     const sources = new Map<string, string>();
     for (const [index, document] of documents.entries()) {

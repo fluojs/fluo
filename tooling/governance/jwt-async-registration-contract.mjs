@@ -10,8 +10,8 @@ const governedDocuments = [
   ['packages/jwt/README.ko.md', 'ko'],
   ['docs/getting-started/migrate-from-nestjs.md', 'en'],
   ['docs/getting-started/migrate-from-nestjs.ko.md', 'ko'],
-  ['book/beginner/ch14-jwt.md', 'en'],
-  ['book/beginner/ch14-jwt.ko.md', 'ko'],
+  ['docs/guides/jwt-module.md', 'en'],
+  ['docs/guides/jwt-module.ko.md', 'ko'],
   ['docs/CONTEXT.md', 'en'],
   ['docs/CONTEXT.ko.md', 'ko'],
 ];

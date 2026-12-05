@@ -17,8 +17,8 @@ const governedDocumentationPaths = [
   'docs/CONTEXT.ko.md',
   'packages/mongoose/README.md',
   'packages/mongoose/README.ko.md',
-  'book/intermediate/ch19-mongoose.md',
-  'book/intermediate/ch19-mongoose.ko.md',
+  'docs/getting-started/migrate-persistence-contracts.md',
+  'docs/getting-started/migrate-persistence-contracts.ko.md',
 ] as const;
 const migrationExamplePaths = [
   'docs/getting-started/migrate-from-nestjs.md',

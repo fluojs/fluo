@@ -80,3 +80,53 @@ Principal 처리 제약:
 | Unverified input | 반환된 객체는 검증되지 않은 입력(unverified input)입니다. `decode()` 출력에서 읽은 모든 클레임 값 — `sub`, `roles`, `scopes`, `iss`, `aud`, `exp` 포함 — 은 `verify()`가 성공하기 전까지 공격자가 제어한 값으로 취급해야 합니다. | `packages/jwt/src/service.ts` |
 | Authorization prohibition | `decode()` 출력은 권한 결정(authorization decisions), 신원 확인(identity resolution), 또는 접근을 허가하는 모든 코드 경로에 사용해서는 안 됩니다. 정규화된 `JwtPrincipal`은 `JwtService.verify(token, policy?)`로 얻고, 호출 단위 `algorithms`, `audience`, `issuer`, `clockSkewSeconds`, `maxAge`, `requireExp`는 `policy`에 전달하세요. | `packages/jwt/src/service.ts`, `packages/jwt/src/signing/verifier.ts`, `packages/jwt/README.md` |
 | Permitted uses | `decode()`는 진단(diagnostics) 및 비권위적 검사(non-authoritative inspection)에만 사용됩니다. 예를 들어 로깅을 위해 토큰 메타데이터를 읽거나 `verify()` 호출 전에 검증 키를 선택할 때 사용할 수 있습니다. | `packages/jwt/src/service.ts` |
+## Passport.js 전략 연결
+
+전략, 세션, serializer의 소유권은 앱에 있습니다(application-owned). 전략 provider와 bridge를 명시적으로 등록하세요. `mapPrincipal`이 전략의 user를 검증한 뒤 `AuthGuard`가 결과를 `requestContext.principal`에 기록합니다.
+
+```typescript
+import { Module } from '@fluojs/core';
+import type { Principal } from '@fluojs/http';
+import { createPassportJsStrategyBridge, PassportModule } from '@fluojs/passport';
+import { GoogleStrategy } from './google.strategy.js';
+
+function mapGoogleUser(user: unknown): Principal {
+  if (typeof user !== 'object' || user === null || !('id' in user)
+    || typeof user.id !== 'string' || user.id.length === 0) {
+    throw new TypeError('Google strategy returned a user without a string id.');
+  }
+  return { claims: { ...user }, subject: user.id };
+}
+
+const googleBridge = createPassportJsStrategyBridge('google', GoogleStrategy, {
+  mapPrincipal: ({ user }) => mapGoogleUser(user),
+});
+
+@Module({
+  imports: [
+    PassportModule.forRoot(
+      { defaultStrategy: 'google' },
+      [googleBridge.strategy],
+    ),
+  ],
+  providers: [GoogleStrategy, ...googleBridge.providers],
+})
+export class AuthModule {}
+```
+
+Scope를 요구하는 경로에서는 같은 메서드에 인증과 인가를 함께 선언합니다.
+
+```typescript
+import { Controller, Delete, type RequestContext } from '@fluojs/http';
+import { RequireScopes, UseAuth } from '@fluojs/passport';
+
+@Controller('/users')
+export class UsersController {
+  @Delete('/:id')
+  @UseAuth('jwt')
+  @RequireScopes('users:delete')
+  deleteUser(_input: never, ctx: RequestContext) {
+    return { deletedBy: ctx.principal?.subject };
+  }
+}
+```

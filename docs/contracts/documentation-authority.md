@@ -13,7 +13,7 @@ This policy defines authority and authoring format across repository Docs, deleg
 | `docs/contracts/`, `docs/architecture/`, and related Docs task guides | Shared framework contracts, architecture promises, and scoped execution recipes | Do not combine unrelated contracts or add guarantees without actual evidence. |
 | `packages/*/README.md` and Korean companions | Package-specific public APIs and limitations delegated within the Docs layer | Keep installation, exact public imports, essential usage, defaults, and guarantee summaries, and link shared contracts. Do not replace essential content with links alone or duplicate API bodies into `docs/`. |
 | `docs/CONTEXT.md` and its Korean companion, the Docs hub | Navigation to owners for AI tasks | Routing and summaries are not independent contract sources. |
-| Books and `book/series.json` | Human product narrative and the 24/28/20-chapter curriculum | Derive framework facts from owning Docs contracts. Do not promote product policies or teaching counterexamples into framework guarantees. |
+| [Books and `book/series.json`](https://github.com/fluojs/fluo-books/blob/main/book/series.json) | Human product narrative and the 24/28/20-chapter curriculum | Derive framework facts from owning Docs contracts. Do not promote product policies or teaching counterexamples into framework guarantees. |
 | Website, root README, and other summaries | Contract explanations and discovery | Do not maintain independent API authorities or duplicate support matrices. |
 | Implementation, tests, and executable examples | Evidence for comparing and verifying existing contracts | A differing implementation or passing test alone does not override an existing promise. |
 
@@ -49,7 +49,7 @@ Use concise Markdown rather than a separate AI-only copy. Expose the following f
 | Examples and alternatives | Complete runnable examples or explicitly scoped fragments, expected results, alternative selection criteria, related contracts, and applying Book chapters. |
 | Evidence | Paths to actual implementation, public exports, tests, and executable examples with the relevant behavior. Provide verification commands and required environment; distinguish unexecuted scope and external dependencies. |
 
-Record execution date, exact checkout/head, changed files, commands, exit codes, actual stdout/observations, and unverified scope in a verification receipt. Structure, link, and code-equality checks do not automatically prove translation meaning or runtime behavior. This authority policy is a documentation policy, not a runtime API; its application evidence is the [Docs hub](../README.md), [Book editorial standards](../../book/EDITORIAL.md), and project-local [docs skill](../../.agents/skills/fluo-docs-governance/SKILL.md) and [contract skill](../../.agents/skills/fluo-contract-governance/SKILL.md).
+Record execution date, exact checkout/head, changed files, commands, exit codes, actual stdout/observations, and unverified scope in a verification receipt. Structure, link, and code-equality checks do not automatically prove translation meaning or runtime behavior. This authority policy is a documentation policy, not a runtime API; its application evidence is the [Docs hub](../README.md), [Book editorial standards](https://github.com/fluojs/fluo-books/blob/main/book/EDITORIAL.md), and project-local [docs skill](../../.agents/skills/fluo-docs-governance/SKILL.md) and [contract skill](../../.agents/skills/fluo-contract-governance/SKILL.md).
 
 ## Conflicting sources
 

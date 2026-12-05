@@ -1,5 +1,13 @@
 # DI Resolution Rules
 
+Fluo rejects circular Module imports. Do not wrap entries in `imports` with `ForwardRef.create()`; change the dependency direction instead.
+
+The caller that starts the shared attempt sets its direct or parent ownership. Calling public `child.dispose()` directly detaches the request child after the attempt settles; a retained child reference can call `dispose()` again. A child first reached through parent or root disposal remains parent-tracked after failure. A later direct retry detaches a parent-retained child after settlement.
+
+See `path:packages/di/src/container.ts:734-763`, the [verified disposal ranges](../../tooling/governance/fixtures/source-ranges/disposal.txt), `packages/di/src/container-disposal-ownership.test.ts`, and `packages/di/src/container-disposal-retry.test.ts`.
+
+For provider cleanup use `onModuleDestroy()` or `onApplicationShutdown(signal?)`. The NestJS `beforeApplicationShutdown` hook is unsupported; there is no compatibility shim. See [shutdown ordering](./lifecycle-and-shutdown.md).
+
 <p><strong><kbd>English</kbd></strong> <a href="./di-and-modules.ko.md"><kbd>한국어</kbd></a></p>
 
 ## Provider Registration
