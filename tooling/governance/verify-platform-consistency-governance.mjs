@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
@@ -1642,7 +1642,7 @@ function hasFastifyRawContextReadmeUpdate(changedFiles, documentSnapshots) {
   });
 }
 
-function documentSnapshotsFromGit(paths, runCommand = run, env = process.env) {
+function documentSnapshotsFromGit(paths, runCommand = run, env = process.env, readHead = read) {
   const preferredBase = env.GITHUB_BASE_REF ? `origin/${env.GITHUB_BASE_REF}` : 'origin/main';
   const mergeBaseResult = runCommand('git', ['merge-base', 'HEAD', preferredBase], { allowFailure: true });
   if (mergeBaseResult.status !== 0 || mergeBaseResult.stdout.trim().length === 0) {
@@ -1659,11 +1659,37 @@ function documentSnapshotsFromGit(paths, runCommand = run, env = process.env) {
 
     snapshots[path] = {
       base: baseResult.stdout,
-      head: read(path),
+      head: readHead(path, mergeBase),
     };
   }
 
   return snapshots;
+}
+
+export function navigationSnapshotsFromGit(paths, runCommand = run, env = process.env, root = repoRoot) {
+  return documentSnapshotsFromGit(paths, runCommand, env, (path, mergeBase) => {
+    const absolutePath = join(root, path);
+    try {
+      return readFileSync(absolutePath, 'utf8');
+    } catch (error) {
+      if (error.code !== 'ENOENT' || !path.startsWith('book/') || !isNavigationDocument(path)) {
+        throw error;
+      }
+      // A dangling symlink is not a deleted document.
+      try {
+        lstatSync(absolutePath);
+        throw error;
+      } catch (statError) {
+        if (statError === error || statError.code !== 'ENOENT') throw statError;
+      }
+      const deletion = runCommand('git', [
+        '--literal-pathspecs', 'diff', '--no-renames', '--diff-filter=D', '--name-only', '-z',
+        mergeBase, '--', path,
+      ], { allowFailure: true });
+      if (deletion.status !== 0 || deletion.stdout !== `${path}\0`) throw error;
+      return undefined;
+    }
+  });
 }
 
 export function migrationGuideSnapshotsFromGit(runCommand = run, env = process.env) {
@@ -4607,7 +4633,7 @@ export async function main() {
   const changedFiles = changedFilesFromGit();
   const behavioralChanges = behavioralChangedFiles(
     changedFiles,
-    documentSnapshotsFromGit(changedFiles.filter(isNavigationDocument)),
+    navigationSnapshotsFromGit(changedFiles.filter(isNavigationDocument)),
   );
   const migrationGuideSnapshots = migrationGuideSnapshotsFromGit();
   const studioReportBootstrapFailureSnapshots = studioReportBootstrapFailureSnapshotsFromGit();

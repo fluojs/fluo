@@ -2,7 +2,38 @@
 
 [한국어](./book-repository-migration.ko.md)
 
-Read the [current series](https://github.com/fluojs/fluo-books/blob/main/book/README.md) in `fluojs/fluo-books`. For a citation to the previous location use the [immutable framework snapshot](https://github.com/fluojs/fluo/tree/984140aec8e1cab4d6c84da27bc2c8fa75a33d51/book). Old `fluo/blob/main/book/...` links still work because this change retains the files, not because GitHub redirects them. #4331 must decide which old links to preserve before removing those files.
+Read the [current series](https://github.com/fluojs/fluo-books/blob/main/book/README.md) in `fluojs/fluo-books`. For a citation to the previous location use the [immutable framework snapshot](https://github.com/fluojs/fluo/tree/984140aec8e1cab4d6c84da27bc2c8fa75a33d51/book). GitHub does not redirect old framework Book URLs to the new repository.
+
+## Root retirement (#4331)
+
+The retirement candidate removes 273 manuscript paths from the framework checkout. The exact retained set is the following 26 compatibility pages (both listed locales):
+
+| English | Korean |
+| --- | --- |
+| `ch01-microservices-intro.md` | `ch01-microservices-intro.ko.md` |
+| `ch02-tcp.md` | `ch02-tcp.ko.md` |
+| `ch03-redis-transport.md` | `ch03-redis-transport.ko.md` |
+| `ch04-rabbitmq.md` | `ch04-rabbitmq.ko.md` |
+| `ch05-kafka.md` | `ch05-kafka.ko.md` |
+| `ch06-nats.md` | `ch06-nats.ko.md` |
+| `ch07-mqtt.md` | `ch07-mqtt.ko.md` |
+| `ch08-grpc.md` | `ch08-grpc.ko.md` |
+| `ch18-graphql.md` | `ch18-graphql.ko.md` |
+| `ch21-express-node.md` | `ch21-express-node.ko.md` |
+| `ch16-email.md` | `ch16-email.ko.md` |
+
+All paths in the preceding table are under `book/intermediate/`. The remaining four are under `book/beginner/`:
+
+| English | Korean |
+| --- | --- |
+| `ch18-health.md` | `ch18-health.ko.md` |
+| `ch19-metrics.md` | `ch19-metrics.ko.md` |
+
+These paths preserve shipped GraphQL, Microservices and Platform NodeJS README references, including `123-transport-capability-chooser` in both introductions. The six additional pages preserve the protected Email migration section and Terminus and Observability discoverability references in the bilingual migration guides and CONTEXT. They link to the corresponding canonical chapters; they are not redirects or full manuscripts. Other old framework `blob/main/book/` and `tree/main/book/` URLs, including the series hubs, manifest, editorial documents, volume contents, chapters and their fragments, are discontinued at the old location. Use the equivalent destination paths for reading or the immutable source for historical citations.
+
+Root `verify:docs` retains its original command composition: knowledge, package-guide coverage and `book:check`. Both root `book:check` and `book:check:ko` now verify all 13 EN/KO compatibility pairs (26 paths), exact canonical chapter URLs and required legacy headings and fragments offline. Run `pnpm docs:examples-check` and `pnpm exec vitest run --project tooling tooling/docs/verify-book-series.test.ts --maxWorkers=1` separately for executable framework examples and strict manuscript fixture regressions. Actual manuscript authorship verification belongs to the Book repository. Earlier receipts below apply to their recorded historical heads, not to this retirement candidate.
+
+In CONTEXT, chapter-path link labels and inline code/path names identify the corresponding Book chapter, not a required local framework input. The remaining relative links point only to retained compatibility pages; the other live chapter links use the destination repository. Historical snapshot citations and synthetic fixture paths retain their original meaning.
 
 | Revision | Evidence |
 | --- | --- |

@@ -2,7 +2,38 @@
 
 [English](./book-repository-migration.md)
 
-[현재 시리즈](https://github.com/fluojs/fluo-books/blob/main/book/README.ko.md)는 `fluojs/fluo-books`에서 읽습니다. 이전 위치를 인용할 때는 [고정한 프레임워크 원본](https://github.com/fluojs/fluo/tree/984140aec8e1cab4d6c84da27bc2c8fa75a33d51/book)을 사용하세요. 기존 `fluo/blob/main/book/...` 링크가 동작하는 이유는 원본 파일이 남아 있기 때문이지, GitHub가 다른 저장소로 리디렉션하기 때문이 아닙니다. #4331에서 파일 삭제 전에 어느 링크를 보존할지 결정해야 합니다.
+[현재 시리즈](https://github.com/fluojs/fluo-books/blob/main/book/README.ko.md)는 `fluojs/fluo-books`에서 읽습니다. 이전 위치를 인용할 때는 [고정한 프레임워크 원본](https://github.com/fluojs/fluo/tree/984140aec8e1cab4d6c84da27bc2c8fa75a33d51/book)을 사용하세요. GitHub는 기존 프레임워크 Book URL을 새 저장소로 리디렉션하지 않습니다.
+
+## 루트 원고 제거 (#4331)
+
+제거 후보는 프레임워크 checkout에서 원고 경로 273개를 제거합니다. 유지하는 정확한 경로는 다음 두 언어의 호환성 문서 26개입니다.
+
+| English | Korean |
+| --- | --- |
+| `ch01-microservices-intro.md` | `ch01-microservices-intro.ko.md` |
+| `ch02-tcp.md` | `ch02-tcp.ko.md` |
+| `ch03-redis-transport.md` | `ch03-redis-transport.ko.md` |
+| `ch04-rabbitmq.md` | `ch04-rabbitmq.ko.md` |
+| `ch05-kafka.md` | `ch05-kafka.ko.md` |
+| `ch06-nats.md` | `ch06-nats.ko.md` |
+| `ch07-mqtt.md` | `ch07-mqtt.ko.md` |
+| `ch08-grpc.md` | `ch08-grpc.ko.md` |
+| `ch18-graphql.md` | `ch18-graphql.ko.md` |
+| `ch21-express-node.md` | `ch21-express-node.ko.md` |
+| `ch16-email.md` | `ch16-email.ko.md` |
+
+위 표의 경로는 모두 `book/intermediate/` 아래에 있습니다. 나머지 네 경로는 `book/beginner/` 아래에 있습니다.
+
+| English | Korean |
+| --- | --- |
+| `ch18-health.md` | `ch18-health.ko.md` |
+| `ch19-metrics.md` | `ch19-metrics.ko.md` |
+
+이 경로는 배포된 GraphQL, Microservices, Platform NodeJS README의 참조와 두 소개 장의 `123-transport-capability-chooser`를 보존합니다. 추가된 여섯 문서는 EN/KO 마이그레이션 가이드와 CONTEXT의 보호된 Email 마이그레이션 섹션 및 Terminus와 Observability 참조를 보존합니다. 각 canonical chapter를 가리키는 문서이며 리디렉션이나 전체 원고가 아닙니다. 나머지 기존 프레임워크 `blob/main/book/`, `tree/main/book/` URL(시리즈 허브, manifest, 집필 문서, 권별 목차, 장 및 fragment)은 기존 위치에서 제공을 중단합니다. 학습은 대상 저장소의 해당 경로를, 과거 인용은 고정 원본을 사용하세요.
+
+Root `verify:docs`는 기존 명령 구성인 knowledge, package-guide coverage 및 `book:check`를 유지합니다. Root의 `book:check`와 `book:check:ko`는 모두 EN/KO 호환성 문서 13쌍(26개 경로), 정확한 canonical 장 URL 및 필수 기존 heading과 fragment를 오프라인으로 검사합니다. 실행 가능한 프레임워크 예제와 엄격한 원고 fixture 회귀는 `pnpm docs:examples-check` 및 `pnpm exec vitest run --project tooling tooling/docs/verify-book-series.test.ts --maxWorkers=1`을 별도로 실행해 확인합니다. 실제 원고 집필 검증은 Book 저장소가 담당합니다. 아래 과거 receipt는 기록한 head에만 해당하며 이 제거 후보의 검증 결과가 아닙니다.
+
+CONTEXT의 장 경로 링크 label 및 inline code·경로 이름은 해당 Book 장을 식별하는 표기이며 필수 로컬 프레임워크 input이 아닙니다. 남은 상대 링크는 유지하는 호환성 문서만 가리키며, 나머지 실제 장 링크는 대상 저장소를 사용합니다. 과거 snapshot 인용과 synthetic fixture 경로는 원래 의미를 유지합니다.
 
 | 리비전 | 검증 근거 |
 | --- | --- |

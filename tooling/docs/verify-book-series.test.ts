@@ -1,7 +1,9 @@
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, matchesGlob } from 'node:path';
 import * as ts from 'typescript';
+import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { verifyBookSeries } from './verify-book-series.mjs';
@@ -56,6 +58,81 @@ afterEach(() => {
   for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+describe('framework Book compatibility CLI', () => {
+  const paths = [
+    'beginner/ch18-health', 'beginner/ch19-metrics',
+    'intermediate/ch01-microservices-intro', 'intermediate/ch02-tcp',
+    'intermediate/ch03-redis-transport', 'intermediate/ch04-rabbitmq',
+    'intermediate/ch05-kafka', 'intermediate/ch06-nats',
+    'intermediate/ch07-mqtt', 'intermediate/ch08-grpc',
+    'intermediate/ch16-email', 'intermediate/ch18-graphql',
+    'intermediate/ch21-express-node',
+  ];
+  const intro = 'book/intermediate/ch01-microservices-intro';
+  const prefix = 'https://github.com/fluojs/fluo-books/blob/main/';
+  const anchor = '123-transport-capability-chooser';
+  const cli = fileURLToPath(new URL('./verify-book-series.mjs', import.meta.url));
+
+  function compatibilityFixture() {
+    const root = mkdtempSync(join(tmpdir(), 'fluo-book-compatibility-'));
+    roots.push(root);
+    for (const chapter of paths) {
+      for (const suffix of ['', '.ko']) {
+        const path = `book/${chapter}${suffix}.md`;
+        const url = prefix + path;
+        put(root, path, `# Chapter\n\n[Canonical chapter](${url})\n`
+          + (chapter === 'intermediate/ch01-microservices-intro'
+            ? `\n### 1.2.3 Transport Capability Chooser\n\n[Chooser](${url}#${anchor})\n` : ''));
+      }
+    }
+    return root;
+  }
+
+  function runCompatibility(root: string, ...args: string[]) {
+    return spawnSync(process.execPath, [cli, ...args], { cwd: root, encoding: 'utf8' });
+  }
+
+  it('verifies the exact 13 compatibility pairs offline through both root locale entrypoints', () => {
+    const root = compatibilityFixture();
+    for (const args of [[], ['--locale', 'ko']]) {
+      const result = runCompatibility(root, ...args);
+      expect(result.status, result.stderr).toBe(0);
+      expect(result.stdout).toContain('26 compatibility pages');
+      expect(result.stdout).not.toContain('72 chapters');
+    }
+    expect(verifyBookSeries(root).issues).toContainEqual({
+      code: 'missing-file', path: 'book/series.json',
+    });
+  });
+
+  it.each([
+    ['missing English counterpart', (root: string) => rmSync(join(root, 'book/beginner/ch18-health.md'))],
+    ['missing Korean counterpart', (root: string) => rmSync(join(root, 'book/beginner/ch18-health.ko.md'))],
+    ['unexpected manuscript', (root: string) => put(root, 'book/beginner/extra.md', '# Extra\n')],
+    ['fake manifest', (root: string) => put(root, 'book/series.json', '{}')],
+    ['wrong locale URL', (root: string) => put(root, 'book/beginner/ch18-health.md',
+      `# Chapter\n\n[Wrong](${prefix}book/beginner/ch18-health.ko.md)\n`)],
+    ['wrong repository URL', (root: string) => put(root, 'book/beginner/ch18-health.md',
+      '# Chapter\n\n[Wrong](https://github.com/fluojs/fluo/blob/main/book/beginner/ch18-health.md)\n')],
+    ['missing legacy heading', (root: string) => put(root, `${intro}.md`,
+      `# Chapter\n\n[Canonical](${prefix}${intro}.md)\n\n[Chooser](${prefix}${intro}.md#${anchor})\n`)],
+    ['incorrect legacy fragment', (root: string) => put(root, `${intro}.ko.md`,
+      `# Chapter\n\n[Canonical](${prefix}${intro}.ko.md)\n\n### 1.2.3 Transport Capability Chooser\n\n[Chooser](${prefix}${intro}.ko.md#wrong)\n`)],
+    ['comment-only link', (root: string) => put(root, 'book/beginner/ch18-health.md',
+      `# Chapter\n\n<!-- [Hidden](${prefix}book/beginner/ch18-health.md) -->\n`)],
+    ['indented code link', (root: string) => put(root, 'book/beginner/ch18-health.md',
+      `# Chapter\n\n    [Hidden](${prefix}book/beginner/ch18-health.md)\n`)],
+    ['image instead of a link', (root: string) => put(root, 'book/beginner/ch18-health.md',
+      `# Chapter\n\n![Image](${prefix}book/beginner/ch18-health.md)\n`)],
+  ] as const)('rejects %s even in Korean mode', (_name, mutate) => {
+    const root = compatibilityFixture();
+    mutate(root);
+    const result = runCompatibility(root, '--locale', 'ko');
+    expect(result.status, result.stdout).toBe(1);
+    expect(result.stderr).toContain('Book compatibility verification failed');
+  });
 });
 
 describe('book series verification', () => {
