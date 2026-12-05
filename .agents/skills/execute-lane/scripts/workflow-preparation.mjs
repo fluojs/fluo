@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { accessSync, constants, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { accessSync, closeSync, constants, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, readlinkSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { basename, delimiter, dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -506,6 +506,468 @@ export function prepareImplementResult(input) {
   } catch (error) {
     if (error instanceof WorkflowPreparationError) throw error;
     throw new WorkflowPreparationError(`implement result: observation/binding failed: ${error.message}`);
+  }
+}
+
+// Recovery is a prospective lead-owned evidence path, not a second
+// implementer mode. Neither an imported receipt nor a supplied Result can
+// establish any transition. The authenticated lead and owner filesystem
+// are the existing trust boundary (.agents/THREAT_MODEL.md).
+function recoveryDirectory(root, id, create = false) {
+  requireInput(/^[a-f0-9]{32}$/u.test(id), 'recovery: invalid run identity');
+  let dir = realpathSync(root);
+  for (const part of ['.omo', 'implementation-recovery', id]) {
+    dir = resolve(dir, part);
+    if (create && (part === id || !existsSync(dir))) mkdirSync(dir, { mode: 0o700 });
+    requireInput(lstatSync(dir).isDirectory() && realpathSync(dir) === dir,
+      'recovery: owner storage escape');
+  }
+  return dir;
+}
+
+function recoveryStore(root, id) {
+  const dir = recoveryDirectory(root, id);
+  const path = (name) => {
+    requireInput(/^[a-z0-9-]+\.(?:json|stdout|stderr)$/u.test(name), 'recovery: invalid artifact name');
+    return resolve(dir, name);
+  };
+  const bytes = (name) => {
+    const file = path(name);
+    requireInput(lstatSync(file).isFile() && realpathSync(file) === file, 'recovery: artifact escape');
+    return readFileSync(file);
+  };
+  const reference = (name) => {
+    const value = bytes(name);
+    return { path: name, sha256: sha256(value), bytes: value.length };
+  };
+  const put = (name, value) => {
+    writeFileSync(path(name), JSON.stringify(value), { flag: 'wx', mode: 0o600 });
+    return reference(name);
+  };
+  const read = (ref) => {
+    requireInput(ref && isDeepStrictEqual(reference(ref.path), ref), 'recovery: altered artifact');
+    return bytes(ref.path);
+  };
+  return { dir, path, put, read, reference, json: (ref) => JSON.parse(read(ref)) };
+}
+
+/** Read native custody from the owner runtime, not caller-selected task files. */
+function observeRecoveryTask(root, id, marker, previous) {
+  requireInput(/^st_[a-f0-9]+$/u.test(id), 'recovery: invalid native task ID');
+  const agentDir = process.env.OMO_CODING_AGENT_DIR ?? process.env.SENPI_CODING_AGENT_DIR;
+  const leadSession = process.env.PI_SESSION_FILE;
+  requireInput(isAbsolute(agentDir ?? '') && isAbsolute(leadSession ?? ''),
+    'recovery: native host observation unavailable');
+  requireInput(realpathSync(leadSession) === leadSession
+    && leadSession.startsWith(`${realpathSync(agentDir)}/sessions/`),
+  'recovery: lead session outside native custody');
+  const lead = JSON.parse(readFileSync(leadSession, 'utf8').split('\n')[0]);
+  requireInput(lead.type === 'session' && lead.id === process.env.PI_SESSION_ID && !lead.spawnedBy
+    && realpathSync(lead.cwd) === root, 'recovery: not the lead session');
+  // The standard OMO project store uses the real project path and its hash.
+  // A runtime with another state directory must fail closed rather than
+  // accept an arbitrary imported task/session pair.
+  const project = `${basename(root).replace(/[^\p{L}\p{N}._-]/gu, '_') || 'root'}-${sha256(root).slice(0, 12)}`;
+  const store = resolve(realpathSync(agentDir), 'projects', project, 'senpi-task');
+  const path = resolve(store, 'tasks', `${id}.json`);
+  requireInput(realpathSync(path) === path, 'recovery: native task path mismatch');
+  const task = JSON.parse(readFileSync(path, 'utf8'));
+  const parent = previous?.parent ?? lead.id;
+  requireInput(task.task_id === id && task.agent_type === 'fluo-issue-implementer'
+    && task.parent_session_id === parent && task.root_session_id === parent
+    && task.background_mode === 'background'
+    && typeof task.child_session_id === 'string'
+    && task.spawn_spec?.prompt?.split('\n').includes(marker)
+    && realpathSync(task.spawn_spec.cwd) === root,
+  'recovery: native dispatch binding mismatch');
+  const sessionPath = task.host_session?.session_path;
+  requireInput(isAbsolute(sessionPath ?? '') && realpathSync(sessionPath) === sessionPath
+    && sessionPath.startsWith(`${store}/children/${id}/sessions/`),
+  'recovery: native child session unavailable');
+  const header = JSON.parse(readFileSync(sessionPath, 'utf8').split('\n')[0]);
+  requireInput(header.type === 'session' && header.id === task.child_session_id
+    && header.spawnedBy?.taskId === id && header.spawnedBy.parentSessionId === parent,
+  'recovery: native child lineage mismatch');
+  const identity = { id, parent, child: header.id, epoch: task.run_start_epoch,
+    prompt_sha256: sha256(task.spawn_spec.prompt), sessionPath };
+  requireInput(Number.isSafeInteger(identity.epoch) && identity.epoch >= 0
+    && (!previous || isDeepStrictEqual(identity, previous)), 'recovery: changed native dispatch');
+  if (!previous) requireInput(['running', 'pending'].includes(task.status),
+    'recovery: dispatch was not prospectively observed');
+  else requireInput(['completed', 'error', 'interrupted', 'cancelled'].includes(task.status)
+    && task.notification?.run_epoch === identity.epoch && typeof task.terminal_at === 'string',
+  'recovery: native return unavailable');
+  return { identity, task, header };
+}
+
+function recoveryResult(raw) {
+  if (typeof raw !== 'string') return null;
+  const blocks = [...raw.matchAll(/```json\s*\n([\s\S]*?)\n```/gu)].map((match) => match[1]);
+  const candidates = [];
+  for (const text of blocks.length ? blocks : [raw]) {
+    try {
+      const result = JSON.parse(text);
+      if (result?.result === 'completed') candidates.push(result);
+    } catch { /* Prose is not a machine Result. */ }
+  }
+  requireInput(candidates.length <= 1, 'recovery: ambiguous native Result');
+  return candidates[0] ?? null;
+}
+
+function recoveryCandidate(root, original, contract, expected) {
+  const input = original.input;
+  const worktree = realpathSync(resolve(root, input.worktree));
+  const common = (cwd) => realpathSync(resolve(cwd, text(cwd, 'rev-parse', '--git-common-dir')));
+  requireInput(relative(root, worktree) === input.worktree && common(root) === common(worktree)
+    && text(worktree, 'branch', '--show-current') === input.branch, 'recovery: checkout binding mismatch');
+  const head_sha = text(worktree, 'rev-parse', 'HEAD');
+  const tree_sha = text(worktree, 'rev-parse', 'HEAD^{tree}');
+  git(worktree, 'merge-base', '--is-ancestor', contract.base_sha, input.starting_head_sha);
+  git(worktree, 'merge-base', '--is-ancestor', input.starting_head_sha, head_sha);
+  const paths = (base) => git(worktree, 'diff', '--name-only', '--no-renames', '-z', base, head_sha)
+    .toString().split('\0').filter(Boolean).sort();
+  const changed_files = paths(input.starting_head_sha);
+  const inScope = (path) => pathSafe(path)
+    && contract.scope.some((scope) => path === scope || (scope.endsWith('/') && path.startsWith(scope)))
+    && !contract.non_scope.some((scope) => path === scope || (scope.endsWith('/') && path.startsWith(scope)));
+  requireInput(head_sha !== input.starting_head_sha && changed_files.length > 0
+    && changed_files.every(inScope) && paths(contract.base_sha).every(inScope),
+  'recovery: candidate diff outside approved scope or empty');
+  requireInput(text(worktree, 'status', '--porcelain=v1') === ''
+    && observeImplementProcesses(worktree).length === 0, 'recovery: dirty checkout or running processes');
+  const candidate = { worktree, common: common(root), branch: input.branch, head_sha, tree_sha, changed_files };
+  requireInput(!expected || isDeepStrictEqual(candidate, expected), 'recovery: candidate identity changed');
+  requireInput(text(worktree, 'rev-parse', 'HEAD') === head_sha
+    && text(worktree, 'branch', '--show-current') === input.branch
+    && text(worktree, 'status', '--porcelain=v1') === '', 'recovery: observation changed');
+  return candidate;
+}
+
+export function validateRecoveryCorrection(previous, current, failures, reason) {
+  validatePreflight(previous);
+  validatePreflight(current);
+  const withoutCommands = ({ sha256: _sha, validation_requirements, ...rest }) => ({
+    ...rest, validation_requirements: validation_requirements?.map((item) => {
+      if (item.kind !== 'local') return item;
+      const { command: _command, ...requirement } = item;
+      return requirement;
+    }),
+  });
+  requireInput(typeof reason === 'string' && reason.trim() && previous.sha256 !== current.sha256
+    && isDeepStrictEqual(withoutCommands(previous), withoutCommands(current))
+    && Array.isArray(previous.validation_requirements), 'recovery: not a command-only correction');
+  const changed = previous.validation_requirements.filter((item, i) =>
+    item.kind === 'local' && item.command !== current.validation_requirements[i].command);
+  requireInput(changed.length > 0 && changed.every((item) => failures.some((failure) =>
+    failure.validation === item.validation && failure.command === item.command && failure.contract_sha256 === previous.sha256
+    && failure.complete && failure.exit_code > 0 && failure.signal === null)),
+  'recovery: corrected command lacks independent failed execution');
+}
+
+function captureRecoveryCommand(store, name, requirement, contract, candidate) {
+  const command = requirement.command;
+  const path = commandPath(command)?.join(delimiter) ?? process.env.PATH ?? '';
+  const env = { ...process.env };
+  for (const artifact of requirement.prerequisites.artifacts) {
+    const file = realpathSync(resolve(candidate.worktree, artifact.path));
+    const stat = statSync(file);
+    requireInput(file.startsWith(`${candidate.worktree}${sep}`)
+      && (artifact.kind === 'file' ? stat.isFile() : stat.isDirectory()),
+    `recovery: unavailable prerequisite ${artifact.path}`);
+  }
+  const tools = requirement.prerequisites.tools.map(({ name: tool }) => {
+    requireInput(/^[\w.-]+$/u.test(tool), 'recovery: invalid tool name');
+    const executable = path.split(delimiter).map((dir) => resolve(candidate.worktree, dir, tool)).find((file) => {
+      try { accessSync(file, constants.X_OK); return statSync(file).isFile(); } catch { return false; }
+    });
+    requireInput(executable, `recovery: tool unavailable ${tool}`);
+    const version = ['node', 'pnpm', 'npm'].includes(tool)
+      ? execFileSync(executable, ['--version'], { cwd: candidate.worktree, env: { ...env, PATH: path }, encoding: 'utf8' }).trim()
+      : null;
+    return { tool, executable, version };
+  });
+  const stdout = openSync(store.path(`${name}.stdout`), 'wx', 0o600);
+  let stderr;
+  let run;
+  const started = performance.now();
+  try {
+    stderr = openSync(store.path(`${name}.stderr`), 'wx', 0o600);
+    run = spawnSync('/bin/sh', ['-c', command], { cwd: candidate.worktree, env, stdio: ['ignore', stdout, stderr] });
+  } finally {
+    closeSync(stdout);
+    if (stderr !== undefined) closeSync(stderr);
+  }
+  const complete = !run.error && (run.status !== null || run.signal !== null);
+  const status = !complete ? 'incomplete' : run.signal !== null ? 'cancelled' : run.status === 0 ? 'passed' : 'failed';
+  return store.put(`${name}.json`, { version: 1, command, validation: requirement.validation, path, tools,
+    shell: '/bin/sh', argv: ['-c', command], runner: { executable: process.execPath, version: process.version },
+    environment: Object.fromEntries(['CI', 'NODE_OPTIONS', 'GIT_PAGER', 'GH_PAGER', 'PNPM_HOME']
+      .map((key) => [key, env[key] ?? null])),
+    observed_no_worktree_processes: true,
+    platform: process.platform, arch: process.arch, checkout: candidate.worktree,
+    head_sha: candidate.head_sha, tree_sha: candidate.tree_sha, contract_sha256: contract.sha256,
+    complete, status, exit_code: run.status, signal: run.signal,
+    duration_ms: performance.now() - started, stdout: store.reference(`${name}.stdout`),
+    stderr: store.reference(`${name}.stderr`) });
+}
+
+function recoveryReceipt(store, ref, contract, candidate, requirement) {
+  const receipt = store.json(ref);
+  const prefix = ref.path.replace(/\.json$/u, '');
+  requireInput(receipt.stdout?.path === `${prefix}.stdout` && receipt.stderr?.path === `${prefix}.stderr`,
+    'recovery: mismatched command streams');
+  store.read(receipt.stdout);
+  store.read(receipt.stderr);
+  requireInput(receipt.version === 1 && receipt.command === requirement.command && receipt.validation === requirement.validation
+    && receipt.contract_sha256 === contract.sha256 && receipt.head_sha === candidate.head_sha
+    && receipt.tree_sha === candidate.tree_sha && receipt.checkout === candidate.worktree
+    && receipt.complete === true && Number.isSafeInteger(receipt.exit_code) && receipt.signal === null
+    && receipt.status === (receipt.exit_code === 0 ? 'passed' : 'failed')
+    && Number.isFinite(receipt.duration_ms) && receipt.duration_ms >= 0,
+  'recovery: invalid or incomplete execution receipt');
+  return receipt;
+}
+
+/** Called only by the lead CLI under the lane lock; the observer argument is
+ * an in-process test seam, never a CLI option or imported production receipt. */
+export function recoveryStep(root, accepted, state, action, argument, observeTask = observeRecoveryTask, returnObservation) {
+  try {
+    root = realpathSync(root);
+    validatePreflight(accepted);
+    if (action === 'open') {
+      requireInput((!state || state.stage === 'recorded') && isDeepStrictEqual(argument.contract, accepted)
+        && realpathSync(argument.root) === root, 'recovery: already registered or unaccepted assignment');
+      const prepared = prepareImplement(argument);
+      const id = randomBytes(16).toString('hex');
+      recoveryDirectory(root, id, true);
+      const store = recoveryStore(root, id);
+      const original = store.put('original.json', { input: prepared.input, contract: accepted });
+      const { history = [], ...previous } = state ?? {};
+      return { state: { id, original, binding: prepared.input, stage: 'open',
+        ...(state ? { history: [...history, previous] } : {}) },
+        output: { ...prepared, marker: `Fluo recovery dispatch: ${id}:${original.sha256}:${JSON.stringify(store.json(original))}` } };
+    }
+    requireInput(state && typeof state.id === 'string', 'recovery: no prospective run');
+    const store = recoveryStore(root, state.id);
+    const original = store.json(state.original);
+    validatePreflight(original.contract);
+    assertIssueImplementInput(original.input);
+    requireInput(isDeepStrictEqual(state.binding, original.input), 'recovery: original assignment changed');
+    const corrected = state.correction ? store.json(state.correction) : null;
+    requireInput(isDeepStrictEqual(accepted, corrected?.current ?? original.contract),
+      'recovery: stale accepted contract');
+    const dispatchRef = state.followup ?? state.original;
+    const marker = `Fluo recovery dispatch: ${state.id}:${dispatchRef.sha256}:${JSON.stringify(store.json(dispatchRef))}`;
+    const candidate = () => recoveryCandidate(root, original, accepted, state.candidate);
+    const next = (patch, output) => ({ state: { ...state, ...patch }, output });
+    const observationKey = (followup) => followup ? 'followupAdmissionObservations' : 'admissionObservations';
+    const latestAdmission = (followup) => [
+      followup ? state.followupAdmission : state.incomplete,
+      ...(state[observationKey(followup)] ?? []),
+    ].map(store.json).at(-1);
+    if (action === 'record' && state.stage === 'ordinary-completed') {
+      const returned = store.json(state.returned);
+      requireInput(isDeepStrictEqual(returned.result, argument)
+        && isDeepStrictEqual(latestAdmission(false).result, argument),
+      'recovery: ordinary Result differs from native return');
+      const admission = prepareImplementResult({ version: 1, stage: 'implement-result', root,
+        accepted_contract_path: store.path('original-contract.json'), contract: accepted,
+        input: original.input, result: argument });
+      requireInput(admission.status === 'accepted', 'recovery: ordinary Result incomplete');
+      return next({ stage: 'recorded' }, admission);
+    }
+    if (action === 'bind') {
+      requireInput(['open', 'prepared'].includes(state.stage), 'recovery: unexpected dispatch');
+      const observed = observeTask(root, argument, marker, null);
+      requireInput(!state.dispatch || observed.identity.id !== store.json(state.dispatch).identity.id,
+        'recovery: original task reused');
+      const ref = store.put(state.followup ? 'followup-dispatch.json' : 'dispatch.json', observed);
+      return next(state.followup ? { followupDispatch: ref, stage: 'followup-bound' } : { dispatch: ref, stage: 'bound' },
+        { status: 'captured', kind: 'recovery-dispatch' });
+    }
+    if (action === 'return') {
+      const reobserve = ['incomplete', 'followup-incomplete'].includes(state.stage);
+      const captured = ['return-captured', 'followup-return-captured'].includes(state.stage);
+      const pending = ['return-pending', 'followup-return-pending'].includes(state.stage);
+      requireInput(reobserve || captured || pending || ['bound', 'followup-bound'].includes(state.stage), 'recovery: unexpected return');
+      const followup = ['followup-bound', 'followup-incomplete', 'followup-return-pending', 'followup-return-captured'].includes(state.stage);
+      const dispatch = store.json(followup ? state.followupDispatch : state.dispatch);
+      let ref;
+      let returned;
+      if (reobserve) {
+        const previous = latestAdmission(followup);
+        ref = followup ? state.followupReturn : state.returned;
+        returned = store.json(ref);
+        requireInput(previous.kind === 'incomplete-run' && previous.result.valid === true
+          && isDeepStrictEqual(previous.reasons, ['running-processes'])
+          && previous.current_head_sha === returned.result?.head_sha
+          && isDeepStrictEqual(dispatch.identity, returned.observed.identity)
+          && isDeepStrictEqual(recoveryResult(returned.observed.task.final_response), returned.result),
+        'recovery: only an unchanged valid process-blocked Result can be readmitted');
+      } else if (pending || captured) {
+        const failures = state[followup ? 'followupObservationFailures' : 'observationFailures'];
+        requireInput(captured || (Array.isArray(failures) && failures.length > 0
+          && failures.every((failure) => store.json(failure).kind === 'input-preparation')),
+        'recovery: missing pending observation failure');
+        ref = followup ? state.followupReturn : state.returned;
+        returned = store.json(ref);
+        requireInput(isDeepStrictEqual(dispatch.identity, returned.observed.identity)
+          && isDeepStrictEqual(recoveryResult(returned.observed.task.final_response), returned.result),
+        'recovery: pending native return binding mismatch');
+      } else {
+        const observed = observeTask(root, dispatch.identity.id, marker, dispatch.identity);
+        returned = { observed, result: recoveryResult(observed.task.final_response) };
+        ref = store.put(followup ? 'followup-return.json' : 'return.json', returned);
+        if (!followup) store.put('original-contract.json', accepted);
+      }
+      const { observed, result } = returned;
+      const assignment = followup ? store.json(state.followup).input : original.input;
+      const wrapper = { version: 1, stage: 'implement-result', root,
+        accepted_contract_path: store.path(followup ? 'current-contract.json' : 'original-contract.json'),
+        contract: accepted, input: assignment, result };
+      if (!reobserve && !pending && !captured) {
+        returnObservation?.capture(next(followup
+          ? { followupReturn: ref, stage: 'followup-return-captured' }
+          : { returned: ref, stage: 'return-captured' }).state);
+      }
+      let admission;
+      try {
+        admission = prepareImplementResult(wrapper);
+        if (followup && admission.status === 'accepted') {
+          requireInput(observed.task.status === 'completed', 'recovery: follow-up task did not complete');
+          candidate();
+        }
+        returnObservation?.observe(state.binding);
+      } catch (error) {
+        if (!(error instanceof WorkflowPreparationError) || reobserve) throw error;
+        const key = followup ? 'followupObservationFailures' : 'observationFailures';
+        const failures = state[key] ?? [];
+        const output = { status: 'blocked', kind: error.kind, fix_back_eligible: false, error: error.message };
+        const failure = store.put(`${followup ? 'followup-' : ''}observation-failure-${failures.length + 1}.json`, output);
+        return next({ ...(followup ? { followupReturn: ref, stage: 'followup-return-pending' }
+          : { returned: ref, stage: 'return-pending' }), [key]: [...failures, failure] }, output);
+      }
+      const patch = {};
+      if (reobserve) {
+        const key = observationKey(followup);
+        const observations = state[key] ?? [];
+        const admissionRef = store.put(`${followup ? 'followup-' : ''}admission-observation-${observations.length + 1}.json`, admission);
+        patch[key] = [...observations, admissionRef];
+      } else {
+        const admissionRef = store.put(followup ? 'followup-admission.json' : 'incomplete.json', admission);
+        Object.assign(patch, followup ? { followupReturn: ref, followupAdmission: admissionRef }
+          : { returned: ref, incomplete: admissionRef });
+      }
+      if (!followup) {
+        return next({ ...patch,
+          stage: admission.status === 'accepted' ? 'ordinary-completed' : 'incomplete' }, admission);
+      }
+      if (admission.status === 'incomplete') {
+        return next({ ...patch, stage: 'followup-incomplete' }, admission);
+      }
+      return next({ ...patch, stage: 'returned' },
+        { status: 'captured', kind: 'recovery-return' });
+    }
+    const originalAdmission = state.incomplete && store.json(state.incomplete);
+    requireInput(originalAdmission?.kind === 'incomplete-run' && originalAdmission.result.valid === false
+      && state.returned, 'recovery: missing original incomplete return');
+    const originalReturn = store.json(state.returned);
+    requireInput(isDeepStrictEqual(recoveryResult(originalReturn.observed.task.final_response), originalReturn.result)
+      && isDeepStrictEqual(store.json(state.dispatch).identity, originalReturn.observed.identity),
+    'recovery: original return binding changed');
+    if (action === 'failure') {
+      requireInput(state.stage === 'incomplete', 'recovery: failure capture out of order');
+      const observed = candidate();
+      const incomplete = store.json(state.incomplete);
+      requireInput(incomplete.current_head_sha === observed.head_sha
+        && incomplete.reasons.some((reason) => ['missing-result', 'invalid-result'].includes(reason))
+        && incomplete.processes.length === 0 && Object.values(incomplete.changes).every((paths) => !paths.length),
+      'recovery: original candidate was not settled');
+      const requirement = accepted.validation_requirements?.find((item) => item.validation === argument && item.kind === 'local');
+      requireInput(requirement, 'recovery: unknown failed validation');
+      const failure = captureRecoveryCommand(store, 'old-failure', requirement, accepted, observed);
+      recoveryCandidate(root, original, accepted, observed);
+      return next({ candidate: observed, failure, failedValidation: argument, stage: 'failure' }, store.json(failure));
+    }
+    if (action === 'correct') {
+      requireInput(state.stage === 'failure', 'recovery: correction without original failure');
+      const observed = candidate();
+      const failure = recoveryReceipt(store, state.failure, accepted, observed,
+        accepted.validation_requirements.find((item) => item.validation === state.failedValidation));
+      validateRecoveryCorrection(accepted, argument.contract, [failure], argument.reason);
+      const correction = store.put('correction.json', { previous: accepted, current: argument.contract, reason: argument.reason });
+      store.put('current-contract.json', argument.contract);
+      return next({ correction, stage: 'corrected' }, { status: 'captured', kind: 'recovery-correction' });
+    }
+    requireInput(corrected && isDeepStrictEqual(corrected.previous, original.contract)
+      && isDeepStrictEqual(JSON.parse(readFileSync(store.path('current-contract.json'), 'utf8')), accepted),
+    'recovery: missing or altered canonical correction');
+    const failure = recoveryReceipt(store, state.failure, original.contract, candidate(),
+      original.contract.validation_requirements.find((item) => item.validation === state.failedValidation));
+    validateRecoveryCorrection(original.contract, accepted, [failure], corrected.reason);
+    if (action === 'prepare') {
+      requireInput(state.stage === 'corrected', 'recovery: preparation out of order');
+      const observed = candidate();
+      const input = { ...original.input, preflight_sha256: accepted.sha256 };
+      assertIssueImplementInput(input);
+      const followup = store.put('followup.json', { original: state.original, input, candidate: observed });
+      return next({ followup, stage: 'prepared' }, { status: 'prepared', kind: 'recovery-input',
+        dispatch: registeredDispatch(root, dispatchFor(input.mode)), input, contract: accepted,
+        candidate: observed, marker: `Fluo recovery dispatch: ${state.id}:${followup.sha256}:${JSON.stringify(store.json(followup))}` });
+    }
+    requireInput(state.followup && state.followupDispatch && state.followupReturn && state.followupAdmission,
+      'recovery: no observed follow-up return');
+    const followup = store.json(state.followup);
+    const dispatch = store.json(state.followupDispatch);
+    const returned = store.json(state.followupReturn);
+    requireInput(isDeepStrictEqual(dispatch.identity, returned.observed.identity)
+      && returned.observed.task.status === 'completed'
+      && isDeepStrictEqual(recoveryResult(returned.observed.task.final_response), returned.result)
+      && isDeepStrictEqual(latestAdmission(true).result, returned.result)
+      && isDeepStrictEqual(followup.original, state.original), 'recovery: follow-up provenance mismatch');
+    const observed = candidate();
+    const admission = () => prepareImplementResult({ version: 1, stage: 'implement-result', root,
+      accepted_contract_path: store.path('current-contract.json'), contract: accepted,
+      input: followup.input, result: returned.result });
+    requireInput(admission().status === 'accepted', 'recovery: follow-up Result incomplete');
+    const requirements = accepted.validation_requirements.filter((item) => item.kind === 'local');
+    if (action === 'verify') {
+      requireInput(state.stage === 'returned', 'recovery: verification out of order');
+      const receipts = [];
+      for (const [index, requirement] of requirements.entries()) {
+        candidate();
+        const receipt = captureRecoveryCommand(store, `check-${index}`, requirement, accepted, observed);
+        receipts.push(receipt);
+        candidate();
+        const execution = store.json(receipt);
+        if (!execution.complete || execution.exit_code !== 0 || execution.signal !== null) break;
+      }
+      const executions = receipts.map(store.json);
+      const passed = receipts.length === requirements.length && executions.every((receipt) => receipt.status === 'passed');
+      return next({ receipts, stage: 'verified' }, { status: passed ? 'captured' : 'incomplete', kind: 'recovery-verification',
+        artifact_root: store.dir, receipts: executions,
+        evidence: receipts.map((receipt, index) => ({ command: requirements[index].command, receipt })) });
+    }
+    requireInput((action === 'admit' && ['verified', 'admitted'].includes(state.stage))
+      || (action === 'record' && state.stage === 'admitted'),
+      'recovery: admission requires independent verification');
+    requireInput(Array.isArray(state.receipts) && state.receipts.length === requirements.length
+      && new Set(state.receipts.map((ref) => ref.path)).size === requirements.length,
+    'recovery: incomplete or duplicate verification coverage');
+    for (const [index, requirement] of requirements.entries()) {
+      requireInput(state.receipts[index].path === `check-${index}.json`
+        && recoveryReceipt(store, state.receipts[index], accepted, observed, requirement).exit_code === 0,
+        'recovery: verification failed');
+    }
+    const result = admission();
+    requireInput(result.status === 'accepted', 'recovery: final admission incomplete');
+    candidate();
+    requireInput(action !== 'record' || isDeepStrictEqual(result.result, argument),
+      'recovery: record differs from native Result');
+    return next({ stage: action === 'record' ? 'recorded' : 'admitted' }, result);
+  } catch (error) {
+    if (error instanceof WorkflowPreparationError) throw error;
+    throw new WorkflowPreparationError(`recovery: ${error.message}`);
   }
 }
 

@@ -41,6 +41,22 @@ input `starting_head_sha`. Preserve the issue, branch, worktree, optional PR,
 and commit history. Stop on identity drift; never repair it by replacing an
 identity or moving changes to another worktree.
 
+The separate lead-prepared `kind:"recovery-input"` is only for a prospective
+command-correction recovery under execute-lane. Read that prepared relationship
+and its current contract. Verify the real assigned branch/worktree and exact
+candidate HEAD/tree, the original starting head ancestry and cumulative
+approved diff. In this relationship only, `starting_head_sha` is the preserved
+original diff anchor; the candidate, not a new starting identity, is where
+you run the currently required focused checks. Do not change the existing
+candidate commit or create an empty replacement commit. Return a new exact
+version 1 Result from your actual work, using the current preflight digest,
+original previous head and actual cumulative changed files. An ordinary
+assignment still requires the strict starting HEAD.
+The lead captures the native dispatch and return and independently executes
+all current local requirements before admitting recovery; your report is not
+that independent receipt. Do not edit recovery storage or lane state, invent
+an earlier return, or treat an existing commit alone as completion.
+
 The lead prepares either mode with `{version:1,stage:"implement",root,
 accepted_contract_path,contract,input}`. Preparation checks authoritative
 contract equality, issue/digest, worktree realpath/common repository and clean

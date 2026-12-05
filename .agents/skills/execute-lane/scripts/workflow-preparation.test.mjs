@@ -2261,6 +2261,283 @@ test('#4139 completion API: clean new commit without result -> incomplete rather
   assert.deepEqual(output.processes, []);
 });
 
+test('implementation recovery: command correction requires an actual lead-owned failed receipt', (t) => {
+  const value = completion(t);
+  const original = createPreflight({ ...value.wrapper.contract,
+    base_sha: value.wrapper.input.starting_head_sha,
+    validation_requirements: [{ validation: 'node focused check', kind: 'local',
+      command: 'printf failure >&2; exit 1', prerequisites: { tools: [], artifacts: [] } }] });
+  const corrected = createPreflight({ ...original,
+    validation_requirements: [{ ...original.validation_requirements[0], command: 'printf success' }] });
+  assert.throws(() => preparation.validateRecoveryCorrection(original, corrected, [], 'Correct command'),
+    (error) => error.kind === 'input-preparation');
+});
+
+test('implementation recovery: native return survives unavailable process observation', (t) => {
+  const value = completion(t);
+  const { result: _result, ...assignment } = { ...value.wrapper, stage: 'implement' };
+  let state;
+  let result;
+  const identity = { id: 'st_a', parent: 'fixture-lead', child: 'fixture-child', epoch: 0 };
+  const observeTask = (_root, _id, _marker, previous) => ({
+    identity, task: { status: previous ? 'completed' : 'running',
+      final_response: previous ? JSON.stringify(result) : null },
+  });
+  const step = (action, argument) => {
+    const outcome = preparation.recoveryStep(value.root, assignment.contract, state, action, argument, observeTask);
+    state = outcome.state;
+    return outcome.output;
+  };
+  step('open', assignment);
+  step('bind', 'st_a');
+  result = value.commitChange();
+  const dir = join(value.root, '.omo/implementation-recovery', state.id);
+  const path = process.env.PATH;
+  const observer = join(value.toolDir, 'ps');
+  writeFileSync(observer, '#!/bin/sh\nexit 71\n');
+  chmodSync(observer, 0o755);
+  let blocked;
+  try {
+    process.env.PATH = `${value.toolDir}:${path}`;
+    try { blocked = step('return'); }
+    catch (error) { blocked = error; }
+  } finally { process.env.PATH = path; }
+  assert.equal(blocked.kind, 'input-preparation');
+  assert.equal(blocked.fix_back_eligible, false);
+  const native = readFileSync(join(dir, 'return.json'));
+  const contract = readFileSync(join(dir, 'original-contract.json'));
+  let admitted;
+  assert.doesNotThrow(() => { admitted = step('return'); });
+  assert.deepEqual(admitted.result, result);
+  assert.equal(state.stage, 'ordinary-completed');
+  assert.deepEqual(readFileSync(join(dir, 'return.json')), native);
+  assert.deepEqual(readFileSync(join(dir, 'original-contract.json')), contract);
+  assert.equal(state.observationFailures.length, 1);
+  assert.equal(JSON.parse(readFileSync(join(dir, state.observationFailures[0].path))).kind, 'input-preparation');
+  assert.deepEqual(step('record', result).result, result);
+});
+
+test('implementation recovery: original valid Result can be readmitted after normal process settlement', async (t) => {
+  const value = completion(t);
+  const { result: _result, ...assignment } = { ...value.wrapper, stage: 'implement' };
+  const accepted = assignment.contract;
+  let state;
+  let result;
+  let nativeReturns = 0;
+  const identity = { id: 'st_a', parent: 'fixture-lead', child: 'fixture-child', epoch: 0 };
+  const observeTask = (_root, _id, _marker, previous) => {
+    if (previous) nativeReturns += 1;
+    return { identity, task: { status: previous ? 'completed' : 'running',
+      final_response: previous ? JSON.stringify(result) : null } };
+  };
+  const step = (action, argument) => {
+    const outcome = preparation.recoveryStep(value.root, accepted, state, action, argument, observeTask);
+    state = outcome.state;
+    return outcome.output;
+  };
+  step('open', assignment);
+  step('bind', 'st_a');
+  result = value.commitChange();
+  const command = await runningCommand(t, value.worktree);
+  let initial;
+  assert.doesNotThrow(() => { initial = step('return'); });
+  assert.deepEqual(initial.reasons, ['running-processes']);
+  assert.equal(initial.result.valid, true);
+  const dir = join(value.root, '.omo/implementation-recovery', state.id);
+  const originalReturn = readFileSync(join(dir, 'return.json'));
+  const originalAdmission = readFileSync(join(dir, 'incomplete.json'));
+  // A fresh admission must still authenticate the original raw return and
+  // observe the assigned branch, not merely acknowledge process settlement.
+  writeFileSync(join(dir, 'return.json'), '{}');
+  assert.throws(() => step('return'), (error) => error.kind === 'input-preparation');
+  writeFileSync(join(dir, 'return.json'), originalReturn);
+  git(value.worktree, 'checkout', '--detach', '-q');
+  assert.throws(() => step('return'), (error) => error.kind === 'input-preparation');
+  git(value.worktree, 'checkout', '-q', assignment.input.branch);
+  let transient;
+  assert.doesNotThrow(() => { transient = step('return'); });
+  assert.deepEqual(transient.reasons, ['running-processes']);
+  assert.equal(state.stage, 'incomplete');
+  await command.stop();
+  let settled;
+  assert.doesNotThrow(() => { settled = step('return'); });
+  assert.deepEqual(settled.result, result);
+  assert.equal(state.stage, 'ordinary-completed');
+  assert.equal(nativeReturns, 1);
+  assert.deepEqual(readFileSync(join(dir, 'return.json')), originalReturn);
+  assert.deepEqual(readFileSync(join(dir, 'incomplete.json')), originalAdmission);
+  assert.equal(state.admissionObservations.length, 2);
+  assert.deepEqual(state.admissionObservations.map(({ path }) =>
+    JSON.parse(readFileSync(join(dir, path), 'utf8')).status), ['incomplete', 'accepted']);
+  assert.deepEqual(step('record', result).result, result);
+  assert.equal(state.stage, 'recorded');
+});
+
+test('implementation recovery: prospective task custody, official correction and independent exact-head execution', async (t) => {
+  const value = completion(t);
+  const oldCommand = `${process.execPath} -e 'const a=require("node:assert/strict");a.equal("item2".match(/^[a-z]+$/)?.[0],"item2")'`;
+  const newCommand = oldCommand.replace('[a-z]', '[a-z0-9]');
+  const second = `${process.execPath} -e 'require("node:assert/strict").match(require("node:fs").readFileSync("source.mjs","utf8"),/value = 3/);console.log("verified");console.error("diagnostic")'`;
+  const requirement = (validation, command) => ({ validation, command, kind: 'local',
+    prerequisites: { tools: [], artifacts: [] } });
+  const original = createPreflight({ ...value.wrapper.contract,
+    base_sha: value.wrapper.input.starting_head_sha, validation: ['classification', 'source'],
+    validation_requirements: [requirement('classification', oldCommand), requirement('source', second)] });
+  const current = createPreflight({ ...original,
+    validation_requirements: [requirement('classification', newCommand), requirement('source', second)] });
+  value.wrapper.input.preflight_sha256 = original.sha256;
+  writeFileSync(value.wrapper.accepted_contract_path, JSON.stringify(original));
+  const assignment = { ...value.wrapper, stage: 'implement', contract: original };
+  delete assignment.result;
+  let accepted = original;
+  let state;
+  let marker;
+  let terminal = null;
+  let nativeReturns = 0;
+  const observeTask = (_root, id, binding, previous) => {
+    assert.equal(binding, marker);
+    assert.ok(['st_a', 'st_b'].includes(id));
+    const identity = { id, parent: 'fixture-lead', child: `${id}-child`, epoch: 0,
+      prompt_sha256: 'fixture', sessionPath: 'fixture' };
+    if (previous) {
+      nativeReturns += 1;
+      assert.deepEqual(previous, identity);
+    }
+    return { identity, task: { status: previous ? 'completed' : 'running',
+      final_response: previous ? terminal : null }, header: { id: identity.child } };
+  };
+  const step = (action, argument) => {
+    const outcome = preparation.recoveryStep(value.root, accepted, state, action, argument, observeTask);
+    state = outcome.state;
+    if (outcome.output.marker) marker = outcome.output.marker;
+    return outcome.output;
+  };
+  const reject = (action, argument, altered = state) => assert.throws(
+    () => preparation.recoveryStep(value.root, accepted, altered, action, argument, observeTask),
+    (error) => error.kind === 'input-preparation' && error.fix_back_eligible === false);
+  const opened = step('open', assignment);
+  assert.equal(opened.status, 'prepared');
+  const dir = join(value.root, '.omo/implementation-recovery', state.id);
+  assert.throws(() => preparation.recoveryStep(value.root, accepted, state, 'bind', 'st_f00'),
+    (error) => error.kind === 'input-preparation');
+  step('bind', 'st_a');
+  const result = value.commitChange();
+  terminal = 'The classification command failed; no completed Result.';
+  const incomplete = step('return');
+  assert.equal(incomplete.kind, 'incomplete-run');
+  assert.equal(incomplete.result.present, false);
+  reject('return');
+  reject('correct', { contract: current, reason: 'Preserve classification coverage' });
+  const failed = step('failure', 'classification');
+  assert.equal(failed.exit_code, 1);
+  assert.match(readFileSync(join(dir, failed.stderr.path), 'utf8'), /AssertionError/u);
+  for (const patch of [
+    { scope: ['source.mjs', 'outside.mjs'] },
+    { non_scope: ['outside.mjs'] }, { predicted_files: [] }, { acceptance: ['new acceptance'] },
+    { issue: 43 }, { issue_sha256: 'd'.repeat(64) }, { base_sha: value.base },
+    { omitted_axes: { verification: 'omitted' }, active_axes: ['contract', 'code'] },
+    { validation_requirements: [requirement('classification', newCommand),
+      { validation: 'source', kind: 'ci-only', check: 'Verify', reason: 'moved' }] },
+  ]) {
+    assert.throws(() => {
+      const changed = createPreflight({ ...current, ...patch });
+      preparation.recoveryStep(value.root, accepted, state, 'correct', { contract: changed, reason: 'not enough' }, observeTask);
+    });
+  }
+  step('correct', { contract: current, reason: 'Correct the character class while keeping the exact equality assertion' });
+  accepted = current;
+  const prepared = step('prepare');
+  assert.equal(prepared.input.starting_head_sha, original.base_sha);
+  assert.equal(prepared.candidate.head_sha, result.head_sha);
+  reject('bind', 'st_a');
+  step('bind', 'st_b');
+  result.preflight_sha256 = current.sha256;
+  result.verification = current.validation_requirements.map(({ command }) => ({ command, status: 'passed' }));
+  terminal = JSON.stringify(result);
+  const observerPath = process.env.PATH;
+  writeFileSync(join(value.toolDir, 'ps'), '#!/bin/sh\nexit 71\n');
+  chmodSync(join(value.toolDir, 'ps'), 0o755);
+  try {
+    process.env.PATH = `${value.toolDir}:${observerPath}`;
+    const blocked = step('return');
+    assert.equal(blocked.kind, 'input-preparation');
+    assert.equal(blocked.fix_back_eligible, false);
+    assert.equal(state.stage, 'followup-return-pending');
+  } finally { process.env.PATH = observerPath; }
+  const pendingReturn = readFileSync(join(dir, 'followup-return.json'));
+  writeFileSync(join(dir, 'followup-return.json'), '{}');
+  reject('return');
+  writeFileSync(join(dir, 'followup-return.json'), pendingReturn);
+  const pendingCommand = await runningCommand(t, value.worktree);
+  let followupIncomplete;
+  assert.doesNotThrow(() => { followupIncomplete = step('return'); });
+  assert.deepEqual(followupIncomplete.reasons, ['running-processes']);
+  assert.equal(followupIncomplete.result.valid, true);
+  assert.equal(state.stage, 'followup-incomplete');
+  const initialFollowupAdmission = readFileSync(join(dir, 'followup-admission.json'));
+  const initialFollowupReturn = readFileSync(join(dir, 'followup-return.json'));
+  assert.deepEqual(initialFollowupReturn, pendingReturn);
+  reject('verify');
+  let transient;
+  assert.doesNotThrow(() => { transient = step('return'); });
+  assert.deepEqual(transient.reasons, ['running-processes']);
+  await pendingCommand.stop();
+  let settled;
+  assert.doesNotThrow(() => { settled = step('return'); });
+  assert.equal(settled.kind, 'recovery-return');
+  assert.equal(state.stage, 'returned');
+  assert.equal(state.followupAdmissionObservations.length, 2);
+  assert.equal(nativeReturns, 2);
+  assert.deepEqual(readFileSync(join(dir, 'followup-admission.json')), initialFollowupAdmission);
+  assert.deepEqual(readFileSync(join(dir, 'followup-return.json')), initialFollowupReturn);
+  reject('admit');
+  const verification = step('verify');
+  assert.equal(verification.receipts.length, 2);
+  assert.ok(verification.receipts.every(({ exit_code, complete }) => exit_code === 0 && complete));
+  const last = verification.receipts[1];
+  assert.equal(readFileSync(join(dir, last.stdout.path), 'utf8'), 'verified\n');
+  assert.equal(readFileSync(join(dir, last.stderr.path), 'utf8'), 'diagnostic\n');
+  reject('admit', undefined, { ...state, receipts: state.receipts.slice(0, 1) });
+  reject('admit', undefined, { ...state, receipts: [state.receipts[0], state.receipts[0]] });
+  reject('admit', undefined, { ...state, receipts: [state.failure, state.receipts[1]] });
+  reject('admit', undefined, { ...state, candidate: { ...state.candidate, tree_sha: '0'.repeat(40) } });
+  reject('verify'); // The same run cannot overwrite its receipts.
+  const contractFile = join(dir, 'current-contract.json');
+  const currentBytes = readFileSync(contractFile);
+  writeFileSync(contractFile, JSON.stringify(original));
+  reject('admit');
+  writeFileSync(contractFile, currentBytes);
+  const returnFile = join(dir, state.followupReturn.path);
+  const returnBytes = readFileSync(returnFile);
+  const forged = JSON.parse(returnBytes);
+  forged.result.changed_files = ['invented.mjs'];
+  const forgedBytes = Buffer.from(JSON.stringify(forged));
+  writeFileSync(returnFile, forgedBytes);
+  reject('admit', undefined, { ...state, followupReturn: { ...state.followupReturn,
+    bytes: forgedBytes.length, sha256: hash(forgedBytes) } });
+  writeFileSync(returnFile, returnBytes);
+  writeFileSync(join(dir, last.stderr.path), 'truncated');
+  reject('admit');
+  writeFileSync(join(dir, last.stderr.path), 'diagnostic\n');
+  writeFileSync(join(value.worktree, 'source.mjs'), 'dirty');
+  reject('admit');
+  git(value.worktree, 'checkout', '--', 'source.mjs');
+  const running = await runningCommand(t, value.worktree);
+  reject('admit');
+  await running.stop();
+  const moved = `${dir}-moved`;
+  renameSync(dir, moved);
+  symlinkSync(moved, dir);
+  reject('admit');
+  unlinkSync(dir);
+  renameSync(moved, dir);
+  assert.deepEqual(step('admit').result, result);
+  reject('record', { ...result, changed_files: ['invented.mjs'] });
+  assert.deepEqual(step('record', result).result, result);
+  assert.equal(state.stage, 'recorded');
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'incomplete.json'), 'utf8')), incomplete);
+});
+
 for (const mode of ['implement', 'fix-back']) {
   test(`#4139 completion API/CLI: ${mode} result with live command -> accepts same assignment only after close`, async (t) => {
     const value = completion(t, mode);
@@ -3189,12 +3466,12 @@ test('artifact guard mutation: removing digest comparison -> tampered artifact r
       /focused stdout: artifact digest mismatch/);
   `;
 
-  assert.throws(() => execFileSync(process.execPath, ['--input-type=module', '-e', driver],
-    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }), (error) => {
+  assert.throws(() => execFileSync(process.execPath, ['--input-type=module', '-'],
+    { encoding: 'utf8', input: driver }), (error) => {
     assert.equal(error.status, 1);
     assert.match(error.stderr, /Missing expected exception/u);
     process.stdout.write(`${JSON.stringify({ kind: 'mutation-evidence',
-      guard: 'artifact-sha256', command: [process.execPath, '--input-type=module', '-e', driver],
+      guard: 'artifact-sha256', command: [process.execPath, '--input-type=module', '-'], stdin_sha256: hash(driver),
       exit_code: error.status, stdout: error.stdout, stderr: error.stderr })}\n`);
     return true;
   });
@@ -3224,12 +3501,12 @@ test('authored diff guard mutation: removing byte comparison -> authenticated wr
       /does not match complete merge-base-to-head authored diff/);
   `;
 
-  assert.throws(() => execFileSync(process.execPath, ['--input-type=module', '-e', driver],
-    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }), (error) => {
+  assert.throws(() => execFileSync(process.execPath, ['--input-type=module', '-'],
+    { encoding: 'utf8', input: driver }), (error) => {
     assert.equal(error.status, 1);
     assert.match(error.stderr, /Missing expected exception/u);
     process.stdout.write(`${JSON.stringify({ kind: 'mutation-evidence',
-      guard: 'authored-diff-bytes', command: [process.execPath, '--input-type=module', '-e', driver],
+      guard: 'authored-diff-bytes', command: [process.execPath, '--input-type=module', '-'], stdin_sha256: hash(driver),
       exit_code: error.status, stdout: error.stdout, stderr: error.stderr })}\n`);
     return true;
   });
@@ -3504,7 +3781,7 @@ test('#4231 transfer digest mutation: authenticated altered content -> regressio
       JSON.parse(fs.readFileSync(${JSON.stringify(path)}))), /review transfer: prepared digest mismatch/);
   `;
 
-  const result = spawnSync(process.execPath, ['--input-type=module', '-e', driver], { encoding: 'utf8' });
+  const result = spawnSync(process.execPath, ['--input-type=module', '-'], { encoding: 'utf8', input: driver });
 
   assert.equal(result.status, 1, result.stderr);
   assert.match(result.stderr, /Missing expected exception/u);

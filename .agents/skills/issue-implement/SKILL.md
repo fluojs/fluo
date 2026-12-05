@@ -181,6 +181,16 @@ means binding or observation could not be established; repair access/input first
 See workflow.md for the wrapper and process observation boundary. The exact
 version 1 Input/Identity/Result and authority objects remain unchanged.
 
+The separate `kind:"recovery-input"` prepared through
+[execute-lane implementation contract recovery](../execute-lane/references/operations.md#implementation-contract-recovery)
+binds an existing committed candidate to an officially corrected preflight.
+Only in that relationship does the follow-up implementer verify the already
+committed candidate rather than create another commit. The original starting
+head remains the cumulative diff anchor and the child returns a new exact
+Result under the current contract. The lead independently runs the current
+local checks before recovery admission; this is pre-review evidence, not
+implementation-edit authority or post-review full local CI.
+
 A malformed
 or unsuccessful raw return must first be retained by the lead through
 `lane-v4-cli.mjs retro-record --kind implementer`; include available task/head,

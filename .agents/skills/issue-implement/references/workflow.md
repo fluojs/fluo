@@ -250,6 +250,16 @@ inventing partial-success fields. There is no failure-result variant in this
 module and no stage-owned retry loop; the lane records failure and decides
 retry or escalation.
 
+For the distinct prospective command-correction relationship, the lead uses
+the [implementation contract recovery](../../execute-lane/references/operations.md#implementation-contract-recovery)
+commands instead of rewriting a version 1 assignment or Result. The
+`recovery-input` keeps the original starting head and supplies the current
+accepted contract, exact candidate and native dispatch marker separately.
+The registered follow-up implementer verifies the candidate and returns an
+actual new Result. The lead's independent current-contract execution and
+admission are separate from implementer self-report; no tool/role permissions,
+ordinary identity validators or full-local-CI ordering change.
+
 ## 4. Return to the lane
 
 Stop at the validated local commit. The lane dispatches selected review using
