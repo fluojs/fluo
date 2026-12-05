@@ -172,33 +172,90 @@ export const collectStageLifecycle = (input) => {
 
 // Validate stored lineage and boundary projections without reopening native sources.
 // Legacy captures lack native fields and are only structurally verifiable.
+const exactFields = (value, required, optional = []) =>
+	value !== null && typeof value === "object" && !Array.isArray(value) &&
+	required.every((key) => Object.hasOwn(value, key)) &&
+	Object.keys(value).every((key) => required.includes(key) || optional.includes(key));
+const sourcePath = (value) => text(value) && isAbsolute(value);
+const validGap = (gap) => {
+	if (!gap || !text(gap.code)) return false;
+	switch (gap.code) {
+		case "source-unavailable":
+			return exactFields(gap, ["code", "path"]) && gap.path === null;
+		case "source-invalid":
+			return exactFields(gap, ["code", "path"], ["line"]) && sourcePath(gap.path) &&
+				(!Object.hasOwn(gap, "line") || (index(gap.line) && gap.line > 0));
+		case "checkpoint-identity-mismatch":
+			return exactFields(gap, ["code", "path", "line"]) && sourcePath(gap.path) &&
+				index(gap.line) && gap.line > 0;
+		case "source-unreadable":
+		case "task-identity-mismatch":
+		case "session-identity-mismatch":
+		case "attempt-epoch-missing":
+			return exactFields(gap, ["code", "path"]) && sourcePath(gap.path);
+		case "checkpoint-incomplete":
+			return exactFields(gap, ["code", "path", "entryId"]) && sourcePath(gap.path) && text(gap.entryId);
+		case "attempt-notification-epoch-missing":
+		case "attempt-notification-epoch-mismatch":
+			return exactFields(gap, ["code", "path", "epoch", "notificationEpoch"]) &&
+				sourcePath(gap.path) && index(gap.epoch) &&
+				(gap.code === "attempt-notification-epoch-missing" ? gap.notificationEpoch === null
+					: index(gap.notificationEpoch) && gap.notificationEpoch !== gap.epoch);
+		default: return false;
+	}
+};
+
 export const validStageLifecycleCapture = (data) => {
-	if (!data || !stageAgents.has(data.stage) || typeof data.taskId !== "string" ||
+	const fields = ["stage", "taskId", "parentSessionId", "childSessionId", "checkpoints", "attempt", "unknowns"];
+	const legacy = data && !Object.hasOwn(data, "nativeTask") && !Object.hasOwn(data, "nativeSession");
+	if (!exactFields(data, legacy ? fields : [...fields, "nativeTask", "nativeSession"]) ||
+		!stageAgents.has(data.stage) || typeof data.taskId !== "string" ||
 		!/^st_[a-f0-9]+$/u.test(data.taskId) || !text(data.parentSessionId) ||
 		(data.childSessionId !== null && !text(data.childSessionId)) ||
 		!Array.isArray(data.checkpoints) || !Array.isArray(data.unknowns) ||
-		!data.unknowns.every((gap) => gap && text(gap.code))) return false;
+		!data.unknowns.every(validGap)) return false;
 	const { taskId, parentSessionId, childSessionId, checkpoints, attempt, nativeTask, nativeSession } = data;
-	if (!checkpoints.every((row) => row && text(row.runId) && index(row.epoch) && index(row.seq) &&
+	const boundaryFields = ["runId", "epoch", "seq", "active", "outcome", "entryId", "path", "recordedAt"];
+	if (!checkpoints.every((row) => exactFields(row, legacy ? boundaryFields :
+		[...boundaryFields, "taskId", "parentSessionId", "sessionId", "role", "persisted", "restoring", "lastTurnEnd"]) &&
+		text(row.runId) && index(row.epoch) && index(row.seq) &&
 		typeof row.active === "boolean" && [null, "completed", "failed", "interrupted"].includes(row.outcome) &&
 		text(row.entryId) && text(row.path) && isAbsolute(row.path) &&
 		(row.recordedAt === null || text(row.recordedAt)))) return false;
-	if (attempt !== null && (!attempt || !index(attempt.epoch) || !text(attempt.path) ||
+	if (attempt !== null && (!exactFields(attempt, ["epoch", "path", "elapsedMs"], ["terminal"]) ||
+		!index(attempt.epoch) || !text(attempt.path) ||
 		!isAbsolute(attempt.path) || (attempt.elapsedMs !== null &&
-			(!Number.isFinite(attempt.elapsedMs) || attempt.elapsedMs < 0)))) return false;
-	if (!Object.hasOwn(data, "nativeTask") && !Object.hasOwn(data, "nativeSession")) return true;
-	if (nativeSession !== null && (!nativeSession || !text(nativeSession.path) || !isAbsolute(nativeSession.path) ||
+			(!Number.isFinite(attempt.elapsedMs) || attempt.elapsedMs < 0)) ||
+		(Object.hasOwn(attempt, "terminal") && (!exactFields(attempt.terminal, ["status", "terminalAt"]) ||
+			!terminalStatuses.includes(attempt.terminal.status) || !text(attempt.terminal.terminalAt))))) return false;
+	if (legacy) return true;
+	if (nativeSession !== null && (!exactFields(nativeSession, ["path", "type", "id", "spawnedBy"]) ||
+		!sourcePath(nativeSession.path) || !text(nativeSession.id) ||
+		!exactFields(nativeSession.spawnedBy, ["taskId", "parentSessionId"]) ||
 		nativeSession.type !== "session" ||
 		nativeSession.id !== childSessionId || nativeSession.spawnedBy?.taskId !== taskId ||
 		nativeSession.spawnedBy?.parentSessionId !== parentSessionId)) return false;
 	if (!checkpoints.every((row) => nativeSession && row.path === nativeSession.path &&
 		row.taskId === taskId && row.parentSessionId === parentSessionId && row.sessionId === childSessionId &&
 		row.role === "child" && row.persisted === true && row.restoring === false &&
+		(row.lastTurnEnd === null || (!row.active && exactFields(row.lastTurnEnd, ["endedBy", "deadlineStop"]) &&
+			[null, ...endReasons].includes(row.lastTurnEnd.endedBy) &&
+			[null, true, false].includes(row.lastTurnEnd.deadlineStop))) &&
 		row.outcome === (row.active ? null : outcomeFor(row)))) return false;
 	if (nativeTask === null) return attempt === null;
-	if (!nativeTask || !text(nativeTask.path) || !isAbsolute(nativeTask.path) ||
+	if (!exactFields(nativeTask, ["path", "task_id", "parent_session_id", "child_session_id", "agent_type",
+		"background_mode", "run_start_epoch", "notification", "status", "terminal_at", "run_stats"]) ||
+		!sourcePath(nativeTask.path) ||
 		nativeTask.task_id !== taskId || nativeTask.parent_session_id !== parentSessionId ||
 		nativeTask.agent_type !== stageAgents.get(data.stage) || nativeTask.background_mode !== "background" ||
+		(nativeTask.run_start_epoch !== null && !index(nativeTask.run_start_epoch)) ||
+		!exactFields(nativeTask.notification, ["run_epoch"]) ||
+		(nativeTask.notification.run_epoch !== null && !index(nativeTask.notification.run_epoch)) ||
+		![null, ...terminalStatuses].includes(nativeTask.status) ||
+		(nativeTask.terminal_at !== null && !iso(nativeTask.terminal_at)) ||
+		!exactFields(nativeTask.run_stats, ["duration_status", "runtime_ms"]) ||
+		![null, "monotonic", "unavailable", "non-monotonic"].includes(nativeTask.run_stats.duration_status) ||
+		(nativeTask.run_stats.runtime_ms !== null && !Number.isFinite(nativeTask.run_stats.runtime_ms)) ||
 		(nativeTask.child_session_id !== null && nativeTask.child_session_id !== childSessionId)) return false;
 	const epoch = nativeTask.run_start_epoch;
 	const attributable = childSessionId !== null && index(epoch) && epoch === nativeTask.notification?.run_epoch;
@@ -222,10 +279,13 @@ const sortedIds = (ids) => [...new Set(ids)].sort();
 const summarizeRun = (checkpoints) => {
 	const ordered = [...checkpoints].sort((a, b) => a.seq - b.seq || a.eventId.localeCompare(b.eventId));
 	const eventIds = sortedIds(ordered.map(({ eventId }) => eventId));
-	const conflict = ordered.some((checkpoint, i) => i > 0 && (
-		checkpoint.epoch !== ordered[0].epoch ||
-		(checkpoint.seq === ordered[i - 1].seq && !sameBoundary(checkpoint, ordered[i - 1]))
-	));
+	const conflict = ordered.some((checkpoint) => checkpoint.epoch !== ordered[0].epoch) ||
+		[...Map.groupBy(ordered, ({ seq }) => seq).values()].some((group) => {
+			// Compare all native reasons against a native representative, even
+			// when legacy projections sort between them.
+			const native = group.find((row) => Object.hasOwn(row, "lastTurnEnd"));
+			return group.some((row) => !sameBoundary(row, native ?? group[0]));
+		});
 	const first = ordered.find(({ active }) => active);
 	const last = ordered.find(({ outcome }) => outcome !== null);
 	const inconsistent = conflict || (last !== undefined && ordered.some(({ seq, active, outcome }) =>

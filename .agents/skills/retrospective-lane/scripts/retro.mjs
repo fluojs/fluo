@@ -121,7 +121,11 @@ export const readRetroEvents = (root, laneId, lifecycleGaps = []) => {
 				if (
 					version !== 1 || observedLane !== laneId || `issue-${issue}` !== unit.name ||
 					!kinds.has(kind) || Boolean(match[1]) !== (kind === "stage-lifecycle") ||
-					(kind === "stage-lifecycle" && !validStageLifecycleCapture(data)) ||
+					(kind === "stage-lifecycle" && (!validStageLifecycleCapture(data) ||
+						Object.keys(event).length !== 7 ||
+						!["version", "laneId", "issue", "kind", "data", "eventId", "recordedAt"]
+							.every((key) => Object.hasOwn(event, key)) ||
+						typeof event.recordedAt !== "string")) ||
 					digest({ version, laneId, issue, kind, data }) !== event.eventId ||
 					match[2] !== event.eventId || !Number.isFinite(Date.parse(event.recordedAt))
 				) {

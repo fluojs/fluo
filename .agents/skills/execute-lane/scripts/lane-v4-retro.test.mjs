@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
 
 import { captureRetroCi } from "./lane-v4-cli.mjs";
 import { decideNext } from "./lane-v4.mjs";
+import { summarizeStageLifecycle, validStageLifecycleCapture } from "./stage-lifecycle.mjs";
 import {
 	readRetroEvents,
 	recordCiSnapshot,
@@ -1158,6 +1159,56 @@ test("retro-evidence: inconsistent stored derivation cannot supply a clock after
 	assert.equal(stageLifecycle.observedStarts, null);
 	assert.deepEqual(stageLifecycle.storageGaps.map(({ code, eventId }) => [code, eventId]),
 		[["capture-unreadable", damagedId]]);
+});
+
+test("#4508 stored lifecycle schema rejects unrelated fields", (t) => {
+	const root = fixture(t);
+	const capture = captureTaskAttempt(root, writeAttemptStart(root), 137);
+	const { data } = JSON.parse(readFileSync(capture.path, "utf8"));
+	assert.equal(validStageLifecycleCapture(data), true);
+	const terminal = { ...data.checkpoints[0], seq: 2, entryId: "engine-end", active: false,
+		outcome: "failed", lastTurnEnd: { endedBy: "provider-error", deadlineStop: false } };
+	data.checkpoints.push(terminal);
+	assert.equal(validStageLifecycleCapture(data), true);
+	for (const [label, select] of [
+		["capture", (row) => row],
+		["task", (row) => row.nativeTask],
+		["notification", (row) => row.nativeTask.notification],
+		["clock", (row) => row.nativeTask.run_stats],
+		["session", (row) => row.nativeSession],
+		["lineage", (row) => row.nativeSession.spawnedBy],
+		["checkpoint", (row) => row.checkpoints[0]],
+		["terminal checkpoint", (row) => row.checkpoints[1].lastTurnEnd],
+		["attempt", (row) => row.attempt],
+		["terminal attempt", (row) => row.attempt.terminal],
+	]) {
+		const sample = structuredClone(data);
+		select(sample).extra = true;
+		assert.equal(validStageLifecycleCapture(sample), false, label);
+	}
+});
+
+test("#4508 legacy ordering cannot mask native checkpoint conflict", () => {
+	const binding = { stage: "review:code", taskId: "st_a", parentSessionId: "lead",
+		childSessionId: "child", attempt: null, unknowns: [] };
+	const end = { runId: "run", epoch: 1, seq: 2, active: false, outcome: "failed",
+		entryId: "end", path: "/fixture/session.jsonl", recordedAt: null };
+	const start = { ...end, seq: 1, entryId: "start", active: true, outcome: null };
+	const boundary = (endedBy) => ({ ...end, lastTurnEnd: { endedBy, deadlineStop: false } });
+	const event = (eventId, checkpoints) => ({ eventId, kind: "stage-lifecycle", issue: 1,
+		data: { ...binding, checkpoints } });
+	for (const ids of [["a", "b", "c"], ["b", "a", "c"], ["a", "c", "b"]]) {
+		const evidence = summarizeStageLifecycle([
+			event(ids[0], [start, boundary("provider-error")]),
+			event(ids[1], [end]),
+			event(ids[2], [boundary("policy-rejection")]),
+		]);
+		const [run] = evidence.dispatches[0].runs;
+		assert.deepEqual(run.unknowns, ["conflicting-checkpoints"]);
+		assert.equal(run.outcome, null);
+		assert.equal(run.start, null);
+		assert.equal(run.end, null);
+	}
 });
 
 test("retro-evidence: completed and error task observations with equal duration remain distinct", (t) => {
