@@ -1431,7 +1431,7 @@
     "examples/react-stable-ssr/package.json": "c073c1ffbd5c554ab2a8da5f5c09d094f705a2c9b79db2e09d5b6cd0fa027338",
     "examples/react-vite-ssr/package.json": "5e7b70fb775ed042ec5435a75fdd9ce96d08a5c9bb34b8b0e281ba7826ca9a82",
     "examples/realworld-api/package.json": "408e75ae9d5ca78a44e592fdd1967dc32aeb570eec0bcf824060f0eafb81848c",
-    "package.json": "6fe96bcee9897e1abe03d9d54ce91e0bf5adf38b3470f2e149ec25c17eca9057",
+    "package.json": "f16e79ab3deb5df730d55c4dd37cd9163f7b1f71bc5005fc27e155cae14ed634",
     "packages/auth-http/package.json": "b9f8d60ae29a5704b603a88ca59e54efdf84d34b075ad8bb4f58ee2be73d51c4",
     "packages/auth/package.json": "fb8c8b572cf81886e12b7b9ae16f2a7630b1acee567e0471009dfb7f50e097ab",
     "packages/cache-manager/package.json": "255299ce19410a891d9187c8795d4ee4c49c51b4ccf84fff8796d3d369f0ed2f",
