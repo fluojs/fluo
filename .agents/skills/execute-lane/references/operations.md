@@ -692,6 +692,30 @@ base/engine and reconcile preflight through the normal post-merge process.
 Validate with `node tooling/governance/package-production-inputs.mjs` and
 `pnpm verify:platform-consistency-governance`, retaining actual receipts.
 
+### Indirect focused companions
+
+Before contract finalization, use the predicted paths and
+`../scripts/focused-companions.mjs` as described in
+`../../issue-preflight/SKILL.md#indirect-focused-companions`. The lead retains
+the returned selection and adds its runnable commands, with the declared
+runtime and prerequisites, to the existing validation requirements.
+
+Before review, compare that selection with the actual authored change
+inventory. From the issue checkout, use the same merge base and head as the
+existing authored-diff reconciliation (without rename inference), for example:
+
+```sh
+git diff --name-only --no-renames -z "$merge_base" "$issue_head" |
+  node .agents/skills/execute-lane/scripts/focused-companions.mjs
+```
+
+Use the selector from the trusted workflow checkout if the candidate changes
+it. Deleted paths remain in the inventory; the selector does not ask whether
+an owner still exists. Reconcile any changed scope or missing validation
+requirements through ordinary preflight reevaluation before review. Selected
+checks are focused evidence only; the canonical CI planner, original Node
+suite and GitHub Verify remain unchanged.
+
 ### CI Node concurrency before review
 
 Preflight records applicability and cost in acceptance and validation after
