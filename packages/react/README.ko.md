@@ -811,25 +811,13 @@ return createReactServerEntry(<App assetMap={assets.manifest.assetMap} />, {
 실행하거나, client bundle을 만들거나, root package에 Vite dependency를 추가하지 않습니다. 파싱하는 manifest
 schema는 Vite client manifest 형태와 호환됩니다.
 
-| Field | Required | Meaning |
-| --- | --- | --- |
-| `file` | yes | chunk의 JavaScript output file입니다. 선택된 server/client entry는 `.js`, `.mjs`, `.cjs`로 끝나야 합니다. |
-| `src` / `name` | no | 명시적인 `entries.server` 및 `entries.client` selector를 위한 secondary lookup key입니다. |
-| `isEntry` / `isDynamicEntry` | no | diagnostics 및 future compatibility를 위해 보존되는 Vite entry marker입니다. |
-| `imports` | no | static imported chunk id입니다. imported chunk는 client entry보다 먼저 정렬됩니다. |
-| `css` | no | chunk가 emit한 stylesheet file입니다. 반환되는 `manifest.css`는 dependency order를 유지하고 중복을 제거합니다. |
-| `assets` | no | 반환되는 `assetMap`에 복사되는 static asset file입니다. |
-
-성공 결과는 다음을 포함합니다.
-
-- `manifest.hydrationOptions` — `createReactServerEntry(...)`에 바로 넘길 수 있는 `assetMap`,
-  `bootstrapModules`, `bootstrapScripts`, trusted `bootstrapScriptContent`, `identifierPrefix`, `nonce`입니다.
-- `manifest.css` — hydration script보다 먼저 application-rendered document head에 넣을 stylesheet URL입니다.
-- `manifest.js.modules` 및 `manifest.js.scripts` — Vite client import graph에서 나온 module script와 caller가
-  제공한 classic script입니다.
-- `manifest.assetMap` — manifest key, source name, emitted file, CSS, static asset을 public URL에 매핑한
-  defensive snapshot입니다.
-- `manifest.serverEntry` 및 `manifest.clientEntry` — resolve된 React server/client entry입니다.
+Manifest는 chunk `file` 값을 요구하고 선택적 `src`, `name`, `isEntry`, `isDynamicEntry`,
+`imports`, `css`, `assets`를 지원합니다. 선택된 entry는 `.js`, `.mjs`, `.cjs`로 resolve됩니다.
+`ok: true` 결과는 `manifest.hydrationOptions`, dependency order의 `manifest.css`,
+`manifest.js.modules`, `manifest.js.scripts`, defensive `manifest.assetMap`,
+resolve된 `manifest.serverEntry` 및 `manifest.clientEntry`를 포함합니다. Imported chunk는 client entry보다
+먼저 정렬되고 CSS 중복은 제거됩니다. Schema 및 output field는
+[Vite asset manifest 상세 가이드](https://github.com/fluojs/fluo/blob/main/packages/react/docs/vite-asset-manifest.ko.md)를 참고하세요.
 
 예상 가능한 manifest failure는 throw하지 않고 diagnostics를 반환합니다. Stable diagnostic code는 다음입니다.
 

@@ -178,16 +178,7 @@ NotificationsModule.forRoot({
 
 ### Lifecycle 내장 표현
 
-| 인터페이스 | 불변 필드 |
-| --- | --- |
-| `NotificationSnapshotArrayBuffer` | `kind: 'ArrayBuffer'`, `byteLength`, `bytes` |
-| `NotificationSnapshotArrayBufferView` | `kind: 'ArrayBufferView'`, `byteOffset`, `byteLength`, `bytes`, `view` |
-| `NotificationSnapshotDate` | `kind: 'Date'`, `epochMilliseconds: number \| null` |
-| `NotificationSnapshotMap<TKey, TValue>` | `kind: 'Map'`, `entries` |
-| `NotificationSnapshotRegExp` | `kind: 'RegExp'`, `source`, `flags`, `lastIndex` |
-| `NotificationSnapshotSet<TValue>` | `kind: 'Set'`, `values` |
-| `NotificationSnapshotUrl` | `kind: 'URL'`, `href` |
-| `NotificationSnapshotUrlSearchParams` | `kind: 'URLSearchParams'`, `query` |
+Lifecycle 관찰에는 native mutable built-in 대신 불변 데이터 표현을 사용합니다. `NotificationSnapshotArrayBuffer`, `NotificationSnapshotArrayBufferView`, `NotificationSnapshotDate`, `NotificationSnapshotMap<TKey, TValue>`, `NotificationSnapshotRegExp`, `NotificationSnapshotSet<TValue>`, `NotificationSnapshotUrl`, `NotificationSnapshotUrlSearchParams`가 해당 값을 정의합니다. 각 표현의 필드와 provider delivery snapshot의 차이는 [lifecycle snapshot 상세 가이드](https://github.com/fluojs/fluo/blob/main/packages/notifications/docs/lifecycle-snapshots.ko.md)를 참고하세요.
 
 ### 의도적인 제한 사항
 

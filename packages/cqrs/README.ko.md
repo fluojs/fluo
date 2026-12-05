@@ -220,14 +220,7 @@ CQRS handler, event handler, saga는 singleton provider에서만 discovery됩니
 
 모든 CQRS snapshot은 `readiness`, `health`, `ownership`, `details`를 가집니다. `ownership`은 항상 `externallyManaged: false`, `ownsResources: false`를 보고합니다. CQRS는 자체 in-process lifecycle을 관찰하며 caller-owned external resource를 소유한다고 주장하지 않습니다.
 
-| `details` field | 의미 |
-| --- | --- |
-| `dependencies` | 위임된 event-bus dependency를 나타내는 항상 `['event-bus.default']` 값입니다. |
-| `commandHandlersDiscovered`, `queryHandlersDiscovered`, `eventHandlersDiscovered`, `sagasDiscovered` | 현재 탐색된 singleton handler 또는 saga의 개수입니다. Shutdown 후 live-bus count는 `0`입니다. |
-| `commandLifecycleState`, `queryLifecycleState`, `lifecycleState`, `sagaLifecycleState` | Command, Query, event-pipeline, saga runtime의 lifecycle state입니다. Command/Query adapter input을 생략하면 `lifecycleState`로 fallback합니다. |
-| `inFlightSagaExecutions` | 현재 runtime이 소유한 saga execution 수입니다. |
-| `shutdownDrainTimeoutMs` | 설정된 bounded shutdown-drain window입니다. |
-| `shutdownDrainTimeouts`, `sagaShutdownDrainTimeouts` | event pipeline과 saga runtime에서 기록된 bounded drain timeout입니다. |
+`details`는 위임된 `dependencies` (`['event-bus.default']`), 탐색 수 (`commandHandlersDiscovered`, `queryHandlersDiscovered`, `eventHandlersDiscovered`, `sagasDiscovered`; shutdown 후 `0`), lifecycle state (`commandLifecycleState`, `queryLifecycleState`, `lifecycleState`, `sagaLifecycleState`), 활성 `inFlightSagaExecutions`, bounded drain 진단 (`shutdownDrainTimeoutMs`, `shutdownDrainTimeouts`, `sagaShutdownDrainTimeouts`)을 보고합니다. Command/Query adapter state를 생략하면 `lifecycleState`로 fallback합니다. 필드별 상세 계약은 기존 [Status snapshot 계약](https://github.com/fluojs/fluo/blob/main/docs/architecture/cqrs.ko.md#status-snapshot-계약)을 참고하세요.
 
 유효한 lifecycle state는 `created`, `discovering`, `ready`, `stopping`, `stopped`, `failed`입니다. Readiness는 event와 saga state를 다음 순서로 평가합니다. 둘 다 `ready`이면 `ready`, 그 외에는 하나라도 `discovering`이면 `degraded`, 그 외에는 하나라도 `stopping`이면 `not-ready`, 그 외에는 하나라도 `stopped` 또는 `failed`이면 `not-ready`, `created`를 포함한 나머지 조합은 `not-ready`입니다. Health는 다음 순서로 평가합니다. 0이 아닌 drain-timeout counter가 하나라도 있으면 `degraded`, 그 외에는 하나라도 `stopped` 또는 `failed`이면 `unhealthy`, 그 외에는 하나라도 `discovering` 또는 `stopping`이면 `degraded`, 나머지 조합은 `healthy`입니다. Command와 Query lifecycle field는 diagnostic 전용이며 기존 event/saga readiness 또는 health rule을 바꾸지 않습니다.
 

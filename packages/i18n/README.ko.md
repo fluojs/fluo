@@ -472,21 +472,7 @@ const declarations = generateI18nCatalogTypes([
 ]);
 ```
 
-Generated declaration text에는 fully qualified key union, namespace union, namespace-to-leaf-key map, opt-in typed facade type이 포함됩니다. 예를 들어 `admin/common.dashboard.title`은 fully qualified key로 사용할 수 있고, 같은 메시지는 `I18nCatalogNamespaceKey<"admin/common">`을 통해 namespace `admin/common`과 leaf key `dashboard.title` 조합으로 표현할 수 있습니다.
-
-```ts
-import type { I18nCatalogTypedService } from './generated-i18n-catalog.d.ts';
-
-const typedI18n: I18nCatalogTypedService = {
-  translate: i18n.translate.bind(i18n),
-  translateInNamespace: (namespace, key, options) => i18n.translate(key, { ...options, namespace }),
-};
-
-typedI18n.translate('admin/common.dashboard.title', { locale: 'en' });
-typedI18n.translateInNamespace('admin/common', 'dashboard.title', { locale: 'en' });
-```
-
-명시적인 타입 주석은 bound `translate`를 generated catalog key로 좁힙니다. `satisfies`만 사용하면 객체의 호환성을 검사하지만 넓은 `key: string` signature는 유지됩니다.
+Generated declaration에는 fully qualified key union, namespace union, namespace-to-leaf-key map, opt-in typed facade type이 포함됩니다. 명시적인 facade 타입 주석은 bound `translate`를 좁히지만 `satisfies`만 사용하면 넓은 `key: string` signature를 유지합니다. Namespace 및 typed facade 예제는 [catalog type generation 상세 가이드](https://github.com/fluojs/fluo/blob/main/packages/i18n/docs/catalog-typegen.ko.md)를 참고하세요.
 
 이 helper declaration은 type-only이며 application-owned입니다. Runtime wrapper를 추가하지 않고, framework bridge를 import하지 않으며, 넓은 runtime `I18nService.translate(key: string, options)` signature도 바꾸지 않습니다.
 
