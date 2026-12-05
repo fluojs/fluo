@@ -141,6 +141,19 @@ only within that contract; they do not authorize changing its acceptance bar.
 
 ## Focused test discipline
 
+- Before launching focused commands, apply the
+  [shared artifact ordering procedure](../../execute-lane/references/operations.md#focused-checks-with-shared-outputs).
+  In the assigned real worktree, finish conflicting writers (including their
+  subprocesses) before starting readers of their output, and finish readers
+  before another conflicting writer starts. Resolve physical output paths and
+  transitive consumers, including lifecycle scripts and test-internal builds.
+  Independent outputs, shared readers and independent worktrees remain parallel.
+  Existing artifact leases protect only their actual participating operations;
+  do not assume that a direct package build or typecheck holds a closure lease.
+- Retain original command failures and separate diagnostic/comparison receipts
+  with actual start/close, output paths, runtime, environment, concurrent work
+  and complete streams. A successful ordered rerun does not establish historical
+  overlap or replace a failed receipt.
 - Tests must fail for the defect and assert observable machine behavior.
 - Unless time is the behavior, do not use sleeps, polling delays, or timing
   luck. Subscribe before triggering async work and await the exact signal with

@@ -723,6 +723,73 @@ base/engine and reconcile preflight through the normal post-merge process.
 Validate with `node tooling/governance/package-production-inputs.mjs` and
 `pnpm verify:platform-consistency-governance`, retaining actual receipts.
 
+### Focused checks with shared outputs
+
+Before changing an execution procedure, investigate the actual commands on the
+same head and real worktree. Record their cwd, physical output paths, execution
+intervals and outcomes; use observed overlap or a confirmed shared-output
+contract. Do not infer overlap from command names or a passing rerun.
+
+For each focused command, trace its complete write/read footprint through
+`prebuild`, `pretest`, cleanup, build closures, fixture builds and transitive
+declaration/runtime consumers. Resolve symlinks and package output paths to
+their physical locations, including outputs temporarily absent during cleanup.
+Order only commands whose footprints conflict at the same physical output:
+
+- Complete a build/clean/rebuild (including its actual emitting subprocesses)
+  before a dependent typecheck, lint or test starts. Check that the required
+  outputs exist; command launch or prebuild completion is not writer completion.
+- Finish consuming commands and their subprocesses before another writer
+  changes their shared output. Order competing writers to the same output too.
+- Keep independent output paths, reader/reader checks, separate worktree
+  artifacts and independent reviewer dispatch parallel. Distinct command
+  names or worktree names alone do not establish independence.
+
+For example, `pnpm --dir packages/prisma build` runs `prebuild` to clean
+`packages/prisma/dist`, then emits JS and declarations. `tsconfig.tools.json`
+maps `@fluojs/*` to `packages/*/dist/index.d.ts`, so run the tooling
+declaration typecheck after that writer closes. Package typechecks also consume
+transitive declarations: Terminus reads Redis status types, which extend
+Persistence types. Check the actual dependency footprint before overlapping a
+Drizzle/Terminus typecheck with any build that writes its inputs.
+Root `pretest` builds the React and CLI dependency closures before preparing
+React typegen; root `typecheck` also prepares typegen.
+`tooling/ci/prepare-react-typegen.mjs` invokes the real CLI in subprocesses.
+The preparation test consumes the repository CLI via fixture links and copies
+its `dist` into a fresh consumer archive. Do not overlap these consumers with
+writers of the CLI or its consumed dependency outputs. Account for generated
+typegen outputs as well as package declarations.
+
+`clean-dist.mjs` holds a writer lease during deletion, not through the subsequent
+direct package build. `runWorkspaceBuildClosure` reserves and activates leases
+for its own build order and downgrades emitted artifacts; its snapshot/consume
+operations and `withWorkspaceArtifactSnapshot` protect their participating
+readers. A plain `pnpm --dir ... build`, `tsc`, or CLI typegen invocation does not
+thereby acquire a full closure/snapshot lease. The workspace build-closure
+regressions exercise contention in isolated fixture outputs, independent
+artifacts/worktrees and shared readers. Preserve that coverage and the existing
+lease semantics; do not introduce a global lock, new orchestrator, changed CI
+topology or additional authority.
+
+For #4507, retain #4174's initial declaration typecheck failure, Prisma build
+restoration and same-head passing typecheck, separately from #4184's initial
+package typecheck failure and serial success at the same observed head.
+These are historical failures and recoveries, not proof of writer overlap or
+its causation. Unless supported by actual evidence, retain that attribution as
+a hypothesis/inconclusive. Keep the original receipts and the current-head
+comparison and verification receipts separately, with command/PATH, real cwd,
+physical outputs, head, runtime, environment, concurrent work conditions,
+actual start/end and duration, exit/signal and complete stdout/stderr.
+An intentional overlap diagnostic is not a final passing receipt.
+
+This ordering applies to focused work, not to reducing the original concurrent
+Node suite below. Preserve its file set, assertions, timeouts, retries and
+default inter-file concurrency. Shared-resource changes to focused execution
+procedure are applicable to that gate; the lead runs the original suite after
+focused checks for each implementation, fix-back and conflict-resolution head.
+Use the existing exact-head evidence and required checks; no new schema or
+permission is needed.
+
 ### CI Node concurrency before review
 
 Preflight records applicability and cost in acceptance and validation after
