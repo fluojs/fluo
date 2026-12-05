@@ -62,10 +62,20 @@ must retain its exact digest in output and cannot change the contract, choose
 fewer review axes, or substitute a new preflight. Report scope conflicts to the
 lane instead of silently widening or narrowing the task.
 
-Before assigning a projected assertion fix-back, the lead confirms the regression's supported
-runner, complete projected test/necessary-fixture patch, test-body assertion
-identity and first source file/positive line, and availability of real GREEN
-on the corrected head with the identical command/argv. Supported capture
+At first regression observation, and at latest before assigning a projected
+assertion fix-back, the lead confirms historical RED recoverability and
+preserves the original observation and replay inputs under the
+[workflow input preparation rules](../execute-lane/references/operations.md#workflow-input-preparation).
+The lead checks the prior HEAD/tree, blocker provenance, complete projected
+test/necessary-fixture patch, named assertion and first source file/positive
+line, supported runner, exact command/argv, actual exit/signal and full streams
+in durable evidence storage outside cleanup targets. Missing required evidence
+within existing authority blocks assignment as `input-preparation`,
+`fix_back_eligible:false`. This is preparation for later capture, not
+certification of an as-yet nonexistent corrected head or GREEN. After the
+actual implementer Result, the lead matches the complete preserved projection
+to the committed test/fixture delta and obtains the canonical paired proof.
+Supported capture
 runners are the existing Node TAP runner and the canonical packages Vitest
 runner documented in `../review-head/SKILL.md`. Setup, hook, import or runtime
 failure is not assertion RED. A regression outside those boundaries returns

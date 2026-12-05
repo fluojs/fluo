@@ -167,10 +167,22 @@ is the argv joined by spaces, using `node` or the absolute executable for its
 first token and single-quoting tokens outside `[\w./=:-]+` (embedded single
 quotes use shell `'\''` escaping). Retain this exact string and argv for GREEN.
 
-Before assigning fix-back, confirm that runner, the complete projected
-test/fixture patch, body assertion identity/first source location, and real
-same-command GREEN can be captured. Do not rewrite an unsupported regression
-in a different runner to manufacture RED.
+Before assigning projected assertion fix-back, the lead follows the
+[historical evidence preservation procedure](../execute-lane/references/operations.md#workflow-input-preparation):
+verify recoverability of the observed prior HEAD/tree, original blocker/source,
+complete projection, supported runner, named selection, command/argv,
+assertion location, exit/signal and full streams outside cleanup targets.
+Missing evidence is non-fixable input preparation, not authorization to
+start remediation. This preparatory check does not attest future GREEN.
+After correction, bind the preserved complete projection to the actual
+implementer Result's previous/current heads and committed test/fixture delta.
+Use the existing canonical captures and admission below, preserving original
+and subsequent observations separately. A new run cannot replace missing
+historical evidence, and a projection PASS, diagnostic mutation, different
+head, setup/hook/import/runtime failure or clipped output is not historical
+assertion RED. Do not rewrite an unsupported regression in a different runner
+to manufacture RED. Existing reporter, private completion and retained
+corrected-checkout evidence requirements remain mandatory.
 
 For Vitest GREEN, run `workflow-preparation.mjs fix-back-green <input.json>`.
 Use the same input keys as `fix-back-red`, with `stage:"fix-back-green"`,
