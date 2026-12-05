@@ -234,7 +234,7 @@ try {
 }
 ```
 
-**TTL:** 모든 update TTL은 초 단위입니다. Live entry에서 `ttlSeconds`를 생략하면 persistence를 포함한 절대 만료를 보존하며 sliding window를 다시 시작하지 않습니다. 생성 시 생략하면 module 기본값을 사용합니다. 명시적 양수 TTL은 `ceil(seconds * 1000)`으로 올림하고 최소 1밀리초, 절대 만료 timestamp는 `Number.MAX_SAFE_INTEGER`로 제한합니다. `0`은 persistent이며 `{ action: 'delete' }`는 삭제입니다. 음수 또는 유한하지 않은 TTL은 `RangeError`로 reject됩니다. Retry 결정의 순수성과 결정성을 유지하고 고정 만료를 연장하지 않도록 update TTL은 의도적으로 `ttlJitter`를 적용하지 않습니다. 기존 `set` / `remember` 쓰기의 invalid-TTL no-op은 그대로입니다.
+**TTL:** 모든 update TTL은 초 단위입니다. `ttlSeconds`를 생략하면 live entry의 절대 만료(persistence 포함)를 보존하며, 생성 시에는 module 기본값을 사용합니다. `0`은 persistent이며 `{ action: 'delete' }`는 삭제입니다. 음수 또는 유한하지 않은 TTL은 `RangeError`로 reject됩니다. Update TTL은 `ttlJitter`를 적용하지 않으며 기존 `set` / `remember` 쓰기의 invalid-TTL no-op은 그대로입니다. TTL 올림, retry 및 native Redis 근거는 [원자 갱신 상세 가이드](https://github.com/fluojs/fluo/blob/main/packages/cache-manager/docs/atomic-updates.ko.md)를 참고하세요.
 
 **실패:** `@fluojs/cache-manager`에서 `CacheUpdateError`와 `isCacheUpdateError`를 import하고 predicate를 통과한 뒤 `error.code`로 구분하세요. 이 함수는 호환되는 중복 사본의 버전이 있는 cache 소유자 규약을 검증하고 일반 유사 객체를 거부합니다. `unsupported`는 capability 부재, `invalidated`는 삭제/reset/만료에 의한 snapshot 무효화, `closed`는 service 종료, `cancelled`는 호출자 abort, `conflict`는 시도 한도 소진입니다. 잘못된 시도 한도도 `RangeError`로 reject됩니다. Reducer, store, 직렬화 실패는 그대로 전파되며 conflict로 재시도하거나 `CacheUpdateError`로 감싸지 않습니다.
 
@@ -256,7 +256,7 @@ ioredis `Redis` 인스턴스는 `RedisCompatibleClient`와 선택적 `RedisAtomi
 
 `PXAT`를 위해 Redis **6.2 이상**, standalone/single-primary 트랜잭션, 비어 있지 않은 앱 전용 prefix를 사용하세요. 빈 prefix는 `RangeError`, `duplicate` 없는 client는 `unsupported`로 reject됩니다. Redis Cluster 지원은 주장하지 않습니다. Namespace prefix 전체가 같은 hash tag를 사용하지 않으면 data, epoch, marker key가 cross-slot이 되며, 이 조건만 충족해도 Cluster 지원을 보장하는 것은 아닙니다.
 
-무효화 identity 보장을 받으려면 namespace의 모든 참여자가 opt-in해야 합니다. WATCH는 data key, namespace epoch, key별 무효화 identity를 관찰합니다. 일반 동시 update/쓰기는 새 순수 reducer로 재시도할 수 있지만 삭제, reset, 만료는 오래된 작업을 재시도하지 않고 무효화합니다. `del`과 `{ action: 'delete' }` update는 key가 없어도 트랜잭션 안에서 새 UUID generation을 SET하고 data를 DEL하여 delete/recreate 경합을 감지합니다. Reset은 namespace epoch를 교체하고 key별 marker를 포함한 다른 namespace key를 SCAN하되 epoch는 남깁니다.
+무효화 identity 보장을 받으려면 namespace의 모든 참여자가 opt-in해야 합니다. WATCH는 data key, namespace epoch, key별 무효화 identity를 관찰합니다. 일반 경합 쓰기는 새 순수 reducer로 재시도할 수 있지만 삭제, reset, 만료는 오래된 작업을 무효화합니다. 삭제는 key가 없어도 새 generation을 기록하며 reset은 epoch를 교체하고 다른 namespace key를 scan하면서 epoch는 남깁니다.
 
 예약된 논리 key는 정확히 `'\0atomic-update-epoch'`와 `'\0atomic-update-key:'`로 시작하는 모든 key입니다. `\0`는 NUL 문자이며 이 key들은 앱 데이터가 아닙니다. Reset 후 persistent epoch key 하나, reset 전까지 서로 다른 삭제 key마다 persistent marker 하나의 비용을 고려하세요. 외부에서 metadata를 수정하거나 eviction하지 마세요. Failover durability는 보장하지 않습니다. SCAN 기반 reset은 분산 전역 snapshot이 아니므로 원격 reset 시작 후 수용된 update를 전역으로 차단하지 않습니다.
 

@@ -220,14 +220,7 @@ CQRS handlers, event handlers, and sagas are discovered only on singleton provid
 
 Every CQRS snapshot has `readiness`, `health`, `ownership`, and `details`. `ownership` always reports `externallyManaged: false` and `ownsResources: false`: CQRS observes its own in-process lifecycle and does not claim a caller-owned external resource.
 
-| `details` field | Meaning |
-| --- | --- |
-| `dependencies` | Always `['event-bus.default']`, identifying the delegated event-bus dependency. |
-| `commandHandlersDiscovered`, `queryHandlersDiscovered`, `eventHandlersDiscovered`, `sagasDiscovered` | The currently discovered singleton handler or saga counts. After shutdown, live-bus counts are `0`. |
-| `commandLifecycleState`, `queryLifecycleState`, `lifecycleState`, `sagaLifecycleState` | The command, query, event-pipeline, and saga runtime states. When command/query adapter inputs are omitted, their states fall back to `lifecycleState`. |
-| `inFlightSagaExecutions` | Saga executions currently owned by the runtime. |
-| `shutdownDrainTimeoutMs` | The configured bounded shutdown-drain window. |
-| `shutdownDrainTimeouts`, `sagaShutdownDrainTimeouts` | Recorded bounded drain timeouts for the event pipeline and saga runtime. |
+`details` reports delegated `dependencies` (`['event-bus.default']`), discovery counts (`commandHandlersDiscovered`, `queryHandlersDiscovered`, `eventHandlersDiscovered`, `sagasDiscovered`; zero after shutdown), lifecycle states (`commandLifecycleState`, `queryLifecycleState`, `lifecycleState`, `sagaLifecycleState`), active `inFlightSagaExecutions`, and bounded drain diagnostics (`shutdownDrainTimeoutMs`, `shutdownDrainTimeouts`, `sagaShutdownDrainTimeouts`). Omitted command/query adapter states fall back to `lifecycleState`. See the existing [Status Snapshot Contract](https://github.com/fluojs/fluo/blob/main/docs/architecture/cqrs.md#status-snapshot-contract) for field-by-field detail.
 
 The lifecycle states are `created`, `discovering`, `ready`, `stopping`, `stopped`, and `failed`. Readiness evaluates event and saga state in this order: both `ready` reports `ready`; otherwise any `discovering` reports `degraded`; otherwise any `stopping` reports `not-ready`; otherwise any `stopped` or `failed` reports `not-ready`; every remaining combination, including `created`, reports `not-ready`. Health evaluates in this order: any nonzero drain-timeout counter reports `degraded`; otherwise any `stopped` or `failed` reports `unhealthy`; otherwise any `discovering` or `stopping` reports `degraded`; every remaining combination reports `healthy`. Command and query lifecycle fields remain diagnostic only and do not alter these event/saga readiness or health rules.
 

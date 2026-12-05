@@ -820,26 +820,13 @@ return createReactServerEntry(<App assetMap={assets.manifest.assetMap} />, {
 filesystem, run Vite, create client bundles, or add a root dependency on Vite. The parsed manifest
 schema is compatible with Vite's client manifest shape:
 
-| Field | Required | Meaning |
-| --- | --- | --- |
-| `file` | yes | JavaScript output file for a chunk. Selected server/client entries must resolve to `.js`, `.mjs`, or `.cjs`. |
-| `src` / `name` | no | Secondary lookup keys for the explicit `entries.server` and `entries.client` selectors. |
-| `isEntry` / `isDynamicEntry` | no | Vite entry markers retained for diagnostics and future compatibility. |
-| `imports` | no | Static imported chunk ids. Imported chunks are ordered before the client entry. |
-| `css` | no | Stylesheet files emitted for a chunk. The returned `manifest.css` keeps dependency order and removes duplicates. |
-| `assets` | no | Static asset files copied into the returned `assetMap`. |
-
-The successful result contains:
-
-- `manifest.hydrationOptions` — `assetMap`, `bootstrapModules`, `bootstrapScripts`, trusted
-  `bootstrapScriptContent`, `identifierPrefix`, and `nonce` shaped for `createReactServerEntry(...)`.
-- `manifest.css` — stylesheet URLs for the application-rendered document head before hydration
-  scripts.
-- `manifest.js.modules` and `manifest.js.scripts` — module scripts derived from the Vite client
-  import graph and caller-provided classic scripts.
-- `manifest.assetMap` — a defensive snapshot of manifest keys, source names, emitted files, CSS, and
-  static assets mapped to public URLs.
-- `manifest.serverEntry` and `manifest.clientEntry` — resolved React server/client entries.
+The manifest requires chunk `file` values and supports optional `src`, `name`, `isEntry`,
+`isDynamicEntry`, `imports`, `css`, and `assets`. Selected entries resolve to `.js`, `.mjs`, or
+`.cjs`. On `ok: true`, the result contains `manifest.hydrationOptions`, dependency-ordered
+`manifest.css`, `manifest.js.modules`, `manifest.js.scripts`, defensive `manifest.assetMap`,
+and resolved `manifest.serverEntry` and `manifest.clientEntry`. Imported chunks precede the
+client entry; CSS is deduplicated. See the [Vite asset manifest detail guide](https://github.com/fluojs/fluo/blob/main/packages/react/docs/vite-asset-manifest.md)
+for schema and output fields.
 
 Expected manifest failures return diagnostics instead of throwing. Stable diagnostic codes are:
 

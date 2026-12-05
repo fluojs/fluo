@@ -556,23 +556,15 @@ process에서 generation하며, 반환된 namespace가 TypeScript, `.js`, `.mjs`
 generation, filesystem 및 그 밖의 command failure는 exit code `1`을 사용합니다. Programmatic caller는
 root package가 export하는 `TYPEGEN_EXIT_CODES`를 사용할 수 있습니다.
 
-`--watch`는 bounded development integration입니다. CLI는 startup generation 전에 application module
-directory의 recursive watcher를 설치합니다. 해당 generation과 그 실행 중 관찰된 change를 한 번으로
-coalesce한 rerun이 모두 성공한 뒤에만 `WATCHING <directory>`를 출력합니다. Readiness 이후 filesystem
-burst는 100 ms 동안 coalesce되고 generation은 serialize되며 output과 그 temporary file event는
-무시됩니다. 각 generation은 authoritative bootstrap 전에 변경된 native `.js`와 `.mjs` dependency를
-포함한 현재 application module graph를 평가합니다. Regeneration failure는 `ERROR <output>: <message>`를
-출력하고 마지막 valid artifact를 보존한 채 다음 change를 기다립니다. Watcher failure는 cleanup 뒤 code
-`1`로 종료됩니다. generation 또는 generation이 소유한 artifact commit이 active인 동안 수신한 모든 source
-event는 해당 작업을 무효화하므로 coalesce된 후속 generation이 끝나기 전에는 그 output이 publish될 수
-없습니다. `SIGINT`와 `SIGTERM`은 watcher를 닫고 signal handler를 제거하며 active owned generation(child
-process 또는 caller-process bootstrap)을 cancel하고 owned artifact commit을 abort하여 둘 중 어느 것도
-publish하지 못하게 합니다. Caller-process cancellation은 asynchronous bootstrap과 application close가
-settle될 때까지 기다린 뒤 code `0`으로 watch를 종료하며, `SIGTERM` 뒤에도 종료하지 않는 child는 제한된
-grace period 뒤 force-kill됩니다.
-Compiler graph의 source/type-only dependency와 configuration input도 module directory 밖의
-입력을 포함해 watch/freshness에 참여합니다. 무관한 파일을 두 번째 route discovery로
-탐색하지 않습니다. Artifact version 2는 compiler option/version도 fingerprint합니다.
+`--watch`는 startup generation 전에 recursive watcher를 설치하고 초기 generation과 coalesce된 rerun이
+성공한 뒤 `WATCHING <directory>`를 출력합니다. Generation을 serialize하고 filesystem burst를 100 ms 동안
+coalesce하며 자체 output/temp-file event는 무시하고 source 변경 시 publish 전에 active 작업을 무효화합니다.
+Regeneration 실패는 `ERROR <output>: <message>`를 출력하고 마지막 valid artifact를 보존하며, watcher 실패는
+cleanup 뒤 `1`로 종료합니다. `SIGINT`와 `SIGTERM`은 watcher를 닫고 owned generation과 artifact commit을
+취소합니다. Caller-process 취소는 bootstrap과 application close가 settle된 뒤 `0`으로 종료합니다.
+현재 module, source/type-only dependency, compiler configuration input이 freshness에 참여하고 artifact version 2는
+compiler option/version을 fingerprint합니다. Watcher 순서, 취소 및 atomic publication 상세는
+[typegen 검증 상세 가이드](https://github.com/fluojs/fluo/blob/main/packages/cli/docs/typegen-verification.ko.md)를 참고하세요.
 
 생성된 `reactPageRoutes` object는 stable catalog `id`를 key로 사용합니다. Dynamic `href(...)`,
 `link(...)`, `push(...)`, `replace(...)` method는 모든 path param을 요구하고 각 값을 URI-encode하며

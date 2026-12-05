@@ -178,16 +178,7 @@ When `notification.dispatch.requested` publication rejects and delivery or queue
 
 ### Lifecycle built-in representations
 
-| Interface | Immutable fields |
-| --- | --- |
-| `NotificationSnapshotArrayBuffer` | `kind: 'ArrayBuffer'`, `byteLength`, `bytes` |
-| `NotificationSnapshotArrayBufferView` | `kind: 'ArrayBufferView'`, `byteOffset`, `byteLength`, `bytes`, `view` |
-| `NotificationSnapshotDate` | `kind: 'Date'`, `epochMilliseconds: number \| null` |
-| `NotificationSnapshotMap<TKey, TValue>` | `kind: 'Map'`, `entries` |
-| `NotificationSnapshotRegExp` | `kind: 'RegExp'`, `source`, `flags`, `lastIndex` |
-| `NotificationSnapshotSet<TValue>` | `kind: 'Set'`, `values` |
-| `NotificationSnapshotUrl` | `kind: 'URL'`, `href` |
-| `NotificationSnapshotUrlSearchParams` | `kind: 'URLSearchParams'`, `query` |
+Lifecycle observation uses immutable data representations rather than native mutable built-ins. `NotificationSnapshotArrayBuffer`, `NotificationSnapshotArrayBufferView`, `NotificationSnapshotDate`, `NotificationSnapshotMap<TKey, TValue>`, `NotificationSnapshotRegExp`, `NotificationSnapshotSet<TValue>`, `NotificationSnapshotUrl`, and `NotificationSnapshotUrlSearchParams` describe those values. See the [lifecycle snapshot detail guide](https://github.com/fluojs/fluo/blob/main/packages/notifications/docs/lifecycle-snapshots.md) for each representation's fields and the distinction from provider delivery snapshots.
 
 ### Intentional limitations
 
