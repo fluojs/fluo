@@ -22,13 +22,15 @@ import { isConsumerVisibleFile } from './lane-v4-cli.mjs';
 
 const script = new URL('./lane-v4-cli.mjs', import.meta.url).pathname;
 
-for (const postObservationFailure of [false, true]) test(postObservationFailure
+for (const resume of [false, true]) for (const postObservationFailure of [false, true]) test(resume
+  ? `implementation recovery CLI: unchanged no-Result resume${postObservationFailure ? ' after observation failure' : ''}`
+  : postObservationFailure
   ? 'implementation recovery CLI: retry original and follow-up native returns after post-observation failure'
   : 'implementation recovery CLI: native fixture observations and canonical correction gate review until record', (t) => {
   const f = fixture(t, true);
   const oldCommand = `${process.execPath} -e 'require("node:assert/strict").equal("item2".match(/^[a-z]+$/)?.[0],"item2")'`;
   const command = oldCommand.replace('[a-z]', '[a-z0-9]');
-  const requirements = [{ validation: 'classification', kind: 'local', command: oldCommand,
+  const requirements = [{ validation: 'classification', kind: 'local', command: resume ? command : oldCommand,
     prerequisites: { tools: [], artifacts: [] } }];
   const original = f.preflight({ validation: ['classification'], validation_requirements: requirements });
   const current = createPreflight({ ...original, validation_requirements: [{ ...requirements[0], command }] });
@@ -92,25 +94,37 @@ for (const postObservationFailure of [false, true]) test(postObservationFailure
   assert.equal(JSON.parse(recovery('bind', ['--task-id', 'st_f00'], false).stderr).kind, 'input-preparation');
   const finishOriginal = task('st_a', opened.marker);
   recovery('bind', ['--task-id', 'st_a']);
-  f.commit('docs/guide.md', 'implemented\n');
-  const head = f.git(f.worktree, 'rev-parse', 'HEAD');
-  finishOriginal('No Result: command failed');
+  if (!resume) f.commit('docs/guide.md', 'implemented\n');
+  finishOriginal(resume ? null : 'No Result: command failed');
   const incomplete = postObservationFailure
     ? returnAfterObservationFailure('return.json') : recovery('return', [], false);
   assert.equal(incomplete.status, 2);
   assert.equal(JSON.parse(incomplete.stderr).kind, 'incomplete-run');
   assert.equal(f.plan().decision.reason, 'implementation-recovery-pending');
-  f.cli('set-fact', [...f.common, '--kind', 'preflight', '--value', JSON.stringify(current)], false);
-  recovery('failure', ['--validation', 'classification']);
-  f.cli('record', [...f.common, '--phase', 'preflight', '--result-json',
-    JSON.stringify({ ok: true, agent: 'fluo-issue-preflight' })]);
-  f.cli('set-fact', [...f.common, '--kind', 'preflight', '--value', JSON.stringify(current),
-    '--recovery-reason', 'Correct the character class, retaining the exact equality assertion']);
+  if (!resume) {
+    f.cli('set-fact', [...f.common, '--kind', 'preflight', '--value', JSON.stringify(current)], false);
+    recovery('failure', ['--validation', 'classification']);
+    f.cli('record', [...f.common, '--phase', 'preflight', '--result-json',
+      JSON.stringify({ ok: true, agent: 'fluo-issue-preflight' })]);
+    f.cli('set-fact', [...f.common, '--kind', 'preflight', '--value', JSON.stringify(current),
+      '--recovery-reason', 'Correct the character class, retaining the exact equality assertion']);
+  } else {
+    assert.deepEqual(JSON.parse(incomplete.stderr).reasons, ['missing-result', 'unchanged-head']);
+    recovery('failure', ['--validation', 'classification'], false);
+  }
   const prepared = JSON.parse(recovery('prepare').stdout);
+  if (resume) {
+    assert.deepEqual(prepared.input, input);
+    assert.deepEqual(prepared.contract, original);
+    recovery('prepare', [], false);
+    recovery('bind', ['--task-id', 'st_a'], false);
+  }
   const finishFollowup = task('st_b', prepared.marker);
   recovery('bind', ['--task-id', 'st_b']);
+  if (resume) f.commit('docs/guide.md', 'implemented\n');
+  const head = f.git(f.worktree, 'rev-parse', 'HEAD');
   const result = { version: 1, result: 'completed', mode: 'implement', lane_id: 'fixture', issue_number: 42,
-    branch: input.branch, worktree: input.worktree, pr: null, preflight_sha256: current.sha256,
+    branch: input.branch, worktree: input.worktree, pr: null, preflight_sha256: resume ? original.sha256 : current.sha256,
     previous_head_sha: start, head_sha: head, commit_sha: head, changed_files: ['docs/guide.md'],
     verification: [{ command, status: 'passed' }], fix_back_result: 'not-applicable',
     addressed_blockers: [], remaining_blockers: [] };

@@ -758,6 +758,51 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
       'recovery: stale accepted contract');
     const dispatchRef = state.followup ?? state.original;
     const marker = `Fluo recovery dispatch: ${state.id}:${dispatchRef.sha256}:${JSON.stringify(store.json(dispatchRef))}`;
+    const resumed = state.followup && store.json(state.followup).relationship === 'unchanged-head-resume';
+    const contractPath = store.path(resumed ? 'original-contract.json' : 'current-contract.json');
+    const authenticateResume = () => {
+      const admission = store.json(state.incomplete);
+      const dispatch = store.json(state.dispatch);
+      const returned = store.json(state.returned);
+      const input = original.input;
+      requireInput(!corrected && returned.result === null
+        && recoveryResult(returned.observed.task.final_response) === null
+        && isDeepStrictEqual(dispatch.identity, returned.observed.identity)
+        && ['completed', 'error', 'interrupted', 'cancelled'].includes(returned.observed.task.status)
+        && admission.kind === 'incomplete-run' && admission.status === 'incomplete'
+        && admission.result.present === false && admission.result.valid === false
+        && isDeepStrictEqual(admission.reasons, ['missing-result', 'unchanged-head'])
+        && admission.current_head_sha === input.starting_head_sha
+        && admission.starting_head_sha === input.starting_head_sha
+        && admission.branch === input.branch && admission.worktree === resolve(root, input.worktree)
+        && admission.lane_id === input.lane_id && admission.issue_number === input.issue_number
+        && admission.mode === input.mode && admission.preflight_sha256 === input.preflight_sha256
+        && isDeepStrictEqual(admission.changes, { staged: [], unstaged: [], untracked: [] })
+        && isDeepStrictEqual(admission.processes, []),
+      'recovery: original assignment was not a settled unchanged no-Result run');
+      requireInput(isDeepStrictEqual(JSON.parse(readFileSync(store.path('original-contract.json'), 'utf8')), accepted),
+        'recovery: altered original contract');
+      if (resumed) {
+        const followup = store.json(state.followup);
+        requireInput(isDeepStrictEqual(followup.input, input)
+          && isDeepStrictEqual(followup.original, state.original)
+          && isDeepStrictEqual(followup.dispatch, state.dispatch)
+          && isDeepStrictEqual(followup.returned, state.returned)
+          && isDeepStrictEqual(followup.admission, state.incomplete),
+        'recovery: changed resume provenance');
+      }
+    };
+    const prepareResume = () => {
+      authenticateResume();
+      const wrapper = { version: 1, stage: 'implement', root,
+        accepted_contract_path: store.path('original-contract.json'), contract: accepted, input: original.input };
+      const prepared = prepareImplement(wrapper);
+      const observed = prepareImplementResult({ ...wrapper, stage: 'implement-result', result: null });
+      requireInput(isDeepStrictEqual(observed, store.json(state.incomplete)),
+        'recovery: unchanged assignment observation mismatch');
+      return prepared;
+    };
+    if (resumed) authenticateResume();
     const candidate = () => recoveryCandidate(root, original, accepted, state.candidate);
     const next = (patch, output) => ({ state: { ...state, ...patch }, output });
     const observationKey = (followup) => followup ? 'followupAdmissionObservations' : 'admissionObservations';
@@ -778,9 +823,15 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
     }
     if (action === 'bind') {
       requireInput(['open', 'prepared'].includes(state.stage), 'recovery: unexpected dispatch');
+      if (resumed) prepareResume();
       const observed = observeTask(root, argument, marker, null);
       requireInput(!state.dispatch || observed.identity.id !== store.json(state.dispatch).identity.id,
         'recovery: original task reused');
+      if (resumed) {
+        const first = store.json(state.dispatch).identity;
+        requireInput(observed.identity.child !== first.child && observed.identity.parent === first.parent,
+          'recovery: reused child or changed lineage');
+      }
       const ref = store.put(state.followup ? 'followup-dispatch.json' : 'dispatch.json', observed);
       return next(state.followup ? { followupDispatch: ref, stage: 'followup-bound' } : { dispatch: ref, stage: 'bound' },
         { status: 'captured', kind: 'recovery-dispatch' });
@@ -823,7 +874,7 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
       const { observed, result } = returned;
       const assignment = followup ? store.json(state.followup).input : original.input;
       const wrapper = { version: 1, stage: 'implement-result', root,
-        accepted_contract_path: store.path(followup ? 'current-contract.json' : 'original-contract.json'),
+        accepted_contract_path: followup ? contractPath : store.path('original-contract.json'),
         contract: accepted, input: assignment, result };
       if (!reobserve && !pending && !captured) {
         returnObservation?.capture(next(followup
@@ -831,11 +882,12 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
           : { returned: ref, stage: 'return-captured' }).state);
       }
       let admission;
+      let pinnedCandidate;
       try {
         admission = prepareImplementResult(wrapper);
         if (followup && admission.status === 'accepted') {
           requireInput(observed.task.status === 'completed', 'recovery: follow-up task did not complete');
-          candidate();
+          pinnedCandidate = candidate();
         }
         returnObservation?.observe(state.binding);
       } catch (error) {
@@ -865,7 +917,7 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
       if (admission.status === 'incomplete') {
         return next({ ...patch, stage: 'followup-incomplete' }, admission);
       }
-      return next({ ...patch, stage: 'returned' },
+      return next({ ...patch, ...(resumed ? { candidate: pinnedCandidate } : {}), stage: 'returned' },
         { status: 'captured', kind: 'recovery-return' });
     }
     const originalAdmission = state.incomplete && store.json(state.incomplete);
@@ -875,6 +927,14 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
     requireInput(isDeepStrictEqual(recoveryResult(originalReturn.observed.task.final_response), originalReturn.result)
       && isDeepStrictEqual(store.json(state.dispatch).identity, originalReturn.observed.identity),
     'recovery: original return binding changed');
+    if (action === 'prepare' && state.stage === 'incomplete' && !corrected) {
+      const prepared = prepareResume();
+      const followup = store.put('followup.json', { relationship: 'unchanged-head-resume',
+        original: state.original, dispatch: state.dispatch, returned: state.returned,
+        admission: state.incomplete, input: original.input });
+      return next({ followup, stage: 'prepared' }, { ...prepared,
+        marker: `Fluo recovery dispatch: ${state.id}:${followup.sha256}:${JSON.stringify(store.json(followup))}` });
+    }
     if (action === 'failure') {
       requireInput(state.stage === 'incomplete', 'recovery: failure capture out of order');
       const observed = candidate();
@@ -899,23 +959,26 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
       store.put('current-contract.json', argument.contract);
       return next({ correction, stage: 'corrected' }, { status: 'captured', kind: 'recovery-correction' });
     }
-    requireInput(corrected && isDeepStrictEqual(corrected.previous, original.contract)
-      && isDeepStrictEqual(JSON.parse(readFileSync(store.path('current-contract.json'), 'utf8')), accepted),
-    'recovery: missing or altered canonical correction');
-    const failure = recoveryReceipt(store, state.failure, original.contract, candidate(),
-      original.contract.validation_requirements.find((item) => item.validation === state.failedValidation));
-    validateRecoveryCorrection(original.contract, accepted, [failure], corrected.reason);
-    if (action === 'prepare') {
-      requireInput(state.stage === 'corrected', 'recovery: preparation out of order');
-      const observed = candidate();
-      const input = { ...original.input, preflight_sha256: accepted.sha256 };
-      assertIssueImplementInput(input);
-      const followup = store.put('followup.json', { original: state.original, input, candidate: observed });
-      return next({ followup, stage: 'prepared' }, { status: 'prepared', kind: 'recovery-input',
-        dispatch: registeredDispatch(root, dispatchFor(input.mode)), input, contract: accepted,
-        candidate: observed, marker: `Fluo recovery dispatch: ${state.id}:${followup.sha256}:${JSON.stringify(store.json(followup))}` });
+    if (!resumed) {
+      requireInput(corrected && isDeepStrictEqual(corrected.previous, original.contract)
+        && isDeepStrictEqual(JSON.parse(readFileSync(store.path('current-contract.json'), 'utf8')), accepted),
+      'recovery: missing or altered canonical correction');
+      const failure = recoveryReceipt(store, state.failure, original.contract, candidate(),
+        original.contract.validation_requirements.find((item) => item.validation === state.failedValidation));
+      validateRecoveryCorrection(original.contract, accepted, [failure], corrected.reason);
+      if (action === 'prepare') {
+        requireInput(state.stage === 'corrected', 'recovery: preparation out of order');
+        const observed = candidate();
+        const input = { ...original.input, preflight_sha256: accepted.sha256 };
+        assertIssueImplementInput(input);
+        const followup = store.put('followup.json', { original: state.original, input, candidate: observed });
+        return next({ followup, stage: 'prepared' }, { status: 'prepared', kind: 'recovery-input',
+          dispatch: registeredDispatch(root, dispatchFor(input.mode)), input, contract: accepted,
+          candidate: observed, marker: `Fluo recovery dispatch: ${state.id}:${followup.sha256}:${JSON.stringify(store.json(followup))}` });
+      }
     }
-    requireInput(state.followup && state.followupDispatch && state.followupReturn && state.followupAdmission,
+    requireInput(state.followup && state.followupDispatch && state.followupReturn && state.followupAdmission
+      && state.candidate,
       'recovery: no observed follow-up return');
     const followup = store.json(state.followup);
     const dispatch = store.json(state.followupDispatch);
@@ -927,7 +990,7 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
       && isDeepStrictEqual(followup.original, state.original), 'recovery: follow-up provenance mismatch');
     const observed = candidate();
     const admission = () => prepareImplementResult({ version: 1, stage: 'implement-result', root,
-      accepted_contract_path: store.path('current-contract.json'), contract: accepted,
+      accepted_contract_path: contractPath, contract: accepted,
       input: followup.input, result: returned.result });
     requireInput(admission().status === 'accepted', 'recovery: follow-up Result incomplete');
     const requirements = accepted.validation_requirements.filter((item) => item.kind === 'local');

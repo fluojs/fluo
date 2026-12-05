@@ -645,6 +645,22 @@ external service, Git mutation or direct ledger edit is needed.
    (exit 1). After restoring observation access, repeat `recovery --action
    return` to authenticate the retained bytes and perform fresh admission.
    This also applies to the follow-up return; no new child return is inferred.
+   For an initial admission with exactly `missing-result` and `unchanged-head`,
+   no Result, no changes and no processes, the lead may explicitly call
+   `recovery --action prepare` without a correction. The CLI authenticates
+   the original dispatch, return and admission references and freshly observes
+   the unchanged assigned checkout and prerequisites. The prepared
+   `implement-input` retains the original Input and contract and includes a
+   distinct native marker. It does not run or retry anything. Dispatch the
+   registered implementer normally at the strict starting HEAD; bind its new
+   live task and child identity before it returns. The child must implement,
+   run focused checks, commit a nonempty scoped diff and return a new Result.
+   The original incomplete admission remains immutable. After the follow-up
+   return, a settled accepted Result pins the new candidate for steps 6–7.
+   Any other initial incomplete reasons are ineligible for this resume;
+   a follow-up missing/invalid Result or other incomplete admission cannot
+   be resumed again. Only process-only readmission of a valid Result and
+   authenticated pending-return observation recovery remain available.
 3. For a clean, committed, settled candidate with no valid original Result,
    retain the original failure and raw return. Independently reproduce the
    defective old validation through `recovery --action failure --validation

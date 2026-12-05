@@ -258,6 +258,12 @@ inventing partial-success fields. There is no failure-result variant in this
 module and no stage-owned retry loop; the lane records failure and decides
 retry or escalation.
 
+For an eligible settled, clean initial no-Result/unchanged-head assignment,
+the lead explicitly prepares a new ordinary `implement-input` with unchanged
+Input and contract and a distinct native marker. The follow-up child uses
+strict starting-HEAD identity and produces a new nonempty scoped commit and
+Result. The first incomplete admission is retained, never replaced.
+
 For the distinct prospective command-correction relationship, the lead uses
 the [implementation contract recovery](../../execute-lane/references/operations.md#implementation-contract-recovery)
 commands instead of rewriting a version 1 assignment or Result. The

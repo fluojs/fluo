@@ -2317,6 +2317,83 @@ test('implementation recovery: native return survives unavailable process observ
   assert.deepEqual(step('record', result).result, result);
 });
 
+test('implementation recovery: clean unchanged no-Result assignment can resume', async (t) => {
+  const value = completion(t);
+  const { result: _result, ...assignment } = { ...value.wrapper, stage: 'implement' };
+  const command = `${process.execPath} -e 'require("node:assert/strict").match(require("node:fs").readFileSync("source.mjs","utf8"),/value = 3/)'`;
+  assignment.contract = createPreflight({ ...assignment.contract,
+    base_sha: assignment.input.starting_head_sha,
+    validation: ['source'], validation_requirements: [{ validation: 'source', kind: 'local', command,
+      prerequisites: { tools: [], artifacts: [] } }] });
+  assignment.input.preflight_sha256 = assignment.contract.sha256;
+  writeFileSync(assignment.accepted_contract_path, JSON.stringify(assignment.contract));
+  let state;
+  let terminal = null;
+  const observeTask = (_root, id, _marker, previous) => {
+    const identity = { id, parent: 'fixture-lead', child: `${id}-child`, epoch: 0 };
+    if (previous) assert.deepEqual(previous, identity);
+    return { identity, task: { status: previous ? 'completed' : 'running', final_response: terminal } };
+  };
+  const step = (action, argument) => {
+    const outcome = preparation.recoveryStep(value.root, assignment.contract, state, action, argument, observeTask);
+    state = outcome.state;
+    return outcome.output;
+  };
+  const opened = step('open', assignment);
+  step('bind', 'st_a');
+  const incomplete = step('return');
+  assert.deepEqual(incomplete.reasons, ['missing-result', 'unchanged-head']);
+  const dir = join(value.root, '.omo/implementation-recovery', state.id);
+  const originals = ['original.json', 'dispatch.json', 'return.json', 'incomplete.json']
+    .map((path) => [path, readFileSync(join(dir, path))]);
+  const reject = (action, argument) => assert.throws(() => step(action, argument),
+    (error) => error.kind === 'input-preparation' && error.fix_back_eligible === false);
+  for (const [path, bytes] of originals) {
+    writeFileSync(join(dir, path), '{}');
+    reject('prepare');
+    writeFileSync(join(dir, path), bytes);
+  }
+  writeFileSync(join(value.worktree, 'untracked.txt'), 'untracked');
+  reject('prepare');
+  rmSync(join(value.worktree, 'untracked.txt'));
+  writeFileSync(join(value.worktree, 'source.mjs'), 'dirty');
+  reject('prepare');
+  git(value.worktree, 'add', 'source.mjs');
+  reject('prepare');
+  git(value.worktree, 'restore', '--staged', '--worktree', 'source.mjs');
+  git(value.worktree, 'checkout', '--detach', '-q');
+  reject('prepare');
+  git(value.worktree, 'checkout', '-q', assignment.input.branch);
+  const running = await runningCommand(t, value.worktree);
+  reject('prepare');
+  await running.stop();
+  const prepared = step('prepare');
+  assert.equal(prepared.status, 'prepared');
+  assert.deepEqual(prepared.input, assignment.input);
+  assert.deepEqual(prepared.contract, assignment.contract);
+  assert.notEqual(prepared.marker, opened.marker);
+  reject('prepare');
+  reject('bind', 'st_a');
+  step('bind', 'st_b');
+  reject('bind', 'st_b');
+  const result = value.commitChange();
+  result.verification = [{ command, status: 'passed' }];
+  terminal = JSON.stringify(result);
+  const returned = step('return');
+  assert.equal(returned.kind, 'recovery-return', returned.error);
+  reject('return');
+  reject('record', result);
+  reject('admit');
+  assert.equal(step('verify').receipts[0].status, 'passed');
+  reject('verify');
+  assert.deepEqual(step('admit').result, result);
+  assert.deepEqual(step('record', result).result, result);
+  assert.equal(state.stage, 'recorded');
+  for (const [path, bytes] of originals) {
+    assert.deepEqual(readFileSync(join(dir, path)), bytes);
+  }
+});
+
 test('implementation recovery: original valid Result can be readmitted after normal process settlement', async (t) => {
   const value = completion(t);
   const { result: _result, ...assignment } = { ...value.wrapper, stage: 'implement' };

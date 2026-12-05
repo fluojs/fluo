@@ -191,6 +191,13 @@ means binding or observation could not be established; repair access/input first
 See workflow.md for the wrapper and process observation boundary. The exact
 version 1 Input/Identity/Result and authority objects remain unchanged.
 
+An explicit unchanged-head resume prepared through implementation contract
+recovery returns an ordinary `implement-input` with the unchanged Input and
+contract and a distinct native marker. Execute this as a new native dispatch
+with strict starting-HEAD identity, focused checks and a new scoped commit;
+do not reconstruct the first missing Result. The lead binds the live task,
+preserves both admissions and performs independent exact-head verification.
+
 The separate `kind:"recovery-input"` prepared through
 [execute-lane implementation contract recovery](../execute-lane/references/operations.md#implementation-contract-recovery)
 binds an existing committed candidate to an officially corrected preflight.
