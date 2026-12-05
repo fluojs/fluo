@@ -100,7 +100,11 @@ ancestor. For fix-back, take both heads from the actual implementer Result,
 not the fixed verification base. A fix-back requires one of the authenticated
 proof modes below: projected assertions, unchanged tooling Vitest assertions,
 missing-directory test-assumption correction, Biome lint-only, or Git-only
-release metadata. Ordinary implementation and
+release metadata. The explicitly accepted persisted-identity coverage-only
+criterion instead requires both the bounded coverage proof and independent
+projected admission assertion RED/GREEN, as described in
+[operations.md](../execute-lane/references/operations.md#approved-persisted-identity-coverage-proof).
+Ordinary implementation and
 conflict resolution need none. Missing or inconsistent evidence stops before
 dispatch as non-fixable `input-preparation`.
 
@@ -108,7 +112,9 @@ The lead applies the
 [test-only executable fix-back rules](../execute-lane/references/operations.md#test-only-executable-fix-back)
 before dispatch. A pass of the complete test/fixture projection on the actual
 previous head is not RED, even if a separate diagnostic mutation fails; retain
-those observations separately under `execute-lane`. The supported runner must
+those observations separately under `execute-lane`. The bounded, explicitly
+approved coverage-only proof does not reclassify either observation as RED
+and does not waive the separate admission RED/GREEN. The supported runner must
 show the genuine named test-body assertion failure on the projected previous
 head at the required source location, then a pass of the same selection on
 the corrected head with identical command and argv. Without that pair, stop

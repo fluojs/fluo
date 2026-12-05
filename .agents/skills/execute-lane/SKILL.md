@@ -180,6 +180,13 @@ correction during canonical preflight acceptance. Both require a new
 registered implementer return and independent
 lead execution of all current local validation requirements. It cannot
 retroactively authenticate a historical run or change ordinary preparation.
+
+For the explicitly accepted persisted-identity coverage-only criterion,
+use the [bounded coverage proof](references/operations.md#approved-persisted-identity-coverage-proof)
+alongside ordinary assertion RED/GREEN for the admission implementation.
+The lead preserves the original unresolved BLOCK, prior projection PASS,
+approved decision and exact-head proof; neither proof substitutes for the
+other or for fresh independent review.
 Preparation never installs, builds, tests, writes ledgers or dispatches children.
 The separate missing-directory test-assumption capture and review admission in
 operations.md applies only to an explicitly preflight-scoped existing tooling

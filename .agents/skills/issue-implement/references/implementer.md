@@ -199,6 +199,15 @@ shared preparer dependencies and does not certify either installed graph.
 Report any actual dependency resolution evidence separately; the lead needs
 an independent accepted current-head frozen-install receipt for review.
 
+For the separately approved persisted-identity coverage criterion, preserve
+the already working guard and add its first-observation regression. The
+original projection PASS is not RED. The new admission code has its own
+test-body historical RED and same-argv GREEN; retain the test-only projection
+and the exact assertion location for the lead. The lead independently captures
+healthy PASS/guard-removal FAIL in an isolated checkout, verifies restoration
+and authenticates both proofs before fresh review. Do not add proof fields
+to Result or reinterpret the original unresolved BLOCK.
+
 ## Task report and stop condition
 
 Return exactly `Result` in `workflow.md`, accepted by

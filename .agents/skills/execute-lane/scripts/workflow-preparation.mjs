@@ -1469,6 +1469,285 @@ const canonicalGit = (root, ...args) => {
 const canonicalText = (root, ...args) => canonicalGit(root, ...args).toString().trim();
 const nulPaths = (bytes) => bytes.toString().split('\0').filter(Boolean);
 
+// One accepted coverage criterion, not a general mutation or RED exception.
+const coverageStage = 'fix-back-persisted-identity-coverage';
+const coverageCriterion = '사용자가 명시적으로 승인한 coverage-only guard 증명 경로는 원본 canonical blocker가 이미 정상 동작하는 필수 guard를 보호할 regression의 누락만 지적한 경우로 제한한다. 현재 accepted preflight가 지정한 source/test/선택 및 required guard와 lead 소유의 명시적 결정, 원본 review/blocker provenance를 인증한다. Implementer의 coverage-only 주장, 임의 issue 번호, producer 문자열, 선택적 플래그 또는 proof 미제출만으로 적용되지 않는다.';
+const coverageSource = '.agents/skills/execute-lane/scripts/workflow-preparation.mjs';
+const coverageTest = '.agents/skills/execute-lane/scripts/workflow-preparation.test.mjs';
+const coverageName = 'implementation recovery: clean unchanged no-Result assignment can resume';
+const coverageAdmissionName = 'review preparation: approved coverage-only proof is required and authenticated';
+const coverageSignature = `${coverageTest}:unprotected-persisted-release-identity-guard:pin-first-observation-stale-release-regression`;
+const coverageGuard = [
+  '    requireInput(isDeepStrictEqual(store.json(state.followupDispatch).identity, identity),',
+  "      'recovery: persisted binding does not release this worker');",
+  '',
+].join('\n');
+const coverageRequired = (contract) => contract.acceptance.includes(coverageCriterion);
+const coverageArgv = (name) => ['--test', '--test-reporter=tap', `--test-name-pattern=^${name}$`, coverageTest];
+const coverageCommand = (contract, name) => {
+  const args = coverageArgv(name);
+  const remainder = `node ${args.slice(0, 2).join(' ')} '${args[2]}' ${args[3]}`;
+  const matches = (contract.validation_requirements ?? []).filter(({ kind, command }) =>
+    kind === 'local' && (command === remainder || command.endsWith(` ${remainder}`)));
+  requireInput(matches.length === 1, 'coverage-only proof: missing exact approved named selection');
+  const { command } = matches[0];
+  const path = commandPath(command, remainder) ?? (process.env.PATH ?? '').split(delimiter);
+  const executable = path.map((dir) => resolve(dir, 'node')).find((file) => {
+    try { accessSync(file, constants.X_OK); return statSync(file).isFile(); } catch { return false; }
+  });
+  requireInput(executable && realpathSync(executable) === realpathSync(process.execPath),
+    'coverage-only proof: substituted Node executable');
+  return { command, argv: [executable, ...args], path: path.join(delimiter) };
+};
+
+function coverageAuthority(input, refs, read) {
+  exact(refs, ['assignment', 'lineage', 'review', 'decision', 'original_contract'], 'coverage-only authority');
+  const originals = Object.fromEntries(Object.entries(refs).map(([key, ref]) => {
+    requireInput(ref?.path?.startsWith('.omo/'), 'coverage-only proof: authority must be in owner storage');
+    return [key, JSON.parse(read(ref, `coverage-only ${key}`))];
+  }));
+  const { assignment: prepared, lineage, review, decision, original_contract: original } = originals;
+  const assignment = prepared.input;
+  assertIssueImplementInput(assignment);
+  validatePreflight(original);
+  const blocker = assignment.blockers[0];
+  const previous = input.implementation.previous_head_sha;
+  requireInput(prepared.status === 'prepared' && prepared.kind === 'implement-input'
+    && prepared.dispatch?.subagent_type === 'fluo-issue-implementer'
+    && isDeepStrictEqual(prepared.contract, input.contract)
+    && assignment.mode === 'fix-back' && assignment.issue_number === input.issue
+    && assignment.starting_head_sha === previous && assignment.preflight_sha256 === input.contract.sha256
+    && assignment.blockers.length === 1 && blocker.signature === coverageSignature
+    && blocker.reviewer === 'code' && blocker.status === 'unresolved' && blocker.fix_back_eligible === true
+    && lineage.status === 'unresolved' && lineage.original_head === previous
+    && lineage.new_contract_sha256 === input.contract.sha256
+    && isDeepStrictEqual(lineage.original_blocker, blocker)
+    && original.issue === input.issue && original.issue_sha256 === input.contract.issue_sha256
+    && original.base_sha === input.contract.base_sha && original.sha256 !== input.contract.sha256
+    && lineage.original_contract_path === resolve(input.root, refs.original_contract.path)
+    && lineage.original_review_path === resolve(input.root, refs.review.path)
+    && lineage.user_decision === resolve(input.root, refs.decision.path),
+  'coverage-only proof: stale assignment or original blocker lineage');
+  const envelope = typeof review.raw === 'string' &&
+    /^st_[a-f0-9]+ \[completed\][^\n]*\n(\{[\s\S]*\})\s*$/u.exec(review.raw);
+  requireInput(envelope && review.raw.startsWith(`${review.taskId} `), 'coverage-only proof: missing original review return');
+  const verdict = JSON.parse(envelope[1]);
+  const authoredBase = canonicalText(input.root, 'merge-base', `refs/remotes/origin/${assignment.base_branch}`, previous);
+  canonicalGit(input.root, 'merge-base', '--is-ancestor', original.base_sha, authoredBase);
+  const previousPaths = nulPaths(canonicalGit(input.root, 'diff', '--name-only', '--no-renames', '-z', authoredBase, previous));
+  const policy = evaluatePreflight(original, { issue: input.issue, issueSha256: original.issue_sha256,
+    baseSha: original.base_sha, changedFiles: previousPaths });
+  requireInput(policy.valid && verdict.reviewer === 'code' && verdict.agent === 'fluo-code-reviewer'
+    && verdict.reviewed_head_sha === previous && verdict.preflight_sha256 === policy.policy.sha256
+    && verdict.verdict_signal === 'BLOCK' && isDeepStrictEqual(verdict.blockers, [blocker]),
+  'coverage-only proof: original canonical review binding mismatch');
+  requireInput(decision.source === 'user' && decision.selected === '보강용 기준 적용 (Recommended)'
+    && decision.user_reply?.includes(decision.selected)
+    && decision.scope === `Only coverage-only #${input.issue} blocker; baseline PASS + guard-removal FAIL; original blocker stays unresolved until tests and independent review. No general RED waiver or OMO change.`,
+  'coverage-only proof: missing explicit limited user decision');
+  return assignment;
+}
+
+function coverageComparison(input, checkout, failure, authority, read) {
+  requireInput(coverageRequired(input.contract) && input.implementation.mode === 'fix-back'
+    && input.issue === input.contract.issue && input.contract.scope.includes(coverageSource)
+    && input.contract.scope.includes(coverageTest), 'coverage-only proof: contract does not authorize this guard');
+  exact(failure, ['file', 'line', 'test'], 'coverage-only assertion');
+  requireInput(failure.file === coverageTest && failure.test === coverageName
+    && Number.isSafeInteger(failure.line) && failure.line > 0, 'coverage-only proof: wrong named assertion');
+  const root = realpathSync(input.root);
+  const assignment = coverageAuthority({ ...input, root }, authority, read);
+  const { previous_head_sha: previous, head_sha: head } = input.implementation;
+  const previousTree = implementationBinding(root, input.implementation, head, input.contract);
+  const tree = canonicalText(root, 'rev-parse', `${head}^{tree}`);
+  requireInput(realpathSync(checkout) === checkout && checkout !== root
+    && checkout !== resolve(root, assignment.worktree), 'coverage-only proof: requires separate execution checkout');
+  const repo = (dir) => realpathSync(resolve(dir, canonicalText(dir, 'rev-parse', '--git-common-dir')));
+  const clean = () => {
+    requireInput(canonicalText(checkout, 'rev-parse', '--show-toplevel') === checkout && repo(root) === repo(checkout)
+      && canonicalText(checkout, 'rev-parse', 'HEAD', 'HEAD^{tree}') === `${head}\n${tree}`
+      && canonicalGit(checkout, 'status', '--porcelain=v1', '--untracked-files=all', '--ignore-submodules=none').length === 0
+      && nulPaths(canonicalGit(checkout, 'ls-files', '-v', '-z')).every((path) => path.startsWith('H '))
+      && nulPaths(canonicalGit(checkout, 'ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '-z'))
+        .every((path) => path === 'node_modules' || path === 'node_modules/'),
+    'coverage-only proof: dirty, hidden or stale execution checkout');
+  };
+  clean();
+  const binding = (sha, file) => {
+    const entry = /^(100(?:644|755)) blob ([a-f0-9]{40})\t/u.exec(canonicalText(root, 'ls-tree', sha, '--', file));
+    requireInput(entry, 'coverage-only proof: expected regular committed file');
+    const bytes = canonicalGit(root, 'cat-file', 'blob', entry[2]);
+    return { bytes, metadata: { mode: entry[1], blob: entry[2], ...bytesReference(file, bytes) } };
+  };
+  const oldSource = binding(previous, coverageSource);
+  const source = binding(head, coverageSource);
+  const oldTest = binding(previous, coverageTest);
+  const test = binding(head, coverageTest);
+  const region = (bytes) => {
+    const source = bytes.toString('utf8');
+    const end = source.indexOf('const implementationBinding =');
+    requireInput(end > source.indexOf('function observeResumeRelease(')
+      && source.includes('function observeRecoveryTask('), 'coverage-only proof: missing recovery region');
+    return source.slice(0, end);
+  };
+  requireInput(oldSource.metadata.mode === source.metadata.mode && oldTest.metadata.mode === test.metadata.mode
+    && region(oldSource.bytes) === region(source.bytes)
+    && region(source.bytes).split(coverageGuard).length === 2,
+  'coverage-only proof: required guard or recovery region changed');
+  const paths = nulPaths(canonicalGit(root, 'diff', '--name-only', '--no-renames', '-z', previous, head));
+  requireInput(paths.includes(coverageSource) && paths.includes(coverageTest)
+    && paths.every(path => input.contract.scope.includes(path)
+      && (path === coverageSource || path === coverageTest || path.endsWith('.md'))),
+  'coverage-only proof: unexpected executable delta');
+  const patch = canonicalGit(root, 'diff', '--binary', '--full-index', '--no-renames', previous, head, '--', coverageTest);
+  regressionPatch(root, input.implementation, patch, failure);
+  const mutated = Buffer.from(source.bytes.toString('utf8').replace(coverageGuard, ''));
+  const checkBytes = (expected = source.bytes) => {
+    requireInput(checkoutFile(checkout, coverageSource, coverageStage).equals(expected)
+      && checkoutFile(checkout, coverageTest, coverageStage).equals(test.bytes)
+      && (statSync(resolve(checkout, coverageSource)).mode & 0o111 ? '100755' : '100644') === source.metadata.mode
+      && (statSync(resolve(checkout, coverageTest)).mode & 0o111 ? '100755' : '100644') === test.metadata.mode,
+    'coverage-only proof: source/test bytes or mode changed');
+  };
+  checkBytes();
+  return { root, checkout, clean, checkBytes, source: source.bytes, mutated, patch,
+    files: [oldSource.bytes, source.bytes, oldTest.bytes, test.bytes],
+    delta: canonicalGit(root, 'diff', '--binary', '--full-index', '--no-renames', previous, head),
+    binding: { previous_head_sha: previous, previous_tree_sha: previousTree, head_sha: head, tree_sha: tree,
+      repository: repo(root), checkout, files: [oldSource.metadata, source.metadata, oldTest.metadata, test.metadata] } };
+}
+
+function coverageTap(run, stdout, failure, passed) {
+  requireInput(run.exit_code === (passed ? 0 : 1) && run.signal === null
+    && Number.isFinite(run.duration_ms) && run.duration_ms >= 0
+    && /^# tests 1$/mu.test(stdout) && /^# cancelled 0$/mu.test(stdout)
+    && /^# skipped 0$/mu.test(stdout) && /^# todo 0$/mu.test(stdout)
+    && [...stdout.matchAll(/^(?:not )?ok \d+ - (.+)$/gmu)].map(match => match[1]).join('\n') === failure.test,
+  'coverage-only proof: expected one completed named test');
+  if (passed) requireInput(/^# pass 1$/mu.test(stdout) && /^# fail 0$/mu.test(stdout)
+    && /^ok 1 - /mu.test(stdout), 'coverage-only proof: baseline did not pass');
+  else {
+    requireInput(/^# pass 0$/mu.test(stdout) && /error: 'Missing expected exception\.'/u.test(stdout),
+      'coverage-only proof: expected missing persisted-binding rejection assertion');
+    redAssertion({ version: 1, complete: true, producer: 'lead', failure, ...run }, stdout);
+  }
+}
+
+function captureCoverage(input) {
+  exact(input, ['version', 'stage', 'root', 'checkout', 'artifact_root', 'accepted_contract_path',
+    'issue', 'contract', 'implementation', 'authority', 'failure'], coverageStage);
+  requireInput(input.version === 1 && input.stage === coverageStage
+    && [input.root, input.checkout, input.artifact_root, input.accepted_contract_path].every(path => typeof path === 'string' && isAbsolute(path))
+    && isDeepStrictEqual(JSON.parse(readFileSync(input.accepted_contract_path)), input.contract),
+  'coverage-only proof: stale accepted contract or capture input');
+  validatePreflight(input.contract);
+  const read = (ref, label) => readPreparationArtifact(input.root, ref, label);
+  const comparison = coverageComparison(input, input.checkout, input.failure, input.authority, read);
+  const execution = coverageCommand(input.contract, coverageName);
+  const artifactRoot = resolve(realpathSync(dirname(input.artifact_root)), basename(input.artifact_root));
+  requireInput(!inside(input.checkout, artifactRoot), 'coverage-only proof: artifacts must be outside execution checkout');
+  mkdirSync(artifactRoot);
+  const store = artifactWriter(artifactRoot);
+  const authority = Object.fromEntries(Object.entries(input.authority).map(([key, ref]) =>
+    [key, store(`authority-${key}.json`, read(ref, `coverage-only ${key}`))]));
+  const environment = { PATH: execution.path, CI: 'true', TZ: 'UTC', LANG: 'C' };
+  const run = (name, passed) => {
+    const started = performance.now();
+    const result = spawnSync(execution.argv[0], execution.argv.slice(1),
+      { cwd: input.checkout, env: environment, timeout: 120_000, maxBuffer: 64 * 1024 * 1024 });
+    const receipt = { exit_code: result.status, signal: result.signal, duration_ms: performance.now() - started,
+      stdout: store(`${name}.stdout`, result.stdout ?? Buffer.alloc(0)),
+      stderr: store(`${name}.stderr`, result.stderr ?? Buffer.alloc(0)) };
+    requireInput(!result.error, `coverage-only proof: ${name} execution failed`);
+    coverageTap(receipt, result.stdout.toString(), input.failure, passed);
+    return receipt;
+  };
+  const baseline = run('baseline', true);
+  comparison.clean();
+  comparison.checkBytes();
+  let mutation;
+  let mutationPatch;
+  try {
+    writeFileSync(resolve(input.checkout, coverageSource), comparison.mutated);
+    comparison.checkBytes(comparison.mutated);
+    mutationPatch = store('mutation.patch', canonicalGit(input.checkout, 'diff', '--binary', '--full-index', '--no-renames'));
+    mutation = run('mutation', false);
+    comparison.checkBytes(comparison.mutated);
+    requireInput(canonicalGit(input.checkout, 'diff', '--binary', '--full-index', '--no-renames')
+      .equals(readPreparationArtifact(artifactRoot, mutationPatch, 'coverage-only mutation')),
+    'coverage-only proof: execution changed mutation delta');
+  } finally {
+    writeFileSync(resolve(input.checkout, coverageSource), comparison.source);
+    comparison.clean();
+    comparison.checkBytes();
+  }
+  const receipt = { version: 1, kind: coverageStage, complete: true, producer: 'lead',
+    issue: input.issue, contract_sha256: input.contract.sha256, ...comparison.binding,
+    authority: input.authority, retained_authority: authority, failure: input.failure, execution, environment,
+    runner: { version: process.version, sha256: sha256(readFileSync(execution.argv[0])) },
+    committed_files: comparison.files.map((bytes, index) => store(`committed-${index}`, bytes)),
+    delta: store('delta.patch', comparison.delta), projection: store('projection.patch', comparison.patch),
+    mutation_patch: mutationPatch, mutated_source: store('mutated.source', comparison.mutated),
+    baseline, mutation, restored: comparison.binding };
+  const proof = store('receipt.json', Buffer.from(JSON.stringify(receipt)));
+  return { status: 'captured', kind: coverageStage, proof };
+}
+
+function admitCoverage(input, reference, readEvidence) {
+  const receipt = JSON.parse(readEvidence(reference, coverageStage));
+  exact(receipt, ['version', 'kind', 'complete', 'producer', 'issue', 'contract_sha256',
+    'previous_head_sha', 'previous_tree_sha', 'head_sha', 'tree_sha', 'repository', 'checkout', 'files',
+    'authority', 'retained_authority', 'failure', 'execution', 'environment', 'runner', 'committed_files',
+    'delta', 'projection', 'mutation_patch', 'mutated_source', 'baseline', 'mutation', 'restored'], coverageStage);
+  const directory = dirname(reference.path);
+  requireInput(directory !== '.' && basename(reference.path) === 'receipt.json'
+    && receipt.version === 1 && receipt.kind === coverageStage && receipt.complete === true
+    && receipt.producer === 'lead' && receipt.issue === input.issue
+    && receipt.contract_sha256 === input.contract.sha256, 'coverage-only proof: stale or incomplete receipt');
+  const read = (name, ref) => {
+    requireInput(ref?.path === name, 'coverage-only proof: rebound artifact name');
+    return readEvidence({ ...ref, path: `${directory}/${name}` }, coverageStage);
+  };
+  const authority = (ref, label) => {
+    const key = Object.keys(receipt.authority).find(key => isDeepStrictEqual(receipt.authority[key], ref));
+    const original = readPreparationArtifact(input.root, ref, label);
+    requireInput(key && original.equals(read(`authority-${key}.json`, receipt.retained_authority[key])),
+      'coverage-only proof: original authority changed');
+    return original;
+  };
+  const comparison = coverageComparison(input, receipt.checkout, receipt.failure, receipt.authority, authority);
+  requireInput(receipt.checkout !== input.checkout && !inside(receipt.checkout, realpathSync(input.artifact_root))
+    && Object.entries(comparison.binding).every(([key, value]) => isDeepStrictEqual(receipt[key], value))
+    && isDeepStrictEqual(receipt.restored, comparison.binding)
+    && isDeepStrictEqual(receipt.execution, coverageCommand(input.contract, coverageName))
+    && isDeepStrictEqual(receipt.runner, { version: process.version, sha256: sha256(readFileSync(receipt.execution.argv[0])) })
+    && isDeepStrictEqual(receipt.environment, { PATH: receipt.execution.path, CI: 'true', TZ: 'UTC', LANG: 'C' })
+    && read('delta.patch', receipt.delta).equals(comparison.delta)
+    && read('projection.patch', receipt.projection).equals(comparison.patch)
+    && read('mutated.source', receipt.mutated_source).equals(comparison.mutated)
+    && Array.isArray(receipt.committed_files) && receipt.committed_files.length === comparison.files.length
+    && comparison.files.every((bytes, index) => read(`committed-${index}`, receipt.committed_files[index]).equals(bytes)),
+  'coverage-only proof: rebound source, runner, restoration or delta');
+  const mutation = read('mutation.patch', receipt.mutation_patch);
+  const removed = mutation.toString().split('\n').filter(line => line.startsWith('-') && !line.startsWith('---'));
+  const added = mutation.toString().split('\n').filter(line => line.startsWith('+') && !line.startsWith('+++'));
+  const modifiedBlob = execFileSync('git', ['hash-object', '--stdin'], { cwd: comparison.root, input: comparison.mutated }).toString().trim();
+  requireInput(added.length === 0 && isDeepStrictEqual(removed, coverageGuard.trimEnd().split('\n').map(line => `-${line}`))
+    && mutation.toString().startsWith(`diff --git a/${coverageSource} b/${coverageSource}\n`)
+    && mutation.toString().split('\n')[1] === `index ${comparison.binding.files[1].blob}..${modifiedBlob} ${comparison.binding.files[1].mode}`
+    && [...mutation.toString().matchAll(/^diff --git /gmu)].length === 1,
+  'coverage-only proof: mutation was not the required guard only');
+  execFileSync('git', ['apply', '--check', '-'], { cwd: receipt.checkout, input: mutation, stdio: ['pipe', 'pipe', 'pipe'] });
+  for (const [name, passed] of [['baseline', true], ['mutation', false]]) {
+    const run = receipt[name];
+    exact(run, ['exit_code', 'signal', 'duration_ms', 'stdout', 'stderr'], 'coverage-only run');
+    const stdout = read(`${name}.stdout`, run.stdout).toString();
+    read(`${name}.stderr`, run.stderr);
+    coverageTap(run, stdout, receipt.failure, passed);
+  }
+  return { reference, receipt };
+}
+
 function existingToolchain(version) {
   const modules = realpathSync(fileURLToPath(new URL('../../../../node_modules', import.meta.url)));
   const entrypoint = realpathSync(resolve(modules, 'vitest/vitest.mjs'));
@@ -1942,7 +2221,7 @@ export function prepareReviewInput(input) {
   const footprint = authenticatedFootprint(input.root, input.footprint);
   const { readable_index: suppliedIndex, fix_back_red: redReference, fix_back_biome: biomeRequest,
     fix_back_existing_vitest: existingReference, fix_back_test_assumption_vitest: assumptionReference,
-    fix_back_migration_receipt: migrationRequest, ...preparation } = input;
+    fix_back_migration_receipt: migrationRequest, fix_back_coverage: coverageReference, ...preparation } = input;
   exact(preparation, ['version', 'stage', 'root', 'checkout', 'issue', 'issue_sha256', 'contract',
     'policy', 'base_ref', 'base_head_sha', 'head_sha', 'artifact_root', 'diff',
     'changed_paths', 'required_checks', 'evidence', 'footprint', 'accepted_contract_path', 'observation',
@@ -1994,6 +2273,13 @@ export function prepareReviewInput(input) {
   const hasExisting = Object.hasOwn(input, 'fix_back_existing_vitest');
   const hasAssumption = Object.hasOwn(input, 'fix_back_test_assumption_vitest');
   const hasMigration = Object.hasOwn(input, 'fix_back_migration_receipt');
+  const hasCoverage = Object.hasOwn(input, 'fix_back_coverage');
+  requireInput(coverageRequired(accepted)
+    ? input.implementation.mode === 'fix-back' && hasCoverage && coverageReference && hasRed && redReference
+    : !hasCoverage, 'coverage-only proof: both approved coverage and admission RED are required');
+  const coverageSelections = hasCoverage ? [coverageName, coverageAdmissionName].map(name => ({
+    ...coverageCommand(accepted, name), name,
+  })) : [];
   requireInput(Number(hasRed) + Number(hasBiome) + Number(hasExisting) + Number(hasAssumption) + Number(hasMigration) <= 1,
     'fix-back: cannot combine Biome and assertion proofs');
   requireInput(!hasMigration || (input.implementation.mode === 'fix-back' && migrationRequest),
@@ -2029,6 +2315,12 @@ export function prepareReviewInput(input) {
       vitestProof(readPreparationArtifact(redRoot, red.test_results, 'RED Vitest results'), red.failure, 'failed');
     } else {
       redAssertion(red, stdout);
+    }
+    if (hasCoverage) {
+      const admission = coverageCommand(accepted, coverageAdmissionName);
+      requireInput(red.failure.file === coverageTest && red.failure.test === coverageAdmissionName
+        && red.command === admission.command && isDeepStrictEqual(red.argv, admission.argv),
+      'coverage-only proof: independent admission RED selection required');
     }
   }
   requireInput(typeof input.base_ref === 'string' && /^origin\/[^ \x00-\x1f]+$/u.test(input.base_ref)
@@ -2164,6 +2456,12 @@ export function prepareReviewInput(input) {
     }
     const stdout = readEvidence(receipt.stdout, 'focused stdout').toString();
     readEvidence(receipt.stderr, 'focused stderr');
+    const selectedCoverage = coverageSelections.find(selection => selection.command === check.command);
+    if (selectedCoverage) {
+      requireInput(isDeepStrictEqual(receipt.argv, selectedCoverage.argv),
+        'coverage-only proof: passing focused argv differs');
+      coverageTap(receipt, stdout, { test: selectedCoverage.name }, true);
+    }
     if ((hasExisting || hasAssumption) && check.command === frozenInstallCheck) {
       requireInput(isDeepStrictEqual(receipt.argv, frozenInstallArgv),
         `${existingLabel}: frozen install receipt argv must match the canonical command`);
@@ -2264,8 +2562,19 @@ export function prepareReviewInput(input) {
       observeImplementProcesses(checkout).length === 0, 'migration receipt: active or stale review checkout');
     migrationReceipt = migrationEvidenceForReview(input);
   }
+  let coverage;
+  if (hasCoverage) {
+    requireInput(retention === undefined && coverageSelections.every(selection => observedCommands.has(selection.command)),
+      'coverage-only proof: fresh review and healthy focused command required');
+    try { coverage = admitCoverage(input, coverageReference, readEvidence); }
+    catch (error) {
+      if (error instanceof WorkflowPreparationError) throw error;
+      throw new WorkflowPreparationError(`coverage-only proof: ${error.message}`);
+    }
+  }
   const readable = { version: 1, head_sha: input.head_sha, tree_sha: tree,
     contract_sha256: input.contract.sha256, policy_sha256: input.policy.sha256, commands: indexCommands,
+    ...(coverage === undefined ? {} : { coverage_proof: coverageReference }),
     ...(migrationReceipt === undefined ? {} : { migration_receipt_capture: migrationReceipt.capture }) };
   const readableIndex = { ...readable, sha256: contractDigest(readable) };
   if (Object.hasOwn(input, 'readable_index')) {
@@ -2340,6 +2649,7 @@ export function prepareReviewInput(input) {
     ...(biome === undefined ? {} : { fix_back_biome: biome }),
     ...(existingVitest === undefined ? {} : { fix_back_existing_vitest: existingVitest }),
     ...(testAssumptionVitest === undefined ? {} : { fix_back_test_assumption_vitest: testAssumptionVitest }),
+    ...(coverage === undefined ? {} : { fix_back_coverage: coverage }),
     ...(releaseMetadata === undefined ? {} : { fix_back_release_metadata: releaseMetadata }),
     ...(migrationReceipt === undefined ? {} : { fix_back_migration_receipt: migrationReceipt }),
     ...(retention === undefined ? {} : { retention, fresh_axes: freshAxes }) };
@@ -2526,6 +2836,12 @@ export function prepareReviewTransfer(input) {
     requireInput(isDeepStrictEqual(prepared.common.fix_back_migration_receipt, migrationEvidenceForReview(input)),
       'migration receipt: authority changed during transfer');
   }
+  if (prepared.common.fix_back_coverage !== undefined) {
+    requireInput(isDeepStrictEqual(prepared.common.fix_back_coverage,
+      admitCoverage(input, input.fix_back_coverage,
+        (reference, label) => readPreparationArtifact(input.artifact_root, reference, label))),
+    'coverage-only proof: authority changed during transfer');
+  }
   return result;
 }
 
@@ -2533,8 +2849,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
     const [stage, path] = process.argv.slice(2);
     requireInput(['preflight', 'finalize-preflight', 'implement', 'implement-result', 'review', 'review-read', 'fix-back-red',
-      'fix-back-green', existingStage, testAssumptionStage].includes(stage) && path && process.argv.length === 4,
-    `Usage: node workflow-preparation.mjs <preflight|finalize-preflight|implement|implement-result|review|review-read|fix-back-red|fix-back-green|${existingStage}|${testAssumptionStage}> <input.json>`);
+      'fix-back-green', existingStage, testAssumptionStage, coverageStage].includes(stage) && path && process.argv.length === 4,
+    `Usage: node workflow-preparation.mjs <preflight|finalize-preflight|implement|implement-result|review|review-read|fix-back-red|fix-back-green|${existingStage}|${testAssumptionStage}|${coverageStage}> <input.json>`);
     const input = JSON.parse(readFileSync(path, 'utf8'));
     if (stage === 'preflight') {
       exact(input, ['version', 'stage', 'root', 'footprint'], 'preflight preparation');
@@ -2559,6 +2875,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       case 'fix-back-green': result = captureFixBackGreen(input); break;
       case existingStage: result = captureExistingVitest(input); break;
       case testAssumptionStage: result = captureExistingVitest(input, testAssumptionStage); break;
+      case coverageStage: result = captureCoverage(input); break;
       case 'preflight':
         result = { status: 'prepared', kind: 'preflight-input',
           dispatch: registeredDispatch(input.root, dispatchFor('preflight')),

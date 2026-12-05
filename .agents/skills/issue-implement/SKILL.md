@@ -104,6 +104,14 @@ only independently extra coverage qualifies for separately approved ordinary
 implementation after original acceptance and review are satisfied without
 it or mutation evidence and no required blocker remains.
 
+Only the expressly accepted
+[persisted-identity coverage criterion](../execute-lane/references/operations.md#approved-persisted-identity-coverage-proof)
+uses healthy PASS and guard-removal FAIL. Retain the original projection PASS
+as diagnostic evidence; the separate admission implementation still needs
+canonical assertion RED/GREEN. The lead owns both captures after the actual
+commit and unchanged canonical Result; the implementer reports focused checks,
+never the lead proof or a review verdict.
+
 Before dispatch in either mode, the lead runs
 `../execute-lane/scripts/workflow-preparation.mjs implement <input.json>`.
 The wrapper is exactly `{version:1,stage:"implement",root,

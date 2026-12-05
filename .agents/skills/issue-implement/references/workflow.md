@@ -279,6 +279,12 @@ ordinary identity validators or full-local-CI ordering change.
 
 ## 4. Return to the lane
 
+The expressly approved persisted-identity coverage proof is a separate
+lead-owned preparation artifact, not a Result extension. Preserve the
+original BLOCK and projection PASS; the graph also requires canonical
+RED/GREEN for the executable admission change. See
+[operations.md](../../execute-lane/references/operations.md#approved-persisted-identity-coverage-proof).
+
 Stop at the validated local commit. The lane dispatches selected review using
 the unchanged preflight policy on that exact head, then `sync-pr` for remote
 synchronization. `verify-local` remains available after selected review for

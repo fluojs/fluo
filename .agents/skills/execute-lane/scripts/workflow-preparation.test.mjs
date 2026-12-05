@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createPreflight, evaluatePreflight } from '../../issue-preflight/scripts/contracts.mjs';
@@ -808,7 +808,7 @@ test('#4232 Vitest argv: runner, reporter and behavior substitution -> no comman
 });
 
 
-function redFixture(t, scenario = 'assertion', comparison = null) {
+function redFixture(t, scenario = 'assertion', comparison = null, contractOverrides = {}) {
   const value = fixture(t);
   const { input } = value;
   if (comparison) {
@@ -837,7 +837,8 @@ function redFixture(t, scenario = 'assertion', comparison = null) {
     contract_sha256: '' };
   const argv = [process.execPath, '--test', '--test-reporter=tap', testFile];
   const command = `node --test --test-reporter=tap ${testFile}`;
-  input.contract = createPreflight({ ...input.contract, scope: ['source.mjs', testFile], validation: [command] });
+  input.contract = createPreflight({ ...input.contract, scope: ['source.mjs', testFile], validation: [command],
+    ...contractOverrides });
   input.implementation.contract_sha256 = input.contract.sha256;
   input.policy = evaluatePreflight(input.contract, { issue: 42, issueSha256: input.issue_sha256,
     baseSha: value.base, changedFiles: [testFile, 'source.mjs'] }).policy;
@@ -931,6 +932,187 @@ test('#4128 fix-back RED: actual previous-head assertion -> authenticated common
   assert.equal(receipt.producer, 'lead');
   assert.equal(prepared.common.fix_back_red.receipt.head_sha, value.input.head_sha);
   for (const reviewer of prepared.reviewers) assert.equal(reviewer.input.fix_back_red, prepared.common.fix_back_red);
+});
+
+test('review preparation: approved coverage-only proof is required and authenticated', (t) => {
+  const value = redFixture(t, 'assertion', null, {
+    acceptance: ['사용자가 명시적으로 승인한 coverage-only guard 증명 경로는 원본 canonical blocker가 이미 정상 동작하는 필수 guard를 보호할 regression의 누락만 지적한 경우로 제한한다. 현재 accepted preflight가 지정한 source/test/선택 및 required guard와 lead 소유의 명시적 결정, 원본 review/blocker provenance를 인증한다. Implementer의 coverage-only 주장, 임의 issue 번호, producer 문자열, 선택적 플래그 또는 proof 미제출만으로 적용되지 않는다.'],
+  });
+  value.attach();
+  assert.throws(() => prepareReviewInput(value.input), (error) =>
+    error.kind === 'input-preparation' && error.fix_back_eligible === false
+      && /coverage-only proof/u.test(error.message));
+});
+
+test('review preparation: persisted identity coverage capture, restoration and common admission', (t) => {
+  const value = fixture(t);
+  const { root, input, store } = value;
+  const source = '.agents/skills/execute-lane/scripts/workflow-preparation.mjs';
+  const file = '.agents/skills/execute-lane/scripts/workflow-preparation.test.mjs';
+  const coverage = 'implementation recovery: clean unchanged no-Result assignment can resume';
+  const admission = 'review preparation: approved coverage-only proof is required and authenticated';
+  const criterion = '사용자가 명시적으로 승인한 coverage-only guard 증명 경로는 원본 canonical blocker가 이미 정상 동작하는 필수 guard를 보호할 regression의 누락만 지적한 경우로 제한한다. 현재 accepted preflight가 지정한 source/test/선택 및 required guard와 lead 소유의 명시적 결정, 원본 review/blocker provenance를 인증한다. Implementer의 coverage-only 주장, 임의 issue 번호, producer 문자열, 선택적 플래그 또는 proof 미제출만으로 적용되지 않는다.';
+  const sourceBody = `import { isDeepStrictEqual } from 'node:util';
+function requireInput(ok, message) { if (!ok) throw new Error(message); }
+function observeRecoveryTask() {}
+export function observeResumeRelease(state, identity) {
+    const store = { json: x => x };
+    requireInput(isDeepStrictEqual(store.json(state.followupDispatch).identity, identity),
+      'recovery: persisted binding does not release this worker');
+    return true;
+}
+function recoveryResult() {}
+const implementationBinding = null;
+export const admission = false;
+`;
+  const oldTest = `import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { observeResumeRelease, admission } from './workflow-preparation.mjs';\n`;
+  const newTest = oldTest + `test('${coverage}', () => {\n  assert.equal(observeResumeRelease({followupDispatch:{identity:1}}, 1), true);\n  assert.throws(() => observeResumeRelease({followupDispatch:{identity:1}}, 2), /persisted binding/);\n});\ntest('${admission}', () => { assert.equal(admission, true); });\n`;
+  mkdirSync(join(root, dirname(source)), { recursive: true });
+  writeFileSync(join(root, source), sourceBody);
+  writeFileSync(join(root, file), oldTest);
+  git(root, 'add', source, file);
+  git(root, 'commit', '-qm', 'prior guard');
+  const previous = git(root, 'rev-parse', 'HEAD');
+  const paths = [source, file, 'source.mjs'].sort();
+  const original = createPreflight({ ...input.contract, scope: paths, predicted_files: paths });
+  const originalPolicy = evaluatePreflight(original, { issue: 42, issueSha256: input.issue_sha256,
+    baseSha: value.base, changedFiles: paths }).policy;
+  writeFileSync(join(root, source), sourceBody.replace('admission = false', 'admission = true'));
+  writeFileSync(join(root, file), newTest);
+  git(root, 'add', source, file);
+  git(root, 'commit', '-qm', 'coverage and admission');
+  const head = git(root, 'rev-parse', 'HEAD');
+  const tree = git(root, 'rev-parse', 'HEAD^{tree}');
+  git(input.checkout, 'checkout', '--detach', '-q', head);
+  const argv = (name) => [process.execPath, '--test', '--test-reporter=tap', `--test-name-pattern=^${name}$`, file];
+  const command = (name) => `node --test --test-reporter=tap '--test-name-pattern=^${name}$' ${file}`;
+  const validation = [coverage, admission];
+  input.contract = createPreflight({ ...original, acceptance: [criterion], validation,
+    validation_requirements: validation.map(name => ({ validation: name, kind: 'local',
+      command: command(name), prerequisites: { tools: [], artifacts: [] } })) });
+  input.head_sha = head;
+  input.implementation = { mode: 'fix-back', previous_head_sha: previous, head_sha: head,
+    contract_sha256: input.contract.sha256 };
+  input.changed_paths = paths;
+  input.policy = evaluatePreflight(input.contract, { issue: 42, issueSha256: input.issue_sha256,
+    baseSha: value.base, changedFiles: paths }).policy;
+  input.diff = store('coverage-authored.diff', execFileSync('git',
+    ['diff', '--binary', '--full-index', '--no-renames', value.baseHead, head], { cwd: root, encoding: 'utf8' }));
+  const { NODE_TEST_CONTEXT: _context, ...env } = process.env;
+  input.required_checks = validation.map(command);
+  input.evidence = validation.map((name, index) => {
+    const run = spawnSync(process.execPath, argv(name).slice(1), { cwd: input.checkout, env, encoding: 'utf8' });
+    assert.equal(run.status, 0, run.stderr);
+    return { command: command(name), receipt: store(`coverage-focused-${index}.json`, {
+      ...value.receipt, command: command(name), argv: argv(name), head_sha: head, tree_sha: tree,
+      contract_sha256: input.contract.sha256, stdout: store(`coverage-green-${index}.stdout`, run.stdout),
+      stderr: store(`coverage-green-${index}.stderr`, run.stderr),
+    }) };
+  });
+  writeFileSync(input.accepted_contract_path, JSON.stringify(input.contract));
+  input.observation = store('coverage-plan.json', { issue: 42, decision: { action: 'review' }, obs: {
+    preflight: input.contract, preflightPolicy: input.policy, issueSha256: input.issue_sha256,
+    baseSha: value.base, headSha: head, changedFiles: paths,
+  } });
+  const authorityStore = (name, object) => {
+    const path = `.omo/${name}.json`;
+    const bytes = Buffer.from(JSON.stringify(object));
+    writeFileSync(join(root, path), bytes);
+    return { path, bytes: bytes.length, sha256: hash(bytes) };
+  };
+  const blocker = { reviewer: 'code',
+    signature: `${file}:unprotected-persisted-release-identity-guard:pin-first-observation-stale-release-regression`,
+    evidence: 'first observation lacks independent persisted identity coverage', fix_back_eligible: true, status: 'unresolved' };
+  const assignment = authorityStore('assignment', { status: 'prepared', kind: 'implement-input',
+    dispatch: { subagent_type: 'fluo-issue-implementer' }, contract: input.contract,
+    input: { version: 1, lane_id: 'fixture', issue_number: 42, issue_url: 'https://github.com/fluojs/fluo/issues/42',
+      issue_title: 'Fixture coverage', base_branch: 'main', branch: 'issue-42', worktree: '.worktrees/issue-42',
+      starting_head_sha: previous, preflight_sha256: input.contract.sha256, mode: 'fix-back',
+      existing_pr: null, blockers: [blocker], fix_back_attempt: 2 } });
+  const original_contract = authorityStore('original-contract', original);
+  const review = authorityStore('review', { taskId: 'st_a', raw: `st_a [completed]\n${JSON.stringify({
+    reviewer: 'code', agent: 'fluo-code-reviewer', reviewed_head_sha: previous,
+    preflight_sha256: originalPolicy.sha256, verdict_signal: 'BLOCK', blockers: [blocker],
+  })}` });
+  const decision = authorityStore('decision', { source: 'user', selected: '보강용 기준 적용 (Recommended)',
+    user_reply: '보강용 기준 적용 (Recommended)',
+    scope: 'Only coverage-only #42 blocker; baseline PASS + guard-removal FAIL; original blocker stays unresolved until tests and independent review. No general RED waiver or OMO change.' });
+  const lineage = authorityStore('lineage', { original_contract_path: realpathSync(join(root, original_contract.path)),
+    original_review_path: realpathSync(join(root, review.path)), user_decision: realpathSync(join(root, decision.path)),
+    original_head: previous, original_blocker: blocker, status: 'unresolved', new_contract_sha256: input.contract.sha256 });
+  const capture = (stage, request) => {
+    const path = join(root, '.omo', `${stage}.json`);
+    writeFileSync(path, JSON.stringify({ version: 1, stage, root, issue: 42, contract: input.contract,
+      implementation: input.implementation, ...request }));
+    return spawnSync(process.execPath, [modulePath, stage, path], { env, encoding: 'utf8' });
+  };
+  const oldCheckout = join(root, 'old');
+  git(root, 'worktree', 'add', '--detach', '-q', oldCheckout, previous);
+  const patch = store('coverage-projection.patch', execFileSync('git',
+    ['diff', '--binary', '--full-index', '--no-renames', previous, head, '--', file], { cwd: root, encoding: 'utf8' }));
+  const red = capture('fix-back-red', { checkout: oldCheckout, artifact_root: join(input.artifact_root, 'red'),
+    command: command(admission), argv: argv(admission), regression_patch: { ...patch, path: `evidence/${patch.path}` },
+    failure: { file, line: 8, test: admission } });
+  assert.equal(red.status, 0, red.stderr);
+  input.fix_back_red = { ...JSON.parse(red.stdout).receipt, path: 'red/receipt.json' };
+  const isolated = join(root, 'mutation');
+  git(root, 'worktree', 'add', '--detach', '-q', isolated, head);
+  const stage = 'fix-back-persisted-identity-coverage';
+  const request = { checkout: realpathSync(isolated), artifact_root: join(input.artifact_root, 'coverage'),
+    accepted_contract_path: input.accepted_contract_path, authority: { assignment, lineage, review, decision, original_contract },
+    failure: { file, line: 6, test: coverage } };
+  const captured = capture(stage, request);
+  assert.equal(captured.status, 0, captured.stderr);
+  input.fix_back_coverage = { ...JSON.parse(captured.stdout).proof, path: 'coverage/receipt.json' };
+  const prepared = prepareReviewInput(input);
+  assert.equal(prepared.common.fix_back_coverage.receipt.baseline.exit_code, 0);
+  assert.equal(prepared.common.fix_back_coverage.receipt.mutation.exit_code, 1);
+  assert.deepEqual(prepared.common.readable_index.coverage_proof, input.fix_back_coverage);
+  assert.ok(prepared.reviewers.every(({ input: common }) => common.fix_back_coverage === prepared.common.fix_back_coverage));
+  assert.equal(git(isolated, 'status', '--porcelain'), '');
+  assert.equal(capture(stage, request).status, 1, 'append-only capture');
+  const wrongAssertion = capture(stage, { ...request, artifact_root: join(input.artifact_root, 'wrong-assertion'),
+    failure: { ...request.failure, line: 5 } });
+  assert.equal(wrongAssertion.status, 1, wrongAssertion.stdout);
+  assert.equal(git(isolated, 'status', '--porcelain'), '', 'failed capture also restores source');
+  const transferred = preparation.prepareReviewTransfer(input);
+  assert.equal(transferred.status, 'prepared');
+  if (transferred.kind === 'review-input') {
+    assert.deepEqual(transferred.common.fix_back_coverage, prepared.common.fix_back_coverage);
+  }
+  const ref = input.fix_back_coverage;
+  const receipt = prepared.common.fix_back_coverage.receipt;
+  for (const [key, replacement] of [['issue', 43], ['contract_sha256', '0'.repeat(64)],
+    ['head_sha', previous], ['tree_sha', '0'.repeat(40)], ['complete', false],
+    ['baseline', { ...receipt.baseline, exit_code: 1 }], ['mutation', { ...receipt.mutation, exit_code: 0 }],
+    ['failure', { ...receipt.failure, test: 'wrong test' }], ['execution', { ...receipt.execution, argv: [process.execPath] }],
+    ['restored', null], ['mutation_patch', receipt.delta]]) {
+    input.fix_back_coverage = store('coverage/receipt.json', { ...receipt, [key]: replacement });
+    assert.throws(() => prepareReviewInput(input), { kind: 'input-preparation', fix_back_eligible: false });
+  }
+  input.fix_back_coverage = store('coverage/receipt.json', receipt);
+  assert.deepEqual(input.fix_back_coverage, ref);
+  for (const path of [source, file]) {
+    const target = join(isolated, path);
+    const originalBytes = readFileSync(target);
+    writeFileSync(target, Buffer.concat([originalBytes, Buffer.from('\n// changed\n')]));
+    assert.throws(() => prepareReviewInput(input), { kind: 'input-preparation', fix_back_eligible: false });
+    writeFileSync(target, originalBytes);
+  }
+  const raw = join(input.artifact_root, 'coverage', receipt.mutation.stdout.path);
+  const rawBytes = readFileSync(raw);
+  writeFileSync(raw, 'altered mutation output');
+  assert.throws(() => prepareReviewInput(input), { kind: 'input-preparation', fix_back_eligible: false });
+  writeFileSync(raw, rawBytes);
+  const redRef = input.fix_back_red;
+  delete input.fix_back_coverage;
+  assert.throws(() => prepareReviewInput(input), /coverage-only proof/u);
+  input.fix_back_coverage = ref;
+  delete input.fix_back_red;
+  assert.throws(() => prepareReviewInput(input), /coverage-only proof/u);
+  input.fix_back_red = redRef;
+  writeFileSync(join(root, decision.path), '{}');
+  assert.throws(() => prepareReviewInput(input), { kind: 'input-preparation', fix_back_eligible: false });
 });
 
 for (const scenario of ['green', 'setup']) {
@@ -2389,6 +2571,17 @@ test('implementation recovery: clean unchanged no-Result assignment can resume',
   // state must remain waiting until the lead persists the binding.
   assert.equal(release(waitingState).released, false);
   assert.equal(release(state).released, true);
+  const firstRelease = (observed) =>
+    preparation.observeResumeRelease(value.root, lane(state), assignment.input.issue_number,
+      prepared.marker, undefined, () => observed);
+  assert.equal(firstRelease(worker).released, true);
+  for (const observed of [
+    observeTask(value.root, 'st_c', prepared.marker, null),
+    { ...worker, identity: { ...worker.identity, epoch: 1 } },
+    { ...worker, identity: { ...worker.identity, child: 'other-child' } },
+  ]) assert.throws(() => firstRelease(observed), (error) =>
+    error.kind === 'input-preparation' && error.fix_back_eligible === false
+      && error.message.includes('persisted binding does not release this worker'));
   for (const observed of [
     observeTask(value.root, 'st_a', opened.marker, null),
     observeTask(value.root, 'st_c', prepared.marker, null),

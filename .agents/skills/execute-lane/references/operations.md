@@ -389,7 +389,7 @@ contract.
 Classify the complete actual Git delta between the implementer Result's
 `previous_head_sha` and corrected `head_sha`, not the submitter's label.
 Test/fixture-only changes do not qualify for different evidence except
-for the explicitly bounded missing-directory test-assumption route above. Mixed,
+for the explicitly bounded routes documented here. Mixed,
 runner/configuration or build-input changes, and uncertain classifications
 remain subject to the existing gate.
 
@@ -441,6 +441,51 @@ Do not relabel the existing fix-back, waive evidence, or substitute another
 proof for an invalid supplied projection. The unchanged tooling comparison
 cannot admit a changed selected test file. The bounded Changeset-only Git
 evidence above is unchanged and does not apply to tests or fixtures.
+
+#### Approved persisted-identity coverage proof
+
+The sole additional coverage-only route is an explicitly accepted criterion
+for the first observation of `observeResumeRelease`'s persisted
+`followupDispatch.identity` guard. The original code BLOCK must concern missing
+coverage, not defective product behavior, and the retained user decision must
+authorize healthy PASS plus removal of that guard only. The lead authenticates
+the original review, prior contract and unresolved blocker, replacement
+contract and actual fix-back assignment; an absent proof or a worker's claim
+does not authorize the route.
+
+After the actual corrected commit and Result, the lead independently inspects
+the exact committed preparation implementation before invoking it. Use
+`workflow-preparation.mjs fix-back-persisted-identity-coverage <input.json>`
+with exactly `version:1`, `stage:"fix-back-persisted-identity-coverage"`,
+absolute `root`, separate clean current-head `checkout`, new `artifact_root`
+outside that checkout, `accepted_contract_path`, `issue`, `contract`,
+`implementation`, `authority` and `failure:{file,line,test}`. The `authority`
+object has five normal root-relative `{path,sha256,bytes}` references in
+owner `.omo/` storage: `assignment` (official prepared implement input),
+`lineage` (retained original BLOCK lineage), `review` (original native return),
+`decision` (explicit user selection), and `original_contract` (prior accepted
+contract). Use the actual first mismatched-identity assertion line in
+`workflow-preparation.test.mjs` and its full named test
+`implementation recovery: clean unchanged no-Result assignment can resume`.
+
+Capture selects the exact approved Node TAP command, records healthy PASS and
+guard-only removal assertion FAIL with separate streams, commits/trees,
+complete authored delta, test projection, source/test bytes and modes, runner,
+mutation, and restored clean checkout. It never edits the assigned checkout
+and does not change the original BLOCK or authorize cleanup. Keep this
+isolated checkout and all append-only evidence available until admission.
+The initial previous-head projection PASS remains diagnostic, not RED.
+
+The review wrapper's `fix_back_coverage` is the normal artifact reference to
+the captured `receipt.json` under its evidence subdirectory. It is mandatory
+**in addition to** `fix_back_red` for the separate executable admission
+regression (`review preparation: approved coverage-only proof is required and
+authenticated`), with matching current-head passing focused named commands.
+The mixed delta is not test-only. No other fix-back route may substitute
+either proof, and a coverage reference without the accepted criterion is
+rejected. Common/readable transfer carries both authenticated proofs to every
+fresh axis. The original BLOCK stays unresolved pending independent fresh
+review and the normal exact-head gates.
 
 ### Implementation and review input details
 
