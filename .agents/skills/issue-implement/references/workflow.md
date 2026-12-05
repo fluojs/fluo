@@ -184,6 +184,14 @@ CI-origin fix-back are identical local edit/test/commit work on the supplied
 branch/worktree and optional PR. Only blocker-related changes and required
 companions are in fix-back scope.
 
+For focused checks, follow
+[shared artifact ordering](../../execute-lane/references/operations.md#focused-checks-with-shared-outputs)
+within the assigned worktree. It governs only conflicting physical output
+paths, not all commands or independent worktrees. Wait for actual writer and
+reader completion, retain separate receipts, and preserve existing lease and
+authority boundaries. The lead's applicable original concurrent Node suite
+remains a separate pre-review obligation, not an implementer receipt.
+
 ## 3. Validate local completion
 
 The implementer returns `Result` above. Validate it with
