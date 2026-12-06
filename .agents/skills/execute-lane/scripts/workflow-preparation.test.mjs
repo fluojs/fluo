@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
+import childProcess from 'node:child_process';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
+import fs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -2648,6 +2651,66 @@ for (const [name, mutate] of [
     assert.equal(result.stdout, '');
     assert.equal(JSON.parse(result.stderr).kind, 'input-preparation');
     assert.equal(JSON.parse(result.stderr).fix_back_eligible, false);
+  });
+}
+
+for (const [code, second, expected] of [
+  ['ESRCH', 'gone', 'accepted'], ['ESRCH', 'live', /cwd unavailable for live pids/u],
+  ['ESRCH', 'failed', /ps failed/u], ['ESRCH', 'malformed', /malformed ps output/u],
+  ['ESRCH', 'other workers', 'incomplete-run'],
+  ['ENOENT', 'gone', 'accepted'], ['ENOENT', 'live', /cwd unavailable for live pids/u],
+  ...['EACCES', 'EPERM', 'EIO'].map((code) => [code, 'gone', new RegExp(`cwd 9000001: ${code}`, 'u')]),
+]) {
+  test(`#4512 completion API: Linux cwd ${code}, second table ${second}`, (t) => {
+    const value = completion(t);
+    value.wrapper.result = value.commitChange();
+    const uid = process.geteuid();
+    const cwd = realpathSync(value.worktree);
+    const worker = `9000001 1 ${uid} S disappearing`;
+    const survivor = `9000002 1 ${uid} S survivor`;
+    const rows = second === 'other workers'
+      ? `${survivor}\n9000003 9000002 ${uid} S child` : survivor;
+    const platform = Object.getOwnPropertyDescriptor(process, 'platform');
+    const spawnCommand = childProcess.spawnSync;
+    let observations = 0;
+    try {
+      Object.defineProperty(process, 'platform', { ...platform, value: 'linux' });
+      t.mock.method(childProcess, 'spawnSync', (command, ...args) => {
+        if (command !== 'ps') return spawnCommand(command, ...args);
+        observations++;
+        const stdout = observations === 1 || second === 'live' ? `${worker}\n${rows}`
+          : second === 'malformed' ? 'invalid row' : rows;
+        return { status: observations === 2 && second === 'failed' ? 71 : 0, signal: null, stdout, stderr: '' };
+      });
+      t.mock.method(fs, 'readlinkSync', (path) => {
+        if (path === '/proc/9000001/cwd') throw Object.assign(new Error(code), { code });
+        if (second === 'other workers' && path === '/proc/9000002/cwd') return cwd;
+        return `${cwd}-sibling`;
+      });
+      syncBuiltinESMExports();
+      const admit = () => preparation.prepareImplementResult(value.wrapper);
+      if (expected instanceof RegExp) {
+        assert.throws(admit, (error) => error.kind === 'input-preparation'
+          && error.fix_back_eligible === false && expected.test(error.message));
+      } else {
+        let output;
+        assert.doesNotThrow(() => { output = admit(); });
+        if (expected === 'accepted') assert.equal(output.status, 'accepted');
+        else {
+          assert.equal(output.kind, 'incomplete-run');
+          assert.deepEqual(output.reasons, ['running-processes']);
+          assert.deepEqual(output.processes.map(({ pid, attribution }) => [pid, attribution]), [
+            [9000002, { kind: 'cwd', path: cwd }],
+            [9000003, { kind: 'descendant', ancestor_pid: 9000002 }],
+          ]);
+        }
+      }
+      assert.equal(observations, ['ESRCH', 'ENOENT'].includes(code) ? 2 : 1);
+    } finally {
+      Object.defineProperty(process, 'platform', platform);
+      t.mock.restoreAll();
+      syncBuiltinESMExports();
+    }
   });
 }
 
