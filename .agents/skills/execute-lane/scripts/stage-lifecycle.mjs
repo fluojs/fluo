@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { isAbsolute } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 
 const stageAgents = new Map([
 	["preflight", "fluo-issue-preflight"],
@@ -53,6 +54,15 @@ const outcomeFor = (record) => {
 		case "unknown-abort": return "interrupted";
 		default: return null;
 	}
+};
+
+const attemptEpochGap = (task, childSessionId) => {
+	if (task === null) return null;
+	const { path, run_start_epoch: epoch, notification: { run_epoch: notificationEpoch } } = task;
+	if (epoch === null) return { code: "attempt-epoch-missing", path };
+	if (childSessionId === null || epoch === notificationEpoch) return null;
+	return { code: notificationEpoch === null ? "attempt-notification-epoch-missing" : "attempt-notification-epoch-mismatch",
+		epoch, notificationEpoch, path };
 };
 
 /** Parse native task custody and durable child lifecycle without copying conversation content. */
@@ -142,30 +152,20 @@ export const collectStageLifecycle = (input) => {
 
 	// This clock belongs to the task runner, not to any one engine run in its session.
 	let attempt = null;
-	if (taskMatches && !index(task.run_start_epoch)) {
-		unknowns.push({ code: "attempt-epoch-missing", path: taskFile });
-	}
-	if (taskMatches && childSessionId !== null && index(task.run_start_epoch)) {
-		const epoch = task.run_start_epoch;
-		const notificationEpoch = task.notification?.run_epoch;
-		if (epoch !== notificationEpoch) {
-			const observed = index(notificationEpoch);
-			unknowns.push({
-				code: observed ? "attempt-notification-epoch-mismatch" : "attempt-notification-epoch-missing",
-				epoch, notificationEpoch: observed ? notificationEpoch : null, path: taskFile,
-			});
-		} else {
-			const terminal = terminalStatuses.includes(task.status) &&
-				iso(task.terminal_at) ? { status: task.status, terminalAt: task.terminal_at } : null;
-			attempt = {
-				epoch,
-				path: taskFile,
-				elapsedMs: terminal && task.run_stats?.duration_status === "monotonic" &&
-					Number.isFinite(task.run_stats.runtime_ms) && task.run_stats.runtime_ms >= 0
-					? task.run_stats.runtime_ms : null,
-				...(terminal ? { terminal } : {}),
-			};
-		}
+	const epochGap = attemptEpochGap(nativeTask, childSessionId);
+	if (epochGap !== null) {
+		unknowns.push(epochGap);
+	} else if (nativeTask !== null && childSessionId !== null) {
+		const terminal = terminalStatuses.includes(task.status) &&
+			iso(task.terminal_at) ? { status: task.status, terminalAt: task.terminal_at } : null;
+		attempt = {
+			epoch: nativeTask.run_start_epoch,
+			path: taskFile,
+			elapsedMs: terminal && task.run_stats?.duration_status === "monotonic" &&
+				Number.isFinite(task.run_stats.runtime_ms) && task.run_stats.runtime_ms >= 0
+				? task.run_stats.runtime_ms : null,
+			...(terminal ? { terminal } : {}),
+		};
 	}
 	return { stage, taskId, parentSessionId, childSessionId, checkpoints, attempt, unknowns, nativeTask, nativeSession };
 };
@@ -243,7 +243,8 @@ export const validStageLifecycleCapture = (data) => {
 			[null, ...endReasons].includes(row.lastTurnEnd.endedBy) &&
 			[null, true, false].includes(row.lastTurnEnd.deadlineStop))) &&
 		row.outcome === (row.active ? null : outcomeFor(row)))) return false;
-	if (nativeTask === null) return attempt === null;
+	const storedEpochGaps = data.unknowns.filter(({ code }) => code.startsWith("attempt-"));
+	if (nativeTask === null) return attempt === null && storedEpochGaps.length === 0;
 	if (!exactFields(nativeTask, ["path", "task_id", "parent_session_id", "child_session_id", "agent_type",
 		"background_mode", "run_start_epoch", "notification", "status", "terminal_at", "run_stats"]) ||
 		!sourcePath(nativeTask.path) ||
@@ -259,8 +260,9 @@ export const validStageLifecycleCapture = (data) => {
 		(nativeTask.run_stats.runtime_ms !== null && !Number.isFinite(nativeTask.run_stats.runtime_ms)) ||
 		(nativeTask.child_session_id !== null && nativeTask.child_session_id !== childSessionId)) return false;
 	const epoch = nativeTask.run_start_epoch;
-	const attributable = childSessionId !== null && index(epoch) && epoch === nativeTask.notification?.run_epoch;
-	if (!attributable) return attempt === null;
+	const epochGap = attemptEpochGap(nativeTask, childSessionId);
+	if (!isDeepStrictEqual(storedEpochGaps, epochGap === null ? [] : [epochGap])) return false;
+	if (childSessionId === null || epochGap !== null) return attempt === null;
 	const terminal = terminalStatuses.includes(nativeTask.status) && iso(nativeTask.terminal_at);
 	const elapsedMs = terminal && nativeTask.run_stats?.duration_status === "monotonic" &&
 		Number.isFinite(nativeTask.run_stats.runtime_ms) && nativeTask.run_stats.runtime_ms >= 0

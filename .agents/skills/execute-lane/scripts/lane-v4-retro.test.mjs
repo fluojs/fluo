@@ -1187,6 +1187,43 @@ test("#4508 stored lifecycle requires independent native child identity", (t) =>
 		[["capture-unreadable", damagedId]]);
 });
 
+test("4508 stored task epoch gaps agree with retained native epochs", (t) => {
+	for (const scenario of ["spurious", "missing", "path", "epoch", "notification", "code", "start-epoch"]) {
+		const root = fixture(t);
+		const sessionFile = writeAttemptStart(root);
+		const overrides = scenario === "spurious" ? {}
+			: scenario === "start-epoch" ? { run_start_epoch: undefined }
+			: { notification: { run_epoch: 0 } };
+		const capture = captureTaskAttempt(root, sessionFile, 137, overrides);
+		const { data } = JSON.parse(readFileSync(capture.path, "utf8"));
+		assert.equal(validStageLifecycleCapture(data), true, scenario);
+		const damaged = structuredClone(data);
+		if (scenario === "spurious") {
+			assert.equal(data.attempt.elapsedMs, 137);
+			damaged.unknowns.push({ code: "attempt-notification-epoch-mismatch",
+				epoch: 1, notificationEpoch: 0, path: resolve(root, "task.json") });
+		} else {
+			assert.equal(data.attempt, null);
+			if (scenario === "missing" || scenario === "start-epoch") damaged.unknowns = [];
+			if (scenario === "path") damaged.unknowns[0].path = resolve(root, "other-task.json");
+			if (scenario === "epoch") damaged.unknowns[0].epoch = 2;
+			if (scenario === "notification") damaged.unknowns[0].notificationEpoch = 2;
+			if (scenario === "code") Object.assign(damaged.unknowns[0],
+				{ code: "attempt-notification-epoch-missing", notificationEpoch: null });
+		}
+		const damagedId = writeLifecycleFixture(root, damaged);
+		rmSync(capture.path);
+		rmSync(sessionFile);
+		rmSync(resolve(root, "task.json"));
+		assert.equal(validStageLifecycleCapture(damaged), false, scenario);
+		const { events, stageLifecycle } = retrospectiveEvidence(root, laneId, snapshots);
+		assert.deepEqual(events, [], scenario);
+		assert.deepEqual(stageLifecycle.dispatches, [], scenario);
+		assert.deepEqual(stageLifecycle.storageGaps.map(({ code, eventId }) => [code, eventId]),
+			[["capture-unreadable", damagedId]], scenario);
+	}
+});
+
 test("#4508 stored lifecycle schema rejects unrelated fields", (t) => {
 	const root = fixture(t);
 	const capture = captureTaskAttempt(root, writeAttemptStart(root), 137);
