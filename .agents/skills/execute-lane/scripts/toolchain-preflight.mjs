@@ -1,8 +1,24 @@
 import { spawnSync } from 'node:child_process';
-import { accessSync, constants, readFileSync, statSync } from 'node:fs';
+import { accessSync, closeSync, constants, openSync, readFileSync, readSync, statSync } from 'node:fs';
 import { delimiter, resolve } from 'node:path';
 
 const report = { cwd: process.cwd(), PATH: process.env.PATH ?? null, tools: {} };
+
+function versionEnvironment(name, executable) {
+  const env = { ...process.env, COREPACK_ENABLE_NETWORK: '0' };
+  if (name !== 'pnpm' || env.npm_config_manage_package_manager_versions === 'false') { return env; }
+
+  // A managed pnpm can install even from an offline cache. Only run it if its
+  // interpreter can deny writes and subprocesses without replacing caller options.
+  const shebang = Buffer.from('#!/usr/bin/env node\n');
+  const header = Buffer.alloc(shebang.length);
+  const fd = openSync(executable, 'r');
+  try { readSync(fd, header); } finally { closeSync(fd); }
+  if (!header.equals(shebang) || env.NODE_OPTIONS) {
+    throw new Error('Cannot safely observe managed pnpm --version with this launcher or NODE_OPTIONS');
+  }
+  return { ...env, npm_config_offline: 'true', NODE_OPTIONS: '--permission --allow-fs-read=*' };
+}
 
 function probe(name, expected) {
   const tool = { expected, executable: null, observed: null };
@@ -23,7 +39,7 @@ function probe(name, expected) {
   if (!tool.executable) { throw new Error(`${name}: not executable on child PATH`); }
   const run = spawnSync(tool.executable, ['--version'], {
     cwd: report.cwd, encoding: 'utf8', timeout: 10000, maxBuffer: 65536,
-    env: { ...process.env, COREPACK_ENABLE_NETWORK: '0', npm_config_manage_package_manager_versions: 'false' },
+    env: versionEnvironment(name, tool.executable),
   });
   tool.observed = run.stdout?.trim() || null;
   if (run.error) { throw run.error; }

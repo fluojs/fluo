@@ -830,7 +830,12 @@ and working directory. From the workspace root, for example, run
 (use `24.11.0` for the development-floor profile). The probe runs `node --version`
 and `pnpm --version`, comparing them to the selected profile and the workspace
 `packageManager` pin. Inspect the JSON for the cwd, PATH, executable paths and
-expected/observed versions. Repeat after changing cwd, PATH or toolchain;
+expected/observed versions. Keep the job's pnpm version-selection settings.
+With automatic selection enabled or unset, the probe requires a direct
+`#!/usr/bin/env node` launcher and no caller `NODE_OPTIONS`: it runs offline
+with Node writes and subprocesses denied. If selection cannot be observed
+under those limits, stop; do not disable it just for the probe.
+Repeat after changing cwd, PATH, version-selection settings or toolchain;
 in particular, probe again inside the isolated after-commit fixture before install.
 A nonzero exit blocks the task as `input-preparation`, `fix_back_eligible:false`.
 Do not substitute a root pass, install a missing tool or change PATH to pass.

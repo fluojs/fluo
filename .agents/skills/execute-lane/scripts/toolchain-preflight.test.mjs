@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -18,7 +18,7 @@ function fixture(t) {
   const script = (tool, body) => writeFileSync(join(bin, tool),
     `#!/bin/sh\n[ "$#" = 1 ] && [ "$1" = --version ] || exit 64\n${body}\n`, { mode: 0o755 });
   const probe = (directory) => spawnSync(process.execPath, [cli, '--node-version', process.versions.node],
-    { cwd: directory, env: { ...process.env, PATH: bin }, encoding: 'utf8' });
+    { cwd: directory, env: { ...process.env, PATH: bin, npm_config_manage_package_manager_versions: 'false' }, encoding: 'utf8' });
   return { root, cwd, bin, script, probe };
 }
 
@@ -43,6 +43,35 @@ test('probe runs pnpm in the selected cwd even after a successful workspace prob
   assert.equal(probe(cwd).status, 0);
 });
 
+test('probe preserves planned child version selection or fails closed', (t) => {
+  const { cwd, bin, script } = fixture(t);
+  symlinkSync(process.execPath, join(bin, 'node'));
+  script('pnpm', 'if [ "$npm_config_manage_package_manager_versions" = false ]; then echo 10.4.1; else echo 9.0.0; fi');
+  for (const setting of ['true', undefined, 'false']) {
+    const env = { ...process.env, PATH: bin };
+    if (setting === undefined) { delete env.npm_config_manage_package_manager_versions; }
+    else { env.npm_config_manage_package_manager_versions = setting; }
+    const expected = setting === 'false' ? '10.4.1' : '9.0.0';
+    const child = spawnSync(join(bin, 'pnpm'), ['--version'], { cwd, env, encoding: 'utf8' });
+    assert.equal(child.status, 0);
+    assert.equal(child.stdout.trim(), expected);
+    const checked = spawnSync(process.execPath, [cli, '--node-version', process.versions.node],
+      { cwd, env, encoding: 'utf8' });
+    assert.equal(checked.status, setting === 'false' ? 0 : 1, checked.stdout);
+    const report = JSON.parse(checked.stdout);
+    assert.equal(report.cwd, cwd);
+    assert.equal(report.PATH, bin);
+    if (setting === 'false') {
+      assert.equal(report.status, 'passed');
+      assert.equal(report.tools.pnpm.observed, expected);
+    } else {
+      assert.equal(report.kind, 'input-preparation');
+      assert.equal(report.fix_back_eligible, false);
+      assert.notEqual(report.status, 'passed');
+    }
+  }
+});
+
 for (const [scenario, body] of [
   ['missing', null], ['mismatched', 'echo v18.0.0'], ['incomplete', 'exit 0'],
   ['ambiguous', 'echo noise; echo v"$EXPECTED"'], ['failed', `echo v${process.versions.node}; exit 7`],
@@ -61,3 +90,22 @@ for (const [scenario, body] of [
     assert.equal(report.tools.node.expected, process.versions.node);
   });
 }
+
+test('managed Node launcher observes the planned selection but cannot write a missing manager', (t) => {
+  const { cwd, bin } = fixture(t);
+  symlinkSync(process.execPath, join(bin, 'node'));
+  const env = { ...process.env, PATH: bin, npm_config_manage_package_manager_versions: 'true' };
+  delete env.NODE_OPTIONS;
+  const check = (body) => {
+    writeFileSync(join(bin, 'pnpm'), `#!/usr/bin/env node\n${body}\n`, { mode: 0o755 });
+    return spawnSync(process.execPath, [cli, '--node-version', process.versions.node], { cwd, env, encoding: 'utf8' });
+  };
+  const mismatch = check("console.log(process.env.npm_config_manage_package_manager_versions === 'true' ? '9.0.0' : '10.4.1');");
+  assert.equal(mismatch.status, 1);
+  assert.equal(JSON.parse(mismatch.stdout).tools.pnpm.observed, '9.0.0');
+
+  const install = check("require('node:fs').writeFileSync('missing-manager', ''); console.log('10.4.1');");
+  assert.equal(install.status, 1);
+  assert.equal(JSON.parse(install.stdout).kind, 'input-preparation');
+  assert.equal(existsSync(join(cwd, 'missing-manager')), false);
+});

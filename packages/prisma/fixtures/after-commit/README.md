@@ -18,7 +18,10 @@ Have the worktree owner build the three integration packages and their workspace
 dependencies first. Before installing, probe inside the fixture with the PATH
 the install will inherit. Use the selected Node version (`24.21.0` below,
 `24.11.0` for the development floor). A workspace-root pass does not carry
-over; repeat if the cwd, PATH or toolchain changes. On nonzero exit stop:
+over; repeat if the cwd, PATH, toolchain or pnpm version-selection settings
+change. Keep the install's selection settings for the probe. If the selected
+manager cannot be observed without installation or download, stop rather
+than disabling selection just for the probe. On nonzero exit stop:
 `input-preparation`, `fix_back_eligible:false` is not a native test result.
 Install and generate only this fixture's pinned dependencies:
 
