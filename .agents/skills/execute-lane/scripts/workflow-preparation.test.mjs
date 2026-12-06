@@ -1947,7 +1947,7 @@ function migrationReceiptFixture(t, reversedBlockers = false) {
     binding, receipt, observation, aggregate, authority, authorityPath, reviewers };
 }
 
-test('#4502: partial reviewer delivery cannot stand in for a complete sibling; only that axis needs a fresh return', t => {
+function deliveryBoundaryFixture(t) {
   const { input, authority, previous, reviewers, aggregate } = migrationReceiptFixture(t);
   const root = realpathSync(input.root);
   const fact = JSON.parse(readFileSync(aggregate));
@@ -1967,6 +1967,11 @@ test('#4502: partial reviewer delivery cannot stand in for a complete sibling; o
     reviewers: records };
   const check = () => preparation.verifyReviewerDelivery(root, 42, observation, fact, path);
   writeFileSync(path, JSON.stringify(assignments));
+  return { input, root, fact, grant, directory, records, path, assignments, check };
+}
+
+test('#4502: partial reviewer delivery cannot stand in for a complete sibling; only that axis needs a fresh return', t => {
+  const { records, path, assignments, check, directory, grant } = deliveryBoundaryFixture(t);
   assert.doesNotThrow(check);
   const lines = readFileSync(records[1].session, 'utf8').split('\n');
   writeFileSync(records[1].session, [...lines.slice(0, 5), lines.at(-1)].join('\n'));
@@ -1978,6 +1983,88 @@ test('#4502: partial reviewer delivery cannot stand in for a complete sibling; o
   assert.doesNotThrow(check);
   unlinkSync(join(directory, grant));
   assertPreparationBlock(check, /review delivery/);
+});
+
+test('4502 native verdict parsing preserves complete responses', t => {
+  const { records, fact, check } = deliveryBoundaryFixture(t);
+  assert.doesNotThrow(check);
+  const selected = records[1];
+  const task = JSON.parse(readFileSync(selected.task, 'utf8'));
+  const events = readFileSync(selected.session, 'utf8').split('\n').map(line => JSON.parse(line));
+  const original = fact.reviews[1];
+  const response = text => {
+    writeFileSync(selected.task, JSON.stringify({ ...task, final_response: text }));
+    events.at(-1).message.content[0].text = text;
+    writeFileSync(selected.session, events.map(entry => JSON.stringify(entry)).join('\n'));
+  };
+  fact.reviews[1] = { ...original, observations: ['Documentation quotes ```json {} ``` without changing this verdict.'] };
+  response(JSON.stringify(fact.reviews[1]));
+  assert.doesNotThrow(check);
+  fact.reviews[1] = original;
+  response('```json\n' + JSON.stringify(original) + '\n```');
+  assert.doesNotThrow(check);
+  for (const text of [
+    'Earlier example:\n```json\n' + JSON.stringify(original) + '\n```\nWithdrawn: the final conclusion is BLOCK.',
+    '```json\n' + JSON.stringify(original) + '\n```\n```json\n'
+      + JSON.stringify({ ...original, verdict_signal: 'BLOCK' }) + '\n```',
+  ]) {
+    response(text);
+    assertPreparationBlock(check, /native|review delivery/);
+  }
+});
+
+test('4502 native authority preserves completed axes across lead sessions', t => {
+  const { records, path, assignments, check } = deliveryBoundaryFixture(t);
+  assert.doesNotThrow(check);
+  const original = records[1];
+  const task = JSON.parse(readFileSync(original.task, 'utf8'));
+  const events = readFileSync(original.session, 'utf8').split('\n').map(line => JSON.parse(line));
+  const parent = 'replacement-lead-session';
+  const id = 'st_30';
+  const child = `${id}-session`;
+  const directory = join(assignments.native_root, 'children', id, 'sessions', id);
+  mkdirSync(directory, { recursive: true });
+  const replacement = { reviewer: original.reviewer, parent_session_id: parent,
+    task: join(assignments.native_root, 'tasks', `${id}.json`),
+    session: join(directory, `fixture_${child}.jsonl`) };
+  writeFileSync(replacement.task, JSON.stringify({ ...task, task_id: id, parent_session_id: parent,
+    root_session_id: parent, child_session_id: child }));
+  events[0] = { ...events[0], id: child,
+    spawnedBy: { ...events[0].spawnedBy, taskId: id, parentSessionId: parent, rootSessionId: parent } };
+  writeFileSync(replacement.session, events.map(entry => JSON.stringify(entry)).join('\n'));
+  const resumed = { ...assignments, reviewers: [records[0], replacement, records[2]] };
+  writeFileSync(path, JSON.stringify(resumed));
+  assert.doesNotThrow(check);
+  writeFileSync(path, JSON.stringify({ ...resumed, reviewers: [records[0],
+    { ...replacement, parent_session_id: assignments.parent_session_id }, records[2]] }));
+  assertPreparationBlock(check, /native task\/session identity mismatch/);
+  writeFileSync(path, JSON.stringify(resumed));
+  const partial = [...events.slice(0, 5), events.at(-1)];
+  writeFileSync(replacement.session, partial.map(entry => JSON.stringify(entry)).join('\n'));
+  assertPreparationBlock(check, /incomplete native review delivery/);
+});
+
+test('4502 delivery retention failures are typed and preserve owned files', t => {
+  const { input } = migrationReceiptFixture(t);
+  const root = realpathSync(input.root);
+  assert.doesNotThrow(() => prepareReviewTransfer(input));
+  const directory = join(root, '.omo/review-delivery/42');
+  const path = join(directory, `${input.head_sha}-${input.policy.sha256}.json`);
+  const before = readFileSync(path);
+  const neighbor = `${path}.other`;
+  writeFileSync(neighbor, 'independent pending binding');
+  const names = readdirSync(directory).sort();
+  const originalRename = fs.renameSync;
+  t.after(() => { fs.renameSync = originalRename; syncBuiltinESMExports(); });
+  fs.renameSync = (source, target) => {
+    if (target === path) throw Object.assign(new Error('fixture retention rename EACCES'), { code: 'EACCES' });
+    return originalRename(source, target);
+  };
+  syncBuiltinESMExports();
+  assertPreparationBlock(() => prepareReviewTransfer(input), /fixture retention rename EACCES/);
+  assert.deepEqual(readFileSync(path), before);
+  assert.deepEqual(readdirSync(directory).sort(), names);
+  assert.equal(readFileSync(neighbor, 'utf8'), 'independent pending binding');
 });
 
 test('migration receipt: ordered native delivery rejects reordered authenticated pages', (t) => {

@@ -644,7 +644,12 @@ claims; `host_session` is not required. The writers authenticate the native
 task, its parent/child lineage, ordered responses, and matching final verdict.
 Keep completed native records when one sibling has an input gap. Reassign
 only that axis with the same prepared bytes and replace only its record; its
-new session must read the **entire** transfer. Changed prepared bytes, grant,
+new session must read the **entire** transfer. If another lead session dispatched
+the replacement, set `parent_session_id` on that reviewer's record to its
+actual parent. Records without that field use the top-level `parent_session_id`.
+Each final response must be the matching verdict JSON, optionally enclosed in
+a single JSON fence; a verdict quoted in commentary is not a final verdict.
+Changed prepared bytes, grant,
 head, tree, contract, policy, or fresh axis set require a new matching handoff.
 Do not report partial review success or increment a product fix-back attempt.
 The original four aggregate keys and the separate semantic verdict checks
