@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import fs from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
@@ -1946,6 +1946,126 @@ function migrationReceiptFixture(t, reversedBlockers = false) {
   return { input, previous, head, identity, pair, captureRoot, captureStore, evidence_parent,
     binding, receipt, observation, aggregate, authority, authorityPath, reviewers };
 }
+
+function deliveryBoundaryFixture(t) {
+  const { input, authority, previous, reviewers, aggregate } = migrationReceiptFixture(t);
+  const root = realpathSync(input.root);
+  const fact = JSON.parse(readFileSync(aggregate));
+  const bytes = readFileSync(join(root, '.omo/review-delivery/42', `${previous}-${input.policy.sha256}.json`));
+  const grant = hash(bytes);
+  const oldGrant = hash(readFileSync(authority.original.prepared));
+  const directory = join(root, '.omo/review-read-grants');
+  mkdirSync(directory);
+  writeFileSync(join(directory, grant), bytes);
+  const records = reviewers.map((record, index) => {
+    writeFileSync(record.session, readFileSync(record.session, 'utf8').replaceAll(oldGrant, grant));
+    return { reviewer: fact.reviews[index].reviewer, ...record };
+  });
+  const observation = { headSha: previous, preflight: input.contract, preflightPolicy: input.policy };
+  const path = join(root, '.omo/authority.json');
+  const assignments = { grant, parent_session_id: authority.parent_session_id, native_root: authority.native_root,
+    reviewers: records };
+  const check = () => preparation.verifyReviewerDelivery(root, 42, observation, fact, path);
+  writeFileSync(path, JSON.stringify(assignments));
+  return { input, root, fact, grant, directory, records, path, assignments, check };
+}
+
+test('#4502: partial reviewer delivery cannot stand in for a complete sibling; only that axis needs a fresh return', t => {
+  const { records, path, assignments, check, directory, grant } = deliveryBoundaryFixture(t);
+  assert.doesNotThrow(check);
+  const lines = readFileSync(records[1].session, 'utf8').split('\n');
+  writeFileSync(records[1].session, [...lines.slice(0, 5), lines.at(-1)].join('\n'));
+  assertPreparationBlock(check, /incomplete native review delivery/);
+  writeFileSync(path, JSON.stringify({ ...assignments, reviewers: [records[0], records[0], records[2]] }));
+  assertPreparationBlock(check, /duplicate/);
+  writeFileSync(path, JSON.stringify(assignments));
+  writeFileSync(records[1].session, lines.join('\n'));
+  assert.doesNotThrow(check);
+  unlinkSync(join(directory, grant));
+  assertPreparationBlock(check, /review delivery/);
+});
+
+test('4502 native verdict parsing preserves complete responses', t => {
+  const { records, fact, check } = deliveryBoundaryFixture(t);
+  assert.doesNotThrow(check);
+  const selected = records[1];
+  const task = JSON.parse(readFileSync(selected.task, 'utf8'));
+  const events = readFileSync(selected.session, 'utf8').split('\n').map(line => JSON.parse(line));
+  const original = fact.reviews[1];
+  const response = text => {
+    writeFileSync(selected.task, JSON.stringify({ ...task, final_response: text }));
+    events.at(-1).message.content[0].text = text;
+    writeFileSync(selected.session, events.map(entry => JSON.stringify(entry)).join('\n'));
+  };
+  fact.reviews[1] = { ...original, observations: ['Documentation quotes ```json {} ``` without changing this verdict.'] };
+  response(JSON.stringify(fact.reviews[1]));
+  assert.doesNotThrow(check);
+  fact.reviews[1] = original;
+  response('```json\n' + JSON.stringify(original) + '\n```');
+  assert.doesNotThrow(check);
+  for (const text of [
+    'Earlier example:\n```json\n' + JSON.stringify(original) + '\n```\nWithdrawn: the final conclusion is BLOCK.',
+    '```json\n' + JSON.stringify(original) + '\n```\n```json\n'
+      + JSON.stringify({ ...original, verdict_signal: 'BLOCK' }) + '\n```',
+  ]) {
+    response(text);
+    assertPreparationBlock(check, /native|review delivery/);
+  }
+});
+
+test('4502 native authority preserves completed axes across lead sessions', t => {
+  const { records, path, assignments, check } = deliveryBoundaryFixture(t);
+  assert.doesNotThrow(check);
+  const original = records[1];
+  const task = JSON.parse(readFileSync(original.task, 'utf8'));
+  const events = readFileSync(original.session, 'utf8').split('\n').map(line => JSON.parse(line));
+  const parent = 'replacement-lead-session';
+  const id = 'st_30';
+  const child = `${id}-session`;
+  const directory = join(assignments.native_root, 'children', id, 'sessions', id);
+  mkdirSync(directory, { recursive: true });
+  const replacement = { reviewer: original.reviewer, parent_session_id: parent,
+    task: join(assignments.native_root, 'tasks', `${id}.json`),
+    session: join(directory, `fixture_${child}.jsonl`) };
+  writeFileSync(replacement.task, JSON.stringify({ ...task, task_id: id, parent_session_id: parent,
+    root_session_id: parent, child_session_id: child }));
+  events[0] = { ...events[0], id: child,
+    spawnedBy: { ...events[0].spawnedBy, taskId: id, parentSessionId: parent, rootSessionId: parent } };
+  writeFileSync(replacement.session, events.map(entry => JSON.stringify(entry)).join('\n'));
+  const resumed = { ...assignments, reviewers: [records[0], replacement, records[2]] };
+  writeFileSync(path, JSON.stringify(resumed));
+  assert.doesNotThrow(check);
+  writeFileSync(path, JSON.stringify({ ...resumed, reviewers: [records[0],
+    { ...replacement, parent_session_id: assignments.parent_session_id }, records[2]] }));
+  assertPreparationBlock(check, /native task\/session identity mismatch/);
+  writeFileSync(path, JSON.stringify(resumed));
+  const partial = [...events.slice(0, 5), events.at(-1)];
+  writeFileSync(replacement.session, partial.map(entry => JSON.stringify(entry)).join('\n'));
+  assertPreparationBlock(check, /incomplete native review delivery/);
+});
+
+test('4502 delivery retention failures are typed and preserve owned files', t => {
+  const { input } = migrationReceiptFixture(t);
+  const root = realpathSync(input.root);
+  assert.doesNotThrow(() => prepareReviewTransfer(input));
+  const directory = join(root, '.omo/review-delivery/42');
+  const path = join(directory, `${input.head_sha}-${input.policy.sha256}.json`);
+  const before = readFileSync(path);
+  const neighbor = `${path}.other`;
+  writeFileSync(neighbor, 'independent pending binding');
+  const names = readdirSync(directory).sort();
+  const originalRename = fs.renameSync;
+  t.after(() => { fs.renameSync = originalRename; syncBuiltinESMExports(); });
+  fs.renameSync = (source, target) => {
+    if (target === path) throw Object.assign(new Error('fixture retention rename EACCES'), { code: 'EACCES' });
+    return originalRename(source, target);
+  };
+  syncBuiltinESMExports();
+  assertPreparationBlock(() => prepareReviewTransfer(input), /fixture retention rename EACCES/);
+  assert.deepEqual(readFileSync(path), before);
+  assert.deepEqual(readdirSync(directory).sort(), names);
+  assert.equal(readFileSync(neighbor, 'utf8'), 'independent pending binding');
+});
 
 test('migration receipt: ordered native delivery rejects reordered authenticated pages', (t) => {
   const { input, reviewers } = migrationReceiptFixture(t);
@@ -4080,6 +4200,41 @@ function retainTransferManifest(value) {
   value.transfer.manifest.bytes = bytes.length;
   value.transfer.manifest.sha256 = hash(bytes);
 }
+
+test('#4502 limited reader: registered permissions admit the manifest and first original, not an outside artifact root', t => {
+  const { root, input } = largeReviewFixture(t);
+  for (const directory of ['.agents', 'tooling']) {
+    cpSync(new URL(`../../../../${directory}`, import.meta.url), join(root, directory), { recursive: true });
+  }
+  const { args } = JSON.parse(readFileSync(new URL('../../../../.senpi/mcp.json', import.meta.url))).mcpServers.fluo_review;
+  const external = input.artifact_root;
+  input.artifact_root = join(realpathSync(root), '.omo', 'evidence');
+  cpSync(external, input.artifact_root, { recursive: true });
+  const envelope = prepareReviewTransfer(input);
+  const bytes = `${JSON.stringify(envelope, null, 2)}\n`;
+  const grant = hash(bytes);
+  const directory = join(root, '.omo', 'review-read-grants');
+  mkdirSync(directory);
+  writeFileSync(join(directory, grant), bytes);
+  const call = index => {
+    const response = spawnSync(process.execPath, args, { cwd: realpathSync(root), encoding: 'utf8',
+      input: `${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call',
+        params: { name: 'read_page', arguments: { grant, index } } })}\n` });
+    assert.equal(response.status, 0, response.stderr);
+    return JSON.parse(response.stdout).result;
+  };
+  const manifest = call(null);
+  assert.equal(manifest.isError, undefined, manifest.content[0].text);
+  assert.equal(hash(manifest.content[0].text), envelope.transfer.manifest.sha256);
+  const first = call(0);
+  assert.equal(first.isError, undefined, first.content[0].text);
+  assert.equal(hash(first.content[0].text), JSON.parse(manifest.content[0].text).units[0].reference.sha256);
+  renameSync(input.artifact_root, join(root, 'outside-reader'));
+  symlinkSync(join(root, 'outside-reader'), input.artifact_root);
+  const failed = call(null);
+  assert.equal(failed.isError, true);
+  assert.equal(JSON.parse(failed.content[0].text).kind, 'input-preparation');
+});
 
 function readerInput(value, index = null) {
   return { version: 1, stage: 'review-read', artifact_root: value.input.artifact_root,

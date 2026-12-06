@@ -210,7 +210,14 @@ Each reviewer must read every ordered unit without clipping before judging.
 The complete protocol, fixed per-file/total limits, manifest authentication,
 reader input and reconstruction are in
 `../../review-head/SKILL.md#bounded-complete-review-transfer`.
-The CLI retains only transfer files, never lane facts or Git changes. It
+Preparation retains its actual output in the trusted root's ignored
+`.omo/review-delivery/<issue>/<head>-<policy>.json`; do not synthesize or edit
+this file. Neither preparation nor successful producer-side `review-read`
+proves a reviewer received evidence. For transfers, pass the independent
+`--review-delivery-authority` described in the protocol to both review writers
+before revoking the grant. Keep the original successful sibling records and
+repeat only the failed assignment on identical bytes; changed bindings cannot
+reuse them. Preparation writes no lane facts or Git changes. It
 rechecks accepted contract and checkout/base freshness after retaining them.
 Transfer failures are non-fixable `input-preparation`, never product blockers
 or partial review success. Preserve the original accepted contract, canonical

@@ -119,7 +119,8 @@ const json = (path) => {
 };
 const same = (left, right, reason) => requireEvidence(isDeepStrictEqual(left, right), reason);
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
-const native = (record, agent, parent, root) => {
+const parseMigrationReturn = response => JSON.parse(response.match(/```json\s*([\s\S]*?)```/u)?.[1] ?? response);
+export const native = (record, agent, parent, root, parseReturn = parseMigrationReturn) => {
   const task = json(record.task);
   requireEvidence(/^st_[a-f0-9]+$/u.test(task.task_id) &&
     record.task === resolve(root, 'tasks', `${task.task_id}.json`) &&
@@ -135,14 +136,13 @@ const native = (record, agent, parent, root) => {
     header.spawnedBy?.rootSessionId === task.root_session_id, 'native task/session identity mismatch');
   const response = task.final_response;
   requireEvidence(typeof response === 'string', 'missing native return');
-  const result = JSON.parse(response.match(/```json\s*([\s\S]*?)```/u)?.[1] ?? response);
   const finalText = events.flatMap(({ message }) => message?.role === 'assistant'
     ? message.content.filter(({ type }) => type === 'text').map(({ text }) => text) : []).at(-1);
   requireEvidence(finalText === response, 'native return unavailable');
-  return { task, events, result };
+  return { task, events, result: parseReturn(response) };
 };
 
-const nativePages = (events, grant, manifest, reference) => {
+export const nativePages = (events, grant, manifest, reference) => {
   const calls = new Set();
   let pending = null;
   let delivered = 0;
