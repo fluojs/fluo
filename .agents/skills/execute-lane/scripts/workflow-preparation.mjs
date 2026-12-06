@@ -387,7 +387,8 @@ function observeImplementProcesses(worktree) {
       try { directories.set(entry.pid, readlinkSync(`/proc/${entry.pid}/cwd`)); }
       catch (error) {
         // Disappearing processes are checked against a second live table below.
-        requireInput(error.code === 'ENOENT', `process observation: cwd ${entry.pid}: ${error.message}`);
+        requireInput(error.code === 'ENOENT' || error.code === 'ESRCH',
+          `process observation: cwd ${entry.pid}: ${error.message}`);
       }
     }
   }
