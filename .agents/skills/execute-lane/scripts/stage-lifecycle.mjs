@@ -253,7 +253,7 @@ export const validStageLifecycleCapture = (data) => {
 		text(row.runId) && index(row.epoch) && index(row.seq) &&
 		typeof row.active === "boolean" && [null, "completed", "failed", "interrupted"].includes(row.outcome) &&
 		text(row.entryId) && text(row.path) && isAbsolute(row.path) &&
-		(row.recordedAt === null || text(row.recordedAt)))) return false;
+		(row.recordedAt === null || (legacy ? text(row.recordedAt) : iso(row.recordedAt))))) return false;
 	if (attempt !== null && (!exactFields(attempt, ["epoch", "path", "elapsedMs"], ["terminal"]) ||
 		!index(attempt.epoch) || !text(attempt.path) ||
 		!isAbsolute(attempt.path) || (attempt.elapsedMs !== null &&

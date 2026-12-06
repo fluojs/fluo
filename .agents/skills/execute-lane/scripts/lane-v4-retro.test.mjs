@@ -1088,11 +1088,11 @@ const captureTaskAttempt = (root, sessionFile, runtimeMs, task = {}) => {
 	});
 };
 
-const writeAttemptStart = (root) => {
+const writeAttemptStart = (root, timestamp) => {
 	const sessionFile = resolve(root, "child.jsonl");
 	writeFileSync(sessionFile, [
 		{ type: "session", id: "child-attempt", spawnedBy: { taskId: "st_a", parentSessionId: "lead-session" } },
-		{ type: "custom", customType: "session-lifecycle", id: "engine-start",
+		{ type: "custom", customType: "session-lifecycle", id: "engine-start", timestamp,
 			data: { taskId: "st_a", parentSessionId: "lead-session", sessionId: "child-attempt", role: "child",
 				runId: "engine-run", epoch: 1, seq: 1, runActive: true, persisted: true, restoring: false } },
 	].map((entry) => JSON.stringify(entry)).join("\n"));
@@ -1143,6 +1143,15 @@ test("retro-evidence: legacy lifecycle observations remain readable without inve
 	assert.equal(stageLifecycle.observedStarts, 1);
 	assert.equal(stageLifecycle.dispatches[0].runs[0].outcome, null);
 	assert.deepEqual(stageLifecycle.dispatches[0].unknowns, [{ code: "legacy-native-fields-unrecorded", eventId }]);
+
+	const legacyRoot = fixture(t);
+	const recordedAt = "2026-10-08T01:00:00+00:00";
+	const legacyId = writeLifecycleFixture(legacyRoot, { ...data, checkpoints: [{ ...data.checkpoints[0], recordedAt }] });
+	const legacy = retrospectiveEvidence(legacyRoot, laneId, snapshots);
+	assert.deepEqual(legacy.events.map(({ eventId }) => eventId), [legacyId]);
+	const [run] = legacy.stageLifecycle.dispatches[0].runs;
+	assert.equal(run.start.recordedAt, recordedAt);
+	assert.equal(run.clock, null);
 });
 
 test("retro-evidence: inconsistent stored derivation cannot supply a clock after source cleanup", (t) => {
@@ -1182,6 +1191,68 @@ test("#4508 stored lifecycle requires independent native child identity", (t) =>
 	const { events, stageLifecycle } = retrospectiveEvidence(root, laneId, snapshots);
 	assert.deepEqual(events, []);
 	assert.equal(stageLifecycle.observedStarts, null);
+	assert.deepEqual(stageLifecycle.dispatches, []);
+	assert.deepEqual(stageLifecycle.storageGaps.map(({ code, eventId }) => [code, eventId]),
+		[["capture-unreadable", damagedId]]);
+});
+
+test("4508 stored checkpoint timestamps retain valid boundaries after cleanup", (t) => {
+	const timestamp = "2026-10-08T01:00:00.000Z";
+	for (const recordedAt of ["not-a-timestamp", "2026-10-08T01:00:00+00:00", "2026-02-30T01:00:00.000Z"]) {
+		const root = fixture(t);
+		const sessionFile = writeAttemptStart(root, timestamp);
+		const capture = captureTaskAttempt(root, sessionFile, 137);
+		const { data } = JSON.parse(readFileSync(capture.path, "utf8"));
+		data.checkpoints[0].recordedAt = recordedAt;
+		const damagedId = writeLifecycleFixture(root, data);
+		rmSync(sessionFile);
+		rmSync(resolve(root, "task.json"));
+
+		const together = retrospectiveEvidence(root, laneId, snapshots);
+		assert.deepEqual(together.events.map(({ eventId }) => eventId), [capture.eventId]);
+		assert.deepEqual(together.stageLifecycle.storageGaps.map(({ code, eventId }) => [code, eventId]),
+			[["capture-unreadable", damagedId]]);
+		const [dispatch] = together.stageLifecycle.dispatches;
+		assert.equal(dispatch.runs[0].start.recordedAt, timestamp);
+		assert.equal(dispatch.runs[0].clock, null);
+		assert.equal(dispatch.attempts[0].elapsedMs, 137);
+
+		rmSync(capture.path);
+		const alone = retrospectiveEvidence(root, laneId, snapshots);
+		assert.deepEqual(alone.events, []);
+		assert.equal(alone.stageLifecycle.observedStarts, null);
+		assert.deepEqual(alone.stageLifecycle.storageGaps.map(({ code, eventId }) => [code, eventId]),
+			[["capture-unreadable", damagedId]]);
+	}
+
+	const root = fixture(t);
+	const sessionFile = writeAttemptStart(root);
+	const capture = captureTaskAttempt(root, sessionFile, 137);
+	rmSync(sessionFile);
+	rmSync(resolve(root, "task.json"));
+	const { events, stageLifecycle } = retrospectiveEvidence(root, laneId, snapshots);
+	assert.deepEqual(events.map(({ eventId }) => eventId), [capture.eventId]);
+	assert.equal(stageLifecycle.dispatches[0].runs[0].start.recordedAt, null);
+	assert.equal(stageLifecycle.dispatches[0].runs[0].clock, null);
+});
+
+test("4508 independent child proof survives accounted partial sources", (t) => {
+	const root = fixture(t);
+	const capture = captureTaskAttempt(root, null, 137);
+	rmSync(resolve(root, "task.json"));
+	const healthy = retrospectiveEvidence(root, laneId, snapshots);
+	const [{ data }] = healthy.events;
+	assert.equal(data.nativeSession, null);
+	assert.deepEqual(data.unknowns, [{ code: "source-unavailable", path: null }]);
+	assert.equal(data.childSessionId, "child-attempt");
+	assert.equal(data.nativeTask.child_session_id, data.childSessionId);
+	assert.equal(healthy.stageLifecycle.dispatches[0].attempts[0].elapsedMs, 137);
+
+	data.nativeTask.child_session_id = null;
+	const damagedId = writeLifecycleFixture(root, data);
+	rmSync(capture.path);
+	const { events, stageLifecycle } = retrospectiveEvidence(root, laneId, snapshots);
+	assert.deepEqual(events, []);
 	assert.deepEqual(stageLifecycle.dispatches, []);
 	assert.deepEqual(stageLifecycle.storageGaps.map(({ code, eventId }) => [code, eventId]),
 		[["capture-unreadable", damagedId]]);
