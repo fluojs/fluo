@@ -1224,6 +1224,101 @@ test("4508 stored task epoch gaps agree with retained native epochs", (t) => {
 	}
 });
 
+test("4508 partial task facts and stored source gaps remain coherent", (t) => {
+	for (const notification of [{ run_epoch: 0 }, undefined]) {
+		const root = fixture(t);
+		const taskFile = resolve(root, "task.json");
+		const capture = captureTaskAttempt(root, null, 137, { child_session_id: null, notification });
+		const { data } = JSON.parse(readFileSync(capture.path, "utf8"));
+		assert.equal(validStageLifecycleCapture(data), true);
+		assert.equal(data.nativeTask.run_start_epoch, 1);
+		assert.equal(data.nativeTask.notification.run_epoch, notification?.run_epoch ?? null);
+		assert.equal(data.childSessionId, null);
+		assert.equal(data.attempt, null);
+		const expected = { code: notification ? "attempt-notification-epoch-mismatch"
+			: "attempt-notification-epoch-missing", epoch: 1,
+			notificationEpoch: notification?.run_epoch ?? null, path: taskFile };
+		assert.deepEqual(data.unknowns.filter(({ code }) => code.startsWith("attempt-")), [expected]);
+		rmSync(taskFile);
+		const [dispatch] = retrospectiveEvidence(root, laneId, snapshots).stageLifecycle.dispatches;
+		assert.deepEqual(dispatch.runs, []);
+		assert.deepEqual(dispatch.attempts, []);
+		assert.deepEqual(dispatch.unknowns.find(({ code }) => code === expected.code),
+			{ ...expected, eventId: capture.eventId });
+		const damaged = { ...data, unknowns: data.unknowns.filter(({ code }) => !code.startsWith("attempt-")) };
+		const damagedId = writeLifecycleFixture(root, damaged);
+		rmSync(capture.path);
+		assert.equal(validStageLifecycleCapture(damaged), false);
+		const result = retrospectiveEvidence(root, laneId, snapshots);
+		assert.deepEqual(result.events, []);
+		assert.deepEqual(result.stageLifecycle.dispatches, []);
+		assert.deepEqual(result.stageLifecycle.storageGaps.map(({ code, eventId }) => [code, eventId]),
+			[["capture-unreadable", damagedId]]);
+	}
+	for (const kind of ["task-identity", "session-identity", "unavailable", "unreadable-task",
+		"unreadable-session", "invalid-task", "invalid-header", "foreign-checkpoint", "foreign-incomplete"]) {
+		const root = fixture(t);
+		const sessionFile = writeAttemptStart(root);
+		const capture = captureTaskAttempt(root, sessionFile, 137);
+		const { data } = JSON.parse(readFileSync(capture.path, "utf8"));
+		assert.equal(validStageLifecycleCapture(data), true, kind);
+		assert.equal(data.attempt.elapsedMs, 137, kind);
+		const gap = {
+			"task-identity": { code: "task-identity-mismatch", path: data.nativeTask.path },
+			"session-identity": { code: "session-identity-mismatch", path: data.nativeSession.path },
+			unavailable: { code: "source-unavailable", path: null },
+			"unreadable-task": { code: "source-unreadable", path: data.nativeTask.path },
+			"unreadable-session": { code: "source-unreadable", path: data.nativeSession.path },
+			"invalid-task": { code: "source-invalid", path: data.nativeTask.path },
+			"invalid-header": { code: "source-invalid", path: data.nativeSession.path, line: 1 },
+			"foreign-checkpoint": { code: "checkpoint-identity-mismatch",
+				path: resolve(root, "other-session.jsonl"), line: 2 },
+			"foreign-incomplete": { code: "checkpoint-incomplete",
+				path: resolve(root, "other-session.jsonl"), entryId: "missing" },
+		}[kind];
+		const damaged = { ...data, unknowns: [...data.unknowns, gap] };
+		const damagedId = writeLifecycleFixture(root, damaged);
+		rmSync(capture.path);
+		rmSync(sessionFile);
+		rmSync(resolve(root, "task.json"));
+		assert.equal(validStageLifecycleCapture(damaged), false, kind);
+		const result = retrospectiveEvidence(root, laneId, snapshots);
+		assert.deepEqual(result.events, [], kind);
+		assert.deepEqual(result.stageLifecycle.dispatches, [], kind);
+		assert.deepEqual(result.stageLifecycle.storageGaps.map(({ code, eventId }) => [code, eventId]),
+			[["capture-unreadable", damagedId]], kind);
+	}
+	const root = fixture(t);
+	const sessionFile = writeAttemptStart(root);
+	const taskFile = resolve(root, "task.json");
+	const rejectedTask = captureTaskAttempt(root, sessionFile, 137, { parent_session_id: "other-lead" });
+	writeFileSync(sessionFile, "{", { flag: "w" });
+	const rejectedHeader = captureTaskAttempt(root, sessionFile, 137);
+	writeAttemptStart(root);
+	writeFileSync(sessionFile, "\n{", { flag: "a" });
+	const badLine = captureTaskAttempt(root, sessionFile, 137);
+	const sessionOnly = recordRetroEvent(root, laneId, 1, "stage-lifecycle", {
+		stage: "review:code", taskId: "st_a", parentSessionId: "lead-session", taskFile: sessionFile, sessionFile,
+	});
+	rmSync(taskFile);
+	rmSync(sessionFile);
+	const { events, stageLifecycle } = retrospectiveEvidence(root, laneId, snapshots);
+	assert.deepEqual(stageLifecycle.storageGaps, []);
+	const observed = (capture) => {
+		const { data } = events.find(({ eventId }) => eventId === capture.eventId);
+		return [data.nativeTask?.path ?? null, data.nativeSession?.path ?? null, data.unknowns];
+	};
+	assert.deepEqual(observed(rejectedTask), [null, null, [
+		{ code: "task-identity-mismatch", path: taskFile }, { code: "session-identity-mismatch", path: sessionFile },
+	]]);
+	assert.deepEqual(observed(rejectedHeader), [taskFile, null, [
+		{ code: "source-invalid", path: sessionFile, line: 1 }, { code: "session-identity-mismatch", path: sessionFile },
+	]]);
+	const invalidLine = { code: "source-invalid", path: sessionFile, line: 3 };
+	assert.deepEqual(observed(badLine), [taskFile, sessionFile, [invalidLine]]);
+	assert.deepEqual(observed(sessionOnly), [null, sessionFile, [{ code: "source-invalid", path: sessionFile }, invalidLine]]);
+});
+
 test("#4508 stored lifecycle schema rejects unrelated fields", (t) => {
 	const root = fixture(t);
 	const capture = captureTaskAttempt(root, writeAttemptStart(root), 137);

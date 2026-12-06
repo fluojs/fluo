@@ -56,11 +56,11 @@ const outcomeFor = (record) => {
 	}
 };
 
-const attemptEpochGap = (task, childSessionId) => {
+const attemptEpochGap = (task) => {
 	if (task === null) return null;
 	const { path, run_start_epoch: epoch, notification: { run_epoch: notificationEpoch } } = task;
 	if (epoch === null) return { code: "attempt-epoch-missing", path };
-	if (childSessionId === null || epoch === notificationEpoch) return null;
+	if (epoch === notificationEpoch) return null;
 	return { code: notificationEpoch === null ? "attempt-notification-epoch-missing" : "attempt-notification-epoch-mismatch",
 		epoch, notificationEpoch, path };
 };
@@ -152,7 +152,7 @@ export const collectStageLifecycle = (input) => {
 
 	// This clock belongs to the task runner, not to any one engine run in its session.
 	let attempt = null;
-	const epochGap = attemptEpochGap(nativeTask, childSessionId);
+	const epochGap = attemptEpochGap(nativeTask);
 	if (epochGap !== null) {
 		unknowns.push(epochGap);
 	} else if (nativeTask !== null && childSessionId !== null) {
@@ -205,6 +205,38 @@ const validGap = (gap) => {
 	}
 };
 
+// The two reads are independent, even when their paths alias. An unlabelled
+// read failure accounts for one missing source, not every read of that path.
+const consistentSourceGaps = ({ nativeTask, nativeSession, unknowns }) => {
+	let taskAccounted = nativeTask !== null;
+	let sessionAccounted = nativeSession !== null;
+	let rejectedSessionPath = null;
+	let invalidHeaderPath = null;
+	let readFailures = 0;
+	const invalidLines = new Set();
+	for (const { code, path, line } of unknowns) {
+		if (code === "source-unavailable" || code === "source-unreadable") {
+			readFailures++;
+		} else if (code === "task-identity-mismatch" || (code === "source-invalid" && line === undefined)) {
+			if (taskAccounted || (code === "task-identity-mismatch" && nativeSession !== null)) return false;
+			taskAccounted = true;
+		} else if (code === "session-identity-mismatch") {
+			if (sessionAccounted) return false;
+			sessionAccounted = true;
+			rejectedSessionPath = path;
+		} else if (code === "source-invalid" || code === "checkpoint-identity-mismatch" || code === "checkpoint-incomplete") {
+			if (line !== undefined) {
+				if (invalidLines.has(line)) return false;
+				invalidLines.add(line);
+			}
+			if (line === 1 && code === "source-invalid") invalidHeaderPath = path;
+			else if (line === 1 || nativeSession?.path !== path) return false;
+		}
+	}
+	return (invalidHeaderPath === null || invalidHeaderPath === rejectedSessionPath) &&
+		readFailures === Number(!taskAccounted) + Number(!sessionAccounted);
+};
+
 export const validStageLifecycleCapture = (data) => {
 	const fields = ["stage", "taskId", "parentSessionId", "childSessionId", "checkpoints", "attempt", "unknowns"];
 	const legacy = data && !Object.hasOwn(data, "nativeTask") && !Object.hasOwn(data, "nativeSession");
@@ -229,6 +261,7 @@ export const validStageLifecycleCapture = (data) => {
 		(Object.hasOwn(attempt, "terminal") && (!exactFields(attempt.terminal, ["status", "terminalAt"]) ||
 			!terminalStatuses.includes(attempt.terminal.status) || !text(attempt.terminal.terminalAt))))) return false;
 	if (legacy) return true;
+	if (!consistentSourceGaps(data)) return false;
 	if (childSessionId !== null && nativeSession === null && nativeTask?.child_session_id !== childSessionId) return false;
 	if (nativeSession !== null && (!exactFields(nativeSession, ["path", "type", "id", "spawnedBy"]) ||
 		!sourcePath(nativeSession.path) || !text(nativeSession.id) ||
@@ -260,7 +293,7 @@ export const validStageLifecycleCapture = (data) => {
 		(nativeTask.run_stats.runtime_ms !== null && !Number.isFinite(nativeTask.run_stats.runtime_ms)) ||
 		(nativeTask.child_session_id !== null && nativeTask.child_session_id !== childSessionId)) return false;
 	const epoch = nativeTask.run_start_epoch;
-	const epochGap = attemptEpochGap(nativeTask, childSessionId);
+	const epochGap = attemptEpochGap(nativeTask);
 	if (!isDeepStrictEqual(storedEpochGaps, epochGap === null ? [] : [epochGap])) return false;
 	if (childSessionId === null || epochGap !== null) return attempt === null;
 	const terminal = terminalStatuses.includes(nativeTask.status) && iso(nativeTask.terminal_at);
