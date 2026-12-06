@@ -12,7 +12,7 @@ import { contractDigest, createPreflight, evaluatePreflight, validatePreflight }
 import { assertIssueImplementIdentity, assertIssueImplementInput, assertIssueImplementResult } from '../../issue-implement/scripts/contracts.mjs';
 import { dispatchFor, DispatchPreparationError, readRegisteredAgents, reviewerTargets, validateDispatchTarget } from './dispatch-targets.mjs';
 import { observeReviewRetention } from './lane-v4-cli.mjs';
-import { retentionFreshAxes } from '../../review-head/scripts/contracts.mjs';
+import { retentionFreshAxes, validateReviewFact } from '../../review-head/scripts/contracts.mjs';
 import { reportPath, reporterHash, reporterPath, validateVitestProof, vitestBodyPreload, vitestBodyRunner,
   vitestBodyRunnerHash } from './fix-back-vitest-reporter.mjs';
 import { biomeRunner, captureBiomeDiagnostic } from './fix-back-biome.mjs';
@@ -1511,12 +1511,12 @@ function coverageAuthority(input, refs, read) {
   assertIssueImplementInput(assignment);
   validatePreflight(original);
   const blocker = assignment.blockers[0];
-  const previous = input.implementation.previous_head_sha;
+  const previous = assignment.starting_head_sha;
   requireInput(prepared.status === 'prepared' && prepared.kind === 'implement-input'
     && prepared.dispatch?.subagent_type === 'fluo-issue-implementer'
     && isDeepStrictEqual(prepared.contract, input.contract)
     && assignment.mode === 'fix-back' && assignment.issue_number === input.issue
-    && assignment.starting_head_sha === previous && assignment.preflight_sha256 === input.contract.sha256
+    && assignment.preflight_sha256 === input.contract.sha256
     && assignment.blockers.length === 1 && blocker.signature === coverageSignature
     && blocker.reviewer === 'code' && blocker.status === 'unresolved' && blocker.fix_back_eligible === true
     && lineage.status === 'unresolved' && lineage.original_head === previous
@@ -1528,6 +1528,7 @@ function coverageAuthority(input, refs, read) {
     && lineage.original_review_path === resolve(input.root, refs.review.path)
     && lineage.user_decision === resolve(input.root, refs.decision.path),
   'coverage-only proof: stale assignment or original blocker lineage');
+  canonicalGit(input.root, 'merge-base', '--is-ancestor', previous, input.implementation.previous_head_sha);
   const envelope = typeof review.raw === 'string' &&
     /^st_[a-f0-9]+ \[completed\][^\n]*\n(\{[\s\S]*\})\s*$/u.exec(review.raw);
   requireInput(envelope && review.raw.startsWith(`${review.taskId} `), 'coverage-only proof: missing original review return');
@@ -1557,8 +1558,10 @@ function coverageComparison(input, checkout, failure, authority, read) {
     && Number.isSafeInteger(failure.line) && failure.line > 0, 'coverage-only proof: wrong named assertion');
   const root = realpathSync(input.root);
   const assignment = coverageAuthority({ ...input, root }, authority, read);
-  const { previous_head_sha: previous, head_sha: head } = input.implementation;
-  const previousTree = implementationBinding(root, input.implementation, head, input.contract);
+  const { head_sha: head } = input.implementation;
+  implementationBinding(root, input.implementation, head, input.contract);
+  const previous = assignment.starting_head_sha;
+  const previousTree = canonicalText(root, 'rev-parse', `${previous}^{tree}`);
   const tree = canonicalText(root, 'rev-parse', `${head}^{tree}`);
   requireInput(realpathSync(checkout) === checkout && checkout !== root
     && checkout !== resolve(root, assignment.worktree), 'coverage-only proof: requires separate execution checkout');
@@ -1588,7 +1591,11 @@ function coverageComparison(input, checkout, failure, authority, read) {
     const end = source.indexOf('const implementationBinding =');
     requireInput(end > source.indexOf('function observeResumeRelease(')
       && source.includes('function observeRecoveryTask('), 'coverage-only proof: missing recovery region');
-    return source.slice(0, end);
+    // Review-fact admission is not part of recovery. Keep every other byte
+    // of the protected prefix, including recovery's own imports and helpers.
+    return source.slice(0, end).replace(
+      /^import \{ retentionFreshAxes, validateReviewFact \} from '\.\.\/\.\.\/review-head\/scripts\/contracts\.mjs';$/mu,
+      "import { retentionFreshAxes } from '../../review-head/scripts/contracts.mjs';");
   };
   requireInput(oldSource.metadata.mode === source.metadata.mode && oldTest.metadata.mode === test.metadata.mode
     && region(oldSource.bytes) === region(source.bytes)
@@ -1600,7 +1607,7 @@ function coverageComparison(input, checkout, failure, authority, read) {
       && (path === coverageSource || path === coverageTest || path.endsWith('.md'))),
   'coverage-only proof: unexpected executable delta');
   const patch = canonicalGit(root, 'diff', '--binary', '--full-index', '--no-renames', previous, head, '--', coverageTest);
-  regressionPatch(root, input.implementation, patch, failure);
+  regressionPatch(root, { previous_head_sha: previous, head_sha: head }, patch, failure);
   const mutated = Buffer.from(source.bytes.toString('utf8').replace(coverageGuard, ''));
   const checkBytes = (expected = source.bytes) => {
     requireInput(checkoutFile(checkout, coverageSource, coverageStage).equals(expected)
@@ -2221,7 +2228,8 @@ export function prepareReviewInput(input) {
   const footprint = authenticatedFootprint(input.root, input.footprint);
   const { readable_index: suppliedIndex, fix_back_red: redReference, fix_back_biome: biomeRequest,
     fix_back_existing_vitest: existingReference, fix_back_test_assumption_vitest: assumptionReference,
-    fix_back_migration_receipt: migrationRequest, fix_back_coverage: coverageReference, ...preparation } = input;
+    fix_back_migration_receipt: migrationRequest, fix_back_coverage: coverageReference,
+    coverage_completion: completionObservation, ...preparation } = input;
   exact(preparation, ['version', 'stage', 'root', 'checkout', 'issue', 'issue_sha256', 'contract',
     'policy', 'base_ref', 'base_head_sha', 'head_sha', 'artifact_root', 'diff',
     'changed_paths', 'required_checks', 'evidence', 'footprint', 'accepted_contract_path', 'observation',
@@ -2274,7 +2282,44 @@ export function prepareReviewInput(input) {
   const hasAssumption = Object.hasOwn(input, 'fix_back_test_assumption_vitest');
   const hasMigration = Object.hasOwn(input, 'fix_back_migration_receipt');
   const hasCoverage = Object.hasOwn(input, 'fix_back_coverage');
-  requireInput(coverageRequired(accepted)
+  let completedCoverage = false;
+  if (Object.hasOwn(input, 'coverage_completion') || (coverageRequired(accepted) && !hasCoverage)) {
+    const previous = input.implementation.previous_head_sha;
+    try {
+      let fact = observation.obs.facts?.review;
+      if (Object.hasOwn(input, 'coverage_completion')) {
+        requireInput(coverageRequired(accepted) && !hasCoverage && commit(fact?.head)
+          && Number.isFinite(Date.parse(fact.accepted_at))
+          && validateReviewFact(fact.value, fact.head, input.policy).verdict === 'block',
+        'coverage-only proof: historical completion requires a superseding BLOCK');
+        const prior = JSON.parse(readPreparationArtifact(input.artifact_root, completionObservation, 'coverage completion plan'));
+        const historical = prior.obs?.facts?.review;
+        requireInput(prior.issue === input.issue && isDeepStrictEqual(prior.obs?.preflight, accepted)
+          && ['laneId', 'branch', 'worktree'].every(key => typeof prior.obs[key] === 'string'
+            && prior.obs[key].length > 0 && prior.obs[key] === observation.obs[key])
+          && prior.obs.issueSha256 === input.issue_sha256 && prior.obs.baseSha === accepted.base_sha
+          && isDeepStrictEqual(prior.obs.preflightPolicy, input.policy)
+          && commit(historical?.head) && prior.obs.headSha === historical.head
+          && isDeepStrictEqual(prior.obs.review, historical.value) && historical.head !== fact.head
+          && prior.obs.reviewAcceptedAt === historical.accepted_at
+          && Date.parse(historical.accepted_at) < Date.parse(fact.accepted_at),
+        'coverage-only proof: unrelated historical completion');
+        canonicalGit(root, 'merge-base', '--is-ancestor', historical.head, fact.head);
+        canonicalGit(root, 'merge-base', '--is-ancestor', fact.head, previous);
+        fact = historical;
+      }
+      requireInput(commit(fact?.head) && Number.isFinite(Date.parse(fact.accepted_at))
+        && !Object.hasOwn(fact.value, 'retention') && validateReviewFact(fact.value, fact.head, input.policy).verdict === 'pass'
+        && fact.value.reviews.every(review => review.agent && review.evidence?.length)
+        && fact.head !== accepted.base_sha, 'coverage-only proof: missing completed independent review');
+      canonicalGit(root, 'merge-base', '--is-ancestor', accepted.base_sha, fact.head);
+      canonicalGit(root, 'merge-base', '--is-ancestor', fact.head, previous);
+      completedCoverage = true;
+    } catch (error) {
+      throw new WorkflowPreparationError(`coverage-only proof: ${error.message}`);
+    }
+  }
+  requireInput(coverageRequired(accepted) && !completedCoverage
     ? input.implementation.mode === 'fix-back' && hasCoverage && coverageReference && hasRed && redReference
     : !hasCoverage, 'coverage-only proof: both approved coverage and admission RED are required');
   const coverageSelections = hasCoverage ? [coverageName, coverageAdmissionName].map(name => ({
@@ -2315,12 +2360,6 @@ export function prepareReviewInput(input) {
       vitestProof(readPreparationArtifact(redRoot, red.test_results, 'RED Vitest results'), red.failure, 'failed');
     } else {
       redAssertion(red, stdout);
-    }
-    if (hasCoverage) {
-      const admission = coverageCommand(accepted, coverageAdmissionName);
-      requireInput(red.failure.file === coverageTest && red.failure.test === coverageAdmissionName
-        && red.command === admission.command && isDeepStrictEqual(red.argv, admission.argv),
-      'coverage-only proof: independent admission RED selection required');
     }
   }
   requireInput(typeof input.base_ref === 'string' && /^origin\/[^ \x00-\x1f]+$/u.test(input.base_ref)
@@ -2403,6 +2442,7 @@ export function prepareReviewInput(input) {
     authenticated.push({ reference, label });
     return bytes;
   };
+  if (completionObservation) readEvidence(completionObservation, 'coverage completion plan');
   const readReport = (reference, label) => {
     try { return JSON.parse(readEvidence(reference, label)); }
     catch (error) {
@@ -2571,6 +2611,21 @@ export function prepareReviewInput(input) {
       if (error instanceof WorkflowPreparationError) throw error;
       throw new WorkflowPreparationError(`coverage-only proof: ${error.message}`);
     }
+    if (coverage.receipt.previous_head_sha === input.implementation.previous_head_sha) {
+      const admission = coverageCommand(accepted, coverageAdmissionName);
+      requireInput(red.failure.file === coverageTest && red.failure.test === coverageAdmissionName
+        && red.command === admission.command && isDeepStrictEqual(red.argv, admission.argv),
+      'coverage-only proof: independent admission RED selection required');
+    } else {
+      const prior = observation.obs.facts?.review;
+      try {
+        requireInput(prior?.head === input.implementation.previous_head_sha
+          && validateReviewFact(prior.value, prior.head, input.policy).verdict === 'block',
+        'coverage-only proof: later fix-back requires the observed previous-head BLOCK');
+      } catch (error) {
+        throw new WorkflowPreparationError(`coverage-only proof: ${error.message}`);
+      }
+    }
   }
   const readable = { version: 1, head_sha: input.head_sha, tree_sha: tree,
     contract_sha256: input.contract.sha256, policy_sha256: input.policy.sha256, commands: indexCommands,
@@ -2650,6 +2705,7 @@ export function prepareReviewInput(input) {
     ...(existingVitest === undefined ? {} : { fix_back_existing_vitest: existingVitest }),
     ...(testAssumptionVitest === undefined ? {} : { fix_back_test_assumption_vitest: testAssumptionVitest }),
     ...(coverage === undefined ? {} : { fix_back_coverage: coverage }),
+    ...(completionObservation === undefined ? {} : { coverage_completion: completionObservation }),
     ...(releaseMetadata === undefined ? {} : { fix_back_release_metadata: releaseMetadata }),
     ...(migrationReceipt === undefined ? {} : { fix_back_migration_receipt: migrationReceipt }),
     ...(retention === undefined ? {} : { retention, fresh_axes: freshAxes }) };
@@ -2841,6 +2897,9 @@ export function prepareReviewTransfer(input) {
       admitCoverage(input, input.fix_back_coverage,
         (reference, label) => readPreparationArtifact(input.artifact_root, reference, label))),
     'coverage-only proof: authority changed during transfer');
+  }
+  if (prepared.common.coverage_completion) {
+    readPreparationArtifact(input.artifact_root, prepared.common.coverage_completion, 'coverage completion plan');
   }
   return result;
 }

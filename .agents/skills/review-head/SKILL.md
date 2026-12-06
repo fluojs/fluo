@@ -101,8 +101,10 @@ not the fixed verification base. A fix-back requires one of the authenticated
 proof modes below: projected assertions, unchanged tooling Vitest assertions,
 missing-directory test-assumption correction, Biome lint-only, or Git-only
 release metadata. The explicitly accepted persisted-identity coverage-only
-criterion instead requires both the bounded coverage proof and independent
-projected admission assertion RED/GREEN, as described in
+criterion requires the bounded coverage proof until the original correction
+passes fresh independent review. Pair it with projected assertion RED/GREEN
+for the actual admission defect being fixed. Later heads follow ordinary
+review rules once that completion is authenticated, as described in
 [operations.md](../execute-lane/references/operations.md#approved-persisted-identity-coverage-proof).
 Ordinary implementation and
 conflict resolution need none. Missing or inconsistent evidence stops before

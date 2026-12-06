@@ -944,7 +944,7 @@ test('review preparation: approved coverage-only proof is required and authentic
       && /coverage-only proof/u.test(error.message));
 });
 
-test('review preparation: persisted identity coverage capture, restoration and common admission', (t) => {
+test('review preparation: persisted identity coverage completes before ordinary later reviews', (t) => {
   const value = fixture(t);
   const { root, input, store } = value;
   const source = '.agents/skills/execute-lane/scripts/workflow-preparation.mjs';
@@ -1111,8 +1111,179 @@ export const admission = false;
   delete input.fix_back_red;
   assert.throws(() => prepareReviewInput(input), /coverage-only proof/u);
   input.fix_back_red = redRef;
+  const decisionBytes = readFileSync(join(root, decision.path));
   writeFileSync(join(root, decision.path), '{}');
   assert.throws(() => prepareReviewInput(input), { kind: 'input-preparation', fix_back_eligible: false });
+  writeFileSync(join(root, decision.path), decisionBytes);
+
+  const unresolved = { ...input, implementation: { ...input.implementation, mode: 'resolve-conflict' } };
+  delete unresolved.fix_back_red;
+  delete unresolved.fix_back_coverage;
+  assert.throws(() => prepareReviewInput(unresolved), /coverage-only proof/u);
+
+  const approved = buildReviewFact({
+    head_sha: head,
+    preflight_sha256: input.policy.sha256,
+    active_axes: input.policy.active_axes,
+    reviews: input.policy.active_axes.map(reviewer => ({
+      reviewer,
+      agent: `fluo-${reviewer}-reviewer`,
+      reviewed_head_sha: head,
+      preflight_sha256: input.policy.sha256,
+      verdict_signal: 'PASS',
+      blockers: [],
+      evidence: [{ acceptance: 'Coverage lifecycle fixture', locations: [`${file}:6`] }],
+      observations: [],
+    })),
+  }, head, input.policy);
+  const completion = { head, value: approved, accepted_at: '2026-01-01T00:00:00.000Z' };
+  const regression = 'later independent value';
+  const laterTest = `${newTest}import { value } from '../../../../source.mjs';\ntest('${regression}', () => { assert.equal(value, 3); });\n`;
+
+  for (const mode of ['resolve-conflict', 'fix-back']) {
+    git(root, 'checkout', '--detach', '-q', head);
+    writeFileSync(join(root, 'source.mjs'), 'export const value = 3;\n');
+    if (mode === 'fix-back') writeFileSync(join(root, file), laterTest);
+    git(root, 'add', 'source.mjs', file);
+    git(root, 'commit', '-qm', `Later ${mode}`);
+    const laterHead = git(root, 'rev-parse', 'HEAD');
+    const laterTree = git(root, 'rev-parse', 'HEAD^{tree}');
+    git(input.checkout, 'checkout', '--detach', '-q', laterHead);
+    const later = {
+      ...input,
+      head_sha: laterHead,
+      implementation: { ...input.implementation, mode, previous_head_sha: head, head_sha: laterHead },
+      diff: store(`${mode}-authored.diff`, execFileSync('git',
+        ['diff', '--binary', '--full-index', '--no-renames', value.baseHead, laterHead], { cwd: root, encoding: 'utf8' })),
+      observation: store(`${mode}-plan.json`, { issue: 42, decision: { action: 'review' }, obs: {
+        preflight: input.contract, preflightPolicy: input.policy, issueSha256: input.issue_sha256,
+        baseSha: value.base, headSha: laterHead, changedFiles: paths, facts: { review: completion },
+      } }),
+      required_checks: validation.map(command),
+      evidence: [],
+    };
+    delete later.fix_back_red;
+    delete later.fix_back_coverage;
+    if (mode === 'fix-back') {
+      const old = join(root, 'later-fix-back-old');
+      git(root, 'worktree', 'add', '--detach', '-q', old, head);
+      const projection = store('later-projection.patch', execFileSync('git',
+        ['diff', '--binary', '--full-index', '--no-renames', head, laterHead, '--', file], { cwd: root, encoding: 'utf8' }));
+      const historical = capture('fix-back-red', {
+        implementation: later.implementation,
+        checkout: old,
+        artifact_root: join(input.artifact_root, 'later-red'),
+        command: command(regression),
+        argv: argv(regression),
+        regression_patch: { ...projection, path: `evidence/${projection.path}` },
+        failure: { file, line: laterTest.split('\n').findIndex(line => line.includes('assert.equal(value, 3)')) + 1, test: regression },
+      });
+      assert.equal(historical.status, 0, historical.stderr);
+      later.fix_back_red = { ...JSON.parse(historical.stdout).receipt, path: 'later-red/receipt.json' };
+      later.required_checks.push(command(regression));
+    }
+    later.evidence = later.required_checks.map((selected, index) => {
+      const name = index < validation.length ? validation[index] : regression;
+      const run = spawnSync(process.execPath, argv(name).slice(1), { cwd: input.checkout, env, encoding: 'utf8' });
+      assert.equal(run.status, 0, run.stderr);
+      return { command: selected, receipt: store(`${mode}-focused-${index}.json`, {
+        ...value.receipt, command: selected, argv: argv(name), head_sha: laterHead, tree_sha: laterTree,
+        contract_sha256: input.contract.sha256,
+        stdout: store(`${mode}-green-${index}.stdout`, run.stdout),
+        stderr: store(`${mode}-green-${index}.stderr`, run.stderr),
+      }) };
+    });
+
+    assert.doesNotThrow(() => prepareReviewInput(later), `Completed coverage must preserve normal ${mode} review`);
+    const observed = JSON.parse(readFileSync(join(input.artifact_root, later.observation.path)));
+    for (const [label, invalid] of [
+      ['missing', undefined],
+      ['prepared-only', { ...completion, value: prepared }],
+      ['policy', { ...completion, value: { ...approved, preflight_sha256: '0'.repeat(64) } }],
+      ['axis', { ...completion, value: { ...approved, reviews: approved.reviews.slice(1) } }],
+      ['verdict', { ...completion, value: { ...approved, verdict: 'block' } }],
+      ['future-head', { ...completion, head: laterHead }],
+    ]) {
+      const rejected = { ...later, observation: store(`${mode}-${label}-plan.json`, {
+        ...observed, obs: { ...observed.obs, facts: { review: invalid } },
+      }) };
+      assert.throws(() => prepareReviewInput(rejected), { kind: 'input-preparation', fix_back_eligible: false });
+    }
+  }
+
+  const laterBlock = (at, accepted_at) => {
+    const reviews = approved.reviews.map(envelope => ({
+      ...envelope, reviewed_head_sha: at,
+      ...(envelope.reviewer === 'code' ? { verdict_signal: 'BLOCK',
+        blockers: [{ ...blocker, signature: 'later-independent-defect' }] } : {}),
+    }));
+    return { head: at, accepted_at, value: buildReviewFact({
+      head_sha: at, preflight_sha256: input.policy.sha256, active_axes: input.policy.active_axes, reviews,
+    }, at, input.policy) };
+  };
+  const plan = (name, at, fact, laneId = 'fixture') => store(`${name}-plan.json`, { issue: 42, decision: { action: 'review' }, obs: {
+    laneId, branch: 'issue-42', worktree: root,
+    preflight: input.contract, preflightPolicy: input.policy, issueSha256: input.issue_sha256,
+    baseSha: value.base, headSha: at, changedFiles: paths, facts: { review: fact },
+    ...(fact.head === at ? { review: fact.value, reviewAcceptedAt: fact.accepted_at } : {}),
+  } });
+  git(root, 'checkout', '--detach', '-q', head);
+  const extra = 'independent admission correction';
+  const body = `${newTest}import * as api from './workflow-preparation.mjs';\ntest('${extra}', () => { assert.equal(api.extra, 3); });\n`;
+  writeFileSync(join(root, file), body);
+  writeFileSync(join(root, source), `${readFileSync(join(root, source), 'utf8')}export const extra = 3;\n`);
+  git(root, 'add', source, file);
+  git(root, 'commit', '-qm', 'Repair later executable defect while coverage remains unresolved');
+  const corrected = git(root, 'rev-parse', 'HEAD');
+  const candidate = (mode, previousHead, fact, names) => {
+    const at = git(root, 'rev-parse', 'HEAD');
+    const atTree = git(root, 'rev-parse', 'HEAD^{tree}');
+    git(input.checkout, 'checkout', '--detach', '-q', at);
+    return { ...input, head_sha: at,
+      implementation: { ...input.implementation, mode, head_sha: at, previous_head_sha: previousHead },
+      diff: store(`${at}.diff`, execFileSync('git', ['diff', '--binary', '--full-index', '--no-renames',
+        value.baseHead, at], { cwd: root, encoding: 'utf8' })), observation: plan(at, at, fact), required_checks: names.map(command),
+      evidence: names.map((name, i) => {
+        const run = spawnSync(process.execPath, argv(name).slice(1), { cwd: input.checkout, env, encoding: 'utf8' });
+        assert.equal(run.status, 0, run.stdout + run.stderr);
+        return { command: command(name), receipt: store(`${at}-${i}.json`, { ...value.receipt,
+          command: command(name), argv: argv(name), head_sha: at, tree_sha: atTree, contract_sha256: input.contract.sha256,
+          stdout: store(`${at}-${i}.stdout`, run.stdout), stderr: store(`${at}-${i}.stderr`, run.stderr),
+        }) };
+      }) };
+  };
+  const recapture = candidate('fix-back', head, laterBlock(head, completion.accepted_at), [...validation, extra]);
+  const independentPatch = store('recapture.diff', execFileSync('git', ['diff', '--binary', '--full-index', '--no-renames',
+    head, corrected, '--', file], { cwd: root, encoding: 'utf8' }));
+  const historicalCheckout = join(root, 'independent-old');
+  git(root, 'worktree', 'add', '--detach', '-q', historicalCheckout, head);
+  const independent = capture('fix-back-red', { implementation: recapture.implementation, checkout: historicalCheckout,
+    artifact_root: join(input.artifact_root, 'independent'), command: command(extra), argv: argv(extra),
+    regression_patch: { ...independentPatch, path: `evidence/${independentPatch.path}` },
+    failure: { file, line: body.trimEnd().split('\n').length, test: extra } });
+  assert.equal(independent.status, 0, independent.stderr);
+  recapture.fix_back_red = { ...JSON.parse(independent.stdout).receipt, path: 'independent/receipt.json' };
+  git(isolated, 'checkout', '--detach', '-q', corrected);
+  const currentCapture = capture(stage, { ...request, implementation: recapture.implementation,
+    artifact_root: join(input.artifact_root, 'recaptured') });
+  assert.equal(currentCapture.status, 0, currentCapture.stderr);
+  recapture.fix_back_coverage = { ...JSON.parse(currentCapture.stdout).proof, path: 'recaptured/receipt.json' };
+  assert.doesNotThrow(() => prepareReviewInput(recapture));
+
+  // A later BLOCK replaces facts.review; the old PASS can close only the
+  // bounded obligation, not supply a verdict for this new conflict head.
+  writeFileSync(join(root, source), `${readFileSync(join(root, source), 'utf8')}\n`);
+  git(root, 'commit', '-qam', 'Resolve subsequent conflict');
+  const conflict = candidate('resolve-conflict', corrected, laterBlock(corrected, '2026-01-02T00:00:00Z'), validation);
+  delete conflict.fix_back_red;
+  delete conflict.fix_back_coverage;
+  assert.throws(() => prepareReviewInput(conflict), /coverage-only proof/u);
+  conflict.coverage_completion = plan('completed', head, completion);
+  assert.doesNotThrow(() => prepareReviewInput(conflict));
+  conflict.coverage_completion = plan('mismatched', corrected, completion);
+  assert.throws(() => prepareReviewInput(conflict), /coverage-only proof/u);
+  conflict.coverage_completion = plan('other-lane', head, completion, 'unrelated');
+  assert.throws(() => prepareReviewInput(conflict), /coverage-only proof/u);
 });
 
 for (const scenario of ['green', 'setup']) {

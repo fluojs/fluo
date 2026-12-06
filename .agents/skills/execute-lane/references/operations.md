@@ -487,6 +487,26 @@ rejected. Common/readable transfer carries both authenticated proofs to every
 fresh axis. The original BLOCK stays unresolved pending independent fresh
 review and the normal exact-head gates.
 
+If that review blocks a later executable defect before the coverage
+correction passes, recapture coverage on the new HEAD. Keep the original
+assignment, decision, blocker and original-to-current coverage delta; its
+starting commit must be an ancestor of the new fix-back's previous commit.
+The separate executable RED/GREEN uses the actual later previous/current
+pair and the later defect's assertion, not the initial admission selection.
+
+Once the observed `facts.review` is a fresh canonical PASS under the same
+policy on the previous commit or its ancestor, the bounded obligation is
+complete. Later conflict resolutions use ordinary review; later fix-backs
+still require their own remediation evidence. If a later BLOCK replaces
+that PASS, retain the canonical plan observed **at the passing head after
+recording review** and supply its `{path,sha256,bytes}` artifact reference
+as `coverage_completion` in the review wrapper. Its lane, branch, worktree,
+issue, accepted contract, policy, observed review and stored fact must agree,
+and Git must establish
+PASS → distinct superseding BLOCK → previous implementation head ancestry.
+Neither a prepared coverage receipt nor a completed implementer Result is
+a substitute. No previous review supplies a verdict for the current head.
+
 ### Implementation and review input details
 
 New `preflight` inputs require complete `caller_searches` at the pinned base;
