@@ -68,7 +68,7 @@ import { coordinateGeneratedIntegration, coordinatePreflightOverlap, externalOve
 import { observeKnownBaseline, validateKnownBaseline } from "./known-baseline.mjs";
 import { assertAgentIdentity, dispatchFor, DispatchPreparationError, readRegisteredAgents, validateDispatchTarget, validateUnavailableTarget } from "./dispatch-targets.mjs";
 import { initialLanePath } from "./execution-lane-path.mjs";
-import { recoveryStep, waitResumeRelease, WorkflowPreparationError } from "./workflow-preparation.mjs";
+import { recoveryStep, verifyReviewerDelivery, waitResumeRelease, WorkflowPreparationError } from "./workflow-preparation.mjs";
 import { addedIssueRepository, githubApiArgs, githubObjectUrlMatches, matchesRootRepository,
 	newLaneIssue, nextAdditionSequence, observeIssueAddition, observeLaneRepositories, parseMembershipArgs } from "./lane-membership.mjs";
 import {
@@ -1838,6 +1838,7 @@ const main = async () => {
 				const { head_sha, preflight_sha256, active_axes, reviews } = result;
 				// Admit fresh evidence here; stored legacy validation is observation-only.
 				buildReviewFact({ head_sha, preflight_sha256, active_axes, reviews }, observed.headSha, observed.preflightPolicy, observed.reviewRetention);
+				verifyReviewerDelivery(realpathSync(root), issue, observed, result, arg(args, "--review-delivery-authority", null));
 			} else if (["preflight", "implement", "fix-back"].includes(phase)) {
 				assertAgentIdentity(dispatchFor(phase), result.agent);
 			}
@@ -2054,6 +2055,7 @@ const main = async () => {
 					process.stdout.write("ok\n");
 					return;
 				}
+				verifyReviewerDelivery(realpathSync(root), issue, obs, value, arg(args, "--review-delivery-authority", null));
 				delete entry.facts["local-checks"];
 				delete entry.facts["local-ci-waiver"];
 			}

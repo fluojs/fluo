@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { accessSync, closeSync, constants, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, readlinkSync, realpathSync, statSync, watch, writeFileSync } from 'node:fs';
+import { accessSync, closeSync, constants, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, readlinkSync, realpathSync, renameSync, statSync, unlinkSync, watch, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { basename, delimiter, dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,7 +16,7 @@ import { retentionFreshAxes, validateReviewFact } from '../../review-head/script
 import { reportPath, reporterHash, reporterPath, validateVitestProof, vitestBodyPreload, vitestBodyRunner,
   vitestBodyRunnerHash } from './fix-back-vitest-reporter.mjs';
 import { biomeRunner, captureBiomeDiagnostic } from './fix-back-biome.mjs';
-import { authenticateMigrationFixBack } from './fix-back-migration-receipt.mjs';
+import { authenticateMigrationFixBack, native, nativePages } from './fix-back-migration-receipt.mjs';
 
 export class WorkflowPreparationError extends TypeError {
   constructor(reason) {
@@ -2817,12 +2817,111 @@ export function readReviewPage(root, transfer, index) {
   return output;
 }
 
+const deliveryPath = (root, issue, head, policy) =>
+  resolve(root, '.omo', 'review-delivery', String(issue), `${head}-${policy}.json`);
+
+function parseReviewReturn(response) {
+  try {
+    return JSON.parse(response);
+  } catch (error) {
+    const wrapper = response.trim().match(/^```json\s*([\s\S]*)```$/u);
+    if (!wrapper) throw error;
+    return JSON.parse(wrapper[1]);
+  }
+}
+
+/** Re-read the lead's prepared binding and the actual assigned reviewer sessions at each writer. */
+export function verifyReviewerDelivery(root, issue, observation, fact, authorityPath) {
+  const path = deliveryPath(root, issue, observation.headSha, observation.preflightPolicy.sha256);
+  try {
+    const stored = readFileSync(path);
+    requireInput(realpathSync(path) === path, 'review delivery: redirected binding');
+    const envelope = JSON.parse(stored);
+    const inline = envelope.kind === 'review-input';
+    const prepared = inline ? envelope : readReviewTransfer(envelope.artifact_root, envelope.transfer);
+    const common = prepared.common;
+    const axes = observation.freshReviewAxes ?? observation.preflightPolicy.active_axes;
+    requireInput(prepared.status === 'prepared' && common.issue === issue && common.head_sha === observation.headSha &&
+      common.tree_sha === text(root, 'rev-parse', `${common.head_sha}^{tree}`) &&
+      isDeepStrictEqual(common.contract, observation.preflight) &&
+      isDeepStrictEqual(common.policy, observation.preflightPolicy) &&
+      isDeepStrictEqual(prepared.reviewers.map(entry => entry.reviewer), axes),
+    'review delivery: stale prepared binding');
+    if (inline) {
+      boundedReviewUnit(stored);
+      requireInput(prepared.reviewers.every(({ input }) => isDeepStrictEqual(input, common)),
+        'review delivery: incomplete inline handoff');
+      return;
+    }
+    const grant = sha256(stored);
+    const grantPath = resolve(root, '.omo/review-read-grants', grant);
+    requireInput(realpathSync(grantPath) === grantPath && readFileSync(grantPath).equals(stored),
+      'review delivery: missing or changed reader grant');
+    const { transfer, artifact_root } = envelope;
+    const manifest = JSON.parse(readPreparationArtifact(artifact_root, transfer.manifest, 'review delivery manifest'));
+    requireInput(typeof authorityPath === 'string' && isAbsolute(authorityPath) &&
+      realpathSync(authorityPath) === authorityPath && authorityPath.startsWith(`${root}/.omo/`) &&
+      lstatSync(authorityPath).isFile() && lstatSync(authorityPath).uid === process.geteuid() &&
+      (lstatSync(authorityPath).mode & 0o022) === 0, 'review delivery: lead authority unavailable');
+    const authority = JSON.parse(readFileSync(authorityPath));
+    requireInput(authority.grant === grant && isAbsolute(authority.native_root) &&
+      realpathSync(authority.native_root) === authority.native_root &&
+      !authority.native_root.startsWith(`${common.checkout}/`) && authority.native_root !== common.checkout &&
+      Array.isArray(authority.reviewers) && authority.reviewers.length === prepared.reviewers.length,
+    'review delivery: incomplete assigned reviewers or wrong transfer');
+    for (const { reviewer, dispatch } of prepared.reviewers) {
+      const matches = authority.reviewers.filter((record) => record.reviewer === reviewer);
+      requireInput(matches.length === 1, `review delivery: missing or duplicate ${reviewer} assignment`);
+      const [assignment] = matches;
+      const parent = Object.hasOwn(assignment, 'parent_session_id') ? assignment.parent_session_id : authority.parent_session_id;
+      requireInput(typeof parent === 'string' && parent.length > 0, `review delivery: missing ${reviewer} parent`);
+      const record = native(assignment, dispatch.subagent_type, parent, authority.native_root, parseReviewReturn);
+      nativePages(record.events, grant, manifest, transfer.manifest);
+      requireInput(record.result.reviewer === reviewer && record.result.agent === dispatch.subagent_type &&
+        isDeepStrictEqual(record.result, fact.reviews.find((entry) => entry.reviewer === reviewer)),
+      `review delivery: ${reviewer} native verdict mismatch`);
+    }
+    requireInput(readFileSync(path).equals(stored) && readFileSync(grantPath).equals(stored),
+      'review delivery: prepared input or grant changed during admission');
+  } catch (error) {
+    throw new WorkflowPreparationError(`review delivery: ${error.message}`);
+  }
+}
+
+function retainDelivery(input, bytes) {
+  let owned;
+  try {
+    const path = deliveryPath(realpathSync(input.root), input.issue, input.head_sha, input.policy.sha256);
+    mkdirSync(dirname(path), { recursive: true });
+    requireInput(realpathSync(dirname(path)) === dirname(path), 'review delivery: redirected binding directory');
+    const pending = `${path}.${randomBytes(16).toString('hex')}`;
+    const fd = openSync(pending, 'wx', 0o600);
+    owned = pending;
+    try {
+      writeFileSync(fd, bytes);
+    } finally {
+      closeSync(fd);
+    }
+    renameSync(pending, path);
+  } catch (error) {
+    if (owned) {
+      try { unlinkSync(owned); } catch (cleanup) {
+        throw new WorkflowPreparationError(`review delivery retention: ${error.message}; cleanup: ${cleanup.message}`);
+      }
+    }
+    throw new WorkflowPreparationError(`review delivery retention: ${error.message}`);
+  }
+}
+
 /** Keep small CLI results unchanged; retain large results as bounded authenticated files. */
 export function prepareReviewTransfer(input) {
   const prepared = prepareReviewInput(input);
   const inline = Buffer.from(`${JSON.stringify(prepared, null, 2)}\n`);
   if (inline.length <= reviewTransferLimits.unit_bytes
-    && inline.toString('utf8').split('\n').length <= reviewTransferLimits.unit_lines) return prepared;
+    && inline.toString('utf8').split('\n').length <= reviewTransferLimits.unit_lines) {
+    retainDelivery(input, inline);
+    return prepared;
+  }
   const serialized = JSON.stringify(prepared);
   const bytes = Buffer.from(serialized);
   requireInput(bytes.length <= reviewTransferLimits.prepared_bytes,
@@ -2902,6 +3001,7 @@ export function prepareReviewTransfer(input) {
   if (prepared.common.coverage_completion) {
     readPreparationArtifact(input.artifact_root, prepared.common.coverage_completion, 'coverage completion plan');
   }
+  retainDelivery(input, Buffer.from(`${JSON.stringify(result, null, 2)}\n`));
   return result;
 }
 
