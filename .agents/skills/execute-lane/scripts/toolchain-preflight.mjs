@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { accessSync, closeSync, constants, openSync, readFileSync, readSync, statSync } from 'node:fs';
-import { delimiter, resolve } from 'node:path';
+import { delimiter, isAbsolute, sep } from 'node:path';
 
 const report = { cwd: process.cwd(), PATH: process.env.PATH ?? null, tools: {} };
 
@@ -25,7 +25,9 @@ function probe(name, expected) {
   report.tools[name] = tool;
   if (report.PATH === null) { throw new Error('Child PATH is unset'); }
   for (const directory of report.PATH.split(delimiter)) {
-    const candidate = resolve(report.cwd, directory, name);
+    // Let the filesystem traverse symlinks before any subsequent ".." component.
+    const base = isAbsolute(directory) ? directory : `${report.cwd}${sep}${directory}`;
+    const candidate = `${base}${base.endsWith(sep) ? '' : sep}${name}`;
     try {
       accessSync(candidate, constants.X_OK);
       if (!statSync(candidate).isFile()) { continue; }

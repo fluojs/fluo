@@ -72,6 +72,41 @@ test('probe preserves planned child version selection or fails closed', (t) => {
   }
 });
 
+test('probe preserves filesystem PATH traversal through symlink parents', (t) => {
+  const { root, cwd, bin } = fixture(t);
+  symlinkSync(process.execPath, join(bin, 'node'));
+  const lexicalBin = join(root, 'tools', 'bin');
+  const actualBin = join(root, 'releases', 'v1', 'bin');
+  mkdirSync(lexicalBin, { recursive: true });
+  mkdirSync(actualBin, { recursive: true });
+  mkdirSync(join(root, 'releases', 'v1', 'current'));
+  symlinkSync(join(root, 'releases', 'v1', 'current'), join(root, 'tools', 'current'), 'dir');
+  const launcher = (directory, version) => writeFileSync(join(directory, 'pnpm'),
+    `#!/bin/sh\n[ "$#" = 1 ] && [ "$1" = --version ] || exit 64\necho ${version}\n`, { mode: 0o755 });
+  launcher(lexicalBin, '10.4.1');
+  const env = { ...process.env, PATH: join(root, 'tools', 'current') + '/../bin:' + bin,
+    npm_config_manage_package_manager_versions: 'false' };
+  for (const version of ['9.0.0', '10.4.1']) {
+    launcher(actualBin, version);
+    const child = spawnSync('pnpm', ['--version'], { cwd, env, encoding: 'utf8' });
+    assert.equal(child.status, 0);
+    assert.equal(child.stdout.trim(), version);
+    const checked = spawnSync(process.execPath, [cli, '--node-version', process.versions.node],
+      { cwd, env, encoding: 'utf8' });
+    assert.equal(checked.status, version === '10.4.1' ? 0 : 1, checked.stdout);
+    const report = JSON.parse(checked.stdout);
+    assert.equal(report.cwd, cwd);
+    assert.equal(report.PATH, env.PATH);
+    if (version === '10.4.1') {
+      assert.equal(report.status, 'passed');
+      assert.equal(report.tools.pnpm.observed, version);
+    } else {
+      assert.equal(report.kind, 'input-preparation');
+      assert.equal(report.fix_back_eligible, false);
+    }
+  }
+});
+
 for (const [scenario, body] of [
   ['missing', null], ['mismatched', 'echo v18.0.0'], ['incomplete', 'exit 0'],
   ['ambiguous', 'echo noise; echo v"$EXPECTED"'], ['failed', `echo v${process.versions.node}; exit 7`],
