@@ -83,6 +83,87 @@ machine-consumed Markdown, and executable examples are not automatically
 explanatory docs. On ambiguity, retain the full set. Extra axes may be selected
 when the contract needs them; omission requires an empty review scope.
 
+### Indirect focused companions
+
+In addition to direct checks, the lead runs the selector from the trusted
+workflow checkout before finalizing preflight. Supply the complete predicted
+repository-relative changed paths (including removed manifests/owners) as
+NUL-delimited input to:
+
+```sh
+node .agents/skills/execute-lane/scripts/focused-companions.mjs
+```
+
+Use the returned `file`, `reasons` (trigger paths and rationale), and `argv`
+to add the existing checks to `validation` and corresponding
+`validation_requirements`, declaring runtime/PATH and install/build
+prerequisites as for direct checks. Shared manifest paths are conservative
+triggers because the affected dependency fields may change. For deleted
+benchmark tests, retain the selection rationale and reconcile the runnable
+lint target and coverage with the actual diff; do not claim deleted files
+passed lint. No result replaces a direct check or canonical CI.
+
+Before review, repeat selection with the complete actual authored diff as
+described in the execution operations. If scope or the accepted validation
+contract needs to change, return to preflight; never silently drop a check.
+
+### Risk-specific boundary combinations
+
+When source investigation identifies an affected lifetime, cleanup,
+cancellation, error identity or existing-input compatibility risk, connect the
+previous observable behavior and intended behavior to the relevant combinations
+of boundary inputs and states and the existing regression fixtures in
+`acceptance`. Select the checks for those combinations in `validation` and
+`validation_requirements`; a successful normal path alone does not establish
+preservation of a failure, ordering or compatibility guarantee. Distinguish
+intentional corrections from behavior that must remain unchanged, following
+`CONTRIBUTING.md` and `docs/contracts/behavioral-contract-policy.md`.
+
+Use the following investigated historical cases as examples of selection,
+not as a universal matrix or automatic requirement to rerun those fixtures:
+
+- **#4186 — transaction drain:** inspect `runOwnerCallback`,
+  `requestTransaction`, `currentSession` and both manual and delegated paths in
+  `packages/mongoose/src/connection.ts` together with the drain fixtures in
+  `packages/mongoose/src/module.test.ts`. Instead of allowing native cleanup
+  to overtake an already admitted child or losing its session on owner failure,
+  close new admission while retaining the child's session until settlement.
+  Distinguish independent asynchronous parent failure with shutdown, drain
+  without shutdown, and synchronous parent failure after child admission.
+  The fixtures check original parent failure identity, child session use,
+  rejected new boundaries without new native acquisition, and native abort
+  then session end (then dispose when shutting down), after child work
+  settles. A successful nested transaction cannot substitute for these states.
+- **#4250 — ICU interpolation compatibility:** inspect
+  `packages/i18n/src/icu-pattern.ts` and `packages/i18n/src/icu.ts` together with
+  `packages/i18n/src/icu.test.ts`. Preserve ordinary core interpolation rather
+  than consuming ICU branch braces as a simple placeholder or treating every
+  overlapping placeholder as an ICU argument. Select the argument-only branch,
+  interpolation-dependent apostrophe quoting that hides versus exposes a
+  branch, and legacy interpolation of ICU-incompatible names (e.g. dotted or
+  hyphenated names) alongside valid names. The valid/malformed raw-pattern
+  fixtures distinguish patterns even when the interpolated core text is
+  identical; select catalog (including fallback), default and missing-message
+  hook origins as relevant, preserving formatting or stable invalid-format
+  errors and the supplying versus requested locale.
+- **#4240 — Discord response-body cancellation:** inspect `readResponseBody`
+  in `packages/discord/src/webhook.ts` together with
+  `packages/discord/src/webhook-cancellation.test.ts`. Instead of swallowing a
+  cancellation as an empty success body or proceeding into transient retry,
+  preserve the caller's rejection identity. Select HTTP 200 and transient
+  failure bodies (429/503), aborted caller signal reasons including `null`,
+  and same-realm and cross-realm `AbortError` without a caller signal. The
+  fixtures assert the original reason/error, one fetch and no backoff; they
+  also check zero-delay retry cancellation. A normal successful send does not
+  cover these boundaries.
+
+For a negative control, changing only the canonical Book link notice in
+`book/beginner/ch18-health.md` affects no product lifetime or compatibility
+behavior. Do not require a boundary combination list, product regression
+execution, blanket matrix or duplicate full checks for such a change. Use the
+existing string-array acceptance and validation contract; no new field,
+generator, enforcement check or gate is required.
+
 ### CI Node concurrency selection
 
 Record in both acceptance and validation whether the change affects the CI

@@ -68,7 +68,7 @@ import { coordinateGeneratedIntegration, coordinatePreflightOverlap, externalOve
 import { observeKnownBaseline, validateKnownBaseline } from "./known-baseline.mjs";
 import { assertAgentIdentity, dispatchFor, DispatchPreparationError, readRegisteredAgents, validateDispatchTarget, validateUnavailableTarget } from "./dispatch-targets.mjs";
 import { initialLanePath } from "./execution-lane-path.mjs";
-import { recoveryStep, verifyReviewerDelivery, WorkflowPreparationError } from "./workflow-preparation.mjs";
+import { recoveryStep, verifyReviewerDelivery, waitResumeRelease, WorkflowPreparationError } from "./workflow-preparation.mjs";
 import { addedIssueRepository, githubApiArgs, githubObjectUrlMatches, matchesRootRepository,
 	newLaneIssue, nextAdditionSequence, observeIssueAddition, observeLaneRepositories, parseMembershipArgs } from "./lane-membership.mjs";
 import {
@@ -1227,6 +1227,18 @@ const main = async () => {
 	const preparationBlocker = command === "record-review-preparation-blocker"
 		? parseReviewPreparationBlocker(args) : null;
 	const root = resolve(arg(args, "--root", "."));
+	if (command === "resume-wait") {
+		try {
+			const result = await waitResumeRelease(root, resolve(root, arg(args, "--lane")),
+				Number(arg(args, "--issue")), arg(args, "--marker"));
+			process.stdout.write(`${JSON.stringify(result)}\n`);
+		} catch (error) {
+			process.stderr.write(`${JSON.stringify({ status: "blocked", kind: "input-preparation",
+				fix_back_eligible: false, error: error.message })}\n`);
+			process.exitCode = 1;
+		}
+		return;
+	}
 	const observationProcess = randomUUID();
 	const recordObservation = (laneId, row) => recordRetroEvent(root, laneId, row.issue, "observation", {
 		observationId: randomUUID(), processId: observationProcess, clock: "monotonic",
