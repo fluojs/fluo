@@ -41,6 +41,20 @@ input `starting_head_sha`. Preserve the issue, branch, worktree, optional PR,
 and commit history. Stop on identity drift; never repair it by replacing an
 identity or moving changes to another worktree.
 
+An explicit unchanged-head resume carries ordinary `implement-input`, the
+original Input and contract, and a separate native marker. For this follow-up
+only, read the trusted lead-root role reference first instead of the assigned
+checkout reference. Run the lead-supplied `resume-wait` command from the
+trusted root before entering or reading the assigned checkout or running any
+worktree commands. The successful `status:"released"` response authenticates
+the persisted binding to this native task and epoch, not merely an artifact
+or a lead message. On failure or timeout, return input-preparation failure
+evidence without starting work. Do not end the turn or start a new epoch to
+wait. After successful release, read the assigned reference and follow the strict
+starting HEAD contract and create a new scoped commit and Result; do not
+reconstruct the first missing Result or edit its evidence. The lead owns
+native custody, separate admission and independent exact-head validation.
+
 The separate lead-prepared `kind:"recovery-input"` is only for a prospective
 command-correction recovery under execute-lane. Read that prepared relationship
 and its current contract. Verify the real assigned branch/worktree and exact
@@ -184,6 +198,15 @@ a focused pass alone is not paired remediation evidence. The pair runs on
 shared preparer dependencies and does not certify either installed graph.
 Report any actual dependency resolution evidence separately; the lead needs
 an independent accepted current-head frozen-install receipt for review.
+
+For the separately approved persisted-identity coverage criterion, preserve
+the already working guard and add its first-observation regression. The
+original projection PASS is not RED. The new admission code has its own
+test-body historical RED and same-argv GREEN; retain the test-only projection
+and the exact assertion location for the lead. The lead independently captures
+healthy PASS/guard-removal FAIL in an isolated checkout, verifies restoration
+and authenticates both proofs before fresh review. Do not add proof fields
+to Result or reinterpret the original unresolved BLOCK.
 
 ## Task report and stop condition
 

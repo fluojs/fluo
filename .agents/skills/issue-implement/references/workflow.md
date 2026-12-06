@@ -258,6 +258,15 @@ inventing partial-success fields. There is no failure-result variant in this
 module and no stage-owned retry loop; the lane records failure and decides
 retry or escalation.
 
+For an eligible settled, clean initial no-Result/unchanged-head assignment,
+the lead explicitly prepares a new ordinary `implement-input` with unchanged
+Input and contract and a distinct native marker. The follow-up child must
+first wait at the trusted root via `resume-wait` with the supplied lane,
+issue and marker; only the persisted live binding to its own task and epoch
+releases it. It then reads the assigned role reference, uses strict
+starting-HEAD identity and produces a new nonempty scoped commit and
+Result. The first incomplete admission is retained, never replaced.
+
 For the distinct prospective command-correction relationship, the lead uses
 the [implementation contract recovery](../../execute-lane/references/operations.md#implementation-contract-recovery)
 commands instead of rewriting a version 1 assignment or Result. The
@@ -269,6 +278,12 @@ admission are separate from implementer self-report; no tool/role permissions,
 ordinary identity validators or full-local-CI ordering change.
 
 ## 4. Return to the lane
+
+The expressly approved persisted-identity coverage proof is a separate
+lead-owned preparation artifact, not a Result extension. Preserve the
+original BLOCK and projection PASS; the graph also requires canonical
+RED/GREEN for the executable admission change. See
+[operations.md](../../execute-lane/references/operations.md#approved-persisted-identity-coverage-proof).
 
 Stop at the validated local commit. The lane dispatches selected review using
 the unchanged preflight policy on that exact head, then `sync-pr` for remote

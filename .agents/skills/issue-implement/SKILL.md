@@ -104,6 +104,14 @@ only independently extra coverage qualifies for separately approved ordinary
 implementation after original acceptance and review are satisfied without
 it or mutation evidence and no required blocker remains.
 
+Only the expressly accepted
+[persisted-identity coverage criterion](../execute-lane/references/operations.md#approved-persisted-identity-coverage-proof)
+uses healthy PASS and guard-removal FAIL. Retain the original projection PASS
+as diagnostic evidence; the separate admission implementation still needs
+canonical assertion RED/GREEN. The lead owns both captures after the actual
+commit and unchanged canonical Result; the implementer reports focused checks,
+never the lead proof or a review verdict.
+
 Before dispatch in either mode, the lead runs
 `../execute-lane/scripts/workflow-preparation.mjs implement <input.json>`.
 The wrapper is exactly `{version:1,stage:"implement",root,
@@ -190,6 +198,16 @@ automatically retrying. `input-preparation`, `fix_back_eligible:false` (exit 1)
 means binding or observation could not be established; repair access/input first.
 See workflow.md for the wrapper and process observation boundary. The exact
 version 1 Input/Identity/Result and authority objects remain unchanged.
+
+An explicit unchanged-head resume prepared through implementation contract
+recovery returns an ordinary `implement-input` with the unchanged Input and
+contract and a distinct native marker. Execute this as a new native dispatch
+with the wait-first protocol in operations.md: wait at the trusted root via
+`resume-wait` for the persisted binding to this live task and epoch before
+reading the assigned checkout or starting any work there. Only a successful
+release allows strict starting-HEAD identity, focused checks and a new scoped commit;
+do not reconstruct the first missing Result. The lead binds the live task,
+preserves both admissions and performs independent exact-head verification.
 
 The separate `kind:"recovery-input"` prepared through
 [execute-lane implementation contract recovery](../execute-lane/references/operations.md#implementation-contract-recovery)

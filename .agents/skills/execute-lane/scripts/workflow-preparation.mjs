@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { accessSync, closeSync, constants, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, readlinkSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { accessSync, closeSync, constants, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, readlinkSync, realpathSync, statSync, watch, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { basename, delimiter, dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,7 +12,7 @@ import { contractDigest, createPreflight, evaluatePreflight, validatePreflight }
 import { assertIssueImplementIdentity, assertIssueImplementInput, assertIssueImplementResult } from '../../issue-implement/scripts/contracts.mjs';
 import { dispatchFor, DispatchPreparationError, readRegisteredAgents, reviewerTargets, validateDispatchTarget } from './dispatch-targets.mjs';
 import { observeReviewRetention } from './lane-v4-cli.mjs';
-import { retentionFreshAxes } from '../../review-head/scripts/contracts.mjs';
+import { retentionFreshAxes, validateReviewFact } from '../../review-head/scripts/contracts.mjs';
 import { reportPath, reporterHash, reporterPath, validateVitestProof, vitestBodyPreload, vitestBodyRunner,
   vitestBodyRunnerHash } from './fix-back-vitest-reporter.mjs';
 import { biomeRunner, captureBiomeDiagnostic } from './fix-back-biome.mjs';
@@ -552,17 +552,19 @@ function recoveryStore(root, id) {
 }
 
 /** Read native custody from the owner runtime, not caller-selected task files. */
-function observeRecoveryTask(root, id, marker, previous) {
+function observeRecoveryTask(root, id, marker, previous, worker = false) {
   requireInput(/^st_[a-f0-9]+$/u.test(id), 'recovery: invalid native task ID');
   const agentDir = process.env.OMO_CODING_AGENT_DIR ?? process.env.SENPI_CODING_AGENT_DIR;
   const leadSession = process.env.PI_SESSION_FILE;
   requireInput(isAbsolute(agentDir ?? '') && isAbsolute(leadSession ?? ''),
     'recovery: native host observation unavailable');
   requireInput(realpathSync(leadSession) === leadSession
-    && leadSession.startsWith(`${realpathSync(agentDir)}/sessions/`),
+    && leadSession.startsWith(`${realpathSync(agentDir)}/${worker ? 'projects' : 'sessions'}/`),
   'recovery: lead session outside native custody');
   const lead = JSON.parse(readFileSync(leadSession, 'utf8').split('\n')[0]);
-  requireInput(lead.type === 'session' && lead.id === process.env.PI_SESSION_ID && !lead.spawnedBy
+  requireInput(lead.type === 'session' && lead.id === process.env.PI_SESSION_ID
+    && (worker ? lead.spawnedBy?.taskId === id
+      && lead.spawnedBy.parentSessionId === lead.spawnedBy.rootSessionId : !lead.spawnedBy)
     && realpathSync(lead.cwd) === root, 'recovery: not the lead session');
   // The standard OMO project store uses the real project path and its hash.
   // A runtime with another state directory must fail closed rather than
@@ -572,7 +574,7 @@ function observeRecoveryTask(root, id, marker, previous) {
   const path = resolve(store, 'tasks', `${id}.json`);
   requireInput(realpathSync(path) === path, 'recovery: native task path mismatch');
   const task = JSON.parse(readFileSync(path, 'utf8'));
-  const parent = previous?.parent ?? lead.id;
+  const parent = previous?.parent ?? (worker ? lead.spawnedBy.parentSessionId : lead.id);
   requireInput(task.task_id === id && task.agent_type === 'fluo-issue-implementer'
     && task.parent_session_id === parent && task.root_session_id === parent
     && task.background_mode === 'background'
@@ -588,16 +590,115 @@ function observeRecoveryTask(root, id, marker, previous) {
   requireInput(header.type === 'session' && header.id === task.child_session_id
     && header.spawnedBy?.taskId === id && header.spawnedBy.parentSessionId === parent,
   'recovery: native child lineage mismatch');
+  if (worker) requireInput(sessionPath === leadSession && header.id === lead.id
+    && header.spawnedBy.rootSessionId === parent && task.status === 'running',
+  'recovery: worker is not the live registered child');
   const identity = { id, parent, child: header.id, epoch: task.run_start_epoch,
     prompt_sha256: sha256(task.spawn_spec.prompt), sessionPath };
   requireInput(Number.isSafeInteger(identity.epoch) && identity.epoch >= 0
     && (!previous || isDeepStrictEqual(identity, previous)), 'recovery: changed native dispatch');
+  if (worker) requireInput(task.notification?.run_epoch === identity.epoch,
+    'recovery: worker execution epoch changed');
   if (!previous) requireInput(['running', 'pending'].includes(task.status),
     'recovery: dispatch was not prospectively observed');
   else requireInput(['completed', 'error', 'interrupted', 'cancelled'].includes(task.status)
     && task.notification?.run_epoch === identity.epoch && typeof task.terminal_at === 'string',
   'recovery: native return unavailable');
   return { identity, task, header };
+}
+
+// The lane file, not the dispatch artifact, is the release authority. This
+// reader neither locks nor writes the lane: the lead must be able to bind while
+// the child waits outside the issue checkout.
+export function observeResumeRelease(root, lane, issue, marker, previous, observeTask) {
+  try {
+    const entry = lane.issues?.[String(issue)];
+    const state = entry?.facts?.['implementation-recovery']?.value;
+    const accepted = entry?.facts?.preflight?.value;
+    requireInput(lane.version === 4 && state && !entry.blocker && !state.correction
+      && ['prepared', 'followup-bound'].includes(state.stage),
+      'recovery: resume is not awaiting release');
+    const store = recoveryStore(root, state.id);
+    const original = store.json(state.original);
+    const followup = store.json(state.followup);
+    validatePreflight(accepted);
+    assertIssueImplementInput(original.input);
+    requireInput(followup.relationship === 'unchanged-head-resume'
+      && lane.lane_id === original.input.lane_id && issue === original.input.issue_number
+      && lane.base_branch === original.input.base_branch
+      && isDeepStrictEqual(accepted, original.contract)
+      && isDeepStrictEqual(original.input, state.binding)
+      && isDeepStrictEqual(followup.input, original.input)
+      && isDeepStrictEqual(followup.original, state.original)
+      && isDeepStrictEqual(followup.dispatch, state.dispatch)
+      && isDeepStrictEqual(followup.returned, state.returned)
+      && isDeepStrictEqual(followup.admission, state.incomplete)
+      && marker === `Fluo recovery dispatch: ${state.id}:${state.followup.sha256}:${JSON.stringify(followup)}`,
+    'recovery: stale resume release binding');
+    const first = store.json(state.dispatch).identity;
+    store.read(state.returned);
+    store.read(state.incomplete);
+    requireInput(isDeepStrictEqual(JSON.parse(readFileSync(store.path('original-contract.json'), 'utf8')), accepted),
+      'recovery: changed resume contract');
+    const observed = observeTask(marker);
+    const identity = observed.identity;
+    requireInput(observed.task.status === 'running'
+      && identity.id !== first.id && identity.child !== first.child && identity.parent === first.parent
+      && (!previous || isDeepStrictEqual(identity, previous)), 'recovery: stale resume worker identity');
+    if (state.stage === 'prepared') return { identity, released: false };
+    requireInput(isDeepStrictEqual(store.json(state.followupDispatch).identity, identity),
+      'recovery: persisted binding does not release this worker');
+    return { identity, released: true };
+  } catch (error) {
+    if (error instanceof WorkflowPreparationError) throw error;
+    throw new WorkflowPreparationError(`recovery: resume release observation failed: ${error.message}`);
+  }
+}
+
+export async function waitResumeRelease(root, lanePath, issue, marker) {
+  try {
+    root = realpathSync(root);
+    requireInput(process.cwd() === root && realpathSync(lanePath) === lanePath
+      && lanePath.startsWith(`${root}/.omo/`), 'recovery: wait outside checkout at trusted root');
+    const header = JSON.parse(readFileSync(process.env.PI_SESSION_FILE, 'utf8').split('\n')[0]);
+    const observe = (expectedMarker) => observeRecoveryTask(root, header.spawnedBy?.taskId,
+      expectedMarker, null, true);
+    return await new Promise((resolveWait, rejectWait) => {
+      let identity;
+      let timer;
+      let watcher;
+      let settled = false;
+      const finish = (error) => {
+        if (settled) return;
+        settled = true;
+        watcher?.close();
+        clearTimeout(timer);
+        if (error) rejectWait(error);
+        else resolveWait({ status: 'released', kind: 'resume-release' });
+      };
+      const check = () => {
+        if (settled) return;
+        try {
+          requireInput(realpathSync(lanePath) === lanePath, 'recovery: lane path changed');
+          const observed = observeResumeRelease(root, JSON.parse(readFileSync(lanePath, 'utf8')),
+            issue, marker, identity, observe);
+          identity = observed.identity;
+          if (observed.released) finish();
+        } catch (error) { finish(error); }
+      };
+      // Subscribe before the first read; saveLane atomically replaces the file.
+      watcher = watch(dirname(lanePath), (_event, filename) => {
+        if (filename === null || filename === basename(lanePath)) check();
+      });
+      watcher.on('error', finish);
+      timer = setTimeout(() => finish(new WorkflowPreparationError('recovery: timed out awaiting persisted binding')), 45_000);
+      check();
+      if (!settled) process.stderr.write('RESUME-WAITING\n');
+    });
+  } catch (error) {
+    if (error instanceof WorkflowPreparationError) throw error;
+    throw new WorkflowPreparationError(`recovery: resume wait failed: ${error.message}`);
+  }
 }
 
 function recoveryResult(raw) {
@@ -758,6 +859,51 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
       'recovery: stale accepted contract');
     const dispatchRef = state.followup ?? state.original;
     const marker = `Fluo recovery dispatch: ${state.id}:${dispatchRef.sha256}:${JSON.stringify(store.json(dispatchRef))}`;
+    const resumed = state.followup && store.json(state.followup).relationship === 'unchanged-head-resume';
+    const contractPath = store.path(resumed ? 'original-contract.json' : 'current-contract.json');
+    const authenticateResume = () => {
+      const admission = store.json(state.incomplete);
+      const dispatch = store.json(state.dispatch);
+      const returned = store.json(state.returned);
+      const input = original.input;
+      requireInput(!corrected && returned.result === null
+        && recoveryResult(returned.observed.task.final_response) === null
+        && isDeepStrictEqual(dispatch.identity, returned.observed.identity)
+        && ['completed', 'error', 'interrupted', 'cancelled'].includes(returned.observed.task.status)
+        && admission.kind === 'incomplete-run' && admission.status === 'incomplete'
+        && admission.result.present === false && admission.result.valid === false
+        && isDeepStrictEqual(admission.reasons, ['missing-result', 'unchanged-head'])
+        && admission.current_head_sha === input.starting_head_sha
+        && admission.starting_head_sha === input.starting_head_sha
+        && admission.branch === input.branch && admission.worktree === resolve(root, input.worktree)
+        && admission.lane_id === input.lane_id && admission.issue_number === input.issue_number
+        && admission.mode === input.mode && admission.preflight_sha256 === input.preflight_sha256
+        && isDeepStrictEqual(admission.changes, { staged: [], unstaged: [], untracked: [] })
+        && isDeepStrictEqual(admission.processes, []),
+      'recovery: original assignment was not a settled unchanged no-Result run');
+      requireInput(isDeepStrictEqual(JSON.parse(readFileSync(store.path('original-contract.json'), 'utf8')), accepted),
+        'recovery: altered original contract');
+      if (resumed) {
+        const followup = store.json(state.followup);
+        requireInput(isDeepStrictEqual(followup.input, input)
+          && isDeepStrictEqual(followup.original, state.original)
+          && isDeepStrictEqual(followup.dispatch, state.dispatch)
+          && isDeepStrictEqual(followup.returned, state.returned)
+          && isDeepStrictEqual(followup.admission, state.incomplete),
+        'recovery: changed resume provenance');
+      }
+    };
+    const prepareResume = () => {
+      authenticateResume();
+      const wrapper = { version: 1, stage: 'implement', root,
+        accepted_contract_path: store.path('original-contract.json'), contract: accepted, input: original.input };
+      const prepared = prepareImplement(wrapper);
+      const observed = prepareImplementResult({ ...wrapper, stage: 'implement-result', result: null });
+      requireInput(isDeepStrictEqual(observed, store.json(state.incomplete)),
+        'recovery: unchanged assignment observation mismatch');
+      return prepared;
+    };
+    if (resumed) authenticateResume();
     const candidate = () => recoveryCandidate(root, original, accepted, state.candidate);
     const next = (patch, output) => ({ state: { ...state, ...patch }, output });
     const observationKey = (followup) => followup ? 'followupAdmissionObservations' : 'admissionObservations';
@@ -778,10 +924,25 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
     }
     if (action === 'bind') {
       requireInput(['open', 'prepared'].includes(state.stage), 'recovery: unexpected dispatch');
+      if (resumed) prepareResume();
       const observed = observeTask(root, argument, marker, null);
       requireInput(!state.dispatch || observed.identity.id !== store.json(state.dispatch).identity.id,
         'recovery: original task reused');
-      const ref = store.put(state.followup ? 'followup-dispatch.json' : 'dispatch.json', observed);
+      if (resumed) {
+        const first = store.json(state.dispatch).identity;
+        requireInput(observed.identity.child !== first.child && observed.identity.parent === first.parent,
+          'recovery: reused child or changed lineage');
+      }
+      const name = state.followup ? 'followup-dispatch.json' : 'dispatch.json';
+      // A failed post-bind observation or interrupted lane save can leave the
+      // append-only capture behind. Reauthenticate the same live identity
+      // before persisting it; never replace it or release a different child.
+      let ref;
+      if (resumed && existsSync(store.path(name))) {
+        ref = store.reference(name);
+        requireInput(isDeepStrictEqual(store.json(ref).identity, observed.identity),
+          'recovery: interrupted binding belongs to a different worker');
+      } else ref = store.put(name, observed);
       return next(state.followup ? { followupDispatch: ref, stage: 'followup-bound' } : { dispatch: ref, stage: 'bound' },
         { status: 'captured', kind: 'recovery-dispatch' });
     }
@@ -823,7 +984,7 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
       const { observed, result } = returned;
       const assignment = followup ? store.json(state.followup).input : original.input;
       const wrapper = { version: 1, stage: 'implement-result', root,
-        accepted_contract_path: store.path(followup ? 'current-contract.json' : 'original-contract.json'),
+        accepted_contract_path: followup ? contractPath : store.path('original-contract.json'),
         contract: accepted, input: assignment, result };
       if (!reobserve && !pending && !captured) {
         returnObservation?.capture(next(followup
@@ -831,11 +992,12 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
           : { returned: ref, stage: 'return-captured' }).state);
       }
       let admission;
+      let pinnedCandidate;
       try {
         admission = prepareImplementResult(wrapper);
         if (followup && admission.status === 'accepted') {
           requireInput(observed.task.status === 'completed', 'recovery: follow-up task did not complete');
-          candidate();
+          pinnedCandidate = candidate();
         }
         returnObservation?.observe(state.binding);
       } catch (error) {
@@ -865,7 +1027,7 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
       if (admission.status === 'incomplete') {
         return next({ ...patch, stage: 'followup-incomplete' }, admission);
       }
-      return next({ ...patch, stage: 'returned' },
+      return next({ ...patch, ...(resumed ? { candidate: pinnedCandidate } : {}), stage: 'returned' },
         { status: 'captured', kind: 'recovery-return' });
     }
     const originalAdmission = state.incomplete && store.json(state.incomplete);
@@ -875,6 +1037,14 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
     requireInput(isDeepStrictEqual(recoveryResult(originalReturn.observed.task.final_response), originalReturn.result)
       && isDeepStrictEqual(store.json(state.dispatch).identity, originalReturn.observed.identity),
     'recovery: original return binding changed');
+    if (action === 'prepare' && state.stage === 'incomplete' && !corrected) {
+      const prepared = prepareResume();
+      const followup = store.put('followup.json', { relationship: 'unchanged-head-resume',
+        original: state.original, dispatch: state.dispatch, returned: state.returned,
+        admission: state.incomplete, input: original.input });
+      return next({ followup, stage: 'prepared' }, { ...prepared,
+        marker: `Fluo recovery dispatch: ${state.id}:${followup.sha256}:${JSON.stringify(store.json(followup))}` });
+    }
     if (action === 'failure') {
       requireInput(state.stage === 'incomplete', 'recovery: failure capture out of order');
       const observed = candidate();
@@ -899,23 +1069,26 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
       store.put('current-contract.json', argument.contract);
       return next({ correction, stage: 'corrected' }, { status: 'captured', kind: 'recovery-correction' });
     }
-    requireInput(corrected && isDeepStrictEqual(corrected.previous, original.contract)
-      && isDeepStrictEqual(JSON.parse(readFileSync(store.path('current-contract.json'), 'utf8')), accepted),
-    'recovery: missing or altered canonical correction');
-    const failure = recoveryReceipt(store, state.failure, original.contract, candidate(),
-      original.contract.validation_requirements.find((item) => item.validation === state.failedValidation));
-    validateRecoveryCorrection(original.contract, accepted, [failure], corrected.reason);
-    if (action === 'prepare') {
-      requireInput(state.stage === 'corrected', 'recovery: preparation out of order');
-      const observed = candidate();
-      const input = { ...original.input, preflight_sha256: accepted.sha256 };
-      assertIssueImplementInput(input);
-      const followup = store.put('followup.json', { original: state.original, input, candidate: observed });
-      return next({ followup, stage: 'prepared' }, { status: 'prepared', kind: 'recovery-input',
-        dispatch: registeredDispatch(root, dispatchFor(input.mode)), input, contract: accepted,
-        candidate: observed, marker: `Fluo recovery dispatch: ${state.id}:${followup.sha256}:${JSON.stringify(store.json(followup))}` });
+    if (!resumed) {
+      requireInput(corrected && isDeepStrictEqual(corrected.previous, original.contract)
+        && isDeepStrictEqual(JSON.parse(readFileSync(store.path('current-contract.json'), 'utf8')), accepted),
+      'recovery: missing or altered canonical correction');
+      const failure = recoveryReceipt(store, state.failure, original.contract, candidate(),
+        original.contract.validation_requirements.find((item) => item.validation === state.failedValidation));
+      validateRecoveryCorrection(original.contract, accepted, [failure], corrected.reason);
+      if (action === 'prepare') {
+        requireInput(state.stage === 'corrected', 'recovery: preparation out of order');
+        const observed = candidate();
+        const input = { ...original.input, preflight_sha256: accepted.sha256 };
+        assertIssueImplementInput(input);
+        const followup = store.put('followup.json', { original: state.original, input, candidate: observed });
+        return next({ followup, stage: 'prepared' }, { status: 'prepared', kind: 'recovery-input',
+          dispatch: registeredDispatch(root, dispatchFor(input.mode)), input, contract: accepted,
+          candidate: observed, marker: `Fluo recovery dispatch: ${state.id}:${followup.sha256}:${JSON.stringify(store.json(followup))}` });
+      }
     }
-    requireInput(state.followup && state.followupDispatch && state.followupReturn && state.followupAdmission,
+    requireInput(state.followup && state.followupDispatch && state.followupReturn && state.followupAdmission
+      && state.candidate,
       'recovery: no observed follow-up return');
     const followup = store.json(state.followup);
     const dispatch = store.json(state.followupDispatch);
@@ -927,7 +1100,7 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
       && isDeepStrictEqual(followup.original, state.original), 'recovery: follow-up provenance mismatch');
     const observed = candidate();
     const admission = () => prepareImplementResult({ version: 1, stage: 'implement-result', root,
-      accepted_contract_path: store.path('current-contract.json'), contract: accepted,
+      accepted_contract_path: contractPath, contract: accepted,
       input: followup.input, result: returned.result });
     requireInput(admission().status === 'accepted', 'recovery: follow-up Result incomplete');
     const requirements = accepted.validation_requirements.filter((item) => item.kind === 'local');
@@ -1295,6 +1468,292 @@ const canonicalGit = (root, ...args) => {
 };
 const canonicalText = (root, ...args) => canonicalGit(root, ...args).toString().trim();
 const nulPaths = (bytes) => bytes.toString().split('\0').filter(Boolean);
+
+// One accepted coverage criterion, not a general mutation or RED exception.
+const coverageStage = 'fix-back-persisted-identity-coverage';
+const coverageCriterion = '사용자가 명시적으로 승인한 coverage-only guard 증명 경로는 원본 canonical blocker가 이미 정상 동작하는 필수 guard를 보호할 regression의 누락만 지적한 경우로 제한한다. 현재 accepted preflight가 지정한 source/test/선택 및 required guard와 lead 소유의 명시적 결정, 원본 review/blocker provenance를 인증한다. Implementer의 coverage-only 주장, 임의 issue 번호, producer 문자열, 선택적 플래그 또는 proof 미제출만으로 적용되지 않는다.';
+const coverageSource = '.agents/skills/execute-lane/scripts/workflow-preparation.mjs';
+const coverageTest = '.agents/skills/execute-lane/scripts/workflow-preparation.test.mjs';
+const coverageName = 'implementation recovery: clean unchanged no-Result assignment can resume';
+const coverageAdmissionName = 'review preparation: approved coverage-only proof is required and authenticated';
+const coverageSignature = `${coverageTest}:unprotected-persisted-release-identity-guard:pin-first-observation-stale-release-regression`;
+const coverageGuard = [
+  '    requireInput(isDeepStrictEqual(store.json(state.followupDispatch).identity, identity),',
+  "      'recovery: persisted binding does not release this worker');",
+  '',
+].join('\n');
+const coverageRequired = (contract) => contract.acceptance.includes(coverageCriterion);
+const coverageArgv = (name) => ['--test', '--test-reporter=tap', `--test-name-pattern=^${name}$`, coverageTest];
+const coverageCommand = (contract, name) => {
+  const args = coverageArgv(name);
+  const remainder = `node ${args.slice(0, 2).join(' ')} '${args[2]}' ${args[3]}`;
+  const matches = (contract.validation_requirements ?? []).filter(({ kind, command }) =>
+    kind === 'local' && (command === remainder || command.endsWith(` ${remainder}`)));
+  requireInput(matches.length === 1, 'coverage-only proof: missing exact approved named selection');
+  const { command } = matches[0];
+  const path = commandPath(command, remainder) ?? (process.env.PATH ?? '').split(delimiter);
+  const executable = path.map((dir) => resolve(dir, 'node')).find((file) => {
+    try { accessSync(file, constants.X_OK); return statSync(file).isFile(); } catch { return false; }
+  });
+  requireInput(executable && realpathSync(executable) === realpathSync(process.execPath),
+    'coverage-only proof: substituted Node executable');
+  return { command, argv: [executable, ...args], path: path.join(delimiter) };
+};
+
+function coverageAuthority(input, refs, read) {
+  exact(refs, ['assignment', 'lineage', 'review', 'decision', 'original_contract'], 'coverage-only authority');
+  const originals = Object.fromEntries(Object.entries(refs).map(([key, ref]) => {
+    requireInput(ref?.path?.startsWith('.omo/'), 'coverage-only proof: authority must be in owner storage');
+    return [key, JSON.parse(read(ref, `coverage-only ${key}`))];
+  }));
+  const { assignment: prepared, lineage, review, decision, original_contract: original } = originals;
+  const assignment = prepared.input;
+  assertIssueImplementInput(assignment);
+  validatePreflight(original);
+  const blocker = assignment.blockers[0];
+  const previous = assignment.starting_head_sha;
+  requireInput(prepared.status === 'prepared' && prepared.kind === 'implement-input'
+    && prepared.dispatch?.subagent_type === 'fluo-issue-implementer'
+    && isDeepStrictEqual(prepared.contract, input.contract)
+    && assignment.mode === 'fix-back' && assignment.issue_number === input.issue
+    && assignment.preflight_sha256 === input.contract.sha256
+    && assignment.blockers.length === 1 && blocker.signature === coverageSignature
+    && blocker.reviewer === 'code' && blocker.status === 'unresolved' && blocker.fix_back_eligible === true
+    && lineage.status === 'unresolved' && lineage.original_head === previous
+    && lineage.new_contract_sha256 === input.contract.sha256
+    && isDeepStrictEqual(lineage.original_blocker, blocker)
+    && original.issue === input.issue && original.issue_sha256 === input.contract.issue_sha256
+    && original.base_sha === input.contract.base_sha && original.sha256 !== input.contract.sha256
+    && lineage.original_contract_path === resolve(input.root, refs.original_contract.path)
+    && lineage.original_review_path === resolve(input.root, refs.review.path)
+    && lineage.user_decision === resolve(input.root, refs.decision.path),
+  'coverage-only proof: stale assignment or original blocker lineage');
+  canonicalGit(input.root, 'merge-base', '--is-ancestor', previous, input.implementation.previous_head_sha);
+  const envelope = typeof review.raw === 'string' &&
+    /^st_[a-f0-9]+ \[completed\][^\n]*\n(\{[\s\S]*\})\s*$/u.exec(review.raw);
+  requireInput(envelope && review.raw.startsWith(`${review.taskId} `), 'coverage-only proof: missing original review return');
+  const verdict = JSON.parse(envelope[1]);
+  const authoredBase = canonicalText(input.root, 'merge-base', `refs/remotes/origin/${assignment.base_branch}`, previous);
+  canonicalGit(input.root, 'merge-base', '--is-ancestor', original.base_sha, authoredBase);
+  const previousPaths = nulPaths(canonicalGit(input.root, 'diff', '--name-only', '--no-renames', '-z', authoredBase, previous));
+  const policy = evaluatePreflight(original, { issue: input.issue, issueSha256: original.issue_sha256,
+    baseSha: original.base_sha, changedFiles: previousPaths });
+  requireInput(policy.valid && verdict.reviewer === 'code' && verdict.agent === 'fluo-code-reviewer'
+    && verdict.reviewed_head_sha === previous && verdict.preflight_sha256 === policy.policy.sha256
+    && verdict.verdict_signal === 'BLOCK' && isDeepStrictEqual(verdict.blockers, [blocker]),
+  'coverage-only proof: original canonical review binding mismatch');
+  requireInput(decision.source === 'user' && decision.selected === '보강용 기준 적용 (Recommended)'
+    && decision.user_reply?.includes(decision.selected)
+    && decision.scope === `Only coverage-only #${input.issue} blocker; baseline PASS + guard-removal FAIL; original blocker stays unresolved until tests and independent review. No general RED waiver or OMO change.`,
+  'coverage-only proof: missing explicit limited user decision');
+  return assignment;
+}
+
+function coverageComparison(input, checkout, failure, authority, read) {
+  requireInput(coverageRequired(input.contract) && input.implementation.mode === 'fix-back'
+    && input.issue === input.contract.issue && input.contract.scope.includes(coverageSource)
+    && input.contract.scope.includes(coverageTest), 'coverage-only proof: contract does not authorize this guard');
+  exact(failure, ['file', 'line', 'test'], 'coverage-only assertion');
+  requireInput(failure.file === coverageTest && failure.test === coverageName
+    && Number.isSafeInteger(failure.line) && failure.line > 0, 'coverage-only proof: wrong named assertion');
+  const root = realpathSync(input.root);
+  const assignment = coverageAuthority({ ...input, root }, authority, read);
+  const { head_sha: head } = input.implementation;
+  implementationBinding(root, input.implementation, head, input.contract);
+  const previous = assignment.starting_head_sha;
+  const previousTree = canonicalText(root, 'rev-parse', `${previous}^{tree}`);
+  const tree = canonicalText(root, 'rev-parse', `${head}^{tree}`);
+  requireInput(realpathSync(checkout) === checkout && checkout !== root
+    && checkout !== resolve(root, assignment.worktree), 'coverage-only proof: requires separate execution checkout');
+  const repo = (dir) => realpathSync(resolve(dir, canonicalText(dir, 'rev-parse', '--git-common-dir')));
+  const clean = () => {
+    requireInput(canonicalText(checkout, 'rev-parse', '--show-toplevel') === checkout && repo(root) === repo(checkout)
+      && canonicalText(checkout, 'rev-parse', 'HEAD', 'HEAD^{tree}') === `${head}\n${tree}`
+      && canonicalGit(checkout, 'status', '--porcelain=v1', '--untracked-files=all', '--ignore-submodules=none').length === 0
+      && nulPaths(canonicalGit(checkout, 'ls-files', '-v', '-z')).every((path) => path.startsWith('H '))
+      && nulPaths(canonicalGit(checkout, 'ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '-z'))
+        .every((path) => path === 'node_modules' || path === 'node_modules/'),
+    'coverage-only proof: dirty, hidden or stale execution checkout');
+  };
+  clean();
+  const binding = (sha, file) => {
+    const entry = /^(100(?:644|755)) blob ([a-f0-9]{40})\t/u.exec(canonicalText(root, 'ls-tree', sha, '--', file));
+    requireInput(entry, 'coverage-only proof: expected regular committed file');
+    const bytes = canonicalGit(root, 'cat-file', 'blob', entry[2]);
+    return { bytes, metadata: { mode: entry[1], blob: entry[2], ...bytesReference(file, bytes) } };
+  };
+  const oldSource = binding(previous, coverageSource);
+  const source = binding(head, coverageSource);
+  const oldTest = binding(previous, coverageTest);
+  const test = binding(head, coverageTest);
+  const region = (bytes) => {
+    const source = bytes.toString('utf8');
+    const end = source.indexOf('const implementationBinding =');
+    requireInput(end > source.indexOf('function observeResumeRelease(')
+      && source.includes('function observeRecoveryTask('), 'coverage-only proof: missing recovery region');
+    // Review-fact admission is not part of recovery. Keep every other byte
+    // of the protected prefix, including recovery's own imports and helpers.
+    return source.slice(0, end).replace(
+      /^import \{ retentionFreshAxes, validateReviewFact \} from '\.\.\/\.\.\/review-head\/scripts\/contracts\.mjs';$/mu,
+      "import { retentionFreshAxes } from '../../review-head/scripts/contracts.mjs';");
+  };
+  requireInput(oldSource.metadata.mode === source.metadata.mode && oldTest.metadata.mode === test.metadata.mode
+    && region(oldSource.bytes) === region(source.bytes)
+    && region(source.bytes).split(coverageGuard).length === 2,
+  'coverage-only proof: required guard or recovery region changed');
+  const paths = nulPaths(canonicalGit(root, 'diff', '--name-only', '--no-renames', '-z', previous, head));
+  requireInput(paths.includes(coverageSource) && paths.includes(coverageTest)
+    && paths.every(path => input.contract.scope.includes(path)
+      && (path === coverageSource || path === coverageTest || path.endsWith('.md'))),
+  'coverage-only proof: unexpected executable delta');
+  const patch = canonicalGit(root, 'diff', '--binary', '--full-index', '--no-renames', previous, head, '--', coverageTest);
+  regressionPatch(root, { previous_head_sha: previous, head_sha: head }, patch, failure);
+  const mutated = Buffer.from(source.bytes.toString('utf8').replace(coverageGuard, ''));
+  const checkBytes = (expected = source.bytes) => {
+    requireInput(checkoutFile(checkout, coverageSource, coverageStage).equals(expected)
+      && checkoutFile(checkout, coverageTest, coverageStage).equals(test.bytes)
+      && (statSync(resolve(checkout, coverageSource)).mode & 0o111 ? '100755' : '100644') === source.metadata.mode
+      && (statSync(resolve(checkout, coverageTest)).mode & 0o111 ? '100755' : '100644') === test.metadata.mode,
+    'coverage-only proof: source/test bytes or mode changed');
+  };
+  checkBytes();
+  return { root, checkout, clean, checkBytes, source: source.bytes, mutated, patch,
+    files: [oldSource.bytes, source.bytes, oldTest.bytes, test.bytes],
+    delta: canonicalGit(root, 'diff', '--binary', '--full-index', '--no-renames', previous, head),
+    binding: { previous_head_sha: previous, previous_tree_sha: previousTree, head_sha: head, tree_sha: tree,
+      repository: repo(root), checkout, files: [oldSource.metadata, source.metadata, oldTest.metadata, test.metadata] } };
+}
+
+function coverageTap(run, stdout, failure, passed) {
+  requireInput(run.exit_code === (passed ? 0 : 1) && run.signal === null
+    && Number.isFinite(run.duration_ms) && run.duration_ms >= 0
+    && /^# tests 1$/mu.test(stdout) && /^# cancelled 0$/mu.test(stdout)
+    && /^# skipped 0$/mu.test(stdout) && /^# todo 0$/mu.test(stdout)
+    && [...stdout.matchAll(/^(?:not )?ok \d+ - (.+)$/gmu)].map(match => match[1]).join('\n') === failure.test,
+  'coverage-only proof: expected one completed named test');
+  if (passed) requireInput(/^# pass 1$/mu.test(stdout) && /^# fail 0$/mu.test(stdout)
+    && /^ok 1 - /mu.test(stdout), 'coverage-only proof: baseline did not pass');
+  else {
+    requireInput(/^# pass 0$/mu.test(stdout) && /error: 'Missing expected exception\.'/u.test(stdout),
+      'coverage-only proof: expected missing persisted-binding rejection assertion');
+    redAssertion({ version: 1, complete: true, producer: 'lead', failure, ...run }, stdout);
+  }
+}
+
+function captureCoverage(input) {
+  exact(input, ['version', 'stage', 'root', 'checkout', 'artifact_root', 'accepted_contract_path',
+    'issue', 'contract', 'implementation', 'authority', 'failure'], coverageStage);
+  requireInput(input.version === 1 && input.stage === coverageStage
+    && [input.root, input.checkout, input.artifact_root, input.accepted_contract_path].every(path => typeof path === 'string' && isAbsolute(path))
+    && isDeepStrictEqual(JSON.parse(readFileSync(input.accepted_contract_path)), input.contract),
+  'coverage-only proof: stale accepted contract or capture input');
+  validatePreflight(input.contract);
+  const read = (ref, label) => readPreparationArtifact(input.root, ref, label);
+  const comparison = coverageComparison(input, input.checkout, input.failure, input.authority, read);
+  const execution = coverageCommand(input.contract, coverageName);
+  const artifactRoot = resolve(realpathSync(dirname(input.artifact_root)), basename(input.artifact_root));
+  requireInput(!inside(input.checkout, artifactRoot), 'coverage-only proof: artifacts must be outside execution checkout');
+  mkdirSync(artifactRoot);
+  const store = artifactWriter(artifactRoot);
+  const authority = Object.fromEntries(Object.entries(input.authority).map(([key, ref]) =>
+    [key, store(`authority-${key}.json`, read(ref, `coverage-only ${key}`))]));
+  const environment = { PATH: execution.path, CI: 'true', TZ: 'UTC', LANG: 'C' };
+  const run = (name, passed) => {
+    const started = performance.now();
+    const result = spawnSync(execution.argv[0], execution.argv.slice(1),
+      { cwd: input.checkout, env: environment, timeout: 120_000, maxBuffer: 64 * 1024 * 1024 });
+    const receipt = { exit_code: result.status, signal: result.signal, duration_ms: performance.now() - started,
+      stdout: store(`${name}.stdout`, result.stdout ?? Buffer.alloc(0)),
+      stderr: store(`${name}.stderr`, result.stderr ?? Buffer.alloc(0)) };
+    requireInput(!result.error, `coverage-only proof: ${name} execution failed`);
+    coverageTap(receipt, result.stdout.toString(), input.failure, passed);
+    return receipt;
+  };
+  const baseline = run('baseline', true);
+  comparison.clean();
+  comparison.checkBytes();
+  let mutation;
+  let mutationPatch;
+  try {
+    writeFileSync(resolve(input.checkout, coverageSource), comparison.mutated);
+    comparison.checkBytes(comparison.mutated);
+    mutationPatch = store('mutation.patch', canonicalGit(input.checkout, 'diff', '--binary', '--full-index', '--no-renames'));
+    mutation = run('mutation', false);
+    comparison.checkBytes(comparison.mutated);
+    requireInput(canonicalGit(input.checkout, 'diff', '--binary', '--full-index', '--no-renames')
+      .equals(readPreparationArtifact(artifactRoot, mutationPatch, 'coverage-only mutation')),
+    'coverage-only proof: execution changed mutation delta');
+  } finally {
+    writeFileSync(resolve(input.checkout, coverageSource), comparison.source);
+    comparison.clean();
+    comparison.checkBytes();
+  }
+  const receipt = { version: 1, kind: coverageStage, complete: true, producer: 'lead',
+    issue: input.issue, contract_sha256: input.contract.sha256, ...comparison.binding,
+    authority: input.authority, retained_authority: authority, failure: input.failure, execution, environment,
+    runner: { version: process.version, sha256: sha256(readFileSync(execution.argv[0])) },
+    committed_files: comparison.files.map((bytes, index) => store(`committed-${index}`, bytes)),
+    delta: store('delta.patch', comparison.delta), projection: store('projection.patch', comparison.patch),
+    mutation_patch: mutationPatch, mutated_source: store('mutated.source', comparison.mutated),
+    baseline, mutation, restored: comparison.binding };
+  const proof = store('receipt.json', Buffer.from(JSON.stringify(receipt)));
+  return { status: 'captured', kind: coverageStage, proof };
+}
+
+function admitCoverage(input, reference, readEvidence) {
+  const receipt = JSON.parse(readEvidence(reference, coverageStage));
+  exact(receipt, ['version', 'kind', 'complete', 'producer', 'issue', 'contract_sha256',
+    'previous_head_sha', 'previous_tree_sha', 'head_sha', 'tree_sha', 'repository', 'checkout', 'files',
+    'authority', 'retained_authority', 'failure', 'execution', 'environment', 'runner', 'committed_files',
+    'delta', 'projection', 'mutation_patch', 'mutated_source', 'baseline', 'mutation', 'restored'], coverageStage);
+  const directory = dirname(reference.path);
+  requireInput(directory !== '.' && basename(reference.path) === 'receipt.json'
+    && receipt.version === 1 && receipt.kind === coverageStage && receipt.complete === true
+    && receipt.producer === 'lead' && receipt.issue === input.issue
+    && receipt.contract_sha256 === input.contract.sha256, 'coverage-only proof: stale or incomplete receipt');
+  const read = (name, ref) => {
+    requireInput(ref?.path === name, 'coverage-only proof: rebound artifact name');
+    return readEvidence({ ...ref, path: `${directory}/${name}` }, coverageStage);
+  };
+  const authority = (ref, label) => {
+    const key = Object.keys(receipt.authority).find(key => isDeepStrictEqual(receipt.authority[key], ref));
+    const original = readPreparationArtifact(input.root, ref, label);
+    requireInput(key && original.equals(read(`authority-${key}.json`, receipt.retained_authority[key])),
+      'coverage-only proof: original authority changed');
+    return original;
+  };
+  const comparison = coverageComparison(input, receipt.checkout, receipt.failure, receipt.authority, authority);
+  requireInput(receipt.checkout !== input.checkout && !inside(receipt.checkout, realpathSync(input.artifact_root))
+    && Object.entries(comparison.binding).every(([key, value]) => isDeepStrictEqual(receipt[key], value))
+    && isDeepStrictEqual(receipt.restored, comparison.binding)
+    && isDeepStrictEqual(receipt.execution, coverageCommand(input.contract, coverageName))
+    && isDeepStrictEqual(receipt.runner, { version: process.version, sha256: sha256(readFileSync(receipt.execution.argv[0])) })
+    && isDeepStrictEqual(receipt.environment, { PATH: receipt.execution.path, CI: 'true', TZ: 'UTC', LANG: 'C' })
+    && read('delta.patch', receipt.delta).equals(comparison.delta)
+    && read('projection.patch', receipt.projection).equals(comparison.patch)
+    && read('mutated.source', receipt.mutated_source).equals(comparison.mutated)
+    && Array.isArray(receipt.committed_files) && receipt.committed_files.length === comparison.files.length
+    && comparison.files.every((bytes, index) => read(`committed-${index}`, receipt.committed_files[index]).equals(bytes)),
+  'coverage-only proof: rebound source, runner, restoration or delta');
+  const mutation = read('mutation.patch', receipt.mutation_patch);
+  const removed = mutation.toString().split('\n').filter(line => line.startsWith('-') && !line.startsWith('---'));
+  const added = mutation.toString().split('\n').filter(line => line.startsWith('+') && !line.startsWith('+++'));
+  const modifiedBlob = execFileSync('git', ['hash-object', '--stdin'], { cwd: comparison.root, input: comparison.mutated }).toString().trim();
+  requireInput(added.length === 0 && isDeepStrictEqual(removed, coverageGuard.trimEnd().split('\n').map(line => `-${line}`))
+    && mutation.toString().startsWith(`diff --git a/${coverageSource} b/${coverageSource}\n`)
+    && mutation.toString().split('\n')[1] === `index ${comparison.binding.files[1].blob}..${modifiedBlob} ${comparison.binding.files[1].mode}`
+    && [...mutation.toString().matchAll(/^diff --git /gmu)].length === 1,
+  'coverage-only proof: mutation was not the required guard only');
+  execFileSync('git', ['apply', '--check', '-'], { cwd: receipt.checkout, input: mutation, stdio: ['pipe', 'pipe', 'pipe'] });
+  for (const [name, passed] of [['baseline', true], ['mutation', false]]) {
+    const run = receipt[name];
+    exact(run, ['exit_code', 'signal', 'duration_ms', 'stdout', 'stderr'], 'coverage-only run');
+    const stdout = read(`${name}.stdout`, run.stdout).toString();
+    read(`${name}.stderr`, run.stderr);
+    coverageTap(run, stdout, receipt.failure, passed);
+  }
+  return { reference, receipt };
+}
 
 function existingToolchain(version) {
   const modules = realpathSync(fileURLToPath(new URL('../../../../node_modules', import.meta.url)));
@@ -1769,7 +2228,8 @@ export function prepareReviewInput(input) {
   const footprint = authenticatedFootprint(input.root, input.footprint);
   const { readable_index: suppliedIndex, fix_back_red: redReference, fix_back_biome: biomeRequest,
     fix_back_existing_vitest: existingReference, fix_back_test_assumption_vitest: assumptionReference,
-    fix_back_migration_receipt: migrationRequest, ...preparation } = input;
+    fix_back_migration_receipt: migrationRequest, fix_back_coverage: coverageReference,
+    coverage_completion: completionObservation, ...preparation } = input;
   exact(preparation, ['version', 'stage', 'root', 'checkout', 'issue', 'issue_sha256', 'contract',
     'policy', 'base_ref', 'base_head_sha', 'head_sha', 'artifact_root', 'diff',
     'changed_paths', 'required_checks', 'evidence', 'footprint', 'accepted_contract_path', 'observation',
@@ -1821,6 +2281,50 @@ export function prepareReviewInput(input) {
   const hasExisting = Object.hasOwn(input, 'fix_back_existing_vitest');
   const hasAssumption = Object.hasOwn(input, 'fix_back_test_assumption_vitest');
   const hasMigration = Object.hasOwn(input, 'fix_back_migration_receipt');
+  const hasCoverage = Object.hasOwn(input, 'fix_back_coverage');
+  let completedCoverage = false;
+  if (Object.hasOwn(input, 'coverage_completion') || (coverageRequired(accepted) && !hasCoverage)) {
+    const previous = input.implementation.previous_head_sha;
+    try {
+      let fact = observation.obs.facts?.review;
+      if (Object.hasOwn(input, 'coverage_completion')) {
+        requireInput(coverageRequired(accepted) && !hasCoverage && commit(fact?.head)
+          && Number.isFinite(Date.parse(fact.accepted_at))
+          && validateReviewFact(fact.value, fact.head, input.policy).verdict === 'block',
+        'coverage-only proof: historical completion requires a superseding BLOCK');
+        const prior = JSON.parse(readPreparationArtifact(input.artifact_root, completionObservation, 'coverage completion plan'));
+        const historical = prior.obs?.facts?.review;
+        requireInput(prior.issue === input.issue && isDeepStrictEqual(prior.obs?.preflight, accepted)
+          && ['laneId', 'branch', 'worktree'].every(key => typeof prior.obs[key] === 'string'
+            && prior.obs[key].length > 0 && prior.obs[key] === observation.obs[key])
+          && prior.obs.issueSha256 === input.issue_sha256 && prior.obs.baseSha === accepted.base_sha
+          && isDeepStrictEqual(prior.obs.preflightPolicy, input.policy)
+          && commit(historical?.head) && prior.obs.headSha === historical.head
+          && isDeepStrictEqual(prior.obs.review, historical.value) && historical.head !== fact.head
+          && prior.obs.reviewAcceptedAt === historical.accepted_at
+          && Date.parse(historical.accepted_at) < Date.parse(fact.accepted_at),
+        'coverage-only proof: unrelated historical completion');
+        canonicalGit(root, 'merge-base', '--is-ancestor', historical.head, fact.head);
+        canonicalGit(root, 'merge-base', '--is-ancestor', fact.head, previous);
+        fact = historical;
+      }
+      requireInput(commit(fact?.head) && Number.isFinite(Date.parse(fact.accepted_at))
+        && !Object.hasOwn(fact.value, 'retention') && validateReviewFact(fact.value, fact.head, input.policy).verdict === 'pass'
+        && fact.value.reviews.every(review => review.agent && review.evidence?.length)
+        && fact.head !== accepted.base_sha, 'coverage-only proof: missing completed independent review');
+      canonicalGit(root, 'merge-base', '--is-ancestor', accepted.base_sha, fact.head);
+      canonicalGit(root, 'merge-base', '--is-ancestor', fact.head, previous);
+      completedCoverage = true;
+    } catch (error) {
+      throw new WorkflowPreparationError(`coverage-only proof: ${error.message}`);
+    }
+  }
+  requireInput(coverageRequired(accepted) && !completedCoverage
+    ? input.implementation.mode === 'fix-back' && hasCoverage && coverageReference && hasRed && redReference
+    : !hasCoverage, 'coverage-only proof: both approved coverage and admission RED are required');
+  const coverageSelections = hasCoverage ? [coverageName, coverageAdmissionName].map(name => ({
+    ...coverageCommand(accepted, name), name,
+  })) : [];
   requireInput(Number(hasRed) + Number(hasBiome) + Number(hasExisting) + Number(hasAssumption) + Number(hasMigration) <= 1,
     'fix-back: cannot combine Biome and assertion proofs');
   requireInput(!hasMigration || (input.implementation.mode === 'fix-back' && migrationRequest),
@@ -1938,6 +2442,7 @@ export function prepareReviewInput(input) {
     authenticated.push({ reference, label });
     return bytes;
   };
+  if (completionObservation) readEvidence(completionObservation, 'coverage completion plan');
   const readReport = (reference, label) => {
     try { return JSON.parse(readEvidence(reference, label)); }
     catch (error) {
@@ -1991,6 +2496,12 @@ export function prepareReviewInput(input) {
     }
     const stdout = readEvidence(receipt.stdout, 'focused stdout').toString();
     readEvidence(receipt.stderr, 'focused stderr');
+    const selectedCoverage = coverageSelections.find(selection => selection.command === check.command);
+    if (selectedCoverage) {
+      requireInput(isDeepStrictEqual(receipt.argv, selectedCoverage.argv),
+        'coverage-only proof: passing focused argv differs');
+      coverageTap(receipt, stdout, { test: selectedCoverage.name }, true);
+    }
     if ((hasExisting || hasAssumption) && check.command === frozenInstallCheck) {
       requireInput(isDeepStrictEqual(receipt.argv, frozenInstallArgv),
         `${existingLabel}: frozen install receipt argv must match the canonical command`);
@@ -2091,8 +2602,34 @@ export function prepareReviewInput(input) {
       observeImplementProcesses(checkout).length === 0, 'migration receipt: active or stale review checkout');
     migrationReceipt = migrationEvidenceForReview(input);
   }
+  let coverage;
+  if (hasCoverage) {
+    requireInput(retention === undefined && coverageSelections.every(selection => observedCommands.has(selection.command)),
+      'coverage-only proof: fresh review and healthy focused command required');
+    try { coverage = admitCoverage(input, coverageReference, readEvidence); }
+    catch (error) {
+      if (error instanceof WorkflowPreparationError) throw error;
+      throw new WorkflowPreparationError(`coverage-only proof: ${error.message}`);
+    }
+    if (coverage.receipt.previous_head_sha === input.implementation.previous_head_sha) {
+      const admission = coverageCommand(accepted, coverageAdmissionName);
+      requireInput(red.failure.file === coverageTest && red.failure.test === coverageAdmissionName
+        && red.command === admission.command && isDeepStrictEqual(red.argv, admission.argv),
+      'coverage-only proof: independent admission RED selection required');
+    } else {
+      const prior = observation.obs.facts?.review;
+      try {
+        requireInput(prior?.head === input.implementation.previous_head_sha
+          && validateReviewFact(prior.value, prior.head, input.policy).verdict === 'block',
+        'coverage-only proof: later fix-back requires the observed previous-head BLOCK');
+      } catch (error) {
+        throw new WorkflowPreparationError(`coverage-only proof: ${error.message}`);
+      }
+    }
+  }
   const readable = { version: 1, head_sha: input.head_sha, tree_sha: tree,
     contract_sha256: input.contract.sha256, policy_sha256: input.policy.sha256, commands: indexCommands,
+    ...(coverage === undefined ? {} : { coverage_proof: coverageReference }),
     ...(migrationReceipt === undefined ? {} : { migration_receipt_capture: migrationReceipt.capture }) };
   const readableIndex = { ...readable, sha256: contractDigest(readable) };
   if (Object.hasOwn(input, 'readable_index')) {
@@ -2167,6 +2704,8 @@ export function prepareReviewInput(input) {
     ...(biome === undefined ? {} : { fix_back_biome: biome }),
     ...(existingVitest === undefined ? {} : { fix_back_existing_vitest: existingVitest }),
     ...(testAssumptionVitest === undefined ? {} : { fix_back_test_assumption_vitest: testAssumptionVitest }),
+    ...(coverage === undefined ? {} : { fix_back_coverage: coverage }),
+    ...(completionObservation === undefined ? {} : { coverage_completion: completionObservation }),
     ...(releaseMetadata === undefined ? {} : { fix_back_release_metadata: releaseMetadata }),
     ...(migrationReceipt === undefined ? {} : { fix_back_migration_receipt: migrationReceipt }),
     ...(retention === undefined ? {} : { retention, fresh_axes: freshAxes }) };
@@ -2353,6 +2892,15 @@ export function prepareReviewTransfer(input) {
     requireInput(isDeepStrictEqual(prepared.common.fix_back_migration_receipt, migrationEvidenceForReview(input)),
       'migration receipt: authority changed during transfer');
   }
+  if (prepared.common.fix_back_coverage !== undefined) {
+    requireInput(isDeepStrictEqual(prepared.common.fix_back_coverage,
+      admitCoverage(input, input.fix_back_coverage,
+        (reference, label) => readPreparationArtifact(input.artifact_root, reference, label))),
+    'coverage-only proof: authority changed during transfer');
+  }
+  if (prepared.common.coverage_completion) {
+    readPreparationArtifact(input.artifact_root, prepared.common.coverage_completion, 'coverage completion plan');
+  }
   return result;
 }
 
@@ -2360,8 +2908,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
     const [stage, path] = process.argv.slice(2);
     requireInput(['preflight', 'finalize-preflight', 'implement', 'implement-result', 'review', 'review-read', 'fix-back-red',
-      'fix-back-green', existingStage, testAssumptionStage].includes(stage) && path && process.argv.length === 4,
-    `Usage: node workflow-preparation.mjs <preflight|finalize-preflight|implement|implement-result|review|review-read|fix-back-red|fix-back-green|${existingStage}|${testAssumptionStage}> <input.json>`);
+      'fix-back-green', existingStage, testAssumptionStage, coverageStage].includes(stage) && path && process.argv.length === 4,
+    `Usage: node workflow-preparation.mjs <preflight|finalize-preflight|implement|implement-result|review|review-read|fix-back-red|fix-back-green|${existingStage}|${testAssumptionStage}|${coverageStage}> <input.json>`);
     const input = JSON.parse(readFileSync(path, 'utf8'));
     if (stage === 'preflight') {
       exact(input, ['version', 'stage', 'root', 'footprint'], 'preflight preparation');
@@ -2386,6 +2934,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       case 'fix-back-green': result = captureFixBackGreen(input); break;
       case existingStage: result = captureExistingVitest(input); break;
       case testAssumptionStage: result = captureExistingVitest(input, testAssumptionStage); break;
+      case coverageStage: result = captureCoverage(input); break;
       case 'preflight':
         result = { status: 'prepared', kind: 'preflight-input',
           dispatch: registeredDispatch(input.root, dispatchFor('preflight')),

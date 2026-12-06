@@ -166,14 +166,27 @@ that wrapper, watch existing commands, then resume the same assignment without
 restarting commands, killing processes, auto-committing or inventing a Result.
 Observation failure is `input-preparation`, `fix_back_eligible:false`; restore
 observation before proceeding. The full interface is in operations.md.
-For prospective command-correction recovery of an incomplete implementation,
+For prospective unchanged-head resume or command-correction recovery of an incomplete implementation,
 use the lead-owned `lane-v4-cli.mjs recovery` lifecycle in
 [operations.md](references/operations.md#implementation-contract-recovery).
-It captures the native task before its return, preserves the original
-admission, records a command-only correction during canonical preflight
-acceptance, and requires a new registered implementer return and independent
+It captures the native task before its return and preserves the original
+admission. A settled clean initial no-Result/unchanged-head admission may
+explicitly prepare a new ordinary dispatch with the same Input and contract.
+Its registered worker waits outside the issue checkout using `resume-wait`
+until the live binding is durably saved; dispatch artifact creation alone
+does not release work. The worker then proceeds in the same execution epoch.
+a committed candidate instead requires an observed failure and command-only
+correction during canonical preflight acceptance. Both require a new
+registered implementer return and independent
 lead execution of all current local validation requirements. It cannot
 retroactively authenticate a historical run or change ordinary preparation.
+
+For the explicitly accepted persisted-identity coverage-only criterion,
+use the [bounded coverage proof](references/operations.md#approved-persisted-identity-coverage-proof)
+alongside ordinary assertion RED/GREEN for the admission implementation.
+The lead preserves the original unresolved BLOCK, prior projection PASS,
+approved decision and exact-head proof; neither proof substitutes for the
+other or for fresh independent review.
 Preparation never installs, builds, tests, writes ledgers or dispatches children.
 The separate missing-directory test-assumption capture and review admission in
 operations.md applies only to an explicitly preflight-scoped existing tooling

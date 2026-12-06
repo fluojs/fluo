@@ -389,7 +389,7 @@ contract.
 Classify the complete actual Git delta between the implementer Result's
 `previous_head_sha` and corrected `head_sha`, not the submitter's label.
 Test/fixture-only changes do not qualify for different evidence except
-for the explicitly bounded missing-directory test-assumption route above. Mixed,
+for the explicitly bounded routes documented here. Mixed,
 runner/configuration or build-input changes, and uncertain classifications
 remain subject to the existing gate.
 
@@ -441,6 +441,71 @@ Do not relabel the existing fix-back, waive evidence, or substitute another
 proof for an invalid supplied projection. The unchanged tooling comparison
 cannot admit a changed selected test file. The bounded Changeset-only Git
 evidence above is unchanged and does not apply to tests or fixtures.
+
+#### Approved persisted-identity coverage proof
+
+The sole additional coverage-only route is an explicitly accepted criterion
+for the first observation of `observeResumeRelease`'s persisted
+`followupDispatch.identity` guard. The original code BLOCK must concern missing
+coverage, not defective product behavior, and the retained user decision must
+authorize healthy PASS plus removal of that guard only. The lead authenticates
+the original review, prior contract and unresolved blocker, replacement
+contract and actual fix-back assignment; an absent proof or a worker's claim
+does not authorize the route.
+
+After the actual corrected commit and Result, the lead independently inspects
+the exact committed preparation implementation before invoking it. Use
+`workflow-preparation.mjs fix-back-persisted-identity-coverage <input.json>`
+with exactly `version:1`, `stage:"fix-back-persisted-identity-coverage"`,
+absolute `root`, separate clean current-head `checkout`, new `artifact_root`
+outside that checkout, `accepted_contract_path`, `issue`, `contract`,
+`implementation`, `authority` and `failure:{file,line,test}`. The `authority`
+object has five normal root-relative `{path,sha256,bytes}` references in
+owner `.omo/` storage: `assignment` (official prepared implement input),
+`lineage` (retained original BLOCK lineage), `review` (original native return),
+`decision` (explicit user selection), and `original_contract` (prior accepted
+contract). Use the actual first mismatched-identity assertion line in
+`workflow-preparation.test.mjs` and its full named test
+`implementation recovery: clean unchanged no-Result assignment can resume`.
+
+Capture selects the exact approved Node TAP command, records healthy PASS and
+guard-only removal assertion FAIL with separate streams, commits/trees,
+complete authored delta, test projection, source/test bytes and modes, runner,
+mutation, and restored clean checkout. It never edits the assigned checkout
+and does not change the original BLOCK or authorize cleanup. Keep this
+isolated checkout and all append-only evidence available until admission.
+The initial previous-head projection PASS remains diagnostic, not RED.
+
+The review wrapper's `fix_back_coverage` is the normal artifact reference to
+the captured `receipt.json` under its evidence subdirectory. It is mandatory
+**in addition to** `fix_back_red` for the separate executable admission
+regression (`review preparation: approved coverage-only proof is required and
+authenticated`), with matching current-head passing focused named commands.
+The mixed delta is not test-only. No other fix-back route may substitute
+either proof, and a coverage reference without the accepted criterion is
+rejected. Common/readable transfer carries both authenticated proofs to every
+fresh axis. The original BLOCK stays unresolved pending independent fresh
+review and the normal exact-head gates.
+
+If that review blocks a later executable defect before the coverage
+correction passes, recapture coverage on the new HEAD. Keep the original
+assignment, decision, blocker and original-to-current coverage delta; its
+starting commit must be an ancestor of the new fix-back's previous commit.
+The separate executable RED/GREEN uses the actual later previous/current
+pair and the later defect's assertion, not the initial admission selection.
+
+Once the observed `facts.review` is a fresh canonical PASS under the same
+policy on the previous commit or its ancestor, the bounded obligation is
+complete. Later conflict resolutions use ordinary review; later fix-backs
+still require their own remediation evidence. If a later BLOCK replaces
+that PASS, retain the canonical plan observed **at the passing head after
+recording review** and supply its `{path,sha256,bytes}` artifact reference
+as `coverage_completion` in the review wrapper. Its lane, branch, worktree,
+issue, accepted contract, policy, observed review and stored fact must agree,
+and Git must establish
+PASS → distinct superseding BLOCK → previous implementation head ancestry.
+Neither a prepared coverage receipt nor a completed implementer Result is
+a substitute. No previous review supplies a verdict for the current head.
 
 ### Implementation and review input details
 
@@ -645,6 +710,40 @@ external service, Git mutation or direct ledger edit is needed.
    (exit 1). After restoring observation access, repeat `recovery --action
    return` to authenticate the retained bytes and perform fresh admission.
    This also applies to the follow-up return; no new child return is inferred.
+   For an initial admission with exactly `missing-result` and `unchanged-head`,
+   no Result, no changes and no processes, the lead may explicitly call
+   `recovery --action prepare` without a correction. The CLI authenticates
+   the original dispatch, return and admission references and freshly observes
+   the unchanged assigned checkout and prerequisites. The prepared
+   `implement-input` retains the original Input and contract and includes a
+   distinct native marker. It does not run or retry anything. Dispatch the
+   registered implementer with an explicit wait-first instruction including
+   the trusted root, lane path, issue and exact marker. Its first shell
+   operation must run from the trusted root, outside the issue checkout:
+   `node .agents/skills/execute-lane/scripts/lane-v4-cli.mjs resume-wait
+   --root <root> --lane <lane> --issue <issue> --marker <exact quoted marker>`.
+   Do not enter the assigned checkout, read its role/source files, run Git,
+   edit or test until this command exits successfully with `status:"released"`.
+   Read the trusted root role reference for this exception to ordinary first-read
+   ordering. This is a cooperative role protocol under the existing owner
+   trust boundary, not a host permission change.
+   While the worker is live, bind its actual new task as above. The bounded
+   wait authenticates its own native task, child, parent/root, epoch and marker
+   against the persisted lane's `followup-bound` state and digest-bound
+   assignment. A dispatch artifact alone cannot release it. A failed bind
+   or interrupted save leaves it waiting; the same live identity may bind
+   again if the captured artifact is unchanged. A saved binding releases it
+   even if the lead is interrupted before delivering a notification. A stale
+   or unavailable identity, observation failure or timeout is an input block,
+   not permission to begin or redispatch. Continue in the same live epoch.
+   The child must then perform strict starting-HEAD checks, implement,
+   run focused checks, commit a nonempty scoped diff and return a new Result.
+   The original incomplete admission remains immutable. After the follow-up
+   return, a settled accepted Result pins the new candidate for steps 6–7.
+   Any other initial incomplete reasons are ineligible for this resume;
+   a follow-up missing/invalid Result or other incomplete admission cannot
+   be resumed again. Only process-only readmission of a valid Result and
+   authenticated pending-return observation recovery remain available.
 3. For a clean, committed, settled candidate with no valid original Result,
    retain the original failure and raw return. Independently reproduce the
    defective old validation through `recovery --action failure --validation
