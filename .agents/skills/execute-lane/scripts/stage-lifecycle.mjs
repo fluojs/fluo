@@ -229,6 +229,7 @@ export const validStageLifecycleCapture = (data) => {
 		(Object.hasOwn(attempt, "terminal") && (!exactFields(attempt.terminal, ["status", "terminalAt"]) ||
 			!terminalStatuses.includes(attempt.terminal.status) || !text(attempt.terminal.terminalAt))))) return false;
 	if (legacy) return true;
+	if (childSessionId !== null && nativeSession === null && nativeTask?.child_session_id !== childSessionId) return false;
 	if (nativeSession !== null && (!exactFields(nativeSession, ["path", "type", "id", "spawnedBy"]) ||
 		!sourcePath(nativeSession.path) || !text(nativeSession.id) ||
 		!exactFields(nativeSession.spawnedBy, ["taskId", "parentSessionId"]) ||

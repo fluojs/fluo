@@ -1161,6 +1161,32 @@ test("retro-evidence: inconsistent stored derivation cannot supply a clock after
 		[["capture-unreadable", damagedId]]);
 });
 
+test("#4508 stored lifecycle requires independent native child identity", (t) => {
+	const root = fixture(t);
+	const sessionFile = writeAttemptStart(root);
+	const capture = captureTaskAttempt(root, sessionFile, 137);
+	const { data } = JSON.parse(readFileSync(capture.path, "utf8"));
+	assert.equal(validStageLifecycleCapture(data), true);
+	assert.equal(data.attempt.elapsedMs, 137);
+	const damaged = {
+		...data,
+		nativeTask: { ...data.nativeTask, child_session_id: null },
+		nativeSession: null,
+		checkpoints: [],
+	};
+	const damagedId = writeLifecycleFixture(root, damaged);
+	rmSync(capture.path);
+	rmSync(sessionFile);
+	rmSync(resolve(root, "task.json"));
+	assert.equal(validStageLifecycleCapture(damaged), false);
+	const { events, stageLifecycle } = retrospectiveEvidence(root, laneId, snapshots);
+	assert.deepEqual(events, []);
+	assert.equal(stageLifecycle.observedStarts, null);
+	assert.deepEqual(stageLifecycle.dispatches, []);
+	assert.deepEqual(stageLifecycle.storageGaps.map(({ code, eventId }) => [code, eventId]),
+		[["capture-unreadable", damagedId]]);
+});
+
 test("#4508 stored lifecycle schema rejects unrelated fields", (t) => {
 	const root = fixture(t);
 	const capture = captureTaskAttempt(root, writeAttemptStart(root), 137);
