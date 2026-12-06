@@ -829,6 +829,26 @@ base/engine and reconcile preflight through the normal post-merge process.
 Validate with `node tooling/governance/package-production-inputs.mjs` and
 `pnpm verify:platform-consistency-governance`, retaining actual receipts.
 
+### Check the toolchain where the command will run
+
+After static preparation and before executing a task, use its actual child PATH
+and working directory. From the workspace root, for example, run
+`node .agents/skills/execute-lane/scripts/toolchain-preflight.mjs --node-version 24.21.0`
+(use `24.11.0` for the development-floor profile). The probe runs `node --version`
+and `pnpm --version`, comparing them to the selected profile and the workspace
+`packageManager` pin. Inspect the JSON for the cwd, PATH, executable paths and
+expected/observed versions. Keep the job's pnpm version-selection settings.
+With automatic selection enabled or unset, the probe requires a direct
+`#!/usr/bin/env node` launcher and no caller `NODE_OPTIONS`: it runs offline
+with Node writes and subprocesses denied. If selection cannot be observed
+under those limits, stop; do not disable it just for the probe.
+Repeat after changing cwd, PATH, version-selection settings or toolchain;
+in particular, probe again inside the isolated after-commit fixture before install.
+A nonzero exit blocks the task as `input-preparation`, `fix_back_eligible:false`.
+Do not substitute a root pass, install a missing tool or change PATH to pass.
+This standalone check neither runs validation commands during static preparation
+nor verifies any external launcher or published runtime support range.
+
 ### Indirect focused companions
 
 Before contract finalization, use the predicted paths and

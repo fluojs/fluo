@@ -15,10 +15,19 @@ override. NodeNext resolution and ES2024/Web API types match the native consumer
 ## Run
 
 Have the worktree owner build the three integration packages and their workspace
-dependencies first. Install and generate only this fixture's pinned dependencies:
+dependencies first. Before installing, probe inside the fixture with the PATH
+the install will inherit. Use the selected Node version (`24.21.0` below,
+`24.11.0` for the development floor). A workspace-root pass does not carry
+over; repeat if the cwd, PATH, toolchain or pnpm version-selection settings
+change. Keep the install's selection settings for the probe. If the selected
+manager cannot be observed without installation or download, stop rather
+than disabling selection just for the probe. On nonzero exit stop:
+`input-preparation`, `fix_back_eligible:false` is not a native test result.
+Install and generate only this fixture's pinned dependencies:
 
 ```sh
 cd packages/prisma/fixtures/after-commit
+node ../../../../.agents/skills/execute-lane/scripts/toolchain-preflight.mjs --node-version 24.21.0 || exit 1
 pnpm install --ignore-workspace --ignore-scripts --frozen-lockfile
 pnpm run generate
 pnpm run typecheck

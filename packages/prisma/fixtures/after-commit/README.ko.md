@@ -15,10 +15,18 @@ NodeNext 해석과 ES2024/Web API 타입은 native consumer 환경에 맞춥니�
 ## 실행
 
 먼저 worktree 담당자가 세 통합 패키지와 workspace 의존성을 빌드해야 합니다.
-이 fixture의 고정 버전 의존성만 설치하고 Prisma client를 생성합니다.
+설치 전에 fixture 안에서 설치 명령이 상속할 PATH로 검사합니다. 아래 예시는
+선택한 Node 버전이 `24.21.0`인 경우이며 development floor에서는 `24.11.0`을
+사용합니다. workspace 루트의 통과 결과를 재사용하지 말고 cwd, PATH, toolchain
+또는 pnpm 버전 선택 설정이 바뀌면 다시 검사합니다. 검사에도 설치 명령의 버전
+선택 설정을 그대로 사용합니다. 설치나 다운로드 없이 선택된 버전을 확인할 수
+없으면 검사에서만 버전 선택을 끄지 말고 중단합니다. 0이 아닌 종료 코드면 중단합니다.
+`input-preparation`, `fix_back_eligible:false`는 native 테스트 결과가 아닙니다.
+검사가 통과하면 이 fixture의 고정 버전 의존성만 설치하고 Prisma client를 생성합니다.
 
 ```sh
 cd packages/prisma/fixtures/after-commit
+node ../../../../.agents/skills/execute-lane/scripts/toolchain-preflight.mjs --node-version 24.21.0 || exit 1
 pnpm install --ignore-workspace --ignore-scripts --frozen-lockfile
 pnpm run generate
 pnpm run typecheck
