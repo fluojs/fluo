@@ -586,8 +586,8 @@ head binding. Call `{grant,index:null}`, compare the manifest binding and
 prepared digest with the dispatch, then call `{grant,index:0}` through the
 last unit in order. Do not use a grant supplied by the implementation under
 review. The tool takes no paths or commands, and each call checks the grant
-and authenticates the complete transfer. Remove only this grant file after
-the review wave; other concurrent grants remain valid. An absent grant,
+and authenticates the complete transfer. Keep this grant until both review
+writers have completed; then remove only this grant file. An absent grant,
 unavailable reader or error is an input gap, not a reviewer PASS. Report the
 affected head, the manifest or unit index that could not be read, and the
 observed error to the lead without emitting a verdict envelope. This also
@@ -595,6 +595,40 @@ applies if the grant is revoked after the manifest or some units were read.
 Conversely, successfully reading every unit only admits the evidence for
 review: it does not prove an acceptance criterion, code path or test outcome. Small
 inline review inputs need no grant or MCP call.
+
+The registered reviewer's `read_page` responses for the manifest and first
+unit establish availability **only for that assignment**. Producer-side
+`review-read`, tool registration, and another axis's successful reads do not.
+Each reviewer must receive the manifest and every unit through its own reader
+before giving a verdict. Never substitute a summary of the pages.
+
+For a transfer, the lead supplies `--review-delivery-authority <absolute-path>`
+to **both** `record --phase review` and `set-fact --kind review`. Keep the file
+owner-controlled under the trusted root's `.omo/`, separate from the candidate,
+reviewer output and aggregate. It contains:
+
+```json
+{
+  "grant": "<sha256 of the unchanged preparation stdout>",
+  "parent_session_id": "<actual lead session>",
+  "native_root": "<canonical absolute native senpi-task directory>",
+  "reviewers": [
+    {"reviewer":"contract","task":"<absolute assigned task JSON>","session":"<absolute child session JSONL>"}
+  ]
+}
+```
+
+Include exactly one record per **fresh** axis from the actual parallel
+dispatch. Select task and child session paths independently of reviewer
+claims; `host_session` is not required. The writers authenticate the native
+task, its parent/child lineage, ordered responses, and matching final verdict.
+Keep completed native records when one sibling has an input gap. Reassign
+only that axis with the same prepared bytes and replace only its record; its
+new session must read the **entire** transfer. Changed prepared bytes, grant,
+head, tree, contract, policy, or fresh axis set require a new matching handoff.
+Do not report partial review success or increment a product fix-back attempt.
+The original four aggregate keys and the separate semantic verdict checks
+remain unchanged.
 
 Missing, unreadable, truncated, altered, duplicated, omitted, reordered,
 misbound, wrong-length or oversized files/references produce nonzero structured
@@ -724,7 +758,10 @@ Caller-supplied retention is rejected. Omitting the final argument preserves
 the original exact-head behavior. `validateReviewFact(value, headSha, policy)`
 accepts optional stored retention, validating fresh and retained coverage
 without rewriting original reviewer heads or legacy facts.
-Record the input through the CLI, which re-observes the policy and head:
+Record the input through the CLI, which re-observes the policy and head.
+The inline command is shown below. For a transfer append
+`--review-delivery-authority <absolute-path>`; never put the authority in
+`--value` or the reviewer envelope.
 
 ```text
 node .agents/skills/execute-lane/scripts/lane-v4-cli.mjs set-fact --root . --lane <lane.json> --issue <n> --kind review --head <sha> --value '<input-json>'

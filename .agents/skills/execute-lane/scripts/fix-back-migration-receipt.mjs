@@ -119,7 +119,7 @@ const json = (path) => {
 };
 const same = (left, right, reason) => requireEvidence(isDeepStrictEqual(left, right), reason);
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
-const native = (record, agent, parent, root) => {
+export const native = (record, agent, parent, root) => {
   const task = json(record.task);
   requireEvidence(/^st_[a-f0-9]+$/u.test(task.task_id) &&
     record.task === resolve(root, 'tasks', `${task.task_id}.json`) &&
@@ -142,7 +142,7 @@ const native = (record, agent, parent, root) => {
   return { task, events, result };
 };
 
-const nativePages = (events, grant, manifest, reference) => {
+export const nativePages = (events, grant, manifest, reference) => {
   const calls = new Set();
   let pending = null;
   let delivered = 0;

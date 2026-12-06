@@ -185,7 +185,11 @@ CLI calls and JSON stay unchanged. Follow
 fixed byte/line and total limits, complete `review-read` consumption and
 non-fixable input-preparation failures. Every axis must consume the identical
 complete common/readable_index before judging; transfer never replaces existing
-admission or final freshness checks.
+admission or final freshness checks. For transfers retain the actual native
+task/session for each assigned axis and pass the lead's
+`--review-delivery-authority` to both review writers. A sibling's verified
+return survives only on identical prepared bytes and bindings. Redispatch
+only the incomplete axis, never record a partial wave as a product verdict.
 Only `status: "prepared"` with a dispatch payload authorizes dispatch. Pass identical authenticated
 `common` evidence to all selected axes in one background wave; preparation
 failures are input blocks. Browser captures and diagnostics must claim a fresh

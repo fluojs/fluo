@@ -309,6 +309,25 @@ test('#4128 CLI review admission: missing or empty PASS evidence -> both writers
   assert.deepEqual(stored.reviews, valid.reviews);
 });
 
+test('#4502: both review writers reject a prepared transfer without native delivery', t => {
+  const f = fixture(t);
+  const contract = f.preflight();
+  f.set('preflight', contract);
+  f.implement();
+  const review = f.review();
+  const directory = join(f.root, '.omo', 'review-delivery', '42');
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(join(directory, `${review.head_sha}-${review.preflight_sha256}.json`), '{}');
+  const before = readFileSync(f.lanePath);
+  for (const [command, args] of [
+    ['record', ['--phase', 'review', '--result-json', JSON.stringify({ ok: true, ...review })]],
+    ['set-fact', ['--kind', 'review', '--head', review.head_sha, '--value', JSON.stringify(review)]],
+  ]) {
+    f.cli(command, [...f.common, ...args], false);
+    assert.deepEqual(readFileSync(f.lanePath), before);
+  }
+});
+
 function retentionFixture(t) {
   const f = fixture(t);
   f.set('preflight', f.preflight({ active_axes: ['contract', 'code', 'verification'] }));
@@ -945,6 +964,22 @@ if (args[0] === 'repo' && args[1] === 'view' && args.some(arg => arg.startsWith(
     assert.equal(result.error, undefined);
     if (ok) assert.equal(result.status, 0, result.stderr);
     else assert.notEqual(result.status, 0, result.stdout);
+    // The coordinator fixtures model a completed small-input preparation at the observed head.
+    // Transfer/reader behavior is exercised independently with real preparation and grants.
+    if (result.status === 0 && ['plan', 'plan-all'].includes(command)) {
+      const response = JSON.parse(result.stdout);
+      for (const { issue, obs } of command === 'plan' ? [response] : response.issues ?? response) {
+        if (!obs?.preflightPolicy || !obs.headSha) continue;
+        const directory = join(root, '.omo/review-delivery', String(issue));
+        const path = join(directory, `${obs.headSha}-${obs.preflightPolicy.sha256}.json`);
+        if (existsSync(path)) continue;
+        const common = { issue, head_sha: obs.headSha, tree_sha: git(root, 'rev-parse', `${obs.headSha}^{tree}`),
+          contract: obs.preflight, policy: obs.preflightPolicy };
+        mkdirSync(directory, { recursive: true });
+        writeFileSync(path, JSON.stringify({ status: 'prepared', kind: 'review-input', common,
+          reviewers: (obs.freshReviewAxes ?? obs.preflightPolicy.active_axes).map(reviewer => ({ reviewer, input: common })) }));
+      }
+    }
     if (result.status === 0 && ['plan', 'plan-all', 'watch'].includes(command)) {
       const saved = JSON.parse(readFileSync(args[args.indexOf('--lane') + 1]));
       if (saved.preflight_overlap === 1) {
