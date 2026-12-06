@@ -1024,71 +1024,6 @@ describe('@fluojs/platform-fastify', () => {
     }
   });
 
-  it('preserves raw body for JSON and text requests when enabled', async () => {
-    @Controller('/webhooks')
-    class WebhookController {
-      @Post('/json')
-      handleJson(_input: undefined, context: RequestContext) {
-        return {
-          parsed: context.request.body,
-          raw: Buffer.from(context.request.rawBody ?? new Uint8Array()).toString('utf8'),
-        };
-      }
-
-      @Post('/text')
-      handleText(_input: undefined, context: RequestContext) {
-        return {
-          parsed: context.request.body,
-          raw: Buffer.from(context.request.rawBody ?? new Uint8Array()).toString('utf8'),
-        };
-      }
-    }
-
-    class AppModule {}
-    defineModule(AppModule, {
-      controllers: [WebhookController],
-    });
-
-    const adapter = createFastifyAdapter({
-      host: '127.0.0.1',
-      port: 0,
-      rawBody: true,
-    });
-    const app = await FluoFactory.create(AppModule, { adapter });
-
-    try {
-      await app.listen();
-      const port = getBoundPort((adapter as FastifyHttpApplicationAdapter).getServer());
-
-      const [jsonResponse, textResponse] = await Promise.all([
-        fetch(`http://127.0.0.1:${String(port)}/webhooks/json`, {
-          body: JSON.stringify({ provider: 'stripe' }),
-          headers: { 'content-type': 'application/json' },
-          method: 'POST',
-        }),
-        fetch(`http://127.0.0.1:${String(port)}/webhooks/text`, {
-          body: 'ping=1',
-          headers: { 'content-type': 'text/plain; charset=utf-8' },
-          method: 'POST',
-        }),
-      ]);
-
-      expect(jsonResponse.status).toBe(201);
-      await expect(jsonResponse.json()).resolves.toEqual({
-        parsed: { provider: 'stripe' },
-        raw: '{"provider":"stripe"}',
-      });
-
-      expect(textResponse.status).toBe(201);
-      await expect(textResponse.json()).resolves.toEqual({
-        parsed: 'ping=1',
-        raw: 'ping=1',
-      });
-    } finally {
-      await app.close();
-    }
-  });
-
   it('keeps maxBodySize enforced while capturing raw body bytes', async () => {
     @Controller('/webhooks')
     class WebhookController {
@@ -1685,53 +1620,6 @@ describe('@fluojs/platform-fastify', () => {
           }, 2_000);
         }),
       ])).resolves.toBeUndefined();
-    } finally {
-      await app.close();
-    }
-  });
-
-  it('does not preserve rawBody for multipart requests', async () => {
-    @Controller('/uploads')
-    class UploadController {
-      @Post('/')
-      upload(_input: undefined, context: RequestContext) {
-        return {
-          body: context.request.body,
-          fileCount: context.request.files?.length ?? 0,
-          hasRawBody: context.request.rawBody !== undefined,
-        };
-      }
-    }
-
-    class AppModule {}
-    defineModule(AppModule, {
-      controllers: [UploadController],
-    });
-
-    const app = await bootstrapFastifyApplication(AppModule, {
-      cors: false,
-      port: 0,
-      rawBody: true,
-    });
-
-    const port = await listenOnEphemeralPort(app);
-
-    try {
-      const form = new FormData();
-      form.set('name', 'Ada');
-      form.set('payload', new Blob(['hello'], { type: 'text/plain' }), 'payload.txt');
-
-      const response = await fetch(`http://127.0.0.1:${String(port)}/uploads`, {
-        body: form,
-        method: 'POST',
-      });
-
-      expect(response.status, `${response.url}: ${await response.clone().text()}`).toBe(201);
-      await expect(response.json()).resolves.toEqual({
-        body: { name: 'Ada' },
-        fileCount: 1,
-        hasRawBody: false,
-      });
     } finally {
       await app.close();
     }

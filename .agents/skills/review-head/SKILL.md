@@ -100,7 +100,13 @@ ancestor. For fix-back, take both heads from the actual implementer Result,
 not the fixed verification base. A fix-back requires one of the authenticated
 proof modes below: projected assertions, unchanged tooling Vitest assertions,
 missing-directory test-assumption correction, Biome lint-only, or Git-only
-release metadata. Ordinary implementation and
+release metadata. The explicitly accepted persisted-identity coverage-only
+criterion requires the bounded coverage proof until the original correction
+passes fresh independent review. Pair it with projected assertion RED/GREEN
+for the actual admission defect being fixed. Later heads follow ordinary
+review rules once that completion is authenticated, as described in
+[operations.md](../execute-lane/references/operations.md#approved-persisted-identity-coverage-proof).
+Ordinary implementation and
 conflict resolution need none. Missing or inconsistent evidence stops before
 dispatch as non-fixable `input-preparation`.
 
@@ -108,7 +114,9 @@ The lead applies the
 [test-only executable fix-back rules](../execute-lane/references/operations.md#test-only-executable-fix-back)
 before dispatch. A pass of the complete test/fixture projection on the actual
 previous head is not RED, even if a separate diagnostic mutation fails; retain
-those observations separately under `execute-lane`. The supported runner must
+those observations separately under `execute-lane`. The bounded, explicitly
+approved coverage-only proof does not reclassify either observation as RED
+and does not waive the separate admission RED/GREEN. The supported runner must
 show the genuine named test-body assertion failure on the projected previous
 head at the required source location, then a pass of the same selection on
 the corrected head with identical command and argv. Without that pair, stop
@@ -167,10 +175,22 @@ is the argv joined by spaces, using `node` or the absolute executable for its
 first token and single-quoting tokens outside `[\w./=:-]+` (embedded single
 quotes use shell `'\''` escaping). Retain this exact string and argv for GREEN.
 
-Before assigning fix-back, confirm that runner, the complete projected
-test/fixture patch, body assertion identity/first source location, and real
-same-command GREEN can be captured. Do not rewrite an unsupported regression
-in a different runner to manufacture RED.
+Before assigning projected assertion fix-back, the lead follows the
+[historical evidence preservation procedure](../execute-lane/references/operations.md#workflow-input-preparation):
+verify recoverability of the observed prior HEAD/tree, original blocker/source,
+complete projection, supported runner, named selection, command/argv,
+assertion location, exit/signal and full streams outside cleanup targets.
+Missing evidence is non-fixable input preparation, not authorization to
+start remediation. This preparatory check does not attest future GREEN.
+After correction, bind the preserved complete projection to the actual
+implementer Result's previous/current heads and committed test/fixture delta.
+Use the existing canonical captures and admission below, preserving original
+and subsequent observations separately. A new run cannot replace missing
+historical evidence, and a projection PASS, diagnostic mutation, different
+head, setup/hook/import/runtime failure or clipped output is not historical
+assertion RED. Do not rewrite an unsupported regression in a different runner
+to manufacture RED. Existing reporter, private completion and retained
+corrected-checkout evidence requirements remain mandatory.
 
 For Vitest GREEN, run `workflow-preparation.mjs fix-back-green <input.json>`.
 Use the same input keys as `fix-back-red`, with `stage:"fix-back-green"`,

@@ -62,10 +62,20 @@ must retain its exact digest in output and cannot change the contract, choose
 fewer review axes, or substitute a new preflight. Report scope conflicts to the
 lane instead of silently widening or narrowing the task.
 
-Before assigning a projected assertion fix-back, the lead confirms the regression's supported
-runner, complete projected test/necessary-fixture patch, test-body assertion
-identity and first source file/positive line, and availability of real GREEN
-on the corrected head with the identical command/argv. Supported capture
+At first regression observation, and at latest before assigning a projected
+assertion fix-back, the lead confirms historical RED recoverability and
+preserves the original observation and replay inputs under the
+[workflow input preparation rules](../execute-lane/references/operations.md#workflow-input-preparation).
+The lead checks the prior HEAD/tree, blocker provenance, complete projected
+test/necessary-fixture patch, named assertion and first source file/positive
+line, supported runner, exact command/argv, actual exit/signal and full streams
+in durable evidence storage outside cleanup targets. Missing required evidence
+within existing authority blocks assignment as `input-preparation`,
+`fix_back_eligible:false`. This is preparation for later capture, not
+certification of an as-yet nonexistent corrected head or GREEN. After the
+actual implementer Result, the lead matches the complete preserved projection
+to the committed test/fixture delta and obtains the canonical paired proof.
+Supported capture
 runners are the existing Node TAP runner and the canonical packages Vitest
 runner documented in `../review-head/SKILL.md`. Setup, hook, import or runtime
 failure is not assertion RED. A regression outside those boundaries returns
@@ -93,6 +103,14 @@ unresolved for maintainer/scope adjudication. Do not relabel the fix-back;
 only independently extra coverage qualifies for separately approved ordinary
 implementation after original acceptance and review are satisfied without
 it or mutation evidence and no required blocker remains.
+
+Only the expressly accepted
+[persisted-identity coverage criterion](../execute-lane/references/operations.md#approved-persisted-identity-coverage-proof)
+uses healthy PASS and guard-removal FAIL. Retain the original projection PASS
+as diagnostic evidence; the separate admission implementation still needs
+canonical assertion RED/GREEN. The lead owns both captures after the actual
+commit and unchanged canonical Result; the implementer reports focused checks,
+never the lead proof or a review verdict.
 
 Before dispatch in either mode, the lead runs
 `../execute-lane/scripts/workflow-preparation.mjs implement <input.json>`.
@@ -180,6 +198,16 @@ automatically retrying. `input-preparation`, `fix_back_eligible:false` (exit 1)
 means binding or observation could not be established; repair access/input first.
 See workflow.md for the wrapper and process observation boundary. The exact
 version 1 Input/Identity/Result and authority objects remain unchanged.
+
+An explicit unchanged-head resume prepared through implementation contract
+recovery returns an ordinary `implement-input` with the unchanged Input and
+contract and a distinct native marker. Execute this as a new native dispatch
+with the wait-first protocol in operations.md: wait at the trusted root via
+`resume-wait` for the persisted binding to this live task and epoch before
+reading the assigned checkout or starting any work there. Only a successful
+release allows strict starting-HEAD identity, focused checks and a new scoped commit;
+do not reconstruct the first missing Result. The lead binds the live task,
+preserves both admissions and performs independent exact-head verification.
 
 The separate `kind:"recovery-input"` prepared through
 [execute-lane implementation contract recovery](../execute-lane/references/operations.md#implementation-contract-recovery)

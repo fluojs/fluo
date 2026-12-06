@@ -41,6 +41,20 @@ input `starting_head_sha`. Preserve the issue, branch, worktree, optional PR,
 and commit history. Stop on identity drift; never repair it by replacing an
 identity or moving changes to another worktree.
 
+An explicit unchanged-head resume carries ordinary `implement-input`, the
+original Input and contract, and a separate native marker. For this follow-up
+only, read the trusted lead-root role reference first instead of the assigned
+checkout reference. Run the lead-supplied `resume-wait` command from the
+trusted root before entering or reading the assigned checkout or running any
+worktree commands. The successful `status:"released"` response authenticates
+the persisted binding to this native task and epoch, not merely an artifact
+or a lead message. On failure or timeout, return input-preparation failure
+evidence without starting work. Do not end the turn or start a new epoch to
+wait. After successful release, read the assigned reference and follow the strict
+starting HEAD contract and create a new scoped commit and Result; do not
+reconstruct the first missing Result or edit its evidence. The lead owns
+native custody, separate admission and independent exact-head validation.
+
 The separate lead-prepared `kind:"recovery-input"` is only for a prospective
 command-correction recovery under execute-lane. Read that prepared relationship
 and its current contract. Verify the real assigned branch/worktree and exact
@@ -141,6 +155,19 @@ only within that contract; they do not authorize changing its acceptance bar.
 
 ## Focused test discipline
 
+- Before launching focused commands, apply the
+  [shared artifact ordering procedure](../../execute-lane/references/operations.md#focused-checks-with-shared-outputs).
+  In the assigned real worktree, finish conflicting writers (including their
+  subprocesses) before starting readers of their output, and finish readers
+  before another conflicting writer starts. Resolve physical output paths and
+  transitive consumers, including lifecycle scripts and test-internal builds.
+  Independent outputs, shared readers and independent worktrees remain parallel.
+  Existing artifact leases protect only their actual participating operations;
+  do not assume that a direct package build or typecheck holds a closure lease.
+- Retain original command failures and separate diagnostic/comparison receipts
+  with actual start/close, output paths, runtime, environment, concurrent work
+  and complete streams. A successful ordered rerun does not establish historical
+  overlap or replace a failed receipt.
 - Tests must fail for the defect and assert observable machine behavior.
 - Unless time is the behavior, do not use sleeps, polling delays, or timing
   luck. Subscribe before triggering async work and await the exact signal with
@@ -171,6 +198,15 @@ a focused pass alone is not paired remediation evidence. The pair runs on
 shared preparer dependencies and does not certify either installed graph.
 Report any actual dependency resolution evidence separately; the lead needs
 an independent accepted current-head frozen-install receipt for review.
+
+For the separately approved persisted-identity coverage criterion, preserve
+the already working guard and add its first-observation regression. The
+original projection PASS is not RED. The new admission code has its own
+test-body historical RED and same-argv GREEN; retain the test-only projection
+and the exact assertion location for the lead. The lead independently captures
+healthy PASS/guard-removal FAIL in an isolated checkout, verifies restoration
+and authenticates both proofs before fresh review. Do not add proof fields
+to Result or reinterpret the original unresolved BLOCK.
 
 ## Task report and stop condition
 
