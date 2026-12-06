@@ -113,3 +113,20 @@ already compose the real HTTP dispatcher and application renderer.
 - Request-facing HTTP changes MUST keep request-level coverage through `Test.createApp(...).request(...).send()`. Direct dispatch tests are appropriate only when the low-level dispatch boundary itself is the contract under review.
 - Platform and adapter changes MUST keep conformance or portability coverage through the `@fluojs/testing` harness subpaths when the change affects runtime portability.
 - Release-governed testing changes MUST stay green under the split Vitest project model used by `pnpm verify:release-readiness`. Do not treat a local `pnpm test` pass as a replacement for those split project runs.
+
+### Test Preservation, Consolidation, and Rewrite
+
+Follow the ladder above and the [Behavioral Contract Rules](./behavioral-contract-policy.md): prefer the lowest test boundary that can actually verify the public behavioral contract. Do not remove evidence of DI wiring, request pipelines, real listeners, adapter-native hooks, runtime portability, failures, or cleanup observed at those boundaries merely to use a faster or lower layer.
+
+- **Preserve:** Keep tests that protect an independent execution boundary, input, state, failure, or observable result. Running the same shared harness on different real platforms or adapters can protect each one's contract.
+- **Consolidate:** Tests repeating equivalent inputs, states, observation surfaces, and assertions on the same platform can be consolidated. Shared helpers, identical test names, or similar setup alone do not establish duplication.
+- **Rewrite:** Change the boundary or structure when the replacement test can actually verify the existing contract. Explain the execution boundary, meaningful inputs and failure states, observable results, and potentially lost independent assertions using actual regression detection evidence or a concrete before-and-after mapping. Keep the existing test or strengthen the replacement evidence until equivalence is established. Test counts and a final GREEN alone do not establish equivalence.
+- **Add:** Add tests that exercise a regression, state, observation surface, or execution boundary not protected by existing executable tests.
+
+The Fastify pilot (#4400, PR #4543) consolidated two standalone tests for JSON/text `rawBody` preservation and multipart `rawBody` exclusion through a real Fastify listener into existing `HttpAdapterPortabilityHarness` calls. It retained HTTP 201 and exact parsed/raw results for JSON/text, and HTTP 201, `body: { name: 'Ada' }`, `fileCount: 1`, and `hasRawBody: false` assertions for multipart. The tests for multipart `rawBody` absence in the native Fastify `preHandler` and a 413 response when `maxBodySize` is exceeded during `rawBody` capture were preserved as independent boundary and failure evidence distinct from framework-visible successful responses. This example is not a blanket recommendation to delete tests for other adapters.
+
+Use these questions to guide decisions in the existing PR review process, not as a new mandatory gate or exhaustive record:
+
+- What regression, state, observation surface, or execution boundary does the new test protect that existing tests do not?
+- Which actual executable test replaces the test being deleted, consolidated, or rewritten?
+- Which input, result, failure, or cleanup assertions could be lost, and how does the before-and-after mapping or regression detection evidence confirm their preservation?

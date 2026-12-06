@@ -113,3 +113,20 @@ setup만으로 React-specific helper를 정당화하지 않습니다.
 - Request-facing HTTP 변경은 `Test.createApp(...).request(...).send()` 기반 request-level coverage를 유지해야 합니다. Direct dispatch test는 low-level dispatch boundary 자체가 검토 대상인 경우에만 적합합니다.
 - Platform 및 adapter 변경은 runtime portability에 영향을 줄 때 `@fluojs/testing` harness subpath를 통한 conformance 또는 portability coverage를 유지해야 합니다.
 - Release-governed testing 변경은 `pnpm verify:release-readiness`가 사용하는 split Vitest project 모델에서 녹색 상태를 유지해야 합니다. 로컬 `pnpm test` 통과만으로 그 split project run을 대체하지 않습니다.
+
+### 테스트 보존·통합·재작성 기준 (Test Preservation, Consolidation, and Rewrite)
+
+위 ladder와 [행동 계약 규칙](./behavioral-contract-policy.ko.md)에 따라 공개 행동 계약을 실제로 검증할 수 있는 가장 낮은 테스트 경계를 우선합니다. 더 빠르거나 낮은 계층이라는 이유만으로 DI wiring, request pipeline, 실제 listener, adapter-native hook, runtime portability, 실패 또는 cleanup을 해당 경계에서 관찰하는 증거를 제거하지 않습니다.
+
+- **보존:** 독립적인 실행 경계나 입력, 상태, 실패, 관찰 결과를 보호하는 테스트를 유지합니다. 같은 공유 harness라도 서로 다른 실제 platform 또는 adapter에서 실행하면 각각의 계약을 보호할 수 있습니다.
+- **통합:** 같은 platform에서 같은 의미의 입력과 상태, 관찰 표면, 단언을 반복하는 테스트는 통합할 수 있습니다. 공통 helper, 같은 테스트 이름, 유사한 setup만으로 중복을 판단하지 않습니다.
+- **재작성:** 대체 테스트가 기존 계약을 실제로 검증할 수 있을 때 경계나 구조를 바꿉니다. 실제 회귀 검출 증거 또는 구체적인 전후 대응 관계로 실행 경계, 의미 있는 입력과 실패 상태, 관찰 결과, 누락될 수 있는 독립 단언을 설명합니다. 동등한 증거가 아직 없다면 기존 테스트를 유지하거나 대체 증거를 보강합니다. 테스트 수와 최종 GREEN만으로 동등성을 판단하지 않습니다.
+- **추가:** 기존 실행 테스트가 보호하지 않는 회귀, 상태, 관찰 표면 또는 실행 경계를 검증하는 테스트를 추가합니다.
+
+Fastify 파일럿 (#4400, PR #4543)은 실제 Fastify listener의 JSON/text `rawBody` 보존 및 multipart `rawBody` 제외를 검증하던 standalone 테스트 두 개를 기존 `HttpAdapterPortabilityHarness` 호출에 통합했습니다. JSON/text의 HTTP 201과 정확한 parsed/raw 결과, multipart의 HTTP 201, `body: { name: 'Ada' }`, `fileCount: 1`, `hasRawBody: false` 단언은 유지했습니다. 반면 native Fastify `preHandler`에서 multipart `rawBody` 부재를 확인하는 테스트와 `rawBody` capture 중 `maxBodySize` 초과 시 413을 확인하는 테스트는 framework-visible 정상 응답과 다른 독립 경계 및 실패 증거이므로 보존했습니다. 이 사례는 다른 adapter의 테스트를 일괄 삭제하라는 권고가 아닙니다.
+
+기존 PR 리뷰에서 다음 질문으로 판단을 돕습니다. 별도의 필수 gate나 전수 기록을 요구하지 않습니다.
+
+- 새 테스트는 기존 테스트가 보호하지 않는 어떤 회귀, 상태, 관찰 표면 또는 실행 경계를 보호하는가?
+- 삭제·통합·재작성하는 테스트를 대체할 실제 실행 테스트는 무엇인가?
+- 어떤 입력·결과·실패·cleanup 단언이 빠질 수 있으며, 전후 대응 관계 또는 회귀 검출 증거로 어떻게 확인하는가?
