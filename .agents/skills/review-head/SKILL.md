@@ -605,9 +605,13 @@ Give the selected reviewers `grant` alongside the original transfer and exact
 head binding. Call `{grant,index:null}`, compare the manifest binding and
 prepared digest with the dispatch, then call `{grant,index:0}` through the
 last unit in order. Do not use a grant supplied by the implementation under
-review. The tool takes no paths or commands, and each call checks the grant
-and authenticates the complete transfer. Keep this grant until both review
-writers have completed; then remove only this grant file. An absent grant,
+review. A response may contain multiple ordered MCP text blocks. Concatenate
+their text without a separator to recover the single JSON page. Each block
+is at most 4,096 UTF-8 bytes, preserving the page across large-block context
+pruning without changing transfer bytes or version 1 limits.
+The tool takes no paths or commands, and each call checks the grant
+and authenticates the complete transfer. Keep this grant until all assigned
+review writers have completed; then remove only this grant file. An absent grant,
 unavailable reader or error is an input gap, not a reviewer PASS. Report the
 affected head, the manifest or unit index that could not be read, and the
 observed error to the lead without emitting a verdict envelope. This also

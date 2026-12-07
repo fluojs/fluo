@@ -11,6 +11,25 @@ const schema = {
   required: ['grant', 'index'], additionalProperties: false,
 };
 
+function splitTextBlocks(value) {
+  const content = [];
+  let text = '';
+  let bytes = 0;
+  for (const character of value) {
+    const characterBytes = Buffer.byteLength(character);
+    // Context pruning preserves text blocks at or below 4096 UTF-8 bytes.
+    if (bytes + characterBytes > 4096) {
+      content.push({ type: 'text', text });
+      text = '';
+      bytes = 0;
+    }
+    text += character;
+    bytes += characterBytes;
+  }
+  content.push({ type: 'text', text });
+  return content;
+}
+
 function page(args) {
   if (!args || Object.keys(args).sort().join(',') !== 'grant,index'
     || typeof args.grant !== 'string' || !/^[a-f0-9]{64}$/u.test(args.grant)
@@ -40,11 +59,11 @@ function respond(request) {
       break;
     case 'tools/call':
       if (params?.name !== name) return { jsonrpc: '2.0', id, error: { code: -32602, message: 'Unknown tool' } };
-      try { result = { content: [{ type: 'text', text: page(params.arguments) }] }; }
+      try { result = { content: splitTextBlocks(page(params.arguments)) }; }
       catch (error) {
-        result = { isError: true, content: [{ type: 'text', text: JSON.stringify({
+        result = { isError: true, content: splitTextBlocks(JSON.stringify({
           kind: 'input-preparation', fix_back_eligible: false, error: error.message,
-        }) }] };
+        })) };
       }
       break;
     default: return { jsonrpc: '2.0', id, error: { code: -32601, message: 'Method not found' } };

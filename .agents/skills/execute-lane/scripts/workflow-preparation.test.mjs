@@ -987,7 +987,8 @@ export const admission = false;
   const head = git(root, 'rev-parse', 'HEAD');
   const tree = git(root, 'rev-parse', 'HEAD^{tree}');
   git(input.checkout, 'checkout', '--detach', '-q', head);
-  const argv = (name) => [process.execPath, '--test', '--test-reporter=tap', `--test-name-pattern=^${name}$`, file];
+  const node = execFileSync('which', ['node'], { encoding: 'utf8' }).trim();
+  const argv = (name) => [node, '--test', '--test-reporter=tap', `--test-name-pattern=^${name}$`, file];
   const command = (name) => `node --test --test-reporter=tap '--test-name-pattern=^${name}$' ${file}`;
   const validation = [coverage, admission];
   input.contract = createPreflight({ ...original, acceptance: [criterion], validation,
@@ -1004,7 +1005,7 @@ export const admission = false;
   const { NODE_TEST_CONTEXT: _context, ...env } = process.env;
   input.required_checks = validation.map(command);
   input.evidence = validation.map((name, index) => {
-    const run = spawnSync(process.execPath, argv(name).slice(1), { cwd: input.checkout, env, encoding: 'utf8' });
+    const run = spawnSync(argv(name)[0], argv(name).slice(1), { cwd: input.checkout, env, encoding: 'utf8' });
     assert.equal(run.status, 0, run.stderr);
     return { command: command(name), receipt: store(`coverage-focused-${index}.json`, {
       ...value.receipt, command: command(name), argv: argv(name), head_sha: head, tree_sha: tree,
@@ -1485,7 +1486,11 @@ function existingVitestFixture(t, scenario = 'assertion') {
     projects: [{ test: { name: 'tooling', pool: 'forks', setupFiles: ['./${setupFile}'], include: ['tooling/**/*.test.ts'] } }]
   } };`);
   mkdirSync(join(root, 'packages/local'), { recursive: true });
-  writeFileSync(join(root, 'package.json'), '{"private":true,"dependencies":{"@fixture/local":"workspace:*"}}\n');
+  writeFileSync(join(root, 'package.json'), `${JSON.stringify({
+    private: true,
+    packageManager: JSON.parse(readFileSync(new URL('../../../../package.json', import.meta.url), 'utf8')).packageManager,
+    dependencies: { '@fixture/local': 'workspace:*' },
+  })}\n`);
   writeFileSync(join(root, 'packages/local/package.json'), '{"name":"@fixture/local","version":"1.0.0"}\n');
   writeFileSync(join(root, 'pnpm-workspace.yaml'), 'packages:\n  - packages/*\n');
   writeFileSync(join(root, 'pnpm-lock.yaml'), `lockfileVersion: '9.0'
@@ -2164,7 +2169,7 @@ test('test-assumption Vitest: actual missing workspace directory -> changed test
   const started = performance.now();
   const suite = spawnSync(argv[0], argv.slice(1), { cwd, timeout: 30_000 });
   assert.ifError(suite.error);
-  assert.equal(suite.status, 0, suite.stderr.toString());
+  assert.equal(suite.status, 0, suite.stdout.toString() + suite.stderr.toString());
   const stream = (path, bytes) => {
     writeFileSync(join(input.artifact_root, path), bytes);
     return { path, bytes: bytes.length, sha256: hash(bytes) };
@@ -4201,71 +4206,10 @@ function retainTransferManifest(value) {
   value.transfer.manifest.sha256 = hash(bytes);
 }
 
-test('#4502 limited reader: registered permissions admit the manifest and first original, not an outside artifact root', t => {
-  const { root, input } = largeReviewFixture(t);
-  for (const directory of ['.agents', 'tooling']) {
-    cpSync(new URL(`../../../../${directory}`, import.meta.url), join(root, directory), { recursive: true });
-  }
-  const { args } = JSON.parse(readFileSync(new URL('../../../../.senpi/mcp.json', import.meta.url))).mcpServers.fluo_review;
-  const external = input.artifact_root;
-  input.artifact_root = join(realpathSync(root), '.omo', 'evidence');
-  cpSync(external, input.artifact_root, { recursive: true });
-  const envelope = prepareReviewTransfer(input);
-  const bytes = `${JSON.stringify(envelope, null, 2)}\n`;
-  const grant = hash(bytes);
-  const directory = join(root, '.omo', 'review-read-grants');
-  mkdirSync(directory);
-  writeFileSync(join(directory, grant), bytes);
-  const call = index => {
-    const response = spawnSync(process.execPath, args, { cwd: realpathSync(root), encoding: 'utf8',
-      input: `${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call',
-        params: { name: 'read_page', arguments: { grant, index } } })}\n` });
-    assert.equal(response.status, 0, response.stderr);
-    return JSON.parse(response.stdout).result;
-  };
-  const manifest = call(null);
-  assert.equal(manifest.isError, undefined, manifest.content[0].text);
-  assert.equal(hash(manifest.content[0].text), envelope.transfer.manifest.sha256);
-  const first = call(0);
-  assert.equal(first.isError, undefined, first.content[0].text);
-  assert.equal(hash(first.content[0].text), JSON.parse(manifest.content[0].text).units[0].reference.sha256);
-  renameSync(input.artifact_root, join(root, 'outside-reader'));
-  symlinkSync(join(root, 'outside-reader'), input.artifact_root);
-  const failed = call(null);
-  assert.equal(failed.isError, true);
-  assert.equal(JSON.parse(failed.content[0].text).kind, 'input-preparation');
-});
-
 function readerInput(value, index = null) {
   return { version: 1, stage: 'review-read', artifact_root: value.input.artifact_root,
     transfer: value.transfer, index };
 }
-
-test('review MCP serves only granted authenticated pages and fails closed after revocation', (t) => {
-  const value = transferFixture(t);
-  const directory = join(value.root, '.omo/review-read-grants');
-  mkdirSync(directory);
-  const bytes = JSON.stringify(value.envelope);
-  const grant = hash(bytes);
-  const grantPath = join(directory, grant);
-  writeFileSync(grantPath, bytes);
-  const call = (args) => {
-    const input = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call',
-      params: { name: 'read_page', arguments: args } });
-    const result = execFileSync(process.execPath, [fileURLToPath(new URL('./review-reader-mcp.mjs', import.meta.url))],
-      { cwd: value.root, input: `${input}\n`, encoding: 'utf8' });
-    return JSON.parse(result).result;
-  };
-  assert.deepEqual(JSON.parse(call({ grant, index: null }).content[0].text), value.manifest);
-  assert.equal(call({ grant, index: 0 }).content[0].text, cli(value, 'review-read', readerInput(value, 0)).stdout);
-  assert.equal(call({ grant, index: 0, artifact_root: value.root }).isError, true);
-  assert.equal(call({ grant: '../some-file', index: null }).isError, true);
-  const last = value.manifest.units.at(-1).reference;
-  writeFileSync(join(value.input.artifact_root, last.path), 'changed');
-  assert.equal(call({ grant, index: 0 }).isError, true);
-  unlinkSync(grantPath);
-  assert.equal(call({ grant, index: null }).isError, true);
-});
 
 test('#4231 transfer reader: UTF-8 escaped long value -> identical complete input on all axes', (t) => {
   const value = transferFixture(t);

@@ -16,7 +16,8 @@ import { retentionFreshAxes, validateReviewFact } from '../../review-head/script
 import { reportPath, reporterHash, reporterPath, validateVitestProof, vitestBodyPreload, vitestBodyRunner,
   vitestBodyRunnerHash } from './fix-back-vitest-reporter.mjs';
 import { biomeRunner, captureBiomeDiagnostic } from './fix-back-biome.mjs';
-import { authenticateMigrationFixBack, native, nativePages } from './fix-back-migration-receipt.mjs';
+import { authenticateMigrationFixBack } from './fix-back-migration-receipt.mjs';
+import { native, nativePages } from './review-native-delivery.mjs';
 
 export class WorkflowPreparationError extends TypeError {
   constructor(reason) {
