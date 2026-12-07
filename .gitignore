@@ -9,6 +9,7 @@ coverage/
 .worktrees/
 .omo/*
 !.omo/omo.jsonc
+!.omo/mcp.json
 .pnpm-store
 /examples/react-vite-ssr/src/generated/react-pages.ts
 /examples/react-vite-ssr/tests/typegen-fixture/generated/react-pages.ts

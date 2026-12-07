@@ -1,6 +1,0 @@
-{
-  "retry": {
-    "modelFallback": true,
-    "fallbackChains": {}
-  }
-}
