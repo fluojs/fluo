@@ -14,11 +14,13 @@ const check = (ok, reason) => { if (!ok) throw new TypeError(`managed execution:
 const canonical = value => Array.isArray(value) ? value.map(canonical) : value && typeof value === 'object'
   ? Object.fromEntries(Object.keys(value).sort().map(k => [k, canonical(value[k])])) : value;
 const keyFor = input => hash(JSON.stringify(canonical(input)));
-const storage = (root, input) => join(root, '.omo', 'managed-execution', keyFor(input));
+const executionKey = (input, resume) => resume ? keyFor([input, resume]) : keyFor(input);
+const storage = (root, input, resume) => join(root, '.omo', 'managed-execution', executionKey(input, resume));
 // Locate the enrollment independently of descriptive Input fields. A changed
 // title, URL, blocker or PR claim must not select legacy by changing keyFor.
-const enrollment = (root, i) => join(dirname(storage(root, i)), `${hash(JSON.stringify([
+const enrollment = (root, i, resume) => join(dirname(storage(root, i)), `${hash(JSON.stringify([
   i.lane_id, i.issue_number, i.mode, i.fix_back_attempt, i.starting_head_sha, i.preflight_sha256,
+  ...(resume ? ['unchanged-head-resume'] : []),
 ]))}.enrolled`);
 const write = (path, data) => writeFileSync(path, JSON.stringify(data), { flag: 'wx', mode: 0o600 });
 const owned = (path, directory = false) => {
@@ -77,8 +79,11 @@ export function verifyManagedReturn(b, task) {
   const events = eventsAt(b.native);
   const lastText = events.flatMap(({ message }) => message?.role === 'assistant'
     ? message.content.filter(item => item.type === 'text').map(item => item.text) : []).at(-1);
-  check(task.status === 'completed' && typeof lastText === 'string' && lastText === task.final_response,
+  const failed = ['error', 'interrupted', 'cancelled'].includes(task.status);
+  check((task.status === 'completed' || failed) &&
+    ((failed && task.final_response == null) || (typeof lastText === 'string' && lastText === task.final_response)),
     'native return unavailable');
+  return failed;
 }
 
 // No shell parser: match the complete canonical transport byte for byte.
@@ -120,19 +125,20 @@ export function managedCalls(events, binding, terminal) {
   return [...calls.values()].filter(call => call.tool === 'bash');
 }
 
-export function bindManaged(root, input, native) {
+export function bindManaged(root, input, native, resume) {
   check(process.platform === 'linux', 'unsupported producer platform');
   const producer = identity(root, input);
-  const dir = storage(root, input);
+  const dir = storage(root, input, resume);
   mkdirSync(dirname(dir), { recursive: true, mode: 0o700 });
   owned(dirname(dir), true);
-  const b = { id: randomBytes(16).toString('hex'), key: keyFor(input), native, input,
+  const b = { id: randomBytes(16).toString('hex'), key: executionKey(input, resume), native, input, ...(resume ? { resume } : {}),
     state_root: root, worktree: realpathSync(resolve(root, input.worktree)), producer, node: realpathSync(process.execPath) };
   check(!eventsAt(native).some(({ message }) => message?.role === 'assistant' &&
     message.content.some(i => i.type === 'toolCall' && i.name !== 'read')), 'late registration');
   // Reserve the slot before creating the command store. An interrupted
   // enrollment must not silently become a legacy observation.
-  write(enrollment(root, input), { id: b.id, key: b.key });
+  check(resume || !lstatSync(enrollment(root, input, true), { throwIfNoEntry: false }), 'resume already enrolled');
+  write(enrollment(root, input, resume), { id: b.id, key: b.key });
   mkdirSync(dir, { mode: 0o700 });
   const binary = join(dir, 'supervisor');
   execFileSync('/usr/bin/cc', ['-std=c11', '-Wall', '-Wextra', '-Werror', source, '-o', binary]);
@@ -143,16 +149,22 @@ export function bindManaged(root, input, native) {
   return { execution_id: b.id, transport_prefix: prefix(b) };
 }
 
-export function managedBinding(root, input) {
-  const dir = storage(root, input);
-  const slot = enrollment(root, input);
-  if (!lstatSync(dir, { throwIfNoEntry: false }) && !lstatSync(slot, { throwIfNoEntry: false })) return null;
+export function managedBinding(root, input, resume) {
+  const dir = storage(root, input, resume);
+  const slot = enrollment(root, input, resume);
+  if (!lstatSync(dir, { throwIfNoEntry: false }) && !lstatSync(slot, { throwIfNoEntry: false })) {
+    // null selects the historical original (which can be legacy); an
+    // unqualified admission cannot ignore a reserved follow-up slot.
+    check(resume !== undefined || !lstatSync(enrollment(root, input, true), { throwIfNoEntry: false }),
+      'resume requires its recovery context');
+    return null;
+  }
   check(process.platform === 'linux', 'unsupported managed observation platform');
   owned(dirname(dir), true);
   owned(dir, true);
   const b = read(join(dir, 'binding'));
   check(isDeepStrictEqual(read(slot), { id: b.id, key: b.key }) &&
-    root === b.state_root && b.key === keyFor(input) && isDeepStrictEqual(b.input, input) &&
+    root === b.state_root && b.resume === (resume ?? undefined) && b.key === executionKey(input, resume) && isDeepStrictEqual(b.input, input) &&
     b.worktree === realpathSync(resolve(root, input.worktree)) && isDeepStrictEqual(b.producer, identity(root, input)) &&
     b.binary === hash(readFileSync(owned(join(dir, 'supervisor')))), 'changed producer or assignment');
   return b;
@@ -173,7 +185,7 @@ function claim(dir, fn) {
 }
 
 export function launchManaged(root, b, token) {
-  const dir = storage(root, b.input);
+  const dir = storage(root, b.input, b.resume);
   const call = managedCalls(eventsAt(b.native), b, false).find(item => item.token === token);
   check(call, 'no native request');
   const request = { id: b.id, call_id: call.call_id, token, argv: ['/bin/sh', '-c', call.command], cwd: b.worktree,
@@ -219,7 +231,7 @@ function settledStatus(evidence) {
 }
 
 export function superviseRecovery(root, binding, outputDir, token, argv) {
-  const dir = storage(root, binding.input);
+  const dir = storage(root, binding.input, binding.resume);
   const parent = join(dir, 'recovery');
   mkdirSync(parent, { recursive: true, mode: 0o700 });
   const run = join(parent, hash(JSON.stringify([outputDir, token])));
@@ -232,7 +244,7 @@ export function superviseRecovery(root, binding, outputDir, token, argv) {
 }
 
 export function reconcileManaged(root, b, seal = false) {
-  const dir = storage(root, b.input);
+  const dir = storage(root, b.input, b.resume);
   const calls = managedCalls(eventsAt(b.native), b, true);
   const tokens = calls.map(c => c.token).sort();
   const files = readdirSync(dir);
@@ -285,7 +297,7 @@ if (process.argv[1] === modulePath) {
     /^[a-f0-9]{32}$/u.test(token) && command && process.argv.length === 8 && realpathSync(root) === root, 'invalid wait');
   const dir = join(root, '.omo', 'managed-execution', key);
   const binding = read(join(dir, 'binding'));
-  check(binding.key === key && binding.id === id && isDeepStrictEqual(binding, managedBinding(root, binding.input)), 'stale transport');
+  check(binding.key === key && binding.id === id && isDeepStrictEqual(binding, managedBinding(root, binding.input, binding.resume)), 'stale transport');
   await new Promise((done, fail) => {
     const path = join(dir, `${token}.done`);
     const observe = () => { if (existsSync(path)) { clearTimeout(deadline); watcher.close(); done(); } };

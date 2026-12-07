@@ -725,6 +725,9 @@ must match that binding. Do not copy the lane or evidence into the code checkout
    not stop anything. Reconciliation rejects unknown tools, raw shell, missing
    or duplicate requests/results and unmatched producer evidence. Missing
    ownership evidence is `input-preparation`, not an empty process list.
+   A same-epoch `error`, `interrupted` or `cancelled` return can enter recovery
+   only with complete native coverage and settled producer receipts. This
+   preserves custody of a failed execution, never a successful Result.
 
 Only registered workloads and their actual descendants are covered. There is
 no claim about unrelated terminals or jobs delegated to external services.
@@ -738,8 +741,10 @@ unregistered assignments; managed enrollment cannot fall back to it.
 
 This prospective path uses the existing authenticated lead/owner filesystem
 trust boundary, not a task ID or a child-supplied receipt as authority. Run
-every command below from the trusted lead checkout, with that checkout's
-`lane-v4-cli.mjs --root <root>` (not the candidate's copy). Include `--lane`
+legacy recovery from the trusted state checkout. For an enrolled managed
+execution, use the enrolling producer's pinned `lane-v4-cli.mjs --root <root>`
+for return, readmission, verification and record, not the candidate's or a
+substitute state-root copy. Include `--lane`
 and `--issue` on each invocation. No custom extension, new role permission,
 external service, Git mutation or direct ledger edit is needed.
 
@@ -780,7 +785,12 @@ external service, Git mutation or direct ledger edit is needed.
    `implement-input` retains the original Input and contract and includes a
    distinct native marker. It does not run or retry anything. Dispatch the
    registered implementer with an explicit wait-first instruction including
-   the trusted root, lane path, issue and exact marker. Its first shell
+   the trusted root, lane path, issue and exact marker. For a managed resume,
+   include both the recovery and managed markers. Bind the new recovery child
+   first, then `managed-bind` with the unchanged Input. Only the new execution's
+   wait transport may issue its first identity check; never run a raw shell
+   wait. The original execution, return and command store remain separate.
+   For a legacy resume its first shell
    operation must run from the trusted root, outside the issue checkout:
    `node .agents/skills/execute-lane/scripts/lane-v4-cli.mjs resume-wait
    --root <root> --lane <lane> --issue <issue> --marker <exact quoted marker>`.

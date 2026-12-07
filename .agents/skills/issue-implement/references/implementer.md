@@ -62,6 +62,12 @@ starting HEAD contract and create a new scoped commit and Result; do not
 reconstruct the first missing Result or edit its evidence. The lead owns
 native custody, separate admission and independent exact-head validation.
 
+For a resume also carrying `Fluo managed dispatch:`, use the newly bound
+managed transport instead of a raw `resume-wait`. The lead must bind the
+distinct follow-up native dispatch to recovery before it can enroll that
+transport. Use its first identity request, not the original execution prefix;
+no checkout edits or other commands precede successful identity confirmation.
+
 The separate lead-prepared `kind:"recovery-input"` is only for a prospective
 command-correction recovery under execute-lane. Read that prepared relationship
 and its current contract. Verify the real assigned branch/worktree and exact

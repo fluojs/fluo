@@ -23,15 +23,19 @@ import { fixtureProcessTable } from './managed-execution.test.mjs';
 
 const script = new URL('./lane-v4-cli.mjs', import.meta.url).pathname;
 
-test('managed CLI: detached producer authenticates the session header and admits the original candidate',
+for (const scenario of ['ordinary', 'unchanged', 'detached-cli', 'terminal']) test(scenario === 'ordinary'
+  ? 'managed CLI: detached producer authenticates the session header and admits the original candidate'
+  : `managed-recovery-${scenario}: preserves native execution custody through admission`,
   { skip: process.platform !== 'linux' }, t => {
     const f = fixture(t, true);
-    const contract = f.preflight();
+    const contract = f.preflight({ validation: ['focused'], validation_requirements: [
+      { validation: 'focused', kind: 'local', command: 'true', prerequisites: { tools: [], artifacts: [] } },
+    ] });
     f.set('preflight', contract);
     const producer = join(f.root, '.worktrees/producer');
     f.git(f.root, 'worktree', 'add', '--detach', producer, 'main');
     f.git(f.root, 'worktree', 'add', '-b', 'issue-42', f.worktree, 'main');
-    const scripts = join(producer, '.agents/skills/execute-lane/scripts');
+    const scripts = join(scenario === 'unchanged' ? f.root : producer, '.agents/skills/execute-lane/scripts');
     const start = f.git(f.worktree, 'rev-parse', 'HEAD');
     const input = { version: 1, lane_id: 'fixture', issue_number: 42, issue_title: f.state.issue.title,
       issue_url: 'https://github.com/fluojs/fluo/issues/42', base_branch: 'main', branch: 'issue-42',
@@ -47,6 +51,9 @@ test('managed CLI: detached producer authenticates the session header and admits
     const output = r => { assert.equal(r.status, 0, r.stderr); return JSON.parse(r.stdout); };
     const cli = (op, ...args) => run('lane-v4-cli.mjs', [op, '--root', f.root, ...f.common, '--assignment-file', assignment, ...args]);
     const { marker } = output(cli('managed-marker'));
+    const recovery = (action, ...args) => cli('recovery', '--action', action, ...args);
+    const opened = scenario !== 'ordinary' && JSON.parse(f.cli('recovery',
+      [...f.common, '--action', 'open', '--assignment-file', assignment]).stdout);
     const agent = join(f.root, '.omo/fixture-host');
     const lead = join(agent, 'sessions/lead.jsonl');
     mkdirSync(dirname(lead), { recursive: true });
@@ -64,14 +71,16 @@ test('managed CLI: detached producer authenticates the session header and admits
       spawnedBy: { taskId: id, parentSessionId: parent, rootSessionId: parent } }) + '\n');
     const task = { task_id: id, agent_type: 'fluo-issue-implementer', parent_session_id: parent,
       root_session_id: parent, child_session_id: 'timestamped-session', background_mode: 'background',
-      spawn_spec: { cwd: f.root, prompt: marker }, host_session: { session_path: session },
+      spawn_spec: { cwd: f.root, prompt: opened ? `${opened.marker}\n${marker}` : marker }, host_session: { session_path: session },
       status: 'running', run_start_epoch: 1, notification: { run_epoch: 1 } };
     writeFileSync(taskFile, JSON.stringify(task));
     assert.match(JSON.parse(cli('managed-bind', '--task-id', id).stderr).error, /native child lineage mismatch/u);
     writeFileSync(taskFile, JSON.stringify({ ...task, child_session_id: child }));
+    if (opened) f.cli('recovery', [...f.common, '--action', 'bind', '--task-id', id]);
     const binding = output(cli('managed-bind', '--task-id', id));
     const token = '1'.repeat(32);
-    const command = 'pwd && echo changed > docs/guide.md && git add docs/guide.md && git -c commit.gpgsign=false commit -qm managed';
+    const command = scenario === 'unchanged' ? 'pwd'
+      : 'pwd && echo changed > docs/guide.md && git add docs/guide.md && git -c commit.gpgsign=false commit -qm managed';
     const request = `${binding.transport_prefix}${token} '${command}'`;
     const event = message => appendFileSync(session, JSON.stringify({ type: 'message', message }) + '\n');
     event({ role: 'assistant', content: [{ type: 'toolCall', id: 'one', name: 'bash', arguments: { command: request } }] });
@@ -87,11 +96,54 @@ test('managed CLI: detached producer authenticates the session header and admits
       branch: input.branch, worktree: input.worktree, pr: null, preflight_sha256: contract.sha256,
       previous_head_sha: start, head_sha: head, commit_sha: head, changed_files: ['docs/guide.md'],
       verification: [{ command, status: 'passed' }], fix_back_result: 'not-applicable', addressed_blockers: [], remaining_blockers: [] };
-    const text = JSON.stringify(result);
+    const text = scenario === 'unchanged' || scenario === 'terminal' ? '' : JSON.stringify(result);
     event({ role: 'assistant', content: [{ type: 'text', text }] });
-    writeFileSync(taskFile, JSON.stringify({ ...task, child_session_id: child, status: 'completed',
+    writeFileSync(taskFile, JSON.stringify({ ...task, child_session_id: child, status: scenario === 'terminal' ? 'error' : 'completed',
       terminal_at: new Date().toISOString(), final_response: text }));
-    assert.deepEqual(output(cli('managed-seal')), { status: 'sealed', execution_id: binding.execution_id });
+    const seal = cli('managed-seal');
+    assert.equal(seal.status, 0, seal.stderr);
+    assert.deepEqual(output(seal), { status: 'sealed', execution_id: binding.execution_id });
+    if (scenario === 'terminal') {
+      const returned = recovery('return');
+      assert.equal(returned.status, 2, returned.stderr);
+      assert.deepEqual(JSON.parse(returned.stderr).reasons, ['missing-result']);
+      return;
+    }
+    if (scenario === 'unchanged') {
+      const returned = recovery('return');
+      assert.equal(returned.status, 2, returned.stderr);
+      const prepared = output(recovery('prepare'));
+      assert.deepEqual(prepared.input, input);
+      const next = 'st_b';
+      const nextSession = join(native, 'children', next, 'sessions', next, 'followup.jsonl');
+      mkdirSync(dirname(nextSession), { recursive: true });
+      writeFileSync(nextSession, JSON.stringify({ type: 'session', id: next, cwd: f.root,
+        spawnedBy: { taskId: next, parentSessionId: parent, rootSessionId: parent } }) + '\n');
+      writeFileSync(join(native, 'tasks', `${next}.json`), JSON.stringify({ ...task, task_id: next, child_session_id: next,
+        spawn_spec: { cwd: f.root, prompt: `${prepared.marker}\n${marker}` }, host_session: { session_path: nextSession } }));
+      output(recovery('bind', '--task-id', next));
+      const enrolled = cli('managed-bind', '--task-id', next);
+      assert.equal(enrolled.status, 0, enrolled.stderr);
+      const followup = output(enrolled);
+      assert.notEqual(followup.execution_id, binding.execution_id);
+      assert.notEqual(cli('managed-bind', '--task-id', next).status, 0);
+      const originalWait = spawnSync('/bin/sh', ['-c', request], { encoding: 'utf8', timeout: 15000 });
+      assert.equal(originalWait.status, 0, originalWait.stderr);
+      assert.equal(originalWait.stdout.trim(), f.worktree);
+      return;
+    }
+    if (scenario === 'detached-cli') {
+      const returned = recovery('return');
+      assert.equal(returned.status, 0, returned.stderr);
+      assert.deepEqual(output(returned).result, result);
+      const args = ['--phase', 'implement', '--result-json', JSON.stringify({
+        ok: true, agent: 'fluo-issue-implementer', implementation_result: result })];
+      assert.equal(f.cli('record', [...f.common, ...args], false).status, 1);
+      const recorded = cli('record', ...args);
+      assert.equal(recorded.status, 0, recorded.stderr);
+      assert.equal(JSON.parse(readFileSync(f.lanePath)).issues['42'].facts['implementation-recovery'].value.stage, 'recorded');
+      return;
+    }
     const returned = join(f.root, '.omo/return.json');
     writeFileSync(returned, JSON.stringify({ ...wrapper, stage: 'implement-result', result }));
     const admit = () => run('workflow-preparation.mjs', ['implement-result', returned]);

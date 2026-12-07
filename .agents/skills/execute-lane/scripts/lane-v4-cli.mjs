@@ -68,7 +68,7 @@ import { coordinateGeneratedIntegration, coordinatePreflightOverlap, externalOve
 import { observeKnownBaseline, validateKnownBaseline } from "./known-baseline.mjs";
 import { assertAgentIdentity, dispatchFor, DispatchPreparationError, readRegisteredAgents, validateDispatchTarget, validateUnavailableTarget } from "./dispatch-targets.mjs";
 import { initialLanePath } from "./execution-lane-path.mjs";
-import { managedStep, recoveryStep, verifyReviewerDelivery, waitResumeRelease, WorkflowPreparationError } from "./workflow-preparation.mjs";
+import { managedStep, recoveryProducer, recoveryStep, verifyReviewerDelivery, waitResumeRelease, WorkflowPreparationError } from "./workflow-preparation.mjs";
 import { managedRoots } from "./managed-execution.mjs";
 import { addedIssueRepository, githubApiArgs, githubObjectUrlMatches, matchesRootRepository,
 	newLaneIssue, nextAdditionSequence, observeIssueAddition, observeLaneRepositories, parseMembershipArgs } from "./lane-membership.mjs";
@@ -1628,8 +1628,15 @@ const main = async () => {
 	const managedCommand = ["managed-marker", "managed-bind", "managed-run", "managed-seal"].includes(command);
 	const recoveryObservation = (binding, accepted) => {
 		if (managedCommand) managedRoots(root, binding);
-		else if (realpathSync(root) !== realpathSync(fileURLToPath(new URL("../../../../", import.meta.url)))) {
-			throw recoveryError("recovery requires the trusted lead checkout");
+		else {
+			try {
+				const producer = recoveryPending && isDeepStrictEqual(recovery.binding, binding) && recoveryProducer(root, recovery);
+				if (!producer && realpathSync(root) !== realpathSync(fileURLToPath(new URL("../../../../", import.meta.url)))) {
+					throw recoveryError("recovery requires the trusted lead checkout");
+				}
+			} catch (error) {
+				throw recoveryError(error.message);
+			}
 		}
 		const obs = observeIssue(root, lane, issue);
 		const issueUrl = typeof binding.issue_url === "string" ? binding.issue_url : "";

@@ -426,6 +426,10 @@ function observeImplementProcesses(worktree) {
 
 /** Read-only completion admission, separate from the exact version 1 Result. */
 export function prepareImplementResult(input) {
+  return observeImplementResult(input);
+}
+
+function observeImplementResult(input, resume) {
   exact(input, ['version', 'stage', 'root', 'accepted_contract_path', 'contract', 'input', 'result'],
     'implement result');
   requireInput(input.version === 1 && input.stage === 'implement-result'
@@ -483,7 +487,11 @@ export function prepareImplementResult(input) {
       requireInput(isDeepStrictEqual([...input.result.changed_files].sort(), [...changedFiles].sort()),
         'implement result: reported changed_files mismatch');
     }
-    const processes = assignmentProcesses(root, assignment, worktree, input.result);
+    const { processes, failed } = assignmentProcesses(root, assignment, worktree, input.result, resume);
+    if (failed && result.valid) {
+      result.valid = false;
+      result.error = 'managed native task did not complete successfully';
+    }
     requireInput(text(worktree, 'rev-parse', 'HEAD') === head
       && text(worktree, 'branch', '--show-current') === branch
       && isDeepStrictEqual(changes, {
@@ -612,14 +620,34 @@ function observeRecoveryTask(root, id, marker, previous, worker = false, live = 
   return { identity, task, header };
 }
 
-function assignmentProcesses(root, input, worktree, result) {
-  const binding = managedBinding(root, input);
-  if (!binding) return observeImplementProcesses(worktree);
+function assignmentProcesses(root, input, worktree, result, resume) {
+  const binding = managedBinding(root, input, resume);
+  if (!binding) {
+    requireInput(!resume || !managedBinding(root, input), 'managed: missing resume enrollment');
+    return { processes: observeImplementProcesses(worktree), failed: false };
+  }
   const { task } = observeRecoveryTask(root, binding.native.id, managedMarker(input), binding.native);
-  verifyManagedReturn(binding, task);
+  const failed = verifyManagedReturn(binding, task);
   requireInput(binding.worktree === worktree && (result === undefined ||
     isDeepStrictEqual(recoveryResult(task.final_response), result)), 'managed: native Result mismatch');
-  return reconcileManaged(root, binding);
+  const processes = reconcileManaged(root, binding);
+  requireInput(!failed || !processes.length, 'managed: failed execution has unsettled commands');
+  return { processes, failed };
+}
+
+export function recoveryProducer(root, state) {
+  if (!state?.dispatch) return null;
+  const store = recoveryStore(root, state.id);
+  const original = managedBinding(root, store.json(state.original).input, null);
+  requireInput(!original || isDeepStrictEqual(original.native, store.json(state.dispatch).identity),
+    'managed: original recovery dispatch mismatch');
+  if (!state.followupDispatch) return original;
+  const followup = store.json(state.followup);
+  const resumed = followup.relationship === 'unchanged-head-resume';
+  const current = managedBinding(root, followup.input, resumed ? state.followup.sha256 : undefined);
+  requireInput(!current || isDeepStrictEqual(current.native, store.json(state.followupDispatch).identity),
+    'managed: follow-up recovery dispatch mismatch');
+  return current ?? original;
 }
 
 export function managedStep(root, action, wrapper, value, recovery) {
@@ -633,16 +661,32 @@ export function managedStep(root, action, wrapper, value, recovery) {
     requireInput(isDeepStrictEqual(JSON.parse(readFileSync(wrapper.accepted_contract_path, 'utf8')), contract) &&
       input.preflight_sha256 === contract.sha256 && input.issue_number === contract.issue, 'managed: stale assignment');
     if (action === 'managed-marker') return { marker: managedMarker(input) };
+    const store = recovery && recoveryStore(root, recovery.id);
+    const followup = recovery?.followup && store.json(recovery.followup);
+    const resume = followup?.relationship === 'unchanged-head-resume' ? recovery.followup.sha256 : undefined;
     if (action === 'managed-bind') {
       const observed = observeRecoveryTask(root, value, managedMarker(input), null);
       if (recovery?.followup) {
-        const store = recoveryStore(root, recovery.id);
         const original = store.json(recovery.original);
-        const followup = store.json(recovery.followup);
         requireInput(recovery.stage === 'followup-bound' && recovery.followupDispatch &&
           isDeepStrictEqual(store.json(recovery.followupDispatch).identity, observed.identity) &&
-          !isDeepStrictEqual(original.input, input) && isDeepStrictEqual(followup.input, input) &&
-          isDeepStrictEqual(followup.original, recovery.original) &&
+          isDeepStrictEqual(followup.input, input) && isDeepStrictEqual(followup.original, recovery.original),
+        'managed: stale follow-up dispatch');
+        if (resume) {
+          const first = store.json(recovery.dispatch).identity;
+          const returned = store.json(recovery.returned);
+          requireInput(!recovery.correction && isDeepStrictEqual(original.contract, contract) &&
+            isDeepStrictEqual(original.input, input) && isDeepStrictEqual(recovery.binding, input) &&
+            isDeepStrictEqual(followup.dispatch, recovery.dispatch) && isDeepStrictEqual(followup.returned, recovery.returned) &&
+            isDeepStrictEqual(followup.admission, recovery.incomplete) && isDeepStrictEqual(returned.observed.identity, first) &&
+            returned.result === null && first.id !== observed.identity.id && first.child !== observed.identity.child &&
+            first.parent === observed.identity.parent, 'managed: invalid unchanged-head relationship');
+          recoveryProducer(root, recovery);
+          const admission = observeImplementResult({ ...wrapper, stage: 'implement-result', result: null }, null);
+          requireInput(isDeepStrictEqual(admission.reasons, ['missing-result', 'unchanged-head']) &&
+            isDeepStrictEqual(admission, store.json(recovery.incomplete)), 'managed: original observation changed');
+          prepareImplement(wrapper);
+        } else requireInput(!isDeepStrictEqual(original.input, input) &&
           isDeepStrictEqual(store.json(recovery.correction).current, contract) &&
           isDeepStrictEqual(recoveryCandidate(root, original, contract, recovery.candidate), followup.candidate),
         'managed: new enrollment needs a distinct prepared correction, not a historical assignment');
@@ -654,14 +698,17 @@ export function managedStep(root, action, wrapper, value, recovery) {
         }
         prepareImplement(wrapper);
       }
-      return bindManaged(root, input, observed.identity);
+      return bindManaged(root, input, observed.identity, resume);
     }
-    const b = managedBinding(root, input);
+    const b = managedBinding(root, input, resume);
     requireInput(b && ['managed-run', 'managed-seal'].includes(action), 'managed: missing binding or invalid action');
+    if (recovery) requireInput(isDeepStrictEqual(b.native, store.json(recovery.followupDispatch ?? recovery.dispatch).identity),
+      'managed: stale recovery execution');
     const { task } = observeRecoveryTask(root, b.native.id, managedMarker(input), b.native, false, action === 'managed-run');
     if (action === 'managed-run') return launchManaged(root, b, value);
-    verifyManagedReturn(b, task);
-    reconcileManaged(root, b, true);
+    const failed = verifyManagedReturn(b, task);
+    const processes = reconcileManaged(root, b, true);
+    requireInput(!failed || !processes.length, 'managed: failed execution has unsettled commands');
     return { status: 'sealed', execution_id: b.id };
   } catch (error) {
     throw new WorkflowPreparationError(`managed: ${error.message}`);
@@ -796,7 +843,7 @@ function recoveryCandidate(root, original, contract, expected) {
     && changed_files.every(inScope) && paths(contract.base_sha).every(inScope),
   'recovery: candidate diff outside approved scope or empty');
   requireInput(text(worktree, 'status', '--porcelain=v1') === ''
-    && assignmentProcesses(root, input, worktree).length === 0, 'recovery: dirty checkout or running processes');
+    && assignmentProcesses(root, input, worktree, undefined, null).processes.length === 0, 'recovery: dirty checkout or running processes');
   const candidate = { worktree, common: common(root), branch: input.branch, head_sha, tree_sha, changed_files };
   requireInput(!expected || isDeepStrictEqual(candidate, expected), 'recovery: candidate identity changed');
   requireInput(text(worktree, 'rev-parse', 'HEAD') === head_sha
@@ -934,6 +981,7 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
     const dispatchRef = state.followup ?? state.original;
     const marker = `Fluo recovery dispatch: ${state.id}:${dispatchRef.sha256}:${JSON.stringify(store.json(dispatchRef))}`;
     const resumed = state.followup && store.json(state.followup).relationship === 'unchanged-head-resume';
+    const resume = resumed ? state.followup.sha256 : undefined;
     const contractPath = store.path(resumed ? 'original-contract.json' : 'current-contract.json');
     const authenticateResume = () => {
       const admission = store.json(state.incomplete);
@@ -982,15 +1030,15 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
       const observed = recoveryCandidate(root, original, accepted, state.candidate);
       if (state.followupDispatch && state.followup) {
         const input = store.json(state.followup).input;
-        const binding = managedBinding(root, input);
-        if (binding) requireInput(isDeepStrictEqual(binding.native, store.json(state.followupDispatch).identity) &&
-          assignmentProcesses(root, input, observed.worktree).length === 0, 'recovery: follow-up execution mismatch');
+        const binding = managedBinding(root, input, resume);
+        if (binding || (resumed && managedBinding(root, input))) requireInput(binding &&
+          isDeepStrictEqual(binding.native, store.json(state.followupDispatch).identity) &&
+          assignmentProcesses(root, input, observed.worktree, undefined, resume).processes.length === 0, 'recovery: follow-up execution mismatch');
       }
       return observed;
     };
     const managedCapture = () => {
-      const binding = managedBinding(root, state.followup ? store.json(state.followup).input : original.input)
-        ?? managedBinding(root, original.input);
+      const binding = recoveryProducer(root, state);
       return binding && ((name, argv) => superviseRecovery(root, binding, store.dir, name, argv));
     };
     const next = (patch, output) => ({ state: { ...state, ...patch }, output });
@@ -1082,9 +1130,9 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
       let admission;
       let pinnedCandidate;
       try {
-        const binding = managedBinding(root, assignment);
+        const binding = managedBinding(root, assignment, followup ? resume : undefined);
         requireInput(!binding || isDeepStrictEqual(binding.native, dispatch.identity), 'recovery: managed native epoch mismatch');
-        admission = prepareImplementResult(wrapper);
+        admission = observeImplementResult(wrapper, followup ? resume : undefined);
         if (followup && admission.status === 'accepted') {
           requireInput(observed.task.status === 'completed', 'recovery: follow-up task did not complete');
           pinnedCandidate = candidate();
@@ -1189,9 +1237,9 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
       && isDeepStrictEqual(latestAdmission(true).result, returned.result)
       && isDeepStrictEqual(followup.original, state.original), 'recovery: follow-up provenance mismatch');
     const observed = candidate();
-    const admission = () => prepareImplementResult({ version: 1, stage: 'implement-result', root,
+    const admission = () => observeImplementResult({ version: 1, stage: 'implement-result', root,
       accepted_contract_path: contractPath, contract: accepted,
-      input: followup.input, result: returned.result });
+      input: followup.input, result: returned.result }, resume);
     requireInput(admission().status === 'accepted', 'recovery: follow-up Result incomplete');
     const requirements = accepted.validation_requirements.filter((item) => item.kind === 'local');
     if (action === 'verify') {

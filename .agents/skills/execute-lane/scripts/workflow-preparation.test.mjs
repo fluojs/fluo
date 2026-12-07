@@ -2901,9 +2901,15 @@ setsid '${process.execPath}' -e 'process.chdir("/"); const s=require("node:net")
     assertPreparationBlock(() => api.prepareImplementResult(resultWrapper), /changed native dispatch/u);
     task.run_start_epoch = task.notification.run_epoch = 1;
     task.final_response = events.at(-1).message.content[0].text = '';
-    task.status = 'error';
-    flush();
-    assertPreparationBlock(() => api.prepareImplementResult(v.wrapper), /native return unavailable/u);
+    for (const status of ['error', 'interrupted', 'cancelled']) {
+      task.status = status;
+      flush();
+      assert.deepEqual(api.prepareImplementResult(v.wrapper).reasons, ['missing-result']);
+      task.final_response = events.at(-1).message.content[0].text = JSON.stringify(result);
+      flush();
+      assert.notEqual(api.prepareImplementResult(resultWrapper).status, 'accepted');
+      task.final_response = events.at(-1).message.content[0].text = '';
+    }
     task.status = 'completed';
     flush();
     assertPreparationBlock(() => api.prepareImplementResult(resultWrapper), /native Result mismatch/u);
