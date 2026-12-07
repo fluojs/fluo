@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
 	existsSync,
 	mkdirSync,
@@ -15,6 +16,7 @@ import { fileURLToPath } from "node:url";
 
 import { captureRetroCi } from "./lane-v4-cli.mjs";
 import { decideNext } from "./lane-v4.mjs";
+import { summarizeStageLifecycle, validStageLifecycleCapture } from "./stage-lifecycle.mjs";
 import {
 	readRetroEvents,
 	recordCiSnapshot,
@@ -552,11 +554,16 @@ test("CI failures can be retained before the whole run settles without fabricati
 
 test("lane retrospective waits for all original execution decisions and deduplicates a completed merge set", (t) => {
 	const root = fixture(t, true);
+	const pendingObs = { pr: { state: "MERGED", number: 11 }, branch: "issue-2", worktree: ".worktrees/issue-2" };
 	const pending = [...snapshots, {
 		issue: 2,
-		decision: { action: "cleanup" },
-		obs: {},
+		decision: decideNext({ blocker: null }, pendingObs),
+		obs: pendingObs,
 	}];
+	const pendingEvidence = retrospectiveEvidence(root, laneId, pending);
+	assert.equal(pendingEvidence.workUnits[1].remoteMerged, true);
+	assert.equal(pendingEvidence.workUnits[1].engineDone, false);
+	assert.equal(pendingEvidence.workUnits[1].engineDecision, "cleanup");
 	assert.equal(
 		retrospectiveRequest(root, laneId, pending).action,
 		"wait-lane",
@@ -891,14 +898,14 @@ console.log(JSON.stringify(args[0]==='api'?api:args[0]==='pr'?pr:{state:'CLOSED'
 		}[stage];
 		writeFileSync(taskFile, JSON.stringify({
 			task_id: taskId, child_session_id: childSessionId, parent_session_id: parentSessionId,
-			agent_type: agentType, background_mode: "background", ...task,
+			agent_type: agentType, background_mode: "background", prompt: "secret-task-prompt", ...task,
 		}));
-		const entries = checkpoints.map(([seq, runId, runActive, endedBy, epoch = 1]) => ({
+		const entries = checkpoints.map(([seq, runId, runActive, endedBy, epoch = 1, deadlineStop = false]) => ({
 			type: "custom", customType: "session-lifecycle", id: `${runId}-${seq}`,
 			timestamp: `2026-10-08T01:00:0${seq}.000Z`,
 			data: { taskId, parentSessionId, sessionId: childSessionId, role: "child",
 				epoch, seq, runId, runActive, persisted: true, restoring: false,
-				...(endedBy ? { lastTurnEnd: { endedBy, deadlineStop: false, budgetSpent: false } } : {}) },
+				...(endedBy ? { lastTurnEnd: { endedBy, deadlineStop, message: "secret-child-output" } } : {}) },
 		}));
 		if (checkpoints.length > 0) writeFileSync(sessionFile, [
 			{ type: "session", id: childSessionId, spawnedBy: { taskId, parentSessionId } },
@@ -927,13 +934,44 @@ console.log(JSON.stringify(args[0]==='api'?api:args[0]==='pr'?pr:{state:'CLOSED'
 	native("d", "implement", [[1, "active", true]]);
 	native("e", "fix-back", [[1, "end-only", false, "provider-error"]]);
 	native("f", "fix-back", [[1, "conflict", true], [2, "conflict", false, "clean", 2]]);
+	const cancelledCapture = native("ab", "implement", [[1, "deadline", true], [2, "deadline", false, "clean", 1, true]], {
+		task: { run_start_epoch: 1, notification: { run_epoch: 1, message: "secret-notification" },
+			status: "cancelled", terminal_at: "2026-10-08T01:00:05.000Z",
+			run_stats: { duration_status: "monotonic", runtime_ms: 42 } },
+	});
 	const damagedId = "0".repeat(64);
 	const damaged = resolve(root, ".omo", "retros", laneId, "issue-1", "events", `lifecycle-${damagedId}.json`);
 	writeFileSync(damaged, "{");
 
 	const observed = invoke("retro-evidence");
-	const [reviewCode, reviewContract, preflight, implement, fixBack, conflict] = observed.stageLifecycle.dispatches;
-	assert.equal(observed.stageLifecycle.observedStarts, 5);
+	assert.doesNotMatch(JSON.stringify(observed), /secret-task-prompt|secret-child-output|secret-notification/u);
+	assert.equal(observed.workUnits[0].remoteMerged, true);
+	assert.equal(observed.workUnits[0].engineDone, true);
+	const savedCode = observed.events.find(({ eventId }) => eventId === code.eventId);
+	assert.equal(savedCode.data.checkpoints.find(({ entryId }) => entryId === "first-2").lastTurnEnd.endedBy, "provider-error");
+	const savedContract = observed.events.find(({ eventId }) => eventId === contract.eventId);
+	assert.equal(savedContract.data.nativeTask.notification.run_epoch, 0);
+	assert.equal(savedContract.data.nativeTask.run_stats.duration_status, "monotonic");
+	const savedCancelled = observed.events.find(({ eventId }) => eventId === cancelledCapture.eventId);
+	assert.equal(savedCancelled.data.checkpoints[1].lastTurnEnd.deadlineStop, true);
+	assert.equal(savedCancelled.data.nativeTask.status, "cancelled");
+	for (const suffix of ["a", "ab", "b", "c", "d", "e", "f"]) {
+		rmSync(resolve(root, `${suffix}.json`), { force: true });
+		rmSync(resolve(root, `${suffix}.jsonl`), { force: true });
+	}
+	assert.deepEqual(invoke("retro-evidence").stageLifecycle, observed.stageLifecycle);
+	invoke("retro-record", ["--issue", "1", "--kind", "stage-lifecycle", "--value", JSON.stringify({
+		stage: "review:code", taskId: "st_a", parentSessionId: "lead-session",
+		taskFile: resolve(root, "a.json"), sessionFile: resolve(root, "a.jsonl"),
+	})]);
+	const afterCleanup = invoke("retro-evidence");
+	assert.equal(afterCleanup.stageLifecycle.observedStarts, observed.stageLifecycle.observedStarts);
+	assert.deepEqual(afterCleanup.stageLifecycle.dispatches[0].runs, observed.stageLifecycle.dispatches[0].runs);
+	assert.deepEqual(afterCleanup.events.find(({ eventId }) => eventId === code.eventId), savedCode);
+	const [reviewCode, deadline, reviewContract, preflight, implement, fixBack, conflict] = observed.stageLifecycle.dispatches;
+	assert.equal(deadline.runs[0].outcome, "interrupted");
+	assert.equal(deadline.attempts[0].terminalObservations[0].status, "cancelled");
+	assert.equal(observed.stageLifecycle.observedStarts, 6);
 	assert.equal(observed.stageLifecycle.coverage, "partial");
 	assert.equal(observed.totalElapsedMs, null);
 	assert.deepEqual(reviewCode.runs.map(({ runId, outcome, elapsedMs, head }) =>
@@ -1050,11 +1088,11 @@ const captureTaskAttempt = (root, sessionFile, runtimeMs, task = {}) => {
 	});
 };
 
-const writeAttemptStart = (root) => {
+const writeAttemptStart = (root, timestamp) => {
 	const sessionFile = resolve(root, "child.jsonl");
 	writeFileSync(sessionFile, [
 		{ type: "session", id: "child-attempt", spawnedBy: { taskId: "st_a", parentSessionId: "lead-session" } },
-		{ type: "custom", customType: "session-lifecycle", id: "engine-start",
+		{ type: "custom", customType: "session-lifecycle", id: "engine-start", timestamp,
 			data: { taskId: "st_a", parentSessionId: "lead-session", sessionId: "child-attempt", role: "child",
 				runId: "engine-run", epoch: 1, seq: 1, runActive: true, persisted: true, restoring: false } },
 	].map((entry) => JSON.stringify(entry)).join("\n"));
@@ -1075,6 +1113,331 @@ test("retro-evidence: missing and mismatched notification epochs retain unmeasur
 		{ code: "attempt-notification-epoch-mismatch", epoch: 1, notificationEpoch: 0, path: taskFile, eventId: stale.eventId },
 		{ code: "attempt-notification-epoch-missing", epoch: 1, notificationEpoch: null, path: taskFile, eventId: missing.eventId },
 	]);
+	const { events } = retrospectiveEvidence(root, laneId, snapshots);
+	assert.deepEqual(events.find(({ eventId }) => eventId === stale.eventId).data.nativeTask.notification, { run_epoch: 0 });
+	assert.deepEqual(events.find(({ eventId }) => eventId === missing.eventId).data.nativeTask.notification, { run_epoch: null });
+});
+
+const writeLifecycleFixture = (root, data) => {
+	const identity = { version: 1, laneId, issue: 1, kind: "stage-lifecycle", data };
+	const eventId = createHash("sha256").update(JSON.stringify(identity, (_key, value) =>
+		value && typeof value === "object" && !Array.isArray(value)
+			? Object.fromEntries(Object.keys(value).sort().map((key) => [key, value[key]])) : value)).digest("hex");
+	const directory = resolve(root, ".omo/retros", laneId, "issue-1", "events");
+	mkdirSync(directory, { recursive: true });
+	writeFileSync(resolve(directory, `lifecycle-${eventId}.json`), JSON.stringify({
+		...identity, eventId, recordedAt: "2026-10-08T01:00:05.000Z",
+	}));
+	return eventId;
+};
+
+test("retro-evidence: legacy lifecycle observations remain readable without invented provenance", (t) => {
+	const root = fixture(t);
+	const data = { stage: "review:code", taskId: "st_a", parentSessionId: "lead-session", childSessionId: "child-attempt",
+		checkpoints: [{ runId: "legacy-run", epoch: 1, seq: 1, active: true, outcome: null,
+			entryId: "legacy-start", path: resolve(root, "removed.jsonl"), recordedAt: null }],
+		attempt: null, unknowns: [] };
+	const eventId = writeLifecycleFixture(root, data);
+	const { events, stageLifecycle } = retrospectiveEvidence(root, laneId, snapshots);
+	assert.deepEqual(events[0].data, data);
+	assert.equal(stageLifecycle.observedStarts, 1);
+	assert.equal(stageLifecycle.dispatches[0].runs[0].outcome, null);
+	assert.deepEqual(stageLifecycle.dispatches[0].unknowns, [{ code: "legacy-native-fields-unrecorded", eventId }]);
+
+	const legacyRoot = fixture(t);
+	const recordedAt = "2026-10-08T01:00:00+00:00";
+	const legacyId = writeLifecycleFixture(legacyRoot, { ...data, checkpoints: [{ ...data.checkpoints[0], recordedAt }] });
+	const legacy = retrospectiveEvidence(legacyRoot, laneId, snapshots);
+	assert.deepEqual(legacy.events.map(({ eventId }) => eventId), [legacyId]);
+	const [run] = legacy.stageLifecycle.dispatches[0].runs;
+	assert.equal(run.start.recordedAt, recordedAt);
+	assert.equal(run.clock, null);
+});
+
+test("retro-evidence: inconsistent stored derivation cannot supply a clock after source cleanup", (t) => {
+	const root = fixture(t);
+	const sessionFile = writeAttemptStart(root);
+	const capture = captureTaskAttempt(root, sessionFile, 137);
+	const { data } = JSON.parse(readFileSync(capture.path, "utf8"));
+	const damagedId = writeLifecycleFixture(root, { ...data, attempt: { ...data.attempt, elapsedMs: 151 } });
+	rmSync(capture.path);
+	rmSync(sessionFile);
+	rmSync(resolve(root, "task.json"));
+	const { events, stageLifecycle } = retrospectiveEvidence(root, laneId, snapshots);
+	assert.deepEqual(events, []);
+	assert.equal(stageLifecycle.observedStarts, null);
+	assert.deepEqual(stageLifecycle.storageGaps.map(({ code, eventId }) => [code, eventId]),
+		[["capture-unreadable", damagedId]]);
+});
+
+test("#4508 stored lifecycle requires independent native child identity", (t) => {
+	const root = fixture(t);
+	const sessionFile = writeAttemptStart(root);
+	const capture = captureTaskAttempt(root, sessionFile, 137);
+	const { data } = JSON.parse(readFileSync(capture.path, "utf8"));
+	assert.equal(validStageLifecycleCapture(data), true);
+	assert.equal(data.attempt.elapsedMs, 137);
+	const damaged = {
+		...data,
+		nativeTask: { ...data.nativeTask, child_session_id: null },
+		nativeSession: null,
+		checkpoints: [],
+	};
+	const damagedId = writeLifecycleFixture(root, damaged);
+	rmSync(capture.path);
+	rmSync(sessionFile);
+	rmSync(resolve(root, "task.json"));
+	assert.equal(validStageLifecycleCapture(damaged), false);
+	const { events, stageLifecycle } = retrospectiveEvidence(root, laneId, snapshots);
+	assert.deepEqual(events, []);
+	assert.equal(stageLifecycle.observedStarts, null);
+	assert.deepEqual(stageLifecycle.dispatches, []);
+	assert.deepEqual(stageLifecycle.storageGaps.map(({ code, eventId }) => [code, eventId]),
+		[["capture-unreadable", damagedId]]);
+});
+
+test("4508 stored checkpoint timestamps retain valid boundaries after cleanup", (t) => {
+	const timestamp = "2026-10-08T01:00:00.000Z";
+	for (const recordedAt of ["not-a-timestamp", "2026-10-08T01:00:00+00:00", "2026-02-30T01:00:00.000Z"]) {
+		const root = fixture(t);
+		const sessionFile = writeAttemptStart(root, timestamp);
+		const capture = captureTaskAttempt(root, sessionFile, 137);
+		const { data } = JSON.parse(readFileSync(capture.path, "utf8"));
+		data.checkpoints[0].recordedAt = recordedAt;
+		const damagedId = writeLifecycleFixture(root, data);
+		rmSync(sessionFile);
+		rmSync(resolve(root, "task.json"));
+
+		const together = retrospectiveEvidence(root, laneId, snapshots);
+		assert.deepEqual(together.events.map(({ eventId }) => eventId), [capture.eventId]);
+		assert.deepEqual(together.stageLifecycle.storageGaps.map(({ code, eventId }) => [code, eventId]),
+			[["capture-unreadable", damagedId]]);
+		const [dispatch] = together.stageLifecycle.dispatches;
+		assert.equal(dispatch.runs[0].start.recordedAt, timestamp);
+		assert.equal(dispatch.runs[0].clock, null);
+		assert.equal(dispatch.attempts[0].elapsedMs, 137);
+
+		rmSync(capture.path);
+		const alone = retrospectiveEvidence(root, laneId, snapshots);
+		assert.deepEqual(alone.events, []);
+		assert.equal(alone.stageLifecycle.observedStarts, null);
+		assert.deepEqual(alone.stageLifecycle.storageGaps.map(({ code, eventId }) => [code, eventId]),
+			[["capture-unreadable", damagedId]]);
+	}
+
+	const root = fixture(t);
+	const sessionFile = writeAttemptStart(root);
+	const capture = captureTaskAttempt(root, sessionFile, 137);
+	rmSync(sessionFile);
+	rmSync(resolve(root, "task.json"));
+	const { events, stageLifecycle } = retrospectiveEvidence(root, laneId, snapshots);
+	assert.deepEqual(events.map(({ eventId }) => eventId), [capture.eventId]);
+	assert.equal(stageLifecycle.dispatches[0].runs[0].start.recordedAt, null);
+	assert.equal(stageLifecycle.dispatches[0].runs[0].clock, null);
+});
+
+test("4508 independent child proof survives accounted partial sources", (t) => {
+	const root = fixture(t);
+	const capture = captureTaskAttempt(root, null, 137);
+	rmSync(resolve(root, "task.json"));
+	const healthy = retrospectiveEvidence(root, laneId, snapshots);
+	const [{ data }] = healthy.events;
+	assert.equal(data.nativeSession, null);
+	assert.deepEqual(data.unknowns, [{ code: "source-unavailable", path: null }]);
+	assert.equal(data.childSessionId, "child-attempt");
+	assert.equal(data.nativeTask.child_session_id, data.childSessionId);
+	assert.equal(healthy.stageLifecycle.dispatches[0].attempts[0].elapsedMs, 137);
+
+	data.nativeTask.child_session_id = null;
+	const damagedId = writeLifecycleFixture(root, data);
+	rmSync(capture.path);
+	const { events, stageLifecycle } = retrospectiveEvidence(root, laneId, snapshots);
+	assert.deepEqual(events, []);
+	assert.deepEqual(stageLifecycle.dispatches, []);
+	assert.deepEqual(stageLifecycle.storageGaps.map(({ code, eventId }) => [code, eventId]),
+		[["capture-unreadable", damagedId]]);
+});
+
+test("4508 stored task epoch gaps agree with retained native epochs", (t) => {
+	for (const scenario of ["spurious", "missing", "path", "epoch", "notification", "code", "start-epoch"]) {
+		const root = fixture(t);
+		const sessionFile = writeAttemptStart(root);
+		const overrides = scenario === "spurious" ? {}
+			: scenario === "start-epoch" ? { run_start_epoch: undefined }
+			: { notification: { run_epoch: 0 } };
+		const capture = captureTaskAttempt(root, sessionFile, 137, overrides);
+		const { data } = JSON.parse(readFileSync(capture.path, "utf8"));
+		assert.equal(validStageLifecycleCapture(data), true, scenario);
+		const damaged = structuredClone(data);
+		if (scenario === "spurious") {
+			assert.equal(data.attempt.elapsedMs, 137);
+			damaged.unknowns.push({ code: "attempt-notification-epoch-mismatch",
+				epoch: 1, notificationEpoch: 0, path: resolve(root, "task.json") });
+		} else {
+			assert.equal(data.attempt, null);
+			if (scenario === "missing" || scenario === "start-epoch") damaged.unknowns = [];
+			if (scenario === "path") damaged.unknowns[0].path = resolve(root, "other-task.json");
+			if (scenario === "epoch") damaged.unknowns[0].epoch = 2;
+			if (scenario === "notification") damaged.unknowns[0].notificationEpoch = 2;
+			if (scenario === "code") Object.assign(damaged.unknowns[0],
+				{ code: "attempt-notification-epoch-missing", notificationEpoch: null });
+		}
+		const damagedId = writeLifecycleFixture(root, damaged);
+		rmSync(capture.path);
+		rmSync(sessionFile);
+		rmSync(resolve(root, "task.json"));
+		assert.equal(validStageLifecycleCapture(damaged), false, scenario);
+		const { events, stageLifecycle } = retrospectiveEvidence(root, laneId, snapshots);
+		assert.deepEqual(events, [], scenario);
+		assert.deepEqual(stageLifecycle.dispatches, [], scenario);
+		assert.deepEqual(stageLifecycle.storageGaps.map(({ code, eventId }) => [code, eventId]),
+			[["capture-unreadable", damagedId]], scenario);
+	}
+});
+
+test("4508 partial task facts and stored source gaps remain coherent", (t) => {
+	for (const notification of [{ run_epoch: 0 }, undefined]) {
+		const root = fixture(t);
+		const taskFile = resolve(root, "task.json");
+		const capture = captureTaskAttempt(root, null, 137, { child_session_id: null, notification });
+		const { data } = JSON.parse(readFileSync(capture.path, "utf8"));
+		assert.equal(validStageLifecycleCapture(data), true);
+		assert.equal(data.nativeTask.run_start_epoch, 1);
+		assert.equal(data.nativeTask.notification.run_epoch, notification?.run_epoch ?? null);
+		assert.equal(data.childSessionId, null);
+		assert.equal(data.attempt, null);
+		const expected = { code: notification ? "attempt-notification-epoch-mismatch"
+			: "attempt-notification-epoch-missing", epoch: 1,
+			notificationEpoch: notification?.run_epoch ?? null, path: taskFile };
+		assert.deepEqual(data.unknowns.filter(({ code }) => code.startsWith("attempt-")), [expected]);
+		rmSync(taskFile);
+		const [dispatch] = retrospectiveEvidence(root, laneId, snapshots).stageLifecycle.dispatches;
+		assert.deepEqual(dispatch.runs, []);
+		assert.deepEqual(dispatch.attempts, []);
+		assert.deepEqual(dispatch.unknowns.find(({ code }) => code === expected.code),
+			{ ...expected, eventId: capture.eventId });
+		const damaged = { ...data, unknowns: data.unknowns.filter(({ code }) => !code.startsWith("attempt-")) };
+		const damagedId = writeLifecycleFixture(root, damaged);
+		rmSync(capture.path);
+		assert.equal(validStageLifecycleCapture(damaged), false);
+		const result = retrospectiveEvidence(root, laneId, snapshots);
+		assert.deepEqual(result.events, []);
+		assert.deepEqual(result.stageLifecycle.dispatches, []);
+		assert.deepEqual(result.stageLifecycle.storageGaps.map(({ code, eventId }) => [code, eventId]),
+			[["capture-unreadable", damagedId]]);
+	}
+	for (const kind of ["task-identity", "session-identity", "unavailable", "unreadable-task",
+		"unreadable-session", "invalid-task", "invalid-header", "foreign-checkpoint", "foreign-incomplete"]) {
+		const root = fixture(t);
+		const sessionFile = writeAttemptStart(root);
+		const capture = captureTaskAttempt(root, sessionFile, 137);
+		const { data } = JSON.parse(readFileSync(capture.path, "utf8"));
+		assert.equal(validStageLifecycleCapture(data), true, kind);
+		assert.equal(data.attempt.elapsedMs, 137, kind);
+		const gap = {
+			"task-identity": { code: "task-identity-mismatch", path: data.nativeTask.path },
+			"session-identity": { code: "session-identity-mismatch", path: data.nativeSession.path },
+			unavailable: { code: "source-unavailable", path: null },
+			"unreadable-task": { code: "source-unreadable", path: data.nativeTask.path },
+			"unreadable-session": { code: "source-unreadable", path: data.nativeSession.path },
+			"invalid-task": { code: "source-invalid", path: data.nativeTask.path },
+			"invalid-header": { code: "source-invalid", path: data.nativeSession.path, line: 1 },
+			"foreign-checkpoint": { code: "checkpoint-identity-mismatch",
+				path: resolve(root, "other-session.jsonl"), line: 2 },
+			"foreign-incomplete": { code: "checkpoint-incomplete",
+				path: resolve(root, "other-session.jsonl"), entryId: "missing" },
+		}[kind];
+		const damaged = { ...data, unknowns: [...data.unknowns, gap] };
+		const damagedId = writeLifecycleFixture(root, damaged);
+		rmSync(capture.path);
+		rmSync(sessionFile);
+		rmSync(resolve(root, "task.json"));
+		assert.equal(validStageLifecycleCapture(damaged), false, kind);
+		const result = retrospectiveEvidence(root, laneId, snapshots);
+		assert.deepEqual(result.events, [], kind);
+		assert.deepEqual(result.stageLifecycle.dispatches, [], kind);
+		assert.deepEqual(result.stageLifecycle.storageGaps.map(({ code, eventId }) => [code, eventId]),
+			[["capture-unreadable", damagedId]], kind);
+	}
+	const root = fixture(t);
+	const sessionFile = writeAttemptStart(root);
+	const taskFile = resolve(root, "task.json");
+	const rejectedTask = captureTaskAttempt(root, sessionFile, 137, { parent_session_id: "other-lead" });
+	writeFileSync(sessionFile, "{", { flag: "w" });
+	const rejectedHeader = captureTaskAttempt(root, sessionFile, 137);
+	writeAttemptStart(root);
+	writeFileSync(sessionFile, "\n{", { flag: "a" });
+	const badLine = captureTaskAttempt(root, sessionFile, 137);
+	const sessionOnly = recordRetroEvent(root, laneId, 1, "stage-lifecycle", {
+		stage: "review:code", taskId: "st_a", parentSessionId: "lead-session", taskFile: sessionFile, sessionFile,
+	});
+	rmSync(taskFile);
+	rmSync(sessionFile);
+	const { events, stageLifecycle } = retrospectiveEvidence(root, laneId, snapshots);
+	assert.deepEqual(stageLifecycle.storageGaps, []);
+	const observed = (capture) => {
+		const { data } = events.find(({ eventId }) => eventId === capture.eventId);
+		return [data.nativeTask?.path ?? null, data.nativeSession?.path ?? null, data.unknowns];
+	};
+	assert.deepEqual(observed(rejectedTask), [null, null, [
+		{ code: "task-identity-mismatch", path: taskFile }, { code: "session-identity-mismatch", path: sessionFile },
+	]]);
+	assert.deepEqual(observed(rejectedHeader), [taskFile, null, [
+		{ code: "source-invalid", path: sessionFile, line: 1 }, { code: "session-identity-mismatch", path: sessionFile },
+	]]);
+	const invalidLine = { code: "source-invalid", path: sessionFile, line: 3 };
+	assert.deepEqual(observed(badLine), [taskFile, sessionFile, [invalidLine]]);
+	assert.deepEqual(observed(sessionOnly), [null, sessionFile, [{ code: "source-invalid", path: sessionFile }, invalidLine]]);
+});
+
+test("#4508 stored lifecycle schema rejects unrelated fields", (t) => {
+	const root = fixture(t);
+	const capture = captureTaskAttempt(root, writeAttemptStart(root), 137);
+	const { data } = JSON.parse(readFileSync(capture.path, "utf8"));
+	assert.equal(validStageLifecycleCapture(data), true);
+	const terminal = { ...data.checkpoints[0], seq: 2, entryId: "engine-end", active: false,
+		outcome: "failed", lastTurnEnd: { endedBy: "provider-error", deadlineStop: false } };
+	data.checkpoints.push(terminal);
+	assert.equal(validStageLifecycleCapture(data), true);
+	for (const [label, select] of [
+		["capture", (row) => row],
+		["task", (row) => row.nativeTask],
+		["notification", (row) => row.nativeTask.notification],
+		["clock", (row) => row.nativeTask.run_stats],
+		["session", (row) => row.nativeSession],
+		["lineage", (row) => row.nativeSession.spawnedBy],
+		["checkpoint", (row) => row.checkpoints[0]],
+		["terminal checkpoint", (row) => row.checkpoints[1].lastTurnEnd],
+		["attempt", (row) => row.attempt],
+		["terminal attempt", (row) => row.attempt.terminal],
+	]) {
+		const sample = structuredClone(data);
+		select(sample).extra = true;
+		assert.equal(validStageLifecycleCapture(sample), false, label);
+	}
+});
+
+test("#4508 legacy ordering cannot mask native checkpoint conflict", () => {
+	const binding = { stage: "review:code", taskId: "st_a", parentSessionId: "lead",
+		childSessionId: "child", attempt: null, unknowns: [] };
+	const end = { runId: "run", epoch: 1, seq: 2, active: false, outcome: "failed",
+		entryId: "end", path: "/fixture/session.jsonl", recordedAt: null };
+	const start = { ...end, seq: 1, entryId: "start", active: true, outcome: null };
+	const boundary = (endedBy) => ({ ...end, lastTurnEnd: { endedBy, deadlineStop: false } });
+	const event = (eventId, checkpoints) => ({ eventId, kind: "stage-lifecycle", issue: 1,
+		data: { ...binding, checkpoints } });
+	for (const ids of [["a", "b", "c"], ["b", "a", "c"], ["a", "c", "b"]]) {
+		const evidence = summarizeStageLifecycle([
+			event(ids[0], [start, boundary("provider-error")]),
+			event(ids[1], [end]),
+			event(ids[2], [boundary("policy-rejection")]),
+		]);
+		const [run] = evidence.dispatches[0].runs;
+		assert.deepEqual(run.unknowns, ["conflicting-checkpoints"]);
+		assert.equal(run.outcome, null);
+		assert.equal(run.start, null);
+		assert.equal(run.end, null);
+	}
 });
 
 test("retro-evidence: completed and error task observations with equal duration remain distinct", (t) => {
@@ -1141,6 +1504,11 @@ for (const { name, captures, unknown } of [
 		name: "non-monotonic task duration",
 		captures: [[137, "unavailable"]],
 		unknown: "attempt-clock-unavailable",
+	},
+	{
+		name: "conflicting monotonic and non-monotonic terminal observations",
+		captures: [[137, "monotonic"], [137, "non-monotonic"]],
+		unknown: "conflicting-attempt-clock",
 	},
 ]) {
 	test(`retro-evidence: ${name} do not supply elapsed time (${unknown})`, (t) => {

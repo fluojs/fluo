@@ -99,8 +99,8 @@ retrospective gap; do not mint one.
    ```
 
 3. Repeat after settlement, an observed interruption, or resumption for the
-   same dispatch. Read the original files or retained byte copies of their
-   native records, not the text of a monitor notification. The intake checks
+   same dispatch. Read the original native records, not the text of a
+   monitor notification. The intake checks
    task/parent/child lineage and captures original file, entry ID, event ID,
    engine epoch and run ID. Durable `session-lifecycle` checkpoints with
    `runActive: true` establish that the named run started. A matching inactive
@@ -109,6 +109,20 @@ retrospective gap; do not mint one.
    restamped on replay; neither nor the JSONL entry timestamp is a numeric
    run clock here. A truncated RPC monitor notification, watcher timeout,
    attempt count, or completion delivery does not replace these checks.
+
+Each immutable lifecycle event includes an allowlisted `nativeTask` and
+`nativeSession` binding when observed, and the checkpoint identity, persistence
+flags and terminal reason/deadline flag alongside the projected run boundary.
+The task snapshot retains the observed attempt and notification epochs, terminal
+status/time and duration status/runtime. Unsupported scalar values are unknown;
+notification messages, arbitrary fields, prompts and transcript content are not
+retained. The event digest covers these fields. Inspect the saved event and its
+source/entry references after native files or issue worktrees are removed;
+subsequent missing-source observations do not erase earlier captures. Legacy
+events remain readable with `legacy-native-fields-unrecorded`, not invented
+native fields. The reader validates stored linkage and derived outcomes/clocks
+against the native fields; inconsistent or unreadable captures become
+`storageGaps` rather than supplying a run or attempt measurement.
 
 `retro-evidence.stageLifecycle` keeps run boundaries and task attempts separate.
 Only an epoch-bound terminal native task record with monotonic `run_stats`
@@ -133,6 +147,10 @@ This command writes only retrospective observations. If capture or storage
 fails, preserve the error in lead evidence and continue existing stage-result
 recording, final CI capture and gate checks. Success or failure of a host
 run is not a review verdict, product blocker or fix-back authorization.
+In `retro-evidence.workUnits`, `remoteMerged` reports the fresh PR state
+(`null` when unobserved),
+whereas `engineDecision` and `engineDone` report the fresh engine decision.
+A merged PR with pending cleanup is not engine completion.
 
 Recommendations do not automatically change workflow, tests, skills, rules,
 models, or remote state. Applying them is separate scoped work. All incident

@@ -10,7 +10,7 @@ import {
 } from "node:fs";
 import { relative, resolve } from "node:path";
 import { summarizeIntegrationMeasurements } from "../../execute-lane/scripts/generated-integration.mjs";
-import { collectStageLifecycle, summarizeStageLifecycle } from "../../execute-lane/scripts/stage-lifecycle.mjs";
+import { collectStageLifecycle, summarizeStageLifecycle, validStageLifecycleCapture } from "../../execute-lane/scripts/stage-lifecycle.mjs";
 import { dispatchFor, readRegisteredAgents, validateDispatchTarget } from "../../execute-lane/scripts/dispatch-targets.mjs";
 
 const kinds = new Set([
@@ -121,6 +121,11 @@ export const readRetroEvents = (root, laneId, lifecycleGaps = []) => {
 				if (
 					version !== 1 || observedLane !== laneId || `issue-${issue}` !== unit.name ||
 					!kinds.has(kind) || Boolean(match[1]) !== (kind === "stage-lifecycle") ||
+					(kind === "stage-lifecycle" && (!validStageLifecycleCapture(data) ||
+						Object.keys(event).length !== 7 ||
+						!["version", "laneId", "issue", "kind", "data", "eventId", "recordedAt"]
+							.every((key) => Object.hasOwn(event, key)) ||
+						typeof event.recordedAt !== "string")) ||
 					digest({ version, laneId, issue, kind, data }) !== event.eventId ||
 					match[2] !== event.eventId || !Number.isFinite(Date.parse(event.recordedAt))
 				) {
@@ -765,9 +770,12 @@ export const retrospectiveEvidence = (root, laneId, snapshots) => {
 		events,
 		reviewBlockers: [...reviewBlockers.values()],
 		unstructuredReviewEventIds: [...unstructuredReviewEventIds],
-		workUnits: snapshots.map(({ issue, obs }) => ({
+		workUnits: snapshots.map(({ issue, obs, decision }) => ({
 			issue,
 			pr: obs.pr,
+			engineDecision: decision.action,
+			engineDone: decision.action === "done",
+			remoteMerged: typeof obs.pr?.state === "string" ? obs.pr.state === "MERGED" : null,
 			attemptCounters: obs.attempts ?? null,
 			facts: obs.facts ?? null,
 		})),
