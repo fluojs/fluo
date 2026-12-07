@@ -18,7 +18,7 @@ import { reportPath, reporterHash, reporterPath, validateVitestProof, vitestBody
 import { biomeRunner, captureBiomeDiagnostic } from './fix-back-biome.mjs';
 import { authenticateMigrationFixBack } from './fix-back-migration-receipt.mjs';
 import { native, nativePages } from './review-native-delivery.mjs';
-import { bindManaged, launchManaged, managedBinding, managedMarker, reconcileManaged,
+import { bindManaged, launchManaged, managedBinding, managedMarker, managedRoots, reconcileManaged,
   superviseRecovery, verifyManagedReturn } from './managed-execution.mjs';
 
 export class WorkflowPreparationError extends TypeError {
@@ -625,10 +625,10 @@ function assignmentProcesses(root, input, worktree, result) {
 export function managedStep(root, action, wrapper, value, recovery) {
   try {
     root = realpathSync(root);
-    requireInput(root === realpathSync(fileURLToPath(new URL('../../../../', import.meta.url))) &&
-      root === realpathSync(wrapper.root), 'managed: wrong lead checkout');
+    requireInput(root === wrapper.root, 'managed: wrong state checkout');
     const { input, contract } = wrapper;
     assertIssueImplementInput(input);
+    managedRoots(root, input);
     validatePreflight(contract);
     requireInput(isDeepStrictEqual(JSON.parse(readFileSync(wrapper.accepted_contract_path, 'utf8')), contract) &&
       input.preflight_sha256 === contract.sha256 && input.issue_number === contract.issue, 'managed: stale assignment');

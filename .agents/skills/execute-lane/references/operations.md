@@ -693,6 +693,13 @@ reuse a Result, create an empty commit or change the starting HEAD.
 All four `lane-v4-cli.mjs` commands take `--root`, `--lane`, `--issue` and
 `--assignment-file` (the original implement preparation wrapper):
 
+`--root` is the canonical state repository, not the producer executable's
+location. Invoke the separately approved code directly from its clean detached
+checkout in the same Git repository (or from the clean state checkout itself).
+The candidate cannot provide the producer. Enrollment pins the code path,
+commit and source inventory; subsequent requests, wait transport and admission
+must match that binding. Do not copy the lane or evidence into the code checkout.
+
 1. `managed-marker`: include the returned marker as a line in the registered
    implementer's dispatch. Tell the worker to await binding without running
    any command. This marker does not itself register or release a task.

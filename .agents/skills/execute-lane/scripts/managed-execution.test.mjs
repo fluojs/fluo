@@ -26,10 +26,10 @@ printf '%s\\n' "$rows" | awk -v root=${process.pid} '
 }
 
 if (import.meta.main) test('native coverage rejects injections, duplicate requests, unknown tools and missing delivery', () => {
-  const b = { node: process.execPath, key: '0'.repeat(64), id: '2'.repeat(32) };
+  const b = { node: process.execPath, state_root: '/state root', key: '0'.repeat(64), id: '2'.repeat(32) };
   const path = fileURLToPath(new URL('./managed-execution.mjs', import.meta.url));
   const token = '3'.repeat(32);
-  const command = `'${b.node}' '${path}' wait ${b.key} ${b.id} ${token} 'printf "$HOME" && false'`;
+  const command = `'${b.node}' '${path}' wait '/state root' ${b.key} ${b.id} ${token} 'printf "$HOME" && false'`;
   const call = { type: 'toolCall', id: 'one', name: 'bash', arguments: { command } };
   const event = c => ({ message: { role: 'assistant', content: [c] } });
   const result = { message: { role: 'toolResult', toolCallId: 'one', toolName: 'bash', isError: false } };

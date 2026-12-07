@@ -2,13 +2,13 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { chmodSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync,
   realpathSync, renameSync, rmdirSync, watch, writeFileSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 
 const modulePath = fileURLToPath(import.meta.url);
 const source = join(dirname(modulePath), 'managed-execution-supervisor.c');
-const leadRoot = resolve(dirname(modulePath), '../../../..');
+const codeRoot = resolve(dirname(modulePath), '../../../..');
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const check = (ok, reason) => { if (!ok) throw new TypeError(`managed execution: ${reason}`); };
 const canonical = value => Array.isArray(value) ? value.map(canonical) : value && typeof value === 'object'
@@ -28,16 +28,43 @@ const owned = (path, directory = false) => {
   return path;
 };
 const read = path => JSON.parse(readFileSync(owned(path)));
-const identity = () => [modulePath, source, join(dirname(modulePath), 'workflow-preparation.mjs'),
-  join(dirname(modulePath), 'lane-v4-cli.mjs')].map(path => [realpathSync(path), hash(readFileSync(path))]);
+const git = (cwd, ...args) => execFileSync('git', ['--no-optional-locks', '--no-replace-objects', '-C', cwd, ...args],
+  { maxBuffer: 64 * 1024 * 1024 });
+const gitText = (cwd, ...args) => git(cwd, ...args).toString().trim();
+const common = cwd => realpathSync(resolve(cwd, gitText(cwd, 'rev-parse', '--git-common-dir')));
+export function managedRoots(root, input) {
+  const candidate = realpathSync(resolve(root, input.worktree));
+  const repo = common(root);
+  check(realpathSync(root) === root && repo === join(root, '.git') &&
+    gitText(root, 'rev-parse', '--show-toplevel') === root && relative(root, candidate) === input.worktree &&
+    gitText(candidate, 'rev-parse', '--show-toplevel') === candidate && common(candidate) === repo &&
+    gitText(codeRoot, 'rev-parse', '--show-toplevel') === codeRoot && common(codeRoot) === repo &&
+    codeRoot !== candidate && !codeRoot.startsWith(`${candidate}${sep}`) &&
+    (codeRoot === root || gitText(codeRoot, 'branch', '--show-current') === ''), 'invalid producer/state/candidate checkouts');
+  return repo;
+}
+function identity(root, input) {
+  const repo = managedRoots(root, input);
+  const head = gitText(codeRoot, 'rev-parse', '--verify', 'HEAD^{commit}');
+  check(!gitText(codeRoot, 'status', '--porcelain=v1', '--untracked-files=all', '--ignore-submodules=none') &&
+    git(codeRoot, 'ls-files', '-v', '-z').toString().split('\0').filter(Boolean).every(entry => entry.startsWith('H ')),
+    'producer checkout is not clean');
+  const files = [modulePath, source, join(dirname(modulePath), 'workflow-preparation.mjs'),
+    join(dirname(modulePath), 'lane-v4-cli.mjs')].map(path => {
+    const name = relative(codeRoot, path);
+    const digest = hash(git(codeRoot, 'cat-file', 'blob', `${head}:${name}`));
+    check(realpathSync(path) === path && hash(readFileSync(path)) === digest, 'producer source differs from committed inventory');
+    return [name, digest];
+  });
+  return { root: codeRoot, common: repo, head, files };
+}
 const quote = value => `'${value.replaceAll("'", "'\\''")}'`;
-const prefix = b => `${quote(b.node)} ${quote(modulePath)} wait ${b.key} ${b.id} `;
+const prefix = b => `${quote(b.node)} ${quote(modulePath)} wait ${quote(b.state_root)} ${b.key} ${b.id} `;
 export const managedMarker = input => `Fluo managed dispatch: ${keyFor(input)}`;
 
 function eventsAt(identity) {
   check(realpathSync(identity.sessionPath) === identity.sessionPath &&
-    dirname(identity.sessionPath).endsWith(`/children/${identity.id}/sessions/${identity.id}`) &&
-    basename(identity.sessionPath).endsWith(`_${identity.child}.jsonl`), 'noncanonical native source');
+    dirname(identity.sessionPath).endsWith(`/children/${identity.id}/sessions/${identity.id}`), 'noncanonical native source');
   const lines = readFileSync(identity.sessionPath, 'utf8').trimEnd().split('\n').map(JSON.parse);
   check(lines[0].type === 'session' && lines[0].id === identity.child &&
     lines[0].spawnedBy?.taskId === identity.id && lines[0].spawnedBy.parentSessionId === identity.parent &&
@@ -94,12 +121,13 @@ export function managedCalls(events, binding, terminal) {
 }
 
 export function bindManaged(root, input, native) {
-  check(process.platform === 'linux' && root === leadRoot, 'unsupported producer checkout/platform');
+  check(process.platform === 'linux', 'unsupported producer platform');
+  const producer = identity(root, input);
   const dir = storage(root, input);
   mkdirSync(dirname(dir), { recursive: true, mode: 0o700 });
   owned(dirname(dir), true);
   const b = { id: randomBytes(16).toString('hex'), key: keyFor(input), native, input,
-    worktree: realpathSync(resolve(root, input.worktree)), producer: identity(), node: realpathSync(process.execPath) };
+    state_root: root, worktree: realpathSync(resolve(root, input.worktree)), producer, node: realpathSync(process.execPath) };
   check(!eventsAt(native).some(({ message }) => message?.role === 'assistant' &&
     message.content.some(i => i.type === 'toolCall' && i.name !== 'read')), 'late registration');
   // Reserve the slot before creating the command store. An interrupted
@@ -124,8 +152,8 @@ export function managedBinding(root, input) {
   owned(dir, true);
   const b = read(join(dir, 'binding'));
   check(isDeepStrictEqual(read(slot), { id: b.id, key: b.key }) &&
-    root === leadRoot && b.key === keyFor(input) && isDeepStrictEqual(b.input, input) &&
-    b.worktree === realpathSync(resolve(root, input.worktree)) && isDeepStrictEqual(b.producer, identity()) &&
+    root === b.state_root && b.key === keyFor(input) && isDeepStrictEqual(b.input, input) &&
+    b.worktree === realpathSync(resolve(root, input.worktree)) && isDeepStrictEqual(b.producer, identity(root, input)) &&
     b.binary === hash(readFileSync(owned(join(dir, 'supervisor')))), 'changed producer or assignment');
   return b;
 }
@@ -252,11 +280,12 @@ export function reconcileManaged(root, b, seal = false) {
 
 // Worker transport can only wait/read. It never starts the payload.
 if (process.argv[1] === modulePath) {
-  const [op, key, id, token, command] = process.argv.slice(2);
+  const [op, root, key, id, token, command] = process.argv.slice(2);
   check(op === 'wait' && /^[a-f0-9]{64}$/u.test(key) && /^[a-f0-9]{32}$/u.test(id) &&
-    /^[a-f0-9]{32}$/u.test(token) && command && process.argv.length === 7, 'invalid wait');
-  const dir = join(leadRoot, '.omo', 'managed-execution', key);
-  check(read(join(dir, 'binding')).id === id, 'stale transport');
+    /^[a-f0-9]{32}$/u.test(token) && command && process.argv.length === 8 && realpathSync(root) === root, 'invalid wait');
+  const dir = join(root, '.omo', 'managed-execution', key);
+  const binding = read(join(dir, 'binding'));
+  check(binding.key === key && binding.id === id && isDeepStrictEqual(binding, managedBinding(root, binding.input)), 'stale transport');
   await new Promise((done, fail) => {
     const path = join(dir, `${token}.done`);
     const observe = () => { if (existsSync(path)) { clearTimeout(deadline); watcher.close(); done(); } };
