@@ -705,6 +705,8 @@ must match that binding. Do not copy the lane or evidence into the code checkout
    any command. This marker does not itself register or release a task.
 2. `managed-bind --task-id <id>`: the lead authenticates live native custody,
    verifies the clean starting checkout and probes the compiled subreaper.
+   Use the task's recorded session path. Its filename need not equal the child
+   session ID: the session header must match the task's child ID and lineage.
    Give the worker the returned `transport_prefix`, including the trailing
    space. Binding is exclusive. Never replace an interrupted enrollment.
 3. For each native `bash` request the worker uses only
@@ -714,8 +716,10 @@ must match that binding. Do not copy the lane or evidence into the code checkout
    The lead reads the native request and invokes `managed-run --token <token>`.
    Its sole workload is `/bin/sh -c` with those exact bytes in the bound real
    worktree. The producer retains both complete streams, actual root status
-   and the separate supervisor settlement. A nonzero or signalled run is not
-   a passing test. Use a fresh request after a correction; retain both runs.
+   and the separate supervisor settlement. A successful wait only confirms
+   delivery. Read `managed exit=... signal=...` for the payload outcome; a
+   nonzero or signalled run is not a passing test. Use a fresh request after
+   a correction; retain both runs.
 4. After native return, run `managed-seal`, then ordinary `implement-result`
    with the unchanged Input and Result or null. Seal closes intake; it does
    not stop anything. Reconciliation rejects unknown tools, raw shell, missing

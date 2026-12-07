@@ -4,7 +4,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer } from 'node:net';
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative } from 'node:path';
 import test from 'node:test';
@@ -22,6 +22,86 @@ import { isConsumerVisibleFile } from './lane-v4-cli.mjs';
 import { fixtureProcessTable } from './managed-execution.test.mjs';
 
 const script = new URL('./lane-v4-cli.mjs', import.meta.url).pathname;
+
+test('managed CLI: detached producer authenticates the session header and admits the original candidate',
+  { skip: process.platform !== 'linux' }, t => {
+    const f = fixture(t, true);
+    const contract = f.preflight();
+    f.set('preflight', contract);
+    const producer = join(f.root, '.worktrees/producer');
+    f.git(f.root, 'worktree', 'add', '--detach', producer, 'main');
+    f.git(f.root, 'worktree', 'add', '-b', 'issue-42', f.worktree, 'main');
+    const scripts = join(producer, '.agents/skills/execute-lane/scripts');
+    const start = f.git(f.worktree, 'rev-parse', 'HEAD');
+    const input = { version: 1, lane_id: 'fixture', issue_number: 42, issue_title: f.state.issue.title,
+      issue_url: 'https://github.com/fluojs/fluo/issues/42', base_branch: 'main', branch: 'issue-42',
+      worktree: '.worktrees/issue-42', starting_head_sha: start, preflight_sha256: contract.sha256,
+      mode: 'implement', existing_pr: null, blockers: [], fix_back_attempt: null };
+    const accepted = join(f.root, '.omo/accepted.json');
+    const assignment = join(f.root, '.omo/assignment.json');
+    const wrapper = { version: 1, stage: 'implement', root: f.root, accepted_contract_path: accepted, contract, input };
+    writeFileSync(accepted, JSON.stringify(contract));
+    writeFileSync(assignment, JSON.stringify(wrapper));
+    const run = (file, args) => spawnSync(process.execPath, [join(scripts, file), ...args],
+      { cwd: f.root, env: f.env, encoding: 'utf8', timeout: 15_000 });
+    const output = r => { assert.equal(r.status, 0, r.stderr); return JSON.parse(r.stdout); };
+    const cli = (op, ...args) => run('lane-v4-cli.mjs', [op, '--root', f.root, ...f.common, '--assignment-file', assignment, ...args]);
+    const { marker } = output(cli('managed-marker'));
+    const agent = join(f.root, '.omo/fixture-host');
+    const lead = join(agent, 'sessions/lead.jsonl');
+    mkdirSync(dirname(lead), { recursive: true });
+    const parent = 'fixture-lead';
+    writeFileSync(lead, JSON.stringify({ type: 'session', id: parent, cwd: f.root }) + '\n');
+    Object.assign(f.env, { OMO_CODING_AGENT_DIR: agent, PI_SESSION_FILE: lead, PI_SESSION_ID: parent });
+    const native = join(agent, 'projects', `${basename(f.root)}-${createHash('sha256').update(f.root).digest('hex').slice(0, 12)}`, 'senpi-task');
+    const id = 'st_a';
+    const child = 'fixture-header-id';
+    const session = join(native, 'children', id, 'sessions', id, 'timestamped-session.jsonl');
+    const taskFile = join(native, 'tasks', `${id}.json`);
+    mkdirSync(dirname(session), { recursive: true });
+    mkdirSync(dirname(taskFile), { recursive: true });
+    writeFileSync(session, JSON.stringify({ type: 'session', id: child, cwd: f.root,
+      spawnedBy: { taskId: id, parentSessionId: parent, rootSessionId: parent } }) + '\n');
+    const task = { task_id: id, agent_type: 'fluo-issue-implementer', parent_session_id: parent,
+      root_session_id: parent, child_session_id: 'timestamped-session', background_mode: 'background',
+      spawn_spec: { cwd: f.root, prompt: marker }, host_session: { session_path: session },
+      status: 'running', run_start_epoch: 1, notification: { run_epoch: 1 } };
+    writeFileSync(taskFile, JSON.stringify(task));
+    assert.match(JSON.parse(cli('managed-bind', '--task-id', id).stderr).error, /native child lineage mismatch/u);
+    writeFileSync(taskFile, JSON.stringify({ ...task, child_session_id: child }));
+    const binding = output(cli('managed-bind', '--task-id', id));
+    const token = '1'.repeat(32);
+    const command = 'pwd && echo changed > docs/guide.md && git add docs/guide.md && git -c commit.gpgsign=false commit -qm managed';
+    const request = `${binding.transport_prefix}${token} '${command}'`;
+    const event = message => appendFileSync(session, JSON.stringify({ type: 'message', message }) + '\n');
+    event({ role: 'assistant', content: [{ type: 'toolCall', id: 'one', name: 'bash', arguments: { command: request } }] });
+    const receipt = output(cli('managed-run', '--token', token));
+    assert.equal(receipt.cwd, f.worktree);
+    assert.equal(receipt.exit_code, 0);
+    const wait = spawnSync('/bin/sh', ['-c', request], { cwd: f.root, env: f.env, encoding: 'utf8', timeout: 15_000 });
+    assert.equal(wait.status, 0, wait.stderr);
+    assert.equal(wait.stdout.trim(), f.worktree);
+    event({ role: 'toolResult', toolCallId: 'one', toolName: 'bash', isError: false });
+    const head = f.git(f.worktree, 'rev-parse', 'HEAD');
+    const result = { version: 1, result: 'completed', mode: input.mode, lane_id: input.lane_id, issue_number: 42,
+      branch: input.branch, worktree: input.worktree, pr: null, preflight_sha256: contract.sha256,
+      previous_head_sha: start, head_sha: head, commit_sha: head, changed_files: ['docs/guide.md'],
+      verification: [{ command, status: 'passed' }], fix_back_result: 'not-applicable', addressed_blockers: [], remaining_blockers: [] };
+    const text = JSON.stringify(result);
+    event({ role: 'assistant', content: [{ type: 'text', text }] });
+    writeFileSync(taskFile, JSON.stringify({ ...task, child_session_id: child, status: 'completed',
+      terminal_at: new Date().toISOString(), final_response: text }));
+    assert.deepEqual(output(cli('managed-seal')), { status: 'sealed', execution_id: binding.execution_id });
+    const returned = join(f.root, '.omo/return.json');
+    writeFileSync(returned, JSON.stringify({ ...wrapper, stage: 'implement-result', result }));
+    const admit = () => run('workflow-preparation.mjs', ['implement-result', returned]);
+    assert.deepEqual(output(admit()), { status: 'accepted', kind: 'implement-result', result });
+    assert.equal(f.git(producer, 'rev-parse', 'HEAD'), start);
+    writeFileSync(join(producer, 'unexpected'), 'dirty');
+    const rejected = admit();
+    assert.equal(rejected.status, 1);
+    assert.match(JSON.parse(rejected.stderr).error, /producer checkout is not clean/u);
+  });
 
 for (const resume of [false, true]) for (const postObservationFailure of [false, true]) test(resume
   ? `implementation recovery CLI: unchanged no-Result resume${postObservationFailure ? ' after observation failure' : ''}`
