@@ -35,6 +35,13 @@ local contract rather than an obsolete orchestration protocol.
 
 ## Worktree and authority boundary
 
+If and only if the native dispatch includes `Fluo managed dispatch:`, wait for
+the lead-issued prefix without starting any worktree command. Use native
+`read`/`apply_patch` and the exact wait-only `bash` request syntax in
+[managed execution](../../execute-lane/references/operations.md#prospective-managed-execution-linux).
+Raw shell, including a preliminary `pwd`, is not a managed request. Never
+author receipts or run the producer. Unmarked assignments remain legacy.
+
 Before reading issue code or editing, confirm the working directory resolves
 to `WORKTREE_PATH`, the checkout is the assigned branch, and HEAD equals the
 input `starting_head_sha`. Preserve the issue, branch, worktree, optional PR,

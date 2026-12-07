@@ -19,6 +19,7 @@ import { readRetroEvents, recordCiSnapshot } from '../../retrospective-lane/scri
 import { summarizeIntegrationMeasurements } from './generated-integration.mjs';
 import { localCheckBinding } from './lane-v4.mjs';
 import { isConsumerVisibleFile } from './lane-v4-cli.mjs';
+import { fixtureProcessTable } from './managed-execution.test.mjs';
 
 const script = new URL('./lane-v4-cli.mjs', import.meta.url).pathname;
 
@@ -28,6 +29,9 @@ for (const resume of [false, true]) for (const postObservationFailure of [false,
   ? 'implementation recovery CLI: retry original and follow-up native returns after post-observation failure'
   : 'implementation recovery CLI: native fixture observations and canonical correction gate review until record', async (t) => {
   const f = fixture(t, true);
+  const table = mkdtempSync(join(f.root, 'fixture-process-table-'));
+  fixtureProcessTable(table);
+  f.env.PATH = f.env.PATH.replace(':', `:${table}:`);
   const oldCommand = `${process.execPath} -e 'require("node:assert/strict").equal("item2".match(/^[a-z]+$/)?.[0],"item2")'`;
   const command = oldCommand.replace('[a-z]', '[a-z0-9]');
   const requirements = [{ validation: 'classification', kind: 'local', command: resume ? command : oldCommand,
@@ -47,6 +51,13 @@ for (const resume of [false, true]) for (const postObservationFailure of [false,
   const assignment = join(f.root, '.omo/assignment.json');
   writeFileSync(assignment, JSON.stringify({ version: 1, stage: 'implement', root: f.root,
     accepted_contract_path: acceptedPath, contract: original, input }));
+  if (!resume && !postObservationFailure) {
+    const args = [...f.common, '--assignment-file', assignment];
+    assert.match(JSON.parse(f.cli('managed-marker', args).stdout).marker, /^Fluo managed dispatch: [a-f0-9]{64}$/u);
+    const denied = JSON.parse(f.cli('managed-seal', args, false).stderr);
+    assert.equal(denied.kind, 'input-preparation');
+    assert.equal(denied.fix_back_eligible, false);
+  }
   const agent = join(f.root, '.omo/fixture-host');
   const leadFile = join(agent, 'sessions/lead.jsonl');
   mkdirSync(dirname(leadFile), { recursive: true });

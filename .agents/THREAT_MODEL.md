@@ -39,6 +39,16 @@ never carry forward; generated integration and merge authority gates remain.
 
 ## Resume and observations
 
+Prospective managed execution binds the registered native child, epoch,
+original assignment, accepted digest, checkout and trusted producer before
+launch. Lead-owned receipts and canonical native tool calls must correspond
+one-to-one. The Linux subreaper owns the registered workload lineage through
+final reap, not just until its root exits. This is neither a hostile-owner
+sandbox nor a statement that unregistered external terminal work does not
+exist. External service delegation is outside the observed lineage; known
+ownership discontinuity blocks use. Unregistered assignments retain the
+legacy same-user process observation, including permission failures.
+
 The v4 engine derives decisions from a small lane file plus fresh git/GitHub
 observations. It does not use DAG records, task/session ownership, or a native
 run identity as execution authority. A changed head invalidates checks and

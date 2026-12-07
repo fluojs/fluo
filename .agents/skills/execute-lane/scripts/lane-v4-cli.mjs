@@ -68,7 +68,7 @@ import { coordinateGeneratedIntegration, coordinatePreflightOverlap, externalOve
 import { observeKnownBaseline, validateKnownBaseline } from "./known-baseline.mjs";
 import { assertAgentIdentity, dispatchFor, DispatchPreparationError, readRegisteredAgents, validateDispatchTarget, validateUnavailableTarget } from "./dispatch-targets.mjs";
 import { initialLanePath } from "./execution-lane-path.mjs";
-import { recoveryStep, verifyReviewerDelivery, waitResumeRelease, WorkflowPreparationError } from "./workflow-preparation.mjs";
+import { managedStep, recoveryStep, verifyReviewerDelivery, waitResumeRelease, WorkflowPreparationError } from "./workflow-preparation.mjs";
 import { addedIssueRepository, githubApiArgs, githubObjectUrlMatches, matchesRootRepository,
 	newLaneIssue, nextAdditionSequence, observeIssueAddition, observeLaneRepositories, parseMembershipArgs } from "./lane-membership.mjs";
 import {
@@ -1643,6 +1643,22 @@ const main = async () => {
 			throw recoveryError("recovery: live lane/issue/base/branch/worktree/PR binding mismatch");
 		}
 	};
+	if (["managed-marker", "managed-bind", "managed-run", "managed-seal"].includes(command)) {
+		try {
+			const wrapper = JSON.parse(readFileSync(arg(args, "--assignment-file"), "utf8"));
+			const accepted = entry.facts?.preflight?.value;
+			if (!accepted || entry.blocker || !isDeepStrictEqual(accepted, wrapper.contract)) {
+				throw recoveryError("managed execution requires the accepted lane contract");
+			}
+			recoveryObservation(wrapper.input, accepted);
+			const value = command === "managed-bind" ? arg(args, "--task-id")
+				: command === "managed-run" ? arg(args, "--token") : undefined;
+			process.stdout.write(`${JSON.stringify(managedStep(root, command, wrapper, value, recoveryPending ? recovery : null))}\n`);
+		} catch (error) {
+			throw recoveryError(error.message);
+		}
+		return;
+	}
 	if (command === "recovery") {
 		const action = arg(args, "--action");
 		const accepted = entry.facts?.preflight?.value;

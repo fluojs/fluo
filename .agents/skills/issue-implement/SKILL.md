@@ -167,6 +167,11 @@ operands, receive the same typed block.
 
 ## Authority and completion
 
+An explicitly marked prospective managed dispatch waits for its lead-issued
+transport prefix. Use only the [managed request protocol](../execute-lane/references/operations.md#prospective-managed-execution-linux)
+for commands; do not run a shell to construct a request. An ordinary dispatch
+is still legacy, including its independent external-process observation.
+
 `implementerAuthority` permits only local edit, test, and commit; push and PR
 creation are false. `leadAuthority` grants none of those mutations within this
 stage: the lead validates the returned identity and evidence. Broader lead

@@ -166,6 +166,11 @@ that wrapper, watch existing commands, then resume the same assignment without
 restarting commands, killing processes, auto-committing or inventing a Result.
 Observation failure is `input-preparation`, `fix_back_eligible:false`; restore
 observation before proceeding. The full interface is in operations.md.
+For separately adopted prospective managed assignments, use the lead-owned
+[managed execution protocol](references/operations.md#prospective-managed-execution-linux)
+before the first command. Never apply it retroactively or substitute evidence
+from the implementation worktree for observation of a review checkout.
+
 For prospective unchanged-head resume or command-correction recovery of an incomplete implementation,
 use the lead-owned `lane-v4-cli.mjs recovery` lifecycle in
 [operations.md](references/operations.md#implementation-contract-recovery).

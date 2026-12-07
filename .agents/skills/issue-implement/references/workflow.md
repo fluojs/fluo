@@ -194,6 +194,11 @@ remains a separate pre-review obligation, not an implementer receipt.
 
 ## 3. Validate local completion
 
+Prospective managed execution changes only which process evidence applies.
+The binding and seal are lead-owned and never fields in Input or Result. The
+same Git, scope, native agent, focused verification and review gates apply.
+See the [lead sequence](../../execute-lane/references/operations.md#prospective-managed-execution-linux).
+
 The implementer returns `Result` above. Validate it with
 `assertIssueImplementResult(input, result)`. Completion requires:
 

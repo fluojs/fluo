@@ -679,6 +679,50 @@ Do not rerun a completed command merely to recover clipped terminal output.
 The prepared reviewer input includes one identical readable, authenticated index
 of actual focused results and packed command/report metadata for every axis.
 
+### Prospective managed execution (Linux)
+
+Use this profile only from separately adopted, trusted lead code, before any
+worktree command in a new assignment. The first #4624 assignment is legacy:
+keep any `EACCES` from its unchanged lead gate. Reviewing candidate code does
+not adopt it. If the legacy gate cannot pass, a maintainer must separately
+approve the exact reviewed producer/gate source, trusted location and limited
+bootstrap scope. Neither adoption nor a pre-existing commit is an assignment,
+a Result, an exact-head review, or merge authority. Never enroll an old task,
+reuse a Result, create an empty commit or change the starting HEAD.
+
+All four `lane-v4-cli.mjs` commands take `--root`, `--lane`, `--issue` and
+`--assignment-file` (the original implement preparation wrapper):
+
+1. `managed-marker`: include the returned marker as a line in the registered
+   implementer's dispatch. Tell the worker to await binding without running
+   any command. This marker does not itself register or release a task.
+2. `managed-bind --task-id <id>`: the lead authenticates live native custody,
+   verifies the clean starting checkout and probes the compiled subreaper.
+   Give the worker the returned `transport_prefix`, including the trailing
+   space. Binding is exclusive. Never replace an interrupted enrollment.
+3. For each native `bash` request the worker uses only
+   `<transport_prefix><unique-32-lowercase-hex-token> '<literal command>'`.
+   Escape each embedded single quote as `'\''`; no extra shell syntax outside
+   the literal. The transport waits for evidence; it cannot launch the payload.
+   The lead reads the native request and invokes `managed-run --token <token>`.
+   Its sole workload is `/bin/sh -c` with those exact bytes in the bound real
+   worktree. The producer retains both complete streams, actual root status
+   and the separate supervisor settlement. A nonzero or signalled run is not
+   a passing test. Use a fresh request after a correction; retain both runs.
+4. After native return, run `managed-seal`, then ordinary `implement-result`
+   with the unchanged Input and Result or null. Seal closes intake; it does
+   not stop anything. Reconciliation rejects unknown tools, raw shell, missing
+   or duplicate requests/results and unmatched producer evidence. Missing
+   ownership evidence is `input-preparation`, not an empty process list.
+
+Only registered workloads and their actual descendants are covered. There is
+no claim about unrelated terminals or jobs delegated to external services.
+Do not use this profile for a job with known external delegation or uncertain
+ownership. Admission never sends a signal. Linux subreaper initialization
+precedes fork; root exit, pipe close and even process-group exit do not prove
+final `ECHILD`. Unsupported hosts stay on the existing legacy path for
+unregistered assignments; managed enrollment cannot fall back to it.
+
 ### Implementation contract recovery
 
 This prospective path uses the existing authenticated lead/owner filesystem
