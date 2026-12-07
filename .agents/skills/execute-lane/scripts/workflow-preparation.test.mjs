@@ -2880,10 +2880,36 @@ setsid '${process.execPath}' -e 'process.chdir("/"); const s=require("node:net")
     flush();
     const resultWrapper = { ...v.wrapper, result };
     assert.throws(() => api.prepareImplementResult(resultWrapper), /seal/u);
+    const unlaunched = [
+      { message: { role: 'assistant', content: [{ type: 'toolCall', name: 'bash', id: 'call3',
+        arguments: { command: `${b.transport_prefix}${'3'.repeat(32)} 'true'`, run_in_background: true } }] } },
+      { message: { role: 'toolResult', toolCallId: 'call3', toolName: 'bash',
+        content: [{ type: 'text', text: 'Background session started' }] } },
+    ];
+    events.splice(-1, 0, ...unlaunched);
+    flush();
+    assertPreparationBlock(() => api.managedStep(root, 'managed-seal', wrapper), /native\/producer coverage mismatch/u);
+    assertPreparationBlock(() => api.prepareImplementResult(resultWrapper), /native\/producer coverage mismatch/u);
+    events.splice(-3, 2);
+    flush();
     assert.equal(api.managedStep(root, 'managed-seal', wrapper).status, 'sealed');
     assert.deepEqual(api.prepareImplementResult(resultWrapper).reasons, ['running-processes']);
     gate.end();
     assert.deepEqual(await producerClosed, [0, null]);
+    task.run_start_epoch = task.notification.run_epoch = 2;
+    flush();
+    assertPreparationBlock(() => api.prepareImplementResult(resultWrapper), /changed native dispatch/u);
+    task.run_start_epoch = task.notification.run_epoch = 1;
+    task.final_response = events.at(-1).message.content[0].text = '';
+    task.status = 'error';
+    flush();
+    assertPreparationBlock(() => api.prepareImplementResult(v.wrapper), /native return unavailable/u);
+    task.status = 'completed';
+    flush();
+    assertPreparationBlock(() => api.prepareImplementResult(resultWrapper), /native Result mismatch/u);
+    assert.deepEqual(api.prepareImplementResult(v.wrapper).reasons, ['missing-result']);
+    task.final_response = events.at(-1).message.content[0].text = JSON.stringify(result);
+    flush();
     assert.equal(api.prepareImplementResult(resultWrapper).status, 'accepted');
     const recoveryDir = mkdtempSync(join(root, '.omo/managed-recovery-check-'));
     const signalled = managed.superviseRecovery(root, managed.managedBinding(root, input), recoveryDir, 'check-0',
