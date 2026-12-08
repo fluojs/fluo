@@ -221,6 +221,10 @@ export function authenticateMigrationFixBack(input, request, { readReviewTransfe
   same(actual.result, admission.result, 'fix-back admission result mismatch');
   assertIssueImplementResult(assignment.input, actual.result);
   same(prepareImplementResult(wrapper), admission, 'official implement-result observation changed');
+  const registered = managedBinding(wrapper.root, assignment.input);
+  if (registered) same([registered.native.id, registered.native.child, registered.native.parent, registered.native.epoch],
+    [actual.task.task_id, actual.task.child_session_id, actual.task.parent_session_id, actual.task.run_start_epoch],
+    'managed implementation belongs to a different native run');
   requireEvidence(assignment.input.issue_number === input.issue && assignment.input.starting_head_sha === previous &&
     assignment.input.lane_id === authority.lane_id && actual.result.head_sha === head, 'cross-lane fix-back result');
   const assignmentLines = readFileSync(authority.fix_back.assignment, 'utf8').trimEnd().split('\n');
@@ -297,3 +301,4 @@ export function authenticateMigrationFixBack(input, request, { readReviewTransfe
     original_delivery_checks: common.readable_index.commands,
     unavailable: authority.unavailable, claims, correction_sha256: authority.approved_delta_sha256 };
 }
+import { managedBinding } from './managed-execution.mjs';

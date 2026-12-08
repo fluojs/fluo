@@ -35,6 +35,13 @@ local contract rather than an obsolete orchestration protocol.
 
 ## Worktree and authority boundary
 
+If and only if the native dispatch includes `Fluo managed dispatch:`, wait for
+the lead-issued prefix without starting any worktree command. Use native
+`read`/`apply_patch` and the exact wait-only `bash` request syntax in
+[managed execution](../../execute-lane/references/operations.md#prospective-managed-execution-linux).
+Raw shell, including a preliminary `pwd`, is not a managed request. Never
+author receipts or run the producer. Unmarked assignments remain legacy.
+
 Before reading issue code or editing, confirm the working directory resolves
 to `WORKTREE_PATH`, the checkout is the assigned branch, and HEAD equals the
 input `starting_head_sha`. Preserve the issue, branch, worktree, optional PR,
@@ -54,6 +61,12 @@ wait. After successful release, read the assigned reference and follow the stric
 starting HEAD contract and create a new scoped commit and Result; do not
 reconstruct the first missing Result or edit its evidence. The lead owns
 native custody, separate admission and independent exact-head validation.
+
+For a resume also carrying `Fluo managed dispatch:`, use the newly bound
+managed transport instead of a raw `resume-wait`. The lead must bind the
+distinct follow-up native dispatch to recovery before it can enroll that
+transport. Use its first identity request, not the original execution prefix;
+no checkout edits or other commands precede successful identity confirmation.
 
 The separate lead-prepared `kind:"recovery-input"` is only for a prospective
 command-correction recovery under execute-lane. Read that prepared relationship

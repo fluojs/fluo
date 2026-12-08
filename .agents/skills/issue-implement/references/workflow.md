@@ -194,6 +194,11 @@ remains a separate pre-review obligation, not an implementer receipt.
 
 ## 3. Validate local completion
 
+Prospective managed execution changes only which process evidence applies.
+The binding and seal are lead-owned and never fields in Input or Result. The
+same Git, scope, native agent, focused verification and review gates apply.
+See the [lead sequence](../../execute-lane/references/operations.md#prospective-managed-execution-linux).
+
 The implementer returns `Result` above. Validate it with
 `assertIssueImplementResult(input, result)`. Completion requires:
 
@@ -261,8 +266,9 @@ retry or escalation.
 For an eligible settled, clean initial no-Result/unchanged-head assignment,
 the lead explicitly prepares a new ordinary `implement-input` with unchanged
 Input and contract and a distinct native marker. The follow-up child must
-first wait at the trusted root via `resume-wait` with the supplied lane,
-issue and marker; only the persisted live binding to its own task and epoch
+first use the newly bound managed transport or, for a legacy resume, wait at
+the trusted root via `resume-wait` with the supplied lane, issue and marker.
+Only the persisted live binding to its own task and epoch
 releases it. It then reads the assigned role reference, uses strict
 starting-HEAD identity and produces a new nonempty scoped commit and
 Result. The first incomplete admission is retained, never replaced.

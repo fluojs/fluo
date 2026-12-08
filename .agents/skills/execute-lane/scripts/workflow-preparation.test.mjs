@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import fs from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
+import { createServer } from 'node:net';
 import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -19,6 +20,7 @@ import * as preparation from './workflow-preparation.mjs';
 import { readRegisteredAgents, validateDispatchTarget } from './dispatch-targets.mjs';
 import { createCommandRunner } from '../../../../examples/react-vite-ssr/tests/verify-background-starter.mjs';
 import { migrationCommands, migrationEnvironmentRecipe, runtimeProbeArgv } from './migration-receipt-capture.mjs';
+import { fixtureProcessTable } from './managed-execution.test.mjs';
 
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const git = (root, ...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
@@ -1779,7 +1781,12 @@ test('migration receipt proof cannot fall back to another proof or select its ow
 });
 
 function migrationReceiptFixture(t, reversedBlockers = false) {
+  // This fixture manufactures lead-owned artifacts. A developer's umask
+  // (e.g. 0002) must not make its supposed trusted evidence group-writable.
+  const mask = process.umask(0o077);
+  t.after(() => { process.umask(mask); });
   const value = fixture(t);
+  useFixtureProcessTable(t, value.root);
   const { input, store } = value;
   const root = realpathSync(value.root);
   const pair = ['docs/migration-receipt.md', 'docs/migration-receipt.ko.md'];
@@ -2648,8 +2655,18 @@ function implementation(t, legacy = false) {
     accepted_contract_path: value.input.accepted_contract_path, contract, input } };
 }
 
-function completion(t, mode = 'implement') {
+function useFixtureProcessTable(t, root) {
+  if (process.platform !== 'linux') return;
+  const table = mkdtempSync(join(root, '.omo/fixture-process-table-'));
+  fixtureProcessTable(table);
+  const path = process.env.PATH;
+  process.env.PATH = `${table}:${path}`;
+  t.after(() => { process.env.PATH = path; });
+}
+
+function completion(t, mode = 'implement', hostProcesses = false) {
   const value = implementation(t);
+  if (!hostProcesses) useFixtureProcessTable(t, value.root);
   const input = value.wrapper.input;
   input.mode = mode;
   if (mode === 'fix-back') {
@@ -2741,6 +2758,193 @@ test('#4139 completion API: clean new commit without result -> incomplete rather
   assert.equal(output.current_head_sha, result.head_sha);
   assert.deepEqual(output.processes, []);
 });
+
+test('#4624 prospective lead producer admits a sealed native command beside an unreadable cwd',
+  { skip: process.platform !== 'linux', timeout: 30000 }, async t => {
+    const v = completion(t, 'implement', true);
+    const { root, worktree } = v;
+    const repo = fileURLToPath(new URL('../../../../', import.meta.url));
+    cpSync(join(repo, '.agents'), join(root, '.agents'), { recursive: true });
+    for (const dir of ['tooling', 'node_modules', 'examples', 'packages']) symlinkSync(join(repo, dir), join(root, dir));
+    git(root, 'add', '-f', '.agents', 'tooling', 'node_modules', 'examples', 'packages');
+    git(root, 'commit', '-qm', 'fixture producer source');
+    const code = join(root, '.omo', "producer's checkout");
+    git(root, 'worktree', 'add', '--detach', '-q', code, 'HEAD');
+    const scriptDir = join(code, '.agents/skills/execute-lane/scripts');
+    const api = await import(join(scriptDir, 'workflow-preparation.mjs'));
+    const wrapper = { ...v.wrapper, stage: 'implement' };
+    delete wrapper.result;
+    const { marker } = api.managedStep(root, 'managed-marker', wrapper);
+    const agent = join(root, 'evidence/native'), id = 'st_abcdef', child = 'child', parent = 'lead';
+    const store = join(agent, 'projects', `${root.split('/').at(-1)}-${hash(root).slice(0, 12)}`, 'senpi-task');
+    const session = join(store, 'children', id, 'sessions', id, 'test_storage-key.jsonl');
+    const lead = join(agent, 'sessions', 'lead.jsonl');
+    for (const dir of [dirname(session), dirname(lead), join(store, 'tasks')]) mkdirSync(dir, { recursive: true });
+    writeFileSync(lead, JSON.stringify({ type: 'session', id: parent, cwd: root }));
+    for (const [key, val] of Object.entries({ OMO_CODING_AGENT_DIR: agent, PI_SESSION_FILE: lead, PI_SESSION_ID: parent })) {
+      const old = process.env[key];
+      t.after(() => { if (old === undefined) delete process.env[key]; else process.env[key] = old; });
+      process.env[key] = val;
+    }
+    const task = { task_id: id, agent_type: 'fluo-issue-implementer', parent_session_id: parent,
+      root_session_id: parent, background_mode: 'background', child_session_id: child,
+      spawn_spec: { prompt: marker, cwd: root }, host_session: { session_path: session },
+      run_start_epoch: 1, notification: { run_epoch: 1 }, status: 'running' };
+    const events = [{ type: 'session', id: child, spawnedBy: { taskId: id, parentSessionId: parent, rootSessionId: parent } }];
+    const flush = () => {
+      writeFileSync(join(store, 'tasks', `${id}.json`), JSON.stringify(task));
+      writeFileSync(session, events.map(e => JSON.stringify(e)).join('\n') + '\n');
+    };
+    flush();
+    const protectedProcess = spawn('python3', ['-c', `import ctypes,sys
+assert ctypes.CDLL(None).prctl(4,0,0,0,0)==0
+print("ready",flush=True)
+sys.stdin.read(1)`], { stdio: ['pipe', 'pipe', 'inherit'] });
+    const closed = once(protectedProcess, 'close');
+    t.after(async () => { protectedProcess.stdin.end(); await closed; });
+    await once(protectedProcess.stdout, 'data', { signal: AbortSignal.timeout(10000) });
+    assert.throws(() => fs.readlinkSync(`/proc/${protectedProcess.pid}/cwd`), { code: 'EACCES' });
+    assert.throws(() => api.prepareImplementResult(v.wrapper), /EACCES/u);
+    const b = api.managedStep(root, 'managed-bind', wrapper, id);
+    assert.throws(() => api.managedStep(root, 'managed-bind', wrapper, id), /EEXIST/u);
+    const managed = await import(join(scriptDir, 'managed-execution.mjs'));
+    const bound = managed.managedBinding(root, wrapper.input);
+    assert.equal(bound.state_root, root);
+    assert.equal(bound.producer.root, code);
+    assert.equal(bound.producer.head, git(code, 'rev-parse', 'HEAD'));
+    assert.throws(() => managed.managedRoots(root, { worktree: ".omo/producer's checkout" }), /invalid producer/u);
+    assert.throws(() => managed.managedRoots(worktree, { worktree: '.' }), /invalid producer/u);
+    const foreign = mkdtempSync(join(root, '.omo/foreign-'));
+    git(foreign, 'init', '-q');
+    assert.throws(() => managed.managedRoots(root, { worktree: foreign.slice(root.length + 1) }), /invalid producer/u);
+    writeFileSync(join(code, 'producer-revision'), 'other revision\n');
+    git(code, 'add', 'producer-revision');
+    git(code, 'commit', '-qm', 'fixture producer head drift');
+    assert.throws(() => managed.managedBinding(root, wrapper.input), /changed producer or assignment/u);
+    git(code, 'checkout', '--detach', '-q', bound.producer.head);
+    const storedSession = task.host_session.session_path;
+    task.host_session.session_path = join(dirname(session), 'another-storage-key.jsonl');
+    writeFileSync(task.host_session.session_path, readFileSync(session));
+    flush();
+    assert.throws(() => api.managedStep(root, 'managed-run', wrapper, '1'.repeat(32)), /changed native dispatch/u);
+    task.host_session.session_path = storedSession;
+    flush();
+    writeFileSync(join(code, 'unexpected'), 'uncommitted producer file');
+    assert.throws(() => api.managedStep(root, 'managed-run', wrapper, '1'.repeat(32)), /producer.*clean/u);
+    unlinkSync(join(code, 'unexpected'));
+    const token = '1'.repeat(32);
+    const payload = 'echo updated >source.mjs && git add source.mjs && git commit -qm managed; echo err >&2; exit 7';
+    const request = { type: 'toolCall', name: 'bash', id: 'call1',
+      arguments: { command: `${b.transport_prefix}${token} '${payload}'` } };
+    events.push({ message: { role: 'assistant', content: [request] } });
+    flush();
+    const receipt = api.managedStep(root, 'managed-run', wrapper, token);
+    assert.equal(receipt.exit_code, 7);
+    assert.equal(receipt.signal, null);
+    assert.equal(receipt.streams[1], hash('err\n'));
+    assert.throws(() => api.managedStep(root, 'managed-run', wrapper, token), /EEXIST/u);
+    const transport = spawnSync('/bin/sh', ['-c', request.arguments.command], { encoding: 'utf8' });
+    assert.equal(transport.status, 0, transport.stderr);
+    assert.match(transport.stderr, /err\n\nmanaged exit=7 signal=null/u);
+    events.push({ message: { role: 'toolResult', toolCallId: 'call1', toolName: 'bash', content: [] } });
+    const server = createServer();
+    const socket = join(root, 'gate');
+    server.listen(socket);
+    await once(server, 'listening');
+    t.after(() => server.close());
+    const connected = once(server, 'connection', { signal: AbortSignal.timeout(15000) });
+    const second = '2'.repeat(32);
+    const checkCommand = `grep -qx updated source.mjs || exit 1
+setsid '${process.execPath}' -e 'process.chdir("/"); const s=require("node:net").connect(process.argv[1]); s.setTimeout(10000,()=>s.destroy()); s.resume()' '${socket}' </dev/null >/dev/null 2>&1 &`;
+    events.push({ message: { role: 'assistant', content: [{ type: 'toolCall', name: 'bash', id: 'call2',
+      arguments: { command: `${b.transport_prefix}${second} '${checkCommand.replaceAll("'", "'\\''")}'` } }] } });
+    flush();
+    const producer = spawn(process.execPath, ['--input-type=module', '-e', `
+      import { managedStep } from ${JSON.stringify(join(scriptDir, 'workflow-preparation.mjs'))};
+      managedStep(process.argv[1], 'managed-run', JSON.parse(process.argv[2]), process.argv[3]);`,
+    root, JSON.stringify(wrapper), second], { stdio: ['ignore', 'ignore', 'inherit'] });
+    const producerClosed = once(producer, 'close');
+    const [gate] = await connected;
+    const head = git(worktree, 'rev-parse', 'HEAD');
+    const input = wrapper.input;
+    const result = { version: 1, result: 'completed', mode: input.mode, lane_id: input.lane_id,
+      issue_number: 42, branch: input.branch, worktree: input.worktree, pr: null,
+      preflight_sha256: input.preflight_sha256, previous_head_sha: input.starting_head_sha,
+      head_sha: head, commit_sha: head, changed_files: ['source.mjs'], verification: [{ command: 'node focused check', status: 'passed' }],
+      fix_back_result: 'not-applicable', addressed_blockers: [], remaining_blockers: [] };
+    Object.assign(task, { status: 'completed', terminal_at: new Date().toISOString(), final_response: JSON.stringify(result) });
+    events.push({ message: { role: 'assistant', content: [{ type: 'text', text: task.final_response }] } });
+    flush();
+    assert.throws(() => api.managedStep(root, 'managed-seal', wrapper), /missing native result/u);
+    events.splice(-1, 0, { message: { role: 'toolResult', toolCallId: 'call2', toolName: 'bash', content: [] } });
+    flush();
+    const resultWrapper = { ...v.wrapper, result };
+    assert.throws(() => api.prepareImplementResult(resultWrapper), /seal/u);
+    const unlaunched = [
+      { message: { role: 'assistant', content: [{ type: 'toolCall', name: 'bash', id: 'call3',
+        arguments: { command: `${b.transport_prefix}${'3'.repeat(32)} 'true'`, run_in_background: true } }] } },
+      { message: { role: 'toolResult', toolCallId: 'call3', toolName: 'bash',
+        content: [{ type: 'text', text: 'Background session started' }] } },
+    ];
+    events.splice(-1, 0, ...unlaunched);
+    flush();
+    assertPreparationBlock(() => api.managedStep(root, 'managed-seal', wrapper), /native\/producer coverage mismatch/u);
+    assertPreparationBlock(() => api.prepareImplementResult(resultWrapper), /native\/producer coverage mismatch/u);
+    events.splice(-3, 2);
+    flush();
+    assert.equal(api.managedStep(root, 'managed-seal', wrapper).status, 'sealed');
+    assert.deepEqual(api.prepareImplementResult(resultWrapper).reasons, ['running-processes']);
+    gate.end();
+    assert.deepEqual(await producerClosed, [0, null]);
+    task.run_start_epoch = task.notification.run_epoch = 2;
+    flush();
+    assertPreparationBlock(() => api.prepareImplementResult(resultWrapper), /changed native dispatch/u);
+    task.run_start_epoch = task.notification.run_epoch = 1;
+    task.final_response = events.at(-1).message.content[0].text = '';
+    for (const status of ['error', 'interrupted', 'cancelled']) {
+      task.status = status;
+      flush();
+      assert.deepEqual(api.prepareImplementResult(v.wrapper).reasons, ['missing-result']);
+      task.final_response = events.at(-1).message.content[0].text = JSON.stringify(result);
+      flush();
+      assert.notEqual(api.prepareImplementResult(resultWrapper).status, 'accepted');
+      task.final_response = events.at(-1).message.content[0].text = '';
+    }
+    task.status = 'completed';
+    flush();
+    assertPreparationBlock(() => api.prepareImplementResult(resultWrapper), /native Result mismatch/u);
+    assert.deepEqual(api.prepareImplementResult(v.wrapper).reasons, ['missing-result']);
+    task.final_response = events.at(-1).message.content[0].text = JSON.stringify(result);
+    flush();
+    assert.equal(api.prepareImplementResult(resultWrapper).status, 'accepted');
+    const recoveryDir = mkdtempSync(join(root, '.omo/managed-recovery-check-'));
+    const signalled = managed.superviseRecovery(root, managed.managedBinding(root, input), recoveryDir, 'check-0',
+      ['/bin/sh', '-c', 'printf interrupted >&2; kill -TERM $$']);
+    assert.equal(signalled.exit_code, null);
+    assert.equal(signalled.signal, 15);
+    assert.equal(readFileSync(join(recoveryDir, 'check-0.stderr'), 'utf8'), 'interrupted');
+    assert.equal(api.prepareImplementResult(resultWrapper).status, 'accepted');
+    const stream = join(recoveryDir, 'check-0.stdout');
+    writeFileSync(stream, 'substitution');
+    assert.throws(() => api.prepareImplementResult(resultWrapper), /incomplete registered recovery/u);
+    writeFileSync(stream, '');
+    assert.throws(() => api.prepareImplementResult({ ...resultWrapper,
+      input: { ...input, issue_title: 'substituted' } }), /ENOENT.*managed-execution/u);
+    const dir = join(root, '.omo/managed-execution', marker.split(' ').at(-1));
+    const done = join(dir, `${token}.done`);
+    const bytes = readFileSync(done);
+    writeFileSync(done, JSON.stringify({ ...receipt, exit_code: 0 }));
+    assert.throws(() => api.prepareImplementResult(resultWrapper), /contradictory receipt/u);
+    writeFileSync(done, bytes);
+    writeFileSync(join(dir, 'extra.done'), bytes);
+    assert.throws(() => api.prepareImplementResult(resultWrapper), /unmatched producer evidence/u);
+    unlinkSync(join(dir, 'extra.done'));
+    request.arguments.command += '; true';
+    flush();
+    assert.throws(() => api.prepareImplementResult(resultWrapper), /unmatched bash transport/u);
+    renameSync(join(dir, 'binding'), join(dir, 'lost-binding'));
+    assert.throws(() => api.prepareImplementResult(resultWrapper), /ENOENT.*binding/u);
+  });
 
 test('implementation recovery: command correction requires an actual lead-owned failed receipt', (t) => {
   const value = completion(t);

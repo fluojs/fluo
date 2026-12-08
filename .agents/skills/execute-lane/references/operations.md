@@ -679,12 +679,72 @@ Do not rerun a completed command merely to recover clipped terminal output.
 The prepared reviewer input includes one identical readable, authenticated index
 of actual focused results and packed command/report metadata for every axis.
 
+### Prospective managed execution (Linux)
+
+Use this profile only from separately adopted, trusted lead code, before any
+worktree command in a new assignment. The first #4624 assignment is legacy:
+keep any `EACCES` from its unchanged lead gate. Reviewing candidate code does
+not adopt it. If the legacy gate cannot pass, a maintainer must separately
+approve the exact reviewed producer/gate source, trusted location and limited
+bootstrap scope. Neither adoption nor a pre-existing commit is an assignment,
+a Result, an exact-head review, or merge authority. Never enroll an old task,
+reuse a Result, create an empty commit or change the starting HEAD.
+
+All four `lane-v4-cli.mjs` commands take `--root`, `--lane`, `--issue` and
+`--assignment-file` (the original implement preparation wrapper):
+
+`--root` is the canonical state repository, not the producer executable's
+location. Invoke the separately approved code directly from its clean detached
+checkout in the same Git repository (or from the clean state checkout itself).
+The candidate cannot provide the producer. Enrollment pins the code path,
+commit and source inventory; subsequent requests, wait transport and admission
+must match that binding. Do not copy the lane or evidence into the code checkout.
+
+1. `managed-marker`: include the returned marker as a line in the registered
+   implementer's dispatch. Tell the worker to await binding without running
+   any command. This marker does not itself register or release a task.
+2. `managed-bind --task-id <id>`: the lead authenticates live native custody,
+   verifies the clean starting checkout and probes the compiled subreaper.
+   Use the task's recorded session path. Its filename need not equal the child
+   session ID: the session header must match the task's child ID and lineage.
+   Give the worker the returned `transport_prefix`, including the trailing
+   space. Binding is exclusive. Never replace an interrupted enrollment.
+3. For each native `bash` request the worker uses only
+   `<transport_prefix><unique-32-lowercase-hex-token> '<literal command>'`.
+   Escape each embedded single quote as `'\''`; no extra shell syntax outside
+   the literal. The transport waits for evidence; it cannot launch the payload.
+   The lead reads the native request and invokes `managed-run --token <token>`.
+   Its sole workload is `/bin/sh -c` with those exact bytes in the bound real
+   worktree. The producer retains both complete streams, actual root status
+   and the separate supervisor settlement. A successful wait only confirms
+   delivery. Read `managed exit=... signal=...` for the payload outcome; a
+   nonzero or signalled run is not a passing test. Use a fresh request after
+   a correction; retain both runs.
+4. After native return, run `managed-seal`, then ordinary `implement-result`
+   with the unchanged Input and Result or null. Seal closes intake; it does
+   not stop anything. Reconciliation rejects unknown tools, raw shell, missing
+   or duplicate requests/results and unmatched producer evidence. Missing
+   ownership evidence is `input-preparation`, not an empty process list.
+   A same-epoch `error`, `interrupted` or `cancelled` return can enter recovery
+   only with complete native coverage and settled producer receipts. This
+   preserves custody of a failed execution, never a successful Result.
+
+Only registered workloads and their actual descendants are covered. There is
+no claim about unrelated terminals or jobs delegated to external services.
+Do not use this profile for a job with known external delegation or uncertain
+ownership. Admission never sends a signal. Linux subreaper initialization
+precedes fork; root exit, pipe close and even process-group exit do not prove
+final `ECHILD`. Unsupported hosts stay on the existing legacy path for
+unregistered assignments; managed enrollment cannot fall back to it.
+
 ### Implementation contract recovery
 
 This prospective path uses the existing authenticated lead/owner filesystem
 trust boundary, not a task ID or a child-supplied receipt as authority. Run
-every command below from the trusted lead checkout, with that checkout's
-`lane-v4-cli.mjs --root <root>` (not the candidate's copy). Include `--lane`
+legacy recovery from the trusted state checkout. For an enrolled managed
+execution, use the enrolling producer's pinned `lane-v4-cli.mjs --root <root>`
+for return, readmission, verification and record, not the candidate's or a
+substitute state-root copy. Include `--lane`
 and `--issue` on each invocation. No custom extension, new role permission,
 external service, Git mutation or direct ledger edit is needed.
 
@@ -725,7 +785,12 @@ external service, Git mutation or direct ledger edit is needed.
    `implement-input` retains the original Input and contract and includes a
    distinct native marker. It does not run or retry anything. Dispatch the
    registered implementer with an explicit wait-first instruction including
-   the trusted root, lane path, issue and exact marker. Its first shell
+   the trusted root, lane path, issue and exact marker. For a managed resume,
+   include both the recovery and managed markers. Bind the new recovery child
+   first, then `managed-bind` with the unchanged Input. Only the new execution's
+   wait transport may issue its first identity check; never run a raw shell
+   wait. The original execution, return and command store remain separate.
+   For a legacy resume its first shell
    operation must run from the trusted root, outside the issue checkout:
    `node .agents/skills/execute-lane/scripts/lane-v4-cli.mjs resume-wait
    --root <root> --lane <lane> --issue <issue> --marker <exact quoted marker>`.

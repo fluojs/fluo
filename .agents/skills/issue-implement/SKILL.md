@@ -167,6 +167,11 @@ operands, receive the same typed block.
 
 ## Authority and completion
 
+An explicitly marked prospective managed dispatch waits for its lead-issued
+transport prefix. Use only the [managed request protocol](../execute-lane/references/operations.md#prospective-managed-execution-linux)
+for commands; do not run a shell to construct a request. An ordinary dispatch
+is still legacy, including its independent external-process observation.
+
 `implementerAuthority` permits only local edit, test, and commit; push and PR
 creation are false. `leadAuthority` grants none of those mutations within this
 stage: the lead validates the returned identity and evidence. Broader lead
@@ -202,8 +207,9 @@ version 1 Input/Identity/Result and authority objects remain unchanged.
 An explicit unchanged-head resume prepared through implementation contract
 recovery returns an ordinary `implement-input` with the unchanged Input and
 contract and a distinct native marker. Execute this as a new native dispatch
-with the wait-first protocol in operations.md: wait at the trusted root via
-`resume-wait` for the persisted binding to this live task and epoch before
+with the wait-first protocol in operations.md: use the new bound transport
+for a managed resume, or `resume-wait` at the trusted root for a legacy
+resume. Authenticate the persisted binding to this live task and epoch before
 reading the assigned checkout or starting any work there. Only a successful
 release allows strict starting-HEAD identity, focused checks and a new scoped commit;
 do not reconstruct the first missing Result. The lead binds the live task,
