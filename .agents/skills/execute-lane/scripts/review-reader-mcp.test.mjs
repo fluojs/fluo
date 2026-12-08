@@ -95,7 +95,7 @@ test('#4502 limited reader: registered permissions admit the manifest and first 
   for (const directory of ['.agents', 'tooling']) {
     cpSync(new URL(`../../../../${directory}`, import.meta.url), join(value.root, directory), { recursive: true });
   }
-  const { args } = JSON.parse(readFileSync(new URL('../../../../.senpi/mcp.json', import.meta.url))).mcpServers.fluo_review;
+  const { args } = JSON.parse(readFileSync(new URL('../../../../.omo/mcp.json', import.meta.url))).mcpServers.fluo_review;
   const call = index => {
     const response = spawnSync(process.execPath, args, { cwd: value.root, encoding: 'utf8',
       input: `${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call',
