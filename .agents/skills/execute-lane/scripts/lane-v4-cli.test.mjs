@@ -23,11 +23,13 @@ import { fixtureProcessTable } from './managed-execution.test.mjs';
 
 const script = new URL('./lane-v4-cli.mjs', import.meta.url).pathname;
 
-for (const scenario of ['ordinary', 'unchanged', 'detached-cli', 'terminal']) test(scenario === 'ordinary'
+for (const scenario of ['ordinary', 'unchanged', 'detached-cli', 'terminal',
+  'failed-error', 'failed-interrupted', 'failed-cancelled']) test(scenario === 'ordinary'
   ? 'managed CLI: detached producer authenticates the session header and admits the original candidate'
   : `managed-recovery-${scenario}: preserves native execution custody through admission`,
   { skip: process.platform !== 'linux' }, t => {
     const f = fixture(t, true);
+    const failedStatus = scenario.startsWith('failed-') ? scenario.slice(7) : null;
     const contract = f.preflight({ validation: ['focused'], validation_requirements: [
       { validation: 'focused', kind: 'local', command: 'true', prerequisites: { tools: [], artifacts: [] } },
     ] });
@@ -79,7 +81,7 @@ for (const scenario of ['ordinary', 'unchanged', 'detached-cli', 'terminal']) te
     if (opened) f.cli('recovery', [...f.common, '--action', 'bind', '--task-id', id]);
     const binding = output(cli('managed-bind', '--task-id', id));
     const token = '1'.repeat(32);
-    const command = scenario === 'unchanged' ? 'pwd'
+    const command = scenario === 'unchanged' || failedStatus ? 'pwd'
       : 'pwd && echo changed > docs/guide.md && git add docs/guide.md && git -c commit.gpgsign=false commit -qm managed';
     const request = `${binding.transport_prefix}${token} '${command}'`;
     const event = message => appendFileSync(session, JSON.stringify({ type: 'message', message }) + '\n');
@@ -96,9 +98,9 @@ for (const scenario of ['ordinary', 'unchanged', 'detached-cli', 'terminal']) te
       branch: input.branch, worktree: input.worktree, pr: null, preflight_sha256: contract.sha256,
       previous_head_sha: start, head_sha: head, commit_sha: head, changed_files: ['docs/guide.md'],
       verification: [{ command, status: 'passed' }], fix_back_result: 'not-applicable', addressed_blockers: [], remaining_blockers: [] };
-    const text = scenario === 'unchanged' || scenario === 'terminal' ? '' : JSON.stringify(result);
+    const text = scenario === 'unchanged' || scenario === 'terminal' || failedStatus ? '' : JSON.stringify(result);
     event({ role: 'assistant', content: [{ type: 'text', text }] });
-    writeFileSync(taskFile, JSON.stringify({ ...task, child_session_id: child, status: scenario === 'terminal' ? 'error' : 'completed',
+    writeFileSync(taskFile, JSON.stringify({ ...task, child_session_id: child, status: failedStatus ?? (scenario === 'terminal' ? 'error' : 'completed'),
       terminal_at: new Date().toISOString(), final_response: text }));
     const seal = cli('managed-seal');
     assert.equal(seal.status, 0, seal.stderr);
@@ -109,9 +111,16 @@ for (const scenario of ['ordinary', 'unchanged', 'detached-cli', 'terminal']) te
       assert.deepEqual(JSON.parse(returned.stderr).reasons, ['missing-result']);
       return;
     }
-    if (scenario === 'unchanged') {
+    if (scenario === 'unchanged' || failedStatus) {
       const returned = recovery('return');
       assert.equal(returned.status, 2, returned.stderr);
+      assert.deepEqual(JSON.parse(returned.stderr).reasons, ['missing-result', 'unchanged-head']);
+      const originalAssignment = readFileSync(assignment);
+      const originalTask = readFileSync(taskFile);
+      const originalSession = readFileSync(session);
+      const originalStore = join(f.root, '.omo/managed-execution', marker.split(' ').at(-1));
+      const originalBinding = readFileSync(join(originalStore, 'binding'));
+      const originalReceipt = readFileSync(join(originalStore, `${token}.done`));
       const prepared = output(recovery('prepare'));
       assert.deepEqual(prepared.input, input);
       const next = 'st_b';
@@ -126,6 +135,11 @@ for (const scenario of ['ordinary', 'unchanged', 'detached-cli', 'terminal']) te
       assert.equal(enrolled.status, 0, enrolled.stderr);
       const followup = output(enrolled);
       assert.notEqual(followup.execution_id, binding.execution_id);
+      assert.deepEqual(readFileSync(assignment), originalAssignment);
+      assert.deepEqual(readFileSync(taskFile), originalTask);
+      assert.deepEqual(readFileSync(session), originalSession);
+      assert.deepEqual(readFileSync(join(originalStore, 'binding')), originalBinding);
+      assert.deepEqual(readFileSync(join(originalStore, `${token}.done`)), originalReceipt);
       assert.notEqual(cli('managed-bind', '--task-id', next).status, 0);
       const originalWait = spawnSync('/bin/sh', ['-c', request], { encoding: 'utf8', timeout: 15000 });
       assert.equal(originalWait.status, 0, originalWait.stderr);
