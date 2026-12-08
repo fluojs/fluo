@@ -4779,6 +4779,16 @@ test('#4323 review admission: prose-only sibling merge after regrant rejects sub
 test('#4323 review record: only the current grant can retry or stop review after same-head regrant', t => {
   const file = 'src/shared.ts';
   const f = readinessFixture(t, { 42: [file] });
+  const clock = join(f.root, 'bin/clock.mjs');
+  writeFileSync(clock, `const instant = Number(process.env.FIXTURE_TIME);
+globalThis.Date = class extends Date {
+  constructor(...args) { super(...(args.length ? args : [instant])); }
+  static now() { return instant; }
+};
+`);
+  let observedAt = Date.UTC(2030, 0, 1);
+  f.env.FIXTURE_TIME = String(observedAt);
+  f.env.NODE_OPTIONS = `${f.env.NODE_OPTIONS ?? ''} --import ${clock}`.trim();
   const lane = JSON.parse(readFileSync(f.lanePath));
   lane.retry_policy = { retry_count_is_terminal: false, max_same_failure_repeats: null,
     max_wall_clock_minutes: null, stop_on_child_contract_error: true };
@@ -4792,8 +4802,11 @@ test('#4323 review record: only the current grant can retry or stop review after
   const fresh = f.readiness(42);
   assert.deepEqual(fresh, { ...original, value: { ...original.value, sequence: original.value.sequence + 1 } });
 
-  const record = (result, sequence) => JSON.parse(f.cli('record', [...f.common, '--phase', 'review',
-    '--result-json', JSON.stringify(result), '--review-sequence', String(sequence)]).stdout);
+  const record = (result, sequence) => {
+    f.env.FIXTURE_TIME = String(++observedAt);
+    return JSON.parse(f.cli('record', [...f.common, '--phase', 'review',
+      '--result-json', JSON.stringify(result), '--review-sequence', String(sequence)]).stdout);
+  };
   const terminal = { ok: false, error: { type: 'child-contract-error' } };
   const unavailable = { ok: false, error: { kind: 'input-preparation', code: 'dispatch-target-unavailable',
     subagent_type: 'fluo-contract-reviewer', fix_back_eligible: false } };
