@@ -35,6 +35,9 @@ describe('OpenAPI 3.1 null schemas', () => {
     expect(document.paths['/nullable']?.post?.requestBody?.content['application/json']?.schema).toEqual({
       anyOf: [{ $ref: '#/components/schemas/Payload' }, { type: 'null' }],
     });
+    expect(document.paths['/nullable']?.post?.responses['200']?.content?.['application/json']?.schema).toEqual({
+      type: ['object', 'null'],
+    });
   });
 
   it('rejects legacy nullable input injected by an untyped transform', () => {

@@ -141,8 +141,24 @@ composed deterministically (such as with `allOf` under `IntersectionType`), with
 present. These are OpenAPI projection rules only: runtime nested collection
 traversal remains owned by `@fluojs/validation`.
 
+Numeric, string length, and array size rules infer their corresponding schema
+types even without a separate type decorator. The same projection applies to
+DTO parameters and explicitly referenced response/extra models. For a known
+array, applicable primitive, numeric, length and enum rules with `each: true`
+describe `items`, independently of outer array size rules. Null-only enums use
+`type: 'null'`; mixed JSON primitive enums preserve their values. This does not
+make every DTO field nullable, change requiredness, or reproduce JavaScript
+reference identity or non-JSON values. Runtime missing-value and collection
+traversal behavior remains unchanged.
+
 ### OpenAPI 3.1 Exclusive Bounds
-`OpenApiSchemaObject` accepts finite OpenAPI 3.1 numeric `exclusiveMinimum` and `exclusiveMaximum` values. Legacy boolean `exclusiveMinimum` and `exclusiveMaximum` inputs are rejected, including when an untyped `documentTransform` introduces them.
+`OpenApiSchemaObject` accepts finite numeric `minimum`, `maximum`,
+`exclusiveMinimum`, and `exclusiveMaximum` values. Final schema validation,
+including after `documentTransform`, rejects non-finite numeric bounds and
+length/size bounds that are not non-negative integers. This restriction applies
+to projected and explicit OpenAPI schemas, not runtime validator configuration.
+Legacy boolean `exclusiveMinimum` and `exclusiveMaximum` inputs are rejected,
+including when an untyped `documentTransform` introduces them.
 
 ### OpenAPI 3.1 Nullable Schemas
 `OpenApiSchemaObject` rejects legacy `nullable`. Use a `type` union such as `['string', 'null']`, or an `anyOf` branch with `{ type: 'null' }`; those OpenAPI 3.1 forms are preserved after `documentTransform`.
