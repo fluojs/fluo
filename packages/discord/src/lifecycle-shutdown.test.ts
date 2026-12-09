@@ -99,10 +99,13 @@ describe('DiscordService shutdown lifecycle regressions', () => {
       message: 'Discord transport failed to initialize.',
     });
 
-    await setImmediate();
-    expect(close).not.toHaveBeenCalled();
-
-    rejectVerification(verificationError);
+    try {
+      await setImmediate();
+      expect(close).not.toHaveBeenCalled();
+    } finally {
+      rejectVerification(verificationError);
+      await Promise.allSettled([startup, shutdown, startupExpectation]);
+    }
     await verificationSettled;
     await closeStarted;
     await startupExpectation;
@@ -193,10 +196,13 @@ describe('DiscordService shutdown lifecycle regressions', () => {
       message: 'Discord transport failed to close cleanly.',
     });
 
-    await setImmediate();
-    expect(close).not.toHaveBeenCalled();
-
-    rejectVerification(verificationError);
+    try {
+      await setImmediate();
+      expect(close).not.toHaveBeenCalled();
+    } finally {
+      rejectVerification(verificationError);
+      await Promise.allSettled([startup, shutdown, startupExpectation, shutdownExpectation]);
+    }
     await verificationSettled;
     await closeStarted;
     await Promise.all([startupExpectation, shutdownExpectation]);

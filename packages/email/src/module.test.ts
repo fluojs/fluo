@@ -1890,11 +1890,13 @@ describe('EmailModule', () => {
     const bootstrap = service.onModuleInit();
     await verifyStarted;
     const shutdown = service.onApplicationShutdown();
-    await Promise.resolve();
-
-    expect(createdTransport.closeCalls).toBe(0);
-
-    resolveVerify();
+    try {
+      await Promise.resolve();
+      expect(createdTransport.closeCalls).toBe(0);
+    } finally {
+      resolveVerify();
+      await Promise.allSettled([bootstrap, shutdown]);
+    }
     await shutdown;
     await bootstrap;
 
@@ -1940,12 +1942,14 @@ describe('EmailModule', () => {
     const delivery = service.send({ subject: 'Drain send', text: 'hello', to: ['user@example.com'] });
     await sendStarted;
     const shutdown = service.onApplicationShutdown();
-    await Promise.resolve();
-
-    expect(createdTransport.sendCalls).toBe(1);
-    expect(createdTransport.closeCalls).toBe(0);
-
-    resolveSend();
+    try {
+      await Promise.resolve();
+      expect(createdTransport.sendCalls).toBe(1);
+      expect(createdTransport.closeCalls).toBe(0);
+    } finally {
+      resolveSend();
+      await Promise.allSettled([delivery, shutdown]);
+    }
 
     await expect(delivery).resolves.toMatchObject({ messageId: 'delayed-1' });
     await shutdown;
@@ -1983,11 +1987,13 @@ describe('EmailModule', () => {
     await verifyStarted;
 
     const delivery = service.send({ subject: 'Readiness', text: 'hello', to: ['user@example.com'] });
-    await Promise.resolve();
-
-    expect(createdTransport.sendCalls).toBe(0);
-
-    resolveVerify();
+    try {
+      await Promise.resolve();
+      expect(createdTransport.sendCalls).toBe(0);
+    } finally {
+      resolveVerify();
+      await Promise.allSettled([bootstrap, delivery]);
+    }
 
     await bootstrap;
     await expect(delivery).resolves.toMatchObject({ messageId: 'delayed-1' });
