@@ -198,10 +198,12 @@ describe('React router decorators', () => {
     expect(mapping.match(createGetRequest('/v2/dashboard/42/edit'))?.params).toEqual({ id: '42' });
   });
 
-  it('rejects unsupported route grammar through the HTTP validation behavior', () => {
-    expect(() => Router('/files/*')).toThrow(InvalidRoutePathError);
-    expect(() => Path('/files/:id.json')).toThrow(InvalidRoutePathError);
-    expect(() => Path('/files?')).toThrow(InvalidRoutePathError);
-    expect(() => Path('/(.*)')).toThrow(InvalidRoutePathError);
+  it.each([
+    { input: "Router('/files/*')", decorate: () => Router('/files/*') },
+    { input: "Path('/files/:id.json')", decorate: () => Path('/files/:id.json') },
+    { input: "Path('/files?')", decorate: () => Path('/files?') },
+    { input: "Path('/(.*)')", decorate: () => Path('/(.*)') },
+  ])('rejects unsupported route grammar $input through the HTTP validation behavior', ({ decorate }) => {
+    expect(decorate).toThrow(InvalidRoutePathError);
   });
 });
