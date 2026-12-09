@@ -147,8 +147,28 @@ function installSseStream(requestContext: RequestContext) {
   return stream;
 }
 
+function createDeferredSignal(): { promise: Promise<void>; resolve: () => void } {
+  let resolve!: () => void;
+  const promise = new Promise<void>((complete) => {
+    resolve = complete;
+  });
+  return { promise, resolve };
+}
+
+async function awaitSignal(signal: Promise<void>, description: string): Promise<void> {
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([signal, new Promise<never>((_resolve, reject) => {
+      timeout = setTimeout(() => reject(new Error(`Timed out waiting for ${description}.`)), 1_000);
+    })]);
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 describe('CacheInterceptor', () => {
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.useRealTimers();
   });
 
@@ -173,12 +193,12 @@ describe('CacheInterceptor', () => {
     expect(next.handle).toHaveBeenCalledTimes(1);
   });
 
-  it('uses the concrete request path by default when @CacheKey is absent', async () => {
+  it('uses the concrete request path under the explicit route strategy when @CacheKey is absent', async () => {
     class ProductController {
       list() {}
     }
 
-    const { interceptor } = createInterceptor();
+    const { interceptor } = createInterceptor({ httpKeyStrategy: 'route' });
     const firstContext = createContext(ProductController, 'list', createRequestContext('GET', '/products?page=2', '/products'));
     const secondContext = createContext(ProductController, 'list', createRequestContext('GET', '/products?page=9', '/products'));
     const next: CallHandler = {
@@ -237,6 +257,7 @@ describe('CacheInterceptor', () => {
     }
 
     const { cacheService, interceptor } = createInterceptor();
+    const del = vi.spyOn(cacheService, 'del');
     await cacheService.set('GET:/products', { count: 1 }, 120);
 
     const context = createContext(ProductController, 'refresh', createRequestContext('POST', '/products/refresh'), 'POST');
@@ -248,6 +269,7 @@ describe('CacheInterceptor', () => {
 
     await expect(interceptor.intercept(context, next)).rejects.toThrow('refresh failed');
     await expect(cacheService.get('GET:/products')).resolves.toEqual({ count: 1 });
+    expect(del).not.toHaveBeenCalled();
   });
 
   it('treats ttl=0 as no-expiry caching by default', async () => {
@@ -559,7 +581,9 @@ describe('CacheInterceptor', () => {
     }
 
     const { cacheService, interceptor } = createInterceptor();
-    vi.spyOn(cacheService, 'del').mockRejectedValueOnce(new Error('redis down'));
+    await cacheService.set('GET:/products', { count: 1 }, 120);
+    const failure = new Error('redis down');
+    const del = vi.spyOn(cacheService, 'del').mockRejectedValueOnce(failure);
 
     const requestContext = createRequestContext('POST', '/products/refresh');
     const context = createContext(ProductController, 'refresh', requestContext, 'POST');
@@ -571,21 +595,30 @@ describe('CacheInterceptor', () => {
     await requestContext.response.send(value);
 
     expect(value).toEqual({ refreshed: true });
+    expect(del).toHaveBeenCalledExactlyOnceWith('GET:/products');
+    await expect(del.mock.results[0]?.value).rejects.toBe(failure);
+    await expect(cacheService.get('GET:/products')).resolves.toEqual({ count: 1 });
   });
 
   it('contains deferred eviction metadata failures after the response commits', async () => {
     const unhandledRejection = vi.fn();
+    const metadataStarted = createDeferredSignal();
+    const metadataError = new Error('evict metadata failed');
+    const metadata = vi.fn(async () => {
+      metadataStarted.resolve();
+      throw metadataError;
+    });
     process.once('unhandledRejection', unhandledRejection);
 
     try {
       class ProductController {
-        @CacheEvict(async () => {
-          throw new Error('evict metadata failed');
-        })
+        @CacheEvict(metadata)
         refresh() {}
       }
 
-      const { interceptor } = createInterceptor();
+      const { cacheService, interceptor } = createInterceptor();
+      await cacheService.set('GET:/products', { count: 1 }, 120);
+      const del = vi.spyOn(cacheService, 'del');
       const requestContext = createRequestContext('POST', '/products/refresh');
       const context = createContext(ProductController, 'refresh', requestContext, 'POST');
       const next: CallHandler = {
@@ -594,6 +627,12 @@ describe('CacheInterceptor', () => {
 
       const value = await interceptor.intercept(context, next);
       await expect(requestContext.response.send(value)).resolves.toBeUndefined();
+      await awaitSignal(metadataStarted.promise, 'eviction metadata resolver to enter');
+      expect(metadata).toHaveBeenCalledTimes(1);
+      await expect(metadata.mock.results[0]?.value).rejects.toBe(metadataError);
+      await expect(cacheService.get('GET:/products')).resolves.toEqual({ count: 1 });
+      expect(del).not.toHaveBeenCalled();
+      // Only the process-level unhandledRejection observation requires an event-loop turn.
       await new Promise<void>((resolve) => setImmediate(resolve));
 
       expect(value).toEqual({ refreshed: true });
@@ -631,6 +670,7 @@ describe('CacheInterceptor', () => {
     }
 
     const { cacheService, interceptor } = createInterceptor();
+    const del = vi.spyOn(cacheService, 'del');
     await cacheService.set('GET:/products', { count: 1 }, 120);
 
     const requestContext = createRequestContext('POST', '/products/refresh');
@@ -647,6 +687,7 @@ describe('CacheInterceptor', () => {
     await expect(requestContext.response.send(value)).rejects.toThrow('send failed');
 
     await expect(cacheService.get('GET:/products')).resolves.toEqual({ count: 1 });
+    expect(del).not.toHaveBeenCalled();
   });
 
   it('waits for a pending response.send before evicting', async () => {
@@ -655,18 +696,25 @@ describe('CacheInterceptor', () => {
       refresh() {}
     }
 
-    const { cacheService, interceptor } = createInterceptor();
+    const evicted = createDeferredSignal();
+    const { cacheService, interceptor } = createInterceptor({
+      observer: {
+        onCacheOperation(event) {
+          if (event.operation === 'del' && event.outcome === 'success') {
+            evicted.resolve();
+          }
+        },
+      },
+    });
     await cacheService.set('GET:/products', { count: 1 }, 120);
 
     const requestContext = createRequestContext('POST', '/products/refresh');
-    let resolveSend: () => void = () => {};
-    requestContext.response.send = vi.fn(() => {
-      return new Promise<void>((resolve) => {
-        resolveSend = () => {
-          requestContext.response.committed = true;
-          resolve();
-        };
-      });
+    const started = createDeferredSignal();
+    const released = createDeferredSignal();
+    requestContext.response.send = vi.fn(async () => {
+      started.resolve();
+      await released.promise;
+      requestContext.response.committed = true;
     });
     const context = createContext(ProductController, 'refresh', requestContext, 'POST');
     const next: CallHandler = {
@@ -677,14 +725,19 @@ describe('CacheInterceptor', () => {
 
     // Start response.send(...) but keep it pending.
     const sendPromise = requestContext.response.send(value);
-
-    await expect(cacheService.get('GET:/products')).resolves.toEqual({ count: 1 });
-
-    // Complete the send successfully; eviction should now run.
-    resolveSend();
-    await sendPromise;
-    await Promise.resolve();
-
+    const sendSettlement = Promise.allSettled([sendPromise]);
+    try {
+      await awaitSignal(started.promise, 'pending response writer to enter');
+      expect(requestContext.response.committed).toBe(false);
+      await expect(cacheService.get('GET:/products')).resolves.toEqual({ count: 1 });
+    } finally {
+      released.resolve();
+      const [settled] = await sendSettlement;
+      if (settled.status === 'fulfilled') {
+        await awaitSignal(evicted.promise, 'cache deletion after commit');
+      }
+    }
+    await expect(sendPromise).resolves.toBeUndefined();
     await expect(cacheService.get('GET:/products')).resolves.toBeUndefined();
   });
 
@@ -695,14 +748,17 @@ describe('CacheInterceptor', () => {
     }
 
     const { cacheService, interceptor } = createInterceptor();
+    const del = vi.spyOn(cacheService, 'del');
     await cacheService.set('GET:/products', { count: 1 }, 120);
 
     const requestContext = createRequestContext('POST', '/products/refresh');
-    let rejectSend: (error: unknown) => void = () => {};
-    requestContext.response.send = vi.fn(() => {
-      return new Promise<void>((_resolve, reject) => {
-        rejectSend = reject;
-      });
+    const started = createDeferredSignal();
+    const released = createDeferredSignal();
+    const failure = new Error('send failed');
+    requestContext.response.send = vi.fn(async () => {
+      started.resolve();
+      await released.promise;
+      throw failure;
     });
     const context = createContext(ProductController, 'refresh', requestContext, 'POST');
     const next: CallHandler = {
@@ -713,14 +769,18 @@ describe('CacheInterceptor', () => {
 
     // Start response.send(...) but keep it pending.
     const sendPromise = requestContext.response.send(value);
+    const sendSettlement = Promise.allSettled([sendPromise]);
+    try {
+      await awaitSignal(started.promise, 'failing response writer to enter');
+      await expect(cacheService.get('GET:/products')).resolves.toEqual({ count: 1 });
+    } finally {
+      released.resolve();
+      await sendSettlement;
+    }
+    await expect(sendPromise).rejects.toBe(failure);
 
     await expect(cacheService.get('GET:/products')).resolves.toEqual({ count: 1 });
-
-    // Complete the send with a failure; eviction must stay cancelled.
-    rejectSend(new Error('send failed'));
-    await expect(sendPromise).rejects.toThrow('send failed');
-
-    await expect(cacheService.get('GET:/products')).resolves.toEqual({ count: 1 });
+    expect(del).not.toHaveBeenCalled();
   });
 
   describe('httpKeyStrategy', () => {
@@ -863,7 +923,7 @@ describe('CacheInterceptor', () => {
       expect(await cacheService.get('/products')).toEqual({ page: 1 });
     });
 
-    it('strategy "route" isolates authenticated principals by default', async () => {
+    it('explicit strategy "route" isolates authenticated principals without a custom resolver', async () => {
       class ProductController {
         @CacheTTL(120)
         list() {}

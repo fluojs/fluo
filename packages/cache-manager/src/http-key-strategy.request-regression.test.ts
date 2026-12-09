@@ -235,6 +235,7 @@ describe('CacheModule HTTP key strategy defaults', () => {
 
   it.each(['parameter names', 'repeated values'])('reuses reversed Unicode %s and isolates distinct strings', async (part) => {
     let handlerCalls = 0;
+    const store = new MemoryStore();
 
     @Controller('/products')
     class ProductController {
@@ -249,7 +250,7 @@ describe('CacheModule HTTP key strategy defaults', () => {
     class AppModule {}
     defineModule(AppModule, {
       controllers: [ProductController],
-      imports: [CacheModule.forRoot()],
+      imports: [CacheModule.forRoot({ store })],
     });
 
     const app = await Test.createApp({ rootModule: AppModule });
@@ -286,14 +287,21 @@ describe('CacheModule HTTP key strategy defaults', () => {
       expect(decomposed.body).toEqual({ handlerCalls: 3 });
       expect(repeatedComposed.body).toEqual({ handlerCalls: 2 });
       expect(handlerCalls).toBe(3);
+      const canonicalKey = part === 'parameter names'
+        ? '/products?B=1&a=1&e%CC%81=1&%C3%A4=1&%C3%A9=1'
+        : '/products?tag=B&tag=a&tag=e%CC%81&tag=%C3%A4&tag=%C3%A9';
+      await expect(store.get(canonicalKey)).resolves.toEqual(first.body);
+      await expect(store.get('/products?tag=%C3%A9')).resolves.toEqual(composed.body);
+      await expect(store.get('/products?tag=e%CC%81')).resolves.toEqual(decomposed.body);
     } finally {
       collation.mockRestore();
       await app.close();
     }
   });
 
-  it('keeps distinct query values separate and canonicalizes equivalent query order', async () => {
+  it('defaults to route+query for actual parsed queries and canonicalizes equivalent query order', async () => {
     let handlerCalls = 0;
+    const store = new MemoryStore();
 
     @Controller('/products')
     class ProductController {
@@ -309,7 +317,7 @@ describe('CacheModule HTTP key strategy defaults', () => {
     class AppModule {}
     defineModule(AppModule, {
       controllers: [ProductController],
-      imports: [CacheModule.forRoot()],
+      imports: [CacheModule.forRoot({ store })],
     });
 
     const app = await Test.createApp({ rootModule: AppModule });
@@ -335,6 +343,9 @@ describe('CacheModule HTTP key strategy defaults', () => {
       expect(canonicalQuery.body).toEqual({ handlerCalls: 3 });
       expect(reorderedEquivalentQuery.body).toEqual({ handlerCalls: 3 });
       expect(handlerCalls).toBe(3);
+      await expect(store.get('/products?category=shirts')).resolves.toEqual(firstQuery.body);
+      await expect(store.get('/products?category=shoes')).resolves.toEqual(distinctQuery.body);
+      await expect(store.get('/products?limit=10&sort=name')).resolves.toEqual(canonicalQuery.body);
     } finally {
       await app.close();
     }
