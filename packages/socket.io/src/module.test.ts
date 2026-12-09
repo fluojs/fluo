@@ -2121,7 +2121,8 @@ describe('@fluojs/socket.io', () => {
         transports: ['websocket'],
       },
     );
-    const deferred = createDeferred<void>();
+    const entered = createDeferred<void>();
+    const release = createDeferred<void>();
     const listeners: {
       disconnect?: (reason: string, description: unknown) => void;
       onAny?: (event: string, ...args: unknown[]) => void;
@@ -2140,28 +2141,42 @@ describe('@fluojs/socket.io', () => {
     } as unknown as Socket;
     const state = Reflect.get(service, 'createConnectionHandlerState').call(service);
     const socketRegistry = Reflect.get(service, 'socketRegistry') as Map<string, Socket>;
-    let disconnectHandled = false;
+    const inFlightGatewayWork = Reflect.get(service, 'inFlightGatewayWork') as Set<Promise<void>>;
 
     Reflect.set(service, 'handleDisconnect', async () => {
-      disconnectHandled = true;
-      await deferred.promise;
+      entered.resolve();
+      await release.promise;
     });
 
     state.handlersReady = true;
     socketRegistry.set(socket.id, socket);
     Reflect.get(service, 'attachConnectionListeners').call(service, state, [], socket, {} as never);
 
-    listeners.disconnect?.('client namespace disconnect', undefined);
-    await Promise.resolve();
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    const deadline = new Promise<never>((_, reject) => {
+      timeout = setTimeout(() => reject(new Error('Disconnect gateway work did not settle')), 1000);
+    });
+    let work: Promise<void>[] = [];
+    try {
+      listeners.disconnect?.('client namespace disconnect', undefined);
+      work = [...inFlightGatewayWork];
+      expect(work).toHaveLength(1);
+      await Promise.race([entered.promise, deadline]);
+      expect(socketRegistry.has(socket.id)).toBe(true);
 
-    expect(disconnectHandled).toBe(true);
-    expect(socketRegistry.has(socket.id)).toBe(true);
-
-    deferred.resolve();
-    await Promise.resolve();
-    await Promise.resolve();
-
-    expect(socketRegistry.has(socket.id)).toBe(false);
+      release.resolve();
+      // This is the tracked work, including the registry deletion in finally.
+      await Promise.race([Promise.all(work), deadline]);
+      expect(socketRegistry.has(socket.id)).toBe(false);
+    } finally {
+      release.resolve();
+      try {
+        await Promise.race([Promise.allSettled(work), deadline]);
+      } finally {
+        clearTimeout(timeout);
+        socketRegistry.clear();
+      }
+    }
   });
 
   it('honors an explicit namespace path when joining or leaving a registered socket id', () => {
