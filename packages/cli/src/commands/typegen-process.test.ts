@@ -313,7 +313,7 @@ describe('fluo typegen process lifecycle', () => {
     // Then: the process exits with STALE=3, writes only an actionable error, and preserves the target.
     expect(checked.exitCode).toBe(3);
     expect(checked.stdout).toBe('');
-    expect(checked.stderr.split(/\r?\n/u)).toContain(`STALE ${outputPath}`);
+    expect(checked.stderr).toBe(`STALE ${outputPath}: generated React page types differ from the authoritative compiled catalog.\n`);
     expect(await readFile(outputPath, 'utf8')).toBe(stale);
   }, 45_000);
 
