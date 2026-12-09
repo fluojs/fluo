@@ -1,4 +1,6 @@
+import { AssertionError } from 'node:assert';
 import { type ChildProcess, spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
@@ -10,6 +12,65 @@ const fixturesDirectory = join(dirname(fileURLToPath(import.meta.url)), '../fixt
 const cliPath = join(fixturesDirectory, '../cli.ts');
 const tsxImport = createRequire(import.meta.url).resolve('tsx');
 const tempDirectories: string[] = [];
+const pendingChildren = new Set<ChildProcess>();
+
+function ownChild(child: ChildProcess) {
+  pendingChildren.add(child);
+  let closed = false;
+  let spawnError: Error | undefined;
+  const onError = (error: Error) => { spawnError ??= error; };
+  child.on('error', onError);
+  let exited = false;
+  const onExit = () => { exited = true; };
+  child.once('exit', onExit);
+  const completion = new Promise<{ exitCode: number | null; signal: NodeJS.Signals | null }>((resolve) => {
+    child.once('close', (exitCode, signal) => {
+      closed = true;
+      pendingChildren.delete(child);
+      if (!exited && !spawnError) spawnError = new Error('Typegen process closed without reporting exit');
+      child.off('error', onError);
+      child.off('exit', onExit);
+      resolve({ exitCode, signal });
+    });
+  });
+  return {
+    get failure() { return spawnError; },
+    async wait(timeoutMs = 15_000) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        const result = await Promise.race([
+          completion,
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(() => reject(spawnError ?? new Error('Typegen process timed out')), timeoutMs);
+          }),
+        ]);
+        if (spawnError) throw spawnError;
+        return result;
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+    async stop(preserveFailure = false) {
+      if (!closed) {
+        child.kill('SIGKILL');
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+          await Promise.race([
+            completion,
+            new Promise<never>((_, reject) => {
+              timer = setTimeout(() => reject(new Error('Typegen child did not close after termination')), 5_000);
+            }),
+          ]);
+        } catch (error) {
+          if (!preserveFailure) throw error;
+          console.error('Typegen process cleanup failed:', error);
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+    },
+  };
+}
 
 async function runTypegenProcess(argv: readonly string[], tsconfigPath: string): Promise<{
   readonly exitCode: number | null;
@@ -21,16 +82,29 @@ async function runTypegenProcess(argv: readonly string[], tsconfigPath: string):
     env: { ...process.env, TSX_TSCONFIG_PATH: tsconfigPath },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
+  const owner = ownChild(child);
   const stderr: Buffer[] = [];
   const stdout: Buffer[] = [];
-  child.stderr?.on('data', (chunk: Buffer) => stderr.push(chunk));
-  child.stdout?.on('data', (chunk: Buffer) => stdout.push(chunk));
-  const exitCode = await new Promise<number | null>((resolve) => child.once('exit', resolve));
-  return {
-    exitCode,
-    stderr: Buffer.concat(stderr).toString(),
-    stdout: Buffer.concat(stdout).toString(),
-  };
+  const onStderr = (chunk: Buffer) => stderr.push(chunk);
+  const onStdout = (chunk: Buffer) => stdout.push(chunk);
+  child.stderr?.on('data', onStderr);
+  child.stdout?.on('data', onStdout);
+  let failed = false;
+  try {
+    const { exitCode } = await owner.wait();
+    return {
+      exitCode,
+      stderr: Buffer.concat(stderr).toString(),
+      stdout: Buffer.concat(stdout).toString(),
+    };
+  } catch (error) {
+    failed = true;
+    throw error;
+  } finally {
+    await owner.stop(failed);
+    child.stderr?.off('data', onStderr);
+    child.stdout?.off('data', onStdout);
+  }
 }
 
 function applicationSource(basePath: string): string {
@@ -75,12 +149,12 @@ function routerSource(basePath: string): string {
   ].join('\n');
 }
 
-function waitForOutput(child: ChildProcess, output: string[], expected: string): Promise<void> {
+function waitForOutput(child: ChildProcess, owner: ReturnType<typeof ownChild>, output: string[], expected: string, timeoutMs = 15_000): Promise<void> {
   return new Promise((resolve, reject) => {
     const timeout = setTimeout(() => {
       cleanup();
-      reject(new Error(`Timed out waiting for ${expected}. Output:\n${output.join('')}`));
-    }, 15_000);
+      reject(owner.failure ?? new Error(`Timed out waiting for ${expected}. Output:\n${output.join('')}`));
+    }, timeoutMs);
     const inspect = () => {
       if (output.join('').includes(expected)) {
         cleanup();
@@ -89,24 +163,129 @@ function waitForOutput(child: ChildProcess, output: string[], expected: string):
     };
     const onExit = (code: number | null) => {
       cleanup();
-      reject(new Error(`Typegen process exited with ${String(code)} before ${expected}. Output:\n${output.join('')}`));
+      reject(owner.failure ?? new Error(`Typegen process exited with ${String(code)} before ${expected}. Output:\n${output.join('')}`));
+    };
+    const onError = (error: Error) => {
+      cleanup();
+      reject(error);
     };
     const cleanup = () => {
       clearTimeout(timeout);
       child.stdout?.off('data', inspect);
       child.off('exit', onExit);
+      child.off('error', onError);
     };
     child.stdout?.on('data', inspect);
     child.once('exit', onExit);
+    child.once('error', onError);
     inspect();
+    if (!output.join('').includes(expected) && (owner.failure || child.exitCode !== null || child.signalCode !== null)) onExit(child.exitCode);
   });
 }
 
 afterEach(async () => {
+  expect(pendingChildren.size, 'Cannot remove scratch while an owned typegen child has not closed').toBe(0);
   for (const directory of tempDirectories.splice(0)) {
     await rm(directory, { force: true, recursive: true });
   }
 });
+
+it('settles a pending child and its output before removing a failed watch scratch root', async () => {
+  for (const assertionFailure of [true, false]) {
+    const cwd = await mkdtemp(join(fixturesDirectory, 'typegen-watch-settlement-'));
+    tempDirectories.push(cwd);
+    const child = spawn(process.execPath, ['-e', `
+      process.stderr.write('diagnostic');
+      process.stdout.write('ready');
+      setInterval(() => {}, 1000);
+    `], { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
+    const owner = ownChild(child);
+    let closed = false;
+    child.once('close', () => { closed = true; });
+    const output: string[] = [];
+    const diagnostics: string[] = [];
+    const onStdout = (chunk: Buffer) => output.push(chunk.toString());
+    const onStderr = (chunk: Buffer) => diagnostics.push(chunk.toString());
+    child.stdout.on('data', onStdout);
+    child.stderr.on('data', onStderr);
+    const primary = new AssertionError({ message: 'controlled assertion failure' });
+    const action = async () => {
+      let failed = false;
+      try {
+        await waitForOutput(child, owner, output, 'ready');
+        if (assertionFailure) throw primary;
+        await waitForOutput(child, owner, output, 'never', 100);
+      } catch (error) {
+        failed = true;
+        throw error;
+      } finally {
+        await owner.stop(failed);
+        child.stdout.off('data', onStdout);
+        child.stderr.off('data', onStderr);
+      }
+    };
+    if (assertionFailure) await expect(action()).rejects.toBe(primary);
+    else await expect(action()).rejects.toThrow('Timed out waiting for never');
+    expect(closed).toBe(true);
+    expect(child.signalCode).toBe('SIGKILL');
+    expect(child.stdout.destroyed).toBe(true);
+    expect(child.stderr.destroyed).toBe(true);
+    expect(output.join('')).toBe('ready');
+    expect(diagnostics.join('')).toBe('diagnostic');
+    const pid = child.pid;
+    if (pid !== undefined) expect(() => process.kill(pid, 0)).toThrow(expect.objectContaining({ code: 'ESRCH' }));
+    await rm(cwd, { recursive: true, force: true });
+    await expect(readFile(cwd)).rejects.toMatchObject({ code: 'ENOENT' });
+  }
+}, 30_000);
+
+it('settles a completed child only after inherited stdout and stderr have drained', async () => {
+  const descendantSource = `
+    process.stdin.once('data', () => {
+      process.stdout.write('late stdout');
+      process.stderr.write('late stderr');
+      process.stdin.pause();
+    });
+  `;
+  // The direct child exits while its owned descendant retains both output pipes.
+  // The fourth pipe lets this test release the descendant after observing exit.
+  const child = spawn(process.execPath, ['-e', `
+    const { spawn } = require('node:child_process');
+    const descendant = spawn(process.execPath, ['-e', ${JSON.stringify(descendantSource)}], {
+      stdio: [3, 1, 2],
+    });
+    descendant.unref();
+  `], { stdio: ['ignore', 'pipe', 'pipe', 'pipe'] });
+  const owner = ownChild(child);
+  const exited = once(child, 'exit', { signal: AbortSignal.timeout(10_000) });
+  const closed = once(child, 'close', { signal: AbortSignal.timeout(15_000) });
+  const output: Buffer[] = [];
+  const diagnostics: Buffer[] = [];
+  child.stdout?.on('data', (chunk: Buffer) => output.push(chunk));
+  child.stderr?.on('data', (chunk: Buffer) => diagnostics.push(chunk));
+  const release = child.stdio[3];
+  if (!release || !('end' in release)) throw new Error('Expected the owned release pipe');
+  const result = owner.wait();
+  let failed = false;
+  try {
+    expect(await exited).toEqual([0, null]);
+    expect(await Promise.race([
+      result.then(() => 'returned'),
+      new Promise((resolve) => setImmediate(() => resolve('pending'))),
+    ])).toBe('pending');
+    release.end('release');
+    expect(await result).toEqual({ exitCode: 0, signal: null });
+    expect(Buffer.concat(output).toString()).toBe('late stdout');
+    expect(Buffer.concat(diagnostics).toString()).toBe('late stderr');
+  } catch (error) {
+    failed = true;
+    throw error;
+  } finally {
+    if (!release.writableEnded) release.end('release');
+    await owner.stop(failed);
+    await closed;
+  }
+}, 20_000);
 
 describe('fluo typegen process lifecycle', () => {
   it('returns the documented stale exit code from a real non-mutating check process', async () => {
@@ -134,9 +313,9 @@ describe('fluo typegen process lifecycle', () => {
     // Then: the process exits with STALE=3, writes only an actionable error, and preserves the target.
     expect(checked.exitCode).toBe(3);
     expect(checked.stdout).toBe('');
-    expect(checked.stderr).toContain(`STALE ${outputPath}`);
+    expect(checked.stderr.split(/\r?\n/u)).toContain(`STALE ${outputPath}`);
     expect(await readFile(outputPath, 'utf8')).toBe(stale);
-  }, 30_000);
+  }, 45_000);
 
   it('reloads changed page metadata and exits cleanly on SIGTERM', async () => {
     // Given: a standalone TypeScript application module watched by the real CLI process.
@@ -169,26 +348,33 @@ describe('fluo typegen process lifecycle', () => {
       env: { ...process.env, TSX_TSCONFIG_PATH: join(cwd, 'tsconfig.json') },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
-    child.stdout?.on('data', (chunk: Buffer) => output.push(chunk.toString()));
-    child.stderr?.on('data', (chunk: Buffer) => output.push(chunk.toString()));
+    const owner = ownChild(child);
+    const collect = (chunk: Buffer) => output.push(chunk.toString());
+    child.stdout?.on('data', collect);
+    child.stderr?.on('data', collect);
 
+    let failed = false;
     try {
-      await waitForOutput(child, output, `WATCHING ${cwd}`);
+      await waitForOutput(child, owner, output, `WATCHING ${cwd}`);
 
       // When: the authoritative module changes and the parent sends terminal shutdown.
       await writeFile(routerPath, routerSource('/inventory'), 'utf8');
-      await waitForOutput(child, output, `UPDATE ${outputPath}`);
+      await waitForOutput(child, owner, output, `UPDATE ${outputPath}`);
       child.kill('SIGTERM');
-      const exitCode = await new Promise<number | null>((resolve) => child.once('exit', resolve));
+      const { exitCode, signal } = await owner.wait();
 
       // Then: a fresh bootstrap publishes the changed catalog and the watcher exits successfully.
       expect(exitCode).toBe(0);
+      expect(signal).toBeNull();
       expect(await readFile(outputPath, 'utf8')).toContain('/inventory/:productId');
       expect(await readFile(outputPath, 'utf8')).not.toContain('/products/:productId');
+    } catch (error) {
+      failed = true;
+      throw error;
     } finally {
-      if (child.exitCode === null) {
-        child.kill('SIGKILL');
-      }
+      await owner.stop(failed);
+      child.stdout?.off('data', collect);
+      child.stderr?.off('data', collect);
     }
-  }, 30_000);
+  }, 60_000);
 });

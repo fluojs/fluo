@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { chmod, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, lstat, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { Server } from 'node:http';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { NodeHttpApplicationAdapter } from '@fluojs/platform-nodejs';
 import { FluoFactory } from '@fluojs/runtime';
@@ -26,6 +26,101 @@ const identities = () => ({
   bindHost: '192.0.2.1', serverHost: '192.0.2.1', sshHost: 'lead-configured-generator', remoteDirectory: '/prepared/3939',
 });
 const metrics = () => Array.from({ length: 5 }, () => ({ throughput: 1_000, cpuPerRequest: 100, p95: 1, p99: 2, rss: 1_000_000 }));
+
+function withScratchRoots(
+  action: (acquire: (prefix: string) => Promise<string>) => Promise<void>,
+  removeRoot = (root: string) => rm(root, { recursive: true, force: true }),
+) {
+  return async (t: TestContext) => {
+    const roots: string[] = [];
+    const acquire = async (prefix: string) => {
+      const root = await mkdtemp(fileURLToPath(new URL(`../results/issue-3939/${prefix}-`, import.meta.url)));
+      roots.push(root);
+      return root;
+    };
+    let failed = false;
+    try {
+      await action(acquire);
+    } catch (error) {
+      failed = true;
+      throw error;
+    } finally {
+      const cleanup = await Promise.allSettled(roots.map(async (root) => {
+        await removeRoot(root);
+        await assert.rejects(lstat(root), { code: 'ENOENT' });
+      }));
+      const failures = cleanup.filter((result) => result.status === 'rejected');
+      if (failures.length > 0) {
+        if (!failed) throw new AggregateError(failures.map((result) => result.reason), 'Scratch cleanup failed');
+        for (const failure of failures) t.diagnostic(`Scratch cleanup failed: ${String(failure.reason)}`);
+      }
+    }
+  };
+}
+
+test('scratch ownership: success and failed operations remove every acquired root', async (t) => {
+  const primary = new Error('controlled operation failure');
+  const assertion = new assert.AssertionError({ message: 'controlled assertion failure' });
+  for (const failure of [undefined, primary, assertion]) {
+    const owned: string[] = [];
+    const action = withScratchRoots(async (acquire) => {
+      owned.push(await acquire('cleanup-main'));
+      owned.push(await acquire('cleanup-external'));
+      await writeFile(join(owned[1], 'original.json'), 'original');
+      await symlink(join(owned[1], 'original.json'), join(owned[0], 'link.json'));
+      if (failure) throw failure;
+    });
+    if (failure) await assert.rejects(action(t), (error) => error === failure);
+    else await action(t);
+    assert.equal(owned.length, 2);
+    for (const root of owned) await assert.rejects(lstat(root), { code: 'ENOENT' });
+  }
+  const acquired: string[] = [];
+  await assert.rejects(withScratchRoots(async (acquire) => {
+    acquired.push(await acquire('cleanup-partial'));
+    await acquire('nonexistent-parent/cleanup');
+  })(t), { code: 'ENOENT' });
+  assert.equal(acquired.length, 1);
+  await assert.rejects(lstat(acquired[0]), { code: 'ENOENT' });
+});
+
+test('scratch ownership: recursive removal leaves non-owned symlink targets and siblings intact', async (t) => {
+  await withScratchRoots(async (acquireSibling) => {
+    const sibling = await acquireSibling('cleanup-sibling');
+    const original = join(sibling, 'retained.json');
+    await writeFile(original, 'retained');
+    const owned: string[] = [];
+    await withScratchRoots(async (acquire) => {
+      owned.push(await acquire('cleanup-link'));
+      await symlink(sibling, join(owned[0], 'sibling'));
+    })(t);
+    await assert.rejects(lstat(owned[0]), { code: 'ENOENT' });
+    assert.equal(await readFile(original, 'utf8'), 'retained');
+  })(t);
+});
+
+test('scratch ownership: a cleanup error does not replace the primary operation error', async (t) => {
+  const primary = new Error('primary');
+  const cleanupError = new Error('controlled cleanup failure');
+  const roots: string[] = [];
+  const attempts: string[] = [];
+  try {
+    const action = withScratchRoots(async (acquire) => {
+      roots.push(await acquire('cleanup-error'));
+      roots.push(await acquire('cleanup-error-companion'));
+      throw primary;
+    }, async (root) => {
+      attempts.push(root);
+      if (root === roots[0]) throw cleanupError;
+      await rm(root, { recursive: true, force: true });
+    });
+    await assert.rejects(action(t), (error) => error === primary);
+    assert.deepEqual(attempts, roots);
+    await assert.rejects(lstat(roots[1]), { code: 'ENOENT' });
+  } finally {
+    await Promise.all(roots.map((root) => rm(root, { recursive: true, force: true })));
+  }
+});
 
 function rawFixture() {
   return {
@@ -108,8 +203,8 @@ for (const [scenario, verdict, expectedExitCode] of [
   ['reordered-shards', 'FAIL_EVIDENCE', 1],
   ['historical', 'HISTORICAL_NOT_ESTABLISHED', 1],
 ] as const) {
-  test(`evaluate-aa CLI: ${scenario} synthetic raw -> exit ${expectedExitCode} with report and raw retained`, { timeout: 15_000 }, async () => {
-    const directory = await mkdtemp(fileURLToPath(new URL(`../results/issue-3939/cli-gate-${scenario}-`, import.meta.url)));
+  test(`evaluate-aa CLI: ${scenario} synthetic raw -> exit ${expectedExitCode} with report and raw retained`, { timeout: 15_000 }, withScratchRoots(async (acquire) => {
+    const directory = await acquire(`cli-gate-${scenario}`);
     const manifestPath = join(directory, 'manifest.json');
     const rawPath = join(directory, 'raw.json');
     const reportPath = join(directory, 'report.json');
@@ -138,7 +233,7 @@ for (const [scenario, verdict, expectedExitCode] of [
     }
     if (scenario === 'outside-root') {
       await rm(join(directory, references[0].path));
-      const outside = await mkdtemp(fileURLToPath(new URL('../results/issue-3939/shard-external-', import.meta.url)));
+      const outside = await acquire('shard-external');
       const original = join(outside, 'original.json');
       await writeFile(original, JSON.stringify(raw.records[0]));
       await symlink(original, join(directory, references[0].path));
@@ -163,11 +258,11 @@ for (const [scenario, verdict, expectedExitCode] of [
     assert.deepEqual(JSON.parse(stdout), JSON.parse(reportBytes));
     assert.equal(await readFile(rawPath, 'utf8'), rawBytes);
     assert.equal(await readFile(manifestPath, 'utf8'), manifestBytes);
-  });
+  }));
 }
 
-test('raw shards: large original -> immutable full bytes with bounded index', async () => {
-  const directory = await mkdtemp(fileURLToPath(new URL('../results/issue-3939/shard-full-', import.meta.url)));
+test('raw shards: large original -> immutable full bytes with bounded index', withScratchRoots(async (acquire) => {
+  const directory = await acquire('shard-full');
   const original = { ...calibrationFixture().records[0], extraRaw: 'x'.repeat(1_310_000) };
 
   const reference = writeRawShard(directory, 'record-0.json', original);
@@ -176,10 +271,10 @@ test('raw shards: large original -> immutable full bytes with bounded index', as
   assert.deepEqual(retained, original);
   assert.ok(JSON.stringify(reference).length < 200);
   assert.throws(() => writeRawShard(directory, 'record-0.json', { overwritten: true }), /EEXIST/);
-});
+}));
 
-test('raw shards: next record tampered after iterator starts -> detects original incrementally', async () => {
-  const directory = await mkdtemp(fileURLToPath(new URL('../results/issue-3939/shard-incremental-', import.meta.url)));
+test('raw shards: next record tampered after iterator starts -> detects original incrementally', withScratchRoots(async (acquire) => {
+  const directory = await acquire('shard-incremental');
   const records = calibrationFixture().records.slice(0, 2).map((record, ordinal) => writeRawShard(directory, `record-${ordinal}.json`, record));
   const iterator = readRawRecords(join(directory, 'raw.json'), { records });
   await iterator.next();
@@ -189,10 +284,10 @@ test('raw shards: next record tampered after iterator starts -> detects original
   const action = iterator.next();
 
   await assert.rejects(action, /Tampered raw shard/);
-});
+}));
 
-test('raw shards: equal-byte-length valid JSON tamper -> evaluator rejects original hash', async () => {
-  const directory = await mkdtemp(fileURLToPath(new URL('../results/issue-3939/shard-equal-length-', import.meta.url)));
+test('raw shards: equal-byte-length valid JSON tamper -> evaluator rejects original hash', withScratchRoots(async (acquire) => {
+  const directory = await acquire('shard-equal-length');
   const raw = calibrationFixture();
   const records = raw.records.map((record, ordinal) => writeRawShard(directory, `record-${ordinal}.json`, record));
   const path = join(directory, 'raw.json');
@@ -215,19 +310,19 @@ test('raw shards: equal-byte-length valid JSON tamper -> evaluator rejects origi
     assert.equal(error.message, 'Tampered raw shard bytes or hash');
     return true;
   });
-});
+}));
 
-test('raw shards: outside-root relative reference -> rejects original path', async () => {
-  const directory = await mkdtemp(fileURLToPath(new URL('../results/issue-3939/shard-path-', import.meta.url)));
+test('raw shards: outside-root relative reference -> rejects original path', withScratchRoots(async (acquire) => {
+  const directory = await acquire('shard-path');
   const reference = { path: '../record-0.json', bytes: 2, sha256: hash };
 
   const action = readRawShard(directory, reference);
 
   await assert.rejects(action, /outside-root/);
-});
+}));
 
-test('raw shards: retained full failure -> authenticates original and rejects calibration', async () => {
-  const directory = await mkdtemp(fileURLToPath(new URL('../results/issue-3939/shard-failure-', import.meta.url)));
+test('raw shards: retained full failure -> authenticates original and rejects calibration', withScratchRoots(async (acquire) => {
+  const directory = await acquire('shard-failure');
   const failure = { error: { traffic: rawFixture(), stdout: 'x'.repeat(1_310_000) } };
   const reference = writeRawShard(directory, 'failure-0.json', failure);
   const path = join(directory, 'raw.json');
@@ -238,10 +333,10 @@ test('raw shards: retained full failure -> authenticates original and rejects ca
 
   await assert.rejects(action, /Invalid attempts/);
   assert.deepEqual(await readRawShard(directory, reference), failure);
-});
+}));
 
-test('raw shards: tampered retained failure -> rejects original diagnostics hash', async () => {
-  const directory = await mkdtemp(fileURLToPath(new URL('../results/issue-3939/shard-failure-tampered-', import.meta.url)));
+test('raw shards: tampered retained failure -> rejects original diagnostics hash', withScratchRoots(async (acquire) => {
+  const directory = await acquire('shard-failure-tampered');
   const reference = writeRawShard(directory, 'failure-0.json', { error: { traffic: rawFixture() } });
   const path = join(directory, 'raw.json');
   await writeFile(path, JSON.stringify({ kind: 'issue-3939-raw-shards-v1', issue: 3939, designSha256: DESIGN_SHA256, phase: 'aa', manifestSha256: hash,
@@ -252,7 +347,7 @@ test('raw shards: tampered retained failure -> rejects original diagnostics hash
   const action = evaluateRawIndex(path, hash, hash);
 
   await assert.rejects(action, /Tampered raw shard/);
-});
+}));
 
 test('raw shards: evaluator consumes each original before next yield -> retains metrics rather than all full raw', async () => {
   const input = calibrationFixture();
@@ -270,8 +365,8 @@ test('raw shards: evaluator consumes each original before next yield -> retains 
   assert.equal(result.observations.length, 44);
 });
 
-test('raw shards: historical successful synthetic raw -> readable but never promoted to current calibration', async () => {
-  const directory = await mkdtemp(fileURLToPath(new URL('../results/issue-3939/shard-historical-', import.meta.url)));
+test('raw shards: historical successful synthetic raw -> readable but never promoted to current calibration', withScratchRoots(async (acquire) => {
+  const directory = await acquire('shard-historical');
   const path = join(directory, 'raw.json');
   const bytes = JSON.stringify(calibrationFixture());
   await writeFile(path, bytes);
@@ -280,7 +375,7 @@ test('raw shards: historical successful synthetic raw -> readable but never prom
 
   assert.equal(result.aa, 'HISTORICAL_NOT_ESTABLISHED');
   assert.equal(await readFile(path, 'utf8'), bytes);
-});
+}));
 
 test('evaluateAA: complete stable finite matrix -> calibrates without claiming headroom', () => {
   const input = calibrationFixture();
