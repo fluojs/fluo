@@ -209,9 +209,9 @@ describe('Drizzle opt-in Result rollback', { timeout: 2_000 }, () => {
       const failure = { rejected: true };
       const boundary: TransactionBoundaryOptions<typeof failure> = { shouldRollback: (value) => value.rejected };
       const closeOwnerMethod = 'closeTransactionBoundaryOwner';
-      const closeOwner = drizzle[closeOwnerMethod].bind(drizzle);
+      const closeOwner = drizzle[closeOwnerMethod];
       drizzle[closeOwnerMethod] = (owner) => {
-        const closing = closeOwner(owner);
+        const closing = closeOwner.call(drizzle, owner);
         closingEntered.resolve();
         return closing;
       };
@@ -257,6 +257,7 @@ describe('Drizzle opt-in Result rollback', { timeout: 2_000 }, () => {
         childRelease.resolve();
         siblingRelease.resolve();
         await Promise.allSettled([observed, child, sibling]);
+        drizzle[closeOwnerMethod] = closeOwner;
       }
     },
   );
@@ -265,7 +266,7 @@ describe('Drizzle opt-in Result rollback', { timeout: 2_000 }, () => {
     // Given: multiple nested results share one native transaction.
     const { drizzle, events } = nativeFixture();
     const first = { rejected: true, name: 'first' };
-    const second = { rejected: true, name: 'second' };
+    const second = { ...first };
     const boundary: TransactionBoundaryOptions<typeof first> = { shouldRollback: (value) => value.rejected };
 
     // When: two children reject their values, but a later child and the root accept theirs.
@@ -279,6 +280,7 @@ describe('Drizzle opt-in Result rollback', { timeout: 2_000 }, () => {
     // Then: no later evaluation clears or replaces the first sticky failure.
     await expect(run).rejects.toMatchObject({ result: first });
     await expect(run).rejects.toBeInstanceOf(TransactionRollbackOnlyError);
+    await expect(run.catch((error: TransactionRollbackOnlyError) => error.result)).resolves.toBe(first);
     expect(events).toEqual(['begin:1', 'rollback:1']);
   });
 
@@ -302,9 +304,9 @@ describe('Drizzle opt-in Result rollback', { timeout: 2_000 }, () => {
         await rollbackRelease.promise;
       }, { ...observerDouble, beginAttempt: () => ({ confirmRollback }) });
       const closeOwnerMethod = 'closeTransactionBoundaryOwner';
-      const closeOwner = drizzle[closeOwnerMethod].bind(drizzle);
+      const closeOwner = drizzle[closeOwnerMethod];
       drizzle[closeOwnerMethod] = (owner) => {
-        const closing = closeOwner(owner);
+        const closing = closeOwner.call(drizzle, owner);
         drainEntered.resolve();
         return closing;
       };
@@ -364,6 +366,7 @@ describe('Drizzle opt-in Result rollback', { timeout: 2_000 }, () => {
         childRelease.resolve();
         rollbackRelease.resolve();
         await Promise.allSettled([observed, child]);
+        drizzle[closeOwnerMethod] = closeOwner;
       }
     },
   );

@@ -1107,7 +1107,11 @@ describe('@fluojs/drizzle', () => {
     const openTransaction = drizzle.requestTransaction(async () => {
       events.push('request:start');
       controller.abort(new Error('request aborted synchronously during fallback'));
-      await fallbackBarrier.promise;
+      try {
+        await fallbackBarrier.promise;
+      } finally {
+        events.push('request:callback-settled');
+      }
     }, controller.signal);
 
     let shutdownPromise: Promise<void> | undefined;
@@ -1120,13 +1124,15 @@ describe('@fluojs/drizzle', () => {
       shutdownPromise = drizzle.onApplicationShutdown();
       await Promise.resolve();
       expect(events).toEqual(['request:start']);
+      expect(drizzle.createPlatformStatusSnapshot().details.activeRequestTransactions).toBe(1);
 
       fallbackBarrier.reject(callbackError);
       await shutdownPromise;
       await new Promise<void>((resolve) => setImmediate(resolve));
 
       // Then: disposal waits for callback settlement and its rejection remains observed.
-      expect(events).toEqual(['request:start', 'dispose']);
+      expect(events).toEqual(['request:start', 'request:callback-settled', 'dispose']);
+      expect(drizzle.createPlatformStatusSnapshot().details.activeRequestTransactions).toBe(0);
       expect(unhandledRejections).toEqual([]);
     } finally {
       fallbackBarrier.reject(callbackError);
