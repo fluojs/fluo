@@ -32,7 +32,6 @@ import {
   type RequestObservationContext,
   type RequestObserver,
   Route,
-  SseResponse,
   UseGuards,
   UseInterceptors,
   Version,
