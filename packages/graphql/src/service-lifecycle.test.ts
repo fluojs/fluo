@@ -248,7 +248,9 @@ describe('GraphqlLifecycleService cleanup ownership', () => {
         () => { events.push('second:rejected'); },
       );
       expect(dispose).toHaveBeenCalledTimes(2);
-      expect(events).toEqual(['retry:start']);
+      // Allow independent cleanup continuations to settle before opening the disposal gate.
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      expect([...events]).toEqual(['retry:start']);
     } finally {
       releaseDisposal?.();
       await Promise.all([firstSettlement, secondSettlement]);
