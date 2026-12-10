@@ -131,6 +131,54 @@ class ResponseTarget extends Writable {
 }
 
 describe('Pages transport cancellation and input ownership', () => {
+  it('shares pending bootstrap after two real HTTP requests enter the same facade', async () => {
+    const bootstrap = deferred<NextHttpApplicationAdapter>();
+    const loaded = deferred<void>();
+    const secondEntered = deferred<void>();
+    const adapter = NextHttpApplicationAdapter.create();
+    await adapter.listen({
+      async dispatch(_request, response) {
+        await response.send('shared bootstrap');
+      },
+    });
+    cleanups.push(() => adapter.close());
+    const loader = vi.fn(() => {
+      loaded.resolve();
+      return bootstrap.promise;
+    });
+    const handler = createNextPagesRouterHandler(loader);
+    const completions: Promise<unknown>[] = [];
+    const server = await serve((request, response) => {
+      const result: unknown = Reflect.apply(handler, undefined, [request, response]);
+      completions.push(Promise.resolve(result));
+      if (completions.length === 2) secondEntered.resolve();
+      return result;
+    });
+
+    const first = connect(server.url);
+    first.client.end();
+    await bounded(loaded.promise);
+    const second = connect(server.url);
+    second.client.end();
+    try {
+      await bounded(secondEntered.promise);
+      expect(loader).toHaveBeenCalledTimes(1);
+    } finally {
+      bootstrap.resolve(adapter);
+    }
+
+    await Promise.all([first, second].map(async ({ response: incoming }) => {
+      const response = await bounded(incoming);
+      const chunks: Buffer[] = [];
+      response.on('data', (chunk: Buffer) => chunks.push(chunk));
+      await bounded(once(response, 'end'));
+      expect(response.statusCode).toBe(200);
+      expect(Buffer.concat(chunks).toString()).toBe('shared bootstrap');
+    }));
+    await bounded(Promise.all(completions));
+    expect(loader).toHaveBeenCalledTimes(1);
+  });
+
   it('aborts the Fluo signal when the client closes before a response is ready', async () => {
     // Given
     const entered = deferred<AbortSignal>();
