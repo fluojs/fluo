@@ -183,11 +183,12 @@ export class FastifyHttpApplicationAdapter implements HttpApplicationAdapter {
   }
 
   getServer(): unknown {
+    this.ensureApp();
     return this.app.server;
   }
 
   getRealtimeCapability() {
-    return createServerBackedHttpAdapterRealtimeCapability(this.app.server);
+    return createServerBackedHttpAdapterRealtimeCapability(this.getServer());
   }
 
   getListenTarget(): FastifyListenTarget {
@@ -207,12 +208,7 @@ export class FastifyHttpApplicationAdapter implements HttpApplicationAdapter {
       return this.listenInFlight;
     }
 
-    if (this.appClosed) {
-      this.app = createFastifyApp(this.httpsOptions, this.maxBodySize);
-      this.appClosed = false;
-      this.fastifyConfigurationInFlight = undefined;
-      this.pluginsReady = false;
-    }
+    this.ensureApp();
 
     this.dispatcher = dispatcher;
     this.configureNativeRouteDescriptors(dispatcher);
@@ -261,6 +257,15 @@ export class FastifyHttpApplicationAdapter implements HttpApplicationAdapter {
     }
 
     return waitForCloseWithTimeout(this.closeInFlight, this.shutdownTimeoutMs);
+  }
+
+  private ensureApp(): void {
+    if (this.appClosed && !this.closeInFlight) {
+      this.app = createFastifyApp(this.httpsOptions, this.maxBodySize);
+      this.appClosed = false;
+      this.fastifyConfigurationInFlight = undefined;
+      this.pluginsReady = false;
+    }
   }
 
   private async closeApplication(): Promise<void> {

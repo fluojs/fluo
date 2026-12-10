@@ -593,6 +593,79 @@ describe('@fluojs/platform-fastify', () => {
     }
   });
 
+  it.each(['getServer', 'getRealtimeCapability', 'listen'] as const)(
+    'keeps one next-lifecycle host when %s is called first after close settles',
+    async (firstAccess) => {
+      const configurationStarted = createDeferred<void>();
+      const releaseConfiguration = createDeferred<void>();
+      const configuredServers: unknown[] = [];
+      const adapter = createFastifyAdapter({
+        configureFastify: async (app) => {
+          configuredServers.push(app.server);
+          if (configuredServers.length === 2) {
+            configurationStarted.resolve();
+            await releaseConfiguration.promise;
+          }
+        },
+        host: '127.0.0.1',
+        port: 0,
+      });
+      const dispatcher: Dispatcher = {
+        async dispatch(_request, response) {
+          await response.send({ ok: true });
+        },
+      };
+      const firstServer = adapter.getServer();
+      let nextListen: Promise<void> | undefined;
+
+      try {
+        expect(adapter.getRealtimeCapability().server).toBe(firstServer);
+        expect(configuredServers).toEqual([]);
+        await adapter.listen(dispatcher);
+        expect(adapter.getServer()).toBe(firstServer);
+        await adapter.close();
+
+        let nextServer: unknown;
+        switch (firstAccess) {
+          case 'getServer':
+            nextServer = adapter.getServer();
+            break;
+          case 'getRealtimeCapability':
+            nextServer = adapter.getRealtimeCapability().server;
+            break;
+          case 'listen':
+            nextListen = adapter.listen(dispatcher);
+            nextServer = adapter.getServer();
+            break;
+        }
+
+        expect(nextServer).not.toBe(firstServer);
+        expect(adapter.getServer()).toBe(nextServer);
+        expect(adapter.getRealtimeCapability().server).toBe(nextServer);
+        expect(configuredServers).toEqual([firstServer]);
+
+        nextListen ??= adapter.listen(dispatcher);
+        await configurationStarted.promise;
+        expect(adapter.getServer()).toBe(nextServer);
+        expect(adapter.getRealtimeCapability().server).toBe(nextServer);
+        releaseConfiguration.resolve();
+        await nextListen;
+        await adapter.listen(dispatcher);
+
+        expect(adapter.getServer()).toBe(nextServer);
+        expect(adapter.getRealtimeCapability().server).toBe(nextServer);
+        expect(configuredServers).toEqual([firstServer, nextServer]);
+        const response = await requestHttp({ path: '/', port: getBoundPort(nextServer) });
+        expect(response.statusCode).toBe(200);
+        expect(JSON.parse(response.body)).toEqual({ ok: true });
+      } finally {
+        releaseConfiguration.resolve();
+        await nextListen;
+        await adapter.close();
+      }
+    },
+  );
+
   it('configures every created Fastify instance once before internal registration', async () => {
     const configuredInstances = new Set<FastifyInstance>();
     const configurationOrder: string[] = [];
@@ -2349,6 +2422,7 @@ describe('@fluojs/platform-fastify', () => {
     };
 
     await adapter.listen(firstDispatcher);
+    const closingServer = adapter.getServer();
     const firstResponse = await requestHttp({ method: 'GET', path: '/', port: getBoundPort(adapter.getServer()) });
     const closePromise = adapter.close();
     await closeStarted.promise;
@@ -2361,6 +2435,8 @@ describe('@fluojs/platform-fastify', () => {
     try {
       await Promise.resolve();
       expect(relistenSettled).toBe(false);
+      expect(adapter.getServer()).toBe(closingServer);
+      expect(adapter.getRealtimeCapability().server).toBe(closingServer);
 
       releaseClose.resolve();
       await Promise.all([closePromise, observedRelisten]);
@@ -2374,6 +2450,54 @@ describe('@fluojs/platform-fastify', () => {
     } finally {
       releaseClose.resolve();
       await Promise.allSettled([closePromise, observedRelisten]);
+      await adapter.close();
+    }
+  });
+
+  it('keeps the closing host after a close timeout until underlying shutdown settles', async () => {
+    const closeStarted = createDeferred<void>();
+    const releaseClose = createDeferred<void>();
+    const adapter = createFastifyAdapter({
+      configureFastify(app) {
+        app.addHook('preClose', async () => {
+          closeStarted.resolve();
+          await releaseClose.promise;
+        });
+      },
+      host: '127.0.0.1',
+      port: 0,
+      shutdownTimeoutMs: 20,
+    });
+    const dispatcher: Dispatcher = {
+      async dispatch(_request, response) {
+        await response.send({ ok: true });
+      },
+    };
+    let nextListen: Promise<void> | undefined;
+
+    try {
+      await adapter.listen(dispatcher);
+      const closingServer = adapter.getServer();
+      const closeResult = expect(adapter.close()).rejects.toThrow(/shutdown timeout/i);
+      await closeStarted.promise;
+      await closeResult;
+
+      expect(adapter.getServer()).toBe(closingServer);
+      expect(adapter.getRealtimeCapability().server).toBe(closingServer);
+      nextListen = adapter.listen(dispatcher);
+      expect(adapter.getServer()).toBe(closingServer);
+      expect(adapter.getRealtimeCapability().server).toBe(closingServer);
+
+      releaseClose.resolve();
+      await nextListen;
+      expect(adapter.getServer()).not.toBe(closingServer);
+      expect(adapter.getRealtimeCapability().server).toBe(adapter.getServer());
+      const response = await requestHttp({ path: '/', port: getBoundPort(adapter.getServer()) });
+      expect(response.statusCode).toBe(200);
+      expect(JSON.parse(response.body)).toEqual({ ok: true });
+    } finally {
+      releaseClose.resolve();
+      await nextListen;
       await adapter.close();
     }
   });
