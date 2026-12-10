@@ -59,6 +59,10 @@ export class NodeListenLifecycle {
       return this.listenInFlight;
     }
 
+    if (this.server.listening) {
+      return Promise.reject(new Error('Node HTTP adapter is already listening.'));
+    }
+
     onAdmitted();
     const abortController = new AbortController();
     this.listenAbortController = abortController;
