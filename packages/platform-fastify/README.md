@@ -155,6 +155,8 @@ Do not rely on unsafe casts of those `unknown` fields when migrating NestJS `@Re
 ### Server-Backed Real-Time
 Fastify provides a `server-backed` capability that allows `@fluojs/websockets` to attach directly to the underlying Node.js HTTP server.
 
+After the underlying `close()` settles, the first `getServer()`, `getRealtimeCapability()`, or `listen()` call acquires one new Fastify host for the next lifecycle. Repeated lookups, lookups during startup, and lookups after listening all return the same server, so realtime integrations attached during a new application's bootstrap use the actual next listener. Getters do not run `configureFastify`; configuration runs once during that host's `listen()` process, before internal plugins and routes are registered. If the close wait times out while the underlying close is still in flight, getters keep the closing host and `listen()` waits for the underlying shutdown to settle.
+
 ```typescript
 @WebSocketGateway({ path: '/ws' })
 export class MyGateway {}

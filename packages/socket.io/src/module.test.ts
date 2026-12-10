@@ -1155,6 +1155,66 @@ describe('@fluojs/socket.io', () => {
     }
   });
 
+  it('binds Socket.IO bootstrap to the next listener when a Fastify adapter is reused', async () => {
+    const adapter = FastifyHttpApplicationAdapter.create({ host: '127.0.0.1', port: 0 });
+
+    for (const lifecycle of ['first', 'second']) {
+      class GatewayState {
+        messages: unknown[] = [];
+      }
+
+      @Inject(GatewayState)
+      @WebSocketGateway({ path: '/reuse' })
+      class ReuseGateway {
+        constructor(private readonly state: GatewayState) {}
+
+        @OnMessage('ping')
+        onPing(
+          payload: unknown,
+          _socket: Socket,
+          _request: SocketIoHandshakeRequest,
+          acknowledgement?: (response: unknown) => void,
+        ) {
+          this.state.messages.push(payload);
+          acknowledgement?.({ lifecycle, payload });
+        }
+      }
+
+      class AppModule {}
+      defineModule(AppModule, {
+        imports: [SocketIoModule.forRoot({ transports: ['websocket'] })],
+        providers: [GatewayState, ReuseGateway],
+      });
+
+      const app = await FluoFactory.create(AppModule, { adapter });
+      let socket: ClientSocket | undefined;
+
+      try {
+        const io = await app.container.resolve<SocketIoServer>(SOCKETIO_SERVER);
+        const bootstrapServer = io.httpServer;
+        const state = await app.container.resolve(GatewayState);
+        await app.listen();
+        expect(bootstrapServer).toBe(adapter.getServer());
+
+        const activeSocket = createClient(`http://127.0.0.1:${String(getBoundPortFromAdapter(adapter))}/reuse`, {
+          reconnection: false,
+          transports: ['websocket'],
+        });
+        socket = activeSocket;
+        await onceConnected(activeSocket);
+        const acknowledgement = await new Promise<unknown>((resolve) => {
+          activeSocket.emit('ping', { lifecycle }, resolve);
+        });
+
+        expect(acknowledgement).toEqual({ lifecycle, payload: { lifecycle } });
+        expect(state.messages).toEqual([{ lifecycle }]);
+      } finally {
+        socket?.close();
+        await app.close();
+      }
+    }
+  });
+
   it('rejects incomplete server-like bridge objects before constructing Socket.IO', () => {
     const service = new SocketIoLifecycleService(
       {} as never,
