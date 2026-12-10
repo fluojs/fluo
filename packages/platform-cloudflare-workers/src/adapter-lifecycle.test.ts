@@ -84,6 +84,61 @@ afterEach(() => {
 });
 
 describe('@fluojs/platform-cloudflare-workers lifecycle regressions', () => {
+  it('close: overlapping calls with a timely request -> both drain successfully and clear the deadline', async () => {
+    vi.useFakeTimers();
+
+    const adapter = CloudflareWorkerHttpApplicationAdapter.create();
+    const release = createDeferred<void>();
+    const entered = createDeferred<void>();
+    const lifecycles: Promise<unknown>[] = [];
+    const closes: Promise<void>[] = [];
+    const outcomes: unknown[] = [];
+    let fetch: Promise<Response> | undefined;
+    const observeClose = () => {
+      const close = adapter.close().then(
+        () => { outcomes.push('closed'); },
+        (error: unknown) => { outcomes.push(error); },
+      );
+      closes.push(close);
+      return close;
+    };
+    try {
+      await adapter.listen({
+        async dispatch(_request: FrameworkRequest, response: FrameworkResponse) {
+          entered.resolve();
+          await release.promise;
+          response.setStatus(200);
+          await response.send({ ok: true });
+        },
+      });
+      fetch = adapter.fetch(new Request('https://worker.test/slow'), {}, createExecutionContext(
+        (promise) => { lifecycles.push(promise); },
+      ));
+      await entered.promise;
+
+      observeClose();
+      await vi.advanceTimersByTimeAsync(5_000);
+      observeClose();
+      await vi.advanceTimersByTimeAsync(4_999);
+      expect(outcomes).toEqual([]);
+      release.resolve();
+      const response = await fetch;
+      await Promise.all(lifecycles);
+      await Promise.all(closes);
+
+      expect(response.status).toBe(200);
+      expect(outcomes).toEqual(['closed', 'closed']);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      release.resolve();
+      await fetch;
+      await Promise.all(lifecycles);
+      await Promise.all(closes);
+      await adapter.close();
+      vi.useRealTimers();
+    }
+  });
+
   for (const terminal of ['fulfilled', 'rejected'] as const) {
     it(`fetch: SSE EOF before ${terminal} dispatch -> retains waitUntil and close until dispatch settles`, async () => {
       const adapter = CloudflareWorkerHttpApplicationAdapter.create();

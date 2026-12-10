@@ -144,6 +144,7 @@ export type CloudflareWorkerHostFactory<Env = unknown> = (
 export class CloudflareWorkerHttpApplicationAdapter
   implements HttpApplicationAdapter {
   private closeInFlight?: Promise<void>;
+  private closeResult?: Promise<void>;
   private dispatcher?: Dispatcher;
   private inFlightDrain?: Deferred<void>;
   private inFlightRequestCount = 0;
@@ -172,8 +173,8 @@ export class CloudflareWorkerHttpApplicationAdapter
   }
 
   async close(): Promise<void> {
-    if (this.closeInFlight) {
-      await waitForCloseWithTimeout(this.closeInFlight, DEFAULT_SHUTDOWN_TIMEOUT_MS);
+    if (this.closeResult) {
+      await this.closeResult;
       return;
     }
 
@@ -186,13 +187,14 @@ export class CloudflareWorkerHttpApplicationAdapter
 
     const closeInFlight = this.waitForInFlightRequests().finally(() => {
       this.closeInFlight = undefined;
+      this.closeResult = undefined;
       this.dispatcher = undefined;
     });
 
     this.closeInFlight = closeInFlight;
-    void closeInFlight.catch(() => {});
+    this.closeResult = waitForCloseWithTimeout(closeInFlight, DEFAULT_SHUTDOWN_TIMEOUT_MS);
 
-    await waitForCloseWithTimeout(closeInFlight, DEFAULT_SHUTDOWN_TIMEOUT_MS);
+    await this.closeResult;
   }
 
   getRealtimeCapability() {
@@ -440,10 +442,6 @@ export class CloudflareWorkerApplicationHost<
       return;
     }
 
-    if (this.closeRecovery) {
-      await this.closeRecovery;
-    }
-
     if (this.closeError) {
       throw this.closeError;
     }
@@ -477,6 +475,9 @@ export class CloudflareWorkerApplicationHost<
             },
             setCloseRecovery: (recovery) => {
               this.closeRecovery = recovery;
+              if (!recovery) {
+                this.closeInFlight = undefined;
+              }
             },
           });
         } else {
@@ -485,7 +486,9 @@ export class CloudflareWorkerApplicationHost<
 
         throw error;
       } finally {
-        this.closeInFlight = undefined;
+        if (!this.closeRecovery) {
+          this.closeInFlight = undefined;
+        }
       }
     })();
 

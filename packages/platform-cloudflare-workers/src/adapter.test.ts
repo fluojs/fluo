@@ -28,10 +28,10 @@ function installRealtimeBinding(
   adapter.getRealtimeCapability().bindingInstallation?.install(binding);
 }
 
-function createExecutionContext(): CloudflareWorkerExecutionContext {
-  return {
-    waitUntil() {},
-  };
+function createExecutionContext(
+  waitUntil: (promise: Promise<unknown>) => void = () => undefined,
+): CloudflareWorkerExecutionContext {
+  return { waitUntil };
 }
 
 type DocumentedRealtimeCapability = {
@@ -934,41 +934,91 @@ describe('@fluojs/platform-cloudflare-workers', () => {
     await closePromise;
   });
 
-  it('bounds Worker close() while preserving shutdown responses for new requests', async () => {
+  it('close: repeated calls during drain -> share the original deadline and timeout result', async () => {
     vi.useFakeTimers();
 
-    try {
-      const adapter = CloudflareWorkerHttpApplicationAdapter.create();
-      const neverSettles = new Promise<void>(() => {});
+    const adapter = CloudflareWorkerHttpApplicationAdapter.create();
+    const release = createDeferred<void>();
+    const entered = createDeferred<void>();
+    const lifecycles: Promise<unknown>[] = [];
+    const closes: Promise<void>[] = [];
+    const outcomes: unknown[] = [];
+    let inFlightResponse: Promise<Response> | undefined;
+    const observeClose = () => {
+      const close = adapter.close().then(
+        () => { outcomes.push(undefined); },
+        (error: unknown) => { outcomes.push(error); },
+      );
+      closes.push(close);
+      return close;
+    };
 
+    try {
       await adapter.listen({
         async dispatch(_request: FrameworkRequest, response: FrameworkResponse) {
-          await neverSettles;
+          entered.resolve();
+          await release.promise;
           response.setStatus(200);
           await response.send({ ok: true });
         },
       });
 
-      void adapter.fetch(new Request('https://worker.test/stuck'), {}, createExecutionContext());
-      await Promise.resolve();
+      inFlightResponse = adapter.fetch(new Request('https://worker.test/slow'), {}, createExecutionContext(
+        (promise) => { lifecycles.push(promise); },
+      ));
+      await entered.promise;
 
-      const closePromise = adapter.close();
-      const shutdownResponse = await adapter.fetch(new Request('https://worker.test/closing'), {}, createExecutionContext());
+      const firstClose = observeClose();
+      await vi.advanceTimersByTimeAsync(5_000);
+      observeClose();
+      await vi.advanceTimersByTimeAsync(4_999);
 
-      expect(shutdownResponse.status).toBe(503);
-      await expect(shutdownResponse.json()).resolves.toMatchObject({
-        error: {
-          code: 'SERVICE_UNAVAILABLE',
-        },
-      });
+      expect(outcomes).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1);
+      await firstClose;
+      expect(outcomes).toHaveLength(2);
+      expect(outcomes[0]).toEqual(new Error('Cloudflare Workers adapter shutdown timeout exceeded 10000ms.'));
+      expect(outcomes[1]).toBe(outcomes[0]);
 
-      const closeAssertion = expect(closePromise).rejects.toThrow(
-        'Cloudflare Workers adapter shutdown timeout exceeded 10000ms.',
+      observeClose();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(outcomes).toHaveLength(3);
+      expect(outcomes[2]).toBe(outcomes[0]);
+      await expect(adapter.listen({ async dispatch() {} })).rejects.toThrow(
+        'Cloudflare Workers adapter cannot listen while shutdown is still draining.',
       );
 
-      await vi.advanceTimersByTimeAsync(10_000);
-      await closeAssertion;
+      for (const headers of [new Headers(), new Headers({ upgrade: 'websocket' })]) {
+        const response = await adapter.fetch(new Request('https://worker.test/closing', { headers }), {}, createExecutionContext());
+        expect(response.status).toBe(503);
+        await expect(response.json()).resolves.toEqual({
+          error: {
+            code: 'SERVICE_UNAVAILABLE',
+            message: 'Server is shutting down.',
+            status: 503,
+          },
+        });
+      }
+
+      release.resolve();
+      const response = await inFlightResponse;
+      expect(response.status).toBe(200);
+      await expect(response.json()).resolves.toEqual({ ok: true });
+      await Promise.all(lifecycles);
+
+      await adapter.listen({
+        async dispatch(_request: FrameworkRequest, response: FrameworkResponse) {
+          response.setStatus(204);
+        },
+      });
+      const reopened = await adapter.fetch(new Request('https://worker.test/reopened'), {}, createExecutionContext());
+      expect(reopened.status).toBe(204);
     } finally {
+      release.resolve();
+      await inFlightResponse;
+      await Promise.all(lifecycles);
+      await Promise.all(closes);
+      await adapter.close();
       vi.useRealTimers();
     }
   });
@@ -1317,6 +1367,11 @@ describe('@fluojs/platform-cloudflare-workers', () => {
     vi.useFakeTimers();
 
     const deferred = createDeferred<void>();
+    const entered = createDeferred<void>();
+    const lifecycles: Promise<unknown>[] = [];
+    const closes: Promise<void>[] = [];
+    const outcomes: unknown[] = [];
+    let firstFetch: Promise<Response> | undefined;
     let entrypoint: CloudflareWorkerApplicationHost | undefined;
 
     try {
@@ -1332,6 +1387,7 @@ describe('@fluojs/platform-cloudflare-workers', () => {
       class SlowController {
         @Get('/')
         async getSlow() {
+          entered.resolve();
           await deferred.promise;
           return { ok: true };
         }
@@ -1357,24 +1413,50 @@ describe('@fluojs/platform-cloudflare-workers', () => {
 
       await entrypoint.ready();
 
-      const firstFetch = entrypoint.fetch(new Request('https://worker.test/slow'), {}, createExecutionContext());
-      await Promise.resolve();
+      firstFetch = entrypoint.fetch(new Request('https://worker.test/slow'), {}, createExecutionContext(
+        (promise) => { lifecycles.push(promise); },
+      ));
+      await entered.promise;
 
-      const closePromise = entrypoint.close();
-      const closeAssertion = expect(closePromise).rejects.toThrow(
-        'Cloudflare Workers adapter shutdown timeout exceeded 10000ms.',
-      );
+      const host = entrypoint;
+      const observeClose = () => {
+        const close = host.close().then(
+          () => { outcomes.push(undefined); },
+          (error: unknown) => { outcomes.push(error); },
+        );
+        closes.push(close);
+        return close;
+      };
+      const firstClose = observeClose();
+      // Runtime cleanup reaches the adapter before its drain clock starts.
+      await vi.advanceTimersByTimeAsync(0);
+      await vi.advanceTimersByTimeAsync(5_000);
+      observeClose();
+      await vi.advanceTimersByTimeAsync(4_999);
+      expect(outcomes).toEqual([]);
 
-      await vi.advanceTimersByTimeAsync(10_000);
-      await closeAssertion;
+      await vi.advanceTimersByTimeAsync(1);
+      await firstClose;
+      expect(outcomes).toHaveLength(2);
+      expect(outcomes[0]).toEqual(new Error('Cloudflare Workers adapter shutdown timeout exceeded 10000ms.'));
+      expect(outcomes[1]).toBe(outcomes[0]);
 
-      const followUpResponse = await entrypoint.fetch(
-        new Request('https://worker.test/health'),
-        {},
-        createExecutionContext(),
-      );
+      observeClose();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(outcomes).toHaveLength(3);
+      expect(outcomes[2]).toBe(outcomes[0]);
 
-      expect(followUpResponse.status).toBe(503);
+      for (const headers of [new Headers(), new Headers({ upgrade: 'websocket' })]) {
+        const followUpResponse = await entrypoint.fetch(
+          new Request('https://worker.test/health', { headers }),
+          {},
+          createExecutionContext(),
+        );
+        expect(followUpResponse.status).toBe(503);
+        await expect(followUpResponse.json()).resolves.toMatchObject({
+          error: { code: 'SERVICE_UNAVAILABLE' },
+        });
+      }
       expect(bootstrapCount).toBe(1);
 
       deferred.resolve();
@@ -1382,6 +1464,7 @@ describe('@fluojs/platform-cloudflare-workers', () => {
       const firstResponse = await firstFetch;
       expect(firstResponse.status).toBe(200);
       await expect(firstResponse.json()).resolves.toEqual({ ok: true });
+      await Promise.all(lifecycles);
 
       await entrypoint.ready();
       expect(bootstrapCount).toBe(2);
@@ -1396,6 +1479,9 @@ describe('@fluojs/platform-cloudflare-workers', () => {
       await expect(recoveredResponse.json()).resolves.toEqual({ ok: true });
     } finally {
       deferred.resolve();
+      await firstFetch;
+      await Promise.all(lifecycles);
+      await Promise.all(closes);
       await entrypoint?.close();
       vi.useRealTimers();
     }
