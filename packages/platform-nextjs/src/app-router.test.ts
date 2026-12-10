@@ -70,12 +70,46 @@ describe('App Router callback facade', () => {
     }
   });
 
+  it('shares bootstrap when the loader synchronously reenters another method on the same facade', async () => {
+    const adapter = NextHttpApplicationAdapter.create();
+    await adapter.listen({
+      async dispatch(request, response) {
+        await response.send(request.method);
+      },
+    });
+    let loads = 0;
+    let reentrant: Promise<Response> | undefined;
+    const handlers = createNextAppRouterHandler(() => {
+      loads += 1;
+      if (loads === 1) {
+        reentrant = handlers.POST(new Request('https://next.test/', { method: 'POST' }));
+      }
+      return Promise.resolve(adapter);
+    });
+
+    try {
+      const first = handlers.GET(new Request('https://next.test/'));
+      const synchronousLoads = loads;
+      const responses = await Promise.all([first, reentrant]);
+
+      expect(synchronousLoads).toBe(1);
+      expect(responses.map((response) => response?.status)).toEqual([200, 200]);
+      await expect(Promise.all(responses.map((response) => response?.text())))
+        .resolves.toEqual(['GET', 'POST']);
+      expect(loads).toBe(1);
+    } finally {
+      await adapter.close();
+    }
+  });
+
   it.each(['synchronous', 'asynchronous'])('retains %s loader failure per closure', async (mode) => {
     // Given a loader whose first bootstrap fails.
     const failure = new Error('bootstrap failed');
     let loads = 0;
+    let reentrant: Promise<Response> | undefined;
     const handlers = createNextAppRouterHandler(() => {
       loads += 1;
+      if (loads === 1) reentrant = handlers.GET(new Request('https://next.test/'));
       if (mode === 'synchronous') throw failure;
       return Promise.reject(failure);
     });
@@ -83,12 +117,19 @@ describe('App Router callback facade', () => {
     const outcomes = await Promise.allSettled([
       handlers.GET(new Request('https://next.test/')),
       handlers.POST(new Request('https://next.test/', { method: 'POST' })),
+      reentrant,
     ]);
     // Then neither callback retries or replaces the cached error.
     expect(outcomes).toEqual([
       { status: 'rejected', reason: failure },
       { status: 'rejected', reason: failure },
+      { status: 'rejected', reason: failure },
     ]);
+    await expect(handlers.GET(new Request('https://next.test/'))).rejects.toBe(failure);
+    for (const outcome of outcomes) {
+      if (outcome.status !== 'rejected') throw new Error('Expected bootstrap rejection');
+      expect(outcome.reason).toBe(failure);
+    }
     expect(loads).toBe(1);
   });
 });
