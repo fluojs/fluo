@@ -23,7 +23,7 @@ import { fixtureProcessTable } from './managed-execution.test.mjs';
 
 const script = new URL('./lane-v4-cli.mjs', import.meta.url).pathname;
 
-for (const scenario of ['ordinary', 'unchanged', 'detached-cli', 'terminal',
+for (const scenario of ['ordinary', 'unchanged', 'detached-cli', 'terminal', 'format',
   'failed-error', 'failed-interrupted', 'failed-cancelled']) test(scenario === 'ordinary'
   ? 'managed CLI: detached producer authenticates the session header and admits the original candidate'
   : `managed-recovery-${scenario}: preserves native execution custody through admission`,
@@ -54,14 +54,14 @@ for (const scenario of ['ordinary', 'unchanged', 'detached-cli', 'terminal',
     const cli = (op, ...args) => run('lane-v4-cli.mjs', [op, '--root', f.root, ...f.common, '--assignment-file', assignment, ...args]);
     const { marker } = output(cli('managed-marker'));
     const recovery = (action, ...args) => cli('recovery', '--action', action, ...args);
-    const opened = scenario !== 'ordinary' && JSON.parse(f.cli('recovery',
-      [...f.common, '--action', 'open', '--assignment-file', assignment]).stdout);
     const agent = join(f.root, '.omo/fixture-host');
     const lead = join(agent, 'sessions/lead.jsonl');
     mkdirSync(dirname(lead), { recursive: true });
     const parent = 'fixture-lead';
     writeFileSync(lead, JSON.stringify({ type: 'session', id: parent, cwd: f.root }) + '\n');
     Object.assign(f.env, { OMO_CODING_AGENT_DIR: agent, PI_SESSION_FILE: lead, PI_SESSION_ID: parent });
+    const opened = scenario !== 'ordinary' && JSON.parse(f.cli('recovery',
+      [...f.common, '--action', 'open', '--assignment-file', assignment]).stdout);
     const native = join(agent, 'projects', `${basename(f.root)}-${createHash('sha256').update(f.root).digest('hex').slice(0, 12)}`, 'senpi-task');
     const id = 'st_a';
     const child = 'fixture-header-id';
@@ -98,7 +98,8 @@ for (const scenario of ['ordinary', 'unchanged', 'detached-cli', 'terminal',
       branch: input.branch, worktree: input.worktree, pr: null, preflight_sha256: contract.sha256,
       previous_head_sha: start, head_sha: head, commit_sha: head, changed_files: ['docs/guide.md'],
       verification: [{ command, status: 'passed' }], fix_back_result: 'not-applicable', addressed_blockers: [], remaining_blockers: [] };
-    const text = scenario === 'unchanged' || scenario === 'terminal' || failedStatus ? '' : JSON.stringify(result);
+    const text = scenario === 'unchanged' || scenario === 'terminal' || failedStatus ? ''
+      : scenario === 'format' ? `Implementation finished.\n${JSON.stringify(result)}` : JSON.stringify(result);
     event({ role: 'assistant', content: [{ type: 'text', text }] });
     writeFileSync(taskFile, JSON.stringify({ ...task, child_session_id: child, status: failedStatus ?? (scenario === 'terminal' ? 'error' : 'completed'),
       terminal_at: new Date().toISOString(), final_response: text }));
@@ -146,10 +147,15 @@ for (const scenario of ['ordinary', 'unchanged', 'detached-cli', 'terminal',
       assert.equal(originalWait.stdout.trim(), f.worktree);
       return;
     }
-    if (scenario === 'detached-cli') {
+    if (scenario === 'detached-cli' || scenario === 'format') {
       const returned = recovery('return');
-      assert.equal(returned.status, 0, returned.stderr);
-      assert.deepEqual(output(returned).result, result);
+      if (scenario === 'format') {
+        assert.equal(returned.status, 2, returned.stderr);
+        assert.deepEqual(JSON.parse(returned.stderr).reasons, ['missing-result']);
+        assert.deepEqual(output(recovery('recover-format')).result, result);
+      } else {
+        assert.deepEqual(output(returned).result, result);
+      }
       const args = ['--phase', 'implement', '--result-json', JSON.stringify({
         ok: true, agent: 'fluo-issue-implementer', implementation_result: result })];
       assert.equal(f.cli('record', [...f.common, ...args], false).status, 1);
@@ -168,6 +174,103 @@ for (const scenario of ['ordinary', 'unchanged', 'detached-cli', 'terminal',
     assert.equal(rejected.status, 1);
     assert.match(JSON.parse(rejected.stderr).error, /producer checkout is not clean/u);
   });
+
+test('implementation recovery CLI: settled unbound dispatch from nested runtime can restart without admitting old evidence', (t) => {
+  const f = fixture(t, true);
+  const contract = f.preflight({ validation: ['check'], validation_requirements: [
+    { validation: 'check', kind: 'local', command: 'true', prerequisites: { tools: [], artifacts: [] } },
+  ] });
+  f.set('preflight', contract);
+  f.git(f.root, 'worktree', 'add', '-b', 'issue-42', f.worktree, 'main');
+  const start = f.git(f.worktree, 'rev-parse', 'HEAD');
+  const acceptedPath = join(f.root, '.omo/accepted-original.json');
+  writeFileSync(acceptedPath, JSON.stringify(contract));
+  const input = { version: 1, lane_id: 'fixture', issue_number: 42,
+    issue_url: 'https://github.com/fluojs/fluo/issues/42', issue_title: f.state.issue.title,
+    base_branch: 'main', branch: 'issue-42', worktree: '.worktrees/issue-42',
+    starting_head_sha: start, preflight_sha256: contract.sha256, mode: 'implement',
+    existing_pr: null, blockers: [], fix_back_attempt: null };
+  const assignment = join(f.root, '.omo/assignment.json');
+  writeFileSync(assignment, JSON.stringify({ version: 1, stage: 'implement', root: f.root,
+    accepted_contract_path: acceptedPath, contract, input }));
+  const agent = join(f.root, '.omo/fixture-host');
+  const leadFile = join(agent, 'sessions/lead.jsonl');
+  mkdirSync(dirname(leadFile), { recursive: true });
+  writeFileSync(leadFile, JSON.stringify({ type: 'session', id: 'fixture-lead', cwd: f.root }) + '\n');
+  Object.assign(f.env, { OMO_CODING_AGENT_DIR: agent, PI_SESSION_FILE: leadFile, PI_SESSION_ID: 'fixture-lead' });
+  const lane = JSON.parse(readFileSync(f.lanePath));
+  lane.retry_policy = importedAdaptive;
+  writeFileSync(f.lanePath, JSON.stringify(lane));
+  const recovery = (action, args = [], ok = true) => f.cli('recovery', [...f.common, '--action', action, ...args], ok);
+  const nested = join(f.root, '.omo');
+  writeFileSync(leadFile, JSON.stringify({ type: 'session', id: 'fixture-lead', cwd: nested }) + '\n');
+  const wrongLead = recovery('open', ['--assignment-file', assignment], false);
+  assert.match(wrongLead.stderr, /not the lead session/u);
+  assert.deepEqual(JSON.parse(readFileSync(f.lanePath)), lane);
+  writeFileSync(leadFile, JSON.stringify({ type: 'session', id: 'fixture-lead', cwd: f.root }) + '\n');
+  const opened = JSON.parse(recovery('open', ['--assignment-file', assignment]).stdout);
+  const tasks = join(agent, 'projects', `.omo-${createHash('sha256').update(nested).digest('hex').slice(0, 12)}`, 'senpi-task/tasks');
+  mkdirSync(tasks, { recursive: true });
+  const taskFile = join(tasks, 'st_a.json');
+  const taskRecord = { task_id: 'st_a', agent_type: 'fluo-issue-implementer',
+    parent_session_id: 'old-lead', root_session_id: 'old-lead', child_session_id: 'old-child',
+    background_mode: 'background', spawn_spec: { cwd: nested, prompt: opened.marker },
+    status: 'running', run_start_epoch: 0, notification: { run_epoch: 0 } };
+  writeFileSync(taskFile, JSON.stringify(taskRecord));
+  f.cli('record', [...f.common, '--phase', 'implement',
+    '--result-json', JSON.stringify({ ok: false, error: { type: 'child-contract-error' } })]);
+  const blocked = readFileSync(f.lanePath);
+  const prior = JSON.parse(blocked).issues['42'].facts['implementation-recovery'].value;
+  const originalPath = join(f.root, '.omo/implementation-recovery', prior.id, 'original.json');
+  const original = readFileSync(originalPath);
+  const restart = () => recovery('restart-unbound', ['--assignment-file', assignment], false);
+
+  const live = restart();
+  assert.match(live.stderr, /unbound dispatch is not settled/u);
+  assert.deepEqual(readFileSync(f.lanePath), blocked);
+  Object.assign(taskRecord, { status: 'completed', terminal_at: '2026-12-01T00:00:00.000Z',
+    final_response: 'No Result' });
+  writeFileSync(taskFile, JSON.stringify(taskRecord));
+  writeFileSync(taskFile, JSON.stringify({ ...taskRecord, final_response: JSON.stringify({ result: 'completed' }) }));
+  assert.match(restart().stderr, /unbound dispatch supplied a Result/u);
+  writeFileSync(taskFile, JSON.stringify(taskRecord));
+  const duplicate = join(tasks, 'st_b.json');
+  writeFileSync(duplicate, JSON.stringify({ ...taskRecord, task_id: 'st_b' }));
+  assert.match(restart().stderr, /unique unbound terminal dispatch unavailable/u);
+  rmSync(duplicate);
+  const extra = join(f.worktree, 'uncommitted.txt');
+  writeFileSync(extra, 'uncommitted work');
+  assert.match(restart().stderr, /dirty checkout/u);
+  rmSync(extra);
+  const dispatch = join(dirname(originalPath), 'dispatch.json');
+  writeFileSync(dispatch, '{}');
+  assert.match(restart().stderr, /already has dispatch evidence/u);
+  rmSync(dispatch);
+  assert.deepEqual(readFileSync(f.lanePath), blocked);
+  assert.deepEqual(readFileSync(originalPath), original);
+
+  const restarted = recovery('restart-unbound', ['--assignment-file', assignment]);
+  const prepared = JSON.parse(restarted.stdout);
+  const stored = JSON.parse(readFileSync(f.lanePath)).issues['42'];
+  const next = stored.facts['implementation-recovery'].value;
+  assert.equal(stored.blocker, null);
+  assert.equal(next.stage, 'open');
+  assert.notEqual(next.id, prior.id);
+  assert.notEqual(prepared.marker, opened.marker);
+  assert.deepEqual(prepared.input, input);
+  assert.deepEqual(prepared.contract, contract);
+  assert.deepEqual(readFileSync(originalPath), original);
+  assert.equal(next.history.at(-1).stage, 'abandoned');
+  assert.equal(next.history.at(-1).id, prior.id);
+  const abandonment = next.history.at(-1).abandonment;
+  const evidenceBytes = readFileSync(join(dirname(originalPath), abandonment.path));
+  assert.equal(createHash('sha256').update(evidenceBytes).digest('hex'), abandonment.sha256);
+  assert.deepEqual(JSON.parse(evidenceBytes).admission.reasons, ['missing-result', 'unchanged-head']);
+  assert.equal(JSON.parse(evidenceBytes).native.task_id, 'st_a');
+  assert.equal(f.plan().decision.reason, 'implementation-recovery-pending');
+  assert.equal(f.git(f.worktree, 'rev-parse', 'HEAD'), start);
+  recovery('bind', ['--task-id', 'st_a'], false);
+});
 
 for (const resume of [false, true]) for (const postObservationFailure of [false, true]) test(resume
   ? `implementation recovery CLI: unchanged no-Result resume${postObservationFailure ? ' after observation failure' : ''}`

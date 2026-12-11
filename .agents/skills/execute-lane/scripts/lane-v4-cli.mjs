@@ -68,7 +68,7 @@ import { coordinateGeneratedIntegration, coordinatePreflightOverlap, externalOve
 import { observeKnownBaseline, validateKnownBaseline } from "./known-baseline.mjs";
 import { assertAgentIdentity, dispatchFor, DispatchPreparationError, readRegisteredAgents, validateDispatchTarget, validateUnavailableTarget } from "./dispatch-targets.mjs";
 import { initialLanePath } from "./execution-lane-path.mjs";
-import { managedStep, recoveryProducer, recoveryStep, verifyReviewerDelivery, waitResumeRelease, WorkflowPreparationError } from "./workflow-preparation.mjs";
+import { assertRecoveryLead, managedStep, recoveryProducer, recoveryStep, verifyReviewerDelivery, waitResumeRelease, WorkflowPreparationError } from "./workflow-preparation.mjs";
 import { managedRoots } from "./managed-execution.mjs";
 import { addedIssueRepository, githubApiArgs, githubObjectUrlMatches, matchesRootRepository,
 	newLaneIssue, nextAdditionSequence, observeIssueAddition, observeLaneRepositories, parseMembershipArgs } from "./lane-membership.mjs";
@@ -1672,19 +1672,24 @@ const main = async () => {
 	if (command === "recovery") {
 		const action = arg(args, "--action");
 		const accepted = entry.facts?.preflight?.value;
-		if (!accepted || entry.blocker) throw recoveryError("recovery requires an accepted contract and unblocked lane");
-		if (!["open", "bind", "return", "failure", "prepare", "verify", "admit"].includes(action)) {
+		const restarting = action === "restart-unbound";
+		if (restarting) {
+			if (!accepted || recovery?.stage !== "open" || entry.blocker?.type !== "child-contract-error"
+				|| entry.blocker.phase !== "implement") throw recoveryError("recovery: unbound restart requires an open implementation contract error");
+		} else if (!accepted || entry.blocker) throw recoveryError("recovery requires an accepted contract and unblocked lane");
+		if (!["open", "restart-unbound", "bind", "return", "recover-format", "failure", "prepare", "verify", "admit"].includes(action)) {
 			throw recoveryError("recovery: unknown action");
 		}
 		let argument;
 		try {
-			argument = action === "open" ? JSON.parse(readFileSync(arg(args, "--assignment-file"), "utf8"))
+			argument = action === "open" || restarting ? JSON.parse(readFileSync(arg(args, "--assignment-file"), "utf8"))
 				: action === "bind" ? arg(args, "--task-id")
 				: action === "failure" ? arg(args, "--validation") : undefined;
 		} catch (error) {
 			throw recoveryError(`recovery: unavailable input: ${error.message}`);
 		}
-		recoveryObservation(action === "open" ? argument.input : recovery?.binding ?? {}, accepted);
+		if (action === "open" || restarting || action === "recover-format") assertRecoveryLead(root);
+		recoveryObservation(action === "open" || restarting ? argument.input : recovery?.binding ?? {}, accepted);
 		const persistRecovery = (state) => {
 			entry.facts["implementation-recovery"] = { value: state };
 			invalidateReadiness(issue, true);
@@ -1701,7 +1706,17 @@ const main = async () => {
 			},
 		});
 		if (action !== "return") recoveryObservation(outcome.state.binding, accepted);
+		const retiredBlocker = restarting ? entry.blocker : null;
+		if (restarting) {
+			entry.blocker = null;
+			entry.attempts.implement = 0;
+			if (entry.retry_telemetry) delete entry.retry_telemetry.implement;
+		}
 		persistRecovery(outcome.state);
+		if (restarting) recordRetroEvent(root, lane.lane_id, issue, "incident", {
+			action: "restart-unbound", phase: "implement", blocker: retiredBlocker,
+			recovery_id: recovery.id, next_recovery_id: outcome.state.id,
+		});
 		if (outcome.output.status === "incomplete") {
 			process.stderr.write(`${JSON.stringify(outcome.output)}\n`);
 			process.exitCode = 2;
@@ -2005,18 +2020,34 @@ const main = async () => {
 				);
 			}
 			if (entry.facts.preflight?.value?.sha256 !== value.sha256) {
+				let reconciliation;
 				if (recoveryPending) {
 					const accepted = entry.facts.preflight.value;
 					recoveryObservation(recovery.binding, accepted);
-					const outcome = recoveryStep(root, accepted, recovery, "correct",
-						{ contract: value, reason: arg(args, "--recovery-reason", "") });
-					recoveryObservation(outcome.state.binding, accepted);
+					const approvedPaths = arg(args, "--recovery-scope-paths", null);
+					if (approvedPaths !== null) assertRecoveryLead(root);
+					const outcome = approvedPaths === null
+						? recoveryStep(root, accepted, recovery, "correct",
+							{ contract: value, reason: arg(args, "--recovery-reason", "") })
+						: recoveryStep(root, accepted, recovery, "reconcile-scope", {
+							contract: value, approvedPaths: JSON.parse(approvedPaths),
+							reason: arg(args, "--recovery-reason", ""),
+							accepted_contract_path: resolve(root, arg(args, "--accepted-contract-file")),
+						});
+					recoveryObservation(outcome.state.binding, approvedPaths === null ? accepted : value);
 					entry.facts["implementation-recovery"] = { value: outcome.state };
+					if (approvedPaths !== null) reconciliation = outcome.output;
 				}
 				entry.facts.preflight = { value };
 				delete entry.facts.review;
 				delete entry.facts["local-checks"];
 				delete entry.facts["local-ci-waiver"];
+				if (reconciliation) {
+					invalidateReadiness(issue, true);
+					saveLane(lanePath, lane);
+					process.stdout.write(`${JSON.stringify(reconciliation)}\n`);
+					return;
+				}
 			}
 		} else {
 			const head = arg(args, "--head");

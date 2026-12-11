@@ -283,7 +283,18 @@ function commandPath(command, exactRemainder) {
   return value.split(delimiter);
 }
 
-function prepareImplement(input) {
+function stagedRecoverySnapshot(worktree) {
+  const paths = (...args) => git(worktree, ...args).toString().split('\0').filter(Boolean);
+  const files = paths('diff', '--cached', '--name-only', '--no-renames', '-z');
+  requireInput(files.length > 0 && paths('diff', '--name-only', '-z').length === 0
+    && paths('ls-files', '--others', '--exclude-standard', '-z').length === 0,
+  'recovery: expected staged-only changes');
+  const patch = git(worktree, 'diff', '--cached', '--binary', '--full-index', '--no-renames');
+  return { tree_sha: text(worktree, 'write-tree'), files,
+    patch: patch.toString('utf8'), patch_sha256: sha256(patch), patch_bytes: patch.length };
+}
+
+function prepareImplement(input, stagedRecovery) {
   exact(input, ['version', 'stage', 'root', 'accepted_contract_path', 'contract', 'input'], 'implement preparation');
   requireInput(input.version === 1 && input.stage === 'implement'
     && typeof input.root === 'string' && isAbsolute(input.root)
@@ -307,7 +318,9 @@ function prepareImplement(input) {
     checked_out_branch: text(worktree, 'branch', '--show-current'),
     head_sha: text(worktree, 'rev-parse', 'HEAD'), pr: assignment.existing_pr,
   });
-  requireInput(text(worktree, 'status', '--porcelain=v1') === '', 'implement preparation: dirty checkout');
+  if (stagedRecovery) requireInput(isDeepStrictEqual(stagedRecoverySnapshot(worktree), stagedRecovery),
+    'recovery: staged implementation changed before preparation');
+  else requireInput(text(worktree, 'status', '--porcelain=v1') === '', 'implement preparation: dirty checkout');
   const prerequisites = { status: Object.hasOwn(accepted, 'validation_requirements') ? 'checked' : 'undeclared',
     local: [], ci_only: [] };
   const missing = [];
@@ -429,7 +442,7 @@ export function prepareImplementResult(input) {
   return observeImplementResult(input);
 }
 
-function observeImplementResult(input, resume) {
+function observeImplementResult(input, resume, parseNativeResult = recoveryResult) {
   exact(input, ['version', 'stage', 'root', 'accepted_contract_path', 'contract', 'input', 'result'],
     'implement result');
   requireInput(input.version === 1 && input.stage === 'implement-result'
@@ -487,7 +500,7 @@ function observeImplementResult(input, resume) {
       requireInput(isDeepStrictEqual([...input.result.changed_files].sort(), [...changedFiles].sort()),
         'implement result: reported changed_files mismatch');
     }
-    const { processes, failed } = assignmentProcesses(root, assignment, worktree, input.result, resume);
+    const { processes, failed } = assignmentProcesses(root, assignment, worktree, input.result, resume, parseNativeResult);
     if (failed && result.valid) {
       result.valid = false;
       result.error = 'managed native task did not complete successfully';
@@ -563,9 +576,7 @@ function recoveryStore(root, id) {
   return { dir, path, put, read, reference, json: (ref) => JSON.parse(read(ref)) };
 }
 
-/** Read native custody from the owner runtime, not caller-selected task files. */
-function observeRecoveryTask(root, id, marker, previous, worker = false, live = false) {
-  requireInput(/^st_[a-f0-9]+$/u.test(id), 'recovery: invalid native task ID');
+function recoveryHost(root, id, worker = false) {
   const agentDir = process.env.OMO_CODING_AGENT_DIR ?? process.env.SENPI_CODING_AGENT_DIR;
   const leadSession = process.env.PI_SESSION_FILE;
   requireInput(isAbsolute(agentDir ?? '') && isAbsolute(leadSession ?? ''),
@@ -578,11 +589,31 @@ function observeRecoveryTask(root, id, marker, previous, worker = false, live = 
     && (worker ? lead.spawnedBy?.taskId === id
       && lead.spawnedBy.parentSessionId === lead.spawnedBy.rootSessionId : !lead.spawnedBy)
     && realpathSync(lead.cwd) === root, 'recovery: not the lead session');
+  return { agentDir: realpathSync(agentDir), lead, leadSession };
+}
+
+export function assertRecoveryLead(root) {
+  try {
+    recoveryHost(root);
+  } catch (error) {
+    if (error instanceof WorkflowPreparationError) throw error;
+    throw new WorkflowPreparationError(`recovery: native lead observation failed: ${error.message}`);
+  }
+}
+
+function recoveryNativeStore(agentDir, projectRoot) {
+  const project = `${basename(projectRoot).replace(/[^\p{L}\p{N}._-]/gu, '_') || 'root'}-${sha256(projectRoot).slice(0, 12)}`;
+  return resolve(agentDir, 'projects', project, 'senpi-task');
+}
+
+/** Read native custody from the owner runtime, not caller-selected task files. */
+function observeRecoveryTask(root, id, marker, previous, worker = false, live = false) {
+  requireInput(/^st_[a-f0-9]+$/u.test(id), 'recovery: invalid native task ID');
+  const { agentDir, lead, leadSession } = recoveryHost(root, id, worker);
   // The standard OMO project store uses the real project path and its hash.
   // A runtime with another state directory must fail closed rather than
   // accept an arbitrary imported task/session pair.
-  const project = `${basename(root).replace(/[^\p{L}\p{N}._-]/gu, '_') || 'root'}-${sha256(root).slice(0, 12)}`;
-  const store = resolve(realpathSync(agentDir), 'projects', project, 'senpi-task');
+  const store = recoveryNativeStore(agentDir, root);
   const path = resolve(store, 'tasks', `${id}.json`);
   requireInput(realpathSync(path) === path, 'recovery: native task path mismatch');
   const task = JSON.parse(readFileSync(path, 'utf8'));
@@ -620,7 +651,7 @@ function observeRecoveryTask(root, id, marker, previous, worker = false, live = 
   return { identity, task, header };
 }
 
-function assignmentProcesses(root, input, worktree, result, resume) {
+function assignmentProcesses(root, input, worktree, result, resume, parseNativeResult = recoveryResult) {
   const binding = managedBinding(root, input, resume);
   if (!binding) {
     requireInput(!resume || !managedBinding(root, input), 'managed: missing resume enrollment');
@@ -629,7 +660,7 @@ function assignmentProcesses(root, input, worktree, result, resume) {
   const { task } = observeRecoveryTask(root, binding.native.id, managedMarker(input), binding.native);
   const failed = verifyManagedReturn(binding, task);
   requireInput(binding.worktree === worktree && (result === undefined ||
-    isDeepStrictEqual(recoveryResult(task.final_response), result)), 'managed: native Result mismatch');
+    isDeepStrictEqual(parseNativeResult(task.final_response), result)), 'managed: native Result mismatch');
   const processes = reconcileManaged(root, binding);
   requireInput(!failed || !processes.length, 'managed: failed execution has unsettled commands');
   return { processes, failed };
@@ -691,12 +722,16 @@ export function managedStep(root, action, wrapper, value, recovery) {
           isDeepStrictEqual(recoveryCandidate(root, original, contract, recovery.candidate), followup.candidate),
         'managed: new enrollment needs a distinct prepared correction, not a historical assignment');
       } else {
+        let staged;
         if (recovery) {
           const store = recoveryStore(root, recovery.id);
           requireInput(recovery.stage === 'bound' && isDeepStrictEqual(recovery.binding, input) &&
             isDeepStrictEqual(store.json(recovery.dispatch).identity, observed.identity), 'managed: stale recovery dispatch');
+          if (recovery.scopeRecovery) {
+            staged = readScopeRecovery(root, store, recovery, contract, store.json(recovery.original)).staged;
+          }
         }
-        prepareImplement(wrapper);
+        prepareImplement(wrapper, staged);
       }
       return bindManaged(root, input, observed.identity, resume);
     }
@@ -715,6 +750,68 @@ export function managedStep(root, action, wrapper, value, recovery) {
   }
 }
 
+// A task that was never bound cannot be admitted retroactively. Its terminal
+// owner record is used only to retire the unbound attempt, never for a Result.
+function observeUnboundTerminal(root, marker) {
+  const { agentDir } = recoveryHost(root);
+  const matches = [];
+  // Older invocations could open recovery from the nested project directory.
+  // Read its canonical task store only for terminal observations.
+  for (const projectRoot of [root, resolve(root, '.omo')]) {
+    const tasks = resolve(recoveryNativeStore(agentDir, projectRoot), 'tasks');
+    if (!existsSync(tasks)) continue;
+    requireInput(realpathSync(tasks) === tasks && lstatSync(tasks).isDirectory(),
+      'recovery: unbound native store mismatch');
+    for (const name of readdirSync(tasks).filter((name) => /^st_[a-f0-9]+\.json$/u.test(name))) {
+      const path = resolve(tasks, name);
+      requireInput(realpathSync(path) === path && lstatSync(path).isFile(),
+        'recovery: unbound native task path mismatch');
+      const bytes = readFileSync(path);
+      const task = JSON.parse(bytes);
+      if (!task.spawn_spec?.prompt?.split('\n').includes(marker)) continue;
+      requireInput(task.task_id === name.slice(0, -5) && task.agent_type === 'fluo-issue-implementer'
+        && task.parent_session_id === task.root_session_id && typeof task.parent_session_id === 'string'
+        && task.background_mode === 'background'
+        && realpathSync(task.spawn_spec.cwd) === projectRoot, 'recovery: unbound native dispatch mismatch');
+      requireInput(['completed', 'error', 'interrupted', 'cancelled'].includes(task.status)
+        && Number.isSafeInteger(task.run_start_epoch) && task.run_start_epoch >= 0
+        && task.notification?.run_epoch === task.run_start_epoch && typeof task.terminal_at === 'string',
+      'recovery: unbound dispatch is not settled');
+      requireInput(recoveryResult(task.final_response) === null, 'recovery: unbound dispatch supplied a Result');
+      matches.push({ path, sha256: sha256(bytes), bytes: bytes.length, task_id: task.task_id,
+        parent_session_id: task.parent_session_id, epoch: task.run_start_epoch,
+        terminal_at: task.terminal_at, status: task.status });
+    }
+  }
+  requireInput(matches.length === 1, 'recovery: unique unbound terminal dispatch unavailable');
+  return matches[0];
+}
+
+function readScopeRecovery(root, store, state, accepted, original) {
+  const proof = store.json(state.scopeRecovery);
+  const prior = state.history?.at(-1);
+  requireInput(prior?.stage === 'scope-reconciled'
+    && isDeepStrictEqual(proof.previous, { id: prior.id, original: prior.original, dispatch: prior.dispatch,
+      returned: prior.returned, incomplete: prior.incomplete })
+    && proof.contract_sha256 === accepted.sha256
+    && isDeepStrictEqual(original.contract, accepted)
+    && isDeepStrictEqual(original.input, state.binding), 'recovery: scope proof binding changed');
+  const priorStore = recoveryStore(root, prior.id);
+  const priorOriginal = priorStore.json(prior.original);
+  for (const ref of [prior.dispatch, prior.returned, prior.incomplete]) priorStore.read(ref);
+  requireInput(proof.previous_contract_sha256 === priorOriginal.contract.sha256
+    && isDeepStrictEqual(original.input, { ...priorOriginal.input, preflight_sha256: accepted.sha256 }),
+  'recovery: scope recovery changed original assignment');
+  validateRecoveryScope(priorOriginal.contract, accepted, proof.approvedPaths, proof.reason);
+  const staged = proof.staged;
+  requireInput(commit(staged.tree_sha) && Buffer.byteLength(staged.patch, 'utf8') === staged.patch_bytes
+    && sha256(staged.patch) === staged.patch_sha256
+    && isDeepStrictEqual(git(root, 'diff', '--name-only', '--no-renames', '-z',
+      original.input.starting_head_sha, staged.tree_sha).toString().split('\0').filter(Boolean), staged.files),
+  'recovery: scope recovery staged evidence changed');
+  return proof;
+}
+
 // The lane file, not the dispatch artifact, is the release authority. This
 // reader neither locks nor writes the lane: the lead must be able to bind while
 // the child waits outside the issue checkout.
@@ -723,6 +820,26 @@ export function observeResumeRelease(root, lane, issue, marker, previous, observ
     const entry = lane.issues?.[String(issue)];
     const state = entry?.facts?.['implementation-recovery']?.value;
     const accepted = entry?.facts?.preflight?.value;
+    if (state?.scopeRecovery) {
+      requireInput(lane.version === 4 && !entry.blocker && ['open', 'bound'].includes(state.stage),
+        'recovery: scope worker is not awaiting release');
+      const store = recoveryStore(root, state.id);
+      const original = store.json(state.original);
+      const proof = readScopeRecovery(root, store, state, accepted, original);
+      requireInput(lane.lane_id === original.input.lane_id && issue === original.input.issue_number
+        && lane.base_branch === original.input.base_branch
+        && marker === `Fluo recovery dispatch: ${state.id}:${state.original.sha256}:${JSON.stringify(original)}`,
+      'recovery: stale scope resume marker');
+      const observed = observeTask(marker);
+      const identity = observed.identity;
+      requireInput(observed.task.status === 'running' && (!previous || isDeepStrictEqual(identity, previous)),
+        'recovery: stale scope worker identity');
+      if (state.stage === 'open') return { identity, released: false };
+      requireInput(isDeepStrictEqual(store.json(state.dispatch).identity, identity)
+        && isDeepStrictEqual(stagedRecoverySnapshot(resolve(root, original.input.worktree)), proof.staged),
+      'recovery: persisted scope binding does not release this worker');
+      return { identity, released: true };
+    }
     requireInput(lane.version === 4 && state && !entry.blocker && !state.correction
       && ['prepared', 'followup-bound'].includes(state.stage),
       'recovery: resume is not awaiting release');
@@ -823,6 +940,21 @@ function recoveryResult(raw) {
   return candidates[0] ?? null;
 }
 
+function narratedRecoveryResult(raw) {
+  requireInput(typeof raw === 'string' && recoveryResult(raw) === null,
+    'recovery: format recovery requires a previously unparsed native return');
+  const start = raw.indexOf('\n{');
+  const preface = raw.slice(0, start);
+  requireInput(start > 0 && Buffer.byteLength(preface, 'utf8') <= 16_384
+    && preface.trim() && !/[{}]|```/u.test(preface),
+  'recovery: native return does not have one unambiguous trailing JSON object');
+  let result;
+  try { result = JSON.parse(raw.slice(start + 1)); }
+  catch { throw new WorkflowPreparationError('recovery: invalid trailing native Result JSON'); }
+  requireInput(result?.result === 'completed', 'recovery: trailing native object is not a completed Result');
+  return result;
+}
+
 function recoveryCandidate(root, original, contract, expected) {
   const input = original.input;
   const worktree = realpathSync(resolve(root, input.worktree));
@@ -871,6 +1003,25 @@ export function validateRecoveryCorrection(previous, current, failures, reason) 
     failure.validation === item.validation && failure.command === item.command && failure.contract_sha256 === previous.sha256
     && failure.complete && failure.exit_code > 0 && failure.signal === null)),
   'recovery: corrected command lacks independent failed execution');
+}
+
+function validateRecoveryScope(previous, current, approvedPaths, reason) {
+  validatePreflight(current);
+  requireInput(typeof reason === 'string' && reason.trim() && list(approvedPaths)
+    && approvedPaths.length > 0 && approvedPaths.every((path) => pathSafe(path) && !path.endsWith('/'))
+    && approvedPaths.every((path) => !previous.scope.some((scope) =>
+      path === scope || (scope.endsWith('/') && path.startsWith(scope)))),
+  'recovery: explicit new exact scope paths required');
+  const stable = ({ sha256: _sha, scope: _scope, non_scope: _nonScope,
+    predicted_files: _predicted, acceptance: _acceptance, ...rest }) => rest;
+  requireInput(isDeepStrictEqual(stable(previous), stable(current))
+    && isDeepStrictEqual(current.scope, [...previous.scope, ...approvedPaths])
+    && isDeepStrictEqual(current.predicted_files, [...previous.predicted_files, ...approvedPaths])
+    && isDeepStrictEqual(current.non_scope, previous.non_scope.filter((scope) =>
+      !approvedPaths.some((path) => path === scope || (scope.endsWith('/') && path.startsWith(scope)))))
+    && isDeepStrictEqual(current.acceptance.slice(0, previous.acceptance.length), previous.acceptance)
+    && current.acceptance.length > previous.acceptance.length,
+  'recovery: scope reconciliation changed unrelated contract or validation');
 }
 
 function captureRecoveryCommand(store, name, requirement, contract, candidate, managed) {
@@ -956,17 +1107,43 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
   try {
     root = realpathSync(root);
     validatePreflight(accepted);
-    if (action === 'open') {
-      requireInput((!state || state.stage === 'recorded') && isDeepStrictEqual(argument.contract, accepted)
+    if (action === 'open' || action === 'restart-unbound') {
+      const restarting = action === 'restart-unbound';
+      requireInput((restarting ? state?.stage === 'open' : !state || state.stage === 'recorded')
+        && isDeepStrictEqual(argument.contract, accepted)
         && realpathSync(argument.root) === root, 'recovery: already registered or unaccepted assignment');
       const prepared = prepareImplement(argument);
+      let retired;
+      if (restarting) {
+        const prior = recoveryStore(root, state.id);
+        const original = prior.json(state.original);
+        requireInput(isDeepStrictEqual(original, { input: prepared.input, contract: accepted })
+          && isDeepStrictEqual(state.binding, original.input) && original.input.mode === 'implement'
+          && !state.dispatch && !state.followup
+          && readdirSync(prior.dir).every((name) => ['original.json', 'abandonment.json'].includes(name)),
+        'recovery: unbound original assignment changed or already has dispatch evidence');
+        const marker = `Fluo recovery dispatch: ${state.id}:${state.original.sha256}:${JSON.stringify(original)}`;
+        const native = observeUnboundTerminal(root, marker);
+        const admission = prepareImplementResult({ ...argument, stage: 'implement-result', result: null });
+        requireInput(admission.status === 'incomplete'
+          && isDeepStrictEqual(admission.reasons, ['missing-result', 'unchanged-head']),
+        'recovery: unbound assignment is not settled and unchanged');
+        requireInput(isDeepStrictEqual(observeUnboundTerminal(root, marker), native),
+          'recovery: unbound native terminal observation changed');
+        const evidence = { kind: 'unbound-abandonment', native, admission };
+        const abandonment = existsSync(prior.path('abandonment.json'))
+          ? prior.reference('abandonment.json') : prior.put('abandonment.json', evidence);
+        requireInput(isDeepStrictEqual(prior.json(abandonment), evidence),
+          'recovery: unbound abandonment evidence changed');
+        retired = { stage: 'abandoned', abandonment };
+      }
       const id = randomBytes(16).toString('hex');
       recoveryDirectory(root, id, true);
       const store = recoveryStore(root, id);
       const original = store.put('original.json', { input: prepared.input, contract: accepted });
       const { history = [], ...previous } = state ?? {};
       return { state: { id, original, binding: prepared.input, stage: 'open',
-        ...(state ? { history: [...history, previous] } : {}) },
+        ...(state ? { history: [...history, { ...previous, ...retired }] } : {}) },
         output: { ...prepared, marker: `Fluo recovery dispatch: ${id}:${original.sha256}:${JSON.stringify(store.json(original))}` } };
     }
     requireInput(state && typeof state.id === 'string', 'recovery: no prospective run');
@@ -978,8 +1155,71 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
     const corrected = state.correction ? store.json(state.correction) : null;
     requireInput(isDeepStrictEqual(accepted, corrected?.current ?? original.contract),
       'recovery: stale accepted contract');
+    const scopeProof = state.scopeRecovery ? readScopeRecovery(root, store, state, accepted, original) : null;
     const dispatchRef = state.followup ?? state.original;
     const marker = `Fluo recovery dispatch: ${state.id}:${dispatchRef.sha256}:${JSON.stringify(store.json(dispatchRef))}`;
+    if (action === 'reconcile-scope') {
+      requireInput(state.stage === 'incomplete' && !state.followup && !state.correction
+        && !state.formatRecovery && original.input.mode === 'implement',
+      'recovery: scope reconciliation requires an original incomplete implementation');
+      const { contract, approvedPaths, reason, accepted_contract_path } = argument;
+      validateRecoveryScope(accepted, contract, approvedPaths, reason);
+      const admission = store.json(state.incomplete);
+      const returned = store.json(state.returned);
+      const dispatch = store.json(state.dispatch);
+      requireInput(admission.kind === 'incomplete-run'
+        && isDeepStrictEqual(admission.reasons, ['missing-result', 'unchanged-head', 'dirty-worktree'])
+        && admission.result.present === false && returned.result === null
+        && returned.observed.task.status === 'completed'
+        && isDeepStrictEqual(dispatch.identity, returned.observed.identity),
+      'recovery: original attempt is not a settled staged-only scope block');
+      const observed = observeTask(root, dispatch.identity.id, marker, dispatch.identity);
+      requireInput(observed.task.status === 'completed'
+        && isDeepStrictEqual(observed.identity, dispatch.identity)
+        && observed.task.final_response === returned.observed.task.final_response,
+      'recovery: original scope-block native return changed');
+      const blocked = JSON.parse(observed.task.final_response);
+      requireInput(blocked.status === 'blocked' && blocked.kind === 'input-preparation'
+        && blocked.fix_back_eligible === false && blocked.result === null
+        && blocked.blocker?.classification === 'scope-conflict'
+        && isDeepStrictEqual(blocked.blocker.required_scope_review, approvedPaths)
+        && blocked.lane_id === original.input.lane_id && blocked.issue_number === original.input.issue_number
+        && blocked.branch === original.input.branch && blocked.worktree === original.input.worktree
+        && blocked.preflight_sha256 === accepted.sha256
+        && blocked.starting_head_sha === original.input.starting_head_sha
+        && blocked.head_sha === original.input.starting_head_sha && blocked.commit_sha === null,
+      'recovery: native scope block does not match the approved amendment');
+      const fresh = prepareImplementResult({ version: 1, stage: 'implement-result', root,
+        accepted_contract_path: store.path('original-contract.json'), contract: accepted,
+        input: original.input, result: null });
+      requireInput(isDeepStrictEqual(fresh, admission), 'recovery: original staged admission changed');
+      const worktree = realpathSync(resolve(root, original.input.worktree));
+      const staged = stagedRecoverySnapshot(worktree);
+      requireInput(staged.tree_sha === blocked.implementation?.staged_tree_sha
+        && isDeepStrictEqual(staged.files, admission.changes.staged)
+        && isDeepStrictEqual([...staged.files].sort(), [...blocked.implementation.staged_files].sort())
+        && staged.files.every((path) => accepted.scope.includes(path)),
+      'recovery: original staged tree differs from the native scope block');
+      const input = { ...original.input, preflight_sha256: contract.sha256 };
+      const prepared = prepareImplement({ version: 1, stage: 'implement', root,
+        accepted_contract_path, contract, input }, staged);
+      const id = randomBytes(16).toString('hex');
+      recoveryDirectory(root, id, true);
+      const nextStore = recoveryStore(root, id);
+      const originalRef = nextStore.put('original.json', { input: prepared.input, contract });
+      const scopeRecovery = nextStore.put('scope-recovery.json', {
+        version: 1, previous: { id: state.id, original: state.original, dispatch: state.dispatch,
+          returned: state.returned, incomplete: state.incomplete },
+        previous_contract_sha256: accepted.sha256, contract_sha256: contract.sha256,
+        approvedPaths, reason, staged,
+      });
+      const { history = [], ...previous } = state;
+      return { state: { id, original: originalRef, binding: prepared.input, stage: 'open',
+        history: [...history, { ...previous, stage: 'scope-reconciled' }], scopeRecovery },
+        output: { ...prepared, scope_recovery: { approved_paths: approvedPaths, staged_tree_sha: staged.tree_sha,
+          staged_files: staged.files, patch_sha256: staged.patch_sha256 },
+        marker: `Fluo recovery dispatch: ${id}:${originalRef.sha256}:${JSON.stringify(nextStore.json(originalRef))}` } };
+    }
     const resumed = state.followup && store.json(state.followup).relationship === 'unchanged-head-resume';
     const resume = resumed ? state.followup.sha256 : undefined;
     const contractPath = store.path(resumed ? 'original-contract.json' : 'current-contract.json');
@@ -1047,20 +1287,68 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
       followup ? state.followupAdmission : state.incomplete,
       ...(state[observationKey(followup)] ?? []),
     ].map(store.json).at(-1);
+    if (action === 'recover-format') {
+      requireInput(state.stage === 'incomplete' && !state.followup && !state.correction
+        && state.dispatch && state.returned && state.incomplete, 'recovery: no eligible original native return');
+      const prior = store.json(state.incomplete);
+      const returned = store.json(state.returned);
+      const dispatch = store.json(state.dispatch);
+      requireInput(prior.kind === 'incomplete-run' && prior.result.present === false
+        && (isDeepStrictEqual(prior.reasons, ['missing-result'])
+          || isDeepStrictEqual(prior.reasons, ['missing-result', 'running-processes']))
+        && prior.current_head_sha !== original.input.starting_head_sha
+        && returned.result === null && returned.observed.task.status === 'completed'
+        && isDeepStrictEqual(dispatch.identity, returned.observed.identity),
+      'recovery: original return is not a format-only incomplete committed candidate');
+      const observed = observeTask(root, dispatch.identity.id, marker, dispatch.identity);
+      requireInput(observed.task.status === 'completed'
+        && observed.task.final_response === returned.observed.task.final_response
+        && isDeepStrictEqual(observed.identity, dispatch.identity), 'recovery: native terminal return changed');
+      const result = narratedRecoveryResult(observed.task.final_response);
+      requireInput(result.head_sha === prior.current_head_sha, 'recovery: format recovery candidate changed');
+      const admission = observeImplementResult({ version: 1, stage: 'implement-result', root,
+        accepted_contract_path: store.path('original-contract.json'), contract: accepted,
+        input: original.input, result }, undefined, narratedRecoveryResult);
+      requireInput(admission.status === 'accepted', 'recovery: format recovery Result remains incomplete');
+      const proof = { version: 1, returned: state.returned, incomplete: state.incomplete,
+        identity: observed.identity, result, admission };
+      const formatRecovery = existsSync(store.path('format-recovery.json'))
+        ? store.reference('format-recovery.json') : store.put('format-recovery.json', proof);
+      requireInput(isDeepStrictEqual(store.json(formatRecovery), proof), 'recovery: format recovery proof changed');
+      return next({ stage: 'ordinary-completed', formatRecovery }, admission);
+    }
     if (action === 'record' && state.stage === 'ordinary-completed') {
       const returned = store.json(state.returned);
-      requireInput(isDeepStrictEqual(returned.result, argument)
-        && isDeepStrictEqual(latestAdmission(false).result, argument),
-      'recovery: ordinary Result differs from native return');
-      const admission = prepareImplementResult({ version: 1, stage: 'implement-result', root,
+      if (state.formatRecovery) {
+        const proof = store.json(state.formatRecovery);
+        store.read(state.incomplete);
+        requireInput(returned.result === null && returned.observed.task.status === 'completed'
+          && isDeepStrictEqual(proof.returned, state.returned)
+          && isDeepStrictEqual(proof.incomplete, state.incomplete)
+          && isDeepStrictEqual(proof.identity, store.json(state.dispatch).identity)
+          && isDeepStrictEqual(proof.identity, returned.observed.identity)
+          && isDeepStrictEqual(narratedRecoveryResult(returned.observed.task.final_response), argument)
+          && isDeepStrictEqual(proof.result, argument)
+          && proof.admission.status === 'accepted' && isDeepStrictEqual(proof.admission.result, argument),
+        'recovery: format recovery Result differs from native return');
+      } else requireInput(isDeepStrictEqual(returned.result, argument)
+          && isDeepStrictEqual(latestAdmission(false).result, argument),
+        'recovery: ordinary Result differs from native return');
+      const admission = observeImplementResult({ version: 1, stage: 'implement-result', root,
         accepted_contract_path: store.path('original-contract.json'), contract: accepted,
-        input: original.input, result: argument });
+        input: original.input, result: argument }, undefined, state.formatRecovery ? narratedRecoveryResult : recoveryResult);
       requireInput(admission.status === 'accepted', 'recovery: ordinary Result incomplete');
+      if (scopeProof) requireInput(git(root, 'diff', '--name-only', '--no-renames', '-z',
+        scopeProof.staged.tree_sha, argument.head_sha).toString().split('\0').filter(Boolean)
+        .every((path) => scopeProof.approvedPaths.includes(path)),
+      'recovery: scope continuation changed preserved staged work');
       return next({ stage: 'recorded' }, admission);
     }
     if (action === 'bind') {
       requireInput(['open', 'prepared'].includes(state.stage), 'recovery: unexpected dispatch');
       if (resumed) prepareResume();
+      if (scopeProof) requireInput(isDeepStrictEqual(stagedRecoverySnapshot(resolve(root, original.input.worktree)), scopeProof.staged),
+        'recovery: staged implementation changed before binding');
       const observed = observeTask(root, argument, marker, null);
       requireInput(!state.dispatch || observed.identity.id !== store.json(state.dispatch).identity.id,
         'recovery: original task reused');
@@ -1069,12 +1357,19 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
         requireInput(observed.identity.child !== first.child && observed.identity.parent === first.parent,
           'recovery: reused child or changed lineage');
       }
+      if (scopeProof) {
+        const priorStore = recoveryStore(root, scopeProof.previous.id);
+        const first = priorStore.json(scopeProof.previous.dispatch).identity;
+        requireInput(observed.identity.id !== first.id && observed.identity.child !== first.child
+          && observed.identity.parent === first.parent && observed.task.status === 'running',
+        'recovery: scope worker reused identity or changed lineage');
+      }
       const name = state.followup ? 'followup-dispatch.json' : 'dispatch.json';
       // A failed post-bind observation or interrupted lane save can leave the
       // append-only capture behind. Reauthenticate the same live identity
       // before persisting it; never replace it or release a different child.
       let ref;
-      if (resumed && existsSync(store.path(name))) {
+      if ((resumed || scopeProof) && existsSync(store.path(name))) {
         ref = store.reference(name);
         requireInput(isDeepStrictEqual(store.json(ref).identity, observed.identity),
           'recovery: interrupted binding belongs to a different worker');

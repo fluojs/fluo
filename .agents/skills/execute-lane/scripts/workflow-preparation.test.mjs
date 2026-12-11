@@ -3168,6 +3168,146 @@ test('implementation recovery: original valid Result can be readmitted after nor
   assert.equal(state.stage, 'recorded');
 });
 
+test('implementation recovery: one narrated terminal Result requires fresh authenticated admission and preserves the failed parse', async (t) => {
+  const value = completion(t);
+  const { result: _result, ...assignment } = { ...value.wrapper, stage: 'implement' };
+  const accepted = assignment.contract;
+  let state;
+  let raw;
+  const identity = { id: 'st_a', parent: 'fixture-lead', child: 'fixture-child', epoch: 0 };
+  const observeTask = (_root, _id, _marker, previous) => ({
+    identity, task: { status: previous ? 'completed' : 'running', final_response: previous ? raw : null },
+  });
+  const step = (action, argument) => {
+    const outcome = preparation.recoveryStep(value.root, accepted, state, action, argument, observeTask);
+    state = outcome.state;
+    return outcome.output;
+  };
+  step('open', assignment);
+  step('bind', 'st_a');
+  const result = value.commitChange();
+  const good = `Implementation finished; focused checks retained.\n${JSON.stringify(result, null, 2)}`;
+  raw = good;
+  const command = await runningCommand(t, value.worktree);
+  assert.deepEqual(step('return').reasons, ['missing-result', 'running-processes']);
+  const dir = join(value.root, '.omo/implementation-recovery', state.id);
+  const originalReturn = readFileSync(join(dir, 'return.json'));
+  const originalAdmission = readFileSync(join(dir, 'incomplete.json'));
+  assert.throws(() => step('recover-format'), /Result remains incomplete/u);
+  await command.stop();
+  raw = `${good}\nExtraneous terminal text`;
+  assert.throws(() => step('recover-format'), /native terminal return changed/u);
+  raw = good;
+  assert.deepEqual(step('recover-format').result, result);
+  assert.equal(state.stage, 'ordinary-completed');
+  assert.deepEqual(readFileSync(join(dir, 'return.json')), originalReturn);
+  assert.deepEqual(readFileSync(join(dir, 'incomplete.json')), originalAdmission);
+  assert.throws(() => step('record', { ...result, head_sha: assignment.input.starting_head_sha }), /differs from native return/u);
+  assert.deepEqual(step('record', result).result, result);
+  assert.equal(state.stage, 'recorded');
+});
+
+test('implementation recovery: explicit scope reconciliation preserves staged evidence and requires a new bound worker', t => {
+  const value = completion(t);
+  const { result: _result, ...assignment } = { ...value.wrapper, stage: 'implement' };
+  const previous = createPreflight({ ...assignment.contract,
+    scope: ['source.mjs'], predicted_files: ['source.mjs'], non_scope: ['tooling/'] });
+  assignment.contract = previous;
+  assignment.input.preflight_sha256 = previous.sha256;
+  writeFileSync(assignment.accepted_contract_path, JSON.stringify(previous));
+  const added = ['tooling/fixture.txt'];
+  const current = createPreflight({ ...previous, scope: [...previous.scope, ...added],
+    predicted_files: [...previous.predicted_files, ...added], non_scope: [],
+    acceptance: [...previous.acceptance, 'Update only the cited companion fixture.'] });
+  const amendmentPath = join(value.root, 'amended-contract.json');
+  writeFileSync(amendmentPath, JSON.stringify(current));
+  let accepted = previous;
+  let state;
+  let raw;
+  const identity = { id: 'st_a', parent: 'fixture-lead', child: 'fixture-child', epoch: 0 };
+  const nextIdentity = { ...identity, id: 'st_b', child: 'fixture-child-b' };
+  const observeTask = (_root, id, _marker, bound) => ({
+    identity: id === 'st_a' ? identity : nextIdentity,
+    task: { status: bound ? 'completed' : 'running', final_response: bound ? raw : null },
+  });
+  const step = (action, argument) => {
+    const outcome = preparation.recoveryStep(value.root, accepted, state, action, argument, observeTask);
+    state = outcome.state;
+    return outcome.output;
+  };
+  step('open', assignment);
+  step('bind', 'st_a');
+  writeFileSync(join(value.worktree, 'source.mjs'), 'export const value = 3;\n');
+  git(value.worktree, 'add', 'source.mjs');
+  const staged = git(value.worktree, 'write-tree');
+  const input = assignment.input;
+  raw = JSON.stringify({ status: 'blocked', kind: 'input-preparation', fix_back_eligible: false, result: null,
+    issue_number: input.issue_number, lane_id: input.lane_id, branch: input.branch, worktree: input.worktree,
+    preflight_sha256: previous.sha256, starting_head_sha: input.starting_head_sha, head_sha: input.starting_head_sha,
+    commit_sha: null, blocker: { classification: 'scope-conflict', required_scope_review: added },
+    implementation: { staged_tree_sha: staged, staged_files: ['source.mjs'] } });
+  assert.deepEqual(step('return').reasons, ['missing-result', 'unchanged-head', 'dirty-worktree']);
+  const oldId = state.id;
+  const oldDirectory = join(value.root, '.omo/implementation-recovery', oldId);
+  const before = readFileSync(join(oldDirectory, 'incomplete.json'));
+  const amendment = { contract: current, approvedPaths: added, reason: 'Explicit companion approval',
+    accepted_contract_path: amendmentPath };
+  assert.throws(() => step('reconcile-scope', { ...amendment, approvedPaths: ['tooling/other.txt'] }), { kind: 'input-preparation' });
+  writeFileSync(join(value.worktree, 'source.mjs'), 'unexpected change\n');
+  assert.throws(() => step('reconcile-scope', amendment), { kind: 'input-preparation' });
+  git(value.worktree, 'checkout', '--', 'source.mjs');
+  const prepared = step('reconcile-scope', amendment);
+  accepted = current;
+  assert.equal(prepared.scope_recovery.staged_tree_sha, staged);
+  assert.notEqual(state.id, oldId);
+  assert.deepEqual(readFileSync(join(oldDirectory, 'incomplete.json')), before);
+  assert.throws(() => step('bind', 'st_a'), { kind: 'input-preparation' });
+  step('bind', 'st_b');
+  const lane = { version: 4, lane_id: input.lane_id, base_branch: input.base_branch,
+    issues: { [input.issue_number]: { facts: { preflight: { value: current },
+      'implementation-recovery': { value: state } } } } };
+  assert.throws(() => preparation.observeResumeRelease(value.root, lane, input.issue_number, prepared.marker,
+    null, () => ({ identity, task: { status: 'running' } })), { kind: 'input-preparation' });
+  assert.equal(preparation.observeResumeRelease(value.root, lane, input.issue_number, prepared.marker,
+    null, () => ({ identity: nextIdentity, task: { status: 'running' } })).released, true);
+  mkdirSync(join(value.worktree, 'tooling'));
+  writeFileSync(join(value.worktree, added[0]), 'synchronized fixture\n');
+  git(value.worktree, 'add', added[0]);
+  const result = value.commitChange();
+  result.preflight_sha256 = current.sha256;
+  result.changed_files = ['source.mjs', added[0]];
+  raw = JSON.stringify(result);
+  assert.deepEqual(step('return').result, result);
+  assert.deepEqual(step('record', result).result, result);
+  assert.equal(state.stage, 'recorded');
+});
+
+for (const [name, narrative] of [
+  ['multiple objects', result => `First object: {}\n${JSON.stringify(result)}`],
+  ['trailing prose', result => `Completed.\n${JSON.stringify(result)}\nNot a final Result.`],
+]) test(`implementation recovery: narrated return with ${name} remains blocked`, t => {
+  const value = completion(t);
+  const { result: _result, ...assignment } = { ...value.wrapper, stage: 'implement' };
+  const accepted = assignment.contract;
+  let state;
+  let raw;
+  const identity = { id: 'st_a', parent: 'fixture-lead', child: 'fixture-child', epoch: 0 };
+  const observeTask = (_root, _id, _marker, previous) => ({
+    identity, task: { status: previous ? 'completed' : 'running', final_response: previous ? raw : null },
+  });
+  const step = (action, argument) => {
+    const outcome = preparation.recoveryStep(value.root, accepted, state, action, argument, observeTask);
+    state = outcome.state;
+    return outcome.output;
+  };
+  step('open', assignment);
+  step('bind', 'st_a');
+  raw = narrative(value.commitChange());
+  assert.deepEqual(step('return').reasons, ['missing-result']);
+  assert.throws(() => step('recover-format'), { kind: 'input-preparation' });
+  assert.equal(state.stage, 'incomplete');
+});
+
 test('implementation recovery: prospective task custody, official correction and independent exact-head execution', async (t) => {
   const value = completion(t);
   const oldCommand = `${process.execPath} -e 'const a=require("node:assert/strict");a.equal("item2".match(/^[a-z]+$/)?.[0],"item2")'`;

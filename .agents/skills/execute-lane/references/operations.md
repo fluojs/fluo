@@ -748,7 +748,8 @@ substitute state-root copy. Include `--lane`
 and `--issue` on each invocation. No custom extension, new role permission,
 external service, Git mutation or direct ledger edit is needed.
 
-1. Before the original dispatch, call `recovery --action open
+1. Before the original dispatch, start the lead session at the trusted repository
+   root (not its nested `.omo/` directory). Call `recovery --action open
    --assignment-file <ordinary implement preparation input>`. This runs the
    unchanged strict-start preparation against the lane's accepted contract.
    Supply its full prepared assignment and exact `marker` as a standalone
@@ -759,6 +760,24 @@ external service, Git mutation or direct ledger edit is needed.
    runtime; arbitrary source paths or fabricated task records are not accepted.
    The supported runtime is the standard OMO project task store. An unavailable
    native observation is an input block, not a fallback to a supplied transcript.
+   Opening validates the top-level lead session before retaining a run.
+
+   An older `open` run can be parked by an implementation `child-contract-error`
+   before any binding was captured. From a valid lead session at the repository
+   root, call `recovery --action restart-unbound --assignment-file <the unchanged
+   ordinary implement preparation input>` only for that state. This is not
+   retrospective binding or admission. The CLI requires the digest-bound
+   original assignment, no captured dispatch or subsequent artifacts, a unique
+   terminal native implementer task bearing its exact original marker (including
+   a historical task from the canonical nested `.omo/` project store), no
+   completed Result, unchanged clean HEAD, no observed worktree processes and
+   current strict-start prerequisites. Ambiguous, live, changed, or unobservable
+   attempts remain blocked. It retains the original run and terminal observation
+   as an abandoned attempt, then atomically clears only the implementation
+   contract-error blocker and opens a fresh prospective run with a new marker.
+   Dispatch and bind the new registered implementer normally; the old task
+   cannot establish a Result or satisfy any gate. Do not clear pending recovery
+   with `clear-blocker` or edit the ledger directly.
 2. After the child settles, call `recovery --action return`. It reads the
    actual terminal native return, parses at most one completed Result (raw JSON
    or a JSON fence), and runs ordinary `implement-result` admission. An
@@ -777,6 +796,43 @@ external service, Git mutation or direct ledger edit is needed.
    (exit 1). After restoring observation access, repeat `recovery --action
    return` to authenticate the retained bytes and perform fresh admission.
    This also applies to the follow-up return; no new child return is inferred.
+   For a lead-authorized format-only recovery from an original completed
+   native task, `recovery --action recover-format` may admit a single raw
+   JSON object on its own trailing line after a short, unambiguous prose
+   preface. The original admission must report only `missing-result`
+   (optionally with `running-processes`), a changed committed HEAD and no
+   dirty checkout. The lead reobserves exactly the same terminal task and
+   raw return, and runs fresh ordinary Result admission at the previously
+   observed candidate after process settlement. Multiple objects, fences
+   in the preface, trailing prose, changed identity/return, or incomplete
+   admission remain blocked. The original return and initial admission
+   are never replaced; a separate digest-bound `format-recovery.json`
+   records the extracted Result and fresh admission. Record that exact
+   Result normally, then satisfy all focused-review and CI gates.
+
+   For an original settled implementation explicitly blocked on a scope
+   conflict (`missing-result`, `unchanged-head`, `dirty-worktree`), the lead
+   may obtain explicit user approval for the exact named companion files
+   and a fresh registered, finalized preflight. Retain all original
+   validation, review policy and acceptance; only append those exact
+   positive-scope and predicted paths, remove conflicting exclusions,
+   and append the narrow acceptance obligations. Run:
+   `set-fact --kind preflight --value <finalized contract JSON>
+   --recovery-scope-paths <JSON array of approved files>
+   --accepted-contract-file <finalized contract on disk>
+   --recovery-reason "<specific user approval and scope evidence>"`.
+   This requires the original native scope-block return, matching staged
+   tree/files, no unstaged or untracked files, no observed processes, and
+   fresh preparation for the amended contract. It retains the prior run,
+   full staged patch and contract binding, and returns a new prospective
+   assignment and marker without changing the checkout. Dispatch a new
+   registered child using the same wait-first `resume-wait` protocol below;
+   bind it while live. The release checks the saved binding and original
+   staged snapshot. The child must preserve that staged tree's files,
+   change only the approved companions, rerun focused checks, commit and
+   return the amended canonical Result. Ordinary return and record gates
+   still apply; record additionally checks the preserved staged work.
+
    For an initial admission with exactly `missing-result` and `unchanged-head`,
    no Result, no changes and no processes, the lead may explicitly call
    `recovery --action prepare` without a correction. The CLI authenticates
