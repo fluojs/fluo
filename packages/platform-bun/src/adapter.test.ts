@@ -1779,14 +1779,17 @@ describe('@fluojs/platform-bun', () => {
     }
   });
 
-  it('drains an accepted, still-open SSE stream before Bun shutdown settles', async () => {
+  it('keeps close pending after Bun stops until an accepted SSE dispatcher settles', async () => {
     const mockBun = installMockBun();
     const requestAbort = new AbortController();
     const releaseServerStop = createDeferred<void>();
     const serverStopStarted = createDeferred<void>();
+    const serverStopped = createDeferred<void>();
+    const dispatchGate = createDeferred<void>();
     const streamClosed = createDeferred<void>();
     const order: string[] = [];
     let closeSettled = false;
+    let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
 
     const adapter = new BunHttpApplicationAdapter();
     await adapter.listen({
@@ -1799,6 +1802,8 @@ describe('@fluojs/platform-bun', () => {
         });
 
         stream.send({ ready: true }, { event: 'ready', id: 'evt-1' });
+        await dispatchGate.promise;
+        order.push('dispatch-settled');
       },
     });
 
@@ -1812,7 +1817,7 @@ describe('@fluojs/platform-bun', () => {
         throw new TypeError('Expected the accepted SSE response body to be available.');
       }
 
-      const reader = response.body.getReader();
+      reader = response.body.getReader();
       const firstFrame = await reader.read();
 
       if (firstFrame.done) {
@@ -1838,8 +1843,9 @@ describe('@fluojs/platform-bun', () => {
 
       server.stop.mockImplementation(async () => {
         serverStopStarted.resolve();
-        await streamClosed.promise;
         await releaseServerStop.promise;
+        order.push('server-stopped');
+        serverStopped.resolve();
       });
 
       const closePromise = adapter.close();
@@ -1859,21 +1865,31 @@ describe('@fluojs/platform-bun', () => {
       expect(closeSettled).toBe(false);
       expect(order).toEqual([]);
 
-      requestAbort.abort(new Error('SSE client disconnected.'));
-      await streamClosed.promise;
+      releaseServerStop.resolve();
+      await waitForSettlement(serverStopped.promise);
 
       expect(closeSettled).toBe(false);
-      expect(order).toEqual(['stream-closed']);
+      expect(adapter.getServer()).toBe(server);
+      expect(order).toEqual(['server-stopped']);
 
-      releaseServerStop.resolve();
-      await closePromise;
+      requestAbort.abort(new Error('SSE client disconnected.'));
+      await waitForSettlement(streamClosed.promise);
+
+      expect(closeSettled).toBe(false);
+      expect(order).toEqual(['server-stopped', 'stream-closed']);
+
+      dispatchGate.resolve();
+      await waitForSettlement(closePromise);
 
       expect(closeSettled).toBe(true);
-      expect(order).toEqual(['stream-closed', 'close-settled']);
+      expect(order).toEqual(['server-stopped', 'stream-closed', 'dispatch-settled', 'close-settled']);
+      expect(adapter.getServer()).toBeUndefined();
     } finally {
       requestAbort.abort(new Error('SSE test cleanup.'));
       releaseServerStop.resolve();
+      dispatchGate.resolve();
       await adapter.close();
+      reader?.releaseLock();
     }
   });
 
@@ -2173,7 +2189,7 @@ describe('@fluojs/platform-bun', () => {
     expect(Reflect.get(adapter, 'closeInFlight')).toBeUndefined();
   });
 
-  it('retains close state until request drain settles after Bun termination rejects', async () => {
+  it.each(['throws synchronously', 'rejects asynchronously'])('retains close state until request drain settles when Bun stop %s', async (failureMode) => {
     const mockBun = installMockBun();
     const adapter = BunHttpApplicationAdapter.create() as BunHttpApplicationAdapter;
     const requestAccepted = createDeferred<void>();
@@ -2181,20 +2197,31 @@ describe('@fluojs/platform-bun', () => {
     const serverTermination = createDeferred<void>();
     const stopError = new Error('Bun server stop failed.');
     const order: string[] = [];
+    const binding: BunWebSocketBinding = {
+      fetch: vi.fn(() => undefined),
+      websocket: {},
+    };
+    installRealtimeBinding(adapter, binding);
 
-    await adapter.listen({
+    const dispatcher = {
       async dispatch(_request: FrameworkRequest, response: FrameworkResponse) {
         requestAccepted.resolve();
         await requestDrain.promise;
         response.setStatus(200);
         await response.send({ ok: true });
       },
-    });
+    };
+    await adapter.listen(dispatcher);
 
     const server = mockBun.lastServer!;
-    server.stop.mockReturnValue(serverTermination.promise);
-    const responsePromise = server.fetch(new Request('http://127.0.0.1:3000/drain'));
-    await requestAccepted.promise;
+    server.stop.mockImplementation(() => {
+      if (failureMode === 'throws synchronously') {
+        throw stopError;
+      }
+      return serverTermination.promise;
+    });
+    const responsePromise = Promise.resolve(server.fetch(new Request('http://127.0.0.1:3000/drain')));
+    await waitForSettlement(requestAccepted.promise);
     const closePromise = adapter.close();
     const stopRejected = serverTermination.promise.catch(() => undefined);
     void closePromise.then(
@@ -2202,26 +2229,41 @@ describe('@fluojs/platform-bun', () => {
       () => order.push('close-settled'),
     );
 
-    expect(server.stop).toHaveBeenCalledTimes(1);
+    try {
+      serverTermination.reject(stopError);
+      await waitForSettlement(stopRejected);
 
-    serverTermination.reject(stopError);
-    await stopRejected;
+      expect(server.stop).toHaveBeenCalledTimes(1);
+      expect(order).not.toContain('close-settled');
+      expect(adapter.getServer()).toBe(server);
+      expect(Reflect.get(adapter, 'closeInFlight')).toBeDefined();
+      expect(Reflect.get(adapter, 'dispatcher')).toBe(dispatcher);
+      expect(Reflect.get(adapter, 'realtimeBinding')).toBe(binding);
 
-    expect(order).not.toContain('close-settled');
-    expect(adapter.getServer()).toBe(server);
-    expect(Reflect.get(adapter, 'closeInFlight')).toBeDefined();
+      for (const headers of [new Headers(), new Headers({ upgrade: 'websocket' })]) {
+        const shutdownResponse = await waitForSettlement(Promise.resolve(server.fetch(new Request('http://127.0.0.1:3000/new', { headers }))));
+        expect(shutdownResponse?.status).toBe(503);
+      }
+      expect(binding.fetch).toHaveBeenCalledTimes(1);
 
-    order.push('drain-released');
-    requestDrain.resolve();
+      order.push('drain-released');
+      requestDrain.resolve();
 
-    const response = await responsePromise;
-    expect(response?.status).toBe(200);
-    await expect(response?.json()).resolves.toEqual({ ok: true });
-    await expect(closePromise).rejects.toBe(stopError);
+      const response = await waitForSettlement(responsePromise);
+      expect(response?.status).toBe(200);
+      await expect(response?.json()).resolves.toEqual({ ok: true });
+      await expect(waitForSettlement(closePromise)).rejects.toBe(stopError);
 
-    expect(order).toEqual(['drain-released', 'close-settled']);
-    expect(adapter.getServer()).toBeUndefined();
-    expect(Reflect.get(adapter, 'closeInFlight')).toBeUndefined();
+      expect(order).toEqual(['drain-released', 'close-settled']);
+      expect(adapter.getServer()).toBeUndefined();
+      expect(Reflect.get(adapter, 'closeInFlight')).toBeUndefined();
+      expect(Reflect.get(adapter, 'dispatcher')).toBeUndefined();
+      expect(Reflect.get(adapter, 'realtimeBinding')).toBeUndefined();
+    } finally {
+      requestDrain.resolve();
+      await waitForSettlement(responsePromise);
+      await Promise.allSettled([closePromise, adapter.close()]);
+    }
   });
 
   it('coalesces duplicate close() calls while an active Bun server drains', async () => {
@@ -2256,6 +2298,60 @@ describe('@fluojs/platform-bun', () => {
       deferred.resolve();
       await responsePromise;
       await adapter.close();
+    }
+  });
+
+  it('rejects overlapping close calls with the same stop error only after accepted dispatch drains', async () => {
+    const mockBun = installMockBun();
+    const adapter = new BunHttpApplicationAdapter();
+    const requestAccepted = createDeferred<void>();
+    const dispatchGate = createDeferred<void>();
+    const serverTermination = createDeferred<void>();
+    const stopError = new Error('Shared Bun stop failure.');
+    const settled: number[] = [];
+
+    await adapter.listen({
+      async dispatch(_request: FrameworkRequest, response: FrameworkResponse) {
+        requestAccepted.resolve();
+        await dispatchGate.promise;
+        response.setStatus(204);
+      },
+    });
+    const server = mockBun.lastServer!;
+    server.stop.mockReturnValue(serverTermination.promise);
+    const stopRejected = serverTermination.promise.catch(() => undefined);
+    const responsePromise = Promise.resolve(server.fetch(new Request('http://127.0.0.1:3000/drain')));
+    await waitForSettlement(requestAccepted.promise);
+
+    const closes = [adapter.close(), adapter.close()];
+    const failures = closes.map((close, index) => captureRejectedError(close).then((error) => {
+      settled.push(index);
+      return error;
+    }));
+
+    try {
+      serverTermination.reject(stopError);
+      await waitForSettlement(stopRejected);
+
+      expect(settled).toEqual([]);
+      expect(server.stop).toHaveBeenCalledTimes(1);
+      expect(adapter.getServer()).toBe(server);
+
+      dispatchGate.resolve();
+      expect((await waitForSettlement(responsePromise))?.status).toBe(204);
+      const errors = await waitForSettlement(Promise.all(failures));
+      expect(errors[0]).toBe(stopError);
+      expect(errors[1]).toBe(stopError);
+      expect(settled).toEqual([0, 1]);
+      expect(server.stop).toHaveBeenCalledTimes(1);
+      expect(adapter.getServer()).toBeUndefined();
+      expect(Reflect.get(adapter, 'closeInFlight')).toBeUndefined();
+      expect(Reflect.get(adapter, 'dispatcher')).toBeUndefined();
+      expect(Reflect.get(adapter, 'realtimeBinding')).toBeUndefined();
+    } finally {
+      dispatchGate.resolve();
+      await waitForSettlement(responsePromise);
+      await Promise.allSettled([...closes, ...failures, adapter.close()]);
     }
   });
 
