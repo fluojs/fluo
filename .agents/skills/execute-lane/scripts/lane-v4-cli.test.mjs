@@ -24,20 +24,27 @@ import { fixtureProcessTable } from './managed-execution.test.mjs';
 const script = new URL('./lane-v4-cli.mjs', import.meta.url).pathname;
 
 for (const scenario of ['ordinary', 'unchanged', 'detached-cli', 'terminal', 'format',
+  'correction', 'correction-unbound', 'correction-detached', 'correction-detached-unbound',
+  'scope', 'scope-unbound', 'scope-detached', 'scope-detached-unbound',
   'failed-error', 'failed-interrupted', 'failed-cancelled']) test(scenario === 'ordinary'
   ? 'managed CLI: detached producer authenticates the session header and admits the original candidate'
   : `managed-recovery-${scenario}: preserves native execution custody through admission`,
   { skip: process.platform !== 'linux' }, t => {
     const f = fixture(t, true);
     const failedStatus = scenario.startsWith('failed-') ? scenario.slice(7) : null;
+    const correction = scenario.startsWith('correction');
+    const scope = scenario.startsWith('scope');
+    const detachedRecovery = (scope || correction) && scenario.includes('-detached');
+    const unboundFollowup = scenario.endsWith('-unbound');
     const contract = f.preflight({ validation: ['focused'], validation_requirements: [
-      { validation: 'focused', kind: 'local', command: 'true', prerequisites: { tools: [], artifacts: [] } },
-    ] });
+      { validation: 'focused', kind: 'local', command: correction ? 'false' : 'true', prerequisites: { tools: [], artifacts: [] } },
+    ], ...(scope ? { scope: ['docs/guide.md'] } : {}) });
     f.set('preflight', contract);
     const producer = join(f.root, '.worktrees/producer');
     f.git(f.root, 'worktree', 'add', '--detach', producer, 'main');
     f.git(f.root, 'worktree', 'add', '-b', 'issue-42', f.worktree, 'main');
-    const scripts = join(scenario === 'unchanged' ? f.root : producer, '.agents/skills/execute-lane/scripts');
+    const scripts = join(scenario === 'unchanged' || ((scope || correction) && !detachedRecovery) ? f.root : producer,
+      '.agents/skills/execute-lane/scripts');
     const start = f.git(f.worktree, 'rev-parse', 'HEAD');
     const input = { version: 1, lane_id: 'fixture', issue_number: 42, issue_title: f.state.issue.title,
       issue_url: 'https://github.com/fluojs/fluo/issues/42', base_branch: 'main', branch: 'issue-42',
@@ -53,6 +60,8 @@ for (const scenario of ['ordinary', 'unchanged', 'detached-cli', 'terminal', 'fo
     const output = r => { assert.equal(r.status, 0, r.stderr); return JSON.parse(r.stdout); };
     const cli = (op, ...args) => run('lane-v4-cli.mjs', [op, '--root', f.root, ...f.common, '--assignment-file', assignment, ...args]);
     const { marker } = output(cli('managed-marker'));
+    const preparedOriginal = output(run('workflow-preparation.mjs', ['implement', assignment]));
+    assert.deepEqual(preparedOriginal.execution, { profile: 'managed-linux', marker });
     const recovery = (action, ...args) => cli('recovery', '--action', action, ...args);
     const agent = join(f.root, '.omo/fixture-host');
     const lead = join(agent, 'sessions/lead.jsonl');
@@ -62,6 +71,7 @@ for (const scenario of ['ordinary', 'unchanged', 'detached-cli', 'terminal', 'fo
     Object.assign(f.env, { OMO_CODING_AGENT_DIR: agent, PI_SESSION_FILE: lead, PI_SESSION_ID: parent });
     const opened = scenario !== 'ordinary' && JSON.parse(f.cli('recovery',
       [...f.common, '--action', 'open', '--assignment-file', assignment]).stdout);
+    if (opened) assert.deepEqual(opened.execution, preparedOriginal.execution);
     const native = join(agent, 'projects', `${basename(f.root)}-${createHash('sha256').update(f.root).digest('hex').slice(0, 12)}`, 'senpi-task');
     const id = 'st_a';
     const child = 'fixture-header-id';
@@ -81,7 +91,8 @@ for (const scenario of ['ordinary', 'unchanged', 'detached-cli', 'terminal', 'fo
     if (opened) f.cli('recovery', [...f.common, '--action', 'bind', '--task-id', id]);
     const binding = output(cli('managed-bind', '--task-id', id));
     const token = '1'.repeat(32);
-    const command = scenario === 'unchanged' || failedStatus ? 'pwd'
+    const command = scope ? 'pwd && echo changed > docs/guide.md && git add docs/guide.md'
+      : scenario === 'unchanged' || failedStatus ? 'pwd'
       : 'pwd && echo changed > docs/guide.md && git add docs/guide.md && git -c commit.gpgsign=false commit -qm managed';
     const request = `${binding.transport_prefix}${token} '${command}'`;
     const event = message => appendFileSync(session, JSON.stringify({ type: 'message', message }) + '\n');
@@ -98,7 +109,13 @@ for (const scenario of ['ordinary', 'unchanged', 'detached-cli', 'terminal', 'fo
       branch: input.branch, worktree: input.worktree, pr: null, preflight_sha256: contract.sha256,
       previous_head_sha: start, head_sha: head, commit_sha: head, changed_files: ['docs/guide.md'],
       verification: [{ command, status: 'passed' }], fix_back_result: 'not-applicable', addressed_blockers: [], remaining_blockers: [] };
-    const text = scenario === 'unchanged' || scenario === 'terminal' || failedStatus ? ''
+    const companion = 'docs/companion.md';
+    const text = scope ? JSON.stringify({ status: 'blocked', kind: 'input-preparation', fix_back_eligible: false, result: null,
+      issue_number: input.issue_number, lane_id: input.lane_id, branch: input.branch, worktree: input.worktree,
+      preflight_sha256: input.preflight_sha256, starting_head_sha: start, head_sha: start, commit_sha: null,
+      blocker: { classification: 'scope-conflict', required_scope_review: [companion] },
+      implementation: { staged_tree_sha: f.git(f.worktree, 'write-tree'), staged_files: ['docs/guide.md'] } })
+      : scenario === 'unchanged' || scenario === 'terminal' || correction || failedStatus ? ''
       : scenario === 'format' ? `Implementation finished.\n${JSON.stringify(result)}` : JSON.stringify(result);
     event({ role: 'assistant', content: [{ type: 'text', text }] });
     writeFileSync(taskFile, JSON.stringify({ ...task, child_session_id: child, status: failedStatus ?? (scenario === 'terminal' ? 'error' : 'completed'),
@@ -106,6 +123,101 @@ for (const scenario of ['ordinary', 'unchanged', 'detached-cli', 'terminal', 'fo
     const seal = cli('managed-seal');
     assert.equal(seal.status, 0, seal.stderr);
     assert.deepEqual(output(seal), { status: 'sealed', execution_id: binding.execution_id });
+    if (correction || scope) {
+      const returned = recovery('return');
+      assert.equal(returned.status, 2, returned.stderr);
+      assert.deepEqual(JSON.parse(returned.stderr).reasons, scope
+        ? ['missing-result', 'unchanged-head', 'dirty-worktree'] : ['missing-result']);
+      const current = createPreflight(scope ? { ...contract, scope: [...contract.scope, companion],
+        predicted_files: [...contract.predicted_files, companion], acceptance: [...contract.acceptance, 'Update companion'] }
+        : { ...contract, validation_requirements: [{ ...contract.validation_requirements[0], command: 'true' }] });
+      if (correction) output(recovery('failure', '--validation', 'focused'));
+      f.cli('record', [...f.common, '--phase', 'preflight', '--result-json', JSON.stringify({ ok: true, agent: 'fluo-issue-preflight' })]);
+      writeFileSync(accepted, JSON.stringify(current));
+      const amendment = ['--kind', 'preflight', '--value', JSON.stringify(current),
+        '--recovery-reason', 'Explicit approved recovery', ...(scope
+          ? ['--recovery-scope-paths', JSON.stringify([companion]), '--accepted-contract-file', accepted] : [])];
+      if (detachedRecovery) {
+        const before = readFileSync(f.lanePath);
+        const denied = f.cli('set-fact', [...f.common, ...amendment], false);
+        assert.equal(denied.status, 1);
+        assert.match(JSON.parse(denied.stderr).error, /changed producer or assignment/u);
+        assert.deepEqual(readFileSync(f.lanePath), before);
+      }
+      const amended = cli('set-fact', ...amendment);
+      const prepared = scope ? output(amended) : output(recovery('prepare'));
+      assert.equal(prepared.execution.profile, 'managed-linux');
+      assert.notEqual(prepared.execution.marker, marker);
+      const nextWrapper = { ...wrapper, contract: current, input: prepared.input };
+      writeFileSync(assignment, JSON.stringify(nextWrapper));
+      const returnFile = join(f.root, '.omo/followup-result.json');
+      writeFileSync(returnFile, JSON.stringify({ ...nextWrapper, stage: 'implement-result', result: null }));
+      const unbound = run('workflow-preparation.mjs', ['implement-result', returnFile]);
+      assert.equal(unbound.status, 1, unbound.stderr);
+      assert.equal(JSON.parse(unbound.stderr).kind, 'input-preparation');
+      assert.match(JSON.parse(unbound.stderr).error, /managed enrollment required/u);
+      const next = 'st_b';
+      const nextSession = join(native, 'children', next, 'sessions', next, 'followup.jsonl');
+      mkdirSync(dirname(nextSession), { recursive: true });
+      writeFileSync(nextSession, JSON.stringify({ type: 'session', id: next, cwd: f.root,
+        spawnedBy: { taskId: next, parentSessionId: parent, rootSessionId: parent } }) + '\n');
+      const nextTask = { ...task, task_id: next, child_session_id: next,
+        spawn_spec: { cwd: f.root, prompt: `${prepared.marker}\n${prepared.execution.marker}` },
+        host_session: { session_path: nextSession } };
+      const nextTaskFile = join(native, 'tasks', `${next}.json`);
+      writeFileSync(nextTaskFile, JSON.stringify(nextTask));
+      if (detachedRecovery) {
+        const denied = f.cli('recovery', [...f.common, '--action', 'bind', '--task-id', next], false);
+        assert.equal(denied.status, 1);
+        assert.match(JSON.parse(denied.stderr).error, /changed producer or assignment/u);
+      }
+      output(recovery('bind', '--task-id', next));
+      if (unboundFollowup) {
+        writeFileSync(nextTaskFile, JSON.stringify({ ...nextTask, status: 'completed',
+          terminal_at: new Date().toISOString(), final_response: 'No command started' }));
+        const blocked = recovery('return');
+        assert.equal(blocked.status, 1, blocked.stderr);
+        assert.equal(JSON.parse(blocked.stderr).kind, 'input-preparation');
+        assert.match(JSON.parse(blocked.stderr).error, /managed enrollment required/u);
+        const saved = JSON.parse(readFileSync(f.lanePath)).issues['42'].facts['implementation-recovery'].value;
+        assert.equal(saved.stage, scope ? 'return-pending' : 'followup-return-pending');
+        const artifact = join(f.root, '.omo/implementation-recovery', saved.id,
+          scope ? saved.returned.path : saved.followupReturn.path);
+        assert.equal(JSON.parse(readFileSync(artifact)).observed.task.final_response, 'No command started');
+        assert.notEqual(cli('managed-bind', '--task-id', next).status, 0);
+        return;
+      }
+      if (detachedRecovery) {
+        const denied = f.cli('managed-bind', [...f.common, '--assignment-file', assignment, '--task-id', next], false);
+        assert.equal(denied.status, 1);
+        assert.match(JSON.parse(denied.stderr).error, /changed producer or assignment/u);
+      }
+      const enrolled = output(cli('managed-bind', '--task-id', next));
+      const nextCommand = scope ? `echo companion > ${companion} && git add ${companion} && git -c commit.gpgsign=false commit -qm scope` : 'true';
+      const nextRequest = `${enrolled.transport_prefix}${token} '${nextCommand}'`;
+      const nextEvent = message => appendFileSync(nextSession, JSON.stringify({ type: 'message', message }) + '\n');
+      nextEvent({ role: 'assistant', content: [{ type: 'toolCall', id: 'one', name: 'bash', arguments: { command: nextRequest } }] });
+      assert.equal(output(cli('managed-run', '--token', token)).exit_code, 0);
+      const nextWait = spawnSync('/bin/sh', ['-c', nextRequest], { cwd: f.root, env: f.env, encoding: 'utf8', timeout: 15_000 });
+      assert.equal(nextWait.status, 0, nextWait.stderr);
+      nextEvent({ role: 'toolResult', toolCallId: 'one', toolName: 'bash', isError: false });
+      const nextHead = f.git(f.worktree, 'rev-parse', 'HEAD');
+      const nextResult = { ...result, preflight_sha256: current.sha256, head_sha: nextHead, commit_sha: nextHead,
+        changed_files: scope ? [companion, 'docs/guide.md'] : result.changed_files,
+        verification: [{ command: 'true', status: 'passed' }] };
+      const raw = JSON.stringify(nextResult);
+      nextEvent({ role: 'assistant', content: [{ type: 'text', text: raw }] });
+      writeFileSync(nextTaskFile, JSON.stringify({ ...nextTask, status: 'completed', terminal_at: new Date().toISOString(), final_response: raw }));
+      output(cli('managed-seal'));
+      const completion = output(recovery('return'));
+      if (scope) assert.deepEqual(completion.result, nextResult);
+      else {
+        assert.equal(completion.kind, 'recovery-return');
+        assert.equal(output(recovery('verify')).receipts[0].status, 'passed');
+        assert.deepEqual(output(recovery('admit')).result, nextResult);
+      }
+      return;
+    }
     if (scenario === 'terminal') {
       const returned = recovery('return');
       assert.equal(returned.status, 2, returned.stderr);
@@ -124,6 +236,7 @@ for (const scenario of ['ordinary', 'unchanged', 'detached-cli', 'terminal', 'fo
       const originalReceipt = readFileSync(join(originalStore, `${token}.done`));
       const prepared = output(recovery('prepare'));
       assert.deepEqual(prepared.input, input);
+      assert.deepEqual(prepared.execution, { profile: 'managed-linux', marker });
       const next = 'st_b';
       const nextSession = join(native, 'children', next, 'sessions', next, 'followup.jsonl');
       mkdirSync(dirname(nextSession), { recursive: true });
