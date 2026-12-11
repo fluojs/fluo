@@ -100,7 +100,8 @@ native/starter/browser/packed consumer의 명시적인 edge가 포함됩니다.
 Packed/starter inventory와 tooling declaration 검사는 무관한 package test를
 선택하지 않고도 모든 package build를 요구할 수 있습니다. 선택 example은 공유
 `examples/tsconfig.json` typecheck를 유지합니다. Workspace filter가 공유 compiler
-계약의 범위를 좁히지는 않습니다.
+계약의 범위를 좁히지는 않습니다. 따라서 planner는 테스트 대상을 늘리지 않고
+모든 예제가 직접 또는 간접적으로 의존하는 패키지를 빌드합니다.
 
 일반 문서만 바뀌면 package runtime suite 없이 문서·governance를 실행합니다.
 패키지 내부 Markdown은 해당 패키지·companion 테스트를 유지하면서 `verify:docs`도

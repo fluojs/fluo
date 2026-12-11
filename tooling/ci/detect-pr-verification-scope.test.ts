@@ -18,7 +18,10 @@ it('resolveVerificationScope: mixed local dependency protocols -> recursive reve
     { directory: 'packages/peer', manifest: { name: '@fixture/peer', peerDependencies: { alias: 'workspace:@fixture/base@*' }, scripts: { build: 'build' } } },
     { directory: 'packages/optional', manifest: { name: '@fixture/optional', optionalDependencies: { '@fixture/peer': '^1.0.0' }, scripts: { build: 'build' } } },
     { directory: 'examples/consumer', manifest: { name: '@fixture/consumer', devDependencies: { linked: 'file:../../packages/optional' } } },
-    { directory: 'packages/unrelated', manifest: { name: '@fixture/unrelated' } },
+    { directory: 'examples/sibling', manifest: { name: '@fixture/sibling', devDependencies: { '@fixture/provider': 'workspace:*' } } },
+    { directory: 'packages/provider', manifest: { name: '@fixture/provider', dependencies: { '@fixture/nested': 'workspace:*' }, scripts: { build: 'build' } } },
+    { directory: 'packages/nested', manifest: { name: '@fixture/nested', scripts: { build: 'build' } } },
+    { directory: 'packages/unrelated', manifest: { name: '@fixture/unrelated', scripts: { build: 'build' } } },
     { directory: 'packages/excluded', manifest: { name: '@fixture/excluded', dependencies: { invalid: 'workspace:*' } } },
   ];
   for (const { directory, manifest } of manifests) {
@@ -30,7 +33,8 @@ it('resolveVerificationScope: mixed local dependency protocols -> recursive reve
 
     expect(result.mode).toBe('scoped');
     expect(result.packageNames).toEqual(['@fixture/base', '@fixture/consumer', '@fixture/optional', '@fixture/peer']);
-    expect(result.buildDirectories).toEqual(['packages/base', 'packages/optional', 'packages/peer']);
+    expect(result.buildDirectories).toEqual(['packages/base', 'packages/nested', 'packages/optional', 'packages/peer', 'packages/provider']);
+    expect(resolveVerificationScope(['packages/unrelated/src/index.ts'], { root }).buildDirectories).toEqual(['packages/unrelated']);
     expect(resolveVerificationScope(['packages/removed/src/index.ts'], { root }).mode).toBe('full');
     expect(resolveVerificationScope(['packages/base/package.json'], { root }).mode).toBe('full');
   } finally {
