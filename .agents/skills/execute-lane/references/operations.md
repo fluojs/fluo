@@ -547,8 +547,8 @@ using legacy process observation. On other hosts `execution` is
 The `implement-inspect` command retains the original read-only prerequisite interface
 for historical evidence and diagnostics; it is not the fresh dispatch entry.
 For a fresh prospective recovery original, prepare dispatch before opening
-recovery and include both required markers; historical recovery keeps its
-original observation profile.
+recovery; `open` retains the reserved managed profile and returns both
+required markers. Historical recovery keeps its original observation profile.
 
 Immediately after an implement or fix-back child returns, before any success
 `record` or review preparation, run `workflow-preparation.mjs implement-result
@@ -824,6 +824,8 @@ external service, Git mutation or direct ledger edit is needed.
    (exit 1). After restoring observation access, repeat `recovery --action
    return` to authenticate the retained bytes and perform fresh admission.
    This also applies to the follow-up return; no new child return is inferred.
+   A terminal child with a required but absent managed enrollment is captured
+   as non-success custody only. It cannot be bound retrospectively.
    For a lead-authorized format-only recovery from an original completed
    native task, `recovery --action recover-format` may admit a single raw
    JSON object on its own trailing line after a short, unambiguous prose
@@ -853,8 +855,12 @@ external service, Git mutation or direct ledger edit is needed.
    tree/files, no unstaged or untracked files, no observed processes, and
    fresh preparation for the amended contract. It retains the prior run,
    full staged patch and contract binding, and returns a new prospective
-   assignment and marker without changing the checkout. Dispatch a new
-   registered child using the same wait-first `resume-wait` protocol below;
+   assignment and marker without changing the checkout. If the original
+   execution was managed, this also reserves the amended Input's required
+   managed profile and returns its `execution.marker`. Dispatch with both
+   markers, bind recovery first and managed execution second, then use only
+   the new managed transport. Otherwise dispatch a new registered child
+   using the same wait-first `resume-wait` protocol below;
    bind it while live. The release checks the saved binding and original
    staged snapshot. The child must preserve that staged tree's files,
    change only the approved companions, rerun focused checks, commit and
@@ -926,7 +932,13 @@ external service, Git mutation or direct ledger edit is needed.
    head remains the cumulative diff anchor; the candidate is independently
    bound, not substituted into the ordinary strict-start validator. Bind
    the actual new native task with `recovery --action bind --task-id ...`
-   while live, then `recovery --action return` after settlement. The child
+   while live. If the original execution was managed, preparation reserves
+   the corrected Input's managed requirement and returns `execution.marker`.
+   Include both markers and bind the new managed execution after recovery
+   binding, before any command. Use only its transport and seal it before
+   `recovery --action return`. Legacy original executions retain their
+   historical observation profile. Then `recovery --action return` after
+   settlement. The child
    must return a new canonical Result for this contract and candidate.
    The same process-only readmission rule applies to this follow-up return;
    independent verification still requires an accepted fresh observation.

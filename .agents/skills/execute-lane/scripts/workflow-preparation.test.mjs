@@ -2976,7 +2976,7 @@ setsid '${process.execPath}' -e 'process.chdir("/"); const s=require("node:net")
     assert.throws(() => api.prepareImplementResult(resultWrapper), /incomplete registered recovery/u);
     writeFileSync(stream, '');
     assert.throws(() => api.prepareImplementResult({ ...resultWrapper,
-      input: { ...input, issue_title: 'substituted' } }), /ENOENT.*managed-execution/u);
+      input: { ...input, issue_title: 'substituted' } }), /prospective assignment changed/u);
     const dir = join(root, '.omo/managed-execution', marker.split(' ').at(-1));
     const done = join(dir, `${token}.done`);
     const bytes = readFileSync(done);

@@ -82,6 +82,12 @@ export function requireManagedDispatch(root, input) {
   return managedMarker(input);
 }
 
+export function pendingManagedDispatch(root, input) {
+  return requiredAssignment(root, input)
+    && !lstatSync(storage(root, input), { throwIfNoEntry: false })
+    && !lstatSync(enrollment(root, input), { throwIfNoEntry: false });
+}
+
 function eventsAt(identity) {
   check(realpathSync(identity.sessionPath) === identity.sessionPath &&
     dirname(identity.sessionPath).endsWith(`/children/${identity.id}/sessions/${identity.id}`), 'noncanonical native source');

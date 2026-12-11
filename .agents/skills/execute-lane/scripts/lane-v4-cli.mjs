@@ -1626,11 +1626,11 @@ const main = async () => {
 	const recoveryError = (message) => Object.assign(new TypeError(message),
 		{ name: "WorkflowPreparationError", kind: "input-preparation", fix_back_eligible: false });
 	const managedCommand = ["managed-marker", "managed-bind", "managed-run", "managed-seal"].includes(command);
-	const recoveryObservation = (binding, accepted) => {
+	const recoveryObservation = (binding, accepted, captureReturn = false) => {
 		if (managedCommand) managedRoots(root, binding);
 		else {
 			try {
-				const producer = recoveryPending && isDeepStrictEqual(recovery.binding, binding) && recoveryProducer(root, recovery);
+				const producer = recoveryPending && isDeepStrictEqual(recovery.binding, binding) && recoveryProducer(root, recovery, captureReturn);
 				if (!producer && realpathSync(root) !== realpathSync(fileURLToPath(new URL("../../../../", import.meta.url)))) {
 					throw recoveryError("recovery requires the trusted lead checkout");
 				}
@@ -1689,7 +1689,7 @@ const main = async () => {
 			throw recoveryError(`recovery: unavailable input: ${error.message}`);
 		}
 		if (action === "open" || restarting || action === "recover-format") assertRecoveryLead(root);
-		recoveryObservation(action === "open" || restarting ? argument.input : recovery?.binding ?? {}, accepted);
+		recoveryObservation(action === "open" || restarting ? argument.input : recovery?.binding ?? {}, accepted, action === "return");
 		const persistRecovery = (state) => {
 			entry.facts["implementation-recovery"] = { value: state };
 			invalidateReadiness(issue, true);

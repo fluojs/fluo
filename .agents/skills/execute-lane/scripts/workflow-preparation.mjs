@@ -19,7 +19,7 @@ import { biomeRunner, captureBiomeDiagnostic } from './fix-back-biome.mjs';
 import { authenticateMigrationFixBack } from './fix-back-migration-receipt.mjs';
 import { native, nativePages } from './review-native-delivery.mjs';
 import { bindManaged, launchManaged, managedBinding, managedMarker, managedRoots, reconcileManaged,
-  requireManagedDispatch, superviseRecovery, verifyManagedReturn } from './managed-execution.mjs';
+  pendingManagedDispatch, requireManagedDispatch, superviseRecovery, verifyManagedReturn } from './managed-execution.mjs';
 
 export class WorkflowPreparationError extends TypeError {
   constructor(reason) {
@@ -679,19 +679,34 @@ function assignmentProcesses(root, input, worktree, result, resume, parseNativeR
   return { processes, failed };
 }
 
-export function recoveryProducer(root, state) {
+export function recoveryProducer(root, state, captureReturn = false) {
   if (!state?.dispatch) return null;
   const store = recoveryStore(root, state.id);
-  const original = managedBinding(root, store.json(state.original).input, null);
+  const originalInput = store.json(state.original).input;
+  if (captureReturn && pendingManagedDispatch(root, originalInput)) {
+    requireInput(!state.followupDispatch, 'managed: follow-up before original enrollment');
+    // Only the trusted state checkout can capture this unbound native
+    // return; ordinary admission still requires the reserved binding.
+    return null;
+  }
+  const original = managedBinding(root, originalInput, null);
   requireInput(!original || isDeepStrictEqual(original.native, store.json(state.dispatch).identity),
     'managed: original recovery dispatch mismatch');
-  if (!state.followupDispatch) return original;
+  // Prior custody may authorize capture of a terminal native return, but
+  // cannot authorize follow-up commands or admission without its own binding.
+  if (!state.followupDispatch || (captureReturn && original)) return original;
   const followup = store.json(state.followup);
   const resumed = followup.relationship === 'unchanged-head-resume';
   const current = managedBinding(root, followup.input, resumed ? state.followup.sha256 : undefined);
   requireInput(!current || isDeepStrictEqual(current.native, store.json(state.followupDispatch).identity),
     'managed: follow-up recovery dispatch mismatch');
   return current ?? original;
+}
+
+function inheritedRecoveryExecution(root, state, input, resume = false) {
+  if (!recoveryProducer(root, state)) return {};
+  const marker = resume ? managedMarker(input) : requireManagedDispatch(root, input);
+  return { execution: { profile: 'managed-linux', marker } };
 }
 
 export function managedStep(root, action, wrapper, value, recovery) {
@@ -1155,9 +1170,12 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
       const store = recoveryStore(root, id);
       const original = store.put('original.json', { input: prepared.input, contract: accepted });
       const { history = [], ...previous } = state ?? {};
+      const execution = pendingManagedDispatch(root, prepared.input)
+        ? { execution: { profile: 'managed-linux', marker: managedMarker(prepared.input) } } : {};
       return { state: { id, original, binding: prepared.input, stage: 'open',
         ...(state ? { history: [...history, { ...previous, ...retired }] } : {}) },
-        output: { ...prepared, marker: `Fluo recovery dispatch: ${id}:${original.sha256}:${JSON.stringify(store.json(original))}` } };
+        output: { ...prepared, ...execution,
+          marker: `Fluo recovery dispatch: ${id}:${original.sha256}:${JSON.stringify(store.json(original))}` } };
     }
     requireInput(state && typeof state.id === 'string', 'recovery: no prospective run');
     const store = recoveryStore(root, state.id);
@@ -1216,6 +1234,7 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
       const input = { ...original.input, preflight_sha256: contract.sha256 };
       const prepared = prepareImplement({ version: 1, stage: 'implement', root,
         accepted_contract_path, contract, input }, staged);
+      const execution = inheritedRecoveryExecution(root, state, input);
       const id = randomBytes(16).toString('hex');
       recoveryDirectory(root, id, true);
       const nextStore = recoveryStore(root, id);
@@ -1229,7 +1248,7 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
       const { history = [], ...previous } = state;
       return { state: { id, original: originalRef, binding: prepared.input, stage: 'open',
         history: [...history, { ...previous, stage: 'scope-reconciled' }], scopeRecovery },
-        output: { ...prepared, scope_recovery: { approved_paths: approvedPaths, staged_tree_sha: staged.tree_sha,
+        output: { ...prepared, ...execution, scope_recovery: { approved_paths: approvedPaths, staged_tree_sha: staged.tree_sha,
           staged_files: staged.files, patch_sha256: staged.patch_sha256 },
         marker: `Fluo recovery dispatch: ${id}:${originalRef.sha256}:${JSON.stringify(nextStore.json(originalRef))}` } };
     }
@@ -1438,7 +1457,9 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
       let admission;
       let pinnedCandidate;
       try {
-        const binding = managedBinding(root, assignment, followup ? resume : undefined);
+        let binding;
+        try { binding = managedBinding(root, assignment, followup ? resume : undefined); }
+        catch (error) { throw new WorkflowPreparationError(error.message); }
         requireInput(!binding || isDeepStrictEqual(binding.native, dispatch.identity), 'recovery: managed native epoch mismatch');
         admission = observeImplementResult(wrapper, followup ? resume : undefined);
         if (followup && admission.status === 'accepted') {
@@ -1485,10 +1506,11 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
     'recovery: original return binding changed');
     if (action === 'prepare' && state.stage === 'incomplete' && !corrected) {
       const prepared = prepareResume();
+      const execution = inheritedRecoveryExecution(root, state, original.input, true);
       const followup = store.put('followup.json', { relationship: 'unchanged-head-resume',
         original: state.original, dispatch: state.dispatch, returned: state.returned,
         admission: state.incomplete, input: original.input });
-      return next({ followup, stage: 'prepared' }, { ...prepared,
+      return next({ followup, stage: 'prepared' }, { ...prepared, ...execution,
         marker: `Fluo recovery dispatch: ${state.id}:${followup.sha256}:${JSON.stringify(store.json(followup))}` });
     }
     if (action === 'failure') {
@@ -1527,9 +1549,10 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
         const observed = candidate();
         const input = { ...original.input, preflight_sha256: accepted.sha256 };
         assertIssueImplementInput(input);
+        const execution = inheritedRecoveryExecution(root, state, input);
         const followup = store.put('followup.json', { original: state.original, input, candidate: observed });
         return next({ followup, stage: 'prepared' }, { status: 'prepared', kind: 'recovery-input',
-          dispatch: registeredDispatch(root, dispatchFor(input.mode)), input, contract: accepted,
+          dispatch: registeredDispatch(root, dispatchFor(input.mode)), input, contract: accepted, ...execution,
           candidate: observed, marker: `Fluo recovery dispatch: ${state.id}:${followup.sha256}:${JSON.stringify(store.json(followup))}` });
       }
     }
