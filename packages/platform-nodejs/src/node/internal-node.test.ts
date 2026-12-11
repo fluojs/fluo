@@ -24,6 +24,42 @@ describe('runtime internal node seam', () => {
     expect(publicNodeApi).not.toHaveProperty('createNodeResponseCompression');
   });
 
+  it('rejects repeated listen without changing the live owner and allows restart after close', async () => {
+    const adapter = internalNodeApi.NodeHttpApplicationAdapter.create({ host: '127.0.0.1', port: 0 });
+    const owner = createTextDispatcher('owner');
+    const replacement = createTextDispatcher('replacement');
+    const server = adapter.getServer();
+    await adapter.listen(owner);
+    const address = server.address();
+    const events = ['request', 'connection', 'error', 'listening', 'close'] as const;
+    const listeners = events.map((event) => server.rawListeners(event));
+    const nativeListen = vi.spyOn(server, 'listen');
+
+    try {
+      for (const dispatcher of [owner, replacement, owner, replacement]) {
+        await expect(adapter.listen(dispatcher)).rejects.toBeInstanceOf(Error);
+      }
+
+      const response = await fetch(adapter.getListenTarget().url);
+      await expect(response.text()).resolves.toBe('owner');
+      expect(adapter.getServer()).toBe(server);
+      expect(server.address()).toEqual(address);
+      expect(server.listening).toBe(true);
+      expect(events.map((event) => server.listenerCount(event))).toEqual(listeners.map((bound) => bound.length));
+      expect(events.map((event) => server.rawListeners(event))).toEqual(listeners);
+      expect(nativeListen).not.toHaveBeenCalled();
+
+      await adapter.close();
+      await adapter.listen(replacement);
+      const restartedResponse = await fetch(adapter.getListenTarget().url);
+      await expect(restartedResponse.text()).resolves.toBe('replacement');
+      expect(adapter.getServer()).toBe(server);
+    } finally {
+      nativeListen.mockRestore();
+      await adapter.close();
+    }
+  });
+
   it('preserves the admitted dispatcher across overlapping listen and failed close re-entry', async () => {
     // Given: a first dispatcher owns a pending retry while another startup shares it.
     const blocker = createServer();
@@ -97,6 +133,12 @@ describe('runtime internal node seam', () => {
       } finally {
         close.mockRestore();
       }
+
+      // When: the failed close has settled but the original server is still live.
+      const events = ['request', 'connection', 'error', 'listening', 'close'] as const;
+      const listeners = events.map((event) => server.rawListeners(event));
+      await expect(adapter.listen(createTextDispatcher('after-failed-close'))).rejects.toBeInstanceOf(Error);
+      expect(events.map((event) => server.rawListeners(event))).toEqual(listeners);
 
       // Then: requests still dispatch through the first admitted owner.
       const response = await fetch(`http://127.0.0.1:${String(address.port)}`);

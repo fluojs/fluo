@@ -68,7 +68,7 @@ import { coordinateGeneratedIntegration, coordinatePreflightOverlap, externalOve
 import { observeKnownBaseline, validateKnownBaseline } from "./known-baseline.mjs";
 import { assertAgentIdentity, dispatchFor, DispatchPreparationError, readRegisteredAgents, validateDispatchTarget, validateUnavailableTarget } from "./dispatch-targets.mjs";
 import { initialLanePath } from "./execution-lane-path.mjs";
-import { assertRecoveryLead, managedStep, recoveryProducer, recoveryStep, verifyReviewerDelivery, waitResumeRelease, WorkflowPreparationError } from "./workflow-preparation.mjs";
+import { assertRecoveryLead, managedStep, recoveryLeadSource, recoveryStep, verifyReviewerDelivery, waitResumeRelease, WorkflowPreparationError } from "./workflow-preparation.mjs";
 import { managedRoots } from "./managed-execution.mjs";
 import { addedIssueRepository, githubApiArgs, githubObjectUrlMatches, matchesRootRepository,
 	newLaneIssue, nextAdditionSequence, observeIssueAddition, observeLaneRepositories, parseMembershipArgs } from "./lane-membership.mjs";
@@ -1626,11 +1626,12 @@ const main = async () => {
 	const recoveryError = (message) => Object.assign(new TypeError(message),
 		{ name: "WorkflowPreparationError", kind: "input-preparation", fix_back_eligible: false });
 	const managedCommand = ["managed-marker", "managed-bind", "managed-run", "managed-seal"].includes(command);
-	const recoveryObservation = (binding, accepted) => {
+	const recoveryObservation = (binding, accepted, captureReturn = false, sourceState = recovery) => {
 		if (managedCommand) managedRoots(root, binding);
 		else {
 			try {
-				const producer = recoveryPending && isDeepStrictEqual(recovery.binding, binding) && recoveryProducer(root, recovery);
+				const producer = sourceState && sourceState.stage !== "recorded" &&
+					isDeepStrictEqual(sourceState.binding, binding) && recoveryLeadSource(root, sourceState, captureReturn);
 				if (!producer && realpathSync(root) !== realpathSync(fileURLToPath(new URL("../../../../", import.meta.url)))) {
 					throw recoveryError("recovery requires the trusted lead checkout");
 				}
@@ -1689,7 +1690,7 @@ const main = async () => {
 			throw recoveryError(`recovery: unavailable input: ${error.message}`);
 		}
 		if (action === "open" || restarting || action === "recover-format") assertRecoveryLead(root);
-		recoveryObservation(action === "open" || restarting ? argument.input : recovery?.binding ?? {}, accepted);
+		recoveryObservation(action === "open" || restarting ? argument.input : recovery?.binding ?? {}, accepted, action === "return");
 		const persistRecovery = (state) => {
 			entry.facts["implementation-recovery"] = { value: state };
 			invalidateReadiness(issue, true);
@@ -2034,7 +2035,8 @@ const main = async () => {
 							reason: arg(args, "--recovery-reason", ""),
 							accepted_contract_path: resolve(root, arg(args, "--accepted-contract-file")),
 						});
-					recoveryObservation(outcome.state.binding, approvedPaths === null ? accepted : value);
+					recoveryObservation(outcome.state.binding, approvedPaths === null ? accepted : value,
+						false, approvedPaths === null ? recovery : outcome.state);
 					entry.facts["implementation-recovery"] = { value: outcome.state };
 					if (approvedPaths !== null) reconciliation = outcome.output;
 				}

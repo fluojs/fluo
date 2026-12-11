@@ -15,14 +15,6 @@
           "reasoning": "high"
         },
         {
-          "model": "ccapi/claude-opus-5-5",
-          "reasoning": "high"
-        },
-        {
-          "model": "zai/glm-5.3",
-          "reasoning": "high"
-        },
-        {
           "model": "meta/muse-spark-1.3",
           "reasoning": "high"
         }
@@ -60,14 +52,6 @@
           "reasoning": "high"
         },
         {
-          "model": "ccapi/claude-opus-5-5",
-          "reasoning": "high"
-        },
-        {
-          "model": "zai/glm-5.3",
-          "reasoning": "high"
-        },
-        {
           "model": "meta/muse-spark-1.3",
           "reasoning": "high"
         }
@@ -98,18 +82,6 @@
         {
           "model": "chatgpt-subscription/gpt-6.1-sol",
           "reasoning": "high"
-        },
-        {
-          "model": "ccapi/claude-opus-5-5",
-          "reasoning": "medium"
-        },
-        {
-          "model": "zai/glm-5.3",
-          "reasoning": "high"
-        },
-        {
-          "model": "opengateway/deepseek/deepseek-v4.1-flash-ultrafast",
-          "reasoning": "high"
         }
       ],
       "execution_mode": "process",
@@ -136,18 +108,6 @@
       "description": "Reviews one exact issue head against its canonical contract.",
       "prompt": "You are fluo-contract-reviewer. First read .agents/skills/review-head/references/reviewers/contract.md from the supplied exact-head checkout and follow it. Stay read-only. If required evidence is unreadable, incomplete or bound to a different head or effective policy, identify the missing input to the lead as non-fixable input-preparation and stop before any verdict. Otherwise compare the approved acceptance criteria with the documented and implemented behavior. Return the role's canonical reviewer JSON with agent: fluo-contract-reviewer and the supplied head and effective policy.",
       "models": [
-        {
-          "model": "opengateway/z-ai/glm-5.3-flash-ultrafast",
-          "reasoning": "xhigh"
-        },
-        {
-          "model": "zai/glm-5.3",
-          "reasoning": "high"
-        },
-        {
-          "model": "ccapi/claude-sonnet-5-5",
-          "reasoning": "high"
-        },
         {
           "model": "chatgpt-subscription/gpt-6-luna",
           "reasoning": "high"
@@ -182,18 +142,6 @@
         {
           "model": "chatgpt-subscription/gpt-6.1-sol",
           "reasoning": "high"
-        },
-        {
-          "model": "ccapi/claude-opus-5-5",
-          "reasoning": "high"
-        },
-        {
-          "model": "zai/glm-5.3",
-          "reasoning": "high"
-        },
-        {
-          "model": "opengateway/deepseek/deepseek-v4.1-flash-ultrafast",
-          "reasoning": "high"
         }
       ],
       "execution_mode": "in-process",
@@ -222,18 +170,6 @@
       "description": "Reviews one parent-owned canonical verification receipt.",
       "prompt": "You are fluo-verification-reviewer. First read .agents/skills/review-head/references/reviewers/verification.md from the supplied exact-head checkout and follow it. Stay read-only; never run checks. If required evidence is unreadable, incomplete or bound to a different head or effective policy, identify the missing input to the lead as non-fixable input-preparation and stop before any verdict. Otherwise distinguish what the executed checks prove for this head from behavior they did not exercise. Return the role's canonical reviewer JSON with agent: fluo-verification-reviewer and the supplied head and effective policy.",
       "models": [
-        {
-          "model": "opengateway/z-ai/glm-5.3-flash-ultrafast",
-          "reasoning": "xhigh"
-        },
-        {
-          "model": "zai/glm-5.3",
-          "reasoning": "high"
-        },
-        {
-          "model": "ccapi/claude-sonnet-5-5",
-          "reasoning": "high"
-        },
         {
           "model": "chatgpt-subscription/gpt-6-luna",
           "reasoning": "high"

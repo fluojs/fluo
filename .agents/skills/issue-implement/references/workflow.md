@@ -90,14 +90,15 @@ Reviewer/signature pairs are unique. CI evidence uses the same canonical shape
 
 ## 1. Validate the preflight and identity boundary
 
-The lead first runs `../../execute-lane/scripts/workflow-preparation.mjs implement
+For fresh assignments the lead first runs `../../execute-lane/scripts/workflow-preparation.mjs implement
 <input.json>` with `{version:1,stage:"implement",root,accepted_contract_path,
 contract,input}`. `root` and the authoritative contract file path are absolute;
 `input` is the exact Input above for either implement or fix-back. The script
 checks accepted-file equality and issue/preflight digest, realpaths, common Git
 directory, branch, starting HEAD and clean status, using the existing validators.
 It returns `{status:"prepared",kind:"implement-input",dispatch,input,contract,
-prerequisites}` only on success. Remote PR observations still belong to the lead.
+prerequisites,execution}` only on success. Remote PR observations still belong
+to the lead.
 
 When the contract declares `validation_requirements`, each local command names
 its tools (`name`, absolute `path_dirs`) and worktree-relative artifacts (`path`,
@@ -138,7 +139,9 @@ entries are returned separately, never as local success. Old contracts retain
 their digest and return `prerequisites.status:"undeclared"` without inference.
 Input/environment failures are nonzero `input-preparation` blocks with
 `fix_back_eligible:false`; fix the input or return to preflight for scope changes.
-This read-only preparation does not dispatch, modify Git, query PRs or write a ledger.
+Preparation does not dispatch, modify Git, query PRs or write a ledger.
+Fresh Linux `implement` preparation reserves only the observation
+requirement sidecar before dispatch; `implement-inspect` is read-only.
 
 The lane supplies the validated preflight artifact and its `preflight_sha256`
 with the issue body, acceptance scope, governance paths, and review policy. The
@@ -172,6 +175,10 @@ reads that reference from the assigned worktree first. Supply `TASK`,
 `DELIVERABLE`, `SCOPE`, `VERIFY`, and `STOP WHEN`, the complete validated input,
 the preflight artifact, absolute worktree, issue body, and canonical blockers.
 Do not add fields to the machine input just to carry prompt context.
+For `execution.profile:"managed-linux"`, include the exact prepared marker,
+require the implementer to wait for binding and follow the managed request and
+seal protocol. Missing enrollment blocks admission rather than reverting to
+legacy observation. The lead never sends a marker for a historical run.
 After validating `Result`, identify the actual agent in the lead's separate
 `record` success wrapper as `agent: "fluo-issue-implementer"`. Do not add that
 field to `Input`, `Result` or preflight digest input. An unavailable target is

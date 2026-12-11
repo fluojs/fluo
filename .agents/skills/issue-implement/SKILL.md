@@ -113,7 +113,8 @@ commit and unchanged canonical Result; the implementer reports focused checks,
 never the lead proof or a review verdict.
 
 Before dispatch in either mode, the lead runs
-`../execute-lane/scripts/workflow-preparation.mjs implement <input.json>`.
+`../execute-lane/scripts/workflow-preparation.mjs implement <input.json>`
+for fresh assignments.
 The wrapper is exactly `{version:1,stage:"implement",root,
 accepted_contract_path,contract,input}` with absolute root/accepted-contract
 path and the unchanged Input below it. Preparation authenticates the accepted
@@ -122,7 +123,10 @@ branch/starting HEAD and clean status, and reuses the input/identity validators.
 PR remote observation remains the lead's responsibility.
 
 Success is `{status:"prepared",kind:"implement-input",dispatch,input,contract,
-prerequisites}`. Use its registered dispatch and original input/contract.
+prerequisites,execution}`. Use its registered dispatch, execution profile and
+original input/contract. On Linux, the prepared marker is mandatory and
+admission requires its prospective enrollment; `implement-inspect` is a read-only
+diagnostic and historical prerequisite check.
 For local `validation_requirements`, commands without PATH assignments search
 absolute `path_dirs` then inherited PATH for executable regular files. Leading
 `PATH=... cmd` and `export PATH=...; cmd` instead search only the command's PATH
@@ -167,10 +171,11 @@ operands, receive the same typed block.
 
 ## Authority and completion
 
-An explicitly marked prospective managed dispatch waits for its lead-issued
+Every fresh Linux dispatch uses the prospective managed profile and waits for its lead-issued
 transport prefix. Use only the [managed request protocol](../execute-lane/references/operations.md#prospective-managed-execution-linux)
-for commands; do not run a shell to construct a request. An ordinary dispatch
-is still legacy, including its independent external-process observation.
+for commands; do not run a shell to construct a request. Historical unregistered
+assignments and other supported host profiles retain their independent legacy
+external-process observation.
 
 `implementerAuthority` permits only local edit, test, and commit; push and PR
 creation are false. `leadAuthority` grants none of those mutations within this

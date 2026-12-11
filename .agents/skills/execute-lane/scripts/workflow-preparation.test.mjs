@@ -1878,7 +1878,9 @@ function migrationReceiptFixture(t, reversedBlockers = false) {
     blockers: reversedBlockers ? [codeBlocker, blocker] : [blocker], fix_back_attempt: 1 };
   const wrapper = { version: 1, stage: 'implement', root, accepted_contract_path: input.accepted_contract_path,
     contract, input: assignmentInput };
-  const preparedAssignment = spawnSync(process.execPath, [modulePath, 'implement',
+  // This fixture reconstructs a historical unregistered migration receipt,
+  // not a fresh dispatch. Its original admission is still checked below.
+  const preparedAssignment = spawnSync(process.execPath, [modulePath, 'implement-inspect',
     file('assignment-input.json', wrapper)], { encoding: 'utf8' });
   assert.equal(preparedAssignment.status, 0, preparedAssignment.stderr);
   const assignment = file('assignment.json', JSON.parse(preparedAssignment.stdout));
@@ -2759,6 +2761,48 @@ test('#4139 completion API: clean new commit without result -> incomplete rather
   assert.deepEqual(output.processes, []);
 });
 
+test('#4630 fresh dispatch CLI: Linux requires enrollment before admission; other hosts retain legacy observation', (t) => {
+  const value = completion(t);
+  const { result: _result, ...assignment } = { ...value.wrapper, stage: 'implement' };
+
+  const prepared = cli(value, 'implement', assignment);
+
+  assert.equal(prepared.status, 0, prepared.stderr);
+  const output = JSON.parse(prepared.stdout);
+  assert.deepEqual(output.input, assignment.input);
+  assert.equal(output.dispatch.subagent_type, 'fluo-issue-implementer');
+  if (process.platform === 'linux') {
+    assert.equal(output.execution.profile, 'managed-linux');
+    assert.match(output.execution.marker, /^Fluo managed dispatch: [a-f0-9]{64}$/u);
+    assert.deepEqual(JSON.parse(cli(value, 'implement', assignment).stdout), output);
+    assertPreparationBlock(() => preparation.prepareImplementResult(value.wrapper), /managed enrollment required/u);
+    const changed = { ...value.wrapper, input: { ...value.wrapper.input, issue_title: 'Different title' } };
+    assertPreparationBlock(() => preparation.prepareImplementResult(changed), /prospective assignment changed/u);
+  } else {
+    assert.deepEqual(output.execution, { profile: 'legacy' });
+    assert.equal(preparation.prepareImplementResult(value.wrapper).kind, 'incomplete-run');
+  }
+});
+
+for (const mode of ['implement', 'fix-back']) {
+  test(`#4630 dispatch API: unbound prospective Linux ${mode} cannot use historical observation`, (t) => {
+    const value = completion(t, mode);
+    const { result: _result, ...assignment } = { ...value.wrapper, stage: 'implement' };
+    const platform = Object.getOwnPropertyDescriptor(process, 'platform');
+    t.after(() => Object.defineProperty(process, 'platform', platform));
+    Object.defineProperty(process, 'platform', { ...platform, value: 'linux' });
+
+    const prepared = preparation.prepareImplementDispatch(assignment);
+
+    assert.equal(prepared.execution.profile, 'managed-linux');
+    assert.equal(prepared.input.mode, mode);
+    assert.deepEqual(preparation.prepareImplementDispatch(assignment), prepared);
+    assertPreparationBlock(() => preparation.prepareImplementResult(value.wrapper), /managed enrollment required/u);
+    const changed = { ...value.wrapper, input: { ...value.wrapper.input, issue_title: 'Different title' } };
+    assertPreparationBlock(() => preparation.prepareImplementResult(changed), /prospective assignment changed/u);
+  });
+}
+
 test('#4624 prospective lead producer admits a sealed native command beside an unreadable cwd',
   { skip: process.platform !== 'linux', timeout: 30000 }, async t => {
     const v = completion(t, 'implement', true);
@@ -2805,6 +2849,9 @@ sys.stdin.read(1)`], { stdio: ['pipe', 'pipe', 'inherit'] });
     await once(protectedProcess.stdout, 'data', { signal: AbortSignal.timeout(10000) });
     assert.throws(() => fs.readlinkSync(`/proc/${protectedProcess.pid}/cwd`), { code: 'EACCES' });
     assert.throws(() => api.prepareImplementResult(v.wrapper), /EACCES/u);
+    const prepared = api.prepareImplementDispatch(wrapper);
+    assert.deepEqual(prepared.execution, { profile: 'managed-linux', marker });
+    assertPreparationBlock(() => api.prepareImplementResult(v.wrapper), /managed enrollment required/u);
     const b = api.managedStep(root, 'managed-bind', wrapper, id);
     assert.throws(() => api.managedStep(root, 'managed-bind', wrapper, id), /EEXIST/u);
     const managed = await import(join(scriptDir, 'managed-execution.mjs'));
@@ -2929,7 +2976,7 @@ setsid '${process.execPath}' -e 'process.chdir("/"); const s=require("node:net")
     assert.throws(() => api.prepareImplementResult(resultWrapper), /incomplete registered recovery/u);
     writeFileSync(stream, '');
     assert.throws(() => api.prepareImplementResult({ ...resultWrapper,
-      input: { ...input, issue_title: 'substituted' } }), /ENOENT.*managed-execution/u);
+      input: { ...input, issue_title: 'substituted' } }), /prospective assignment changed/u);
     const dir = join(root, '.omo/managed-execution', marker.split(' ').at(-1));
     const done = join(dir, `${token}.done`);
     const bytes = readFileSync(done);

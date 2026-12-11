@@ -150,7 +150,15 @@ Before preparing preflight, implementation/fix-back or review input, read
 Use `preflight` for authenticated caller searches, `finalize-preflight` for
 the read-only child's digest-free `contract_input`, and `implement` to verify
 the accepted contract, assigned checkout and declared prerequisites before
-either implementation mode. Finalization returns a contract, not a dispatch;
+every new implementation or fix-back dispatch. The `implement-inspect`
+command is a read-only prerequisite check, not authorization for fresh dispatch.
+On Linux, `implement` reserves the managed observation requirement
+and returns `execution.profile:"managed-linux"` and its dispatch marker.
+Include the exact marker in the native assignment, bind it while live before
+any worktree command, service the registered command requests and seal before
+admission. Follow the managed protocol below; never fall back to a raw command
+or legacy process observation if registration fails.
+Finalization returns a contract, not a dispatch;
 the lead records it separately. Local commands declare executable tool search
 paths and dependency/build artifacts; CI-only checks remain remote evidence.
 Immediately after every implement/fix-back child returns, run
@@ -166,9 +174,11 @@ that wrapper, watch existing commands, then resume the same assignment without
 restarting commands, killing processes, auto-committing or inventing a Result.
 Observation failure is `input-preparation`, `fix_back_eligible:false`; restore
 observation before proceeding. The full interface is in operations.md.
-For separately adopted prospective managed assignments, use the lead-owned
+For fresh Linux assignments use the lead-owned
 [managed execution protocol](references/operations.md#prospective-managed-execution-linux)
-before the first command. Never apply it retroactively or substitute evidence
+from an adopted, trusted producer before the first command; the prepared
+execution profile is mandatory, not an optional optimization.
+Never apply it retroactively or substitute evidence
 from the implementation worktree for observation of a review checkout.
 
 For prospective unchanged-head resume or command-correction recovery of an incomplete implementation,
@@ -193,6 +203,7 @@ The lead preserves the original unresolved BLOCK, prior projection PASS,
 approved decision and exact-head proof; neither proof substitutes for the
 other or for fresh independent review.
 Preparation never installs, builds, tests, writes ledgers or dispatches children.
+Only fresh Linux dispatch preparation reserves the managed requirement sidecar.
 The separate missing-directory test-assumption capture and review admission in
 operations.md applies only to an explicitly preflight-scoped existing tooling
 test correction. It authenticates the original and corrected unprojected

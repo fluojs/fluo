@@ -528,15 +528,27 @@ The raw authenticated footprint binds the same issue/issue digest/base.
 `{status:"prepared",kind:"preflight-contract",contract}` without registration
 or writes. The lead records this artifact with child identity outside its digest.
 
-Before implement or fix-back dispatch, run `workflow-preparation.mjs implement
+Before each fresh implement or fix-back dispatch, run `workflow-preparation.mjs implement
 <input.json>` with exactly `{version:1,stage:"implement",root,
 accepted_contract_path,contract,input}`. Use absolute repository root and
 authoritative accepted-contract path, the complete accepted contract and the
 unchanged issue-implement Input. It checks contract equality/binding, realpaths,
 Git common directory, exact branch/starting HEAD and clean status. PR remote
 observation stays with the lead. Success returns `{status:"prepared",
-kind:"implement-input",dispatch,input,contract,prerequisites}` using the registered
-implementer for either input mode.
+kind:"implement-input",dispatch,input,contract,prerequisites,execution}` using
+the registered implementer for either input mode. On Linux, `execution` is
+`{profile:"managed-linux",marker}` and preparation exclusively reserves
+the exact assignment's managed requirement in `.omo/managed-execution/`.
+Repeated preparation before binding returns the same marker; a changed Input
+or an already enrolled assignment blocks rather than replacing the reservation.
+Do not dispatch without the marker, or admit a prepared but unbound assignment
+using legacy process observation. On other hosts `execution` is
+`{profile:"legacy"}` and existing observation rules apply.
+The `implement-inspect` command retains the original read-only prerequisite interface
+for historical evidence and diagnostics; it is not the fresh dispatch entry.
+For a fresh prospective recovery original, prepare dispatch before opening
+recovery; `open` retains the reserved managed profile and returns both
+required markers. Historical recovery keeps its original observation profile.
 
 Immediately after an implement or fix-back child returns, before any success
 `record` or review preparation, run `workflow-preparation.mjs implement-result
@@ -551,7 +563,8 @@ The read-only gate authenticates accepted-file equality, issue/preflight,
 worktree realpath/common repository, branch, starting ancestry and current HEAD.
 It compares the nonempty committed diff and approved scope against changed_files,
 rejects staged/unstaged/untracked residue, and observes running commands using
-actual cwd and system-wide parent relationships. On macOS it uses `ps` and
+the bound managed profile or the legacy observer. The latter uses actual cwd
+and system-wide parent relationships. On macOS it uses `ps` and
 `lsof`; on Linux it uses `ps` and `/proc/<pid>/cwd`. Cwd roots cover the current
 effective user's commands, with descendants attributed through the full process
 table even when they change directories. Run the lead and child under the same
@@ -681,8 +694,9 @@ of actual focused results and packed command/report metadata for every axis.
 
 ### Prospective managed execution (Linux)
 
-Use this profile only from separately adopted, trusted lead code, before any
-worktree command in a new assignment. The first #4624 assignment is legacy:
+This is the default profile for fresh Linux assignments prepared by
+`implement`. Use it only from separately adopted, trusted lead code,
+before any worktree command in a new assignment. The first #4624 assignment is legacy:
 keep any `EACCES` from its unchanged lead gate. Reviewing candidate code does
 not adopt it. If the legacy gate cannot pass, a maintainer must separately
 approve the exact reviewed producer/gate source, trusted location and limited
@@ -696,13 +710,17 @@ All four `lane-v4-cli.mjs` commands take `--root`, `--lane`, `--issue` and
 `--root` is the canonical state repository, not the producer executable's
 location. Invoke the separately approved code directly from its clean detached
 checkout in the same Git repository (or from the clean state checkout itself).
+Prefer a pinned detached producer for shared state checkouts that may advance
+while independent assignments are running.
 The candidate cannot provide the producer. Enrollment pins the code path,
 commit and source inventory; subsequent requests, wait transport and admission
 must match that binding. Do not copy the lane or evidence into the code checkout.
 
-1. `managed-marker`: include the returned marker as a line in the registered
-   implementer's dispatch. Tell the worker to await binding without running
-   any command. This marker does not itself register or release a task.
+1. Use the exact `execution.marker` from `implement` as a line in the
+   registered implementer's dispatch (`managed-marker` remains available for
+   the existing explicit managed recovery protocol). Tell the worker to await
+   binding without running any command. This marker does not itself register
+   or release a task.
 2. `managed-bind --task-id <id>`: the lead authenticates live native custody,
    verifies the clean starting checkout and probes the compiled subreaper.
    Use the task's recorded session path. Its filename need not equal the child
@@ -714,6 +732,8 @@ must match that binding. Do not copy the lane or evidence into the code checkout
    Escape each embedded single quote as `'\''`; no extra shell syntax outside
    the literal. The transport waits for evidence; it cannot launch the payload.
    The lead reads the native request and invokes `managed-run --token <token>`.
+   Watch the bound native session for requests while the worker is live;
+   waiting only for child completion cannot service the wait-only transport.
    Its sole workload is `/bin/sh -c` with those exact bytes in the bound real
    worktree. The producer retains both complete streams, actual root status
    and the separate supervisor settlement. A successful wait only confirms
@@ -736,6 +756,14 @@ ownership. Admission never sends a signal. Linux subreaper initialization
 precedes fork; root exit, pipe close and even process-group exit do not prove
 final `ECHILD`. Unsupported hosts stay on the existing legacy path for
 unregistered assignments; managed enrollment cannot fall back to it.
+
+Updating the state checkout does not migrate an already-started legacy run.
+Preserve its original input, native return, worktree and evidence; use its
+existing admission/recovery contract or retain the typed block. Do not prepare
+dispatch again to retrofit an enrollment. Keep an active managed producer at
+its pinned clean commit until the assignment is sealed and admitted; to update
+the shared state checkout while such work is active, use an already pinned
+detached producer instead of moving that producer's source.
 
 ### Implementation contract recovery
 
@@ -796,6 +824,8 @@ external service, Git mutation or direct ledger edit is needed.
    (exit 1). After restoring observation access, repeat `recovery --action
    return` to authenticate the retained bytes and perform fresh admission.
    This also applies to the follow-up return; no new child return is inferred.
+   A terminal child with a required but absent managed enrollment is captured
+   as non-success custody only. It cannot be bound retrospectively.
    For a lead-authorized format-only recovery from an original completed
    native task, `recovery --action recover-format` may admit a single raw
    JSON object on its own trailing line after a short, unambiguous prose
@@ -825,8 +855,15 @@ external service, Git mutation or direct ledger edit is needed.
    tree/files, no unstaged or untracked files, no observed processes, and
    fresh preparation for the amended contract. It retains the prior run,
    full staged patch and contract binding, and returns a new prospective
-   assignment and marker without changing the checkout. Dispatch a new
-   registered child using the same wait-first `resume-wait` protocol below;
+   assignment and marker without changing the checkout. If the original
+   execution was managed, this also reserves the amended Input's required
+   managed profile and returns its `execution.marker`. Dispatch with both
+   markers, bind recovery first and managed execution second, then use only
+   the new managed transport. Perform the scope amendment and both bindings
+   from the original pinned producer; the prior binding authenticates only
+   the source during transition, not the new execution's settlement.
+   Otherwise dispatch a new registered child
+   using the same wait-first `resume-wait` protocol below;
    bind it while live. The release checks the saved binding and original
    staged snapshot. The child must preserve that staged tree's files,
    change only the approved companions, rerun focused checks, commit and
@@ -898,7 +935,14 @@ external service, Git mutation or direct ledger edit is needed.
    head remains the cumulative diff anchor; the candidate is independently
    bound, not substituted into the ordinary strict-start validator. Bind
    the actual new native task with `recovery --action bind --task-id ...`
-   while live, then `recovery --action return` after settlement. The child
+   while live. If the original execution was managed, preparation reserves
+   the corrected Input's managed requirement and returns `execution.marker`.
+   Include both markers and bind the new managed execution after recovery
+   binding, before any command, under the original pinned producer.
+   Use only its transport and seal it before
+   `recovery --action return`. Legacy original executions retain their
+   historical observation profile. Then `recovery --action return` after
+   settlement. The child
    must return a new canonical Result for this contract and candidate.
    The same process-only readmission rule applies to this follow-up return;
    independent verification still requires an accepted fresh observation.
