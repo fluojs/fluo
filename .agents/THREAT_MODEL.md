@@ -46,8 +46,11 @@ one-to-one. The Linux subreaper owns the registered workload lineage through
 final reap, not just until its root exits. This is neither a hostile-owner
 sandbox nor a statement that unregistered external terminal work does not
 exist. External service delegation is outside the observed lineage; known
-ownership discontinuity blocks use. Unregistered assignments retain the
-legacy same-user process observation, including permission failures.
+ownership discontinuity blocks use. Fresh Linux dispatch preparation reserves
+an exact managed requirement before enrollment; absence or contradiction of
+its binding blocks, not a fallback to legacy observation. Historical
+unregistered assignments retain the legacy same-user process observation,
+including permission failures.
 
 The v4 engine derives decisions from a small lane file plus fresh git/GitHub
 observations. It does not use DAG records, task/session ownership, or a native

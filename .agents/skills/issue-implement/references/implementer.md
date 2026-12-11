@@ -25,9 +25,10 @@ The caller supplies:
 - in fix-back mode, unresolved canonical eligible blockers and the lane's
   attempt number; an existing PR is optional in either mode
 - the focused checks appropriate to the changed behavior
-- the successful `workflow-preparation.mjs implement` output, preserving the
-  original Input and accepted contract with observed prerequisites; legacy
-  contracts explicitly report prerequisites as undeclared
+- the successful `workflow-preparation.mjs implement` output for a
+  fresh assignment, preserving the original Input and accepted contract with
+  observed prerequisites and execution profile; legacy contracts explicitly
+  report prerequisites as undeclared
 
 There are no task-name sentinels, DAG bindings, session-identity fields, model
 requirements, or separate CI-origin implementation modes. Follow the exported
@@ -40,7 +41,10 @@ the lead-issued prefix without starting any worktree command. Use native
 `read`/`apply_patch` and the exact wait-only `bash` request syntax in
 [managed execution](../../execute-lane/references/operations.md#prospective-managed-execution-linux).
 Raw shell, including a preliminary `pwd`, is not a managed request. Never
-author receipts or run the producer. Unmarked assignments remain legacy.
+author receipts or run the producer. If fresh preparation reports
+`execution.profile:"managed-linux"` but the marker or binding is missing,
+return an input-preparation failure without starting work. Only historical
+unregistered assignments and other supported host profiles remain legacy.
 
 Before reading issue code or editing, confirm the working directory resolves
 to `WORKTREE_PATH`, the checkout is the assigned branch, and HEAD equals the

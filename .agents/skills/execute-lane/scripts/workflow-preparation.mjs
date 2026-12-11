@@ -19,7 +19,7 @@ import { biomeRunner, captureBiomeDiagnostic } from './fix-back-biome.mjs';
 import { authenticateMigrationFixBack } from './fix-back-migration-receipt.mjs';
 import { native, nativePages } from './review-native-delivery.mjs';
 import { bindManaged, launchManaged, managedBinding, managedMarker, managedRoots, reconcileManaged,
-  superviseRecovery, verifyManagedReturn } from './managed-execution.mjs';
+  requireManagedDispatch, superviseRecovery, verifyManagedReturn } from './managed-execution.mjs';
 
 export class WorkflowPreparationError extends TypeError {
   constructor(reason) {
@@ -361,6 +361,19 @@ function prepareImplement(input, stagedRecovery) {
   requireInput(missing.length === 0, `implement preparation: missing prerequisites ${JSON.stringify(missing)}`);
   return { status: 'prepared', kind: 'implement-input',
     dispatch: registeredDispatch(root, dispatchFor(assignment.mode)), input: assignment, contract: accepted, prerequisites };
+}
+
+/** Fresh dispatch commits to its observation profile before the native task starts. */
+export function prepareImplementDispatch(input) {
+  const prepared = prepareImplement(input);
+  try {
+    const execution = process.platform === 'linux'
+      ? { profile: 'managed-linux', marker: requireManagedDispatch(realpathSync(input.root), prepared.input) }
+      : { profile: 'legacy' };
+    return { ...prepared, execution };
+  } catch (error) {
+    throw new WorkflowPreparationError(error.message);
+  }
 }
 
 // Cwd roots are observed for this effective user; the system-wide parent table
@@ -3440,9 +3453,9 @@ export function prepareReviewTransfer(input) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
     const [stage, path] = process.argv.slice(2);
-    requireInput(['preflight', 'finalize-preflight', 'implement', 'implement-result', 'review', 'review-read', 'fix-back-red',
+    requireInput(['preflight', 'finalize-preflight', 'implement', 'implement-inspect', 'implement-result', 'review', 'review-read', 'fix-back-red',
       'fix-back-green', existingStage, testAssumptionStage, coverageStage].includes(stage) && path && process.argv.length === 4,
-    `Usage: node workflow-preparation.mjs <preflight|finalize-preflight|implement|implement-result|review|review-read|fix-back-red|fix-back-green|${existingStage}|${testAssumptionStage}|${coverageStage}> <input.json>`);
+    `Usage: node workflow-preparation.mjs <preflight|finalize-preflight|implement|implement-inspect|implement-result|review|review-read|fix-back-red|fix-back-green|${existingStage}|${testAssumptionStage}|${coverageStage}> <input.json>`);
     const input = JSON.parse(readFileSync(path, 'utf8'));
     if (stage === 'preflight') {
       exact(input, ['version', 'stage', 'root', 'footprint'], 'preflight preparation');
@@ -3461,7 +3474,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         break;
       }
       case 'finalize-preflight': result = finalizePreflight(input); break;
-      case 'implement': result = prepareImplement(input); break;
+      case 'implement': result = prepareImplementDispatch(input); break;
+      case 'implement-inspect': result = prepareImplement(input); break;
       case 'implement-result': result = prepareImplementResult(input); break;
       case 'fix-back-red': result = captureFixBackRed(input); break;
       case 'fix-back-green': result = captureFixBackGreen(input); break;

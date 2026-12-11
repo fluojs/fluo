@@ -22,6 +22,7 @@ const enrollment = (root, i, resume) => join(dirname(storage(root, i)), `${hash(
   i.lane_id, i.issue_number, i.mode, i.fix_back_attempt, i.starting_head_sha, i.preflight_sha256,
   ...(resume ? ['unchanged-head-resume'] : []),
 ]))}.enrolled`);
+const requirement = (root, input) => `${enrollment(root, input)}.required`;
 const write = (path, data) => writeFileSync(path, JSON.stringify(data), { flag: 'wx', mode: 0o600 });
 const owned = (path, directory = false) => {
   const stat = lstatSync(path);
@@ -63,6 +64,23 @@ function identity(root, input) {
 const quote = value => `'${value.replaceAll("'", "'\\''")}'`;
 const prefix = b => `${quote(b.node)} ${quote(modulePath)} wait ${quote(b.state_root)} ${b.key} ${b.id} `;
 export const managedMarker = input => `Fluo managed dispatch: ${keyFor(input)}`;
+
+function requiredAssignment(root, input) {
+  const path = requirement(root, input);
+  if (!lstatSync(path, { throwIfNoEntry: false })) return false;
+  check(isDeepStrictEqual(read(path), { key: keyFor(input) }), 'prospective assignment changed');
+  return true;
+}
+
+export function requireManagedDispatch(root, input) {
+  const dir = storage(root, input);
+  mkdirSync(dirname(dir), { recursive: true, mode: 0o700 });
+  owned(dirname(dir), true);
+  check(!lstatSync(dir, { throwIfNoEntry: false }) && !lstatSync(enrollment(root, input), { throwIfNoEntry: false }),
+    'assignment already enrolled');
+  if (!requiredAssignment(root, input)) write(requirement(root, input), { key: keyFor(input) });
+  return managedMarker(input);
+}
 
 function eventsAt(identity) {
   check(realpathSync(identity.sessionPath) === identity.sessionPath &&
@@ -127,6 +145,7 @@ export function managedCalls(events, binding, terminal) {
 
 export function bindManaged(root, input, native, resume) {
   check(process.platform === 'linux', 'unsupported producer platform');
+  if (!resume) requiredAssignment(root, input);
   const producer = identity(root, input);
   const dir = storage(root, input, resume);
   mkdirSync(dirname(dir), { recursive: true, mode: 0o700 });
@@ -152,7 +171,9 @@ export function bindManaged(root, input, native, resume) {
 export function managedBinding(root, input, resume) {
   const dir = storage(root, input, resume);
   const slot = enrollment(root, input, resume);
+  const required = !resume && requiredAssignment(root, input);
   if (!lstatSync(dir, { throwIfNoEntry: false }) && !lstatSync(slot, { throwIfNoEntry: false })) {
+    check(!required, 'prospective managed enrollment required');
     // null selects the historical original (which can be legacy); an
     // unqualified admission cannot ignore a reserved follow-up slot.
     check(resume !== undefined || !lstatSync(enrollment(root, input, true), { throwIfNoEntry: false }),
