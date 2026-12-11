@@ -34,6 +34,17 @@ breaking API 교체는 짝을 이루는 [OpenAPI 3 마이그레이션 가이드]
 | Schema 경계와 null | `OpenApiSchemaObject`는 finite numeric exclusive bound와 명시적 null union/`anyOf`만 허용합니다. Legacy `nullable`과 boolean exclusive 형식은 `documentTransform` 뒤에도 결정적으로 실패합니다. | `packages/openapi/src/schema-bounds.ts`, `packages/openapi/src/openapi-document-builder.test.ts` |
 | 보안 메타데이터 | `@ApiBearerAuth()`와 `@ApiSecurity(name, scopes?)`는 operation 수준 보안 요구사항을 추가합니다. `securitySchemes` 옵션은 `components.securitySchemes`를 채웁니다. | `packages/openapi/src/decorators.ts`, `packages/openapi/src/openapi-module.ts`, `packages/openapi/src/schema-builder.ts` |
 
+하나의 property에 서로 다른 `ValidateNested` target이 있으면 child 선언 필드를
+합집합으로 합성하고 모든 target의 제약과 required entry를 유지합니다.
+합성 schema는 합집합 밖의 필드를 거부합니다. 합성 전용 component variant를
+사용하므로 독립 request, response 및 extra-model component는
+`additionalProperties: false`를 유지하며 단일 target reference의 기존 의미도
+보존합니다. 반복·공유·재귀 모델은 해석 가능한 component reference를 유지하고,
+합성 문맥의 허용 필드가 독립 schema로 누출되지 않습니다. 이 projection 규칙은
+validation 및 HTTP admission 계약을 보존합니다. 실행 근거는
+`packages/openapi/src/schema-builder.test.ts`이며 runtime admission은
+`packages/validation/src/intersection-nested-rules.test.ts`로 확인합니다.
+
 ## Empty Decorator Options
 
 `ApiOperation()`과 `ApiBody()`는 생략 또는 `undefined` options를 `{}`로 받습니다. 정의하지

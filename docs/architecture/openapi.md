@@ -34,6 +34,18 @@ For breaking API replacements, see the paired [OpenAPI 3 Migration Guide](./open
 | Schema bounds and nulls | `OpenApiSchemaObject` accepts finite numeric exclusive bounds and explicit null unions/`anyOf` only. Legacy `nullable` and boolean exclusive forms fail deterministically after `documentTransform`. | `packages/openapi/src/schema-bounds.ts`, `packages/openapi/src/openapi-document-builder.test.ts` |
 | Security metadata | `@ApiBearerAuth()` and `@ApiSecurity(name, scopes?)` contribute operation-level security requirements. `securitySchemes` options populate `components.securitySchemes`. | `packages/openapi/src/decorators.ts`, `packages/openapi/src/openapi-module.ts`, `packages/openapi/src/schema-builder.ts` |
 
+Distinct `ValidateNested` targets on one property compose their declared child
+fields as a union with every target's constraints and required entries preserved.
+The composition rejects fields outside that union. Composition-specific component
+variants leave standalone request, response, and extra-model components closed
+with `additionalProperties: false`; single-target references retain their existing
+meaning. Repeated, shared, and recursive models keep resolvable component
+references without leaking composition permissions into standalone schemas.
+These projection rules preserve the validation and HTTP admission contracts.
+Executable evidence is in `packages/openapi/src/schema-builder.test.ts`, with
+runtime admission coverage in
+`packages/validation/src/intersection-nested-rules.test.ts`.
+
 ## Empty Decorator Options
 
 `ApiOperation()` and `ApiBody()` accept omitted or `undefined` options as `{}`. Operation

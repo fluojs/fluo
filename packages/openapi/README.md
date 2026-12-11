@@ -141,6 +141,18 @@ composed deterministically (such as with `allOf` under `IntersectionType`), with
 present. These are OpenAPI projection rules only: runtime nested collection
 traversal remains owned by `@fluojs/validation`.
 
+When distinct nested targets share a property, the composition accepts the union
+of their declared child fields while enforcing every target's property constraints
+and required entries. For example, targets declaring `name` and `rank` accept
+`{ name: 'fluo', rank: 1 }` together, but reject undeclared extra fields.
+Composition-specific component variants permit the other targets' fields; the
+original standalone components retain their own properties, required entries,
+and `additionalProperties: false`. Using the same child DTO in a request,
+response, or `extraModels` does not loosen that standalone schema. Identical
+targets still use a single reference, and nested recursive references remain
+component references. This schema projection does not change runtime validation,
+missing-value handling, or HTTP admission.
+
 ### OpenAPI 3.1 Exclusive Bounds
 `OpenApiSchemaObject` accepts finite OpenAPI 3.1 numeric `exclusiveMinimum` and `exclusiveMaximum` values. Legacy boolean `exclusiveMinimum` and `exclusiveMaximum` inputs are rejected, including when an untyped `documentTransform` introduces them.
 

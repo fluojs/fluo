@@ -144,6 +144,17 @@ intersection을 내며 disjoint 제약은 불가능 스키마(`not: {}`)로 표�
 projection 규칙일 뿐이며 runtime nested collection traversal은 계속
 `@fluojs/validation`이 담당합니다.
 
+같은 property에 서로 다른 nested target이 있으면 합성 schema는 child 선언
+필드의 합집합을 허용하면서 모든 target의 property 제약과 required entry를
+적용합니다. 예를 들어 `name`과 `rank`를 각각 선언한 target은
+`{ name: 'fluo', rank: 1 }`을 함께 허용하지만 미선언 추가 필드는 거부합니다.
+합성 전용 component variant는 다른 target의 필드를 허용하고, 원래 독립
+component는 자체 properties, required entry, `additionalProperties: false`를
+유지합니다. 같은 child DTO를 request, response 또는 `extraModels`에서 사용해도
+독립 schema는 느슨해지지 않습니다. 동일 target은 계속 단일 reference를 사용하고
+중첩 재귀 참조는 component reference로 유지됩니다. 이 schema projection은
+runtime validation, 누락 값 처리 또는 HTTP admission을 바꾸지 않습니다.
+
 ### OpenAPI 3.1 배타적 경계
 `OpenApiSchemaObject`는 유한한 OpenAPI 3.1 숫자 `exclusiveMinimum` 및 `exclusiveMaximum` 값을 받습니다. Legacy boolean `exclusiveMinimum` 및 `exclusiveMaximum` 입력은 untyped `documentTransform`이 넣은 경우를 포함해 거부됩니다.
 
