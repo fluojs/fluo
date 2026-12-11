@@ -132,6 +132,7 @@ await app.close();
 ## 동작 계약
 
 - `NodeHttpApplicationAdapter.create(options)`는 Node 내장 `http` 또는 `https` 서버 primitive 위에서 fluo를 직접 실행하는 adapter-first 진입점입니다.
+- 직접 호출한 `adapter.listen(dispatcher)`의 startup이 진행 중이면 겹치는 호출은 첫 dispatcher를 유지하며 같은 startup 결과에 합류합니다. 이미 리스닝 중이면 같은 dispatcher나 다른 dispatcher로 재호출해도 기존 dispatcher, server, event listener를 변경하거나 native listen/retry를 시작하기 전에 거절합니다. Close 진행 중에는 재호출을 거절하며, close가 실패해 server가 계속 리스닝 중이면 기존 dispatcher를 유지하고 close 완료 후에도 재호출을 거절합니다. `adapter.close()`가 성공적으로 완료된 뒤에는 같은 adapter에서 새 dispatcher로 명시적으로 재시작할 수 있습니다. 이는 종료가 시작된 뒤 `app.listen()`을 거절하는 terminal Application lifecycle을 바꾸지 않습니다.
 - `http`는 plain HTTP server 생성용 Node `node:http` `ServerOptions`를 받고, `https`는 기존 TLS 생성 option을 유지합니다. 호출자는 두 field 중 하나만 제공해야 합니다.
 - `maxBodySize`는 0 이상의 정수 바이트 수만 받으며, raw Node 요청 바이트가 아직 스트리밍되는 동안 강제되고, adapter options에서 `multipart.maxTotalSize`를 명시적으로 제공하지 않으면 멀티파트 전체 크기 한도의 기본값이 됩니다.
 - Raw Node adapter는 대소문자가 섞인 JSON 및 multipart `content-type` 값을 normalize하고, request body가 `maxBodySize`를 넘으면 `413`을 반환하며, `x-request-id`와 `x-correlation-id` fallback을 request context와 error response에 전파하고, `getServer()` / `getRealtimeCapability()`를 통해 server-backed realtime capability를 노출합니다.
