@@ -859,7 +859,10 @@ external service, Git mutation or direct ledger edit is needed.
    execution was managed, this also reserves the amended Input's required
    managed profile and returns its `execution.marker`. Dispatch with both
    markers, bind recovery first and managed execution second, then use only
-   the new managed transport. Otherwise dispatch a new registered child
+   the new managed transport. Perform the scope amendment and both bindings
+   from the original pinned producer; the prior binding authenticates only
+   the source during transition, not the new execution's settlement.
+   Otherwise dispatch a new registered child
    using the same wait-first `resume-wait` protocol below;
    bind it while live. The release checks the saved binding and original
    staged snapshot. The child must preserve that staged tree's files,
@@ -935,7 +938,8 @@ external service, Git mutation or direct ledger edit is needed.
    while live. If the original execution was managed, preparation reserves
    the corrected Input's managed requirement and returns `execution.marker`.
    Include both markers and bind the new managed execution after recovery
-   binding, before any command. Use only its transport and seal it before
+   binding, before any command, under the original pinned producer.
+   Use only its transport and seal it before
    `recovery --action return`. Legacy original executions retain their
    historical observation profile. Then `recovery --action return` after
    settlement. The child

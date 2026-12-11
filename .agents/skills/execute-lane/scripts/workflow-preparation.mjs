@@ -703,6 +703,22 @@ export function recoveryProducer(root, state, captureReturn = false) {
   return current ?? original;
 }
 
+/** Authenticate the lead source during a scope transition, not command settlement. */
+export function recoveryLeadSource(root, state, captureReturn = false) {
+  if (!state?.scopeRecovery) return recoveryProducer(root, state, captureReturn);
+  const store = recoveryStore(root, state.id);
+  const original = store.json(state.original);
+  const proof = readScopeRecovery(root, store, state, original.contract, original);
+  const priorStore = recoveryStore(root, proof.previous.id);
+  const prior = managedBinding(root, priorStore.json(proof.previous.original).input, null);
+  requireInput(!prior || isDeepStrictEqual(prior.native, priorStore.json(proof.previous.dispatch).identity),
+    'managed: scope predecessor dispatch mismatch');
+  if (prior && pendingManagedDispatch(root, original.input)) return prior;
+  const current = recoveryProducer(root, state, captureReturn);
+  requireInput(!prior || current, 'managed: scope continuation requires enrollment');
+  return current;
+}
+
 function inheritedRecoveryExecution(root, state, input, resume = false) {
   if (!recoveryProducer(root, state)) return {};
   const marker = resume ? managedMarker(input) : requireManagedDispatch(root, input);
@@ -731,6 +747,9 @@ export function managedStep(root, action, wrapper, value, recovery) {
           isDeepStrictEqual(store.json(recovery.followupDispatch).identity, observed.identity) &&
           isDeepStrictEqual(followup.input, input) && isDeepStrictEqual(followup.original, recovery.original),
         'managed: stale follow-up dispatch');
+        const prior = managedBinding(root, original.input, null);
+        requireInput(!prior || isDeepStrictEqual(prior.native, store.json(recovery.dispatch).identity),
+          'managed: follow-up predecessor dispatch mismatch');
         if (resume) {
           const first = store.json(recovery.dispatch).identity;
           const returned = store.json(recovery.returned);
@@ -757,6 +776,7 @@ export function managedStep(root, action, wrapper, value, recovery) {
             isDeepStrictEqual(store.json(recovery.dispatch).identity, observed.identity), 'managed: stale recovery dispatch');
           if (recovery.scopeRecovery) {
             staged = readScopeRecovery(root, store, recovery, contract, store.json(recovery.original)).staged;
+            recoveryLeadSource(root, recovery);
           }
         }
         prepareImplement(wrapper, staged);

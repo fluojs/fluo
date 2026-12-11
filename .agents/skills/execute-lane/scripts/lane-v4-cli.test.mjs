@@ -24,7 +24,8 @@ import { fixtureProcessTable } from './managed-execution.test.mjs';
 const script = new URL('./lane-v4-cli.mjs', import.meta.url).pathname;
 
 for (const scenario of ['ordinary', 'unchanged', 'detached-cli', 'terminal', 'format',
-  'correction', 'correction-unbound', 'scope', 'scope-unbound',
+  'correction', 'correction-unbound', 'correction-detached', 'correction-detached-unbound',
+  'scope', 'scope-unbound', 'scope-detached', 'scope-detached-unbound',
   'failed-error', 'failed-interrupted', 'failed-cancelled']) test(scenario === 'ordinary'
   ? 'managed CLI: detached producer authenticates the session header and admits the original candidate'
   : `managed-recovery-${scenario}: preserves native execution custody through admission`,
@@ -33,6 +34,7 @@ for (const scenario of ['ordinary', 'unchanged', 'detached-cli', 'terminal', 'fo
     const failedStatus = scenario.startsWith('failed-') ? scenario.slice(7) : null;
     const correction = scenario.startsWith('correction');
     const scope = scenario.startsWith('scope');
+    const detachedRecovery = (scope || correction) && scenario.includes('-detached');
     const unboundFollowup = scenario.endsWith('-unbound');
     const contract = f.preflight({ validation: ['focused'], validation_requirements: [
       { validation: 'focused', kind: 'local', command: correction ? 'false' : 'true', prerequisites: { tools: [], artifacts: [] } },
@@ -41,7 +43,8 @@ for (const scenario of ['ordinary', 'unchanged', 'detached-cli', 'terminal', 'fo
     const producer = join(f.root, '.worktrees/producer');
     f.git(f.root, 'worktree', 'add', '--detach', producer, 'main');
     f.git(f.root, 'worktree', 'add', '-b', 'issue-42', f.worktree, 'main');
-    const scripts = join(scenario === 'unchanged' || correction || scope ? f.root : producer, '.agents/skills/execute-lane/scripts');
+    const scripts = join(scenario === 'unchanged' || ((scope || correction) && !detachedRecovery) ? f.root : producer,
+      '.agents/skills/execute-lane/scripts');
     const start = f.git(f.worktree, 'rev-parse', 'HEAD');
     const input = { version: 1, lane_id: 'fixture', issue_number: 42, issue_title: f.state.issue.title,
       issue_url: 'https://github.com/fluojs/fluo/issues/42', base_branch: 'main', branch: 'issue-42',
@@ -131,9 +134,17 @@ for (const scenario of ['ordinary', 'unchanged', 'detached-cli', 'terminal', 'fo
       if (correction) output(recovery('failure', '--validation', 'focused'));
       f.cli('record', [...f.common, '--phase', 'preflight', '--result-json', JSON.stringify({ ok: true, agent: 'fluo-issue-preflight' })]);
       writeFileSync(accepted, JSON.stringify(current));
-      const amended = f.cli('set-fact', [...f.common, '--kind', 'preflight', '--value', JSON.stringify(current),
+      const amendment = ['--kind', 'preflight', '--value', JSON.stringify(current),
         '--recovery-reason', 'Explicit approved recovery', ...(scope
-          ? ['--recovery-scope-paths', JSON.stringify([companion]), '--accepted-contract-file', accepted] : [])]);
+          ? ['--recovery-scope-paths', JSON.stringify([companion]), '--accepted-contract-file', accepted] : [])];
+      if (detachedRecovery) {
+        const before = readFileSync(f.lanePath);
+        const denied = f.cli('set-fact', [...f.common, ...amendment], false);
+        assert.equal(denied.status, 1);
+        assert.match(JSON.parse(denied.stderr).error, /changed producer or assignment/u);
+        assert.deepEqual(readFileSync(f.lanePath), before);
+      }
+      const amended = cli('set-fact', ...amendment);
       const prepared = scope ? output(amended) : output(recovery('prepare'));
       assert.equal(prepared.execution.profile, 'managed-linux');
       assert.notEqual(prepared.execution.marker, marker);
@@ -155,6 +166,11 @@ for (const scenario of ['ordinary', 'unchanged', 'detached-cli', 'terminal', 'fo
         host_session: { session_path: nextSession } };
       const nextTaskFile = join(native, 'tasks', `${next}.json`);
       writeFileSync(nextTaskFile, JSON.stringify(nextTask));
+      if (detachedRecovery) {
+        const denied = f.cli('recovery', [...f.common, '--action', 'bind', '--task-id', next], false);
+        assert.equal(denied.status, 1);
+        assert.match(JSON.parse(denied.stderr).error, /changed producer or assignment/u);
+      }
       output(recovery('bind', '--task-id', next));
       if (unboundFollowup) {
         writeFileSync(nextTaskFile, JSON.stringify({ ...nextTask, status: 'completed',
@@ -170,6 +186,11 @@ for (const scenario of ['ordinary', 'unchanged', 'detached-cli', 'terminal', 'fo
         assert.equal(JSON.parse(readFileSync(artifact)).observed.task.final_response, 'No command started');
         assert.notEqual(cli('managed-bind', '--task-id', next).status, 0);
         return;
+      }
+      if (detachedRecovery) {
+        const denied = f.cli('managed-bind', [...f.common, '--assignment-file', assignment, '--task-id', next], false);
+        assert.equal(denied.status, 1);
+        assert.match(JSON.parse(denied.stderr).error, /changed producer or assignment/u);
       }
       const enrolled = output(cli('managed-bind', '--task-id', next));
       const nextCommand = scope ? `echo companion > ${companion} && git add ${companion} && git -c commit.gpgsign=false commit -qm scope` : 'true';
