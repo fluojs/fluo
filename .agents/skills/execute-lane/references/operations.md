@@ -727,11 +727,18 @@ must match that binding. Do not copy the lane or evidence into the code checkout
    session ID: the session header must match the task's child ID and lineage.
    Give the worker the returned `transport_prefix`, including the trailing
    space. Binding is exclusive. Never replace an interrupted enrollment.
-3. For each native `bash` request the worker uses only
-   `<transport_prefix><unique-32-lowercase-hex-token> '<literal command>'`.
+3. For each new native `bash` request the worker uses foreground
+   `<transport_prefix>auto '<literal command>'`. Existing explicit 32-hex
+   requests remain readable. The request key binds the execution, call and
+   payload. Never type a token, or submit identical simultaneous requests.
    Escape each embedded single quote as `'\''`; no extra shell syntax outside
    the literal. The transport waits for evidence; it cannot launch the payload.
-   The lead reads the native request and invokes `managed-run --token <token>`.
+   The lead executes the returned `requests_argv` directly, selects the
+   matching open native call and forwards its `lane_argv` with the four
+   common arguments to the lane CLI. Reattach using the identical call and
+   argv: an existing request is observed, not launched twice. A matching
+   settled command with complete streams can reconstruct a missing receipt;
+   unknown settlement is not authorization to rerun.
    Watch the bound native session for requests while the worker is live;
    waiting only for child completion cannot service the wait-only transport.
    Its sole workload is `/bin/sh -c` with those exact bytes in the bound real

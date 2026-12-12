@@ -138,7 +138,12 @@ normal receipts are derived from validated state; the second records the sole
 additions response or an empty derived decision. Three receipts do not mean
 three user interactions.
 
-Unless the user explicitly chooses a legacy bounded policy, propose and persist
+Include the default `--bounded-recovery` execution option in the final proposal
+for new work: three identical or five phase failures park one issue, and
+20 minutes of active recovery exhaust its budget. Disclose that this option
+supersedes the fallback retry policy at execution, not the planning bytes.
+Respect a request to keep the fallback instead. For the v2 fallback,
+unless the user explicitly chooses a legacy bounded policy, propose and persist
 this adaptive retry policy in the final lane plan:
 
 ```json

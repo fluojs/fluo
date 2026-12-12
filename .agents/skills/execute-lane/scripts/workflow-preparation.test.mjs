@@ -17,6 +17,7 @@ import { observeReviewRetention } from './lane-v4-cli.mjs';
 import { prepareReviewInput, prepareReviewTransfer, readReviewTransfer, reviewTransferLimits,
   prepareSourceFootprint, sourceFootprintCategories } from './workflow-preparation.mjs';
 import * as preparation from './workflow-preparation.mjs';
+import { checkpoint } from './lane-checkpoint.mjs';
 import { readRegisteredAgents, validateDispatchTarget } from './dispatch-targets.mjs';
 import { createCommandRunner } from '../../../../examples/react-vite-ssr/tests/verify-background-starter.mjs';
 import { migrationCommands, migrationEnvironmentRecipe, runtimeProbeArgv } from './migration-receipt-capture.mjs';
@@ -1981,8 +1982,20 @@ function deliveryBoundaryFixture(t) {
     reviewers: records };
   const check = () => preparation.verifyReviewerDelivery(root, 42, observation, fact, path);
   writeFileSync(path, JSON.stringify(assignments));
-  return { input, root, fact, grant, directory, records, path, assignments, check };
+  return { input, root, fact, grant, directory, records, path, assignments, check, observation };
 }
+
+test('review resume: only incomplete native delivery is selected and no partial verdict is admitted', t => {
+  const { root, observation, path, records, check } = deliveryBoundaryFixture(t);
+  const inspect = () => preparation.pendingReviewAxes(root, 42, observation, path);
+  assert.deepEqual(inspect().pending, []);
+  const lines = readFileSync(records[1].session, 'utf8').split('\n');
+  writeFileSync(records[1].session, [...lines.slice(0, 5), lines.at(-1)].join('\n'));
+  const { retained, pending } = inspect();
+  assert.deepEqual(retained, [records[0].reviewer, records[2].reviewer]);
+  assert.deepEqual(pending.map(item => item.reviewer), [records[1].reviewer]);
+  assertPreparationBlock(check, /incomplete native review delivery/);
+});
 
 test('#4502: partial reviewer delivery cannot stand in for a complete sibling; only that axis needs a fresh return', t => {
   const { records, path, assignments, check, directory, grant } = deliveryBoundaryFixture(t);
@@ -2859,6 +2872,26 @@ sys.stdin.read(1)`], { stdio: ['pipe', 'pipe', 'inherit'] });
     assert.equal(bound.state_root, root);
     assert.equal(bound.producer.root, code);
     assert.equal(bound.producer.head, git(code, 'rev-parse', 'HEAD'));
+    for (const name of ['managed-request.mjs', 'lane-checkpoint.mjs', 'lane-adjustment.mjs']) {
+      const source = `.agents/skills/execute-lane/scripts/${name}`;
+      assert.deepEqual(bound.producer.files.find(([path]) => path === source),
+        [source, hash(readFileSync(join(code, source)))]);
+    }
+    const followup = name => {
+      const identity = { ...bound.native, id: `st_${name}`, child: `fixture-${name}` };
+      identity.sessionPath = join(store, 'children', identity.id, 'sessions', identity.id, 'child.jsonl');
+      mkdirSync(dirname(identity.sessionPath), { recursive: true });
+      writeFileSync(identity.sessionPath, JSON.stringify({ type: 'session', id: identity.child,
+        spawnedBy: { taskId: identity.id, parentSessionId: parent, rootSessionId: parent } }) + '\n');
+      return identity;
+    };
+    for (const [id, resume] of [['a', `adoption:${'a'.repeat(64)}`], ['b', `adoption:${'b'.repeat(64)}`],
+      ['c', 'c'.repeat(64)]]) {
+      const enrolled = managed.bindManaged(root, wrapper.input, followup(id), resume);
+      assert.equal(managed.managedBinding(root, wrapper.input, resume).id, enrolled.execution_id);
+    }
+    assert.throws(() => managed.bindManaged(root, wrapper.input, followup('d'), 'd'.repeat(64)), /EEXIST/u);
+    assert.equal(managed.managedBinding(root, wrapper.input, null).id, b.execution_id);
     assert.throws(() => managed.managedRoots(root, { worktree: ".omo/producer's checkout" }), /invalid producer/u);
     assert.throws(() => managed.managedRoots(worktree, { worktree: '.' }), /invalid producer/u);
     const foreign = mkdtempSync(join(root, '.omo/foreign-'));
@@ -2879,17 +2912,17 @@ sys.stdin.read(1)`], { stdio: ['pipe', 'pipe', 'inherit'] });
     writeFileSync(join(code, 'unexpected'), 'uncommitted producer file');
     assert.throws(() => api.managedStep(root, 'managed-run', wrapper, '1'.repeat(32)), /producer.*clean/u);
     unlinkSync(join(code, 'unexpected'));
-    const token = '1'.repeat(32);
     const payload = 'echo updated >source.mjs && git add source.mjs && git commit -qm managed; echo err >&2; exit 7';
     const request = { type: 'toolCall', name: 'bash', id: 'call1',
-      arguments: { command: `${b.transport_prefix}${token} '${payload}'` } };
+      arguments: { command: `${b.transport_prefix}auto '${payload}'` } };
     events.push({ message: { role: 'assistant', content: [request] } });
     flush();
+    const [{ token }] = managed.managedRequests(bound);
     const receipt = api.managedStep(root, 'managed-run', wrapper, token);
     assert.equal(receipt.exit_code, 7);
     assert.equal(receipt.signal, null);
     assert.equal(receipt.streams[1], hash('err\n'));
-    assert.throws(() => api.managedStep(root, 'managed-run', wrapper, token), /EEXIST/u);
+    assert.deepEqual(api.managedStep(root, 'managed-run', wrapper, token), receipt);
     const transport = spawnSync('/bin/sh', ['-c', request.arguments.command], { encoding: 'utf8' });
     assert.equal(transport.status, 0, transport.stderr);
     assert.match(transport.stderr, /err\n\nmanaged exit=7 signal=null/u);
@@ -2900,18 +2933,31 @@ sys.stdin.read(1)`], { stdio: ['pipe', 'pipe', 'inherit'] });
     await once(server, 'listening');
     t.after(() => server.close());
     const connected = once(server, 'connection', { signal: AbortSignal.timeout(15000) });
-    const second = '2'.repeat(32);
-    const checkCommand = `grep -qx updated source.mjs || exit 1
+    const checkCommand = `printf run >>.git-managed-test-log
+grep -qx updated source.mjs || exit 1
 setsid '${process.execPath}' -e 'process.chdir("/"); const s=require("node:net").connect(process.argv[1]); s.setTimeout(10000,()=>s.destroy()); s.resume()' '${socket}' </dev/null >/dev/null 2>&1 &`;
+    const transportCommand = `${b.transport_prefix}auto '${checkCommand.replaceAll("'", "'\\''")}'`;
     events.push({ message: { role: 'assistant', content: [{ type: 'toolCall', name: 'bash', id: 'call2',
-      arguments: { command: `${b.transport_prefix}${second} '${checkCommand.replaceAll("'", "'\\''")}'` } }] } });
+      arguments: { command: transportCommand } }] } });
     flush();
+    const [discoveryNode, ...discoveryArgs] = b.requests_argv;
+    const [, secondCall] = JSON.parse(execFileSync(discoveryNode, discoveryArgs, { encoding: 'utf8' }));
+    const second = secondCall.token;
+    assert.match(second, /^[a-f0-9]{32}$/u);
+    assert.deepEqual(secondCall.lane_argv, ['managed-run', '--token', second]);
     const producer = spawn(process.execPath, ['--input-type=module', '-e', `
       import { managedStep } from ${JSON.stringify(join(scriptDir, 'workflow-preparation.mjs'))};
       managedStep(process.argv[1], 'managed-run', JSON.parse(process.argv[2]), process.argv[3]);`,
     root, JSON.stringify(wrapper), second], { stdio: ['ignore', 'ignore', 'inherit'] });
     const producerClosed = once(producer, 'close');
     const [gate] = await connected;
+    assert.deepEqual(api.managedStep(root, 'managed-run', wrapper, second), {
+      status: 'pending', pid: producer.pid, command: checkCommand,
+      attribution: { kind: 'registered-command-pending', execution_id: b.execution_id, token: second },
+    });
+    const runLog = join(worktree, '.git-managed-test-log');
+    assert.equal(readFileSync(runLog, 'utf8'), 'run');
+    unlinkSync(runLog);
     const head = git(worktree, 'rev-parse', 'HEAD');
     const input = wrapper.input;
     const result = { version: 1, result: 'completed', mode: input.mode, lane_id: input.lane_id,
@@ -2943,6 +2989,24 @@ setsid '${process.execPath}' -e 'process.chdir("/"); const s=require("node:net")
     assert.deepEqual(api.prepareImplementResult(resultWrapper).reasons, ['running-processes']);
     gate.end();
     assert.deepEqual(await producerClosed, [0, null]);
+    const commandDir = join(root, '.omo', 'managed-execution', bound.key);
+    const donePath = join(commandDir, `${second}.done`);
+    const settled = readFileSync(donePath);
+    unlinkSync(donePath);
+    const eventsPath = join(commandDir, `${second}.events`);
+    const eventsBytes = readFileSync(eventsPath);
+    unlinkSync(eventsPath);
+    assertPreparationBlock(() => api.managedStep(root, 'managed-seal', wrapper), /lost producer before settlement; do not replay/u);
+    writeFileSync(eventsPath, eventsBytes, { mode: 0o600 });
+    assert.equal(existsSync(runLog), false);
+    const outPath = join(commandDir, `${second}.stdout`);
+    const outBytes = readFileSync(outPath);
+    writeFileSync(outPath, 'substituted after producer exit');
+    assertPreparationBlock(() => api.managedStep(root, 'managed-seal', wrapper), /incomplete settlement evidence/u);
+    writeFileSync(outPath, outBytes);
+    assert.equal(api.managedStep(root, 'managed-seal', wrapper).status, 'sealed');
+    assert.deepEqual(JSON.parse(readFileSync(donePath)), JSON.parse(settled));
+    assert.equal(existsSync(runLog), false);
     task.run_start_epoch = task.notification.run_epoch = 2;
     flush();
     assertPreparationBlock(() => api.prepareImplementResult(resultWrapper), /changed native dispatch/u);
@@ -3003,6 +3067,72 @@ test('implementation recovery: command correction requires an actual lead-owned 
     validation_requirements: [{ ...original.validation_requirements[0], command: 'printf success' }] });
   assert.throws(() => preparation.validateRecoveryCorrection(original, corrected, [], 'Correct command'),
     (error) => error.kind === 'input-preparation');
+});
+
+test('dispatch preparation: unavailable model prevents assignment before any command runs', t => {
+  const { wrapper } = implementation(t);
+  const previous = process.env.FLUO_AVAILABLE_MODELS;
+  try {
+    process.env.FLUO_AVAILABLE_MODELS = '[]';
+    assertPreparationBlock(() => preparation.prepareImplementDispatch(wrapper), /no available implementer model/);
+  } finally {
+    if (previous === undefined) delete process.env.FLUO_AVAILABLE_MODELS;
+    else process.env.FLUO_AVAILABLE_MODELS = previous;
+  }
+});
+
+test('verification order: retain the original heavy check and select indirect focused companions', t => {
+  const { wrapper } = implementation(t);
+  const contract = createPreflight({ ...wrapper.contract, validation: ['node focused check', 'node concurrency'],
+    validation_requirements: [...wrapper.contract.validation_requirements,
+      { validation: 'node concurrency', kind: 'local', command: 'pnpm test:node', prerequisites: { tools: [], artifacts: [] } }] });
+  const result = preparation.verificationOrder(contract, ['pnpm-lock.yaml']);
+  assert.equal(result.focused[0].command, 'fixture-tool source.mjs');
+  assert.equal(result.concurrent[0].command, 'pnpm test:node');
+  assert.ok(result.companions.some(item => item.file === 'tooling/release/security-dependency-consumers.test.ts'));
+});
+
+for (const committed of [false, true]) test(`checkpoint adoption: ${committed ? 'committed' : 'dirty'} candidate is input only`, t => {
+  const value = completion(t);
+  const { result: unused, ...wrapper } = { ...value.wrapper, stage: 'implement' };
+  const { root, worktree } = value;
+  const contract = createPreflight({ ...wrapper.contract, base_sha: wrapper.input.starting_head_sha });
+  wrapper.contract = contract;
+  wrapper.input.preflight_sha256 = contract.sha256;
+  writeFileSync(wrapper.accepted_contract_path, JSON.stringify(contract));
+  const stateEntry = { issue: 42, branch: 'issue-42', facts: { preflight: { value: contract } } };
+  const getCheckpoint = () => checkpoint(root, { lane_id: 'fixture' }, stateEntry).id;
+  let state;
+  let result;
+  const observeTask = (_root, id, _marker, previous) => ({
+    identity: previous ?? { id, parent: 'new-lead', child: 'new-worker', epoch: 1 },
+    task: { status: previous ? 'completed' : 'running', final_response: previous ? JSON.stringify(result) : null },
+  });
+  const step = (action, arg) => {
+    const outcome = preparation.recoveryStep(root, contract, state, action, arg, observeTask);
+    state = outcome.state;
+    return outcome.output;
+  };
+  if (committed) result = value.commitChange();
+  else writeFileSync(join(worktree, 'source.mjs'), 'export const value = 3;\n');
+  const id = getCheckpoint();
+  const prepared = step('adopt', { checkpoint: id, wrapper });
+  assert.equal(prepared.status, 'prepared');
+  assert.equal(state.stage, 'open');
+  assert.throws(() => step('adopt', { checkpoint: id, wrapper }), /terminal return/);
+  writeFileSync(join(worktree, 'other.txt'), 'foreign edit');
+  assert.throws(() => step('bind', 'st_b'), /out-of-scope/);
+  unlinkSync(join(worktree, 'other.txt'));
+  step('bind', 'st_b');
+  if (!committed) result = value.commitChange();
+  if (process.platform === 'linux') {
+    assert.equal(step('return').status, 'blocked');
+    assert.equal(state.stage, 'return-pending');
+  } else {
+    assert.equal(step('return').status, 'accepted');
+    assert.equal(step('record', result).status, 'accepted');
+    assert.equal(state.stage, 'recorded');
+  }
 });
 
 test('implementation recovery: native return survives unavailable process observation', (t) => {

@@ -2632,6 +2632,78 @@ for (const legacy of [false, true]) {
   });
 }
 
+test('resume: interrupted edits survive a new CLI process and a larger preflight', t => {
+  const f = fixture(t);
+  const original = f.preflight();
+  f.set('preflight', original);
+  f.implement();
+  const path = join(f.worktree, 'docs/guide.md');
+  writeFileSync(path, 'staged\n');
+  f.git(f.worktree, 'add', 'docs/guide.md');
+  writeFileSync(path, 'pending\n');
+  writeFileSync(join(f.worktree, 'binary'), Buffer.from([0, 1, 255]));
+  const before = f.git(f.worktree, 'status', '--porcelain');
+  const [row] = JSON.parse(f.cli('resume', f.common).stdout);
+  assert.equal(row.decision.reason, 'checkpoint-awaiting-adoption');
+  const bytes = readFileSync(join(f.root, '.omo/checkpoints', `${row.checkpoint.id}.json`));
+  const saved = JSON.parse(bytes);
+  assert.equal(createHash('sha256').update(bytes).digest('hex'), row.checkpoint.id);
+  assert.ok(saved.staged && saved.unstaged && saved.committed);
+  assert.deepEqual(Buffer.from(saved.untracked.find(item => item.path === 'binary').bytes, 'base64'), Buffer.from([0, 1, 255]));
+  f.cli('reassess', [...f.common, '--reason', 'Include a binary fixture']);
+  assert.equal(f.plan().decision.reason, 'scope-reassessment');
+  f.set('preflight', original);
+  assert.equal(f.plan().decision.action, 'preflight');
+  f.set('preflight', f.preflight({ scope: [...original.scope, 'binary'], active_axes: original.active_axes }));
+  const entry = JSON.parse(readFileSync(f.lanePath)).issues[42];
+  assert.equal(entry.reassessment, undefined);
+  assert.equal(entry.previous_contracts[0].contract.sha256, original.sha256);
+  assert.equal(f.git(f.worktree, 'status', '--porcelain'), before);
+  assert.equal(readFileSync(path, 'utf8'), 'pending\n');
+});
+
+test('insert-prerequisite: cross-domain member runs alone, gets no grants and rejects a cycle', t => {
+  const f = fixture(t);
+  prepareAddition(f, 43);
+  const args = ['--lane', f.lanePath, '--reason', 'New independent prerequisite'];
+  f.cli('pause', args);
+  assert.equal(f.plan().decision.reason, 'lane-paused');
+  f.cli('insert-prerequisite', [...args, '--issue', '43', '--before', '42', '--scope', 'lane']);
+  const saved = JSON.parse(readFileSync(f.lanePath));
+  assert.deepEqual(saved.issues[42].depends_on, [43]);
+  assert.deepEqual(saved.issues[43].approvals, { merge: false });
+  const rows = JSON.parse(f.cli('plan-all', ['--lane', f.lanePath]).stdout);
+  assert.equal(rows.find(row => row.issue === 43).decision.action, 'preflight');
+  assert.equal(rows.find(row => row.issue === 42).decision.reason, 'lane-paused');
+  f.cli('resume-lane', args);
+  assert.equal(f.plan().decision.action, 'wait-dependencies');
+  const before = readFileSync(f.lanePath);
+  assert.match(f.cli('insert-prerequisite', [...args, '--issue', '42', '--before', '43', '--scope', 'dependents'], false).stderr, /cyclic/);
+  assert.deepEqual(readFileSync(f.lanePath), before);
+  f.state.issues[43].state = 'CLOSED';
+  f.update();
+  assert.equal(f.plan().decision.action, 'preflight');
+});
+
+test('bounded recovery: duplicate retry refused and interrupted return parks without losing work', t => {
+  const f = fixture(t);
+  f.cli('enable-recovery-budget', ['--lane', f.lanePath]);
+  const args = [...f.common, '--phase', 'preflight'];
+  const failure = JSON.stringify({ ok: false, error: { code: 'ETIMEDOUT' } });
+  f.cli('record', [...args, '--result-json', failure]);
+  assert.equal(f.plan().decision.action, 'wait-retry');
+  const state = JSON.parse(readFileSync(f.lanePath));
+  state.issues[42].retry_recovery.pending.preflight.retry_at = Date.now() - 1;
+  writeFileSync(f.lanePath, JSON.stringify(state));
+  const { active } = JSON.parse(f.cli('begin-retry', args).stdout);
+  assert.equal(f.plan().decision.action, 'wait-recovery');
+  f.cli('begin-retry', args, false);
+  f.cli('interrupt-retry', [...args, '--operation-id', active.operation_id, '--settlement-evidence', 'terminal native task']);
+  assert.equal(f.plan().decision.reason, 'retry-interrupted');
+  f.cli('clear-blocker', args);
+  assert.equal(f.plan().decision.action, 'preflight');
+});
+
 test('add-issue: duplicate, invalid flags or unverified issue -> existing lane bytes are unchanged', (t) => {
   const f = fixture(t);
   prepareAddition(f, 43);

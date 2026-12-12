@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { createIndependentCheckout } from './isolated-fix-back.mjs';
 
 test('isolated fix-back: only the approved base reaches the private repository, never source edits or later commits', t => {
-  const root = mkdtempSync(join(tmpdir(), 'fix-back-'));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'fix-back-')));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const git = (cwd, ...args) => execFileSync('git', args, {
     cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
@@ -68,7 +68,7 @@ test('isolated fix-back: only the approved base reaches the private repository, 
 });
 
 test('isolated fix-back: a linked destination cannot redirect preparation', t => {
-  const root = mkdtempSync(join(tmpdir(), 'fix-back-'));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'fix-back-')));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   mkdirSync(join(root, 'elsewhere'));
   symlinkSync(join(root, 'elsewhere'), join(root, '.worktrees'));
