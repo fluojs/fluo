@@ -36,6 +36,13 @@ state. On a new session, start with `resume --root . --lane <lane.json>`.
 Follow [continuation](references/continuation.md) for preserved work, reservation
 of retries, pausing, scope reassessment and cross-domain prerequisite insertion.
 Use [inventory](references/lane-status.md) to identify the actual clone first.
+When copies compete, use [issue ownership](references/issue-ownership.md)
+before any worker dispatch. Check every host, not just the current checkout.
+For a settled, blocked assignment whose work cannot be adopted, use
+[independent attempts](references/independent-attempt.md) only with explicit
+approval. Do not infer a release or admission from a failed observation.
+Use [structured requests](references/structured-requests.md) for new managed
+workers with both MCP tools available. Keep older bindings on their own transport.
 
 After explicit approval for one already-open issue, use `add-issue --root .
 --lane <existing-v4.json> --issue <n> --reason "<why>"`. Follow

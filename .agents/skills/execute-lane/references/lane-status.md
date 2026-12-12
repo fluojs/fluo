@@ -11,6 +11,9 @@ From a trusted checkout containing the status scripts:
 # Local checkout and its nested worktrees only. No Rex or GitHub calls.
 node .agents/skills/execute-lane/scripts/lane-status.mjs scan --root .
 
+# Explicitly opt in to read-only GitHub PR and CI observation.
+node .agents/skills/execute-lane/scripts/lane-status.mjs scan --root . --github
+
 # Explicitly opt in to one or more configured Rex hosts and their Linux roots.
 node .agents/skills/execute-lane/scripts/lane-status.mjs scan --root . \
   --wsl wsl-dev '/home/dev/Fluo Checkout'
@@ -44,6 +47,20 @@ caller must locate. Nothing is installed, copied into the checkout, or sent
 to an inferred remote. The `--wsl` designation assumes the caller selected
 the correct host; the snapshot verifies Linux, not WSL distro identity.
 
+`--github` is valid only for `scan`. It uses the invoking machine's `gh`
+credentials, even when inspecting a freshly captured Rex snapshot. It
+looks only in the checkout's explicit `github.com` origin (which must also
+agree with any recorded addition repository). It matches the same-repo
+head branch, base branch and full commit ID, then verifies the selected PR
+by number. The branch head takes precedence; after observed branch
+removal a retained review head may identify the historical comparison.
+The historical head is a lookup key, not a fresh review or passing gate.
+An unknown head, ambiguous match or unavailable remote response never
+proves completion. No matching PR is not a failed command or a pass.
+The canonical `.github/workflows/ci.yml` run is selected at the exact
+head, even if another head has a newer run. A passing display requires
+both canonical run success and a nonempty passing PR check rollup.
+
 ## Reading the JSON report
 
 - `source` identifies the platform, `hostId` (hostname by default), and
@@ -69,6 +86,23 @@ the correct host; the snapshot verifies Linux, not WSL distro identity.
   implies the worker is currently running or stopped. A stale snapshot
   preserves its blocker, pending stage, and preservation fields but asks
   for a fresh capture rather than presenting them as current.
+- `lifecycle` complements the legacy `state`. `blocked` and `paused`
+  describe persisted controls, not worker liveness. `interrupted` reports
+  a bound, retained incomplete implementation admission; it does not
+  imply that every descendant stopped. `pending` is work without recorded
+  preflight; `unknown` means there is not enough evidence for a stronger
+  classification. `completed` requires an exact merged PR and an
+  observation of no remaining local cleanup targets in this source.
+  `residual-cleanup` requires an exact merged PR and an observed local
+  branch, issue worktree path, or matching detached review worktree.
+  The separate `cleanup` field retains this local-only evidence even
+  when an issue is paused or blocked. It is not authority to delete
+  anything and does not prove the remote branch or another host is clean.
+- `github` is `null` without live opt-in. When requested it reports
+  `exact-pr`, `no-exact-pr`, `not-observed`, or `unavailable` separately
+  from `github.ci`. An exact merged PR is a merge observation even if
+  current CI history cannot be collected. Externally closed issues
+  without exact PR evidence are not classified as completed here.
 - `preservation` is independent of state. A dirty checkout, branch head
   beyond its local origin/base merge-base or bound recovery start, or
   retained candidate from a matching recovery return is a reason to
@@ -86,10 +120,14 @@ with unavailable observations or inputs; invalid invocation or ambiguous
 same-time snapshots return 2. `snapshot` retains observation failures in the
 JSON so a partial capture remains available for offline aggregation.
 
-The inventory makes no Git writes, refreshes no Git refs or index, and does
-not call `gh`, the lane planner, task APIs, or verification runners. It does
+The inventory makes no Git or GitHub writes, refreshes no Git refs or index,
+and never calls the lane planner, task APIs, or verification runners. Unless
+explicitly requested, it does not call `gh` or Rex. It does
 not inspect ignored files, submodule dirtiness, or live processes. It avoids
 running configured Git clean filters; in such a checkout dirty state is
 unknown. Observations are point-in-time samples, not a consistent lock across
 hosts or concurrent writers. Report data contains local paths, branches,
 commit IDs, and issue numbers; treat snapshots accordingly when sharing.
+For a local verification run whose ID was lost, use the read-only
+[exact run selector](verification-run.md#rediscover-a-run-without-its-id)
+on the host and account that ran it.

@@ -15,6 +15,10 @@ Require the lane path, issue identity, existing implementation branch/worktree,
 current head, and optional existing PR identity. Run the canonical lane `plan`
 immediately before mutation. Continue only for `create-pr` or `push`, with the
 decision bound to the same current head. Other actions return to the lane.
+For independent attempts supply `--attempt-approval` and any required
+`--ownership-file` at that plan. Require an atomic remote old-ref check
+against absence for branch creation or the observed head for an update.
+Abort on drift, and never force-push or publish an archived branch.
 
 The gate requires accepted preflight, focused local evidence, actual-diff
 review scope reconciliation, and every selected axis passing at that exact

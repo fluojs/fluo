@@ -1445,6 +1445,44 @@ function callerFootprint(value) {
     matches: [{ path: 'source.mjs', line: 1, text: 'export const value = 1;' }] }] };
 }
 
+test('independent preflight: new native parent binds the exact footprint and rejects a substituted contract', t => {
+  const value = implementation(t);
+  const root = realpathSync(value.root);
+  const agent = join(root, 'native');
+  const id = 'st_a2';
+  const store = join(agent, 'projects', `${root.split('/').at(-1)}-${hash(root).slice(0, 12)}`, 'senpi-task');
+  const session = join(store, 'children', id, 'sessions', id, 'child.jsonl');
+  const lead = join(agent, 'sessions', 'lead.jsonl');
+  const file = join(store, 'tasks', `${id}.json`);
+  for (const path of [session, lead, file]) mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(lead, JSON.stringify({ type: 'session', id: 'lead', cwd: root }));
+  for (const [key, data] of Object.entries({ OMO_CODING_AGENT_DIR: agent, PI_SESSION_FILE: lead, PI_SESSION_ID: 'lead' })) {
+    const prior = process.env[key];
+    t.after(() => { if (prior === undefined) delete process.env[key]; else process.env[key] = prior; });
+    process.env[key] = data;
+  }
+  const selected = { issue: 42, base: value.base, id: 'a'.repeat(32) };
+  const footprint = prepareSourceFootprint(root, callerFootprint(value));
+  const inspect = (...args) => preparation.attemptPreflight(root, selected, footprint, ...args);
+  const { marker } = inspect();
+  const task = { task_id: id, agent_type: 'fluo-issue-preflight', parent_session_id: 'lead', root_session_id: 'lead',
+    child_session_id: 'child', background_mode: 'background', spawn_spec: { prompt: marker, cwd: root },
+    host_session: { session_path: session }, run_start_epoch: 1, notification: { run_epoch: 1 }, status: 'running' };
+  const header = { type: 'session', id: 'child', spawnedBy: { taskId: id, parentSessionId: 'lead', rootSessionId: 'lead' } };
+  writeFileSync(session, JSON.stringify(header));
+  writeFileSync(file, JSON.stringify(task));
+  const { identity } = inspect(id);
+  const { sha256, ...contract_input } = value.wrapper.contract;
+  const final_response = JSON.stringify({ contract_input });
+  writeFileSync(file, JSON.stringify({ ...task, status: 'completed', terminal_at: new Date().toISOString(), final_response }));
+  writeFileSync(session, [header, { message: { role: 'assistant', content: [{ type: 'text', text: final_response }] } }]
+    .map(item => JSON.stringify(item)).join('\n'));
+  assert.equal(inspect(id, identity, value.wrapper.contract).contract_sha256, sha256);
+  assert.throws(() => inspect(id, identity, { ...value.wrapper.contract, scope: ['other'] }), /contract differs/);
+  selected.id = 'b'.repeat(32);
+  assert.throws(() => inspect(id, identity, value.wrapper.contract), /dispatch binding mismatch/);
+});
+
 const fixtureFrozenArgv = ['pnpm', 'install', '--frozen-lockfile'];
 const fixtureFrozenCommand = fixtureFrozenArgv.join(' ');
 const fixturePathFrozenCommand = `PATH=/usr/bin:/bin:$PATH ${fixtureFrozenCommand}`;
@@ -2869,6 +2907,11 @@ sys.stdin.read(1)`], { stdio: ['pipe', 'pipe', 'inherit'] });
     assert.throws(() => api.managedStep(root, 'managed-bind', wrapper, id), /EEXIST/u);
     const managed = await import(join(scriptDir, 'managed-execution.mjs'));
     const bound = managed.managedBinding(root, wrapper.input);
+    const custody = managed.historicalProducer(root, wrapper.input, bound.native);
+    assert.equal(custody.producer.head, bound.producer.head);
+    assert.equal(custody.execution, bound.id);
+    assert.throws(() => managed.historicalProducer(root, wrapper.input, { ...bound.native, child: 'other' }),
+      /unverified historical producer/);
     assert.equal(bound.state_root, root);
     assert.equal(bound.producer.root, code);
     assert.equal(bound.producer.head, git(code, 'rev-parse', 'HEAD'));
@@ -2900,6 +2943,7 @@ sys.stdin.read(1)`], { stdio: ['pipe', 'pipe', 'inherit'] });
     writeFileSync(join(code, 'producer-revision'), 'other revision\n');
     git(code, 'add', 'producer-revision');
     git(code, 'commit', '-qm', 'fixture producer head drift');
+    assert.throws(() => managed.historicalProducer(root, wrapper.input, bound.native), /original pinned producer changed/);
     assert.throws(() => managed.managedBinding(root, wrapper.input), /changed producer or assignment/u);
     git(code, 'checkout', '--detach', '-q', bound.producer.head);
     const storedSession = task.host_session.session_path;
@@ -3096,6 +3140,10 @@ for (const committed of [false, true]) test(`checkpoint adoption: ${committed ? 
   const value = completion(t);
   const { result: unused, ...wrapper } = { ...value.wrapper, stage: 'implement' };
   const { root, worktree } = value;
+  writeFileSync(join(value.toolDir, 'fixture-tool'), '#!/bin/sh\nexec grep -qx "export const value = 3;" "$1"\n');
+  const previousPath = process.env.PATH;
+  process.env.PATH = `${value.toolDir}:${previousPath}`;
+  t.after(() => { process.env.PATH = previousPath; });
   const contract = createPreflight({ ...wrapper.contract, base_sha: wrapper.input.starting_head_sha });
   wrapper.contract = contract;
   wrapper.input.preflight_sha256 = contract.sha256;
@@ -3130,6 +3178,8 @@ for (const committed of [false, true]) test(`checkpoint adoption: ${committed ? 
     assert.equal(state.stage, 'return-pending');
   } else {
     assert.equal(step('return').status, 'accepted');
+    assert.throws(() => step('record', result), /fresh independent verification/);
+    assert.equal(step('verify').status, 'captured');
     assert.equal(step('record', result).status, 'accepted');
     assert.equal(state.stage, 'recorded');
   }

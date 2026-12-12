@@ -10,6 +10,13 @@ Digests detect substitution and stale evidence; they are not signatures.
 
 ## Stage boundaries
 
+Structured managed requests carry commands and handles, not authority to
+spawn. Only a live bound producer may launch a submission. A recorded
+rejection is distinct from a failed exit or a lost receipt. A new independent
+attempt preserves the old checkout and blocker but inherits no validation,
+publication or cleanup grant. An ownership journal coordinates participating
+hosts; inventory snapshots and command-line claims cannot replace that guard.
+
 - Preflight reads issue and contract evidence; the lead accepts its scope and
   review policy. An implementer cannot reduce review axes or redefine acceptance.
 - Implementers edit only the assigned worktree and run focused tests. They

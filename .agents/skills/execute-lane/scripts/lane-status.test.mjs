@@ -91,6 +91,7 @@ function fixture(t) {
       assert.equal(process.env.FIXTURE_FILTER, undefined);
       out(row.dirty ? ' M edited\\0?? untracked\\0' : '');
     } else if (args[0] === 'worktree') out(row.worktrees.map(p => 'worktree ' + p + '\\0HEAD ' + row.head + '\\0\\0').join(''));
+    else if (args.join(' ') === 'remote get-url origin') out('git@github.com:fluojs/fluo.git\\n');
     else if (args[0] === 'for-each-ref') {
       if (args[2] === 'refs/heads/issue-42') out(args[2] + ' ${b}\\n');
     } else if (args[0] === 'merge-base') out('${a}\\n');
@@ -104,6 +105,73 @@ function fixture(t) {
   return { path, root, first, isolated, nested, save, log, shim, run };
 }
 
+test('scan: explicit GitHub observation -> keeps exact-head CI and distinguishes merged cleanup residue', t => {
+  const f = fixture(t);
+  f.save(join(f.root, '.omo/lanes/same-lane.json'), { version: 4, lane_id: 'same-lane', base_branch: 'main', issues: {
+    42: { branch: 'issue-42', facts: { review: { head: b } } },
+    43: { branch: 'issue-43', facts: { review: { head: b } } },
+    44: { branch: 'issue-44', facts: { review: { head: a } } },
+    45: { branch: 'issue-45', facts: { review: { head: b } } },
+  } });
+  f.shim('gh', `
+    const [command, ...args] = process.argv.slice(2);
+    const fs = require('node:fs'), assert = require('node:assert/strict');
+    fs.appendFileSync(process.env.FIXTURE_LOG, 'gh\\n');
+    if (command === 'api') {
+      assert.deepEqual(args.slice(0, 6), ['--hostname', 'github.com', '--method', 'GET', '--paginate', '--slurp']);
+      const request = new URL('https://api.github.com/' + args[6]);
+      assert.match(request.pathname, /^\\/repos\\/fluojs\\/fluo\\//);
+      if (request.pathname.endsWith('/pulls')) {
+        assert.equal(request.searchParams.get('state'), 'all');
+        assert.equal(request.searchParams.get('base'), 'main');
+        const branch = request.searchParams.get('head').split(':')[1];
+        const number = Number(branch.split('-')[1]);
+        if (number === 45) return process.exit(1);
+        const repo = { full_name: 'fluojs/fluo' };
+        process.stdout.write(JSON.stringify([[
+          { number, html_url: 'https://github.com/fluojs/fluo/pull/' + number,
+            head: { ref: branch, sha: '${b}', repo }, base: { ref: 'main', repo } },
+          { number: number + 100, html_url: 'https://github.com/fluojs/fluo/pull/' + (number + 100),
+            head: { ref: branch, sha: '${'c'.repeat(40)}', repo }, base: { ref: 'main', repo } },
+        ]]));
+      } else {
+        const run = (id, sha) => ({ id, run_attempt: 1, path: '.github/workflows/ci.yml', head_sha: sha,
+          status: 'completed', conclusion: 'success' });
+        const runs = request.searchParams.get('branch') === 'issue-43' ? [run(99, '${a}')] : [run(21, '${b}'), run(99, '${a}')];
+        process.stdout.write(JSON.stringify([{ total_count: runs.length, workflow_runs: runs }]));
+      }
+    } else {
+      assert.equal(command, 'pr');
+      assert.equal(args[0], 'view');
+      const number = Number(args[1]);
+      assert.ok([42, 43].includes(number));
+      assert.equal(args[args.indexOf('--repo') + 1], 'github.com/fluojs/fluo');
+      process.stdout.write(JSON.stringify({ number, url: 'https://github.com/fluojs/fluo/pull/' + number,
+        headRefOid: '${b}', headRefName: 'issue-' + number, baseRefName: 'main', isCrossRepository: false,
+        state: 'MERGED', mergedAt: '2026-01-02T00:00:00Z',
+        mergeCommit: { oid: '${a}' }, statusCheckRollup: [{ conclusion: 'SUCCESS' }] }));
+    }
+  `);
+
+  const offline = output(f.run(['scan']));
+  assert.equal(offline.reports[0].issues.find(row => row.issue === 42).lifecycle, 'unknown');
+  assert.throws(() => readFileSync(f.log), { code: 'ENOENT' });
+  const report = output(f.run(['scan', '--github']), 1);
+
+  const issue = number => report.reports[0].issues.find(row => row.issue === number);
+  assert.equal(issue(42).lifecycle, 'residual-cleanup');
+  assert.equal(issue(42).cleanup.status, 'remaining');
+  assert.equal(issue(42).github.ci.status, 'passing');
+  assert.equal(issue(42).github.ci.run.id, 21);
+  assert.equal(issue(43).lifecycle, 'completed');
+  assert.equal(issue(43).github.ci.status, 'not-observed');
+  assert.equal(issue(43).github.headSource, 'retained-review');
+  assert.equal(issue(44).lifecycle, 'unknown');
+  assert.equal(issue(44).github.status, 'no-exact-pr');
+  assert.equal(issue(45).lifecycle, 'unknown');
+  assert.equal(issue(45).github.status, 'unavailable');
+});
+
 test('scan: nested independent worktree and retained state -> separates issue identities and diagnoses preservation', t => {
   const f = fixture(t);
   f.shim('rex', `require('node:fs').appendFileSync(process.env.FIXTURE_LOG, 'unexpected rex'); process.exit(4);`);
@@ -114,11 +182,13 @@ test('scan: nested independent worktree and retained state -> separates issue id
   const [parked, pending] = rows.filter(row => row.issue === 42);
   assert.notEqual(parked.cloneId, pending.cloneId);
   assert.equal(parked.state, 'parked');
+  assert.equal(parked.lifecycle, 'blocked');
   assert.equal(parked.reason, 'prior-head-red-unavailable');
   assert.equal(parked.evidence, 'stale');
   assert.deepEqual(parked.preservation, { dirty: true, candidate: 'preserve', preserve: true });
   assert.deepEqual(pending.preservation, { dirty: false, candidate: 'preserve', preserve: true });
   assert.equal(pending.state, 'pending');
+  assert.equal(pending.lifecycle, 'interrupted');
   assert.equal(pending.reason, 'missing-result');
   assert.match(pending.nextDiagnostic, /without restarting/);
   assert.equal(rows.find(row => row.issue === 43).reason, 'preflight-not-recorded');
@@ -127,6 +197,22 @@ test('scan: nested independent worktree and retained state -> separates issue id
   assert.equal(report.sharedFailures.find(group => group.cause.kind === 'recorded-retry').members.length, 2);
   assert.doesNotMatch(JSON.stringify(report), /private raw payload/);
   assert.throws(() => readFileSync(f.log), { code: 'ENOENT' });
+});
+
+test('scan: lane-wide pause with priority prerequisites -> pauses only issues outside the dependency closure', t => {
+  const f = fixture(t);
+  f.save(join(f.root, '.omo/lanes/same-lane.json'), { version: 4, lane_id: 'same-lane', base_branch: 'main',
+    pause: { command: 'insert-prerequisite', issue: 43 }, issues: {
+      42: { branch: 'issue-42', depends_on: [] },
+      43: { branch: 'issue-43', depends_on: [42] },
+      44: { branch: 'issue-44', depends_on: [] },
+    } });
+
+  const { reports: [report] } = output(f.run(['scan']));
+
+  const issues = report.issues.filter(row => row.root === f.root);
+  assert.deepEqual(issues.map(({ issue, lifecycle }) => [issue, lifecycle]),
+    [[42, 'unknown'], [43, 'pending'], [44, 'paused']]);
 });
 
 test('scan: configured filter and symlinked lane -> reports unknown without executing filter or reading target', t => {
@@ -161,17 +247,6 @@ test('aggregate: offline old, future and missing snapshots -> preserves history 
   assert.equal(report.sharedFailures.length, 0);
   assert.equal(aggregateSnapshots([current, older], { now }).reports[0].capturedAt, current.capturedAt);
   assert.throws(() => aggregateSnapshots([current, { ...current, checkouts: [] }], { now }), /conflicting snapshots/);
-});
-
-test('snapshot: repository without its first commit preserves the observed dirty state', t => {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'fluo-status-initial-')));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  assert.equal(spawnSync('git', ['init', '-q', '-b', 'main', root]).status, 0);
-  writeFileSync(join(root, 'pending'), 'uncommitted');
-  const result = output(spawnSync(process.execPath, [script, 'snapshot', '--root', root], { encoding: 'utf8' }));
-  assert.equal(result.checkouts[0].head, null);
-  assert.equal(result.checkouts[0].dirty, true);
-  assert.deepEqual(result.failures, []);
 });
 
 test('snapshot: repository without its first commit preserves the observed dirty state', t => {

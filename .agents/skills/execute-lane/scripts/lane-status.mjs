@@ -3,7 +3,8 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { isAbsolute, posix, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { collectSnapshot, isRecord, isToken, snapshotKind } from './lane-status-scan.mjs';
+import { observeGithub } from './lane-status-github.mjs';
+import { collectSnapshot, isRecord, isRepository, isToken, snapshotKind } from './lane-status-scan.mjs';
 import { executionLaneDirectory, legacyExecutionLaneDirectory } from '../../../workflow-contracts/lane-storage.mjs';
 
 const storage = [executionLaneDirectory, legacyExecutionLaneDirectory];
@@ -40,8 +41,18 @@ function parseSnapshot(snapshot) {
         Array.isArray(row.retry) && row.retry.every(retry => isToken(retry?.phase) &&
           typeof retry.fingerprint === 'string' && /^[a-f0-9]{64}$/u.test(retry.fingerprint) &&
           (retry.repeats === null || Number.isSafeInteger(retry.repeats))) &&
+        (row.paused === undefined || statusBool(row.paused)) &&
+        (row.remoteBinding === undefined || (isRecord(row.remoteBinding) &&
+          (row.remoteBinding.repository === null || isRepository(row.remoteBinding.repository)) &&
+          reference(row.remoteBinding.base) && head(row.remoteBinding.head) &&
+          [null, 'local-branch', 'retained-review'].includes(row.remoteBinding.headSource))) &&
+        (row.localResidue === undefined || (isRecord(row.localResidue) && statusBool(row.localResidue.branch) &&
+          (row.localResidue.issueWorktree === null || abs(row.localResidue.issueWorktree)) &&
+          Array.isArray(row.localResidue.reviewWorktrees) && row.localResidue.reviewWorktrees.every(abs) &&
+          typeof row.localResidue.worktreeObservationComplete === 'boolean')) &&
         (row.recovery === null || (isRecord(row.recovery) && (row.recovery.stage === null || isToken(row.recovery.stage)) &&
-          tokens(row.recovery.reasons) && head(row.recovery.start) && head(row.recovery.candidateHead)))) ||
+          tokens(row.recovery.reasons) && head(row.recovery.start) && head(row.recovery.candidateHead) &&
+          (row.recovery.interruption === undefined || typeof row.recovery.interruption === 'boolean')))) ||
       !snapshot.failures.every(failure => abs(failure?.path) && isToken(failure.code))) {
     throw new TypeError('invalid lane status snapshot');
   }
@@ -168,7 +179,35 @@ function diagnose(row, freshness) {
   };
 }
 
-export function aggregateSnapshots(inputs, { failures = [], now = Date.now(), maxAgeSeconds = defaultMaxAge } = {}) {
+function lifecycle(row, freshness, diagnostic, github) {
+  const merged = github?.status === 'exact-pr' && github.pr.state === 'MERGED';
+  const found = row.localResidue;
+  const residue = found && (found.branch === true || found.issueWorktree !== null || found.reviewWorktrees.length > 0);
+  const absent = found && found.branch === false && found.worktreeObservationComplete;
+  const cleanup = { status: !merged ? 'not-observed' : residue ? 'remaining' : absent ? 'clear' : 'unknown',
+    ...(merged && found ? { local: found } : {}) };
+  const result = (status, reason, nextDiagnostic = diagnostic.nextDiagnostic) => ({
+    lifecycle: status, lifecycleReason: reason, cleanup, nextDiagnostic,
+  });
+  if (freshness !== 'observed') return result('unknown', 'fresh-snapshot-required');
+  if (row.blocker) return result('blocked', diagnostic.reason);
+  if (row.paused === true) return result('paused', 'lane-pause-recorded',
+    'Inspect the persisted pause and preserve any running work; this report does not release the pause.');
+  if (merged && cleanup.status === 'remaining') return result('residual-cleanup', 'exact-pr-merged-with-local-residue',
+    'Review the observed local residue and preserve any work. Verify cleanup scope and authority separately.');
+  if (merged && cleanup.status === 'clear') {
+    const exactLocalComparison = github.headSource === 'retained-review';
+    if (exactLocalComparison) return result('completed', 'exact-pr-merged-and-no-local-residue',
+      'Exact-head merge and local absence were observed; other hosts and review or cleanup authority were not checked.');
+  }
+  if (merged) return result('unknown', 'local-cleanup-observation-incomplete');
+  if (row.recovery?.interruption === true) return result('interrupted', diagnostic.reason);
+  return result(diagnostic.reason === 'preflight-not-recorded' && row.facts.length === 0 ? 'pending' : 'unknown',
+    github?.reason ?? (github?.status === 'no-exact-pr' ? github.status : diagnostic.reason));
+}
+
+export function aggregateSnapshots(inputs, { failures = [], now = Date.now(), maxAgeSeconds = defaultMaxAge,
+  githubObserver } = {}) {
   const newest = new Map();
   for (const input of inputs) {
     const snapshot = parseSnapshot(input);
@@ -187,9 +226,12 @@ export function aggregateSnapshots(inputs, { failures = [], now = Date.now(), ma
     return {
       source, capturedAt, freshness, failures: snapshot.failures,
       checkouts: checkouts.map(row => ({ ...row, cloneId: cloneKey(source, row.commonDir) })),
-      issues: issues.map(row => ({
-        ...row, cloneId: cloneKey(source, row.commonDir), ...diagnose(row, freshness),
-      })),
+      issues: issues.map(row => {
+        const github = githubObserver && freshness === 'observed' ? githubObserver(row) : null;
+        const diagnostic = diagnose(row, freshness);
+        return { ...row, cloneId: cloneKey(source, row.commonDir), github, ...diagnostic,
+          ...lifecycle(row, freshness, diagnostic, github) };
+      }),
     };
   });
   const buckets = new Map();
@@ -230,7 +272,7 @@ export function aggregateSnapshots(inputs, { failures = [], now = Date.now(), ma
 
 const usage = `Usage:
   node ${scriptPath} snapshot [--root PATH] [--host-id ID]
-  node ${scriptPath} scan [--root PATH] [--host-id ID] [--wsl HOST /ABS/WSL/ROOT | --wsl-probe HOST /ABS/WSL/ROOT]... [--max-age-seconds N]
+  node ${scriptPath} scan [--root PATH] [--host-id ID] [--github] [--wsl HOST /ABS/WSL/ROOT | --wsl-probe HOST /ABS/WSL/ROOT]... [--max-age-seconds N]
   node ${scriptPath} aggregate --snapshot FILE [--snapshot FILE]... [--max-age-seconds N]
 `;
 
@@ -238,7 +280,7 @@ function parseArgs([command, ...args]) {
   const options = { command, root: process.cwd(), remotes: [], snapshots: [], maxAgeSeconds: defaultMaxAge };
   const allowed = {
     snapshot: ['--root', '--host-id', '--rex-frame'],
-    scan: ['--root', '--host-id', '--wsl', '--wsl-probe', '--max-age-seconds'],
+    scan: ['--root', '--host-id', '--wsl', '--wsl-probe', '--max-age-seconds', '--github'],
     aggregate: ['--snapshot', '--max-age-seconds'],
   };
   if (!Object.hasOwn(allowed, command)) { throw new TypeError('expected snapshot, scan or aggregate'); }
@@ -254,6 +296,7 @@ function parseArgs([command, ...args]) {
     if (!['--wsl', '--wsl-probe', '--snapshot'].includes(flag)) { used.add(flag); }
     if (flag === '--root') { options.root = resolve(value(flag)); }
     if (flag === '--rex-frame') { options.frame = true; }
+    if (flag === '--github') { options.github = true; }
     if (flag === '--host-id') {
       options.hostId = value(flag);
       if (!validHostId(options.hostId)) { throw new TypeError('invalid host ID'); }
@@ -284,7 +327,7 @@ function main(args) {
     process.stdout.write(usage);
     return;
   }
-  const { command, root, hostId, remotes, snapshots, maxAgeSeconds, frame } = parseArgs(args);
+  const { command, root, hostId, remotes, snapshots, maxAgeSeconds, frame, github } = parseArgs(args);
   const json = value => process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);
   if (command === 'snapshot') {
     const snapshot = parseSnapshot(collectSnapshot(root, { hostId }, storage));
@@ -309,8 +352,19 @@ function main(args) {
       }
     }
   }
-  json(aggregateSnapshots(inputs, { failures, maxAgeSeconds }));
-  if (failures.length || inputs.some(input => input.failures.length)) { process.exitCode = 1; }
+  const githubCache = new Map();
+  const githubObserver = github ? row => {
+    const key = JSON.stringify([row.remoteBinding, row.branch]);
+    if (!githubCache.has(key)) githubCache.set(key, observeGithub(row));
+    return githubCache.get(key);
+  } : undefined;
+  const report = aggregateSnapshots(inputs, { failures, maxAgeSeconds, githubObserver });
+  json(report);
+  if (failures.length || inputs.some(input => input.failures.length) ||
+      report.reports.some(source => source.issues.some(row =>
+        row.github?.status === 'unavailable' || row.github?.ci?.status === 'unavailable'))) {
+    process.exitCode = 1;
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

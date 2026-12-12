@@ -1,5 +1,12 @@
 {
   "mcpServers": {
+    "fluo_managed": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["--permission", "--allow-fs-read=.agents", "--allow-fs-read=.omo/managed-request-results/*", ".agents/skills/execute-lane/scripts/managed-request-mcp.mjs"],
+      "exposure": "direct",
+      "includeTools": ["submit", "result"]
+    },
     "fluo_review": {
       "type": "stdio",
       "command": "node",

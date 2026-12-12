@@ -2632,6 +2632,20 @@ for (const legacy of [false, true]) {
   });
 }
 
+test('ownership policy: absence of a matching host grant blocks only the selected issue', t => {
+  const f = fixture(t);
+  prepareAddition(f, 43);
+  f.cli('add-issue', ['--lane', f.lanePath, '--issue', '43', '--reason', 'Independent issue']);
+  const authority = join(f.root, 'owner.git');
+  f.cli('require-ownership', [...f.common, '--authority', authority, '--repository', 'https://github.com/fluojs/fluo.git']);
+  const rows = JSON.parse(f.cli('plan-all', ['--lane', f.lanePath]).stdout);
+  assert.equal(rows.find(row => row.issue === 42).decision.reason, 'issue-ownership');
+  assert.equal(rows.find(row => row.issue === 43).decision.action, 'preflight');
+  assert.match(f.cli('require-ownership', [...f.common, '--authority', `${authority}-other`,
+    '--repository', 'https://github.com/fluojs/fluo.git'], false).stderr, /cannot replace ownership/);
+  assert.match(f.cli('managed-bind', f.common, false).stderr, /missing --ownership-file/);
+});
+
 test('resume: interrupted edits survive a new CLI process and a larger preflight', t => {
   const f = fixture(t);
   const original = f.preflight();

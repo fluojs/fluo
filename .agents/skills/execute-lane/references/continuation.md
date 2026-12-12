@@ -35,12 +35,20 @@ or symlink targets. Never reset, stash, clean or delete the original checkout.
    `adoption` id, original cumulative diff anchor and `revalidate` requirements.
    Bind while live, **before** work. For Linux this needs a fresh managed
    binding. Never accept an old session's attempted Result. Use the new
-   recovery epoch's `return` and `record` for admission; the unqualified
+   recovery epoch's `return`, `verify` and `record` for admission; the unqualified
    legacy observer cannot certify the new managed execution.
 4. A clean candidate may be revalidated unchanged. Dirty work must be
    completed in place after preserving prior edits. Run all required checks
    anew and return a fresh Result. Require the same complete diff, scope,
    exact-head review, publication and CI gates as normal work.
+   `verify` executes the accepted local checks against the actual candidate,
+   retains separate streams and binds them to the head, tree and contract.
+   A failed check, missing local requirements or altered receipt cannot
+   advance. A Linux committed `return-pending` handoff requires the original
+   detached producer and its preserved enrollment; `--historical-producer`
+   explicitly requests this guard. This is not retroactive success. For
+   unobservable owners or changed evidence, retain the blocker. Never use a
+   candidate checkout as either trusted producer.
 
 ## Change scope without starting over
 

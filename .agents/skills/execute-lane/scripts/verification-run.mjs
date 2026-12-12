@@ -1,7 +1,7 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { linkSync, lstatSync, mkdirSync, readFileSync, renameSync, unlinkSync, watch, writeFileSync } from 'node:fs';
+import { linkSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, unlinkSync, watch, writeFileSync } from 'node:fs';
 import { hostname, userInfo } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,6 +11,7 @@ import { digest, fileDigest, fingerprint, readJson, SHA256, snapshot } from './v
 const ENTRY = fileURLToPath(import.meta.url);
 const TOOLCHAIN = fileURLToPath(new URL('./toolchain-preflight.mjs', import.meta.url));
 const RUN_ID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
+const HEAD = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u;
 const ACTIVE = 'active.json';
 const EVIDENCE_LABEL = 'test-node';
 const HINT_FILE = 'infra-hint.json';
@@ -141,6 +142,23 @@ function checkedArtifact(reference, path) {
   }
 }
 
+function checkCommandClose(run, identity, result) {
+  const logs = join(run, 'logs');
+  for (const [field, name] of Object.entries(STREAM_FILES)) {
+    checkedArtifact(result.evidence?.[field], join(logs, name));
+  }
+  const receipt = readJson(result.evidence.receipt.path);
+  if (receipt.version !== 1 || receipt.complete !== true || receipt.closed !== true ||
+      receipt.cancelled !== false || receipt.forced !== false || receipt.error !== undefined ||
+      receipt.exit_code !== result.exit_code || receipt.signal !== result.signal || !Number.isFinite(receipt.duration_ms) ||
+      receipt.duration_ms < 0 || receipt.cwd !== identity.worktree ||
+      receipt.executable !== identity.toolchain.pnpm.executable ||
+      JSON.stringify(receipt.args) !== '["test:node"]' ||
+      ['stdout', 'stderr', 'log'].some((field) => fingerprint(receipt[field]) !== fingerprint(result.evidence[field]))) {
+    throw new Error('Command evidence does not describe the recorded `pnpm test:node` close');
+  }
+}
+
 function reusableRun(directory, identity, key) {
   const cache = optionalJson(join(directory, `success-${key}.json`));
   if (!cache) { return null; }
@@ -153,20 +171,7 @@ function reusableRun(directory, identity, key) {
       result.status !== 'passed' || result.cacheable !== true || result.exit_code !== 0 || result.signal !== null) {
     throw new Error('Cached verification result is not an intact, successful, identical execution');
   }
-  const logs = join(run, 'logs');
-  for (const [field, name] of Object.entries(STREAM_FILES)) {
-    checkedArtifact(result.evidence?.[field], join(logs, name));
-  }
-  const receipt = readJson(result.evidence.receipt.path);
-  if (receipt.version !== 1 || receipt.complete !== true || receipt.closed !== true ||
-      receipt.cancelled !== false || receipt.forced !== false || receipt.error !== undefined ||
-      receipt.exit_code !== 0 || receipt.signal !== null || !Number.isFinite(receipt.duration_ms) ||
-      receipt.duration_ms < 0 || receipt.cwd !== identity.worktree ||
-      receipt.executable !== identity.toolchain.pnpm.executable ||
-      JSON.stringify(receipt.args) !== '["test:node"]' ||
-      ['stdout', 'stderr', 'log'].some((field) => fingerprint(receipt[field]) !== fingerprint(result.evidence[field]))) {
-    throw new Error('Cached command evidence does not describe a complete `pnpm test:node` pass');
-  }
+  checkCommandClose(run, identity, result);
   return { ...result, reused: true };
 }
 
@@ -331,6 +336,85 @@ export function statusVerification(id, directory = defaultStore()) {
   return hint ? { ...execution, latest_infra_hint: hint } : execution;
 }
 
+export function discoverVerification({ worktree, head_sha, contract_sha256 }, directory = defaultStore()) {
+  if (typeof worktree !== 'string' || !isAbsolute(worktree) || !HEAD.test(head_sha) || !SHA256.test(contract_sha256)) {
+    throw new Error('Discovery requires an absolute --worktree, exact --head and --contract-sha256');
+  }
+  const selector = { worktree: realpathSync(worktree), head_sha, contract_sha256 };
+  const missing = { ...selector, status: 'not-found', id: null };
+  if (!store(directory, false)) return missing;
+
+  const matches = [];
+  const unavailable = [];
+  for (const row of readdirSync(directory, { withFileTypes: true })) {
+    const id = row.name.slice(4);
+    if (!row.name.startsWith('run-') || !RUN_ID.test(id)) continue;
+    const run = runDirectory(directory, id);
+    try {
+      if (!row.isDirectory()) throw new Error('Run directory is not a regular directory');
+      const request = optionalJson(join(run, 'request.json'));
+      if (!request) throw new Error('Run request is not recorded');
+      if (request.version !== 1 || request.id !== id || !SHA256.test(request.key) ||
+          fingerprint(request.identity) !== request.key || !Number.isSafeInteger(request.reserved_at)) {
+        throw new Error('Run request binding is unavailable');
+      }
+      if (!Object.entries(selector).every(([key, value]) => request.identity[key] === value)) continue;
+      matches.push({ request, run });
+    } catch {
+      unavailable.push(id);
+    }
+  }
+  if (unavailable.length) {
+    return { ...selector, status: 'unknown', id: null, reason: 'run-inventory-incomplete', unavailable: unavailable.sort() };
+  }
+  matches.sort((a, b) => b.request.reserved_at - a.request.reserved_at);
+  const candidates = [];
+  for (const { request, run } of matches) {
+    const { id, identity, key } = request;
+    const binding = { ...selector, id, run_directory: run };
+    const unknown = reason => ({ ...binding, status: 'unknown', reason });
+    let outcome;
+    try {
+      const receipt = optionalJson(join(run, 'released.json'));
+      const result = optionalJson(join(run, 'result.json'));
+      if (!receipt) {
+        outcome = activeRequest(directory)?.id === id && activeRequest(directory)?.key === key
+          ? readRun(directory, id) : unknown('reservation-release-unconfirmed');
+        if (!['reserved', 'running', 'unknown'].includes(outcome.status)) outcome = unknown('reservation-release-unconfirmed');
+      } else if (fingerprint(receipt) !== fingerprint(request)) {
+        outcome = unknown('reservation-release-binding-mismatch');
+      } else if (result?.status === 'cache-hit' && RUN_ID.test(result.reused_run_id)) {
+        // A cache lookup does not constitute a newer execution.
+        continue;
+      } else if (!result || result.key !== key || !Number.isFinite(Date.parse(result.finished_at))) {
+        outcome = unknown('completion-record-unavailable');
+      } else if (['passed', 'failed', 'cancelled', 'inputs-changed'].includes(result.status)) {
+        const validExit = result.status === 'cancelled'
+          ? result.exit_code === null && typeof result.signal === 'string'
+          : Number.isSafeInteger(result.exit_code) && result.signal === null &&
+            (result.status === 'failed' ? result.exit_code !== 0 : result.exit_code === 0);
+        if (!validExit || JSON.stringify(identity.command) !== '["pnpm","test:node"]') {
+          throw new Error('Unexpected command outcome');
+        }
+        checkCommandClose(run, identity, result);
+        outcome = { ...result, ...binding, observation: 'recorded-command-close' };
+      } else if (result.status === 'input-preparation') {
+        outcome = { ...result, ...binding, observation: 'recorded-preparation-outcome' };
+      } else {
+        outcome = unknown('completion-unconfirmed');
+      }
+    } catch {
+      outcome = unknown('run-evidence-unavailable');
+    }
+    candidates.push({ outcome, reservedAt: request.reserved_at });
+    if (candidates.length === 2) break;
+  }
+  if (candidates.length === 2 && candidates[0].reservedAt === candidates[1].reservedAt) {
+    return { ...selector, status: 'unknown', id: null, reason: 'latest-run-order-ambiguous' };
+  }
+  return candidates[0]?.outcome ?? missing;
+}
+
 export async function attachVerification(id, timeoutMs, directory = defaultStore()) {
   const current = statusVerification(id, directory);
   if (!['reserved', 'running'].includes(current.status)) { return current; }
@@ -397,8 +481,14 @@ async function main([action, ...argv]) {
     });
   }
   if (action === 'status' || action === 'attach') {
-    const options = cliOptions(argv, action === 'status' ? ['--id'] : ['--id', '--timeout-ms']);
+    const options = cliOptions(argv, action === 'status'
+      ? ['--id', '--worktree', '--head', '--contract-sha256'] : ['--id', '--timeout-ms']);
     const id = options['--id'];
+    if (['--worktree', '--head', '--contract-sha256'].some(flag => Object.hasOwn(options, flag))) {
+      if (id !== undefined) throw new Error('Use either --id or the exact run discovery selector');
+      return discoverVerification({ worktree: options['--worktree'], head_sha: options['--head'],
+        contract_sha256: options['--contract-sha256'] });
+    }
     if (id !== undefined && !RUN_ID.test(id)) { throw new Error('Invalid verification run ID'); }
     const timeoutMs = Number(options['--timeout-ms'] ?? 300_000);
     if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2_147_483_647) {
