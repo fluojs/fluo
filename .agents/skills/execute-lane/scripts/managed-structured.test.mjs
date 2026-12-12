@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync,
+import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync,
   symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
@@ -29,14 +29,15 @@ function fixture(t) {
   const dir = join(root, '.omo/managed-execution', hash(JSON.stringify(input)));
   const native = { child: 'child', id: 'st_a', parent: 'parent', sessionPath: join(root, 'children/st_a/sessions/st_a/session.jsonl') };
   const binding = { id: 'e'.repeat(32), state_root: root, worktree, input, native, transport: structuredTransport };
-  mkdirSync(dir, { recursive: true });
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
   mkdirSync(worktree);
   mkdirSync(join(native.sessionPath, '..'), { recursive: true });
   writeFileSync(native.sessionPath, `${JSON.stringify({ type: 'session', id: native.child,
     spawnedBy: { taskId: native.id, parentSessionId: native.parent, rootSessionId: native.parent } })}\n`);
-  writeFileSync(join(dir, 'binding'), JSON.stringify(binding));
+  writeFileSync(join(dir, 'binding'), JSON.stringify(binding), { mode: 0o600 });
   execFileSync('/usr/bin/cc', ['-std=c11', '-Wall', '-Wextra', '-Werror', script('./managed-execution-supervisor.c'),
     '-o', join(dir, 'supervisor')]);
+  chmodSync(join(dir, 'supervisor'), 0o700);
   return { root, dir, worktree, binding, ...nativeTools(root, native.sessionPath) };
 }
 
@@ -153,8 +154,8 @@ test('unknown custody, mixed transports, and missing settlement never prove reje
     const f = fixture(t);
     const handle = f.offer('phantom', 'printf x >> side-effect');
     const results = join(f.root, '.omo/managed-request-results');
-    mkdirSync(results);
-    writeFileSync(join(results, `${handle}.result`), JSON.stringify({ handle, status: 'settled', exit_code: 0 }));
+    mkdirSync(results, { mode: 0o700 });
+    writeFileSync(join(results, `${handle}.result`), JSON.stringify({ handle, status: 'settled', exit_code: 0 }), { mode: 0o600 });
     assert.throws(() => launchStructured(f.root, f.binding, 'phantom'), /structured delivery without launch claim/u);
     assert.equal(existsSync(join(f.worktree, 'side-effect')), false);
   });
