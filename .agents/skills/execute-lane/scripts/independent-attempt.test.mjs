@@ -9,6 +9,7 @@ import {
   requireIndependentAdmission, requireIndependentDispatch, requireIndependentPreflight,
 } from './independent-attempt.mjs';
 import { managedMarker } from './managed-execution.mjs';
+import { attemptObservation } from './attempt-observation.mjs';
 
 const issue = 4634;
 const repository = 'fluojs/fluo';
@@ -92,6 +93,41 @@ function accept(f, entry, task_id = 'st_bbbb') {
   entry.facts['independent-admission'] = { value: requireIndependentAdmission(entry, input, admission) };
   return { cwd, head, admission, input };
 }
+
+test('independent attempt: preserve the issue budget across a branch change and refuse exhaustion', t => {
+  const f = fixture(t);
+  f.lane.issues[issue].retry_recovery = { used_ms: 1199999, pending: { implement: { failures: 2 } } };
+  const first = f.select();
+  assert.deepEqual(first.retry_recovery, { used_ms: 1199999, pending: {} });
+  assert.equal(first.independent_attempts.history[0].entry.retry_recovery.pending.implement.failures, 2);
+  first.retry_recovery.used_ms++;
+  first.blocker = { type: 'input-preparation', phase: 'implement' };
+  assert.throws(() => f.select(), /exhausted or invalid recovery budget/);
+  assert.equal(existsSync(join(f.root, '.worktrees', 'issue-4634-attempt-2')), false);
+});
+
+test('independent observation: isolated branch and PR each disallow a competing attempt', t => {
+  const f = fixture(t);
+  const bin = join(f.root, 'bin');
+  mkdirSync(bin);
+  const original = process.env.PATH;
+  const gitPath = execFileSync('which', ['git'], { encoding: 'utf8' }).trim();
+  process.env.PATH = `${bin}:${original}`;
+  t.after(() => { process.env.PATH = original; });
+  const branch = 'isolated/issue-4634-isolated';
+  const observation = attemptObservation(f.root);
+  for (const remote of ['branch', 'pr']) {
+    const nodes = remote === 'pr' ? [{ id: 'pr', number: 42, headRefName: branch, headRefOid: f.base, isCrossRepository: false }] : [];
+    const response = { data: { repository: { nameWithOwner: repository,
+      issue: { number: issue, state: 'OPEN', closedByPullRequestsReferences: { totalCount: 0, nodes: [] } },
+      pullRequests: { nodes, totalCount: nodes.length, pageInfo: { hasNextPage: false } } } } };
+    writeFileSync(join(bin, 'gh'), `#!/bin/sh\necho '${JSON.stringify(response)}'\n`, { mode: 0o755 });
+    const refs = [`${f.base}\trefs/heads/main`, ...(remote === 'branch' ? [`${f.base}\trefs/heads/${branch}`] : [])];
+    writeFileSync(join(bin, 'git'), `#!/bin/sh\nif [ "$1" = ls-remote ]; then printf '%s\\n' '${refs.join('\n')}'; else exec "${gitPath}" "$@"; fi\n`, { mode: 0o755 });
+    assert.throws(() => f.select({ observation }), /already published/);
+    assert.equal(existsSync(join(f.root, '.worktrees', 'issue-4634-attempt-1')), false);
+  }
+});
 
 test('beginIndependentAttempt: settled dirty original and retry -> isolates both attempts and preserves prior states', t => {
   const f = fixture(t);

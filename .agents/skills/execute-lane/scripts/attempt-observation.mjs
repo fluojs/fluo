@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
+import { branchFamily } from './independent-attempt.mjs';
 
 export function readLeadInput(root, file) {
   const path = resolve(root, file);
@@ -33,7 +34,7 @@ export function attemptObservation(root) {
     stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, GH_PROMPT_DISABLED: '1', GIT_TERMINAL_PROMPT: '0' } });
   return ({ issue, repository, branches }) => {
     const [owner, name] = repository.split('/');
-    const family = new RegExp(`^issue-${issue}(?:$|[-/])`, 'iu');
+    const family = branchFamily(issue);
     const prs = [];
     const seen = new Set();
     const cursors = new Set();

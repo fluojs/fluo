@@ -2644,6 +2644,8 @@ test('ownership policy: absence of a matching host grant blocks only the selecte
   assert.match(f.cli('require-ownership', [...f.common, '--authority', `${authority}-other`,
     '--repository', 'https://github.com/fluojs/fluo.git'], false).stderr, /cannot replace ownership/);
   assert.match(f.cli('managed-bind', f.common, false).stderr, /missing --ownership-file/);
+  assert.match(f.cli('recovery', [...f.common, '--action', 'failure', '--validation', 'check'], false).stderr,
+    /missing --ownership-file/);
 });
 
 test('resume: interrupted edits survive a new CLI process and a larger preflight', t => {
@@ -3284,6 +3286,18 @@ if (readFileSync('docs/guide.md', 'utf8') !== 'fixed\\n') {
       failure_head: failure.head, companion_head: fixed.head, reason: 'Reproduced same assertion; companion preserves the test and conditions.' } };
   return { ...f, record, companion, hash };
 };
+
+test('CLI baseline admission: sibling without ownership rejects the whole write', t => {
+  const f = baselineFixture(t);
+  const lane = JSON.parse(readFileSync(f.lanePath));
+  lane.issues[43] = { ...structuredClone(lane.issues[42]), issue: 43, branch: 'issue-43', facts: {} };
+  lane.ownership = { 43: { authority: join(f.root, 'owners.git'), repository: 'https://github.com/fluojs/fluo.git' } };
+  writeFileSync(f.lanePath, JSON.stringify(lane));
+  const before = readFileSync(f.lanePath);
+  const refused = f.set('known-baseline', { ...f.record, issues: [42, 43] }, undefined, false);
+  assert.match(refused.stderr, /missing --ownership-file/);
+  assert.deepEqual(readFileSync(f.lanePath), before);
+});
 
 test('CLI publication: admitted same baseline source -> fix-back before create-pr', (t) => {
   const f = baselineFixture(t);

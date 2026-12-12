@@ -1780,7 +1780,7 @@ const main = async () => {
 	}
 	if (["independent-attempt", "bind-attempt-preflight", "begin-retry", "managed-bind", "managed-run", "set-fact",
 		"approve-merge", "approve-cleanup", "clear-blocker", "isolate-fix-back"].includes(command)
-		|| command === "recovery" && !["return", "failure"].includes(arg(args, "--action"))
+		|| command === "recovery" && arg(args, "--action") !== "return"
 		|| command === "record" && JSON.parse(arg(args, "--result-json"))?.ok === true) checkOwner(lane, issue);
 	const selected = entry.independent_attempts?.selected;
 	if (command === "attempt-source" || command === "independent-attempt") {
@@ -2306,6 +2306,9 @@ const main = async () => {
 			const authenticated = validateKnownBaseline(root, value, Object.keys(lane.issues).map(Number));
 			if (!authenticated.issues.includes(issue)) {
 				throw new TypeError("known-baseline must include the addressed issue");
+			}
+			for (const target of authenticated.issues) {
+				if (target !== issue) checkOwner(lane, target);
 			}
 			// Registration is explicitly scoped to the lead-confirmed targets,
 			// not every branch and not the current implementation head.

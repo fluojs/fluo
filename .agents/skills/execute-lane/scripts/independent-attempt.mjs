@@ -4,6 +4,7 @@ import { lstatSync, readFileSync, readlinkSync, realpathSync, readdirSync } from
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { managedMarker } from './managed-execution.mjs';
+import { RECOVERY_BUDGET_MS } from './retry-budget.mjs';
 
 const record = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const text = value => typeof value === 'string' && Boolean(value.trim());
@@ -15,7 +16,7 @@ const identifier = value => typeof value === 'string' && /^[a-f0-9]{32}$/u.test(
 const repoSlug = value => typeof value === 'string' && /^[a-z0-9-]+\/[a-z0-9_.-]+$/iu.test(value);
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const hashRecord = value => hash(JSON.stringify(value));
-const branchFamily = issue => new RegExp(`^(?:isolated/)?issue-${issue}(?:$|[-/])`, 'iu');
+export const branchFamily = issue => new RegExp(`^(?:isolated/)?issue-${issue}(?:$|[-/])`, 'iu');
 const branchName = (issue, number) => `issue-${issue}-attempt-${number}`;
 const check = (ok, message) => {
   if (!ok) {
@@ -224,6 +225,10 @@ function verifyLocalBranches(root, issue, expected) {
 export function beginIndependentAttempt(root, lane, issue, { repository, observation, settlement, approval, now = Date.now() }) {
   const current = inspectSource(root, lane, issue, repository);
   const { entry, checkout, source } = current;
+  const budget = entry.retry_recovery;
+  check(entry.blocker.type !== 'retry-time-exhausted' && (budget === undefined ||
+    Number.isSafeInteger(budget?.used_ms) && budget.used_ms >= 0 && budget.used_ms < RECOVERY_BUDGET_MS),
+  'exhausted or invalid recovery budget; operator reconciliation required');
   check(isDeepStrictEqual(settlement?.source, source) && settlement.state === 'settled'
     && text(settlement.evidence_ref), 'missing authenticated source settlement');
   checkFresh(settlement.checked_at, now);
@@ -253,6 +258,7 @@ export function beginIndependentAttempt(root, lane, issue, { repository, observa
     repository, base, identity: clean.identity, created_at: new Date(now).toISOString() };
   const archived = { entry: previousEntry, checkout, selection: current.selection, settlement, approval };
   return structuredClone({ issue, branch, depends_on: entry.depends_on, ...(entry.addition ? { addition: entry.addition } : {}),
+    ...(budget ? { retry_recovery: { used_ms: budget.used_ms, pending: {} } } : {}),
     blocker: null, attempts: {}, approvals: { merge: false }, facts: {},
     independent_attempts: { version: 1, history: [...history, archived], selected } });
 }
