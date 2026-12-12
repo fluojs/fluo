@@ -1,0 +1,111 @@
+# Independent clean attempts
+
+This recovery mode selects a new branch in the existing lane. It does not
+resume a previous assignment and never clears or rewrites its blocker.
+
+## Lead integration
+
+Use `lane-v4-cli.mjs` with the original `--root`, `--lane` and `--issue`.
+Inputs must be owner-controlled files below the root `.omo/`. Do not run
+`init`, clear the source blocker or replace an isolated fix-back clone.
+
+1. `attempt-source --repository owner/name` returns the precise source for
+   `settlement` and `approval` below. After independent inspection, use
+   `independent-attempt --repository owner/name --attempt-input <file>`
+   with `{approval,settlement}`. This is an explicit new assignment; the
+   older checkout stays intact. Check again before each additional attempt.
+2. `attempt-preflight --footprint-file <file>` takes the authenticated
+   `prepared.footprint` object. Include the returned marker as a standalone
+   line in the registered preflight prompt. Require the complete answer as
+   JSON with `contract_input`. While that task is live call
+   `bind-attempt-preflight --footprint-file <file> --task-id <id>`.
+   `set-fact --kind preflight` verifies its actual final return. Never
+   substitute a contract from another attempt.
+3. The first implementation requires prospective `recovery --action open`,
+   binding, managed execution, `return` and `record`. Run future fix-backs
+   through the same managed gate. Refresh `--attempt-approval <file>` with
+   the approval object before every plan for publication or merge. After
+   branch selection refresh host ownership for the new branch. Merge and
+   cleanup require separate approvals. Cleanup targets the selected branch
+   only. Authorizing work on it never authorizes deleting an archived copy.
+
+Use `scripts/independent-attempt.mjs` from trusted lead code:
+
+1. Under the lane write lock, call
+   `inspectIndependentAttemptSource(root, lane, issue, repository)` to obtain
+   the exact source identity. Authenticate settlement and ownership for that
+   source, obtain explicit clean-attempt authorization, and call
+   `beginIndependentAttempt(root, lane, issue, {repository, observation,
+   settlement, approval})`. Save only the returned issue entry in the same
+   lane. No other lane entry is changed.
+2. Read `entry.independent_attempts.selected`. Bind registered preflight
+   preparation, the actual native return, and the finalized contract to its
+   `id`. Call `requireIndependentPreflight(entry, contract, evidence)` before
+   recording the fresh preflight. Persist the returned evidence as
+   `entry.facts.preflight.independent_attempt`.
+3. Only dispatch ordinary `implement` from the saved attempt base and
+   attempt-specific preflight. Call `requireIndependentDispatch(entry, input)`,
+   then use the managed execution path, not legacy process observation. Bind
+   the native task before work; a prospective reservation alone does not
+   authorize commands or a second dispatch. After normal managed admission call
+   `requireIndependentAdmission(entry, input, admission)` before recording the
+   Result. Store the returned object at
+   `entry.facts["independent-admission"].value`. Subsequent fix-backs
+   and exact-head reviews still follow the normal gates. Preserve the admitted
+   implementation commit in the eventual publication head's ancestry.
+4. Immediately before publication, call `guardIndependentAttempt(root,
+   lane, issue, {observation, approval, head, publication})` in addition to
+   the normal exact-head and policy gates. It rechecks the archived work,
+   selected checkout, resource custody, remote advertisements and PR
+   inventory. Do not publish from an earlier guard result. Require the
+   remote write itself to compare the observed expected remote ref (empty for
+   the first push), not merely to check that the push is a fast-forward.
+
+The observation callback is synchronous and must perform a fresh,
+authoritative read for `{issue, repository, branches}`. Return
+`{repository, issue, issueState: "OPEN", failures: [], base,
+remoteBranches: {[branch]: sha}, prs: [{number, branch, headSha}]}`.
+`base` is the advertised `refs/heads/main` tip. The branch map must cover the
+whole `issue-N` branch family, including `isolated/issue-N-*`, plus the
+explicit branches; it contains only refs confirmed present. `prs` must
+include all states, fork heads, and PRs
+linked to the issue regardless of their head name. Do not translate partial
+pagination, authentication errors or failed lookups into an empty inventory.
+
+The lead authenticates the following evidence before supplying it. These
+records are bindings, not self-authenticating user or worker claims.
+
+- `settlement: {source, state: "settled", evidence_ref, checked_at}` proves
+  that prior assignments, descendants and pending work cannot write the
+  preserved checkout. `source` is the identity from source inspection.
+- `approval: {source, purpose: "independent-attempt", approved: true,
+  external_delegation: false, resource_conflict: false, approval_ref,
+  resource_evidence, checked_at}` binds explicit authorization and separately
+  confirmed external ownership to that same identity. Reobserve and pass
+  this evidence at publication; reuse the original approval reference, not
+  the earlier observation. Unknown ownership is not `false`.
+- `evidence: {attempt_id, contract_sha256, task_id}` is the verified
+  registered preflight receipt, not a worker envelope. It binds the selected
+  attempt, finalized contract and actual native task.
+- `admission: {attempt_id, profile: "managed-linux", status: "accepted",
+  marker, head_sha, task_id}` is built by the lead from the independent
+  managed return/admission path. `input` is the original managed assignment.
+- `publication`, if present, is the lead's previously authenticated
+  publication identity `{branch, remote_head, pr}`; `pr` is an observed PR
+  number or `null`. It must match the fresh advertisements and the selected
+  issue branch exactly. Omit it for the first publication.
+
+Timestamps are UTC ISO strings and must be within ten minutes of their
+corresponding guard. The constructor checks `origin/main` against the fresh
+remote advertisement and creates `issue-N-attempt-K` at that exact tip.
+Later guards allow forward upstream movement while the attempt base stays
+an ancestor. Missing archived directories, ref or checkout changes, or a
+new competing publication are blockers, not invitations to repair history.
+
+The new checkout shares Git object storage, but copies no source edits,
+index, receipts, or authority. This is not an OS sandbox. Use the managed
+producer and keep the preserved worktrees out of worker write scope. Source
+comparison covers branch, checkout identity, index entries and nonignored work;
+ignored files remain in place but are not verification evidence. If reservation
+creates a worktree and a subsequent check or atomic lane save fails, leave the
+unrecorded checkout for inspection; a new reservation fails closed on it.

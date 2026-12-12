@@ -6,13 +6,17 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { isolatedCommand, isolatedProfile } from './isolated-fix-back.mjs';
-import { isManagedCommand, isManagedToken, parseManagedRequest, quoteManagedArgument as quote } from './managed-request.mjs';
+import { completedDelivery, deliveryEvidence, isManagedCommand, isManagedToken, observeStructuredCalls,
+  parseManagedRequest, publishDelivery, publishedDelivery, publishManagedEvidence, quoteManagedArgument as quote, readDelivery,
+  readSubmission, reserveSubmission, structuredTransport } from './managed-request.mjs';
 
 const modulePath = fileURLToPath(import.meta.url);
 const source = join(dirname(modulePath), 'managed-execution-supervisor.c');
 const requestSource = join(dirname(modulePath), 'managed-request.mjs');
+const requestMcpSource = join(dirname(modulePath), 'managed-request-mcp.mjs');
 const isolationSource = join(dirname(modulePath), 'isolated-fix-back.mjs');
-const laneSources = ['lane-checkpoint.mjs', 'lane-adjustment.mjs'].map(name => join(dirname(modulePath), name));
+const laneSources = ['lane-checkpoint.mjs', 'lane-adjustment.mjs', 'independent-attempt.mjs', 'attempt-observation.mjs',
+  'issue-ownership.mjs', 'issue-ownership-git.mjs'].map(name => join(dirname(modulePath), name));
 const codeRoot = resolve(dirname(modulePath), '../../../..');
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const check = (ok, reason) => { if (!ok) throw new TypeError(`managed execution: ${reason}`); };
@@ -20,12 +24,18 @@ const canonical = value => Array.isArray(value) ? value.map(canonical) : value &
   ? Object.fromEntries(Object.keys(value).sort().map(k => [k, canonical(value[k])])) : value;
 const keyFor = input => hash(JSON.stringify(canonical(input)));
 const executionKey = (input, resume) => resume ? keyFor([input, resume]) : keyFor(input);
+export const isTransportRestart = value => typeof value === 'string' && /^transport-restart:[a-f0-9]{64}$/u.test(value);
+export class StructuredRequestRejected extends TypeError {
+  constructor() {
+    super('managed execution: structured transport rejected before launch');
+  }
+}
 const storage = (root, input, resume) => join(root, '.omo', 'managed-execution', executionKey(input, resume));
 // Locate the enrollment independently of descriptive Input fields. A changed
 // title, URL, blocker or PR claim must not select legacy by changing keyFor.
 const enrollment = (root, i, resume) => join(dirname(storage(root, i)), `${hash(JSON.stringify([
   i.lane_id, i.issue_number, i.mode, i.fix_back_attempt, i.starting_head_sha, i.preflight_sha256,
-  ...(resume ? [typeof resume === 'string' && /^adoption:[a-f0-9]{64}$/u.test(resume)
+  ...(resume ? [isTransportRestart(resume) || (typeof resume === 'string' && /^adoption:[a-f0-9]{64}$/u.test(resume))
     ? resume : 'unchanged-head-resume'] : []),
 ]))}.enrolled`);
 const requirement = (root, input) => `${enrollment(root, input)}.required`;
@@ -63,13 +73,14 @@ export function managedRoots(root, input) {
     (codeRoot === root || gitText(codeRoot, 'branch', '--show-current') === ''), 'invalid producer/state/candidate checkouts');
   return repo;
 }
-function identity(root, input) {
+function identity(root, input, transport) {
   const repo = managedRoots(root, input);
   const head = gitText(codeRoot, 'rev-parse', '--verify', 'HEAD^{commit}');
   check(!gitText(codeRoot, 'status', '--porcelain=v1', '--untracked-files=all', '--ignore-submodules=none') &&
     git(codeRoot, 'ls-files', '-v', '-z').toString().split('\0').filter(Boolean).every(entry => entry.startsWith('H ')),
     'producer checkout is not clean');
-  const files = sourceInventory(codeRoot, head, [...producerSources, isolationSource, requestSource, ...laneSources]);
+  const files = sourceInventory(codeRoot, head, [...producerSources, isolationSource, requestSource, ...laneSources,
+    ...(transport === structuredTransport ? [requestMcpSource] : [])]);
   return { root: codeRoot, common: repo, head, files };
 }
 const prefix = (b, module = modulePath) => `${quote(b.node)} ${quote(module)} wait ${quote(b.state_root)} ${b.key} ${b.id} `;
@@ -139,6 +150,10 @@ export function managedCalls(events, binding, terminal) {
 }
 
 export function managedRequests(binding) {
+  if (binding.transport === structuredTransport) {
+    return observeStructuredCalls(eventsAt(binding.native, true), false).submissions
+      .map(call => ({ ...call, lane_argv: ['managed-run', '--call-id', call.call_id] }));
+  }
   return managedCalls(eventsAt(binding.native), binding, false)
     .map(call => ({ ...call, lane_argv: ['managed-run', '--token', call.token] }));
 }
@@ -178,10 +193,15 @@ function nativeCalls(events, binding, terminal, module) {
   return [...calls.values()].filter(call => call.tool === 'bash');
 }
 
-export function bindManaged(root, input, native, resume) {
+export function bindManaged(root, input, native, resume, transport) {
   check(process.platform === 'linux', 'unsupported producer platform');
+  check(transport === undefined || transport === structuredTransport, 'unrecognized managed transport');
+  if (isTransportRestart(resume)) {
+    check(transport === structuredTransport && requiredAssignment(root, input) &&
+      managedBinding(root, input, null)?.transport === structuredTransport, 'unreserved transport restart');
+  }
   if (!resume) requiredAssignment(root, input);
-  const producer = identity(root, input);
+  const producer = identity(root, input, transport);
   const isolation = isolatedProfile(root, input);
   if (isolation) {
     const probe = isolatedCommand(root, input.issue_number, isolation.sandbox, ['/bin/true']);
@@ -191,6 +211,7 @@ export function bindManaged(root, input, native, resume) {
   mkdirSync(dirname(dir), { recursive: true, mode: 0o700 });
   owned(dirname(dir), true);
   const b = { id: randomBytes(16).toString('hex'), key: executionKey(input, resume), native, input, ...(resume ? { resume } : {}),
+    ...(transport ? { transport } : {}),
     state_root: root, worktree: realpathSync(resolve(root, input.worktree)), producer, node: realpathSync(process.execPath) };
   check(!eventsAt(native).some(({ message }) => message?.role === 'assistant' &&
     message.content.some(i => i.type === 'toolCall' && i.name !== 'read')), 'late registration');
@@ -205,7 +226,7 @@ export function bindManaged(root, input, native, resume) {
   const probe = spawnSync(binary, ['/bin/true'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe'] });
   check(probe.status === 0 && /^start [1-9]\d* \d+\nexit 0\nsettled\n$/u.test(probe.output[3]), 'subreaper unavailable');
   write(join(dir, 'binding'), { ...b, ...(isolation ? { isolation } : {}), binary: hash(readFileSync(binary)) });
-  return { execution_id: b.id, transport_prefix: prefix(b),
+  return { execution_id: b.id, ...(transport ? { transport } : { transport_prefix: prefix(b) }),
     requests_argv: [b.node, modulePath, 'requests', root, b.key, b.id] };
 }
 
@@ -228,21 +249,27 @@ export function managedBinding(root, input, resume) {
   check(isDeepStrictEqual(read(slot), { id: b.id, key: b.key }) &&
     isDeepStrictEqual(b.isolation ?? null, isolatedProfile(root, input)) &&
     root === b.state_root && b.resume === (resume ?? undefined) && b.key === executionKey(input, resume) && isDeepStrictEqual(b.input, input) &&
-    b.worktree === realpathSync(resolve(root, input.worktree)) && isDeepStrictEqual(b.producer, identity(root, input)) &&
+    (b.transport === undefined || b.transport === structuredTransport) &&
+    b.worktree === realpathSync(resolve(root, input.worktree)) && isDeepStrictEqual(b.producer, identity(root, input, b.transport)) &&
     b.binary === hash(readFileSync(owned(join(dir, 'supervisor')))), 'changed producer or assignment');
   return b;
 }
 
 // Authenticate historical custody without settling or admitting the missing run.
-export function interruptedFixBack(root, input, token) {
+export function historicalProducer(root, input, native) {
   const dir = owned(storage(root, input), true);
   const b = read(join(dir, 'binding'));
   const repo = managedRoots(root, input);
-  check(input.mode === 'fix-back' && requiredAssignment(root, input) && !b.resume &&
-    /^[0-9a-f]{32}$/u.test(token) && /^[0-9a-f]{32}$/u.test(b.id) &&
-    b.state_root === root && b.worktree === resolve(root, input.worktree) && b.key === keyFor(input)
+  check(!b.resume && !b.transport && isDeepStrictEqual(b.native, native) && requiredAssignment(root, input)
+    && b.state_root === root && b.worktree === resolve(root, input.worktree) && b.key === keyFor(input)
     && isDeepStrictEqual(input, b.input) && isDeepStrictEqual(read(enrollment(root, input)), { id: b.id, key: b.key })
-    && b.binary === hash(readFileSync(owned(join(dir, 'supervisor')))), 'unverified original assignment');
+    && b.binary === hash(readFileSync(owned(join(dir, 'supervisor')))), 'unverified historical producer');
+  verifyHistoricalSource(b, repo);
+  return { execution: b.id, producer: b.producer, session_sha256: hash(readFileSync(native.sessionPath)),
+    binding_sha256: hash(readFileSync(join(dir, 'binding'))) };
+}
+
+function verifyHistoricalSource(b, repo) {
   const old = b.producer;
   check(old.common === repo && common(old.root) === repo && old.root !== b.worktree &&
     realpathSync(old.root) === old.root && gitText(old.root, 'branch', '--show-current') === '' &&
@@ -252,6 +279,19 @@ export function interruptedFixBack(root, input, token) {
   const inventory = sourceInventory(old.root, old.head, [...producerSources,
     ...[isolationSource, requestSource, ...laneSources].filter(path => existsSync(join(old.root, relative(codeRoot, path))))]);
   check(isDeepStrictEqual(old.files, inventory), 'unexpected original producer inventory');
+}
+
+export function interruptedFixBack(root, input, token) {
+  const dir = owned(storage(root, input), true);
+  const b = read(join(dir, 'binding'));
+  const repo = managedRoots(root, input);
+  check(input.mode === 'fix-back' && requiredAssignment(root, input) && !b.resume && !b.transport &&
+    /^[0-9a-f]{32}$/u.test(token) && /^[0-9a-f]{32}$/u.test(b.id) &&
+    b.state_root === root && b.worktree === resolve(root, input.worktree) && b.key === keyFor(input)
+    && isDeepStrictEqual(input, b.input) && isDeepStrictEqual(read(enrollment(root, input)), { id: b.id, key: b.key })
+    && b.binary === hash(readFileSync(owned(join(dir, 'supervisor')))), 'unverified original assignment');
+  const old = b.producer;
+  verifyHistoricalSource(b, repo);
   const calls = nativeCalls(eventsAt(b.native), b, true, join(old.root, relative(codeRoot, modulePath)));
   const tokens = calls.map(c => c.token).sort();
   const files = readdirSync(dir);
@@ -307,6 +347,7 @@ function claim(dir, fn) {
 }
 
 export function launchManaged(root, b, token) {
+  check(b.transport === undefined, 'structured transport requires a native call ID');
   check(isManagedToken(token), 'invalid managed token');
   const dir = storage(root, b.input, b.resume);
   const claimed = claim(dir, () => {
@@ -330,11 +371,61 @@ export function launchManaged(root, b, token) {
     return { request };
   });
   if (claimed.existing) return claimed.existing.pending ?? claimed.existing.receipt;
-  const { request } = claimed;
-  superviseManaged(dir, token, request.argv, request.cwd, dir, b.isolation);
-  const record = recoverableReceipt(dir, request, b.isolation);
-  publishReceipt(dir, token, record);
+  return closeManaged(dir, claimed.request, b.isolation);
+}
+
+function closeManaged(dir, request, isolation) {
+  superviseManaged(dir, request.token, request.argv, request.cwd, dir, isolation);
+  const record = recoverableReceipt(dir, request, isolation);
+  publishReceipt(dir, request.token, record);
   return record;
+}
+
+const commandFiles = ['request', 'stdout', 'stderr', 'events', 'tmp', 'done'];
+const commandEvidence = (dir, token) => commandFiles.some(ext => present(join(dir, `${token}.${ext}`)));
+const withToken = (submission, intake) => ({ ...submission, token: intake.token });
+
+export function launchStructured(root, b, callId) {
+  check(b.transport === structuredTransport && b.state_root === root, 'structured transport not enrolled');
+  const dir = storage(root, b.input, b.resume);
+  const claimed = claim(dir, () => {
+    const calls = managedRequests(b);
+    const call = calls.find(item => item.call_id === callId);
+    check(call, 'no registered structured submission');
+    check(!present(join(dir, 'seal')), 'launch after seal');
+    let intake = readSubmission(root, b, call);
+    if (intake && present(join(dir, `${intake.token}.request`))) {
+      check(!intake.rejection, 'rejected submission has execution evidence');
+      return { call, intake, observed: observeCommand(dir, b, withToken(call, intake), true) };
+    }
+    check(intake?.rejection || !publishedDelivery(root, call.handle), 'structured delivery without launch claim');
+    // Do not create a new launch while a matching, distinct call is active.
+    // If that producer is missing, observeCommand fails closed.
+    for (const other of calls) {
+      if (other.call_id === callId || other.command !== call.command) continue;
+      const prior = readSubmission(root, b, other);
+      if (prior && present(join(dir, `${prior.token}.request`))) {
+        check(!observeCommand(dir, b, withToken(other, prior), true).pending,
+          'matching command already running; observe its original handle');
+      }
+    }
+    intake ??= reserveSubmission(root, b, call);
+    check(!commandEvidence(dir, intake.token), 'structured evidence without matching launch claim');
+    if (intake.rejection) {
+      return { call, intake, delivery: publishDelivery(root, completedDelivery(call, intake)) };
+    }
+    // A reserved launch without its claim can be resumed: only this claim
+    // admits a supervisor, and once written it is never replayed.
+    const request = { ...expectedRequest(b, withToken(call, intake)), producer_process: processIdentity(process.pid) };
+    check(validProcessIdentity(request.producer_process), 'unobservable producer');
+    publishManagedEvidence(join(dir, `${intake.token}.request`), request);
+    return { call, intake, request };
+  });
+  const { call, intake, request, observed, delivery } = claimed;
+  if (delivery) return delivery;
+  if (observed?.pending) return { handle: call.handle, status: 'pending' };
+  const receipt = observed?.receipt ?? closeManaged(dir, request, b.isolation);
+  return publishDelivery(root, completedDelivery(call, intake, receipt, streams(dir, intake.token)));
 }
 
 export function superviseManaged(dir, token, argv, cwd, outputDir = dir, isolation) {
@@ -440,8 +531,77 @@ function observeCommand(dir, b, call, repair = false) {
   return { receipt };
 }
 
+function reconcileStructured(root, b, dir, seal) {
+  const { submissions, results } = observeStructuredCalls(eventsAt(b.native), true);
+  check(submissions.length > 0, 'no native submissions');
+  const expected = ['binding', 'supervisor'];
+  if (present(join(dir, 'seal'))) expected.push('seal');
+  if (present(join(dir, 'recovery'))) expected.push('recovery');
+  const tokens = [];
+  const launched = [];
+  const rejected = [];
+  const outcomes = submissions.map(call => {
+    const intake = readSubmission(root, b, call);
+    check(intake, 'missing structured intake');
+    const { token } = intake;
+    check(!tokens.includes(token), 'duplicate structured tokens');
+    tokens.push(token);
+    let outcome;
+    if (intake.rejection) {
+      check(!commandEvidence(dir, token), 'rejected submission has execution evidence');
+      rejected.push(call.handle);
+      outcome = completedDelivery(call, intake);
+    } else {
+      const { receipt } = observeCommand(dir, b, withToken(call, intake));
+      check(receipt, 'structured launch has no close receipt');
+      launched.push(token);
+      expected.push(...commandFiles.filter(ext => ext !== 'tmp').map(ext => `${token}.${ext}`));
+      outcome = completedDelivery(call, intake, receipt, streams(dir, token));
+    }
+    check(isDeepStrictEqual(readDelivery(root, { handle: call.handle }), outcome) &&
+      results.some(result => isDeepStrictEqual(result, outcome)), 'structured result was not delivered');
+    return outcome;
+  });
+  check(results.every(result => outcomes.some(outcome => isDeepStrictEqual(result, outcome))), 'unmatched structured delivery');
+  check(isDeepStrictEqual(readdirSync(dir).filter(n => n !== 'launch-lock').sort(), expected.sort()), 'unmatched structured evidence');
+  const record = { id: b.id, transport: structuredTransport, tokens: tokens.sort(),
+    launched: launched.sort(), rejected: rejected.sort() };
+  if (seal && !present(join(dir, 'seal'))) publishManagedEvidence(join(dir, 'seal'), record);
+  check(isDeepStrictEqual(read(join(dir, 'seal')), record), 'missing or inconsistent structured seal');
+  return { record, submissions };
+}
+
+export function observeStructuredRetirement(root, b) {
+  check(b?.transport === structuredTransport && b.state_root === root, 'retirement requires the structured transport');
+  const dir = storage(root, b.input, b.resume);
+  return claim(dir, () => {
+    const transcript = readFileSync(b.native.sessionPath);
+    const { record, submissions } = reconcileStructured(root, b, dir, false);
+    check(record.rejected.length > 0 && record.launched.length === 0 && !present(join(dir, 'recovery')),
+      'transport retirement requires only proven pre-launch rejections');
+    const evidence = readdirSync(dir).filter(n => n !== 'launch-lock').sort().map(name => {
+      const file = owned(join(dir, name));
+      return [relative(root, file), hash(readFileSync(file))];
+    });
+    for (const { handle } of submissions) {
+      for (const [path, sha] of deliveryEvidence(root, handle)) evidence.push([relative(root, path), sha]);
+    }
+    check(transcript.equals(readFileSync(b.native.sessionPath)), 'native transcript changed during retirement');
+    return { seal: record, transcript_sha256: hash(transcript), evidence };
+  });
+}
+
 export function reconcileManaged(root, b, seal = false) {
   const dir = storage(root, b.input, b.resume);
+  if (b.transport === structuredTransport) {
+    const { record } = claim(dir, () => reconcileStructured(root, b, dir, seal));
+    verifyRecoveryCommands(dir, b);
+    if (!seal && record.rejected.length > 0) {
+      if (record.launched.length === 0 && !present(join(dir, 'recovery'))) throw new StructuredRequestRejected();
+      check(false, 'structured rejection with launched work; do not retry');
+    }
+    return [];
+  }
   const calls = managedCalls(eventsAt(b.native), b, true);
   const tokens = calls.map(c => c.token).sort();
   const files = readdirSync(dir);
@@ -460,7 +620,12 @@ export function reconcileManaged(root, b, seal = false) {
       pending.push(process);
     }
   }
-  if (files.includes('recovery')) {
+  verifyRecoveryCommands(dir, b);
+  return pending;
+}
+
+function verifyRecoveryCommands(dir, b) {
+  if (present(join(dir, 'recovery'))) {
     for (const name of readdirSync(join(dir, 'recovery'))) {
       const run = join(dir, 'recovery', name);
       const request = read(join(run, 'request'));
@@ -473,7 +638,6 @@ export function reconcileManaged(root, b, seal = false) {
       'incomplete registered recovery command');
     }
   }
-  return pending;
 }
 
 // Worker transport and request discovery can only read. Neither starts the payload.
@@ -489,6 +653,7 @@ if (process.argv[1] === modulePath) {
   if (op === 'requests') {
     process.stdout.write(`${JSON.stringify(managedRequests(binding))}\n`);
   } else {
+    check(binding.transport === undefined, 'structured transport does not accept bash waits');
     const receipt = await new Promise((done, fail) => {
       const watchers = [];
       let call;

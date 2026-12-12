@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 
 export const RETRY_BUDGET_VERSION = 1;
-const RECOVERY_BUDGET_MS = 20 * 60_000;
+export const RECOVERY_BUDGET_MS = 20 * 60_000;
 const MAX_SAME_FAILURES = 3;
 const MAX_PHASE_FAILURES = 5;
 const BACKOFF_MS = {

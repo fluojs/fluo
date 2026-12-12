@@ -41,6 +41,9 @@ const gitWithInput = (root, args, input) => {
   }
 };
 const git = (root, ...args) => gitWithInput(root, args);
+export const isRepository = value => typeof value === 'string' && /^[a-z0-9-]+\/[a-z0-9_.-]+$/iu.test(value);
+const originRepository = root => /^(?:https:\/\/github\.com\/|ssh:\/\/git@github\.com\/|git@github\.com:)([a-z0-9-]+\/[a-z0-9_.-]+?)(?:\.git)?\/?$/iu
+  .exec(git(root, 'remote', 'get-url', 'origin')?.trim() ?? '')?.[1].toLowerCase() ?? null;
 
 const directories = (path, fail) => {
   try {
@@ -124,6 +127,7 @@ function recoverySummary(root, lane, issue, entry, fail) {
   const ref = recovery.followupAdmission ?? recovery.incomplete;
   const reasons = [];
   let candidateHead = null;
+  let interruption = false;
   if (ref && recovery.stage !== 'recorded') {
     const { id } = recovery;
     try {
@@ -140,6 +144,7 @@ function recoverySummary(root, lane, issue, entry, fail) {
       }
       if (admission.kind === 'incomplete-run' && Array.isArray(admission.reasons)) {
         reasons.push(...admission.reasons.filter(isToken));
+        interruption = Boolean(start) && ['incomplete', 'followup-incomplete'].includes(recovery.stage);
         if (start && isHead(admission.current_head_sha) && admission.current_head_sha !== start) {
           candidateHead = admission.current_head_sha;
         }
@@ -148,10 +153,27 @@ function recoverySummary(root, lane, issue, entry, fail) {
       fail(root, 'recovery-admission-unavailable');
     }
   }
-  return { stage: recovery.stage, reasons, start, candidateHead };
+  return { stage: recovery.stage, reasons, start, candidateHead, interruption };
 }
 
-function observeIssue(root, lane, lanePath, issue, entry, checkouts, fail) {
+function observePause(lane, issue) {
+  if (!lane.pause) return false;
+  if (!lane.pause.issue) return true;
+  const seen = new Set();
+  const visit = (number, path = new Set()) => {
+    const dependencies = lane.issues[number]?.depends_on;
+    if (path.has(number) || !Array.isArray(dependencies)) throw new TypeError('pause closure is unavailable');
+    if (seen.has(number)) return;
+    seen.add(number);
+    path.add(number);
+    for (const dependency of dependencies) visit(dependency, path);
+    path.delete(number);
+  };
+  visit(lane.pause.issue);
+  return !seen.has(issue);
+}
+
+function observeIssue(root, lane, lanePath, issue, entry, checkouts, fail, repository, worktreeListAvailable) {
   const expected = resolve(root.path, '.worktrees', entry.branch);
   const checkout = checkouts.get(expected);
   const branchRef = `refs/heads/${entry.branch}`;
@@ -160,7 +182,8 @@ function observeIssue(root, lane, lanePath, issue, entry, checkouts, fail) {
   const bound = checkout && checkout.commonDir === root.commonDir && checkout.branch === entry.branch &&
     checkout.head !== null && checkout.head === head;
   const reasons = [];
-  if (ref === null || head !== null && !isHead(head)) { reasons.push('branch-observation-unavailable'); }
+  const branchObserved = ref !== null && (head === null || isHead(head));
+  if (!branchObserved) { reasons.push('branch-observation-unavailable'); }
   if (checkout && !bound) { reasons.push('checkout-binding-unavailable'); }
   if (!checkout) {
     reasons.push(head || stat(expected) ? 'issue-worktree-unavailable' : 'issue-worktree-not-observed');
@@ -189,15 +212,37 @@ function observeIssue(root, lane, lanePath, issue, entry, checkouts, fail) {
     }
   }
   const hasPreflight = isRecord(entry.facts?.preflight?.value);
-  if (lane.pause) reasons.push('lane-pause-recorded');
+  let paused = null;
+  try {
+    paused = observePause(lane, issue);
+  } catch {
+    fail(lanePath, 'pause-state-unavailable');
+  }
+  if (paused) reasons.push('lane-pause-recorded');
   if (entry.reassessment) reasons.push('scope-reassessment');
   if (entry.retry_recovery?.active) reasons.push('recovery-in-flight');
   if (entry.checkpoint) reasons.push('checkpoint-available');
+  const retainedHead = entry.facts?.review?.head;
+  const expectedHead = branchObserved ? head ?? (isHead(retainedHead) ? retainedHead : null) : null;
+  const admitted = entry.addition?.issue?.repository;
+  const boundRepository = !Object.hasOwn(entry, 'addition') ||
+    isRepository(admitted) && admitted.toLowerCase() === repository ? repository : null;
+  const reviewWorktrees = [...checkouts.values()].filter(item => {
+    const name = relative(join(root.path, '.worktrees'), item.path);
+    const prefix = new RegExp(`^review-${issue}-([a-f0-9]{7,64})$`, 'u').exec(name)?.[1];
+    return prefix && item.commonDir === root.commonDir && item.branch === null && item.head?.startsWith(prefix);
+  }).map(item => item.path);
+  const issueWorktree = checkout || stat(expected) ? expected : null;
   return {
     lane: lane.lane_id, lanePath, root: root.path, commonDir: root.commonDir,
-    issue, branch: entry.branch, expectedWorktree: expected, head, bound: Boolean(bound), dirty: checkout?.dirty ?? null,
+    issue, branch: entry.branch, expectedWorktree: expected, head: branchObserved ? head : null,
+    bound: Boolean(bound), dirty: checkout?.dirty ?? null,
     candidate: candidate ? 'preserve' : !head || !base && !recovery?.start ? 'unknown' : 'not-observed',
-    hasPreflight, facts, blocker, retry, recovery, reasons,
+    hasPreflight, facts, blocker, retry, recovery, reasons, paused,
+    remoteBinding: { repository: boundRepository, base: lane.base_branch, head: expectedHead,
+      headSource: expectedHead ? head ? 'local-branch' : 'retained-review' : null },
+    localResidue: { branch: branchObserved ? head !== null : null, issueWorktree, reviewWorktrees,
+      worktreeObservationComplete: worktreeListAvailable },
   };
 }
 
@@ -206,6 +251,7 @@ export function collectSnapshot(root, { hostId = hostname(), now = Date.now() },
   const checkouts = new Map();
   const visited = new Set();
   const visitedLists = new Set();
+  const failedWorktreeLists = new Set();
   const fail = (path, code) => failures.push({ path, code });
   const visit = path => {
     if (visited.has(path)) { return; }
@@ -222,7 +268,10 @@ export function collectSnapshot(root, { hostId = hostname(), now = Date.now() },
       const key = JSON.stringify([checkout.commonDir, children]);
       if (!visitedLists.has(key)) {
         visitedLists.add(key);
-        for (const worktree of registeredWorktrees(path, fail)) {
+        for (const worktree of registeredWorktrees(path, (path, code) => {
+          failedWorktreeLists.add(checkout.commonDir);
+          fail(path, code);
+        })) {
           if (worktree !== children && contains(children, worktree)) { visit(worktree); }
         }
       }
@@ -236,6 +285,7 @@ export function collectSnapshot(root, { hostId = hostname(), now = Date.now() },
     fail(root, 'root-unavailable');
   }
   const issues = [];
+  const repositories = new Map();
   for (const checkout of checkouts.values()) {
     for (const storage of [executionLaneDirectory, legacyExecutionLaneDirectory]) {
       for (const file of directories(join(checkout.path, storage), fail)) {
@@ -256,7 +306,12 @@ export function collectSnapshot(root, { hostId = hostname(), now = Date.now() },
               fail(path, 'lane-entry-unavailable');
               continue;
             }
-            issues.push(observeIssue(checkout, lane, path, issue, entry, checkouts, fail));
+            if (!repositories.has(checkout.path)) repositories.set(checkout.path, originRepository(checkout.path));
+            const worktreeListAvailable = !failedWorktreeLists.has(checkout.commonDir) &&
+              !failures.some(failure => failure.path === join(checkout.path, '.worktrees') ||
+                contains(join(checkout.path, '.worktrees'), failure.path));
+            issues.push(observeIssue(checkout, lane, path, issue, entry, checkouts, fail,
+              repositories.get(checkout.path), worktreeListAvailable));
           }
         } catch {
           fail(path, 'lane-file-unavailable');

@@ -62,6 +62,34 @@ group and streams, not unrelated host jobs or descendants that intentionally
 leave that group. Keep the trusted producer checkout and its helper files
 unchanged while a run is active.
 
+## Rediscover a run without its ID
+
+Use `status` with the physical worktree, the full commit ID from a fresh
+Git observation and the accepted preflight contract digest. Run it on the
+same host and OS account that ran verification:
+
+```sh
+node "$runner" status --worktree /absolute/issue-checkout \
+  --head <exact-head-sha> --contract-sha256 <accepted-contract-digest>
+```
+
+This does not start or attach a process, mutate the slot, or recompute the
+current toolchain and input fingerprints. It finds the newest actual
+execution at that exact binding, not the newest passing attempt or an
+unrelated host reservation. An observed running execution includes its
+original ID, which can be used with `attach`. A cache lookup is not a new
+execution. `not-found` is not evidence of success, failure, or safe
+restart; an ambiguous, incomplete or unreadable record remains `unknown`.
+
+For a recorded command close, the matching release record, outcome, raw
+command receipt and complete log hashes are checked again. This also finds
+non-cacheable completions. `observation: "recorded-command-close"` means
+only that the recorded command outcome was verified; it says nothing about
+current prepared inputs, in-progress work elsewhere, or admissibility for
+the lane. Use the normal lead-owned gate checks. If the worktree path,
+exact head, accepted digest, host or account cannot be established, do not
+substitute a similar run.
+
 The only accepted execution is `pnpm test:node` with no command or shell
 fragment supplied by the caller. The worktree root must be clean; its
 `test:node` must be a direct `node --test` file/glob script without `pretest:node`

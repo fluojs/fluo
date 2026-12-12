@@ -10,7 +10,7 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { attachVerification, retirePreviousBoot, startVerification, statusVerification } from './verification-run.mjs';
+import { attachVerification, discoverVerification, retirePreviousBoot, startVerification, statusVerification } from './verification-run.mjs';
 
 const ENTRY = fileURLToPath(new URL('./verification-run.mjs', import.meta.url));
 const TIMEOUT = 20_000;
@@ -202,6 +202,48 @@ test('start: failure with host symptom -> hint is visible but failure is never r
   assert.equal(explicitRetry.status, 'failed');
   assert.notEqual(explicitRetry.id, failed.id);
   assert.equal(f.executions(), 2);
+});
+
+test('status discovery: detached completion with no run ID -> verifies the released exact binding', { timeout: TIMEOUT }, async (t) => {
+  const f = await fixture(t);
+  const selector = { worktree: f.worktree, head_sha: f.git('rev-parse', 'HEAD').toString().trim(),
+    contract_sha256: f.params.contract_sha256 };
+  const pass = await f.settle((await f.start({ reuse: false })).id);
+
+  const discovered = discoverVerification(selector, f.directory);
+
+  assert.equal(discovered.status, 'passed');
+  assert.equal(discovered.id, pass.id);
+  assert.equal(discovered.observation, 'recorded-command-close');
+  assert.equal(discoverVerification({ ...selector, worktree: f.sibling }, f.directory).status, 'not-found');
+  assert.equal(discoverVerification({ ...selector, contract_sha256: 'b'.repeat(64) }, f.directory).status, 'not-found');
+
+  const failed = await f.settle((await f.start({}, { VR_MODE: 'fail' })).id);
+  assert.equal(discoverVerification(selector, f.directory).status, 'failed');
+  appendFileSync(failed.evidence.stderr.path, 'altered');
+  const unconfirmed = discoverVerification(selector, f.directory);
+  assert.equal(unconfirmed.status, 'unknown');
+  assert.equal(unconfirmed.id, failed.id);
+  assert.equal(f.executions(), 2);
+});
+
+test('status discovery: a newer active or unreleased run -> does not fall back to the old pass', { timeout: TIMEOUT }, async (t) => {
+  const f = await fixture(t);
+  const selector = { worktree: f.worktree, head_sha: f.git('rev-parse', 'HEAD').toString().trim(),
+    contract_sha256: f.params.contract_sha256 };
+  await f.settle((await f.start()).id);
+  const connected = once(f.server, 'connection');
+  const current = await f.start({ reuse: false }, { VR_MODE: 'hold' });
+  const [socket] = await connected;
+
+  const running = discoverVerification(selector, f.directory);
+  socket.end();
+  const settled = await f.settle(current.id);
+  rmSync(join(settled.run_directory, 'released.json'));
+  const unreleased = discoverVerification(selector, f.directory);
+
+  assert.deepEqual([running.status, running.id], ['running', current.id]);
+  assert.deepEqual([unreleased.status, unreleased.id], ['unknown', current.id]);
 });
 
 test('start: input changes during a passing command -> incompatible completion stays non-reusable', { timeout: TIMEOUT }, async (t) => {
