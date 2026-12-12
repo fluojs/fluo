@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## 2.0.3
+
+### Patch Changes
+
+- [#4498](https://github.com/fluojs/fluo/pull/4498) [`37c0c31`](https://github.com/fluojs/fluo/commit/37c0c31f8bbbc752688c035d02259ecb8ac9615a) Thanks [@ayden94](https://github.com/ayden94)! - Streamline the English and Korean package READMEs by linking existing detailed operational guidance and reference material, while retaining public usage examples, contract summaries, and existing API behavior.
+
+- [#4347](https://github.com/fluojs/fluo/pull/4347) [`9a6ff60`](https://github.com/fluojs/fluo/commit/9a6ff60c7a34e4507fed1c40af697795720d3b3e) Thanks [@ayden94](https://github.com/ayden94)! - Refresh the Vite tooling used to build the packaged Studio viewer. The published entry points and Node.js requirements are unchanged.
+
+- Updated dependencies [[`8176057`](https://github.com/fluojs/fluo/commit/81760578073a569e15f9b370d97d337c9964b715)]:
+  - @fluojs/diagnostics@0.2.1
+
 ## 2.0.2
 
 ### Patch Changes
