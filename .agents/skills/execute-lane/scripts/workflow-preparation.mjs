@@ -18,7 +18,7 @@ import { reportPath, reporterHash, reporterPath, validateVitestProof, vitestBody
 import { biomeRunner, captureBiomeDiagnostic } from './fix-back-biome.mjs';
 import { authenticateMigrationFixBack } from './fix-back-migration-receipt.mjs';
 import { native, nativePages } from './review-native-delivery.mjs';
-import { bindManaged, launchManaged, managedBinding, managedMarker, managedRoots, reconcileManaged,
+import { bindManaged, interruptedFixBack, launchManaged, managedBinding, managedMarker, managedRoots, reconcileManaged,
   pendingManagedDispatch, requireManagedDispatch, superviseRecovery, verifyManagedReturn } from './managed-execution.mjs';
 
 export class WorkflowPreparationError extends TypeError {
@@ -662,6 +662,49 @@ function observeRecoveryTask(root, id, marker, previous, worker = false, live = 
     && task.notification?.run_epoch === identity.epoch && typeof task.terminal_at === 'string',
   'recovery: native return unavailable');
   return { identity, task, header };
+}
+
+export function observeInterruptedFixBack(root, wrapper, entry) {
+  assertRecoveryLead(root);
+  const { input, contract } = wrapper;
+  assertIssueImplementInput(input);
+  validatePreflight(contract);
+  requireInput(wrapper.version === 1 && wrapper.stage === 'implement' && wrapper.root === root
+    && input.mode === 'fix-back' && input.existing_pr === null && input.branch === `issue-${entry.issue}`
+    && entry.branch === input.branch && input.issue_number === entry.issue
+    && input.fix_back_attempt === entry.attempts['fix-back']
+    && entry.blocker?.type === 'child-contract-error' && entry.blocker.phase === 'fix-back'
+    && entry.facts['implementation-recovery']?.value?.stage === 'recorded'
+    && isDeepStrictEqual(entry.facts.preflight.value, contract)
+    && isDeepStrictEqual(JSON.parse(readFileSync(wrapper.accepted_contract_path)), contract)
+    && contract.sha256 === input.preflight_sha256 && contract.issue === entry.issue,
+  'independent fix-back requires the original blocked assignment');
+  const worktree = resolve(root, input.worktree);
+  requireInput(realpathSync(worktree) === worktree && text(worktree, 'branch', '--show-current') === input.branch &&
+    text(worktree, 'rev-parse', 'HEAD') === input.starting_head_sha, 'changed original checkout');
+  const failed = JSON.parse(entry.retry_telemetry['fix-back'].failure);
+  const command = failed.incomplete_command;
+  requireInput(failed.status === 'blocked' && failed.kind === 'input-preparation' &&
+    failed.fix_back_eligible === false && failed.result === null && failed.commit_sha === null &&
+    ['lane_id', 'issue_number', 'branch', 'worktree', 'starting_head_sha', 'preflight_sha256']
+      .every(key => failed[key] === input[key]) && command?.producer_done_receipt === 'missing' &&
+    command.settlement === 'unconfirmed' && command.status === 'incomplete', 'unrecognized interrupted local validation');
+  const custody = interruptedFixBack(root, input, command.token);
+  const checks = contract.validation_requirements.filter(r => r.kind === 'local').map(r => ({
+    validation: r.validation, command: r.command, requests: custody.requests.filter(request => request.command === r.command),
+  }));
+  const missing = checks.flatMap(check => check.requests).filter(request => request.terminal === 'unknown');
+  requireInput(missing.length === 1 && missing[0].token === command.token && missing[0].command === command.command,
+    'expected one interrupted declared local request');
+  const { task } = observeRecoveryTask(root, custody.native.id, managedMarker(input), custody.native);
+  const raw = task.final_response;
+  const fences = typeof raw === 'string' ? [...raw.matchAll(/```json\s*\n([\s\S]*?)\n```/gu)] : [];
+  requireInput(task.status === 'completed' && !verifyManagedReturn(custody, task)
+    && fences.length <= 1 && recoveryResult(raw) === null &&
+    isDeepStrictEqual(JSON.parse(fences[0]?.[1] ?? raw), failed), 'terminal non-success return mismatch');
+  return { ...custody, checks, review_concerns: input.blockers,
+    task_sha256: contractDigest(task), assignment_sha256: contractDigest(wrapper),
+    status: 'unadmitted', settlement: 'unknown' };
 }
 
 function assignmentProcesses(root, input, worktree, result, resume, parseNativeResult = recoveryResult) {
