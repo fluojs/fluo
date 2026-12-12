@@ -181,6 +181,11 @@ execution profile is mandatory, not an optional optimization.
 Never apply it retroactively or substitute evidence
 from the implementation worktree for observation of a review checkout.
 
+For a terminal fix-back from an earlier Linux boot with one missing local
+validation receipt, see [isolated fix-back](references/operations.md#isolated-fix-back).
+Only an explicitly approved, independent restart from adopted main is eligible.
+It starts at preflight without importing a candidate, review or grant.
+
 For prospective unchanged-head resume or command-correction recovery of an incomplete implementation,
 use the lead-owned `lane-v4-cli.mjs recovery` lifecycle in
 [operations.md](references/operations.md#implementation-contract-recovery).
