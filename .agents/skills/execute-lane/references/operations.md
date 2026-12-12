@@ -765,6 +765,91 @@ its pinned clean commit until the assignment is sealed and admitted; to update
 the shared state checkout while such work is active, use an already pinned
 detached producer instead of moving that producer's source.
 
+### Isolated fix-back
+
+This is a new implementation from main after an interrupted fix-back, not
+readmission. Never run a proposed producer from a candidate checkout. After
+independent review and adoption, the authenticated lead may use the following
+operation with explicit approval for this issue:
+
+```text
+node .agents/skills/execute-lane/scripts/lane-v4-cli.mjs isolate-fix-back --root . --lane .omo/lanes/<source>.json --issue <n> --assignment-file <original-fix-back-wrapper> --bwrap <absolute-trusted-binary> --isolation-decision <absolute-owner-json>
+```
+
+Only a standalone issue with an accepted implementation, a current review
+block, no published branch or PR and a terminal registered fix-back is eligible.
+Check competing PRs and external ownership before preparation and again before
+publication. Stop on an ambiguous observation, known external delegation, or a
+shared resource the private environment cannot exclude. The CLI locks the
+source lane and checks its original typed non-success return, detached pinned
+producer, intake seal and command inventory. Exactly one **issued request**
+must lack both events and completion. Its complete command must unambiguously
+match a declared local check; every other request requires a complete receipt.
+The handoff maps all declared local checks to their exact requests. An empty
+list means there was no standalone request, never a PASS. Do not infer results
+from substrings of compound commands or require post-admission lead checks to
+have run on an unadmitted head. No old check counts toward the new run.
+All issued requests must be from an earlier Linux boot. That excludes live
+local descendants on this kernel; it does not prove historical settlement or
+the absence of remote jobs. Keep every source artifact, blocker and dirty file.
+Never clear the source blocker to retry.
+
+The lead records explicit authorization and ownership inspection under the
+current root's `.omo/`, outside the candidate. Supply `action`
+(`isolate-fix-back`), `issue`, `repository` (`owner/name`), `execution_id`
+(old binding), `head` (source head), `approved: true`, nonempty `approval_ref`
+and `resource_evidence`, `external_delegation: false`, `resource_conflict:
+false` and `checked_at` (UTC timestamp within the past ten minutes).
+Only the trusted lead can attest to this decision; JSON does not authenticate
+a person or grant merge authority. The CLI separately reads open PRs and
+closing references, rejects incomplete observations, and authenticates the
+number, branch and head when excluding the current PR.
+Before `create-pr`, `push` or `merge`, pass a new `--isolation-decision` to
+`plan` in the private root using that action, the current head, the same
+authorization reference and a fresh resource inspection after preparation.
+Preserve the returned `obs.isolationDecision` with the plan. Never reuse the
+preparation observation. No missing decision or incomplete PR inventory
+authorizes a write.
+
+The supported profile is Ubuntu noble amd64 with Node 24.21.0 and pnpm 10.4.1
+in `/opt/fluo-tools`, linked from `/usr/local/bin`, and the pinned bubblewrap
+0.9.0-1ubuntu0.3 binary. The handoff pins the runtime entry paths and bytes;
+changes block execution. No permission changes, Docker socket, host network
+or alternate execution profile. Supported Linux validation must set
+`FLUO_TEST_BWRAP` to that binary and retain the positive integration diagnostic
+from `lane-v4-cli.test.mjs`; an unset variable reports the integration as unrun.
+
+The result identifies a fresh repository under `.worktrees/isolated-fix-back-<n>`
+and private branch `issue-<n>-isolated`. It imports only history reachable from
+verified main. The private Git store, branch, checkout and command store share
+no writable directory with the source checkout; source hooks, templates,
+inherited Git configuration, alternates and local clone hard links are excluded.
+A second request or partially prepared directory is not a release; preserve it
+for inspection. Never replace a reservation. A changed source lane stops work.
+
+Start the lead in the returned root and resume its lane with `plan`.
+Use a new registered preflight, preserving required coverage and the original
+unresolved review concerns. Do not import the original contract or Result.
+Prepare dependencies offline with private copies, build and typegen before
+assignment. Use `isolatedCommand` from `isolated-fix-back.mjs` for local
+preparation and independent validation, passing the root, issue, pinned sandbox
+from `.omo/isolated-fix-back.json` and exact argv. Never expose a writable host
+store. Missing tools or dependencies block.
+
+Run ordinary `implement` preparation and `recovery --action open`, then bind
+both live identities before work. Native edits must use absolute paths inside
+the private issue checkout. Managed payloads use private network (loopback only),
+PID, mount, IPC and UTS namespaces, empty inherited environment, disposable HOME
+and temp space. Read-only mounts expose system binaries, libraries, shared tool
+data and `/opt/fluo-tools`. Only private Git data and the new issue checkout are
+writable host mounts. The original repository, control `.omo`, other worktrees,
+credentials, host sockets and host temp directories are absent.
+Run the producer outside a short-lived evaluation cell; a transport timeout
+is never command completion. Use `managed-seal`, ordinary admission, recovery
+return and record as usual. The recorded head must match before review.
+Repeat exact checks, selected reviews and canonical CI. No merge or cleanup
+approval is transferred. A private checkout or sandbox probe grants no stage.
+
 ### Implementation contract recovery
 
 This prospective path uses the existing authenticated lead/owner filesystem

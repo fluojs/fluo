@@ -5,6 +5,7 @@
 //   init            --root . --lane-id <id> --issue <n> [--issue <n> ...] [--preflight-overlap]
 //   add-issue       --root . --lane <path> --issue <n> --reason <reason>
 //   plan            --root . --lane <path> --issue <n>
+//   isolate-fix-back --root . --lane <path> --issue <n> --assignment-file <wrapper> --bwrap <path> --isolation-decision <path>
 //   plan-all        --root . --lane <path> [--with-retro]
 //   watch           --root . --lane <path> [--interval 60] [--once] [--stall-after 15]
 //   record          --root . --lane <path> --issue <n> --phase <p> --result-json <json>
@@ -68,7 +69,8 @@ import { coordinateGeneratedIntegration, coordinatePreflightOverlap, externalOve
 import { observeKnownBaseline, validateKnownBaseline } from "./known-baseline.mjs";
 import { assertAgentIdentity, dispatchFor, DispatchPreparationError, readRegisteredAgents, validateDispatchTarget, validateUnavailableTarget } from "./dispatch-targets.mjs";
 import { initialLanePath } from "./execution-lane-path.mjs";
-import { assertRecoveryLead, managedStep, recoveryLeadSource, recoveryStep, verifyReviewerDelivery, waitResumeRelease, WorkflowPreparationError } from "./workflow-preparation.mjs";
+import { assertRecoveryLead, managedStep, observeInterruptedFixBack, recoveryLeadSource, recoveryStep, verifyReviewerDelivery, waitResumeRelease, WorkflowPreparationError } from "./workflow-preparation.mjs";
+import { isolatedLane, observeIsolationDecision, prepareIsolatedFixBack } from "./isolated-fix-back.mjs";
 import { managedRoots } from "./managed-execution.mjs";
 import { addedIssueRepository, githubApiArgs, githubObjectUrlMatches, matchesRootRepository,
 	newLaneIssue, nextAdditionSequence, observeIssueAddition, observeLaneRepositories, parseMembershipArgs } from "./lane-membership.mjs";
@@ -1317,6 +1319,13 @@ const main = async () => {
 				specs.map(({ n, deps }) => [String(n), newLaneIssue(n, deps, mergeApproved)]),
 			),
 		};
+		const isolated = isolatedLane(root, laneId);
+		if (isolated) {
+			if (fromLaneV2 || mergeApproved || all.length !== 1 || all[0] !== isolated.issue) {
+				throw new WorkflowPreparationError("isolated fix-back: expected one unprivileged issue");
+			}
+			lane.issues[isolated.issue].branch = isolated.branch;
+		}
 		saveLane(path, lane, true);
 		process.stdout.write(`${path}\n`);
 		return;
@@ -1329,10 +1338,22 @@ const main = async () => {
 			throw new TypeError("Membership changes require a lane file inside the root repository");
 		}
 	}
-	const release = (membership || preparationBlocker || ["record", "set-fact", "approve-merge", "clear-blocker", "recovery"].includes(command))
+	const release = (membership || preparationBlocker || ["record", "set-fact", "approve-merge", "clear-blocker", "recovery", "isolate-fix-back"].includes(command))
 		? await lockLane(lanePath) : null;
 	try {
 	const lane = loadLane(lanePath);
+	let privateLane;
+	try {
+		privateLane = isolatedLane(root, lane.lane_id);
+		if (privateLane && (Object.keys(lane.issues).length !== 1 || !lane.issues[privateLane.issue]
+			|| lanePath !== resolve(root, executionLaneDirectory, `${lane.lane_id}.json`)
+			|| lane.issues[privateLane.issue].branch !== privateLane.branch
+			|| ["add-issue", "isolate-fix-back"].includes(command))) {
+			throw new TypeError("isolated fix-back: private lane identity changed");
+		}
+	} catch (error) {
+		throw new WorkflowPreparationError(error.message);
+	}
 	if (command === "add-issue") {
 		const { issue } = membership;
 		if (Object.hasOwn(lane.issues, issue)) {
@@ -1364,9 +1385,22 @@ const main = async () => {
 			const n = Number(key);
 			const obs = observeIssue(root, fresh, n, { repositories });
 			const recovery = fresh.issues[key].facts?.["implementation-recovery"]?.value;
-			const decision = recovery && recovery.stage !== "recorded"
+			const missingAdmission = privateLane && obs.hasNewCommits &&
+				(recovery?.stage !== "recorded" || recovery.isolatedHead !== obs.headSha);
+			let decision = recovery && recovery.stage !== "recorded"
 				? { action: "blocked", reason: "implementation-recovery-pending", stage: recovery.stage }
+				: missingAdmission ? { action: "blocked", reason: "isolated-head-not-admitted" }
 				: decideNext(fresh.issues[key], obs);
+			if (privateLane && ["create-pr", "push", "merge"].includes(decision.action)) {
+				try {
+					assertRecoveryLead(root);
+					obs.isolationDecision = observeIsolationDecision(root, privateLane.source, decision.action,
+						obs.headSha, arg(args, "--isolation-decision", null),
+						obs.pr ? { number: obs.pr.number, branch: obs.branch, headSha: obs.pr.headSha } : null);
+				} catch (error) {
+					decision = { action: "blocked", reason: "input-preparation", fix_back_eligible: false, error: error.message };
+				}
+			}
 			return {
 				issue: n,
 				decision,
@@ -1625,6 +1659,45 @@ const main = async () => {
 	const recoveryPending = recovery && recovery.stage !== "recorded";
 	const recoveryError = (message) => Object.assign(new TypeError(message),
 		{ name: "WorkflowPreparationError", kind: "input-preparation", fix_back_eligible: false });
+	if (command === "isolate-fix-back") {
+		try {
+			const wrapper = JSON.parse(readFileSync(arg(args, "--assignment-file")));
+			const input = wrapper.input;
+			const repository = /^https:\/\/github\.com\/([a-z0-9-]+\/[a-z0-9_.-]+)\/issues\/[1-9]\d*$/iu
+				.exec(input.issue_url)?.[1];
+			const base = run(root, "git", ["rev-parse", "--verify", "refs/remotes/origin/main^{commit}"]);
+			if (process.platform !== "linux" || !base || !repository || !matchesRootRepository(root, repository)
+				|| input.issue_url !== `https://github.com/${repository}/issues/${issue}`
+				|| lane.base_branch !== "main" || input.base_branch !== lane.base_branch || input.lane_id !== lane.lane_id
+				|| lanePath !== resolve(root, executionLaneDirectory, `${lane.lane_id}.json`)
+				|| fileURLToPath(import.meta.url) !== resolve(root, ".agents/skills/execute-lane/scripts/lane-v4-cli.mjs")
+				|| run(root, "git", ["branch", "--show-current"]) !== "main"
+				|| run(root, "git", ["rev-parse", "HEAD"]) !== base || run(root, "git", ["status", "--porcelain"]) !== ""
+				|| entry.addition || entry.depends_on.length || Object.keys(lane.issues).length !== 1) {
+				throw recoveryError("requires adopted clean main and a standalone original issue");
+			}
+			const custody = observeInterruptedFixBack(root, wrapper, entry);
+			const obs = observeIssue(root, lane, issue);
+			if (obs.observationFailures.length || obs.issueState !== "OPEN" || obs.pr || obs.headSha !== input.starting_head_sha
+				|| !obs.preflightPolicy || obs.baseSha !== wrapper.contract.base_sha
+				|| decideNext({ ...entry, blocker: null }, obs).reason !== "review-block"
+				|| !isDeepStrictEqual(obs.review.blockers, input.blockers)
+				|| run(root, "git", ["ls-remote", "--heads", "origin", "refs/heads/main", `refs/heads/${entry.branch}`, `refs/heads/issue-${issue}-isolated`])
+					!== `${base}\trefs/heads/main`) {
+				throw recoveryError("requires unchanged review blockers, an unpublished branch and an open issue");
+			}
+			const path = realpathSync(arg(args, "--bwrap"));
+			const source = { ...custody, assignment_path: realpathSync(arg(args, "--assignment-file")),
+				lane: lanePath, lane_sha256: sha256(readFileSync(lanePath)),
+				issue, repository, branch: lane.base_branch, base };
+			source.decision = observeIsolationDecision(root, source, command, obs.headSha, arg(args, "--isolation-decision", null));
+			const prepared = prepareIsolatedFixBack(root, source, { path, sha256: sha256(readFileSync(path)) });
+			process.stdout.write(`${JSON.stringify(prepared)}\n`);
+		} catch (error) {
+			throw recoveryError(error.message);
+		}
+		return;
+	}
 	const managedCommand = ["managed-marker", "managed-bind", "managed-run", "managed-seal"].includes(command);
 	const recoveryObservation = (binding, accepted, captureReturn = false, sourceState = recovery) => {
 		if (managedCommand) managedRoots(root, binding);
@@ -1656,6 +1729,7 @@ const main = async () => {
 	};
 	if (managedCommand) {
 		try {
+			if (privateLane && !recoveryPending) throw recoveryError("isolated work requires prospective recovery");
 			const wrapper = JSON.parse(readFileSync(arg(args, "--assignment-file"), "utf8"));
 			const accepted = entry.facts?.preflight?.value;
 			if (!accepted || entry.blocker || !isDeepStrictEqual(accepted, wrapper.contract)) {
@@ -1741,6 +1815,10 @@ const main = async () => {
 		entry.blocker.reason === "prior-head-red-unavailable";
 	const observeReviewAdmission = () => {
 		if (recoveryPending) throw recoveryError("recovery: review requires recorded implementation admission");
+		if (privateLane && (recovery?.stage !== "recorded" ||
+			recovery.isolatedHead !== run(root, "git", ["rev-parse", entry.branch]))) {
+			throw recoveryError("isolated fix-back: review requires independent admission");
+		}
 		const retired = entry.facts?.["retired-review-sequence"];
 		if (reviewParked || lane.preflight_overlap !== 1 || (!retired && !args.includes("--review-sequence"))) {
 			return { obs: observeIssue(root, lane, issue), admits: !reviewParked };
@@ -1831,12 +1909,16 @@ const main = async () => {
 		const phase = arg(args, "--phase");
 		const result = JSON.parse(arg(args, "--result-json"));
 		let recordedRecovery;
+		if (privateLane && ["implement", "fix-back"].includes(phase) && result?.ok === true && !recoveryPending) {
+			throw recoveryError("isolated fix-back: no new recovery admission");
+		}
 		if (recoveryPending && result?.ok === true && phase !== "preflight") {
 			if (phase !== recovery.binding.mode) throw recoveryError("recovery: stage success before implementation admission");
 			const accepted = entry.facts.preflight.value;
 			recoveryObservation(recovery.binding, accepted);
 			recordedRecovery = recoveryStep(root, accepted, recovery, "record", result.implementation_result).state;
 			recoveryObservation(recordedRecovery.binding, accepted);
+			if (privateLane) recordedRecovery.isolatedHead = result.implementation_result.head_sha;
 		}
 		const { obs: observed, admits } = phase === "review"
 			? observeReviewAdmission() : { obs: observeIssue(root, lane, issue), admits: true };
@@ -2142,6 +2224,9 @@ const main = async () => {
 		return;
 	}
 	if (command === "clear-blocker") {
+		if (entry.blocker?.phase === "fix-back" && existsSync(resolve(root, ".worktrees", `isolated-fix-back-${issue}`))) {
+			throw recoveryError("isolated fix-back: retain original blocker while reserved");
+		}
 		if (recoveryPending) throw recoveryError("recovery: cannot clear pending implementation evidence");
 		const phase = arg(args, "--phase");
 		if (!entry.blocker || entry.blocker.phase !== phase) {
