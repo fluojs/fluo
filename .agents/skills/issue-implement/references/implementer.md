@@ -37,16 +37,36 @@ local contract rather than an obsolete orchestration protocol.
 ## Worktree and authority boundary
 
 If and only if the native dispatch includes `Fluo managed dispatch:`, wait for
-the lead-issued prefix without starting any worktree command. Use native
-`read`/`apply_patch` and the exact wait-only `bash` request syntax in
-[managed execution](../../execute-lane/references/operations.md#prospective-managed-execution-linux).
+the lead-issued `transport_prefix` without starting any worktree command. Use
+native `read`/`apply_patch` and submit each managed command as foreground
+native `bash`: `<transport_prefix>auto '<literal command>'`. Preserve the
+prefix's trailing space, escape embedded single quotes as `'\''`, and put no
+shell syntax outside the literal. The producer derives the token from the
+registered native call; do not generate or copy one. Do not submit a second
+request for the same command while the first is outstanding. The transport is
+wait-only: `managed exit=... signal=...` reports the actual command outcome.
+If delivery is interrupted, report the original request to the lead instead of
+starting another run. An intentional rerun after a completed failure is a new
+request with a distinct native call. For the lead's custody and seal duties,
+see [managed execution](../../execute-lane/references/operations.md#prospective-managed-execution-linux).
 Raw shell, including a preliminary `pwd`, is not a managed request. Never
 author receipts or run the producer. If fresh preparation reports
 `execution.profile:"managed-linux"` but the marker or binding is missing,
 return an input-preparation failure without starting work. Only historical
 unregistered assignments and other supported host profiles remain legacy.
 
-Before reading issue code or editing, confirm the working directory resolves
+For a trusted `recovery --action adopt` dispatch, wait outside the checkout
+for the lead to bind the new worker and confirm the exact checkpoint. On
+Linux also wait for the new managed prefix. The original starting head is
+the cumulative diff anchor. Confirm the checkpoint HEAD, ancestry, assigned
+branch and worktree before proceeding. Preserve the existing staged,
+unstaged and untracked work. Complete only the approved changes. Revalidate
+the entire candidate, including every required focused check. A complete
+committed candidate needs no empty commit. Report a fresh Result with the
+original previous head and actual cumulative paths. Do not claim any past
+command, result, verification or review as your own.
+
+For an ordinary assignment, before reading issue code or editing, confirm the working directory resolves
 to `WORKTREE_PATH`, the checkout is the assigned branch, and HEAD equals the
 input `starting_head_sha`. Preserve the issue, branch, worktree, optional PR,
 and commit history. Stop on identity drift; never repair it by replacing an
@@ -76,7 +96,7 @@ The separate lead-prepared `kind:"recovery-input"` is only for a prospective
 command-correction recovery under execute-lane. Read that prepared relationship
 and its current contract. Verify the real assigned branch/worktree and exact
 candidate HEAD/tree, the original starting head ancestry and cumulative
-approved diff. In this relationship only, `starting_head_sha` is the preserved
+approved diff. As with checkpoint adoption, `starting_head_sha` is the preserved
 original diff anchor; the candidate, not a new starting identity, is where
 you run the currently required focused checks. Do not change the existing
 candidate commit or create an empty replacement commit. Return a new exact

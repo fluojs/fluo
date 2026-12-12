@@ -21,7 +21,7 @@ No DAG, supervisor graph, journal identity, or session rollover is required.
 Run commands from the repository root using the full script path:
 
 ```text
-node .agents/skills/execute-lane/scripts/lane-v4-cli.mjs init --from-lane-v2 .omo/ledgers/<lane-id>.json
+node .agents/skills/execute-lane/scripts/lane-v4-cli.mjs init --from-lane-v2 .omo/ledgers/<lane-id>.json --bounded-recovery
 node .agents/skills/execute-lane/scripts/lane-v4-cli.mjs plan --root . --lane <lane.json> --issue <n>
 ```
 
@@ -30,6 +30,12 @@ for v2 intake and retry validation. Before recording state read that section's
 exclusive SQLite write-lock and atomic publication rules. Existing lanes are
 never reset: pass their state path to `--lane` instead of initializing again.
 V2 source bytes remain provenance; import does not expand authority.
+Use the bounded execution option for new plans that accept it. For an
+explicitly chosen historical policy omit it. Never initialize over existing
+state. On a new session, start with `resume --root . --lane <lane.json>`.
+Follow [continuation](references/continuation.md) for preserved work, reservation
+of retries, pausing, scope reassessment and cross-domain prerequisite insertion.
+Use [inventory](references/lane-status.md) to identify the actual clone first.
 
 After explicit approval for one already-open issue, use `add-issue --root .
 --lane <existing-v4.json> --issue <n> --reason "<why>"`. Follow
@@ -232,7 +238,11 @@ observation or watcher timeout never proves PASS or failure.
 
 ## Decision loop and recovery
 
-1. Run `plan` (or `plan-all`) using fresh observations.
+1. Run `plan` (or `plan-all`) using fresh observations. A paused issue cannot
+   start new work. Continue observing and preserving already running results.
+   For a decision with `retry`, reserve it before dispatch per
+   [retry budget](references/retry-budget.md); wait on `wait-retry` or
+   `wait-recovery` without monopolizing the lane.
 2. Execute exactly the returned action. Independent ready issues may run in
    parallel worktrees; selected review axes dispatch as one background batch.
 3. Validate and record outcomes through the CLI. A child `ok: true` is
@@ -297,6 +307,8 @@ original `pnpm test:node` before reviewer dispatch and includes it in the
 existing `required_checks`/`evidence` inventory. Missing or stale receipts
 require input preparation; unresolved current-head failures require diagnosis
 and applicable fix-back, not a replacement review PASS.
+Use `verification-order` and the [host verification runner](references/verification-run.md)
+for this check. Attach a monitor to the recorded run, not the test process.
 Full local CI is not an automatic publication prerequisite for any approved
 change, including CI/configuration, manifests and lockfiles. It remains
 available for explicitly requested reproduction or diagnosis. Report omitted

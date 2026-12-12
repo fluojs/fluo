@@ -4,7 +4,10 @@ import assert from 'node:assert/strict';
 import {
 	ATTEMPT_CEILING,
 	applyChildResult,
+	beginRetryRecovery,
+	clearRetryBudget,
 	decideNext,
+	finishInterruptedRecovery,
 	isValidLocalCiWaiver,
 	localCheckBinding,
 	summarizeTransitions,
@@ -523,6 +526,78 @@ test('retry policy: explicit contract error with ok true -> blocker before succe
 	assert.equal(next.retry_telemetry.implement.elapsed_ms, 3);
 	assert.deepEqual(applyChildResult(lane, 'implement', result),
 		{ ...lane, attempts: { implement: 0 }, retry_telemetry: {} });
+});
+
+test('bounded recovery decision: backoff and active retry -> sibling stays actionable and watch does not settle', () => {
+	const initial = makeLane();
+	const obs = makeObs({ hasNewCommits: false });
+	const result = { ok: false, error: { code: 'ECONNRESET' } };
+	const failed = applyChildResult(initial, 'implement', result, { retryBudget: 1, now: 0 });
+	const before = decideNext(failed, obs, { now: 4_999 });
+	const ready = decideNext(failed, obs, { now: 5_000 });
+	const started = beginRetryRecovery(failed, 'implement', { now: 5_000, operationId: 'attempt-1' });
+	const active = decideNext(started, obs, { now: 5_001 });
+	const sibling = decideNext(makeLane({ issue: 3097 }), makeObs({}), { now: 5_001 });
+
+	assert.deepEqual(before, { action: 'wait-retry', phase: 'implement', failure_class: 'transient', retry_at: 5_000 });
+	assert.equal(ready.action, 'implement');
+	assert.equal(ready.retry.retry_at, 5_000);
+	assert.deepEqual(active, { action: 'wait-recovery', phase: 'implement', operation_id: 'attempt-1', deadline_at: 1_205_000 });
+	assert.equal(sibling.action, 'preflight');
+	assert.equal(summarizeTransitions(null, [
+		{ issue: 3096, decision: active },
+		{ issue: 3097, decision: sibling },
+	]).settled, false);
+	assert.deepEqual(trackStalls({}, [{ issue: 3096, decision: before }], 1).stalled, []);
+	assert.deepEqual(initial.attempts, {});
+});
+
+test('bounded recovery decision: remote observation or changed stage -> cannot bypass existing gates', () => {
+	const result = { ok: false, error: { code: 'ETIMEDOUT' } };
+	const failed = applyChildResult(makeLane(), 'merge', result, { retryBudget: 1, now: 0 });
+	const pr = { number: 9, state: 'OPEN', headSha: 'a'.repeat(40), mergeable: 'MERGEABLE', ciStatus: 'passing' };
+
+	assert.equal(decideNext(failed, makeObs({ pr }), { now: 0 }).action, 'request-merge-approval');
+	assert.equal(decideNext(failed, makeObs({ pr: { ...pr, ciStatus: 'failing' } }), { now: 0 }).action, 'fix-back');
+	assert.equal(decideNext(failed, makeObs({ observationFailures: [{ source: 'pr' }] }), { now: 0 }).action, 'observation-failed');
+	assert.equal(decideNext(failed, makeObs({ issueState: 'CLOSED' }), { now: 0 }).action, 'done');
+});
+
+test('bounded recovery: repeated stable failure -> persists parked issue until explicit clear', () => {
+	const failure = (i) => ({ ok: false, error: {
+		code: 'command-failed', message: 'check failed', task_id: `task-${i}`, head_sha: String(i).repeat(40),
+	} });
+	let next = applyChildResult(makeLane(), 'implement', failure(1), { retryBudget: 1, now: 0 });
+	for (const i of [2, 3]) {
+		const now = next.retry_recovery.pending.implement.retry_at;
+		const operationId = `attempt-${i}`;
+		next = beginRetryRecovery(next, 'implement', { now, operationId });
+		next = applyChildResult(next, 'implement', failure(i), { retryBudget: 1, now, operationId });
+	}
+
+	const parked = JSON.parse(JSON.stringify(next));
+	const cleared = clearRetryBudget({ ...parked, blocker: null }, 'implement', parked.blocker);
+	const obs = makeObs({ hasNewCommits: false });
+
+	assert.deepEqual(decideNext(parked, obs), {
+		action: 'blocked', reason: 'attempts-exhausted', blocker: { type: 'attempts-exhausted', phase: 'implement' },
+	});
+	assert.equal(parked.retry_recovery.pending.implement.same_failure_repeats, 3);
+	assert.equal(decideNext(cleared, obs).action, 'implement');
+	assert.equal(cleared.retry_recovery.pending.implement, undefined);
+});
+
+test('bounded recovery: explicit interruption at deadline -> park budget and reset only by explicit clear', () => {
+	const failed = applyChildResult(makeLane(), 'fix-back', { ok: false }, { retryBudget: 1, now: 0 });
+	const started = beginRetryRecovery(failed, 'fix-back', { now: 15_000, operationId: 'retry-1' });
+	const parked = finishInterruptedRecovery(started, 'fix-back', { now: 1_215_000, operationId: 'retry-1' });
+
+	const cleared = clearRetryBudget({ ...parked, blocker: null }, 'fix-back', parked.blocker);
+
+	assert.equal(parked.blocker.type, 'retry-time-exhausted');
+	assert.equal(parked.retry_recovery.used_ms, 1_200_000);
+	assert.equal(cleared.retry_recovery.used_ms, 0);
+	assert.equal(cleared.retry_recovery.pending['fix-back'], undefined);
 });
 
 test('decision: failed required observations -> typed failure before every write action', () => {

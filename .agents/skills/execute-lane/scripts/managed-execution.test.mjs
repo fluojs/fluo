@@ -45,6 +45,31 @@ if (import.meta.main) test('native coverage rejects injections, duplicate reques
     /unmatched bash transport/u);
 });
 
+if (import.meta.main) test('automatic native requests: unique foreground calls retain exact payload and stable distinct tokens', () => {
+  const b = { node: process.execPath, state_root: '/state root', key: '0'.repeat(64), id: '2'.repeat(32) };
+  const path = fileURLToPath(new URL('./managed-execution.mjs', import.meta.url));
+  const prefix = `'${b.node}' '${path}' wait '/state root' ${b.key} ${b.id} `;
+  const payload = `printf '%s\\n' "한국어 $HOME"\nfalse`;
+  const command = `${prefix}auto '${payload.replaceAll("'", "'\\''")}'`;
+  const call = (id, args = { command }) => ({ message: { role: 'assistant',
+    content: [{ type: 'toolCall', id, name: 'bash', arguments: args }] } });
+  const result = id => ({ message: { role: 'toolResult', toolCallId: id, toolName: 'bash', isError: false } });
+
+  const initial = managedCalls([call('one')], b, false);
+  const sequence = managedCalls([call('one'), result('one'), call('two'), result('two')], b, true);
+
+  assert.match(initial[0].token, /^[0-9a-f]{32}$/u);
+  assert.equal(sequence[0].token, initial[0].token);
+  assert.notEqual(sequence[1].token, initial[0].token);
+  assert.deepEqual(sequence.map(c => c.command), [payload, payload]);
+  assert.throws(() => managedCalls([call('one'), call('two')], b, false), /ambiguous automatic request/u);
+  for (const args of [{ command: `${command}; pwd` }, { command: `${prefix}auto ''` },
+    { command: `${prefix}auto 'nul\0byte'` }, { command, run_in_background: true },
+    { command: command.replace('auto', 'a'.repeat(33)) }]) {
+    assert.throws(() => managedCalls([call('bad', args)], b, false), /unmatched bash transport/u);
+  }
+});
+
 if (import.meta.main) test('supervisor distinguishes root exit and closed stdio from detached descendant settlement',
   { skip: process.platform !== 'linux', timeout: 15000 }, async t => {
     const dir = mkdtempSync(join(tmpdir(), 'managed-'));
