@@ -125,6 +125,19 @@ function recoveryArtifact(root, recovery, ref, name) {
   return JSON.parse(bytes);
 }
 
+function sameTerminalTask(saved, current) {
+  if (!record(saved) || !record(current)) return false;
+  if (isDeepStrictEqual(saved, current)) return true;
+  // RPC detachment retires a host claim after the native return was captured.
+  const { host_pid, host_claim, ...retained } = saved;
+  const updated = Date.parse(current.updated_at);
+  return saved.residency_state === 'resident' && positive(host_pid) && host_claim?.pid === host_pid
+    && saved.status === 'completed' && saved.updated_at === saved.terminal_at
+    && Number.isFinite(updated) && updated >= Date.parse(saved.terminal_at)
+    && current.updated_at === new Date(updated).toISOString()
+    && isDeepStrictEqual(current, { ...retained, residency_state: 'rpc_detached', updated_at: current.updated_at });
+}
+
 // A terminal task is not proof of descendant settlement. The separate fresh
 // settlement, ownership and approval checks still apply before reservation.
 function terminalRecovery(root, lane, entry, repository, checkout, selection) {
@@ -169,8 +182,9 @@ function terminalRecovery(root, lane, entry, repository, checkout, selection) {
     const returned = recoveryArtifact(root, recovery, recovery.returned, 'return.json');
     check(stat && terminal.run_start_epoch === identity.epoch && identity.id !== preflight.task_id
       && returned.result === null && isDeepStrictEqual(returned.observed?.identity, identity)
-      && isDeepStrictEqual(returned.observed.task, terminal) && recovery.observationFailures?.length === 1,
+      && sameTerminalTask(returned.observed.task, terminal) && recovery.observationFailures?.length === 1,
     'missing exact terminal return');
+    terminal = returned.observed.task;
     const diagnostic = recoveryArtifact(root, recovery, recovery.observationFailures[0], 'observation-failure-1.json');
     check(diagnostic.kind === 'input-preparation' && diagnostic.fix_back_eligible === false
       && diagnostic.status === 'blocked' && diagnostic.error?.endsWith('managed execution: unmatched bash transport'),
@@ -186,7 +200,7 @@ function terminalRecovery(root, lane, entry, repository, checkout, selection) {
       && report.result?.present === false && report.result.valid === false && isDeepStrictEqual(report.processes, [])
       && isDeepStrictEqual(report.reasons, ['missing-result', 'unchanged-head', 'dirty-worktree']),
     'not an unchanged incomplete recovery');
-    check(!stat || isDeepStrictEqual(terminal, returned.observed.task), 'terminal task changed');
+    check(!stat || sameTerminalTask(returned.observed.task, terminal), 'terminal task changed');
     terminal = returned.observed.task;
   } else {
     check(!recovery.returned && !recovery.incomplete && terminal?.run_start_epoch > identity.epoch,
