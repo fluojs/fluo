@@ -371,3 +371,21 @@ test('guardIndependentAttempt: selected working tree dirty or archived proof mod
 
   assert.throws(guard, /archived source evidence changed/);
 });
+
+test('guardIndependentAttempt: a pending return cannot use the ordinary archived blocker path', t => {
+  const f = fixture(t);
+  const options = f.options();
+  const entry = f.select();
+  preflight(entry);
+  const { head } = accept(f, entry);
+  const archive = entry.independent_attempts.history[0];
+  archive.entry.facts['implementation-recovery'] = { value: { stage: 'return-pending' } };
+  // Model an archive previously created by the ordinary blocker path, with a matching source digest.
+  const digest = createHash('sha256').update(JSON.stringify(archive.entry)).digest('hex');
+  archive.approval.source.entry_sha256 = digest;
+  archive.settlement.source.entry_sha256 = digest;
+  options.approval.source.entry_sha256 = digest;
+  assert.throws(() => guardIndependentAttempt(f.root, f.lane, issue, {
+    now: now + 1, approval: { ...options.approval, checked_at: stamp(now + 1) }, head, observation: f.observation,
+  }), /pending return with a phase blocker/);
+});

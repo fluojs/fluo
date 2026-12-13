@@ -27,6 +27,26 @@ checkpoint, native records, referenced recovery artifacts and pinned
 producer intact through publication. Never adopt their edits or Result as
 the new implementation. All ordinary gates below still apply.
 
+### Failed auto call on the first independent branch
+
+A pending return with a phase blocker cannot use either archive path;
+reservation and publication both stop for reconciliation.
+A clean first independent attempt with `return-pending` and no blocker may supply an
+archive source only for an authenticated terminal null return with one
+unmatched foreground Bash error, otherwise paired reads, and an empty
+command inventory at the original detached producer. Keep the original
+native session, producer, task and diagnostic intact. The original seal
+and admission remain failures. Do **not** replay the command, relabel it
+as a structured rejection or infer that an unmanaged command had no effect.
+
+Before reserving another branch, independently inspect the complete
+transcript, actual command and its effects (including external resources).
+Unknown or nonempty effects block this path. In addition to ordinary fresh
+settlement, bind `settlement.reviewed_session_sha256` to the exact
+`source.recovery.session_sha256`, `unmanaged_effects: "none"` and
+`command_review_ref` to the preserved assessment. Obtain new source-specific
+authorization. These checks do not release or repair an old binding.
+
 ## Lead integration
 
 Use `lane-v4-cli.mjs` with the original `--root`, `--lane` and `--issue`.

@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { lstatSync, readFileSync, readlinkSync, realpathSync, readdirSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { managedMarker } from './managed-execution.mjs';
+import { failedAutoArchive, managedMarker } from './managed-execution.mjs';
 import { matchesCheckpoint } from './lane-checkpoint.mjs';
 import { RECOVERY_BUDGET_MS } from './retry-budget.mjs';
 
@@ -127,19 +127,27 @@ function recoveryArtifact(root, recovery, ref, name) {
 
 // A terminal task is not proof of descendant settlement. The separate fresh
 // settlement, ownership and approval checks still apply before reservation.
-function terminalRecovery(root, lane, entry, repository, checkout) {
+function terminalRecovery(root, lane, entry, repository, checkout, selection) {
   const recovery = entry.facts?.['implementation-recovery']?.value;
   const input = recovery?.binding;
   const contract = entry.facts?.preflight?.value;
-  check(entry.blocker === null && entry.branch === `issue-${entry.issue}` && !entry.checkpoint_error
+  const pending = recovery?.stage === 'return-pending';
+  const preflight = entry.facts?.preflight?.independent_attempt;
+  const eligible = pending
+    ? selection?.number === 1 && selection.branch === entry.branch && selection.base === checkout.head
+      && preflight?.attempt_id === selection.id && preflight.contract_sha256 === contract?.sha256
+      && taskId(preflight.task_id) && !entry.facts['independent-admission']
+      && !recovery.history && !recovery.adoption && !recovery.incomplete
+    : entry.branch === `issue-${entry.issue}` && ['bound', 'incomplete'].includes(recovery?.stage);
+  check(entry.blocker === null && eligible && !entry.checkpoint_error
     && !entry.reassessment && !entry.retry_recovery?.active && identifier(recovery?.id)
-    && ['bound', 'incomplete'].includes(recovery.stage) && input?.mode === 'implement'
+    && input?.mode === 'implement'
     && input.issue_number === entry.issue && input.lane_id === lane.lane_id && input.branch === entry.branch
     && input.base_branch === 'main' && input.worktree === `.worktrees/${entry.branch}`
     && input.issue_url === `https://github.com/${repository}/issues/${entry.issue}` && input.existing_pr === null
     && digest(contract?.sha256) && input.preflight_sha256 === contract.sha256
-    && entry.checkpoint?.contract === contract.sha256 && entry.checkpoint.dirty === true
-    && checkout.dirty === true && checkout.head === input.starting_head_sha
+    && entry.checkpoint?.contract === contract.sha256 && entry.checkpoint.dirty === !pending
+    && checkout.dirty === !pending && checkout.head === input.starting_head_sha
     && entry.checkpoint.head === checkout.head && matchesCheckpoint(root, lane, entry),
   'missing or changed recovery checkpoint');
   const original = recoveryArtifact(root, recovery, recovery.original, 'original.json');
@@ -156,7 +164,19 @@ function terminalRecovery(root, lane, entry, repository, checkout) {
   const stat = lstatSync(file, { throwIfNoEntry: false });
   check(!stat || (stat.isFile() && realpathSync(file) === file), 'redirected terminal task');
   let terminal = stat && JSON.parse(readFileSync(file, 'utf8'));
-  if (recovery.stage === 'incomplete') {
+  let archive;
+  if (pending) {
+    const returned = recoveryArtifact(root, recovery, recovery.returned, 'return.json');
+    check(stat && terminal.run_start_epoch === identity.epoch && identity.id !== preflight.task_id
+      && returned.result === null && isDeepStrictEqual(returned.observed?.identity, identity)
+      && isDeepStrictEqual(returned.observed.task, terminal) && recovery.observationFailures?.length === 1,
+    'missing exact terminal return');
+    const diagnostic = recoveryArtifact(root, recovery, recovery.observationFailures[0], 'observation-failure-1.json');
+    check(diagnostic.kind === 'input-preparation' && diagnostic.fix_back_eligible === false
+      && diagnostic.status === 'blocked' && diagnostic.error?.endsWith('managed execution: unmatched bash transport'),
+    'unrelated observation failure');
+    archive = failedAutoArchive(root, input, identity, terminal);
+  } else if (recovery.stage === 'incomplete') {
     const returned = recoveryArtifact(root, recovery, recovery.returned, 'return.json');
     const report = recoveryArtifact(root, recovery, recovery.incomplete, 'incomplete.json');
     check(returned.result === null && isDeepStrictEqual(returned.observed?.identity, identity)
@@ -180,7 +200,15 @@ function terminalRecovery(root, lane, entry, repository, checkout) {
     && terminal.notification?.run_epoch === terminal.run_start_epoch && text(terminal.terminal_at)
     && ['completed', 'error', 'interrupted', 'cancelled'].includes(terminal.status),
   'unverified terminal task');
-  return { recovery_id: recovery.id, task_id: identity.id, terminal_sha256: hashRecord(terminal) };
+  return { recovery_id: recovery.id, task_id: identity.id, terminal_sha256: hashRecord(terminal), ...archive };
+}
+
+function checkCommandReview(source, settlement) {
+  if (source.recovery?.session_sha256) {
+    check(settlement.reviewed_session_sha256 === source.recovery.session_sha256
+      && settlement.unmanaged_effects === 'none' && text(settlement.command_review_ref),
+    'unmanaged shell effects require independent review');
+  }
 }
 
 function verifyHistory(root, lane, entry) {
@@ -203,6 +231,7 @@ function verifyHistory(root, lane, entry) {
       && settlement.state === 'settled' && approval.approved === true
       && approval.external_delegation === false && approval.resource_conflict === false,
     'archived source evidence changed');
+    checkCommandReview(source, settlement);
     check(isDeepStrictEqual(captureCheckout(root, expected), checkout), `preserved checkout changed: ${expected}`);
     if (offset) ids.add(selection.id);
     branches.add(expected);
@@ -211,8 +240,10 @@ function verifyHistory(root, lane, entry) {
 
 function sourceBinding(root, lane, entry, repository, checkout, selection) {
   check(sha(checkout?.head) && digest(checkout?.sha256), 'invalid preserved checkout evidence');
+  check(entry.facts?.['implementation-recovery']?.value?.stage !== 'return-pending' || entry.blocker === null,
+    'pending return with a phase blocker requires reconciliation');
   const { independent_attempts: _, ...previous } = entry;
-  const recovery = record(entry.blocker) && text(entry.blocker.type) ? null : terminalRecovery(root, lane, entry, repository, checkout);
+  const recovery = record(entry.blocker) && text(entry.blocker.type) ? null : terminalRecovery(root, lane, entry, repository, checkout, selection);
   return { lane_id: lane.lane_id, issue: entry.issue, repository, branch: entry.branch, ...(recovery ? { recovery } : {}),
     attempt_id: selection?.id ?? null, head: checkout.head, entry_sha256: hashRecord(previous),
     checkout_sha256: hashRecord(checkout) };
@@ -223,7 +254,7 @@ function inspectSource(root, lane, issue, repository) {
   const entry = lane?.issues?.[issue];
   check(positive(issue) && text(lane?.lane_id) && lane.base_branch === 'main'
     && entry?.issue === issue && ((record(entry.blocker) && text(entry.blocker.type)) ||
-      (entry.blocker === null && ['bound', 'incomplete'].includes(entry.facts?.['implementation-recovery']?.value?.stage)))
+      (entry.blocker === null && ['bound', 'incomplete', 'return-pending'].includes(entry.facts?.['implementation-recovery']?.value?.stage)))
     && !entry.retry_recovery?.active
     && (!entry.addition || entry.addition.issue?.repository?.toLowerCase() === repository.toLowerCase()),
   'source is not a blocked, settled-candidate lane member on main');
@@ -301,6 +332,7 @@ export function beginIndependentAttempt(root, lane, issue, { repository, observa
   'exhausted or invalid recovery budget; operator reconciliation required');
   check(isDeepStrictEqual(settlement?.source, source) && settlement.state === 'settled'
     && text(settlement.evidence_ref), 'missing authenticated source settlement');
+  checkCommandReview(source, settlement);
   checkFresh(settlement.checked_at, now);
   checkApproval(approval, source, now);
   const { independent_attempts: previous, ...previousEntry } = entry;

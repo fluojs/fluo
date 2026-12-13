@@ -269,6 +269,48 @@ export function historicalProducer(root, input, native) {
     binding_sha256: hash(readFileSync(join(dir, 'binding'))) };
 }
 
+// Archive only. An unmatched shell call may have side effects; an empty
+// producer store cannot establish settlement or a structured rejection.
+export function failedAutoArchive(root, input, native, task) {
+  const proof = historicalProducer(root, input, native);
+  const dir = storage(root, input);
+  check(isDeepStrictEqual(readdirSync(dir).sort(), ['binding', 'supervisor']),
+    'unexpected producer activity');
+  check(task.status === 'completed' && task.host_session?.session_path === native.sessionPath
+    && !verifyManagedReturn({ native }, task), 'missing terminal native response');
+  const events = eventsAt(native);
+  const calls = new Map();
+  let failed;
+  for (const { message } of events) {
+    if (message?.role === 'assistant') {
+      for (const item of message.content) {
+        if (item.type !== 'toolCall') continue;
+        check(!failed && typeof item.id === 'string' && item.id && !calls.has(item.id)
+          && ['read', 'bash'].includes(item.name), 'unexpected native activity');
+        if (item.name === 'bash') {
+          check(item.arguments?.run_in_background === false && typeof item.arguments.command === 'string',
+            'not a foreground shell call');
+          failed = item.id;
+        }
+        calls.set(item.id, item.name);
+      }
+    } else if (message?.role === 'toolResult') {
+      check(calls.get(message.toolCallId) === message.toolName && calls.delete(message.toolCallId)
+        && message.isError === (message.toolCallId === failed), 'unmatched native result');
+    }
+  }
+  check(failed && !calls.size && proof.session_sha256 === hash(readFileSync(native.sessionPath)),
+    'missing or changing failed native call');
+  const b = read(join(dir, 'binding'));
+  try {
+    nativeCalls(events, b, true, join(proof.producer.root, relative(codeRoot, modulePath)));
+  } catch (error) {
+    if (error.message === 'managed execution: unmatched bash transport') return proof;
+    throw error;
+  }
+  throw new TypeError('managed execution: expected an unmatched transport');
+}
+
 function verifyHistoricalSource(b, repo) {
   const old = b.producer;
   check(old.common === repo && common(old.root) === repo && old.root !== b.worktree &&
