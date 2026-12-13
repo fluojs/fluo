@@ -300,6 +300,7 @@ interface CollectedDtoEntry {
 }
 
 interface BuildSchemaContext {
+  componentSchemas: Record<string, OpenApiSchemaObject>;
   dtoEntries: WeakMap<Constructor, CollectedDtoEntry[]>;
   dtoSchemaNames: WeakMap<Constructor, Map<string, string>>;
   usedSchemaNames: Set<string>;
@@ -432,9 +433,25 @@ function composeNestedTargetsSchema(
     return createSchemaRef(targets[0].name);
   }
 
-  return {
-    allOf: targets.map((target) => createSchemaRef(target.name)),
-  };
+  const properties: Record<string, OpenApiSchemaObject> = {};
+  const allOf = targets.map((target) => {
+    const entries = collectDtoEntries(target.dto, context);
+    for (const entry of entries) {
+      properties[entry.name] = {};
+    }
+
+    // Only the composition owns the closure over the union of declared fields.
+    // Separate named variants preserve standalone closure and recursive refs.
+    return ensureComponentSchemaFromEntries(
+      getDtoSchemaName(target.dto, context, 'NestedTarget'),
+      entries,
+      context.componentSchemas,
+      context,
+      'nested-target',
+    );
+  });
+
+  return { additionalProperties: false, allOf, properties };
 }
 
 function inferNestedSchema(
@@ -845,22 +862,22 @@ function ensureComponentSchemaFromEntries(
   entries: readonly CollectedDtoEntry[],
   componentSchemas: Record<string, OpenApiSchemaObject>,
   context: BuildSchemaContext,
-  requestBody = false,
+  projection: 'model' | 'request-body' | 'nested-target' = 'model',
 ): OpenApiSchemaObject {
   if (componentSchemas[schemaName]) {
     return createSchemaRef(schemaName);
   }
 
   componentSchemas[schemaName] = {
-    additionalProperties: false,
+    additionalProperties: projection === 'nested-target',
     properties: {},
     type: 'object',
   };
 
-  const { properties, required } = buildComponentSchemaShape(entries, componentSchemas, context, requestBody);
+  const { properties, required } = buildComponentSchemaShape(entries, componentSchemas, context, projection === 'request-body');
 
   componentSchemas[schemaName] = {
-    additionalProperties: false,
+    additionalProperties: projection === 'nested-target',
     properties,
     ...(required.length > 0 && { required }),
     type: 'object',
@@ -1065,7 +1082,7 @@ function createRequestBody(
     && entries.every((entry) => entry.binding?.metadata.key === undefined || entry.binding.metadata.key === entry.name)
     ? getDtoSchemaName(dto, context)
     : getDtoSchemaName(dto, context, 'RequestBody');
-  ensureComponentSchemaFromEntries(schemaName, entries, componentSchemas, context, true);
+  ensureComponentSchemaFromEntries(schemaName, entries, componentSchemas, context, 'request-body');
 
   return {
     content: {
@@ -1407,6 +1424,7 @@ export class OpenApiDocumentBuilder {
   const componentSchemas: Record<string, OpenApiSchemaObject> = {};
   const defaultErrorResponsesPolicy = options.defaultErrorResponsesPolicy ?? 'inject';
   const context: BuildSchemaContext = {
+    componentSchemas,
     dtoEntries: new WeakMap(),
     dtoSchemaNames: new WeakMap(),
     usedSchemaNames: new Set(defaultErrorResponsesPolicy === 'inject' ? ['ErrorResponse'] : []),

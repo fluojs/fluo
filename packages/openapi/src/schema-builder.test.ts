@@ -20,9 +20,67 @@ import { IntersectionType } from '@fluojs/validation/mapped-types';
 import { describe, expect, it } from 'vitest';
 
 import { ApiBearerAuth, ApiBody, ApiExcludeEndpoint, ApiOperation, ApiResponse, ApiSecurity, ApiTag } from './decorators.js';
-import { OpenApiDocumentBuilder } from './schema-builder.js';
+import { type OpenApiDocument, OpenApiDocumentBuilder, type OpenApiSchemaObject } from './schema-builder.js';
 
 const buildOpenApiDocument = OpenApiDocumentBuilder.build.bind(OpenApiDocumentBuilder);
+
+// Evaluate the JSON Schema keywords used by the composition fixtures, including
+// object closure at each allOf branch rather than merging branch properties.
+function acceptsSchema(document: OpenApiDocument, schema: OpenApiSchemaObject, value: unknown): boolean {
+  for (const keyword of Object.keys(schema)) {
+    if (!['$ref', 'type', 'allOf', 'properties', 'required', 'additionalProperties', 'items', 'minLength', 'minimum', 'maximum'].includes(keyword)) {
+      throw new Error(`Unsupported fixture schema keyword: ${keyword}`);
+    }
+  }
+  if (schema.$ref) {
+    const target = document.components?.schemas?.[schema.$ref.slice('#/components/schemas/'.length)];
+    if (!target) {
+      throw new Error(`Unresolved schema reference: ${schema.$ref}`);
+    }
+    if (!acceptsSchema(document, target, value)) {
+      return false;
+    }
+  }
+  if (schema.allOf?.some(branch => !acceptsSchema(document, branch, value))) {
+    return false;
+  }
+  if (schema.type === 'object' && (typeof value !== 'object' || value === null || Array.isArray(value))) {
+    return false;
+  }
+  if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+    const properties = schema.properties ?? {};
+    if (schema.required?.some(name => !Object.hasOwn(value, name))) {
+      return false;
+    }
+    for (const [name, item] of Object.entries(value)) {
+      if (Object.hasOwn(properties, name)) {
+        if (!acceptsSchema(document, properties[name], item)) {
+          return false;
+        }
+      } else if (schema.additionalProperties === false) {
+        return false;
+      }
+    }
+  }
+  if (schema.type === 'array') {
+    if (!Array.isArray(value) || value.some(item => !acceptsSchema(document, schema.items ?? {}, item))) {
+      return false;
+    }
+  } else if (schema.type === 'string') {
+    if (typeof value !== 'string' || (schema.minLength !== undefined && value.length < schema.minLength)) {
+      return false;
+    }
+  } else if (schema.type === 'number' || schema.type === 'integer') {
+    if (typeof value !== 'number' || (schema.type === 'integer' && !Number.isInteger(value))
+      || (schema.minimum !== undefined && value < schema.minimum)
+      || (schema.maximum !== undefined && value > schema.maximum)) {
+      return false;
+    }
+  } else if (schema.type !== undefined && schema.type !== 'object') {
+    throw new Error(`Unsupported fixture schema type: ${String(schema.type)}`);
+  }
+  return true;
+}
 
 describe('buildOpenApiDocument', () => {
   it('generates required path parameters from route templates without DTO bindings', () => {
@@ -1356,12 +1414,14 @@ describe('buildOpenApiDocument', () => {
     class NamedChildDto {
       @FromBody('name')
       @IsString()
+      @MinLength(3)
       name = '';
     }
 
     class RankedChildDto {
       @FromBody('rank')
       @IsNumber()
+      @Min(1)
       rank = 0;
     }
 
@@ -1409,6 +1469,19 @@ describe('buildOpenApiDocument', () => {
 
     @Controller('/nested-composition')
     class NestedCompositionController {
+      @RequestDto(NamedChildDto)
+      @ApiResponse({ status: 200, type: NamedChildDto })
+      @Post('/named')
+      named() {
+        return { name: 'fluo' };
+      }
+
+      @RequestDto(RankedChildDto)
+      @Post('/ranked')
+      ranked() {
+        return { rank: 1 };
+      }
+
       @RequestDto(CombinedParentDto)
       @Post('/intersection')
       intersection() {
@@ -1444,15 +1517,18 @@ describe('buildOpenApiDocument', () => {
     const document = buildOpenApiDocument({
       defaultErrorResponsesPolicy: 'omit',
       descriptors,
+      extraModels: [RankedChildDto],
       title: 'Nested Composition API',
       version: '1.0.0',
     });
 
     const expectedAllOfChild = {
+      additionalProperties: false,
       allOf: [
-        { $ref: '#/components/schemas/NamedChildDto' },
-        { $ref: '#/components/schemas/RankedChildDto' },
+        { $ref: '#/components/schemas/NamedChildDtoNestedTarget' },
+        { $ref: '#/components/schemas/RankedChildDtoNestedTarget' },
       ],
+      properties: { name: {}, rank: {} },
     };
 
     // IntersectionType collision must compose allOf and keep both schemas
@@ -1514,5 +1590,176 @@ describe('buildOpenApiDocument', () => {
     // Both component schemas must exist
     expect(document.components?.schemas?.NamedChildDto).toBeDefined();
     expect(document.components?.schemas?.RankedChildDto).toBeDefined();
+
+    for (const path of ['/intersection', '/reordered']) {
+      const schema = document.paths[`/nested-composition${path}`]?.post?.requestBody?.content['application/json'].schema;
+      expect(schema).toBeDefined();
+      if (!schema) {
+        throw new Error('Expected inferred request body');
+      }
+      expect(acceptsSchema(document, schema, { child: { name: 'fluo', rank: 1 } })).toBe(true);
+      for (const child of [
+        { name: 1, rank: 1 },
+        { name: 'ab', rank: 1 },
+        { name: 'fluo', rank: 'one' },
+        { name: 'fluo', rank: 0 },
+        { name: 1, rank: 'one' },
+        { name: 'fluo' },
+        { rank: 1 },
+        { name: 'fluo', rank: 1, extra: true },
+      ]) {
+        expect(acceptsSchema(document, schema, { child }), JSON.stringify(child)).toBe(false);
+      }
+    }
+
+    const eachSchema = document.paths['/nested-composition/multi-each']?.post?.requestBody?.content['application/json'].schema;
+    if (!eachSchema) {
+      throw new Error('Expected collection request body');
+    }
+    expect(acceptsSchema(document, eachSchema, { items: [{ name: 'fluo', rank: 1 }] })).toBe(true);
+    for (const item of [{ name: 1, rank: 1 }, { name: 'fluo', rank: 0 }, { name: 'fluo', rank: 1, extra: true }]) {
+      expect(acceptsSchema(document, eachSchema, { items: [item] })).toBe(false);
+    }
+    for (const [name, valid, extra] of [
+      ['NamedChildDto', { name: 'fluo' }, { name: 'fluo', rank: 1 }],
+      ['RankedChildDto', { rank: 1 }, { name: 'fluo', rank: 1 }],
+    ] as const) {
+      const standalone = document.components?.schemas?.[name];
+      if (!standalone) {
+        throw new Error(`Expected standalone schema: ${name}`);
+      }
+      expect(standalone.additionalProperties).toBe(false);
+      expect(acceptsSchema(document, standalone, valid)).toBe(true);
+      expect(acceptsSchema(document, standalone, extra)).toBe(false);
+    }
+    expect(document.paths['/nested-composition/named']?.post?.responses['200'].content?.['application/json'].schema)
+      .toEqual({ $ref: '#/components/schemas/NamedChildDto' });
+  });
+
+  it('preserves both constraints and requiredness for overlapping nested target properties', () => {
+    class LowerBoundDto {
+      @IsNumber()
+      @Min(1)
+      score = 1;
+    }
+
+    class UpperBoundDto {
+      @IsNumber()
+      @Max(5)
+      score = 5;
+    }
+
+    class ScoredRequest {
+      @FromBody()
+      @ValidateNested(() => LowerBoundDto)
+      @ValidateNested(() => UpperBoundDto)
+      child = {};
+    }
+
+    @Controller('/scores')
+    class ScoresController {
+      @Post('/')
+      @RequestDto(ScoredRequest)
+      create() {}
+    }
+
+    const document = buildOpenApiDocument({
+      defaultErrorResponsesPolicy: 'omit',
+      sources: [{ controllerToken: ScoresController }],
+      title: 'Scores API',
+      version: '1.0.0',
+    });
+
+    const schema = document.paths['/scores']?.post?.requestBody?.content['application/json'].schema;
+    if (!schema) {
+      throw new Error('Expected scored request body');
+    }
+    expect(acceptsSchema(document, schema, { child: { score: 3 } })).toBe(true);
+    for (const child of [{ score: 0 }, { score: 6 }, { score: 'three' }, {}, { score: 3, extra: true }]) {
+      expect(acceptsSchema(document, schema, { child })).toBe(false);
+    }
+  });
+
+  it.each([false, true])('keeps recursive nested composition isolated with reversed extra-model registration: %s', (reverse) => {
+    class NamedChildDto {
+      @IsString()
+      name = '';
+
+      @IsOptional()
+      @ValidateNested(() => NamedChildDto)
+      @ValidateNested(() => RankedChildDto)
+      next?: unknown;
+    }
+
+    class RankedChildDto {
+      @IsNumber()
+      @Min(1)
+      rank = 1;
+    }
+
+    // This real DTO name also competes with the generated composition variant.
+    const SameNameDto = class NamedChildDtoNestedTarget {
+      @IsString()
+      own = '';
+    };
+
+    class RecursiveRequest {
+      @FromBody('nested_child')
+      @ValidateNested(() => NamedChildDto)
+      @ValidateNested(() => RankedChildDto)
+      child = {};
+
+      @FromBody()
+      @ValidateNested(() => NamedChildDto)
+      standalone = {};
+    }
+
+    @Controller('/recursive')
+    class RecursiveController {
+      @Post('/')
+      @RequestDto(RecursiveRequest)
+      @ApiResponse({ status: 200, type: RecursiveRequest })
+      create() {}
+    }
+
+    const models = [NamedChildDto, RankedChildDto, SameNameDto];
+    const document = buildOpenApiDocument({
+      defaultErrorResponsesPolicy: 'omit',
+      extraModels: reverse ? [...models].reverse() : models,
+      sources: [{ controllerToken: RecursiveController }],
+      title: 'Recursive API',
+      version: '1.0.0',
+    });
+
+    const request = document.paths['/recursive']?.post?.requestBody?.content['application/json'].schema;
+    const response = document.paths['/recursive']?.post?.responses['200'].content?.['application/json'].schema;
+    if (!request || !response) {
+      throw new Error('Expected request and response schemas');
+    }
+    const child = { name: 'fluo', rank: 1, next: { name: 'leaf', rank: 2 } };
+    expect(acceptsSchema(document, request, { nested_child: child, standalone: { name: 'fluo' } })).toBe(true);
+    expect(acceptsSchema(document, response, { child, standalone: { name: 'fluo' } })).toBe(true);
+    expect(acceptsSchema(document, request, { child, standalone: { name: 'fluo' } })).toBe(false);
+    expect(acceptsSchema(document, response, { nested_child: child, standalone: { name: 'fluo' } })).toBe(false);
+    for (const next of [{ name: 'leaf' }, { name: 1, rank: 2 }, { name: 'leaf', rank: 0 }, { name: 'leaf', rank: 2, extra: true }]) {
+      expect(acceptsSchema(document, request, { nested_child: { ...child, next }, standalone: { name: 'fluo' } })).toBe(false);
+    }
+    expect(acceptsSchema(document, request, { nested_child: child, standalone: { name: 'fluo', rank: 1 } })).toBe(false);
+
+    // Serializing the real document must terminate and every emitted ref must resolve.
+    const serialized: unknown = JSON.parse(JSON.stringify(document));
+    function checkReferences(value: unknown): void {
+      if (typeof value !== 'object' || value === null) {
+        return;
+      }
+      for (const [key, item] of Object.entries(value)) {
+        if (key === '$ref' && typeof item === 'string') {
+          expect(document.components?.schemas?.[item.slice('#/components/schemas/'.length)], item).toBeDefined();
+        } else {
+          checkReferences(item);
+        }
+      }
+    }
+    checkReferences(serialized);
   });
 });
