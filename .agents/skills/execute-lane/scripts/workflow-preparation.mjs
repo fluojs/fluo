@@ -18,8 +18,12 @@ import { reportPath, reporterHash, reporterPath, validateVitestProof, vitestBody
 import { biomeRunner, captureBiomeDiagnostic } from './fix-back-biome.mjs';
 import { authenticateMigrationFixBack } from './fix-back-migration-receipt.mjs';
 import { native, nativePages } from './review-native-delivery.mjs';
-import { bindManaged, launchManaged, managedBinding, managedMarker, managedRoots, reconcileManaged,
-  superviseRecovery, verifyManagedReturn } from './managed-execution.mjs';
+import { verifyAdoption } from './lane-checkpoint.mjs';
+import { structuredTransport } from './managed-request.mjs';
+import { historicalProducer, launchStructured, observeStructuredRetirement, StructuredRequestRejected } from './managed-execution.mjs';
+import { selectFocusedCompanions } from './focused-companions.mjs';
+import { bindManaged, interruptedFixBack, launchManaged, managedBinding, managedMarker, managedRoots, reconcileManaged,
+  pendingManagedDispatch, requireManagedDispatch, superviseRecovery, verifyManagedReturn } from './managed-execution.mjs';
 
 export class WorkflowPreparationError extends TypeError {
   constructor(reason) {
@@ -294,7 +298,7 @@ function stagedRecoverySnapshot(worktree) {
     patch: patch.toString('utf8'), patch_sha256: sha256(patch), patch_bytes: patch.length };
 }
 
-function prepareImplement(input, stagedRecovery) {
+function prepareImplement(input, stagedRecovery, adoption) {
   exact(input, ['version', 'stage', 'root', 'accepted_contract_path', 'contract', 'input'], 'implement preparation');
   requireInput(input.version === 1 && input.stage === 'implement'
     && typeof input.root === 'string' && isAbsolute(input.root)
@@ -313,14 +317,15 @@ function prepareImplement(input, stagedRecovery) {
   requireInput(realpathSync(resolve(root, text(root, 'rev-parse', '--git-common-dir')))
     === realpathSync(resolve(worktree, text(worktree, 'rev-parse', '--git-common-dir'))),
   'implement preparation: wrong repository checkout');
-  assertIssueImplementIdentity(assignment, {
+  const candidate = adoption && verifyAdoption(root, assignment, accepted, adoption);
+  assertIssueImplementIdentity(candidate ? { ...assignment, starting_head_sha: candidate.head } : assignment, {
     branch: assignment.branch, worktree: relative(root, worktree),
     checked_out_branch: text(worktree, 'branch', '--show-current'),
     head_sha: text(worktree, 'rev-parse', 'HEAD'), pr: assignment.existing_pr,
   });
   if (stagedRecovery) requireInput(isDeepStrictEqual(stagedRecoverySnapshot(worktree), stagedRecovery),
     'recovery: staged implementation changed before preparation');
-  else requireInput(text(worktree, 'status', '--porcelain=v1') === '', 'implement preparation: dirty checkout');
+  else if (!candidate) requireInput(text(worktree, 'status', '--porcelain=v1') === '', 'implement preparation: dirty checkout');
   const prerequisites = { status: Object.hasOwn(accepted, 'validation_requirements') ? 'checked' : 'undeclared',
     local: [], ci_only: [] };
   const missing = [];
@@ -359,13 +364,61 @@ function prepareImplement(input, stagedRecovery) {
     prerequisites.local.push({ validation: requirement.validation, command: requirement.command, tools, artifacts });
   }
   requireInput(missing.length === 0, `implement preparation: missing prerequisites ${JSON.stringify(missing)}`);
+  const target = dispatchFor(assignment.mode);
+  const agents = readRegisteredAgents(root);
+  validateDispatchTarget(target, agents);
+  const route = agents[target.subagent_type];
+  const models = route.models?.map(item => item.model).filter(name => typeof name === 'string' && name.trim());
+  requireInput(models?.length && ['read', 'bash', 'apply_patch'].every(tool => route.tools?.[tool] === true),
+    'implement preparation: missing implementer models or tools');
+  if (process.env.FLUO_AVAILABLE_MODELS !== undefined) {
+    const available = JSON.parse(process.env.FLUO_AVAILABLE_MODELS);
+    requireInput(Array.isArray(available) && models.some(model => available.includes(model)),
+      'implement preparation: no available implementer model');
+  }
+  if (prerequisites.local.some(check => check.tools.some(tool => tool.name === 'docker'))) {
+    const result = spawnSync('docker', ['info', '--format', '{{.ServerVersion}}'], {
+      cwd: worktree, encoding: 'utf8', timeout: 5_000,
+      env: { ...process.env, PATH: [...prerequisites.local.flatMap(check => check.tools
+        .filter(tool => tool.name === 'docker').map(tool => dirname(tool.path))), process.env.PATH].join(delimiter) },
+    });
+    requireInput(result.status === 0 && result.stdout?.trim(), 'implement preparation: Docker server unavailable');
+  }
   return { status: 'prepared', kind: 'implement-input',
-    dispatch: registeredDispatch(root, dispatchFor(assignment.mode)), input: assignment, contract: accepted, prerequisites };
+    dispatch: target, input: assignment, contract: accepted, prerequisites };
+}
+
+export function verificationOrder(contract, paths) {
+  validatePreflight(contract);
+  requireInput(Array.isArray(paths) && paths.every(pathSafe), 'invalid verification paths');
+  const focused = [];
+  const concurrent = [];
+  const remote = [];
+  for (const check of contract.validation_requirements ?? []) {
+    if (check.kind === 'ci-only') remote.push(check);
+    else if (/(?:^|\s)pnpm\s+test:node(?:\s|$)/u.test(check.command)) concurrent.push(check);
+    else focused.push(check);
+  }
+  return { focused, companions: selectFocusedCompanions(paths), concurrent, remote,
+    undeclared: !contract.validation_requirements ? contract.validation : [] };
+}
+
+/** Fresh dispatch commits to its observation profile before the native task starts. */
+export function prepareImplementDispatch(input) {
+  const prepared = prepareImplement(input);
+  try {
+    const execution = process.platform === 'linux'
+      ? { profile: 'managed-linux', marker: requireManagedDispatch(realpathSync(input.root), prepared.input) }
+      : { profile: 'legacy' };
+    return { ...prepared, execution };
+  } catch (error) {
+    throw new WorkflowPreparationError(error.message);
+  }
 }
 
 // Cwd roots are observed for this effective user; the system-wide parent table
 // also attributes their descendants, even after a descendant changes directory.
-function observeImplementProcesses(worktree) {
+function observeImplementProcesses(worktree, root) {
   requireInput(['darwin', 'linux'].includes(process.platform) && typeof process.geteuid === 'function',
     'process observation: unsupported platform');
   const run = (command, args, statuses = [0]) => {
@@ -399,12 +452,41 @@ function observeImplementProcesses(worktree) {
     }
   }
   if (process.platform === 'linux') {
+    const denied = [];
+    const helper = '/usr/local/libexec/fluo-cwd-check';
+    const enabled = process.env.FLUO_CWD_CHECK === '1' ||
+      (process.env.FLUO_CWD_CHECK === undefined && existsSync(resolve(root, '.omo/fluo-cwd-check.enabled')));
     for (const entry of owned) {
       try { directories.set(entry.pid, readlinkSync(`/proc/${entry.pid}/cwd`)); }
       catch (error) {
+        if (error.code === 'EACCES' && enabled && existsSync(helper)) {
+          denied.push(entry.pid);
+          continue;
+        }
         // Disappearing processes are checked against a second live table below.
         requireInput(error.code === 'ENOENT' || error.code === 'ESRCH',
           `process observation: cwd ${entry.pid}: ${error.message}`);
+      }
+    }
+    if (denied.length) {
+      for (let path = helper; path !== '/'; path = dirname(path)) {
+        const stat = lstatSync(path);
+        requireInput(stat.uid === 0 && !(stat.mode & 0o022) && (path === helper ? stat.isFile() : stat.isDirectory()),
+          'process observation: untrusted cwd helper');
+      }
+      const probe = spawnSync('/usr/bin/sudo', ['-n', '--', helper], {
+        encoding: 'utf8', input: JSON.stringify({ worktree, pids: denied }), timeout: 10_000,
+        env: { PATH: '/usr/bin:/bin' },
+      });
+      requireInput(probe.status === 0 && !probe.signal && !probe.error && !probe.stderr,
+        `process observation: cwd observer unavailable for ${denied.length} protected processes`);
+      const rows = JSON.parse(probe.stdout);
+      requireInput(Array.isArray(rows) && rows.length === denied.length && rows.every((row, index) =>
+        row?.pid === denied[index] && ['inside', 'outside', 'gone'].includes(row.state)),
+      'process observation: incomplete cwd helper observation');
+      for (const { pid, state } of rows) {
+        if (state === 'inside') directories.set(pid, worktree);
+        if (state === 'outside') directories.set(pid, null);
       }
     }
   }
@@ -417,7 +499,7 @@ function observeImplementProcesses(worktree) {
   const attributed = new Map();
   for (const entry of owned) {
     const cwd = directories.get(entry.pid);
-    if (cwd === undefined) continue;
+    if (cwd == null) continue;
     const inside = relative(worktree, cwd);
     if (inside === '' || (inside !== '..' && !inside.startsWith(`..${sep}`) && !isAbsolute(inside))) {
       attributed.set(entry.pid, { pid: entry.pid, ppid: entry.ppid, command: entry.command,
@@ -530,7 +612,9 @@ function observeImplementResult(input, resume, parseNativeResult = recoveryResul
     return { status: 'accepted', kind: 'implement-result', result: input.result };
   } catch (error) {
     if (error instanceof WorkflowPreparationError) throw error;
-    throw new WorkflowPreparationError(`implement result: observation/binding failed: ${error.message}`);
+    const failure = new WorkflowPreparationError(`implement result: observation/binding failed: ${error.message}`);
+    if (error instanceof StructuredRequestRejected) failure.code = 'transport-rejected-before-launch';
+    throw failure;
   }
 }
 
@@ -607,7 +691,7 @@ function recoveryNativeStore(agentDir, projectRoot) {
 }
 
 /** Read native custody from the owner runtime, not caller-selected task files. */
-function observeRecoveryTask(root, id, marker, previous, worker = false, live = false) {
+function observeRecoveryTask(root, id, marker, previous, worker = false, live = false, agent = 'fluo-issue-implementer') {
   requireInput(/^st_[a-f0-9]+$/u.test(id), 'recovery: invalid native task ID');
   const { agentDir, lead, leadSession } = recoveryHost(root, id, worker);
   // The standard OMO project store uses the real project path and its hash.
@@ -618,7 +702,7 @@ function observeRecoveryTask(root, id, marker, previous, worker = false, live = 
   requireInput(realpathSync(path) === path, 'recovery: native task path mismatch');
   const task = JSON.parse(readFileSync(path, 'utf8'));
   const parent = previous?.parent ?? (worker ? lead.spawnedBy.parentSessionId : lead.id);
-  requireInput(task.task_id === id && task.agent_type === 'fluo-issue-implementer'
+  requireInput(task.task_id === id && task.agent_type === agent
     && task.parent_session_id === parent && task.root_session_id === parent
     && task.background_mode === 'background'
     && typeof task.child_session_id === 'string'
@@ -651,11 +735,72 @@ function observeRecoveryTask(root, id, marker, previous, worker = false, live = 
   return { identity, task, header };
 }
 
+export function attemptPreflight(root, selected, footprint, taskId, binding, contract) {
+  const prepared = authenticatedFootprint(root, footprint);
+  requireInput(prepared.issue === selected.issue && prepared.base_sha === selected.base
+    && Object.hasOwn(prepared, 'caller_searches'), 'independent preflight: wrong issue or base');
+  const marker = `Fluo independent preflight: ${selected.id}:${contractDigest(prepared)}`;
+  const dispatch = registeredDispatch(root, dispatchFor('preflight'));
+  if (!taskId) return { marker, dispatch, footprint: prepared };
+  const { identity, task } = observeRecoveryTask(root, taskId, marker, binding, false, false, dispatch.subagent_type);
+  if (!binding) return { identity, marker };
+  requireInput(task.status === 'completed' && !verifyManagedReturn({ native: identity }, task),
+    'independent preflight: no completed native return');
+  const response = JSON.parse(task.final_response.trim().replace(/^```json\s*\n([\s\S]*?)\n```$/u, '$1'));
+  const finalized = finalizePreflight({ version: 1, stage: 'finalize-preflight', root, footprint,
+    contract_input: response.contract_input });
+  requireInput(isDeepStrictEqual(finalized.contract, contract), 'independent preflight: contract differs from native return');
+  return { attempt_id: selected.id, contract_sha256: contract.sha256, task_id: identity.id };
+}
+
+export function observeInterruptedFixBack(root, wrapper, entry) {
+  assertRecoveryLead(root);
+  const { input, contract } = wrapper;
+  assertIssueImplementInput(input);
+  validatePreflight(contract);
+  requireInput(wrapper.version === 1 && wrapper.stage === 'implement' && wrapper.root === root
+    && input.mode === 'fix-back' && input.existing_pr === null && input.branch === `issue-${entry.issue}`
+    && entry.branch === input.branch && input.issue_number === entry.issue
+    && input.fix_back_attempt === entry.attempts['fix-back']
+    && entry.blocker?.type === 'child-contract-error' && entry.blocker.phase === 'fix-back'
+    && entry.facts['implementation-recovery']?.value?.stage === 'recorded'
+    && isDeepStrictEqual(entry.facts.preflight.value, contract)
+    && isDeepStrictEqual(JSON.parse(readFileSync(wrapper.accepted_contract_path)), contract)
+    && contract.sha256 === input.preflight_sha256 && contract.issue === entry.issue,
+  'independent fix-back requires the original blocked assignment');
+  const worktree = resolve(root, input.worktree);
+  requireInput(realpathSync(worktree) === worktree && text(worktree, 'branch', '--show-current') === input.branch &&
+    text(worktree, 'rev-parse', 'HEAD') === input.starting_head_sha, 'changed original checkout');
+  const failed = JSON.parse(entry.retry_telemetry['fix-back'].failure);
+  const command = failed.incomplete_command;
+  requireInput(failed.status === 'blocked' && failed.kind === 'input-preparation' &&
+    failed.fix_back_eligible === false && failed.result === null && failed.commit_sha === null &&
+    ['lane_id', 'issue_number', 'branch', 'worktree', 'starting_head_sha', 'preflight_sha256']
+      .every(key => failed[key] === input[key]) && command?.producer_done_receipt === 'missing' &&
+    command.settlement === 'unconfirmed' && command.status === 'incomplete', 'unrecognized interrupted local validation');
+  const custody = interruptedFixBack(root, input, command.token);
+  const checks = contract.validation_requirements.filter(r => r.kind === 'local').map(r => ({
+    validation: r.validation, command: r.command, requests: custody.requests.filter(request => request.command === r.command),
+  }));
+  const missing = checks.flatMap(check => check.requests).filter(request => request.terminal === 'unknown');
+  requireInput(missing.length === 1 && missing[0].token === command.token && missing[0].command === command.command,
+    'expected one interrupted declared local request');
+  const { task } = observeRecoveryTask(root, custody.native.id, managedMarker(input), custody.native);
+  const raw = task.final_response;
+  const fences = typeof raw === 'string' ? [...raw.matchAll(/```json\s*\n([\s\S]*?)\n```/gu)] : [];
+  requireInput(task.status === 'completed' && !verifyManagedReturn(custody, task)
+    && fences.length <= 1 && recoveryResult(raw) === null &&
+    isDeepStrictEqual(JSON.parse(fences[0]?.[1] ?? raw), failed), 'terminal non-success return mismatch');
+  return { ...custody, checks, review_concerns: input.blockers,
+    task_sha256: contractDigest(task), assignment_sha256: contractDigest(wrapper),
+    status: 'unadmitted', settlement: 'unknown' };
+}
+
 function assignmentProcesses(root, input, worktree, result, resume, parseNativeResult = recoveryResult) {
   const binding = managedBinding(root, input, resume);
   if (!binding) {
     requireInput(!resume || !managedBinding(root, input), 'managed: missing resume enrollment');
-    return { processes: observeImplementProcesses(worktree), failed: false };
+    return { processes: observeImplementProcesses(worktree, root), failed: false };
   }
   const { task } = observeRecoveryTask(root, binding.native.id, managedMarker(input), binding.native);
   const failed = verifyManagedReturn(binding, task);
@@ -666,13 +811,31 @@ function assignmentProcesses(root, input, worktree, result, resume, parseNativeR
   return { processes, failed };
 }
 
-export function recoveryProducer(root, state) {
+const adoptionEpoch = state => state?.transportRestart ? `transport-restart:${sha256(state.id)}`
+  : state?.adoption && process.platform === 'linux' ? `adoption:${sha256(state.id)}` : undefined;
+
+export function recoveryProducer(root, state, captureReturn = false) {
   if (!state?.dispatch) return null;
   const store = recoveryStore(root, state.id);
-  const original = managedBinding(root, store.json(state.original).input, null);
+  const originalInput = store.json(state.original).input;
+  if (state.adoption || state.transportRestart) {
+    const current = managedBinding(root, originalInput, adoptionEpoch(state));
+    requireInput(!current || isDeepStrictEqual(current.native, store.json(state.dispatch).identity),
+      'adoption: producer dispatch mismatch');
+    return current;
+  }
+  if (captureReturn && pendingManagedDispatch(root, originalInput)) {
+    requireInput(!state.followupDispatch, 'managed: follow-up before original enrollment');
+    // Only the trusted state checkout can capture this unbound native
+    // return; ordinary admission still requires the reserved binding.
+    return null;
+  }
+  const original = managedBinding(root, originalInput, null);
   requireInput(!original || isDeepStrictEqual(original.native, store.json(state.dispatch).identity),
     'managed: original recovery dispatch mismatch');
-  if (!state.followupDispatch) return original;
+  // Prior custody may authorize capture of a terminal native return, but
+  // cannot authorize follow-up commands or admission without its own binding.
+  if (!state.followupDispatch || (captureReturn && original)) return original;
   const followup = store.json(state.followup);
   const resumed = followup.relationship === 'unchanged-head-resume';
   const current = managedBinding(root, followup.input, resumed ? state.followup.sha256 : undefined);
@@ -681,7 +844,29 @@ export function recoveryProducer(root, state) {
   return current ?? original;
 }
 
-export function managedStep(root, action, wrapper, value, recovery) {
+/** Authenticate the lead source during a scope transition, not command settlement. */
+export function recoveryLeadSource(root, state, captureReturn = false) {
+  if (!state?.scopeRecovery) return recoveryProducer(root, state, captureReturn);
+  const store = recoveryStore(root, state.id);
+  const original = store.json(state.original);
+  const proof = readScopeRecovery(root, store, state, original.contract, original);
+  const priorStore = recoveryStore(root, proof.previous.id);
+  const prior = managedBinding(root, priorStore.json(proof.previous.original).input, null);
+  requireInput(!prior || isDeepStrictEqual(prior.native, priorStore.json(proof.previous.dispatch).identity),
+    'managed: scope predecessor dispatch mismatch');
+  if (prior && pendingManagedDispatch(root, original.input)) return prior;
+  const current = recoveryProducer(root, state, captureReturn);
+  requireInput(!prior || current, 'managed: scope continuation requires enrollment');
+  return current;
+}
+
+function inheritedRecoveryExecution(root, state, input, resume = false) {
+  if (!recoveryProducer(root, state)) return {};
+  const marker = resume ? managedMarker(input) : requireManagedDispatch(root, input);
+  return { execution: { profile: 'managed-linux', marker } };
+}
+
+export function managedStep(root, action, wrapper, value, recovery, transport) {
   try {
     root = realpathSync(root);
     requireInput(root === wrapper.root, 'managed: wrong state checkout');
@@ -694,7 +879,7 @@ export function managedStep(root, action, wrapper, value, recovery) {
     if (action === 'managed-marker') return { marker: managedMarker(input) };
     const store = recovery && recoveryStore(root, recovery.id);
     const followup = recovery?.followup && store.json(recovery.followup);
-    const resume = followup?.relationship === 'unchanged-head-resume' ? recovery.followup.sha256 : undefined;
+    const resume = followup?.relationship === 'unchanged-head-resume' ? recovery.followup.sha256 : adoptionEpoch(recovery);
     if (action === 'managed-bind') {
       const observed = observeRecoveryTask(root, value, managedMarker(input), null);
       if (recovery?.followup) {
@@ -703,6 +888,9 @@ export function managedStep(root, action, wrapper, value, recovery) {
           isDeepStrictEqual(store.json(recovery.followupDispatch).identity, observed.identity) &&
           isDeepStrictEqual(followup.input, input) && isDeepStrictEqual(followup.original, recovery.original),
         'managed: stale follow-up dispatch');
+        const prior = managedBinding(root, original.input, null);
+        requireInput(!prior || isDeepStrictEqual(prior.native, store.json(recovery.dispatch).identity),
+          'managed: follow-up predecessor dispatch mismatch');
         if (resume) {
           const first = store.json(recovery.dispatch).identity;
           const returned = store.json(recovery.returned);
@@ -729,18 +917,25 @@ export function managedStep(root, action, wrapper, value, recovery) {
             isDeepStrictEqual(store.json(recovery.dispatch).identity, observed.identity), 'managed: stale recovery dispatch');
           if (recovery.scopeRecovery) {
             staged = readScopeRecovery(root, store, recovery, contract, store.json(recovery.original)).staged;
+            recoveryLeadSource(root, recovery);
           }
         }
-        prepareImplement(wrapper, staged);
+        prepareImplement(wrapper, staged, recovery?.adoption);
       }
-      return bindManaged(root, input, observed.identity, resume);
+      return bindManaged(root, input, observed.identity, resume, transport);
     }
     const b = managedBinding(root, input, resume);
     requireInput(b && ['managed-run', 'managed-seal'].includes(action), 'managed: missing binding or invalid action');
     if (recovery) requireInput(isDeepStrictEqual(b.native, store.json(recovery.followupDispatch ?? recovery.dispatch).identity),
       'managed: stale recovery execution');
     const { task } = observeRecoveryTask(root, b.native.id, managedMarker(input), b.native, false, action === 'managed-run');
-    if (action === 'managed-run') return launchManaged(root, b, value);
+    if (action === 'managed-run') {
+      if (b.transport === structuredTransport) {
+        requireInput(typeof value?.callId === 'string' && value.callId.length > 0, 'managed: expected a native call ID');
+        return launchStructured(root, b, value.callId);
+      }
+      return launchManaged(root, b, value);
+    }
     const failed = verifyManagedReturn(b, task);
     const processes = reconcileManaged(root, b, true);
     requireInput(!failed || !processes.length, 'managed: failed execution has unsettled commands');
@@ -1107,12 +1302,41 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
   try {
     root = realpathSync(root);
     validatePreflight(accepted);
-    if (action === 'open' || action === 'restart-unbound') {
+    if (action === 'open' || action === 'restart-unbound' || action === 'adopt') {
+      const adoption = action === 'adopt' ? argument.checkpoint : undefined;
+      let provenance;
+      if (action === 'adopt') {
+        requireInput(digest(adoption), 'adoption: missing checkpoint');
+        if (argument.historical) {
+          requireInput(process.platform === 'linux' && state?.dispatch && !state.followup && state.stage === 'return-pending'
+            && !text(resolve(root, argument.wrapper.input.worktree), 'status', '--porcelain'), 'adoption: expected clean historical candidate');
+          const prior = recoveryStore(root, state.id);
+          const native = prior.json(state.dispatch).identity;
+          provenance = { native, ...historicalProducer(root, state.binding, native) };
+          requireInput(provenance.producer.root !== realpathSync(fileURLToPath(new URL('../../../../', import.meta.url))),
+            'adoption: independent producer required');
+        }
+        argument = argument.wrapper;
+        if (state && state.stage !== 'recorded') {
+          requireInput(['incomplete', 'return-pending', 'followup-incomplete', 'followup-return-pending'].includes(state.stage),
+            'adoption: capture the terminal return first');
+          const prior = recoveryStore(root, state.id);
+          const previous = prior.json(state.followupDispatch ?? state.dispatch);
+          const ref = state.followupDispatch ? state.followup : state.original;
+          const marker = `Fluo recovery dispatch: ${state.id}:${ref.sha256}:${JSON.stringify(prior.json(ref))}`;
+          const terminal = observeTask(root, previous.identity.id, marker, previous.identity);
+          requireInput(isDeepStrictEqual(terminal.identity, previous.identity)
+            && isDeepStrictEqual(prior.json(state.followupReturn ?? state.returned).observed.identity, previous.identity)
+            && isDeepStrictEqual(state.binding, argument.input), 'adoption: previous assignment changed');
+        }
+      }
       const restarting = action === 'restart-unbound';
-      requireInput((restarting ? state?.stage === 'open' : !state || state.stage === 'recorded')
+      requireInput((restarting ? state?.stage === 'open' : adoption || !state || state.stage === 'recorded')
         && isDeepStrictEqual(argument.contract, accepted)
         && realpathSync(argument.root) === root, 'recovery: already registered or unaccepted assignment');
-      const prepared = prepareImplement(argument);
+      const prepared = prepareImplement(argument, undefined, adoption);
+      if (adoption) requireInput(!observeImplementProcesses(resolve(root, prepared.input.worktree), root).length,
+        'adoption: worktree still in use');
       let retired;
       if (restarting) {
         const prior = recoveryStore(root, state.id);
@@ -1142,13 +1366,25 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
       const store = recoveryStore(root, id);
       const original = store.put('original.json', { input: prepared.input, contract: accepted });
       const { history = [], ...previous } = state ?? {};
+      const execution = (adoption ? process.platform === 'linux' : pendingManagedDispatch(root, prepared.input))
+        ? { execution: { profile: 'managed-linux', marker: managedMarker(prepared.input) } } : {};
       return { state: { id, original, binding: prepared.input, stage: 'open',
+        ...(adoption ? { adoption } : {}),
+        ...(provenance ? { provenance } : {}),
         ...(state ? { history: [...history, { ...previous, ...retired }] } : {}) },
-        output: { ...prepared, marker: `Fluo recovery dispatch: ${id}:${original.sha256}:${JSON.stringify(store.json(original))}` } };
+        output: { ...prepared, ...execution, ...(adoption ? { adoption, revalidate: accepted.validation } : {}),
+          marker: `Fluo recovery dispatch: ${id}:${original.sha256}:${JSON.stringify(store.json(original))}` } };
     }
     requireInput(state && typeof state.id === 'string', 'recovery: no prospective run');
     const store = recoveryStore(root, state.id);
     const original = store.json(state.original);
+    if (state.provenance) {
+      const { native, ...expected } = state.provenance;
+      requireInput(isDeepStrictEqual(historicalProducer(root, original.input, native), expected),
+        'adoption: historical producer changed');
+    }
+    if (state.adoption) requireInput(['bind', 'return', 'record', 'verify'].includes(action),
+      'adoption: use a fresh checkpoint for another handoff');
     validatePreflight(original.contract);
     assertIssueImplementInput(original.input);
     requireInput(isDeepStrictEqual(state.binding, original.input), 'recovery: original assignment changed');
@@ -1158,6 +1394,32 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
     const scopeProof = state.scopeRecovery ? readScopeRecovery(root, store, state, accepted, original) : null;
     const dispatchRef = state.followup ?? state.original;
     const marker = `Fluo recovery dispatch: ${state.id}:${dispatchRef.sha256}:${JSON.stringify(store.json(dispatchRef))}`;
+    if (action === 'restart-rejected') {
+      requireInput(state.stage === 'return-pending' && !state.followup && !state.adoption && !state.correction
+        && store.json(state.observationFailures.at(-1)).code === 'transport-rejected-before-launch',
+      'recovery: expected a rejected pre-launch submission');
+      const dispatch = store.json(state.dispatch).identity;
+      const terminal = observeTask(root, dispatch.id, marker, dispatch);
+      const prior = store.json(state.returned);
+      const producer = recoveryProducer(root, state);
+      requireInput(producer && isDeepStrictEqual(dispatch, terminal.identity)
+        && isDeepStrictEqual(prior.observed.identity, dispatch) && prior.result === null
+        && terminal.task.final_response === prior.observed.task.final_response
+        && recoveryResult(terminal.task.final_response) === null, 'recovery: terminal return changed');
+      verifyManagedReturn(producer, terminal.task);
+      const proof = observeStructuredRetirement(root, producer);
+      const prepared = prepareImplement({ version: 1, stage: 'implement', root, contract: accepted,
+        accepted_contract_path: store.path('original-contract.json'), input: original.input });
+      const id = randomBytes(16).toString('hex');
+      recoveryDirectory(root, id, true);
+      const fresh = recoveryStore(root, id);
+      const reference = fresh.put('original.json', original);
+      const { history = [], ...previous } = state;
+      return { state: { id, original: reference, binding: prepared.input, stage: 'open',
+        transportRestart: fresh.put('retirement.json', proof), history: [...history, previous] },
+        output: { ...prepared, execution: { profile: 'managed-linux', transport: structuredTransport, marker: managedMarker(prepared.input) },
+          marker: `Fluo recovery dispatch: ${id}:${reference.sha256}:${JSON.stringify(original)}` } };
+    }
     if (action === 'reconcile-scope') {
       requireInput(state.stage === 'incomplete' && !state.followup && !state.correction
         && !state.formatRecovery && original.input.mode === 'implement',
@@ -1203,6 +1465,7 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
       const input = { ...original.input, preflight_sha256: contract.sha256 };
       const prepared = prepareImplement({ version: 1, stage: 'implement', root,
         accepted_contract_path, contract, input }, staged);
+      const execution = inheritedRecoveryExecution(root, state, input);
       const id = randomBytes(16).toString('hex');
       recoveryDirectory(root, id, true);
       const nextStore = recoveryStore(root, id);
@@ -1216,7 +1479,7 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
       const { history = [], ...previous } = state;
       return { state: { id, original: originalRef, binding: prepared.input, stage: 'open',
         history: [...history, { ...previous, stage: 'scope-reconciled' }], scopeRecovery },
-        output: { ...prepared, scope_recovery: { approved_paths: approvedPaths, staged_tree_sha: staged.tree_sha,
+        output: { ...prepared, ...execution, scope_recovery: { approved_paths: approvedPaths, staged_tree_sha: staged.tree_sha,
           staged_files: staged.files, patch_sha256: staged.patch_sha256 },
         marker: `Fluo recovery dispatch: ${id}:${originalRef.sha256}:${JSON.stringify(nextStore.json(originalRef))}` } };
     }
@@ -1317,7 +1580,31 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
       requireInput(isDeepStrictEqual(store.json(formatRecovery), proof), 'recovery: format recovery proof changed');
       return next({ stage: 'ordinary-completed', formatRecovery }, admission);
     }
-    if (action === 'record' && state.stage === 'ordinary-completed') {
+    if (state.adoption && action === 'verify' && state.stage === 'ordinary-completed') {
+      const result = latestAdmission(false).result;
+      const observed = () => {
+        const admission = observeImplementResult({ version: 1, stage: 'implement-result', root,
+          accepted_contract_path: store.path('original-contract.json'), contract: accepted,
+          input: original.input, result }, adoptionEpoch(state));
+        requireInput(admission.status === 'accepted', 'adoption: candidate no longer admissible');
+        const worktree = resolve(root, original.input.worktree);
+        return { worktree, head_sha: result.head_sha, tree_sha: text(worktree, 'rev-parse', 'HEAD^{tree}') };
+      };
+      const local = accepted.validation_requirements?.filter(item => item.kind === 'local');
+      requireInput(local?.length, 'adoption: expected declared local validation');
+      const pinned = observed();
+      const checks = [];
+      for (const [index, requirement] of local.entries()) {
+        const ref = captureRecoveryCommand(store, `adopt-${index}`, requirement, accepted, pinned, managedCapture());
+        checks.push(ref);
+        requireInput(isDeepStrictEqual(observed(), pinned), 'adoption: candidate moved during verification');
+        if (store.json(ref).status !== 'passed') break;
+      }
+      const passed = checks.length === local.length && checks.every(ref => store.json(ref).status === 'passed');
+      return next({ adoptionChecks: checks, stage: passed ? 'adoption-verified' : 'adoption-failed' },
+        { status: passed ? 'captured' : 'incomplete', kind: 'adoption-verification', artifact_root: store.dir, checks });
+    }
+    if (action === 'record' && (state.stage === 'ordinary-completed' || state.stage === 'adoption-verified')) {
       const returned = store.json(state.returned);
       if (state.formatRecovery) {
         const proof = store.json(state.formatRecovery);
@@ -1336,8 +1623,17 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
         'recovery: ordinary Result differs from native return');
       const admission = observeImplementResult({ version: 1, stage: 'implement-result', root,
         accepted_contract_path: store.path('original-contract.json'), contract: accepted,
-        input: original.input, result: argument }, undefined, state.formatRecovery ? narratedRecoveryResult : recoveryResult);
+        input: original.input, result: argument }, adoptionEpoch(state), state.formatRecovery ? narratedRecoveryResult : recoveryResult);
       requireInput(admission.status === 'accepted', 'recovery: ordinary Result incomplete');
+      if (state.adoption) {
+        const local = accepted.validation_requirements?.filter(item => item.kind === 'local');
+        const worktree = resolve(root, original.input.worktree);
+        const pinned = { worktree, head_sha: argument.head_sha, tree_sha: text(worktree, 'rev-parse', 'HEAD^{tree}') };
+        requireInput(state.stage === 'adoption-verified' && local?.length && state.adoptionChecks?.length === local.length
+          && local.every((requirement, index) => state.adoptionChecks[index].path === `adopt-${index}.json`
+            && recoveryReceipt(store, state.adoptionChecks[index], accepted, pinned, requirement).exit_code === 0),
+        'adoption: fresh independent verification required');
+      }
       if (scopeProof) requireInput(git(root, 'diff', '--name-only', '--no-renames', '-z',
         scopeProof.staged.tree_sha, argument.head_sha).toString().split('\0').filter(Boolean)
         .every((path) => scopeProof.approvedPaths.includes(path)),
@@ -1346,6 +1642,11 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
     }
     if (action === 'bind') {
       requireInput(['open', 'prepared'].includes(state.stage), 'recovery: unexpected dispatch');
+      if (state.adoption) {
+        verifyAdoption(root, original.input, accepted, state.adoption);
+        requireInput(!observeImplementProcesses(resolve(root, original.input.worktree), root).length,
+          'adoption: worktree still in use');
+      }
       if (resumed) prepareResume();
       if (scopeProof) requireInput(isDeepStrictEqual(stagedRecoverySnapshot(resolve(root, original.input.worktree)), scopeProof.staged),
         'recovery: staged implementation changed before binding');
@@ -1425,9 +1726,13 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
       let admission;
       let pinnedCandidate;
       try {
-        const binding = managedBinding(root, assignment, followup ? resume : undefined);
+        let binding;
+        try { binding = managedBinding(root, assignment, followup ? resume : adoptionEpoch(state)); }
+        catch (error) { throw new WorkflowPreparationError(error.message); }
+        if (state.adoption || state.transportRestart) requireInput((process.platform !== 'linux' || binding)
+          && (!result || observed.task.status === 'completed'), 'adoption: missing fresh execution or incomplete worker');
         requireInput(!binding || isDeepStrictEqual(binding.native, dispatch.identity), 'recovery: managed native epoch mismatch');
-        admission = observeImplementResult(wrapper, followup ? resume : undefined);
+        admission = observeImplementResult(wrapper, followup ? resume : adoptionEpoch(state));
         if (followup && admission.status === 'accepted') {
           requireInput(observed.task.status === 'completed', 'recovery: follow-up task did not complete');
           pinnedCandidate = candidate();
@@ -1437,7 +1742,8 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
         if (!(error instanceof WorkflowPreparationError) || reobserve) throw error;
         const key = followup ? 'followupObservationFailures' : 'observationFailures';
         const failures = state[key] ?? [];
-        const output = { status: 'blocked', kind: error.kind, fix_back_eligible: false, error: error.message };
+        const output = { status: 'blocked', kind: error.kind, fix_back_eligible: false, error: error.message,
+          ...(error.code ? { code: error.code } : {}) };
         const failure = store.put(`${followup ? 'followup-' : ''}observation-failure-${failures.length + 1}.json`, output);
         return next({ ...(followup ? { followupReturn: ref, stage: 'followup-return-pending' }
           : { returned: ref, stage: 'return-pending' }), [key]: [...failures, failure] }, output);
@@ -1472,10 +1778,11 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
     'recovery: original return binding changed');
     if (action === 'prepare' && state.stage === 'incomplete' && !corrected) {
       const prepared = prepareResume();
+      const execution = inheritedRecoveryExecution(root, state, original.input, true);
       const followup = store.put('followup.json', { relationship: 'unchanged-head-resume',
         original: state.original, dispatch: state.dispatch, returned: state.returned,
         admission: state.incomplete, input: original.input });
-      return next({ followup, stage: 'prepared' }, { ...prepared,
+      return next({ followup, stage: 'prepared' }, { ...prepared, ...execution,
         marker: `Fluo recovery dispatch: ${state.id}:${followup.sha256}:${JSON.stringify(store.json(followup))}` });
     }
     if (action === 'failure') {
@@ -1514,9 +1821,10 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
         const observed = candidate();
         const input = { ...original.input, preflight_sha256: accepted.sha256 };
         assertIssueImplementInput(input);
+        const execution = inheritedRecoveryExecution(root, state, input);
         const followup = store.put('followup.json', { original: state.original, input, candidate: observed });
         return next({ followup, stage: 'prepared' }, { status: 'prepared', kind: 'recovery-input',
-          dispatch: registeredDispatch(root, dispatchFor(input.mode)), input, contract: accepted,
+          dispatch: registeredDispatch(root, dispatchFor(input.mode)), input, contract: accepted, ...execution,
           candidate: observed, marker: `Fluo recovery dispatch: ${state.id}:${followup.sha256}:${JSON.stringify(store.json(followup))}` });
       }
     }
@@ -3032,7 +3340,7 @@ export function prepareReviewInput(input) {
     requireInput(retention === undefined, 'migration receipt: fresh independent review required');
     requireInput(canonicalText(checkout, 'rev-parse', 'HEAD', 'HEAD^{tree}') === `${input.head_sha}\n${tree}` &&
       nulPaths(canonicalGit(checkout, 'ls-files', '-v', '-z')).every((path) => path.startsWith('H ')) &&
-      observeImplementProcesses(checkout).length === 0, 'migration receipt: active or stale review checkout');
+      observeImplementProcesses(checkout, input.root).length === 0, 'migration receipt: active or stale review checkout');
     migrationReceipt = migrationEvidenceForReview(input);
   }
   let coverage;
@@ -3264,6 +3572,14 @@ function parseReviewReturn(response) {
 
 /** Re-read the lead's prepared binding and the actual assigned reviewer sessions at each writer. */
 export function verifyReviewerDelivery(root, issue, observation, fact, authorityPath) {
+  inspectDelivery(root, issue, observation, fact, authorityPath, false);
+}
+
+export function pendingReviewAxes(root, issue, observation, authorityPath) {
+  return inspectDelivery(root, issue, observation, null, authorityPath, true);
+}
+
+function inspectDelivery(root, issue, observation, fact, authorityPath, inspect) {
   const path = deliveryPath(root, issue, observation.headSha, observation.preflightPolicy.sha256);
   try {
     const stored = readFileSync(path);
@@ -3283,6 +3599,7 @@ export function verifyReviewerDelivery(root, issue, observation, fact, authority
       boundedReviewUnit(stored);
       requireInput(prepared.reviewers.every(({ input }) => isDeepStrictEqual(input, common)),
         'review delivery: incomplete inline handoff');
+      if (inspect) throw new WorkflowPreparationError('inline input has no authenticated transfer history');
       return;
     }
     const grant = sha256(stored);
@@ -3299,9 +3616,12 @@ export function verifyReviewerDelivery(root, issue, observation, fact, authority
     requireInput(authority.grant === grant && isAbsolute(authority.native_root) &&
       realpathSync(authority.native_root) === authority.native_root &&
       !authority.native_root.startsWith(`${common.checkout}/`) && authority.native_root !== common.checkout &&
-      Array.isArray(authority.reviewers) && authority.reviewers.length === prepared.reviewers.length,
+      Array.isArray(authority.reviewers) && (inspect || authority.reviewers.length === prepared.reviewers.length),
     'review delivery: incomplete assigned reviewers or wrong transfer');
+    const pending = [];
+    const retained = [];
     for (const { reviewer, dispatch } of prepared.reviewers) {
+      try {
       const matches = authority.reviewers.filter((record) => record.reviewer === reviewer);
       requireInput(matches.length === 1, `review delivery: missing or duplicate ${reviewer} assignment`);
       const [assignment] = matches;
@@ -3310,11 +3630,17 @@ export function verifyReviewerDelivery(root, issue, observation, fact, authority
       const record = native(assignment, dispatch.subagent_type, parent, authority.native_root, parseReviewReturn);
       nativePages(record.events, grant, manifest, transfer.manifest);
       requireInput(record.result.reviewer === reviewer && record.result.agent === dispatch.subagent_type &&
-        isDeepStrictEqual(record.result, fact.reviews.find((entry) => entry.reviewer === reviewer)),
+        (inspect || isDeepStrictEqual(record.result, fact.reviews.find((entry) => entry.reviewer === reviewer))),
       `review delivery: ${reviewer} native verdict mismatch`);
+      retained.push(reviewer);
+      } catch (error) {
+        if (!inspect) throw error;
+        pending.push({ reviewer, dispatch, reason: error.message });
+      }
     }
     requireInput(readFileSync(path).equals(stored) && readFileSync(grantPath).equals(stored),
       'review delivery: prepared input or grant changed during admission');
+    if (inspect) return { grant, pending, retained };
   } catch (error) {
     throw new WorkflowPreparationError(`review delivery: ${error.message}`);
   }
@@ -3440,9 +3766,9 @@ export function prepareReviewTransfer(input) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
     const [stage, path] = process.argv.slice(2);
-    requireInput(['preflight', 'finalize-preflight', 'implement', 'implement-result', 'review', 'review-read', 'fix-back-red',
+    requireInput(['preflight', 'finalize-preflight', 'implement', 'implement-inspect', 'implement-result', 'review', 'review-read', 'fix-back-red',
       'fix-back-green', existingStage, testAssumptionStage, coverageStage].includes(stage) && path && process.argv.length === 4,
-    `Usage: node workflow-preparation.mjs <preflight|finalize-preflight|implement|implement-result|review|review-read|fix-back-red|fix-back-green|${existingStage}|${testAssumptionStage}|${coverageStage}> <input.json>`);
+    `Usage: node workflow-preparation.mjs <preflight|finalize-preflight|implement|implement-inspect|implement-result|review|review-read|fix-back-red|fix-back-green|${existingStage}|${testAssumptionStage}|${coverageStage}> <input.json>`);
     const input = JSON.parse(readFileSync(path, 'utf8'));
     if (stage === 'preflight') {
       exact(input, ['version', 'stage', 'root', 'footprint'], 'preflight preparation');
@@ -3461,7 +3787,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         break;
       }
       case 'finalize-preflight': result = finalizePreflight(input); break;
-      case 'implement': result = prepareImplement(input); break;
+      case 'implement': result = prepareImplementDispatch(input); break;
+      case 'implement-inspect': result = prepareImplement(input); break;
       case 'implement-result': result = prepareImplementResult(input); break;
       case 'fix-back-red': result = captureFixBackRed(input); break;
       case 'fix-back-green': result = captureFixBackGreen(input); break;

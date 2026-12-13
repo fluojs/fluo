@@ -5,6 +5,7 @@
 //   init            --root . --lane-id <id> --issue <n> [--issue <n> ...] [--preflight-overlap]
 //   add-issue       --root . --lane <path> --issue <n> --reason <reason>
 //   plan            --root . --lane <path> --issue <n>
+//   isolate-fix-back --root . --lane <path> --issue <n> --assignment-file <wrapper> --bwrap <path> --isolation-decision <path>
 //   plan-all        --root . --lane <path> [--with-retro]
 //   watch           --root . --lane <path> [--interval 60] [--once] [--stall-after 15]
 //   record          --root . --lane <path> --issue <n> --phase <p> --result-json <json>
@@ -68,12 +69,23 @@ import { coordinateGeneratedIntegration, coordinatePreflightOverlap, externalOve
 import { observeKnownBaseline, validateKnownBaseline } from "./known-baseline.mjs";
 import { assertAgentIdentity, dispatchFor, DispatchPreparationError, readRegisteredAgents, validateDispatchTarget, validateUnavailableTarget } from "./dispatch-targets.mjs";
 import { initialLanePath } from "./execution-lane-path.mjs";
-import { assertRecoveryLead, managedStep, recoveryProducer, recoveryStep, verifyReviewerDelivery, waitResumeRelease, WorkflowPreparationError } from "./workflow-preparation.mjs";
-import { managedRoots } from "./managed-execution.mjs";
+import { ensureCheckout, ensureEnvironment, executeWithEnvironment, executionPrefix, stageGuide } from "./lane-environment.mjs";
+import { checkpoint } from "./lane-checkpoint.mjs";
+import { adjustLane, adjustmentDecision, adjustments, paused } from "./lane-adjustment.mjs";
+import { assertRecoveryLead, managedStep, observeInterruptedFixBack, pendingReviewAxes, recoveryLeadSource, recoveryStep, verificationOrder, verifyReviewerDelivery, waitResumeRelease, WorkflowPreparationError } from "./workflow-preparation.mjs";
+import { isolatedLane, observeIsolationDecision, prepareIsolatedFixBack } from "./isolated-fix-back.mjs";
+import { managedMarker, managedRoots } from "./managed-execution.mjs";
+import { attemptPreflight, recoveryProducer } from "./workflow-preparation.mjs";
+import { assertIssueOwnership } from "./issue-ownership.mjs";
+import { beginIndependentAttempt, guardIndependentAttempt, inspectIndependentAttemptSource,
+	requireIndependentAdmission, requireIndependentDispatch, requireIndependentPreflight } from "./independent-attempt.mjs";
+import { attemptObservation, readLeadInput } from "./attempt-observation.mjs";
 import { addedIssueRepository, githubApiArgs, githubObjectUrlMatches, matchesRootRepository,
 	newLaneIssue, nextAdditionSequence, observeIssueAddition, observeLaneRepositories, parseMembershipArgs } from "./lane-membership.mjs";
 import {
 	applyChildResult,
+	beginRetryRecovery, clearRetryBudget, finishInterruptedRecovery, RETRY_BUDGET_VERSION,
+	validateRetryBudgetMarker, withRetryDecision,
 	decideNext,
 	isValidLocalCiWaiver,
 	localCheckBinding,
@@ -287,6 +299,7 @@ const loadLane = (path) => {
 		throw new TypeError(`--lane requires v4 execution state: ${path}`);
 	}
 	validateOverlapMarker(lane);
+	validateRetryBudgetMarker(lane.retry_budget);
 	if (lane.preflight_overlap !== 1) return lane;
 	return validateReadiness(lane);
 };
@@ -1228,6 +1241,9 @@ const main = async () => {
 	const preparationBlocker = command === "record-review-preparation-blocker"
 		? parseReviewPreparationBlocker(args) : null;
 	const root = resolve(arg(args, "--root", "."));
+	const integrated = args.includes("--dev-env");
+	const guided = integrated || args.includes("--guide");
+	if (integrated && command === "init") ensureEnvironment(root, ["base"]);
 	if (command === "resume-wait") {
 		try {
 			const result = await waitResumeRelease(root, resolve(root, arg(args, "--lane")),
@@ -1305,6 +1321,7 @@ const main = async () => {
 		const path = initialLanePath(root, laneId, fromLaneV2);
 		const lane = {
 			version: 4,
+			...(args.includes("--bounded-recovery") ? { retry_budget: RETRY_BUDGET_VERSION } : {}),
 			...(preflightOverlap === undefined ? {} : { preflight_overlap: preflightOverlap }),
 			lane_id: laneId,
 			base_branch: baseBranch,
@@ -1317,22 +1334,113 @@ const main = async () => {
 				specs.map(({ n, deps }) => [String(n), newLaneIssue(n, deps, mergeApproved)]),
 			),
 		};
+		const isolated = isolatedLane(root, laneId);
+		if (isolated) {
+			if (fromLaneV2 || mergeApproved || all.length !== 1 || all[0] !== isolated.issue) {
+				throw new WorkflowPreparationError("isolated fix-back: expected one unprivileged issue");
+			}
+			lane.issues[isolated.issue].branch = isolated.branch;
+		}
 		saveLane(path, lane, true);
 		process.stdout.write(`${path}\n`);
 		return;
 	}
 
 	const lanePath = realpathSync(resolve(root, arg(args, "--lane")));
-	if (membership) {
+	if (integrated && (["managed-bind", "managed-run"].includes(command) || command === "recovery" &&
+		["open", "restart-unbound", "restart-rejected", "adopt", "prepare", "failure", "verify"].includes(arg(args, "--action")))) {
+		if (realpathSync(process.cwd()) !== realpathSync(root)) throw new WorkflowPreparationError("dev-env: run the producer from the state root");
+		const source = loadLane(lanePath);
+		const current = issueEntry(source, Number(arg(args, "--issue")));
+		const accepted = current.facts?.preflight?.value;
+		if (!accepted) throw new WorkflowPreparationError("dev-env: no accepted contract");
+		validatePreflight(accepted);
+		if (isolatedLane(root, source.lane_id)) throw new WorkflowPreparationError("dev-env: use the sealed isolated execution profile");
+		process.exitCode = executeWithEnvironment(root, accepted, fileURLToPath(import.meta.url),
+			[command, ...args.filter(arg => arg !== "--dev-env")]);
+		return;
+	}
+	const adjustment = adjustments.includes(command);
+	const capture = ["checkpoint", "resume"].includes(command);
+	const retryWrite = ["enable-recovery-budget", "begin-retry", "interrupt-retry"].includes(command);
+	const attemptWrite = ["independent-attempt", "bind-attempt-preflight", "require-ownership"].includes(command);
+	if (membership || adjustment || capture || retryWrite || attemptWrite) {
 		const laneRelativePath = relative(realpathSync(root), lanePath);
 		if (laneRelativePath === ".." || laneRelativePath.startsWith(`..${sep}`)) {
 			throw new TypeError("Membership changes require a lane file inside the root repository");
 		}
 	}
-	const release = (membership || preparationBlocker || ["record", "set-fact", "approve-merge", "clear-blocker", "recovery"].includes(command))
+	let release = (membership || adjustment || capture || retryWrite || attemptWrite || preparationBlocker || ["record", "set-fact", "approve-merge", "clear-blocker", "recovery", "isolate-fix-back"].includes(command))
 		? await lockLane(lanePath) : null;
 	try {
 	const lane = loadLane(lanePath);
+	let privateLane;
+	try {
+		privateLane = isolatedLane(root, lane.lane_id);
+		if (privateLane && (Object.keys(lane.issues).length !== 1 || !lane.issues[privateLane.issue]
+			|| lanePath !== resolve(root, executionLaneDirectory, `${lane.lane_id}.json`)
+			|| lane.issues[privateLane.issue].branch !== privateLane.branch
+			|| ["add-issue", "insert-prerequisite", "isolate-fix-back", "independent-attempt"].includes(command))) {
+			throw new TypeError("isolated fix-back: private lane identity changed");
+		}
+	} catch (error) {
+		throw new WorkflowPreparationError(error.message);
+	}
+	const checkOwner = (current, number) => {
+		const policy = current.ownership?.[number];
+		if (!policy) return;
+		const grants = readLeadInput(root, arg(args, "--ownership-file"));
+		const token = grants.tokens?.[number];
+		return assertIssueOwnership({ ...policy, hostId: grants.hostId, token, root, lanePath, issue: number });
+	};
+	const preserve = entry => {
+		if (!entry.facts?.preflight || !existsSync(resolve(root, ".worktrees", entry.branch))) return null;
+		let saved;
+		try {
+			saved = checkpoint(root, lane, entry);
+			delete entry.checkpoint_error;
+		} catch (error) {
+			// Preserve the last usable checkpoint and let independent siblings proceed.
+			entry.checkpoint_error = { reason: "checkpoint-unavailable", message: error.message };
+			return entry.checkpoint_error;
+		}
+		if (entry.checkpoint?.id !== saved.id) {
+			if (entry.checkpoint) (entry.checkpoint_history ??= []).push(entry.checkpoint.id);
+			entry.checkpoint = saved;
+		}
+		return saved;
+	};
+	if (adjustment) {
+		const change = adjustLane(root, lane, command, args);
+		for (const entry of Object.values(lane.issues)) {
+			if (paused(lane, entry.issue) || change.before?.includes(entry.issue) || entry.reassessment) preserve(entry);
+		}
+		saveLane(lanePath, lane);
+		process.stdout.write(`${JSON.stringify(change)}\n`);
+		return;
+	}
+	const captureStates = () => {
+		const entries = args.includes("--issue") ? [issueEntry(lane, Number(arg(args, "--issue")))] : Object.values(lane.issues);
+		const states = entries.map(entry => {
+			const recovery = entry.facts?.["implementation-recovery"]?.value;
+			const saved = preserve(entry);
+			return { issue: entry.issue, checkpoint: saved, recovery: recovery?.stage, blocker: entry.blocker,
+				reassessment: entry.reassessment, pause: paused(lane, entry.issue) ? lane.pause : undefined };
+		});
+		saveLane(lanePath, lane);
+		release();
+		release = null;
+		if (command === "checkpoint") {
+			process.stdout.write(`${JSON.stringify(states)}\n`);
+			return;
+		}
+		if (integrated) ensureEnvironment(root, ["base"]);
+		const rows = snapshotAll().filter(row => entries.some(entry => entry.issue === row.issue));
+		process.stdout.write(`${JSON.stringify(states.map(state => ({ ...state,
+			...(guided ? { guide: rows.find(row => row.issue === state.issue).guide } : {}),
+			decision: rows.find(row => row.issue === state.issue).decision })), null, 2)}\n`);
+		return;
+	};
 	if (command === "add-issue") {
 		const { issue } = membership;
 		if (Object.hasOwn(lane.issues, issue)) {
@@ -1352,7 +1460,7 @@ const main = async () => {
 		if (fact?.value?.active !== true) return;
 		const obs = observeIssue(root, lane, number);
 		if (force || !reviewReadinessState({ issue: number,
-			obs: { ...obs, facts: current.facts }, decision: decideNext(current, obs) }).current) {
+			obs: { ...obs, facts: current.facts }, decision: decideNext(current, obs, { includeRetry: false }) }).current) {
 			fact.value.active = false;
 		}
 	};
@@ -1364,9 +1472,52 @@ const main = async () => {
 			const n = Number(key);
 			const obs = observeIssue(root, fresh, n, { repositories });
 			const recovery = fresh.issues[key].facts?.["implementation-recovery"]?.value;
-			const decision = recovery && recovery.stage !== "recorded"
+			const missingAdmission = privateLane && obs.hasNewCommits &&
+				(recovery?.stage !== "recorded" || recovery.isolatedHead !== obs.headSha);
+			let decision = adjustmentDecision(fresh, fresh.issues[key], obs) ?? (recovery && recovery.stage !== "recorded"
 				? { action: "blocked", reason: "implementation-recovery-pending", stage: recovery.stage }
-				: decideNext(fresh.issues[key], obs);
+				: missingAdmission ? { action: "blocked", reason: "isolated-head-not-admitted" }
+				: decideNext(fresh.issues[key], obs, { includeRetry: false }));
+			const current = fresh.issues[key];
+			if (current.independent_attempts && !["blocked", "observation-failed", "done", "wait-dependencies", "preflight"].includes(decision.action)) {
+				const selected = current.independent_attempts.selected;
+				try {
+					requireIndependentPreflight(current, obs.preflight, current.facts.preflight?.independent_attempt);
+					if (obs.hasNewCommits && (recovery?.stage !== "recorded" || recovery.independentHead !== obs.headSha ||
+						!current.facts["independent-admission"])) throw new Error("unadmitted independent head");
+					if (["create-pr", "push", "merge"].includes(decision.action)) {
+						const approval = readLeadInput(root, arg(args, "--attempt-approval"));
+						guardIndependentAttempt(root, fresh, n, { observation: attemptObservation(root), approval, head: obs.headSha,
+							publication: obs.pr ? { branch: selected.branch, remote_head: obs.pr.headSha, pr: obs.pr.number } : undefined });
+					}
+					if (decision.action === "cleanup" && current.approvals.cleanup?.pr !== obs.pr?.number) {
+						decision = { action: "request-cleanup-approval", pr: obs.pr.number, repository: selected.repository };
+					}
+				} catch (error) {
+					decision = { action: "blocked", reason: "independent-attempt-guard", error: error.message };
+				}
+			}
+			if (!["blocked", "done", "observation-failed"].includes(decision.action)) {
+				try { checkOwner(fresh, n); }
+				catch (error) { decision = { action: "blocked", reason: "issue-ownership", error: error.message }; }
+			}
+			if (!["blocked", "observation-failed", "wait-dependencies", "preflight", "done"].includes(decision.action)) {
+				if (current.checkpoint_error) decision = { action: "blocked", ...current.checkpoint_error };
+				else if (current.checkpoint?.dirty && obs.worktree &&
+					run(obs.worktree, "git", ["--no-optional-locks", "status", "--porcelain=v1"]) !== "") {
+					decision = { action: "blocked", reason: "checkpoint-awaiting-adoption", checkpoint: current.checkpoint.id };
+				}
+			}
+			if (privateLane && ["create-pr", "push", "merge"].includes(decision.action)) {
+				try {
+					assertRecoveryLead(root);
+					obs.isolationDecision = observeIsolationDecision(root, privateLane.source, decision.action,
+						obs.headSha, arg(args, "--isolation-decision", null),
+						obs.pr ? { number: obs.pr.number, branch: obs.branch, headSha: obs.pr.headSha } : null);
+				} catch (error) {
+					decision = { action: "blocked", reason: "input-preparation", fix_back_eligible: false, error: error.message };
+				}
+			}
 			return {
 				issue: n,
 				decision,
@@ -1434,12 +1585,15 @@ const main = async () => {
 		fresh = loadLane(lanePath);
 		let changed;
 		({ coordinated, changed, repositories: laneRepositories } = observeCoordinated(fresh, { invalidate: true }));
+		const now = Date.now();
+		for (const row of coordinated) row.decision = withRetryDecision(fresh.issues[row.issue], row.decision, now);
 		if (fresh.preflight_overlap === 1) {
 			const outputIssue = command === "plan" ? Number(arg(args, "--issue")) : null;
 			const watchReviews = command === "watch" ? new Set(summarizeTransitions(previous, coordinated).changes
 				.filter(change => change.to === "review").map(change => change.issue)) : null;
 			const grants = coordinated.filter(row => reviewReadinessState(row).grantable &&
-				(command === "plan" ? row.issue === outputIssue : command === "watch"
+				(command === "resume" ? !args.includes("--issue") || row.issue === Number(arg(args, "--issue"))
+					: command === "plan" ? row.issue === outputIssue : command === "watch"
 					? watchReviews.has(row.issue) : command === "plan-all") &&
 				!reviewReadinessState(row).current);
 			if (grants.length) {
@@ -1464,7 +1618,7 @@ const main = async () => {
 		}
 		// Supplementary network work cannot affect the committed decisions or
 		// readiness grants and must not delay a concurrent record writer.
-		if (fresh.preflight_overlap === 1 && ["plan", "plan-all", "watch"].includes(command)) {
+		if (fresh.preflight_overlap === 1 && ["plan", "plan-all", "watch", "resume"].includes(command)) {
 			const candidatesByRepository = new Map();
 			const cache = !laneRepositories && originalLaneDefaultRepository
 				? { defaultRepository: originalLaneDefaultRepository } : {};
@@ -1481,14 +1635,23 @@ const main = async () => {
 			if (!laneRepositories && cache.defaultRepository) originalLaneDefaultRepository = cache.defaultRepository;
 		}
 		if ((fresh.preflight_overlap === 1 || fresh.predicted_conflicts?.some((hint) => hint.generated)) &&
-			["plan", "plan-all", "watch"].includes(command)) {
+			["plan", "plan-all", "watch", "resume"].includes(command)) {
 			for (const row of coordinated) recordObservation(fresh.lane_id, row);
 		}
 		return coordinated.map(({ obs, ...row }) =>
 			({ ...row, ...(obs.externalOverlaps ? { externalOverlaps: obs.externalOverlaps } : {}),
+				...(guided ? { guide: stageGuide(fresh.issues[row.issue], row.decision) } : {}),
 				...(withObservations ? { obs } : {}) }));
 	};
 
+	if (capture) return captureStates();
+	if (command === "enable-recovery-budget") {
+		if (!lane.retry_budget && Object.values(lane.issues).some(e => e.retry_recovery)) throw new TypeError("unexpected retry state");
+		lane.retry_budget = RETRY_BUDGET_VERSION;
+		saveLane(lanePath, lane);
+		process.stdout.write("ok\n");
+		return;
+	}
 	if (["retro-plan", "retro-evidence", "retro-report"].includes(command)) {
 		const snapshots = snapshotAll(true);
 		const request = retrospectiveRequest(root, lane.lane_id, snapshots);
@@ -1504,9 +1667,10 @@ const main = async () => {
 	if (command === "plan-all") {
 		const withRetro = args.includes("--with-retro");
 		const snapshots = snapshotAll(withRetro);
-		const issues = snapshots.map(({ issue, decision, externalOverlaps }) => ({
+		const issues = snapshots.map(({ issue, decision, externalOverlaps, guide }) => ({
 			issue,
 			decision,
+			...(guide ? { guide } : {}),
 			...(externalOverlaps ? { externalOverlaps } : {}),
 		}));
 		const retrospective = withRetro
@@ -1623,14 +1787,122 @@ const main = async () => {
 	const entry = issueEntry(lane, issue);
 	const recovery = entry.facts?.["implementation-recovery"]?.value;
 	const recoveryPending = recovery && recovery.stage !== "recorded";
+	if (command === "require-ownership") {
+		const authority = arg(args, "--authority");
+		const repository = arg(args, "--repository");
+		const policy = { authority, repository };
+		lane.ownership ??= {};
+		if (lane.ownership[issue] && !isDeepStrictEqual(lane.ownership[issue], policy)) throw new TypeError("cannot replace ownership authority");
+		if (!authority.trim() || !repository.trim()) throw new TypeError("missing authority or repository");
+		lane.ownership[issue] = policy;
+		saveLane(lanePath, lane);
+		process.stdout.write("ok\n");
+		return;
+	}
+	if (["independent-attempt", "bind-attempt-preflight", "begin-retry", "managed-bind", "managed-run", "set-fact",
+		"approve-merge", "approve-cleanup", "clear-blocker", "isolate-fix-back"].includes(command)
+		|| command === "recovery" && arg(args, "--action") !== "return"
+		|| command === "record" && JSON.parse(arg(args, "--result-json"))?.ok === true) checkOwner(lane, issue);
+	const selected = entry.independent_attempts?.selected;
+	if (command === "attempt-source" || command === "independent-attempt") {
+		const repository = arg(args, "--repository");
+		if (command === "attempt-source") {
+			process.stdout.write(`${JSON.stringify(inspectIndependentAttemptSource(root, lane, issue, repository))}\n`);
+			return;
+		}
+		assertRecoveryLead(root);
+		if (paused(lane, issue) || entry.reassessment || entry.depends_on.length && observeIssue(root, lane, issue).unmetDependencies.length) {
+			throw new WorkflowPreparationError("paused or prerequisites pending");
+		}
+		const { approval, settlement } = readLeadInput(root, arg(args, "--attempt-input"));
+		const next = beginIndependentAttempt(root, lane, issue, { repository, approval, settlement, observation: attemptObservation(root) });
+		lane.issues[issue] = next;
+		saveLane(lanePath, lane);
+		process.stdout.write(`${JSON.stringify(next.independent_attempts.selected)}\n`);
+		return;
+	}
+	if (command === "attempt-preflight" || command === "bind-attempt-preflight") {
+		if (!selected || entry.pending_preflight || paused(lane, issue)) throw new WorkflowPreparationError("no eligible preflight");
+		const footprint = readLeadInput(root, arg(args, "--footprint-file"));
+		const taskId = command === "bind-attempt-preflight" ? arg(args, "--task-id") : undefined;
+		const prepared = attemptPreflight(root, selected, footprint, taskId);
+		if (taskId) {
+			entry.pending_preflight = { ...prepared, footprint };
+			saveLane(lanePath, lane);
+		}
+		process.stdout.write(`${JSON.stringify(prepared)}\n`);
+		return;
+	}
+	if (retryWrite) {
+		if (!lane.retry_budget) throw new TypeError("bounded recovery is not enabled");
+		const phase = arg(args, "--phase");
+		if (command === "begin-retry") {
+			const row = observeCoordinated(lane).coordinated.find(row => row.issue === issue);
+			const now = Date.now();
+			const decision = withRetryDecision(entry, row.decision, now);
+			if (!decision.retry || decision.action !== phase) throw new TypeError("no due retry for this phase");
+			lane.issues[issue] = beginRetryRecovery(entry, phase, { now, operationId: randomUUID() });
+		} else {
+			const evidence = arg(args, "--settlement-evidence").trim();
+			if (!evidence) throw new TypeError("missing settlement evidence");
+			const operationId = arg(args, "--operation-id");
+			const stopped = finishInterruptedRecovery(entry, phase, { now: Date.now(), operationId });
+			preserve(stopped);
+			(stopped.interruptions ??= []).push({ phase, operationId, evidence });
+			lane.issues[issue] = stopped;
+		}
+		saveLane(lanePath, lane);
+		process.stdout.write(`${JSON.stringify(lane.issues[issue].retry_recovery)}\n`);
+		return;
+	}
 	const recoveryError = (message) => Object.assign(new TypeError(message),
 		{ name: "WorkflowPreparationError", kind: "input-preparation", fix_back_eligible: false });
+	if (command === "isolate-fix-back") {
+		try {
+			const wrapper = JSON.parse(readFileSync(arg(args, "--assignment-file")));
+			const input = wrapper.input;
+			const repository = /^https:\/\/github\.com\/([a-z0-9-]+\/[a-z0-9_.-]+)\/issues\/[1-9]\d*$/iu
+				.exec(input.issue_url)?.[1];
+			const base = run(root, "git", ["rev-parse", "--verify", "refs/remotes/origin/main^{commit}"]);
+			if (process.platform !== "linux" || !base || !repository || !matchesRootRepository(root, repository)
+				|| input.issue_url !== `https://github.com/${repository}/issues/${issue}`
+				|| lane.base_branch !== "main" || input.base_branch !== lane.base_branch || input.lane_id !== lane.lane_id
+				|| lanePath !== resolve(root, executionLaneDirectory, `${lane.lane_id}.json`)
+				|| fileURLToPath(import.meta.url) !== resolve(root, ".agents/skills/execute-lane/scripts/lane-v4-cli.mjs")
+				|| run(root, "git", ["branch", "--show-current"]) !== "main"
+				|| run(root, "git", ["rev-parse", "HEAD"]) !== base || run(root, "git", ["status", "--porcelain"]) !== ""
+				|| entry.addition || entry.depends_on.length || Object.keys(lane.issues).length !== 1) {
+				throw recoveryError("requires adopted clean main and a standalone original issue");
+			}
+			const custody = observeInterruptedFixBack(root, wrapper, entry);
+			const obs = observeIssue(root, lane, issue);
+			if (obs.observationFailures.length || obs.issueState !== "OPEN" || obs.pr || obs.headSha !== input.starting_head_sha
+				|| !obs.preflightPolicy || obs.baseSha !== wrapper.contract.base_sha
+				|| decideNext({ ...entry, blocker: null }, obs).reason !== "review-block"
+				|| !isDeepStrictEqual(obs.review.blockers, input.blockers)
+				|| run(root, "git", ["ls-remote", "--heads", "origin", "refs/heads/main", `refs/heads/${entry.branch}`, `refs/heads/issue-${issue}-isolated`])
+					!== `${base}\trefs/heads/main`) {
+				throw recoveryError("requires unchanged review blockers, an unpublished branch and an open issue");
+			}
+			const path = realpathSync(arg(args, "--bwrap"));
+			const source = { ...custody, assignment_path: realpathSync(arg(args, "--assignment-file")),
+				lane: lanePath, lane_sha256: sha256(readFileSync(lanePath)),
+				issue, repository, branch: lane.base_branch, base };
+			source.decision = observeIsolationDecision(root, source, command, obs.headSha, arg(args, "--isolation-decision", null));
+			const prepared = prepareIsolatedFixBack(root, source, { path, sha256: sha256(readFileSync(path)) });
+			process.stdout.write(`${JSON.stringify(prepared)}\n`);
+		} catch (error) {
+			throw recoveryError(error.message);
+		}
+		return;
+	}
 	const managedCommand = ["managed-marker", "managed-bind", "managed-run", "managed-seal"].includes(command);
-	const recoveryObservation = (binding, accepted) => {
+	const recoveryObservation = (binding, accepted, captureReturn = false, sourceState = recovery) => {
 		if (managedCommand) managedRoots(root, binding);
 		else {
 			try {
-				const producer = recoveryPending && isDeepStrictEqual(recovery.binding, binding) && recoveryProducer(root, recovery);
+				const producer = sourceState && sourceState.stage !== "recorded" &&
+					isDeepStrictEqual(sourceState.binding, binding) && recoveryLeadSource(root, sourceState, captureReturn);
 				if (!producer && realpathSync(root) !== realpathSync(fileURLToPath(new URL("../../../../", import.meta.url)))) {
 					throw recoveryError("recovery requires the trusted lead checkout");
 				}
@@ -1655,15 +1927,20 @@ const main = async () => {
 	};
 	if (managedCommand) {
 		try {
+			if ((selected || privateLane) && !recoveryPending) throw recoveryError("isolated work requires prospective recovery");
 			const wrapper = JSON.parse(readFileSync(arg(args, "--assignment-file"), "utf8"));
 			const accepted = entry.facts?.preflight?.value;
 			if (!accepted || entry.blocker || !isDeepStrictEqual(accepted, wrapper.contract)) {
 				throw recoveryError("managed execution requires the accepted lane contract");
 			}
 			recoveryObservation(wrapper.input, accepted);
+			if (command === "managed-run" && args.includes("--token") === args.includes("--call-id")) {
+				throw recoveryError("provide one token or native call ID");
+			}
 			const value = command === "managed-bind" ? arg(args, "--task-id")
-				: command === "managed-run" ? arg(args, "--token") : undefined;
-			process.stdout.write(`${JSON.stringify(managedStep(root, command, wrapper, value, recoveryPending ? recovery : null))}\n`);
+				: command === "managed-run" ? args.includes("--call-id") ? { callId: arg(args, "--call-id") } : arg(args, "--token") : undefined;
+			const transport = command === "managed-bind" && args.includes("--transport") ? arg(args, "--transport") : undefined;
+			process.stdout.write(`${JSON.stringify(managedStep(root, command, wrapper, value, recoveryPending ? recovery : null, transport))}\n`);
 		} catch (error) {
 			throw recoveryError(error.message);
 		}
@@ -1673,23 +1950,48 @@ const main = async () => {
 		const action = arg(args, "--action");
 		const accepted = entry.facts?.preflight?.value;
 		const restarting = action === "restart-unbound";
-		if (restarting) {
+		const adopting = action === "adopt";
+		const rejected = action === "restart-rejected";
+		if (["open", "restart-unbound", "restart-rejected", "adopt", "prepare"].includes(action) &&
+			(paused(lane, issue) || entry.reassessment || entry.depends_on.length && observeIssue(root, lane, issue).unmetDependencies.length)) {
+			throw recoveryError("recovery: paused, reassessment or prerequisite pending");
+		}
+		if (adopting) {
+			if (privateLane || selected || !accepted || entry.checkpoint_error || !entry.checkpoint || entry.checkpoint.id !== arg(args, "--checkpoint")
+				|| !arg(args, "--settlement-evidence").trim() || entry.blocker &&
+				(!["child-contract-error", "input-preparation"].includes(entry.blocker.type)
+					|| !["implement", "fix-back"].includes(entry.blocker.phase))) {
+				throw recoveryError("adoption: checkpoint, terminal ownership and eligible assignment required");
+			}
+		} else if (restarting) {
 			if (!accepted || recovery?.stage !== "open" || entry.blocker?.type !== "child-contract-error"
 				|| entry.blocker.phase !== "implement") throw recoveryError("recovery: unbound restart requires an open implementation contract error");
 		} else if (!accepted || entry.blocker) throw recoveryError("recovery requires an accepted contract and unblocked lane");
-		if (!["open", "restart-unbound", "bind", "return", "recover-format", "failure", "prepare", "verify", "admit"].includes(action)) {
+		if (!["open", "adopt", "restart-unbound", "restart-rejected", "bind", "return", "recover-format", "failure", "prepare", "verify", "admit"].includes(action)) {
 			throw recoveryError("recovery: unknown action");
 		}
 		let argument;
 		try {
-			argument = action === "open" || restarting ? JSON.parse(readFileSync(arg(args, "--assignment-file"), "utf8"))
+			argument = action === "open" || restarting || adopting ? JSON.parse(readFileSync(arg(args, "--assignment-file"), "utf8"))
 				: action === "bind" ? arg(args, "--task-id")
 				: action === "failure" ? arg(args, "--validation") : undefined;
 		} catch (error) {
 			throw recoveryError(`recovery: unavailable input: ${error.message}`);
 		}
-		if (action === "open" || restarting || action === "recover-format") assertRecoveryLead(root);
-		recoveryObservation(action === "open" || restarting ? argument.input : recovery?.binding ?? {}, accepted);
+		if (action === "open" || adopting || restarting || rejected || action === "recover-format") assertRecoveryLead(root);
+		if (selected && action === "open" && !entry.facts["independent-admission"]) requireIndependentDispatch(entry, argument.input);
+		if (rejected && (entry.retry_recovery?.active || entry.retry_recovery?.used_ms >= 1_200_000 ||
+			(recovery?.history?.filter(item => item.transportRestart).length ?? 0) >= 1)) {
+			throw recoveryError("repeated transport rejection requires operator diagnosis");
+		}
+		recoveryObservation(action === "open" || restarting || adopting ? argument.input : recovery?.binding ?? {},
+			accepted, action === "return", adopting ? null : recovery);
+		if (adopting) {
+			if (entry.blocker && entry.blocker.phase !== argument.input.mode) throw recoveryError("adoption: phase mismatch");
+			argument = { checkpoint: entry.checkpoint.id, wrapper: argument,
+				historical: args.includes("--historical-producer") ||
+					(process.platform === "linux" && recovery?.stage === "return-pending" && !entry.checkpoint.dirty && !recovery.adoption) };
+		}
 		const persistRecovery = (state) => {
 			entry.facts["implementation-recovery"] = { value: state };
 			invalidateReadiness(issue, true);
@@ -1705,7 +2007,12 @@ const main = async () => {
 				}
 			},
 		});
-		if (action !== "return") recoveryObservation(outcome.state.binding, accepted);
+		if (action !== "return") recoveryObservation(outcome.state.binding, accepted, false, adopting || rejected ? outcome.state : recovery);
+		if (adopting) {
+			(entry.handoffs ??= []).push({ checkpoint: entry.checkpoint.id, blocker: entry.blocker,
+				evidence: arg(args, "--settlement-evidence"), execution: outcome.state.id });
+			entry.blocker = null;
+		}
 		const retiredBlocker = restarting ? entry.blocker : null;
 		if (restarting) {
 			entry.blocker = null;
@@ -1713,6 +2020,7 @@ const main = async () => {
 			if (entry.retry_telemetry) delete entry.retry_telemetry.implement;
 		}
 		persistRecovery(outcome.state);
+		if (["incomplete", "blocked"].includes(outcome.output.status) && preserve(entry)) saveLane(lanePath, lane);
 		if (restarting) recordRetroEvent(root, lane.lane_id, issue, "incident", {
 			action: "restart-unbound", phase: "implement", blocker: retiredBlocker,
 			recovery_id: recovery.id, next_recovery_id: outcome.state.id,
@@ -1727,7 +2035,8 @@ const main = async () => {
 		return;
 	}
 	if (command === "approve-cleanup") {
-		const decision = decideNext(entry, observeIssue(root, lane, issue));
+		const decision = selected ? observeCoordinated(lane).coordinated.find(row => row.issue === issue).decision
+			: decideNext(entry, observeIssue(root, lane, issue));
 		if (decision.action !== "request-cleanup-approval") {
 			throw new TypeError("approve-cleanup requires an added issue currently awaiting cleanup approval");
 		}
@@ -1739,7 +2048,17 @@ const main = async () => {
 	const reviewParked = entry.blocker?.type === "input-preparation" && entry.blocker.phase === "review" &&
 		entry.blocker.reason === "prior-head-red-unavailable";
 	const observeReviewAdmission = () => {
+		if (selected && (!entry.facts["independent-admission"] || recovery?.independentHead !== run(root, "git", ["rev-parse", entry.branch]))) {
+			throw recoveryError("independent review requires managed admission at the selected head");
+		}
+		if (entry.reassessment || paused(lane, issue) || entry.depends_on.length && observeIssue(root, lane, issue).unmetDependencies.length) {
+			return { obs: observeIssue(root, lane, issue), admits: false };
+		}
 		if (recoveryPending) throw recoveryError("recovery: review requires recorded implementation admission");
+		if (privateLane && (recovery?.stage !== "recorded" ||
+			recovery.isolatedHead !== run(root, "git", ["rev-parse", entry.branch]))) {
+			throw recoveryError("isolated fix-back: review requires independent admission");
+		}
 		const retired = entry.facts?.["retired-review-sequence"];
 		if (reviewParked || lane.preflight_overlap !== 1 || (!retired && !args.includes("--review-sequence"))) {
 			return { obs: observeIssue(root, lane, issue), admits: !reviewParked };
@@ -1819,10 +2138,36 @@ const main = async () => {
 		return;
 	}
 
+	if (command === "environment") {
+		const { obs, decision } = observeCoordinated(lane).coordinated.find(row => row.issue === issue);
+		const projected = withRetryDecision(entry, decision, Date.now());
+		if (!obs.preflightPolicy || obs.observationFailures.length || !obs.worktree || !obs.headSha ||
+			!["implement", "fix-back", "review"].includes(projected.action) || privateLane) {
+			throw recoveryError("dev-env: preparation requires a current executable plan and a non-isolated checkout");
+		}
+		const report = ensureCheckout(root, entry, obs, args.includes("--prepare"));
+		const fresh = issueEntry(loadLane(lanePath), issue);
+		if (!isDeepStrictEqual(entry, fresh)) throw recoveryError("dev-env: lane entry changed during preparation; re-plan");
+		process.stdout.write(`${JSON.stringify({ issue, head: obs.headSha, contract: obs.preflight.sha256, environment: report,
+			lead_argv: executionPrefix(root, obs.preflight), worker_argv: process.platform === "darwin"
+				? executionPrefix(obs.worktree, obs.preflight) : null })}\n`);
+		return;
+	}
+	if (command === "review-pending" || command === "verification-order") {
+		const { obs, decision } = snapshotAll(true).find(row => row.issue === issue);
+		if (!obs.preflightPolicy || obs.observationFailures.length || !obs.worktree || !obs.headSha ||
+			!["review", "implement", "fix-back"].includes(decision.action)) throw recoveryError("no current executable plan");
+		if (command === "review-pending" && decision.action !== "review") throw recoveryError("no current review");
+		const result = command === "review-pending"
+			? pendingReviewAxes(realpathSync(root), issue, obs, arg(args, "--review-delivery-authority"))
+			: verificationOrder(obs.preflight, obs.hasNewCommits ? obs.changedFiles : obs.preflight.predicted_files);
+		process.stdout.write(`${JSON.stringify(result)}\n`);
+		return;
+	}
 	if (command === "plan") {
-		const { obs, decision } = snapshotAll(true).find((row) => row.issue === issue);
+		const { obs, decision, guide } = snapshotAll(true).find((row) => row.issue === issue);
 		process.stdout.write(
-			`${JSON.stringify({ issue, decision, obs }, null, 2)}\n`,
+			`${JSON.stringify({ issue, decision, obs, ...(guide ? { guide } : {}) }, null, 2)}\n`,
 		);
 		return;
 	}
@@ -1830,12 +2175,27 @@ const main = async () => {
 		const phase = arg(args, "--phase");
 		const result = JSON.parse(arg(args, "--result-json"));
 		let recordedRecovery;
+		if ((selected || privateLane) && ["implement", "fix-back"].includes(phase) && result?.ok === true && !recoveryPending) {
+			throw recoveryError("isolated fix-back: no new recovery admission");
+		}
 		if (recoveryPending && result?.ok === true && phase !== "preflight") {
 			if (phase !== recovery.binding.mode) throw recoveryError("recovery: stage success before implementation admission");
 			const accepted = entry.facts.preflight.value;
 			recoveryObservation(recovery.binding, accepted);
 			recordedRecovery = recoveryStep(root, accepted, recovery, "record", result.implementation_result).state;
 			recoveryObservation(recordedRecovery.binding, accepted);
+			if (privateLane) recordedRecovery.isolatedHead = result.implementation_result.head_sha;
+			if (selected) {
+				const producer = recoveryProducer(root, recovery);
+				if (!producer) throw recoveryError("independent attempt requires managed execution");
+				recordedRecovery.independentHead = result.implementation_result.head_sha;
+				if (!entry.facts["independent-admission"]) {
+					entry.facts["independent-admission"] = { value: requireIndependentAdmission(entry, producer.input, {
+						attempt_id: selected.id, profile: "managed-linux", status: "accepted", task_id: producer.native.id,
+						marker: managedMarker(producer.input), head_sha: recordedRecovery.independentHead,
+					}) };
+				}
+			}
 		}
 		const { obs: observed, admits } = phase === "review"
 			? observeReviewAdmission() : { obs: observeIssue(root, lane, issue), admits: true };
@@ -1853,7 +2213,7 @@ const main = async () => {
 		invalidateReadiness(issue);
 		validateStageMeasurements(result?.measurements, observed.headSha);
 		const unavailable = result?.error?.code === "dispatch-target-unavailable";
-		const stoppedByContract = lane.retry_policy?.stop_on_child_contract_error === true
+		const stoppedByContract = (lane.retry_budget || lane.retry_policy?.stop_on_child_contract_error === true)
 			&& (typeof result?.ok !== "boolean" || result.error?.type === "child-contract-error");
 		if (unavailable) {
 			if (!["preflight", "implement", "fix-back", "review"].includes(phase)) {
@@ -1884,9 +2244,10 @@ const main = async () => {
 				assertAgentIdentity(dispatchFor(phase), result.agent);
 			}
 		}
-		const next = unavailable
+		const next = unavailable && !lane.retry_budget
 			? { ...entry, blocker: { ...result.error, type: "input-preparation", phase } }
-			: applyChildResult(entry, phase, result, { retryPolicy: lane.retry_policy ?? undefined, now: Date.now() });
+			: applyChildResult(entry, phase, result, { retryPolicy: lane.retry_policy ?? undefined,
+				retryBudget: lane.retry_budget, now: Date.now(), operationId: args.includes("--operation-id") ? arg(args, "--operation-id") : undefined });
 		if (recordedRecovery) next.facts["implementation-recovery"] = { value: recordedRecovery };
 		const childContractError = next.blocker?.type === "child-contract-error" && stoppedByContract;
 		if (!childContractError && phase === "resolve-conflict" && result?.ok === true) {
@@ -1939,6 +2300,7 @@ const main = async () => {
 			next.blocker = entry.blocker;
 		}
 		lane.issues[String(issue)] = next;
+		if (["implement", "fix-back"].includes(phase) && result?.ok !== true) preserve(next);
 		invalidateReadiness(issue, ["fix-back", "resolve-conflict"].includes(phase));
 		saveLane(lanePath, lane);
 		recordRetroEvent(root, lane.lane_id, issue, "stage", {
@@ -1981,6 +2343,9 @@ const main = async () => {
 			if (!authenticated.issues.includes(issue)) {
 				throw new TypeError("known-baseline must include the addressed issue");
 			}
+			for (const target of authenticated.issues) {
+				if (target !== issue) checkOwner(lane, target);
+			}
 			// Registration is explicitly scoped to the lead-confirmed targets,
 			// not every branch and not the current implementation head.
 			for (const target of authenticated.issues) {
@@ -2020,6 +2385,10 @@ const main = async () => {
 				);
 			}
 			if (entry.facts.preflight?.value?.sha256 !== value.sha256) {
+				if (entry.reassessment) {
+					(entry.previous_contracts ??= []).push({ request: entry.reassessment, contract: entry.facts.preflight.value });
+					delete entry.reassessment;
+				}
 				let reconciliation;
 				if (recoveryPending) {
 					const accepted = entry.facts.preflight.value;
@@ -2034,11 +2403,19 @@ const main = async () => {
 							reason: arg(args, "--recovery-reason", ""),
 							accepted_contract_path: resolve(root, arg(args, "--accepted-contract-file")),
 						});
-					recoveryObservation(outcome.state.binding, approvedPaths === null ? accepted : value);
+					recoveryObservation(outcome.state.binding, approvedPaths === null ? accepted : value,
+						false, approvedPaths === null ? recovery : outcome.state);
 					entry.facts["implementation-recovery"] = { value: outcome.state };
 					if (approvedPaths !== null) reconciliation = outcome.output;
 				}
 				entry.facts.preflight = { value };
+				if (selected) {
+					const pending = entry.pending_preflight;
+					if (!pending) throw recoveryError("independent preflight is not bound");
+					const evidence = attemptPreflight(root, selected, pending.footprint, pending.identity.id, pending.identity, value);
+					entry.facts.preflight.independent_attempt = requireIndependentPreflight(entry, value, evidence);
+					delete entry.pending_preflight;
+				}
 				delete entry.facts.review;
 				delete entry.facts["local-checks"];
 				delete entry.facts["local-ci-waiver"];
@@ -2140,6 +2517,9 @@ const main = async () => {
 		return;
 	}
 	if (command === "clear-blocker") {
+		if (entry.blocker?.phase === "fix-back" && existsSync(resolve(root, ".worktrees", `isolated-fix-back-${issue}`))) {
+			throw recoveryError("isolated fix-back: retain original blocker while reserved");
+		}
 		if (recoveryPending) throw recoveryError("recovery: cannot clear pending implementation evidence");
 		const phase = arg(args, "--phase");
 		if (!entry.blocker || entry.blocker.phase !== phase) {
@@ -2158,6 +2538,7 @@ const main = async () => {
 		}
 		entry.attempts[phase] = 0;
 		if (entry.retry_telemetry) delete entry.retry_telemetry[phase];
+		lane.issues[issue] = clearRetryBudget(entry, phase, blocker);
 		saveLane(lanePath, lane);
 		recordRetroEvent(root, lane.lane_id, issue, "incident", {
 			action: "clear-blocker", phase, blocker, operation_id: randomUUID(),

@@ -204,6 +204,88 @@ describe('OpenApiModule routes', () => {
     }
   });
 
+  for (const registration of ['forRoot', 'forRootAsync'] as const) {
+    for (const uiOptions of [{ ui: false }, {}] as const) {
+      const uiState = 'ui' in uiOptions ? 'ui:false' : 'ui omitted';
+
+      it(`reserves the normalized custom UI route against application controllers for ${registration} with ${uiState}`, async () => {
+        @Controller('/reference')
+        class ReferenceController {
+          @Get('/custom')
+          getReference() {
+            return { ok: true };
+          }
+        }
+
+        const options = { title: 'Disabled UI API', ...uiOptions, version: '1.0.0' };
+        const routes = { documentPath: '/contract.json', uiPath: '//reference//custom/' };
+        const openApiModule = registration === 'forRoot'
+          ? OpenApiModule.forRoot({ ...options, ...routes })
+          : OpenApiModule.forRootAsync({ ...routes, useFactory: async () => options });
+        class AppModule {}
+
+        defineModule(AppModule, {
+          controllers: [ReferenceController],
+          imports: [openApiModule],
+        });
+
+        const error = await captureBootstrapError([AppModule]);
+
+        expect(error).toBeInstanceOf(RouteConflictError);
+        expect(error).toMatchObject({
+          message: 'Duplicate route registration detected for GET:/reference/custom:<none>.',
+        });
+      });
+
+      it(`serves JSON and application routes while the custom UI is disabled for ${registration} with ${uiState}`, async () => {
+        @Controller('/health')
+        class HealthController {
+          @Get('/')
+          getHealth() {
+            return { ok: true };
+          }
+        }
+
+        const options = { title: 'Disabled UI API', ...uiOptions, version: '1.0.0' };
+        const routes = { documentPath: '/contract.json', uiPath: '//reference//custom/' };
+        const openApiModule = registration === 'forRoot'
+          ? OpenApiModule.forRoot({ ...options, ...routes })
+          : OpenApiModule.forRootAsync({ ...routes, useFactory: async () => options });
+        class AppModule {}
+
+        defineModule(AppModule, {
+          controllers: [HealthController],
+          imports: [openApiModule],
+        });
+
+        const app = await FluoFactory.create(AppModule);
+
+        try {
+          const documentResponse = createResponse();
+          const uiResponse = createResponse();
+          const healthResponse = createResponse();
+
+          await app.dispatch(createRequest('/reference/custom'), uiResponse);
+          await app.dispatch(createRequest('/contract.json'), documentResponse);
+          await app.dispatch(createRequest('/health'), healthResponse);
+
+          expect(uiResponse.statusCode).toBe(404);
+          expect(uiResponse.body).toMatchObject({
+            error: { code: 'NOT_FOUND', message: 'Swagger UI is disabled.', status: 404 },
+          });
+          expect(documentResponse.statusCode).toBe(200);
+          expect(documentResponse.body).toMatchObject({
+            info: { title: 'Disabled UI API', version: '1.0.0' },
+          });
+          expect(healthResponse.statusCode).toBe(200);
+          expect(healthResponse.body).toEqual({ ok: true });
+        } finally {
+          await app.close();
+        }
+      });
+    }
+  }
+
   it('fails bootstrap when one module normalizes its JSON and UI paths to the same route', async () => {
     // Given
     const openApiModule = OpenApiModule.forRoot({

@@ -5,9 +5,18 @@ import { chmodSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readF
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
+import { isolatedCommand, isolatedProfile } from './isolated-fix-back.mjs';
+import { completedDelivery, deliveryEvidence, isManagedCommand, isManagedToken, observeStructuredCalls,
+  parseManagedRequest, publishDelivery, publishedDelivery, publishManagedEvidence, quoteManagedArgument as quote, readDelivery,
+  readSubmission, reserveSubmission, structuredTransport } from './managed-request.mjs';
 
 const modulePath = fileURLToPath(import.meta.url);
 const source = join(dirname(modulePath), 'managed-execution-supervisor.c');
+const requestSource = join(dirname(modulePath), 'managed-request.mjs');
+const requestMcpSource = join(dirname(modulePath), 'managed-request-mcp.mjs');
+const isolationSource = join(dirname(modulePath), 'isolated-fix-back.mjs');
+const laneSources = ['lane-checkpoint.mjs', 'lane-adjustment.mjs', 'independent-attempt.mjs', 'attempt-observation.mjs', 'lane-environment.mjs',
+  'issue-ownership.mjs', 'issue-ownership-git.mjs'].map(name => join(dirname(modulePath), name));
 const codeRoot = resolve(dirname(modulePath), '../../../..');
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const check = (ok, reason) => { if (!ok) throw new TypeError(`managed execution: ${reason}`); };
@@ -15,13 +24,21 @@ const canonical = value => Array.isArray(value) ? value.map(canonical) : value &
   ? Object.fromEntries(Object.keys(value).sort().map(k => [k, canonical(value[k])])) : value;
 const keyFor = input => hash(JSON.stringify(canonical(input)));
 const executionKey = (input, resume) => resume ? keyFor([input, resume]) : keyFor(input);
+export const isTransportRestart = value => typeof value === 'string' && /^transport-restart:[a-f0-9]{64}$/u.test(value);
+export class StructuredRequestRejected extends TypeError {
+  constructor() {
+    super('managed execution: structured transport rejected before launch');
+  }
+}
 const storage = (root, input, resume) => join(root, '.omo', 'managed-execution', executionKey(input, resume));
 // Locate the enrollment independently of descriptive Input fields. A changed
 // title, URL, blocker or PR claim must not select legacy by changing keyFor.
 const enrollment = (root, i, resume) => join(dirname(storage(root, i)), `${hash(JSON.stringify([
   i.lane_id, i.issue_number, i.mode, i.fix_back_attempt, i.starting_head_sha, i.preflight_sha256,
-  ...(resume ? ['unchanged-head-resume'] : []),
+  ...(resume ? [isTransportRestart(resume) || (typeof resume === 'string' && /^adoption:[a-f0-9]{64}$/u.test(resume))
+    ? resume : 'unchanged-head-resume'] : []),
 ]))}.enrolled`);
+const requirement = (root, input) => `${enrollment(root, input)}.required`;
 const write = (path, data) => writeFileSync(path, JSON.stringify(data), { flag: 'wx', mode: 0o600 });
 const owned = (path, directory = false) => {
   const stat = lstatSync(path);
@@ -34,6 +51,17 @@ const git = (cwd, ...args) => execFileSync('git', ['--no-optional-locks', '--no-
   { maxBuffer: 64 * 1024 * 1024 });
 const gitText = (cwd, ...args) => git(cwd, ...args).toString().trim();
 const common = cwd => realpathSync(resolve(cwd, gitText(cwd, 'rev-parse', '--git-common-dir')));
+const producerSources = [modulePath, source, join(dirname(modulePath), 'workflow-preparation.mjs'),
+  join(dirname(modulePath), 'lane-v4-cli.mjs')];
+function sourceInventory(directory, head, paths) {
+  return paths.map(path => {
+    const name = relative(codeRoot, path);
+    const file = join(directory, name);
+    const digest = hash(git(directory, 'cat-file', 'blob', `${head}:${name}`));
+    check(realpathSync(file) === file && hash(readFileSync(file)) === digest, 'producer source differs from committed inventory');
+    return [name, digest];
+  });
+}
 export function managedRoots(root, input) {
   const candidate = realpathSync(resolve(root, input.worktree));
   const repo = common(root);
@@ -45,29 +73,58 @@ export function managedRoots(root, input) {
     (codeRoot === root || gitText(codeRoot, 'branch', '--show-current') === ''), 'invalid producer/state/candidate checkouts');
   return repo;
 }
-function identity(root, input) {
+function identity(root, input, transport) {
   const repo = managedRoots(root, input);
   const head = gitText(codeRoot, 'rev-parse', '--verify', 'HEAD^{commit}');
   check(!gitText(codeRoot, 'status', '--porcelain=v1', '--untracked-files=all', '--ignore-submodules=none') &&
     git(codeRoot, 'ls-files', '-v', '-z').toString().split('\0').filter(Boolean).every(entry => entry.startsWith('H ')),
     'producer checkout is not clean');
-  const files = [modulePath, source, join(dirname(modulePath), 'workflow-preparation.mjs'),
-    join(dirname(modulePath), 'lane-v4-cli.mjs')].map(path => {
-    const name = relative(codeRoot, path);
-    const digest = hash(git(codeRoot, 'cat-file', 'blob', `${head}:${name}`));
-    check(realpathSync(path) === path && hash(readFileSync(path)) === digest, 'producer source differs from committed inventory');
-    return [name, digest];
-  });
+  const files = sourceInventory(codeRoot, head, [...producerSources, isolationSource, requestSource, ...laneSources,
+    ...(transport === structuredTransport ? [requestMcpSource] : [])]);
   return { root: codeRoot, common: repo, head, files };
 }
-const quote = value => `'${value.replaceAll("'", "'\\''")}'`;
-const prefix = b => `${quote(b.node)} ${quote(modulePath)} wait ${quote(b.state_root)} ${b.key} ${b.id} `;
+const prefix = (b, module = modulePath) => `${quote(b.node)} ${quote(module)} wait ${quote(b.state_root)} ${b.key} ${b.id} `;
 export const managedMarker = input => `Fluo managed dispatch: ${keyFor(input)}`;
 
-function eventsAt(identity) {
+function requiredAssignment(root, input) {
+  const path = requirement(root, input);
+  if (!lstatSync(path, { throwIfNoEntry: false })) return false;
+  check(isDeepStrictEqual(read(path), { key: keyFor(input) }), 'prospective assignment changed');
+  return true;
+}
+
+export function requireManagedDispatch(root, input) {
+  isolatedProfile(root, input);
+  const dir = storage(root, input);
+  mkdirSync(dirname(dir), { recursive: true, mode: 0o700 });
+  owned(dirname(dir), true);
+  check(!lstatSync(dir, { throwIfNoEntry: false }) && !lstatSync(enrollment(root, input), { throwIfNoEntry: false }),
+    'assignment already enrolled');
+  if (!requiredAssignment(root, input)) write(requirement(root, input), { key: keyFor(input) });
+  return managedMarker(input);
+}
+
+export function pendingManagedDispatch(root, input) {
+  return requiredAssignment(root, input)
+    && !lstatSync(storage(root, input), { throwIfNoEntry: false })
+    && !lstatSync(enrollment(root, input), { throwIfNoEntry: false });
+}
+
+function eventsAt(identity, watching = false) {
   check(realpathSync(identity.sessionPath) === identity.sessionPath &&
     dirname(identity.sessionPath).endsWith(`/children/${identity.id}/sessions/${identity.id}`), 'noncanonical native source');
-  const lines = readFileSync(identity.sessionPath, 'utf8').trimEnd().split('\n').map(JSON.parse);
+  const text = readFileSync(identity.sessionPath, 'utf8');
+  const rows = text.trimEnd().split('\n');
+  const lines = rows.flatMap((row, index) => {
+    try {
+      return [JSON.parse(row)];
+    } catch (error) {
+      // The wait-only reader can catch the next append event; launch and seal
+      // still require a complete, valid snapshot.
+      if (watching && index > 0 && index === rows.length - 1 && !text.endsWith('\n')) return [];
+      throw error;
+    }
+  });
   check(lines[0].type === 'session' && lines[0].id === identity.child &&
     lines[0].spawnedBy?.taskId === identity.id && lines[0].spawnedBy.parentSessionId === identity.parent &&
     lines[0].spawnedBy.rootSessionId === identity.parent,
@@ -89,8 +146,22 @@ export function verifyManagedReturn(b, task) {
 // No shell parser: match the complete canonical transport byte for byte.
 // The payload is the UTF-8 /bin/sh -c argument, not a client-authored receipt.
 export function managedCalls(events, binding, terminal) {
+  return nativeCalls(events, binding, terminal, modulePath);
+}
+
+export function managedRequests(binding) {
+  if (binding.transport === structuredTransport) {
+    return observeStructuredCalls(eventsAt(binding.native, true), false).submissions
+      .map(call => ({ ...call, lane_argv: ['managed-run', '--call-id', call.call_id] }));
+  }
+  return managedCalls(eventsAt(binding.native), binding, false)
+    .map(call => ({ ...call, lane_argv: ['managed-run', '--token', call.token] }));
+}
+
+function nativeCalls(events, binding, terminal, module) {
   const calls = new Map();
   const tokens = new Set();
+  const automaticCommands = new Set();
   for (const { message } of events) {
     if (message?.role === 'assistant') {
       for (const item of message.content) {
@@ -99,18 +170,14 @@ export function managedCalls(events, binding, terminal) {
         check(typeof item.id === 'string' && item.id && !calls.has(item.id), 'duplicate native call');
         const call = { tool: item.name, done: false };
         if (item.name === 'bash') {
-          const args = item.arguments;
-          check(typeof args?.command === 'string' && Object.keys(args).every(k =>
-            ['command', 'description', 'timeout', 'run_in_background', 'auto_reap_minutes', 'cols', 'rows'].includes(k)),
-          'unknown bash transport option');
-          const head = prefix(binding);
-          const token = args.command.slice(head.length, head.length + 32);
-          const quoted = args.command.slice(head.length + 33);
-          const command = quoted.slice(1, -1).replaceAll("'\\''", "'");
-          check(/^[0-9a-f]{32}$/u.test(token) && command && !command.includes('\0') &&
-            args.command === `${head}${token} ${quote(command)}` && !tokens.has(token), 'unmatched bash transport');
-          tokens.add(token);
-          Object.assign(call, { token, command, call_id: item.id });
+          const request = parseManagedRequest(item.arguments, prefix(binding, module), binding, item.id);
+          check(!tokens.has(request.token), 'unmatched bash transport');
+          tokens.add(request.token);
+          if (request.automatic) {
+            check(!automaticCommands.has(request.command), 'ambiguous automatic request');
+            automaticCommands.add(request.command);
+          }
+          Object.assign(call, request);
         }
         calls.set(item.id, call);
       }
@@ -118,6 +185,7 @@ export function managedCalls(events, binding, terminal) {
       const call = calls.get(message.toolCallId);
       check(call && !call.done && message.toolName === call.tool, 'unmatched native result');
       if (call.tool === 'bash') check(!message.isError, 'failed native transport');
+      if (call.automatic) automaticCommands.delete(call.command);
       call.done = true;
     }
   }
@@ -125,13 +193,25 @@ export function managedCalls(events, binding, terminal) {
   return [...calls.values()].filter(call => call.tool === 'bash');
 }
 
-export function bindManaged(root, input, native, resume) {
+export function bindManaged(root, input, native, resume, transport) {
   check(process.platform === 'linux', 'unsupported producer platform');
-  const producer = identity(root, input);
+  check(transport === undefined || transport === structuredTransport, 'unrecognized managed transport');
+  if (isTransportRestart(resume)) {
+    check(transport === structuredTransport && requiredAssignment(root, input) &&
+      managedBinding(root, input, null)?.transport === structuredTransport, 'unreserved transport restart');
+  }
+  if (!resume) requiredAssignment(root, input);
+  const producer = identity(root, input, transport);
+  const isolation = isolatedProfile(root, input);
+  if (isolation) {
+    const probe = isolatedCommand(root, input.issue_number, isolation.sandbox, ['/bin/true']);
+    execFileSync(probe[0], probe.slice(1), { stdio: ['ignore', 'pipe', 'pipe'] });
+  }
   const dir = storage(root, input, resume);
   mkdirSync(dirname(dir), { recursive: true, mode: 0o700 });
   owned(dirname(dir), true);
   const b = { id: randomBytes(16).toString('hex'), key: executionKey(input, resume), native, input, ...(resume ? { resume } : {}),
+    ...(transport ? { transport } : {}),
     state_root: root, worktree: realpathSync(resolve(root, input.worktree)), producer, node: realpathSync(process.execPath) };
   check(!eventsAt(native).some(({ message }) => message?.role === 'assistant' &&
     message.content.some(i => i.type === 'toolCall' && i.name !== 'read')), 'late registration');
@@ -145,14 +225,17 @@ export function bindManaged(root, input, native, resume) {
   chmodSync(binary, 0o700);
   const probe = spawnSync(binary, ['/bin/true'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe'] });
   check(probe.status === 0 && /^start [1-9]\d* \d+\nexit 0\nsettled\n$/u.test(probe.output[3]), 'subreaper unavailable');
-  write(join(dir, 'binding'), { ...b, binary: hash(readFileSync(binary)) });
-  return { execution_id: b.id, transport_prefix: prefix(b) };
+  write(join(dir, 'binding'), { ...b, ...(isolation ? { isolation } : {}), binary: hash(readFileSync(binary)) });
+  return { execution_id: b.id, ...(transport ? { transport } : { transport_prefix: prefix(b) }),
+    requests_argv: [b.node, modulePath, 'requests', root, b.key, b.id] };
 }
 
 export function managedBinding(root, input, resume) {
   const dir = storage(root, input, resume);
   const slot = enrollment(root, input, resume);
+  const required = !resume && requiredAssignment(root, input);
   if (!lstatSync(dir, { throwIfNoEntry: false }) && !lstatSync(slot, { throwIfNoEntry: false })) {
+    check(!required, 'prospective managed enrollment required');
     // null selects the historical original (which can be legacy); an
     // unqualified admission cannot ignore a reserved follow-up slot.
     check(resume !== undefined || !lstatSync(enrollment(root, input, true), { throwIfNoEntry: false }),
@@ -164,19 +247,98 @@ export function managedBinding(root, input, resume) {
   owned(dir, true);
   const b = read(join(dir, 'binding'));
   check(isDeepStrictEqual(read(slot), { id: b.id, key: b.key }) &&
+    isDeepStrictEqual(b.isolation ?? null, isolatedProfile(root, input)) &&
     root === b.state_root && b.resume === (resume ?? undefined) && b.key === executionKey(input, resume) && isDeepStrictEqual(b.input, input) &&
-    b.worktree === realpathSync(resolve(root, input.worktree)) && isDeepStrictEqual(b.producer, identity(root, input)) &&
+    (b.transport === undefined || b.transport === structuredTransport) &&
+    b.worktree === realpathSync(resolve(root, input.worktree)) && isDeepStrictEqual(b.producer, identity(root, input, b.transport)) &&
     b.binary === hash(readFileSync(owned(join(dir, 'supervisor')))), 'changed producer or assignment');
   return b;
 }
 
+// Authenticate historical custody without settling or admitting the missing run.
+export function historicalProducer(root, input, native) {
+  const dir = owned(storage(root, input), true);
+  const b = read(join(dir, 'binding'));
+  const repo = managedRoots(root, input);
+  check(!b.resume && !b.transport && isDeepStrictEqual(b.native, native) && requiredAssignment(root, input)
+    && b.state_root === root && b.worktree === resolve(root, input.worktree) && b.key === keyFor(input)
+    && isDeepStrictEqual(input, b.input) && isDeepStrictEqual(read(enrollment(root, input)), { id: b.id, key: b.key })
+    && b.binary === hash(readFileSync(owned(join(dir, 'supervisor')))), 'unverified historical producer');
+  verifyHistoricalSource(b, repo);
+  return { execution: b.id, producer: b.producer, session_sha256: hash(readFileSync(native.sessionPath)),
+    binding_sha256: hash(readFileSync(join(dir, 'binding'))) };
+}
+
+function verifyHistoricalSource(b, repo) {
+  const old = b.producer;
+  check(old.common === repo && common(old.root) === repo && old.root !== b.worktree &&
+    realpathSync(old.root) === old.root && gitText(old.root, 'branch', '--show-current') === '' &&
+    gitText(old.root, 'rev-parse', 'HEAD') === old.head && !gitText(old.root, 'status', '--porcelain') &&
+    git(old.root, 'ls-files', '-v', '-z').toString().split('\0').filter(Boolean).every(entry => entry.startsWith('H ')),
+  'original pinned producer changed');
+  const inventory = sourceInventory(old.root, old.head, [...producerSources,
+    ...[isolationSource, requestSource, ...laneSources].filter(path => existsSync(join(old.root, relative(codeRoot, path))))]);
+  check(isDeepStrictEqual(old.files, inventory), 'unexpected original producer inventory');
+}
+
+export function interruptedFixBack(root, input, token) {
+  const dir = owned(storage(root, input), true);
+  const b = read(join(dir, 'binding'));
+  const repo = managedRoots(root, input);
+  check(input.mode === 'fix-back' && requiredAssignment(root, input) && !b.resume && !b.transport &&
+    /^[0-9a-f]{32}$/u.test(token) && /^[0-9a-f]{32}$/u.test(b.id) &&
+    b.state_root === root && b.worktree === resolve(root, input.worktree) && b.key === keyFor(input)
+    && isDeepStrictEqual(input, b.input) && isDeepStrictEqual(read(enrollment(root, input)), { id: b.id, key: b.key })
+    && b.binary === hash(readFileSync(owned(join(dir, 'supervisor')))), 'unverified original assignment');
+  const old = b.producer;
+  verifyHistoricalSource(b, repo);
+  const calls = nativeCalls(eventsAt(b.native), b, true, join(old.root, relative(codeRoot, modulePath)));
+  const tokens = calls.map(c => c.token).sort();
+  const files = readdirSync(dir);
+  check(tokens.includes(token) && isDeepStrictEqual(read(join(dir, 'seal')), { id: b.id, tokens })
+    && isDeepStrictEqual(files.sort(), ['binding', 'supervisor', 'seal', ...tokens.flatMap(t =>
+      ['request', 'stdout', 'stderr', ...(t === token ? [] : ['done', 'events'])].map(ext => `${t}.${ext}`))].sort()),
+  'ambiguous interrupted command inventory');
+  const currentBoot = processIdentity(process.pid).boot;
+  const bootPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
+  check(bootPattern.test(currentBoot), 'unavailable current boot identity');
+  for (const call of calls) {
+    const { producer_process, ...request } = read(join(dir, `${call.token}.request`));
+    check(Number.isSafeInteger(producer_process?.pid) && producer_process.pid > 0
+      && /^\d+$/u.test(producer_process.start_ticks)
+      && bootPattern.test(producer_process.boot) && producer_process.boot !== currentBoot
+      && isDeepStrictEqual(request, { id: b.id, call_id: call.call_id, token: call.token,
+        cwd: b.worktree, argv: ['/bin/sh', '-c', call.command] }), 'unverified previous-boot request');
+    if (call.token !== token) verifyReceipt(dir, { ...request, producer_process });
+  }
+  return { execution_id: b.id, native: b.native, producer: old, evidence_root: dir,
+    requests: calls.map(call => ({ command: call.command, token: call.token,
+      terminal: call.token === token ? 'unknown' : 'recorded' })),
+    evidence: files.map(name => [name, hash(readFileSync(owned(join(dir, name))))]),
+    session_sha256: hash(readFileSync(b.native.sessionPath)) };
+}
+
 const streams = (dir, token) => ['stdout', 'stderr'].map(ext => join(dir, `${token}.${ext}`));
+const present = path => Boolean(lstatSync(path, { throwIfNoEntry: false }));
+const bootIdentity = () => readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim();
+const validProcessIdentity = p => Number.isSafeInteger(p?.pid) && p.pid > 0 &&
+  typeof p.start_ticks === 'string' && /^\d+$/u.test(p.start_ticks) &&
+  typeof p.boot === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u.test(p.boot);
 function processIdentity(pid) {
   check(Number.isSafeInteger(pid) && pid > 0, 'invalid producer pid');
   const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
   const fields = stat.slice(stat.lastIndexOf(') ') + 2).split(' ');
-  check(/^\d+$/u.test(fields[19]) && fields[0] !== 'Z', 'unobservable producer');
-  return { pid, start_ticks: fields[19], boot: readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim() };
+  check(/^\d+$/u.test(fields[19]), 'unobservable producer');
+  return fields[0] === 'Z' ? null : { pid, start_ticks: fields[19], boot: bootIdentity() };
+}
+function liveProducer(producer) {
+  if (producer.boot !== bootIdentity()) return false;
+  try {
+    return isDeepStrictEqual(producer, processIdentity(producer.pid));
+  } catch (error) {
+    if (error.code !== 'ENOENT' && error.code !== 'ESRCH') throw error;
+    return false;
+  }
 }
 function claim(dir, fn) {
   const lock = join(dir, 'launch-lock');
@@ -185,24 +347,89 @@ function claim(dir, fn) {
 }
 
 export function launchManaged(root, b, token) {
+  check(b.transport === undefined, 'structured transport requires a native call ID');
+  check(isManagedToken(token), 'invalid managed token');
   const dir = storage(root, b.input, b.resume);
-  const call = managedCalls(eventsAt(b.native), b, false).find(item => item.token === token);
-  check(call, 'no native request');
-  const request = { id: b.id, call_id: call.call_id, token, argv: ['/bin/sh', '-c', call.command], cwd: b.worktree,
-    producer_process: processIdentity(process.pid) };
-  const started = new Date().toISOString();
-  claim(dir, () => {
+  const claimed = claim(dir, () => {
+    const calls = managedRequests(b);
+    const call = calls.find(item => item.token === token);
+    check(call, 'no native request');
+    const path = join(dir, `${token}.request`);
+    if (present(path)) return { existing: observeCommand(dir, b, call, true) };
     check(!existsSync(join(dir, 'seal')), 'launch after seal');
-    write(join(dir, `${token}.request`), request);
+    check(!call.automatic || !call.done, 'automatic request already returned');
+    check(!['stdout', 'stderr', 'events', 'tmp', 'done'].some(ext => present(join(dir, `${token}.${ext}`))),
+      'producer evidence without request');
+    for (const other of calls) {
+      if (other.token !== token && other.command === call.command && present(join(dir, `${other.token}.request`))) {
+        check(!observeCommand(dir, b, other).pending, 'matching command already running; reattach to its token');
+      }
+    }
+    const request = { ...expectedRequest(b, call), producer_process: processIdentity(process.pid) };
+    check(validProcessIdentity(request.producer_process), 'unobservable producer');
+    write(path, request);
+    return { request };
   });
-  const receipt = superviseManaged(dir, token, request.argv, request.cwd);
-  const record = { ...request, started, closed: new Date().toISOString(), ...receipt };
-  write(join(dir, `${token}.tmp`), record);
-  renameSync(join(dir, `${token}.tmp`), join(dir, `${token}.done`));
+  if (claimed.existing) return claimed.existing.pending ?? claimed.existing.receipt;
+  return closeManaged(dir, claimed.request, b.isolation);
+}
+
+function closeManaged(dir, request, isolation) {
+  superviseManaged(dir, request.token, request.argv, request.cwd, dir, isolation);
+  const record = recoverableReceipt(dir, request, isolation);
+  publishReceipt(dir, request.token, record);
   return record;
 }
 
-export function superviseManaged(dir, token, argv, cwd, outputDir = dir) {
+const commandFiles = ['request', 'stdout', 'stderr', 'events', 'tmp', 'done'];
+const commandEvidence = (dir, token) => commandFiles.some(ext => present(join(dir, `${token}.${ext}`)));
+const withToken = (submission, intake) => ({ ...submission, token: intake.token });
+
+export function launchStructured(root, b, callId) {
+  check(b.transport === structuredTransport && b.state_root === root, 'structured transport not enrolled');
+  const dir = storage(root, b.input, b.resume);
+  const claimed = claim(dir, () => {
+    const calls = managedRequests(b);
+    const call = calls.find(item => item.call_id === callId);
+    check(call, 'no registered structured submission');
+    check(!present(join(dir, 'seal')), 'launch after seal');
+    let intake = readSubmission(root, b, call);
+    if (intake && present(join(dir, `${intake.token}.request`))) {
+      check(!intake.rejection, 'rejected submission has execution evidence');
+      return { call, intake, observed: observeCommand(dir, b, withToken(call, intake), true) };
+    }
+    check(intake?.rejection || !publishedDelivery(root, call.handle), 'structured delivery without launch claim');
+    // Do not create a new launch while a matching, distinct call is active.
+    // If that producer is missing, observeCommand fails closed.
+    for (const other of calls) {
+      if (other.call_id === callId || other.command !== call.command) continue;
+      const prior = readSubmission(root, b, other);
+      if (prior && present(join(dir, `${prior.token}.request`))) {
+        check(!observeCommand(dir, b, withToken(other, prior), true).pending,
+          'matching command already running; observe its original handle');
+      }
+    }
+    intake ??= reserveSubmission(root, b, call);
+    check(!commandEvidence(dir, intake.token), 'structured evidence without matching launch claim');
+    if (intake.rejection) {
+      return { call, intake, delivery: publishDelivery(root, completedDelivery(call, intake)) };
+    }
+    // A reserved launch without its claim can be resumed: only this claim
+    // admits a supervisor, and once written it is never replayed.
+    const request = { ...expectedRequest(b, withToken(call, intake)), producer_process: processIdentity(process.pid) };
+    check(validProcessIdentity(request.producer_process), 'unobservable producer');
+    publishManagedEvidence(join(dir, `${intake.token}.request`), request);
+    return { call, intake, request };
+  });
+  const { call, intake, request, observed, delivery } = claimed;
+  if (delivery) return delivery;
+  if (observed?.pending) return { handle: call.handle, status: 'pending' };
+  const receipt = observed?.receipt ?? closeManaged(dir, request, b.isolation);
+  return publishDelivery(root, completedDelivery(call, intake, receipt, streams(dir, intake.token)));
+}
+
+export function superviseManaged(dir, token, argv, cwd, outputDir = dir, isolation) {
+  const started = new Date().toISOString();
   const files = streams(outputDir, token);
   const out = openSync(files[0], 'wx', 0o600);
   let err;
@@ -210,15 +437,19 @@ export function superviseManaged(dir, token, argv, cwd, outputDir = dir) {
   try {
     err = openSync(files[1], 'wx', 0o600);
     const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(?:PI_|OMO_|SENPI_)/u.test(key)));
-    run = spawnSync(join(dir, 'supervisor'), argv, { cwd, env, stdio: ['ignore', out, err, 'pipe'] });
+    const payload = isolation
+      ? isolatedCommand(dirname(dirname(cwd)), isolation.issue, isolation.sandbox, argv) : argv;
+    run = spawnSync(join(dir, 'supervisor'), payload, { cwd, env, stdio: ['ignore', out, err, 'pipe'] });
   } finally {
     closeSync(out);
     if (err !== undefined) closeSync(err);
   }
   const evidence = { status: run.status, signal: run.signal, error: run.error?.message ?? null,
-    events: run.output?.[3]?.toString() ?? '' };
+    events: run.output?.[3]?.toString() ?? '', started, closed: new Date().toISOString(),
+    streams: streamDigests(outputDir, token), ...(isolation ? { isolation_sha256: isolation.sha256 } : {}) };
   write(join(outputDir, `${token}.events`), evidence);
-  return { ...settledStatus(evidence), streams: files.map(path => hash(readFileSync(path))) };
+  return { ...settledStatus(evidence), ...(isolation ? { isolation_sha256: isolation.sha256 } : {}),
+    streams: evidence.streams };
 }
 
 function settledStatus(evidence) {
@@ -238,13 +469,139 @@ export function superviseRecovery(root, binding, outputDir, token, argv) {
   mkdirSync(run, { mode: 0o700 });
   const request = { execution_id: binding.id, cwd: binding.worktree, argv, outputDir, token };
   write(join(run, 'request'), request);
-  const receipt = superviseManaged(dir, token, argv, binding.worktree, outputDir);
+  const receipt = superviseManaged(dir, token, argv, binding.worktree, outputDir, binding.isolation);
   write(join(run, 'done'), { ...request, ...receipt });
   return receipt;
 }
 
+const streamDigests = (dir, token) => streams(dir, token).map(path => hash(readFileSync(owned(path))));
+const expectedRequest = (b, call) => ({ id: b.id, call_id: call.call_id, token: call.token,
+  argv: ['/bin/sh', '-c', call.command], cwd: b.worktree });
+const validReceiptTimes = value => Number.isFinite(Date.parse(value.started)) &&
+  Date.parse(value.closed) >= Date.parse(value.started);
+
+function verifyReceipt(dir, request, isolation) {
+  const receipt = read(join(dir, `${request.token}.done`));
+  const evidence = read(join(dir, `${request.token}.events`));
+  const recordedSettlement = ['started', 'closed', 'streams', 'isolation_sha256'];
+  check(receipt.isolation_sha256 === isolation?.sha256
+    && Object.keys(request).every(k => isDeepStrictEqual(receipt[k], request[k])) &&
+    validReceiptTimes(receipt) &&
+    Object.entries(settledStatus(evidence)).every(([k, v]) => receipt[k] === v) &&
+    (!recordedSettlement.some(k => Object.hasOwn(evidence, k)) ||
+      recordedSettlement.every(k => isDeepStrictEqual(evidence[k], receipt[k]))) &&
+    isDeepStrictEqual(receipt.streams, streamDigests(dir, request.token)),
+  'incomplete or contradictory receipt');
+  return receipt;
+}
+
+function recoverableReceipt(dir, request, isolation) {
+  const evidence = read(join(dir, `${request.token}.events`));
+  check(validReceiptTimes(evidence) && evidence.isolation_sha256 === isolation?.sha256 &&
+    isDeepStrictEqual(evidence.streams, streamDigests(dir, request.token)), 'incomplete settlement evidence');
+  return { ...request, started: evidence.started, closed: evidence.closed, ...settledStatus(evidence),
+    ...(isolation ? { isolation_sha256: isolation.sha256 } : {}), streams: evidence.streams };
+}
+
+function publishReceipt(dir, token, receipt) {
+  const tmp = join(dir, `${token}.tmp`);
+  if (present(tmp)) check(isDeepStrictEqual(read(tmp), receipt), 'contradictory temporary receipt');
+  else write(tmp, receipt);
+  renameSync(tmp, join(dir, `${token}.done`));
+}
+
+function observeCommand(dir, b, call, repair = false) {
+  const { token } = call;
+  const { producer_process, ...request } = read(join(dir, `${token}.request`));
+  check(validProcessIdentity(producer_process) && isDeepStrictEqual(request, expectedRequest(b, call)), 'launch identity mismatch');
+  const fullRequest = { ...request, producer_process };
+  const done = join(dir, `${token}.done`);
+  if (present(done)) return { receipt: verifyReceipt(dir, fullRequest, b.isolation) };
+  if (liveProducer(producer_process)) {
+    const path = join(dir, `${token}.events`);
+    if (present(path)) settledStatus(read(path));
+    return { pending: { status: 'pending', pid: producer_process.pid, command: call.command,
+      attribution: { kind: 'registered-command-pending', execution_id: b.id, token } } };
+  }
+  // The producer could have published immediately before it exited.
+  if (present(done)) return { receipt: verifyReceipt(dir, fullRequest, b.isolation) };
+  check(repair && present(join(dir, `${token}.events`)), 'lost producer before settlement; do not replay');
+  const receipt = recoverableReceipt(dir, fullRequest, b.isolation);
+  publishReceipt(dir, token, receipt);
+  return { receipt };
+}
+
+function reconcileStructured(root, b, dir, seal) {
+  const { submissions, results } = observeStructuredCalls(eventsAt(b.native), true);
+  check(submissions.length > 0, 'no native submissions');
+  const expected = ['binding', 'supervisor'];
+  if (present(join(dir, 'seal'))) expected.push('seal');
+  if (present(join(dir, 'recovery'))) expected.push('recovery');
+  const tokens = [];
+  const launched = [];
+  const rejected = [];
+  const outcomes = submissions.map(call => {
+    const intake = readSubmission(root, b, call);
+    check(intake, 'missing structured intake');
+    const { token } = intake;
+    check(!tokens.includes(token), 'duplicate structured tokens');
+    tokens.push(token);
+    let outcome;
+    if (intake.rejection) {
+      check(!commandEvidence(dir, token), 'rejected submission has execution evidence');
+      rejected.push(call.handle);
+      outcome = completedDelivery(call, intake);
+    } else {
+      const { receipt } = observeCommand(dir, b, withToken(call, intake));
+      check(receipt, 'structured launch has no close receipt');
+      launched.push(token);
+      expected.push(...commandFiles.filter(ext => ext !== 'tmp').map(ext => `${token}.${ext}`));
+      outcome = completedDelivery(call, intake, receipt, streams(dir, token));
+    }
+    check(isDeepStrictEqual(readDelivery(root, { handle: call.handle }), outcome) &&
+      results.some(result => isDeepStrictEqual(result, outcome)), 'structured result was not delivered');
+    return outcome;
+  });
+  check(results.every(result => outcomes.some(outcome => isDeepStrictEqual(result, outcome))), 'unmatched structured delivery');
+  check(isDeepStrictEqual(readdirSync(dir).filter(n => n !== 'launch-lock').sort(), expected.sort()), 'unmatched structured evidence');
+  const record = { id: b.id, transport: structuredTransport, tokens: tokens.sort(),
+    launched: launched.sort(), rejected: rejected.sort() };
+  if (seal && !present(join(dir, 'seal'))) publishManagedEvidence(join(dir, 'seal'), record);
+  check(isDeepStrictEqual(read(join(dir, 'seal')), record), 'missing or inconsistent structured seal');
+  return { record, submissions };
+}
+
+export function observeStructuredRetirement(root, b) {
+  check(b?.transport === structuredTransport && b.state_root === root, 'retirement requires the structured transport');
+  const dir = storage(root, b.input, b.resume);
+  return claim(dir, () => {
+    const transcript = readFileSync(b.native.sessionPath);
+    const { record, submissions } = reconcileStructured(root, b, dir, false);
+    check(record.rejected.length > 0 && record.launched.length === 0 && !present(join(dir, 'recovery')),
+      'transport retirement requires only proven pre-launch rejections');
+    const evidence = readdirSync(dir).filter(n => n !== 'launch-lock').sort().map(name => {
+      const file = owned(join(dir, name));
+      return [relative(root, file), hash(readFileSync(file))];
+    });
+    for (const { handle } of submissions) {
+      for (const [path, sha] of deliveryEvidence(root, handle)) evidence.push([relative(root, path), sha]);
+    }
+    check(transcript.equals(readFileSync(b.native.sessionPath)), 'native transcript changed during retirement');
+    return { seal: record, transcript_sha256: hash(transcript), evidence };
+  });
+}
+
 export function reconcileManaged(root, b, seal = false) {
   const dir = storage(root, b.input, b.resume);
+  if (b.transport === structuredTransport) {
+    const { record } = claim(dir, () => reconcileStructured(root, b, dir, seal));
+    verifyRecoveryCommands(dir, b);
+    if (!seal && record.rejected.length > 0) {
+      if (record.launched.length === 0 && !present(join(dir, 'recovery'))) throw new StructuredRequestRejected();
+      check(false, 'structured rejection with launched work; do not retry');
+    }
+    return [];
+  }
   const calls = managedCalls(eventsAt(b.native), b, true);
   const tokens = calls.map(c => c.token).sort();
   const files = readdirSync(dir);
@@ -257,59 +614,81 @@ export function reconcileManaged(root, b, seal = false) {
   check(isDeepStrictEqual(read(join(dir, 'seal')), { id: b.id, tokens }), 'missing or inconsistent seal');
   const pending = [];
   for (const c of calls) {
-    const { producer_process, ...request } = read(join(dir, `${c.token}.request`));
-    check(isDeepStrictEqual(request, { id: b.id, call_id: c.call_id, token: c.token,
-      argv: ['/bin/sh', '-c', c.command], cwd: b.worktree }), 'launch identity mismatch');
-    if (!lstatSync(join(dir, `${c.token}.done`), { throwIfNoEntry: false })) {
-      if (files.includes(`${c.token}.events`)) settledStatus(read(join(dir, `${c.token}.events`)));
-      check(isDeepStrictEqual(producer_process, processIdentity(producer_process.pid)), 'lost producer before settlement');
-      pending.push({ pid: producer_process.pid, command: c.command,
-        attribution: { kind: 'registered-command-pending', execution_id: b.id, token: c.token } });
-      continue;
+    const observed = seal ? claim(dir, () => observeCommand(dir, b, c, true)) : observeCommand(dir, b, c);
+    if (observed.pending) {
+      const { status: _status, ...process } = observed.pending;
+      pending.push(process);
     }
-    const receipt = read(join(dir, `${c.token}.done`));
-    check(isDeepStrictEqual(receipt.producer_process, producer_process) &&
-      Object.keys(request).every(k => isDeepStrictEqual(receipt[k], request[k])) &&
-      Number.isFinite(Date.parse(receipt.started)) && Date.parse(receipt.closed) >= Date.parse(receipt.started) &&
-      Object.entries(settledStatus(read(join(dir, `${c.token}.events`)))).every(([k, v]) => receipt[k] === v) &&
-      isDeepStrictEqual(receipt.streams, streams(dir, c.token).map(path => hash(readFileSync(owned(path))))),
-    'incomplete or contradictory receipt');
   }
-  if (files.includes('recovery')) {
+  verifyRecoveryCommands(dir, b);
+  return pending;
+}
+
+function verifyRecoveryCommands(dir, b) {
+  if (present(join(dir, 'recovery'))) {
     for (const name of readdirSync(join(dir, 'recovery'))) {
       const run = join(dir, 'recovery', name);
       const request = read(join(run, 'request'));
       const receipt = read(join(run, 'done'));
-      check(name === hash(JSON.stringify([request.outputDir, request.token])) && request.execution_id === b.id &&
+      check(receipt.isolation_sha256 === b.isolation?.sha256 &&
+        name === hash(JSON.stringify([request.outputDir, request.token])) && request.execution_id === b.id &&
         request.cwd === b.worktree && Object.keys(request).every(k => isDeepStrictEqual(receipt[k], request[k])) &&
         Object.entries(settledStatus(read(join(request.outputDir, `${request.token}.events`)))).every(([k, v]) => receipt[k] === v) &&
         isDeepStrictEqual(receipt.streams, streams(request.outputDir, request.token).map(path => hash(readFileSync(owned(path))))),
       'incomplete registered recovery command');
     }
   }
-  return pending;
 }
 
-// Worker transport can only wait/read. It never starts the payload.
+// Worker transport and request discovery can only read. Neither starts the payload.
 if (process.argv[1] === modulePath) {
-  const [op, root, key, id, token, command] = process.argv.slice(2);
-  check(op === 'wait' && /^[a-f0-9]{64}$/u.test(key) && /^[a-f0-9]{32}$/u.test(id) &&
-    /^[a-f0-9]{32}$/u.test(token) && command && process.argv.length === 8 && realpathSync(root) === root, 'invalid wait');
+  const [op, root, key, id, selector, command] = process.argv.slice(2);
+  check(typeof root === 'string' && typeof key === 'string' && /^[a-f0-9]{64}$/u.test(key) && isManagedToken(id) &&
+    ((op === 'requests' && process.argv.length === 6) || (op === 'wait' && process.argv.length === 8 &&
+      (selector === 'auto' || isManagedToken(selector)) && isManagedCommand(command))) &&
+    realpathSync(root) === root, 'invalid wait or request discovery');
   const dir = join(root, '.omo', 'managed-execution', key);
   const binding = read(join(dir, 'binding'));
   check(binding.key === key && binding.id === id && isDeepStrictEqual(binding, managedBinding(root, binding.input, binding.resume)), 'stale transport');
-  await new Promise((done, fail) => {
-    const path = join(dir, `${token}.done`);
-    const observe = () => { if (existsSync(path)) { clearTimeout(deadline); watcher.close(); done(); } };
-    const watcher = watch(dir, observe);
-    const deadline = setTimeout(() => { watcher.close(); fail(new Error('managed transport timeout')); }, 1_800_000);
-    watcher.on('error', error => { clearTimeout(deadline); fail(error); });
-    observe();
-  });
-  const receipt = read(join(dir, `${token}.done`));
-  check(receipt.id === id && receipt.argv[2] === command, 'wrong response');
-  const [out, err] = streams(dir, token);
-  process.stdout.write(readFileSync(out));
-  process.stderr.write(readFileSync(err));
-  process.stderr.write(`\nmanaged exit=${receipt.exit_code} signal=${receipt.signal}\n`);
+  if (op === 'requests') {
+    process.stdout.write(`${JSON.stringify(managedRequests(binding))}\n`);
+  } else {
+    check(binding.transport === undefined, 'structured transport does not accept bash waits');
+    const receipt = await new Promise((done, fail) => {
+      const watchers = [];
+      let call;
+      const finish = (callback, value) => {
+        clearTimeout(deadline);
+        for (const watcher of watchers) watcher.close();
+        callback(value);
+      };
+      const observe = () => {
+        try {
+          call ??= managedCalls(eventsAt(binding.native, true), binding, false).find(c => c.command === command &&
+            (selector === 'auto' ? c.automatic && !c.done : c.token === selector));
+          if (!call || !present(join(dir, `${call.token}.done`))) return;
+          const { producer_process, ...request } = read(join(dir, `${call.token}.request`));
+          check(validProcessIdentity(producer_process) && isDeepStrictEqual(request, expectedRequest(binding, call)), 'wrong response');
+          finish(done, verifyReceipt(dir, { ...request, producer_process }, binding.isolation));
+        } catch (error) {
+          finish(fail, error);
+        }
+      };
+      const deadline = setTimeout(() => finish(fail, new Error('managed transport timeout')), 1_800_000);
+      try {
+        for (const path of [dir, binding.native.sessionPath]) {
+          const watcher = watch(path, observe);
+          watchers.push(watcher);
+          watcher.on('error', error => finish(fail, error));
+        }
+        observe();
+      } catch (error) {
+        finish(fail, error);
+      }
+    });
+    const [out, err] = streams(dir, receipt.token);
+    process.stdout.write(readFileSync(out));
+    process.stderr.write(readFileSync(err));
+    process.stderr.write(`\nmanaged exit=${receipt.exit_code} signal=${receipt.signal}\n`);
+  }
 }

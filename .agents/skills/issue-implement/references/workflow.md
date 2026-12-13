@@ -90,55 +90,27 @@ Reviewer/signature pairs are unique. CI evidence uses the same canonical shape
 
 ## 1. Validate the preflight and identity boundary
 
-The lead first runs `../../execute-lane/scripts/workflow-preparation.mjs implement
+After the canonical worktree exists and before dispatch, follow
+[lead environment preparation](../SKILL.md#lead-prepares-the-assignment)
+for setup selected from accepted `validation_requirements`. Setup is lead-only;
+neither setup success nor prerequisite observation is verification evidence.
+
+For fresh assignments the lead first runs `../../execute-lane/scripts/workflow-preparation.mjs implement
 <input.json>` with `{version:1,stage:"implement",root,accepted_contract_path,
 contract,input}`. `root` and the authoritative contract file path are absolute;
 `input` is the exact Input above for either implement or fix-back. The script
 checks accepted-file equality and issue/preflight digest, realpaths, common Git
 directory, branch, starting HEAD and clean status, using the existing validators.
 It returns `{status:"prepared",kind:"implement-input",dispatch,input,contract,
-prerequisites}` only on success. Remote PR observations still belong to the lead.
+prerequisites,execution}` only on success. Remote PR observations still belong
+to the lead.
 
-When the contract declares `validation_requirements`, each local command names
-its tools (`name`, absolute `path_dirs`) and worktree-relative artifacts (`path`,
-`kind:"file"|"directory"`). Required dependency directories and concrete dist
-files must exist. Commands without PATH assignments search declared directories
-then inherited PATH for executable regular files. Leading `PATH=... cmd` and
-`export PATH=...; cmd` search only the command's PATH in order; `path_dirs` does
-not augment it. Literal single/double quotes are supported. Unquoted or
-double-quoted `$PATH`/`${PATH}` expands inherited PATH at its position; single
-quotes preserve it literally. Relative/empty entries resolve from the assigned
-worktree. The non-export form supports one simple command only: reject
-`PATH=/cmd-tools pnpm --version && node check.mjs`; use
-`export PATH=/cmd-tools; pnpm --version && node check.mjs` for persistence.
-Unquoted command boundaries are unsupported in the non-export form; quoted
-operators such as `pnpm '&&' ';'` remain literal arguments.
-The script only parses strings and inspects files: it never executes
-the validation command, tools, a shell or command substitution. It checks
-artifact kinds and lists all missing prerequisites with their commands.
-Good: `PATH=/opt/node/bin:/opt/pnpm/bin:$PATH pnpm test:node` or
-`export PATH="/opt/node/bin:/opt/pnpm/bin:$PATH"; pnpm test:node`.
-Wrong: `PATH=/opt/node/bin pnpm test:node` with pnpm only in inherited PATH or
-declared `/opt/pnpm/bin`. Unsupported command/backtick substitutions (for example
-`PATH=$(find-tools) pnpm test`), other variables/parameter operations, unquoted
-tilde/globs, escapes, malformed quotes and wrapped/later/multiple PATH assignments
-produce typed `input-preparation`, `fix_back_eligible:false`; inherited PATH
-cannot stand in for an unresolvable command PATH. Wrapped env resets
-(`env -u PATH pnpm test`, `env --unset=PATH pnpm test`, `env -i pnpm test`,
-and the `--unset PATH`, `-uPATH`, `--ignore-environment` and `env -` forms)
-also produce that typed block rather than using declared or inherited tools.
-`pnpm 'env -u PATH' '-i'` and `env -u OTHER pnpm 'PATH='` remain ordinary
-non-PATH-modifying contexts. Short env option groups are scanned in order:
-`-vi` and `-iv` also reset PATH. `-u` consumes its attached or following name;
-`-vuindirect` keeps that name literal. Unknown env options, including unmodelled
-long options and their operands, receive the same typed block.
-The lead supplies PATH and completes
-install/build before dispatch. CI-only `{validation,kind:"ci-only",check,reason}`
-entries are returned separately, never as local success. Old contracts retain
-their digest and return `prerequisites.status:"undeclared"` without inference.
-Input/environment failures are nonzero `input-preparation` blocks with
-`fix_back_eligible:false`; fix the input or return to preflight for scope changes.
-This read-only preparation does not dispatch, modify Git, query PRs or write a ledger.
+The script checks local prerequisites by
+[static PATH and artifact inspection](../../issue-preflight/references/validation-prerequisites.md).
+The lead supplies PATH and completes install/build before dispatch.
+Preparation does not dispatch, modify Git, query PRs or write a ledger.
+Fresh Linux `implement` preparation reserves only the observation
+requirement sidecar before dispatch; `implement-inspect` is read-only.
 
 The lane supplies the validated preflight artifact and its `preflight_sha256`
 with the issue body, acceptance scope, governance paths, and review policy. The
@@ -172,6 +144,10 @@ reads that reference from the assigned worktree first. Supply `TASK`,
 `DELIVERABLE`, `SCOPE`, `VERIFY`, and `STOP WHEN`, the complete validated input,
 the preflight artifact, absolute worktree, issue body, and canonical blockers.
 Do not add fields to the machine input just to carry prompt context.
+For `execution.profile:"managed-linux"`, include the exact prepared marker,
+require the implementer to wait for binding and follow the managed request and
+seal protocol. Missing enrollment blocks admission rather than reverting to
+legacy observation. The lead never sends a marker for a historical run.
 After validating `Result`, identify the actual agent in the lead's separate
 `record` success wrapper as `agent: "fluo-issue-implementer"`. Do not add that
 field to `Input`, `Result` or preflight digest input. An unavailable target is

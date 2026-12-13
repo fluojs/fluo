@@ -53,6 +53,44 @@ Persist the complete retry policy in the new ledger. Existing ledgers
 remain immutable and continue with their originally approved bounded or
 adaptive policy.
 
+## Retry policy and fixtures
+
+Include the default `--bounded-recovery` execution option in the final proposal
+for new work: three identical or five phase failures park one issue, and
+20 minutes of active recovery exhaust its budget. Disclose that this option
+supersedes the fallback retry policy at execution, not the planning bytes.
+Respect a request to keep the fallback instead. For the v2 fallback,
+unless the user explicitly chooses a legacy bounded policy, propose and persist
+this adaptive retry policy in the final lane plan:
+
+```json
+{
+  "retry_count_is_terminal": false,
+  "max_same_failure_repeats": null,
+  "max_wall_clock_minutes": null,
+  "stop_on_child_contract_error": true
+}
+```
+
+Retry count and elapsed time remain observable telemetry but do not terminate
+fixable work. The policy is part of the immutable plan. Never rewrite
+an existing lane ledger to adopt a newer default; previously approved bounded
+policies retain their original limits.
+
+`scripts/fixtures/run-scenario.mjs` accepts synthetic receipts for tests and is
+forbidden in production. Recommendation fixtures must set
+`recommend_issues: true`; a nonempty `recommended_issue_numbers` value without
+that opt-in is rejected as `recommendations_not_requested`.
+
+For deterministic contract exercises, run:
+
+```text
+node .agents/skills/create-ledger/scripts/fixtures/run-scenario.mjs \
+  --fixture-only --scenario <fixture.json> --out <repository-root>
+```
+
+## Exceptional release authority
+
 Distinguish release metadata from execution handoffs:
 
 - Changeset requirements stay implementation and verification obligations.
@@ -100,21 +138,6 @@ Sharing a file or package alone never creates an edge. Preserve
 overlap ordering from valid accepted preflights' `predicted_files`, allowing
 ready preflight and implementation work to proceed in parallel.
 
-Before receipt binding, derive generated-consumer planning evidence through
-`scripts/generated-conflicts.mjs` (relative to the owning skill): read the actual
-consumer with `generatedConsumerGraph(root)`, then call
-`withGeneratedConflicts(plan, liveIssueObservations, graph)`. This is a read-only
-compiler/config and generator-source graph scan, not artifact regeneration.
-The graph records current Git tracking, and new plans omit generated hints for
-untracked consumers. The two ignored React example artifacts are prepared before
-consumption. Existing ledgers retain their recorded hints, bindings and receipts
-unchanged, including when v4 imports them.
-The resulting optional `predicted_conflicts` field is part of the immutable plan,
-all receipt digests and the ready ledger. Shared inputs remain hints, not edges.
-`planIsCanonical`, both workflow/governance validators and v4 import validate
-the same evidence and exact optional keys. Legacy plans without hints keep their
-original meaning.
-
 For generated intake, publish the immutable artifact first. An artifact
 collision preserves the existing file and returns `artifact_collision`. A
 later cancellation or lane collision retains the artifact as the recovery
@@ -147,6 +170,37 @@ and reasons to be prepared before approval; it never backfills an approved plan.
 preparation/validation in `scripts/contracts.mjs` and atomic publication in
 `scripts/publication.mjs`. Neither performs GitHub writes, creates a branch or
 worktree, dispatches execution, or synthesizes an approval.
+
+## Overlap hints
+
+Scan each issue's title, body, and acceptance criteria for shared non-package
+surfaces: `tooling/governance/**`, `docs/CONTEXT*`, `.agents/workflow-contracts/**`,
+and shared harness sources under `packages/testing/src/**`. When two or more
+issues reference the same surface, record an optional `{ surface, issues, note? }`
+entry in `predicted_conflicts`. Do not restructure chains around a hint.
+
+For generated consumers, construct hints before calculating plan and receipt
+bindings using `scripts/generated-conflicts.mjs`: call
+`generatedConsumerGraph(repositoryRoot)` and
+`withGeneratedConflicts(plan, liveIssueObservations, graph)`. Observations contain
+`{ issue, title, body }` for the confirmed issues. The default consumer is
+`examples/react-vite-ssr/src/generated/react-pages.ts`; its actual typegen command,
+compiler source/config graph and generator sources determine input evidence.
+Only Git-tracked consumers produce new generated-conflict hints. The ignored
+React example artifacts are prepared in each consumer job instead. Keep existing
+ledger hints, their digests and receipts unchanged; tracking policy does not
+invalidate historical evidence.
+References to files or directories in that graph identify affected issues.
+Keep `generated.inputs`, live `issue_evidence` and their recomputed digest in the
+plan and `predicted_conflicts` ledger field. They bind all three receipts and
+survive v4 import; do not store them in a detached sidecar or add dependency
+edges just because issues share that consumer. Plain non-generated hints retain
+`{ surface, issues, note? }`; unknown fields, unsafe paths, duplicate/nonmember
+issues and substituted evidence are rejected.
+
+This is a read-only scan, not artifact regeneration. `planIsCanonical`, both
+workflow/governance validators and v4 import validate the evidence and exact
+optional keys. Legacy plans without hints keep their original meaning.
 
 ## Planning ledger field consumers
 

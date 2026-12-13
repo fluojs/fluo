@@ -15,14 +15,6 @@
           "reasoning": "high"
         },
         {
-          "model": "ccapi/claude-opus-5-5",
-          "reasoning": "high"
-        },
-        {
-          "model": "zai/glm-5.3",
-          "reasoning": "high"
-        },
-        {
           "model": "meta/muse-spark-1.3",
           "reasoning": "high"
         }
@@ -60,14 +52,6 @@
           "reasoning": "high"
         },
         {
-          "model": "ccapi/claude-opus-5-5",
-          "reasoning": "high"
-        },
-        {
-          "model": "zai/glm-5.3",
-          "reasoning": "high"
-        },
-        {
           "model": "meta/muse-spark-1.3",
           "reasoning": "high"
         }
@@ -93,22 +77,10 @@
     },
     "fluo-issue-implementer": {
       "description": "Implements one Fluo issue inside its assigned worktree.",
-      "prompt": "You are fluo-issue-implementer. First read .agents/skills/issue-implement/references/implementer.md from the assigned worktree and follow it. Only read, bash, and apply_patch are available. Do not call eval, todo, task, dag, or team tools. Edit and commit only inside that worktree; never push or mutate remote state. Finish local commands and return the exact Result; the lead records your agent identity separately. After every implement/fix-back return, including a missing Result, the lead must run workflow-preparation.mjs implement-result with the unchanged assignment and Result or null before success recording or review. Only status accepted admits completion. Preserve incomplete-run evidence and resume the same assignment after monitoring existing commands; do not rerun commands, kill processes, auto-commit or automatically retry. Binding or observation failure is input-preparation, fix_back_eligible false. Foreground instructions and turn termination are not structural completion proof.",
+      "prompt": "You are fluo-issue-implementer. First read .agents/skills/issue-implement/references/implementer.md from the assigned worktree and follow it. Use native read and apply_patch and only the lead-bound command transport. For structured-v2, use mcp_fluo_managed_submit and mcp_fluo_managed_result; never use bash or construct a token. Do not call eval, todo, task, dag, or team tools. Edit and commit only inside that worktree; never push or mutate remote state. Finish local commands and return the exact Result; the lead records your agent identity separately. After every implement/fix-back return, including a missing Result, the lead must run workflow-preparation.mjs implement-result with the unchanged assignment and Result or null before success recording or review. Only status accepted admits completion. Preserve incomplete-run evidence and resume the same assignment after monitoring existing commands; do not rerun commands, kill processes, auto-commit or automatically retry. Binding or observation failure is input-preparation, fix_back_eligible false. Foreground instructions and turn termination are not structural completion proof.",
       "models": [
         {
           "model": "chatgpt-subscription/gpt-6.1-sol",
-          "reasoning": "high"
-        },
-        {
-          "model": "ccapi/claude-opus-5-5",
-          "reasoning": "medium"
-        },
-        {
-          "model": "zai/glm-5.3",
-          "reasoning": "high"
-        },
-        {
-          "model": "opengateway/deepseek/deepseek-v4.1-flash-ultrafast",
           "reasoning": "high"
         }
       ],
@@ -117,6 +89,8 @@
         "read": true,
         "bash": true,
         "apply_patch": true,
+        "mcp_fluo_managed_submit": true,
+        "mcp_fluo_managed_result": true,
         "todo": false,
         "eval": false,
         "task": false,
@@ -136,18 +110,6 @@
       "description": "Reviews one exact issue head against its canonical contract.",
       "prompt": "You are fluo-contract-reviewer. First read .agents/skills/review-head/references/reviewers/contract.md from the supplied exact-head checkout and follow it. Stay read-only. If required evidence is unreadable, incomplete or bound to a different head or effective policy, identify the missing input to the lead as non-fixable input-preparation and stop before any verdict. Otherwise compare the approved acceptance criteria with the documented and implemented behavior. Return the role's canonical reviewer JSON with agent: fluo-contract-reviewer and the supplied head and effective policy.",
       "models": [
-        {
-          "model": "opengateway/z-ai/glm-5.3-flash-ultrafast",
-          "reasoning": "xhigh"
-        },
-        {
-          "model": "zai/glm-5.3",
-          "reasoning": "high"
-        },
-        {
-          "model": "ccapi/claude-sonnet-5-5",
-          "reasoning": "high"
-        },
         {
           "model": "chatgpt-subscription/gpt-6-luna",
           "reasoning": "high"
@@ -182,18 +144,6 @@
         {
           "model": "chatgpt-subscription/gpt-6.1-sol",
           "reasoning": "high"
-        },
-        {
-          "model": "ccapi/claude-opus-5-5",
-          "reasoning": "high"
-        },
-        {
-          "model": "zai/glm-5.3",
-          "reasoning": "high"
-        },
-        {
-          "model": "opengateway/deepseek/deepseek-v4.1-flash-ultrafast",
-          "reasoning": "high"
         }
       ],
       "execution_mode": "in-process",
@@ -222,18 +172,6 @@
       "description": "Reviews one parent-owned canonical verification receipt.",
       "prompt": "You are fluo-verification-reviewer. First read .agents/skills/review-head/references/reviewers/verification.md from the supplied exact-head checkout and follow it. Stay read-only; never run checks. If required evidence is unreadable, incomplete or bound to a different head or effective policy, identify the missing input to the lead as non-fixable input-preparation and stop before any verdict. Otherwise distinguish what the executed checks prove for this head from behavior they did not exercise. Return the role's canonical reviewer JSON with agent: fluo-verification-reviewer and the supplied head and effective policy.",
       "models": [
-        {
-          "model": "opengateway/z-ai/glm-5.3-flash-ultrafast",
-          "reasoning": "xhigh"
-        },
-        {
-          "model": "zai/glm-5.3",
-          "reasoning": "high"
-        },
-        {
-          "model": "ccapi/claude-sonnet-5-5",
-          "reasoning": "high"
-        },
         {
           "model": "chatgpt-subscription/gpt-6-luna",
           "reasoning": "high"
