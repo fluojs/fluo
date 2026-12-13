@@ -2769,6 +2769,41 @@ async function runningCommand(t, cwd) {
   return { pid: child.pid, descendant: ready.descendant, stop };
 }
 
+test('Linux protected cwd: unrelated service does not block but a protected worktree writer does',
+  { skip: process.platform !== 'linux' || process.env.FLUO_CWD_CHECK_TEST !== '1' }, async t => {
+    const value = completion(t, 'implement', true);
+    value.wrapper.result = value.commitChange();
+    const worker = spawn('python3', ['-c', `import ctypes, os, sys
+assert ctypes.CDLL(None).prctl(4,0,0,0,0)==0
+print('ready', flush=True)
+if sys.stdin.readline():
+    os.chdir(sys.argv[1])
+    print('entered', flush=True)
+    sys.stdin.readline()`, join(value.worktree, 'packages')], { cwd: value.root, stdio: ['pipe', 'pipe', 'inherit'] });
+    const closed = once(worker, 'close');
+    t.after(async () => { worker.stdin.end(); await closed; });
+    await once(worker.stdout, 'data', { signal: AbortSignal.timeout(10000) });
+    assert.throws(() => fs.readlinkSync(`/proc/${worker.pid}/cwd`), { code: 'EACCES' });
+    const previous = process.env.FLUO_CWD_CHECK;
+    t.after(() => {
+      if (previous === undefined) delete process.env.FLUO_CWD_CHECK;
+      else process.env.FLUO_CWD_CHECK = previous;
+    });
+    delete process.env.FLUO_CWD_CHECK;
+    assert.throws(() => preparation.prepareImplementResult(value.wrapper), /EACCES/);
+    writeFileSync(join(value.root, '.omo/fluo-cwd-check.enabled'), '');
+    process.env.FLUO_CWD_CHECK = '0';
+    assert.throws(() => preparation.prepareImplementResult(value.wrapper), /EACCES/);
+    delete process.env.FLUO_CWD_CHECK;
+    assert.equal(preparation.prepareImplementResult(value.wrapper).status, 'accepted');
+    const entered = once(worker.stdout, 'data', { signal: AbortSignal.timeout(10000) });
+    worker.stdin.write('enter\n');
+    await entered;
+    const observed = preparation.prepareImplementResult(value.wrapper);
+    assert.deepEqual(observed.reasons, ['running-processes']);
+    assert.ok(observed.processes.some(row => row.pid === worker.pid));
+  });
+
 test('#4139 completion CLI: missing result with running command and staged change -> all incomplete evidence', async (t) => {
   const value = completion(t);
   const command = await runningCommand(t, value.worktree);
