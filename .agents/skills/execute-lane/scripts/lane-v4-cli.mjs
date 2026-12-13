@@ -69,6 +69,7 @@ import { coordinateGeneratedIntegration, coordinatePreflightOverlap, externalOve
 import { observeKnownBaseline, validateKnownBaseline } from "./known-baseline.mjs";
 import { assertAgentIdentity, dispatchFor, DispatchPreparationError, readRegisteredAgents, validateDispatchTarget, validateUnavailableTarget } from "./dispatch-targets.mjs";
 import { initialLanePath } from "./execution-lane-path.mjs";
+import { ensureCheckout, ensureEnvironment, executeWithEnvironment, executionPrefix, stageGuide } from "./lane-environment.mjs";
 import { checkpoint } from "./lane-checkpoint.mjs";
 import { adjustLane, adjustmentDecision, adjustments, paused } from "./lane-adjustment.mjs";
 import { assertRecoveryLead, managedStep, observeInterruptedFixBack, pendingReviewAxes, recoveryLeadSource, recoveryStep, verificationOrder, verifyReviewerDelivery, waitResumeRelease, WorkflowPreparationError } from "./workflow-preparation.mjs";
@@ -1240,6 +1241,9 @@ const main = async () => {
 	const preparationBlocker = command === "record-review-preparation-blocker"
 		? parseReviewPreparationBlocker(args) : null;
 	const root = resolve(arg(args, "--root", "."));
+	const integrated = args.includes("--dev-env");
+	const guided = integrated || args.includes("--guide");
+	if (integrated && command === "init") ensureEnvironment(root, ["base"]);
 	if (command === "resume-wait") {
 		try {
 			const result = await waitResumeRelease(root, resolve(root, arg(args, "--lane")),
@@ -1343,6 +1347,19 @@ const main = async () => {
 	}
 
 	const lanePath = realpathSync(resolve(root, arg(args, "--lane")));
+	if (integrated && (["managed-bind", "managed-run"].includes(command) || command === "recovery" &&
+		["open", "restart-unbound", "restart-rejected", "adopt", "prepare", "failure", "verify"].includes(arg(args, "--action")))) {
+		if (realpathSync(process.cwd()) !== realpathSync(root)) throw new WorkflowPreparationError("dev-env: run the producer from the state root");
+		const source = loadLane(lanePath);
+		const current = issueEntry(source, Number(arg(args, "--issue")));
+		const accepted = current.facts?.preflight?.value;
+		if (!accepted) throw new WorkflowPreparationError("dev-env: no accepted contract");
+		validatePreflight(accepted);
+		if (isolatedLane(root, source.lane_id)) throw new WorkflowPreparationError("dev-env: use the sealed isolated execution profile");
+		process.exitCode = executeWithEnvironment(root, accepted, fileURLToPath(import.meta.url),
+			[command, ...args.filter(arg => arg !== "--dev-env")]);
+		return;
+	}
 	const adjustment = adjustments.includes(command);
 	const capture = ["checkpoint", "resume"].includes(command);
 	const retryWrite = ["enable-recovery-budget", "begin-retry", "interrupt-retry"].includes(command);
@@ -1417,8 +1434,10 @@ const main = async () => {
 			process.stdout.write(`${JSON.stringify(states)}\n`);
 			return;
 		}
+		if (integrated) ensureEnvironment(root, ["base"]);
 		const rows = snapshotAll().filter(row => entries.some(entry => entry.issue === row.issue));
 		process.stdout.write(`${JSON.stringify(states.map(state => ({ ...state,
+			...(guided ? { guide: rows.find(row => row.issue === state.issue).guide } : {}),
 			decision: rows.find(row => row.issue === state.issue).decision })), null, 2)}\n`);
 		return;
 	};
@@ -1621,6 +1640,7 @@ const main = async () => {
 		}
 		return coordinated.map(({ obs, ...row }) =>
 			({ ...row, ...(obs.externalOverlaps ? { externalOverlaps: obs.externalOverlaps } : {}),
+				...(guided ? { guide: stageGuide(fresh.issues[row.issue], row.decision) } : {}),
 				...(withObservations ? { obs } : {}) }));
 	};
 
@@ -1647,9 +1667,10 @@ const main = async () => {
 	if (command === "plan-all") {
 		const withRetro = args.includes("--with-retro");
 		const snapshots = snapshotAll(withRetro);
-		const issues = snapshots.map(({ issue, decision, externalOverlaps }) => ({
+		const issues = snapshots.map(({ issue, decision, externalOverlaps, guide }) => ({
 			issue,
 			decision,
+			...(guide ? { guide } : {}),
 			...(externalOverlaps ? { externalOverlaps } : {}),
 		}));
 		const retrospective = withRetro
@@ -2117,6 +2138,21 @@ const main = async () => {
 		return;
 	}
 
+	if (command === "environment") {
+		const { obs, decision } = observeCoordinated(lane).coordinated.find(row => row.issue === issue);
+		const projected = withRetryDecision(entry, decision, Date.now());
+		if (!obs.preflightPolicy || obs.observationFailures.length || !obs.worktree || !obs.headSha ||
+			!["implement", "fix-back", "review"].includes(projected.action) || privateLane) {
+			throw recoveryError("dev-env: preparation requires a current executable plan and a non-isolated checkout");
+		}
+		const report = ensureCheckout(root, entry, obs, args.includes("--prepare"));
+		const fresh = issueEntry(loadLane(lanePath), issue);
+		if (!isDeepStrictEqual(entry, fresh)) throw recoveryError("dev-env: lane entry changed during preparation; re-plan");
+		process.stdout.write(`${JSON.stringify({ issue, head: obs.headSha, contract: obs.preflight.sha256, environment: report,
+			lead_argv: executionPrefix(root, obs.preflight), worker_argv: process.platform === "darwin"
+				? executionPrefix(obs.worktree, obs.preflight) : null })}\n`);
+		return;
+	}
 	if (command === "review-pending" || command === "verification-order") {
 		const { obs, decision } = snapshotAll(true).find(row => row.issue === issue);
 		if (!obs.preflightPolicy || obs.observationFailures.length || !obs.worktree || !obs.headSha ||
@@ -2129,9 +2165,9 @@ const main = async () => {
 		return;
 	}
 	if (command === "plan") {
-		const { obs, decision } = snapshotAll(true).find((row) => row.issue === issue);
+		const { obs, decision, guide } = snapshotAll(true).find((row) => row.issue === issue);
 		process.stdout.write(
-			`${JSON.stringify({ issue, decision, obs }, null, 2)}\n`,
+			`${JSON.stringify({ issue, decision, obs, ...(guide ? { guide } : {}) }, null, 2)}\n`,
 		);
 		return;
 	}

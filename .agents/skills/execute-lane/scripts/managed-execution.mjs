@@ -15,7 +15,7 @@ const source = join(dirname(modulePath), 'managed-execution-supervisor.c');
 const requestSource = join(dirname(modulePath), 'managed-request.mjs');
 const requestMcpSource = join(dirname(modulePath), 'managed-request-mcp.mjs');
 const isolationSource = join(dirname(modulePath), 'isolated-fix-back.mjs');
-const laneSources = ['lane-checkpoint.mjs', 'lane-adjustment.mjs', 'independent-attempt.mjs', 'attempt-observation.mjs',
+const laneSources = ['lane-checkpoint.mjs', 'lane-adjustment.mjs', 'independent-attempt.mjs', 'attempt-observation.mjs', 'lane-environment.mjs',
   'issue-ownership.mjs', 'issue-ownership-git.mjs'].map(name => join(dirname(modulePath), name));
 const codeRoot = resolve(dirname(modulePath), '../../../..');
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');

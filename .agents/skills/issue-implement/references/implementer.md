@@ -36,6 +36,13 @@ local contract rather than an obsolete orchestration protocol.
 
 ## Worktree and authority boundary
 
+On macOS, when the lead supplies `worker_argv`, use that exact argument
+prefix for identity probes, builds, Git and focused commands. Append the
+original executable and arguments without shell interpolation. For an approved
+shell expression append `/bin/sh`, `-c`, and the complete original literal.
+The prefix is scoped to the assigned checkout. Never perform setup or start
+another OmO. Linux managed workers use only the transport below.
+
 If the native dispatch includes `Fluo managed dispatch:`, wait for the lead
 to confirm binding before starting any worktree command. For
 `execution.transport:"structured-v2"`, use native `read`/`apply_patch` and
@@ -68,16 +75,9 @@ author receipts or run the producer. If fresh preparation reports
 return an input-preparation failure without starting work. Only historical
 unregistered assignments and other supported host profiles remain legacy.
 
-For a trusted `recovery --action adopt` dispatch, wait outside the checkout
-for the lead to bind the new worker and confirm the exact checkpoint. On
-Linux also wait for the new managed binding. The original starting head is
-the cumulative diff anchor. Confirm the checkpoint HEAD, ancestry, assigned
-branch and worktree before proceeding. Preserve the existing staged,
-unstaged and untracked work. Complete only the approved changes. Revalidate
-the entire candidate, including every required focused check. A complete
-committed candidate needs no empty commit. Report a fresh Result with the
-original previous head and actual cumulative paths. Do not claim any past
-command, result, verification or review as your own.
+For trusted adoption, explicit unchanged-head resume or a separately
+prepared `recovery-input`, follow [worker recovery](worker-recovery.md),
+including wait-before-read and candidate identity rules.
 
 For an ordinary assignment, before reading issue code or editing, confirm the working directory resolves
 to `WORKTREE_PATH`, the checkout is the assigned branch, and HEAD equals the
@@ -85,83 +85,13 @@ input `starting_head_sha`. Preserve the issue, branch, worktree, optional PR,
 and commit history. Stop on identity drift; never repair it by replacing an
 identity or moving changes to another worktree.
 
-An explicit unchanged-head resume carries ordinary `implement-input`, the
-original Input and contract, and a separate native marker. For this follow-up
-only, read the trusted lead-root role reference first instead of the assigned
-checkout reference. Run the lead-supplied `resume-wait` command from the
-trusted root before entering or reading the assigned checkout or running any
-worktree commands. The successful `status:"released"` response authenticates
-the persisted binding to this native task and epoch, not merely an artifact
-or a lead message. On failure or timeout, return input-preparation failure
-evidence without starting work. Do not end the turn or start a new epoch to
-wait. After successful release, read the assigned reference and follow the strict
-starting HEAD contract and create a new scoped commit and Result; do not
-reconstruct the first missing Result or edit its evidence. The lead owns
-native custody, separate admission and independent exact-head validation.
-
-For a resume also carrying `Fluo managed dispatch:`, use the newly bound
-managed transport instead of a raw `resume-wait`. The lead must bind the
-distinct follow-up native dispatch to recovery before it can enroll that
-transport. Use its first identity request, not the original execution prefix;
-no checkout edits or other commands precede successful identity confirmation.
-
-The separate lead-prepared `kind:"recovery-input"` is only for a prospective
-command-correction recovery under execute-lane. Read that prepared relationship
-and its current contract. Verify the real assigned branch/worktree and exact
-candidate HEAD/tree, the original starting head ancestry and cumulative
-approved diff. As with checkpoint adoption, `starting_head_sha` is the preserved
-original diff anchor; the candidate, not a new starting identity, is where
-you run the currently required focused checks. Do not change the existing
-candidate commit or create an empty replacement commit. Return a new exact
-version 1 Result from your actual work, using the current preflight digest,
-original previous head and actual cumulative changed files. An ordinary
-assignment still requires the strict starting HEAD.
-The lead captures the native dispatch and return and independently executes
-all current local requirements before admitting recovery; your report is not
-that independent receipt. Do not edit recovery storage or lane state, invent
-an earlier return, or treat an existing commit alone as completion.
-
-The lead prepares either mode with `{version:1,stage:"implement",root,
-accepted_contract_path,contract,input}`. Preparation checks authoritative
-contract equality, issue/digest, worktree realpath/common repository and clean
-identity, then returns `{status:"prepared",kind:"implement-input",dispatch,
-input,contract,prerequisites}`. Commands without PATH assignments search declared
-absolute `path_dirs` then inherited PATH for executable regular files. Leading
-`PATH=... cmd` and `export PATH=...; cmd` search only the command's PATH in order;
-`path_dirs` never adds directories to it. Literal single/double quotes work;
-unquoted or double-quoted `$PATH`/`${PATH}` expands inherited PATH at its position,
-while single quotes keep it literal. Relative/empty entries resolve from the
-assigned worktree. The non-export form supports one simple command only.
-Reject `PATH=/cmd-tools pnpm --version && node check.mjs`; use
-`export PATH=/cmd-tools; pnpm --version && node check.mjs` for persistence.
-Unquoted command boundaries are unsupported in the non-export form; quoted
-operators such as `pnpm '&&' ';'` remain literal arguments.
-Preparation also checks declared worktree-relative
-dependency directories and concrete build files. It runs no tools, install,
-build or tests, and never executes a validation command, shell or substitution.
-Good: `PATH=/opt/node/bin:/opt/pnpm/bin:$PATH pnpm test:node` or
-`export PATH="/opt/node/bin:/opt/pnpm/bin:$PATH"; pnpm test:node`.
-Wrong: `PATH=/opt/node/bin pnpm test:node` with pnpm only in inherited PATH or
-declared `/opt/pnpm/bin`. Unsupported substitutions (for example
-`PATH=$(find-tools) pnpm test`), other variables/parameter operations, unquoted
-tilde/globs, escapes, malformed quotes and wrapped/later/multiple PATH assignments
-produce `input-preparation`, `fix_back_eligible:false` rather than an inherited
-PATH success. Wrapped env resets (`env -u PATH pnpm test`,
-`env --unset=PATH pnpm test`, `env -i pnpm test`, and the `--unset PATH`,
-`-uPATH`, `--ignore-environment` and `env -` forms) also produce that typed block.
-They cannot use declared or inherited tools to infer success.
-`pnpm 'env -u PATH' '-i'` and `env -u OTHER pnpm 'PATH='` remain ordinary
-non-PATH-modifying contexts.
-Short env option groups are scanned in order: `-vi` and `-iv` also reset PATH.
-`-u` consumes its attached or following name; `-vuindirect` keeps that name
-literal. Unknown env options, including unmodelled long options and their
-operands, receive the same typed block.
-Use the declared PATH and already prepared build prerequisites
-for focused commands. CI-only checks remain pending remote checks, never local
-PASS. Missing items and their commands are input-preparation blocks with
-`fix_back_eligible:false`; the lead repairs the environment before redispatch,
-or returns a conflicting contract to preflight. PR remote observation remains
-with the lead. Do not add these wrapper fields to the exact Input or Result.
+Use the accepted command's declared PATH and already prepared dependencies
+and artifacts. dev-env setup is [lead-only](../SKILL.md#lead-prepares-the-assignment);
+managed workers never invoke the dev CLI. Environment setup is not a passing
+check. CI-only entries remain remote checks, never local PASS. Report missing
+prerequisites and their commands as `input-preparation`,
+`fix_back_eligible:false`; do not repair the lead environment or change the
+contract. Keep prerequisite/transport fields outside the exact Input and Result.
 
 Allowed: read/edit assigned worktree files, write regression tests and required
 doc/release companions, run focused tests and changed-file diagnostics, stage
@@ -239,24 +169,11 @@ focused check. An unfixable or non-reproducible blocker is failure evidence,
 not permission to change its identity or acceptance scope. The lane, not this
 task, decides retry limits and human escalation.
 
-For an existing tooling Vitest CI assertion, preserve the selected test files
-and tell the lead each full test name and first assertion source location.
-Do not edit a test to create a projection, collect the lead's paired proof,
-or add proof keys to `Result`. The lead owns exact-head capture and replay in
-[`review-head`](../../review-head/SKILL.md#unchanged-existing-tooling-vitest-assertions);
-a focused pass alone is not paired remediation evidence. The pair runs on
-shared preparer dependencies and does not certify either installed graph.
-Report any actual dependency resolution evidence separately; the lead needs
-an independent accepted current-head frozen-install receipt for review.
-
-For the separately approved persisted-identity coverage criterion, preserve
-the already working guard and add its first-observation regression. The
-original projection PASS is not RED. The new admission code has its own
-test-body historical RED and same-argv GREEN; retain the test-only projection
-and the exact assertion location for the lead. The lead independently captures
-healthy PASS/guard-removal FAIL in an isolated checkout, verifies restoration
-and authenticates both proofs before fresh review. Do not add proof fields
-to Result or reinterpret the original unresolved BLOCK.
+For test-only projections, unchanged tooling Vitest CI assertions and
+expressly approved persisted-identity coverage, follow
+[fix-back evidence exceptions](fix-back-evidence.md). Report any actual
+dependency resolution evidence separately. A focused pass is not a lead
+paired proof; never add proof keys to Result.
 
 ## Task report and stop condition
 

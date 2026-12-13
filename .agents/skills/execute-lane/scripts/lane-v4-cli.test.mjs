@@ -23,7 +23,7 @@ import { fixtureProcessTable } from './managed-execution.test.mjs';
 
 const script = new URL('./lane-v4-cli.mjs', import.meta.url).pathname;
 
-for (const scenario of ['ordinary', 'unchanged', 'detached-cli', 'terminal', 'format',
+for (const scenario of ['ordinary', 'environment', 'unchanged', 'detached-cli', 'terminal', 'format',
   'correction', 'correction-unbound', 'correction-detached', 'correction-detached-unbound',
   'scope', 'scope-unbound', 'scope-detached', 'scope-detached-unbound',
   'failed-error', 'failed-interrupted', 'failed-cancelled']) test(scenario === 'ordinary'
@@ -31,6 +31,19 @@ for (const scenario of ['ordinary', 'unchanged', 'detached-cli', 'terminal', 'fo
   : `managed-recovery-${scenario}: preserves native execution custody through admission`,
   { skip: process.platform !== 'linux' }, t => {
     const f = fixture(t, true);
+    if (scenario === 'environment') {
+      f.env.FLUO_DEV_BIN = process.env.FLUO_TEST_DEV_BIN ?? join(f.root, 'bin', 'dev');
+      if (!process.env.FLUO_TEST_DEV_BIN) {
+        writeFileSync(f.env.FLUO_DEV_BIN, `#!/bin/sh
+set -eu
+test "$1" = exec && test "$2" = --root && test "$3" = "$PWD" && test "$4" = --task && test "$5" = base && test "$6" = -- || exit 2
+shift 6
+export npm_config_manage_package_manager_versions=false
+exec "$@"
+`, { mode: 0o755 });
+      }
+      f.env.npm_config_manage_package_manager_versions = 'true';
+    }
     const failedStatus = scenario.startsWith('failed-') ? scenario.slice(7) : null;
     const correction = scenario.startsWith('correction');
     const scope = scenario.startsWith('scope');
@@ -93,11 +106,13 @@ for (const scenario of ['ordinary', 'unchanged', 'detached-cli', 'terminal', 'fo
     const token = '1'.repeat(32);
     const command = scope ? 'pwd && echo changed > docs/guide.md && git add docs/guide.md'
       : scenario === 'unchanged' || failedStatus ? 'pwd'
+      : scenario === 'environment' ? 'pwd && test "$npm_config_manage_package_manager_versions" = false && echo changed > docs/guide.md && git add docs/guide.md && git -c commit.gpgsign=false commit -qm managed'
       : 'pwd && echo changed > docs/guide.md && git add docs/guide.md && git -c commit.gpgsign=false commit -qm managed';
     const request = `${binding.transport_prefix}${token} '${command}'`;
     const event = message => appendFileSync(session, JSON.stringify({ type: 'message', message }) + '\n');
     event({ role: 'assistant', content: [{ type: 'toolCall', id: 'one', name: 'bash', arguments: { command: request } }] });
-    const receipt = output(cli('managed-run', '--token', token));
+    const receipt = output(cli('managed-run', '--token', token, ...(scenario === 'environment' ? ['--dev-env'] : [])));
+    if (scenario === 'environment') assert.deepEqual(receipt.argv, ['/bin/sh', '-c', command]);
     assert.equal(receipt.cwd, f.worktree);
     assert.equal(receipt.exit_code, 0);
     const wait = spawnSync('/bin/sh', ['-c', request], { cwd: f.root, env: f.env, encoding: 'utf8', timeout: 15_000 });
@@ -260,7 +275,7 @@ for (const scenario of ['ordinary', 'unchanged', 'detached-cli', 'terminal', 'fo
       assert.equal(originalWait.stdout.trim(), f.worktree);
       return;
     }
-    if (scenario === 'detached-cli' || scenario === 'format') {
+    if (scenario === 'detached-cli' || scenario === 'format' || scenario === 'environment') {
       const returned = recovery('return');
       if (scenario === 'format') {
         assert.equal(returned.status, 2, returned.stderr);
@@ -2631,6 +2646,70 @@ for (const legacy of [false, true]) {
     assert.deepEqual(readFileSync(join(f.root, relativeLane)), saved);
   });
 }
+
+test('lane environment: absent host tool blocks integrated init, not existing plans or checkpoint capture', t => {
+  const f = fixture(t);
+  f.env.FLUO_DEV_BIN = join(f.root, 'not-installed');
+  const result = f.cli('init', ['--lane-id', 'missing', '--issue', '42', '--dev-env'], false);
+  assert.equal(JSON.parse(result.stderr).kind, 'input-preparation');
+  assert.equal(existsSync(join(f.root, '.omo/lanes/missing.json')), false);
+  assert.equal(f.plan().guide, undefined);
+  f.set('preflight', f.preflight());
+  f.implement();
+  writeFileSync(join(f.worktree, 'docs/guide.md'), 'pending');
+  const resumed = f.cli('resume', [...f.common, '--dev-env'], false);
+  assert.match(resumed.stderr, /FLUO_DEV_BIN/);
+  assert.equal(JSON.parse(readFileSync(f.lanePath)).issues[42].checkpoint.dirty, true);
+  assert.equal(f.plan().decision.reason, 'checkpoint-awaiting-adoption');
+});
+
+test('lane environment: malformed contract does not break sibling guidance or resume', t => {
+  const f = fixture(t);
+  const lane = JSON.parse(readFileSync(f.lanePath));
+  lane.issues[43] = { ...structuredClone(lane.issues[42]), issue: 43, branch: 'issue-43' };
+  lane.issues[42].facts.preflight = { value: { ...f.preflight(), validation_requirements: [null] } };
+  writeFileSync(f.lanePath, JSON.stringify(lane));
+  for (const action of ['plan-all', 'resume']) {
+    const rows = JSON.parse(f.cli(action, ['--lane', f.lanePath, '--guide']).stdout);
+    assert.deepEqual(rows.map(row => row.decision.action), ['preflight', 'preflight']);
+    assert.equal(rows[0].guide.environment.declared, false);
+    assert.ok(rows[1].guide.references.includes('.agents/skills/issue-preflight/SKILL.md'));
+  }
+});
+
+test('lane environment: recheck intake, guide from local checks only, prepare the actual clean checkout', t => {
+  const f = fixture(t);
+  const log = join(f.root, 'environment.log');
+  f.env.FLUO_DEV_BIN = join(f.root, 'bin', 'dev');
+  writeFileSync(f.env.FLUO_DEV_BIN, `#!${process.execPath}
+const args = process.argv.slice(2);
+require('node:fs').appendFileSync(${JSON.stringify(log)}, JSON.stringify(args)+'\\n');
+console.log(JSON.stringify({ version: 1, action: args[0], root: process.cwd(), project: 'fluo',
+ tasks: args[args.indexOf('--task')+1].split(','), ready: true, checks: [{ name: 'host', status: 'pass' }] }));
+`, { mode: 0o755 });
+  f.cli('init', ['--lane-id', 'integrated', '--issue', '42', '--dev-env']);
+  const resumed = JSON.parse(f.cli('resume', [...f.common, '--dev-env']).stdout)[0];
+  assert.ok(resumed.guide.references.includes('.agents/skills/issue-preflight/SKILL.md'));
+  const commands = ['pnpm sandbox:matrix', 'docker info'];
+  f.set('preflight', f.preflight({ validation: commands, validation_requirements: commands.map(command => ({
+    validation: command, kind: 'local', command, prerequisites: { tools: [], artifacts: [] },
+  })) }));
+  f.git(f.root, 'worktree', 'add', '-b', 'issue-42', f.worktree, 'main');
+  const plan = JSON.parse(f.cli('plan', [...f.common, '--guide']).stdout);
+  assert.deepEqual(plan.guide.environment.tasks, ['base', 'browser', 'build', 'container']);
+  assert.deepEqual(plan.decision, f.plan().decision);
+  const result = JSON.parse(f.cli('environment', [...f.common, '--prepare']).stdout);
+  assert.equal(result.environment.root, f.worktree);
+  const prefix = cwd => [f.env.FLUO_DEV_BIN, 'exec', '--root', cwd, '--task', 'base,browser,build,container', '--'];
+  assert.deepEqual(result.lead_argv, prefix(f.root));
+  assert.deepEqual(result.worker_argv, process.platform === 'darwin' ? prefix(f.worktree) : null);
+  const calls = readFileSync(log, 'utf8').trim().split('\n').map(line => JSON.parse(line));
+  assert.equal(calls.length, 3);
+  assert.ok(calls[2].includes('--prepare'));
+  writeFileSync(join(f.worktree, 'docs/guide.md'), 'unstaged');
+  assert.match(f.cli('environment', [...f.common, '--prepare'], false).stderr, /dirty work/);
+  assert.equal(readFileSync(log, 'utf8').trim().split('\n').length, 3);
+});
 
 test('ownership policy: absence of a matching host grant blocks only the selected issue', t => {
   const f = fixture(t);

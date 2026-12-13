@@ -126,7 +126,7 @@ Authenticate rather than trust:
 ## Same-head and authority rules
 
 For a prepared `review-transfer`, first follow
-`../../SKILL.md#bounded-complete-review-transfer`. Authenticate the manifest and
+[the bounded review transfer procedure](../review-transfer.md). Authenticate the manifest and
 all ordered units against the unchanged lead-provided transfer, and read every
 bounded unit completely to recover the original common/readable_index.
 Do not judge from a manifest, summary or clipped unit. Any transfer failure is
