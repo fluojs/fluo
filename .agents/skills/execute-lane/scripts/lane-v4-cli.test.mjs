@@ -137,8 +137,11 @@ exec "$@"
         arguments: { command: 'missing-program', run_in_background: false } }] });
       event({ role: 'toolResult', toolCallId: 'bad', toolName: 'bash', isError: true });
       event({ role: 'assistant', content: [{ type: 'text', text: 'No Result' }] });
-      writeFileSync(taskFile, JSON.stringify({ ...task, child_session_id: child, status: 'completed',
-        terminal_at: new Date().toISOString(), final_response: 'No Result' }));
+      const finished = new Date().toISOString();
+      const resident = { ...task, child_session_id: child, status: 'completed',
+        terminal_at: finished, updated_at: finished, final_response: 'No Result',
+        residency_state: 'resident', host_pid: 42, host_claim: { pid: 42, start: 'linux-proc-start-ticks:11', at: finished } };
+      writeFileSync(taskFile, JSON.stringify(resident));
       assert.match(cli('managed-seal').stderr, /unmatched bash transport/);
       assert.match(recovery('return').stderr, /unmatched bash transport/);
       f.cli('checkpoint', f.common);
@@ -148,6 +151,16 @@ exec "$@"
       assert.equal(source.recovery.task_id, id);
       assert.equal(source.recovery.execution, binding.execution_id);
       assert.deepEqual(readFileSync(f.lanePath), before);
+      const { host_pid, host_claim, ...retained } = resident;
+      const detached = { ...retained, residency_state: 'rpc_detached', updated_at: new Date().toISOString() };
+      writeFileSync(taskFile, JSON.stringify(detached));
+      assert.deepEqual(output(inspect()), source);
+      for (const change of [{ host_pid }, { host_claim }, { run_start_epoch: 2 }, { final_response: 'changed' },
+        { residency_state: 'running' }, { updated_at: '2000-01-01T00:00:00.000Z' }, { terminal_at: 'changed' }]) {
+        writeFileSync(taskFile, JSON.stringify({ ...detached, ...change }));
+        assert.match(inspect().stderr, /missing exact terminal return/);
+      }
+      writeFileSync(taskFile, JSON.stringify(detached));
       const evidence = join(f.root, '.omo/attempt-evidence.json');
       const checked_at = new Date().toISOString();
       writeFileSync(evidence, JSON.stringify({ settlement: { source, state: 'settled', evidence_ref: 'settled', checked_at },

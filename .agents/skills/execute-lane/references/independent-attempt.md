@@ -19,6 +19,10 @@ HEAD and a matching saved checkpoint, `attempt-source` also recognizes:
   return. A missing, running or same-epoch task is not eligible.
 
 Keep the returned `source.recovery` intact in both source-bound records.
+For a saved completed task, the only allowed metadata transition is from
+`resident` at completion to `rpc_detached` with both matching host claim
+and PID removed and a nondecreasing update time. All other fields must
+still match. Hash the original captured task, never the detached copy.
 The task record alone does not establish settlement. Independently verify
 the original worker, descendants, pending requests and other writers are
 settled, external ownership is resolved and the exact new attempt is
