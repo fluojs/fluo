@@ -709,11 +709,30 @@ function observeRecoveryTask(root, id, marker, previous, worker = false, live = 
     && task.spawn_spec?.prompt?.split('\n').includes(marker)
     && realpathSync(task.spawn_spec.cwd) === root,
   'recovery: native dispatch binding mismatch');
-  const sessionPath = task.host_session?.session_path;
+  // In-process preflight has no host_session. Resolve only the single native
+  // transcript in this task's own store, never a caller-supplied substitute.
+  const inProcess = agent === 'fluo-issue-preflight' && task.execution_mode === 'in-process'
+    && !Object.hasOwn(task, 'host_session');
+  let sessionPath = task.host_session?.session_path;
+  if (inProcess) {
+    const directory = resolve(store, 'children', id, 'sessions', id);
+    const files = readdirSync(directory, { withFileTypes: true }).filter(file => file.name.endsWith('.jsonl'));
+    requireInput(files.length === 1 && files[0].isFile() && realpathSync(directory) === directory,
+      'recovery: native child session unavailable');
+    sessionPath = resolve(directory, files[0].name);
+  }
   requireInput(isAbsolute(sessionPath ?? '') && realpathSync(sessionPath) === sessionPath
     && sessionPath.startsWith(`${store}/children/${id}/sessions/`),
   'recovery: native child session unavailable');
   const header = JSON.parse(readFileSync(sessionPath, 'utf8').split('\n')[0]);
+  if (inProcess) {
+    requireInput(header.cwd === root && header.spawnedBy?.rootSessionId === parent
+      && typeof header.timestamp === 'string' && Number.isFinite(Date.parse(header.timestamp))
+      && header.timestamp === new Date(header.timestamp).toISOString()
+      && basename(sessionPath) === `${header.timestamp.replace(/[:.]/gu, '-')}_${task.child_session_id}.jsonl`
+      && task.notification?.run_epoch === task.run_start_epoch,
+    'recovery: native child session mismatch');
+  }
   requireInput(header.type === 'session' && header.id === task.child_session_id
     && header.spawnedBy?.taskId === id && header.spawnedBy.parentSessionId === parent,
   'recovery: native child lineage mismatch');
@@ -721,7 +740,7 @@ function observeRecoveryTask(root, id, marker, previous, worker = false, live = 
     && header.spawnedBy.rootSessionId === parent && task.status === 'running',
   'recovery: worker is not the live registered child');
   const identity = { id, parent, child: header.id, epoch: task.run_start_epoch,
-    prompt_sha256: sha256(task.spawn_spec.prompt), sessionPath };
+    prompt_sha256: sha256(task.spawn_spec.prompt), sessionPath, ...(inProcess ? { inProcess: true } : {}) };
   requireInput(Number.isSafeInteger(identity.epoch) && identity.epoch >= 0
     && (!previous || isDeepStrictEqual(identity, previous)), 'recovery: changed native dispatch');
   if (worker) requireInput(task.notification?.run_epoch === identity.epoch,

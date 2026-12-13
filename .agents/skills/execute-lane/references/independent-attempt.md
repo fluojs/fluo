@@ -43,6 +43,11 @@ Inputs must be owner-controlled files below the root `.omo/`. Do not run
    line in the registered preflight prompt. Require the complete answer as
    JSON with `contract_input`. While that task is live call
    `bind-attempt-preflight --footprint-file <file> --task-id <id>`.
+   A registered `in-process` preflight without `host_session` must have
+   exactly one native JSONL in `children/<task>/sessions/<task>/`, with
+   matching timestamp, child ID, root, lineage and notification epoch.
+   Bind while live; never import a completed response after a missed bind.
+   Process-backed workers still require their recorded session path.
    `set-fact --kind preflight` verifies its actual final return. Never
    substitute a contract from another attempt.
 3. The first implementation requires prospective `recovery --action open`,
