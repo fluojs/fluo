@@ -155,6 +155,13 @@ exec "$@"
           resource_conflict: false, approval_ref: 'approved', resource_evidence: 'free', checked_at } }));
       assert.match(cli('independent-attempt', '--repository', repository, '--attempt-input', evidence).stderr,
         /unmanaged shell effects require independent review/);
+      const blocked = JSON.parse(before);
+      blocked.issues[42].blocker = { type: 'input-preparation', phase: 'implement', fix_back_eligible: false };
+      writeFileSync(f.lanePath, JSON.stringify(blocked));
+      assert.match(inspect().stderr, /pending return with a phase blocker/);
+      assert.match(cli('independent-attempt', '--repository', repository, '--attempt-input', evidence).stderr,
+        /pending return with a phase blocker/);
+      writeFileSync(f.lanePath, before);
       assert.equal(existsSync(join(f.root, '.worktrees/issue-42-attempt-2')), false);
       const dir = join(f.root, '.omo/managed-execution', marker.split(' ').at(-1));
       writeFileSync(join(dir, 'unexpected.request'), '{}');

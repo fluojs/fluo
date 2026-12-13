@@ -240,6 +240,8 @@ function verifyHistory(root, lane, entry) {
 
 function sourceBinding(root, lane, entry, repository, checkout, selection) {
   check(sha(checkout?.head) && digest(checkout?.sha256), 'invalid preserved checkout evidence');
+  check(entry.facts?.['implementation-recovery']?.value?.stage !== 'return-pending' || entry.blocker === null,
+    'pending return with a phase blocker requires reconciliation');
   const { independent_attempts: _, ...previous } = entry;
   const recovery = record(entry.blocker) && text(entry.blocker.type) ? null : terminalRecovery(root, lane, entry, repository, checkout, selection);
   return { lane_id: lane.lane_id, issue: entry.issue, repository, branch: entry.branch, ...(recovery ? { recovery } : {}),

@@ -29,7 +29,9 @@ the new implementation. All ordinary gates below still apply.
 
 ### Failed auto call on the first independent branch
 
-A clean first independent attempt with `return-pending` may supply an
+A pending return with a phase blocker cannot use either archive path;
+reservation and publication both stop for reconciliation.
+A clean first independent attempt with `return-pending` and no blocker may supply an
 archive source only for an authenticated terminal null return with one
 unmatched foreground Bash error, otherwise paired reads, and an empty
 command inventory at the original detached producer. Keep the original
