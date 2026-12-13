@@ -3,6 +3,30 @@
 This recovery mode selects a new branch in the existing lane. It does not
 resume a previous assignment and never clears or rewrites its blocker.
 
+## Preserving a terminal recovery without a phase blocker
+
+Do not manufacture a failed `record` to obtain an explicit blocker. For
+an original, unpublished implementation with a dirty, unchanged starting
+HEAD and a matching saved checkpoint, `attempt-source` also recognizes:
+
+- `incomplete`: the digest-bound original dispatch, terminal null return
+  and incomplete wrapper agree. The only reasons are missing Result,
+  unchanged HEAD and dirty worktree, with no processes at observation.
+  A missing native task file can use that archived terminal record only
+  for preservation. A differing current task blocks selection.
+- `bound`: the same native task, child, parent and prompt are now terminal
+  at a later epoch. This is evidence of lost continuity, **not** a valid
+  return. A missing, running or same-epoch task is not eligible.
+
+Keep the returned `source.recovery` intact in both source-bound records.
+The task record alone does not establish settlement. Independently verify
+the original worker, descendants, pending requests and other writers are
+settled, external ownership is resolved and the exact new attempt is
+authorized. Otherwise stop before reservation. Keep the original checkout,
+checkpoint, native records, referenced recovery artifacts and pinned
+producer intact through publication. Never adopt their edits or Result as
+the new implementation. All ordinary gates below still apply.
+
 ## Lead integration
 
 Use `lane-v4-cli.mjs` with the original `--root`, `--lane` and `--issue`.

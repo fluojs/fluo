@@ -1,9 +1,10 @@
 import { execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { lstatSync, readFileSync, readlinkSync, realpathSync, readdirSync } from 'node:fs';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { managedMarker } from './managed-execution.mjs';
+import { matchesCheckpoint } from './lane-checkpoint.mjs';
 import { RECOVERY_BUDGET_MS } from './retry-budget.mjs';
 
 const record = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
@@ -115,6 +116,72 @@ function selectedFrom(entry) {
   return selected;
 }
 
+function recoveryArtifact(root, recovery, ref, name) {
+  const file = join(root, '.omo/implementation-recovery', recovery.id, name);
+  check(ref?.path === name && lstatSync(file, { throwIfNoEntry: false })?.isFile()
+    && realpathSync(file) === file, 'missing or redirected recovery artifact');
+  const bytes = readFileSync(file);
+  check(bytes.length === ref.bytes && hash(bytes) === ref.sha256, 'changed recovery artifact');
+  return JSON.parse(bytes);
+}
+
+// A terminal task is not proof of descendant settlement. The separate fresh
+// settlement, ownership and approval checks still apply before reservation.
+function terminalRecovery(root, lane, entry, repository) {
+  const recovery = entry.facts?.['implementation-recovery']?.value;
+  const input = recovery?.binding;
+  const contract = entry.facts?.preflight?.value;
+  check(entry.blocker === null && entry.branch === `issue-${entry.issue}` && !entry.checkpoint_error
+    && !entry.reassessment && !entry.retry_recovery?.active && identifier(recovery?.id)
+    && ['bound', 'incomplete'].includes(recovery.stage) && input?.mode === 'implement'
+    && input.issue_number === entry.issue && input.lane_id === lane.lane_id && input.branch === entry.branch
+    && input.base_branch === 'main' && input.worktree === `.worktrees/${entry.branch}`
+    && input.issue_url === `https://github.com/${repository}/issues/${entry.issue}` && input.existing_pr === null
+    && digest(contract?.sha256) && input.preflight_sha256 === contract.sha256
+    && entry.checkpoint?.contract === contract.sha256 && entry.checkpoint.dirty === true
+    && entry.checkpoint.head === input.starting_head_sha && matchesCheckpoint(root, lane, entry),
+  'missing or changed recovery checkpoint');
+  const original = recoveryArtifact(root, recovery, recovery.original, 'original.json');
+  const { identity, task } = recoveryArtifact(root, recovery, recovery.dispatch, 'dispatch.json');
+  check(isDeepStrictEqual(original.input, input) && isDeepStrictEqual(original.contract, contract)
+    && taskId(identity?.id) && text(identity.child) && text(identity.parent)
+    && Number.isSafeInteger(identity.epoch) && identity.epoch >= 0
+    && task?.task_id === identity.id && task.run_start_epoch === identity.epoch,
+  'changed original recovery dispatch');
+  const agent = process.env.OMO_CODING_AGENT_DIR ?? process.env.SENPI_CODING_AGENT_DIR;
+  check(isAbsolute(agent ?? '') && canonicalDir(agent), 'native agent directory required');
+  const project = `${basename(root).replace(/[^\p{L}\p{N}._-]/gu, '_')}-${hash(root).slice(0, 12)}`;
+  const file = join(agent, 'projects', project, 'senpi-task/tasks', `${identity.id}.json`);
+  const stat = lstatSync(file, { throwIfNoEntry: false });
+  check(!stat || (stat.isFile() && realpathSync(file) === file), 'redirected terminal task');
+  let terminal = stat && JSON.parse(readFileSync(file, 'utf8'));
+  if (recovery.stage === 'incomplete') {
+    const returned = recoveryArtifact(root, recovery, recovery.returned, 'return.json');
+    const report = recoveryArtifact(root, recovery, recovery.incomplete, 'incomplete.json');
+    check(returned.result === null && isDeepStrictEqual(returned.observed?.identity, identity)
+      && report.kind === 'incomplete-run' && report.status === 'incomplete' && report.lane_id === lane.lane_id
+      && report.issue_number === entry.issue && report.branch === entry.branch && report.preflight_sha256 === contract.sha256
+      && report.starting_head_sha === input.starting_head_sha && report.current_head_sha === input.starting_head_sha
+      && report.result?.present === false && report.result.valid === false && isDeepStrictEqual(report.processes, [])
+      && isDeepStrictEqual(report.reasons, ['missing-result', 'unchanged-head', 'dirty-worktree']),
+    'not an unchanged incomplete recovery');
+    check(!stat || isDeepStrictEqual(terminal, returned.observed.task), 'terminal task changed');
+    terminal = returned.observed.task;
+  } else {
+    check(!recovery.returned && !recovery.incomplete && terminal?.run_start_epoch > identity.epoch,
+      'bound recovery requires a later terminal epoch');
+  }
+  check(terminal?.task_id === identity.id && terminal.agent_type === 'fluo-issue-implementer'
+    && terminal.parent_session_id === identity.parent && terminal.root_session_id === identity.parent
+    && terminal.child_session_id === identity.child && terminal.spawn_spec?.cwd === root
+    && hash(terminal.spawn_spec.prompt) === identity.prompt_sha256 && Number.isSafeInteger(terminal.run_start_epoch)
+    && (recovery.stage !== 'incomplete' || terminal.run_start_epoch === identity.epoch)
+    && terminal.notification?.run_epoch === terminal.run_start_epoch && text(terminal.terminal_at)
+    && ['completed', 'error', 'interrupted', 'cancelled'].includes(terminal.status),
+  'unverified terminal task');
+  return { recovery_id: recovery.id, task_id: identity.id, terminal_sha256: hashRecord(terminal) };
+}
+
 function verifyHistory(root, lane, entry) {
   const selected = selectedFrom(entry);
   check(selected.lane_id === lane.lane_id, 'selected attempt belongs to another lane');
@@ -123,14 +190,14 @@ function verifyHistory(root, lane, entry) {
   for (const [offset, archived] of entry.independent_attempts.history.entries()) {
     const { entry: previous, checkout, selection, settlement, approval } = archived ?? {};
     const expected = offset ? branchName(entry.issue, offset) : `issue-${entry.issue}`;
-    check(previous?.issue === entry.issue && previous.branch === expected && record(previous.blocker)
+    check(previous?.issue === entry.issue && previous.branch === expected
       && !Object.hasOwn(previous, 'independent_attempts') && !branches.has(expected)
       && (offset ? selection?.branch === expected && selection.number === offset && identifier(selection.id)
         && !ids.has(selection.id) && selection.lane_id === lane.lane_id
         && selection.issue === entry.issue && selection.repository === selected.repository
         && sha(selection.base) && isDeepStrictEqual(checkout?.identity, selection.identity) : selection === null),
     'invalid archived attempt chain');
-    const source = sourceBinding(lane, previous, selected.repository, checkout, selection);
+    const source = sourceBinding(root, lane, previous, selected.repository, checkout, selection);
     check(isDeepStrictEqual(settlement?.source, source) && isDeepStrictEqual(approval?.source, source)
       && settlement.state === 'settled' && approval.approved === true
       && approval.external_delegation === false && approval.resource_conflict === false,
@@ -141,10 +208,11 @@ function verifyHistory(root, lane, entry) {
   }
 }
 
-function sourceBinding(lane, entry, repository, checkout, selection) {
+function sourceBinding(root, lane, entry, repository, checkout, selection) {
   check(sha(checkout?.head) && digest(checkout?.sha256), 'invalid preserved checkout evidence');
   const { independent_attempts: _, ...previous } = entry;
-  return { lane_id: lane.lane_id, issue: entry.issue, repository, branch: entry.branch,
+  const recovery = record(entry.blocker) && text(entry.blocker.type) ? null : terminalRecovery(root, lane, entry, repository);
+  return { lane_id: lane.lane_id, issue: entry.issue, repository, branch: entry.branch, ...(recovery ? { recovery } : {}),
     attempt_id: selection?.id ?? null, head: checkout.head, entry_sha256: hashRecord(previous),
     checkout_sha256: hashRecord(checkout) };
 }
@@ -153,7 +221,8 @@ function inspectSource(root, lane, issue, repository) {
   verifyRoot(root, repository);
   const entry = lane?.issues?.[issue];
   check(positive(issue) && text(lane?.lane_id) && lane.base_branch === 'main'
-    && entry?.issue === issue && record(entry.blocker) && text(entry.blocker.type)
+    && entry?.issue === issue && ((record(entry.blocker) && text(entry.blocker.type)) ||
+      (entry.blocker === null && ['bound', 'incomplete'].includes(entry.facts?.['implementation-recovery']?.value?.stage)))
     && !entry.retry_recovery?.active
     && (!entry.addition || entry.addition.issue?.repository?.toLowerCase() === repository.toLowerCase()),
   'source is not a blocked, settled-candidate lane member on main');
@@ -166,7 +235,7 @@ function inspectSource(root, lane, issue, repository) {
   }
   const checkout = captureCheckout(root, entry.branch);
   check(!selection || isDeepStrictEqual(checkout.identity, selection.identity), 'selected source checkout replaced');
-  return { entry, selection, checkout, source: sourceBinding(lane, entry, repository, checkout, selection) };
+  return { entry, selection, checkout, source: sourceBinding(root, lane, entry, repository, checkout, selection) };
 }
 
 export function inspectIndependentAttemptSource(root, lane, issue, repository) {
@@ -226,7 +295,7 @@ export function beginIndependentAttempt(root, lane, issue, { repository, observa
   const current = inspectSource(root, lane, issue, repository);
   const { entry, checkout, source } = current;
   const budget = entry.retry_recovery;
-  check(entry.blocker.type !== 'retry-time-exhausted' && (budget === undefined ||
+  check(entry.blocker?.type !== 'retry-time-exhausted' && (budget === undefined ||
     Number.isSafeInteger(budget?.used_ms) && budget.used_ms >= 0 && budget.used_ms < RECOVERY_BUDGET_MS),
   'exhausted or invalid recovery budget; operator reconciliation required');
   check(isDeepStrictEqual(settlement?.source, source) && settlement.state === 'settled'

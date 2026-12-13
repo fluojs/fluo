@@ -38,6 +38,14 @@ function snapshot(root, lane, entry) {
 }
 
 // A checkpoint is salvageable input, never a Result or a verification receipt.
+export function matchesCheckpoint(root, lane, entry) {
+	const id = entry.checkpoint?.id;
+	if (!/^[0-9a-f]{64}$/u.test(id)) return false;
+	const file = resolve(root, ".omo/checkpoints", `${id}.json`);
+	return realpathSync(file) === file && lstatSync(file).isFile() && digest(readFileSync(file)) === id
+		&& digest(JSON.stringify(snapshot(root, lane, entry))) === id;
+}
+
 export function checkpoint(root, lane, entry) {
 	root = realpathSync(root);
 	const value = snapshot(root, lane, entry);

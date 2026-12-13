@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { checkpoint } from './lane-checkpoint.mjs';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -93,6 +95,90 @@ function accept(f, entry, task_id = 'st_bbbb') {
   entry.facts['independent-admission'] = { value: requireIndependentAdmission(entry, input, admission) };
   return { cwd, head, admission, input };
 }
+
+function pendingSource(t, stage) {
+  const f = fixture(t);
+  const entry = f.lane.issues[issue];
+  entry.blocker = null;
+  const contract = entry.facts.preflight.value;
+  contract.base_sha = f.base;
+  entry.checkpoint = checkpoint(f.root, f.lane, entry);
+  const input = { lane_id: f.lane.lane_id, issue_number: issue, mode: 'implement', branch: entry.branch,
+    base_branch: 'main', issue_url: `https://github.com/${repository}/issues/${issue}`, existing_pr: null,
+    starting_head_sha: entry.checkpoint.head, worktree: `.worktrees/${entry.branch}`, preflight_sha256: contract.sha256 };
+  const id = 'a'.repeat(32);
+  const dir = join(f.root, '.omo/implementation-recovery', id);
+  mkdirSync(dir, { recursive: true });
+  const hash = s => createHash('sha256').update(s).digest('hex');
+  function save(path, value) {
+    const bytes = Buffer.from(JSON.stringify(value));
+    writeFileSync(join(dir, path), bytes);
+    return { path, bytes: bytes.length, sha256: hash(bytes) };
+  }
+  const agent = join(f.root, '.omo/agent');
+  const previous = process.env.OMO_CODING_AGENT_DIR;
+  process.env.OMO_CODING_AGENT_DIR = agent;
+  t.after(() => {
+    if (previous === undefined) delete process.env.OMO_CODING_AGENT_DIR;
+    else process.env.OMO_CODING_AGENT_DIR = previous;
+  });
+  const project = `${f.root.split('/').at(-1)}-${hash(f.root).slice(0, 12)}`;
+  const tasks = join(agent, 'projects', project, 'senpi-task/tasks');
+  mkdirSync(tasks, { recursive: true });
+  const identity = { id: 'st_abc', parent: 'lead', child: 'child', epoch: 0, prompt_sha256: hash('marker') };
+  const task = { task_id: identity.id, parent_session_id: 'lead', root_session_id: 'lead', child_session_id: 'child',
+    agent_type: 'fluo-issue-implementer', spawn_spec: { prompt: 'marker', cwd: f.root }, status: 'running', run_start_epoch: 0 };
+  const state = { id, stage, binding: input, original: save('original.json', { contract, input }),
+    dispatch: save('dispatch.json', { identity, task }) };
+  entry.facts['implementation-recovery'] = { value: state };
+  const terminal = { ...task, status: 'completed', terminal_at: stamp(), notification: { run_epoch: 0 } };
+  if (stage === 'incomplete') {
+    state.returned = save('return.json', { observed: { identity, task: terminal }, result: null });
+    state.incomplete = save('incomplete.json', { kind: 'incomplete-run', status: 'incomplete', lane_id: input.lane_id,
+      issue_number: issue, branch: entry.branch, preflight_sha256: contract.sha256, current_head_sha: input.starting_head_sha,
+      starting_head_sha: input.starting_head_sha, processes: [], result: { present: false, valid: false },
+      reasons: ['missing-result', 'unchanged-head', 'dirty-worktree'] });
+  }
+  return { ...f, entry, state, dir, taskFile: join(tasks, 'st_abc.json'), terminal };
+}
+
+test('independent attempt: preserved null return still requires settlement and intact recovery evidence at publication', t => {
+  const f = pendingSource(t, 'incomplete');
+  const opts = f.options();
+  assert.throws(() => f.select({ settlement: { ...opts.settlement, state: 'unknown' } }), /settlement/);
+  const entry = f.select();
+  assert.deepEqual(entry.independent_attempts.history[0].entry, f.entry);
+  preflight(entry);
+  const { head } = accept(f, entry);
+  const guard = () => guardIndependentAttempt(f.root, f.lane, issue, { head, observation: f.observation,
+    approval: { ...opts.approval, checked_at: stamp(now + 1) }, now: now + 1 });
+  assert.equal(guard().branch, entry.branch);
+  writeFileSync(join(f.dir, 'return.json'), '{}');
+  assert.throws(guard, /recovery artifact/);
+});
+
+test('independent attempt: a live, missing or same-epoch binding cannot be displaced by a drifted terminal report', t => {
+  const f = pendingSource(t, 'bound');
+  assert.throws(() => f.options(), /terminal/);
+  writeFileSync(f.taskFile, JSON.stringify(f.terminal));
+  assert.throws(() => f.options(), /terminal/);
+  const drifted = { ...f.terminal, run_start_epoch: 1, notification: { run_epoch: 1 } };
+  writeFileSync(f.taskFile, JSON.stringify({ ...drifted, status: 'running' }));
+  assert.throws(() => f.options(), /terminal/);
+  writeFileSync(f.taskFile, JSON.stringify(drifted));
+  const opts = f.options();
+  assert.throws(() => f.select({ approval: { ...opts.approval, approved: false } }), /authority/);
+  assert.equal(f.select().independent_attempts.history[0].entry.blocker, null);
+});
+
+test('independent attempt: changed dirty checkpoint or active successor blocks a preserved incomplete source', t => {
+  const f = pendingSource(t, 'incomplete');
+  writeFileSync(f.taskFile, JSON.stringify({ ...f.terminal, status: 'running' }));
+  assert.throws(() => f.options(), /terminal/);
+  rmSync(f.taskFile);
+  writeFileSync(join(f.original, 'not-committed'), 'drift');
+  assert.throws(() => f.options(), /checkpoint/);
+});
 
 test('independent attempt: preserve the issue budget across a branch change and refuse exhaustion', t => {
   const f = fixture(t);
