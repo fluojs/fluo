@@ -24,7 +24,7 @@ import { beginIndependentAttempt, inspectIndependentAttemptSource } from './inde
 
 const script = new URL('./lane-v4-cli.mjs', import.meta.url).pathname;
 
-for (const scenario of ['ordinary', 'environment', 'archive', 'unchanged', 'detached-cli', 'terminal', 'format',
+for (const scenario of ['ordinary', 'environment', 'archive', 'archive-followup', 'unchanged', 'detached-cli', 'terminal', 'format',
   'correction', 'correction-unbound', 'correction-detached', 'correction-detached-unbound',
   'scope', 'scope-unbound', 'scope-detached', 'scope-detached-unbound',
   'failed-error', 'failed-interrupted', 'failed-cancelled']) test(scenario === 'ordinary'
@@ -61,7 +61,8 @@ exec "$@"
       '.agents/skills/execute-lane/scripts');
     const start = f.git(f.worktree, 'rev-parse', 'HEAD');
     const repository = 'fluojs/fluo';
-    if (scenario === 'archive') {
+    const independent = scenario.startsWith('archive');
+    if (independent) {
       f.git(f.root, 'remote', 'add', 'origin', `https://github.com/${repository}.git`);
       const lane = JSON.parse(readFileSync(f.lanePath));
       const original = lane.issues[42];
@@ -84,7 +85,7 @@ exec "$@"
       worktree: '.worktrees/issue-42', starting_head_sha: start, preflight_sha256: contract.sha256,
       mode: 'implement', existing_pr: null, blockers: [], fix_back_attempt: null };
     const accepted = join(f.root, '.omo/accepted.json');
-    if (scenario === 'archive') Object.assign(input, { branch: 'issue-42-attempt-1', worktree: '.worktrees/issue-42-attempt-1' });
+    if (independent) Object.assign(input, { branch: 'issue-42-attempt-1', worktree: '.worktrees/issue-42-attempt-1' });
     const assignment = join(f.root, '.omo/assignment.json');
     const wrapper = { version: 1, stage: 'implement', root: f.root, accepted_contract_path: accepted, contract, input };
     writeFileSync(accepted, JSON.stringify(contract));
@@ -93,7 +94,7 @@ exec "$@"
       { cwd: f.root, env: f.env, encoding: 'utf8', timeout: 15_000 });
     const output = r => { assert.equal(r.status, 0, r.stderr); return JSON.parse(r.stdout); };
     const cli = (op, ...args) => run('lane-v4-cli.mjs', [op, '--root', f.root, ...f.common, '--assignment-file', assignment, ...args]);
-    const explicitMarker = scenario === 'archive' ? null : output(cli('managed-marker'));
+    const explicitMarker = independent ? null : output(cli('managed-marker'));
     const preparedOriginal = output(run('workflow-preparation.mjs', ['implement', assignment]));
     const marker = explicitMarker ? explicitMarker.marker : preparedOriginal.execution.marker;
     assert.deepEqual(preparedOriginal.execution, { profile: 'managed-linux', marker });
@@ -127,7 +128,7 @@ exec "$@"
     const binding = output(cli('managed-bind', '--task-id', id));
     const token = '1'.repeat(32);
     const command = scope ? 'pwd && echo changed > docs/guide.md && git add docs/guide.md'
-      : scenario === 'unchanged' || failedStatus ? 'pwd'
+      : scenario === 'unchanged' || independent || failedStatus ? 'pwd'
       : scenario === 'environment' ? 'pwd && test "$npm_config_manage_package_manager_versions" = false && echo changed > docs/guide.md && git add docs/guide.md && git -c commit.gpgsign=false commit -qm managed'
       : 'pwd && echo changed > docs/guide.md && git add docs/guide.md && git -c commit.gpgsign=false commit -qm managed';
     const request = `${binding.transport_prefix}${token} '${command}'`;
@@ -188,11 +189,11 @@ exec "$@"
     event({ role: 'assistant', content: [{ type: 'toolCall', id: 'one', name: 'bash', arguments: { command: request } }] });
     const receipt = output(cli('managed-run', '--token', token, ...(scenario === 'environment' ? ['--dev-env'] : [])));
     if (scenario === 'environment') assert.deepEqual(receipt.argv, ['/bin/sh', '-c', command]);
-    assert.equal(receipt.cwd, f.worktree);
+    assert.equal(receipt.cwd, join(f.root, input.worktree));
     assert.equal(receipt.exit_code, 0);
     const wait = spawnSync('/bin/sh', ['-c', request], { cwd: f.root, env: f.env, encoding: 'utf8', timeout: 15_000 });
     assert.equal(wait.status, 0, wait.stderr);
-    assert.equal(wait.stdout.trim(), f.worktree);
+    assert.equal(wait.stdout.trim(), join(f.root, input.worktree));
     event({ role: 'toolResult', toolCallId: 'one', toolName: 'bash', isError: false });
     const head = f.git(f.worktree, 'rev-parse', 'HEAD');
     const result = { version: 1, result: 'completed', mode: input.mode, lane_id: input.lane_id, issue_number: 42,
@@ -205,7 +206,7 @@ exec "$@"
       preflight_sha256: input.preflight_sha256, starting_head_sha: start, head_sha: start, commit_sha: null,
       blocker: { classification: 'scope-conflict', required_scope_review: [companion] },
       implementation: { staged_tree_sha: f.git(f.worktree, 'write-tree'), staged_files: ['docs/guide.md'] } })
-      : scenario === 'unchanged' || scenario === 'terminal' || correction || failedStatus ? ''
+      : scenario === 'unchanged' || independent || scenario === 'terminal' || correction || failedStatus ? ''
       : scenario === 'format' ? `Implementation finished.\n${JSON.stringify(result)}` : JSON.stringify(result);
     event({ role: 'assistant', content: [{ type: 'text', text }] });
     writeFileSync(taskFile, JSON.stringify({ ...task, child_session_id: child, status: failedStatus ?? (scenario === 'terminal' ? 'error' : 'completed'),
@@ -314,7 +315,7 @@ exec "$@"
       assert.deepEqual(JSON.parse(returned.stderr).reasons, ['missing-result']);
       return;
     }
-    if (scenario === 'unchanged' || failedStatus) {
+    if (scenario === 'unchanged' || independent || failedStatus) {
       const returned = recovery('return');
       assert.equal(returned.status, 2, returned.stderr);
       assert.deepEqual(JSON.parse(returned.stderr).reasons, ['missing-result', 'unchanged-head']);
@@ -339,6 +340,59 @@ exec "$@"
       assert.equal(enrolled.status, 0, enrolled.stderr);
       const followup = output(enrolled);
       assert.notEqual(followup.execution_id, binding.execution_id);
+      if (scenario === 'archive-followup') {
+        f.cli('checkpoint', f.common);
+        const before = readFileSync(f.lanePath);
+        const inspect = () => cli('attempt-source', '--repository', repository);
+        const file = join(native, 'tasks', `${next}.json`);
+        const running = JSON.parse(readFileSync(file));
+        assert.notEqual(inspect().status, 0);
+        const literal = `${followup.transport_prefix}auto 'pwd -P && git branch --show-current && git rev-parse --verify HEAD^{commit}'`;
+        const append = message => appendFileSync(nextSession, JSON.stringify({ type: 'message', message }) + '\n');
+        append({ role: 'assistant', content: [{ type: 'toolCall', name: 'bash', id: 'wait',
+          arguments: { command: literal, run_in_background: false } }] });
+        append({ role: 'toolResult', toolName: 'bash', toolCallId: 'wait', isError: false });
+        append({ role: 'assistant', content: [{ type: 'text', text: 'No result' }] });
+        const ended = { ...running, status: 'completed', terminal_at: new Date().toISOString(), final_response: 'No result' };
+        writeFileSync(file, JSON.stringify(ended));
+        assert.notEqual(inspect().status, 0);
+        writeFileSync(file, JSON.stringify({ ...ended, run_start_epoch: 2, notification: { run_epoch: 2 } }));
+        assert.match(recovery('return').stderr, /changed native dispatch/);
+        const source = output(inspect());
+        assert.equal(source.recovery.followup.execution, followup.execution_id);
+        const captured = readFileSync(nextSession);
+        const completed = JSON.stringify({ version: 1, result: 'completed' });
+        for (const final_response of [completed, `Response:\n\`\`\`json\n${completed}\n\`\`\``]) {
+          writeFileSync(file, JSON.stringify({ ...ended, run_start_epoch: 2, notification: { run_epoch: 2 }, final_response }));
+          append({ role: 'assistant', content: [{ type: 'text', text: final_response }] });
+          assert.match(inspect().stderr, /completed native Result/);
+          writeFileSync(nextSession, captured);
+        }
+        writeFileSync(file, JSON.stringify({ ...ended, run_start_epoch: 2, notification: { run_epoch: 2 } }));
+        assert.deepEqual(output(inspect()), source);
+        const evidence = join(f.root, '.omo/attempt-evidence.json');
+        const checked_at = new Date().toISOString();
+        writeFileSync(evidence, JSON.stringify({ settlement: { source, state: 'settled', evidence_ref: 'settled', checked_at,
+          reviewed_session_sha256: source.recovery.session_sha256, command_review_ref: 'review', unmanaged_effects: 'none' },
+        approval: { source, purpose: 'independent-attempt', approved: true, external_delegation: false,
+          resource_conflict: false, approval_ref: 'approved', resource_evidence: 'free', checked_at } }));
+        assert.match(cli('independent-attempt', '--repository', repository, '--attempt-input', evidence).stderr,
+          /missing independent waiter settlement/);
+        assert.equal(existsSync(join(f.root, '.worktrees/issue-42-attempt-2')), false);
+        const dir = join(f.root, '.omo/managed-execution', source.recovery.followup.key);
+        writeFileSync(join(dir, 'unexpected.request'), '{}');
+        assert.notEqual(inspect().status, 0);
+        rmSync(join(dir, 'unexpected.request'));
+        const receiptPath = join(originalStore, `${token}.done`);
+        writeFileSync(receiptPath, '{}');
+        assert.notEqual(inspect().status, 0);
+        writeFileSync(receiptPath, originalReceipt);
+        assert.deepEqual(output(inspect()), source);
+        append({ role: 'assistant', content: [{ type: 'toolCall', name: 'apply_patch', id: 'edit' }] });
+        assert.notEqual(inspect().status, 0);
+        assert.deepEqual(readFileSync(f.lanePath), before);
+        return;
+      }
       assert.deepEqual(readFileSync(assignment), originalAssignment);
       assert.deepEqual(readFileSync(taskFile), originalTask);
       assert.deepEqual(readFileSync(session), originalSession);

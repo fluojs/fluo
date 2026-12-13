@@ -51,6 +51,27 @@ settlement, bind `settlement.reviewed_session_sha256` to the exact
 `command_review_ref` to the preserved assessment. Obtain new source-specific
 authorization. These checks do not release or repair an old binding.
 
+### Unserved follow-up on a clean first attempt
+
+`followup-bound` is not itself proof of failure or settlement. An
+unchanged-head follow-up is eligible for a **new independent branch only**
+if its original commands are sealed, successful and fully settled with
+no Result or edits, and the original and follow-up transcripts, tasks,
+producers and worktree still authenticate. The follow-up must have ended
+exactly one epoch later with only reads and a single wait for the standard
+identity probe. Its command store must have no launch or receipt.
+Never service or rebind that old request. Neither a timeout nor the
+terminal worker message proves the wait process exited.
+
+Review both transcripts and the original command inventory. In addition
+to all earlier approval and settlement fields, require the original
+`reviewed_session_sha256`, `command_review_ref` and `unmanaged_effects`
+checks above and bind `settlement.reviewed_followup_sha256` to
+`source.recovery.followup.session_sha256`. Record independent confirmation
+of actual waiter and descendant settlement in `settlement.waiter_settlement_ref`.
+If any effects, work ownership or settlement remain unknown, do not proceed.
+No existing result or validation is admitted or reused.
+
 ## Lead integration
 
 Use `lane-v4-cli.mjs` with the original `--root`, `--lane` and `--issue`.
