@@ -573,6 +573,21 @@ checker itself is excluded. Missing cwd for a still-live process, failed tools,
 unreadable observations and unsupported platforms fail closed, never as an
 empty process list. This is a point-in-time observation, not a process lock.
 
+Linux only: a host administrator can install the reviewed `scripts/fluo-cwd-check`
+at `/usr/local/libexec/fluo-cwd-check` (root-owned, non-writable by group/others,
+as must be its parent directories). Authorize only that exact digest and no
+arguments in sudoers for the lead user, with `NOSETENV`, and validate using
+`visudo`. Never grant the interpreter, Node or the worker general privileges.
+The installer and authorization are intentionally outside this workflow.
+Enable per lead checkout with a local, untracked `.omo/fluo-cwd-check.enabled`
+marker or per invocation with `FLUO_CWD_CHECK=1`; `FLUO_CWD_CHECK=0` disables
+it even when the marker exists. Only denied same-user cwd reads are sent
+to the helper. It returns membership, not unrelated paths. Unknown, missing
+or inconsistent evidence cannot authorize completion. A vanished process
+still requires a second process table. To test a provisioned host, run
+`FLUO_CWD_CHECK_TEST=1 node --test --test-name-pattern='Linux protected cwd' .agents/skills/execute-lane/scripts/workflow-preparation.test.mjs`
+as the ordinary lead user.
+
 Success returns `{status:"accepted",kind:"implement-result",result}` (CLI stdout,
 exit 0) with the original Result unchanged. Only then pass that Result into the
 existing `{ok:true,agent:"fluo-issue-implementer",...}` success record and use a

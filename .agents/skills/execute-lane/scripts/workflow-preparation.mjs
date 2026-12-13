@@ -418,7 +418,7 @@ export function prepareImplementDispatch(input) {
 
 // Cwd roots are observed for this effective user; the system-wide parent table
 // also attributes their descendants, even after a descendant changes directory.
-function observeImplementProcesses(worktree) {
+function observeImplementProcesses(worktree, root) {
   requireInput(['darwin', 'linux'].includes(process.platform) && typeof process.geteuid === 'function',
     'process observation: unsupported platform');
   const run = (command, args, statuses = [0]) => {
@@ -452,12 +452,41 @@ function observeImplementProcesses(worktree) {
     }
   }
   if (process.platform === 'linux') {
+    const denied = [];
+    const helper = '/usr/local/libexec/fluo-cwd-check';
+    const enabled = process.env.FLUO_CWD_CHECK === '1' ||
+      (process.env.FLUO_CWD_CHECK === undefined && existsSync(resolve(root, '.omo/fluo-cwd-check.enabled')));
     for (const entry of owned) {
       try { directories.set(entry.pid, readlinkSync(`/proc/${entry.pid}/cwd`)); }
       catch (error) {
+        if (error.code === 'EACCES' && enabled && existsSync(helper)) {
+          denied.push(entry.pid);
+          continue;
+        }
         // Disappearing processes are checked against a second live table below.
         requireInput(error.code === 'ENOENT' || error.code === 'ESRCH',
           `process observation: cwd ${entry.pid}: ${error.message}`);
+      }
+    }
+    if (denied.length) {
+      for (let path = helper; path !== '/'; path = dirname(path)) {
+        const stat = lstatSync(path);
+        requireInput(stat.uid === 0 && !(stat.mode & 0o022) && (path === helper ? stat.isFile() : stat.isDirectory()),
+          'process observation: untrusted cwd helper');
+      }
+      const probe = spawnSync('/usr/bin/sudo', ['-n', '--', helper], {
+        encoding: 'utf8', input: JSON.stringify({ worktree, pids: denied }), timeout: 10_000,
+        env: { PATH: '/usr/bin:/bin' },
+      });
+      requireInput(probe.status === 0 && !probe.signal && !probe.error && !probe.stderr,
+        `process observation: cwd observer unavailable for ${denied.length} protected processes`);
+      const rows = JSON.parse(probe.stdout);
+      requireInput(Array.isArray(rows) && rows.length === denied.length && rows.every((row, index) =>
+        row?.pid === denied[index] && ['inside', 'outside', 'gone'].includes(row.state)),
+      'process observation: incomplete cwd helper observation');
+      for (const { pid, state } of rows) {
+        if (state === 'inside') directories.set(pid, worktree);
+        if (state === 'outside') directories.set(pid, null);
       }
     }
   }
@@ -470,7 +499,7 @@ function observeImplementProcesses(worktree) {
   const attributed = new Map();
   for (const entry of owned) {
     const cwd = directories.get(entry.pid);
-    if (cwd === undefined) continue;
+    if (cwd == null) continue;
     const inside = relative(worktree, cwd);
     if (inside === '' || (inside !== '..' && !inside.startsWith(`..${sep}`) && !isAbsolute(inside))) {
       attributed.set(entry.pid, { pid: entry.pid, ppid: entry.ppid, command: entry.command,
@@ -771,7 +800,7 @@ function assignmentProcesses(root, input, worktree, result, resume, parseNativeR
   const binding = managedBinding(root, input, resume);
   if (!binding) {
     requireInput(!resume || !managedBinding(root, input), 'managed: missing resume enrollment');
-    return { processes: observeImplementProcesses(worktree), failed: false };
+    return { processes: observeImplementProcesses(worktree, root), failed: false };
   }
   const { task } = observeRecoveryTask(root, binding.native.id, managedMarker(input), binding.native);
   const failed = verifyManagedReturn(binding, task);
@@ -1306,7 +1335,7 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
         && isDeepStrictEqual(argument.contract, accepted)
         && realpathSync(argument.root) === root, 'recovery: already registered or unaccepted assignment');
       const prepared = prepareImplement(argument, undefined, adoption);
-      if (adoption) requireInput(!observeImplementProcesses(resolve(root, prepared.input.worktree)).length,
+      if (adoption) requireInput(!observeImplementProcesses(resolve(root, prepared.input.worktree), root).length,
         'adoption: worktree still in use');
       let retired;
       if (restarting) {
@@ -1615,7 +1644,7 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
       requireInput(['open', 'prepared'].includes(state.stage), 'recovery: unexpected dispatch');
       if (state.adoption) {
         verifyAdoption(root, original.input, accepted, state.adoption);
-        requireInput(!observeImplementProcesses(resolve(root, original.input.worktree)).length,
+        requireInput(!observeImplementProcesses(resolve(root, original.input.worktree), root).length,
           'adoption: worktree still in use');
       }
       if (resumed) prepareResume();
@@ -3311,7 +3340,7 @@ export function prepareReviewInput(input) {
     requireInput(retention === undefined, 'migration receipt: fresh independent review required');
     requireInput(canonicalText(checkout, 'rev-parse', 'HEAD', 'HEAD^{tree}') === `${input.head_sha}\n${tree}` &&
       nulPaths(canonicalGit(checkout, 'ls-files', '-v', '-z')).every((path) => path.startsWith('H ')) &&
-      observeImplementProcesses(checkout).length === 0, 'migration receipt: active or stale review checkout');
+      observeImplementProcesses(checkout, input.root).length === 0, 'migration receipt: active or stale review checkout');
     migrationReceipt = migrationEvidenceForReview(input);
   }
   let coverage;
