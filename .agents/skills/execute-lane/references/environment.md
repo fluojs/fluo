@@ -38,6 +38,29 @@ by Fluo or needed by public CI.
    retains its own runtime and isolation rules. Re-plan after setup and
    again on head, contract, environment or ownership change.
 
+## Pending recovery
+
+When `guide.environment.mode` is `recovery-probe` (`open`, `bound` or
+`incomplete` under `implementation-recovery-pending`), diagnose the host
+from the trusted state root before choosing a recovery action:
+
+```sh
+node .agents/skills/execute-lane/scripts/lane-v4-cli.mjs environment --root . --lane <lane.json> --issue <n> --recovery
+```
+
+Supply `--ownership-file` when required. Never combine this with `--prepare`.
+The CLI checks the current binding, accepted contract and checkout identity,
+then runs `dev capabilities --fresh` for the contract's tasks at the **lead**
+root. The report covers the host and lead dependencies only. It does not run
+candidate scripts, install dependencies, build outputs or repair services.
+It returns no worker prefix. A healthy host does not establish checkout
+readiness, process settlement, producer identity or permission to dispatch.
+
+Keep the decision blocked. Follow the [recovery protocol](operations-implementation-recovery.md)
+with the original producer and unchanged evidence. Never use a diagnostic
+failure to defer capture of a terminal native return. A missing grant, stale
+contract, isolated checkout or unsupported stage is not a reason to force setup.
+
 ## Execute without changing evidence
 
 - Environment changes do not persist in a parent shell. Always prepend the
