@@ -41,14 +41,19 @@ After the canonical worktree exists and before dispatch, use the **accepted**
 node .agents/skills/execute-lane/scripts/lane-v4-cli.mjs environment --root . --lane <file> --issue N --prepare
 ```
 
-dev-env is lead-only. Managed workers never run the dev CLI themselves. An
+Setup is lead-only. Preserve `lead_argv` for subsequent preparation and
+pass `worker_argv` to the macOS implementer. Managed Linux workers never run
+the dev CLI themselves. An
 environment success is setup, not evidence for any focused check, review
 requirement or CI check; run the accepted commands and retain their own
 receipts. Do not infer prerequisites or PASS for legacy contracts without
 requirements. CI-only entries remain remote checks.
 
-For fresh dispatch in either mode the lead runs `workflow-preparation.mjs
-implement <input.json>` with the original Input and accepted contract.
+For fresh dispatch in either mode the lead prepends `lead_argv` to
+`node <absolute-workflow-preparation.mjs> implement <absolute-input.json>`
+with the original Input and accepted contract. Use `--dev-env` on non-isolated
+`managed-bind`, `managed-run` and recovery actions listed in the
+[environment protocol](../execute-lane/references/environment.md).
 Use its `implement-input`, prerequisite observation and execution profile;
 see [exact preparation and admission wrappers](references/workflow.md).
 It statically authenticates contract and checkout and checks prerequisites

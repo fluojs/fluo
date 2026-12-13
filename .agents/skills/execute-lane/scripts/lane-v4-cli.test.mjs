@@ -2663,6 +2663,20 @@ test('lane environment: absent host tool blocks integrated init, not existing pl
   assert.equal(f.plan().decision.reason, 'checkpoint-awaiting-adoption');
 });
 
+test('lane environment: malformed contract does not break sibling guidance or resume', t => {
+  const f = fixture(t);
+  const lane = JSON.parse(readFileSync(f.lanePath));
+  lane.issues[43] = { ...structuredClone(lane.issues[42]), issue: 43, branch: 'issue-43' };
+  lane.issues[42].facts.preflight = { value: { ...f.preflight(), validation_requirements: [null] } };
+  writeFileSync(f.lanePath, JSON.stringify(lane));
+  for (const action of ['plan-all', 'resume']) {
+    const rows = JSON.parse(f.cli(action, ['--lane', f.lanePath, '--guide']).stdout);
+    assert.deepEqual(rows.map(row => row.decision.action), ['preflight', 'preflight']);
+    assert.equal(rows[0].guide.environment.declared, false);
+    assert.ok(rows[1].guide.references.includes('.agents/skills/issue-preflight/SKILL.md'));
+  }
+});
+
 test('lane environment: recheck intake, guide from local checks only, prepare the actual clean checkout', t => {
   const f = fixture(t);
   const log = join(f.root, 'environment.log');
@@ -2686,6 +2700,9 @@ console.log(JSON.stringify({ version: 1, action: args[0], root: process.cwd(), p
   assert.deepEqual(plan.decision, f.plan().decision);
   const result = JSON.parse(f.cli('environment', [...f.common, '--prepare']).stdout);
   assert.equal(result.environment.root, f.worktree);
+  const prefix = cwd => [f.env.FLUO_DEV_BIN, 'exec', '--root', cwd, '--task', 'base,browser,build,container', '--'];
+  assert.deepEqual(result.lead_argv, prefix(f.root));
+  assert.deepEqual(result.worker_argv, process.platform === 'darwin' ? prefix(f.worktree) : null);
   const calls = readFileSync(log, 'utf8').trim().split('\n').map(line => JSON.parse(line));
   assert.equal(calls.length, 3);
   assert.ok(calls[2].includes('--prepare'));

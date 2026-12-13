@@ -36,6 +36,13 @@ local contract rather than an obsolete orchestration protocol.
 
 ## Worktree and authority boundary
 
+On macOS, when the lead supplies `worker_argv`, use that exact argument
+prefix for identity probes, builds, Git and focused commands. Append the
+original executable and arguments without shell interpolation. For an approved
+shell expression append `/bin/sh`, `-c`, and the complete original literal.
+The prefix is scoped to the assigned checkout. Never perform setup or start
+another OmO. Linux managed workers use only the transport below.
+
 If the native dispatch includes `Fluo managed dispatch:`, wait for the lead
 to confirm binding before starting any worktree command. For
 `execution.transport:"structured-v2"`, use native `read`/`apply_patch` and

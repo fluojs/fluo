@@ -40,13 +40,22 @@ by Fluo or needed by public CI.
 
 ## Execute without changing evidence
 
+- Environment changes do not persist in a parent shell. Always prepend the
+  returned `lead_argv` to the executable and arguments for subsequent
+  `workflow-preparation.mjs` calls, including `implement` and `implement-result`;
+  use absolute paths from the trusted lead. Include the returned `worker_argv`
+  verbatim in every macOS dispatch, including older checkout assignments.
+  Require that prefix on every non-managed worker command; it sets the
+  child PATH and cwd, without performing preparation. It is null for Linux.
+  Never save either prefix as evidence or append it to a managed payload.
 - After preparation, use `dev exec --root <worktree> --task <comma-list>
   -- <original-executable> <args...>` for lead-owned synchronous checks.
   Use the exact approved argv; never build a shell expression from an issue,
   environment report or a worker message. Keep the actual command, outputs,
   cwd, environment, pinned tool versions and close receipts. Do not treat
   readiness as validation or a wrapper's return as a command receipt.
-- On each non-isolated `managed-run`, and `recovery --action failure`
+- On non-isolated `managed-bind`, `managed-run`, and `recovery --action`
+  `open`, `adopt`, `restart-unbound`, `restart-rejected`, `prepare`, `failure`
   or `verify`, include `--dev-env`. The CLI re-enters the **same** lead
   executable through `dev exec` once, before locking. It derives the task
   list from the accepted contract. The actual supervisor still receives

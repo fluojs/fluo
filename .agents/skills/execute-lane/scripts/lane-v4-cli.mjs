@@ -69,7 +69,7 @@ import { coordinateGeneratedIntegration, coordinatePreflightOverlap, externalOve
 import { observeKnownBaseline, validateKnownBaseline } from "./known-baseline.mjs";
 import { assertAgentIdentity, dispatchFor, DispatchPreparationError, readRegisteredAgents, validateDispatchTarget, validateUnavailableTarget } from "./dispatch-targets.mjs";
 import { initialLanePath } from "./execution-lane-path.mjs";
-import { ensureCheckout, ensureEnvironment, executeWithEnvironment, stageGuide } from "./lane-environment.mjs";
+import { ensureCheckout, ensureEnvironment, executeWithEnvironment, executionPrefix, stageGuide } from "./lane-environment.mjs";
 import { checkpoint } from "./lane-checkpoint.mjs";
 import { adjustLane, adjustmentDecision, adjustments, paused } from "./lane-adjustment.mjs";
 import { assertRecoveryLead, managedStep, observeInterruptedFixBack, pendingReviewAxes, recoveryLeadSource, recoveryStep, verificationOrder, verifyReviewerDelivery, waitResumeRelease, WorkflowPreparationError } from "./workflow-preparation.mjs";
@@ -1347,8 +1347,8 @@ const main = async () => {
 	}
 
 	const lanePath = realpathSync(resolve(root, arg(args, "--lane")));
-	if (integrated && (command === "managed-run" || command === "recovery" &&
-		["failure", "verify"].includes(arg(args, "--action")))) {
+	if (integrated && (["managed-bind", "managed-run"].includes(command) || command === "recovery" &&
+		["open", "restart-unbound", "restart-rejected", "adopt", "prepare", "failure", "verify"].includes(arg(args, "--action")))) {
 		if (realpathSync(process.cwd()) !== realpathSync(root)) throw new WorkflowPreparationError("dev-env: run the producer from the state root");
 		const source = loadLane(lanePath);
 		const current = issueEntry(source, Number(arg(args, "--issue")));
@@ -2148,7 +2148,9 @@ const main = async () => {
 		const report = ensureCheckout(root, entry, obs, args.includes("--prepare"));
 		const fresh = issueEntry(loadLane(lanePath), issue);
 		if (!isDeepStrictEqual(entry, fresh)) throw recoveryError("dev-env: lane entry changed during preparation; re-plan");
-		process.stdout.write(`${JSON.stringify({ issue, head: obs.headSha, contract: obs.preflight.sha256, environment: report })}\n`);
+		process.stdout.write(`${JSON.stringify({ issue, head: obs.headSha, contract: obs.preflight.sha256, environment: report,
+			lead_argv: executionPrefix(root, obs.preflight), worker_argv: process.platform === "darwin"
+				? executionPrefix(obs.worktree, obs.preflight) : null })}\n`);
 		return;
 	}
 	if (command === "review-pending" || command === "verification-order") {

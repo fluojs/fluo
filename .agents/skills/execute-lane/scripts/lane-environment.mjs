@@ -65,7 +65,9 @@ export function stageGuide(entry, decision, platform = process.platform) {
   if (decision.reason === 'implementation-recovery-pending') ref('operations-implementation-recovery');
   if (decision.reason?.startsWith('known-baseline')) ref('known-baseline');
   if (decision.overlaps || ['wait-generated-integration', 'wait-preflight-overlap', 'resolve-conflict'].includes(stage)) ref('integration');
-  return { references: [...docs], environment: requirements(entry.facts?.preflight?.value) };
+  // Only derive commands after the planner accepted the current policy.
+  const useContract = ['implement', 'fix-back', 'review', 'verify-local'].includes(stage);
+  return { references: [...docs], environment: requirements(useContract ? entry.facts?.preflight?.value : null) };
 }
 
 export function ensureEnvironment(root, tasks, { prepare = false, build = false } = {}) {
@@ -113,10 +115,14 @@ export function ensureCheckout(root, entry, obs, prepare) {
 
 // Wrap the trusted producer, not its workload. The supervisor still receives
 // the exact native argv, owns fd 3, and captures command status and streams.
-export function executeWithEnvironment(root, contract, cli, args) {
+export function executionPrefix(root, contract) {
   const { tasks } = requirements(contract);
-  const result = spawnSync(executable(), ['exec', '--root', realpathSync(root), '--task', tasks.join(','),
-    '--', process.execPath, cli, ...args], { cwd: root, stdio: 'inherit' });
+  return [executable(), 'exec', '--root', realpathSync(root), '--task', tasks.join(','), '--'];
+}
+
+export function executeWithEnvironment(root, contract, cli, args) {
+  const [dev, ...prefix] = executionPrefix(root, contract);
+  const result = spawnSync(dev, [...prefix, process.execPath, cli, ...args], { cwd: root, stdio: 'inherit' });
   if (result.error || result.signal) throw blocked('producer execution interrupted; observe before retrying');
   return result.status;
 }
