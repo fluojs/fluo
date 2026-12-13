@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { lstatSync, readFileSync, readlinkSync, realpathSync, readdirSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { failedAutoArchive, managedMarker } from './managed-execution.mjs';
+import { failedAutoArchive, managedMarker, settledFollowupArchive } from './managed-execution.mjs';
 import { matchesCheckpoint } from './lane-checkpoint.mjs';
 import { RECOVERY_BUDGET_MS } from './retry-budget.mjs';
 
@@ -138,6 +138,31 @@ function sameTerminalTask(saved, current) {
     && isDeepStrictEqual(current, { ...retained, residency_state: 'rpc_detached', updated_at: current.updated_at });
 }
 
+function inspectFollowup(root, recovery, first, tasks) {
+  const read = (ref, name) => recoveryArtifact(root, recovery, ref, name);
+  const followup = read(recovery.followup, 'followup.json');
+  check(isDeepStrictEqual(followup, { relationship: 'unchanged-head-resume', original: recovery.original,
+    dispatch: recovery.dispatch, returned: recovery.returned, admission: recovery.incomplete, input: recovery.binding })
+    && !recovery.followupReturn && !recovery.followupAdmission && !recovery.observationFailures,
+  'changed follow-up assignment');
+  const { identity, task: dispatched } = read(recovery.followupDispatch, 'followup-dispatch.json');
+  check(taskId(identity?.id) && identity.id !== first.identity.id && identity.child !== first.identity.child
+    && identity.parent === first.identity.parent && Number.isSafeInteger(identity.epoch) && identity.epoch >= 0
+    && dispatched.task_id === identity.id && dispatched.run_start_epoch === identity.epoch,
+  'changed follow-up dispatch');
+  const file = join(tasks, `${identity.id}.json`);
+  check(lstatSync(file, { throwIfNoEntry: false })?.isFile() && realpathSync(file) === file,
+    'missing follow-up terminal');
+  const task = JSON.parse(readFileSync(file));
+  check(task.task_id === identity.id && task.agent_type === 'fluo-issue-implementer'
+    && task.parent_session_id === identity.parent && task.root_session_id === identity.parent
+    && task.child_session_id === identity.child && task.spawn_spec?.cwd === root
+    && hash(task.spawn_spec.prompt) === identity.prompt_sha256 && task.run_start_epoch === identity.epoch + 1
+    && task.notification?.run_epoch === task.run_start_epoch && text(task.terminal_at),
+  'unverified follow-up terminal');
+  return settledFollowupArchive(root, recovery.binding, first, { identity, task }, recovery.followup.sha256);
+}
+
 // A terminal task is not proof of descendant settlement. The separate fresh
 // settlement, ownership and approval checks still apply before reservation.
 function terminalRecovery(root, lane, entry, repository, checkout, selection) {
@@ -145,12 +170,14 @@ function terminalRecovery(root, lane, entry, repository, checkout, selection) {
   const input = recovery?.binding;
   const contract = entry.facts?.preflight?.value;
   const pending = recovery?.stage === 'return-pending';
+  const followup = recovery?.stage === 'followup-bound';
+  const cleanAttempt = pending || followup;
   const preflight = entry.facts?.preflight?.independent_attempt;
-  const eligible = pending
+  const eligible = cleanAttempt
     ? selection?.number === 1 && selection.branch === entry.branch && selection.base === checkout.head
       && preflight?.attempt_id === selection.id && preflight.contract_sha256 === contract?.sha256
       && taskId(preflight.task_id) && !entry.facts['independent-admission']
-      && !recovery.history && !recovery.adoption && !recovery.incomplete
+      && !recovery.history && !recovery.adoption && (followup || !recovery.incomplete)
     : entry.branch === `issue-${entry.issue}` && ['bound', 'incomplete'].includes(recovery?.stage);
   check(entry.blocker === null && eligible && !entry.checkpoint_error
     && !entry.reassessment && !entry.retry_recovery?.active && identifier(recovery?.id)
@@ -159,8 +186,8 @@ function terminalRecovery(root, lane, entry, repository, checkout, selection) {
     && input.base_branch === 'main' && input.worktree === `.worktrees/${entry.branch}`
     && input.issue_url === `https://github.com/${repository}/issues/${entry.issue}` && input.existing_pr === null
     && digest(contract?.sha256) && input.preflight_sha256 === contract.sha256
-    && entry.checkpoint?.contract === contract.sha256 && entry.checkpoint.dirty === !pending
-    && checkout.dirty === !pending && checkout.head === input.starting_head_sha
+    && entry.checkpoint?.contract === contract.sha256 && entry.checkpoint.dirty === !cleanAttempt
+    && checkout.dirty === !cleanAttempt && checkout.head === input.starting_head_sha
     && entry.checkpoint.head === checkout.head && matchesCheckpoint(root, lane, entry),
   'missing or changed recovery checkpoint');
   const original = recoveryArtifact(root, recovery, recovery.original, 'original.json');
@@ -190,7 +217,7 @@ function terminalRecovery(root, lane, entry, repository, checkout, selection) {
       && diagnostic.status === 'blocked' && diagnostic.error?.endsWith('managed execution: unmatched bash transport'),
     'unrelated observation failure');
     archive = failedAutoArchive(root, input, identity, terminal);
-  } else if (recovery.stage === 'incomplete') {
+  } else if (recovery.stage === 'incomplete' || followup) {
     const returned = recoveryArtifact(root, recovery, recovery.returned, 'return.json');
     const report = recoveryArtifact(root, recovery, recovery.incomplete, 'incomplete.json');
     check(returned.result === null && isDeepStrictEqual(returned.observed?.identity, identity)
@@ -198,10 +225,16 @@ function terminalRecovery(root, lane, entry, repository, checkout, selection) {
       && report.issue_number === entry.issue && report.branch === entry.branch && report.preflight_sha256 === contract.sha256
       && report.starting_head_sha === input.starting_head_sha && report.current_head_sha === input.starting_head_sha
       && report.result?.present === false && report.result.valid === false && isDeepStrictEqual(report.processes, [])
-      && isDeepStrictEqual(report.reasons, ['missing-result', 'unchanged-head', 'dirty-worktree']),
+      && isDeepStrictEqual(report.reasons, followup ? ['missing-result', 'unchanged-head']
+        : ['missing-result', 'unchanged-head', 'dirty-worktree']),
     'not an unchanged incomplete recovery');
     check(!stat || sameTerminalTask(returned.observed.task, terminal), 'terminal task changed');
     terminal = returned.observed.task;
+    if (followup) {
+      check(stat && terminal.run_start_epoch === identity.epoch && identity.id !== preflight.task_id,
+        'missing exact original terminal');
+      archive = inspectFollowup(root, recovery, returned.observed, dirname(file));
+    }
   } else {
     check(!recovery.returned && !recovery.incomplete && terminal?.run_start_epoch > identity.epoch,
       'bound recovery requires a later terminal epoch');
@@ -218,6 +251,10 @@ function terminalRecovery(root, lane, entry, repository, checkout, selection) {
 }
 
 function checkCommandReview(source, settlement) {
+  if (source.recovery?.followup) {
+    check(settlement.reviewed_followup_sha256 === source.recovery.followup.session_sha256
+      && text(settlement.waiter_settlement_ref), 'missing independent waiter settlement');
+  }
   if (source.recovery?.session_sha256) {
     check(settlement.reviewed_session_sha256 === source.recovery.session_sha256
       && settlement.unmanaged_effects === 'none' && text(settlement.command_review_ref),
@@ -254,7 +291,7 @@ function verifyHistory(root, lane, entry) {
 
 function sourceBinding(root, lane, entry, repository, checkout, selection) {
   check(sha(checkout?.head) && digest(checkout?.sha256), 'invalid preserved checkout evidence');
-  check(entry.facts?.['implementation-recovery']?.value?.stage !== 'return-pending' || entry.blocker === null,
+  check(!['return-pending', 'followup-bound'].includes(entry.facts?.['implementation-recovery']?.value?.stage) || entry.blocker === null,
     'pending return with a phase blocker requires reconciliation');
   const { independent_attempts: _, ...previous } = entry;
   const recovery = record(entry.blocker) && text(entry.blocker.type) ? null : terminalRecovery(root, lane, entry, repository, checkout, selection);
@@ -268,7 +305,7 @@ function inspectSource(root, lane, issue, repository) {
   const entry = lane?.issues?.[issue];
   check(positive(issue) && text(lane?.lane_id) && lane.base_branch === 'main'
     && entry?.issue === issue && ((record(entry.blocker) && text(entry.blocker.type)) ||
-      (entry.blocker === null && ['bound', 'incomplete', 'return-pending'].includes(entry.facts?.['implementation-recovery']?.value?.stage)))
+      (entry.blocker === null && ['bound', 'incomplete', 'return-pending', 'followup-bound'].includes(entry.facts?.['implementation-recovery']?.value?.stage)))
     && !entry.retry_recovery?.active
     && (!entry.addition || entry.addition.issue?.repository?.toLowerCase() === repository.toLowerCase()),
   'source is not a blocked, settled-candidate lane member on main');

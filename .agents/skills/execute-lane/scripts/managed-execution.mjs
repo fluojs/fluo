@@ -257,16 +257,59 @@ export function managedBinding(root, input, resume) {
 
 // Authenticate historical custody without settling or admitting the missing run.
 export function historicalProducer(root, input, native) {
-  const dir = owned(storage(root, input), true);
+  return historicalEnrollment(root, input, native);
+}
+
+function historicalEnrollment(root, input, native, resume) {
+  const dir = owned(storage(root, input, resume), true);
   const b = read(join(dir, 'binding'));
   const repo = managedRoots(root, input);
-  check(!b.resume && !b.transport && isDeepStrictEqual(b.native, native) && requiredAssignment(root, input)
-    && b.state_root === root && b.worktree === resolve(root, input.worktree) && b.key === keyFor(input)
-    && isDeepStrictEqual(input, b.input) && isDeepStrictEqual(read(enrollment(root, input)), { id: b.id, key: b.key })
+  check((resume ? b.resume === resume && !b.isolation : !b.resume) && !b.transport
+    && isDeepStrictEqual(b.native, native) && requiredAssignment(root, input)
+    && b.state_root === root && b.worktree === resolve(root, input.worktree) && b.key === executionKey(input, resume)
+    && isDeepStrictEqual(input, b.input) && isDeepStrictEqual(read(enrollment(root, input, resume)), { id: b.id, key: b.key })
     && b.binary === hash(readFileSync(owned(join(dir, 'supervisor')))), 'unverified historical producer');
   verifyHistoricalSource(b, repo);
   return { execution: b.id, producer: b.producer, session_sha256: hash(readFileSync(native.sessionPath)),
     binding_sha256: hash(readFileSync(join(dir, 'binding'))) };
+}
+
+// Neither the late epoch nor its wait-only call can admit a Result. Recheck
+// the original sealed commands without repairing receipts or launching work.
+export function settledFollowupArchive(root, input, first, next, resume) {
+  check(/^[a-f0-9]{64}$/u.test(resume), 'invalid follow-up digest');
+  const proof = historicalProducer(root, input, first.identity);
+  const followup = historicalEnrollment(root, input, next.identity, resume);
+  const inspect = (record, evidence, key) => {
+    const dir = storage(root, input, key);
+    const binding = read(join(dir, 'binding'));
+    const events = eventsAt(record.identity);
+    check(!binding.isolation && record.task.host_session?.session_path === record.identity.sessionPath
+      && record.task.status === 'completed' && !verifyManagedReturn(binding, record.task)
+      && !events.some(({ message }) => message?.role === 'assistant' &&
+        message.content.some(item => item.type === 'toolCall' && item.name === 'apply_patch'))
+      && evidence.session_sha256 === hash(readFileSync(record.identity.sessionPath)), 'changed native follow-up');
+    const calls = nativeCalls(events, binding, true, join(evidence.producer.root, relative(codeRoot, modulePath)));
+    return { calls, dir, binding, files: readdirSync(dir).sort() };
+  };
+  const original = inspect(first, proof);
+  const tokens = original.calls.map(call => call.token).sort();
+  check(tokens.length > 0 && isDeepStrictEqual(read(join(original.dir, 'seal')), { id: proof.execution, tokens })
+    && isDeepStrictEqual(original.files, ['binding', 'supervisor', 'seal', ...tokens.flatMap(token =>
+      ['request', 'stdout', 'stderr', 'events', 'done'].map(ext => `${token}.${ext}`))].sort()),
+  'unsealed original command inventory');
+  for (const call of original.calls) {
+    const { receipt } = observeCommand(original.dir, original.binding, call);
+    check(receipt?.exit_code === 0 && receipt.signal === null && receipt.settled === true,
+      'original command did not settle successfully');
+  }
+  const waiter = inspect(next, followup, resume);
+  check(isDeepStrictEqual(waiter.files, ['binding', 'supervisor']) && waiter.calls.length === 1
+    && waiter.calls[0].automatic && waiter.calls[0].command === 'pwd -P && git branch --show-current && git rev-parse --verify HEAD^{commit}',
+  'not an unserved identity wait');
+  return { ...proof, commands_sha256: hash(JSON.stringify(original.files.map(name => hash(readFileSync(owned(join(original.dir, name))))))),
+    followup: { ...followup, key: waiter.binding.key, task_id: next.identity.id, terminal_epoch: next.task.run_start_epoch,
+      terminal_at: next.task.terminal_at } };
 }
 
 // Archive only. An unmatched shell call may have side effects; an empty
