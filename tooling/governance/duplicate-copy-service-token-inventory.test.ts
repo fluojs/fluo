@@ -442,25 +442,44 @@ function assertRequiredContractCompanions(identities: readonly ServiceIdentity[]
   }
 }
 
-function replaceSource(
-  sourceFiles: readonly SourceFile[],
-  path: string,
-  replacement: string,
-): readonly SourceFile[] {
-  return sourceFiles.map((sourceFile) => (
-    sourceFile.path === path ? { ...sourceFile, source: replacement } : sourceFile
-  ));
-}
-
 describe('duplicate-copy service token inventory', () => {
   const governedSourceFiles = discoverGovernedSourceFiles();
+  let baseline: readonly ServiceIdentity[] | undefined;
+
+  function discoverBaseline(): readonly ServiceIdentity[] {
+    baseline ??= discoverServiceIdentities(governedSourceFiles);
+    return baseline;
+  }
+
+  function discoverWithReplacement(path: string, source: string): readonly ServiceIdentity[] {
+    const replacement = { path, source };
+    // An internal re-export can change marker resolution in other files.
+    if (path.endsWith('/internal.ts')) {
+      return discoverServiceIdentities(governedSourceFiles.map((file) => file.path === path ? replacement : file));
+    }
+
+    // With noResolve, import bindings are local; keep the full source set for re-export lookup.
+    const context = createServiceIdentityDiscoveryContext([replacement]);
+    return [
+      ...discoverBaseline().filter((identity) => identity.path !== path),
+      ...discoverSourceServiceIdentities(replacement, governedSourceFiles, context),
+    ].sort(compareIdentities);
+  }
 
   it('matches the complete discovered public framework-service identity set', () => {
-    assertExactDiscoveredSet(expectedPublicServiceIdentities, discoverServiceIdentities(governedSourceFiles));
+    assertExactDiscoveredSet(expectedPublicServiceIdentities, discoverBaseline());
   });
 
   it('keeps required EN and KO package contract companions available', () => {
     assertRequiredContractCompanions(expectedPublicServiceIdentities);
+  });
+
+  it('rechecks consumers when a service marker re-export disappears', () => {
+    const discovered = discoverWithReplacement('packages/di/src/internal.ts', 'export {};');
+
+    expect(discovered).not.toContainEqual(expectedPublicServiceIdentities[0]);
+    expect(() => assertExactDiscoveredSet(expectedPublicServiceIdentities, discovered))
+      .toThrowError(new Error(inventoryMismatchError));
   });
 
   it('rejects dropped expected, version-drifted, duplicate, and unlisted service markers', () => {
@@ -473,26 +492,24 @@ describe('duplicate-copy service token inventory', () => {
     }
 
     expect(() => {
-      assertExactDiscoveredSet(expectedPublicServiceIdentities.slice(1), discoverServiceIdentities(governedSourceFiles));
+      assertExactDiscoveredSet(expectedPublicServiceIdentities.slice(1), discoverBaseline());
     }).toThrowError(new Error(inventoryMismatchError));
     expect(() => {
       assertExactDiscoveredSet(
         expectedPublicServiceIdentities,
-        discoverServiceIdentities(replaceSource(
-          governedSourceFiles,
+        discoverWithReplacement(
           sourceFile.path,
           sourceFile.source.replace(marker, marker.replace('version: 1', 'version: 2')),
-        )),
+        ),
       );
     }).toThrowError(new Error(inventoryMismatchError));
     expect(() => {
       assertExactDiscoveredSet(
         expectedPublicServiceIdentities,
-        discoverServiceIdentities(replaceSource(
-          governedSourceFiles,
+        discoverWithReplacement(
           sourceFile.path,
           `${sourceFile.source}\n${marker}`,
-        )),
+        ),
       );
     }).toThrowError(new Error(
       'Framework service identity has more than one owner: @fluojs/cache-manager/CacheInterceptor\u00001',
@@ -500,11 +517,10 @@ describe('duplicate-copy service token inventory', () => {
     expect(() => {
       assertExactDiscoveredSet(
         expectedPublicServiceIdentities,
-        discoverServiceIdentities(replaceSource(
-          governedSourceFiles,
+        discoverWithReplacement(
           sourceFile.path,
           `${sourceFile.source}\n@FrameworkService({ id: '@fluojs/cache-manager/UnlistedService', version: 1 })`,
-        )),
+        ),
       );
     }).toThrowError(new Error(inventoryMismatchError));
   });
@@ -520,32 +536,29 @@ describe('duplicate-copy service token inventory', () => {
     expect(() => {
       assertExactDiscoveredSet(
         expectedPublicServiceIdentities,
-        discoverServiceIdentities(replaceSource(
-          governedSourceFiles,
+        discoverWithReplacement(
           sourceFile.path,
           `${sourceFile.source}
 @FrameworkService({ version: 1, id: '@fluojs/cache-manager/ReversedService' })`,
-        )),
+        ),
       );
     }).toThrowError(new Error(inventoryMismatchError));
     expect(() => {
       assertExactDiscoveredSet(
         expectedPublicServiceIdentities,
-        discoverServiceIdentities(replaceSource(
-          governedSourceFiles,
+        discoverWithReplacement(
           sourceFile.path,
           `${sourceFile.source}
 import { FrameworkService as CoreFrameworkService } from '@fluojs/core/internal';
 @CoreFrameworkService({ id: '@fluojs/cache-manager/AliasedService', version: 1 })
 class AliasedService {}`,
-        )),
+        ),
       );
     }).toThrowError(new Error(inventoryMismatchError));
     expect(() => {
       assertExactDiscoveredSet(
         expectedPublicServiceIdentities,
-        discoverServiceIdentities(replaceSource(
-          governedSourceFiles,
+        discoverWithReplacement(
           sourceFile.path,
           `${sourceFile.source}
 import * as CoreMetadata from '@fluojs/core/internal';
@@ -554,7 +567,7 @@ CoreMetadata.defineFrameworkServiceIdentity(NamespaceService, {
   id: '@fluojs/cache-manager/NamespaceService',
   version: 1,
 });`,
-        )),
+        ),
       );
     }).toThrowError(new Error(inventoryMismatchError));
   });
@@ -567,18 +580,16 @@ CoreMetadata.defineFrameworkServiceIdentity(NamespaceService, {
     }
 
     expect(() => {
-      discoverServiceIdentities(replaceSource(
-        governedSourceFiles,
+      discoverWithReplacement(
         identitySourceFile.path,
         `${identitySourceFile.source}
 const indirectIdentity = { id: '@fluojs/config/IndirectService', version: 1 };
 class IndirectService {}
 defineFrameworkServiceIdentity(IndirectService, indirectIdentity);`,
-      ));
+      );
     }).toThrowError(new Error(`${canonicalIdentitySyntaxError}: ${identitySourceFile.path}`));
     expect(() => {
-      discoverServiceIdentities(replaceSource(
-        governedSourceFiles,
+      discoverWithReplacement(
         identitySourceFile.path,
         `${identitySourceFile.source}
 const outerIdentity = { id: '@fluojs/config/OuterIdentity', version: 1 };
@@ -588,7 +599,7 @@ function defineShadowedIdentity(
   class ShadowedIdentityService {}
   defineFrameworkServiceIdentity(ShadowedIdentityService, identity);
 }`,
-      ));
+      );
     }).toThrowError(new Error(`${canonicalIdentitySyntaxError}: ${identitySourceFile.path}`));
   });
 
@@ -604,8 +615,7 @@ function defineShadowedIdentity(
     expect(() => {
       assertExactDiscoveredSet(
         expectedPublicServiceIdentities,
-        discoverServiceIdentities(replaceSource(
-          governedSourceFiles,
+        discoverWithReplacement(
           sourceFile.path,
           `${sourceFile.source}
 function invokeShadowedFrameworkService(
@@ -613,19 +623,18 @@ function invokeShadowedFrameworkService(
 ): void {
   FrameworkService({ id: '@fluojs/cache-manager/ShadowedService', version: 1 });
 }`,
-        )),
+        ),
       );
     }).not.toThrow();
     expect(() => {
       assertExactDiscoveredSet(
         expectedPublicServiceIdentities,
-        discoverServiceIdentities(replaceSource(
-          governedSourceFiles,
+        discoverWithReplacement(
           identitySourceFile.path,
           `${identitySourceFile.source}
 function FrameworkService(_identity: { readonly id: string; readonly version: number }): void {}
 FrameworkService({ id: '@fluojs/config/UnrelatedLocalService', version: 1 });`,
-        )),
+        ),
       );
     }).not.toThrow();
   });
@@ -641,8 +650,7 @@ FrameworkService({ id: '@fluojs/config/UnrelatedLocalService', version: 1 });`,
     expect(() => {
       assertExactDiscoveredSet(
         expectedPublicServiceIdentities,
-        discoverServiceIdentities(replaceSource(
-          governedSourceFiles,
+        discoverWithReplacement(
           sourceFile.path,
           `${sourceFile.source}
 function invokeNestedVarShadow(): void {
@@ -661,7 +669,7 @@ function invokeSwitchCaseShadow(caseValue: number): void {
       FrameworkService({ id: '@fluojs/cache-manager/SwitchCaseShadow', version: 1 });
   }
 }`,
-        )),
+        ),
       );
     }).not.toThrow();
   });
@@ -677,8 +685,7 @@ function invokeSwitchCaseShadow(caseValue: number): void {
     expect(() => {
       assertExactDiscoveredSet(
         expectedPublicServiceIdentities,
-        discoverServiceIdentities(replaceSource(
-          governedSourceFiles,
+        discoverWithReplacement(
           sourceFile.path,
           `${sourceFile.source}
 import * as CoreMetadata from '@fluojs/core/internal';
@@ -716,7 +723,7 @@ function invokeNamedClassShadow(): void {
     version: 1,
   });
 }`,
-        )),
+        ),
       );
     }).not.toThrow();
   });
@@ -732,13 +739,12 @@ function invokeNamedClassShadow(): void {
     expect(() => {
       assertExactDiscoveredSet(
         expectedPublicServiceIdentities,
-        discoverServiceIdentities(replaceSource(
-          governedSourceFiles,
+        discoverWithReplacement(
           sourceFile.path,
           `${sourceFile.source}
 // @FrameworkService({ version: 1, id: '@fluojs/cache-manager/CommentMention' })
 const markerText = "@FrameworkService({ version: 1, id: '@fluojs/cache-manager/StringMention' })";`,
-        )),
+        ),
       );
     }).not.toThrow();
   });
