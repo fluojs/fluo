@@ -1445,13 +1445,15 @@ function callerFootprint(value) {
     matches: [{ path: 'source.mjs', line: 1, text: 'export const value = 1;' }] }] };
 }
 
-test('independent preflight: new native parent binds the exact footprint and rejects a substituted contract', t => {
+for (const mode of ['process', 'in-process']) test(`independent preflight: ${mode} parent binds the exact footprint and rejects a substituted contract`, t => {
   const value = implementation(t);
   const root = realpathSync(value.root);
   const agent = join(root, 'native');
   const id = 'st_a2';
   const store = join(agent, 'projects', `${root.split('/').at(-1)}-${hash(root).slice(0, 12)}`, 'senpi-task');
-  const session = join(store, 'children', id, 'sessions', id, 'child.jsonl');
+  const stamp = '2026-12-13T19:58:53.021Z';
+  const session = join(store, 'children', id, 'sessions', id,
+    mode === 'process' ? 'child.jsonl' : '2026-12-13T19-58-53-021Z_child.jsonl');
   const lead = join(agent, 'sessions', 'lead.jsonl');
   const file = join(store, 'tasks', `${id}.json`);
   for (const path of [session, lead, file]) mkdirSync(dirname(path), { recursive: true });
@@ -1467,16 +1469,35 @@ test('independent preflight: new native parent binds the exact footprint and rej
   const { marker } = inspect();
   const task = { task_id: id, agent_type: 'fluo-issue-preflight', parent_session_id: 'lead', root_session_id: 'lead',
     child_session_id: 'child', background_mode: 'background', spawn_spec: { prompt: marker, cwd: root },
-    host_session: { session_path: session }, run_start_epoch: 1, notification: { run_epoch: 1 }, status: 'running' };
-  const header = { type: 'session', id: 'child', spawnedBy: { taskId: id, parentSessionId: 'lead', rootSessionId: 'lead' } };
+    execution_mode: mode, ...(mode === 'process' ? { host_session: { session_path: session } } : {}),
+    run_start_epoch: 1, notification: { run_epoch: 1 }, status: 'running' };
+  const header = { type: 'session', id: 'child', timestamp: stamp, cwd: root,
+    spawnedBy: { taskId: id, parentSessionId: 'lead', rootSessionId: 'lead' } };
   writeFileSync(session, JSON.stringify(header));
   writeFileSync(file, JSON.stringify(task));
   const { identity } = inspect(id);
+  assert.equal(identity.sessionPath, session);
+  if (mode === 'in-process') {
+    const other = join(dirname(session), 'other.jsonl');
+    writeFileSync(other, JSON.stringify(header));
+    assert.throws(() => inspect(id), /native child session unavailable/);
+    rmSync(other);
+    for (const mismatch of [{ execution_mode: 'process' }, { host_session: {} }]) {
+      writeFileSync(file, JSON.stringify({ ...task, ...mismatch }));
+      assert.throws(() => inspect(id), /native child session unavailable/);
+    }
+    writeFileSync(file, JSON.stringify(task));
+    for (const mismatch of [{ cwd: agent }, { id: 'another' }, { spawnedBy: { ...header.spawnedBy, rootSessionId: 'other' } }]) {
+      writeFileSync(session, JSON.stringify({ ...header, ...mismatch }));
+      assert.throws(() => inspect(id), /native child/);
+    }
+  }
   const { sha256, ...contract_input } = value.wrapper.contract;
   const final_response = JSON.stringify({ contract_input });
   writeFileSync(file, JSON.stringify({ ...task, status: 'completed', terminal_at: new Date().toISOString(), final_response }));
   writeFileSync(session, [header, { message: { role: 'assistant', content: [{ type: 'text', text: final_response }] } }]
     .map(item => JSON.stringify(item)).join('\n'));
+  assert.throws(() => inspect(id), /prospectively observed/);
   assert.equal(inspect(id, identity, value.wrapper.contract).contract_sha256, sha256);
   assert.throws(() => inspect(id, identity, { ...value.wrapper.contract, scope: ['other'] }), /contract differs/);
   selected.id = 'b'.repeat(32);
