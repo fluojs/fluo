@@ -69,7 +69,7 @@ import { coordinateGeneratedIntegration, coordinatePreflightOverlap, externalOve
 import { observeKnownBaseline, validateKnownBaseline } from "./known-baseline.mjs";
 import { assertAgentIdentity, dispatchFor, DispatchPreparationError, readRegisteredAgents, validateDispatchTarget, validateUnavailableTarget } from "./dispatch-targets.mjs";
 import { initialLanePath } from "./execution-lane-path.mjs";
-import { ensureCheckout, ensureEnvironment, executeWithEnvironment, executionPrefix, stageGuide } from "./lane-environment.mjs";
+import { ensureCheckout, ensureEnvironment, executeWithEnvironment, executionPrefix, isRecoveryProbe, stageGuide } from "./lane-environment.mjs";
 import { checkpoint } from "./lane-checkpoint.mjs";
 import { adjustLane, adjustmentDecision, adjustments, paused } from "./lane-adjustment.mjs";
 import { assertRecoveryLead, managedStep, observeInterruptedFixBack, pendingReviewAxes, recoveryLeadSource, recoveryStep, verificationOrder, verifyReviewerDelivery, waitResumeRelease, WorkflowPreparationError } from "./workflow-preparation.mjs";
@@ -1910,7 +1910,9 @@ const main = async () => {
 				throw recoveryError(error.message);
 			}
 		}
-		const obs = observeIssue(root, lane, issue);
+		checkRecoveryBinding(binding, accepted, observeIssue(root, lane, issue));
+	};
+	const checkRecoveryBinding = (binding, accepted, obs) => {
 		const issueUrl = typeof binding.issue_url === "string" ? binding.issue_url : "";
 		const repositoryUrl = issueUrl.endsWith(`/issues/${issue}`) ? issueUrl.slice(0, -`/issues/${issue}`.length) : null;
 		if (binding.lane_id !== lane.lane_id || binding.issue_number !== issue ||
@@ -2141,15 +2143,31 @@ const main = async () => {
 	if (command === "environment") {
 		const { obs, decision } = observeCoordinated(lane).coordinated.find(row => row.issue === issue);
 		const projected = withRetryDecision(entry, decision, Date.now());
+		const probe = args.includes("--recovery");
+		const prepare = args.includes("--prepare");
 		if (!obs.preflightPolicy || obs.observationFailures.length || !obs.worktree || !obs.headSha ||
-			!["implement", "fix-back", "review"].includes(projected.action) || privateLane) {
+			privateLane || (!probe && !["implement", "fix-back", "review"].includes(projected.action))) {
 			throw recoveryError("dev-env: preparation requires a current executable plan and a non-isolated checkout");
 		}
-		const report = ensureCheckout(root, entry, obs, args.includes("--prepare"));
+		if (probe) {
+			if (prepare || selected || entry.blocker || entry.checkpoint_error || obs.unmetDependencies.length ||
+				!isRecoveryProbe(projected) || recovery?.stage !== projected.stage ||
+				recovery.binding?.preflight_sha256 !== obs.preflight.sha256) {
+				throw recoveryError("dev-env: recovery requires a matching pending binding without --prepare");
+			}
+			try {
+				checkOwner(lane, issue);
+				checkRecoveryBinding(recovery.binding, obs.preflight, obs);
+			} catch (error) {
+				throw recoveryError(error.message);
+			}
+		}
+		const report = ensureCheckout(root, entry, obs, prepare, { probe });
 		const fresh = issueEntry(loadLane(lanePath), issue);
 		if (!isDeepStrictEqual(entry, fresh)) throw recoveryError("dev-env: lane entry changed during preparation; re-plan");
 		process.stdout.write(`${JSON.stringify({ issue, head: obs.headSha, contract: obs.preflight.sha256, environment: report,
-			lead_argv: executionPrefix(root, obs.preflight), worker_argv: process.platform === "darwin"
+			...(probe ? { recovery_stage: recovery.stage } : {}),
+			lead_argv: executionPrefix(root, obs.preflight), worker_argv: !probe && process.platform === "darwin"
 				? executionPrefix(obs.worktree, obs.preflight) : null })}\n`);
 		return;
 	}

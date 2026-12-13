@@ -2663,6 +2663,56 @@ test('lane environment: absent host tool blocks integrated init, not existing pl
   assert.equal(f.plan().decision.reason, 'checkpoint-awaiting-adoption');
 });
 
+for (const stage of ['open', 'bound', 'incomplete']) test(`lane environment: ${stage} recovery probes only the lead without releasing the checkout`, t => {
+  const f = fixture(t);
+  const contract = f.preflight({ validation: ['docker info'], validation_requirements: [
+    { validation: 'docker info', kind: 'local', command: 'docker info', prerequisites: { tools: [], artifacts: [] } },
+  ] });
+  f.set('preflight', contract);
+  f.git(f.root, 'worktree', 'add', '-b', 'issue-42', f.worktree, 'main');
+  const lane = JSON.parse(readFileSync(f.lanePath));
+  const binding = { lane_id: lane.lane_id, issue_number: 42, base_branch: 'main', branch: 'issue-42',
+    worktree: '.worktrees/issue-42', issue_url: 'https://github.com/fluojs/fluo/issues/42',
+    existing_pr: null, preflight_sha256: contract.sha256 };
+  lane.issues[42].facts['implementation-recovery'] = { value: { stage, binding } };
+  writeFileSync(f.lanePath, JSON.stringify(lane));
+  const dirty = join(f.worktree, 'unfinished');
+  writeFileSync(dirty, 'preserve');
+  const log = join(f.root, 'probe.log');
+  f.env.FLUO_DEV_BIN = join(f.root, 'bin', 'dev');
+  writeFileSync(f.env.FLUO_DEV_BIN, `#!${process.execPath}
+const args = process.argv.slice(2);
+require('node:fs').appendFileSync(${JSON.stringify(log)}, JSON.stringify([process.cwd(), ...args]));
+console.log(JSON.stringify({version:1, action:args[0], project:'fluo', root:process.cwd(),
+  tasks:['base','container'], ready:true, checks:[{name:'host',status:'pass'}]}));
+`, { mode: 0o755 });
+  const args = [...f.common, '--recovery'];
+  const result = JSON.parse(f.cli('environment', args).stdout);
+  assert.equal(result.recovery_stage, stage);
+  assert.equal(result.worker_argv, null);
+  const plan = JSON.parse(f.cli('plan', [...f.common, '--guide']).stdout);
+  assert.equal(plan.decision.reason, 'implementation-recovery-pending');
+  assert.equal(plan.guide.environment.mode, 'recovery-probe');
+  assert.ok(plan.guide.references.includes('.agents/skills/execute-lane/references/environment.md'));
+  assert.equal(readFileSync(f.lanePath, 'utf8'), JSON.stringify(lane));
+  assert.equal(readFileSync(dirty, 'utf8'), 'preserve');
+  assert.match(f.cli('environment', [...args, '--prepare'], false).stderr, /input-preparation/);
+  assert.match(f.cli('environment', [...f.common, '--prepare'], false).stderr, /input-preparation/);
+  binding.worktree = '.worktrees/issue-43';
+  writeFileSync(f.lanePath, JSON.stringify(lane));
+  assert.match(f.cli('environment', args, false).stderr, /binding mismatch/);
+  binding.worktree = '.worktrees/issue-42';
+  binding.preflight_sha256 = '0'.repeat(64);
+  writeFileSync(f.lanePath, JSON.stringify(lane));
+  assert.match(f.cli('environment', args, false).stderr, /input-preparation/);
+  binding.preflight_sha256 = contract.sha256;
+  lane.ownership = { 42: { authority: join(f.root, 'owner.git'), repository: 'https://github.com/fluojs/fluo.git' } };
+  writeFileSync(f.lanePath, JSON.stringify(lane));
+  assert.match(f.cli('environment', args, false).stderr, /input-preparation/);
+  assert.deepEqual(JSON.parse(readFileSync(log)), [f.root, 'capabilities', '--root', f.root,
+    '--task', 'base,container', '--json', '--fresh']);
+});
+
 test('lane environment: malformed contract does not break sibling guidance or resume', t => {
   const f = fixture(t);
   const lane = JSON.parse(readFileSync(f.lanePath));

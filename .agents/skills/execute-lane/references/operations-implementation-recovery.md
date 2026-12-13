@@ -4,6 +4,11 @@ Run commands from the repository root; resolve file links relative to this refer
 
 ## Implementation contract recovery
 
+For `guide.environment.mode: "recovery-probe"` use the
+[pending recovery diagnostic](environment.md#pending-recovery) from the
+trusted state root, not fresh assignment setup. This never changes the
+enrolled producer or the release and admission rules below.
+
 This prospective path uses the existing authenticated lead/owner filesystem
 trust boundary, not a task ID or a child-supplied receipt as authority. Run
 legacy recovery from the trusted state checkout. For an enrolled managed
