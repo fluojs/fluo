@@ -360,6 +360,16 @@ exec "$@"
         assert.match(recovery('return').stderr, /changed native dispatch/);
         const source = output(inspect());
         assert.equal(source.recovery.followup.execution, followup.execution_id);
+        const captured = readFileSync(nextSession);
+        const completed = JSON.stringify({ version: 1, result: 'completed' });
+        for (const final_response of [completed, `Response:\n\`\`\`json\n${completed}\n\`\`\``]) {
+          writeFileSync(file, JSON.stringify({ ...ended, run_start_epoch: 2, notification: { run_epoch: 2 }, final_response }));
+          append({ role: 'assistant', content: [{ type: 'text', text: final_response }] });
+          assert.match(inspect().stderr, /completed native Result/);
+          writeFileSync(nextSession, captured);
+        }
+        writeFileSync(file, JSON.stringify({ ...ended, run_start_epoch: 2, notification: { run_epoch: 2 } }));
+        assert.deepEqual(output(inspect()), source);
         const evidence = join(f.root, '.omo/attempt-evidence.json');
         const checked_at = new Date().toISOString();
         writeFileSync(evidence, JSON.stringify({ settlement: { source, state: 'settled', evidence_ref: 'settled', checked_at,

@@ -132,6 +132,19 @@ function eventsAt(identity, watching = false) {
   return lines;
 }
 
+export function completedNativeResults(raw) {
+  if (typeof raw !== 'string') return [];
+  const blocks = [...raw.matchAll(/```json\s*\n([\s\S]*?)\n```/gu)].map((match) => match[1]);
+  const candidates = [];
+  for (const text of blocks.length ? blocks : [raw]) {
+    try {
+      const result = JSON.parse(text);
+      if (result?.result === 'completed') candidates.push(result);
+    } catch { /* Prose is not a machine Result. */ }
+  }
+  return candidates;
+}
+
 export function verifyManagedReturn(b, task) {
   const events = eventsAt(b.native);
   const lastText = events.flatMap(({ message }) => message?.role === 'assistant'
@@ -278,6 +291,8 @@ function historicalEnrollment(root, input, native, resume) {
 // the original sealed commands without repairing receipts or launching work.
 export function settledFollowupArchive(root, input, first, next, resume) {
   check(/^[a-f0-9]{64}$/u.test(resume), 'invalid follow-up digest');
+  check([first, next].every(record => completedNativeResults(record.task.final_response).length === 0),
+    'cannot archive a completed native Result');
   const proof = historicalProducer(root, input, first.identity);
   const followup = historicalEnrollment(root, input, next.identity, resume);
   const inspect = (record, evidence, key) => {

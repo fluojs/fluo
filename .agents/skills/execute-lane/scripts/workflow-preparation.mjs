@@ -22,7 +22,7 @@ import { verifyAdoption } from './lane-checkpoint.mjs';
 import { structuredTransport } from './managed-request.mjs';
 import { historicalProducer, launchStructured, observeStructuredRetirement, StructuredRequestRejected } from './managed-execution.mjs';
 import { selectFocusedCompanions } from './focused-companions.mjs';
-import { bindManaged, interruptedFixBack, launchManaged, managedBinding, managedMarker, managedRoots, reconcileManaged,
+import { bindManaged, completedNativeResults, interruptedFixBack, launchManaged, managedBinding, managedMarker, managedRoots, reconcileManaged,
   pendingManagedDispatch, requireManagedDispatch, superviseRecovery, verifyManagedReturn } from './managed-execution.mjs';
 
 export class WorkflowPreparationError extends TypeError {
@@ -1141,15 +1141,7 @@ export async function waitResumeRelease(root, lanePath, issue, marker) {
 }
 
 function recoveryResult(raw) {
-  if (typeof raw !== 'string') return null;
-  const blocks = [...raw.matchAll(/```json\s*\n([\s\S]*?)\n```/gu)].map((match) => match[1]);
-  const candidates = [];
-  for (const text of blocks.length ? blocks : [raw]) {
-    try {
-      const result = JSON.parse(text);
-      if (result?.result === 'completed') candidates.push(result);
-    } catch { /* Prose is not a machine Result. */ }
-  }
+  const candidates = completedNativeResults(raw);
   requireInput(candidates.length <= 1, 'recovery: ambiguous native Result');
   return candidates[0] ?? null;
 }
