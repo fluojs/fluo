@@ -180,6 +180,20 @@ test('independent attempt: changed dirty checkpoint or active successor blocks a
   assert.throws(() => f.options(), /checkpoint/);
 });
 
+for (const change of ['clean', 'new-head']) test(`independent attempt: ${change} checkout cannot borrow a stale checkpoint summary`, t => {
+  const f = pendingSource(t, 'incomplete');
+  if (change === 'clean') {
+    git(f.original, 'restore', '--source=HEAD', '--staged', '--worktree', 'tracked');
+    rmSync(join(f.original, 'not-committed'));
+  } else {
+    git(f.original, 'commit', '-m', 'Fixture changes the starting head');
+  }
+  const current = checkpoint(f.root, f.lane, f.entry);
+  f.entry.checkpoint.id = current.id;
+  assert.throws(() => f.select(), /checkpoint/);
+  assert.equal(existsSync(join(f.root, '.worktrees', `issue-${issue}-attempt-1`)), false);
+});
+
 test('independent attempt: preserve the issue budget across a branch change and refuse exhaustion', t => {
   const f = fixture(t);
   f.lane.issues[issue].retry_recovery = { used_ms: 1199999, pending: { implement: { failures: 2 } } };

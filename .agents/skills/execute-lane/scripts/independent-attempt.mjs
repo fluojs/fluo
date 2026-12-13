@@ -127,7 +127,7 @@ function recoveryArtifact(root, recovery, ref, name) {
 
 // A terminal task is not proof of descendant settlement. The separate fresh
 // settlement, ownership and approval checks still apply before reservation.
-function terminalRecovery(root, lane, entry, repository) {
+function terminalRecovery(root, lane, entry, repository, checkout) {
   const recovery = entry.facts?.['implementation-recovery']?.value;
   const input = recovery?.binding;
   const contract = entry.facts?.preflight?.value;
@@ -139,7 +139,8 @@ function terminalRecovery(root, lane, entry, repository) {
     && input.issue_url === `https://github.com/${repository}/issues/${entry.issue}` && input.existing_pr === null
     && digest(contract?.sha256) && input.preflight_sha256 === contract.sha256
     && entry.checkpoint?.contract === contract.sha256 && entry.checkpoint.dirty === true
-    && entry.checkpoint.head === input.starting_head_sha && matchesCheckpoint(root, lane, entry),
+    && checkout.dirty === true && checkout.head === input.starting_head_sha
+    && entry.checkpoint.head === checkout.head && matchesCheckpoint(root, lane, entry),
   'missing or changed recovery checkpoint');
   const original = recoveryArtifact(root, recovery, recovery.original, 'original.json');
   const { identity, task } = recoveryArtifact(root, recovery, recovery.dispatch, 'dispatch.json');
@@ -211,7 +212,7 @@ function verifyHistory(root, lane, entry) {
 function sourceBinding(root, lane, entry, repository, checkout, selection) {
   check(sha(checkout?.head) && digest(checkout?.sha256), 'invalid preserved checkout evidence');
   const { independent_attempts: _, ...previous } = entry;
-  const recovery = record(entry.blocker) && text(entry.blocker.type) ? null : terminalRecovery(root, lane, entry, repository);
+  const recovery = record(entry.blocker) && text(entry.blocker.type) ? null : terminalRecovery(root, lane, entry, repository, checkout);
   return { lane_id: lane.lane_id, issue: entry.issue, repository, branch: entry.branch, ...(recovery ? { recovery } : {}),
     attempt_id: selection?.id ?? null, head: checkout.head, entry_sha256: hashRecord(previous),
     checkout_sha256: hashRecord(checkout) };
