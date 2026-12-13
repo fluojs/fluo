@@ -44,6 +44,11 @@ export function requirements(contract) {
   return { tasks: [...tasks], artifacts: [...artifacts], declared: Array.isArray(contract?.validation_requirements) };
 }
 
+export function isRecoveryProbe(decision) {
+  return decision.action === 'blocked' && decision.reason === 'implementation-recovery-pending' &&
+    ['open', 'bound', 'incomplete'].includes(decision.stage);
+}
+
 export function stageGuide(entry, decision, platform = process.platform) {
   const stage = decision.action;
   const docs = new Set();
@@ -62,24 +67,31 @@ export function stageGuide(entry, decision, platform = process.platform) {
   else ref('operations-decision-recovery');
   if (entry.independent_attempts) ref('independent-attempt');
   if (decision.retry || entry.retry_recovery?.active) ref('retry-budget');
-  if (decision.reason === 'implementation-recovery-pending') ref('operations-implementation-recovery');
+  const recovering = isRecoveryProbe(decision);
+  if (decision.reason === 'implementation-recovery-pending') {
+    ref('operations-implementation-recovery');
+    if (recovering) ref('environment');
+  }
   if (decision.reason?.startsWith('known-baseline')) ref('known-baseline');
   if (decision.overlaps || ['wait-generated-integration', 'wait-preflight-overlap', 'resolve-conflict'].includes(stage)) ref('integration');
   // Only derive commands after the planner accepted the current policy.
   const useContract = ['implement', 'fix-back', 'review', 'verify-local'].includes(stage);
-  return { references: [...docs], environment: requirements(useContract ? entry.facts?.preflight?.value : null) };
+  return { references: [...docs], environment: recovering ? { mode: 'recovery-probe' }
+    : requirements(useContract ? entry.facts?.preflight?.value : null) };
 }
 
-export function ensureEnvironment(root, tasks, { prepare = false, build = false } = {}) {
+export function ensureEnvironment(root, tasks, { prepare = false, build = false, probe = false } = {}) {
   const cwd = realpathSync(root);
-  const argv = ['ensure', '--root', cwd, '--task', tasks.join(','), '--json', '--fresh'];
+  if (probe && (prepare || build)) throw blocked('recovery probes cannot prepare or build');
+  const action = probe ? 'capabilities' : 'ensure';
+  const argv = [action, '--root', cwd, '--task', tasks.join(','), '--json', '--fresh'];
   if (prepare) argv.push('--prepare');
   if (build) argv.push('--build');
   const result = spawnSync(executable(), argv, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
   let report;
   try { report = JSON.parse(result.stdout); }
   catch { throw blocked('missing v1 JSON response; update the installed dev-env CLI'); }
-  if (result.error || result.status !== 0 || report?.version !== 1 || report.action !== 'ensure' ||
+  if (result.error || result.status !== 0 || report?.version !== 1 || report.action !== action ||
       report.ready !== true || report.root !== cwd || report.project !== 'fluo' ||
       !Array.isArray(report.checks) || !report.checks.length ||
       !report.checks.every(row => ['pass', 'warn'].includes(row?.status)) ||
@@ -90,7 +102,7 @@ export function ensureEnvironment(root, tasks, { prepare = false, build = false 
   return report;
 }
 
-export function ensureCheckout(root, entry, obs, prepare) {
+export function ensureCheckout(root, entry, obs, prepare, { probe = false } = {}) {
   const cwd = obs.worktree;
   const git = (path, ...args) => execFileSync('git', ['--no-optional-locks', '-C', path, ...args],
     { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
@@ -107,7 +119,8 @@ export function ensureCheckout(root, entry, obs, prepare) {
   const { tasks, artifacts } = requirements(obs.preflight);
   const install = prepare && tasks.some(task => ['build', 'release', 'redis', 'browser'].includes(task));
   const build = install && artifacts.some(path => !existsSync(resolve(cwd, path)));
-  const report = ensureEnvironment(cwd, tasks, { prepare: install, build });
+  // The toolchain check runs repository code. Never run it in unfinished worker edits.
+  const report = ensureEnvironment(probe ? root : cwd, tasks, { prepare: install, build, probe });
   validate();
   if (prepare && artifacts.some(path => !existsSync(resolve(cwd, path)))) throw blocked('required build outputs still missing');
   return report;

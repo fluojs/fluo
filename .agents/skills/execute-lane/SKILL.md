@@ -49,7 +49,9 @@ preflight -> implement + focused checks -> selected CI Node check -> review
 
 Read the stage before acting and the applicable references in `guide`.
 Paths in `guide.references` are repository-relative. Its environment plan
-is a requirement list, not a PASS. Conditional procedures still apply.
+is a requirement list, not a PASS. For `recovery-probe`, follow the
+[host diagnostic](references/environment.md#pending-recovery) instead of
+`--prepare`. Conditional procedures still apply.
 
 | Decision | Owner and required input |
 | --- | --- |

@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, linkSync, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, unlinkSync, writeFileSync } from "node:fs";
 import { relative, resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 
 const digest = bytes => createHash("sha256").update(bytes).digest("hex");
 const git = (cwd, ...args) => execFileSync("git", ["--no-optional-locks", "--no-replace-objects", ...args], {
@@ -37,6 +38,20 @@ function snapshot(root, lane, entry) {
 		committed: diff(base, head), staged: diff("--cached"), unstaged: diff(), untracked };
 }
 
+function summary(value, id) {
+	return { id, head: value.head, contract: value.contract, files: value.files,
+		dirty: Boolean(value.staged || value.unstaged || value.untracked.length) };
+}
+
+export function matchesCheckpoint(root, lane, entry) {
+	const id = entry.checkpoint?.id;
+	if (!/^[0-9a-f]{64}$/u.test(id)) return false;
+	const file = resolve(root, ".omo/checkpoints", `${id}.json`);
+	const current = snapshot(root, lane, entry);
+	return realpathSync(file) === file && lstatSync(file).isFile() && digest(readFileSync(file)) === id
+		&& digest(JSON.stringify(current)) === id && isDeepStrictEqual(summary(current, id), entry.checkpoint);
+}
+
 // A checkpoint is salvageable input, never a Result or a verification receipt.
 export function checkpoint(root, lane, entry) {
 	root = realpathSync(root);
@@ -56,8 +71,7 @@ export function checkpoint(root, lane, entry) {
 		finally { unlinkSync(temp); }
 	}
 	if (realpathSync(path) !== path || digest(readFileSync(path)) !== id) throw new TypeError("checkpoint: corrupt snapshot");
-	return { id, head: value.head, contract: value.contract, files: value.files,
-		dirty: Boolean(value.staged || value.unstaged || value.untracked.length) };
+	return summary(value, id);
 }
 
 export function verifyAdoption(root, input, contract, id) {
