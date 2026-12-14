@@ -82,8 +82,11 @@ function* deliveredParts(events, grant, root) {
         if (item.type !== 'toolCall') continue;
         const args = item.arguments;
         const legacy = item.name === 'mcp_fluo_review_read_page' && args?.grant === grant;
+        // Classify before checking the exact spelling: an alias must not
+        // disappear from a failed delivery followed by a second attempt.
         const read = directory && item.name === 'read' && typeof args?.path === 'string' &&
-          args.path.startsWith(`${directory}${sep}`);
+          (args.path.split(sep).includes('review-read-pages') ||
+            resolve(root, args.path).startsWith(`${directory}${sep}`));
         if (!legacy && !read) continue;
         transport ??= item.name;
         requireEvidence(item.name === transport && typeof item.id === 'string' && item.id.length > 0 &&
