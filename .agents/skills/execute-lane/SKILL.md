@@ -90,6 +90,8 @@ Re-plan after preparation. `implement-inspect` does not authorize dispatch.
 For Linux follow [managed execution](references/operations-managed-execution.md).
 Register live before any worker commands; use [structured requests](references/structured-requests.md)
 only when both tools are verified, otherwise use managed auto for new bindings.
+For new non-isolated auto workers use `managed-bind --serve --dev-env` from
+the actual lead, one receiver per worker. Release only on `ready` in the same epoch.
 Seal before admission. Never change old transport or fall back to raw execution.
 Always run `workflow-preparation.mjs implement-result` with the unchanged
 assignment and Result or null. Only `accepted` can enter the success writer.

@@ -24,15 +24,16 @@ import { beginIndependentAttempt, inspectIndependentAttemptSource } from './inde
 
 const script = new URL('./lane-v4-cli.mjs', import.meta.url).pathname;
 
-for (const scenario of ['ordinary', 'environment', 'archive', 'archive-followup', 'archive-tail', 'unchanged', 'detached-cli', 'terminal', 'format',
+for (const scenario of ['ordinary', 'environment', 'serve', 'serve-stale', 'serve-restart', 'serve-detach', 'serve-blocked',
+  'archive', 'archive-followup', 'archive-tail', 'unchanged', 'detached-cli', 'terminal', 'format',
   'correction', 'correction-unbound', 'correction-detached', 'correction-detached-unbound',
   'scope', 'scope-unbound', 'scope-detached', 'scope-detached-unbound',
   'failed-error', 'failed-interrupted', 'failed-cancelled']) test(scenario === 'ordinary'
   ? 'managed CLI: detached producer authenticates the session header and admits the original candidate'
   : `managed-recovery-${scenario}: preserves native execution custody through admission`,
-  { skip: process.platform !== 'linux' }, t => {
+  { skip: process.platform !== 'linux' }, async t => {
     const f = fixture(t, true);
-    if (scenario === 'environment') {
+    if (scenario === 'environment' || scenario.startsWith('serve')) {
       f.env.FLUO_DEV_BIN = process.env.FLUO_TEST_DEV_BIN ?? join(f.root, 'bin', 'dev');
       if (!process.env.FLUO_TEST_DEV_BIN) {
         writeFileSync(f.env.FLUO_DEV_BIN, `#!/bin/sh
@@ -125,6 +126,126 @@ exec "$@"
     assert.match(JSON.parse(cli('managed-bind', '--task-id', id).stderr).error, /native child lineage mismatch/u);
     writeFileSync(taskFile, JSON.stringify({ ...task, child_session_id: child }));
     if (opened) f.cli('recovery', [...f.common, '--action', 'bind', '--task-id', id]);
+    if (scenario.startsWith('serve')) {
+      const soak = scenario === 'serve-detach' && process.env.FLUO_TEST_MANAGED_SOAK === '1';
+      const args = [join(scripts, 'lane-v4-cli.mjs'), 'managed-bind', '--root', f.root,
+        ...f.common, '--assignment-file', assignment, '--task-id', id, '--dev-env', '--serve'];
+      let errors = '';
+      const startReceiver = async argv => {
+        const service = spawn(process.execPath, argv, { cwd: f.root, env: f.env, timeout: soak ? 95_000 : 30_000 });
+        const closed = once(service, 'close');
+        t.after(() => { if (service.exitCode === null) service.kill(); });
+        service.stderr.on('data', chunk => { errors += chunk; });
+        const first = await Promise.race([once(service.stdout, 'data'), closed]);
+        assert.ok(Buffer.isBuffer(first[0]), errors);
+        return { service, closed, ready: JSON.parse(first[0].toString().split('\n')[0]) };
+      };
+      const reattach = execution => [args[0], 'managed-serve', ...args.slice(2, -1), '--execution-id', execution];
+      const restart = scenario === 'serve-restart';
+      if (restart) {
+        const noHost = { ...f.env };
+        delete noHost.PI_SESSION_FILE;
+        const missing = spawnSync(process.execPath, args.slice(0, -2).concat('--serve'), { cwd: f.root, env: noHost, encoding: 'utf8' });
+        assert.equal(missing.status, 1);
+        assert.match(missing.stderr, /native host observation unavailable/);
+      }
+      let { service, closed, ready } = await startReceiver(restart ? args.filter(a => a !== '--dev-env') : args);
+      assert.equal(ready.status, 'ready');
+      assert.equal(ready.task_id, id);
+      assert.equal(ready.epoch, 1);
+      const event = message => appendFileSync(session, JSON.stringify({ type: 'message', message }) + '\n');
+      const submit = (call, literal) => {
+        const command = `${ready.transport_prefix}auto '${literal}'`;
+        event({ role: 'assistant', content: [{ type: 'toolCall', name: 'bash', id: call, arguments: { command } }] });
+        return command;
+      };
+      const returned = call => event({ role: 'toolResult', toolName: 'bash', toolCallId: call, isError: false });
+      const worker = command => spawnSync('/bin/sh', ['-c', command], { cwd: f.root, env: f.env, encoding: 'utf8', timeout: 10_000 });
+      const effect = join(f.worktree, 'counter');
+      if (scenario === 'serve-blocked') {
+        const current = JSON.parse(readFileSync(f.lanePath));
+        current.issues[42].blocker = { type: 'operator-required', phase: 'implement' };
+        writeFileSync(f.lanePath, JSON.stringify(current));
+        const denied = worker(submit('blocked', 'echo forbidden >> counter'));
+        assert.equal((await closed)[0], 1, errors);
+        assert.match(errors, /assignment changed/);
+        assert.notEqual(denied.status, 0);
+        assert.match(denied.stderr, /receiver stopped/);
+        assert.equal(existsSync(effect), false);
+        return;
+      }
+      if (scenario === 'serve-detach') {
+        const long = submit('long', 'echo started >> counter; while ! test -e release; do sleep 0.05; done; echo settled >> counter');
+        const wait = spawn('/bin/sh', ['-c', long], { cwd: f.root, env: f.env, timeout: soak ? 85_000 : 15_000 });
+        const finished = once(wait, 'close');
+        const until = Date.now() + 8000;
+        try {
+          while (!existsSync(effect) && Date.now() < until) await new Promise(resolve => setTimeout(resolve, 25));
+          assert.equal(readFileSync(effect, 'utf8'), 'started\n');
+          if (soak) await new Promise(resolve => setTimeout(resolve, 60_000));
+          returned('long');
+          if (soak) await new Promise(resolve => setTimeout(resolve, 2_000));
+        } finally {
+          writeFileSync(join(f.worktree, 'release'), '');
+        }
+        assert.equal((await finished)[0], 0);
+        assert.equal(readFileSync(effect, 'utf8'), 'started\nsettled\n');
+        const next = worker(submit('after-detach', 'echo next >> counter'));
+        assert.equal(next.status, 0, next.stderr);
+        assert.match(next.stderr, /managed exit=0 signal=null/);
+        returned('after-detach');
+        const late = `${ready.transport_prefix}auto 'echo forbidden >> counter'`;
+        appendFileSync(session, [
+          { role: 'assistant', content: [{ type: 'toolCall', id: 'late', name: 'bash', arguments: { command: late } }] },
+          { role: 'toolResult', toolCallId: 'late', toolName: 'bash', isError: false },
+        ].map(message => JSON.stringify({ type: 'message', message })).join('\n') + '\n');
+        assert.equal((await closed)[0], 1, errors);
+        assert.match(errors, /already returned/);
+        assert.equal(readFileSync(effect, 'utf8'), 'started\nsettled\nnext\n');
+        assert.match(cli('managed-seal').stderr, /native return unavailable|coverage mismatch/);
+        return;
+      }
+      if (scenario === 'serve-stale') {
+        writeFileSync(taskFile, JSON.stringify({ ...task, child_session_id: child, run_start_epoch: 2, notification: { run_epoch: 2 } }));
+        submit('stale', 'echo stale >> counter');
+        assert.equal((await closed)[0], 1, errors);
+        assert.match(errors, /dispatch|epoch/);
+        assert.equal(existsSync(effect), false);
+        return;
+      }
+      const identity = submit('identity', 'pwd -P && git branch --show-current && git rev-parse --verify HEAD^{commit}');
+      assert.equal(ready.identity_command, identity);
+      const probe = worker(ready.identity_command);
+      assert.equal(probe.status, 0, probe.stderr);
+      assert.deepEqual(probe.stdout.trim().split('\n'), [f.worktree, input.branch, start]);
+      returned('identity');
+      const red = worker(submit('red', 'echo red >> counter; echo expected >&2; exit 7'));
+      assert.equal(red.status, 0, red.stderr);
+      assert.match(red.stderr, /expected[\s\S]*managed exit=7 signal=null/);
+      returned('red');
+      if (restart) {
+        const duplicate = run('lane-v4-cli.mjs', reattach(ready.execution_id).slice(1));
+        assert.equal(duplicate.status, 1);
+        assert.match(duplicate.stderr, /receiver already running/);
+        service.kill('SIGTERM');
+        await closed;
+        const next = await startReceiver(reattach(ready.execution_id));
+        assert.deepEqual(next.ready, ready);
+        closed = next.closed;
+      }
+      const green = worker(submit('green', 'test "$npm_config_manage_package_manager_versions" = false && echo green >> counter && pwd'));
+      assert.equal(green.status, 0, green.stderr);
+      assert.match(green.stderr, /managed exit=0 signal=null/);
+      assert.equal(green.stdout.trim(), f.worktree);
+      returned('green');
+      event({ role: 'assistant', content: [{ type: 'text', text: 'No Result' }] });
+      writeFileSync(taskFile, JSON.stringify({ ...task, child_session_id: child, status: 'completed',
+        terminal_at: new Date().toISOString(), final_response: 'No Result' }));
+      assert.equal((await closed)[0], 0, errors);
+      assert.equal(readFileSync(effect, 'utf8'), 'red\ngreen\n');
+      assert.equal(output(cli('managed-seal')).execution_id, ready.execution_id);
+      return;
+    }
     const binding = output(cli('managed-bind', '--task-id', id));
     const token = '1'.repeat(32);
     const command = scope ? 'pwd && echo changed > docs/guide.md && git add docs/guide.md'
@@ -166,7 +287,7 @@ exec "$@"
       const checked_at = new Date().toISOString();
       writeFileSync(evidence, JSON.stringify({ settlement: { source, state: 'settled', evidence_ref: 'settled', checked_at },
         approval: { source, purpose: 'independent-attempt', approved: true, external_delegation: false,
-          resource_conflict: false, approval_ref: 'approved', resource_evidence: 'free', checked_at } }));
+          resource_conflict: false, approval_ref: 'approved', resource_evidence: 'free', checked_at } }), { mode: 0o600 });
       assert.match(cli('independent-attempt', '--repository', repository, '--attempt-input', evidence).stderr,
         /unmanaged shell effects require independent review/);
       const blocked = JSON.parse(before);
@@ -239,7 +360,7 @@ exec "$@"
       writeFileSync(evidence, JSON.stringify({ settlement: { source, state: 'settled', evidence_ref: 'settled', checked_at,
         reviewed_session_sha256: source.recovery.session_sha256, command_review_ref: 'review', unmanaged_effects: 'none' },
       approval: { source, purpose: 'independent-attempt', approved: true, external_delegation: false,
-        resource_conflict: false, approval_ref: 'approved', resource_evidence: 'free', checked_at } }));
+        resource_conflict: false, approval_ref: 'approved', resource_evidence: 'free', checked_at } }), { mode: 0o600 });
       assert.match(cli('independent-attempt', '--repository', repository, '--attempt-input', evidence).stderr,
         /unserved waits require settlement/);
       assert.equal(existsSync(join(dir, 'seal')), false);
@@ -427,7 +548,7 @@ exec "$@"
         writeFileSync(evidence, JSON.stringify({ settlement: { source, state: 'settled', evidence_ref: 'settled', checked_at,
           reviewed_session_sha256: source.recovery.session_sha256, command_review_ref: 'review', unmanaged_effects: 'none' },
         approval: { source, purpose: 'independent-attempt', approved: true, external_delegation: false,
-          resource_conflict: false, approval_ref: 'approved', resource_evidence: 'free', checked_at } }));
+          resource_conflict: false, approval_ref: 'approved', resource_evidence: 'free', checked_at } }), { mode: 0o600 });
         assert.match(cli('independent-attempt', '--repository', repository, '--attempt-input', evidence).stderr,
           /missing independent waiter settlement/);
         assert.equal(existsSync(join(f.root, '.worktrees/issue-42-attempt-2')), false);

@@ -122,7 +122,9 @@ external service, Git mutation or direct ledger edit is needed.
    registered implementer with an explicit wait-first instruction including
    the trusted root, lane path, issue and exact marker. For a managed resume,
    include both the recovery and managed markers. Bind the new recovery child
-   first, then `managed-bind` with the unchanged Input. Only the new execution's
+   first, then `managed-bind` with the unchanged Input. For a fresh non-isolated
+   auto binding use [the receiver](operations-managed-execution.md#per-worker-receiver)
+   and require its matching `ready` before release. Only the new execution's
    wait transport may issue its first identity check; never run a raw shell
    wait. The original execution, return and command store remain separate.
    For a legacy resume its first shell

@@ -944,9 +944,25 @@ export function managedStep(root, action, wrapper, value, recovery, transport) {
       return bindManaged(root, input, observed.identity, resume, transport);
     }
     const b = managedBinding(root, input, resume);
-    requireInput(b && ['managed-run', 'managed-seal'].includes(action), 'managed: missing binding or invalid action');
+    requireInput(b && ['managed-run', 'managed-seal', 'managed-serve'].includes(action), 'managed: missing binding or invalid action');
     if (recovery) requireInput(isDeepStrictEqual(b.native, store.json(recovery.followupDispatch ?? recovery.dispatch).identity),
       'managed: stale recovery execution');
+    if (action === 'managed-serve') {
+      const { lead, agentDir } = recoveryHost(root);
+      requireInput(!b.transport && !b.isolation && lead.id === b.native.parent &&
+        b.id === value.execution_id && b.native.id === value.task_id && recovery &&
+        ['bound', 'followup-bound'].includes(recovery.stage), 'managed: receiver requires the same live lead and auto execution');
+      const taskFile = resolve(recoveryNativeStore(agentDir, root), 'tasks', `${b.native.id}.json`);
+      const observe = () => {
+        const status = JSON.parse(readFileSync(taskFile, 'utf8')).status;
+        const live = status === 'running';
+        const { task } = observeRecoveryTask(root, b.native.id, managedMarker(input), b.native, false, live);
+        requireInput(task.status === status && process.env.PI_SESSION_ID === b.native.parent, 'managed: receiver task or lead changed');
+        return task.status === 'running';
+      };
+      requireInput(observe(), 'managed: receiver cannot start after native return');
+      return { binding: b, observe };
+    }
     const { task } = observeRecoveryTask(root, b.native.id, managedMarker(input), b.native, false, action === 'managed-run');
     if (action === 'managed-run') {
       if (b.transport === structuredTransport) {

@@ -74,7 +74,7 @@ import { checkpoint } from "./lane-checkpoint.mjs";
 import { adjustLane, adjustmentDecision, adjustments, paused } from "./lane-adjustment.mjs";
 import { assertRecoveryLead, managedStep, observeInterruptedFixBack, pendingReviewAxes, recoveryLeadSource, recoveryStep, verificationOrder, verifyReviewerDelivery, waitResumeRelease, WorkflowPreparationError } from "./workflow-preparation.mjs";
 import { isolatedLane, observeIsolationDecision, prepareIsolatedFixBack } from "./isolated-fix-back.mjs";
-import { managedMarker, managedRoots } from "./managed-execution.mjs";
+import { managedMarker, managedRoots, serveManaged } from "./managed-execution.mjs";
 import { attemptPreflight, recoveryProducer } from "./workflow-preparation.mjs";
 import { assertIssueOwnership } from "./issue-ownership.mjs";
 import { beginIndependentAttempt, guardIndependentAttempt, inspectIndependentAttemptSource,
@@ -1347,7 +1347,7 @@ const main = async () => {
 	}
 
 	const lanePath = realpathSync(resolve(root, arg(args, "--lane")));
-	if (integrated && (["managed-bind", "managed-run"].includes(command) || command === "recovery" &&
+	if (integrated && (["managed-bind", "managed-run", "managed-serve"].includes(command) || command === "recovery" &&
 		["open", "restart-unbound", "restart-rejected", "adopt", "prepare", "failure", "verify"].includes(arg(args, "--action")))) {
 		if (realpathSync(process.cwd()) !== realpathSync(root)) throw new WorkflowPreparationError("dev-env: run the producer from the state root");
 		const source = loadLane(lanePath);
@@ -1799,7 +1799,7 @@ const main = async () => {
 		process.stdout.write("ok\n");
 		return;
 	}
-	if (["independent-attempt", "bind-attempt-preflight", "begin-retry", "managed-bind", "managed-run", "set-fact",
+	if (["independent-attempt", "bind-attempt-preflight", "begin-retry", "managed-bind", "managed-run", "managed-serve", "set-fact",
 		"approve-merge", "approve-cleanup", "clear-blocker", "isolate-fix-back"].includes(command)
 		|| command === "recovery" && arg(args, "--action") !== "return"
 		|| command === "record" && JSON.parse(arg(args, "--result-json"))?.ok === true) checkOwner(lane, issue);
@@ -1896,7 +1896,7 @@ const main = async () => {
 		}
 		return;
 	}
-	const managedCommand = ["managed-marker", "managed-bind", "managed-run", "managed-seal"].includes(command);
+	const managedCommand = ["managed-marker", "managed-bind", "managed-run", "managed-serve", "managed-seal"].includes(command);
 	const recoveryObservation = (binding, accepted, captureReturn = false, sourceState = recovery) => {
 		if (managedCommand) managedRoots(root, binding);
 		else {
@@ -1942,7 +1942,39 @@ const main = async () => {
 			const value = command === "managed-bind" ? arg(args, "--task-id")
 				: command === "managed-run" ? args.includes("--call-id") ? { callId: arg(args, "--call-id") } : arg(args, "--token") : undefined;
 			const transport = command === "managed-bind" && args.includes("--transport") ? arg(args, "--transport") : undefined;
-			process.stdout.write(`${JSON.stringify(managedStep(root, command, wrapper, value, recoveryPending ? recovery : null, transport))}\n`);
+			const emit = result => process.stdout.write(`${JSON.stringify(result)}\n`);
+			if (command === "managed-serve" || command === "managed-bind" && args.includes("--serve")) {
+				if (transport || privateLane || !recoveryPending || !["bound", "followup-bound"].includes(recovery.stage) ||
+					args.includes("--token") || args.includes("--call-id") || args.includes("--transport")) {
+					throw recoveryError("managed: serve requires a bound, non-isolated auto assignment");
+				}
+				const task_id = arg(args, "--task-id");
+				const execution_id = command === "managed-bind"
+					? managedStep(root, "managed-bind", wrapper, task_id, recovery).execution_id
+					: arg(args, "--execution-id");
+				const receiver = managedStep(root, "managed-serve", wrapper, { task_id, execution_id }, recovery);
+				const run = token => {
+					const fresh = loadLane(lanePath);
+					const current = issueEntry(fresh, issue);
+					if (fresh.lane_id !== lane.lane_id || fresh.base_branch !== lane.base_branch ||
+						current.branch !== entry.branch || current.blocker || current.reassessment || paused(fresh, issue) ||
+						!isDeepStrictEqual(current.facts?.preflight?.value, accepted) ||
+						!isDeepStrictEqual(current.facts?.["implementation-recovery"]?.value, recovery) ||
+						!isDeepStrictEqual(current.independent_attempts?.selected, selected) ||
+						!isDeepStrictEqual(fresh.ownership?.[issue], lane.ownership?.[issue]) ||
+						!isDeepStrictEqual(JSON.parse(readFileSync(arg(args, "--assignment-file"), "utf8")), wrapper)) {
+						throw recoveryError("managed: receiver assignment changed; re-plan");
+					}
+					checkOwner(fresh, issue);
+					const obs = observeIssue(root, fresh, issue);
+					if (obs.unmetDependencies.length) throw recoveryError("managed: prerequisite pending");
+					checkRecoveryBinding(wrapper.input, accepted, obs);
+					return managedStep(root, "managed-run", wrapper, token, recovery);
+				};
+				emit(await serveManaged(receiver, run, emit));
+				return;
+			}
+			emit(managedStep(root, command, wrapper, value, recoveryPending ? recovery : null, transport));
 		} catch (error) {
 			throw recoveryError(error.message);
 		}
