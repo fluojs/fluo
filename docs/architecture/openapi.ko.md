@@ -45,6 +45,29 @@ validation 및 HTTP admission 계약을 보존합니다. 실행 근거는
 `packages/openapi/src/schema-builder.test.ts`이며 runtime admission은
 `packages/validation/src/intersection-nested-rules.test.ts`로 확인합니다.
 
+## Request DTO Projection
+
+최상위 request projection은 transport 누락 계약을 따릅니다. 추론한
+query/header/cookie parameter와 body required entry는 `@Optional()`이 설정하는
+binding의 `optional === true`를 사용합니다. `@IsOptional()`만 붙이거나 initializer가
+있거나 validation rule이 없어도 transport 누락이 허용되지 않습니다. Path parameter는
+계속 필수입니다. 필수 body binding이 하나라도 있으면 body는 필수이며, body binding이
+없는 DTO는 body를 추론하지 않습니다. Mixed-source body component는 다른 source와
+최상위 validation-only field를 제외합니다.
+
+Nested request의 properties, required entry 및 합성 필드 합집합은 object,
+each-array item, 재귀 reference까지 binding alias를 사용합니다. Validation-only
+nested field와 기존 required projection은 유지합니다. Nested materialization을
+최상위 HTTP binding으로 재해석하지 않으며, validation의 null/undefined skip,
+`IsDefined`, `ValidateIf`, constructor default, custom validator와 schema의 일반적인
+동치를 보장하지 않습니다. Response 및 `extraModels`는 property name, required 여부와
+closure를 유지합니다. 의미가 같으면 기존 component 이름을 유지하며, 자손에만 차이가
+있어도 의미가 다르면 이름 충돌을 방지하는 variant를 사용합니다. 명시적 parameter
+metadata, `ApiBody` augmentation/content replacement, 명시적 response schema 및
+`documentTransform`은 runtime binding을 바꾸지 않고 기존 우선순위를 유지합니다.
+두 registration mode의 HTTP 실행 근거는
+`packages/openapi/src/openapi-module.test.ts`에 있습니다.
+
 ## Empty Decorator Options
 
 `ApiOperation()`과 `ApiBody()`는 생략 또는 `undefined` options를 `{}`로 받습니다. 정의하지

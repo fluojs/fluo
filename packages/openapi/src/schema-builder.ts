@@ -407,6 +407,7 @@ function createEnumSchema(values: readonly unknown[]): OpenApiSchemaObject {
 function composeNestedTargetsSchema(
   rules: readonly Extract<DtoFieldValidationRule, { kind: 'nested' }>[],
   context: BuildSchemaContext,
+  request = false,
 ): OpenApiSchemaObject | undefined {
   if (rules.length === 0) {
     return undefined;
@@ -419,7 +420,7 @@ function composeNestedTargetsSchema(
     const resolvedDto = resolveNestedDto(rule.dto);
     if (!seen.has(resolvedDto)) {
       seen.add(resolvedDto);
-      targets.push({ dto: resolvedDto, name: getDtoSchemaName(resolvedDto, context) });
+      targets.push({ dto: resolvedDto, name: getDtoSchemaName(resolvedDto, context, request && hasRequestAliases(resolvedDto, context) ? 'Request' : '') });
     }
   }
 
@@ -436,18 +437,20 @@ function composeNestedTargetsSchema(
   const properties: Record<string, OpenApiSchemaObject> = {};
   const allOf = targets.map((target) => {
     const entries = collectDtoEntries(target.dto, context);
+    const requestAliases = request && hasRequestAliases(target.dto, context);
     for (const entry of entries) {
-      properties[entry.name] = {};
+      properties[requestAliases ? entry.binding?.metadata.key ?? entry.name : entry.name] = {};
     }
 
     // Only the composition owns the closure over the union of declared fields.
     // Separate named variants preserve standalone closure and recursive refs.
     return ensureComponentSchemaFromEntries(
-      getDtoSchemaName(target.dto, context, 'NestedTarget'),
+      getDtoSchemaName(target.dto, context, requestAliases ? 'RequestNestedTarget' : 'NestedTarget'),
       entries,
       context.componentSchemas,
       context,
-      'nested-target',
+      requestAliases ? 'request-nested' : 'model',
+      true,
     );
   });
 
@@ -457,14 +460,15 @@ function composeNestedTargetsSchema(
 function inferNestedSchema(
   profile: RuleProfile,
   context: BuildSchemaContext,
+  request: boolean,
 ): OpenApiSchemaObject | undefined {
   if (profile.nestedEachRules.length > 0) {
-    const itemSchema = composeNestedTargetsSchema(profile.nestedEachRules, context);
+    const itemSchema = composeNestedTargetsSchema(profile.nestedEachRules, context, request);
     return itemSchema ? { items: itemSchema, type: 'array' } : undefined;
   }
 
   if (profile.nestedRules.length > 0) {
-    return composeNestedTargetsSchema(profile.nestedRules, context);
+    return composeNestedTargetsSchema(profile.nestedRules, context, request);
   }
 
   return undefined;
@@ -729,9 +733,10 @@ function getRuleProfile(rules: readonly DtoFieldValidationRule[]): RuleProfile {
 function inferPrimitiveTypeFromRules(
   rules: readonly DtoFieldValidationRule[],
   context: BuildSchemaContext,
+  request = false,
 ): OpenApiSchemaObject | undefined {
   const profile = getRuleProfile(rules);
-  const nestedSchema = inferNestedSchema(profile, context);
+  const nestedSchema = inferNestedSchema(profile, context, request);
 
   if (nestedSchema) {
     return nestedSchema;
@@ -857,27 +862,47 @@ function isPropertyRequired(binding: DtoBindingEntry | undefined, validation: Dt
   return true;
 }
 
+// Nested materialization uses source aliases but retains validation/model
+// requiredness. Walk the reachable graph so descendants and cycles participate
+// in projection identity without caching a partial traversal as equivalent.
+function hasRequestAliases(dto: Constructor, context: BuildSchemaContext, seen = new Set<Constructor>()): boolean {
+  if (seen.has(dto)) {
+    return false;
+  }
+  seen.add(dto);
+
+  return collectDtoEntries(dto, context).some((entry) => {
+    if (entry.binding?.metadata.key !== undefined && entry.binding.metadata.key !== entry.name) {
+      return true;
+    }
+    const profile = getRuleProfile(entry.validation?.rules ?? []);
+    const nested = profile.nestedEachRules.length > 0 ? profile.nestedEachRules : profile.nestedRules;
+    return nested.some((rule) => hasRequestAliases(resolveNestedDto(rule.dto), context, seen));
+  });
+}
+
 function ensureComponentSchemaFromEntries(
   schemaName: string,
   entries: readonly CollectedDtoEntry[],
   componentSchemas: Record<string, OpenApiSchemaObject>,
   context: BuildSchemaContext,
-  projection: 'model' | 'request-body' | 'nested-target' = 'model',
+  projection: 'model' | 'request-body' | 'request-nested' = 'model',
+  open = false,
 ): OpenApiSchemaObject {
   if (componentSchemas[schemaName]) {
     return createSchemaRef(schemaName);
   }
 
   componentSchemas[schemaName] = {
-    additionalProperties: projection === 'nested-target',
+    additionalProperties: open,
     properties: {},
     type: 'object',
   };
 
-  const { properties, required } = buildComponentSchemaShape(entries, componentSchemas, context, projection === 'request-body');
+  const { properties, required } = buildComponentSchemaShape(entries, componentSchemas, context, projection);
 
   componentSchemas[schemaName] = {
-    additionalProperties: projection === 'nested-target',
+    additionalProperties: open,
     properties,
     ...(required.length > 0 && { required }),
     type: 'object',
@@ -890,10 +915,11 @@ function ensureNestedSchemasFromRules(
   rules: readonly DtoFieldValidationRule[],
   componentSchemas: Record<string, OpenApiSchemaObject>,
   context: BuildSchemaContext,
+  request: boolean,
 ): void {
   for (const rule of rules) {
     if (rule.kind === 'nested') {
-      ensureComponentSchema(resolveNestedDto(rule.dto), componentSchemas, context);
+      ensureComponentSchema(resolveNestedDto(rule.dto), componentSchemas, context, request);
     }
   }
 }
@@ -902,7 +928,7 @@ function buildComponentSchemaShape(
   entries: readonly CollectedDtoEntry[],
   componentSchemas: Record<string, OpenApiSchemaObject>,
   context: BuildSchemaContext,
-  requestBody: boolean,
+  projection: 'model' | 'request-body' | 'request-nested',
 ): {
   properties: Record<string, OpenApiSchemaObject>;
   required: string[];
@@ -912,13 +938,13 @@ function buildComponentSchemaShape(
 
   for (const entry of entries) {
     const rules = entry.validation?.rules ?? [];
-    ensureNestedSchemasFromRules(rules, componentSchemas, context);
+    ensureNestedSchemasFromRules(rules, componentSchemas, context, projection !== 'model');
 
-    const inferred = inferPrimitiveTypeFromRules(rules, context) ?? {};
-    const name = requestBody ? entry.binding?.metadata.key ?? entry.name : entry.name;
+    const inferred = inferPrimitiveTypeFromRules(rules, context, projection !== 'model') ?? {};
+    const name = projection !== 'model' ? entry.binding?.metadata.key ?? entry.name : entry.name;
     properties[name] = applyValidationConstraints(inferred, rules);
 
-    if (isPropertyRequired(entry.binding, entry.validation)) {
+    if (projection === 'request-body' ? entry.binding?.metadata.optional !== true : isPropertyRequired(entry.binding, entry.validation)) {
       required.push(name);
     }
   }
@@ -930,9 +956,11 @@ function ensureComponentSchema(
   dto: Constructor,
   componentSchemas: Record<string, OpenApiSchemaObject>,
   context: BuildSchemaContext,
+  request = false,
 ): OpenApiSchemaObject {
-  const schemaName = getDtoSchemaName(dto, context);
-  return ensureComponentSchemaFromEntries(schemaName, collectDtoEntries(dto, context), componentSchemas, context);
+  const requestAliases = request && hasRequestAliases(dto, context);
+  const schemaName = getDtoSchemaName(dto, context, requestAliases ? 'Request' : '');
+  return ensureComponentSchemaFromEntries(schemaName, collectDtoEntries(dto, context), componentSchemas, context, requestAliases ? 'request-nested' : 'model');
 }
 
 function createParameters(
@@ -955,7 +983,7 @@ function createParameters(
     const rules = entry.validation?.rules ?? [];
     const inferred = inferPrimitiveTypeFromRules(rules, context) ?? {};
     const schema = alignParameterSchemaWithRuntimeBindingContract(applyValidationConstraints(inferred, rules), source);
-    const isRequired = source === 'path' ? true : isPropertyRequired(entry.binding, entry.validation);
+    const isRequired = source === 'path' ? true : entry.binding.metadata.optional !== true;
 
     return {
       in: source,
@@ -1080,6 +1108,8 @@ function createRequestBody(
 
   const schemaName = entries.length === dtoEntries.length
     && entries.every((entry) => entry.binding?.metadata.key === undefined || entry.binding.metadata.key === entry.name)
+    && entries.every((entry) => (entry.binding?.metadata.optional !== true) === isPropertyRequired(entry.binding, entry.validation))
+    && !hasRequestAliases(dto, context)
     ? getDtoSchemaName(dto, context)
     : getDtoSchemaName(dto, context, 'RequestBody');
   ensureComponentSchemaFromEntries(schemaName, entries, componentSchemas, context, 'request-body');
@@ -1090,7 +1120,7 @@ function createRequestBody(
         schema: createSchemaRef(schemaName),
       },
     },
-    ...(entries.some((entry) => isPropertyRequired(entry.binding, entry.validation)) ? { required: true } : {}),
+    ...(entries.some((entry) => entry.binding?.metadata.optional !== true) ? { required: true } : {}),
   };
 }
 

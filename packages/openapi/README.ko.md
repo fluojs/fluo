@@ -126,11 +126,32 @@ DTO에서 추론한 request body는 `@FromBody('post_title')` 필드를 body sou
 JSON 요청에는 문서화된 key를 사용하세요. 같은 클래스를 request에도 사용하더라도
 response 및 `extraModels` schema는 DTO property name을 유지합니다.
 
+추론한 query, header, cookie parameter의 required 여부와 최상위 body의
+required entry는 HTTP binding metadata를 따릅니다. `@Optional()`은 누락을
+허용하지만 `@IsOptional()`만으로는 누락을 허용하지 않습니다. Initializer나
+validation rule 부재도 필수 binding을 선택으로 바꾸지 않습니다. Path parameter는
+항상 필수입니다. Body binding 중 필수가 하나라도 있으면 추론한 `requestBody`가
+필수이며, body binding이 없으면 `requestBody` 자체를 생략합니다. Mixed-source
+DTO body에는 body-bound field만 포함하고 최상위 validation-only field는 제외합니다.
+
+중첩 request object, each-array item, 재귀 reference와 합성 target은 properties,
+required entry 및 선언 필드 합집합에 외부 binding alias를 사용합니다. 중첩
+validation-only field는 계속 포함합니다. Nested required 여부는 기존
+validation/model projection을 유지하며 최상위 transport admission으로 재해석하지
+않습니다. 이 projection은 null/undefined skip, `IsDefined`, `ValidateIf`,
+constructor default, custom validator와 JSON Schema의 완전 동치를 보장하지 않습니다.
+Response 및 `extraModels` projection은 property name, required 여부와 독립 closure를
+유지합니다. 의미가 같은 projection은 component 이름을 재사용하고, 자손에만 alias가
+있는 경우를 포함해 의미가 다르면 이름 충돌을 방지하는 variant를 생성합니다.
+
 `@ApiBody({ description: 'Article input' })`는 추론된 JSON content를 대체하지 않고
 description을 추가합니다. `@ApiBody({ required: false })`는 추론된 required 여부를
 덮어씁니다. 명시적 `content`를 전달하면 추론된 content를 대체합니다.
 추론된 content가 없으면 metadata만으로 `requestBody`를 만들지 않으며,
 빈 `@ApiBody()`는 앞서 설명한 동작을 유지합니다.
+명시적 `@ApiQuery`, `@ApiHeader`, `@ApiCookie` metadata는 계속 추론보다 우선하며,
+path required 여부는 필수로 고정합니다. 이 override와 명시적 response schema,
+`documentTransform`은 문서만 바꾸며 runtime binding이나 validation을 바꾸지 않습니다.
 
 생성된 request schema에서 반복된 `Min` 규칙은 `Math.max`로 가장 강한 하한
 경계로, 반복된 `Max` 규칙은 `Math.min`으로 가장 강한 상한 경계로 결합됩니다.

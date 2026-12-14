@@ -14,7 +14,7 @@ bootstrap scope. Neither adoption nor a pre-existing commit is an assignment,
 a Result, an exact-head review, or merge authority. Never enroll an old task,
 reuse a Result, create an empty commit or change the starting HEAD.
 
-All four `lane-v4-cli.mjs` commands take `--root`, `--lane`, `--issue` and
+The `lane-v4-cli.mjs` managed commands take `--root`, `--lane`, `--issue` and
 `--assignment-file` (the original implement preparation wrapper):
 
 `--root` is the canonical state repository, not the producer executable's
@@ -31,7 +31,10 @@ must match that binding. Do not copy the lane or evidence into the code checkout
    the existing explicit managed recovery protocol). Tell the worker to await
    binding without running any command. This marker does not itself register
    or release a task.
-2. `managed-bind --task-id <id>`: the lead authenticates live native custody,
+2. For a new, trusted, non-isolated Linux auto assignment, use the
+   [per-worker receiver](#per-worker-receiver) below, including on a new
+   recovery follow-up. Structured and isolated profiles keep their own
+   protocol. `managed-bind --task-id <id>` authenticates live native custody,
    verifies the clean starting checkout and probes the compiled subreaper.
    Use the task's recorded session path. Its filename need not equal the child
    session ID: the session header must match the task's child ID and lineage.
@@ -45,7 +48,9 @@ must match that binding. Do not copy the lane or evidence into the code checkout
    payload. Never type a token, or submit identical simultaneous requests.
    Escape each embedded single quote as `'\''`; no extra shell syntax outside
    the literal. The transport waits for evidence; it cannot launch the payload.
-   The lead executes the returned `requests_argv` directly, selects the
+   With the receiver running, **do not** poll or forward commands manually.
+   Only for the existing manual protocol the lead executes the returned
+   `requests_argv` directly, selects the
    matching open native call and forwards its `lane_argv` with the four
    common arguments to the lane CLI. Reattach using the identical call and
    argv: an existing request is observed, not launched twice. A matching
@@ -67,6 +72,48 @@ must match that binding. Do not copy the lane or evidence into the code checkout
    A same-epoch `error`, `interrupted` or `cancelled` return can enter recovery
    only with complete native coverage and settled producer receipts. This
    preserves custody of a failed execution, never a successful Result.
+
+### Per-worker receiver
+
+From the **real lead session** in the state root, after successful recovery
+bind and before releasing the child, start one persistent background Bash
+process per assignment. Run the pinned trusted CLI directly, not a monitor
+that lacks the lead session. Use a monitor only for its output/exit:
+
+```sh
+node "$cli" managed-bind --serve --dev-env --root "$root" --lane "$lane" \
+  --issue "$issue" --assignment-file "$assignment" --task-id "$task"
+```
+
+Include the same `--ownership-file` if required. No session IDs, credentials
+or command text are copied into a launcher. The actual lead environment
+must already provide native session custody. If the host strips it, stop
+before worker release; never synthesize a session or send a raw command.
+
+Read the first JSON line without waiting for process exit. Only `status:
+ready` matching the live `task_id`, `epoch` and execution permits release.
+Send `identity_command` verbatim and the exact `transport_prefix` to that
+worker. A revived epoch is not the bound child. Require its first actual
+native request and matching checkout, branch and starting HEAD before edits.
+In the initial dispatch and release, require one foreground Bash at a time:
+even after automatic detach wait for the real managed exit, then continue
+the same assignment. Never return a partial Result just because of detach.
+
+The receiver watches the registered native transcript, not an editable
+command queue. It rechecks the assignment, live task and issue before each
+launch. Independent assignments have independent receivers. `closed` lines
+summarize actual receipts; a failed payload does not stop subsequent
+authorized corrections. `worker-terminal` only ends delivery. Always run
+the existing `managed-seal`, return and admission gates separately.
+
+If the receiver exits unexpectedly, withhold new requests. Observe the
+worker and producer first. For the **same live** binding only, start
+`managed-serve --task-id "$task" --execution-id "$execution" --dev-env`
+with the same four common arguments and ownership file. Do not bind again.
+Reattachment checks the prior receiver's boot, PID and start ticks and
+observes existing claims without launching them again. A returned auto call
+without a claim, missing settlement, ambiguous custody or a changed epoch
+is a preparation failure, not permission to retry. Keep existing evidence.
 
 Only registered workloads and their actual descendants are covered. There is
 no claim about unrelated terminals or jobs delegated to external services.
