@@ -4,7 +4,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer } from 'node:net';
-import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative } from 'node:path';
 import test from 'node:test';
@@ -25,6 +25,7 @@ import { beginIndependentAttempt, inspectIndependentAttemptSource } from './inde
 const script = new URL('./lane-v4-cli.mjs', import.meta.url).pathname;
 
 for (const scenario of ['ordinary', 'environment', 'serve', 'serve-stale', 'serve-restart', 'serve-detach', 'serve-blocked',
+  'serve-race', 'serve-checkout', 'serve-lost',
   'archive', 'archive-followup', 'archive-tail', 'unchanged', 'detached-cli', 'terminal', 'format',
   'correction', 'correction-unbound', 'correction-detached', 'correction-detached-unbound',
   'scope', 'scope-unbound', 'scope-detached', 'scope-detached-unbound',
@@ -141,7 +142,7 @@ exec "$@"
         return { service, closed, ready: JSON.parse(first[0].toString().split('\n')[0]) };
       };
       const reattach = execution => [args[0], 'managed-serve', ...args.slice(2, -1), '--execution-id', execution];
-      const restart = scenario === 'serve-restart';
+      const restart = scenario === 'serve-restart' || scenario === 'serve-lost';
       if (restart) {
         const noHost = { ...f.env };
         delete noHost.PI_SESSION_FILE;
@@ -162,10 +163,22 @@ exec "$@"
       const returned = call => event({ role: 'toolResult', toolName: 'bash', toolCallId: call, isError: false });
       const worker = command => spawnSync('/bin/sh', ['-c', command], { cwd: f.root, env: f.env, encoding: 'utf8', timeout: 10_000 });
       const effect = join(f.worktree, 'counter');
-      if (scenario === 'serve-blocked') {
+      if (scenario === 'serve-checkout') {
+        f.git(f.worktree, 'checkout', '--detach');
+        submit('wrong-branch', 'echo forbidden >> counter');
+        assert.equal((await closed)[0], 1, errors);
+        assert.match(errors, /checkout changed/);
+        assert.equal(existsSync(effect), false);
+        return;
+      }
+      if (scenario === 'serve-blocked' || scenario === 'serve-race') {
         const current = JSON.parse(readFileSync(f.lanePath));
         current.issues[42].blocker = { type: 'operator-required', phase: 'implement' };
-        writeFileSync(f.lanePath, JSON.stringify(current));
+        if (scenario === 'serve-race') {
+          const gh = join(f.root, 'bin/gh');
+          const mutation = `import { writeFileSync } from 'node:fs'; writeFileSync(${JSON.stringify(f.lanePath)}, ${JSON.stringify(JSON.stringify(current))});`;
+          writeFileSync(gh, readFileSync(gh, 'utf8').replace('\n', () => `\n${mutation}\n`));
+        } else writeFileSync(f.lanePath, JSON.stringify(current));
         const denied = worker(submit('blocked', 'echo forbidden >> counter'));
         assert.equal((await closed)[0], 1, errors);
         assert.match(errors, /assignment changed/);
@@ -229,6 +242,18 @@ exec "$@"
         assert.match(duplicate.stderr, /receiver already running/);
         service.kill('SIGTERM');
         await closed;
+        if (scenario === 'serve-lost') {
+          const dir = join(f.root, '.omo/managed-execution', marker.split(' ').at(-1));
+          const receipts = readdirSync(dir).filter(name => name.endsWith('.done'));
+          assert.equal(receipts.length, 2);
+          rmSync(join(dir, receipts[1]));
+          const lost = run('lane-v4-cli.mjs', reattach(ready.execution_id).slice(1));
+          assert.equal(lost.status, 1);
+          assert.match(lost.stderr, /lost producer before settlement/);
+          assert.doesNotMatch(lost.stdout, /"ready"/);
+          assert.equal(readFileSync(effect, 'utf8'), 'red\n');
+          return;
+        }
         const next = await startReceiver(reattach(ready.execution_id));
         assert.deepEqual(next.ready, ready);
         closed = next.closed;

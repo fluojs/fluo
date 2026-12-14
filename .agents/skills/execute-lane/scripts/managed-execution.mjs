@@ -224,8 +224,12 @@ export function serveManaged({ binding, observe }, run, emit) {
         const calls = managedCalls(eventsAt(binding.native, live), binding, !live);
         if (!ready) {
           check(live && !present(join(dir, 'seal')), 'receiver cannot release a closed execution');
-          check(calls.every(call => call.automatic && (!call.done || present(join(dir, `${call.token}.request`)))),
-            'receiver cannot attach to an unserved return');
+          for (const call of calls) {
+            check(call.automatic, 'receiver only supports native auto calls');
+            if (present(join(dir, `${call.token}.request`))) {
+              check(!observeCommand(dir, binding, call).pending, 'prior producer still active');
+            } else check(!call.done, 'receiver cannot attach to an unserved return');
+          }
           ready = true;
           const transport_prefix = prefix(binding);
           emit({ status: 'ready', ...identity, transport_prefix,
@@ -566,7 +570,7 @@ function claim(dir, fn) {
   try { return fn(); } finally { rmdirSync(lock); }
 }
 
-export function launchManaged(root, b, token) {
+export function launchManaged(root, b, token, beforeClaim) {
   check(b.transport === undefined, 'structured transport requires a native call ID');
   check(isManagedToken(token), 'invalid managed token');
   const dir = storage(root, b.input, b.resume);
@@ -590,6 +594,10 @@ export function launchManaged(root, b, token) {
     }
     const request = { ...expectedRequest(b, call), producer_process: processIdentity(process.pid) };
     check(validProcessIdentity(request.producer_process), 'unobservable producer');
+    if (receiver) {
+      check(typeof beforeClaim === 'function', 'missing receiver claim gate');
+      beforeClaim();
+    }
     write(path, request);
     return { request };
   });
