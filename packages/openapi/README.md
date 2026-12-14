@@ -116,6 +116,14 @@ The builder does not inspect handler return values or TypeScript return types to
 ### Integrated DTO Schemas
 Works with `@fluojs/validation` to derive request schemas from DTO binding and validation metadata. Response DTOs become OpenAPI components only when they are referenced explicitly, such as with `@ApiResponse({ status, type: ResponseDto })` or `extraModels`.
 
+`@ValidateNested(ChildDto)`, `@ValidateNested(function () { return ChildDto; })`,
+and `@ValidateNested(() => ChildDto)` resolve to the same nested schema target.
+Factories are deferred until document build or module bootstrap, rather than
+evaluated during decorator or module registration, so forward references work.
+Schema generation calls factories without `new` and does not execute DTO
+constructors or initializers. Factory invocation is not guaranteed to occur
+only once.
+
 In DTO-inferred request bodies, each `@FromBody('post_title')` field is documented
 under its body source key (`post_title`), including symbol-backed DTO fields with
 explicit keys. Fields without an override keep their property names. The default

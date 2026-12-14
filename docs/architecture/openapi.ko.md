@@ -34,6 +34,15 @@ breaking API 교체는 짝을 이루는 [OpenAPI 3 마이그레이션 가이드]
 | Schema 경계와 null | `OpenApiSchemaObject`는 finite numeric exclusive bound와 명시적 null union/`anyOf`만 허용합니다. Legacy `nullable`과 boolean exclusive 형식은 `documentTransform` 뒤에도 결정적으로 실패합니다. | `packages/openapi/src/schema-bounds.ts`, `packages/openapi/src/openapi-document-builder.test.ts` |
 | 보안 메타데이터 | `@ApiBearerAuth()`와 `@ApiSecurity(name, scopes?)`는 operation 수준 보안 요구사항을 추가합니다. `securitySchemes` 옵션은 `components.securitySchemes`를 채웁니다. | `packages/openapi/src/decorators.ts`, `packages/openapi/src/openapi-module.ts`, `packages/openapi/src/schema-builder.ts` |
 
+`ValidateNested`는 direct DTO class, DTO class를 반환하는 일반 function factory,
+arrow factory를 같은 target으로 해석합니다. Factory 해석은 decorator와 module
+등록 시점에서 문서 build 또는 module bootstrap까지 미루므로 forward reference를
+지원합니다. Schema 생성은 factory를 `new` 없이 호출하며 DTO constructor와
+initializer를 실행하지 않습니다. Factory 호출 횟수는 한 번으로 보장하지 않습니다.
+세 형식이 같은 constructor를 가리키면 단일 component reference로 중복 제거합니다.
+실행 근거는 `packages/openapi/src/nested-dto-resolution.test.ts`와
+`packages/openapi/src/openapi-module.test.ts`에 있습니다.
+
 하나의 property에 서로 다른 `ValidateNested` target이 있으면 child 선언 필드를
 합집합으로 합성하고 모든 target의 제약과 required entry를 유지합니다.
 합성 schema는 합집합 밖의 필드를 거부합니다. 합성 전용 component variant를
