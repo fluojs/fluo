@@ -7,7 +7,7 @@ import {
 } from '@fluojs/core/request-pipeline';
 
 function isClassConstructor(dto: Constructor | (() => Constructor)): dto is Constructor {
-  return typeof dto === 'function' && Function.prototype.toString.call(dto).startsWith('class ');
+  return typeof dto === 'function' && /^class(?:\s|\/[/*]|\{)/.test(Function.prototype.toString.call(dto));
 }
 
 export function resolveNestedDto(dto: Constructor | (() => Constructor)): Constructor {
