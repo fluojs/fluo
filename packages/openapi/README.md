@@ -123,11 +123,34 @@ strict HTTP binder accepts those source keys and rejects unknown body keys; use
 the documented keys when submitting JSON. Response and `extraModels` schemas
 retain DTO property names, even when the same class also supplies a request body.
 
+Inferred query, header, and cookie parameter requiredness and top-level body
+required entries follow HTTP binding metadata: `@Optional()` allows omission,
+whereas `@IsOptional()` alone does not. Initializers and absent validation rules
+do not make a required binding optional. Path parameters remain required.
+An inferred `requestBody` is required when any body binding is required, and
+is omitted entirely when there are no body bindings. Mixed-source DTO bodies
+contain only body-bound fields, excluding top-level validation-only fields.
+
+Nested request objects, each-array items, recursive references, and composed
+targets use their external binding aliases for properties, required entries,
+and declared-field unions. Nested validation-only fields remain included.
+Nested requiredness retains the existing validation/model projection; it is
+not top-level transport admission. This projection does not claim full JSON
+Schema equivalence for null/undefined skips, `IsDefined`, `ValidateIf`,
+constructor defaults, or custom validators. Response and `extraModels`
+projections retain their property names, requiredness, and standalone closure.
+Equivalent projections reuse component names; differing projections receive
+collision-safe variants, including when only a descendant has an alias.
+
 `@ApiBody({ description: 'Article input' })` adds a description to an inferred
 body without replacing its JSON content. Likewise, `@ApiBody({ required: false })`
 overrides inferred requiredness. Supplying `content` explicitly replaces inferred
 content. Metadata alone never creates a `requestBody` without inferred content;
 empty `@ApiBody()` retains the behavior described above.
+Explicit `@ApiQuery`, `@ApiHeader`, and `@ApiCookie` metadata still takes
+precedence over inference; path requiredness remains forced. These overrides,
+explicit response schemas, and `documentTransform` change documentation only,
+not runtime binding or validation.
 
 For generated schemas, repeated `Min` rules fold the strongest lower
 bound with `Math.max` and repeated `Max` rules fold the strongest upper bound

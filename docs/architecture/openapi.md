@@ -56,6 +56,30 @@ own-property lookup, converter order, and validation stay unchanged. This adds
 no JSON/deep-object parsing or automatic nested materialization, and does not
 restrict existing application-owned converters or binders.
 
+## Request DTO Projection
+
+Request projection follows transport omission at the top level: inferred
+query/header/cookie parameters and body required entries use binding
+`optional === true`, set by `@Optional()`. `@IsOptional()` alone, initializers,
+and missing validation rules do not allow transport omission. Path parameters
+remain required. A body is required if any body binding is required; DTOs with
+no body bindings produce no inferred body. Mixed-source body components exclude
+other sources and top-level validation-only fields.
+
+Nested request properties, required entries, and composition field unions use
+binding aliases through objects, each-array items, and recursive references.
+Validation-only nested fields and their existing required projection remain.
+Nested materialization is not reinterpreted as top-level HTTP binding, and
+the schema does not promise general equivalence for validation null/undefined
+skips, `IsDefined`, `ValidateIf`, constructor defaults, or custom validators.
+Response and `extraModels` retain property names, requiredness and closure.
+Equivalent projections keep existing component names; differing projections
+use collision-safe variants even when only descendants differ. Explicit
+parameter metadata, `ApiBody` augmentation/content replacement, explicit
+response schemas and `documentTransform` retain precedence without changing
+runtime binding. HTTP evidence for both registration modes lives in
+`packages/openapi/src/openapi-module.test.ts`.
+
 ## Empty Decorator Options
 
 `ApiOperation()` and `ApiBody()` accept omitted or `undefined` options as `{}`. Operation

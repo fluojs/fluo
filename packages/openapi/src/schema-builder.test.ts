@@ -410,6 +410,248 @@ describe('buildOpenApiDocument', () => {
     expect(document.components?.schemas).toBeUndefined();
   });
 
+  it.each([false, true])('separates identical property names when only transport requiredness differs: %s', (reverse) => {
+    class SharedDto {
+      @FromBody()
+      @IsOptional()
+      @IsString()
+      value = 'default';
+    }
+    @Controller('/shared-required')
+    class SharedController {
+      @Post('/')
+      @RequestDto(SharedDto)
+      create() {}
+
+      @Get('/')
+      @ApiResponse({ status: 200, type: SharedDto })
+      read() {}
+    }
+    const descriptors = createHandlerMapping([{ controllerToken: SharedController }]).descriptors;
+    for (const extraModels of [undefined, [SharedDto]]) {
+      const document = buildOpenApiDocument({
+        defaultErrorResponsesPolicy: 'omit',
+        descriptors: reverse ? [...descriptors].reverse() : descriptors,
+        extraModels,
+        title: 'Shared API',
+        version: '1',
+      });
+
+      expect(document.paths['/shared-required']?.post?.requestBody?.content['application/json'].schema)
+        .toEqual({ $ref: '#/components/schemas/SharedDtoRequestBody' });
+      expect(document.paths['/shared-required']?.get?.responses['200'].content?.['application/json'].schema)
+        .toEqual({ $ref: '#/components/schemas/SharedDto' });
+      expect(document.components?.schemas?.SharedDtoRequestBody).toEqual({
+        additionalProperties: false,
+        properties: { value: { type: 'string' } },
+        required: ['value'],
+        type: 'object',
+      });
+      expect(document.components?.schemas?.SharedDto).toEqual({
+        additionalProperties: false,
+        properties: { value: { type: 'string' } },
+        type: 'object',
+      });
+    }
+  });
+
+  it.each([false, true])('projects transport requiredness independently of validation and model registration: %s', (extra) => {
+    class TransportDto {
+      @FromBody()
+      @IsOptional()
+      @IsString()
+      value = 'default';
+
+      @FromBody()
+      unvalidated = 'default';
+
+      @FromBody()
+      @Optional()
+      @IsString()
+      optional = 'default';
+    }
+
+    class MixedDto extends TransportDto {
+      @FromQuery('q')
+      @IsOptional()
+      query = '';
+
+      @FromHeader('x-required')
+      @IsOptional()
+      header = '';
+
+      @FromCookie('session')
+      @IsOptional()
+      cookie = '';
+
+      @FromPath('id')
+      @Optional()
+      path = '';
+
+      @FromQuery('optional')
+      @Optional()
+      optionalQuery = '';
+
+      @IsString()
+      validationOnly = '';
+    }
+
+    @Controller('/transport')
+    class TransportController {
+      @RequestDto(TransportDto)
+      @ApiResponse({ status: 200, type: TransportDto })
+      @Post('/')
+      create() {}
+
+      @RequestDto(MixedDto)
+      @Post('/:id')
+      mixed() {}
+    }
+
+    const document = buildOpenApiDocument({
+      defaultErrorResponsesPolicy: 'omit',
+      extraModels: extra ? [TransportDto] : undefined,
+      sources: [{ controllerToken: TransportController }],
+      title: 'Transport API',
+      version: '1',
+    });
+
+    const request = document.paths['/transport']?.post?.requestBody;
+    expect(request?.required).toBe(true);
+    expect(request?.content['application/json'].schema).toEqual({ $ref: '#/components/schemas/TransportDtoRequestBody' });
+    expect(document.components?.schemas?.TransportDtoRequestBody?.required).toEqual(['value', 'unvalidated']);
+    expect(document.components?.schemas?.TransportDto?.required).toEqual(['unvalidated', 'query', 'header', 'cookie']);
+    const mixed = document.paths['/transport/{id}']?.post;
+    expect(mixed?.parameters?.map(({ name, required }) => [name, required])).toEqual([
+      ['q', true], ['x-required', true], ['session', true], ['id', true], ['optional', false],
+    ]);
+    expect(document.components?.schemas?.MixedDtoRequestBody?.properties).toEqual({
+      value: { type: 'string' }, unvalidated: {}, optional: { type: 'string' },
+    });
+    expect(document.components?.schemas?.MixedDtoRequestBody?.required).toEqual(['value', 'unvalidated']);
+  });
+
+  it.each([false, true])('keeps recursive request aliases isolated across descriptor and extra-model order: %s', (reverse) => {
+    const secret = Symbol('secret');
+    class ChildDto {
+      @FromBody('external_name')
+      @IsString()
+      name = '';
+
+      @FromBody('secret_key')
+      @IsString()
+      [secret] = '';
+
+      @IsString()
+      validationOnly = '';
+
+      @FromBody('next_child')
+      @IsOptional()
+      @ValidateNested(() => ChildDto)
+      next?: ChildDto;
+    }
+    class ParentDto {
+      @FromBody()
+      @ValidateNested(() => ChildDto)
+      child = {};
+
+      @FromBody()
+      @ValidateNested(() => ChildDto, { each: true })
+      children = [];
+    }
+    const CollisionDto = class ChildDtoRequest {
+      @IsString()
+      own = '';
+    };
+    @Controller('/aliases')
+    class AliasesController {
+      @RequestDto(ParentDto)
+      @Post('/')
+      create() {}
+
+      @ApiResponse({ status: 200, type: ParentDto })
+      @Get('/')
+      read() {}
+    }
+    const descriptors = createHandlerMapping([{ controllerToken: AliasesController }]).descriptors;
+    const document = buildOpenApiDocument({
+      defaultErrorResponsesPolicy: 'omit',
+      descriptors: reverse ? [...descriptors].reverse() : descriptors,
+      extraModels: reverse ? [CollisionDto, ParentDto] : [ParentDto, CollisionDto],
+      title: 'Aliases API',
+      version: '1',
+    });
+
+    const request = document.paths['/aliases']?.post?.requestBody?.content['application/json'].schema;
+    const response = document.paths['/aliases']?.get?.responses['200'].content?.['application/json'].schema;
+    if (!request || !response) throw new Error('Expected request and response');
+    const external = { external_name: 'fluo', secret_key: 's', validationOnly: 'v' };
+    const internal = { name: 'fluo', [String(secret)]: 's', validationOnly: 'v' };
+    expect(acceptsSchema(document, request, { child: { ...external, next_child: external }, children: [external] })).toBe(true);
+    expect(acceptsSchema(document, request, { child: internal, children: [internal] })).toBe(false);
+    expect(acceptsSchema(document, response, { child: { ...internal, next: internal }, children: [internal] })).toBe(true);
+    expect(acceptsSchema(document, response, { child: external, children: [external] })).toBe(false);
+    expect(acceptsSchema(document, request, { child: { external_name: 'fluo', secret_key: 's' }, children: [] })).toBe(false);
+    expect(document.components?.schemas?.ParentDto?.properties?.child).toEqual({ $ref: '#/components/schemas/ChildDto' });
+    expect(JSON.stringify(document)).toContain('ChildDtoRequest_2');
+    JSON.parse(JSON.stringify(document), (key, value: unknown) => {
+      if (key === '$ref' && typeof value === 'string') {
+        expect(document.components?.schemas?.[value.slice('#/components/schemas/'.length)], value).toBeDefined();
+      }
+      return value;
+    });
+  });
+
+  it('projects nested target unions using external names while preserving model closure and required policy', () => {
+    class NamedDto {
+      @FromBody('external_name')
+      @IsString()
+      name = '';
+    }
+    class RankedDto {
+      @FromBody('external_rank')
+      @IsNumber()
+      rank = 1;
+    }
+    class CombinedDto {
+      @FromBody()
+      @ValidateNested(() => NamedDto)
+      @ValidateNested(() => RankedDto)
+      child = {};
+
+      @FromBody()
+      @ValidateNested(() => NamedDto, { each: true })
+      @ValidateNested(() => RankedDto, { each: true })
+      children = [];
+    }
+    @Controller('/alias-union')
+    class UnionController {
+      @Post('/')
+      @RequestDto(CombinedDto)
+      @ApiResponse({ status: 200, type: CombinedDto })
+      create() {}
+    }
+    const document = buildOpenApiDocument({
+      defaultErrorResponsesPolicy: 'omit',
+      sources: [{ controllerToken: UnionController }],
+      extraModels: [NamedDto, RankedDto],
+      title: 'Union API',
+      version: '1',
+    });
+
+    const operation = document.paths['/alias-union']?.post;
+    const request = operation?.requestBody?.content['application/json'].schema;
+    const response = operation?.responses['200'].content?.['application/json'].schema;
+    if (!request || !response) throw new Error('Expected union schemas');
+    const external = { external_name: 'fluo', external_rank: 1 };
+    expect(acceptsSchema(document, request, { child: external, children: [external] })).toBe(true);
+    for (const child of [{ external_name: 'fluo' }, { ...external, extra: true }, { ...external, external_rank: 'one' }]) {
+      expect(acceptsSchema(document, request, { child, children: [external] })).toBe(false);
+    }
+    expect(acceptsSchema(document, response, { child: { name: 'fluo', rank: 1 }, children: [{ name: 'fluo', rank: 1 }] })).toBe(true);
+    expect(acceptsSchema(document, document.components?.schemas?.NamedDto ?? {}, { name: 'fluo', rank: 1 })).toBe(false);
+  });
+
   it('generates required path parameters from route templates without DTO bindings', () => {
     @Controller('/accounts/:accountId/resources')
     class ResourcesController {
@@ -460,6 +702,7 @@ describe('buildOpenApiDocument', () => {
       author = new AuthorDto();
 
       @FromBody('tags')
+      @Optional()
       @IsOptional()
       @IsArray()
       @IsString({ each: true })
@@ -550,6 +793,7 @@ describe('buildOpenApiDocument', () => {
       [secret] = '';
 
       @FromBody()
+      @Optional()
       @IsOptional()
       @IsString()
       category?: string;

@@ -77,6 +77,9 @@ contract, isolated checkout or unsupported stage is not a reason to force setup.
   environment report or a worker message. Keep the actual command, outputs,
   cwd, environment, pinned tool versions and close receipts. Do not treat
   readiness as validation or a wrapper's return as a command receipt.
+- For fresh non-isolated managed auto, start the [per-worker receiver](operations-managed-execution.md#per-worker-receiver)
+  with `managed-bind --serve --dev-env`; the same process retains the lead
+  context for all requests. Reattach only via `managed-serve --dev-env`.
 - On non-isolated `managed-bind`, `managed-run`, and `recovery --action`
   `open`, `adopt`, `restart-unbound`, `restart-rejected`, `prepare`, `failure`
   or `verify`, include `--dev-env`. The CLI re-enters the **same** lead

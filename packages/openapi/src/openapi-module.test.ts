@@ -205,6 +205,77 @@ function resolveAssignedPort(adapter: { getServer?: () => unknown }): number {
 }
 
 describe('OpenApiModule', () => {
+  it.each(['forRoot', 'forRootAsync'] as const)('%s documents transport omission and nested aliases at the HTTP surface', async (registration) => {
+    class ChildDto {
+      @FromBody('external_name')
+      @IsString()
+      name = '';
+    }
+    class InputDto {
+      @FromBody()
+      @IsOptional()
+      @IsString()
+      requiredValue = 'initializer';
+
+      @FromBody()
+      @Optional()
+      @IsString()
+      optionalValue = 'preserved';
+
+      @FromBody()
+      @ValidateNested(() => ChildDto)
+      child = new ChildDto();
+    }
+    @Controller('/binding-parity')
+    class BindingController {
+      @Post('/')
+      @RequestDto(InputDto)
+      create(input: InputDto) {
+        return { value: input.requiredValue, optional: input.optionalValue, child: input.child };
+      }
+    }
+    const options = { sources: [{ controllerToken: BindingController }], title: 'Parity', version: '1' };
+    class AppModule {}
+    defineModule(AppModule, {
+      controllers: [BindingController],
+      imports: [registration === 'forRoot' ? OpenApiModule.forRoot(options) : OpenApiModule.forRootAsync({ useFactory: async () => options })],
+    });
+    const app = registerAppForCleanup(await FluoFactory.create(AppModule));
+    const documentResponse = createResponse();
+    await app.dispatch(createRequest('GET', '/openapi.json'), documentResponse);
+    const document = documentResponse.body as OpenApiDocument;
+    const schemaRef = document.paths['/binding-parity']?.post?.requestBody?.content['application/json'].schema.$ref;
+    expect(documentResponse.statusCode).toBe(200);
+    expect(document.paths['/binding-parity']?.post?.requestBody?.required).toBe(true);
+    expect(document.components?.schemas?.[schemaRef?.split('/').pop() ?? '']?.required).toEqual(['requiredValue', 'child']);
+
+    const missing = createResponse();
+    await app.dispatch({ ...createRequest('POST', '/binding-parity'), body: { child: { external_name: 'fluo' } } }, missing);
+    expect(missing.statusCode).toBe(400);
+    expect(missing.body).toMatchObject({
+      error: { details: [expect.objectContaining({ code: 'MISSING_FIELD', field: 'requiredValue', source: 'body' })] },
+    });
+    const accepted = createResponse();
+    await app.dispatch({
+      ...createRequest('POST', '/binding-parity'),
+      body: { requiredValue: 'supplied', child: { external_name: 'fluo' } },
+    }, accepted);
+    expect(accepted.statusCode).toBe(201);
+    expect(accepted.body).toEqual({ value: 'supplied', optional: 'preserved', child: { external_name: 'fluo' } });
+    const childRef = document.components?.schemas?.[schemaRef?.split('/').pop() ?? '']?.properties?.child.$ref;
+    expect(document.components?.schemas?.[childRef?.split('/').pop() ?? '']?.properties).toEqual({ external_name: { type: 'string' } });
+
+    const malformed = createResponse();
+    await app.dispatch({
+      ...createRequest('POST', '/binding-parity'),
+      body: { requiredValue: 'supplied', child: { external_name: 42 } },
+    }, malformed);
+    expect(malformed.statusCode).toBe(400);
+    expect(malformed.body).toMatchObject({
+      error: { details: [expect.objectContaining({ field: 'child.name' })] },
+    });
+  });
+
   it.each(['forRoot', 'forRootAsync'] as const)(
     '%s serves the offline nested parameter projection at documentPath',
     async (registration) => {
@@ -462,6 +533,7 @@ describe('OpenApiModule', () => {
       name = '';
 
       @FromBody('nickname')
+      @Optional()
       @IsOptional()
       @IsString()
       nickname?: string;
@@ -890,6 +962,7 @@ describe('OpenApiModule', () => {
 
     class PatchProfileRequest {
       @FromBody('nickname')
+      @Optional()
       @IsOptional()
       @IsString()
       nickname?: string;
