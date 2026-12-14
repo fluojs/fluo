@@ -102,9 +102,15 @@ describe('buildOpenApiDocument', () => {
 
     class Parameters {
       @bind('single_alias')
+      @Optional()
       @IsOptional()
       @ValidateNested(() => NamedChild)
       single?: NamedChild;
+
+      @bind('validation_only_optional_alias')
+      @IsOptional()
+      @ValidateNested(() => NamedChild)
+      validationOnlyOptional?: NamedChild;
 
       @bind('duplicate_alias')
       @Optional()
@@ -205,6 +211,7 @@ describe('buildOpenApiDocument', () => {
     const boundedArray = source === 'path' || source === 'cookie' ? scalar : { ...array, minItems: 2, maxItems: 5 };
     expect(document.paths['/nested-parameters']?.get?.parameters).toEqual([
       { in: source, name: 'single_alias', required: source === 'path', schema: scalar },
+      { in: source, name: 'validation_only_optional_alias', required: true, schema: scalar },
       { in: source, name: 'duplicate_alias', required: source === 'path', schema: scalar },
       { in: source, name: 'composed_alias', required: true, schema: scalar },
       { in: source, name: 'reversed_alias', required: true, schema: scalar },

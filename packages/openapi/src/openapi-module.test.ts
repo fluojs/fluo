@@ -291,10 +291,16 @@ describe('OpenApiModule', () => {
 
       class Parameters {
         @FromQuery('filter')
+        @Optional()
         @IsOptional()
         @ValidateNested(() => NamedChild)
         @ValidateNested(() => RankedChild)
         filter = {};
+
+        @FromQuery('validation-only-filter')
+        @IsOptional()
+        @ValidateNested(() => NamedChild)
+        validationOnlyFilter?: NamedChild;
 
         @FromHeader('x-filters')
         @ValidateNested(() => NamedChild, { each: true })
@@ -348,6 +354,7 @@ describe('OpenApiModule', () => {
       expect(document).toEqual(offline);
       expect(document.paths['/nested/{id}']?.get?.parameters).toEqual([
         { in: 'query', name: 'filter', required: false, schema: { type: 'string' } },
+        { in: 'query', name: 'validation-only-filter', required: true, schema: { type: 'string' } },
         { in: 'header', name: 'x-filters', required: true, schema: { items: { type: 'string' }, type: 'array' } },
         { in: 'path', name: 'id', required: true, schema: { type: 'string' } },
         { in: 'cookie', name: 'session', required: true, schema: { type: 'string' } },
