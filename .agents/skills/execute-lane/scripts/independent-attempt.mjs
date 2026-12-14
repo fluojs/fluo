@@ -4,7 +4,7 @@ import { lstatSync, readFileSync, readlinkSync, realpathSync, readdirSync } from
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { failedAutoArchive, managedMarker, settledFollowupArchive, unservedTailArchive } from './managed-execution.mjs';
-import { matchesCheckpoint } from './lane-checkpoint.mjs';
+import { matchesCheckpoint, scopedCheckpointFiles } from './lane-checkpoint.mjs';
 import { RECOVERY_BUDGET_MS } from './retry-budget.mjs';
 
 const record = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
@@ -219,7 +219,7 @@ function terminalRecovery(root, lane, entry, repository, checkout, selection) {
       && diagnostic.status === 'blocked' && diagnostic.error?.endsWith(`managed execution: ${failure}`),
     'unrelated observation failure');
     if (partial) {
-      check(entry.checkpoint.files.length > 0 && entry.checkpoint.files.every(path => contract.scope.includes(path)),
+      check(scopedCheckpointFiles(entry.checkpoint.files, contract),
         'partial attempt has out-of-scope edits');
       archive = unservedTailArchive(root, input, identity, terminal);
     } else {

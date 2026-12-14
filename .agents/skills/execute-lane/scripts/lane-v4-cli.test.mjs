@@ -211,6 +211,14 @@ exec "$@"
       const inspect = () => cli('attempt-source', '--repository', repository);
       const source = output(inspect());
       assert.equal(source.recovery.unserved.length, 1);
+      const excluded = join(dirname(candidate), 'private/x.md');
+      mkdirSync(dirname(excluded), { recursive: true });
+      writeFileSync(excluded, 'excluded even under docs/');
+      f.cli('checkpoint', f.common);
+      assert.match(inspect().stderr, /out-of-scope edits/);
+      rmSync(excluded);
+      f.cli('checkpoint', f.common);
+      assert.deepEqual(output(inspect()), source);
       const dir = join(f.root, '.omo/managed-execution', marker.split(' ').at(-1));
       const done = join(dir, `${token}.done`);
       const saved = readFileSync(done);
