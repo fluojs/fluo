@@ -141,6 +141,13 @@ test('native read: altered payload, wrong origin or partial session -> no authen
       item.arguments.path = item.arguments.path.replace('/review-read-pages/', '/review-read-pages/./');
       rows.unshift(call, result);
     },
+    caseAlias: rows => {
+      const [call, result] = structuredClone(rows.slice(0, 2));
+      const item = call.message.content[0];
+      item.id = result.message.toolCallId = 'case-alias';
+      item.arguments.path = item.arguments.path.toUpperCase();
+      rows.unshift(call, result);
+    },
     aliasBeforeLegacy: rows => {
       rows[0].message.content[0].arguments.path = rows[0].message.content[0].arguments.path
         .replace('/review-read-pages/', '/review-read-pages//');

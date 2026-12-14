@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, realpathSync } from 'node:fs';
-import { basename, isAbsolute, resolve, sep } from 'node:path';
+import { basename, isAbsolute, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
 const requireEvidence = (condition, reason) => {
@@ -82,11 +82,11 @@ function* deliveredParts(events, grant, root) {
         if (item.type !== 'toolCall') continue;
         const args = item.arguments;
         const legacy = item.name === 'mcp_fluo_review_read_page' && args?.grant === grant;
-        // Classify before checking the exact spelling: an alias must not
-        // disappear from a failed delivery followed by a second attempt.
+        // Match the reserved namespace conservatively even on case-insensitive
+        // hosts. Only the unmodified, canonical path can count as evidence.
         const read = directory && item.name === 'read' && typeof args?.path === 'string' &&
-          (args.path.split(sep).includes('review-read-pages') ||
-            resolve(root, args.path).startsWith(`${directory}${sep}`));
+          args.path.normalize('NFKC').toLowerCase().split(/[\\/]/u).slice(0, -1)
+            .some(component => component === 'review-read-pages' || component === grant);
         if (!legacy && !read) continue;
         transport ??= item.name;
         requireEvidence(item.name === transport && typeof item.id === 'string' && item.id.length > 0 &&
