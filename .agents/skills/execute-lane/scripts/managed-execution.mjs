@@ -327,6 +327,30 @@ export function settledFollowupArchive(root, input, first, next, resume) {
       terminal_at: next.task.terminal_at } };
 }
 
+// Never seal, repair, submit, or admit a partial run. Only a contiguous
+// prefix of closed commands followed by unserved auto waits can be archived.
+export function unservedTailArchive(root, input, native, task) {
+  const proof = historicalProducer(root, input, native);
+  const dir = storage(root, input);
+  const binding = read(join(dir, 'binding'));
+  check(task.status === 'completed' && task.host_session?.session_path === native.sessionPath
+    && !verifyManagedReturn(binding, task) && !completedNativeResults(task.final_response).length,
+  'expected terminal without Result');
+  const calls = nativeCalls(eventsAt(native), binding, true, join(proof.producer.root, relative(codeRoot, modulePath)));
+  const split = calls.findIndex(call => !present(join(dir, `${call.token}.request`)));
+  check(split > 0 && calls.slice(split).every(call => call.automatic), 'expected unserved automatic tail');
+  const files = ['binding', 'supervisor'];
+  for (const call of calls.slice(0, split)) {
+    const { receipt } = observeCommand(dir, binding, call);
+    check(receipt?.settled === true && receipt.signal === null, 'original command not settled');
+    for (const ext of ['request', 'events', 'done', 'stdout', 'stderr']) files.push(`${call.token}.${ext}`);
+  }
+  check(isDeepStrictEqual(readdirSync(dir).sort(), files.sort())
+    && proof.session_sha256 === hash(readFileSync(native.sessionPath)), 'changed partial execution evidence');
+  return { ...proof, unserved: calls.slice(split).map(call => call.token),
+    commands_sha256: hash(JSON.stringify(files.map(name => hash(readFileSync(owned(join(dir, name))))))) };
+}
+
 // Archive only. An unmatched shell call may have side effects; an empty
 // producer store cannot establish settlement or a structured rejection.
 export function failedAutoArchive(root, input, native, task) {

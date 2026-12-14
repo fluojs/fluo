@@ -72,6 +72,24 @@ of actual waiter and descendant settlement in `settlement.waiter_settlement_ref`
 If any effects, work ownership or settlement remain unknown, do not proceed.
 No existing result or validation is admitted or reused.
 
+### Preserving edits after an unserved tail
+
+For a dirty first independent `return-pending` with a coverage mismatch,
+the original detached producer must have a verified contiguous prefix of
+settled commands and **no** execution artifacts for the remaining automatic
+waits. The original terminal task must have no completed Result. All saved
+paths must be in scope and the original checkout must match the checkpoint.
+This does not make the failed seal valid. Never service late calls, copy
+edits, rebind the worker, or transfer a check to a new attempt.
+
+Review both the changes and the entire session. In addition to the command
+review and fresh settlement above, require `checkpoint_review_ref` and
+`waiter_settlement_ref` in settlement and `settled_wait_tokens` matching
+`source.recovery.unserved` in order. Independently confirm every waiter
+and descendant ended; native tool responses alone do not prove that.
+Preserve the old worktree and all evidence. A new authorization is required
+for a clean attempt with its own implementation, validation and review.
+
 ## Lead integration
 
 Use `lane-v4-cli.mjs` with the original `--root`, `--lane` and `--issue`.

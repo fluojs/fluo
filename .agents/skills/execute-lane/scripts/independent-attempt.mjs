@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { lstatSync, readFileSync, readlinkSync, realpathSync, readdirSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { failedAutoArchive, managedMarker, settledFollowupArchive } from './managed-execution.mjs';
+import { failedAutoArchive, managedMarker, settledFollowupArchive, unservedTailArchive } from './managed-execution.mjs';
 import { matchesCheckpoint } from './lane-checkpoint.mjs';
 import { RECOVERY_BUDGET_MS } from './retry-budget.mjs';
 
@@ -171,13 +171,14 @@ function terminalRecovery(root, lane, entry, repository, checkout, selection) {
   const contract = entry.facts?.preflight?.value;
   const pending = recovery?.stage === 'return-pending';
   const followup = recovery?.stage === 'followup-bound';
-  const cleanAttempt = pending || followup;
+  const partial = pending && checkout.dirty === true;
+  const cleanAttempt = (pending && !partial) || followup;
   const preflight = entry.facts?.preflight?.independent_attempt;
-  const eligible = cleanAttempt
+  const eligible = pending || followup
     ? selection?.number === 1 && selection.branch === entry.branch && selection.base === checkout.head
       && preflight?.attempt_id === selection.id && preflight.contract_sha256 === contract?.sha256
       && taskId(preflight.task_id) && !entry.facts['independent-admission']
-      && !recovery.history && !recovery.adoption && (followup || !recovery.incomplete)
+      && !recovery.history && !recovery.adoption && (followup || (!recovery.incomplete && !recovery.followup))
     : entry.branch === `issue-${entry.issue}` && ['bound', 'incomplete'].includes(recovery?.stage);
   check(entry.blocker === null && eligible && !entry.checkpoint_error
     && !entry.reassessment && !entry.retry_recovery?.active && identifier(recovery?.id)
@@ -213,10 +214,17 @@ function terminalRecovery(root, lane, entry, repository, checkout, selection) {
     'missing exact terminal return');
     terminal = returned.observed.task;
     const diagnostic = recoveryArtifact(root, recovery, recovery.observationFailures[0], 'observation-failure-1.json');
+    const failure = partial ? 'native/producer coverage mismatch' : 'unmatched bash transport';
     check(diagnostic.kind === 'input-preparation' && diagnostic.fix_back_eligible === false
-      && diagnostic.status === 'blocked' && diagnostic.error?.endsWith('managed execution: unmatched bash transport'),
+      && diagnostic.status === 'blocked' && diagnostic.error?.endsWith(`managed execution: ${failure}`),
     'unrelated observation failure');
-    archive = failedAutoArchive(root, input, identity, terminal);
+    if (partial) {
+      check(entry.checkpoint.files.length > 0 && entry.checkpoint.files.every(path => contract.scope.includes(path)),
+        'partial attempt has out-of-scope edits');
+      archive = unservedTailArchive(root, input, identity, terminal);
+    } else {
+      archive = failedAutoArchive(root, input, identity, terminal);
+    }
   } else if (recovery.stage === 'incomplete' || followup) {
     const returned = recoveryArtifact(root, recovery, recovery.returned, 'return.json');
     const report = recoveryArtifact(root, recovery, recovery.incomplete, 'incomplete.json');
@@ -251,6 +259,11 @@ function terminalRecovery(root, lane, entry, repository, checkout, selection) {
 }
 
 function checkCommandReview(source, settlement) {
+  if (source.recovery?.unserved) {
+    check(isDeepStrictEqual(settlement.settled_wait_tokens, source.recovery.unserved)
+      && text(settlement.waiter_settlement_ref) && text(settlement.checkpoint_review_ref),
+    'unserved waits require settlement and checkpoint review');
+  }
   if (source.recovery?.followup) {
     check(settlement.reviewed_followup_sha256 === source.recovery.followup.session_sha256
       && text(settlement.waiter_settlement_ref), 'missing independent waiter settlement');
