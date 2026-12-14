@@ -29,7 +29,7 @@ import {
 import * as openApiPublicApi from './index.js';
 import { OpenApiModule, type OpenApiModuleOptions } from './openapi-module.js';
 import { cloneSnapshotValue } from './snapshot.js';
-import type { OpenApiDocument } from './schema-builder.js';
+import { type OpenApiDocument, OpenApiDocumentBuilder } from './schema-builder.js';
 
 type TestFrameworkResponse = FrameworkResponse & { body?: unknown };
 
@@ -585,6 +585,93 @@ describe('OpenApiModule', () => {
       error: { details: [expect.objectContaining({ field: 'child.name' })] },
     });
   });
+
+  it.each(['forRoot', 'forRootAsync'] as const)(
+    '%s serves the offline nested parameter projection at documentPath',
+    async (registration) => {
+      class NamedChild {
+        @IsString()
+        name = '';
+      }
+
+      class RankedChild {
+        @IsString()
+        rank = '';
+      }
+
+      class Parameters {
+        @FromQuery('filter')
+        @Optional()
+        @IsOptional()
+        @ValidateNested(() => NamedChild)
+        @ValidateNested(() => RankedChild)
+        filter = {};
+
+        @FromQuery('validation-only-filter')
+        @IsOptional()
+        @ValidateNested(() => NamedChild)
+        validationOnlyFilter?: NamedChild;
+
+        @FromHeader('x-filters')
+        @ValidateNested(() => NamedChild, { each: true })
+        @ValidateNested(() => RankedChild, { each: true })
+        filters = [];
+
+        @FromPath('id')
+        @Optional()
+        @ValidateNested(() => NamedChild)
+        @ValidateNested(() => RankedChild)
+        id = {};
+
+        @FromCookie('session')
+        @ValidateNested(() => NamedChild, { each: true })
+        @ValidateNested(() => RankedChild, { each: true })
+        session = [];
+      }
+
+      @Controller('/nested')
+      class NestedController {
+        @Get('/:id')
+        @RequestDto(Parameters)
+        read() {}
+      }
+
+      const options = {
+        defaultErrorResponsesPolicy: 'omit' as const,
+        sources: [{ controllerToken: NestedController }],
+        title: 'Nested API',
+        version: '1.0.0',
+      };
+      const offline = OpenApiDocumentBuilder.build(options);
+      const openApiModule = registration === 'forRoot'
+        ? OpenApiModule.forRoot({ ...options, documentPath: '/spec/nested.json' })
+        : OpenApiModule.forRootAsync({
+          documentPath: '/spec/nested.json',
+          useFactory: async () => options,
+        });
+      class AppModule {}
+      defineModule(AppModule, {
+        controllers: [NestedController],
+        imports: [openApiModule],
+      });
+      const app = registerAppForCleanup(await FluoFactory.create(AppModule));
+      const response = createResponse();
+
+      await app.dispatch(createRequest('GET', '/spec/nested.json'), response);
+
+      expect(response.statusCode).toBe(200);
+      const document = response.body as OpenApiDocument;
+      expect(document).toEqual(offline);
+      expect(document.paths['/nested/{id}']?.get?.parameters).toEqual([
+        { in: 'query', name: 'filter', required: false, schema: { type: 'string' } },
+        { in: 'query', name: 'validation-only-filter', required: true, schema: { type: 'string' } },
+        { in: 'header', name: 'x-filters', required: true, schema: { items: { type: 'string' }, type: 'array' } },
+        { in: 'path', name: 'id', required: true, schema: { type: 'string' } },
+        { in: 'cookie', name: 'session', required: true, schema: { type: 'string' } },
+      ]);
+      expect(document.components?.schemas).toBeUndefined();
+    },
+  );
 
   it.each(['forRoot', 'forRootAsync'] as const)(
     '%s documents body aliases and accepts only documented keys through strict dispatch',
