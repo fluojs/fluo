@@ -3,6 +3,7 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsEmail,
   IsEnum,
   IsIn,
   IsInt,
@@ -19,7 +20,7 @@ import {
 import { IntersectionType } from '@fluojs/validation/mapped-types';
 import { describe, expect, it } from 'vitest';
 
-import { ApiBearerAuth, ApiBody, ApiExcludeEndpoint, ApiOperation, ApiResponse, ApiSecurity, ApiTag } from './decorators.js';
+import { ApiBearerAuth, ApiBody, ApiCookie, ApiExcludeEndpoint, ApiHeader, ApiOperation, ApiParam, ApiQuery, ApiResponse, ApiSecurity, ApiTag } from './decorators.js';
 import { type OpenApiDocument, OpenApiDocumentBuilder, type OpenApiSchemaObject } from './schema-builder.js';
 
 const buildOpenApiDocument = OpenApiDocumentBuilder.build.bind(OpenApiDocumentBuilder);
@@ -83,6 +84,339 @@ function acceptsSchema(document: OpenApiDocument, schema: OpenApiSchemaObject, v
 }
 
 describe('buildOpenApiDocument', () => {
+  it.each([
+    { source: 'query', bind: FromQuery },
+    { source: 'header', bind: FromHeader },
+    { source: 'path', bind: FromPath },
+    { source: 'cookie', bind: FromCookie },
+  ] as const)('projects nested $source parameters without creating model components', ({ source, bind }) => {
+    class NamedChild {
+      @IsString()
+      name = '';
+    }
+
+    class RankedChild {
+      @IsInt()
+      rank = 1;
+    }
+
+    class Parameters {
+      @bind('single_alias')
+      @Optional()
+      @IsOptional()
+      @ValidateNested(() => NamedChild)
+      single?: NamedChild;
+
+      @bind('validation_only_optional_alias')
+      @IsOptional()
+      @ValidateNested(() => NamedChild)
+      validationOnlyOptional?: NamedChild;
+
+      @bind('duplicate_alias')
+      @Optional()
+      @ValidateNested(() => NamedChild)
+      @ValidateNested(() => NamedChild)
+      duplicate?: NamedChild;
+
+      @bind('composed_alias')
+      @ValidateNested(() => NamedChild)
+      @ValidateNested(() => RankedChild)
+      composed = {};
+
+      @bind('reversed_alias')
+      @ValidateNested(() => RankedChild)
+      @ValidateNested(() => NamedChild)
+      reversed = {};
+
+      @bind('each_single_alias')
+      @ValidateNested(() => NamedChild, { each: true })
+      @ArrayMinSize(2)
+      @ArrayMaxSize(5)
+      eachSingle = [];
+
+      @bind('each_duplicate_alias')
+      @ValidateNested(() => NamedChild, { each: true })
+      @ValidateNested(() => NamedChild, { each: true })
+      eachDuplicate = [];
+
+      @bind('each_composed_alias')
+      @ValidateNested(() => NamedChild, { each: true })
+      @ValidateNested(() => RankedChild, { each: true })
+      @ArrayMinSize(2)
+      @ArrayMaxSize(5)
+      eachComposed = [];
+
+      @bind('each_reversed_alias')
+      @ValidateNested(() => RankedChild, { each: true })
+      @ValidateNested(() => NamedChild, { each: true })
+      eachReversed = [];
+
+      @bind('mixed_alias')
+      @ValidateNested(() => NamedChild)
+      @ValidateNested(() => RankedChild, { each: true })
+      mixed = [];
+
+      @bind('mixed_reversed_alias')
+      @ValidateNested(() => RankedChild, { each: true })
+      @ValidateNested(() => NamedChild)
+      mixedReversed = [];
+
+      @bind('plain_array_alias')
+      @IsArray()
+      plainArray = [];
+    }
+
+    class OtherParameters {
+      @bind('composed_alias')
+      @ValidateNested(() => RankedChild)
+      composed = {};
+
+      @bind('each_composed_alias')
+      @ValidateNested(() => RankedChild, { each: true })
+      eachComposed = [];
+    }
+
+    class SingleParameters {
+      @bind('composed_alias')
+      @ValidateNested(() => NamedChild)
+      composed = {};
+
+      @bind('each_composed_alias')
+      @ValidateNested(() => NamedChild, { each: true })
+      eachComposed = [];
+    }
+
+    class IntersectionParameters extends IntersectionType(SingleParameters, OtherParameters) {}
+
+    @Controller('/nested-parameters')
+    class ParametersController {
+      @Get('/')
+      @RequestDto(Parameters)
+      read() {}
+
+      @Get('/intersection')
+      @RequestDto(IntersectionParameters)
+      intersection() {}
+    }
+
+    const document = buildOpenApiDocument({
+      defaultErrorResponsesPolicy: 'omit',
+      sources: [{ controllerToken: ParametersController }],
+      title: 'Nested Parameters API',
+      version: '1.0.0',
+    });
+
+    const scalar = { type: 'string' };
+    const array = source === 'path' || source === 'cookie' ? scalar : { items: scalar, type: 'array' };
+    const boundedArray = source === 'path' || source === 'cookie' ? scalar : { ...array, minItems: 2, maxItems: 5 };
+    expect(document.paths['/nested-parameters']?.get?.parameters).toEqual([
+      { in: source, name: 'single_alias', required: source === 'path', schema: scalar },
+      { in: source, name: 'validation_only_optional_alias', required: true, schema: scalar },
+      { in: source, name: 'duplicate_alias', required: source === 'path', schema: scalar },
+      { in: source, name: 'composed_alias', required: true, schema: scalar },
+      { in: source, name: 'reversed_alias', required: true, schema: scalar },
+      { in: source, name: 'each_single_alias', required: true, schema: boundedArray },
+      { in: source, name: 'each_duplicate_alias', required: true, schema: array },
+      { in: source, name: 'each_composed_alias', required: true, schema: boundedArray },
+      { in: source, name: 'each_reversed_alias', required: true, schema: array },
+      { in: source, name: 'mixed_alias', required: true, schema: array },
+      { in: source, name: 'mixed_reversed_alias', required: true, schema: array },
+      {
+        in: source,
+        name: 'plain_array_alias',
+        required: true,
+        schema: source === 'path' || source === 'cookie' ? scalar : { items: {}, type: 'array' },
+      },
+    ]);
+    expect(document.paths['/nested-parameters/intersection']?.get?.parameters).toEqual([
+      { in: source, name: 'composed_alias', required: true, schema: scalar },
+      { in: source, name: 'each_composed_alias', required: true, schema: array },
+    ]);
+    expect(document.components?.schemas).toBeUndefined();
+  });
+
+  it.each(['body', 'response', 'extraModels'] as const)(
+    'keeps nested models referenced by %s when also used by non-body parameters',
+    (usage) => {
+      class NamedChild {
+        @IsString()
+        name = '';
+      }
+
+      class RankedChild {
+        @IsInt()
+        rank = 1;
+      }
+
+      class SharedModel {
+        @FromBody()
+        @ValidateNested(() => NamedChild)
+        @ValidateNested(() => RankedChild)
+        child = {};
+      }
+
+      class Parameters {
+        @FromQuery('filter')
+        @ValidateNested(() => SharedModel)
+        filter = {};
+
+        @FromHeader('x-filters')
+        @ValidateNested(() => NamedChild, { each: true })
+        @ValidateNested(() => RankedChild, { each: true })
+        filters = [];
+      }
+
+      @Controller('/shared-models')
+      class SharedController {
+        @Get('/')
+        @RequestDto(Parameters)
+        read() {}
+      }
+
+      @Controller('/model')
+      class ModelController {
+        @Post('/')
+        @RequestDto(SharedModel)
+        body() {}
+      }
+
+      @Controller('/model')
+      class ResponseController {
+        @Get('/')
+        @ApiResponse({ status: 200, type: SharedModel })
+        response() {}
+      }
+
+      const document = buildOpenApiDocument({
+        defaultErrorResponsesPolicy: 'omit',
+        sources: [
+          { controllerToken: SharedController },
+          ...(usage === 'body' ? [{ controllerToken: ModelController }] : []),
+          ...(usage === 'response' ? [{ controllerToken: ResponseController }] : []),
+        ],
+        extraModels: usage === 'extraModels' ? [SharedModel] : undefined,
+        title: 'Shared Models API',
+        version: '1.0.0',
+      });
+
+      expect(document.paths['/shared-models']?.get?.parameters).toEqual([
+        { in: 'query', name: 'filter', required: true, schema: { type: 'string' } },
+        { in: 'header', name: 'x-filters', required: true, schema: { items: { type: 'string' }, type: 'array' } },
+      ]);
+      expect(Object.keys(document.components?.schemas ?? {}).sort()).toEqual([
+        'NamedChild', 'NamedChildNestedTarget', 'RankedChild', 'RankedChildNestedTarget', 'SharedModel',
+      ]);
+      const model = document.components?.schemas?.SharedModel;
+      expect(model).toBeDefined();
+      if (!model) {
+        throw new Error('Expected shared model');
+      }
+      expect(acceptsSchema(document, model, { child: { name: 'fluo', rank: 1 } })).toBe(true);
+      expect(acceptsSchema(document, model, { child: { name: 'fluo', rank: 1, extra: true } })).toBe(false);
+      if (usage === 'body') {
+        expect(document.paths['/model']?.post?.requestBody?.content['application/json'].schema)
+          .toEqual({ $ref: '#/components/schemas/SharedModel' });
+      } else if (usage === 'response') {
+        expect(document.paths['/model']?.get?.responses['200'].content?.['application/json'].schema)
+          .toEqual({ $ref: '#/components/schemas/SharedModel' });
+      }
+      function checkReferences(value: unknown): void {
+        if (typeof value !== 'object' || value === null) {
+          return;
+        }
+        for (const [key, item] of Object.entries(value)) {
+          if (key === '$ref' && typeof item === 'string') {
+            expect(document.components?.schemas?.[item.slice('#/components/schemas/'.length)], item).toBeDefined();
+          } else {
+            checkReferences(item);
+          }
+        }
+      }
+      checkReferences(JSON.parse(JSON.stringify(document)));
+    },
+  );
+
+  it('preserves primitive constraints, explicit parameter composition overrides and final transforms', () => {
+    class Child {
+      @IsString()
+      name = '';
+    }
+
+    class Parameters {
+      @FromQuery()
+      @IsIn(['active', 'pending'])
+      state = '';
+
+      @FromHeader('x-email')
+      @IsString()
+      @IsEmail()
+      @MinLength(3)
+      email = '';
+
+      @FromQuery()
+      @IsInt()
+      @Min(1)
+      @Max(5)
+      count = 1;
+
+      @FromPath('id')
+      @ValidateNested(() => Child)
+      id = {};
+
+      @FromQuery('filter')
+      @ValidateNested(() => Child)
+      filter = {};
+
+      @FromHeader('x-filter')
+      @ValidateNested(() => Child)
+      header = {};
+
+      @FromCookie('filter')
+      @ValidateNested(() => Child)
+      cookie = {};
+    }
+
+    const allOf: OpenApiSchemaObject = { allOf: [{ type: 'string' }, { minLength: 2 }] };
+    const oneOf: OpenApiSchemaObject = { oneOf: [{ const: 'a' }, { const: 'b' }] };
+    const anyOf: OpenApiSchemaObject = { anyOf: [{ type: 'string' }, { type: 'null' }] };
+
+    @Controller('/overrides')
+    class OverridesController {
+      @Get('/:id')
+      @RequestDto(Parameters)
+      @ApiParam('id', { description: 'Path override', required: false, schema: allOf })
+      @ApiQuery('filter', { description: 'Query override', required: false, schema: oneOf })
+      @ApiHeader('x-filter', { description: 'Header override', required: false, schema: anyOf })
+      @ApiCookie('filter', { description: 'Cookie override', required: false, schema: { enum: ['session'], type: 'string' } })
+      read() {}
+    }
+
+    const document = buildOpenApiDocument({
+      defaultErrorResponsesPolicy: 'omit',
+      sources: [{ controllerToken: OverridesController }],
+      title: 'Overrides API',
+      version: '1.0.0',
+      documentTransform: (generated) => {
+        const parameter = generated.paths['/overrides/{id}']?.get?.parameters?.find(item => item.name === 'filter' && item.in === 'query');
+        if (parameter) {
+          parameter.schema = { ...parameter.schema, description: 'Transformed schema' };
+        }
+        return generated;
+      },
+    });
+
+    expect(document.paths['/overrides/{id}']?.get?.parameters).toEqual([
+      { in: 'query', name: 'state', required: true, schema: { enum: ['active', 'pending'], type: 'string' } },
+      { in: 'header', name: 'x-email', required: true, schema: { format: 'email', minLength: 3, type: 'string' } },
+      { in: 'query', name: 'count', required: true, schema: { minimum: 1, maximum: 5, type: 'integer' } },
+      { in: 'path', name: 'id', required: true, description: 'Path override', schema: allOf },
+      { in: 'query', name: 'filter', required: false, description: 'Query override', schema: { ...oneOf, description: 'Transformed schema' } },
+      { in: 'header', name: 'x-filter', required: false, description: 'Header override', schema: anyOf },
+      { in: 'cookie', name: 'filter', required: false, description: 'Cookie override', schema: { enum: ['session'], type: 'string' } },
+    ]);
+    expect(document.components?.schemas).toBeUndefined();
+  });
+
   it.each([false, true])('separates identical property names when only transport requiredness differs: %s', (reverse) => {
     class SharedDto {
       @FromBody()
