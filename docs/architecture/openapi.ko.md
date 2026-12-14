@@ -31,10 +31,12 @@ breaking API 교체는 짝을 이루는 [OpenAPI 3 마이그레이션 가이드]
 | 응답 메타데이터 | `@ApiResponse(...)`는 명시적 status/description/schema/type 메타데이터를 저장합니다. DTO `type` 값은 component schema reference로 변환됩니다. Handler 반환값과 TypeScript 반환 타입은 검사하지 않습니다. `@ApiResponse(...)`가 없으면 builder는 추론된 response schema가 아니라 method-derived 또는 `@HttpCode(...)` success status와 `OK` description만 생성합니다. | `packages/openapi/src/decorators.ts`, `packages/openapi/src/schema-builder.ts` |
 | 파라미터 및 body 메타데이터 | `@ApiParam(...)`, `@ApiQuery(...)`, `@ApiHeader(...)`, `@ApiCookie(...)`는 명시적 parameter metadata를 제공합니다. `@ApiBody(...)`의 description 및 required 여부(`required: false` 포함)는 DTO에서 추론한 request content에 추가되고 명시적 `content`는 추론된 content를 대체합니다. 추론하거나 명시한 content가 없으면 metadata만으로 `requestBody`를 생성하지 않습니다. | `packages/openapi/src/decorators.ts`, `packages/openapi/src/schema-builder.ts` |
 | DTO 스키마 생성 | DTO 스키마는 `getDtoBindingSchema(...)`와 `getDtoValidationSchema(...)`를 통한 바인딩/검증 메타데이터에서 파생되며, `components.schemas`로 출력됩니다. Request-body property와 required entry는 symbol 기반 필드를 포함해 명시적 `@FromBody(...)` source key를 사용하고, override가 없으면 DTO property name을 사용합니다. 같은 DTO를 request model로 쓰더라도 response 및 extra-model schema는 DTO property name을 유지합니다. `Length`/`MinLength`/`MaxLength`, array size rule, `IsIn`/`IsEnum`은 가장 강한 bound 또는 enum intersection으로 결정적으로 결합되고, `ValidateNested(..., { each: true })`는 validation traversal을 바꾸지 않고 array schema를 선택합니다. | `packages/openapi/src/schema-builder.ts`, `packages/http/src/adapters/dto-binding-plan.ts` |
+| 비본문 nested parameter 투영 | DTO에서 추론한 `query`/`header`/`path`/`cookie`의 단일·반복·합성 nested target은 scalar string으로 표현됩니다. `{ each: true }`가 scalar form보다 우선하며 `query`/`header`에서는 string item과 적용 가능한 size bound를 가진 array, `path`/`cookie`에서는 string이 됩니다. 비본문 metadata만으로 model 또는 합성 component를 등록하지 않습니다. Transport alias, optional non-path field, 항상 required인 path, 명시적 parameter override와 최종 transform 권한은 유지됩니다. | `packages/openapi/src/schema-builder.ts`, `packages/openapi/src/schema-builder.test.ts`, `packages/openapi/src/openapi-module.test.ts` |
 | Schema 경계와 null | `OpenApiSchemaObject`는 finite numeric exclusive bound와 명시적 null union/`anyOf`만 허용합니다. Legacy `nullable`과 boolean exclusive 형식은 `documentTransform` 뒤에도 결정적으로 실패합니다. | `packages/openapi/src/schema-bounds.ts`, `packages/openapi/src/openapi-document-builder.test.ts` |
 | 보안 메타데이터 | `@ApiBearerAuth()`와 `@ApiSecurity(name, scopes?)`는 operation 수준 보안 요구사항을 추가합니다. `securitySchemes` 옵션은 `components.securitySchemes`를 채웁니다. | `packages/openapi/src/decorators.ts`, `packages/openapi/src/openapi-module.ts`, `packages/openapi/src/schema-builder.ts` |
 
-하나의 property에 서로 다른 `ValidateNested` target이 있으면 child 선언 필드를
+구조화된 body와 model component에서 하나의 property에 서로 다른
+`ValidateNested` target이 있으면 child 선언 필드를
 합집합으로 합성하고 모든 target의 제약과 required entry를 유지합니다.
 합성 schema는 합집합 밖의 필드를 거부합니다. 합성 전용 component variant를
 사용하므로 독립 request, response 및 extra-model component는
@@ -44,6 +46,14 @@ breaking API 교체는 짝을 이루는 [OpenAPI 3 마이그레이션 가이드]
 validation 및 HTTP admission 계약을 보존합니다. 실행 근거는
 `packages/openapi/src/schema-builder.test.ts`이며 runtime admission은
 `packages/validation/src/intersection-nested-rules.test.ts`로 확인합니다.
+
+비본문 parameter 투영은 offline builder와 두 runtime 등록 방식의
+`GET documentPath`에 동일하게 적용됩니다. 같은 모델이 body, response 또는
+`extraModels`에서도 사용되면 구조화된 component와 해석 가능한 참조를
+유지합니다. 기본 HTTP binder의 wire input, own-property lookup, converter
+순서와 validation은 바뀌지 않습니다. JSON/deep-object parsing이나 자동 nested
+materialization을 추가하지 않으며, application 소유 converter 또는 binder의
+기존 사용 가능성도 제한하지 않습니다.
 
 ## Empty Decorator Options
 

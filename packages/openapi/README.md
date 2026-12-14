@@ -129,13 +129,14 @@ overrides inferred requiredness. Supplying `content` explicitly replaces inferre
 content. Metadata alone never creates a `requestBody` without inferred content;
 empty `@ApiBody()` retains the behavior described above.
 
-For generated request schemas, repeated `Min` rules fold the strongest lower
+For generated schemas, repeated `Min` rules fold the strongest lower
 bound with `Math.max` and repeated `Max` rules fold the strongest upper bound
 with `Math.min`; `Length`, `MinLength`, and `MaxLength` combine into the strongest
 `minLength`/`maxLength` bounds; `ArrayNotEmpty`, `ArrayMinSize`, and
 `ArrayMaxSize` do the same for `minItems`/`maxItems`. `IsIn` and `IsEnum` emit
 the deduped intersection of their allowed values, emitting an impossible schema
-(`not: {}`) for disjoint constraints. Distinct `ValidateNested` targets are
+(`not: {}`) for disjoint constraints. In structured request bodies and model
+components, distinct `ValidateNested` targets are
 composed deterministically (such as with `allOf` under `IntersectionType`), with
 `{ each: true }` taking array-schema precedence when both nested forms are
 present. These are OpenAPI projection rules only: runtime nested collection
@@ -152,6 +153,23 @@ response, or `extraModels` does not loosen that standalone schema. Identical
 targets still use a single reference, and nested recursive references remain
 component references. This schema projection does not change runtime validation,
 missing-value handling, or HTTP admission.
+
+DTO-inferred `query`, `header`, `path`, and `cookie` parameters follow the
+non-body transport boundary. Single, repeated, and composed `ValidateNested`
+targets all project to scalar `{ type: 'string' }` schemas. With `{ each: true }`,
+`query` and `header` use arrays of string items and retain applicable
+`minItems`/`maxItems`; `path` and `cookie` use strings under their existing
+source rules. Each metadata takes precedence when scalar and each forms coexist.
+`IsArray` without nested rules retains its existing `items: {}` behavior.
+Non-body nested metadata alone creates no model or composition components;
+components and references remain when the same model is used by a body,
+`ApiResponse`, or `extraModels`. Transport aliases, requiredness (including
+always-required path parameters), explicit parameter overrides, and
+`documentTransform` authority remain unchanged.
+
+This document projection does not add JSON/deep-object parsing or automatic
+nested materialization to the default HTTP binder. Application-owned converters
+and binders remain available under their existing contracts.
 
 ### OpenAPI 3.1 Exclusive Bounds
 `OpenApiSchemaObject` accepts finite OpenAPI 3.1 numeric `exclusiveMinimum` and `exclusiveMaximum` values. Legacy boolean `exclusiveMinimum` and `exclusiveMaximum` inputs are rejected, including when an untyped `documentTransform` introduces them.
