@@ -63,7 +63,10 @@ before dispatch; return any scope/contract conflict to preflight.
 
 ## Worker executes locally
 
-1. For fresh managed Linux execution, require the marker and wait for the
+1. For fresh non-isolated Linux auto assignments, the lead starts
+   [one receiver per worker](../execute-lane/references/operations-managed-execution.md#per-worker-receiver)
+   with `managed-bind --serve --dev-env` and releases only after `ready`.
+   For fresh managed Linux execution, require the marker and wait for the
    lead-issued binding before worktree commands. Use only the prepared
    transport; never fall back to raw shell. Follow the
    [managed request protocol](../execute-lane/references/operations.md#prospective-managed-execution-linux).

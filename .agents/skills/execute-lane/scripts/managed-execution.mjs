@@ -171,6 +171,106 @@ export function managedRequests(binding) {
     .map(call => ({ ...call, lane_argv: ['managed-run', '--token', call.token] }));
 }
 
+// Keep receiver liveness outside the immutable producer inventory. A reused
+// PID is not ownership: compare process start ticks and boot identity too.
+function receiverOwner(dir, binding) {
+  const file = `${dir}.receiver`;
+  if (!present(file)) return null;
+  const owner = read(file);
+  check(owner.execution_id === binding.id && validProcessIdentity(owner.process), 'invalid receiver identity');
+  return owner;
+}
+
+function reserveReceiver(dir, binding) {
+  const current = processIdentity(process.pid);
+  check(validProcessIdentity(current), 'unobservable receiver');
+  claim(dir, () => {
+    const previous = receiverOwner(dir, binding);
+    check(!previous || !liveProducer(previous.process), 'receiver already running');
+    const temp = `${dir}.receiver-${randomBytes(16).toString('hex')}`;
+    write(temp, { execution_id: binding.id, process: current });
+    renameSync(temp, `${dir}.receiver`);
+  });
+}
+
+// One authenticated lead process per worker, not one model turn per command.
+// Watch before announcing readiness; rescan after every close and on missed events.
+export function serveManaged({ binding, observe }, run, emit) {
+  const dir = storage(binding.state_root, binding.input, binding.resume);
+  const { id: task_id, epoch, sessionPath } = binding.native;
+  const identity = { execution_id: binding.id, task_id, epoch };
+  const completed = new Set();
+  reserveReceiver(dir, binding);
+  return new Promise((resolve, reject) => {
+    let watcher;
+    let timer;
+    let stopped = false;
+    let ready = false;
+    const stop = error => {
+      stopped = true;
+      clearTimeout(timer);
+      watcher?.close();
+      if (error) reject(error);
+      else resolve({ status: 'worker-terminal', ...identity });
+    };
+    const schedule = delay => {
+      if (stopped) return;
+      clearTimeout(timer);
+      timer = setTimeout(scan, delay);
+    };
+    function scan() {
+      try {
+        const live = observe();
+        const calls = managedCalls(eventsAt(binding.native, live), binding, !live);
+        if (!ready) {
+          check(live && !present(join(dir, 'seal')), 'receiver cannot release a closed execution');
+          for (const call of calls) {
+            check(call.automatic, 'receiver only supports native auto calls');
+            if (present(join(dir, `${call.token}.request`))) {
+              check(!observeCommand(dir, binding, call).pending, 'prior producer still active');
+            } else check(!call.done, 'receiver cannot attach to an unserved return');
+          }
+          ready = true;
+          const transport_prefix = prefix(binding);
+          emit({ status: 'ready', ...identity, transport_prefix,
+            identity_command: `${transport_prefix}auto 'pwd -P && git branch --show-current && git rev-parse --verify HEAD^{commit}'` });
+        }
+        for (const call of calls) {
+          if (completed.has(call.token)) continue;
+          check(call.automatic, 'receiver only supports native auto calls');
+          const path = join(dir, `${call.token}.request`);
+          if (!present(path)) {
+            check(live && !call.done, 'unserved automatic request already returned');
+            // Never derive a workload from the watcher or from a worker-supplied file.
+            // The normal run gate re-reads the actual native call and owns the claim.
+            run(call.token);
+          }
+          const { pending, receipt } = observeCommand(dir, binding, call);
+          if (pending) {
+            check(live, 'producer still active at worker return');
+            return schedule(500);
+          }
+          completed.add(call.token);
+          emit({ status: 'closed', ...identity, token: call.token, exit_code: receipt.exit_code,
+            signal: receipt.signal, settled: receipt.settled });
+          return schedule(0);
+        }
+        if (!live) return stop();
+        schedule(1000);
+      } catch (error) {
+        stop(error);
+      }
+    }
+    try {
+      watcher = watch(sessionPath, () => schedule(0));
+      watcher.on('error', stop);
+      scan();
+    } catch (error) {
+      stop(error);
+    }
+  });
+}
+
 function nativeCalls(events, binding, terminal, module) {
   const calls = new Map();
   const tokens = new Set();
@@ -470,16 +570,19 @@ function claim(dir, fn) {
   try { return fn(); } finally { rmdirSync(lock); }
 }
 
-export function launchManaged(root, b, token) {
+export function launchManaged(root, b, token, withClaim) {
   check(b.transport === undefined, 'structured transport requires a native call ID');
   check(isManagedToken(token), 'invalid managed token');
   const dir = storage(root, b.input, b.resume);
-  const claimed = claim(dir, () => {
+  const publish = observe => claim(dir, () => {
     const calls = managedRequests(b);
     const call = calls.find(item => item.token === token);
     check(call, 'no native request');
     const path = join(dir, `${token}.request`);
     if (present(path)) return { existing: observeCommand(dir, b, call, true) };
+    const receiver = receiverOwner(dir, b);
+    check(!receiver || isDeepStrictEqual(receiver.process, processIdentity(process.pid)),
+      'receiver owns new calls; reattach the service');
     check(!existsSync(join(dir, 'seal')), 'launch after seal');
     check(!call.automatic || !call.done, 'automatic request already returned');
     check(!['stdout', 'stderr', 'events', 'tmp', 'done'].some(ext => present(join(dir, `${token}.${ext}`))),
@@ -491,9 +594,17 @@ export function launchManaged(root, b, token) {
     }
     const request = { ...expectedRequest(b, call), producer_process: processIdentity(process.pid) };
     check(validProcessIdentity(request.producer_process), 'unobservable producer');
+    if (receiver || withClaim) {
+      check(receiver && observe?.(), 'missing receiver or worker already returned');
+      const latest = managedRequests(b).find(item => item.token === token);
+      check(latest && !latest.done && isDeepStrictEqual(latest, call), 'automatic request already returned or changed');
+    }
     write(path, request);
     return { request };
   });
+  // Take the writer lock before the launch lock; read native calls only
+  // after all external checks. Never hold either lock through supervision.
+  const claimed = withClaim ? withClaim(publish) : publish();
   if (claimed.existing) return claimed.existing.pending ?? claimed.existing.receipt;
   return closeManaged(dir, claimed.request, b.isolation);
 }
@@ -780,9 +891,11 @@ if (process.argv[1] === modulePath) {
     check(binding.transport === undefined, 'structured transport does not accept bash waits');
     const receipt = await new Promise((done, fail) => {
       const watchers = [];
+      let health;
       let call;
       const finish = (callback, value) => {
         clearTimeout(deadline);
+        clearInterval(health);
         for (const watcher of watchers) watcher.close();
         callback(value);
       };
@@ -800,6 +913,19 @@ if (process.argv[1] === modulePath) {
       };
       const deadline = setTimeout(() => finish(fail, new Error('managed transport timeout')), 1_800_000);
       try {
+        if (receiverOwner(dir, binding)) {
+          health = setInterval(() => {
+            try {
+              const owner = receiverOwner(dir, binding);
+              if (!call || !present(join(dir, `${call.token}.request`))) {
+                check(owner && liveProducer(owner.process), 'receiver stopped before submission; observe before retrying');
+              }
+              observe();
+            } catch (error) {
+              finish(fail, error);
+            }
+          }, 1000);
+        }
         for (const path of [dir, binding.native.sessionPath]) {
           const watcher = watch(path, observe);
           watchers.push(watcher);

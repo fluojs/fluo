@@ -4,7 +4,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer } from 'node:net';
-import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative } from 'node:path';
 import test from 'node:test';
@@ -24,15 +24,17 @@ import { beginIndependentAttempt, inspectIndependentAttemptSource } from './inde
 
 const script = new URL('./lane-v4-cli.mjs', import.meta.url).pathname;
 
-for (const scenario of ['ordinary', 'environment', 'archive', 'archive-followup', 'archive-tail', 'unchanged', 'detached-cli', 'terminal', 'format',
+for (const scenario of ['ordinary', 'environment', 'serve', 'serve-stale', 'serve-restart', 'serve-detach', 'serve-blocked',
+  'serve-race', 'serve-checkout', 'serve-lost', 'serve-return-at-claim',
+  'archive', 'archive-followup', 'archive-tail', 'unchanged', 'detached-cli', 'terminal', 'format',
   'correction', 'correction-unbound', 'correction-detached', 'correction-detached-unbound',
   'scope', 'scope-unbound', 'scope-detached', 'scope-detached-unbound',
   'failed-error', 'failed-interrupted', 'failed-cancelled']) test(scenario === 'ordinary'
   ? 'managed CLI: detached producer authenticates the session header and admits the original candidate'
   : `managed-recovery-${scenario}: preserves native execution custody through admission`,
-  { skip: process.platform !== 'linux' }, t => {
+  { skip: process.platform !== 'linux' }, async t => {
     const f = fixture(t, true);
-    if (scenario === 'environment') {
+    if (scenario === 'environment' || scenario.startsWith('serve')) {
       f.env.FLUO_DEV_BIN = process.env.FLUO_TEST_DEV_BIN ?? join(f.root, 'bin', 'dev');
       if (!process.env.FLUO_TEST_DEV_BIN) {
         writeFileSync(f.env.FLUO_DEV_BIN, `#!/bin/sh
@@ -125,6 +127,180 @@ exec "$@"
     assert.match(JSON.parse(cli('managed-bind', '--task-id', id).stderr).error, /native child lineage mismatch/u);
     writeFileSync(taskFile, JSON.stringify({ ...task, child_session_id: child }));
     if (opened) f.cli('recovery', [...f.common, '--action', 'bind', '--task-id', id]);
+    if (scenario.startsWith('serve')) {
+      const soak = scenario === 'serve-detach' && process.env.FLUO_TEST_MANAGED_SOAK === '1';
+      const args = [join(scripts, 'lane-v4-cli.mjs'), 'managed-bind', '--root', f.root,
+        ...f.common, '--assignment-file', assignment, '--task-id', id, '--dev-env', '--serve'];
+      let errors = '';
+      const startReceiver = async argv => {
+        const service = spawn(process.execPath, argv, { cwd: f.root, env: f.env, timeout: soak ? 95_000 : 30_000 });
+        const closed = once(service, 'close');
+        t.after(() => { if (service.exitCode === null) service.kill(); });
+        service.stderr.on('data', chunk => { errors += chunk; });
+        const first = await Promise.race([once(service.stdout, 'data'), closed]);
+        assert.ok(Buffer.isBuffer(first[0]), errors);
+        return { service, closed, ready: JSON.parse(first[0].toString().split('\n')[0]) };
+      };
+      const reattach = execution => [args[0], 'managed-serve', ...args.slice(2, -1), '--execution-id', execution];
+      const restart = scenario === 'serve-restart' || scenario === 'serve-lost';
+      if (restart) {
+        const noHost = { ...f.env };
+        delete noHost.PI_SESSION_FILE;
+        const missing = spawnSync(process.execPath, args.slice(0, -2).concat('--serve'), { cwd: f.root, env: noHost, encoding: 'utf8' });
+        assert.equal(missing.status, 1);
+        assert.match(missing.stderr, /native host observation unavailable/);
+      }
+      const atClaim = scenario === 'serve-return-at-claim';
+      let { service, closed, ready } = await startReceiver(restart || atClaim ? args.filter(a => a !== '--dev-env') : args);
+      assert.equal(ready.status, 'ready');
+      assert.equal(ready.task_id, id);
+      assert.equal(ready.epoch, 1);
+      const event = message => appendFileSync(session, JSON.stringify({ type: 'message', message }) + '\n');
+      const submit = (call, literal) => {
+        const command = `${ready.transport_prefix}auto '${literal}'`;
+        event({ role: 'assistant', content: [{ type: 'toolCall', name: 'bash', id: call, arguments: { command } }] });
+        return command;
+      };
+      const returned = call => event({ role: 'toolResult', toolName: 'bash', toolCallId: call, isError: false });
+      const worker = command => spawnSync('/bin/sh', ['-c', command], { cwd: f.root, env: f.env, encoding: 'utf8', timeout: 10_000 });
+      const effect = join(f.worktree, 'counter');
+      if (atClaim) {
+        const git = execFileSync('which', ['git'], { encoding: 'utf8' }).trim();
+        const result = JSON.stringify({ type: 'message', message: { role: 'toolResult', toolName: 'bash',
+          toolCallId: 'during-claim', isError: false } }) + '\n';
+        // A second writer must be excluded at the final checkout check.
+        // Complete the native call at that exact point, not on a timer.
+        writeFileSync(join(f.root, 'bin/git'), `#!${process.execPath}
+import { DatabaseSync } from 'node:sqlite';
+import { appendFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+const args = process.argv.slice(2);
+if (process.cwd() === ${JSON.stringify(f.worktree)} && args.join(' ') === 'branch --show-current') {
+  const db = new DatabaseSync(${JSON.stringify(f.lanePath + '.lock')}, { timeout: 0 });
+  try { db.exec('BEGIN IMMEDIATE'); }
+  catch (error) {
+    if (error.errcode !== 5) throw error;
+    appendFileSync(${JSON.stringify(session)}, ${JSON.stringify(result)});
+  } finally { db.close(); }
+}
+process.exit(spawnSync(${JSON.stringify(git)}, args, { stdio: 'inherit' }).status ?? 1);
+`, { mode: 0o755 });
+        submit('during-claim', 'echo forbidden >> counter');
+        assert.equal((await closed)[0], 1, errors);
+        assert.match(errors, /automatic request already returned/);
+        assert.equal(existsSync(effect), false);
+        const dir = join(f.root, '.omo/managed-execution', marker.split(' ').at(-1));
+        assert.equal(readdirSync(dir).some(name => name.endsWith('.request')), false);
+        return;
+      }
+      if (scenario === 'serve-checkout') {
+        f.git(f.worktree, 'checkout', '--detach');
+        submit('wrong-branch', 'echo forbidden >> counter');
+        assert.equal((await closed)[0], 1, errors);
+        assert.match(errors, /checkout changed/);
+        assert.equal(existsSync(effect), false);
+        return;
+      }
+      if (scenario === 'serve-blocked' || scenario === 'serve-race') {
+        const current = JSON.parse(readFileSync(f.lanePath));
+        current.issues[42].blocker = { type: 'operator-required', phase: 'implement' };
+        if (scenario === 'serve-race') {
+          const gh = join(f.root, 'bin/gh');
+          const mutation = `import { writeFileSync } from 'node:fs'; writeFileSync(${JSON.stringify(f.lanePath)}, ${JSON.stringify(JSON.stringify(current))});`;
+          writeFileSync(gh, readFileSync(gh, 'utf8').replace('\n', () => `\n${mutation}\n`));
+        } else writeFileSync(f.lanePath, JSON.stringify(current));
+        const denied = worker(submit('blocked', 'echo forbidden >> counter'));
+        assert.equal((await closed)[0], 1, errors);
+        assert.match(errors, /assignment changed/);
+        assert.notEqual(denied.status, 0);
+        assert.match(denied.stderr, /receiver stopped/);
+        assert.equal(existsSync(effect), false);
+        return;
+      }
+      if (scenario === 'serve-detach') {
+        const long = submit('long', 'echo started >> counter; while ! test -e release; do sleep 0.05; done; echo settled >> counter');
+        const wait = spawn('/bin/sh', ['-c', long], { cwd: f.root, env: f.env, timeout: soak ? 85_000 : 15_000 });
+        const finished = once(wait, 'close');
+        const until = Date.now() + 8000;
+        try {
+          while (!existsSync(effect) && Date.now() < until) await new Promise(resolve => setTimeout(resolve, 25));
+          assert.equal(readFileSync(effect, 'utf8'), 'started\n');
+          if (soak) await new Promise(resolve => setTimeout(resolve, 60_000));
+          returned('long');
+          if (soak) await new Promise(resolve => setTimeout(resolve, 2_000));
+        } finally {
+          writeFileSync(join(f.worktree, 'release'), '');
+        }
+        assert.equal((await finished)[0], 0);
+        assert.equal(readFileSync(effect, 'utf8'), 'started\nsettled\n');
+        const next = worker(submit('after-detach', 'echo next >> counter'));
+        assert.equal(next.status, 0, next.stderr);
+        assert.match(next.stderr, /managed exit=0 signal=null/);
+        returned('after-detach');
+        const late = `${ready.transport_prefix}auto 'echo forbidden >> counter'`;
+        appendFileSync(session, [
+          { role: 'assistant', content: [{ type: 'toolCall', id: 'late', name: 'bash', arguments: { command: late } }] },
+          { role: 'toolResult', toolCallId: 'late', toolName: 'bash', isError: false },
+        ].map(message => JSON.stringify({ type: 'message', message })).join('\n') + '\n');
+        assert.equal((await closed)[0], 1, errors);
+        assert.match(errors, /already returned/);
+        assert.equal(readFileSync(effect, 'utf8'), 'started\nsettled\nnext\n');
+        assert.match(cli('managed-seal').stderr, /native return unavailable|coverage mismatch/);
+        return;
+      }
+      if (scenario === 'serve-stale') {
+        writeFileSync(taskFile, JSON.stringify({ ...task, child_session_id: child, run_start_epoch: 2, notification: { run_epoch: 2 } }));
+        submit('stale', 'echo stale >> counter');
+        assert.equal((await closed)[0], 1, errors);
+        assert.match(errors, /dispatch|epoch/);
+        assert.equal(existsSync(effect), false);
+        return;
+      }
+      const identity = submit('identity', 'pwd -P && git branch --show-current && git rev-parse --verify HEAD^{commit}');
+      assert.equal(ready.identity_command, identity);
+      const probe = worker(ready.identity_command);
+      assert.equal(probe.status, 0, probe.stderr);
+      assert.deepEqual(probe.stdout.trim().split('\n'), [f.worktree, input.branch, start]);
+      returned('identity');
+      const red = worker(submit('red', 'echo red >> counter; echo expected >&2; exit 7'));
+      assert.equal(red.status, 0, red.stderr);
+      assert.match(red.stderr, /expected[\s\S]*managed exit=7 signal=null/);
+      returned('red');
+      if (restart) {
+        const duplicate = run('lane-v4-cli.mjs', reattach(ready.execution_id).slice(1));
+        assert.equal(duplicate.status, 1);
+        assert.match(duplicate.stderr, /receiver already running/);
+        service.kill('SIGTERM');
+        await closed;
+        if (scenario === 'serve-lost') {
+          const dir = join(f.root, '.omo/managed-execution', marker.split(' ').at(-1));
+          const receipts = readdirSync(dir).filter(name => name.endsWith('.done'));
+          assert.equal(receipts.length, 2);
+          rmSync(join(dir, receipts[1]));
+          const lost = run('lane-v4-cli.mjs', reattach(ready.execution_id).slice(1));
+          assert.equal(lost.status, 1);
+          assert.match(lost.stderr, /lost producer before settlement/);
+          assert.doesNotMatch(lost.stdout, /"ready"/);
+          assert.equal(readFileSync(effect, 'utf8'), 'red\n');
+          return;
+        }
+        const next = await startReceiver(reattach(ready.execution_id));
+        assert.deepEqual(next.ready, ready);
+        closed = next.closed;
+      }
+      const green = worker(submit('green', 'test "$npm_config_manage_package_manager_versions" = false && echo green >> counter && pwd'));
+      assert.equal(green.status, 0, green.stderr);
+      assert.match(green.stderr, /managed exit=0 signal=null/);
+      assert.equal(green.stdout.trim(), f.worktree);
+      returned('green');
+      event({ role: 'assistant', content: [{ type: 'text', text: 'No Result' }] });
+      writeFileSync(taskFile, JSON.stringify({ ...task, child_session_id: child, status: 'completed',
+        terminal_at: new Date().toISOString(), final_response: 'No Result' }));
+      assert.equal((await closed)[0], 0, errors);
+      assert.equal(readFileSync(effect, 'utf8'), 'red\ngreen\n');
+      assert.equal(output(cli('managed-seal')).execution_id, ready.execution_id);
+      return;
+    }
     const binding = output(cli('managed-bind', '--task-id', id));
     const token = '1'.repeat(32);
     const command = scope ? 'pwd && echo changed > docs/guide.md && git add docs/guide.md'
@@ -166,7 +342,7 @@ exec "$@"
       const checked_at = new Date().toISOString();
       writeFileSync(evidence, JSON.stringify({ settlement: { source, state: 'settled', evidence_ref: 'settled', checked_at },
         approval: { source, purpose: 'independent-attempt', approved: true, external_delegation: false,
-          resource_conflict: false, approval_ref: 'approved', resource_evidence: 'free', checked_at } }));
+          resource_conflict: false, approval_ref: 'approved', resource_evidence: 'free', checked_at } }), { mode: 0o600 });
       assert.match(cli('independent-attempt', '--repository', repository, '--attempt-input', evidence).stderr,
         /unmanaged shell effects require independent review/);
       const blocked = JSON.parse(before);
@@ -239,7 +415,7 @@ exec "$@"
       writeFileSync(evidence, JSON.stringify({ settlement: { source, state: 'settled', evidence_ref: 'settled', checked_at,
         reviewed_session_sha256: source.recovery.session_sha256, command_review_ref: 'review', unmanaged_effects: 'none' },
       approval: { source, purpose: 'independent-attempt', approved: true, external_delegation: false,
-        resource_conflict: false, approval_ref: 'approved', resource_evidence: 'free', checked_at } }));
+        resource_conflict: false, approval_ref: 'approved', resource_evidence: 'free', checked_at } }), { mode: 0o600 });
       assert.match(cli('independent-attempt', '--repository', repository, '--attempt-input', evidence).stderr,
         /unserved waits require settlement/);
       assert.equal(existsSync(join(dir, 'seal')), false);
@@ -427,7 +603,7 @@ exec "$@"
         writeFileSync(evidence, JSON.stringify({ settlement: { source, state: 'settled', evidence_ref: 'settled', checked_at,
           reviewed_session_sha256: source.recovery.session_sha256, command_review_ref: 'review', unmanaged_effects: 'none' },
         approval: { source, purpose: 'independent-attempt', approved: true, external_delegation: false,
-          resource_conflict: false, approval_ref: 'approved', resource_evidence: 'free', checked_at } }));
+          resource_conflict: false, approval_ref: 'approved', resource_evidence: 'free', checked_at } }), { mode: 0o600 });
         assert.match(cli('independent-attempt', '--repository', repository, '--attempt-input', evidence).stderr,
           /missing independent waiter settlement/);
         assert.equal(existsSync(join(f.root, '.worktrees/issue-42-attempt-2')), false);
