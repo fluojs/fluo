@@ -203,6 +203,8 @@ class AppModule {}
 
 Path는 `@fluojs/http` route grammar를 따르며 중복 slash와 trailing slash를 정규화합니다. Route collision에는 document descriptor precedence가 적용되지 않습니다. JSON/UI path끼리, 서로 다른 OpenAPI module끼리, 또는 다른 application controller와 정규화된 `GET` route가 겹치면 application bootstrap이 `RouteConflictError`로 실패합니다. `ui`가 false여도 UI route는 예약되므로, 설정한 endpoint는 문서화된 `Swagger UI is disabled.` not-found response를 반환할 수 있습니다.
 
+정적 `uiPath`와 full-segment `:param`을 포함하는 동적 `uiPath` 모두 해당 등록의 정적 `documentPath`에 연결됩니다. 예를 들어 `uiPath: '/docs/:audience'`, `documentPath: '/spec/audiences.json'`이면 `/docs/public`과 `/docs/admin`은 같은 JSON 문서를 사용합니다. `globalPrefix: '/api/v1'` 아래에서는 `/api/v1/docs/public`과 trailing slash 변형 모두 `/api/v1/spec/audiences.json`에 연결하며, prefix는 한 번만 보존됩니다. `uiPath: '/'`도 같은 규칙을 따릅니다. Prefix가 활성화되면 prefix 없는 JSON 경로는 계속 404입니다. UI는 `documentPath` parameter의 값을 추론하지 않습니다. [OpenAPI 생성 계약](../../docs/architecture/openapi.ko.md#출력-표면)에서 검증 경계를 확인할 수 있습니다.
+
 ### 모듈 옵션 결정성
 `OpenApiModule.forRoot(...)`는 등록 시점에 옵션을 스냅샷하고 freeze합니다. 등록 후 원본 options 객체, `documentPath`, `uiPath`, `sources`, `descriptors`, `securitySchemes`, `extraModels`, `swaggerUiAssets`를 변경해도 제공되는 OpenAPI 문서나 UI HTML은 바뀌지 않습니다. 생성된 singleton 문서도 defensive copy로 제공되므로 downstream response serialization이나 테스트가 이후 요청에 쓰이는 저장 문서를 변경할 수 없습니다. `OpenApiModule.forRootAsync(...)`는 module compile 전에 outer registration의 `documentPath`와 `uiPath`를 고정하고, async document-options factory가 resolve된 뒤 같은 스냅샷을 적용하며, factory 실패는 bootstrap 중 전파됩니다.
 

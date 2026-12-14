@@ -66,6 +66,26 @@ tag, parameter names, and security scheme names remain required. See the
 | Extra models | `extraModels` lets the module include DTO constructors that are not otherwise discovered from handlers. | `packages/openapi/src/openapi-module.ts`, `packages/openapi/src/schema-builder.ts` |
 | Final transform | `documentTransform(document)` can rewrite the generated document before it is exposed. Its Path Items are validated against OpenAPI 3.1 operations (including `trace`), fixed fields (`$ref`, `summary`, `description`, `servers`, `parameters`), and `x-*` extensions; unknown keys fail generation. Exclusive-bound and nullable normalization then runs on the validated transformed result. | `packages/openapi/src/openapi-module.ts`, `packages/openapi/src/path-item.ts`, `packages/openapi/src/schema-bounds.ts` |
 
+Swagger UI document URL resolution applies equally to `forRoot` and
+`forRootAsync`. Static `uiPath` routes and full-segment `:param` UI routes both
+use that registration's static `documentPath`. For example, requests to
+`/docs/public` and `/docs/admin` for `/docs/:audience` link to the same document.
+A trailing slash on the UI request does not change the result, and `uiPath: '/'`
+is supported. Duplicate and trailing slashes in configuration follow existing
+HTTP normalization. Regular-expression metacharacters in permitted literal
+segments and `$&` in `documentPath` remain path data rather than replacement
+instructions. Values for `documentPath` parameters are not inferred.
+
+An omitted `globalPrefix` or `'/'` adds no prefix. `/api`, `/api/v1`, and prefixes
+with duplicate or trailing slashes preserve the normalized public prefix
+exactly once. For example, `/api/v1/docs/public/` links to
+`/api/v1/spec/audiences.json`, while unprefixed `/spec/audiences.json` still
+returns 404. Separate registrations link to their own documents. Executable
+evidence is in `packages/openapi/src/swagger-ui.test.ts` for inline script
+execution, `packages/openapi/src/openapi-module.test.ts` for Node HTTP adapter
+requests and JSON responses, and `packages/openapi/src/openapi-module-routes.test.ts`
+for per-registration routes, snapshots, and collisions.
+
 ## Generation Boundaries
 
 - `@ApiExcludeEndpoint()` removes one handler from generated `paths`, but it does not change the runtime route itself.
