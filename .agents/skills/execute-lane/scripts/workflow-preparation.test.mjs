@@ -1362,7 +1362,7 @@ test('#4128 review preparation: missing implementation -> rejected; ordinary and
   }
 });
 
-function fixture(t) {
+function fixture(t, privateArtifacts = false) {
   const directory = process.env.FLUO_PRODUCT_TEST_EVIDENCE ?? tmpdir();
   mkdirSync(directory, { recursive: true });
   const root = mkdtempSync(join(directory, 'fluo-workflow-preparation-'));
@@ -1405,7 +1405,7 @@ function fixture(t) {
   const tree = git(root, 'rev-parse', 'HEAD^{tree}');
   const checkout = join(root, 'review');
   git(root, 'worktree', 'add', '--quiet', '--detach', checkout, head);
-  const artifactRoot = join(root, 'evidence');
+  const artifactRoot = privateArtifacts ? join(realpathSync(root), '.omo/evidence') : join(root, 'evidence');
   mkdirSync(artifactRoot);
   const store = (path, value) => {
     const bytes = Buffer.from(typeof value === 'string' ? value : JSON.stringify(value));
@@ -1840,12 +1840,12 @@ test('migration receipt proof cannot fall back to another proof or select its ow
   assert.throws(() => prepareReviewInput(input), /cannot combine/u);
 });
 
-function migrationReceiptFixture(t, reversedBlockers = false) {
+function migrationReceiptFixture(t, reversedBlockers = false, privateArtifacts = false) {
   // This fixture manufactures lead-owned artifacts. A developer's umask
   // (e.g. 0002) must not make its supposed trusted evidence group-writable.
   const mask = process.umask(0o077);
   t.after(() => { process.umask(mask); });
-  const value = fixture(t);
+  const value = fixture(t, privateArtifacts);
   useFixtureProcessTable(t, value.root);
   const { input, store } = value;
   const root = realpathSync(value.root);
@@ -2021,8 +2021,8 @@ function migrationReceiptFixture(t, reversedBlockers = false) {
     binding, receipt, observation, aggregate, authority, authorityPath, reviewers };
 }
 
-function deliveryBoundaryFixture(t) {
-  const { input, authority, previous, reviewers, aggregate } = migrationReceiptFixture(t);
+function deliveryBoundaryFixture(t, privateArtifacts = false) {
+  const { input, authority, previous, reviewers, aggregate } = migrationReceiptFixture(t, false, privateArtifacts);
   const root = realpathSync(input.root);
   const fact = JSON.parse(readFileSync(aggregate));
   const bytes = readFileSync(join(root, '.omo/review-delivery/42', `${previous}-${input.policy.sha256}.json`));
@@ -2040,9 +2040,35 @@ function deliveryBoundaryFixture(t) {
   const assignments = { grant, parent_session_id: authority.parent_session_id, native_root: authority.native_root,
     reviewers: records };
   const check = () => preparation.verifyReviewerDelivery(root, 42, observation, fact, path);
-  writeFileSync(path, JSON.stringify(assignments));
+  writeFileSync(path, JSON.stringify(assignments), { mode: 0o600 });
   return { input, root, fact, grant, directory, records, path, assignments, check, observation };
 }
+
+test('review resume: native read replaces one axis alongside retained MCP siblings without bypassing grant checks', t => {
+  const { root, grant, records, check, observation, path, directory } = deliveryBoundaryFixture(t, true);
+  const reader = join(dirname(modulePath), 'review-read-files.mjs');
+  const files = JSON.parse(execFileSync(process.execPath, [reader, grant], { cwd: root }));
+  const session = records[1].session;
+  const original = readFileSync(session, 'utf8').split('\n');
+  const pages = Array.from({ length: files.count }, (_, index) => {
+    const path = join(files.directory, `${index}.txt`);
+    const id = `file-${index}`;
+    return [
+      { message: { role: 'assistant', content: [{ type: 'toolCall', id, name: 'read', arguments: { path, offset: 1, limit: 2000 } }] } },
+      { message: { role: 'toolResult', toolCallId: id, toolName: 'read', isError: false,
+        content: [{ type: 'text', text: readFileSync(path, 'utf8') }] } },
+    ].map(row => JSON.stringify(row));
+  });
+  const deliver = rows => writeFileSync(session, [original[0], ...rows.flat(), original.at(-1)].join('\n'));
+
+  deliver(pages.slice(0, -1));
+  assert.deepEqual(preparation.pendingReviewAxes(root, 42, observation, path).pending.map(p => p.reviewer), [records[1].reviewer]);
+  assertPreparationBlock(check, /incomplete native review delivery/);
+  deliver(pages);
+  assert.doesNotThrow(check);
+  unlinkSync(join(directory, grant));
+  assertPreparationBlock(check, /review delivery/);
+});
 
 test('review resume: only incomplete native delivery is selected and no partial verdict is admitted', t => {
   const { root, observation, path, records, check } = deliveryBoundaryFixture(t);

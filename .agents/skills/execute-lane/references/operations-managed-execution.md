@@ -90,6 +90,12 @@ or command text are copied into a launcher. The actual lead environment
 must already provide native session custody. If the host strips it, stop
 before worker release; never synthesize a session or send a raw command.
 
+Stage the bind arguments and receiver launch before spawning the child.
+Include the wait-first instruction in the actual prompt even on an older
+checkout. Do not interleave unrelated checks, progress reports or waits for
+other children between dispatch, live binding and release. A waiting
+acknowledgement must be commentary, not a terminal worker response.
+
 Read the first JSON line without waiting for process exit. Only `status:
 ready` matching the live `task_id`, `epoch` and execution permits release.
 Send `identity_command` verbatim and the exact `transport_prefix` to that

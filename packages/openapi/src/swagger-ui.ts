@@ -66,7 +66,9 @@ export function createSwaggerUiHtml(
 ): string {
   const uiPathPattern = routes.uiPath === '/'
     ? '/?$'
-    : `${escapeRegularExpression(routes.uiPath)}/?$`;
+    : `${routes.uiPath.split('/').map((segment) => (
+      segment.startsWith(':') ? '[^/]+' : escapeRegularExpression(segment)
+    )).join('/')}/?$`;
 
   return `<!doctype html>
 <html lang="en">

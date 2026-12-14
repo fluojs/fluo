@@ -48,6 +48,39 @@ external service, Git mutation or direct ledger edit is needed.
    Dispatch and bind the new registered implementer normally; the old task
    cannot establish a Result or satisfy any gate. Do not clear pending recovery
    with `clear-blocker` or edit the ledger directly.
+
+   **Bound but never started (Linux auto only).** A first `return-pending`
+   implementation with an unchanged empty checkpoint is not an adoption or
+   an independent attempt. Keep the old detached producer and its receiver
+   evidence in place. After observing the terminal task, absence of delegated
+   work and stopped receiver, the same lead may run once from the updated
+   trusted state root (not the old producer):
+
+   ```sh
+   node .agents/skills/execute-lane/scripts/lane-v4-cli.mjs recovery \
+     --root "$PWD" --lane "$lane" --issue "$issue" --action restart-unstarted \
+     --checkpoint "$checkpoint_id" --dev-env
+   ```
+
+   Include the existing ownership file when required. The terminal session
+   must match the original return, contain no Result and have only completed
+   reads. The original store must contain only binding and supervisor. A
+   missing receipt, an edit, any shell submission, a changed checkpoint,
+   unobservable owner or active process is not proof of non-execution.
+   No retry budget, contract, approvals or previous evidence are reset.
+
+   Use the returned assignment and both markers, not another `open` or
+   `implement`. Prepare the original assignment wrapper, new clean pinned
+   producer and receiver command **before dispatch**. Bind recovery from
+   the trusted root as soon as the new live task ID arrives. Immediately
+   launch the pinned [auto receiver](operations-managed-execution.md#per-worker-receiver)
+   and release that task on its matching `ready`. Do not reuse the old task
+   or epoch. After completion use the new producer for `managed-seal`,
+   `recovery --action return`, mandatory independent `verify --dev-env` and
+   `record`. The recovery return runs `implement-result` with the fresh
+   execution key; an unqualified standalone check sees the original slot
+   and cannot certify the replacement. Never claim success for the old run.
+
 2. After the child settles, call `recovery --action return`. It reads the
    actual terminal native return, parses at most one completed Result (raw JSON
    or a JSON fence), and runs ordinary `implement-result` admission. An

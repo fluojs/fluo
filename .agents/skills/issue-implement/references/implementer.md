@@ -57,7 +57,11 @@ that attempt. A missing tool or uncertain delivery is input-preparation, not
 a proof of rejection. Never fall back to bash. See
 [structured requests](../../execute-lane/references/structured-requests.md).
 
-For a managed binding with no structured profile, wait for the lead-issued
+For a managed binding with no structured profile, stay in the same live
+task while reading the supplied role and contract. Do not end your turn
+with a waiting acknowledgement, empty response or placeholder Result:
+that terminates the registered epoch. Use commentary for progress and
+wait for the lead-issued
 `transport_prefix`. Submit each command as foreground native
 `bash`: `<transport_prefix>auto '<literal command>'`. Preserve the
 prefix's trailing space, escape embedded single quotes as `'\''`, and put no

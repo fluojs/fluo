@@ -160,13 +160,13 @@ description을 추가합니다. `@ApiBody({ required: false })`는 추론된 req
 path required 여부는 필수로 고정합니다. 이 override와 명시적 response schema,
 `documentTransform`은 문서만 바꾸며 runtime binding이나 validation을 바꾸지 않습니다.
 
-생성된 request schema에서 반복된 `Min` 규칙은 `Math.max`로 가장 강한 하한
+생성된 schema에서 반복된 `Min` 규칙은 `Math.max`로 가장 강한 하한
 경계로, 반복된 `Max` 규칙은 `Math.min`으로 가장 강한 상한 경계로 결합됩니다.
 `Length`, `MinLength`, `MaxLength`는 가장 강한 `minLength`/`maxLength` bound로
 결합되고, `ArrayNotEmpty`, `ArrayMinSize`, `ArrayMaxSize`는 `minItems`/`maxItems`에
 같은 방식으로 적용됩니다. `IsIn`과 `IsEnum`은 중복이 제거된 허용 값의
 intersection을 내며 disjoint 제약은 불가능 스키마(`not: {}`)로 표현됩니다.
-서로 다른 `ValidateNested` 대상은 결정론적으로 합성(예: `IntersectionType`
+구조화된 request body와 model component에서 서로 다른 `ValidateNested` 대상은 결정론적으로 합성(예: `IntersectionType`
 충돌 시 `allOf`)되며, 두 nested form이 함께 있으면
 `ValidateNested(..., { each: true })`가 array schema를 우선합니다. 이는 OpenAPI
 projection 규칙일 뿐이며 runtime nested collection traversal은 계속
@@ -182,6 +182,23 @@ component는 자체 properties, required entry, `additionalProperties: false`를
 독립 schema는 느슨해지지 않습니다. 동일 target은 계속 단일 reference를 사용하고
 중첩 재귀 참조는 component reference로 유지됩니다. 이 schema projection은
 runtime validation, 누락 값 처리 또는 HTTP admission을 바꾸지 않습니다.
+
+DTO에서 추론한 `query`, `header`, `path`, `cookie` parameter는 비본문
+transport 경계를 따릅니다. 단일·반복·합성 `ValidateNested` 대상은 모두 scalar
+`{ type: 'string' }`으로 표현됩니다. `{ each: true }`는 `query`와 `header`에서
+string item을 가진 array로 표현하며 적용 가능한 `minItems`/`maxItems`를
+유지합니다. `path`와 `cookie`에서는 기존 source 규칙에 따라 string으로
+표현하고, scalar와 each metadata가 함께 있으면 each가 우선합니다.
+Nested rule이 없는 `IsArray`의 `items: {}` 동작은 유지됩니다.
+비본문 nested metadata만으로 model 또는 합성 component를 생성하지 않으며,
+같은 model이 body, `ApiResponse` 또는 `extraModels`에서 사용되면 해당
+component와 참조는 유지합니다. Parameter의 transport alias와 required 규칙
+(항상 required인 path 포함), 명시적 parameter override 및
+`documentTransform`의 권한도 유지됩니다.
+
+이 문서 투영은 기본 HTTP binder에 JSON/deep-object parsing이나 자동 nested
+materialization을 추가하지 않습니다. Application 소유 converter 또는 binder를
+통한 변환은 기존 계약에 따라 사용할 수 있습니다.
 
 ### OpenAPI 3.1 배타적 경계
 `OpenApiSchemaObject`는 유한한 OpenAPI 3.1 숫자 `exclusiveMinimum` 및 `exclusiveMaximum` 값을 받습니다. Legacy boolean `exclusiveMinimum` 및 `exclusiveMaximum` 입력은 untyped `documentTransform`이 넣은 경우를 포함해 거부됩니다.
@@ -231,8 +248,12 @@ class AppModule {}
 
 Path는 `@fluojs/http` route grammar를 따르며 중복 slash와 trailing slash를 정규화합니다. Route collision에는 document descriptor precedence가 적용되지 않습니다. JSON/UI path끼리, 서로 다른 OpenAPI module끼리, 또는 다른 application controller와 정규화된 `GET` route가 겹치면 application bootstrap이 `RouteConflictError`로 실패합니다. `ui`가 false여도 UI route는 예약되므로, 설정한 endpoint는 문서화된 `Swagger UI is disabled.` not-found response를 반환할 수 있습니다.
 
+정적 `uiPath`와 full-segment `:param`을 포함하는 동적 `uiPath` 모두 해당 등록의 정적 `documentPath`에 연결됩니다. 예를 들어 `uiPath: '/docs/:audience'`, `documentPath: '/spec/audiences.json'`이면 `/docs/public`과 `/docs/admin`은 같은 JSON 문서를 사용합니다. `globalPrefix: '/api/v1'` 아래에서는 `/api/v1/docs/public`과 trailing slash 변형 모두 `/api/v1/spec/audiences.json`에 연결하며, prefix는 한 번만 보존됩니다. `uiPath: '/'`도 같은 규칙을 따릅니다. Prefix가 활성화되면 prefix 없는 JSON 경로는 계속 404입니다. UI는 `documentPath` parameter의 값을 추론하지 않습니다. [OpenAPI 생성 계약](../../docs/architecture/openapi.ko.md#출력-표면)에서 검증 경계를 확인할 수 있습니다.
+
 ### 모듈 옵션 결정성
-`OpenApiModule.forRoot(...)`는 등록 시점에 옵션을 스냅샷하고 freeze합니다. 등록 후 원본 options 객체, `documentPath`, `uiPath`, `sources`, `descriptors`, `securitySchemes`, `extraModels`, `swaggerUiAssets`를 변경해도 제공되는 OpenAPI 문서나 UI HTML은 바뀌지 않습니다. 생성된 singleton 문서도 defensive copy로 제공되므로 downstream response serialization이나 테스트가 이후 요청에 쓰이는 저장 문서를 변경할 수 없습니다. `OpenApiModule.forRootAsync(...)`는 module compile 전에 outer registration의 `documentPath`와 `uiPath`를 고정하고, async document-options factory가 resolve된 뒤 같은 스냅샷을 적용하며, factory 실패는 bootstrap 중 전파됩니다.
+`OpenApiModule.forRoot(...)`는 등록 시점에 문서 옵션을 스냅샷하고 freeze합니다. 등록 후 원본 options 객체, `documentPath`, `uiPath`, `sources`, `descriptors`, `securitySchemes`, `extraModels`, `swaggerUiAssets`를 변경해도 제공되는 OpenAPI 문서나 UI HTML은 바뀌지 않습니다. Descriptor의 request/response 설정과 security scheme의 flows/scopes처럼 문서 생성에 소비되는 배열 및 중첩 데이터도 격리하며, 같은 입력으로 만든 등록은 독립적인 스냅샷을 가집니다. 생성된 singleton 문서도 defensive copy로 제공되므로 downstream response serialization이나 테스트가 이후 요청에 쓰이는 저장 문서를 변경할 수 없습니다. `OpenApiModule.forRootAsync(...)`는 module compile 전에 outer registration의 `documentPath`와 `uiPath`를 고정하고, async document-options factory가 resolve된 뒤 같은 스냅샷을 적용하며, factory 실패는 bootstrap 중 전파됩니다.
+
+스냅샷은 재귀 복제 전에 source와 descriptor에서 문서 데이터를 선택합니다. Guard, interceptor, module middleware 인스턴스는 HTTP와 application이 계속 소유합니다. OpenAPI 등록, bootstrap, 문서 요청은 해당 실행 상태를 탐색·복제·freeze하거나 실행 hook을 호출하지 않습니다. 순환 상태나 무관한 getter가 있는 class 인스턴스와 plain object도 identity, receiver, 가변 상태를 유지한 채 HTTP dispatch에서 사용할 수 있습니다. Controller/DTO constructor와 `documentTransform`은 원래 함수 참조를 유지합니다. 이 경계는 문서 데이터의 순환 참조 지원을 추가하거나 HTTP의 불변 descriptor, route, metadata container를 바꾸지 않습니다.
 
 ### Async 등록과 옵션
 title/version/source 설정이 DI나 async setup에서 나오는 경우 `OpenApiModule.forRootAsync(...)`를 사용합니다. 등록 시점의 `documentPath`와 `uiPath`는 `inject`, `useFactory` 옆에 두고, factory에서는 `sources`, `descriptors`, `securitySchemes`, `extraModels`, `defaultErrorResponsesPolicy`, `documentTransform`, `ui`, `swaggerUiAssets`를 반환합니다. `defaultErrorResponsesPolicy`는 기본적으로 표준 error response와 `ErrorResponse` schema를 주입하며, `documentTransform`은 문서 생성 뒤 제공되기 전에 실행됩니다.

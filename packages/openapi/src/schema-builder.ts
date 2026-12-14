@@ -981,7 +981,13 @@ function createParameters(
   const parameters = entries.map((entry) => {
     const source = entry.binding.metadata.source as 'cookie' | 'header' | 'path' | 'query';
     const rules = entry.validation?.rules ?? [];
-    const inferred = inferPrimitiveTypeFromRules(rules, context) ?? {};
+    const profile = getRuleProfile(rules);
+    // Project nested metadata before model inference can register composition components.
+    const inferred: OpenApiSchemaObject = profile.nestedEachRules.length > 0
+      ? { items: { type: 'string' }, type: 'array' }
+      : profile.nestedRules.length > 0
+        ? { type: 'string' }
+        : inferPrimitiveTypeFromRules(rules, context) ?? {};
     const schema = alignParameterSchemaWithRuntimeBindingContract(applyValidationConstraints(inferred, rules), source);
     const isRequired = source === 'path' ? true : entry.binding.metadata.optional !== true;
 
