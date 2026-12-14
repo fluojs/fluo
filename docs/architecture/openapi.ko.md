@@ -98,6 +98,24 @@ scheme name은 필수입니다. [전체 기본값 조사](../reference/decorator
 | 추가 모델 | `extraModels`를 사용하면 핸들러에서 직접 발견되지 않는 DTO 생성자도 포함할 수 있습니다. | `packages/openapi/src/openapi-module.ts`, `packages/openapi/src/schema-builder.ts` |
 | 최종 변환 | `documentTransform(document)`는 생성된 문서를 노출 전에 다시 쓸 수 있습니다. Path Item은 OpenAPI 3.1 operation(`trace` 포함), fixed field(`$ref`, `summary`, `description`, `servers`, `parameters`), `x-*` extension을 기준으로 검증되며 알 수 없는 key는 생성을 실패시킵니다. 그 뒤 검증된 transform 결과에 배타적 경계 및 nullable 정규화를 실행합니다. | `packages/openapi/src/openapi-module.ts`, `packages/openapi/src/path-item.ts`, `packages/openapi/src/schema-bounds.ts` |
 
+Swagger UI의 문서 URL 해석은 `forRoot`와 `forRootAsync`에 동일하게 적용됩니다.
+정적 `uiPath`와 full-segment `:param` UI route는 모두 해당 등록의 정적
+`documentPath`를 사용합니다. 예를 들어 `/docs/:audience`의 `/docs/public`과
+`/docs/admin` 요청은 동일한 문서에 연결됩니다. UI 요청의 trailing slash는 결과를
+바꾸지 않으며 `uiPath: '/'`도 지원합니다. 설정의 중복 slash와 trailing slash는
+기존 HTTP 규칙으로 정규화하고, 허용된 literal segment의 정규식 특수문자와
+`documentPath`의 `$&`는 치환 명령이 아닌 path 데이터로 취급합니다.
+`documentPath` parameter의 값은 추론하지 않습니다.
+
+`globalPrefix` 생략 또는 `'/'`는 prefix를 추가하지 않습니다. `/api`, `/api/v1`
+및 중복·trailing slash가 있는 prefix는 정규화된 공개 prefix를 정확히 한 번
+보존합니다. 예를 들어 `/api/v1/docs/public/`은 `/api/v1/spec/audiences.json`에
+연결되며 prefix 없는 `/spec/audiences.json`은 계속 404입니다. 여러 등록은 각자의
+문서에 연결됩니다. 실행 근거는 `packages/openapi/src/swagger-ui.test.ts`의 inline
+script 실행, `packages/openapi/src/openapi-module.test.ts`의 Node HTTP adapter
+요청 및 JSON 응답, `packages/openapi/src/openapi-module-routes.test.ts`의 등록별
+경로·snapshot·충돌 검증입니다.
+
 ## 생성 경계
 
 - `@ApiExcludeEndpoint()`는 생성된 `paths`에서 특정 핸들러를 제거하지만, 런타임 라우트 자체를 바꾸지는 않습니다.

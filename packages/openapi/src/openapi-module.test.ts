@@ -204,7 +204,96 @@ function resolveAssignedPort(adapter: { getServer?: () => unknown }): number {
   return address.port;
 }
 
+function resolveSwaggerUiDocumentUrl(html: string, pathname: string): string {
+  const script = html.match(/<script>\s*([\s\S]*?)<\/script>/)?.[1];
+  if (!script) {
+    throw new Error('Expected the Swagger UI inline script.');
+  }
+  const urls: string[] = [];
+  const window = { location: { pathname } };
+
+  new Function('window', 'SwaggerUIBundle', script)(window, (options: { url: string }) => {
+    urls.push(options.url);
+  });
+
+  expect(urls).toHaveLength(1);
+  expect(window).not.toHaveProperty('ui');
+  const url = urls[0];
+  if (typeof url !== 'string') {
+    throw new Error('Expected SwaggerUIBundle to receive a document URL.');
+  }
+  return url;
+}
+
 describe('OpenApiModule', () => {
+  for (const registration of ['forRoot', 'forRootAsync'] as const) {
+    for (const globalPrefix of [undefined, '/', '/api', '/api/v1', '//api//v1///']) {
+      it.each([
+        { routes: {}, uiPaths: ['/docs'], documentPath: '/openapi.json' },
+        {
+          routes: { documentPath: '/spec/custom.json', uiPath: '/reference/custom' },
+          uiPaths: ['/reference/custom'],
+          documentPath: '/spec/custom.json',
+        },
+        {
+          routes: { documentPath: '/spec/audiences.json', uiPath: '/docs/:audience' },
+          uiPaths: ['/docs/public', '/docs/admin'],
+          documentPath: '/spec/audiences.json',
+        },
+        {
+          routes: { documentPath: '//spec//normalized.json///', uiPath: '//reference//:audience///' },
+          uiPaths: ['/reference/public', '/reference/admin'],
+          documentPath: '/spec/normalized.json',
+        },
+        {
+          routes: { documentPath: '//spec//literal-$&.json///', uiPath: '//docs//v1.$|///' },
+          uiPaths: ['/docs/v1.$|'],
+          documentPath: '/spec/literal-$&.json',
+        },
+        { routes: { documentPath: '/spec/root.json', uiPath: '/' }, uiPaths: ['/'], documentPath: '/spec/root.json' },
+      ])(`${registration} links $uiPaths to JSON under globalPrefix "${globalPrefix}"`, async ({ routes, uiPaths, documentPath }) => {
+        const options = { title: 'Resolved URL API', ui: true, version: '4.4.7' };
+        const openApiModule = registration === 'forRoot'
+          ? OpenApiModule.forRoot({ ...options, ...routes })
+          : OpenApiModule.forRootAsync({ ...routes, useFactory: async () => options });
+        class AppModule {}
+        defineModule(AppModule, { imports: [openApiModule] });
+        const adapter = NodeHttpApplicationAdapter.create({ port: 0 });
+        const app = registerAppForCleanup(await bootstrapHttpAdapterApplication(AppModule, {
+          cors: false,
+          globalPrefix,
+        }, adapter));
+        await app.listen();
+        const origin = `http://127.0.0.1:${String(resolveAssignedPort(adapter))}`;
+        const prefix = globalPrefix ? `/${globalPrefix.split('/').filter(Boolean).join('/')}`.replace(/\/$/, '') : '';
+
+        for (const uiPath of uiPaths) {
+          for (const trailingSlash of ['', '/']) {
+            const pathname = uiPath === '/' ? `${prefix}${trailingSlash}` || '/' : `${prefix}${uiPath}${trailingSlash}`;
+            const uiResponse = await fetchForTest(`${origin}${pathname}`);
+            const html = await uiResponse.text();
+            expect(uiResponse.status).toBe(200);
+            expect(uiResponse.headers.get('content-type')).toBe('text/html; charset=utf-8');
+            const url = resolveSwaggerUiDocumentUrl(html, pathname);
+
+            expect(url).toBe(`${prefix}${documentPath}`);
+            const documentResponse = await fetchForTest(`${origin}${url}`);
+            expect(documentResponse.status).toBe(200);
+            expect(await documentResponse.json()).toMatchObject({
+              info: { title: 'Resolved URL API', version: '4.4.7' },
+            });
+          }
+        }
+        if (prefix) {
+          const unprefixed = await fetchForTest(`${origin}${documentPath}`);
+          expect(unprefixed.status).toBe(404);
+          await unprefixed.text();
+        }
+        await closeRegisteredApp(app);
+      });
+    }
+  }
+
   it.each(
     (['forRoot', 'forRootAsync'] as const).flatMap((registration) =>
       (['sources', 'descriptors'] as const).flatMap((input) =>
@@ -1266,6 +1355,10 @@ describe('OpenApiModule', () => {
     expect(docsTrailingHtml).not.toContain('window.ui');
     expect(specResponse.status).toBe(200);
     expect(unprefixedSpecResponse.status).toBe(404);
+    expect(resolveSwaggerUiDocumentUrl(docsHtml, '/api/docs')).toBe('/api/openapi.json');
+    expect(resolveSwaggerUiDocumentUrl(docsTrailingHtml, '/api/docs/')).toBe('/api/openapi.json');
+    expect(await specResponse.json()).toMatchObject({ info: { title: 'Docs API', version: '1.0.0' } });
+    await unprefixedSpecResponse.text();
 
     await closeRegisteredApp(app);
   });
