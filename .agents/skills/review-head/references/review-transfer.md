@@ -53,43 +53,48 @@ and consume the complete reconstructed common/readable_index; a manifest alone
 is not review evidence. All three axes consume the same bytes. Retain full
 underlying diff, receipts, packed inventory and raw streams beside the transfer.
 
-For shell-less reviewers, the project-local `mcp_fluo_review_read_page` tool
-exposes that same authenticated manifest/unit reader. Start Senpi from the
-trusted lead repository root with Node supporting `--permission` on PATH.
-Keep review-transfer evidence under that root's ignored `.omo/` directory.
-After a **successful** `review` invocation, the lead retains its unchanged
-stdout (`prepared.json` below) and grants access from that same trusted root:
+### Native read handoff
+
+Start at the trusted lead repository root. Keep the transfer under that root's
+ignored `.omo/`, outside the candidate. After a **successful** `review`, retain
+its unchanged stdout (`prepared.json` below). For an existing transfer reuse
+the unchanged grant, not a regenerated envelope. Only the lead runs:
 
 ```sh
+umask 077
 grant=$(shasum -a 256 prepared.json | cut -d ' ' -f 1)
 mkdir -p .omo/review-read-grants
-cp prepared.json ".omo/review-read-grants/$grant"
+cp -n prepared.json ".omo/review-read-grants/$grant"
+node .agents/skills/execute-lane/scripts/review-read-files.mjs "$grant"
 ```
 
-Give the selected reviewers `grant` alongside the original transfer and exact
-head binding. Call `{grant,index:null}`, compare the manifest binding and
-prepared digest with the dispatch, then call `{grant,index:0}` through the
-last unit in order. Do not use a grant supplied by the implementation under
-review. A response may contain multiple ordered MCP text blocks. Concatenate
-their text without a separator to recover the single JSON page. Each block
-is at most 4,096 UTF-8 bytes, preserving the page across large-block context
-pruning without changing transfer bytes or version 1 limits.
-The tool takes no paths or commands, and each call checks the grant
-and authenticates the complete transfer. Keep this grant until all assigned
-review writers have completed; then remove only this grant file. An absent grant,
-unavailable reader or error is an input gap, not a reviewer PASS. Report the
-affected head, the manifest or unit index that could not be read, and the
-observed error to the lead without emitting a verdict envelope. This also
-applies if the grant is revoked after the manifest or some units were read.
-Conversely, successfully reading every unit only admits the evidence for
-review: it does not prove an acceptance criterion, code path or test outcome. Small
-inline review inputs need no grant or MCP call.
+The command validates the grant and complete transfer before returning
+`{directory,count,ends}`. Give this output, the original transfer, grant and
+exact head to each assigned reviewer. Include the following instructions
+directly in dispatch, superseding any older checkout's reader instructions:
 
-The registered reviewer's `read_page` responses for the manifest and first
-unit establish availability **only for that assignment**. Producer-side
-`review-read`, tool registration, and another axis's successful reads do not.
-Each reviewer must receive the manifest and every unit through its own reader
-before giving a verdict. Never substitute a summary of the pages.
+1. Use only native `read` on absolute `<directory>/0.txt` through
+   `<directory>/<count-1>.txt`, once each in numeric order. Specify
+   `offset:1, limit:2000` every time. Wait for each result before the next
+   call. Do not substitute a summary, raw artifact, shell or MCP call.
+2. `ends` gives the inclusive last file number for the manifest, then each
+   unit. Consume the first text block of each result, excluding separate
+   runtime instruction blocks. Remove literal display line breaks (never
+   escaped JSON `\n`) and join without separators within each page. Each file
+   is at most 4,096 UTF-8 bytes. Compare the manifest binding and prepared
+   digest with the dispatch before consuming all units as above.
+3. Report any gap, clipping, wrong binding or error with head and file number
+   to the lead. Stop without a verdict. Reading pages is not itself PASS.
+
+Every current writer requires the original grant and revalidates the
+unchanged source, assigned session and actual response bytes against the
+manifest. File names, a lead's successful read or another axis's reads do
+not prove delivery. Retain the grant and private display files until all
+writers complete; then remove only that grant and its own display directory.
+The grant scopes evidence admission, not the reviewer's existing OS read
+permissions. Historical complete MCP transcripts remain verifiable per axis;
+never mix readers or retry a partial delivery inside one reviewer session.
+Small inline inputs need no grant or files.
 
 For a transfer, the lead supplies `--review-delivery-authority <absolute-path>`
 to **both** `record --phase review` and `set-fact --kind review`. Keep the file

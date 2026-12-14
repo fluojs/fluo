@@ -3655,7 +3655,7 @@ function inspectDelivery(root, issue, observation, fact, authorityPath, inspect)
       const parent = Object.hasOwn(assignment, 'parent_session_id') ? assignment.parent_session_id : authority.parent_session_id;
       requireInput(typeof parent === 'string' && parent.length > 0, `review delivery: missing ${reviewer} parent`);
       const record = native(assignment, dispatch.subagent_type, parent, authority.native_root, parseReviewReturn);
-      nativePages(record.events, grant, manifest, transfer.manifest);
+      nativePages(record.events, grant, manifest, transfer.manifest, root);
       requireInput(record.result.reviewer === reviewer && record.result.agent === dispatch.subagent_type &&
         (inspect || isDeepStrictEqual(record.result, fact.reviews.find((entry) => entry.reviewer === reviewer))),
       `review delivery: ${reviewer} native verdict mismatch`);
