@@ -207,10 +207,11 @@ exec "$@"
       assert.match(cli('managed-seal').stderr, /coverage mismatch/);
       assert.match(recovery('return').stderr, /coverage mismatch/);
       f.cli('checkpoint', f.common);
-      const before = readFileSync(f.lanePath);
+      const initial = readFileSync(f.lanePath);
       const inspect = () => cli('attempt-source', '--repository', repository);
-      const source = output(inspect());
-      assert.equal(source.recovery.unserved.length, 1);
+      const originalSource = output(inspect());
+      assert.equal(originalSource.recovery.unserved.length, 1);
+      assert.deepEqual(readFileSync(f.lanePath), initial);
       const excluded = join(dirname(candidate), 'private/x.md');
       mkdirSync(dirname(excluded), { recursive: true });
       writeFileSync(excluded, 'excluded even under docs/');
@@ -218,7 +219,10 @@ exec "$@"
       assert.match(inspect().stderr, /out-of-scope edits/);
       rmSync(excluded);
       f.cli('checkpoint', f.common);
-      assert.deepEqual(output(inspect()), source);
+      const before = readFileSync(f.lanePath);
+      const source = output(inspect());
+      assert.notEqual(source.entry_sha256, originalSource.entry_sha256);
+      assert.deepEqual(source, { ...originalSource, entry_sha256: source.entry_sha256 });
       const dir = join(f.root, '.omo/managed-execution', marker.split(' ').at(-1));
       const done = join(dir, `${token}.done`);
       const saved = readFileSync(done);
