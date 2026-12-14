@@ -83,9 +83,9 @@ export function verifyAdoption(root, input, contract, id) {
 	const current = checkpoint(root, { lane_id: input.lane_id }, {
 		issue: input.issue_number, branch: input.branch, facts: { preflight: { value: contract } },
 	});
-	if (id !== current.id || !scopedCheckpointFiles(current.files, contract)) {
-		throw new TypeError("adoption: changed, empty or out-of-scope checkpoint");
-	}
+	if (!current.files.length) throw new TypeError("adoption: empty checkpoint; no changes to adopt");
+	if (!scopedCheckpointFiles(current.files, contract)) throw new TypeError("adoption: out-of-scope checkpoint");
+	if (id !== current.id) throw new TypeError("adoption: changed checkpoint");
 	const cwd = resolve(root, input.worktree);
 	git(cwd, "merge-base", "--is-ancestor", contract.base_sha, input.starting_head_sha);
 	git(cwd, "merge-base", "--is-ancestor", input.starting_head_sha, current.head);

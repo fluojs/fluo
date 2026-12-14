@@ -125,7 +125,7 @@ function recoveryArtifact(root, recovery, ref, name) {
   return JSON.parse(bytes);
 }
 
-function sameTerminalTask(saved, current) {
+export function sameTerminalTask(saved, current) {
   if (!record(saved) || !record(current)) return false;
   if (isDeepStrictEqual(saved, current)) return true;
   // RPC detachment retires a host claim after the native return was captured.
@@ -180,7 +180,8 @@ function terminalRecovery(root, lane, entry, repository, checkout, selection) {
       && taskId(preflight.task_id) && !entry.facts['independent-admission']
       && !recovery.history && !recovery.adoption && (followup || (!recovery.incomplete && !recovery.followup))
     : entry.branch === `issue-${entry.issue}` && ['bound', 'incomplete'].includes(recovery?.stage);
-  check(entry.blocker === null && eligible && !entry.checkpoint_error
+  check(eligible, 'ineligible recovery stage or independent attempt binding');
+  check(entry.blocker === null && !entry.checkpoint_error
     && !entry.reassessment && !entry.retry_recovery?.active && identifier(recovery?.id)
     && input?.mode === 'implement'
     && input.issue_number === entry.issue && input.lane_id === lane.lane_id && input.branch === entry.branch

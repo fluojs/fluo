@@ -70,9 +70,9 @@ import { observeKnownBaseline, validateKnownBaseline } from "./known-baseline.mj
 import { assertAgentIdentity, dispatchFor, DispatchPreparationError, readRegisteredAgents, validateDispatchTarget, validateUnavailableTarget } from "./dispatch-targets.mjs";
 import { initialLanePath } from "./execution-lane-path.mjs";
 import { ensureCheckout, ensureEnvironment, executeWithEnvironment, executionPrefix, isRecoveryProbe, stageGuide } from "./lane-environment.mjs";
-import { checkpoint } from "./lane-checkpoint.mjs";
+import { checkpoint, matchesCheckpoint } from "./lane-checkpoint.mjs";
 import { adjustLane, adjustmentDecision, adjustments, paused } from "./lane-adjustment.mjs";
-import { assertRecoveryLead, managedStep, observeInterruptedFixBack, pendingReviewAxes, recoveryLeadSource, recoveryStep, verificationOrder, verifyReviewerDelivery, waitResumeRelease, WorkflowPreparationError } from "./workflow-preparation.mjs";
+import { assertRecoveryLead, checkUnstartedPredecessor, managedStep, observeInterruptedFixBack, pendingReviewAxes, recoveryLeadSource, recoveryStep, verificationOrder, verifyReviewerDelivery, waitResumeRelease, WorkflowPreparationError } from "./workflow-preparation.mjs";
 import { isolatedLane, observeIsolationDecision, prepareIsolatedFixBack } from "./isolated-fix-back.mjs";
 import { managedMarker, managedRoots, serveManaged } from "./managed-execution.mjs";
 import { attemptPreflight, recoveryProducer } from "./workflow-preparation.mjs";
@@ -1348,7 +1348,7 @@ const main = async () => {
 
 	const lanePath = realpathSync(resolve(root, arg(args, "--lane")));
 	if (integrated && (["managed-bind", "managed-run", "managed-serve"].includes(command) || command === "recovery" &&
-		["open", "restart-unbound", "restart-rejected", "adopt", "prepare", "failure", "verify"].includes(arg(args, "--action")))) {
+		["open", "restart-unbound", "restart-unstarted", "restart-rejected", "adopt", "prepare", "failure", "verify"].includes(arg(args, "--action")))) {
 		if (realpathSync(process.cwd()) !== realpathSync(root)) throw new WorkflowPreparationError("dev-env: run the producer from the state root");
 		const source = loadLane(lanePath);
 		const current = issueEntry(source, Number(arg(args, "--issue")));
@@ -1950,7 +1950,7 @@ const main = async () => {
 				}
 				const task_id = arg(args, "--task-id");
 				const execution_id = command === "managed-bind"
-					? managedStep(root, "managed-bind", wrapper, task_id, recovery).execution_id
+					? managedStep(root, "managed-bind-serve", wrapper, task_id, recovery).execution_id
 					: arg(args, "--execution-id");
 				const receiver = managedStep(root, "managed-serve", wrapper, { task_id, execution_id }, recovery);
 				const currentAssignment = () => {
@@ -2003,7 +2003,8 @@ const main = async () => {
 		const restarting = action === "restart-unbound";
 		const adopting = action === "adopt";
 		const rejected = action === "restart-rejected";
-		if (["open", "restart-unbound", "restart-rejected", "adopt", "prepare"].includes(action) &&
+		const unstarted = action === "restart-unstarted";
+		if (["open", "restart-unbound", "restart-unstarted", "restart-rejected", "adopt", "prepare"].includes(action) &&
 			(paused(lane, issue) || entry.reassessment || entry.depends_on.length && observeIssue(root, lane, issue).unmetDependencies.length)) {
 			throw recoveryError("recovery: paused, reassessment or prerequisite pending");
 		}
@@ -2018,7 +2019,13 @@ const main = async () => {
 			if (!accepted || recovery?.stage !== "open" || entry.blocker?.type !== "child-contract-error"
 				|| entry.blocker.phase !== "implement") throw recoveryError("recovery: unbound restart requires an open implementation contract error");
 		} else if (!accepted || entry.blocker) throw recoveryError("recovery requires an accepted contract and unblocked lane");
-		if (!["open", "adopt", "restart-unbound", "restart-rejected", "bind", "return", "recover-format", "failure", "prepare", "verify", "admit"].includes(action)) {
+		if (unstarted && (privateLane || selected || entry.checkpoint_error || !entry.checkpoint ||
+			entry.checkpoint.id !== arg(args, "--checkpoint") || entry.checkpoint.dirty || entry.checkpoint.files.length ||
+			entry.checkpoint.head !== recovery?.binding?.starting_head_sha || !matchesCheckpoint(root, lane, entry) ||
+			entry.retry_recovery?.active || entry.retry_recovery?.used_ms >= 1_200_000)) {
+			throw recoveryError("recovery: unstarted restart requires an unchanged empty checkpoint and available budget");
+		}
+		if (!["open", "adopt", "restart-unbound", "restart-unstarted", "restart-rejected", "bind", "return", "recover-format", "failure", "prepare", "verify", "admit"].includes(action)) {
 			throw recoveryError("recovery: unknown action");
 		}
 		let argument;
@@ -2029,14 +2036,15 @@ const main = async () => {
 		} catch (error) {
 			throw recoveryError(`recovery: unavailable input: ${error.message}`);
 		}
-		if (action === "open" || adopting || restarting || rejected || action === "recover-format") assertRecoveryLead(root);
+		if (action === "open" || adopting || restarting || unstarted || rejected || action === "recover-format") assertRecoveryLead(root);
 		if (selected && action === "open" && !entry.facts["independent-admission"]) requireIndependentDispatch(entry, argument.input);
 		if (rejected && (entry.retry_recovery?.active || entry.retry_recovery?.used_ms >= 1_200_000 ||
 			(recovery?.history?.filter(item => item.transportRestart).length ?? 0) >= 1)) {
 			throw recoveryError("repeated transport rejection requires operator diagnosis");
 		}
 		recoveryObservation(action === "open" || restarting || adopting ? argument.input : recovery?.binding ?? {},
-			accepted, action === "return", adopting ? null : recovery);
+			accepted, action === "return", adopting || unstarted ? null : recovery);
+		if (unstarted) argument = entry.checkpoint;
 		if (adopting) {
 			if (entry.blocker && entry.blocker.phase !== argument.input.mode) throw recoveryError("adoption: phase mismatch");
 			argument = { checkpoint: entry.checkpoint.id, wrapper: argument,
@@ -2058,7 +2066,12 @@ const main = async () => {
 				}
 			},
 		});
-		if (action !== "return") recoveryObservation(outcome.state.binding, accepted, false, adopting || rejected ? outcome.state : recovery);
+		if (action !== "return") recoveryObservation(outcome.state.binding, accepted, false, adopting || rejected || unstarted ? outcome.state : recovery);
+		if (unstarted) {
+			checkUnstartedPredecessor(root, outcome.state, null, entry.checkpoint);
+			checkOwner(lane, issue);
+			if (!matchesCheckpoint(root, lane, entry)) throw recoveryError("recovery: checkpoint changed during restart");
+		}
 		if (adopting) {
 			(entry.handoffs ??= []).push({ checkpoint: entry.checkpoint.id, blocker: entry.blocker,
 				evidence: arg(args, "--settlement-evidence"), execution: outcome.state.id });
