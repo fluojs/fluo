@@ -81,7 +81,7 @@ contract, isolated checkout or unsupported stage is not a reason to force setup.
   with `managed-bind --serve --dev-env`; the same process retains the lead
   context for all requests. Reattach only via `managed-serve --dev-env`.
 - On non-isolated `managed-bind`, `managed-run`, and `recovery --action`
-  `open`, `adopt`, `restart-unbound`, `restart-rejected`, `prepare`, `failure`
+  `open`, `adopt`, `restart-unbound`, `restart-unstarted`, `restart-rejected`, `prepare`, `failure`
   or `verify`, include `--dev-env`. The CLI re-enters the **same** lead
   executable through `dev exec` once, before locking. It derives the task
   list from the accepted contract. The actual supervisor still receives

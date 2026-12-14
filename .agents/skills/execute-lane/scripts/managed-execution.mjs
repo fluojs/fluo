@@ -35,7 +35,7 @@ const storage = (root, input, resume) => join(root, '.omo', 'managed-execution',
 // title, URL, blocker or PR claim must not select legacy by changing keyFor.
 const enrollment = (root, i, resume) => join(dirname(storage(root, i)), `${hash(JSON.stringify([
   i.lane_id, i.issue_number, i.mode, i.fix_back_attempt, i.starting_head_sha, i.preflight_sha256,
-  ...(resume ? [isTransportRestart(resume) || (typeof resume === 'string' && /^adoption:[a-f0-9]{64}$/u.test(resume))
+  ...(resume ? [isTransportRestart(resume) || (typeof resume === 'string' && /^(?:adoption|unstarted):[a-f0-9]{64}$/u.test(resume))
     ? resume : 'unchanged-head-resume'] : []),
 ]))}.enrolled`);
 const requirement = (root, input) => `${enrollment(root, input)}.required`;
@@ -147,8 +147,11 @@ export function completedNativeResults(raw) {
 
 export function verifyManagedReturn(b, task) {
   const events = eventsAt(b.native);
-  const lastText = events.flatMap(({ message }) => message?.role === 'assistant'
-    ? message.content.filter(item => item.type === 'text').map(item => item.text) : []).at(-1);
+  const last = events.findLast(({ message }) => message?.role === 'assistant')?.message;
+  const texts = last?.content.filter(item => item.type === 'text').map(item => item.text) ?? [];
+  // OmO can append an empty block to the same terminal response. Never
+  // search earlier turns, trim meaningful text or choose among alternatives.
+  const lastText = texts.slice(1).every(text => text === '') ? texts[0] : texts.at(-1);
   const failed = ['error', 'interrupted', 'cancelled'].includes(task.status);
   check((task.status === 'completed' || failed) &&
     ((failed && task.final_response == null) || (typeof lastText === 'string' && lastText === task.final_response)),
@@ -371,6 +374,47 @@ export function managedBinding(root, input, resume) {
 // Authenticate historical custody without settling or admitting the missing run.
 export function historicalProducer(root, input, native) {
   return historicalEnrollment(root, input, native);
+}
+
+// Absence of receipts alone cannot distinguish no work from a lost command.
+// Authenticate the original producer and allow only completed read calls.
+export function unstartedArchive(root, input, native, task) {
+  const proof = historicalProducer(root, input, native);
+  const dir = storage(root, input);
+  const binding = read(join(dir, 'binding'));
+  const owner = receiverOwner(dir, binding);
+  check(!binding.isolation && owner && !liveProducer(owner.process) &&
+    isDeepStrictEqual(readdirSync(dir).sort(), ['binding', 'supervisor']),
+  'expected stopped receiver and untouched command store');
+  check(task.status === 'completed' && typeof task.final_response === 'string' &&
+    !verifyManagedReturn(binding, task) && !completedNativeResults(task.final_response).length,
+  'expected terminal without Result');
+  const events = eventsAt(native);
+  const calls = new Set();
+  const pending = new Set();
+  for (const { message } of events) {
+    if (message?.role === 'assistant') {
+      for (const item of message.content) {
+        if (item.type === 'thinking') continue;
+        if (item.type === 'text') {
+          check(typeof item.text === 'string' && !completedNativeResults(item.text).length, 'unexpected prior Result');
+          continue;
+        }
+        check(item.type === 'toolCall' && item.name === 'read' && typeof item.id === 'string' &&
+          item.id && !calls.has(item.id), 'unstarted assignment contains non-read or duplicate call');
+        calls.add(item.id);
+        pending.add(item.id);
+      }
+    } else if (message?.role === 'toolResult') {
+      check(message.toolName === 'read' && message.isError === false && pending.delete(message.toolCallId),
+        'unmatched or failed read');
+    } else if (message) {
+      check(message.role === 'user', 'unexpected native activity');
+    }
+  }
+  check(!pending.size && proof.session_sha256 === hash(readFileSync(native.sessionPath)),
+    'incomplete reads or changed unstarted session');
+  return { ...proof, receiver: owner, reads: calls.size };
 }
 
 function historicalEnrollment(root, input, native, resume) {

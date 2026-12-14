@@ -26,6 +26,7 @@ const script = new URL('./lane-v4-cli.mjs', import.meta.url).pathname;
 
 for (const scenario of ['ordinary', 'environment', 'serve', 'serve-stale', 'serve-restart', 'serve-detach', 'serve-blocked',
   'serve-race', 'serve-checkout', 'serve-lost', 'serve-return-at-claim',
+  'serve-unstarted',
   'archive', 'archive-followup', 'archive-tail', 'unchanged', 'detached-cli', 'terminal', 'format',
   'correction', 'correction-unbound', 'correction-detached', 'correction-detached-unbound',
   'scope', 'scope-unbound', 'scope-detached', 'scope-detached-unbound',
@@ -164,6 +165,111 @@ exec "$@"
       const returned = call => event({ role: 'toolResult', toolName: 'bash', toolCallId: call, isError: false });
       const worker = command => spawnSync('/bin/sh', ['-c', command], { cwd: f.root, env: f.env, encoding: 'utf8', timeout: 10_000 });
       const effect = join(f.worktree, 'counter');
+      if (scenario === 'serve-unstarted') {
+        f.git(f.root, 'remote', 'add', 'origin', `https://github.com/${repository}.git`);
+        fixtureProcessTable(join(f.root, 'bin'));
+        event({ role: 'assistant', content: [{ type: 'toolCall', id: 'role', name: 'read', arguments: { path: 'role.md' } }] });
+        event({ role: 'toolResult', toolCallId: 'role', toolName: 'read', isError: false });
+        event({ role: 'assistant', content: [{ type: 'text', text: 'Waiting' }, { type: 'text', text: '' }] });
+        const terminal_at = new Date().toISOString();
+        const finished = { ...task, child_session_id: child, status: 'completed', terminal_at, final_response: 'Waiting',
+          updated_at: terminal_at, residency_state: 'resident', host_pid: 42, host_claim: { pid: 42 } };
+        writeFileSync(taskFile, JSON.stringify(finished));
+        assert.equal((await closed)[0], 0, errors);
+        assert.match(cli('managed-seal').stderr, /native\/producer coverage mismatch/);
+        assert.match(recovery('return').stderr, /native\/producer coverage mismatch/);
+        const saved = readFileSync(f.lanePath);
+        const entry = JSON.parse(saved).issues[42];
+        const prior = entry.facts['implementation-recovery'].value;
+        assert.equal(prior.stage, 'return-pending');
+        assert.deepEqual(entry.checkpoint.files, []);
+        const restart = () => spawnSync(process.execPath, [join(f.root, '.agents/skills/execute-lane/scripts/lane-v4-cli.mjs'),
+          'recovery', '--root', f.root, ...f.common, '--action', 'restart-unstarted',
+          '--checkpoint', entry.checkpoint.id, '--dev-env'], { cwd: f.root, env: f.env, encoding: 'utf8', timeout: 15_000 });
+        const old = readFileSync(session);
+        assert.match(cli('attempt-source', '--repository', repository).stderr, /ineligible recovery stage/);
+        event({ role: 'assistant', content: [{ type: 'text', text: '' }] });
+        assert.match(cli('managed-seal').stderr, /native return unavailable/);
+        assert.notEqual(restart().status, 0);
+        writeFileSync(session, old);
+        for (const name of ['apply_patch', 'bash', 'task']) {
+          event({ role: 'assistant', content: [{ type: 'toolCall', id: 'unexpected', name }] });
+          assert.notEqual(restart().status, 0);
+          writeFileSync(session, old);
+        }
+        const dir = join(f.root, '.omo/managed-execution', marker.split(' ').at(-1));
+        const receiver = `${dir}.receiver`;
+        const stopped = readFileSync(receiver);
+        const stat = readFileSync('/proc/self/stat', 'utf8');
+        writeFileSync(receiver, JSON.stringify({ execution_id: ready.execution_id, process: { pid: process.pid,
+          boot: readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim(),
+          start_ticks: stat.slice(stat.lastIndexOf(') ') + 2).split(' ')[19] } }));
+        assert.match(restart().stderr, /stopped receiver/);
+        writeFileSync(receiver, stopped);
+        writeFileSync(join(dir, 'unexpected.request'), '{}');
+        assert.notEqual(restart().status, 0);
+        rmSync(join(dir, 'unexpected.request'));
+        writeFileSync(effect, 'dirty');
+        assert.notEqual(restart().status, 0);
+        rmSync(effect);
+        writeFileSync(taskFile, JSON.stringify({ ...finished, final_response: 'another return' }));
+        assert.notEqual(restart().status, 0);
+        assert.deepEqual(readFileSync(f.lanePath), saved);
+        const { host_pid, host_claim, ...rest } = finished;
+        writeFileSync(taskFile, JSON.stringify({ ...rest, residency_state: 'rpc_detached', updated_at: new Date().toISOString() }));
+        const fresh = output(restart());
+        assert.notEqual(fresh.marker, opened.marker);
+        assert.equal(fresh.execution.marker, marker);
+        assert.notEqual(restart().status, 0);
+        const next = 'st_b';
+        const path = join(native, 'children', next, 'sessions', next, 'next.jsonl');
+        const file = join(native, 'tasks', `${next}.json`);
+        mkdirSync(dirname(path), { recursive: true });
+        const workerTask = { ...task, task_id: next, child_session_id: 'fresh', host_session: { session_path: path },
+          spawn_spec: { cwd: f.root, prompt: `${fresh.marker}\n${marker}` } };
+        writeFileSync(path, JSON.stringify({ type: 'session', id: 'fresh', cwd: f.root,
+          spawnedBy: { taskId: next, parentSessionId: parent, rootSessionId: parent } }) + '\n');
+        writeFileSync(file, JSON.stringify(workerTask));
+        event({ role: 'assistant', content: [{ type: 'toolCall', id: 'later', name: 'bash' }] });
+        assert.notEqual(f.cli('recovery', [...f.common, '--action', 'bind', '--task-id', next], false).status, 0);
+        writeFileSync(session, old);
+        f.cli('recovery', [...f.common, '--action', 'bind', '--task-id', next]);
+        const replacement = await startReceiver(args.map(arg => arg === id ? next : arg));
+        assert.notEqual(replacement.ready.execution_id, ready.execution_id);
+        const post = message => appendFileSync(path, JSON.stringify({ type: 'message', message }) + '\n');
+        const execute = (id, command) => {
+          post({ role: 'assistant', content: [{ type: 'toolCall', name: 'bash', id, arguments: { command } }] });
+          const run = worker(command);
+          assert.match(run.stderr, /managed exit=0 signal=null/);
+          post({ role: 'toolResult', toolName: 'bash', toolCallId: id, isError: false });
+        };
+        execute('identity', replacement.ready.identity_command);
+        const command = 'echo changed > docs/guide.md && git add docs/guide.md && git -c commit.gpgsign=false commit -qm managed';
+        execute('work', `${replacement.ready.transport_prefix}auto '${command}'`);
+        const head = f.git(f.worktree, 'rev-parse', 'HEAD');
+        const result = { version: 1, result: 'completed', mode: 'implement', lane_id: input.lane_id, issue_number: 42,
+          branch: input.branch, worktree: input.worktree, pr: null, preflight_sha256: contract.sha256,
+          previous_head_sha: start, head_sha: head, commit_sha: head, changed_files: ['docs/guide.md'],
+          verification: [{ command, status: 'passed' }], fix_back_result: 'not-applicable', addressed_blockers: [], remaining_blockers: [] };
+        post({ role: 'assistant', content: [{ type: 'text', text: JSON.stringify(result) }] });
+        writeFileSync(file, JSON.stringify({ ...workerTask, status: 'completed', terminal_at: new Date().toISOString(),
+          final_response: JSON.stringify(result) }));
+        assert.equal((await replacement.closed)[0], 0, errors);
+        assert.equal(output(cli('managed-seal')).execution_id, replacement.ready.execution_id);
+        assert.deepEqual(output(recovery('return')).result, result);
+        const record = () => cli('record', '--phase', 'implement', '--result-json',
+          JSON.stringify({ ok: true, agent: 'fluo-issue-implementer', implementation_result: result }));
+        assert.notEqual(record().status, 0);
+        assert.equal(output(recovery('verify')).status, 'captured');
+        const accepted = record();
+        assert.equal(accepted.status, 0, accepted.stderr);
+        const state = JSON.parse(readFileSync(f.lanePath)).issues[42].facts['implementation-recovery'].value;
+        assert.equal(state.stage, 'recorded');
+        assert.deepEqual(state.history, [prior]);
+        assert.deepEqual(readFileSync(session), old);
+        assert.deepEqual(readdirSync(dir).sort(), ['binding', 'supervisor']);
+        return;
+      }
       if (atClaim) {
         const git = execFileSync('which', ['git'], { encoding: 'utf8' }).trim();
         const result = JSON.stringify({ type: 'message', message: { role: 'toolResult', toolName: 'bash',
