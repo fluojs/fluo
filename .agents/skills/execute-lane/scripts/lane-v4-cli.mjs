@@ -1950,7 +1950,7 @@ const main = async () => {
 				}
 				const task_id = arg(args, "--task-id");
 				const execution_id = command === "managed-bind"
-					? managedStep(root, "managed-bind", wrapper, task_id, recovery).execution_id
+					? managedStep(root, "managed-bind-serve", wrapper, task_id, recovery).execution_id
 					: arg(args, "--execution-id");
 				const receiver = managedStep(root, "managed-serve", wrapper, { task_id, execution_id }, recovery);
 				const currentAssignment = () => {

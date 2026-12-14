@@ -904,7 +904,7 @@ export function managedStep(root, action, wrapper, value, recovery, transport, w
     const store = recovery && recoveryStore(root, recovery.id);
     const followup = recovery?.followup && store.json(recovery.followup);
     const resume = followup?.relationship === 'unchanged-head-resume' ? recovery.followup.sha256 : adoptionEpoch(recovery);
-    if (action === 'managed-bind') {
+    if (action === 'managed-bind' || action === 'managed-bind-serve') {
       const observed = observeRecoveryTask(root, value, managedMarker(input), null);
       if (recovery?.followup) {
         const original = store.json(recovery.original);
@@ -950,7 +950,7 @@ export function managedStep(root, action, wrapper, value, recovery, transport, w
         }
         prepareImplement(wrapper, staged, recovery?.adoption);
       }
-      return bindManaged(root, input, observed.identity, resume, transport);
+      return bindManaged(root, input, observed.identity, resume, transport, action === 'managed-bind-serve');
     }
     const b = managedBinding(root, input, resume);
     requireInput(b && ['managed-run', 'managed-seal', 'managed-serve'].includes(action), 'managed: missing binding or invalid action');
@@ -968,6 +968,9 @@ export function managedStep(root, action, wrapper, value, recovery, transport, w
       };
       requireInput(observe(), 'managed: receiver cannot start after native return');
       return { binding: b, observe };
+    }
+    if (recovery?.unstartedRestart && action === 'managed-run') {
+      requireInput(typeof withClaim === 'function', 'managed: unstarted restart is receiver only');
     }
     const { task } = observeRecoveryTask(root, b.native.id, managedMarker(input), b.native, false, action === 'managed-run');
     if (action === 'managed-run') {

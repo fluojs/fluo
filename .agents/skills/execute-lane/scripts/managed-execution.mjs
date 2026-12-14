@@ -309,8 +309,11 @@ function nativeCalls(events, binding, terminal, module) {
   return [...calls.values()].filter(call => call.tool === 'bash');
 }
 
-export function bindManaged(root, input, native, resume, transport) {
+const receiverOnly = resume => typeof resume === 'string' && resume.startsWith('unstarted:');
+
+export function bindManaged(root, input, native, resume, transport, serve = false) {
   check(process.platform === 'linux', 'unsupported producer platform');
+  if (receiverOnly(resume)) check(serve && !transport, 'unstarted restart requires --serve');
   check(transport === undefined || transport === structuredTransport, 'unrecognized managed transport');
   if (isTransportRestart(resume)) {
     check(transport === structuredTransport && requiredAssignment(root, input) &&
@@ -616,12 +619,14 @@ function claim(dir, fn) {
 
 export function launchManaged(root, b, token, withClaim) {
   check(b.transport === undefined, 'structured transport requires a native call ID');
+  if (receiverOnly(b.resume)) check(typeof withClaim === 'function', 'unstarted restart is receiver only');
   check(isManagedToken(token), 'invalid managed token');
   const dir = storage(root, b.input, b.resume);
   const publish = observe => claim(dir, () => {
     const calls = managedRequests(b);
     const call = calls.find(item => item.token === token);
     check(call, 'no native request');
+    if (receiverOnly(b.resume)) check(call.automatic && receiverOwner(dir, b), 'expected receiver-owned auto request');
     const path = join(dir, `${token}.request`);
     if (present(path)) return { existing: observeCommand(dir, b, call, true) };
     const receiver = receiverOwner(dir, b);

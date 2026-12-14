@@ -234,6 +234,7 @@ exec "$@"
         assert.notEqual(f.cli('recovery', [...f.common, '--action', 'bind', '--task-id', next], false).status, 0);
         writeFileSync(session, old);
         f.cli('recovery', [...f.common, '--action', 'bind', '--task-id', next]);
+        assert.match(cli('managed-bind', '--task-id', next).stderr, /requires --serve/);
         const replacement = await startReceiver(args.map(arg => arg === id ? next : arg));
         assert.notEqual(replacement.ready.execution_id, ready.execution_id);
         const post = message => appendFileSync(path, JSON.stringify({ type: 'message', message }) + '\n');
@@ -255,6 +256,7 @@ exec "$@"
         writeFileSync(file, JSON.stringify({ ...workerTask, status: 'completed', terminal_at: new Date().toISOString(),
           final_response: JSON.stringify(result) }));
         assert.equal((await replacement.closed)[0], 0, errors);
+        assert.match(cli('managed-run', '--token', 'a'.repeat(32)).stderr, /receiver only/);
         assert.equal(output(cli('managed-seal')).execution_id, replacement.ready.execution_id);
         assert.deepEqual(output(recovery('return')).result, result);
         const record = () => cli('record', '--phase', 'implement', '--result-json',
