@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, realpathSync } from 'node:fs';
-import { basename, isAbsolute, resolve } from 'node:path';
+import { basename, isAbsolute, resolve, sep } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 
 const requireEvidence = (condition, reason) => {
   if (!condition) throw new TypeError(`migration receipt: ${reason}`);
@@ -32,34 +33,101 @@ export const native = (record, agent, parent, root, parseReturn = parseMigration
   return { task, events, result: parseReturn(response) };
 };
 
-export const nativePages = (events, grant, manifest, reference) => {
+// Compact JSON has no literal line breaks. Wrap only the display copy, keeping
+// every tool result below the context pruning threshold even for escaped JSON.
+export function readParts(text) {
+  const parts = [];
+  let part = '';
+  let size = 0;
+  let column = 0;
+  for (const character of text) {
+    const bytes = Buffer.byteLength(character);
+    if (size + bytes > 4000) {
+      parts.push(part);
+      part = '';
+      size = column = 0;
+    }
+    if (column + bytes > 500) {
+      part += '\n';
+      column = 0;
+    }
+    part += character;
+    size += bytes;
+    column += bytes;
+  }
+  if (part) parts.push(part);
+  return parts;
+}
+
+function readText(message) {
+  const [body, ...context] = message.content ?? [];
+  requireEvidence(message.toolName === 'read' && message.isError === false &&
+    body?.type === 'text' && typeof body.text === 'string' && Buffer.byteLength(body.text) <= 4096 &&
+    context.every(block => block.type === 'text' && typeof block.text === 'string' &&
+      /^\n\n(?:\[Directory Context: |Additional project instructions matched for )/u.test(block.text)),
+  'invalid native read response');
+  return body.text;
+}
+
+function* deliveredParts(events, grant, root) {
+  const directory = root && resolve(root, '.omo/review-read-pages', grant);
   const calls = new Set();
   let pending = null;
-  let delivered = 0;
+  let transport;
+  let file = 0;
+  let page = 0;
   for (const { message } of events) {
     if (message?.role === 'assistant') {
       for (const item of message.content ?? []) {
-        if (item.type === 'toolCall' && item.name === 'mcp_fluo_review_read_page' &&
-          item.arguments?.grant === grant) {
-          requireEvidence(typeof item.id === 'string' && item.id.length > 0 &&
-            pending === null && delivered <= manifest.units.length && !calls.has(item.id) &&
-            item.arguments.index === (delivered === 0 ? null : delivered - 1), 'native review page order');
-          calls.add(item.id);
-          pending = { id: item.id, index: item.arguments.index };
+        if (item.type !== 'toolCall') continue;
+        const args = item.arguments;
+        const legacy = item.name === 'mcp_fluo_review_read_page' && args?.grant === grant;
+        const read = directory && item.name === 'read' && typeof args?.path === 'string' &&
+          args.path.startsWith(`${directory}${sep}`);
+        if (!legacy && !read) continue;
+        transport ??= item.name;
+        requireEvidence(item.name === transport && typeof item.id === 'string' && item.id.length > 0 &&
+          !pending && !calls.has(item.id), 'native review page order');
+        if (legacy) {
+          requireEvidence(args.index === (page === 0 ? null : page - 1), 'native review page order');
+          page++;
+        } else {
+          requireEvidence(args.path === resolve(directory, `${file}.txt`) && args.offset === 1 &&
+            args.limit === 2000 && Object.keys(args).length === 3, 'native review file order or range');
+          file++;
         }
+        calls.add(item.id);
+        pending = item.id;
       }
     } else if (message?.role === 'toolResult' && calls.has(message.toolCallId)) {
-      requireEvidence(pending?.id === message.toolCallId && !message.isError, 'native review page order or incomplete delivery');
-      const index = pending.index;
-      const expected = index === null ? reference : manifest.units[index]?.reference;
-      const text = Array.isArray(message.content) && message.content.every(block =>
-        block?.type === 'text' && typeof block.text === 'string')
-        ? message.content.map(({ text }) => text).join('') : undefined;
-      requireEvidence(expected && typeof text === 'string' && Buffer.byteLength(text) === expected.bytes &&
-        hash(text) === expected.sha256, 'native review page mismatch');
+      requireEvidence(pending === message.toolCallId && !message.isError &&
+        (message.toolName === undefined || message.toolName === transport), 'native review page order or incomplete delivery');
       pending = null;
-      delivered++;
+      if (transport === 'read') yield { text: readText(message), wrapped: true };
+      else {
+        requireEvidence(Array.isArray(message.content) && message.content.every(block =>
+          block?.type === 'text' && typeof block.text === 'string'), 'native review page mismatch');
+        yield { text: message.content.map(block => block.text).join(''), wrapped: false };
+      }
     }
   }
-  requireEvidence(pending === null && delivered === manifest.units.length + 1, 'incomplete native review delivery');
+  requireEvidence(!pending, 'incomplete native review delivery');
+}
+
+export const nativePages = (events, grant, manifest, reference, root) => {
+  const references = [reference, ...manifest.units.map(unit => unit.reference)];
+  let page = 0;
+  let parts = [];
+  for (const { text, wrapped } of deliveredParts(events, grant, root)) {
+    const expected = references[page];
+    requireEvidence(expected && text.length, 'native review page mismatch');
+    parts.push(text);
+    const bytes = wrapped ? parts.join('').replaceAll('\n', '') : text;
+    if (wrapped && Buffer.byteLength(bytes) < expected.bytes) continue;
+    requireEvidence(Buffer.byteLength(bytes) === expected.bytes && hash(bytes) === expected.sha256 &&
+      (!wrapped || isDeepStrictEqual(parts, readParts(bytes))), 'native review page mismatch');
+    parts = [];
+    page++;
+  }
+  requireEvidence(page === references.length && !parts.length, 'incomplete native review delivery');
 };

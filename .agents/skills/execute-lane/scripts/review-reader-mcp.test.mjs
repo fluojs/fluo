@@ -90,12 +90,95 @@ function nativeEvents(value, fragmented = false) {
   });
 }
 
-test('#4502 limited reader: registered permissions admit the manifest and first original, not an outside artifact root', t => {
+function fileEvents(value) {
+  const command = fileURLToPath(new URL('./review-read-files.mjs', import.meta.url));
+  const output = execFileSync(process.execPath, [command, value.grant], { cwd: value.root, encoding: 'utf8' });
+  const { directory, count } = JSON.parse(output);
+  assert.equal(directory, join(value.root, '.omo/review-read-pages', value.grant));
+  assert.ok(count > value.manifest.units.length);
+  return Array.from({ length: count }, (_, index) => {
+    const id = `read-${index}`;
+    const path = join(directory, `${index}.txt`);
+    const text = readFileSync(path, 'utf8');
+    assert.ok(Buffer.byteLength(text) <= 4096);
+    return [
+      { message: { role: 'assistant', content: [{ type: 'toolCall', name: 'read', id,
+        arguments: { path, offset: 1, limit: 2000 } }] } },
+      { message: { role: 'toolResult', toolName: 'read', toolCallId: id, isError: false,
+        content: [{ type: 'text', text }, { type: 'text', text: '\n\n[Directory Context: /repo/AGENTS.md]\nRules' }] } },
+    ];
+  }).flat();
+}
+
+test('native read: bounded Unicode files with separate directory instructions -> exact complete transfer', t => {
+  const value = fixture(t);
+  const events = fileEvents(value);
+
+  nativePages(events, value.grant, value.manifest, value.transfer.manifest, value.root);
+});
+
+test('native read: altered payload, wrong origin or partial session -> no authenticated delivery', t => {
+  const value = fixture(t);
+  const events = fileEvents(value);
+  const verify = rows => nativePages(rows, value.grant, value.manifest, value.transfer.manifest, value.root);
+  const mutations = {
+    missing: rows => rows.splice(-2),
+    reordered: rows => rows.unshift(...rows.splice(2, 2)),
+    duplicate: rows => rows.push(...rows.slice(0, 2)),
+    wrongPath: rows => { rows[0].message.content[0].arguments.path += '.other'; },
+    wrongRange: rows => { rows[0].message.content[0].arguments.offset = 2; },
+    wrongGrant: rows => { rows[0].message.content[0].arguments.path = value.grantPath; },
+    wrongTool: rows => { rows[1].message.toolName = 'other'; },
+    failed: rows => { rows[1].message.isError = true; },
+    extra: rows => rows[1].message.content.push({ type: 'text', text: 'more' }),
+    clipped: rows => { rows[1].message.content[0].text = 'truncated'; },
+    changed: rows => { rows.at(-1).message.content[0].text = rows.at(-1).message.content[0].text.replace(/.$/u, '!'); },
+    mixed: rows => rows.push(...nativeEvents(value)),
+  };
+
+  for (const [name, mutate] of Object.entries(mutations)) {
+    const rows = structuredClone(events);
+    mutate(rows);
+    assert.throws(() => verify(rows), /native review|native read/u, name);
+  }
+});
+
+test('native read files: redirected or revoked grant and changed source -> no dispatch', t => {
+  const value = fixture(t);
+  const command = fileURLToPath(new URL('./review-read-files.mjs', import.meta.url));
+  const denied = () => {
+    const result = spawnSync(process.execPath, [command, value.grant], { cwd: value.root, encoding: 'utf8' });
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, '');
+    assert.equal(JSON.parse(result.stderr).fix_back_eligible, false);
+  };
+  fileEvents(value);
+  const page = join(value.root, '.omo/review-read-pages', value.grant, '0.txt');
+  renameSync(page, `${page}.original`);
+  symlinkSync(`${page}.original`, page);
+  denied();
+  unlinkSync(page);
+  renameSync(`${page}.original`, page);
+  const unit = join(value.artifact_root, value.manifest.units.at(-1).reference.path);
+  const original = readFileSync(unit);
+  writeFileSync(unit, 'changed');
+  denied();
+  writeFileSync(unit, original);
+  renameSync(value.grantPath, `${value.grantPath}.original`);
+  denied();
+  symlinkSync(`${value.grantPath}.original`, value.grantPath);
+  denied();
+});
+
+test('#4502 limited reader: historical permissions admit the manifest and first original, not an outside artifact root', t => {
   const value = fixture(t);
   for (const directory of ['.agents', 'tooling']) {
     cpSync(new URL(`../../../../${directory}`, import.meta.url), join(value.root, directory), { recursive: true });
   }
-  const { args } = JSON.parse(readFileSync(new URL('../../../../.omo/mcp.json', import.meta.url))).mcpServers.fluo_review;
+  const servers = JSON.parse(readFileSync(new URL('../../../../.omo/mcp.json', import.meta.url))).mcpServers;
+  assert.equal(Object.hasOwn(servers, 'fluo_review'), false);
+  const args = ['--permission', '--allow-fs-read=.agents', '--allow-fs-read=tooling', '--allow-fs-read=.omo',
+    '.agents/skills/execute-lane/scripts/review-reader-mcp.mjs'];
   const call = index => {
     const response = spawnSync(process.execPath, args, { cwd: value.root, encoding: 'utf8',
       input: `${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call',
