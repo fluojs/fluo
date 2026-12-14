@@ -62,8 +62,13 @@ For a managed binding with no structured profile, wait for the lead-issued
 `bash`: `<transport_prefix>auto '<literal command>'`. Preserve the
 prefix's trailing space, escape embedded single quotes as `'\''`, and put no
 shell syntax outside the literal. The producer derives the token from the
-registered native call; do not generate or copy one. Do not submit a second
-request for the same command while the first is outstanding. The transport is
+registered native call; do not generate or copy one. When the lead supplies
+`identity_command`, use it verbatim as the first native Bash. Check its
+physical cwd, branch and HEAD before edits. Submit **one request at a time**,
+including read-only commands. An automatic tool detach is not command
+completion. Wait for the original exit notification without another Bash or
+a partial Result. Once successful, continue the same live assignment;
+never submit the detached command again. The transport is
 wait-only: `managed exit=... signal=...` reports the actual command outcome.
 If delivery is interrupted, report the original request to the lead instead of
 starting another run. An intentional rerun after a completed failure is a new
