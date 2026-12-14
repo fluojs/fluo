@@ -1968,19 +1968,25 @@ const main = async () => {
 					checkOwner(fresh, issue);
 					return fresh;
 				};
-				const beforeClaim = () => {
-					const cwd = resolve(root, wrapper.input.worktree);
-					if (realpathSync(cwd) !== cwd ||
-						execFileSync("git", ["branch", "--show-current"], { cwd, encoding: "utf8" }).trim() !== entry.branch) {
-						throw recoveryError("managed: receiver checkout changed; re-plan");
+				const withClaim = publish => {
+					const unlock = lockLane(lanePath);
+					try {
+						const cwd = resolve(root, wrapper.input.worktree);
+						if (realpathSync(cwd) !== cwd ||
+							execFileSync("git", ["branch", "--show-current"], { cwd, encoding: "utf8" }).trim() !== entry.branch) {
+							throw recoveryError("managed: receiver checkout changed; re-plan");
+						}
+						currentAssignment();
+						return publish(receiver.observe);
+					} finally {
+						unlock();
 					}
-					currentAssignment();
 				};
 				const run = token => {
 					const obs = observeIssue(root, currentAssignment(), issue);
 					if (obs.unmetDependencies.length) throw recoveryError("managed: prerequisite pending");
 					checkRecoveryBinding(wrapper.input, accepted, obs);
-					return managedStep(root, "managed-run", wrapper, token, recovery, undefined, beforeClaim);
+					return managedStep(root, "managed-run", wrapper, token, recovery, undefined, withClaim);
 				};
 				emit(await serveManaged(receiver, run, emit));
 				return;

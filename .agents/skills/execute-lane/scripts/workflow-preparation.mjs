@@ -885,7 +885,7 @@ function inheritedRecoveryExecution(root, state, input, resume = false) {
   return { execution: { profile: 'managed-linux', marker } };
 }
 
-export function managedStep(root, action, wrapper, value, recovery, transport, beforeClaim) {
+export function managedStep(root, action, wrapper, value, recovery, transport, withClaim) {
   try {
     root = realpathSync(root);
     requireInput(root === wrapper.root, 'managed: wrong state checkout');
@@ -969,7 +969,7 @@ export function managedStep(root, action, wrapper, value, recovery, transport, b
         requireInput(typeof value?.callId === 'string' && value.callId.length > 0, 'managed: expected a native call ID');
         return launchStructured(root, b, value.callId);
       }
-      return launchManaged(root, b, value, beforeClaim);
+      return launchManaged(root, b, value, withClaim);
     }
     const failed = verifyManagedReturn(b, task);
     const processes = reconcileManaged(root, b, true);

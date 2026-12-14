@@ -25,7 +25,7 @@ import { beginIndependentAttempt, inspectIndependentAttemptSource } from './inde
 const script = new URL('./lane-v4-cli.mjs', import.meta.url).pathname;
 
 for (const scenario of ['ordinary', 'environment', 'serve', 'serve-stale', 'serve-restart', 'serve-detach', 'serve-blocked',
-  'serve-race', 'serve-checkout', 'serve-lost',
+  'serve-race', 'serve-checkout', 'serve-lost', 'serve-return-at-claim',
   'archive', 'archive-followup', 'archive-tail', 'unchanged', 'detached-cli', 'terminal', 'format',
   'correction', 'correction-unbound', 'correction-detached', 'correction-detached-unbound',
   'scope', 'scope-unbound', 'scope-detached', 'scope-detached-unbound',
@@ -150,7 +150,8 @@ exec "$@"
         assert.equal(missing.status, 1);
         assert.match(missing.stderr, /native host observation unavailable/);
       }
-      let { service, closed, ready } = await startReceiver(restart ? args.filter(a => a !== '--dev-env') : args);
+      const atClaim = scenario === 'serve-return-at-claim';
+      let { service, closed, ready } = await startReceiver(restart || atClaim ? args.filter(a => a !== '--dev-env') : args);
       assert.equal(ready.status, 'ready');
       assert.equal(ready.task_id, id);
       assert.equal(ready.epoch, 1);
@@ -163,6 +164,35 @@ exec "$@"
       const returned = call => event({ role: 'toolResult', toolName: 'bash', toolCallId: call, isError: false });
       const worker = command => spawnSync('/bin/sh', ['-c', command], { cwd: f.root, env: f.env, encoding: 'utf8', timeout: 10_000 });
       const effect = join(f.worktree, 'counter');
+      if (atClaim) {
+        const git = execFileSync('which', ['git'], { encoding: 'utf8' }).trim();
+        const result = JSON.stringify({ type: 'message', message: { role: 'toolResult', toolName: 'bash',
+          toolCallId: 'during-claim', isError: false } }) + '\n';
+        // A second writer must be excluded at the final checkout check.
+        // Complete the native call at that exact point, not on a timer.
+        writeFileSync(join(f.root, 'bin/git'), `#!${process.execPath}
+import { DatabaseSync } from 'node:sqlite';
+import { appendFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+const args = process.argv.slice(2);
+if (process.cwd() === ${JSON.stringify(f.worktree)} && args.join(' ') === 'branch --show-current') {
+  const db = new DatabaseSync(${JSON.stringify(f.lanePath + '.lock')}, { timeout: 0 });
+  try { db.exec('BEGIN IMMEDIATE'); }
+  catch (error) {
+    if (error.errcode !== 5) throw error;
+    appendFileSync(${JSON.stringify(session)}, ${JSON.stringify(result)});
+  } finally { db.close(); }
+}
+process.exit(spawnSync(${JSON.stringify(git)}, args, { stdio: 'inherit' }).status ?? 1);
+`, { mode: 0o755 });
+        submit('during-claim', 'echo forbidden >> counter');
+        assert.equal((await closed)[0], 1, errors);
+        assert.match(errors, /automatic request already returned/);
+        assert.equal(existsSync(effect), false);
+        const dir = join(f.root, '.omo/managed-execution', marker.split(' ').at(-1));
+        assert.equal(readdirSync(dir).some(name => name.endsWith('.request')), false);
+        return;
+      }
       if (scenario === 'serve-checkout') {
         f.git(f.worktree, 'checkout', '--detach');
         submit('wrong-branch', 'echo forbidden >> counter');

@@ -570,11 +570,11 @@ function claim(dir, fn) {
   try { return fn(); } finally { rmdirSync(lock); }
 }
 
-export function launchManaged(root, b, token, beforeClaim) {
+export function launchManaged(root, b, token, withClaim) {
   check(b.transport === undefined, 'structured transport requires a native call ID');
   check(isManagedToken(token), 'invalid managed token');
   const dir = storage(root, b.input, b.resume);
-  const claimed = claim(dir, () => {
+  const publish = observe => claim(dir, () => {
     const calls = managedRequests(b);
     const call = calls.find(item => item.token === token);
     check(call, 'no native request');
@@ -594,13 +594,17 @@ export function launchManaged(root, b, token, beforeClaim) {
     }
     const request = { ...expectedRequest(b, call), producer_process: processIdentity(process.pid) };
     check(validProcessIdentity(request.producer_process), 'unobservable producer');
-    if (receiver) {
-      check(typeof beforeClaim === 'function', 'missing receiver claim gate');
-      beforeClaim();
+    if (receiver || withClaim) {
+      check(receiver && observe?.(), 'missing receiver or worker already returned');
+      const latest = managedRequests(b).find(item => item.token === token);
+      check(latest && !latest.done && isDeepStrictEqual(latest, call), 'automatic request already returned or changed');
     }
     write(path, request);
     return { request };
   });
+  // Take the writer lock before the launch lock; read native calls only
+  // after all external checks. Never hold either lock through supervision.
+  const claimed = withClaim ? withClaim(publish) : publish();
   if (claimed.existing) return claimed.existing.pending ?? claimed.existing.receipt;
   return closeManaged(dir, claimed.request, b.isolation);
 }
