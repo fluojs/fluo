@@ -43,6 +43,11 @@ function summary(value, id) {
 		dirty: Boolean(value.staged || value.unstaged || value.untracked.length) };
 }
 
+export function scopedCheckpointFiles(files, contract) {
+	const matches = (path, scope) => scope.some(item => path === item || (item.endsWith("/") && path.startsWith(item)));
+	return files.length > 0 && files.every(path => matches(path, contract.scope) && !matches(path, contract.non_scope));
+}
+
 export function matchesCheckpoint(root, lane, entry) {
 	const id = entry.checkpoint?.id;
 	if (!/^[0-9a-f]{64}$/u.test(id)) return false;
@@ -78,9 +83,7 @@ export function verifyAdoption(root, input, contract, id) {
 	const current = checkpoint(root, { lane_id: input.lane_id }, {
 		issue: input.issue_number, branch: input.branch, facts: { preflight: { value: contract } },
 	});
-	const matches = (path, scope) => scope.some(item => path === item || (item.endsWith("/") && path.startsWith(item)));
-	if (id !== current.id || !current.files.length ||
-		current.files.some(path => !matches(path, contract.scope) || matches(path, contract.non_scope))) {
+	if (id !== current.id || !scopedCheckpointFiles(current.files, contract)) {
 		throw new TypeError("adoption: changed, empty or out-of-scope checkpoint");
 	}
 	const cwd = resolve(root, input.worktree);

@@ -24,7 +24,7 @@ import { beginIndependentAttempt, inspectIndependentAttemptSource } from './inde
 
 const script = new URL('./lane-v4-cli.mjs', import.meta.url).pathname;
 
-for (const scenario of ['ordinary', 'environment', 'archive', 'archive-followup', 'unchanged', 'detached-cli', 'terminal', 'format',
+for (const scenario of ['ordinary', 'environment', 'archive', 'archive-followup', 'archive-tail', 'unchanged', 'detached-cli', 'terminal', 'format',
   'correction', 'correction-unbound', 'correction-detached', 'correction-detached-unbound',
   'scope', 'scope-unbound', 'scope-detached', 'scope-detached-unbound',
   'failed-error', 'failed-interrupted', 'failed-cancelled']) test(scenario === 'ordinary'
@@ -195,6 +195,58 @@ exec "$@"
     assert.equal(wait.status, 0, wait.stderr);
     assert.equal(wait.stdout.trim(), join(f.root, input.worktree));
     event({ role: 'toolResult', toolCallId: 'one', toolName: 'bash', isError: false });
+    if (scenario === 'archive-tail') {
+      const candidate = join(f.root, input.worktree, 'docs/guide.md');
+      writeFileSync(candidate, 'preserve original edit');
+      event({ role: 'assistant', content: [{ type: 'toolCall', id: 'late', name: 'bash',
+        arguments: { command: `${binding.transport_prefix}auto 'git diff --check'`, run_in_background: false } }] });
+      event({ role: 'toolResult', toolCallId: 'late', toolName: 'bash', isError: false });
+      event({ role: 'assistant', content: [{ type: 'text', text: 'No result' }] });
+      writeFileSync(taskFile, JSON.stringify({ ...task, child_session_id: child, status: 'completed',
+        terminal_at: new Date().toISOString(), final_response: 'No result' }));
+      assert.match(cli('managed-seal').stderr, /coverage mismatch/);
+      assert.match(recovery('return').stderr, /coverage mismatch/);
+      f.cli('checkpoint', f.common);
+      const initial = readFileSync(f.lanePath);
+      const inspect = () => cli('attempt-source', '--repository', repository);
+      const originalSource = output(inspect());
+      assert.equal(originalSource.recovery.unserved.length, 1);
+      assert.deepEqual(readFileSync(f.lanePath), initial);
+      const excluded = join(dirname(candidate), 'private/x.md');
+      mkdirSync(dirname(excluded), { recursive: true });
+      writeFileSync(excluded, 'excluded even under docs/');
+      f.cli('checkpoint', f.common);
+      assert.match(inspect().stderr, /out-of-scope edits/);
+      rmSync(excluded);
+      f.cli('checkpoint', f.common);
+      const before = readFileSync(f.lanePath);
+      const source = output(inspect());
+      assert.notEqual(source.entry_sha256, originalSource.entry_sha256);
+      assert.deepEqual(source, { ...originalSource, entry_sha256: source.entry_sha256 });
+      const dir = join(f.root, '.omo/managed-execution', marker.split(' ').at(-1));
+      const done = join(dir, `${token}.done`);
+      const saved = readFileSync(done);
+      writeFileSync(done, '{}');
+      assert.notEqual(inspect().status, 0);
+      writeFileSync(done, saved);
+      const stray = join(dir, `${source.recovery.unserved[0]}.events`);
+      writeFileSync(stray, '{}');
+      assert.notEqual(inspect().status, 0);
+      rmSync(stray);
+      assert.deepEqual(output(inspect()), source);
+      const evidence = join(f.root, '.omo/attempt-evidence.json');
+      const checked_at = new Date().toISOString();
+      writeFileSync(evidence, JSON.stringify({ settlement: { source, state: 'settled', evidence_ref: 'settled', checked_at,
+        reviewed_session_sha256: source.recovery.session_sha256, command_review_ref: 'review', unmanaged_effects: 'none' },
+      approval: { source, purpose: 'independent-attempt', approved: true, external_delegation: false,
+        resource_conflict: false, approval_ref: 'approved', resource_evidence: 'free', checked_at } }));
+      assert.match(cli('independent-attempt', '--repository', repository, '--attempt-input', evidence).stderr,
+        /unserved waits require settlement/);
+      assert.equal(existsSync(join(dir, 'seal')), false);
+      assert.deepEqual(readFileSync(f.lanePath), before);
+      assert.equal(readFileSync(candidate, 'utf8'), 'preserve original edit');
+      return;
+    }
     const head = f.git(f.worktree, 'rev-parse', 'HEAD');
     const result = { version: 1, result: 'completed', mode: input.mode, lane_id: input.lane_id, issue_number: 42,
       branch: input.branch, worktree: input.worktree, pr: null, preflight_sha256: contract.sha256,
