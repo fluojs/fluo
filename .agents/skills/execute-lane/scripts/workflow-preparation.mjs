@@ -746,6 +746,9 @@ function observeRecoveryTask(root, id, marker, previous, worker = false, live = 
     && (!previous || isDeepStrictEqual(identity, previous)), 'recovery: changed native dispatch');
   if (worker) requireInput(task.notification?.run_epoch === identity.epoch,
     'recovery: worker execution epoch changed');
+  // A receiver may see either side of task completion. Classify the same
+  // authenticated snapshot, not a status read before opening the task.
+  if (live === 'receiver') live = task.status === 'running';
   if (!previous || live) requireInput(['running', 'pending'].includes(task.status) &&
     (!live || task.notification?.run_epoch === identity.epoch),
     'recovery: dispatch was not prospectively observed');
@@ -954,16 +957,13 @@ export function managedStep(root, action, wrapper, value, recovery, transport, w
     if (recovery) requireInput(isDeepStrictEqual(b.native, store.json(recovery.followupDispatch ?? recovery.dispatch).identity),
       'managed: stale recovery execution');
     if (action === 'managed-serve') {
-      const { lead, agentDir } = recoveryHost(root);
+      const { lead } = recoveryHost(root);
       requireInput(!b.transport && !b.isolation && lead.id === b.native.parent &&
         b.id === value.execution_id && b.native.id === value.task_id && recovery &&
         ['bound', 'followup-bound'].includes(recovery.stage), 'managed: receiver requires the same live lead and auto execution');
-      const taskFile = resolve(recoveryNativeStore(agentDir, root), 'tasks', `${b.native.id}.json`);
       const observe = () => {
-        const status = JSON.parse(readFileSync(taskFile, 'utf8')).status;
-        const live = status === 'running';
-        const { task } = observeRecoveryTask(root, b.native.id, managedMarker(input), b.native, false, live);
-        requireInput(task.status === status && process.env.PI_SESSION_ID === b.native.parent, 'managed: receiver task or lead changed');
+        const { task } = observeRecoveryTask(root, b.native.id, managedMarker(input), b.native, false, 'receiver');
+        requireInput(process.env.PI_SESSION_ID === b.native.parent, 'managed: receiver lead changed');
         return task.status === 'running';
       };
       requireInput(observe(), 'managed: receiver cannot start after native return');
