@@ -226,6 +226,106 @@ function resolveSwaggerUiDocumentUrl(html: string, pathname: string): string {
 }
 
 describe('OpenApiModule', () => {
+  it.each(['forRoot', 'forRootAsync'] as const)('%s serves nested target forms and resolves forward factories only at bootstrap', async (registration) => {
+    let factoryCalls = 0;
+    class ChildDto {
+      @FromBody('external_name')
+      @IsString()
+      @MinLength(2)
+      name = '';
+
+      constructor() {
+        throw new Error('Schema generation must not construct DTOs.');
+      }
+    }
+    function childFactory() {
+      if (new.target) {
+        throw new TypeError('Factories must be called without new.');
+      }
+      factoryCalls += 1;
+      return ChildDto;
+    }
+    function forwardFactory() {
+      if (new.target) {
+        throw new TypeError('Factories must be called without new.');
+      }
+      factoryCalls += 1;
+      return ForwardChildDto;
+    }
+    class ParentDto {
+      @FromBody()
+      @ValidateNested(ChildDto)
+      direct?: ChildDto;
+
+      @FromBody()
+      @ValidateNested(childFactory)
+      lazy?: ChildDto;
+
+      @FromBody()
+      @ValidateNested(() => ChildDto)
+      arrow?: ChildDto;
+
+      @FromBody()
+      @ValidateNested(forwardFactory)
+      forward?: ChildDto;
+    }
+    expect(factoryCalls).toBe(0);
+    @Controller('/nested-targets')
+    class NestedController {
+      @Post('/')
+      @RequestDto(ParentDto)
+      @ApiResponse({ status: 200, type: ParentDto })
+      create() {}
+    }
+    const options = {
+      defaultErrorResponsesPolicy: 'omit' as const,
+      extraModels: [ParentDto],
+      sources: [{ controllerToken: NestedController }],
+      title: 'Nested targets',
+      version: '1',
+    };
+    const openApiModule = registration === 'forRoot'
+      ? OpenApiModule.forRoot(options)
+      : OpenApiModule.forRootAsync({ useFactory: async () => options });
+    expect(factoryCalls).toBe(0);
+    class ForwardChildDto extends ChildDto {}
+    class AppModule {}
+    defineModule(AppModule, { controllers: [NestedController], imports: [openApiModule] });
+    const app = registerAppForCleanup(await FluoFactory.create(AppModule));
+    const response = createResponse();
+
+    await app.dispatch(createRequest('GET', '/openapi.json'), response);
+
+    expect(response.statusCode).toBe(200);
+    const document = response.body as OpenApiDocument;
+    const schemas = document.components?.schemas;
+    expect(document.paths['/nested-targets']?.post?.requestBody?.content['application/json'].schema)
+      .toEqual({ $ref: '#/components/schemas/ParentDtoRequestBody' });
+    expect(document.paths['/nested-targets']?.post?.responses['200'].content?.['application/json'].schema)
+      .toEqual({ $ref: '#/components/schemas/ParentDto' });
+    for (const [parent, suffix, name] of [['ParentDtoRequestBody', 'Request', 'external_name'], ['ParentDto', '', 'name']]) {
+      expect(schemas?.[parent]?.required).toEqual(['direct', 'lazy', 'arrow', 'forward']);
+      expect(schemas?.[parent]?.properties).toEqual({
+        direct: { $ref: `#/components/schemas/ChildDto${suffix}` },
+        lazy: { $ref: `#/components/schemas/ChildDto${suffix}` },
+        arrow: { $ref: `#/components/schemas/ChildDto${suffix}` },
+        forward: { $ref: `#/components/schemas/ForwardChildDto${suffix}` },
+      });
+      for (const child of ['ChildDto', 'ForwardChildDto']) {
+        expect(schemas?.[`${child}${suffix}`]).toEqual({
+          additionalProperties: false,
+          properties: { [name]: { minLength: 2, type: 'string' } },
+          required: [name],
+          type: 'object',
+        });
+      }
+    }
+    expect(Object.keys(schemas ?? {}).sort()).toEqual([
+      'ChildDto', 'ChildDtoRequest', 'ForwardChildDto', 'ForwardChildDtoRequest', 'ParentDto', 'ParentDtoRequestBody',
+    ]);
+    expect(factoryCalls).toBeGreaterThan(0);
+  });
+
   for (const registration of ['forRoot', 'forRootAsync'] as const) {
     for (const globalPrefix of [undefined, '/', '/api', '/api/v1', '//api//v1///']) {
       it.each([

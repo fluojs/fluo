@@ -35,6 +35,16 @@ For breaking API replacements, see the paired [OpenAPI 3 Migration Guide](./open
 | Schema bounds and nulls | `OpenApiSchemaObject` accepts finite numeric exclusive bounds and explicit null unions/`anyOf` only. Legacy `nullable` and boolean exclusive forms fail deterministically after `documentTransform`. | `packages/openapi/src/schema-bounds.ts`, `packages/openapi/src/openapi-document-builder.test.ts` |
 | Security metadata | `@ApiBearerAuth()` and `@ApiSecurity(name, scopes?)` contribute operation-level security requirements. `securitySchemes` options populate `components.securitySchemes`. | `packages/openapi/src/decorators.ts`, `packages/openapi/src/openapi-module.ts`, `packages/openapi/src/schema-builder.ts` |
 
+`ValidateNested` resolves a direct DTO class, an ordinary function factory
+returning that class, and an arrow factory to the same target. Factory resolution
+is deferred from decorator and module registration until document build or
+module bootstrap, allowing forward references. Schema generation calls factories
+without `new` and does not execute DTO constructors or initializers. Factory
+invocation is not guaranteed to occur only once. All three forms pointing to
+one constructor deduplicate to a single component reference. Executable evidence
+is in `packages/openapi/src/nested-dto-resolution.test.ts` and
+`packages/openapi/src/openapi-module.test.ts`.
+
 In structured bodies and model components, distinct `ValidateNested` targets on
 one property compose their declared child
 fields as a union with every target's constraints and required entries preserved.

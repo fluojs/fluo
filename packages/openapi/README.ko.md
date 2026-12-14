@@ -119,6 +119,13 @@ Builder는 handler 반환값이나 TypeScript 반환 타입을 검사해 respons
 ### 통합 DTO 스키마
 `@fluojs/validation`과 함께 DTO binding 및 validation metadata에서 request schema를 파생합니다. Response DTO는 `@ApiResponse({ status, type: ResponseDto })` 또는 `extraModels`처럼 명시적으로 참조할 때만 OpenAPI component가 됩니다.
 
+`@ValidateNested(ChildDto)`, `@ValidateNested(function () { return ChildDto; })`,
+`@ValidateNested(() => ChildDto)`는 같은 nested schema target으로 해석됩니다.
+Factory는 decorator나 module 등록 시 평가하지 않고 문서 build 또는 module
+bootstrap까지 해석을 미루므로 forward reference를 사용할 수 있습니다.
+Schema 생성은 factory를 `new` 없이 호출하며 DTO constructor나 initializer를
+실행하지 않습니다. Factory 호출 횟수를 한 번으로 보장하지는 않습니다.
+
 DTO에서 추론한 request body는 `@FromBody('post_title')` 필드를 body source key
 `post_title`로 문서화합니다. 명시적 key가 있는 symbol 기반 DTO 필드에도
 동일하게 적용되며, override가 없는 필드는 일반 property name을 사용합니다.

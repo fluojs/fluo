@@ -371,7 +371,7 @@ function createSchemaRef(name: string): OpenApiSchemaObject {
 }
 
 function resolveNestedDto(dto: Constructor | (() => Constructor)): Constructor {
-  if (typeof dto === 'function' && 'prototype' in dto && dto.prototype) {
+  if (typeof dto === 'function' && /^class(?:\s|\/[/*]|\{)/.test(Function.prototype.toString.call(dto))) {
     return dto as Constructor;
   }
 
