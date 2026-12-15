@@ -181,7 +181,12 @@ exec "$@"
         const terminal_at = new Date().toISOString();
         const finished = { ...task, child_session_id: child, status: 'completed', terminal_at, final_response: 'Waiting',
           updated_at: terminal_at, residency_state: 'resident', host_pid: 42, host_claim: { pid: 42 } };
-        writeFileSync(taskFile, JSON.stringify(finished));
+        // Publish the terminal snapshot atomically while the receiver is watching.
+        const publishTerminal = (file, snapshot) => {
+          writeFileSync(`${file}.tmp`, JSON.stringify(snapshot));
+          renameSync(`${file}.tmp`, file);
+        };
+        publishTerminal(taskFile, finished);
         if (beforeBind) {
           const lane = JSON.parse(readFileSync(f.lanePath));
           lane.retry_policy = importedAdaptive;
@@ -207,6 +212,14 @@ exec "$@"
           '--checkpoint', entry.checkpoint.id, '--dev-env', ...(beforeBind ? ['--assignment-file', assignment] : [])],
         { cwd: f.root, env: f.env, encoding: 'utf8', timeout: 15_000 });
         const old = readFileSync(session);
+        const history = old.toString().trimEnd().split('\n');
+        history.splice(-1, 0, JSON.stringify({ type: 'message', message: { role: 'assistant', content: [
+          { type: 'text', text: '{"result":"com' }, { type: 'thinking', thinking: '' },
+          { type: 'text', text: 'pleted"}' },
+        ] } }));
+        writeFileSync(session, `${history.join('\n')}\n`);
+        assert.match(restart().stderr, /unexpected prior Result/);
+        writeFileSync(session, old);
         if (beforeBind) {
           const legacy = f.cli('recovery', [...f.common, '--action', 'restart-unbound', '--assignment-file', assignment], false);
           assert.match(legacy.stderr, /requires restart-unstarted/);
@@ -295,8 +308,8 @@ exec "$@"
           previous_head_sha: start, head_sha: head, commit_sha: head, changed_files: ['docs/guide.md'],
           verification: [{ command, status: 'passed' }], fix_back_result: 'not-applicable', addressed_blockers: [], remaining_blockers: [] };
         post({ role: 'assistant', content: [{ type: 'text', text: JSON.stringify(result) }] });
-        writeFileSync(file, JSON.stringify({ ...workerTask, status: 'completed', terminal_at: new Date().toISOString(),
-          final_response: JSON.stringify(result) }));
+        publishTerminal(file, { ...workerTask, status: 'completed', terminal_at: new Date().toISOString(),
+          final_response: JSON.stringify(result) });
         assert.equal((await replacement.closed)[0], 0, errors);
         assert.match(cli('managed-run', '--token', 'a'.repeat(32)).stderr, /receiver only/);
         assert.equal(output(cli('managed-seal')).execution_id, replacement.ready.execution_id);

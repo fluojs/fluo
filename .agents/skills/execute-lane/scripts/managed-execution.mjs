@@ -145,13 +145,16 @@ export function completedNativeResults(raw) {
   return candidates;
 }
 
-export function verifyManagedReturn(b, task) {
-  const events = eventsAt(b.native);
-  const last = events.findLast(({ message }) => message?.role === 'assistant')?.message;
-  const texts = last?.content.filter(item => item.type === 'text').map(item => item.text) ?? [];
+function assistantText(message) {
+  const texts = message?.content.filter(item => item.type === 'text').map(item => item.text) ?? [];
   // OmO may split one terminal response around thinking blocks and append
   // an empty block. Never search earlier turns or accept only a suffix.
-  const lastText = texts.length && texts.every(text => typeof text === 'string') ? texts.join('') : undefined;
+  return texts.length && texts.every(text => typeof text === 'string') ? texts.join('') : undefined;
+}
+
+export function verifyManagedReturn(b, task) {
+  const events = eventsAt(b.native);
+  const lastText = assistantText(events.findLast(({ message }) => message?.role === 'assistant')?.message);
   const failed = ['error', 'interrupted', 'cancelled'].includes(task.status);
   check((task.status === 'completed' || failed) &&
     ((failed && task.final_response == null) || (typeof lastText === 'string' && lastText === task.final_response)),
@@ -417,6 +420,7 @@ function unstartedReads(native, task, sessionHash) {
   const pending = new Set();
   for (const { message } of events) {
     if (message?.role === 'assistant') {
+      check(!completedNativeResults(assistantText(message)).length, 'unexpected prior Result');
       for (const item of message.content) {
         if (item.type === 'thinking') continue;
         if (item.type === 'text') {
