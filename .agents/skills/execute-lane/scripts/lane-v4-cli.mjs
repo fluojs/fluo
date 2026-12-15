@@ -864,6 +864,63 @@ export const authenticateReviewRetention = (root, retention, policy, worktree, b
 	return observed !== undefined && isDeepStrictEqual(observed, retention);
 };
 
+// A label event can cancel an earlier run on the same SHA. The rollup
+// keeps its failed jobs. Never discard a failure by name or timestamp alone.
+function currentChecks(root, repository, hostname, branch, rollup, runs, latest) {
+	if (!rollup.some(c => ["FAILURE", "CANCELLED"].includes(c.conclusion))) return rollup;
+	if (typeof latest.html_url !== "string") return rollup;
+	const origin = /^https:\/\/github\.com\/([a-z0-9_.-]+\/[a-z0-9_.-]+)\/actions\/runs\/[1-9]\d*$/iu.exec(latest.html_url)?.[1];
+	if (!origin || (repository ? hostname !== "github.com" || repository.toLowerCase() !== origin.toLowerCase()
+		: !matchesRootRepository(root, origin))) return rollup;
+	const matches = r => r.path === ".github/workflows/ci.yml" && r.status === "completed" &&
+		r.event === "pull_request" && r.head_sha === latest.head_sha && r.head_branch === branch &&
+		Number.isSafeInteger(r.workflow_id) && r.workflow_id > 0 &&
+		typeof r.name === "string" && r.name && r.name === latest.name &&
+		r.html_url === `https://github.com/${origin}/actions/runs/${r.id}`;
+	if (!matches(latest)) return rollup;
+	const predecessors = runs.filter(r => r.id < latest.id && matches(r) && r.conclusion === "cancelled" &&
+		r.workflow_id === latest.workflow_id);
+	if (!predecessors.length) return rollup;
+	const cache = new Map();
+	function jobs(r) {
+		if (cache.has(r.id)) return cache.get(r.id);
+		cache.set(r.id, []);
+		const raw = run(root, "gh", githubApiArgs(repository, ["--paginate", "--slurp"],
+			`actions/runs/${r.id}/attempts/${r.run_attempt}/jobs?per_page=100`, hostname));
+		if (!raw) return [];
+		let pages;
+		try { pages = JSON.parse(raw); } catch (error) {
+			if (error instanceof SyntaxError) return [];
+			throw error;
+		}
+		if (!Array.isArray(pages) || !pages.length || !pages.every(page =>
+			Array.isArray(page?.jobs) && page.total_count === pages[0].total_count)) return [];
+		const rows = pages.flatMap(page => page.jobs);
+		if (rows.length !== pages[0].total_count || !rows.every(j => j && j.run_id === r.id &&
+			j.head_sha === r.head_sha && j.run_attempt === r.run_attempt && Number.isSafeInteger(j.id) && j.id > 0) ||
+			new Set(rows.map(j => j.id)).size !== rows.length) return [];
+		cache.set(r.id, rows);
+		return rows;
+	}
+	function authenticated(r, check) {
+		if (check.__typename !== "CheckRun" || check.workflowName !== r.name || check.status !== "COMPLETED" ||
+			typeof check.name !== "string" || !check.name || typeof check.detailsUrl !== "string" ||
+			!check.detailsUrl.startsWith(`${r.html_url}/job/`) ||
+			rollup.filter(row => row.detailsUrl === check.detailsUrl).length !== 1) return false;
+		const named = jobs(r).filter(job => job.name === check.name);
+		return named.length === 1 && named[0].status === "completed" &&
+			named[0].html_url === `${r.html_url}/job/${named[0].id}` && named[0].html_url === check.detailsUrl &&
+			named[0].conclusion === check.conclusion.toLowerCase();
+	}
+	return rollup.filter(check => {
+		if (!["FAILURE", "CANCELLED"].includes(check.conclusion) ||
+			!predecessors.some(r => authenticated(r, check))) return true;
+		const replacements = rollup.filter(next => next.name === check.name && next.conclusion === "SUCCESS" &&
+			authenticated(latest, next));
+		return replacements.length !== 1;
+	});
+}
+
 export const observeIssue = (root, lane, issue, {
 	candidateBase = null, repositories = observeLaneRepositories(root, lane.issues),
 } = {}) => {
@@ -1005,31 +1062,13 @@ export const observeIssue = (root, lane, issue, {
 				&& typeof check === "object" && !Array.isArray(check)))));
 	if (parsed !== null) {
 		const rollup = parsed.statusCheckRollup ?? [];
-		const states = rollup.map((c) => c.conclusion ?? c.state ?? "PENDING");
-		let ciStatus = null;
-		if (states.length > 0) {
-			if (
-				states.some((s) =>
-					[
-						"FAILURE",
-						"ERROR",
-						"CANCELLED",
-						"TIMED_OUT",
-						"ACTION_REQUIRED",
-					].includes(s)
-				)
-			) {
-				ciStatus = "failing";
-			} else if (
-				states.every((s) =>
-					["SUCCESS", "NEUTRAL", "SKIPPED"].includes(s)
-				)
-			) {
-				ciStatus = "passing";
-			} else {
-				ciStatus = "pending";
-			}
-		}
+		const statusOf = checks => {
+			const states = checks.map(c => c.conclusion ?? c.state ?? "PENDING");
+			if (!states.length) return null;
+			if (states.some(s => ["FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED"].includes(s))) return "failing";
+			return states.every(s => ["SUCCESS", "NEUTRAL", "SKIPPED"].includes(s)) ? "passing" : "pending";
+		};
+		const ciStatus = statusOf(rollup);
 		pr = {
 			number: parsed.number,
 			state: parsed.state,
@@ -1073,7 +1112,10 @@ export const observeIssue = (root, lane, issue, {
 					}
 				}
 			}
-			if (canonical?.status === "completed"
+			if (ciStatus === "failing" && canonical?.status === "completed" && canonical.conclusion === "success") {
+				pr.ciStatus = statusOf(currentChecks(root, queryRepository, hostname, branch, rollup,
+					pages.flatMap(page => page.workflow_runs), canonical));
+			} else if (canonical?.status === "completed"
 				&& ["failure", "timed_out", "cancelled", "action_required", "stale", "startup_failure"].includes(canonical.conclusion)) {
 				pr.ciStatus = "failing";
 			} else if (ciStatus === "passing"

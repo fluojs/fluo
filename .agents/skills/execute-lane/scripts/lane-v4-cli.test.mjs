@@ -2291,7 +2291,8 @@ if (args[0] === 'repo' && args[1] === 'view' && args.some(arg => arg.startsWith(
 } else if (args[0] === 'api' && endpoint?.endsWith('/attempts/1') && state.priorAttempt) {
   process.stdout.write(JSON.stringify(state.priorAttempt));
 } else if (args[0] === 'api' && endpoint?.includes('/jobs?') && state.jobs) {
-  const jobs = state.jobs.filter(job => endpoint.includes('/attempts/' + job.run_attempt + '/jobs?'));
+  const jobs = state.jobs.filter(job => endpoint.includes('/attempts/' + job.run_attempt + '/jobs?') &&
+    (!state.verifyJobSource || endpoint.includes('/runs/' + job.run_id + '/')));
   process.stdout.write(JSON.stringify([{ total_count: jobs.length, jobs }]));
 } else { process.stderr.write('unexpected gh invocation'); process.exit(2); }
 `);
@@ -4565,6 +4566,70 @@ test('CLI canonical CI: latest exact-head run and attempt -> preserve failure an
   f.state.pr.statusCheckRollup = [{ conclusion: 'FAILURE' }];
   f.update();
   assert.equal(f.plan().decision.reason, 'ci-failing');
+});
+
+test('CLI canonical CI: cancelled predecessor is superseded only by authenticated matching successful jobs', t => {
+  const f = fixture(t);
+  f.git(f.root, 'remote', 'add', 'origin', 'https://github.com/fluojs/fluo.git');
+  f.set('preflight', f.preflight());
+  f.implement();
+  const review = f.review();
+  f.set('review', review, review.head_sha);
+  f.cli('approve-merge', f.common);
+  const url = 'https://github.com/fluojs/fluo/actions/runs/';
+  const runs = [101, 102].map(id => ({ ...f.state.run, id, run_attempt: 1, event: 'pull_request', workflow_id: 99, name: 'CI',
+    html_url: url + id, head_branch: 'issue-42', head_sha: review.head_sha,
+    conclusion: id === 101 ? 'cancelled' : 'success', status: 'completed' }));
+  const jobs = runs.flatMap(run => ['Resolve verification plan', 'Verify'].map((name, index) => ({
+    name, id: run.id * 10 + index, run_id: run.id, run_attempt: 1, head_sha: run.head_sha, status: 'completed',
+    html_url: `${run.html_url}/job/${run.id * 10 + index}`,
+    conclusion: run.id === 102 ? 'success' : index ? 'failure' : 'cancelled',
+  })));
+  const checks = jobs.map(job => ({ __typename: 'CheckRun', workflowName: 'CI', name: job.name, status: 'COMPLETED',
+    conclusion: job.conclusion.toUpperCase(), detailsUrl: job.html_url }));
+  f.state.pr = { number: 42, state: 'OPEN', headRefOid: review.head_sha, mergeable: 'MERGEABLE', statusCheckRollup: checks };
+  f.state.actionsPages = [{ total_count: 2, workflow_runs: runs }];
+  f.state.jobs = jobs;
+  f.state.verifyJobSource = true;
+  const plan = () => { f.update(); return f.plan(); };
+  assert.equal(plan().decision.action, 'merge');
+  for (const change of [
+    () => { checks.push({ ...checks[1], workflowName: 'Independent gate' }); },
+    () => { checks.push({ ...checks[0] }); },
+    () => { checks[0].workflowName = 'Other'; },
+    () => {
+      for (const row of [...runs, ...jobs]) row.html_url = row.html_url.replace('fluojs/fluo', 'other/repo');
+      for (const row of checks) row.detailsUrl = row.detailsUrl.replace('fluojs/fluo', 'other/repo');
+    },
+    () => {
+      for (const row of [...runs, ...jobs]) row.html_url = row.html_url.replace('https://github.com', '');
+      for (const row of checks) row.detailsUrl = row.detailsUrl.replace('https://github.com', '');
+    },
+    () => { runs[0].path = '.github/workflows/other.yml'; },
+    () => { runs[0].workflow_id = 98; },
+    () => { delete runs[0].workflow_id; },
+    () => { runs[0].head_branch = 'other'; },
+    () => { runs[0].event = 'push'; },
+    () => { runs[0].head_sha = 'd'.repeat(40); },
+    () => { runs[0].conclusion = 'failure'; },
+    () => { runs[1].status = 'in_progress'; },
+    () => { jobs[0].run_attempt = 2; },
+    () => { jobs[3].conclusion = 'failure'; },
+    () => { checks[0].detailsUrl = 'https://example.org/other'; },
+    () => { checks[0].name = 'another workflow'; },
+    () => { checks[1].__typename = 'StatusContext'; },
+    () => { checks[2].status = 'QUEUED'; },
+    () => { checks.push({ ...checks[2] }); },
+    () => { checks.push({ state: 'FAILURE' }); },
+    () => { checks.pop(); },
+  ]) {
+    const saved = structuredClone({ runs, checks, jobs });
+    change();
+    assert.equal(plan().obs.pr.ciStatus, 'failing', String(change));
+    for (const [list, copy] of [[runs, saved.runs], [checks, saved.checks], [jobs, saved.jobs]]) list.splice(0, list.length, ...copy);
+  }
+  checks.push({ state: 'PENDING' });
+  assert.equal(plan().decision.action, 'wait-ci');
 });
 
 test('CLI canonical CI: unavailable or incomplete run evidence -> wait without losing PR or rollup failure', (t) => {
