@@ -1332,6 +1332,24 @@ function recoveryReceipt(store, ref, contract, candidate, requirement) {
   return receipt;
 }
 
+function verifyFailedCandidate(root, prior, contract, input) {
+  const store = recoveryStore(root, prior.id);
+  const original = store.json(prior.original);
+  const incomplete = store.json(prior.incomplete);
+  const requirement = contract.validation_requirements?.find(item =>
+    item.kind === 'local' && item.validation === prior.failedValidation);
+  requireInput(prior.stage === 'failure' && input.mode === 'implement' && !prior.followup &&
+    !prior.correction && !prior.adoption && !prior.scopeRecovery && !prior.unstartedRestart &&
+    isDeepStrictEqual(original, { input, contract }) && prior.candidate &&
+    prior.candidate.head_sha === incomplete.current_head_sha && requirement &&
+    isDeepStrictEqual(incomplete.reasons, ['missing-result']) && store.json(prior.returned).result === null,
+  'adoption: expected the original settled candidate without a Result');
+  const candidate = recoveryCandidate(root, original, contract, prior.candidate);
+  const receipt = recoveryReceipt(store, prior.failure, contract, candidate, requirement);
+  requireInput(receipt.status === 'failed' && receipt.exit_code !== 0, 'adoption: expected a failed local check');
+  return store.json(prior.dispatch).identity;
+}
+
 /** Called only by the lead CLI under the lane lock; the observer argument is
  * an in-process test seam, never a CLI option or imported production receipt. */
 function unstartedProof(root, prior, original) {
@@ -1390,8 +1408,9 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
         }
         argument = argument.wrapper;
         if (state && state.stage !== 'recorded') {
-          requireInput(['incomplete', 'return-pending', 'followup-incomplete', 'followup-return-pending'].includes(state.stage),
+          requireInput(['incomplete', 'return-pending', 'followup-incomplete', 'followup-return-pending', 'failure'].includes(state.stage),
             'adoption: capture the terminal return first');
+          if (state.stage === 'failure') verifyFailedCandidate(root, state, accepted, argument.input);
           const prior = recoveryStore(root, state.id);
           const previous = prior.json(state.followupDispatch ?? state.dispatch);
           const ref = state.followupDispatch ? state.followup : state.original;
@@ -1738,6 +1757,12 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
       if (scopeProof) requireInput(isDeepStrictEqual(stagedRecoverySnapshot(resolve(root, original.input.worktree)), scopeProof.staged),
         'recovery: staged implementation changed before binding');
       const observed = observeTask(root, argument, marker, null);
+      if (state.adoption && state.history?.at(-1)?.stage === 'failure') {
+        const prior = verifyFailedCandidate(root, state.history.at(-1), accepted, original.input);
+        requireInput(observed.identity.id !== prior.id && observed.identity.child !== prior.child &&
+          observed.identity.parent === prior.parent && observed.task.status === 'running',
+        'adoption: expected a fresh live worker for the failed candidate');
+      }
       if (state.unstartedRestart) {
         checkUnstartedPredecessor(root, state, observed.identity);
         prepareImplement({ version: 1, stage: 'implement', root, contract: accepted,

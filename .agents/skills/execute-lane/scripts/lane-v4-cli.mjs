@@ -2009,6 +2009,11 @@ const main = async () => {
 			throw recoveryError("recovery: paused, reassessment or prerequisite pending");
 		}
 		if (adopting) {
+			if (recovery?.stage === "failure" && (entry.blocker || entry.checkpoint?.dirty ||
+				entry.retry_recovery?.active || entry.retry_recovery?.used_ms >= 1_200_000 ||
+				!matchesCheckpoint(root, lane, entry))) {
+				throw recoveryError("adoption: failed candidate requires a matching clean checkpoint and available budget");
+			}
 			if (privateLane || selected || !accepted || entry.checkpoint_error || !entry.checkpoint || entry.checkpoint.id !== arg(args, "--checkpoint")
 				|| !arg(args, "--settlement-evidence").trim() || entry.blocker &&
 				(!["child-contract-error", "input-preparation"].includes(entry.blocker.type)

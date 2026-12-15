@@ -3267,6 +3267,69 @@ for (const committed of [false, true]) test(`checkpoint adoption: ${committed ? 
   }
 });
 
+test('checkpoint adoption: unchanged failed validation requires a new worker and fresh checks', t => {
+  const value = completion(t);
+  const { root, worktree, toolDir } = value;
+  const { result: unused, ...wrapper } = { ...value.wrapper, stage: 'implement' };
+  const contract = createPreflight({ ...wrapper.contract, base_sha: wrapper.input.starting_head_sha });
+  wrapper.contract = contract;
+  wrapper.input.preflight_sha256 = contract.sha256;
+  writeFileSync(wrapper.accepted_contract_path, JSON.stringify(contract));
+  const oldPath = process.env.PATH;
+  process.env.PATH = `${toolDir}:${oldPath}`;
+  t.after(() => { process.env.PATH = oldPath; });
+  const entry = { issue: 42, branch: 'issue-42', facts: { preflight: { value: contract } } };
+  const snapshot = () => checkpoint(root, { lane_id: 'fixture' }, entry).id;
+  let state;
+  let result;
+  const observe = (_root, id, _marker, previous) => ({
+    identity: previous ?? { id, parent: 'lead', child: `${id}-session`, epoch: 0 },
+    task: { status: previous ? 'completed' : 'running', final_response: previous ? JSON.stringify(result) : null },
+  });
+  const step = (action, arg) => {
+    const outcome = preparation.recoveryStep(root, contract, state, action, arg, observe);
+    state = outcome.state;
+    return outcome.output;
+  };
+  step('open', wrapper);
+  step('bind', 'st_a');
+  const candidate = value.commitChange();
+  assert.deepEqual(step('return').reasons, ['missing-result']);
+  const failure = step('failure', 'node focused check');
+  assert.equal(failure.exit_code, 99);
+  const prior = structuredClone(state);
+  const stream = join(root, '.omo/implementation-recovery', prior.id, failure.stderr.path);
+  const original = readFileSync(stream);
+  const adopt = () => step('adopt', { wrapper, checkpoint: snapshot() });
+  fs.appendFileSync(stream, 'altered');
+  assert.throws(adopt, /artifact|evidence/);
+  writeFileSync(stream, original);
+  writeFileSync(join(worktree, 'source.mjs'), 'changed');
+  assert.throws(adopt, /clean|changed|dirty/);
+  git(worktree, 'restore', 'source.mjs');
+  assert.equal(adopt().status, 'prepared');
+  assert.deepEqual(state.history, [prior]);
+  assert.deepEqual(readFileSync(stream), original);
+  assert.throws(() => step('record', candidate), /recovery|adoption/);
+  assert.throws(() => step('bind', 'st_a'), /fresh live worker/);
+  fs.appendFileSync(stream, 'late change');
+  assert.throws(() => step('bind', 'st_b'), /artifact|evidence/);
+  writeFileSync(stream, original);
+  step('bind', 'st_b');
+  result = candidate;
+  if (process.platform === 'linux') {
+    assert.equal(step('return').status, 'blocked');
+    assert.equal(state.stage, 'return-pending');
+  } else {
+    assert.equal(step('return').status, 'accepted');
+    assert.throws(() => step('record', candidate), /fresh independent verification/);
+    writeFileSync(join(toolDir, 'fixture-tool'), '#!/bin/sh\nexec grep -qx "export const value = 3;" "$1"\n');
+    assert.equal(step('verify').status, 'captured');
+    assert.equal(step('record', candidate).status, 'accepted');
+    assert.equal(state.stage, 'recorded');
+  }
+});
+
 test('implementation recovery: native return survives unavailable process observation', (t) => {
   const value = completion(t);
   const { result: _result, ...assignment } = { ...value.wrapper, stage: 'implement' };
