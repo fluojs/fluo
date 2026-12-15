@@ -32,7 +32,7 @@ external service, Git mutation or direct ledger edit is needed.
    native observation is an input block, not a fallback to a supplied transcript.
    Opening validates the top-level lead session before retaining a run.
 
-   An older `open` run can be parked by an implementation `child-contract-error`
+   An older **unreserved** `open` run can be parked by an implementation `child-contract-error`
    before any binding was captured. From a valid lead session at the repository
    root, call `recovery --action restart-unbound --assignment-file <the unchanged
    ordinary implement preparation input>` only for that state. This is not
@@ -49,8 +49,8 @@ external service, Git mutation or direct ledger edit is needed.
    cannot establish a Result or satisfy any gate. Do not clear pending recovery
    with `clear-blocker` or edit the ledger directly.
 
-   **Bound but never started (Linux auto only).** A first `return-pending`
-   implementation with an unchanged empty checkpoint is not an adoption or
+   **Reserved but never started (Linux auto only).** A first implementation
+   with an unchanged empty checkpoint is not an adoption or
    an independent attempt. Keep the old detached producer and its receiver
    evidence in place. After observing the terminal task, absence of delegated
    work and stopped receiver, the same lead may run once from the updated
@@ -62,9 +62,21 @@ external service, Git mutation or direct ledger edit is needed.
      --checkpoint "$checkpoint_id" --dev-env
    ```
 
-   Include the existing ownership file when required. The terminal session
-   must match the original return, contain no Result and have only completed
-   reads. The original store must contain only binding and supervisor. A
+   Choose the matching case, including the existing ownership file when required:
+
+   - Before recovery bind: `open` with an implementation `child-contract-error`
+     and just `original.json`. Append `--assignment-file "$assignment"` with
+     the unchanged wrapper. This retires only that blocker, not the budget.
+   - After recovery bind but before enrollment: capture the terminal `return`
+     from the trusted root. Require `return-pending` with a single
+     `prospective managed enrollment required` observation. In both reservation-only
+     cases the requirement must exist, the exact original task must be unique,
+     and no enrollment, receiver or command store may exist.
+   - After enrollment: require `return-pending`, the stopped receiver and
+     the unchanged original producer with only binding and supervisor.
+
+   The terminal session must match the native final response, contain no
+   Result and have no tool activity other than completed reads. A
    missing receipt, an edit, any shell submission, a changed checkpoint,
    unobservable owner or active process is not proof of non-execution.
    No retry budget, contract, approvals or previous evidence are reset.
@@ -72,7 +84,9 @@ external service, Git mutation or direct ledger edit is needed.
    Use the returned assignment and both markers, not another `open` or
    `implement`. Prepare the original assignment wrapper, new clean pinned
    producer and receiver command **before dispatch**. Bind recovery from
-   the trusted root as soon as the new live task ID arrives. Immediately
+   the trusted root as soon as the new live task ID arrives. An exit-zero
+   `status:"captured",kind:"recovery-dispatch"` is the binding receipt, not
+   a reason to bind again or wait for a different status. Immediately
    launch the pinned [auto receiver](operations-managed-execution.md#per-worker-receiver)
    and release that task on its matching `ready`. Do not reuse the old task
    or epoch. After completion use the new producer for `managed-seal`,
