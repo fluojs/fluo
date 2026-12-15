@@ -23,7 +23,7 @@ or symlink targets. Never reset, stash, clean or delete the original checkout.
    watcher timeout. Reuse an authenticated terminal return via `recovery
    --action return` first. Preserve earlier failed attempts and their receipts.
 2. If the original managed worker ended before any command or edit and the
-   checkpoint is empty, use the [bound but never started procedure](operations-implementation-recovery.md)
+   checkpoint is empty, use the [reserved but never started procedure](operations-implementation-recovery.md)
    only when its strict `restart-unstarted` checks hold. Empty is not an
    adoptable change. Otherwise, review the terminal worker's snapshot and its
    ownership. Confirm no live writer, delegated workload or unresolved resource

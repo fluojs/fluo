@@ -26,7 +26,7 @@ const script = new URL('./lane-v4-cli.mjs', import.meta.url).pathname;
 
 for (const scenario of ['ordinary', 'environment', 'serve', 'serve-stale', 'serve-restart', 'serve-detach', 'serve-blocked',
   'serve-race', 'serve-checkout', 'serve-lost', 'serve-return-at-claim',
-  'serve-unstarted',
+  'serve-unstarted', 'serve-before-bind', 'serve-before-enroll',
   'archive', 'archive-followup', 'archive-tail', 'unchanged', 'detached-cli', 'terminal', 'format',
   'correction', 'correction-unbound', 'correction-detached', 'correction-detached-unbound',
   'scope', 'scope-unbound', 'scope-detached', 'scope-detached-unbound',
@@ -127,7 +127,9 @@ exec "$@"
     writeFileSync(taskFile, JSON.stringify(task));
     assert.match(JSON.parse(cli('managed-bind', '--task-id', id).stderr).error, /native child lineage mismatch/u);
     writeFileSync(taskFile, JSON.stringify({ ...task, child_session_id: child }));
-    if (opened) f.cli('recovery', [...f.common, '--action', 'bind', '--task-id', id]);
+    const beforeBind = scenario === 'serve-before-bind';
+    const reserved = beforeBind || scenario === 'serve-before-enroll';
+    if (opened && !beforeBind) f.cli('recovery', [...f.common, '--action', 'bind', '--task-id', id]);
     if (scenario.startsWith('serve')) {
       const soak = scenario === 'serve-detach' && process.env.FLUO_TEST_MANAGED_SOAK === '1';
       const args = [join(scripts, 'lane-v4-cli.mjs'), 'managed-bind', '--root', f.root,
@@ -152,10 +154,12 @@ exec "$@"
         assert.match(missing.stderr, /native host observation unavailable/);
       }
       const atClaim = scenario === 'serve-return-at-claim';
-      let { service, closed, ready } = await startReceiver(restart || atClaim ? args.filter(a => a !== '--dev-env') : args);
-      assert.equal(ready.status, 'ready');
-      assert.equal(ready.task_id, id);
-      assert.equal(ready.epoch, 1);
+      let { service, closed, ready } = reserved ? {} : await startReceiver(restart || atClaim ? args.filter(a => a !== '--dev-env') : args);
+      if (!reserved) {
+        assert.equal(ready.status, 'ready');
+        assert.equal(ready.task_id, id);
+        assert.equal(ready.epoch, 1);
+      }
       const event = message => appendFileSync(session, JSON.stringify({ type: 'message', message }) + '\n');
       const submit = (call, literal) => {
         const command = `${ready.transport_prefix}auto '${literal}'`;
@@ -165,31 +169,73 @@ exec "$@"
       const returned = call => event({ role: 'toolResult', toolName: 'bash', toolCallId: call, isError: false });
       const worker = command => spawnSync('/bin/sh', ['-c', command], { cwd: f.root, env: f.env, encoding: 'utf8', timeout: 10_000 });
       const effect = join(f.worktree, 'counter');
-      if (scenario === 'serve-unstarted') {
+      if (scenario === 'serve-unstarted' || reserved) {
         f.git(f.root, 'remote', 'add', 'origin', `https://github.com/${repository}.git`);
         fixtureProcessTable(join(f.root, 'bin'));
-        event({ role: 'assistant', content: [{ type: 'toolCall', id: 'role', name: 'read', arguments: { path: 'role.md' } }] });
-        event({ role: 'toolResult', toolCallId: 'role', toolName: 'read', isError: false });
-        event({ role: 'assistant', content: [{ type: 'text', text: 'Waiting' }, { type: 'text', text: '' }] });
+        if (!beforeBind) {
+          event({ role: 'assistant', content: [{ type: 'toolCall', id: 'role', name: 'read', arguments: { path: 'role.md' } }] });
+          event({ role: 'toolResult', toolCallId: 'role', toolName: 'read', isError: false });
+        }
+        event({ role: 'assistant', content: [{ type: 'text', text: 'Wait' }, { type: 'thinking', thinking: '' },
+          { type: 'text', text: 'ing' }, { type: 'text', text: '' }] });
         const terminal_at = new Date().toISOString();
         const finished = { ...task, child_session_id: child, status: 'completed', terminal_at, final_response: 'Waiting',
           updated_at: terminal_at, residency_state: 'resident', host_pid: 42, host_claim: { pid: 42 } };
-        writeFileSync(taskFile, JSON.stringify(finished));
-        assert.equal((await closed)[0], 0, errors);
-        assert.match(cli('managed-seal').stderr, /native\/producer coverage mismatch/);
-        assert.match(recovery('return').stderr, /native\/producer coverage mismatch/);
+        // Publish the terminal snapshot atomically while the receiver is watching.
+        const publishTerminal = (file, snapshot) => {
+          writeFileSync(`${file}.tmp`, JSON.stringify(snapshot));
+          renameSync(`${file}.tmp`, file);
+        };
+        publishTerminal(taskFile, finished);
+        if (beforeBind) {
+          const lane = JSON.parse(readFileSync(f.lanePath));
+          lane.retry_policy = importedAdaptive;
+          writeFileSync(f.lanePath, JSON.stringify(lane));
+          f.cli('record', [...f.common, '--phase', 'implement', '--result-json',
+            JSON.stringify({ ok: false, error: { type: 'child-contract-error' } })]);
+        } else if (reserved) {
+          const captured = f.cli('recovery', [...f.common, '--action', 'return'], false);
+          assert.match(captured.stderr, /prospective managed enrollment required/);
+        } else {
+          assert.equal((await closed)[0], 0, errors);
+          assert.match(cli('managed-seal').stderr, /native\/producer coverage mismatch/);
+          assert.match(recovery('return').stderr, /native\/producer coverage mismatch/);
+        }
         const saved = readFileSync(f.lanePath);
         const entry = JSON.parse(saved).issues[42];
         const prior = entry.facts['implementation-recovery'].value;
-        assert.equal(prior.stage, 'return-pending');
+        assert.equal(prior.stage, beforeBind ? 'open' : 'return-pending');
+        if (beforeBind) assert.equal(entry.blocker.type, 'child-contract-error');
         assert.deepEqual(entry.checkpoint.files, []);
         const restart = () => spawnSync(process.execPath, [join(f.root, '.agents/skills/execute-lane/scripts/lane-v4-cli.mjs'),
           'recovery', '--root', f.root, ...f.common, '--action', 'restart-unstarted',
-          '--checkpoint', entry.checkpoint.id, '--dev-env'], { cwd: f.root, env: f.env, encoding: 'utf8', timeout: 15_000 });
+          '--checkpoint', entry.checkpoint.id, '--dev-env', ...(beforeBind ? ['--assignment-file', assignment] : [])],
+        { cwd: f.root, env: f.env, encoding: 'utf8', timeout: 15_000 });
         const old = readFileSync(session);
-        assert.match(cli('attempt-source', '--repository', repository).stderr, /ineligible recovery stage/);
+        const history = old.toString().trimEnd().split('\n');
+        history.splice(-1, 0, JSON.stringify({ type: 'message', message: { role: 'assistant', content: [
+          { type: 'text', text: '{"result":"com' }, { type: 'thinking', thinking: '' },
+          { type: 'text', text: 'pleted"}' },
+        ] } }));
+        writeFileSync(session, `${history.join('\n')}\n`);
+        assert.match(restart().stderr, /unexpected prior Result/);
+        writeFileSync(session, old);
+        if (beforeBind) {
+          const legacy = f.cli('recovery', [...f.common, '--action', 'restart-unbound', '--assignment-file', assignment], false);
+          assert.match(legacy.stderr, /requires restart-unstarted/);
+          writeFileSync(assignment, JSON.stringify({ ...wrapper, input: { ...input, issue_title: 'replacement' } }));
+          assert.match(restart().stderr, /changed unbound wrapper/);
+          writeFileSync(assignment, JSON.stringify(wrapper));
+        }
+        if (reserved) {
+          const duplicate = join(native, 'tasks', 'st_c.json');
+          writeFileSync(duplicate, JSON.stringify({ ...finished, task_id: 'st_c' }));
+          assert.match(restart().stderr, /unique unbound terminal/);
+          rmSync(duplicate);
+        }
+        if (!beforeBind) assert.match(cli('attempt-source', '--repository', repository).stderr, /ineligible recovery stage/);
         event({ role: 'assistant', content: [{ type: 'text', text: '' }] });
-        assert.match(cli('managed-seal').stderr, /native return unavailable/);
+        if (!reserved) assert.match(cli('managed-seal').stderr, /native return unavailable/);
         assert.notEqual(restart().status, 0);
         writeFileSync(session, old);
         for (const name of ['apply_patch', 'bash', 'task']) {
@@ -199,16 +245,24 @@ exec "$@"
         }
         const dir = join(f.root, '.omo/managed-execution', marker.split(' ').at(-1));
         const receiver = `${dir}.receiver`;
-        const stopped = readFileSync(receiver);
-        const stat = readFileSync('/proc/self/stat', 'utf8');
-        writeFileSync(receiver, JSON.stringify({ execution_id: ready.execution_id, process: { pid: process.pid,
-          boot: readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim(),
-          start_ticks: stat.slice(stat.lastIndexOf(') ') + 2).split(' ')[19] } }));
-        assert.match(restart().stderr, /stopped receiver/);
-        writeFileSync(receiver, stopped);
+        if (reserved) {
+          writeFileSync(receiver, '{}');
+          assert.notEqual(restart().status, 0);
+          rmSync(receiver);
+          mkdirSync(dir);
+        } else {
+          const stopped = readFileSync(receiver);
+          const stat = readFileSync('/proc/self/stat', 'utf8');
+          writeFileSync(receiver, JSON.stringify({ execution_id: ready.execution_id, process: { pid: process.pid,
+            boot: readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim(),
+            start_ticks: stat.slice(stat.lastIndexOf(') ') + 2).split(' ')[19] } }));
+          assert.match(restart().stderr, /stopped receiver/);
+          writeFileSync(receiver, stopped);
+        }
         writeFileSync(join(dir, 'unexpected.request'), '{}');
         assert.notEqual(restart().status, 0);
         rmSync(join(dir, 'unexpected.request'));
+        if (reserved) rmdirSync(dir);
         writeFileSync(effect, 'dirty');
         assert.notEqual(restart().status, 0);
         rmSync(effect);
@@ -236,7 +290,8 @@ exec "$@"
         f.cli('recovery', [...f.common, '--action', 'bind', '--task-id', next]);
         assert.match(cli('managed-bind', '--task-id', next).stderr, /requires --serve/);
         const replacement = await startReceiver(args.map(arg => arg === id ? next : arg));
-        assert.notEqual(replacement.ready.execution_id, ready.execution_id);
+        assert.ok(replacement.ready.execution_id);
+        if (!reserved) assert.notEqual(replacement.ready.execution_id, ready.execution_id);
         const post = message => appendFileSync(path, JSON.stringify({ type: 'message', message }) + '\n');
         const execute = (id, command) => {
           post({ role: 'assistant', content: [{ type: 'toolCall', name: 'bash', id, arguments: { command } }] });
@@ -253,8 +308,8 @@ exec "$@"
           previous_head_sha: start, head_sha: head, commit_sha: head, changed_files: ['docs/guide.md'],
           verification: [{ command, status: 'passed' }], fix_back_result: 'not-applicable', addressed_blockers: [], remaining_blockers: [] };
         post({ role: 'assistant', content: [{ type: 'text', text: JSON.stringify(result) }] });
-        writeFileSync(file, JSON.stringify({ ...workerTask, status: 'completed', terminal_at: new Date().toISOString(),
-          final_response: JSON.stringify(result) }));
+        publishTerminal(file, { ...workerTask, status: 'completed', terminal_at: new Date().toISOString(),
+          final_response: JSON.stringify(result) });
         assert.equal((await replacement.closed)[0], 0, errors);
         assert.match(cli('managed-run', '--token', 'a'.repeat(32)).stderr, /receiver only/);
         assert.equal(output(cli('managed-seal')).execution_id, replacement.ready.execution_id);
@@ -269,7 +324,8 @@ exec "$@"
         assert.equal(state.stage, 'recorded');
         assert.deepEqual(state.history, [prior]);
         assert.deepEqual(readFileSync(session), old);
-        assert.deepEqual(readdirSync(dir).sort(), ['binding', 'supervisor']);
+        if (reserved) assert.equal(existsSync(dir), false);
+        else assert.deepEqual(readdirSync(dir).sort(), ['binding', 'supervisor']);
         return;
       }
       if (atClaim) {

@@ -2004,6 +2004,7 @@ const main = async () => {
 		const adopting = action === "adopt";
 		const rejected = action === "restart-rejected";
 		const unstarted = action === "restart-unstarted";
+		const reservedOpen = unstarted && recovery?.stage === "open";
 		if (["open", "restart-unbound", "restart-unstarted", "restart-rejected", "adopt", "prepare"].includes(action) &&
 			(paused(lane, issue) || entry.reassessment || entry.depends_on.length && observeIssue(root, lane, issue).unmetDependencies.length)) {
 			throw recoveryError("recovery: paused, reassessment or prerequisite pending");
@@ -2020,7 +2021,7 @@ const main = async () => {
 					|| !["implement", "fix-back"].includes(entry.blocker.phase))) {
 				throw recoveryError("adoption: checkpoint, terminal ownership and eligible assignment required");
 			}
-		} else if (restarting) {
+		} else if (restarting || reservedOpen) {
 			if (!accepted || recovery?.stage !== "open" || entry.blocker?.type !== "child-contract-error"
 				|| entry.blocker.phase !== "implement") throw recoveryError("recovery: unbound restart requires an open implementation contract error");
 		} else if (!accepted || entry.blocker) throw recoveryError("recovery requires an accepted contract and unblocked lane");
@@ -2035,7 +2036,7 @@ const main = async () => {
 		}
 		let argument;
 		try {
-			argument = action === "open" || restarting || adopting ? JSON.parse(readFileSync(arg(args, "--assignment-file"), "utf8"))
+			argument = action === "open" || restarting || adopting || reservedOpen ? JSON.parse(readFileSync(arg(args, "--assignment-file"), "utf8"))
 				: action === "bind" ? arg(args, "--task-id")
 				: action === "failure" ? arg(args, "--validation") : undefined;
 		} catch (error) {
@@ -2049,7 +2050,7 @@ const main = async () => {
 		}
 		recoveryObservation(action === "open" || restarting || adopting ? argument.input : recovery?.binding ?? {},
 			accepted, action === "return", adopting || unstarted ? null : recovery);
-		if (unstarted) argument = entry.checkpoint;
+		if (unstarted) argument = { checkpoint: entry.checkpoint, wrapper: argument };
 		if (adopting) {
 			if (entry.blocker && entry.blocker.phase !== argument.input.mode) throw recoveryError("adoption: phase mismatch");
 			argument = { checkpoint: entry.checkpoint.id, wrapper: argument,
@@ -2082,7 +2083,8 @@ const main = async () => {
 				evidence: arg(args, "--settlement-evidence"), execution: outcome.state.id });
 			entry.blocker = null;
 		}
-		const retiredBlocker = restarting ? entry.blocker : null;
+		const retiredBlocker = restarting || reservedOpen ? entry.blocker : null;
+		if (reservedOpen) entry.blocker = null;
 		if (restarting) {
 			entry.blocker = null;
 			entry.attempts.implement = 0;
@@ -2090,8 +2092,8 @@ const main = async () => {
 		}
 		persistRecovery(outcome.state);
 		if (["incomplete", "blocked"].includes(outcome.output.status) && preserve(entry)) saveLane(lanePath, lane);
-		if (restarting) recordRetroEvent(root, lane.lane_id, issue, "incident", {
-			action: "restart-unbound", phase: "implement", blocker: retiredBlocker,
+		if (restarting || reservedOpen) recordRetroEvent(root, lane.lane_id, issue, "incident", {
+			action, phase: "implement", blocker: retiredBlocker,
 			recovery_id: recovery.id, next_recovery_id: outcome.state.id,
 		});
 		if (outcome.output.status === "incomplete") {
