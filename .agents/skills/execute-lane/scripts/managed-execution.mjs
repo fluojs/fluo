@@ -149,9 +149,9 @@ export function verifyManagedReturn(b, task) {
   const events = eventsAt(b.native);
   const last = events.findLast(({ message }) => message?.role === 'assistant')?.message;
   const texts = last?.content.filter(item => item.type === 'text').map(item => item.text) ?? [];
-  // OmO can append an empty block to the same terminal response. Never
-  // search earlier turns, trim meaningful text or choose among alternatives.
-  const lastText = texts.slice(1).every(text => text === '') ? texts[0] : texts.at(-1);
+  // OmO may split one terminal response around thinking blocks and append
+  // an empty block. Never search earlier turns or accept only a suffix.
+  const lastText = texts.length && texts.every(text => typeof text === 'string') ? texts.join('') : undefined;
   const failed = ['error', 'interrupted', 'cancelled'].includes(task.status);
   check((task.status === 'completed' || failed) &&
     ((failed && task.final_response == null) || (typeof lastText === 'string' && lastText === task.final_response)),
@@ -389,8 +389,28 @@ export function unstartedArchive(root, input, native, task) {
   check(!binding.isolation && owner && !liveProducer(owner.process) &&
     isDeepStrictEqual(readdirSync(dir).sort(), ['binding', 'supervisor']),
   'expected stopped receiver and untouched command store');
+  return { ...proof, receiver: owner, reads: unstartedReads(native, task, proof.session_sha256) };
+}
+
+// A reservation is not an enrollment. Never fall back to this proof when
+// any part of the old producer or its receiver exists.
+export function reservedArchive(root, input, native, task) {
+  const dir = storage(root, input);
+  owned(dirname(dir), true);
+  check(pendingManagedDispatch(root, input) && !present(`${dir}.receiver`) &&
+    !present(enrollment(root, input, true)) && !isolatedProfile(root, input),
+  'expected an untouched managed reservation');
+  const session_sha256 = hash(readFileSync(native.sessionPath));
+  const requirement_sha256 = hash(readFileSync(owned(requirement(root, input))));
+  const reads = unstartedReads(native, task, session_sha256);
+  check(pendingManagedDispatch(root, input) && !present(`${dir}.receiver`) &&
+    requirement_sha256 === hash(readFileSync(owned(requirement(root, input)))), 'reservation changed during observation');
+  return { session_sha256, requirement_sha256, reads };
+}
+
+function unstartedReads(native, task, sessionHash) {
   check(task.status === 'completed' && typeof task.final_response === 'string' &&
-    !verifyManagedReturn(binding, task) && !completedNativeResults(task.final_response).length,
+    !verifyManagedReturn({ native }, task) && !completedNativeResults(task.final_response).length,
   'expected terminal without Result');
   const events = eventsAt(native);
   const calls = new Set();
@@ -415,9 +435,9 @@ export function unstartedArchive(root, input, native, task) {
       check(message.role === 'user', 'unexpected native activity');
     }
   }
-  check(!pending.size && proof.session_sha256 === hash(readFileSync(native.sessionPath)),
+  check(!pending.size && sessionHash === hash(readFileSync(native.sessionPath)),
     'incomplete reads or changed unstarted session');
-  return { ...proof, receiver: owner, reads: calls.size };
+  return calls.size;
 }
 
 function historicalEnrollment(root, input, native, resume) {
