@@ -18,6 +18,8 @@ import {
   type RequestContext,
   RequestDto,
   type RequestObserver,
+  Sse,
+  type SseMessage,
   SseResponse,
   UseInterceptors,
   Version,
@@ -2717,6 +2719,64 @@ describe('bootstrapApplication', () => {
     expect(responseOne.body).toEqual({ id: 'u-1' });
     expect(responseTwo.body).toEqual([{ id: 'u-2' }]);
   });
+
+  it.each(['global', 'route'] as const)(
+    'delivers managed SSE frames over HTTP with a %s serializer interceptor',
+    async (registration: 'global' | 'route') => {
+      class EventView {
+        status = 'connected';
+
+        @Exclude()
+        internalState = 'application-owned';
+      }
+
+      class EventSource {
+        #payload = new EventView();
+
+        [Symbol.asyncIterator]() {
+          const payload = this.#payload;
+          return (async function* (): AsyncGenerator<SseMessage<EventView> | { status: string }> {
+            yield { data: payload, event: 'ready', id: 'event-1', retry: 1500 };
+            yield { status: 'complete' };
+          })();
+        }
+      }
+
+      @Controller('/events')
+      class EventsController {
+        @Sse('/')
+        @UseInterceptors(...(registration === 'route' ? [SerializerInterceptor] : []))
+        stream() {
+          return new EventSource();
+        }
+      }
+
+      class AppModule {}
+      defineModule(AppModule, {
+        controllers: [EventsController],
+        providers: [SerializerInterceptor],
+      });
+      const app = registerAppForCleanup(await createNodeTestApplication(AppModule, {
+        cors: false,
+        interceptors: registration === 'global' ? [SerializerInterceptor] : [],
+        port: 0,
+      }));
+      await app.listen();
+
+      const response = await fetchForTest(`${await resolveNodeApplicationUrl(app)}/events`, {
+        signal: AbortSignal.timeout(5000),
+      });
+
+      expect(response.status).toBe(200);
+      expect(response.headers.get('content-type')).toContain('text/event-stream');
+      await expect(response.text()).resolves.toBe(
+        'event: ready\nid: event-1\nretry: 1500\n'
+        + 'data: {"status":"connected","internalState":"application-owned"}\n\n'
+        + 'data: {"status":"complete"}\n\n',
+      );
+      await app.close();
+    },
+  );
 
   it('serializes exposed class instances through the runtime request pipeline', async () => {
     @Expose({ excludeExtraneous: true })
