@@ -4551,13 +4551,14 @@ test('CLI canonical CI: latest exact-head run and attempt -> preserve failure an
 
 test('CLI canonical CI: cancelled predecessor is superseded only by authenticated matching successful jobs', t => {
   const f = fixture(t);
+  f.git(f.root, 'remote', 'add', 'origin', 'https://github.com/fluojs/fluo.git');
   f.set('preflight', f.preflight());
   f.implement();
   const review = f.review();
   f.set('review', review, review.head_sha);
   f.cli('approve-merge', f.common);
   const url = 'https://github.com/fluojs/fluo/actions/runs/';
-  const runs = [101, 102].map(id => ({ ...f.state.run, id, run_attempt: 1, event: 'pull_request', workflow_id: 99,
+  const runs = [101, 102].map(id => ({ ...f.state.run, id, run_attempt: 1, event: 'pull_request', workflow_id: 99, name: 'CI',
     html_url: url + id, head_branch: 'issue-42', head_sha: review.head_sha,
     conclusion: id === 101 ? 'cancelled' : 'success', status: 'completed' }));
   const jobs = runs.flatMap(run => ['Resolve verification plan', 'Verify'].map((name, index) => ({
@@ -4565,7 +4566,7 @@ test('CLI canonical CI: cancelled predecessor is superseded only by authenticate
     html_url: `${run.html_url}/job/${run.id * 10 + index}`,
     conclusion: run.id === 102 ? 'success' : index ? 'failure' : 'cancelled',
   })));
-  const checks = jobs.map(job => ({ __typename: 'CheckRun', name: job.name, status: 'COMPLETED',
+  const checks = jobs.map(job => ({ __typename: 'CheckRun', workflowName: 'CI', name: job.name, status: 'COMPLETED',
     conclusion: job.conclusion.toUpperCase(), detailsUrl: job.html_url }));
   f.state.pr = { number: 42, state: 'OPEN', headRefOid: review.head_sha, mergeable: 'MERGEABLE', statusCheckRollup: checks };
   f.state.actionsPages = [{ total_count: 2, workflow_runs: runs }];
@@ -4574,6 +4575,17 @@ test('CLI canonical CI: cancelled predecessor is superseded only by authenticate
   const plan = () => { f.update(); return f.plan(); };
   assert.equal(plan().decision.action, 'merge');
   for (const change of [
+    () => { checks.push({ ...checks[1], workflowName: 'Independent gate' }); },
+    () => { checks.push({ ...checks[0] }); },
+    () => { checks[0].workflowName = 'Other'; },
+    () => {
+      for (const row of [...runs, ...jobs]) row.html_url = row.html_url.replace('fluojs/fluo', 'other/repo');
+      for (const row of checks) row.detailsUrl = row.detailsUrl.replace('fluojs/fluo', 'other/repo');
+    },
+    () => {
+      for (const row of [...runs, ...jobs]) row.html_url = row.html_url.replace('https://github.com', '');
+      for (const row of checks) row.detailsUrl = row.detailsUrl.replace('https://github.com', '');
+    },
     () => { runs[0].path = '.github/workflows/other.yml'; },
     () => { runs[0].workflow_id = 98; },
     () => { delete runs[0].workflow_id; },

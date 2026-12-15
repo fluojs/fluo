@@ -868,13 +868,18 @@ export const authenticateReviewRetention = (root, retention, policy, worktree, b
 // keeps its failed jobs. Never discard a failure by name or timestamp alone.
 function currentChecks(root, repository, hostname, branch, rollup, runs, latest) {
 	if (!rollup.some(c => ["FAILURE", "CANCELLED"].includes(c.conclusion))) return rollup;
+	if (typeof latest.html_url !== "string") return rollup;
+	const origin = /^https:\/\/github\.com\/([a-z0-9_.-]+\/[a-z0-9_.-]+)\/actions\/runs\/[1-9]\d*$/iu.exec(latest.html_url)?.[1];
+	if (!origin || (repository ? hostname !== "github.com" || repository.toLowerCase() !== origin.toLowerCase()
+		: !matchesRootRepository(root, origin))) return rollup;
 	const matches = r => r.path === ".github/workflows/ci.yml" && r.status === "completed" &&
 		r.event === "pull_request" && r.head_sha === latest.head_sha && r.head_branch === branch &&
 		Number.isSafeInteger(r.workflow_id) && r.workflow_id > 0 &&
-		typeof r.html_url === "string" && r.html_url.endsWith(`/actions/runs/${r.id}`);
+		typeof r.name === "string" && r.name && r.name === latest.name &&
+		r.html_url === `https://github.com/${origin}/actions/runs/${r.id}`;
 	if (!matches(latest)) return rollup;
 	const predecessors = runs.filter(r => r.id < latest.id && matches(r) && r.conclusion === "cancelled" &&
-		r.workflow_id === latest.workflow_id && r.html_url === latest.html_url.replace(/\/\d+$/u, `/${r.id}`));
+		r.workflow_id === latest.workflow_id);
 	if (!predecessors.length) return rollup;
 	const cache = new Map();
 	function jobs(r) {
@@ -898,9 +903,10 @@ function currentChecks(root, repository, hostname, branch, rollup, runs, latest)
 		return rows;
 	}
 	function authenticated(r, check) {
-		if (check.__typename !== "CheckRun" || check.status !== "COMPLETED" ||
+		if (check.__typename !== "CheckRun" || check.workflowName !== r.name || check.status !== "COMPLETED" ||
 			typeof check.name !== "string" || !check.name || typeof check.detailsUrl !== "string" ||
-			!check.detailsUrl.startsWith(`${r.html_url}/job/`)) return false;
+			!check.detailsUrl.startsWith(`${r.html_url}/job/`) ||
+			rollup.filter(row => row.detailsUrl === check.detailsUrl).length !== 1) return false;
 		const named = jobs(r).filter(job => job.name === check.name);
 		return named.length === 1 && named[0].status === "completed" &&
 			named[0].html_url === `${r.html_url}/job/${named[0].id}` && named[0].html_url === check.detailsUrl &&
