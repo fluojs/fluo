@@ -3317,6 +3317,13 @@ test('checkpoint adoption: unchanged failed validation requires a new worker and
   writeFileSync(stream, original);
   step('bind', 'st_b');
   result = candidate;
+  writeFileSync(join(worktree, 'source.mjs'), 'export const value = 4;\n');
+  git(worktree, 'commit', '-qam', 'different candidate');
+  const moved = git(worktree, 'rev-parse', 'HEAD');
+  result = { ...candidate, head_sha: moved, commit_sha: moved };
+  assert.throws(() => step('return'), /candidate identity changed/);
+  git(worktree, 'checkout', '-q', '-B', 'issue-42', candidate.head_sha);
+  result = candidate;
   if (process.platform === 'linux') {
     assert.equal(step('return').status, 'blocked');
     assert.equal(state.stage, 'return-pending');
@@ -3325,6 +3332,9 @@ test('checkpoint adoption: unchanged failed validation requires a new worker and
     assert.throws(() => step('record', candidate), /fresh independent verification/);
     writeFileSync(join(toolDir, 'fixture-tool'), '#!/bin/sh\nexec grep -qx "export const value = 3;" "$1"\n');
     assert.equal(step('verify').status, 'captured');
+    fs.appendFileSync(stream, 'after verify');
+    assert.throws(() => step('record', candidate), /artifact|evidence/);
+    writeFileSync(stream, original);
     assert.equal(step('record', candidate).status, 'accepted');
     assert.equal(state.stage, 'recorded');
   }
