@@ -910,7 +910,23 @@ export function reconcileManaged(root, b, seal = false) {
     }
     return [];
   }
-  const calls = managedCalls(eventsAt(b.native), b, true);
+  return reconcileAuto(dir, b, seal, modulePath);
+}
+
+export function sealedFailureSource(root, input, native, task) {
+  const proof = historicalProducer(root, input, native);
+  const dir = storage(root, input);
+  const binding = read(join(dir, 'binding'));
+  check(!binding.isolation && task.status === 'completed' && !verifyManagedReturn(binding, task) &&
+    !completedNativeResults(task.final_response).length, 'invalid failed candidate return');
+  const module = join(proof.producer.root, relative(codeRoot, modulePath));
+  check(!reconcileAuto(dir, binding, false, module).length &&
+    proof.session_sha256 === hash(readFileSync(native.sessionPath)), 'unsettled historical failure');
+  return proof;
+}
+
+function reconcileAuto(dir, b, seal, module) {
+  const calls = nativeCalls(eventsAt(b.native), b, true, module);
   const tokens = calls.map(c => c.token).sort();
   const files = readdirSync(dir);
   const requests = files.filter(name => name.endsWith('.request')).map(n => n.slice(0, -8)).sort();

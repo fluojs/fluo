@@ -95,6 +95,21 @@ external service, Git mutation or direct ledger edit is needed.
    execution key; an unqualified standalone check sees the original slot
    and cannot certify the replacement. Never claim success for the old run.
 
+   **Failed local validation with no contract change.** If the first ordinary
+   implementer left a clean committed candidate and only `missing-result`,
+   a captured `failure` is not a reason to edit the contract. After diagnosing
+   the failure and confirming settlement, the lead may use the ordinary
+   `adopt` procedure from the trusted state root with the original wrapper,
+   matching checkpoint and settlement evidence. Do not pass
+   `--historical-producer`. Keep the failed receipt and both streams intact.
+   An altered candidate, cancellation, passed command, invalid Result or
+   exhausted retry budget is not eligible. Give a new live worker the same
+   contract. A diagnostic rerun is not a gate: the fresh Result and all
+   original independent local checks are still required before record.
+   This is a single handoff. If the replacement also fails, preserve both
+   runs and stop for diagnosis; a second adoption cannot drop the original
+   failure evidence or authorize a different commit.
+
 2. After the child settles, call `recovery --action return`. It reads the
    actual terminal native return, parses at most one completed Result (raw JSON
    or a JSON fence), and runs ordinary `implement-result` admission. An

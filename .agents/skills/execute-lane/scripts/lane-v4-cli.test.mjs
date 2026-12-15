@@ -28,7 +28,7 @@ for (const scenario of ['ordinary', 'environment', 'serve', 'serve-stale', 'serv
   'serve-race', 'serve-checkout', 'serve-lost', 'serve-return-at-claim',
   'serve-unstarted', 'serve-before-bind', 'serve-before-enroll',
   'archive', 'archive-followup', 'archive-tail', 'unchanged', 'detached-cli', 'terminal', 'format',
-  'correction', 'correction-unbound', 'correction-detached', 'correction-detached-unbound',
+  'correction', 'correction-unbound', 'correction-detached', 'correction-detached-unbound', 'correction-detached-adopt',
   'scope', 'scope-unbound', 'scope-detached', 'scope-detached-unbound',
   'failed-error', 'failed-interrupted', 'failed-cancelled']) test(scenario === 'ordinary'
   ? 'managed CLI: detached producer authenticates the session header and admits the original candidate'
@@ -615,6 +615,25 @@ process.exit(spawnSync(${JSON.stringify(git)}, args, { stdio: 'inherit' }).statu
         predicted_files: [...contract.predicted_files, companion], acceptance: [...contract.acceptance, 'Update companion'] }
         : { ...contract, validation_requirements: [{ ...contract.validation_requirements[0], command: 'true' }] });
       if (correction) output(recovery('failure', '--validation', 'focused'));
+      if (scenario === 'correction-detached-adopt') {
+        fixtureProcessTable(join(f.root, 'bin'));
+        const entry = JSON.parse(readFileSync(f.lanePath)).issues[42];
+        const prior = entry.facts['implementation-recovery'].value;
+        const args = [...f.common, '--action', 'adopt', '--assignment-file', assignment,
+          '--checkpoint', entry.checkpoint.id, '--settlement-evidence', 'fixture terminal and closed commands'];
+        const sealPath = join(f.root, '.omo/managed-execution', marker.split(' ').at(-1), 'seal');
+        const bytes = readFileSync(sealPath);
+        writeFileSync(sealPath, '{}');
+        assert.match(f.cli('recovery', args, false).stderr, /inconsistent seal/);
+        writeFileSync(sealPath, bytes);
+        const fresh = output(f.cli('recovery', args));
+        assert.equal(fresh.status, 'prepared');
+        const adopted = JSON.parse(readFileSync(f.lanePath)).issues[42].facts['implementation-recovery'].value;
+        assert.equal(adopted.failedCandidate.source.producer.root, producer);
+        assert.deepEqual(adopted.history, [prior]);
+        assert.deepEqual(readFileSync(sealPath), bytes);
+        return;
+      }
       f.cli('record', [...f.common, '--phase', 'preflight', '--result-json', JSON.stringify({ ok: true, agent: 'fluo-issue-preflight' })]);
       writeFileSync(accepted, JSON.stringify(current));
       const amendment = ['--kind', 'preflight', '--value', JSON.stringify(current),
