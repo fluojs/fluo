@@ -59,7 +59,9 @@ An unknown head, ambiguous match or unavailable remote response never
 proves completion. No matching PR is not a failed command or a pass.
 The canonical `.github/workflows/ci.yml` run is selected at the exact
 head, even if another head has a newer run. A passing display requires
-both canonical run success and a nonempty passing PR check rollup.
+both canonical run success and a nonempty passing PR check rollup. For the
+narrow case of authenticated jobs from a cancelled predecessor, see
+[CI observations](operations-decision-recovery.md).
 
 ## Reading the JSON report
 
