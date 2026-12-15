@@ -33,6 +33,62 @@ function deferred() {
   };
 }
 
+type DuplicateObservation = {
+  client: Redis;
+  ended: Promise<{ status: 'ended'; client: Redis } | { status: 'failed'; reason: unknown }>;
+  dispose: () => void;
+};
+
+const duplicateObservations: DuplicateObservation[] = [];
+
+function observeDuplicates(shared: Redis) {
+  const observations: DuplicateObservation[] = [];
+  const duplicate = shared.duplicate.bind(shared);
+  vi.spyOn(shared, 'duplicate').mockImplementation((options) => {
+    const client = duplicate(options);
+    const completion = deferred();
+    const onEnd = () => {
+      clearTimeout(timer);
+      completion.resolve();
+    };
+    const timer = setTimeout(() => {
+      client.removeListener('end', onEnd);
+      completion.reject(new Error('The isolated Redis connection did not emit end within 5000ms.'));
+    }, 5_000);
+    client.once('end', onEnd);
+    const ended = completion.promise.then(
+      () => ({ status: 'ended' as const, client }),
+      (reason: unknown) => ({ status: 'failed' as const, reason }),
+    );
+    const observation = {
+      client,
+      ended,
+      dispose() {
+        clearTimeout(timer);
+        client.removeListener('end', onEnd);
+        completion.reject(new Error('The isolated Redis end observation was disposed before completion.'));
+      },
+    };
+    observations.push(observation);
+    duplicateObservations.push(observation);
+    return client;
+  });
+  return {
+    observations,
+    async expectEnded(expectedCount: number) {
+      expect(observations).toHaveLength(expectedCount);
+      expect(new Set(observations.map(({ client }) => client)).size).toBe(expectedCount);
+      await Promise.all(observations.map(async ({ client, ended }) => {
+        expect(client).not.toBe(shared);
+        const outcome = await ended;
+        if (outcome.status === 'failed') throw outcome.reason;
+        expect(outcome.client).toBe(client);
+        expect(client.status).toBe('end');
+      }));
+    },
+  };
+}
+
 const exec = promisify(execFile);
 const containerName = `fluo-cache-update-${randomUUID()}`;
 let port: number;
@@ -44,6 +100,12 @@ let second: CacheService;
 let prefix: string;
 let firstApp: ApplicationContext;
 let secondApp: ApplicationContext;
+
+async function expectSharedClientUsable(client: Redis) {
+  await expect(client.ping()).resolves.toBe('PONG');
+  await expect(client.set(`${prefix}after-close`, 'application-owned')).resolves.toBe('OK');
+  await expect(client.get(`${prefix}after-close`)).resolves.toBe('application-owned');
+}
 
 async function createApp(keyPrefix: string) {
   class AppModule {}
@@ -79,6 +141,12 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  const observations = duplicateObservations.splice(0);
+  for (const { client, dispose } of observations) {
+    dispose();
+    client.disconnect();
+  }
+  await Promise.all(observations.map(({ ended }) => ended));
   vi.restoreAllMocks();
   await Promise.all([firstApp?.close(), secondApp?.close()]);
 });
@@ -92,13 +160,7 @@ describe('Redis WATCH atomic updates against a native server', () => {
     'rejects stale work after WATCH connection loss and a competing %s with reconnect-capable registration',
     async (operation) => {
       // Given: capture the real operation connection without replacing its transport or commands.
-      const duplicates: Redis[] = [];
-      const duplicate = firstClient.duplicate.bind(firstClient);
-      vi.spyOn(firstClient, 'duplicate').mockImplementation((options) => {
-        const client = duplicate(options);
-        duplicates.push(client);
-        return client;
-      });
+      const connections = observeDuplicates(firstClient);
       await first.set('key', 1);
       const entered = deferred();
       const release = deferred();
@@ -117,7 +179,7 @@ describe('Redis WATCH atomic updates against a native server', () => {
       const signal = AbortSignal.any([events.signal, AbortSignal.timeout(5_000)]);
       try {
         await entered.promise;
-        const watched = duplicates[0];
+        const watched = connections.observations[0]?.client;
         if (!watched) throw new Error('The update did not create an isolated connection.');
         const id = await watched.call('CLIENT', 'ID');
         if (typeof id !== 'number') throw new Error('Redis did not return a connection ID.');
@@ -147,7 +209,7 @@ describe('Redis WATCH atomic updates against a native server', () => {
           stored: operation === 'increment' ? 11 : undefined,
           attempts: 1,
         });
-        expect(watched.status).toBe('end');
+        await connections.expectEnded(1);
         const sharedId = await firstClient.call('CLIENT', 'ID');
         if (typeof sharedId !== 'number') throw new Error('Redis did not return the shared connection ID.');
         const sharedReady = once(firstClient, 'ready', { signal });
@@ -268,6 +330,7 @@ describe('Redis WATCH atomic updates against a native server', () => {
     'rejects late results after remote %s without confusing invalidation with a write conflict',
     async (operation) => {
       // Given
+      const connections = observeDuplicates(firstClient);
       if (operation !== 'missing-delete-recreate') await first.set('key', 1);
       const entered = deferred();
       const release = deferred();
@@ -293,6 +356,8 @@ describe('Redis WATCH atomic updates against a native server', () => {
         await expect(update).rejects.toMatchObject({ code: 'invalidated' });
         expect(attempts).toBe(1);
         await expect(first.get('key')).resolves.toBe(recreated ? 100 : undefined);
+        await connections.expectEnded(1);
+        await expect(firstClient.ping()).resolves.toBe('PONG');
       } finally {
         release.resolve();
         await settled;
@@ -332,23 +397,30 @@ describe('Redis WATCH atomic updates against a native server', () => {
 
   it('preserves absolute expiry, renews in seconds, and removes expiry explicitly', async () => {
     // Given
+    const connections = observeDuplicates(firstClient);
     await first.set('key', 1, 60);
     const beforeRaw = await firstClient.get(`${prefix}key`);
     const before: { expiresAt: number } = JSON.parse(beforeRaw ?? '{}');
 
     // When
-    await first.update('key', () => ({ action: 'set', value: 2 }));
+    await expect(first.update('key', () => ({ action: 'set', value: 2 }))).resolves.toBe(2);
+    await connections.expectEnded(1);
+    await expect(first.get('key')).resolves.toBe(2);
     const inherited = await firstClient.pexpiretime(`${prefix}key`);
     const now = Date.now();
-    await first.update('key', () => ({ action: 'set', value: 3, ttlSeconds: 120.125 }));
+    await expect(first.update('key', () => ({ action: 'set', value: 3, ttlSeconds: 120.125 }))).resolves.toBe(3);
+    await connections.expectEnded(2);
     const renewed = await firstClient.pexpiretime(`${prefix}key`);
-    await first.update('key', () => ({ action: 'set', value: false, ttlSeconds: 0 }));
+    await expect(first.update('key', () => ({ action: 'set', value: false, ttlSeconds: 0 }))).resolves.toBe(false);
+    await connections.expectEnded(3);
 
     // Then
     expect(inherited).toBe(before.expiresAt);
     expect(renewed).toBeGreaterThanOrEqual(now + 120_125);
     await expect(firstClient.pttl(`${prefix}key`)).resolves.toBe(-1);
     await expect(first.get('key')).resolves.toBe(false);
+    await first.close();
+    await expectSharedClientUsable(firstClient);
   });
 
   it('reads logically expired and missing values as undefined, then uses the module TTL', async () => {
@@ -402,9 +474,11 @@ describe('Redis WATCH atomic updates against a native server', () => {
     // Given
     await first.set('key', 1);
     await first.del('missing');
+    const connections = observeDuplicates(firstClient);
 
     // When
     const result = await first.update('key', () => ({ action: 'delete' }));
+    await connections.expectEnded(1);
     await first.reset();
 
     // Then
@@ -413,24 +487,35 @@ describe('Redis WATCH atomic updates against a native server', () => {
     expect(await firstClient.keys(`${prefix}*`)).toEqual([`${prefix}\0atomic-update-epoch`]);
     await expect(first.get('\0atomic-update-epoch')).rejects.toBeInstanceOf(RangeError);
     await expect(createApp('')).rejects.toThrow(RangeError);
+    await first.close();
+    await expectSharedClientUsable(firstClient);
+  });
+
+  it('preserves a reducer failure and releases its isolated connection while retaining the shared client', async () => {
+    // Given
+    await first.set('key', 1);
+    const connections = observeDuplicates(firstClient);
+    const failure = new Error('Reducer failed.');
+
+    // When / Then
+    await expect(first.update('key', () => { throw failure; })).rejects.toBe(failure);
+    await connections.expectEnded(1);
+    await expect(first.get('key')).resolves.toBe(1);
+    await first.close();
+    await expectSharedClientUsable(firstClient);
   });
 
   it('propagates serialization and native transaction errors and releases isolated connections', async () => {
     // Given
-    const duplicates: Redis[] = [];
-    const disconnected: Promise<void>[] = [];
-    const duplicate = firstClient.duplicate.bind(firstClient);
-    vi.spyOn(firstClient, 'duplicate').mockImplementation((clientOptions) => {
-      const client = duplicate(clientOptions);
-      duplicates.push(client);
-      disconnected.push(new Promise<void>((resolve) => client.once('end', resolve)));
-      return client;
-    });
+    const connections = observeDuplicates(firstClient);
     const invalidJson = first.update('key', () => ({ action: 'set', value: 1n }));
 
     // When
     const serialization = expect(invalidJson).rejects.toBeInstanceOf(TypeError);
     await serialization;
+    await connections.expectEnded(1);
+    await expect(first.get('key')).resolves.toBeUndefined();
+    await expect(firstClient.ping()).resolves.toBe('PONG');
     await firstClient.config('SET', 'min-replicas-to-write', '1');
     const nativeError = first.update('key', () => ({ action: 'set', value: 1 }));
 
@@ -440,14 +525,15 @@ describe('Redis WATCH atomic updates against a native server', () => {
     } finally {
       await firstClient.config('SET', 'min-replicas-to-write', '0');
     }
-    await Promise.all(disconnected);
-    expect(duplicates).toHaveLength(2);
-    expect(duplicates.every((client) => client.status === 'end')).toBe(true);
-    await expect(firstClient.ping()).resolves.toBe('PONG');
+    await connections.expectEnded(2);
+    await expect(first.get('key')).resolves.toBeUndefined();
+    await first.close();
+    await expectSharedClientUsable(firstClient);
   });
 
-  it('bounds conflicts and drains the isolated connection after caller cancellation and shutdown', async () => {
+  it('bounds conflicts and releases the isolated connection while retaining the shared client', async () => {
     // Given
+    const connections = observeDuplicates(firstClient);
     const entered = deferred();
     const release = deferred();
     const update = first.update('key', async () => {
@@ -465,36 +551,57 @@ describe('Redis WATCH atomic updates against a native server', () => {
 
       // Then
       await expect(update).rejects.toMatchObject({ code: 'conflict' });
+      await connections.expectEnded(1);
       await expect(first.get('key')).resolves.toBe(10);
+      await first.close();
+      await expectSharedClientUsable(firstClient);
     } finally {
       release.resolve();
       await settled;
     }
-    const controller = new AbortController();
-    const running = deferred();
-    const aborted = deferred();
-    const finish = deferred();
-    const cancelled = first.update('key', async (_value, { signal }) => {
-      signal.addEventListener('abort', () => aborted.resolve(), { once: true });
-      running.resolve();
-      await finish.promise;
-      return { action: 'set', value: 2 };
-    }, { signal: controller.signal });
-    const cancellationSettled = Promise.allSettled([cancelled]);
-    try {
-      await running.promise;
-      controller.abort();
-      await aborted.promise;
-      const closed = first.close();
-      finish.resolve();
-      await Promise.all([expect(cancelled).rejects.toMatchObject({ code: 'cancelled' }), closed]);
-      await expect(second.get('key')).resolves.toBe(10);
-      await expect(firstClient.ping()).resolves.toBe('PONG');
-    } finally {
-      finish.resolve();
-      await cancellationSettled;
-    }
   });
+
+  it.each(['caller', 'shutdown', 'caller-and-shutdown'] as const)(
+    'drains the isolated connection after %s cancellation while retaining the shared client',
+    async (cancellation) => {
+      // Given
+      const connections = observeDuplicates(firstClient);
+      await first.set('key', 10);
+      const controller = new AbortController();
+      const running = deferred();
+      const aborted = deferred();
+      const finish = deferred();
+      const cancelled = first.update('key', async (_value, { signal }) => {
+        signal.addEventListener('abort', () => aborted.resolve(), { once: true });
+        running.resolve();
+        await finish.promise;
+        return { action: 'set', value: 2 };
+      }, { signal: controller.signal });
+      const cancellationSettled = Promise.allSettled([cancelled]);
+      try {
+        await running.promise;
+
+        // When
+        if (cancellation !== 'shutdown') controller.abort();
+        const closed = cancellation === 'caller' ? Promise.resolve() : first.close();
+        await aborted.promise;
+        finish.resolve();
+
+        // Then
+        await Promise.all([
+          expect(cancelled).rejects.toMatchObject({ code: cancellation === 'shutdown' ? 'closed' : 'cancelled' }),
+          closed,
+        ]);
+        await connections.expectEnded(1);
+        await expect(second.get('key')).resolves.toBe(10);
+        await first.close();
+        await expectSharedClientUsable(firstClient);
+      } finally {
+        finish.resolve();
+        await cancellationSettled;
+      }
+    },
+  );
 
   it('accepts the actual ioredis atomic seam and resolves the distributed capability through DI', async () => {
     // Given / When / Then
