@@ -106,6 +106,9 @@ external service, Git mutation or direct ledger edit is needed.
    exhausted retry budget is not eligible. Give a new live worker the same
    contract. A diagnostic rerun is not a gate: the fresh Result and all
    original independent local checks are still required before record.
+   This is a single handoff. If the replacement also fails, preserve both
+   runs and stop for diagnosis; a second adoption cannot drop the original
+   failure evidence or authorize a different commit.
 
 2. After the child settles, call `recovery --action return`. It reads the
    actual terminal native return, parses at most one completed Result (raw JSON

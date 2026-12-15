@@ -3267,7 +3267,7 @@ for (const committed of [false, true]) test(`checkpoint adoption: ${committed ? 
   }
 });
 
-test('checkpoint adoption: unchanged failed validation requires a new worker and fresh checks', t => {
+for (const retry of [false, true]) test(`checkpoint adoption: unchanged failed validation -> ${retry ? 'no second handoff' : 'fresh verification'}`, t => {
   const value = completion(t);
   const { root, worktree, toolDir } = value;
   const { result: unused, ...wrapper } = { ...value.wrapper, stage: 'implement' };
@@ -3323,6 +3323,13 @@ test('checkpoint adoption: unchanged failed validation requires a new worker and
   result = { ...candidate, head_sha: moved, commit_sha: moved };
   assert.throws(() => step('return'), /candidate identity changed/);
   git(worktree, 'checkout', '-q', '-B', 'issue-42', candidate.head_sha);
+  if (retry) {
+    result = undefined;
+    assert.ok(['incomplete', 'blocked'].includes(step('return').status));
+    assert.throws(adopt, /failed candidate already handed off/);
+    assert.deepEqual(readFileSync(stream), original);
+    return;
+  }
   result = candidate;
   if (process.platform === 'linux') {
     assert.equal(step('return').status, 'blocked');

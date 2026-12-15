@@ -1424,6 +1424,8 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
       let failedCandidate;
       if (action === 'adopt') {
         requireInput(digest(adoption), 'adoption: missing checkpoint');
+        requireInput(!state?.failedCandidate && !state?.history?.some(previous =>
+          previous.stage === 'failure' || previous.failedCandidate), 'adoption: failed candidate already handed off');
         if (argument.historical) {
           requireInput(process.platform === 'linux' && state?.dispatch && !state.followup && state.stage === 'return-pending'
             && !text(resolve(root, argument.wrapper.input.worktree), 'status', '--porcelain'), 'adoption: expected clean historical candidate');
