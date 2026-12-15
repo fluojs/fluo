@@ -20,6 +20,45 @@ or structurally invalid registration produces `dispatch-registration-unreadable`
 A missing or invalid agent entry produces `dispatch-target-unavailable`. Both
 are typed input-preparation blocks with `fix_back_eligible: false`.
 
+### Minimal background wave
+
+The lane already supplies the source checkout, dedicated implementation
+worktree or exact-head review checkout. A second task clone would change
+that path. Build the native `task` request from an allowlist, not a full
+tool schema. For example, in a lead's JS eval cell where `tool.task` is
+available, `ready` contains only prepared assignments for this wave. Each
+`prompt` is the full English dispatch with its required paths, evidence and
+standalone markers, not a summary.
+
+```js
+const tasks = ready.map(({ dispatch, prompt, task_summary, description }) => ({
+  subagent_type: dispatch.subagent_type, prompt, task_summary, description,
+  isolated: false,
+}));
+const receipt = await tool.task({ run_in_background: true, tasks });
+print(receipt.text);
+```
+
+Use one top-level background flag, no top-level prompt for a batch, and
+no `category` or model override. For a single task put the same item fields
+and `run_in_background: true` at the top level instead of sending `tasks`.
+Omit **both** `apply` and `merge` everywhere, including inherited options.
+Even `apply: false` or `merge: "patch"` requests clone-specific behavior.
+Do not enable isolation to silence an argument error. This does not change
+the separate private fix-back sandbox, issue worktrees or PR merge authority.
+
+Inspect the actual response, not just the tool error flag. If it says
+`apply and merge require isolated: true or task.isolation.enabled`, check
+the task store and receipts for this wave before resubmitting anything.
+Only a confirmed pre-dispatch rejection with no created task permits a
+corrected submission of that assignment. Keep any returned IDs, including
+`pending` ones; a queued task is neither failed nor ready for live binding.
+Observe its actual start and session before binding and releasing it. If
+creation is ambiguous, reconcile first. Do not count this request-shape
+error as a missing agent, product failure or consumed implementation attempt.
+
+### Registration and admission
+
 Observation stays independent of registration: `plan`, `plan-all` without
 `--with-retro`, and `watch` while work remains keep working with unreadable
 configuration. Their intended `dispatch` metadata is not an availability check.

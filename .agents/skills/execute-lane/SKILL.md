@@ -63,7 +63,8 @@ is a requirement list, not a PASS. For `recovery-probe`, follow the
 
 ### Registered dispatch and admission
 
-Use only the returned `dispatch` as `subagent_type`, `run_in_background: true`.
+Use the returned `dispatch.subagent_type` in a [minimal background wave](references/operations-stage-preparation.md#minimal-background-wave):
+`run_in_background: true`, `isolated: false`, no `apply` or `merge` keys.
 Dispatch independent ready issues and selected review axes in parallel waves.
 Keep the actual assigned agent on each success and each review envelope.
 Missing routes or input failures are `input-preparation`, `fix_back_eligible:false`;
