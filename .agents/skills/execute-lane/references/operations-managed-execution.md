@@ -33,7 +33,7 @@ must match that binding. Do not copy the lane or evidence into the code checkout
    or release a task.
 2. For a new, trusted, non-isolated Linux auto assignment, use the
    [per-worker receiver](#per-worker-receiver) below, including on a new
-   recovery follow-up. Structured and isolated profiles keep their own
+   recovery follow-up. Isolated assignments keep their separate managed
    protocol. `managed-bind --task-id <id>` authenticates live native custody,
    verifies the clean starting checkout and probes the compiled subreaper.
    Use the task's recorded session path. Its filename need not equal the child
@@ -128,6 +128,10 @@ ownership. Admission never sends a signal. Linux subreaper initialization
 precedes fork; root exit, pipe close and even process-group exit do not prove
 final `ECHILD`. Unsupported hosts stay on the existing legacy path for
 unregistered assignments; managed enrollment cannot fall back to it.
+
+The former MCP transport is retired. Preserve any structured binding and its
+transcript as historical evidence. Inspect it with its original pinned producer;
+do not rebind it as managed auto or replay its commands from this checkout.
 
 Updating the state checkout does not migrate an already-started legacy run.
 Preserve its original input, native return, worktree and evidence; use its

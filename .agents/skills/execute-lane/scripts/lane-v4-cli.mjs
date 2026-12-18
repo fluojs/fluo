@@ -1278,6 +1278,10 @@ export const observeIssue = (root, lane, issue, {
 
 const main = async () => {
 	const [command, ...args] = process.argv.slice(2);
+	if ((["managed-bind", "managed-run", "managed-serve"].includes(command) && args.some(value =>
+		/^--(?:transport|call-id)(?:=|$)/u.test(value))) || (command === "recovery" && arg(args, "--action", null) === "restart-rejected")) {
+		throw new WorkflowPreparationError("retired managed transport; use its historical producer to inspect prior records");
+	}
 	const membership = ["add-issue", "approve-cleanup"].includes(command)
 		? parseMembershipArgs(command, args) : null;
 	const preparationBlocker = command === "record-review-preparation-blocker"
@@ -1390,7 +1394,7 @@ const main = async () => {
 
 	const lanePath = realpathSync(resolve(root, arg(args, "--lane")));
 	if (integrated && (["managed-bind", "managed-run", "managed-serve"].includes(command) || command === "recovery" &&
-		["open", "restart-unbound", "restart-unstarted", "restart-rejected", "adopt", "prepare", "failure", "verify"].includes(arg(args, "--action")))) {
+		["open", "restart-unbound", "restart-unstarted", "adopt", "prepare", "failure", "verify"].includes(arg(args, "--action")))) {
 		if (realpathSync(process.cwd()) !== realpathSync(root)) throw new WorkflowPreparationError("dev-env: run the producer from the state root");
 		const source = loadLane(lanePath);
 		const current = issueEntry(source, Number(arg(args, "--issue")));
@@ -1978,16 +1982,11 @@ const main = async () => {
 				throw recoveryError("managed execution requires the accepted lane contract");
 			}
 			recoveryObservation(wrapper.input, accepted);
-			if (command === "managed-run" && args.includes("--token") === args.includes("--call-id")) {
-				throw recoveryError("provide one token or native call ID");
-			}
 			const value = command === "managed-bind" ? arg(args, "--task-id")
-				: command === "managed-run" ? args.includes("--call-id") ? { callId: arg(args, "--call-id") } : arg(args, "--token") : undefined;
-			const transport = command === "managed-bind" && args.includes("--transport") ? arg(args, "--transport") : undefined;
+				: command === "managed-run" ? arg(args, "--token") : undefined;
 			const emit = result => process.stdout.write(`${JSON.stringify(result)}\n`);
 			if (command === "managed-serve" || command === "managed-bind" && args.includes("--serve")) {
-				if (transport || privateLane || !recoveryPending || !["bound", "followup-bound"].includes(recovery.stage) ||
-					args.includes("--token") || args.includes("--call-id") || args.includes("--transport")) {
+				if (privateLane || !recoveryPending || !["bound", "followup-bound"].includes(recovery.stage) || args.includes("--token")) {
 					throw recoveryError("managed: serve requires a bound, non-isolated auto assignment");
 				}
 				const task_id = arg(args, "--task-id");
@@ -2028,12 +2027,12 @@ const main = async () => {
 					const obs = observeIssue(root, currentAssignment(), issue);
 					if (obs.unmetDependencies.length) throw recoveryError("managed: prerequisite pending");
 					checkRecoveryBinding(wrapper.input, accepted, obs);
-					return managedStep(root, "managed-run", wrapper, token, recovery, undefined, withClaim);
+					return managedStep(root, "managed-run", wrapper, token, recovery, withClaim);
 				};
 				emit(await serveManaged(receiver, run, emit));
 				return;
 			}
-			emit(managedStep(root, command, wrapper, value, recoveryPending ? recovery : null, transport));
+			emit(managedStep(root, command, wrapper, value, recoveryPending ? recovery : null));
 		} catch (error) {
 			throw recoveryError(error.message);
 		}
@@ -2044,10 +2043,9 @@ const main = async () => {
 		const accepted = entry.facts?.preflight?.value;
 		const restarting = action === "restart-unbound";
 		const adopting = action === "adopt";
-		const rejected = action === "restart-rejected";
 		const unstarted = action === "restart-unstarted";
 		const reservedOpen = unstarted && recovery?.stage === "open";
-		if (["open", "restart-unbound", "restart-unstarted", "restart-rejected", "adopt", "prepare"].includes(action) &&
+		if (["open", "restart-unbound", "restart-unstarted", "adopt", "prepare"].includes(action) &&
 			(paused(lane, issue) || entry.reassessment || entry.depends_on.length && observeIssue(root, lane, issue).unmetDependencies.length)) {
 			throw recoveryError("recovery: paused, reassessment or prerequisite pending");
 		}
@@ -2073,7 +2071,7 @@ const main = async () => {
 			entry.retry_recovery?.active || entry.retry_recovery?.used_ms >= 1_200_000)) {
 			throw recoveryError("recovery: unstarted restart requires an unchanged empty checkpoint and available budget");
 		}
-		if (!["open", "adopt", "restart-unbound", "restart-unstarted", "restart-rejected", "bind", "return", "recover-format", "failure", "prepare", "verify", "admit"].includes(action)) {
+		if (!["open", "adopt", "restart-unbound", "restart-unstarted", "bind", "return", "recover-format", "failure", "prepare", "verify", "admit"].includes(action)) {
 			throw recoveryError("recovery: unknown action");
 		}
 		let argument;
@@ -2084,12 +2082,8 @@ const main = async () => {
 		} catch (error) {
 			throw recoveryError(`recovery: unavailable input: ${error.message}`);
 		}
-		if (action === "open" || adopting || restarting || unstarted || rejected || action === "recover-format") assertRecoveryLead(root);
+		if (action === "open" || adopting || restarting || unstarted || action === "recover-format") assertRecoveryLead(root);
 		if (selected && action === "open" && !entry.facts["independent-admission"]) requireIndependentDispatch(entry, argument.input);
-		if (rejected && (entry.retry_recovery?.active || entry.retry_recovery?.used_ms >= 1_200_000 ||
-			(recovery?.history?.filter(item => item.transportRestart).length ?? 0) >= 1)) {
-			throw recoveryError("repeated transport rejection requires operator diagnosis");
-		}
 		recoveryObservation(action === "open" || restarting || adopting ? argument.input : recovery?.binding ?? {},
 			accepted, action === "return", adopting || unstarted ? null : recovery);
 		if (unstarted) argument = { checkpoint: entry.checkpoint, wrapper: argument };
@@ -2114,7 +2108,7 @@ const main = async () => {
 				}
 			},
 		});
-		if (action !== "return") recoveryObservation(outcome.state.binding, accepted, false, adopting || rejected || unstarted ? outcome.state : recovery);
+		if (action !== "return") recoveryObservation(outcome.state.binding, accepted, false, adopting || unstarted ? outcome.state : recovery);
 		if (unstarted) {
 			checkUnstartedPredecessor(root, outcome.state, null, entry.checkpoint);
 			checkOwner(lane, issue);

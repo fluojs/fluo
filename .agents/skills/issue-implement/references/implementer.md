@@ -44,20 +44,7 @@ The prefix is scoped to the assigned checkout. Never perform setup or start
 another OmO. Linux managed workers use only the transport below.
 
 If the native dispatch includes `Fluo managed dispatch:`, wait for the lead
-to confirm binding before starting any worktree command. For
-`execution.transport:"structured-v2"`, use native `read`/`apply_patch` and
-call `mcp_fluo_managed_submit` with `{"command":"<literal command>"}`. Pass
-only the returned `handle` to `mcp_fluo_managed_result`; `pending` means
-observe this handle again after the lead services it, not submit again.
-Do not wrap the command in a shell transport or assemble a prefix or token.
-`settled` reports actual `exit_code` and `signal` and bounded stdout/stderr
-previews. `rejected-before-launch` means stop and report the handle to the
-lead without a Result or a replacement submission; only the lead may retire
-that attempt. A missing tool or uncertain delivery is input-preparation, not
-a proof of rejection. Never fall back to bash. See
-[structured requests](../../execute-lane/references/structured-requests.md).
-
-For a managed binding with no structured profile, stay in the same live
+to confirm binding before starting any worktree command. Stay in the same live
 task while reading the supplied role and contract. Do not end your turn
 with a waiting acknowledgement, empty response or placeholder Result:
 that terminates the registered epoch. Use commentary for progress and

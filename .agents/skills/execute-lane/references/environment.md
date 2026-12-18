@@ -16,10 +16,8 @@ by Fluo or needed by public CI.
    (a second OmO and a checkout lock). Missing or incompatible CLI:
    obtain the trusted dev-env release with protocol 1, run `bin/dev setup`
    as the ordinary user and retry only the interrupted preparation. Never
-   reset a lane. Use `dev capabilities --root . --task agent --deep --json`
-   to investigate new host, model or MCP availability. `warn` does not
-   certify a tool. Absent verified child MCP requires the original managed
-   auto transport for **new** assignments only.
+   reset a lane. Use `dev capabilities --root . --task agent --json`
+   to investigate the new host and model availability. `warn` does not certify a tool.
 2. `plan --guide` / `plan-all --guide` adds `guide.references` and
    `guide.environment` without changing the canonical decision. Use only
    `local` validation requirements; CI-only commands never cause a local
@@ -81,7 +79,7 @@ contract, isolated checkout or unsupported stage is not a reason to force setup.
   with `managed-bind --serve --dev-env`; the same process retains the lead
   context for all requests. Reattach only via `managed-serve --dev-env`.
 - On non-isolated `managed-bind`, `managed-run`, and `recovery --action`
-  `open`, `adopt`, `restart-unbound`, `restart-unstarted`, `restart-rejected`, `prepare`, `failure`
+  `open`, `adopt`, `restart-unbound`, `restart-unstarted`, `prepare`, `failure`
   or `verify`, include `--dev-env`. The CLI re-enters the **same** lead
   executable through `dev exec` once, before locking. It derives the task
   list from the accepted contract. The actual supervisor still receives
