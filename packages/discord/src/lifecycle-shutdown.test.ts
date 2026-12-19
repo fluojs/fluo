@@ -86,20 +86,19 @@ describe('DiscordService shutdown lifecycle regressions', () => {
     await verificationStarted;
     const shutdown = service.onApplicationShutdown();
 
-    expect(service.createPlatformStatusSnapshot()).toMatchObject({
-      details: { lifecycleState: 'stopping' },
-      readiness: {
-        reason: 'Discord transport is shutting down or already stopped.',
-        status: 'not-ready',
-      },
-    });
-
     const startupExpectation = expect(startup).rejects.toMatchObject({
       cause: verificationError,
       message: 'Discord transport failed to initialize.',
     });
 
     try {
+      expect(service.createPlatformStatusSnapshot()).toMatchObject({
+        details: { lifecycleState: 'stopping' },
+        readiness: {
+          reason: 'Discord transport is shutting down or already stopped.',
+          status: 'not-ready',
+        },
+      });
       await setImmediate();
       expect(close).not.toHaveBeenCalled();
     } finally {

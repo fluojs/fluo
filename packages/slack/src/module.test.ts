@@ -1610,6 +1610,8 @@ describe('SlackModule', () => {
 
   it('consumes transient webhook responses before retrying with exponential backoff', async () => {
     vi.useFakeTimers();
+    const controller = new AbortController();
+    let pending: Promise<unknown> | undefined;
 
     try {
       const rateLimitedText = vi.fn(async () => 'rate_limited');
@@ -1638,7 +1640,7 @@ describe('SlackModule', () => {
         webhookUrl: 'https://hooks.slack.test/services/T000/B000/XXXX',
       });
 
-      const pending = transport.send({ attachments: [], blocks: [], channel: '#ops', text: 'Retry path' }, {});
+      pending = transport.send({ attachments: [], blocks: [], channel: '#ops', text: 'Retry path' }, { signal: controller.signal });
       await vi.advanceTimersByTimeAsync(249);
       expect(fetchLike).toHaveBeenCalledTimes(1);
       expect(rateLimitedText).toHaveBeenCalledOnce();
@@ -1660,6 +1662,8 @@ describe('SlackModule', () => {
       expect(outageText).toHaveBeenCalledOnce();
       expect(successText).toHaveBeenCalledOnce();
     } finally {
+      controller.abort();
+      await Promise.allSettled([pending]);
       vi.useRealTimers();
     }
   });
