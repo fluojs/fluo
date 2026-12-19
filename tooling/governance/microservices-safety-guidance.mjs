@@ -323,17 +323,24 @@ const runtimeEvidence = [
   [
     'packages/microservices/src/transports/grpc-transport.ts',
     [
-      'const cleanupAbortListeners = () =>',
-      'cleanupExternalAbortListener = undefined',
-      'if (done) {',
       'return grpcReadableToAsyncIterable(stream, {',
-      "stream.on('end', () => {",
-      "stream.on('error', (err: Error) => {",
-      'return(): Promise<IteratorResult<unknown>> {',
-      "removeEventListener('abort'",
       'const writer: ServerStreamWriter = {',
       'write(data: unknown): void {',
       'call.write(data);',
+    ],
+  ],
+  [
+    'packages/microservices/src/transports/grpc-stream.ts',
+    [
+      'const finish = (): boolean =>',
+      'cleanupExternalAbortListener = undefined',
+      'if (done) {',
+      "stream.on('end', () => {",
+      "stream.on('error', fail);",
+      "stream.on('cancelled', () => fail(",
+      'current.reject(streamError);',
+      'return(): Promise<IteratorResult<unknown>> {',
+      "removeEventListener('abort'",
     ],
   ],
   [

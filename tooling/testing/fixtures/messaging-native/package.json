@@ -1,0 +1,25 @@
+{
+  "name": "fluo-messaging-native-fixture",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@fluojs/core": "link:../../../../packages/core",
+    "@fluojs/event-bus": "link:../../../../packages/event-bus",
+    "@fluojs/microservices": "link:../../../../packages/microservices",
+    "@fluojs/runtime": "link:../../../../packages/runtime",
+    "@grpc/grpc-js": "1.14.5",
+    "@grpc/proto-loader": "0.8.0",
+    "@types/amqplib": "0.10.7",
+    "amqplib": "0.10.9",
+    "ioredis": "5.10.0",
+    "kafkajs": "2.2.4",
+    "mqtt": "5.15.1",
+    "nats": "2.29.3"
+  },
+  "pnpm": {
+    "overrides": {
+      "protobufjs": "7.6.5"
+    },
+    "onlyBuiltDependencies": []
+  }
+}
