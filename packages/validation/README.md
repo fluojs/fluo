@@ -150,9 +150,11 @@ type ValidationIssue = {
   code: string;
   field?: string;
   message: string;
-  source?: 'path' | 'query' | 'header' | 'cookie' | 'body';
+  source?: 'path' | 'query' | 'header' | 'cookie' | 'body' | 'files';
 };
 ```
+
+`source` uses the values defined by `MetadataSource`. Validation errors for uploaded files use `files`.
 
 Nested DTOs use dot paths and collection indexes, such as `address.city` or
 `items[0].name`. HTTP bindings attach `source` when the rule came from request
