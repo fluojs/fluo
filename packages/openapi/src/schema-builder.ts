@@ -378,7 +378,11 @@ function resolveNestedDto(dto: Constructor | (() => Constructor)): Constructor {
   return (dto as () => Constructor)();
 }
 
-function inferEnumValueType(value: unknown): 'boolean' | 'number' | 'string' {
+function inferEnumValueType(value: unknown): 'boolean' | 'null' | 'number' | 'string' {
+  if (value === null) {
+    return 'null';
+  }
+
   if (typeof value === 'number') {
     return 'number';
   }
@@ -475,20 +479,16 @@ function inferNestedSchema(
 }
 
 interface RuleProfile {
-  enumEachValues: readonly unknown[] | undefined;
   enumValues: readonly unknown[] | undefined;
+  eachProfile?: RuleProfile;
   maxItems: number | undefined;
   hasArrayRule: boolean;
   hasBooleanRule: boolean;
   hasDateRule: boolean;
-  hasEachBooleanRule: boolean;
-  hasEachIntRule: boolean;
-  hasEachNumberRule: boolean;
   hasIntRule: boolean;
   hasNumberRule: boolean;
   hasObjectRule: boolean;
   hasStringRule: boolean;
-  hasStringRuleForEach: boolean;
   maxLength: number | undefined;
   maximum: number | undefined;
   minLength: number | undefined;
@@ -525,20 +525,15 @@ function resolveValidatorStringFormat(
 
 function createRuleProfile(): RuleProfile {
   return {
-    enumEachValues: undefined,
     enumValues: undefined,
     maxItems: undefined,
     hasArrayRule: false,
     hasBooleanRule: false,
     hasDateRule: false,
-    hasEachBooleanRule: false,
-    hasEachIntRule: false,
-    hasEachNumberRule: false,
     hasIntRule: false,
     hasNumberRule: false,
     hasObjectRule: false,
     hasStringRule: false,
-    hasStringRuleForEach: false,
     maxLength: undefined,
     maximum: undefined,
     minLength: undefined,
@@ -578,6 +573,19 @@ function intersectEnumValues(current: readonly unknown[] | undefined, next: read
   });
 }
 
+function foldNumericBound(current: number | undefined, value: number, combine: typeof Math.max): number {
+  // Preserve invalid input for the final schema validation, even if another rule is stronger.
+  if (!Number.isFinite(value)) {
+    return NaN;
+  }
+
+  return current === undefined ? value : combine(current, value);
+}
+
+function foldSizeBound(current: number | undefined, value: number, combine: typeof Math.max): number {
+  return foldNumericBound(current, Number.isInteger(value) && value >= 0 ? value : NaN, combine);
+}
+
 function applyRuleToProfile(profile: RuleProfile, rule: DtoFieldValidationRule): void {
   if (rule.kind === 'nested') {
     if (rule.each) {
@@ -594,10 +602,17 @@ function applyRuleToProfile(profile: RuleProfile, rule: DtoFieldValidationRule):
     return;
   }
 
+  if (rule.each && (
+    rule.kind === 'string' || rule.kind === 'int' || rule.kind === 'number' || rule.kind === 'boolean'
+    || rule.kind === 'min' || rule.kind === 'max' || rule.kind === 'length'
+    || rule.kind === 'minLength' || rule.kind === 'maxLength' || rule.kind === 'enum' || rule.kind === 'in'
+  )) {
+    profile.eachProfile ??= createRuleProfile();
+    applyRuleToProfile(profile.eachProfile, { ...rule, each: false });
+  }
+
   if (rule.kind === 'enum' || rule.kind === 'in') {
-    if (rule.each) {
-      profile.enumEachValues = intersectEnumValues(profile.enumEachValues, rule.values);
-    } else {
+    if (!rule.each) {
       profile.enumValues = intersectEnumValues(profile.enumValues, rule.values);
     }
 
@@ -606,31 +621,16 @@ function applyRuleToProfile(profile: RuleProfile, rule: DtoFieldValidationRule):
 
   if (rule.kind === 'int') {
     profile.hasIntRule = true;
-
-    if (rule.each) {
-      profile.hasEachIntRule = true;
-    }
-
     return;
   }
 
   if (rule.kind === 'number') {
     profile.hasNumberRule = true;
-
-    if (rule.each) {
-      profile.hasEachNumberRule = true;
-    }
-
     return;
   }
 
   if (rule.kind === 'boolean') {
     profile.hasBooleanRule = true;
-
-    if (rule.each) {
-      profile.hasEachBooleanRule = true;
-    }
-
     return;
   }
 
@@ -651,56 +651,62 @@ function applyRuleToProfile(profile: RuleProfile, rule: DtoFieldValidationRule):
 
   if (rule.kind === 'minLength') {
     if (rule.each) {
-      profile.hasStringRuleForEach = true;
       return;
     }
 
-    profile.minLength = profile.minLength === undefined ? rule.value : Math.max(profile.minLength, rule.value);
+    profile.hasStringRule = true;
+    profile.minLength = foldSizeBound(profile.minLength, rule.value, Math.max);
     return;
   }
 
   if (rule.kind === 'maxLength') {
     if (rule.each) {
-      profile.hasStringRuleForEach = true;
       return;
     }
 
-    profile.maxLength = profile.maxLength === undefined ? rule.value : Math.min(profile.maxLength, rule.value);
+    profile.hasStringRule = true;
+    profile.maxLength = foldSizeBound(profile.maxLength, rule.value, Math.min);
     return;
   }
 
   if (rule.kind === 'length' && !rule.each) {
-    profile.minLength = profile.minLength === undefined ? rule.min : Math.max(profile.minLength, rule.min);
+    profile.hasStringRule = true;
+    profile.minLength = foldSizeBound(profile.minLength, rule.min, Math.max);
 
     if (rule.max !== undefined) {
-      profile.maxLength = profile.maxLength === undefined ? rule.max : Math.min(profile.maxLength, rule.max);
+      profile.maxLength = foldSizeBound(profile.maxLength, rule.max, Math.min);
     }
 
     return;
   }
 
   if (rule.kind === 'arrayNotEmpty' && !rule.each) {
-    profile.minItems = profile.minItems === undefined ? 1 : Math.max(profile.minItems, 1);
+    profile.hasArrayRule = true;
+    profile.minItems = foldSizeBound(profile.minItems, 1, Math.max);
     return;
   }
 
   if (rule.kind === 'arrayMinSize' && !rule.each) {
-    profile.minItems = profile.minItems === undefined ? rule.value : Math.max(profile.minItems, rule.value);
+    profile.hasArrayRule = true;
+    profile.minItems = foldSizeBound(profile.minItems, rule.value, Math.max);
     return;
   }
 
   if (rule.kind === 'arrayMaxSize' && !rule.each) {
-    profile.maxItems = profile.maxItems === undefined ? rule.value : Math.min(profile.maxItems, rule.value);
+    profile.hasArrayRule = true;
+    profile.maxItems = foldSizeBound(profile.maxItems, rule.value, Math.min);
     return;
   }
 
   if (rule.kind === 'min' && !rule.each) {
-    profile.minimum = profile.minimum === undefined ? rule.value : Math.max(profile.minimum, rule.value);
+    profile.hasNumberRule = true;
+    profile.minimum = foldNumericBound(profile.minimum, rule.value, Math.max);
     return;
   }
 
   if (rule.kind === 'max' && !rule.each) {
-    profile.maximum = profile.maximum === undefined ? rule.value : Math.min(profile.maximum, rule.value);
+    profile.hasNumberRule = true;
+    profile.maximum = foldNumericBound(profile.maximum, rule.value, Math.min);
     return;
   }
 
@@ -746,35 +752,43 @@ function inferPrimitiveTypeFromRules(
     return { items: inferEachItemSchema(rules, context, profile) ?? {}, type: 'array' };
   }
 
-  if (profile.enumValues) {
-    return createEnumSchema(profile.enumValues);
-  }
+  return inferScalarSchema(profile);
+}
 
+function inferScalarSchema(profile: RuleProfile, target: 'field' | 'item' = 'field'): OpenApiSchemaObject | undefined {
+  let schema: OpenApiSchemaObject | undefined;
   if (profile.hasIntRule) {
-    return { type: 'integer' };
+    schema = { type: 'integer' };
+  } else if (profile.hasNumberRule) {
+    schema = { type: 'number' };
+  } else if (profile.hasBooleanRule) {
+    schema = { type: 'boolean' };
+  } else if (profile.hasDateRule) {
+    schema = { format: 'date-time', type: 'string' };
+  } else if (profile.hasObjectRule) {
+    schema = { additionalProperties: true, type: 'object' };
+  } else if (profile.hasStringRule) {
+    schema = { type: 'string' };
   }
 
-  if (profile.hasNumberRule) {
-    return { type: 'number' };
+  // Only the field itself skips validation for null. An array element must
+  // satisfy every applicable each rule, even when its enum contains null.
+  const values = target === 'item' && schema
+    ? profile.enumValues?.filter((value) => value !== null)
+    : profile.enumValues;
+  const enumSchema = values ? createEnumSchema(values) : undefined;
+  if (!schema || enumSchema?.not || enumSchema?.type === 'null') {
+    return enumSchema;
   }
 
-  if (profile.hasBooleanRule) {
-    return { type: 'boolean' };
-  }
-
-  if (profile.hasDateRule) {
-    return { format: 'date-time', type: 'string' };
-  }
-
-  if (profile.hasObjectRule) {
-    return { additionalProperties: true, type: 'object' };
-  }
-
-  if (profile.hasStringRule) {
-    return { type: 'string' };
-  }
-
-  return undefined;
+  const type = schema.type;
+  return {
+    ...enumSchema,
+    ...schema,
+    ...(enumSchema?.enum?.includes(null) && typeof type === 'string' && type !== 'null'
+      ? { type: [type, 'null'] }
+      : {}),
+  };
 }
 
 function inferEachItemSchema(
@@ -786,34 +800,29 @@ function inferEachItemSchema(
     return composeNestedTargetsSchema(profile.nestedEachRules, context);
   }
 
-  if (profile.enumEachValues) {
-    return createEnumSchema(profile.enumEachValues);
+  if (profile.eachProfile) {
+    const inferred = inferScalarSchema(profile.eachProfile, 'item');
+    if (inferred) {
+      return applyProfileConstraints(inferred, profile.eachProfile);
+    }
   }
 
-  if (profile.hasStringRule || profile.hasStringRuleForEach) {
+  if (profile.hasStringRule) {
     return { type: 'string' };
-  }
-
-  if (profile.hasEachIntRule) {
-    return { type: 'integer' };
-  }
-
-  if (profile.hasEachNumberRule) {
-    return { type: 'number' };
-  }
-
-  if (profile.hasEachBooleanRule) {
-    return { type: 'boolean' };
   }
 
   return undefined;
 }
 
 function applyValidationConstraints(schema: OpenApiSchemaObject, rules: readonly DtoFieldValidationRule[]): OpenApiSchemaObject {
-  const nextSchema: OpenApiSchemaObject = { ...schema };
-  const profile = getRuleProfile(rules);
+  return applyProfileConstraints(schema, getRuleProfile(rules));
+}
 
-  if (nextSchema.type === 'string') {
+function applyProfileConstraints(schema: OpenApiSchemaObject, profile: RuleProfile): OpenApiSchemaObject {
+  const nextSchema: OpenApiSchemaObject = { ...schema };
+  const types = Array.isArray(nextSchema.type) ? nextSchema.type : [nextSchema.type];
+
+  if (types.includes('string')) {
     if (profile.minLength !== undefined) {
       nextSchema.minLength = profile.minLength;
     }
@@ -827,7 +836,7 @@ function applyValidationConstraints(schema: OpenApiSchemaObject, rules: readonly
     }
   }
 
-  if (nextSchema.type === 'number' || nextSchema.type === 'integer') {
+  if (types.includes('number') || types.includes('integer')) {
     if (profile.minimum !== undefined) {
       nextSchema.minimum = profile.minimum;
     }
@@ -837,7 +846,7 @@ function applyValidationConstraints(schema: OpenApiSchemaObject, rules: readonly
     }
   }
 
-  if (nextSchema.type === 'array') {
+  if (types.includes('array')) {
     if (profile.minItems !== undefined) {
       nextSchema.minItems = profile.minItems;
     }
@@ -1038,7 +1047,7 @@ function ensureErrorResponseSchema(componentSchemas: Record<string, OpenApiSchem
                   field: { type: 'string' },
                   message: { type: 'string' },
                   source: {
-                    enum: ['path', 'query', 'header', 'cookie', 'body'],
+                    enum: ['path', 'query', 'header', 'cookie', 'body', 'files'],
                     type: 'string',
                   },
                 },

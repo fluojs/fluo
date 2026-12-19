@@ -1,133 +1,15 @@
 import { createNodeTestApplication } from './test-support/application.js';
 import { Inject, Scope } from '@fluojs/core';
-import type { Application } from '@fluojs/runtime';
 import { defineModule } from '@fluojs/runtime';
-import { HTTP_APPLICATION_ADAPTER } from '@fluojs/runtime/internal';
 
 import { describe, expect, it } from 'vitest';
-import { WebSocket } from 'ws';
 
 import { Resolver, Subscription } from './decorators.js';
 import { GraphqlModule } from './module.js';
 
-type GraphqlWebSocketMessage = {
-  id?: string;
-  payload?: {
-    data?: Record<string, unknown>;
-    errors?: Array<{ message?: string }>;
-  };
-  type: string;
-};
+import { createNetworkResources, getBoundPort, onceWebSocketClosed, readGraphqlWebSocketMessages } from './network.test-fixture.js';
 
-async function resolveListeningPort(app: Application): Promise<number> {
-  const adapter = await app.get(HTTP_APPLICATION_ADAPTER);
-  const server = adapter.getServer?.() as { address?: () => unknown } | undefined;
-  const address = server?.address?.();
-
-  if (!address || typeof address !== 'object' || !('port' in address)) {
-    throw new Error('Failed to resolve the listening port of the bootstrapped application.');
-  }
-
-  return (address as { port: number }).port;
-}
-
-function onceGraphqlWebSocketMessage(socket: WebSocket): Promise<GraphqlWebSocketMessage> {
-  return new Promise((resolve, reject) => {
-    const handleClose = (code: number, reason: Buffer) => {
-      reject(new Error(`WebSocket closed before message: ${String(code)} ${reason.toString('utf8')}`));
-    };
-    const handleMessage = (data: unknown) => {
-      socket.off('close', handleClose);
-
-      if (typeof data === 'string') {
-        resolve(JSON.parse(data) as GraphqlWebSocketMessage);
-        return;
-      }
-
-      if (data instanceof ArrayBuffer) {
-        resolve(JSON.parse(Buffer.from(data).toString('utf8')) as GraphqlWebSocketMessage);
-        return;
-      }
-
-      if (ArrayBuffer.isView(data)) {
-        resolve(
-          JSON.parse(Buffer.from(data.buffer, data.byteOffset, data.byteLength).toString('utf8')) as GraphqlWebSocketMessage,
-        );
-        return;
-      }
-
-      reject(new Error(`Unsupported websocket message payload: ${String(data)}`));
-    };
-
-    socket.once('close', handleClose);
-    socket.once('error', reject);
-    socket.once('message', handleMessage);
-  });
-}
-
-function readGraphqlWebSocketMessages(socket: WebSocket, count: number): Promise<GraphqlWebSocketMessage[]> {
-  return new Promise((resolve, reject) => {
-    const messages: GraphqlWebSocketMessage[] = [];
-    const handleClose = (code: number, reason: Buffer) => {
-      cleanup();
-      reject(new Error(`WebSocket closed before collecting ${String(count)} messages: ${String(code)} ${reason.toString('utf8')}`));
-    };
-    const handleError = (error: Error) => {
-      cleanup();
-      reject(error);
-    };
-    const handleMessage = (data: unknown) => {
-      if (typeof data === 'string') {
-        messages.push(JSON.parse(data) as GraphqlWebSocketMessage);
-      } else if (data instanceof ArrayBuffer) {
-        messages.push(JSON.parse(Buffer.from(data).toString('utf8')) as GraphqlWebSocketMessage);
-      } else if (ArrayBuffer.isView(data)) {
-        messages.push(
-          JSON.parse(Buffer.from(data.buffer, data.byteOffset, data.byteLength).toString('utf8')) as GraphqlWebSocketMessage,
-        );
-      } else {
-        cleanup();
-        reject(new Error(`Unsupported websocket message payload: ${String(data)}`));
-        return;
-      }
-
-      if (messages.length === count) {
-        cleanup();
-        resolve(messages);
-      }
-    };
-    const cleanup = () => {
-      socket.off('close', handleClose);
-      socket.off('error', handleError);
-      socket.off('message', handleMessage);
-    };
-
-    socket.on('close', handleClose);
-    socket.on('error', handleError);
-    socket.on('message', handleMessage);
-  });
-}
-
-async function connectGraphqlWebSocket(port: number): Promise<WebSocket> {
-  const socket = await new Promise<WebSocket>((resolve, reject) => {
-    const openedSocket = new WebSocket(`ws://127.0.0.1:${String(port)}/graphql`, 'graphql-transport-ws');
-
-    openedSocket.once('open', () => resolve(openedSocket));
-    openedSocket.once('error', reject);
-  });
-  const acknowledgement = onceGraphqlWebSocketMessage(socket);
-
-  socket.send(JSON.stringify({ type: 'connection_init' }));
-  await expect(acknowledgement).resolves.toEqual({ type: 'connection_ack' });
-
-  return socket;
-}
-
-function onceWebSocketClosed(socket: WebSocket): Promise<void> {
-  return new Promise((resolve) => {
-    socket.once('close', () => resolve());
-  });
-}
+const { connect: connectGraphqlWebSocket, defer } = createNetworkResources();
 
 describe('GraphQL cleanup retry ownership', () => {
   it('creates a fresh websocket operation scope when completed cleanup fails for the same operation id', async () => {
@@ -177,9 +59,13 @@ describe('GraphQL cleanup retry ownership', () => {
 
     const app = await createNodeTestApplication(AppModule, { cors: false, port: 0 });
 
+    let disposed = false;
+    defer(async () => {
+      if (!disposed) await app.close();
+    });
     await app.listen();
 
-    const port = await resolveListeningPort(app);
+    const port = await getBoundPort(app);
 
     const socket = await connectGraphqlWebSocket(port);
     const firstMessages = readGraphqlWebSocketMessages(socket, 2);
@@ -234,6 +120,7 @@ describe('GraphQL cleanup retry ownership', () => {
     socket.close();
     await closed;
     await expect(app.close()).resolves.toBeUndefined();
+    disposed = true;
     expect(destroyAttempts).toBe(3);
   });
 });

@@ -96,6 +96,31 @@ Full-verification package builds are transferred only within the same workflow r
 
 Two native tasks preserve all maintained runtime-specific checks. `native-bun` runs Bun routing/lifecycle and Drizzle using their respective locked versions. `native-web` runs every Bun/Workers portability case and both native cookie commands. Grouping does not replace a floor runtime with a newer one. Any required command failure, missing evidence, cancellation or unexpected skip blocks `Verify`.
 
+The existing primary `packages-1` task also owns three separate commands:
+`pnpm --filter @fluojs/platform-nextjs test:e2e`,
+`node --test packages/email/tests/queue-binary-attachments.node.test.mjs`, and
+`node --test packages/discord/src/webhook-cancellation.test.ts`. Full PR and
+extended plans retain all three; scoped plans retain each command when its
+package is selected, including through a transitive reverse dependent. Each
+consumes the provenance-bound primary build archive after a task-local frozen
+install. Next stages public distribution files and the packaged loader into a
+temporary real Next dev/build/start app. Email uses the emitted public root and
+queue exports with recording transport/queue fixtures; Discord directly imports
+the emitted webhook module. These are distinct from source Vitest, packed
+installation, native database, and provider delivery evidence.
+
+Next resolves React and React DOM from its own installation, including pnpm peer layouts. Root workspace links for those packages are not required. To check cleanup after the real host matrix, run `FLUO_E2E_FAIL_OPERATION=1 pnpm --filter @fluojs/platform-nextjs test:e2e`. Expect a nonzero exit with `FLUO_E2E_EXPECTED_OPERATION_FAILURE`. The report records the original failure, each child’s settlement, gate closure, and temporary app removal. If cleanup also fails, the operation error comes first.
+
+`native-web` additionally runs
+`node --test tooling/native-runtime/cloudflare-workers-response-cookie-conformance-harness.test.mjs`
+as an independent injected lifecycle command, alongside the separate real-workerd
+cookie command. It is not imported as a substitute for either native command.
+Each selected command has its own ordered result and log digest; missing, failed,
+stale or altered evidence blocks aggregation. Next's `report.json` and child
+command logs are copied into task diagnostics on both success and failure.
+Prose-only plans add none of these host/emitted/native commands or builds.
+This admission keeps the 17 definitions and existing task/job partitions.
+
 The focused `test:node-floor` command remains available for local checks, not as a substitute for full CI verification. It covers manifest classification, all scaffold profiles, config env-file/watch behavior, the published portable runtime import, Node HTTP listeners, adapter portability, and the existing Vite compatibility seam. The required runtime-only lane executes on exact Node `24.0.0`, so CI does not substitute a later 24.x patch for the runtime floor claim.
 
 ## PR verification selection

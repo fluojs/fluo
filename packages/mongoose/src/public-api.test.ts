@@ -37,7 +37,6 @@ describe('@fluojs/mongoose public API surface', () => {
     expect(mongoosePublicApi).toHaveProperty('MONGOOSE_CONNECTION');
     expect(mongoosePublicApi).toHaveProperty('MONGOOSE_DISPOSE');
     expect(mongoosePublicApi).toHaveProperty('MONGOOSE_OPTIONS');
-    expect(mongoosePublicApi).toHaveProperty('Transaction');
   });
 
   it('does not expose internal module wiring values from the root barrel', () => {

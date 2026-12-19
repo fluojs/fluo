@@ -12,6 +12,21 @@ Fixture typecheck는 workspace와 동일한 TypeScript 6.0.2를 사용하고, �
 `skipLibCheck` override 없이 저장소의 `tsconfig.base.json`을 상속합니다.
 NodeNext 해석과 ES2024/Web API 타입은 native consumer 환경에 맞춥니다.
 
+## 타입 검사와 데이터베이스 검증
+
+ORM 유지보수자는 트랜잭션 핸들, 네이티브 옵션, 자원 정리 또는 재시도 동작을
+변경할 때 이 절차를 수동으로 실행합니다. 아래 워크스페이스 빌드와 독립적인
+frozen 설치 후 `pnpm run typecheck:drizzle --listFiles`를 실행합니다.
+종료 코드와 `libsql.test-fixture.ts`, `drizzle-native-transaction-types.test-fixture.ts`
+두 파일이 모두 포함된 목록을 보존합니다. 두 소비자를 컴파일만 하고 파일을
+생성하거나 실행하지 않으므로 데이터베이스는 필요하지 않습니다.
+
+드라이버 동작을 변경했다면 아래 데이터베이스 검증도 수행합니다. 같은 실행의
+Docker 준비 결과, TAP 집계, `result.json`과 두 정리 결과를 보존합니다.
+컴파일 성공으로 데이터베이스 검증을 대신하지 않습니다. Docker와 이미지 접근,
+격리된 PostgreSQL 및 MongoDB 자원이 필요하므로 자동 CI 작업으로 추가하지 않고
+유지보수자가 명시적으로 실행합니다.
+
 ## 실행
 
 먼저 worktree 담당자가 세 통합 패키지와 workspace 의존성을 빌드해야 합니다.

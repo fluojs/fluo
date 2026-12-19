@@ -1,3 +1,5 @@
+import { resolve } from 'node:path';
+import ts from 'typescript';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 
 import * as cqrsModuleSource from './module.js';
@@ -44,6 +46,33 @@ describe('@fluojs/cqrs public API surface', () => {
 
   it('keeps dispatch context topology state out of the public type surface', () => {
     expectTypeOf<PublicDispatchContextInternalKeys>().toEqualTypeOf<never>();
+  });
+
+  it('typechecks the opaque dispatch context through the emitted package resolution', () => {
+    const packageRoot = resolve(import.meta.dirname, '..');
+    const fixture = resolve(packageRoot, 'public-api-consumer.ts');
+    const source = `
+      import type { CqrsDispatchContext } from '@fluojs/cqrs';
+      type Assert<T extends true> = T;
+      type Opaque = Assert<Extract<keyof CqrsDispatchContext, 'activeRoutes' | 'depth' | 'path'> extends never ? true : false>;
+      export type { Opaque };
+    `;
+    const options: ts.CompilerOptions = {
+      module: ts.ModuleKind.NodeNext,
+      moduleResolution: ts.ModuleResolutionKind.NodeNext,
+      noEmit: true,
+      strict: true,
+      target: ts.ScriptTarget.ESNext,
+    };
+    const host = ts.createCompilerHost(options);
+    const resolved = ts.resolveModuleName('@fluojs/cqrs', fixture, options, host, undefined, undefined, ts.ModuleKind.ESNext);
+    expect(resolved.resolvedModule?.resolvedFileName).toBe(resolve(packageRoot, 'dist/index.d.ts'));
+    const original = host.getSourceFile;
+    host.getSourceFile = (path, languageVersion, onError, shouldCreateNewSourceFile) => path === fixture
+      ? ts.createSourceFile(path, source, languageVersion, true)
+      : original(path, languageVersion, onError, shouldCreateNewSourceFile);
+    const program = ts.createProgram([fixture], options, host);
+    expect(ts.getPreEmitDiagnostics(program).map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n'))).toEqual([]);
   });
 
   it('does not expose removed legacy error aliases', () => {

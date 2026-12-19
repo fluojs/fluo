@@ -12,6 +12,21 @@ not execute it without databases. `run.mjs` passes it explicitly to Node's
 and extends the repository's `tsconfig.base.json` without a local `skipLibCheck`
 override. NodeNext resolution and ES2024/Web API types match the native consumer.
 
+## Compile-only and database verification
+
+The ORM maintainer runs this manual profile when changing transaction handles,
+native options, disposal or retry behavior. After the workspace build and
+independent frozen install below, run `pnpm run typecheck:drizzle --listFiles`.
+Keep the exit status and file list showing both `libsql.test-fixture.ts` and
+`drizzle-native-transaction-types.test-fixture.ts`. This compiles both consumers
+without emitting or running either file. It does not require a database.
+
+For changes to driver behavior, also run the database steps below. Keep the
+Docker readiness output, TAP totals, `result.json` and both cleanup outcomes
+from the same run. A compiler pass is not a database pass. This remains an
+explicit maintainer check, not an automatic CI job: the database run requires
+Docker, image access and isolated PostgreSQL and MongoDB resources.
+
 ## Run
 
 Have the worktree owner build the three integration packages and their workspace

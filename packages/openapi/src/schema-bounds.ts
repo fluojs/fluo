@@ -64,14 +64,18 @@ function normalizeOpenApiSchemaBounds(
   const normalized: OpenApiSchemaObject = { ...schema };
   normalizedSchemas.set(schema, normalized);
 
-  if (typeof schema.exclusiveMinimum === 'number' && !Number.isFinite(schema.exclusiveMinimum)) {
-    throw new TypeError(`OpenAPI schema ${path}.exclusiveMinimum must be a finite number.`);
+  for (const keyword of ['minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum'] as const) {
+    if (schema[keyword] !== undefined && !Number.isFinite(schema[keyword])) {
+      throw new TypeError(`OpenAPI schema ${path}.${keyword} must be a finite number.`);
+    }
   }
 
-  if (typeof schema.exclusiveMaximum === 'number' && !Number.isFinite(schema.exclusiveMaximum)) {
-    throw new TypeError(`OpenAPI schema ${path}.exclusiveMaximum must be a finite number.`);
+  for (const keyword of ['minLength', 'maxLength', 'minItems', 'maxItems'] as const) {
+    const bound = schema[keyword];
+    if (bound !== undefined && (!Number.isInteger(bound) || bound < 0)) {
+      throw new TypeError(`OpenAPI schema ${path}.${keyword} must be a non-negative integer.`);
+    }
   }
-
 
   if (schema.allOf) {
     normalized.allOf = normalizeSchemaList(schema.allOf, `${path}.allOf`, normalizedSchemas);

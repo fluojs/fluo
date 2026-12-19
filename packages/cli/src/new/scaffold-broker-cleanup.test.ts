@@ -101,7 +101,10 @@ export async function connect() {
   return {
     async close() {
       globalThis.__events.push('nats.connection.close');
-      if (globalThis.__cleanupFails) throw new Error('nats cleanup failed');
+      if (globalThis.__cleanupFails) {
+        globalThis.__natsCleanupError = new Error('nats cleanup failed');
+        throw globalThis.__natsCleanupError;
+      }
     },
     publish() {}, request() {}, subscribe() {},
   };
@@ -122,7 +125,10 @@ export class Kafka {
       async connect() { globalThis.__events.push('kafka.producer.connect'); },
       async disconnect() {
         globalThis.__events.push('kafka.producer.disconnect');
-        if (globalThis.__cleanupFails) throw new Error('producer cleanup failed');
+        if (globalThis.__cleanupFails) {
+          globalThis.__producerCleanupError = new Error('producer cleanup failed');
+          throw globalThis.__producerCleanupError;
+        }
       },
     };
   }
@@ -137,7 +143,10 @@ export class Kafka {
       },
       async disconnect() {
         globalThis.__events.push('kafka.consumer.disconnect');
-        if (globalThis.__cleanupFails) throw new Error('consumer cleanup failed');
+        if (globalThis.__cleanupFails) {
+          globalThis.__consumerCleanupError = new Error('consumer cleanup failed');
+          throw globalThis.__consumerCleanupError;
+        }
       },
     };
   }
@@ -154,7 +163,10 @@ export class Kafka {
   return {
     async close() {
       globalThis.__events.push('rabbitmq.connection.close');
-      if (globalThis.__cleanupFails) throw new Error('connection cleanup failed');
+      if (globalThis.__cleanupFails) {
+        globalThis.__connectionCleanupError = new Error('connection cleanup failed');
+        throw globalThis.__connectionCleanupError;
+      }
     },
     async createConfirmChannel() {
       globalThis.__events.push('rabbitmq.channel.create');
@@ -228,13 +240,18 @@ describe('generated broker starter cleanup', () => {
 if (typeof imported.AppModule !== 'function') throw new Error('AppModule was not exported.');
 const transport = globalThis.__fluoGeneratedTransport;
 await transport.listen(() => undefined);
-globalThis.__events.length = 0;
 globalThis.__delegatedCloseFails = true;
 await transport.close().then(
   () => { throw new Error('Expected delegated close failure.'); },
   (error) => assert.equal(error, globalThis.__delegatedCloseError),
 );
-assert.deepEqual(globalThis.__events, ['transport.close', ...${JSON.stringify(expectedEvents)}]);
+for (const event of ${JSON.stringify(expectedEvents)}) {
+  if (!globalThis.__events.includes(event)) throw new Error('Missing cleanup event: ' + event);
+}
+assert.deepEqual(globalThis.__events, ${JSON.stringify([
+  ...(transport === 'kafka' ? ['kafka.producer.connect', 'kafka.consumer.connect'] : transport === 'rabbitmq' ? ['rabbitmq.channel.create'] : []),
+  'transport.close', ...expectedEvents,
+])});
 `,
     );
   });
@@ -255,9 +272,17 @@ await transport.close().then(
     const errors = Array.isArray(error.errors) ? error.errors : [];
     const messages = errors.map((cause) => cause?.message || String(cause));
     assert.deepEqual(messages, ['delegated close failed', 'nats cleanup failed']);
+    if (!messages.includes('delegated close failed') || !messages.includes('nats cleanup failed')) {
+      throw new Error('NATS starter did not aggregate delegated and connection close errors: ' + messages.join(', '));
+    }
+    assert.deepEqual(errors, [globalThis.__delegatedCloseError, globalThis.__natsCleanupError]);
     assert.equal(errors[0], globalThis.__delegatedCloseError);
+    assert.equal(errors[1], globalThis.__natsCleanupError);
   },
 );
+if (!globalThis.__events.includes('nats.connection.close')) {
+  throw new Error('NATS connection cleanup was not attempted.');
+}
 assert.deepEqual(globalThis.__events, ['transport.close', 'nats.connection.close']);
 `,
     );
@@ -315,9 +340,20 @@ await transport.listen(() => undefined).then(
     const errors = Array.isArray(error.errors) ? error.errors : [];
     const messages = errors.map((cause) => cause?.message || String(cause));
     assert.deepEqual(messages, ['consumer connect failed', 'consumer cleanup failed', 'producer cleanup failed']);
+    for (const message of ['consumer connect failed', 'consumer cleanup failed', 'producer cleanup failed']) {
+      if (!messages.includes(message)) {
+        throw new Error('Kafka starter omitted "' + message + '" from initialization errors: ' + messages.join(', '));
+      }
+    }
+    assert.deepEqual(errors, [globalThis.__startupError, globalThis.__consumerCleanupError, globalThis.__producerCleanupError]);
     assert.equal(errors[0], globalThis.__startupError);
+    assert.equal(errors[1], globalThis.__consumerCleanupError);
+    assert.equal(errors[2], globalThis.__producerCleanupError);
   },
 );
+for (const event of ['kafka.consumer.disconnect', 'kafka.producer.disconnect']) {
+  if (!globalThis.__events.includes(event)) throw new Error('Missing cleanup event: ' + event);
+}
 assert.deepEqual(globalThis.__events, ['kafka.producer.connect', 'kafka.consumer.connect', 'kafka.consumer.disconnect', 'kafka.producer.disconnect']);
 `,
     );
@@ -338,9 +374,19 @@ await transport.listen(() => undefined).then(
     const errors = Array.isArray(error.errors) ? error.errors : [];
     const messages = errors.map((cause) => cause?.message || String(cause));
     assert.deepEqual(messages, ['channel creation failed', 'connection cleanup failed']);
+    for (const message of ['channel creation failed', 'connection cleanup failed']) {
+      if (!messages.includes(message)) {
+        throw new Error('RabbitMQ starter omitted "' + message + '" from initialization errors: ' + messages.join(', '));
+      }
+    }
+    assert.deepEqual(errors, [globalThis.__startupError, globalThis.__connectionCleanupError]);
     assert.equal(errors[0], globalThis.__startupError);
+    assert.equal(errors[1], globalThis.__connectionCleanupError);
   },
 );
+if (!globalThis.__events.includes('rabbitmq.connection.close')) {
+  throw new Error('RabbitMQ connection was not closed.');
+}
 assert.deepEqual(globalThis.__events, ['rabbitmq.channel.create', 'rabbitmq.connection.close']);
 `,
     );
@@ -371,8 +417,9 @@ await transport.listen(() => undefined);
 await transport.close();
 assert.deepEqual(globalThis.__events, ${JSON.stringify(transportName === 'kafka'
   ? ['kafka.producer.connect', 'kafka.consumer.connect', 'kafka.consumer.disconnect', 'kafka.producer.disconnect',
-    'kafka.producer.connect', 'kafka.consumer.connect', 'transport.close', 'kafka.consumer.disconnect', 'kafka.producer.disconnect']
-  : ['rabbitmq.channel.create', 'rabbitmq.connection.close', 'rabbitmq.channel.create', 'transport.close', 'rabbitmq.channel.close', 'rabbitmq.connection.close'])});
+      'kafka.producer.connect', 'kafka.consumer.connect', 'transport.close', 'kafka.consumer.disconnect', 'kafka.producer.disconnect']
+  : ['rabbitmq.channel.create', 'rabbitmq.connection.close', 'rabbitmq.channel.create',
+      'transport.close', 'rabbitmq.channel.close', 'rabbitmq.connection.close'])});
 `,
     );
   });
@@ -511,4 +558,22 @@ setInterval(() => {}, 60_000);
     expect(String(Reflect.get(Object(failure), 'stderr'))).toContain('held generated child diagnostic');
     expect(existsSync(projectDirectory)).toBe(false);
   }, 15_000);
+
+  it.each([
+    ['kafka', 'KAFKA_RESPONSE_TOPIC', 'responseTopic', 'explicit-native-fixture-response-topic'],
+    ['rabbitmq', 'RABBITMQ_RESPONSE_QUEUE', 'responseQueue', 'explicit-native-fixture-response-queue'],
+  ] as const)('generated %s starter forwards the explicit %s value to its transport option', async (transportName, variable, option, value) => {
+    const projectDirectory = await generateBrokerStarter(transportName);
+
+    runAssertionScript(
+      projectDirectory,
+      `await import(__MODULE_URL__);
+const transport = globalThis.__fluoGeneratedTransport;
+await transport.listen(() => undefined);
+assert.equal(globalThis.__lastCreatedOptions[${JSON.stringify(option)}], ${JSON.stringify(value)});
+await transport.close();
+`,
+      { env: { [variable]: value } },
+    );
+  });
 });

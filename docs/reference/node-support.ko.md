@@ -89,6 +89,30 @@ Authentication, 일반 authorization, malformed metadata, expired artifact, dige
 
 두 native task가 유지되는 모든 runtime별 검증을 보존합니다. `native-bun`은 각자 고정된 버전으로 Bun routing/lifecycle과 Drizzle을 실행합니다. `native-web`은 모든 Bun/Workers portability 사례와 두 native cookie 명령을 실행합니다. Job을 묶어도 floor runtime을 최신 버전으로 대체하지 않습니다. 필수 명령 실패, 증거 누락, 취소, 예상치 못한 skip은 `Verify`를 차단합니다.
 
+기존 primary `packages-1` task는 다음 세 명령도 각각 소유합니다.
+`pnpm --filter @fluojs/platform-nextjs test:e2e`,
+`node --test packages/email/tests/queue-binary-attachments.node.test.mjs`,
+`node --test packages/discord/src/webhook-cancellation.test.ts`.
+Full PR과 extended plan은 세 명령 모두 유지하고, scoped plan은 전이 reverse
+dependent를 포함해 해당 package가 선택될 때 각 명령을 유지합니다. Task 내부의
+frozen install 뒤 provenance로 묶인 primary build archive를 소비합니다.
+Next는 public distribution 파일과 packaged loader를 임시 실제 Next
+dev/build/start 앱에 staging합니다. Email은 recording transport/queue fixture로
+emitted public root와 queue export를 실행하고, Discord는 emitted webhook module을
+직접 import합니다. Source Vitest, packed installation, native database 및 provider
+delivery 증거와는 각각 구별합니다.
+
+Next는 pnpm의 peer 배치를 포함해 자체 설치 경로에서 React와 React DOM을 찾으므로 두 패키지의 루트 워크스페이스 링크가 필요하지 않습니다. 실제 호스트 검사 후 정리 동작을 확인하려면 `FLUO_E2E_FAIL_OPERATION=1 pnpm --filter @fluojs/platform-nextjs test:e2e`를 실행합니다. `FLUO_E2E_EXPECTED_OPERATION_FAILURE`와 함께 0이 아닌 코드로 종료되어야 합니다. 보고서는 최초 실패와 각 자식 프로세스 종료, 게이트 종료, 임시 앱 삭제를 기록합니다. 정리도 실패하면 원래 작업 오류를 먼저 보존합니다.
+
+`native-web`은 별도 real-workerd cookie 명령과 함께 독립 injected lifecycle 명령인
+`node --test tooling/native-runtime/cloudflare-workers-response-cookie-conformance-harness.test.mjs`도
+실행합니다. 어느 native 명령도 이 harness를 import하는 것으로 대체하지 않습니다.
+선택된 명령마다 순서가 있는 결과와 log digest를 남기며, 누락·실패·stale·변조된
+증거는 집계를 차단합니다. Next의 `report.json`과 child command log는 성공과 실패
+모두 task diagnostics로 복사합니다. 일반 문서만 변경한 plan에는 이 host/emitted/native
+명령이나 build를 추가하지 않습니다. 이 admission은 17개 정의와 기존 task/job
+partition을 유지합니다.
+
 집중 검증 명령인 `test:node-floor`는 로컬 확인용으로 유지하며 전체 CI 검증을 대체하지 않습니다. 이 명령은 manifest 분류, 모든 scaffold profile, config env-file/watch 동작, 배포 portable runtime import, Node HTTP listener, adapter portability, 기존 Vite compatibility seam을 검증합니다. 필수 runtime-only lane은 exact Node `24.0.0`에서 실행되므로 CI는 runtime floor 검증을 더 최신인 24.x patch로 대체하지 않습니다.
 
 ## PR verification selection

@@ -212,6 +212,38 @@ test('aggregate requires every full PR shard result and rejects cancelled jobs d
     /job failed|cancelled/u);
   assert.throws(() => aggregateResults(plan, output, artifacts, { ...jobs, build: { result: 'skipped' } }),
     /job failed|skipped/u);
+  for (const argv of [
+    '--filter @fluojs/platform-nextjs test:e2e',
+    '--test packages/email/tests/queue-binary-attachments.node.test.mjs',
+    '--test packages/discord/src/webhook-cancellation.test.ts',
+    '--test tooling/native-runtime/cloudflare-workers-response-cookie-conformance-harness.test.mjs',
+    '--test tooling/native-runtime/cloudflare-workers-response-cookie-conformance.test.mjs',
+  ]) {
+    const task = plan.tasks.find(({ commands }) => commands.some((command) => command.argv.join(' ') === argv));
+    assert.ok(task, argv);
+    const path = join(output, `${task.id}.json`);
+    const original = readFileSync(path, 'utf8');
+    const index = task.commands.findIndex((command) => command.argv.join(' ') === argv);
+    for (const mutate of [
+      (result) => { result.commands.splice(index, 1); },
+      (result) => { result.commands[index].exitCode = 1; },
+      (result) => { result.commands[index].signal = 'SIGTERM'; },
+      (result) => { result.commands[index].spawnError = 'spawn failed'; },
+      (result) => { result.commands[index].identityAfter.treeSha = '9'.repeat(40); },
+      (result) => { result.commands[index].command.argv = ['test:babel']; },
+    ]) {
+      const changed = JSON.parse(original);
+      mutate(changed);
+      writeFileSync(path, JSON.stringify(changed));
+      assert.throws(() => aggregateResults(plan, output, artifacts, jobs), /invalid task result|task command failed/u, argv);
+      writeFileSync(path, original);
+    }
+    const result = JSON.parse(original);
+    const logPath = join(output, result.logs[index].path);
+    writeFileSync(logPath, 'tampered');
+    assert.throws(() => aggregateResults(plan, output, artifacts, jobs), /task log changed/u, argv);
+    writeFileSync(logPath, 'synthetic success');
+  }
   const staticResultPath = join(output, 'static.json');
   const originalStaticResult = readFileSync(staticResultPath, 'utf8');
   const failedPreparation = JSON.parse(originalStaticResult);

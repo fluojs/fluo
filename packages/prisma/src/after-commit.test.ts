@@ -3,7 +3,7 @@ import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
   type AfterCommitCallback,
   AfterCommitCapabilityError,
-  type AfterCommitError,
+  AfterCommitError,
   type PrismaHandleProvider,
   PrismaService,
   Transaction,
@@ -282,6 +282,12 @@ describe('Prisma afterCommit', () => {
         { status: 'fulfilled', value: undefined },
       ],
     });
+    const outcome = await operation.catch((error: unknown) => error);
+    if (!(outcome instanceof AfterCommitError)) throw new Error('Expected an AfterCommitError.');
+    expect(outcome.errors[0]).toBe(hookError);
+    const rejectedHook = outcome.results[0];
+    if (rejectedHook?.status !== 'rejected') throw new Error('Expected a rejected hook.');
+    expect(rejectedHook.reason).toBe(hookError);
     expect(nativeCalls).toBe(1);
     expect(lastHookRan).toBe(true);
   });

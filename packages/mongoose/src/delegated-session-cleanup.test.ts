@@ -105,26 +105,36 @@ describe('Mongoose delegated session cleanup settlement', () => {
       return 42;
     }, { requireAfterCommit: true });
 
-    await endStarted.promise;
-    await afterPendingMicrotasks();
-    expect(events).toEqual(['start', 'commit', 'end:start']);
-    expect(conn.createPlatformStatusSnapshot()).toMatchObject({ details: { activeSessions: 1 } });
+    let settled = false;
+    const observed = Promise.allSettled([transaction]).finally(() => { settled = true; });
+    let shutdown: Promise<void> | undefined;
+    try {
+      await endStarted.promise;
+      await afterPendingMicrotasks();
+      expect(events).toEqual(['start', 'commit', 'end:start']);
+      expect(settled).toBe(false);
+      expect(conn.createPlatformStatusSnapshot()).toMatchObject({ details: { activeSessions: 1 } });
 
-    const shutdown = conn.onApplicationShutdown();
-    await afterPendingMicrotasks();
-    expect(events).toEqual(['start', 'commit', 'end:start']);
+      shutdown = conn.onApplicationShutdown();
+      await afterPendingMicrotasks();
+      expect(events).toEqual(['start', 'commit', 'end:start']);
 
-    finishEnd.release();
-    await expect(transaction).resolves.toBe(42);
-    await shutdown;
-    expect(events).toEqual(['start', 'commit', 'end:start', 'end:done', 'hook', 'dispose']);
-    expect(endCalls()).toBe(1);
-    expect(session.endSession).toBe(originalEndSession);
+      finishEnd.release();
+      await expect(transaction).resolves.toBe(42);
+      await shutdown;
+      expect(events).toEqual(['start', 'commit', 'end:start', 'end:done', 'hook', 'dispose']);
+      expect(endCalls()).toBe(1);
+      expect(session.endSession).toBe(originalEndSession);
+    } finally {
+      finishEnd.release();
+      await Promise.allSettled([observed, shutdown ?? conn.onApplicationShutdown()]);
+    }
   });
 
   it('keeps delegated requestTransaction results ordered after the real settlement', async () => {
     const events: string[] = [];
-    const { connection, session, endStarted, finishEnd } = createRealPeerBoundary(events);
+    const { connection, session, endStarted, finishEnd, endCalls } = createRealPeerBoundary(events);
+    const originalEndSession = session.endSession;
     const conn = new MongooseConnection(connection, () => {
       events.push('dispose');
     });
@@ -138,20 +148,32 @@ describe('Mongoose delegated session cleanup settlement', () => {
       return 'request-result';
     }, controller.signal, { requireAfterCommit: true });
 
-    await endStarted.promise;
-    await afterPendingMicrotasks();
-    expect(events).toEqual(['start', 'commit', 'end:start']);
+    let settled = false;
+    const observed = Promise.allSettled([transaction]).finally(() => { settled = true; });
+    try {
+      await endStarted.promise;
+      await afterPendingMicrotasks();
+      expect(events).toEqual(['start', 'commit', 'end:start']);
+      expect(settled).toBe(false);
 
-    finishEnd.release();
-    await expect(transaction).resolves.toBe('request-result');
-    expect(events).toEqual(['start', 'commit', 'end:start', 'end:done', 'hook']);
-    await conn.onApplicationShutdown();
-    expect(events).toEqual(['start', 'commit', 'end:start', 'end:done', 'hook', 'dispose']);
+      finishEnd.release();
+      await expect(transaction).resolves.toBe('request-result');
+      expect(events).toEqual(['start', 'commit', 'end:start', 'end:done', 'hook']);
+      await conn.onApplicationShutdown();
+      expect(events).toEqual(['start', 'commit', 'end:start', 'end:done', 'hook', 'dispose']);
+      expect(endCalls()).toBe(1);
+      expect(session.endSession).toBe(originalEndSession);
+    } finally {
+      finishEnd.release();
+      await observed;
+      await conn.onApplicationShutdown();
+    }
   });
 
   it('reports the delegate failure only after the real cleanup settles', async () => {
     const events: string[] = [];
-    const { connection, endStarted, finishEnd } = createRealPeerBoundary(events);
+    const { connection, session, endStarted, finishEnd, endCalls } = createRealPeerBoundary(events);
+    const originalEndSession = session.endSession;
     const conn = new MongooseConnection(connection, () => {
       events.push('dispose');
     });
@@ -164,24 +186,34 @@ describe('Mongoose delegated session cleanup settlement', () => {
       throw failure;
     });
 
-    await endStarted.promise;
-    await afterPendingMicrotasks();
-    expect(events).toEqual(['start', 'abort', 'end:start']);
-    const shutdown = conn.onApplicationShutdown();
-    await afterPendingMicrotasks();
-    expect(events).toEqual(['start', 'abort', 'end:start']);
+    let settled = false;
+    const observed = Promise.allSettled([transaction]).finally(() => { settled = true; });
+    let shutdown: Promise<void> | undefined;
+    try {
+      await endStarted.promise;
+      await afterPendingMicrotasks();
+      expect(events).toEqual(['start', 'abort', 'end:start']);
+      expect(settled).toBe(false);
+      shutdown = conn.onApplicationShutdown();
+      await afterPendingMicrotasks();
+      expect(events).toEqual(['start', 'abort', 'end:start']);
 
-    const rejected = expect(transaction).rejects.toBe(failure);
-    finishEnd.release();
-    await rejected;
-    await shutdown;
-    expect(events).toEqual(['start', 'abort', 'end:start', 'end:done', 'dispose']);
+      finishEnd.release();
+      await expect(transaction).rejects.toBe(failure);
+      await shutdown;
+      expect(events).toEqual(['start', 'abort', 'end:start', 'end:done', 'dispose']);
+      expect(endCalls()).toBe(1);
+      expect(session.endSession).toBe(originalEndSession);
+    } finally {
+      finishEnd.release();
+      await Promise.allSettled([observed, shutdown ?? conn.onApplicationShutdown()]);
+    }
   });
 
   it('drains only the final successful attempt after a real peer callback retry', async () => {
     const events: string[] = [];
     const retryError = new Error('transient callback failure');
-    const { connection, endStarted, finishEnd, endCalls } = createRealPeerBoundary(events, {
+    const { connection, session, endStarted, finishEnd, endCalls } = createRealPeerBoundary(events, {
       async withTransaction(fn, ambient) {
         await ambient.startTransaction();
         try {
@@ -198,6 +230,7 @@ describe('Mongoose delegated session cleanup settlement', () => {
         }
       },
     });
+    const originalEndSession = session.endSession;
     const conn = new MongooseConnection(connection, () => {
       events.push('dispose');
     });
@@ -213,14 +246,24 @@ describe('Mongoose delegated session cleanup settlement', () => {
       return 'accepted';
     }, { requireAfterCommit: true });
 
-    await endStarted.promise;
-    await afterPendingMicrotasks();
-    expect(events).toEqual(['start', 'abort', 'start', 'commit', 'end:start']);
+    let settled = false;
+    const observed = Promise.allSettled([transaction]).finally(() => { settled = true; });
+    try {
+      await endStarted.promise;
+      await afterPendingMicrotasks();
+      expect(events).toEqual(['start', 'abort', 'start', 'commit', 'end:start']);
+      expect(settled).toBe(false);
 
-    finishEnd.release();
-    await expect(transaction).resolves.toBe('accepted');
-    expect(events).toEqual(['start', 'abort', 'start', 'commit', 'end:start', 'end:done', 'hook:2']);
-    expect(endCalls()).toBe(1);
+      finishEnd.release();
+      await expect(transaction).resolves.toBe('accepted');
+      expect(events).toEqual(['start', 'abort', 'start', 'commit', 'end:start', 'end:done', 'hook:2']);
+      expect(endCalls()).toBe(1);
+      expect(session.endSession).toBe(originalEndSession);
+    } finally {
+      finishEnd.release();
+      await observed;
+      await conn.onApplicationShutdown();
+    }
   });
 
   it('does not repeat callbacks or hook registration across a real commit-only retry', async () => {
@@ -229,7 +272,8 @@ describe('Mongoose delegated session cleanup settlement', () => {
     let commitCalls = 0;
     let callbackCalls = 0;
     let registrations = 0;
-    const { connection, endStarted, finishEnd } = createRealPeerBoundary(events, {
+    let hookCalls = 0;
+    const { connection, session, endStarted, finishEnd, endCalls } = createRealPeerBoundary(events, {
       async commitTransaction() {
         commitCalls += 1;
         events.push('commit');
@@ -247,29 +291,44 @@ describe('Mongoose delegated session cleanup settlement', () => {
         return result;
       },
     });
+    const originalEndSession = session.endSession;
     const conn = new MongooseConnection(connection, () => {
       events.push('dispose');
     });
 
     const transaction = conn.transaction(async () => {
       callbackCalls += 1;
+      registrations += 1;
       conn.afterCommit(() => {
-        registrations += 1;
+        hookCalls += 1;
         events.push('hook');
       });
       return 'committed';
     }, { requireAfterCommit: true });
 
-    await endStarted.promise;
-    await afterPendingMicrotasks();
-    expect(events).toEqual(['start', 'commit', 'commit', 'end:start']);
-    expect(callbackCalls).toBe(1);
-    expect(registrations).toBe(0);
+    let settled = false;
+    const observed = Promise.allSettled([transaction]).finally(() => { settled = true; });
+    try {
+      await endStarted.promise;
+      await afterPendingMicrotasks();
+      expect(events).toEqual(['start', 'commit', 'commit', 'end:start']);
+      expect(settled).toBe(false);
+      expect(callbackCalls).toBe(1);
+      expect(registrations).toBe(1);
+      expect(hookCalls).toBe(0);
 
-    finishEnd.release();
-    await expect(transaction).resolves.toBe('committed');
-    expect(events).toEqual(['start', 'commit', 'commit', 'end:start', 'end:done', 'hook']);
-    expect(callbackCalls).toBe(1);
-    expect(registrations).toBe(1);
+      finishEnd.release();
+      await expect(transaction).resolves.toBe('committed');
+      expect(events).toEqual(['start', 'commit', 'commit', 'end:start', 'end:done', 'hook']);
+      expect(callbackCalls).toBe(1);
+      expect(registrations).toBe(1);
+      expect(hookCalls).toBe(1);
+      expect(endCalls()).toBe(1);
+      expect(session.endSession).toBe(originalEndSession);
+    } finally {
+      finishEnd.release();
+      await observed;
+      await conn.onApplicationShutdown();
+    }
   });
 });
