@@ -57,7 +57,7 @@ function enforceEmailProse(readText) {
         requireProposition({ path, prose, code: 'EMAIL_STARTUP', patterns: [
           /opt-in/iu, /verifyOnModuleInit/u, /created/u, /starting/u,
           ko ? /성공.*bootstrap.*검증|bootstrap.*검증.*성공/u : /successful bootstrap verification/iu,
-          ko ? /옵션이 없으면.*전달.*진행/u : /(?:without that option.*delivery|delivery without that option).*(?:may )?proceed/iu,
+          ko ? /옵션이 없으면.*전달.*진행될 수 있/u : /(?:without that option.*delivery|delivery without that option).*(?:may )?proceed/iu,
         ] });
       }
       const statements = prose.flatMap((paragraph) => paragraph.split(/(?<=[.!?;])\s+/u));

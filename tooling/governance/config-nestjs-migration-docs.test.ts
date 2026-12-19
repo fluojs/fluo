@@ -227,6 +227,8 @@ describe('Config migration prose semantics', () => {
 
   it.each([
     ['docs/getting-started/migrate-from-nestjs.md', '`watch: true`, or no explicit', '`watch: true`, and no explicit'],
+    ['docs/getting-started/migrate-from-nestjs.md', 'explicit `cwd`, `watch: true`', 'explicit `cwd` and `watch: true`'],
+    ['docs/getting-started/migrate-from-nestjs.ko.md', '`cwd`를 명시했거나', '`cwd`를 명시했고'],
     ['docs/getting-started/migrate-from-nestjs.ko.md', '`watch: true`이거나', '`watch: true`이고'],
   ])('rejects an AND interpretation of default file selection in %s', (relativePath, before, after) => {
     const original = read(relativePath);

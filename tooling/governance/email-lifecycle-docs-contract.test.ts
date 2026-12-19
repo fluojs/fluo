@@ -11,6 +11,15 @@ function read(relativePath: string): string {
   return readFileSync(join(repoRoot, relativePath), 'utf8');
 }
 
+it('rejects a Korean claim that delivery cannot proceed without startup verification', () => {
+  const path = 'docs/reference/package-surface.ko.md';
+  const original = read(path);
+  const reversed = original.replace('전달이 진행될 수 있습니다', '전달이 진행되지 않습니다');
+  expect(reversed).not.toBe(original);
+  expect(() => enforceEmailLifecycleDocsContract((requested) => requested === path ? reversed : read(requested)))
+    .toThrow(/EMAIL_STARTUP/u);
+});
+
 const readmeMutations = [
   ['module registration', /EmailModule\.forRoot/gu, 'WrongModule.forRoot', 'EMAIL_REGISTRATION'],
   ['obsolete helper', /(?=^# )/mu, 'createEmailProviders\n', 'EMAIL_OBSOLETE'],

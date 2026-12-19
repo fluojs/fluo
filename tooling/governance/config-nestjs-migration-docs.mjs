@@ -567,7 +567,7 @@ function enforceMigrationSemantics(relativePath, markdown) {
   ] : [
     [/explicit.*envFilePaths/iu, /precedence/iu, /lowest.*highest/iu],
     [/\[\]/u, /always/iu, /disables?.*file/iu],
-    [/omitted/iu, /<cwd>\/\.env/u, /only/iu, /explicit.*cwd/iu, /watch:\s*true,?\s*or/iu,
+    [/omitted/iu, /<cwd>\/\.env/u, /only/iu, /explicit\s+cwd(?:,\s*|\s+or\s+)watch:\s*true,?\s*or/iu,
       /no explicit.*defaults.*processEnv.*runtimeOverrides/iu],
     [/in-memory-only/iu, /\.env/u, /(?:does not|never|without).*read|not.*use/iu],
     [/all.*sources.*merged before.*synchronous Standard Schema|synchronous Standard Schema.*after.*all.*sources.*merged/iu, /once/iu],

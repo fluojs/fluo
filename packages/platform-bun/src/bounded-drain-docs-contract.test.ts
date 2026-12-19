@@ -53,6 +53,11 @@ function overrideFile(
 }
 
 describe('Bun bounded-drain documentation contract', () => {
+  it.each(docs)('rejects forced teardown outside the contract sections in $language', ({ path, forcedTeardown }) => {
+    const readMutated = overrideFile(path, (content) => `${content}\n## FAQ\n\n${forcedTeardown} after timeout.\n`);
+    expect(() => enforceBoundedDrainDocumentation(readMutated)).toThrow(/forced server teardown/u);
+  });
+
   it.each(docs.flatMap((document) => (document.language === 'English'
     ? ['When to Use', 'Adapter Contract'] : ['사용 시점', '어댑터 계약'])
     .flatMap((heading) => [

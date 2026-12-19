@@ -114,11 +114,12 @@ export function enforceBunBoundedDrainDocs(
           : /(?:after which|only then).*close\(\).*clears?.*state/iu).test(prose),
         `${path} ${heading}: cleanup follows underlying drain settlement.`);
       }
-      const statements = prose.split(/(?<=[.!?;])\s+|:\s+|,\s*(?:but|however)\s+/iu);
-      const forced = /(?:강제.*(?:내리|teardown|종료)|teardown.*강제|forc\w*.*(?:tear\w*.*down|teardown|clos\w*))/iu;
-      assert(!statements.some((entry) => forced.test(entry) &&
-        !(ko ? /않|아니|없/u : /\b(?:not|never|without|no)\b/iu).test(entry)),
-      `${path} ${heading}: must not promise forced server teardown after timeout.`);
     }
+    const statements = markdown.replace(/`|\*\*|__/gu, '').replace(/\s+/gu, ' ')
+      .split(/(?<=[.!?;])\s+|:\s+|,\s*(?:but|however)\s+/iu);
+    const forced = /(?:강제.*(?:내리|teardown|종료)|teardown.*강제|forc\w*.*(?:tear\w*.*down|teardown|clos\w*))/iu;
+    assert(!statements.some((entry) => forced.test(entry) &&
+      !(ko ? /않|아니|없/u : /\b(?:not|never|without|no)\b/iu).test(entry)),
+    `${path}: must not promise forced server teardown after timeout.`);
   }
 }
