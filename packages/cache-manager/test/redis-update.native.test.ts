@@ -8,7 +8,7 @@ import { REDIS_CLIENT, RedisModule } from '@fluojs/redis';
 import { type ApplicationContext, defineModule, FluoFactory } from '@fluojs/runtime';
 import type { Redis } from 'ioredis';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { startRedisFixture } from '../../../tooling/testing/redis-native-fixture.mjs';
+import { REDIS_NATIVE_FIXTURE_BUDGET_MS, startRedisFixture } from '../../../tooling/testing/redis-native-fixture.mjs';
 
 import { CACHE_STORE, CacheModule, CacheService } from '../src/index.js';
 import type { CacheStore, RedisAtomicClient, RedisCompatibleClient } from '../src/index.js';
@@ -65,7 +65,7 @@ beforeAll(async () => {
     spawn,
   });
   port = redisFixture.port;
-});
+}, REDIS_NATIVE_FIXTURE_BUDGET_MS * 2 + 5_000);
 
 beforeEach(async () => {
   prefix = `test:${randomUUID()}:`;
@@ -85,7 +85,7 @@ afterEach(async () => {
 
 afterAll(async () => {
   await redisFixture?.cleanup();
-});
+}, REDIS_NATIVE_FIXTURE_BUDGET_MS + 5_000);
 
 describe('Redis WATCH atomic updates against a native server', () => {
   it.each(['increment', 'delete'] as const)(
