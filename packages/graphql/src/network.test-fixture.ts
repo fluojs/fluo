@@ -34,6 +34,22 @@ export async function withNetworkCleanup(operation: (defer: (cleanup: Cleanup) =
   await drainNetworkResources(cleanups, failures);
 }
 
+export async function withSseCleanup(
+  app: Closeable,
+  controller: AbortController,
+  operation: (acquire: (reader: ReadableStreamDefaultReader<Uint8Array> | undefined) => void) => Promise<void>,
+): Promise<void> {
+  await withNetworkCleanup(async (defer) => {
+    defer(() => app.close());
+    defer(() => controller.abort());
+    await operation((reader) => {
+      if (!reader) return;
+      defer(() => reader.releaseLock());
+      defer(() => reader.cancel());
+    });
+  });
+}
+
 export function createNetworkResources() {
   const cleanups: Cleanup[] = [];
   afterEach(() => drainNetworkResources(cleanups));

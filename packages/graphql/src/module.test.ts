@@ -15,7 +15,7 @@ import { OperationScopedDataLoader } from './dataloader/dataloader.js';
 import { Arg, Mutation, Query, Resolver, Subscription } from './decorators.js';
 import { discoverResolverDescriptors } from './discovery.js';
 import { GraphqlModule } from './module.js';
-import { closeSocket, createGraphqlNetworkFixture, createNetworkResources, onceGraphqlWebSocketMessage, onceWebSocketClosed, onceWebSocketCloseEvent, readGraphqlWebSocketMessages } from './network.test-fixture.js';
+import { closeSocket, createGraphqlNetworkFixture, createNetworkResources, onceGraphqlWebSocketMessage, onceWebSocketClosed, onceWebSocketCloseEvent, readGraphqlWebSocketMessages, withSseCleanup } from './network.test-fixture.js';
 import { GraphqlLifecycleService } from './service.js';
 import { GRAPHQL_OPERATION_CONTAINER, GRAPHQL_REQUEST_SCOPED_LOADER_CACHE, type GraphQLContext, listOf } from './types.js';
 
@@ -1120,9 +1120,7 @@ describe('@fluojs/graphql', () => {
     });
 
     const controller = new AbortController();
-    let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
-
-    try {
+    await withSseCleanup(app, controller, async (acquire) => {
       await app.listen();
 
       const response = await fetch(
@@ -1136,7 +1134,8 @@ describe('@fluojs/graphql', () => {
         },
       );
 
-      reader = response.body?.getReader();
+      const reader = response.body?.getReader();
+      acquire(reader);
       expect(response.status).toBe(200);
       expect(response.headers.get('content-type')).toContain('text/event-stream');
 
@@ -1178,15 +1177,7 @@ describe('@fluojs/graphql', () => {
       }
 
       expect(dataFrame).toContain('pingStream');
-    } finally {
-      try {
-        await reader?.cancel();
-      } finally {
-        controller.abort();
-        reader?.releaseLock();
-        await app.close();
-      }
-    }
+    });
   });
 
   it('propagates null from a required subscription root over SSE', async () => {
@@ -1208,15 +1199,14 @@ describe('@fluojs/graphql', () => {
     const port = await findAvailablePort();
     const app = await bootstrapNodeApplication(AppModule, { cors: false, port });
     const controller = new AbortController();
-    let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
-
-    try {
+    await withSseCleanup(app, controller, async (acquire) => {
       await app.listen();
       const response = await fetch(
         `http://127.0.0.1:${String(await resolvePort(port))}/graphql?query=${encodeURIComponent('subscription { requiredStream }')}`,
         { headers: { accept: 'text/event-stream' }, method: 'GET', signal: AbortSignal.any([controller.signal, AbortSignal.timeout(3000)]) },
       );
-      reader = response.body?.getReader();
+      const reader = response.body?.getReader();
+      acquire(reader);
       expect(response.status).toBe(200);
 
       if (!reader) {
@@ -1260,15 +1250,7 @@ describe('@fluojs/graphql', () => {
         data: null,
         errors: [{ message: 'Unexpected error.', path: ['requiredStream'] }],
       });
-    } finally {
-      try {
-        await reader?.cancel();
-      } finally {
-        controller.abort();
-        reader?.releaseLock();
-        await app.close();
-      }
-    }
+    });
   });
 
   it('streams subscriptions over graphql-ws when websocket transport is enabled', async () => {
