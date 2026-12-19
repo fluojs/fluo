@@ -14,11 +14,16 @@ import { RUNTIME_FLOOR_PLAN } from './node-runtime-floor.mjs';
 const execFileAsync = promisify(execFile);
 const runnerPath = fileURLToPath(new URL('./node-runtime-floor.mjs', import.meta.url));
 
-async function runFixture(t, source) {
+async function createFixture(t, source) {
   const directory = await mkdtemp(join(tmpdir(), 'fluo-runtime-floor-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const fixture = join(directory, 'exercise.mjs');
   await writeFile(fixture, source);
+  return fixture;
+}
+
+async function runFixture(t, source) {
+  const fixture = await createFixture(t, source);
   return execFileAsync(process.execPath, [runnerPath, fixture, '--self-test'], { encoding: 'utf8' });
 }
 
@@ -63,16 +68,29 @@ test('declares the exact runtime floor plan for the runtime-only lane', () => {
   ]);
 });
 
-test('refuses the exact-version gate on a Node version other than 24.0.0', async () => {
+test('refuses the exact-version gate on a Node version other than 24.0.0', async (t) => {
   const currentVersion = process.versions.node;
+  const behaviors = RUNTIME_FLOOR_PLAN.behaviors.map((name) => ({ name, passed: true }));
+  const fixture = await createFixture(t, `export async function runRuntimeFloorExercises() { return ${JSON.stringify(behaviors)}; }`);
+  const expectedEvidence = { nodeVersion: currentVersion, passed: true, behaviors };
+  const accepted = await execFileAsync(process.execPath, [runnerPath, fixture, '--self-test'], { encoding: 'utf8' });
+  assert.deepEqual(JSON.parse(accepted.stdout), expectedEvidence);
+  assert.equal(accepted.stderr, '');
+
+  if (currentVersion === RUNTIME_FLOOR_PLAN.runtimeNodeVersion) {
+    t.diagnostic('Host is the exact runtime floor; the non-self-test exercise must succeed.');
+    const acceptedAtFloor = await execFileAsync(process.execPath, [runnerPath, fixture], { encoding: 'utf8' });
+    assert.deepEqual(JSON.parse(acceptedAtFloor.stdout), expectedEvidence);
+    assert.equal(acceptedAtFloor.stderr, '');
+    return;
+  }
 
   await assert.rejects(
-    execFileAsync(process.execPath, [runnerPath, '/nonexistent/runtime-floor-exercise.mjs'], { encoding: 'utf8' }),
+    execFileAsync(process.execPath, [runnerPath, fixture], { encoding: 'utf8' }),
     (error) => {
       assert.equal(error.code, 1);
-      const output = `${error.stdout ?? ''}${error.stderr ?? ''}`;
-      assert.match(output, /24\.0\.0/u);
-      assert.match(output, new RegExp(currentVersion.replaceAll('.', '\\.'), 'u'));
+      assert.equal(error.stdout, '');
+      assert.equal(error.stderr, `The runtime-only floor lane requires exactly Node 24.0.0; current Node is ${currentVersion}. Build the exercise under a supported compiler Node, then execute it on 24.0.0.\n`);
       return true;
     },
   );
