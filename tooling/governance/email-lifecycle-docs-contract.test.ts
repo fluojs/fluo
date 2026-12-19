@@ -31,6 +31,17 @@ it.each([
     .toThrow(/EMAIL_TERMINAL/u);
 });
 
+it.each([
+  ['packages/email/README.md', 'intentionally module-first', 'intentionally not module-first'],
+  ['packages/email/README.ko.md', 'module-first입니다', 'module-first가 아닙니다'],
+])('rejects negating module-first even when both registration APIs remain in %s', (path, before, after) => {
+  const original = read(path);
+  const reversed = original.replace(before, after);
+  expect(reversed).not.toBe(original);
+  expect(() => enforceEmailLifecycleDocsContract((requested) => requested === path ? reversed : read(requested)))
+    .toThrow(/EMAIL_REGISTRATION/u);
+});
+
 const readmeMutations = [
   ['module registration', /EmailModule\.forRoot/gu, 'WrongModule.forRoot', 'EMAIL_REGISTRATION'],
   ['obsolete helper', /(?=^# )/mu, 'createEmailProviders\n', 'EMAIL_OBSOLETE'],

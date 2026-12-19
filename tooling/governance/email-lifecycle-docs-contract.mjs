@@ -41,8 +41,9 @@ function enforceEmailProse(readText) {
       const prose = paragraphs(markdown).filter((paragraph) => packageReadme ||
         /^(?:- @fluojs\/email:|Email discoverability)/u.test(paragraph));
       if (packageReadme) {
+        const moduleFirst = ko ? /module-first(?:입니다|이다)/iu : /(?:is|remains)\s+(?:intentionally\s+)?module-first/iu;
         requireProposition({ path, prose, code: 'EMAIL_REGISTRATION',
-          patterns: [/module-first/iu, /EmailModule\.forRoot\(/u, /EmailModule\.forRootAsync\(/u] });
+          patterns: [moduleFirst, /EmailModule\.forRoot\(/u, /EmailModule\.forRootAsync\(/u] });
         requireProposition({ path, prose, code: 'EMAIL_TERMINAL', patterns: ko
           ? [/shutdown.*시작.*(?:뒤|후)/u, /EmailLifecycleError.*(?:실패|거부)(?:합|한)/u]
           : [/(?:once|when|after).*shutdown (?:starts|begins)/iu, /(?<!not )(?<!never )\b(?:fail|reject)s? with EmailLifecycleError/iu] });
