@@ -541,6 +541,77 @@ function enforceBootstrapRecipe(relativePath, markdown, optionsName, portPath) {
   }
 }
 
+function enforceMigrationSemantics(relativePath, markdown) {
+  const section = markdown.replace(/<!--[\s\S]*?-->/gu, '')
+    .match(/^### NestJS Config[^\n]*\n([\s\S]*?)(?=^### |(?![\s\S]))/mu)?.[1];
+  if (section === undefined) {
+    failRecipe(relativePath, 'CONFIG_MIGRATION_SEMANTICS');
+  }
+  const prose = section.replace(/<!--[\s\S]*?-->/gu, '').replace(/^```[\s\S]*?^```\s*$/gmu, '')
+    .replace(/`|\*\*|__/gu, '').replace(/\s+/gu, ' ');
+  const sentences = prose.split(/(?<=[.!?;])\s+/u);
+  const ko = relativePath.endsWith('.ko.md');
+  const requirements = ko ? [
+    [/envFilePaths/u, /명시/u, /우선/u, /낮은.*높은/u],
+    [/\[\]/u, /항상/u, /파일/u, /(?:해제|비활성)/u],
+    [/생략/u, /<cwd>\/\.env/u, /cwd.*(?:명시했거나|명시한 경우 또는)/u, /watch:\s*true(?:이거나|인 경우 또는)/u,
+      /defaults.*processEnv.*runtimeOverrides.*모두.*(?:전달하지|없)/u, /때만/u],
+    [/in-memory-only/u, /\.env/u, /(?:읽지|사용하지)/u],
+    [/모든.*(?:source|소스).*(?:병합|merge).*(?:뒤|후).*동기.*Standard Schema/u, /(?:한 번|1회)/u, /(?:검증|validation)/u],
+    [/preload/iu, /(?:한 번|1회)/u, /adapter.*(?:생성|구성).*전/iu],
+    [/registration/iu, /snapshot/u, /(?:다시|재).*읽.*않/u, /schema.*(?:다시|재).*전달.*않/u],
+    [/하나.*ConfigModule\.forRoot/u, /ConfigService/u, /CONFIG_RELOADER/u],
+    [/standalone/iu, /ConfigReloadManager\.create/u],
+    [/watch/iu, /module shutdown/u, /(?:소유|owned)/u, /manager/u],
+    [/reload/u, /(?:별도|두 번째).*(?:등록|registration).*않/u, /service identity.*유지/u],
+  ] : [
+    [/explicit.*envFilePaths/iu, /precedence/iu, /lowest.*highest/iu],
+    [/\[\]/u, /always/iu, /disables?.*file/iu],
+    [/omitted/iu, /<cwd>\/\.env/u, /only/iu, /explicit.*cwd/iu, /watch:\s*true,?\s*or/iu,
+      /no explicit.*defaults.*processEnv.*runtimeOverrides/iu],
+    [/in-memory-only/iu, /\.env/u, /(?:does not|never|without).*read|not.*use/iu],
+    [/all.*sources.*merged before.*synchronous Standard Schema|synchronous Standard Schema.*after.*all.*sources.*merged/iu, /once/iu],
+    [/preload/iu, /once/iu, /before.*adapter.*creat/iu],
+    [/registration/iu, /snapshot/iu, /without rereading files/iu],
+    [/(?:without|nor).*schema/iu],
+    [/single.*ConfigModule\.forRoot/u, /ConfigService/u, /CONFIG_RELOADER/u],
+    [/standalone/iu, /ConfigReloadManager\.create/u],
+    [/watch/iu, /module shutdown/iu, /owned manager/iu],
+    [/reload/iu, /(?:no|without).*second.*registration/iu, /preserv.*service identity/iu],
+  ];
+  for (const patterns of requirements) {
+    if (!sentences.some((sentence) => patterns.every((pattern) => pattern.test(sentence)))) {
+      throw Object.assign(new Error(
+        `CONFIG_MIGRATION_SEMANTICS: ${relativePath} is missing a clause for ${patterns.join(', ')}.`,
+      ), { code: 'CONFIG_MIGRATION_SEMANTICS', relativePath });
+    }
+  }
+  // A correct clause elsewhere must not conceal a reversed selection or ownership rule.
+  const contradictions = ko ? [
+    /생략.*(?:항상|무조건).*\.env.*읽/u,
+    /\[\].*(?:파일.*활성|파일을 읽)/u,
+    /(?:낮은.*높은.*아니|높은 우선순위에서 낮은)/u,
+    /(?:schema|스키마).*(?:다시|재).*전달합니다/u,
+    /(?:별도|두 번째).*reload.*(?:등록합니다|필요합니다)/u,
+    /reload.*service identity.*(?:교체|변경)/u,
+    /reload.*(?:검증|validation).*생략/u,
+    /watch.*module shutdown.*책임이 아니/iu,
+  ] : [
+    /omitted.*(?:always|unconditionally).*\.env/iu,
+    /\[\].*(?:enables? file|reads? files?)/iu,
+    /highest to lowest/iu,
+    /(?:pass|supply).*schema again/iu,
+    /(?:register|requires?).*(?:second|separate).*reload/iu,
+    /reload.*replac.*service identity/iu,
+    /reload.*(?:never validates?|skips? validation)/iu,
+    /watch.*module shutdown.*(?:not|never).*owned manager/iu,
+  ];
+  if (sentences.some((sentence) => contradictions.some((pattern) => pattern.test(sentence)) &&
+    !(ko ? /않|아니/u : /\b(?:not|without|no)\b/iu).test(sentence))) {
+    failRecipe(relativePath, 'CONFIG_MIGRATION_SEMANTICS');
+  }
+}
+
 export function enforceConfigNestjsMigrationDocs(
   readText = (relativePath) => readFileSync(join(repoRoot, relativePath), 'utf8'),
 ) {
@@ -559,6 +630,9 @@ export function enforceConfigNestjsMigrationDocs(
 
   for (const [relativePath, optionsName, portPath] of bootstrapRecipes) {
     enforceBootstrapRecipe(relativePath, readText(relativePath), optionsName, portPath);
+    if (optionsName === 'moduleOptions') {
+      enforceMigrationSemantics(relativePath, readText(relativePath));
+    }
   }
 
   for (const { relativePath, required, forbidden } of semanticRequirements) {

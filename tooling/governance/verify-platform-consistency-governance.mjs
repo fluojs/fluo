@@ -17,7 +17,7 @@ import {
   enforceEmailNestjsMigrationDocs,
   headingBoundedSection,
 } from './email-nestjs-migration-docs.mjs';
-import { enforceExpressApplicationOwnershipDocs } from './express-application-ownership-docs.mjs';
+import { enforceExpressApplicationOwnershipDocs, enforceExpressMiddlewareDocs } from './express-application-ownership-docs.mjs';
 import { enforceGraphqlAsyncRegistrationContract } from './graphql-async-registration-contract.mjs';
 import { enforceGraphqlNestjsMigrationBoundaries } from './graphql-nestjs-migration-boundaries.mjs';
 import { enforceJwtAsyncRegistrationContract } from './jwt-async-registration-contract.mjs';
@@ -34,7 +34,11 @@ import { enforceMongooseNestjsMigrationDocs } from './mongoose-nestjs-migration-
 import { enforceNextjsPublicImports, nextjsRecipePaths } from './nextjs-public-imports.mjs';
 import { enforcePassportJsBridgeNestjsMigration } from './passport-js-bridge-nestjs-migration.mjs';
 import { enforcePassportCookiePresetContract } from './passport-cookie-preset-contract.mjs';
-import { enforcePlatformShellLifecycleContract } from './platform-shell-lifecycle-contract.mjs';
+import {
+  enforceBunBoundedDrainDocs,
+  enforceFastifyBoundedCloseDocs,
+  enforcePlatformShellLifecycleContract,
+} from './platform-shell-lifecycle-contract.mjs';
 import { enforcePackageProductionInputs } from './package-production-inputs.mjs';
 import { enforcePrismaNestjsMigrationDocs } from './prisma-nestjs-migration-docs.mjs';
 import { enforceReactPageCatalogContract } from './react-page-catalog-contract.mjs';
@@ -2601,6 +2605,7 @@ export function enforceExpressRuntimeMigrationDocsSync(
 }
 
 export function enforceCanonicalRuntimeMatrixReferences(readText = read) {
+  enforceExpressMiddlewareDocs(readText);
   const packageSurface = readText('docs/reference/package-surface.md');
   const packageSurfaceKo = readText('docs/reference/package-surface.ko.md');
   const packageChooser = readText('docs/reference/package-chooser.md');
@@ -2620,8 +2625,6 @@ export function enforceCanonicalRuntimeMatrixReferences(readText = read) {
   const fastifyReadmeKo = readFileSync(join(repoRoot, 'packages/platform-fastify/README.ko.md'), 'utf8');
   const platformBunReadme = readFileSync(join(repoRoot, 'packages/platform-bun/README.md'), 'utf8');
   const platformBunReadmeKo = readFileSync(join(repoRoot, 'packages/platform-bun/README.ko.md'), 'utf8');
-  const expressReadme = readFileSync(join(repoRoot, 'packages/platform-express/README.md'), 'utf8');
-  const expressReadmeKo = readFileSync(join(repoRoot, 'packages/platform-express/README.ko.md'), 'utf8');
   const terminusReadme = readFileSync(join(repoRoot, 'packages/terminus/README.md'), 'utf8');
   const terminusReadmeKo = readFileSync(join(repoRoot, 'packages/terminus/README.ko.md'), 'utf8');
   const cacheManagerReadme = readFileSync(join(repoRoot, 'packages/cache-manager/README.md'), 'utf8');
@@ -2813,15 +2816,8 @@ export function enforceCanonicalRuntimeMatrixReferences(readText = read) {
     'Core README.ko, package-surface.ko, and docs/CONTEXT.ko.md must keep the request-pipeline metadata seam discoverable apart from @fluojs/core/internal.',
   );
   assert(
-    expressReadme.includes('Express compatibility does not mean that native Express/Connect') &&
-      expressReadme.includes('Do not pass an Express/Connect function') &&
-      expressReadme.includes('`nativeMiddleware` is mounted in array order before') &&
-      packageSurface.includes('native Express/Connect `(req, res, next)` functions are not portable fluo middleware') &&
-      packageSurface.includes('pre-router `nativeMiddleware` option') &&
-      packageChooser.includes('Use fluo `Middleware` for the application pipeline') &&
+    packageChooser.includes('Use fluo `Middleware` for the application pipeline') &&
       packageChooser.includes('pre-router `nativeMiddleware` option') &&
-      migrateFromNestjs.includes('Native Express/Connect `(req, res, next)` middleware') &&
-      migrateFromNestjs.includes('explicit `nativeMiddleware` option') &&
       docsContext.includes('Express host compatibility boundary') &&
       docsContext.includes('Express native middleware seam') &&
       docsContext.includes('`nativeMiddleware` adapter option') &&
@@ -2830,15 +2826,8 @@ export function enforceCanonicalRuntimeMatrixReferences(readText = read) {
     'Express platform docs must keep host compatibility, native middleware limits, and infrastructure helper boundaries discoverable together.',
   );
   assert(
-    expressReadmeKo.includes('Express 호환성은 native Express/Connect') &&
-      expressReadmeKo.includes('Express/Connect function을 fluo middleware로 직접 전달하지 마세요') &&
-      expressReadmeKo.includes('`nativeMiddleware`는 배열 순서대로 adapter의 Express Router') &&
-      packageSurfaceKo.includes('native Express/Connect `(req, res, next)` function은 portable fluo middleware가 아닙니다') &&
-      packageSurfaceKo.includes('pre-router `nativeMiddleware` 옵션') &&
-      packageChooserKo.includes('Application pipeline에는 fluo `Middleware`를 사용') &&
+    packageChooserKo.includes('Application pipeline에는 fluo `Middleware`를 사용') &&
       packageChooserKo.includes('pre-router `nativeMiddleware` 옵션') &&
-      migrateFromNestjsKo.includes('native Express/Connect `(req, res, next)` middleware') &&
-      migrateFromNestjsKo.includes('명시적 `nativeMiddleware` 옵션') &&
       docsContextKo.includes('Express host compatibility boundary') &&
       docsContextKo.includes('Express native middleware seam') &&
       docsContextKo.includes('`nativeMiddleware` adapter 옵션') &&
@@ -4661,6 +4650,8 @@ export async function main() {
   enforceSerializerResponseOwnershipDocsSync();
   enforceCloudflareWorkersLifecycleDocsSync();
   enforcePlatformShellLifecycleContract();
+  enforceFastifyBoundedCloseDocs();
+  enforceBunBoundedDrainDocs();
   enforceCacheManagerNestjsMigrationDocs();
   enforceCronNestjsMigrationDocs();
   enforceConfigNestjsMigrationDocs();

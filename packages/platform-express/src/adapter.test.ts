@@ -53,6 +53,7 @@ import type {
 } from 'express';
 import ts from 'typescript';
 import { describe, expect, it, vi } from 'vitest';
+import { enforceExpressMiddlewareDocs } from '../../../tooling/governance/express-application-ownership-docs.mjs';
 import {
   ExpressHttpApplicationAdapter,
   isExpressMultipartTooLargeError,
@@ -517,24 +518,7 @@ describe('@fluojs/platform-express', () => {
   });
 
   it('documents Express host compatibility without promising native middleware translation', () => {
-    const packageReadme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
-    const packageReadmeKo = readFileSync(new URL('../README.ko.md', import.meta.url), 'utf8');
-    const packageSurface = readFileSync(new URL('../../../docs/reference/package-surface.md', import.meta.url), 'utf8');
-    const packageSurfaceKo = readFileSync(new URL('../../../docs/reference/package-surface.ko.md', import.meta.url), 'utf8');
-    const migrationGuide = readFileSync(new URL('../../../docs/getting-started/migrate-from-nestjs.md', import.meta.url), 'utf8');
-
-    expect(packageReadme).toContain('Express compatibility does not mean that native Express/Connect');
-    expect(packageReadme).toContain('Do not pass an Express/Connect function such as `compression()` directly as fluo middleware.');
-    expect(packageReadme).toContain('`nativeMiddleware` is mounted in array order before the adapter\'s Express Router');
-    expect(packageReadme).toContain('`getServer()` exposes the underlying Node HTTP/HTTPS server');
-    expect(packageReadmeKo).toContain('Express 호환성은 native Express/Connect');
-    expect(packageReadmeKo).toContain('`nativeMiddleware`는 배열 순서대로 adapter의 Express Router');
-    expect(packageReadmeKo).toContain('`getServer()`는 좁은 platform integration을 위해 underlying Node HTTP/HTTPS server를 노출');
-    expect(packageSurface).toContain('native Express/Connect `(req, res, next)` functions are not portable fluo middleware');
-    expect(packageSurface).toContain('pre-router `nativeMiddleware` option');
-    expect(packageSurfaceKo).toContain('native Express/Connect `(req, res, next)` function은 portable fluo middleware가 아닙니다');
-    expect(migrationGuide).toContain('Native Express/Connect `(req, res, next)` middleware from a NestJS or Express migration');
-    expect(migrationGuide).toContain('explicit `nativeMiddleware` option');
+    expect(() => enforceExpressMiddlewareDocs()).not.toThrow();
   });
 
   it('separates Factory, adapter and host options in both package README examples', () => {

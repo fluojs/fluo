@@ -1,7 +1,6 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-
 import { describe, expect, expectTypeOf, it } from 'vitest';
+
+import { enforceSlackDocsContract } from '../../../tooling/governance/email-lifecycle-docs-contract.mjs';
 
 import type {
   SlackFetchLike,
@@ -30,31 +29,8 @@ describe('@fluojs/slack public API surface', () => {
     expect(slackPublicApi).toHaveProperty('SlackTransportError');
   });
 
-  it('keeps the README helper contract aligned with the documented root-barrel API', () => {
-    const readme = readFileSync(resolve(import.meta.dirname, '../README.md'), 'utf8');
-    const koreanReadme = readFileSync(resolve(import.meta.dirname, '../README.ko.md'), 'utf8');
-
-    expect(readme).not.toContain('createSlackProviders');
-    expect(readme).not.toContain('`SLACK`');
-    expect(koreanReadme).not.toContain('createSlackProviders');
-    expect(koreanReadme).not.toContain('`SLACK`');
-  });
-
-  it('keeps the Slack tutorial lifecycle snapshot examples aligned with the service contract', () => {
-    const tutorial = readFileSync(resolve(import.meta.dirname, '../../../docs/guides/chat-delivery.md'), 'utf8');
-    const koreanTutorial = readFileSync(
-      resolve(import.meta.dirname, '../../../docs/guides/chat-delivery.ko.md'),
-      'utf8',
-    );
-
-    expect(tutorial).toContain('const slackStatus = slackService.createPlatformStatusSnapshot();');
-    expect(tutorial).toContain("if (slackStatus.readiness.status !== 'ready') {");
-    expect(koreanTutorial).toContain('const slackStatus = slackService.createPlatformStatusSnapshot();');
-    expect(koreanTutorial).toContain("if (slackStatus.readiness.status !== 'ready') {");
-    expect(tutorial).not.toContain('createSlackPlatformStatusSnapshot(slackService)');
-    expect(koreanTutorial).not.toContain('createSlackPlatformStatusSnapshot(slackService)');
-    expect(tutorial).not.toContain('slackStatus.isReady');
-    expect(koreanTutorial).not.toContain('slackStatus.isReady');
+  it('keeps README registration and tutorial lifecycle examples on the shared governance contract', () => {
+    expect(() => enforceSlackDocsContract()).not.toThrow();
   });
 
   it('keeps documented TypeScript-only contracts stable enough for downstream packages', () => {

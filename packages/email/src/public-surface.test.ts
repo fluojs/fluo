@@ -3,6 +3,8 @@ import { resolve } from 'node:path';
 
 import { describe, expect, expectTypeOf, it } from 'vitest';
 
+import { enforceEmailLifecycleDocsContract } from '../../../tooling/governance/email-lifecycle-docs-contract.mjs';
+
 import * as emailPublicApi from './index.js';
 import type {
   EmailMessage,
@@ -82,14 +84,8 @@ describe('@fluojs/email public API surface', () => {
   });
 
   it('keeps the README module-first contract aligned with the documented root-barrel API', () => {
-    const readme = readFileSync(resolve(import.meta.dirname, '../README.md'), 'utf8');
-    const koreanReadme = readFileSync(resolve(import.meta.dirname, '../README.ko.md'), 'utf8');
-
     expect(emailPublicApi).not.toHaveProperty('createEmailProviders');
-    expect(readme).toContain('The root `@fluojs/email` surface is intentionally module-first. Register email delivery through `EmailModule.forRoot(...)` or `EmailModule.forRootAsync(...)`.');
-    expect(readme).not.toContain('createEmailProviders');
-    expect(koreanReadme).toContain('루트 `@fluojs/email` 공개 표면은 의도적으로 module-first입니다. 이메일 등록은 `EmailModule.forRoot(...)` 또는 `EmailModule.forRootAsync(...)`를 통해 수행해야 합니다.');
-    expect(koreanReadme).not.toContain('createEmailProviders');
+    expect(() => enforceEmailLifecycleDocsContract()).not.toThrow();
   });
 
   it('keeps documented TypeScript-only contracts stable enough for downstream packages', () => {

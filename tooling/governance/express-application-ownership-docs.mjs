@@ -30,6 +30,10 @@ function assert(condition, message) {
 
 function clauses(content) {
   return content
+    .replace(/<!--[\s\S]*?-->/gu, '')
+    .replace(/^```[\s\S]*?^```\s*$/gmu, '')
+    .replace(/\*\*|__/gu, '')
+    .replace(/([^\n])\n(?=[^\n])/gu, '$1 ')
     .split(/(?<=[.!?;。！？；])\s+|\n+/u)
     .map((clause) => clause.replace(/\s+/gu, ' ').trim())
     .filter(Boolean);
@@ -141,6 +145,7 @@ export function enforceExpressApplicationOwnershipDocs(
     `${adapterSourcePath} must not expose existing Express application adoption options; found ${exposedOptions.join(', ')}.`,
   );
   enforceAdapterOwnedApplicationSource(adapterSource, adapterSourcePath);
+  enforceExpressMiddlewareDocs(readText);
 
   for (const [relativePath, locale] of governedDocuments) {
     const content = readText(relativePath);
@@ -155,5 +160,66 @@ export function enforceExpressApplicationOwnershipDocs(
 
     const contradiction = contradictionMessage(content, locale);
     assert(!contradiction, `${relativePath} ${contradiction ?? ''}`);
+  }
+}
+
+export function enforceExpressMiddlewareDocs(
+  readText = (relativePath) => readFileSync(join(repoRoot, relativePath), 'utf8'),
+) {
+  for (const base of ['packages/platform-express/README', 'docs/reference/package-surface',
+    'docs/getting-started/migrate-from-nestjs']) {
+    for (const suffix of ['.md', '.ko.md']) {
+      const path = `${base}${suffix}`;
+      const markdown = readText(path).replace(/<!--[\s\S]*?-->/gu, '');
+      const guidance = base === 'docs/reference/package-surface'
+        ? (markdown.match(/^\|[^\n]*@fluojs\/platform-express[^\n]*$/gmu) ?? []).join('\n')
+        : base === 'docs/getting-started/migrate-from-nestjs'
+          ? (markdown.match(/^- [^\n]*@fluojs\/platform-express[^\n]*(?:\n[ \t]+[^\n]+)*/gmu) ?? []).join('\n')
+          : markdown;
+      const statements = clauses(guidance).map((clause) => clause.replace(/`/gu, ''));
+      const negative = /(?:does not|do not|not portable|not an implicit|cannot|unsupported|never|아닙|아니|않|안 됩니다|금지)/iu;
+      const native = /(?:Express\/Connect|native Express)/iu;
+      const portable = /fluo.*(?:middleware|MiddlewareContext)|Middleware.*fluo/iu;
+      assert(statements.some((statement) => negative.test(statement) &&
+        ((native.test(statement) && portable.test(statement)) ||
+          (/@fluojs\/platform-express/u.test(statement) && /implicit middleware translation layer/u.test(statement)))),
+      `${path}: EXPRESS_NATIVE_COMPATIBILITY must deny direct portable middleware compatibility.`);
+      assert(statements.some((statement) => /nativeMiddleware/u.test(statement) &&
+        /(?:construction-time|at construction time|during adapter construction|생성 시점)/iu.test(statement)),
+      `${path}: EXPRESS_NATIVE_CONSTRUCTION must require construction-time nativeMiddleware.`);
+      assert(statements.some((statement) => /nativeMiddleware/u.test(statement) &&
+        /(?:pre-router|before.*(?:Router|routing)|(?:Router|routing).*먼저|routing 전)/iu.test(statement)),
+      `${path}: EXPRESS_NATIVE_ORDER must place nativeMiddleware before routing.`);
+      if (base !== 'docs/reference/package-surface') {
+        assert(statements.some((statement) => /nativeMiddleware/u.test(statement) &&
+          /(?:array order|배열 순서)/iu.test(statement)),
+        `${path}: EXPRESS_NATIVE_ORDER must retain array order.`);
+      }
+      if (base === 'packages/platform-express/README') {
+        assert(statements.some((statement) => /getServer\(\)/u.test(statement) &&
+          /Node HTTP\/HTTPS server/u.test(statement) && /(?:narrow|좁은)/u.test(statement)),
+        `${path}: EXPRESS_SERVER_BOUNDARY must keep getServer at the narrow Node HTTP/HTTPS integration boundary.`);
+        assert(statements.some((statement) => /(?:helper|native server)/iu.test(statement) &&
+          /infrastructure boundar/u.test(statement)),
+        `${path}: EXPRESS_SERVER_BOUNDARY must retain infrastructure ownership.`);
+      }
+      for (const statement of clauses(markdown).map((entry) => entry.replace(/`/gu, '')).flatMap((entry) =>
+        entry.split(/,\s*(?:and|but|however)\s+|\s+(?:but|however)\s+|(?<=지만)\s*/iu))) {
+        assert(!(native.test(statement) && portable.test(statement) &&
+          /(?:can|may|directly compatible|할 수 있|호환됩니다)/iu.test(statement) && !negative.test(statement)),
+        `${path}: EXPRESS_NATIVE_COMPATIBILITY contradicts the portable middleware boundary.`);
+        assert(!(/nativeMiddleware/u.test(statement) &&
+          /(?:after.*(?:Router|routing)|(?:Router|routing).*이후|reverse.*array order|역순)/iu.test(statement) &&
+          !negative.test(statement)),
+        `${path}: EXPRESS_NATIVE_ORDER contradicts pre-router array ordering.`);
+        assert(!(/nativeMiddleware/u.test(statement) &&
+          /(?:after bootstrap|post-bootstrap|bootstrap (?:이후|후))/iu.test(statement) && !negative.test(statement)),
+        `${path}: EXPRESS_NATIVE_CONSTRUCTION contradicts construction-time registration.`);
+        if (/getServer\(\)/u.test(statement)) {
+          assert(!/(?:(?:Express application|Express app)을 반환|returns? (?:an? )?Express app)/iu.test(statement),
+            `${path}: EXPRESS_SERVER_BOUNDARY must return a Node server, not an Express application.`);
+        }
+      }
+    }
   }
 }

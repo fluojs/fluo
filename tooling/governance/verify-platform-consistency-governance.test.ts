@@ -20,6 +20,7 @@ import { readVerificationManifest } from '../ci/local-verification.mjs';
 
 import { enforceEmailNestjsMigrationDocs } from './email-nestjs-migration-docs.mjs';
 import { behavioralChangedFiles } from './docs-navigation-changes.mjs';
+import { enforceExpressApplicationOwnershipDocs } from './express-application-ownership-docs.mjs';
 import {
   collectDirectProcessEnvViolations,
   collectNodeGlobalBufferViolations,
@@ -57,6 +58,102 @@ import {
   navigationSnapshotsFromGit,
   parsePackageNamesFromFamilyTable,
 } from './verify-platform-consistency-governance.mjs';
+
+describe('Express middleware documentation semantics', () => {
+  const documents = ['packages/platform-express/README', 'docs/reference/package-surface',
+    'docs/getting-started/migrate-from-nestjs'].flatMap((base) =>
+    ['.md', '.ko.md'].map((suffix) => `${base}${suffix}`));
+  const readText = (path: string): string => readFileSync(join(repoRoot, path), 'utf8');
+
+  it.each(documents)('rejects direct native compatibility beside healthy clauses in %s', (relativePath) => {
+    const contradiction = relativePath.endsWith('.ko.md')
+      ? 'Native Express/Connect middleware를 fluo middleware로 직접 전달할 수 있습니다.'
+      : 'Native Express/Connect middleware can be passed directly as fluo middleware.';
+    const mutated = `${readText(relativePath)}\n${contradiction}\n`;
+
+    expect(() => enforceExpressApplicationOwnershipDocs((path) => path === relativePath ? mutated : readText(path)))
+      .toThrow(/EXPRESS_NATIVE_COMPATIBILITY/u);
+  });
+
+  it.each(documents)('rejects reversed native router ordering in %s', (relativePath) => {
+    const contradictory = relativePath.endsWith('.ko.md')
+      ? 'nativeMiddleware 옵션은 Express routing 이후 실행됩니다.'
+      : 'The nativeMiddleware option runs after Express routing.';
+    const mutated = `${readText(relativePath)}\n${contradictory}\n`;
+
+    expect(() => enforceExpressApplicationOwnershipDocs((path) => path === relativePath ? mutated : readText(path)))
+      .toThrow(/EXPRESS_NATIVE_ORDER/u);
+  });
+
+  it.each(documents)('accepts whitespace and emphasis changes in %s', (relativePath) => {
+    const mutated = readText(relativePath).replaceAll('`nativeMiddleware`', '**nativeMiddleware**')
+      .replaceAll('construction-time', 'construction-time\n').replaceAll('at construction time', 'during adapter construction');
+
+    expect(() => enforceExpressApplicationOwnershipDocs((path) => path === relativePath ? mutated : readText(path)))
+      .not.toThrow();
+  });
+
+  it.each(documents)('requires construction-time registration in %s itself', (relativePath) => {
+    const original = readText(relativePath);
+    const mutated = original.replaceAll('construction-time', 'anytime').replaceAll('at construction time', 'at any time');
+    expect(mutated).not.toBe(original);
+
+    expect(() => enforceExpressApplicationOwnershipDocs((path) => path === relativePath ? mutated : readText(path)))
+      .toThrow(/EXPRESS_NATIVE_CONSTRUCTION/u);
+  });
+
+  it.each(documents.filter((path) => !path.startsWith('docs/reference')))(
+    'requires declared array order in %s itself',
+    (relativePath) => {
+      const original = readText(relativePath);
+      const mutated = original.replaceAll('array order', 'some order').replaceAll('배열 순서', '임의 순서');
+      expect(mutated).not.toBe(original);
+
+      expect(() => enforceExpressApplicationOwnershipDocs((path) => path === relativePath ? mutated : readText(path)))
+        .toThrow(/EXPRESS_NATIVE_ORDER/u);
+    },
+  );
+
+  it.each(['.md', '.ko.md'])('rejects getServer ownership drift in %s beside the healthy API description', (suffix) => {
+    const relativePath = `packages/platform-express/README${suffix}`;
+    const contradiction = suffix === '.ko.md'
+      ? 'getServer()는 Express application을 반환합니다.'
+      : 'getServer() returns an Express application.';
+    const mutated = `${readText(relativePath)}\n${contradiction}\n`;
+
+    expect(() => enforceExpressApplicationOwnershipDocs((path) => path === relativePath ? mutated : readText(path)))
+      .toThrow(/EXPRESS_SERVER_BOUNDARY/u);
+  });
+
+  it.each(documents)('requires direct-compatibility denial in the owned region of %s', (relativePath) => {
+    const original = readText(relativePath);
+    const mutated = original
+      .replace(/^(?:Express compatibility|Express 호환성|Do not pass an Express\/Connect|`compression\(\)` 같은 Express\/Connect)[^\n]+\n/gmu, '')
+      .replaceAll('fluo does not reinterpret native Express/Connect middleware as fluo middleware', 'native handlers have their own contract')
+      .replaceAll('fluo는 native Express/Connect middleware를 fluo middleware로 재해석하지 않습니다', 'native handler는 별도 계약을 사용합니다')
+      .replaceAll('functions are not portable fluo middleware', 'functions have a native contract')
+      .replaceAll('function은 portable fluo middleware가 아닙니다', 'function은 별도 계약을 사용합니다')
+      .replaceAll('is not an implicit middleware translation layer', 'hosts the request pipeline')
+      .replaceAll('implicit middleware translation layer로 동작하지 않는다', 'request pipeline을 호스팅한다');
+    expect(mutated).not.toBe(original);
+
+    expect(() => enforceExpressApplicationOwnershipDocs((path) => path === relativePath ? mutated : readText(path)))
+      .toThrow(/EXPRESS_NATIVE_COMPATIBILITY/u);
+  });
+
+  it.each(documents.filter((path) => path.startsWith('docs/')))(
+    'rejects %s missing construction guidance despite a healthy unrelated paragraph',
+    (relativePath) => {
+      const original = readText(relativePath);
+      const mutated = original.replaceAll('construction-time', 'anytime')
+        .replaceAll('at construction time', 'at any time') +
+        '\nUnrelated example: nativeMiddleware is supplied at construction time.\n';
+
+      expect(() => enforceExpressApplicationOwnershipDocs((path) => path === relativePath ? mutated : readText(path)))
+        .toThrow(/EXPRESS_NATIVE_CONSTRUCTION/u);
+    },
+  );
+});
 
 describe('navigation snapshots for retired Book documents', () => {
   const chapter = 'book/beginner/ch18-health.md';

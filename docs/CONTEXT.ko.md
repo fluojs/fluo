@@ -6,6 +6,8 @@
 
 프레임워크 예제: [한 번만 검증하는 설정](./guides/config-bootstrap.ko.md), [Next.js 호스팅](./guides/nextjs-hosting.ko.md), [core metadata](./reference/core-metadata.ko.md).
 
+[Config migration recipe](./getting-started/migrate-from-nestjs.ko.md#nestjs-config-registration-및-bootstrap-migration)는 모든 source를 병합하고 adapter 생성 전에 한 번 검증한 snapshot을 schema 재전달이나 파일 재독해 없이 재사용합니다. 하나의 module registration이 `ConfigService`와 `CONFIG_RELOADER`를 공급하고, 소유한 manager가 watch와 shutdown을 처리하며 reload는 service identity를 유지합니다.
+
 Guard 입력, 응답 소유권과 취소는 [HTTP 요청](./guides/http-request.ko.md)을 참고하세요.
 
 전용 subscriber 연결과 종료 처리는 [Redis Pub/Sub](./guides/redis-pubsub.ko.md)를 참고하세요.

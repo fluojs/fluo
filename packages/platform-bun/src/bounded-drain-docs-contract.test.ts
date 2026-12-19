@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
+import { enforceBunBoundedDrainDocs as enforceBoundedDrainDocumentation } from '../../../tooling/governance/platform-shell-lifecycle-contract.mjs';
+
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 
 const docs = [
@@ -25,30 +27,6 @@ const docs = [
 
 function read(relativePath: string): string {
   return readFileSync(join(repoRoot, relativePath), 'utf8');
-}
-
-function enforceBoundedDrainDocumentation(readText = read): void {
-  for (const document of docs) {
-    const content = readText(document.path);
-
-    if (!content.includes(document.timeout)) {
-      throw new Error(
-        `${document.language} Bun README must state that the bounded shutdown timeout only rejects the caller-facing close() promise.`,
-      );
-    }
-
-    if (!content.includes(document.retainedState)) {
-      throw new Error(
-        `${document.language} Bun README must state that accepted work and adapter state remain retained until the underlying drain settles.`,
-      );
-    }
-
-    if (content.includes(document.forcedTeardown)) {
-      throw new Error(
-        `${document.language} Bun README must not promise forced server teardown after the bounded shutdown timeout.`,
-      );
-    }
-  }
 }
 
 function overrideFile(
@@ -75,6 +53,49 @@ function overrideFile(
 }
 
 describe('Bun bounded-drain documentation contract', () => {
+  it.each(docs.flatMap((document) => (document.language === 'English'
+    ? ['When to Use', 'Adapter Contract'] : ['사용 시점', '어댑터 계약'])
+    .flatMap((heading) => [
+      [document, heading, 'timeout', document.language === 'English'
+        ? /The bounded timeout only rejects the caller-facing `close\(\)` promise/u
+        : /bounded timeout은 caller-facing `close\(\)` promise만 reject합니다/u],
+      [document, heading, 'retention', document.language === 'English'
+        ? /accepted work and adapter state remain retained until the underlying drain settles/u
+        : /수락된 작업과 adapter state는 underlying drain이 끝날 때까지 유지(?:됩니다|되며)/u],
+      [document, heading, 'ingress', /503/u],
+      [document, heading, 'server-stop', /server\.stop\(stopActiveConnections\)/u],
+    ] as const)))('requires %s %s %s independently despite a healthy other section',
+    (document, heading, _name, pattern) => {
+      const readWithoutClause = overrideFile(document.path, (content) => {
+        const sectionPattern = new RegExp(`(^## ${heading}\\s*\\n)([\\s\\S]*?)(?=^## |(?![\\s\\S]))`, 'mu');
+        return content.replace(sectionPattern, (_section, title: string, body: string) =>
+          title + body.replace(pattern, 'omitted'));
+      });
+
+      expect(() => enforceBoundedDrainDocumentation(readWithoutClause)).toThrow(document.path);
+    });
+
+  it.each(docs)('rejects one missing retained-state clause while another remains in $language', (document) => {
+    const missing = overrideFile(document.path, (content) => content.replace(document.retainedState, ''));
+
+    expect(() => enforceBoundedDrainDocumentation(missing)).toThrow(/accepted work and adapter state/u);
+  });
+
+  it.each(docs)('accepts line wrapping inside $language bounded-close guidance', (document) => {
+    const wrapped = overrideFile(document.path, (content) =>
+      content.replaceAll(document.timeout, document.timeout.replace('timeout only rejects', 'deadline rejects only')
+        .replace('timeout은 caller-facing', '제한 시간은 호출자').replace('reject합니다', '거부합니다').replaceAll(' ', '\n')));
+
+    expect(() => enforceBoundedDrainDocumentation(wrapped)).not.toThrow();
+  });
+
+  it.each(docs)('rejects a paraphrased forced teardown in $language', (document) => {
+    const contradictory = overrideFile(document.path, (content) =>
+      content.replace(document.timeout, `${document.timeout}. Timeout force-closes the server.`));
+
+    expect(() => enforceBoundedDrainDocumentation(contradictory)).toThrow(/forced server teardown/u);
+  });
+
   it('documents caller-facing timeout without promising forced teardown', () => {
     expect(() => enforceBoundedDrainDocumentation()).not.toThrow();
   });
