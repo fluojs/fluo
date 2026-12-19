@@ -148,8 +148,10 @@ projection 규칙일 뿐이며 runtime nested collection traversal은 계속
 schema type을 추론합니다. DTO parameter와 명시적으로 참조된 response/extra
 model에도 같은 projection을 적용합니다. 배열이 명확한 경우 적용 가능한
 primitive, 수치, 길이 및 enum 규칙의 `each: true`는 바깥 배열 크기와
-독립적으로 `items`를 설명합니다. null-only enum은 `type: 'null'`을 사용하고,
-혼합 JSON primitive enum은 실제 값을 보존합니다. 모든 DTO field를 nullable로
+독립적으로 `items`를 설명합니다. enum만 있으면 혼합 JSON primitive 값을 보존하고
+null만 있는 경우 `type: 'null'`을 사용합니다. 배열 원소는 다른 `each` 규칙도
+충족해야 합니다. 예를 들어 `@Min(0, { each: true })`가 있으면 원소의 enum에
+null이 있어도 허용하지 않습니다. 모든 DTO field를 nullable로
 만들거나 required 여부를 변경하지 않으며, JavaScript 참조 동일성이나 non-JSON
 값을 재현하지 않습니다. Runtime missing-value 및 collection traversal 동작은
 변경하지 않습니다.

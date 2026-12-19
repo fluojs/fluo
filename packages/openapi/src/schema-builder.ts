@@ -733,11 +733,7 @@ function inferPrimitiveTypeFromRules(
   return inferScalarSchema(profile);
 }
 
-function inferScalarSchema(profile: RuleProfile): OpenApiSchemaObject | undefined {
-  const enumSchema = profile.enumValues ? createEnumSchema(profile.enumValues) : undefined;
-  if (enumSchema?.not || enumSchema?.type === 'null') {
-    return enumSchema;
-  }
+function inferScalarSchema(profile: RuleProfile, target: 'field' | 'item' = 'field'): OpenApiSchemaObject | undefined {
   let schema: OpenApiSchemaObject | undefined;
   if (profile.hasIntRule) {
     schema = { type: 'integer' };
@@ -753,7 +749,13 @@ function inferScalarSchema(profile: RuleProfile): OpenApiSchemaObject | undefine
     schema = { type: 'string' };
   }
 
-  if (!schema) {
+  // Only the field itself skips validation for null. An array element must
+  // satisfy every applicable each rule, even when its enum contains null.
+  const values = target === 'item' && schema
+    ? profile.enumValues?.filter((value) => value !== null)
+    : profile.enumValues;
+  const enumSchema = values ? createEnumSchema(values) : undefined;
+  if (!schema || enumSchema?.not || enumSchema?.type === 'null') {
     return enumSchema;
   }
 
@@ -777,7 +779,7 @@ function inferEachItemSchema(
   }
 
   if (profile.eachProfile) {
-    const inferred = inferScalarSchema(profile.eachProfile);
+    const inferred = inferScalarSchema(profile.eachProfile, 'item');
     if (inferred) {
       return applyProfileConstraints(inferred, profile.eachProfile);
     }

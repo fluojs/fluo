@@ -145,8 +145,10 @@ Numeric, string length, and array size rules infer their corresponding schema
 types even without a separate type decorator. The same projection applies to
 DTO parameters and explicitly referenced response/extra models. For a known
 array, applicable primitive, numeric, length and enum rules with `each: true`
-describe `items`, independently of outer array size rules. Null-only enums use
-`type: 'null'`; mixed JSON primitive enums preserve their values. This does not
+describe `items`, independently of outer array size rules. An enum by itself
+preserves mixed JSON primitive values and uses `type: 'null'` for null alone.
+An item must also satisfy its other `each` rules: for example, `@Min(0, { each: true })`
+excludes null even when an item enum lists it. This does not
 make every DTO field nullable, change requiredness, or reproduce JavaScript
 reference identity or non-JSON values. Runtime missing-value and collection
 traversal behavior remains unchanged.

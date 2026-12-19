@@ -2,7 +2,10 @@ import { Controller, createHandlerMapping, FromBody, FromQuery, Get, HttpCode, P
 import {
   ArrayMaxSize,
   ArrayMinSize,
+  ArrayNotEmpty,
+  DefaultValidator,
   IsArray,
+  IsBoolean,
   IsEnum,
   IsIn,
   IsInt,
@@ -40,6 +43,9 @@ describe('buildOpenApiDocument', () => {
       @ArrayMaxSize(2)
       list = [];
 
+      @ArrayNotEmpty()
+      nonempty = [];
+
       @IsInt()
       @Min(0)
       @IsIn([0, 1])
@@ -51,6 +57,7 @@ describe('buildOpenApiDocument', () => {
       numeric: { type: 'number', minimum: -2, maximum: 0 },
       text: { type: 'string', minLength: 0, maxLength: 4 },
       list: { type: 'array', items: {}, minItems: 0, maxItems: 2 },
+      nonempty: { type: 'array', items: {}, minItems: 1 },
       count: { type: 'integer', enum: [0, 1], minimum: 0 },
     });
   });
@@ -82,8 +89,42 @@ describe('buildOpenApiDocument', () => {
     });
   });
 
+  it('intersects nullable item enums with each rules that reject null at runtime', async () => {
+    class ScoresDto {
+      @IsArray()
+      @Min(0, { each: true })
+      @IsIn([0, 1, null], { each: true })
+      scores = [];
+    }
+    class NamesDto {
+      @IsArray()
+      @IsString({ each: true })
+      @IsIn([null], { each: true })
+      names = [];
+    }
+
+    const validator = new DefaultValidator();
+    await expect(validator.validate({ scores: [0, 1] }, ScoresDto)).resolves.toBeUndefined();
+    await expect(validator.validate({ scores: [null] }, ScoresDto)).rejects.toMatchObject({
+      issues: [expect.objectContaining({ code: 'MIN' })],
+    });
+    await expect(validator.validate({ names: [null] }, NamesDto)).rejects.toMatchObject({
+      issues: [expect.objectContaining({ code: 'INVALID_STRING' })],
+    });
+
+    const document = buildOpenApiDocument({ extraModels: [ScoresDto, NamesDto], title: 'Constrained items', version: '1' });
+    expect(document.components?.schemas?.ScoresDto?.properties?.scores?.items).toEqual({
+      type: 'number', minimum: 0, enum: [0, 1],
+    });
+    expect(document.components?.schemas?.NamesDto?.properties?.names?.items).toEqual({ not: {} });
+  });
+
   it('projects repeated item constraints independently from outer array size', () => {
     class ItemsDto {
+      @IsArray()
+      @IsBoolean({ each: true })
+      flags = [];
+
       @ArrayMinSize(1)
       @IsInt({ each: true })
       @Min(-3, { each: true })
@@ -104,9 +145,10 @@ describe('buildOpenApiDocument', () => {
 
     const document = buildOpenApiDocument({ extraModels: [ItemsDto], title: 'Items', version: '1' });
     expect(document.components?.schemas?.ItemsDto?.properties).toEqual({
+      flags: { type: 'array', items: { type: 'boolean' } },
       numbers: { type: 'array', minItems: 1, items: { type: 'integer', minimum: 0, maximum: 4 } },
       texts: { type: 'array', items: { type: 'string', minLength: 0, maxLength: 3 } },
-      enumNumbers: { type: 'array', items: { type: ['number', 'null'], minimum: 0, enum: [0, 1, null] } },
+      enumNumbers: { type: 'array', items: { type: 'number', minimum: 0, enum: [0, 1] } },
     });
   });
 
