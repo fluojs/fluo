@@ -1195,7 +1195,10 @@ describe('@fluojs/websockets', () => {
     }
   });
 
-  it('releases an acquired websocket and listener when a test assertion fails', async () => {
+  it.each([
+    { failure: 'a test assertion', expected: 'controlled assertion after handshake' },
+    { failure: 'socket cleanup', expected: 'controlled socket cleanup failure' },
+  ])('releases an acquired websocket and listener when $failure fails', async ({ failure, expected }) => {
     @WebSocketGateway({ path: '/cleanup' })
     class CleanupGateway {
       @OnMessage('ping')
@@ -1211,6 +1214,8 @@ describe('@fluojs/websockets', () => {
     const app = await createNodeTestApplication(AppModule, { cors: false, port: 0 });
     let socket: WebSocket | undefined;
     let port: number | undefined;
+    let closed: Promise<void> | undefined;
+    const appClose = vi.spyOn(app, 'close');
     try {
       await expect(async () => {
         try {
@@ -1218,12 +1223,23 @@ describe('@fluojs/websockets', () => {
           port = await getApplicationPort(app);
           socket = new WebSocket(`ws://127.0.0.1:${String(port)}/cleanup`);
           await onceOpen(socket);
+          closed = onceClosed(socket);
+          if (failure === 'socket cleanup') {
+            const close = socket.close.bind(socket);
+            vi.spyOn(socket, 'close').mockImplementationOnce(() => {
+              close();
+              throw new Error(expected);
+            });
+            return;
+          }
           expect(socket.readyState, 'controlled assertion after handshake').toBe(WebSocket.CLOSED);
         } finally {
           await closeWebSocketFixture(app, socket);
         }
-      }).rejects.toThrow('controlled assertion after handshake');
+      }).rejects.toThrow(expected);
 
+      expect(appClose).toHaveBeenCalledTimes(1);
+      await closed;
       expect(socket?.readyState).toBe(WebSocket.CLOSED);
       expect(port).toBeDefined();
       const rebound = await createNodeTestApplication(AppModule, { cors: false, port });
