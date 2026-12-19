@@ -104,15 +104,14 @@ function emitWatchChange(): void {
 }
 
 async function expectWatchReload(reloader: ConfigReloader, trigger: () => void, predicate: (snapshot: ConfigDictionary, reason: string) => boolean): Promise<void> {
-  let notify: (() => void) | undefined;
-  const signal = new Promise<void>((resolve) => { notify = resolve; });
+  let matched = false;
   const subscription = reloader.subscribe((snapshot, reason) => {
-    if (predicate(snapshot, reason)) notify?.();
+    if (predicate(snapshot, reason)) matched = true;
   });
   try {
     trigger();
     await vi.runOnlyPendingTimersAsync();
-    await signal;
+    expect(matched, 'expected watch notification before the timer queue drained').toBe(true);
   } finally {
     subscription.unsubscribe();
   }
@@ -270,6 +269,8 @@ describe('ConfigModule watch mode', () => {
       throw new Error('Expected ConfigReloadManager to be registered.');
     }
 
+    let destroyed = false;
+    resources.defer(() => { if (!destroyed) manager.onModuleDestroy(); });
     try {
       expect(service.get('PORT')).toBe('4000');
       expect(await container.resolve(CONFIG_RELOADER)).toBe(manager);
@@ -285,6 +286,7 @@ describe('ConfigModule watch mode', () => {
       expect(watchCallbacks.size).toBe(1);
     } finally {
       manager.onModuleDestroy();
+      destroyed = true;
     }
 
     expect(watchCallbacks.size).toBe(0);

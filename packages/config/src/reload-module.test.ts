@@ -85,15 +85,14 @@ function installNodeBuiltinMock(): void {
 }
 
 async function expectWatchReload(reloader: ConfigReloader, trigger: () => void, predicate: (snapshot: ConfigDictionary, reason: string) => boolean): Promise<void> {
-  let notify: (() => void) | undefined;
-  const signal = new Promise<void>((resolve) => { notify = resolve; });
+  let matched = false;
   const subscription = reloader.subscribe((snapshot, reason) => {
-    if (predicate(snapshot, reason)) notify?.();
+    if (predicate(snapshot, reason)) matched = true;
   });
   try {
     trigger();
     await vi.runOnlyPendingTimersAsync();
-    await signal;
+    expect(matched, 'expected watch notification before the timer queue drained').toBe(true);
   } finally {
     subscription.unsubscribe();
   }
@@ -371,6 +370,7 @@ describe('ConfigReloadManager', () => {
       watch: true,
     });
 
+    resources.defer(() => manager.close());
     try {
       const updates: string[] = [];
       manager.subscribe((snapshot, reason) => {
