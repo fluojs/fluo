@@ -1,22 +1,26 @@
 import { expect, it, vi } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createWorkspaceArtifactWriter } from '../../../../tooling/scripts/run-workspace-build-closure.mjs';
 
 import { createPackedEmailConsumer } from './packed-consumer.fixture.js';
+
+let failedPack: { command: string; args: readonly string[]; cwd: string } | undefined;
+let rejectPack = false;
 
 vi.mock('node:child_process', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:child_process')>();
   return {
     ...actual,
     spawnSync: (...args: Parameters<typeof actual.spawnSync>) => {
-      if (args[0] === 'npm' && args[1]?.[0] === 'pack') {
+      if (rejectPack && args[0] === 'pnpm' && args[1]?.[0] === 'pack') {
+        failedPack = { command: args[0], args: args[1], cwd: String(args[2]?.cwd) };
         return actual.spawnSync(
           process.execPath,
-          ['-e', "process.stderr.write('npm error Exit handler never called!\\n'); process.exit(1);"],
+          ['-e', "process.stderr.write('injected pnpm pack failure\\n'); process.exit(17);"],
           args[2],
         );
       }
@@ -26,7 +30,42 @@ vi.mock('node:child_process', async (importOriginal) => {
 });
 
 it(
-  'imports the packed root without transport peers and typechecks Node consumers with optional or bundled types when npm packing is unavailable',
+  'propagates pnpm pack failure and releases the consumer snapshot and temporary root',
+  async () => {
+    const packageRoot = resolve(fileURLToPath(new URL('../..', import.meta.url)));
+    const writer = createWorkspaceArtifactWriter(
+      fileURLToPath(new URL('../../dist', import.meta.url)),
+      fileURLToPath(new URL('../../../../', import.meta.url)),
+      { timeoutMs: 180_000 },
+    );
+    try {
+      await writer.ready;
+      rejectPack = true;
+      expect(() => createPackedEmailConsumer(() => {
+        expect(writer.attempt()).toMatchObject({ event: 'blocked', pid: writer.child.pid });
+        expect(writer.child.pid).not.toBe(process.pid);
+      })).toThrow(`pnpm pack in ${packageRoot} failed with status 17.\ninjected pnpm pack failure`);
+      expect(failedPack).toEqual({
+        command: 'pnpm',
+        args: ['pack', '--json', '--pack-destination', expect.any(String)],
+        cwd: packageRoot,
+      });
+      const sandbox = dirname(failedPack?.args[3] ?? '');
+      expect(sandbox).toMatch(/fluo-email-clean-consumer-[^/]+$/u);
+      expect(existsSync(sandbox)).toBe(false);
+      expect((await writer.exited)[0]).toBe(0);
+      expect(writer.events).toEqual(['ready', 'attempt', 'blocked', 'completed']);
+    } finally {
+      rejectPack = false;
+      failedPack = undefined;
+      await writer.stop();
+    }
+  },
+  180_000,
+);
+
+it(
+  'imports the packed root without transport peers and typechecks Node consumers with optional or bundled types',
   async () => {
     const writer = createWorkspaceArtifactWriter(
       fileURLToPath(new URL('../../dist', import.meta.url)),

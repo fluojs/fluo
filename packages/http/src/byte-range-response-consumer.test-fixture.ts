@@ -27,6 +27,14 @@ const portableSource: PortableByteRangeResponseSource = source;
 
 void createByteRangeResponse(source, options);
 void createPortableByteRangeResponse(portableSource, portableOptions);
+const readable = new ReadableStream<Uint8Array>();
+const streamOptions: ByteRangeResponseOptions = { size: 3 };
+const rangeResponse: object = createByteRangeResponse(readable, streamOptions);
+const portableRangeResponse: object = createPortableByteRangeResponse(
+  () => readable,
+  streamOptions,
+);
+void [rangeResponse, portableRangeResponse];
 
 const acceptedEncoding: StaticAssetAcceptedEncoding = 'identity';
 const contentEncoding: StaticAssetContentEncoding = 'br';
