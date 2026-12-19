@@ -79,7 +79,7 @@ vi.mock('ioredis', async () => {
       mockRedisState.instances.push(this);
     }
 
-    async connect(): Promise<void> {
+    connect = vi.fn(async (): Promise<void> => {
       mockRedisState.events.push('connect');
 
       if (mockRedisState.connectHangs) {
@@ -96,7 +96,7 @@ vi.mock('ioredis', async () => {
       }
 
       this.status = 'ready';
-    }
+    });
 
     disconnect(): void {
       mockRedisState.events.push('disconnect');
@@ -199,7 +199,7 @@ describe('@fluojs/redis', () => {
       imports: [RedisModule.forRoot({ host: '127.0.0.1', port: 6379 })],
     });
 
-    await expect(FluoFactory.create(AppModule)).rejects.toThrow('connect failed');
+    await expect(FluoFactory.create(AppModule)).rejects.toBe(mockRedisState.connectError);
 
     expect(mockRedisState.events).toEqual(['connect', 'disconnect']);
   });
@@ -212,7 +212,7 @@ describe('@fluojs/redis', () => {
       imports: [RedisModule.forRoot({ name: 'cache', host: '127.0.0.1', port: 6380 })],
     });
 
-    await expect(FluoFactory.create(AppModule)).rejects.toThrow('named connect failed');
+    await expect(FluoFactory.create(AppModule)).rejects.toBe(mockRedisState.connectError);
 
     expect(mockRedisState.events).toEqual(['connect', 'disconnect']);
     expect(mockRedisState.instances[0]?.status).toBe('end');
@@ -343,14 +343,17 @@ describe('@fluojs/redis', () => {
 
     process.on('unhandledRejection', onUnhandledRejection);
 
+    const bootstrapPromise = FluoFactory.create(AppModule);
+    void bootstrapPromise.catch(() => undefined);
     try {
       // Given: bootstrap abandons the still-pending connect once its lifecycle timeout expires.
-      const bootstrapPromise = FluoFactory.create(AppModule);
-      const bootstrapAssertion = expect(bootstrapPromise).rejects.toThrow(
-        'Redis client default connect timed out after 25ms.',
-      );
       await vi.advanceTimersByTimeAsync(25);
-      await bootstrapAssertion;
+      await expect(bootstrapPromise).rejects.toThrow('Redis client default connect timed out after 25ms.');
+      const instance = mockRedisState.instances[0]!;
+      const connectOperation = vi.mocked(instance.connect).mock.results[0]!.value;
+      expect(vi.getTimerCount()).toBe(0);
+      expect(instance.listenerCount('close')).toBe(0);
+      expect(instance.listenerCount('end')).toBe(0);
 
       // When: the abandoned connect promise rejects after the timeout already failed bootstrap.
       vi.useRealTimers();
@@ -361,9 +364,17 @@ describe('@fluojs/redis', () => {
 
       // Then: the timeout remains the bootstrap failure and the late rejection stays observed.
       expect(unhandledRejections).toEqual([]);
+      await expect(connectOperation).rejects.toBe(lateConnectError);
+      expect(instance.listenerCount('close')).toBe(0);
+      expect(instance.listenerCount('end')).toBe(0);
       expect(mockRedisState.events).toEqual(['connect', 'disconnect']);
       expect(mockRedisState.instances[0]?.status).toBe('end');
     } finally {
+      connectDeferred.resolve(undefined);
+      await bootstrapPromise.catch(() => undefined);
+      await Promise.allSettled(mockRedisState.instances.flatMap((instance) =>
+        vi.mocked(instance.connect).mock.results.map((result) => result.value),
+      ));
       process.off('unhandledRejection', onUnhandledRejection);
     }
   });
@@ -812,10 +823,17 @@ describe('@fluojs/redis', () => {
 
     const app = await FluoFactory.create(AppModule);
 
-    const closeAssertion = expect(app.close()).rejects.toThrow('quit failed');
+    const instance = mockRedisState.instances[0]!;
+    const closeListenerCount = instance.listenerCount('close');
+    const endListenerCount = instance.listenerCount('end');
+    const closePromise = app.close();
+    void closePromise.catch(() => undefined);
     await vi.advanceTimersByTimeAsync(10_000);
-    await closeAssertion;
+    await expect(closePromise).rejects.toBe(mockRedisState.quitError);
     expect(mockRedisState.events).toEqual(['connect', 'quit', 'disconnect']);
+    expect(instance.listenerCount('close')).toBe(closeListenerCount);
+    expect(instance.listenerCount('end')).toBe(endListenerCount);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it.each([
