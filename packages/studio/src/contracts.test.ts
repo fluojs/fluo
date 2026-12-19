@@ -501,10 +501,11 @@ describe('Studio live contracts', () => {
     }
   });
 
-  it('unmounts the packaged viewer and cleans up live sidecar listeners', async () => {
+  it.each([false, true])('unmounts the packaged viewer and cleans up live sidecar listeners (controlled failure: %s)', async (fail) => {
     class FakeEventSource {
       static instances: FakeEventSource[] = [];
       closed = false;
+      closeCount = 0;
       onerror: ((event: Event) => void) | null = null;
       onopen: ((event: Event) => void) | null = null;
       private readonly listeners = new Map<string, Set<EventListener>>();
@@ -521,6 +522,7 @@ describe('Studio live contracts', () => {
 
       close(): void {
         this.closed = true;
+        this.closeCount += 1;
       }
 
       listenerCount(type: string): number {
@@ -539,20 +541,52 @@ describe('Studio live contracts', () => {
     };
     document.body.innerHTML = '<div id="app"></div>';
 
-    const root = bootstrapStudioApp();
-
-    await vi.waitFor(() => {
-      expect(FakeEventSource.instances).toHaveLength(1);
-    });
-    const source = FakeEventSource.instances[0];
-    expect(source?.listenerCount('message')).toBe(1);
-    expect(source?.listenerCount('snapshot')).toBe(1);
-
-    root.unmount();
-
-    expect(source?.closed).toBe(true);
-    expect(source?.listenerCount('message')).toBe(0);
-    expect(source?.listenerCount('snapshot')).toBe(0);
+    const setInterval = vi.spyOn(window, 'setInterval');
+    const clearInterval = vi.spyOn(window, 'clearInterval');
+    const failure = new Error('controlled viewer assertion failure');
+    let staleTimer: number | undefined;
+    let unmountCalls = () => 0;
+    let restoreUnmount = () => {};
+    const exercise = async () => {
+      const root = bootstrapStudioApp();
+      try {
+        const unmount = vi.spyOn(root, 'unmount');
+        unmountCalls = () => unmount.mock.calls.length;
+        restoreUnmount = () => { unmount.mockRestore(); };
+        await vi.waitFor(() => {
+          expect(FakeEventSource.instances).toHaveLength(1);
+        });
+        const source = FakeEventSource.instances[0];
+        expect(source?.listenerCount('message')).toBe(1);
+        expect(source?.listenerCount('snapshot')).toBe(1);
+        const timerIndex = setInterval.mock.calls.findIndex(([, delay]) => delay === 5_000);
+        expect(timerIndex).toBeGreaterThanOrEqual(0);
+        staleTimer = setInterval.mock.results[timerIndex]?.value;
+        expect(staleTimer).toBeDefined();
+        if (fail) throw failure;
+      } finally {
+        root.unmount();
+      }
+    };
+    try {
+      if (fail) {
+        await expect(exercise()).rejects.toBe(failure);
+      } else {
+        await exercise();
+      }
+      const source = FakeEventSource.instances[0];
+      expect(unmountCalls()).toBe(1);
+      expect(source?.closed).toBe(true);
+      expect(source?.closeCount).toBe(1);
+      expect(source?.listenerCount('message')).toBe(0);
+      expect(source?.listenerCount('snapshot')).toBe(0);
+      expect(clearInterval).toHaveBeenCalledWith(staleTimer);
+      expect(document.querySelector('#app')?.childNodes).toHaveLength(0);
+    } finally {
+      restoreUnmount();
+      clearInterval.mockRestore();
+      setInterval.mockRestore();
+    }
   });
 });
 
