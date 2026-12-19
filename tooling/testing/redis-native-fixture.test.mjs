@@ -165,6 +165,285 @@ test('preserves primary and cleanup failures in the diagnostic artifact', async 
       stderr: 'daemon unavailable',
     });
   } finally {
+    child.emit('close', 1, null);
     rmSync(directory, { force: true, recursive: true });
+  }
+});
+
+function controlledChild() {
+  const child = new EventEmitter();
+  child.stdout = new EventEmitter();
+  child.stderr = new EventEmitter();
+  const subscribed = Promise.withResolvers();
+  const on = child.stdout.on.bind(child.stdout);
+  child.stdout.on = (event, listener) => {
+    const result = on(event, listener);
+    if (event === 'data') subscribed.resolve();
+    return result;
+  };
+  return { child, subscribed: subscribed.promise };
+}
+
+test('startup uses decreasing budgets and late cleanup gets its own deadline', async () => {
+  const { child, subscribed } = controlledChild();
+  const timeouts = [];
+  let clock = 0;
+  const starting = startRedisFixture({
+    budgetMs: 100,
+    containerName: 'fixture',
+    now: () => clock,
+    execFile: async (_command, args, options) => {
+      timeouts.push([args[0], options.timeout]);
+      if (args[0] === 'pull') clock = 20;
+      if (args[0] === 'port') clock = 60;
+      if (args[0] === 'stop') { clock += 30; child.emit('close', 0, null); }
+      return { stdout: args[0] === 'port' ? '127.0.0.1:6379\n' : '' };
+    },
+    spawn: () => { clock = 30; return child; },
+    waitForTcp: async (_port, timeout) => {
+      timeouts.push(['tcp', timeout]);
+      clock = 80;
+    },
+  });
+  await subscribed;
+  clock = 40;
+  child.stdout.emit('data', Buffer.from('Ready to accept connections'));
+  const fixture = await starting;
+  clock = 200;
+
+  await assert.doesNotReject(fixture.cleanup());
+
+  assert.deepEqual(timeouts, [['pull', 100], ['port', 60], ['tcp', 40], ['stop', 100]]);
+  assert.equal(child.listenerCount('close'), 0);
+  assert.equal(child.listenerCount('error'), 0);
+  assert.equal(child.stdout.listenerCount('data'), 0);
+  assert.equal(child.stderr.listenerCount('data'), 0);
+});
+
+for (const expired of [false, true]) {
+  test(`startup ${expired ? 'expiry' : 'failure'} still stops and awaits the acquired child`, async () => {
+    const { child, subscribed } = controlledChild();
+    const failure = new Error('port failed');
+    const stopping = Promise.withResolvers();
+    const allowStop = Promise.withResolvers();
+    const calls = [];
+    let clock = 0;
+    const starting = startRedisFixture({
+      budgetMs: 100,
+      containerName: 'fixture',
+      now: () => clock,
+      spawn: () => child,
+      execFile: async (_command, args, options) => {
+        calls.push([args[0], options.timeout]);
+        if (args[0] === 'port') throw failure;
+        if (args[0] === 'stop') {
+          stopping.resolve();
+          await allowStop.promise;
+        }
+        return { stdout: '' };
+      },
+    });
+    let outcome;
+    const settled = starting.then(
+      (value) => { outcome = value; },
+      (error) => { outcome = error; },
+    );
+    await subscribed;
+    clock = expired ? 100 : 20;
+    child.stdout.emit('data', Buffer.from('Ready to accept connections'));
+    await stopping.promise;
+
+    assert.equal(outcome, undefined);
+    allowStop.resolve();
+    await Promise.resolve();
+    assert.equal(outcome, undefined);
+    child.emit('close', 0, null);
+    await settled;
+
+    assert.deepEqual(calls, expired
+      ? [['pull', 100], ['stop', 100]]
+      : [['pull', 100], ['port', 80], ['stop', 100]]);
+    if (expired) assert.match(outcome.message, /startup budget/u);
+    else assert.equal(outcome, failure);
+    assert.equal(child.listenerCount('close'), 0);
+    assert.equal(child.stdout.listenerCount('data'), 0);
+  });
+}
+
+test('an expired image pull cannot acquire a container', async () => {
+  let clock = 0;
+  let starts = 0;
+  await assert.rejects(startRedisFixture({
+    budgetMs: 100,
+    containerName: 'fixture',
+    now: () => clock,
+    execFile: async () => { clock = 100; return { stdout: '' }; },
+    spawn: () => { starts += 1; throw new Error('expired container acquired'); },
+  }), /startup budget/u);
+  assert.equal(starts, 0);
+});
+
+test('cleanup bounds stop and child close with one fresh finite budget', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { child, subscribed } = controlledChild();
+  const stopped = Promise.withResolvers();
+  let clock = 0;
+  const starting = startRedisFixture({
+    budgetMs: 100,
+    containerName: 'fixture',
+    now: () => clock,
+    spawn: () => child,
+    waitForTcp: async () => {},
+    execFile: async (_command, args) => {
+      if (args[0] === 'stop') {
+        clock += 70;
+        t.mock.timers.tick(70);
+        stopped.resolve();
+      }
+      return { stdout: args[0] === 'port' ? '127.0.0.1:6379\n' : '' };
+    },
+  });
+  await subscribed;
+  child.stdout.emit('data', Buffer.from('Ready to accept connections'));
+  const fixture = await starting;
+  clock = 200;
+  const primary = new Error('consumer failed');
+  const closing = fixture.cleanup(primary);
+  let outcome;
+  const settlement = closing.then(
+    () => { outcome = 'fulfilled'; },
+    () => { outcome = 'rejected'; },
+  );
+  await stopped.promise;
+  // Drain the stop continuation so the close phase consumes only its remaining 30ms.
+  await Promise.resolve();
+  await Promise.resolve();
+  await Promise.resolve();
+  clock = 299;
+  t.mock.timers.tick(29);
+  try {
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(outcome, undefined);
+    clock = 300;
+    t.mock.timers.tick(1);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(outcome, 'rejected');
+    await assert.rejects(closing, (error) =>
+      error instanceof AggregateError
+        && error.errors[0] === primary
+        && /cleanup.*budget/u.test(error.errors[1]?.message));
+    assert.equal(child.listenerCount('close'), 0);
+    assert.equal(child.listenerCount('error'), 0);
+  } finally {
+    child.emit('close', 0, null);
+    await settlement;
+  }
+});
+
+test('startup and stop failures retain exact identities and ordered phase diagnostics', async () => {
+  const { child, subscribed } = controlledChild();
+  const primary = new Error('port discovery failed');
+  const cleanupError = Object.assign(new Error('stop failed'), { code: 1, stderr: 'cannot stop' });
+  const directory = mkdtempSync(join(tmpdir(), 'fluo-redis-primary-'));
+  const diagnosticPath = join(directory, 'redis.json');
+  const starting = startRedisFixture({
+    containerName: 'fixture',
+    diagnosticPath,
+    spawn: () => child,
+    execFile: async (_command, args) => {
+      if (args[0] === 'port') throw primary;
+      if (args[0] === 'stop') throw cleanupError;
+      return { stdout: '' };
+    },
+  });
+  const rejected = assert.rejects(starting, (error) => {
+    assert.ok(error instanceof AggregateError);
+    assert.deepEqual(error.errors, [primary, cleanupError]);
+    assert.equal(error.errors[0], primary);
+    assert.equal(error.errors[1], cleanupError);
+    return true;
+  });
+  try {
+    await subscribed;
+    child.stdout.emit('data', Buffer.from('Ready to accept connections'));
+    await rejected;
+
+    const diagnostic = JSON.parse(readFileSync(diagnosticPath, 'utf8'));
+    assert.deepEqual(diagnostic.phases.map(({ name, status }) => [name, status]), [
+      ['image-pull', 'passed'], ['container-start', 'passed'], ['readiness-signal', 'passed'],
+      ['port-discovery', 'failed'], ['cleanup', 'failed'],
+    ]);
+    assert.equal(diagnostic.phases.at(-1).stderr, 'cannot stop');
+    assert.equal(child.listenerCount('close'), 0);
+    assert.equal(child.listenerCount('error'), 0);
+    assert.equal(child.stdout.listenerCount('data'), 0);
+    assert.equal(child.stderr.listenerCount('data'), 0);
+  } finally {
+    child.emit('close', 1, null);
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('spawn error and terminal close before startup continuation are observed without stopping an unacquired container', async () => {
+  const { child } = controlledChild();
+  const primary = new Error('docker could not spawn');
+  const commands = [];
+
+  await assert.rejects(startRedisFixture({
+    containerName: 'fixture',
+    execFile: async (_command, args) => { commands.push(args[0]); return { stdout: '' }; },
+    spawn: () => {
+      queueMicrotask(() => {
+        child.emit('error', primary);
+        child.emit('close', -1, null);
+      });
+      return child;
+    },
+  }), (error) => error === primary);
+
+  assert.deepEqual(commands, ['pull']);
+  assert.equal(child.listenerCount('close'), 0);
+  assert.equal(child.listenerCount('error'), 0);
+  assert.equal(child.stdout.listenerCount('data'), 0);
+  assert.equal(child.stderr.listenerCount('data'), 0);
+});
+
+test('readiness expires at the shared startup deadline after pull and spawn consume time', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 0 });
+  const { child, subscribed } = controlledChild();
+  const commands = [];
+  let outcome;
+  const starting = startRedisFixture({
+    budgetMs: 100,
+    containerName: 'fixture',
+    execFile: async (_command, args, options) => {
+      commands.push([args[0], options.timeout]);
+      if (args[0] === 'pull') t.mock.timers.tick(20);
+      if (args[0] === 'stop') child.emit('close', 0, null);
+      return { stdout: '' };
+    },
+    spawn: () => { t.mock.timers.tick(10); return child; },
+  }).then(
+    (value) => { outcome = value; },
+    (error) => { outcome = error; },
+  );
+  try {
+    await subscribed;
+    await new Promise((resolve) => setImmediate(resolve));
+    t.mock.timers.tick(69);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(outcome, undefined);
+    assert.deepEqual(commands, [['pull', 100]]);
+
+    t.mock.timers.tick(1);
+    await new Promise((resolve) => setImmediate(resolve));
+
+    assert.match(outcome?.message ?? '', /readiness.*startup budget/u);
+    assert.deepEqual(commands, [['pull', 100], ['stop', 100]]);
+    assert.equal(child.listenerCount('close'), 0);
+    assert.equal(child.stdout.listenerCount('data'), 0);
+  } finally {
+    child.emit('close', 0, null);
+    await starting;
   }
 });

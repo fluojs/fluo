@@ -8,7 +8,7 @@ import { REDIS_CLIENT, RedisModule } from '@fluojs/redis';
 import { type ApplicationContext, defineModule, FluoFactory } from '@fluojs/runtime';
 import type { Redis } from 'ioredis';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { startRedisFixture } from '../../../tooling/testing/redis-native-fixture.mjs';
+import { REDIS_NATIVE_FIXTURE_BUDGET_MS, startRedisFixture } from '../../../tooling/testing/redis-native-fixture.mjs';
 
 import { CACHE_STORE, CacheModule, CacheService } from '../src/index.js';
 import type { CacheStore, RedisAtomicClient, RedisCompatibleClient } from '../src/index.js';
@@ -127,7 +127,7 @@ beforeAll(async () => {
     spawn,
   });
   port = redisFixture.port;
-});
+}, REDIS_NATIVE_FIXTURE_BUDGET_MS * 2 + 5_000);
 
 beforeEach(async () => {
   prefix = `test:${randomUUID()}:`;
@@ -153,7 +153,7 @@ afterEach(async () => {
 
 afterAll(async () => {
   await redisFixture?.cleanup();
-});
+}, REDIS_NATIVE_FIXTURE_BUDGET_MS + 5_000);
 
 describe('Redis WATCH atomic updates against a native server', () => {
   it.each(['increment', 'delete'] as const)(
@@ -611,5 +611,103 @@ describe('Redis WATCH atomic updates against a native server', () => {
     expect(duplicate).toBeTypeOf('function');
     const store = await firstApp.get<CacheStore>(CACHE_STORE);
     expect(store.atomicUpdate?.scope).toBe('distributed');
+  });
+});
+
+async function createBorrowedCache(client: RedisCompatibleClient, keyPrefix: string, atomicUpdates = false) {
+  class App {}
+  defineModule(App, {
+    imports: [CacheModule.forRoot({
+      store: 'redis', keyPrefix, redis: { client, scanCount: 1, atomicUpdates },
+    })],
+  });
+  return FluoFactory.createApplicationContext(App);
+}
+
+describe('ordinary Redis namespace reset and expiry against a native server', () => {
+  it.each([false, true])('reset forwards every native SCAN page and preserves literal outsiders (atomic=%s)', async (atomicUpdates) => {
+    const namespace = `${prefix}[owned]*?:`;
+    const owned = Array.from({ length: 256 }, (_, index) => `${namespace}${index}`);
+    const outside = [`${prefix}owned-other:`, `${prefix}o:`, `outside:${prefix}`];
+    const original = outside.map((key, index) => [key, `original-${index}`] as const);
+    await secondClient.call('MSET',
+      ...owned.flatMap((key, index) => [key, JSON.stringify({ value: index })]),
+      ...original.flat(),
+    );
+    const pages: Array<{ input: string; next: string; keys: string[] }> = [];
+    const forwarded: RedisCompatibleClient = {
+      get: firstClient.get.bind(firstClient),
+      set: firstClient.set.bind(firstClient),
+      del: firstClient.del.bind(firstClient),
+      duplicate: firstClient.duplicate.bind(firstClient),
+      async scan(cursor, match, pattern, countToken, count) {
+        const result = await firstClient.scan(cursor, match, pattern, countToken, count);
+        pages.push({ input: cursor, next: result[0], keys: result[1] });
+        return result;
+      },
+    };
+    const app = await createBorrowedCache(forwarded, namespace, atomicUpdates);
+    try {
+      const cache = await app.get(CacheService);
+
+      await cache.reset();
+
+      expect(await secondClient.call('MGET', ...owned)).toEqual(owned.map(() => null));
+      expect(await secondClient.call('MGET', ...outside)).toEqual(original.map(([, value]) => value));
+      expect(pages.length).toBeGreaterThan(1);
+      expect(pages[0]?.input).toBe('0');
+      expect(pages.some((page) => page.next !== '0')).toBe(true);
+      expect(pages.at(-1)?.next).toBe('0');
+      expect(pages.flatMap((page) => page.keys).some((key) => owned.includes(key))).toBe(true);
+      for (let index = 1; index < pages.length; index += 1) {
+        expect(pages[index]?.input).toBe(pages[index - 1]?.next);
+      }
+      const metadata = await secondClient.get(`${namespace}\0atomic-update-epoch`);
+      if (atomicUpdates) expect(typeof metadata).toBe('string');
+      else expect(metadata).toBeNull();
+    } finally {
+      await app.close();
+      await expect(firstClient.ping()).resolves.toBe('PONG');
+    }
+  });
+
+  it('ordinary positive TTL writes expire on the server while ttl zero retains its original value', async () => {
+    const namespace = `${prefix}ordinary:`;
+    const app = await createBorrowedCache(firstClient, namespace);
+    const subscriber = secondClient.duplicate();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await secondClient.call('CONFIG', 'SET', 'notify-keyspace-events', 'Ex');
+      const expired = new Promise<boolean>((resolve) => {
+        timer = setTimeout(() => resolve(false), 5_000);
+        subscriber.on('message', (_channel: string, key: string) => {
+          if (key === `${namespace}positive`) resolve(true);
+        });
+      });
+      await subscriber.subscribe('__keyevent@0__:expired');
+      const cache = await app.get(CacheService);
+
+      await cache.set('positive', { fresh: true }, 2);
+      await cache.set('persistent', { retained: true }, 0);
+
+      await expect(cache.get('positive')).resolves.toEqual({ fresh: true });
+      const ttl = await secondClient.pttl(`${namespace}positive`);
+      expect(ttl).toBeGreaterThan(0);
+      expect(ttl).toBeLessThanOrEqual(2_000);
+      await expect(secondClient.pttl(`${namespace}persistent`)).resolves.toBe(-1);
+      expect(JSON.parse(await secondClient.get(`${namespace}persistent`) ?? 'null')).toEqual({ value: { retained: true } });
+      expect(await expired).toBe(true);
+      await expect(secondClient.get(`${namespace}positive`)).resolves.toBeNull();
+      await expect(cache.get('positive')).resolves.toBeUndefined();
+      await expect(cache.get('persistent')).resolves.toEqual({ retained: true });
+      await expect(secondClient.pttl(`${namespace}persistent`)).resolves.toBe(-1);
+    } finally {
+      clearTimeout(timer);
+      const ended = once(subscriber, 'end', { signal: AbortSignal.timeout(5_000) });
+      await subscriber.quit();
+      await ended;
+      await app.close();
+      await expect(firstClient.ping()).resolves.toBe('PONG');
+    }
   });
 });
