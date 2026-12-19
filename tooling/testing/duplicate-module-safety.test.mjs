@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { readVerificationManifest } from '../ci/local-verification.mjs';
 import { loadEnvironmentLock } from '../ci/verification-environment.mjs';
+import { workspacePackageManifests } from '../release/release-intents.mjs';
 
 import {
   commandRecord,
@@ -21,7 +24,6 @@ test('coverage manifest exactly tracks the current public workspace package surf
   const coverage = loadCoverageManifest(root);
   const expected = publicPackageNames(root);
 
-  assert.equal(expected.length, 46);
   assert.deepEqual(coverage.packages.map((entry) => entry.package), expected);
   assert.deepEqual(validateCoverageManifest(coverage, { root }), []);
 });
@@ -48,6 +50,60 @@ test('coverage validation rejects stale, duplicate, unsupported, and invented ev
   assert.ok(validateCoverageManifest(overClaim, { root }).some((failure) => failure.includes('only demonstrated for @fluojs/core')));
 });
 
+test('coverage inventory rejects independent membership mutations and tracks workspace growth', (t) => {
+  const coverage = loadCoverageManifest(root);
+  const fixture = mkdtempSync(join(tmpdir(), 'fluo-coverage-inventory-'));
+  t.after(() => rmSync(fixture, { recursive: true, force: true }));
+  const copyFile = (path) => {
+    const destination = join(fixture, path);
+    mkdirSync(dirname(destination), { recursive: true });
+    cpSync(join(fileURLToPath(root), path), destination);
+  };
+  copyFile('tooling/testing/duplicate-module-safety-coverage.schema.json');
+  for (const row of coverage.packages) {
+    for (const path of row.evidence) copyFile(path);
+  }
+  // Copy all actual workspace manifests, including private packages and packages
+  // with no coverage row: the expected inventory must not depend on coverage.
+  for (const entry of workspacePackageManifests(fileURLToPath(root))) {
+    copyFile(relative(fileURLToPath(root), entry.packageJsonPath));
+  }
+  const validate = (candidate) => validateCoverageManifest(candidate, { root: fixture });
+  assert.deepEqual(validate(coverage), []);
+  const addRow = (candidate, name) => {
+    const row = structuredClone(candidate.packages.find((entry) => entry.status === 'not-applicable'));
+    row.package = name;
+    candidate.packages.push(row);
+    candidate.packages.sort((left, right) => left.package.localeCompare(right.package));
+  };
+
+  const missing = structuredClone(coverage);
+  missing.packages.pop();
+  assert.ok(validate(missing).some((failure) => failure.includes('derived public package inventory')));
+  const extra = structuredClone(coverage);
+  addRow(extra, '@fluojs/invented-package');
+  assert.ok(validate(extra).some((failure) => failure.includes('unknown public package')));
+  const external = structuredClone(coverage);
+  addRow(external, 'external-package');
+  assert.ok(validate(external).some((failure) => failure.includes('unknown public package')));
+  const duplicate = structuredClone(coverage);
+  duplicate.packages.push(structuredClone(duplicate.packages[0]));
+  assert.ok(validate(duplicate).some((failure) => failure.includes('duplicates package')));
+
+  const name = '@fluojs/inventory-growth-fixture';
+  const manifestPath = join(fixture, 'packages/inventory-growth-fixture/package.json');
+  mkdirSync(dirname(manifestPath), { recursive: true });
+  writeFileSync(manifestPath, JSON.stringify({ name, private: false, publishConfig: { access: 'public' } }));
+  assert.ok(publicPackageNames(fixture).includes(name));
+  assert.ok(validate(coverage).some((failure) => failure.includes('derived public package inventory')));
+  const grown = structuredClone(coverage);
+  addRow(grown, name);
+  assert.deepEqual(validate(grown), []);
+  writeFileSync(manifestPath, JSON.stringify({ name, private: true, publishConfig: { access: 'public' } }));
+  assert.ok(validate(grown).some((failure) => failure.includes('unknown public package')));
+  assert.deepEqual(validate(coverage), []);
+});
+
 test('packed closure includes every internal dependency of applied packages', () => {
   const closure = workspaceDependencyClosure(root);
 
@@ -67,7 +123,7 @@ test('packed closure includes every internal dependency of applied packages', ()
 
 test('coverage file remains checked JSON rather than generated runtime state', () => {
   const source = readFileSync(coverageManifestPath(root), 'utf8');
-  assert.equal(JSON.parse(source).packages.length, 46);
+  assert.deepEqual(JSON.parse(source).packages.map((entry) => entry.package), publicPackageNames(root));
   assert.deepEqual(loadCoverageManifest(root).packages.map((entry) => entry.package), publicPackageNames(root));
 });
 
@@ -106,24 +162,56 @@ test('full tooling CI prepares native runtimes before host fixtures run', () => 
   assert.match(workflow, /verification-runner\.mjs --plan/u);
 });
 
-test('command records preserve bounded timeout process output and signal evidence', async () => {
-  await assert.rejects(
-    commandRecord(
-      [process.execPath, '--input-type=module', '--eval', "console.log('started'); console.error('diagnostic'); setInterval(() => {}, 1_000);"],
-      root,
-      100,
-      {},
-      { stdout: 'started', stderr: 'diagnostic' },
-    ),
+function assertReadyTimeout(source, ready = { stdout: 'started', stderr: 'diagnostic' }) {
+  return assert.rejects(
+    commandRecord([process.execPath, '--input-type=module', '--eval', source], root, 100, {}, ready),
     (error) => {
       assert.match(error.message, /timed out/u);
       assert.equal(error.record.exitCode, null);
-      assert.ok(error.record.signal);
-      assert.match(error.record.stdout, /started/u);
-      assert.match(error.record.stderr, /diagnostic/u);
+      assert.equal(error.record.signal, 'SIGTERM');
+      assert.equal(error.record.stdout, 'started\n');
+      assert.equal(error.record.stderr, 'diagnostic\n');
       return true;
     },
   );
+}
+
+const childWatchdog = 'setTimeout(() => process.exit(91), 15_000);';
+const childOutput = "console.log('started'); console.error('diagnostic');";
+
+test('command records preserve bounded timeout process output and signal evidence', async () => {
+  await assertReadyTimeout(`${childOutput} ${childWatchdog}`);
+});
+
+test('timeout oracle rejects a real child that completes without timeout', async () => {
+  await assert.rejects(assertReadyTimeout(childOutput), /Missing expected rejection/u);
+});
+
+test('timeout oracle rejects a different termination signal from a real child', async () => {
+  await assert.rejects(
+    assertReadyTimeout(`process.on('SIGTERM', () => {}); ${childOutput} ${childWatchdog}`),
+    (error) => {
+      assert.equal(error.actual, 'SIGKILL');
+      assert.equal(error.expected, 'SIGTERM');
+      return true;
+    },
+  );
+});
+
+test('timeout oracle rejects missing stdout and stderr from independent real children', async () => {
+  for (const [source, ready, expected] of [
+    ["console.error('diagnostic');", { stdout: '', stderr: 'diagnostic' }, 'started\n'],
+    ["console.log('started');", { stdout: 'started', stderr: '' }, 'diagnostic\n'],
+  ]) {
+    await assert.rejects(
+      assertReadyTimeout(`${source} ${childWatchdog}`, ready),
+      (error) => {
+        assert.equal(error.actual, '');
+        assert.equal(error.expected, expected);
+        return true;
+      },
+    );
+  }
 });
 
 test('command records retain nonzero exit, signal, stdout, and stderr evidence', async () => {
