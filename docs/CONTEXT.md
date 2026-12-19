@@ -273,6 +273,11 @@ The [package surface](./reference/package-surface.md) and
 [release publish list](./contracts/release-governance.md#intended-publish-surface)
 include this adapter.
 
+For `text/event-stream` responses with a body, Pages Router sends the committed
+response headers before the first SSE frame, without an initial event or
+heartbeat. See the [Pages Router contract](../packages/platform-nextjs/README.md#pages-router)
+and its [native transport regression](../packages/platform-nextjs/src/pages-bridge.test.ts).
+
 Opt-in `defineNextApplication({ key, load })` retains one application Promise,
 including failure, per key in the same JS global without HMR replacement or
 automatic retry. It does not share across processes/workers/serverless instances
