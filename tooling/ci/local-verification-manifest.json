@@ -42,7 +42,14 @@
         { "executable": "pnpm", "argv": ["--dir", "tooling/benchmarks/react-app-comparison", "--ignore-workspace", "exec", "playwright", "install", "chromium"], "cwd": ".", "when": "react-app-benchmark", "env": { "PLAYWRIGHT_BROWSERS_PATH": "/tmp/fluo-react-app-browsers" } },
         { "executable": "pnpm", "argv": ["--dir", "tooling/benchmarks/react-app-comparison", "--ignore-workspace", "test:smoke"], "cwd": ".", "when": "react-app-benchmark", "env": { "PLAYWRIGHT_BROWSERS_PATH": "/tmp/fluo-react-app-browsers" } }
       ] },
-    { "id": "packages-1", "runtime": "primary", "dependencies": ["build"], "capabilities": ["packages-1"], "inputs": ["build.tar"], "outputs": [], "commands": [{ "executable": "pnpm", "argv": ["install", "--frozen-lockfile"], "cwd": "." }, { "executable": "pnpm", "argv": ["vitest", "run", "--project", "packages", "--shard=1/4", "--maxWorkers=1"], "cwd": "." }] },
+    { "id": "packages-1", "runtime": "primary", "dependencies": ["build"], "capabilities": ["packages-1"], "inputs": ["build.tar"], "outputs": [],
+      "commands": [
+        { "executable": "pnpm", "argv": ["install", "--frozen-lockfile"], "cwd": "." },
+        { "executable": "pnpm", "argv": ["--filter", "@fluojs/platform-nextjs", "test:e2e"], "cwd": ".", "when": "package:@fluojs/platform-nextjs" },
+        { "executable": "node", "argv": ["--test", "packages/email/tests/queue-binary-attachments.node.test.mjs"], "cwd": ".", "when": "package:@fluojs/email" },
+        { "executable": "node", "argv": ["--test", "packages/discord/src/webhook-cancellation.test.ts"], "cwd": ".", "when": "package:@fluojs/discord" },
+        { "executable": "pnpm", "argv": ["vitest", "run", "--project", "packages", "--shard=1/4", "--maxWorkers=1"], "cwd": "." }
+      ] },
     { "id": "packages-2", "runtime": "primary", "dependencies": ["build"], "capabilities": ["packages-2"], "inputs": ["build.tar"], "outputs": [], "commands": [{ "executable": "pnpm", "argv": ["install", "--frozen-lockfile"], "cwd": "." }, { "executable": "pnpm", "argv": ["vitest", "run", "--project", "packages", "--shard=2/4", "--maxWorkers=1"], "cwd": "." }] },
     { "id": "packages-3", "runtime": "primary", "dependencies": ["build"], "capabilities": ["packages-3"], "inputs": ["build.tar"], "outputs": [], "commands": [{ "executable": "pnpm", "argv": ["install", "--frozen-lockfile"], "cwd": "." }, { "executable": "pnpm", "argv": ["vitest", "run", "--project", "packages", "--shard=3/4", "--maxWorkers=1"], "cwd": "." }] },
     { "id": "packages-4", "runtime": "primary", "dependencies": ["build"], "capabilities": ["packages-4"], "inputs": ["build.tar"], "outputs": [], "commands": [{ "executable": "pnpm", "argv": ["install", "--frozen-lockfile"], "cwd": "." }, { "executable": "pnpm", "argv": ["vitest", "run", "--project", "packages", "--shard=4/4", "--maxWorkers=1"], "cwd": "." }] },
@@ -96,6 +103,7 @@
         { "executable": "pnpm", "argv": ["install", "--frozen-lockfile"], "cwd": "." },
         { "executable": "pnpm", "argv": ["vitest", "run", "packages/testing/src/portability/web-runtime-adapter-portability.test.ts", "--maxWorkers=1"], "cwd": "." },
         { "executable": "bun", "argv": ["test", "tooling/native-runtime/response-cookie-conformance.test.mjs"], "cwd": ".", "runtimeVersion": "1.4.0" },
+        { "executable": "node", "argv": ["--test", "tooling/native-runtime/cloudflare-workers-response-cookie-conformance-harness.test.mjs"], "cwd": "." },
         { "executable": "node", "argv": ["--test", "tooling/native-runtime/cloudflare-workers-response-cookie-conformance.test.mjs"], "cwd": "." }
       ] },
     { "id": "packed", "runtime": "primary", "dependencies": ["build"], "capabilities": ["packed-consumers"], "inputs": ["build.tar"], "outputs": [], "commands": [{ "executable": "pnpm", "argv": ["install", "--frozen-lockfile"], "cwd": "." }, { "executable": "node", "argv": ["tooling/testing/duplicate-module-safety.mjs"], "cwd": "." }] }

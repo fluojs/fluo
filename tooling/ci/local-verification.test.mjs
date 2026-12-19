@@ -5,7 +5,7 @@ import { join, relative } from 'node:path';
 import test from 'node:test';
 
 import { buildVerificationPlan, digest, readVerificationManifest,
-  receiptIsCurrent, receiptMatchesPlan, validateReceipt, validateReceiptEvidence } from './local-verification.mjs';
+  receiptIsCurrent, receiptMatchesPlan, validateReceipt, validateReceiptEvidence, verificationModeForChanges } from './local-verification.mjs';
 
 const identity = {
   baseRef: 'b'.repeat(40), baseSha: 'b'.repeat(40), changedFilesDigest: 'c'.repeat(64),
@@ -74,7 +74,10 @@ test('the full primary profile maps every triggered companion onto existing task
     'declaration-importers', 'documentation-governance', 'global-setup-contract',
     'manifest-lockfile', 'package-dependency-closure', 'source-copy-inventory',
   ]);
-  for (const id of plan.companionChecks) assert.ok(plan.capabilityTasks[id]?.length, id);
+  for (const id of plan.companionChecks) assert.deepEqual(plan.capabilityTasks[id], ['static'], id);
+  const commands = plan.tasks.flatMap((task) => task.commands.map((command) => command.argv.join(' ')));
+  assert.ok(commands.includes('verify:docs'));
+  assert.ok(commands.includes('lint'));
   assert.equal(plan.tasks.some((task) => task.commands.some((command) => command.argv.join(' ') === 'test:verify')), false);
   const nativeWeb = plan.tasks.find((task) => task.id === 'native-web');
   assert.ok(nativeWeb?.commands.some((command) =>
@@ -109,6 +112,10 @@ test('React comparison uses a distinct conditional capability in the existing ca
 });
 
 test('unknown changes remain full and companion trigger changes cannot silently remove coverage', () => {
+  const manifest = readVerificationManifest();
+  assert.equal(verificationModeForChanges(['unknown.txt'], manifest), 'full');
+  assert.equal(verificationModeForChanges(['packages/core/package.json'], manifest), 'full');
+  assert.equal(buildVerificationPlan({ changedFiles: ['package.json'], identity, manifest }).mode, 'full');
   assert.equal(buildVerificationPlan({ changedFiles: ['unknown.txt'], identity }).mode, 'full');
   const malformed = structuredClone(readVerificationManifest());
   malformed.companions[0].when = 'unknown';
@@ -165,6 +172,32 @@ test('floor Node receipt: omitted command or failed suite -> rejects success evi
   const wrongRuntime = structuredClone(receipt);
   wrongRuntime.taskResults.find(({ taskId }) => taskId === floor.taskId).environment.node.compat24 = '24.21.0';
   assert.equal(validateReceipt(wrongRuntime).valid, false);
+});
+
+test('host, injected Workers and emitted receipts: missing, failed or stale commands cannot pass', () => {
+  const plan = buildVerificationPlan({ changedFiles: ['package.json'], identity });
+  const receipt = receiptFor(plan);
+  for (const argv of [
+    '--filter @fluojs/platform-nextjs test:e2e',
+    '--test packages/email/tests/queue-binary-attachments.node.test.mjs',
+    '--test packages/discord/src/webhook-cancellation.test.ts',
+    '--test tooling/native-runtime/cloudflare-workers-response-cookie-conformance-harness.test.mjs',
+    '--test tooling/native-runtime/cloudflare-workers-response-cookie-conformance.test.mjs',
+  ]) {
+    const task = receipt.taskResults.find(({ commands }) =>
+      commands.some(({ command }) => command.argv.join(' ') === argv));
+    assert.ok(task, argv);
+    const index = task.commands.findIndex(({ command }) => command.argv.join(' ') === argv);
+    const missing = structuredClone(receipt);
+    missing.taskResults.find(({ taskId }) => taskId === task.taskId).commands.splice(index, 1);
+    assert.equal(receiptMatchesPlan(missing, identity, plan), false, argv);
+    for (const field of [{ exitCode: 1 }, { signal: 'SIGTERM' }, { spawnError: 'spawn failed' },
+      { identityAfter: { ...task.commands[index].identityAfter, treeSha: '9'.repeat(40) } }]) {
+      const failed = structuredClone(receipt);
+      Object.assign(failed.taskResults.find(({ taskId }) => taskId === task.taskId).commands[index], field);
+      assert.equal(validateReceipt(failed).valid, false, argv);
+    }
+  }
 });
 
 test('v2 receipt authenticates log, archive and receipt bytes inside the real evidence root', (t) => {
