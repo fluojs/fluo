@@ -190,7 +190,7 @@ Redis reset 소유권은 기본값이 `fluo:cache:`이며 내장 `RedisStore` na
 | 입력 | `cache.update<T>(key, reducer, { signal?, maxAttempts? })`. Reducer는 분리된 `T` snapshot 또는 누락/만료 시 `undefined`와 `{ attempt, signal }`을 받습니다. `attempt`는 1부터 시작하고 `signal`은 호출자 취소와 무효화/종료를 결합합니다. |
 | 결정 | `{ action: 'set', value, ttlSeconds? }` 또는 `{ action: 'delete' }`를 동기나 비동기로 반환합니다. 삭제는 명시적이며 undefined 값이나 잘못된 TTL을 삭제 요청으로 사용하지 마세요. 값은 선택한 store의 직렬화 계약을 충족해야 합니다. |
 | 기본값 | `maxAttempts`는 첫 시도를 포함해 `16`이며 양의 safe integer여야 합니다. Module TTL은 누락/만료 엔트리를 만들 때만 적용됩니다. 기본값은 memory `300`초, Redis/custom store `0`입니다. |
-| 출력 | `Promise<T \| undefined>`는 커밋한 값 또는 명시적 삭제 후 `undefined`로 resolve됩니다. Reducer 반환만으로 완료되는 것이 아닙니다. |
+| 출력 | `Promise<T \| undefined>`는 성공한 시도에서 커밋한 값 표현의 분리된 snapshot 또는 명시적 삭제 커밋 후 `undefined`로 resolve됩니다. Memory는 `structuredClone` snapshot을 사용하며, Redis는 transaction에 전달한 정확한 JSON에서 decode한 값을 반환하므로 Date 문자열 변환과 undefined 속성 생략 등 JSON 정규화가 반영됩니다. 결과는 reducer 소유 객체 및 이후 쓰기와 독립적이며, 사후 `get`으로 재구성하지 않습니다. |
 | Capability | `CacheStore.atomicUpdate`는 선택적입니다. 기존 store의 기존 작업은 유지되며 capability가 없으면 `CacheUpdateError`의 `unsupported`로 reject됩니다. 비원자적 `get`/`set` fallback은 없습니다. |
 | 범위와 순서 | 두 내장 store 모두 한 store 인스턴스 안에서 key별 FIFO로 update를 수용하고 독립 key는 동시에 실행합니다. Memory의 `atomicUpdate.scope === 'local-process'`는 facade들이 공유하는 하나의 `MemoryStore` 범위이며 별도 store 인스턴스까지 포함하지 않습니다. Opt-in Redis는 참여 client 간 서버 트랜잭션을 사용하며 프로세스 간 전역 FIFO는 아닙니다. |
 
