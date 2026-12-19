@@ -44,8 +44,8 @@ function enforceEmailProse(readText) {
         requireProposition({ path, prose, code: 'EMAIL_REGISTRATION',
           patterns: [/module-first/iu, /EmailModule\.forRoot\(/u, /EmailModule\.forRootAsync\(/u] });
         requireProposition({ path, prose, code: 'EMAIL_TERMINAL', patterns: ko
-          ? [/shutdown.*시작.*(?:뒤|후)/u, /EmailLifecycleError/u, /실패|거부/u]
-          : [/(?:once|when|after).*shutdown (?:starts|begins)/iu, /EmailLifecycleError/u, /fail|reject/iu] });
+          ? [/shutdown.*시작.*(?:뒤|후)/u, /EmailLifecycleError.*(?:실패|거부)(?:합|한)/u]
+          : [/(?:once|when|after).*shutdown (?:starts|begins)/iu, /(?<!not )(?<!never )\b(?:fail|reject)s? with EmailLifecycleError/iu] });
         requireProposition({ path, prose, code: 'EMAIL_STARTUP', patterns: ko
           ? [/verifyOnModuleInit:\s*true/u, /경우/u, /검증.*성공.*끝날 때까지/u, /handoff.*진행되지/u]
           : [/verifyOnModuleInit:\s*true/u, /when/iu, /delivery (?:waits|is gated|remains blocked)/iu,

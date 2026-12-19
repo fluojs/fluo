@@ -553,7 +553,7 @@ function enforceMigrationSemantics(relativePath, markdown) {
   const ko = relativePath.endsWith('.ko.md');
   const requirements = ko ? [
     [/envFilePaths/u, /명시/u, /우선/u, /낮은.*높은/u],
-    [/\[\]/u, /항상/u, /파일/u, /(?:해제|비활성)/u],
+    [/\[\].*항상.*파일.*(?:해제|비활성)(?:한|합|화한|화합)/u],
     [/생략/u, /<cwd>\/\.env/u, /cwd.*(?:명시했거나|명시한 경우 또는)/u, /watch:\s*true(?:이거나|인 경우 또는)/u,
       /defaults.*processEnv.*runtimeOverrides.*모두.*(?:전달하지|없)/u, /때만/u],
     [/in-memory-only/u, /\.env/u, /(?:읽지|사용하지)/u],
@@ -566,7 +566,7 @@ function enforceMigrationSemantics(relativePath, markdown) {
     [/reload/u, /(?:별도|두 번째).*(?:등록|registration).*않/u, /service identity.*유지/u],
   ] : [
     [/explicit.*envFilePaths/iu, /precedence/iu, /lowest.*highest/iu],
-    [/\[\]/u, /always/iu, /disables?.*file/iu],
+    [/\[\]\s+always disables? file/iu],
     [/omitted/iu, /<cwd>\/\.env/u, /only/iu, /explicit\s+cwd(?:,\s*|\s+or\s+)watch:\s*true,?\s*or/iu,
       /no explicit.*defaults.*processEnv.*runtimeOverrides/iu],
     [/in-memory-only/iu, /\.env/u, /(?:does not|never|without).*read|not.*use/iu],

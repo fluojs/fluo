@@ -20,6 +20,17 @@ it('rejects a Korean claim that delivery cannot proceed without startup verifica
     .toThrow(/EMAIL_STARTUP/u);
 });
 
+it.each([
+  ['packages/email/README.md', 'fail with `EmailLifecycleError`', 'do not fail with `EmailLifecycleError`'],
+  ['packages/email/README.ko.md', '`EmailLifecycleError`로 실패합니다', '`EmailLifecycleError`로 실패하지 않습니다'],
+])('rejects negating terminal rejection in %s', (path, before, after) => {
+  const original = read(path);
+  const reversed = original.replace(before, after);
+  expect(reversed).not.toBe(original);
+  expect(() => enforceEmailLifecycleDocsContract((requested) => requested === path ? reversed : read(requested)))
+    .toThrow(/EMAIL_TERMINAL/u);
+});
+
 const readmeMutations = [
   ['module registration', /EmailModule\.forRoot/gu, 'WrongModule.forRoot', 'EMAIL_REGISTRATION'],
   ['obsolete helper', /(?=^# )/mu, 'createEmailProviders\n', 'EMAIL_OBSOLETE'],
