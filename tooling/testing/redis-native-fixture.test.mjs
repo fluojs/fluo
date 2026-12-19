@@ -184,13 +184,17 @@ function controlledChild() {
   return { child, subscribed: subscribed.promise };
 }
 
-test('startup uses decreasing budgets and late cleanup gets its own deadline', async () => {
+test('startup uses decreasing budgets and late cleanup gets its own deadline', async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'fluo-redis-success-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const diagnosticPath = join(directory, 'redis.json');
   const { child, subscribed } = controlledChild();
   const timeouts = [];
   let clock = 0;
   const starting = startRedisFixture({
     budgetMs: 100,
     containerName: 'fixture',
+    diagnosticPath,
     now: () => clock,
     execFile: async (_command, args, options) => {
       timeouts.push([args[0], options.timeout]);
@@ -213,6 +217,9 @@ test('startup uses decreasing budgets and late cleanup gets its own deadline', a
 
   await assert.doesNotReject(fixture.cleanup());
 
+  assert.equal(fixture.diagnostics.phases.at(-1).name, 'cleanup-close');
+  assert.equal(fixture.diagnostics.phases.at(-1).status, 'passed');
+  assert.throws(() => readFileSync(diagnosticPath), { code: 'ENOENT' });
   assert.deepEqual(timeouts, [['pull', 100], ['port', 60], ['tcp', 40], ['stop', 100]]);
   assert.equal(child.listenerCount('close'), 0);
   assert.equal(child.listenerCount('error'), 0);

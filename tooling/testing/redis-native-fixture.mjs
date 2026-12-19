@@ -105,6 +105,7 @@ export async function startRedisFixture({
   const cleanup = async (primaryError) => {
     const deadline = now() + budgetMs;
     let cleanupTimer;
+    let cleanupFailed = false;
     try {
       if (child) {
         const timeout = bounded('cleanup', deadline, 'cleanup');
@@ -127,6 +128,7 @@ export async function startRedisFixture({
         });
       }
     } catch (cleanupError) {
+      cleanupFailed = true;
       if (primaryError !== undefined) {
         throw new AggregateError([primaryError, cleanupError], 'Redis fixture startup and cleanup failed');
       }
@@ -135,7 +137,7 @@ export async function startRedisFixture({
       clearTimeout(cleanupTimer);
       removeReadinessListeners();
       if (child && onClose) child.removeListener('close', onClose);
-      writeDiagnostics();
+      if (cleanupFailed || primaryError !== undefined) writeDiagnostics();
     }
   };
   try {
