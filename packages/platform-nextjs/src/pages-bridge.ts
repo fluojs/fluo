@@ -50,7 +50,7 @@ function createRequestHeaders(
   return headers;
 }
 
-function requestMethodHasBody(method: string): boolean {
+function requestMethodAllowsBody(method: string): boolean {
   return method !== 'GET' && method !== 'HEAD';
 }
 
@@ -139,8 +139,9 @@ function createWebRequest(
   const method = (request.method ?? 'GET').toUpperCase();
   const url = new URL(request.url ?? '/', 'http://next.local');
   const headers = createRequestHeaders(request.headers);
+  const hasBodyFraming = headers.has('content-length') || headers.has('transfer-encoding');
 
-  if (!requestMethodHasBody(method)) {
+  if (!requestMethodAllowsBody(method) || !hasBodyFraming) {
     return { request: new Request(url, { headers, method, signal }), dispose: () => {} };
   }
 
