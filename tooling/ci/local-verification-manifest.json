@@ -9,6 +9,14 @@
   "hostChecks": [
     { "id": "runner-integration", "executable": "node", "argv": ["--test", "tooling/ci/verification-runner.docker-test.mjs"], "cwd": "." }
   ],
+  "manualChecks": [
+    { "id": "migration-receipt-capture", "mode": "manual",
+      "reason": "Requires a local Docker daemon, pinned image preparation, dependency fetch, independent Git checkouts and incomplete execution cleanup; automatic cadence and cost have not been measured.",
+      "commands": [
+        { "executable": "node", "argv": ["tooling/ci/verification-environment.mjs", "prepare"], "cwd": "." },
+        { "executable": "node", "argv": ["--test", ".agents/skills/execute-lane/scripts/migration-receipt-capture.integration.mjs"], "cwd": "." }
+      ] }
+  ],
   "tasks": [
     { "id": "build", "runtime": "primary", "dependencies": [], "capabilities": ["install", "build", "runtime-bundle"], "inputs": [], "outputs": ["build.tar", "build.json", "runtime-floor.tar"],
       "commands": [

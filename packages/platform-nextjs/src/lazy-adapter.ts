@@ -1,3 +1,5 @@
+/// <reference lib="es2024.promise" />
+
 import type { NextHttpApplicationAdapter } from './adapter.js';
 
 /** Lazily imports one canonically bootstrapped Fluo Next adapter. */
@@ -18,7 +20,16 @@ export function createLazyNextAdapterResolver(
   let adapterPromise: Promise<NextHttpApplicationAdapter> | undefined;
 
   return () => {
-    adapterPromise ??= (async () => loadAdapter())();
+    if (!adapterPromise) {
+      const { promise, resolve, reject } = Promise.withResolvers<NextHttpApplicationAdapter>();
+      // Publish before user code can synchronously reenter this resolver.
+      adapterPromise = promise;
+      try {
+        resolve(loadAdapter());
+      } catch (error) {
+        reject(error);
+      }
+    }
     return adapterPromise;
   };
 }

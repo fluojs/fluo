@@ -79,7 +79,7 @@ describe.each(['manual', 'delegated'] as const)('Mongoose %s Result rollback', (
     // Given
     const { conn, events } = fixture(mode);
     const first = { accepted: false, id: 1 };
-    const second = { accepted: false, id: 2 };
+    const second = { ...first };
     const policy = { shouldRollback: (value: typeof first) => !value.accepted };
     // When
     const transaction = conn.transaction(async () => {
@@ -99,6 +99,7 @@ describe.each(['manual', 'delegated'] as const)('Mongoose %s Result rollback', (
     // Then
     await expect(transaction).rejects.toBeInstanceOf(TransactionRollbackOnlyError);
     await expect(transaction).rejects.toMatchObject({ result: first });
+    await expect(transaction.catch((error: TransactionRollbackOnlyError) => error.result)).resolves.toBe(first);
     expect(events).toEqual(['start', 'abort', 'end']);
   });
 

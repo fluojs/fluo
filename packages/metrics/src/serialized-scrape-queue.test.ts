@@ -86,6 +86,7 @@ describe('SerializedScrapeQueue', () => {
     const secondEntered = createDeferred<void>();
     const secondReleased = createDeferred<void>();
     const finalized = createDeferred<void>();
+    let finalizerRan = false;
 
     const first = queue.enqueue(async () => {
       firstEntered.resolve();
@@ -94,6 +95,7 @@ describe('SerializedScrapeQueue', () => {
     await firstEntered.promise;
 
     const draining = queue.drain(() => {
+      finalizerRan = true;
       finalized.resolve();
     });
     const second = queue.enqueue(async () => {
@@ -104,9 +106,13 @@ describe('SerializedScrapeQueue', () => {
     firstReleased.resolve();
     await secondEntered.promise;
     expect(queue.state).toEqual({ isRunning: true, queued: 0 });
-
-    secondReleased.resolve();
+    try {
+      expect(finalizerRan).toBe(false);
+    } finally {
+      secondReleased.resolve();
+    }
     await Promise.all([first, second, draining, finalized.promise]);
+    expect(finalizerRan).toBe(true);
     expect(queue.state).toEqual({ isRunning: false, queued: 0 });
   });
 

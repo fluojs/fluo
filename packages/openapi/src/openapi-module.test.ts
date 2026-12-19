@@ -7,8 +7,8 @@ import * as corePublicApi from '@fluojs/core';
 import { IsArray, IsBoolean, IsOptional, IsString, MinLength, ValidateNested } from '@fluojs/validation';
 import { IntersectionType, OmitType, PartialType, PickType } from '@fluojs/validation/mapped-types';
 import * as httpPublicApi from '@fluojs/http';
-import { Controller, Get, Post, Produces, Version, createHandlerMapping, type FrameworkRequest, type FrameworkResponse, type HandlerSource } from '@fluojs/http';
-import { FromBody, FromCookie, FromHeader, FromPath, FromQuery, RequestDto } from '@fluojs/http';
+import { Controller, Get, Post, Produces, UseGuards, UseInterceptors, Version, createHandlerMapping, type CallHandler, type FrameworkRequest, type FrameworkResponse, type GuardContext, type HandlerSource, type InterceptorContext, type MiddlewareContext, type Next } from '@fluojs/http';
+import { FromBody, FromCookie, FromHeader, FromPath, FromQuery, Optional, RequestDto } from '@fluojs/http';
 import { FluoFactory, defineModule } from '@fluojs/runtime';
 import { bootstrapHttpAdapterApplication } from '@fluojs/runtime/internal/http-adapter';
 import { NodeHttpApplicationAdapter } from '@fluojs/platform-nodejs';
@@ -27,9 +27,9 @@ import {
   ApiTag,
 } from './decorators.js';
 import * as openApiPublicApi from './index.js';
-import { OpenApiModule } from './openapi-module.js';
+import { OpenApiModule, type OpenApiModuleOptions } from './openapi-module.js';
 import { cloneSnapshotValue } from './snapshot.js';
-import type { OpenApiDocument } from './schema-builder.js';
+import { type OpenApiDocument, OpenApiDocumentBuilder } from './schema-builder.js';
 
 type TestFrameworkResponse = FrameworkResponse & { body?: unknown };
 
@@ -204,7 +204,664 @@ function resolveAssignedPort(adapter: { getServer?: () => unknown }): number {
   return address.port;
 }
 
+function resolveSwaggerUiDocumentUrl(html: string, pathname: string): string {
+  const script = html.match(/<script>\s*([\s\S]*?)<\/script>/)?.[1];
+  if (!script) {
+    throw new Error('Expected the Swagger UI inline script.');
+  }
+  const urls: string[] = [];
+  const window = { location: { pathname } };
+
+  new Function('window', 'SwaggerUIBundle', script)(window, (options: { url: string }) => {
+    urls.push(options.url);
+  });
+
+  expect(urls).toHaveLength(1);
+  expect(window).not.toHaveProperty('ui');
+  const url = urls[0];
+  if (typeof url !== 'string') {
+    throw new Error('Expected SwaggerUIBundle to receive a document URL.');
+  }
+  return url;
+}
+
 describe('OpenApiModule', () => {
+  it.each(['forRoot', 'forRootAsync'] as const)('%s serves nested target forms and resolves forward factories only at bootstrap', async (registration) => {
+    let factoryCalls = 0;
+    class ChildDto {
+      @FromBody('external_name')
+      @IsString()
+      @MinLength(2)
+      name = '';
+
+      constructor() {
+        throw new Error('Schema generation must not construct DTOs.');
+      }
+    }
+    function childFactory() {
+      if (new.target) {
+        throw new TypeError('Factories must be called without new.');
+      }
+      factoryCalls += 1;
+      return ChildDto;
+    }
+    function forwardFactory() {
+      if (new.target) {
+        throw new TypeError('Factories must be called without new.');
+      }
+      factoryCalls += 1;
+      return ForwardChildDto;
+    }
+    class ParentDto {
+      @FromBody()
+      @ValidateNested(ChildDto)
+      direct?: ChildDto;
+
+      @FromBody()
+      @ValidateNested(childFactory)
+      lazy?: ChildDto;
+
+      @FromBody()
+      @ValidateNested(() => ChildDto)
+      arrow?: ChildDto;
+
+      @FromBody()
+      @ValidateNested(forwardFactory)
+      forward?: ChildDto;
+    }
+    expect(factoryCalls).toBe(0);
+    @Controller('/nested-targets')
+    class NestedController {
+      @Post('/')
+      @RequestDto(ParentDto)
+      @ApiResponse({ status: 200, type: ParentDto })
+      create() {}
+    }
+    const options = {
+      defaultErrorResponsesPolicy: 'omit' as const,
+      extraModels: [ParentDto],
+      sources: [{ controllerToken: NestedController }],
+      title: 'Nested targets',
+      version: '1',
+    };
+    const openApiModule = registration === 'forRoot'
+      ? OpenApiModule.forRoot(options)
+      : OpenApiModule.forRootAsync({ useFactory: async () => options });
+    expect(factoryCalls).toBe(0);
+    class ForwardChildDto extends ChildDto {}
+    class AppModule {}
+    defineModule(AppModule, { controllers: [NestedController], imports: [openApiModule] });
+    const app = registerAppForCleanup(await FluoFactory.create(AppModule));
+    const response = createResponse();
+
+    await app.dispatch(createRequest('GET', '/openapi.json'), response);
+
+    expect(response.statusCode).toBe(200);
+    const document = response.body as OpenApiDocument;
+    const schemas = document.components?.schemas;
+    expect(document.paths['/nested-targets']?.post?.requestBody?.content['application/json'].schema)
+      .toEqual({ $ref: '#/components/schemas/ParentDtoRequestBody' });
+    expect(document.paths['/nested-targets']?.post?.responses['200'].content?.['application/json'].schema)
+      .toEqual({ $ref: '#/components/schemas/ParentDto' });
+    for (const [parent, suffix, name] of [['ParentDtoRequestBody', 'Request', 'external_name'], ['ParentDto', '', 'name']]) {
+      expect(schemas?.[parent]?.required).toEqual(['direct', 'lazy', 'arrow', 'forward']);
+      expect(schemas?.[parent]?.properties).toEqual({
+        direct: { $ref: `#/components/schemas/ChildDto${suffix}` },
+        lazy: { $ref: `#/components/schemas/ChildDto${suffix}` },
+        arrow: { $ref: `#/components/schemas/ChildDto${suffix}` },
+        forward: { $ref: `#/components/schemas/ForwardChildDto${suffix}` },
+      });
+      for (const child of ['ChildDto', 'ForwardChildDto']) {
+        expect(schemas?.[`${child}${suffix}`]).toEqual({
+          additionalProperties: false,
+          properties: { [name]: { minLength: 2, type: 'string' } },
+          required: [name],
+          type: 'object',
+        });
+      }
+    }
+    expect(Object.keys(schemas ?? {}).sort()).toEqual([
+      'ChildDto', 'ChildDtoRequest', 'ForwardChildDto', 'ForwardChildDtoRequest', 'ParentDto', 'ParentDtoRequestBody',
+    ]);
+    expect(factoryCalls).toBeGreaterThan(0);
+  });
+
+  for (const registration of ['forRoot', 'forRootAsync'] as const) {
+    for (const globalPrefix of [undefined, '/', '/api', '/api/v1', '//api//v1///']) {
+      it.each([
+        { routes: {}, uiPaths: ['/docs'], documentPath: '/openapi.json' },
+        {
+          routes: { documentPath: '/spec/custom.json', uiPath: '/reference/custom' },
+          uiPaths: ['/reference/custom'],
+          documentPath: '/spec/custom.json',
+        },
+        {
+          routes: { documentPath: '/spec/audiences.json', uiPath: '/docs/:audience' },
+          uiPaths: ['/docs/public', '/docs/admin'],
+          documentPath: '/spec/audiences.json',
+        },
+        {
+          routes: { documentPath: '//spec//normalized.json///', uiPath: '//reference//:audience///' },
+          uiPaths: ['/reference/public', '/reference/admin'],
+          documentPath: '/spec/normalized.json',
+        },
+        {
+          routes: { documentPath: '//spec//literal-$&.json///', uiPath: '//docs//v1.$|///' },
+          uiPaths: ['/docs/v1.$|'],
+          documentPath: '/spec/literal-$&.json',
+        },
+        { routes: { documentPath: '/spec/root.json', uiPath: '/' }, uiPaths: ['/'], documentPath: '/spec/root.json' },
+      ])(`${registration} links $uiPaths to JSON under globalPrefix "${globalPrefix}"`, async ({ routes, uiPaths, documentPath }) => {
+        const options = { title: 'Resolved URL API', ui: true, version: '4.4.7' };
+        const openApiModule = registration === 'forRoot'
+          ? OpenApiModule.forRoot({ ...options, ...routes })
+          : OpenApiModule.forRootAsync({ ...routes, useFactory: async () => options });
+        class AppModule {}
+        defineModule(AppModule, { imports: [openApiModule] });
+        const adapter = NodeHttpApplicationAdapter.create({ port: 0 });
+        const app = registerAppForCleanup(await bootstrapHttpAdapterApplication(AppModule, {
+          cors: false,
+          globalPrefix,
+        }, adapter));
+        await app.listen();
+        const origin = `http://127.0.0.1:${String(resolveAssignedPort(adapter))}`;
+        const prefix = globalPrefix ? `/${globalPrefix.split('/').filter(Boolean).join('/')}`.replace(/\/$/, '') : '';
+
+        for (const uiPath of uiPaths) {
+          for (const trailingSlash of ['', '/']) {
+            const pathname = uiPath === '/' ? `${prefix}${trailingSlash}` || '/' : `${prefix}${uiPath}${trailingSlash}`;
+            const uiResponse = await fetchForTest(`${origin}${pathname}`);
+            const html = await uiResponse.text();
+            expect(uiResponse.status).toBe(200);
+            expect(uiResponse.headers.get('content-type')).toBe('text/html; charset=utf-8');
+            const url = resolveSwaggerUiDocumentUrl(html, pathname);
+
+            expect(url).toBe(`${prefix}${documentPath}`);
+            const documentResponse = await fetchForTest(`${origin}${url}`);
+            expect(documentResponse.status).toBe(200);
+            expect(await documentResponse.json()).toMatchObject({
+              info: { title: 'Resolved URL API', version: '4.4.7' },
+            });
+          }
+        }
+        if (prefix) {
+          const unprefixed = await fetchForTest(`${origin}${documentPath}`);
+          expect(unprefixed.status).toBe(404);
+          await unprefixed.text();
+        }
+        await closeRegisteredApp(app);
+      });
+    }
+  }
+
+  it.each(
+    (['forRoot', 'forRootAsync'] as const).flatMap((registration) =>
+      (['sources', 'descriptors'] as const).flatMap((input) =>
+        (['class', 'plain'] as const).flatMap((shape) =>
+          (['getter', 'cycle'] as const).map((state) => ({ input, registration, shape, state }))))),
+  )('$registration preserves $shape HTTP execution ownership through $input with $state state', async ({
+    input, registration, shape, state,
+  }) => {
+    let stateReads = 0;
+    const calls: Array<{ hook: string; receiver: unknown }> = [];
+
+    class ExecutionHooks {
+      state = { calls: 0, nested: { value: 1 } };
+
+      canActivate(context: GuardContext) {
+        calls.push({ hook: 'guard', receiver: this });
+        this.state.calls += 1;
+        expect(context.handler.route.guards?.[0]).toBe(guard);
+        return true;
+      }
+
+      async intercept(context: InterceptorContext, next: CallHandler) {
+        calls.push({ hook: 'interceptor', receiver: this });
+        this.state.calls += 1;
+        expect(context.handler.route.interceptors?.[0]).toBe(interceptor);
+        return next.handle();
+      }
+
+      async handle(_context: MiddlewareContext, next: Next) {
+        calls.push({ hook: 'middleware', receiver: this });
+        this.state.calls += 1;
+        await next();
+      }
+    }
+
+    const hooks = Array.from({ length: 3 }, () => {
+      const instance = new ExecutionHooks();
+      const hook = shape === 'class' ? instance : {
+        canActivate: instance.canActivate,
+        handle: instance.handle,
+        intercept: instance.intercept,
+        state: instance.state,
+      };
+      Object.defineProperty(hook.state.nested, 'unrelated', state === 'getter' ? {
+        enumerable: true,
+        get() {
+          stateReads += 1;
+          return 'execution-owned';
+        },
+      } : { enumerable: true, value: hook.state });
+      return hook;
+    });
+    const [guard, interceptor, middleware] = hooks as [ExecutionHooks, ExecutionHooks, ExecutionHooks];
+
+    @Controller('/owned')
+    class OwnedController {
+      @UseGuards(guard)
+      @UseInterceptors(interceptor)
+      @Get('/')
+      read() {
+        return { ok: true };
+      }
+    }
+
+    class OwnedModule {}
+    defineModule(OwnedModule, {
+      controllers: [OwnedController],
+      middleware: [middleware],
+    });
+    const sources = [{ controllerToken: OwnedController, moduleMiddleware: [middleware] }];
+    const mapping = createHandlerMapping(sources);
+    const descriptor = mapping.descriptors[0]!;
+    const options = {
+      ...(input === 'sources' ? { sources } : { descriptors: mapping.descriptors }),
+      title: 'Ownership API',
+      ui: true,
+      version: '1.0.0',
+    };
+    let openApiModule: ReturnType<typeof OpenApiModule.forRoot> | undefined;
+    expect(() => {
+      openApiModule = registration === 'forRoot'
+        ? OpenApiModule.forRoot(options)
+        : OpenApiModule.forRootAsync({ useFactory: async () => options });
+    }).not.toThrow();
+    expect(stateReads).toBe(0);
+    expect(calls).toEqual([]);
+
+    class AppModule {}
+    defineModule(AppModule, { imports: [OwnedModule, openApiModule!] });
+    const creating = FluoFactory.create(AppModule).then(registerAppForCleanup);
+    await expect(creating).resolves.toBeDefined();
+    const app = await creating;
+    expect(stateReads).toBe(0);
+    expect(calls).toEqual([]);
+
+    for (let request = 0; request < 2; request += 1) {
+      const response = createResponse();
+      await app.dispatch(createRequest('GET', '/openapi.json'), response);
+      expect(response.statusCode).toBe(200);
+      expect((response.body as OpenApiDocument).paths['/owned']?.get).toBeDefined();
+    }
+    const uiResponse = createResponse();
+    await app.dispatch(createRequest('GET', '/docs'), uiResponse);
+    expect(uiResponse.statusCode).toBe(200);
+    expect(uiResponse.body).toContain('Ownership API');
+    expect(stateReads).toBe(0);
+    expect(calls).toEqual([]);
+    expect(descriptor.route.guards?.[0]).toBe(guard);
+    expect(descriptor.route.interceptors?.[0]).toBe(interceptor);
+    expect(descriptor.metadata.moduleMiddleware[0]).toBe(middleware);
+    expect(sources[0]!.moduleMiddleware[0]).toBe(middleware);
+    expect(Object.isFrozen(descriptor)).toBe(true);
+    expect(Object.isFrozen(descriptor.route)).toBe(true);
+    expect(Object.isFrozen(descriptor.metadata.moduleMiddleware)).toBe(true);
+
+    for (const hook of hooks) {
+      expect(Object.isFrozen(hook)).toBe(false);
+      expect(Object.isFrozen(hook.state)).toBe(false);
+      expect(Object.isFrozen(hook.state.nested)).toBe(false);
+      hook.state.nested.value = 2;
+    }
+    const response = createResponse();
+    await app.dispatch(createRequest('GET', '/owned'), response);
+    expect(response.statusCode).toBe(200);
+    expect(response.body).toEqual({ ok: true });
+    expect(calls.map(({ hook }) => hook)).toEqual(['middleware', 'guard', 'interceptor']);
+    expect(calls[0]?.receiver).toBe(middleware);
+    expect(calls[1]?.receiver).toBe(guard);
+    expect(calls[2]?.receiver).toBe(interceptor);
+    for (const hook of hooks) {
+      expect(hook.state.calls).toBe(1);
+      expect(hook.state.nested.value).toBe(2);
+    }
+    expect(stateReads).toBe(0);
+  });
+
+  it.each(['forRoot', 'forRootAsync'] as const)(
+    '%s isolates nested document data and independent registrations from execution ownership',
+    async (registration) => {
+      class OriginalRequest {
+        @FromBody('name')
+        @IsString()
+        name = '';
+      }
+      class ReplacementRequest {
+        @FromBody('replacement')
+        @IsString()
+        replacement = '';
+      }
+      class ExtraModel {
+        @IsString()
+        extra = '';
+      }
+      @Version('2')
+      @Controller('/snapshot-source')
+      class SourceController {
+        @Get('/')
+        read() {
+          return 'source';
+        }
+      }
+      @Controller('/snapshot-descriptor')
+      class DescriptorController {
+        @Post('/')
+        read() {
+          return 'descriptor';
+        }
+
+        @ApiResponse({ description: 'Documented response', status: 206, type: ExtraModel })
+        @Post('/response')
+        response() {
+          return { extra: 'response' };
+        }
+      }
+      const sources = [{ controllerToken: SourceController }];
+      const request: corePublicApi.Constructor = OriginalRequest;
+      const descriptors = createHandlerMapping([{ controllerToken: DescriptorController }]).descriptors.map(
+        (descriptor) => ({
+          ...descriptor,
+          route: {
+            ...descriptor.route,
+            produces: ['application/original+json'],
+            request,
+            successStatus: 202,
+          },
+        }),
+      );
+      const flows = {
+        authorizationCode: {
+          authorizationUrl: 'https://auth.example.test/authorize',
+          scopes: { read: 'Original scope' },
+          tokenUrl: 'https://auth.example.test/token',
+        },
+      };
+      const extraModels = [ExtraModel];
+      const swaggerUiAssets = { cssUrl: '/original.css', jsBundleUrl: '/original.js' };
+      const options: OpenApiModuleOptions = {
+        defaultErrorResponsesPolicy: 'omit',
+        descriptors,
+        documentTransform: (document) => ({
+          ...document,
+          info: { ...document.info, title: `${document.info.title} transformed` },
+        }),
+        extraModels,
+        operationPathPrefix: '/api',
+        securitySchemes: {
+          bearerAuth: { bearerFormat: 'Custom', scheme: 'bearer', type: 'http' },
+          oauth: { flows, type: 'oauth2' },
+        },
+        sources,
+        swaggerUiAssets,
+        title: 'Original',
+        ui: true,
+        version: '1',
+      };
+      const createApp = async (openApiModule: ReturnType<typeof OpenApiModule.forRoot>) => {
+        class AppModule {}
+        defineModule(AppModule, { imports: [openApiModule] });
+        return registerAppForCleanup(await FluoFactory.create(AppModule));
+      };
+      const register = () => registration === 'forRoot'
+        ? OpenApiModule.forRoot(options)
+        : OpenApiModule.forRootAsync({ useFactory: async () => options });
+      const firstModule = register();
+      const secondModule = register();
+      // Async factories snapshot on resolution; static registrations snapshot before bootstrap.
+      const asyncApps = registration === 'forRootAsync'
+        ? [await createApp(firstModule), await createApp(secondModule)]
+        : undefined;
+
+      sources[0]!.controllerToken = DescriptorController;
+      sources.push({ controllerToken: SourceController });
+      descriptors[0]!.controllerToken = SourceController;
+      descriptors[0]!.methodName = 'changed';
+      descriptors[0]!.route.path = '/changed';
+      descriptors[0]!.route.produces[0] = 'application/changed+json';
+      descriptors[1]!.route.produces[0] = 'application/changed+json';
+      descriptors[0]!.route.request = ReplacementRequest;
+      descriptors[0]!.route.successStatus = 203;
+      descriptors.push(descriptors[0]!);
+      flows.authorizationCode.scopes.read = 'Changed scope';
+      flows.authorizationCode.tokenUrl = 'https://auth.example.test/changed';
+      extraModels.length = 0;
+      swaggerUiAssets.cssUrl = '/changed.css';
+      swaggerUiAssets.jsBundleUrl = '/changed.js';
+      options.operationPathPrefix = '/changed-prefix';
+      options.title = 'Changed';
+      options.documentTransform = (document) => document;
+      options.ui = false;
+
+      const apps = asyncApps ?? [await createApp(firstModule), await createApp(secondModule)];
+      for (const app of apps) {
+        const response = createResponse();
+        await app.dispatch(createRequest('GET', '/openapi.json'), response);
+        expect(response.statusCode).toBe(200);
+        const document = response.body as OpenApiDocument;
+        expect(document.info.title).toBe('Original transformed');
+        expect(document.paths['/api/v2/snapshot-source']?.get).toBeDefined();
+        expect(document.paths['/api/snapshot-descriptor']?.post).toMatchObject({
+          requestBody: {
+            content: { 'application/json': { schema: { $ref: '#/components/schemas/OriginalRequest' } } },
+          },
+          responses: { '202': { description: 'OK' } },
+        });
+        expect(document.paths['/api/snapshot-descriptor']?.post?.responses).toEqual({
+          '202': { description: 'OK' },
+        });
+        expect(document.paths['/api/snapshot-descriptor/response']?.post?.responses).toEqual({
+          '206': {
+            content: { 'application/original+json': { schema: { $ref: '#/components/schemas/ExtraModel' } } },
+            description: 'Documented response',
+          },
+        });
+        expect(document.components?.schemas?.OriginalRequest).toMatchObject({
+          properties: { name: { type: 'string' } },
+        });
+        expect(document.components?.schemas?.ExtraModel).toBeDefined();
+        expect(document.components?.schemas?.ReplacementRequest).toBeUndefined();
+        expect(document.components?.schemas?.ErrorResponse).toBeUndefined();
+        expect(document.components?.securitySchemes).toEqual({
+          bearerAuth: { bearerFormat: 'Custom', scheme: 'bearer', type: 'http' },
+          oauth: {
+            flows: {
+              authorizationCode: {
+                authorizationUrl: 'https://auth.example.test/authorize',
+                scopes: { read: 'Original scope' },
+                tokenUrl: 'https://auth.example.test/token',
+              },
+            },
+            type: 'oauth2',
+          },
+        });
+        const uiResponse = createResponse();
+        await app.dispatch(createRequest('GET', '/docs'), uiResponse);
+        expect(uiResponse.statusCode).toBe(200);
+        expect(uiResponse.body).toContain('/original.css');
+        expect(uiResponse.body).toContain('/original.js');
+        expect(uiResponse.body).not.toContain('/changed.css');
+        document.components!.securitySchemes!.oauth!.flows!.authorizationCode!.scopes.read = 'response mutation';
+        document.paths['/api/snapshot-descriptor']!.post!.responses['202']!.description = 'response mutation';
+        const nextResponse = createResponse();
+        await app.dispatch(createRequest('GET', '/openapi.json'), nextResponse);
+        expect((nextResponse.body as OpenApiDocument).components?.securitySchemes?.oauth?.flows)
+          .toMatchObject({ authorizationCode: { scopes: { read: 'Original scope' } } });
+        expect((nextResponse.body as OpenApiDocument).paths['/api/snapshot-descriptor']?.post?.responses['202'])
+          .toEqual({ description: 'OK' });
+      }
+    },
+  );
+
+  it.each(['forRoot', 'forRootAsync'] as const)('%s documents transport omission and nested aliases at the HTTP surface', async (registration) => {
+    class ChildDto {
+      @FromBody('external_name')
+      @IsString()
+      name = '';
+    }
+    class InputDto {
+      @FromBody()
+      @IsOptional()
+      @IsString()
+      requiredValue = 'initializer';
+
+      @FromBody()
+      @Optional()
+      @IsString()
+      optionalValue = 'preserved';
+
+      @FromBody()
+      @ValidateNested(() => ChildDto)
+      child = new ChildDto();
+    }
+    @Controller('/binding-parity')
+    class BindingController {
+      @Post('/')
+      @RequestDto(InputDto)
+      create(input: InputDto) {
+        return { value: input.requiredValue, optional: input.optionalValue, child: input.child };
+      }
+    }
+    const options = { sources: [{ controllerToken: BindingController }], title: 'Parity', version: '1' };
+    class AppModule {}
+    defineModule(AppModule, {
+      controllers: [BindingController],
+      imports: [registration === 'forRoot' ? OpenApiModule.forRoot(options) : OpenApiModule.forRootAsync({ useFactory: async () => options })],
+    });
+    const app = registerAppForCleanup(await FluoFactory.create(AppModule));
+    const documentResponse = createResponse();
+    await app.dispatch(createRequest('GET', '/openapi.json'), documentResponse);
+    const document = documentResponse.body as OpenApiDocument;
+    const schemaRef = document.paths['/binding-parity']?.post?.requestBody?.content['application/json'].schema.$ref;
+    expect(documentResponse.statusCode).toBe(200);
+    expect(document.paths['/binding-parity']?.post?.requestBody?.required).toBe(true);
+    expect(document.components?.schemas?.[schemaRef?.split('/').pop() ?? '']?.required).toEqual(['requiredValue', 'child']);
+
+    const missing = createResponse();
+    await app.dispatch({ ...createRequest('POST', '/binding-parity'), body: { child: { external_name: 'fluo' } } }, missing);
+    expect(missing.statusCode).toBe(400);
+    expect(missing.body).toMatchObject({
+      error: { details: [expect.objectContaining({ code: 'MISSING_FIELD', field: 'requiredValue', source: 'body' })] },
+    });
+    const accepted = createResponse();
+    await app.dispatch({
+      ...createRequest('POST', '/binding-parity'),
+      body: { requiredValue: 'supplied', child: { external_name: 'fluo' } },
+    }, accepted);
+    expect(accepted.statusCode).toBe(201);
+    expect(accepted.body).toEqual({ value: 'supplied', optional: 'preserved', child: { external_name: 'fluo' } });
+    const childRef = document.components?.schemas?.[schemaRef?.split('/').pop() ?? '']?.properties?.child.$ref;
+    expect(document.components?.schemas?.[childRef?.split('/').pop() ?? '']?.properties).toEqual({ external_name: { type: 'string' } });
+
+    const malformed = createResponse();
+    await app.dispatch({
+      ...createRequest('POST', '/binding-parity'),
+      body: { requiredValue: 'supplied', child: { external_name: 42 } },
+    }, malformed);
+    expect(malformed.statusCode).toBe(400);
+    expect(malformed.body).toMatchObject({
+      error: { details: [expect.objectContaining({ field: 'child.name' })] },
+    });
+  });
+
+  it.each(['forRoot', 'forRootAsync'] as const)(
+    '%s serves the offline nested parameter projection at documentPath',
+    async (registration) => {
+      class NamedChild {
+        @IsString()
+        name = '';
+      }
+
+      class RankedChild {
+        @IsString()
+        rank = '';
+      }
+
+      class Parameters {
+        @FromQuery('filter')
+        @Optional()
+        @IsOptional()
+        @ValidateNested(() => NamedChild)
+        @ValidateNested(() => RankedChild)
+        filter = {};
+
+        @FromQuery('validation-only-filter')
+        @IsOptional()
+        @ValidateNested(() => NamedChild)
+        validationOnlyFilter?: NamedChild;
+
+        @FromHeader('x-filters')
+        @ValidateNested(() => NamedChild, { each: true })
+        @ValidateNested(() => RankedChild, { each: true })
+        filters = [];
+
+        @FromPath('id')
+        @Optional()
+        @ValidateNested(() => NamedChild)
+        @ValidateNested(() => RankedChild)
+        id = {};
+
+        @FromCookie('session')
+        @ValidateNested(() => NamedChild, { each: true })
+        @ValidateNested(() => RankedChild, { each: true })
+        session = [];
+      }
+
+      @Controller('/nested')
+      class NestedController {
+        @Get('/:id')
+        @RequestDto(Parameters)
+        read() {}
+      }
+
+      const options = {
+        defaultErrorResponsesPolicy: 'omit' as const,
+        sources: [{ controllerToken: NestedController }],
+        title: 'Nested API',
+        version: '1.0.0',
+      };
+      const offline = OpenApiDocumentBuilder.build(options);
+      const openApiModule = registration === 'forRoot'
+        ? OpenApiModule.forRoot({ ...options, documentPath: '/spec/nested.json' })
+        : OpenApiModule.forRootAsync({
+          documentPath: '/spec/nested.json',
+          useFactory: async () => options,
+        });
+      class AppModule {}
+      defineModule(AppModule, {
+        controllers: [NestedController],
+        imports: [openApiModule],
+      });
+      const app = registerAppForCleanup(await FluoFactory.create(AppModule));
+      const response = createResponse();
+
+      await app.dispatch(createRequest('GET', '/spec/nested.json'), response);
+
+      expect(response.statusCode).toBe(200);
+      const document = response.body as OpenApiDocument;
+      expect(document).toEqual(offline);
+      expect(document.paths['/nested/{id}']?.get?.parameters).toEqual([
+        { in: 'query', name: 'filter', required: false, schema: { type: 'string' } },
+        { in: 'query', name: 'validation-only-filter', required: true, schema: { type: 'string' } },
+        { in: 'header', name: 'x-filters', required: true, schema: { items: { type: 'string' }, type: 'array' } },
+        { in: 'path', name: 'id', required: true, schema: { type: 'string' } },
+        { in: 'cookie', name: 'session', required: true, schema: { type: 'string' } },
+      ]);
+      expect(document.components?.schemas).toBeUndefined();
+    },
+  );
+
   it.each(['forRoot', 'forRootAsync'] as const)(
     '%s documents body aliases and accepts only documented keys through strict dispatch',
     async (registration) => {
@@ -382,6 +1039,7 @@ describe('OpenApiModule', () => {
       name = '';
 
       @FromBody('nickname')
+      @Optional()
       @IsOptional()
       @IsString()
       nickname?: string;
@@ -797,6 +1455,10 @@ describe('OpenApiModule', () => {
     expect(docsTrailingHtml).not.toContain('window.ui');
     expect(specResponse.status).toBe(200);
     expect(unprefixedSpecResponse.status).toBe(404);
+    expect(resolveSwaggerUiDocumentUrl(docsHtml, '/api/docs')).toBe('/api/openapi.json');
+    expect(resolveSwaggerUiDocumentUrl(docsTrailingHtml, '/api/docs/')).toBe('/api/openapi.json');
+    expect(await specResponse.json()).toMatchObject({ info: { title: 'Docs API', version: '1.0.0' } });
+    await unprefixedSpecResponse.text();
 
     await closeRegisteredApp(app);
   });
@@ -810,6 +1472,7 @@ describe('OpenApiModule', () => {
 
     class PatchProfileRequest {
       @FromBody('nickname')
+      @Optional()
       @IsOptional()
       @IsString()
       nickname?: string;
@@ -1745,7 +2408,7 @@ describe('OpenApiModule', () => {
                           field: { type: 'string' },
                           message: { type: 'string' },
                           source: {
-                            enum: ['path', 'query', 'header', 'cookie', 'body'],
+                            enum: ['path', 'query', 'header', 'cookie', 'body', 'files'],
                             type: 'string',
                           },
                         },

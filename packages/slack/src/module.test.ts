@@ -176,10 +176,6 @@ function moduleProviders(moduleType: Constructor): Provider[] {
   return metadata.providers as Provider[];
 }
 
-function providerToken(provider: Provider): unknown {
-  return typeof provider === 'function' ? provider : provider.provide;
-}
-
 async function initializeSlackService(container: Container): Promise<SlackService> {
   const service = await container.resolve(SlackService);
   await service.onModuleInit();
@@ -1614,6 +1610,8 @@ describe('SlackModule', () => {
 
   it('consumes transient webhook responses before retrying with exponential backoff', async () => {
     vi.useFakeTimers();
+    const controller = new AbortController();
+    let pending: Promise<unknown> | undefined;
 
     try {
       const rateLimitedText = vi.fn(async () => 'rate_limited');
@@ -1642,8 +1640,21 @@ describe('SlackModule', () => {
         webhookUrl: 'https://hooks.slack.test/services/T000/B000/XXXX',
       });
 
-      const pending = transport.send({ attachments: [], blocks: [], channel: '#ops', text: 'Retry path' }, {});
-      await vi.runAllTimersAsync();
+      pending = transport.send({ attachments: [], blocks: [], channel: '#ops', text: 'Retry path' }, { signal: controller.signal });
+      await vi.advanceTimersByTimeAsync(249);
+      expect(fetchLike).toHaveBeenCalledTimes(1);
+      expect(rateLimitedText).toHaveBeenCalledOnce();
+
+      await vi.advanceTimersByTimeAsync(1);
+      expect(fetchLike).toHaveBeenCalledTimes(2);
+      expect(outageText).toHaveBeenCalledOnce();
+
+      await vi.advanceTimersByTimeAsync(499);
+      expect(fetchLike).toHaveBeenCalledTimes(2);
+
+      await vi.advanceTimersByTimeAsync(1);
+      expect(fetchLike).toHaveBeenCalledTimes(3);
+      expect(successText).toHaveBeenCalledOnce();
 
       await expect(pending).resolves.toMatchObject({ ok: true, response: 'ok', statusCode: 200 });
       expect(fetchLike).toHaveBeenCalledTimes(3);
@@ -1651,6 +1662,8 @@ describe('SlackModule', () => {
       expect(outageText).toHaveBeenCalledOnce();
       expect(successText).toHaveBeenCalledOnce();
     } finally {
+      controller.abort();
+      await Promise.allSettled([pending]);
       vi.useRealTimers();
     }
   });
@@ -1989,12 +2002,15 @@ describe('SlackModule', () => {
     const bootstrap = service.onModuleInit();
     await verifyStarted;
 
-    await expect(service.send({ text: 'During verification' })).rejects.toThrowError(
-      new SlackLifecycleError('Slack delivery cannot start while the service lifecycle is starting.'),
-    );
-    expect(transport.sendCalls).toBe(0);
-
-    resolveVerify();
+    try {
+      await expect(service.send({ text: 'During verification' })).rejects.toThrowError(
+        new SlackLifecycleError('Slack delivery cannot start while the service lifecycle is starting.'),
+      );
+      expect(transport.sendCalls).toBe(0);
+    } finally {
+      resolveVerify();
+      await Promise.allSettled([bootstrap]);
+    }
     await bootstrap;
 
     await expect(service.send({ text: 'After readiness' })).resolves.toMatchObject({ channel: '#ops' });
@@ -2311,12 +2327,15 @@ describe('SlackModule', () => {
     const delivery = service.send({ text: 'Drain delivery' });
     await sendStarted;
     const shutdown = service.onApplicationShutdown();
-    await Promise.resolve();
+    try {
+      await Promise.resolve();
 
-    expect(transport.sendCalls).toBe(1);
-    expect(transport.closeCalls).toBe(0);
-
-    resolveSend();
+      expect(transport.sendCalls).toBe(1);
+      expect(transport.closeCalls).toBe(0);
+    } finally {
+      resolveSend();
+      await Promise.allSettled([delivery, shutdown]);
+    }
 
     await expect(delivery).resolves.toMatchObject({ ok: true });
     await shutdown;
@@ -2348,14 +2367,17 @@ describe('SlackModule', () => {
     container.register(...moduleProviders(moduleType));
     service = await initializeSlackService(container);
     const delivery = service.send({ text: 'Reentrant shutdown delivery' });
-    await Promise.resolve();
-    await Promise.resolve();
-    await new Promise<void>((resolve) => setImmediate(resolve));
+    try {
+      await Promise.resolve();
+      await Promise.resolve();
+      await new Promise<void>((resolve) => setImmediate(resolve));
 
-    expect(transport.sendCalls).toBe(1);
-    expect(transport.closeCalls).toBe(0);
-
-    resolveSend();
+      expect(transport.sendCalls).toBe(1);
+      expect(transport.closeCalls).toBe(0);
+    } finally {
+      resolveSend();
+      await Promise.allSettled([delivery, shutdown]);
+    }
 
     await expect(delivery).resolves.toMatchObject({ ok: true });
     await shutdown;

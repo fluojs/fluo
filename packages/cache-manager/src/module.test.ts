@@ -136,13 +136,13 @@ describe('CacheModule.forRoot', () => {
     });
 
     const app = await FluoFactory.create(AppModule);
-    const consumer = await app.container.resolve(Consumer);
-
-    await consumer.cache.set('/manual', { ok: true }, 30);
-
-    await expect(consumer.cache.get('/manual')).resolves.toEqual({ ok: true });
-
-    await app.close();
+    try {
+      const consumer = await app.container.resolve(Consumer);
+      await consumer.cache.set('/manual', { ok: true }, 30);
+      await expect(consumer.cache.get('/manual')).resolves.toEqual({ ok: true });
+    } finally {
+      await app.close();
+    }
   });
 
   it('supports memory store without redis module/client installed', async () => {
@@ -158,13 +158,13 @@ describe('CacheModule.forRoot', () => {
     });
 
     const app = await FluoFactory.create(AppModule);
-    const consumer = await app.container.resolve(Consumer);
-
-    await consumer.cache.set('/health', { ok: true });
-
-    await expect(consumer.cache.get('/health')).resolves.toEqual({ ok: true });
-
-    await app.close();
+    try {
+      const consumer = await app.container.resolve(Consumer);
+      await consumer.cache.set('/health', { ok: true });
+      await expect(consumer.cache.get('/health')).resolves.toEqual({ ok: true });
+    } finally {
+      await app.close();
+    }
   });
 
   it('runs custom store teardown when the application closes', async () => {
@@ -203,10 +203,12 @@ describe('CacheModule.forRoot', () => {
     });
 
     const app = await FluoFactory.create(AppModule);
-    const consumer = await app.container.resolve(Consumer);
-
-    await consumer.cache.set('/resource', { ok: true });
-    await app.close();
+    try {
+      const consumer = await app.container.resolve(Consumer);
+      await consumer.cache.set('/resource', { ok: true });
+    } finally {
+      await app.close();
+    }
 
     expect(store.close).toHaveBeenCalledTimes(1);
   });
@@ -347,13 +349,13 @@ describe('CacheModule.forRoot', () => {
     const app = await FluoFactory.create(AppModule, {
       providers: [{ provide: REDIS_CLIENT, useValue: redisClient }],
     });
-    const consumer = await app.container.resolve(Consumer);
-
-    await consumer.cache.set('/users', { count: 3 }, 30);
-
-    await expect(consumer.cache.get('/users')).resolves.toEqual({ count: 3 });
-
-    await app.close();
+    try {
+      const consumer = await app.container.resolve(Consumer);
+      await consumer.cache.set('/users', { count: 3 }, 30);
+      await expect(consumer.cache.get('/users')).resolves.toEqual({ count: 3 });
+    } finally {
+      await app.close();
+    }
   });
 
   it('passes keyPrefix through to the redis store namespace', async () => {
@@ -372,21 +374,19 @@ describe('CacheModule.forRoot', () => {
     const app = await FluoFactory.create(AppModule, {
       providers: [{ provide: REDIS_CLIENT, useValue: redisClient }],
     });
-    const consumer = await app.container.resolve(Consumer);
-
-    redisClient.storage.set('tenant-b:cache:/users', JSON.stringify({ value: { count: 9 } }));
-    await consumer.cache.set('/users', { count: 3 }, 30);
-
-    expect(JSON.parse(redisClient.storage.get('tenant-a:cache:/users') ?? 'null')).toMatchObject({
-      value: { count: 3 },
-    });
-
-    await consumer.cache.reset();
-
-    expect(redisClient.storage.has('tenant-a:cache:/users')).toBe(false);
-    expect(redisClient.storage.has('tenant-b:cache:/users')).toBe(true);
-
-    await app.close();
+    try {
+      const consumer = await app.container.resolve(Consumer);
+      redisClient.storage.set('tenant-b:cache:/users', JSON.stringify({ value: { count: 9 } }));
+      await consumer.cache.set('/users', { count: 3 }, 30);
+      expect(JSON.parse(redisClient.storage.get('tenant-a:cache:/users') ?? 'null')).toMatchObject({
+        value: { count: 3 },
+      });
+      await consumer.cache.reset();
+      expect(redisClient.storage.has('tenant-a:cache:/users')).toBe(false);
+      expect(redisClient.storage.has('tenant-b:cache:/users')).toBe(true);
+    } finally {
+      await app.close();
+    }
   });
 
   it('uses a named redis client when redis.clientName is configured', async () => {
@@ -407,16 +407,16 @@ describe('CacheModule.forRoot', () => {
     const app = await FluoFactory.create(AppModule, {
       providers: [{ provide: namedRedisToken, useValue: redisClient }],
     });
-    const consumer = await app.container.resolve(Consumer);
-
-    await consumer.cache.set('/named', { count: 7 }, 30);
-
-    await expect(consumer.cache.get('/named')).resolves.toEqual({ count: 7 });
-    expect(JSON.parse(redisClient.storage.get('fluo:cache:/named') ?? 'null')).toMatchObject({
-      value: { count: 7 },
-    });
-
-    await app.close();
+    try {
+      const consumer = await app.container.resolve(Consumer);
+      await consumer.cache.set('/named', { count: 7 }, 30);
+      await expect(consumer.cache.get('/named')).resolves.toEqual({ count: 7 });
+      expect(JSON.parse(redisClient.storage.get('fluo:cache:/named') ?? 'null')).toMatchObject({
+        value: { count: 7 },
+      });
+    } finally {
+      await app.close();
+    }
   });
 
   it('prefers an explicit redis client over redis.clientName', async () => {
@@ -444,16 +444,16 @@ describe('CacheModule.forRoot', () => {
     const app = await FluoFactory.create(AppModule, {
       providers: [{ provide: namedRedisToken, useValue: namedClient }],
     });
-    const consumer = await app.container.resolve(Consumer);
-
-    await consumer.cache.set('/override', { count: 11 }, 30);
-
-    expect(JSON.parse(explicitClient.storage.get('fluo:cache:/override') ?? 'null')).toMatchObject({
-      value: { count: 11 },
-    });
-    expect(namedClient.storage.has('fluo:cache:/override')).toBe(false);
-
-    await app.close();
+    try {
+      const consumer = await app.container.resolve(Consumer);
+      await consumer.cache.set('/override', { count: 11 }, 30);
+      expect(JSON.parse(explicitClient.storage.get('fluo:cache:/override') ?? 'null')).toMatchObject({
+        value: { count: 11 },
+      });
+      expect(namedClient.storage.has('fluo:cache:/override')).toBe(false);
+    } finally {
+      await app.close();
+    }
   });
 
   it('resolves CacheService via class-first public surface', async () => {
@@ -463,11 +463,12 @@ describe('CacheModule.forRoot', () => {
     });
 
     const app = await FluoFactory.create(AppModule);
-    const byClass = await app.container.resolve(CacheService);
-
-    expect(byClass).toBeInstanceOf(CacheService);
-
-    await app.close();
+    try {
+      const byClass = await app.container.resolve(CacheService);
+      expect(byClass).toBeInstanceOf(CacheService);
+    } finally {
+      await app.close();
+    }
   });
 
   it('resolves CacheInterceptor via class-first public surface', async () => {
@@ -477,14 +478,15 @@ describe('CacheModule.forRoot', () => {
     });
 
     const app = await FluoFactory.create(AppModule);
-    const byClass = await app.container.resolve(CacheInterceptor);
-
-    expect(byClass).toBeInstanceOf(CacheInterceptor);
-
-    await app.close();
+    try {
+      const byClass = await app.container.resolve(CacheInterceptor);
+      expect(byClass).toBeInstanceOf(CacheInterceptor);
+    } finally {
+      await app.close();
+    }
   });
 
-  it('caches GET responses end-to-end and evicts after successful POST', async () => {
+  it('caches GET responses with empty parsed query and evicts after successful POST', async () => {
     const listHandler = vi.fn(() => ({ count: Date.now() }));
 
     @Controller('/products')
@@ -510,26 +512,22 @@ describe('CacheModule.forRoot', () => {
     });
 
     const app = await FluoFactory.create(AppModule);
-
-    const firstGetResponse = createResponse();
-    await app.dispatch(createRequest('/products', 'GET', '/products?page=1'), firstGetResponse);
-
-    const secondGetResponse = createResponse();
-    await app.dispatch(createRequest('/products', 'GET', '/products?page=9'), secondGetResponse);
-
-    expect(firstGetResponse.body).toEqual(secondGetResponse.body);
-    expect(listHandler).toHaveBeenCalledTimes(1);
-
-    const postResponse = createResponse();
-    await app.dispatch(createRequest('/products/refresh', 'POST'), postResponse);
-    expect(postResponse.statusCode).toBe(201);
-
-    const thirdGetResponse = createResponse();
-    await app.dispatch(createRequest('/products', 'GET', '/products?page=1'), thirdGetResponse);
-
-    expect(listHandler).toHaveBeenCalledTimes(2);
-
-    await app.close();
+    try {
+      const firstGetResponse = createResponse();
+      await app.dispatch(createRequest('/products', 'GET', '/products?page=1'), firstGetResponse);
+      const secondGetResponse = createResponse();
+      await app.dispatch(createRequest('/products', 'GET', '/products?page=9'), secondGetResponse);
+      expect(firstGetResponse.body).toEqual(secondGetResponse.body);
+      expect(listHandler).toHaveBeenCalledTimes(1);
+      const postResponse = createResponse();
+      await app.dispatch(createRequest('/products/refresh', 'POST'), postResponse);
+      expect(postResponse.statusCode).toBe(201);
+      const thirdGetResponse = createResponse();
+      await app.dispatch(createRequest('/products', 'GET', '/products?page=1'), thirdGetResponse);
+      expect(listHandler).toHaveBeenCalledTimes(2);
+    } finally {
+      await app.close();
+    }
   });
 
   it('keeps path-param GET routes in separate cache entries across the real dispatch pipeline', async () => {
@@ -557,27 +555,24 @@ describe('CacheModule.forRoot', () => {
     });
 
     const app = await FluoFactory.create(AppModule);
-
-    const firstUserResponse = createResponse();
-    await app.dispatch(createRequest('/users/1', 'GET'), firstUserResponse);
-
-    const secondUserResponse = createResponse();
-    await app.dispatch(createRequest('/users/2', 'GET'), secondUserResponse);
-
-    const repeatFirstUserResponse = createResponse();
-    await app.dispatch(createRequest('/users/1', 'GET'), repeatFirstUserResponse);
-
-    const repeatSecondUserResponse = createResponse();
-    await app.dispatch(createRequest('/users/2', 'GET'), repeatSecondUserResponse);
-
-    expect(firstUserResponse.body).toEqual({ id: '1', sequence: 1 });
-    expect(secondUserResponse.body).toEqual({ id: '2', sequence: 2 });
-    expect(repeatFirstUserResponse.body).toEqual(firstUserResponse.body);
-    expect(repeatSecondUserResponse.body).toEqual(secondUserResponse.body);
-    expect(getUser).toHaveBeenCalledTimes(2);
-    expect(getUser).toHaveBeenNthCalledWith(1, '1');
-    expect(getUser).toHaveBeenNthCalledWith(2, '2');
-
-    await app.close();
+    try {
+      const firstUserResponse = createResponse();
+      await app.dispatch(createRequest('/users/1', 'GET'), firstUserResponse);
+      const secondUserResponse = createResponse();
+      await app.dispatch(createRequest('/users/2', 'GET'), secondUserResponse);
+      const repeatFirstUserResponse = createResponse();
+      await app.dispatch(createRequest('/users/1', 'GET'), repeatFirstUserResponse);
+      const repeatSecondUserResponse = createResponse();
+      await app.dispatch(createRequest('/users/2', 'GET'), repeatSecondUserResponse);
+      expect(firstUserResponse.body).toEqual({ id: '1', sequence: 1 });
+      expect(secondUserResponse.body).toEqual({ id: '2', sequence: 2 });
+      expect(repeatFirstUserResponse.body).toEqual(firstUserResponse.body);
+      expect(repeatSecondUserResponse.body).toEqual(secondUserResponse.body);
+      expect(getUser).toHaveBeenCalledTimes(2);
+      expect(getUser).toHaveBeenNthCalledWith(1, '1');
+      expect(getUser).toHaveBeenNthCalledWith(2, '2');
+    } finally {
+      await app.close();
+    }
   });
 });

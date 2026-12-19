@@ -1,9 +1,10 @@
 import { AssertionError } from 'node:assert';
-import { type ChildProcess, spawn } from 'node:child_process';
+import { ChildProcess, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
+import { PassThrough } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 
 import { afterEach, describe, expect, it } from 'vitest';
@@ -35,6 +36,7 @@ function ownChild(child: ChildProcess) {
   });
   return {
     get failure() { return spawnError; },
+    get closed() { return closed; },
     async wait(timeoutMs = 15_000) {
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {
@@ -82,6 +84,14 @@ async function runTypegenProcess(argv: readonly string[], tsconfigPath: string):
     env: { ...process.env, TSX_TSCONFIG_PATH: tsconfigPath },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
+  return collectOutput(child);
+}
+
+async function collectOutput(child: ChildProcess): Promise<{
+  readonly exitCode: number | null;
+  readonly stderr: string;
+  readonly stdout: string;
+}> {
   const owner = ownChild(child);
   const stderr: Buffer[] = [];
   const stdout: Buffer[] = [];
@@ -172,15 +182,44 @@ function waitForOutput(child: ChildProcess, owner: ReturnType<typeof ownChild>, 
     const cleanup = () => {
       clearTimeout(timeout);
       child.stdout?.off('data', inspect);
-      child.off('exit', onExit);
+      child.stderr?.off('data', inspect);
+      child.off('close', onExit);
       child.off('error', onError);
     };
     child.stdout?.on('data', inspect);
-    child.once('exit', onExit);
+    child.stderr?.on('data', inspect);
+    child.once('close', onExit);
     child.once('error', onError);
     inspect();
-    if (!output.join('').includes(expected) && (owner.failure || child.exitCode !== null || child.signalCode !== null)) onExit(child.exitCode);
+    if (!output.join('').includes(expected) && (owner.failure || owner.closed)) onExit(child.exitCode);
   });
+}
+
+async function waitForExit(child: ChildProcess, timeoutMs: number): Promise<boolean> {
+  if (child.exitCode !== null || child.signalCode !== null) return true;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    await once(child, 'exit', { signal: controller.signal });
+    return true;
+  } catch (error) {
+    if (controller.signal.aborted) return false;
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function terminateChild(child: ChildProcess): Promise<number | null> {
+  if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return child.exitCode;
+  child.kill('SIGTERM');
+  if (!(await waitForExit(child, 1_000))) {
+    child.kill('SIGKILL');
+    if (!(await waitForExit(child, 5_000))) {
+      throw new Error('Typegen child did not exit after SIGKILL');
+    }
+  }
+  return child.exitCode;
 }
 
 afterEach(async () => {
@@ -288,6 +327,37 @@ it('settles a completed child only after inherited stdout and stderr have draine
 }, 20_000);
 
 describe('fluo typegen process lifecycle', () => {
+  it('collects both streams through close after exit', async () => {
+    const child = new ChildProcess();
+    const stdout = new PassThrough();
+    const stderr = new PassThrough();
+    Object.defineProperties(child, {
+      stdout: { value: stdout },
+      stderr: { value: stderr },
+    });
+    const result = collectOutput(child);
+    let settled = false;
+    void result.then(() => { settled = true; });
+    try {
+      child.emit('exit', 3, null);
+      await new Promise<void>(queueMicrotask);
+      expect(settled).toBe(false);
+      stdout.end('late stdout');
+      stderr.end('late stderr');
+      await new Promise<void>(queueMicrotask);
+      expect(settled).toBe(false);
+    } finally {
+      stdout.destroy();
+      stderr.destroy();
+      child.emit('close', 3, null);
+    }
+    await expect(result).resolves.toEqual({
+      exitCode: 3,
+      stdout: 'late stdout',
+      stderr: 'late stderr',
+    });
+  });
+
   it('returns the documented stale exit code from a real non-mutating check process', async () => {
     // Given: a real CLI process has generated an artifact that is then made stale without changing its schema.
     const cwd = await mkdtemp(join(fixturesDirectory, 'typegen-check-process-'));
@@ -360,7 +430,7 @@ describe('fluo typegen process lifecycle', () => {
       // When: the authoritative module changes and the parent sends terminal shutdown.
       await writeFile(routerPath, routerSource('/inventory'), 'utf8');
       await waitForOutput(child, owner, output, `UPDATE ${outputPath}`);
-      child.kill('SIGTERM');
+      await terminateChild(child);
       const { exitCode, signal } = await owner.wait();
 
       // Then: a fresh bootstrap publishes the changed catalog and the watcher exits successfully.

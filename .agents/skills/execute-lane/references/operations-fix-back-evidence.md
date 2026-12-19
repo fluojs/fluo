@@ -1,0 +1,310 @@
+# Fix-back review evidence
+
+Run commands from the repository root; resolve file links relative to this reference.
+
+## Implementation context and evidence routes
+
+Supply review preparation's required `implementation` context with mode
+`implement`, `fix-back`, or `resolve-conflict`, previous/current heads and the
+accepted contract digest. For fix-back use the actual implementer Result's
+`previous_head_sha` and `head_sha`. For an assertion-driven fix-back the lead runs
+`node .agents/skills/execute-lane/scripts/workflow-preparation.mjs fix-back-red <input.json>`
+in a separate clean reproduction checkout at that previous head. Supply the
+post-head regression-test/necessary-fixture patch, focused command/argv and
+assertion location; the command executes and writes full streams plus an
+authenticated RED receipt into a new artifact directory. See review-head's
+input and receipt keys. Pass its `{path,sha256,bytes}` as `fix_back_red`;
+its nested artifacts resolve beside the receipt. Matching current-head GREEN
+evidence must retain the same command and argv. Missing, altered, unrelated,
+GREEN or setup-failure evidence stops with `input-preparation`,
+`fix_back_eligible:false` before reviewers run. All axes receive identical RED
+evidence in `common`. For a Changeset-only fix-back, omit `fix_back_red`:
+preparation authenticates a single approved top-level regular Changeset addition
+with stable `patch` intent for the public package whose root EN/KO README pair
+changed in the prior head's authored diff. It emits identical
+`common.fix_back_release_metadata` to all axes, never a test receipt. An
+invalid supplied RED cannot select this route. The full authored diff,
+focused checks, readable index, CI and release obligations still apply.
+Ordinary implementation/conflict review needs neither form of evidence. This
+limited lead reproduction authority belongs only to review preparation;
+issue-implement's `leadAuthority` and every reviewer remain unchanged.
+
+## Migration receipt EN/KO correction
+
+For a migration receipt EN/KO correction, the lead may use the separate
+[migration receipt evidence route](../../review-head/SKILL.md#migration-receipt-correction).
+Select the producer from an independently approved clean checkout, never the
+candidate. Run its `migration-receipt-capture.mjs` with a lead-owned input and
+retain its returned receipt and observation references separately. The
+supplemental profile uses a locally prepared pinned Linux/arm64 image, a Git
+bundle of the exact candidate commit, and fresh, networkless, read-only
+containers without host mounts. The host opens both stdout/stderr files.
+For the operational profile, the independently approved producer's committed
+dependency inventory must match the candidate. The producer fetches that
+trusted lockfile's dependencies in a separate container build using the public
+registry, empty user/global package-manager configuration and no lifecycle
+scripts. Only then does the candidate receive its frozen offline install in a
+networkless build. Candidate executions remain read-only and networkless;
+the generated Vite cache directories use container-only tmpfs scratch, never
+host mounts. Retain the actual dependency-fetch and candidate-build streams.
+Do not mount the evidence root, private backup, credentials or Docker socket.
+An unavailable pinned image or unsupported completion blocks this route.
+This is a new supplemental execution, not a historical execution receipt,
+host-local check, full local CI, or review verdict.
+
+The lead selects `FLUO_MIGRATION_RECEIPT_AUTHORITY` outside the submitted review
+input; it names the independently retained original native review delivery,
+fix-back assignment and admission, current observation, approved exact paired
+delta and supplemental capture. The review input supplies only
+`fix_back_migration_receipt: { capture_id }`. Missing authority, changed bytes,
+fixture evidence or an unrelated correction fails closed. Never derive the
+authority file by copying the candidate's request. Native original review
+delivery authenticates delivered bytes, not the original execution environment.
+Keep unavailable original evidence and separately observed reruns distinct.
+All original local receipts and CI-only obligations remain required.
+
+## Biome lint-only correction
+
+For a lint-only correction to one modified authored test file, set
+`fix_back_biome: { previous_checkout, failure: { file, line, rule } }` on the
+`review` input. Do not supply a test RED or an output report. Review preparation
+uses the preparer's installed native Biome platform package and one
+fixed lint command against the two clean exact-head checkouts. It requires the
+same committed self-contained `biome.json`, one matching error before, no
+error-level diagnostics after, and an ordinary passing focused receipt for the original
+`pnpm lint`. It binds the runner bytes, heads/trees, rule, and streams in
+`common.fix_back_biome`. Unsupported or invalid evidence is `input-preparation`,
+not permission to substitute another review route. The authored diff and all
+other focused and remote CI obligations remain unchanged.
+
+## Unchanged existing tooling Vitest assertion
+
+For an existing, unchanged `tooling/**/*.test.ts` assertion, the lead may
+instead capture the bounded
+[unchanged existing tooling Vitest comparison](../../review-head/SKILL.md#unchanged-existing-tooling-vitest-assertions).
+Use one fixed installation of the explicit, approved Vitest version observed
+for the blocker for both clean exact heads, one independent pair per selected
+test, no test patch, and pass the `fix_back_existing_vitest` proof reference
+to `review`. The comparison proves assertions in the shared preparer
+environment, not either head's installed graph. Also supply the accepted
+local `pnpm install --frozen-lockfile` focused receipt from a separate clean
+current-head installation checkout. Keep any supported leading `PATH=...`
+assignment in the exact approved command string. Admission authenticates it
+before replay;
+neither a prior CI failure nor a claimed focused pass can supply the pair.
+Any graph comparison needs separate per-head installation and resolution
+evidence. Keep normal focused checks and CI.
+
+## Missing-directory test assumption
+
+For an explicitly scoped correction of an existing tooling test's stale
+missing-directory assumption, use the separate
+[missing-directory test-assumption correction](../../review-head/SKILL.md#missing-directory-test-assumption-correction)
+route. Before dispatch, preserve the original CI/local failure and reconcile
+the specific test path, original assumption, required assertions and
+full-file focused check in preflight. The lead captures the original
+unprojected previous test and corrected committed test on separate clean
+exact heads using `fix-back-test-assumption-vitest`. The entire
+previous-to-current delta is one approved modified regular tooling test;
+the previous selected body must authentically fail with `ENOENT`/`scandir`
+against its declared absent top-level directory, and the same corrected
+selection must actually pass. Supply `fix_back_test_assumption_vitest`
+and the independent frozen install and full-file suite receipts to review.
+Admission replays both runs. This proves only the test-assumption correction,
+not product or projected assertion RED; reviewers independently verify that
+the owner topology really changed and all existing assertions remain.
+It neither clears an unrelated CI failure nor allows other runtime errors,
+test-only deltas, new coverage, or a reduction of focused/remote checks.
+
+## Preserve historical RED before dispatch
+
+At the first observation of a regression, and no later than before assigning
+its projected assertion-driven fix-back, the lead verifies recoverability of
+the historical RED inputs and observation: actual prior HEAD and tree, original
+canonical blocker or failure source, complete test-only/necessary-fixture patch,
+supported runner, exact named selection, command and argv, body assertion's
+first source file and positive line, actual exit/signal and full stdout/stderr.
+Read the referenced files and preserve their bytes in lead-owned durable
+evidence storage outside disposable issue, reproduction and review worktrees
+and cleanup-targeted temporary paths. Link them to the existing retrospective
+incident's lane/issue/head and event/source reference; see
+`../../retrospective-lane/SKILL.md#continuous-work-unit-recording`.
+Recording a path whose target will be deleted is not preservation.
+
+This pre-assignment check preserves already observed RED and establishes
+whether the existing canonical capture can be performed after correction.
+It does not certify a corrected HEAD or GREEN that does not exist yet.
+If required evidence cannot be recovered within existing authority, withhold
+the assignment and report `input-preparation`, `fix_back_eligible:false`.
+Do not substitute present-day diagnostics for historical observation.
+After correction, verify the preserved complete projection matches the
+actual committed test/fixture delta between the implementer Result's
+`previous_head_sha` and `head_sha`, then obtain canonical RED and identical
+selection/command/argv GREEN as specified in [Vitest GREEN and authenticated collection](#vitest-green-and-authenticated-collection) and `review-head`. Node TAP
+retains its existing command forms. Packages Vitest uses only the fixed
+installed entrypoint, packages project, one projected test file/name selection,
+approved reporter and output path, and bounded worker options specified in
+`../../review-head/SKILL.md`. Authenticate that entrypoint relative to the
+actual execution checkout before spawn, and to the corrected review checkout
+when authenticating GREEN. Both must resolve to the preparer's approved
+installation; the repository root does not need its own `node_modules`.
+Good: separate reproduction/review worktrees link to that installation.
+Wrong: trust the root's valid installation while a checkout resolves another
+entrypoint. Unsupported regressions stop in preparation;
+they do not require a duplicate implementation in another test runner.
+
+## Vitest GREEN and authenticated collection
+
+For Vitest, use `workflow-preparation.mjs fix-back-green <input.json>` on the
+corrected review checkout and pass its returned receipt reference as the
+matching focused evidence. Both captures retain the approved reporter's output
+as `test_results:{path,sha256,bytes}`. Use a fresh corrected checkout or archive
+the previous ignored capture files before a separate run; capture never
+overwrites them. Both reports must authenticate
+the reporter implementation and prove the selected test ran exactly once.
+Only one RED body assertion at the first valid source frame is accepted.
+The approved runner traces the test callback after fixture setup, including
+assertions after awaited I/O. Setup/module/suite/hook/fixture/unhandled/runtime
+errors, unrelated/multiple failures,
+wrong file/name/line and incomplete reports fail closed. Successful hooks and
+error words in assertion values do not invalidate an assertion. GREEN must
+contain the same actually passing selection, with no remaining runner errors.
+Substituted executable/entrypoint/reporter/behavior options, stdout lookalikes
+and pass-only receipts are not execution proof. Existing binding, complete
+patch, raw-stream and final-freshness checks still apply to every axis.
+
+Reserve runner fd 3 as a separate collector pipe for both RED and GREEN
+(`stdio:["ignore","pipe","pipe","pipe"]`). The reporter includes the collector's
+per-run ID and writes the same bytes there only after its exclusive output-file
+write succeeds. GREEN retains both channels and the exact receipt; admission
+rechecks them against the independently retained capture in the corrected
+checkout. Keep stdout/stderr separately. A worker's lookalike file cannot
+replace the completion channel. See review-head for the exact collection
+contract.
+
+## Test-only executable fix-back
+
+Before assignment, follow [historical RED preservation](#preserve-historical-red-before-dispatch).
+For review, apply the matching [capture and admission route](#implementation-context-and-evidence-routes),
+including [the authenticated Vitest collector](#vitest-green-and-authenticated-collection)
+when using projected Vitest evidence.
+
+Classify the complete actual Git delta between the implementer Result's
+`previous_head_sha` and corrected `head_sha`, not the submitter's label.
+Test/fixture-only changes do not qualify for different evidence except
+for the explicitly bounded routes documented here. Mixed,
+runner/configuration or build-input changes, and uncertain classifications
+remain subject to the existing gate.
+
+For projected assertion evidence, in a separate, initially clean worktree at that actual `previous_head_sha`,
+project only the complete regression-test and necessary fixture changes from
+the corrected head. If the named test passes there, the test-only fix-back
+cannot proceed: it has not shown that the blocker is reproduced on the
+previous head or that the fix-back corrected it. For a regression that does
+reproduce, require the supported runner's genuine failure in the named test
+body at the required source location and an actual pass of that same
+selection on the corrected head with identical command and argv. The pinned
+verification base, a product-mutated checkout, a different runner, and setup,
+hook, import or runtime failures cannot supply canonical RED.
+
+The lead owns this preparation decision and retains both observed commits and
+trees, the complete projection patch, exact runner/selection/command/argv,
+outcomes and full raw logs with their provenance in existing work-unit
+evidence. If replay is needed, retain the original observation and each new
+execution separately, including source, HEAD, outcome and full streams.
+Current diagnostic output, mutation failures, a different head, setup/hook/
+import/runtime failures, a projection PASS, clipped output or missing original
+evidence cannot substitute for the historical assertion RED. Before authorized
+cleanup, reopen the retained files and references and verify the original and
+subsequent observations remain linked and readable. Neither preservation nor
+successful capture grants cleanup authority; later review/CI success does not
+overwrite the original failure. The existing #4317 and #4491 admission rules
+remain unchanged; #4258's unrecovered historical RED is not retroactively
+certified and its original blocker is not thereby remediated.
+Keep a previous-head projection pass as that observation, not a
+RED receipt. If a product mutation is used to diagnose test sensitivity,
+retain its checkout identity, mutation patch, outcome and logs separately as
+diagnostic evidence; verify restoration and keep the corrected review checkout
+clean. Mutation failure proves neither previous-head RED nor blocker
+remediation and cannot substitute for review PASS.
+
+If the previous-head projection passes and required evidence is unavailable,
+stop before reviewer dispatch. Report the evidence gap as `input-preparation`,
+`fix_back_eligible:false`, not a new product verdict or fix-back retry. Preserve
+the original required canonical blocker's identity, evidence and unresolved
+status separately. Refer it and the retained observations to the maintainer for
+blocker/scope adjudication; return to preflight if approved scope must change.
+Do not mark the blocker remediated or treat the work as complete, reviewed or
+publishable on this evidence. Local Result admission does not satisfy this gate.
+
+Only independently extra coverage may be separately approved and scoped as
+ordinary implementation, after original acceptance and review are satisfied
+without that coverage or mutation evidence and no required blocker remains.
+Do not relabel the existing fix-back, waive evidence, or substitute another
+proof for an invalid supplied projection. The unchanged tooling comparison
+cannot admit a changed selected test file. The bounded [Changeset-only Git evidence](#implementation-context-and-evidence-routes) does not apply to tests or fixtures.
+
+### Approved persisted-identity coverage proof
+
+The sole additional coverage-only route is an explicitly accepted criterion
+for the first observation of `observeResumeRelease`'s persisted
+`followupDispatch.identity` guard. The original code BLOCK must concern missing
+coverage, not defective product behavior, and the retained user decision must
+authorize healthy PASS plus removal of that guard only. The lead authenticates
+the original review, prior contract and unresolved blocker, replacement
+contract and actual fix-back assignment; an absent proof or a worker's claim
+does not authorize the route.
+
+After the actual corrected commit and Result, the lead independently inspects
+the exact committed preparation implementation before invoking it. Use
+`workflow-preparation.mjs fix-back-persisted-identity-coverage <input.json>`
+with exactly `version:1`, `stage:"fix-back-persisted-identity-coverage"`,
+absolute `root`, separate clean current-head `checkout`, new `artifact_root`
+outside that checkout, `accepted_contract_path`, `issue`, `contract`,
+`implementation`, `authority` and `failure:{file,line,test}`. The `authority`
+object has five normal root-relative `{path,sha256,bytes}` references in
+owner `.omo/` storage: `assignment` (official prepared implement input),
+`lineage` (retained original BLOCK lineage), `review` (original native return),
+`decision` (explicit user selection), and `original_contract` (prior accepted
+contract). Use the actual first mismatched-identity assertion line in
+`workflow-preparation.test.mjs` and its full named test
+`implementation recovery: clean unchanged no-Result assignment can resume`.
+
+Capture selects the exact approved Node TAP command, records healthy PASS and
+guard-only removal assertion FAIL with separate streams, commits/trees,
+complete authored delta, test projection, source/test bytes and modes, runner,
+mutation, and restored clean checkout. It never edits the assigned checkout
+and does not change the original BLOCK or authorize cleanup. Keep this
+isolated checkout and all append-only evidence available until admission.
+The initial previous-head projection PASS remains diagnostic, not RED.
+
+The review wrapper's `fix_back_coverage` is the normal artifact reference to
+the captured `receipt.json` under its evidence subdirectory. It is mandatory
+**in addition to** `fix_back_red` for the separate executable admission
+regression (`review preparation: approved coverage-only proof is required and
+authenticated`), with matching current-head passing focused named commands.
+The mixed delta is not test-only. No other fix-back route may substitute
+either proof, and a coverage reference without the accepted criterion is
+rejected. Common/readable transfer carries both authenticated proofs to every
+fresh axis. The original BLOCK stays unresolved pending independent fresh
+review and the normal exact-head gates.
+
+If that review blocks a later executable defect before the coverage
+correction passes, recapture coverage on the new HEAD. Keep the original
+assignment, decision, blocker and original-to-current coverage delta; its
+starting commit must be an ancestor of the new fix-back's previous commit.
+The separate executable RED/GREEN uses the actual later previous/current
+pair and the later defect's assertion, not the initial admission selection.
+
+Once the observed `facts.review` is a fresh canonical PASS under the same
+policy on the previous commit or its ancestor, the bounded obligation is
+complete. Later conflict resolutions use ordinary review; later fix-backs
+still require their own remediation evidence. If a later BLOCK replaces
+that PASS, retain the canonical plan observed **at the passing head after
+recording review** and supply its `{path,sha256,bytes}` artifact reference
+as `coverage_completion` in the review wrapper. Its lane, branch, worktree,
+issue, accepted contract, policy, observed review and stored fact must agree,
+and Git must establish
+PASS → distinct superseding BLOCK → previous implementation head ancestry.
+Neither a prepared coverage receipt nor a completed implementer Result is
+a substitute. No previous review supplies a verdict for the current head.

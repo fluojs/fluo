@@ -15,6 +15,10 @@ Require the lane path, issue identity, existing implementation branch/worktree,
 current head, and optional existing PR identity. Run the canonical lane `plan`
 immediately before mutation. Continue only for `create-pr` or `push`, with the
 decision bound to the same current head. Other actions return to the lane.
+For independent attempts supply `--attempt-approval` and any required
+`--ownership-file` at that plan. Require an atomic remote old-ref check
+against absence for branch creation or the observed head for an update.
+Abort on drift, and never force-push or publish an archived branch.
 
 The gate requires accepted preflight, focused local evidence, actual-diff
 review scope reconciliation, and every selected axis passing at that exact
@@ -30,19 +34,10 @@ including receipt revalidation failures, still require fix-back. Report omission
 as not run, never PASS; never invent a local CI receipt to obtain publication.
 Full exact-head GitHub CI remains required before merge.
 Confirm the worktree is clean, branch/head match, and no writer remains active.
-The fresh plan also authenticates lead-admitted common baseline evidence for
-explicitly related issues. `still-failing` returns canonical fix-back;
-`different-source-or-conditions` and `insufficient-evidence` block preparation,
-including missing or altered admitted artifacts. Only verified `fixed` bytes
-retain the normal publication decision; source comparison is not a test PASS.
-No known record or unrelated main advance requires integrating main.
-Apply a verified companion only inside accepted preflight and ownership scope;
-expansion returns to preflight. Retain the pinned base and existing identity.
-A companion changes the head, so affected focused checks and new selected
-exact-head reviews are required before publication to the same PR, followed
-by full new-head canonical GitHub CI and the existing merge gates.
-The narrow retention exception in `review-head` may preserve unchanged
-code/verification PASS, but never old local-check/waiver or remote CI evidence.
+If the fresh plan uses a companion or common baseline, apply the
+[companion evidence gates](references/companion-evidence.md). Only authenticated
+`fixed` evidence retains the normal decision; a companion head change requires
+new exact-head gates before publication.
 
 ## Action
 

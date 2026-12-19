@@ -32,6 +32,12 @@ fluo 애플리케이션을 [Cloudflare Workers](https://workers.cloudflare.com/)
 
 애플리케이션 종료 중에는 즉시 새 ingress 수락을 중단하고, 활성 HTTP 핸들러가 정리될 수 있도록 최대 10초의 bounded drain window를 제공합니다. 이 시간을 넘기면 `close()`는 무기한 대기하지 않고 timeout 오류로 종료됩니다. 해당 drain이 아직 진행 중일 때 동시에 `listen()`을 호출하면 Worker를 다시 열지 않고 `Cloudflare Workers adapter cannot listen while shutdown is still draining.` 오류로 reject됩니다. 닫힌 뒤에는 어댑터가 명시적으로 다시 `listen()`될 때까지 후속 HTTP 및 WebSocket upgrade request가 동일한 JSON `503` shutdown response를 받습니다. Lazy host는 timed-out close가 아직 drain 중인 동안 shutdown response를 계속 반환하지만, underlying close가 나중에 settle되면 해당 임시 gate를 해제하여 이후 request가 새 Worker application을 bootstrap할 수 있게 합니다.
 
+어댑터 또는 lazy host의 반복 `close()` 호출은 진행 중인 drain의 최초 기한과 결과를
+공유합니다. Timeout recovery 중 호출하면 새 10초 window를 시작하지 않고 기존
+`Cloudflare Workers adapter shutdown timeout exceeded 10000ms.` 오류로 reject됩니다.
+내부 recovery는 실제 drain이 끝날 때까지 계속됩니다. 반복 호출이 활성 요청을 취소하거나
+ingress를 다시 열거나 application generation을 교체하지 않습니다.
+
 ## 빠른 시작
 
 아래는 기존 Workers 프로젝트에 넣는 entrypoint fragment입니다. 애플리케이션 소유 `./app.module`의 `AppModule`, `@fluojs/runtime` dependency, decorator build 설정과 Worker 배포 설정이 필요합니다. [Application Bootstrap Protocol](../../docs/getting-started/bootstrap-paths.ko.md)의 module 구성과 아래 host 소유권 계약을 유지하세요.

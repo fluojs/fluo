@@ -308,6 +308,8 @@ describe('@fluojs/testing surface', () => {
   });
 
   it('exposes responsibility-specific helpers from subpaths', () => {
+    expect(Object.hasOwn(mock.ShallowMock, 'create')).toBe(true);
+    expect(Object.hasOwn(mock.PrototypeMock, 'create')).toBe(true);
     expect(mock.ShallowMock.create).toBeTypeOf('function');
     expect(mock.PrototypeMock.create).toBeTypeOf('function');
     expect('createMock' in mock).toBe(false);
@@ -616,7 +618,7 @@ describe('@fluojs/testing surface', () => {
 
     await runNodeProcess(['--input-type=module', '--eval', importScript], packageRootPath);
 
-    const mockSubpath = '@fluojs/testing/mock' as string;
-    await expect(import(mockSubpath)).resolves.toBeTypeOf('object');
+    const emittedMock = resolve(packageRootPath, packageJson.exports['./mock'].import);
+    await expect(import(emittedMock)).resolves.toBeTypeOf('object');
   }, 300_000);
 });

@@ -116,6 +116,14 @@ The builder does not inspect handler return values or TypeScript return types to
 ### Integrated DTO Schemas
 Works with `@fluojs/validation` to derive request schemas from DTO binding and validation metadata. Response DTOs become OpenAPI components only when they are referenced explicitly, such as with `@ApiResponse({ status, type: ResponseDto })` or `extraModels`.
 
+`@ValidateNested(ChildDto)`, `@ValidateNested(function () { return ChildDto; })`,
+and `@ValidateNested(() => ChildDto)` resolve to the same nested schema target.
+Factories are deferred until document build or module bootstrap, rather than
+evaluated during decorator or module registration, so forward references work.
+Schema generation calls factories without `new` and does not execute DTO
+constructors or initializers. Factory invocation is not guaranteed to occur
+only once.
+
 In DTO-inferred request bodies, each `@FromBody('post_title')` field is documented
 under its body source key (`post_title`), including symbol-backed DTO fields with
 explicit keys. Fields without an override keep their property names. The default
@@ -123,23 +131,76 @@ strict HTTP binder accepts those source keys and rejects unknown body keys; use
 the documented keys when submitting JSON. Response and `extraModels` schemas
 retain DTO property names, even when the same class also supplies a request body.
 
+Inferred query, header, and cookie parameter requiredness and top-level body
+required entries follow HTTP binding metadata: `@Optional()` allows omission,
+whereas `@IsOptional()` alone does not. Initializers and absent validation rules
+do not make a required binding optional. Path parameters remain required.
+An inferred `requestBody` is required when any body binding is required, and
+is omitted entirely when there are no body bindings. Mixed-source DTO bodies
+contain only body-bound fields, excluding top-level validation-only fields.
+
+Nested request objects, each-array items, recursive references, and composed
+targets use their external binding aliases for properties, required entries,
+and declared-field unions. Nested validation-only fields remain included.
+Nested requiredness retains the existing validation/model projection; it is
+not top-level transport admission. This projection does not claim full JSON
+Schema equivalence for null/undefined skips, `IsDefined`, `ValidateIf`,
+constructor defaults, or custom validators. Response and `extraModels`
+projections retain their property names, requiredness, and standalone closure.
+Equivalent projections reuse component names; differing projections receive
+collision-safe variants, including when only a descendant has an alias.
+
 `@ApiBody({ description: 'Article input' })` adds a description to an inferred
 body without replacing its JSON content. Likewise, `@ApiBody({ required: false })`
 overrides inferred requiredness. Supplying `content` explicitly replaces inferred
 content. Metadata alone never creates a `requestBody` without inferred content;
 empty `@ApiBody()` retains the behavior described above.
+Explicit `@ApiQuery`, `@ApiHeader`, and `@ApiCookie` metadata still takes
+precedence over inference; path requiredness remains forced. These overrides,
+explicit response schemas, and `documentTransform` change documentation only,
+not runtime binding or validation.
 
-For generated request schemas, repeated `Min` rules fold the strongest lower
+For generated schemas, repeated `Min` rules fold the strongest lower
 bound with `Math.max` and repeated `Max` rules fold the strongest upper bound
 with `Math.min`; `Length`, `MinLength`, and `MaxLength` combine into the strongest
 `minLength`/`maxLength` bounds; `ArrayNotEmpty`, `ArrayMinSize`, and
 `ArrayMaxSize` do the same for `minItems`/`maxItems`. `IsIn` and `IsEnum` emit
 the deduped intersection of their allowed values, emitting an impossible schema
-(`not: {}`) for disjoint constraints. Distinct `ValidateNested` targets are
+(`not: {}`) for disjoint constraints. In structured request bodies and model
+components, distinct `ValidateNested` targets are
 composed deterministically (such as with `allOf` under `IntersectionType`), with
 `{ each: true }` taking array-schema precedence when both nested forms are
 present. These are OpenAPI projection rules only: runtime nested collection
 traversal remains owned by `@fluojs/validation`.
+
+When distinct nested targets share a property, the composition accepts the union
+of their declared child fields while enforcing every target's property constraints
+and required entries. For example, targets declaring `name` and `rank` accept
+`{ name: 'fluo', rank: 1 }` together, but reject undeclared extra fields.
+Composition-specific component variants permit the other targets' fields; the
+original standalone components retain their own properties, required entries,
+and `additionalProperties: false`. Using the same child DTO in a request,
+response, or `extraModels` does not loosen that standalone schema. Identical
+targets still use a single reference, and nested recursive references remain
+component references. This schema projection does not change runtime validation,
+missing-value handling, or HTTP admission.
+
+DTO-inferred `query`, `header`, `path`, and `cookie` parameters follow the
+non-body transport boundary. Single, repeated, and composed `ValidateNested`
+targets all project to scalar `{ type: 'string' }` schemas. With `{ each: true }`,
+`query` and `header` use arrays of string items and retain applicable
+`minItems`/`maxItems`; `path` and `cookie` use strings under their existing
+source rules. Each metadata takes precedence when scalar and each forms coexist.
+`IsArray` without nested rules retains its existing `items: {}` behavior.
+Non-body nested metadata alone creates no model or composition components;
+components and references remain when the same model is used by a body,
+`ApiResponse`, or `extraModels`. Transport aliases, requiredness (including
+always-required path parameters), explicit parameter overrides, and
+`documentTransform` authority remain unchanged.
+
+This document projection does not add JSON/deep-object parsing or automatic
+nested materialization to the default HTTP binder. Application-owned converters
+and binders remain available under their existing contracts.
 
 ### OpenAPI 3.1 Exclusive Bounds
 `OpenApiSchemaObject` accepts finite OpenAPI 3.1 numeric `exclusiveMinimum` and `exclusiveMaximum` values. Legacy boolean `exclusiveMinimum` and `exclusiveMaximum` inputs are rejected, including when an untyped `documentTransform` introduces them.
@@ -189,14 +250,20 @@ class AppModule {}
 
 Paths follow the `@fluojs/http` route grammar and normalize duplicate or trailing slashes. Route collisions do not use document-descriptor precedence: if two normalized `GET` routes collide—between JSON and UI paths, separate OpenAPI modules, or another application controller—application bootstrap fails with `RouteConflictError`. The UI route remains reserved when `ui` is false so the configured endpoint can return the documented `Swagger UI is disabled.` not-found response.
 
+Both static `uiPath` routes and dynamic routes with full-segment `:param` placeholders link to that registration's static `documentPath`. For example, `uiPath: '/docs/:audience'` with `documentPath: '/spec/audiences.json'` makes `/docs/public` and `/docs/admin` use the same JSON document. Under `globalPrefix: '/api/v1'`, `/api/v1/docs/public` and its trailing-slash variant both link to `/api/v1/spec/audiences.json`, preserving the prefix exactly once. The same rule applies to `uiPath: '/'`. When a prefix is active, the unprefixed JSON path still returns 404. The UI does not infer values for `documentPath` parameters. See the [OpenAPI generation contract](../../docs/architecture/openapi.md#output-surface) for verification boundaries.
+
 ### Module Option Determinism
-`OpenApiModule.forRoot(...)` snapshots and freezes its options at registration time. Mutating the original options object, `documentPath`, `uiPath`, `sources`, `descriptors`, `securitySchemes`, `extraModels`, or `swaggerUiAssets` after registration does not alter the served OpenAPI document or UI HTML. The generated singleton document is also served through defensive copies, so downstream response serialization or tests cannot mutate the stored document for later requests. `OpenApiModule.forRootAsync(...)` fixes `documentPath` and `uiPath` from the outer registration before module compilation, applies the same snapshot once the async document-options factory resolves, and propagates factory failures during bootstrap.
+`OpenApiModule.forRoot(...)` snapshots and freezes its document options at registration time. Mutating the original options object, `documentPath`, `uiPath`, `sources`, `descriptors`, `securitySchemes`, `extraModels`, or `swaggerUiAssets` after registration does not alter the served OpenAPI document or UI HTML. This includes arrays and nested data consumed by document generation, such as descriptor request/response settings and security scheme flows/scopes; registrations made from the same input have independent snapshots. The generated singleton document is also served through defensive copies, so downstream response serialization or tests cannot mutate the stored document for later requests. `OpenApiModule.forRootAsync(...)` fixes `documentPath` and `uiPath` from the outer registration before module compilation, applies the same snapshot once the async document-options factory resolves, and propagates factory failures during bootstrap.
+
+The snapshot selects document data from sources and descriptors before recursive copying. Guard, interceptor, and module middleware instances remain owned by HTTP and the application: OpenAPI registration, bootstrap, and document requests do not traverse, clone, freeze, or invoke their execution state. Their identity, receiver, and mutable state remain available to HTTP dispatch, including class instances and plain objects with cyclic state or unrelated getters. Controller/DTO constructors and `documentTransform` keep their original function references. This boundary does not add cyclic document-data support or change HTTP's immutable descriptor, route, and metadata containers.
 
 ### Async Registration and Options
 Use `OpenApiModule.forRootAsync(...)` when title/version/source configuration comes from DI or async setup. Put registration-time `documentPath` and `uiPath` beside `inject` and `useFactory`; return `sources`, `descriptors`, `securitySchemes`, `extraModels`, `defaultErrorResponsesPolicy`, `documentTransform`, `ui`, and `swaggerUiAssets` from the factory. `defaultErrorResponsesPolicy` defaults to injecting standard error responses and an `ErrorResponse` schema, while `documentTransform` runs after document generation and before serving.
 
 ### NestJS Migration Contract Differences
 Generated documents are not a one-to-one NestJS Swagger compatibility layer. By default, fluo adds `400`, `401`, `403`, `404`, and `500` responses that do not replace explicitly declared responses, and includes the shared `ErrorResponse` schema. Verify the generated error contract before regenerating clients; set `defaultErrorResponsesPolicy: 'omit'` when the legacy document must not receive those default responses.
+
+In the default `ErrorResponse`, `error.details[].source` is optional. When present, it is one of the `MetadataSource` values: `path`, `query`, `header`, `cookie`, `body`, or `files`. The `files` value identifies validation errors for uploaded files; it does not imply automatic inference of file schemas in request bodies.
 
 Fluo derives each `operationId` deterministically from the controller tag, handler name, HTTP method, and normalized path. Collisions receive numeric suffixes. If generated clients rely on legacy identifiers, rename the generated operation IDs in `documentTransform` before the document is served, then verify the transformed document with the client generator.
 

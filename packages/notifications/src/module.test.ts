@@ -235,11 +235,16 @@ describe('NotificationsModule', () => {
 
     const first = service.dispatch({ id: 'first', channel: 'email', payload: {} }, options);
     await requested.promise;
-    options.queue = !queue;
-    options.publishLifecycleEvents = false;
-    options.signal = replacement.signal;
-    const second = await service.dispatch({ id: 'second', channel: 'email', payload: {} }, options);
-    release.resolve();
+    let second: Awaited<ReturnType<typeof service.dispatch>>;
+    try {
+      options.queue = !queue;
+      options.publishLifecycleEvents = false;
+      options.signal = replacement.signal;
+      second = await service.dispatch({ id: 'second', channel: 'email', payload: {} }, options);
+    } finally {
+      release.resolve();
+      await Promise.allSettled([first]);
+    }
 
     await expect(first).resolves.toMatchObject({ status: queue ? 'queued' : 'delivered' });
     expect(second.status).toBe(queue ? 'delivered' : 'queued');
@@ -315,12 +320,17 @@ describe('NotificationsModule', () => {
 
       const first = service.dispatchMany(batch, options);
       await requested.promise;
-      options.queue = mode === 'direct';
-      options.continueOnError = false;
-      options.publishLifecycleEvents = false;
-      options.signal = replacement.signal;
-      const second = await service.dispatchMany([{ id: 'second', channel: 'email', payload: {} }], options);
-      release.resolve();
+      let second: Awaited<ReturnType<typeof service.dispatchMany>>;
+      try {
+        options.queue = mode === 'direct';
+        options.continueOnError = false;
+        options.publishLifecycleEvents = false;
+        options.signal = replacement.signal;
+        second = await service.dispatchMany([{ id: 'second', channel: 'email', payload: {} }], options);
+      } finally {
+        release.resolve();
+        await Promise.allSettled([first]);
+      }
       const result = await first;
 
       expect(second).toMatchObject({ failed: 0, queued: mode === 'direct' ? 1 : 0, succeeded: 1 });
@@ -384,9 +394,13 @@ describe('NotificationsModule', () => {
         ? service.dispatch(notification, options)
         : service.dispatchMany([notification], options);
       await requested.promise;
-      options.signal = new AbortController().signal;
-      original.abort(abortError);
-      release.resolve();
+      try {
+        options.signal = new AbortController().signal;
+        original.abort(abortError);
+      } finally {
+        release.resolve();
+        await Promise.allSettled([dispatch]);
+      }
 
       await expect(dispatch).rejects.toBe(abortError);
       expect(queue.jobs).toEqual([]);

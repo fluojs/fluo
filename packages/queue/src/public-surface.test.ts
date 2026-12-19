@@ -10,11 +10,18 @@ function getSymbolKey(token: Token): string | undefined {
   return typeof token === 'symbol' ? Symbol.keyFor(token) : undefined;
 }
 
+function expectBullMqFloor(manifest: string): void {
+  const parsed = JSON.parse(manifest) as { dependencies?: Record<string, string> };
+  expect(parsed.dependencies?.bullmq).toBe('^5.81.1');
+}
+
 describe('@fluojs/queue root barrel public surface', () => {
   it('declares the patched BullMQ dependency floor', () => {
     const packageManifest = readFileSync(resolve(import.meta.dirname, '../package.json'), 'utf8');
-
-    expect(packageManifest).toContain('"bullmq": "^5.81.1"');
+    expectBullMqFloor(packageManifest);
+    expectBullMqFloor(JSON.stringify(JSON.parse(packageManifest)));
+    expect(() => expectBullMqFloor('{"dependencies":{"bullmq":"^5.81.0"}}')).toThrow();
+    expect(() => expectBullMqFloor('{"dependencies":{}}')).toThrow();
   });
 
   it('matches the canonical Node platform engine boundary', () => {

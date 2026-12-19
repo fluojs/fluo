@@ -9,7 +9,10 @@ Do not edit files, run commands, dispatch children or mutate Git/GitHub state.
 Return the digest-free version 1 `contract_input` described by `../SKILL.md`
 and `../scripts/contracts.mjs`, plus investigation/source rationale. Include
 complete `validation_requirements` distinguishing local commands and their
-tool PATH/build prerequisites from CI-only checks. Do not add `sha256`, agent
+[tool PATH/build prerequisites](validation-prerequisites.md) from CI-only
+checks. The lead selects setup only after the contract is accepted and the
+assigned worktree exists; do not run environment preparation or imply that
+declared requirements are passing checks. Do not add `sha256`, agent
 identity or dispatch fields. The lead runs `workflow-preparation.mjs
 finalize-preflight` with the authenticated caller-search footprint and records
 the resulting accepted artifact. The lead separately identifies this child as

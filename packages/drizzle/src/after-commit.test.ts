@@ -314,6 +314,15 @@ describe('Drizzle afterCommit', { timeout: 2_000 }, () => {
         { status: 'rejected', reason: secondFailure },
         { status: 'fulfilled', value: undefined },
       ]);
+      expect(outcome.reason.errors[0]).toBe(firstFailure);
+      expect(outcome.reason.errors[1]).toBe(secondFailure);
+      const first = outcome.reason.results[1];
+      const second = outcome.reason.results[2];
+      if (first?.status !== 'rejected' || second?.status !== 'rejected') {
+        throw new Error('Expected both rejected hooks.');
+      }
+      expect(first.reason).toBe(firstFailure);
+      expect(second.reason).toBe(secondFailure);
       expect(events).toEqual(['begin:1', 'commit:1', 'success', 'sync', 'async', 'last']);
     },
   );
@@ -545,9 +554,9 @@ describe('Drizzle afterCommit', { timeout: 2_000 }, () => {
       const reason = new Error('aborted while draining a child');
       const { drizzle, events } = nativeFixture(async () => { events.push('commit:entered'); });
       const closeOwnerMethod = 'closeTransactionBoundaryOwner';
-      const closeOwner = drizzle[closeOwnerMethod].bind(drizzle);
+      const closeOwner = drizzle[closeOwnerMethod];
       drizzle[closeOwnerMethod] = (owner) => {
-        const closing = closeOwner(owner);
+        const closing = closeOwner.call(drizzle, owner);
         drainEntered.resolve();
         return closing;
       };
@@ -586,6 +595,7 @@ describe('Drizzle afterCommit', { timeout: 2_000 }, () => {
       } finally {
         childRelease.resolve();
         await Promise.allSettled([observed, child]);
+        drizzle[closeOwnerMethod] = closeOwner;
       }
     },
   );
@@ -707,10 +717,10 @@ describe('Drizzle afterCommit', { timeout: 2_000 }, () => {
       const { database, events } = nativeFixture();
       const drizzle = new DrizzleDatabase<typeof database, { readonly id: number }>(database);
       const closeOwnerMethod = 'closeTransactionBoundaryOwner';
-      const closeOwner = drizzle[closeOwnerMethod].bind(drizzle);
+      const closeOwner = drizzle[closeOwnerMethod];
       drizzle[closeOwnerMethod] = (owner) => {
         // Observe entry without replacing the real callback drain or its settlement semantics.
-        const closing = closeOwner(owner);
+        const closing = closeOwner.call(drizzle, owner);
         drainEntered.resolve();
         return closing;
       };
@@ -718,23 +728,37 @@ describe('Drizzle afterCommit', { timeout: 2_000 }, () => {
       let sibling: Promise<void> | undefined;
       let parentLate: Promise<void> | undefined;
       let childLate: Promise<void> | undefined;
+      const callbacks: string[] = [];
       const run = drizzle[ownerEntry](async () => {
+        const active = drizzle.current();
         drizzle.afterCommit(() => { events.push('parent'); });
         parentLate = parentLateRelease.promise.then(() => {
           drizzle.afterCommit(() => { events.push('parent:late'); });
         });
         child = drizzle[childEntry](async () => {
+          expect(drizzle.current()).toBe(active);
+          callbacks.push('child:entered');
           childLate = childLateRelease.promise.then(() => {
             drizzle.afterCommit(() => { events.push('child:late'); });
           });
           await childRelease.promise;
+          expect(drizzle.current()).toBe(active);
           drizzle.afterCommit(() => { events.push('child'); });
           await drizzle.transaction(async () => {
+            expect(drizzle.current()).toBe(active);
             drizzle.afterCommit(() => { events.push('grandchild'); });
+            callbacks.push('grandchild:settled');
           }, undefined, { requireAfterCommit: true });
+          callbacks.push('child:settled');
         });
-        sibling = drizzle.transaction(async () => { await siblingRelease.promise; });
+        sibling = drizzle.transaction(async () => {
+          expect(drizzle.current()).toBe(active);
+          callbacks.push('sibling:entered');
+          await siblingRelease.promise;
+          callbacks.push('sibling:settled');
+        });
       });
+      const observed = Promise.allSettled([run]);
       try {
         await drainEntered.promise;
         if (!child || !sibling || !parentLate) {
@@ -757,15 +781,18 @@ describe('Drizzle afterCommit', { timeout: 2_000 }, () => {
         childLateRelease.resolve();
         await childRejected;
         expect(events).toEqual(['begin:1']);
+        expect(callbacks).toEqual(['child:entered', 'sibling:entered', 'grandchild:settled', 'child:settled']);
         siblingRelease.resolve();
         await Promise.all([run, sibling]);
+        expect(callbacks).toEqual(['child:entered', 'sibling:entered', 'grandchild:settled', 'child:settled', 'sibling:settled']);
         expect(events).toEqual(['begin:1', 'commit:1', 'parent', 'child', 'grandchild']);
       } finally {
         parentLateRelease.resolve();
         childRelease.resolve();
         childLateRelease.resolve();
         siblingRelease.resolve();
-        await Promise.allSettled([run, child, sibling, parentLate, childLate]);
+        await Promise.allSettled([observed, child, sibling, parentLate, childLate]);
+        drizzle[closeOwnerMethod] = closeOwner;
       }
     },
   );

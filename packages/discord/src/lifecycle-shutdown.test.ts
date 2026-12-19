@@ -86,23 +86,25 @@ describe('DiscordService shutdown lifecycle regressions', () => {
     await verificationStarted;
     const shutdown = service.onApplicationShutdown();
 
-    expect(service.createPlatformStatusSnapshot()).toMatchObject({
-      details: { lifecycleState: 'stopping' },
-      readiness: {
-        reason: 'Discord transport is shutting down or already stopped.',
-        status: 'not-ready',
-      },
-    });
-
     const startupExpectation = expect(startup).rejects.toMatchObject({
       cause: verificationError,
       message: 'Discord transport failed to initialize.',
     });
 
-    await setImmediate();
-    expect(close).not.toHaveBeenCalled();
-
-    rejectVerification(verificationError);
+    try {
+      expect(service.createPlatformStatusSnapshot()).toMatchObject({
+        details: { lifecycleState: 'stopping' },
+        readiness: {
+          reason: 'Discord transport is shutting down or already stopped.',
+          status: 'not-ready',
+        },
+      });
+      await setImmediate();
+      expect(close).not.toHaveBeenCalled();
+    } finally {
+      rejectVerification(verificationError);
+      await Promise.allSettled([startup, shutdown, startupExpectation]);
+    }
     await verificationSettled;
     await closeStarted;
     await startupExpectation;
@@ -193,10 +195,13 @@ describe('DiscordService shutdown lifecycle regressions', () => {
       message: 'Discord transport failed to close cleanly.',
     });
 
-    await setImmediate();
-    expect(close).not.toHaveBeenCalled();
-
-    rejectVerification(verificationError);
+    try {
+      await setImmediate();
+      expect(close).not.toHaveBeenCalled();
+    } finally {
+      rejectVerification(verificationError);
+      await Promise.allSettled([startup, shutdown, startupExpectation, shutdownExpectation]);
+    }
     await verificationSettled;
     await closeStarted;
     await Promise.all([startupExpectation, shutdownExpectation]);
