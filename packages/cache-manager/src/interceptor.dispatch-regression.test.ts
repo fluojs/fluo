@@ -21,6 +21,17 @@ function createDeferredSignal(): { promise: Promise<void>; resolve: () => void }
   return { promise, resolve };
 }
 
+async function awaitSignal(signal: Promise<void>, description: string): Promise<void> {
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([signal, new Promise<never>((_resolve, reject) => {
+      timeout = setTimeout(() => reject(new Error(`Timed out waiting for ${description}.`)), 1_000);
+    })]);
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 function createRequest(path: string): FrameworkRequest {
   return {
     body: undefined,
@@ -81,6 +92,7 @@ describe('CacheInterceptor response dispatch regressions', () => {
     'evicts the empty $name key only after pending sendSimpleJson dispatch commits',
     async ({ target }) => {
       const evicted = createDeferredSignal();
+      let deletions = 0;
       const writeStarted = createDeferredSignal();
       const commit = createDeferredSignal();
       @Controller('/products')
@@ -101,6 +113,7 @@ describe('CacheInterceptor response dispatch regressions', () => {
           observer: {
             onCacheOperation(observation) {
               if (observation.operation === 'del' && observation.outcome === 'success') {
+                deletions += 1;
                 evicted.resolve();
               }
             },
@@ -109,6 +122,7 @@ describe('CacheInterceptor response dispatch regressions', () => {
       });
       const app = await FluoFactory.create(AppModule);
       let dispatch: Promise<void> | undefined;
+      let dispatchSettlement: Promise<PromiseSettledResult<void>[]> | undefined;
 
       try {
         const cache = await app.container.resolve(CacheService);
@@ -122,21 +136,28 @@ describe('CacheInterceptor response dispatch regressions', () => {
         });
 
         dispatch = app.dispatch(createRequest('/products/refresh'), response);
-        await writeStarted.promise;
+        dispatchSettlement = Promise.allSettled([dispatch]);
+        await awaitSignal(writeStarted.promise, 'sendSimpleJson writer to enter');
         expect(response.committed).toBe(false);
         await expect(cache.get('')).resolves.toEqual({ version: 'previous' });
+        expect(deletions).toBe(0);
         commit.resolve();
         await dispatch;
-        await evicted.promise;
+        await awaitSignal(evicted.promise, 'successful cache deletion to complete');
 
         expect(response.sendSimpleJson).toHaveBeenCalledTimes(1);
         expect(response.send).not.toHaveBeenCalled();
         expect(response.committed).toBe(true);
         await expect(cache.get('')).resolves.toBeUndefined();
+        expect(deletions).toBe(1);
       } finally {
         commit.resolve();
-        await dispatch;
-        await app.close();
+        try {
+          await dispatchSettlement;
+          await dispatch;
+        } finally {
+          await app.close();
+        }
       }
     },
   );

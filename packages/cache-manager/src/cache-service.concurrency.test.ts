@@ -195,6 +195,7 @@ describe('CacheService store operation concurrency', () => {
       const pending = cache.remember('key', async () => 'stale');
       const settled = Promise.allSettled([pending]);
       const lifecycle: Promise<unknown>[] = [];
+      let lifecycleSettlement: Promise<PromiseSettledResult<unknown>[]> | undefined;
 
       try {
         await awaitSignal(entered.promise, 'the stale store write');
@@ -203,9 +204,11 @@ describe('CacheService store operation concurrency', () => {
           lifecycle.push(cache.reset(), cache.set('key', 'fresh'));
         } else if (boundary === 'close') {
           const close = cache.close();
-          expect(cache.close()).toBe(close);
           lifecycle.push(close);
+          lifecycleSettlement = Promise.allSettled(lifecycle);
+          expect(cache.close()).toBe(close);
         }
+        lifecycleSettlement ??= Promise.allSettled(lifecycle);
         release.resolve();
         await Promise.all(lifecycle);
 
@@ -227,7 +230,7 @@ describe('CacheService store operation concurrency', () => {
         }
       } finally {
         release.resolve();
-        await Promise.allSettled([settled, ...lifecycle]);
+        await Promise.all([settled, lifecycleSettlement]);
         await cache.close();
       }
     },
@@ -259,12 +262,14 @@ describe('CacheService store operation concurrency', () => {
     });
     const settled = Promise.allSettled([pending]);
     let boundaryDone: Promise<void> | undefined;
+    let boundarySettlement: Promise<PromiseSettledResult<void>[]> | undefined;
 
     try {
       await awaitSignal(entered.promise, 'pending store read');
       boundaryDone = boundary === 'del' ? cache.del('key') : cache[boundary]();
+      boundarySettlement = Promise.allSettled([boundaryDone]);
       release.resolve();
-      await boundaryDone;
+      await awaitSignal(boundaryDone, `${boundary} without awaiting the origin loader`);
       await awaitSignal(loaderEntered.promise, 'origin loader');
       // Close/reset drain the store read, not this still-pending origin loader.
       loaderRelease.resolve();
@@ -275,7 +280,7 @@ describe('CacheService store operation concurrency', () => {
     } finally {
       release.resolve();
       loaderRelease.resolve();
-      await Promise.allSettled([settled, boundaryDone]);
+      await Promise.all([settled, boundarySettlement]);
       await cache.close();
     }
   });
@@ -307,12 +312,15 @@ describe('CacheService store operation concurrency', () => {
         return 'old';
       });
       const pending: Promise<unknown>[] = [old];
+      const oldSettlement = Promise.allSettled([old]);
+      let laterSettlement: Promise<PromiseSettledResult<unknown>[]> | undefined;
 
       try {
         await awaitSignal(entered.promise, `old remember to enter ${pauseAt}`);
         const reset = cache.reset();
         const fresh = cache.set('key', 'fresh');
         pending.push(reset, fresh);
+        laterSettlement = Promise.allSettled([reset, fresh]);
         release.resolve();
 
         await Promise.all(pending);
@@ -320,7 +328,7 @@ describe('CacheService store operation concurrency', () => {
         await expect(cache.get('key')).resolves.toBe('fresh');
       } finally {
         release.resolve();
-        await Promise.allSettled(pending);
+        await Promise.all([oldSettlement, laterSettlement]);
         await cache.close();
       }
     },
@@ -342,6 +350,7 @@ describe('CacheService store operation concurrency', () => {
     };
     const cache = new CacheService(store, cacheOptions);
     const pending = cache.remember('key', async () => 'stale');
+    const settled = Promise.allSettled([pending]);
 
     try {
       await awaitSignal(entered.promise, 'the remember write to start');
@@ -352,7 +361,7 @@ describe('CacheService store operation concurrency', () => {
       await expect(cache.get('key')).resolves.toBeUndefined();
     } finally {
       release.resolve();
-      await Promise.allSettled([pending]);
+      await settled;
       await cache.close();
     }
   });
@@ -459,6 +468,7 @@ describe('CacheService store operation concurrency', () => {
         return 'first';
       });
       const second = cache.remember('key', async () => 'second');
+      const settlement = Promise.allSettled([first, second]);
 
       try {
         await awaitSignal(readsEntered.promise, 'both pending misses to start');
@@ -478,7 +488,7 @@ describe('CacheService store operation concurrency', () => {
         firstRead.resolve();
         secondRead.resolve();
         loaderRelease.resolve();
-        await Promise.allSettled([first, second]);
+        await settlement;
         await cache.close();
       }
     },
@@ -513,7 +523,7 @@ describe('CacheService store operation concurrency', () => {
       return 'stale';
     });
     const miss = cache.remember('key', loader);
-    const pending = [hit, miss];
+    const settlement = Promise.allSettled([hit, miss]);
 
     try {
       await awaitSignal(readEntered.promise, 'the cache hit read to start');
@@ -529,7 +539,7 @@ describe('CacheService store operation concurrency', () => {
     } finally {
       readRelease.resolve();
       loaderRelease.resolve();
-      await Promise.allSettled(pending);
+      await settlement;
       await cache.close();
     }
   });
@@ -562,13 +572,14 @@ describe('CacheService store operation concurrency', () => {
       await oldRelease.promise;
       return 'old';
     });
-    const pending = [old];
+    const oldSettlement = Promise.allSettled([old]);
+    let replacementSettlement: Promise<PromiseSettledResult<string>[]> | undefined;
 
     try {
       await awaitSignal(oldEntered.promise, 'the old loader to start');
       await cache.reset();
       const replacement = cache.remember('key', async () => 'replacement');
-      pending.push(replacement);
+      replacementSettlement = Promise.allSettled([replacement]);
       await awaitSignal(newEntered.promise, 'the new-generation read to start');
       await cache.del('key');
       oldRelease.resolve();
@@ -582,7 +593,7 @@ describe('CacheService store operation concurrency', () => {
     } finally {
       oldRelease.resolve();
       newRelease.resolve();
-      await Promise.allSettled(pending);
+      await Promise.all([oldSettlement, replacementSettlement]);
       await cache.close();
     }
   });
@@ -610,19 +621,23 @@ describe('CacheService store operation concurrency', () => {
     };
     const cache = new CacheService(store, cacheOptions);
     const pendingSlowGet = cache.get('slow');
-
-    await awaitSignal(slowGetStarted.promise, 'the slow store get to start');
-    expect(events).toEqual(['get:start:slow']);
-
-    // When
-    const pendingFastGet = cache.get('fast');
-
-    // Then
-    await expect(pendingFastGet).resolves.toBeUndefined();
-    expect(events).toEqual(['get:start:slow', 'get:start:fast', 'get:end:fast']);
-
-    slowGet.resolve(undefined);
+    const slowSettlement = Promise.allSettled([pendingSlowGet]);
+    let fastSettlement: Promise<PromiseSettledResult<unknown>[]> | undefined;
+    try {
+      await awaitSignal(slowGetStarted.promise, 'the slow store get to start');
+      expect(events).toEqual(['get:start:slow']);
+      const pendingFastGet = cache.get('fast');
+      fastSettlement = Promise.allSettled([pendingFastGet]);
+      await awaitSignal(pendingFastGet.then(() => undefined), 'the unrelated read to finish');
+      await expect(pendingFastGet).resolves.toBeUndefined();
+      expect(events).toEqual(['get:start:slow', 'get:start:fast', 'get:end:fast']);
+    } finally {
+      slowGet.resolve(undefined);
+      await Promise.all([slowSettlement, fastSettlement]);
+      await cache.close();
+    }
     await expect(pendingSlowGet).resolves.toBeUndefined();
+    expect(events).toEqual(['get:start:slow', 'get:start:fast', 'get:end:fast', 'get:end:slow']);
   });
 
   it('starts an unrelated key write and delete while another key write is still pending', async () => {
@@ -651,19 +666,21 @@ describe('CacheService store operation concurrency', () => {
     };
     const cache = new CacheService(store, cacheOptions);
     const pendingSlowSet = cache.set('slow', 'value');
-
-    await awaitSignal(slowSetStarted.promise, 'the slow store set to start');
-    expect(events).toEqual(['set:start:slow']);
-
-    // When
-    const pendingFastSet = cache.set('fast', 'value');
-    const pendingDelete = cache.del('other');
-
-    // Then
-    await Promise.all([pendingFastSet, pendingDelete]);
-    expect(events).toEqual(['set:start:slow', 'set:start:fast', 'set:end:fast', 'del:other']);
-
-    slowSet.resolve();
+    const slowSettlement = Promise.allSettled([pendingSlowSet]);
+    let fastSettlement: Promise<PromiseSettledResult<void>[]> | undefined;
+    try {
+      await awaitSignal(slowSetStarted.promise, 'the slow store set to start');
+      expect(events).toEqual(['set:start:slow']);
+      const pendingFastSet = cache.set('fast', 'value');
+      const pendingDelete = cache.del('other');
+      fastSettlement = Promise.allSettled([pendingFastSet, pendingDelete]);
+      await awaitSignal(Promise.all([pendingFastSet, pendingDelete]).then(() => undefined), 'unrelated write and delete to finish');
+      expect(events).toEqual(['set:start:slow', 'set:start:fast', 'set:end:fast', 'del:other']);
+    } finally {
+      slowSet.resolve();
+      await Promise.all([slowSettlement, fastSettlement]);
+      await cache.close();
+    }
     await pendingSlowSet;
     expect(events).toEqual([
       'set:start:slow',

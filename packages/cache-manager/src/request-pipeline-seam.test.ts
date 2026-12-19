@@ -7,7 +7,7 @@ import { CacheEvict, CacheKey, CacheTTL, cacheRouteMetadataKey, getCacheTtlMetad
 import { CacheInterceptor } from './interceptor.js';
 import { CacheService } from './service.js';
 import { MemoryStore } from './stores/memory-store.js';
-import type { NormalizedCacheModuleOptions } from './types.js';
+import type { CacheObserver, NormalizedCacheModuleOptions } from './types.js';
 
 const cacheOptions: NormalizedCacheModuleOptions = {
   rememberCacheErrors: 'throw',
@@ -83,12 +83,13 @@ function createContext(
   };
 }
 
-function createInterceptor(): { readonly cache: CacheService; readonly interceptor: CacheInterceptor } {
-  const cache = new CacheService(new MemoryStore(), cacheOptions);
+function createInterceptor(observer?: CacheObserver): { readonly cache: CacheService; readonly interceptor: CacheInterceptor } {
+  const options = { ...cacheOptions, observer };
+  const cache = new CacheService(new MemoryStore(), options);
 
   return {
     cache,
-    interceptor: new CacheInterceptor(cache, cacheOptions),
+    interceptor: new CacheInterceptor(cache, options),
   };
 }
 
@@ -142,10 +143,12 @@ describe('@fluojs/cache-manager request-pipeline metadata seam', () => {
 
     // When
     await interceptor.intercept(context, next);
+    await expect(interceptor.intercept(context, next)).resolves.toEqual({ source: 'handler' });
 
     // Then
     await expect(cache.get('inherited:/products')).resolves.toEqual({ source: 'handler' });
     await expect(cache.get('/products')).resolves.toBeUndefined();
+    expect(next.handle).toHaveBeenCalledTimes(1);
   });
 
   it('evicts cache entries using @CacheEvict metadata inherited from a base controller', async () => {
@@ -157,17 +160,38 @@ describe('@fluojs/cache-manager request-pipeline metadata seam', () => {
 
     class ProductController extends BaseProductController {}
 
-    const { cache, interceptor } = createInterceptor();
+    let markEviction!: () => void;
+    const eviction = new Promise<void>((resolve) => { markEviction = resolve; });
+    const { cache, interceptor } = createInterceptor({
+      onCacheOperation(event) {
+        if (event.operation === 'del' && event.outcome === 'success') {
+          markEviction();
+        }
+      },
+    });
     await cache.set('/products', { version: 'previous' }, 120);
     const requestContext = createRequestContext('POST', '/products/refresh');
+    const abort = new AbortController();
+    requestContext.request.signal = abort.signal;
     const context = createContext(ProductController, 'refresh', requestContext);
     const next: CallHandler = {
       handle: vi.fn(async () => ({ refreshed: true })),
     };
 
     // When
-    const value = await interceptor.intercept(context, next);
-    await requestContext.response.send(value);
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const value = await interceptor.intercept(context, next);
+      await expect(cache.get('/products')).resolves.toEqual({ version: 'previous' });
+      // This is the controlled FrameworkResponse seam, not a native adapter writer.
+      await requestContext.response.send(value);
+      await Promise.race([eviction, new Promise<never>((_resolve, reject) => {
+        timeout = setTimeout(() => reject(new Error('Timed out waiting for inherited eviction.')), 1_000);
+      })]);
+    } finally {
+      abort.abort();
+      clearTimeout(timeout);
+    }
 
     // Then
     await expect(cache.get('/products')).resolves.toBeUndefined();
