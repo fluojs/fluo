@@ -42,8 +42,11 @@ function enforceEmailProse(readText) {
         /^(?:- @fluojs\/email:|Email discoverability)/u.test(paragraph));
       if (packageReadme) {
         const moduleFirst = ko ? /module-first(?:입니다|이다)/iu : /(?:is|remains)\s+(?:intentionally\s+)?module-first/iu;
+        const registration = ko
+          ? /이메일 (?:delivery )?등록은 EmailModule\.forRoot\(\.\.\.\) 또는 EmailModule\.forRootAsync\(\.\.\.\)를 통해 수행해야 합니다/u
+          : /(?:^|[.!?]\s+)(?:Register email delivery through|Configure email delivery using) EmailModule\.forRoot\(\.\.\.\) or EmailModule\.forRootAsync\(\.\.\.\)/iu;
         requireProposition({ path, prose, code: 'EMAIL_REGISTRATION',
-          patterns: [moduleFirst, /EmailModule\.forRoot\(/u, /EmailModule\.forRootAsync\(/u] });
+          patterns: [moduleFirst, registration] });
         requireProposition({ path, prose, code: 'EMAIL_TERMINAL', patterns: ko
           ? [/shutdown.*시작.*(?:뒤|후)/u, /EmailLifecycleError.*(?:실패|거부)(?:합|한)/u]
           : [/(?:once|when|after).*shutdown (?:starts|begins)/iu, /(?<!not )(?<!never )\b(?:fail|reject)s? with EmailLifecycleError/iu] });

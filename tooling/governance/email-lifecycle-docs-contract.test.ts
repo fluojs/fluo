@@ -34,7 +34,9 @@ it.each([
 it.each([
   ['packages/email/README.md', 'intentionally module-first', 'intentionally not module-first'],
   ['packages/email/README.ko.md', 'module-first입니다', 'module-first가 아닙니다'],
-])('rejects negating module-first even when both registration APIs remain in %s', (path, before, after) => {
+  ['packages/email/README.md', 'Register email delivery through', 'Do not register email delivery through'],
+  ['packages/email/README.ko.md', '를 통해 수행해야 합니다', '를 통해 수행하면 안 됩니다'],
+])('rejects negating registration in %s by changing %s', (path, before, after) => {
   const original = read(path);
   const reversed = original.replace(before, after);
   expect(reversed).not.toBe(original);
