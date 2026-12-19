@@ -1,5 +1,7 @@
+/// <reference lib="esnext.disposable" />
+
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, watch, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, watch, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { getModuleMetadata } from '@fluojs/core/internal';
@@ -83,24 +85,37 @@ function installNodeBuiltinMock(): void {
 }
 
 async function expectWatchReload(reloader: ConfigReloader, trigger: () => void, predicate: (snapshot: ConfigDictionary, reason: string) => boolean): Promise<void> {
-  const signal = new Promise<void>((resolve) => {
-    const subscription = reloader.subscribe((snapshot, reason) => { if (predicate(snapshot, reason)) { subscription.unsubscribe(); resolve(); } });
+  let notify: (() => void) | undefined;
+  const signal = new Promise<void>((resolve) => { notify = resolve; });
+  const subscription = reloader.subscribe((snapshot, reason) => {
+    if (predicate(snapshot, reason)) notify?.();
   });
-  trigger();
-  await vi.runOnlyPendingTimersAsync();
-  await signal;
+  try {
+    trigger();
+    await vi.runOnlyPendingTimersAsync();
+    await signal;
+  } finally {
+    subscription.unsubscribe();
+  }
 }
 
 
+let resources: AsyncDisposableStack;
+
 beforeEach(() => {
-  watchCallbacks.clear();
+  resources = new AsyncDisposableStack();
   vi.useFakeTimers();
   installNodeBuiltinMock();
 });
 
-afterEach(() => {
-  vi.useRealTimers();
-  vi.restoreAllMocks();
+afterEach(async () => {
+  try {
+    await resources.disposeAsync();
+    expect(watchCallbacks.size).toBe(0);
+  } finally {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  }
 });
 
 function extractProviders(moduleRef: new () => unknown): Provider[] {
@@ -108,18 +123,53 @@ function extractProviders(moduleRef: new () => unknown): Provider[] {
 }
 
 describe('ConfigReloadManager', () => {
+  it('releases the subscription, watcher, container and temp directory after a failed watch assertion', async () => {
+    const cwd = mkdtempSync(join(tmpdir(), 'fluo-config-failed-watch-'));
+    resources.defer(() => rmSync(cwd, { recursive: true, force: true }));
+    const envPath = join(cwd, '.env');
+    writeFileSync(envPath, 'PORT=4000\n');
+    const container = new Container();
+    resources.defer(() => container.dispose());
+    container.register(...extractProviders(ConfigModule.forRoot({ envFilePaths: [envPath], processEnv: {}, watch: true })));
+    const manager = await container.resolve(ConfigReloadManager);
+    resources.defer(() => manager.onModuleDestroy());
+    const subscription = manager.subscribe(() => {});
+    const unsubscribe = vi.spyOn(subscription, 'unsubscribe');
+    resources.defer(() => subscription.unsubscribe());
+    manager.onApplicationBootstrap();
+    expect(watchCallbacks.size).toBe(1);
+
+    await expect(async () => {
+      try {
+        expect(manager.current()['PORT'], 'controlled watch assertion').toBe('unreachable');
+      } finally {
+        await resources.disposeAsync();
+      }
+    }).rejects.toThrow('controlled watch assertion');
+
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+    expect(watchCallbacks.size).toBe(0);
+    expect(() => manager.reload()).toThrow('after shutdown');
+    expect(() => container.register(ConfigService)).toThrow('disposed');
+    expect(existsSync(cwd)).toBe(false);
+  });
+
   it('resolves CONFIG_RELOADER in a production-shaped module graph with ConfigModule', async () => {
     const cwd = mkdtempSync(join(tmpdir(), 'fluo-config-reload-module-graph-'));
+    resources.defer(() => rmSync(cwd, { recursive: true, force: true }));
     const envPath = join(cwd, '.env.dev');
 
     writeFileSync(envPath, 'PORT=4000\n');
 
     const container = new Container();
+    resources.defer(() => container.dispose());
     container.register(
       ...extractProviders(ConfigModule.forRoot({ envFilePaths: [envPath], processEnv: {} })),
     );
 
     const reloader = await container.resolve<ConfigReloader>(CONFIG_RELOADER);
+    resources.defer(() => reloader.close());
+    expect(await container.resolve(ConfigReloadManager)).toBe(reloader);
     const service = await container.resolve(ConfigService);
 
     expect(reloader.current()['PORT']).toBe('4000');
@@ -188,6 +238,7 @@ describe('ConfigReloadManager', () => {
 
   it('reloads the shared ConfigService snapshot without replacing the service identity', () => {
     const cwd = mkdtempSync(join(tmpdir(), 'fluo-config-manager-reload-'));
+    resources.defer(() => rmSync(cwd, { recursive: true, force: true }));
     const envPath = join(cwd, '.env.dev');
 
     writeFileSync(envPath, 'PORT=4000\n');
@@ -212,14 +263,16 @@ describe('ConfigReloadManager', () => {
         }
       });
 
-      writeFileSync(envPath, 'PORT=4100\n');
-      const reloaded = manager.reload();
+      try {
+        writeFileSync(envPath, 'PORT=4100\n');
+        const reloaded = manager.reload();
 
-      expect(reloaded['PORT']).toBe('4100');
-      expect(service.get('PORT')).toBe('4100');
-      expect(updates).toEqual(['4100']);
-
-      subscription.unsubscribe();
+        expect(reloaded['PORT']).toBe('4100');
+        expect(service.get('PORT')).toBe('4100');
+        expect(updates).toEqual(['4100']);
+      } finally {
+        subscription.unsubscribe();
+      }
     } finally {
       manager.close();
     }
@@ -227,6 +280,7 @@ describe('ConfigReloadManager', () => {
 
   it('restores the previous ConfigService snapshot when reload listeners throw', () => {
     const cwd = mkdtempSync(join(tmpdir(), 'fluo-config-manager-rollback-'));
+    resources.defer(() => rmSync(cwd, { recursive: true, force: true }));
     const envPath = join(cwd, '.env.dev');
 
     writeFileSync(envPath, 'PORT=4000\n');
@@ -257,6 +311,7 @@ describe('ConfigReloadManager', () => {
 
   it('serializes nested manager reloads without corrupting the shared service snapshot', () => {
     const cwd = mkdtempSync(join(tmpdir(), 'fluo-config-manager-serialized-'));
+    resources.defer(() => rmSync(cwd, { recursive: true, force: true }));
     const envPath = join(cwd, '.env.dev');
 
     writeFileSync(envPath, 'PORT=4000\n');
@@ -303,6 +358,7 @@ describe('ConfigReloadManager', () => {
 
   it('starts watch reloads on application bootstrap and closes watchers during module shutdown', async () => {
     const cwd = mkdtempSync(join(tmpdir(), 'fluo-config-reload-module-watch-lifecycle-'));
+    resources.defer(() => rmSync(cwd, { recursive: true, force: true }));
     const envPath = join(cwd, '.env.dev');
 
     writeFileSync(envPath, 'PORT=4000\n');
@@ -351,6 +407,7 @@ describe('ConfigReloadManager', () => {
 
   it('keeps manager shutdown terminal for reload, subscription, and watcher recreation paths', () => {
     const cwd = mkdtempSync(join(tmpdir(), 'fluo-config-manager-terminal-shutdown-'));
+    resources.defer(() => rmSync(cwd, { recursive: true, force: true }));
     const envPath = join(cwd, '.env.dev');
 
     writeFileSync(envPath, 'PORT=4000\n');
@@ -363,10 +420,13 @@ describe('ConfigReloadManager', () => {
       watch: true,
     });
 
+    let destroyed = false;
+    resources.defer(() => { if (!destroyed) manager.close(); });
     manager.onApplicationBootstrap();
     expect(watchCallbacks.size).toBe(1);
 
     manager.onModuleDestroy();
+    destroyed = true;
     expect(watchCallbacks.size).toBe(0);
 
     writeFileSync(envPath, 'PORT=4100\n');

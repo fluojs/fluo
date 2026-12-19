@@ -1,5 +1,7 @@
+/// <reference lib="esnext.disposable" />
+
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, watch, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, watch, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import type { Constructor } from '@fluojs/core';
@@ -77,14 +79,22 @@ vi.mock('node:fs', async (importOriginal) => {
   };
 });
 
+let resources: AsyncDisposableStack;
+
 beforeEach(() => {
+  resources = new AsyncDisposableStack();
   vi.useFakeTimers();
   installNodeBuiltinMock();
 });
 
-afterEach(() => {
-  vi.useRealTimers();
-  vi.restoreAllMocks();
+afterEach(async () => {
+  try {
+    await resources.disposeAsync();
+    expect(watchCallbacks.size).toBe(0);
+  } finally {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  }
 });
 
 function emitWatchChange(): void {
@@ -94,12 +104,18 @@ function emitWatchChange(): void {
 }
 
 async function expectWatchReload(reloader: ConfigReloader, trigger: () => void, predicate: (snapshot: ConfigDictionary, reason: string) => boolean): Promise<void> {
-  const signal = new Promise<void>((resolve) => {
-    const subscription = reloader.subscribe((snapshot, reason) => { if (predicate(snapshot, reason)) { subscription.unsubscribe(); resolve(); } });
+  let notify: (() => void) | undefined;
+  const signal = new Promise<void>((resolve) => { notify = resolve; });
+  const subscription = reloader.subscribe((snapshot, reason) => {
+    if (predicate(snapshot, reason)) notify?.();
   });
-  trigger();
-  await vi.runOnlyPendingTimersAsync();
-  await signal;
+  try {
+    trigger();
+    await vi.runOnlyPendingTimersAsync();
+    await signal;
+  } finally {
+    subscription.unsubscribe();
+  }
 }
 
 
@@ -132,7 +148,9 @@ describe('ConfigModule registration', () => {
 
     const consumerService = await import('./service.js');
     const { Container: ConsumerContainer } = await import('@fluojs/di');
-    const container = new ConsumerContainer().register(...moduleProviders(moduleRef));
+    const container = new ConsumerContainer();
+    resources.defer(() => container.dispose());
+    container.register(...moduleProviders(moduleRef));
 
     const owner = await container.resolve(ownerService.ConfigService);
     const injected = await container.resolve(consumerService.ConfigService);
@@ -177,6 +195,7 @@ describe('ConfigModule registration', () => {
       runtimeOverrides,
     });
     const container = new Container();
+    resources.defer(() => container.dispose());
 
     runtimeOverrides.PORT = '4200';
     container.register(...moduleProviders(moduleRef));
@@ -188,6 +207,7 @@ describe('ConfigModule registration', () => {
 
   it('owns the injectable manual reload contract without ConfigReloadModule', async () => {
     const cwd = mkdtempSync(join(tmpdir(), 'fluo-config-module-reload-owner-'));
+    resources.defer(() => rmSync(cwd, { recursive: true, force: true }));
     const envPath = join(cwd, '.env.dev');
 
     writeFileSync(envPath, 'PORT=4000\n');
@@ -197,32 +217,33 @@ describe('ConfigModule registration', () => {
       processEnv: {},
     });
     const container = new Container();
+    resources.defer(() => container.dispose());
 
     container.register(...moduleProviders(moduleRef));
 
     const service = await container.resolve(ConfigService);
     const reloader = await container.resolve<ConfigReloader>(CONFIG_RELOADER);
+    resources.defer(() => reloader.close());
     const updates: string[] = [];
     const subscription = reloader.subscribe((snapshot: ConfigDictionary, reason: ConfigReloadReason) => {
       if (reason === 'manual' && typeof snapshot['PORT'] === 'string') {
         updates.push(snapshot['PORT']);
       }
     });
+    resources.defer(() => subscription.unsubscribe());
 
     writeFileSync(envPath, 'PORT=4100\n');
 
     expect(reloader.reload()['PORT']).toBe('4100');
     expect(service.get('PORT')).toBe('4100');
     expect(updates).toEqual(['4100']);
-
-    subscription.unsubscribe();
-    reloader.close();
   });
 });
 
 describe('ConfigModule watch mode', () => {
   it('activates watch reloads from ConfigModule.forRoot without replacing ConfigService identity', async () => {
     const cwd = mkdtempSync(join(tmpdir(), 'fluo-config-module-watch-'));
+    resources.defer(() => rmSync(cwd, { recursive: true, force: true }));
     const envPath = join(cwd, '.env.dev');
 
     writeFileSync(envPath, 'PORT=4000\n');
@@ -237,19 +258,21 @@ describe('ConfigModule watch mode', () => {
       (provider): provider is WatchManagerConstructor => typeof provider === 'function' && provider.name === 'ConfigReloadManager',
     );
     const container = new Container();
+    resources.defer(() => container.dispose());
 
     container.register(...moduleProviders(moduleRef));
 
     const service = await container.resolve(ConfigService);
     const manager = watchManagerProvider ? await container.resolve(watchManagerProvider) : undefined;
 
-    expect(service.get('PORT')).toBe('4000');
     expect(manager).toBeDefined();
     if (manager === undefined) {
       throw new Error('Expected ConfigReloadManager to be registered.');
     }
 
     try {
+      expect(service.get('PORT')).toBe('4000');
+      expect(await container.resolve(CONFIG_RELOADER)).toBe(manager);
       manager.onApplicationBootstrap();
       manager.onApplicationBootstrap();
 
