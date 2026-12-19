@@ -30,6 +30,7 @@ describe('@fluojs/microservices root barrel public surface', () => {
       readFileSync(resolve(import.meta.dirname, '../package.json'), 'utf8'),
     ) as {
       peerDependencies?: Record<string, string>;
+      peerDependenciesMeta?: Record<string, { optional?: boolean }>;
     };
 
     expect(packageJson.peerDependencies).toMatchObject({
@@ -41,6 +42,12 @@ describe('@fluojs/microservices root barrel public surface', () => {
     expect(packageJson.peerDependencies).not.toHaveProperty('nats');
     expect(packageJson.peerDependencies).not.toHaveProperty('kafkajs');
     expect(packageJson.peerDependencies).not.toHaveProperty('amqplib');
+    expect(packageJson.peerDependenciesMeta).toEqual({
+      '@grpc/grpc-js': { optional: true },
+      '@grpc/proto-loader': { optional: true },
+      ioredis: { optional: true },
+      mqtt: { optional: true },
+    });
   });
 
   it('keeps package README example references limited to existing sources and generated starters', () => {

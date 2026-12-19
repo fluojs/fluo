@@ -36,11 +36,29 @@ function createDeferred<T>(): Deferred<T> {
   };
 }
 
+async function awaitSignal(signal: Promise<void>, description: string): Promise<void> {
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([signal, new Promise<never>((_resolve, reject) => {
+      timeout = setTimeout(() => reject(new Error(`Timed out waiting for ${description}.`)), 1_000);
+    })]);
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 describe('CacheService shutdown ordering', () => {
   it('shares teardown completion across concurrent and repeated close callers', async () => {
     // Given
+    const closeEntered = createDeferred<void>();
     const closeDeferred = createDeferred<void>();
-    const close = vi.fn(() => closeDeferred.promise);
+    const events: string[] = [];
+    const close = vi.fn(async () => {
+      events.push('close:start');
+      closeEntered.resolve();
+      await closeDeferred.promise;
+      events.push('close:end');
+    });
     const store: CacheStore = {
       close,
       async del() {},
@@ -55,20 +73,29 @@ describe('CacheService shutdown ordering', () => {
     // When
     const firstClose = cache.close();
     const concurrentLifecycleClose = cache.onModuleDestroy();
-
-    await vi.waitFor(() => {
+    const settlement = Promise.allSettled([firstClose, concurrentLifecycleClose]);
+    const completion = Promise.all([
+      firstClose.then(() => events.push('first:complete'), () => events.push('first:rejected')),
+      concurrentLifecycleClose.then(() => events.push('concurrent:complete'), () => events.push('concurrent:rejected')),
+    ]);
+    try {
+      await awaitSignal(closeEntered.promise, 'store close to enter');
       expect(close).toHaveBeenCalledTimes(1);
-    });
-    const sharedConcurrentCompletion = concurrentLifecycleClose === firstClose;
-    closeDeferred.resolve();
-    await Promise.all([firstClose, concurrentLifecycleClose]);
+      expect(concurrentLifecycleClose).toBe(firstClose);
+    } finally {
+      closeDeferred.resolve();
+      await settlement;
+      await completion;
+    }
+    await expect(firstClose).resolves.toBeUndefined();
+    await expect(concurrentLifecycleClose).resolves.toBeUndefined();
     const repeatedClose = cache.close();
 
     // Then
-    expect(sharedConcurrentCompletion).toBe(true);
     expect(repeatedClose).toBe(firstClose);
     await expect(repeatedClose).resolves.toBeUndefined();
     expect(close).toHaveBeenCalledTimes(1);
+    expect(events).toEqual(['close:start', 'close:end', 'first:complete', 'concurrent:complete']);
   });
 
   it('shares teardown failure across concurrent and repeated close callers', async () => {
@@ -100,6 +127,8 @@ describe('CacheService shutdown ordering', () => {
       { status: 'rejected', reason: failure },
       { status: 'rejected', reason: failure },
     ]);
+    await expect(firstClose).rejects.toBe(failure);
+    await expect(concurrentLifecycleClose).rejects.toBe(failure);
     expect(repeatedClose).toBe(firstClose);
     await expect(repeatedClose).rejects.toBe(failure);
     expect(close).toHaveBeenCalledTimes(1);
@@ -108,6 +137,7 @@ describe('CacheService shutdown ordering', () => {
   it('waits for an in-flight store get before closing the store exactly once', async () => {
     // Given
     const events: string[] = [];
+    const getEntered = createDeferred<void>();
     const getDeferred = createDeferred<undefined>();
     const close = vi.fn(async () => {
       events.push('close');
@@ -117,6 +147,7 @@ describe('CacheService shutdown ordering', () => {
       async del() {},
       async get() {
         events.push('get:start');
+        getEntered.resolve();
         await getDeferred.promise;
         events.push('get:end');
         return undefined;
@@ -126,19 +157,21 @@ describe('CacheService shutdown ordering', () => {
     };
     const cache = new CacheService(store, cacheOptions);
     const pendingGet = cache.get('key');
+    const getSettlement = Promise.allSettled([pendingGet]);
+    let pendingClose: Promise<void> | undefined;
+    let closeSettlement: Promise<PromiseSettledResult<void>[]> | undefined;
 
-    await vi.waitFor(() => {
+    try {
+      await awaitSignal(getEntered.promise, 'store get to enter');
       expect(events).toEqual(['get:start']);
-    });
-
-    // When
-    const pendingClose = cache.close();
-    await Promise.resolve();
-
-    // Then
-    expect(close).not.toHaveBeenCalled();
-
-    getDeferred.resolve(undefined);
+      pendingClose = cache.close();
+      closeSettlement = Promise.allSettled([pendingClose]);
+      expect(close).not.toHaveBeenCalled();
+    } finally {
+      getDeferred.resolve(undefined);
+      await getSettlement;
+      await closeSettlement;
+    }
     await expect(pendingGet).resolves.toBeUndefined();
     await pendingClose;
     await cache.close();
@@ -150,6 +183,7 @@ describe('CacheService shutdown ordering', () => {
   it('waits for an in-flight store set before disposing the store exactly once', async () => {
     // Given
     const events: string[] = [];
+    const setEntered = createDeferred<void>();
     const setDeferred = createDeferred<void>();
     const dispose = vi.fn(async () => {
       events.push('dispose');
@@ -163,25 +197,28 @@ describe('CacheService shutdown ordering', () => {
       async reset() {},
       async set() {
         events.push('set:start');
+        setEntered.resolve();
         await setDeferred.promise;
         events.push('set:end');
       },
     };
     const cache = new CacheService(store, cacheOptions);
     const pendingSet = cache.set('key', 'value');
+    const setSettlement = Promise.allSettled([pendingSet]);
+    let pendingClose: Promise<void> | undefined;
+    let closeSettlement: Promise<PromiseSettledResult<void>[]> | undefined;
 
-    await vi.waitFor(() => {
+    try {
+      await awaitSignal(setEntered.promise, 'store set to enter');
       expect(events).toEqual(['set:start']);
-    });
-
-    // When
-    const pendingClose = cache.close();
-    await Promise.resolve();
-
-    // Then
-    expect(dispose).not.toHaveBeenCalled();
-
-    setDeferred.resolve();
+      pendingClose = cache.close();
+      closeSettlement = Promise.allSettled([pendingClose]);
+      expect(dispose).not.toHaveBeenCalled();
+    } finally {
+      setDeferred.resolve();
+      await setSettlement;
+      await closeSettlement;
+    }
     await pendingSet;
     await pendingClose;
     await cache.close();

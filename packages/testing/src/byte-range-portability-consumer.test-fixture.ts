@@ -17,3 +17,15 @@ const source: ByteRangeResponseSource = bytes;
 void createByteRangeResponse(source, options);
 void HttpAdapterPortabilityHarness.create;
 void WebRuntimeHttpAdapterPortabilityHarness.create;
+
+function assertSingleByteRanges(
+  httpHarness: HttpAdapterPortabilityHarness<object, object>,
+  webHarness: WebRuntimeHttpAdapterPortabilityHarness<object>,
+): [Promise<void>, Promise<void>] {
+  return [
+    httpHarness.assertSupportsSingleByteRanges(),
+    webHarness.assertSupportsSingleByteRanges(),
+  ];
+}
+
+void assertSingleByteRanges;

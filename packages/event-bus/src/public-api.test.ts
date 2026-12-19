@@ -10,7 +10,7 @@ import type {
   EventPublishSettlement,
   EventType,
 } from './index.js';
-import { EventBusService } from './index.js';
+import type { EventBusService } from './index.js';
 import * as eventBusPublicApi from './index.js';
 
 describe('@fluojs/event-bus public API surface', () => {

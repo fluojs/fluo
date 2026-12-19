@@ -137,6 +137,14 @@ async function closeWebSocket(socket: WebSocket): Promise<void> {
   await closed;
 }
 
+async function closeWebSocketFixture(app: { close(): Promise<void> }, socket: WebSocket | undefined): Promise<void> {
+  try {
+    if (socket) await closeWebSocket(socket);
+  } finally {
+    await app.close();
+  }
+}
+
 function createUpgradeRequest(path: string): string {
   return 'GET ' + path + ' HTTP/1.1\r\n'
     + 'Host: 127.0.0.1\r\n'
@@ -1033,23 +1041,26 @@ describe('@fluojs/websockets', () => {
       cors: false,
       port: 0,
     });
-    const state = await app.container.resolve(GatewayState);
+    let socket: WebSocket | undefined;
+    try {
+      const state = await app.container.resolve(GatewayState);
+      await app.listen();
+      const port = await getApplicationPort(app);
 
-    await app.listen();
-    const port = await getApplicationPort(app);
+      // Connect, send a message, then close — all before onConnect resolves.
+      socket = new WebSocket(`ws://127.0.0.1:${String(port)}/async-connect`);
+      await onceOpen(socket);
+      socket.send(JSON.stringify({ event: 'ping', data: 'early' }));
+      await closeWebSocket(socket);
 
-    // Connect, send a message, then close — all before onConnect resolves.
-    const socket = new WebSocket(`ws://127.0.0.1:${String(port)}/async-connect`);
-    await onceOpen(socket);
-    socket.send(JSON.stringify({ event: 'ping', data: 'early' }));
-    await closeWebSocket(socket);
-
-    connected.resolve();
-    await disconnected.promise;
-    expect(state.messages).toEqual(['early']);
-    expect(state.disconnects).toBe(1);
-
-    await app.close();
+      connected.resolve();
+      await disconnected.promise;
+      expect(state.messages).toEqual(['early']);
+      expect(state.disconnects).toBe(1);
+    } finally {
+      connected.resolve();
+      await closeWebSocketFixture(app, socket);
+    }
   });
 
   it.each([
@@ -1169,18 +1180,83 @@ describe('@fluojs/websockets', () => {
       port: 0,
     });
 
-    await app.listen();
-    const port = await getApplicationPort(app);
+    let firstSocket: WebSocket | undefined;
+    try {
+      await app.listen();
+      const port = await getApplicationPort(app);
 
-    const firstSocket = new WebSocket(`ws://127.0.0.1:${String(port)}/limited`);
-    await onceOpen(firstSocket);
+      firstSocket = new WebSocket(`ws://127.0.0.1:${String(port)}/limited`);
+      await onceOpen(firstSocket);
 
-    const response = await readUpgradeResponse(port, createUpgradeRequest('/limited'));
+      const response = await readUpgradeResponse(port, createUpgradeRequest('/limited'));
+      expect(response).toContain('HTTP/1.1 429 Too Many Requests');
+    } finally {
+      await closeWebSocketFixture(app, firstSocket);
+    }
+  });
 
-    expect(response).toContain('HTTP/1.1 429 Too Many Requests');
+  it.each([
+    { failure: 'a test assertion', expected: 'controlled assertion after handshake' },
+    { failure: 'socket cleanup', expected: 'controlled socket cleanup failure' },
+  ])('releases an acquired websocket and listener when $failure fails', async ({ failure, expected }) => {
+    @WebSocketGateway({ path: '/cleanup' })
+    class CleanupGateway {
+      @OnMessage('ping')
+      onPing() {}
+    }
 
-    await closeWebSocket(firstSocket);
-    await app.close();
+    class AppModule {}
+    defineModule(AppModule, {
+      imports: [WebSocketModule.forRoot()],
+      providers: [CleanupGateway],
+    });
+
+    const app = await createNodeTestApplication(AppModule, { cors: false, port: 0 });
+    let socket: WebSocket | undefined;
+    let port: number | undefined;
+    let closed: Promise<void> | undefined;
+    const appClose = vi.spyOn(app, 'close');
+    try {
+      await expect(async () => {
+        try {
+          await app.listen();
+          port = await getApplicationPort(app);
+          socket = new WebSocket(`ws://127.0.0.1:${String(port)}/cleanup`);
+          await onceOpen(socket);
+          closed = onceClosed(socket);
+          if (failure === 'socket cleanup') {
+            const close = socket.close.bind(socket);
+            vi.spyOn(socket, 'close').mockImplementationOnce(() => {
+              close();
+              throw new Error(expected);
+            });
+            return;
+          }
+          expect(socket.readyState, 'controlled assertion after handshake').toBe(WebSocket.CLOSED);
+        } finally {
+          await closeWebSocketFixture(app, socket);
+        }
+      }).rejects.toThrow(expected);
+
+      expect(appClose).toHaveBeenCalledTimes(1);
+      await closed;
+      expect(socket?.readyState).toBe(WebSocket.CLOSED);
+      expect(port).toBeDefined();
+      const rebound = await createNodeTestApplication(AppModule, { cors: false, port });
+      try {
+        await rebound.listen();
+        expect(await getApplicationPort(rebound)).toBe(port);
+      } finally {
+        await rebound.close();
+      }
+    } finally {
+      // Also release the resources if the fixture cleanup itself regresses.
+      try {
+        if (socket) await closeWebSocket(socket);
+      } finally {
+        await app.close();
+      }
+    }
   });
 
   it('reserves upgrade slots while an async Node guard is still pending', async () => {
@@ -1461,22 +1537,21 @@ describe('@fluojs/websockets', () => {
       cors: false,
       port: 0,
     });
-    const state = await app.container.resolve(GatewayState);
+    let socket: WebSocket | undefined;
+    try {
+      const state = await app.container.resolve(GatewayState);
+      await app.listen();
+      const port = await getApplicationPort(app);
 
-    await app.listen();
-    const port = await getApplicationPort(app);
+      socket = new WebSocket(`ws://127.0.0.1:${String(port)}/text-ok`);
+      await onceOpen(socket);
+      socket.send('hello');
 
-    const socket = new WebSocket(`ws://127.0.0.1:${String(port)}/text-ok`);
-    await onceOpen(socket);
-
-    socket.send('hello');
-
-    await handled.promise;
-        expect(state.messages).toEqual(['hello']);
-
-    socket.close();
-    await onceCloseDetails(socket);
-    await app.close();
+      await handled.promise;
+      expect(state.messages).toEqual(['hello']);
+    } finally {
+      await closeWebSocketFixture(app, socket);
+    }
   });
 
   it('caps pre-ready buffered websocket messages with drop-oldest policy', async () => {
@@ -1521,23 +1596,26 @@ describe('@fluojs/websockets', () => {
       cors: false,
       port: 0,
     });
-    const state = await app.container.resolve(GatewayState);
+    let socket: WebSocket | undefined;
+    try {
+      const state = await app.container.resolve(GatewayState);
+      await app.listen();
+      const port = await getApplicationPort(app);
 
-    await app.listen();
-    const port = await getApplicationPort(app);
+      socket = new WebSocket(`ws://127.0.0.1:${String(port)}/buffer-cap`);
+      await onceOpen(socket);
+      socket.send(JSON.stringify({ event: 'ping', data: 'a' }));
+      socket.send(JSON.stringify({ event: 'ping', data: 'b' }));
+      socket.send(JSON.stringify({ event: 'ping', data: 'c' }));
+      await closeWebSocket(socket);
 
-    const socket = new WebSocket(`ws://127.0.0.1:${String(port)}/buffer-cap`);
-    await onceOpen(socket);
-    socket.send(JSON.stringify({ event: 'ping', data: 'a' }));
-    socket.send(JSON.stringify({ event: 'ping', data: 'b' }));
-    socket.send(JSON.stringify({ event: 'ping', data: 'c' }));
-    await closeWebSocket(socket);
-
-    connected.resolve();
-    await messagesHandled.promise;
-    expect(state.messages).toEqual(['b', 'c']);
-
-    await app.close();
+      connected.resolve();
+      await messagesHandled.promise;
+      expect(state.messages).toEqual(['b', 'c']);
+    } finally {
+      connected.resolve();
+      await closeWebSocketFixture(app, socket);
+    }
   });
 
   it('delivers messages and disconnects that arrive after async onConnect completes', async () => {
@@ -1585,26 +1663,29 @@ describe('@fluojs/websockets', () => {
       cors: false,
       port: 0,
     });
-    const state = await app.container.resolve(GatewayState);
+    let socket: WebSocket | undefined;
+    try {
+      const state = await app.container.resolve(GatewayState);
+      await app.listen();
+      const port = await getApplicationPort(app);
 
-    await app.listen();
-    const port = await getApplicationPort(app);
+      socket = new WebSocket(`ws://127.0.0.1:${String(port)}/async-connect-then-message`);
+      await onceOpen(socket);
 
-    const socket = new WebSocket(`ws://127.0.0.1:${String(port)}/async-connect-then-message`);
-    await onceOpen(socket);
+      // Resolve onConnect first, then send message and disconnect.
+      connected.resolve();
+      await connectedHandled.promise;
 
-    // Resolve onConnect first, then send message and disconnect.
-    connected.resolve();
-    await connectedHandled.promise;
-
-    socket.send(JSON.stringify({ event: 'ping', data: 'hello' }));
-    await messageHandled.promise;
-    expect(state.messages).toEqual(['hello']);
-    await closeWebSocket(socket);
-    await disconnected.promise;
-    expect(state.disconnects).toBe(1);
-
-    await app.close();
+      socket.send(JSON.stringify({ event: 'ping', data: 'hello' }));
+      await messageHandled.promise;
+      expect(state.messages).toEqual(['hello']);
+      await closeWebSocket(socket);
+      await disconnected.promise;
+      expect(state.disconnects).toBe(1);
+    } finally {
+      connected.resolve();
+      await closeWebSocketFixture(app, socket);
+    }
   });
 
   it('runs same-socket gateway handlers in deterministic registration order', async () => {
@@ -2242,18 +2323,19 @@ describe('@fluojs/websockets', () => {
       port: 0,
     });
 
-    await app.listen();
-    const port = await getApplicationPort(app);
+    let followup: WebSocket | undefined;
+    try {
+      await app.listen();
+      const port = await getApplicationPort(app);
 
-    const malformedResponse = await readUpgradeResponse(port, createUpgradeRequest('http://%zz'));
+      const malformedResponse = await readUpgradeResponse(port, createUpgradeRequest('http://%zz'));
+      expect(malformedResponse).toContain('HTTP/1.1 400 Bad Request');
 
-    expect(malformedResponse).toContain('HTTP/1.1 400 Bad Request');
-
-    const followup = new WebSocket(`ws://127.0.0.1:${String(port)}/chat`);
-    await onceOpen(followup);
-    await closeWebSocket(followup);
-
-    await app.close();
+      followup = new WebSocket(`ws://127.0.0.1:${String(port)}/chat`);
+      await onceOpen(followup);
+    } finally {
+      await closeWebSocketFixture(app, followup);
+    }
   });
 
   it('closes active websocket clients during application shutdown', async () => {

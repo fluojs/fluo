@@ -48,6 +48,29 @@ function createSignal() {
   };
 }
 
+function createDisposalGate() {
+  const entered = createSignal();
+  const release = createSignal();
+  return {
+    async dispose() {
+      entered.resolve();
+      await release.wait();
+    },
+    async verifyPending(dispatch: Promise<unknown>) {
+      let settled = false;
+      const observed = dispatch.then(() => { settled = true; }, () => { settled = true; });
+      try {
+        await entered.wait();
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        expect(settled).toBe(false);
+      } finally {
+        release.resolve();
+        await observed;
+      }
+    },
+  };
+}
+
 async function* streamFrom(values: readonly unknown[]): AsyncIterable<unknown> {
   for (const value of values) {
     yield value;
@@ -1103,12 +1126,14 @@ describe('@fluojs/microservices', () => {
 
   it('disposes request-scoped providers after each message completes', async () => {
     const destroyed: number[] = [];
+    const gate = createDisposalGate();
 
     @Scope('request')
     class RequestState {
       constructor(public readonly id = destroyed.length + 1) {}
 
-      onDestroy(): void {
+      async onDestroy(): Promise<void> {
+        await gate.dispose();
         destroyed.push(this.id);
       }
     }
@@ -1133,21 +1158,27 @@ describe('@fluojs/microservices', () => {
     });
 
     const microservice = await FluoFactory.createMicroservice(AppModule);
-    await microservice.listen();
-
-    await expect(microservice.send('scope.dispose', {})).resolves.toBe(1);
-    await expect(microservice.send('scope.dispose', {})).resolves.toBe(2);
-    expect(destroyed).toEqual([1, 2]);
-
-    await microservice.close();
+    try {
+      await microservice.listen();
+      const first = microservice.send('scope.dispose', {});
+      await gate.verifyPending(first);
+      await expect(first).resolves.toBe(1);
+      expect(destroyed).toEqual([1]);
+      await expect(microservice.send('scope.dispose', {})).resolves.toBe(2);
+      expect(destroyed).toEqual([1, 2]);
+    } finally {
+      await microservice.close();
+    }
   });
 
   it('disposes request-scoped providers after handler errors', async () => {
     const onDestroy = vi.fn();
+    const gate = createDisposalGate();
 
     @Scope('request')
     class RequestState {
-      onDestroy(): void {
+      async onDestroy(): Promise<void> {
+        await gate.dispose();
         onDestroy();
       }
     }
@@ -1173,12 +1204,15 @@ describe('@fluojs/microservices', () => {
     });
 
     const microservice = await FluoFactory.createMicroservice(AppModule);
-    await microservice.listen();
-
-    await expect(microservice.send('scope.error', {})).rejects.toThrow('request handler failed');
-    expect(onDestroy).toHaveBeenCalledTimes(1);
-
-    await microservice.close();
+    try {
+      await microservice.listen();
+      const failed = microservice.send('scope.error', {});
+      await gate.verifyPending(failed);
+      await expect(failed).rejects.toThrow('request handler failed');
+      expect(onDestroy).toHaveBeenCalledTimes(1);
+    } finally {
+      await microservice.close();
+    }
   });
 
   it('rejects send() when a matched singleton handler method is not callable', async () => {

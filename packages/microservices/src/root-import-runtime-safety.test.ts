@@ -1,4 +1,8 @@
+import { execFileSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
+import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 
 import { describe, expect, it, vi } from 'vitest';
 
@@ -7,6 +11,37 @@ const netMockState = vi.hoisted(() => ({
 }));
 
 describe('@fluojs/microservices root import runtime safety', () => {
+  it('imports a physical emitted package without optional broker peers', () => {
+    const sandbox = mkdtempSync(join(tmpdir(), 'fluo-microservices-root-consumer-'));
+    const packageRoot = resolve(import.meta.dirname, '..');
+    try {
+      const scope = join(realpathSync(sandbox), 'node_modules', '@fluojs');
+      const installed = join(scope, 'microservices');
+      mkdirSync(installed, { recursive: true });
+      cpSync(join(packageRoot, 'package.json'), join(installed, 'package.json'));
+      cpSync(join(packageRoot, 'dist'), join(installed, 'dist'), { recursive: true });
+      for (const dependency of ['core', 'di', 'diagnostics', 'runtime']) {
+        symlinkSync(resolve(packageRoot, '..', dependency), join(scope, dependency), 'dir');
+      }
+      execFileSync(process.execPath, ['--input-type=module', '--eval', `
+        import assert from 'node:assert/strict';
+        import { createRequire } from 'node:module';
+        import { pathToFileURL } from 'node:url';
+        const specifier = '@fluojs/microservices';
+        assert.equal(import.meta.resolve(specifier), pathToFileURL(${JSON.stringify(join(installed, 'dist/index.js'))}).href);
+        const requirePackage = createRequire(import.meta.resolve(specifier));
+        for (const peer of ['@grpc/grpc-js', '@grpc/proto-loader', 'ioredis', 'mqtt', 'nats', 'kafkajs', 'amqplib']) {
+          assert.throws(() => requirePackage.resolve(peer), { code: 'MODULE_NOT_FOUND' });
+        }
+        const api = await import(specifier);
+        assert.equal(typeof api.MicroservicesModule, 'function');
+        assert.equal('TcpMicroserviceTransport' in api, false);
+      `], { cwd: sandbox, encoding: 'utf8', env: { ...process.env, NODE_PATH: '', NODE_OPTIONS: '' } });
+    } finally {
+      rmSync(sandbox, { recursive: true, force: true });
+    }
+  });
+
   it('does not load node:net until TCP listen or outbound construction paths run', async () => {
     vi.resetModules();
     netMockState.loads = 0;

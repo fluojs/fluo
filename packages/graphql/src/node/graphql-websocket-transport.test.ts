@@ -3,7 +3,7 @@ import { createServer, type Server } from 'node:http';
 import type { HttpApplicationAdapter } from '@fluojs/http';
 import { execute, subscribe } from 'graphql';
 import { describe, expect, it } from 'vitest';
-import { WebSocket } from 'ws';
+import { closeSocket, createNetworkResources } from '../network.test-fixture.js';
 
 import { createNodeGraphqlWebSocketTransport } from './graphql-websocket-transport.js';
 
@@ -11,6 +11,7 @@ function listen(server: Server): Promise<number> {
   return new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(0, () => {
+      server.off('error', reject);
       const address = server.address();
 
       if (!address || typeof address === 'string') {
@@ -23,24 +24,15 @@ function listen(server: Server): Promise<number> {
   });
 }
 
-function openWebSocket(port: number): Promise<WebSocket> {
-  return new Promise((resolve, reject) => {
-    const socket = new WebSocket(`ws://127.0.0.1:${String(port)}/graphql`, 'graphql-transport-ws');
-
-    socket.once('open', () => resolve(socket));
-    socket.once('error', reject);
-  });
-}
-
-function onceClosed(socket: WebSocket): Promise<void> {
-  return new Promise((resolve) => {
-    socket.once('close', () => resolve());
-  });
-}
+const { defer, openSocket } = createNetworkResources();
 
 describe('Node GraphQL websocket transport cleanup', () => {
   it('aggregates current disconnect failures once and allows a successful dispose retry', async () => {
     const server = createServer();
+    defer(async () => {
+      if (!server.listening) return;
+      await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    });
     const adapter: HttpApplicationAdapter = {
       async close() {},
       getServer: () => server,
@@ -49,7 +41,9 @@ describe('Node GraphQL websocket transport cleanup', () => {
     const disconnectErrors = [new Error('disconnect cleanup one'), new Error('disconnect cleanup two')];
     let observedDisconnects = 0;
     let resolveObservedDisconnects: (() => void) | undefined;
-    const disconnectsObserved = new Promise<void>((resolve) => {
+    let rejectDisconnects: ((error: Error) => void) | undefined;
+    const disconnectsObserved = new Promise<void>((resolve, reject) => {
+      rejectDisconnects = reject;
       resolveObservedDisconnects = resolve;
     });
     const transport = await createNodeGraphqlWebSocketTransport({
@@ -57,7 +51,7 @@ describe('Node GraphQL websocket transport cleanup', () => {
       execute,
       onComplete() {},
       onDisconnect: async () => {
-        const error = disconnectErrors.shift();
+        const error = disconnectErrors[observedDisconnects];
 
         if (!error) {
           return;
@@ -76,24 +70,23 @@ describe('Node GraphQL websocket transport cleanup', () => {
       },
       subscribe,
     });
-    const port = await listen(server);
-    const firstSocket = await openWebSocket(port);
-    const secondSocket = await openWebSocket(port);
-    const firstClosed = onceClosed(firstSocket);
-    const secondClosed = onceClosed(secondSocket);
-
-    firstSocket.close();
-    secondSocket.close();
-
-    await Promise.all([disconnectsObserved, firstClosed, secondClosed]);
-    await expect(transport.dispose()).rejects.toSatisfy((error: unknown) => {
-      if (!(error instanceof AggregateError)) {
-        return false;
-      }
-
-      return error.errors.some((item) => item instanceof Error && item.message === 'disconnect cleanup one') &&
-        error.errors.some((item) => item instanceof Error && item.message === 'disconnect cleanup two');
+    let disposed = false;
+    defer(async () => {
+      if (!disposed) await transport.dispose();
     });
+    const port = await listen(server);
+    const firstSocket = await openSocket(port);
+    const secondSocket = await openSocket(port);
+    const timeout = setTimeout(() => rejectDisconnects?.(new Error('Expected two disconnects.')), 2_000);
+    try {
+      await Promise.all([disconnectsObserved, closeSocket(firstSocket), closeSocket(secondSocket)]);
+    } finally {
+      clearTimeout(timeout);
+    }
+    await expect(transport.dispose()).rejects.toSatisfy((error: unknown) =>
+      error instanceof AggregateError && error.errors.length === 2 &&
+      disconnectErrors.every(failure => error.errors.includes(failure)));
     await expect(transport.dispose()).resolves.toBeUndefined();
+    disposed = true;
   });
 });

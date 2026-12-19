@@ -38,6 +38,28 @@ describe('MemoryHealthIndicator', () => {
     });
   });
 
+  it('throws HealthCheckError when only the heap byte threshold is exceeded', async () => {
+    const usage = createMemoryUsage({ heapTotal: 100, heapUsed: 60, rss: 80 });
+    const indicator = MemoryHealthIndicator.create({
+      heapUsedThresholdBytes: 50,
+      heapUsedThresholdRatio: 0.9,
+      memoryUsage: () => usage,
+      rssThresholdBytes: 100,
+    });
+
+    await expect(indicator.check('memory')).rejects.toMatchObject({
+      causes: {
+        memory: {
+          ...usage,
+          message: 'Heap usage exceeded the configured byte threshold.',
+          status: 'down',
+        },
+      },
+      message: 'Memory health check failed.',
+      name: 'HealthCheckError',
+    } satisfies Partial<HealthCheckError>);
+  });
+
   it('throws HealthCheckError when byte or ratio thresholds are exceeded', async () => {
     const memoryUsage = () => createMemoryUsage({
       heapTotal: 100,

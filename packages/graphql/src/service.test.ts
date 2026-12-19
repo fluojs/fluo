@@ -3,12 +3,15 @@ import { GraphQLObjectType, GraphQLSchema, GraphQLString } from 'graphql';
 
 import type { HttpApplicationAdapter } from '@fluojs/http';
 import type { ApplicationLogger, CompiledModule } from '@fluojs/runtime';
-import type { Container } from '@fluojs/di';
+import { Container } from '@fluojs/di';
 
 import { GraphqlLifecycleService } from './service.js';
 import type { GraphqlModuleOptions } from './types.js';
 
-function createService(options: GraphqlModuleOptions): GraphqlLifecycleService {
+function createService(
+  options: GraphqlModuleOptions,
+  LifecycleService = GraphqlLifecycleService,
+): GraphqlLifecycleService {
   const logger: ApplicationLogger = {
     debug() {},
     error() {},
@@ -20,8 +23,8 @@ function createService(options: GraphqlModuleOptions): GraphqlLifecycleService {
     async listen() {},
   };
 
-  return new GraphqlLifecycleService(
-    {} as unknown as Container,
+  return new LifecycleService(
+    new Container(),
     [] as CompiledModule[],
     logger,
     adapter,
@@ -84,21 +87,103 @@ function resolveWebSocketLimits(service: GraphqlLifecycleService): {
 describe('GraphqlLifecycleService graphiql defaults', () => {
   afterEach(() => {
     vi.doUnmock('node:module');
+    vi.doUnmock('./node/graphql-websocket-transport.js');
+    vi.resetModules();
   });
 
-  it('bootstraps portable HTTP and SSE paths without Node createRequire', async () => {
+  it('bootstraps portable HTTP and SSE without registering the Node WebSocket transport', async () => {
+    const actual = await vi.importActual<typeof import('node:module')>('node:module');
+    const createRequire = vi.fn(actual.createRequire);
+    const transportImport = vi.fn(() => {
+      throw new Error('portable GraphQL HTTP/SSE bootstrap must not import the WebSocket transport.');
+    });
+    vi.resetModules();
     vi.doMock('node:module', () => ({
-      createRequire() {
-        throw new Error('portable GraphQL HTTP/SSE bootstrap must not call createRequire.');
-      },
+      ...actual,
+      createRequire,
     }));
+    vi.doMock('./node/graphql-websocket-transport.js', transportImport);
+    const { GraphqlLifecycleService: FreshService } = await import('./service.js');
 
     const service = createService({
       schema: createPortableSchema(),
-    });
+    }, FreshService);
+    try {
+      // The lifecycle module itself owns createRequire; the transport must remain unimported.
+      expect(createRequire).toHaveBeenCalledTimes(1);
+      await expect(service.onApplicationBootstrap()).resolves.toBeUndefined();
+      expect(transportImport).not.toHaveBeenCalled();
+    } finally {
+      await service.onApplicationShutdown();
+    }
+  });
 
-    await expect(service.onApplicationBootstrap()).resolves.toBeUndefined();
-    await service.onApplicationShutdown();
+  it.each([
+    { limits: undefined, expected: { maxConnections: 100, maxOperationsPerConnection: 25, maxPayloadBytes: 65_536 } },
+    { limits: { maxConnections: 5, maxOperationsPerConnection: 2, maxPayloadBytes: 4096 }, expected: { maxConnections: 5, maxOperationsPerConnection: 2, maxPayloadBytes: 4096 } },
+    { limits: false as const, expected: undefined },
+  ])('passes WebSocket limits $limits to transport registration', async ({ limits, expected }) => {
+    const dispose = vi.fn(async () => undefined);
+    const createTransport = vi.fn(async (_options: unknown) => ({ dispose }));
+    vi.doMock('./node/graphql-websocket-transport.js', () => ({
+      createNodeGraphqlWebSocketTransport: createTransport,
+    }));
+    const service = createService({
+      schema: createPortableSchema(),
+      subscriptions: { websocket: { enabled: true, limits } },
+    });
+    try {
+      await service.onApplicationBootstrap();
+      expect(createTransport).toHaveBeenCalledTimes(1);
+      expect(createTransport.mock.calls[0]?.[0]).toHaveProperty('limits', expected);
+    } finally {
+      await service.onApplicationShutdown();
+    }
+    expect(dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { name: 'omitted', options: {}, graphiql: false, introspection: false },
+    { name: 'development', options: {}, nodeEnv: 'development', graphiql: false, introspection: false },
+    { name: 'explicit false', options: { graphiql: false }, graphiql: false, introspection: false },
+    { name: 'explicit true', options: { graphiql: true }, graphiql: true, introspection: true },
+    { name: 'explicit introspection true', options: { introspection: true }, graphiql: false, introspection: true },
+    { name: 'explicit introspection false', options: { graphiql: true, introspection: false }, graphiql: true, introspection: false },
+  ])('applies $name GraphiQL and introspection options to the bootstrapped Yoga operations', async (scenario) => {
+    const previousNodeEnv = process.env.NODE_ENV;
+    const service = createService({ ...scenario.options, schema: createPortableSchema() });
+    try {
+      if ('nodeEnv' in scenario) {
+        process.env.NODE_ENV = scenario.nodeEnv;
+      }
+      await service.onApplicationBootstrap();
+      // Use the real Yoga instance created by bootstrap, not the private option resolver.
+      const yoga = Reflect.get(service, 'yoga') as { fetch(request: Request): Promise<Response> };
+      const page = await yoga.fetch(new Request('http://localhost/graphql', {
+        headers: { accept: 'text/html' },
+      }));
+      await page.text();
+      expect(page.headers.get('content-type')?.includes('text/html') ?? false).toBe(scenario.graphiql);
+      const response = await yoga.fetch(new Request('http://localhost/graphql', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ query: '{ __schema { queryType { name } } }' }),
+      }));
+      const result = await response.json();
+      if (scenario.introspection) {
+        expect(result).toEqual({ data: { __schema: { queryType: { name: 'Query' } } } });
+      } else {
+        expect(result).toHaveProperty('errors');
+        expect(result.errors[0].message).toContain('introspection');
+      }
+    } finally {
+      if (previousNodeEnv === undefined) {
+        delete process.env.NODE_ENV;
+      } else {
+        process.env.NODE_ENV = previousNodeEnv;
+      }
+      await service.onApplicationShutdown();
+    }
   });
 
   it('defaults to false when graphiql option is not set', () => {

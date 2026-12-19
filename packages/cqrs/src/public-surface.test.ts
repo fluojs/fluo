@@ -1,3 +1,6 @@
+import { execFileSync } from 'node:child_process';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import * as cqrs from './index.js';
@@ -32,5 +35,18 @@ describe('@fluojs/cqrs root barrel public surface', () => {
     expect(cqrs).not.toHaveProperty('QueryHandlerNotFoundError');
     expect(Object.keys(cqrs).sort()).toMatchSnapshot();
     expect(cqrs).not.toHaveProperty('CQRS_EVENT_BUS');
+  });
+
+  it('resolves the emitted root package and preserves the runtime export inventory', () => {
+    const packageRoot = resolve(import.meta.dirname, '..');
+    const output = execFileSync(process.execPath, ['--input-type=module', '--eval', `
+      const specifier = '@fluojs/cqrs';
+      const api = await import(specifier);
+      process.stdout.write(JSON.stringify({ url: import.meta.resolve(specifier), names: Object.keys(api).sort() }));
+    `], { cwd: packageRoot, encoding: 'utf8', env: { ...process.env, NODE_PATH: '', NODE_OPTIONS: '' } });
+    expect(JSON.parse(output)).toEqual({
+      url: pathToFileURL(resolve(packageRoot, 'dist/index.js')).href,
+      names: Object.keys(cqrs).sort(),
+    });
   });
 });

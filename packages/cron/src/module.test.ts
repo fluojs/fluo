@@ -129,9 +129,15 @@ class RenewalErrorOnRenewRedisClient {
 
 class OverlappingRenewalRedisClient {
   private readonly locks = new Map<string, string>();
-  private renewalCalls = 0;
+  readonly firstRenewalStarted = createDeferred<void>();
+  renewalCalls = 0;
+  releaseCalls = 0;
 
   constructor(private readonly firstRenewalResult: Deferred<number>) {}
+
+  hasLock(key: string): boolean {
+    return this.locks.has(key);
+  }
 
   async set(key: string, value: string, _mode: 'PX', _ttl: number, _existence: 'NX'): Promise<'OK' | null> {
     if (this.locks.has(key)) {
@@ -147,6 +153,7 @@ class OverlappingRenewalRedisClient {
       this.renewalCalls += 1;
 
       if (this.renewalCalls === 1) {
+        this.firstRenewalStarted.resolve();
         return await this.firstRenewalResult.promise;
       }
 
@@ -155,6 +162,10 @@ class OverlappingRenewalRedisClient {
 
     if (!script.includes('DEL')) {
       return 0;
+    }
+
+    if (!key.includes('__probe')) {
+      this.releaseCalls += 1;
     }
 
     if (this.locks.get(key) !== owner) {
@@ -1980,7 +1991,10 @@ describe('@fluojs/cron', () => {
     expect(statusService.createPlatformStatusSnapshot().details.ownedLocks).toBe(0);
   });
 
-  it('awaits in-flight lock renewal attempts before deciding task success', async () => {
+  it.each([
+    [0, ['run', 'error:Distributed cron lock ownership lost for lock-overlap-task.', 'after']],
+    [1, ['run', 'success', 'after']],
+  ] as const)('awaits in-flight lock renewal result %s before deciding task success', async (renewalResult, expectedEvents) => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-03-20T00:00:00.000Z'));
 
@@ -1989,6 +2003,7 @@ describe('@fluojs/cron', () => {
     const redis = new OverlappingRenewalRedisClient(firstRenewalResult);
     const started = createDeferred<void>();
     const release = createDeferred<void>();
+    const lockKey = 'cron-lock-overlap:lock-overlap-task';
     const events: string[] = [];
 
     class DistributedTaskService {
@@ -2033,20 +2048,38 @@ describe('@fluojs/cron', () => {
     });
 
     const tickPromise = scheduled.records[0]!.tick();
-    await started.promise;
-    await vi.advanceTimersByTimeAsync(1_000);
-    await vi.advanceTimersByTimeAsync(1_000);
-    release.resolve();
-    firstRenewalResult.resolve(0);
-    await tickPromise;
+    let tickSettled = false;
+    void tickPromise.then(
+      () => { tickSettled = true; },
+      () => { tickSettled = true; },
+    );
+    try {
+      await started.promise;
+      await vi.advanceTimersByTimeAsync(1_000);
+      await redis.firstRenewalStarted.promise;
+      await vi.advanceTimersByTimeAsync(1_000);
+      release.resolve();
+      await vi.advanceTimersByTimeAsync(0);
 
-    expect(events).toEqual([
-      'run',
-      'error:Distributed cron lock ownership lost for lock-overlap-task.',
-      'after',
-    ]);
+      expect(tickSettled).toBe(false);
+      expect(events).toEqual(['run']);
+      expect(redis.hasLock(lockKey)).toBe(true);
+      expect(redis.renewalCalls).toBe(1);
+      expect(redis.releaseCalls).toBe(0);
 
-    await closeApplication(app);
+      firstRenewalResult.resolve(renewalResult);
+      await tickPromise;
+
+      expect(events).toEqual(expectedEvents);
+      expect(redis.renewalCalls).toBe(2);
+      expect(redis.releaseCalls).toBe(1);
+      expect(redis.hasLock(lockKey)).toBe(false);
+    } finally {
+      release.resolve();
+      firstRenewalResult.resolve(renewalResult);
+      await tickPromise;
+      await closeApplication(app);
+    }
   });
 
   it('evaluates due lock renewal even when interval callback has not fired yet', async () => {

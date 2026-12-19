@@ -163,6 +163,7 @@ describe('GraphQL example application', () => {
         queryResponse.json(),
         'Timed out reading the first GraphQL query response.',
       );
+      expect(queryResponse.status).toBe(200);
       const repeatedQueryResponse = await fetchWithin(`${origin}/graphql`, {
         body: JSON.stringify({
           query: '{ books { title author { name } } }',
@@ -176,6 +177,7 @@ describe('GraphQL example application', () => {
         repeatedQueryResponse.json(),
         'Timed out reading the repeated GraphQL query response.',
       );
+      expect(repeatedQueryResponse.status).toBe(200);
 
       const subscriptionResponse = await fetchWithin(
         `${origin}/graphql?query=${encodeURIComponent('subscription { bookPublished }')}`,
@@ -217,6 +219,7 @@ describe('GraphQL example application', () => {
         publishResponse.json(),
         'Timed out reading the GraphQL mutation response.',
       );
+      expect(publishResponse.status).toBe(200);
 
       // Then: the query resolves batched authors and the already-active subscription receives the update.
       expect(queryBody).toEqual({
