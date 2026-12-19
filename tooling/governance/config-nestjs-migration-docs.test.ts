@@ -173,6 +173,131 @@ const recipeMutations: readonly [string, RecipePart, (text: string) => string, s
   ['duplicate registration member', 'registration', (text) => text.replace('{', '{ runtimeOverrides: configSources,'), 'CONFIG_RECIPE_REGISTRATION'],
 ];
 
+const migrationClauses = [
+  {
+    path: 'docs/getting-started/migrate-from-nestjs.md',
+    clauses: [
+      ['ordered-files', /from lowest to highest precedence/u],
+      ['empty-files', /`\[\]` always disables file loading/u],
+      ['explicit-cwd', /an explicit `cwd`, /u],
+      ['watch', /`watch: true`, or /u],
+      ['no-memory-input', /no explicit `defaults`, `processEnv`, or `runtimeOverrides`/u],
+      ['one-validation', /The preload validates once before adapter creation/u],
+      ['snapshot-registration', /Registration receives only that snapshot, without rereading files or reapplying input transforms/u],
+      ['single-registration', /The same single `ConfigModule\.forRoot\(\.\.\.\)` registration exports `ConfigService` and `CONFIG_RELOADER`/u],
+      ['standalone', /standalone reloads use `ConfigReloadManager\.create\(\.\.\.\)`/u],
+      ['in-memory', /In-memory-only calls[^.]*`\.env`/u],
+      ['merged-validation', /All final sources are merged before synchronous Standard Schema validation runs once/u],
+      ['schema-reuse', /without passing the schema again/u],
+      ['reload-owner', /Watch and module shutdown belong to the owned manager lifecycle/u],
+      ['reload-identity', /Reload preserves service identity with no second reload registration/u],
+    ],
+  },
+  {
+    path: 'docs/getting-started/migrate-from-nestjs.ko.md',
+    clauses: [
+      ['ordered-files', /낮은 우선순위에서 높은 우선순위 순으로 적용된다/u],
+      ['empty-files', /`\[\]`는 항상 파일 로드를 해제한다/u],
+      ['explicit-cwd', /`cwd`를 명시했거나, /u],
+      ['watch', /`watch: true`이거나, /u],
+      ['no-memory-input', /`defaults`, `processEnv`, `runtimeOverrides`를 모두 전달하지 않았을 때만/u],
+      ['in-memory', /in-memory-only 호출은 ambient `\.env`를 읽지 않는다/u],
+      ['merged-validation', /모든 최종 source를 병합한 뒤 동기 Standard Schema 검증을 한 번 수행한다/u],
+      ['one-validation', /Preload는 adapter 생성 전에 한 번 검증한다/u],
+      ['snapshot-registration', /Registration은 검증된 snapshot만 재사용하며 파일을 다시 읽지 않고 schema를 다시 전달하지 않는다/u],
+      ['single-registration', /같은 하나의 `ConfigModule\.forRoot\(\.\.\.\)` registration이 `ConfigService`와 `CONFIG_RELOADER`를 공급한다/u],
+      ['standalone', /Standalone reload에는 `ConfigReloadManager\.create\(\.\.\.\)`를 사용한다/u],
+      ['reload-owner', /Watch와 module shutdown은 소유한 manager의 lifecycle 책임이다/u],
+      ['reload-identity', /Reload는 별도 reload registration을 만들지 않으며 service identity를 유지한다/u],
+    ],
+  },
+] as const;
+
+describe('Config migration prose semantics', () => {
+  it.each([
+    ['docs/getting-started/migrate-from-nestjs.md', '[]` always disables', '[]` does not always disable'],
+    ['docs/getting-started/migrate-from-nestjs.ko.md', '항상 파일 로드를 해제한다', '항상 파일 로드를 해제하지 않는다'],
+  ])('rejects negating empty list semantics in %s', (relativePath, before, after) => {
+    const original = read(relativePath);
+    const mutated = original.replace(before, after);
+    expect(mutated).not.toBe(original);
+    expect(() => enforceConfigNestjsMigrationDocs((path) => path === relativePath ? mutated : read(path)))
+      .toThrow(/CONFIG_MIGRATION_SEMANTICS/u);
+    const contradiction = relativePath.endsWith('.ko.md')
+      ? '`[]`는 항상 파일 로드를 해제하지 않는다.'
+      : '`[]` does not always disable file loading.';
+    const both = original.replace(/^(### NestJS Config[^\n]*\n)/mu, `$1${contradiction}\n`);
+    expect(both).not.toBe(original);
+    expect(() => enforceConfigNestjsMigrationDocs((path) => path === relativePath ? both : read(path)))
+      .toThrow(/CONFIG_MIGRATION_SEMANTICS/u);
+  });
+
+  it.each([
+    ['docs/getting-started/migrate-from-nestjs.md', 'Watch and module shutdown belong', 'Watch and module shutdown do not belong'],
+    ['docs/getting-started/migrate-from-nestjs.ko.md', 'manager의 lifecycle 책임이다', 'manager의 lifecycle 책임이 아니다'],
+  ])('rejects reversed lifecycle ownership in %s', (relativePath, before, after) => {
+    const original = read(relativePath);
+    const mutated = original.replace(before, after);
+    expect(mutated).not.toBe(original);
+    expect(() => enforceConfigNestjsMigrationDocs((path) => path === relativePath ? mutated : read(path)))
+      .toThrow(/CONFIG_MIGRATION_SEMANTICS/u);
+  });
+
+  it.each([
+    ['docs/getting-started/migrate-from-nestjs.md', '`watch: true`, or no explicit', '`watch: true`, and no explicit'],
+    ['docs/getting-started/migrate-from-nestjs.md', 'explicit `cwd`, `watch: true`', 'explicit `cwd` and `watch: true`'],
+    ['docs/getting-started/migrate-from-nestjs.ko.md', '`cwd`를 명시했거나', '`cwd`를 명시했고'],
+    ['docs/getting-started/migrate-from-nestjs.ko.md', '`watch: true`이거나', '`watch: true`이고'],
+  ])('rejects an AND interpretation of default file selection in %s', (relativePath, before, after) => {
+    const original = read(relativePath);
+    const mutated = original.replace(before, after);
+    expect(mutated).not.toBe(original);
+
+    expect(() => enforceConfigNestjsMigrationDocs((path) => path === relativePath ? mutated : read(path)))
+      .toThrow(/CONFIG_MIGRATION_SEMANTICS/u);
+  });
+
+  it.each(migrationClauses)('accepts reworded and wrapped $path bootstrap clauses', ({ path: relativePath }) => {
+    const original = read(relativePath);
+    const mutated = original.replace('The preload validates once before adapter creation',
+      'Before adapter creation,\n the preload validates exactly once')
+      .replace('Preload는 adapter 생성 전에 한 번 검증한다', 'Adapter 구성 전에\n preload에서 1회 검증한다');
+    expect(mutated).not.toBe(original);
+
+    expect(() => enforceConfigNestjsMigrationDocs((path) => path === relativePath ? mutated : read(path))).not.toThrow();
+  });
+
+  it.each(migrationClauses.flatMap(({ path }) => [
+    [path, path.endsWith('.ko.md') ? 'envFilePaths 목록을 생략하면 항상 <cwd>/.env를 읽는다.' : 'If envFilePaths is omitted, the loader always uses <cwd>/.env.'],
+    [path, path.endsWith('.ko.md') ? '[]는 파일 로드를 활성화한다.' : 'An explicit [] enables file loading.'],
+    [path, path.endsWith('.ko.md') ? '목록은 높은 우선순위에서 낮은 우선순위로 적용한다.' : 'Files are merged from highest to lowest precedence.'],
+    [path, path.endsWith('.ko.md') ? 'Registration에서 schema를 다시 전달합니다.' : 'Registration must pass the schema again.'],
+    [path, path.endsWith('.ko.md') ? '두 번째 reload manager를 등록합니다.' : 'Register a second reload manager.'],
+    [path, path.endsWith('.ko.md') ? '향후 reload는 schema 검증을 생략한다.' : 'Future reload never validates the snapshot.'],
+  ] as const))('rejects %s contradictory guidance: %s', (relativePath, contradiction) => {
+    const original = read(relativePath);
+    const mutated = original.replace(/^### Fastify /mu, `${contradiction}\n\n### Fastify `);
+    expect(mutated).not.toBe(original);
+
+    expect(() => enforceConfigNestjsMigrationDocs((path) => path === relativePath ? mutated : read(path)))
+      .toThrow(/CONFIG_MIGRATION_SEMANTICS/u);
+  });
+
+  it.each(migrationClauses.flatMap(({ path, clauses }) =>
+    clauses.map(([name, pattern]) => [path, name, pattern] as const)))(
+    'rejects an independently missing %s %s clause even with a comment decoy',
+    (relativePath, _name, pattern) => {
+      const original = read(relativePath);
+      const removed = original.match(pattern)?.[0];
+      expect(removed).toBeDefined();
+      const mutated = original.replace(pattern, '') + `\n<!-- ${removed} -->\n`;
+
+      expect(() => enforceConfigNestjsMigrationDocs((path) => path === relativePath ? mutated : read(path)))
+        .toThrowError(/CONFIG_MIGRATION_SEMANTICS/u);
+    },
+  );
+});
+
 describe('NestJS config migration documentation', () => {
   it('maps the source-backed ConfigModule registration contract in both locales', () => {
     // Given

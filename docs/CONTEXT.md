@@ -6,6 +6,8 @@ Use the [Book](https://github.com/fluojs/fluo-books/blob/main/book/README.md) fo
 
 Framework recipes: [one-pass configuration](./guides/config-bootstrap.md), [Next.js hosting](./guides/nextjs-hosting.md), [core metadata](./reference/core-metadata.md).
 
+The [Config migration recipe](./getting-started/migrate-from-nestjs.md#nestjs-config-registration-and-bootstrap-migration) merges all sources and validates once before adapter creation, then reuses the snapshot without schema re-registration or file rereads. Its single module registration supplies `ConfigService` and `CONFIG_RELOADER`; the owned manager handles watch and shutdown while reload preserves service identity.
+
 For guard inputs, response ownership and cancellation, see [HTTP requests](./guides/http-request.md).
 
 For dedicated subscriber connections and shutdown, see [Redis Pub/Sub](./guides/redis-pubsub.md).
