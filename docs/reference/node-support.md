@@ -109,6 +109,8 @@ queue exports with recording transport/queue fixtures; Discord directly imports
 the emitted webhook module. These are distinct from source Vitest, packed
 installation, native database, and provider delivery evidence.
 
+Next resolves React and React DOM from its own installation, including pnpm peer layouts. Root workspace links for those packages are not required. To check cleanup after the real host matrix, run `FLUO_E2E_FAIL_OPERATION=1 pnpm --filter @fluojs/platform-nextjs test:e2e`. Expect a nonzero exit with `FLUO_E2E_EXPECTED_OPERATION_FAILURE`. The report records the original failure, each child’s settlement, gate closure, and temporary app removal. If cleanup also fails, the operation error comes first.
+
 `native-web` additionally runs
 `node --test tooling/native-runtime/cloudflare-workers-response-cookie-conformance-harness.test.mjs`
 as an independent injected lifecycle command, alongside the separate real-workerd

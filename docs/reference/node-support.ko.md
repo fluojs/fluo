@@ -102,6 +102,8 @@ emitted public root와 queue export를 실행하고, Discord는 emitted webhook 
 직접 import합니다. Source Vitest, packed installation, native database 및 provider
 delivery 증거와는 각각 구별합니다.
 
+Next는 pnpm의 peer 배치를 포함해 자체 설치 경로에서 React와 React DOM을 찾으므로 두 패키지의 루트 워크스페이스 링크가 필요하지 않습니다. 실제 호스트 검사 후 정리 동작을 확인하려면 `FLUO_E2E_FAIL_OPERATION=1 pnpm --filter @fluojs/platform-nextjs test:e2e`를 실행합니다. `FLUO_E2E_EXPECTED_OPERATION_FAILURE`와 함께 0이 아닌 코드로 종료되어야 합니다. 보고서는 최초 실패와 각 자식 프로세스 종료, 게이트 종료, 임시 앱 삭제를 기록합니다. 정리도 실패하면 원래 작업 오류를 먼저 보존합니다.
+
 `native-web`은 별도 real-workerd cookie 명령과 함께 독립 injected lifecycle 명령인
 `node --test tooling/native-runtime/cloudflare-workers-response-cookie-conformance-harness.test.mjs`도
 실행합니다. 어느 native 명령도 이 harness를 import하는 것으로 대체하지 않습니다.

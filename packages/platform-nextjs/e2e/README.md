@@ -15,9 +15,7 @@ pnpm --filter @fluojs/platform-nextjs test:e2e
 By default, the suite uses the worktree's installed Next 16. Other versions can
 be installed in an ignored directory in the same worktree. Next and the React
 renderer use all three packages from that installation to avoid loading
-different React copies. React and React DOM are resolved from Next's actual
-dependency installation, including pnpm's peer layout; root workspace links
-for those two packages are not required.
+different React copies.
 
 ```bash
 mkdir -p .omo/next-16.3
@@ -78,16 +76,6 @@ Each run uses a unique `.omo/platform-nextjs-e2e-*` directory and ephemeral
 ports. Readiness/stream events are subscribed before actions, with bounded
 failure timeouts and no sleeps or readiness polling. `report.json` and command
 logs remain after the temporary app and servers are cleaned up.
-Full PR/extended and affected scoped plans run this command explicitly in the
-existing primary `packages-1` task after frozen install and authenticated build
-restoration. The runner retains the report and child logs as task diagnostics on
-success and failure; ordinary Vitest or compiler companions do not replace it.
-For a controlled outer operation failure after the full host matrix, run
-`FLUO_E2E_FAIL_OPERATION=1 pnpm --filter @fluojs/platform-nextjs test:e2e`.
-This must exit nonzero with `FLUO_E2E_EXPECTED_OPERATION_FAILURE`. The report
-retains that failure and records every child's settlement, gate closure and
-temporary app removal. Cleanup settles all owners and preserves the original
-failure first if cleanup also fails.
 Do not confuse these automated regressions with a separate manual
 browser/hydration demonstration.
 

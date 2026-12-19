@@ -15,8 +15,6 @@ pnpm --filter @fluojs/platform-nextjs test:e2e
 기본 실행은 worktree에 설치된 Next 16을 사용합니다. 다른 Next 버전은 같은
 worktree의 무시되는 디렉터리에 설치할 수 있습니다. Next와 React renderer가
 서로 다른 React를 로드하지 않도록 세 package를 같은 설치에서 가져옵니다.
-React와 React DOM은 pnpm peer 배치를 포함한 실제 Next dependency 설치에서
-해석하므로 두 package의 root workspace link는 필요하지 않습니다.
 
 ```bash
 mkdir -p .omo/next-16.3
@@ -77,15 +75,6 @@ Next 16.3.4의 legacy 모드는 의도적으로 실패합니다. Dev GET `/`가 
 사용합니다. Readiness/stream 이벤트를 action 전에 구독하고 timeout으로
 실패를 제한합니다. Sleep이나 readiness polling은 사용하지 않습니다.
 `report.json`과 command log는 유지하고 임시 앱과 서버는 종료합니다.
-Full PR/extended와 영향받는 scoped plan은 frozen install 및 인증된 build 복원
-뒤 기존 primary `packages-1` task에서 이 명령을 명시적으로 실행합니다.
-Runner는 성공과 실패 모두 report와 child log를 task diagnostics로 보존하며,
-일반 Vitest나 compiler companion으로 이 실행을 대체하지 않습니다.
-전체 host matrix 뒤 outer operation failure를 통제해 관찰하려면
-`FLUO_E2E_FAIL_OPERATION=1 pnpm --filter @fluojs/platform-nextjs test:e2e`를 실행합니다.
-`FLUO_E2E_EXPECTED_OPERATION_FAILURE`와 함께 nonzero로 종료되어야 합니다.
-Report는 원래 실패와 각 child의 settlement, gate 종료, 임시 app 제거를 기록합니다.
-Cleanup은 모든 소유 리소스를 settle하고 cleanup도 실패하면 원래 오류를 먼저 보존합니다.
 자동 회귀와 별도의 수동 브라우저/hydration 시연을 혼동하지 마세요.
 
 ## Bounded parser regression
