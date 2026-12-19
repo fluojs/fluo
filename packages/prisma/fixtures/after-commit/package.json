@@ -8,6 +8,7 @@
   },
   "scripts": {
     "generate": "prisma generate --schema schema.prisma",
+    "typecheck:drizzle": "tsc --noEmit -p ../../../drizzle/fixtures/native-transaction-types/consumer.json",
     "typecheck": "tsc --noEmit",
     "test": "node run.mjs"
   },
