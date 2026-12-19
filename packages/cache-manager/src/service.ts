@@ -387,7 +387,10 @@ export class CacheService {
       return this.closePromise;
     }
 
-    this.closePromise = this.operationObserver.observeWrite('close', () => this.closeStore());
+    let teardown: Promise<void>;
+    // Publish the completion before abort listeners can synchronously re-enter close().
+    this.closePromise = Promise.resolve().then(() => teardown);
+    teardown = this.operationObserver.observeWrite('close', () => this.closeStore());
 
     return this.closePromise;
   }
