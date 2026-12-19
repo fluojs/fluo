@@ -53,8 +53,12 @@ describe('fluo typegen generation process', () => {
     const markerPath = join(cwd, 'generation.pid');
     const modulePath = join(cwd, 'app.ts');
     const outputPath = join(cwd, 'generated', 'react-pages.ts');
-    const fixtureTsconfig = await readFile(join(fixturesDirectory, 'tsconfig.json'), 'utf8');
-    await writeFile(join(cwd, 'tsconfig.json'), fixtureTsconfig.replaceAll('../../../../', '../../../../../'), 'utf8');
+    // This Node-only fixture does not need browser declarations in each of its 12 compiler graphs.
+    await writeFile(join(cwd, 'tsconfig.json'), JSON.stringify({
+      extends: '../tsconfig.json',
+      compilerOptions: { lib: ['ES2022'] },
+      include: ['./app.ts'],
+    }), 'utf8');
     await writeFile(modulePath, applicationSource(markerPath), 'utf8');
 
     // When: the caller completes many default generations.

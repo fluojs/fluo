@@ -78,34 +78,40 @@ describe('Transaction decorator method semantics', () => {
 
   it('propagates synchronous throw from decorated method', async () => {
     const prisma = makeMockPrismaService();
+    const failure = new Error('boom');
 
     class UserService {
       prisma = prisma;
 
       @Transaction((self) => self.prisma)
       async failSync(): Promise<never> {
-        throw new Error('boom');
+        throw failure;
       }
     }
 
     const svc = new UserService();
-    await expect(svc.failSync()).rejects.toThrow('boom');
+    const rejected = svc.failSync();
+    await expect(rejected).rejects.toThrow('boom');
+    await expect(rejected).rejects.toBe(failure);
   });
 
   it('propagates async rejection from decorated method', async () => {
     const prisma = makeMockPrismaService();
+    const failure = new Error('async-boom');
 
     class UserService {
       prisma = prisma;
 
       @Transaction((self) => self.prisma)
       async failAsync(): Promise<never> {
-        return Promise.reject(new Error('async-boom'));
+        return Promise.reject(failure);
       }
     }
 
     const svc = new UserService();
-    await expect(svc.failAsync()).rejects.toThrow('async-boom');
+    const rejected = svc.failAsync();
+    await expect(rejected).rejects.toThrow('async-boom');
+    await expect(rejected).rejects.toBe(failure);
   });
 
   it('preserves this binding inside decorated method', async () => {

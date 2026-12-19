@@ -132,6 +132,11 @@ export function resolveVerificationScope(changedFiles, { root = repoRoot, scope 
     for (const entry of graph.entries.filter((entry) => entry.directory.startsWith('packages/'))) extraBuilds.add(entry.name);
   }
   const builds = new Set([...affected, ...extraBuilds]);
+  // Selecting any example runs examples/tsconfig.json over every example.
+  const examples = graph.entries.filter((entry) => entry.directory.startsWith('examples/'));
+  if (examples.some((entry) => affected.has(entry.name))) {
+    for (const entry of examples) builds.add(entry.name);
+  }
   for (const name of builds) {
     if (!byName.has(name)) return full(`unknown build companion ${name}`);
     for (const dependency of byName.get(name).dependencies) builds.add(dependency);

@@ -85,7 +85,7 @@ function isObservableTransactionBoundary(value: unknown): value is ObservableTra
   return typeof settled === 'object' && settled !== null && 'then' in settled;
 }
 
-function observeActiveTransactionBoundaryDrain(prisma: object): Promise<void> {
+function observeActiveTransactionBoundaryDrain(prisma: object) {
   const activeTransactionBoundaries = Reflect.get(prisma, 'activeTransactionBoundaries');
 
   if (!(activeTransactionBoundaries instanceof Set) || activeTransactionBoundaries.size !== 1) {
@@ -117,7 +117,12 @@ function observeActiveTransactionBoundaryDrain(prisma: object): Promise<void> {
     },
   });
 
-  return drainStarted;
+  return {
+    drainStarted,
+    restore() {
+      activeTransactionBoundary.settled = settled;
+    },
+  };
 }
 
 describe('@fluojs/prisma', () => {
@@ -1296,6 +1301,9 @@ describe('@fluojs/prisma', () => {
 
     const app = await FluoFactory.create(AppModule);
 
+    let openTransaction: Promise<string> | undefined;
+    let shutdown: Promise<void> | undefined;
+    let restoreShutdownHook: (() => void) | undefined;
     try {
       const prisma = await app.container.resolve(PrismaService<typeof client, typeof transactionClient>);
       let notifyShutdownStarted!: () => void;
@@ -1307,18 +1315,19 @@ describe('@fluojs/prisma', () => {
         notifyShutdownStarted();
         return originalShutdown();
       });
+      restoreShutdownHook = () => { shutdownHook.mockRestore(); };
       let transactionStarted!: () => void;
       const transactionReady = new Promise<void>((resolve) => {
         transactionStarted = resolve;
       });
-      const openTransaction = prisma.transaction(async () => {
+      openTransaction = prisma.transaction(async () => {
         transactionStarted();
         await transactionBarrier;
         return 'settled';
       });
 
       await transactionReady;
-      const shutdown = app.close();
+      shutdown = app.close();
       await shutdownStarted;
 
       expect(events).toEqual(['connect', 'transaction:start']);
@@ -1327,11 +1336,12 @@ describe('@fluojs/prisma', () => {
 
       await expect(openTransaction).resolves.toBe('settled');
       await shutdown;
-      shutdownHook.mockRestore();
 
       expect(events).toEqual(['connect', 'transaction:start', 'transaction:end', 'disconnect']);
     } finally {
-      await app.close();
+      releaseTransaction();
+      await Promise.allSettled([openTransaction, shutdown ?? app.close()]);
+      restoreShutdownHook?.();
     }
   });
 
@@ -1362,9 +1372,12 @@ describe('@fluojs/prisma', () => {
 
     const app = await FluoFactory.create(AppModule);
 
+    let openTransaction: Promise<string> | undefined;
+    let shutdown: Promise<void> | undefined;
+    let drainObserver: ReturnType<typeof observeActiveTransactionBoundaryDrain> | undefined;
     try {
       const prisma = await app.container.resolve(PrismaService<typeof client>);
-      const openTransaction = prisma.transaction(async () => {
+      openTransaction = prisma.transaction(async () => {
         events.push('manual:callback-start');
         markCallbackStarted();
         await callbackBarrier;
@@ -1373,11 +1386,21 @@ describe('@fluojs/prisma', () => {
       });
 
       await callbackStarted;
-      const boundaryDrainStarted = observeActiveTransactionBoundaryDrain(prisma);
-      const shutdown = app.close();
-
-      await boundaryDrainStarted;
+      drainObserver = observeActiveTransactionBoundaryDrain(prisma);
+      shutdown = app.close();
+      await expect(Promise.race([
+        drainObserver.drainStarted.then(() => 'drain'),
+        shutdown.then(() => 'shutdown'),
+      ])).resolves.toBe('drain');
       expect(events).toEqual(['connect', 'manual:callback-start']);
+      expect(prisma.createPlatformStatusSnapshot().details).toMatchObject({
+        activeTransactionBoundaries: 1,
+        lifecycleState: 'shutting-down',
+      });
+      const late = vi.fn(async () => 'late');
+      await expect(prisma.transaction(late)).rejects.toThrow('Prisma transaction boundaries are not available during shutdown.');
+      await expect(prisma.requestTransaction(late)).rejects.toThrow('Prisma request transactions are not available during shutdown.');
+      expect(late).not.toHaveBeenCalled();
 
       releaseCallback();
 
@@ -1387,7 +1410,8 @@ describe('@fluojs/prisma', () => {
       expect(events).toEqual(['connect', 'manual:callback-start', 'manual:callback-settled', 'disconnect']);
     } finally {
       releaseCallback();
-      await app.close();
+      await Promise.allSettled([openTransaction, shutdown ?? app.close()]);
+      drainObserver?.restore();
     }
   });
 
@@ -1434,17 +1458,30 @@ describe('@fluojs/prisma', () => {
 
     const app = await FluoFactory.create(AppModule);
 
+    let openTransaction: Promise<string> | undefined;
+    let shutdown: Promise<void> | undefined;
+    let drainObserver: ReturnType<typeof observeActiveTransactionBoundaryDrain> | undefined;
     try {
       const service = await app.container.resolve(UserService);
-      const openTransaction = service.holdOpen();
+      openTransaction = service.holdOpen();
 
       await callbackStarted;
       const prisma = await app.container.resolve(PrismaService<typeof client>);
-      const boundaryDrainStarted = observeActiveTransactionBoundaryDrain(prisma);
-      const shutdown = app.close();
-
-      await boundaryDrainStarted;
+      drainObserver = observeActiveTransactionBoundaryDrain(prisma);
+      shutdown = app.close();
+      await expect(Promise.race([
+        drainObserver.drainStarted.then(() => 'drain'),
+        shutdown.then(() => 'shutdown'),
+      ])).resolves.toBe('drain');
       expect(events).toEqual(['connect', 'service:callback-start']);
+      expect(prisma.createPlatformStatusSnapshot().details).toMatchObject({
+        activeTransactionBoundaries: 1,
+        lifecycleState: 'shutting-down',
+      });
+      const late = vi.fn(async () => 'late');
+      await expect(prisma.transaction(late)).rejects.toThrow('Prisma transaction boundaries are not available during shutdown.');
+      await expect(prisma.requestTransaction(late)).rejects.toThrow('Prisma request transactions are not available during shutdown.');
+      expect(late).not.toHaveBeenCalled();
 
       releaseCallback();
 
@@ -1454,7 +1491,8 @@ describe('@fluojs/prisma', () => {
       expect(events).toEqual(['connect', 'service:callback-start', 'service:callback-settled', 'disconnect']);
     } finally {
       releaseCallback();
-      await app.close();
+      await Promise.allSettled([openTransaction, shutdown ?? app.close()]);
+      drainObserver?.restore();
     }
   });
 
