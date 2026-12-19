@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { EventEmitter } from 'node:events';
+import { EventEmitter, once } from 'node:events';
 import { appendFileSync } from 'node:fs';
 import {
   cp, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile,
@@ -35,7 +35,11 @@ async function json(file) {
 }
 
 async function installed(name, source = packageRoot) {
-  if (['next', 'react', 'react-dom'].includes(name) && process.env.FLUO_E2E_NEXT_ROOT) {
+  if (name === 'react' || name === 'react-dom') {
+    const nextRequire = createRequire(path.join(await installed('next'), 'package.json'));
+    return realpath(path.dirname(nextRequire.resolve(`${name}/package.json`)));
+  }
+  if (name === 'next' && process.env.FLUO_E2E_NEXT_ROOT) {
     return realpath(path.join(process.env.FLUO_E2E_NEXT_ROOT, 'node_modules', name));
   }
   for (const base of [source, worktree]) {
@@ -187,14 +191,11 @@ function signalGroup(child, signal) {
 }
 
 async function stop(processRun) {
-  if (processRun.child.exitCode !== null || processRun.child.signalCode !== null) {
-    await processRun.exit;
-    return;
-  }
   signalGroup(processRun.child, 'SIGTERM');
   const escalation = setTimeout(() => signalGroup(processRun.child, 'SIGKILL'), 5_000);
   try {
     await bounded(processRun.exit, 10_000, 'Next process cleanup');
+    signalGroup(processRun.child, 'SIGKILL');
   } finally {
     clearTimeout(escalation);
   }
@@ -267,6 +268,28 @@ function streamRequest(base, route) {
   };
 }
 
+test('Next child cleanup: exited leader with inherited stdio -> settles the remaining process group', async () => {
+  const root = path.join(worktree, '.omo');
+  await mkdir(root, { recursive: true });
+  const evidence = await mkdtemp(path.join(root, 'platform-nextjs-e2e-cleanup-'));
+  const children = [];
+  const leader = run(process.execPath, ['-e', `
+    const { spawn } = require('node:child_process');
+    const child = spawn(process.execPath, ['-e',
+      'require("node:http").createServer().listen(0, "127.0.0.1", () => process.send("ready"));'
+    ], { stdio: ['ignore', 'inherit', 'inherit', 'ipc'] });
+    child.once('message', () => process.exit(0));
+  `], worktree, process.env, path.join(evidence, 'child.log'), children);
+  try {
+    // The leader's exit precedes close: its descendant still owns the pipes.
+    await bounded(once(leader.child, 'exit'), requestTimeout, 'Fixture leader exit');
+    await assert.doesNotReject(bounded(stop(leader), 2_000, 'Exited leader cleanup'));
+  } finally {
+    signalGroup(leader.child, 'SIGKILL');
+    await bounded(leader.exit, requestTimeout, 'Fixture final close');
+  }
+});
+
 test('packaged Fluo serves both routers in a real Next 16 production build', {
   timeout: 360_000,
 }, async (t) => {
@@ -311,6 +334,7 @@ test('packaged Fluo serves both routers in a real Next 16 production build', {
   const gateAddress = gate.address();
   assert.ok(gateAddress && typeof gateAddress !== 'string');
   t.diagnostic(`Evidence: ${evidence}`);
+  let operationFailure;
   try {
     report.versions = await prepare(app);
     const env = {
@@ -778,20 +802,37 @@ test('packaged Fluo serves both routers in a real Next 16 production build', {
         await stop(failing);
       }
     });
-  } finally {
-    try {
-      for (const child of children.toReversed()) await stop(child);
-      report.exits = await Promise.all(children.map(async (child) => ({
-        command: child.command, ...await child.exit,
-      })));
-    } finally {
-      holdSharedLoad = false;
-      for (const response of heldLoads.splice(0)) response.end('cleanup');
-      gate.closeAllConnections();
-      await new Promise((resolve, reject) => gate.close((error) => error ? reject(error) : resolve()));
-      report.accessorEvents = accessorEvents;
-      await writeFile(path.join(evidence, 'report.json'), JSON.stringify(report, null, 2));
-      await rm(app, { recursive: true, force: true });
+    if (process.env.FLUO_E2E_FAIL_OPERATION === '1') {
+      assert.fail('FLUO_E2E_EXPECTED_OPERATION_FAILURE');
     }
+  } catch (error) {
+    operationFailure = error;
+  } finally {
+    holdSharedLoad = false;
+    for (const response of heldLoads.splice(0)) response.end('cleanup');
+    const stopped = await Promise.allSettled(children.toReversed().map(stop));
+    const exits = await Promise.allSettled(children.map(async (child) => ({
+      command: child.command,
+      ...await bounded(child.exit, requestTimeout, 'Next final child settlement'),
+    })));
+    gate.closeAllConnections();
+    const [gateClosed, appRemoved] = await Promise.allSettled([
+      new Promise((resolve, reject) => gate.close((error) => error ? reject(error) : resolve())),
+      rm(app, { recursive: true, force: true }),
+    ]);
+    const cleanupFailures = [...stopped, ...exits, gateClosed, appRemoved]
+      .filter(({ status }) => status === 'rejected').map(({ reason }) => reason);
+    report.exits = exits.filter(({ status }) => status === 'fulfilled').map(({ value }) => value);
+    report.cleanup = {
+      children: children.length, settled: report.exits.length,
+      gateClosed: gateClosed.status === 'fulfilled', appRemoved: appRemoved.status === 'fulfilled',
+      heldLoads: heldLoads.length, failures: cleanupFailures.map((error) => String(error)),
+    };
+    report.operationFailure = operationFailure?.message;
+    report.accessorEvents = accessorEvents;
+    await writeFile(path.join(evidence, 'report.json'), JSON.stringify(report, null, 2));
+    const failures = [...(operationFailure === undefined ? [] : [operationFailure]), ...cleanupFailures];
+    if (failures.length === 1) throw failures[0];
+    if (failures.length > 1) throw new AggregateError(failures, 'Next operation and cleanup failed', { cause: failures[0] });
   }
 });
