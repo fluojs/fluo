@@ -156,6 +156,103 @@ afterAll(async () => {
 });
 
 describe('Redis WATCH atomic updates against a native server', () => {
+  it('returns the committed JSON snapshot when the reducer object changes after EXEC dispatch', async () => {
+    // Given
+    const connections = observeDuplicates(firstClient);
+    let serializations = 0;
+    const value = {
+      createdAt: new Date('2026-03-24T12:34:56.000Z'),
+      nested: { count: 1, omit: undefined },
+      values: [undefined, Number.NaN, Number.POSITIVE_INFINITY, -0],
+      toJSON() {
+        serializations += 1;
+        return {
+          createdAt: this.createdAt,
+          nested: this.nested,
+          values: this.values,
+          revision: serializations,
+        };
+      },
+    };
+    const expected = {
+      createdAt: '2026-03-24T12:34:56.000Z',
+      nested: { count: 1 },
+      values: [null, null, null, 0],
+      revision: 1,
+    };
+
+    // When
+    const result = await first.update('snapshot', () => {
+      const connection = connections.observations[0]?.client;
+      if (!connection) throw new Error('The update did not create an isolated connection.');
+      const multi = connection.multi.bind(connection);
+      vi.spyOn(connection, 'multi').mockImplementation(() => {
+        const transaction = multi();
+        const exec = transaction.exec.bind(transaction);
+        vi.spyOn(transaction, 'exec').mockImplementation(() => {
+          const pending = exec();
+          value.nested.count = 2;
+          return pending;
+        });
+        return transaction;
+      });
+      return { action: 'set', value };
+    });
+
+    // Then
+    expect(result).toStrictEqual(expected);
+    expect(serializations).toBe(1);
+    await expect(second.get('snapshot')).resolves.toStrictEqual(expected);
+    if (!result) throw new Error('The set update did not return its committed value.');
+    result.nested.count = 3;
+    await expect(second.get('snapshot')).resolves.toStrictEqual(expected);
+    await connections.expectEnded(1);
+    await first.close();
+    await expectSharedClientUsable(firstClient);
+  });
+
+  it('returns the successful serialized attempt after a native WATCH conflict', async () => {
+    // Given
+    await first.set('snapshot', { count: 0 });
+    const entered = deferred();
+    const release = deferred();
+    const attempts: number[] = [];
+    let serializations = 0;
+    const update = first.update<{ count: number }>('snapshot', async (value, { attempt }) => {
+      attempts.push(attempt);
+      if (attempt === 1) {
+        entered.resolve();
+        await release.promise;
+      }
+      return {
+        action: 'set',
+        value: {
+          count: (value?.count ?? 0) + 1,
+          toJSON() {
+            serializations += 1;
+            return { count: this.count, attempt, revision: serializations };
+          },
+        },
+      };
+    });
+    const settled = Promise.allSettled([update]);
+    try {
+      await entered.promise;
+
+      // When
+      await second.set('snapshot', { count: 10 });
+      release.resolve();
+
+      // Then
+      await expect(update).resolves.toStrictEqual({ count: 11, attempt: 2, revision: 2 });
+      await expect(second.get('snapshot')).resolves.toStrictEqual({ count: 11, attempt: 2, revision: 2 });
+      expect({ attempts, serializations }).toEqual({ attempts: [1, 2], serializations: 2 });
+    } finally {
+      release.resolve();
+      await settled;
+    }
+  });
+
   it.each(['increment', 'delete'] as const)(
     'rejects stale work after WATCH connection loss and a competing %s with reconnect-capable registration',
     async (operation) => {
