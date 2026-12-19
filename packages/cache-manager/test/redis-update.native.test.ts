@@ -407,8 +407,10 @@ describe('Redis WATCH atomic updates against a native server', () => {
     await connections.expectEnded(1);
     await expect(first.get('key')).resolves.toBe(2);
     const inherited = await firstClient.pexpiretime(`${prefix}key`);
-    const now = Date.now();
-    await expect(first.update('key', () => ({ action: 'set', value: 3, ttlSeconds: 120.125 }))).resolves.toBe(3);
+    const renewalStartedAt = Date.now();
+    const renewedValue = await first.update('key', () => ({ action: 'set', value: 3, ttlSeconds: 120.125 }));
+    const renewalFinishedAt = Date.now();
+    expect(renewedValue).toBe(3);
     await connections.expectEnded(2);
     const renewed = await firstClient.pexpiretime(`${prefix}key`);
     await expect(first.update('key', () => ({ action: 'set', value: false, ttlSeconds: 0 }))).resolves.toBe(false);
@@ -416,7 +418,8 @@ describe('Redis WATCH atomic updates against a native server', () => {
 
     // Then
     expect(inherited).toBe(before.expiresAt);
-    expect(renewed).toBeGreaterThanOrEqual(now + 120_125);
+    expect(renewed).toBeGreaterThanOrEqual(renewalStartedAt + 120_125);
+    expect(renewed).toBeLessThanOrEqual(renewalFinishedAt + 120_125);
     await expect(firstClient.pttl(`${prefix}key`)).resolves.toBe(-1);
     await expect(first.get('key')).resolves.toBe(false);
     await first.close();
@@ -427,20 +430,23 @@ describe('Redis WATCH atomic updates against a native server', () => {
     // Given
     await firstClient.set(`${prefix}expired`, JSON.stringify({ value: 99, expiresAt: Date.now() - 1 }));
     const inputs: unknown[] = [];
-    const now = Date.now();
 
-    // When
     for (const key of ['expired', 'missing']) {
+      // When
+      const updateStartedAt = Date.now();
       await first.update(key, (value) => {
         inputs.push(value);
         return { action: 'set', value: 1 };
       });
+      const updateFinishedAt = Date.now();
+
+      // Then
+      const expiresAt = await firstClient.pexpiretime(`${prefix}${key}`);
+      expect(expiresAt).toBeGreaterThanOrEqual(updateStartedAt + 60_000);
+      expect(expiresAt).toBeLessThanOrEqual(updateFinishedAt + 60_000);
     }
 
-    // Then
     expect(inputs).toEqual([undefined, undefined]);
-    expect(await firstClient.pexpiretime(`${prefix}expired`)).toBeGreaterThanOrEqual(now + 60_000);
-    expect(await firstClient.pexpiretime(`${prefix}missing`)).toBeGreaterThanOrEqual(now + 60_000);
   });
 
   it('rejects a watched native expiry without waiting on wall-clock timing', async () => {
