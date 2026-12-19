@@ -11,8 +11,7 @@ type Closeable = { close: () => Promise<void> };
 
 type Cleanup = () => void | Promise<void>;
 
-export async function drainNetworkResources(cleanups: Cleanup[]): Promise<void> {
-  const failures: unknown[] = [];
+export async function drainNetworkResources(cleanups: Cleanup[], failures: unknown[] = []): Promise<void> {
   for (const cleanup of cleanups.splice(0).reverse()) {
     try {
       await cleanup();
@@ -20,7 +19,19 @@ export async function drainNetworkResources(cleanups: Cleanup[]): Promise<void> 
       failures.push(error);
     }
   }
-  if (failures.length) throw new AggregateError(failures, 'GraphQL network fixture cleanup failed.');
+  if (failures.length === 1) throw failures[0];
+  if (failures.length > 1) throw new AggregateError(failures, 'GraphQL operation or network cleanup failed.');
+}
+
+export async function withNetworkCleanup(operation: (defer: (cleanup: Cleanup) => void) => Promise<void>): Promise<void> {
+  const cleanups: Cleanup[] = [];
+  const failures: unknown[] = [];
+  try {
+    await operation((cleanup) => { cleanups.push(cleanup); });
+  } catch (error) {
+    failures.push(error);
+  }
+  await drainNetworkResources(cleanups, failures);
 }
 
 export function createNetworkResources() {

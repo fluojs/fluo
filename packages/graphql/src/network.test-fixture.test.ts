@@ -1,8 +1,25 @@
 import { describe, expect, it } from 'vitest';
 
-import { closeGraphqlTestApplications, drainNetworkResources } from './network.test-fixture.js';
+import { closeGraphqlTestApplications, drainNetworkResources, withNetworkCleanup } from './network.test-fixture.js';
 
 describe('GraphQL network test fixture cleanup', () => {
+  it('keeps the operation error ahead of reader cancellation and application close failures', async () => {
+    const primary = new Error('missing SSE frame');
+    const cancel = new Error('reader cancellation failed');
+    const close = new Error('app close failed');
+    const controller = new AbortController();
+
+    await expect(withNetworkCleanup(async (defer) => {
+      defer(async () => { throw close; });
+      defer(() => controller.abort());
+      defer(async () => { throw cancel; });
+      throw primary;
+    })).rejects.toSatisfy((error: unknown) =>
+      error instanceof AggregateError && error.errors.length === 3 &&
+      error.errors[0] === primary && error.errors[1] === cancel && error.errors[2] === close);
+    expect(controller.signal.aborted).toBe(true);
+  });
+
   it('releases earlier owners after partial setup and retains every cleanup failure exactly once', async () => {
     const listenerFailure = new Error('listener close failed');
     const clientFailure = new Error('client close failed');

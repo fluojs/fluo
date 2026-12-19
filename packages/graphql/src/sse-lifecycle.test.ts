@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 
 import { Resolver, Subscription } from './decorators.js';
 import { GraphqlModule } from './module.js';
+import { withNetworkCleanup } from './network.test-fixture.js';
 import type { GraphQLContext } from './types.js';
 
 describe('GraphQL SSE lifecycle', () => {
@@ -143,7 +144,12 @@ describe('GraphQL SSE lifecycle', () => {
       }
     };
 
-    try {
+    await withNetworkCleanup(async (defer) => {
+      defer(() => app.close());
+      defer(() => activeIterator?.release());
+      defer(() => reader?.releaseLock());
+      defer(() => clientController.abort());
+      defer(() => clientController.signal.aborted ? undefined : reader?.cancel());
       await app.listen();
 
       const server = adapter.getServer?.();
@@ -220,18 +226,7 @@ describe('GraphQL SSE lifecycle', () => {
       // Then
       await waitForClientOperation(destroyed, 'request scope teardown after abort');
       expectExactlyOnceAbortLifecycle();
-    } finally {
-      try {
-        if (!clientController.signal.aborted) {
-          await reader?.cancel();
-        }
-      } finally {
-        clientController.abort();
-        reader?.releaseLock();
-        activeIterator?.release();
-        await app.close();
-      }
-    }
+    });
 
     expectExactlyOnceAbortLifecycle();
   });
