@@ -184,7 +184,7 @@ class FakeReadableStream {
 
 function createBidiStreamPair(): { clientStream: FakeBidiHalf; serverStream: FakeBidiHalf } {
   const clientStream = new FakeBidiHalf();
-  const serverStream = new FakeBidiHalf();
+  const serverStream = new FakeBidiHalf(true);
   clientStream.setPeer(serverStream);
   serverStream.setPeer(clientStream);
   return { clientStream, serverStream };
@@ -196,6 +196,17 @@ class FakeBidiHalf extends FakeReadableStream {
   private peer: FakeBidiHalf | undefined;
   cancelCount = 0;
   destroyCount = 0;
+
+  constructor(private readonly serverSide = false) {
+    super();
+  }
+
+  override emit(event: string, ...args: unknown[]): void {
+    super.emit(event, ...args);
+    if (this.serverSide && event === 'error') {
+      this.peer?.emit('error', ...args);
+    }
+  }
 
   setPeer(peer: FakeBidiHalf): void {
     this.peer = peer;
@@ -226,8 +237,7 @@ class FakeBidiHalf extends FakeReadableStream {
     }
   }
 
-  // Real grpc-js duplex destroy(err) terminates both halves: the peer observes the failure and
-  // the local readable side emits 'error' rather than hanging open.
+  // Compatibility fallback for runtimes without call.cancel().
   destroy(err?: Error): void {
     this.destroyCount += 1;
 
@@ -358,7 +368,7 @@ class FakeGrpcRuntime {
                   this.ended = true;
                   inboundStream.emit('end');
                 },
-                // Real grpc-js ClientWritableStream aborts the RPC: the server-side reader
+                // ClientWritableStream.cancel() aborts the RPC: the server-side reader
                 // errors instead of seeing a clean EOF, and the unary callback settles CANCELLED.
                 cancel(): void {
                   this.cancelCount += 1;

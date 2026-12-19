@@ -5,7 +5,8 @@
 #4557의 수동 검증 경로입니다. 실제 설치된 peer, 독립 연결과 프로세스,
 Docker broker, 빌드된 Fluo 공개 진입점을 사용합니다. 일반 fake suite와 기존
 TCP 및 Event Bus Redis guide 검증을 보존하며 CI나 lane의 PASS를 대신하지 않습니다.
-공개 runtime, API, package 내용은 바꾸지 않는 테스트 전용 변경이므로 changeset은 없습니다.
+Native 회귀 검증에서 gRPC runtime 결함 4개를 발견했습니다. 함께 제공하는
+`@fluojs/microservices` patch는 문서화된 종료·취소 동작을 복원하며 patch changeset을 포함합니다.
 
 ## 준비와 실행
 
@@ -76,12 +77,17 @@ Runner는 readiness log를 구독한 뒤 시작하며 고정 sleep으로 완료�
 readiness, test, cleanup 중 하나라도 실패하면 실행은 nonzero입니다. Broker가
 없으면 skip하지 않으며 실패를 PASS로 바꾸지 않습니다.
 
-Native gRPC의 기존 오류 종료 결함을 검출하면 전체 실행도 실패합니다.
-`67d1ca731`의 runtime에서 server `writer.error()`의 원격 종료 누락이 재현됐습니다.
-실패 단언을 완화하거나 expected failure로 바꾸지 않습니다. 해당 실행의 JSON과
-전체 stderr를 확인하고, 오류를 해결한 별도 runtime 변경 뒤 같은 명령으로 확인하세요.
+수정한 runtime은 아래 gRPC 오류 경로 4개를 포함한 native 16개 사례를 모두
+통과합니다. 원래 단언, deadline, process exit 검사를 유지합니다. 수정은
+writable 종료 전 server error status 전달, outbound RPC 취소, native cancellation에
+따른 inbound iteration 종료를 통해 shutdown drain을 완료시킵니다.
+회귀가 생기면 전체 실행은 계속 실패하며 expected failure인 사례는 없습니다.
 
-| 기존 runtime에서 미충족인 사례 | 실제 관측 |
+원래 `67d1ca731` runtime에서 재현한 진단은 아래와 같습니다. 최초 red receipt와
+전체 stderr는 `.omo/messaging-native/`에 보존하며 새 실행은 별도 receipt를 생성해
+기존 증거를 덮어쓰지 않습니다.
+
+| 원래 실패한 사례 | 수정 전 관측 |
 | --- | --- |
 | `grpc-server-error` | producer 오류가 remote reader에 전달되지 않아 완료 bound 만료. |
 | `grpc-bidi-error` | remote writer 오류가 reader를 실패로 종료시키지 않아 완료 bound 만료. |
@@ -105,7 +111,9 @@ mutation을 식별하고 원본 hash로 복원한 뒤 같은 사례의 통과를
 packed package의 설치 검증은 아닙니다. broker crash/replication 내구성, NATS
 JetStream, MQTT QoS 2/retained replay, Apache Kafka 자체의 cluster 운영,
 Redis replacement listener의 UUID event-group recovery는 이 runner가 입증하지
-않습니다. supplied gRPC server의 native 종료 경계도 이 runner에는 없으며
-기존 fake owner 검증을 보존합니다. Redis cursor·disabled reclaim·fallback 및 request-scoped disposal의
-결정적 세부 검증은 기존 suite가 계속 담당합니다. Book이나 공개 API 계약은
-변경하지 않습니다.
+않습니다. supplied gRPC server의 native 종료 경계는
+`packages/microservices/src/transports/grpc-transport.native-stream-regression.test.ts`가
+별도로 검증하며 기존 fake owner 검증도 보존합니다. Redis cursor·disabled reclaim·fallback 및 request-scoped disposal의
+결정적 세부 검증은 기존 suite가 계속 담당합니다. Book은 변경하지 않습니다.
+API signature는 변경하지 않으며 microservices patch가 기존 stream 실패 및 shutdown
+계약을 복원합니다.

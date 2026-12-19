@@ -5,8 +5,9 @@ English | [한국어](./README.ko.md)
 This is the manual verification path for #4557. It uses installed peers,
 independent connections and processes, Docker brokers, and built Fluo public
 entrypoints. It preserves the ordinary fake suites and existing TCP and Event Bus
-Redis guide checks. It is not a CI or lane PASS. These test-only changes do not
-change public runtime behavior, APIs, or package contents and need no changeset.
+Redis guide checks. It is not a CI or lane PASS. The native regressions discovered
+four gRPC runtime defects; the accompanying `@fluojs/microservices` patch restores
+documented termination and cancellation behavior and includes a patch changeset.
 
 ## Preparation and execution
 
@@ -79,13 +80,17 @@ fixed sleeps. It attempts remaining acquired-resource cleanup even after a
 primary failure. Startup, readiness, test, or cleanup failure makes the run exit
 nonzero. Missing brokers fail rather than skip; failures never become PASS.
 
-Detecting existing native gRPC error-termination defects also fails the full run.
-The runtime at `67d1ca731` reproduced missing remote termination from server
-`writer.error()`. Assertions are not weakened or converted to expected failures.
-Read that run's JSON and complete stderr, then repeat the same command after a
-separate runtime fix.
+The corrected runtime passes all 16 native cases, including all four gRPC error
+paths below, with their original assertions, deadlines, and process exit checks.
+The fix sends server error status before writable termination, cancels outbound
+RPCs, and terminates inbound iteration on native cancellation so shutdown drains.
+Any regression still fails the full run; no case is an expected failure.
 
-| Case not satisfied by the existing runtime | Actual observation |
+The original runtime at `67d1ca731` produced these retained diagnostics. The
+initial red receipts and complete stderr remain under `.omo/messaging-native/`;
+new executions create separate receipts and never overwrite them.
+
+| Original failing case | Observation before the fix |
 | --- | --- |
 | `grpc-server-error` | Producer failure does not reach the remote reader before the completion bound expires. |
 | `grpc-bidi-error` | Remote writer failure does not terminate the reader with an error before the bound expires. |
@@ -111,7 +116,10 @@ verify the latest registry release or a packed-package installation. This runner
 does not prove broker crash/replication durability, NATS JetStream, MQTT QoS 2 or
 retained replay, Apache Kafka cluster operation, or Redis replacement-listener
 UUID event-group recovery. The supplied gRPC server's native shutdown boundary
-is also outside this runner; its existing fake owner checks are preserved.
+is covered separately by
+`packages/microservices/src/transports/grpc-transport.native-stream-regression.test.ts`;
+its existing fake owner checks are preserved.
 Existing suites retain deterministic Redis cursor,
-disabled-reclaim/fallback, and request-scoped disposal checks. The Book and public
-API contracts are unchanged.
+disabled-reclaim/fallback, and request-scoped disposal checks. The Book remains
+unchanged. Public API signatures are unchanged; the microservices patch restores the existing
+stream-failure and shutdown contracts.
