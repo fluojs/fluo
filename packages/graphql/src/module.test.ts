@@ -1,3 +1,4 @@
+import { once } from 'node:events';
 import { createRequire } from 'node:module';
 import { Inject, Scope } from '@fluojs/core';
 import { Container } from '@fluojs/di';
@@ -8,13 +9,13 @@ import { APPLICATION_LOGGER, COMPILED_MODULES, HTTP_APPLICATION_ADAPTER, RUNTIME
 import { IsInt, MinLength } from '@fluojs/validation';
 import { GraphQLObjectType, GraphQLSchema, GraphQLString, GraphQLUnionType } from 'graphql';
 import { describe, expect, it } from 'vitest';
-import { WebSocket } from 'ws';
+import type { WebSocket } from 'ws';
 
 import { OperationScopedDataLoader } from './dataloader/dataloader.js';
 import { Arg, Mutation, Query, Resolver, Subscription } from './decorators.js';
 import { discoverResolverDescriptors } from './discovery.js';
 import { GraphqlModule } from './module.js';
-import { createGraphqlNetworkFixture } from './network.test-fixture.js';
+import { closeSocket, createGraphqlNetworkFixture, createNetworkResources, onceGraphqlWebSocketMessage, onceWebSocketClosed, onceWebSocketCloseEvent, readGraphqlWebSocketMessages } from './network.test-fixture.js';
 import { GraphqlLifecycleService } from './service.js';
 import { GRAPHQL_OPERATION_CONTAINER, GRAPHQL_REQUEST_SCOPED_LOADER_CACHE, type GraphQLContext, listOf } from './types.js';
 
@@ -78,166 +79,46 @@ function createGuardrailSchema(): GraphQLSchema {
   });
 }
 
-type GraphqlWebSocketMessage = {
-  id?: string;
-  payload?: {
-    data?: Record<string, unknown>;
-    errors?: Array<{ message?: string }>;
-  };
-  type: string;
-};
+const { connect, createSocket, defer } = createNetworkResources();
 
-type UnexpectedUpgradeResponse = {
-  on(event: 'data', listener: (chunk: Uint8Array) => void): void;
-  once(event: 'end', listener: () => void): void;
-  once(event: 'error', listener: (error: Error) => void): void;
-  statusCode?: number;
-};
-
-function onceWebSocketClosed(socket: WebSocket): Promise<void> {
-  return new Promise((resolve) => {
-    socket.once('close', () => resolve());
-  });
+async function connectGraphqlWebSocket(port: number, params?: Record<string, unknown>): Promise<WebSocket> {
+  return connect(await resolvePort(port), params);
 }
 
-function onceWebSocketCloseEvent(socket: WebSocket): Promise<{ code: number; reason: string }> {
-  return new Promise((resolve) => {
-    socket.once('close', (code: number, reason: unknown) => {
-      const decoded =
-        typeof reason === 'string'
-          ? reason
-          : Buffer.isBuffer(reason) || reason instanceof Uint8Array
-            ? new TextDecoder().decode(reason)
-            : String(reason ?? '');
-      resolve({ code, reason: decoded });
-    });
-  });
-}
-
-async function openGraphqlWebSocket(port: number): Promise<WebSocket> {
-  const resolvedPort = await resolvePort(port);
-
-  return await new Promise((resolve, reject) => {
-    const socket = new WebSocket(`ws://127.0.0.1:${String(resolvedPort)}/graphql`, 'graphql-transport-ws');
-    socket.once('open', () => resolve(socket));
-    socket.once('error', reject);
-  });
-}
-
-function onceUnexpectedWebSocketUpgradeResponse(socket: WebSocket): Promise<{ body: string; statusCode: number }> {
-  return new Promise((resolve, reject) => {
-    socket.once('unexpected-response', (_request: unknown, response: UnexpectedUpgradeResponse) => {
-      const chunks: Uint8Array[] = [];
-      response.on('data', (chunk: Uint8Array) => {
-        chunks.push(chunk);
-      });
-      response.once('end', () => {
-        resolve({
-          body: chunks.map((chunk) => new TextDecoder().decode(chunk)).join(''),
-          statusCode: response.statusCode ?? 0,
-        });
-      });
-      response.once('error', reject);
-    });
-    socket.once('error', reject);
-  });
-}
-
-function onceGraphqlWebSocketMessage(socket: WebSocket): Promise<GraphqlWebSocketMessage> {
-  return new Promise((resolve, reject) => {
-    const handleClose = (code: number, reason: Buffer) => {
-      reject(new Error(`WebSocket closed before message: ${String(code)} ${reason.toString('utf8')}`));
-    };
-    const handleMessage = (data: unknown) => {
-      socket.off('close', handleClose);
-
-      if (typeof data === 'string') {
-        resolve(JSON.parse(data) as GraphqlWebSocketMessage);
-        return;
+async function onceUnexpectedWebSocketUpgradeResponse(socket: WebSocket) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 2_000);
+  try {
+    const [request, response] = await once(socket, 'unexpected-response', { signal: controller.signal });
+    try {
+      const chunks: Buffer[] = [];
+      const abort = () => response.destroy(new Error('Upgrade response timed out.'));
+      controller.signal.addEventListener('abort', abort, { once: true });
+      try {
+        for await (const chunk of response) chunks.push(chunk);
+        return { body: Buffer.concat(chunks).toString(), statusCode: response.statusCode };
+      } finally {
+        controller.signal.removeEventListener('abort', abort);
       }
-
-      if (data instanceof ArrayBuffer) {
-        resolve(JSON.parse(Buffer.from(data).toString('utf8')) as GraphqlWebSocketMessage);
-        return;
-      }
-
-      if (ArrayBuffer.isView(data)) {
-        resolve(
-          JSON.parse(Buffer.from(data.buffer, data.byteOffset, data.byteLength).toString('utf8')) as GraphqlWebSocketMessage,
-        );
-        return;
-      }
-
-      reject(new Error(`Unsupported websocket message payload: ${String(data)}`));
-    };
-
-    socket.once('close', handleClose);
-    socket.once('message', handleMessage);
-    socket.once('error', reject);
-  });
-}
-
-async function connectGraphqlWebSocket(port: number, connectionParams?: Record<string, unknown>): Promise<WebSocket> {
-  const socket = await openGraphqlWebSocket(port);
-  socket.send(JSON.stringify({ payload: connectionParams, type: 'connection_init' }));
-
-  await expect(onceGraphqlWebSocketMessage(socket)).resolves.toEqual({
-    type: 'connection_ack',
-  });
-
-  return socket;
-}
-
-async function readGraphqlWebSocketMessages(socket: WebSocket, count: number): Promise<GraphqlWebSocketMessage[]> {
-  return await new Promise<GraphqlWebSocketMessage[]>((resolve, reject) => {
-    const messages: GraphqlWebSocketMessage[] = [];
-    const handleClose = (code: number, reason: Buffer) => {
-      cleanup();
-      reject(new Error(`WebSocket closed before collecting ${String(count)} messages: ${String(code)} ${reason.toString('utf8')}`));
-    };
-    const handleError = (error: Error) => {
-      cleanup();
-      reject(error);
-    };
-    const handleMessage = (data: unknown) => {
-      if (typeof data === 'string') {
-        messages.push(JSON.parse(data) as GraphqlWebSocketMessage);
-      } else if (data instanceof ArrayBuffer) {
-        messages.push(JSON.parse(Buffer.from(data).toString('utf8')) as GraphqlWebSocketMessage);
-      } else if (ArrayBuffer.isView(data)) {
-        messages.push(
-          JSON.parse(Buffer.from(data.buffer, data.byteOffset, data.byteLength).toString('utf8')) as GraphqlWebSocketMessage,
-        );
-      } else {
-        cleanup();
-        reject(new Error(`Unsupported websocket message payload: ${String(data)}`));
-        return;
-      }
-
-      if (messages.length >= count) {
-        cleanup();
-        resolve(messages);
-      }
-    };
-    const cleanup = () => {
-      socket.off('close', handleClose);
-      socket.off('error', handleError);
-      socket.off('message', handleMessage);
-    };
-
-    socket.on('close', handleClose);
-    socket.on('error', handleError);
-    socket.on('message', handleMessage);
-  });
+    } finally {
+      request.destroy();
+    }
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function awaitGraphqlLifecycle<T>(signal: Promise<T>, description: string): Promise<T> {
-  const timeout = AbortSignal.timeout(250);
+  let timeout: ReturnType<typeof setTimeout> | undefined;
   const timedOut = new Promise<never>((_, reject) => {
-    timeout.addEventListener('abort', () => reject(new Error(`Timed out waiting for ${description}.`)), { once: true });
+    timeout = setTimeout(() => reject(new Error(`Timed out waiting for ${description}.`)), 250);
   });
 
-  return await Promise.race([signal, timedOut]);
+  try {
+    return await Promise.race([signal, timedOut]);
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 @Inject()
@@ -1021,6 +902,7 @@ describe('@fluojs/graphql', () => {
     });
 
     const socket = await connectGraphqlWebSocket(port);
+    const events = readGraphqlWebSocketMessages(socket, 2);
     socket.send(JSON.stringify({
       id: 'object-sub-1',
       payload: {
@@ -1029,7 +911,7 @@ describe('@fluojs/graphql', () => {
       type: 'subscribe',
     }));
 
-    await expect(readGraphqlWebSocketMessages(socket, 2)).resolves.toEqual([
+    await expect(events).resolves.toEqual([
       {
         id: 'object-sub-1',
         payload: {
@@ -1048,8 +930,7 @@ describe('@fluojs/graphql', () => {
       },
     ]);
 
-    socket.close();
-    await onceWebSocketClosed(socket);
+    await closeSocket(socket);
     await app.close();
   });
 
@@ -1093,6 +974,7 @@ describe('@fluojs/graphql', () => {
     });
 
     const socket = await connectGraphqlWebSocket(port);
+    const events = readGraphqlWebSocketMessages(socket, 2);
     socket.send(JSON.stringify({
       id: 'list-sub-1',
       payload: {
@@ -1101,7 +983,7 @@ describe('@fluojs/graphql', () => {
       type: 'subscribe',
     }));
 
-    await expect(readGraphqlWebSocketMessages(socket, 2)).resolves.toEqual([
+    await expect(events).resolves.toEqual([
       {
         id: 'list-sub-1',
         payload: {
@@ -1120,8 +1002,7 @@ describe('@fluojs/graphql', () => {
       },
     ]);
 
-    socket.close();
-    await onceWebSocketClosed(socket);
+    await closeSocket(socket);
     await app.close();
   });
 
@@ -1180,6 +1061,7 @@ describe('@fluojs/graphql', () => {
     });
 
     const socket = await connectGraphqlWebSocket(port);
+    const events = readGraphqlWebSocketMessages(socket, 2);
     socket.send(JSON.stringify({
       id: 'union-sub-1',
       payload: {
@@ -1189,7 +1071,7 @@ describe('@fluojs/graphql', () => {
       type: 'subscribe',
     }));
 
-    await expect(readGraphqlWebSocketMessages(socket, 2)).resolves.toEqual([
+    await expect(events).resolves.toEqual([
       {
         id: 'union-sub-1',
         payload: {
@@ -1216,8 +1098,7 @@ describe('@fluojs/graphql', () => {
       },
     ]);
 
-    socket.close();
-    await onceWebSocketClosed(socket);
+    await closeSocket(socket);
     await app.close();
   });
 
@@ -1251,14 +1132,13 @@ describe('@fluojs/graphql', () => {
             accept: 'text/event-stream',
           },
           method: 'GET',
-          signal: controller.signal,
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(3000)]),
         },
       );
 
+      reader = response.body?.getReader();
       expect(response.status).toBe(200);
       expect(response.headers.get('content-type')).toContain('text/event-stream');
-
-      reader = response.body?.getReader();
 
       if (!reader) {
         throw new Error('Expected SSE response body reader.');
@@ -1303,6 +1183,7 @@ describe('@fluojs/graphql', () => {
         await reader?.cancel();
       } finally {
         controller.abort();
+        reader?.releaseLock();
         await app.close();
       }
     }
@@ -1335,8 +1216,8 @@ describe('@fluojs/graphql', () => {
         `http://127.0.0.1:${String(await resolvePort(port))}/graphql?query=${encodeURIComponent('subscription { requiredStream }')}`,
         { headers: { accept: 'text/event-stream' }, method: 'GET', signal: AbortSignal.any([controller.signal, AbortSignal.timeout(3000)]) },
       );
-      expect(response.status).toBe(200);
       reader = response.body?.getReader();
+      expect(response.status).toBe(200);
 
       if (!reader) {
         throw new Error('Expected SSE response body reader.');
@@ -1384,6 +1265,7 @@ describe('@fluojs/graphql', () => {
         await reader?.cancel();
       } finally {
         controller.abort();
+        reader?.releaseLock();
         await app.close();
       }
     }
@@ -1414,6 +1296,7 @@ describe('@fluojs/graphql', () => {
     await app.listen();
 
     const socket = await connectGraphqlWebSocket(port);
+    const events = readGraphqlWebSocketMessages(socket, 2);
     socket.send(JSON.stringify({
       id: 'sub-1',
       payload: {
@@ -1422,7 +1305,7 @@ describe('@fluojs/graphql', () => {
       type: 'subscribe',
     }));
 
-    await expect(readGraphqlWebSocketMessages(socket, 2)).resolves.toEqual([
+    await expect(events).resolves.toEqual([
       {
         id: 'sub-1',
         payload: {
@@ -1438,8 +1321,7 @@ describe('@fluojs/graphql', () => {
       },
     ]);
 
-    socket.close();
-    await onceWebSocketClosed(socket);
+    await closeSocket(socket);
     await app.close();
   });
 
@@ -1471,18 +1353,14 @@ describe('@fluojs/graphql', () => {
     await app.listen();
 
     const firstSocket = await connectGraphqlWebSocket(port);
-    const secondSocket = new WebSocket(
-      `ws://127.0.0.1:${String(await resolvePort(port))}/graphql`,
-      'graphql-transport-ws',
-    );
+    const secondSocket = createSocket(await resolvePort(port));
 
     await expect(onceUnexpectedWebSocketUpgradeResponse(secondSocket)).resolves.toEqual({
       body: 'GraphQL websocket connection count exceeds the configured limit.\n',
       statusCode: 503,
     });
 
-    firstSocket.close();
-    await onceWebSocketClosed(firstSocket);
+    await closeSocket(firstSocket);
     await app.close();
   });
 
@@ -1537,6 +1415,7 @@ describe('@fluojs/graphql', () => {
     let releaseOperation: (() => void) | undefined;
     const waitForRelease = new Promise<void>((resolve) => {
       releaseOperation = resolve;
+      defer(() => resolve());
     });
 
     @Inject()
@@ -1572,6 +1451,7 @@ describe('@fluojs/graphql', () => {
     await app.listen();
 
     const socket = await connectGraphqlWebSocket(port);
+    const firstEvent = onceGraphqlWebSocketMessage(socket);
     socket.send(JSON.stringify({
       id: 'sub-1',
       payload: {
@@ -1580,7 +1460,7 @@ describe('@fluojs/graphql', () => {
       type: 'subscribe',
     }));
 
-    await expect(onceGraphqlWebSocketMessage(socket)).resolves.toEqual({
+    await expect(firstEvent).resolves.toEqual({
       id: 'sub-1',
       payload: {
         data: {
@@ -1590,6 +1470,7 @@ describe('@fluojs/graphql', () => {
       type: 'next',
     });
 
+    const limitError = onceGraphqlWebSocketMessage(socket);
     socket.send(JSON.stringify({
       id: 'sub-2',
       payload: {
@@ -1598,7 +1479,7 @@ describe('@fluojs/graphql', () => {
       type: 'subscribe',
     }));
 
-    await expect(onceGraphqlWebSocketMessage(socket)).resolves.toEqual({
+    await expect(limitError).resolves.toEqual({
       id: 'sub-2',
       payload: [
         {
@@ -1609,8 +1490,7 @@ describe('@fluojs/graphql', () => {
     });
 
     releaseOperation?.();
-    socket.close();
-    await onceWebSocketClosed(socket);
+    await closeSocket(socket);
     await app.close();
   });
 
@@ -1618,6 +1498,7 @@ describe('@fluojs/graphql', () => {
     let releaseOperation: (() => void) | undefined;
     const waitForRelease = new Promise<void>((resolve) => {
       releaseOperation = resolve;
+      defer(() => resolve());
     });
 
     @Inject()
@@ -1651,6 +1532,7 @@ describe('@fluojs/graphql', () => {
     await app.listen();
 
     const socket = await connectGraphqlWebSocket(port);
+    const events = readGraphqlWebSocketMessages(socket, 2);
     socket.send(JSON.stringify({
       id: 'sub-1',
       payload: {
@@ -1666,7 +1548,7 @@ describe('@fluojs/graphql', () => {
       type: 'subscribe',
     }));
 
-    await expect(readGraphqlWebSocketMessages(socket, 2)).resolves.toEqual([
+    await expect(events).resolves.toEqual([
       {
         id: 'sub-1',
         payload: {
@@ -1688,8 +1570,7 @@ describe('@fluojs/graphql', () => {
     ]);
 
     releaseOperation?.();
-    socket.close();
-    await onceWebSocketClosed(socket);
+    await closeSocket(socket);
     await app.close();
   });
 
@@ -1702,6 +1583,7 @@ describe('@fluojs/graphql', () => {
     let releaseOperation: (() => void) | undefined;
     const waitForRelease = new Promise<void>((resolve) => {
       releaseOperation = resolve;
+      defer(() => resolve());
     });
 
     @Inject()
@@ -1751,6 +1633,7 @@ describe('@fluojs/graphql', () => {
     await app.listen();
 
     const socket = await connectGraphqlWebSocket(port);
+    const event = onceGraphqlWebSocketMessage(socket);
     socket.send(JSON.stringify({
       id: 'sub-1',
       payload: {
@@ -1759,7 +1642,7 @@ describe('@fluojs/graphql', () => {
       type: 'subscribe',
     }));
 
-    await expect(onceGraphqlWebSocketMessage(socket)).resolves.toEqual({
+    await expect(event).resolves.toEqual({
       id: 'sub-1',
       payload: {
         data: {
@@ -1769,8 +1652,7 @@ describe('@fluojs/graphql', () => {
       type: 'next',
     });
 
-    socket.close();
-    await onceWebSocketClosed(socket);
+    await closeSocket(socket);
     await awaitGraphqlLifecycle(destroyed, 'disconnected websocket operation cleanup');
 
     expect(lifecycleEvents).toEqual(expect.arrayContaining(['resolver:started', 'resolver:destroy', 'state:destroy']));
@@ -2044,6 +1926,7 @@ describe('@fluojs/graphql', () => {
 
     // Operation 3 (WebSocket): websocket operation receives fresh loader instance
     const socket = await connectGraphqlWebSocket(port);
+    const firstEvents = readGraphqlWebSocketMessages(socket, 2);
     socket.send(JSON.stringify({
       id: 'sub-op-1',
       payload: {
@@ -2052,7 +1935,7 @@ describe('@fluojs/graphql', () => {
       type: 'subscribe',
     }));
 
-    await expect(readGraphqlWebSocketMessages(socket, 2)).resolves.toEqual([
+    await expect(firstEvents).resolves.toEqual([
       {
         id: 'sub-op-1',
         payload: {
@@ -2071,6 +1954,7 @@ describe('@fluojs/graphql', () => {
     expect(poisonedLoaderCache.size).toBe(0);
 
     // Operation 4 (WebSocket): subsequent websocket operation is also isolated
+    const secondEvents = readGraphqlWebSocketMessages(socket, 2);
     socket.send(JSON.stringify({
       id: 'sub-op-2',
       payload: {
@@ -2079,7 +1963,7 @@ describe('@fluojs/graphql', () => {
       type: 'subscribe',
     }));
 
-    await expect(readGraphqlWebSocketMessages(socket, 2)).resolves.toEqual([
+    await expect(secondEvents).resolves.toEqual([
       {
         id: 'sub-op-2',
         payload: {
@@ -2097,7 +1981,7 @@ describe('@fluojs/graphql', () => {
     expect(batchCallCount).toBe(4);
     expect(poisonedLoaderCache.size).toBe(0);
 
-    socket.close();
+    await closeSocket(socket);
     await app.close();
   });
 
@@ -2541,8 +2425,13 @@ describe('@fluojs/graphql — provider scopes', () => {
       postGraphql(port, '{ requestId }'),
       postGraphql(port, '{ requestId }'),
     ]);
-    await awaitGraphqlLifecycle(bothResolversEntered, 'both request-scoped resolvers entering');
-    releaseOverlap?.();
+    const overlap = awaitGraphqlLifecycle(bothResolversEntered, 'both request-scoped resolvers entering');
+    try {
+      await Promise.race([overlap, operations.then(() => overlap)]);
+    } finally {
+      releaseOverlap?.();
+      await Promise.allSettled([operations]);
+    }
     const [op1, op2] = await operations;
 
     const id1 = (op1 as { data?: { requestId?: string } }).data?.requestId;
@@ -2682,6 +2571,10 @@ describe('@fluojs/graphql — provider scopes', () => {
     const firstSocket = await connectGraphqlWebSocket(port);
     const secondSocket = await connectGraphqlWebSocket(port);
 
+    const received = Promise.all([
+      readGraphqlWebSocketMessages(firstSocket, 2),
+      readGraphqlWebSocketMessages(secondSocket, 2),
+    ]);
     firstSocket.send(JSON.stringify({
       id: 'sub-a',
       payload: {
@@ -2697,10 +2590,7 @@ describe('@fluojs/graphql — provider scopes', () => {
       type: 'subscribe',
     }));
 
-    const [firstMessages, secondMessages] = await Promise.all([
-      readGraphqlWebSocketMessages(firstSocket, 2),
-      readGraphqlWebSocketMessages(secondSocket, 2),
-    ]);
+    const [firstMessages, secondMessages] = await received;
     const firstId = firstMessages.find((message) => message.type === 'next')?.payload?.data?.requestIds;
     const secondId = secondMessages.find((message) => message.type === 'next')?.payload?.data?.requestIds;
 
@@ -2708,9 +2598,7 @@ describe('@fluojs/graphql — provider scopes', () => {
     expect(secondId).toMatch(/^subscription-/);
     expect(firstId).not.toBe(secondId);
 
-    firstSocket.close();
-    secondSocket.close();
-    await Promise.all([onceWebSocketClosed(firstSocket), onceWebSocketClosed(secondSocket)]);
+    await Promise.all([closeSocket(firstSocket), closeSocket(secondSocket)]);
     await app.close();
   });
 
@@ -2809,6 +2697,7 @@ describe('@fluojs/graphql — provider scopes', () => {
     await app.listen();
 
     const socket = await connectGraphqlWebSocket(port, { token: 'ws-token-1784' });
+    const events = readGraphqlWebSocketMessages(socket, 2);
     socket.send(JSON.stringify({
       id: 'ctx',
       payload: {
@@ -2817,7 +2706,7 @@ describe('@fluojs/graphql — provider scopes', () => {
       type: 'subscribe',
     }));
 
-    await expect(readGraphqlWebSocketMessages(socket, 2)).resolves.toEqual([
+    await expect(events).resolves.toEqual([
       {
         id: 'ctx',
         payload: {
@@ -2838,8 +2727,7 @@ describe('@fluojs/graphql — provider scopes', () => {
       },
     ]);
 
-    socket.close();
-    await onceWebSocketClosed(socket);
+    await closeSocket(socket);
     await app.close();
   });
 
@@ -2893,6 +2781,7 @@ describe('@fluojs/graphql — provider scopes', () => {
     await app.listen();
 
     const socket = await connectGraphqlWebSocket(port);
+    const events = readGraphqlWebSocketMessages(socket, 2);
     socket.send(JSON.stringify({
       id: 'tracked',
       payload: {
@@ -2901,7 +2790,7 @@ describe('@fluojs/graphql — provider scopes', () => {
       type: 'subscribe',
     }));
 
-    await expect(readGraphqlWebSocketMessages(socket, 2)).resolves.toEqual([
+    await expect(events).resolves.toEqual([
       {
         id: 'tracked',
         payload: {
@@ -2920,12 +2809,12 @@ describe('@fluojs/graphql — provider scopes', () => {
     await expect(awaitGraphqlLifecycle(destroyed, 'websocket operation cleanup')).resolves.toBe('subscription-probe-1784');
     expect(destroyedIds).toEqual(['subscription-probe-1784']);
 
-    socket.close();
-    await onceWebSocketClosed(socket);
+    await closeSocket(socket);
     await app.close();
   });
 
   it('disposes live websocket subscription providers when the application shuts down first', async () => {
+    const releaseSubscription = new Promise<void>((resolve) => defer(() => resolve()));
     const destroyedIds: string[] = [];
     let destroyedResolve: ((value: string) => void) | undefined;
     const destroyed = new Promise<string>((resolve) => {
@@ -2952,7 +2841,7 @@ describe('@fluojs/graphql — provider scopes', () => {
       @Subscription()
       async *liveRequestIds(): AsyncGenerator<string, void, void> {
         yield this.probe.id;
-        await new Promise<void>(() => undefined);
+        await releaseSubscription;
       }
     }
 
@@ -2976,6 +2865,7 @@ describe('@fluojs/graphql — provider scopes', () => {
     await app.listen();
 
     const socket = await connectGraphqlWebSocket(port);
+    const event = onceGraphqlWebSocketMessage(socket);
     socket.send(JSON.stringify({
       id: 'live-tracked',
       payload: {
@@ -2984,7 +2874,7 @@ describe('@fluojs/graphql — provider scopes', () => {
       type: 'subscribe',
     }));
 
-    await expect(onceGraphqlWebSocketMessage(socket)).resolves.toEqual({
+    await expect(event).resolves.toEqual({
       id: 'live-tracked',
       payload: {
         data: {

@@ -2,11 +2,158 @@ import { createNodeTestApplication } from './test-support/application.js';
 import type { HttpApplicationAdapter } from '@fluojs/http';
 import { HTTP_APPLICATION_ADAPTER } from '@fluojs/runtime/internal';
 import { NodeHttpApplicationAdapter } from '@fluojs/platform-nodejs';
-import { afterEach } from 'vitest';
+import { afterEach, expect } from 'vitest';
+import { WebSocket } from 'ws';
 
 type GraphqlTestApplication = Awaited<ReturnType<typeof createNodeTestApplication>>;
 type GraphqlTestApplications = Map<number, GraphqlTestApplication | undefined>;
 type Closeable = { close: () => Promise<void> };
+
+type Cleanup = () => void | Promise<void>;
+
+export async function drainNetworkResources(cleanups: Cleanup[]): Promise<void> {
+  const failures: unknown[] = [];
+  for (const cleanup of cleanups.splice(0).reverse()) {
+    try {
+      await cleanup();
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  if (failures.length) throw new AggregateError(failures, 'GraphQL network fixture cleanup failed.');
+}
+
+export function createNetworkResources() {
+  const cleanups: Cleanup[] = [];
+  afterEach(() => drainNetworkResources(cleanups));
+  function defer(cleanup: Cleanup): void {
+    cleanups.push(cleanup);
+  }
+
+  function createSocket(port: number): WebSocket {
+    const socket = new WebSocket(`ws://127.0.0.1:${String(port)}/graphql`, 'graphql-transport-ws');
+    defer(async () => {
+      if (socket.readyState === WebSocket.CLOSED) return;
+      if (socket.readyState === WebSocket.CONNECTING) {
+        // A rejected upgrade has no established connection. ws reports the
+        // intentional handshake cancellation as an error before emitting close.
+        await new Promise<void>((resolve, reject) => {
+          const timeout = setTimeout(() => {
+            cleanup();
+            reject(new Error('Timed out cancelling WebSocket handshake.'));
+          }, 2_000);
+          const cancelled = (error: Error) => {
+            if (error.message !== 'WebSocket was closed before the connection was established') reject(error);
+          };
+          const closed = () => {
+            cleanup();
+            resolve();
+          };
+          const cleanup = () => {
+            clearTimeout(timeout);
+            socket.off('error', cancelled);
+            socket.off('close', closed);
+          };
+          socket.once('error', cancelled);
+          socket.once('close', closed);
+          socket.terminate();
+        });
+        return;
+      }
+      const closed = onceWebSocketClosed(socket);
+      socket.terminate();
+      await closed;
+    });
+    return socket;
+  }
+
+  async function openSocket(port: number): Promise<WebSocket> {
+    const socket = createSocket(port);
+    await observeSocket<void>(socket, 'open', (resolve) => {
+      const opened = () => resolve();
+      socket.once('open', opened);
+      return () => socket.off('open', opened);
+    });
+    return socket;
+  }
+
+  async function connect(port: number, payload?: Record<string, unknown>): Promise<WebSocket> {
+    const socket = await openSocket(port);
+    const acknowledgement = onceGraphqlWebSocketMessage(socket);
+    socket.send(JSON.stringify({ payload, type: 'connection_init' }));
+    await expect(acknowledgement).resolves.toEqual({ type: 'connection_ack' });
+    return socket;
+  }
+
+  return { defer, createSocket, openSocket, connect };
+}
+
+function observeSocket<T>(
+  socket: WebSocket,
+  event: string,
+  subscribe: (resolve: (value: T) => void, reject: (error: unknown) => void) => () => void,
+): Promise<T> {
+  let unsubscribe: (() => void) | undefined;
+  let timeout: ReturnType<typeof setTimeout>;
+  const closed = (code: number, reason: Buffer) => {
+    fail(new Error(`Socket closed before ${event}: ${code} ${reason.toString()}`));
+  };
+  let fail: (error: unknown) => void;
+  return new Promise<T>((resolve, reject) => {
+    fail = reject;
+    timeout = setTimeout(() => reject(new Error(`Timed out waiting for ${event}`)), 2_000);
+    socket.once('error', fail);
+    if (event !== 'close') socket.once('close', closed);
+    unsubscribe = subscribe(resolve, reject);
+  }).finally(() => {
+    clearTimeout(timeout);
+    socket.off('error', fail);
+    socket.off('close', closed);
+    unsubscribe?.();
+  });
+}
+
+export function onceWebSocketCloseEvent(socket: WebSocket) {
+  return observeSocket<{ code: number; reason: string }>(socket, 'close', (resolve) => {
+    const closed = (code: number, reason: Buffer) => resolve({ code, reason: reason.toString() });
+    socket.once('close', closed);
+    return () => socket.off('close', closed);
+  });
+}
+
+export async function onceWebSocketClosed(socket: WebSocket): Promise<void> {
+  await onceWebSocketCloseEvent(socket);
+}
+
+export async function closeSocket(socket: WebSocket): Promise<void> {
+  const closed = onceWebSocketClosed(socket);
+  socket.close();
+  await closed;
+}
+
+type Message = { type: string; payload?: { data?: Record<string, unknown> } };
+
+export function readGraphqlWebSocketMessages(socket: WebSocket, count: number): Promise<Message[]> {
+  return observeSocket<Message[]>(socket, `${count} messages`, (resolve, reject) => {
+    const messages: Message[] = [];
+    const receive = (data: WebSocket.RawData) => {
+      try {
+        const bytes = Array.isArray(data) ? Buffer.concat(data) : data;
+        messages.push(JSON.parse(new TextDecoder().decode(bytes)));
+        if (messages.length === count) resolve(messages);
+      } catch (error) {
+        reject(error);
+      }
+    };
+    socket.on('message', receive);
+    return () => socket.off('message', receive);
+  });
+}
+
+export async function onceGraphqlWebSocketMessage(socket: WebSocket) {
+  const [message] = await readGraphqlWebSocketMessages(socket, 1);
+  return message;
+}
 
 /**
  * Owns GraphQL test applications and maps logical port tokens to bound ports.
