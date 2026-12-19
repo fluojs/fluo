@@ -170,7 +170,8 @@ export function buildVerificationPlan({ changedFiles, identity, manifest = readV
     }
     const commands = definition.commands.filter((item) => !item.when
       || item.when === 'isolated-benchmark' && applicableBenchmark
-      || item.when === 'react-app-benchmark' && applicableReactBenchmark)
+      || item.when === 'react-app-benchmark' && applicableReactBenchmark
+      || item.when.startsWith('package:') && (mode === 'full' || selection.packageNames.includes(item.when.slice(8))))
       .map((item) => {
         if (!['pnpm', 'node', 'bun'].includes(item.executable)
           || !Array.isArray(item.argv) || item.argv.some((arg) => typeof arg !== 'string') || item.cwd !== '.') {
@@ -254,7 +255,8 @@ export function buildVerificationPlan({ changedFiles, identity, manifest = readV
     }
     if (packagePaths.length) {
       selected.add('packages-1');
-      task('packages-1').commands = [install, command('pnpm', ['vitest', 'run', '--project', 'packages', ...packagePaths, '--maxWorkers=1'])];
+      task('packages-1').commands = [install, command('pnpm', ['vitest', 'run', '--project', 'packages', ...packagePaths, '--maxWorkers=1']),
+        ...task('packages-1').commands.filter(({ when }) => when?.startsWith('package:'))];
       for (const id of ['compatibility-floor', 'compatibility-next']) {
         selected.add(id);
         task(id).commands = [install, buildCommands[1],

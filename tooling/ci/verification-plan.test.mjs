@@ -190,6 +190,95 @@ test('buildVerificationPlan: email leaf -> executes affected packages without un
     argv.includes('--filter=@fluojs/email')));
 });
 
+for (const suite of [
+  {
+    owner: 'platform-nextjs', executable: 'pnpm',
+    argv: ['--filter', '@fluojs/platform-nextjs', 'test:e2e'],
+    paths: ['packages/platform-nextjs/src/index.ts', 'packages/platform-nextjs/e2e/fixture/backend.ts',
+      'packages/http/src/index.ts'],
+    builds: ['platform-nextjs', 'core', 'http', 'runtime'],
+  },
+  {
+    owner: 'email', executable: 'node',
+    argv: ['--test', 'packages/email/tests/queue-binary-attachments.node.test.mjs'],
+    paths: ['packages/email/src/index.ts', 'packages/email/tests/queue-binary-attachments.node.test.mjs',
+      'packages/notifications/src/index.ts'],
+    builds: ['email', 'queue', 'notifications', 'core', 'runtime'],
+  },
+  {
+    owner: 'discord', executable: 'node',
+    argv: ['--test', 'packages/discord/src/webhook-cancellation.test.ts'],
+    paths: ['packages/discord/src/index.ts', 'packages/discord/src/webhook-cancellation.test.ts',
+      'packages/notifications/src/index.ts'],
+    builds: ['discord', 'notifications', 'core', 'runtime'],
+  },
+]) {
+  test(`buildVerificationPlan: ${suite.owner} real host/emitted suite -> one primary execution after its build closure`, () => {
+    for (const [changedFiles, options] of [
+      ...suite.paths.map((path) => [[path], {}]),
+      [['packages/email/src/index.ts'], { forceFull: true }],
+      [['packages/email/src/index.ts'], { profile: 'extended' }],
+      [['package.json'], {}],
+    ]) {
+      const plan = buildVerificationPlan({ changedFiles, identity, ...options });
+      const executions = plan.tasks.flatMap((task) => task.commands
+        .filter(({ executable, argv }) => executable === suite.executable
+          && JSON.stringify(argv) === JSON.stringify(suite.argv))
+        .map((command) => ({ task, command })));
+
+      assert.equal(executions.length, 1, changedFiles.join(','));
+      const { task, command } = executions[0];
+      assert.equal(task.id, 'packages-1');
+      assert.equal(task.runtime, 'primary');
+      assert.equal(command.cwd, '.');
+      assert.deepEqual(task.dependencies, ['build']);
+      assert.deepEqual(task.inputs, ['build.tar']);
+      assert.deepEqual(task.commands[0].argv, ['install', '--frozen-lockfile']);
+      if (plan.mode === 'scoped') {
+        for (const name of suite.builds) {
+          assert.ok(plan.selection.buildDirectories.includes(`packages/${name}`), `${suite.owner}: ${name}`);
+          assert.ok(plan.tasks.find(({ id }) => id === 'build').commands
+            .some(({ argv }) => argv.includes(`--filter=@fluojs/${name}`)), name);
+        }
+      }
+    }
+    for (const path of ['packages/i18n/src/index.ts', 'docs/reference/node-support.md']) {
+      const plan = buildVerificationPlan({ changedFiles: [path], identity });
+      assert.equal(plan.tasks.flatMap(({ commands }) => commands).some(({ executable, argv }) =>
+        executable === suite.executable && JSON.stringify(argv) === JSON.stringify(suite.argv)), false, path);
+      assert.ok(!plan.selection.buildDirectories.includes(`packages/${suite.owner}`), path);
+    }
+  });
+}
+
+test('buildVerificationPlan: native-web selection -> standalone lifecycle harness remains separate from real workerd', () => {
+  for (const [changedFiles, options] of [
+    [['package.json'], {}],
+    [['packages/platform-cloudflare-workers/src/index.ts'], {}],
+    [['packages/http/src/index.ts'], {}],
+    [['docs/reference/node-support.md'], { profile: 'extended' }],
+  ]) {
+    const plan = buildVerificationPlan({ changedFiles, identity, ...options });
+    const task = plan.tasks.find(({ id }) => id === 'native-web');
+    assert.ok(task);
+    for (const file of [
+      'tooling/native-runtime/cloudflare-workers-response-cookie-conformance-harness.test.mjs',
+      'tooling/native-runtime/cloudflare-workers-response-cookie-conformance.test.mjs',
+    ]) {
+      assert.equal(task.commands.filter(({ executable, argv }) =>
+        executable === 'node' && JSON.stringify(argv) === JSON.stringify(['--test', file])).length, 1, file);
+      assert.equal(plan.tasks.filter(({ id }) => id !== 'native-web').flatMap(({ commands }) => commands)
+        .filter(({ argv }) => argv.includes(file)).length, 0, file);
+    }
+    assert.ok(task.commands.some(({ executable, argv }) => executable === 'bun'
+      && argv.includes('tooling/native-runtime/response-cookie-conformance.test.mjs')));
+    assert.ok(task.commands.some(({ argv }) =>
+      argv.includes('packages/testing/src/portability/web-runtime-adapter-portability.test.ts')));
+    assert.deepEqual(task.inputs, ['build.tar']);
+    assert.deepEqual(task.dependencies, ['build']);
+  }
+});
+
 test('buildVerificationPlan: CLI script changes -> retain the Node script regression suite', () => {
   for (const file of ['packages/cli/scripts/local-test-env.mjs', 'packages/cli/scripts/local-test-env.test.mjs']) {
     const plan = buildVerificationPlan({ changedFiles: [file], identity });
