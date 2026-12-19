@@ -2,6 +2,29 @@
 
 ## [Unreleased]
 
+## 4.0.0
+
+### Patch Changes
+
+- [#4011](https://github.com/fluojs/fluo/pull/4011) [`a436c3b`](https://github.com/fluojs/fluo/commit/a436c3b855f05087d04ef921e05eac9e53f7de93) Thanks [@ayden94](https://github.com/ayden94)! - Remove package-wide Node engine installation gates from shared runtime packages
+  and existing Bun/Workers integration paths. This also removes transitive
+  first-party Node engine gates from native adapters.
+
+  Supported Node versions remain `>=24.0.0 <27`; Node-specific subpaths, crypto,
+  drivers, optional peers and native runtime limitations retain their documented
+  contracts. Omitting `engines.node` does not add support for unverified runtimes
+  or make every exported feature portable.
+
+- [#4058](https://github.com/fluojs/fluo/pull/4058) [`b1a5604`](https://github.com/fluojs/fluo/commit/b1a5604c7b7430d239342c15446c9da26df48ab4) Thanks [@ayden94](https://github.com/ayden94)! - Document the separate default 5000 ms runtime callback budget for Terminus `/ready`. Indicator or platform work that exceeds this budget returns HTTP 503 unavailable. `TerminusModuleOptions` currently cannot raise the callback budget, and increasing indicator or platform probe timeouts alone does not extend it.
+
+- Updated dependencies [[`87b37b5`](https://github.com/fluojs/fluo/commit/87b37b5b33c15fea5197ed6c635d0e11cbe03b70), [`c7d8153`](https://github.com/fluojs/fluo/commit/c7d8153fce0974fad55423591374ba41ac58ed36), [`59e9955`](https://github.com/fluojs/fluo/commit/59e995560248a19533e1d0e4d58cf10ed57555e1), [`54dced9`](https://github.com/fluojs/fluo/commit/54dced97e2c87646f0ff1f782dea360ac3393e88), [`81e5c81`](https://github.com/fluojs/fluo/commit/81e5c81e8587cc39f1ce9f009e74e03046d792ca), [`0292be2`](https://github.com/fluojs/fluo/commit/0292be25da54ccf22ac24feebc6b971822b59526), [`1271a87`](https://github.com/fluojs/fluo/commit/1271a87d1599cbd7ff85fe11dd20bb3aaddc1fbe), [`064609c`](https://github.com/fluojs/fluo/commit/064609ce31bf8aa8ed1eb9f1ae0852e67b2871ac), [`2a05748`](https://github.com/fluojs/fluo/commit/2a0574891d6de44b866b8ca337bf01d782bd5fde), [`ac7ce8d`](https://github.com/fluojs/fluo/commit/ac7ce8d09a0631ab993ca326a2680dd80fe30380), [`5b2a293`](https://github.com/fluojs/fluo/commit/5b2a293c49533e4f536c3328e255bf83df3c4c9d), [`5fb1827`](https://github.com/fluojs/fluo/commit/5fb18273a55d09ca4096b270122bd27544865cd4), [`51af097`](https://github.com/fluojs/fluo/commit/51af0975f9ea5ff05c4024637d7946943b250b91), [`b3324b1`](https://github.com/fluojs/fluo/commit/b3324b19005dc791c7a1ebb1d286e95dadb02113), [`8ee09f7`](https://github.com/fluojs/fluo/commit/8ee09f7e86cb5247da65fed94848933e62213695), [`1fe212d`](https://github.com/fluojs/fluo/commit/1fe212d4b49e6e2d1ef577d6ee62962e6da5bafb), [`93f2213`](https://github.com/fluojs/fluo/commit/93f22136266b93238c8db6a11160949867ce97ba), [`559fd2d`](https://github.com/fluojs/fluo/commit/559fd2df4c7a230a6bbdb4b89a23f1a5f8991f32), [`8817120`](https://github.com/fluojs/fluo/commit/8817120f21180ced38dda95b9fbbfb1133bb2a82), [`c0e0cb7`](https://github.com/fluojs/fluo/commit/c0e0cb7e67f07752c554a811a1d04e9e0e8f4337), [`7c3ded4`](https://github.com/fluojs/fluo/commit/7c3ded4f98f96ff702d3cf6466ef2e158045883e), [`31082f9`](https://github.com/fluojs/fluo/commit/31082f9e405d90edfea1646c60536316614bf7d1), [`021afd7`](https://github.com/fluojs/fluo/commit/021afd76b8c48684c1e14f051412236bd5108357), [`d642f02`](https://github.com/fluojs/fluo/commit/d642f0281c34206b9684fe2bd116a9b230c29f0e), [`c28bf37`](https://github.com/fluojs/fluo/commit/c28bf37a82d62932b30138191e28451d5c2f3b5b), [`24646e5`](https://github.com/fluojs/fluo/commit/24646e5a87e1a85bc0b822e07f619f92800e0d3c), [`501e133`](https://github.com/fluojs/fluo/commit/501e133a5a55d75e2c9df57333d5fedb14d1617b), [`0058c45`](https://github.com/fluojs/fluo/commit/0058c453fbbdbb7279dd1e89483d1cd0bc1ee1fa), [`582171e`](https://github.com/fluojs/fluo/commit/582171e97b94c201bfd9a10cd23bbc3630f238aa), [`020502f`](https://github.com/fluojs/fluo/commit/020502f6b2e0c422e47c805924233c3d45cae152), [`39fd20a`](https://github.com/fluojs/fluo/commit/39fd20a3304b7dde87f88219e9914ddd61d4992c), [`8d85512`](https://github.com/fluojs/fluo/commit/8d85512e23be52f2fbfed650080f2960eb85bd7f), [`37c0c31`](https://github.com/fluojs/fluo/commit/37c0c31f8bbbc752688c035d02259ecb8ac9615a), [`a436c3b`](https://github.com/fluojs/fluo/commit/a436c3b855f05087d04ef921e05eac9e53f7de93), [`74672b8`](https://github.com/fluojs/fluo/commit/74672b88ae81e4425518dd84288a4a46e0b9e4be), [`67c7426`](https://github.com/fluojs/fluo/commit/67c74265bb177b6652c79744932eec585968dfac), [`4eae1bc`](https://github.com/fluojs/fluo/commit/4eae1bcfd9fe0db90b6ed608cf58969a6f4acc6d), [`44d7d68`](https://github.com/fluojs/fluo/commit/44d7d68497d4c2013ace9dcafdf185ba67f92c4e), [`9f05606`](https://github.com/fluojs/fluo/commit/9f0560690a54e325b4eb90d0a156c5a751f0868b), [`1bdd6be`](https://github.com/fluojs/fluo/commit/1bdd6becdb77881f29e05b3d94fe79a56fccc17a), [`56e25f9`](https://github.com/fluojs/fluo/commit/56e25f9a8aadabcd9e8f9560903999bcfa8a5248), [`b1a5604`](https://github.com/fluojs/fluo/commit/b1a5604c7b7430d239342c15446c9da26df48ab4), [`73d14ba`](https://github.com/fluojs/fluo/commit/73d14ba7f2b1e32976a2578d2904861c939a277d), [`b9c267d`](https://github.com/fluojs/fluo/commit/b9c267d1bf609f5f6d720ac9888f45d93c274ab8), [`a300bde`](https://github.com/fluojs/fluo/commit/a300bde7122ba41c39c25e101bd485a115538505), [`abc2046`](https://github.com/fluojs/fluo/commit/abc2046f13836b6972b188b06598998706ff3416), [`8f80684`](https://github.com/fluojs/fluo/commit/8f80684659d786b6866c6ac852c3ba0e8274c79e), [`ab19f61`](https://github.com/fluojs/fluo/commit/ab19f610ec89c246a771f1664d1c8a780a696285)]:
+  - @fluojs/core@2.2.0
+  - @fluojs/runtime@4.0.0
+  - @fluojs/drizzle@4.0.0
+  - @fluojs/di@3.2.0
+  - @fluojs/http@3.3.0
+  - @fluojs/prisma@3.0.0
+
 ## 3.0.0
 
 ### Major Changes
