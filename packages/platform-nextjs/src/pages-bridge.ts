@@ -21,6 +21,7 @@ interface NextPagesRequestSource extends Readable {
 interface NextPagesResponseTarget extends Writable {
   statusCode: number;
   statusMessage: string;
+  flushHeaders?(): void;
   setHeader(
     name: string,
     value: number | string | readonly string[],
@@ -196,6 +197,10 @@ async function writeWebResponse(
       };
       signal.addEventListener('abort', onAbort, { once: true });
       try {
+        const mediaType = response.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase();
+        if (mediaType === 'text/event-stream' && !signal.aborted && !target.destroyed && !target.writableEnded) {
+          target.flushHeaders?.();
+        }
         while (!signal.aborted) {
           const { done, value } = await reader.read();
           if (done || signal.aborted) {

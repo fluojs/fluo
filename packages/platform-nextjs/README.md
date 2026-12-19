@@ -219,6 +219,10 @@ The Pages bridge converts the raw `IncomingMessage` into a Web request, keeps
 Fluo body parsing and size limits authoritative, and streams the Web response
 back through `ServerResponse`.
 
+For `text/event-stream` responses with a body, the Pages bridge sends the
+committed response headers before reading the first SSE frame. No initial
+event or heartbeat is required to deliver the headers.
+
 Input is read on demand rather than queued ahead of the Fluo parser. An oversized
 upload can receive HTTP 413 before it finishes; only after the response is sent
 does the bridge discard the remaining input, without taking ownership of the
