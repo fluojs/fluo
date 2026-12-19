@@ -126,8 +126,12 @@ describe('Nodemailer real SMTP boundary', () => {
     const firstError = failure === 'close watch' ? watchError : new Error(`${failure} failed`);
 
     try {
+      const closeWatch = boundary.closed[0];
+      if (!closeWatch) {
+        throw new Error('SMTP connection close watch was not registered.');
+      }
       socket.emit('error', watchError);
-      await new Promise<void>((resolve) => setImmediate(resolve));
+      await expect(closeWatch).resolves.toEqual({ error: watchError });
       await expect(runSmtpTest(
         async () => { if (failure === 'body') throw firstError; },
         () => { if (failure !== 'close watch') throw failure === 'body' ? new Error('later close failure') : firstError; },
