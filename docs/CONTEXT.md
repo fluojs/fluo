@@ -273,6 +273,14 @@ The [package surface](./reference/package-surface.md) and
 [release publish list](./contracts/release-governance.md#intended-publish-surface)
 include this adapter.
 
+For methods that allow a body, the [Pages Router body rules](../packages/platform-nextjs/README.md#pages-router)
+distinguish an absent body (neither `Content-Length` nor `Transfer-Encoding`)
+from an explicit zero-byte stream (`Content-Length: 0` or chunked framing with
+only the final chunk). The bridge reads the body on demand and drains any
+remaining upload only after the response completes. Next.js retains socket
+ownership. See [`pages-bridge.test.ts`](../packages/platform-nextjs/src/pages-bridge.test.ts)
+for real HTTP coverage.
+
 Opt-in `defineNextApplication({ key, load })` retains one application Promise,
 including failure, per key in the same JS global without HMR replacement or
 automatic retry. It does not share across processes/workers/serverless instances

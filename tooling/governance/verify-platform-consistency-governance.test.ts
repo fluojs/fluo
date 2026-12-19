@@ -1700,6 +1700,32 @@ describe('enforceContractCompanionUpdates', () => {
     ).not.toThrow();
   });
 
+  it('requires discoverability and tooling companions for Next Pages request body framing (#4423)', async () => {
+    const { enforceContractCompanionUpdates } = await loadGovernanceInternals();
+    const changedFiles = [
+      '.changeset/nextjs-pages-request-body-framing.md',
+      'packages/platform-nextjs/README.md',
+      'packages/platform-nextjs/README.ko.md',
+      'packages/platform-nextjs/src/pages-bridge.ts',
+      'packages/platform-nextjs/src/pages-bridge.test.ts',
+      'packages/platform-nextjs/src/pages-router.test.ts',
+    ];
+    const withContext = [...changedFiles, 'docs/CONTEXT.md', 'docs/CONTEXT.ko.md'];
+    const complete = [
+      ...withContext,
+      'tooling/governance/verify-platform-consistency-governance.test.ts',
+    ];
+    const discoverabilityError = /docs\/CONTEXT\.md and docs\/CONTEXT\.ko\.md discoverability updates/u;
+
+    expect(() => enforceContractCompanionUpdates(changedFiles)).toThrow(discoverabilityError);
+    for (const missing of ['docs/CONTEXT.md', 'docs/CONTEXT.ko.md']) {
+      const incomplete = complete.filter((path) => path !== missing);
+      expect(() => enforceContractCompanionUpdates(incomplete)).toThrow(discoverabilityError);
+    }
+    expect(() => enforceContractCompanionUpdates(withContext)).toThrow(/CI\/tooling enforcement updates/u);
+    expect(() => enforceContractCompanionUpdates(complete)).not.toThrow();
+  });
+
   it('requires context and governance regression companions for CQRS status contract updates', async () => {
     // Given: a bilingual CQRS status contract update with runtime-field regression evidence.
     const { enforceContractCompanionUpdates } = await loadGovernanceInternals();
