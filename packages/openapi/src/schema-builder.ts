@@ -1038,7 +1038,7 @@ function ensureErrorResponseSchema(componentSchemas: Record<string, OpenApiSchem
                   field: { type: 'string' },
                   message: { type: 'string' },
                   source: {
-                    enum: ['path', 'query', 'header', 'cookie', 'body'],
+                    enum: ['path', 'query', 'header', 'cookie', 'body', 'files'],
                     type: 'string',
                   },
                 },

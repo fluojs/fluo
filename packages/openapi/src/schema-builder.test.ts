@@ -84,6 +84,27 @@ function acceptsSchema(document: OpenApiDocument, schema: OpenApiSchemaObject, v
 }
 
 describe('buildOpenApiDocument', () => {
+  it('includes file validation failures without requiring a source on every error detail', () => {
+    @Controller('/uploads')
+    class UploadController {
+      @Post('/')
+      upload() {}
+    }
+
+    const document = buildOpenApiDocument({
+      descriptors: createHandlerMapping([{ controllerToken: UploadController }]).descriptors,
+      title: 'Upload API',
+      version: '1.0.0',
+    });
+
+    const detail = document.components?.schemas?.ErrorResponse?.properties?.error?.properties?.details?.items;
+    expect(detail?.properties?.source).toEqual({
+      type: 'string',
+      enum: ['path', 'query', 'header', 'cookie', 'body', 'files'],
+    });
+    expect(detail?.required).toEqual(['code', 'message']);
+  });
+
   it.each([
     { source: 'query', bind: FromQuery },
     { source: 'header', bind: FromHeader },
