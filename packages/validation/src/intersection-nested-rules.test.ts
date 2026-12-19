@@ -31,10 +31,11 @@ describe('IntersectionType nested rules', () => {
     const validator = new DefaultValidator();
 
     // When
-    const result = validator.materialize({ child: { name: 'fluo', rank: 1 } }, CombinedParentDto);
+    const result = await validator.materialize({ child: { name: 'fluo', rank: 1 } }, CombinedParentDto);
 
     // Then
-    await expect(result).resolves.toMatchObject({ child: { name: 'fluo', rank: 1 } });
+    expect(result).toMatchObject({ child: { name: 'fluo', rank: 1 } });
+    expect(Object.getPrototypeOf(result.child)).toBe(Object.prototype);
   });
 
   it.each([

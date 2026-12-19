@@ -725,11 +725,19 @@ describe('ThrottlerGuard — in-memory store', () => {
     const ctx1 = createRequestContext('10.0.0.1');
     const ctx2 = createRequestContext('10.0.0.2');
 
-    await guard.canActivate(createGuardContext(TestController, 'action', ctx1));
-    await guard.canActivate(createGuardContext(TestController, 'action', ctx2));
-    await guard.canActivate(createGuardContext(TestController, 'other', ctx1));
+    await expect(guard.canActivate(createGuardContext(TestController, 'action', ctx1))).resolves.toBe(true);
+    await expect(guard.canActivate(createGuardContext(TestController, 'action', ctx2))).resolves.toBe(true);
+    await expect(guard.canActivate(createGuardContext(TestController, 'other', ctx1))).resolves.toBe(true);
 
-    expect(true).toBe(true);
+    await expect(guard.canActivate(createGuardContext(TestController, 'action', ctx1))).rejects.toThrow(
+      'Too Many Requests',
+    );
+    await expect(guard.canActivate(createGuardContext(TestController, 'action', ctx2))).rejects.toThrow(
+      'Too Many Requests',
+    );
+    await expect(guard.canActivate(createGuardContext(TestController, 'other', ctx1))).rejects.toThrow(
+      'Too Many Requests',
+    );
   });
 
   it('uses raw socket identity by default even when proxy headers are present', async () => {
