@@ -587,6 +587,12 @@ function enforceMigrationSemantics(relativePath, markdown) {
     }
   }
   // A correct clause elsewhere must not conceal a reversed selection or ownership rule.
+  const deniedOwnership = ko
+    ? /watch.*module shutdown.*책임이 아니/iu
+    : /watch.*module shutdown.*(?:not|never).*owned manager/iu;
+  if (sentences.some((sentence) => deniedOwnership.test(sentence))) {
+    failRecipe(relativePath, 'CONFIG_MIGRATION_SEMANTICS');
+  }
   const contradictions = ko ? [
     /생략.*(?:항상|무조건).*\.env.*읽/u,
     /\[\].*(?:파일.*활성|파일을 읽)/u,
@@ -595,7 +601,6 @@ function enforceMigrationSemantics(relativePath, markdown) {
     /(?:별도|두 번째).*reload.*(?:등록합니다|필요합니다)/u,
     /reload.*service identity.*(?:교체|변경)/u,
     /reload.*(?:검증|validation).*생략/u,
-    /watch.*module shutdown.*책임이 아니/iu,
   ] : [
     /omitted.*(?:always|unconditionally).*\.env/iu,
     /\[\].*(?:enables? file|reads? files?)/iu,
@@ -604,7 +609,6 @@ function enforceMigrationSemantics(relativePath, markdown) {
     /(?:register|requires?).*(?:second|separate).*reload/iu,
     /reload.*replac.*service identity/iu,
     /reload.*(?:never validates?|skips? validation)/iu,
-    /watch.*module shutdown.*(?:not|never).*owned manager/iu,
   ];
   if (sentences.some((sentence) => contradictions.some((pattern) => pattern.test(sentence)) &&
     !(ko ? /않|아니/u : /\b(?:not|without|no)\b/iu).test(sentence))) {

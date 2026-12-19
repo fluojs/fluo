@@ -206,7 +206,7 @@ export function enforceExpressMiddlewareDocs(
       for (const statement of clauses(markdown).map((entry) => entry.replace(/`/gu, '')).flatMap((entry) =>
         entry.split(/,\s*(?:and|but|however)\s+|\s+(?:but|however)\s+|(?<=지만)\s*/iu))) {
         assert(!(native.test(statement) && portable.test(statement) &&
-          /(?:can|may|directly compatible|할 수 있|호환됩니다)/iu.test(statement) && !negative.test(statement)),
+          /(?:can|may|directly compatible|^\s*pass\b|할 수 있|호환됩니다|직접 전달하세요)/iu.test(statement) && !negative.test(statement)),
         `${path}: EXPRESS_NATIVE_COMPATIBILITY contradicts the portable middleware boundary.`);
         assert(!(/nativeMiddleware/u.test(statement) &&
           /(?:after.*(?:Router|routing)|(?:Router|routing).*이후|reverse.*array order|역순)/iu.test(statement) &&

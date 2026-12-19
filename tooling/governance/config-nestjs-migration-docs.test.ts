@@ -215,6 +215,17 @@ const migrationClauses = [
 
 describe('Config migration prose semantics', () => {
   it.each([
+    ['docs/getting-started/migrate-from-nestjs.md', 'Watch and module shutdown belong', 'Watch and module shutdown do not belong'],
+    ['docs/getting-started/migrate-from-nestjs.ko.md', 'manager의 lifecycle 책임이다', 'manager의 lifecycle 책임이 아니다'],
+  ])('rejects reversed lifecycle ownership in %s', (relativePath, before, after) => {
+    const original = read(relativePath);
+    const mutated = original.replace(before, after);
+    expect(mutated).not.toBe(original);
+    expect(() => enforceConfigNestjsMigrationDocs((path) => path === relativePath ? mutated : read(path)))
+      .toThrow(/CONFIG_MIGRATION_SEMANTICS/u);
+  });
+
+  it.each([
     ['docs/getting-started/migrate-from-nestjs.md', '`watch: true`, or no explicit', '`watch: true`, and no explicit'],
     ['docs/getting-started/migrate-from-nestjs.ko.md', '`watch: true`이거나', '`watch: true`이고'],
   ])('rejects an AND interpretation of default file selection in %s', (relativePath, before, after) => {

@@ -65,6 +65,18 @@ describe('Express middleware documentation semantics', () => {
     ['.md', '.ko.md'].map((suffix) => `${base}${suffix}`));
   const readText = (path: string): string => readFileSync(join(repoRoot, path), 'utf8');
 
+  it.each([
+    ['.md', 'Do not pass an Express/Connect function', 'Pass an Express/Connect function'],
+    ['.ko.md', '직접 전달하지 마세요', '직접 전달하세요'],
+  ])('rejects an imperative to pass a native function in %s', (suffix, denial, instruction) => {
+    const relativePath = `packages/platform-express/README${suffix}`;
+    const original = readText(relativePath);
+    const mutated = original.replace(denial, instruction);
+    expect(mutated).not.toBe(original);
+    expect(() => enforceExpressApplicationOwnershipDocs((path) => path === relativePath ? mutated : readText(path)))
+      .toThrow(/EXPRESS_NATIVE_COMPATIBILITY/u);
+  });
+
   it.each(documents)('rejects direct native compatibility beside healthy clauses in %s', (relativePath) => {
     const contradiction = relativePath.endsWith('.ko.md')
       ? 'Native Express/Connect middleware를 fluo middleware로 직접 전달할 수 있습니다.'
