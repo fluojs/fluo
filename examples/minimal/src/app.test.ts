@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { Test } from '@fluojs/testing';
 
@@ -16,9 +16,11 @@ describe('HelloService', () => {
 
 describe('HelloController', () => {
   it('delegates to HelloService', () => {
-    const fakeService = { greet: () => ({ message: 'Hello, World!' }) };
+    const fakeService = { greet: vi.fn(() => ({ message: 'Hello, World!' })) };
     const controller = new HelloController(fakeService as HelloService);
     expect(controller.greet()).toEqual({ message: 'Hello, World!' });
+    expect(fakeService.greet).toHaveBeenCalledTimes(1);
+    expect(fakeService.greet).toHaveBeenCalledWith('World');
   });
 });
 
