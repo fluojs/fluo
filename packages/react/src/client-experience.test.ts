@@ -35,7 +35,7 @@ it('includes a bounded page-owned stylesheet in the server composition', () => {
   expect(html).toContain('href="/assets/route-only.css"');
 });
 
-it('resets only the approved page render after a throw without a new HTTP request', async () => {
+it.each([false, true])('resets only the approved page render after a throw without a new HTTP request (controlled failure: %s)', async (fail) => {
   // Given: the official composition contains a persistent interactive shell and a throwing page.
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   window.history.replaceState(null, '', '/products/sku-42');
@@ -58,58 +58,94 @@ it('resets only the approved page render after a throw without a new HTTP reques
   }
   const container = document.createElement('div');
   document.body.append(container);
-  const root: Root = createRoot(container);
-  await act(async () => {
-    root.render(createElement(ReactClientRouterProvider, {
-      initialSnapshot: createReactRouteSnapshot({ url: '/products/sku-42' }),
-    }, createElement(Shell)));
-  });
-  expect(container.querySelector('[aria-label="Page rendering failed"]')).not.toBeNull();
-  const shell = container.querySelector('main > button');
-  await act(async () => { shell?.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+  const failure = new Error('controlled page reset assertion failure');
+  let unmountCalls = () => 0;
+  const exercise = async () => {
+    const root: Root = createRoot(container);
+    try {
+      const unmount = vi.spyOn(root, 'unmount');
+      unmountCalls = () => unmount.mock.calls.length;
+      await act(async () => {
+        root.render(createElement(ReactClientRouterProvider, {
+          initialSnapshot: createReactRouteSnapshot({ url: '/products/sku-42' }),
+        }, createElement(Shell)));
+      });
+      expect(container.querySelector('[aria-label="Page rendering failed"]')).not.toBeNull();
+      const shell = container.querySelector('main > button');
+      await act(async () => { shell?.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
 
-  // When: the user resets the page boundary after the component can render again.
-  throws = false;
-  await act(async () => {
-    container.querySelector<HTMLButtonElement>('[aria-label="Page rendering failed"] button')?.click();
-  });
+      // When: the user resets the page boundary after the component can render again.
+      throws = false;
+      await act(async () => {
+        container.querySelector<HTMLButtonElement>('[aria-label="Page rendering failed"] button')?.click();
+      });
 
-  // Then: route, document and interactive shell survive, without another approval.
-  expect(container.querySelector('h1')?.textContent).toBe('Product 42');
-  expect(container.querySelector('main > button')?.textContent).toBe('Shell 1');
-  expect(window.location.pathname).toBe('/products/sku-42');
-  expect(request).not.toHaveBeenCalled();
-  expect(consoleError).toHaveBeenCalled();
-  await act(async () => { root.unmount(); });
+      // Then: route, document and interactive shell survive, without another approval.
+      expect(container.querySelector('h1')?.textContent).toBe('Product 42');
+      expect(container.querySelector('main > button')?.textContent).toBe('Shell 1');
+      expect(window.location.pathname).toBe('/products/sku-42');
+      expect(request).not.toHaveBeenCalled();
+      expect(consoleError).toHaveBeenCalled();
+      if (fail) throw failure;
+    } finally {
+      await act(async () => { root.unmount(); });
+    }
+  };
+  if (fail) {
+    await expect(exercise()).rejects.toBe(failure);
+  } else {
+    await exercise();
+  }
+  expect(unmountCalls()).toBe(1);
+  expect(container.isConnected).toBe(true);
+  expect(container.childNodes).toHaveLength(0);
 });
 
-it('keeps the shell usable when the page error view itself throws', async () => {
+it.each([false, true])('keeps the shell usable when the page error view itself throws (controlled failure: %s)', async (fail) => {
   // Given: an approved page and its application-provided error view both throw.
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
   const container = document.createElement('div');
   document.body.append(container);
-  const root = createRoot(container);
   function BrokenPage(): never {
     throw new Error('Broken page');
   }
-  await act(async () => {
-    root.render(createElement(ReactClientRouterProvider, {
-      initialSnapshot: createReactRouteSnapshot({ url: '/products/sku-42' }),
-    }, createElement('main', null,
-      createElement('button', { type: 'button' }, 'Usable shell'),
-      createElement(ReactNavigationExperience, {
-        destination: null,
-        page: createElement(BrokenPage),
-        renderError: () => { throw new Error('Broken fallback'); },
-      }),
-    )));
-  });
+  const failure = new Error('controlled fallback assertion failure');
+  let unmountCalls = () => 0;
+  const exercise = async () => {
+    const root = createRoot(container);
+    try {
+      const unmount = vi.spyOn(root, 'unmount');
+      unmountCalls = () => unmount.mock.calls.length;
+      await act(async () => {
+        root.render(createElement(ReactClientRouterProvider, {
+          initialSnapshot: createReactRouteSnapshot({ url: '/products/sku-42' }),
+        }, createElement('main', null,
+          createElement('button', { type: 'button' }, 'Usable shell'),
+          createElement(ReactNavigationExperience, {
+            destination: null,
+            page: createElement(BrokenPage),
+            renderError: () => { throw new Error('Broken fallback'); },
+          }),
+        )));
+      });
 
-  // When: React transfers the failing error view to the outer diagnostic boundary.
-  // Then: a document-exit link and the shell remain interactive, not a blank root.
-  expect(container.querySelector('[aria-label="Page error view failed"] a')?.getAttribute('href')).toBe(window.location.href);
-  expect(container.querySelector('main button')?.textContent).toBe('Usable shell');
-  expect(consoleError).toHaveBeenCalledWith('React destination error view failed', expect.any(Error));
-  await act(async () => { root.unmount(); });
+      // When: React transfers the failing error view to the outer diagnostic boundary.
+      // Then: a document-exit link and the shell remain interactive, not a blank root.
+      expect(container.querySelector('[aria-label="Page error view failed"] a')?.getAttribute('href')).toBe(window.location.href);
+      expect(container.querySelector('main button')?.textContent).toBe('Usable shell');
+      expect(consoleError).toHaveBeenCalledWith('React destination error view failed', expect.any(Error));
+      if (fail) throw failure;
+    } finally {
+      await act(async () => { root.unmount(); });
+    }
+  };
+  if (fail) {
+    await expect(exercise()).rejects.toBe(failure);
+  } else {
+    await exercise();
+  }
+  expect(unmountCalls()).toBe(1);
+  expect(container.isConnected).toBe(true);
+  expect(container.childNodes).toHaveLength(0);
 });

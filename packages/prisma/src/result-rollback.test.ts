@@ -265,8 +265,9 @@ describe('Prisma Result policy public seam', () => {
       },
     }, { strictTransactions: false, rollbackObserver: observerDouble });
     // When / Then: only an exact native-returned signal can become a normal Result.
-    await expect(wrapper.transaction(async () => false, undefined, { shouldRollback: () => true }))
-      .rejects.toMatchObject({ message: 'native rollback transport failure' });
+    const transaction = wrapper.transaction(async () => false, undefined, { shouldRollback: () => true });
+    await expect(transaction).rejects.toMatchObject({ message: 'native rollback transport failure' });
+    await expect(transaction).rejects.toBe(reported);
     expect(reported?.cause).toBeInstanceOf(TransactionRollbackOnlyError);
   });
 });

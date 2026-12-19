@@ -1253,6 +1253,7 @@ describe('@fluojs/mongoose Transaction decorator contract (RED - pending Task 9 
         await expect(service.create('Ada')).rejects.toThrow(
           'Explicit session: null conflicts with ambient transaction session',
         );
+        expect(events.filter((event) => event.startsWith('model:User:create:docs='))).toHaveLength(0);
       } finally {
         await app.close();
       }
@@ -1303,6 +1304,7 @@ describe('@fluojs/mongoose Transaction decorator contract (RED - pending Task 9 
           'Explicit session: null conflicts with ambient transaction session',
         );
         expect(events).not.toContain('model:User:create:session=set');
+        expect(events.filter((event) => event.startsWith('model:User:create:docs='))).toHaveLength(0);
       } finally {
         await app.close();
       }
@@ -1694,6 +1696,7 @@ describe('@fluojs/mongoose Transaction decorator contract (RED - pending Task 9 
           'Explicit session conflicts with ambient transaction session',
         );
         expect(events).not.toContain('model:User:create:session=set');
+        expect(events.filter((event) => event.startsWith('model:User:create:docs='))).toHaveLength(0);
       } finally {
         await app.close();
       }

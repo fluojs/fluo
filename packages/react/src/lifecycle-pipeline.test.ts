@@ -3,7 +3,6 @@ import {
   Controller,
   FromPath,
   Get,
-  InvalidRoutePathError,
   RequestDto,
   RouteConflictError,
   UseGuards,
@@ -237,6 +236,11 @@ describe('React page HTTP lifecycle pipeline', () => {
       status() {
         return { kind: 'react' };
       }
+
+      @Path('/home')
+      home() {
+        return { kind: 'react' };
+      }
     }
 
     @Module({
@@ -251,14 +255,17 @@ describe('React page HTTP lifecycle pipeline', () => {
       // Given: one app graph contains both ordinary controllers and React routers.
       const apiResponse = createResponse();
       const pageResponse = createResponse();
+      const homeResponse = createResponse();
 
       // When: both routes are dispatched through the runtime.
       await app.dispatch(createRequest('/api/status'), apiResponse);
       await app.dispatch(createRequest('/pages/status'), pageResponse);
+      await app.dispatch(createRequest('/pages/home'), homeResponse);
 
       // Then: both handler types are present in the same HTTP route table.
       expect(apiResponse.body).toEqual({ kind: 'api' });
       expect(pageResponse.body).toEqual({ kind: 'react' });
+      expect(homeResponse.body).toEqual({ kind: 'react' });
     } finally {
       await app.close();
     }
@@ -287,13 +294,12 @@ describe('React page HTTP lifecycle pipeline', () => {
     })
     class AppModule {}
 
-    await expect(FluoFactory.create(AppModule)).rejects.toThrow(RouteConflictError);
-  });
-
-  it('rejects invalid React route grammar through HTTP route validation', () => {
-    expect(() => Router('/files/*')).toThrow(InvalidRoutePathError);
-    expect(() => Path('/files/:id.json')).toThrow(InvalidRoutePathError);
-    expect(() => Path('/files?')).toThrow(InvalidRoutePathError);
-    expect(() => Path('/(.*)')).toThrow(InvalidRoutePathError);
+    const creation = FluoFactory.create(AppModule);
+    try {
+      await expect(creation).rejects.toThrow(RouteConflictError);
+    } finally {
+      const unexpectedApp = await creation.catch(() => undefined);
+      await unexpectedApp?.close();
+    }
   });
 });

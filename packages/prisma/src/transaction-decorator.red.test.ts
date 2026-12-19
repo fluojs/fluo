@@ -543,6 +543,7 @@ describe('@fluojs/prisma Transaction decorator — named/accessor contract', () 
 
     const usersEvents: string[] = [];
     const analyticsEvents: string[] = [];
+    const analyticsResult = [{ id: 'r1' }];
 
     const usersTransactionClient = {
       report: {
@@ -557,7 +558,7 @@ describe('@fluojs/prisma Transaction decorator — named/accessor contract', () 
       report: {
         async findMany() {
           analyticsEvents.push('analytics-tx:findMany');
-          return [{ id: 'r1' }];
+          return analyticsResult;
         },
       },
     };
@@ -613,17 +614,22 @@ describe('@fluojs/prisma Transaction decorator — named/accessor contract', () 
     });
 
     const app = await FluoFactory.create(AppModule);
-    const service = await app.container.resolve(MultiDatabaseService);
+    try {
+      const service = await app.container.resolve(MultiDatabaseService);
+      const result = await service.loadAnalytics();
 
-    const result = await service.loadAnalytics();
-
-    expect(analyticsEvents).toContain('analytics:transaction:start');
-    expect(analyticsEvents).toContain('analytics:transaction:end');
-    expect(analyticsEvents).toContain('analytics-tx:findMany');
-    expect(usersEvents).not.toContain('users:transaction:start');
-    expect(result).toEqual([{ id: 'r1' }]);
-
-    await app.close();
+      expect(analyticsEvents).toEqual([
+        'analytics:connect',
+        'analytics:transaction:start',
+        'analytics-tx:findMany',
+        'analytics:transaction:end',
+      ]);
+      expect(usersEvents).toEqual(['users:connect']);
+      expect(result).toEqual([{ id: 'r1' }]);
+      expect(result).toBe(analyticsResult);
+    } finally {
+      await app.close();
+    }
   });
 
   it('does not confuse two clients when only one is decorated', async () => {
@@ -1146,6 +1152,14 @@ describe('@fluojs/prisma Transaction decorator — named/accessor contract', () 
       ).toBe('boundary-drain-started');
 
       expect(events).toEqual(['connect', 'transaction:start', 'service:start']);
+      expect(prisma.createPlatformStatusSnapshot().details).toMatchObject({
+        activeTransactionBoundaries: 1,
+        lifecycleState: 'shutting-down',
+      });
+      const late = vi.fn(async () => 'late');
+      await expect(prisma.transaction(late)).rejects.toThrow('Prisma transaction boundaries are not available during shutdown.');
+      await expect(prisma.requestTransaction(late)).rejects.toThrow('Prisma request transactions are not available during shutdown.');
+      expect(late).not.toHaveBeenCalled();
 
       releaseTransaction();
 

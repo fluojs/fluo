@@ -714,7 +714,7 @@ function closeBunServerWithDrain(
 ): Promise<void> {
   return (async () => {
     const results = await Promise.allSettled([
-      server.stop(stopActiveConnections),
+      (async () => server.stop(stopActiveConnections))(),
       waitForDrain(),
     ]);
     const rejections = results.flatMap((result) => result.status === 'rejected' ? [result.reason] : []);

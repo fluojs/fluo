@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 
-import { act, createElement, useReducer } from 'react';
+import { act, createElement, useCallback, useReducer } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { StudioLiveEvent } from '../../../contracts.js';
+import type { StudioAction } from '../../../entities/studio/actions.js';
 import type { StudioDashboardState } from '../../../entities/studio/model.js';
 import { initialStudioState } from '../../../entities/studio/model.js';
 import { studioReducer } from './reducer.js';
@@ -143,31 +144,43 @@ describe('useStudioLiveConnection', () => {
     };
 
     const observedStates: StudioDashboardState[] = [];
+    const observedActions = vi.fn();
     function Harness() {
       const [state, dispatch] = useReducer(studioReducer, initialStudioState);
       observedStates.push(state);
-      useStudioLiveConnection(dispatch);
+      const report = useCallback((action: StudioAction) => {
+        observedActions(action);
+        dispatch(action);
+      }, []);
+      useStudioLiveConnection(report);
       return null;
     }
 
     const container = document.createElement('div');
     document.body.append(container);
     const root: Root = createRoot(container);
-    root.render(createElement(Harness));
-
-    await vi.waitFor(() => {
-      expect(fetchSignal).toBeDefined();
-    });
-    root.unmount();
+    try {
+      root.render(createElement(Harness));
+      await vi.waitFor(() => {
+        expect(fetchSignal).toBeDefined();
+      });
+    } finally {
+      root.unmount();
+    }
     if (!fetchSignal) {
       throw new Error('Expected the Studio state fetch to receive an AbortSignal.');
     }
     expect(fetchSignal.aborted).toBe(true);
 
-    resolveFetch(new Response(JSON.stringify({ events: [liveSnapshotEvent()], sequence: 4 }), { status: 200 }));
-    await Promise.resolve();
-    await Promise.resolve();
+    observedActions.mockClear();
+    const response = new Response(JSON.stringify({ events: [liveSnapshotEvent()], sequence: 4 }), { status: 200 });
+    const readReplay = vi.spyOn(response, 'json');
+    await act(async () => {
+      resolveFetch(response);
+    });
 
+    expect(readReplay).not.toHaveBeenCalled();
+    expect(observedActions).not.toHaveBeenCalled();
     expect(FakeEventSource.instances).toHaveLength(0);
     expect(observedStates.some((state) => state.events.length > 0)).toBe(false);
   });
@@ -290,40 +303,60 @@ describe('useStudioLiveConnection', () => {
 
   it('closes the event source, listeners, and stale timer on unmount', async () => {
     vi.useFakeTimers();
+    const setIntervalSpy = vi.spyOn(window, 'setInterval');
     const clearIntervalSpy = vi.spyOn(window, 'clearInterval');
     vi.stubGlobal('EventSource', FakeEventSource);
     (window as typeof window & { __FLUO_STUDIO__?: { eventsUrl: string } }).__FLUO_STUDIO__ = {
       eventsUrl: '/api/events?token=test-token',
     };
 
+    const observedActions = vi.fn();
     function Harness() {
       const [state, dispatch] = useReducer(studioReducer, initialStudioState);
-      useStudioLiveConnection(dispatch);
+      const report = useCallback((action: StudioAction) => {
+        observedActions(action);
+        dispatch(action);
+      }, []);
+      useStudioLiveConnection(report);
       return createElement('output', null, state.connection.status);
     }
 
     const container = document.createElement('div');
     document.body.append(container);
     const root: Root = createRoot(container);
-    root.render(createElement(Harness));
-
-    await vi.waitFor(() => {
-      expect(FakeEventSource.instances).toHaveLength(1);
-    });
-    const source = FakeEventSource.instances[0];
-    expect(source?.listeners.get('message')?.size).toBe(1);
-    for (const eventType of liveEventTypes) {
-      expect(source?.listeners.get(eventType)?.size).toBe(1);
+    let retainedListener: EventListener | undefined;
+    try {
+      root.render(createElement(Harness));
+      await vi.waitFor(() => {
+        expect(FakeEventSource.instances).toHaveLength(1);
+      });
+      const source = FakeEventSource.instances[0];
+      expect(source?.listeners.get('message')?.size).toBe(1);
+      for (const eventType of liveEventTypes) {
+        expect(source?.listeners.get(eventType)?.size).toBe(1);
+      }
+      retainedListener = source?.listeners.get('message')?.values().next().value;
+      expect(retainedListener).toBeTypeOf('function');
+    } finally {
+      root.unmount();
     }
-
-    root.unmount();
-
+    const source = FakeEventSource.instances[0];
     expect(source?.closed).toBe(true);
     expect(clearIntervalSpy).toHaveBeenCalledTimes(1);
     expect(source?.listeners.get('message')?.size).toBe(0);
     for (const eventType of liveEventTypes) {
       expect(source?.listeners.get(eventType)?.size).toBe(0);
     }
+
+    const staleCallback = setIntervalSpy.mock.calls.find(([, delay]) => delay === 5_000)?.[0];
+    expect(staleCallback).toBeTypeOf('function');
+    observedActions.mockClear();
+    vi.advanceTimersByTime(25_001);
+    retainedListener?.(new MessageEvent('message', { data: JSON.stringify(liveSnapshotEvent()) }));
+    source?.onopen?.(new Event('open'));
+    source?.onerror?.(new Event('error'));
+    if (typeof staleCallback === 'function') staleCallback();
+    expect(observedActions).not.toHaveBeenCalled();
   });
 
   it('reports a controlled error when direct EventSource construction fails', async () => {
