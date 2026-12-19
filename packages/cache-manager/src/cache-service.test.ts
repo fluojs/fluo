@@ -378,10 +378,29 @@ describe('CacheService — general cache contract (outside HTTP interceptor)', (
       await expect(cache.get('key')).resolves.toEqual({ computed: true });
     });
 
-    it('deduplicates concurrent remember misses for the same key', async () => {
+    it('shares concurrent same-key remember misses and serves a later hit from the store', async () => {
       const entered = createDeferred<void>();
+      const allowSecondRead = createDeferred<void>();
+      const readsFinished = createDeferred<void>();
       const release = createDeferred<{ computed: boolean }>();
-      const cache = createCacheService(createStore());
+      const value = { computed: true };
+      const store = createStore();
+      const read = store.get.bind(store);
+      const readResults: unknown[] = [];
+      let readsStarted = 0;
+      vi.spyOn(store, 'get').mockImplementation(async <T>(key: string) => {
+        readsStarted += 1;
+        if (readsStarted === 2) {
+          await allowSecondRead.promise;
+        }
+        const result = await read<T>(key);
+        readResults.push(result);
+        if (readResults.length === 2) {
+          readsFinished.resolve();
+        }
+        return result;
+      });
+      const cache = createCacheService(store);
       const loader = vi.fn(() => {
         entered.resolve();
         return release.promise;
@@ -393,16 +412,33 @@ describe('CacheService — general cache contract (outside HTTP interceptor)', (
       const settlement = Promise.allSettled([first, second]);
       try {
         await awaitSignal(entered.promise, 'same-key loader to enter');
-        expect(loader).toHaveBeenCalledTimes(1);
-      } finally {
-        release.resolve({ computed: true });
-        await settlement;
-      }
+        allowSecondRead.resolve();
+        await awaitSignal(readsFinished.promise, 'both store reads while the loader is pending');
+        expect(readResults).toEqual([undefined, undefined]);
 
-      await expect(first).resolves.toEqual({ computed: true });
-      await expect(second).resolves.toEqual({ computed: true });
-      expect(loader).toHaveBeenCalledTimes(1);
-      await expect(cache.get('key')).resolves.toEqual({ computed: true });
+        release.resolve(value);
+        await awaitSignal(settlement, 'both concurrent remember calls to settle');
+        expect(await settlement).toEqual([
+          { status: 'fulfilled', value },
+          { status: 'fulfilled', value },
+        ]);
+        expect(loader).toHaveBeenCalledTimes(1);
+
+        const laterLoader = vi.fn(async () => ({ computed: false }));
+        const later = cache.remember('key', laterLoader);
+        await awaitSignal(later, 'the later remember hit to settle');
+        await expect(later).resolves.toEqual(value);
+        expect(laterLoader).not.toHaveBeenCalled();
+        expect(readResults).toEqual([undefined, undefined, value]);
+      } finally {
+        allowSecondRead.resolve();
+        release.resolve(value);
+        try {
+          await awaitSignal(settlement, 'concurrent remember cleanup');
+        } finally {
+          await awaitSignal(cache.close(), 'cache close');
+        }
+      }
     });
 
     it('remember uses provided TTL', async () => {
