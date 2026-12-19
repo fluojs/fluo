@@ -1047,7 +1047,7 @@ describe('advanced runtime branching source excerpts', () => {
     {
       sourcePath: 'packages/platform-nodejs/src/node/internal-node-listen.ts',
       startLine: 21,
-      endLine: 101,
+      endLine: 105,
       fenceLanguage: 'typescript',
     },
     {

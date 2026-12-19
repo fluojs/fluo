@@ -1437,6 +1437,8 @@ describe('@fluojs/mongoose', () => {
     const events: string[] = [];
     const controller = new AbortController();
     let resolveSession!: () => void;
+    let resolveSessionEndStarted!: () => void;
+    let releaseSessionEnd!: () => void;
     let resolveSessionEnded!: () => void;
     const sessionReady = new Promise<void>((resolve) => {
       resolveSession = resolve;
@@ -1444,9 +1446,18 @@ describe('@fluojs/mongoose', () => {
     const sessionEnded = new Promise<void>((resolve) => {
       resolveSessionEnded = resolve;
     });
+    const sessionEndStarted = new Promise<void>((resolve) => {
+      resolveSessionEndStarted = resolve;
+    });
+    const sessionEndReleased = new Promise<void>((resolve) => {
+      releaseSessionEnd = resolve;
+    });
     const session = createFakeSession(events);
-    session.endSession = () => {
-      events.push('session:end');
+    session.endSession = async () => {
+      events.push('session:end:start');
+      resolveSessionEndStarted();
+      await sessionEndReleased;
+      events.push('session:end:done');
       resolveSessionEnded();
     };
 
@@ -1459,21 +1470,35 @@ describe('@fluojs/mongoose', () => {
       },
     };
 
-    const mongoose = new MongooseConnection<typeof connection>(connection);
+    const mongoose = new MongooseConnection<typeof connection>(connection, () => {
+      events.push('dispose');
+    });
     const requestTransaction = mongoose.requestTransaction(async () => {
       events.push('request:work');
       return 'ok';
     }, controller.signal);
 
-    controller.abort(new Error('client aborted during session acquisition'));
+    const observed = Promise.allSettled([requestTransaction]);
+    let shutdown: Promise<void> | undefined;
+    try {
+      controller.abort(new Error('client aborted during session acquisition'));
+      await expect(requestTransaction).rejects.toThrow('client aborted during session acquisition');
+      expect(events).toEqual(['connection:startSession:start']);
+      shutdown = mongoose.onApplicationShutdown();
+      expect(events).not.toContain('dispose');
 
-    await expect(requestTransaction).rejects.toThrow('client aborted during session acquisition');
-    expect(events).toEqual(['connection:startSession:start']);
-
-    resolveSession();
-    await sessionEnded;
-
-    expect(events).toEqual(['connection:startSession:start', 'connection:startSession:end', 'session:end']);
+      resolveSession();
+      await sessionEndStarted;
+      expect(events).toEqual(['connection:startSession:start', 'connection:startSession:end', 'session:end:start']);
+      releaseSessionEnd();
+      await sessionEnded;
+      await shutdown;
+      expect(events).toEqual(['connection:startSession:start', 'connection:startSession:end', 'session:end:start', 'session:end:done', 'dispose']);
+    } finally {
+      resolveSession();
+      releaseSessionEnd();
+      await Promise.allSettled([observed, shutdown ?? mongoose.onApplicationShutdown()]);
+    }
   });
 
   it('aborts requestTransaction while waiting for delegated connection.transaction startup', async () => {
@@ -1489,22 +1514,38 @@ describe('@fluojs/mongoose', () => {
       async transaction(fn) {
         events.push('connection:transaction:start');
         await transactionReady;
-        return fn(session);
+        try {
+          return await fn(session);
+        } finally {
+          await session.endSession();
+          events.push('connection:transaction:cleanup');
+        }
       },
     };
 
-    const mongoose = new MongooseConnection<typeof connection>(connection);
+    const mongoose = new MongooseConnection<typeof connection>(connection, () => {
+      events.push('dispose');
+    });
     const requestTransaction = mongoose.requestTransaction(async () => {
       events.push('request:work');
       return 'ok';
     }, controller.signal);
 
-    controller.abort(new Error('client aborted during delegated transaction startup'));
-
-    await expect(requestTransaction).rejects.toThrow('client aborted during delegated transaction startup');
-    expect(events).toEqual(['connection:transaction:start']);
-
-    resolveTransaction();
+    const observed = Promise.allSettled([requestTransaction]);
+    let shutdown: Promise<void> | undefined;
+    try {
+      controller.abort(new Error('client aborted during delegated transaction startup'));
+      await expect(requestTransaction).rejects.toThrow('client aborted during delegated transaction startup');
+      expect(events).toEqual(['connection:transaction:start']);
+      shutdown = mongoose.onApplicationShutdown();
+      expect(events).not.toContain('dispose');
+      resolveTransaction();
+      await shutdown;
+      expect(events).toEqual(['connection:transaction:start', 'session:end', 'connection:transaction:cleanup', 'dispose']);
+    } finally {
+      resolveTransaction();
+      await Promise.allSettled([observed, shutdown ?? mongoose.onApplicationShutdown()]);
+    }
   });
 
   it('skips late delegated request callbacks and finishes delegated cleanup after startup abort', async () => {
@@ -1565,54 +1606,61 @@ describe('@fluojs/mongoose', () => {
       },
     };
 
-    const mongoose = new MongooseConnection<typeof connection>(connection);
+    const mongoose = new MongooseConnection<typeof connection>(connection, () => {
+      events.push('dispose');
+    });
     const requestTransaction = mongoose.requestTransaction(async () => {
       events.push('request:work');
 
       return 'ok';
     }, controller.signal);
 
-    controller.abort(new Error('client aborted during delegated transaction startup'));
+    const observed = Promise.allSettled([requestTransaction]);
+    let shutdown: Promise<void> | undefined;
+    try {
+      controller.abort(new Error('client aborted during delegated transaction startup'));
+      await expect(requestTransaction).rejects.toThrow('client aborted during delegated transaction startup');
+      expect(mongoose.createPlatformStatusSnapshot()).toMatchObject({
+        details: {
+          activeRequestTransactions: 0,
+          activeSessions: 1,
+        },
+      });
+      expect(events).toEqual(['connection:transaction:start']);
+      shutdown = mongoose.onApplicationShutdown();
 
-    await expect(requestTransaction).rejects.toThrow('client aborted during delegated transaction startup');
-    expect(mongoose.createPlatformStatusSnapshot()).toMatchObject({
-      details: {
-        activeRequestTransactions: 0,
-        activeSessions: 1,
-      },
-    });
-    expect(events).toEqual(['connection:transaction:start']);
+      resolveTransaction();
+      await endSessionStarted;
+      expect(events).toEqual([
+        'connection:transaction:start',
+        'transaction:start',
+        'transaction:abort',
+        'session:end:start',
+      ]);
 
-    resolveTransaction();
-    await endSessionStarted;
-
-    expect(events).toEqual([
-      'connection:transaction:start',
-      'transaction:start',
-      'transaction:abort',
-      'session:end:start',
-    ]);
-
-    resolveEndSession();
-    await endSessionDone;
-
-    expect(events).toEqual([
-      'connection:transaction:start',
-      'transaction:start',
-      'transaction:abort',
-      'session:end:start',
-      'session:end:done',
-    ]);
-    expect(events).not.toContain('request:work');
-
-    await vi.waitFor(() => {
+      resolveEndSession();
+      await endSessionDone;
+      await shutdown;
+      expect(events).toEqual([
+        'connection:transaction:start',
+        'transaction:start',
+        'transaction:abort',
+        'session:end:start',
+        'session:end:done',
+        'dispose',
+      ]);
+      expect(events).not.toContain('request:work');
       expect(mongoose.createPlatformStatusSnapshot()).toMatchObject({
         details: {
           activeRequestTransactions: 0,
           activeSessions: 0,
         },
       });
-    });
+    } finally {
+      resolveTransaction();
+      resolveEndSession();
+      await Promise.allSettled([observed, shutdown ?? mongoose.onApplicationShutdown()]);
+    }
   });
 
   it('tracks delegated startup before same-turn shutdown snapshots lifecycle work', async () => {
@@ -1706,25 +1754,30 @@ describe('@fluojs/mongoose', () => {
     });
     const shutdown = mongoose.onApplicationShutdown();
 
-    releaseSessionAcquisition();
-    await callbackStarted;
-    expect(events).not.toContain('dispose');
+    const observed = Promise.allSettled([transaction, shutdown]);
+    try {
+      releaseSessionAcquisition();
+      await callbackStarted;
+      expect(events).not.toContain('dispose');
 
-    releaseCallback();
-
-    await expect(transaction).resolves.toBe('transaction-result');
-    await shutdown;
-
-    expect(events).toEqual([
-      'connection:startSession:start',
-      'connection:startSession:end',
-      'transaction:start',
-      'transaction:callback:start',
-      'transaction:callback:end',
-      'transaction:commit',
-      'session:end',
-      'dispose',
-    ]);
+      releaseCallback();
+      await expect(transaction).resolves.toBe('transaction-result');
+      await shutdown;
+      expect(events).toEqual([
+        'connection:startSession:start',
+        'connection:startSession:end',
+        'transaction:start',
+        'transaction:callback:start',
+        'transaction:callback:end',
+        'transaction:commit',
+        'session:end',
+        'dispose',
+      ]);
+    } finally {
+      releaseSessionAcquisition();
+      releaseCallback();
+      await observed;
+    }
   });
 
   it('preserves fail-open request abort results until callback settlement releases shutdown ownership', async () => {

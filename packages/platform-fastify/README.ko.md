@@ -155,6 +155,8 @@ NestJS `@Req()` 또는 `@Res()` 코드를 마이그레이션할 때 이 `unknown
 ### 서버 기반 실시간 통신 (Real-Time)
 Fastify는 `@fluojs/websockets`가 기본 Node.js HTTP 서버에 직접 연결될 수 있도록 `server-backed` 기능을 제공합니다.
 
+기반 `close()`가 settle된 뒤 최초 `getServer()`, `getRealtimeCapability()` 또는 `listen()` 호출은 다음 lifecycle에서 사용할 새 Fastify host 하나를 확보합니다. 반복 조회, startup 중 조회 및 listen 완료 뒤 조회는 모두 같은 server를 반환하므로, 새 애플리케이션의 bootstrap에서 연결한 realtime 기능은 실제 다음 listener에 설치됩니다. Getter는 `configureFastify`를 실행하지 않으며, 설정은 해당 host의 `listen()` 과정에서 내부 plugin 및 route 등록 전에 한 번 실행됩니다. Close 대기가 timeout되어도 기반 close가 아직 진행 중이면 getter는 닫는 중인 host를 유지하고, `listen()`은 기반 shutdown의 settlement를 기다립니다.
+
 ```typescript
 @WebSocketGateway({ path: '/ws' })
 export class MyGateway {}

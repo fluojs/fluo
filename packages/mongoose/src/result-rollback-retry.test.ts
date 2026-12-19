@@ -116,6 +116,7 @@ describe('Mongoose delegated Result rollback attempts', () => {
     // Then
     await expect(transaction).rejects.toBeInstanceOf(TransactionRollbackOnlyError);
     await expect(transaction).rejects.toMatchObject({ result: 1 });
+    await expect(transaction).rejects.toBe(oldSignal);
   });
 
   it.each(['signal', 'shutdown'] as const)('preserves reported native cleanup errors after %s aborts an opted request', async (cancellation) => {
@@ -142,15 +143,21 @@ describe('Mongoose delegated Result rollback attempts', () => {
       events.push('callback:done');
       return 'accepted';
     }, controller.signal);
-    const rejected = expect(transaction).rejects.toBe(cleanupError);
-    await entered.promise;
-    const shutdown = cancellation === 'shutdown' ? conn.onApplicationShutdown() : undefined;
-    if (cancellation === 'signal') controller.abort(new Error('cancelled'));
-    expect(events).toEqual([]);
-    release.release();
-    // Then
-    await rejected;
-    await shutdown;
-    expect(events).toEqual(['callback:done', 'native-cleanup', ...(shutdown ? ['dispose'] : [])]);
+    const observed = Promise.allSettled([transaction]);
+    let shutdown: Promise<void> | undefined;
+    try {
+      await entered.promise;
+      shutdown = cancellation === 'shutdown' ? conn.onApplicationShutdown() : undefined;
+      if (cancellation === 'signal') controller.abort(new Error('cancelled'));
+      expect(events).toEqual([]);
+      release.release();
+      // Then
+      await expect(transaction).rejects.toBe(cleanupError);
+      await shutdown;
+      expect(events).toEqual(['callback:done', 'native-cleanup', ...(shutdown ? ['dispose'] : [])]);
+    } finally {
+      release.release();
+      await Promise.allSettled([observed, shutdown ?? conn.onApplicationShutdown()]);
+    }
   });
 });

@@ -3,10 +3,8 @@
 // Design invariants (each reverses a diagnosed v3 stall root cause):
 // - No session identity: decisions derive ONLY from (lane file, observed
 //   git/GitHub state). Any coordinator can resume any lane at any time.
-// - Retry-by-default: a failed or malformed child result increments an
-//   attempt counter and re-queues the same phase. Only two things are
-//   terminal: an explicit attempt ceiling and a genuine policy blocker
-//   that needs human judgment.
+// - Retries are issue-local and honor the lane's admitted recovery policy.
+//   They do not replace observations or admit stage evidence.
 // - GitHub is the durable state store: branch, worktree, PR, checks and
 //   merge state are observed fresh, never journaled as identity.
 // - CI is a subscription (`gh pr checks --watch` in the CLI), never a
@@ -15,6 +13,12 @@
 import { contractDigest, evaluatePreflight, validatePreflight } from '../../issue-preflight/scripts/contracts.mjs';
 import { retentionFreshAxes, validateReviewFact } from '../../review-head/scripts/contracts.mjs';
 import { dispatchFor } from './dispatch-targets.mjs';
+import { recordRetryOutcome, validateRetryBudgetMarker, withRetryDecision } from './retry-budget.mjs';
+
+export {
+	beginRetryRecovery, clearRetryBudget, finishInterruptedRecovery, RETRY_BUDGET_VERSION,
+	validateRetryBudgetMarker, withRetryDecision,
+} from './retry-budget.mjs';
 
 export const ATTEMPT_CEILING = 3;
 
@@ -108,14 +112,19 @@ export const validateRetryPolicy = (policy) => {
  * (failure, malformed shape) follows the approved retry policy. Legacy
  * entries without one retry until ATTEMPT_CEILING. Blockers are resumable.
  */
-export const applyChildResult = (lane, phase, result, { retryPolicy, now } = {}) => {
+export const applyChildResult = (lane, phase, result, { retryPolicy, retryBudget, now, operationId } = {}) => {
 	requireRecord(lane, 'lane');
 	if (!PHASES.has(phase)) {
 		throw new TypeError(`unknown phase: ${phase}`);
 	}
 	if (retryPolicy !== undefined && retryPolicy !== null) validateRetryPolicy(retryPolicy);
+	validateRetryBudgetMarker(retryBudget);
+	if (retryBudget === undefined && (operationId !== undefined || lane.retry_recovery)) {
+		throw new TypeError('retry recovery state requires retry_budget: 1');
+	}
 	const next = structuredClone(lane);
 	next.attempts ??= {};
+	if (retryBudget !== undefined) return recordRetryOutcome(next, phase, result, { now, operationId });
 	const wellFormed =
 		typeof result === 'object' && result !== null && result.ok === true;
 	if (wellFormed && !(retryPolicy?.stop_on_child_contract_error &&
@@ -200,7 +209,7 @@ export const summarizeTransitions = (prev, next) => {
 // and nothing nudged it. Terminal states never stall, and wait-dependencies
 // is exempt because it is derivative waiting — the upstream issue's own stall
 // fires instead.
-const STALL_EXEMPT = new Set(['done', 'blocked', 'wait-dependencies']);
+const STALL_EXEMPT = new Set(['done', 'blocked', 'wait-dependencies', 'wait-retry']);
 
 export const trackStalls = (counts, next, threshold) => {
 	if (!Array.isArray(next)) {
@@ -239,10 +248,14 @@ const hasAcceptedPreflight = (lane, obs) => {
  * Decide the next action for one issue. Pure function of
  * (lane state, fresh observation). Returns { action, reason?, ... }.
  */
-export const decideNext = (lane, obs) => {
+export const decideNext = (lane, obs, { now, includeRetry = true } = {}) => {
 	requireRecord(lane, 'lane');
 	requireRecord(obs, 'obs');
+	const decision = decideWorkflowAction(lane, obs);
+	return includeRetry ? withRetryDecision(lane, decision, now) : decision;
+};
 
+const decideWorkflowAction = (lane, obs) => {
 	if (obs.observationFailures?.length) {
 		return { action: 'observation-failed', failures: obs.observationFailures };
 	}

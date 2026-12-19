@@ -103,13 +103,36 @@ function cloneRecord<T>(record: Record<string, T> | undefined): Record<string, T
 function snapshotOpenApiModuleOptions(options: OpenApiModuleOptions): OpenApiModuleOptions {
   return createFrozenSnapshot({
     defaultErrorResponsesPolicy: options.defaultErrorResponsesPolicy,
-    descriptors: options.descriptors ? cloneSnapshotValue(options.descriptors) : undefined,
+    // Select document data before recursive cloning: HTTP owns execution objects.
+    descriptors: options.descriptors?.map((descriptor): HandlerDescriptor => ({
+      controllerToken: descriptor.controllerToken,
+      metadata: {
+        controllerPath: descriptor.metadata.controllerPath,
+        effectivePath: descriptor.metadata.effectivePath,
+        effectiveVersion: descriptor.metadata.effectiveVersion,
+        moduleMiddleware: [],
+        moduleType: descriptor.metadata.moduleType,
+        pathParams: [...descriptor.metadata.pathParams],
+        versionSelection: descriptor.metadata.versionSelection,
+      },
+      methodName: descriptor.methodName,
+      route: {
+        method: descriptor.route.method,
+        path: descriptor.route.path,
+        produces: descriptor.route.produces,
+        request: descriptor.route.request,
+        successStatus: descriptor.route.successStatus,
+      },
+    })),
     documentPath: options.documentPath,
     documentTransform: options.documentTransform,
     extraModels: options.extraModels ? [...options.extraModels] : undefined,
     operationPathPrefix: options.operationPathPrefix,
     securitySchemes: cloneRecord(options.securitySchemes),
-    sources: options.sources ? cloneSnapshotValue(options.sources) : undefined,
+    sources: options.sources?.map((source) => ({
+      controllerToken: source.controllerToken,
+      moduleType: source.moduleType,
+    })),
     swaggerUiAssets: options.swaggerUiAssets ? { ...options.swaggerUiAssets } : undefined,
     title: options.title,
     ui: options.ui,

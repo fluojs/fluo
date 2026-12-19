@@ -32,6 +32,13 @@ The adapter binds each request lifecycle to `executionContext.waitUntil(...)` af
 
 During application shutdown, the adapter stops accepting new ingress immediately and gives active HTTP handlers a bounded 10-second drain window before `close()` fails with a timeout instead of hanging indefinitely. While that drain is still in progress, a concurrent `listen()` call rejects with `Cloudflare Workers adapter cannot listen while shutdown is still draining.` instead of reopening the Worker. Once closed, follow-up HTTP and WebSocket upgrade requests receive the same JSON `503` shutdown response until the adapter is explicitly listened again. Lazy hosts keep returning shutdown responses while a timed-out close is still draining, but they clear that temporary gate once the underlying close eventually settles so a later request can bootstrap a fresh Worker application.
 
+Repeated adapter or lazy-host `close()` calls share the active drain's original
+deadline and result. A call during timeout recovery rejects with the existing
+`Cloudflare Workers adapter shutdown timeout exceeded 10000ms.` error without
+starting another 10-second window. Internal recovery continues until the actual
+drain finishes; repeated calls neither cancel active requests nor reopen ingress
+or replace the application generation.
+
 ## Quick Start
 
 These entrypoint fragments belong in an existing Workers project. They require `AppModule` from the application-owned `./app.module`, the `@fluojs/runtime` dependency, decorator build configuration, and Worker deployment configuration. Retain the module composition in [Application Bootstrap Protocol](../../docs/getting-started/bootstrap-paths.md) and the host ownership contracts below.

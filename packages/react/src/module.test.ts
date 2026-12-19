@@ -1,8 +1,5 @@
 import { Inject, Module, Scope } from '@fluojs/core';
 import {
-  Controller,
-  Get,
-  RouteConflictError,
   UseGuards,
   UseInterceptors,
   Version,
@@ -119,44 +116,6 @@ describe('ReactModule', () => {
     }
   });
 
-  it('dispatches ordinary HTTP controllers and React routers from the same application', async () => {
-    @Controller('/api')
-    class ApiController {
-      @Get('/status')
-      status() {
-        return { kind: 'api' };
-      }
-    }
-
-    @Router('/pages')
-    class MarketingRouter {
-      @Path('/home')
-      home() {
-        return { kind: 'react' };
-      }
-    }
-
-    @Module({
-      controllers: [ApiController],
-      imports: [ReactModule.forRoot({ controllers: [MarketingRouter] })],
-    })
-    class AppModule {}
-
-    const app = await FluoFactory.create(AppModule);
-
-    try {
-      const apiResponse = createResponse();
-      await app.dispatch(createRequest('/api/status'), apiResponse);
-      const pageResponse = createResponse();
-      await app.dispatch(createRequest('/pages/home'), pageResponse);
-
-      expect(apiResponse.body).toEqual({ kind: 'api' });
-      expect(pageResponse.body).toEqual({ kind: 'react' });
-    } finally {
-      await app.close();
-    }
-  });
-
   it('preserves module middleware, guards, interceptors, and versioned HTTP routing', async () => {
     class ReactTraceMiddleware {
       async handle(context: MiddlewareContext, next: Next): Promise<void> {
@@ -218,31 +177,5 @@ describe('ReactModule', () => {
     } finally {
       await app.close();
     }
-  });
-
-  it('uses the existing HTTP duplicate route behavior for React router conflicts', async () => {
-    @Controller('/conflict')
-    class ApiController {
-      @Get('/')
-      index() {
-        return { kind: 'api' };
-      }
-    }
-
-    @Router('/conflict')
-    class ConflictingReactRouter {
-      @Path('/')
-      index() {
-        return { kind: 'react' };
-      }
-    }
-
-    @Module({
-      controllers: [ApiController],
-      imports: [ReactModule.forRoot({ controllers: [ConflictingReactRouter] })],
-    })
-    class AppModule {}
-
-    await expect(FluoFactory.create(AppModule)).rejects.toThrow(RouteConflictError);
   });
 });

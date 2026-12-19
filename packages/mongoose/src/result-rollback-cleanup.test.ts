@@ -47,6 +47,11 @@ describe.each(['transaction', 'requestTransaction'] as const)('Mongoose manual %
     await expect(transaction).rejects.toMatchObject({
       errors: [expect.objectContaining({ result: failure }), abortError],
     });
+    const outcome = await transaction.catch((error: unknown) => error);
+    if (!(outcome instanceof AggregateError)) throw new Error('Expected an AggregateError.');
+    expect(outcome.errors[1]).toBe(abortError);
+    expect(outcome.cause).toBe(outcome.errors[0]);
+    expect(outcome.errors[0].result).toBe(failure);
     expect(events).toEqual(['start', 'end']);
     expect(session.commitTransaction).not.toHaveBeenCalled();
   });
@@ -67,6 +72,11 @@ describe.each(['transaction', 'requestTransaction'] as const)('Mongoose manual %
     await expect(transaction).rejects.toMatchObject({
       errors: [expect.objectContaining({ result: failure }), cleanupError],
     });
+    const outcome = await transaction.catch((error: unknown) => error);
+    if (!(outcome instanceof AggregateError)) throw new Error('Expected an AggregateError.');
+    expect(outcome.errors[1]).toBe(cleanupError);
+    expect(outcome.cause).toBe(outcome.errors[0]);
+    expect(outcome.errors[0].result).toBe(failure);
     expect(events).toEqual(['start', 'abort']);
     expect(session.commitTransaction).not.toHaveBeenCalled();
   });
@@ -92,6 +102,16 @@ describe.each(['transaction', 'requestTransaction'] as const)('Mongoose manual %
         cleanupError,
       ],
     });
+    const outcome = await transaction.catch((error: unknown) => error);
+    if (!(outcome instanceof AggregateError)) throw new Error('Expected an AggregateError.');
+    const inner: unknown = outcome.errors[0];
+    if (!(inner instanceof AggregateError)) throw new Error('Expected a nested AggregateError.');
+    expect(outcome.cause).toBe(inner);
+    expect(outcome.errors[1]).toBe(cleanupError);
+    expect(inner.cause).toBe(inner.errors[0]);
+    expect(inner.errors[0]).toBeInstanceOf(TransactionRollbackOnlyError);
+    expect(inner.errors[0].result).toBe(failure);
+    expect(inner.errors[1]).toBe(abortError);
     expect(session.endSession).toHaveBeenCalledTimes(1);
     expect(session.commitTransaction).not.toHaveBeenCalled();
   });
@@ -145,6 +165,9 @@ describe.each(['transaction', 'requestTransaction'] as const)('Mongoose manual %
     // Then
     await expect(transaction).rejects.toBeInstanceOf(AfterCommitError);
     await expect(transaction).rejects.toMatchObject({ committed: true, errors: [hookError] });
+    const outcome = await transaction.catch((error: unknown) => error);
+    if (!(outcome instanceof AfterCommitError)) throw new Error('Expected an AfterCommitError.');
+    expect(outcome.errors[0]).toBe(hookError);
     expect(events).toEqual(['start', 'commit', 'end', 'remaining-hook']);
     expect(session.abortTransaction).not.toHaveBeenCalled();
   });
@@ -177,18 +200,26 @@ describe('Mongoose Result rollback lifecycle', () => {
       returned = true;
       return value;
     });
-    await aborting.promise;
-    const shutdown = conn.onApplicationShutdown();
-    expect(returned).toBe(false);
-    expect(events).toEqual(['start', 'abort:start']);
-    releaseAbort.release();
-    await ending.promise;
-    expect(returned).toBe(false);
-    expect(events).toEqual(['start', 'abort:start', 'abort:done', 'end:start']);
-    releaseEnd.release();
-    // Then
-    await expect(transaction).resolves.toBe(failure);
-    await shutdown;
-    expect(events).toEqual(['start', 'abort:start', 'abort:done', 'end:start', 'end:done', 'dispose']);
+    const observed = Promise.allSettled([transaction]);
+    let shutdown: Promise<void> | undefined;
+    try {
+      await aborting.promise;
+      shutdown = conn.onApplicationShutdown();
+      expect(returned).toBe(false);
+      expect(events).toEqual(['start', 'abort:start']);
+      releaseAbort.release();
+      await ending.promise;
+      expect(returned).toBe(false);
+      expect(events).toEqual(['start', 'abort:start', 'abort:done', 'end:start']);
+      releaseEnd.release();
+      // Then
+      await expect(transaction).resolves.toBe(failure);
+      await shutdown;
+      expect(events).toEqual(['start', 'abort:start', 'abort:done', 'end:start', 'end:done', 'dispose']);
+    } finally {
+      releaseAbort.release();
+      releaseEnd.release();
+      await Promise.allSettled([observed, shutdown ?? conn.onApplicationShutdown()]);
+    }
   });
 });
