@@ -11,6 +11,12 @@ type Closeable = { close: () => Promise<void> };
 
 type Cleanup = () => void | Promise<void>;
 
+/**
+ * Releases all acquired resources in reverse order, including after a failed close.
+ * @param cleanups Registrations consumed by this call.
+ * @param failures Earlier failures to preserve ahead of cleanup errors.
+ * @returns Completion after all releases, rejecting with the original or aggregated errors.
+ */
 export async function drainNetworkResources(cleanups: Cleanup[], failures: unknown[] = []): Promise<void> {
   for (const cleanup of cleanups.splice(0).reverse()) {
     try {
@@ -23,6 +29,11 @@ export async function drainNetworkResources(cleanups: Cleanup[], failures: unkno
   if (failures.length > 1) throw new AggregateError(failures, 'GraphQL operation or network cleanup failed.');
 }
 
+/**
+ * Runs a network test without letting cleanup mask the first failure.
+ * @param operation Test body that registers releases as it acquires resources.
+ * @returns Completion of the body and every registered release.
+ */
 export async function withNetworkCleanup(operation: (defer: (cleanup: Cleanup) => void) => Promise<void>): Promise<void> {
   const cleanups: Cleanup[] = [];
   const failures: unknown[] = [];
@@ -34,6 +45,13 @@ export async function withNetworkCleanup(operation: (defer: (cleanup: Cleanup) =
   await drainNetworkResources(cleanups, failures);
 }
 
+/**
+ * Owns the application and reader across an SSE test, including partial setup.
+ * @param app Application closed after the client is released.
+ * @param controller Client request controller aborted during teardown.
+ * @param operation Test body that registers its reader before asserting on the response.
+ * @returns Completion after reader cancellation, lock release, abort and application close.
+ */
 export async function withSseCleanup(
   app: Closeable,
   controller: AbortController,
@@ -50,6 +68,7 @@ export async function withSseCleanup(
   });
 }
 
+/** Registers a cleanup stack for the current suite and tracks sockets before handshake. */
 export function createNetworkResources() {
   const cleanups: Cleanup[] = [];
   afterEach(() => drainNetworkResources(cleanups));
@@ -140,6 +159,11 @@ function observeSocket<T>(
   });
 }
 
+/**
+ * Observes the next close frame, including the peer's diagnostic.
+ * @param socket Connection to observe before initiating shutdown.
+ * @returns Close code and decoded reason.
+ */
 export function onceWebSocketCloseEvent(socket: WebSocket) {
   return observeSocket<{ code: number; reason: string }>(socket, 'close', (resolve) => {
     const closed = (code: number, reason: Buffer) => resolve({ code, reason: reason.toString() });
@@ -148,10 +172,20 @@ export function onceWebSocketCloseEvent(socket: WebSocket) {
   });
 }
 
+/**
+ * Waits for a close frame without consuming the peer's diagnostic.
+ * @param socket Active connection.
+ * @returns Completion when the socket closes.
+ */
 export async function onceWebSocketClosed(socket: WebSocket): Promise<void> {
   await onceWebSocketCloseEvent(socket);
 }
 
+/**
+ * Subscribes to close before asking the client to disconnect.
+ * @param socket Open client connection.
+ * @returns Completion of the close handshake.
+ */
 export async function closeSocket(socket: WebSocket): Promise<void> {
   const closed = onceWebSocketClosed(socket);
   socket.close();
@@ -160,6 +194,12 @@ export async function closeSocket(socket: WebSocket): Promise<void> {
 
 type Message = { type: string; payload?: { data?: Record<string, unknown> } };
 
+/**
+ * Captures consecutive GraphQL frames with one bounded listener.
+ * @param socket Connection observed before sending the operation.
+ * @param count Positive number of frames expected.
+ * @returns Decoded messages in arrival order.
+ */
 export function readGraphqlWebSocketMessages(socket: WebSocket, count: number): Promise<Message[]> {
   return observeSocket<Message[]>(socket, `${count} messages`, (resolve, reject) => {
     const messages: Message[] = [];
@@ -177,6 +217,11 @@ export function readGraphqlWebSocketMessages(socket: WebSocket, count: number): 
   });
 }
 
+/**
+ * Reads the next GraphQL message.
+ * @param socket Connection to observe.
+ * @returns The first decoded frame.
+ */
 export async function onceGraphqlWebSocketMessage(socket: WebSocket) {
   const [message] = await readGraphqlWebSocketMessages(socket, 1);
   return message;
