@@ -234,6 +234,13 @@ for (const suite of [
       assert.deepEqual(task.dependencies, ['build']);
       assert.deepEqual(task.inputs, ['build.tar']);
       assert.deepEqual(task.commands[0].argv, ['install', '--frozen-lockfile']);
+      // Package tests may deliberately clean shared dist after a packed snapshot.
+      // Host/emitted consumers must use the archive before that writer runs.
+      const consumer = task.commands.indexOf(command);
+      const packageTests = task.commands.findIndex(({ executable, argv }) =>
+        executable === 'pnpm' && argv.includes('vitest') && argv.includes('packages'));
+      assert.ok(consumer > 0 && consumer < packageTests,
+        `${suite.owner}: restored build must be consumed before package Vitest (${plan.mode}/${plan.profile})`);
       if (plan.mode === 'scoped') {
         for (const name of suite.builds) {
           assert.ok(plan.selection.buildDirectories.includes(`packages/${name}`), `${suite.owner}: ${name}`);

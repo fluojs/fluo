@@ -255,8 +255,10 @@ export function buildVerificationPlan({ changedFiles, identity, manifest = readV
     }
     if (packagePaths.length) {
       selected.add('packages-1');
-      task('packages-1').commands = [install, command('pnpm', ['vitest', 'run', '--project', 'packages', ...packagePaths, '--maxWorkers=1']),
-        ...task('packages-1').commands.filter(({ when }) => when?.startsWith('package:'))];
+      // Consume restored dist before package tests exercise destructive writers.
+      task('packages-1').commands = [install,
+        ...task('packages-1').commands.filter(({ when }) => when?.startsWith('package:')),
+        command('pnpm', ['vitest', 'run', '--project', 'packages', ...packagePaths, '--maxWorkers=1'])];
       for (const id of ['compatibility-floor', 'compatibility-next']) {
         selected.add(id);
         task(id).commands = [install, buildCommands[1],
