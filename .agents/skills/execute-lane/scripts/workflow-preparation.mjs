@@ -20,8 +20,7 @@ import { authenticateMigrationFixBack } from './fix-back-migration-receipt.mjs';
 import { native, nativePages } from './review-native-delivery.mjs';
 import { verifyAdoption } from './lane-checkpoint.mjs';
 import { sameTerminalTask } from './independent-attempt.mjs';
-import { structuredTransport } from './managed-request.mjs';
-import { historicalProducer, launchStructured, observeStructuredRetirement, reservedArchive, sealedFailureSource, StructuredRequestRejected, unstartedArchive } from './managed-execution.mjs';
+import { historicalProducer, reservedArchive, sealedFailureSource, unstartedArchive } from './managed-execution.mjs';
 import { selectFocusedCompanions } from './focused-companions.mjs';
 import { bindManaged, completedNativeResults, interruptedFixBack, launchManaged, managedBinding, managedMarker, managedRoots, reconcileManaged,
   pendingManagedDispatch, requireManagedDispatch, superviseRecovery, verifyManagedReturn } from './managed-execution.mjs';
@@ -613,9 +612,7 @@ function observeImplementResult(input, resume, parseNativeResult = recoveryResul
     return { status: 'accepted', kind: 'implement-result', result: input.result };
   } catch (error) {
     if (error instanceof WorkflowPreparationError) throw error;
-    const failure = new WorkflowPreparationError(`implement result: observation/binding failed: ${error.message}`);
-    if (error instanceof StructuredRequestRejected) failure.code = 'transport-rejected-before-launch';
-    throw failure;
+    throw new WorkflowPreparationError(`implement result: observation/binding failed: ${error.message}`);
   }
 }
 
@@ -890,7 +887,7 @@ function inheritedRecoveryExecution(root, state, input, resume = false) {
   return { execution: { profile: 'managed-linux', marker } };
 }
 
-export function managedStep(root, action, wrapper, value, recovery, transport, withClaim) {
+export function managedStep(root, action, wrapper, value, recovery, withClaim) {
   try {
     root = realpathSync(root);
     requireInput(root === wrapper.root, 'managed: wrong state checkout');
@@ -940,7 +937,6 @@ export function managedStep(root, action, wrapper, value, recovery, transport, w
           requireInput(recovery.stage === 'bound' && isDeepStrictEqual(recovery.binding, input) &&
             isDeepStrictEqual(store.json(recovery.dispatch).identity, observed.identity), 'managed: stale recovery dispatch');
           if (recovery.unstartedRestart) {
-            requireInput(!transport, 'recovery: unstarted restart requires managed auto');
             checkUnstartedPredecessor(root, recovery, observed.identity);
           }
           if (recovery.scopeRecovery) {
@@ -950,7 +946,7 @@ export function managedStep(root, action, wrapper, value, recovery, transport, w
         }
         prepareImplement(wrapper, staged, recovery?.adoption);
       }
-      return bindManaged(root, input, observed.identity, resume, transport, action === 'managed-bind-serve');
+      return bindManaged(root, input, observed.identity, resume, action === 'managed-bind-serve');
     }
     const b = managedBinding(root, input, resume);
     requireInput(b && ['managed-run', 'managed-seal', 'managed-serve'].includes(action), 'managed: missing binding or invalid action');
@@ -973,13 +969,7 @@ export function managedStep(root, action, wrapper, value, recovery, transport, w
       requireInput(typeof withClaim === 'function', 'managed: unstarted restart is receiver only');
     }
     const { task } = observeRecoveryTask(root, b.native.id, managedMarker(input), b.native, false, action === 'managed-run');
-    if (action === 'managed-run') {
-      if (b.transport === structuredTransport) {
-        requireInput(typeof value?.callId === 'string' && value.callId.length > 0, 'managed: expected a native call ID');
-        return launchStructured(root, b, value.callId);
-      }
-      return launchManaged(root, b, value, withClaim);
-    }
+    if (action === 'managed-run') return launchManaged(root, b, value, withClaim);
     const failed = verifyManagedReturn(b, task);
     const processes = reconcileManaged(root, b, true);
     requireInput(!failed || !processes.length, 'managed: failed execution has unsettled commands');
@@ -1543,32 +1533,6 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
       return { state: { id, original: reference, binding: prepared.input, stage: 'open', history: [state],
         unstartedRestart: fresh.put('unstarted.json', { checkpoint: argument.checkpoint, source, contractPath }) },
         output: { ...prepared, execution: { profile: 'managed-linux', marker: managedMarker(prepared.input) },
-          marker: `Fluo recovery dispatch: ${id}:${reference.sha256}:${JSON.stringify(original)}` } };
-    }
-    if (action === 'restart-rejected') {
-      requireInput(state.stage === 'return-pending' && !state.followup && !state.adoption && !state.correction
-        && store.json(state.observationFailures.at(-1)).code === 'transport-rejected-before-launch',
-      'recovery: expected a rejected pre-launch submission');
-      const dispatch = store.json(state.dispatch).identity;
-      const terminal = observeTask(root, dispatch.id, marker, dispatch);
-      const prior = store.json(state.returned);
-      const producer = recoveryProducer(root, state);
-      requireInput(producer && isDeepStrictEqual(dispatch, terminal.identity)
-        && isDeepStrictEqual(prior.observed.identity, dispatch) && prior.result === null
-        && terminal.task.final_response === prior.observed.task.final_response
-        && recoveryResult(terminal.task.final_response) === null, 'recovery: terminal return changed');
-      verifyManagedReturn(producer, terminal.task);
-      const proof = observeStructuredRetirement(root, producer);
-      const prepared = prepareImplement({ version: 1, stage: 'implement', root, contract: accepted,
-        accepted_contract_path: store.path('original-contract.json'), input: original.input });
-      const id = randomBytes(16).toString('hex');
-      recoveryDirectory(root, id, true);
-      const fresh = recoveryStore(root, id);
-      const reference = fresh.put('original.json', original);
-      const { history = [], ...previous } = state;
-      return { state: { id, original: reference, binding: prepared.input, stage: 'open',
-        transportRestart: fresh.put('retirement.json', proof), history: [...history, previous] },
-        output: { ...prepared, execution: { profile: 'managed-linux', transport: structuredTransport, marker: managedMarker(prepared.input) },
           marker: `Fluo recovery dispatch: ${id}:${reference.sha256}:${JSON.stringify(original)}` } };
     }
     if (action === 'reconcile-scope') {

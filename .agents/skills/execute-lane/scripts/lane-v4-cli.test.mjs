@@ -24,6 +24,23 @@ import { beginIndependentAttempt, inspectIndependentAttemptSource } from './inde
 
 const script = new URL('./lane-v4-cli.mjs', import.meta.url).pathname;
 
+for (const args of [
+  ['managed-bind', '--transport', 'structured-v2'],
+  ['managed-bind', '--transport=structured-v2'],
+  ['managed-run', '--call-id', 'native:1'],
+  ['recovery', '--action', 'restart-rejected'],
+]) {
+  test(`lane CLI: retired managed transport request (${args.join(' ')}) -> blocks before reading a lane`, () => {
+    const result = spawnSync(process.execPath, [script, ...args, '--lane', 'not-a-lane.json'], { encoding: 'utf8' });
+
+    assert.equal(result.status, 1);
+    const blocker = JSON.parse(result.stderr);
+    assert.equal(blocker.kind, 'input-preparation');
+    assert.equal(blocker.fix_back_eligible, false);
+    assert.match(blocker.error, /historical producer/u);
+  });
+}
+
 for (const scenario of ['ordinary', 'environment', 'serve', 'serve-stale', 'serve-restart', 'serve-detach', 'serve-blocked',
   'serve-race', 'serve-checkout', 'serve-lost', 'serve-return-at-claim',
   'serve-unstarted', 'serve-before-bind', 'serve-before-enroll',
