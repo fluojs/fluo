@@ -4,7 +4,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer } from 'node:net';
-import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative } from 'node:path';
 import test from 'node:test';
@@ -20,30 +20,92 @@ import { summarizeIntegrationMeasurements } from './generated-integration.mjs';
 import { localCheckBinding } from './lane-v4.mjs';
 import { isConsumerVisibleFile } from './lane-v4-cli.mjs';
 import { fixtureProcessTable } from './managed-execution.test.mjs';
+import { beginIndependentAttempt, inspectIndependentAttemptSource } from './independent-attempt.mjs';
 
 const script = new URL('./lane-v4-cli.mjs', import.meta.url).pathname;
 
-for (const scenario of ['ordinary', 'unchanged', 'detached-cli', 'terminal',
+for (const args of [
+  ['managed-bind', '--transport', 'structured-v2'],
+  ['managed-bind', '--transport=structured-v2'],
+  ['managed-run', '--call-id', 'native:1'],
+  ['recovery', '--action', 'restart-rejected'],
+]) {
+  test(`lane CLI: retired managed transport request (${args.join(' ')}) -> blocks before reading a lane`, () => {
+    const result = spawnSync(process.execPath, [script, ...args, '--lane', 'not-a-lane.json'], { encoding: 'utf8' });
+
+    assert.equal(result.status, 1);
+    const blocker = JSON.parse(result.stderr);
+    assert.equal(blocker.kind, 'input-preparation');
+    assert.equal(blocker.fix_back_eligible, false);
+    assert.match(blocker.error, /historical producer/u);
+  });
+}
+
+for (const scenario of ['ordinary', 'environment', 'serve', 'serve-stale', 'serve-restart', 'serve-detach', 'serve-blocked',
+  'serve-race', 'serve-checkout', 'serve-lost', 'serve-return-at-claim',
+  'serve-unstarted', 'serve-before-bind', 'serve-before-enroll',
+  'archive', 'archive-followup', 'archive-tail', 'unchanged', 'detached-cli', 'terminal', 'format',
+  'correction', 'correction-unbound', 'correction-detached', 'correction-detached-unbound', 'correction-detached-adopt',
+  'scope', 'scope-unbound', 'scope-detached', 'scope-detached-unbound',
   'failed-error', 'failed-interrupted', 'failed-cancelled']) test(scenario === 'ordinary'
   ? 'managed CLI: detached producer authenticates the session header and admits the original candidate'
   : `managed-recovery-${scenario}: preserves native execution custody through admission`,
-  { skip: process.platform !== 'linux' }, t => {
+  { skip: process.platform !== 'linux' }, async t => {
     const f = fixture(t, true);
+    if (scenario === 'environment' || scenario.startsWith('serve')) {
+      f.env.FLUO_DEV_BIN = process.env.FLUO_TEST_DEV_BIN ?? join(f.root, 'bin', 'dev');
+      if (!process.env.FLUO_TEST_DEV_BIN) {
+        writeFileSync(f.env.FLUO_DEV_BIN, `#!/bin/sh
+set -eu
+test "$1" = exec && test "$2" = --root && test "$3" = "$PWD" && test "$4" = --task && test "$5" = base && test "$6" = -- || exit 2
+shift 6
+export npm_config_manage_package_manager_versions=false
+exec "$@"
+`, { mode: 0o755 });
+      }
+      f.env.npm_config_manage_package_manager_versions = 'true';
+    }
     const failedStatus = scenario.startsWith('failed-') ? scenario.slice(7) : null;
+    const correction = scenario.startsWith('correction');
+    const scope = scenario.startsWith('scope');
+    const detachedRecovery = (scope || correction) && scenario.includes('-detached');
+    const unboundFollowup = scenario.endsWith('-unbound');
     const contract = f.preflight({ validation: ['focused'], validation_requirements: [
-      { validation: 'focused', kind: 'local', command: 'true', prerequisites: { tools: [], artifacts: [] } },
-    ] });
+      { validation: 'focused', kind: 'local', command: correction ? 'false' : 'true', prerequisites: { tools: [], artifacts: [] } },
+    ], ...(scope ? { scope: ['docs/guide.md'] } : {}) });
     f.set('preflight', contract);
     const producer = join(f.root, '.worktrees/producer');
     f.git(f.root, 'worktree', 'add', '--detach', producer, 'main');
     f.git(f.root, 'worktree', 'add', '-b', 'issue-42', f.worktree, 'main');
-    const scripts = join(scenario === 'unchanged' ? f.root : producer, '.agents/skills/execute-lane/scripts');
+    const scripts = join(scenario === 'unchanged' || ((scope || correction) && !detachedRecovery) ? f.root : producer,
+      '.agents/skills/execute-lane/scripts');
     const start = f.git(f.worktree, 'rev-parse', 'HEAD');
+    const repository = 'fluojs/fluo';
+    const independent = scenario.startsWith('archive');
+    if (independent) {
+      f.git(f.root, 'remote', 'add', 'origin', `https://github.com/${repository}.git`);
+      const lane = JSON.parse(readFileSync(f.lanePath));
+      const original = lane.issues[42];
+      original.blocker = { type: 'operator-required', phase: 'implement' };
+      original.facts = {};
+      const source = inspectIndependentAttemptSource(f.root, lane, 42, repository);
+      const checked_at = new Date().toISOString();
+      const next = beginIndependentAttempt(f.root, lane, 42, { repository,
+        observation: () => ({ repository, issue: 42, issueState: 'OPEN', failures: [], base: start, remoteBranches: {}, prs: [] }),
+        settlement: { source, state: 'settled', evidence_ref: 'settled', checked_at },
+        approval: { source, purpose: 'independent-attempt', approved: true, external_delegation: false,
+          resource_conflict: false, approval_ref: 'approved', resource_evidence: 'free', checked_at } });
+      next.facts.preflight = { value: contract, independent_attempt: {
+        attempt_id: next.independent_attempts.selected.id, task_id: 'st_ab', contract_sha256: contract.sha256 } };
+      lane.issues[42] = next;
+      writeFileSync(f.lanePath, JSON.stringify(lane));
+    }
     const input = { version: 1, lane_id: 'fixture', issue_number: 42, issue_title: f.state.issue.title,
       issue_url: 'https://github.com/fluojs/fluo/issues/42', base_branch: 'main', branch: 'issue-42',
       worktree: '.worktrees/issue-42', starting_head_sha: start, preflight_sha256: contract.sha256,
       mode: 'implement', existing_pr: null, blockers: [], fix_back_attempt: null };
     const accepted = join(f.root, '.omo/accepted.json');
+    if (independent) Object.assign(input, { branch: 'issue-42-attempt-1', worktree: '.worktrees/issue-42-attempt-1' });
     const assignment = join(f.root, '.omo/assignment.json');
     const wrapper = { version: 1, stage: 'implement', root: f.root, accepted_contract_path: accepted, contract, input };
     writeFileSync(accepted, JSON.stringify(contract));
@@ -52,16 +114,20 @@ for (const scenario of ['ordinary', 'unchanged', 'detached-cli', 'terminal',
       { cwd: f.root, env: f.env, encoding: 'utf8', timeout: 15_000 });
     const output = r => { assert.equal(r.status, 0, r.stderr); return JSON.parse(r.stdout); };
     const cli = (op, ...args) => run('lane-v4-cli.mjs', [op, '--root', f.root, ...f.common, '--assignment-file', assignment, ...args]);
-    const { marker } = output(cli('managed-marker'));
+    const explicitMarker = independent ? null : output(cli('managed-marker'));
+    const preparedOriginal = output(run('workflow-preparation.mjs', ['implement', assignment]));
+    const marker = explicitMarker ? explicitMarker.marker : preparedOriginal.execution.marker;
+    assert.deepEqual(preparedOriginal.execution, { profile: 'managed-linux', marker });
     const recovery = (action, ...args) => cli('recovery', '--action', action, ...args);
-    const opened = scenario !== 'ordinary' && JSON.parse(f.cli('recovery',
-      [...f.common, '--action', 'open', '--assignment-file', assignment]).stdout);
     const agent = join(f.root, '.omo/fixture-host');
     const lead = join(agent, 'sessions/lead.jsonl');
     mkdirSync(dirname(lead), { recursive: true });
     const parent = 'fixture-lead';
     writeFileSync(lead, JSON.stringify({ type: 'session', id: parent, cwd: f.root }) + '\n');
     Object.assign(f.env, { OMO_CODING_AGENT_DIR: agent, PI_SESSION_FILE: lead, PI_SESSION_ID: parent });
+    const opened = scenario !== 'ordinary' && JSON.parse(f.cli('recovery',
+      [...f.common, '--action', 'open', '--assignment-file', assignment]).stdout);
+    if (opened) assert.deepEqual(opened.execution, preparedOriginal.execution);
     const native = join(agent, 'projects', `${basename(f.root)}-${createHash('sha256').update(f.root).digest('hex').slice(0, 12)}`, 'senpi-task');
     const id = 'st_a';
     const child = 'fixture-header-id';
@@ -78,40 +144,606 @@ for (const scenario of ['ordinary', 'unchanged', 'detached-cli', 'terminal',
     writeFileSync(taskFile, JSON.stringify(task));
     assert.match(JSON.parse(cli('managed-bind', '--task-id', id).stderr).error, /native child lineage mismatch/u);
     writeFileSync(taskFile, JSON.stringify({ ...task, child_session_id: child }));
-    if (opened) f.cli('recovery', [...f.common, '--action', 'bind', '--task-id', id]);
+    const beforeBind = scenario === 'serve-before-bind';
+    const reserved = beforeBind || scenario === 'serve-before-enroll';
+    if (opened && !beforeBind) f.cli('recovery', [...f.common, '--action', 'bind', '--task-id', id]);
+    if (scenario.startsWith('serve')) {
+      const soak = scenario === 'serve-detach' && process.env.FLUO_TEST_MANAGED_SOAK === '1';
+      const args = [join(scripts, 'lane-v4-cli.mjs'), 'managed-bind', '--root', f.root,
+        ...f.common, '--assignment-file', assignment, '--task-id', id, '--dev-env', '--serve'];
+      let errors = '';
+      const startReceiver = async argv => {
+        const service = spawn(process.execPath, argv, { cwd: f.root, env: f.env, timeout: soak ? 95_000 : 30_000 });
+        const closed = once(service, 'close');
+        t.after(() => { if (service.exitCode === null) service.kill(); });
+        service.stderr.on('data', chunk => { errors += chunk; });
+        const first = await Promise.race([once(service.stdout, 'data'), closed]);
+        assert.ok(Buffer.isBuffer(first[0]), errors);
+        return { service, closed, ready: JSON.parse(first[0].toString().split('\n')[0]) };
+      };
+      const reattach = execution => [args[0], 'managed-serve', ...args.slice(2, -1), '--execution-id', execution];
+      const restart = scenario === 'serve-restart' || scenario === 'serve-lost';
+      if (restart) {
+        const noHost = { ...f.env };
+        delete noHost.PI_SESSION_FILE;
+        const missing = spawnSync(process.execPath, args.slice(0, -2).concat('--serve'), { cwd: f.root, env: noHost, encoding: 'utf8' });
+        assert.equal(missing.status, 1);
+        assert.match(missing.stderr, /native host observation unavailable/);
+      }
+      const atClaim = scenario === 'serve-return-at-claim';
+      let { service, closed, ready } = reserved ? {} : await startReceiver(restart || atClaim ? args.filter(a => a !== '--dev-env') : args);
+      if (!reserved) {
+        assert.equal(ready.status, 'ready');
+        assert.equal(ready.task_id, id);
+        assert.equal(ready.epoch, 1);
+      }
+      const event = message => appendFileSync(session, JSON.stringify({ type: 'message', message }) + '\n');
+      const submit = (call, literal) => {
+        const command = `${ready.transport_prefix}auto '${literal}'`;
+        event({ role: 'assistant', content: [{ type: 'toolCall', name: 'bash', id: call, arguments: { command } }] });
+        return command;
+      };
+      const returned = call => event({ role: 'toolResult', toolName: 'bash', toolCallId: call, isError: false });
+      const worker = command => spawnSync('/bin/sh', ['-c', command], { cwd: f.root, env: f.env, encoding: 'utf8', timeout: 10_000 });
+      const effect = join(f.worktree, 'counter');
+      if (scenario === 'serve-unstarted' || reserved) {
+        f.git(f.root, 'remote', 'add', 'origin', `https://github.com/${repository}.git`);
+        fixtureProcessTable(join(f.root, 'bin'));
+        if (!beforeBind) {
+          event({ role: 'assistant', content: [{ type: 'toolCall', id: 'role', name: 'read', arguments: { path: 'role.md' } }] });
+          event({ role: 'toolResult', toolCallId: 'role', toolName: 'read', isError: false });
+        }
+        event({ role: 'assistant', content: [{ type: 'text', text: 'Wait' }, { type: 'thinking', thinking: '' },
+          { type: 'text', text: 'ing' }, { type: 'text', text: '' }] });
+        const terminal_at = new Date().toISOString();
+        const finished = { ...task, child_session_id: child, status: 'completed', terminal_at, final_response: 'Waiting',
+          updated_at: terminal_at, residency_state: 'resident', host_pid: 42, host_claim: { pid: 42 } };
+        // Publish the terminal snapshot atomically while the receiver is watching.
+        const publishTerminal = (file, snapshot) => {
+          writeFileSync(`${file}.tmp`, JSON.stringify(snapshot));
+          renameSync(`${file}.tmp`, file);
+        };
+        publishTerminal(taskFile, finished);
+        if (beforeBind) {
+          const lane = JSON.parse(readFileSync(f.lanePath));
+          lane.retry_policy = importedAdaptive;
+          writeFileSync(f.lanePath, JSON.stringify(lane));
+          f.cli('record', [...f.common, '--phase', 'implement', '--result-json',
+            JSON.stringify({ ok: false, error: { type: 'child-contract-error' } })]);
+        } else if (reserved) {
+          const captured = f.cli('recovery', [...f.common, '--action', 'return'], false);
+          assert.match(captured.stderr, /prospective managed enrollment required/);
+        } else {
+          assert.equal((await closed)[0], 0, errors);
+          assert.match(cli('managed-seal').stderr, /native\/producer coverage mismatch/);
+          assert.match(recovery('return').stderr, /native\/producer coverage mismatch/);
+        }
+        const saved = readFileSync(f.lanePath);
+        const entry = JSON.parse(saved).issues[42];
+        const prior = entry.facts['implementation-recovery'].value;
+        assert.equal(prior.stage, beforeBind ? 'open' : 'return-pending');
+        if (beforeBind) assert.equal(entry.blocker.type, 'child-contract-error');
+        assert.deepEqual(entry.checkpoint.files, []);
+        const restart = () => spawnSync(process.execPath, [join(f.root, '.agents/skills/execute-lane/scripts/lane-v4-cli.mjs'),
+          'recovery', '--root', f.root, ...f.common, '--action', 'restart-unstarted',
+          '--checkpoint', entry.checkpoint.id, '--dev-env', ...(beforeBind ? ['--assignment-file', assignment] : [])],
+        { cwd: f.root, env: f.env, encoding: 'utf8', timeout: 15_000 });
+        const old = readFileSync(session);
+        const history = old.toString().trimEnd().split('\n');
+        history.splice(-1, 0, JSON.stringify({ type: 'message', message: { role: 'assistant', content: [
+          { type: 'text', text: '{"result":"com' }, { type: 'thinking', thinking: '' },
+          { type: 'text', text: 'pleted"}' },
+        ] } }));
+        writeFileSync(session, `${history.join('\n')}\n`);
+        assert.match(restart().stderr, /unexpected prior Result/);
+        writeFileSync(session, old);
+        if (beforeBind) {
+          const legacy = f.cli('recovery', [...f.common, '--action', 'restart-unbound', '--assignment-file', assignment], false);
+          assert.match(legacy.stderr, /requires restart-unstarted/);
+          writeFileSync(assignment, JSON.stringify({ ...wrapper, input: { ...input, issue_title: 'replacement' } }));
+          assert.match(restart().stderr, /changed unbound wrapper/);
+          writeFileSync(assignment, JSON.stringify(wrapper));
+        }
+        if (reserved) {
+          const duplicate = join(native, 'tasks', 'st_c.json');
+          writeFileSync(duplicate, JSON.stringify({ ...finished, task_id: 'st_c' }));
+          assert.match(restart().stderr, /unique unbound terminal/);
+          rmSync(duplicate);
+        }
+        if (!beforeBind) assert.match(cli('attempt-source', '--repository', repository).stderr, /ineligible recovery stage/);
+        event({ role: 'assistant', content: [{ type: 'text', text: '' }] });
+        if (!reserved) assert.match(cli('managed-seal').stderr, /native return unavailable/);
+        assert.notEqual(restart().status, 0);
+        writeFileSync(session, old);
+        for (const name of ['apply_patch', 'bash', 'task']) {
+          event({ role: 'assistant', content: [{ type: 'toolCall', id: 'unexpected', name }] });
+          assert.notEqual(restart().status, 0);
+          writeFileSync(session, old);
+        }
+        const dir = join(f.root, '.omo/managed-execution', marker.split(' ').at(-1));
+        const receiver = `${dir}.receiver`;
+        if (reserved) {
+          writeFileSync(receiver, '{}');
+          assert.notEqual(restart().status, 0);
+          rmSync(receiver);
+          mkdirSync(dir);
+        } else {
+          const stopped = readFileSync(receiver);
+          const stat = readFileSync('/proc/self/stat', 'utf8');
+          writeFileSync(receiver, JSON.stringify({ execution_id: ready.execution_id, process: { pid: process.pid,
+            boot: readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim(),
+            start_ticks: stat.slice(stat.lastIndexOf(') ') + 2).split(' ')[19] } }));
+          assert.match(restart().stderr, /stopped receiver/);
+          writeFileSync(receiver, stopped);
+        }
+        writeFileSync(join(dir, 'unexpected.request'), '{}');
+        assert.notEqual(restart().status, 0);
+        rmSync(join(dir, 'unexpected.request'));
+        if (reserved) rmdirSync(dir);
+        writeFileSync(effect, 'dirty');
+        assert.notEqual(restart().status, 0);
+        rmSync(effect);
+        writeFileSync(taskFile, JSON.stringify({ ...finished, final_response: 'another return' }));
+        assert.notEqual(restart().status, 0);
+        assert.deepEqual(readFileSync(f.lanePath), saved);
+        const { host_pid, host_claim, ...rest } = finished;
+        writeFileSync(taskFile, JSON.stringify({ ...rest, residency_state: 'rpc_detached', updated_at: new Date().toISOString() }));
+        const fresh = output(restart());
+        assert.notEqual(fresh.marker, opened.marker);
+        assert.equal(fresh.execution.marker, marker);
+        assert.notEqual(restart().status, 0);
+        const next = 'st_b';
+        const path = join(native, 'children', next, 'sessions', next, 'next.jsonl');
+        const file = join(native, 'tasks', `${next}.json`);
+        mkdirSync(dirname(path), { recursive: true });
+        const workerTask = { ...task, task_id: next, child_session_id: 'fresh', host_session: { session_path: path },
+          spawn_spec: { cwd: f.root, prompt: `${fresh.marker}\n${marker}` } };
+        writeFileSync(path, JSON.stringify({ type: 'session', id: 'fresh', cwd: f.root,
+          spawnedBy: { taskId: next, parentSessionId: parent, rootSessionId: parent } }) + '\n');
+        writeFileSync(file, JSON.stringify(workerTask));
+        event({ role: 'assistant', content: [{ type: 'toolCall', id: 'later', name: 'bash' }] });
+        assert.notEqual(f.cli('recovery', [...f.common, '--action', 'bind', '--task-id', next], false).status, 0);
+        writeFileSync(session, old);
+        f.cli('recovery', [...f.common, '--action', 'bind', '--task-id', next]);
+        assert.match(cli('managed-bind', '--task-id', next).stderr, /requires --serve/);
+        const replacement = await startReceiver(args.map(arg => arg === id ? next : arg));
+        assert.ok(replacement.ready.execution_id);
+        if (!reserved) assert.notEqual(replacement.ready.execution_id, ready.execution_id);
+        const post = message => appendFileSync(path, JSON.stringify({ type: 'message', message }) + '\n');
+        const execute = (id, command) => {
+          post({ role: 'assistant', content: [{ type: 'toolCall', name: 'bash', id, arguments: { command } }] });
+          const run = worker(command);
+          assert.match(run.stderr, /managed exit=0 signal=null/);
+          post({ role: 'toolResult', toolName: 'bash', toolCallId: id, isError: false });
+        };
+        execute('identity', replacement.ready.identity_command);
+        const command = 'echo changed > docs/guide.md && git add docs/guide.md && git -c commit.gpgsign=false commit -qm managed';
+        execute('work', `${replacement.ready.transport_prefix}auto '${command}'`);
+        const head = f.git(f.worktree, 'rev-parse', 'HEAD');
+        const result = { version: 1, result: 'completed', mode: 'implement', lane_id: input.lane_id, issue_number: 42,
+          branch: input.branch, worktree: input.worktree, pr: null, preflight_sha256: contract.sha256,
+          previous_head_sha: start, head_sha: head, commit_sha: head, changed_files: ['docs/guide.md'],
+          verification: [{ command, status: 'passed' }], fix_back_result: 'not-applicable', addressed_blockers: [], remaining_blockers: [] };
+        post({ role: 'assistant', content: [{ type: 'text', text: JSON.stringify(result) }] });
+        publishTerminal(file, { ...workerTask, status: 'completed', terminal_at: new Date().toISOString(),
+          final_response: JSON.stringify(result) });
+        assert.equal((await replacement.closed)[0], 0, errors);
+        assert.match(cli('managed-run', '--token', 'a'.repeat(32)).stderr, /receiver only/);
+        assert.equal(output(cli('managed-seal')).execution_id, replacement.ready.execution_id);
+        assert.deepEqual(output(recovery('return')).result, result);
+        const record = () => cli('record', '--phase', 'implement', '--result-json',
+          JSON.stringify({ ok: true, agent: 'fluo-issue-implementer', implementation_result: result }));
+        assert.notEqual(record().status, 0);
+        assert.equal(output(recovery('verify')).status, 'captured');
+        const accepted = record();
+        assert.equal(accepted.status, 0, accepted.stderr);
+        const state = JSON.parse(readFileSync(f.lanePath)).issues[42].facts['implementation-recovery'].value;
+        assert.equal(state.stage, 'recorded');
+        assert.deepEqual(state.history, [prior]);
+        assert.deepEqual(readFileSync(session), old);
+        if (reserved) assert.equal(existsSync(dir), false);
+        else assert.deepEqual(readdirSync(dir).sort(), ['binding', 'supervisor']);
+        return;
+      }
+      if (atClaim) {
+        const git = execFileSync('which', ['git'], { encoding: 'utf8' }).trim();
+        const result = JSON.stringify({ type: 'message', message: { role: 'toolResult', toolName: 'bash',
+          toolCallId: 'during-claim', isError: false } }) + '\n';
+        // A second writer must be excluded at the final checkout check.
+        // Complete the native call at that exact point, not on a timer.
+        writeFileSync(join(f.root, 'bin/git'), `#!${process.execPath}
+import { DatabaseSync } from 'node:sqlite';
+import { appendFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+const args = process.argv.slice(2);
+if (process.cwd() === ${JSON.stringify(f.worktree)} && args.join(' ') === 'branch --show-current') {
+  const db = new DatabaseSync(${JSON.stringify(f.lanePath + '.lock')}, { timeout: 0 });
+  try { db.exec('BEGIN IMMEDIATE'); }
+  catch (error) {
+    if (error.errcode !== 5) throw error;
+    appendFileSync(${JSON.stringify(session)}, ${JSON.stringify(result)});
+  } finally { db.close(); }
+}
+process.exit(spawnSync(${JSON.stringify(git)}, args, { stdio: 'inherit' }).status ?? 1);
+`, { mode: 0o755 });
+        submit('during-claim', 'echo forbidden >> counter');
+        assert.equal((await closed)[0], 1, errors);
+        assert.match(errors, /automatic request already returned/);
+        assert.equal(existsSync(effect), false);
+        const dir = join(f.root, '.omo/managed-execution', marker.split(' ').at(-1));
+        assert.equal(readdirSync(dir).some(name => name.endsWith('.request')), false);
+        return;
+      }
+      if (scenario === 'serve-checkout') {
+        f.git(f.worktree, 'checkout', '--detach');
+        submit('wrong-branch', 'echo forbidden >> counter');
+        assert.equal((await closed)[0], 1, errors);
+        assert.match(errors, /checkout changed/);
+        assert.equal(existsSync(effect), false);
+        return;
+      }
+      if (scenario === 'serve-blocked' || scenario === 'serve-race') {
+        const current = JSON.parse(readFileSync(f.lanePath));
+        current.issues[42].blocker = { type: 'operator-required', phase: 'implement' };
+        if (scenario === 'serve-race') {
+          const gh = join(f.root, 'bin/gh');
+          const mutation = `import { writeFileSync } from 'node:fs'; writeFileSync(${JSON.stringify(f.lanePath)}, ${JSON.stringify(JSON.stringify(current))});`;
+          writeFileSync(gh, readFileSync(gh, 'utf8').replace('\n', () => `\n${mutation}\n`));
+        } else writeFileSync(f.lanePath, JSON.stringify(current));
+        const denied = worker(submit('blocked', 'echo forbidden >> counter'));
+        assert.equal((await closed)[0], 1, errors);
+        assert.match(errors, /assignment changed/);
+        assert.notEqual(denied.status, 0);
+        assert.match(denied.stderr, /receiver stopped/);
+        assert.equal(existsSync(effect), false);
+        return;
+      }
+      if (scenario === 'serve-detach') {
+        const long = submit('long', 'echo started >> counter; while ! test -e release; do sleep 0.05; done; echo settled >> counter');
+        const wait = spawn('/bin/sh', ['-c', long], { cwd: f.root, env: f.env, timeout: soak ? 85_000 : 15_000 });
+        const finished = once(wait, 'close');
+        const until = Date.now() + 8000;
+        try {
+          while (!existsSync(effect) && Date.now() < until) await new Promise(resolve => setTimeout(resolve, 25));
+          assert.equal(readFileSync(effect, 'utf8'), 'started\n');
+          if (soak) await new Promise(resolve => setTimeout(resolve, 60_000));
+          returned('long');
+          if (soak) await new Promise(resolve => setTimeout(resolve, 2_000));
+        } finally {
+          writeFileSync(join(f.worktree, 'release'), '');
+        }
+        assert.equal((await finished)[0], 0);
+        assert.equal(readFileSync(effect, 'utf8'), 'started\nsettled\n');
+        const next = worker(submit('after-detach', 'echo next >> counter'));
+        assert.equal(next.status, 0, next.stderr);
+        assert.match(next.stderr, /managed exit=0 signal=null/);
+        returned('after-detach');
+        const late = `${ready.transport_prefix}auto 'echo forbidden >> counter'`;
+        appendFileSync(session, [
+          { role: 'assistant', content: [{ type: 'toolCall', id: 'late', name: 'bash', arguments: { command: late } }] },
+          { role: 'toolResult', toolCallId: 'late', toolName: 'bash', isError: false },
+        ].map(message => JSON.stringify({ type: 'message', message })).join('\n') + '\n');
+        assert.equal((await closed)[0], 1, errors);
+        assert.match(errors, /already returned/);
+        assert.equal(readFileSync(effect, 'utf8'), 'started\nsettled\nnext\n');
+        assert.match(cli('managed-seal').stderr, /native return unavailable|coverage mismatch/);
+        return;
+      }
+      if (scenario === 'serve-stale') {
+        writeFileSync(taskFile, JSON.stringify({ ...task, child_session_id: child, run_start_epoch: 2, notification: { run_epoch: 2 } }));
+        submit('stale', 'echo stale >> counter');
+        assert.equal((await closed)[0], 1, errors);
+        assert.match(errors, /dispatch|epoch/);
+        assert.equal(existsSync(effect), false);
+        return;
+      }
+      const identity = submit('identity', 'pwd -P && git branch --show-current && git rev-parse --verify HEAD^{commit}');
+      assert.equal(ready.identity_command, identity);
+      const probe = worker(ready.identity_command);
+      assert.equal(probe.status, 0, probe.stderr);
+      assert.deepEqual(probe.stdout.trim().split('\n'), [f.worktree, input.branch, start]);
+      returned('identity');
+      const red = worker(submit('red', 'echo red >> counter; echo expected >&2; exit 7'));
+      assert.equal(red.status, 0, red.stderr);
+      assert.match(red.stderr, /expected[\s\S]*managed exit=7 signal=null/);
+      returned('red');
+      if (restart) {
+        const duplicate = run('lane-v4-cli.mjs', reattach(ready.execution_id).slice(1));
+        assert.equal(duplicate.status, 1);
+        assert.match(duplicate.stderr, /receiver already running/);
+        service.kill('SIGTERM');
+        await closed;
+        if (scenario === 'serve-lost') {
+          const dir = join(f.root, '.omo/managed-execution', marker.split(' ').at(-1));
+          const receipts = readdirSync(dir).filter(name => name.endsWith('.done'));
+          assert.equal(receipts.length, 2);
+          rmSync(join(dir, receipts[1]));
+          const lost = run('lane-v4-cli.mjs', reattach(ready.execution_id).slice(1));
+          assert.equal(lost.status, 1);
+          assert.match(lost.stderr, /lost producer before settlement/);
+          assert.doesNotMatch(lost.stdout, /"ready"/);
+          assert.equal(readFileSync(effect, 'utf8'), 'red\n');
+          return;
+        }
+        const next = await startReceiver(reattach(ready.execution_id));
+        assert.deepEqual(next.ready, ready);
+        closed = next.closed;
+      }
+      const green = worker(submit('green', 'test "$npm_config_manage_package_manager_versions" = false && echo green >> counter && pwd'));
+      assert.equal(green.status, 0, green.stderr);
+      assert.match(green.stderr, /managed exit=0 signal=null/);
+      assert.equal(green.stdout.trim(), f.worktree);
+      returned('green');
+      event({ role: 'assistant', content: [{ type: 'text', text: 'No Result' }] });
+      writeFileSync(taskFile, JSON.stringify({ ...task, child_session_id: child, status: 'completed',
+        terminal_at: new Date().toISOString(), final_response: 'No Result' }));
+      assert.equal((await closed)[0], 0, errors);
+      assert.equal(readFileSync(effect, 'utf8'), 'red\ngreen\n');
+      assert.equal(output(cli('managed-seal')).execution_id, ready.execution_id);
+      return;
+    }
     const binding = output(cli('managed-bind', '--task-id', id));
     const token = '1'.repeat(32);
-    const command = scenario === 'unchanged' || failedStatus ? 'pwd'
+    const command = scope ? 'pwd && echo changed > docs/guide.md && git add docs/guide.md'
+      : scenario === 'unchanged' || independent || failedStatus ? 'pwd'
+      : scenario === 'environment' ? 'pwd && test "$npm_config_manage_package_manager_versions" = false && echo changed > docs/guide.md && git add docs/guide.md && git -c commit.gpgsign=false commit -qm managed'
       : 'pwd && echo changed > docs/guide.md && git add docs/guide.md && git -c commit.gpgsign=false commit -qm managed';
     const request = `${binding.transport_prefix}${token} '${command}'`;
     const event = message => appendFileSync(session, JSON.stringify({ type: 'message', message }) + '\n');
+    if (scenario === 'archive') {
+      event({ role: 'assistant', content: [{ type: 'toolCall', id: 'bad', name: 'bash',
+        arguments: { command: 'missing-program', run_in_background: false } }] });
+      event({ role: 'toolResult', toolCallId: 'bad', toolName: 'bash', isError: true });
+      event({ role: 'assistant', content: [{ type: 'text', text: 'No Result' }] });
+      const finished = new Date().toISOString();
+      const resident = { ...task, child_session_id: child, status: 'completed',
+        terminal_at: finished, updated_at: finished, final_response: 'No Result',
+        residency_state: 'resident', host_pid: 42, host_claim: { pid: 42, start: 'linux-proc-start-ticks:11', at: finished } };
+      writeFileSync(taskFile, JSON.stringify(resident));
+      assert.match(cli('managed-seal').stderr, /unmatched bash transport/);
+      assert.match(recovery('return').stderr, /unmatched bash transport/);
+      f.cli('checkpoint', f.common);
+      const before = readFileSync(f.lanePath);
+      const inspect = () => cli('attempt-source', '--repository', repository);
+      const source = output(inspect());
+      assert.equal(source.recovery.task_id, id);
+      assert.equal(source.recovery.execution, binding.execution_id);
+      assert.deepEqual(readFileSync(f.lanePath), before);
+      const { host_pid, host_claim, ...retained } = resident;
+      const detached = { ...retained, residency_state: 'rpc_detached', updated_at: new Date().toISOString() };
+      writeFileSync(taskFile, JSON.stringify(detached));
+      assert.deepEqual(output(inspect()), source);
+      for (const change of [{ host_pid }, { host_claim }, { run_start_epoch: 2 }, { final_response: 'changed' },
+        { residency_state: 'running' }, { updated_at: '2000-01-01T00:00:00.000Z' }, { terminal_at: 'changed' }]) {
+        writeFileSync(taskFile, JSON.stringify({ ...detached, ...change }));
+        assert.match(inspect().stderr, /missing exact terminal return/);
+      }
+      writeFileSync(taskFile, JSON.stringify(detached));
+      const evidence = join(f.root, '.omo/attempt-evidence.json');
+      const checked_at = new Date().toISOString();
+      writeFileSync(evidence, JSON.stringify({ settlement: { source, state: 'settled', evidence_ref: 'settled', checked_at },
+        approval: { source, purpose: 'independent-attempt', approved: true, external_delegation: false,
+          resource_conflict: false, approval_ref: 'approved', resource_evidence: 'free', checked_at } }), { mode: 0o600 });
+      assert.match(cli('independent-attempt', '--repository', repository, '--attempt-input', evidence).stderr,
+        /unmanaged shell effects require independent review/);
+      const blocked = JSON.parse(before);
+      blocked.issues[42].blocker = { type: 'input-preparation', phase: 'implement', fix_back_eligible: false };
+      writeFileSync(f.lanePath, JSON.stringify(blocked));
+      assert.match(inspect().stderr, /pending return with a phase blocker/);
+      assert.match(cli('independent-attempt', '--repository', repository, '--attempt-input', evidence).stderr,
+        /pending return with a phase blocker/);
+      writeFileSync(f.lanePath, before);
+      assert.equal(existsSync(join(f.root, '.worktrees/issue-42-attempt-2')), false);
+      const dir = join(f.root, '.omo/managed-execution', marker.split(' ').at(-1));
+      writeFileSync(join(dir, 'unexpected.request'), '{}');
+      assert.notEqual(inspect().status, 0);
+      rmSync(join(dir, 'unexpected.request'));
+      event({ role: 'assistant', content: [{ type: 'toolCall', id: 'edit', name: 'apply_patch' }] });
+      assert.notEqual(inspect().status, 0);
+      assert.deepEqual(readFileSync(f.lanePath), before);
+      return;
+    }
     event({ role: 'assistant', content: [{ type: 'toolCall', id: 'one', name: 'bash', arguments: { command: request } }] });
-    const receipt = output(cli('managed-run', '--token', token));
-    assert.equal(receipt.cwd, f.worktree);
+    const receipt = output(cli('managed-run', '--token', token, ...(scenario === 'environment' ? ['--dev-env'] : [])));
+    if (scenario === 'environment') assert.deepEqual(receipt.argv, ['/bin/sh', '-c', command]);
+    assert.equal(receipt.cwd, join(f.root, input.worktree));
     assert.equal(receipt.exit_code, 0);
     const wait = spawnSync('/bin/sh', ['-c', request], { cwd: f.root, env: f.env, encoding: 'utf8', timeout: 15_000 });
     assert.equal(wait.status, 0, wait.stderr);
-    assert.equal(wait.stdout.trim(), f.worktree);
+    assert.equal(wait.stdout.trim(), join(f.root, input.worktree));
     event({ role: 'toolResult', toolCallId: 'one', toolName: 'bash', isError: false });
+    if (scenario === 'archive-tail') {
+      const candidate = join(f.root, input.worktree, 'docs/guide.md');
+      writeFileSync(candidate, 'preserve original edit');
+      event({ role: 'assistant', content: [{ type: 'toolCall', id: 'late', name: 'bash',
+        arguments: { command: `${binding.transport_prefix}auto 'git diff --check'`, run_in_background: false } }] });
+      event({ role: 'toolResult', toolCallId: 'late', toolName: 'bash', isError: false });
+      event({ role: 'assistant', content: [{ type: 'text', text: 'No result' }] });
+      writeFileSync(taskFile, JSON.stringify({ ...task, child_session_id: child, status: 'completed',
+        terminal_at: new Date().toISOString(), final_response: 'No result' }));
+      assert.match(cli('managed-seal').stderr, /coverage mismatch/);
+      assert.match(recovery('return').stderr, /coverage mismatch/);
+      f.cli('checkpoint', f.common);
+      const initial = readFileSync(f.lanePath);
+      const inspect = () => cli('attempt-source', '--repository', repository);
+      const originalSource = output(inspect());
+      assert.equal(originalSource.recovery.unserved.length, 1);
+      assert.deepEqual(readFileSync(f.lanePath), initial);
+      const excluded = join(dirname(candidate), 'private/x.md');
+      mkdirSync(dirname(excluded), { recursive: true });
+      writeFileSync(excluded, 'excluded even under docs/');
+      f.cli('checkpoint', f.common);
+      assert.match(inspect().stderr, /out-of-scope edits/);
+      rmSync(excluded);
+      f.cli('checkpoint', f.common);
+      const before = readFileSync(f.lanePath);
+      const source = output(inspect());
+      assert.notEqual(source.entry_sha256, originalSource.entry_sha256);
+      assert.deepEqual(source, { ...originalSource, entry_sha256: source.entry_sha256 });
+      const dir = join(f.root, '.omo/managed-execution', marker.split(' ').at(-1));
+      const done = join(dir, `${token}.done`);
+      const saved = readFileSync(done);
+      writeFileSync(done, '{}');
+      assert.notEqual(inspect().status, 0);
+      writeFileSync(done, saved);
+      const stray = join(dir, `${source.recovery.unserved[0]}.events`);
+      writeFileSync(stray, '{}');
+      assert.notEqual(inspect().status, 0);
+      rmSync(stray);
+      assert.deepEqual(output(inspect()), source);
+      const evidence = join(f.root, '.omo/attempt-evidence.json');
+      const checked_at = new Date().toISOString();
+      writeFileSync(evidence, JSON.stringify({ settlement: { source, state: 'settled', evidence_ref: 'settled', checked_at,
+        reviewed_session_sha256: source.recovery.session_sha256, command_review_ref: 'review', unmanaged_effects: 'none' },
+      approval: { source, purpose: 'independent-attempt', approved: true, external_delegation: false,
+        resource_conflict: false, approval_ref: 'approved', resource_evidence: 'free', checked_at } }), { mode: 0o600 });
+      assert.match(cli('independent-attempt', '--repository', repository, '--attempt-input', evidence).stderr,
+        /unserved waits require settlement/);
+      assert.equal(existsSync(join(dir, 'seal')), false);
+      assert.deepEqual(readFileSync(f.lanePath), before);
+      assert.equal(readFileSync(candidate, 'utf8'), 'preserve original edit');
+      return;
+    }
     const head = f.git(f.worktree, 'rev-parse', 'HEAD');
     const result = { version: 1, result: 'completed', mode: input.mode, lane_id: input.lane_id, issue_number: 42,
       branch: input.branch, worktree: input.worktree, pr: null, preflight_sha256: contract.sha256,
       previous_head_sha: start, head_sha: head, commit_sha: head, changed_files: ['docs/guide.md'],
       verification: [{ command, status: 'passed' }], fix_back_result: 'not-applicable', addressed_blockers: [], remaining_blockers: [] };
-    const text = scenario === 'unchanged' || scenario === 'terminal' || failedStatus ? '' : JSON.stringify(result);
+    const companion = 'docs/companion.md';
+    const text = scope ? JSON.stringify({ status: 'blocked', kind: 'input-preparation', fix_back_eligible: false, result: null,
+      issue_number: input.issue_number, lane_id: input.lane_id, branch: input.branch, worktree: input.worktree,
+      preflight_sha256: input.preflight_sha256, starting_head_sha: start, head_sha: start, commit_sha: null,
+      blocker: { classification: 'scope-conflict', required_scope_review: [companion] },
+      implementation: { staged_tree_sha: f.git(f.worktree, 'write-tree'), staged_files: ['docs/guide.md'] } })
+      : scenario === 'unchanged' || independent || scenario === 'terminal' || correction || failedStatus ? ''
+      : scenario === 'format' ? `Implementation finished.\n${JSON.stringify(result)}` : JSON.stringify(result);
     event({ role: 'assistant', content: [{ type: 'text', text }] });
     writeFileSync(taskFile, JSON.stringify({ ...task, child_session_id: child, status: failedStatus ?? (scenario === 'terminal' ? 'error' : 'completed'),
       terminal_at: new Date().toISOString(), final_response: text }));
     const seal = cli('managed-seal');
     assert.equal(seal.status, 0, seal.stderr);
     assert.deepEqual(output(seal), { status: 'sealed', execution_id: binding.execution_id });
+    if (correction || scope) {
+      const returned = recovery('return');
+      assert.equal(returned.status, 2, returned.stderr);
+      assert.deepEqual(JSON.parse(returned.stderr).reasons, scope
+        ? ['missing-result', 'unchanged-head', 'dirty-worktree'] : ['missing-result']);
+      const current = createPreflight(scope ? { ...contract, scope: [...contract.scope, companion],
+        predicted_files: [...contract.predicted_files, companion], acceptance: [...contract.acceptance, 'Update companion'] }
+        : { ...contract, validation_requirements: [{ ...contract.validation_requirements[0], command: 'true' }] });
+      if (correction) output(recovery('failure', '--validation', 'focused'));
+      if (scenario === 'correction-detached-adopt') {
+        fixtureProcessTable(join(f.root, 'bin'));
+        const entry = JSON.parse(readFileSync(f.lanePath)).issues[42];
+        const prior = entry.facts['implementation-recovery'].value;
+        const args = [...f.common, '--action', 'adopt', '--assignment-file', assignment,
+          '--checkpoint', entry.checkpoint.id, '--settlement-evidence', 'fixture terminal and closed commands'];
+        const sealPath = join(f.root, '.omo/managed-execution', marker.split(' ').at(-1), 'seal');
+        const bytes = readFileSync(sealPath);
+        writeFileSync(sealPath, '{}');
+        assert.match(f.cli('recovery', args, false).stderr, /inconsistent seal/);
+        writeFileSync(sealPath, bytes);
+        const fresh = output(f.cli('recovery', args));
+        assert.equal(fresh.status, 'prepared');
+        const adopted = JSON.parse(readFileSync(f.lanePath)).issues[42].facts['implementation-recovery'].value;
+        assert.equal(adopted.failedCandidate.source.producer.root, producer);
+        assert.deepEqual(adopted.history, [prior]);
+        assert.deepEqual(readFileSync(sealPath), bytes);
+        return;
+      }
+      f.cli('record', [...f.common, '--phase', 'preflight', '--result-json', JSON.stringify({ ok: true, agent: 'fluo-issue-preflight' })]);
+      writeFileSync(accepted, JSON.stringify(current));
+      const amendment = ['--kind', 'preflight', '--value', JSON.stringify(current),
+        '--recovery-reason', 'Explicit approved recovery', ...(scope
+          ? ['--recovery-scope-paths', JSON.stringify([companion]), '--accepted-contract-file', accepted] : [])];
+      if (detachedRecovery) {
+        const before = readFileSync(f.lanePath);
+        const denied = f.cli('set-fact', [...f.common, ...amendment], false);
+        assert.equal(denied.status, 1);
+        assert.match(JSON.parse(denied.stderr).error, /changed producer or assignment/u);
+        assert.deepEqual(readFileSync(f.lanePath), before);
+      }
+      const amended = cli('set-fact', ...amendment);
+      const prepared = scope ? output(amended) : output(recovery('prepare'));
+      assert.equal(prepared.execution.profile, 'managed-linux');
+      assert.notEqual(prepared.execution.marker, marker);
+      const nextWrapper = { ...wrapper, contract: current, input: prepared.input };
+      writeFileSync(assignment, JSON.stringify(nextWrapper));
+      const returnFile = join(f.root, '.omo/followup-result.json');
+      writeFileSync(returnFile, JSON.stringify({ ...nextWrapper, stage: 'implement-result', result: null }));
+      const unbound = run('workflow-preparation.mjs', ['implement-result', returnFile]);
+      assert.equal(unbound.status, 1, unbound.stderr);
+      assert.equal(JSON.parse(unbound.stderr).kind, 'input-preparation');
+      assert.match(JSON.parse(unbound.stderr).error, /managed enrollment required/u);
+      const next = 'st_b';
+      const nextSession = join(native, 'children', next, 'sessions', next, 'followup.jsonl');
+      mkdirSync(dirname(nextSession), { recursive: true });
+      writeFileSync(nextSession, JSON.stringify({ type: 'session', id: next, cwd: f.root,
+        spawnedBy: { taskId: next, parentSessionId: parent, rootSessionId: parent } }) + '\n');
+      const nextTask = { ...task, task_id: next, child_session_id: next,
+        spawn_spec: { cwd: f.root, prompt: `${prepared.marker}\n${prepared.execution.marker}` },
+        host_session: { session_path: nextSession } };
+      const nextTaskFile = join(native, 'tasks', `${next}.json`);
+      writeFileSync(nextTaskFile, JSON.stringify(nextTask));
+      if (detachedRecovery) {
+        const denied = f.cli('recovery', [...f.common, '--action', 'bind', '--task-id', next], false);
+        assert.equal(denied.status, 1);
+        assert.match(JSON.parse(denied.stderr).error, /changed producer or assignment/u);
+      }
+      output(recovery('bind', '--task-id', next));
+      if (unboundFollowup) {
+        writeFileSync(nextTaskFile, JSON.stringify({ ...nextTask, status: 'completed',
+          terminal_at: new Date().toISOString(), final_response: 'No command started' }));
+        const blocked = recovery('return');
+        assert.equal(blocked.status, 1, blocked.stderr);
+        assert.equal(JSON.parse(blocked.stderr).kind, 'input-preparation');
+        assert.match(JSON.parse(blocked.stderr).error, /managed enrollment required/u);
+        const saved = JSON.parse(readFileSync(f.lanePath)).issues['42'].facts['implementation-recovery'].value;
+        assert.equal(saved.stage, scope ? 'return-pending' : 'followup-return-pending');
+        const artifact = join(f.root, '.omo/implementation-recovery', saved.id,
+          scope ? saved.returned.path : saved.followupReturn.path);
+        assert.equal(JSON.parse(readFileSync(artifact)).observed.task.final_response, 'No command started');
+        assert.notEqual(cli('managed-bind', '--task-id', next).status, 0);
+        return;
+      }
+      if (detachedRecovery) {
+        const denied = f.cli('managed-bind', [...f.common, '--assignment-file', assignment, '--task-id', next], false);
+        assert.equal(denied.status, 1);
+        assert.match(JSON.parse(denied.stderr).error, /changed producer or assignment/u);
+      }
+      const enrolled = output(cli('managed-bind', '--task-id', next));
+      const nextCommand = scope ? `echo companion > ${companion} && git add ${companion} && git -c commit.gpgsign=false commit -qm scope` : 'true';
+      const nextRequest = `${enrolled.transport_prefix}${token} '${nextCommand}'`;
+      const nextEvent = message => appendFileSync(nextSession, JSON.stringify({ type: 'message', message }) + '\n');
+      nextEvent({ role: 'assistant', content: [{ type: 'toolCall', id: 'one', name: 'bash', arguments: { command: nextRequest } }] });
+      assert.equal(output(cli('managed-run', '--token', token)).exit_code, 0);
+      const nextWait = spawnSync('/bin/sh', ['-c', nextRequest], { cwd: f.root, env: f.env, encoding: 'utf8', timeout: 15_000 });
+      assert.equal(nextWait.status, 0, nextWait.stderr);
+      nextEvent({ role: 'toolResult', toolCallId: 'one', toolName: 'bash', isError: false });
+      const nextHead = f.git(f.worktree, 'rev-parse', 'HEAD');
+      const nextResult = { ...result, preflight_sha256: current.sha256, head_sha: nextHead, commit_sha: nextHead,
+        changed_files: scope ? [companion, 'docs/guide.md'] : result.changed_files,
+        verification: [{ command: 'true', status: 'passed' }] };
+      const raw = JSON.stringify(nextResult);
+      nextEvent({ role: 'assistant', content: [{ type: 'text', text: raw }] });
+      writeFileSync(nextTaskFile, JSON.stringify({ ...nextTask, status: 'completed', terminal_at: new Date().toISOString(), final_response: raw }));
+      output(cli('managed-seal'));
+      const completion = output(recovery('return'));
+      if (scope) assert.deepEqual(completion.result, nextResult);
+      else {
+        assert.equal(completion.kind, 'recovery-return');
+        assert.equal(output(recovery('verify')).receipts[0].status, 'passed');
+        assert.deepEqual(output(recovery('admit')).result, nextResult);
+      }
+      return;
+    }
     if (scenario === 'terminal') {
       const returned = recovery('return');
       assert.equal(returned.status, 2, returned.stderr);
       assert.deepEqual(JSON.parse(returned.stderr).reasons, ['missing-result']);
       return;
     }
-    if (scenario === 'unchanged' || failedStatus) {
+    if (scenario === 'unchanged' || independent || failedStatus) {
       const returned = recovery('return');
       assert.equal(returned.status, 2, returned.stderr);
       assert.deepEqual(JSON.parse(returned.stderr).reasons, ['missing-result', 'unchanged-head']);
@@ -123,6 +755,7 @@ for (const scenario of ['ordinary', 'unchanged', 'detached-cli', 'terminal',
       const originalReceipt = readFileSync(join(originalStore, `${token}.done`));
       const prepared = output(recovery('prepare'));
       assert.deepEqual(prepared.input, input);
+      assert.deepEqual(prepared.execution, { profile: 'managed-linux', marker });
       const next = 'st_b';
       const nextSession = join(native, 'children', next, 'sessions', next, 'followup.jsonl');
       mkdirSync(dirname(nextSession), { recursive: true });
@@ -135,6 +768,59 @@ for (const scenario of ['ordinary', 'unchanged', 'detached-cli', 'terminal',
       assert.equal(enrolled.status, 0, enrolled.stderr);
       const followup = output(enrolled);
       assert.notEqual(followup.execution_id, binding.execution_id);
+      if (scenario === 'archive-followup') {
+        f.cli('checkpoint', f.common);
+        const before = readFileSync(f.lanePath);
+        const inspect = () => cli('attempt-source', '--repository', repository);
+        const file = join(native, 'tasks', `${next}.json`);
+        const running = JSON.parse(readFileSync(file));
+        assert.notEqual(inspect().status, 0);
+        const literal = `${followup.transport_prefix}auto 'pwd -P && git branch --show-current && git rev-parse --verify HEAD^{commit}'`;
+        const append = message => appendFileSync(nextSession, JSON.stringify({ type: 'message', message }) + '\n');
+        append({ role: 'assistant', content: [{ type: 'toolCall', name: 'bash', id: 'wait',
+          arguments: { command: literal, run_in_background: false } }] });
+        append({ role: 'toolResult', toolName: 'bash', toolCallId: 'wait', isError: false });
+        append({ role: 'assistant', content: [{ type: 'text', text: 'No result' }] });
+        const ended = { ...running, status: 'completed', terminal_at: new Date().toISOString(), final_response: 'No result' };
+        writeFileSync(file, JSON.stringify(ended));
+        assert.notEqual(inspect().status, 0);
+        writeFileSync(file, JSON.stringify({ ...ended, run_start_epoch: 2, notification: { run_epoch: 2 } }));
+        assert.match(recovery('return').stderr, /changed native dispatch/);
+        const source = output(inspect());
+        assert.equal(source.recovery.followup.execution, followup.execution_id);
+        const captured = readFileSync(nextSession);
+        const completed = JSON.stringify({ version: 1, result: 'completed' });
+        for (const final_response of [completed, `Response:\n\`\`\`json\n${completed}\n\`\`\``]) {
+          writeFileSync(file, JSON.stringify({ ...ended, run_start_epoch: 2, notification: { run_epoch: 2 }, final_response }));
+          append({ role: 'assistant', content: [{ type: 'text', text: final_response }] });
+          assert.match(inspect().stderr, /completed native Result/);
+          writeFileSync(nextSession, captured);
+        }
+        writeFileSync(file, JSON.stringify({ ...ended, run_start_epoch: 2, notification: { run_epoch: 2 } }));
+        assert.deepEqual(output(inspect()), source);
+        const evidence = join(f.root, '.omo/attempt-evidence.json');
+        const checked_at = new Date().toISOString();
+        writeFileSync(evidence, JSON.stringify({ settlement: { source, state: 'settled', evidence_ref: 'settled', checked_at,
+          reviewed_session_sha256: source.recovery.session_sha256, command_review_ref: 'review', unmanaged_effects: 'none' },
+        approval: { source, purpose: 'independent-attempt', approved: true, external_delegation: false,
+          resource_conflict: false, approval_ref: 'approved', resource_evidence: 'free', checked_at } }), { mode: 0o600 });
+        assert.match(cli('independent-attempt', '--repository', repository, '--attempt-input', evidence).stderr,
+          /missing independent waiter settlement/);
+        assert.equal(existsSync(join(f.root, '.worktrees/issue-42-attempt-2')), false);
+        const dir = join(f.root, '.omo/managed-execution', source.recovery.followup.key);
+        writeFileSync(join(dir, 'unexpected.request'), '{}');
+        assert.notEqual(inspect().status, 0);
+        rmSync(join(dir, 'unexpected.request'));
+        const receiptPath = join(originalStore, `${token}.done`);
+        writeFileSync(receiptPath, '{}');
+        assert.notEqual(inspect().status, 0);
+        writeFileSync(receiptPath, originalReceipt);
+        assert.deepEqual(output(inspect()), source);
+        append({ role: 'assistant', content: [{ type: 'toolCall', name: 'apply_patch', id: 'edit' }] });
+        assert.notEqual(inspect().status, 0);
+        assert.deepEqual(readFileSync(f.lanePath), before);
+        return;
+      }
       assert.deepEqual(readFileSync(assignment), originalAssignment);
       assert.deepEqual(readFileSync(taskFile), originalTask);
       assert.deepEqual(readFileSync(session), originalSession);
@@ -146,10 +832,15 @@ for (const scenario of ['ordinary', 'unchanged', 'detached-cli', 'terminal',
       assert.equal(originalWait.stdout.trim(), f.worktree);
       return;
     }
-    if (scenario === 'detached-cli') {
+    if (scenario === 'detached-cli' || scenario === 'format' || scenario === 'environment') {
       const returned = recovery('return');
-      assert.equal(returned.status, 0, returned.stderr);
-      assert.deepEqual(output(returned).result, result);
+      if (scenario === 'format') {
+        assert.equal(returned.status, 2, returned.stderr);
+        assert.deepEqual(JSON.parse(returned.stderr).reasons, ['missing-result']);
+        assert.deepEqual(output(recovery('recover-format')).result, result);
+      } else {
+        assert.deepEqual(output(returned).result, result);
+      }
       const args = ['--phase', 'implement', '--result-json', JSON.stringify({
         ok: true, agent: 'fluo-issue-implementer', implementation_result: result })];
       assert.equal(f.cli('record', [...f.common, ...args], false).status, 1);
@@ -168,6 +859,469 @@ for (const scenario of ['ordinary', 'unchanged', 'detached-cli', 'terminal',
     assert.equal(rejected.status, 1);
     assert.match(JSON.parse(rejected.stderr).error, /producer checkout is not clean/u);
   });
+
+test('isolated fix-back: an interrupted prior-boot request can only hand off to a private unapproved preflight',
+  { skip: process.platform !== 'linux' }, t => {
+    const f = fixture(t, true);
+    // The ordinary fixture ignores .omo; a private import needs committed registration.
+    f.git(f.root, 'add', '-f', '.omo/omo.jsonc');
+    f.git(f.root, '-c', 'commit.gpgsign=false', 'commit', '-qm', 'track project registration');
+    f.git(f.root, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+    const contract = f.preflight({ validation: ['focused', 'lead'], validation_requirements: [
+      { validation: 'focused', kind: 'local', command: 'true', prerequisites: { tools: [], artifacts: [] } },
+      { validation: 'lead', kind: 'local', command: 'pnpm test:node', prerequisites: { tools: [], artifacts: [] } },
+    ] });
+    f.set('preflight', contract);
+    f.implement();
+    const review = f.review();
+    const blocker = { reviewer: review.reviews[0].reviewer, signature: 'fix-guide',
+      evidence: 'Correct the guide', fix_back_eligible: true, status: 'unresolved' };
+    Object.assign(review.reviews[0], { verdict_signal: 'BLOCK', blockers: [blocker] });
+    f.set('review', review, review.head_sha);
+    const lane = JSON.parse(readFileSync(f.lanePath));
+    lane.retry_policy = importedAdaptive;
+    lane.issues[42].facts['implementation-recovery'] = { value: { stage: 'recorded' } };
+    writeFileSync(f.lanePath, JSON.stringify(lane));
+    const producer = join(f.root, '.worktrees/producer');
+    f.git(f.root, 'worktree', 'add', '--detach', producer, 'main');
+    f.git(f.root, 'remote', 'add', 'origin', 'https://github.com/fluojs/fluo.git');
+    f.git(f.root, 'config', 'user.name', 'fixture');
+    f.git(f.root, 'config', 'user.email', 'fixture@example.test');
+    const input = { version: 1, lane_id: 'fixture', issue_number: 42, issue_title: f.state.issue.title,
+      issue_url: 'https://github.com/fluojs/fluo/issues/42', base_branch: 'main', branch: 'issue-42',
+      worktree: '.worktrees/issue-42', starting_head_sha: review.head_sha, preflight_sha256: contract.sha256,
+      mode: 'fix-back', existing_pr: null, blockers: [blocker], fix_back_attempt: 1 };
+    const accepted = join(f.root, '.omo/accepted.json');
+    const assignment = join(f.root, '.omo/assignment.json');
+    writeFileSync(accepted, JSON.stringify(contract));
+    writeFileSync(assignment, JSON.stringify({ version: 1, stage: 'implement', root: f.root,
+      accepted_contract_path: accepted, contract, input }));
+    const agent = join(f.root, '.omo/fixture-host');
+    const parent = 'fixture-lead';
+    const lead = join(agent, 'sessions/lead.jsonl');
+    mkdirSync(dirname(lead), { recursive: true });
+    writeFileSync(lead, JSON.stringify({ type: 'session', id: parent, cwd: f.root }) + '\n');
+    Object.assign(f.env, { OMO_CODING_AGENT_DIR: agent, PI_SESSION_FILE: lead, PI_SESSION_ID: parent });
+    const native = join(agent, 'projects', `${basename(f.root)}-${createHash('sha256').update(f.root).digest('hex').slice(0, 12)}`, 'senpi-task');
+    const id = 'st_b';
+    const child = 'fixture-child';
+    const session = join(native, 'children', id, 'sessions', id, 'child.jsonl');
+    const taskFile = join(native, 'tasks', `${id}.json`);
+    mkdirSync(dirname(session), { recursive: true });
+    mkdirSync(dirname(taskFile), { recursive: true });
+    const producerCli = join(producer, '.agents/skills/execute-lane/scripts');
+    const prepare = JSON.parse(execFileSync(process.execPath, [join(producerCli, 'workflow-preparation.mjs'),
+      'implement', assignment], { env: f.env }));
+    const marker = prepare.execution.marker;
+    const task = { task_id: id, agent_type: 'fluo-issue-implementer', parent_session_id: parent, root_session_id: parent,
+      child_session_id: child, background_mode: 'background', spawn_spec: { cwd: f.root, prompt: marker },
+      host_session: { session_path: session }, status: 'running', run_start_epoch: 0, notification: { run_epoch: 0 } };
+    writeFileSync(taskFile, JSON.stringify(task));
+    writeFileSync(session, JSON.stringify({ type: 'session', id: child, cwd: f.root,
+      spawnedBy: { taskId: id, parentSessionId: parent, rootSessionId: parent } }) + '\n');
+    const bound = JSON.parse(execFileSync(process.execPath, [join(producerCli, 'lane-v4-cli.mjs'), 'managed-bind',
+      '--root', f.root, ...f.common, '--assignment-file', assignment, '--task-id', id], { env: f.env }));
+    const token = '0'.repeat(32);
+    const failed = { status: 'blocked', kind: 'input-preparation', fix_back_eligible: false, result: null,
+      lane_id: input.lane_id, issue_number: 42, branch: input.branch, worktree: input.worktree,
+      starting_head_sha: review.head_sha, preflight_sha256: contract.sha256, commit_sha: null,
+      incomplete_command: { token, command: 'true', status: 'incomplete', producer_done_receipt: 'missing',
+        settlement: 'unconfirmed' } };
+    const event = message => appendFileSync(session, JSON.stringify({ type: 'message', message }) + '\n');
+    const workToken = '1'.repeat(32);
+    event({ role: 'assistant', content: [{ type: 'toolCall', name: 'bash', id: 'work',
+      arguments: { command: `${bound.transport_prefix}${workToken} 'printf source-work'` } }] });
+    const workReceipt = JSON.parse(execFileSync(process.execPath, [join(producerCli, 'lane-v4-cli.mjs'), 'managed-run',
+      '--root', f.root, ...f.common, '--assignment-file', assignment, '--token', workToken], { env: f.env }));
+    assert.equal(workReceipt.exit_code, 0);
+    event({ role: 'toolResult', toolName: 'bash', toolCallId: 'work', isError: false });
+    event({ role: 'assistant', content: [{ type: 'toolCall', name: 'bash', id: 'one',
+      arguments: { command: `${bound.transport_prefix}${token} 'true'` } }] });
+    event({ role: 'toolResult', toolName: 'bash', toolCallId: 'one', isError: false });
+    event({ role: 'assistant', content: [{ type: 'text', text: JSON.stringify(failed) }] });
+    const store = join(f.root, '.omo/managed-execution', marker.split(' ').at(-1));
+    const request = { id: bound.execution_id, token, call_id: 'one', argv: ['/bin/sh', '-c', 'true'], cwd: f.worktree,
+      producer_process: { pid: 1, start_ticks: '123', boot: readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim() } };
+    const save = (name, value) => writeFileSync(join(store, name), JSON.stringify(value), { mode: 0o600 });
+    save(`${token}.request`, request);
+    save(`${token}.stdout`, '');
+    save(`${token}.stderr`, '');
+    save('seal', { id: bound.execution_id, tokens: [token, workToken] });
+    writeFileSync(join(f.worktree, 'docs/guide.md'), 'unfinished\n');
+    f.cli('record', [...f.common, '--phase', 'fix-back', '--result-json', JSON.stringify(failed)]);
+    const original = readFileSync(f.lanePath);
+    const target = join(f.root, '.worktrees/isolated-fix-back-42');
+    const decision = join(f.root, '.omo/owner.json');
+    const approval = { issue: 42, repository: 'fluojs/fluo', action: 'isolate-fix-back',
+      head: review.head_sha, checked_at: new Date().toISOString(), execution_id: bound.execution_id,
+      approved: true, approval_ref: 'fixture approval', external_delegation: false, resource_conflict: false,
+      resource_evidence: 'isolated fixture' };
+    const attempt = (tool, ok = false) => f.cli('isolate-fix-back', [...f.common, '--assignment-file', assignment,
+      '--bwrap', tool, '--isolation-decision', decision], ok);
+    assert.match(attempt('/bin/true').stderr, /previous-boot/u);
+    request.producer_process.boot = '11111111-1111-4111-8111-111111111111';
+    save(`${token}.request`, request);
+    assert.match(attempt('/bin/true').stderr, /previous-boot/u);
+    const workRequest = JSON.parse(readFileSync(join(store, `${workToken}.request`)));
+    workRequest.producer_process.boot = request.producer_process.boot;
+    save(`${workToken}.request`, workRequest);
+    workReceipt.producer_process.boot = request.producer_process.boot;
+    save(`${workToken}.done`, workReceipt);
+    assert.match(attempt('/bin/true').stderr, /native return unavailable/u);
+    const terminal = { ...task, status: 'completed', terminal_at: new Date().toISOString(),
+      final_response: JSON.stringify(failed) };
+    writeFileSync(taskFile, JSON.stringify(terminal));
+    for (const name of [`${token}.events`, `${token}.done`, 'unexpected']) {
+      writeFileSync(join(store, name), '{}');
+      try {
+        assert.match(attempt('/bin/true').stderr, /interrupted command inventory/u);
+      } finally {
+        rmSync(join(store, name));
+      }
+    }
+    const complete = readFileSync(join(store, `${workToken}.done`));
+    rmSync(join(store, `${workToken}.done`));
+    try {
+      assert.match(attempt('/bin/true').stderr, /interrupted command inventory/u);
+    } finally {
+      writeFileSync(join(store, `${workToken}.done`), complete, { mode: 0o600 });
+    }
+    save(`${workToken}.done`, { ...workReceipt, streams: ['0'.repeat(64), '0'.repeat(64)] });
+    assert.match(attempt('/bin/true').stderr, /contradictory receipt/u);
+    save(`${workToken}.done`, workReceipt);
+    const nativeBytes = readFileSync(session);
+    const nativeEvents = nativeBytes.toString().trimEnd().split('\n').map(JSON.parse);
+    writeFileSync(session, nativeEvents.filter(e => e.message?.toolCallId !== 'one').map(JSON.stringify).join('\n') + '\n');
+    assert.match(attempt('/bin/true').stderr, /missing native result/u);
+    writeFileSync(session, nativeBytes);
+    writeFileSync(taskFile, JSON.stringify({ ...terminal, final_response: '{}' }));
+    assert.match(attempt('/bin/true').stderr, /native return unavailable/u);
+    writeFileSync(taskFile, JSON.stringify(terminal));
+    for (const command of ['printf combined && true', 'true ']) {
+      const changed = { ...failed, incomplete_command: { ...failed.incomplete_command, command } };
+      const changedLane = JSON.parse(original);
+      changedLane.issues[42].retry_telemetry['fix-back'].failure = JSON.stringify(changed);
+      writeFileSync(f.lanePath, JSON.stringify(changedLane));
+      save(`${token}.request`, { ...request, argv: ['/bin/sh', '-c', command] });
+      const changedEvents = structuredClone(nativeEvents);
+      changedEvents.find(e => e.message?.content?.[0]?.id === 'one').message.content[0]
+        .arguments.command = `${bound.transport_prefix}${token} '${command}'`;
+      changedEvents.at(-1).message.content[0].text = JSON.stringify(changed);
+      writeFileSync(session, changedEvents.map(JSON.stringify).join('\n') + '\n');
+      writeFileSync(taskFile, JSON.stringify({ ...terminal, final_response: JSON.stringify(changed) }));
+      try {
+        assert.match(attempt('/bin/true').stderr, /interrupted declared local request/u);
+      } finally {
+        writeFileSync(f.lanePath, original);
+        save(`${token}.request`, request);
+        writeFileSync(session, nativeBytes);
+        writeFileSync(taskFile, JSON.stringify(terminal));
+      }
+    }
+    f.state.pr = { state: 'OPEN', number: 99, headRefOid: review.head_sha, mergeable: 'MERGEABLE', statusCheckRollup: [] };
+    f.update();
+    assert.match(attempt('/bin/true').stderr, /unpublished branch/u);
+    f.state.pr = null;
+    f.update();
+    const gitTool = join(f.root, 'bin/git');
+    writeFileSync(gitTool, `#!/bin/sh
+if [ "$1" = ls-remote ]; then printf '%s\\trefs/heads/main\\n' '${contract.base_sha}'; exit 0; fi
+exec /usr/bin/git "$@"
+`, { mode: 0o755 });
+    assert.equal(JSON.parse(attempt('/bin/true').stderr).fix_back_eligible, false);
+    for (const invalid of [{ approved: false }, { resource_conflict: true }, { external_delegation: true },
+      { head: '0'.repeat(40) }, { checked_at: '2020-01-01T00:00:00Z' }]) {
+      writeFileSync(decision, JSON.stringify({ ...approval, ...invalid }));
+      assert.match(attempt('/bin/true').stderr, /owner decision/u);
+    }
+    writeFileSync(decision, JSON.stringify(approval));
+    const connection = nodes => ({ totalCount: nodes.length, pageInfo: { hasNextPage: false }, nodes });
+    f.state.isolationPrs = connection([{ number: 70, headRefName: 'work', headRefOid: review.head_sha, closingIssuesReferences:
+      connection([{ url: input.issue_url }]) }]);
+    f.update();
+    assert.match(attempt('/bin/true').stderr, /competing open PR/u);
+    f.state.isolationPrs = { ...connection([]), pageInfo: { hasNextPage: true } };
+    f.update();
+    assert.match(attempt('/bin/true').stderr, /incomplete PR observation/u);
+    f.state.isolationPrs = connection([]);
+    f.update();
+    assert.match(attempt('/bin/true').stderr, /changed isolation tool/u);
+    assert.equal(existsSync(target), false);
+    if (process.env.FLUO_TEST_BWRAP) {
+      const result = JSON.parse(attempt(process.env.FLUO_TEST_BWRAP, true).stdout);
+      assert.equal(result.next, 'preflight');
+      const handoff = JSON.parse(readFileSync(join(target, '.omo/isolated-fix-back.json')));
+      assert.deepEqual(handoff.source.decision.record, approval);
+      assert.deepEqual(handoff.source.review_concerns, [blocker]);
+      assert.equal(handoff.source.producer.root, producer);
+      assert.equal(handoff.source.evidence_root, store);
+      assert.equal(handoff.source.assignment_path, assignment);
+      assert.deepEqual(handoff.source.checks.map(c => c.requests.map(r => r.terminal)), [['unknown'], []]);
+      assert.deepEqual(handoff.source.requests.map(r => [r.command, r.terminal]),
+        [['printf source-work', 'recorded'], ['true', 'unknown']]);
+      assert.equal(handoff.source.settlement, 'unknown');
+      const fresh = JSON.parse(readFileSync(result.lane));
+      assert.equal(fresh.issues[42].approvals.merge, false);
+      assert.deepEqual(fresh.issues[42].facts, {});
+      assert.equal(f.git(target, 'rev-parse', 'HEAD'), contract.base_sha);
+      assert.match(attempt(process.env.FLUO_TEST_BWRAP).stderr, /EEXIST/u);
+      assert.match(f.cli('clear-blocker', [...f.common, '--phase', 'fix-back'], false).stderr, /retain original blocker/u);
+      const scripts = join(target, '.agents/skills/execute-lane/scripts');
+      const nextLead = join(agent, 'sessions/new-lead.jsonl');
+      writeFileSync(nextLead, JSON.stringify({ type: 'session', id: 'new-lead', cwd: target }) + '\n');
+      const env = { ...f.env, PI_SESSION_FILE: nextLead, PI_SESSION_ID: 'new-lead' };
+      const nextAssignment = join(target, '.omo/assignment.json');
+      const nextInput = { ...input, lane_id: fresh.lane_id, mode: 'implement',
+        branch: 'issue-42-isolated', worktree: '.worktrees/issue-42-isolated',
+        starting_head_sha: contract.base_sha, fix_back_attempt: null, blockers: [] };
+      const nextContract = join(target, '.omo/contract.json');
+      writeFileSync(nextContract, JSON.stringify(contract));
+      const nextWrapper = { version: 1, stage: 'implement', root: target,
+        accepted_contract_path: nextContract, contract, input: nextInput };
+      writeFileSync(nextAssignment, JSON.stringify(nextWrapper));
+      const invoke = (cmd, ...args) => JSON.parse(execFileSync(process.execPath, [
+        join(scripts, 'lane-v4-cli.mjs'), cmd, '--root', target, '--lane', result.lane,
+        '--issue', '42', '--assignment-file', nextAssignment, ...args,
+      ], { cwd: target, env }));
+      assert.equal(invoke('plan').decision.action, 'preflight');
+      execFileSync(process.execPath, [join(scripts, 'lane-v4-cli.mjs'), 'set-fact', '--root', target,
+        '--lane', result.lane, '--issue', '42', '--kind', 'preflight', '--value', JSON.stringify(contract)], { env });
+      assert.equal(invoke('plan').decision.action, 'implement');
+      const prepared = JSON.parse(execFileSync(process.execPath, [
+        join(scripts, 'workflow-preparation.mjs'), 'implement', nextAssignment,
+      ], { cwd: target, env }));
+      const opened = invoke('recovery', '--action', 'open');
+      assert.notEqual(prepared.execution.marker, marker);
+      const nextStore = join(agent, 'projects', `${basename(target)}-${createHash('sha256').update(target).digest('hex').slice(0, 12)}`, 'senpi-task');
+      const nextSession = join(nextStore, 'children/st_c/sessions/st_c/child.jsonl');
+      const nextTask = join(nextStore, 'tasks/st_c.json');
+      mkdirSync(dirname(nextSession), { recursive: true });
+      mkdirSync(dirname(nextTask), { recursive: true });
+      const worker = { ...task, task_id: 'st_c', parent_session_id: 'new-lead', root_session_id: 'new-lead',
+        child_session_id: 'new-child', host_session: { session_path: nextSession },
+        spawn_spec: { cwd: target, prompt: `${opened.marker}\n${prepared.execution.marker}` } };
+      writeFileSync(nextTask, JSON.stringify(worker));
+      writeFileSync(nextSession, JSON.stringify({ type: 'session', id: 'new-child', cwd: target,
+        spawnedBy: { taskId: 'st_c', parentSessionId: 'new-lead', rootSessionId: 'new-lead' } }) + '\n');
+      invoke('recovery', '--action', 'bind', '--task-id', 'st_c');
+      const release = invoke('managed-bind', '--task-id', 'st_c');
+      assert.throws(() => invoke('managed-bind', '--task-id', 'st_c'), /EEXIST/u);
+      const handoffFile = join(target, '.omo/isolated-fix-back.json');
+      const handoffBytes = readFileSync(handoffFile);
+      const alteredTools = structuredClone(handoff);
+      alteredTools.sandbox.tools[0].sha256 = '0'.repeat(64);
+      writeFileSync(handoffFile, JSON.stringify(alteredTools));
+      try {
+        assert.throws(() => invoke('plan'), /changed isolation toolchain/u);
+      } finally {
+        writeFileSync(handoffFile, handoffBytes);
+      }
+      renameSync(handoffFile, `${handoffFile}.missing`);
+      try {
+        assert.throws(() => invoke('plan'), /ENOENT/u);
+      } finally {
+        renameSync(`${handoffFile}.missing`, handoffFile);
+      }
+      const literal = `test ! -e "${f.root}/.git" && test ! -e "${target}/.omo" && test ! -e "${f.worktree}" && ` +
+        'test -z "$GH_STATE" && test "$(ip -o link | wc -l)" = 1 && ' +
+        'echo fixed > docs/guide.md && git add docs/guide.md && git commit -qm fixed';
+      const key = 'c'.repeat(32);
+      const append = message => appendFileSync(nextSession, JSON.stringify({ type: 'message', message }) + '\n');
+      append({ role: 'assistant', content: [{ type: 'toolCall', name: 'bash', id: 'isolated',
+        arguments: { command: `${release.transport_prefix}${key} '${literal}'` } }] });
+      const receipt = invoke('managed-run', '--token', key);
+      const commandStore = join(target, '.omo/managed-execution', prepared.execution.marker.split(' ').at(-1));
+      assert.equal(receipt.exit_code, 0, readFileSync(join(commandStore, `${key}.stderr`), 'utf8'));
+      assert.equal(receipt.settled, true);
+      assert.match(receipt.isolation_sha256, /^[a-f0-9]{64}$/u);
+      const fixedHead = f.git(join(target, nextInput.worktree), 'rev-parse', 'HEAD');
+      const completed = { version: 1, result: 'completed', mode: 'implement', lane_id: fresh.lane_id,
+        issue_number: 42, branch: nextInput.branch, worktree: nextInput.worktree, pr: null, preflight_sha256: contract.sha256,
+        previous_head_sha: contract.base_sha, head_sha: fixedHead, commit_sha: fixedHead, changed_files: ['docs/guide.md'],
+        verification: [{ command: literal, status: 'passed' }], fix_back_result: 'not-applicable',
+        addressed_blockers: [], remaining_blockers: [] };
+      append({ role: 'toolResult', toolCallId: 'isolated', toolName: 'bash', isError: false });
+      append({ role: 'assistant', content: [{ type: 'text', text: JSON.stringify(completed) }] });
+      writeFileSync(nextTask, JSON.stringify({ ...worker, status: 'completed', terminal_at: new Date().toISOString(),
+        final_response: JSON.stringify(completed) }));
+      assert.equal(invoke('managed-seal').status, 'sealed');
+      assert.equal(invoke('recovery', '--action', 'return').status, 'accepted');
+      invoke('record', '--phase', 'implement', '--result-json', JSON.stringify({
+        ok: true, agent: 'fluo-issue-implementer', implementation_result: completed,
+      }));
+      const reviewRow = invoke('plan');
+      assert.equal(reviewRow.decision.action, 'review');
+      const pending = join(target, nextInput.worktree);
+      const policy = reviewRow.obs.preflightPolicy;
+      const common = { issue: 42, head_sha: fixedHead, tree_sha: f.git(pending, 'rev-parse', 'HEAD^{tree}'),
+        contract, policy };
+      const delivery = join(target, '.omo/review-delivery/42');
+      mkdirSync(delivery, { recursive: true });
+      writeFileSync(join(delivery, `${fixedHead}-${policy.sha256}.json`), JSON.stringify({
+        status: 'prepared', kind: 'review-input', common,
+        reviewers: policy.active_axes.map(reviewer => ({ reviewer, input: common })),
+      }));
+      const passed = { head_sha: fixedHead, preflight_sha256: policy.sha256, active_axes: policy.active_axes,
+        reviews: policy.active_axes.map(reviewer => ({ reviewer, agent: `fluo-${reviewer}-reviewer`,
+          reviewed_head_sha: fixedHead, preflight_sha256: policy.sha256, verdict_signal: 'PASS', blockers: [],
+          evidence: [{ acceptance: 'Guide correction', locations: ['docs/guide.md:1'] }], observations: [] })) };
+      execFileSync(process.execPath, [join(scripts, 'lane-v4-cli.mjs'), 'set-fact', '--root', target,
+        '--lane', result.lane, '--issue', '42', '--kind', 'review', '--head', fixedHead, '--value', JSON.stringify(passed)], { env });
+      assert.equal(invoke('plan').decision.reason, 'input-preparation');
+      const publication = join(target, '.omo/publication.json');
+      writeFileSync(publication, JSON.stringify({ ...approval, action: 'create-pr', head: fixedHead }));
+      assert.match(invoke('plan', '--isolation-decision', publication).decision.error, /owner decision/u);
+      writeFileSync(publication, JSON.stringify({ ...approval, action: 'create-pr', head: fixedHead,
+        checked_at: new Date().toISOString() }));
+      const publicationPlan = () => invoke('plan', '--isolation-decision', publication);
+      assert.equal(publicationPlan().decision.action, 'create-pr');
+      f.state.isolationPrs = connection([{ number: 71, headRefName: 'issue-42-alt', headRefOid: fixedHead,
+        closingIssuesReferences: connection([]) }]);
+      f.update();
+      assert.match(publicationPlan().decision.error, /competing open PR/u);
+      f.state.pr = { state: 'OPEN', number: 99, headRefOid: contract.base_sha,
+        mergeable: 'MERGEABLE', statusCheckRollup: [] };
+      f.state.isolationPrs = connection([{ number: 99, headRefName: nextInput.branch,
+        headRefOid: contract.base_sha, closingIssuesReferences: connection([{ url: input.issue_url }]) }]);
+      f.update();
+      writeFileSync(publication, JSON.stringify({ ...approval, action: 'push', head: fixedHead,
+        checked_at: new Date().toISOString() }));
+      assert.equal(publicationPlan().decision.action, 'push');
+      const current = structuredClone(f.state.isolationPrs.nodes[0]);
+      for (const invalid of [
+        { ...current, headRefName: 'other' }, { ...current, headRefOid: fixedHead },
+      ]) {
+        f.state.isolationPrs = connection([invalid]);
+        f.update();
+        assert.match(publicationPlan().decision.error, /current PR identity/u);
+      }
+      f.state.isolationPrs = connection([current, current]);
+      f.update();
+      assert.match(publicationPlan().decision.error, /invalid PR observation/u);
+      f.state.isolationPrs = connection([]);
+      f.update();
+      assert.match(publicationPlan().decision.error, /current PR missing/u);
+      f.state.pr = null;
+      f.update();
+      writeFileSync(join(pending, 'docs/guide.md'), 'not admitted\n');
+      f.git(pending, '-c', 'commit.gpgsign=false', 'commit', '-qam', 'unadmitted change');
+      assert.equal(invoke('plan').decision.reason, 'isolated-head-not-admitted');
+      const drift = JSON.parse(original);
+      drift.issues[42].blocker = null;
+      writeFileSync(f.lanePath, JSON.stringify(drift));
+      try {
+        assert.throws(() => invoke('plan'), /source lane changed/u);
+      } finally {
+        writeFileSync(f.lanePath, original);
+      }
+      t.diagnostic('FLUO_TEST_BWRAP: isolated managed command, commit, admission and review eligibility exercised');
+    } else {
+      t.diagnostic('FLUO_TEST_BWRAP unset: isolated managed execution integration was not run');
+    }
+    assert.deepEqual(readFileSync(f.lanePath), original);
+    assert.equal(readFileSync(join(f.worktree, 'docs/guide.md'), 'utf8'), 'unfinished\n');
+    assert.equal(f.git(f.worktree, 'branch', '--show-current'), input.branch);
+    assert.equal(f.git(f.worktree, 'rev-parse', 'HEAD'), review.head_sha);
+    assert.equal(existsSync(join(store, `${token}.done`)), false);
+  });
+
+test('implementation recovery CLI: settled unbound dispatch from nested runtime can restart without admitting old evidence', (t) => {
+  const f = fixture(t, true);
+  fixtureProcessTable(join(f.root, 'bin'));
+  const contract = f.preflight({ validation: ['check'], validation_requirements: [
+    { validation: 'check', kind: 'local', command: 'true', prerequisites: { tools: [], artifacts: [] } },
+  ] });
+  f.set('preflight', contract);
+  f.git(f.root, 'worktree', 'add', '-b', 'issue-42', f.worktree, 'main');
+  const start = f.git(f.worktree, 'rev-parse', 'HEAD');
+  const acceptedPath = join(f.root, '.omo/accepted-original.json');
+  writeFileSync(acceptedPath, JSON.stringify(contract));
+  const input = { version: 1, lane_id: 'fixture', issue_number: 42,
+    issue_url: 'https://github.com/fluojs/fluo/issues/42', issue_title: f.state.issue.title,
+    base_branch: 'main', branch: 'issue-42', worktree: '.worktrees/issue-42',
+    starting_head_sha: start, preflight_sha256: contract.sha256, mode: 'implement',
+    existing_pr: null, blockers: [], fix_back_attempt: null };
+  const assignment = join(f.root, '.omo/assignment.json');
+  writeFileSync(assignment, JSON.stringify({ version: 1, stage: 'implement', root: f.root,
+    accepted_contract_path: acceptedPath, contract, input }));
+  const agent = join(f.root, '.omo/fixture-host');
+  const leadFile = join(agent, 'sessions/lead.jsonl');
+  mkdirSync(dirname(leadFile), { recursive: true });
+  writeFileSync(leadFile, JSON.stringify({ type: 'session', id: 'fixture-lead', cwd: f.root }) + '\n');
+  Object.assign(f.env, { OMO_CODING_AGENT_DIR: agent, PI_SESSION_FILE: leadFile, PI_SESSION_ID: 'fixture-lead' });
+  const lane = JSON.parse(readFileSync(f.lanePath));
+  lane.retry_policy = importedAdaptive;
+  writeFileSync(f.lanePath, JSON.stringify(lane));
+  const recovery = (action, args = [], ok = true) => f.cli('recovery', [...f.common, '--action', action, ...args], ok);
+  const nested = join(f.root, '.omo');
+  writeFileSync(leadFile, JSON.stringify({ type: 'session', id: 'fixture-lead', cwd: nested }) + '\n');
+  const wrongLead = recovery('open', ['--assignment-file', assignment], false);
+  assert.match(wrongLead.stderr, /not the lead session/u);
+  assert.deepEqual(JSON.parse(readFileSync(f.lanePath)), lane);
+  writeFileSync(leadFile, JSON.stringify({ type: 'session', id: 'fixture-lead', cwd: f.root }) + '\n');
+  const opened = JSON.parse(recovery('open', ['--assignment-file', assignment]).stdout);
+  const tasks = join(agent, 'projects', `.omo-${createHash('sha256').update(nested).digest('hex').slice(0, 12)}`, 'senpi-task/tasks');
+  mkdirSync(tasks, { recursive: true });
+  const taskFile = join(tasks, 'st_a.json');
+  const taskRecord = { task_id: 'st_a', agent_type: 'fluo-issue-implementer',
+    parent_session_id: 'old-lead', root_session_id: 'old-lead', child_session_id: 'old-child',
+    background_mode: 'background', spawn_spec: { cwd: nested, prompt: opened.marker },
+    status: 'running', run_start_epoch: 0, notification: { run_epoch: 0 } };
+  writeFileSync(taskFile, JSON.stringify(taskRecord));
+  f.cli('record', [...f.common, '--phase', 'implement',
+    '--result-json', JSON.stringify({ ok: false, error: { type: 'child-contract-error' } })]);
+  const blocked = readFileSync(f.lanePath);
+  const prior = JSON.parse(blocked).issues['42'].facts['implementation-recovery'].value;
+  const originalPath = join(f.root, '.omo/implementation-recovery', prior.id, 'original.json');
+  const original = readFileSync(originalPath);
+  const restart = () => recovery('restart-unbound', ['--assignment-file', assignment], false);
+
+  const live = restart();
+  assert.match(live.stderr, /unbound dispatch is not settled/u);
+  assert.deepEqual(readFileSync(f.lanePath), blocked);
+  Object.assign(taskRecord, { status: 'completed', terminal_at: '2026-12-01T00:00:00.000Z',
+    final_response: 'No Result' });
+  writeFileSync(taskFile, JSON.stringify(taskRecord));
+  writeFileSync(taskFile, JSON.stringify({ ...taskRecord, final_response: JSON.stringify({ result: 'completed' }) }));
+  assert.match(restart().stderr, /unbound dispatch supplied a Result/u);
+  writeFileSync(taskFile, JSON.stringify(taskRecord));
+  const duplicate = join(tasks, 'st_b.json');
+  writeFileSync(duplicate, JSON.stringify({ ...taskRecord, task_id: 'st_b' }));
+  assert.match(restart().stderr, /unique unbound terminal dispatch unavailable/u);
+  rmSync(duplicate);
+  const extra = join(f.worktree, 'uncommitted.txt');
+  writeFileSync(extra, 'uncommitted work');
+  assert.match(restart().stderr, /dirty checkout/u);
+  rmSync(extra);
+  const dispatch = join(dirname(originalPath), 'dispatch.json');
+  writeFileSync(dispatch, '{}');
+  assert.match(restart().stderr, /already has dispatch evidence/u);
+  rmSync(dispatch);
+  assert.deepEqual(readFileSync(f.lanePath), blocked);
+  assert.deepEqual(readFileSync(originalPath), original);
+
+  const restarted = recovery('restart-unbound', ['--assignment-file', assignment]);
+  const prepared = JSON.parse(restarted.stdout);
+  const stored = JSON.parse(readFileSync(f.lanePath)).issues['42'];
+  const next = stored.facts['implementation-recovery'].value;
+  assert.equal(stored.blocker, null);
+  assert.equal(next.stage, 'open');
+  assert.notEqual(next.id, prior.id);
+  assert.notEqual(prepared.marker, opened.marker);
+  assert.deepEqual(prepared.input, input);
+  assert.deepEqual(prepared.contract, contract);
+  assert.deepEqual(readFileSync(originalPath), original);
+  assert.equal(next.history.at(-1).stage, 'abandoned');
+  assert.equal(next.history.at(-1).id, prior.id);
+  const abandonment = next.history.at(-1).abandonment;
+  const evidenceBytes = readFileSync(join(dirname(originalPath), abandonment.path));
+  assert.equal(createHash('sha256').update(evidenceBytes).digest('hex'), abandonment.sha256);
+  assert.deepEqual(JSON.parse(evidenceBytes).admission.reasons, ['missing-result', 'unchanged-head']);
+  assert.equal(JSON.parse(evidenceBytes).native.task_id, 'st_a');
+  assert.equal(f.plan().decision.reason, 'implementation-recovery-pending');
+  assert.equal(f.git(f.worktree, 'rev-parse', 'HEAD'), start);
+  recovery('bind', ['--task-id', 'st_a'], false);
+});
 
 for (const resume of [false, true]) for (const postObservationFailure of [false, true]) test(resume
   ? `implementation recovery CLI: unchanged no-Result resume${postObservationFailure ? ' after observation failure' : ''}`
@@ -1124,6 +2278,8 @@ if (args[0] === 'repo' && args[1] === 'view' && args.some(arg => arg.startsWith(
   const identity = state.externalRepository ?? { nameWithOwner: 'fluojs/fluo' };
   process.stdout.write(JSON.stringify(identity.nameWithOwner
     ? { url: 'https://github.com/' + identity.nameWithOwner, ...identity } : identity));
+} else if (args[0] === 'api' && args.includes('graphql') && args.some(arg => arg.includes('IsolatedFixBackPRs'))) {
+  process.stdout.write(JSON.stringify({ data: { repository: { pullRequests: state.isolationPrs } } }));
 } else if (args[0] === 'api' && args.includes('graphql') && args.some(arg => arg.includes('ExternalOverlapPullRequests'))) {
   if (process.env.GH_PAGER !== 'cat') process.exit(3);
   process.stdout.write(JSON.stringify(Object.hasOwn(state, 'externalPrs') ? state.externalPrs : { data: { repository: { pullRequests: {
@@ -1152,7 +2308,8 @@ if (args[0] === 'repo' && args[1] === 'view' && args.some(arg => arg.startsWith(
 } else if (args[0] === 'api' && endpoint?.endsWith('/attempts/1') && state.priorAttempt) {
   process.stdout.write(JSON.stringify(state.priorAttempt));
 } else if (args[0] === 'api' && endpoint?.includes('/jobs?') && state.jobs) {
-  const jobs = state.jobs.filter(job => endpoint.includes('/attempts/' + job.run_attempt + '/jobs?'));
+  const jobs = state.jobs.filter(job => endpoint.includes('/attempts/' + job.run_attempt + '/jobs?') &&
+    (!state.verifyJobSource || endpoint.includes('/runs/' + job.run_id + '/')));
   process.stdout.write(JSON.stringify([{ total_count: jobs.length, jobs }]));
 } else { process.stderr.write('unexpected gh invocation'); process.exit(2); }
 `);
@@ -2048,6 +3205,208 @@ for (const legacy of [false, true]) {
   });
 }
 
+test('lane environment: absent host tool blocks integrated init, not existing plans or checkpoint capture', t => {
+  const f = fixture(t);
+  f.env.FLUO_DEV_BIN = join(f.root, 'not-installed');
+  const result = f.cli('init', ['--lane-id', 'missing', '--issue', '42', '--dev-env'], false);
+  assert.equal(JSON.parse(result.stderr).kind, 'input-preparation');
+  assert.equal(existsSync(join(f.root, '.omo/lanes/missing.json')), false);
+  assert.equal(f.plan().guide, undefined);
+  f.set('preflight', f.preflight());
+  f.implement();
+  writeFileSync(join(f.worktree, 'docs/guide.md'), 'pending');
+  const resumed = f.cli('resume', [...f.common, '--dev-env'], false);
+  assert.match(resumed.stderr, /FLUO_DEV_BIN/);
+  assert.equal(JSON.parse(readFileSync(f.lanePath)).issues[42].checkpoint.dirty, true);
+  assert.equal(f.plan().decision.reason, 'checkpoint-awaiting-adoption');
+});
+
+for (const stage of ['open', 'bound', 'incomplete']) test(`lane environment: ${stage} recovery probes only the lead without releasing the checkout`, t => {
+  const f = fixture(t);
+  const contract = f.preflight({ validation: ['docker info'], validation_requirements: [
+    { validation: 'docker info', kind: 'local', command: 'docker info', prerequisites: { tools: [], artifacts: [] } },
+  ] });
+  f.set('preflight', contract);
+  f.git(f.root, 'worktree', 'add', '-b', 'issue-42', f.worktree, 'main');
+  const lane = JSON.parse(readFileSync(f.lanePath));
+  const binding = { lane_id: lane.lane_id, issue_number: 42, base_branch: 'main', branch: 'issue-42',
+    worktree: '.worktrees/issue-42', issue_url: 'https://github.com/fluojs/fluo/issues/42',
+    existing_pr: null, preflight_sha256: contract.sha256 };
+  lane.issues[42].facts['implementation-recovery'] = { value: { stage, binding } };
+  writeFileSync(f.lanePath, JSON.stringify(lane));
+  const dirty = join(f.worktree, 'unfinished');
+  writeFileSync(dirty, 'preserve');
+  const log = join(f.root, 'probe.log');
+  f.env.FLUO_DEV_BIN = join(f.root, 'bin', 'dev');
+  writeFileSync(f.env.FLUO_DEV_BIN, `#!${process.execPath}
+const args = process.argv.slice(2);
+require('node:fs').appendFileSync(${JSON.stringify(log)}, JSON.stringify([process.cwd(), ...args]));
+console.log(JSON.stringify({version:1, action:args[0], project:'fluo', root:process.cwd(),
+  tasks:['base','container'], ready:true, checks:[{name:'host',status:'pass'}]}));
+`, { mode: 0o755 });
+  const args = [...f.common, '--recovery'];
+  const result = JSON.parse(f.cli('environment', args).stdout);
+  assert.equal(result.recovery_stage, stage);
+  assert.equal(result.worker_argv, null);
+  const plan = JSON.parse(f.cli('plan', [...f.common, '--guide']).stdout);
+  assert.equal(plan.decision.reason, 'implementation-recovery-pending');
+  assert.equal(plan.guide.environment.mode, 'recovery-probe');
+  assert.ok(plan.guide.references.includes('.agents/skills/execute-lane/references/environment.md'));
+  assert.equal(readFileSync(f.lanePath, 'utf8'), JSON.stringify(lane));
+  assert.equal(readFileSync(dirty, 'utf8'), 'preserve');
+  assert.match(f.cli('environment', [...args, '--prepare'], false).stderr, /input-preparation/);
+  assert.match(f.cli('environment', [...f.common, '--prepare'], false).stderr, /input-preparation/);
+  binding.worktree = '.worktrees/issue-43';
+  writeFileSync(f.lanePath, JSON.stringify(lane));
+  assert.match(f.cli('environment', args, false).stderr, /binding mismatch/);
+  binding.worktree = '.worktrees/issue-42';
+  binding.preflight_sha256 = '0'.repeat(64);
+  writeFileSync(f.lanePath, JSON.stringify(lane));
+  assert.match(f.cli('environment', args, false).stderr, /input-preparation/);
+  binding.preflight_sha256 = contract.sha256;
+  lane.ownership = { 42: { authority: join(f.root, 'owner.git'), repository: 'https://github.com/fluojs/fluo.git' } };
+  writeFileSync(f.lanePath, JSON.stringify(lane));
+  assert.match(f.cli('environment', args, false).stderr, /input-preparation/);
+  assert.deepEqual(JSON.parse(readFileSync(log)), [f.root, 'capabilities', '--root', f.root,
+    '--task', 'base,container', '--json', '--fresh']);
+});
+
+test('lane environment: malformed contract does not break sibling guidance or resume', t => {
+  const f = fixture(t);
+  const lane = JSON.parse(readFileSync(f.lanePath));
+  lane.issues[43] = { ...structuredClone(lane.issues[42]), issue: 43, branch: 'issue-43' };
+  lane.issues[42].facts.preflight = { value: { ...f.preflight(), validation_requirements: [null] } };
+  writeFileSync(f.lanePath, JSON.stringify(lane));
+  for (const action of ['plan-all', 'resume']) {
+    const rows = JSON.parse(f.cli(action, ['--lane', f.lanePath, '--guide']).stdout);
+    assert.deepEqual(rows.map(row => row.decision.action), ['preflight', 'preflight']);
+    assert.equal(rows[0].guide.environment.declared, false);
+    assert.ok(rows[1].guide.references.includes('.agents/skills/issue-preflight/SKILL.md'));
+  }
+});
+
+test('lane environment: recheck intake, guide from local checks only, prepare the actual clean checkout', t => {
+  const f = fixture(t);
+  const log = join(f.root, 'environment.log');
+  f.env.FLUO_DEV_BIN = join(f.root, 'bin', 'dev');
+  writeFileSync(f.env.FLUO_DEV_BIN, `#!${process.execPath}
+const args = process.argv.slice(2);
+require('node:fs').appendFileSync(${JSON.stringify(log)}, JSON.stringify(args)+'\\n');
+console.log(JSON.stringify({ version: 1, action: args[0], root: process.cwd(), project: 'fluo',
+ tasks: args[args.indexOf('--task')+1].split(','), ready: true, checks: [{ name: 'host', status: 'pass' }] }));
+`, { mode: 0o755 });
+  f.cli('init', ['--lane-id', 'integrated', '--issue', '42', '--dev-env']);
+  const resumed = JSON.parse(f.cli('resume', [...f.common, '--dev-env']).stdout)[0];
+  assert.ok(resumed.guide.references.includes('.agents/skills/issue-preflight/SKILL.md'));
+  const commands = ['pnpm sandbox:matrix', 'docker info'];
+  f.set('preflight', f.preflight({ validation: commands, validation_requirements: commands.map(command => ({
+    validation: command, kind: 'local', command, prerequisites: { tools: [], artifacts: [] },
+  })) }));
+  f.git(f.root, 'worktree', 'add', '-b', 'issue-42', f.worktree, 'main');
+  const plan = JSON.parse(f.cli('plan', [...f.common, '--guide']).stdout);
+  assert.deepEqual(plan.guide.environment.tasks, ['base', 'browser', 'build', 'container']);
+  assert.deepEqual(plan.decision, f.plan().decision);
+  const result = JSON.parse(f.cli('environment', [...f.common, '--prepare']).stdout);
+  assert.equal(result.environment.root, f.worktree);
+  const prefix = cwd => [f.env.FLUO_DEV_BIN, 'exec', '--root', cwd, '--task', 'base,browser,build,container', '--'];
+  assert.deepEqual(result.lead_argv, prefix(f.root));
+  assert.deepEqual(result.worker_argv, process.platform === 'darwin' ? prefix(f.worktree) : null);
+  const calls = readFileSync(log, 'utf8').trim().split('\n').map(line => JSON.parse(line));
+  assert.equal(calls.length, 3);
+  assert.ok(calls[2].includes('--prepare'));
+  writeFileSync(join(f.worktree, 'docs/guide.md'), 'unstaged');
+  assert.match(f.cli('environment', [...f.common, '--prepare'], false).stderr, /dirty work/);
+  assert.equal(readFileSync(log, 'utf8').trim().split('\n').length, 3);
+});
+
+test('ownership policy: absence of a matching host grant blocks only the selected issue', t => {
+  const f = fixture(t);
+  prepareAddition(f, 43);
+  f.cli('add-issue', ['--lane', f.lanePath, '--issue', '43', '--reason', 'Independent issue']);
+  const authority = join(f.root, 'owner.git');
+  f.cli('require-ownership', [...f.common, '--authority', authority, '--repository', 'https://github.com/fluojs/fluo.git']);
+  const rows = JSON.parse(f.cli('plan-all', ['--lane', f.lanePath]).stdout);
+  assert.equal(rows.find(row => row.issue === 42).decision.reason, 'issue-ownership');
+  assert.equal(rows.find(row => row.issue === 43).decision.action, 'preflight');
+  assert.match(f.cli('require-ownership', [...f.common, '--authority', `${authority}-other`,
+    '--repository', 'https://github.com/fluojs/fluo.git'], false).stderr, /cannot replace ownership/);
+  assert.match(f.cli('managed-bind', f.common, false).stderr, /missing --ownership-file/);
+  assert.match(f.cli('recovery', [...f.common, '--action', 'failure', '--validation', 'check'], false).stderr,
+    /missing --ownership-file/);
+});
+
+test('resume: interrupted edits survive a new CLI process and a larger preflight', t => {
+  const f = fixture(t);
+  const original = f.preflight();
+  f.set('preflight', original);
+  f.implement();
+  const path = join(f.worktree, 'docs/guide.md');
+  writeFileSync(path, 'staged\n');
+  f.git(f.worktree, 'add', 'docs/guide.md');
+  writeFileSync(path, 'pending\n');
+  writeFileSync(join(f.worktree, 'binary'), Buffer.from([0, 1, 255]));
+  const before = f.git(f.worktree, 'status', '--porcelain');
+  const [row] = JSON.parse(f.cli('resume', f.common).stdout);
+  assert.equal(row.decision.reason, 'checkpoint-awaiting-adoption');
+  const bytes = readFileSync(join(f.root, '.omo/checkpoints', `${row.checkpoint.id}.json`));
+  const saved = JSON.parse(bytes);
+  assert.equal(createHash('sha256').update(bytes).digest('hex'), row.checkpoint.id);
+  assert.ok(saved.staged && saved.unstaged && saved.committed);
+  assert.deepEqual(Buffer.from(saved.untracked.find(item => item.path === 'binary').bytes, 'base64'), Buffer.from([0, 1, 255]));
+  f.cli('reassess', [...f.common, '--reason', 'Include a binary fixture']);
+  assert.equal(f.plan().decision.reason, 'scope-reassessment');
+  f.set('preflight', original);
+  assert.equal(f.plan().decision.action, 'preflight');
+  f.set('preflight', f.preflight({ scope: [...original.scope, 'binary'], active_axes: original.active_axes }));
+  const entry = JSON.parse(readFileSync(f.lanePath)).issues[42];
+  assert.equal(entry.reassessment, undefined);
+  assert.equal(entry.previous_contracts[0].contract.sha256, original.sha256);
+  assert.equal(f.git(f.worktree, 'status', '--porcelain'), before);
+  assert.equal(readFileSync(path, 'utf8'), 'pending\n');
+});
+
+test('insert-prerequisite: cross-domain member runs alone, gets no grants and rejects a cycle', t => {
+  const f = fixture(t);
+  prepareAddition(f, 43);
+  const args = ['--lane', f.lanePath, '--reason', 'New independent prerequisite'];
+  f.cli('pause', args);
+  assert.equal(f.plan().decision.reason, 'lane-paused');
+  f.cli('insert-prerequisite', [...args, '--issue', '43', '--before', '42', '--scope', 'lane']);
+  const saved = JSON.parse(readFileSync(f.lanePath));
+  assert.deepEqual(saved.issues[42].depends_on, [43]);
+  assert.deepEqual(saved.issues[43].approvals, { merge: false });
+  const rows = JSON.parse(f.cli('plan-all', ['--lane', f.lanePath]).stdout);
+  assert.equal(rows.find(row => row.issue === 43).decision.action, 'preflight');
+  assert.equal(rows.find(row => row.issue === 42).decision.reason, 'lane-paused');
+  f.cli('resume-lane', args);
+  assert.equal(f.plan().decision.action, 'wait-dependencies');
+  const before = readFileSync(f.lanePath);
+  assert.match(f.cli('insert-prerequisite', [...args, '--issue', '42', '--before', '43', '--scope', 'dependents'], false).stderr, /cyclic/);
+  assert.deepEqual(readFileSync(f.lanePath), before);
+  f.state.issues[43].state = 'CLOSED';
+  f.update();
+  assert.equal(f.plan().decision.action, 'preflight');
+});
+
+test('bounded recovery: duplicate retry refused and interrupted return parks without losing work', t => {
+  const f = fixture(t);
+  f.cli('enable-recovery-budget', ['--lane', f.lanePath]);
+  const args = [...f.common, '--phase', 'preflight'];
+  const failure = JSON.stringify({ ok: false, error: { code: 'ETIMEDOUT' } });
+  f.cli('record', [...args, '--result-json', failure]);
+  assert.equal(f.plan().decision.action, 'wait-retry');
+  const state = JSON.parse(readFileSync(f.lanePath));
+  state.issues[42].retry_recovery.pending.preflight.retry_at = Date.now() - 1;
+  writeFileSync(f.lanePath, JSON.stringify(state));
+  const { active } = JSON.parse(f.cli('begin-retry', args).stdout);
+  assert.equal(f.plan().decision.action, 'wait-recovery');
+  f.cli('begin-retry', args, false);
+  f.cli('interrupt-retry', [...args, '--operation-id', active.operation_id, '--settlement-evidence', 'terminal native task']);
+  assert.equal(f.plan().decision.reason, 'retry-interrupted');
+  f.cli('clear-blocker', args);
+  assert.equal(f.plan().decision.action, 'preflight');
+});
+
 test('add-issue: duplicate, invalid flags or unverified issue -> existing lane bytes are unchanged', (t) => {
   const f = fixture(t);
   prepareAddition(f, 43);
@@ -2614,6 +3973,18 @@ if (readFileSync('docs/guide.md', 'utf8') !== 'fixed\\n') {
       failure_head: failure.head, companion_head: fixed.head, reason: 'Reproduced same assertion; companion preserves the test and conditions.' } };
   return { ...f, record, companion, hash };
 };
+
+test('CLI baseline admission: sibling without ownership rejects the whole write', t => {
+  const f = baselineFixture(t);
+  const lane = JSON.parse(readFileSync(f.lanePath));
+  lane.issues[43] = { ...structuredClone(lane.issues[42]), issue: 43, branch: 'issue-43', facts: {} };
+  lane.ownership = { 43: { authority: join(f.root, 'owners.git'), repository: 'https://github.com/fluojs/fluo.git' } };
+  writeFileSync(f.lanePath, JSON.stringify(lane));
+  const before = readFileSync(f.lanePath);
+  const refused = f.set('known-baseline', { ...f.record, issues: [42, 43] }, undefined, false);
+  assert.match(refused.stderr, /missing --ownership-file/);
+  assert.deepEqual(readFileSync(f.lanePath), before);
+});
 
 test('CLI publication: admitted same baseline source -> fix-back before create-pr', (t) => {
   const f = baselineFixture(t);
@@ -3212,6 +4583,70 @@ test('CLI canonical CI: latest exact-head run and attempt -> preserve failure an
   f.state.pr.statusCheckRollup = [{ conclusion: 'FAILURE' }];
   f.update();
   assert.equal(f.plan().decision.reason, 'ci-failing');
+});
+
+test('CLI canonical CI: cancelled predecessor is superseded only by authenticated matching successful jobs', t => {
+  const f = fixture(t);
+  f.git(f.root, 'remote', 'add', 'origin', 'https://github.com/fluojs/fluo.git');
+  f.set('preflight', f.preflight());
+  f.implement();
+  const review = f.review();
+  f.set('review', review, review.head_sha);
+  f.cli('approve-merge', f.common);
+  const url = 'https://github.com/fluojs/fluo/actions/runs/';
+  const runs = [101, 102].map(id => ({ ...f.state.run, id, run_attempt: 1, event: 'pull_request', workflow_id: 99, name: 'CI',
+    html_url: url + id, head_branch: 'issue-42', head_sha: review.head_sha,
+    conclusion: id === 101 ? 'cancelled' : 'success', status: 'completed' }));
+  const jobs = runs.flatMap(run => ['Resolve verification plan', 'Verify'].map((name, index) => ({
+    name, id: run.id * 10 + index, run_id: run.id, run_attempt: 1, head_sha: run.head_sha, status: 'completed',
+    html_url: `${run.html_url}/job/${run.id * 10 + index}`,
+    conclusion: run.id === 102 ? 'success' : index ? 'failure' : 'cancelled',
+  })));
+  const checks = jobs.map(job => ({ __typename: 'CheckRun', workflowName: 'CI', name: job.name, status: 'COMPLETED',
+    conclusion: job.conclusion.toUpperCase(), detailsUrl: job.html_url }));
+  f.state.pr = { number: 42, state: 'OPEN', headRefOid: review.head_sha, mergeable: 'MERGEABLE', statusCheckRollup: checks };
+  f.state.actionsPages = [{ total_count: 2, workflow_runs: runs }];
+  f.state.jobs = jobs;
+  f.state.verifyJobSource = true;
+  const plan = () => { f.update(); return f.plan(); };
+  assert.equal(plan().decision.action, 'merge');
+  for (const change of [
+    () => { checks.push({ ...checks[1], workflowName: 'Independent gate' }); },
+    () => { checks.push({ ...checks[0] }); },
+    () => { checks[0].workflowName = 'Other'; },
+    () => {
+      for (const row of [...runs, ...jobs]) row.html_url = row.html_url.replace('fluojs/fluo', 'other/repo');
+      for (const row of checks) row.detailsUrl = row.detailsUrl.replace('fluojs/fluo', 'other/repo');
+    },
+    () => {
+      for (const row of [...runs, ...jobs]) row.html_url = row.html_url.replace('https://github.com', '');
+      for (const row of checks) row.detailsUrl = row.detailsUrl.replace('https://github.com', '');
+    },
+    () => { runs[0].path = '.github/workflows/other.yml'; },
+    () => { runs[0].workflow_id = 98; },
+    () => { delete runs[0].workflow_id; },
+    () => { runs[0].head_branch = 'other'; },
+    () => { runs[0].event = 'push'; },
+    () => { runs[0].head_sha = 'd'.repeat(40); },
+    () => { runs[0].conclusion = 'failure'; },
+    () => { runs[1].status = 'in_progress'; },
+    () => { jobs[0].run_attempt = 2; },
+    () => { jobs[3].conclusion = 'failure'; },
+    () => { checks[0].detailsUrl = 'https://example.org/other'; },
+    () => { checks[0].name = 'another workflow'; },
+    () => { checks[1].__typename = 'StatusContext'; },
+    () => { checks[2].status = 'QUEUED'; },
+    () => { checks.push({ ...checks[2] }); },
+    () => { checks.push({ state: 'FAILURE' }); },
+    () => { checks.pop(); },
+  ]) {
+    const saved = structuredClone({ runs, checks, jobs });
+    change();
+    assert.equal(plan().obs.pr.ciStatus, 'failing', String(change));
+    for (const [list, copy] of [[runs, saved.runs], [checks, saved.checks], [jobs, saved.jobs]]) list.splice(0, list.length, ...copy);
+  }
+  checks.push({ state: 'PENDING' });
+  assert.equal(plan().decision.action, 'wait-ci');
 });
 
 test('CLI canonical CI: unavailable or incomplete run evidence -> wait without losing PR or rollup failure', (t) => {

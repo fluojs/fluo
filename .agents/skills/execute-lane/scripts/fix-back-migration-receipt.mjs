@@ -199,7 +199,7 @@ export function authenticateMigrationFixBack(input, request, { readReviewTransfe
   'original aggregate mismatch');
   const reviews = prior.reviewers.map(({ reviewer, dispatch }, index) => {
     const record = native(original.reviewers[index], dispatch.subagent_type, authority.parent_session_id, authority.native_root);
-    nativePages(record.events, grant, manifest, prepared.transfer.manifest);
+    nativePages(record.events, grant, manifest, prepared.transfer.manifest, realpathSync(input.root));
     requireEvidence(record.result.reviewer === reviewer && record.result.agent === dispatch.subagent_type &&
       record.result.reviewed_head_sha === previous && record.result.preflight_sha256 === common.policy.sha256,
     'native reviewer binding mismatch');

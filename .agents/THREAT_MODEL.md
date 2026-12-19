@@ -10,6 +10,13 @@ Digests detect substitution and stale evidence; they are not signatures.
 
 ## Stage boundaries
 
+Structured managed requests carry commands and handles, not authority to
+spawn. Only a live bound producer may launch a submission. A recorded
+rejection is distinct from a failed exit or a lost receipt. A new independent
+attempt preserves the old checkout and blocker but inherits no validation,
+publication or cleanup grant. An ownership journal coordinates participating
+hosts; inventory snapshots and command-line claims cannot replace that guard.
+
 - Preflight reads issue and contract evidence; the lead accepts its scope and
   review policy. An implementer cannot reduce review axes or redefine acceptance.
 - Implementers edit only the assigned worktree and run focused tests. They
@@ -46,8 +53,11 @@ one-to-one. The Linux subreaper owns the registered workload lineage through
 final reap, not just until its root exits. This is neither a hostile-owner
 sandbox nor a statement that unregistered external terminal work does not
 exist. External service delegation is outside the observed lineage; known
-ownership discontinuity blocks use. Unregistered assignments retain the
-legacy same-user process observation, including permission failures.
+ownership discontinuity blocks use. Fresh Linux dispatch preparation reserves
+an exact managed requirement before enrollment; absence or contradiction of
+its binding blocks, not a fallback to legacy observation. Historical
+unregistered assignments retain the legacy same-user process observation,
+including permission failures.
 
 The v4 engine derives decisions from a small lane file plus fresh git/GitHub
 observations. It does not use DAG records, task/session ownership, or a native

@@ -1,0 +1,50 @@
+#!/usr/bin/python3 -IS
+"""Classify protected working directories without returning unrelated paths."""
+import json
+import os
+import sys
+
+
+def classify(pid, uid, root):
+    if type(pid) is not int or pid <= 0:
+        raise ValueError("invalid pid")
+    try:
+        fd = os.open(f"/proc/{pid}", os.O_DIRECTORY | os.O_RDONLY)
+    except FileNotFoundError:
+        return "gone"
+    try:
+        def same_user():
+            with os.fdopen(os.open("status", os.O_RDONLY, dir_fd=fd), "rb") as status:
+                ids = next(line for line in status if line.startswith(b"Uid:")).split()[1:]
+                if len(ids) != 4 or any(int(value) != uid for value in ids):
+                    raise PermissionError("different user")
+
+        same_user()
+        if os.readlink("ns/mnt", dir_fd=fd) != os.readlink("/proc/self/ns/mnt"):
+            raise PermissionError("different mount namespace")
+        cwd = os.readlink(b"cwd", dir_fd=fd)
+        same_user()
+        if not cwd.startswith(b"/") or cwd.endswith(b" (deleted)"):
+            raise ValueError("unresolved cwd")
+        return "inside" if cwd == root or cwd.startswith(root + b"/") else "outside"
+    except (FileNotFoundError, ProcessLookupError):
+        return "gone"
+    finally:
+        os.close(fd)
+
+
+def main():
+    uid = int(os.environ["SUDO_UID"])
+    if len(sys.argv) != 1 or os.geteuid() != 0 or uid <= 0:
+        raise PermissionError("invalid invocation")
+    request = json.loads(sys.stdin.buffer.read(1048576))
+    root = os.fsencode(request["worktree"])
+    pids = request["pids"]
+    if (not root.startswith(b"/") or os.path.basename(os.path.dirname(root)) != b".worktrees" or
+            os.path.normpath(root) != root or not isinstance(pids, list) or len(pids) > 65536):
+        raise ValueError("invalid request")
+    print(json.dumps([{"pid": pid, "state": classify(pid, uid, root)} for pid in pids]))
+
+
+if __name__ == "__main__":
+    main()
