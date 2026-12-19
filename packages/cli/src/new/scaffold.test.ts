@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -8,6 +8,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { transformAsync } from '@babel/core';
 import { afterEach, describe, expect, it } from 'vitest';
+import { generateControllerFiles } from '../generators/controller.js';
+import { generateRepoFiles } from '../generators/repository.js';
+import { generateResourceFiles } from '../generators/resource.js';
+import { generateServiceFiles } from '../generators/service.js';
 import { DEFAULT_BOOTSTRAP_SCHEMA } from './resolver.js';
 import { scaffoldBootstrapApp } from './scaffold.js';
 
@@ -283,6 +287,80 @@ function assertGeneratedBrokerStarterIsImportAndInspectSafe(projectDirectory: st
 }
 
 describe('scaffoldBootstrapApp', () => {
+  it.each([false, true])('compiles and discovers generated HTTP and unit consumers (siblings: %s)', async (dependencies) => {
+    const targetDirectory = realpathSync(mkdtempSync(join(tmpdir(), 'fluo-generated-consumer-')));
+    temporaryDirectories.push(targetDirectory);
+    await scaffoldBootstrapApp({
+      ...DEFAULT_BOOTSTRAP_SCHEMA, packageManager: 'pnpm', projectName: 'consumer',
+      skipInstall: true, targetDirectory,
+    });
+    const directory = join(targetDirectory, 'src/users');
+    mkdirSync(directory);
+    for (const file of [
+      ...generateResourceFiles('User'),
+      ...generateControllerFiles('User', { hasService: dependencies }),
+      ...generateServiceFiles('User', { hasRepo: dependencies }),
+      ...generateRepoFiles('User'),
+    ]) writeFileSync(join(directory, file.path), file.content);
+    const expectedTests = Object.keys(readDirectorySnapshot(targetDirectory))
+      .filter((path) => path.endsWith('.test.ts')).map((path) => join(targetDirectory, path)).sort();
+    const workspace = fileURLToPath(new URL('../../../../', import.meta.url));
+    const nodeModules = join(targetDirectory, 'node_modules');
+    mkdirSync(nodeModules);
+    for (const entry of readdirSync(join(workspace, 'node_modules'))) {
+      symlinkSync(join(workspace, 'node_modules', entry), join(nodeModules, entry));
+    }
+    mkdirSync(join(nodeModules, '@fluojs'));
+    for (const [name, path] of Object.entries(LOCAL_PACKAGE_DIRECTORY_BY_NAME)) {
+      symlinkSync(join(workspace, 'packages', path), join(nodeModules, name));
+    }
+    const compile = () => spawnSync(process.execPath, [require.resolve('typescript/bin/tsc'), '-p', 'tsconfig.json', '--noEmit'], {
+      cwd: targetDirectory, encoding: 'utf8', timeout: 30_000,
+    });
+    const reportPath = join(targetDirectory, 'discovery.json');
+    const test = () => spawnSync('pnpm', ['test', '--maxWorkers=1', '--reporter=json', `--outputFile=${reportPath}`], {
+      cwd: targetDirectory, encoding: 'utf8', timeout: 30_000,
+    });
+    const compiled = compile();
+    expect(compiled.error).toBeUndefined();
+    expect(compiled.status, compiled.stdout + compiled.stderr).toBe(0);
+    const tested = test();
+    expect(tested.error).toBeUndefined();
+    expect(tested.status, tested.stdout + tested.stderr).toBe(0);
+    const report = JSON.parse(readFileSync(reportPath, 'utf8'));
+    expect(report.numFailedTests).toBe(0);
+    expect(report.testResults.map((result: { name: string }) => result.name).sort()).toEqual(expectedTests);
+    expect(expectedTests).toEqual(expect.arrayContaining([
+      join(directory, 'user.controller.test.ts'), join(directory, 'user.service.test.ts'),
+      join(directory, 'user.repo.test.ts'), join(targetDirectory, 'test/app.e2e.test.ts'),
+    ]));
+
+    const file = join(directory, 'user.controller.test.ts');
+    const original = readFileSync(file, 'utf8');
+    for (const mutation of [
+      `${original}\nconst = ;\n`,
+      original.replace(/import \{ UserController \} from ['"].\/user.controller['"];?/u, ''),
+    ]) {
+      expect(mutation).not.toBe(original);
+      try {
+        writeFileSync(file, mutation);
+        const invalidCompile = compile();
+        expect(invalidCompile.error).toBeUndefined();
+        expect(invalidCompile.status).toBe(2);
+        expect(invalidCompile.stdout).toContain('user.controller.test.ts');
+        const invalidTest = test();
+        expect(invalidTest.error).toBeUndefined();
+        expect(invalidTest.status).toBe(1);
+      } finally {
+        writeFileSync(file, original);
+      }
+    }
+    const restored = compile();
+    expect(restored.status, restored.stdout + restored.stderr).toBe(0);
+    const restoredTest = test();
+    expect(restoredTest.status, restoredTest.stdout + restoredTest.stderr).toBe(0);
+  }, 120_000);
+
   it.each([
     { version: 'workspace Babel 8' },
     { version: 'isolated Babel 8' },

@@ -94,6 +94,8 @@ test('bounds docker commands with the remaining shared startup budget', async ()
   child.stdout = new EventEmitter();
   child.stderr = new EventEmitter();
   const timeouts = [];
+  let clock = 0;
+  let tcpBudget;
   let readinessSubscribed;
   const readinessSubscribedSignal = new Promise((resolve) => { readinessSubscribed = resolve; });
   const stdoutOn = child.stdout.on.bind(child.stdout);
@@ -106,16 +108,19 @@ test('bounds docker commands with the remaining shared startup budget', async ()
     containerName: 'fixture',
     execFile: async (_command, args, options) => {
       timeouts.push(options.timeout);
+      clock += args[0] === 'pull' ? 20 : 15;
       return { stderr: '', stdout: args[0] === 'port' ? '127.0.0.1:6379\n' : '' };
     },
-    now: () => 0,
-    spawn: () => child,
-    waitForTcp: async () => {},
+    now: () => clock,
+    spawn: () => { clock += 10; return child; },
+    waitForTcp: async (_port, remaining) => { tcpBudget = remaining; },
   });
   await readinessSubscribedSignal;
+  clock += 5;
   child.stdout.emit('data', Buffer.from('Ready to accept connections'));
   const fixture = await fixturePromise;
-  assert.deepEqual(timeouts, [100, 100]);
+  assert.deepEqual(timeouts, [100, 65]);
+  assert.equal(tcpBudget, 50);
   child.emit('close', 0, null);
   await fixture.cleanup();
 });

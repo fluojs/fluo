@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -267,6 +267,8 @@ describe('canonical command vocabulary', () => {
       stdout: { write: (message) => defaultOutput.push(message) },
       updateCheck: false,
     });
+    expect(readFileSync(sourcePath)).toEqual(Buffer.from(source));
+    expect(readdirSync(workspaceDirectory)).toEqual(['main.ts']);
     const explicitExitCode = await runCli(['migrate', '.', '--json', '--dry-run'], {
       cwd: workspaceDirectory,
       stderr: { write: () => undefined },
@@ -277,7 +279,11 @@ describe('canonical command vocabulary', () => {
     expect(defaultExitCode).toBe(0);
     expect(explicitExitCode).toBe(0);
     expect(JSON.parse(explicitOutput.join(''))).toEqual(JSON.parse(defaultOutput.join('')));
-    expect(readFileSync(sourcePath, 'utf8')).toBe(source);
+    expect(JSON.parse(defaultOutput.join(''))).toMatchObject({
+      schemaVersion: 1, transforms: ['imports', 'injectable', 'scope', 'bootstrap', 'testing', 'tsconfig'],
+    });
+    expect(readFileSync(sourcePath)).toEqual(Buffer.from(source));
+    expect(readdirSync(workspaceDirectory)).toEqual(['main.ts']);
   });
 
   it.each([
@@ -301,6 +307,7 @@ describe('canonical command vocabulary', () => {
     expect(exitCode).toBe(1);
     expect(stderr.join('')).toContain(expectedToken);
     expect(readFileSync(sourcePath, 'utf8')).toBe(source);
+    expect(readdirSync(workspaceDirectory)).toEqual(['main.ts']);
   });
 
   it('rejects lifecycle package-manager input because it cannot affect execution', async () => {

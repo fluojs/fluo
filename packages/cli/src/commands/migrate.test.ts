@@ -1,7 +1,9 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
+import ts from 'typescript';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { runMigrateCommand } from './migrate.js';
@@ -15,6 +17,75 @@ afterEach(() => {
 });
 
 describe('runMigrateCommand', () => {
+  it('compiles a whole applied import, injection and testing-module consumer against target declarations', async () => {
+    const cwd = mkdtempSync(join(tmpdir(), 'fluo-migrated-consumer-'));
+    tempDirectories.push(cwd);
+    const file = join(cwd, 'consumer.ts');
+    writeFileSync(join(cwd, 'package.json'), '{"type":"module"}\n');
+    symlinkSync(fileURLToPath(new URL('../../../../node_modules', import.meta.url)), join(cwd, 'node_modules'), 'dir');
+    writeFileSync(file, `
+import { Controller, Get, Inject, Injectable, Module } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+class Store { list(): string[] { return []; } }
+@Injectable()
+export class Service {
+  constructor(@Inject(Store) private readonly store: Store) {}
+  list(): string[] { return this.store.list(); }
+}
+@Controller('users')
+export class UsersController {
+  @Get()
+  list(): string[] { return []; }
+}
+@Module({ controllers: [UsersController], providers: [Store, Service] })
+export class AppModule {}
+export async function verify(): Promise<string[]> {
+  const ref = await Test.createTestingModule({ imports: [AppModule] }).compile();
+  try { return (await ref.resolve<Service>(Service)).list(); }
+  finally { await ref.container.dispose(); }
+}
+`);
+    const output: string[] = [];
+    const errors: string[] = [];
+    const exit = await runMigrateCommand(['consumer.ts', '--apply', '--json'], {
+      cwd, stdout: { write: (message) => output.push(message) }, stderr: { write: (message) => errors.push(message) },
+    });
+    expect({ exit, errors }).toEqual({ exit: 0, errors: [] });
+    expect(JSON.parse(output.join(''))).toMatchObject({
+      schemaVersion: 1, transforms: ['imports', 'injectable', 'scope', 'bootstrap', 'testing', 'tsconfig'],
+      files: [{ filePath: file, changed: true, appliedTransforms: ['injectable', 'imports', 'scope', 'testing'] }],
+    });
+    const applied = readFileSync(file, 'utf8');
+    const paths = Object.fromEntries(['core', 'http', 'testing'].map((name) => [
+      `@fluojs/${name}`, [fileURLToPath(new URL(`../../../${name}/dist/index.d.ts`, import.meta.url))],
+    ]));
+    const compile = (source: string) => {
+      const options: ts.CompilerOptions = {
+        strict: true, exactOptionalPropertyTypes: true, noUncheckedIndexedAccess: true,
+        verbatimModuleSyntax: true, noEmit: true, target: ts.ScriptTarget.ES2022,
+        lib: ['lib.es2022.d.ts', 'lib.dom.d.ts', 'lib.esnext.disposable.d.ts'],
+        module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, paths,
+      };
+      const host = ts.createCompilerHost(options);
+      const getSourceFile = host.getSourceFile.bind(host);
+      host.getSourceFile = (name, version, onError, fresh) => name === file
+        ? ts.createSourceFile(name, source, version, true) : getSourceFile(name, version, onError, fresh);
+      return ts.getPreEmitDiagnostics(ts.createProgram([file], options, host));
+    };
+    expect(compile(applied).map((diagnostic) => ({
+      file: diagnostic.file?.fileName, code: diagnostic.code,
+      message: ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'),
+    }))).toEqual([]);
+    for (const mutated of [
+      applied.replace(/import \{ Test \} from ["']@fluojs\/testing["'];/u, ''),
+      applied.replace('rootModule: AppModule', 'imports: [AppModule]'),
+    ]) {
+      expect(mutated).not.toBe(applied);
+      const diagnostics = compile(mutated);
+      expect(diagnostics.some((diagnostic) => diagnostic.file?.fileName === file)).toBe(true);
+    }
+  }, 30_000);
+
   it('keeps invalid option errors on stderr without JSON stdout', async () => {
     const stderrBuffer: string[] = [];
     const stdoutBuffer: string[] = [];
@@ -284,15 +355,19 @@ export class AppController {
     });
 
     const report = JSON.parse(stdoutBuffer.join('')) as {
+      schemaVersion: number;
+      transforms: string[];
       apply: boolean;
       changedFiles: number;
       dryRun: boolean;
-      files: { warningCount: number; warnings: { category: string; categoryLabel: string; line: number; message: string }[] }[];
+      files: { appliedTransforms: string[]; filePath: string; changed: boolean; warningCount: number; warnings: { category: string; categoryLabel: string; line: number; message: string }[] }[];
       mode: string;
       warningCount: number;
     };
 
     expect(exitCode).toBe(0);
+    expect(report.schemaVersion).toBe(1);
+    expect(report.transforms).toEqual(['imports', 'injectable', 'scope', 'bootstrap', 'testing', 'tsconfig']);
     expect(report.apply).toBe(true);
     expect(report.dryRun).toBe(false);
     expect(report.mode).toBe('apply');
@@ -300,6 +375,15 @@ export class AppController {
     expect(report.warningCount).toBe(0);
     expect(report.files[0]?.warningCount).toBe(0);
     expect(report.files[0]?.warnings).toEqual([]);
+    expect(report.files[0]).toMatchObject({
+      filePath: join(workspaceDirectory, 'src', 'app.controller.ts'),
+      changed: true, appliedTransforms: ['injectable', 'imports'],
+    });
+    const applied = readFileSync(join(workspaceDirectory, 'src', 'app.controller.ts'), 'utf8');
+    expect(applied).toMatch(/from ["']@fluojs\/http["']/u);
+    expect(applied).toMatch(/@Inject\(['"]SVC['"]\)/u);
+    expect(applied).not.toContain('@nestjs/common');
+    expect(applied).not.toContain("constructor(@Inject");
   });
 
   it('outputs "Automated rewrites:" section header for changed files', async () => {

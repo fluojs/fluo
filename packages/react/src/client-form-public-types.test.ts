@@ -38,8 +38,10 @@ for (const directory of readdirSync(packages)) {
   if (existsSync(index)) paths[name] = [index];
 }
 
-function compile(source: string): readonly ts.Diagnostic[] {
-  const file = fileURLToPath(new URL('./form-consumer-fixture.ts', import.meta.url));
+const file = fileURLToPath(new URL('./form-consumer-fixture.ts', import.meta.url));
+const unrelatedFile = fileURLToPath(new URL('./unrelated-form-fixture.ts', import.meta.url));
+
+function compile(source: string, unrelated = false): readonly ts.Diagnostic[] {
   const options: ts.CompilerOptions = {
     strict: true, noEmit: true, target: ts.ScriptTarget.ES2022,
     module: ts.ModuleKind.NodeNext, moduleResolution: ts.ModuleResolutionKind.NodeNext,
@@ -47,10 +49,23 @@ function compile(source: string): readonly ts.Diagnostic[] {
   };
   const host = ts.createCompilerHost(options);
   const original = host.getSourceFile.bind(host);
-  host.getSourceFile = (name, version, onError, shouldCreateNewSourceFile) =>
-    name === file ? ts.createSourceFile(file, source, version, true) : original(name, version, onError, shouldCreateNewSourceFile);
-  const program = ts.createProgram([file], options, host);
+  host.getSourceFile = (name, version, onError, fresh) => {
+    if (name === file) return ts.createSourceFile(file, source, version, true);
+    if (name === unrelatedFile) return ts.createSourceFile(name, 'const unrelated: number = "wrong";', version, true);
+    return original(name, version, onError, fresh);
+  };
+  const program = ts.createProgram(unrelated ? [file, unrelatedFile] : [file], options, host);
   return ts.getPreEmitDiagnostics(program);
+}
+
+function expectRejection(diagnostics: readonly ts.Diagnostic[], source: string, expression: string): void {
+  const start = source.lastIndexOf(expression);
+  expect(start).toBeGreaterThanOrEqual(0);
+  const target = diagnostics.filter((entry) => entry.file?.fileName === file
+    && entry.start !== undefined && entry.start >= start && entry.start < start + expression.length);
+  expect(target.map((entry) => entry.code)).toEqual(expect.arrayContaining([expect.any(Number)]));
+  expect(target.every((entry) => [2345, 2322, 2339].includes(entry.code))).toBe(true);
+  expect(diagnostics.filter((entry) => !target.includes(entry))).toEqual([]);
 }
 
 it('compiles typed successful input names and exhaustive mutation and follow-up outcomes', () => {
@@ -99,13 +114,21 @@ it.each([
   `if (value.status === 'saved') { value.fieldErrors; }`,
   `if (value.status === 'read') { const unvalidated: string = value.data; }`,
 ])('rejects an invalid consumer projection: %s', (invalid) => {
-  const diagnostics = compile(`
+  const source = `
     import { useForm, type ReactFormMutation } from '@fluojs/react/client';
     const binding = useForm<{ name: string }>({
       id: 'product', action: '/save', fields: { name: 'display_name' }, allowDestination: () => true,
     });
     declare const value: ReactFormMutation;
     ${invalid}
-  `);
-  expect(diagnostics.some((diagnostic) => [2345, 2322, 2339].includes(diagnostic.code))).toBe(true);
+  `;
+  expectRejection(compile(source), source, invalid);
+}, 30_000);
+
+it('rejects unrelated-source diagnostics as evidence for a form consumer expression', () => {
+  const expression = 'const accepted: number = 1;';
+  const diagnostics = compile(expression, true);
+
+  expect(diagnostics.map((entry) => entry.file?.fileName)).toEqual([unrelatedFile]);
+  expect(() => expectRejection(diagnostics, expression, expression)).toThrow();
 }, 30_000);

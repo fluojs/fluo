@@ -2,8 +2,10 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { expect, it } from 'vitest';
 
-function compile(source: string): readonly ts.Diagnostic[] {
-  const file = fileURLToPath(new URL('./background-consumer-fixture.ts', import.meta.url));
+const file = fileURLToPath(new URL('./background-consumer-fixture.ts', import.meta.url));
+const unrelatedFile = fileURLToPath(new URL('./unrelated-background-fixture.ts', import.meta.url));
+
+function compile(source: string, unrelated = false): readonly ts.Diagnostic[] {
   const options: ts.CompilerOptions = {
     strict: true, exactOptionalPropertyTypes: true, noUncheckedIndexedAccess: true,
     noEmit: true, target: ts.ScriptTarget.ES2022,
@@ -13,9 +15,21 @@ function compile(source: string): readonly ts.Diagnostic[] {
   };
   const host = ts.createCompilerHost(options);
   const original = host.getSourceFile.bind(host);
-  host.getSourceFile = (name, version, onError, fresh) => name === file
-    ? ts.createSourceFile(file, source, version, true) : original(name, version, onError, fresh);
-  return ts.getPreEmitDiagnostics(ts.createProgram([file], options, host));
+  host.getSourceFile = (name, version, onError, fresh) => {
+    if (name === file) return ts.createSourceFile(file, source, version, true);
+    if (name === unrelatedFile) return ts.createSourceFile(name, 'const unrelated: number = "wrong";', version, true);
+    return original(name, version, onError, fresh);
+  };
+  return ts.getPreEmitDiagnostics(ts.createProgram(unrelated ? [file, unrelatedFile] : [file], options, host));
+}
+
+function expectRejection(diagnostics: readonly ts.Diagnostic[], expression: string): void {
+  const start = consumer.length + 1;
+  const target = diagnostics.filter((entry) => entry.file?.fileName === file
+    && entry.start !== undefined && entry.start >= start && entry.start < start + expression.length);
+  expect(target.map((entry) => entry.code)).toEqual(expect.arrayContaining([expect.any(Number)]));
+  expect(target.every((entry) => [2322, 2345, 2769, 18046].includes(entry.code))).toBe(true);
+  expect(diagnostics.filter((entry) => !target.includes(entry))).toEqual([]);
 }
 const consumer = `
 import { useForm, type ReactFormContract } from '@fluojs/react/client';
@@ -60,5 +74,13 @@ it.each([
   // Given/When: a consumer supplies an unsupported shape or unvalidated data assumption.
   const diagnostics = compile(`${consumer}\n${invalid}`);
   // Then: the actual invalid consumer expression is rejected.
-  expect(diagnostics.some((entry) => [2322, 2345, 2769, 18046].includes(entry.code))).toBe(true);
+  expectRejection(diagnostics, invalid);
+});
+
+it('rejects unrelated-source diagnostics as evidence for a background consumer expression', () => {
+  const expression = 'generated.values("q");';
+  const diagnostics = compile(`${consumer}\n${expression}`, true);
+
+  expect(diagnostics.map((entry) => entry.file?.fileName)).toEqual([unrelatedFile]);
+  expect(() => expectRejection(diagnostics, expression)).toThrow();
 });
