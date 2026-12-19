@@ -1,9 +1,29 @@
 import { readFileSync } from 'node:fs';
+import ts from 'typescript';
 import { describe, expect, it, vi } from 'vitest';
 
+import { generateE2eFiles } from '../../packages/cli/src/generators/e2e.js';
 import { withCleanup } from './with-cleanup.js';
 
-describe('explicit test cleanup ownership', () => {
+function renderedCleanup(): typeof withCleanup {
+  const source = generateE2eFiles('Users')[0]?.content;
+  if (source === undefined) throw new Error('Missing rendered e2e template.');
+  const compiled = ts.transpileModule(`${source}\nexport { withCleanup };\n`, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  });
+  const exports: { withCleanup?: typeof withCleanup } = {};
+  new Function('require', 'exports', compiled.outputText)((specifier: string) => {
+    if (specifier === 'vitest') return { describe() {} };
+    return {};
+  }, exports);
+  if (exports.withCleanup === undefined) throw new Error('Missing rendered cleanup function.');
+  return exports.withCleanup;
+}
+
+describe.each([
+  { name: 'direct helper', cleanup: withCleanup },
+  { name: 'rendered shipped e2e copy', cleanup: renderedCleanup() },
+])('explicit test cleanup ownership: $name', ({ cleanup: withCleanup }) => {
   it('returns the operation result after successful cleanup', async () => {
     const result = { value: 42 };
     const cleanup = vi.fn(async () => undefined);
@@ -86,6 +106,41 @@ describe('explicit test cleanup ownership', () => {
     expect(cleanup).toHaveBeenCalledOnce();
   });
 
+  it('waits for a held async cleanup before the next cleanup and operation settlement', async () => {
+    let notifyEntered: (() => void) | undefined;
+    let releaseCleanup: (() => void) | undefined;
+    const entered = new Promise<void>((resolve) => { notifyEntered = resolve; });
+    const gate = new Promise<void>((resolve) => { releaseCleanup = resolve; });
+    if (notifyEntered === undefined || releaseCleanup === undefined) throw new Error('Cleanup barriers were not acquired.');
+    const enter = notifyEntered;
+    const release = releaseCleanup;
+    const calls: string[] = [];
+    let settled = false;
+    const result = withCleanup((defer) => {
+      defer(() => { calls.push('last'); });
+      defer(async () => {
+        calls.push('held');
+        enter();
+        await gate;
+        calls.push('released');
+      });
+      return 42;
+    });
+    const settlement = result.then(() => { settled = true; });
+    try {
+      await entered;
+      expect(calls).toEqual(['held']);
+      expect(settled).toBe(false);
+    } finally {
+      release();
+      await settlement;
+    }
+    await expect(result).resolves.toBe(42);
+    expect(calls).toEqual(['held', 'released', 'last']);
+  });
+});
+
+describe('shipped cleanup helper copies', () => {
   const shippedCopies = [
     'packages/cli/src/generators/templates/e2e.test.ts.ejs',
     'packages/cli/src/generators/templates/module.slice.test.ts.ejs',

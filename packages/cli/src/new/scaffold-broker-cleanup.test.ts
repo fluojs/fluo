@@ -1,11 +1,11 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { afterEach, describe, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { scaffoldBootstrapApp } from './scaffold.js';
 
 type BrokerTransport = 'kafka' | 'nats' | 'rabbitmq';
@@ -210,7 +210,7 @@ async function generateBrokerStarter(transport: BrokerTransport): Promise<string
   return targetDirectory;
 }
 
-function runAssertionScript(projectDirectory: string, source: string, environment: NodeJS.ProcessEnv = {}): void {
+function runAssertionScript(projectDirectory: string, source: string, options: { env?: NodeJS.ProcessEnv; timeout?: number } = {}): void {
   const scriptPath = join(projectDirectory, 'assert-cleanup.mjs');
   const moduleUrl = pathToFileURL(join(projectDirectory, 'src', 'app.ts')).href;
   writeFileSync(scriptPath, `import assert from 'node:assert/strict';\nglobalThis.__events = [];\n${source.replace('__MODULE_URL__', JSON.stringify(moduleUrl))}`, 'utf8');
@@ -219,9 +219,10 @@ function runAssertionScript(projectDirectory: string, source: string, environmen
   delete env.RABBITMQ_RESPONSE_QUEUE;
   execFileSync(process.execPath, ['--import', require.resolve('tsx'), scriptPath], {
     cwd: projectDirectory,
-    env: { ...env, ...environment },
+    env: { ...env, ...options.env },
+    killSignal: 'SIGKILL',
     stdio: 'pipe',
-    timeout: 15_000,
+    timeout: options.timeout ?? 10_000,
   });
 }
 
@@ -270,6 +271,7 @@ await transport.close().then(
   (error) => {
     const errors = Array.isArray(error.errors) ? error.errors : [];
     const messages = errors.map((cause) => cause?.message || String(cause));
+    assert.deepEqual(messages, ['delegated close failed', 'nats cleanup failed']);
     if (!messages.includes('delegated close failed') || !messages.includes('nats cleanup failed')) {
       throw new Error('NATS starter did not aggregate delegated and connection close errors: ' + messages.join(', '));
     }
@@ -337,6 +339,7 @@ await transport.listen(() => undefined).then(
   (error) => {
     const errors = Array.isArray(error.errors) ? error.errors : [];
     const messages = errors.map((cause) => cause?.message || String(cause));
+    assert.deepEqual(messages, ['consumer connect failed', 'consumer cleanup failed', 'producer cleanup failed']);
     for (const message of ['consumer connect failed', 'consumer cleanup failed', 'producer cleanup failed']) {
       if (!messages.includes(message)) {
         throw new Error('Kafka starter omitted "' + message + '" from initialization errors: ' + messages.join(', '));
@@ -370,6 +373,7 @@ await transport.listen(() => undefined).then(
   (error) => {
     const errors = Array.isArray(error.errors) ? error.errors : [];
     const messages = errors.map((cause) => cause?.message || String(cause));
+    assert.deepEqual(messages, ['channel creation failed', 'connection cleanup failed']);
     for (const message of ['channel creation failed', 'connection cleanup failed']) {
       if (!messages.includes(message)) {
         throw new Error('RabbitMQ starter omitted "' + message + '" from initialization errors: ' + messages.join(', '));
@@ -500,7 +504,7 @@ if (!matches) {
     );
   });
 
-  it('Kafka starter forwards undefined responseTopic when KAFKA_RESPONSE_TOPIC is unset', async () => {
+  it.each([undefined, 'consumer-explicit-response'])('Kafka starter forwards response topic %s from the child environment', async (destination) => {
     const projectDirectory = await generateBrokerStarter('kafka');
 
     runAssertionScript(
@@ -508,15 +512,14 @@ if (!matches) {
       `await import(__MODULE_URL__);
 const transport = globalThis.__fluoGeneratedTransport;
 await transport.listen(() => undefined);
-if (globalThis.__lastCreatedOptions.responseTopic !== undefined) {
-  throw new Error('Expected default responseTopic to be undefined, got: ' + globalThis.__lastCreatedOptions.responseTopic);
-}
+assert.equal(globalThis.__lastCreatedOptions.responseTopic, ${JSON.stringify(destination) ?? 'undefined'});
 await transport.close();
 `,
+      { env: destination === undefined ? {} : { KAFKA_RESPONSE_TOPIC: destination } },
     );
   });
 
-  it('RabbitMQ starter forwards undefined responseQueue when RABBITMQ_RESPONSE_QUEUE is unset', async () => {
+  it.each([undefined, 'consumer-explicit-response'])('RabbitMQ starter forwards response queue %s from the child environment', async (destination) => {
     const projectDirectory = await generateBrokerStarter('rabbitmq');
 
     runAssertionScript(
@@ -524,13 +527,37 @@ await transport.close();
       `await import(__MODULE_URL__);
 const transport = globalThis.__fluoGeneratedTransport;
 await transport.listen(() => undefined);
-if (globalThis.__lastCreatedOptions.responseQueue !== undefined) {
-  throw new Error('Expected default responseQueue to be undefined, got: ' + globalThis.__lastCreatedOptions.responseQueue);
-}
+assert.equal(globalThis.__lastCreatedOptions.responseQueue, ${JSON.stringify(destination) ?? 'undefined'});
 await transport.close();
 `,
+      { env: destination === undefined ? {} : { RABBITMQ_RESPONSE_QUEUE: destination } },
     );
   });
+
+  it('terminates a timed-out generated child and removes its fixture while retaining stderr', async () => {
+    const projectDirectory = await generateBrokerStarter('kafka');
+    const pidPath = join(projectDirectory, 'child.pid');
+    let failure: unknown;
+    try {
+      runAssertionScript(projectDirectory, `
+import { writeFileSync } from 'node:fs';
+await import(__MODULE_URL__);
+await globalThis.__fluoGeneratedTransport.listen(() => undefined);
+writeFileSync(${JSON.stringify(pidPath)}, String(process.pid));
+process.stderr.write('held generated child diagnostic\\n');
+setInterval(() => {}, 60_000);
+`, { timeout: 3_000 });
+    } catch (error) {
+      failure = error;
+    } finally {
+      const pid = Number(readFileSync(pidPath, 'utf8'));
+      expect(() => process.kill(pid, 0)).toThrow();
+      rmSync(projectDirectory, { recursive: true, force: true });
+    }
+    expect(failure).toMatchObject({ code: 'ETIMEDOUT', signal: 'SIGKILL' });
+    expect(String(Reflect.get(Object(failure), 'stderr'))).toContain('held generated child diagnostic');
+    expect(existsSync(projectDirectory)).toBe(false);
+  }, 15_000);
 
   it.each([
     ['kafka', 'KAFKA_RESPONSE_TOPIC', 'responseTopic', 'explicit-native-fixture-response-topic'],
@@ -546,7 +573,7 @@ await transport.listen(() => undefined);
 assert.equal(globalThis.__lastCreatedOptions[${JSON.stringify(option)}], ${JSON.stringify(value)});
 await transport.close();
 `,
-      { [variable]: value },
+      { env: { [variable]: value } },
     );
   });
 });
