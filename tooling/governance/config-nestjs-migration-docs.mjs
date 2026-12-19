@@ -590,7 +590,10 @@ function enforceMigrationSemantics(relativePath, markdown) {
   const deniedOwnership = ko
     ? /watch.*module shutdown.*책임이 아니/iu
     : /watch.*module shutdown.*(?:not|never).*owned manager/iu;
-  if (sentences.some((sentence) => deniedOwnership.test(sentence))) {
+  const reversedFiles = ko
+    ? /\[\].*파일.*(?:해제|비활성화)하지 않|cwd를 명시했고.*watch:|watch:\s*true이고/u
+    : /\[\].*(?:not|never).*disable.*file|explicit cwd,? and watch:|watch:\s*true,? and no explicit/iu;
+  if (sentences.some((sentence) => deniedOwnership.test(sentence) || reversedFiles.test(sentence))) {
     failRecipe(relativePath, 'CONFIG_MIGRATION_SEMANTICS');
   }
   const contradictions = ko ? [

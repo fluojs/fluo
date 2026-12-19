@@ -29,6 +29,8 @@ it.each([
   expect(reversed).not.toBe(original);
   expect(() => enforceEmailLifecycleDocsContract((requested) => requested === path ? reversed : read(requested)))
     .toThrow(/EMAIL_TERMINAL/u);
+  expect(() => enforceEmailLifecycleDocsContract((requested) => requested === path ? `${original}\n\n${reversed}` : read(requested)))
+    .toThrow(/EMAIL_TERMINAL/u);
 });
 
 it.each([
@@ -41,6 +43,10 @@ it.each([
   const reversed = original.replace(before, after);
   expect(reversed).not.toBe(original);
   expect(() => enforceEmailLifecycleDocsContract((requested) => requested === path ? reversed : read(requested)))
+    .toThrow(/EMAIL_REGISTRATION/u);
+  const instruction = reversed.split('\n').find((line) => line.includes(after));
+  expect(instruction).toBeDefined();
+  expect(() => enforceEmailLifecycleDocsContract((requested) => requested === path ? `${original}\n\n${instruction}` : read(requested)))
     .toThrow(/EMAIL_REGISTRATION/u);
 });
 

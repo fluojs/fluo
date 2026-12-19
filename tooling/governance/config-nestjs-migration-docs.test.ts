@@ -223,6 +223,13 @@ describe('Config migration prose semantics', () => {
     expect(mutated).not.toBe(original);
     expect(() => enforceConfigNestjsMigrationDocs((path) => path === relativePath ? mutated : read(path)))
       .toThrow(/CONFIG_MIGRATION_SEMANTICS/u);
+    const contradiction = relativePath.endsWith('.ko.md')
+      ? '`[]`는 항상 파일 로드를 해제하지 않는다.'
+      : '`[]` does not always disable file loading.';
+    const both = original.replace(/^(### NestJS Config[^\n]*\n)/mu, `$1${contradiction}\n`);
+    expect(both).not.toBe(original);
+    expect(() => enforceConfigNestjsMigrationDocs((path) => path === relativePath ? both : read(path)))
+      .toThrow(/CONFIG_MIGRATION_SEMANTICS/u);
   });
 
   it.each([

@@ -65,6 +65,18 @@ function enforceEmailProse(readText) {
         ] });
       }
       const statements = prose.flatMap((paragraph) => paragraph.split(/(?<=[.!?;])\s+/u));
+      const deniesRegistration = ko
+        ? /module-first(?:가|이)?\s*(?:아니|아닙|아님)|EmailModule\.forRoot.*(?:안 됩|금지|하지 마|않아야)/iu
+        : /\b(?:not|never|no longer)\s+module-first|(?:do not|never|must not|cannot|don't)\s+(?:register|configure|use).*EmailModule\.forRoot/iu;
+      const deniesRejection = ko
+        ? /EmailLifecycleError.*(?:실패|거부)하지 않/u
+        : /(?:not|never|no longer)\s+(?:fail|reject).*EmailLifecycleError/iu;
+      const deniesDelivery = ko
+        ? /옵션이 없으면.*전달.*(?:진행되지 않|진행할 수 없)/u
+        : /without that option.*delivery.*(?:cannot|must not|does not|never).*proceed/iu;
+      if (statements.some((statement) => deniesRegistration.test(statement))) fail(path, 'EMAIL_REGISTRATION');
+      if (statements.some((statement) => deniesRejection.test(statement))) fail(path, 'EMAIL_TERMINAL');
+      if (statements.some((statement) => deniesDelivery.test(statement))) fail(path, 'EMAIL_STARTUP');
       if (statements.some((statement) =>
         /(?:always|unconditionally|항상|무조건).*(?:created|starting).*(?:reject|거부)/iu.test(statement) ||
         /(?:delivery|전달).*(?:regardless of|없이도|무관하게).*verifyOnModuleInit.*(?:wait|차단)/iu.test(statement) ||
