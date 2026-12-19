@@ -202,8 +202,26 @@ This document projection does not add JSON/deep-object parsing or automatic
 nested materialization to the default HTTP binder. Application-owned converters
 and binders remain available under their existing contracts.
 
+Numeric, string length, and array size rules infer their corresponding schema
+types even without a separate type decorator. The same projection applies to
+DTO parameters and explicitly referenced response/extra models. For a known
+array, applicable primitive, numeric, length and enum rules with `each: true`
+describe `items`, independently of outer array size rules. An enum by itself
+preserves mixed JSON primitive values and uses `type: 'null'` for null alone.
+An item must also satisfy its other `each` rules: for example, `@Min(0, { each: true })`
+excludes null even when an item enum lists it. This does not
+make every DTO field nullable, change requiredness, or reproduce JavaScript
+reference identity or non-JSON values. Runtime missing-value and collection
+traversal behavior remains unchanged.
+
 ### OpenAPI 3.1 Exclusive Bounds
-`OpenApiSchemaObject` accepts finite OpenAPI 3.1 numeric `exclusiveMinimum` and `exclusiveMaximum` values. Legacy boolean `exclusiveMinimum` and `exclusiveMaximum` inputs are rejected, including when an untyped `documentTransform` introduces them.
+`OpenApiSchemaObject` accepts finite numeric `minimum`, `maximum`,
+`exclusiveMinimum`, and `exclusiveMaximum` values. Final schema validation,
+including after `documentTransform`, rejects non-finite numeric bounds and
+length/size bounds that are not non-negative integers. This restriction applies
+to projected and explicit OpenAPI schemas, not runtime validator configuration.
+Legacy boolean `exclusiveMinimum` and `exclusiveMaximum` inputs are rejected,
+including when an untyped `documentTransform` introduces them.
 
 ### OpenAPI 3.1 Nullable Schemas
 `OpenApiSchemaObject` rejects legacy `nullable`. Use a `type` union such as `['string', 'null']`, or an `anyOf` branch with `{ type: 'null' }`; those OpenAPI 3.1 forms are preserved after `documentTransform`.

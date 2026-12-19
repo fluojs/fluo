@@ -200,8 +200,26 @@ component와 참조는 유지합니다. Parameter의 transport alias와 required
 materialization을 추가하지 않습니다. Application 소유 converter 또는 binder를
 통한 변환은 기존 계약에 따라 사용할 수 있습니다.
 
+수치, 문자열 길이, 배열 크기 규칙은 별도의 타입 데코레이터 없이도 해당
+schema type을 추론합니다. DTO parameter와 명시적으로 참조된 response/extra
+model에도 같은 projection을 적용합니다. 배열이 명확한 경우 적용 가능한
+primitive, 수치, 길이 및 enum 규칙의 `each: true`는 바깥 배열 크기와
+독립적으로 `items`를 설명합니다. enum만 있으면 혼합 JSON primitive 값을 보존하고
+null만 있는 경우 `type: 'null'`을 사용합니다. 배열 원소는 다른 `each` 규칙도
+충족해야 합니다. 예를 들어 `@Min(0, { each: true })`가 있으면 원소의 enum에
+null이 있어도 허용하지 않습니다. 모든 DTO field를 nullable로
+만들거나 required 여부를 변경하지 않으며, JavaScript 참조 동일성이나 non-JSON
+값을 재현하지 않습니다. Runtime missing-value 및 collection traversal 동작은
+변경하지 않습니다.
+
 ### OpenAPI 3.1 배타적 경계
-`OpenApiSchemaObject`는 유한한 OpenAPI 3.1 숫자 `exclusiveMinimum` 및 `exclusiveMaximum` 값을 받습니다. Legacy boolean `exclusiveMinimum` 및 `exclusiveMaximum` 입력은 untyped `documentTransform`이 넣은 경우를 포함해 거부됩니다.
+`OpenApiSchemaObject`는 유한한 숫자 `minimum`, `maximum`, `exclusiveMinimum`,
+`exclusiveMaximum` 값을 받습니다. `documentTransform` 이후를 포함한 최종
+schema 검증은 비유한 수치 경계와 음이 아닌 정수가 아닌 길이/크기 경계를
+거부합니다. 이는 추론되거나 명시된 OpenAPI schema에 대한 제한이며
+runtime validator 설정을 제한하지 않습니다. Legacy boolean
+`exclusiveMinimum` 및 `exclusiveMaximum` 입력은 untyped
+`documentTransform`이 넣은 경우를 포함해 거부됩니다.
 
 ### OpenAPI 3.1 Nullable 스키마
 `OpenApiSchemaObject`는 legacy `nullable`을 거부합니다. `['string', 'null']` 같은 `type` union 또는 `{ type: 'null' }`을 포함한 `anyOf`를 사용하세요. 이 OpenAPI 3.1 형식은 `documentTransform` 뒤에도 보존됩니다.

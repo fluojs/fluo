@@ -2,7 +2,10 @@ import { Controller, createHandlerMapping, FromBody, FromCookie, FromHeader, Fro
 import {
   ArrayMaxSize,
   ArrayMinSize,
+  ArrayNotEmpty,
+  DefaultValidator,
   IsArray,
+  IsBoolean,
   IsEmail,
   IsEnum,
   IsIn,
@@ -84,6 +87,172 @@ function acceptsSchema(document: OpenApiDocument, schema: OpenApiSchemaObject, v
 }
 
 describe('buildOpenApiDocument', () => {
+  it('projects constraint-only fields and combines enum with integer bounds', () => {
+    class BoundsDto {
+      @Min(-5)
+      @Min(-2)
+      @Max(0)
+      numeric = 0;
+
+      @Length(0, 8)
+      @MaxLength(4)
+      text = '';
+
+      @ArrayMinSize(0)
+      @ArrayMaxSize(2)
+      list = [];
+
+      @ArrayNotEmpty()
+      nonempty = [];
+
+      @IsInt()
+      @Min(0)
+      @IsIn([0, 1])
+      count = 0;
+    }
+
+    const document = buildOpenApiDocument({ extraModels: [BoundsDto], title: 'Bounds', version: '1' });
+    expect(document.components?.schemas?.BoundsDto?.properties).toEqual({
+      numeric: { type: 'number', minimum: -2, maximum: 0 },
+      text: { type: 'string', minLength: 0, maxLength: 4 },
+      list: { type: 'array', items: {}, minItems: 0, maxItems: 2 },
+      nonempty: { type: 'array', items: {}, minItems: 1 },
+      count: { type: 'integer', enum: [0, 1], minimum: 0 },
+    });
+  });
+
+  it('preserves null and mixed JSON primitive enum values', () => {
+    class EnumDto {
+      @IsIn([null])
+      @IsString()
+      nothing = null;
+
+      @IsEnum([null, 'yes', 0, false])
+      mixed: unknown = null;
+
+      @IsArray()
+      @IsIn([null], { each: true })
+      items = [];
+
+      @IsArray()
+      @IsEnum([null, 'yes', 0, false], { each: true })
+      mixedItems = [];
+    }
+
+    const document = buildOpenApiDocument({ extraModels: [EnumDto], title: 'Enum', version: '1' });
+    expect(document.components?.schemas?.EnumDto?.properties).toEqual({
+      nothing: { type: 'null', enum: [null] },
+      mixed: { enum: [null, 'yes', 0, false] },
+      items: { type: 'array', items: { type: 'null', enum: [null] } },
+      mixedItems: { type: 'array', items: { enum: [null, 'yes', 0, false] } },
+    });
+  });
+
+  it('intersects nullable item enums with each rules that reject null at runtime', async () => {
+    class ScoresDto {
+      @IsArray()
+      @Min(0, { each: true })
+      @IsIn([0, 1, null], { each: true })
+      scores = [];
+    }
+    class NamesDto {
+      @IsArray()
+      @IsString({ each: true })
+      @IsIn([null], { each: true })
+      names = [];
+    }
+
+    const validator = new DefaultValidator();
+    await expect(validator.validate({ scores: [0, 1] }, ScoresDto)).resolves.toBeUndefined();
+    await expect(validator.validate({ scores: [null] }, ScoresDto)).rejects.toMatchObject({
+      issues: [expect.objectContaining({ code: 'MIN' })],
+    });
+    await expect(validator.validate({ names: [null] }, NamesDto)).rejects.toMatchObject({
+      issues: [expect.objectContaining({ code: 'INVALID_STRING' })],
+    });
+
+    const document = buildOpenApiDocument({ extraModels: [ScoresDto, NamesDto], title: 'Constrained items', version: '1' });
+    expect(document.components?.schemas?.ScoresDto?.properties?.scores?.items).toEqual({
+      type: 'number', minimum: 0, enum: [0, 1],
+    });
+    expect(document.components?.schemas?.NamesDto?.properties?.names?.items).toEqual({ not: {} });
+  });
+
+  it('projects repeated item constraints independently from outer array size', () => {
+    class ItemsDto {
+      @IsArray()
+      @IsBoolean({ each: true })
+      flags = [];
+
+      @ArrayMinSize(1)
+      @IsInt({ each: true })
+      @Min(-3, { each: true })
+      @Min(0, { each: true })
+      @Max(4, { each: true })
+      numbers = [];
+
+      @IsArray()
+      @Length(0, 8, { each: true })
+      @MaxLength(3, { each: true })
+      texts = [];
+
+      @IsArray()
+      @Min(0, { each: true })
+      @IsIn([0, 1, null], { each: true })
+      enumNumbers = [];
+    }
+
+    const document = buildOpenApiDocument({ extraModels: [ItemsDto], title: 'Items', version: '1' });
+    expect(document.components?.schemas?.ItemsDto?.properties).toEqual({
+      flags: { type: 'array', items: { type: 'boolean' } },
+      numbers: { type: 'array', minItems: 1, items: { type: 'integer', minimum: 0, maximum: 4 } },
+      texts: { type: 'array', items: { type: 'string', minLength: 0, maxLength: 3 } },
+      enumNumbers: { type: 'array', items: { type: 'number', minimum: 0, enum: [0, 1] } },
+    });
+  });
+
+  it('shares projection between body source keys, parameters and explicitly referenced DTOs', () => {
+    class ProjectionDto {
+      @FromBody('wire_count')
+      @Min(-1)
+      @Max(0)
+      count = 0;
+
+      @FromQuery('names')
+      @ArrayMinSize(1)
+      @MinLength(2, { each: true })
+      names: string[] = [];
+    }
+
+    @Controller('/projection')
+    class ProjectionController {
+      @RequestDto(ProjectionDto)
+      @ApiResponse({ status: 200, type: ProjectionDto })
+      @Post('/')
+      create() {}
+    }
+
+    const document = buildOpenApiDocument({
+      sources: [{ controllerToken: ProjectionController }],
+      extraModels: [ProjectionDto],
+      title: 'Projection',
+      version: '1',
+    });
+    const operation = document.paths['/projection']?.post;
+    const numeric = { minimum: -1, maximum: 0, type: 'number' };
+    const names = { type: 'array', minItems: 1, items: { type: 'string', minLength: 2 } };
+    expect(operation?.requestBody?.content['application/json']?.schema).toEqual({
+      $ref: '#/components/schemas/ProjectionDtoRequestBody',
+    });
+    expect(document.components?.schemas?.ProjectionDtoRequestBody?.properties).toEqual({ wire_count: numeric });
+    expect(document.components?.schemas?.ProjectionDtoRequestBody?.required).toEqual(['wire_count']);
+    expect(operation?.parameters).toEqual([{ name: 'names', in: 'query', required: true, schema: names }]);
+    expect(operation?.responses['200']?.content?.['application/json']?.schema).toEqual({
+      $ref: '#/components/schemas/ProjectionDto',
+    });
+    expect(document.components?.schemas?.ProjectionDto?.properties).toEqual({ count: numeric, names });
+  });
+
   it('includes file validation failures without requiring a source on every error detail', () => {
     @Controller('/uploads')
     class UploadController {
