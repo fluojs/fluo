@@ -6,13 +6,14 @@ import type { EventBusTransport } from './types.js';
 
 describe('EventBusLifecycleService transport close retry', () => {
   it('propagates a close failure so runtime shutdown retries the incomplete hook', async () => {
+    const closeError = new Error('transport close failed');
     const transport = {
       closeCalls: 0,
       async close() {
         this.closeCalls += 1;
 
         if (this.closeCalls === 1) {
-          throw new Error('transport close failed');
+          throw closeError;
         }
       },
       async publish(_channel: string, _payload: unknown) {},
@@ -27,7 +28,7 @@ describe('EventBusLifecycleService transport close retry', () => {
     const app = await FluoFactory.create(AppModule);
 
     try {
-      await expect(app.close()).rejects.toThrow('transport close failed');
+      await expect(app.close()).rejects.toBe(closeError);
       expect(transport.closeCalls).toBe(1);
 
       await expect(app.close()).resolves.toBeUndefined();
