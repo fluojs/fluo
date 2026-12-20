@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { CacheService } from './service.js';
+import { MemoryStore } from './stores/memory-store.js';
 import type { CacheStore, NormalizedCacheModuleOptions } from './types.js';
 
 const cacheOptions: NormalizedCacheModuleOptions = {
@@ -48,90 +49,114 @@ async function awaitSignal(signal: Promise<void>, description: string): Promise<
 }
 
 describe('CacheService shutdown ordering', () => {
-  it('shares teardown completion across concurrent and repeated close callers', async () => {
+  it.each([
+    { outcome: 'success', observerMode: 'none' },
+    { outcome: 'error', observerMode: 'none' },
+    { outcome: 'success', observerMode: 'pending' },
+    { outcome: 'error', observerMode: 'throw' },
+    { outcome: 'error', observerMode: 'reject' },
+  ] as const)('shares one teardown $outcome with reentrant, concurrent and repeated callers (observer: $observerMode)', async ({ outcome, observerMode }) => {
     // Given
+    const reducerEntered = createDeferred<void>();
+    const reducerRelease = createDeferred<void>();
     const closeEntered = createDeferred<void>();
-    const closeDeferred = createDeferred<void>();
+    const closeRelease = createDeferred<void>();
+    const observerRelease = createDeferred<void>();
+    const failure = new Error('store close failed');
+    const observerFailure = new Error('observer failed');
     const events: string[] = [];
     const close = vi.fn(async () => {
       events.push('close:start');
       closeEntered.resolve();
-      await closeDeferred.promise;
+      await closeRelease.promise;
       events.push('close:end');
+      if (outcome === 'error') {
+        throw failure;
+      }
     });
-    const store: CacheStore = {
-      close,
-      async del() {},
-      async get() {
-        return undefined;
-      },
-      async reset() {},
-      async set() {},
+    const dispose = vi.fn(async () => undefined);
+    const store = Object.assign(new MemoryStore(), { close, dispose });
+    const onCacheOperation = vi.fn(() => {
+      switch (observerMode) {
+        case 'throw': throw observerFailure;
+        case 'reject': return Promise.reject(observerFailure);
+        case 'pending': return observerRelease.promise;
+        case 'none': return;
+      }
+    });
+    const cache = new CacheService(store, {
+      ...cacheOptions,
+      observer: observerMode === 'none' ? undefined : { onCacheOperation },
+    });
+    const closeSettlements: Promise<PromiseSettledResult<void>[]>[] = [];
+    const trackClose = (request: Promise<void>) => {
+      closeSettlements.push(Promise.allSettled([request]));
+      return request;
     };
-    const cache = new CacheService(store, cacheOptions);
+    let reentrantClose: Promise<void> | undefined;
+    const update = cache.update('private:key', async (_value, { signal }) => {
+      signal.addEventListener('abort', () => {
+        reentrantClose = trackClose(cache.onModuleDestroy());
+      }, { once: true });
+      reducerEntered.resolve();
+      await reducerRelease.promise;
+      events.push('reducer:settled');
+      return { action: 'set', value: 'discarded' };
+    });
+    const updateSettlement = Promise.allSettled([update]);
 
-    // When
-    const firstClose = cache.close();
-    const concurrentLifecycleClose = cache.onModuleDestroy();
-    const settlement = Promise.allSettled([firstClose, concurrentLifecycleClose]);
-    const completion = Promise.all([
-      firstClose.then(() => events.push('first:complete'), () => events.push('first:rejected')),
-      concurrentLifecycleClose.then(() => events.push('concurrent:complete'), () => events.push('concurrent:rejected')),
-    ]);
     try {
-      await awaitSignal(closeEntered.promise, 'store close to enter');
-      expect(close).toHaveBeenCalledTimes(1);
+      await awaitSignal(reducerEntered.promise, 'update reducer to enter');
+      // When
+      const firstClose = trackClose(cache.close());
+      const concurrentLifecycleClose = trackClose(cache.onModuleDestroy());
+      const firstCompletion = firstClose.then(() => { events.push('first:complete'); }, () => { events.push('first:rejected'); });
+      const concurrentCompletion = concurrentLifecycleClose.then(() => { events.push('concurrent:complete'); }, () => { events.push('concurrent:rejected'); });
+
+      // Then
+      expect(reentrantClose).toBe(firstClose);
       expect(concurrentLifecycleClose).toBe(firstClose);
+      expect(close).not.toHaveBeenCalled();
+      reducerRelease.resolve();
+      await awaitSignal(closeEntered.promise, 'store close to enter');
+      const duringClose = trackClose(cache.close());
+      const duringLifecycleClose = trackClose(cache.onModuleDestroy());
+      expect(duringClose).toBe(firstClose);
+      expect(duringLifecycleClose).toBe(firstClose);
+      expect(close).toHaveBeenCalledTimes(1);
+      expect(events).toEqual(['reducer:settled', 'close:start']);
+
+      closeRelease.resolve();
+      await awaitSignal(firstCompletion, 'close without awaiting the observer');
+      await concurrentCompletion;
+      const repeatedClose = trackClose(cache.close());
+      expect(repeatedClose).toBe(firstClose);
+      expect(await updateSettlement).toEqual([
+        { status: 'rejected', reason: expect.objectContaining({ code: 'closed' }) },
+      ]);
+      const settlement = outcome === 'error' ? 'rejected' : 'complete';
+      expect(events).toEqual(['reducer:settled', 'close:start', 'close:end', `first:${settlement}`, `concurrent:${settlement}`]);
+      for (const [result] of await Promise.all(closeSettlements)) {
+        if (outcome === 'error') {
+          expect(result?.status === 'rejected' && result.reason).toBe(failure);
+        } else {
+          expect(result).toEqual({ status: 'fulfilled', value: undefined });
+        }
+      }
+      expect(close.mock.contexts).toEqual([store]);
+      expect(dispose).not.toHaveBeenCalled();
+      if (observerMode !== 'none') {
+        expect(onCacheOperation).toHaveBeenCalledExactlyOnceWith({
+          operation: 'close', outcome, durationMs: expect.any(Number),
+        });
+      }
     } finally {
-      closeDeferred.resolve();
-      await settlement;
-      await completion;
+      reducerRelease.resolve();
+      closeRelease.resolve();
+      observerRelease.resolve();
+      await updateSettlement;
+      await Promise.all(closeSettlements);
     }
-    await expect(firstClose).resolves.toBeUndefined();
-    await expect(concurrentLifecycleClose).resolves.toBeUndefined();
-    const repeatedClose = cache.close();
-
-    // Then
-    expect(repeatedClose).toBe(firstClose);
-    await expect(repeatedClose).resolves.toBeUndefined();
-    expect(close).toHaveBeenCalledTimes(1);
-    expect(events).toEqual(['close:start', 'close:end', 'first:complete', 'concurrent:complete']);
-  });
-
-  it('shares teardown failure across concurrent and repeated close callers', async () => {
-    // Given
-    const failure = new Error('store close failed');
-    const close = vi.fn(async () => {
-      throw failure;
-    });
-    const store: CacheStore = {
-      close,
-      async del() {},
-      async get() {
-        return undefined;
-      },
-      async reset() {},
-      async set() {},
-    };
-    const cache = new CacheService(store, cacheOptions);
-
-    // When
-    const firstClose = cache.close();
-    const concurrentLifecycleClose = cache.onModuleDestroy();
-    const concurrentResults = await Promise.allSettled([firstClose, concurrentLifecycleClose]);
-    const repeatedClose = cache.close();
-
-    // Then
-    expect(concurrentLifecycleClose).toBe(firstClose);
-    expect(concurrentResults).toEqual([
-      { status: 'rejected', reason: failure },
-      { status: 'rejected', reason: failure },
-    ]);
-    await expect(firstClose).rejects.toBe(failure);
-    await expect(concurrentLifecycleClose).rejects.toBe(failure);
-    expect(repeatedClose).toBe(firstClose);
-    await expect(repeatedClose).rejects.toBe(failure);
-    expect(close).toHaveBeenCalledTimes(1);
   });
 
   it('waits for an in-flight store get before closing the store exactly once', async () => {
