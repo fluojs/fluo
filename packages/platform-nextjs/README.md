@@ -228,6 +228,10 @@ parser. Text mode reads an empty stream as `''`, a custom parser is called
 once with `''`, and `rawBody: true` captures zero bytes in either mode. The
 default parser still leaves `body` and `rawBody` undefined for zero bytes.
 
+For `text/event-stream` responses with a body, the Pages bridge sends the
+committed response headers before reading the first SSE frame. No initial
+event or heartbeat is required to deliver the headers.
+
 Input is read on demand rather than queued ahead of the Fluo parser. An oversized
 upload can receive HTTP 413 before it finishes; only after the response is sent
 does the bridge discard the remaining input, without taking ownership of the

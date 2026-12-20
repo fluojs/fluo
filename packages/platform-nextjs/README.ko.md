@@ -227,6 +227,10 @@ Web request 본문을 만들지 않습니다. 반면 `Content-Length: 0`이나 �
 호출되며, 두 모드 모두 `rawBody: true`일 때 0바이트를 보존합니다. 기본 parser는
 0바이트 입력의 `body`와 `rawBody`를 이전처럼 `undefined`로 둡니다.
 
+본문이 있는 `text/event-stream` 응답의 경우 Pages bridge는 첫 SSE 프레임을
+읽기 전에 확정된 응답 헤더를 전송합니다. 헤더를 보내기 위해 초기 이벤트나
+heartbeat를 보낼 필요는 없습니다.
+
 입력은 Fluo parser보다 앞서 큐에 쌓지 않고 필요할 때 읽습니다. 크기를 초과한
 업로드에는 전송이 끝나기 전에도 HTTP 413을 보낼 수 있습니다. Bridge는 응답을
 보낸 뒤에만 남은 입력을 버려 drain하며 socket 소유권은 가져오지 않습니다.

@@ -279,6 +279,11 @@ Node.js `>=24.11.0 <27`의 Next.js 16.x App Router와 Pages Router에서 Fluo를
 소켓은 계속 Next.js가 소유합니다. 실제 HTTP 검증은
 [`pages-bridge.test.ts`](../packages/platform-nextjs/src/pages-bridge.test.ts)를 참조하세요.
 
+본문이 있는 `text/event-stream` 응답에서 Pages Router는 초기 이벤트나
+heartbeat 없이 첫 SSE 프레임 전에 확정된 응답 헤더를 전송합니다.
+[Pages Router 계약](../packages/platform-nextjs/README.ko.md#pages-router)과
+[네이티브 transport 회귀 테스트](../packages/platform-nextjs/src/pages-bridge.test.ts)를 참조하세요.
+
 Opt-in `defineNextApplication({ key, load })`는 같은 JS global에서 key별
 application Promise와 실패를 보존하며 HMR 교체나 자동 재시도를 하지 않습니다.
 Process/worker/serverless 사이의 공유가 아니며 request/actor/session은 전역

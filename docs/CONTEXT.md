@@ -281,6 +281,11 @@ remaining upload only after the response completes. Next.js retains socket
 ownership. See [`pages-bridge.test.ts`](../packages/platform-nextjs/src/pages-bridge.test.ts)
 for real HTTP coverage.
 
+For `text/event-stream` responses with a body, Pages Router sends the committed
+response headers before the first SSE frame, without an initial event or
+heartbeat. See the [Pages Router contract](../packages/platform-nextjs/README.md#pages-router)
+and its [native transport regression](../packages/platform-nextjs/src/pages-bridge.test.ts).
+
 Opt-in `defineNextApplication({ key, load })` retains one application Promise,
 including failure, per key in the same JS global without HMR replacement or
 automatic retry. It does not share across processes/workers/serverless instances
