@@ -59,6 +59,56 @@ describe('canonical Next adapter creation', () => {
     },
   );
 
+  describe.each([
+    {
+      entry: 'constructor',
+      create: (options: unknown) => Reflect.construct(NextHttpApplicationAdapter, [options]),
+    },
+    {
+      entry: 'static create',
+      create: (options: unknown) => Reflect.apply(
+        NextHttpApplicationAdapter.create, NextHttpApplicationAdapter, [options],
+      ),
+    },
+  ])('$entry runtime option validation', ({ create }) => {
+    it.each([
+      { option: 'headRouting', label: 'null', value: null, allowed: "undefined or 'explicit-or-get'" },
+      { option: 'headRouting', label: 'string', value: 'get', allowed: "undefined or 'explicit-or-get'" },
+      { option: 'headRouting', label: 'number', value: 1, allowed: "undefined or 'explicit-or-get'" },
+      { option: 'headRouting', label: 'object', value: {}, allowed: "undefined or 'explicit-or-get'" },
+      { option: 'rawBody', label: 'null', value: null, allowed: 'undefined or a boolean' },
+      { option: 'rawBody', label: 'string', value: 'true', allowed: 'undefined or a boolean' },
+      { option: 'rawBody', label: 'number', value: 0, allowed: 'undefined or a boolean' },
+      { option: 'rawBody', label: 'boxed boolean', value: Object(false), allowed: 'undefined or a boolean' },
+    ])('synchronously rejects $option receiving a $label with the public option error', ({ option, value, allowed }) => {
+      // Reflect passes unsupported JavaScript inputs without relaxing the public types.
+      const invoke = () => create({ [option]: value });
+
+      expect(invoke).toThrow(InvalidNextAdapterOptionError);
+      expect(invoke).toThrow(
+        new InvalidNextAdapterOptionError(`Next backend adapter ${option} must be ${allowed}.`),
+      );
+    });
+  });
+
+  it.each([
+    {},
+    { headRouting: undefined, rawBody: undefined },
+    { headRouting: 'explicit-or-get', rawBody: true },
+    { headRouting: 'explicit-or-get', rawBody: false },
+  ] as const)('accepts supported options %j through both creation paths', async (options) => {
+    const constructed = new NextHttpApplicationAdapter(options);
+    const created = NextHttpApplicationAdapter.create(options);
+
+    try {
+      expect(constructed).toBeInstanceOf(NextHttpApplicationAdapter);
+      expect(created).toBeInstanceOf(NextHttpApplicationAdapter);
+    } finally {
+      await constructed.close();
+      await created.close();
+    }
+  });
+
   it('retains constructor inheritance without adapter method aliases', async () => {
     // Given a consumer subclass using the existing public constructor.
     class CustomAdapter extends NextHttpApplicationAdapter {}

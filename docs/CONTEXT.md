@@ -273,6 +273,13 @@ The [package surface](./reference/package-surface.md) and
 [release publish list](./contracts/release-governance.md#intended-publish-surface)
 include this adapter.
 
+The [Next README Options section](../packages/platform-nextjs/README.md#options)
+owns the public adapter option contract. The constructor and
+`NextHttpApplicationAdapter.create()` accept only `undefined` or
+`'explicit-or-get'` for `headRouting` and only `undefined` or a primitive boolean
+for `rawBody`. Invalid values synchronously throw the root-exported
+`InvalidNextAdapterOptionError`.
+
 For methods that allow a body, the [Pages Router body rules](../packages/platform-nextjs/README.md#pages-router)
 distinguish an absent body (neither `Content-Length` nor `Transfer-Encoding`)
 from an explicit zero-byte stream (`Content-Length: 0` or chunked framing with

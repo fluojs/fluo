@@ -91,4 +91,55 @@ describe('Next bounded body parser conformance', () => {
       expect(bodyParser).toHaveBeenCalledTimes(2);
     } finally { await app.close(); }
   });
+
+  const boundary = 'fluo-next-multipart-limit';
+  const multipart = new TextEncoder().encode([
+    `--${boundary}`,
+    'Content-Disposition: form-data; name="title"',
+    '',
+    '한글',
+    `--${boundary}--`,
+    '',
+  ].join('\r\n'));
+
+  it.each([
+    { limit: 'equal to', maxBodySize: multipart.byteLength, status: 201 },
+    { limit: 'one byte below', maxBodySize: multipart.byteLength - 1, status: 413 },
+  ])('enforces the multipart limit $limit the actual body byte length', async ({ maxBodySize, status }) => {
+    const receivedBody = vi.fn((body: unknown) => body);
+    @Controller('/upload')
+    class UploadController {
+      @Post()
+      upload(_input: undefined, { request }: RequestContext) {
+        return { fields: receivedBody(request.body) };
+      }
+    }
+    @Module({ controllers: [UploadController] })
+    class UploadModule {}
+    const adapter = NextHttpApplicationAdapter.create({ maxBodySize });
+    const app = await FluoFactory.create(UploadModule, { adapter });
+
+    try {
+      await app.listen();
+      const request = new Request('https://next.test/upload', {
+        method: 'POST',
+        body: multipart,
+        headers: { 'content-type': `multipart/form-data; boundary=${boundary}` },
+      });
+      expect(request.headers.get('content-length')).toBeNull();
+
+      const response = await adapter.fetch(request);
+
+      expect(response.status).toBe(status);
+      if (status === 201) {
+        await expect(response.json()).resolves.toEqual({ fields: { title: '한글' } });
+        expect(receivedBody).toHaveBeenCalledOnce();
+      } else {
+        await expect(response.json()).resolves.toMatchObject({ error: { status: 413 } });
+        expect(receivedBody).not.toHaveBeenCalled();
+      }
+    } finally {
+      await app.close();
+    }
+  });
 });
