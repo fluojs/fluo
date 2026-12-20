@@ -84,16 +84,29 @@ Cloudflare Workers는 exported `fetch` 핸들러에 host가 호출하는 shutdow
 성공한 `worker.close()`는 의도적으로 재시작 가능합니다. 현재 host generation을
 해제하며, 이후의 `worker.fetch(...)`는 isolate 안에서 새 generation을 생성하여
 bootstrap lifecycle hook을 다시 실행하고 application singleton provider를 다시
-생성합니다. Env-aware host에서도 이 generation은 factory를 다시 호출하지 않고 첫
-environment에서 cache한 configuration을 사용합니다. `close()`를 terminal Worker
+생성합니다. Env-aware host에서도 이 generation은 factory를 다시 호출하지 않고
+cache한 configuration을 사용합니다. `close()`를 terminal Worker
 shutdown signal로 취급하지 마세요. Application에 terminal behavior가 필요하면 해당
 상태를 명시적으로 소유하고 강제해야 합니다.
+
+Host가 실행 중인 generation을 얻기 전에 bootstrap이 실패하면, 같은 시도를
+기다리던 `ready()`, `fetch(...)`, `close()` 호출은 원래 오류를 받습니다. 이후
+`ready()`나 `fetch(...)`는 bootstrap을 다시 시도할 수 있으며, 후속 `close()`가
+정리할 generation은 없습니다.
+
+위에서 설명한 timeout recovery 이외의 오류로 확보한 generation의 종료가 실패하면,
+host는 해당 generation을 보존합니다. 새 `fetch(...)`는 동일한 JSON `503` shutdown
+response를 반환하고 `ready()`는 종료 오류로 reject됩니다. 두 호출 모두 정리를
+재시도하지 않습니다. 다음 명시적 `worker.close(signal?)`가 같은 application의
+close를 다시 호출하며, 겹치는 close 호출은 해당 시도의 결과를 공유합니다.
+어떤 정리 작업이 남았는지는 runtime이 결정합니다. 종료가 성공한 뒤에만 다음
+`ready()`나 `fetch(...)`가 새 generation을 bootstrap할 수 있습니다.
 
 ### Env-aware lazy host
 첫 번째 Worker `env`로 root module 또는 bootstrap option을 선택해야 하면 같은
 `CloudflareWorkerApplicationHost.create` 메서드의 `{ fromEnv }` overload를
-사용하세요. 이 factory는 host instance마다 module registration 전에 한 번 실행되며
-configuration은 cache되고 실행 중인 각 application generation이 이를 재사용합니다.
+사용하세요. 이 factory는 configuration을 반환할 때까지 module registration 전에
+실행되며, 해당 host의 모든 generation이 반환된 configuration을 재사용합니다.
 
 ```typescript
 import { CloudflareWorkerApplicationHost } from '@fluojs/platform-cloudflare-workers';
@@ -118,12 +131,12 @@ export default {
 };
 ```
 
-같은 이유로 `worker.ready(env)`도 명시적 `env`를 요구합니다. 첫 번째로 제공한
-environment가 singleton bootstrap configuration을 결정하며, 이후 request
-environment는 `request.cloudflare.env`에 계속 연결되지만 이를 재구성하지는
+같은 이유로 `worker.ready(env)`도 명시적 `env`를 요구합니다. Factory가 처음으로
+configuration을 반환한 environment가 bootstrap configuration을 결정합니다. 이후
+request environment는 `request.cloudflare.env`에 계속 연결되지만 이를 재구성하지는
 않습니다. 성공한 `worker.close()`는 현재 application generation만 해제합니다. 이후
-`ready(env)` 또는 `fetch(...)`는 factory를 다시 호출하지 않고 보존된 첫
-environment의 module과 option에서 새 application을 생성합니다. Bootstrap
+`ready(env)` 또는 `fetch(...)`는 factory를 다시 호출하지 않고 보존된
+module과 option에서 새 application을 생성합니다. Bootstrap
 configuration을 첫 Worker request 전에 이미 사용할 수 있으면
 `CloudflareWorkerApplicationHost.create(AppModule, options)`를 사용하세요.
 
@@ -133,7 +146,10 @@ Request별 binding을 읽고 검증한 뒤 좁혀서 application-shaped 값으�
 method에 전달하세요. 첫 environment가 module registration 전에 application을
 구성해야 할 때만 `{ fromEnv }` overload를 선택하세요.
 
-Factory가 configuration을 반환하면 해당 host instance에 cache합니다. Factory 자체가 throw하면 cache하지 않으므로 다음 호출에서 다시 시도할 수 있습니다. 서로 다른 host instance는 configuration과 generation을 공유하지 않습니다.
+Factory 자체가 throw하면 configuration을 cache하지 않으므로 이후 호출에서 다른
+environment로 다시 시도할 수 있습니다. Factory가 반환한 configuration은
+application 생성이나 `app.listen()`이 실패해도 host에 유지됩니다. 서로 다른 host
+instance는 configuration과 generation을 공유하지 않습니다.
 
 ## 주요 패턴
 
