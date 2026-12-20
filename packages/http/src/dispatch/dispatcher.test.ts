@@ -1558,6 +1558,85 @@ describe('dispatcher runtime', () => {
     expect(response.simpleJsonBody).toEqual({ requestId: 'req-snapshot-1' });
   });
 
+  it('keeps adapter extensions on isolated dispatch requests without replacing HTTP fields or the prototype', async () => {
+    const extension = { tag: 'adapter-owned' };
+    const observed: FrameworkRequest[] = [];
+    const initialParams: FrameworkRequest['params'][] = [];
+    const readsBeforePipeline: string[][] = [];
+    const reads: string[] = [];
+    const adapterPrototype = { inheritedExtension: extension };
+
+    @Controller('/extensions')
+    class ExtensionsController {
+      @Get('/:id')
+      getExtension(_input: undefined, { request }: RequestContext) {
+        observed.push(request);
+        return { id: request.params.id };
+      }
+    }
+
+    const dispatcher = createDispatcher({
+      handlerMapping: createHandlerMapping([{ controllerToken: ExtensionsController }]),
+      rootContainer: new Container().register(ExtensionsController),
+      observers: [{
+        onRequestStart() {
+          readsBeforePipeline.push([...reads]);
+        },
+      }],
+      appMiddleware: [{
+        async handle({ request }, next) {
+          initialParams.push(request.params);
+          request.params = { stage: 'middleware' };
+          await next();
+        },
+      }],
+    });
+    const withExtension = Object.assign(createRequest('/extensions/first'), {
+      adapterContext: extension,
+      requestId: 'adapter-id',
+    });
+    Object.setPrototypeOf(withExtension, adapterPrototype);
+    Object.defineProperties(withExtension, {
+      ['__proto__']: { enumerable: true, value: adapterPrototype },
+      constructor: { enumerable: true, value: extension },
+      params: { value: Object.freeze({ seed: 'original' }), writable: false },
+      headers: { get() { reads.push('headers'); return {}; } },
+      query: { get() { reads.push('query'); return {}; } },
+      cookies: { get() { reads.push('cookies'); return {}; } },
+      signal: { enumerable: true, get() { reads.push('signal'); return undefined; } },
+    });
+    const withoutExtension = createRequest('/extensions/second');
+    const firstResponse = createResponse();
+    const secondResponse = createResponse();
+
+    await dispatcher.dispatch(withExtension, firstResponse);
+    await dispatcher.dispatch(withoutExtension, secondResponse);
+
+    expect(readsBeforePipeline[0]).toEqual([]);
+    expect(firstResponse.body).toEqual({ id: 'first' });
+    expect(secondResponse.body).toEqual({ id: 'second' });
+    const [first, second] = observed;
+    if (!first || !second) {
+      throw new Error('Expected both requests to reach the controller.');
+    }
+    expect(first).not.toBe(withExtension);
+    expect(second).not.toBe(withoutExtension);
+    expect(first).not.toBe(second);
+    expect(initialParams[0]).not.toBe(withExtension.params);
+    expect(initialParams[1]).not.toBe(withoutExtension.params);
+    expect(first.params).toEqual({ id: 'first' });
+    expect(second.params).toEqual({ id: 'second' });
+    expect(first.params).not.toBe(second.params);
+    expect(withExtension.params).toEqual({ seed: 'original' });
+    expect(withoutExtension.params).toEqual({});
+    expect(Reflect.get(first, 'adapterContext')).toBe(extension);
+    expect('adapterContext' in second).toBe(false);
+    expect(Object.getPrototypeOf(first)).toBe(Object.prototype);
+    expect(Object.hasOwn(first, '__proto__')).toBe(false);
+    expect(Object.hasOwn(first, 'constructor')).toBe(false);
+    expect('inheritedExtension' in first).toBe(false);
+  });
+
   it('does not commit a fast-path success response after request aborts during handler execution', async () => {
     const controller = new AbortController();
 
