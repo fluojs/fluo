@@ -96,6 +96,55 @@ permissions. Historical complete MCP transcripts remain verifiable per axis;
 never mix readers or retry a partial delivery inside one reviewer session.
 Small inline inputs need no grant or files.
 
+### New process reviewers: issue a challenge before dispatch
+
+For a new transfer assignment run from the trusted lead repository after
+the current review plan, preparation, grant and native display files above.
+Use only the actual parent runtime with its standard project store. Run
+`issue` once per fresh axis before dispatching the parallel background wave:
+
+```sh
+binding=.agents/skills/execute-lane/scripts/review-binding-cli.mjs
+node "$binding" issue "$grant" code
+# Immediately on receiving the actual task ID, even if queued:
+node "$binding" bind "$token" "$task_id"
+```
+
+`issue` checks process registration, grant, retained preparation and transfer
+bytes. It creates an owner-only read-only `challenge` file bound to this
+parent, token, reviewer and grant. Include its absolute path and the returned
+`marker` verbatim, each on its own line in the original prompt. Tell the
+reviewer to read its role, then immediately native `read` the challenge once
+(`offset:1, limit:2000`). Match token, parent, reviewer and grant against
+dispatch before the first page. Stop without a verdict on any mismatch.
+No reviewer wait, follow-up message, shell, polling or other tool is needed.
+
+The challenge cannot preverify the future child or its delivery. The lead
+binds each actual ID in parallel. `bind` associates the token with exactly
+one task before waiting for its explicit process `host_session.session_path`
+(10 seconds by default, optional final argument `0`–`30000` milliseconds).
+After an interruption or delayed export repeat `bind` with **the same
+token and task ID only**, never resume or redispatch the reviewer. A new
+assignment needs a new challenge. If already completed, require initial
+epoch zero, the original prompt, matching header and an authenticated
+challenge response preceding page reads. Never enroll an earlier review.
+After waiting, `bind` rechecks the grant and retained bytes before publishing.
+Process filenames need not contain the child UUID: the canonical regular
+JSONL file, exact header ID and native parent/root/task lineage must match;
+no directory search, inferred session path, in-process fallback or retroactive
+binding is allowed. Unsupported or unavailable delivery is non-fixable
+`input-preparation`, not authorization to proceed.
+
+Use the returned `native_root` and unchanged `assignment` in the existing
+authority below, one assignment per axis. Keep the protected binding files
+until `review-pending` and both writers finish. A binding is not delivery
+or a verdict: these consumers recheck challenge order, original native
+transcript, complete page bytes, assignment and verdict.
+Registered process reviewers cannot use the legacy path by omitting a marker.
+Historical non-process records retain the original filename and lineage checks.
+
+### Native authority
+
 For a transfer, the lead supplies `--review-delivery-authority <absolute-path>`
 to **both** `record --phase review` and `set-fact --kind review`. Keep the file
 owner-controlled under the trusted root's `.omo/`, separate from the candidate,
@@ -114,7 +163,7 @@ reviewer output and aggregate. It contains:
 
 Include exactly one record per **fresh** axis from the actual parallel
 dispatch. Select task and child session paths independently of reviewer
-claims; `host_session` is not required. The writers authenticate the native
+claims; only legacy records may omit `host_session`. The writers authenticate the native
 task, its parent/child lineage, ordered responses, and matching final verdict.
 Keep completed native records when one sibling has an input gap. Reassign
 only that axis with the same prepared bytes and replace only its record; its

@@ -101,6 +101,10 @@ For corrections preserve original RED before dispatch and follow
 [fix-back evidence](references/operations-fix-back-evidence.md).
 Reviewers receive the exact checkout, identical prepared bytes and full
 required evidence. Reassign only incomplete transfers; never admit partial waves.
+For new large transfers, [issue a challenge for each process reviewer](../review-head/references/review-transfer.md#new-process-reviewers-issue-a-challenge-before-dispatch)
+before dispatch and bind the actual task ID. Missing runtime metadata is a preparation
+failure: stop the affected dispatch, not a reason to search for session files
+or rerun successful axes.
 
 ## Decision loop and recovery
 
@@ -114,7 +118,12 @@ required evidence. Reassign only incomplete transfers; never admit partial waves
 Before retries or releases read [decision recovery](references/operations-decision-recovery.md).
 Reserve due retries under [retry budget](references/retry-budget.md).
 Use [implementation recovery](references/operations-implementation-recovery.md)
-for native return capture and verified handoffs. [Independent attempts](references/independent-attempt.md)
+for native return capture and verified handoffs. If a settled worker lost its
+Result after committing an in-scope candidate, check eligibility for
+`recovery --action adopt --verification-only` before assigning more implementation.
+Keep [independent verification](references/verification-concurrency.md) on the
+original issue; a busy verifier does not block unrelated issue writes.
+[Independent attempts](references/independent-attempt.md)
 and previous-boot isolated restarts require separate explicit approval.
 
 ## Integration coordination

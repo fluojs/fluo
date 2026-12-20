@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, isAbsolute, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
+import { terminalAnswer } from './managed-execution.mjs';
+import { reviewChallenge, verifyReviewChallenge } from './review-binding.mjs';
 
 const requireEvidence = (condition, reason) => {
   if (!condition) throw new TypeError(`migration receipt: ${reason}`);
@@ -14,10 +16,13 @@ export const native = (record, agent, parent, root, parseReturn = parseMigration
     'missing canonical lead record');
   const task = JSON.parse(readFileSync(record.task));
   requireEvidence(/^st_[a-f0-9]+$/u.test(task.task_id) &&
-    record.task === resolve(root, 'tasks', `${task.task_id}.json`) &&
-    typeof record.session === 'string' && realpathSync(record.session) === record.session &&
-    record.session === resolve(root, 'children', task.task_id, 'sessions', task.task_id, basename(record.session)) &&
-    basename(record.session).endsWith(`_${task.child_session_id}.jsonl`), 'native record location mismatch');
+    record.task === resolve(root, 'tasks', `${task.task_id}.json`), 'native record location mismatch');
+  const challenge = reviewChallenge(record, task, root);
+  if (!challenge) {
+    requireEvidence(typeof record.session === 'string' && realpathSync(record.session) === record.session &&
+      record.session === resolve(root, 'children', task.task_id, 'sessions', task.task_id, basename(record.session)) &&
+      basename(record.session).endsWith(`_${task.child_session_id}.jsonl`), 'native record location mismatch');
+  }
   const events = readFileSync(record.session, 'utf8').trimEnd().split('\n').map(JSON.parse);
   const header = events[0];
   requireEvidence(task.status === 'completed' && task.agent_type === agent &&
@@ -25,8 +30,14 @@ export const native = (record, agent, parent, root, parseReturn = parseMigration
     header.id === task.child_session_id && header.spawnedBy?.taskId === task.task_id &&
     header.spawnedBy?.parentSessionId === parent && typeof task.root_session_id === 'string' &&
     header.spawnedBy?.rootSessionId === task.root_session_id, 'native task/session identity mismatch');
+  if (challenge) verifyReviewChallenge(challenge, events);
   const response = task.final_response;
   requireEvidence(typeof response === 'string', 'missing native return');
+  if (challenge) {
+    const answer = terminalAnswer(events, task);
+    requireEvidence(answer !== null, 'missing final reviewer answer');
+    return { task, events, result: parseReturn(answer === undefined ? response : answer.text) };
+  }
   const finalText = events.flatMap(({ message }) => message?.role === 'assistant'
     ? message.content.filter(({ type }) => type === 'text').map(({ text }) => text) : []).at(-1);
   requireEvidence(finalText === response, 'native return unavailable');

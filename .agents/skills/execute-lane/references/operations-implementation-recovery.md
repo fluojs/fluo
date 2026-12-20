@@ -113,7 +113,25 @@ external service, Git mutation or direct ledger edit is needed.
 2. After the child settles, call `recovery --action return`. It reads the
    actual terminal native return, parses at most one completed Result (raw JSON
    or a JSON fence), and runs ordinary `implement-result` admission. An
-   incomplete admission exits 2 and retains the original native return and
+   authenticated terminal assistant message with runtime phase metadata
+   takes precedence on new bindings. The lead retains its single
+   `final_answer` text block in `final-answer.json` (or
+   `followup-final-answer.json`), referenced by digest from the raw return
+   with the task, session, prompt and epoch identity. Never extract a Result
+   from commentary, another turn or a copied transcript. A phase-bearing
+   return without a final block cannot use `recover-format`; ambiguous
+   phases, changed bytes or a different native task block admission. Unphased
+   returns keep the existing parser but new bindings also reauthenticate
+   the current terminal task and epoch before reusing a return. Only dispatches
+   captured by the new `bind` carry `artifactVersion: 1`. Pre-upgrade
+   dispatches retain their historical behavior and **never** retroactively
+   qualify for verification-only adoption. Do not add markers to old records.
+   After an interrupted verification-only bind or new return capture, retry
+   only with the same live binding or terminal observation respectively.
+   An existing artifact must match freshly authenticated bytes exactly.
+   A missing Result on a clean commit
+   may qualify for [verification only](#verification-only-after-result-loss).
+   An incomplete admission exits 2 and retains the original native return and
    wrapper. If ordinary admission succeeds, record the unchanged Result using
    the success wrapper described below; no correction is necessary.
    If a valid Result is incomplete solely because commands remain running,
@@ -133,7 +151,9 @@ external service, Git mutation or direct ledger edit is needed.
    For a lead-authorized format-only recovery from an original completed
    native task, `recovery --action recover-format` may admit a single raw
    JSON object on its own trailing line after a short, unambiguous prose
-   preface. The original admission must report only `missing-result`
+   preface. When phases are present, parse only the authenticated
+   `final_answer` text, never commentary or the concatenation.
+   The original admission must report only `missing-result`
    (optionally with `running-processes`), a changed committed HEAD and no
    dirty checkout. The lead reobserves exactly the same terminal task and
    raw return, and runs fresh ordinary Result admission at the previously
@@ -281,6 +301,43 @@ This independent focused execution does not grant implementation edits to
 the lead or replace post-review canonical local CI, required reviews, remote
 CI, mergeability or merge authority. Historical runs with no original
 prospective binding are not enrolled retroactively and remain incomplete.
+
+## Verification only after Result loss
+
+For a first prospectively bound `implement` with no PR, a terminal
+`completed`, `error` or `interrupted` task, and **only** `missing-result`
+on a clean, nonempty in-scope commit: confirm there is no product defect,
+unsettled command, delegated work or other writer. Check the current
+checkpoint, ownership and original local requirements. Do not change the
+contract, manufacture a command failure or reconstruct the missing Result.
+An absent answer or plain prose in the final block is loss evidence only,
+never PASS. A malformed or ambiguous structured payload, a JSON value or
+a fenced block is not prose. Commentary is never a source of a Result,
+including during subsequent `prepare` and `failure` actions.
+Use the trusted state root, not a candidate checkout:
+
+```sh
+node "$cli" recovery --root "$PWD" --lane "$lane" --issue "$issue" \
+  --action adopt --verification-only --assignment-file "$original_wrapper" \
+  --checkpoint "$checkpoint_id" --settlement-evidence "$settlement_and_loss_evidence" --dev-env
+```
+
+Keep the original run and its terminal records intact. On Linux the
+original detached producer, stopped receiver, seal and complete command
+receipts must still authenticate. Never use `--historical-producer` or
+`--upstream-repair` here. Missing evidence, an unavailable process
+observation, a different head or a new PR is a block.
+
+Give one **new** registered implementer the unchanged assignment, returned
+`verificationOnly` candidate and exact new marker. Follow the
+[worker handoff](../../issue-implement/references/worker-recovery.md#verification-only-after-result-loss).
+Bind recovery live before release. On Linux include both markers, use a
+fresh managed binding and receiver, wait for matching `ready` and seal as
+usual. Require a fresh `return` and `verify --dev-env` on the exact same
+HEAD/tree, with every original local check in order. Only then `record`
+the fresh Result as `fluo-issue-implementer`. No old PASS, second handoff,
+extra commit or separate `admit`. Preserve any failures and stop for
+diagnosis. Review, CI and all authority gates remain unchanged.
 
 ## Upstream test repair
 

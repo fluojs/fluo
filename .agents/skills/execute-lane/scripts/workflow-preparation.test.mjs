@@ -2097,6 +2097,28 @@ test('#4502: partial reviewer delivery cannot stand in for a complete sibling; o
   assertPreparationBlock(check, /review delivery/);
 });
 
+test('review resume: stale or malformed native verdict -> only that axis is pending', t => {
+  const { records, fact, root, observation, path } = deliveryBoundaryFixture(t);
+  const selected = records[1];
+  const task = JSON.parse(readFileSync(selected.task, 'utf8'));
+  const events = readFileSync(selected.session, 'utf8').split('\n').map(line => JSON.parse(line));
+  const inspect = () => preparation.pendingReviewAxes(root, 42, observation, path);
+  assert.deepEqual(inspect().pending, []);
+  for (const change of [
+    { reviewed_head_sha: '0'.repeat(40) },
+    { preflight_sha256: '0'.repeat(64) },
+    { verdict_signal: 'BLOCK', blockers: [] },
+  ]) {
+    const response = JSON.stringify({ ...fact.reviews[1], ...change });
+    writeFileSync(selected.task, JSON.stringify({ ...task, final_response: response }));
+    events.at(-1).message.content[0].text = response;
+    writeFileSync(selected.session, events.map(event => JSON.stringify(event)).join('\n'));
+    const result = inspect();
+    assert.deepEqual(result.pending.map(axis => axis.reviewer), [selected.reviewer]);
+    assert.deepEqual(result.retained, records.filter(record => record !== selected).map(record => record.reviewer));
+  }
+});
+
 test('4502 native verdict parsing preserves complete responses', t => {
   const { records, fact, check } = deliveryBoundaryFixture(t);
   assert.doesNotThrow(check);
