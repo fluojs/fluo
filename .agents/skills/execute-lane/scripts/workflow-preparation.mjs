@@ -1913,7 +1913,7 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
       // append-only capture behind. Reauthenticate the same live identity
       // before persisting it; never replace it or release a different child.
       let ref;
-      if ((resumed || scopeProof || state.unstartedRestart) && existsSync(store.path(name))) {
+      if ((resumed || scopeProof || state.unstartedRestart || baseline) && existsSync(store.path(name))) {
         ref = store.reference(name);
         requireInput(isDeepStrictEqual(store.json(ref).identity, observed.identity),
           'recovery: interrupted binding belongs to a different worker');

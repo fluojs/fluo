@@ -3373,7 +3373,19 @@ exit 1
     assert.equal(fresh.upstreamRepair, repair);
     assert.notEqual(first.marker, fresh.marker);
     native('st_b', fresh.marker);
+    const beforeBind = state;
     step('bind', 'st_b');
+    if (!altered) {
+      const dispatch = state.dispatch;
+      const path = join(root, '.omo/implementation-recovery', state.id, 'dispatch.json');
+      const bytes = readFileSync(path);
+      state = beforeBind; // The capture survived, but the lane save did not.
+      native('st_c', fresh.marker);
+      assert.throws(() => step('bind', 'st_c'), /interrupted binding belongs to a different worker/);
+      assert.equal(step('bind', 'st_b').status, 'captured');
+      assert.deepEqual(state.dispatch, dispatch);
+      assert.deepEqual(readFileSync(path), bytes);
+    }
     assert.throws(() => adopt(repair), /already/);
     git(worktree, 'merge', '--no-ff', '--no-edit', '-q', ...(altered ? ['-s', 'ours'] : []), repair);
     const head = git(worktree, 'rev-parse', 'HEAD');
