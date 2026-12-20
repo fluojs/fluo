@@ -130,7 +130,101 @@ class ResponseTarget extends Writable {
   }
 }
 
+const sseContentType = 'Text/Event-Stream; charset=utf-8';
+const firstFrame = 'data: 첫 프레임\n\n';
+const sseCookies = ['first=1; Path=/', 'second=2; Path=/'];
+
+async function connectToGatedSse() {
+  const releaseFrame = deferred<boolean>();
+  const streamClosed = deferred<void>();
+  const producerFinished = deferred<boolean>();
+  const started = deferred<{ signal: AbortSignal; body: ReadableStream<Uint8Array> }>();
+  const adapter = NextHttpApplicationAdapter.create();
+  await adapter.listen({
+    async dispatch(request, response) {
+      const stream = response.stream;
+      if (!request.signal || !stream?.flush || !stream.onClose) {
+        throw new Error('Expected an abortable Web response stream');
+      }
+      stream.onClose(() => streamClosed.resolve());
+      response.setHeader('content-type', sseContentType);
+      response.setHeader('cache-control', 'no-cache, no-transform');
+      response.setHeader('set-cookie', sseCookies);
+      stream.flush();
+      if (!(response.raw instanceof Response) || !response.raw.body) {
+        throw new Error('Expected a committed Web response body');
+      }
+      started.resolve({ signal: request.signal, body: response.raw.body });
+      const produceFrame = await Promise.race([
+        releaseFrame.promise,
+        streamClosed.promise.then(() => false),
+      ]);
+      if (produceFrame) {
+        stream.write(firstFrame);
+        stream.close();
+      }
+      producerFinished.resolve(produceFrame);
+    },
+  });
+  cleanups.push(() => adapter.close());
+  const handler = createNextPagesRouterHandler(async () => adapter);
+  const server = await serve((request, response) => Reflect.apply(handler, undefined, [request, response]));
+  const { client, response } = connect(server.url);
+  cleanups.push(() => { releaseFrame.resolve(false); });
+  client.end();
+  return { client, response, releaseFrame, streamClosed, producerFinished, started, server };
+}
+
 describe('Pages transport cancellation and input ownership', () => {
+  it('sends committed SSE headers while the first frame is gated, then streams the exact frame to EOF', async () => {
+    const fixture = await connectToGatedSse();
+    const { signal } = await bounded(fixture.started.promise);
+
+    const headers = bounded(fixture.response);
+    await expect(headers, 'HTTP headers must arrive before releasing the first SSE frame')
+      .resolves.toMatchObject({
+        statusCode: 200,
+        headers: {
+          'content-type': sseContentType,
+          'cache-control': 'no-cache, no-transform',
+          'set-cookie': sseCookies,
+        },
+      });
+    const response = await headers;
+    const end = once(response, 'end');
+    const chunks: Buffer[] = [];
+    response.on('data', (chunk: Buffer) => chunks.push(chunk));
+    fixture.releaseFrame.resolve(true);
+
+    await bounded(end);
+    expect(Buffer.concat(chunks)).toEqual(Buffer.from(firstFrame));
+    expect(response.complete).toBe(true);
+    await bounded(fixture.server.completed);
+    expect(signal.aborted).toBe(false);
+  });
+
+  it('cancels the SSE reader and producer when the client disconnects before the first frame', async () => {
+    const fixture = await connectToGatedSse();
+    const { signal, body } = await bounded(fixture.started.promise);
+    const headers = bounded(fixture.response);
+    await expect(headers, 'HTTP headers must arrive while the SSE producer is still gated')
+      .resolves.toMatchObject({ statusCode: 200, headers: { 'content-type': sseContentType } });
+    const native = await bounded(fixture.server.received);
+    expect(body.locked).toBe(true);
+
+    fixture.client.destroy();
+
+    await bounded(fixture.streamClosed.promise);
+    expect(await bounded(fixture.producerFinished.promise)).toBe(false);
+    await bounded(fixture.server.completed);
+    expect(signal.aborted).toBe(true);
+    expect(body.locked).toBe(false);
+    expect(native.request.listenerCount('aborted')).toBe(0);
+    expect(native.request.listenerCount('error')).toBe(0);
+    expect(native.response.listenerCount('close')).toBe(0);
+    expect(native.response.listenerCount('error')).toBe(0);
+  });
+
   it('shares pending bootstrap after two real HTTP requests enter the same facade', async () => {
     const bootstrap = deferred<NextHttpApplicationAdapter>();
     const loaded = deferred<void>();

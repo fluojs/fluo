@@ -640,6 +640,36 @@ function enforceContractCompanionUpdates(
   );
 }
 
+describe('Next Pages Router SSE header flush contract companions (#4421)', () => {
+  const candidate = [
+    '.changeset/nextjs-pages-sse-flush.md',
+    'packages/platform-nextjs/README.md',
+    'packages/platform-nextjs/README.ko.md',
+    'packages/platform-nextjs/src/pages-bridge.test.ts',
+    'packages/platform-nextjs/src/pages-bridge.ts',
+  ];
+  const discoverability = ['docs/CONTEXT.md', 'docs/CONTEXT.ko.md'];
+  const enforcement = 'tooling/governance/verify-platform-consistency-governance.test.ts';
+  const complete = [...candidate, ...discoverability, enforcement];
+
+  it.each([
+    ['both CONTEXT files and the tooling companion', candidate],
+    ...discoverability.map((missing) => [missing, complete.filter((path) => path !== missing)] as const),
+  ] as const)('rejects missing %s for discoverability', (_missing, changedFiles) => {
+    expect(() => enforceContractCompanionUpdates(changedFiles)).toThrow(/discoverability updates/u);
+  });
+
+  it('rejects missing tooling enforcement even with bilingual discoverability and the transport regression', () => {
+    const changedFiles = [...candidate, ...discoverability];
+
+    expect(() => enforceContractCompanionUpdates(changedFiles)).toThrow(/CI\/tooling enforcement updates/u);
+  });
+
+  it('accepts the Pages SSE change with all three contract companions', () => {
+    expect(() => enforceContractCompanionUpdates(complete)).not.toThrow();
+  });
+});
+
 describe('Next HEAD routing contract companions', () => {
   const companions = [
     'docs/architecture/http-runtime.md',
