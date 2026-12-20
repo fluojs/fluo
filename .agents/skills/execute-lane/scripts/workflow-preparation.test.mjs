@@ -3267,6 +3267,39 @@ for (const committed of [false, true]) test(`checkpoint adoption: ${committed ? 
   }
 });
 
+// The worker CLI runs in a separate Node process. Give it the same synthetic
+// host observations as the lead without changing file times or the host clock.
+function installBootFixture(mock, tasks) {
+  const seconds = Date.UTC(2024, 0, 2, 10) / 1000;
+  const fixture = {
+    seconds, uuid: '12345678-abcd-4321-8123-123456789abc',
+    clock: `{ sec = ${seconds + 46}, usec = 123 } Tue Jan  2 10:00:46 2024\n`,
+    history: 'reboot time                                Tue Jan  2 2024 10:00\n' +
+      'reboot time                                Mon Jan  1 2024 09:00\n\n' +
+      'wtmp begins Sun Dec 31 00:00:00 UTC 2023\n',
+    birthtimeMs: (seconds - 86400) * 1000, mtimeMs: (seconds - 86400) * 1000 + 4000,
+  };
+  const spawn = childProcess.spawnSync;
+  const stat = fs.lstatSync;
+  mock.method(childProcess, 'spawnSync', (command, args, options) => {
+    if (!['/usr/sbin/sysctl', '/usr/bin/last'].includes(command)) return spawn(command, args, options);
+    const stdout = command === '/usr/bin/last' ? fixture.history
+      : args[1] === 'kern.bootsessionuuid'
+        ? `${Array.isArray(fixture.uuid) ? fixture.uuid.shift() : fixture.uuid}\n` : fixture.clock;
+    return { status: 0, signal: null, stdout, stderr: '' };
+  });
+  mock.method(fs, 'lstatSync', (path, ...args) => {
+    const info = stat(path, ...args);
+    if (typeof path === 'string' && path.startsWith(`${tasks}/st_a`) && info) {
+      info.birthtimeMs = fixture.birthtimeMs;
+      info.mtimeMs = fixture.mtimeMs;
+    }
+    return info;
+  });
+  syncBuiltinESMExports();
+  return fixture;
+}
+
 for (const scenario of ['one exact upstream integration and full revalidation', 'reject altered upstream merge',
   'one validation-only continuation after a null error and later terminal epoch',
   'validation-only after epoch 4 output then epoch 5 error without response',
@@ -3455,9 +3488,16 @@ exit 1
         assert.throws(() => prepare(), /pending task/);
       }
       writeFileSync(historical, JSON.stringify({ ...unrelated, status: 'completed' }));
+      const workerEnv = {};
       if (laterError) {
-        const boot = execFileSync('/usr/sbin/sysctl', ['-n', 'kern.boottime'], { encoding: 'utf8' });
-        const seconds = Number(/sec = (\d+)/u.exec(boot)[1]);
+        const tasks = join(store, 'tasks');
+        const fixture = installBootFixture(t.mock, tasks);
+        t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports(); });
+        const preload = `import childProcess from 'node:child_process'; import fs from 'node:fs';
+          import { mock } from 'node:test'; import { syncBuiltinESMExports } from 'node:module';
+          (${installBootFixture.toString()})(mock, ${JSON.stringify(tasks)});`;
+        workerEnv.NODE_OPTIONS = `--import=data:text/javascript;base64,${Buffer.from(preload).toString('base64')}`;
+        const { seconds } = fixture;
         const before = new Date((seconds - 86400) * 1000).toISOString();
         const lost = { ...unrelated, child_session_id: 'retired', status: 'lost', execution_mode: 'in-process',
           residency_state: 'disposed', run_start_epoch: 0, notification: { run_epoch: 0 },
@@ -3473,21 +3513,36 @@ exit 1
           { host_session: {} }, { final_response: '{}' }, { spawn_spec: false },
           { parent_session_id: undefined }, { spawn_spec: { prompt: fresh.marker } },
           { created_at: undefined }, { terminal_at: 'invalid' }, { started_at: new Date(Date.parse(before) + 1).toISOString() },
-          { updated_at: new Date(seconds * 1000).toISOString() }, { updated_at: new Date().toISOString() }]) {
+          { updated_at: new Date((seconds + 46) * 1000).toISOString() }, { updated_at: new Date().toISOString() }]) {
           saveLost(patch);
           assert.throws(() => prepare(), /pending task/);
         }
         saveLost({});
-        const spawnCommand = childProcess.spawnSync;
-        try {
-          t.mock.method(childProcess, 'spawnSync', (command, ...args) => command === '/usr/sbin/sysctl'
-            ? { status: 0, signal: null, stdout: 'unknown boot', stderr: '' } : spawnCommand(command, ...args));
-          syncBuiltinESMExports();
-          assert.throws(() => prepare(), /boot/);
-        } finally {
-          t.mock.restoreAll();
-          syncBuiltinESMExports();
+        const originalBoot = { ...fixture };
+        const stamp = offset => new Date((seconds + offset) * 1000).toISOString();
+        // A wall-clock correction advances kern.boottime from 10:00 to 11:00.
+        fixture.clock = `{ sec = ${seconds + 3600}, usec = 0 } Tue Jan  2 11:00:00 2024\n`;
+        saveLost({ created_at: stamp(60), started_at: stamp(120), terminal_at: stamp(180), updated_at: stamp(240) });
+        assert.throws(() => prepare({ approved: false }), /boot/);
+        Object.assign(fixture, originalBoot);
+        saveLost({ updated_at: stamp(0) });
+        assert.throws(() => prepare({ approved: false }), /pending task/);
+        saveLost({});
+        for (const patch of [{ clock: 'unknown boot' }, { history: '' }, { history: 'garbage\n' },
+          { history: fixture.history.replace('10:00', '10:01') },
+          { history: fixture.history.replace('Tue Jan  2', 'Mon Jan  2') },
+          { history: fixture.history.replace('Mon Jan  1 2024 09:00', 'Tue Jan  2 2024 10:00') },
+          { history: fixture.history.split('\n')[0] + '\n' }, { uuid: '' },
+          { uuid: [fixture.uuid, '87654321-abcd-4321-8123-123456789abc'] }]) {
+          Object.assign(fixture, originalBoot, patch);
+          assert.throws(() => prepare({ approved: false }), /boot/);
         }
+        for (const patch of [{ birthtimeMs: 0 }, { mtimeMs: NaN }, { birthtimeMs: seconds * 1000 },
+          { mtimeMs: seconds * 1000 + 1 }, { mtimeMs: originalBoot.birthtimeMs - 1 }]) {
+          Object.assign(fixture, originalBoot, patch);
+          assert.throws(() => prepare({ approved: false }), /pending task/);
+        }
+        Object.assign(fixture, originalBoot);
         const started = Date.parse(before) / 1000;
         const claim = { pid: 123, start: `proc-start-epoch:${started}`,
           at: new Date(Date.parse(before) + 3220).toISOString() };
@@ -3568,7 +3623,7 @@ exit 1
         const before = JSON.stringify(lane);
         writeFileSync(lanePath, before);
         const response = spawnSync('/bin/sh', ['-c', prepared.wait_command], {
-          cwd: root, encoding: 'utf8', timeout: 10000, env: { ...process.env, PI_SESSION_ID: 'st_e',
+          cwd: root, encoding: 'utf8', timeout: 10000, env: { ...process.env, ...workerEnv, PI_SESSION_ID: 'st_e',
             PI_SESSION_FILE: join(store, 'children/st_e/sessions/st_e/session.jsonl') },
         });
         assert.equal(readFileSync(lanePath, 'utf8'), before);

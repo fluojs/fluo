@@ -380,16 +380,27 @@ bound source still requires its authenticated timestamp.
 
 For liveness only, Darwin inventory may exclude an unrelated `lost` task
 disposed in-process at epoch zero with the exact previous-process
-reattachment error. Its creation, start, terminal and update timestamps
-must be ordered canonical UTC instants strictly before the boot second
-reported by `/usr/sbin/sysctl -n kern.boottime`. No host session may remain.
+reattachment error. A clock correction can move `kern.boottime`, so the
+trusted `/usr/bin/last -y reboot` history (`LC_ALL=C`, `TZ=UTC`) must show
+the latest reboot in the same UTC minute as `/usr/sbin/sysctl -n kern.boottime`,
+with strictly descending reboot rows, a valid `wtmp begins` footer and
+unchanged `kern.bootsessionuuid` across observation. Missing, ambiguous or
+conflicting evidence blocks the exception. Never fall back to uptime.
+
+Use the **start** of that minute, not the kernel second. Task creation,
+start, terminal and update timestamps must be ordered canonical UTC instants
+strictly before it. The regular task file must also have stable identity,
+birth and modification times, both strictly before this boundary. No host
+session may remain.
 If `host_pid` or `host_claim` remains, both PIDs must be identical positive
 safe integers and `proc-start-epoch:<seconds>` must be no later than the
-canonical UTC claim timestamp, itself strictly before boot. A claim may
+canonical UTC claim timestamp, itself strictly before that minute. A claim may
 postdate `updated_at`. A selected or related task, conflicting host or
 response evidence, missing boot proof, same-boot
 loss or ambiguous record still blocks. This never edits task records,
-establishes success or replaces operator settlement.
+establishes success or replaces operator settlement. The check assumes
+trustworthy local OS history and filesystem metadata, not protection against
+a hostile host, restored snapshots or coordinated timestamp manipulation.
 
 Obtain a **separate explicit operator decision** for
 validation only at that exact run, head, tree and accepted contract. Prior

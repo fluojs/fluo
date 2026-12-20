@@ -1488,16 +1488,51 @@ function verifyUpstreamRepair(root, input, repair, failedHead, stdout) {
   'adoption: upstream repair must modify every failing Node test file');
 }
 
-function darwinBootBoundary() {
-  const result = spawnSync('/usr/sbin/sysctl', ['-n', 'kern.boottime'], {
+function bootObservation(binary, args) {
+  const stat = lstatSync(binary);
+  requireInput(process.platform === 'darwin' && realpathSync(binary) === binary && stat.isFile()
+    && stat.uid === 0 && !(stat.mode & 0o022), 'validation-only: untrusted Darwin boot observer');
+  const result = spawnSync(binary, args, {
     encoding: 'utf8', env: { LC_ALL: 'C', TZ: 'UTC' }, timeout: 5000,
   });
-  const match = /^\{ sec = ([1-9]\d*), usec = \d{1,6} \} ([^\n]+)\n?$/u.exec(result.stdout);
-  // Discard the fractional second: an ambiguous boundary never proves retirement.
-  const boundary = Number(match?.[1]) * 1000;
-  requireInput(process.platform === 'darwin' && !result.error && result.status === 0 && result.signal === null
-    && result.stderr === '' && Number.isSafeInteger(boundary) && boundary < Date.now()
-    && Date.parse(`${match[2]} UTC`) === boundary, 'validation-only: unavailable Darwin boot time');
+  requireInput(!result.error && result.status === 0 && result.signal === null && result.stderr === ''
+    && result.stdout?.endsWith('\n'), 'validation-only: unavailable Darwin boot observation');
+  return result.stdout.slice(0, -1);
+}
+
+// Round-trip all three C-locale layouts, including weekday and space-padded day.
+function bootTimeText(ms, layout) {
+  requireInput(Number.isSafeInteger(ms) && ms > 0 && ms < Date.now(), 'validation-only: invalid boot timestamp');
+  const [weekday, day, month, year, time] = new Date(ms).toUTCString().split(' ');
+  const date = `${weekday.slice(0, 3)} ${month} ${day.replace(/^0/u, ' ')}`;
+  if (layout === 'reboot') return `${'reboot time'.padEnd(43)}${date} ${year} ${time.slice(0, 5)}`;
+  if (layout === 'begin') return `wtmp begins ${date} ${time} UTC ${year}`;
+  return `${date} ${time} ${year}`;
+}
+
+function darwinBootBoundary() {
+  const kernel = key => bootObservation('/usr/sbin/sysctl', ['-n', key]);
+  const uuid = kernel('kern.bootsessionuuid');
+  const clock = /^\{ sec = ([1-9]\d*), usec = \d{1,6} \} (.+)$/u.exec(kernel('kern.boottime'));
+  const ms = Number(clock?.[1]) * 1000;
+  requireInput(/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/iu.test(uuid)
+    && clock && clock[2] === bootTimeText(ms, 'kernel'), 'validation-only: invalid Darwin boot time');
+  // kern.boottime moves on clock corrections. Do not infer a reboot from it alone.
+  const rows = bootObservation('/usr/bin/last', ['-y', 'reboot']).split('\n');
+  const footer = rows.pop();
+  const begin = Date.parse(footer.slice('wtmp begins '.length));
+  requireInput(rows.pop() === '' && rows.length > 0 && footer === bootTimeText(begin, 'begin'),
+    'validation-only: missing Darwin reboot history');
+  const boundary = Math.floor(ms / 60000) * 60000;
+  let previous;
+  for (const row of rows) {
+    const instant = Date.parse(`${row.slice(43)} UTC`);
+    requireInput(row === bootTimeText(instant, 'reboot') && instant >= begin
+      && (previous === undefined ? instant === boundary : instant < previous),
+    'validation-only: ambiguous or inconsistent Darwin reboot history');
+    previous = instant;
+  }
+  requireInput(kernel('kern.bootsessionuuid') === uuid, 'validation-only: changed boot session');
   return boundary;
 }
 
@@ -1544,7 +1579,8 @@ function settledValidationTasks(tasks, identity, predecessor, lead, worker) {
   let selected;
   for (const name of readdirSync(tasks).filter(name => /^st_[a-f0-9]+\.json$/u.test(name))) {
     const path = resolve(tasks, name);
-    requireInput(realpathSync(path) === path && lstatSync(path).isFile(), 'validation-only: redirected task');
+    const stat = lstatSync(path);
+    requireInput(realpathSync(path) === path && stat.isFile(), 'validation-only: redirected task');
     const task = JSON.parse(readFileSync(path));
     requireInput(name === `${task.task_id}.json`, 'validation-only: invalid task record');
     if (task.task_id === identity.id) selected = task;
@@ -1553,13 +1589,20 @@ function settledValidationTasks(tasks, identity, predecessor, lead, worker) {
     if (worker && typeof prompt === 'string' && prompt.split('\n').includes(worker.marker)) {
       requireInput(task.task_id === worker.id, 'validation-only: duplicate worker');
     }
-    if (task.status === 'lost') lost.push(task);
+    if (task.status === 'lost') lost.push({ task, path, stat });
     else if (task.task_id !== worker?.binding) requireInput(['completed', 'error', 'interrupted', 'cancelled'].includes(task.status),
       'validation-only: pending task');
   }
   if (lost.length) {
     const boot = darwinBootBoundary();
-    requireInput(lost.every(task => unrelatedPreviousBootLoss(task, related, boot)), 'validation-only: pending task');
+    for (const { task, path, stat } of lost) {
+      const current = lstatSync(path);
+      requireInput(current.isFile() && realpathSync(path) === path
+        && ['dev', 'ino', 'size', 'birthtimeMs', 'mtimeMs', 'ctimeMs'].every(key => current[key] === stat[key])
+        && Number.isFinite(stat.birthtimeMs) && Number.isFinite(stat.mtimeMs)
+        && stat.birthtimeMs > 0 && stat.birthtimeMs <= stat.mtimeMs && stat.mtimeMs < boot
+        && unrelatedPreviousBootLoss(task, related, boot), 'validation-only: pending task');
+    }
   }
   return selected;
 }
