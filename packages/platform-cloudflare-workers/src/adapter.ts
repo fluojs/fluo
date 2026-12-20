@@ -358,14 +358,14 @@ type CloudflareWorkerHostMode = 'environment' | 'fixed';
  * Lazy, isolate-owned Cloudflare Worker application host.
  *
  * The host owns bootstrap sharing, environment configuration reuse, generation replacement,
- * close admission, and timeout recovery. Every generation creates a fresh adapter and
- * application through `FluoFactory.create(...)` followed by `app.listen()`.
+ * close admission, explicit close retries, and timeout recovery. Every generation creates a fresh
+ * adapter and application through `FluoFactory.create(...)` followed by `app.listen()`.
  */
 export class CloudflareWorkerApplicationHost<
   Env = unknown,
   Mode extends CloudflareWorkerHostMode = 'fixed',
 > implements CloudflareWorkerHandler<Env> {
-  private closeError: unknown;
+  private closeFailure?: { readonly error: unknown; readonly retryable: boolean };
   private closeInFlight?: Promise<void>;
   private closeRecovery?: Promise<void>;
   private configuration?: CloudflareWorkerHostConfiguration;
@@ -428,22 +428,22 @@ export class CloudflareWorkerApplicationHost<
     env: Env,
     executionContext: CloudflareWorkerExecutionContext,
   ): Promise<Response> => {
-    if (this.closeError || this.closeInFlight || this.closeRecovery) {
+    if (this.closeFailure || this.closeInFlight || this.closeRecovery) {
       return createShutdownResponse();
     }
 
     return await (await this.readyInternal(env)).fetch(request, env, executionContext);
   };
 
-  /** Close the active generation and retain admission control until its drain settles. */
+  /** Close the active generation, or retry its failed teardown without reopening ingress. */
   readonly close = async (signal?: string): Promise<void> => {
     if (this.closeInFlight) {
       await this.closeInFlight;
       return;
     }
 
-    if (this.closeError) {
-      throw this.closeError;
+    if (this.closeFailure?.retryable === false) {
+      throw this.closeFailure.error;
     }
 
     const application = this.runningApplication;
@@ -462,6 +462,7 @@ export class CloudflareWorkerApplicationHost<
         if (this.runningApplication === application) {
           this.runningApplication = undefined;
         }
+        this.closeFailure = undefined;
       } catch (error) {
         if (currentApplication && isShutdownTimeoutError(error)) {
           this.closeRecovery = watchTimedOutCloseRecovery(currentApplication, {
@@ -469,9 +470,10 @@ export class CloudflareWorkerApplicationHost<
               if (this.runningApplication === application) {
                 this.runningApplication = undefined;
               }
+              this.closeFailure = undefined;
             },
             setCloseError: (recoveryError) => {
-              this.closeError = recoveryError;
+              this.closeFailure = { error: recoveryError, retryable: false };
             },
             setCloseRecovery: (recovery) => {
               this.closeRecovery = recovery;
@@ -480,8 +482,8 @@ export class CloudflareWorkerApplicationHost<
               }
             },
           });
-        } else {
-          this.closeError = error;
+        } else if (currentApplication) {
+          this.closeFailure = { error, retryable: true };
         }
 
         throw error;
@@ -506,8 +508,8 @@ export class CloudflareWorkerApplicationHost<
       await this.closeRecovery;
     }
 
-    if (this.closeError) {
-      throw this.closeError;
+    if (this.closeFailure) {
+      throw this.closeFailure.error;
     }
 
     if (!this.runningApplication) {
