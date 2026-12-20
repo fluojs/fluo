@@ -232,6 +232,13 @@ For `text/event-stream` responses with a body, the Pages bridge sends the
 committed response headers before reading the first SSE frame. No initial
 event or heartbeat is required to deliver the headers.
 
+If transferring the Web response fails, including while copying status or
+headers, the bridge cancels the body once through its reader or through the
+unlocked body if no reader was acquired. It leaves an absent body or another
+reader's lock alone. The bridge releases its reader lock and listeners, then
+rejects with the original transfer error even if cancellation fails or the
+client disconnects during cleanup.
+
 Input is read on demand rather than queued ahead of the Fluo parser. An oversized
 upload can receive HTTP 413 before it finishes; only after the response is sent
 does the bridge discard the remaining input, without taking ownership of the

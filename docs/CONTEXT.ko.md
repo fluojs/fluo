@@ -290,6 +290,11 @@ heartbeat 없이 첫 SSE 프레임 전에 확정된 응답 헤더를 전송합�
 [Pages Router 계약](../packages/platform-nextjs/README.ko.md#pages-router)과
 [네이티브 transport 회귀 테스트](../packages/platform-nextjs/src/pages-bridge.test.ts)를 참조하세요.
 
+[Pages 응답 전달 계약](../packages/platform-nextjs/README.ko.md#pages-router)은
+Web 본문 취소와 원래 전달 오류 보존을 다룹니다.
+[`pages-bridge.test.ts`](../packages/platform-nextjs/src/pages-bridge.test.ts)는
+헤더 복사와 본문 쓰기 실패, 그리고 본문 취소까지 실패하는 경우를 검증합니다.
+
 Opt-in `defineNextApplication({ key, load })`는 같은 JS global에서 key별
 application Promise와 실패를 보존하며 HMR 교체나 자동 재시도를 하지 않습니다.
 Process/worker/serverless 사이의 공유가 아니며 request/actor/session은 전역

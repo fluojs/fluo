@@ -180,56 +180,71 @@ async function writeWebResponse(
   target: NextPagesResponseTarget,
   signal: AbortSignal,
 ): Promise<void> {
-  if (signal.aborted) {
-    await response.body?.cancel();
-    return;
-  }
-  target.statusCode = response.status;
-  target.statusMessage = response.statusText;
-  writeResponseHeaders(response.headers, target);
+  const body = response.body;
+  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+  let cancellationStarted = false;
+  const cancelBody = async (reason?: unknown): Promise<void> => {
+    if (cancellationStarted) {
+      return;
+    }
+    cancellationStarted = true;
+    if (reader) {
+      await reader.cancel(reason);
+    } else if (body && !body.locked) {
+      await body.cancel(reason);
+    }
+  };
+  // Cancel the Web reader directly: returning an async iterator cannot
+  // interrupt its pending read, so Readable.from(...)/pipeline can hang.
+  const onAbort = () => {
+    void Promise.allSettled([cancelBody(signal.reason)]);
+  };
 
   try {
-    if (response.body) {
-      const reader = response.body.getReader();
-      // Cancel the Web reader directly: returning an async iterator cannot
-      // interrupt its pending read, so Readable.from(...)/pipeline can hang.
-      const onAbort = () => {
-        void Promise.allSettled([reader.cancel(signal.reason)]);
-      };
+    if (signal.aborted) {
+      await cancelBody();
+      return;
+    }
+    target.statusCode = response.status;
+    target.statusMessage = response.statusText;
+    writeResponseHeaders(response.headers, target);
+
+    if (body) {
+      reader = body.getReader();
       signal.addEventListener('abort', onAbort, { once: true });
-      try {
-        const mediaType = response.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase();
-        if (mediaType === 'text/event-stream' && !signal.aborted && !target.destroyed && !target.writableEnded) {
-          target.flushHeaders?.();
+      if (signal.aborted) {
+        onAbort();
+      }
+      const mediaType = response.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase();
+      if (mediaType === 'text/event-stream' && !signal.aborted && !target.destroyed && !target.writableEnded) {
+        target.flushHeaders?.();
+      }
+      while (!signal.aborted) {
+        const { done, value } = await reader.read();
+        if (done || signal.aborted) {
+          break;
         }
-        while (!signal.aborted) {
-          const { done, value } = await reader.read();
-          if (done || signal.aborted) {
-            break;
-          }
-          if (!target.write(value)) {
-            await once(target, 'drain', { signal });
-          }
-        }
-      } finally {
-        signal.removeEventListener('abort', onAbort);
-        try {
-          await reader.cancel();
-        } finally {
-          reader.releaseLock();
+        if (!target.write(value)) {
+          await once(target, 'drain', { signal });
         }
       }
     }
     if (signal.aborted) {
       return;
     }
-    const completion = finished(target, { cleanup: true, readable: false, signal });
+    // A synchronous end failure must not strand completion listeners.
     target.end();
-    await completion;
+    await finished(target, { cleanup: true, readable: false, signal });
   } catch (error) {
-    if (!signal.aborted) {
+    // Capture the transfer outcome before cleanup can yield to a late disconnect.
+    const disconnected = signal.aborted;
+    await Promise.allSettled([cancelBody()]);
+    if (!disconnected) {
       throw error;
     }
+  } finally {
+    signal.removeEventListener('abort', onAbort);
+    reader?.releaseLock();
   }
 }
 
@@ -240,7 +255,9 @@ async function writeWebResponse(
  * @param adapter Bootstrapped adapter or its memoized lazy resolver.
  * @param request Native Next.js Pages Router request source.
  * @param response Native Next.js Pages Router response target.
- * @returns Resolves once the Web response has been fully streamed to `response`.
+ * @returns Resolves after the Web response is streamed or the client disconnects.
+ * @throws The original response transfer error after body cleanup if the
+ * client had not already disconnected.
  */
 export async function dispatchNextPagesRequest(
   adapter: NextHttpApplicationAdapter | NextAdapterLoader,

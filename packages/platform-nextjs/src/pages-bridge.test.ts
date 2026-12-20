@@ -249,6 +249,141 @@ async function connectToGatedSse() {
 }
 
 describe('Pages transport cancellation and input ownership', () => {
+  it.each(['resolves', 'rejects'] as const)(
+    'cancels the unread body when setHeader throws and cancellation %s',
+    async (cancellation) => {
+      const headerError = new Error('Cannot copy the response header');
+      const cancelError = new Error('Cannot clean up the response producer');
+      const cancel = vi.fn(async () => {
+        if (cancellation === 'rejects') {
+          throw cancelError;
+        }
+      });
+      const pull = vi.fn();
+      const body = new ReadableStream({ cancel, pull }, { highWaterMark: 0 });
+      const adapter = NextHttpApplicationAdapter.create();
+      vi.spyOn(adapter, 'fetch').mockResolvedValue(new Response(body, {
+        headers: { 'content-type': 'application/octet-stream' },
+      }));
+      const request = Object.assign(Readable.from([]), { headers: {} });
+      const target = new ResponseTarget();
+      vi.spyOn(target, 'setHeader').mockImplementation(() => {
+        throw headerError;
+      });
+      const write = vi.spyOn(target, 'write');
+      const end = vi.spyOn(target, 'end');
+
+      const dispatched = dispatchNextPagesRequest(adapter, request, target);
+
+      await expect(bounded(dispatched)).rejects.toBe(headerError);
+      expect(cancel).toHaveBeenCalledOnce();
+      expect(pull).not.toHaveBeenCalled();
+      expect(write).not.toHaveBeenCalled();
+      expect(end).not.toHaveBeenCalled();
+      expect(body.locked).toBe(false);
+      const reader = body.getReader();
+      try {
+        await expect(bounded(reader.read())).resolves.toMatchObject({ done: true });
+      } finally {
+        reader.releaseLock();
+      }
+    },
+  );
+
+  it('preserves a synchronous write failure when the reader cancellation rejects after a disconnect', async () => {
+    const writeError = new Error('Cannot write the response body');
+    const cancelError = new Error('Cannot clean up the response producer');
+    const cancelStarted = deferred<void>();
+    const cancellation = deferred<void>();
+    const cancel = vi.fn(() => {
+      cancelStarted.resolve();
+      return cancellation.promise;
+    });
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(Uint8Array.of(1));
+      },
+      cancel,
+    });
+    const adapter = NextHttpApplicationAdapter.create();
+    vi.spyOn(adapter, 'fetch').mockResolvedValue(new Response(body));
+    const request = Object.assign(Readable.from([]), { headers: {} });
+    const target = new ResponseTarget();
+    vi.spyOn(target, 'write').mockImplementation(() => {
+      throw writeError;
+    });
+    const end = vi.spyOn(target, 'end');
+
+    const dispatched = dispatchNextPagesRequest(adapter, request, target);
+    void dispatched.catch(() => undefined);
+    try {
+      await bounded(cancelStarted.promise);
+      expect(body.locked).toBe(true);
+      target.emit('close');
+    } finally {
+      cancellation.reject(cancelError);
+    }
+
+    await expect(bounded(dispatched)).rejects.toBe(writeError);
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(end).not.toHaveBeenCalled();
+    expect(body.locked).toBe(false);
+    expect(request.listenerCount('aborted')).toBe(0);
+    expect(request.listenerCount('error')).toBe(0);
+    expect(target.listenerCount('close')).toBe(0);
+    expect(target.listenerCount('error')).toBe(0);
+  });
+
+  it('does not cancel a body locked by another reader when setHeader throws', async () => {
+    const headerError = new Error('Cannot copy the response header');
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(Uint8Array.of(1));
+        controller.close();
+      },
+    });
+    const response = new Response(body, { headers: { 'x-test': 'value' } });
+    const reader = body.getReader();
+    const cancel = vi.spyOn(body, 'cancel');
+    const adapter = NextHttpApplicationAdapter.create();
+    vi.spyOn(adapter, 'fetch').mockResolvedValue(response);
+    const request = Object.assign(Readable.from([]), { headers: {} });
+    const target = new ResponseTarget();
+    vi.spyOn(target, 'setHeader').mockImplementation(() => {
+      throw headerError;
+    });
+
+    try {
+      await expect(bounded(dispatchNextPagesRequest(adapter, request, target)))
+        .rejects.toBe(headerError);
+      expect(cancel).not.toHaveBeenCalled();
+      expect(body.locked).toBe(true);
+      await expect(bounded(reader.read())).resolves.toEqual({
+        done: false,
+        value: Uint8Array.of(1),
+      });
+    } finally {
+      reader.releaseLock();
+    }
+  });
+
+  it('leaves no response listeners when end throws for a bodyless response', async () => {
+    const endError = new Error('Cannot end the response');
+    const adapter = NextHttpApplicationAdapter.create();
+    vi.spyOn(adapter, 'fetch').mockResolvedValue(new Response(null, { status: 204 }));
+    const request = Object.assign(Readable.from([]), { headers: {} });
+    const target = new ResponseTarget();
+    vi.spyOn(target, 'end').mockImplementation(() => {
+      throw endError;
+    });
+
+    await expect(bounded(dispatchNextPagesRequest(adapter, request, target)))
+      .rejects.toBe(endError);
+    expect(target.listenerCount('finish')).toBe(0);
+    expect(target.listenerCount('close')).toBe(0);
+    expect(target.listenerCount('error')).toBe(0);
+  });
+
   it('sends committed SSE headers while the first frame is gated, then streams the exact frame to EOF', async () => {
     const fixture = await connectToGatedSse();
     const { signal } = await bounded(fixture.started.promise);

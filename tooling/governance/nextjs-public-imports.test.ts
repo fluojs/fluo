@@ -16,6 +16,23 @@ describe('Next.js public import contract companions', () => {
     // Then the package API contract cannot silently bypass that gate.
     expect(() => enforceContractCompanionUpdates([path])).toThrow(/docs\/CONTEXT\.md/);
   });
+
+  it('accepts the Pages response transfer contract with bilingual discoverability and regression evidence', () => {
+    const changedPaths = [
+      'packages/platform-nextjs/README.md',
+      'packages/platform-nextjs/README.ko.md',
+      'docs/CONTEXT.md',
+      'docs/CONTEXT.ko.md',
+      'packages/platform-nextjs/src/pages-bridge.test.ts',
+    ];
+
+    expect(() => enforceContractCompanionUpdates(changedPaths))
+      .toThrow(/CI\/tooling enforcement updates/);
+    expect(() => enforceContractCompanionUpdates([
+      ...changedPaths,
+      'tooling/governance/nextjs-public-imports.test.ts',
+    ])).not.toThrow();
+  });
 });
 
 describe('Next.js executable recipe import ownership', () => {

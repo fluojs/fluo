@@ -232,10 +232,15 @@ describe('@fluojs/platform-cloudflare-workers lifecycle regressions', () => {
     expect(() => installRealtimeBinding(adapter, initialBinding)).not.toThrow();
   });
 
-  it('releases waitUntil and close drains when an SSE response body is canceled', async () => {
+  it.each([
+    'text/event-stream',
+    'text/event-stream; charset=utf-8',
+    'TeXt/EVeNt-StReAm \t; charset=utf-8',
+  ])('fetch: %s SSE -> preserves response and cancel reason while draining', async (contentType) => {
     const adapter = CloudflareWorkerHttpApplicationAdapter.create();
     const dispatcherCompleted = createDeferred<void>();
     const waitUntilPromises: Array<Promise<unknown>> = [];
+    const payload = new TextEncoder().encode('data: {"ok":true}\n\n');
     let cancelReason: unknown;
     let closeSettled = false;
     const streamingResponse = new Response(new ReadableStream<Uint8Array>({
@@ -243,10 +248,12 @@ describe('@fluojs/platform-cloudflare-workers lifecycle regressions', () => {
         cancelReason = reason;
       },
       start(controller) {
-        controller.enqueue(new Uint8Array([1]));
+        controller.enqueue(payload);
       },
     }), {
-      headers: { 'content-type': 'text/event-stream; charset=utf-8' },
+      headers: { 'content-type': contentType, 'x-stream-id': 'worker-sse' },
+      status: 202,
+      statusText: 'Accepted',
     });
 
     vi.spyOn(runtimeWeb, 'startWebRequestDispatch').mockReturnValue({
@@ -273,91 +280,226 @@ describe('@fluojs/platform-cloudflare-workers lifecycle regressions', () => {
     }
 
     const reader = response.body.getReader();
-    await expect(reader.read()).resolves.toMatchObject({ done: false });
-    expect(closeSettled).toBe(false);
+    try {
+      expect(response).not.toBe(streamingResponse);
+      expect(response.status).toBe(202);
+      expect(response.statusText).toBe('Accepted');
+      expect(response.headers.get('content-type')).toBe(contentType);
+      expect(response.headers.get('x-stream-id')).toBe('worker-sse');
+      await expect(reader.read()).resolves.toEqual({ done: false, value: payload });
+      expect(closeSettled).toBe(false);
 
-    await reader.cancel('client-disconnected');
-    await Promise.resolve();
-
-    expect(closeSettled).toBe(false);
-
-    dispatcherCompleted.resolve();
-    await waitUntilPromises[0];
-    await closePromise;
-
-    expect(cancelReason).toBe('client-disconnected');
+      await reader.cancel('client-disconnected');
+      expect(closeSettled).toBe(false);
+      expect(cancelReason).toBe('client-disconnected');
+    } finally {
+      dispatcherCompleted.resolve();
+      await reader.cancel();
+      reader.releaseLock();
+      await waitUntilPromises[0];
+      await closePromise;
+    }
     expect(closeSettled).toBe(true);
   });
 
-  it('releases the close drain when SSE reader acquisition fails synchronously', async () => {
-    vi.useFakeTimers();
-
+  it.each([
+    { bodyless: false, contentType: 'application/json; profile="text/event-stream"' },
+    { bodyless: false, contentType: 'text/event-streamish' },
+    { bodyless: false, contentType: undefined },
+    { bodyless: true, contentType: 'text/event-stream' },
+  ])('fetch: non-SSE ($contentType, bodyless=$bodyless) -> drains without touching the original body', async (
+    { bodyless, contentType },
+  ) => {
     const adapter = CloudflareWorkerHttpApplicationAdapter.create();
-    const streamingResponse = new Response(new ReadableStream<Uint8Array>(), {
-      headers: { 'content-type': 'text/event-stream' },
+    const waitUntil = vi.fn<CloudflareWorkerExecutionContext['waitUntil']>();
+    const payload = '{"ok":true}';
+    const body = bodyless ? null : new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(payload));
+        controller.close();
+      },
     });
-    const responseBody = streamingResponse.body;
-
-    if (!responseBody) {
-      throw new Error('Expected an SSE response body.');
-    }
-
-    vi.spyOn(responseBody, 'getReader').mockImplementation(() => {
-      throw new Error('reader acquisition failed');
+    const original = new Response(body, {
+      headers: contentType === undefined ? undefined : { 'content-type': contentType },
+      status: bodyless ? 204 : 200,
     });
     vi.spyOn(runtimeWeb, 'startWebRequestDispatch').mockReturnValue({
       completion: Promise.resolve(),
-      response: Promise.resolve(streamingResponse),
+      response: Promise.resolve(original),
     });
-    await adapter.listen({
-      async dispatch(_request: FrameworkRequest, response: FrameworkResponse) {
-        response.setStatus(200);
-      },
-    });
+    await adapter.listen({ async dispatch() {} });
 
-    await expect(adapter.fetch(
-      new Request('https://worker.test/sse-reader-failure'),
-      {},
-      createExecutionContext(),
-    )).rejects.toThrow('reader acquisition failed');
-
-    const closeAssertion = expect(adapter.close()).resolves.toBeUndefined();
-    await vi.advanceTimersByTimeAsync(10_000);
-    await closeAssertion;
+    const response = await adapter.fetch(new Request('https://worker.test/non-sse'), {}, { waitUntil });
+    try {
+      expect(response).toBe(original);
+      expect(body?.locked ?? false).toBe(false);
+      expect(waitUntil).toHaveBeenCalledTimes(1);
+      await waitUntil.mock.calls[0]?.[0];
+      await adapter.close();
+      await expect(response.text()).resolves.toBe(bodyless ? '' : payload);
+    } finally {
+      if (!response.bodyUsed) {
+        await response.body?.cancel();
+      }
+      await adapter.close();
+    }
   });
 
-  it('releases the close drain when tracked SSE stream construction fails synchronously', async () => {
-    vi.useFakeTimers();
-
+  it('fetch: SSE body locked by another reader -> fails acquisition without canceling or unlocking it', async () => {
     const adapter = CloudflareWorkerHttpApplicationAdapter.create();
-    const streamingResponse = new Response(new ReadableStream<Uint8Array>(), {
+    const cancel = vi.fn();
+    const body = new ReadableStream<Uint8Array>({ cancel });
+    const streamingResponse = new Response(body, {
       headers: { 'content-type': 'text/event-stream' },
     });
-
+    const reader = body.getReader();
+    const waitUntil = vi.fn<CloudflareWorkerExecutionContext['waitUntil']>();
     vi.spyOn(runtimeWeb, 'startWebRequestDispatch').mockReturnValue({
       completion: Promise.resolve(),
       response: Promise.resolve(streamingResponse),
     });
-    vi.stubGlobal('ReadableStream', class {
-      constructor() {
-        throw new Error('tracked stream construction failed');
-      }
-    });
+    await adapter.listen({ async dispatch() {} });
+
+    try {
+      await expect(adapter.fetch(
+        new Request('https://worker.test/sse-reader-failure'),
+        {},
+        { waitUntil },
+      )).rejects.toBeInstanceOf(TypeError);
+      expect(body.locked).toBe(true);
+      expect(cancel).not.toHaveBeenCalled();
+      expect(waitUntil).toHaveBeenCalledTimes(1);
+      await waitUntil.mock.calls[0]?.[0];
+      await adapter.close();
+    } finally {
+      await reader.cancel();
+      reader.releaseLock();
+      await adapter.close();
+    }
+  });
+
+  it('fetch: SSE wrapper stream construction fails -> cancels the real producer without releasing a separate dispatch', async () => {
+    const adapter = CloudflareWorkerHttpApplicationAdapter.create();
+    const failure = new Error('tracked stream construction failed');
+    const producerClosed = vi.fn();
+    const finishProducer = createDeferred<void>();
+    const finishOtherDispatch = createDeferred<void>();
+    const sseWaitUntil = vi.fn<CloudflareWorkerExecutionContext['waitUntil']>();
+    let otherLifecycleSettled = false;
+    let originalBody: ReadableStream<Uint8Array> | undefined;
     await adapter.listen({
-      async dispatch(_request: FrameworkRequest, response: FrameworkResponse) {
-        response.setStatus(200);
+      async dispatch(request, response) {
+        if (request.path === '/other') {
+          response.setHeader('Content-Type', 'text/plain');
+          response.stream?.close();
+          await finishOtherDispatch.promise;
+          return;
+        }
+
+        const stream = response.stream;
+        if (!stream?.onClose) {
+          throw new Error('Expected a Web response stream with close notification.');
+        }
+        stream.onClose(() => {
+          producerClosed();
+          finishProducer.resolve();
+        });
+        response.setHeader('Content-Type', 'text/event-stream');
+        stream.write('data: active\n\n');
+        if (!(response.raw instanceof Response) || !response.raw.body) {
+          throw new Error('Expected the native SSE response body.');
+        }
+        const body = response.raw.body;
+        originalBody = body;
+        const getReader = body.getReader.bind(body);
+        vi.spyOn(body, 'getReader').mockImplementationOnce(() => {
+          const reader = getReader();
+          const NativeReadableStream = ReadableStream;
+          vi.stubGlobal('ReadableStream', new Proxy(NativeReadableStream, {
+            construct() {
+              vi.stubGlobal('ReadableStream', NativeReadableStream);
+              throw failure;
+            },
+          }));
+          return reader;
+        });
+        await finishProducer.promise;
+        stream.close();
       },
     });
+    const other = await adapter.fetch(new Request('https://worker.test/other'), {}, createExecutionContext((promise) => {
+      void promise.then(() => { otherLifecycleSettled = true; });
+    }));
 
-    await expect(adapter.fetch(
-      new Request('https://worker.test/sse-stream-failure'),
-      {},
-      createExecutionContext(),
-    )).rejects.toThrow('tracked stream construction failed');
+    try {
+      const close = vi.fn();
+      await expect(adapter.fetch(
+        new Request('https://worker.test/sse-stream-failure'),
+        {},
+        { waitUntil: sseWaitUntil },
+      )).rejects.toBe(failure);
+      const closing = adapter.close().then(close);
+      expect(producerClosed).toHaveBeenCalledTimes(1);
+      expect(originalBody?.locked).toBe(false);
+      expect(sseWaitUntil).toHaveBeenCalledTimes(1);
+      await sseWaitUntil.mock.calls[0]?.[0];
 
-    const closeAssertion = expect(adapter.close()).resolves.toBeUndefined();
-    await vi.advanceTimersByTimeAsync(10_000);
-    await closeAssertion;
+      await expect(adapter.listen({ async dispatch() {} })).rejects.toThrow(/still draining/);
+      expect(otherLifecycleSettled).toBe(false);
+      expect(close).not.toHaveBeenCalled();
+      finishOtherDispatch.resolve();
+      await closing;
+      expect(otherLifecycleSettled).toBe(true);
+      expect(close).toHaveBeenCalledTimes(1);
+    } finally {
+      finishProducer.resolve();
+      finishOtherDispatch.resolve();
+      await other.text();
+      await adapter.close();
+    }
+  });
+
+  it('fetch: tracked SSE Response construction fails -> unlocks and drains before the producer cancel rejects', async () => {
+    const adapter = CloudflareWorkerHttpApplicationAdapter.create();
+    const failure = new Error('tracked Response construction failed');
+    const cancellation = createDeferred<void>();
+    const cancel = vi.fn(() => cancellation.promise);
+    const body = new ReadableStream<Uint8Array>({ cancel });
+    const original = new Response(body, {
+      headers: { 'content-type': 'text/event-stream' },
+    });
+    const waitUntil = vi.fn<CloudflareWorkerExecutionContext['waitUntil']>();
+    vi.spyOn(runtimeWeb, 'startWebRequestDispatch').mockReturnValue({
+      completion: Promise.resolve(),
+      response: Promise.resolve(original),
+    });
+    vi.stubGlobal('Response', new Proxy(Response, {
+      construct(target, args, newTarget) {
+        if (args[1] === original) {
+          throw failure;
+        }
+        return Reflect.construct(target, args, newTarget);
+      },
+    }));
+    await adapter.listen({ async dispatch() {} });
+
+    try {
+      await expect(adapter.fetch(
+        new Request('https://worker.test/sse-response-failure'),
+        {},
+        { waitUntil },
+      )).rejects.toBe(failure);
+      expect(cancel).toHaveBeenCalledTimes(1);
+      expect(body.locked).toBe(false);
+      expect(waitUntil).toHaveBeenCalledTimes(1);
+      await waitUntil.mock.calls[0]?.[0];
+      await adapter.close();
+    } finally {
+      if (cancel.mock.calls.length > 0) {
+        cancellation.reject(new Error('producer cancellation failed'));
+      }
+      await adapter.close();
+    }
   });
 
   it('clears fake shutdown timeout handles when the close drain settles before timeout', async () => {

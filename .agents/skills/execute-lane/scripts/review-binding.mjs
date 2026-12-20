@@ -201,11 +201,34 @@ export function reviewChallenge(record, task, nativeRoot) {
   return issued;
 }
 
+// Only the first text block supplies file bytes. OmO can attach a separate
+// project memory notice to the first native read under the lead's .omo.
+export function validReadContext(context, root) {
+  return context.every(block => block?.type === 'text' && typeof block.text === 'string' &&
+    (/^\n\n(?:\[Directory Context: |Additional project instructions matched for )/u.test(block.text) ||
+      (root && block.text.startsWith(`\n[Project memory: ${resolve(root, '.omo')}]\nThis project keeps its own memory from earlier sessions. Consult it actively:`))));
+}
+
+// The short name is only a display locator. Never infer grant identity from it.
+export const shortPageName = grant => `g-${grant.slice(0, 10)}`;
+
+export function pinPageGrant(directory, grant) {
+  pin(resolve(directory, 'grant.json'), grant);
+}
+
+export function reviewPageDirectory(root, grant, firstPath) {
+  const parent = resolve(root, '.omo/review-read-pages');
+  const short = resolve(parent, shortPageName(grant));
+  if (!firstPath.startsWith(`${short}/`)) return resolve(parent, grant);
+  check(privateFile(resolve(short, 'grant.json')) === grant, 'stale grant');
+  return short;
+}
+
 export function verifyReviewChallenge({ root, grant, challenge }, events) {
   const expected = readFileSync(challenge, 'utf8');
   let call;
   let received = false;
-  let pages = false;
+  let pages;
   for (const { message } of events) {
     if (message?.role === 'assistant') {
       for (const item of message.content) {
@@ -219,15 +242,14 @@ export function verifyReviewChallenge({ root, grant, challenge }, events) {
             { path, offset: 1, limit: 2000 }), 'duplicate or invalid challenge read');
           call = item.id;
         } else if (components?.includes('review-read-pages')) {
-          check(received && path.startsWith(`${root}/.omo/review-read-pages/${grant}/`), 'missing challenge or stale grant');
-          pages = true;
+          pages ??= reviewPageDirectory(root, grant, path);
+          check(received && path.startsWith(`${pages}/`), 'missing challenge or stale grant');
         }
       }
     } else if (call && message?.role === 'toolResult' && message.toolCallId === call) {
       const [body, ...context] = message.content ?? [];
       check(!received && message.toolName === 'read' && message.isError === false && body?.type === 'text' &&
-        body.text === expected && context.every(block => block.type === 'text' &&
-          /^\n\n(?:\[Directory Context: |Additional project instructions matched for )/u.test(block.text)),
+        body.text === expected && validReadContext(context, root),
       'invalid challenge response');
       received = true;
     }

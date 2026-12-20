@@ -218,6 +218,19 @@ function createDispatchRequest(request: FrameworkRequest): FrameworkRequest {
     (dispatchRequest as FrameworkRequestWithPrincipal).principal = principal;
   }
 
+  // Copy adapter extensions after consuming the handoff, without reading getters
+  // or replacing the HTTP-owned fields and prototype of the dispatch request.
+  for (const key of Reflect.ownKeys(request)) {
+    if (key in dispatchRequest || key === 'files' || key === 'principal') {
+      continue;
+    }
+
+    const descriptor = Object.getOwnPropertyDescriptor(request, key);
+    if (descriptor?.enumerable) {
+      Object.defineProperty(dispatchRequest, key, descriptor);
+    }
+  }
+
   return nativeRouteHandoff
     ? attachFrameworkRequestNativeRouteHandoff(dispatchRequest, nativeRouteHandoff)
     : dispatchRequest;
