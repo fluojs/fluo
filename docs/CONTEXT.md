@@ -286,6 +286,11 @@ response headers before the first SSE frame, without an initial event or
 heartbeat. See the [Pages Router contract](../packages/platform-nextjs/README.md#pages-router)
 and its [native transport regression](../packages/platform-nextjs/src/pages-bridge.test.ts).
 
+The [Pages response transfer contract](../packages/platform-nextjs/README.md#pages-router)
+covers Web body cancellation and preservation of the original transfer error.
+[`pages-bridge.test.ts`](../packages/platform-nextjs/src/pages-bridge.test.ts)
+exercises header and write failures, including rejection during cancellation.
+
 Opt-in `defineNextApplication({ key, load })` retains one application Promise,
 including failure, per key in the same JS global without HMR replacement or
 automatic retry. It does not share across processes/workers/serverless instances
