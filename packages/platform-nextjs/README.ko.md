@@ -218,6 +218,15 @@ Pages bridge는 raw `IncomingMessage`를 Web request로 변환하고 Fluo body
 parsing과 size limit을 그대로 사용하며 Web response를 `ServerResponse`로
 streaming합니다.
 
+`GET`과 `HEAD`에는 계속 본문이 없습니다. 다른 메서드에서도 네이티브 요청에
+`Content-Length`와 `Transfer-Encoding`이 모두 없으면 `Content-Type`만으로는
+Web request 본문을 만들지 않습니다. 반면 `Content-Length: 0`이나 종료 chunk만
+있는 chunked 프레이밍은 빈 스트림을 만듭니다. Multipart가 아닌 요청에서 본문이
+없으면 Fluo의 `body`와 `rawBody`는 `undefined`이고 사용자 parser를 호출하지
+않습니다. Text mode는 빈 스트림을 `''`로 읽고 사용자 parser는 `''`로 한 번
+호출되며, 두 모드 모두 `rawBody: true`일 때 0바이트를 보존합니다. 기본 parser는
+0바이트 입력의 `body`와 `rawBody`를 이전처럼 `undefined`로 둡니다.
+
 본문이 있는 `text/event-stream` 응답의 경우 Pages bridge는 첫 SSE 프레임을
 읽기 전에 확정된 응답 헤더를 전송합니다. 헤더를 보내기 위해 초기 이벤트나
 heartbeat를 보낼 필요는 없습니다.

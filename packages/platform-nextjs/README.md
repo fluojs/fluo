@@ -219,6 +219,15 @@ The Pages bridge converts the raw `IncomingMessage` into a Web request, keeps
 Fluo body parsing and size limits authoritative, and streams the Web response
 back through `ServerResponse`.
 
+`GET` and `HEAD` remain bodyless. For other methods, a native request without
+`Content-Length` or `Transfer-Encoding` has no Web request body, even if it
+supplies `Content-Type`. `Content-Length: 0` or chunked framing with only the
+final chunk instead produces an empty stream. For non-multipart parsing, an
+absent body leaves Fluo's `body` and `rawBody` undefined and skips the custom
+parser. Text mode reads an empty stream as `''`, a custom parser is called
+once with `''`, and `rawBody: true` captures zero bytes in either mode. The
+default parser still leaves `body` and `rawBody` undefined for zero bytes.
+
 For `text/event-stream` responses with a body, the Pages bridge sends the
 committed response headers before reading the first SSE frame. No initial
 event or heartbeat is required to deliver the headers.

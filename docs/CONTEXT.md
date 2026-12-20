@@ -273,6 +273,14 @@ The [package surface](./reference/package-surface.md) and
 [release publish list](./contracts/release-governance.md#intended-publish-surface)
 include this adapter.
 
+For methods that allow a body, the [Pages Router body rules](../packages/platform-nextjs/README.md#pages-router)
+distinguish an absent body (neither `Content-Length` nor `Transfer-Encoding`)
+from an explicit zero-byte stream (`Content-Length: 0` or chunked framing with
+only the final chunk). The bridge reads the body on demand and drains any
+remaining upload only after the response completes. Next.js retains socket
+ownership. See [`pages-bridge.test.ts`](../packages/platform-nextjs/src/pages-bridge.test.ts)
+for real HTTP coverage.
+
 For `text/event-stream` responses with a body, Pages Router sends the committed
 response headers before the first SSE frame, without an initial event or
 heartbeat. See the [Pages Router contract](../packages/platform-nextjs/README.md#pages-router)

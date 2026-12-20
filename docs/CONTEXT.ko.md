@@ -271,6 +271,14 @@ Node.js `>=24.11.0 <27`의 Next.js 16.x App Router와 Pages Router에서 Fluo를
 [릴리스 배포 목록](./contracts/release-governance.ko.md#intended-publish-surface)에
 이 어댑터가 포함됩니다.
 
+[Pages Router 본문 규칙](../packages/platform-nextjs/README.ko.md#pages-router)은
+본문을 허용하는 메서드에서 `Content-Length`와 `Transfer-Encoding`이 모두 없는
+본문 부재를 `Content-Length: 0` 또는 종료 chunk만 있는 명시적 0바이트
+스트림과 구분합니다.
+본문은 필요할 때만 읽으며, 남은 업로드는 응답 완료 후에만 drain합니다.
+소켓은 계속 Next.js가 소유합니다. 실제 HTTP 검증은
+[`pages-bridge.test.ts`](../packages/platform-nextjs/src/pages-bridge.test.ts)를 참조하세요.
+
 본문이 있는 `text/event-stream` 응답에서 Pages Router는 초기 이벤트나
 heartbeat 없이 첫 SSE 프레임 전에 확정된 응답 헤더를 전송합니다.
 [Pages Router 계약](../packages/platform-nextjs/README.ko.md#pages-router)과
