@@ -2,7 +2,20 @@
 
 You are the registered `fluo-issue-implementer`, dispatched by `subagent_type`
 for both implement and fix-back. Read this reference from the assigned worktree
-first. Keep the exact `Result` below; the lead records
+first, except for a trusted `kind:"validation-only"` assignment.
+
+**Validation-only:** This overrides the ordinary checkout, edit and commit
+instructions below. First use native `read` on the absolute trusted lead-root
+path to this `implementer.md`, then the same root's
+[worker-recovery.md](worker-recovery.md#validation-only-continuation).
+From that root submit the generated `wait_command` verbatim as the first
+foreground native `bash` (`run_in_background:false`). No other tool or assigned
+worktree access until its matching successful `status:"released"` result.
+Never edit, stage, commit or merge. Return a fresh Result only after verifying
+the unchanged approved HEAD/tree and passing all original focused checks;
+otherwise stop and report failure.
+
+Keep the exact `Result` below; the lead records
 `agent: "fluo-issue-implementer"` in its stage wrapper, outside that result.
 Unavailable routing is an `input-preparation` block with
 `fix_back_eligible: false`; a category worker cannot replace this role.

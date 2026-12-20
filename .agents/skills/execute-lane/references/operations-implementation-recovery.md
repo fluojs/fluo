@@ -376,7 +376,22 @@ delta, and there are no worktree processes, pending retries, blockers or
 ownership changes. Project-wide inventory checks reject live, pending or
 unknown task states except the single worker being bound. An unrelated
 historical task with a known terminal status needs no `terminal_at`; the
-bound source still requires its authenticated timestamp. Obtain a **separate explicit operator decision** for
+bound source still requires its authenticated timestamp.
+
+For liveness only, Darwin inventory may exclude an unrelated `lost` task
+disposed in-process at epoch zero with the exact previous-process
+reattachment error. Its creation, start, terminal and update timestamps
+must be ordered canonical UTC instants strictly before the boot second
+reported by `/usr/sbin/sysctl -n kern.boottime`. No host session may remain.
+If `host_pid` or `host_claim` remains, both PIDs must be identical positive
+safe integers and `proc-start-epoch:<seconds>` must be no later than the
+canonical UTC claim timestamp, itself strictly before boot. A claim may
+postdate `updated_at`. A selected or related task, conflicting host or
+response evidence, missing boot proof, same-boot
+loss or ambiguous record still blocks. This never edits task records,
+establishes success or replaces operator settlement.
+
+Obtain a **separate explicit operator decision** for
 validation only at that exact run, head, tree and accepted contract. Prior
 merge, adoption or retry authority does not count. Never synthesize approval
 from an observation. Use a protected owner file under `.omo/` containing

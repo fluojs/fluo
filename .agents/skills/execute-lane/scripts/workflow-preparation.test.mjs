@@ -3455,6 +3455,65 @@ exit 1
         assert.throws(() => prepare(), /pending task/);
       }
       writeFileSync(historical, JSON.stringify({ ...unrelated, status: 'completed' }));
+      if (laterError) {
+        const boot = execFileSync('/usr/sbin/sysctl', ['-n', 'kern.boottime'], { encoding: 'utf8' });
+        const seconds = Number(/sec = (\d+)/u.exec(boot)[1]);
+        const before = new Date((seconds - 86400) * 1000).toISOString();
+        const lost = { ...unrelated, child_session_id: 'retired', status: 'lost', execution_mode: 'in-process',
+          residency_state: 'disposed', run_start_epoch: 0, notification: { run_epoch: 0 },
+          error_message: 'in-process task from a previous process cannot be reattached',
+          created_at: before, started_at: before, terminal_at: before, updated_at: before };
+        const path = join(store, 'tasks/st_aa.json');
+        const saveLost = patch => writeFileSync(path, JSON.stringify({ ...lost, task_id: 'st_aa', ...patch }));
+        for (const patch of [{ status: 'running' }, { status: 'pending' }, { status: 'other' },
+          { execution_mode: 'process' }, { residency_state: 'resident' }, { error_message: 'different' },
+          { run_start_epoch: 1 }, { notification: { run_epoch: 1 } }, { root_session_id: 'lead' },
+          { parent_session_id: 'st_b' }, { child_session_id: 'st_a' }, { root_session_id: '' },
+          { task_id: ['st_aa'] }, { child_session_id: unrelated.parent_session_id }, { host_pid: 0 },
+          { host_session: {} }, { final_response: '{}' }, { spawn_spec: false },
+          { parent_session_id: undefined }, { spawn_spec: { prompt: fresh.marker } },
+          { created_at: undefined }, { terminal_at: 'invalid' }, { started_at: new Date(Date.parse(before) + 1).toISOString() },
+          { updated_at: new Date(seconds * 1000).toISOString() }, { updated_at: new Date().toISOString() }]) {
+          saveLost(patch);
+          assert.throws(() => prepare(), /pending task/);
+        }
+        saveLost({});
+        const spawnCommand = childProcess.spawnSync;
+        try {
+          t.mock.method(childProcess, 'spawnSync', (command, ...args) => command === '/usr/sbin/sysctl'
+            ? { status: 0, signal: null, stdout: 'unknown boot', stderr: '' } : spawnCommand(command, ...args));
+          syncBuiltinESMExports();
+          assert.throws(() => prepare(), /boot/);
+        } finally {
+          t.mock.restoreAll();
+          syncBuiltinESMExports();
+        }
+        const started = Date.parse(before) / 1000;
+        const claim = { pid: 123, start: `proc-start-epoch:${started}`,
+          at: new Date(Date.parse(before) + 3220).toISOString() };
+        const pair = { host_pid: claim.pid, host_claim: claim };
+        for (const patch of [
+          { host_pid: undefined }, { host_claim: undefined }, { host_pid: claim.pid + 1 },
+          ...[0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1].map(pid => ({ host_pid: pid, host_claim: { ...claim, pid } })),
+          { host_session: {} }, { parent_session_id: 'lead' },
+          ...[{ start: `proc-start-epoch:${seconds}` }, { start: `proc-start-epoch:${started + 4}` },
+            { start: `proc-start-epoch:0${started}` }, { start: 'unknown' }, { at: undefined },
+            { at: claim.at.replace('Z', '+00:00') }, { at: new Date(seconds * 1000).toISOString() },
+          ].map(change => ({ host_claim: { ...claim, ...change } })),
+        ]) {
+          saveLost({ ...pair, ...patch });
+          assert.throws(() => prepare(), /pending task/);
+        }
+        // Two disposed children kept the same host PID; claims can postdate updated_at.
+        for (const [index, offset] of [3220, 2230].entries()) {
+          const task_id = `st_ab${index}`;
+          writeFileSync(join(store, 'tasks', `${task_id}.json`), JSON.stringify({ ...lost, task_id,
+            child_session_id: `retired-${index}`, host_pid: claim.pid,
+            updated_at: new Date(Date.parse(before) + offset - 1).toISOString(),
+            host_claim: { ...claim, at: new Date(Date.parse(before) + offset).toISOString() } }));
+        }
+        saveLost({});
+      }
       const command = await runningCommand(t, worktree);
       assert.throws(() => prepare(), /settled/);
       await command.stop();
@@ -3567,14 +3626,24 @@ exit 1
       const delivered = { role: 'toolResult', toolName: 'bash', toolCallId: 'release', isError: false,
         ...(laterError ? {} : { details: { status: 'completed' } }),
         content: [{ type: 'text', text: laterError ? `RESUME-WAITING\r\n${response.trim()}\r\n` : response.trimEnd() }] };
+      const trustedRoot = join(dirname(modulePath), '../../../..');
+      const { prompt } = readRegisteredAgents(trustedRoot)['fluo-issue-implementer'];
+      const roles = prompt.split('wait_command')[0].match(/\.agents\/[\w./-]+\.md/gu);
+      assert.deepEqual(roles, ['.agents/skills/issue-implement/references/implementer.md',
+        '.agents/skills/issue-implement/references/worker-recovery.md']);
+      const readRoles = base => roles.flatMap((path, index) => [
+        { role: 'assistant', content: [{ type: 'toolCall', name: 'read', id: `role-${index}`,
+          arguments: { path: join(base, path) } }] },
+        { role: 'toolResult', toolName: 'read', toolCallId: `role-${index}`, isError: false },
+      ]);
       const evidence = laterError ? [invoke, delivered] : [
-        { role: 'assistant', content: [{ type: 'toolCall', name: 'read', id: 'role',
-          arguments: { path: fileURLToPath(new URL('../../issue-implement/references/worker-recovery.md', import.meta.url)) } }] },
-        { role: 'toolResult', toolName: 'read', toolCallId: 'role', isError: false },
+        ...readRoles(trustedRoot),
         invoke, delivered, call('git status --short', 'checkout'),
         { role: 'toolResult', toolName: 'bash', toolCallId: 'checkout', isError: false },
       ];
       const submit = messages => native('st_e', prepared.marker, result, messages);
+      submit([...readRoles(worktree), invoke, delivered]);
+      assert.throws(() => step('return'), /native validation wait/);
       if (laterError) {
         const mimic = { role: 'assistant', content: [{ type: 'text', text: response }] };
         const background = structuredClone(invoke);

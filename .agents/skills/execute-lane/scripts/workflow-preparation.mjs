@@ -1488,22 +1488,78 @@ function verifyUpstreamRepair(root, input, repair, failedHead, stdout) {
   'adoption: upstream repair must modify every failing Node test file');
 }
 
+function darwinBootBoundary() {
+  const result = spawnSync('/usr/sbin/sysctl', ['-n', 'kern.boottime'], {
+    encoding: 'utf8', env: { LC_ALL: 'C', TZ: 'UTC' }, timeout: 5000,
+  });
+  const match = /^\{ sec = ([1-9]\d*), usec = \d{1,6} \} ([^\n]+)\n?$/u.exec(result.stdout);
+  // Discard the fractional second: an ambiguous boundary never proves retirement.
+  const boundary = Number(match?.[1]) * 1000;
+  requireInput(process.platform === 'darwin' && !result.error && result.status === 0 && result.signal === null
+    && result.stderr === '' && Number.isSafeInteger(boundary) && boundary < Date.now()
+    && Date.parse(`${match[2]} UTC`) === boundary, 'validation-only: unavailable Darwin boot time');
+  return boundary;
+}
+
+function previousBootHost({ host_pid: pid, host_claim: claim, host_session: session }, boot) {
+  const absent = value => value === undefined || value === null;
+  if (!absent(session)) return false;
+  if (absent(pid) && absent(claim)) return true;
+  if (!Number.isSafeInteger(pid) || pid <= 0 || claim?.pid !== pid || Object.keys(claim).length !== 3
+    || typeof claim.start !== 'string' || typeof claim.at !== 'string') return false;
+  const start = /^proc-start-epoch:([1-9]\d*)$/u.exec(claim.start);
+  const started = Number(start?.[1]) * 1000;
+  const claimed = Date.parse(claim.at);
+  // Host bookkeeping can follow the task's last update, but not the boot.
+  return Number.isSafeInteger(started) && started <= claimed && claimed < boot
+    && new Date(claimed).toISOString() === claim.at;
+}
+
+function unrelatedPreviousBootLoss(task, related, boot) {
+  const times = [task.created_at, task.started_at, task.terminal_at, task.updated_at];
+  const sessions = [task.parent_session_id, task.root_session_id];
+  if (task.child_session_id !== undefined) {
+    if (sessions.includes(task.child_session_id)) return false;
+    sessions.push(task.child_session_id);
+  }
+  return task.execution_mode === 'in-process' && task.residency_state === 'disposed'
+    && task.error_message === 'in-process task from a previous process cannot be reattached'
+    && task.run_start_epoch === 0 && task.notification?.run_epoch === 0
+    && previousBootHost(task, boot)
+    && !Object.hasOwn(task, 'final_response') && typeof task.task_id === 'string' && !related.has(task.task_id)
+    && sessions.every(id => typeof id === 'string' && /^[\w-][\w.-]*$/u.test(id) && !related.has(id))
+    && (task.spawn_spec === undefined || (typeof task.spawn_spec?.prompt === 'string' && task.spawn_spec.prompt.trim()
+      && !task.spawn_spec.prompt.includes('Fluo recovery dispatch:')))
+    && times.every((stamp, index) => typeof stamp === 'string' && Number.isFinite(Date.parse(stamp))
+      && new Date(stamp).toISOString() === stamp && Date.parse(stamp) > 0 && Date.parse(stamp) < boot
+      && (!index || Date.parse(times[index - 1]) <= Date.parse(stamp)));
+}
+
 // Historical terminal records need not carry timing evidence for this run.
 // Still reject any live or unknown task except the worker currently binding.
-function settledValidationTasks(tasks, id, worker) {
+function settledValidationTasks(tasks, identity, predecessor, lead, worker) {
+  const related = new Set([lead.id, lead.spawnedBy?.parentSessionId, worker?.id,
+    identity.id, identity.parent, identity.child, predecessor.id, predecessor.parent, predecessor.child]);
+  const lost = [];
   let selected;
   for (const name of readdirSync(tasks).filter(name => /^st_[a-f0-9]+\.json$/u.test(name))) {
     const path = resolve(tasks, name);
     requireInput(realpathSync(path) === path && lstatSync(path).isFile(), 'validation-only: redirected task');
     const task = JSON.parse(readFileSync(path));
     requireInput(name === `${task.task_id}.json`, 'validation-only: invalid task record');
-    if (task.task_id === id) selected = task;
+    if (task.task_id === identity.id) selected = task;
+    if (task.task_id === worker?.id) related.add(task.child_session_id);
     const prompt = task.spawn_spec?.prompt;
     if (worker && typeof prompt === 'string' && prompt.split('\n').includes(worker.marker)) {
       requireInput(task.task_id === worker.id, 'validation-only: duplicate worker');
     }
-    if (task.task_id !== worker?.binding) requireInput(['completed', 'error', 'interrupted', 'cancelled'].includes(task.status),
+    if (task.status === 'lost') lost.push(task);
+    else if (task.task_id !== worker?.binding) requireInput(['completed', 'error', 'interrupted', 'cancelled'].includes(task.status),
       'validation-only: pending task');
+  }
+  if (lost.length) {
+    const boot = darwinBootBoundary();
+    requireInput(lost.every(task => unrelatedPreviousBootLoss(task, related, boot)), 'validation-only: pending task');
   }
   return selected;
 }
@@ -1540,7 +1596,8 @@ function validationSource(root, source, original, baseline, grant, worker, host 
 
   const { agentDir, lead } = host;
   const tasks = resolve(recoveryNativeStore(agentDir, root), 'tasks');
-  const snapshot = settledValidationTasks(tasks, identity.id, worker);
+  const inventory = () => settledValidationTasks(tasks, identity, baseline.identity, lead, worker);
+  const snapshot = inventory();
   const epoch = snapshot?.run_start_epoch;
   requireInput(Number.isSafeInteger(epoch) && epoch > 0, 'validation-only: expected later terminal epoch');
   const terminal = readRecoveryTask(host, root, identity.id, marker, { ...identity, epoch });
@@ -1573,7 +1630,7 @@ function validationSource(root, source, original, baseline, grant, worker, host 
     accepted_contract_path: store.path('original-contract.json'), input, contract, result: null }, undefined, recoveryResult, baseline);
   requireInput(admission.current_head_sha === head && isDeepStrictEqual(admission.reasons, ['missing-result']),
     'validation-only: expected settled exact repair merge');
-  requireInput(isDeepStrictEqual(settledValidationTasks(tasks, identity.id, worker), snapshot),
+  requireInput(isDeepStrictEqual(inventory(), snapshot),
     'validation-only: changed terminal during settlement');
   return { source, grant: { approval, checkpoint, owner, lanePath }, lead: lead.spawnedBy?.parentSessionId ?? lead.id, identity, epoch,
     terminal_sha256: sha256(JSON.stringify(terminal.task)) };
