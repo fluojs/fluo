@@ -5,6 +5,7 @@
 //   init            --root . --lane-id <id> --issue <n> [--issue <n> ...] [--preflight-overlap]
 //   add-issue       --root . --lane <path> --issue <n> --reason <reason>
 //   plan            --root . --lane <path> --issue <n>
+//   environment     --root . --lane <path> --issue <n> --prepare [--frozen-install <head-sha>]
 //   isolate-fix-back --root . --lane <path> --issue <n> --assignment-file <wrapper> --bwrap <path> --isolation-decision <path>
 //   plan-all        --root . --lane <path> [--with-retro]
 //   watch           --root . --lane <path> [--interval 60] [--once] [--stall-after 15]
@@ -69,10 +70,11 @@ import { coordinateGeneratedIntegration, coordinatePreflightOverlap, externalOve
 import { observeKnownBaseline, validateKnownBaseline } from "./known-baseline.mjs";
 import { assertAgentIdentity, dispatchFor, DispatchPreparationError, readRegisteredAgents, validateDispatchTarget, validateUnavailableTarget } from "./dispatch-targets.mjs";
 import { initialLanePath } from "./execution-lane-path.mjs";
-import { ensureCheckout, ensureEnvironment, executeWithEnvironment, executionPrefix, isRecoveryProbe, stageGuide } from "./lane-environment.mjs";
+import { captureFrozenInstall, ensureCheckout, ensureEnvironment, executeWithEnvironment, executionPrefix,
+	isRecoveryProbe, requirements, stageGuide, validateEnvironmentCheckout } from "./lane-environment.mjs";
 import { checkpoint, matchesCheckpoint } from "./lane-checkpoint.mjs";
 import { adjustLane, adjustmentDecision, adjustments, paused } from "./lane-adjustment.mjs";
-import { assertRecoveryLead, checkUnstartedPredecessor, managedStep, observeInterruptedFixBack, pendingReviewAxes, recoveryLeadSource, recoveryStep, verificationOrder, verifyReviewerDelivery, waitResumeRelease, WorkflowPreparationError } from "./workflow-preparation.mjs";
+import { assertRecoveryLead, checkUnstartedPredecessor, managedStep, observeImplementProcesses, observeInterruptedFixBack, pendingReviewAxes, recoveryLeadSource, recoveryStep, verificationOrder, verifyReviewerDelivery, waitResumeRelease, WorkflowPreparationError } from "./workflow-preparation.mjs";
 import { RECOVERY_BUDGET_MS } from "./retry-budget.mjs";
 import { isolatedLane, observeIsolationDecision, prepareIsolatedFixBack } from "./isolated-fix-back.mjs";
 import { managedMarker, managedRoots, serveManaged } from "./managed-execution.mjs";
@@ -1279,6 +1281,10 @@ export const observeIssue = (root, lane, issue, {
 
 const main = async () => {
 	const [command, ...args] = process.argv.slice(2);
+	const frozenFlags = args.filter(value => /^--frozen-install(?:=|$)/u.test(value));
+	if (frozenFlags.length && (command !== "environment" || frozenFlags.length !== 1 || frozenFlags[0] !== "--frozen-install")) {
+		throw new WorkflowPreparationError("use --frozen-install <head-sha> only with environment --prepare");
+	}
 	if ((["managed-bind", "managed-run", "managed-serve"].includes(command) && args.some(value =>
 		/^--(?:transport|call-id)(?:=|$)/u.test(value))) || (command === "recovery" && arg(args, "--action", null) === "restart-rejected")) {
 		throw new WorkflowPreparationError("retired managed transport; use its historical producer to inspect prior records");
@@ -2273,6 +2279,7 @@ const main = async () => {
 		const projected = withRetryDecision(entry, decision, Date.now());
 		const probe = args.includes("--recovery");
 		const prepare = args.includes("--prepare");
+		const frozenHead = arg(args, "--frozen-install", null);
 		if (!obs.preflightPolicy || obs.observationFailures.length || !obs.worktree || !obs.headSha ||
 			privateLane || (!probe && !["implement", "fix-back", "review"].includes(projected.action))) {
 			throw recoveryError("dev-env: preparation requires a current executable plan and a non-isolated checkout");
@@ -2290,13 +2297,57 @@ const main = async () => {
 				throw recoveryError(error.message);
 			}
 		}
-		const report = ensureCheckout(root, entry, obs, prepare, { probe });
-		const fresh = issueEntry(loadLane(lanePath), issue);
-		if (!isDeepStrictEqual(entry, fresh)) throw recoveryError("dev-env: lane entry changed during preparation; re-plan");
-		process.stdout.write(`${JSON.stringify({ issue, head: obs.headSha, contract: obs.preflight.sha256, environment: report,
-			...(probe ? { recovery_stage: recovery.stage } : {}),
-			lead_argv: executionPrefix(root, obs.preflight), worker_argv: !probe && process.platform === "darwin"
-				? executionPrefix(obs.worktree, obs.preflight) : null })}\n`);
+		let frozen_install;
+		let environment_stderr;
+		const captureStderr = frozenFlags.length ? text => { environment_stderr = (environment_stderr ?? "") + text; } : undefined;
+		const validateFrozenPlan = (currentLane, currentObs, currentDecision) => {
+			const currentEntry = issueEntry(currentLane, issue);
+			if (!prepare || probe || selected || isolatedLane(root, currentLane.lane_id) ||
+				currentDecision.action !== "review" || currentObs.observationFailures.length ||
+				currentObs.preflightPolicy?.sha256 !== obs.preflightPolicy.sha256 ||
+				currentObs.preflight?.sha256 !== obs.preflight.sha256 ||
+				currentObs.headSha !== frozenHead || currentObs.worktree !== obs.worktree ||
+				!requirements(currentObs.preflight).tasks.includes("build") || !isDeepStrictEqual(entry, currentEntry)) {
+				throw recoveryError("dev-env: frozen install requires --prepare and a current exact-head review with declared local build requirements");
+			}
+			assertRecoveryLead(realpathSync(root));
+			checkOwner(currentLane, issue);
+			validateEnvironmentCheckout(root, currentEntry, currentObs, true, true);
+			if (observeImplementProcesses(currentObs.worktree, root).length) {
+				throw recoveryError("dev-env: frozen install requires an idle checkout");
+			}
+			validateEnvironmentCheckout(root, currentEntry, currentObs, true, true);
+		};
+		const recheckFrozenPlan = () => {
+			const freshLane = loadLane(lanePath);
+			const current = issueEntry(freshLane, issue);
+			const { obs: freshObs, decision: freshDecision } = observeCoordinated(freshLane).coordinated.find(row => row.issue === issue);
+			validateFrozenPlan(freshLane, freshObs, withRetryDecision(current, freshDecision, Date.now()));
+		};
+		try {
+			if (frozenFlags.length) {
+				validateFrozenPlan(lane, obs, projected);
+				ensureEnvironment(obs.worktree, ["base"], { probe: true, captureStderr });
+				recheckFrozenPlan();
+				frozen_install = captureFrozenInstall(obs.worktree, obs.headSha, obs.preflight.sha256);
+				recheckFrozenPlan();
+				if (!frozen_install.complete || frozen_install.exit_code !== 0 || frozen_install.signal !== null) {
+					throw recoveryError("dev-env: frozen install did not complete successfully; inspect captured output");
+				}
+			}
+			const report = ensureCheckout(root, entry, obs, prepare, { probe, captureStderr });
+			if (frozenFlags.length) recheckFrozenPlan();
+			const fresh = issueEntry(loadLane(lanePath), issue);
+			if (!isDeepStrictEqual(entry, fresh)) throw recoveryError("dev-env: lane entry changed during preparation; re-plan");
+			process.stdout.write(`${JSON.stringify({ issue, head: obs.headSha, contract: obs.preflight.sha256, environment: report,
+				...(probe ? { recovery_stage: recovery.stage } : {}), frozen_install, environment_stderr,
+				lead_argv: executionPrefix(root, obs.preflight), worker_argv: !probe && process.platform === "darwin"
+					? executionPrefix(obs.worktree, obs.preflight) : null })}\n`);
+		} catch (error) {
+			if (!frozenFlags.length) throw error;
+			throw Object.assign(error.name === "WorkflowPreparationError" ? error : recoveryError(error.message),
+				{ frozen_install, environment_stderr });
+		}
 		return;
 	}
 	if (command === "review-pending" || command === "verification-order") {
@@ -2711,7 +2762,8 @@ if (
 				issue: error.issue, field: error.field, error: error.message })}\n`);
 		} else if (error.name === "WorkflowPreparationError") {
 			process.stderr.write(`${JSON.stringify({ status: "blocked", kind: error.kind,
-				error: error.message, fix_back_eligible: false })}\n`);
+				error: error.message, fix_back_eligible: false,
+				frozen_install: error.frozen_install, environment_stderr: error.environment_stderr })}\n`);
 		} else {
 			if (!(error instanceof DispatchPreparationError)) throw error;
 			process.stderr.write(`${JSON.stringify({ status: "blocked", kind: error.kind,

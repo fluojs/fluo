@@ -1,11 +1,12 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { accessSync, constants, existsSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { isAbsolute, resolve } from 'node:path';
+import { isAbsolute, relative, resolve, sep } from 'node:path';
 
 const blocked = message => Object.assign(new TypeError(`dev-env: ${message}`), {
   name: 'WorkflowPreparationError', kind: 'input-preparation', fix_back_eligible: false,
 });
+const captureLimit = 16 * 1024 * 1024;
 
 function executable() {
   const path = process.env.FLUO_DEV_BIN ?? resolve(homedir(), '.local/bin/dev');
@@ -80,14 +81,17 @@ export function stageGuide(entry, decision, platform = process.platform) {
     : requirements(useContract ? entry.facts?.preflight?.value : null) };
 }
 
-export function ensureEnvironment(root, tasks, { prepare = false, build = false, probe = false } = {}) {
+export function ensureEnvironment(root, tasks, { prepare = false, build = false, probe = false, captureStderr } = {}) {
   const cwd = realpathSync(root);
   if (probe && (prepare || build)) throw blocked('recovery probes cannot prepare or build');
   const action = probe ? 'capabilities' : 'ensure';
   const argv = [action, '--root', cwd, '--task', tasks.join(','), '--json', '--fresh'];
   if (prepare) argv.push('--prepare');
   if (build) argv.push('--build');
-  const result = spawnSync(executable(), argv, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
+  const result = spawnSync(executable(), argv, { cwd, encoding: 'utf8',
+    stdio: ['ignore', 'pipe', captureStderr ? 'pipe' : 'inherit'],
+    ...(captureStderr ? { maxBuffer: captureLimit } : {}) });
+  if (result.stderr) captureStderr?.(result.stderr);
   let report;
   try { report = JSON.parse(result.stdout); }
   catch { throw blocked('missing v1 JSON response; update the installed dev-env CLI'); }
@@ -102,25 +106,52 @@ export function ensureEnvironment(root, tasks, { prepare = false, build = false,
   return report;
 }
 
-export function ensureCheckout(root, entry, obs, prepare, { probe = false } = {}) {
+export function validateEnvironmentCheckout(root, entry, obs, prepare, frozen = false) {
   const cwd = obs.worktree;
   const git = (path, ...args) => execFileSync('git', ['--no-optional-locks', '-C', path, ...args],
     { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
   const common = path => realpathSync(git(path, 'rev-parse', '--path-format=absolute', '--git-common-dir'));
-  const validate = () => {
-    if (!cwd || !new RegExp(`^issue-${entry.issue}(?:-[a-z0-9]+)*$`, 'u').test(entry.branch) ||
-        realpathSync(cwd) !== resolve(realpathSync(root), '.worktrees', entry.branch) ||
-        common(cwd) !== common(root) || git(cwd, 'branch', '--show-current') !== entry.branch ||
-        git(cwd, 'rev-parse', 'HEAD') !== obs.headSha || (prepare && git(cwd, 'status', '--porcelain'))) {
-      throw blocked('expected an unchanged, assigned checkout; preserve dirty work and re-plan');
+  if (!cwd || !new RegExp(`^issue-${entry.issue}(?:-[a-z0-9]+)*$`, 'u').test(entry.branch) ||
+      realpathSync(cwd) !== resolve(realpathSync(root), '.worktrees', entry.branch) ||
+      common(cwd) !== common(root) || git(cwd, 'branch', '--show-current') !== entry.branch ||
+      git(cwd, 'rev-parse', 'HEAD') !== obs.headSha ||
+      (prepare && git(cwd, 'status', '--porcelain', ...(frozen ? ['--untracked-files=all'] : [])))) {
+    throw blocked('expected an unchanged, assigned checkout; preserve dirty work and re-plan');
+  }
+  if (frozen) {
+    const lock = resolve(cwd, 'pnpm-lock.yaml');
+    if (!/^100644 blob [0-9a-f]+\tpnpm-lock\.yaml$/u.test(git(cwd, 'ls-tree', 'HEAD', '--', 'pnpm-lock.yaml')) ||
+        !existsSync(lock) || realpathSync(lock) !== lock || !statSync(lock).isFile()) {
+      throw blocked('frozen install requires a tracked regular pnpm-lock.yaml in the assigned checkout');
     }
-  };
+    const devPath = relative(resolve(realpathSync(root), '.worktrees'), executable());
+    if (devPath === '' || (devPath !== '..' && !devPath.startsWith(`..${sep}`) && !isAbsolute(devPath))) {
+      throw blocked('use the trusted dev-env CLI outside candidate worktrees');
+    }
+  }
+}
+
+export function captureFrozenInstall(cwd, headSha, contractSha) {
+  const argv = [executable(), 'prepare', '--root', cwd];
+  const started = performance.now();
+  const result = spawnSync(argv[0], argv.slice(1), {
+    cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: captureLimit,
+  });
+  return { argv, cwd, head_sha: headSha, contract_sha256: contractSha,
+    duration_ms: Math.round(performance.now() - started), exit_code: result.status, signal: result.signal,
+    complete: !result.error && (result.status !== null || result.signal !== null),
+    capture_error: result.error?.code ?? null, stdout: result.stdout, stderr: result.stderr };
+}
+
+export function ensureCheckout(root, entry, obs, prepare, { probe = false, captureStderr } = {}) {
+  const cwd = obs.worktree;
+  const validate = () => validateEnvironmentCheckout(root, entry, obs, prepare);
   validate();
   const { tasks, artifacts } = requirements(obs.preflight);
   const install = prepare && tasks.some(task => ['build', 'release', 'redis', 'browser'].includes(task));
   const build = install && artifacts.some(path => !existsSync(resolve(cwd, path)));
   // The toolchain check runs repository code. Never run it in unfinished worker edits.
-  const report = ensureEnvironment(probe ? root : cwd, tasks, { prepare: install, build, probe });
+  const report = ensureEnvironment(probe ? root : cwd, tasks, { prepare: install, build, probe, captureStderr });
   validate();
   if (prepare && artifacts.some(path => !existsSync(resolve(cwd, path)))) throw blocked('required build outputs still missing');
   return report;

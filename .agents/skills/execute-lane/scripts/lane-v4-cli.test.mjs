@@ -3348,6 +3348,158 @@ console.log(JSON.stringify({ version: 1, action: args[0], root: process.cwd(), p
   assert.equal(readFileSync(log, 'utf8').trim().split('\n').length, 3);
 });
 
+function frozenInstallFixture(t, scenario) {
+  const f = fixture(t);
+  const agent = join(f.root, '.omo', 'native');
+  const lead = join(agent, 'sessions', 'lead.jsonl');
+  mkdirSync(dirname(lead), { recursive: true });
+  writeFileSync(lead, JSON.stringify({ type: 'session', id: 'fixture-lead', cwd: f.root,
+    ...(scenario === 'worker' ? { spawnedBy: { taskId: 'worker' } } : {}) }));
+  Object.assign(f.env, { OMO_CODING_AGENT_DIR: agent, PI_SESSION_FILE: lead, PI_SESSION_ID: 'fixture-lead' });
+
+  if (scenario !== 'untrusted') {
+    writeFileSync(join(f.root, 'pnpm-lock.yaml'), 'lockfileVersion: "9.0"\n');
+    f.git(f.root, 'add', 'pnpm-lock.yaml');
+    f.git(f.root, '-c', 'commit.gpgsign=false', 'commit', '-qm', 'fixture lockfile');
+    f.git(f.root, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+  }
+  const command = 'pnpm build';
+  f.set('preflight', f.preflight(scenario === 'undeclared' ? {} : {
+    validation: [command], validation_requirements: [
+      scenario === 'ci-only' ? { validation: command, kind: 'ci-only', check: 'Build', reason: 'Remote only' }
+        : { validation: command, kind: 'local', command, prerequisites: { tools: [],
+          artifacts: scenario === 'missing-build' ? [{ path: 'dist/required.js', kind: 'file' }] : [] } },
+    ],
+  }));
+  f.implement();
+  const { obs, decision } = f.plan();
+  assert.equal(decision.action, 'review');
+  const log = join(f.root, 'frozen.log');
+  f.env.FLUO_DEV_BIN = join(f.root, 'bin', 'dev');
+  writeFileSync(f.env.FLUO_DEV_BIN, `#!${process.execPath}
+const fs = require('node:fs');
+const args = process.argv.slice(2);
+fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify(args)+'\\n');
+if (args[0] === 'prepare') {
+  process.stdout.write('frozen stdout\\n');
+  process.stderr.write('frozen stderr\\n');
+  if (${scenario === 'dirty-after'}) fs.writeFileSync('docs/guide.md', 'changed during install');
+  if (${scenario === 'head-after'}) require('node:child_process').execFileSync('git', ['reset', '--hard', 'HEAD^']);
+  process.exitCode = ${scenario === 'failed' ? 17 : 0};
+} else {
+  if (args.includes('--build')) {
+    fs.mkdirSync('dist', { recursive: true });
+    fs.writeFileSync('dist/required.js', 'built');
+  }
+  const ready = !(${scenario === 'not-ready'} && args[0] === 'ensure');
+  if (!ready) process.stderr.write('ensure stderr\\n');
+  console.log(JSON.stringify({version:1, action:args[0], root:process.cwd(), project:'fluo',
+    tasks:args[args.indexOf('--task')+1].split(','), ready, checks:[{name:'dependencies',status:ready ? 'pass' : 'fail'}]}));
+  process.exitCode = ready ? 0 : 1;
+}
+`, { mode: 0o755 });
+  if (scenario === 'missing-build') {
+    // Model a repository whose build output is ignored.
+    appendFileSync(join(f.root, '.git', 'info', 'exclude'), '\ndist/\n');
+  }
+  return { ...f, obs, args: [...f.common, '--prepare', '--frozen-install', obs.headSha],
+    calls: () => existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').map(JSON.parse) : [] };
+}
+
+test('lane frozen install: already-ready dependencies -> capture dedicated prepare before ordinary ensure', t => {
+  const f = frozenInstallFixture(t, 'ready');
+  const lane = readFileSync(f.lanePath);
+  const baseline = f.cli('environment', [...f.common, '--prepare']);
+  assert.equal(JSON.parse(baseline.stdout).frozen_install, undefined);
+  assert.deepEqual(f.calls().map(args => args[0]), ['ensure']);
+
+  const result = f.cli('environment', f.args);
+
+  assert.equal(result.stderr, '');
+  const { frozen_install: install, environment } = JSON.parse(result.stdout);
+  assert.deepEqual(f.calls().map(args => args[0]), ['ensure', 'capabilities', 'prepare', 'ensure']);
+  assert.deepEqual(f.calls()[2], ['prepare', '--root', f.worktree]);
+  assert.equal(environment.ready, true);
+  assert.equal(install.head_sha, f.obs.headSha);
+  assert.equal(install.contract_sha256, f.obs.preflight.sha256);
+  assert.equal(install.exit_code, 0);
+  assert.equal(install.signal, null);
+  assert.equal(install.stdout, 'frozen stdout\n');
+  assert.equal(install.stderr, 'frozen stderr\n');
+  assert.deepEqual(readFileSync(f.lanePath), lane);
+});
+
+test('lane frozen install: missing declared build output -> install-only capture precedes ordinary build', t => {
+  const f = frozenInstallFixture(t, 'missing-build');
+
+  const result = f.cli('environment', f.args);
+
+  assert.deepEqual(f.calls().map(args => [args[0], args.includes('--build')]),
+    [['capabilities', false], ['prepare', false], ['ensure', true]]);
+  assert.equal(JSON.parse(result.stdout).frozen_install.stdout, 'frozen stdout\n');
+  assert.ok(existsSync(join(f.worktree, 'dist', 'required.js')));
+});
+
+for (const scenario of ['failed', 'dirty-after', 'head-after', 'not-ready']) {
+  test(`lane frozen install: ${scenario} -> typed block retains actual install result without readiness`, t => {
+    const f = frozenInstallFixture(t, scenario);
+
+    const result = f.cli('environment', f.args, false);
+
+    assert.equal(result.stdout, '');
+    const { kind, fix_back_eligible, frozen_install: install, environment_stderr: readinessStderr } = JSON.parse(result.stderr);
+    assert.equal(kind, 'input-preparation');
+    assert.equal(fix_back_eligible, false);
+    assert.equal(install.exit_code, scenario === 'failed' ? 17 : 0);
+    assert.equal(install.stdout, 'frozen stdout\n');
+    assert.equal(install.stderr, 'frozen stderr\n');
+    assert.equal(readinessStderr, scenario === 'not-ready' ? 'ensure stderr\n' : undefined);
+    assert.deepEqual(f.calls().map(args => args[0]), ['capabilities', 'prepare', ...(scenario === 'not-ready' ? ['ensure'] : [])]);
+  });
+}
+
+for (const scenario of ['no-prepare', 'probe', 'stale', 'dirty', 'ci-only', 'undeclared', 'worker', 'untrusted', 'candidate-dev', 'private', 'ownership']) {
+  test(`lane frozen install: ${scenario} -> reject before invoking dev`, t => {
+    const f = frozenInstallFixture(t, scenario);
+    let args = f.args;
+    if (scenario === 'no-prepare') args = args.filter(arg => arg !== '--prepare');
+    if (scenario === 'probe') args = [...args, '--recovery'];
+    if (scenario === 'stale') args = [...args.slice(0, -1), '0'.repeat(40)];
+    if (scenario === 'dirty') writeFileSync(join(f.worktree, 'docs/guide.md'), 'preserve dirty');
+    if (scenario === 'private') writeFileSync(join(f.root, '.omo', 'isolated-fix-back.json'), '{}');
+    if (scenario === 'candidate-dev') {
+      const candidateDev = join(f.worktree, 'bin', 'dev');
+      mkdirSync(dirname(candidateDev));
+      cpSync(f.env.FLUO_DEV_BIN, candidateDev);
+      f.env.FLUO_DEV_BIN = candidateDev;
+    }
+    if (scenario === 'ownership') {
+      f.cli('require-ownership', [...f.common, '--authority', join(f.root, 'owner.git'),
+        '--repository', 'https://github.com/fluojs/fluo.git']);
+    }
+
+    const result = f.cli('environment', args, false);
+
+    assert.equal(result.stdout, '');
+    assert.equal(JSON.parse(result.stderr).kind, 'input-preparation');
+    assert.deepEqual(f.calls(), []);
+  });
+}
+
+test('lane frozen install: live process in the assigned checkout -> reject before invoking dev', async t => {
+  const f = frozenInstallFixture(t, 'active');
+  const worker = spawn(process.execPath, ['-e', 'process.stdout.write("ready"); process.stdin.resume()'],
+    { cwd: f.worktree, stdio: ['pipe', 'pipe', 'pipe'] });
+  const closed = once(worker, 'close');
+  t.after(async () => { worker.kill(); await closed; });
+  await once(worker.stdout, 'data');
+
+  const result = f.cli('environment', f.args, false);
+
+  assert.match(JSON.parse(result.stderr).error, /idle checkout/);
+  assert.deepEqual(f.calls(), []);
+});
+
 test('ownership policy: absence of a matching host grant blocks only the selected issue', t => {
   const f = fixture(t);
   prepareAddition(f, 43);
