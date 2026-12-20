@@ -2324,19 +2324,23 @@ const main = async () => {
 			const { obs: freshObs, decision: freshDecision } = observeCoordinated(freshLane).coordinated.find(row => row.issue === issue);
 			validateFrozenPlan(freshLane, freshObs, withRetryDecision(current, freshDecision, Date.now()));
 		};
+		const runFrozenStep = run => {
+			try { return run(); }
+			finally { recheckFrozenPlan(); }
+		};
 		try {
 			if (frozenFlags.length) {
 				validateFrozenPlan(lane, obs, projected);
-				ensureEnvironment(obs.worktree, ["base"], { probe: true, captureStderr });
-				recheckFrozenPlan();
-				frozen_install = captureFrozenInstall(obs.worktree, obs.headSha, obs.preflight.sha256);
-				recheckFrozenPlan();
+				runFrozenStep(() => ensureEnvironment(obs.worktree, ["base"], { probe: true, captureStderr }));
+				runFrozenStep(() => {
+					frozen_install = captureFrozenInstall(obs.worktree, obs.headSha, obs.preflight.sha256);
+				});
 				if (!frozen_install.complete || frozen_install.exit_code !== 0 || frozen_install.signal !== null) {
 					throw recoveryError("dev-env: frozen install did not complete successfully; inspect captured output");
 				}
 			}
-			const report = ensureCheckout(root, entry, obs, prepare, { probe, captureStderr });
-			if (frozenFlags.length) recheckFrozenPlan();
+			const ensure = () => ensureCheckout(root, entry, obs, prepare, { probe, captureStderr });
+			const report = frozenFlags.length ? runFrozenStep(ensure) : ensure();
 			const fresh = issueEntry(loadLane(lanePath), issue);
 			if (!isDeepStrictEqual(entry, fresh)) throw recoveryError("dev-env: lane entry changed during preparation; re-plan");
 			process.stdout.write(`${JSON.stringify({ issue, head: obs.headSha, contract: obs.preflight.sha256, environment: report,

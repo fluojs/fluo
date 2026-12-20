@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { accessSync, constants, existsSync, realpathSync, statSync } from 'node:fs';
+import { accessSync, constants, existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 
@@ -108,8 +108,10 @@ export function ensureEnvironment(root, tasks, { prepare = false, build = false,
 
 export function validateEnvironmentCheckout(root, entry, obs, prepare, frozen = false) {
   const cwd = obs.worktree;
-  const git = (path, ...args) => execFileSync('git', ['--no-optional-locks', '-C', path, ...args],
-    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  const gitBytes = (path, ...args) => execFileSync('git',
+    ['--no-optional-locks', ...(frozen ? ['--no-replace-objects'] : []), '-C', path, ...args],
+    { stdio: ['ignore', 'pipe', 'pipe'], ...(frozen ? { maxBuffer: 64 * 1024 * 1024 } : {}) });
+  const git = (path, ...args) => gitBytes(path, ...args).toString('utf8').trim();
   const common = path => realpathSync(git(path, 'rev-parse', '--path-format=absolute', '--git-common-dir'));
   if (!cwd || !new RegExp(`^issue-${entry.issue}(?:-[a-z0-9]+)*$`, 'u').test(entry.branch) ||
       realpathSync(cwd) !== resolve(realpathSync(root), '.worktrees', entry.branch) ||
@@ -119,10 +121,19 @@ export function validateEnvironmentCheckout(root, entry, obs, prepare, frozen = 
     throw blocked('expected an unchanged, assigned checkout; preserve dirty work and re-plan');
   }
   if (frozen) {
+    const index = gitBytes(cwd, 'ls-files', '-v', '-z').toString('utf8').split('\0').filter(Boolean);
+    if (!index.every(path => path.startsWith('H '))) {
+      throw blocked('frozen install requires an index without hidden tracked entries');
+    }
     const lock = resolve(cwd, 'pnpm-lock.yaml');
-    if (!/^100644 blob [0-9a-f]+\tpnpm-lock\.yaml$/u.test(git(cwd, 'ls-tree', 'HEAD', '--', 'pnpm-lock.yaml')) ||
+    const headLock = /^100644 blob ([0-9a-f]+)\tpnpm-lock\.yaml$/u
+      .exec(git(cwd, 'ls-tree', obs.headSha, '--', 'pnpm-lock.yaml'));
+    if (!headLock ||
         !existsSync(lock) || realpathSync(lock) !== lock || !statSync(lock).isFile()) {
       throw blocked('frozen install requires a tracked regular pnpm-lock.yaml in the assigned checkout');
+    }
+    if (!readFileSync(lock).equals(gitBytes(cwd, 'cat-file', 'blob', headLock[1]))) {
+      throw blocked('frozen install requires pnpm-lock.yaml bytes to match HEAD');
     }
     const devPath = relative(resolve(realpathSync(root), '.worktrees'), executable());
     if (devPath === '' || (devPath !== '..' && !devPath.startsWith(`..${sep}`) && !isAbsolute(devPath))) {

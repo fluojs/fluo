@@ -53,7 +53,8 @@ Use the trusted lead session and confirm that the assigned checkout and its
 dependency scripts are trusted and that no other session owns it. This does
 not apply to recovery probes, private/independent attempts, legacy undeclared
 requirements, CI-only checks, or detached review copies. The CLI requires a
-clean, idle assigned worktree and a tracked regular `pnpm-lock.yaml`. It checks
+clean, idle assigned worktree with no hidden index entries and a tracked
+regular `pnpm-lock.yaml` whose worktree bytes match the planned HEAD. It checks
 fresh base readiness, executes the trusted `dev prepare --root <worktree>`
 under dev-env's exclusive lock, and revalidates the exact head, plan, ownership
 and checkout before continuing with ordinary environment readiness and any

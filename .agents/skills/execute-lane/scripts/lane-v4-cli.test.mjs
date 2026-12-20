@@ -3380,6 +3380,10 @@ function frozenInstallFixture(t, scenario) {
 const fs = require('node:fs');
 const args = process.argv.slice(2);
 fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify(args)+'\\n');
+if (${JSON.stringify(scenario)} === 'hidden-after-' + args[0]) {
+  require('node:child_process').execFileSync('git', ['update-index', '--assume-unchanged', 'pnpm-lock.yaml']);
+  fs.writeFileSync('pnpm-lock.yaml', 'changed during dev\\n');
+}
 if (args[0] === 'prepare') {
   process.stdout.write('frozen stdout\\n');
   process.stderr.write('frozen stderr\\n');
@@ -3483,6 +3487,60 @@ for (const scenario of ['no-prepare', 'probe', 'stale', 'dirty', 'ci-only', 'und
     assert.equal(result.stdout, '');
     assert.equal(JSON.parse(result.stderr).kind, 'input-preparation');
     assert.deepEqual(f.calls(), []);
+  });
+}
+
+for (const flag of ['assume-unchanged', 'skip-worktree']) {
+  test(`lane frozen install: ${flag} hides a modified lockfile -> reject without invoking dev`, t => {
+    const f = frozenInstallFixture(t, flag);
+    f.git(f.worktree, 'update-index', `--${flag}`, 'pnpm-lock.yaml');
+    writeFileSync(join(f.worktree, 'pnpm-lock.yaml'), 'different lockfile\n');
+    assert.equal(f.git(f.worktree, 'status', '--porcelain', '--untracked-files=all'), '');
+
+    const result = f.cli('environment', f.args, false);
+
+    assert.deepEqual(f.calls(), []);
+    assert.equal(result.stdout, '');
+    assert.equal(JSON.parse(result.stderr).kind, 'input-preparation');
+  });
+  test(`lane frozen install: ${flag} on another tracked file -> reject without invoking dev`, t => {
+    const f = frozenInstallFixture(t, flag);
+    f.git(f.worktree, 'update-index', `--${flag}`, 'docs/guide.md');
+    assert.equal(f.git(f.worktree, 'status', '--porcelain', '--untracked-files=all'), '');
+
+    const result = f.cli('environment', f.args, false);
+
+    assert.deepEqual(f.calls(), []);
+    assert.equal(result.stdout, '');
+    assert.equal(JSON.parse(result.stderr).kind, 'input-preparation');
+  });
+}
+
+test('lane frozen install: Git-normalized lockfile bytes differ from HEAD -> reject without invoking dev', t => {
+  const f = frozenInstallFixture(t, 'normalized');
+  f.git(f.worktree, 'config', 'core.autocrlf', 'true');
+  writeFileSync(join(f.worktree, 'pnpm-lock.yaml'), 'lockfileVersion: "9.0"\r\n');
+  f.git(f.worktree, 'add', '--', 'pnpm-lock.yaml');
+  assert.equal(f.git(f.worktree, 'status', '--porcelain', '--untracked-files=all'), '');
+  assert.equal(f.git(f.worktree, 'ls-files', '-v', '--', 'pnpm-lock.yaml'), 'H pnpm-lock.yaml');
+
+  const result = f.cli('environment', f.args, false);
+
+  assert.deepEqual(f.calls(), []);
+  assert.equal(result.stdout, '');
+  assert.equal(JSON.parse(result.stderr).kind, 'input-preparation');
+});
+
+const frozenDevSteps = ['capabilities', 'prepare', 'ensure'];
+for (const [index, step] of frozenDevSteps.entries()) {
+  test(`lane frozen install: hidden lockfile edit after dev ${step} -> reject before continuing`, t => {
+    const f = frozenInstallFixture(t, `hidden-after-${step}`);
+
+    const result = f.cli('environment', f.args, false);
+
+    assert.deepEqual(f.calls().map(args => args[0]), frozenDevSteps.slice(0, index + 1));
+    assert.equal(result.stdout, '');
+    assert.equal(JSON.parse(result.stderr).kind, 'input-preparation');
   });
 }
 
