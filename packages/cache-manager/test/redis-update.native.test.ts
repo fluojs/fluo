@@ -99,8 +99,8 @@ let secondClient: Redis;
 let first: CacheService;
 let second: CacheService;
 let prefix: string;
-let firstApp: ApplicationContext;
-let secondApp: ApplicationContext;
+type FixtureApp = Pick<ApplicationContext, 'get' | 'close'>;
+let firstApp: FixtureApp;
 
 async function expectSharedClientUsable(client: Redis) {
   await expect(client.ping()).resolves.toBe('PONG');
@@ -119,6 +119,149 @@ async function createApp(keyPrefix: string) {
   return FluoFactory.createApplicationContext(AppModule);
 }
 
+function createAppFixture(keyPrefix: string, create: (keyPrefix: string) => Promise<FixtureApp> = createApp) {
+  const apps: FixtureApp[] = [];
+  const acquire = async () => {
+    const app = await create(keyPrefix);
+    apps.push(app);
+    return app;
+  };
+  const closeApps = async () => {
+    const outcomes = await Promise.allSettled(apps.splice(0).map(async (app) => app.close()));
+    return outcomes.flatMap((outcome) => outcome.status === 'rejected' ? [outcome.reason] : []);
+  };
+
+  return {
+    async setup() {
+      const acquisitions = [acquire(), acquire()] as const;
+      try {
+        const [firstApp, secondApp] = await Promise.all(acquisitions);
+        const [firstClient, secondClient, first, second] = await Promise.all([
+          firstApp.get<Redis>(REDIS_CLIENT),
+          secondApp.get<Redis>(REDIS_CLIENT),
+          firstApp.get(CacheService),
+          secondApp.get(CacheService),
+        ]);
+        return { firstApp, firstClient, secondClient, first, second };
+      } catch (setupError) {
+        // A sibling creation may still return an app after Promise.all rejects.
+        await Promise.allSettled(acquisitions);
+        const closeErrors = await closeApps();
+        if (closeErrors.length > 0) {
+          throw new AggregateError([setupError, ...closeErrors], 'Redis app fixture setup and cleanup failed.');
+        }
+        throw setupError;
+      }
+    },
+    async close() {
+      const closeErrors = await closeApps();
+      if (closeErrors.length > 0) {
+        throw new AggregateError(closeErrors, 'Redis app fixture cleanup failed.');
+      }
+    },
+  };
+}
+
+describe('native Redis app fixture setup', () => {
+  it.each(['first', 'second'] as const)('closes only the %s app when it alone is created', async (successfulApp) => {
+    const setupError = new Error('App creation failed.');
+    const app = {
+      close: vi.fn(async () => {}),
+      async get(): Promise<never> { throw new Error('DI must not run after app creation fails.'); },
+    };
+    const failedApp = deferred();
+    const releaseApp = deferred();
+    const fail = async () => {
+      await failedApp.promise;
+      throw setupError;
+    };
+    const succeed = async () => {
+      await releaseApp.promise;
+      return app;
+    };
+    const create = vi.fn<(prefix: string) => Promise<FixtureApp>>()
+      .mockImplementationOnce(successfulApp === 'first' ? succeed : fail)
+      .mockImplementationOnce(successfulApp === 'second' ? succeed : fail);
+    const fixture = createAppFixture('test:', create);
+    const outcome = Promise.allSettled([fixture.setup()]);
+
+    const [earlier, later] = successfulApp === 'first' ? [releaseApp, failedApp] : [failedApp, releaseApp];
+    earlier.resolve();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    later.resolve();
+
+    const [result] = await outcome;
+    expect(result.status).toBe('rejected');
+    if (result.status === 'rejected') {
+      expect(result.reason).toBe(setupError);
+    }
+    expect(app.close).toHaveBeenCalledTimes(1);
+    await fixture.close();
+    expect(app.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes both acquired apps and preserves the DI lookup error', async () => {
+    const lookupError = new Error('DI lookup failed.');
+    const appWithFailedLookup = () => ({
+      close: vi.fn(async () => {}),
+      async get(): Promise<never> { throw lookupError; },
+    });
+    const first = appWithFailedLookup();
+    const second = appWithFailedLookup();
+    const create = vi.fn<(prefix: string) => Promise<FixtureApp>>()
+      .mockResolvedValueOnce(first)
+      .mockResolvedValueOnce(second);
+    const fixture = createAppFixture('test:', create);
+
+    await expect(fixture.setup()).rejects.toBe(lookupError);
+
+    expect(first.close).toHaveBeenCalledTimes(1);
+    expect(second.close).toHaveBeenCalledTimes(1);
+    await fixture.close();
+    expect(first.close).toHaveBeenCalledTimes(1);
+    expect(second.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for the other close and reports both setup and close failures', async () => {
+    const lookupError = new Error('DI lookup failed.');
+    const closeError = new Error('First app close failed.');
+    const releaseClose = deferred();
+    const first = {
+      close: vi.fn(async () => { throw closeError; }),
+      async get(): Promise<never> { throw lookupError; },
+    };
+    const second = {
+      close: vi.fn(() => releaseClose.promise),
+      get: first.get,
+    };
+    const create = vi.fn<(prefix: string) => Promise<FixtureApp>>()
+      .mockResolvedValueOnce(first)
+      .mockResolvedValueOnce(second);
+    const fixture = createAppFixture('test:', create);
+    const outcome = Promise.allSettled([fixture.setup()]);
+
+    try {
+      const pending = Symbol('close pending');
+      const checkpoint = new Promise<typeof pending>((resolve) => setImmediate(() => resolve(pending)));
+      expect(await Promise.race([outcome, checkpoint])).toBe(pending);
+      expect(second.close).toHaveBeenCalledTimes(1);
+    } finally {
+      releaseClose.resolve();
+    }
+
+    const [result] = await outcome;
+    expect(result).toMatchObject({ status: 'rejected', reason: expect.any(AggregateError) });
+    if (result.status === 'rejected' && result.reason instanceof AggregateError) {
+      expect(result.reason.errors).toHaveLength(2);
+      expect(result.reason.errors[0]).toBe(lookupError);
+      expect(result.reason.errors[1]).toBe(closeError);
+    }
+    await fixture.close();
+    expect(first.close).toHaveBeenCalledTimes(1);
+    expect(second.close).toHaveBeenCalledTimes(1);
+  });
+});
+
 beforeAll(async () => {
   const diagnosticDirectory = process.env.FLUO_VITEST_SHUTDOWN_DEBUG_DIR ?? '.artifacts/redis-native-fixture';
   redisFixture = await startRedisFixture({
@@ -130,33 +273,35 @@ beforeAll(async () => {
   port = redisFixture.port;
 }, REDIS_NATIVE_FIXTURE_BUDGET_MS * 2 + 5_000);
 
-beforeEach(async () => {
-  prefix = `test:${randomUUID()}:`;
-  [firstApp, secondApp] = await Promise.all([createApp(prefix), createApp(prefix)]);
-  [firstClient, secondClient, first, second] = await Promise.all([
-    firstApp.get<Redis>(REDIS_CLIENT),
-    secondApp.get<Redis>(REDIS_CLIENT),
-    firstApp.get(CacheService),
-    secondApp.get(CacheService),
-  ]);
-});
+function registerAppFixtureHooks() {
+  let appFixture: ReturnType<typeof createAppFixture> | undefined;
+  beforeEach(async () => {
+    prefix = `test:${randomUUID()}:`;
+    appFixture = createAppFixture(prefix);
+    ({ firstApp, firstClient, secondClient, first, second } = await appFixture.setup());
+  });
 
-afterEach(async () => {
-  const observations = duplicateObservations.splice(0);
-  for (const { client, dispose } of observations) {
-    dispose();
-    client.disconnect();
-  }
-  await Promise.all(observations.map(({ ended }) => ended));
-  vi.restoreAllMocks();
-  await Promise.all([firstApp?.close(), secondApp?.close()]);
-});
+  afterEach(async () => {
+    const observations = duplicateObservations.splice(0);
+    for (const { client, dispose } of observations) {
+      dispose();
+      client.disconnect();
+    }
+    await Promise.all(observations.map(({ ended }) => ended));
+    vi.restoreAllMocks();
+    const fixture = appFixture;
+    appFixture = undefined;
+    await fixture?.close();
+  });
+}
 
 afterAll(async () => {
   await redisFixture?.cleanup();
 }, REDIS_NATIVE_FIXTURE_BUDGET_MS + 5_000);
 
 describe('Redis WATCH atomic updates against a native server', () => {
+  registerAppFixtureHooks();
+
   it('returns the committed JSON snapshot when the reducer object changes after EXEC dispatch', async () => {
     // Given
     const connections = observeDuplicates(firstClient);
@@ -836,6 +981,8 @@ async function createBorrowedCache(client: RedisCompatibleClient, keyPrefix: str
 }
 
 describe('ordinary Redis namespace reset and expiry against a native server', () => {
+  registerAppFixtureHooks();
+
   it.each([false, true])('reset forwards every native SCAN page and preserves literal outsiders (atomic=%s)', async (atomicUpdates) => {
     const namespace = `${prefix}[owned]*?:`;
     const owned = Array.from({ length: 256 }, (_, index) => `${namespace}${index}`);
