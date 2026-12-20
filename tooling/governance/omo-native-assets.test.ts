@@ -35,6 +35,13 @@ const repoRoot = resolve(import.meta.dirname, '..', '..');
 const read = (relativePath: string): string =>
   readFileSync(resolve(repoRoot, relativePath), 'utf8');
 
+async function readProjectConfig(): Promise<OmoProjectConfig> {
+  const { parseRegistration } = await import(
+    new URL('../../.agents/skills/execute-lane/scripts/dispatch-targets.mjs', import.meta.url).href
+  );
+  return parseRegistration(read('.omo/omo.jsonc'));
+}
+
 function parseFrontmatter(source: string): Readonly<Record<string, string>> {
   const match = /^---\n([\s\S]*?)\n---(?:\n|$)/u.exec(source);
   expect(match, 'SKILL.md must start with YAML frontmatter').not.toBeNull();
@@ -105,7 +112,7 @@ describe('OMO native asset manifest', () => {
     const { validateDispatchRegistration, stageTargets, reviewerTargets } = await import(
       new URL('../../.agents/skills/execute-lane/scripts/dispatch-targets.mjs', import.meta.url).href
     );
-    const config = JSON.parse(read('.omo/omo.jsonc')) as OmoProjectConfig;
+    const config = await readProjectConfig();
     const agents = config.agents ?? {};
 
     expect(() => validateDispatchRegistration(agents)).not.toThrow();
@@ -127,8 +134,8 @@ describe('OMO native asset manifest', () => {
       }
     }
   });
-  it('#4091 registered agents: role prompts -> existing checkout-relative references', () => {
-    const config = JSON.parse(read('.omo/omo.jsonc')) as OmoProjectConfig;
+  it('#4091 registered agents: role prompts -> existing checkout-relative references', async () => {
+    const config = await readProjectConfig();
     for (const [agent, reference] of Object.entries({
       'fluo-issue-preflight': '.agents/skills/issue-preflight/references/preflight.md',
       'fluo-issue-implementer': '.agents/skills/issue-implement/references/implementer.md',
@@ -142,8 +149,8 @@ describe('OMO native asset manifest', () => {
       expect(existsSync(resolve(repoRoot, reference))).toBe(true);
     }
   });
-  it('keeps execute-lane workers single-depth and non-orchestrating', () => {
-    const config = JSON.parse(read('.omo/omo.jsonc')) as OmoProjectConfig;
+  it('keeps execute-lane workers single-depth and non-orchestrating', async () => {
+    const config = await readProjectConfig();
     const agents = config.agents ?? {};
     const workerModes = {
       'fluo-issue-preflight': 'in-process',

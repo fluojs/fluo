@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative } from 'node:path';
 import test from 'node:test';
 import { aborted } from 'node:util';
+import { parseRegistration } from './dispatch-targets.mjs';
 import { enforcePackageProductionInputs, productionInputClassifier } from '../../../../tooling/governance/package-production-inputs.mjs';
 import { buildVerificationPlan, digest, readVerificationManifest } from '../../../../tooling/ci/local-verification.mjs';
 import { collectIdentity } from '../../../../tooling/ci/verify-local.mjs';
@@ -2030,7 +2031,7 @@ test('#4091 record: unavailable assigned target -> input-preparation block witho
 test('#4091 record: removed registration -> typed preparation rejection and unchanged lane', (t) => {
   const f = fixture(t);
   const configPath = join(f.root, '.omo/omo.jsonc');
-  const config = JSON.parse(readFileSync(configPath));
+  const config = parseRegistration(readFileSync(configPath, 'utf8'));
   delete config.agents['fluo-issue-preflight'];
   writeFileSync(configPath, JSON.stringify(config));
   const before = readFileSync(f.lanePath);
@@ -2051,7 +2052,7 @@ test('#4091 registration JSONC: comments, trailing commas and URL strings -> rec
   f.implement();
   const input = f.review();
   const path = join(f.root, '.omo/omo.jsonc');
-  const { agents } = JSON.parse(readFileSync(path));
+  const { agents } = parseRegistration(readFileSync(path, 'utf8'));
   writeFileSync(path, `// registered stage agents
 { /* operator note */
   "routes": ["https://example.test//model/*prompt*/",],

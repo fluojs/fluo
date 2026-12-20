@@ -170,10 +170,11 @@ export class RedisStore implements CacheStore {
               decision.ttlSeconds, entry?.expiresAt, entry !== undefined, options.defaultTtlSeconds ?? 0,
             );
             const serialized = JSON.stringify({ value: decision.value, expiresAt });
-            if (!parseEntry(serialized)) throw new TypeError('Cache update requires a JSON-compatible value.');
+            const replacement = parseEntry(serialized);
+            if (!replacement) throw new TypeError('Cache update requires a JSON-compatible value.');
             if (expiresAt === undefined) transaction.set(redisKey, serialized);
             else transaction.set(redisKey, serialized, 'PXAT', expiresAt);
-            result = decision.value;
+            result = replacement.value as T;
             break;
           }
         }

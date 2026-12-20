@@ -18,7 +18,7 @@ import { prepareReviewInput, prepareReviewTransfer, readReviewTransfer, reviewTr
   prepareSourceFootprint, sourceFootprintCategories } from './workflow-preparation.mjs';
 import * as preparation from './workflow-preparation.mjs';
 import { checkpoint } from './lane-checkpoint.mjs';
-import { readRegisteredAgents, validateDispatchTarget } from './dispatch-targets.mjs';
+import { parseRegistration, readRegisteredAgents, validateDispatchTarget } from './dispatch-targets.mjs';
 import { createCommandRunner } from '../../../../examples/react-vite-ssr/tests/verify-background-starter.mjs';
 import { migrationCommands, migrationEnvironmentRecipe, runtimeProbeArgv } from './migration-receipt-capture.mjs';
 import { fixtureProcessTable } from './managed-execution.test.mjs';
@@ -4523,7 +4523,7 @@ test('#4091 preflight preparation: authenticated footprint -> registered preflig
 
 test('#4091 preparation: absent registration -> typed non-fixable input block', (t) => {
   const value = fixture(t);
-  const config = JSON.parse(readFileSync(join(value.root, '.omo/omo.jsonc')));
+  const config = parseRegistration(readFileSync(join(value.root, '.omo/omo.jsonc'), 'utf8'));
   delete config.agents['fluo-code-reviewer'];
   writeFileSync(join(value.root, '.omo/omo.jsonc'), JSON.stringify(config));
 
@@ -4535,7 +4535,7 @@ test('#4091 preparation: absent registration -> typed non-fixable input block', 
 test('#4091 registration JSONC: comments and trailing commas -> both preparation dispatch payloads', (t) => {
   const value = fixture(t);
   const path = join(value.root, '.omo/omo.jsonc');
-  const { agents } = JSON.parse(readFileSync(path));
+  const { agents } = parseRegistration(readFileSync(path, 'utf8'));
   writeFileSync(path, `// registered stage agents
 { /* operator note */
   "routes": ["https://example.test//model/*prompt*/",],
