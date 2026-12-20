@@ -155,9 +155,9 @@ describe('OMO native asset manifest', () => {
     const workerModes = {
       'fluo-issue-preflight': 'in-process',
       'fluo-issue-implementer': 'process',
-      'fluo-contract-reviewer': 'in-process',
-      'fluo-code-reviewer': 'in-process',
-      'fluo-verification-reviewer': 'in-process',
+      'fluo-contract-reviewer': 'process',
+      'fluo-code-reviewer': 'process',
+      'fluo-verification-reviewer': 'process',
     } as const;
 
     expect(config.task?.max_depth).toBe(1);
@@ -166,6 +166,16 @@ describe('OMO native asset manifest', () => {
       const worker = agents[workerName];
       expect(worker, `${workerName} must be registered`).toBeDefined();
       expect(worker?.execution_mode).toBe(executionMode);
+      if (workerName.endsWith('-reviewer')) {
+        expect(worker?.tools).toMatchObject({
+          read: true,
+          apply_patch: false,
+          edit: false,
+          write: false,
+          bash: false,
+          eval: false,
+        });
+      }
       expect(worker?.tools?.['task']).toBe(false);
       expect(worker?.tools?.['dag']).toBe(false);
       expect(worker?.tools?.['team_create']).toBe(false);

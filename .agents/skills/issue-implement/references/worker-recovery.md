@@ -39,6 +39,21 @@ and all required focused checks. A complete committed candidate needs no
 empty commit. Return a fresh Result with original previous head and actual
 cumulative paths.
 
+### Verification only after Result loss
+
+If the lead supplies `verificationOnly`, it overrides ordinary adoption's
+permission to edit. Wait outside the checkout for the fresh live recovery
+binding and checkpoint confirmation. On Linux wait for the new managed
+receiver and use only its transport. Confirm the assigned branch, physical
+worktree, exact `head_sha`, `tree_sha`, clean status and cumulative
+`changed_files` from the unchanged original starting head. Do **not**
+edit, stage, commit, merge or repair anything. Run every original local
+requirement on that candidate and check identity again. On any failure
+or drift, stop with evidence. Otherwise return only a fresh exact Result
+as the final answer, with the original previous head and the existing
+candidate commit. Never copy a prior worker's claims or evidence. The lead
+must independently rerun all local checks before record.
+
 ### Upstream test repair
 
 Only when the trusted adoption returns both `failedHead` and `upstreamRepair`

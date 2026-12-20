@@ -569,8 +569,8 @@ const saveLane = (path, lane, create = false) => {
 // timeout. SIGKILL releases ownership; concurrent waiters serialize without
 // unlinking an inode that a live owner or another waiter might still hold.
 // The lock file persists, and all lane data stays in the atomic JSON file.
-const lockLane = (path) => {
-	const database = new DatabaseSync(`${path}.lock`, { timeout: 60_000 });
+const lockLane = (path, timeout = 60_000) => {
+	const database = new DatabaseSync(`${path}.lock`, { timeout });
 	try {
 		database.exec("BEGIN IMMEDIATE");
 	} catch (error) {
@@ -1425,8 +1425,9 @@ const main = async () => {
 	}
 	let release = (membership || adjustment || capture || retryWrite || attemptWrite || preparationBlocker || ["record", "set-fact", "approve-merge", "clear-blocker", "recovery", "isolate-fix-back"].includes(command))
 		? await lockLane(lanePath) : null;
+	let releaseVerification;
 	try {
-	const lane = loadLane(lanePath);
+	let lane = loadLane(lanePath);
 	let privateLane;
 	try {
 		privateLane = isolatedLane(root, lane.lane_id);
@@ -1837,7 +1838,7 @@ const main = async () => {
 	}
 
 	const issue = Number(arg(args, "--issue"));
-	const entry = issueEntry(lane, issue);
+	let entry = issueEntry(lane, issue);
 	const recovery = entry.facts?.["implementation-recovery"]?.value;
 	const recoveryPending = recovery && recovery.stage !== "recorded";
 	if (command === "require-ownership") {
@@ -1852,10 +1853,11 @@ const main = async () => {
 		process.stdout.write("ok\n");
 		return;
 	}
+	let owner;
 	if (["independent-attempt", "bind-attempt-preflight", "begin-retry", "managed-bind", "managed-run", "managed-serve", "set-fact",
 		"approve-merge", "approve-cleanup", "clear-blocker", "isolate-fix-back"].includes(command)
 		|| command === "recovery" && arg(args, "--action") !== "return"
-		|| command === "record" && JSON.parse(arg(args, "--result-json"))?.ok === true) checkOwner(lane, issue);
+		|| command === "record" && JSON.parse(arg(args, "--result-json"))?.ok === true) owner = checkOwner(lane, issue);
 	const selected = entry.independent_attempts?.selected;
 	if (command === "attempt-source" || command === "independent-attempt") {
 		const repository = arg(args, "--repository");
@@ -1950,21 +1952,27 @@ const main = async () => {
 		return;
 	}
 	const managedCommand = ["managed-marker", "managed-bind", "managed-run", "managed-serve", "managed-seal"].includes(command);
-	const repairHandoff = command === "recovery" && arg(args, "--action") === "adopt" && recovery?.stage === "adoption-failed";
+	const requestAdoption = command === "recovery" && arg(args, "--action") === "adopt";
+	const repairHandoff = requestAdoption && recovery?.stage === "adoption-failed";
+	const verificationOnly = args.includes("--verification-only");
+	if (verificationOnly && (!requestAdoption || repairHandoff || args.includes("--upstream-repair") || args.includes("--historical-producer"))) {
+		throw recoveryError("adoption: verification-only requires a separate candidate handoff");
+	}
+	const guardedHandoff = verificationOnly || repairHandoff;
 	if (command === "recovery" && args.includes("--upstream-repair") && !repairHandoff) {
 		throw recoveryError("adoption: upstream repair requires a failed adoption");
 	}
-	if (repairHandoff || (recoveryPending && recovery.baseline && (command === "recovery" || command === "record"))) {
+	if (guardedHandoff || (recoveryPending && (recovery.baseline || recovery.verificationOnly) && (command === "recovery" || command === "record"))) {
 		const budget = entry.retry_recovery;
 		checkOwner(lane, issue);
 		if (entry.blocker || privateLane || selected || entry.facts.review || entry.facts["local-checks"] ||
 			(budget !== undefined && (!Number.isSafeInteger(budget?.used_ms) || budget.used_ms < 0 ||
 				budget.used_ms >= RECOVERY_BUDGET_MS || budget.active || Object.keys(budget.pending ?? {}).length))) {
-			throw recoveryError("adoption: upstream repair requires an unblocked first implementation and available budget");
+			throw recoveryError("adoption: handoff requires an unblocked first implementation and available budget");
 		}
-		if ((repairHandoff || arg(args, "--action", null) === "bind") &&
+		if ((guardedHandoff || arg(args, "--action", null) === "bind") &&
 			(entry.checkpoint_error || entry.checkpoint?.dirty !== false || !matchesCheckpoint(root, lane, entry))) {
-			throw recoveryError("adoption: upstream repair requires a matching clean checkpoint");
+			throw recoveryError("adoption: handoff requires a matching clean checkpoint");
 		}
 	}
 	const recoveryObservation = (binding, accepted, captureReturn = false, sourceState = recovery) => {
@@ -1980,7 +1988,9 @@ const main = async () => {
 				throw recoveryError(error.message);
 			}
 		}
-		checkRecoveryBinding(binding, accepted, observeIssue(root, lane, issue));
+		const obs = observeIssue(root, lane, issue);
+		checkRecoveryBinding(binding, accepted, obs);
+		return obs;
 	};
 	const checkRecoveryBinding = (binding, accepted, obs) => {
 		const issueUrl = typeof binding.issue_url === "string" ? binding.issue_url : "";
@@ -2108,20 +2118,84 @@ const main = async () => {
 		}
 		if (action === "open" || adopting || restarting || unstarted || action === "recover-format") assertRecoveryLead(root);
 		if (selected && action === "open" && !entry.facts["independent-admission"]) requireIndependentDispatch(entry, argument.input);
-		recoveryObservation(action === "open" || restarting || adopting ? argument.input : recovery?.binding ?? {},
+		if (action === "verify") {
+			if (!recovery || typeof recovery.id !== "string" || !/^[a-f0-9]{32}$/u.test(recovery.id)) {
+				throw recoveryError("recovery: no valid prospective run");
+			}
+			if (paused(lane, issue) || entry.reassessment) throw recoveryError("recovery: paused or reassessment pending");
+			// Never queue behind a verifier while holding the lane it needs to publish.
+			try {
+				releaseVerification = lockLane(`${lanePath}.verify-${issue}`, 0);
+			} catch (error) {
+				throw recoveryError(`recovery: verification already active or lock unavailable: ${error.message}`);
+			}
+			release();
+			release = null;
+		}
+		const before = recoveryObservation(action === "open" || restarting || adopting ? argument.input : recovery?.binding ?? {},
 			accepted, action === "return", adopting || unstarted ? null : recovery);
+		// The current pause disappears on resume, but its append-only history survives.
+		const pauseGeneration = (state) => (state.adjustments ?? []).filter(change =>
+			change.command === "pause" || change.command === "resume-lane" ||
+			(change.command === "insert-prerequisite" && change.scope === "lane")).length;
+		const refreshVerification = (obs) => {
+			release = lockLane(lanePath);
+			const fresh = loadLane(lanePath);
+			const current = fresh.issues[issue];
+			if (fresh.lane_id !== lane.lane_id || fresh.base_branch !== lane.base_branch ||
+				pauseGeneration(fresh) !== pauseGeneration(lane) ||
+				!current?.facts || paused(fresh, issue) || current.reassessment || current.blocker || obs.unmetDependencies.length ||
+				!isDeepStrictEqual(current.depends_on, entry.depends_on) || current.branch !== entry.branch ||
+				!isDeepStrictEqual(current.addition, entry.addition) ||
+				!isDeepStrictEqual(current.facts.preflight, entry.facts.preflight) ||
+				!isDeepStrictEqual(current.facts["implementation-recovery"], entry.facts["implementation-recovery"]) ||
+				!isDeepStrictEqual(current.independent_attempts?.selected, selected) ||
+				!isDeepStrictEqual(current.retry_recovery, entry.retry_recovery) ||
+				((recovery.baseline || recovery.verificationOnly) && (current.facts.review || current.facts["local-checks"])) ||
+				!isDeepStrictEqual(fresh.ownership?.[issue], lane.ownership?.[issue]) ||
+				!isDeepStrictEqual(checkOwner(fresh, issue), owner) ||
+				!before.headSha || obs.headSha !== before.headSha ||
+				run(obs.worktree, "git", ["branch", "--show-current"]) !== current.branch ||
+				run(obs.worktree, "git", ["rev-parse", "HEAD"]) !== before.headSha ||
+				run(obs.worktree, "git", ["--no-optional-locks", "status", "--porcelain=v1"]) !== "") {
+				throw recoveryError("recovery: verification assignment changed or paused; re-plan");
+			}
+			lane = fresh;
+			entry = current;
+		};
+		if (action === "verify") {
+			refreshVerification(before);
+			// A dead CLI drops its SQLite lock, not its child or its exclusive streams.
+			// Even one partial stream is prior execution, never permission to retry.
+			const dir = resolve(realpathSync(root), ".omo/implementation-recovery", recovery.id);
+			try {
+				if (realpathSync(dir) !== dir || readdirSync(dir).some(name => /^(?:probe-)?(?:adopt|check)-\d+[.-]/u.test(name))) {
+					throw new TypeError("prior verification evidence or invalid run; inspect original execution");
+				}
+			} catch (error) {
+				throw recoveryError(`recovery: ${error.message}`);
+			}
+			release();
+			release = null;
+		}
 		if (unstarted) argument = { checkpoint: entry.checkpoint, wrapper: argument };
 		if (adopting) {
 			if (entry.blocker && entry.blocker.phase !== argument.input.mode) throw recoveryError("adoption: phase mismatch");
 			argument = { checkpoint: entry.checkpoint.id, wrapper: argument,
+				...(verificationOnly ? { verificationOnly: true } : {}),
 				...(repairHandoff ? { upstreamRepair: arg(args, "--upstream-repair") } : {}),
 				historical: args.includes("--historical-producer") ||
-					(process.platform === "linux" && recovery?.stage === "return-pending" && !entry.checkpoint.dirty && !recovery.adoption) };
+					(!verificationOnly && process.platform === "linux" && recovery?.stage === "return-pending" && !entry.checkpoint.dirty && !recovery.adoption) };
 		}
 		const persistRecovery = (state) => {
 			entry.facts["implementation-recovery"] = { value: state };
 			invalidateReadiness(issue, true);
 			saveLane(lanePath, lane);
+		};
+		const beforeVerification = (index) => {
+			refreshVerification(index === 0 ? before : recoveryObservation(recovery.binding, accepted));
+			release();
+			release = null;
 		};
 		const outcome = recoveryStep(root, accepted, recovery, action, argument, undefined, {
 			capture: persistRecovery,
@@ -2132,15 +2206,18 @@ const main = async () => {
 					throw new WorkflowPreparationError(error.message);
 				}
 			},
-		});
-		if (action !== "return") recoveryObservation(outcome.state.binding, accepted, false, adopting || unstarted ? outcome.state : recovery);
+		}, action === "verify" ? beforeVerification : undefined);
+		if (action !== "return") {
+			const after = recoveryObservation(outcome.state.binding, accepted, false, adopting || unstarted ? outcome.state : recovery);
+			if (action === "verify") refreshVerification(after);
+		}
 		if (unstarted) {
 			checkUnstartedPredecessor(root, outcome.state, null, entry.checkpoint);
 			checkOwner(lane, issue);
 			if (!matchesCheckpoint(root, lane, entry)) throw recoveryError("recovery: checkpoint changed during restart");
 		}
 		if (adopting) {
-			if (repairHandoff) {
+			if (guardedHandoff) {
 				checkOwner(lane, issue);
 				if (!matchesCheckpoint(root, lane, entry)) throw recoveryError("adoption: checkpoint changed during handoff");
 			}
@@ -2750,6 +2827,7 @@ const main = async () => {
 	throw new TypeError(`unknown command: ${command}`);
 	} finally {
 		release?.();
+		releaseVerification?.();
 	}
 };
 

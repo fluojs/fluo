@@ -36,7 +36,7 @@ const hasExactKeys = (value, keys) => {
   return actual.length === expected.length && actual.every((key, index) => key === expected[index]);
 };
 
-const assertReview = (review, headSha, policySha, stored) => {
+export const assertReview = (review, headSha, policySha, stored = false) => {
   if (!isRecord(review)) {
     fail('each reviewer result must be an object');
   }

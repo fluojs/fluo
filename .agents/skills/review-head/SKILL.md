@@ -99,7 +99,9 @@ focused command inventory and readable index. No summary or count substitutes.
 
 For `kind:"review-transfer"`, follow the [transfer reader and delivery authority](references/review-transfer.md)
 through admission. Give each selected reviewer the unchanged transfer and exact
-head binding. Prepare grant-specific `review-read-files.mjs` copies and give
+head binding. [Issue the per-axis challenge](references/review-transfer.md#new-process-reviewers-issue-a-challenge-before-dispatch)
+before dispatch. Bind the task ID to that challenge, not to a guessed
+session path. Prepare grant-specific `review-read-files.mjs` copies and give
 each reviewer the returned directory, count and page ends with the native
 `read` instructions, including when reviewing an older checkout. No reviewer
 MCP or shell is required. Each assigned reviewer must authenticate and consume the entire

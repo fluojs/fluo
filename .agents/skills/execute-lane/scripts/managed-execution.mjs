@@ -100,9 +100,10 @@ export function pendingManagedDispatch(root, input) {
     && !lstatSync(enrollment(root, input), { throwIfNoEntry: false });
 }
 
-function eventsAt(identity, watching = false) {
+function eventsAt(identity, watching = false, allowFlatSession = false) {
   check(realpathSync(identity.sessionPath) === identity.sessionPath &&
-    dirname(identity.sessionPath).endsWith(`/children/${identity.id}/sessions/${identity.id}`), 'noncanonical native source');
+    (dirname(identity.sessionPath).endsWith(`/children/${identity.id}/sessions/${identity.id}`) ||
+      (allowFlatSession && dirname(identity.sessionPath).endsWith(`/children/${identity.id}/sessions`))), 'noncanonical native source');
   const text = readFileSync(identity.sessionPath, 'utf8');
   const rows = text.trimEnd().split('\n');
   const lines = rows.flatMap((row, index) => {
@@ -142,6 +143,43 @@ function assistantText(message) {
   return texts.length && texts.every(text => typeof text === 'string') ? texts.join('') : undefined;
 }
 
+export function nativeFinalAnswer(native, task) {
+  return terminalAnswer(eventsAt(native, false, true), task);
+}
+
+// Only runtime metadata can separate terminal output from commentary. A
+// phase-bearing message must never fall back to parsing the concatenation.
+export function terminalAnswer(events, task) {
+  const message = events.findLast(event => event.message?.role === 'assistant')?.message;
+  const blocks = message?.content.filter(item => item.type === 'text') ?? [];
+  const phases = blocks.map(block => {
+    if (typeof block.textSignature !== 'string' || !block.textSignature.startsWith('{')) return undefined;
+    const signature = JSON.parse(block.textSignature);
+    if (signature.phase === undefined) return undefined;
+    check(signature.v === 1 && typeof signature.id === 'string' && signature.id.length > 0 &&
+      ['commentary', 'final_answer'].includes(signature.phase), 'invalid native phase');
+    return signature.phase;
+  });
+  if (!phases.some(Boolean)) {
+    if (task.final_response != null) {
+      check(message && message === events.findLast(event => event.message)?.message &&
+        !message.content.some(item => item.type === 'toolCall') &&
+        typeof task.final_response === 'string' && assistantText(message) === task.final_response,
+      'native return unavailable');
+    }
+    return undefined;
+  }
+  const answers = blocks.filter((_, index) => phases[index] === 'final_answer');
+  check(answers.length <= 1 && blocks.every((block, index) => typeof block.text === 'string' &&
+    (phases[index] || !block.text)) && (!answers.length || blocks.slice(phases.indexOf('final_answer') + 1)
+    .every(block => !block.text)), 'ambiguous native final answer');
+  if (task.status !== 'completed' && task.final_response == null) return null;
+  check(!answers.length || (message === events.findLast(event => event.message)?.message &&
+    !message.content.some(item => item.type === 'toolCall')), 'nonterminal native final answer');
+  check(assistantText(message) === task.final_response, 'native return unavailable');
+  return answers[0] ?? null;
+}
+
 export function verifyManagedReturn(b, task) {
   const events = eventsAt(b.native);
   const lastText = assistantText(events.findLast(({ message }) => message?.role === 'assistant')?.message);
@@ -150,6 +188,27 @@ export function verifyManagedReturn(b, task) {
     ((failed && task.final_response == null) || (typeof lastText === 'string' && lastText === task.final_response)),
     'native return unavailable');
   return failed;
+}
+
+export function settledLossSession(native, task) {
+  const digest = hash(readFileSync(native.sessionPath));
+  verifyManagedReturn({ native }, task);
+  const pending = new Map();
+  for (const { message } of eventsAt(native)) {
+    if (message?.role === 'assistant') {
+      for (const item of message.content) {
+        if (item.type !== 'toolCall') continue;
+        check(['read', 'apply_patch', 'bash'].includes(item.name) && item.id && !pending.has(item.id),
+          'unknown or duplicate native work');
+        pending.set(item.id, item.name);
+      }
+    } else if (message?.role === 'toolResult') {
+      check(pending.get(message.toolCallId) === message.toolName && pending.delete(message.toolCallId),
+        'unmatched native work');
+    }
+  }
+  check(!pending.size && digest === hash(readFileSync(native.sessionPath)), 'unsettled native work or changed session');
+  return digest;
 }
 
 // No shell parser: match the complete canonical transport byte for byte.
@@ -784,12 +843,28 @@ export function sealedFailureSource(root, input, native, task) {
   const proof = historicalProducer(root, input, native);
   const dir = storage(root, input);
   const binding = read(join(dir, 'binding'));
+  const answer = nativeFinalAnswer(native, task);
   check(!binding.isolation && task.status === 'completed' && !verifyManagedReturn(binding, task) &&
-    !completedNativeResults(task.final_response).length, 'invalid failed candidate return');
+    !completedNativeResults(answer === undefined ? task.final_response : answer?.text).length, 'invalid failed candidate return');
   const module = join(proof.producer.root, relative(codeRoot, modulePath));
   check(!reconcileAuto(dir, binding, false, module).length &&
     proof.session_sha256 === hash(readFileSync(native.sessionPath)), 'unsettled historical failure');
   return proof;
+}
+
+// The prior producer stays pinned even though the replacement receives a
+// distinct managed execution. No repair, launch or resealing on this path.
+export function sealedLossSource(root, input, native) {
+  const proof = historicalProducer(root, input, native);
+  const dir = storage(root, input);
+  const binding = read(join(dir, 'binding'));
+  const receiver = receiverOwner(dir, binding);
+  check(!binding.isolation && receiver && !liveProducer(receiver.process) && !present(join(dir, 'recovery')),
+    'expected stopped receiver and original execution only');
+  const module = join(proof.producer.root, relative(codeRoot, modulePath));
+  check(!reconcileAuto(dir, binding, false, module).length &&
+    proof.session_sha256 === hash(readFileSync(native.sessionPath)), 'unsettled lost return');
+  return { ...proof, receiver };
 }
 
 function reconcileAuto(dir, b, seal, module) {
