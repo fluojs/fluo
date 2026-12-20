@@ -36,6 +36,42 @@ by Fluo or needed by public CI.
    retains its own runtime and isolation rules. Re-plan after setup and
    again on head, contract, environment or ownership change.
 
+## Explicit frozen install before review
+
+If the accepted contract explicitly requires a frozen install before build,
+and the current executable plan is `review` with a declared local `build`
+environment requirement, the lead may request the install even when dev-env
+already reports dependencies ready:
+
+```sh
+node .agents/skills/execute-lane/scripts/lane-v4-cli.mjs environment \
+  --root . --lane <lane.json> --issue <n> --prepare --frozen-install <planned-head-sha>
+```
+
+Pass the current `obs.headSha` in full and any required `--ownership-file`.
+Use the trusted lead session and confirm that the assigned checkout and its
+dependency scripts are trusted and that no other session owns it. This does
+not apply to recovery probes, private/independent attempts, legacy undeclared
+requirements, CI-only checks, or detached review copies. The CLI requires a
+clean, idle assigned worktree with no hidden index entries and a tracked
+regular `pnpm-lock.yaml` whose worktree bytes match the planned HEAD. It checks
+fresh base readiness, executes the trusted `dev prepare --root <worktree>`
+under dev-env's exclusive lock, and revalidates the exact head, plan, ownership
+and checkout before continuing with ordinary environment readiness and any
+missing declared build outputs. Recheck the plan before the next command.
+Process observation is point-in-time; keep other writers out of the worktree.
+
+Retain the actual JSON privately (stdout on success, stderr on a typed block).
+`frozen_install` contains the actual dev argv, cwd, head/contract binding,
+exit/signal, duration and separate UTF-8 stdout/stderr from the install-only
+invocation. Capture errors, including the 16 MiB per-stream limit, prevent
+success. A stale or failed preparation is `input-preparation`, not a fix-back;
+an install exit of zero does not override a later readiness or freshness
+block. The captured output is setup evidence only: it is not proof of build,
+a focused command receipt, review PASS, or permission to change lane state.
+Use the accepted validation commands separately when required. Without the
+option, dependency readiness and ordinary preparation are unchanged.
+
 ## Pending recovery
 
 When `guide.environment.mode` is `recovery-probe` (`open`, `bound` or

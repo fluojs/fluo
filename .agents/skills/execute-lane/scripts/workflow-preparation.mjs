@@ -418,7 +418,7 @@ export function prepareImplementDispatch(input) {
 
 // Cwd roots are observed for this effective user; the system-wide parent table
 // also attributes their descendants, even after a descendant changes directory.
-function observeImplementProcesses(worktree, root) {
+export function observeImplementProcesses(worktree, root) {
   requireInput(['darwin', 'linux'].includes(process.platform) && typeof process.geteuid === 'function',
     'process observation: unsupported platform');
   const run = (command, args, statuses = [0]) => {
