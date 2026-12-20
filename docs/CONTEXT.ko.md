@@ -271,6 +271,12 @@ Node.js `>=24.11.0 <27`의 Next.js 16.x App Router와 Pages Router에서 Fluo를
 [릴리스 배포 목록](./contracts/release-governance.ko.md#intended-publish-surface)에
 이 어댑터가 포함됩니다.
 
+[Next README의 Options 절](../packages/platform-nextjs/README.ko.md#options)이
+공개 어댑터 옵션 계약을 소유합니다. 생성자와 `NextHttpApplicationAdapter.create()`는
+`headRouting`에 `undefined` 또는 `'explicit-or-get'`만, `rawBody`에
+`undefined` 또는 원시 boolean만 허용합니다. 잘못된 값은 root에서 export하는
+`InvalidNextAdapterOptionError`로 동기 실패합니다.
+
 [Pages Router 본문 규칙](../packages/platform-nextjs/README.ko.md#pages-router)은
 본문을 허용하는 메서드에서 `Content-Length`와 `Transfer-Encoding`이 모두 없는
 본문 부재를 `Content-Length: 0` 또는 종료 chunk만 있는 명시적 0바이트

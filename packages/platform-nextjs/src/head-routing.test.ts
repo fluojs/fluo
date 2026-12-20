@@ -1,3 +1,4 @@
+import { setImmediate } from 'node:timers/promises';
 import { Module, Scope } from '@fluojs/core';
 import {
   All,
@@ -27,6 +28,20 @@ function deferred() {
   let resolve: () => void = () => undefined;
   const promise = new Promise<void>((complete) => { resolve = complete; });
   return { promise, resolve };
+}
+
+async function bounded<T>(promise: Promise<T>, event: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => reject(new Error(`Expected ${event} did not arrive`)), 2_000);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 it('selects GET once for an opted-in HEAD request without rewriting its method', async () => {
@@ -282,6 +297,8 @@ describe('HEAD metadata and resource ownership', () => {
       const events: string[] = [];
       const cleanupStarted = deferred();
       const releaseCleanup = deferred();
+      const scopeDestroyStarted = deferred();
+      const releaseScopeDestroy = deferred();
       const failure = new Error('iterator cleanup failed');
       const errors: unknown[] = [];
       let stream: SseResponse | undefined;
@@ -293,6 +310,7 @@ describe('HEAD metadata and resource ownership', () => {
         async get(_input: undefined, context: RequestContext) {
           events.push('handler');
           if (kind === 'handler-error') throw new NotFoundException('article missing');
+          context.response.setHeader('x-lifecycle', kind);
           if (kind === 'send') {
             context.response.setStatus(404);
             await context.response.send('owned body');
@@ -318,7 +336,12 @@ describe('HEAD metadata and resource ownership', () => {
             },
           };
         }
-        async onDestroy() { events.push('dispose'); }
+        async onDestroy() {
+          events.push('dispose-start');
+          scopeDestroyStarted.resolve();
+          await releaseScopeDestroy.promise;
+          events.push('dispose');
+        }
       }
       @Module({ controllers: [Routes] })
       class AppModule {}
@@ -330,25 +353,41 @@ describe('HEAD metadata and resource ownership', () => {
           onRequestFinish() { events.push('finish'); },
         }],
       });
+      let pending: Promise<Response> | undefined;
       try {
         await app.listen();
-        // When HEAD cancellation closes the real stream and awaits iterator cleanup.
-        const pending = createNextAppRouterHandler(async () => adapter).HEAD(new Request('https://next.test/lifecycle', { method: 'HEAD' }));
-        if (kind === 'managed' || kind === 'cleanup-error') {
-          await cleanupStarted.promise;
-          expect(events).toEqual(['handler', 'iterator-return']);
+        // The stream can make the response available before either cleanup finishes.
+        pending = createNextAppRouterHandler(async () => adapter)
+          .HEAD(new Request('https://next.test/lifecycle', { method: 'HEAD' }))
+          .finally(() => events.push('head-settled'));
+        void pending.catch(() => undefined);
+        const hasIterator = kind === 'managed' || kind === 'cleanup-error';
+        const handlerEvents = hasIterator ? ['handler', 'iterator-return'] : ['handler'];
+        if (hasIterator) {
+          await bounded(cleanupStarted.promise, 'iterator cleanup entry');
+          expect(events).toEqual(handlerEvents);
           releaseCleanup.resolve();
         }
-        const response = await pending;
-        // Then neither direct sends nor error bodies escape, and the scope is disposed.
+        await bounded(scopeDestroyStarted.promise, 'request-scope onDestroy entry');
+        // Let response continuations run while onDestroy is still gated.
+        await setImmediate();
+        const beforeDispose = [...handlerEvents, 'finish', 'dispose-start'];
+        expect(events).toEqual(beforeDispose);
+
+        releaseScopeDestroy.resolve();
+
+        const response = await bounded(pending, 'HEAD completion');
         expect(response.status).toBe(kind === 'handler-error' || kind === 'send' ? 404 : 200);
         expect(response.body).toBeNull();
-        expect(events.slice(-2)).toEqual(['finish', 'dispose']);
-        expect(returned).toBe(kind === 'managed' || kind === 'cleanup-error' ? 1 : 0);
+        if (kind !== 'handler-error') expect(response.headers.get('x-lifecycle')).toBe(kind);
+        expect(events).toEqual([...beforeDispose, 'dispose', 'head-settled']);
+        expect(returned).toBe(hasIterator ? 1 : 0);
         if (stream) await expect(stream.completion).resolves.toBeUndefined();
         if (kind === 'cleanup-error') expect(errors).toContain(failure);
       } finally {
         releaseCleanup.resolve();
+        releaseScopeDestroy.resolve();
+        if (pending) await Promise.allSettled([bounded(pending, 'HEAD cleanup')]);
         await app.close();
       }
     },
