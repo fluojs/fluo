@@ -94,7 +94,8 @@ doc/release companions, run focused tests and changed-file diagnostics, stage
 scoped files, and append one new commit on the assigned branch.
 
 Denied: edits outside the assigned worktree; push; any PR or issue mutation;
-merge, rebase, amend, squash, reset, or history rewriting; branch/worktree
+merge (except the explicitly authorized [local repair integration](worker-recovery.md#upstream-test-repair)),
+rebase, amend, squash, reset, or history rewriting; branch/worktree
 cleanup; publication; `Co-Authored-By` trailers; self-review or merge-readiness
 judgments; canonical local-CI execution or PASS artifacts. `verify-local` owns
 explicitly requested canonical local reproduction after selected review.
@@ -188,7 +189,8 @@ of a forged completed object. This module has no partial-success result. Stop
 only after local commands have closed and the scoped work is committed. The
 lead always runs `workflow-preparation.mjs implement-result` after your return
 in either mode, including when Result is absent (`result:null`), before success
-recording or review preparation. The exact wrapper is
+recording or review preparation. For upstream repair the lead must use the
+epoch-bound `recovery --action return` form of this admission. The exact wrapper is
 `{version:1,stage:"implement-result",root,accepted_contract_path,contract,input,
 result}`; it is separate from your unchanged Result. The lead independently
 checks binding, actual branch/HEAD, ancestry/scoped diff/changed_files, clean

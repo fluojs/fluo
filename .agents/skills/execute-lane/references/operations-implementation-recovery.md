@@ -281,3 +281,45 @@ This independent focused execution does not grant implementation edits to
 the lead or replace post-review canonical local CI, required reviews, remote
 CI, mergeability or merge authority. Historical runs with no original
 prospective binding are not enrolled retroactively and remain incomplete.
+
+## Upstream test repair
+
+Only for a first macOS `implement` adoption without a PR, prior history,
+correction or `failedCandidate`: the authenticated worker completed, ordinary
+admission accepted its Result (possibly after process settlement), then the
+independent `verify` stopped at the original `pnpm test:node` with exit 1.
+Never repeat `verify`, edit a receipt or substitute a diagnostic PASS.
+
+Confirm no writer or delegated work remains. Inspect the original logs and
+the actual repair diff; establish that it fixes the baseline, not the issue
+code, without losing coverage. Refresh `origin/<base>` and use the **exact
+repair commit**, not a later tip. Its first-parent diff must modify every
+failed `.test.mjs` file reported by the Node spec summary. This is a necessary
+check, not proof of semantic correctness. Its unique merge base with the
+clean failed head must be the original starting head and accepted base.
+Use the current clean failed-head checkpoint, not the original handoff ID.
+
+```sh
+cli=.agents/skills/execute-lane/scripts/lane-v4-cli.mjs
+node "$cli" recovery --root "$PWD" --lane "$lane" --issue "$issue" \
+  --action adopt --assignment-file "$original_wrapper" --checkpoint "$checkpoint_id" \
+  --settlement-evidence "$settlement_and_repair_evidence" \
+  --upstream-repair "$full_repair_sha" --dev-env
+```
+
+Use the trusted lead checkout and normal ownership grants. A blocker,
+active/pending/exhausted retry, stale checkpoint, unavailable native source,
+missing stream or previous review/local-check fact prevents this handoff.
+Linux managed sources are not eligible. The old run remains in `history`.
+Give the returned `failedHead`, `upstreamRepair`, `adoption`, marker and
+unchanged assignment to one new registered implementer. Explicitly authorize
+only the [local integration](../../issue-implement/references/worker-recovery.md#upstream-test-repair)
+if permitted. Include the trusted updated role exception in the assignment;
+if the older assigned checkout forbids it and no superseding authorization
+exists, stop before dispatch. Bind live before release. Require a fresh native Result,
+`recovery --action return`, `recovery --action verify --dev-env` (all local
+requirements from the start, including any after Node), then ordinary
+`record --phase implement` with the new Result. Use the same root, lane and
+issue throughout. No `admit` step, PASS reuse or second replacement. On
+failure preserve both runs and stop. Require fresh exact-head review and
+full remote CI before merge; no new authority is granted.

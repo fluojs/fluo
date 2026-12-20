@@ -524,7 +524,7 @@ export function prepareImplementResult(input) {
   return observeImplementResult(input);
 }
 
-function observeImplementResult(input, resume, parseNativeResult = recoveryResult) {
+function observeImplementResult(input, resume, parseNativeResult = recoveryResult, baseline) {
   exact(input, ['version', 'stage', 'root', 'accepted_contract_path', 'contract', 'input', 'result'],
     'implement result');
   requireInput(input.version === 1 && input.stage === 'implement-result'
@@ -550,7 +550,18 @@ function observeImplementResult(input, resume, parseNativeResult = recoveryResul
     requireInput(branch === assignment.branch, 'implement result: branch mismatch');
     git(worktree, 'merge-base', '--is-ancestor', assignment.starting_head_sha, head);
     const paths = (...args) => git(worktree, ...args).toString().split('\0').filter(Boolean);
-    const changedFiles = paths('diff', '--name-only', '--no-renames', '-z', assignment.starting_head_sha, head);
+    if (baseline) {
+      // Compare the complete authored delta, including both blob IDs and modes.
+      // Neither conflict resolutions nor extra edits can hide in upstream paths.
+      const { failedHead, repair } = baseline;
+      const delta = (from, to) => git(worktree, '--no-replace-objects', 'diff', '--raw',
+        '--no-abbrev', '--no-renames', '--no-ext-diff', '--no-textconv', '-z', from, to);
+      requireInput(text(worktree, '--no-replace-objects', 'show', '-s', '--format=%P', head) === `${failedHead} ${repair}`
+        && delta(assignment.starting_head_sha, failedHead).equals(delta(repair, head)),
+      'adoption: expected only the exact upstream repair merge preserving all original changes');
+    }
+    const changedFiles = paths(...(baseline ? ['--no-replace-objects'] : []), 'diff', '--name-only', '--no-renames', '-z',
+      assignment.starting_head_sha, baseline?.failedHead ?? head);
     requireInput(changedFiles.every((path) => pathSafe(path)
       && accepted.scope.some((scope) => path === scope || (scope.endsWith('/') && path.startsWith(scope)))
       && !accepted.non_scope.some((scope) => path === scope || (scope.endsWith('/') && path.startsWith(scope)))),
@@ -1346,6 +1357,80 @@ function verifyFailedCandidate(root, prior, contract, input) {
   return { identity, source };
 }
 
+// Only a first, unmanaged adoption with an admitted Result can take this
+// handoff. In particular it never consumes the missing-Result failure path.
+function verifyFailedAdoption(root, prior, contract, input, repair, observeTask, beforeWork) {
+  requireInput(process.platform === 'darwin' && commit(repair) && prior?.stage === 'adoption-failed'
+    && digest(prior.adoption) && input.mode === 'implement' && input.existing_pr === null
+    && input.starting_head_sha === contract.base_sha && isDeepStrictEqual(prior.binding, input),
+  'adoption: expected an upstream repair for a settled macOS implementation');
+  exact(prior, ['id', 'original', 'binding', 'stage', 'adoption', 'dispatch', 'returned', 'incomplete',
+    ...(Object.hasOwn(prior, 'admissionObservations') ? ['admissionObservations'] : []), 'adoptionChecks'],
+  'adoption: expected first failed adoption');
+  const store = recoveryStore(root, prior.id);
+  const original = store.json(prior.original);
+  const dispatch = store.json(prior.dispatch);
+  const { observed, result } = store.json(prior.returned);
+  const { identity } = dispatch;
+  const marker = `Fluo recovery dispatch: ${prior.id}:${prior.original.sha256}:${JSON.stringify(original)}`;
+  const terminal = observeTask(root, identity.id, marker, identity);
+  requireInput(isDeepStrictEqual(original, { input, contract }) && dispatch.task.status === 'running'
+    && terminal.task.status === 'completed' && isDeepStrictEqual(terminal.identity, identity)
+    && isDeepStrictEqual(observed.identity, identity) && sameTerminalTask(observed.task, terminal.task)
+    && !verifyManagedReturn({ native: identity }, terminal.task)
+    && isDeepStrictEqual(recoveryResult(terminal.task.final_response), result),
+  'adoption: changed terminal Result or original assignment');
+  assertIssueImplementResult(input, result);
+  const admissions = [prior.incomplete, ...(prior.admissionObservations ?? [])].map(store.json);
+  requireInput(admissions.slice(0, -1).every(item => item.kind === 'incomplete-run'
+    && item.status === 'incomplete' && item.result.valid === true && item.current_head_sha === result.head_sha
+    && isDeepStrictEqual(item.reasons, ['running-processes']))
+    && isDeepStrictEqual(admissions.at(-1), { status: 'accepted', kind: 'implement-result', result }),
+  'adoption: missing original accepted admission');
+  const worktree = resolve(root, input.worktree);
+  const candidate = { worktree, head_sha: result.head_sha,
+    tree_sha: text(root, '--no-replace-objects', 'rev-parse', `${result.head_sha}^{tree}`) };
+  const local = contract.validation_requirements?.filter(item => item.kind === 'local');
+  const checks = prior.adoptionChecks;
+  requireInput(Array.isArray(checks) && checks.length && checks.length <= local?.length,
+    'adoption: missing validation evidence');
+  for (const [index, ref] of checks.entries()) {
+    const requirement = local[index];
+    const receipt = recoveryReceipt(store, ref, contract, candidate, requirement);
+    const last = index === checks.length - 1;
+    requireInput(ref.path === `adopt-${index}.json` && receipt.observed_no_worktree_processes === true
+      && receipt.platform === 'darwin' && receipt.exit_code === (last ? 1 : 0),
+    'adoption: expected passed prefix and failed Node check');
+    if (last) {
+      requireInput(requirement.command === 'pnpm test:node' || commandPath(requirement.command, 'pnpm test:node'),
+        'adoption: expected original Node suite');
+      verifyUpstreamRepair(root, input, repair, result.head_sha, store.read(receipt.stdout).toString());
+    }
+  }
+  if (beforeWork) {
+    const admission = observeImplementResult({ version: 1, stage: 'implement-result', root,
+      accepted_contract_path: store.path('original-contract.json'), input, contract, result });
+    requireInput(admission.status === 'accepted', 'adoption: expected clean settled original candidate');
+  }
+  return { repair, identity, failedHead: result.head_sha, predecessor: sha256(JSON.stringify(prior)) };
+}
+
+function verifyUpstreamRepair(root, input, repair, failedHead, stdout) {
+  const gitText = (...args) => text(root, '--no-replace-objects', ...args);
+  gitText('merge-base', '--is-ancestor', repair, `refs/remotes/origin/${input.base_branch}`);
+  requireInput(repair !== input.starting_head_sha &&
+    gitText('merge-base', '--all', failedHead, repair) === input.starting_head_sha,
+  'adoption: upstream repair must advance the original base independently');
+  // Node's spec reporter enumerates one location per failed test. An
+  // unrelated base advance or truncated diagnostic cannot authorize a retry.
+  const count = /^ℹ fail (\d+)$/mu.exec(stdout);
+  const failures = [...stdout.matchAll(/^test at (.+\.test\.mjs):\d+:\d+$/gmu)];
+  const changed = gitText('diff', '--name-only', '--no-renames', '--diff-filter=M', '-z', `${repair}^`, repair).split('\0');
+  requireInput(count && failures.length && failures.length === Number(count[1])
+    && failures.every(([, path]) => pathSafe(path) && changed.includes(path)),
+  'adoption: upstream repair must modify every failing Node test file');
+}
+
 /** Called only by the lead CLI under the lane lock; the observer argument is
  * an in-process test seam, never a CLI option or imported production receipt. */
 function unstartedProof(root, prior, original) {
@@ -1412,10 +1497,17 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
       const adoption = action === 'adopt' ? argument.checkpoint : undefined;
       let provenance;
       let failedCandidate;
+      let baseline;
       if (action === 'adopt') {
         requireInput(digest(adoption), 'adoption: missing checkpoint');
+        requireInput(!state?.baseline && !state?.history?.some(item => item.stage === 'adoption-failed' || item.baseline),
+          'adoption: upstream repair already handed off');
         requireInput(!state?.failedCandidate && !state?.history?.some(previous =>
           previous.stage === 'failure' || previous.failedCandidate), 'adoption: failed candidate already handed off');
+        if (state?.stage === 'adoption-failed' || argument.upstreamRepair !== undefined) {
+          requireInput(!argument.historical, 'adoption: unexpected historical producer');
+          baseline = verifyFailedAdoption(root, state, accepted, argument.wrapper.input, argument.upstreamRepair, observeTask, true);
+        }
         if (argument.historical) {
           requireInput(process.platform === 'linux' && state?.dispatch && !state.followup && state.stage === 'return-pending'
             && !text(resolve(root, argument.wrapper.input.worktree), 'status', '--porcelain'), 'adoption: expected clean historical candidate');
@@ -1426,7 +1518,7 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
             'adoption: independent producer required');
         }
         argument = argument.wrapper;
-        if (state && state.stage !== 'recorded') {
+        if (state && state.stage !== 'recorded' && !baseline) {
           requireInput(['incomplete', 'return-pending', 'followup-incomplete', 'followup-return-pending', 'failure'].includes(state.stage),
             'adoption: capture the terminal return first');
           if (state.stage === 'failure') failedCandidate = verifyFailedCandidate(root, state, accepted, argument.input);
@@ -1484,15 +1576,34 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
         ...(adoption ? { adoption } : {}),
         ...(provenance ? { provenance } : {}),
         ...(failedCandidate ? { failedCandidate } : {}),
+        ...(baseline ? { baseline: store.put('baseline.json', { ...baseline, adoption }) } : {}),
         ...(state ? { history: [...history, { ...previous, ...retired }] } : {}) },
         output: { ...prepared, ...execution, ...(adoption ? { adoption, revalidate: accepted.validation } : {}),
+          ...(baseline ? { upstreamRepair: baseline.repair, failedHead: baseline.failedHead } : {}),
           marker: `Fluo recovery dispatch: ${id}:${original.sha256}:${JSON.stringify(store.json(original))}` } };
     }
     requireInput(state && typeof state.id === 'string', 'recovery: no prospective run');
     const store = recoveryStore(root, state.id);
     const original = store.json(state.original);
     const failedPredecessor = state.adoption && state.history?.at(-1);
+    const baseline = state.baseline && store.json(state.baseline);
     const checkFailedSource = () => {
+      if (baseline || state.history?.at(-1)?.stage === 'adoption-failed') {
+        requireInput(baseline && state.history?.length === 1 && digest(state.adoption)
+          && isDeepStrictEqual(baseline, { adoption: state.adoption, ...verifyFailedAdoption(root,
+            failedPredecessor, accepted, original.input, baseline.repair, observeTask, action === 'bind') }),
+        'adoption: failed adoption evidence changed');
+        if (state.returned) {
+          const dispatch = store.json(state.dispatch);
+          const returned = store.json(state.returned);
+          const marker = `Fluo recovery dispatch: ${state.id}:${state.original.sha256}:${JSON.stringify(original)}`;
+          const terminal = observeTask(root, dispatch.identity.id, marker, dispatch.identity);
+          requireInput(terminal.task.status === 'completed' && sameTerminalTask(returned.observed.task, terminal.task)
+            && !verifyManagedReturn({ native: dispatch.identity }, terminal.task)
+            && isDeepStrictEqual(returned.result, recoveryResult(terminal.task.final_response)),
+          'adoption: changed replacement terminal Result');
+        }
+      }
       if (!state.failedCandidate && failedPredecessor?.stage !== 'failure') return;
       requireInput(failedPredecessor && isDeepStrictEqual(state.failedCandidate,
         verifyFailedCandidate(root, failedPredecessor, accepted, original.input)),
@@ -1701,7 +1812,7 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
         checkFailedSource();
         const admission = observeImplementResult({ version: 1, stage: 'implement-result', root,
           accepted_contract_path: store.path('original-contract.json'), contract: accepted,
-          input: original.input, result }, adoptionEpoch(state));
+          input: original.input, result }, adoptionEpoch(state), recoveryResult, baseline);
         requireInput(admission.status === 'accepted', 'adoption: candidate no longer admissible');
         const worktree = resolve(root, original.input.worktree);
         return { worktree, head_sha: result.head_sha, tree_sha: text(worktree, 'rev-parse', 'HEAD^{tree}') };
@@ -1739,7 +1850,7 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
         'recovery: ordinary Result differs from native return');
       const admission = observeImplementResult({ version: 1, stage: 'implement-result', root,
         accepted_contract_path: store.path('original-contract.json'), contract: accepted,
-        input: original.input, result: argument }, adoptionEpoch(state), state.formatRecovery ? narratedRecoveryResult : recoveryResult);
+        input: original.input, result: argument }, adoptionEpoch(state), state.formatRecovery ? narratedRecoveryResult : recoveryResult, baseline);
       requireInput(admission.status === 'accepted', 'recovery: ordinary Result incomplete');
       if (state.adoption || state.unstartedRestart) {
         const local = accepted.validation_requirements?.filter(item => item.kind === 'local');
@@ -1767,6 +1878,10 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
       if (scopeProof) requireInput(isDeepStrictEqual(stagedRecoverySnapshot(resolve(root, original.input.worktree)), scopeProof.staged),
         'recovery: staged implementation changed before binding');
       const observed = observeTask(root, argument, marker, null);
+      if (baseline) {
+        requireInput(observed.identity.id !== baseline.identity.id && observed.identity.child !== baseline.identity.child
+          && observed.task.status === 'running', 'adoption: expected a fresh live worker for upstream repair');
+      }
       if (state.failedCandidate) {
         const prior = state.failedCandidate.identity;
         requireInput(observed.identity.id !== prior.id && observed.identity.child !== prior.child &&
@@ -1860,7 +1975,11 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
         if (state.adoption || state.transportRestart || state.unstartedRestart) requireInput((process.platform !== 'linux' || binding)
           && (!result || observed.task.status === 'completed'), 'adoption: missing fresh execution or incomplete worker');
         requireInput(!binding || isDeepStrictEqual(binding.native, dispatch.identity), 'recovery: managed native epoch mismatch');
-        admission = observeImplementResult(wrapper, followup ? resume : adoptionEpoch(state));
+        if (baseline) {
+          requireInput(!verifyManagedReturn({ native: dispatch.identity }, observed.task),
+            'adoption: expected completed replacement worker');
+        }
+        admission = observeImplementResult(wrapper, followup ? resume : adoptionEpoch(state), recoveryResult, baseline);
         if (followup && admission.status === 'accepted') {
           requireInput(observed.task.status === 'completed', 'recovery: follow-up task did not complete');
           pinnedCandidate = candidate();
