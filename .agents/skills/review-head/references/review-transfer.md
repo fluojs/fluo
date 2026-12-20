@@ -65,12 +65,19 @@ umask 077
 grant=$(shasum -a 256 prepared.json | cut -d ' ' -f 1)
 mkdir -p .omo/review-read-grants
 cp -n prepared.json ".omo/review-read-grants/$grant"
-node .agents/skills/execute-lane/scripts/review-read-files.mjs "$grant"
+node .agents/skills/execute-lane/scripts/review-read-files.mjs "$grant" --short-paths
 ```
 
 The command validates the grant and complete transfer before returning
 `{directory,count,ends}`. Give this output, the original transfer, grant and
-exact head to each assigned reviewer. Include the following instructions
+exact head to each assigned reviewer. Generate numbered absolute paths from
+`directory` and `count` for the dispatch when they fit the envelope limit.
+Use the exact returned directory. `--short-paths` pins the complete grant
+in a private `grant.json` before creating display files. A conflicting
+locator fails closed; omit the flag to prepare the original full-length
+directory instead. Never shorten a path manually, mix directories in one
+session or replace the full grant in the challenge or authority.
+Include the following instructions
 directly in dispatch, superseding any older checkout's reader instructions:
 
 1. Use only native `read` on absolute `<directory>/0.txt` through
@@ -79,10 +86,17 @@ directly in dispatch, superseding any older checkout's reader instructions:
    call. Do not substitute a summary, raw artifact, shell or MCP call.
 2. `ends` gives the inclusive last file number for the manifest, then each
    unit. Consume the first text block of each result, excluding separate
-   runtime instruction blocks. Remove literal display line breaks (never
-   escaped JSON `\n`) and join without separators within each page. Each file
-   is at most 4,096 UTF-8 bytes. Compare the manifest binding and prepared
-   digest with the dispatch before consuming all units as above.
+   runtime instruction blocks (including a separate project memory notice
+   for the lead's `.omo`). Never remove text from the first block to match
+   a digest. Remove literal display line breaks (never escaped JSON `\n`)
+   and join the files for each manifest or unit without separators. Each
+   file is at most 4,096 UTF-8 bytes. Compare the manifest binding and
+   prepared digest with the dispatch before consuming all units as above.
+   Decode each unit's JSON, then concatenate its `text` with the next
+   unit's `text` in index order, without adding spaces or newlines. A
+   boundary may split a command (`pnpm exec b` + `iome lint`), path or
+   token. This alone is not clipping. Do not infer missing characters:
+   check offsets, byte counts and the assembled digest before judging.
 3. Report any gap, clipping, wrong binding or error with head and file number
    to the lead. Stop without a verdict. Reading pages is not itself PASS.
 

@@ -31,7 +31,7 @@ const denied = (result, reason) => {
   assert.match(error.reason, reason);
 };
 
-function fixture(t) {
+function fixture(t, short = false) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'review-process-')));
   t.after(() => rmSync(root, { recursive: true }));
   const state = join(root, '.omo');
@@ -75,7 +75,7 @@ function fixture(t) {
   const stored = join(state, 'review-delivery/42', `${head}-${policy.sha256}.json`);
   save(stored, bytes);
   save(join(state, 'review-read-grants', grant), bytes);
-  const pages = JSON.parse(execFileSync(process.execPath, [join(scripts, 'review-read-files.mjs'), grant],
+  const pages = JSON.parse(execFileSync(process.execPath, [join(scripts, 'review-read-files.mjs'), grant, ...(short ? ['--short-paths'] : [])],
     { cwd: root, env }));
   const issue = axis => success(run('issue', grant, axis));
   const dispatch = (reviewer, id, handoff = issue(reviewer), legacyName = false) => {
@@ -113,11 +113,37 @@ function fixture(t) {
   };
   const observation = { headSha: head, preflight: contract, preflightPolicy: policy };
   const authority = join(state, 'authority.json');
-  return { dispatch, grant, run, registration, stored, root, env,
+  return { dispatch, grant, run, registration, stored, root, env, pages,
     assign: reviewers => save(authority, json({ grant, native_root, reviewers })),
     pending: () => pendingReviewAxes(root, 42, observation, authority),
     verify: reviews => verifyReviewerDelivery(root, 42, observation, { reviews }, authority) };
 }
+
+test('review binding: short display paths pin the full grant and never mix directories', t => {
+  const f = fixture(t, true);
+  const dir = f.pages.directory;
+  assert.equal(dir, join(f.root, '.omo/review-read-pages', `g-${f.grant.slice(0, 10)}`));
+  const worker = f.dispatch('code', 'st_a');
+  f.assign([success(worker.bind()).assignment]);
+  worker.finish();
+  assert.deepEqual(f.pending().retained, ['code']);
+  worker.finish(events => { events[3].message.content[0].arguments.path =
+    join(dirname(dir), f.grant, '0.txt'); });
+  assert.deepEqual(f.pending().retained, []);
+  worker.finish(events => { events[4].message.content[0].text += '!'; });
+  assert.deepEqual(f.pending().retained, []);
+  worker.finish();
+  const marker = join(dir, 'grant.json');
+  renameSync(marker, `${marker}.original`);
+  assert.deepEqual(f.pending().retained, []);
+  const other = f.grant.slice(0, -1) + (f.grant.endsWith('0') ? '1' : '0');
+  writeFileSync(marker, json(other), { mode: 0o400 });
+  assert.deepEqual(f.pending().retained, []);
+  const rerun = spawnSync(process.execPath, [join(scripts, 'review-read-files.mjs'), f.grant, '--short-paths'],
+    { cwd: f.root, env: f.env, encoding: 'utf8' });
+  denied(rerun, /changed assignment/);
+  assert.equal(readFileSync(marker, 'utf8'), json(other));
+});
 
 test('review binding: unsupported registration or stale preparation -> blocked before dispatch', t => {
   const f = fixture(t);
@@ -189,6 +215,29 @@ test('process binding: independent filename UUID -> matching lineage required at
   worker.finish();
   assert.match(f.pending().pending.find(row => row.reviewer === 'code').reason, /identity mismatch/);
 });
+
+for (const [name, index] of [['challenge', 2], ['page', 4]]) {
+  test(`review binding: project memory after ${name} is context, never evidence`, t => {
+    const f = fixture(t);
+    const worker = f.dispatch('code', 'st_a');
+    f.assign([success(worker.bind()).assignment]);
+    const notice = `\n[Project memory: ${f.root}/.omo]\nThis project keeps its own memory from earlier sessions. Consult it actively: read any note below that bears on the work.`;
+    const check = (text, change = () => {}) => {
+      worker.finish(events => {
+        const content = events[index].message.content;
+        content.push({ type: 'text', text });
+        change(content);
+      });
+      return f.pending().retained;
+    };
+    assert.deepEqual(check(notice), ['code']);
+    assert.deepEqual(check(notice.replace(f.root, '/other')), []);
+    assert.deepEqual(check(notice.replace('This project', 'Unrelated project')), []);
+    assert.deepEqual(check(notice, blocks => { blocks[0].text += 'altered'; }), []);
+    assert.deepEqual(check(notice, blocks => blocks.reverse()), []);
+    assert.deepEqual(check(notice, blocks => blocks.push({ type: 'text', text: 'unrelated' })), []);
+  });
+}
 
 test('review binding: terminal commentary and final verdict -> retain only the authenticated answer', t => {
   const f = fixture(t);
