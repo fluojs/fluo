@@ -31,7 +31,7 @@ const WORKER_DISPATCHER_NOT_READY_MESSAGE =
   'Cloudflare Workers adapter received a request before dispatcher binding completed.';
 const DEFAULT_SHUTDOWN_TIMEOUT_MS = 10_000;
 const WEBSOCKET_CLOSED_READY_STATE = 3;
-const ADAPTER_CLOSE_SETTLED = Symbol('CloudflareWorkerAdapterCloseSettled');
+const ADAPTER_TIMED_OUT_DRAIN = Symbol('CloudflareWorkerAdapterTimedOutDrain');
 const WEBSOCKET_BINDING_RECONFIGURATION_MESSAGE =
   'Cloudflare Workers websocket binding must be configured before listen() starts accepting Worker requests.';
 const WEBSOCKET_BINDING_INSTALLATION_MESSAGE =
@@ -151,6 +151,7 @@ export class CloudflareWorkerHttpApplicationAdapter
   implements HttpApplicationAdapter {
   private closeInFlight?: Promise<void>;
   private closeResult?: Promise<void>;
+  private closeTimeout?: { readonly error: WorkerShutdownTimeoutError; readonly drain: Promise<void> };
   private dispatcher?: Dispatcher;
   private inFlightDrain?: Deferred<void>;
   private inFlightRequestCount = 0;
@@ -184,6 +185,7 @@ export class CloudflareWorkerHttpApplicationAdapter
       return;
     }
 
+    this.closeTimeout = undefined;
     if (!this.dispatcher) {
       this.isClosed = true;
       return;
@@ -198,7 +200,10 @@ export class CloudflareWorkerHttpApplicationAdapter
     });
 
     this.closeInFlight = closeInFlight;
-    this.closeResult = waitForCloseWithTimeout(closeInFlight, DEFAULT_SHUTDOWN_TIMEOUT_MS);
+    this.closeResult = waitForCloseWithTimeout(closeInFlight, DEFAULT_SHUTDOWN_TIMEOUT_MS, (error) => {
+      // Runtime teardown may report the timeout after the drain itself settles.
+      this.closeTimeout = { error, drain: closeInFlight };
+    });
 
     await this.closeResult;
   }
@@ -229,8 +234,11 @@ export class CloudflareWorkerHttpApplicationAdapter
     this.websocketBinding = binding;
   }
 
-  [ADAPTER_CLOSE_SETTLED](): Promise<void> {
-    return this.closeInFlight ?? Promise.resolve();
+  [ADAPTER_TIMED_OUT_DRAIN](closeError: unknown): Promise<void> | undefined {
+    const timeout = this.closeTimeout;
+    if (timeout && containsCloseError(closeError, timeout.error)) {
+      return timeout.drain;
+    }
   }
 
   /**
@@ -476,8 +484,9 @@ export class CloudflareWorkerApplicationHost<
     try {
       await app.close(signal);
     } catch (error) {
-      if (error instanceof WorkerShutdownTimeoutError) {
-        const recovery = adapter[ADAPTER_CLOSE_SETTLED]()
+      const timedOutDrain = adapter[ADAPTER_TIMED_OUT_DRAIN](error);
+      if (timedOutDrain) {
+        const recovery = timedOutDrain
           .then(() => app.close(signal))
           .then(
             () => this.releaseApplication(application),
@@ -659,6 +668,26 @@ class WorkerShutdownTimeoutError extends Error {
   }
 }
 
+function containsCloseError(closeError: unknown, target: WorkerShutdownTimeoutError): boolean {
+  const pending: unknown[] = [closeError];
+  const visited = new Set<AggregateError>();
+
+  while (pending.length > 0) {
+    const error = pending.pop();
+    if (error === target) {
+      return true;
+    }
+    if (error instanceof AggregateError && !visited.has(error)) {
+      visited.add(error);
+      for (const nested of error.errors) {
+        pending.push(nested);
+      }
+    }
+  }
+
+  return false;
+}
+
 function createShutdownResponse(): Response {
   return new Response(JSON.stringify({
     error: {
@@ -735,10 +764,16 @@ function createLifecycleTrackedResponse(
   }
 }
 
-function waitForCloseWithTimeout(closePromise: Promise<void>, timeoutMs: number): Promise<void> {
+function waitForCloseWithTimeout(
+  closePromise: Promise<void>,
+  timeoutMs: number,
+  onTimeout: (error: WorkerShutdownTimeoutError) => void,
+): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     const timeoutHandle = setTimeout(() => {
-      reject(new WorkerShutdownTimeoutError(timeoutMs));
+      const error = new WorkerShutdownTimeoutError(timeoutMs);
+      onTimeout(error);
+      reject(error);
     }, timeoutMs);
 
     void closePromise.then(

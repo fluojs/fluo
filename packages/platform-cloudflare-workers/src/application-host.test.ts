@@ -1,6 +1,6 @@
 import { Controller, type FrameworkRequest, Get } from '@fluojs/http';
 import { defineModule } from '@fluojs/runtime';
-import { HTTP_APPLICATION_ADAPTER } from '@fluojs/runtime/internal';
+import { HTTP_APPLICATION_ADAPTER, RUNTIME_CLEANUP_REGISTRATION } from '@fluojs/runtime/internal';
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 
 import {
@@ -327,8 +327,10 @@ describe('CloudflareWorkerApplicationHost', () => {
       @Get('/')
       async getTraffic() {
         dispatched();
-        requestEntered.resolve();
-        await requestRelease.promise;
+        if (dispatched.mock.calls.length === 1) {
+          requestEntered.resolve();
+          await requestRelease.promise;
+        }
         return { ok: true };
       }
     }
@@ -428,8 +430,10 @@ describe('CloudflareWorkerApplicationHost', () => {
 
       const nextClose = host.close('next');
       pending.push(nextClose);
+      const staleClosed = vi.fn();
+      pending.push(oldClose('stale while closing').then(staleClosed));
       await nextHookEntered.promise;
-      await oldClose('stale while closing');
+      expect(staleClosed).toHaveBeenCalledTimes(1);
       expect(signals).toEqual(['first', 'next']);
       nextHookRelease.resolve();
       await nextClose;
@@ -537,6 +541,83 @@ describe('CloudflareWorkerApplicationHost', () => {
     } finally {
       release.resolve();
       await closing;
+    }
+  });
+
+  it('retains the draining generation when cleanup and adapter timeout fail together', async () => {
+    const entered = createDeferred();
+    const release = createDeferred();
+    const cleanupError = new Error('cleanup failed once');
+    const cleanup = vi.fn().mockRejectedValueOnce(cleanupError).mockResolvedValue(undefined);
+    const shutdown = vi.fn();
+
+    @Controller('/slow')
+    class SlowController {
+      @Get('/')
+      async getSlow() {
+        entered.resolve();
+        await release.promise;
+        return { ok: true };
+      }
+    }
+
+    class AppModule {}
+    defineModule(AppModule, {
+      controllers: [SlowController],
+      providers: [{
+        provide: 'cleanup probe',
+        inject: [RUNTIME_CLEANUP_REGISTRATION],
+        useFactory: (register: unknown) => ({
+          onModuleInit() {
+            if (typeof register !== 'function') {
+              throw new TypeError('Expected a runtime cleanup registration function.');
+            }
+            register(cleanup);
+          },
+          onApplicationShutdown(signal?: string) { shutdown(signal); },
+        }),
+      }],
+    });
+    const host = CloudflareWorkerApplicationHost.create(AppModule);
+    const first = await host.ready();
+    const close = vi.spyOn(first.app, 'close');
+    const readySettled = vi.fn();
+    const pending: Promise<unknown>[] = [];
+    vi.useFakeTimers();
+    try {
+      const active = host.fetch(new Request('https://worker.test/slow'), {}, createExecutionContext());
+      pending.push(active);
+      await entered.promise;
+      const closing = host.close('initial').catch((error: unknown) => error);
+      pending.push(closing);
+      await vi.advanceTimersByTimeAsync(10_000);
+      const failure = await closing;
+      expect(failure).toBeInstanceOf(AggregateError);
+      if (!(failure instanceof AggregateError)) {
+        throw new Error('Expected both cleanup and drain errors.');
+      }
+      expect(failure.errors[0]).toBe(cleanupError);
+      expect(failure.errors[1]).toEqual(new Error('Cloudflare Workers adapter shutdown timeout exceeded 10000ms.'));
+      const next = host.ready();
+      pending.push(next.then(readySettled, readySettled));
+      const repeated = await first.close('ignored').catch((error: unknown) => error);
+      expect(repeated).toBe(failure);
+      expect(readySettled).not.toHaveBeenCalled();
+      expect(cleanup).toHaveBeenCalledTimes(1);
+      await expectShutdown(await first.fetch(new Request('https://worker.test/slow'), {}, createExecutionContext()));
+      release.resolve();
+      expect((await active).status).toBe(200);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(first.app.state).toBe('closed');
+      expect(close.mock.calls).toEqual([['initial'], ['initial']]);
+      expect(cleanup).toHaveBeenCalledTimes(2);
+      expect(shutdown.mock.calls).toEqual([['initial']]);
+      expect(await next).not.toBe(first);
+    } finally {
+      release.resolve();
+      await Promise.allSettled(pending);
+      await host.close().catch(() => undefined);
+      vi.useRealTimers();
     }
   });
 
