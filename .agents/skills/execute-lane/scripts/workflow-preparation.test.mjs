@@ -3267,8 +3267,12 @@ for (const committed of [false, true]) test(`checkpoint adoption: ${committed ? 
   }
 });
 
-for (const altered of [false, true]) test(`checkpoint adoption: settled Node failure -> ${
-  altered ? 'reject altered upstream merge' : 'one exact upstream integration and full revalidation'}`,
+for (const scenario of ['one exact upstream integration and full revalidation', 'reject altered upstream merge',
+  'one validation-only continuation after a null error and later terminal epoch',
+  'validation-only after epoch 4 output then epoch 5 error without response',
+  'recover joined final answer', 'reject ambiguous final answer', 'reject invalid final admission']) {
+  const altered = scenario === 'reject altered upstream merge';
+  test(`checkpoint adoption: settled Node failure -> ${scenario}`,
   { skip: process.platform !== 'darwin' }, async t => {
     const value = completion(t);
     const { worktree, toolDir } = value;
@@ -3299,12 +3303,14 @@ for (const altered of [false, true]) test(`checkpoint adoption: settled Node fai
       t.after(() => { if (prior === undefined) delete process.env[key]; else process.env[key] = prior; });
       process.env[key] = data;
     }
-    const native = (id, marker, result) => {
+    const native = (id, marker, result, messages = []) => {
       const session = join(store, 'children', id, 'sessions', id, 'session.jsonl');
       mkdirSync(dirname(session), { recursive: true });
-      const header = { type: 'session', id, spawnedBy: { taskId: id, parentSessionId: 'lead', rootSessionId: 'lead' } };
-      const text = JSON.stringify(result);
-      writeFileSync(session, [header, ...(result ? [{ message: { role: 'assistant', content: [{ type: 'text', text }] } }] : [])]
+      const header = { type: 'session', id, cwd: root, spawnedBy: { taskId: id, parentSessionId: 'lead', rootSessionId: 'lead' } };
+      const content = Array.isArray(result) ? result : [{ type: 'text', text: JSON.stringify(result) }];
+      const text = content.map(item => item.text).join('');
+      writeFileSync(session, [header, ...messages.map(message => ({ type: 'message', message })),
+        ...(result ? [{ type: 'message', message: { role: 'assistant', content } }] : [])]
         .map(row => JSON.stringify(row)).join('\n'));
       writeFileSync(join(store, 'tasks', `${id}.json`), JSON.stringify({ task_id: id, agent_type: 'fluo-issue-implementer',
         parent_session_id: 'lead', root_session_id: 'lead', child_session_id: id, background_mode: 'background',
@@ -3375,7 +3381,7 @@ exit 1
     native('st_b', fresh.marker);
     const beforeBind = state;
     step('bind', 'st_b');
-    if (!altered) {
+    if (!altered && !scenario.includes('validation-only')) {
       const dispatch = state.dispatch;
       const path = join(root, '.omo/implementation-recovery', state.id, 'dispatch.json');
       const bytes = readFileSync(path);
@@ -3390,6 +3396,294 @@ exit 1
     git(worktree, 'merge', '--no-ff', '--no-edit', '-q', ...(altered ? ['-s', 'ours'] : []), repair);
     const head = git(worktree, 'rev-parse', 'HEAD');
     const result = { ...candidate, head_sha: head, commit_sha: head };
+    if (scenario.includes('validation-only')) {
+      const file = join(store, 'tasks/st_b.json');
+      const bound = JSON.parse(readFileSync(file));
+      const error = { ...bound, status: 'error', terminal_at: '2026-12-01T00:00:00.000Z', error_message: 'worker stopped' };
+      writeFileSync(file, JSON.stringify(error));
+      assert.match(step('return').error, /expected completed replacement worker/);
+      const source = structuredClone(state);
+      const sourceDir = join(root, '.omo/implementation-recovery', source.id);
+      const files = readdirSync(sourceDir).map(name => join(sourceDir, name));
+      const saved = files.map(path => readFileSync(path));
+      const lane = { version: 4, lane_id: wrapper.input.lane_id, base_branch: wrapper.input.base_branch };
+      const entry = { issue: 42, branch: 'issue-42', depends_on: [], facts: { preflight: { value: contract } } };
+      entry.checkpoint = checkpoint(root, lane, entry);
+      lane.issues = { 42: entry };
+      const lanePath = join(root, '.omo/fixture.json');
+      writeFileSync(lanePath, JSON.stringify(lane));
+      const approval = { purpose: 'baseline-validation-only', approved: true, run: state.id, head,
+        tree: git(worktree, 'rev-parse', 'HEAD^{tree}'), contract: contract.sha256, checkpoint: entry.checkpoint.id,
+        approval_ref: 'operator decision', settlement_ref: 'no writers or delegated work', no_pending_work: true };
+      const grant = { approval, checkpoint: entry.checkpoint, lanePath, owner: null };
+      const prepare = patch => step('validate-only', { ...grant, approval: { ...approval, ...patch } });
+      assert.throws(() => prepare(), /later terminal/);
+      native('st_b', fresh.marker, result);
+      const completed = { ...JSON.parse(readFileSync(file)), run_start_epoch: 4, notification: { run_epoch: 4 },
+        terminal_at: '2026-12-20T04:33:00.000Z' };
+      writeFileSync(file, JSON.stringify(completed));
+      const laterError = scenario.includes('epoch 5');
+      // The previous JSON remains in the session, not in the last epoch's task.
+      const resumed = laterError ? { ...error, run_start_epoch: 5, notification: { run_epoch: 5 },
+        terminal_at: '2026-12-20T04:34:08.359Z' } : completed;
+      const writeTask = patch => writeFileSync(file, JSON.stringify({ ...resumed, ...patch }));
+      if (laterError) {
+        for (const patch of [{ final_response: completed.final_response }, { final_response: '' },
+          { final_response: null }, { terminal_at: error.terminal_at }, { terminal_at: 'invalid' },
+          { notification: { run_epoch: 4 } }, { status: 'cancelled' }, { status: 'interrupted' }]) {
+          writeTask(patch);
+          assert.throws(() => prepare(), { kind: 'input-preparation' });
+        }
+      }
+      for (const patch of [{ status: 'running' }, { child_session_id: 'other' }, { spawn_spec: { ...bound.spawn_spec, prompt: 'other' } }]) {
+        writeTask(patch);
+        assert.throws(() => prepare(), { kind: 'input-preparation' });
+      }
+      writeTask({});
+      assert.throws(() => step('return'), /changed native dispatch/);
+      for (const patch of [{ approved: false }, { run: prior.id }, { head: anchor }, { tree: head },
+        { contract: hash('other') }, { checkpoint: hash('other') }, { no_pending_work: false }]) {
+        assert.throws(() => prepare(patch), /approval/);
+      }
+      native('st_d', 'pending');
+      assert.throws(() => prepare(), /pending task/);
+      native('st_d', 'pending', result);
+      const historical = join(store, 'tasks/st_f.json');
+      const unrelated = { task_id: 'st_f', parent_session_id: 'other', root_session_id: 'other' };
+      for (const status of ['running', 'pending', 'unknown']) {
+        writeFileSync(historical, JSON.stringify({ ...unrelated, status }));
+        assert.throws(() => prepare(), /pending task/);
+      }
+      writeFileSync(historical, JSON.stringify({ ...unrelated, status: 'completed' }));
+      const command = await runningCommand(t, worktree);
+      assert.throws(() => prepare(), /settled/);
+      await command.stop();
+      const failure = join(sourceDir, 'observation-failure-1.json');
+      fs.appendFileSync(failure, 'changed');
+      assert.throws(() => prepare(), /artifact/);
+      writeFileSync(failure, saved[files.indexOf(failure)]);
+
+      const prepared = prepare();
+
+      assert.equal(prepared.kind, 'validation-only');
+      assert.equal(prepared.head, head);
+      assert.notEqual(prepared.marker, fresh.marker);
+      const dir = join(root, '.omo/implementation-recovery', state.id);
+      const replay = () => preparation.recoveryStep(root, contract, source, 'validate-only', grant);
+      if (laterError) {
+        const original = join(dir, 'original.json');
+        const bytes = readFileSync(original);
+        const reservation = readFileSync(join(sourceDir, 'validation-only.json'));
+        assert.throws(() => preparation.recoveryStep(root, contract, source, 'validate-only',
+          { ...grant, approval: { ...approval, approval_ref: 'different decision' } }), /reservation/);
+        fs.appendFileSync(original, 'changed');
+        assert.throws(replay, /assignment/);
+        writeFileSync(original, bytes);
+        assert.deepEqual(replay(), { state, output: prepared });
+        // Crash after the exclusive source reservation but before either new file.
+        rmSync(dir, { recursive: true });
+        assert.deepEqual(replay(), { state, output: prepared });
+        assert.deepEqual(readFileSync(original), bytes);
+        assert.deepEqual(readFileSync(join(sourceDir, 'validation-only.json')), reservation);
+      }
+      assert.throws(() => prepare(), /validation-only/);
+      assert.throws(() => adopt(repair), /already/);
+      assert.throws(() => step('record', result), { kind: 'input-preparation' });
+      native('st_e', prepared.marker);
+      const release = () => {
+        entry.facts['implementation-recovery'] = { value: state };
+        return preparation.observeResumeRelease(root, lane, 42, prepared.marker, null, () => ({
+          task: { status: 'running' }, identity: state.dispatch
+            ? JSON.parse(readFileSync(join(root, '.omo/implementation-recovery', state.id, 'dispatch.json'))).identity
+            : { id: 'st_e', child: 'st_e', parent: 'lead', epoch: 0 },
+        }));
+      };
+      assert.equal(release().released, false);
+      step('bind', 'st_e');
+      native('st_e', prepared.marker, result);
+      assert.throws(() => step('return'), /release/);
+      assert.equal(existsSync(join(dir, 'return.json')), false);
+      native('st_e', prepared.marker);
+      const wait = (pattern) => {
+        entry.facts['implementation-recovery'] = { value: state };
+        const before = JSON.stringify(lane);
+        writeFileSync(lanePath, before);
+        const response = spawnSync('/bin/sh', ['-c', prepared.wait_command], {
+          cwd: root, encoding: 'utf8', timeout: 10000, env: { ...process.env, PI_SESSION_ID: 'st_e',
+            PI_SESSION_FILE: join(store, 'children/st_e/sessions/st_e/session.jsonl') },
+        });
+        assert.equal(readFileSync(lanePath, 'utf8'), before);
+        if (pattern) {
+          assert.equal(response.status, 1, response.stderr);
+          assert.match(response.stderr, pattern);
+          assert.equal(existsSync(join(dir, 'validation-release.json')), false);
+        } else {
+          assert.equal(response.status, 0, response.stderr);
+          assert.equal(JSON.parse(response.stdout).status, 'released');
+          return response.stdout;
+        }
+      };
+      entry.retry_recovery = { pending: { implement: {} } };
+      wait(/stale release/);
+      delete entry.retry_recovery;
+      entry.depends_on = [43];
+      wait(/stale release/);
+      entry.depends_on = [];
+      lane.ownership = { 42: { authority: 'changed' } };
+      wait(/stale release/);
+      delete lane.ownership;
+      writeTask({ status: 'running' });
+      wait(/pending task/);
+      writeTask({});
+      fs.appendFileSync(failure, 'changed');
+      wait(/artifact/);
+      writeFileSync(failure, saved[files.indexOf(failure)]);
+      const busy = await runningCommand(t, worktree);
+      wait(/settled/);
+      await busy.stop();
+      const response = wait();
+      assert.throws(replay, /pending task|already dispatched/);
+      assert.throws(() => step('bind', 'st_e'), { kind: 'input-preparation' });
+      native('st_e', prepared.marker, candidate);
+      const nextTask = join(store, 'tasks/st_e.json');
+      const stale = JSON.parse(readFileSync(nextTask));
+      writeFileSync(nextTask, JSON.stringify({ ...stale, run_start_epoch: 1, notification: { run_epoch: 1 } }));
+      assert.throws(() => step('return'), /changed native dispatch/);
+      native('st_e', prepared.marker, result);
+      const releasePath = join(dir, 'validation-release.json');
+      const released = readFileSync(releasePath);
+      writeFileSync(releasePath, '{}');
+      assert.throws(() => step('return'), /release/);
+      writeFileSync(releasePath, released);
+      writeFileSync(join(worktree, 'source.mjs'), 'unapproved change');
+      assert.throws(() => step('return'), /changed checkpoint/);
+      git(worktree, 'restore', 'source.mjs');
+      // The genuine release file alone must never prove a native invocation.
+      assert.throws(() => step('return'), /native.*wait/);
+      assert.equal(existsSync(join(dir, 'return.json')), false);
+      const call = (command, id = 'release') => ({ role: 'assistant', content: [
+        { type: 'toolCall', name: 'bash', id, arguments: { command, run_in_background: false } }] });
+      const invoke = call(prepared.wait_command);
+      const delivered = { role: 'toolResult', toolName: 'bash', toolCallId: 'release', isError: false,
+        ...(laterError ? {} : { details: { status: 'completed' } }),
+        content: [{ type: 'text', text: laterError ? `RESUME-WAITING\r\n${response.trim()}\r\n` : response.trimEnd() }] };
+      const evidence = laterError ? [invoke, delivered] : [
+        { role: 'assistant', content: [{ type: 'toolCall', name: 'read', id: 'role',
+          arguments: { path: fileURLToPath(new URL('../../issue-implement/references/worker-recovery.md', import.meta.url)) } }] },
+        { role: 'toolResult', toolName: 'read', toolCallId: 'role', isError: false },
+        invoke, delivered, call('git status --short', 'checkout'),
+        { role: 'toolResult', toolName: 'bash', toolCallId: 'checkout', isError: false },
+      ];
+      const submit = messages => native('st_e', prepared.marker, result, messages);
+      if (laterError) {
+        const mimic = { role: 'assistant', content: [{ type: 'text', text: response }] };
+        const background = structuredClone(invoke);
+        background.content[0].arguments.run_in_background = true;
+        for (const messages of [
+          [mimic, { ...mimic, role: 'user' }], [invoke, mimic], [invoke, { ...delivered, role: 'user' }],
+          [call(`echo '${response.trim()}'`), delivered], [call(`${prepared.wait_command} && true`), delivered],
+          [call(prepared.wait_command.replace('--issue 42', '--issue 43')), delivered],
+          [background, delivered], [delivered, invoke], [invoke, { ...delivered, isError: true }],
+          [invoke, { ...delivered, toolCallId: 'unrelated' }], [invoke, { ...delivered, toolName: 'read' }],
+          [invoke, { ...delivered, content: [{ type: 'text', text: [response] }] }],
+          [invoke, { ...delivered, details: { exitCode: 1 } }],
+          [invoke, { ...delivered, details: { status: 'running' } }],
+          [invoke, { ...delivered, content: [{ type: 'text', text: `arbitrary output\n${response}` }] }],
+          [call('pwd', 'first'), ...evidence], [invoke, call('pwd', 'early'), delivered],
+          [{ role: 'assistant', content: [{ type: 'toolCall', name: 'read', id: 'file',
+            arguments: { path: join(worktree, 'source.mjs') } }] }, ...evidence],
+          [...evidence, delivered], [...evidence, call(prepared.wait_command, 'again')],
+        ]) {
+          submit(messages);
+          assert.throws(() => step('return'), { kind: 'input-preparation' });
+          assert.equal(existsSync(join(dir, 'return.json')), false);
+        }
+      }
+      submit(evidence);
+      assert.equal(step('return').status, 'accepted');
+      assert.throws(() => step('record', result), /fresh independent/);
+      fs.appendFileSync(releasePath, 'changed');
+      assert.throws(() => step('verify'), /artifact/);
+      writeFileSync(releasePath, released);
+      submit([]);
+      assert.throws(() => step('verify'), /native.*wait/);
+      submit(evidence);
+      if (laterError) {
+        writeFileSync(file, JSON.stringify(completed));
+        assert.throws(() => step('verify'), /changed approval or settlement/);
+        writeTask({ terminal_at: '2026-12-20T04:34:09.359Z' });
+        assert.throws(() => step('verify'), /changed approval or settlement/);
+      }
+      writeTask({ run_start_epoch: 2, notification: { run_epoch: 2 } });
+      assert.throws(() => step('verify'), { kind: 'input-preparation' });
+      writeTask({});
+      assert.equal(step('verify').checks.length, 2);
+      submit([call('echo released'), delivered]);
+      assert.throws(() => step('record', result), /native.*wait/);
+      submit([call(prepared.wait_command, 'changed'), { ...delivered, toolCallId: 'changed' }]);
+      assert.throws(() => step('record', result), /changed native.*wait/);
+      native('st_e', prepared.marker, candidate);
+      assert.throws(() => step('record', result), /changed replacement terminal/);
+      submit(evidence);
+      fs.appendFileSync(failure, 'changed');
+      assert.throws(() => step('record', result), /artifact/);
+      writeFileSync(failure, saved[files.indexOf(failure)]);
+      assert.equal(step('record', result).status, 'accepted');
+      assert.deepEqual(files.map(path => readFileSync(path)), saved);
+      return;
+    }
+    if (scenario.includes('final')) {
+      const block = (phase, text) => ({ type: 'text', text, textSignature: JSON.stringify({ v: 1, id: phase, phase }) });
+      const answer = scenario === 'reject invalid final admission' ? { ...result, verification: [] } : result;
+      const content = [block('commentary', '검증을 마쳤습니다.'), block('final_answer', JSON.stringify(answer, null, 2))];
+      if (scenario === 'reject ambiguous final answer') content.unshift(block('final_answer', '{}'));
+      native('st_b', fresh.marker, content);
+      assert.deepEqual(step('return').reasons, ['missing-result']);
+      assert.throws(() => step('verify'), { kind: 'input-preparation' });
+      assert.throws(() => step('bind', 'st_c'), /committed diff outside approved scope/);
+      assert.throws(() => adopt(repair), /already/);
+      const run = join(root, '.omo/implementation-recovery', state.id);
+      const originals = () => ['return.json', 'incomplete.json'].map(file => readFileSync(join(run, file)));
+      const saved = originals();
+      if (scenario !== 'recover joined final answer') {
+        assert.throws(() => step('recover-format'), scenario === 'reject invalid final admission'
+          ? /Result remains incomplete/ : /ambiguous/);
+        assert.equal(state.stage, 'incomplete');
+        assert.deepEqual(originals(), saved);
+        return;
+      }
+      const before = structuredClone(state);
+      native('st_b', fresh.marker, []);
+      assert.throws(() => step('recover-format'), /changed replacement terminal/);
+      native('st_b', fresh.marker, content);
+      const session = join(store, 'children/st_b/sessions/st_b/session.jsonl');
+      const transcript = readFileSync(session, 'utf8');
+      writeFileSync(session, transcript.replace(content[0].text, '다른 설명입니다.'));
+      assert.throws(() => step('recover-format'), /native return unavailable/);
+      writeFileSync(session, transcript);
+      assert.deepEqual(step('recover-format').result, result);
+      assert.equal(state.id, before.id);
+      assert.deepEqual(state.history, before.history);
+      assert.throws(() => step('record', result), /fresh independent verification/);
+      const proof = join(run, state.formatRecovery.path);
+      for (const action of ['verify', 'record']) {
+        const bytes = readFileSync(proof);
+        fs.appendFileSync(proof, 'changed');
+        assert.throws(() => step(action, result), /artifact/);
+        writeFileSync(proof, bytes);
+        native('st_b', fresh.marker, [block('final_answer', content[0].text), content[1]]);
+        assert.throws(() => step(action, result), { kind: 'input-preparation' });
+        native('st_b', fresh.marker, [content[0], { ...content[1],
+          textSignature: JSON.stringify({ v: 1, id: 'changed', phase: 'final_answer' }) }]);
+        assert.throws(() => step(action, result), /proof changed/);
+        native('st_b', fresh.marker, content);
+        if (action === 'verify') assert.equal(step('verify').checks.length, 2);
+      }
+      assert.throws(() => step('record', candidate), /differs from native return/);
+      assert.equal(step('record', result).status, 'accepted');
+      assert.deepEqual(originals(), saved);
+      return;
+    }
     native('st_b', fresh.marker, result);
     if (altered) {
       const blocked = step('return');
@@ -3408,6 +3702,7 @@ exit 1
     writeFileSync(failed, original);
     assert.equal(step('record', result).status, 'accepted');
   });
+}
 
 for (const retry of [false, true]) test(`checkpoint adoption: unchanged failed validation -> ${retry ? 'no second handoff' : 'fresh verification'}`, t => {
   const value = completion(t);
@@ -3814,6 +4109,7 @@ test('implementation recovery: explicit scope reconciliation preserves staged ev
 });
 
 for (const [name, narrative] of [
+  ['joined prose without baseline handoff', result => `Completed.${JSON.stringify(result, null, 2)}`],
   ['multiple objects', result => `First object: {}\n${JSON.stringify(result)}`],
   ['trailing prose', result => `Completed.\n${JSON.stringify(result)}\nNot a final Result.`],
 ]) test(`implementation recovery: narrated return with ${name} remains blocked`, t => {

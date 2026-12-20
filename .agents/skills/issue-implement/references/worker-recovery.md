@@ -54,6 +54,31 @@ paths, not upstream files, in the new Result. Re-run all required checks
 against the new merge HEAD. Only the lead's recovery admission can verify
 this exception; standalone `implement-result` has no repair authority.
 
+## Validation-only continuation
+
+Only for a trusted `kind:"validation-only"` assignment. This exception
+replaces ordinary edit, commit and upstream integration instructions.
+From the trusted root, submit the supplied `wait_command` **verbatim** as
+the first native `bash` call (`run_in_background:false`). It already quotes
+the pinned Node executable, trusted CLI, `resume-wait` arguments and marker.
+No `cd`, environment wrapper, command substitution, `echo`, additional shell
+syntax or background execution. Before that call, only successful native
+`read` calls for the trusted root's absolute `implementer.md` and
+`worker-recovery.md` role paths are allowed. Do not submit another tool
+until the matching successful `bash` result delivers the release JSON.
+
+Wait for `status:"released"` in this same live epoch. A lead message alone
+does not release you. Only the trusted wait command can create the one-shot
+release receipt; never write it or change the lane yourself. An ownership
+policy, dependencies or a failed wait blocks work. Confirm the clean assigned branch, worktree and exact
+approved HEAD/tree. The repair is already merged. No edits, staging, commits,
+merges, delegation, new epoch, or reuse of another worker's output. Execute
+all original focused validations anew using the supplied environment. Stop
+on any failure or drift. Return only one fresh canonical Result with the
+original `previous_head_sha`, unchanged approved HEAD as both `head_sha`
+and `commit_sha`, and the authored paths only (starting head to `failedHead`).
+The lead must independently verify all local checks before recording.
+
 ## Verify a command-corrected committed candidate
 
 The distinct lead-prepared `kind:"recovery-input"` binds an existing candidate

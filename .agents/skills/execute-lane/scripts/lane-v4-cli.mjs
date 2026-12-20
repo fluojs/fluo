@@ -1294,7 +1294,7 @@ const main = async () => {
 	if (command === "resume-wait") {
 		try {
 			const result = await waitResumeRelease(root, resolve(root, arg(args, "--lane")),
-				Number(arg(args, "--issue")), arg(args, "--marker"));
+				Number(arg(args, "--issue")), arg(args, "--marker"), lockLane);
 			process.stdout.write(`${JSON.stringify(result)}\n`);
 		} catch (error) {
 			process.stderr.write(`${JSON.stringify({ status: "blocked", kind: "input-preparation",
@@ -1395,7 +1395,7 @@ const main = async () => {
 
 	const lanePath = realpathSync(resolve(root, arg(args, "--lane")));
 	if (integrated && (["managed-bind", "managed-run", "managed-serve"].includes(command) || command === "recovery" &&
-		["open", "restart-unbound", "restart-unstarted", "adopt", "prepare", "failure", "verify"].includes(arg(args, "--action")))) {
+		["open", "restart-unbound", "restart-unstarted", "adopt", "validate-only", "prepare", "failure", "verify"].includes(arg(args, "--action")))) {
 		if (realpathSync(process.cwd()) !== realpathSync(root)) throw new WorkflowPreparationError("dev-env: run the producer from the state root");
 		const source = loadLane(lanePath);
 		const current = issueEntry(source, Number(arg(args, "--issue")));
@@ -1945,6 +1945,21 @@ const main = async () => {
 	}
 	const managedCommand = ["managed-marker", "managed-bind", "managed-run", "managed-serve", "managed-seal"].includes(command);
 	const repairHandoff = command === "recovery" && arg(args, "--action") === "adopt" && recovery?.stage === "adoption-failed";
+	const requestingValidation = command === "recovery" && arg(args, "--action") === "validate-only";
+	const validating = requestingValidation || (recoveryPending && recovery.validationOnly && ["recovery", "record"].includes(command));
+	const checkValidationLane = (binding) => {
+		if (!validating) return;
+		assertRecoveryLead(root);
+		if (lane.ownership?.[issue] || !Array.isArray(entry.depends_on) || entry.depends_on.length) {
+			throw recoveryError("validation-only: ownership policy and dependencies are not supported");
+		}
+		if (!recovery?.baseline || !recoveryPending || paused(lane, issue) || entry.reassessment ||
+			entry.checkpoint_error || entry.checkpoint?.dirty !== false || !matchesCheckpoint(root, lane, entry) ||
+			(binding && (binding.checkpoint !== entry.checkpoint.id || binding.owner !== null || binding.lanePath !== lanePath))) {
+			throw recoveryError("validation-only: stale baseline, checkpoint or owner");
+		}
+	};
+	checkValidationLane(recovery?.validationOnly);
 	if (command === "recovery" && args.includes("--upstream-repair") && !repairHandoff) {
 		throw recoveryError("adoption: upstream repair requires a failed adoption");
 	}
@@ -1974,7 +1989,9 @@ const main = async () => {
 				throw recoveryError(error.message);
 			}
 		}
-		checkRecoveryBinding(binding, accepted, observeIssue(root, lane, issue));
+		const obs = observeIssue(root, lane, issue);
+		if (validating && obs.unmetDependencies.length) throw recoveryError("validation-only: prerequisite pending");
+		checkRecoveryBinding(binding, accepted, obs);
 	};
 	const checkRecoveryBinding = (binding, accepted, obs) => {
 		const issueUrl = typeof binding.issue_url === "string" ? binding.issue_url : "";
@@ -2089,12 +2106,14 @@ const main = async () => {
 			entry.retry_recovery?.active || entry.retry_recovery?.used_ms >= 1_200_000)) {
 			throw recoveryError("recovery: unstarted restart requires an unchanged empty checkpoint and available budget");
 		}
-		if (!["open", "adopt", "restart-unbound", "restart-unstarted", "bind", "return", "recover-format", "failure", "prepare", "verify", "admit"].includes(action)) {
+		if (!["open", "adopt", "validate-only", "restart-unbound", "restart-unstarted", "bind", "return", "recover-format", "failure", "prepare", "verify", "admit"].includes(action)) {
 			throw recoveryError("recovery: unknown action");
 		}
 		let argument;
 		try {
 			argument = action === "open" || restarting || adopting || reservedOpen ? JSON.parse(readFileSync(arg(args, "--assignment-file"), "utf8"))
+				: requestingValidation ? { approval: readLeadInput(root, arg(args, "--validation-approval")),
+					checkpoint: entry.checkpoint, owner: null, lanePath }
 				: action === "bind" ? arg(args, "--task-id")
 				: action === "failure" ? arg(args, "--validation") : undefined;
 		} catch (error) {
@@ -2113,6 +2132,7 @@ const main = async () => {
 					(process.platform === "linux" && recovery?.stage === "return-pending" && !entry.checkpoint.dirty && !recovery.adoption) };
 		}
 		const persistRecovery = (state) => {
+			checkValidationLane(state.validationOnly);
 			entry.facts["implementation-recovery"] = { value: state };
 			invalidateReadiness(issue, true);
 			saveLane(lanePath, lane);
@@ -2446,6 +2466,7 @@ const main = async () => {
 			next.blocker = entry.blocker;
 		}
 		lane.issues[String(issue)] = next;
+		if (recordedRecovery) checkValidationLane(recordedRecovery.validationOnly);
 		if (["implement", "fix-back"].includes(phase) && result?.ok !== true) preserve(next);
 		invalidateReadiness(issue, ["fix-back", "resolve-conflict"].includes(phase));
 		saveLane(lanePath, lane);

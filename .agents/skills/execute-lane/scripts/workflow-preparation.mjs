@@ -18,12 +18,15 @@ import { reportPath, reporterHash, reporterPath, validateVitestProof, vitestBody
 import { biomeRunner, captureBiomeDiagnostic } from './fix-back-biome.mjs';
 import { authenticateMigrationFixBack } from './fix-back-migration-receipt.mjs';
 import { native, nativePages } from './review-native-delivery.mjs';
-import { verifyAdoption } from './lane-checkpoint.mjs';
+import { matchesCheckpoint, verifyAdoption } from './lane-checkpoint.mjs';
+import { paused } from './lane-adjustment.mjs';
+import { RECOVERY_BUDGET_MS } from './retry-budget.mjs';
 import { sameTerminalTask } from './independent-attempt.mjs';
 import { historicalProducer, reservedArchive, sealedFailureSource, unstartedArchive } from './managed-execution.mjs';
 import { selectFocusedCompanions } from './focused-companions.mjs';
 import { bindManaged, completedNativeResults, interruptedFixBack, launchManaged, managedBinding, managedMarker, managedRoots, reconcileManaged,
-  pendingManagedDispatch, requireManagedDispatch, superviseRecovery, verifyManagedReturn } from './managed-execution.mjs';
+  pendingManagedDispatch, requireManagedDispatch, superviseRecovery, validationWaitCommand, verifyManagedReturn,
+  verifyNativeFinalAnswer, verifyValidationWait } from './managed-execution.mjs';
 
 export class WorkflowPreparationError extends TypeError {
   constructor(reason) {
@@ -298,7 +301,7 @@ function stagedRecoverySnapshot(worktree) {
     patch: patch.toString('utf8'), patch_sha256: sha256(patch), patch_bytes: patch.length };
 }
 
-function prepareImplement(input, stagedRecovery, adoption) {
+function prepareImplement(input, stagedRecovery, adoption, validationHead) {
   exact(input, ['version', 'stage', 'root', 'accepted_contract_path', 'contract', 'input'], 'implement preparation');
   requireInput(input.version === 1 && input.stage === 'implement'
     && typeof input.root === 'string' && isAbsolute(input.root)
@@ -318,7 +321,8 @@ function prepareImplement(input, stagedRecovery, adoption) {
     === realpathSync(resolve(worktree, text(worktree, 'rev-parse', '--git-common-dir'))),
   'implement preparation: wrong repository checkout');
   const candidate = adoption && verifyAdoption(root, assignment, accepted, adoption);
-  assertIssueImplementIdentity(candidate ? { ...assignment, starting_head_sha: candidate.head } : assignment, {
+  const expectedHead = candidate?.head ?? validationHead ?? assignment.starting_head_sha;
+  assertIssueImplementIdentity({ ...assignment, starting_head_sha: expectedHead }, {
     branch: assignment.branch, worktree: relative(root, worktree),
     checked_out_branch: text(worktree, 'branch', '--show-current'),
     head_sha: text(worktree, 'rev-parse', 'HEAD'), pr: assignment.existing_pr,
@@ -701,8 +705,12 @@ function recoveryNativeStore(agentDir, projectRoot) {
 
 /** Read native custody from the owner runtime, not caller-selected task files. */
 function observeRecoveryTask(root, id, marker, previous, worker = false, live = false, agent = 'fluo-issue-implementer') {
+  return readRecoveryTask(recoveryHost(root, id, worker), root, id, marker, previous, worker, live, agent);
+}
+
+function readRecoveryTask(host, root, id, marker, previous, worker = false, live = false, agent = 'fluo-issue-implementer') {
   requireInput(/^st_[a-f0-9]+$/u.test(id), 'recovery: invalid native task ID');
-  const { agentDir, lead, leadSession } = recoveryHost(root, id, worker);
+  const { agentDir, lead, leadSession } = host;
   // The standard OMO project store uses the real project path and its hash.
   // A runtime with another state directory must fail closed rather than
   // accept an arbitrary imported task/session pair.
@@ -1060,6 +1068,42 @@ export function observeResumeRelease(root, lane, issue, marker, previous, observ
     const entry = lane.issues?.[String(issue)];
     const state = entry?.facts?.['implementation-recovery']?.value;
     const accepted = entry?.facts?.preflight?.value;
+    if (state?.validationOnly) {
+      const store = recoveryStore(root, state.id);
+      const original = store.json(state.original);
+      const { run, reservation, owner } = state.validationOnly;
+      const proof = recoveryStore(root, run).json(reservation);
+      const observed = observeTask(marker);
+      const { identity } = observed;
+      requireInput(lane.version === 4 && !paused(lane, issue) && !entry.blocker && !entry.reassessment && !entry.retry_recovery?.active
+        && (!entry.retry_recovery || (Number.isSafeInteger(entry.retry_recovery.used_ms)
+          && entry.retry_recovery.used_ms >= 0 && entry.retry_recovery.used_ms < RECOVERY_BUDGET_MS))
+        && !Object.keys(entry.retry_recovery?.pending ?? {}).length && !entry.checkpoint_error
+        && ['open', 'bound'].includes(state.stage) && proof.execution === state.id
+        && isDeepStrictEqual(original, { input: state.binding, contract: accepted, validationOnly: state.validationOnly })
+        && owner === null && !lane.ownership?.[issue] && isDeepStrictEqual(entry.depends_on, [])
+        && !entry.independent_attempts && !entry.facts.review && !entry.facts['local-checks']
+        && lane.lane_id === original.input.lane_id && issue === original.input.issue_number
+        && lane.base_branch === original.input.base_branch
+        && marker === `Fluo recovery dispatch: ${state.id}:${state.original.sha256}:${JSON.stringify(original)}`
+        && observed.task.status === 'running' && identity.parent === proof.lead && identity.epoch === 0
+        && identity.id !== proof.identity.id && identity.child !== proof.identity.child
+        && (!previous || isDeepStrictEqual(identity, previous)), 'validation-only: stale release');
+      if (state.stage === 'open') return { identity, released: false };
+      const host = recoveryHost(root, identity.id, true);
+      const baseline = store.json(state.baseline);
+      requireInput(isDeepStrictEqual(store.json(state.dispatch).identity, identity)
+        && isDeepStrictEqual(entry.checkpoint, proof.grant.checkpoint)
+        && state.history?.length === 1 && isDeepStrictEqual(baseline, { adoption: state.adoption,
+          ...verifyFailedAdoption(root, state.history[0], accepted, original.input, baseline.repair,
+            (cwd, id, expected, prior) => readRecoveryTask(host, cwd, id, expected, prior), false) }),
+      'validation-only: changed release binding');
+      authenticateValidation(root, state, original, baseline, proof, { id: identity.id, binding: identity.id, marker }, host);
+      const live = observeTask(marker);
+      requireInput(live.task.status === 'running' && isDeepStrictEqual(live.identity, identity),
+        'validation-only: worker changed during release');
+      return { identity, released: true, receipt: validationRelease(state, identity) };
+    }
     if (state?.scopeRecovery) {
       requireInput(lane.version === 4 && !entry.blocker && ['open', 'bound'].includes(state.stage),
         'recovery: scope worker is not awaiting release');
@@ -1120,7 +1164,7 @@ export function observeResumeRelease(root, lane, issue, marker, previous, observ
   }
 }
 
-export async function waitResumeRelease(root, lanePath, issue, marker) {
+export async function waitResumeRelease(root, lanePath, issue, marker, lockLane) {
   try {
     root = realpathSync(root);
     requireInput(process.cwd() === root && realpathSync(lanePath) === lanePath
@@ -1145,10 +1189,23 @@ export async function waitResumeRelease(root, lanePath, issue, marker) {
         if (settled) return;
         try {
           requireInput(realpathSync(lanePath) === lanePath, 'recovery: lane path changed');
-          const observed = observeResumeRelease(root, JSON.parse(readFileSync(lanePath, 'utf8')),
-            issue, marker, identity, observe);
-          identity = observed.identity;
-          if (observed.released) finish();
+          const lane = JSON.parse(readFileSync(lanePath, 'utf8'));
+          const state = lane.issues?.[issue]?.facts?.['implementation-recovery']?.value;
+          // Never lock while waiting for bind. Once bound, serialize only the
+          // observation and exclusive receipt; the worker cannot save a lane.
+          const validation = state?.validationOnly && state.stage === 'bound';
+          if (validation) requireInput(state.validationOnly.lanePath === lanePath, 'validation-only: wrong release lane');
+          const unlock = validation ? lockLane(lanePath) : null;
+          try {
+            if (validation) requireInput(isDeepStrictEqual(JSON.parse(readFileSync(lanePath, 'utf8')), lane),
+              'validation-only: lane changed before release');
+            const observed = observeResumeRelease(root, lane, issue, marker, identity, observe);
+            identity = observed.identity;
+            if (observed.receipt) recoveryStore(root, state.id).put('validation-release.json', observed.receipt);
+            if (observed.released) finish();
+          } finally {
+            unlock?.();
+          }
         } catch (error) { finish(error); }
       };
       // Subscribe before the first read; saveLane atomically replaces the file.
@@ -1172,16 +1229,16 @@ function recoveryResult(raw) {
   return candidates[0] ?? null;
 }
 
-function narratedRecoveryResult(raw) {
+function narratedRecoveryResult(raw, finalAnswer) {
   requireInput(typeof raw === 'string' && recoveryResult(raw) === null,
     'recovery: format recovery requires a previously unparsed native return');
-  const start = raw.indexOf('\n{');
+  const start = finalAnswer ? raw.length - finalAnswer.text.length : raw.indexOf('\n{');
   const preface = raw.slice(0, start);
   requireInput(start > 0 && Buffer.byteLength(preface, 'utf8') <= 16_384
     && preface.trim() && !/[{}]|```/u.test(preface),
   'recovery: native return does not have one unambiguous trailing JSON object');
   let result;
-  try { result = JSON.parse(raw.slice(start + 1)); }
+  try { result = JSON.parse(finalAnswer ? finalAnswer.text : raw.slice(start + 1)); }
   catch { throw new WorkflowPreparationError('recovery: invalid trailing native Result JSON'); }
   requireInput(result?.result === 'completed', 'recovery: trailing native object is not a completed Result');
   return result;
@@ -1431,6 +1488,147 @@ function verifyUpstreamRepair(root, input, repair, failedHead, stdout) {
   'adoption: upstream repair must modify every failing Node test file');
 }
 
+// Historical terminal records need not carry timing evidence for this run.
+// Still reject any live or unknown task except the worker currently binding.
+function settledValidationTasks(tasks, id, worker) {
+  let selected;
+  for (const name of readdirSync(tasks).filter(name => /^st_[a-f0-9]+\.json$/u.test(name))) {
+    const path = resolve(tasks, name);
+    requireInput(realpathSync(path) === path && lstatSync(path).isFile(), 'validation-only: redirected task');
+    const task = JSON.parse(readFileSync(path));
+    requireInput(name === `${task.task_id}.json`, 'validation-only: invalid task record');
+    if (task.task_id === id) selected = task;
+    const prompt = task.spawn_spec?.prompt;
+    if (worker && typeof prompt === 'string' && prompt.split('\n').includes(worker.marker)) {
+      requireInput(task.task_id === worker.id, 'validation-only: duplicate worker');
+    }
+    if (task.task_id !== worker?.binding) requireInput(['completed', 'error', 'interrupted', 'cancelled'].includes(task.status),
+      'validation-only: pending task');
+  }
+  return selected;
+}
+
+// A resumed epoch proves settlement only. Never pass its response to a Result parser.
+function validationSource(root, source, original, baseline, grant, worker, host = recoveryHost(root)) {
+  exact(source, ['id', 'original', 'binding', 'stage', 'adoption', 'baseline', 'history',
+    'dispatch', 'returned', 'observationFailures'], 'validation-only source');
+  const { input, contract } = original;
+  const store = recoveryStore(root, source.id);
+  const dispatch = store.json(source.dispatch);
+  const { identity } = dispatch;
+  const returned = store.json(source.returned);
+  const failed = returned.observed.task;
+  const marker = `Fluo recovery dispatch: ${source.id}:${source.original.sha256}:${JSON.stringify(store.json(source.original))}`;
+  requireInput(source.stage === 'return-pending' && source.adoption === baseline.adoption
+    && isDeepStrictEqual(store.json(source.baseline), baseline)
+    && isDeepStrictEqual(store.json(source.original), { input, contract })
+    && isDeepStrictEqual(source.binding, input) && isDeepStrictEqual(returned.observed.identity, identity)
+    && identity.epoch === 0 && identity.id !== baseline.identity.id && identity.child !== baseline.identity.child
+    && dispatch.task.status === 'running' && failed.status === 'error'
+    && (failed.final_response === undefined || failed.final_response === null)
+    && returned.result === null && Number.isFinite(Date.parse(failed.terminal_at))
+    && [dispatch.task, failed].every(task => task.task_id === identity.id && task.run_start_epoch === 0
+      && task.notification?.run_epoch === 0 && task.agent_type === 'fluo-issue-implementer'
+      && task.parent_session_id === identity.parent && task.root_session_id === identity.parent
+      && task.child_session_id === identity.child && task.host_session?.session_path === identity.sessionPath
+      && task.background_mode === 'background' && task.spawn_spec?.cwd === root
+      && task.spawn_spec.prompt.split('\n').includes(marker) && sha256(task.spawn_spec.prompt) === identity.prompt_sha256)
+    && source.observationFailures.length === 1
+    && isDeepStrictEqual(store.json(source.observationFailures[0]), { status: 'blocked', kind: 'input-preparation',
+      fix_back_eligible: false, error: 'workflow-preparation: adoption: expected completed replacement worker' }),
+  'validation-only: expected bound null error and exact observation failure');
+
+  const { agentDir, lead } = host;
+  const tasks = resolve(recoveryNativeStore(agentDir, root), 'tasks');
+  const snapshot = settledValidationTasks(tasks, identity.id, worker);
+  const epoch = snapshot?.run_start_epoch;
+  requireInput(Number.isSafeInteger(epoch) && epoch > 0, 'validation-only: expected later terminal epoch');
+  const terminal = readRecoveryTask(host, root, identity.id, marker, { ...identity, epoch });
+  const ended = Date.parse(terminal.task.terminal_at);
+  requireInput(isDeepStrictEqual(snapshot, terminal.task) && ended > Date.parse(failed.terminal_at)
+    && new Date(ended).toISOString() === terminal.task.terminal_at
+    && terminal.header.spawnedBy.rootSessionId === identity.parent
+    && isDeepStrictEqual(terminal.header, dispatch.header) && isDeepStrictEqual(terminal.header, returned.observed.header)
+    // An error without a response may leave an earlier epoch's assistant text last.
+    && ((terminal.task.status === 'error' && !Object.hasOwn(terminal.task, 'final_response'))
+      || (terminal.task.status === 'completed' && !verifyManagedReturn({ native: terminal.identity }, terminal.task))),
+  'validation-only: changed terminal lineage or unsupported settlement');
+
+  const { approval, checkpoint, owner, lanePath } = grant;
+  requireInput(owner === null && realpathSync(lanePath) === lanePath && lanePath.startsWith(`${root}/.omo/`),
+    'validation-only: expected trusted lane without ownership policy');
+  const worktree = resolve(root, input.worktree);
+  const head = text(worktree, '--no-replace-objects', 'rev-parse', 'HEAD');
+  const tree = text(worktree, '--no-replace-objects', 'rev-parse', 'HEAD^{tree}');
+  requireInput(typeof approval?.approval_ref === 'string' && approval.approval_ref.trim()
+    && typeof approval.settlement_ref === 'string' && approval.settlement_ref.trim()
+    && isDeepStrictEqual(approval, { purpose: 'baseline-validation-only', approved: true, run: source.id,
+      head, tree, contract: contract.sha256, checkpoint: checkpoint.id, no_pending_work: true,
+      approval_ref: approval.approval_ref, settlement_ref: approval.settlement_ref }),
+  'validation-only: exact operator approval required');
+  requireInput(checkpoint.dirty === false && checkpoint.head === head && matchesCheckpoint(root,
+    { lane_id: input.lane_id }, { issue: input.issue_number, branch: input.branch, checkpoint,
+      facts: { preflight: { value: contract } } }), 'validation-only: changed checkpoint');
+  const admission = observeImplementResult({ version: 1, stage: 'implement-result', root,
+    accepted_contract_path: store.path('original-contract.json'), input, contract, result: null }, undefined, recoveryResult, baseline);
+  requireInput(admission.current_head_sha === head && isDeepStrictEqual(admission.reasons, ['missing-result']),
+    'validation-only: expected settled exact repair merge');
+  requireInput(isDeepStrictEqual(settledValidationTasks(tasks, identity.id, worker), snapshot),
+    'validation-only: changed terminal during settlement');
+  return { source, grant: { approval, checkpoint, owner, lanePath }, lead: lead.spawnedBy?.parentSessionId ?? lead.id, identity, epoch,
+    terminal_sha256: sha256(JSON.stringify(terminal.task)) };
+}
+
+function authenticateValidation(root, state, original, baseline, reservation, worker, host) {
+  requireInput(reservation.execution === state.id && isDeepStrictEqual(reservation.source.history, state.history)
+    && reservation.grant.lanePath === state.validationOnly.lanePath && reservation.source.id === state.validationOnly.run
+    && isDeepStrictEqual(reservation, { execution: state.id,
+      ...validationSource(root, reservation.source, original, baseline, reservation.grant, worker, host) }),
+  'validation-only: changed approval or settlement');
+}
+
+function validationRelease(state, identity) {
+  return { kind: 'validation-release', execution: state.id, identity, original: state.original,
+    dispatch: state.dispatch, baseline: state.baseline, validationOnly: state.validationOnly };
+}
+
+function requireValidationRelease(store, state, identity) {
+  const name = 'validation-release.json';
+  requireInput(existsSync(store.path(name)), 'validation-only: missing worker release');
+  const ref = state.returned ? store.json(state.returned).release : store.reference(name);
+  requireInput(ref?.path === name && store.read(ref).equals(Buffer.from(JSON.stringify(validationRelease(state, identity)))),
+    'validation-only: changed worker release');
+  return ref;
+}
+
+// The exclusive reservation may outlive the lane save. Rebuild only missing
+// pre-dispatch files, without replacing bytes or minting another execution.
+function reserveValidation(root, store, proof, original, baseline) {
+  const id = sha256(`validation-only:${JSON.stringify(proof)}`).slice(0, 32);
+  const retain = (target, name, expected, label) => {
+    if (!existsSync(target.path(name))) return target.put(name, expected);
+    const ref = target.reference(name);
+    requireInput(target.read(ref).equals(Buffer.from(JSON.stringify(expected))), `validation-only: changed ${label}`);
+    return ref;
+  };
+  const reservation = retain(store, 'validation-only.json', { execution: id, ...proof }, 'reservation');
+  const { approval, owner, lanePath } = proof.grant;
+  const validationOnly = { run: proof.source.id, head: approval.head, tree: approval.tree, owner, lanePath,
+    node: realpathSync(process.execPath),
+    checkpoint: approval.checkpoint, authority: 'validation only; no edits, commit, merge or delegation', reservation };
+  if (!existsSync(resolve(store.dir, '..', id))) recoveryDirectory(root, id, true);
+  const fresh = recoveryStore(root, id);
+  requireInput(readdirSync(fresh.dir).every(name => ['original.json', 'baseline.json'].includes(name)),
+    'validation-only: already dispatched');
+  const assignment = { ...original, validationOnly };
+  const reference = retain(fresh, 'original.json', assignment, 'assignment');
+  const baselineRef = retain(fresh, 'baseline.json', baseline, 'baseline');
+  const marker = `Fluo recovery dispatch: ${id}:${reference.sha256}:${JSON.stringify(assignment)}`;
+  return { state: { id, original: reference, binding: original.input, stage: 'open', history: proof.source.history,
+    adoption: proof.source.adoption, baseline: baselineRef, validationOnly },
+  marker, wait_command: validationWaitCommand(root, assignment, marker) };
+}
+
 /** Called only by the lead CLI under the lane lock; the observer argument is
  * an in-process test seam, never a CLI option or imported production receipt. */
 function unstartedProof(root, prior, original) {
@@ -1587,21 +1785,43 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
     const original = store.json(state.original);
     const failedPredecessor = state.adoption && state.history?.at(-1);
     const baseline = state.baseline && store.json(state.baseline);
+    const validation = state.validationOnly;
+    requireInput(isDeepStrictEqual(validation, original.validationOnly)
+      && (!validation || (baseline && ['bind', 'return', 'verify', 'record'].includes(action))),
+    'validation-only: no further recovery or dispatch');
+    const reservation = validation && recoveryStore(root, validation.run).json(validation.reservation);
     const checkFailedSource = () => {
       if (baseline || state.history?.at(-1)?.stage === 'adoption-failed') {
-        requireInput(baseline && state.history?.length === 1 && digest(state.adoption)
+        requireInput(baseline && !state.failedCandidate && state.history?.length === 1 && digest(state.adoption)
           && isDeepStrictEqual(baseline, { adoption: state.adoption, ...verifyFailedAdoption(root,
-            failedPredecessor, accepted, original.input, baseline.repair, observeTask, action === 'bind') }),
+            failedPredecessor, accepted, original.input, baseline.repair, observeTask, action === 'bind' && !validation) }),
         'adoption: failed adoption evidence changed');
-        if (state.returned) {
+        if (validation) {
+          const binding = action === 'bind' ? argument : undefined;
+          const worker = { binding, id: binding ?? (state.dispatch && store.json(state.dispatch).identity.id),
+            marker: `Fluo recovery dispatch: ${state.id}:${state.original.sha256}:${JSON.stringify(original)}` };
+          authenticateValidation(root, state, original, baseline, reservation, worker);
+        }
+        if (state.returned && action !== 'validate-only') {
           const dispatch = store.json(state.dispatch);
+          if (validation) requireValidationRelease(store, state, dispatch.identity);
           const returned = store.json(state.returned);
           const marker = `Fluo recovery dispatch: ${state.id}:${state.original.sha256}:${JSON.stringify(original)}`;
           const terminal = observeTask(root, dispatch.identity.id, marker, dispatch.identity);
           requireInput(terminal.task.status === 'completed' && sameTerminalTask(returned.observed.task, terminal.task)
-            && !verifyManagedReturn({ native: dispatch.identity }, terminal.task)
+            && isDeepStrictEqual(terminal.identity, dispatch.identity)
+            && isDeepStrictEqual(returned.observed.identity, dispatch.identity)
             && isDeepStrictEqual(returned.result, recoveryResult(terminal.task.final_response)),
           'adoption: changed replacement terminal Result');
+          if (validation) {
+            const wait = verifyValidationWait(dispatch.identity, terminal.task, validationWaitCommand(root, original, marker));
+            requireInput(isDeepStrictEqual(wait, returned.wait), 'validation-only: changed native validation wait');
+          }
+          if (action === 'recover-format' || state.formatRecovery) {
+            return verifyNativeFinalAnswer(dispatch.identity, terminal.task);
+          }
+          requireInput(!verifyManagedReturn({ native: dispatch.identity }, terminal.task),
+            'adoption: changed replacement terminal Result');
         }
       }
       if (!state.failedCandidate && failedPredecessor?.stage !== 'failure') return;
@@ -1609,13 +1829,26 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
         verifyFailedCandidate(root, failedPredecessor, accepted, original.input)),
       'adoption: failed candidate evidence changed');
     };
-    checkFailedSource();
+    const finalAnswer = checkFailedSource();
+    if (action === 'validate-only') {
+      requireInput(baseline && state.adoption && isDeepStrictEqual(original, { input: state.binding, contract: accepted }),
+        'validation-only: expected unchanged baseline assignment');
+      const proof = validationSource(root, state, original, baseline, argument);
+      const { approval } = proof.grant;
+      const prepared = prepareImplement({ version: 1, stage: 'implement', root, input: original.input,
+        accepted_contract_path: store.path('original-contract.json'), contract: accepted }, undefined, undefined, approval.head);
+      const reserved = reserveValidation(root, store, proof, original, baseline);
+      return { state: reserved.state, output: { ...prepared, kind: 'validation-only', head: approval.head,
+        tree: approval.tree, failedHead: baseline.failedHead, upstreamRepair: baseline.repair, marker: reserved.marker,
+        wait_command: reserved.wait_command } };
+    }
     if (state.provenance) {
       const { native, ...expected } = state.provenance;
       requireInput(isDeepStrictEqual(historicalProducer(root, original.input, native), expected),
         'adoption: historical producer changed');
     }
-    if (state.adoption || state.unstartedRestart) requireInput(['bind', 'return', 'record', 'verify'].includes(action),
+    if (state.adoption || state.unstartedRestart) requireInput(['bind', 'return', 'record', 'verify'].includes(action)
+      || (baseline && finalAnswer && action === 'recover-format'),
       'adoption: use a fresh checkpoint for another handoff');
     validatePreflight(original.contract);
     assertIssueImplementInput(original.input);
@@ -1776,40 +2009,46 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
       followup ? state.followupAdmission : state.incomplete,
       ...(state[observationKey(followup)] ?? []),
     ].map(store.json).at(-1);
-    if (action === 'recover-format') {
-      requireInput(state.stage === 'incomplete' && !state.followup && !state.correction
+    let recovered;
+    if (action === 'recover-format' || (baseline && state.formatRecovery)) {
+      requireInput((action !== 'recover-format' || state.stage === 'incomplete') && !state.followup && !state.correction
         && state.dispatch && state.returned && state.incomplete, 'recovery: no eligible original native return');
       const prior = store.json(state.incomplete);
       const returned = store.json(state.returned);
       const dispatch = store.json(state.dispatch);
       requireInput(prior.kind === 'incomplete-run' && prior.result.present === false
+        && (!baseline || (prior.status === 'incomplete' && prior.result.valid === false
+          && prior.starting_head_sha === original.input.starting_head_sha && !state.admissionObservations))
         && (isDeepStrictEqual(prior.reasons, ['missing-result'])
-          || isDeepStrictEqual(prior.reasons, ['missing-result', 'running-processes']))
+          || (!baseline && isDeepStrictEqual(prior.reasons, ['missing-result', 'running-processes'])))
         && prior.current_head_sha !== original.input.starting_head_sha
         && returned.result === null && returned.observed.task.status === 'completed'
         && isDeepStrictEqual(dispatch.identity, returned.observed.identity),
       'recovery: original return is not a format-only incomplete committed candidate');
-      const observed = observeTask(root, dispatch.identity.id, marker, dispatch.identity);
+      // checkFailedSource already authenticated the baseline task and all its text blocks.
+      const observed = finalAnswer ? returned.observed : observeTask(root, dispatch.identity.id, marker, dispatch.identity);
       requireInput(observed.task.status === 'completed'
         && observed.task.final_response === returned.observed.task.final_response
         && isDeepStrictEqual(observed.identity, dispatch.identity), 'recovery: native terminal return changed');
-      const result = narratedRecoveryResult(observed.task.final_response);
+      const result = narratedRecoveryResult(observed.task.final_response, finalAnswer);
       requireInput(result.head_sha === prior.current_head_sha, 'recovery: format recovery candidate changed');
       const admission = observeImplementResult({ version: 1, stage: 'implement-result', root,
         accepted_contract_path: store.path('original-contract.json'), contract: accepted,
-        input: original.input, result }, undefined, narratedRecoveryResult);
+        input: original.input, result }, adoptionEpoch(state), narratedRecoveryResult, baseline);
       requireInput(admission.status === 'accepted', 'recovery: format recovery Result remains incomplete');
       const proof = { version: 1, returned: state.returned, incomplete: state.incomplete,
-        identity: observed.identity, result, admission };
-      const formatRecovery = existsSync(store.path('format-recovery.json'))
-        ? store.reference('format-recovery.json') : store.put('format-recovery.json', proof);
+        identity: observed.identity, result, admission,
+        ...(baseline ? { baseline: state.baseline, session_sha256: finalAnswer.session_sha256 } : {}) };
+      const formatRecovery = state.formatRecovery ?? (existsSync(store.path('format-recovery.json'))
+        ? store.reference('format-recovery.json') : store.put('format-recovery.json', proof));
       requireInput(isDeepStrictEqual(store.json(formatRecovery), proof), 'recovery: format recovery proof changed');
-      return next({ stage: 'ordinary-completed', formatRecovery }, admission);
+      if (action === 'recover-format') return next({ stage: 'ordinary-completed', formatRecovery }, admission);
+      recovered = result;
     }
     if ((state.adoption || state.unstartedRestart) && action === 'verify' && state.stage === 'ordinary-completed') {
-      const result = latestAdmission(false).result;
+      const result = recovered ?? latestAdmission(false).result;
       const observed = () => {
-        checkFailedSource();
+        requireInput(isDeepStrictEqual(checkFailedSource(), finalAnswer), 'adoption: replacement terminal changed');
         const admission = observeImplementResult({ version: 1, stage: 'implement-result', root,
           accepted_contract_path: store.path('original-contract.json'), contract: accepted,
           input: original.input, result }, adoptionEpoch(state), recoveryResult, baseline);
@@ -1833,7 +2072,9 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
     }
     if (action === 'record' && (state.stage === 'ordinary-completed' || state.stage === 'adoption-verified')) {
       const returned = store.json(state.returned);
-      if (state.formatRecovery) {
+      if (recovered) {
+        requireInput(isDeepStrictEqual(recovered, argument), 'recovery: format recovery Result differs from native return');
+      } else if (state.formatRecovery) {
         const proof = store.json(state.formatRecovery);
         store.read(state.incomplete);
         requireInput(returned.result === null && returned.observed.task.status === 'completed'
@@ -1869,7 +2110,7 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
     }
     if (action === 'bind') {
       requireInput(['open', 'prepared'].includes(state.stage), 'recovery: unexpected dispatch');
-      if (state.adoption) {
+      if (state.adoption && !validation) {
         verifyAdoption(root, original.input, accepted, state.adoption);
         requireInput(!observeImplementProcesses(resolve(root, original.input.worktree), root).length,
           'adoption: worktree still in use');
@@ -1882,6 +2123,10 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
         requireInput(observed.identity.id !== baseline.identity.id && observed.identity.child !== baseline.identity.child
           && observed.task.status === 'running', 'adoption: expected a fresh live worker for upstream repair');
       }
+      if (validation) requireInput(observed.identity.id !== reservation.identity.id
+        && observed.identity.child !== reservation.identity.child && observed.identity.parent === reservation.lead
+        && observed.identity.epoch === 0 && observed.task.notification?.run_epoch === 0,
+      'validation-only: expected fresh live worker under the approving lead');
       if (state.failedCandidate) {
         const prior = state.failedCandidate.identity;
         requireInput(observed.identity.id !== prior.id && observed.identity.child !== prior.child &&
@@ -1951,8 +2196,10 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
           && isDeepStrictEqual(recoveryResult(returned.observed.task.final_response), returned.result),
         'recovery: pending native return binding mismatch');
       } else {
+        const release = validation && requireValidationRelease(store, state, dispatch.identity);
         const observed = observeTask(root, dispatch.identity.id, marker, dispatch.identity);
-        returned = { observed, result: recoveryResult(observed.task.final_response) };
+        const wait = validation && verifyValidationWait(dispatch.identity, observed.task, validationWaitCommand(root, original, marker));
+        returned = { observed, result: recoveryResult(observed.task.final_response), ...(release ? { release, wait } : {}) };
         ref = store.put(followup ? 'followup-return.json' : 'return.json', returned);
         if (!followup) store.put('original-contract.json', accepted);
       }
@@ -1980,6 +2227,8 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
             'adoption: expected completed replacement worker');
         }
         admission = observeImplementResult(wrapper, followup ? resume : adoptionEpoch(state), recoveryResult, baseline);
+        if (validation) requireInput((admission.result?.head_sha ?? admission.current_head_sha) === validation.head,
+          'validation-only: changed candidate');
         if (followup && admission.status === 'accepted') {
           requireInput(observed.task.status === 'completed', 'recovery: follow-up task did not complete');
           pinnedCandidate = candidate();

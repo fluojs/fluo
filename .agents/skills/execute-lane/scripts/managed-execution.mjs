@@ -142,14 +142,102 @@ function assistantText(message) {
   return texts.length && texts.every(text => typeof text === 'string') ? texts.join('') : undefined;
 }
 
-export function verifyManagedReturn(b, task) {
-  const events = eventsAt(b.native);
-  const lastText = assistantText(events.findLast(({ message }) => message?.role === 'assistant')?.message);
+function verifiedTerminal(native, task) {
+  const events = eventsAt(native);
+  const message = events.findLast(event => event.message?.role === 'assistant')?.message;
+  const lastText = assistantText(message);
   const failed = ['error', 'interrupted', 'cancelled'].includes(task.status);
   check((task.status === 'completed' || failed) &&
     ((failed && task.final_response == null) || (typeof lastText === 'string' && lastText === task.final_response)),
     'native return unavailable');
-  return failed;
+  return { failed, message, events };
+}
+
+export function verifyManagedReturn(b, task) {
+  return verifiedTerminal(b.native, task).failed;
+}
+
+export function validationWaitCommand(root, original, marker) {
+  const { node, lanePath } = original.validationOnly;
+  const cli = join(dirname(modulePath), 'lane-v4-cli.mjs');
+  return `${quote(node)} ${quote(cli)} resume-wait --root ${quote(root)} --lane ${quote(lanePath)} ` +
+    `--issue ${original.input.issue_number} --marker ${quote(marker)}`;
+}
+
+// The same UID can reproduce a receipt. Only the runtime can attest that
+// the exact foreground call delivered release before any checkout work.
+export function verifyValidationWait(native, task, command) {
+  const session_sha256 = hash(readFileSync(native.sessionPath));
+  const { events, message: last } = verifiedTerminal(native, task);
+  const requireWait = ok => check(ok, 'missing or invalid native validation wait');
+  requireWait(native.epoch === 0 && task.run_start_epoch === 0 && task.notification?.run_epoch === 0);
+  const trustedReads = ['implementer.md', 'worker-recovery.md'].map(name =>
+    join(codeRoot, '.agents/skills/issue-implement/references', name));
+  const calls = new Set();
+  const reads = new Set();
+  let wait;
+  let released = false;
+  for (const event of events) {
+    const { message } = event;
+    if (!message) continue;
+    requireWait(event.type === 'message' && (event.run_epoch === undefined || event.run_epoch === 0));
+    if (message === last) requireWait(released);
+    if (message.role === 'assistant') {
+      for (const item of message.content) {
+        if (item.type === 'text' || item.type === 'thinking') continue;
+        requireWait(item.type === 'toolCall' && typeof item.id === 'string' && item.id && !calls.has(item.id));
+        calls.add(item.id);
+        const args = item.arguments;
+        if (released) {
+          requireWait(item.name !== 'bash' || !args?.command?.includes('resume-wait'));
+          continue;
+        }
+        requireWait(!wait);
+        if (item.name === 'read') {
+          requireWait(trustedReads.includes(args?.path) && realpathSync(args.path) === args.path);
+          reads.add(item.id);
+          continue;
+        }
+        requireWait(!reads.size && item.name === 'bash' && args?.command === command
+          && (args.run_in_background === undefined || args.run_in_background === false)
+          && Object.keys(args).every(key => ['command', 'description', 'timeout', 'run_in_background',
+            'auto_reap_minutes', 'cols', 'rows'].includes(key)));
+        wait = item.id;
+      }
+    } else if (message.role === 'toolResult') {
+      if (released) {
+        requireWait(message.toolCallId !== wait);
+        continue;
+      }
+      requireWait(message.isError === false);
+      if (message.toolName === 'read') {
+        requireWait(reads.delete(message.toolCallId));
+        continue;
+      }
+      requireWait(wait && message.toolCallId === wait && message.toolName === 'bash'
+        && (message.details?.status === undefined || message.details.status === 'completed')
+        && Array.isArray(message.content) && message.content.length === 1
+        && message.content[0]?.type === 'text' && typeof message.content[0].text === 'string'
+        && /^(?:RESUME-WAITING\r?\n)?\{"status":"released","kind":"resume-release"\}(?:\r?\n)?$/u.test(message.content[0].text)
+        && [message.details?.exitCode, message.details?.exit_code].every(code => code === undefined || code === 0));
+      released = true;
+    } else if (!released) requireWait(message.role === 'user');
+  }
+  requireWait(released && hash(readFileSync(native.sessionPath)) === session_sha256);
+  return { session_sha256, call_id: wait };
+}
+
+// Never infer a boundary by scanning for JSON inside the flattened response.
+export function verifyNativeFinalAnswer(native, task) {
+  const session_sha256 = hash(readFileSync(native.sessionPath));
+  const { failed, message } = verifiedTerminal(native, task);
+  check(!failed && session_sha256 === hash(readFileSync(native.sessionPath)), 'changed or failed native return');
+  const blocks = message.content.filter(item => item.type === 'text' && item.text !== '');
+  check(blocks.length >= 2 && blocks.every((block, index) => {
+    const signature = JSON.parse(block.textSignature);
+    return signature.v === 1 && signature.phase === (index === blocks.length - 1 ? 'final_answer' : 'commentary');
+  }), 'ambiguous native final answer');
+  return { text: blocks.at(-1).text, session_sha256 };
 }
 
 // No shell parser: match the complete canonical transport byte for byte.

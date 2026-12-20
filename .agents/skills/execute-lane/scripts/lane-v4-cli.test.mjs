@@ -2547,6 +2547,47 @@ test('recovery CLI: upstream repair with exhausted budget, active retry or drift
   reject(/matching clean checkpoint/);
 });
 
+test('recovery CLI: validation-only rejects retry, owner change and checkpoint drift before activation', t => {
+  const f = fixture(t);
+  f.set('preflight', f.preflight());
+  f.implement();
+  f.cli('checkpoint', f.common);
+  const lane = JSON.parse(readFileSync(f.lanePath));
+  const entry = lane.issues[42];
+  const recovery = { stage: 'return-pending', baseline: { path: 'baseline.json' } };
+  entry.facts['implementation-recovery'] = { value: recovery };
+  const agent = join(f.root, 'agent');
+  const lead = join(agent, 'sessions/lead.jsonl');
+  mkdirSync(dirname(lead), { recursive: true });
+  writeFileSync(lead, JSON.stringify({ type: 'session', id: 'lead', cwd: f.root }));
+  Object.assign(f.env, { OMO_CODING_AGENT_DIR: agent, PI_SESSION_FILE: lead, PI_SESSION_ID: 'lead' });
+  const reject = (action, pattern) => {
+    const before = JSON.stringify(lane);
+    writeFileSync(f.lanePath, before);
+
+    const result = f.cli('recovery', [...f.common, '--action', action], false);
+
+    assert.match(result.stderr, pattern);
+    assert.equal(readFileSync(f.lanePath, 'utf8'), before);
+  };
+  entry.retry_recovery = { used_ms: 0, pending: { implement: {} } };
+  reject('validate-only', /available budget/);
+  entry.retry_recovery = { used_ms: 0, pending: {}, active: { phase: 'implement' } };
+  reject('validate-only', /available budget/);
+  delete entry.retry_recovery;
+  reject('validate-only', /validation-approval/);
+  entry.depends_on = [43];
+  reject('validate-only', /dependencies/);
+  entry.depends_on = [];
+  recovery.validationOnly = { checkpoint: entry.checkpoint.id, owner: { epoch: 'old' }, lanePath: f.lanePath };
+  reject('verify', /checkpoint or owner/);
+  recovery.validationOnly = { checkpoint: entry.checkpoint.id, lanePath: 'different lane' };
+  reject('verify', /checkpoint or owner/);
+  delete recovery.validationOnly;
+  f.commit('docs/guide.md', 'changed after checkpoint\n');
+  reject('validate-only', /checkpoint or owner/);
+});
+
 test('#4154 real monorepo: #4151 test-only diff -> review without Changeset', (t) => {
   const f = fixture(t, false, undefined, true);
   const input = 'packages/cli/scripts/local-test-env.test.mjs';

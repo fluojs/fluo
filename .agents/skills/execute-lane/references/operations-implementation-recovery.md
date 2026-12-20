@@ -323,3 +323,129 @@ requirements from the start, including any after Node), then ordinary
 issue throughout. No `admit` step, PASS reuse or second replacement. On
 failure preserve both runs and stop. Require fresh exact-head review and
 full remote CI before merge; no new authority is granted.
+
+### Joined replacement Result
+
+Only for the verified upstream handoff above, if `return` reports **only**
+`missing-result`, the lead may recover a short prose preface joined directly
+to a multiline Result without a newline. The same completed terminal message
+must contain phase-tagged `commentary` text followed by exactly one nonempty
+`final_answer` text block containing the entire raw JSON Result. No braces
+or JSON fences in the preface, extra objects, trailing prose, missing phase
+metadata, empty/error returns or changed HEAD. Never split the text by hand,
+redispatch, or open another handoff.
+
+Run from the updated trusted root. Include `--ownership-file "$grants"` in
+`common` when required. Stop on any error or incomplete validation.
+
+```bash
+cli=.agents/skills/execute-lane/scripts/lane-v4-cli.mjs
+common=(--root "$PWD" --lane "$lane" --issue "$issue")
+admission=$(node "$cli" recovery "${common[@]}" --action recover-format) &&
+node "$cli" recovery "${common[@]}" --action verify --dev-env &&
+node "$cli" record "${common[@]}" --phase implement --result-json "$(
+  node -e 'process.stdout.write(JSON.stringify({ok:true,agent:"fluo-issue-implementer",
+    implementation_result:JSON.parse(process.argv[1]).result}))' "$admission"
+)"
+```
+
+`format-recovery.json` binds the original return and incomplete admission,
+baseline, terminal session digest and fresh admission without replacing any
+evidence. Both `verify` and `record` reauthenticate the proof, terminal and
+exact merge. All declared local checks must pass anew before recording.
+
+### One validation-only continuation after a replacement error
+
+This is **not** another adoption, a retry of `return`, or permission to use
+a later epoch's Result. Only the macOS upstream handoff above qualifies.
+The bound replacement must have been running in epoch 0, then captured as
+`return-pending` with a null Result, `error`, absent/null response and only
+`adoption: expected completed replacement worker`. The same native worker
+must now have a strictly later terminal epoch and timestamp with unchanged
+lineage, session and prompt, and a matching notification epoch. The latest
+task must be `completed` with an authenticated response, or `error` with
+the `final_response` field **absent** (not null, empty text or JSON).
+For an error, never consult earlier assistant text. For example, a completed
+epoch 4 followed by a response-less error in epoch 5 proves only settlement
+of epoch 5. No intermediate or terminal response supplies implementation
+success. A change during settlement or after reservation blocks continuation.
+
+Stop unless all project tasks have settled, all delegated work is closed,
+the clean checkpoint still matches the exact two-parent merge and authored
+delta, and there are no worktree processes, pending retries, blockers or
+ownership changes. Project-wide inventory checks reject live, pending or
+unknown task states except the single worker being bound. An unrelated
+historical task with a known terminal status needs no `terminal_at`; the
+bound source still requires its authenticated timestamp. Obtain a **separate explicit operator decision** for
+validation only at that exact run, head, tree and accepted contract. Prior
+merge, adoption or retry authority does not count. Never synthesize approval
+from an observation. Use a protected owner file under `.omo/` containing
+exactly these JSON fields:
+
+- `purpose`: `baseline-validation-only`; `approved` and `no_pending_work`:
+  boolean true.
+- `run`: the pending replacement run ID; `checkpoint`: the current clean
+  checkpoint ID; `head` and `tree`: its full commit and tree SHAs;
+  `contract`: the accepted preflight SHA-256.
+- `approval_ref` and `settlement_ref`: nonempty references to that decision
+  and the independent settlement evidence respectively.
+
+From the trusted root, use the same authenticated lead and canonical lane
+path through recording. Issues with an ownership policy or any dependencies
+are excluded, even when grants or recent observations exist. Do not remove
+either to qualify. Run steps separately, re-plan after writes and stop on
+any failure.
+
+```bash
+cli=.agents/skills/execute-lane/scripts/lane-v4-cli.mjs
+common=(--root "$PWD" --lane "$lane" --issue "$issue")
+node "$cli" recovery "${common[@]}" --action validate-only \
+  --validation-approval "$operator_file" --dev-env
+```
+
+This consumes a single append-only `validation-only.json` reservation in
+the source run and returns a distinct prospective assignment. Preserve the
+original files, error and all receipts. If interrupted before saving `open`,
+first reobserve the lane. Only while the original `return-pending` is still
+current and no dispatch has occurred may the same lead repeat `validate-only`
+with the identical approval. This reauthenticates the entire reservation,
+preserves its ID and bytes, and restores only missing pre-dispatch files.
+Changed evidence or assignment bytes, or any dispatch evidence, blocks
+recovery. Never delete a reservation or create a second execution.
+
+Dispatch exactly one **new** registered
+implementer using the supplied `dispatch`, unchanged Input and contract,
+the exact standalone marker, **verbatim `wait_command`**, trusted root and lane, pinned `head` and `tree`,
+and the [validation-only worker protocol](../../issue-implement/references/worker-recovery.md#validation-only-continuation).
+Supply the trusted role exception explicitly. Do not authorize integration.
+
+```bash
+# While the new task is live and waiting outside the checkout:
+node "$cli" recovery "${common[@]}" --action bind --task-id "$new_task_id"
+# Only after successful resume-wait and this same worker closing in its bound epoch:
+admission=$(node "$cli" recovery "${common[@]}" --action return)
+# Only after accepted admission:
+node "$cli" recovery "${common[@]}" --action verify --dev-env
+```
+
+Binding alone is not release. Under the lane lock, `resume-wait` checks the
+same live worker, lead, persisted dispatch, original failure and terminal
+custody, task and process settlement, exact checkpoint and repair again.
+It writes only the exclusive `validation-release.json` evidence in the new
+run, never the lane JSON. The file alone is not proof of execution. Before
+capture, `return` authenticates the registered worker's epoch-zero native
+session. Its first shell call must be exactly `wait_command`, followed by
+the successful matching `bash` tool result with the release JSON before
+checkout work. Neither a quoted command, echoed JSON, an earlier epoch nor
+a later receipt counts. `verify` and `record` repeat this check and compare
+the captured call ID, session digest and receipt digest. A missing or changed
+proof is not permission to retry dispatch. This assumes the native runtime
+records are trustworthy; it is not isolation against a hostile host.
+
+After every original local check passes independently, use the `record`
+wrapper above with this fresh `admission`. There is no `admit`, format
+exception, second continuation, candidate edit, merge, or earlier PASS reuse.
+The macOS wait and no-edit rules are cooperative, not an OS sandbox.
+Checkpoint and process observations cannot prove the absence of transient
+edits or detached external work; operator settlement remains mandatory.
+All ordinary exact-head review, CI and authority gates still apply.
