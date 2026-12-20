@@ -34,7 +34,7 @@ export class DispatchPreparationError extends TypeError {
 
 // Blank comments and trailing commas only outside JSON strings. JSON.parse
 // still owns the grammar, so malformed input cannot become a registration.
-const parseRegistration = (source) => {
+export const parseRegistration = (source) => {
   const characters = source.split('');
   let quoted = false;
   let previous = '';

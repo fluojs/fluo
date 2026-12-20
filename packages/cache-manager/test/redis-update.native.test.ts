@@ -10,21 +10,21 @@ import type { Redis } from 'ioredis';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { REDIS_NATIVE_FIXTURE_BUDGET_MS, startRedisFixture } from '../../../tooling/testing/redis-native-fixture.mjs';
 
-import { CACHE_STORE, CacheModule, CacheService } from '../src/index.js';
-import type { CacheStore, RedisAtomicClient, RedisCompatibleClient } from '../src/index.js';
+import { CACHE_STORE, CacheModule, CacheService, isCacheUpdateError } from '../src/index.js';
+import type { CacheStore, RedisAtomicClient, RedisAtomicTransaction, RedisCompatibleClient } from '../src/index.js';
 
-function deferred() {
-  let resolveSignal: (() => void) | undefined;
+function deferred<T = void>() {
+  let resolveSignal: ((value: T) => void) | undefined;
   let rejectSignal: ((reason: unknown) => void) | undefined;
-  const promise = new Promise<void>((resolve, reject) => {
+  const promise = new Promise<T>((resolve, reject) => {
     resolveSignal = resolve;
     rejectSignal = reject;
   });
   return {
     promise,
-    resolve() {
+    resolve(value: T) {
       if (!resolveSignal) throw new Error('Signal resolver was not initialized.');
-      resolveSignal();
+      resolveSignal(value);
     },
     reject(reason: unknown) {
       if (!rejectSignal) throw new Error('Signal rejector was not initialized.');
@@ -41,7 +41,7 @@ type DuplicateObservation = {
 
 const duplicateObservations: DuplicateObservation[] = [];
 
-function observeDuplicates(shared: Redis) {
+function observeDuplicates(shared: Redis, onDuplicate?: (client: RedisAtomicClient) => void) {
   const observations: DuplicateObservation[] = [];
   const duplicate = shared.duplicate.bind(shared);
   vi.spyOn(shared, 'duplicate').mockImplementation((options) => {
@@ -71,6 +71,7 @@ function observeDuplicates(shared: Redis) {
     };
     observations.push(observation);
     duplicateObservations.push(observation);
+    onDuplicate?.(client);
     return client;
   });
   return {
@@ -847,6 +848,113 @@ describe('Redis WATCH atomic updates against a native server', () => {
       } finally {
         finish.resolve();
         await cancellationSettled;
+      }
+    },
+  );
+
+  it('rejects an update cancelled after queuing the write but before EXEC dispatch', async () => {
+    // Given
+    await first.set('key', 10, 0);
+    const controller = new AbortController();
+    const dispatch = vi.fn((exec: RedisAtomicTransaction['exec']) => exec());
+    const connections = observeDuplicates(firstClient, (client) => {
+      const multi = client.multi.bind(client);
+      vi.spyOn(client, 'multi').mockImplementation(() => {
+        const transaction = multi();
+        const exec = transaction.exec.bind(transaction);
+        const set = transaction.set.bind(transaction);
+        vi.spyOn(transaction, 'exec').mockImplementation(() => dispatch(exec));
+        vi.spyOn(transaction, 'set').mockImplementation((...args) => {
+          const queued = set(...args);
+          controller.abort();
+          return queued;
+        });
+        return transaction;
+      });
+    });
+    const reduce = vi.fn(() => ({ action: 'set', value: 20 } as const));
+
+    // When
+    const update = first.update('key', reduce, { signal: controller.signal });
+    const settled = Promise.allSettled([update]);
+    try {
+      // Then
+      await expect(update).rejects.toSatisfy((error: unknown) =>
+        isCacheUpdateError(error) && error.code === 'cancelled');
+      expect(controller.signal.aborted).toBe(true);
+      expect(reduce).toHaveBeenCalledTimes(1);
+      expect(dispatch).not.toHaveBeenCalled();
+      await expect(second.get('key')).resolves.toBe(10);
+      await connections.expectEnded(1);
+      await first.close();
+      await expectSharedClientUsable(firstClient);
+    } finally {
+      await settled;
+    }
+  });
+
+  it.each(['set', 'delete'] as const)(
+    'resolves the committed %s when cancelled before the EXEC reply reaches the cache',
+    async (action) => {
+      // Given
+      await first.set('key', 10, 0);
+      const controller = new AbortController();
+      const committed = deferred<Awaited<ReturnType<RedisAtomicTransaction['exec']>>>();
+      const release = deferred();
+      const holdExecReply = vi.fn(async (exec: RedisAtomicTransaction['exec']) => {
+        const reply = await exec();
+        committed.resolve(reply);
+        await release.promise;
+        return reply;
+      });
+      const connections = observeDuplicates(firstClient, (client) => {
+        const multi = client.multi.bind(client);
+        vi.spyOn(client, 'multi').mockImplementation(() => {
+          const transaction = multi();
+          const exec = transaction.exec.bind(transaction);
+          vi.spyOn(transaction, 'exec').mockImplementation(() => holdExecReply(exec));
+          return transaction;
+        });
+      });
+      const reduce = vi.fn(() => action === 'set' ? { action, value: 20 } as const : { action } as const);
+      const expectCommittedValue = async () => {
+        const raw = await secondClient.get(`${prefix}key`);
+        if (action === 'set') {
+          expect(JSON.parse(raw ?? 'null')).toMatchObject({ value: 20 });
+        } else {
+          expect(raw).toBeNull();
+        }
+      };
+
+      // When
+      const update = first.update<number>('key', reduce, { signal: controller.signal });
+      let completed = false;
+      const settled = Promise.allSettled([update]).then(() => { completed = true; });
+      const deadline = setTimeout(() => committed.reject(new Error('The native EXEC did not reply within 5000ms.')), 5_000);
+      try {
+        const reply = await Promise.race([
+          committed.promise,
+          update.then(() => { throw new Error('The update resolved before the native EXEC replied.'); }),
+        ]);
+        expect(reply).not.toBeNull();
+        expect(reply?.every(([error]) => error === null)).toBe(true);
+        await expectCommittedValue();
+        expect(completed).toBe(false);
+        controller.abort();
+        release.resolve();
+
+        // Then
+        await expect(update).resolves.toBe(action === 'set' ? 20 : undefined);
+        await expectCommittedValue();
+        expect(reduce).toHaveBeenCalledTimes(1);
+        expect(holdExecReply).toHaveBeenCalledTimes(1);
+        await connections.expectEnded(1);
+        await first.close();
+        await expectSharedClientUsable(firstClient);
+      } finally {
+        clearTimeout(deadline);
+        release.resolve();
+        await settled;
       }
     },
   );
