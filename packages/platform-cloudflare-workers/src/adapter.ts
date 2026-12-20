@@ -691,55 +691,62 @@ function createShutdownResponse(): Response {
 function createLifecycleTrackedResponse(
   response: Response,
 ): { lifecycle: Promise<void>; response: Response } {
-  if (!isLifecycleTrackedStreamingResponse(response)) {
+  const responseBody = response.body;
+
+  if (!responseBody
+    || response.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase() !== 'text/event-stream') {
     return { lifecycle: Promise.resolve(), response };
   }
 
   const lifecycle = createDeferred<void>();
-  const responseBody = response.body;
-
-  if (!responseBody) {
-    return { lifecycle: Promise.resolve(), response };
-  }
-
   const reader = responseBody.getReader();
-  const trackedBody = new ReadableStream<Uint8Array>({
-    async cancel(reason) {
-      try {
-        await reader.cancel(reason);
-        lifecycle.resolve();
-      } catch (error) {
-        lifecycle.reject(error);
-        throw error;
-      }
-    },
-    async pull(controller) {
-      try {
-        const result = await reader.read();
-
-        if (result.done) {
-          controller.close();
+  try {
+    const trackedBody = new ReadableStream<Uint8Array>({
+      async cancel(reason) {
+        try {
+          await reader.cancel(reason);
           lifecycle.resolve();
-          return;
+        } catch (error) {
+          lifecycle.reject(error);
+          throw error;
         }
+      },
+      async pull(controller) {
+        try {
+          const result = await reader.read();
 
-        controller.enqueue(result.value);
-      } catch (error) {
-        controller.error(error);
-        lifecycle.reject(error);
+          if (result.done) {
+            controller.close();
+            lifecycle.resolve();
+            return;
+          }
+
+          controller.enqueue(result.value);
+        } catch (error) {
+          controller.error(error);
+          lifecycle.reject(error);
+        }
+      },
+    });
+
+    return {
+      lifecycle: lifecycle.promise,
+      response: new Response(trackedBody, response),
+    };
+  } catch (error) {
+    // A queued pull can outlive setup, but this lifecycle was never handed off.
+    lifecycle.resolve();
+    try {
+      try {
+        void reader.cancel(error).catch(() => undefined);
+      } finally {
+        reader.releaseLock();
       }
-    },
-  });
-
-  return {
-    lifecycle: lifecycle.promise,
-    response: new Response(trackedBody, response),
-  };
-}
-
-function isLifecycleTrackedStreamingResponse(response: Response): boolean {
-  return response.body !== null
-    && response.headers.get('content-type')?.toLowerCase().includes('text/event-stream') === true;
+    } catch {
+      // Cleanup must not replace the handoff error.
+    }
+    throw error;
+  }
 }
 
 function waitForCloseWithTimeout(closePromise: Promise<void>, timeoutMs: number): Promise<void> {

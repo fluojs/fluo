@@ -3,7 +3,7 @@ import { lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, isAbsolute, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { terminalAnswer } from './managed-execution.mjs';
-import { reviewChallenge, verifyReviewChallenge } from './review-binding.mjs';
+import { reviewChallenge, reviewPageDirectory, validReadContext, verifyReviewChallenge } from './review-binding.mjs';
 
 const requireEvidence = (condition, reason) => {
   if (!condition) throw new TypeError(`migration receipt: ${reason}`);
@@ -70,18 +70,17 @@ export function readParts(text) {
   return parts;
 }
 
-function readText(message) {
+function readText(message, root) {
   const [body, ...context] = message.content ?? [];
   requireEvidence(message.toolName === 'read' && message.isError === false &&
     body?.type === 'text' && typeof body.text === 'string' && Buffer.byteLength(body.text) <= 4096 &&
-    context.every(block => block.type === 'text' && typeof block.text === 'string' &&
-      /^\n\n(?:\[Directory Context: |Additional project instructions matched for )/u.test(block.text)),
+    validReadContext(context, root),
   'invalid native read response');
   return body.text;
 }
 
 function* deliveredParts(events, grant, root) {
-  const directory = root && resolve(root, '.omo/review-read-pages', grant);
+  let directory;
   const calls = new Set();
   let pending = null;
   let transport;
@@ -95,7 +94,7 @@ function* deliveredParts(events, grant, root) {
         const legacy = item.name === 'mcp_fluo_review_read_page' && args?.grant === grant;
         // Match the reserved namespace conservatively even on case-insensitive
         // hosts. Only the unmodified, canonical path can count as evidence.
-        const read = directory && item.name === 'read' && typeof args?.path === 'string' &&
+        const read = root && item.name === 'read' && typeof args?.path === 'string' &&
           args.path.normalize('NFKC').toLowerCase().split(/[\\/]/u).slice(0, -1)
             .some(component => component === 'review-read-pages' || component === grant);
         if (!legacy && !read) continue;
@@ -106,6 +105,7 @@ function* deliveredParts(events, grant, root) {
           requireEvidence(args.index === (page === 0 ? null : page - 1), 'native review page order');
           page++;
         } else {
+          directory ??= reviewPageDirectory(root, grant, args.path);
           requireEvidence(args.path === resolve(directory, `${file}.txt`) && args.offset === 1 &&
             args.limit === 2000 && Object.keys(args).length === 3, 'native review file order or range');
           file++;
@@ -117,7 +117,7 @@ function* deliveredParts(events, grant, root) {
       requireEvidence(pending === message.toolCallId && !message.isError &&
         (message.toolName === undefined || message.toolName === transport), 'native review page order or incomplete delivery');
       pending = null;
-      if (transport === 'read') yield { text: readText(message), wrapped: true };
+      if (transport === 'read') yield { text: readText(message, root), wrapped: true };
       else {
         requireEvidence(Array.isArray(message.content) && message.content.every(block =>
           block?.type === 'text' && typeof block.text === 'string'), 'native review page mismatch');
