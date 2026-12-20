@@ -72,7 +72,7 @@ import { assertAgentIdentity, dispatchFor, DispatchPreparationError, readRegiste
 import { initialLanePath } from "./execution-lane-path.mjs";
 import { captureFrozenInstall, ensureCheckout, ensureEnvironment, executeWithEnvironment, executionPrefix,
 	isRecoveryProbe, requirements, stageGuide, validateEnvironmentCheckout } from "./lane-environment.mjs";
-import { checkpoint, matchesCheckpoint } from "./lane-checkpoint.mjs";
+import { checkpoint, matchesCheckpoint, scopedCheckpointFiles } from "./lane-checkpoint.mjs";
 import { adjustLane, adjustmentDecision, adjustments, paused } from "./lane-adjustment.mjs";
 import { assertRecoveryLead, checkUnstartedPredecessor, managedStep, observeImplementProcesses, observeInterruptedFixBack, pendingReviewAxes, recoveryLeadSource, recoveryStep, verificationOrder, verifyReviewerDelivery, waitResumeRelease, WorkflowPreparationError } from "./workflow-preparation.mjs";
 import { RECOVERY_BUDGET_MS } from "./retry-budget.mjs";
@@ -2134,6 +2134,14 @@ const main = async () => {
 		}
 		const before = recoveryObservation(action === "open" || restarting || adopting ? argument.input : recovery?.binding ?? {},
 			accepted, action === "return", adopting || unstarted ? null : recovery);
+		if (adopting && argument.input.mode === "fix-back" && entry.checkpoint.dirty &&
+			!scopedCheckpointFiles(entry.checkpoint.files, accepted)) {
+			if (before.headSha !== argument.input.starting_head_sha || !before.preflightPolicy || !before.review ||
+				validateReviewFact(before.review, before.headSha, before.preflightPolicy).verdict !== "block" ||
+				!isDeepStrictEqual(before.review.blockers, argument.input.blockers)) {
+				throw recoveryError("adoption: integrated fix-back requires the current review blockers");
+			}
+		}
 		// The current pause disappears on resume, but its append-only history survives.
 		const pauseGeneration = (state) => (state.adjustments ?? []).filter(change =>
 			change.command === "pause" || change.command === "resume-lane" ||
