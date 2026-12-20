@@ -83,31 +83,45 @@ export default {
 Cloudflare Workers does not provide a host-invoked shutdown callback to the exported `fetch` handler. When migrating NestJS shutdown hooks, choose an application-owned close trigger. An out-of-band lifecycle trigger, running outside any `worker.fetch` invocation, may call `await worker.close()` directly. A management route handled inside the same `worker.fetch` invocation must return its current response without awaiting `close()`, then observe it with `executionContext.waitUntil(worker.close())` or an equivalent non-self-awaiting mechanism; otherwise `close()` waits for that active request to drain and reaches the shutdown timeout. Exporting `worker.fetch` alone does not arrange a close call.
 
 `worker.close(signal?)` and `generation.close(signal?)` (on the result of
-`worker.ready(...)`) share the host-owned shutdown of that generation, including
-the first call's signal and result. As soon as shutdown starts, even before
+`worker.ready(...)`) share the host-owned shutdown of that generation. Calls
+that overlap share the first signal and result of that attempt. As soon as
+shutdown starts, even before
 runtime shutdown hooks finish, both `worker.fetch` and previously extracted
 `generation.fetch` return JSON `503` (`SERVICE_UNAVAILABLE`) for new HTTP and
-WebSocket upgrade requests. Already admitted requests keep running. A fetch
-waiting for a bootstrap overtaken by close returns `503` instead of dispatching
-to that generation or following its replacement.
+WebSocket upgrade requests. Already admitted requests keep running. If close starts while a fetch
+waits for bootstrap and bootstrap succeeds, that fetch returns `503` instead
+of dispatching to the closing generation or following its replacement.
 
 `worker.ready(...)` waits for shutdown rather than returning a closing
 generation. After a timed-out close, the host waits for the original drain and then
 resumes shutdown on the same application with the first signal. Only after
 shutdown completes can readiness or a later `worker.fetch(...)` start a fresh
 generation, rerun bootstrap hooks, and reconstruct singleton providers. For an
-env-aware host, the replacement reuses the cached first-environment configuration
-without calling its factory again. A failed normal shutdown or failed recovery
+env-aware host, the replacement reuses the first configuration returned by the factory
+without calling it again. A failed normal shutdown or failed recovery
 blocks restart and is reported by readiness. The released generation's `fetch`
 still returns `503` and its `close()` cannot affect a replacement. A successful
 `worker.close()` is intentionally restartable; applications that need terminal
 behavior must own and enforce it explicitly.
 
+If bootstrap fails before the host obtains a running generation, every
+`ready()`, `fetch(...)`, or `close()` already waiting for that attempt receives
+the original error. A later `ready()` or `fetch(...)` can try bootstrap again;
+there is no generation for a follow-up `close()` to clean up.
+
+If closing an acquired generation fails outside the timeout recovery described
+above, the host retains that generation. New `fetch(...)` calls return the same
+JSON `503` shutdown response, and `ready()` rejects with the close error. Neither
+retries cleanup. The next explicit `worker.close(signal?)` retries the same
+application's close, and overlapping close callers share that attempt's result.
+The runtime decides which cleanup work remains. Only a successful close allows
+the next `ready()` or `fetch(...)` to bootstrap a new generation.
+
 ### Env-Aware Lazy Host
 Use the `{ fromEnv }` overload of the same `CloudflareWorkerApplicationHost.create`
 method when the first Worker `env` must select the root module or bootstrap
-options. The factory runs once per host instance before module registration; its
-configuration remains cached while each running application generation reuses it.
+options. The factory runs before module registration until it returns a
+configuration, which every generation of that host reuses.
 
 ```typescript
 import { CloudflareWorkerApplicationHost } from '@fluojs/platform-cloudflare-workers';
@@ -133,11 +147,11 @@ export default {
 ```
 
 `worker.ready(env)` requires an explicit `env` for the same reason. The first
-supplied environment determines the singleton bootstrap configuration; later
-request environments still attach to `request.cloudflare.env`, but do not
+environment for which the factory returns determines the bootstrap configuration.
+Later request environments still attach to `request.cloudflare.env`, but do not
 reconfigure it. A successful `worker.close()` releases only the current
 application generation: the next `ready(env)` or `fetch(...)` creates a fresh
-application from the retained first-environment module and options without
+application from the retained module and options without
 calling the factory again. Use `CloudflareWorkerApplicationHost.create(AppModule,
 options)` when bootstrap configuration is already available before the first
 Worker request.
@@ -148,7 +162,10 @@ validate, and narrow request-varying bindings, then pass application-shaped
 values to provider methods. Choose the `{ fromEnv }` overload only when the first
 environment must configure the application before module registration.
 
-Once the factory returns a configuration, that host instance caches it. If the factory itself throws, no configuration is cached and a later call may retry. Separate host instances do not share configuration or generations.
+If the factory itself throws, no configuration is cached and a later call can
+retry with another environment. Once the factory returns, the host retains
+that configuration even if application creation or `app.listen()` fails.
+Separate host instances do not share configuration or generations.
 
 ## Common Patterns
 

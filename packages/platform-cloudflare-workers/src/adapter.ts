@@ -363,6 +363,7 @@ type CloudflareWorkerHostMode = 'environment' | 'fixed';
 interface RunningWorkerApplication<Env> {
   readonly ready: Promise<CloudflareWorkerApplicationGeneration<Env>>;
   close?: Promise<void>;
+  canRetryClose?: boolean;
   recovery?: Promise<void>;
 }
 
@@ -370,8 +371,8 @@ interface RunningWorkerApplication<Env> {
  * Lazy, isolate-owned Cloudflare Worker application host.
  *
  * The host owns bootstrap sharing, environment configuration reuse, generation replacement,
- * close admission, and timeout recovery. Every generation creates a fresh adapter and
- * application through `FluoFactory.create(...)` followed by `app.listen()`.
+ * close admission, explicit close retries, and timeout recovery. Every generation creates a fresh
+ * adapter and application through `FluoFactory.create(...)` followed by `app.listen()`.
  */
 export class CloudflareWorkerApplicationHost<
   Env = unknown,
@@ -462,7 +463,10 @@ export class CloudflareWorkerApplicationHost<
       return Promise.resolve();
     }
 
-    application.close ??= this.finishClose(application, signal);
+    if (!application.close || application.canRetryClose) {
+      application.canRetryClose = false;
+      application.close = this.finishClose(application, signal);
+    }
     return application.close;
   }
 
@@ -484,6 +488,9 @@ export class CloudflareWorkerApplicationHost<
           );
         application.recovery = recovery;
         void recovery.catch(() => undefined);
+      } else {
+        // Keep the rejected close as the ingress gate until an explicit retry replaces it.
+        application.canRetryClose = true;
       }
       throw error;
     }
@@ -524,11 +531,7 @@ export class CloudflareWorkerApplicationHost<
         ready: Promise.resolve().then(() => this.createApplication(env, application)),
       };
       this.runningApplication = application;
-      void application.ready.catch(() => {
-        if (!application.close) {
-          this.releaseApplication(application);
-        }
-      });
+      void application.ready.catch(() => this.releaseApplication(application));
     }
 
     return this.runningApplication;
