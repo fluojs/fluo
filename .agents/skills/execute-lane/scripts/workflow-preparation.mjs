@@ -1488,121 +1488,111 @@ function verifyUpstreamRepair(root, input, repair, failedHead, stdout) {
   'adoption: upstream repair must modify every failing Node test file');
 }
 
-function bootObservation(binary, args) {
-  const stat = lstatSync(binary);
-  requireInput(process.platform === 'darwin' && realpathSync(binary) === binary && stat.isFile()
-    && stat.uid === 0 && !(stat.mode & 0o022), 'validation-only: untrusted Darwin boot observer');
-  const result = spawnSync(binary, args, {
-    encoding: 'utf8', env: { LC_ALL: 'C', TZ: 'UTC' }, timeout: 5000,
-  });
-  requireInput(!result.error && result.status === 0 && result.signal === null && result.stderr === ''
-    && result.stdout?.endsWith('\n'), 'validation-only: unavailable Darwin boot observation');
-  return result.stdout.slice(0, -1);
-}
-
-// Round-trip all three C-locale layouts, including weekday and space-padded day.
-function bootTimeText(ms, layout) {
-  requireInput(Number.isSafeInteger(ms) && ms > 0 && ms < Date.now(), 'validation-only: invalid boot timestamp');
-  const [weekday, day, month, year, time] = new Date(ms).toUTCString().split(' ');
-  const date = `${weekday.slice(0, 3)} ${month} ${day.replace(/^0/u, ' ')}`;
-  if (layout === 'reboot') return `${'reboot time'.padEnd(43)}${date} ${year} ${time.slice(0, 5)}`;
-  if (layout === 'begin') return `wtmp begins ${date} ${time} UTC ${year}`;
-  return `${date} ${time} ${year}`;
-}
-
-function darwinBootBoundary() {
-  const kernel = key => bootObservation('/usr/sbin/sysctl', ['-n', key]);
-  const uuid = kernel('kern.bootsessionuuid');
-  const clock = /^\{ sec = ([1-9]\d*), usec = \d{1,6} \} (.+)$/u.exec(kernel('kern.boottime'));
-  const ms = Number(clock?.[1]) * 1000;
-  requireInput(/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/iu.test(uuid)
-    && clock && clock[2] === bootTimeText(ms, 'kernel'), 'validation-only: invalid Darwin boot time');
-  // kern.boottime moves on clock corrections. Do not infer a reboot from it alone.
-  const rows = bootObservation('/usr/bin/last', ['-y', 'reboot']).split('\n');
-  const footer = rows.pop();
-  const begin = Date.parse(footer.slice('wtmp begins '.length));
-  requireInput(rows.pop() === '' && rows.length > 0 && footer === bootTimeText(begin, 'begin'),
-    'validation-only: missing Darwin reboot history');
-  const boundary = Math.floor(ms / 60000) * 60000;
-  let previous;
-  for (const row of rows) {
-    const instant = Date.parse(`${row.slice(43)} UTC`);
-    requireInput(row === bootTimeText(instant, 'reboot') && instant >= begin
-      && (previous === undefined ? instant === boundary : instant < previous),
-    'validation-only: ambiguous or inconsistent Darwin reboot history');
-    previous = instant;
-  }
-  requireInput(kernel('kern.bootsessionuuid') === uuid, 'validation-only: changed boot session');
-  return boundary;
-}
-
-function previousBootHost({ host_pid: pid, host_claim: claim, host_session: session }, boot) {
-  const absent = value => value === undefined || value === null;
-  if (!absent(session)) return false;
-  if (absent(pid) && absent(claim)) return true;
-  if (!Number.isSafeInteger(pid) || pid <= 0 || claim?.pid !== pid || Object.keys(claim).length !== 3
+// Timestamps check record consistency only. They cannot prove host death.
+function absentLossHost({ host_pid: pid, host_claim: claim }) {
+  if (!Number.isSafeInteger(pid) || pid <= 0 || pid > 0x7fffffff || claim?.pid !== pid || Object.keys(claim).length !== 3
     || typeof claim.start !== 'string' || typeof claim.at !== 'string') return false;
   const start = /^proc-start-epoch:([1-9]\d*)$/u.exec(claim.start);
   const started = Number(start?.[1]) * 1000;
   const claimed = Date.parse(claim.at);
-  // Host bookkeeping can follow the task's last update, but not the boot.
-  return Number.isSafeInteger(started) && started <= claimed && claimed < boot
-    && new Date(claimed).toISOString() === claim.at;
+  if (!Number.isSafeInteger(started) || !Number.isFinite(claimed) || started > claimed
+    || new Date(claimed).toISOString() !== claim.at) return false;
+  try { process.kill(pid, 0); }
+  catch (error) { return error.code === 'ESRCH'; }
+  return false;
 }
 
-function unrelatedPreviousBootLoss(task, related, boot) {
+function absentLossSandbox(root, agentDir, task, input, bases) {
+  const { base_dir: base, merged_dir: merged, merge_result: merge } = task.isolation ?? {};
+  const wt = resolve(dirname(agentDir), 'wt');
+  if (!agentDir.endsWith('/.omo/agent') || typeof base !== 'string' || !/^t[a-f0-9]{10}$/u.test(basename(base))
+    || base !== resolve(wt, basename(base)) || merged !== resolve(base, 'm') || task.spawn_spec?.cwd !== merged
+    || bases.has(base) || base === root || base.startsWith(`${root}/`) || root.startsWith(`${base}/`)
+    || !Number.isSafeInteger(merge?.duration_ms) || merge.duration_ms < 0 || typeof merge.error !== 'string'
+    || !/^baseline nested repository missing from isolation: \.worktrees\/[\w.-]+$/u.test(merge.error)
+    || merge.error.includes(input.worktree)
+    || !isDeepStrictEqual(task.isolation, { apply: false, backend: 'rcopy', mode: 'patch', fell_back: true,
+      base_dir: base, merged_dir: merged, merge_result: { kind: 'retained', changesApplied: false,
+        reason: 'host_crashed', duration_ms: merge.duration_ms, error: merge.error } })) return false;
+  bases.add(base);
+  for (const path of [wt, base]) {
+    const stat = lstatSync(path, { throwIfNoEntry: false });
+    if (stat && (!stat.isDirectory() || realpathSync(path) !== path)) return false;
+  }
+  try { lstatSync(merged); }
+  catch (error) { return error.code === 'ENOENT' && observeImplementProcesses(base, root).length === 0; }
+  return false;
+}
+
+function unrelatedIsolatedLoss(task, related, input) {
   const times = [task.created_at, task.started_at, task.terminal_at, task.updated_at];
   const sessions = [task.parent_session_id, task.root_session_id];
   if (task.child_session_id !== undefined) {
     if (sessions.includes(task.child_session_id)) return false;
     sessions.push(task.child_session_id);
   }
-  return task.execution_mode === 'in-process' && task.residency_state === 'disposed'
+  const prompt = task.spawn_spec?.prompt;
+  return task.status === 'lost' && task.execution_mode === 'in-process' && task.residency_state === 'disposed'
+    && task.depth === 1 && task.background_mode === 'background' && task.parent_session_id === task.root_session_id
     && task.error_message === 'in-process task from a previous process cannot be reattached'
     && task.run_start_epoch === 0 && task.notification?.run_epoch === 0
-    && previousBootHost(task, boot)
-    && !Object.hasOwn(task, 'final_response') && typeof task.task_id === 'string' && !related.has(task.task_id)
+    && !['host_session', 'final_response', 'result'].some(key => Object.hasOwn(task, key))
+    && typeof task.task_id === 'string' && !related.has(task.task_id)
     && sessions.every(id => typeof id === 'string' && /^[\w-][\w.-]*$/u.test(id) && !related.has(id))
-    && (task.spawn_spec === undefined || (typeof task.spawn_spec?.prompt === 'string' && task.spawn_spec.prompt.trim()
-      && !task.spawn_spec.prompt.includes('Fluo recovery dispatch:')))
+    && typeof prompt === 'string' && prompt.trim() && !/Fluo (?:recovery|managed) dispatch:/u.test(prompt)
+    && ![input.worktree, input.branch, input.issue_url, `#${input.issue_number}`, input.preflight_sha256]
+      .some(token => prompt.includes(token))
     && times.every((stamp, index) => typeof stamp === 'string' && Number.isFinite(Date.parse(stamp))
-      && new Date(stamp).toISOString() === stamp && Date.parse(stamp) > 0 && Date.parse(stamp) < boot
+      && new Date(stamp).toISOString() === stamp && Date.parse(stamp) > 0
       && (!index || Date.parse(times[index - 1]) <= Date.parse(stamp)));
 }
 
 // Historical terminal records need not carry timing evidence for this run.
 // Still reject any live or unknown task except the worker currently binding.
-function settledValidationTasks(tasks, identity, predecessor, lead, worker) {
+function settledValidationTasks(root, host, identity, predecessor, worker, input, approval) {
+  const { agentDir, lead } = host;
+  const tasks = resolve(recoveryNativeStore(agentDir, root), 'tasks');
   const related = new Set([lead.id, lead.spawnedBy?.parentSessionId, worker?.id,
     identity.id, identity.parent, identity.child, predecessor.id, predecessor.parent, predecessor.child]);
-  const lost = [];
+  const lost = new Map();
   let selected;
   for (const name of readdirSync(tasks).filter(name => /^st_[a-f0-9]+\.json$/u.test(name))) {
     const path = resolve(tasks, name);
     const stat = lstatSync(path);
     requireInput(realpathSync(path) === path && stat.isFile(), 'validation-only: redirected task');
-    const task = JSON.parse(readFileSync(path));
-    requireInput(name === `${task.task_id}.json`, 'validation-only: invalid task record');
+    const bytes = readFileSync(path);
+    const task = JSON.parse(bytes);
+    requireInput(typeof task.task_id === 'string' && name === `${task.task_id}.json`, 'validation-only: invalid task record');
     if (task.task_id === identity.id) selected = task;
     if (task.task_id === worker?.id) related.add(task.child_session_id);
     const prompt = task.spawn_spec?.prompt;
     if (worker && typeof prompt === 'string' && prompt.split('\n').includes(worker.marker)) {
       requireInput(task.task_id === worker.id, 'validation-only: duplicate worker');
     }
-    if (task.status === 'lost') lost.push({ task, path, stat });
+    if (task.status === 'lost') lost.set(task.task_id, { task, path, stat, digest: sha256(bytes) });
     else if (task.task_id !== worker?.binding) requireInput(['completed', 'error', 'interrupted', 'cancelled'].includes(task.status),
       'validation-only: pending task');
   }
-  if (lost.length) {
-    const boot = darwinBootBoundary();
-    for (const { task, path, stat } of lost) {
-      const current = lstatSync(path);
-      requireInput(current.isFile() && realpathSync(path) === path
-        && ['dev', 'ino', 'size', 'birthtimeMs', 'mtimeMs', 'ctimeMs'].every(key => current[key] === stat[key])
-        && Number.isFinite(stat.birthtimeMs) && Number.isFinite(stat.mtimeMs)
-        && stat.birthtimeMs > 0 && stat.birthtimeMs <= stat.mtimeMs && stat.mtimeMs < boot
-        && unrelatedPreviousBootLoss(task, related, boot), 'validation-only: pending task');
-    }
+  const rows = approval?.lost_tasks;
+  requireInput(lost.size ? Array.isArray(rows) && rows.length === lost.size : rows === undefined,
+    'validation-only: exact loss inventory required');
+  const bases = new Set();
+  const references = new Set([approval?.approval_ref, approval?.settlement_ref]);
+  for (const row of rows ?? []) {
+    const item = lost.get(row?.task_id);
+    const ref = row?.settlement_ref;
+    requireInput(item && typeof ref === 'string' && ref.trim() && ref === ref.trim() && !references.has(ref)
+      && isDeepStrictEqual(row, { task_id: item.task.task_id, task_sha256: item.digest, settlement_ref: ref,
+        no_delegated_work: true, no_detached_work: true }), 'validation-only: unverified or changed loss evidence');
+    const { task, path, stat } = item;
+    references.add(ref);
+    lost.delete(task.task_id);
+    requireInput(unrelatedIsolatedLoss(task, related, input) && absentLossHost(task)
+      && absentLossSandbox(root, agentDir, task, input, bases), 'validation-only: unrelated loss not settled');
+    const current = lstatSync(path);
+    requireInput(current.isFile() && realpathSync(path) === path
+      && ['dev', 'ino', 'size', 'mtimeMs', 'ctimeMs'].every(key => current[key] === stat[key]),
+    'validation-only: changed loss record');
   }
   return selected;
 }
@@ -1637,9 +1627,9 @@ function validationSource(root, source, original, baseline, grant, worker, host 
       fix_back_eligible: false, error: 'workflow-preparation: adoption: expected completed replacement worker' }),
   'validation-only: expected bound null error and exact observation failure');
 
-  const { agentDir, lead } = host;
-  const tasks = resolve(recoveryNativeStore(agentDir, root), 'tasks');
-  const inventory = () => settledValidationTasks(tasks, identity, baseline.identity, lead, worker);
+  const { lead } = host;
+  const { approval, checkpoint, owner, lanePath } = grant;
+  const inventory = () => settledValidationTasks(root, host, identity, baseline.identity, worker, input, approval);
   const snapshot = inventory();
   const epoch = snapshot?.run_start_epoch;
   requireInput(Number.isSafeInteger(epoch) && epoch > 0, 'validation-only: expected later terminal epoch');
@@ -1654,7 +1644,6 @@ function validationSource(root, source, original, baseline, grant, worker, host 
       || (terminal.task.status === 'completed' && !verifyManagedReturn({ native: terminal.identity }, terminal.task))),
   'validation-only: changed terminal lineage or unsupported settlement');
 
-  const { approval, checkpoint, owner, lanePath } = grant;
   requireInput(owner === null && realpathSync(lanePath) === lanePath && lanePath.startsWith(`${root}/.omo/`),
     'validation-only: expected trusted lane without ownership policy');
   const worktree = resolve(root, input.worktree);
@@ -1664,7 +1653,8 @@ function validationSource(root, source, original, baseline, grant, worker, host 
     && typeof approval.settlement_ref === 'string' && approval.settlement_ref.trim()
     && isDeepStrictEqual(approval, { purpose: 'baseline-validation-only', approved: true, run: source.id,
       head, tree, contract: contract.sha256, checkpoint: checkpoint.id, no_pending_work: true,
-      approval_ref: approval.approval_ref, settlement_ref: approval.settlement_ref }),
+      approval_ref: approval.approval_ref, settlement_ref: approval.settlement_ref,
+      ...(approval.lost_tasks ? { lost_tasks: approval.lost_tasks } : {}) }),
   'validation-only: exact operator approval required');
   requireInput(checkpoint.dirty === false && checkpoint.head === head && matchesCheckpoint(root,
     { lane_id: input.lane_id }, { issue: input.issue_number, branch: input.branch, checkpoint,

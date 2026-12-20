@@ -3267,37 +3267,16 @@ for (const committed of [false, true]) test(`checkpoint adoption: ${committed ? 
   }
 });
 
-// The worker CLI runs in a separate Node process. Give it the same synthetic
-// host observations as the lead without changing file times or the host clock.
-function installBootFixture(mock, tasks) {
-  const seconds = Date.UTC(2024, 0, 2, 10) / 1000;
-  const fixture = {
-    seconds, uuid: '12345678-abcd-4321-8123-123456789abc',
-    clock: `{ sec = ${seconds + 46}, usec = 123 } Tue Jan  2 10:00:46 2024\n`,
-    history: 'reboot time                                Tue Jan  2 2024 10:00\n' +
-      'reboot time                                Mon Jan  1 2024 09:00\n\n' +
-      'wtmp begins Sun Dec 31 00:00:00 UTC 2023\n',
-    birthtimeMs: (seconds - 86400) * 1000, mtimeMs: (seconds - 86400) * 1000 + 4000,
-  };
-  const spawn = childProcess.spawnSync;
-  const stat = fs.lstatSync;
-  mock.method(childProcess, 'spawnSync', (command, args, options) => {
-    if (!['/usr/sbin/sysctl', '/usr/bin/last'].includes(command)) return spawn(command, args, options);
-    const stdout = command === '/usr/bin/last' ? fixture.history
-      : args[1] === 'kern.bootsessionuuid'
-        ? `${Array.isArray(fixture.uuid) ? fixture.uuid.shift() : fixture.uuid}\n` : fixture.clock;
-    return { status: 0, signal: null, stdout, stderr: '' };
+// Never signal a real host PID. The separate worker CLI uses the same fixture.
+function lossHostFixture(mock) {
+  const host = { code: 'ESRCH' };
+  const kill = process.kill;
+  mock.method(process, 'kill', (pid, signal) => {
+    if (pid !== 1234567 || signal !== 0) return kill(pid, signal);
+    if (host.code) throw Object.assign(new Error(host.code), { code: host.code });
+    return true;
   });
-  mock.method(fs, 'lstatSync', (path, ...args) => {
-    const info = stat(path, ...args);
-    if (typeof path === 'string' && path.startsWith(`${tasks}/st_a`) && info) {
-      info.birthtimeMs = fixture.birthtimeMs;
-      info.mtimeMs = fixture.mtimeMs;
-    }
-    return info;
-  });
-  syncBuiltinESMExports();
-  return fixture;
+  return host;
 }
 
 for (const scenario of ['one exact upstream integration and full revalidation', 'reject altered upstream merge',
@@ -3324,7 +3303,9 @@ for (const scenario of ['one exact upstream integration and full revalidation', 
     wrapper.contract = contract;
     wrapper.input.preflight_sha256 = contract.sha256;
     writeFileSync(wrapper.accepted_contract_path, JSON.stringify(contract));
-    const agent = join(root, 'native');
+    const home = realpathSync(mkdtempSync(join(tmpdir(), 'fluo-native-')));
+    t.after(() => rmSync(home, { recursive: true, force: true }));
+    const agent = join(home, '.omo/agent');
     const lead = join(agent, 'sessions/lead.jsonl');
     const store = join(agent, 'projects', `${root.split('/').at(-1)}-${hash(root).slice(0, 12)}`, 'senpi-task');
     mkdirSync(dirname(lead), { recursive: true });
@@ -3489,85 +3470,100 @@ exit 1
       }
       writeFileSync(historical, JSON.stringify({ ...unrelated, status: 'completed' }));
       const workerEnv = {};
+      let checkLossDrift;
+      assert.throws(() => prepare({ lost_tasks: [] }), { kind: 'input-preparation' });
       if (laterError) {
         const tasks = join(store, 'tasks');
-        const fixture = installBootFixture(t.mock, tasks);
-        t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports(); });
-        const preload = `import childProcess from 'node:child_process'; import fs from 'node:fs';
-          import { mock } from 'node:test'; import { syncBuiltinESMExports } from 'node:module';
-          (${installBootFixture.toString()})(mock, ${JSON.stringify(tasks)});`;
+        const host = lossHostFixture(t.mock);
+        const preload = `import { mock } from 'node:test'; (${lossHostFixture.toString()})(mock);`;
         workerEnv.NODE_OPTIONS = `--import=data:text/javascript;base64,${Buffer.from(preload).toString('base64')}`;
-        const { seconds } = fixture;
-        const before = new Date((seconds - 86400) * 1000).toISOString();
-        const lost = { ...unrelated, child_session_id: 'retired', status: 'lost', execution_mode: 'in-process',
+        // Even a clock rolled back by years cannot establish settlement.
+        const before = '2001-01-01T00:00:00.000Z';
+        const started = Date.parse(before) / 1000;
+        const claim = { pid: 1234567, start: `proc-start-epoch:${started}`,
+          at: new Date(Date.parse(before) + 3220).toISOString() };
+        const base = join(home, '.omo/wt/t0000000001');
+        const merge = { kind: 'retained', changesApplied: false, reason: 'host_crashed', duration_ms: 12,
+          error: 'baseline nested repository missing from isolation: .worktrees/other-branch' };
+        const isolation = { apply: false, backend: 'rcopy', mode: 'patch', fell_back: true,
+          base_dir: base, merged_dir: join(base, 'm'), merge_result: merge };
+        const lost = { ...unrelated, host_pid: claim.pid, host_claim: claim, child_session_id: 'retired',
+          isolation, spawn_spec: { prompt: 'unrelated check', cwd: isolation.merged_dir },
+          depth: 1, background_mode: 'background', status: 'lost', execution_mode: 'in-process',
           residency_state: 'disposed', run_start_epoch: 0, notification: { run_epoch: 0 },
           error_message: 'in-process task from a previous process cannot be reattached',
           created_at: before, started_at: before, terminal_at: before, updated_at: before };
         const path = join(store, 'tasks/st_aa.json');
-        const saveLost = patch => writeFileSync(path, JSON.stringify({ ...lost, task_id: 'st_aa', ...patch }));
+        mkdirSync(base, { recursive: true });
+        const saveLost = (patch, task_id = 'st_aa') => {
+          const file = join(tasks, `${task_id}.json`);
+          writeFileSync(file, JSON.stringify({ ...lost, task_id, ...patch }));
+          return { task_id, task_sha256: hash(readFileSync(file)), settlement_ref: `independent finding ${task_id}`,
+            no_delegated_work: true, no_detached_work: true };
+        };
+        const rejectLoss = patch => assert.throws(() => prepare({ lost_tasks: [saveLost(patch)] }), /pending task|loss|invalid task record/);
+        saveLost({});
+        assert.throws(() => prepare(), /loss/);
         for (const patch of [{ status: 'running' }, { status: 'pending' }, { status: 'other' },
           { execution_mode: 'process' }, { residency_state: 'resident' }, { error_message: 'different' },
           { run_start_epoch: 1 }, { notification: { run_epoch: 1 } }, { root_session_id: 'lead' },
           { parent_session_id: 'st_b' }, { child_session_id: 'st_a' }, { root_session_id: '' },
           { task_id: ['st_aa'] }, { child_session_id: unrelated.parent_session_id }, { host_pid: 0 },
           { host_session: {} }, { final_response: '{}' }, { spawn_spec: false },
-          { parent_session_id: undefined }, { spawn_spec: { prompt: fresh.marker } },
+          { parent_session_id: undefined }, { spawn_spec: { ...lost.spawn_spec, prompt: fresh.marker } },
+          { spawn_spec: { ...lost.spawn_spec, prompt: wrapper.input.worktree } },
+          { spawn_spec: { ...lost.spawn_spec, cwd: root } }, { root_session_id: 'another' }, { depth: 2 },
+          { background_mode: 'foreground' }, { isolation: undefined }, { isolation: { ...isolation, apply: true } },
+          { isolation: { ...isolation, backend: 'other' } }, { isolation: { ...isolation, fell_back: false } },
+          { isolation: { ...isolation, base_dir: root, merged_dir: join(root, 'm') },
+            spawn_spec: { ...lost.spawn_spec, cwd: join(root, 'm') } },
+          ...[{ kind: 'applied' }, { changesApplied: true }, { reason: 'other' }, { error: '' }]
+            .map(change => ({ isolation: { ...isolation, merge_result: { ...merge, ...change } } })),
           { created_at: undefined }, { terminal_at: 'invalid' }, { started_at: new Date(Date.parse(before) + 1).toISOString() },
-          { updated_at: new Date((seconds + 46) * 1000).toISOString() }, { updated_at: new Date().toISOString() }]) {
-          saveLost(patch);
-          assert.throws(() => prepare(), /pending task/);
-        }
-        saveLost({});
-        const originalBoot = { ...fixture };
-        const stamp = offset => new Date((seconds + offset) * 1000).toISOString();
-        // A wall-clock correction advances kern.boottime from 10:00 to 11:00.
-        fixture.clock = `{ sec = ${seconds + 3600}, usec = 0 } Tue Jan  2 11:00:00 2024\n`;
-        saveLost({ created_at: stamp(60), started_at: stamp(120), terminal_at: stamp(180), updated_at: stamp(240) });
-        assert.throws(() => prepare({ approved: false }), /boot/);
-        Object.assign(fixture, originalBoot);
-        saveLost({ updated_at: stamp(0) });
-        assert.throws(() => prepare({ approved: false }), /pending task/);
-        saveLost({});
-        for (const patch of [{ clock: 'unknown boot' }, { history: '' }, { history: 'garbage\n' },
-          { history: fixture.history.replace('10:00', '10:01') },
-          { history: fixture.history.replace('Tue Jan  2', 'Mon Jan  2') },
-          { history: fixture.history.replace('Mon Jan  1 2024 09:00', 'Tue Jan  2 2024 10:00') },
-          { history: fixture.history.split('\n')[0] + '\n' }, { uuid: '' },
-          { uuid: [fixture.uuid, '87654321-abcd-4321-8123-123456789abc'] }]) {
-          Object.assign(fixture, originalBoot, patch);
-          assert.throws(() => prepare({ approved: false }), /boot/);
-        }
-        for (const patch of [{ birthtimeMs: 0 }, { mtimeMs: NaN }, { birthtimeMs: seconds * 1000 },
-          { mtimeMs: seconds * 1000 + 1 }, { mtimeMs: originalBoot.birthtimeMs - 1 }]) {
-          Object.assign(fixture, originalBoot, patch);
-          assert.throws(() => prepare({ approved: false }), /pending task/);
-        }
-        Object.assign(fixture, originalBoot);
-        const started = Date.parse(before) / 1000;
-        const claim = { pid: 123, start: `proc-start-epoch:${started}`,
-          at: new Date(Date.parse(before) + 3220).toISOString() };
-        const pair = { host_pid: claim.pid, host_claim: claim };
-        for (const patch of [
+          { updated_at: 'invalid' }, { host_pid: undefined, host_claim: undefined },
           { host_pid: undefined }, { host_claim: undefined }, { host_pid: claim.pid + 1 },
           ...[0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1].map(pid => ({ host_pid: pid, host_claim: { ...claim, pid } })),
           { host_session: {} }, { parent_session_id: 'lead' },
-          ...[{ start: `proc-start-epoch:${seconds}` }, { start: `proc-start-epoch:${started + 4}` },
+          ...[{ start: `proc-start-epoch:${started + 4}` },
             { start: `proc-start-epoch:0${started}` }, { start: 'unknown' }, { at: undefined },
-            { at: claim.at.replace('Z', '+00:00') }, { at: new Date(seconds * 1000).toISOString() },
+            { at: claim.at.replace('Z', '+00:00') },
           ].map(change => ({ host_claim: { ...claim, ...change } })),
-        ]) {
-          saveLost({ ...pair, ...patch });
-          assert.throws(() => prepare(), /pending task/);
+        ]) rejectLoss(patch);
+        for (const code of [null, 'EPERM', 'EINVAL']) {
+          host.code = code;
+          rejectLoss({});
         }
-        // Two disposed children kept the same host PID; claims can postdate updated_at.
-        for (const [index, offset] of [3220, 2230].entries()) {
-          const task_id = `st_ab${index}`;
-          writeFileSync(join(store, 'tasks', `${task_id}.json`), JSON.stringify({ ...lost, task_id,
-            child_session_id: `retired-${index}`, host_pid: claim.pid,
-            updated_at: new Date(Date.parse(before) + offset - 1).toISOString(),
-            host_claim: { ...claim, at: new Date(Date.parse(before) + offset).toISOString() } }));
+        host.code = 'ESRCH';
+        mkdirSync(isolation.merged_dir);
+        rejectLoss({});
+        fs.rmdirSync(isolation.merged_dir);
+        symlinkSync(join(base, 'missing'), isolation.merged_dir);
+        rejectLoss({});
+        unlinkSync(isolation.merged_dir);
+        const sandboxProcess = await runningCommand(t, base);
+        rejectLoss({});
+        await sandboxProcess.stop();
+        const firstLoss = saveLost({});
+        const other = { child_session_id: 'retired-2' };
+        const duplicate = saveLost(other, 'st_ab');
+        assert.throws(() => prepare({ lost_tasks: [firstLoss, duplicate] }), /loss/);
+        const otherBase = join(dirname(base), 't0000000002');
+        const secondLoss = saveLost({ ...other, isolation: { ...isolation, base_dir: otherBase, merged_dir: join(otherBase, 'm') },
+          spawn_spec: { ...lost.spawn_spec, cwd: join(otherBase, 'm') } }, 'st_ab');
+        for (const rows of [[firstLoss], [firstLoss, firstLoss], [firstLoss, secondLoss, { ...firstLoss, task_id: 'st_ff' }],
+          ...[{ task_sha256: hash('other') }, { task_id: 'st_d' }, { settlement_ref: '' },
+            { settlement_ref: secondLoss.settlement_ref }, { no_delegated_work: false }, { no_detached_work: false },
+            { approved: true }].map(change => [{ ...firstLoss, ...change }, secondLoss])]) {
+          assert.throws(() => prepare({ lost_tasks: rows }), /loss/);
         }
-        saveLost({});
+        approval.lost_tasks = [firstLoss, secondLoss];
+        assert.throws(() => prepare({ no_pending_work: false }), /approval/);
+        checkLossDrift = operation => {
+          const saved = readFileSync(path);
+          fs.appendFileSync(path, '\n');
+          try { operation(); } finally { writeFileSync(path, saved); }
+        };
+        checkLossDrift(() => assert.throws(() => prepare(), /loss/));
       }
       const command = await runningCommand(t, worktree);
       assert.throws(() => prepare(), /settled/);
@@ -3613,6 +3609,7 @@ exit 1
         }));
       };
       assert.equal(release().released, false);
+      checkLossDrift?.(() => assert.throws(() => step('bind', 'st_e'), /loss/));
       step('bind', 'st_e');
       native('st_e', prepared.marker, result);
       assert.throws(() => step('return'), /release/);
@@ -3646,6 +3643,7 @@ exit 1
       lane.ownership = { 42: { authority: 'changed' } };
       wait(/stale release/);
       delete lane.ownership;
+      checkLossDrift?.(() => wait(/loss/));
       writeTask({ status: 'running' });
       wait(/pending task/);
       writeTask({});
@@ -3724,6 +3722,7 @@ exit 1
         }
       }
       submit(evidence);
+      checkLossDrift?.(() => assert.throws(() => step('return'), /loss/));
       assert.equal(step('return').status, 'accepted');
       assert.throws(() => step('record', result), /fresh independent/);
       fs.appendFileSync(releasePath, 'changed');
@@ -3741,6 +3740,7 @@ exit 1
       writeTask({ run_start_epoch: 2, notification: { run_epoch: 2 } });
       assert.throws(() => step('verify'), { kind: 'input-preparation' });
       writeTask({});
+      checkLossDrift?.(() => assert.throws(() => step('verify'), /loss/));
       assert.equal(step('verify').checks.length, 2);
       submit([call('echo released'), delivered]);
       assert.throws(() => step('record', result), /native.*wait/);
@@ -3752,6 +3752,7 @@ exit 1
       fs.appendFileSync(failure, 'changed');
       assert.throws(() => step('record', result), /artifact/);
       writeFileSync(failure, saved[files.indexOf(failure)]);
+      checkLossDrift?.(() => assert.throws(() => step('record', result), /loss/));
       assert.equal(step('record', result).status, 'accepted');
       assert.deepEqual(files.map(path => readFileSync(path)), saved);
       return;

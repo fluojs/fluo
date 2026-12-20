@@ -378,29 +378,9 @@ unknown task states except the single worker being bound. An unrelated
 historical task with a known terminal status needs no `terminal_at`; the
 bound source still requires its authenticated timestamp.
 
-For liveness only, Darwin inventory may exclude an unrelated `lost` task
-disposed in-process at epoch zero with the exact previous-process
-reattachment error. A clock correction can move `kern.boottime`, so the
-trusted `/usr/bin/last -y reboot` history (`LC_ALL=C`, `TZ=UTC`) must show
-the latest reboot in the same UTC minute as `/usr/sbin/sysctl -n kern.boottime`,
-with strictly descending reboot rows, a valid `wtmp begins` footer and
-unchanged `kern.bootsessionuuid` across observation. Missing, ambiguous or
-conflicting evidence blocks the exception. Never fall back to uptime.
-
-Use the **start** of that minute, not the kernel second. Task creation,
-start, terminal and update timestamps must be ordered canonical UTC instants
-strictly before it. The regular task file must also have stable identity,
-birth and modification times, both strictly before this boundary. No host
-session may remain.
-If `host_pid` or `host_claim` remains, both PIDs must be identical positive
-safe integers and `proc-start-epoch:<seconds>` must be no later than the
-canonical UTC claim timestamp, itself strictly before that minute. A claim may
-postdate `updated_at`. A selected or related task, conflicting host or
-response evidence, missing boot proof, same-boot
-loss or ambiguous record still blocks. This never edits task records,
-establishes success or replaces operator settlement. The check assumes
-trustworthy local OS history and filesystem metadata, not protection against
-a hostile host, restored snapshots or coordinated timestamp manipulation.
+`lost` is not a terminal success or evidence that work stopped. Never
+infer settlement from record age, boot history or the wall clock. Only the
+independently settled isolated losses below can be excluded from liveness.
 
 Obtain a **separate explicit operator decision** for
 validation only at that exact run, head, tree and accepted contract. Prior
@@ -415,6 +395,46 @@ exactly these JSON fields:
   `contract`: the accepted preflight SHA-256.
 - `approval_ref` and `settlement_ref`: nonempty references to that decision
   and the independent settlement evidence respectively.
+
+**No lost tasks:** use the unchanged approval above. Omit `lost_tasks`.
+
+**Isolated losses only:** the authenticated lead must independently check
+each loss. In the same protected file add `lost_tasks`, an array with exactly
+one entry per current lost task in the project's native store:
+
+```json
+{
+  "task_id": "<native task ID>",
+  "task_sha256": "<lowercase SHA-256 of the exact task JSON file bytes>",
+  "settlement_ref": "<unique reference to the lead's finding for this task>",
+  "no_delegated_work": true,
+  "no_detached_work": true
+}
+```
+
+Each finding must identify that task and digest, establish that its assignment
+was unrelated, and document why no remaining delegated or detached work can
+affect the candidate. Process observations alone cannot establish that.
+These are lead findings, not new user grants or replacements for the
+operator's `no_pending_work` decision. Do not edit, delete or reserialize
+native records. Uncertain settlement, duplicate, missing or extra entries,
+reused references and changed bytes all block the operation.
+
+Only a disposed depth-one background in-process loss at epoch zero with
+matching unrelated parent/root, the previous-process reattachment error,
+no result or host session, and a consistent dead host claim qualifies.
+The PID probe must report `ESRCH`; reuse or permission failure blocks.
+Each sandbox must be distinct, canonical and outside the repository:
+`~/.omo/wt/t<10 lowercase hex digits>/m`, matching the native spawn cwd.
+Only non-applying `rcopy` patch fallback retained after `host_crashed`
+with no changes applied and an unrelated missing nested worktree qualifies.
+The merged directory must be absent (`ENOENT`), with no observed process
+under its sandbox base. A dangling link is not absence.
+
+The reservation freezes these findings. Preparation, binding, release,
+return, independent verification and recording recheck the exact set and
+current liveness. No other task receives an exception, no result is
+imported and no PASS is inferred.
 
 From the trusted root, use the same authenticated lead and canonical lane
 path through recording. Issues with an ownership policy or any dependencies
