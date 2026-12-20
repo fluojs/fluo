@@ -14,6 +14,7 @@ import { resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { parseRegistration } from "./dispatch-targets.mjs";
 import { captureRetroCi } from "./lane-v4-cli.mjs";
 import { decideNext } from "./lane-v4.mjs";
 import { summarizeStageLifecycle, validStageLifecycleCapture } from "./stage-lifecycle.mjs";
@@ -176,7 +177,7 @@ test('#4091 retrospective: missing analyst registration -> typed input preparati
 test('#4091 registration JSONC: comments and trailing commas -> retrospective analyst dispatch', (t) => {
 	const root = fixture(t, true);
 	const path = resolve(root, '.omo/omo.jsonc');
-	const { agents } = JSON.parse(readFileSync(path));
+	const { agents } = parseRegistration(readFileSync(path, 'utf8'));
 	writeFileSync(path, `// registered stage agents
 { /* operator note */
   "routes": ["https://example.test//model/*prompt*/",],
