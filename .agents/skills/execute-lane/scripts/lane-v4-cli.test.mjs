@@ -2519,6 +2519,34 @@ if (args[0] === 'repo' && args[1] === 'view' && args.some(arg => arg.startsWith(
   return { root, worktree, state, update, git, cli, plan, set, preflight, implement, commit, review, verify, lanePath, common, ghLog, env };
 };
 
+test('recovery CLI: upstream repair with exhausted budget, active retry or drift -> unchanged lane', t => {
+  const f = fixture(t);
+  f.set('preflight', f.preflight());
+  f.implement();
+  f.cli('checkpoint', f.common);
+  const lane = JSON.parse(readFileSync(f.lanePath));
+  const entry = lane.issues[42];
+  entry.facts['implementation-recovery'] = { value: { stage: 'adoption-failed' } };
+  const args = [...f.common, '--action', 'adopt', '--upstream-repair', 'a'.repeat(40),
+    '--checkpoint', entry.checkpoint.id, '--settlement-evidence', 'settled'];
+  const reject = pattern => {
+    const original = JSON.stringify(lane);
+    writeFileSync(f.lanePath, original);
+
+    const result = f.cli('recovery', args, false);
+
+    assert.match(result.stderr, pattern);
+    assert.equal(readFileSync(f.lanePath, 'utf8'), original);
+  };
+  entry.retry_recovery = { used_ms: 1_200_000, pending: {} };
+  reject(/available budget/);
+  entry.retry_recovery = { used_ms: 0, pending: {}, active: { phase: 'implement' } };
+  reject(/available budget/);
+  delete entry.retry_recovery;
+  f.commit('docs/guide.md', 'changed after checkpoint\n');
+  reject(/matching clean checkpoint/);
+});
+
 test('#4154 real monorepo: #4151 test-only diff -> review without Changeset', (t) => {
   const f = fixture(t, false, undefined, true);
   const input = 'packages/cli/scripts/local-test-env.test.mjs';

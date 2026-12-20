@@ -83,7 +83,8 @@ before dispatch; return any scope/contract conflict to preflight.
    conflicting writers and readers finish in order; unrelated work need not
    serialize. Keep evidence for failures and any ordered rerun separately.
 5. Inspect scoped changes, stage only intended files and append a new local
-   commit without `Co-Authored-By`. No push, issue or PR mutation, merge,
+   commit without `Co-Authored-By`. No push, issue or PR mutation, merge
+   (except the explicitly authorized [local repair integration](references/worker-recovery.md#upstream-test-repair)),
    cleanup, publication, history rewrite or self-review.
 
 For test-only fix-back or an existing tooling Vitest blocker, give the lead

@@ -3267,6 +3267,148 @@ for (const committed of [false, true]) test(`checkpoint adoption: ${committed ? 
   }
 });
 
+for (const altered of [false, true]) test(`checkpoint adoption: settled Node failure -> ${
+  altered ? 'reject altered upstream merge' : 'one exact upstream integration and full revalidation'}`,
+  { skip: process.platform !== 'darwin' }, async t => {
+    const value = completion(t);
+    const { worktree, toolDir } = value;
+    const root = realpathSync(value.root);
+    const { result: unused, ...wrapper } = { ...value.wrapper, stage: 'implement' };
+    writeFileSync(join(worktree, 'baseline.test.mjs'), 'throw new Error();\n');
+    git(worktree, 'add', 'baseline.test.mjs');
+    git(worktree, 'commit', '-qm', 'broken baseline');
+    const anchor = git(worktree, 'rev-parse', 'HEAD');
+    wrapper.input.starting_head_sha = anchor;
+    const requirement = wrapper.contract.validation_requirements[0];
+    const contract = createPreflight({ ...wrapper.contract, base_sha: anchor,
+      validation: ['node focused check', 'after Node'],
+      validation_requirements: [{ ...requirement, command: 'PATH="$PATH:/bin" pnpm test:node' },
+        { ...requirement, validation: 'after Node' }] });
+    wrapper.contract = contract;
+    wrapper.input.preflight_sha256 = contract.sha256;
+    writeFileSync(wrapper.accepted_contract_path, JSON.stringify(contract));
+    const agent = join(root, 'native');
+    const lead = join(agent, 'sessions/lead.jsonl');
+    const store = join(agent, 'projects', `${root.split('/').at(-1)}-${hash(root).slice(0, 12)}`, 'senpi-task');
+    mkdirSync(dirname(lead), { recursive: true });
+    mkdirSync(join(store, 'tasks'), { recursive: true });
+    writeFileSync(lead, JSON.stringify({ type: 'session', id: 'lead', cwd: root }));
+    for (const [key, data] of Object.entries({ OMO_CODING_AGENT_DIR: agent, PI_SESSION_FILE: lead,
+      PI_SESSION_ID: 'lead', PATH: `${toolDir}:${process.env.PATH}` })) {
+      const prior = process.env[key];
+      t.after(() => { if (prior === undefined) delete process.env[key]; else process.env[key] = prior; });
+      process.env[key] = data;
+    }
+    const native = (id, marker, result) => {
+      const session = join(store, 'children', id, 'sessions', id, 'session.jsonl');
+      mkdirSync(dirname(session), { recursive: true });
+      const header = { type: 'session', id, spawnedBy: { taskId: id, parentSessionId: 'lead', rootSessionId: 'lead' } };
+      const text = JSON.stringify(result);
+      writeFileSync(session, [header, ...(result ? [{ message: { role: 'assistant', content: [{ type: 'text', text }] } }] : [])]
+        .map(row => JSON.stringify(row)).join('\n'));
+      writeFileSync(join(store, 'tasks', `${id}.json`), JSON.stringify({ task_id: id, agent_type: 'fluo-issue-implementer',
+        parent_session_id: 'lead', root_session_id: 'lead', child_session_id: id, background_mode: 'background',
+        spawn_spec: { prompt: marker, cwd: root }, host_session: { session_path: session }, run_start_epoch: 0,
+        notification: { run_epoch: 0 }, ...(result ? { status: 'completed', terminal_at: '2026-12-01T00:00:00.000Z',
+          final_response: text } : { status: 'running' }) }));
+    };
+    writeFileSync(join(toolDir, 'pnpm'), `#!/bin/sh
+grep -qx 'export {};' baseline.test.mjs && exit 0
+echo 'ℹ fail 1'
+echo '✖ failing tests:'
+echo 'test at baseline.test.mjs:1:1'
+exit 1
+`, { mode: 0o755 });
+    writeFileSync(join(toolDir, 'fixture-tool'), '#!/bin/sh\nexit 0\n');
+    const snapshot = () => checkpoint(root, { lane_id: 'fixture' },
+      { issue: 42, branch: 'issue-42', facts: { preflight: { value: contract } } }).id;
+    let state;
+    const step = (action, arg) => {
+      const outcome = preparation.recoveryStep(root, contract, state, action, arg);
+      state = outcome.state;
+      return outcome.output;
+    };
+    const candidate = value.commitChange();
+    candidate.verification.push({ command: 'after Node', status: 'passed' });
+    const first = step('adopt', { wrapper, checkpoint: snapshot() });
+    native('st_a', first.marker);
+    step('bind', 'st_a');
+    native('st_a', first.marker, candidate);
+    const command = await runningCommand(t, worktree);
+    assert.deepEqual(step('return').reasons, ['running-processes']);
+    await command.stop();
+    assert.equal(step('return').status, 'accepted');
+    assert.equal(step('verify').status, 'incomplete');
+    const prior = structuredClone(state);
+    const dir = join(root, '.omo/implementation-recovery', state.id);
+    const upstream = join(root, 'upstream');
+    git(root, 'worktree', 'add', '-q', '--detach', upstream, anchor);
+    writeFileSync(join(upstream, 'baseline.test.mjs'), 'export {};\n');
+    git(upstream, 'add', 'baseline.test.mjs');
+    git(upstream, 'commit', '-qm', 'fix baseline');
+    const repair = git(upstream, 'rev-parse', 'HEAD');
+    const adopt = (upstreamRepair) => step('adopt', { wrapper, checkpoint: snapshot(), upstreamRepair });
+
+    assert.throws(() => adopt(repair), /ancestor|upstream/);
+    git(root, 'update-ref', 'refs/remotes/origin/main', repair);
+    assert.throws(() => adopt(), /repair/);
+    assert.throws(() => adopt(anchor), /repair|upstream/);
+    for (const file of ['admission-observation-1.json', 'adopt-0.json', 'adopt-0.stdout', 'adopt-0.stderr']) {
+      const path = join(dir, file);
+      const bytes = readFileSync(path);
+      fs.appendFileSync(path, 'changed');
+      assert.throws(() => adopt(repair), /artifact/);
+      writeFileSync(path, bytes);
+    }
+    native('st_a', first.marker, { ...candidate, head_sha: anchor });
+    assert.throws(() => adopt(repair), /terminal/);
+    native('st_a', first.marker, candidate);
+    writeFileSync(join(worktree, 'source.mjs'), 'dirty');
+    assert.throws(() => adopt(repair), /clean|dirty/);
+    git(worktree, 'restore', 'source.mjs');
+
+    const fresh = adopt(repair);
+
+    assert.deepEqual(state.history, [prior]);
+    assert.equal(fresh.upstreamRepair, repair);
+    assert.notEqual(first.marker, fresh.marker);
+    native('st_b', fresh.marker);
+    const beforeBind = state;
+    step('bind', 'st_b');
+    if (!altered) {
+      const dispatch = state.dispatch;
+      const path = join(root, '.omo/implementation-recovery', state.id, 'dispatch.json');
+      const bytes = readFileSync(path);
+      state = beforeBind; // The capture survived, but the lane save did not.
+      native('st_c', fresh.marker);
+      assert.throws(() => step('bind', 'st_c'), /interrupted binding belongs to a different worker/);
+      assert.equal(step('bind', 'st_b').status, 'captured');
+      assert.deepEqual(state.dispatch, dispatch);
+      assert.deepEqual(readFileSync(path), bytes);
+    }
+    assert.throws(() => adopt(repair), /already/);
+    git(worktree, 'merge', '--no-ff', '--no-edit', '-q', ...(altered ? ['-s', 'ours'] : []), repair);
+    const head = git(worktree, 'rev-parse', 'HEAD');
+    const result = { ...candidate, head_sha: head, commit_sha: head };
+    native('st_b', fresh.marker, result);
+    if (altered) {
+      const blocked = step('return');
+      assert.equal(blocked.status, 'blocked');
+      assert.match(blocked.error, /exact upstream repair merge/);
+      assert.throws(() => adopt(repair), /already/);
+      return;
+    }
+    assert.equal(step('return').status, 'accepted');
+    assert.throws(() => step('record', result), /fresh independent verification/);
+    assert.equal(step('verify').checks.length, 2);
+    const failed = join(dir, 'adopt-0.stdout');
+    const original = readFileSync(failed);
+    fs.appendFileSync(failed, 'late change');
+    assert.throws(() => step('record', result), /artifact/);
+    writeFileSync(failed, original);
+    assert.equal(step('record', result).status, 'accepted');
+  });
+
 for (const retry of [false, true]) test(`checkpoint adoption: unchanged failed validation -> ${retry ? 'no second handoff' : 'fresh verification'}`, t => {
   const value = completion(t);
   const { root, worktree, toolDir } = value;

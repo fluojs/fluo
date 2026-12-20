@@ -34,6 +34,9 @@ or symlink targets. Never reset, stash, clean or delete the original checkout.
    inputs, conflicting scope, unavailable process inspection and private
    isolated restarts are not eligible. Use the existing separate procedure
    for [interrupted previous-boot fix-back](operations.md#isolated-fix-back).
+   For a first `adoption-failed` with an accepted native Result, ordinary
+   adoption is forbidden. See the [one-time upstream repair](operations-implementation-recovery.md#upstream-test-repair)
+   exception for a verified Node suite baseline failure.
 3. Dispatch the returned registered implementer with the exact marker(s),
    `adoption` id, original cumulative diff anchor and `revalidate` requirements.
    Bind while live, **before** work. For Linux this needs a fresh managed

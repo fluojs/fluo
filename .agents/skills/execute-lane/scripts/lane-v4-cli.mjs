@@ -73,6 +73,7 @@ import { ensureCheckout, ensureEnvironment, executeWithEnvironment, executionPre
 import { checkpoint, matchesCheckpoint } from "./lane-checkpoint.mjs";
 import { adjustLane, adjustmentDecision, adjustments, paused } from "./lane-adjustment.mjs";
 import { assertRecoveryLead, checkUnstartedPredecessor, managedStep, observeInterruptedFixBack, pendingReviewAxes, recoveryLeadSource, recoveryStep, verificationOrder, verifyReviewerDelivery, waitResumeRelease, WorkflowPreparationError } from "./workflow-preparation.mjs";
+import { RECOVERY_BUDGET_MS } from "./retry-budget.mjs";
 import { isolatedLane, observeIsolationDecision, prepareIsolatedFixBack } from "./isolated-fix-back.mjs";
 import { managedMarker, managedRoots, serveManaged } from "./managed-execution.mjs";
 import { attemptPreflight, recoveryProducer } from "./workflow-preparation.mjs";
@@ -1943,6 +1944,23 @@ const main = async () => {
 		return;
 	}
 	const managedCommand = ["managed-marker", "managed-bind", "managed-run", "managed-serve", "managed-seal"].includes(command);
+	const repairHandoff = command === "recovery" && arg(args, "--action") === "adopt" && recovery?.stage === "adoption-failed";
+	if (command === "recovery" && args.includes("--upstream-repair") && !repairHandoff) {
+		throw recoveryError("adoption: upstream repair requires a failed adoption");
+	}
+	if (repairHandoff || (recoveryPending && recovery.baseline && (command === "recovery" || command === "record"))) {
+		const budget = entry.retry_recovery;
+		checkOwner(lane, issue);
+		if (entry.blocker || privateLane || selected || entry.facts.review || entry.facts["local-checks"] ||
+			(budget !== undefined && (!Number.isSafeInteger(budget?.used_ms) || budget.used_ms < 0 ||
+				budget.used_ms >= RECOVERY_BUDGET_MS || budget.active || Object.keys(budget.pending ?? {}).length))) {
+			throw recoveryError("adoption: upstream repair requires an unblocked first implementation and available budget");
+		}
+		if ((repairHandoff || arg(args, "--action", null) === "bind") &&
+			(entry.checkpoint_error || entry.checkpoint?.dirty !== false || !matchesCheckpoint(root, lane, entry))) {
+			throw recoveryError("adoption: upstream repair requires a matching clean checkpoint");
+		}
+	}
 	const recoveryObservation = (binding, accepted, captureReturn = false, sourceState = recovery) => {
 		if (managedCommand) managedRoots(root, binding);
 		else {
@@ -2090,6 +2108,7 @@ const main = async () => {
 		if (adopting) {
 			if (entry.blocker && entry.blocker.phase !== argument.input.mode) throw recoveryError("adoption: phase mismatch");
 			argument = { checkpoint: entry.checkpoint.id, wrapper: argument,
+				...(repairHandoff ? { upstreamRepair: arg(args, "--upstream-repair") } : {}),
 				historical: args.includes("--historical-producer") ||
 					(process.platform === "linux" && recovery?.stage === "return-pending" && !entry.checkpoint.dirty && !recovery.adoption) };
 		}
@@ -2115,6 +2134,10 @@ const main = async () => {
 			if (!matchesCheckpoint(root, lane, entry)) throw recoveryError("recovery: checkpoint changed during restart");
 		}
 		if (adopting) {
+			if (repairHandoff) {
+				checkOwner(lane, issue);
+				if (!matchesCheckpoint(root, lane, entry)) throw recoveryError("adoption: checkpoint changed during handoff");
+			}
 			(entry.handoffs ??= []).push({ checkpoint: entry.checkpoint.id, blocker: entry.blocker,
 				evidence: arg(args, "--settlement-evidence"), execution: outcome.state.id });
 			entry.blocker = null;
