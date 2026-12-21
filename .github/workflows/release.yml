@@ -58,7 +58,7 @@ jobs:
         run: |
           digest=$(node tooling/release/release-build.mjs pack "$RUNNER_TEMP/release.tar" "$GITHUB_SHA")
           version=$(node -p process.versions.node)
-          [[ "$version" =~ ^24\.[0-9]+\.[0-9]+$ ]]
+          [[ "$version" =~ ^24\.[0-9]+\.[0-9]+$ ]] || exit 1
           echo "build-digest=$digest" >> "$GITHUB_OUTPUT"
           echo "node-version=$version" >> "$GITHUB_OUTPUT"
 
@@ -113,7 +113,7 @@ jobs:
           EXPECTED_NODE: ${{ needs.readiness.outputs.node-version }}
         run: |
           version=$(node -p process.versions.node)
-          [[ "$EXPECTED_NODE" =~ ^24\.[0-9]+\.[0-9]+$ ]]
+          [[ "$EXPECTED_NODE" =~ ^24\.[0-9]+\.[0-9]+$ ]] || exit 1
           test "$version" = "$EXPECTED_NODE"
 
       - name: Install release dependencies

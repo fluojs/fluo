@@ -73,6 +73,10 @@ it('release runtime: failed version lookup or missing or mismatched Node evidenc
   expect(check('').status).not.toBe(0);
   expect(check('24.0.0-invalid').status).not.toBe(0);
   expect(check(process.versions.node === '24.0.0' ? '24.0.1' : '24.0.0').status).not.toBe(0);
+  const unsupported = spawnSync('bash', ['-e', '-c', `node() { echo 26.10.0; }
+    EXPECTED_NODE=26.10.0
+    ${guard}`]);
+  expect(unsupported.status).toBe(1);
   // Extended verification runs this test under Node 26 as well.
   expect(check(process.versions.node).status === 0).toBe(process.versions.node.startsWith('24.'));
 });
