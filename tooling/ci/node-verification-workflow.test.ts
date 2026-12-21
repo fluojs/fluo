@@ -16,14 +16,23 @@ const identity = {
   root: '/repo', treeSha: 'f'.repeat(40), worktreeStatusDigest: '0'.repeat(64),
 };
 
-it('archives the immutable image only when the exact cache key is missing', () => {
-  // Given: The plan job restores a content-addressed image archive.
+it('image cache: plan only looks up the key, archives misses and leaves downloads to consumers', () => {
   const planJob = job(workflow, 'plan');
-  // When: Locate the executable step that creates the archive.
-  const archiveStep = planJob.split('\n      - ').find((step) => step.includes("['save', '--output'"));
-  // Then: A cache hit must reuse its bytes rather than serialize the image again.
+  const planSteps = planJob.split('\n      - ');
+
+  const lookup = planSteps.find((step) => step.includes('id: image-cache'));
+  const archiveStep = planSteps.find((step) => step.includes("['save', '--output'"));
+
+  expect(lookup).toContain('uses: actions/cache@');
+  expect(lookup).toContain('lookup-only: true');
+  expect(planJob).not.toContain('docker load');
   expect(archiveStep).toBeDefined();
   expect(archiveStep).toContain("if: steps.image-cache.outputs.cache-hit != 'true'");
+  for (const consumer of [job(workflow, 'host'), job(taskWorkflow, 'task')]) {
+    expect(consumer).toContain('uses: actions/cache/restore@');
+    expect(consumer).not.toContain('lookup-only: true');
+    expect(consumer).toContain('docker load --input "$RUNNER_TEMP/fluo-verification-image/image.tar"');
+  }
 });
 
 function job(source: string, id: string): string {
