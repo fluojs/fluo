@@ -88,6 +88,8 @@ describe('serialize', () => {
       published: boolean;
     };
 
+    const transformCalls: Array<readonly unknown[]> = [];
+
     @PublicExpose({ excludeExtraneous: true })
     class PublicPostDto {
       @PublicExpose()
@@ -97,7 +99,10 @@ describe('serialize', () => {
       title = '';
 
       @PublicExpose()
-      @PublicTransform((value) => String(value).trim())
+      @PublicTransform((...args: unknown[]) => {
+        transformCalls.push(args);
+        return String(args[0]).trim();
+      })
       body = '';
 
       @PublicExpose()
@@ -118,7 +123,10 @@ describe('serialize', () => {
       published: internalRecord.published,
     });
 
-    expect(publicSerialize(dto)).toEqual({
+    const serialized = publicSerialize(dto);
+
+    expect(transformCalls).toStrictEqual([[internalRecord.body]]);
+    expect(serialized).toEqual({
       id: 'post-1',
       title: 'Intro',
       body: 'Hello fluo',
