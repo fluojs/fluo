@@ -85,6 +85,16 @@ function withFixtures(fn, options) {
 
 /** Authenticate a complete runner report at the RED/GREEN evidence boundary. */
 export function validateVitestProof(report, failure, state, testAssumption = false) {
+	return validateSelection(report, failure, state, testAssumption, false);
+}
+
+// A runner timeout is evidence only in the original-test sensitivity arm.
+// It must never satisfy a projected assertion RED.
+export function validateVitestTimeout(report, failure) {
+	return validateSelection(report, failure, "failed", false, true);
+}
+
+function validateSelection(report, failure, state, testAssumption, timeout) {
 	const requireProof = (condition, message) => {
 		if (!condition) throw new TypeError(message);
 	};
@@ -168,6 +178,17 @@ export function validateVitestProof(report, failure, state, testAssumption = fal
 	);
 	const error = test.errors[0];
 	const location = error.locations?.[0];
+	if (timeout) {
+		requireProof(
+			error.name === "Error" && error.code === null && error.body === false &&
+				error.message === 'Test timed out in 5000ms.\nIf this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".' &&
+				error.stack?.startsWith("Error: STACK_TRACE_ERROR\n") &&
+				location?.file === failure.file && Number.isSafeInteger(location.line) && location.line > 0 &&
+				Number.isSafeInteger(location.column) && location.column > 0,
+			"expected a runner test timeout, not an assertion, hook or process failure",
+		);
+		return report;
+	}
 	const expectedError = testAssumption
 		? error.name === "Error" && error.code === "ENOENT" &&
 			error.syscall === "scandir" && error.path === failure.missing_directory
@@ -257,6 +278,7 @@ export default class FixBackVitestReporter {
 				);
 				return {
 					name: error.name ?? null,
+					message: typeof error.message === "string" ? error.message : null,
 					code: error.code ?? null,
 					syscall: error.syscall ?? null,
 					path: typeof error.path === "string" ? file(error.path) : null,

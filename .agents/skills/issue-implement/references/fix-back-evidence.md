@@ -20,6 +20,13 @@ to preparation; do not duplicate them in another runner just for a receipt.
 
 ## Test-only executable fix-back
 
+For an explicitly approved [timeout-to-assertion comparison](../../execute-lane/references/test-sensitivity.md)
+the lead supplies a single exact test patch and its digest with the original
+BLOCK. Apply only that patch to the assigned starting HEAD. Do not apply
+the diagnostic product mutations, change timeouts or run the lead's comparison.
+Run every required check, preserve the ordinary fix-back Result and report
+any mismatch before committing. For projected product fixes:
+
 Use the lead-owned
 [decision and retention procedure](../../execute-lane/references/operations.md#test-only-executable-fix-back).
 The complete test/fixture projection on the actual previous head must fail

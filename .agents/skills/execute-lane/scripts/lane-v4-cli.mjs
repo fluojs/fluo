@@ -2445,7 +2445,7 @@ const main = async () => {
 			!["review", "implement", "fix-back"].includes(decision.action)) throw recoveryError("no current executable plan");
 		if (command === "review-pending" && decision.action !== "review") throw recoveryError("no current review");
 		const result = command === "review-pending"
-			? pendingReviewAxes(realpathSync(root), issue, obs, arg(args, "--review-delivery-authority"))
+			? pendingReviewAxes(realpathSync(root), issue, { ...obs, facts: entry.facts }, arg(args, "--review-delivery-authority"))
 			: verificationOrder(obs.preflight, obs.hasNewCommits ? obs.changedFiles : obs.preflight.predicted_files);
 		process.stdout.write(`${JSON.stringify(result)}\n`);
 		return;
@@ -2525,7 +2525,7 @@ const main = async () => {
 				const { head_sha, preflight_sha256, active_axes, reviews } = result;
 				// Admit fresh evidence here; stored legacy validation is observation-only.
 				buildReviewFact({ head_sha, preflight_sha256, active_axes, reviews }, observed.headSha, observed.preflightPolicy, observed.reviewRetention);
-				verifyReviewerDelivery(realpathSync(root), issue, observed, result, arg(args, "--review-delivery-authority", null));
+				verifyReviewerDelivery(realpathSync(root), issue, { ...observed, facts: entry.facts }, result, arg(args, "--review-delivery-authority", null));
 			} else if (["preflight", "implement", "fix-back"].includes(phase)) {
 				assertAgentIdentity(dispatchFor(phase), result.agent);
 			}
@@ -2775,7 +2775,7 @@ const main = async () => {
 					process.stdout.write("ok\n");
 					return;
 				}
-				verifyReviewerDelivery(realpathSync(root), issue, obs, value, arg(args, "--review-delivery-authority", null));
+				verifyReviewerDelivery(realpathSync(root), issue, { ...obs, facts: entry.facts }, value, arg(args, "--review-delivery-authority", null));
 				delete entry.facts["local-checks"];
 				delete entry.facts["local-ci-waiver"];
 			}

@@ -17,6 +17,8 @@ import { reportPath, reporterHash, reporterPath, validateVitestProof, vitestBody
   vitestBodyRunnerHash } from './fix-back-vitest-reporter.mjs';
 import { biomeRunner, captureBiomeDiagnostic } from './fix-back-biome.mjs';
 import { authenticateMigrationFixBack } from './fix-back-migration-receipt.mjs';
+import { sensitivityAuthority, sensitivityPlan } from './test-sensitivity.mjs';
+import { runSensitivityMatrix } from './test-sensitivity-runner.mjs';
 import { native, nativePages } from './review-native-delivery.mjs';
 import { verifyAdoption } from './lane-checkpoint.mjs';
 import { sameTerminalTask } from './independent-attempt.mjs';
@@ -2481,10 +2483,11 @@ const redAssertion = (receipt, stdout) => {
   'RED receipt: expected one named runner assertion failure, without setup/unrelated failures');
 };
 
+const quoteRunner = (args) => args.map((arg) => /^[\w./=:-]+$/u.test(arg)
+  ? arg : `'${arg.replaceAll("'", "'\\''")}'`).join(' ');
+
 const redCommand = (command, argv, paths, checkout) => {
   if (Array.isArray(argv) && argv[1] === 'node_modules/vitest/vitest.mjs') {
-    const quoted = (args) => args.map((arg) => /^[\w./=:-]+$/u.test(arg)
-      ? arg : `'${arg.replaceAll("'", "'\\''")}'`).join(' ');
     requireInput(argv.length === 10 && argv.every((arg) => typeof arg === 'string' && arg.length > 0)
       && argv[2] === 'run' && argv[3] === '--project=packages'
       && paths.includes(argv[4]) && /^packages\/.+\.(?:test|spec)\.[cm]?[jt]sx?$/u.test(argv[4])
@@ -2492,7 +2495,7 @@ const redCommand = (command, argv, paths, checkout) => {
       && argv[6] === `--reporter=${fileURLToPath(reporterPath)}`
       && argv[7] === `--outputFile=${reportPath}`
       && argv[8] === '--maxWorkers=1' && argv[9] === '--no-file-parallelism'
-      && [quoted(['node', ...argv.slice(1)]), quoted(argv)].includes(command),
+      && [quoteRunner(['node', ...argv.slice(1)]), quoteRunner(argv)].includes(command),
     'RED Vitest command: use the canonical packages runner, selection and reporter');
     requireInput(isAbsolute(argv[0]), 'RED Vitest command: Node executable must be an absolute path');
     try {
@@ -2640,6 +2643,66 @@ const canonicalGit = (root, ...args) => {
   }
 };
 const canonicalText = (root, ...args) => canonicalGit(root, ...args).toString().trim();
+
+function checkSensitivityArtifacts(common, observation) {
+  const proof = common.fix_back_sensitivity;
+  if (!proof) return;
+  requireInput(observation?.laneId === proof.authority.lane_id && observation.facts?.review &&
+    contractDigest(observation.facts.review) === proof.original_review_sha256,
+  'test sensitivity: original lane or review changed');
+  const read = ref => readPreparationArtifact(common.artifact_root, ref, 'test sensitivity');
+  const summary = JSON.parse(read(proof.receipt));
+  const { receipt, ...expected } = proof;
+  requireInput(isDeepStrictEqual(summary, expected), 'test sensitivity: receipt changed');
+  read(proof.patch);
+  for (const row of proof.runs) {
+    read(row.stdout);
+    read(row.stderr);
+    requireInput(read(row.test_results).equals(read(row.completion)), 'test sensitivity: changed completion');
+  }
+}
+
+function captureSensitivity(input, observation) {
+  const plan = sensitivityPlan(input, observation, canonicalGit);
+  const { checkout, testFile, authority } = plan;
+  const local = input.contract.validation_requirements?.filter(item => item.kind === 'local');
+  requireInput(local?.length && local.every(item => input.required_checks.includes(item.command)),
+    'test sensitivity: missing local checks');
+  // Vitest matches a space-separated file/suite/title, whereas its reporter
+  // uses " > " between suite and title. Keep literal punctuation in titles.
+  const suite = authority.failure.test.slice(0, -authority.selection.length).replaceAll(' > ', ' ');
+  const pattern = (suite + authority.selection).replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+  const argv = [process.execPath, 'node_modules/vitest/vitest.mjs', 'run', '--project=packages', testFile,
+    `--testNamePattern=(?:^| )${pattern}$`, `--reporter=${fileURLToPath(reporterPath)}`,
+    `--outputFile=${reportPath}`, '--maxWorkers=1', '--no-file-parallelism'];
+  const command = quoteRunner(argv);
+  const evidence = realpathSync(input.artifact_root);
+  requireInput(evidence.startsWith(`${realpathSync(input.root)}/.omo/`), 'test sensitivity: non-local evidence');
+  const artifactRoot = mkdtempSync(resolve(evidence, 'sensitivity-'));
+  const run = () => {
+    const execution = redCommand(command, argv, [testFile], checkout);
+    freshVitestOutput(checkout, [reportPath], 'test sensitivity');
+    const capture = runEvidenceCommand(checkout, argv, execution);
+    requireInput(!capture.result.error, 'test sensitivity: runner did not finish');
+    return { ...capture, ...vitestCompletion(checkout, capture.result, capture.runID, 'test sensitivity') };
+  };
+  const { runs, inputs_sha256 } = runSensitivityMatrix({ ...plan, root: input.root, artifactRoot, run });
+  requireInput(digest(inputs_sha256), 'test sensitivity: missing stable input digest');
+  const ref = item => ({ ...item, path: `${basename(artifactRoot)}/${item.path}` });
+  const store = artifactWriter(artifactRoot);
+  const summary = {
+    version: 1, authority_sha256: input.fix_back_sensitivity.authority_sha256, authority,
+    original_review_sha256: contractDigest(observation.obs.facts.review),
+    head_sha: input.head_sha, tree_sha: canonicalText(input.root, 'rev-parse', `${input.head_sha}^{tree}`),
+    previous_tree_sha: canonicalText(input.root, 'rev-parse', `${plan.previous}^{tree}`),
+    command, argv, inputs_sha256, reporter_sha256: reporterHash(), patch: ref(store('test.patch', plan.patch)),
+    product_sha256: sha256(plan.product), mutations: plan.cases.map(c => ({ name: c.name, sha256: sha256(c.bytes) })),
+    runs: runs.map(row => ({ ...row, stdout: ref(row.stdout), stderr: ref(row.stderr),
+      test_results: ref(row.test_results), completion: ref(row.completion) })),
+  };
+  requireInput(isDeepStrictEqual(authority, sensitivityAuthority(input)), 'test sensitivity: authority changed');
+  return { ...summary, receipt: ref(store('receipt.json', Buffer.from(JSON.stringify(summary)))) };
+}
 const nulPaths = (bytes) => bytes.toString().split('\0').filter(Boolean);
 
 // One accepted coverage criterion, not a general mutation or RED exception.
@@ -3402,7 +3465,7 @@ export function prepareReviewInput(input) {
   const { readable_index: suppliedIndex, fix_back_red: redReference, fix_back_biome: biomeRequest,
     fix_back_existing_vitest: existingReference, fix_back_test_assumption_vitest: assumptionReference,
     fix_back_migration_receipt: migrationRequest, fix_back_coverage: coverageReference,
-    coverage_completion: completionObservation, ...preparation } = input;
+    fix_back_sensitivity: sensitivityRequest, coverage_completion: completionObservation, ...preparation } = input;
   exact(preparation, ['version', 'stage', 'root', 'checkout', 'issue', 'issue_sha256', 'contract',
     'policy', 'base_ref', 'base_head_sha', 'head_sha', 'artifact_root', 'diff',
     'changed_paths', 'required_checks', 'evidence', 'footprint', 'accepted_contract_path', 'observation',
@@ -3455,6 +3518,10 @@ export function prepareReviewInput(input) {
   const hasAssumption = Object.hasOwn(input, 'fix_back_test_assumption_vitest');
   const hasMigration = Object.hasOwn(input, 'fix_back_migration_receipt');
   const hasCoverage = Object.hasOwn(input, 'fix_back_coverage');
+  const hasSensitivity = Object.hasOwn(input, 'fix_back_sensitivity');
+  requireInput(!hasSensitivity || (input.implementation.mode === 'fix-back' && sensitivityRequest &&
+    !hasRed && !hasBiome && !hasExisting && !hasAssumption && !hasMigration && !hasCoverage &&
+    !Object.hasOwn(input, 'coverage_completion')), 'test sensitivity: requires a separate test-only fix-back');
   let completedCoverage = false;
   if (Object.hasOwn(input, 'coverage_completion') || (coverageRequired(accepted) && !hasCoverage)) {
     const previous = input.implementation.previous_head_sha;
@@ -3605,7 +3672,7 @@ export function prepareReviewInput(input) {
     assumptionSuite = { command: approved.command, argv };
   }
   const tree = text(checkout, 'rev-parse', 'HEAD^{tree}');
-  const releaseMetadata = input.implementation.mode === 'fix-back' && !hasRed && !hasBiome && !hasExisting && !hasAssumption && !hasMigration
+  const releaseMetadata = input.implementation.mode === 'fix-back' && !hasRed && !hasBiome && !hasExisting && !hasAssumption && !hasMigration && !hasSensitivity
     ? authenticateFixBackReleaseMetadata(input, baseHead, { previousTree, tree }) : undefined;
   const observedCommands = new Set();
   const indexCommands = [];
@@ -3836,6 +3903,15 @@ export function prepareReviewInput(input) {
       throw new WorkflowPreparationError(`test-assumption Vitest: ${error.message}`);
     }
   }
+  let sensitivity;
+  if (hasSensitivity) {
+    try {
+      sensitivity = captureSensitivity(input, observation);
+      checkSensitivityArtifacts({ artifact_root: input.artifact_root, fix_back_sensitivity: sensitivity }, observation.obs);
+    } catch (error) {
+      throw new WorkflowPreparationError(`test sensitivity: ${error.message}`);
+    }
+  }
   for (const { reference, label } of authenticated) readPreparationArtifact(input.artifact_root, reference, label);
   if (red) {
     requireInput(observedCommands.has(red.command), 'RED receipt: no matching passing focused command');
@@ -3875,6 +3951,7 @@ export function prepareReviewInput(input) {
     implementation: input.implementation,
     ...(red === undefined ? {} : { fix_back_red: { reference: redReference, receipt: red } }),
     ...(biome === undefined ? {} : { fix_back_biome: biome }),
+    ...(sensitivity === undefined ? {} : { fix_back_sensitivity: sensitivity }),
     ...(existingVitest === undefined ? {} : { fix_back_existing_vitest: existingVitest }),
     ...(testAssumptionVitest === undefined ? {} : { fix_back_test_assumption_vitest: testAssumptionVitest }),
     ...(coverage === undefined ? {} : { fix_back_coverage: coverage }),
@@ -4020,6 +4097,7 @@ function inspectDelivery(root, issue, observation, fact, authorityPath, inspect)
     const inline = envelope.kind === 'review-input';
     const prepared = inline ? envelope : readReviewTransfer(envelope.artifact_root, envelope.transfer);
     const common = prepared.common;
+    checkSensitivityArtifacts(common, observation);
     const axes = observation.freshReviewAxes ?? observation.preflightPolicy.active_axes;
     requireInput(prepared.status === 'prepared' && common.issue === issue && common.head_sha === observation.headSha &&
       common.tree_sha === text(root, 'rev-parse', `${common.head_sha}^{tree}`) &&
@@ -4191,6 +4269,10 @@ export function prepareReviewTransfer(input) {
   }
   if (prepared.common.coverage_completion) {
     readPreparationArtifact(input.artifact_root, prepared.common.coverage_completion, 'coverage completion plan');
+  }
+  if (prepared.common.fix_back_sensitivity) {
+    const plan = JSON.parse(readPreparationArtifact(input.artifact_root, input.observation, 'test sensitivity plan'));
+    checkSensitivityArtifacts(prepared.common, plan.obs);
   }
   retainDelivery(input, Buffer.from(`${JSON.stringify(result, null, 2)}\n`));
   return result;
