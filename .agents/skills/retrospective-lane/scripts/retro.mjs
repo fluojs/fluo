@@ -186,7 +186,9 @@ const stepScopeBlocker = (scope) =>
 		: scope === "unclassified-step" ? "step-purpose-unproven" : null;
 
 const preparationSteps = {
-	"Resolve verification plan": ["Restore immutable verification image", "Load cached image", "Prepare and archive verified image"],
+	"Resolve verification plan": ["Restore immutable verification image", "Look up immutable verification image",
+		"Load cached image", "Prepare and archive verified image"],
+	"Host integration": ["Restore verification image", "Load cached image"],
 	"Verify": ["Acquire build outputs for evidence validation", "Restore documentation outputs for evidence validation"],
 	"reusable-task": ["Restore verification image", "Load verification image", "Cache integrity-checked pnpm package contents", "Acquire provenance-bound primary build"],
 };
@@ -195,12 +197,14 @@ const timingScope = (workflow, job, step) => {
 	// GitHub reports the caller job and called job together for this workflow.
 	if (workflow !== ".github/workflows/ci.yml") return "unclassified-step";
 	const isReusableTask = /^(?:Primary build \/ build|(?:Verify task|Node compatibility) \(([\w-]+)\) \/ \1)$/u.test(job);
-	const context = isReusableTask ? "reusable-task" : job === "Verify" || job === "Resolve verification plan" ? job : null;
+	const context = isReusableTask ? "reusable-task"
+		: ["Verify", "Resolve verification plan", "Host integration"].includes(job) ? job : null;
 	if (context !== null && preparationSteps[context].includes(step)) {
 		return "environment-preparation-step";
 	}
 	if (context === "Verify" && step === "Require every planned capability and job result") return "verification-aggregate-step";
-	if (context === "Resolve verification plan" && step === "Verify the host runner against real Docker fixtures") return "verification-host-checks-step";
+	if ((context === "Resolve verification plan" || context === "Host integration")
+		&& step === "Verify the host runner against real Docker fixtures") return "verification-host-checks-step";
 	if (context === "reusable-task" && step === "Execute the shared Linux task") return "verification-execution-step";
 	return "unclassified-step";
 };

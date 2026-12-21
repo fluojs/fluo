@@ -34,6 +34,14 @@ or symlink targets. Never reset, stash, clean or delete the original checkout.
    inputs, conflicting scope, unavailable process inspection and private
    isolated restarts are not eligible. Use the existing separate procedure
    for [interrupted previous-boot fix-back](operations.md#isolated-fix-back).
+   For a dirty `fix-back` still at its reviewed starting HEAD after sibling
+   integration, refresh `origin/<base>` and keep the original checkpoint ID.
+   When the full snapshot contains upstream paths outside the contract,
+   adoption requires the current BLOCK and matching blockers. Check the
+   authored diff from the unique merge base with `origin/<base>` and every
+   staged, unstaged and untracked path separately against the contract. A
+   local edit to an upstream file is not exempt. The checkpoint still keeps
+   the full pinned-base diff; do not trim it or change the preflight base.
    For a first `adoption-failed` with an accepted native Result, ordinary
    adoption is forbidden. See the [one-time upstream repair](operations-implementation-recovery.md#upstream-test-repair)
    exception for a verified Node suite baseline failure.

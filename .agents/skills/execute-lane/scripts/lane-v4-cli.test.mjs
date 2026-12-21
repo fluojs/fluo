@@ -2638,6 +2638,126 @@ if (args[0] === 'repo' && args[1] === 'view' && args.some(arg => arg.startsWith(
   return { root, worktree, state, update, git, cli, plan, set, preflight, implement, commit, review, verify, lanePath, common, ghLog, env };
 };
 
+test('recovery CLI: dirty fix-back after upstream integration -> adopt the full checkpoint without losing the review BLOCK', t => {
+  const f = fixture(t, true);
+  fixtureProcessTable(join(f.root, 'bin'));
+  const command = 'test "$(cat docs/guide.md)" = corrected';
+  const contract = f.preflight({ scope: ['docs/guide.md'], validation: ['guide'], validation_requirements: [
+    { validation: 'guide', kind: 'local', command, prerequisites: { tools: [], artifacts: [] } },
+  ] });
+  f.set('preflight', contract);
+  f.implement();
+  writeFileSync(join(f.root, 'upstream.txt'), 'unrelated\n');
+  f.git(f.root, 'add', 'upstream.txt');
+  f.git(f.root, '-c', 'commit.gpgsign=false', 'commit', '-m', 'unrelated upstream change');
+  f.git(f.root, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+  f.git(f.worktree, '-c', 'commit.gpgsign=false', 'merge', '--no-edit', 'origin/main');
+  const review = f.review();
+  const blocker = { reviewer: review.reviews[0].reviewer, signature: 'fix-guide',
+    evidence: 'Correct the guide', fix_back_eligible: true, status: 'unresolved' };
+  Object.assign(review.reviews[0], { verdict_signal: 'BLOCK', blockers: [blocker] });
+  f.set('review', review, review.head_sha);
+  assert.equal(f.plan().decision.reason, 'review-block');
+  const entry = () => JSON.parse(readFileSync(f.lanePath)).issues[42];
+  const originalReview = entry().facts.review;
+  const input = { version: 1, lane_id: 'fixture', issue_number: 42, issue_title: f.state.issue.title,
+    issue_url: 'https://github.com/fluojs/fluo/issues/42', base_branch: 'main', branch: 'issue-42',
+    worktree: '.worktrees/issue-42', starting_head_sha: review.head_sha, preflight_sha256: contract.sha256,
+    mode: 'fix-back', existing_pr: null, blockers: [blocker], fix_back_attempt: 1 };
+  const accepted = join(f.root, '.omo/accepted.json');
+  const assignment = join(f.root, '.omo/assignment.json');
+  writeFileSync(accepted, JSON.stringify(contract));
+  writeFileSync(assignment, JSON.stringify({ version: 1, stage: 'implement', root: f.root,
+    accepted_contract_path: accepted, contract, input }));
+  const agent = join(f.root, '.omo/fixture-host');
+  const lead = join(agent, 'sessions/lead.jsonl');
+  mkdirSync(dirname(lead), { recursive: true });
+  writeFileSync(lead, JSON.stringify({ type: 'session', id: 'fixture-lead', cwd: f.root }) + '\n');
+  Object.assign(f.env, { OMO_CODING_AGENT_DIR: agent, PI_SESSION_FILE: lead, PI_SESSION_ID: 'fixture-lead' });
+  const native = join(agent, 'projects',
+    `${basename(f.root)}-${createHash('sha256').update(f.root).digest('hex').slice(0, 12)}`, 'senpi-task');
+  mkdirSync(join(native, 'tasks'), { recursive: true });
+  const recovery = (action, args = [], ok = true) => f.cli('recovery', [...f.common, '--action', action, ...args], ok);
+  const worker = (id, marker) => {
+    const session = join(native, 'children', id, 'sessions/child.jsonl');
+    mkdirSync(dirname(session), { recursive: true });
+    writeFileSync(session, JSON.stringify({ type: 'session', id, cwd: f.root,
+      spawnedBy: { taskId: id, parentSessionId: 'fixture-lead', rootSessionId: 'fixture-lead' } }) + '\n');
+    const task = { task_id: id, agent_type: 'fluo-issue-implementer', parent_session_id: 'fixture-lead',
+      root_session_id: 'fixture-lead', child_session_id: id, background_mode: 'background',
+      spawn_spec: { cwd: f.root, prompt: marker }, host_session: { session_path: session },
+      status: 'running', run_start_epoch: 0, notification: { run_epoch: 0 } };
+    const file = join(native, 'tasks', `${id}.json`);
+    writeFileSync(file, JSON.stringify(task));
+    return result => {
+      const text = JSON.stringify(result);
+      const content = [{ type: 'text', text, textSignature: JSON.stringify({ v: 1, id: 'final', phase: 'final_answer' }) }];
+      appendFileSync(session, JSON.stringify({ type: 'message', message: { role: 'assistant', content } }) + '\n');
+      writeFileSync(file, JSON.stringify({ ...task, status: 'completed', terminal_at: new Date().toISOString(), final_response: text }));
+    };
+  };
+  const opened = JSON.parse(recovery('open', ['--assignment-file', assignment]).stdout);
+  const finish = worker('st_a', opened.marker);
+  recovery('bind', ['--task-id', 'st_a']);
+  const guide = join(f.worktree, 'docs/guide.md');
+  writeFileSync(guide, 'corrected\n');
+  finish({ status: 'blocked', head_sha: review.head_sha, commit_sha: null, reason: 'Stopped before committing' });
+  const incomplete = recovery('return', [], false);
+  assert.equal(incomplete.status, 2, incomplete.stderr);
+  assert.deepEqual(JSON.parse(incomplete.stderr).reasons, ['missing-result', 'unchanged-head', 'dirty-worktree']);
+  const prior = entry();
+  assert.equal(prior.checkpoint.dirty, true);
+  assert.equal(prior.checkpoint.head, review.head_sha);
+  assert.deepEqual(prior.checkpoint.files, ['docs/guide.md', 'upstream.txt']);
+  const checkpoint = join(f.root, '.omo/checkpoints', `${prior.checkpoint.id}.json`);
+  const bytes = readFileSync(checkpoint);
+
+  const changed = join(f.root, '.omo/changed-blocker.json');
+  const wrapper = JSON.parse(readFileSync(assignment));
+  wrapper.input.blockers[0].signature = 'other-failure';
+  writeFileSync(changed, JSON.stringify(wrapper));
+  assert.match(recovery('adopt', ['--assignment-file', changed, '--checkpoint', prior.checkpoint.id,
+    '--settlement-evidence', 'Settled.'], false).stderr, /requires the current review blockers/);
+  assert.deepEqual(entry(), prior);
+
+  const adopted = JSON.parse(recovery('adopt', ['--assignment-file', assignment, '--checkpoint', prior.checkpoint.id,
+    '--settlement-evidence', 'Original worker completed without committing; no checkout processes remain.']).stdout);
+
+  assert.equal(adopted.adoption, prior.checkpoint.id);
+  assert.deepEqual(adopted.input, input);
+  assert.deepEqual(entry().facts['implementation-recovery'].value.history.at(-1), prior.facts['implementation-recovery'].value);
+  assert.deepEqual(entry().facts.review, originalReview);
+  assert.deepEqual(readFileSync(checkpoint), bytes);
+  assert.equal(readFileSync(guide, 'utf8'), 'corrected\n');
+  const complete = worker('st_b', adopted.marker);
+  writeFileSync(guide, 'drift\n');
+  assert.match(recovery('bind', ['--task-id', 'st_b'], false).stderr, /changed checkpoint/u);
+  writeFileSync(guide, 'corrected\n');
+  recovery('bind', ['--task-id', 'st_b']);
+  if (process.platform === 'linux') {
+    assert.equal(adopted.execution.profile, 'managed-linux');
+    return;
+  }
+  execFileSync('/bin/sh', ['-c', command], { cwd: f.worktree });
+  f.commit('docs/guide.md', 'corrected\n');
+  const head = f.git(f.worktree, 'rev-parse', 'HEAD');
+  const result = { version: 1, result: 'completed', mode: input.mode, lane_id: input.lane_id, issue_number: 42,
+    branch: input.branch, worktree: input.worktree, pr: null, preflight_sha256: contract.sha256,
+    previous_head_sha: review.head_sha, head_sha: head, commit_sha: head, changed_files: ['docs/guide.md'],
+    verification: [{ command, status: 'passed' }], fix_back_result: 'remediated',
+    addressed_blockers: [{ ...blocker, status: 'remediated' }], remaining_blockers: [] };
+  complete(result);
+  assert.equal(JSON.parse(recovery('return').stdout).status, 'accepted');
+  const record = [...f.common, '--phase', 'fix-back', '--result-json',
+    JSON.stringify({ ok: true, agent: 'fluo-issue-implementer', implementation_result: result })];
+  assert.match(f.cli('record', record, false).stderr, /fresh independent verification required/u);
+  assert.equal(JSON.parse(recovery('verify').stdout).status, 'captured');
+  f.cli('record', record);
+  assert.equal(entry().facts['implementation-recovery'].value.stage, 'recorded');
+  assert.deepEqual(entry().facts.review, originalReview);
+  assert.equal(f.plan().decision.action, 'review');
+});
+
 test('recovery CLI: verification-only handoff rejects conflicting options, pending retry and stale checkpoint', t => {
   const f = fixture(t);
   f.set('preflight', f.preflight());
@@ -4984,6 +5104,72 @@ test('CLI canonical CI: latest exact-head run and attempt -> preserve failure an
   f.state.pr.statusCheckRollup = [{ conclusion: 'FAILURE' }];
   f.update();
   assert.equal(f.plan().decision.reason, 'ci-failing');
+});
+
+test('CLI canonical CI: upstream adds a required Verify group -> integrate the exact base, then review the new head', t => {
+  const f = fixture(t);
+  const url = 'https://github.com/fluojs/fluo';
+  f.git(f.root, 'remote', 'add', 'origin', `${url}.git`);
+  const workflow = '.github/workflows/ci.yml';
+  const runner = 'tooling/ci/verification-runner.mjs';
+  const base = (host, edit = false) => {
+    for (const file of [workflow, runner]) mkdirSync(dirname(join(f.root, file)), { recursive: true });
+    writeFileSync(join(f.root, workflow), `name: CI\njobs:\n${host ? '  host:\n    name: Host integration\n' : ''}  verify:
+    name: Verify
+    needs: [plan, ${host ? 'host, ' : ''}build, verification, compatibility]
+    steps:
+      - run: node tooling/ci/verification-runner.mjs --aggregate
+        env:
+          VERIFICATION_RESULTS: \${{ toJSON(needs) }}\n`);
+    writeFileSync(join(f.root, runner), `const groups = {
+      plan: true,${host ? ' host: true,' : ''}
+      build: true, compatibility: true, verification: true,
+    };
+    if (JSON.stringify(Object.keys(jobResults).sort()) !== JSON.stringify(Object.keys(groups).sort())) throw Error();
+${edit ? 'unrelated();' : ''}`);
+    f.git(f.root, 'add', workflow, runner);
+    f.git(f.root, 'commit', '-qm', 'CI groups');
+    const sha = f.git(f.root, 'rev-parse', 'HEAD');
+    f.git(f.root, 'update-ref', 'refs/remotes/origin/main', sha);
+    return sha;
+  };
+  base(false);
+  f.set('preflight', f.preflight());
+  f.implement();
+  const review = f.review();
+  f.set('review', review, review.head_sha);
+  const run = { ...f.state.run, id: 101, run_attempt: 1, event: 'pull_request', workflow_id: 99, name: 'CI',
+    html_url: `${url}/actions/runs/101`, head_branch: 'issue-42', head_sha: review.head_sha,
+    conclusion: 'failure', status: 'completed' };
+  const checks = ['Resolve verification plan', 'Host integration', 'Primary build / build', 'Verify'].map((name, i) =>
+    ({ __typename: 'CheckRun', workflowName: 'CI', name, status: 'COMPLETED',
+      conclusion: name === 'Verify' ? 'FAILURE' : 'SUCCESS', detailsUrl: `${run.html_url}/job/${10 + i}` }));
+  f.state.pr = { number: 42, state: 'OPEN', headRefOid: review.head_sha, mergeable: 'MERGEABLE', statusCheckRollup: checks };
+  f.state.actionsPages = [{ total_count: 1, workflow_runs: [run] }];
+  const decide = () => { f.update(); return f.plan().decision; };
+  assert.equal(decide().reason, 'ci-failing');
+  const upstream = base(true);
+  assert.deepEqual(decide(), { action: 'resolve-conflict', pr: 42, base: upstream, head: review.head_sha,
+    reason: 'ci-aggregate-base-integration' });
+  for (const [target, key, replacement] of [
+    [checks[2], 'conclusion', 'FAILURE'], [checks[1], 'conclusion', 'SKIPPED'],
+    [checks[3], 'detailsUrl', `${url}/actions/runs/99/job/13`], [run, 'event', 'push'],
+    [checks[1], 'detailsUrl', 12], [checks[3], 'detailsUrl', checks[1].detailsUrl],
+    [run, 'run_attempt', 2], [checks[0], 'workflowName', 'Unrelated'],
+    [run, 'head_branch', 'other'], [run, 'conclusion', 'cancelled'], [run, 'status', 'in_progress'],
+    [f.state.pr, 'mergeable', 'UNKNOWN'],
+  ]) {
+    const value = target[key];
+    target[key] = replacement;
+    assert.equal(decide().reason, 'ci-failing', key);
+    target[key] = value;
+  }
+  base(true, true);
+  assert.equal(decide().reason, 'ci-failing');
+  f.git(f.root, 'update-ref', 'refs/remotes/origin/main', upstream);
+  f.git(f.worktree, 'merge', '--no-edit', upstream);
+  assert.equal(decide().action, 'review');
+  assert.deepEqual(f.plan().obs.changedFiles, ['docs/guide.md']);
 });
 
 test('CLI canonical CI: cancelled predecessor is superseded only by authenticated matching successful jobs', t => {

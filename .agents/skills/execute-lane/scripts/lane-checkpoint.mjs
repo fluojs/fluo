@@ -31,11 +31,14 @@ function snapshot(root, lane, entry) {
 		return { path, mode: stat.mode & 0o777, bytes: readFileSync(file).toString("base64") };
 	});
 	const diff = (...args) => git(cwd, "diff", "--binary", "--no-ext-diff", "--no-textconv", "--no-renames", ...args).toString("base64");
-	const files = [...new Set([...paths("diff", "--name-only", "--no-renames", base, head),
-		...paths("diff", "--cached", "--name-only", "--no-renames"), ...paths("diff", "--name-only", "--no-renames"),
-		...untracked.map(item => item.path)])];
-	return { version: 1, lane: lane.lane_id, issue, branch, contract: contract.sha256, head, base, files,
+	const pending = [...paths("diff", "--cached", "--name-only", "--no-renames"),
+		...paths("diff", "--name-only", "--no-renames"), ...untracked.map(item => item.path)];
+	const files = [...new Set([...paths("diff", "--name-only", "--no-renames", base, head), ...pending])];
+	// Preserve the full historical snapshot and its digest. Pending paths must
+	// remain distinguishable even when the same file was integrated upstream.
+	const value = { version: 1, lane: lane.lane_id, issue, branch, contract: contract.sha256, head, base, files,
 		committed: diff(base, head), staged: diff("--cached"), unstaged: diff(), untracked };
+	return { value, pending };
 }
 
 function summary(value, id) {
@@ -52,17 +55,22 @@ export function matchesCheckpoint(root, lane, entry) {
 	const id = entry.checkpoint?.id;
 	if (!/^[0-9a-f]{64}$/u.test(id)) return false;
 	const file = resolve(root, ".omo/checkpoints", `${id}.json`);
-	const current = snapshot(root, lane, entry);
+	const { value: current } = snapshot(root, lane, entry);
 	return realpathSync(file) === file && lstatSync(file).isFile() && digest(readFileSync(file)) === id
 		&& digest(JSON.stringify(current)) === id && isDeepStrictEqual(summary(current, id), entry.checkpoint);
 }
 
 // A checkpoint is salvageable input, never a Result or a verification receipt.
 export function checkpoint(root, lane, entry) {
+	return capture(root, lane, entry).current;
+}
+
+function capture(root, lane, entry) {
 	root = realpathSync(root);
-	const value = snapshot(root, lane, entry);
+	const first = snapshot(root, lane, entry);
+	const { value, pending } = first;
 	const bytes = JSON.stringify(value);
-	if (bytes !== JSON.stringify(snapshot(root, lane, entry))) throw new TypeError("checkpoint: checkout changed during capture");
+	if (!isDeepStrictEqual(first, snapshot(root, lane, entry))) throw new TypeError("checkpoint: checkout changed during capture");
 	const id = digest(bytes);
 	const dir = resolve(root, ".omo/checkpoints");
 	mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -76,17 +84,33 @@ export function checkpoint(root, lane, entry) {
 		finally { unlinkSync(temp); }
 	}
 	if (realpathSync(path) !== path || digest(readFileSync(path)) !== id) throw new TypeError("checkpoint: corrupt snapshot");
-	return summary(value, id);
+	return { current: summary(value, id), pending };
 }
 
 export function verifyAdoption(root, input, contract, id) {
-	const current = checkpoint(root, { lane_id: input.lane_id }, {
+	const { current, pending } = capture(root, { lane_id: input.lane_id }, {
 		issue: input.issue_number, branch: input.branch, facts: { preflight: { value: contract } },
 	});
 	if (!current.files.length) throw new TypeError("adoption: empty checkpoint; no changes to adopt");
-	if (!scopedCheckpointFiles(current.files, contract)) throw new TypeError("adoption: out-of-scope checkpoint");
-	if (id !== current.id) throw new TypeError("adoption: changed checkpoint");
 	const cwd = resolve(root, input.worktree);
+	if (!scopedCheckpointFiles(current.files, contract)) {
+		// A reviewed fix-back can start after merging an upstream sibling.
+		// Only subtract changes proven common with the actual tracking branch.
+		if (input.mode !== "fix-back" || current.head !== input.starting_head_sha ||
+			!current.dirty || !scopedCheckpointFiles(pending, contract)) {
+			throw new TypeError("adoption: out-of-scope checkpoint");
+		}
+		const ref = `refs/remotes/origin/${input.base_branch}`;
+		git(cwd, "check-ref-format", ref);
+		const upstream = text(cwd, "rev-parse", "--verify", `${ref}^{commit}`);
+		const base = text(cwd, "merge-base", "--all", upstream, current.head);
+		if (!/^[a-f0-9]{40}$/u.test(base) || base === current.head) throw new TypeError("adoption: ambiguous or merged fix-back");
+		git(cwd, "merge-base", "--is-ancestor", contract.base_sha, base);
+		const authored = git(cwd, "diff", "--name-only", "--no-renames", "-z", base, current.head)
+			.toString().split("\0").filter(Boolean);
+		if (!scopedCheckpointFiles(authored, contract)) throw new TypeError("adoption: out-of-scope checkpoint");
+	}
+	if (id !== current.id) throw new TypeError("adoption: changed checkpoint");
 	git(cwd, "merge-base", "--is-ancestor", contract.base_sha, input.starting_head_sha);
 	git(cwd, "merge-base", "--is-ancestor", input.starting_head_sha, current.head);
 	return current;

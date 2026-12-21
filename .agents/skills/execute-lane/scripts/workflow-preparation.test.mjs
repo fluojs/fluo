@@ -1516,6 +1516,232 @@ const rejectedFrozenCommands = {
   'env-path-install': `env ${fixturePathFrozenCommand}`,
 };
 
+function sensitivityFixture(t, { mixedDelta = false, wrongBlocker = false, missingCheck = false, additional } = {}) {
+  const { input, store, base, baseHead, receipt } = fixture(t, true);
+  const root = realpathSync(input.root);
+  input.root = root;
+  input.checkout = realpathSync(input.checkout);
+  const file = 'packages/fixture/src/host.test.ts';
+  const product = 'packages/fixture/src/host.ts';
+  const selection = 'closes the stale handle (active)';
+  const probe = { name: 'active', before: 'close();', after: 'return;', message: 'stale while active:' };
+  const source = (corrected) => [
+    "import { describe, expect, test } from 'vitest';",
+    "import { release } from './host';",
+    "describe('host', () => {",
+    `  test('${selection}', async () => {`,
+    '    let closed = false;',
+    '    const done = new Promise<void>(resolve => release(() => { closed = true; resolve(); }));',
+    ...(corrected ? [`    expect(closed, '${probe.message}').toBe(true);`] : []),
+    '    await done;',
+    '  });',
+    `  test('${selection} after restart', () => { throw new Error('wrong selection'); });`,
+    ...(additional ? [
+      "  test.each([false, true])('deadline (failed: %s)', async failed => {",
+      '    let closed = false;',
+      '    const done = new Promise<void>(resolve => release(() => { closed = true; resolve(); }));',
+      ...(corrected ? ["    expect(closed, `deadline ${failed}:`).toBe(true);"] : []),
+      '    await done;',
+      '  });',
+    ] : []),
+    '});',
+    '',
+  ].join('\n');
+  mkdirSync(join(root, dirname(file)), { recursive: true });
+  writeFileSync(join(root, product), 'export function release(close: () => void) { close(); }\n');
+  writeFileSync(join(root, file), source(false));
+  writeFileSync(join(root, '.gitignore'), '.omo/\nnode_modules\n.worktrees/\nreview/\n');
+  writeFileSync(join(root, 'vitest.config.mjs'), [
+    "import { appendFileSync } from 'node:fs';",
+    `appendFileSync(${JSON.stringify(join(root, '.omo/launches'))}, 'run\\n');`,
+    "export default { test: { projects: [{ test: { name: 'packages', pool: 'forks', include: ['packages/**/*.test.ts'] } }] } };",
+  ].join('\n'));
+  git(root, 'add', '.gitignore', 'vitest.config.mjs', product, file);
+  git(root, 'commit', '-qm', 'Cover handle release by waiting for close');
+  const previous = git(root, 'rev-parse', 'HEAD');
+  const checkout = join(root, '.worktrees/sensitivity-host');
+  git(root, 'worktree', 'add', '-q', '--detach', checkout, previous);
+  writeFileSync(join(root, file), source(true));
+  if (mixedDelta) {
+    writeFileSync(join(root, product), 'export function release(close: () => void) { close(); return; }\n');
+  }
+  git(root, 'commit', '-qam', 'Diagnose a missing close before waiting');
+  const head = git(root, 'rev-parse', 'HEAD');
+  git(input.checkout, 'checkout', '-q', '--detach', head);
+  for (const path of [checkout, input.checkout]) installVitestFixture(path, 'directory-symlink');
+
+  const diff = (from) => execFileSync('git', ['--no-replace-objects', 'diff', '--binary', '--full-index',
+    '--no-renames', from, head], { cwd: root });
+  const changed = git(root, 'diff', '--name-only', baseHead, head).split('\n');
+  const command = 'node --check vitest.config.mjs';
+  const checks = missingCheck ? [command, 'node --check source.mjs'] : [command];
+  const contract = createPreflight({ ...input.contract, scope: changed, predicted_files: changed,
+    validation: checks, validation_requirements: checks.map(check => ({
+      validation: check, kind: 'local', command: check, prerequisites: { tools: [], artifacts: [] },
+    })) });
+  const policy = evaluatePreflight(contract, { issue: input.issue, issueSha256: input.issue_sha256,
+    baseSha: base, changedFiles: changed }).policy;
+  const signature = `${file}:missing-close-timeout`;
+  const blocker = { reviewer: 'code', signature: wrongBlocker ? `${file}:different-finding` : signature,
+    evidence: 'Missing close only surfaces as a timeout', fix_back_eligible: true, status: 'unresolved' };
+  const review = buildReviewFact({ head_sha: previous, preflight_sha256: policy.sha256,
+    active_axes: policy.active_axes, reviews: policy.active_axes.map(reviewer => ({
+      reviewer, agent: `fluo-${reviewer}-reviewer`, reviewed_head_sha: previous, preflight_sha256: policy.sha256,
+      verdict_signal: reviewer === 'code' ? 'BLOCK' : 'PASS', blockers: reviewer === 'code' ? [blocker] : [],
+      evidence: [{ acceptance: 'Handle closure', locations: [`${file}:6`] }], observations: [],
+    })) }, previous, policy);
+  const laneId = 'fixture-host';
+  const authority = { version: 1, decision: 'test-timeout-to-assertion', lane_id: laneId, issue: input.issue,
+    previous_head_sha: previous, contract_sha256: contract.sha256, policy_sha256: policy.sha256,
+    blocker_signature: signature, test_patch_sha256: hash(diff(previous)), product_file: product, checkout,
+    failure: { file, line: 7, test: `host > ${selection}` }, selection, probes: [probe] };
+  if (additional) {
+    authority.version = 2;
+    authority.additional = [false, true].map(failed => ({
+      selection: `deadline (failed: ${failed})`, test: `host > deadline (failed: ${failed})`,
+      line: 14, message: `deadline ${failed}:`,
+    }));
+    additional(authority);
+  }
+  const authorityPath = join(root, '.omo/sensitivity.json');
+  const bytes = JSON.stringify(authority);
+  writeFileSync(authorityPath, bytes, { mode: 0o600 });
+  const old = process.env.FLUO_TEST_SENSITIVITY_AUTHORITY;
+  t.after(() => {
+    if (old === undefined) delete process.env.FLUO_TEST_SENSITIVITY_AUTHORITY;
+    else process.env.FLUO_TEST_SENSITIVITY_AUTHORITY = old;
+  });
+  process.env.FLUO_TEST_SENSITIVITY_AUTHORITY = authorityPath;
+  writeFileSync(input.accepted_contract_path, JSON.stringify(contract));
+  const argv = [process.execPath, '--check', 'vitest.config.mjs'];
+  const check = spawnSync(argv[0], argv.slice(1), { cwd: input.checkout, encoding: 'utf8' });
+  assert.equal(check.status, 0, check.stderr);
+  Object.assign(input, { contract, policy, head_sha: head, changed_paths: changed,
+    implementation: { mode: 'fix-back', previous_head_sha: previous, head_sha: head, contract_sha256: contract.sha256 },
+    observation: store('host-plan.json', { issue: input.issue, decision: { action: 'review' }, obs: {
+      laneId, worktree: root, preflight: contract, preflightPolicy: policy, issueSha256: input.issue_sha256,
+      baseSha: base, headSha: head, changedFiles: changed, facts: {
+        review: { head: previous, value: review, accepted_at: '2026-01-01T00:00:00.000Z' },
+      },
+    } }),
+    diff: store('host.diff', diff(baseHead).toString()), required_checks: [command],
+    evidence: [{ command, receipt: store('host.json', { ...receipt, command, argv, head_sha: head,
+      tree_sha: git(root, 'rev-parse', 'HEAD^{tree}'), contract_sha256: contract.sha256,
+      stdout: store('host.stdout', check.stdout), stderr: store('host.stderr', check.stderr) }) }],
+    fix_back_sensitivity: { authority_sha256: hash(bytes) },
+  });
+  return { input, authorityPath, checkout, launches: join(root, '.omo/launches') };
+}
+
+test('review sensitivity: one fault and three selections -> every selection has its own exact four runs', t => {
+  const { input } = sensitivityFixture(t, { additional: () => {} });
+  const { common } = prepareReviewInput(input);
+  const proof = common.fix_back_sensitivity;
+  assert.equal(proof.version, 2);
+  assert.equal(proof.runs.length, 12);
+  assert.equal(new Set(proof.runs.map(row => row.run_id)).size, 12);
+  assert.equal(new Set(proof.runs.map(row => row.test_results.path)).size, 12);
+  for (const [i, title] of ['closes the stale handle (active)', 'deadline (failed: false)', 'deadline (failed: true)'].entries()) {
+    const rows = proof.runs.filter(row => row.selection_index === i);
+    assert.deepEqual(rows.map(r => r.outcome), ['pass', 'pass', 'timeout', 'assertion']);
+    const parsed = JSON.parse(readFileSync(join(input.artifact_root, rows[3].test_results.path)));
+    const selected = parsed.tests.filter(item => item.state === 'failed');
+    assert.equal(selected.length, 1);
+    assert.equal(selected[0].test, `host > ${title}`);
+    assert.equal(selected[0].errors[0].locations[0].line, i ? 14 : 7);
+  }
+});
+
+for (const [label, mutate] of [
+  ['duplicate title', a => { a.additional[1] = a.additional[0]; }],
+  ['wrong test name', a => { a.additional[0].test = 'host > other'; }],
+  ['no additional selection', a => { a.additional = []; }],
+  ['extra mutation', a => { a.probes.push({ ...a.probes[0], name: 'other' }); }],
+  ['extra field', a => { a.additional[0].file = 'other.test.ts'; }],
+]) {
+  test(`review sensitivity: ${label} in grouped proof -> rejected before execution`, t => {
+    const { input, launches } = sensitivityFixture(t, { additional: mutate });
+    assert.throws(() => prepareReviewInput(input), /test sensitivity:.*selection/);
+    assert.equal(existsSync(launches), false);
+  });
+}
+
+test('review sensitivity: same missing callback -> healthy passes, original timeout and corrected assertion without RED', (t) => {
+  const { input, checkout, launches } = sensitivityFixture(t);
+
+  const delivery = prepareReviewTransfer(input);
+  const { common, reviewers } = delivery.kind === 'review-transfer'
+    ? readReviewTransfer(input.artifact_root, delivery.transfer) : delivery;
+
+  const proof = common.fix_back_sensitivity;
+  assert.match(proof.inputs_sha256, /^[a-f0-9]{64}$/u);
+  assert.equal(proof.authority_sha256, input.fix_back_sensitivity.authority_sha256);
+  assert.equal(Object.hasOwn(common, 'fix_back_red'), false);
+  assert.deepEqual(reviewers.map(row => row.reviewer), ['contract', 'code', 'verification']);
+  for (const row of reviewers) assert.deepEqual(row.input.fix_back_sensitivity, proof);
+  assert.deepEqual(proof.runs.map(({ variant, probe, outcome, exit_code }) => [variant, probe, outcome, exit_code]), [
+    ['previous', 'healthy', 'pass', 0],
+    ['corrected', 'healthy', 'pass', 0],
+    ['previous', 'active', 'timeout', 1],
+    ['corrected', 'active', 'assertion', 1],
+  ]);
+  assert.equal(readFileSync(launches, 'utf8'), 'run\n'.repeat(4));
+  const error = row => JSON.parse(readFileSync(join(input.artifact_root, row.test_results.path))).tests[0].errors[0];
+  assert.match(error(proof.runs[2]).message, /^Test timed out in 5000ms\./u);
+  const assertion = error(proof.runs[3]);
+  assert.equal(assertion.body, true);
+  assert.equal(assertion.locations[0].line, 7);
+  assert.match(assertion.message, /^stale while active:/u);
+  assert.equal(git(checkout, 'status', '--porcelain'), '');
+  assert.equal(git(input.checkout, 'status', '--porcelain'), '');
+  const { obs } = JSON.parse(readFileSync(join(input.artifact_root, input.observation.path)));
+  const verify = observation => preparation.verifyReviewerDelivery(input.root, input.issue, observation, {}, null);
+  assert.throws(() => verify({ ...obs, laneId: 'other' }), /original lane or review changed/u);
+  assert.throws(() => verify({ ...obs, facts: {} }), /original lane or review changed/u);
+  const changed = structuredClone(obs);
+  changed.facts.review.accepted_at = '2026-01-02T00:00:00.000Z';
+  assert.throws(() => verify(changed), /original lane or review changed/u);
+  writeFileSync(join(input.artifact_root, proof.runs[2].completion.path), 'altered');
+  assert.throws(() => verify(obs), /truncated artifact/u);
+});
+
+for (const [scenario, options, expected] of [
+  ['mixed product and test delta', { mixedDelta: true }, /only one modified test file/u],
+  ['different code blocker', { wrongBlocker: true }, /unrelated or resolved blocker/u],
+  ['omitted local requirement', { missingCheck: true }, /missing local checks/u],
+]) {
+  test(`review sensitivity: ${scenario} -> rejects before Vitest starts`, (t) => {
+    const { input, launches } = sensitivityFixture(t, options);
+
+    assert.throws(() => prepareReviewInput(input), { kind: 'input-preparation', fix_back_eligible: false, message: expected });
+
+    assert.equal(existsSync(launches), false);
+  });
+}
+
+test('review sensitivity: substituted lead bytes -> rejects before Vitest starts', (t) => {
+  const { input, authorityPath, launches } = sensitivityFixture(t);
+  writeFileSync(authorityPath, `${readFileSync(authorityPath, 'utf8')}\n`);
+
+  assert.throws(() => prepareReviewInput(input), /changed lead authority/u);
+
+  assert.equal(existsSync(launches), false);
+});
+
+test('review sensitivity: other proof routes or non-fix-back -> rejects before Vitest starts', (t) => {
+  const { input, launches } = sensitivityFixture(t);
+  const otherRoutes = ['fix_back_red', 'fix_back_biome', 'fix_back_existing_vitest',
+    'fix_back_test_assumption_vitest', 'fix_back_migration_receipt', 'fix_back_coverage', 'coverage_completion'];
+
+  for (const field of otherRoutes) {
+    assert.throws(() => prepareReviewInput({ ...input, [field]: {} }), /separate test-only fix-back/u, field);
+  }
+  assert.throws(() => prepareReviewInput({ ...input, implementation: { ...input.implementation, mode: 'implement' } }),
+    /separate test-only fix-back/u);
+
+  assert.equal(existsSync(launches), false);
+});
+
 function existingVitestFixture(t, scenario = 'assertion') {
   const value = fixture(t);
   const { root, input, store } = value;

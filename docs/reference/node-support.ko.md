@@ -14,13 +14,15 @@ Node floor는 역할별로 분류됩니다. 순수 runtime인 15개 Node-bound p
 | Locked Node `26.x` | PR: 독립 frozen install/fresh build와 영향받는 package test, 관련 4종 starter smoke; full PR: 모든 package; extended: 전체 검증과 browser journey | Forward verification 전용이며 publish에 사용하지 않음 |
 | Bun, Cloudflare Workers | 기존의 독립 adapter/native-runtime lane | Runtime-native 배포 계약 |
 
-`tooling/ci/local-verification-manifest.json`의 공통 catalog는 17개 task 정의를 유지합니다. 정의 수와 profile별 실행 task 수는 다릅니다. `tooling/ci/local-verification.mjs`가 계획을 고정하고 `tooling/ci/verification-runner.mjs`가 실행하며, `.github/workflows/node-verification.yml`은 호출마다 task 하나를 실행합니다. `.github/workflows/ci.yml`의 job 수에는 plan 확정과 필수 `Verify` 집계가 포함됩니다.
+`tooling/ci/local-verification-manifest.json`의 공통 catalog는 17개 task 정의를 유지합니다. 정의 수와 profile별 실행 task 수는 다릅니다. `tooling/ci/local-verification.mjs`가 계획을 고정하고 `tooling/ci/verification-runner.mjs`가 실행하며, `.github/workflows/node-verification.yml`은 호출마다 task 하나를 실행합니다. `.github/workflows/ci.yml`의 job 수에는 `plan`, `host`, 필수 `Verify` 집계가 포함됩니다.
 
 | Plan | Manifest definitions | Execution tasks | Expanded jobs | Secondary compatibility |
 | --- | --- | --- | --- | --- |
-| Full PR (`profile=pr`, `mode=full`) | 17 | 25 | 27 | Runtime마다 package 4개 shard + starter smoke 1개 task |
-| Extended (`profile=extended`, `mode=full`) | 17 | 17 | 19 | Runtime마다 전체 검증을 수행하는 composite task 1개 |
-| Scoped PR (`profile=pr`, `mode=scoped`) | 17 | 선택에 따라 다름 | 선택에 따라 다름 | 선택된 경우 기존 composite task; full PR shard 확장 없음 |
+| Full PR (`profile=pr`, `mode=full`) | 17 | 25 | 28 | Runtime마다 package 4개 shard + starter smoke 1개 task |
+| Extended (`profile=extended`, `mode=full`) | 17 | 17 | 20 | Runtime마다 전체 검증을 수행하는 composite task 1개 |
+| Scoped PR (`profile=pr`, `mode=scoped`) | 17 | 선택에 따라 다름 | 선택에 따라 다름 | 선택한 runtime마다 composite task 하나, 범위가 넓으면 package shard 하나 추가 |
+
+Scoped PR에서 선택한 패키지 테스트 파일이 500개 이상이면 세 런타임 각각에서 동일한 패키지 필터로 Vitest를 두 샤드로 나눠 실행합니다. 첫 작업은 선택한 별도 명령과 조건부 smoke 검사를 모두 유지합니다. 두 번째 작업은 런타임별 준비 단계만 반복한 뒤 나머지 절반을 검사합니다. Primary 두 작업은 검증된 빌드를 사용하며 보조 런타임은 작업마다 독립적으로 빌드합니다. 로컬과 CI 모두 두 샤드의 결과가 필요합니다.
 
 Full PR에서만 `compatibility-floor`와 `compatibility-next` 정의를 각각 `compatibility-floor-1`–`compatibility-floor-4`와 `compatibility-floor-smoke`, `compatibility-next-1`–`compatibility-next-4`와 `compatibility-next-smoke`로 확장합니다. 각 task는 해당 보조 Node에서 독립 `pnpm install --frozen-lockfile`과 fresh `pnpm build`를 실행합니다. Package task는 `--shard=i/4 --maxWorkers=1`로 실행하고 JSON/default reporter 및 `/evidence/<task-id>-vitest.json`을 남깁니다. Smoke task는 runtime마다 기존 locked 4종 starter smoke를 한 번 실행합니다. 보조 runtime 전체로는 독립 install/build 10회이며 primary build 산출물로 보조 compiler 검증을 대체하지 않습니다. Scoped PR은 영향 package와 조건부 starter smoke를 같은 composite task에서 검증하며 extended는 보조 runtime마다 전체 typecheck, lint, `test:verify`, full starter matrix를 한 번씩 유지합니다. Build, compatibility, 나머지 검증 task의 workflow partition은 서로소이며 모든 planned task를 포함해야 합니다.
 
@@ -38,7 +40,7 @@ Full PR은 새 job·install·build 없이 기존 floor smoke에 Node suite 실�
 
 정기 실행은 lock을 자동 변경하지 않고 사용 가능한 Node 24/26 버전을 보고합니다. 생성 starter의 PR 검증은 `tooling/cli/verification-locks/`의 리뷰된 snapshot 4개를 사용합니다. 외부 resolution은 고정하고, 현재 소스의 internal tarball integrity는 dependency graph가 snapshot과 일치할 때만 다시 연결합니다. Graph가 바뀌면 재생성 안내와 함께 실패합니다. 실제 fresh 설치 결과를 `tooling/cli/starter-lockfile.mjs`의 `captureStarterSnapshot`과 고정된 Bun YAML parser로 수집하고 dependency 변경을 리뷰한 뒤 locked matrix를 실행하세요. 독립 sandbox 명령은 기본 fresh resolution을 유지하며 extended profile도 별도의 fresh-resolution starter matrix를 실행합니다.
 
-Plan job과 canonical local 명령은 task fan-out 전에 host에서 실제 Docker runner fixture를 실행합니다. 테스트 container 안에서 Docker fixture를 재귀 실행하지 않고 source 격리, artifact 복원, 실패 증거를 검증합니다. Daemon을 사용할 수 없으면 이 gate를 skip하지 않고 실패합니다.
+CI에서는 `plan`이 끝난 뒤 `host`가 빌드 및 호환성 검사와 병렬로 실제 Docker runner fixture를 실행합니다. 로컬 명령은 작업을 분배하기 전에 이 검사를 실행합니다. 두 경로 모두 테스트 container 안에서 Docker fixture를 재귀 실행하지 않고 source 격리, artifact 복원, 실패 증거를 검증합니다. Daemon을 사용할 수 없으면 이 gate를 skip하지 않고 실패합니다.
 
 Task는 pnpm의 integrity 검증을 거친 package store를 재사용하지만 checkout과 `node_modules` 배치는 분리합니다. Workspace build output은 검증된 build archive로만 task 경계를 넘습니다. 재실행 job은 attempt별 task 증거를 저장한 뒤 canonical artifact alias를 갱신하므로 이전 실패 log와 browser trace도 보존합니다.
 

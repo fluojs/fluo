@@ -275,6 +275,24 @@ test('full PR receipts require every shard result and reject stale, wrong-runtim
   assert.equal(receiptMatchesPlan(stale, identity, plan), false);
 });
 
+test('wide scoped receipt: missing second shard or repeated first shard -> rejected', () => {
+  const plan = buildVerificationPlan({ changedFiles: ['packages/http/src/index.ts'], identity });
+  const receipt = receiptFor(plan);
+
+  assert.equal(receiptMatchesPlan(receipt, identity, plan), true);
+  const second = receipt.taskResults.filter(task => task.commands.some(({ command }) => command.argv.includes('--shard=2/2')));
+  assert.equal(second.length, 3);
+  for (const task of second) {
+    const taskResults = receipt.taskResults.filter(result => result !== task);
+    assert.equal(receiptMatchesPlan({ ...receipt, taskResults }, identity, plan), false);
+    const changed = structuredClone(receipt);
+    const duplicate = changed.taskResults.find(result => result.taskId === task.taskId);
+    const { argv } = duplicate.commands.find(({ command }) => command.argv.includes('--shard=2/2')).command;
+    argv[argv.indexOf('--shard=2/2')] = '--shard=1/2';
+    assert.equal(receiptMatchesPlan(changed, identity, plan), false);
+  }
+});
+
 test('the extended profile executes full secondary verification exactly once per runtime', () => {
   // Given / When
   const plan = buildVerificationPlan({ changedFiles: [], identity, profile: 'extended' });

@@ -670,6 +670,49 @@ describe('Next Pages Router SSE header flush contract companions (#4421)', () =>
   });
 });
 
+describe('Next adapter option and lifecycle contract companions (#4426)', () => {
+  const contract = [
+    '.changeset/next-adapter-option-validation.md',
+    'packages/platform-nextjs/README.md',
+    'packages/platform-nextjs/README.ko.md',
+    'packages/platform-nextjs/src/adapter.ts',
+  ];
+  const regression = [
+    'packages/platform-nextjs/src/public-api.test.ts',
+    'packages/platform-nextjs/src/pages-bridge-backpressure.test.ts',
+    'packages/platform-nextjs/src/head-routing.test.ts',
+    'packages/platform-nextjs/src/body-parser.test.ts',
+  ];
+  const discoverability = ['docs/CONTEXT.md', 'docs/CONTEXT.ko.md'];
+  const enforcement = 'tooling/governance/verify-platform-consistency-governance.test.ts';
+  const complete = [...contract, ...regression, ...discoverability, enforcement];
+
+  it.each([
+    { missing: 'both CONTEXT files', changed: [...contract, ...regression, enforcement] },
+    ...discoverability.map((missing) => ({
+      missing,
+      changed: complete.filter((path) => path !== missing),
+    })),
+  ])('rejects missing $missing even with enforcement and product regressions', ({ changed }) => {
+    expect(() => enforceContractCompanionUpdates(changed)).toThrow(/discoverability updates/u);
+  });
+
+  it('rejects missing CI/tooling enforcement with both CONTEXT files and product regressions', () => {
+    expect(() => enforceContractCompanionUpdates([...contract, ...regression, ...discoverability]))
+      .toThrow(/CI\/tooling enforcement updates/u);
+  });
+
+  it('rejects missing regressions when discoverability and non-test tooling enforcement are present', () => {
+    const changed = [...contract, ...discoverability, 'tooling/governance/verify-platform-consistency-governance.mjs'];
+
+    expect(() => enforceContractCompanionUpdates(changed)).toThrow(/regression test updates/u);
+  });
+
+  it('accepts the complete #4426 changed-path set', () => {
+    expect(() => enforceContractCompanionUpdates(complete)).not.toThrow();
+  });
+});
+
 describe('Next HEAD routing contract companions', () => {
   const companions = [
     'docs/architecture/http-runtime.md',
@@ -5010,7 +5053,7 @@ describe('repository governance contracts', () => {
     const capabilities = catalog.tasks.flatMap(({ capabilities }) => capabilities);
 
     // Then
-    expect(ciWorkflow).toContain('needs: [plan, build, verification, compatibility]');
+    expect(ciWorkflow).toContain('needs: [plan, host, build, verification, compatibility]');
     expect(ciWorkflow).toContain('if: $' + '{{ always() }}');
     expect(ciWorkflow).toContain('--aggregate');
     expect(nodeWorkflow).toContain('verification-runner.mjs --plan');

@@ -1972,6 +1972,30 @@ test("#4286 untrusted job end tied with valid completion preserves elapsed", (t)
 		[[120000, null], [null, "contradictory-boundaries"]]);
 });
 
+test("CI timings: split host and plan -> retain lookup, image preparation and Docker integration intervals", (t) => {
+	const root = fixture(t);
+	const run = { ...ciRun(), conclusion: "success" };
+	const step = (number, name) => ({ number, name, status: "completed", conclusion: "success",
+		started_at: `2026-10-08T01:01:${number}0Z`, completed_at: `2026-10-08T01:01:${number}4Z` });
+	const job = { ...ciJob(1, "success"), head_sha: head };
+	recordCiSnapshot(root, laneId, 1, run, [
+		{ ...job, name: "Resolve verification plan", steps: [step(1, "Look up immutable verification image")] },
+		{ ...job, id: 32, name: "Host integration", steps: [
+			step(1, "Restore verification image"), step(2, "Load cached image"),
+			step(3, "Verify the host runner against real Docker fixtures"),
+		] },
+	]);
+
+	const [timing] = retrospectiveEvidence(root, laneId, snapshots).ciTimings;
+
+	assert.deepEqual(timing.jobs.flatMap(({ steps }) => steps.map(({ timing }) => [timing.scope, timing.elapsedMs])), [
+		["environment-preparation-step", 4000],
+		["environment-preparation-step", 4000],
+		["environment-preparation-step", 4000],
+		["verification-host-checks-step", 4000],
+	]);
+});
+
 test("#4286 fifth fix-back uses an attributable completed step to corroborate cancelled run start", (t) => {
 	const root = fixture(t);
 	const run = { ...ciRun(), conclusion: "cancelled", run_started_at: "2026-10-08T01:00:20Z" };
