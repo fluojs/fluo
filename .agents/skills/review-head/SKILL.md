@@ -62,6 +62,10 @@ unresolved required blocker.
 - [Biome lint-only fix-back](references/lint-and-release-metadata.md#biome-lint-only-fix-back):
   compare the fixed native linter on both clean committed trees and retain the
   exact-head passing focused `pnpm lint` receipt.
+- [Test timeout to assertion](../execute-lane/references/test-sensitivity.md):
+  only for an explicitly approved test-only correction. Check both healthy
+  passes and each matched timeout/assertion pair, not just the new assertion.
+  This cannot clear a product blocker or substitute for projected RED.
 
 ### Unchanged existing tooling Vitest assertions
 
