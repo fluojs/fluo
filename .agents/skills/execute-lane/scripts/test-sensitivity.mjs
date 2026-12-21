@@ -31,8 +31,10 @@ export function sensitivityPlan(input, observation, git) {
   const { previous_head_sha: previous, head_sha: head } = input.implementation;
   const { failure, selection, checkout, probes, product_file: productFile } = authority;
   const fact = observation.obs.facts?.review;
-  check(shape(authority, 'version decision lane_id issue previous_head_sha contract_sha256 policy_sha256 blocker_signature test_patch_sha256 product_file checkout failure selection probes') &&
-    authority.version === 1 && authority.decision === 'test-timeout-to-assertion' &&
+  const grouped = authority.version === 2;
+  const keys = 'version decision lane_id issue previous_head_sha contract_sha256 policy_sha256 blocker_signature test_patch_sha256 product_file checkout failure selection probes';
+  check(shape(authority, grouped ? `${keys} additional` : keys) &&
+    (grouped || authority.version === 1) && authority.decision === 'test-timeout-to-assertion' &&
     typeof authority.lane_id === 'string' && authority.lane_id.length > 0 && authority.lane_id === observation.obs.laneId &&
     authority.issue === input.issue && authority.previous_head_sha === previous &&
     authority.contract_sha256 === input.contract.sha256 && authority.policy_sha256 === input.policy.sha256 &&
@@ -44,6 +46,20 @@ export function sensitivityPlan(input, observation, git) {
     typeof failure.test === 'string' && (failure.test === selection || failure.test.endsWith(` > ${selection}`)),
   'invalid named assertion');
   const testFile = failure.file;
+  if (grouped) {
+    const names = new Set([failure.test]);
+    check(Array.isArray(probes) && probes.length === 1 && Array.isArray(authority.additional) &&
+      authority.additional.length >= 1 && authority.additional.length <= 3,
+    'multiple selections require one shared probe and two to four tests');
+    for (const item of authority.additional) {
+      check(shape(item, 'test selection line message') && Number.isSafeInteger(item.line) && item.line > 0 &&
+        typeof item.message === 'string' && item.message.trim() &&
+        typeof item.selection === 'string' && item.selection.trim() && !/[\r\n\0]/u.test(item.selection) &&
+        typeof item.test === 'string' && (item.test === item.selection || item.test.endsWith(` > ${item.selection}`)) &&
+        !names.has(item.test), 'invalid or repeated selection');
+      names.add(item.test);
+    }
+  }
   const pkg = /^packages\/([\w-]+)\/src\/(?:[\w-]+\/)*[\w.-]+\.test\.ts$/u.exec(testFile)?.[1];
   check(pkg && typeof productFile === 'string' && productFile.startsWith(`packages/${pkg}/src/`) &&
     /^packages\/[\w-]+\/src\/(?:[\w-]+\/)*[\w.-]+\.ts$/u.test(productFile) &&

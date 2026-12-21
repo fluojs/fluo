@@ -1516,7 +1516,7 @@ const rejectedFrozenCommands = {
   'env-path-install': `env ${fixturePathFrozenCommand}`,
 };
 
-function sensitivityFixture(t, { mixedDelta = false, wrongBlocker = false, missingCheck = false } = {}) {
+function sensitivityFixture(t, { mixedDelta = false, wrongBlocker = false, missingCheck = false, additional } = {}) {
   const { input, store, base, baseHead, receipt } = fixture(t, true);
   const root = realpathSync(input.root);
   input.root = root;
@@ -1536,6 +1536,14 @@ function sensitivityFixture(t, { mixedDelta = false, wrongBlocker = false, missi
     '    await done;',
     '  });',
     `  test('${selection} after restart', () => { throw new Error('wrong selection'); });`,
+    ...(additional ? [
+      "  test.each([false, true])('deadline (failed: %s)', async failed => {",
+      '    let closed = false;',
+      '    const done = new Promise<void>(resolve => release(() => { closed = true; resolve(); }));',
+      ...(corrected ? ["    expect(closed, `deadline ${failed}:`).toBe(true);"] : []),
+      '    await done;',
+      '  });',
+    ] : []),
     '});',
     '',
   ].join('\n');
@@ -1587,6 +1595,14 @@ function sensitivityFixture(t, { mixedDelta = false, wrongBlocker = false, missi
     previous_head_sha: previous, contract_sha256: contract.sha256, policy_sha256: policy.sha256,
     blocker_signature: signature, test_patch_sha256: hash(diff(previous)), product_file: product, checkout,
     failure: { file, line: 7, test: `host > ${selection}` }, selection, probes: [probe] };
+  if (additional) {
+    authority.version = 2;
+    authority.additional = [false, true].map(failed => ({
+      selection: `deadline (failed: ${failed})`, test: `host > deadline (failed: ${failed})`,
+      line: 14, message: `deadline ${failed}:`,
+    }));
+    additional(authority);
+  }
   const authorityPath = join(root, '.omo/sensitivity.json');
   const bytes = JSON.stringify(authority);
   writeFileSync(authorityPath, bytes, { mode: 0o600 });
@@ -1615,6 +1631,39 @@ function sensitivityFixture(t, { mixedDelta = false, wrongBlocker = false, missi
     fix_back_sensitivity: { authority_sha256: hash(bytes) },
   });
   return { input, authorityPath, checkout, launches: join(root, '.omo/launches') };
+}
+
+test('review sensitivity: one fault and three selections -> every selection has its own exact four runs', t => {
+  const { input } = sensitivityFixture(t, { additional: () => {} });
+  const { common } = prepareReviewInput(input);
+  const proof = common.fix_back_sensitivity;
+  assert.equal(proof.version, 2);
+  assert.equal(proof.runs.length, 12);
+  assert.equal(new Set(proof.runs.map(row => row.run_id)).size, 12);
+  assert.equal(new Set(proof.runs.map(row => row.test_results.path)).size, 12);
+  for (const [i, title] of ['closes the stale handle (active)', 'deadline (failed: false)', 'deadline (failed: true)'].entries()) {
+    const rows = proof.runs.filter(row => row.selection_index === i);
+    assert.deepEqual(rows.map(r => r.outcome), ['pass', 'pass', 'timeout', 'assertion']);
+    const parsed = JSON.parse(readFileSync(join(input.artifact_root, rows[3].test_results.path)));
+    const selected = parsed.tests.filter(item => item.state === 'failed');
+    assert.equal(selected.length, 1);
+    assert.equal(selected[0].test, `host > ${title}`);
+    assert.equal(selected[0].errors[0].locations[0].line, i ? 14 : 7);
+  }
+});
+
+for (const [label, mutate] of [
+  ['duplicate title', a => { a.additional[1] = a.additional[0]; }],
+  ['wrong test name', a => { a.additional[0].test = 'host > other'; }],
+  ['no additional selection', a => { a.additional = []; }],
+  ['extra mutation', a => { a.probes.push({ ...a.probes[0], name: 'other' }); }],
+  ['extra field', a => { a.additional[0].file = 'other.test.ts'; }],
+]) {
+  test(`review sensitivity: ${label} in grouped proof -> rejected before execution`, t => {
+    const { input, launches } = sensitivityFixture(t, { additional: mutate });
+    assert.throws(() => prepareReviewInput(input), /test sensitivity:.*selection/);
+    assert.equal(existsSync(launches), false);
+  });
 }
 
 test('review sensitivity: same missing callback -> healthy passes, original timeout and corrected assertion without RED', (t) => {

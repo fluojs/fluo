@@ -2662,23 +2662,16 @@ function checkSensitivityArtifacts(common, observation) {
   }
 }
 
-function captureSensitivity(input, observation) {
-  const plan = sensitivityPlan(input, observation, canonicalGit);
-  const { checkout, testFile, authority } = plan;
-  const local = input.contract.validation_requirements?.filter(item => item.kind === 'local');
-  requireInput(local?.length && local.every(item => input.required_checks.includes(item.command)),
-    'test sensitivity: missing local checks');
+function runSensitivitySelection(input, plan, selection, artifactRoot) {
+  const { checkout, testFile, failure } = plan;
   // Vitest matches a space-separated file/suite/title, whereas its reporter
   // uses " > " between suite and title. Keep literal punctuation in titles.
-  const suite = authority.failure.test.slice(0, -authority.selection.length).replaceAll(' > ', ' ');
-  const pattern = (suite + authority.selection).replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+  const suite = failure.test.slice(0, -selection.length).replaceAll(' > ', ' ');
+  const pattern = (suite + selection).replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
   const argv = [process.execPath, 'node_modules/vitest/vitest.mjs', 'run', '--project=packages', testFile,
     `--testNamePattern=(?:^| )${pattern}$`, `--reporter=${fileURLToPath(reporterPath)}`,
     `--outputFile=${reportPath}`, '--maxWorkers=1', '--no-file-parallelism'];
   const command = quoteRunner(argv);
-  const evidence = realpathSync(input.artifact_root);
-  requireInput(evidence.startsWith(`${realpathSync(input.root)}/.omo/`), 'test sensitivity: non-local evidence');
-  const artifactRoot = mkdtempSync(resolve(evidence, 'sensitivity-'));
   const run = () => {
     const execution = redCommand(command, argv, [testFile], checkout);
     freshVitestOutput(checkout, [reportPath], 'test sensitivity');
@@ -2686,19 +2679,49 @@ function captureSensitivity(input, observation) {
     requireInput(!capture.result.error, 'test sensitivity: runner did not finish');
     return { ...capture, ...vitestCompletion(checkout, capture.result, capture.runID, 'test sensitivity') };
   };
-  const { runs, inputs_sha256 } = runSensitivityMatrix({ ...plan, root: input.root, artifactRoot, run });
-  requireInput(digest(inputs_sha256), 'test sensitivity: missing stable input digest');
-  const ref = item => ({ ...item, path: `${basename(artifactRoot)}/${item.path}` });
+  return { command, argv, ...runSensitivityMatrix({ ...plan, root: input.root, artifactRoot, run }) };
+}
+
+function captureSensitivity(input, observation) {
+  const plan = sensitivityPlan(input, observation, canonicalGit);
+  const { authority } = plan;
+  const local = input.contract.validation_requirements?.filter(item => item.kind === 'local');
+  requireInput(local?.length && local.every(item => input.required_checks.includes(item.command)),
+    'test sensitivity: missing local checks');
+  const evidence = realpathSync(input.artifact_root);
+  requireInput(evidence.startsWith(`${realpathSync(input.root)}/.omo/`), 'test sensitivity: non-local evidence');
+  const artifactRoot = mkdtempSync(resolve(evidence, 'sensitivity-'));
+  const grouped = authority.version === 2;
+  const runs = [];
+  const commands = [];
+  let inputs_sha256;
+  const ref = (item, dir = artifactRoot) => ({ ...item, path: `${relative(evidence, dir)}/${item.path}` });
+  for (const [index, item] of [authority, ...(authority.additional ?? [])].entries()) {
+    const dir = grouped ? mkdtempSync(resolve(artifactRoot, `test-${index}-`)) : artifactRoot;
+    const selected = index === 0 ? plan : { ...plan,
+      failure: { file: plan.testFile, test: item.test, line: item.line },
+      cases: [{ ...plan.cases[0], message: item.message }] };
+    const result = runSensitivitySelection(input, selected, item.selection, dir);
+    inputs_sha256 ??= result.inputs_sha256;
+    requireInput(digest(inputs_sha256) && inputs_sha256 === result.inputs_sha256,
+      'test sensitivity: changed inputs between selections');
+    commands.push({ command: result.command, argv: result.argv });
+    for (const row of result.runs) {
+      requireInput(!runs.some(other => other.run_id === row.run_id), 'test sensitivity: reused run');
+      runs.push({ ...row, ...(grouped ? { selection_index: index } : {}),
+        stdout: ref(row.stdout, dir), stderr: ref(row.stderr, dir),
+        test_results: ref(row.test_results, dir), completion: ref(row.completion, dir) });
+    }
+  }
   const store = artifactWriter(artifactRoot);
   const summary = {
-    version: 1, authority_sha256: input.fix_back_sensitivity.authority_sha256, authority,
+    version: authority.version, authority_sha256: input.fix_back_sensitivity.authority_sha256, authority,
     original_review_sha256: contractDigest(observation.obs.facts.review),
     head_sha: input.head_sha, tree_sha: canonicalText(input.root, 'rev-parse', `${input.head_sha}^{tree}`),
     previous_tree_sha: canonicalText(input.root, 'rev-parse', `${plan.previous}^{tree}`),
-    command, argv, inputs_sha256, reporter_sha256: reporterHash(), patch: ref(store('test.patch', plan.patch)),
+    ...(grouped ? { commands } : commands[0]), inputs_sha256, reporter_sha256: reporterHash(), patch: ref(store('test.patch', plan.patch)),
     product_sha256: sha256(plan.product), mutations: plan.cases.map(c => ({ name: c.name, sha256: sha256(c.bytes) })),
-    runs: runs.map(row => ({ ...row, stdout: ref(row.stdout), stderr: ref(row.stderr),
-      test_results: ref(row.test_results), completion: ref(row.completion) })),
+    runs,
   };
   requireInput(isDeepStrictEqual(authority, sensitivityAuthority(input)), 'test sensitivity: authority changed');
   return { ...summary, receipt: ref(store('receipt.json', Buffer.from(JSON.stringify(summary)))) };
