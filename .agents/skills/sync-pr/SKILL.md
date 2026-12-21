@@ -12,7 +12,10 @@ implements nor reviews, waits for CI, merges, or cleans up.
 ## Input and gate
 
 Require the lane path, issue identity, existing implementation branch/worktree,
-current head, and optional existing PR identity. Run the canonical lane `plan`
+current head, and optional existing PR identity. Fetch the approved base
+before the final plan so [CI contract drift](../execute-lane/references/integration.md#ci-aggregate-contract-drift)
+is observable. On fetch failure stop; do not publish against stale refs.
+Run the canonical lane `plan`
 immediately before mutation. Continue only for `create-pr` or `push`, with the
 decision bound to the same current head. Other actions return to the lane.
 For independent attempts supply `--attempt-approval` and any required

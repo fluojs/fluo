@@ -83,15 +83,32 @@ function host(root) {
   return { native_root, parent };
 }
 
-export function issueReview(root, grant, reviewer) {
+export function issueReview(root, grant, reviewer, preparation) {
   const token = randomBytes(32).toString('hex');
   const dir = directory(root, true);
   const marker = `${prefix}${token}:${grant}:${reviewer}`;
   const runtime = host(root);
   const challenge = resolve(dir, `challenge-${token}.json`);
+  const handoff = { token, marker, challenge };
+  if (preparation) {
+    const { pages, transfer } = preparation;
+    check(!/[\r\n]/u.test(challenge), 'invalid challenge path');
+    handoff.pages = pages;
+    handoff.prompt = [
+      marker, challenge,
+      `Parent: ${runtime.parent}. After your role, native read the challenge above once (offset:1, limit:2000).`,
+      'Check token, parent, reviewer and grant before any pages. On mismatch or incomplete input stop without a verdict.',
+      `Transfer: ${JSON.stringify(transfer)}`,
+      `Pages: ${JSON.stringify(pages)}`,
+      `Native read 0.txt through ${pages.count - 1}.txt in that directory sequentially, once each (offset:1, limit:2000).`,
+      'Use only each first text block. Strip literal display line breaks. Join files through each inclusive ends index before parsing JSON.',
+      'Verify manifest binding, offsets and byte counts. Concatenate decoded unit text without separators before checking prepared digest; boundaries may split tokens.',
+    ].join('\n');
+  }
   store(challenge, { token, parent_session_id: runtime.parent, reviewer, grant });
-  store(resolve(dir, `issued-${token}.json`), { ...runtime, root, grant, reviewer, marker, challenge });
-  return { token, marker, challenge };
+  store(resolve(dir, `issued-${token}.json`), { ...runtime, root, grant, reviewer, marker, challenge,
+    ...(preparation ? { prompt: handoff.prompt } : {}) });
+  return handoff;
 }
 
 export function issuedReview(root, token) {
@@ -112,6 +129,7 @@ function dispatchPrompt(task, issued, id) {
   check(task.task_id === id && task.agent_type === reviewerTargets[reviewer].subagent_type &&
     task.background_mode === 'background' && task.root_session_id === parent && task.parent_session_id === parent &&
     typeof prompt === 'string' && isDeepStrictEqual(prompt.split('\n').filter(line => line.startsWith(prefix)), [marker]) &&
+    (issued.prompt === undefined || `\n${prompt}\n`.includes(`\n${issued.prompt}\n`)) &&
     prompt.split('\n').filter(line => line === issued.challenge).length === 1 &&
     task.spawn_spec.cwd === root, 'stale or misbound dispatch');
   return hash(prompt);

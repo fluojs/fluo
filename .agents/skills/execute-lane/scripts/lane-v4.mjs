@@ -10,6 +10,7 @@
 // - CI is a subscription (`gh pr checks --watch` in the CLI), never a
 //   polling ceremony.
 
+import { isDeepStrictEqual } from 'node:util';
 import { contractDigest, evaluatePreflight, validatePreflight } from '../../issue-preflight/scripts/contracts.mjs';
 import { retentionFreshAxes, validateReviewFact } from '../../review-head/scripts/contracts.mjs';
 import { dispatchFor } from './dispatch-targets.mjs';
@@ -169,6 +170,18 @@ export const applyChildResult = (lane, phase, result, { retryPolicy, retryBudget
 	return next;
 };
 
+// Compare durable work inputs, not elapsed time, guide text or grant writes
+// caused by the watch itself. A transition wakes the lead; it is not a lease.
+function workTarget({ decision, obs }) {
+	const remote = decision.pr ? obs?.pr : null;
+	return [
+		decision.head ?? obs?.headSha, decision.base, decision.reason, decision.stage,
+		decision.policy?.sha256 ?? obs?.preflightPolicy?.sha256, decision.dispatch,
+		decision.pr, remote?.headSha, remote?.canonicalAttempt,
+		obs?.issueSha256, decision.unmet, decision.checkpoint,
+	];
+}
+
 /**
  * Diff two plan-all snapshots for watch mode. Pure.
  * Returns the per-issue action transitions plus whether the lane has
@@ -181,11 +194,12 @@ export const summarizeTransitions = (prev, next) => {
 		throw new TypeError('next snapshot must be an array.');
 	}
 	const prevByIssue = new Map(
-		(Array.isArray(prev) ? prev : []).map((row) => [row.issue, row.decision]),
+		(Array.isArray(prev) ? prev : []).map((row) => [row.issue, row]),
 	);
 	const changes = [];
 	for (const row of next) {
-		const previous = prevByIssue.get(row.issue);
+		const prior = prevByIssue.get(row.issue);
+		const previous = prior?.decision;
 		const from = previous?.action ?? null;
 		const to = row.decision.action;
 		if (from !== to) changes.push({ issue: row.issue, from, to });
@@ -195,6 +209,8 @@ export const summarizeTransitions = (prev, next) => {
 				JSON.stringify(previous.files) !== JSON.stringify(row.decision.files)) ||
 			JSON.stringify(previous?.overlaps) !== JSON.stringify(row.decision.overlaps)) {
 			changes.push({ issue: row.issue, from, to, reason: 'coordination-targets-changed' });
+		} else if (!isDeepStrictEqual(workTarget(prior), workTarget(row))) {
+			changes.push({ issue: row.issue, from, to, reason: 'work-target-changed' });
 		}
 	}
 	const settled = next.every((row) =>
@@ -211,17 +227,18 @@ export const summarizeTransitions = (prev, next) => {
 // fires instead.
 const STALL_EXEMPT = new Set(['done', 'blocked', 'wait-dependencies', 'wait-retry']);
 
-export const trackStalls = (counts, next, threshold) => {
+export const trackStalls = (counts, next, threshold, changes = []) => {
 	if (!Array.isArray(next)) {
 		throw new TypeError('next snapshot must be an array.');
 	}
 	const nextCounts = {};
 	const stalled = [];
+	const moved = new Set(changes.map(change => change.issue));
 	for (const row of next) {
 		const key = String(row.issue);
 		const action = row.decision.action;
 		const prev = counts?.[key];
-		const ticks = prev && prev.action === action ? prev.ticks + 1 : 1;
+		const ticks = prev && prev.action === action && !moved.has(row.issue) ? prev.ticks + 1 : 1;
 		nextCounts[key] = { action, ticks };
 		const due = threshold > 0 && ticks >= threshold && ticks % threshold === 0;
 		if (due && !STALL_EXEMPT.has(action)) {
@@ -361,6 +378,11 @@ const decideWorkflowAction = (lane, obs) => {
 		if (failing.length) {
 			return { action: 'fix-back', dispatch: dispatchFor('fix-back'), reason: 'known-baseline-still-failing',
 				head: obs.headSha, baselines: failing };
+		}
+		if ((!obs.pr || obs.pr.state === 'OPEN') && obs.ciContractDrift?.head === obs.headSha &&
+			/^[a-f0-9]{40}$/u.test(obs.ciContractDrift?.base ?? '')) {
+			return { action: 'resolve-conflict', reason: 'ci-contract-drift', head: obs.headSha,
+				base: obs.ciContractDrift.base, ...(obs.pr ? { pr: obs.pr.number } : {}) };
 		}
 	}
 	// 7. Remote lifecycle. GitHub state is authoritative.

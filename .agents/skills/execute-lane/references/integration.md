@@ -248,6 +248,21 @@ Old local-check/waiver, CI or patch-equivalence claims do not carry forward.
 
 ## CI aggregate contract drift
 
+Before `create-pr` or `push`, refresh the remote base and re-plan. With a
+reviewed, unpublished head the same Git comparison used for CI recovery
+can return `resolve-conflict` with reason `ci-contract-drift`. This requires
+the upstream `Verify` job to run the PR head's exact-key aggregator with
+one additional required group, and the upstream runner to add only that
+group. Neither file may be authored by the issue. This is not a general
+permission to integrate moving main. Unknown shapes do not establish drift
+or waive any checks. Independent attempts keep their separate gates.
+
+For this **pre-publication** decision there is no failed run to authenticate.
+Confirm the decision's exact local head and base after fetch and the existing
+PR identity if present. Perform only the clean lead integration below, then
+repeat focused checks and review before returning to the original publication
+gate. Do not create a replacement PR or reuse CI from a different head.
+
 `resolve-conflict` with reason `ci-aggregate-base-integration` is a
 **lead integration**, not a passing check or a product fix-back. Keep the
 failed CI run and job evidence. On an exact reviewed PR head the CLI checks
@@ -256,12 +271,14 @@ the first canonical CI attempt, unique completed job links, a lone failed
 CI contract file may be authored by the issue. The upstream runner must
 match the old runner with only that required group added.
 
-Before integrating, confirm the actual `Verify` log shows the successful
+For this **post-publication** failure, confirm the actual `Verify` log shows the successful
 new `needs` group rejected by the previous exact-key contract. If that is
 not the failure, stop and diagnose rather than reclassifying it. Fetch the
 base and re-plan. Only if the same decision, PR head and exact base remain
-current, merge the specified `base` into the clean assigned issue worktree.
+current, proceed.
+
+For either decision merge the specified `base` into the clean assigned issue worktree.
 Do not edit CI files, weaken verification, re-run the old head, or publish
 the integration directly. Inspect the merge-base diff, repeat the focused
 checks and record `resolve-conflict` with the new head. Require new review,
-normal push to the same PR, full fresh remote CI and existing merge authority.
+normal publication (same PR if present), full fresh remote CI and existing merge authority.

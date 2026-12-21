@@ -3,6 +3,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
 import { readRegisteredAgents, reviewerTargets, validateDispatchTarget } from './dispatch-targets.mjs';
 import { bindReview, issuedReview, issueReview } from './review-binding.mjs';
+import { prepareReviewFiles } from './review-read-files.mjs';
 import { readReviewTransfer } from './workflow-preparation.mjs';
 
 function check(condition) {
@@ -13,7 +14,7 @@ function run(stage, key, target, waitMs) {
   const root = realpathSync('.');
   const state = resolve(root, '.omo');
   check((process.argv.length === 5 || (stage === 'bind' && process.argv.length === 6 && /^\d+$/u.test(waitMs))) &&
-    ['issue', 'bind'].includes(stage) && realpathSync(state) === state);
+    ['prepare', 'issue', 'bind'].includes(stage) && realpathSync(state) === state);
   const issued = stage === 'bind' ? issuedReview(root, key) : null;
   const { grant, reviewer } = issued ?? { grant: key, reviewer: target };
   check(typeof grant === 'string' && /^[a-f0-9]{64}$/u.test(grant) && Object.hasOwn(reviewerTargets, reviewer));
@@ -37,15 +38,19 @@ function run(stage, key, target, waitMs) {
   const stored = resolve(state, 'review-delivery', String(common.issue),
     `${common.head_sha}-${common.preflight_sha256}.json`);
   check(realpathSync(stored) === stored && readFileSync(stored).equals(bytes));
-  return issued ? bindReview(issued, key, target, waitMs === undefined ? undefined : Number(waitMs))
-    : issueReview(root, grant, reviewer);
+  if (issued) return bindReview(issued, key, target, waitMs === undefined ? undefined : Number(waitMs));
+  if (stage === 'issue') return issueReview(root, grant, reviewer);
+  const pages = prepareReviewFiles(grant, true);
+  check(readFileSync(path).equals(bytes) && readFileSync(stored).equals(bytes));
+  return issueReview(root, grant, reviewer, { pages, transfer });
 }
 
 try {
   process.stdout.write(`${JSON.stringify(await run(...process.argv.slice(2)))}\n`);
 } catch (error) {
   const reason = error.code === 'EEXIST' ? 'duplicate review binding' :
-    error.message.startsWith('review binding:') ? error.message : 'review binding: required native metadata or input unavailable';
+    error.message.startsWith('review binding:') || error.message === 'unsafe or changed review file'
+      ? error.message : 'review binding: required native metadata or input unavailable';
   process.stderr.write(`${JSON.stringify({ kind: 'input-preparation', fix_back_eligible: false, reason })}\n`);
   process.exitCode = 1;
 }

@@ -871,12 +871,9 @@ export const authenticateReviewRetention = (root, retention, policy, worktree, b
 // upstream adds a mandatory job, the old exact-key check cannot accept it.
 // This selects integration only; never erase the failed CI observation.
 function aggregateBase(root, repository, hostname, branch, pr, rollup, latest, upstream, mergeBase, changed) {
-	const workflow = ".github/workflows/ci.yml";
-	const runner = "tooling/ci/verification-runner.mjs";
-	if (!upstream || !mergeBase || mergeBase === upstream || !changed ||
-		changed.includes(workflow) || changed.includes(runner) || pr.mergeable !== "MERGEABLE" ||
+	if (pr.mergeable !== "MERGEABLE" ||
 		latest.event !== "pull_request" || latest.head_branch !== branch || latest.name !== "CI" ||
-		latest.path !== workflow || latest.head_sha !== pr.headSha || latest.run_attempt !== 1 ||
+		latest.path !== ".github/workflows/ci.yml" || latest.head_sha !== pr.headSha || latest.run_attempt !== 1 ||
 		!Number.isSafeInteger(latest.workflow_id) || latest.workflow_id <= 0) return null;
 	const origin = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/actions\/runs\/[1-9]\d*$/u.exec(latest.html_url)?.[1];
 	if (!origin || latest.html_url !== `https://github.com/${origin}/actions/runs/${latest.id}` ||
@@ -894,14 +891,28 @@ function aggregateBase(root, repository, hostname, branch, pr, rollup, latest, u
 	}
 	if (!jobs.has("Verify") || !jobs.has("Resolve verification plan") ||
 		new Set(rollup.map(check => check.detailsUrl)).size !== rollup.length) return null;
+	const drift = observeCiContractDrift(root, pr.headSha, upstream, mergeBase, changed);
+	return drift && jobs.has(drift.job) ? drift.base : null;
+}
+
+function observeCiContractDrift(root, head, upstream, mergeBase, changed) {
+	const workflow = ".github/workflows/ci.yml";
+	const runner = "tooling/ci/verification-runner.mjs";
+	if (!head || !upstream || !mergeBase || mergeBase === upstream || !changed ||
+		changed.includes(workflow) || changed.includes(runner)) return null;
+	const paths = run(root, "git", ["--no-replace-objects", "diff", "--name-only", "--no-renames",
+		mergeBase, upstream, "--", workflow, runner])?.split("\n");
+	if (!paths?.includes(workflow) || !paths.includes(runner)) return null;
 	const file = (ref, path) => run(root, "git", ["--no-replace-objects", "show", `${ref}:${path}`], false);
-	const oldWorkflow = file(pr.headSha, workflow);
+	const oldWorkflow = file(head, workflow);
 	const newWorkflow = file(upstream, workflow);
-	const oldRunner = file(pr.headSha, runner);
+	const oldRunner = file(head, runner);
+	const verify = newWorkflow?.match(/^  verify:\n(?:    [^\n]*\n?)*/mu)?.[0];
 	if (!oldWorkflow || !newWorkflow || !oldRunner ||
 		!oldRunner.includes("JSON.stringify(Object.keys(jobResults).sort()) !== JSON.stringify(Object.keys(groups).sort())") ||
-		!newWorkflow.includes("VERIFICATION_RESULTS: ${{ toJSON(needs) }}") ||
-		!newWorkflow.includes("node tooling/ci/verification-runner.mjs ") || !newWorkflow.includes(" --aggregate")) return null;
+		!verify?.includes("ref: ${{ inputs.source-sha || github.event.pull_request.head.sha }}") ||
+		!verify.includes("VERIFICATION_RESULTS: ${{ toJSON(needs) }}") ||
+		!verify.includes("node tooling/ci/verification-runner.mjs ") || !verify.includes(" --aggregate")) return null;
 	const groups = source => /^  verify:\n(?:    [^\n]*\n)*?    needs: \[([\w, -]+)\]$/mu.exec(source)?.[1].split(", ");
 	const before = groups(oldWorkflow);
 	const after = groups(newWorkflow);
@@ -910,9 +921,9 @@ function aggregateBase(root, repository, hostname, branch, pr, rollup, latest, u
 	const added = after.find(key => !before.includes(key));
 	if (!added || !/^[a-z][a-z0-9_]*$/u.test(added)) return null;
 	const name = new RegExp(`^  ${added}:\\n    name: ([^\\n]+)$`, "mu").exec(newWorkflow)?.[1];
-	if (!jobs.has(name)) return null;
+	if (!name) return null;
 	const updated = oldRunner.replace("const groups = {\n      plan: true,", `const groups = {\n      plan: true, ${added}: true,`);
-	return updated !== oldRunner && updated === file(upstream, runner) ? upstream : null;
+	return updated !== oldRunner && updated === file(upstream, runner) ? { head, base: upstream, job: name } : null;
 }
 
 // A label event can cancel an earlier run on the same SHA. The rollup
@@ -1163,6 +1174,7 @@ export const observeIssue = (root, lane, issue, {
 					}
 				}
 			}
+			if (canonical) pr.canonicalAttempt = [canonical.id, canonical.run_attempt];
 			if (ciStatus === "failing" && canonical?.status === "completed" && canonical.conclusion === "success") {
 				pr.ciStatus = statusOf(currentChecks(root, queryRepository, hostname, branch, rollup,
 					pages.flatMap(page => page.workflow_runs), canonical));
@@ -1297,7 +1309,10 @@ export const observeIssue = (root, lane, issue, {
 		return s?.state !== "CLOSED";
 	});
 
+	const ciContractDrift = binding && !entry.independent_attempts && (!pr || pr.headSha !== headSha)
+		? observeCiContractDrift(root, headSha, sourceSha, mergeBase, changedFiles) : null;
 	return {
+		...(ciContractDrift ? { ciContractDrift } : {}),
 		laneId: lane.lane_id,
 		observationFailures,
 		issue,
@@ -1817,8 +1832,12 @@ const main = async () => {
 		const loop = async () => {
 			let prev = null;
 			let stallCounts = null;
+			// Observation spans belong to this watcher, never to native task runtime.
+			const observedSince = new Map();
 			for (;;) {
 				const next = snapshotAll(true, prev);
+				const observedAt = performance.now();
+				const byIssue = new Map(next.map(row => [row.issue, row.decision]));
 				const { changes, settled } = summarizeTransitions(prev, next);
 				for (const row of next) {
 					if (row.obs.externalOverlaps && JSON.stringify(row.obs.externalOverlaps) !==
@@ -1827,31 +1846,28 @@ const main = async () => {
 					}
 				}
 				for (const c of changes) {
-					if (
-						c.to === "fix-back" &&
-						next.find((item) => item.issue === c.issue)?.decision
-								.reason === "ci-failing"
-					) {
+					const decision = byIssue.get(c.issue);
+					const start = observedSince.get(c.issue);
+					observedSince.set(c.issue, observedAt);
+					if (c.to === "fix-back" && decision.reason === "ci-failing") {
 						captureRetroCi(root, loadLane(lanePath), c.issue);
 					}
-					process.stdout.write(
-						`${new Date().toISOString()} issue ${c.issue}: ${
-							c.from ?? "(start)"
-						} -> ${c.to}${c.to === "wait-preflight-overlap"
-							? ` siblings=${JSON.stringify(next.find(item => item.issue === c.issue).decision.siblings)}` : ""
-						}${next.find(item => item.issue === c.issue).decision.overlaps
-							? ` overlaps=${JSON.stringify(next.find(item => item.issue === c.issue).decision.overlaps)}`
-							: c.to === "wait-generated-integration"
-							? ` siblings=${JSON.stringify(next.find((item) => item.issue === c.issue).decision.siblings)}` : ""}\n`,
-					);
+					const fields = [`${new Date().toISOString()} issue ${c.issue}: ${c.from ?? "(start)"} -> ${c.to}`];
+					if (c.reason) fields.push(`reason=${c.reason}`);
+					if (start !== undefined && c.from) fields.push(`previousObservedMs=${Math.floor(observedAt - start)}`);
+					if (["wait-preflight-overlap", "wait-generated-integration"].includes(c.to)) {
+						fields.push(`siblings=${JSON.stringify(decision.siblings)}`);
+					}
+					if (decision.overlaps) fields.push(`overlaps=${JSON.stringify(decision.overlaps)}`);
+					process.stdout.write(`${fields.join(" ")}\n`);
 				}
-				const tracked = trackStalls(stallCounts, next, stallAfter);
+				const tracked = trackStalls(stallCounts, next, stallAfter, changes);
 				stallCounts = tracked.counts;
 				for (const s of tracked.stalled) {
 					process.stdout.write(
 						`${
 							new Date().toISOString()
-						} STALLED issue ${s.issue}: ${s.action} x ${s.ticks} ticks\n`,
+						} STALLED issue ${s.issue}: ${s.action} x ${s.ticks} ticks observedMs=${Math.floor(observedAt - observedSince.get(s.issue))}\n`,
 					);
 				}
 				if (settled) {

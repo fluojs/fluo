@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { readParts } from './review-native-delivery.mjs';
 import { pinPageGrant, shortPageName } from './review-binding.mjs';
 import { readPreparationArtifact, readReviewTransfer } from './workflow-preparation.mjs';
@@ -22,9 +23,8 @@ function privateDirectory(path) {
   return path;
 }
 
-function prepareFiles(grant) {
-  const short = process.argv.length === 4 && process.argv[3] === '--short-paths';
-  check((process.argv.length === 3 || short) && /^[a-f0-9]{64}$/u.test(grant), 'expected one review grant');
+export function prepareReviewFiles(grant, short) {
+  check(/^[a-f0-9]{64}$/u.test(grant), 'expected one review grant');
   const state = canonical(resolve('.omo'));
   const path = canonical(resolve(state, 'review-read-grants', grant));
   const bytes = readFileSync(path);
@@ -61,9 +61,13 @@ function prepareFiles(grant) {
   return { directory, count, ends };
 }
 
-try {
-  process.stdout.write(`${JSON.stringify(prepareFiles(process.argv[2]))}\n`);
-} catch (error) {
-  process.stderr.write(`${JSON.stringify({ kind: 'input-preparation', fix_back_eligible: false, reason: error.message })}\n`);
-  process.exitCode = 1;
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    const short = process.argv.length === 4 && process.argv[3] === '--short-paths';
+    check(process.argv.length === 3 || short, 'expected one review grant');
+    process.stdout.write(`${JSON.stringify(prepareReviewFiles(process.argv[2], short))}\n`);
+  } catch (error) {
+    process.stderr.write(`${JSON.stringify({ kind: 'input-preparation', fix_back_eligible: false, reason: error.message })}\n`);
+    process.exitCode = 1;
+  }
 }

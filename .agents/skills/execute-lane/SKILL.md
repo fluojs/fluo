@@ -101,8 +101,9 @@ For corrections preserve original RED before dispatch and follow
 [fix-back evidence](references/operations-fix-back-evidence.md).
 Reviewers receive the exact checkout, identical prepared bytes and full
 required evidence. Reassign only incomplete transfers; never admit partial waves.
-For new large transfers, [issue a challenge for each process reviewer](../review-head/references/review-transfer.md#new-process-reviewers-issue-a-challenge-before-dispatch)
-before dispatch and bind the actual task ID. Missing runtime metadata is a preparation
+For new large transfers, [prepare the bound prompt for each process reviewer](../review-head/references/review-transfer.md#new-process-reviewers-issue-a-challenge-before-dispatch)
+before dispatch (`review-binding-cli.mjs prepare`), preserve the generated
+block verbatim and bind the actual task ID. Missing runtime metadata is a preparation
 failure: stop the affected dispatch, not a reason to search for session files
 or rerun successful axes.
 
@@ -111,7 +112,9 @@ or rerun successful axes.
 1. Re-observe with `plan --guide` or `plan-all --guide`. Run only the selected action.
 2. Preserve raw returns and incidents; record validated outcomes through the CLI.
 3. Re-plan after each write. A failed required observation authorizes no action.
-   Subscribe to `watch` and CI completion. Never poll or spawn waiting children.
+   Subscribe to `watch` and CI completion. Re-plan on same-stage target
+   changes too. A wake is not a dispatch: reconcile live assignments and
+   retained evidence first. Never poll or spawn waiting children.
 4. Continue until done or a typed blocker requires a decision. Respect pauses
    and dependencies. Keep eligible siblings moving; never infer closure.
 

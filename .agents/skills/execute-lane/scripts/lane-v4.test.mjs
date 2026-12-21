@@ -692,6 +692,39 @@ test('watch: only changed decisions are reported', () => {
 	assert.deepEqual(out.changes, [{ issue: 3357, from: 'wait-dependencies', to: 'implement' }]);
 });
 
+test('watch: same stage with a replaced target -> wake once and reset only that issue', () => {
+	const review = { action: 'review', head: 'a', policy: { sha256: 'old' } };
+	const before = [{ issue: 1, decision: review }, { issue: 2, decision: { action: 'implement' } }];
+	const counts = trackStalls(null, before, 2).counts;
+	const unrelated = structuredClone(before);
+	unrelated[0].obs = { pr: { number: 3, headSha: 'stale', canonicalAttempt: [10, 2] } };
+	assert.deepEqual(summarizeTransitions(before, unrelated).changes, []);
+	for (const patch of [{ head: 'b' }, { policy: { sha256: 'new' } }, { dispatch: ['code'] }]) {
+		const after = [{ issue: 1, decision: { ...review, ...patch } }, before[1]];
+
+		const { changes } = summarizeTransitions(before, after);
+
+		assert.deepEqual(changes, [{ issue: 1, from: 'review', to: 'review', reason: 'work-target-changed' }]);
+		assert.deepEqual(trackStalls(counts, after, 2, changes).stalled, [{ issue: 2, action: 'implement', ticks: 2 }]);
+		assert.deepEqual(summarizeTransitions(after, structuredClone(after)).changes, []);
+	}
+});
+
+test('watch: missed publication and CI movement -> reconcile actual heads, not wall time', () => {
+	const snapshot = (headSha, elapsed) => [{ issue: 42, decision: { action: 'wait-ci', pr: 10 },
+		obs: { pr: { headSha }, elapsed } }];
+
+	const { changes } = summarizeTransitions(snapshot('a', 1), snapshot('b', 2));
+
+	assert.equal(changes[0]?.reason, 'work-target-changed');
+	assert.deepEqual(summarizeTransitions(snapshot('a', 1), snapshot('a', 2)).changes, []);
+	const retry = snapshot('a', 3);
+	retry[0].obs.pr.canonicalAttempt = [17, 2];
+	const first = snapshot('a', 1);
+	first[0].obs.pr.canonicalAttempt = [17, 1];
+	assert.equal(summarizeTransitions(first, retry).changes[0]?.reason, 'work-target-changed');
+});
+
 test('watch: lane settles when every issue is done or blocked', () => {
 	const next = [
 		{ issue: 3356, decision: { action: 'done' } },
