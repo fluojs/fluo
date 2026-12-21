@@ -10,6 +10,7 @@ const manifestKeys = ['name', 'private', 'scripts', 'type', 'files', 'main', 'mo
 const testModule = /\.test\.(?:mjs|cjs|js|jsx|ts|cts|mts|tsx)$/u;
 const fixtureModule = /\.test-fixture\.(?:mjs|cjs|js|jsx|ts|cts|mts|tsx)$/u;
 const hash = text => createHash('sha256').update(text).digest('hex');
+const definitionBatchSize = 32;
 const isWorkspaceManifest = file => file === 'package.json' ||
   /^(?:packages|apps|examples|tooling)\/[^/]+\/package\.json$/u.test(file);
 const fail = message => { throw new TypeError(`${productionInputsPath}: ${message}`); };
@@ -32,7 +33,9 @@ export function productionManifestDigest(manifest) {
   return hash(JSON.stringify(Object.fromEntries(manifestKeys.map(key => [key, manifest[key] ?? null]))));
 }
 
-export function validatePackageProductionInputs({ files, readText, readBytes = path => Buffer.from(readText(path), 'utf8'), validation = 'current' }) {
+export function validatePackageProductionInputs({
+  files, readText, readBytes = path => Buffer.from(readText(path), 'utf8'), preload, validation = 'current',
+}) {
   if (!['current', 'historical'].includes(validation)) fail('unsupported snapshot validation');
   const source = readText(productionInputsPath);
   let declaration;
@@ -128,10 +131,17 @@ export function validatePackageProductionInputs({ files, readText, readBytes = p
         }
       }
     }
-    for (const [definition, digest] of Object.entries(producer.definitions)) {
-      path(definition, false);
-      const bytes = readBytes(definition);
-      if (!/^[a-f0-9]{64}$/u.test(digest) || (validation === 'current' && hash(bytes) !== digest)) fail(`stale producer definition ${definition}`);
+    // Bound each Git read independently of the number of definitions in a producer.
+    const definitions = Object.keys(producer.definitions);
+    for (let offset = 0; offset < definitions.length; offset += definitionBatchSize) {
+      const group = definitions.slice(offset, offset + definitionBatchSize);
+      for (const definition of group) path(definition, false);
+      preload?.(group);
+      for (const definition of group) {
+        const digest = producer.definitions[definition];
+        const bytes = readBytes(definition);
+        if (!/^[a-f0-9]{64}$/u.test(digest) || (validation === 'current' && hash(bytes) !== digest)) fail(`stale producer definition ${definition}`);
+      }
     }
   }
   unique(declaration.producers.map(producer => producer.id), 'producer id');
@@ -209,11 +219,12 @@ export function readPackageProductionInputs(root = repoRoot, ref = 'HEAD', valid
   }));
   const files = [...entries.keys()];
   const regular = entry => entry?.mode === '100644' || entry?.mode === '100755';
-  // Both snapshots need every workspace manifest. Read immutable blobs together
-  // rather than starting a separate Git process for each one, at each ref.
-  const ids = [...new Set(files.filter(isWorkspaceManifest).map(path => entries.get(path)).filter(regular).map(entry => entry.oid))];
+  // Keep the cache local to this tree. Never pass declaration paths to Git as revisions.
   const cached = new Map();
-  if (ids.length) {
+  const preload = paths => {
+    cached.clear();
+    const ids = [...new Set(paths.map(path => entries.get(path)).filter(regular).map(entry => entry.oid))];
+    if (!ids.length) return;
     const batch = execFileSync('git', ['cat-file', '--batch'], {
       cwd: root, input: `${ids.join('\n')}\n`, maxBuffer: 64 * 1024 * 1024,
     });
@@ -227,13 +238,15 @@ export function readPackageProductionInputs(root = repoRoot, ref = 'HEAD', valid
       cached.set(oid, batch.subarray(end + 1, next));
       start = next + 1;
     }
-  }
+  };
+  preload([productionInputsPath, ...files.filter(isWorkspaceManifest)]);
   const readBytes = path => {
     const entry = entries.get(path);
     if (!regular(entry)) fail(`missing or unsupported Git file ${ref}:${path}`);
-    return cached.get(entry.oid) ?? execFileSync('git', ['cat-file', 'blob', entry.oid], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+    if (!cached.has(entry.oid)) fail(`missing Git blob ${ref}:${path}`);
+    return cached.get(entry.oid);
   };
-  return validatePackageProductionInputs({ files, readText: path => readBytes(path).toString('utf8'), readBytes, validation });
+  return validatePackageProductionInputs({ files, readText: path => readBytes(path).toString('utf8'), readBytes, preload, validation });
 }
 
 export function productionInputClassifier(root = repoRoot, head = 'HEAD', base = head) {

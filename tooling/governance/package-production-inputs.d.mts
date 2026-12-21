@@ -45,6 +45,7 @@ export function validatePackageProductionInputs(source: {
   readonly files: readonly string[];
   readonly readText: (path: string) => string;
   readonly readBytes?: (path: string) => Uint8Array;
+  readonly preload?: (paths: readonly string[]) => void;
   readonly validation?: 'current' | 'historical';
 }): ProductionInputSnapshot;
 export function assertProductionInputsPreserved(previous: ProductionInputSnapshot, current: ProductionInputSnapshot): void;
