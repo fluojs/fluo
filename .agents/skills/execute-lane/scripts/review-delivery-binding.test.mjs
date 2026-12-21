@@ -119,6 +119,30 @@ function fixture(t, short = false) {
     verify: reviews => verifyReviewerDelivery(root, 42, observation, { reviews }, authority) };
 }
 
+test('review preparation: generated dispatch survives restart and rejects changed pages before assignment', t => {
+  const f = fixture(t, true);
+  const handoff = success(f.run('prepare', f.grant, 'code'));
+  const child = f.dispatch('code', 'st_abc1', handoff);
+  child.task.spawn_spec.prompt = `Review the exact checkout.\n${handoff.prompt}`;
+
+  const bound = success(child.bind());
+
+  assert.deepEqual(success(child.bind()), bound);
+  f.assign([bound.assignment]);
+  child.finish();
+  assert.deepEqual(f.pending().retained, ['code']);
+  assert.deepEqual(handoff.pages, f.pages);
+  assert.ok(handoff.prompt.split('\n').includes(handoff.marker));
+  assert.ok(handoff.prompt.split('\n').includes(handoff.challenge));
+  assert.ok(handoff.prompt.includes(f.pages.directory));
+  const broken = f.dispatch('code', 'st_abc2', success(f.run('prepare', f.grant, 'code')));
+  denied(broken.bind(), /misbound/);
+  const page = join(f.pages.directory, '0.txt');
+  renameSync(page, `${page}.old`);
+  writeFileSync(page, 'truncated', { mode: 0o400 });
+  denied(f.run('prepare', f.grant, 'contract'), /changed review file/);
+});
+
 test('review binding: short display paths pin the full grant and never mix directories', t => {
   const f = fixture(t, true);
   const dir = f.pages.directory;

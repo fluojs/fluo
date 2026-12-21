@@ -65,6 +65,7 @@ umask 077
 grant=$(shasum -a 256 prepared.json | cut -d ' ' -f 1)
 mkdir -p .omo/review-read-grants
 cp -n prepared.json ".omo/review-read-grants/$grant"
+# For manual inspection only; prepare below already does this.
 node .agents/skills/execute-lane/scripts/review-read-files.mjs "$grant" --short-paths
 ```
 
@@ -115,19 +116,29 @@ Small inline inputs need no grant or files.
 For a new transfer assignment run from the trusted lead repository after
 the current review plan, preparation, grant and native display files above.
 Use only the actual parent runtime with its standard project store. Run
-`issue` once per fresh axis before dispatching the parallel background wave:
+`prepare` once per fresh axis before dispatching the parallel background wave:
 
 ```sh
 binding=.agents/skills/execute-lane/scripts/review-binding-cli.mjs
-node "$binding" issue "$grant" code
+node "$binding" prepare "$grant" code
 # Immediately on receiving the actual task ID, even if queued:
 node "$binding" bind "$token" "$task_id"
 ```
 
-`issue` checks process registration, grant, retained preparation and transfer
-bytes. It creates an owner-only read-only `challenge` file bound to this
-parent, token, reviewer and grant. Include its absolute path and the returned
-`marker` verbatim, each on its own line in the original prompt. Tell the
+`prepare` checks process registration, grant, retained preparation, transfer
+bytes and actual short-path page files before issuing the challenge. Include
+the decoded `prompt` block verbatim on its own lines after the role and
+checkout assignment. It supplies the marker, challenge, transfer and page
+instructions above. Do not serialize the block as a quoted JSON string or
+repeat the marker or challenge. A stripped or edited block fails binding.
+Keep the original artifact root and acceptance evidence in the assignment;
+byte checks cannot establish whether a receipt proves the intended behavior.
+
+The original `issue` interface remains for existing integrations and the
+full-length directory fallback. It creates an owner-only read-only `challenge`
+file bound to this parent, token, reviewer and grant. For that interface
+include its absolute path and the returned `marker` verbatim, each on its
+own line in the original prompt, and supply the page instructions above. Tell the
 reviewer to read its role, then immediately native `read` the challenge once
 (`offset:1, limit:2000`). Match token, parent, reviewer and grant against
 dispatch before the first page. Stop without a verdict on any mismatch.

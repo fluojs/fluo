@@ -5118,6 +5118,9 @@ test('CLI canonical CI: upstream adds a required Verify group -> integrate the e
     name: Verify
     needs: [plan, ${host ? 'host, ' : ''}build, verification, compatibility]
     steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: \${{ inputs.source-sha || github.event.pull_request.head.sha }}
       - run: node tooling/ci/verification-runner.mjs --aggregate
         env:
           VERIFICATION_RESULTS: \${{ toJSON(needs) }}\n`);
@@ -5151,6 +5154,17 @@ ${edit ? 'unrelated();' : ''}`);
   const upstream = base(true);
   assert.deepEqual(decide(), { action: 'resolve-conflict', pr: 42, base: upstream, head: review.head_sha,
     reason: 'ci-aggregate-base-integration' });
+  const published = f.state.pr;
+  for (const pr of [null, { ...published, headRefOid: 'c'.repeat(40) }]) {
+    f.state.pr = pr;
+    const decision = decide();
+    assert.equal(decision.action, 'resolve-conflict');
+    assert.equal(decision.reason, 'ci-contract-drift');
+    assert.equal(decision.head, review.head_sha);
+    assert.equal(decision.base, upstream);
+    assert.equal(decision.pr, pr?.number);
+  }
+  f.state.pr = published;
   for (const [target, key, replacement] of [
     [checks[2], 'conclusion', 'FAILURE'], [checks[1], 'conclusion', 'SKIPPED'],
     [checks[3], 'detailsUrl', `${url}/actions/runs/99/job/13`], [run, 'event', 'push'],
@@ -5166,6 +5180,9 @@ ${edit ? 'unrelated();' : ''}`);
   }
   base(true, true);
   assert.equal(decide().reason, 'ci-failing');
+  f.state.pr = null;
+  assert.equal(decide().action, 'create-pr');
+  f.state.pr = published;
   f.git(f.root, 'update-ref', 'refs/remotes/origin/main', upstream);
   f.git(f.worktree, 'merge', '--no-edit', upstream);
   assert.equal(decide().action, 'review');
@@ -7350,6 +7367,34 @@ test('readiness boundary: well-formed stale facts deactivate and legacy malforme
   assert.equal(f.all().find(row => row.issue === 43).decision.action, 'review');
   assert.match(f.cli('watch', ['--lane', f.lanePath, '--once']).stdout, /issue 43:.*-> review/u);
   assert.deepEqual(readFileSync(f.lanePath), bytes);
+});
+
+test('watch reconciliation: new head without a completion event -> renew exactly one review grant', async () => {
+  await withGatedWatch({
+    makeFixture: context => {
+      const f = readinessFixture(context, { 42: ['docs/guide.md'], 43: ['docs/other.md'] });
+      f.implementIssue(42);
+      f.implementIssue(43);
+      return f;
+    },
+    gate: "process.argv[2]==='pr' && process.argv[4]==='issue-43'",
+    releaseOnTick: true,
+  }, async ({ f, output, tick, transcript }) => {
+    await output(text => text.includes('issue 43: (start) -> review'));
+    const sibling = f.readiness(43);
+
+    f.commit('docs/guide.md', 'replacement head\n');
+    const transition = await output(text => text.split('\n').find(line =>
+      line.includes('issue 42: review -> review reason=work-target-changed')));
+    await tick();
+    await tick();
+
+    assert.equal(f.readiness(42).head, f.git(f.root, 'rev-parse', 'issue-42'));
+    assert.match(transition, /previousObservedMs=\d+/u);
+    assert.equal(f.readiness(42).value.sequence, 2);
+    assert.deepEqual(f.readiness(43), sibling);
+    assert.equal(transcript().match(/review -> review/gu)?.length, 1);
+  });
 });
 
 test('readiness outputs: JSON plan, all, retro variant and first watch tick -> every returned review has its saved grant', (t) => {

@@ -143,6 +143,17 @@ Actions evidence, with one same-name replacement. Unknown origins,
 other workflows, missing jobs and standalone failing statuses still block.
 Never manually filter the rollup, clear a failure or approve a different head.
 
+`watch` compares work targets as well as actions. For example, `review ->
+review reason=work-target-changed` can mean a new local head or policy;
+`wait-ci -> wait-ci` can mean a new remote head or canonical run attempt.
+On a wake or restart, re-plan from current state, check the matching live
+assignment and retained evidence, and subscribe only to outstanding work.
+Do not dispatch twice because a watcher restarted. An unrelated sibling
+keeps its own stall count. `previousObservedMs` measures the prior target's
+observation interval; `observedMs` on a stall measures the current one.
+Both use one watcher's monotonic clock, include observation latency and
+reset on restart. Neither is a task duration, timeout verdict or retry grant.
+
 For `wait-ci` subscribe once to `gh pr checks --watch`. It can finish between
 registration of the initial checks and the remaining jobs, so its exit alone
 does not prove CI success. Also observe completion of the current canonical run
