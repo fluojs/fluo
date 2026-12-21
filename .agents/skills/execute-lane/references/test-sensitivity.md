@@ -47,6 +47,15 @@ exact fields are:
   is the distinct expected assertion message prefix. Approve only minimal
   fault injections tied to the blocker, never general-purpose scripts.
 
+For one blocker affecting **several named tests in the same file**, use
+`version: 2` with exactly one shared probe. Keep the first selection and
+failure above. Add `additional`, an array of one to three
+`{selection, test, line, message}` objects. List each expanded parameterized
+case by its own literal title and full reporter name. The same reviewed
+patch and product mutation apply to every selection; only the test name,
+corrected assertion line and message may differ. Never use a broad pattern
+or substitute one parameter value for the others.
+
 ## Admission
 
 Add only `fix_back_sensitivity: {authority_sha256}` to the normal review
@@ -69,3 +78,10 @@ independently. Both review writers recheck the same lane and original
 review digest. Missing proof stops preparation. The original BLOCK and
 projection remain in history. Normal complete review, CI and authority
 gates still decide publication and merge.
+
+For version 2, `commands` lists the exact invocations and each run's
+zero-based `selection_index` identifies the corresponding invocation.
+Require four separate runs per selection (healthy previous and corrected,
+then timeout and assertion), unique run IDs and the same installation and
+build digest throughout. A missing or failed comparison invalidates the
+entire proof. The original single-selection format remains unchanged.
