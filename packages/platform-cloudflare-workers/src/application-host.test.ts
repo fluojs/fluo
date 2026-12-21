@@ -595,8 +595,10 @@ describe('CloudflareWorkerApplicationHost', () => {
       pending.push(active);
       await entered.promise;
       const closing = host.close('initial').catch((error: unknown) => error);
-      pending.push(closing);
+      const settled = vi.fn();
+      pending.push(closing.then(settled));
       await vi.advanceTimersByTimeAsync(10_000);
+      expect(settled, 'aggregate close at 10000ms').toHaveBeenCalledTimes(1);
       const failure = await closing;
       expect(failure).toBeInstanceOf(AggregateError);
       if (!(failure instanceof AggregateError)) {
@@ -681,7 +683,7 @@ describe('CloudflareWorkerApplicationHost', () => {
       const active = host.fetch(request, {}, { waitUntil: (work) => { lifecycle.push(work); } });
       pending.push(active);
       await requestEntered.promise;
-      const closing = observeClose(host.close('initial signal'));
+      observeClose(host.close('initial signal'));
       await vi.advanceTimersByTimeAsync(0);
       await vi.advanceTimersByTimeAsync(9_999);
       observeClose(generation.close('ignored signal'));
@@ -689,8 +691,7 @@ describe('CloudflareWorkerApplicationHost', () => {
       expect(adapterClose).toHaveBeenCalledTimes(1);
 
       await vi.advanceTimersByTimeAsync(1);
-      await closing;
-      expect(results).toHaveLength(2);
+      expect(results, `close at 10000ms (recovery fails: ${String(recoveryFails)})`).toHaveLength(2);
       expect(results[0]).toEqual(new Error('Cloudflare Workers adapter shutdown timeout exceeded 10000ms.'));
       expect(results[1]).toBe(results[0]);
       await observeClose(generation.close('ignored after timeout'));
