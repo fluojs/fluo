@@ -380,6 +380,12 @@ describe('CloudflareWorkerApplicationHost', () => {
     try {
       const first = await host.ready(firstEnv);
       const { fetch: oldFetch, close: oldClose } = first;
+      const expectStaleClose = async (signal: string) => {
+        const closed = vi.fn();
+        pending.push(oldClose(signal).then(closed));
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        expect(closed, signal).toHaveBeenCalledTimes(1);
+      };
       const active = host.fetch(request, firstEnv, createExecutionContext());
       pending.push(active);
       await requestEntered.promise;
@@ -412,7 +418,7 @@ describe('CloudflareWorkerApplicationHost', () => {
       await expect((await active).json()).resolves.toEqual({ ok: true });
       await Promise.all([closing, joinedClose]);
       await nextBootstrapEntered.promise;
-      await oldClose('stale while bootstrapping');
+      await expectStaleClose('stale while bootstrapping');
       nextBootstrapRelease.resolve();
 
       const next = await host.ready(laterEnv);
@@ -421,7 +427,7 @@ describe('CloudflareWorkerApplicationHost', () => {
       expect(next.app).not.toBe(first.app);
       expect(next.adapter).not.toBe(first.adapter);
       expect(next.fetch).not.toBe(oldFetch);
-      await oldClose('stale while active');
+      await expectStaleClose('stale while active');
       expect(await host.ready(laterEnv)).toBe(next);
       await expectShutdown(await oldFetch(request, laterEnv, rejectedContext));
       await expect((await next.fetch(request, laterEnv, createExecutionContext())).json())
