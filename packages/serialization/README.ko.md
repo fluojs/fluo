@@ -141,6 +141,10 @@ class UsersModule {}
 
 직접 쓰는 payload는 최종 결과로 취급하세요. 필요한 field filtering이나 encoding을 commit 전에 적용해야 합니다. Handler/runtime response ownership이 commit된 뒤에는 serialization이 응답을 후처리할 수 없습니다.
 
+관리형 SSE에는 별도의 source 경계가 있습니다. `@Sse(...)` 또는 `@Produces('text/event-stream')`로 SSE produced metadata를 선언한 route가 실제 `AsyncIterable`을 반환하면, response가 아직 commit되지 않았어도 `SerializerInterceptor`는 source 객체를 그대로 dispatcher에 전달합니다. Iterator를 획득하거나 source를 미리 소비하거나 새 iterable로 감싸지 않으므로 prototype의 `Symbol.asyncIterator`와 원래 receiver를 보존합니다. SSE metadata만 있고 결과가 `AsyncIterable`이 아니면 기존 DTO 직렬화를 유지하며, 비SSE route의 직렬화 동작은 바뀌지 않습니다.
+
+Source 보존은 event별 decorator shaping을 제공하지 않습니다. Dispatcher는 각 event를 SSE frame으로 encoding하며, 필요한 payload filtering은 애플리케이션이 yield 전에 명시적으로 적용해야 합니다. 예를 들어 `yield { data: serialize(dto), event: 'updated' }`로 안전한 payload를 만드세요. 관리형 stream의 iterator 획득, backpressure, cleanup 및 transport 종료는 계속 [HTTP SSE 계약](../http/README.ko.md)이 소유합니다. Source identity는 `src/serializer-interceptor.test.ts`, provider를 등록한 global/route interceptor의 실제 HTTP frame 전달은 `../runtime/src/application.test.ts`에서 검증합니다.
+
 ### 순환 참조 처리
 
 fluo의 직렬화 엔진은 활성 순환 참조를 자동으로 감지하고 `undefined`로 절단하여 무한 루프와 스택 오버플로를 방지합니다. 같은 reference tracker가 class instance, plain object, 배열, mixed object-array graph 전체에서 공유됩니다. 자기 자신을 참조하는 배열과 object-array cycle은 활성 back edge에서 절단되고, 이미 직렬화가 끝난 공유 참조는 삭제하지 않고 직렬화된 그래프 안에서 재사용합니다. 예를 들어 두 sibling 필드 또는 객체 필드와 배열 항목이 같은 원본 객체를 가리키면 두 직렬화 결과도 같은 직렬화 객체를 가리키며, 현재 직렬화 중인 값을 다시 만나는 활성 cycle만 `undefined`로 절단됩니다.
@@ -167,7 +171,7 @@ Class-level `excludeExtraneous`도 일반 상속 규칙을 따릅니다. 파생 
 
 - **데코레이터**: `Expose`, `Exclude`, `Transform`
 - **엔진**: `serialize(value)`는 class instance, 배열, plain object, mixed graph를 재귀적으로 순회하며, 직접 transform하지 않은 opaque built-in 및 non-JSON leaf 값은 보존합니다.
-- **HTTP 통합**: `SerializerInterceptor`는 아직 commit되지 않은 handler 결과를 직렬화합니다. Response가 commit된 뒤에는 `next.handle()`에서 받은 값을 그대로 반환하지만, 다른 interceptor는 chain 결과를 계속 변환할 수 있습니다.
+- **HTTP 통합**: `SerializerInterceptor`는 아직 commit되지 않은 일반 handler 결과를 직렬화하며, SSE produced metadata가 있는 route의 `AsyncIterable` source는 그대로 전달합니다. Response가 commit된 뒤에는 `next.handle()`에서 받은 값을 그대로 반환하지만, 다른 interceptor는 chain 결과를 계속 변환할 수 있습니다.
 - **타입**: `ExposeClassOptions`는 class-level `Expose(...)` option 타입으로 root entrypoint에서 export되며, `TransformFunction`은 `Transform(...)`에 전달하는 callback 타입으로 export됩니다.
 
 `Expose`는 class와 instance field에 적용할 수 있습니다. `Exclude`와 `Transform`은 instance field에 적용합니다. 세 데코레이터 모두 static field에 적용하면 예외 없이 무시합니다. Static 값은 그대로 유지되고 static transform callback은 실행되지 않습니다.

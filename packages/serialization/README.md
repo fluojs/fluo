@@ -141,6 +141,10 @@ The two routes use different response owners:
 
 Treat a directly written payload as final: apply any required field filtering or encoding before the commit. Serialization cannot post-process a response after handler/runtime response ownership has been committed.
 
+Managed SSE has a separate source boundary. When a route declares SSE produced metadata through `@Sse(...)` or `@Produces('text/event-stream')` and returns an actual `AsyncIterable`, `SerializerInterceptor` passes the original source object to the dispatcher even while the response is uncommitted. It does not acquire an iterator, consume the source ahead of dispatch, or wrap it in a new iterable, preserving a prototype `Symbol.asyncIterator` and its original receiver. SSE metadata alone does not bypass ordinary DTO serialization for a non-`AsyncIterable` result, and serialization on non-SSE routes is unchanged.
+
+Preserving the source does not provide decorator shaping for individual events. The dispatcher encodes each event as an SSE frame; the application must explicitly filter payloads before yielding them. For example, use `yield { data: serialize(dto), event: 'updated' }` to produce a safe payload. Iterator acquisition, backpressure, cleanup, and transport completion remain owned by the [HTTP SSE contract](../http/README.md). Source identity is covered in `src/serializer-interceptor.test.ts`; real HTTP frame delivery through provider-registered global and route interceptors is covered in `../runtime/src/application.test.ts`.
+
 ### Cycle-safe serialization
 
 The serializer cuts active cyclic references safely instead of recursing forever, so complex object graphs can still be turned into plain response-shaped objects without unbounded recursion. The same reference tracker is shared across class instances, plain objects, arrays, and mixed object-array graphs. Self-referential arrays and object-array cycles are cut at the active back edge, while completed shared references are reused in the serialized graph rather than dropped: if two sibling fields, or an object field and an array entry, point at the same source object, both serialized fields point at the same serialized object. Only a value that is encountered again while it is already being serialized is cut to `undefined`.
@@ -167,7 +171,7 @@ Undecorated class instances without a callable `toJSON()` are still traversed re
 
 - **Decorators**: `Expose`, `Exclude`, `Transform`
 - **Engine**: `serialize(value)` recursively walks class instances, arrays, plain objects, and mixed graphs while preserving opaque built-ins and non-JSON leaf values unless you transform them
-- **HTTP integration**: `SerializerInterceptor` serializes uncommitted handler results; after the response is committed, it returns the value it received from `next.handle()` unchanged, although other interceptors may still transform the chain result
+- **HTTP integration**: `SerializerInterceptor` serializes ordinary uncommitted handler results and passes through `AsyncIterable` sources on routes with SSE produced metadata; after the response is committed, it returns the value it received from `next.handle()` unchanged, although other interceptors may still transform the chain result
 - **Types**: `ExposeClassOptions` is exported from the root entrypoint for class-level `Expose(...)` options, and `TransformFunction` is exported for callbacks passed to `Transform(...)`
 
 `Expose` can be applied to classes and instance fields. `Exclude` and `Transform` apply to instance fields. All three ignore static field applications without throwing; static values remain unchanged and static transform callbacks are not executed.

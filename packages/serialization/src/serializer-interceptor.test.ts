@@ -9,8 +9,22 @@ import { describe, expect, it } from 'vitest';
 import { Exclude } from './decorators/exclude.js';
 import { SerializerInterceptor } from './serializer-interceptor.js';
 
-function createInterceptorContext(response: Partial<FrameworkResponse> = {}): InterceptorContext {
+function createInterceptorContext(
+  response: Partial<FrameworkResponse> = {},
+  produces: string[] = [],
+): InterceptorContext {
   return {
+    handler: {
+      controllerToken: class TestController {},
+      metadata: {
+        controllerPath: '/',
+        effectivePath: '/',
+        moduleMiddleware: [],
+        pathParams: [],
+      },
+      methodName: 'handle',
+      route: { method: 'GET', path: '/', produces },
+    },
     requestContext: {
       response: {
         committed: false,
@@ -22,7 +36,7 @@ function createInterceptorContext(response: Partial<FrameworkResponse> = {}): In
         ...response,
       } as FrameworkResponse,
     } as RequestContext,
-  } as InterceptorContext;
+  };
 }
 
 describe('SerializerInterceptor', () => {
@@ -94,4 +108,84 @@ describe('SerializerInterceptor', () => {
 
     await expect(interceptor.intercept(context, next)).resolves.toBe(owner);
   });
+
+  it.each(['text/event-stream', 'TEXT/EVENT-STREAM; charset=utf-8'])(
+    'preserves an uncommitted native async generator on a %s route without consuming it',
+    async (mediaType: string) => {
+      let started = false;
+      async function* events() {
+        started = true;
+        yield { data: { id: 'event-1' } };
+      }
+      const source = events();
+      const interceptor = new SerializerInterceptor();
+      const context = createInterceptorContext({}, [mediaType]);
+
+      const result = await interceptor.intercept(context, { async handle() { return source; } });
+
+      expect(result).toBe(source);
+      expect(started).toBe(false);
+      expect(context.requestContext.response.committed).toBe(false);
+    },
+  );
+
+  it('preserves a managed SSE source with a prototype async iterator without acquiring it', async () => {
+    let acquisitions = 0;
+    class EventSource {
+      #id = 'event-1';
+
+      [Symbol.asyncIterator]() {
+        acquisitions += 1;
+        const id = this.#id;
+        return (async function* () {
+          yield { data: { id } };
+        })();
+      }
+    }
+    const source = new EventSource();
+    const interceptor = new SerializerInterceptor();
+    const context = createInterceptorContext({}, ['text/event-stream']);
+
+    const result = await interceptor.intercept(context, { async handle() { return source; } });
+
+    expect(result).toBe(source);
+    expect(acquisitions).toBe(0);
+  });
+
+  it('serializes a DTO on an SSE route when the result is not an AsyncIterable', async () => {
+    class UserView {
+      id = 'u-1';
+
+      @Exclude()
+      password = 'secret';
+    }
+    const interceptor = new SerializerInterceptor();
+    const context = createInterceptorContext({}, ['text/event-stream']);
+
+    const result = await interceptor.intercept(context, { async handle() { return new UserView(); } });
+
+    expect(result).toEqual({ id: 'u-1' });
+  });
+
+  it.each(['application/json', 'text/event-stream+json'])(
+    'keeps DTO shaping for an AsyncIterable on a %s route',
+    async (mediaType: string) => {
+      class UserView {
+        id = 'u-1';
+
+        @Exclude()
+        password = 'secret';
+
+        async *[Symbol.asyncIterator]() {
+          yield this.id;
+        }
+      }
+      const interceptor = new SerializerInterceptor();
+      const context = createInterceptorContext({}, [mediaType]);
+
+      const result = await interceptor.intercept(context, { async handle() { return new UserView(); } });
+
+      expect(result).toEqual({ id: 'u-1' });
+    },
+  );
 });
