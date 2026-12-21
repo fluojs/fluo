@@ -5106,6 +5106,72 @@ test('CLI canonical CI: latest exact-head run and attempt -> preserve failure an
   assert.equal(f.plan().decision.reason, 'ci-failing');
 });
 
+test('CLI canonical CI: upstream adds a required Verify group -> integrate the exact base, then review the new head', t => {
+  const f = fixture(t);
+  const url = 'https://github.com/fluojs/fluo';
+  f.git(f.root, 'remote', 'add', 'origin', `${url}.git`);
+  const workflow = '.github/workflows/ci.yml';
+  const runner = 'tooling/ci/verification-runner.mjs';
+  const base = (host, edit = false) => {
+    for (const file of [workflow, runner]) mkdirSync(dirname(join(f.root, file)), { recursive: true });
+    writeFileSync(join(f.root, workflow), `name: CI\njobs:\n${host ? '  host:\n    name: Host integration\n' : ''}  verify:
+    name: Verify
+    needs: [plan, ${host ? 'host, ' : ''}build, verification, compatibility]
+    steps:
+      - run: node tooling/ci/verification-runner.mjs --aggregate
+        env:
+          VERIFICATION_RESULTS: \${{ toJSON(needs) }}\n`);
+    writeFileSync(join(f.root, runner), `const groups = {
+      plan: true,${host ? ' host: true,' : ''}
+      build: true, compatibility: true, verification: true,
+    };
+    if (JSON.stringify(Object.keys(jobResults).sort()) !== JSON.stringify(Object.keys(groups).sort())) throw Error();
+${edit ? 'unrelated();' : ''}`);
+    f.git(f.root, 'add', workflow, runner);
+    f.git(f.root, 'commit', '-qm', 'CI groups');
+    const sha = f.git(f.root, 'rev-parse', 'HEAD');
+    f.git(f.root, 'update-ref', 'refs/remotes/origin/main', sha);
+    return sha;
+  };
+  base(false);
+  f.set('preflight', f.preflight());
+  f.implement();
+  const review = f.review();
+  f.set('review', review, review.head_sha);
+  const run = { ...f.state.run, id: 101, run_attempt: 1, event: 'pull_request', workflow_id: 99, name: 'CI',
+    html_url: `${url}/actions/runs/101`, head_branch: 'issue-42', head_sha: review.head_sha,
+    conclusion: 'failure', status: 'completed' };
+  const checks = ['Resolve verification plan', 'Host integration', 'Primary build / build', 'Verify'].map((name, i) =>
+    ({ __typename: 'CheckRun', workflowName: 'CI', name, status: 'COMPLETED',
+      conclusion: name === 'Verify' ? 'FAILURE' : 'SUCCESS', detailsUrl: `${run.html_url}/job/${10 + i}` }));
+  f.state.pr = { number: 42, state: 'OPEN', headRefOid: review.head_sha, mergeable: 'MERGEABLE', statusCheckRollup: checks };
+  f.state.actionsPages = [{ total_count: 1, workflow_runs: [run] }];
+  const decide = () => { f.update(); return f.plan().decision; };
+  assert.equal(decide().reason, 'ci-failing');
+  const upstream = base(true);
+  assert.deepEqual(decide(), { action: 'resolve-conflict', pr: 42, base: upstream, head: review.head_sha,
+    reason: 'ci-aggregate-base-integration' });
+  for (const [target, key, replacement] of [
+    [checks[2], 'conclusion', 'FAILURE'], [checks[1], 'conclusion', 'SKIPPED'],
+    [checks[3], 'detailsUrl', `${url}/actions/runs/99/job/13`], [run, 'event', 'push'],
+    [checks[1], 'detailsUrl', 12], [checks[3], 'detailsUrl', checks[1].detailsUrl],
+    [run, 'run_attempt', 2], [checks[0], 'workflowName', 'Unrelated'],
+    [run, 'head_branch', 'other'], [run, 'conclusion', 'cancelled'], [run, 'status', 'in_progress'],
+    [f.state.pr, 'mergeable', 'UNKNOWN'],
+  ]) {
+    const value = target[key];
+    target[key] = replacement;
+    assert.equal(decide().reason, 'ci-failing', key);
+    target[key] = value;
+  }
+  base(true, true);
+  assert.equal(decide().reason, 'ci-failing');
+  f.git(f.root, 'update-ref', 'refs/remotes/origin/main', upstream);
+  f.git(f.worktree, 'merge', '--no-edit', upstream);
+  assert.equal(decide().action, 'review');
+  assert.deepEqual(f.plan().obs.changedFiles, ['docs/guide.md']);
+});
+
 test('CLI canonical CI: cancelled predecessor is superseded only by authenticated matching successful jobs', t => {
   const f = fixture(t);
   f.git(f.root, 'remote', 'add', 'origin', 'https://github.com/fluojs/fluo.git');
