@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import {
-  existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync,
+  existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, unlinkSync, utimesSync, writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -268,7 +268,7 @@ test('sensitivity: retargeted dependency link -> rejects without traversing its 
   symlinkSync('.', link);
   const execute = run(({ probe }) => {
     if (probe === 'healthy') return;
-    rmSync(link);
+    unlinkSync(link);
     symlinkSync('missing-target', link);
   });
 
