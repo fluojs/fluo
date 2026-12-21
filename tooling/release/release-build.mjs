@@ -1,17 +1,14 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { workspacePackageManifests } from './release-intents.mjs';
 
 // Only the build outputs of this checkout may cross the release job boundary.
 function outputDirectories() {
-  const directories = [];
-  for (const entry of readdirSync('packages', { withFileTypes: true })) {
-    if (!entry.isDirectory()) continue;
-    const root = join('packages', entry.name);
-    const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-    if (manifest.scripts?.build) directories.push(join(root, 'dist'));
-  }
+  const directories = workspacePackageManifests('.')
+    .filter(({ manifest }) => manifest.scripts?.build)
+    .map(({ packageJsonPath }) => join(dirname(packageJsonPath), 'dist'));
   if (!directories.length) throw new Error('No release build targets');
   return directories.sort();
 }

@@ -1176,7 +1176,8 @@
         ".github/workflows/release-single-package.yml": "a0ac9e39960ccb5e7f36450c3516455abc2a96b9441945c475fb675e4a893696",
         ".github/workflows/release.yml": "b12917c172cef85531dc23ecc8e29e9062c206c95b6aea2ed9999cfe36358f68",
         "tooling/ci/acquire-build-artifact.mjs": "44eff3f0493226b787eb41a096e1448cc73834eaa1b930d744d6da797b4e6169",
-        "tooling/release/release-build.mjs": "420cafc8acd93a4d5c4c1996ddb6de7e05bfaa3e550bfa47e3f5bbfd44a63f61",
+        "tooling/release/release-build.mjs": "6e40fd8300d7fd2a6e63e4b0c2a27d06a63bd66f3d03276fc1dcb88d8935a23c",
+        "tooling/release/release-intents.mjs": "70747d03b5f46392ccd8e816aa886d2b575fc304c86a306f184c16769366d978",
         "tooling/scripts/run-workspace-build-closure.mjs": "29637d790c3c01605f9ccf643e283cf731c218aae32399a2657429a300dd38b3",
         "tooling/scripts/run-workspace-script.mjs": "121d25a0c63e185aed3bddf0bff820b6af63e1bc5eaceb918cce89c8c2b9b890"
       },

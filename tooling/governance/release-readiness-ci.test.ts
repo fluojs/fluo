@@ -55,7 +55,9 @@ it('release build: wrong source or bytes -> refuse restoration before writing pa
   const run = (cmd: string, args: string[]) => spawnSync(cmd, args, { cwd: root, encoding: 'utf8' });
   try {
     mkdirSync(output, { recursive: true });
-    writeFileSync(join(root, 'packages/demo/package.json'), JSON.stringify({ scripts: { build: 'build' } }));
+    mkdirSync(join(root, 'packages/retired'), { recursive: true });
+    writeFileSync(join(root, 'packages/retired/README.md'), 'retired');
+    writeFileSync(join(root, 'packages/demo/package.json'), JSON.stringify({ name: '@fluojs/demo', scripts: { build: 'build' } }));
     writeFileSync(join(root, '.gitignore'), 'dist/\n*.tar\n');
     for (const args of [['init', '-q'], ['add', '.'], ['-c', 'user.name=Tester', '-c', 'user.email=ci@example.test',
       '-c', 'commit.gpgsign=false', 'commit', '-qm', 'source']]) {
