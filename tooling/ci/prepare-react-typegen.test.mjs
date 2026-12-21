@@ -35,6 +35,8 @@ function fixture(t) {
   put(`${consumer}/src/input-b.ts`, 'export type Second = { value: string };\n');
   put(`${consumer}/tsconfig.json`, JSON.stringify({
     extends: join(repository, 'examples/react-vite-ssr/tsconfig.json'),
+    // Both Node-only targets rebuild the compiler graph on every CLI invocation.
+    compilerOptions: { lib: ['ES2022'] },
     include: ['src/*.ts'], exclude: ['node_modules'],
   }));
   put(`${consumer}/tests/typegen-fixture/app.module.ts`, application);
@@ -122,7 +124,7 @@ for (const [name, path, replacement] of [
     f.generate();
     if (replacement === null) {
       const config = JSON.parse(readFileSync(join(f.cwd, path), 'utf8'));
-      f.put(`${consumer}/${path}`, JSON.stringify({ ...config, compilerOptions: { strict: false } }));
+      f.put(`${consumer}/${path}`, JSON.stringify({ ...config, compilerOptions: { ...config.compilerOptions, strict: false } }));
     } else f.put(`${consumer}/${path}`, replacement);
     f.commit('changed input without regeneration');
     const before = outputs.map((output) => readFileSync(join(f.cwd, output), 'utf8'));
