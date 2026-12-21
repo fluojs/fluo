@@ -4,9 +4,10 @@ import type {
   InterceptorContext,
   RequestContext,
 } from '@fluojs/http';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { Exclude } from './decorators/exclude.js';
+import { Transform } from './decorators/transform.js';
 import { SerializerInterceptor } from './serializer-interceptor.js';
 
 function createInterceptorContext(
@@ -37,6 +38,20 @@ function createInterceptorContext(
       } as FrameworkResponse,
     } as RequestContext,
   };
+}
+
+function createResponseView() {
+  const transform = vi.fn((value: unknown) => String(value).toUpperCase());
+
+  class ResponseView {
+    @Transform(transform)
+    id = 'response-1';
+
+    @Exclude()
+    internalState = 'internal';
+  }
+
+  return { view: new ResponseView(), transform };
 }
 
 describe('SerializerInterceptor', () => {
@@ -88,25 +103,37 @@ describe('SerializerInterceptor', () => {
     await expect(interceptor.intercept(context, next)).resolves.toEqual([{ id: 'u-1' }, { id: 'u-2' }]);
   });
 
-  it('preserves handler-owned responses once the response is committed', async () => {
-    class StreamOwner {
-      id = 'stream-1';
-
-      @Exclude()
-      internalState = 'owned-by-handler';
-    }
-
-    const owner = new StreamOwner();
+  it('returns the original DTO without running transforms after the handler commits', async () => {
+    const { view, transform } = createResponseView();
     const interceptor = new SerializerInterceptor();
     const context = createInterceptorContext();
     const next: CallHandler = {
       async handle() {
         context.requestContext.response.committed = true;
-        return owner;
+        return view;
       },
     };
 
-    await expect(interceptor.intercept(context, next)).resolves.toBe(owner);
+    const result = await interceptor.intercept(context, next);
+
+    expect(transform).toHaveBeenCalledTimes(0);
+    expect(result).toBe(view);
+  });
+
+  it('runs the DTO transform when the handler leaves the response uncommitted', async () => {
+    const { view, transform } = createResponseView();
+    const interceptor = new SerializerInterceptor();
+    const context = createInterceptorContext();
+    const next: CallHandler = {
+      async handle() {
+        return view;
+      },
+    };
+
+    const result = await interceptor.intercept(context, next);
+
+    expect(transform).toHaveBeenCalledTimes(1);
+    expect(result).toEqual({ id: 'RESPONSE-1' });
   });
 
   it.each(['text/event-stream', 'TEXT/EVENT-STREAM; charset=utf-8'])(
