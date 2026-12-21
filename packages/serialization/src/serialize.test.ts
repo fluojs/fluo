@@ -290,6 +290,20 @@ describe('serialize', () => {
     expect(serialized.second).toBe(serialized.first);
   });
 
+  it('reuses one serialized array when nested branches share an input array', () => {
+    const shared = ['alpha', 'beta'];
+    const input = {
+      first: { items: shared },
+      second: { items: shared },
+    };
+
+    const serialized = serialize(input) as typeof input;
+
+    expect(serialized.first.items).toEqual(['alpha', 'beta']);
+    expect(serialized.second.items).toBe(serialized.first.items);
+    expect(serialized.first.items).not.toBe(shared);
+  });
+
   it('preserves shared decorated class-instance references across sibling fields', () => {
     class ProfileView {
       @Expose()
