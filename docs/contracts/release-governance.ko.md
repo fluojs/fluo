@@ -67,6 +67,12 @@ changeset에 없는 패키지는 해당 릴리스에서 version이 올라가거�
 
 Prerelease workflow는 Changesets prerelease mode(`changeset pre enter <tag>`)를 사용합니다. 필요할 때 dedicated branch에서 prerelease mode에 진입하고, stable 릴리스 전에 `changeset pre exit`로 종료합니다.
 
+### main 푸시 검증
+
+읽기 전용 `readiness`와 `extended-verification`은 같은 푸시 SHA를 병렬로 검증합니다. `readiness`는 패키지를 한 번 빌드하고 테스트가 `dist`를 바꾸기 전에 보관한 뒤, 같은 체크아웃에서 Bun 검사와 릴리스 준비 검사 전체를 실행합니다. 준비 검사에 성공해야 빌드 사본을 업로드합니다. 정기 실행 결과로 두 검사를 대신할 수 없습니다.
+
+쓰기 및 OIDC 권한은 `release`에만 있습니다. 두 검사가 모두 성공하면 같은 Node 버전으로 고정 의존성을 설치하고 원본 실행, 커밋, 아티팩트 ID, 이름, 다이제스트를 확인합니다. 테스트 전 사본의 다이제스트까지 검증한 뒤 깨끗한 체크아웃에 패키지 출력을 복원합니다. 증거가 없거나 일치하지 않으면 stable 릴리스 검사와 Changesets 실행 전에 중단합니다. 워크플로 단위의 직렬화는 유지하며 진행 중인 배포를 취소하지 않습니다.
+
 ## Production Input Declarations
 
 **범위와 소유자.** 소비자에게 보이는 변경의 Changeset 의무는 tarball에 직접 들어가는 파일뿐 아니라 배포 파일을 생성하거나 런타임에서 읽는 저장소 입력에도 적용됩니다. 내부 선언은 [`tooling/governance/package-production-inputs.json`](../../tooling/governance/package-production-inputs.json)이 소유하며, 이 절이 선언·신뢰·유지보수 계약을 정합니다. 각 공개 패키지와 producer의 `owner`는 입력 완전성을 검토할 책임자입니다. 초기 소유자는 `.github/CODEOWNERS`의 `@ayden94`를 따릅니다. 이 내부 계약 도입만으로 package runtime/API/publish 설정이나 버전을 바꾸지 않습니다.

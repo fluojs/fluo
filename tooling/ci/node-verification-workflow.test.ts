@@ -287,7 +287,17 @@ it('gates publishing on the extended profile of the exact release source', () =>
   const extended = job(releaseWorkflow, 'extended-verification');
 
   // When / Then
-  expect(release).toContain('needs: extended-verification');
+  const readiness = job(releaseWorkflow, 'readiness');
+  expect(release).toContain('needs: [extended-verification, readiness]');
+  expect(readiness).not.toMatch(/^ +needs:/mu);
+  expect(readiness).toContain('contents: read');
+  expect(readiness).not.toMatch(/: write|secrets\.|changesets\/action/u);
+  expect(readiness).toContain('pnpm verify:release-readiness --skip-build');
+  expect(release).toContain('actions: read');
+  expect(release).toContain('changesets/action@');
+  expect(release).toContain('needs.readiness.outputs.artifact-id');
+  expect(release).toContain('needs.readiness.outputs.artifact-digest');
+  expect(release).toContain('--sha "$GITHUB_SHA" --name "release-build-$GITHUB_SHA" --run-id "$GITHUB_RUN_ID"');
   expect(extended).toContain('uses: ./.github/workflows/ci.yml');
   expect(extended).toContain('profile: extended');
   expect(extended).toContain(`source-sha: \${{ github.sha }}`);

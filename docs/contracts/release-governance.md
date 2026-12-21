@@ -67,6 +67,12 @@ PRs carrying `major` changesets require explicit maintainer approval and consume
 
 Prerelease workflow uses Changesets prerelease mode (`changeset pre enter <tag>`). Enter prerelease mode on a dedicated branch when needed; exit with `changeset pre exit` before stable releases.
 
+### Verification on a main push
+
+The read-only `readiness` job and `extended-verification` run concurrently for the same push SHA. Readiness builds the packages once, snapshots their `dist` directories before tests can change them, then runs the Bun checks and full release readiness on that checkout. Only a successful readiness job uploads the snapshot. A scheduled result cannot replace either check.
+
+The `release` job alone has write and OIDC permissions. It requires both jobs to succeed, installs frozen dependencies with the same Node version and checks the build artifact against the originating run, commit, artifact ID, name and digest. It verifies the pre-test snapshot digest before restoring the package outputs into an otherwise clean checkout. Missing or mismatched evidence stops the job before the stable lane check and Changesets. Workflow-level concurrency still serializes releases without interrupting an active publication.
+
 ## Production Input Declarations
 
 **Scope and ownership.** Consumer-visible Changeset requirements cover repository inputs that generate shipped files or are read at runtime, as well as files directly included in a tarball. [`tooling/governance/package-production-inputs.json`](../../tooling/governance/package-production-inputs.json) owns the internal declaration; this section owns its trust and maintenance contract. Each public package and producer names an `owner` responsible for reviewing input completeness. Initial ownership follows `@ayden94` in `.github/CODEOWNERS`. Introducing this internal contract alone changes no package runtime/API/publish configuration or version.
