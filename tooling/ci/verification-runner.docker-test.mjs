@@ -265,7 +265,7 @@ test('real Docker Vitest: apps and separate benchmark Node coverage -> authentic
   assert.deepEqual(JSON.parse(fields.tasks), ['static']);
   assert.deepEqual(JSON.parse(fields.compatibility), []);
   assert.equal(fields.has_build, 'false');
-  const jobs = { plan: { result: 'success' }, build: { result: 'skipped' },
+  const jobs = { plan: { result: 'success' }, host: { result: 'success' }, build: { result: 'skipped' },
     compatibility: { result: 'skipped' }, verification: { result: 'success' } };
 
   // When: execute all selected commands and genuine host evidence before aggregation.

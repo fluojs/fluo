@@ -5053,7 +5053,7 @@ describe('repository governance contracts', () => {
     const capabilities = catalog.tasks.flatMap(({ capabilities }) => capabilities);
 
     // Then
-    expect(ciWorkflow).toContain('needs: [plan, build, verification, compatibility]');
+    expect(ciWorkflow).toContain('needs: [plan, host, build, verification, compatibility]');
     expect(ciWorkflow).toContain('if: $' + '{{ always() }}');
     expect(ciWorkflow).toContain('--aggregate');
     expect(nodeWorkflow).toContain('verification-runner.mjs --plan');
