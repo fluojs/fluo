@@ -10,6 +10,7 @@ import { imageKeyFor, loadEnvironmentLock, validateVerificationEnvironment } fro
 
 const SHA = /^[0-9a-f]{40}$/;
 const DIGEST = /^[0-9a-f]{64}$/;
+const WIDE_PACKAGE_SELECTION = 500;
 const receiptSchema = JSON.parse(readFileSync(new URL('./local-verification-receipt.schema.json', import.meta.url), 'utf8'));
 
 export const digest = (value) => createHash('sha256').update(value).digest('hex');
@@ -113,6 +114,22 @@ function consumesReactTypegen({ executable, argv }) {
     || argv.includes('vitest') && argv.some((arg, index) => arg === '--project' && argv[index + 1] === 'examples')
       && !argv.some((arg) => arg.startsWith('examples/'))
     || ['typecheck', 'test', 'test:verify'].includes(argv[0]) && argv.length === 1;
+}
+
+// Keep standalone consumers and smoke commands on the original task. Only the
+// package suite and its runtime-local bootstrap belong on the second worker.
+function splitScopedPackages(task) {
+  const primary = task.id === 'packages-1';
+  if (!primary && task.id !== 'compatibility-floor' && task.id !== 'compatibility-next') return [task];
+  const suite = task.commands.find(({ argv }) => argv[0] === 'vitest' && argv[3] === 'packages');
+  if (!suite) throw new TypeError(`missing scoped package suite: ${task.id}`);
+  const shard = index => ({ ...suite, argv: [...suite.argv, `--shard=${index}/2`] });
+  return [
+    { ...task, commands: task.commands.map(command => command === suite ? shard(1) : command) },
+    { ...task, id: primary ? 'packages-2' : `${task.id}-2`,
+      capabilities: primary ? ['packages-2'] : task.capabilities,
+      commands: [...task.commands.filter(isCompatibilityBootstrap), shard(2)] },
+  ];
 }
 
 /** Full-PR only: split one composite secondary definition into four package shards plus one smoke task. */
@@ -296,6 +313,9 @@ export function buildVerificationPlan({ changedFiles, identity, manifest = readV
       }
     }
     tasks = tasks.filter(({ id }) => selected.has(id));
+    if (packagePaths.length && testCatalog.packages.filter(file => packagePaths.some(path => file.startsWith(path))).length >= WIDE_PACKAGE_SELECTION) {
+      tasks = tasks.flatMap(splitScopedPackages);
+    }
     for (const item of tasks) {
       if (!needsBuild) {
         item.dependencies = item.dependencies.filter((id) => id !== 'build');

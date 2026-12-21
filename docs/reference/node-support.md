@@ -14,13 +14,15 @@ Node floors are classified by role. The 15 Node-bound public packages that are p
 | Locked Node `26.x` | PR: independent frozen install/fresh build and affected package tests, relevant four-starter smoke; full PR: all packages; extended: full verification and browser journeys | Forward verification only; never publish |
 | Bun, Cloudflare Workers | Their existing independent adapter/native-runtime lanes | Runtime-native deployment contracts |
 
-The shared catalog in `tooling/ci/local-verification-manifest.json` retains 17 task definitions. Definition counts differ from profile-specific execution task counts. `tooling/ci/local-verification.mjs` freezes the plan, `tooling/ci/verification-runner.mjs` executes it, and `.github/workflows/node-verification.yml` hosts one task per invocation. Job counts for `.github/workflows/ci.yml` include plan resolution and the required `Verify` aggregate.
+The shared catalog in `tooling/ci/local-verification-manifest.json` retains 17 task definitions. Definition counts differ from profile-specific execution task counts. `tooling/ci/local-verification.mjs` freezes the plan, `tooling/ci/verification-runner.mjs` executes it, and `.github/workflows/node-verification.yml` hosts one task per invocation. Job counts for `.github/workflows/ci.yml` include `plan`, `host` and the required `Verify` aggregate.
 
 | Plan | Manifest definitions | Execution tasks | Expanded jobs | Secondary compatibility |
 | --- | --- | --- | --- | --- |
-| Full PR (`profile=pr`, `mode=full`) | 17 | 25 | 27 | Four package shards + one starter smoke task per runtime |
-| Extended (`profile=extended`, `mode=full`) | 17 | 17 | 19 | One composite task with full verification per runtime |
-| Scoped PR (`profile=pr`, `mode=scoped`) | 17 | Selection-dependent | Selection-dependent | Existing composite tasks when selected; no full PR shard expansion |
+| Full PR (`profile=pr`, `mode=full`) | 17 | 25 | 28 | Four package shards + one starter smoke task per runtime |
+| Extended (`profile=extended`, `mode=full`) | 17 | 17 | 20 | One composite task with full verification per runtime |
+| Scoped PR (`profile=pr`, `mode=scoped`) | 17 | Selection-dependent | Selection-dependent | One composite task per selected runtime, plus a second package shard for wide selections |
+
+For scoped PRs with at least 500 selected package test files, each of the three runtimes runs the same package filters in two Vitest shards. The first task retains all selected standalone commands and conditional smoke checks. The second repeats only the runtime-specific setup and runs the other half of the suite. Both primary tasks consume the verified build; each secondary task builds independently. The local and CI plans require results from both shards.
 
 Only full PR plans expand the `compatibility-floor` and `compatibility-next` definitions into `compatibility-floor-1`–`compatibility-floor-4` plus `compatibility-floor-smoke`, and `compatibility-next-1`–`compatibility-next-4` plus `compatibility-next-smoke`. Each task independently runs `pnpm install --frozen-lockfile` and a fresh `pnpm build` under its secondary Node. Package tasks run with `--shard=i/4 --maxWorkers=1`, JSON/default reporters and `/evidence/<task-id>-vitest.json`. Smoke tasks run the existing locked four-starter smoke once per runtime. This means ten independent installs/builds across the secondary runtimes; primary build artifacts do not replace secondary compiler verification. Scoped PRs retain affected package tests and conditional starter smoke in the same composite task. Extended retains full typecheck, lint, `test:verify` and the full starter matrix once per secondary runtime. Workflow partitions for build, compatibility and remaining verification tasks must be disjoint and cover every planned task.
 
@@ -38,7 +40,7 @@ This replaces the previous full three-version PR matrix with a full primary prof
 
 Scheduled runs report available Node 24/26 releases without changing the lock automatically. Generated starter PR checks use the four reviewed snapshots in `tooling/cli/verification-locks/`: external resolutions stay frozen, while current-source internal tarball integrity is rebound only after its dependency graph matches the snapshot. A changed graph fails with regeneration guidance. Capture replacement snapshots from real fresh installations with `captureStarterSnapshot` in `tooling/cli/starter-lockfile.mjs` and the pinned Bun YAML parser, review their dependency changes, then run the locked matrix. Standalone sandbox commands retain fresh resolution by default; the extended profile also runs a separate fresh-resolution starter matrix.
 
-The plan job and canonical local command both execute the real Docker runner fixture on the host before task fan-out. This verifies source isolation, artifact restoration and failure evidence without recursively starting Docker fixtures inside test containers. An unavailable daemon fails this gate rather than skipping it.
+In CI, `host` runs the real Docker runner fixture alongside build and compatibility jobs after `plan`. The canonical local command runs the fixture before task fan-out. Both verify source isolation, artifact restoration and failure evidence without recursively starting Docker fixtures inside test containers. An unavailable daemon fails this gate rather than skipping it.
 
 Tasks reuse pnpm's integrity-checked package store, but retain separate checkouts and `node_modules` layouts. Workspace build outputs cross task boundaries only through the verified build archive. Retried jobs update canonical artifact aliases only after saving attempt-specific task evidence, so earlier failure logs and browser traces remain available.
 
