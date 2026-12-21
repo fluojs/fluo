@@ -23,7 +23,9 @@ export class SerializerInterceptor implements Interceptor {
     }
 
     if (
-      context.handler.route.produces?.some((mediaType) => mediaType.toLowerCase().startsWith('text/event-stream'))
+      context.handler.route.produces?.some(
+        (mediaType) => mediaType.split(';', 1)[0]?.trimEnd().toLowerCase() === 'text/event-stream',
+      )
       && typeof value === 'object'
       && value !== null
       && Symbol.asyncIterator in value

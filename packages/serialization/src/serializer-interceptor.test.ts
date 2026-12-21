@@ -167,22 +167,25 @@ describe('SerializerInterceptor', () => {
     expect(result).toEqual({ id: 'u-1' });
   });
 
-  it('keeps DTO shaping for an AsyncIterable on a non-SSE route', async () => {
-    class UserView {
-      id = 'u-1';
+  it.each(['application/json', 'text/event-stream+json'])(
+    'keeps DTO shaping for an AsyncIterable on a %s route',
+    async (mediaType: string) => {
+      class UserView {
+        id = 'u-1';
 
-      @Exclude()
-      password = 'secret';
+        @Exclude()
+        password = 'secret';
 
-      async *[Symbol.asyncIterator]() {
-        yield this.id;
+        async *[Symbol.asyncIterator]() {
+          yield this.id;
+        }
       }
-    }
-    const interceptor = new SerializerInterceptor();
-    const context = createInterceptorContext({}, ['application/json']);
+      const interceptor = new SerializerInterceptor();
+      const context = createInterceptorContext({}, [mediaType]);
 
-    const result = await interceptor.intercept(context, { async handle() { return new UserView(); } });
+      const result = await interceptor.intercept(context, { async handle() { return new UserView(); } });
 
-    expect(result).toEqual({ id: 'u-1' });
-  });
+      expect(result).toEqual({ id: 'u-1' });
+    },
+  );
 });
