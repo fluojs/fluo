@@ -194,6 +194,7 @@ if (process.argv[1] && import.meta.url === new URL('file://'+process.argv[1]).hr
   const planFile = join(dirname(output), 'plan.json');
   const jobs = {
     plan: { result: 'success' },
+    host: { result: 'success' },
     build: { result: scenario === 'docs' ? 'skipped' : 'success' },
     compatibility: { result: scenario === 'docs' ? 'skipped' : 'success' },
     verification: { result: 'success' },

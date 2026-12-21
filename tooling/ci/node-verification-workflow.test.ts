@@ -79,13 +79,13 @@ for (const [mode, profile, changedFiles, floorNode] of [
     expect(JSON.parse(fields.compatibility ?? 'null')).toEqual(plan.tasks.map(({ id }) => id).filter((id) => id.startsWith('compatibility-')));
     const jobs = workflow.slice(workflow.indexOf('\njobs:\n'));
     expect([...jobs.matchAll(/^ {2}([a-zA-Z_][\w-]*):\n/gm)].map((match) => match[1]))
-      .toEqual(['plan', 'build', 'verification', 'compatibility', 'verify']);
+      .toEqual(['plan', 'host', 'build', 'verification', 'compatibility', 'verify']);
     expect(job(workflow, 'verification')).toContain(`task: \${{ fromJSON(needs.plan.outputs.tasks) }}`);
     expect(job(workflow, 'compatibility')).toContain(`task: \${{ fromJSON(needs.plan.outputs.compatibility) }}`);
     const reusableJobs = taskWorkflow.slice(taskWorkflow.indexOf('\njobs:\n'));
     expect([...reusableJobs.matchAll(/^ {2}([a-zA-Z_][\w-]*):\n/gm)].map((match) => match[1])).toEqual(['task']);
     if (mode === 'full') {
-      expect(plan.tasks.length + 2).toBe(profile === 'pr' ? 27 : 19);
+      expect(plan.tasks.length + 3).toBe(profile === 'pr' ? 28 : 20);
       expect(tasks).toContain('react-product');
       expect(JSON.parse(fields.compatibility)).toEqual(profile === 'extended' ? ['compatibility-floor', 'compatibility-next'] : [
         'compatibility-floor-1', 'compatibility-floor-2', 'compatibility-floor-3', 'compatibility-floor-4',
@@ -229,7 +229,7 @@ it('retains failed task evidence without expecting a website artifact', () => {
   expect(job(workflow, 'verify')).not.toContain('docs-site');
   expect(task).toMatch(/name: Upload task evidence including failures\n\s+if: \$\{\{ always\(\) && steps\.task-history\.outcome == 'success' \}\}/u);
   expect(task).toContain(`name: ci-result-\${{ inputs.task-id }}`);
-  expect(job(workflow, 'verify')).toContain('needs: [plan, build, verification, compatibility]');
+  expect(job(workflow, 'verify')).toContain('needs: [plan, host, build, verification, compatibility]');
   expect(job(workflow, 'verify')).toContain(`VERIFICATION_RESULTS: \${{ toJSON(needs) }}`);
   expect(job(workflow, 'verify')).toContain('--aggregate');
 });
@@ -238,20 +238,38 @@ it('keeps retry-safe canonical artifacts without discarding historical task evid
   // Given
   const taskSteps = job(taskWorkflow, 'task').split(/\n {6}- /u);
   const planSteps = job(workflow, 'plan').split(/\n {6}- /u);
+  const host = job(workflow, 'host');
+  const hostSteps = host.split(/\n {6}- /u);
 
   // When / Then
   for (const [steps, name] of [
     [taskSteps, 'ci-build-'], [taskSteps, 'ci-result-'],
-    [planSteps, 'ci-plan'], [planSteps, 'ci-result-host-checks'],
+    [planSteps, 'ci-plan'], [hostSteps, 'ci-result-host-checks'],
   ] as const) {
-    const uploads = steps.filter((step) => step.includes('uses: actions/upload-artifact@v6')
+    const uploads = steps.filter((step) => /uses: actions\/upload-artifact@(?:v6|[\da-f]{40} # v6)$/mu.test(step)
       && step.includes(`name: ${name}`));
     expect(uploads).toHaveLength(1);
     expect(uploads[0]).toContain('overwrite: true');
   }
   expect(taskWorkflow).toContain('name: ci-history-');
   expect(taskWorkflow).toContain('github.run_attempt');
+  expect(host).toContain(`name: ci-history-host-checks-\${{ github.run_attempt }}`);
+  expect(host).toContain("always() && steps.host-history.outcome == 'success'");
   expect(job(workflow, 'verify')).toContain('pattern: ci-result-*');
+});
+
+it('host checks: frozen plan available -> run alongside build and compatibility on the planned source', () => {
+  const host = job(workflow, 'host');
+
+  for (const id of ['host', 'build', 'compatibility']) {
+    expect(job(workflow, id)).toMatch(/^ {4}needs: plan$/mu);
+  }
+  expect(host).toContain(`ref: \${{ needs.plan.outputs.source-sha }}`);
+  expect(host).toContain(`key: \${{ needs.plan.outputs.image-cache-key }}`);
+  expect(host).toContain('name: ci-plan');
+  expect(host).toContain('verification-runner.mjs --plan .omo/ci-plan/plan.json --host-checks');
+  expect(host).not.toContain('continue-on-error');
+  expect(job(workflow, 'plan')).not.toContain('--host-checks');
 });
 
 it('gates publishing on the extended profile of the exact release source', () => {

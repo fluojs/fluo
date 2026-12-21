@@ -138,7 +138,7 @@ export function aggregateResults(plan, output, artifacts, jobResults = null, cat
   mkdirSync(artifacts, { recursive: true });
   if (jobResults !== null) {
     const groups = {
-      plan: true,
+      plan: true, host: true,
       build: plan.tasks.some(({ id }) => id === 'build'),
       compatibility: plan.tasks.some(({ id }) => id.startsWith('compatibility-')),
       verification: plan.tasks.some(({ id }) => id !== 'build' && !id.startsWith('compatibility-')),
