@@ -608,8 +608,11 @@ describe('CloudflareWorkerApplicationHost', () => {
       expect(failure.errors[1]).toEqual(new Error('Cloudflare Workers adapter shutdown timeout exceeded 10000ms.'));
       const next = host.ready();
       pending.push(next.then(readySettled, readySettled));
-      const repeated = await first.close('ignored').catch((error: unknown) => error);
-      expect(repeated).toBe(failure);
+      const repeated = vi.fn();
+      pending.push(first.close('ignored').then(repeated, repeated));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(repeated, 'aggregate repeated close before drain').toHaveBeenCalledTimes(1);
+      expect(repeated.mock.calls[0]?.[0]).toBe(failure);
       expect(readySettled).not.toHaveBeenCalled();
       expect(cleanup).toHaveBeenCalledTimes(1);
       await expectShutdown(await first.fetch(new Request('https://worker.test/slow'), {}, createExecutionContext()));
@@ -694,9 +697,11 @@ describe('CloudflareWorkerApplicationHost', () => {
       expect(results, `close at 10000ms (recovery fails: ${String(recoveryFails)})`).toHaveLength(2);
       expect(results[0]).toEqual(new Error('Cloudflare Workers adapter shutdown timeout exceeded 10000ms.'));
       expect(results[1]).toBe(results[0]);
-      await observeClose(generation.close('ignored after timeout'));
+      observeClose(generation.close('ignored after timeout'));
+      observeClose(host.close('also ignored after timeout'));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(results, `repeated close before drain (recovery fails: ${String(recoveryFails)})`).toHaveLength(4);
       expect(results[2]).toBe(results[0]);
-      await observeClose(host.close('also ignored after timeout'));
       expect(results[3]).toBe(results[0]);
       expect(generation.app.state).toBe('ready');
 
