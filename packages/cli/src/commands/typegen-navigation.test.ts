@@ -1,11 +1,11 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { tsImport } from 'tsx/esm/api';
 import ts from 'typescript';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 import { runTypegenCommand, type TypegenCommandRuntimeOptions } from './typegen.js';
 
@@ -27,15 +27,22 @@ async function loadBuildlessTypegenModules() {
   return { react, runtime, typegen };
 }
 
+function createWorkspace() {
+  return mkdtemp(join(tmpdir(), 'fluo-react-navigation-typegen-'));
+}
+
+function writeModuleManifest(cwd: string) {
+  return writeFile(join(cwd, 'package.json'), '{"type":"module"}\n', 'utf8');
+}
+
 async function createConsumerFixture() {
-  const cwd = await mkdtemp(join(tmpdir(), 'fluo-react-navigation-typegen-'));
+  const cwd = await createWorkspace();
   tempDirectories.push(cwd);
-  await writeFile(join(cwd, 'package.json'), '{"type":"module"}\n', 'utf8');
+  await writeModuleManifest(cwd);
   return { cwd };
 }
 
-async function createGeneratedArtifact() {
-  const { cwd } = await createConsumerFixture();
+async function generateNavigationSource(cwd: string) {
   const outputPath = join(cwd, 'generated', 'react-pages.ts');
   const runtime: TypegenCommandRuntimeOptions = {
     cwd,
@@ -45,7 +52,7 @@ async function createGeneratedArtifact() {
   };
   const exitCode = await runTypegenCommand([fixtureModulePath, '--output', outputPath], runtime);
   expect(exitCode).toBe(0);
-  return { cwd, outputPath };
+  return readFile(outputPath, 'utf8');
 }
 
 function compile(filePath: string): readonly ts.Diagnostic[] {
@@ -105,6 +112,47 @@ describe('fluo typegen navigation authoring', () => {
     ].join('\n'), 'utf8');
     expect(compile(consumerPath).map((diagnostic) => diagnostic.code).sort()).toEqual([2322, 2554]);
   });
+
+  it('rejects a void refresh implementation in the typed consumer interface', async () => {
+    // Given: the consumer implements the obsolete document-reload return type.
+    const fixture = await createConsumerFixture();
+    const consumerPath = join(fixture.cwd, 'legacy-refresh-consumer.ts');
+    await writeFile(consumerPath, [
+      `import type { ReactRouter } from ${JSON.stringify(reactClientModulePath)};`,
+      'const legacyRefresh: ReactRouter["refresh"] = () => undefined;',
+      'void legacyRefresh;',
+    ].join('\n'), 'utf8');
+
+    // When: TypeScript checks that consumer against the public router interface.
+    const diagnostics = compile(consumerPath);
+
+    // Then: the obsolete void signature is not assignable to the typed completion seam.
+    expect(diagnostics.map((diagnostic) => diagnostic.code)).toEqual([2322]);
+  });
+});
+
+describe('fluo typegen navigation authoring with generated routes', () => {
+  // Only the generated text is shared. Each consumer gets its own module path and TypeScript program.
+  let source: string;
+
+  beforeAll(async () => {
+    const cwd = await createWorkspace();
+    try {
+      await writeModuleManifest(cwd);
+      source = await generateNavigationSource(cwd);
+    } finally {
+      await rm(cwd, { force: true, recursive: true });
+    }
+  });
+
+  async function createGeneratedArtifact() {
+    const { cwd } = await createConsumerFixture();
+    const outputPath = join(cwd, 'generated', 'react-pages.ts');
+    await mkdir(dirname(outputPath));
+    await writeFile(outputPath, source, 'utf8');
+    return { cwd, outputPath };
+  }
+
   it('resolves generated Link props and push or replace calls to ordinary absolute hrefs', async () => {
     // Given: a generated artifact projected from static and parameterized HTTP page descriptors.
     const fixture = await createGeneratedArtifact();
@@ -171,23 +219,6 @@ describe('fluo typegen navigation authoring', () => {
 
     // Then: static routes need no params and parameterized routes accept their complete param object.
     expect(diagnostics.map((diagnostic) => diagnostic.code)).toEqual([]);
-  });
-
-  it('rejects a void refresh implementation in the typed consumer interface', async () => {
-    // Given: the consumer implements the obsolete document-reload return type.
-    const fixture = await createGeneratedArtifact();
-    const consumerPath = join(fixture.cwd, 'legacy-refresh-consumer.ts');
-    await writeFile(consumerPath, [
-      `import type { ReactRouter } from ${JSON.stringify(reactClientModulePath)};`,
-      'const legacyRefresh: ReactRouter["refresh"] = () => undefined;',
-      'void legacyRefresh;',
-    ].join('\n'), 'utf8');
-
-    // When: TypeScript checks that consumer against the public router interface.
-    const diagnostics = compile(consumerPath);
-
-    // Then: the obsolete void signature is not assignable to the typed completion seam.
-    expect(diagnostics.map((diagnostic) => diagnostic.code)).toEqual([2322]);
   });
 
   it('rejects unknown route ids in typed navigation authoring', async () => {
