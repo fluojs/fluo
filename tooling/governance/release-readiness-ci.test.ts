@@ -47,6 +47,36 @@ it('runs full same-commit release readiness before the stable lane gate and Chan
   expect(workflow.slice(0, publishJob)).not.toMatch(/: write|NPM_TOKEN|changesets\/action/u);
 });
 
+it('release runtime: failed version lookup or missing or mismatched Node evidence -> block before installation', () => {
+  const workflow = readFileSync(resolve(import.meta.dirname, '../../.github/workflows/release.yml'), 'utf8');
+  const script = (name: string) => {
+    const step = workflow.split('\n      - name: ').find(text => text.startsWith(`${name}\n`));
+    const command = step?.split('run: |\n')[1];
+    if (!command) throw new Error(`Missing release command: ${name}`);
+    return command;
+  };
+  const snapshot = script('Snapshot the build before tests can modify dist');
+  const failed = spawnSync('bash', ['-e', '-c', `
+    node() {
+      if [[ "$1" == "tooling/release/release-build.mjs" ]]; then printf '%064d' 1; else return 17; fi
+    }
+    GITHUB_OUTPUT=/dev/null
+    ${snapshot}
+  `]);
+  expect(failed.status).toBe(17);
+
+  const guard = script('Verify release Node version');
+  expect(workflow.indexOf(guard)).toBeLessThan(workflow.indexOf('      - name: Install release dependencies'));
+  const check = (expected: string) => spawnSync('bash', ['-e', '-c', guard], {
+    env: { ...process.env, EXPECTED_NODE: expected },
+  });
+  expect(check('').status).not.toBe(0);
+  expect(check('24.0.0-invalid').status).not.toBe(0);
+  expect(check(process.versions.node === '24.0.0' ? '24.0.1' : '24.0.0').status).not.toBe(0);
+  // Extended verification runs this test under Node 26 as well.
+  expect(check(process.versions.node).status === 0).toBe(process.versions.node.startsWith('24.'));
+});
+
 it('release build: wrong source or bytes -> refuse restoration before writing package files', () => {
   const root = mkdtempSync(join(tmpdir(), 'fluo-release-build-'));
   const script = resolve(import.meta.dirname, '../release/release-build.mjs');
