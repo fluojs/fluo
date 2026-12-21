@@ -1168,7 +1168,7 @@
         "packages/vite/tsconfig.build.json": "ce6041ae0497d5809f0825210d2bb31ded2b72fcead98c2116355b8e557abb31",
         "packages/websockets/tsconfig.json": "1a3ae27a2d98d063d5ed52cb1dee3f70d90ab3c4f5fa55f8b9b73ca3001bfccc",
         "packages/websockets/tsconfig.build.json": "63767b4c5a201c2ad796f3a7940775ae57eeca4874fb1713e7550c8dc0496eaa",
-        ".github/workflows/ci.yml": "e72c0c61662e28bf21e6c344486c84c2f0761c21e5fdc2f1e78af2aca3abbe2a",
+        ".github/workflows/ci.yml": "42eb5e64230ac5ea4afbbce4fac6745cd292167292783abfa8a3c5e0a5360383",
         ".github/workflows/extended-verification.yml": "be64442619b209313009b16c79f9b101853a8a39b3ec006d5a66c96ae6d2bb94",
         ".github/workflows/node-verification.yml": "b0f5306d9e4dabd6131bae1dc9ee7c5b0b0a5c2c9b8a93907348e89c1a3227c1",
         ".github/workflows/react-app-performance.yml": "68b995721efe575c31c75c848b087b8d904955a76ef8e90a88d405d7ac32a963",
