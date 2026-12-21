@@ -7738,8 +7738,8 @@ for (const removalFails of [false, true]) {
         f.update();
         return f;
       },
-      gate: "process.argv[2]==='pr' && process.argv[4]==='issue-44'",
-      releaseOnTick: true,
+      // Supplementary PR discovery runs after snapshotAll releases the lane lock.
+      gate: "process.argv[2]==='api' && process.argv.some(arg=>arg.includes('ExternalOverlapPullRequests'))",
       onListening: (fixtureRoot, server) => {
         server.once('close', () => { rootAtClose.listener = existsSync(fixtureRoot); });
         server.on('connection', socket => {
@@ -7749,11 +7749,16 @@ for (const removalFails of [false, true]) {
       },
     }, async ({ child, tick, output, recordBlocker }) => {
       child.once('close', () => { rootAtClose.child = existsSync(root); });
+      (await tick()).end('continue\n');
       const first = await output(text => text.split('\n').find(line =>
         line.includes('issue 44:') && line.includes('wait-preflight-overlap')));
       assert.match(first, /siblings=\[\{"issue":42,/u);
-      await tick();
+
+      // Hold the watcher outside the transaction until all three records have committed.
+      const paused = await tick();
       for (let attempt = 0; attempt < 3; attempt++) await recordBlocker();
+      paused.end('continue\n');
+      (await tick()).end('continue\n');
       const changed = await output(text => text.split('\n').find(line =>
         line.includes('issue 44: wait-preflight-overlap -> wait-preflight-overlap') && line.includes('siblings=[{"issue":43,')));
 
