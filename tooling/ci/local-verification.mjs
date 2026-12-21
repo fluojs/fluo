@@ -10,6 +10,7 @@ import { imageKeyFor, loadEnvironmentLock, validateVerificationEnvironment } fro
 
 const SHA = /^[0-9a-f]{40}$/;
 const DIGEST = /^[0-9a-f]{64}$/;
+const WIDE_PACKAGE_SELECTION = 500;
 const receiptSchema = JSON.parse(readFileSync(new URL('./local-verification-receipt.schema.json', import.meta.url), 'utf8'));
 
 export const digest = (value) => createHash('sha256').update(value).digest('hex');
@@ -115,6 +116,22 @@ function consumesReactTypegen({ executable, argv }) {
     || ['typecheck', 'test', 'test:verify'].includes(argv[0]) && argv.length === 1;
 }
 
+// Keep standalone consumers and smoke commands on the original task. Only the
+// package suite and its runtime-local bootstrap belong on the second worker.
+function splitScopedPackages(task) {
+  const primary = task.id === 'packages-1';
+  if (!primary && task.id !== 'compatibility-floor' && task.id !== 'compatibility-next') return [task];
+  const suite = task.commands.find(({ argv }) => argv[0] === 'vitest' && argv[3] === 'packages');
+  if (!suite) throw new TypeError(`missing scoped package suite: ${task.id}`);
+  const shard = index => ({ ...suite, argv: [...suite.argv, `--shard=${index}/2`] });
+  return [
+    { ...task, commands: task.commands.map(command => command === suite ? shard(1) : command) },
+    { ...task, id: primary ? 'packages-2' : `${task.id}-2`,
+      capabilities: primary ? ['packages-2'] : task.capabilities,
+      commands: [...task.commands.filter(isCompatibilityBootstrap), shard(2)] },
+  ];
+}
+
 /** Full-PR only: split one composite secondary definition into four package shards plus one smoke task. */
 function expandCompatibilityTask(task) {
   const bootstrap = task.commands.filter(isCompatibilityBootstrap);
@@ -170,7 +187,8 @@ export function buildVerificationPlan({ changedFiles, identity, manifest = readV
     }
     const commands = definition.commands.filter((item) => !item.when
       || item.when === 'isolated-benchmark' && applicableBenchmark
-      || item.when === 'react-app-benchmark' && applicableReactBenchmark)
+      || item.when === 'react-app-benchmark' && applicableReactBenchmark
+      || item.when.startsWith('package:') && (mode === 'full' || selection.packageNames.includes(item.when.slice(8))))
       .map((item) => {
         if (!['pnpm', 'node', 'bun'].includes(item.executable)
           || !Array.isArray(item.argv) || item.argv.some((arg) => typeof arg !== 'string') || item.cwd !== '.') {
@@ -254,7 +272,10 @@ export function buildVerificationPlan({ changedFiles, identity, manifest = readV
     }
     if (packagePaths.length) {
       selected.add('packages-1');
-      task('packages-1').commands = [install, command('pnpm', ['vitest', 'run', '--project', 'packages', ...packagePaths, '--maxWorkers=1'])];
+      // Consume restored dist before package tests exercise destructive writers.
+      task('packages-1').commands = [install,
+        ...task('packages-1').commands.filter(({ when }) => when?.startsWith('package:')),
+        command('pnpm', ['vitest', 'run', '--project', 'packages', ...packagePaths, '--maxWorkers=1'])];
       for (const id of ['compatibility-floor', 'compatibility-next']) {
         selected.add(id);
         task(id).commands = [install, buildCommands[1],
@@ -292,6 +313,9 @@ export function buildVerificationPlan({ changedFiles, identity, manifest = readV
       }
     }
     tasks = tasks.filter(({ id }) => selected.has(id));
+    if (packagePaths.length && testCatalog.packages.filter(file => packagePaths.some(path => file.startsWith(path))).length >= WIDE_PACKAGE_SELECTION) {
+      tasks = tasks.flatMap(splitScopedPackages);
+    }
     for (const item of tasks) {
       if (!needsBuild) {
         item.dependencies = item.dependencies.filter((id) => id !== 'build');

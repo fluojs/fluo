@@ -37,6 +37,65 @@ const options: NormalizedCacheModuleOptions = {
 describe('atomic cache update', () => {
   afterEach(() => vi.useRealTimers());
 
+  it('returns the committed memory snapshot without reevaluating reducer accessors', async () => {
+    // Given
+    const cache = new CacheService(new MemoryStore(), options);
+    let decisionReads = 0;
+    let nestedReads = 0;
+    const decision: CacheUpdate<{ nested: { count: number }; revision: number }> = {
+      action: 'set',
+      get value() {
+        decisionReads += 1;
+        return {
+          revision: decisionReads,
+          nested: { get count() { return ++nestedReads; } },
+        };
+      },
+    };
+
+    // When
+    const result = await cache.update('snapshot', () => decision);
+
+    // Then
+    expect(result).toEqual({ revision: 1, nested: { count: 1 } });
+    await expect(cache.get('snapshot')).resolves.toEqual({ revision: 1, nested: { count: 1 } });
+    expect({ decisionReads, nestedReads }).toEqual({ decisionReads: 1, nestedReads: 1 });
+    await cache.close();
+  });
+
+  it('isolates a committed memory value from the reducer object and returned nested object', async () => {
+    // Given
+    const cache = new CacheService(new MemoryStore(), options);
+    const value = { nested: { count: 1 } };
+
+    // When
+    const result = await cache.update('snapshot', () => ({ action: 'set', value }));
+
+    // Then
+    expect(result).toEqual({ nested: { count: 1 } });
+    value.nested.count = 2;
+    if (!result) throw new Error('The set update did not return its committed value.');
+    result.nested.count = 3;
+    await expect(cache.get('snapshot')).resolves.toEqual({ nested: { count: 1 } });
+    await cache.close();
+  });
+
+  it('preserves the prior memory value when snapshot preparation throws', async () => {
+    // Given
+    const cache = new CacheService(new MemoryStore(), options);
+    await cache.set('snapshot', { count: 1 });
+    const failure = new Error('Snapshot getter failed.');
+    const value = { get count(): number { throw failure; } };
+
+    // When
+    const update = cache.update('snapshot', () => ({ action: 'set', value }));
+
+    // Then
+    await expect(update).rejects.toBe(failure);
+    await expect(cache.get('snapshot')).resolves.toEqual({ count: 1 });
+    await cache.close();
+  });
+
   it('retains every increment when callers update the same key concurrently', async () => {
     // Given
     const cache = new CacheService(new MemoryStore(), options);

@@ -50,7 +50,11 @@ class TestPagesRequest extends Readable {
     super();
     this.headers = body === undefined
       ? headers
-      : { 'content-type': 'application/json', ...headers };
+      : {
+        'content-type': 'application/json',
+        'content-length': String(Buffer.byteLength(body)),
+        ...headers,
+      };
     this.method = method;
     this.url = url;
   }

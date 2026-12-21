@@ -23,7 +23,7 @@ or symlink targets. Never reset, stash, clean or delete the original checkout.
    watcher timeout. Reuse an authenticated terminal return via `recovery
    --action return` first. Preserve earlier failed attempts and their receipts.
 2. If the original managed worker ended before any command or edit and the
-   checkpoint is empty, use the [bound but never started procedure](operations-implementation-recovery.md)
+   checkpoint is empty, use the [reserved but never started procedure](operations-implementation-recovery.md)
    only when its strict `restart-unstarted` checks hold. Empty is not an
    adoptable change. Otherwise, review the terminal worker's snapshot and its
    ownership. Confirm no live writer, delegated workload or unresolved resource
@@ -34,6 +34,17 @@ or symlink targets. Never reset, stash, clean or delete the original checkout.
    inputs, conflicting scope, unavailable process inspection and private
    isolated restarts are not eligible. Use the existing separate procedure
    for [interrupted previous-boot fix-back](operations.md#isolated-fix-back).
+   For a dirty `fix-back` still at its reviewed starting HEAD after sibling
+   integration, refresh `origin/<base>` and keep the original checkpoint ID.
+   When the full snapshot contains upstream paths outside the contract,
+   adoption requires the current BLOCK and matching blockers. Check the
+   authored diff from the unique merge base with `origin/<base>` and every
+   staged, unstaged and untracked path separately against the contract. A
+   local edit to an upstream file is not exempt. The checkpoint still keeps
+   the full pinned-base diff; do not trim it or change the preflight base.
+   For a first `adoption-failed` with an accepted native Result, ordinary
+   adoption is forbidden. See the [one-time upstream repair](operations-implementation-recovery.md#upstream-test-repair)
+   exception for a verified Node suite baseline failure.
 3. Dispatch the returned registered implementer with the exact marker(s),
    `adoption` id, original cumulative diff anchor and `revalidate` requirements.
    Bind while live, **before** work. For Linux this needs a fresh managed

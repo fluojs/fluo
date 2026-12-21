@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
 import { readParts } from './review-native-delivery.mjs';
+import { pinPageGrant, shortPageName } from './review-binding.mjs';
 import { readPreparationArtifact, readReviewTransfer } from './workflow-preparation.mjs';
 
 const check = (condition, reason) => {
@@ -22,7 +23,8 @@ function privateDirectory(path) {
 }
 
 function prepareFiles(grant) {
-  check(process.argv.length === 3 && /^[a-f0-9]{64}$/u.test(grant), 'expected one review grant');
+  const short = process.argv.length === 4 && process.argv[3] === '--short-paths';
+  check((process.argv.length === 3 || short) && /^[a-f0-9]{64}$/u.test(grant), 'expected one review grant');
   const state = canonical(resolve('.omo'));
   const path = canonical(resolve(state, 'review-read-grants', grant));
   const bytes = readFileSync(path);
@@ -38,7 +40,8 @@ function prepareFiles(grant) {
   for (const { reference } of manifest.units) canonical(resolve(artifact_root, reference.path));
   readReviewTransfer(artifact_root, transfer);
   const parent = privateDirectory(resolve(state, 'review-read-pages'));
-  const directory = privateDirectory(resolve(parent, grant));
+  const directory = privateDirectory(resolve(parent, short ? shortPageName(grant) : grant));
+  if (short) pinPageGrant(directory, grant);
   let count = 0;
   const ends = [];
   for (const reference of [transfer.manifest, ...manifest.units.map(unit => unit.reference)]) {

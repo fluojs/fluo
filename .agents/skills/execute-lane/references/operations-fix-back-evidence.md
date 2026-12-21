@@ -184,6 +184,12 @@ contract.
 
 ## Test-only executable fix-back
 
+If the maintainer has separately selected a test's failure mode as the
+subject of an unresolved code BLOCK, use the
+[timeout-to-assertion comparison](test-sensitivity.md) only within its
+approved scope. This is not assertion RED, extra coverage or a fallback
+for an unsuccessful product proof. Otherwise the following rules apply.
+
 Before assignment, follow [historical RED preservation](#preserve-historical-red-before-dispatch).
 For review, apply the matching [capture and admission route](#implementation-context-and-evidence-routes),
 including [the authenticated Vitest collector](#vitest-green-and-authenticated-collection)

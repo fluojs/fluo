@@ -96,12 +96,12 @@ test('aggregate CLI rejects missing, failed, cancelled and skipped required work
       '--output', join(root, 'results'), '--artifacts', join(root, 'artifacts')], {
       env: { ...globalThis.process.env, VERIFICATION_RESULTS: JSON.stringify({
         plan: { result: 'success' }, build: { result }, verification: { result: 'success' },
-        compatibility: { result: 'success' },
+        compatibility: { result: 'success' }, host: { result: 'success' },
       }) },
       encoding: 'utf8',
     });
     assert.notEqual(process.status, 0, result);
-    assert.match(process.stderr, /missing task|job failed|skipped|cancelled/u);
+    assert.match(process.stderr, result === 'success' ? /missing task/u : /job failed/u);
   }
   assert.throws(() => aggregateResults(plan, join(root, 'results'), join(root, 'artifacts')), /missing task/u);
   assert.throws(() => aggregateResults(plan, join(root, 'results'), join(root, 'artifacts'), {
@@ -196,7 +196,7 @@ test('aggregate requires every full PR shard result and rejects cancelled jobs d
     commands: plan.hostChecks.map((command) => ({ command, exitCode: 0, signal: null, spawnError: null })),
     logs: [{ path: 'host-check-0.log', digest: digest('host fixture') }],
   })}\n`);
-  const jobs = { plan: { result: 'success' }, build: { result: 'success' },
+  const jobs = { plan: { result: 'success' }, host: { result: 'success' }, build: { result: 'success' },
     compatibility: { result: 'success' }, verification: { result: 'success' } };
 
   // When: every selected result exists.
@@ -205,6 +205,19 @@ test('aggregate requires every full PR shard result and rejects cancelled jobs d
   assert.equal(results.length, 25);
   assert.ok(results.some(({ taskId }) => taskId === 'react-product'));
   assert.ok(results.some(({ taskId }) => taskId === 'compatibility-floor-smoke'));
+  for (const result of ['failure', 'cancelled', 'skipped']) {
+    assert.throws(() => aggregateResults(plan, output, artifacts, { ...jobs, host: { result } }), /job failed/u);
+  }
+  const withoutHost = { ...jobs };
+  delete withoutHost.host;
+  assert.throws(() => aggregateResults(plan, output, artifacts, withoutHost), /job failed/u);
+  const hostPath = join(output, 'host-checks.json');
+  const hostBytes = readFileSync(hostPath);
+  rmSync(hostPath);
+  assert.throws(() => aggregateResults(plan, output, artifacts, jobs), /ENOENT.*host-checks\.json/u);
+  writeFileSync(hostPath, JSON.stringify({ ...JSON.parse(hostBytes), planDigest: '0'.repeat(64) }));
+  assert.throws(() => aggregateResults(plan, output, artifacts, jobs), /host integration evidence/u);
+  writeFileSync(hostPath, hostBytes);
 
   // When: one machine-consumed field is mutated on the otherwise intact fixture.
   // Then: workflow job state alone never certifies complete artifacts.
@@ -212,6 +225,38 @@ test('aggregate requires every full PR shard result and rejects cancelled jobs d
     /job failed|cancelled/u);
   assert.throws(() => aggregateResults(plan, output, artifacts, { ...jobs, build: { result: 'skipped' } }),
     /job failed|skipped/u);
+  for (const argv of [
+    '--filter @fluojs/platform-nextjs test:e2e',
+    '--test packages/email/tests/queue-binary-attachments.node.test.mjs',
+    '--test packages/discord/src/webhook-cancellation.test.ts',
+    '--test tooling/native-runtime/cloudflare-workers-response-cookie-conformance-harness.test.mjs',
+    '--test tooling/native-runtime/cloudflare-workers-response-cookie-conformance.test.mjs',
+  ]) {
+    const task = plan.tasks.find(({ commands }) => commands.some((command) => command.argv.join(' ') === argv));
+    assert.ok(task, argv);
+    const path = join(output, `${task.id}.json`);
+    const original = readFileSync(path, 'utf8');
+    const index = task.commands.findIndex((command) => command.argv.join(' ') === argv);
+    for (const mutate of [
+      (result) => { result.commands.splice(index, 1); },
+      (result) => { result.commands[index].exitCode = 1; },
+      (result) => { result.commands[index].signal = 'SIGTERM'; },
+      (result) => { result.commands[index].spawnError = 'spawn failed'; },
+      (result) => { result.commands[index].identityAfter.treeSha = '9'.repeat(40); },
+      (result) => { result.commands[index].command.argv = ['test:babel']; },
+    ]) {
+      const changed = JSON.parse(original);
+      mutate(changed);
+      writeFileSync(path, JSON.stringify(changed));
+      assert.throws(() => aggregateResults(plan, output, artifacts, jobs), /invalid task result|task command failed/u, argv);
+      writeFileSync(path, original);
+    }
+    const result = JSON.parse(original);
+    const logPath = join(output, result.logs[index].path);
+    writeFileSync(logPath, 'tampered');
+    assert.throws(() => aggregateResults(plan, output, artifacts, jobs), /task log changed/u, argv);
+    writeFileSync(logPath, 'synthetic success');
+  }
   const staticResultPath = join(output, 'static.json');
   const originalStaticResult = readFileSync(staticResultPath, 'utf8');
   const failedPreparation = JSON.parse(originalStaticResult);

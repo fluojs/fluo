@@ -218,6 +218,26 @@ Pages bridge는 raw `IncomingMessage`를 Web request로 변환하고 Fluo body
 parsing과 size limit을 그대로 사용하며 Web response를 `ServerResponse`로
 streaming합니다.
 
+`GET`과 `HEAD`에는 계속 본문이 없습니다. 다른 메서드에서도 네이티브 요청에
+`Content-Length`와 `Transfer-Encoding`이 모두 없으면 `Content-Type`만으로는
+Web request 본문을 만들지 않습니다. 반면 `Content-Length: 0`이나 종료 chunk만
+있는 chunked 프레이밍은 빈 스트림을 만듭니다. Multipart가 아닌 요청에서 본문이
+없으면 Fluo의 `body`와 `rawBody`는 `undefined`이고 사용자 parser를 호출하지
+않습니다. Text mode는 빈 스트림을 `''`로 읽고 사용자 parser는 `''`로 한 번
+호출되며, 두 모드 모두 `rawBody: true`일 때 0바이트를 보존합니다. 기본 parser는
+0바이트 입력의 `body`와 `rawBody`를 이전처럼 `undefined`로 둡니다.
+
+본문이 있는 `text/event-stream` 응답의 경우 Pages bridge는 첫 SSE 프레임을
+읽기 전에 확정된 응답 헤더를 전송합니다. 헤더를 보내기 위해 초기 이벤트나
+heartbeat를 보낼 필요는 없습니다.
+
+상태나 헤더를 복사하는 도중을 포함해 Web 응답 전달이 실패하면 bridge는
+획득한 reader로 본문을 한 번 취소합니다. 아직 reader를 획득하지 않았다면
+잠기지 않은 본문을 한 번 취소합니다. 본문이 없거나 다른 reader가 잠근
+본문은 건드리지 않습니다. Bridge는 자신이 획득한 reader의 lock과
+listener를 정리한 뒤, 취소에 실패하거나 정리 도중 client 연결이 끊겨도
+원래 전달 오류로 reject합니다.
+
 입력은 Fluo parser보다 앞서 큐에 쌓지 않고 필요할 때 읽습니다. 크기를 초과한
 업로드에는 전송이 끝나기 전에도 HTTP 413을 보낼 수 있습니다. Bridge는 응답을
 보낸 뒤에만 남은 입력을 버려 drain하며 socket 소유권은 가져오지 않습니다.
@@ -489,10 +509,16 @@ const app = await FluoFactory.create(AppModule, {
 await app.listen();
 ```
 
-- `maxBodySize`: bytes 단위의 non-negative maximum request body size
-- `rawBody`: parsed request bytes를 `context.request.rawBody`에 보존
-- `headRouting`: 선택적인 `'explicit-or-get'` 라우팅과 body 없는 HEAD lifecycle; [HEAD Routing](#head-routing) 참조
+- `maxBodySize`: 생략하거나 요청 본문 최대 바이트 수를 음수가 아닌 안전한 정수로 지정
+- `rawBody`: 생략, `undefined`, 원시 boolean만 허용. `true`이면 파싱한 요청의 바이트를 `context.request.rawBody`에 보존
+- `headRouting`: 생략, `undefined`, `'explicit-or-get'`만 허용. `'explicit-or-get'`으로 라우팅과 본문 없는 HEAD 수명주기를 활성화. [HEAD Routing](#head-routing) 참조
 - Fluo runtime options는 일반 `FluoFactory.create()` options에 유지
+
+`new NextHttpApplicationAdapter(options)`와
+`NextHttpApplicationAdapter.create(options)`는 `headRouting`, `rawBody`, 또는
+`maxBodySize` 값이 잘못되면 root에서 export하는 `InvalidNextAdapterOptionError`를
+동기적으로 던집니다. 유효한 설정의 동작은 그대로입니다. `null`이나 `'true'`와 같이
+지원하지 않는 값을 전달하던 JavaScript 호출자는 옵션을 생략하거나 허용된 값으로 바꾸세요.
 
 ## Runtime contract
 

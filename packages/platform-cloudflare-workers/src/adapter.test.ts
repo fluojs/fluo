@@ -124,6 +124,28 @@ function readDocumentedWorkerLifecycleContract(readme: string, locale: string): 
   };
 }
 
+function runtimeWorkerLifecycleContract(): DocumentedWorkerLifecycleContract {
+  const capability = CloudflareWorkerHttpApplicationAdapter.create().getRealtimeCapability();
+  if (!capability.bindingInstallation) {
+    throw new Error('Expected the Cloudflare Workers adapter to expose websocket binding installation.');
+  }
+  return {
+    closeOwnership: {
+      inFetchManagement: 'wait-until',
+      outOfBand: 'await',
+      restart: 'restartable',
+    },
+    realtimeCapability: {
+      bindingInstallationVersion: capability.bindingInstallation.version,
+      contract: capability.contract,
+      kind: capability.kind,
+      mode: capability.mode,
+      support: capability.support,
+      version: capability.version,
+    },
+  };
+}
+
 function createMockWorkerWebSocket(): CloudflareWorkerWebSocket {
   const listeners = {
     close: [] as Array<(event: Event) => void>,
@@ -202,31 +224,42 @@ describe('@fluojs/platform-cloudflare-workers', () => {
   it('keeps the machine-consumed realtime capability contract synchronized with both READMEs', () => {
     const englishReadme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
     const koreanReadme = readFileSync(new URL('../README.ko.md', import.meta.url), 'utf8');
-    const capability = CloudflareWorkerHttpApplicationAdapter.create().getRealtimeCapability();
-
-    if (!capability.bindingInstallation) {
-      throw new Error('Expected the Cloudflare Workers adapter to expose websocket binding installation.');
-    }
-
-    const expectedDocumentationContract = {
-      closeOwnership: {
-        inFetchManagement: 'wait-until',
-        outOfBand: 'await',
-        restart: 'restartable',
-      },
-      realtimeCapability: {
-        bindingInstallationVersion: capability.bindingInstallation.version,
-        contract: capability.contract,
-        kind: capability.kind,
-        mode: capability.mode,
-        support: capability.support,
-        version: capability.version,
-      },
-    };
+    const expectedDocumentationContract = runtimeWorkerLifecycleContract();
 
     expect(readDocumentedWorkerLifecycleContract(englishReadme, 'English')).toEqual(expectedDocumentationContract);
     expect(readDocumentedWorkerLifecycleContract(koreanReadme, 'Korean')).toEqual(expectedDocumentationContract);
   });
+
+  it.each(['README.md', 'README.ko.md'])('allows JSON formatting changes in %s while comparing the real capability', (locale) => {
+    const original = readFileSync(new URL(`../${locale}`, import.meta.url), 'utf8');
+    const contract = readDocumentedWorkerLifecycleContract(original, locale);
+    const reformatted = original.replace(/```json\n[\s\S]*?\n```/u, `\`\`\`json\n${JSON.stringify(contract)}\n\`\`\``);
+    expect(reformatted).not.toBe(original);
+
+    expect(readDocumentedWorkerLifecycleContract(reformatted, locale)).toEqual(runtimeWorkerLifecycleContract());
+  });
+
+  it.each(['README.md', 'README.ko.md'].flatMap((locale) => ([
+    ['realtimeCapability', 'bindingInstallationVersion', 2],
+    ['realtimeCapability', 'contract', 'socket-io'],
+    ['realtimeCapability', 'kind', 'server-backed'],
+    ['realtimeCapability', 'mode', 'server-upgrade'],
+    ['realtimeCapability', 'support', 'unsupported'],
+    ['realtimeCapability', 'version', 2],
+    ['closeOwnership', 'inFetchManagement', 'await'],
+    ['closeOwnership', 'outOfBand', 'fire-and-forget'],
+    ['closeOwnership', 'restart', 'terminal'],
+  ] as const).map(([group, field, value]) => [locale, group, field, value] as const)))(
+    'detects independent %s %s.%s drift against the real capability',
+    (locale, _group, field, value) => {
+      const original = readFileSync(new URL(`../${locale}`, import.meta.url), 'utf8');
+      const pattern = new RegExp(`"${field}"\\s*:\\s*(?:\\d+|"[^"]*")`, 'u');
+      const mutated = original.replace(pattern, `"${field}": ${JSON.stringify(value)}`);
+      expect(mutated).not.toBe(original);
+
+      expect(readDocumentedWorkerLifecycleContract(mutated, String(locale))).not.toEqual(runtimeWorkerLifecycleContract());
+    },
+  );
 
   it('keeps the Worker adapter runtime import path free of the HTTP root barrel', () => {
     const source = readFileSync(new URL('./adapter.ts', import.meta.url), 'utf8');

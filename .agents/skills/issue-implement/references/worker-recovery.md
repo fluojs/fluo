@@ -39,6 +39,36 @@ and all required focused checks. A complete committed candidate needs no
 empty commit. Return a fresh Result with original previous head and actual
 cumulative paths.
 
+### Verification only after Result loss
+
+If the lead supplies `verificationOnly`, it overrides ordinary adoption's
+permission to edit. Wait outside the checkout for the fresh live recovery
+binding and checkpoint confirmation. On Linux wait for the new managed
+receiver and use only its transport. Confirm the assigned branch, physical
+worktree, exact `head_sha`, `tree_sha`, clean status and cumulative
+`changed_files` from the unchanged original starting head. Do **not**
+edit, stage, commit, merge or repair anything. Run every original local
+requirement on that candidate and check identity again. On any failure
+or drift, stop with evidence. Otherwise return only a fresh exact Result
+as the final answer, with the original previous head and the existing
+candidate commit. Never copy a prior worker's claims or evidence. The lead
+must independently rerun all local checks before record.
+
+### Upstream test repair
+
+Only when the trusted adoption returns both `failedHead` and `upstreamRepair`
+and the lead explicitly permits local integration: after live binding and
+checkpoint confirmation, verify the clean assigned HEAD equals `failedHead`.
+In that checkout only, integrate the exact `upstreamRepair` as the second
+parent (`git merge --no-ff --no-edit "$upstreamRepair"`). No PR merge,
+push, rebase, conflict resolution, extra edits or substitute commit. Stop
+and report any conflict or drift. The full authored delta from the original
+starting head to `failedHead` must be byte- and mode-identical to the delta
+from the repair to the merge. Keep `previous_head_sha` and those authored
+paths, not upstream files, in the new Result. Re-run all required checks
+against the new merge HEAD. Only the lead's recovery admission can verify
+this exception; standalone `implement-result` has no repair authority.
+
 ## Verify a command-corrected committed candidate
 
 The distinct lead-prepared `kind:"recovery-input"` binds an existing candidate

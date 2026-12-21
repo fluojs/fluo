@@ -125,6 +125,17 @@ function createDeferred<T>(): Deferred<T> {
   };
 }
 
+async function awaitSignal(signal: Promise<unknown>, description: string): Promise<void> {
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([signal, new Promise<never>((_resolve, reject) => {
+      timeout = setTimeout(() => reject(new Error(`Timed out waiting for ${description}.`)), 1_000);
+    })]);
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 function createCacheService(store: CacheStore, options: Partial<NormalizedCacheModuleOptions> = {}) {
   const mergedOptions: NormalizedCacheModuleOptions = {
     ...baseOptions,
@@ -291,6 +302,7 @@ describe('CacheService — general cache contract (outside HTTP interceptor)', (
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.useRealTimers();
   });
 
@@ -366,27 +378,67 @@ describe('CacheService — general cache contract (outside HTTP interceptor)', (
       await expect(cache.get('key')).resolves.toEqual({ computed: true });
     });
 
-    it('deduplicates concurrent remember misses for the same key', async () => {
-      let resolveLoader: ((value: { computed: boolean }) => void) | undefined;
-      const cache = createCacheService(createStore());
-      const loader = vi.fn(
-        () =>
-          new Promise<{ computed: boolean }>((resolve) => {
-            resolveLoader = resolve;
-          }),
-      );
+    it('shares concurrent same-key remember misses and serves a later hit from the store', async () => {
+      const entered = createDeferred<void>();
+      const allowSecondRead = createDeferred<void>();
+      const readsFinished = createDeferred<void>();
+      const release = createDeferred<{ computed: boolean }>();
+      const value = { computed: true };
+      const store = createStore();
+      const read = store.get.bind(store);
+      const readResults: unknown[] = [];
+      let readsStarted = 0;
+      vi.spyOn(store, 'get').mockImplementation(async <T>(key: string) => {
+        readsStarted += 1;
+        if (readsStarted === 2) {
+          await allowSecondRead.promise;
+        }
+        const result = await read<T>(key);
+        readResults.push(result);
+        if (readResults.length === 2) {
+          readsFinished.resolve();
+        }
+        return result;
+      });
+      const cache = createCacheService(store);
+      const loader = vi.fn(() => {
+        entered.resolve();
+        return release.promise;
+      });
 
       const first = cache.remember('key', loader);
       const second = cache.remember('key', loader);
 
-      await vi.waitFor(() => {
-        expect(loader).toHaveBeenCalledTimes(1);
-      });
-      resolveLoader?.({ computed: true });
+      const settlement = Promise.allSettled([first, second]);
+      try {
+        await awaitSignal(entered.promise, 'same-key loader to enter');
+        allowSecondRead.resolve();
+        await awaitSignal(readsFinished.promise, 'both store reads while the loader is pending');
+        expect(readResults).toEqual([undefined, undefined]);
 
-      await expect(first).resolves.toEqual({ computed: true });
-      await expect(second).resolves.toEqual({ computed: true });
-      await expect(cache.get('key')).resolves.toEqual({ computed: true });
+        release.resolve(value);
+        await awaitSignal(settlement, 'both concurrent remember calls to settle');
+        expect(await settlement).toEqual([
+          { status: 'fulfilled', value },
+          { status: 'fulfilled', value },
+        ]);
+        expect(loader).toHaveBeenCalledTimes(1);
+
+        const laterLoader = vi.fn(async () => ({ computed: false }));
+        const later = cache.remember('key', laterLoader);
+        await awaitSignal(later, 'the later remember hit to settle');
+        await expect(later).resolves.toEqual(value);
+        expect(laterLoader).not.toHaveBeenCalled();
+        expect(readResults).toEqual([undefined, undefined, value]);
+      } finally {
+        allowSecondRead.resolve();
+        release.resolve(value);
+        try {
+          await awaitSignal(settlement, 'concurrent remember cleanup');
+        } finally {
+          await awaitSignal(cache.close(), 'cache close');
+        }
+      }
     });
 
     it('remember uses provided TTL', async () => {
@@ -407,19 +459,27 @@ describe('CacheService — general cache contract (outside HTTP interceptor)', (
     });
 
     it('does not repopulate a key when del runs while remember is still loading', async () => {
-      let resolveLoader: ((value: { computed: boolean }) => void) | undefined;
+      const entered = createDeferred<void>();
+      const release = createDeferred<{ computed: boolean }>();
       const cache = createCacheService(createStore());
-      const loader = vi.fn(
-        () =>
-          new Promise<{ computed: boolean }>((resolve) => {
-            resolveLoader = resolve;
-          }),
-      );
+      const loader = vi.fn(() => {
+        entered.resolve();
+        return release.promise;
+      });
 
       const pending = cache.remember('key', loader);
-      await Promise.resolve();
-      await cache.del('key');
-      resolveLoader?.({ computed: true });
+      const settlement = Promise.allSettled([pending]);
+      let deleteSettlement: Promise<PromiseSettledResult<void>[]> | undefined;
+      try {
+        await awaitSignal(entered.promise, 'loader to enter before del');
+        const deletion = cache.del('key');
+        deleteSettlement = Promise.allSettled([deletion]);
+        await awaitSignal(deletion, 'del without awaiting the origin loader');
+      } finally {
+        release.resolve({ computed: true });
+        await settlement;
+        await deleteSettlement;
+      }
 
       await expect(pending).resolves.toEqual({ computed: true });
       await expect(cache.get('key')).resolves.toBeUndefined();
@@ -427,30 +487,33 @@ describe('CacheService — general cache contract (outside HTTP interceptor)', (
 
     it('clears invalidation bookkeeping after churn across many deleted in-flight keys', async () => {
       const cache = createCacheService(createStore());
-      const resolvers = new Map<string, (value: { computed: string }) => void>();
 
       const pendingLoads = Array.from({ length: 50 }, (_, index) => {
         const key = `key:${index}`;
+        const entered = createDeferred<void>();
+        const release = createDeferred<{ computed: string }>();
 
-        const pending = cache.remember(
-          key,
-          () =>
-            new Promise<{ computed: string }>((resolve) => {
-              resolvers.set(key, resolve);
-            }),
-        );
+        const pending = cache.remember(key, () => {
+          entered.resolve();
+          return release.promise;
+        });
 
-        return { key, pending };
+        return { key, pending, entered, release };
       });
 
-      await Promise.resolve();
-
-      await Promise.all(pendingLoads.map(async ({ key }) => {
-        await cache.del(key);
-      }));
-
-      for (const { key } of pendingLoads) {
-        resolvers.get(key)?.({ computed: key });
+      const settlement = Promise.allSettled(pendingLoads.map(({ pending }) => pending));
+      let deletes: Promise<PromiseSettledResult<void>[]> | undefined;
+      try {
+        await awaitSignal(Promise.all(pendingLoads.map(({ entered }) => entered.promise)), 'all 50 loaders to enter');
+        const operations = pendingLoads.map(({ key }) => cache.del(key));
+        deletes = Promise.allSettled(operations);
+        await awaitSignal(Promise.all(operations), 'all 50 deletions to finish');
+      } finally {
+        for (const { key, release } of pendingLoads) {
+          release.resolve({ computed: key });
+        }
+        await settlement;
+        await deletes;
       }
 
       await Promise.all(pendingLoads.map(({ pending }) => pending));
@@ -461,69 +524,81 @@ describe('CacheService — general cache contract (outside HTTP interceptor)', (
     });
 
     it('reset clears in-flight and pending load bookkeeping without repopulating stale values', async () => {
-      let resolveLoader: ((value: { computed: boolean }) => void) | undefined;
+      const entered = createDeferred<void>();
+      const release = createDeferred<{ computed: boolean }>();
       const cache = createCacheService(createStore());
-      const loader = vi.fn(
-        () =>
-          new Promise<{ computed: boolean }>((resolve) => {
-            resolveLoader = resolve;
-          }),
-      );
-
-      const pending = cache.remember('key', loader);
-      await vi.waitFor(() => {
-        expect(loader).toHaveBeenCalledTimes(1);
+      const loader = vi.fn(() => {
+        entered.resolve();
+        return release.promise;
       });
 
-      await cache.reset();
+      const pending = cache.remember('key', loader);
+      const settlement = Promise.allSettled([pending]);
+      let resetSettlement: Promise<PromiseSettledResult<void>[]> | undefined;
+      try {
+        await awaitSignal(entered.promise, 'loader to enter before reset');
+        expect(loader).toHaveBeenCalledTimes(1);
+        const reset = cache.reset();
+        resetSettlement = Promise.allSettled([reset]);
+        await awaitSignal(reset, 'reset without awaiting the origin loader');
 
-      const inflight = Reflect.get(cache as object, 'inflight');
-      const pendingLoads = Reflect.get(cache as object, 'pendingLoads');
-      expect(inflight).toBeInstanceOf(Map);
-      expect(pendingLoads).toBeInstanceOf(Map);
-      expect((inflight as Map<string, Promise<unknown>>).size).toBe(0);
-      expect((pendingLoads as Map<string, number>).size).toBe(0);
-
-      resolveLoader?.({ computed: true });
+        const inflight = Reflect.get(cache as object, 'inflight');
+        const pendingLoads = Reflect.get(cache as object, 'pendingLoads');
+        expect(inflight).toBeInstanceOf(Map);
+        expect(pendingLoads).toBeInstanceOf(Map);
+        expect((inflight as Map<string, Promise<unknown>>).size).toBe(0);
+        expect((pendingLoads as Map<string, number>).size).toBe(0);
+      } finally {
+        release.resolve({ computed: true });
+        await settlement;
+        await resetSettlement;
+      }
 
       await expect(pending).resolves.toEqual({ computed: true });
       await expect(cache.get('key')).resolves.toBeUndefined();
     });
 
     it('does not let a pre-reset loader delete replacement loader bookkeeping for the same key', async () => {
-      let resolveOldLoader: ((value: { source: 'old' }) => void) | undefined;
-      let resolveNewLoader: ((value: { source: 'new' }) => void) | undefined;
+      const oldEntered = createDeferred<void>();
+      const newEntered = createDeferred<void>();
+      const oldRelease = createDeferred<{ source: 'old' }>();
+      const newRelease = createDeferred<{ source: 'new' }>();
       const cache = createCacheService(createStore());
-      const oldLoader = vi.fn(
-        () =>
-          new Promise<{ source: 'old' }>((resolve) => {
-            resolveOldLoader = resolve;
-          }),
-      );
-      const newLoader = vi.fn(
-        () =>
-          new Promise<{ source: 'new' }>((resolve) => {
-            resolveNewLoader = resolve;
-          }),
-      );
+      const oldLoader = vi.fn(() => {
+        oldEntered.resolve();
+        return oldRelease.promise;
+      });
+      const newLoader = vi.fn(() => {
+        newEntered.resolve();
+        return newRelease.promise;
+      });
 
       const oldPending = cache.remember('key', oldLoader);
-      await vi.waitFor(() => {
+      const oldSettlement = Promise.allSettled([oldPending]);
+      let newPending: Promise<{ source: 'new' }> | undefined;
+      let newSettlement: Promise<PromiseSettledResult<{ source: 'new' }>[]> | undefined;
+      let resetSettlement: Promise<PromiseSettledResult<void>[]> | undefined;
+      let deleteSettlement: Promise<PromiseSettledResult<void>[]> | undefined;
+      try {
+        await awaitSignal(oldEntered.promise, 'pre-reset loader to enter');
         expect(oldLoader).toHaveBeenCalledTimes(1);
-      });
-
-      await cache.reset();
-
-      const newPending = cache.remember('key', newLoader);
-      await vi.waitFor(() => {
+        const reset = cache.reset();
+        resetSettlement = Promise.allSettled([reset]);
+        await awaitSignal(reset, 'reset before starting replacement loader');
+        newPending = cache.remember('key', newLoader);
+        newSettlement = Promise.allSettled([newPending]);
+        await awaitSignal(newEntered.promise, 'replacement loader to enter');
         expect(newLoader).toHaveBeenCalledTimes(1);
-      });
-
-      resolveOldLoader?.({ source: 'old' });
-      await expect(oldPending).resolves.toEqual({ source: 'old' });
-
-      await cache.del('key');
-      resolveNewLoader?.({ source: 'new' });
+        oldRelease.resolve({ source: 'old' });
+        await expect(oldPending).resolves.toEqual({ source: 'old' });
+        const deletion = cache.del('key');
+        deleteSettlement = Promise.allSettled([deletion]);
+        await awaitSignal(deletion, 'del while replacement loader is pending');
+      } finally {
+        oldRelease.resolve({ source: 'old' });
+        newRelease.resolve({ source: 'new' });
+        await Promise.all([oldSettlement, newSettlement, resetSettlement, deleteSettlement]);
+      }
 
       await expect(newPending).resolves.toEqual({ source: 'new' });
       await expect(cache.get('key')).resolves.toBeUndefined();
@@ -702,6 +777,7 @@ describe('CacheService — general cache contract (outside HTTP interceptor)', (
   });
 
   it('does not write a remember value after close starts while the loader is in flight', async () => {
+    const loaderEntered = createDeferred<void>();
     const loaderDeferred = createDeferred<{ computed: boolean }>();
     const store: CacheStore = {
       close: vi.fn(async () => undefined),
@@ -711,14 +787,23 @@ describe('CacheService — general cache contract (outside HTTP interceptor)', (
       set: vi.fn(async () => undefined),
     };
     const cache = createCacheService(store);
-    const pending = cache.remember('key', () => loaderDeferred.promise);
-
-    await vi.waitFor(() => {
-      expect(store.get).toHaveBeenCalledTimes(1);
+    const pending = cache.remember('key', () => {
+      loaderEntered.resolve();
+      return loaderDeferred.promise;
     });
-
-    await cache.close();
-    loaderDeferred.resolve({ computed: true });
+    const settlement = Promise.allSettled([pending]);
+    let closeSettlement: Promise<PromiseSettledResult<void>[]> | undefined;
+    try {
+      await awaitSignal(loaderEntered.promise, 'loader to enter before close');
+      expect(store.get).toHaveBeenCalledTimes(1);
+      const close = cache.close();
+      closeSettlement = Promise.allSettled([close]);
+      await awaitSignal(close, 'close without awaiting the origin loader');
+    } finally {
+      loaderDeferred.resolve({ computed: true });
+      await settlement;
+      await closeSettlement;
+    }
 
     await expect(pending).resolves.toEqual({ computed: true });
     expect(store.close).toHaveBeenCalledTimes(1);
@@ -736,6 +821,7 @@ describe('CacheService — general cache contract (outside HTTP interceptor)', (
 
   it('serializes reset between already-started and later store operations', async () => {
     const events: string[] = [];
+    const getEntered = createDeferred<void>();
     const getDeferred = createDeferred<void>();
     const store: CacheStore = {
       async del() {
@@ -743,6 +829,7 @@ describe('CacheService — general cache contract (outside HTTP interceptor)', (
       },
       async get<T>() {
         events.push('get:start');
+        getEntered.resolve();
         await getDeferred.promise;
         events.push('get:end');
         return 'before-reset' as T;
@@ -756,18 +843,22 @@ describe('CacheService — general cache contract (outside HTTP interceptor)', (
     };
     const cache = createCacheService(store);
     const pendingGet = cache.get('key');
-
-    await vi.waitFor(() => {
+    const getSettlement = Promise.allSettled([pendingGet]);
+    let pendingReset: Promise<void> | undefined;
+    let pendingSet: Promise<void> | undefined;
+    let writeSettlement: Promise<PromiseSettledResult<void>[]> | undefined;
+    try {
+      await awaitSignal(getEntered.promise, 'store read to enter before reset');
       expect(events).toEqual(['get:start']);
-    });
-
-    const pendingReset = cache.reset();
-    const pendingSet = cache.set('key', 'after-reset');
-
-    await Promise.resolve();
-    expect(events).toEqual(['get:start']);
-
-    getDeferred.resolve();
+      pendingReset = cache.reset();
+      pendingSet = cache.set('key', 'after-reset');
+      writeSettlement = Promise.allSettled([pendingReset, pendingSet]);
+      expect(events).toEqual(['get:start']);
+    } finally {
+      getDeferred.resolve();
+      await getSettlement;
+      await writeSettlement;
+    }
 
     await expect(pendingGet).resolves.toBe('before-reset');
     await pendingReset;
@@ -777,7 +868,9 @@ describe('CacheService — general cache contract (outside HTTP interceptor)', (
 
   it('does not let a reset-interrupted remember register stale inflight work for later callers', async () => {
     const events: string[] = [];
+    const getEntered = createDeferred<void>();
     const getDeferred = createDeferred<void>();
+    const oldLoaderEntered = createDeferred<void>();
     const oldLoaderDeferred = createDeferred<{ source: 'old' }>();
     const store: CacheStore = {
       async del() {
@@ -785,6 +878,7 @@ describe('CacheService — general cache contract (outside HTTP interceptor)', (
       },
       async get<T>() {
         events.push('get:start');
+        getEntered.resolve();
         await getDeferred.promise;
         events.push('get:end');
         return undefined as T | undefined;
@@ -797,25 +891,35 @@ describe('CacheService — general cache contract (outside HTTP interceptor)', (
       },
     };
     const cache = createCacheService(store);
-    const oldLoader = vi.fn(() => oldLoaderDeferred.promise);
+    const oldLoader = vi.fn(() => {
+      oldLoaderEntered.resolve();
+      return oldLoaderDeferred.promise;
+    });
     const newLoader = vi.fn(async () => ({ source: 'new' as const }));
 
     const oldPending = cache.remember('key', oldLoader);
-
-    await vi.waitFor(() => {
+    const oldSettlement = Promise.allSettled([oldPending]);
+    let resetSettlement: Promise<PromiseSettledResult<void>[]> | undefined;
+    let newSettlement: Promise<PromiseSettledResult<{ source: 'new' }>[]> | undefined;
+    try {
+      await awaitSignal(getEntered.promise, 'remember store read to enter');
       expect(events).toEqual(['get:start']);
-    });
-
-    const pendingReset = cache.reset();
-
-    getDeferred.resolve();
-    await pendingReset;
-
-    await expect(cache.remember('key', newLoader)).resolves.toEqual({ source: 'new' });
-    expect(newLoader).toHaveBeenCalledTimes(1);
-    expect(oldLoader).toHaveBeenCalledTimes(1);
-
-    oldLoaderDeferred.resolve({ source: 'old' });
+      const pendingReset = cache.reset();
+      resetSettlement = Promise.allSettled([pendingReset]);
+      getDeferred.resolve();
+      await awaitSignal(pendingReset, 'reset to drain store read but not the origin loader');
+      await awaitSignal(oldLoaderEntered.promise, 'old origin loader to enter');
+      const newPending = cache.remember('key', newLoader);
+      newSettlement = Promise.allSettled([newPending]);
+      await awaitSignal(newPending, 'replacement origin loader to settle');
+      await expect(newPending).resolves.toEqual({ source: 'new' });
+      expect(newLoader).toHaveBeenCalledTimes(1);
+      expect(oldLoader).toHaveBeenCalledTimes(1);
+    } finally {
+      getDeferred.resolve();
+      oldLoaderDeferred.resolve({ source: 'old' });
+      await Promise.all([oldSettlement, resetSettlement, newSettlement]);
+    }
     await expect(oldPending).resolves.toEqual({ source: 'old' });
     expect(events).toEqual(['get:start', 'get:end', 'reset', 'get:start', 'get:end', 'set']);
   });

@@ -1,5 +1,6 @@
 import type { MicroserviceTransport, MicroserviceTransportLogger, ServerStreamWriter, TransportBidiStreamHandler, TransportClientStreamHandler, TransportHandler, TransportServerStreamHandler } from '../types.js';
 import { logTransportEventHandlerFailure } from './event-handler-logger.js';
+import { abortGrpcClientStream, failGrpcServerStream, grpcReadableToAsyncIterable, type GrpcDuplexStreamLike, type GrpcReadableStreamLike, type GrpcWritableStreamLike } from './grpc-stream.js';
 
 type DynamicImport = (specifier: string) => Promise<unknown>;
 
@@ -24,39 +25,9 @@ interface GrpcServerLike {
   tryShutdown?(callback: (error?: Error) => void): void;
 }
 
-interface GrpcWritableStreamLike {
-  cancel?(): void;
-  destroy?(err?: Error): void;
-  end(): void;
-  write(data: unknown): boolean;
-}
-
 interface GrpcClientLike {
   close?(): void;
   [methodName: string]: unknown;
-}
-
-interface GrpcReadableStreamLike {
-  cancel?(): void;
-  destroy?(err?: Error): void;
-  off?(event: string, listener: (...args: unknown[]) => void): this;
-  on(event: 'data', listener: (data: unknown) => void): this;
-  on(event: 'end', listener: () => void): this;
-  on(event: 'error', listener: (err: Error) => void): this;
-  on(event: string, listener: (...args: unknown[]) => void): this;
-  removeListener?(event: string, listener: (...args: unknown[]) => void): this;
-}
-
-interface GrpcDuplexStreamLike extends GrpcReadableStreamLike {
-  end(): void;
-  write(data: unknown): boolean;
-}
-
-interface GrpcReadableAsyncIterableOptions {
-  readonly abortErrorMessage?: string | undefined;
-  readonly externalAbortCleanup?: (() => void) | undefined;
-  readonly localFailure?: { readonly error: Error | undefined } | undefined;
-  readonly signal?: AbortSignal | undefined;
 }
 
 interface GrpcMethodDefinitionLike {
@@ -491,18 +462,7 @@ export class GrpcMicroserviceTransport implements MicroserviceTransport {
           call: GrpcDuplexStreamLike & { metadata?: GrpcMetadataLike },
         ) => {
           void this.handleInboundBidiStream(serviceName, methodName, call).catch((error) => {
-            try {
-              const grpcError = this.mapGrpcHandlerError(error);
-              const mapped = Object.assign(new Error(grpcError.message), { code: grpcError.code });
-
-              if (call.destroy) {
-                call.destroy(mapped);
-              } else {
-                call.end();
-              }
-            } catch {
-              call.end();
-            }
+            this.failServerStream(call, error);
           });
         };
         continue;
@@ -527,18 +487,7 @@ export class GrpcMicroserviceTransport implements MicroserviceTransport {
           call: GrpcWritableStreamLike & { metadata?: GrpcMetadataLike; request: unknown },
         ) => {
           void this.handleInboundServerStream(serviceName, methodName, call).catch((error) => {
-            try {
-              const grpcError = this.mapGrpcHandlerError(error);
-              const mapped = Object.assign(new Error(grpcError.message), { code: grpcError.code });
-
-              if (call.destroy) {
-                call.destroy(mapped);
-              } else {
-                call.end();
-              }
-            } catch {
-              call.end();
-            }
+            this.failServerStream(call, error);
           });
         };
         continue;
@@ -612,11 +561,6 @@ export class GrpcMicroserviceTransport implements MicroserviceTransport {
     }
 
     const pattern = `${serviceName}.${methodName}`;
-    const mapHandlerError = (error: unknown): Error => {
-      const grpcError = this.mapGrpcHandlerError(error);
-      return Object.assign(new Error(grpcError.message), { code: grpcError.code });
-    };
-
     const writer: ServerStreamWriter = {
       write(data: unknown): void {
         call.write(data);
@@ -624,15 +568,7 @@ export class GrpcMicroserviceTransport implements MicroserviceTransport {
       end(): void {
         call.end();
       },
-      error(err: Error): void {
-        const mapped = mapHandlerError(err);
-
-        if (call.destroy) {
-          call.destroy(mapped);
-        } else {
-          call.end();
-        }
-      },
+      error: (err: Error) => this.failServerStream(call, err),
     };
 
     await handler(pattern, call.request, writer);
@@ -681,13 +617,7 @@ export class GrpcMicroserviceTransport implements MicroserviceTransport {
       end(): void {
         call.end();
       },
-      error(err: Error): void {
-        if (call.destroy) {
-          call.destroy(err);
-        } else {
-          call.end();
-        }
-      },
+      error: (err: Error) => this.failServerStream(call, err),
     };
 
     await handler(pattern, reader, writer);
@@ -966,7 +896,7 @@ export class GrpcMicroserviceTransport implements MicroserviceTransport {
 
         ended = true;
         writerError = err;
-        abortClientStreamCall(callStream, err);
+        abortGrpcClientStream(callStream, err);
 
         // Runtimes without cancel()/destroy() cannot abort the call, so settle locally
         // instead of leaving the caller with a silently successful stream.
@@ -1050,11 +980,16 @@ export class GrpcMicroserviceTransport implements MicroserviceTransport {
         // Recorded before cancelation so the reader reports the caller's cause rather than
         // the CANCELLED status the aborted call raises.
         localFailure.error = err;
-        abortDuplexStreamCall(duplexStream, err);
+        abortGrpcClientStream(duplexStream, err);
       },
     };
 
     return { reader, writer };
+  }
+
+  private failServerStream(call: GrpcWritableStreamLike, error: unknown): void {
+    const mapped = this.mapGrpcHandlerError(error);
+    failGrpcServerStream(call, Object.assign(new Error(mapped.message), { code: mapped.code }));
   }
 
   private getServiceRuntime(serviceName: string): ServiceRuntime {
@@ -1323,193 +1258,6 @@ export class GrpcMicroserviceTransport implements MicroserviceTransport {
   private logEventHandlerFailure(error: unknown): void {
     logTransportEventHandlerFailure(this.logger, 'GrpcMicroserviceTransport', error);
   }
-}
-
-function grpcReadableToAsyncIterable(
-  stream: GrpcReadableStreamLike,
-  options: GrpcReadableAsyncIterableOptions = {},
-): AsyncIterable<unknown> {
-  const { signal } = options;
-  const abortErrorMessage = options.abortErrorMessage ?? 'gRPC stream aborted.';
-  const buffer: unknown[] = [];
-  let cleanupExternalAbortListener = options.externalAbortCleanup;
-  let done = false;
-  let error: Error | undefined;
-  let waiting: { resolve: (result: IteratorResult<unknown>) => void; reject: (err: Error) => void } | undefined;
-  let removeAbortListener: (() => void) | undefined;
-
-  const cleanupAbortListeners = () => {
-    const cleanupLocal = removeAbortListener;
-    const cleanupExternal = cleanupExternalAbortListener;
-    removeAbortListener = undefined;
-    cleanupExternalAbortListener = undefined;
-    cleanupLocal?.();
-    cleanupExternal?.();
-  };
-
-  const finish = (): boolean => {
-    if (done) {
-      return false;
-    }
-
-    done = true;
-    cleanupAbortListeners();
-    return true;
-  };
-
-  if (signal) {
-    if (signal.aborted) {
-      error = new Error(abortErrorMessage);
-      finish();
-      stream.cancel?.();
-    } else {
-      const onAbort = () => {
-        const abortError = new Error(abortErrorMessage);
-
-        if (!finish()) {
-          return;
-        }
-
-        error = abortError;
-        stream.cancel?.();
-
-        if (waiting) {
-          const current = waiting;
-          waiting = undefined;
-          current.reject(abortError);
-        }
-      };
-
-      signal.addEventListener('abort', onAbort, { once: true });
-      removeAbortListener = () => signal.removeEventListener('abort', onAbort);
-    }
-  }
-
-  stream.on('data', (data: unknown) => {
-    if (done) {
-      return;
-    }
-
-    if (waiting) {
-      const current = waiting;
-      waiting = undefined;
-      current.resolve({ value: data, done: false });
-    } else {
-      buffer.push(data);
-    }
-  });
-
-  stream.on('end', () => {
-    if (!finish()) {
-      return;
-    }
-
-    if (waiting) {
-      const current = waiting;
-      waiting = undefined;
-      current.resolve({ value: undefined, done: true });
-    }
-  });
-
-  stream.on('error', (err: Error) => {
-    const streamError = options.localFailure?.error
-      ?? (signal?.aborted ? new Error(abortErrorMessage) : err);
-
-    if (!finish()) {
-      return;
-    }
-
-    error = streamError;
-
-    if (waiting) {
-      const current = waiting;
-      waiting = undefined;
-      current.reject(streamError);
-    }
-  });
-
-  const iterator: AsyncIterator<unknown> = {
-    next(): Promise<IteratorResult<unknown>> {
-      if (buffer.length > 0) {
-        return Promise.resolve({ value: buffer.shift(), done: false });
-      }
-
-      if (error) {
-        return Promise.reject(error);
-      }
-
-      if (done) {
-        return Promise.resolve({ value: undefined, done: true });
-      }
-
-      return new Promise<IteratorResult<unknown>>((resolve, reject) => {
-        waiting = { resolve, reject };
-      });
-    },
-
-    return(): Promise<IteratorResult<unknown>> {
-      const shouldCancel = finish();
-      buffer.length = 0;
-
-      if (waiting) {
-        const current = waiting;
-        waiting = undefined;
-        current.resolve({ value: undefined, done: true });
-      }
-
-      if (shouldCancel) {
-        stream.cancel?.();
-      }
-
-      return Promise.resolve({ value: undefined, done: true });
-    },
-  };
-
-  return {
-    [Symbol.asyncIterator](): AsyncIterator<unknown> {
-      return iterator;
-    },
-  };
-}
-
-/**
- * Aborts an outbound client-streaming call so the peer observes a failure instead of a clean EOF.
- *
- * `destroy(err)` is preferred because it carries the cause; `cancel()` is the grpc-js fallback.
- */
-function abortClientStreamCall(stream: GrpcWritableStreamLike | undefined, err: Error): void {
-  if (!stream) {
-    return;
-  }
-
-  if (stream.destroy) {
-    stream.destroy(err);
-    return;
-  }
-
-  if (stream.cancel) {
-    stream.cancel();
-    return;
-  }
-
-  stream.end();
-}
-
-/**
- * Aborts an outbound bidirectional-streaming call so the peer observes a failure instead of a clean EOF.
- */
-function abortDuplexStreamCall(stream: GrpcDuplexStreamLike, err: Error): void {
-  if (stream.destroy) {
-    stream.destroy(err);
-    return;
-  }
-
-  if (stream.cancel) {
-    stream.cancel();
-    return;
-  }
-
-  stream.end();
 }
 
 function parseGrpcPattern(pattern: string): ParsedGrpcPattern {

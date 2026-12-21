@@ -65,12 +65,19 @@ umask 077
 grant=$(shasum -a 256 prepared.json | cut -d ' ' -f 1)
 mkdir -p .omo/review-read-grants
 cp -n prepared.json ".omo/review-read-grants/$grant"
-node .agents/skills/execute-lane/scripts/review-read-files.mjs "$grant"
+node .agents/skills/execute-lane/scripts/review-read-files.mjs "$grant" --short-paths
 ```
 
 The command validates the grant and complete transfer before returning
 `{directory,count,ends}`. Give this output, the original transfer, grant and
-exact head to each assigned reviewer. Include the following instructions
+exact head to each assigned reviewer. Generate numbered absolute paths from
+`directory` and `count` for the dispatch when they fit the envelope limit.
+Use the exact returned directory. `--short-paths` pins the complete grant
+in a private `grant.json` before creating display files. A conflicting
+locator fails closed; omit the flag to prepare the original full-length
+directory instead. Never shorten a path manually, mix directories in one
+session or replace the full grant in the challenge or authority.
+Include the following instructions
 directly in dispatch, superseding any older checkout's reader instructions:
 
 1. Use only native `read` on absolute `<directory>/0.txt` through
@@ -79,10 +86,17 @@ directly in dispatch, superseding any older checkout's reader instructions:
    call. Do not substitute a summary, raw artifact, shell or MCP call.
 2. `ends` gives the inclusive last file number for the manifest, then each
    unit. Consume the first text block of each result, excluding separate
-   runtime instruction blocks. Remove literal display line breaks (never
-   escaped JSON `\n`) and join without separators within each page. Each file
-   is at most 4,096 UTF-8 bytes. Compare the manifest binding and prepared
-   digest with the dispatch before consuming all units as above.
+   runtime instruction blocks (including a separate project memory notice
+   for the lead's `.omo`). Never remove text from the first block to match
+   a digest. Remove literal display line breaks (never escaped JSON `\n`)
+   and join the files for each manifest or unit without separators. Each
+   file is at most 4,096 UTF-8 bytes. Compare the manifest binding and
+   prepared digest with the dispatch before consuming all units as above.
+   Decode each unit's JSON, then concatenate its `text` with the next
+   unit's `text` in index order, without adding spaces or newlines. A
+   boundary may split a command (`pnpm exec b` + `iome lint`), path or
+   token. This alone is not clipping. Do not infer missing characters:
+   check offsets, byte counts and the assembled digest before judging.
 3. Report any gap, clipping, wrong binding or error with head and file number
    to the lead. Stop without a verdict. Reading pages is not itself PASS.
 
@@ -95,6 +109,55 @@ The grant scopes evidence admission, not the reviewer's existing OS read
 permissions. Historical complete MCP transcripts remain verifiable per axis;
 never mix readers or retry a partial delivery inside one reviewer session.
 Small inline inputs need no grant or files.
+
+### New process reviewers: issue a challenge before dispatch
+
+For a new transfer assignment run from the trusted lead repository after
+the current review plan, preparation, grant and native display files above.
+Use only the actual parent runtime with its standard project store. Run
+`issue` once per fresh axis before dispatching the parallel background wave:
+
+```sh
+binding=.agents/skills/execute-lane/scripts/review-binding-cli.mjs
+node "$binding" issue "$grant" code
+# Immediately on receiving the actual task ID, even if queued:
+node "$binding" bind "$token" "$task_id"
+```
+
+`issue` checks process registration, grant, retained preparation and transfer
+bytes. It creates an owner-only read-only `challenge` file bound to this
+parent, token, reviewer and grant. Include its absolute path and the returned
+`marker` verbatim, each on its own line in the original prompt. Tell the
+reviewer to read its role, then immediately native `read` the challenge once
+(`offset:1, limit:2000`). Match token, parent, reviewer and grant against
+dispatch before the first page. Stop without a verdict on any mismatch.
+No reviewer wait, follow-up message, shell, polling or other tool is needed.
+
+The challenge cannot preverify the future child or its delivery. The lead
+binds each actual ID in parallel. `bind` associates the token with exactly
+one task before waiting for its explicit process `host_session.session_path`
+(10 seconds by default, optional final argument `0`–`30000` milliseconds).
+After an interruption or delayed export repeat `bind` with **the same
+token and task ID only**, never resume or redispatch the reviewer. A new
+assignment needs a new challenge. If already completed, require initial
+epoch zero, the original prompt, matching header and an authenticated
+challenge response preceding page reads. Never enroll an earlier review.
+After waiting, `bind` rechecks the grant and retained bytes before publishing.
+Process filenames need not contain the child UUID: the canonical regular
+JSONL file, exact header ID and native parent/root/task lineage must match;
+no directory search, inferred session path, in-process fallback or retroactive
+binding is allowed. Unsupported or unavailable delivery is non-fixable
+`input-preparation`, not authorization to proceed.
+
+Use the returned `native_root` and unchanged `assignment` in the existing
+authority below, one assignment per axis. Keep the protected binding files
+until `review-pending` and both writers finish. A binding is not delivery
+or a verdict: these consumers recheck challenge order, original native
+transcript, complete page bytes, assignment and verdict.
+Registered process reviewers cannot use the legacy path by omitting a marker.
+Historical non-process records retain the original filename and lineage checks.
+
+### Native authority
 
 For a transfer, the lead supplies `--review-delivery-authority <absolute-path>`
 to **both** `record --phase review` and `set-fact --kind review`. Keep the file
@@ -114,7 +177,7 @@ reviewer output and aggregate. It contains:
 
 Include exactly one record per **fresh** axis from the actual parallel
 dispatch. Select task and child session paths independently of reviewer
-claims; `host_session` is not required. The writers authenticate the native
+claims; only legacy records may omit `host_session`. The writers authenticate the native
 task, its parent/child lineage, ordered responses, and matching final verdict.
 Keep completed native records when one sibling has an input gap. Reassign
 only that axis with the same prepared bytes and replace only its record; its

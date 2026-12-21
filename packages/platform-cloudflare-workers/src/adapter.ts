@@ -31,7 +31,7 @@ const WORKER_DISPATCHER_NOT_READY_MESSAGE =
   'Cloudflare Workers adapter received a request before dispatcher binding completed.';
 const DEFAULT_SHUTDOWN_TIMEOUT_MS = 10_000;
 const WEBSOCKET_CLOSED_READY_STATE = 3;
-const ADAPTER_CLOSE_SETTLED = Symbol('CloudflareWorkerAdapterCloseSettled');
+const ADAPTER_TIMED_OUT_DRAIN = Symbol('CloudflareWorkerAdapterTimedOutDrain');
 const WEBSOCKET_BINDING_RECONFIGURATION_MESSAGE =
   'Cloudflare Workers websocket binding must be configured before listen() starts accepting Worker requests.';
 const WEBSOCKET_BINDING_INSTALLATION_MESSAGE =
@@ -114,12 +114,18 @@ export interface CloudflareWorkerHandler<Env = unknown> {
   ): Promise<Response>;
 }
 
-/** A fetch-capable application generation owned by a Cloudflare Worker host. */
+/** A fetch-capable application generation whose admission and shutdown are owned by its Worker host. */
 export interface CloudflareWorkerApplicationGeneration<Env = unknown>
   extends CloudflareWorkerHandler<Env> {
   readonly adapter: CloudflareWorkerHttpApplicationAdapter;
   readonly app: Application;
 
+  /**
+   * Close this generation through its host, without affecting any replacement generation.
+   *
+   * @param signal Signal passed to shutdown hooks if this call starts shutdown.
+   * @returns The shared close result, or completion if the generation has already been released.
+   */
   close(signal?: string): Promise<void>;
 }
 
@@ -145,6 +151,7 @@ export class CloudflareWorkerHttpApplicationAdapter
   implements HttpApplicationAdapter {
   private closeInFlight?: Promise<void>;
   private closeResult?: Promise<void>;
+  private closeTimeout?: { readonly error: WorkerShutdownTimeoutError; readonly drain: Promise<void> };
   private dispatcher?: Dispatcher;
   private inFlightDrain?: Deferred<void>;
   private inFlightRequestCount = 0;
@@ -178,6 +185,7 @@ export class CloudflareWorkerHttpApplicationAdapter
       return;
     }
 
+    this.closeTimeout = undefined;
     if (!this.dispatcher) {
       this.isClosed = true;
       return;
@@ -192,7 +200,10 @@ export class CloudflareWorkerHttpApplicationAdapter
     });
 
     this.closeInFlight = closeInFlight;
-    this.closeResult = waitForCloseWithTimeout(closeInFlight, DEFAULT_SHUTDOWN_TIMEOUT_MS);
+    this.closeResult = waitForCloseWithTimeout(closeInFlight, DEFAULT_SHUTDOWN_TIMEOUT_MS, (error) => {
+      // Runtime teardown may report the timeout after the drain itself settles.
+      this.closeTimeout = { error, drain: closeInFlight };
+    });
 
     await this.closeResult;
   }
@@ -223,8 +234,11 @@ export class CloudflareWorkerHttpApplicationAdapter
     this.websocketBinding = binding;
   }
 
-  [ADAPTER_CLOSE_SETTLED](): Promise<void> {
-    return this.closeInFlight ?? Promise.resolve();
+  [ADAPTER_TIMED_OUT_DRAIN](closeError: unknown): Promise<void> | undefined {
+    const timeout = this.closeTimeout;
+    if (timeout && containsCloseError(closeError, timeout.error)) {
+      return timeout.drain;
+    }
   }
 
   /**
@@ -354,22 +368,26 @@ export class CloudflareWorkerHttpApplicationAdapter
 
 type CloudflareWorkerHostMode = 'environment' | 'fixed';
 
+interface RunningWorkerApplication<Env> {
+  readonly ready: Promise<CloudflareWorkerApplicationGeneration<Env>>;
+  close?: Promise<void>;
+  canRetryClose?: boolean;
+  recovery?: Promise<void>;
+}
+
 /**
  * Lazy, isolate-owned Cloudflare Worker application host.
  *
  * The host owns bootstrap sharing, environment configuration reuse, generation replacement,
- * close admission, and timeout recovery. Every generation creates a fresh adapter and
- * application through `FluoFactory.create(...)` followed by `app.listen()`.
+ * close admission, explicit close retries, and timeout recovery. Every generation creates a fresh
+ * adapter and application through `FluoFactory.create(...)` followed by `app.listen()`.
  */
 export class CloudflareWorkerApplicationHost<
   Env = unknown,
   Mode extends CloudflareWorkerHostMode = 'fixed',
 > implements CloudflareWorkerHandler<Env> {
-  private closeError: unknown;
-  private closeInFlight?: Promise<void>;
-  private closeRecovery?: Promise<void>;
   private configuration?: CloudflareWorkerHostConfiguration;
-  private runningApplication?: Promise<CloudflareWorkerApplicationGeneration<Env>>;
+  private runningApplication?: RunningWorkerApplication<Env>;
 
   private constructor(
     private readonly createConfiguration: (env: Env | undefined) => CloudflareWorkerHostConfiguration,
@@ -421,110 +439,116 @@ export class CloudflareWorkerApplicationHost<
    * Fetch through the current application generation.
    *
    * This arrow property intentionally remains bound so generated Worker modules can export
-   * `{ fetch: host.fetch }` without losing host ownership.
+   * `{ fetch: host.fetch }` without losing host ownership. A request that overlaps shutdown
+   * before admission receives a JSON 503 rather than following a replacement generation.
    */
   readonly fetch = async (
     request: Request,
     env: Env,
     executionContext: CloudflareWorkerExecutionContext,
   ): Promise<Response> => {
-    if (this.closeError || this.closeInFlight || this.closeRecovery) {
+    if (this.runningApplication?.close) {
       return createShutdownResponse();
     }
 
-    return await (await this.readyInternal(env)).fetch(request, env, executionContext);
+    const generation = await this.getRunningApplication(env).ready;
+    return generation.fetch(request, env, executionContext);
   };
 
-  /** Close the active generation and retain admission control until its drain settles. */
-  readonly close = async (signal?: string): Promise<void> => {
-    if (this.closeInFlight) {
-      await this.closeInFlight;
-      return;
+  /**
+   * Stop accepting new requests immediately and close the current generation.
+   *
+   * @param signal Signal passed to shutdown hooks if this call starts shutdown.
+   * @returns The generation's shared close result, including any drain timeout.
+   */
+  readonly close = (signal?: string): Promise<void> => this.closeApplication(this.runningApplication, signal);
+
+  private closeApplication(
+    application: RunningWorkerApplication<Env> | undefined,
+    signal: string | undefined,
+  ): Promise<void> {
+    if (!application || this.runningApplication !== application) {
+      return Promise.resolve();
     }
 
-    if (this.closeError) {
-      throw this.closeError;
+    if (!application.close || application.canRetryClose) {
+      application.canRetryClose = false;
+      application.close = this.finishClose(application, signal);
     }
+    return application.close;
+  }
 
-    const application = this.runningApplication;
+  private async finishClose(application: RunningWorkerApplication<Env>, signal: string | undefined): Promise<void> {
+    const { adapter, app } = await application.ready;
 
-    if (!application) {
-      return;
-    }
-
-    const closing = (async () => {
-      let currentApplication: CloudflareWorkerApplicationGeneration<Env> | undefined;
-
-      try {
-        currentApplication = await application;
-        await currentApplication.close(signal);
-
-        if (this.runningApplication === application) {
-          this.runningApplication = undefined;
-        }
-      } catch (error) {
-        if (currentApplication && isShutdownTimeoutError(error)) {
-          this.closeRecovery = watchTimedOutCloseRecovery(currentApplication, {
-            clearRunningApplication: () => {
-              if (this.runningApplication === application) {
-                this.runningApplication = undefined;
-              }
+    try {
+      await app.close(signal);
+    } catch (error) {
+      const timedOutDrain = adapter[ADAPTER_TIMED_OUT_DRAIN](error);
+      if (timedOutDrain) {
+        const recovery = timedOutDrain
+          .then(() => app.close(signal))
+          .then(
+            () => this.releaseApplication(application),
+            (recoveryError: unknown) => {
+              application.close = recovery;
+              throw recoveryError;
             },
-            setCloseError: (recoveryError) => {
-              this.closeError = recoveryError;
-            },
-            setCloseRecovery: (recovery) => {
-              this.closeRecovery = recovery;
-              if (!recovery) {
-                this.closeInFlight = undefined;
-              }
-            },
-          });
-        } else {
-          this.closeError = error;
-        }
-
-        throw error;
-      } finally {
-        if (!this.closeRecovery) {
-          this.closeInFlight = undefined;
-        }
+          );
+        application.recovery = recovery;
+        void recovery.catch(() => undefined);
+      } else {
+        // Keep the rejected close as the ingress gate until an explicit retry replaces it.
+        application.canRetryClose = true;
       }
-    })();
+      throw error;
+    }
 
-    this.closeInFlight = closing;
-    await closing;
-  };
+    this.releaseApplication(application);
+  }
 
-  /** Resolve the current application generation using the overload-selected readiness contract. */
+  /** Resolve a usable generation, waiting for shutdown or timeout recovery to finish before restarting. */
   readonly ready = async (
     ...args: Mode extends 'environment' ? [env: Env] : []
-  ): Promise<CloudflareWorkerApplicationGeneration<Env>> => await this.readyInternal(args[0]);
-
-  private async readyInternal(env: Env | undefined): Promise<CloudflareWorkerApplicationGeneration<Env>> {
-    if (this.closeRecovery) {
-      await this.closeRecovery;
-    }
-
-    if (this.closeError) {
-      throw this.closeError;
-    }
-
-    if (!this.runningApplication) {
-      const application = Promise.resolve().then(async () => await this.createApplication(env));
-      this.runningApplication = application;
-      void application.catch(() => {
-        if (this.runningApplication === application) {
-          this.runningApplication = undefined;
+  ): Promise<CloudflareWorkerApplicationGeneration<Env>> => {
+    while (true) {
+      const application = this.getRunningApplication(args[0]);
+      if (!application.close) {
+        const generation = await application.ready;
+        if (!application.close) {
+          return generation;
         }
+      }
+      await application.close.catch((error: unknown) => {
+        if (application.recovery) {
+          return application.recovery;
+        }
+        throw error;
       });
     }
+  };
 
-    return await this.runningApplication;
+  private releaseApplication(application: RunningWorkerApplication<Env>): void {
+    if (this.runningApplication === application) {
+      this.runningApplication = undefined;
+    }
+  }
+
+  private getRunningApplication(env: Env | undefined): RunningWorkerApplication<Env> {
+    if (!this.runningApplication) {
+      const application: RunningWorkerApplication<Env> = {
+        ready: Promise.resolve().then(() => this.createApplication(env, application)),
+      };
+      this.runningApplication = application;
+      void application.ready.catch(() => this.releaseApplication(application));
+    }
+
+    return this.runningApplication;
   }
 
   private async createApplication(
     env: Env | undefined,
+    application: RunningWorkerApplication<Env>,
   ): Promise<CloudflareWorkerApplicationGeneration<Env>> {
     this.configuration ??= this.createConfiguration(env);
     const { options = {}, rootModule } = this.configuration;
@@ -538,10 +562,11 @@ export class CloudflareWorkerApplicationHost<
     return {
       adapter,
       app,
-      close(signal?: string) {
-        return app.close(signal);
-      },
-      fetch(request: Request, requestEnvironment: Env, executionContext: CloudflareWorkerExecutionContext) {
+      close: (signal) => this.closeApplication(application, signal),
+      fetch: async (request, requestEnvironment, executionContext) => {
+        if (application.close) {
+          return createShutdownResponse();
+        }
         return adapter.fetch(request, requestEnvironment, executionContext);
       },
     };
@@ -637,38 +662,30 @@ function createDeferred<T>(): Deferred<T> {
   return { promise, reject, resolve };
 }
 
-function watchTimedOutCloseRecovery<Env>(
-  currentApplication: CloudflareWorkerApplicationGeneration<Env>,
-  callbacks: {
-    clearRunningApplication(): void;
-    setCloseError(error: unknown): void;
-    setCloseRecovery(recovery: Promise<void> | undefined): void;
-  },
-): Promise<void> {
-  const recovery = currentApplication.adapter[ADAPTER_CLOSE_SETTLED]().then(
-    () => {
-      callbacks.clearRunningApplication();
-    },
-    (error: unknown) => {
-      callbacks.setCloseError(error);
-      throw error;
-    },
-  );
-  const recoveryWithCleanup = recovery.finally(() => {
-    callbacks.setCloseRecovery(undefined);
-  });
-
-  void recoveryWithCleanup.catch(() => undefined);
-
-  return recoveryWithCleanup;
+class WorkerShutdownTimeoutError extends Error {
+  constructor(timeoutMs: number) {
+    super(`Cloudflare Workers adapter shutdown timeout exceeded ${String(timeoutMs)}ms.`);
+  }
 }
 
-function createShutdownTimeoutMessage(timeoutMs: number): string {
-  return `Cloudflare Workers adapter shutdown timeout exceeded ${String(timeoutMs)}ms.`;
-}
+function containsCloseError(closeError: unknown, target: WorkerShutdownTimeoutError): boolean {
+  const pending: unknown[] = [closeError];
+  const visited = new Set<AggregateError>();
 
-function isShutdownTimeoutError(error: unknown): boolean {
-  return error instanceof Error && error.message === createShutdownTimeoutMessage(DEFAULT_SHUTDOWN_TIMEOUT_MS);
+  while (pending.length > 0) {
+    const error = pending.pop();
+    if (error === target) {
+      return true;
+    }
+    if (error instanceof AggregateError && !visited.has(error)) {
+      visited.add(error);
+      for (const nested of error.errors) {
+        pending.push(nested);
+      }
+    }
+  }
+
+  return false;
 }
 
 function createShutdownResponse(): Response {
@@ -689,61 +706,74 @@ function createShutdownResponse(): Response {
 function createLifecycleTrackedResponse(
   response: Response,
 ): { lifecycle: Promise<void>; response: Response } {
-  if (!isLifecycleTrackedStreamingResponse(response)) {
+  const responseBody = response.body;
+
+  if (!responseBody
+    || response.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase() !== 'text/event-stream') {
     return { lifecycle: Promise.resolve(), response };
   }
 
   const lifecycle = createDeferred<void>();
-  const responseBody = response.body;
-
-  if (!responseBody) {
-    return { lifecycle: Promise.resolve(), response };
-  }
-
   const reader = responseBody.getReader();
-  const trackedBody = new ReadableStream<Uint8Array>({
-    async cancel(reason) {
-      try {
-        await reader.cancel(reason);
-        lifecycle.resolve();
-      } catch (error) {
-        lifecycle.reject(error);
-        throw error;
-      }
-    },
-    async pull(controller) {
-      try {
-        const result = await reader.read();
-
-        if (result.done) {
-          controller.close();
+  try {
+    const trackedBody = new ReadableStream<Uint8Array>({
+      async cancel(reason) {
+        try {
+          await reader.cancel(reason);
           lifecycle.resolve();
-          return;
+        } catch (error) {
+          lifecycle.reject(error);
+          throw error;
         }
+      },
+      async pull(controller) {
+        try {
+          const result = await reader.read();
 
-        controller.enqueue(result.value);
-      } catch (error) {
-        controller.error(error);
-        lifecycle.reject(error);
+          if (result.done) {
+            controller.close();
+            lifecycle.resolve();
+            return;
+          }
+
+          controller.enqueue(result.value);
+        } catch (error) {
+          controller.error(error);
+          lifecycle.reject(error);
+        }
+      },
+    });
+
+    return {
+      lifecycle: lifecycle.promise,
+      response: new Response(trackedBody, response),
+    };
+  } catch (error) {
+    // A queued pull can outlive setup, but this lifecycle was never handed off.
+    lifecycle.resolve();
+    try {
+      try {
+        void reader.cancel(error).catch(() => undefined);
+      } finally {
+        reader.releaseLock();
       }
-    },
-  });
-
-  return {
-    lifecycle: lifecycle.promise,
-    response: new Response(trackedBody, response),
-  };
+    } catch {
+      // Cleanup must not replace the handoff error.
+    }
+    throw error;
+  }
 }
 
-function isLifecycleTrackedStreamingResponse(response: Response): boolean {
-  return response.body !== null
-    && response.headers.get('content-type')?.toLowerCase().includes('text/event-stream') === true;
-}
-
-function waitForCloseWithTimeout(closePromise: Promise<void>, timeoutMs: number): Promise<void> {
+function waitForCloseWithTimeout(
+  closePromise: Promise<void>,
+  timeoutMs: number,
+  onTimeout: (error: WorkerShutdownTimeoutError) => void,
+): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     const timeoutHandle = setTimeout(() => {
-      reject(new Error(createShutdownTimeoutMessage(timeoutMs)));
+      const error = new WorkerShutdownTimeoutError(timeoutMs);
+      onTimeout(error);
+      reject(error);
     }, timeoutMs);
 
     void closePromise.then(

@@ -44,20 +44,7 @@ The prefix is scoped to the assigned checkout. Never perform setup or start
 another OmO. Linux managed workers use only the transport below.
 
 If the native dispatch includes `Fluo managed dispatch:`, wait for the lead
-to confirm binding before starting any worktree command. For
-`execution.transport:"structured-v2"`, use native `read`/`apply_patch` and
-call `mcp_fluo_managed_submit` with `{"command":"<literal command>"}`. Pass
-only the returned `handle` to `mcp_fluo_managed_result`; `pending` means
-observe this handle again after the lead services it, not submit again.
-Do not wrap the command in a shell transport or assemble a prefix or token.
-`settled` reports actual `exit_code` and `signal` and bounded stdout/stderr
-previews. `rejected-before-launch` means stop and report the handle to the
-lead without a Result or a replacement submission; only the lead may retire
-that attempt. A missing tool or uncertain delivery is input-preparation, not
-a proof of rejection. Never fall back to bash. See
-[structured requests](../../execute-lane/references/structured-requests.md).
-
-For a managed binding with no structured profile, stay in the same live
+to confirm binding before starting any worktree command. Stay in the same live
 task while reading the supplied role and contract. Do not end your turn
 with a waiting acknowledgement, empty response or placeholder Result:
 that terminates the registered epoch. Use commentary for progress and
@@ -107,7 +94,8 @@ doc/release companions, run focused tests and changed-file diagnostics, stage
 scoped files, and append one new commit on the assigned branch.
 
 Denied: edits outside the assigned worktree; push; any PR or issue mutation;
-merge, rebase, amend, squash, reset, or history rewriting; branch/worktree
+merge (except the explicitly authorized [local repair integration](worker-recovery.md#upstream-test-repair)),
+rebase, amend, squash, reset, or history rewriting; branch/worktree
 cleanup; publication; `Co-Authored-By` trailers; self-review or merge-readiness
 judgments; canonical local-CI execution or PASS artifacts. `verify-local` owns
 explicitly requested canonical local reproduction after selected review.
@@ -201,7 +189,8 @@ of a forged completed object. This module has no partial-success result. Stop
 only after local commands have closed and the scoped work is committed. The
 lead always runs `workflow-preparation.mjs implement-result` after your return
 in either mode, including when Result is absent (`result:null`), before success
-recording or review preparation. The exact wrapper is
+recording or review preparation. For upstream repair the lead must use the
+epoch-bound `recovery --action return` form of this admission. The exact wrapper is
 `{version:1,stage:"implement-result",root,accepted_contract_path,contract,input,
 result}`; it is separate from your unchanged Result. The lead independently
 checks binding, actual branch/HEAD, ancestry/scoped diff/changed_files, clean

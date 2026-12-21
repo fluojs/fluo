@@ -32,7 +32,7 @@ external service, Git mutation or direct ledger edit is needed.
    native observation is an input block, not a fallback to a supplied transcript.
    Opening validates the top-level lead session before retaining a run.
 
-   An older `open` run can be parked by an implementation `child-contract-error`
+   An older **unreserved** `open` run can be parked by an implementation `child-contract-error`
    before any binding was captured. From a valid lead session at the repository
    root, call `recovery --action restart-unbound --assignment-file <the unchanged
    ordinary implement preparation input>` only for that state. This is not
@@ -49,8 +49,8 @@ external service, Git mutation or direct ledger edit is needed.
    cannot establish a Result or satisfy any gate. Do not clear pending recovery
    with `clear-blocker` or edit the ledger directly.
 
-   **Bound but never started (Linux auto only).** A first `return-pending`
-   implementation with an unchanged empty checkpoint is not an adoption or
+   **Reserved but never started (Linux auto only).** A first implementation
+   with an unchanged empty checkpoint is not an adoption or
    an independent attempt. Keep the old detached producer and its receiver
    evidence in place. After observing the terminal task, absence of delegated
    work and stopped receiver, the same lead may run once from the updated
@@ -62,9 +62,21 @@ external service, Git mutation or direct ledger edit is needed.
      --checkpoint "$checkpoint_id" --dev-env
    ```
 
-   Include the existing ownership file when required. The terminal session
-   must match the original return, contain no Result and have only completed
-   reads. The original store must contain only binding and supervisor. A
+   Choose the matching case, including the existing ownership file when required:
+
+   - Before recovery bind: `open` with an implementation `child-contract-error`
+     and just `original.json`. Append `--assignment-file "$assignment"` with
+     the unchanged wrapper. This retires only that blocker, not the budget.
+   - After recovery bind but before enrollment: capture the terminal `return`
+     from the trusted root. Require `return-pending` with a single
+     `prospective managed enrollment required` observation. In both reservation-only
+     cases the requirement must exist, the exact original task must be unique,
+     and no enrollment, receiver or command store may exist.
+   - After enrollment: require `return-pending`, the stopped receiver and
+     the unchanged original producer with only binding and supervisor.
+
+   The terminal session must match the native final response, contain no
+   Result and have no tool activity other than completed reads. A
    missing receipt, an edit, any shell submission, a changed checkpoint,
    unobservable owner or active process is not proof of non-execution.
    No retry budget, contract, approvals or previous evidence are reset.
@@ -72,7 +84,9 @@ external service, Git mutation or direct ledger edit is needed.
    Use the returned assignment and both markers, not another `open` or
    `implement`. Prepare the original assignment wrapper, new clean pinned
    producer and receiver command **before dispatch**. Bind recovery from
-   the trusted root as soon as the new live task ID arrives. Immediately
+   the trusted root as soon as the new live task ID arrives. An exit-zero
+   `status:"captured",kind:"recovery-dispatch"` is the binding receipt, not
+   a reason to bind again or wait for a different status. Immediately
    launch the pinned [auto receiver](operations-managed-execution.md#per-worker-receiver)
    and release that task on its matching `ready`. Do not reuse the old task
    or epoch. After completion use the new producer for `managed-seal`,
@@ -81,10 +95,43 @@ external service, Git mutation or direct ledger edit is needed.
    execution key; an unqualified standalone check sees the original slot
    and cannot certify the replacement. Never claim success for the old run.
 
+   **Failed local validation with no contract change.** If the first ordinary
+   implementer left a clean committed candidate and only `missing-result`,
+   a captured `failure` is not a reason to edit the contract. After diagnosing
+   the failure and confirming settlement, the lead may use the ordinary
+   `adopt` procedure from the trusted state root with the original wrapper,
+   matching checkpoint and settlement evidence. Do not pass
+   `--historical-producer`. Keep the failed receipt and both streams intact.
+   An altered candidate, cancellation, passed command, invalid Result or
+   exhausted retry budget is not eligible. Give a new live worker the same
+   contract. A diagnostic rerun is not a gate: the fresh Result and all
+   original independent local checks are still required before record.
+   This is a single handoff. If the replacement also fails, preserve both
+   runs and stop for diagnosis; a second adoption cannot drop the original
+   failure evidence or authorize a different commit.
+
 2. After the child settles, call `recovery --action return`. It reads the
    actual terminal native return, parses at most one completed Result (raw JSON
    or a JSON fence), and runs ordinary `implement-result` admission. An
-   incomplete admission exits 2 and retains the original native return and
+   authenticated terminal assistant message with runtime phase metadata
+   takes precedence on new bindings. The lead retains its single
+   `final_answer` text block in `final-answer.json` (or
+   `followup-final-answer.json`), referenced by digest from the raw return
+   with the task, session, prompt and epoch identity. Never extract a Result
+   from commentary, another turn or a copied transcript. A phase-bearing
+   return without a final block cannot use `recover-format`; ambiguous
+   phases, changed bytes or a different native task block admission. Unphased
+   returns keep the existing parser but new bindings also reauthenticate
+   the current terminal task and epoch before reusing a return. Only dispatches
+   captured by the new `bind` carry `artifactVersion: 1`. Pre-upgrade
+   dispatches retain their historical behavior and **never** retroactively
+   qualify for verification-only adoption. Do not add markers to old records.
+   After an interrupted verification-only bind or new return capture, retry
+   only with the same live binding or terminal observation respectively.
+   An existing artifact must match freshly authenticated bytes exactly.
+   A missing Result on a clean commit
+   may qualify for [verification only](#verification-only-after-result-loss).
+   An incomplete admission exits 2 and retains the original native return and
    wrapper. If ordinary admission succeeds, record the unchanged Result using
    the success wrapper described below; no correction is necessary.
    If a valid Result is incomplete solely because commands remain running,
@@ -104,7 +151,9 @@ external service, Git mutation or direct ledger edit is needed.
    For a lead-authorized format-only recovery from an original completed
    native task, `recovery --action recover-format` may admit a single raw
    JSON object on its own trailing line after a short, unambiguous prose
-   preface. The original admission must report only `missing-result`
+   preface. When phases are present, parse only the authenticated
+   `final_answer` text, never commentary or the concatenation.
+   The original admission must report only `missing-result`
    (optionally with `running-processes`), a changed committed HEAD and no
    dirty checkout. The lead reobserves exactly the same terminal task and
    raw return, and runs fresh ordinary Result admission at the previously
@@ -252,3 +301,82 @@ This independent focused execution does not grant implementation edits to
 the lead or replace post-review canonical local CI, required reviews, remote
 CI, mergeability or merge authority. Historical runs with no original
 prospective binding are not enrolled retroactively and remain incomplete.
+
+## Verification only after Result loss
+
+For a first prospectively bound `implement` with no PR, a terminal
+`completed`, `error` or `interrupted` task, and **only** `missing-result`
+on a clean, nonempty in-scope commit: confirm there is no product defect,
+unsettled command, delegated work or other writer. Check the current
+checkpoint, ownership and original local requirements. Do not change the
+contract, manufacture a command failure or reconstruct the missing Result.
+An absent answer or plain prose in the final block is loss evidence only,
+never PASS. A malformed or ambiguous structured payload, a JSON value or
+a fenced block is not prose. Commentary is never a source of a Result,
+including during subsequent `prepare` and `failure` actions.
+Use the trusted state root, not a candidate checkout:
+
+```sh
+node "$cli" recovery --root "$PWD" --lane "$lane" --issue "$issue" \
+  --action adopt --verification-only --assignment-file "$original_wrapper" \
+  --checkpoint "$checkpoint_id" --settlement-evidence "$settlement_and_loss_evidence" --dev-env
+```
+
+Keep the original run and its terminal records intact. On Linux the
+original detached producer, stopped receiver, seal and complete command
+receipts must still authenticate. Never use `--historical-producer` or
+`--upstream-repair` here. Missing evidence, an unavailable process
+observation, a different head or a new PR is a block.
+
+Give one **new** registered implementer the unchanged assignment, returned
+`verificationOnly` candidate and exact new marker. Follow the
+[worker handoff](../../issue-implement/references/worker-recovery.md#verification-only-after-result-loss).
+Bind recovery live before release. On Linux include both markers, use a
+fresh managed binding and receiver, wait for matching `ready` and seal as
+usual. Require a fresh `return` and `verify --dev-env` on the exact same
+HEAD/tree, with every original local check in order. Only then `record`
+the fresh Result as `fluo-issue-implementer`. No old PASS, second handoff,
+extra commit or separate `admit`. Preserve any failures and stop for
+diagnosis. Review, CI and all authority gates remain unchanged.
+
+## Upstream test repair
+
+Only for a first macOS `implement` adoption without a PR, prior history,
+correction or `failedCandidate`: the authenticated worker completed, ordinary
+admission accepted its Result (possibly after process settlement), then the
+independent `verify` stopped at the original `pnpm test:node` with exit 1.
+Never repeat `verify`, edit a receipt or substitute a diagnostic PASS.
+
+Confirm no writer or delegated work remains. Inspect the original logs and
+the actual repair diff; establish that it fixes the baseline, not the issue
+code, without losing coverage. Refresh `origin/<base>` and use the **exact
+repair commit**, not a later tip. Its first-parent diff must modify every
+failed `.test.mjs` file reported by the Node spec summary. This is a necessary
+check, not proof of semantic correctness. Its unique merge base with the
+clean failed head must be the original starting head and accepted base.
+Use the current clean failed-head checkpoint, not the original handoff ID.
+
+```sh
+cli=.agents/skills/execute-lane/scripts/lane-v4-cli.mjs
+node "$cli" recovery --root "$PWD" --lane "$lane" --issue "$issue" \
+  --action adopt --assignment-file "$original_wrapper" --checkpoint "$checkpoint_id" \
+  --settlement-evidence "$settlement_and_repair_evidence" \
+  --upstream-repair "$full_repair_sha" --dev-env
+```
+
+Use the trusted lead checkout and normal ownership grants. A blocker,
+active/pending/exhausted retry, stale checkpoint, unavailable native source,
+missing stream or previous review/local-check fact prevents this handoff.
+Linux managed sources are not eligible. The old run remains in `history`.
+Give the returned `failedHead`, `upstreamRepair`, `adoption`, marker and
+unchanged assignment to one new registered implementer. Explicitly authorize
+only the [local integration](../../issue-implement/references/worker-recovery.md#upstream-test-repair)
+if permitted. Include the trusted updated role exception in the assignment;
+if the older assigned checkout forbids it and no superseding authorization
+exists, stop before dispatch. Bind live before release. Require a fresh native Result,
+`recovery --action return`, `recovery --action verify --dev-env` (all local
+requirements from the start, including any after Node), then ordinary
+`record --phase implement` with the new Result. Use the same root, lane and
+issue throughout. No `admit` step, PASS reuse or second replacement. On
+failure preserve both runs and stop. Require fresh exact-head review and
+full remote CI before merge; no new authority is granted.

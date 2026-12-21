@@ -14,13 +14,15 @@ Node floor는 역할별로 분류됩니다. 순수 runtime인 15개 Node-bound p
 | Locked Node `26.x` | PR: 독립 frozen install/fresh build와 영향받는 package test, 관련 4종 starter smoke; full PR: 모든 package; extended: 전체 검증과 browser journey | Forward verification 전용이며 publish에 사용하지 않음 |
 | Bun, Cloudflare Workers | 기존의 독립 adapter/native-runtime lane | Runtime-native 배포 계약 |
 
-`tooling/ci/local-verification-manifest.json`의 공통 catalog는 17개 task 정의를 유지합니다. 정의 수와 profile별 실행 task 수는 다릅니다. `tooling/ci/local-verification.mjs`가 계획을 고정하고 `tooling/ci/verification-runner.mjs`가 실행하며, `.github/workflows/node-verification.yml`은 호출마다 task 하나를 실행합니다. `.github/workflows/ci.yml`의 job 수에는 plan 확정과 필수 `Verify` 집계가 포함됩니다.
+`tooling/ci/local-verification-manifest.json`의 공통 catalog는 17개 task 정의를 유지합니다. 정의 수와 profile별 실행 task 수는 다릅니다. `tooling/ci/local-verification.mjs`가 계획을 고정하고 `tooling/ci/verification-runner.mjs`가 실행하며, `.github/workflows/node-verification.yml`은 호출마다 task 하나를 실행합니다. `.github/workflows/ci.yml`의 job 수에는 `plan`, `host`, 필수 `Verify` 집계가 포함됩니다.
 
 | Plan | Manifest definitions | Execution tasks | Expanded jobs | Secondary compatibility |
 | --- | --- | --- | --- | --- |
-| Full PR (`profile=pr`, `mode=full`) | 17 | 25 | 27 | Runtime마다 package 4개 shard + starter smoke 1개 task |
-| Extended (`profile=extended`, `mode=full`) | 17 | 17 | 19 | Runtime마다 전체 검증을 수행하는 composite task 1개 |
-| Scoped PR (`profile=pr`, `mode=scoped`) | 17 | 선택에 따라 다름 | 선택에 따라 다름 | 선택된 경우 기존 composite task; full PR shard 확장 없음 |
+| Full PR (`profile=pr`, `mode=full`) | 17 | 25 | 28 | Runtime마다 package 4개 shard + starter smoke 1개 task |
+| Extended (`profile=extended`, `mode=full`) | 17 | 17 | 20 | Runtime마다 전체 검증을 수행하는 composite task 1개 |
+| Scoped PR (`profile=pr`, `mode=scoped`) | 17 | 선택에 따라 다름 | 선택에 따라 다름 | 선택한 runtime마다 composite task 하나, 범위가 넓으면 package shard 하나 추가 |
+
+Scoped PR에서 선택한 패키지 테스트 파일이 500개 이상이면 세 런타임 각각에서 동일한 패키지 필터로 Vitest를 두 샤드로 나눠 실행합니다. 첫 작업은 선택한 별도 명령과 조건부 smoke 검사를 모두 유지합니다. 두 번째 작업은 런타임별 준비 단계만 반복한 뒤 나머지 절반을 검사합니다. Primary 두 작업은 검증된 빌드를 사용하며 보조 런타임은 작업마다 독립적으로 빌드합니다. 로컬과 CI 모두 두 샤드의 결과가 필요합니다.
 
 Full PR에서만 `compatibility-floor`와 `compatibility-next` 정의를 각각 `compatibility-floor-1`–`compatibility-floor-4`와 `compatibility-floor-smoke`, `compatibility-next-1`–`compatibility-next-4`와 `compatibility-next-smoke`로 확장합니다. 각 task는 해당 보조 Node에서 독립 `pnpm install --frozen-lockfile`과 fresh `pnpm build`를 실행합니다. Package task는 `--shard=i/4 --maxWorkers=1`로 실행하고 JSON/default reporter 및 `/evidence/<task-id>-vitest.json`을 남깁니다. Smoke task는 runtime마다 기존 locked 4종 starter smoke를 한 번 실행합니다. 보조 runtime 전체로는 독립 install/build 10회이며 primary build 산출물로 보조 compiler 검증을 대체하지 않습니다. Scoped PR은 영향 package와 조건부 starter smoke를 같은 composite task에서 검증하며 extended는 보조 runtime마다 전체 typecheck, lint, `test:verify`, full starter matrix를 한 번씩 유지합니다. Build, compatibility, 나머지 검증 task의 workflow partition은 서로소이며 모든 planned task를 포함해야 합니다.
 
@@ -38,7 +40,7 @@ Full PR은 새 job·install·build 없이 기존 floor smoke에 Node suite 실�
 
 정기 실행은 lock을 자동 변경하지 않고 사용 가능한 Node 24/26 버전을 보고합니다. 생성 starter의 PR 검증은 `tooling/cli/verification-locks/`의 리뷰된 snapshot 4개를 사용합니다. 외부 resolution은 고정하고, 현재 소스의 internal tarball integrity는 dependency graph가 snapshot과 일치할 때만 다시 연결합니다. Graph가 바뀌면 재생성 안내와 함께 실패합니다. 실제 fresh 설치 결과를 `tooling/cli/starter-lockfile.mjs`의 `captureStarterSnapshot`과 고정된 Bun YAML parser로 수집하고 dependency 변경을 리뷰한 뒤 locked matrix를 실행하세요. 독립 sandbox 명령은 기본 fresh resolution을 유지하며 extended profile도 별도의 fresh-resolution starter matrix를 실행합니다.
 
-Plan job과 canonical local 명령은 task fan-out 전에 host에서 실제 Docker runner fixture를 실행합니다. 테스트 container 안에서 Docker fixture를 재귀 실행하지 않고 source 격리, artifact 복원, 실패 증거를 검증합니다. Daemon을 사용할 수 없으면 이 gate를 skip하지 않고 실패합니다.
+CI에서는 `plan`이 끝난 뒤 `host`가 빌드 및 호환성 검사와 병렬로 실제 Docker runner fixture를 실행합니다. 로컬 명령은 작업을 분배하기 전에 이 검사를 실행합니다. 두 경로 모두 테스트 container 안에서 Docker fixture를 재귀 실행하지 않고 source 격리, artifact 복원, 실패 증거를 검증합니다. Daemon을 사용할 수 없으면 이 gate를 skip하지 않고 실패합니다.
 
 Task는 pnpm의 integrity 검증을 거친 package store를 재사용하지만 checkout과 `node_modules` 배치는 분리합니다. Workspace build output은 검증된 build archive로만 task 경계를 넘습니다. 재실행 job은 attempt별 task 증거를 저장한 뒤 canonical artifact alias를 갱신하므로 이전 실패 log와 browser trace도 보존합니다.
 
@@ -88,6 +90,30 @@ Authentication, 일반 authorization, malformed metadata, expired artifact, dige
 전체 검증의 package build는 같은 workflow run, commit, Node 버전 안에서만 전달합니다. Runtime-floor bundle은 compiler Node에서 exact Node `24.0.0`으로 의도적으로 전달하되 같은 run, commit, artifact identity, digest 검증을 유지합니다. 패키지의 `dist`와 CLI의 생성 dependency metadata를 tar로 보존하여 실행 권한과 symbolic link를 유지하며, 공개 선언 검증 fixture나 package global setup을 우회하지 않습니다. 생성 starter 검증은 테스트 종료를 기다리지 않고 빌드 뒤에 실행합니다. 최신 `24.x`가 기존의 중복 PR 검증을 통합하고 `pnpm verify:docs`를 한 번 실행합니다. Aggregate gate는 필수 job의 failure, cancellation, skip을 성공으로 처리하지 않습니다.
 
 두 native task가 유지되는 모든 runtime별 검증을 보존합니다. `native-bun`은 각자 고정된 버전으로 Bun routing/lifecycle과 Drizzle을 실행합니다. `native-web`은 모든 Bun/Workers portability 사례와 두 native cookie 명령을 실행합니다. Job을 묶어도 floor runtime을 최신 버전으로 대체하지 않습니다. 필수 명령 실패, 증거 누락, 취소, 예상치 못한 skip은 `Verify`를 차단합니다.
+
+기존 primary `packages-1` task는 다음 세 명령도 각각 소유합니다.
+`pnpm --filter @fluojs/platform-nextjs test:e2e`,
+`node --test packages/email/tests/queue-binary-attachments.node.test.mjs`,
+`node --test packages/discord/src/webhook-cancellation.test.ts`.
+Full PR과 extended plan은 세 명령 모두 유지하고, scoped plan은 전이 reverse
+dependent를 포함해 해당 package가 선택될 때 각 명령을 유지합니다. Task 내부의
+frozen install 뒤 provenance로 묶인 primary build archive를 소비합니다.
+Next는 public distribution 파일과 packaged loader를 임시 실제 Next
+dev/build/start 앱에 staging합니다. Email은 recording transport/queue fixture로
+emitted public root와 queue export를 실행하고, Discord는 emitted webhook module을
+직접 import합니다. Source Vitest, packed installation, native database 및 provider
+delivery 증거와는 각각 구별합니다.
+
+Next는 pnpm의 peer 배치를 포함해 자체 설치 경로에서 React와 React DOM을 찾으므로 두 패키지의 루트 워크스페이스 링크가 필요하지 않습니다. 실제 호스트 검사 후 정리 동작을 확인하려면 `FLUO_E2E_FAIL_OPERATION=1 pnpm --filter @fluojs/platform-nextjs test:e2e`를 실행합니다. `FLUO_E2E_EXPECTED_OPERATION_FAILURE`와 함께 0이 아닌 코드로 종료되어야 합니다. 보고서는 최초 실패와 각 자식 프로세스 종료, 게이트 종료, 임시 앱 삭제를 기록합니다. 정리도 실패하면 원래 작업 오류를 먼저 보존합니다.
+
+`native-web`은 별도 real-workerd cookie 명령과 함께 독립 injected lifecycle 명령인
+`node --test tooling/native-runtime/cloudflare-workers-response-cookie-conformance-harness.test.mjs`도
+실행합니다. 어느 native 명령도 이 harness를 import하는 것으로 대체하지 않습니다.
+선택된 명령마다 순서가 있는 결과와 log digest를 남기며, 누락·실패·stale·변조된
+증거는 집계를 차단합니다. Next의 `report.json`과 child command log는 성공과 실패
+모두 task diagnostics로 복사합니다. 일반 문서만 변경한 plan에는 이 host/emitted/native
+명령이나 build를 추가하지 않습니다. 이 admission은 17개 정의와 기존 task/job
+partition을 유지합니다.
 
 집중 검증 명령인 `test:node-floor`는 로컬 확인용으로 유지하며 전체 CI 검증을 대체하지 않습니다. 이 명령은 manifest 분류, 모든 scaffold profile, config env-file/watch 동작, 배포 portable runtime import, Node HTTP listener, adapter portability, 기존 Vite compatibility seam을 검증합니다. 필수 runtime-only lane은 exact Node `24.0.0`에서 실행되므로 CI는 runtime floor 검증을 더 최신인 24.x patch로 대체하지 않습니다.
 

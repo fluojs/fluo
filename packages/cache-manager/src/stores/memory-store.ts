@@ -85,13 +85,14 @@ export class MemoryStore implements CacheStore {
                 decision.ttlSeconds, entry?.expiresAt, entry !== undefined, options.defaultTtlSeconds ?? 0,
               );
               const replacement = { value: cloneCacheValue(decision.value), expiresAt };
+              const result = cloneCacheValue(replacement.value);
               this.entries.delete(key);
               this.entries.set(key, replacement);
               enforceEntryLimit(this.entries);
               if (expiresAt !== undefined) {
                 this.nextSweepAt = this.nextSweepAt === 0 ? expiresAt : Math.min(this.nextSweepAt, expiresAt);
               }
-              return cloneCacheValue(decision.value);
+              return result;
             }
           }
         }

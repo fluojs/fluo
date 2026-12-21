@@ -190,6 +190,102 @@ test('buildVerificationPlan: email leaf -> executes affected packages without un
     argv.includes('--filter=@fluojs/email')));
 });
 
+for (const suite of [
+  {
+    owner: 'platform-nextjs', executable: 'pnpm',
+    argv: ['--filter', '@fluojs/platform-nextjs', 'test:e2e'],
+    paths: ['packages/platform-nextjs/src/index.ts', 'packages/platform-nextjs/e2e/fixture/backend.ts',
+      'packages/http/src/index.ts'],
+    builds: ['platform-nextjs', 'core', 'http', 'runtime'],
+  },
+  {
+    owner: 'email', executable: 'node',
+    argv: ['--test', 'packages/email/tests/queue-binary-attachments.node.test.mjs'],
+    paths: ['packages/email/src/index.ts', 'packages/email/tests/queue-binary-attachments.node.test.mjs',
+      'packages/notifications/src/index.ts'],
+    builds: ['email', 'queue', 'notifications', 'core', 'runtime'],
+  },
+  {
+    owner: 'discord', executable: 'node',
+    argv: ['--test', 'packages/discord/src/webhook-cancellation.test.ts'],
+    paths: ['packages/discord/src/index.ts', 'packages/discord/src/webhook-cancellation.test.ts',
+      'packages/notifications/src/index.ts'],
+    builds: ['discord', 'notifications', 'core', 'runtime'],
+  },
+]) {
+  test(`buildVerificationPlan: ${suite.owner} real host/emitted suite -> one primary execution after its build closure`, () => {
+    for (const [changedFiles, options] of [
+      ...suite.paths.map((path) => [[path], {}]),
+      [['packages/email/src/index.ts'], { forceFull: true }],
+      [['packages/email/src/index.ts'], { profile: 'extended' }],
+      [['package.json'], {}],
+    ]) {
+      const plan = buildVerificationPlan({ changedFiles, identity, ...options });
+      const executions = plan.tasks.flatMap((task) => task.commands
+        .filter(({ executable, argv }) => executable === suite.executable
+          && JSON.stringify(argv) === JSON.stringify(suite.argv))
+        .map((command) => ({ task, command })));
+
+      assert.equal(executions.length, 1, changedFiles.join(','));
+      const { task, command } = executions[0];
+      assert.equal(task.id, 'packages-1');
+      assert.equal(task.runtime, 'primary');
+      assert.equal(command.cwd, '.');
+      assert.deepEqual(task.dependencies, ['build']);
+      assert.deepEqual(task.inputs, ['build.tar']);
+      assert.deepEqual(task.commands[0].argv, ['install', '--frozen-lockfile']);
+      // Package tests may deliberately clean shared dist after a packed snapshot.
+      // Host/emitted consumers must use the archive before that writer runs.
+      const consumer = task.commands.indexOf(command);
+      const packageTests = task.commands.findIndex(({ executable, argv }) =>
+        executable === 'pnpm' && argv.includes('vitest') && argv.includes('packages'));
+      assert.ok(consumer > 0 && consumer < packageTests,
+        `${suite.owner}: restored build must be consumed before package Vitest (${plan.mode}/${plan.profile})`);
+      if (plan.mode === 'scoped') {
+        for (const name of suite.builds) {
+          assert.ok(plan.selection.buildDirectories.includes(`packages/${name}`), `${suite.owner}: ${name}`);
+          assert.ok(plan.tasks.find(({ id }) => id === 'build').commands
+            .some(({ argv }) => argv.includes(`--filter=@fluojs/${name}`)), name);
+        }
+      }
+    }
+    for (const path of ['packages/i18n/src/index.ts', 'docs/reference/node-support.md']) {
+      const plan = buildVerificationPlan({ changedFiles: [path], identity });
+      assert.equal(plan.tasks.flatMap(({ commands }) => commands).some(({ executable, argv }) =>
+        executable === suite.executable && JSON.stringify(argv) === JSON.stringify(suite.argv)), false, path);
+      assert.ok(!plan.selection.buildDirectories.includes(`packages/${suite.owner}`), path);
+    }
+  });
+}
+
+test('buildVerificationPlan: native-web selection -> standalone lifecycle harness remains separate from real workerd', () => {
+  for (const [changedFiles, options] of [
+    [['package.json'], {}],
+    [['packages/platform-cloudflare-workers/src/index.ts'], {}],
+    [['packages/http/src/index.ts'], {}],
+    [['docs/reference/node-support.md'], { profile: 'extended' }],
+  ]) {
+    const plan = buildVerificationPlan({ changedFiles, identity, ...options });
+    const task = plan.tasks.find(({ id }) => id === 'native-web');
+    assert.ok(task);
+    for (const file of [
+      'tooling/native-runtime/cloudflare-workers-response-cookie-conformance-harness.test.mjs',
+      'tooling/native-runtime/cloudflare-workers-response-cookie-conformance.test.mjs',
+    ]) {
+      assert.equal(task.commands.filter(({ executable, argv }) =>
+        executable === 'node' && JSON.stringify(argv) === JSON.stringify(['--test', file])).length, 1, file);
+      assert.equal(plan.tasks.filter(({ id }) => id !== 'native-web').flatMap(({ commands }) => commands)
+        .filter(({ argv }) => argv.includes(file)).length, 0, file);
+    }
+    assert.ok(task.commands.some(({ executable, argv }) => executable === 'bun'
+      && argv.includes('tooling/native-runtime/response-cookie-conformance.test.mjs')));
+    assert.ok(task.commands.some(({ argv }) =>
+      argv.includes('packages/testing/src/portability/web-runtime-adapter-portability.test.ts')));
+    assert.deepEqual(task.inputs, ['build.tar']);
+    assert.deepEqual(task.dependencies, ['build']);
+  }
+});
+
 test('buildVerificationPlan: CLI script changes -> retain the Node script regression suite', () => {
   for (const file of ['packages/cli/scripts/local-test-env.mjs', 'packages/cli/scripts/local-test-env.test.mjs']) {
     const plan = buildVerificationPlan({ changedFiles: [file], identity });
@@ -381,7 +477,7 @@ test('buildVerificationPlan: leaf plus release metadata -> release check without
   assert.ok(plan.tasks.find(({ id }) => id === 'static').commands.some(({ argv }) => argv.includes('tooling/release/verify-changeset-release-lane.mjs')));
 });
 
-test('the canonical PR plan covers all required groups within twenty-seven expanded jobs', () => {
+test('the canonical PR plan covers all required groups within twenty-eight expanded jobs', () => {
   // Given
   const changedFiles = ['tooling/ci/verify-local.mjs'];
 
@@ -391,7 +487,7 @@ test('the canonical PR plan covers all required groups within twenty-seven expan
   // Then
   assert.equal(plan.version, 2);
   assert.equal(plan.profile, 'pr');
-  assert.equal(plan.tasks.length + 2, 27);
+  assert.equal(plan.tasks.length + 3, 28);
   assert.deepEqual(plan.tasks.map(({ id }) => id), [
     'build', 'static',
     'packages-1', 'packages-2', 'packages-3', 'packages-4',
@@ -490,7 +586,7 @@ test('full PR compatibility expands each secondary runtime into four shards and 
   assert.equal(plan.tasks.filter(({ id }) => id.startsWith('compatibility-')).length, 10);
 });
 
-test('scoped and extended profiles keep composite secondary coverage without shards', () => {
+test('small scoped and extended profiles keep composite secondary coverage without shards', () => {
   // Given
   const scoped = buildVerificationPlan({ changedFiles: ['packages/email/src/index.ts'], identity });
   const extended = buildVerificationPlan({ changedFiles: ['packages/email/src/index.ts'], identity, profile: 'extended' });
@@ -517,6 +613,64 @@ test('scoped and extended profiles keep composite secondary coverage without sha
         assert.ok(packagesCommands[0].argv.includes('packages/email/'));
       }
     }
+  }
+});
+
+test('scoped package split counts selected files only and starts at 500', t => {
+  const { root, put, manifest } = catalogFixture(t);
+  put('pnpm-workspace.yaml', 'packages:\n  - packages/*\n');
+  for (const name of ['chosen', 'other']) {
+    put(`packages/${name}/package.json`, JSON.stringify({ name: `@fluojs/${name}`, scripts: { build: 'build' } }));
+  }
+  put('packages/other/unselected.test.ts', '');
+  for (let i = 0; i < 499; i++) put(`packages/chosen/${i}.test.ts`, '');
+  const select = () => buildVerificationPlan({ changedFiles: ['packages/chosen/0.test.ts'], identity, root, manifest });
+
+  const small = select();
+  put('packages/chosen/last.test.ts', '');
+  const wide = select();
+
+  for (const plan of [small, wide]) {
+    assert.equal(plan.mode, 'scoped');
+    const suites = plan.tasks.flatMap(task => task.commands).filter(({ argv }) => argv[3] === 'packages');
+    assert.equal(suites.length, plan === small ? 3 : 6);
+    for (const { argv } of suites) {
+      assert.ok(argv.includes('packages/chosen/'));
+      assert.ok(!argv.includes('packages/other/'));
+    }
+  }
+});
+
+test('wide scoped PR: HTTP change -> both halves cover the selected paths on each runtime without repeating companions', () => {
+  const changedFiles = ['packages/http/src/dispatch/dispatcher.ts'];
+
+  const plan = buildVerificationPlan({ changedFiles, identity });
+
+  assert.equal(plan.mode, 'scoped');
+  const paths = plan.selection.packageDirectories.filter(path => path.startsWith('packages/')).map(path => `${path}/`);
+  for (const runtime of ['primary', 'compat24', 'compat26']) {
+    const tasks = plan.tasks.filter(task => task.runtime === runtime && task.commands.some(({ argv }) =>
+      argv[0] === 'vitest' && argv[3] === 'packages'));
+    assert.equal(tasks.length, 2, runtime);
+    for (const [index, task] of tasks.entries()) {
+      const tests = task.commands.filter(({ argv }) => argv[0] === 'vitest' && argv[3] === 'packages');
+      assert.deepEqual(tests.map(command => command.argv), [
+        ['vitest', 'run', '--project', 'packages', ...paths, '--maxWorkers=1', `--shard=${index + 1}/2`],
+      ]);
+      assert.deepEqual(task.commands[0].argv, ['install', '--frozen-lockfile']);
+      assert.deepEqual(task.inputs, runtime === 'primary' ? ['build.tar'] : []);
+      if (runtime !== 'primary') {
+        assert.deepEqual(task.commands[1].argv, ['-r', ...plan.selection.buildFilters, '--if-present', 'run', 'build']);
+      }
+    }
+    const commands = tasks.flatMap(task => task.commands);
+    assert.equal(commands.filter(({ argv }) => argv.includes('sandbox:matrix')).length, runtime === 'primary' ? 0 : 1);
+    assert.equal(commands.filter(({ argv }) => argv.includes('packages/cli/scripts/*.test.mjs')).length, runtime === 'compat24' ? 1 : 0);
+    for (const companion of ['test:e2e', 'packages/email/tests/queue-binary-attachments.node.test.mjs',
+      'packages/discord/src/webhook-cancellation.test.ts']) {
+      assert.equal(commands.filter(({ argv }) => argv.includes(companion)).length, runtime === 'primary' ? 1 : 0);
+    }
+    assert.equal(tasks[1].commands.length, runtime === 'primary' ? 2 : 3);
   }
 });
 

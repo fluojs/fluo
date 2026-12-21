@@ -245,3 +245,23 @@ uncertain observation requires full review. Full policy/floor/digest remain
 unchanged; new focused checks, readiness invalidation, sibling ancestry,
 whole generated-output validation and browser receipts remain required.
 Old local-check/waiver, CI or patch-equivalence claims do not carry forward.
+
+## CI aggregate contract drift
+
+`resolve-conflict` with reason `ci-aggregate-base-integration` is a
+**lead integration**, not a passing check or a product fix-back. Keep the
+failed CI run and job evidence. On an exact reviewed PR head the CLI checks
+the first canonical CI attempt, unique completed job links, a lone failed
+`Verify` and successful peers including the newly required group. Neither
+CI contract file may be authored by the issue. The upstream runner must
+match the old runner with only that required group added.
+
+Before integrating, confirm the actual `Verify` log shows the successful
+new `needs` group rejected by the previous exact-key contract. If that is
+not the failure, stop and diagnose rather than reclassifying it. Fetch the
+base and re-plan. Only if the same decision, PR head and exact base remain
+current, merge the specified `base` into the clean assigned issue worktree.
+Do not edit CI files, weaken verification, re-run the old head, or publish
+the integration directly. Inspect the merge-base diff, repeat the focused
+checks and record `resolve-conflict` with the new head. Require new review,
+normal push to the same PR, full fresh remote CI and existing merge authority.

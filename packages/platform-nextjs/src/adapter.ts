@@ -85,7 +85,10 @@ export class NextHttpApplicationAdapter implements HttpApplicationAdapter {
    *
    * @param options Web request parsing and opt-in HEAD routing options.
    * @returns A new, unbound adapter instance.
-   * @throws InvalidNextAdapterOptionError When maxBodySize is not a non-negative safe integer.
+   * @throws InvalidNextAdapterOptionError Synchronously when `headRouting` is
+   * neither `undefined` nor `'explicit-or-get'`, `rawBody` is neither
+   * `undefined` nor a primitive boolean, or a supplied `maxBodySize` is not a
+   * non-negative safe integer.
    */
   static create(options: NextAdapterOptions = {}): NextHttpApplicationAdapter {
     return new NextHttpApplicationAdapter(options);
@@ -100,16 +103,31 @@ export class NextHttpApplicationAdapter implements HttpApplicationAdapter {
    * Create a Next-hosted Fluo adapter.
    *
    * @param options Web request parsing and opt-in HEAD routing options.
+   * @throws InvalidNextAdapterOptionError Synchronously when `headRouting` is
+   * neither `undefined` nor `'explicit-or-get'`, `rawBody` is neither
+   * `undefined` nor a primitive boolean, or a supplied `maxBodySize` is not a
+   * non-negative safe integer.
    */
   constructor(options: NextAdapterOptions = {}) {
     validateMaxBodySize(options.maxBodySize);
     const headRouting = options.headRouting;
+    if (headRouting !== undefined && headRouting !== 'explicit-or-get') {
+      throw new InvalidNextAdapterOptionError(
+        "Next backend adapter headRouting must be undefined or 'explicit-or-get'.",
+      );
+    }
+    const rawBody = options.rawBody;
+    if (rawBody !== undefined && typeof rawBody !== 'boolean') {
+      throw new InvalidNextAdapterOptionError(
+        'Next backend adapter rawBody must be undefined or a boolean.',
+      );
+    }
     this.headRouting = headRouting;
     const factory = createWebRequestResponseFactory({
       bodyParser: options.bodyParser,
       consumeOriginalBody: true,
       maxBodySize: options.maxBodySize,
-      rawBody: options.rawBody,
+      rawBody,
     });
     this.requestResponseFactory = {
       ...factory,

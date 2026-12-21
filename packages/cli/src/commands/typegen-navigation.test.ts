@@ -56,7 +56,6 @@ function compile(filePath: string): readonly ts.Diagnostic[] {
       moduleResolution: ts.ModuleResolutionKind.NodeNext,
       noEmit: true,
       noUncheckedIndexedAccess: true,
-      skipLibCheck: true,
       strict: true,
       target: ts.ScriptTarget.ES2022,
       verbatimModuleSyntax: true,
@@ -214,6 +213,7 @@ describe('fluo typegen navigation authoring', () => {
     await writeFile(consumerPath, [
       "import { reactPageRoutes, type ReactPageNavigator } from './generated/react-pages.js';",
       'const navigator: ReactPageNavigator = { push: () => undefined, replace: () => undefined };',
+      `reactPageRoutes[${JSON.stringify(dynamicRouteId)}].href({});`,
       `reactPageRoutes[${JSON.stringify(dynamicRouteId)}].link();`,
       `reactPageRoutes[${JSON.stringify(dynamicRouteId)}].push(navigator);`,
       `reactPageRoutes[${JSON.stringify(dynamicRouteId)}].replace(navigator);`,
@@ -223,7 +223,7 @@ describe('fluo typegen navigation authoring', () => {
     const diagnostics = compile(consumerPath);
 
     // Then: all three generated authoring methods require the parameter object.
-    expect(diagnostics.map((diagnostic) => diagnostic.code)).toEqual([2554, 2554, 2554]);
+    expect(diagnostics.map((diagnostic) => diagnostic.code)).toEqual([2345, 2554, 2554, 2554]);
   });
 
   it('rejects extra params for static and parameterized Link, push, and replace authoring', async () => {

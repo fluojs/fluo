@@ -40,6 +40,16 @@ describe('documented migration transform tokens', () => {
     expect(() => parseMigrationTransformList('unknown', '--only')).toThrow(/unknown/);
   });
 
+  it('trims whitespace and round-trips the full independent canonical list', () => {
+    const canonical = ['imports', 'injectable', 'scope', 'bootstrap', 'testing', 'tsconfig'];
+    expect(parseMigrationTransformList(' imports, injectable ,scope, bootstrap , testing,tsconfig ', '--only')).toEqual(canonical);
+    expect(parseMigrationTransformList(canonical.join(','), '--skip')).toEqual(canonical);
+  });
+
+  it.each(['', ' ', ', ,'])('rejects an empty transform list %j', (value) => {
+    expect(() => parseMigrationTransformList(value, '--only')).toThrow('--only requires a non-empty');
+  });
+
   it.each([
     'packages/cli/README.md',
     'packages/cli/README.ko.md',
@@ -105,6 +115,8 @@ void Test.createTestingModule({ imports: [UsersModule] }).compile();
         },
       ],
     });
+    expect(readFileSync(servicePath, 'utf8')).toBe('export class UsersService {\n}\n');
+    expect(readFileSync(testPath, 'utf8')).toMatch(/Test\.createTestingModule\(\{\s*rootModule: UsersModule\s*\}\)/u);
   });
 
   it('applies documented --skip transform tokens', async () => {
@@ -140,7 +152,25 @@ void Test;
     // Then
     expect(exitCode).toBe(0);
     expect(readFileSync(servicePath, 'utf8')).not.toContain('@Injectable');
-    expect(readFileSync(testPath, 'utf8')).toContain('@nestjs/testing');
+    expect(readFileSync(testPath, 'utf8')).toBe("import { Test } from '@nestjs/testing';\n\nvoid Test;\n");
+  });
+
+  it('keeps unselected import and bootstrap bytes intact when only injectable is applied', async () => {
+    const cwd = mkdtempSync(join(tmpdir(), 'fluo-only-consumer-'));
+    temporaryDirectories.push(cwd);
+    const service = "import { Controller, Injectable } from '@nestjs/common';\n@Injectable()\n@Controller('users')\nexport class Users {}\n";
+    const bootstrap = "import { NestFactory } from '@nestjs/core';\nclass AppModule {}\nasync function main() { const app = await NestFactory.create(AppModule); await app.listen(3000); }\n";
+    writeFileSync(join(cwd, 'service.ts'), service);
+    writeFileSync(join(cwd, 'main.ts'), bootstrap);
+
+    const exit = await runMigrateCommand(['.', '--apply', '--platform', 'express', '--only', ' injectable '], {
+      cwd, stdout: { write() {} }, stderr: { write() {} },
+    });
+
+    expect(exit).toBe(0);
+    expect(readFileSync(join(cwd, 'main.ts'))).toEqual(Buffer.from(bootstrap));
+    expect(readFileSync(join(cwd, 'service.ts'), 'utf8')).toMatch(/import \{ Controller \} from ['"]@nestjs\/common['"]/u);
+    expect(readFileSync(join(cwd, 'service.ts'), 'utf8')).not.toContain('@Injectable');
   });
 
   it('preserves stable transform values in default JSON reports', async () => {
@@ -159,8 +189,9 @@ void Test;
 
     // Then
     expect(exitCode).toBe(0);
-    expect(stdoutBuffer.join('')).toContain('"injectable"');
-    expect(stdoutBuffer.join('')).toContain('"testing"');
+    expect(JSON.parse(stdoutBuffer.join(''))).toMatchObject({
+      schemaVersion: 1, transforms: ['imports', 'injectable', 'scope', 'bootstrap', 'testing', 'tsconfig'],
+    });
   });
 
   it.each(['constructor', '__proto__', 'toString'])('rejects inherited alias token "%s" at the CLI boundary', async (token) => {

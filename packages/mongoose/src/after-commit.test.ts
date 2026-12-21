@@ -192,6 +192,17 @@ describe.each(['manual', 'delegated'] as const)('Mongoose afterCommit %s boundar
         { status: 'fulfilled', value: undefined },
       ],
     });
+    const outcome = await result.catch((error: unknown) => error);
+    if (!(outcome instanceof AfterCommitError)) throw new Error('Expected an AfterCommitError.');
+    expect(outcome.errors[0]).toBe(first);
+    expect(outcome.errors[1]).toBe(second);
+    const firstHook = outcome.results[0];
+    const secondHook = outcome.results[2];
+    if (firstHook?.status !== 'rejected' || secondHook?.status !== 'rejected') {
+      throw new Error('Expected both rejected hooks.');
+    }
+    expect(firstHook.reason).toBe(first);
+    expect(secondHook.reason).toBe(second);
     expect(events).toEqual(['start', 'commit', 'end', 'middle', 'last']);
     expect(session.abortTransaction).not.toHaveBeenCalled();
   });
@@ -476,6 +487,10 @@ describe('Mongoose afterCommit ownership and public API', () => {
       errors: [cleanupFailure],
       results: [],
     });
+    const outcome = await transaction.catch((error: unknown) => error);
+    if (!(outcome instanceof AfterCommitCleanupError)) throw new Error('Expected an AfterCommitCleanupError.');
+    expect(outcome.cause).toBe(cleanupFailure);
+    expect(outcome.errors[0]).toBe(cleanupFailure);
     expect(session.abortTransaction).not.toHaveBeenCalled();
   });
 
@@ -539,6 +554,17 @@ describe('Mongoose afterCommit ownership and public API', () => {
       ],
     });
     await expect(transaction).rejects.toBeInstanceOf(AfterCommitCleanupError);
+    const outcome = await transaction.catch((error: unknown) => error);
+    if (!(outcome instanceof AfterCommitCleanupError)) throw new Error('Expected an AfterCommitCleanupError.');
+    expect(outcome).not.toBeInstanceOf(AfterCommitError);
+    expect(outcome.cause).toBe(cleanupFailure);
+    expect(outcome.errors[0]).toBe(cleanupFailure);
+    if (hookFails) {
+      expect(outcome.errors[1]).toBe(hookFailure);
+      const failedHook = outcome.results[0];
+      if (failedHook?.status !== 'rejected') throw new Error('Expected a rejected hook.');
+      expect(failedHook.reason).toBe(hookFailure);
+    }
     expect(events).toEqual(['start', 'commit', 'end:failed', 'first', 'second']);
     expect(session.abortTransaction).not.toHaveBeenCalled();
     await conn.onApplicationShutdown();

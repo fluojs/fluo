@@ -6,6 +6,8 @@ Use the [Book](https://github.com/fluojs/fluo-books/blob/main/book/README.md) fo
 
 Framework recipes: [one-pass configuration](./guides/config-bootstrap.md), [Next.js hosting](./guides/nextjs-hosting.md), [core metadata](./reference/core-metadata.md).
 
+The [Config migration recipe](./getting-started/migrate-from-nestjs.md#nestjs-config-registration-and-bootstrap-migration) merges all sources and validates once before adapter creation, then reuses the snapshot without schema re-registration or file rereads. Its single module registration supplies `ConfigService` and `CONFIG_RELOADER`; the owned manager handles watch and shutdown while reload preserves service identity.
+
 For guard inputs, response ownership and cancellation, see [HTTP requests](./guides/http-request.md).
 
 For dedicated subscriber connections and shutdown, see [Redis Pub/Sub](./guides/redis-pubsub.md).
@@ -247,7 +249,9 @@ Static delivery is a portable `@fluojs/http` middleware contract, documented in 
 
 The [Node 24 migration guide](./getting-started/migrate-node24.md) owns upcoming coordinated-release preparation and the Node, packages, then imports order. Of the actual 42 public manifests, 41 stable packages have explicit major intent and `@fluojs/react` has 0.x minor intent. Publication is maintainer-owned; #3169 remains the umbrella until the user-run release.
 
-See [Node.js Support](./reference/node-support.md) for compiler/runtime floors, portable omissions and migration. The shared Linux/arm64 manifest has 17 task definitions: full PR plans expand to 25 execution tasks/27 jobs and extended plans to 17 execution tasks/19 jobs, including plan resolution and `Verify`; scoped PR counts depend on selection. Full PR retains full locked-primary Node 24 verification, exact `24.11.0` and locked Node 26 compatibility builds with four package shards and one starter smoke task per secondary runtime, native/docs/packed gates, and exact `24.0.0` built-runtime verification without Babel. Scoped PR retains selected composite compatibility tasks; `react-product` owns the tooling-domain product capture. Full secondary coverage runs in the scheduled and exact-release-source `extended` profile. `pnpm verify:local` executes the same PR profile and records environment-bound receipts; host-native v1 receipts cannot prove it. `tooling/ci/node-verification-workflow.test.ts` and runner tests cover topology, provenance and fail-closed aggregation. Node support classification and the focused `pnpm test:node-floor` command remain boundary checks, not substitutes for canonical verification.
+See [Node.js Support](./reference/node-support.md) for compiler/runtime floors, portable omissions and migration. The shared Linux/arm64 manifest has 17 task definitions: full PR plans expand to 25 execution tasks/28 jobs and extended plans to 17 execution tasks/20 jobs, including `plan`, `host` and `Verify`; scoped PR counts depend on selection. After `plan` completes in CI, `host` can run alongside the build and compatibility checks. `Verify` requires both a successful `host` job and Docker integration evidence for the same frozen plan.
+
+Full PR retains full locked-primary Node 24 verification, exact `24.11.0` and locked Node 26 compatibility builds with four package shards and one starter smoke task per secondary runtime, native/docs/packed gates, and exact `24.0.0` built-runtime verification without Babel. Scoped PR retains selected composite compatibility tasks; `react-product` owns the tooling-domain product capture. Full secondary coverage runs in the scheduled and exact-release-source `extended` profile. `pnpm verify:local` executes the same PR profile and records environment-bound receipts; host-native v1 receipts cannot prove it. `tooling/ci/node-verification-workflow.test.ts` and runner tests cover topology, provenance and fail-closed aggregation. Node support classification and the focused `pnpm test:node-floor` command remain boundary checks, not substitutes for canonical verification.
 
 `@fluojs/cqrs` requires Node.js `>=24.0.0 <27` as its package-owned support contract. This is the verified Node listener support window: Node.js versions below 24 and Node.js 27+ are excluded. See [`packages/cqrs/README.md`](../packages/cqrs/README.md) and [Package Surface](./reference/package-surface.md) for the consumer contract.
 
@@ -270,6 +274,31 @@ Runtime, webpack integration, and raw WebSocket upgrades are not supported.
 The [package surface](./reference/package-surface.md) and
 [release publish list](./contracts/release-governance.md#intended-publish-surface)
 include this adapter.
+
+The [Next README Options section](../packages/platform-nextjs/README.md#options)
+owns the public adapter option contract. The constructor and
+`NextHttpApplicationAdapter.create()` accept only `undefined` or
+`'explicit-or-get'` for `headRouting` and only `undefined` or a primitive boolean
+for `rawBody`. Invalid values synchronously throw the root-exported
+`InvalidNextAdapterOptionError`.
+
+For methods that allow a body, the [Pages Router body rules](../packages/platform-nextjs/README.md#pages-router)
+distinguish an absent body (neither `Content-Length` nor `Transfer-Encoding`)
+from an explicit zero-byte stream (`Content-Length: 0` or chunked framing with
+only the final chunk). The bridge reads the body on demand and drains any
+remaining upload only after the response completes. Next.js retains socket
+ownership. See [`pages-bridge.test.ts`](../packages/platform-nextjs/src/pages-bridge.test.ts)
+for real HTTP coverage.
+
+For `text/event-stream` responses with a body, Pages Router sends the committed
+response headers before the first SSE frame, without an initial event or
+heartbeat. See the [Pages Router contract](../packages/platform-nextjs/README.md#pages-router)
+and its [native transport regression](../packages/platform-nextjs/src/pages-bridge.test.ts).
+
+The [Pages response transfer contract](../packages/platform-nextjs/README.md#pages-router)
+covers Web body cancellation and preservation of the original transfer error.
+[`pages-bridge.test.ts`](../packages/platform-nextjs/src/pages-bridge.test.ts)
+exercises header and write failures, including rejection during cancellation.
 
 Opt-in `defineNextApplication({ key, load })` retains one application Promise,
 including failure, per key in the same JS global without HMR replacement or

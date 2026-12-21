@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -35,7 +35,9 @@ function getErrorCause(error: unknown): unknown {
 }
 
 describe('@fluojs/config root runtime boundary', () => {
+  const directories: string[] = [];
   afterEach(() => {
+    for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true });
     vi.doUnmock('node:crypto');
     vi.doUnmock('node:fs');
     vi.doUnmock('node:module');
@@ -104,6 +106,7 @@ describe('@fluojs/config root runtime boundary', () => {
 
   it('loads env files through the getBuiltinModule fallback when direct filesystem builtin lookup is unavailable', async () => {
     const cwd = mkdtempSync(join(tmpdir(), 'fluo-config-node-fallback-'));
+    directories.push(cwd);
     const envFilePath = join(cwd, '.env');
     const getBuiltinModule = processWithGetBuiltinModule.getBuiltinModule;
 
@@ -120,6 +123,7 @@ describe('@fluojs/config root runtime boundary', () => {
 
   it('fails env-file loading when process.getBuiltinModule is unavailable', async () => {
     const cwd = mkdtempSync(join(tmpdir(), 'fluo-config-no-get-builtin-module-'));
+    directories.push(cwd);
     const envFilePath = join(cwd, '.env');
 
     writeFileSync(envFilePath, 'PORT=4010\n');

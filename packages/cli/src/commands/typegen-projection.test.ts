@@ -386,13 +386,17 @@ describe('frozen compiler object association', () => {
       const consumer = join(cwd, 'consumer.ts');
       await writeFile(consumer, [
         "import { reactPageRoutes, reactFormRoutes } from './react-pages.js';",
-        "import { useForm } from '@fluojs/react/client';",
+        "import { Link, useForm, type ReactRouter } from '@fluojs/react/client';",
         "import { ReactNavigationPage } from '@fluojs/react';",
         "import { createElement } from 'react';",
         "ReactNavigationPage.create(createElement('main'), { module: './typegen-projected-page.ts', props: { page: 1, product: 'one', tags: [], term: 'hello' } });",
         "const route = reactPageRoutes['GET /search/:sku SearchRouter show'];",
         "route.href({ sku: 'one' }, { term: 'hello', page: '2', tags: ['a', 'b'] });",
         "route.link({ sku: 'one' }, { term: '', page: '3' });",
+        "declare const router: ReactRouter;",
+        "Link({ ...route.link({ sku: 'one' }, { term: 'hello', page: '2' }), children: 'Search' });",
+        "route.push(router, { sku: 'one' }, { term: 'hello', page: '2' });",
+        "route.replace(router, { sku: 'one' }, { term: 'hello', page: '2' });",
         "const save = reactFormRoutes['POST /search/:sku SearchRouter save'];",
         "const form = useForm({ id: 'save', action: save.href({ sku: 'one' }), contract: save.contract, allowDestination: () => true });",
         "form.fieldProps('name');",

@@ -6,6 +6,8 @@
 
 프레임워크 예제: [한 번만 검증하는 설정](./guides/config-bootstrap.ko.md), [Next.js 호스팅](./guides/nextjs-hosting.ko.md), [core metadata](./reference/core-metadata.ko.md).
 
+[Config migration recipe](./getting-started/migrate-from-nestjs.ko.md#nestjs-config-registration-및-bootstrap-migration)는 모든 source를 병합하고 adapter 생성 전에 한 번 검증한 snapshot을 schema 재전달이나 파일 재독해 없이 재사용합니다. 하나의 module registration이 `ConfigService`와 `CONFIG_RELOADER`를 공급하고, 소유한 manager가 watch와 shutdown을 처리하며 reload는 service identity를 유지합니다.
+
 Guard 입력, 응답 소유권과 취소는 [HTTP 요청](./guides/http-request.ko.md)을 참고하세요.
 
 전용 subscriber 연결과 종료 처리는 [Redis Pub/Sub](./guides/redis-pubsub.ko.md)를 참고하세요.
@@ -245,7 +247,9 @@ NestJS GraphQL 마이그레이션에서는 [GraphQL 마이그레이션 경계](.
 
 다음 coordinated release 준비와 Node → 패키지 → import 순서는 [Node 24 migration guide](./getting-started/migrate-node24.ko.md)가 안내합니다. 실제 public manifest 42개 중 stable 41개는 explicit major, `@fluojs/react`는 0.x minor intent입니다. 공개는 maintainer가 수행하며 #3169는 user-run release까지 umbrella로 유지합니다.
 
-Compiler/runtime floor, portable omission, migration은 [Node.js Support](./reference/node-support.ko.md)에서 확인합니다. 공통 Linux/arm64 manifest는 17개 task 정의를 유지하며 full PR은 25개 실행 task/27개 job, extended는 17개 실행 task/19개 job으로 확장됩니다. Job 수에는 plan 확정과 `Verify`가 포함되며 scoped PR 수량은 선택에 따라 달라집니다. Full PR은 고정 primary Node 24 전체 검증, exact `24.11.0` 및 고정 Node 26의 runtime별 package 4개 shard와 starter smoke task 1개를 포함하는 compatibility build, native/docs/packed gate, Babel 없는 exact `24.0.0` built-runtime 검증을 유지합니다. Scoped PR은 선택된 composite compatibility task를 유지하며 `react-product`가 tooling-domain 제품 capture를 소유합니다. 보조 버전의 전체 검증은 정기 및 exact-release-source `extended` profile에서 실행합니다. `pnpm verify:local`은 같은 PR profile을 실행하고 환경에 바인딩된 receipt를 기록하며 host-native v1 receipt로 대체할 수 없습니다. `tooling/ci/node-verification-workflow.test.ts`와 runner test는 topology, provenance, fail-closed 집계를 검증합니다. Node support classification과 집중 명령 `pnpm test:node-floor`는 지원 경계 검사이며 canonical 검증을 대신하지 않습니다.
+Compiler/runtime floor, portable omission, migration은 [Node.js Support](./reference/node-support.ko.md)에서 확인합니다. 공통 Linux/arm64 manifest는 17개 task 정의를 유지하며 full PR은 25개 실행 task/28개 job, extended는 17개 실행 task/20개 job으로 확장됩니다. Job 수에는 `plan`, `host`, `Verify`가 포함되며 scoped PR 수량은 선택에 따라 달라집니다. CI에서 `plan`이 끝나면 `host`는 빌드 및 호환성 검사와 병렬로 실행할 수 있습니다. `Verify`는 `host`의 성공과 같은 검증 계획에 대한 Docker 통합 검사 증거를 모두 요구합니다.
+
+Full PR은 고정 primary Node 24 전체 검증, exact `24.11.0` 및 고정 Node 26의 runtime별 package 4개 shard와 starter smoke task 1개를 포함하는 compatibility build, native/docs/packed gate, Babel 없는 exact `24.0.0` built-runtime 검증을 유지합니다. Scoped PR은 선택된 composite compatibility task를 유지하며 `react-product`가 tooling-domain 제품 capture를 소유합니다. 보조 버전의 전체 검증은 정기 및 exact-release-source `extended` profile에서 실행합니다. `pnpm verify:local`은 같은 PR profile을 실행하고 환경에 바인딩된 receipt를 기록하며 host-native v1 receipt로 대체할 수 없습니다. `tooling/ci/node-verification-workflow.test.ts`와 runner test는 topology, provenance, fail-closed 집계를 검증합니다. Node support classification과 집중 명령 `pnpm test:node-floor`는 지원 경계 검사이며 canonical 검증을 대신하지 않습니다.
 
 `@fluojs/cqrs`는 패키지 자체의 지원 계약에 따라 Node.js `>=24.0.0 <27`을 요구합니다. 이는 검증된 Node listener 지원 창으로 Node.js 24 미만과 Node.js 27+는 제외됩니다. consumer 계약은 [`packages/cqrs/README.ko.md`](../packages/cqrs/README.ko.md) 및 [Package Surface](./reference/package-surface.ko.md)를 참조하세요.
 
@@ -268,6 +272,30 @@ Node.js `>=24.11.0 <27`의 Next.js 16.x App Router와 Pages Router에서 Fluo를
 지원하지 않습니다. [패키지 목록](./reference/package-surface.ko.md)과
 [릴리스 배포 목록](./contracts/release-governance.ko.md#intended-publish-surface)에
 이 어댑터가 포함됩니다.
+
+[Next README의 Options 절](../packages/platform-nextjs/README.ko.md#options)이
+공개 어댑터 옵션 계약을 소유합니다. 생성자와 `NextHttpApplicationAdapter.create()`는
+`headRouting`에 `undefined` 또는 `'explicit-or-get'`만, `rawBody`에
+`undefined` 또는 원시 boolean만 허용합니다. 잘못된 값은 root에서 export하는
+`InvalidNextAdapterOptionError`로 동기 실패합니다.
+
+[Pages Router 본문 규칙](../packages/platform-nextjs/README.ko.md#pages-router)은
+본문을 허용하는 메서드에서 `Content-Length`와 `Transfer-Encoding`이 모두 없는
+본문 부재를 `Content-Length: 0` 또는 종료 chunk만 있는 명시적 0바이트
+스트림과 구분합니다.
+본문은 필요할 때만 읽으며, 남은 업로드는 응답 완료 후에만 drain합니다.
+소켓은 계속 Next.js가 소유합니다. 실제 HTTP 검증은
+[`pages-bridge.test.ts`](../packages/platform-nextjs/src/pages-bridge.test.ts)를 참조하세요.
+
+본문이 있는 `text/event-stream` 응답에서 Pages Router는 초기 이벤트나
+heartbeat 없이 첫 SSE 프레임 전에 확정된 응답 헤더를 전송합니다.
+[Pages Router 계약](../packages/platform-nextjs/README.ko.md#pages-router)과
+[네이티브 transport 회귀 테스트](../packages/platform-nextjs/src/pages-bridge.test.ts)를 참조하세요.
+
+[Pages 응답 전달 계약](../packages/platform-nextjs/README.ko.md#pages-router)은
+Web 본문 취소와 원래 전달 오류 보존을 다룹니다.
+[`pages-bridge.test.ts`](../packages/platform-nextjs/src/pages-bridge.test.ts)는
+헤더 복사와 본문 쓰기 실패, 그리고 본문 취소까지 실패하는 경우를 검증합니다.
 
 Opt-in `defineNextApplication({ key, load })`는 같은 JS global에서 key별
 application Promise와 실패를 보존하며 HMR 교체나 자동 재시도를 하지 않습니다.

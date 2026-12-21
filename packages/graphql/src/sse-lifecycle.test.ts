@@ -3,15 +3,18 @@ import { Server } from 'node:http';
 import { Inject, Scope } from '@fluojs/core';
 import { defineModule, FluoFactory } from '@fluojs/runtime';
 import { NodeHttpApplicationAdapter } from '@fluojs/platform-nodejs';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { Resolver, Subscription } from './decorators.js';
 import { GraphqlModule } from './module.js';
+import { withNetworkCleanup } from './network.test-fixture.js';
 import type { GraphQLContext } from './types.js';
 
 describe('GraphQL SSE lifecycle', () => {
   it('finalizes the AsyncIterable and destroys its request scope once when the client aborts', async () => {
     // Given
+    let notifyDestroyed: (() => void) | undefined;
+    const destroyed = new Promise<void>((resolve) => { notifyDestroyed = resolve; });
     let iteratorFinalizations = 0;
     let iteratorReturns = 0;
     let providerTeardowns = 0;
@@ -76,6 +79,7 @@ describe('GraphQL SSE lifecycle', () => {
     class SseRequestLifecycleProbe {
       onDestroy(): void {
         providerTeardowns += 1;
+        notifyDestroyed?.();
       }
     }
 
@@ -140,7 +144,12 @@ describe('GraphQL SSE lifecycle', () => {
       }
     };
 
-    try {
+    await withNetworkCleanup(async (defer) => {
+      defer(() => app.close());
+      defer(() => activeIterator?.release());
+      defer(() => reader?.releaseLock());
+      defer(() => clientController.abort());
+      defer(() => clientController.signal.aborted ? undefined : reader?.cancel());
       await app.listen();
 
       const server = adapter.getServer?.();
@@ -215,18 +224,9 @@ describe('GraphQL SSE lifecycle', () => {
       clientController.abort();
 
       // Then
-      await vi.waitFor(expectExactlyOnceAbortLifecycle);
-    } finally {
-      try {
-        if (!clientController.signal.aborted) {
-          await reader?.cancel();
-        }
-      } finally {
-        clientController.abort();
-        activeIterator?.release();
-        await app.close();
-      }
-    }
+      await waitForClientOperation(destroyed, 'request scope teardown after abort');
+      expectExactlyOnceAbortLifecycle();
+    });
 
     expectExactlyOnceAbortLifecycle();
   });

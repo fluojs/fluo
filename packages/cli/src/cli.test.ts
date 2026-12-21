@@ -36,6 +36,21 @@ const updateCheckEnv: NodeJS.ProcessEnv = {
   PATH: process.env.PATH,
 };
 
+// Public vocabulary from the README; do not derive this oracle from the implementation manifest.
+const expectedGenerators = [
+  { kind: 'controller', aliases: ['co'], wiring: 'auto', file: 'src/users/user.controller.ts', symbol: 'UserController', array: 'controllers' },
+  { kind: 'e2e', aliases: [], wiring: 'manual', file: 'test/user.e2e.test.ts', symbol: 'Test.createApp' },
+  { kind: 'guard', aliases: ['gu'], wiring: 'auto', file: 'src/users/user.guard.ts', symbol: 'UserGuard', array: 'providers' },
+  { kind: 'interceptor', aliases: ['in'], wiring: 'auto', file: 'src/users/user.interceptor.ts', symbol: 'UserInterceptor', array: 'providers' },
+  { kind: 'middleware', aliases: ['mi'], wiring: 'auto', file: 'src/users/user.middleware.ts', symbol: 'UserMiddleware', array: 'middleware' },
+  { kind: 'module', aliases: ['mo'], wiring: 'manual', file: 'src/users/user.module.ts', symbol: 'UserModule' },
+  { kind: 'repository', aliases: ['repo'], wiring: 'auto', file: 'src/users/user.repo.ts', symbol: 'UserRepo', array: 'providers' },
+  { kind: 'request-dto', aliases: ['req'], wiring: 'manual', file: 'src/users/user.request.dto.ts', symbol: 'UserRequestDto' },
+  { kind: 'resource', aliases: ['resrc'], wiring: 'manual', file: 'src/users/user.controller.ts', symbol: 'UserController' },
+  { kind: 'response-dto', aliases: ['res'], wiring: 'manual', file: 'src/users/user.response.dto.ts', symbol: 'UserResponseDto' },
+  { kind: 'service', aliases: ['s'], wiring: 'auto', file: 'src/users/user.service.ts', symbol: 'UserService', array: 'providers' },
+] as const;
+
 function runCli(
   argv: Parameters<typeof runCliImplementation>[0],
   runtime?: Parameters<typeof runCliImplementation>[1],
@@ -191,6 +206,36 @@ afterEach(() => {
 });
 
 describe('CLI command runner', () => {
+  it.each(expectedGenerators.flatMap((entry) => [entry.kind, ...entry.aliases].map((token) => ({ ...entry, token }))))(
+    'dispatches $token to its declared artifact and $wiring wiring',
+    async (entry) => {
+      const cwd = mkdtempSync(join(tmpdir(), 'fluo-cli-dispatch-consumer-'));
+      createdDirectories.push(cwd);
+      writeFileSync(join(cwd, 'package.json'), '{"name":"dispatch-consumer","private":true}\n');
+      mkdirSync(join(cwd, 'src'));
+      const stdout: string[] = [];
+      const stderr: string[] = [];
+
+      const exit = await runCli(['g', entry.token, 'User'], {
+        cwd, updateCheck: false,
+        stdout: { write: (message) => stdout.push(message) }, stderr: { write: (message) => stderr.push(message) },
+      });
+
+      expect({ exit, stderr }).toEqual({ exit: 0, stderr: [] });
+      expect(readFileSync(join(cwd, entry.file), 'utf8')).toContain(entry.symbol);
+      expect(stdout.join('')).toContain(entry.file);
+      if ('array' in entry) {
+        const module = readFileSync(join(cwd, 'src/users/user.module.ts'), 'utf8');
+        expect(module).toContain(`import { ${entry.symbol} }`);
+        expect(module).toMatch(new RegExp(`${entry.array}:\\s*\\[[^\\]]*${entry.symbol}`, 'u'));
+        expect(stdout.join('')).toContain('Wiring: auto-registered in');
+      } else {
+        expect(stdout.join('')).toContain('Wiring: files only');
+        expect(stdout.join('')).toContain('Next steps:');
+      }
+    },
+  );
+
   it('states the Node-only Studio live-mode scope and gives Bun projects complete inspect-artifact fallbacks', async () => {
     const projectDirectory = mkdtempSync(join(tmpdir(), 'fluo-cli-'));
     createdDirectories.push(projectDirectory);
@@ -614,9 +659,10 @@ describe('CLI command runner', () => {
     };
 
     const ciStdoutBuffer: string[] = [];
-    const ciExitCode = await runCli(['analyze'], {
+    const ciExitCode = await runCli(['upgrade'], {
       ci: true,
       env: updateCheckEnv,
+      fetchDistTags: async () => ({ latest: '1.0.0-beta.2' }),
       stderr: createTtyBufferStream([]),
       stdin: { isTTY: true },
       stdout: createTtyBufferStream(ciStdoutBuffer),
@@ -628,8 +674,9 @@ describe('CLI command runner', () => {
     });
 
     const nonTtyStdoutBuffer: string[] = [];
-    const nonTtyExitCode = await runCli(['analyze'], {
+    const nonTtyExitCode = await runCli(['upgrade'], {
       env: updateCheckEnv,
+      fetchDistTags: async () => ({ latest: '1.0.0-beta.2' }),
       stderr: { write: () => undefined },
       stdin: { isTTY: false },
       stdout: { write: (message) => nonTtyStdoutBuffer.push(message) },
@@ -643,16 +690,17 @@ describe('CLI command runner', () => {
     expect(ciExitCode).toBe(0);
     expect(nonTtyExitCode).toBe(0);
     expect(fetchCount).toBe(0);
-    expect(ciStdoutBuffer.join('')).toContain('fluo analyze');
-    expect(nonTtyStdoutBuffer.join('')).toContain('fluo analyze');
+    expect(ciStdoutBuffer.join('')).toContain('fluo upgrade');
+    expect(nonTtyStdoutBuffer.join('')).toContain('fluo upgrade');
   });
 
   it('honors explicit update-check opt-out flags before command dispatch', async () => {
     let fetchCount = 0;
     const stdoutBuffer: string[] = [];
 
-    const exitCode = await runCli(['--no-update-check', 'analyze'], {
+    const exitCode = await runCli(['--no-update-check', 'upgrade'], {
       env: updateCheckEnv,
+      fetchDistTags: async () => ({ latest: '1.0.0-beta.2' }),
       stderr: createTtyBufferStream([]),
       stdin: { isTTY: true },
       stdout: createTtyBufferStream(stdoutBuffer),
@@ -668,20 +716,21 @@ describe('CLI command runner', () => {
 
     expect(exitCode).toBe(0);
     expect(fetchCount).toBe(0);
-    expect(stdoutBuffer.join('')).toContain('fluo analyze');
+    expect(stdoutBuffer.join('')).toContain('fluo upgrade');
   });
 
   it.each([
-    ['FLUO_NO_UPDATE_CHECK env', ['analyze'], { ...updateCheckEnv, FLUO_NO_UPDATE_CHECK: '1' }],
-    ['npm lifecycle event env', ['analyze'], { ...updateCheckEnv, npm_lifecycle_event: 'dev' }],
-    ['npm lifecycle script env', ['analyze'], { ...updateCheckEnv, npm_lifecycle_script: 'fluo dev' }],
-    ['rerun-after-update env', ['analyze'], { ...updateCheckEnv, FLUO_UPDATE_CHECK_REEXEC: '1' }],
+    ['FLUO_NO_UPDATE_CHECK env', ['upgrade'], { ...updateCheckEnv, FLUO_NO_UPDATE_CHECK: '1' }],
+    ['npm lifecycle event env', ['upgrade'], { ...updateCheckEnv, npm_lifecycle_event: 'dev' }],
+    ['npm lifecycle script env', ['upgrade'], { ...updateCheckEnv, npm_lifecycle_script: 'fluo dev' }],
+    ['rerun-after-update env', ['upgrade'], { ...updateCheckEnv, FLUO_UPDATE_CHECK_REEXEC: '1' }],
   ] as const)('skips update checks for %s', async (_caseName, argv, env) => {
     let fetchCount = 0;
     const stdoutBuffer: string[] = [];
 
     const exitCode = await runCli([...argv], {
       env,
+      fetchDistTags: async () => ({ latest: '1.0.0-beta.2' }),
       stderr: createTtyBufferStream([]),
       stdin: { isTTY: true },
       stdout: createTtyBufferStream(stdoutBuffer),
@@ -697,7 +746,7 @@ describe('CLI command runner', () => {
 
     expect(exitCode).toBe(0);
     expect(fetchCount).toBe(0);
-    expect(stdoutBuffer.join('')).toContain('fluo analyze');
+    expect(stdoutBuffer.join('')).toContain('fluo upgrade');
   });
 
   it.each([
@@ -4384,6 +4433,9 @@ exit 7
     expect(exitCode).toBe(0);
     expect(stdoutBuffer.join('')).toContain('Usage: fluo generate|g <kind> <name> [options]');
     expect(stdoutBuffer.join('')).toMatch(/\| Schematic\s+\| Aliases\s+\| Wiring\s+\| Description\s+\|/);
+    const rows = stdoutBuffer.join('').split('\n').filter((line) => /^\|\s*[a-z][a-z0-9-]*\s*\|/u.test(line))
+      .map((line) => line.split('|').slice(1, 4).map((cell) => cell.trim()));
+    expect(rows).toEqual(expectedGenerators.map((entry) => [entry.kind, entry.aliases.join(', ') || '-', entry.wiring]));
 
     for (const entry of generatorManifest) {
       expect(stdoutBuffer.join('')).toContain(entry.schematic);

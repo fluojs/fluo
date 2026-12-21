@@ -17,6 +17,7 @@ import {
 import { FluoFactory, defineModule, PLATFORM_SHELL, type PlatformComponent } from '@fluojs/runtime';
 import { Counter, Gauge, Histogram, Registry } from 'prom-client';
 import { describe, expect, it, vi } from 'vitest';
+import { withCleanup } from '../../../tooling/testing/with-cleanup.js';
 import * as metricsIntegration from './integration.js';
 import * as metricsPublicApi from './index.js';
 import { METRICS_REGISTRY, MetricsModule } from './metrics-module.js';
@@ -1361,24 +1362,28 @@ describe('MetricsModule', () => {
       imports: [MetricsModule.forRoot({ defaultMetrics: false, path: false })],
     });
 
-    const app = await FluoFactory.create(AppModule, {
-      providers: [{ provide: METRICS_REGISTRY, useValue: sharedRegistry }],
-    });
-
-    try {
+    await withCleanup(async (defer) => {
+      defer(() => { sharedRegistry.metrics = originalMetrics; });
+      defer(() => enqueue.mockRestore());
+      const app = await FluoFactory.create(AppModule, {
+        providers: [{ provide: METRICS_REGISTRY, useValue: sharedRegistry }],
+      });
+      defer(() => app.close());
+      const scrapes: Promise<string>[] = [];
+      defer(() => Promise.all(scrapes));
+      defer(() => renderReleased.resolve());
       const firstScrape = sharedRegistry.metrics();
+      scrapes.push(firstScrape);
       await firstRenderStarted.promise;
 
       const secondScrape = sharedRegistry.metrics();
+      scrapes.push(secondScrape);
 
       expect(queue?.state).toEqual({ isRunning: true, queued: 1 });
 
       renderReleased.resolve();
       await Promise.all([firstScrape, secondScrape]);
-    } finally {
-      enqueue.mockRestore();
-      await app.close();
-    }
+    });
   });
 
   it('drains queued scrapes before restoration and retains a registration added during teardown', async () => {
@@ -1420,40 +1425,48 @@ describe('MetricsModule', () => {
       imports: [MetricsModule.forRoot({ defaultMetrics: false, path: false })],
     });
 
-    const firstApp = await FluoFactory.create(FirstAppModule, {
-      providers: [{ provide: METRICS_REGISTRY, useValue: sharedRegistry }],
-    });
-    const wrapper = sharedRegistry.metrics;
-
-    try {
+    await withCleanup(async (defer) => {
+      defer(() => { sharedRegistry.metrics = registryMetrics; });
+      defer(() => drain.mockRestore());
+      const firstApp = await FluoFactory.create(FirstAppModule, {
+        providers: [{ provide: METRICS_REGISTRY, useValue: sharedRegistry }],
+      });
+      const wrapper = sharedRegistry.metrics;
+      let closing: Promise<void> | undefined;
+      let closeSecond: (() => Promise<void>) | undefined;
+      const scrapes: Promise<string>[] = [];
+      defer(() => closing ?? firstApp.close());
+      defer(() => closeSecond?.());
+      defer(() => Promise.all([...scrapes, closing]));
+      defer(() => renderReleased.resolve());
       const activeScrape = sharedRegistry.metrics();
+      scrapes.push(activeScrape);
       await firstRenderStarted.promise;
       const queuedScrape = sharedRegistry.metrics();
+      scrapes.push(queuedScrape);
 
-      const closing = firstApp.close();
+      closing = firstApp.close();
       await drainEntered.promise;
       expect(sharedRegistry.metrics).toBe(wrapper);
 
       const drainingScrape = sharedRegistry.metrics();
+      scrapes.push(drainingScrape);
       const secondApp = await FluoFactory.create(SecondAppModule, {
         providers: [{ provide: METRICS_REGISTRY, useValue: sharedRegistry }],
       });
+      closeSecond = () => secondApp.close();
 
-      try {
-        renderReleased.resolve();
-        await Promise.all([activeScrape, queuedScrape, drainingScrape, closing]);
+      renderReleased.resolve();
+      await Promise.all([activeScrape, queuedScrape, drainingScrape, closing]);
 
-        expect(sharedRegistry.metrics).toBe(wrapper);
-        await sharedRegistry.metrics();
-      } finally {
-        await secondApp.close();
-      }
+      expect(sharedRegistry.metrics).toBe(wrapper);
+      await sharedRegistry.metrics();
+      const close = closeSecond;
+      closeSecond = undefined;
+      await close();
 
       expect(sharedRegistry.metrics).toBe(originalMetrics);
-    } finally {
-      drain.mockRestore();
-      await firstApp.close();
-    }
+    });
   });
 
   it('drains active and appended scrapes before clearing final shared registry telemetry', async () => {
@@ -1497,36 +1510,47 @@ describe('MetricsModule', () => {
       imports: [MetricsModule.forRoot({ defaultMetrics: false, path: false })],
     });
 
-    const app = await FluoFactory.create(AppModule, {
-      providers: [{ provide: METRICS_REGISTRY, useValue: sharedRegistry }],
-      platform: {
-        components: [createPlatformComponent({ id: 'cache.draining', kind: 'cache' })],
-      },
-    });
-    const wrapper = sharedRegistry.metrics;
-    const cleanupRenderers: Array<Registry['metrics']> = [];
-    const frameworkMetricNames = new Set([
-      'fluo_component_ready',
-      'fluo_component_health',
-      'fluo_metrics_registry_mode',
-    ]);
-    const originalRemoveSingleMetric = sharedRegistry.removeSingleMetric.bind(sharedRegistry);
-    const removeSingleMetric = vi.spyOn(sharedRegistry, 'removeSingleMetric').mockImplementation((metricName: string) => {
-      if (frameworkMetricNames.has(metricName)) {
-        cleanupRenderers.push(sharedRegistry.metrics);
-      }
+    await withCleanup(async (defer) => {
+      defer(() => { sharedRegistry.metrics = registryMetrics; });
+      defer(() => drain.mockRestore());
+      const app = await FluoFactory.create(AppModule, {
+        providers: [{ provide: METRICS_REGISTRY, useValue: sharedRegistry }],
+        platform: {
+          components: [createPlatformComponent({ id: 'cache.draining', kind: 'cache' })],
+        },
+      });
+      const wrapper = sharedRegistry.metrics;
+      const cleanupRenderers: Array<Registry['metrics']> = [];
+      const frameworkMetricNames = new Set([
+        'fluo_component_ready',
+        'fluo_component_health',
+        'fluo_metrics_registry_mode',
+      ]);
+      const originalRemoveSingleMetric = sharedRegistry.removeSingleMetric.bind(sharedRegistry);
+      const removeSingleMetric = vi.spyOn(sharedRegistry, 'removeSingleMetric').mockImplementation((metricName: string) => {
+        if (frameworkMetricNames.has(metricName)) {
+          cleanupRenderers.push(sharedRegistry.metrics);
+        }
 
-      originalRemoveSingleMetric(metricName);
-    });
+        originalRemoveSingleMetric(metricName);
+      });
 
-    try {
+      let closing: Promise<void> | undefined;
+      const scrapes: Promise<string>[] = [];
+      defer(() => removeSingleMetric.mockRestore());
+      defer(() => closing ?? app.close());
+      defer(() => Promise.all([...scrapes, closing]));
+      defer(() => renderReleased.resolve());
       const activeScrape = sharedRegistry.metrics();
+      scrapes.push(activeScrape);
       await firstRenderStarted.promise;
       const queuedScrape = sharedRegistry.metrics();
+      scrapes.push(queuedScrape);
 
-      const closing = app.close();
+      closing = app.close();
       await drainEntered.promise;
       const appendedScrape = sharedRegistry.metrics();
+      scrapes.push(appendedScrape);
 
       expect(sharedRegistry.metrics).toBe(wrapper);
       expect(cleanupRenderers).toHaveLength(0);
@@ -1546,11 +1570,7 @@ describe('MetricsModule', () => {
       expect(metricsText).not.toContain('fluo_component_ready{');
       expect(metricsText).not.toContain('fluo_component_health{');
       expect(metricsText).not.toContain('fluo_metrics_registry_mode{');
-    } finally {
-      removeSingleMetric.mockRestore();
-      drain.mockRestore();
-      await app.close();
-    }
+    });
   });
 
   it('drains telemetry snapshots before stopping platform probe resources', async () => {
@@ -2416,7 +2436,7 @@ describe('MetricsModule', () => {
       const metricsText = String(response.body);
 
       expect(response.statusCode).toBe(200);
-      expect(metricsText).toContain('app_active_connections');
+      expect(metricsText).toMatch(/^app_active_connections 5$/m);
       expect(metricsText).toContain('process_cpu_seconds_total');
     } finally {
       await app.close();

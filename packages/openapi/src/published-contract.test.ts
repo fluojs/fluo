@@ -1,14 +1,12 @@
-import { execFile, spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
 
 import { transformFileAsync } from '@babel/core';
 import ts from 'typescript';
 import { beforeAll, describe, expect, it } from 'vitest';
 
-const execFileAsync = promisify(execFile);
 const packageRootPath = fileURLToPath(new URL('..', import.meta.url));
 const repoRootPath = fileURLToPath(new URL('../../..', import.meta.url));
 const workspaceBuildClosurePath = fileURLToPath(
@@ -32,6 +30,72 @@ const publishedRuntimePairs = [
   },
 ] as const;
 const publishedResultMarker = 'FLUO_OPENAPI_PUBLISHED_CONTRACT_RESULT=' as const;
+
+function runPublishedCommand(
+  args: string[],
+  options: { cwd: string; timeoutMs: number },
+): Promise<{ stdout: string; stderr: string }> {
+  return new Promise((resolveResult, reject) => {
+    // The build closure starts package managers and compilers. Give the whole
+    // tree one process group so a deadline cannot leave a writer behind.
+    const child = spawn(process.execPath, args, {
+      cwd: options.cwd,
+      env: process.env,
+      detached: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let stdout = '';
+    let stderr = '';
+    let spawnError: NodeJS.ErrnoException | undefined;
+    let timedOut = false;
+    let shutdownDeadline: ReturnType<typeof setTimeout> | undefined;
+    const deadline = setTimeout(() => {
+      timedOut = true;
+      shutdownDeadline = setTimeout(() => {
+        child.stdout.destroy();
+        child.stderr.destroy();
+        reject(new Error(
+          `Published contract command timed out after ${options.timeoutMs}ms and did not close within 5000ms of SIGKILL.`
+            + `\nstdout:\n${stdout}\nstderr:\n${stderr}`,
+        ));
+      }, 5_000);
+      if (child.pid !== undefined) {
+        try {
+          // SIGKILL also bounds shutdown when a child ignores SIGTERM.
+          process.kill(-child.pid, 'SIGKILL');
+        } catch (error) {
+          if (!(error instanceof Error && 'code' in error && error.code === 'ESRCH')) {
+            throw error;
+          }
+        }
+      }
+    }, options.timeoutMs);
+
+    child.stdout.setEncoding('utf8').on('data', (chunk: string) => { stdout += chunk; });
+    child.stderr.setEncoding('utf8').on('data', (chunk: string) => { stderr += chunk; });
+    child.on('error', (error: NodeJS.ErrnoException) => { spawnError = error; });
+    child.on('close', (status, signal) => {
+      clearTimeout(deadline);
+      clearTimeout(shutdownDeadline);
+      const reason = timedOut
+        ? `timed out after ${options.timeoutMs}ms (SIGKILL)`
+        : spawnError
+        ? `spawn failed (${spawnError.code}): ${spawnError.message}`
+        : signal
+        ? `terminated by signal ${signal}`
+        : status !== 0
+        ? `exited with status ${status}`
+        : undefined;
+
+      if (reason !== undefined) {
+        reject(new Error(`Published contract command ${reason}.\nstdout:\n${stdout}\nstderr:\n${stderr}`));
+        return;
+      }
+
+      resolveResult({ stdout, stderr });
+    });
+  });
+}
 
 function normalizeRuntimeAst(sourceText: string, filePath: string): string {
   const sourceFile = ts.createSourceFile(filePath, sourceText, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
@@ -121,15 +185,82 @@ const publishedContractProbe = `
   }
 `;
 
+describe('published contract subprocess failures', () => {
+  it.each([
+    { reason: 'exited with status 17', script: 'process.exitCode = 17;' },
+    { reason: 'terminated by signal SIGTERM', script: 'process.kill(process.pid, "SIGTERM");' },
+  ])('reports $reason with both output streams before parsing a marker', async ({ reason, script }) => {
+    const args = ['--eval', `
+      process.stdout.write(${JSON.stringify(`${publishedResultMarker}{}\n`)});
+      process.stderr.write('probe stderr\\n');
+      ${script}
+    `];
+
+    const result = runPublishedCommand(args, { cwd: packageRootPath, timeoutMs: 10_000 });
+
+    await expect(result).rejects.toThrow(reason);
+    await expect(result).rejects.toThrow(`${publishedResultMarker}{}`);
+    await expect(result).rejects.toThrow('probe stderr');
+  });
+
+  it('reports a spawn error without attempting marker parsing', async () => {
+    const result = runPublishedCommand(['--eval', ''], {
+      cwd: resolve(packageRootPath, 'missing-published-contract-cwd'),
+      timeoutMs: 10_000,
+    });
+
+    await expect(result).rejects.toThrow('spawn failed (ENOENT)');
+  });
+
+  it('kills a timed out process group including a descendant that ignores SIGTERM', async () => {
+    const args = ['--input-type=module', '--eval', `
+      import { spawn } from 'node:child_process';
+      process.on('SIGTERM', () => {});
+      const descendant = spawn(process.execPath, ['--eval', \`
+        process.on('SIGTERM', () => {});
+        process.stdout.write('descendant ready\\\\n');
+        setInterval(() => {}, 60_000);
+      \`], { stdio: ['ignore', 'pipe', 'inherit'] });
+      descendant.stdout.once('data', () => {
+        process.stdout.write('process group=' + process.pid + '\\n');
+        process.stderr.write('timeout stderr\\n');
+      });
+    `];
+
+    const failure: unknown = await runPublishedCommand(args, { cwd: packageRootPath, timeoutMs: 5_000 })
+      .catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(Error);
+    if (!(failure instanceof Error)) {
+      throw new TypeError('Expected the deadline to fail the command.');
+    }
+    expect(failure.message).toContain('timed out after 5000ms (SIGKILL)');
+    expect(failure.message).toContain('timeout stderr');
+    const group = /process group=(\d+)/.exec(failure.message)?.[1];
+    expect(group).toBeDefined();
+    expect(() => process.kill(Number(group), 0)).toThrow(expect.objectContaining({ code: 'ESRCH' }));
+    // Observe the OS after close, without polling. Orphan zombies cannot do
+    // work and may briefly remain until the host's init process reaps them.
+    const processes = spawnSync('ps', ['-axo', 'pgid=,stat='], { encoding: 'utf8', timeout: 5_000 });
+    expect(processes.error).toBeUndefined();
+    expect(processes.status, processes.stderr).toBe(0);
+    expect(processes.stdout.split('\n').filter((line) => {
+      const [pgid, state] = line.trim().split(/\s+/);
+      return pgid === group && !state?.startsWith('Z');
+    })).toEqual([]);
+  }, 20_000);
+});
+
 describe('@fluojs/openapi published contract', () => {
   beforeAll(async () => {
     if (requiredArtifactPaths.every((artifactPath) => existsSync(artifactPath))) {
       return;
     }
 
-    await execFileAsync(process.execPath, [workspaceBuildClosurePath, '@fluojs/openapi'], {
+    // Leave shutdown/reporting headroom inside the hook's five minute budget.
+    await runPublishedCommand([workspaceBuildClosurePath, '@fluojs/openapi'], {
       cwd: repoRootPath,
-      env: process.env,
+      timeoutMs: 240_000,
     });
   }, 300_000);
 
@@ -160,17 +291,84 @@ describe('@fluojs/openapi published contract', () => {
     }
   });
 
-  it('exposes only the static offline builder in cold built JavaScript and declarations', () => {
+  it('exposes only the static offline builder in cold built JavaScript', () => {
     const runtimeEntry = readFileSync(resolve(packageRootPath, 'dist/index.js'), 'utf8');
-    const declarationEntry = readFileSync(resolve(packageRootPath, 'dist/index.d.ts'), 'utf8');
 
     expect(runtimeEntry).toContain('schema-builder');
-    expect(declarationEntry).toContain('schema-builder');
     expect(runtimeEntry).not.toContain('handler-registry');
-    expect(declarationEntry).not.toContain('handler-registry');
     expect(runtimeEntry).not.toContain('buildOpenApiDocument');
-    expect(declarationEntry).not.toContain('BuildOpenApiDocumentOptions');
   });
+
+  it('compiles a strict package root consumer against real published declarations and rejects each legacy import', () => {
+    const directory = mkdtempSync(resolve(packageRootPath, '.published-consumer-'));
+    const supportedPath = resolve(directory, 'supported.mts');
+    const legacySymbols = ['buildOpenApiDocument', 'BuildOpenApiDocumentOptions', 'OpenApiHandlerRegistry'] as const;
+    const legacyPaths = legacySymbols.map((symbol) => resolve(directory, `${symbol}.mts`));
+    try {
+      writeFileSync(supportedPath, `
+        import {
+          OpenApiDocumentBuilder,
+          type OpenApiDocumentBuilderOptions,
+          type OpenApiDocument,
+        } from '@fluojs/openapi';
+        import { createHandlerMapping } from '@fluojs/http';
+        class PublishedController { list() { return []; } }
+        const sources = [{ controllerToken: PublishedController }];
+        const options: OpenApiDocumentBuilderOptions = {
+          sources,
+          descriptors: createHandlerMapping(sources).descriptors,
+          operationPathPrefix: '/contracts',
+          title: 'Published Offline API',
+          version: '1.0.0',
+          defaultErrorResponsesPolicy: 'omit',
+        };
+        const document: OpenApiDocument = OpenApiDocumentBuilder.build(options);
+        const version: '3.1.0' = document.openapi;
+        void version;
+      `);
+      for (const [index, path] of legacyPaths.entries()) {
+        writeFileSync(path, `import { ${legacySymbols[index]} } from '@fluojs/openapi';`);
+      }
+      // No project config, source aliases, ambient stubs or paths are inherited.
+      const options: ts.CompilerOptions = {
+        strict: true,
+        noEmit: true,
+        module: ts.ModuleKind.NodeNext,
+        moduleResolution: ts.ModuleResolutionKind.NodeNext,
+        target: ts.ScriptTarget.ES2022,
+        types: ['node'],
+      };
+
+      const program = ts.createProgram([supportedPath, ...legacyPaths], options);
+      const diagnostics = ts.getPreEmitDiagnostics(program);
+      const diagnosticText = ts.formatDiagnosticsWithColorAndContext(diagnostics, {
+        getCanonicalFileName: (path) => path,
+        getCurrentDirectory: () => directory,
+        getNewLine: () => '\n',
+      });
+
+      const resolved = ts.resolveModuleName('@fluojs/openapi', supportedPath, options, ts.sys).resolvedModule;
+      expect(resolved?.resolvedFileName).toBe(realpathSync(resolve(packageRootPath, 'dist/index.d.ts')));
+      for (const path of ['index.d.ts', 'schema-builder.d.ts', 'openapi-module.d.ts']) {
+        expect(program.getSourceFile(realpathSync(resolve(packageRootPath, 'dist', path)))?.isDeclarationFile).toBe(true);
+      }
+      expect(program.getSourceFiles().filter((file) => file.fileName.startsWith(resolve(packageRootPath, 'src'))))
+        .toEqual([]);
+      expect(diagnostics.filter((diagnostic) => !legacyPaths.includes(diagnostic.file?.fileName ?? '')), diagnosticText)
+        .toEqual([]);
+      expect(diagnostics, diagnosticText).toHaveLength(legacySymbols.length);
+      for (const [index, path] of legacyPaths.entries()) {
+        const errors = diagnostics.filter((diagnostic) => diagnostic.file?.fileName === path);
+        expect(errors, diagnosticText).toHaveLength(1);
+        const error = errors[0];
+        expect([2305, 2724], diagnosticText).toContain(error?.code);
+        expect(error?.file?.text.slice(error.start, (error.start ?? 0) + (error.length ?? 0)), diagnosticText)
+          .toBe(legacySymbols[index]);
+      }
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  }, 30_000);
 
   it('runs the static offline builder from the published root entrypoint', async () => {
     const publishedApi = await import('@fluojs/openapi');
@@ -187,21 +385,20 @@ describe('@fluojs/openapi published contract', () => {
     });
   });
 
-  it('serves normalized custom routes and OpenAPI 3.1 schemas through the published root entrypoint', () => {
+  it('serves normalized custom routes and OpenAPI 3.1 schemas through the published root entrypoint', async () => {
     // Given
     expect(requiredArtifactPaths.every((artifactPath) => existsSync(artifactPath))).toBe(true);
 
     // When
-    const result = spawnSync(process.execPath, ['--input-type=module', '--eval', publishedContractProbe], {
+    const result = await runPublishedCommand(['--input-type=module', '--eval', publishedContractProbe], {
       cwd: packageRootPath,
-      encoding: 'utf8',
+      timeoutMs: 30_000,
     });
     const serializedResult = result.stdout
       .split('\n')
       .find((line) => line.startsWith(publishedResultMarker));
 
     // Then
-    expect(result.status, [result.stdout, result.stderr].filter(Boolean).join('\n')).toBe(0);
     expect(serializedResult, result.stdout).toBeDefined();
     const publishedResult: unknown = JSON.parse(serializedResult?.slice(publishedResultMarker.length) ?? 'null');
 
@@ -225,5 +422,5 @@ describe('@fluojs/openapi published contract', () => {
     expect(publishedResult).toEqual(expect.objectContaining({
       uiBody: expect.stringContaining('/contracts/openapi.json'),
     }));
-  });
+  }, 40_000);
 });

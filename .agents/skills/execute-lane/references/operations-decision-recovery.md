@@ -133,8 +133,15 @@ conditions and the latest exact-PR-head run of `.github/workflows/ci.yml` is
 name or check count. A successful current rerun attempt also satisfies this run
 condition; earlier failed attempts remain supplementary retrospective history.
 Unavailable, malformed or incomplete Actions observations, a missing canonical
-run, and unfinished runs leave the PR waiting. Rollup failures and completed
-failed runs still require CI fix-back.
+run, and unfinished runs leave the PR waiting unless independent failures
+already block the PR. A label change can cancel an earlier pull request run
+on the same branch and SHA. Keep that run in the retrospective. Only after
+the latest canonical run succeeds may its successful check replace an
+older `FAILURE` or `CANCELLED` from a cancelled run. The workflow ID and
+path, exact head, branch, both run attempts and job URLs must match the
+Actions evidence, with one same-name replacement. Unknown origins,
+other workflows, missing jobs and standalone failing statuses still block.
+Never manually filter the rollup, clear a failure or approve a different head.
 
 For `wait-ci` subscribe once to `gh pr checks --watch`. It can finish between
 registration of the initial checks and the remaining jobs, so its exit alone

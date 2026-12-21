@@ -23,6 +23,94 @@ const fixtureIdentity = {
   root: '/fixture', treeSha: 'd'.repeat(40), worktreeStatusDigest: 'e'.repeat(64),
 };
 
+for (const scenario of [
+  {
+    name: 'email', file: 'packages/email/tests/queue-binary-attachments.node.test.mjs',
+    original: "assert.equal(messages.length, 4, 'Malformed stored content must not reach the transport');",
+    mutation: "assert.equal(messages.length, 5, 'Malformed stored content must not reach the transport');",
+    assertion: /Malformed stored content must not reach the transport/u,
+  },
+  {
+    name: 'discord', file: 'packages/discord/src/webhook-cancellation.test.ts',
+    original: '(error: unknown) => error === abortError,',
+    mutation: '(error: unknown) => error !== abortError,',
+    assertion: /Discord webhook preserves the cross-realm HTTP 200 body AbortError/u,
+  },
+]) {
+  test(`real Docker: ${scenario.name} emitted assertion -> selected package task fails and restored source passes`,
+    { timeout: 600_000 }, (t) => {
+      const source = new URL('../../', import.meta.url).pathname;
+      const root = mkdtempSync(join(tmpdir(), `fluo-${scenario.name}-emitted-`));
+      t.after(() => rmSync(root, { recursive: true, force: true }));
+      mkdirSync(evidenceParent, { recursive: true });
+      const evidence = mkdtempSync(join(evidenceParent, `${scenario.name}-emitted-`));
+      const archive = join(evidence, 'source.tar');
+      run('git', ['archive', '--format=tar', `--output=${archive}`, 'HEAD'], source);
+      run('tar', ['-xf', archive, '-C', root], source);
+      run('git', ['init', '-q'], root);
+      const commit = () => {
+        run('git', ['add', '.'], root);
+        run('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', 'commit', '-qm', 'fixture'], root);
+        return run('git', ['rev-parse', 'HEAD'], root);
+      };
+      const base = commit();
+      const file = join(root, scenario.file);
+      const original = readFileSync(file, 'utf8');
+      assert.equal(original.split(scenario.original).length, 2, 'one assertion is changed');
+      writeFileSync(file, original.replace(scenario.original, scenario.mutation));
+      const failedHead = commit();
+      for (const [outcome, comparison] of [['failed', base], ['restored', failedHead]]) {
+        if (outcome === 'restored') {
+          writeFileSync(file, original);
+          commit();
+        }
+        const identity = collectIdentity(root, comparison);
+        const manifest = readVerificationManifest(join(root, 'tooling/ci/local-verification-manifest.json'));
+        const plan = buildVerificationPlan({ changedFiles: identity.changedFiles, identity, root, manifest });
+        assert.equal(plan.mode, 'scoped');
+        const task = plan.tasks.find(({ id }) => id === 'packages-1');
+        const index = task.commands.findIndex(({ executable, argv }) =>
+          executable === 'node' && JSON.stringify(argv) === JSON.stringify(['--test', scenario.file]));
+        assert.ok(index > 0);
+        const path = join(evidence, `${outcome}-plan.json`);
+        const output = join(evidence, outcome, 'results');
+        const artifacts = join(evidence, outcome, 'artifacts');
+        writeFileSync(path, JSON.stringify(plan));
+        // Each head has its own real frozen install/build and authenticated archive.
+        runTask(plan, 'build', output, artifacts, path, root);
+        if (outcome === 'failed') {
+          assert.throws(() => runTask(plan, task.id, output, artifacts, path, root),
+            /Linux task packages-1 failed/u);
+        } else {
+          const passed = runTask(plan, task.id, output, artifacts, path, root);
+          validateTaskResult(plan, task, passed, output, artifacts);
+        }
+        const result = JSON.parse(readFileSync(join(output, `${task.id}.json`), 'utf8'));
+        assert.equal(result.status, outcome === 'failed' ? 'failed' : 'passed');
+        const command = result.commands[index];
+        assert.deepEqual(command.command, task.commands[index]);
+        assert.equal(command.exitCode, outcome === 'failed' ? 1 : 0);
+        assert.equal(command.signal, null);
+        assert.equal(command.spawnError, null);
+        assert.ok(result.commands.slice(0, index).every(({ exitCode }) => exitCode === 0));
+        const log = readFileSync(join(output, result.logs[index].path), 'utf8');
+        if (outcome === 'failed') {
+          assert.match(log, /AssertionError|ERR_ASSERTION/u);
+          assert.match(log, scenario.assertion);
+          assert.throws(() => validateTaskResult(plan, task, result, output, artifacts), /invalid task result/u);
+        } else {
+          assert.match(log, /\btests [1-9][0-9]*/u);
+        }
+      }
+      assert.equal(readFileSync(file, 'utf8'), original);
+      writeFileSync(join(evidence, 'projection.json'), JSON.stringify({
+        sourceHead: run('git', ['rev-parse', 'HEAD'], source),
+        file: scenario.file, original: scenario.original, mutation: scenario.mutation,
+        sourceRestored: true,
+      }, null, 2));
+    });
+}
+
 test('real Docker Vitest: apps and separate benchmark Node coverage -> authenticated pass or zero-test failure', { timeout: 480_000 }, (t) => {
   const root = mkdtempSync(join(tmpdir(), 'fluo-vitest-linux-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -177,7 +265,7 @@ test('real Docker Vitest: apps and separate benchmark Node coverage -> authentic
   assert.deepEqual(JSON.parse(fields.tasks), ['static']);
   assert.deepEqual(JSON.parse(fields.compatibility), []);
   assert.equal(fields.has_build, 'false');
-  const jobs = { plan: { result: 'success' }, build: { result: 'skipped' },
+  const jobs = { plan: { result: 'success' }, host: { result: 'success' }, build: { result: 'skipped' },
     compatibility: { result: 'skipped' }, verification: { result: 'success' } };
 
   // When: execute all selected commands and genuine host evidence before aggregation.
@@ -310,6 +398,10 @@ test('real Docker Linux checkout runs a command and exports failure evidence wit
       'if(process.ppid===1)throw Error("RUNNER_REQUIRES_INIT_REAPER");const fs=require("node:fs");if(!fs.existsSync("node_modules/fixture-lib")||!fs.existsSync("packages/cli/dist/cli.js")){console.error("INSTALL_OR_BUILD_MISSING");process.exit(6)}if(!require("./tooling/ci/prepared-build.mjs").verifyPreparedBuild(process.cwd(),process.env.FLUO_VERIFIED_BUILD))throw Error("PREPARED_BUILD_MISSING");if(!(fs.statSync("packages/cli/dist/cli.js").mode&0o111))throw Error("PNPM_BIN_NOT_EXECUTABLE");if(!fs.existsSync((process.env.XDG_DATA_HOME??"/tmp/pnpm-cache")+"/cross-task-proof"))throw Error("CACHE_NOT_SHARED");console.log("TASK_OWNER",process.getuid(),process.getgid());console.log("LINUX_TASK_OK",process.platform,process.arch)'], cwd: '.' },
   ];
   const failingTask = manifest.tasks.find(({ id }) => id === 'packages-1');
+  staticTask.commands.push({
+    executable: 'node', argv: ['-e',
+      'const fs=require("node:fs");const root=".omo/platform-nextjs-e2e-fixture";fs.mkdirSync(root,{recursive:true});fs.writeFileSync(root+"/report.json",JSON.stringify({fixture:true}));fs.writeFileSync(root+"/dev.log","NEXT_DIAGNOSTIC_FIXTURE");'], cwd: '.',
+  });
   for (const id of ['compatibility-floor', 'compatibility-next']) {
     const task = manifest.tasks.find((candidate) => candidate.id === id);
     task.commands = [
@@ -388,6 +480,10 @@ test('real Docker Linux checkout runs a command and exports failure evidence wit
   assert.equal(passed.commands[1].identityBefore.statusDigest, digest(''));
   assert.equal(passed.commands[1].identityAfter.statusDigest, digest(''));
   assert.deepEqual(passed.artifacts, []);
+  assert.ok(passed.diagnostics.some(({ path }) => path.endsWith('/report.json')));
+  const nextLog = passed.diagnostics.find(({ path }) => path.endsWith('/dev.log'));
+  assert.ok(nextLog);
+  assert.equal(readFileSync(join(output, nextLog.path), 'utf8'), 'NEXT_DIAGNOSTIC_FIXTURE');
   assert.equal(validateTaskResult(plan, plan.tasks.find(({ id }) => id === 'static'),
     passed, output, artifacts), passed);
   assert.throws(() => aggregateResults(plan, output, artifacts, null, root), /missing task/u);

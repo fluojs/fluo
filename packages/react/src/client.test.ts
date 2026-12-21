@@ -76,6 +76,53 @@ function createEnvironment(href = 'https://example.test/products/sku-42?preview=
   };
 }
 
+function observeNavigationContinuation(browser: ClientNavigationEnvironment) {
+  let acknowledge: (() => void) | undefined;
+  return {
+    currentHref: () => {
+      // loadAndCommit reads currentHref after the loader settles, immediately
+      // before the synchronous stale-result decision and possible commit.
+      acknowledge?.();
+      acknowledge = undefined;
+      return browser.currentHref();
+    },
+    async deliver(deliverResult: () => void) {
+      let timeout: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await new Promise<void>((resolve, reject) => {
+          acknowledge = resolve;
+          timeout = setTimeout(() => reject(new Error('Navigation continuation did not complete')), 2_000);
+          deliverResult();
+        });
+      } finally {
+        clearTimeout(timeout);
+        acknowledge = undefined;
+      }
+    },
+  };
+}
+
+async function waitForNavigation(
+  store: ReturnType<typeof createClientNavigationStore>,
+  matches: () => boolean,
+  activate: () => void,
+): Promise<void> {
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  let unsubscribe = () => {};
+  try {
+    await new Promise<void>((resolve, reject) => {
+      unsubscribe = store.subscribe(() => {
+        if (matches()) resolve();
+      });
+      timeout = setTimeout(() => reject(new Error('Navigation did not complete')), 2_000);
+      activate();
+    });
+  } finally {
+    clearTimeout(timeout);
+    unsubscribe();
+  }
+}
+
 function approvedPrefetch(href: string, expiresAt = Date.now() + 15_000): ReactNavigationLoadResult {
   const url = new URL(href);
   const sku = url.pathname.split('/').at(-1) ?? '';
@@ -601,60 +648,60 @@ describe('@fluojs/react/client', () => {
     const prefetch = vi.fn(async (href: string) => approvedPrefetch(href));
     const pushState = vi.fn();
     const replaceState = vi.fn();
-    store.connect({ ...browser.environment, prefetchScope: 'anonymous-v1', prefetch, load, pushState, replaceState });
+    const late = observeNavigationContinuation(browser.environment);
+    const disconnect = store.connect({
+      ...browser.environment, currentHref: late.currentHref, prefetchScope: 'anonymous-v1', prefetch, load, pushState, replaceState,
+    });
     const statuses: string[] = [];
-    store.subscribe(() => statuses.push(store.getSnapshot().navigation.status));
-    const completed = new Promise<void>((resolve) => {
-      const unsubscribe = store.subscribe(() => {
-        if (store.getSnapshot().navigation.status === 'complete') {
-          unsubscribe();
-          resolve();
-        }
+    const unsubscribe = store.subscribe(() => statuses.push(store.getSnapshot().navigation.status));
+    try {
+      await waitForNavigation(store, () => store.getSnapshot().navigation.status === 'complete', () => {
+        store.router.push('/products/sku-84');
+        requests[0]?.resolve(approvedLoad('https://example.test/products/sku-84', committedPage));
       });
-    });
+      const committedElement = store.getDestination();
+      await store.prefetch('/products/sku-210', {});
+      store.router.push('/products/sku-126');
+      expect(store.getSnapshot().navigation).toEqual({
+        destination: '/products/sku-126',
+        status: 'navigating',
+        type: 'push',
+      });
 
-    store.router.push('/products/sku-84');
-    requests[0]?.resolve(approvedLoad('https://example.test/products/sku-84', committedPage));
-    await completed;
-    const committedElement = store.getDestination();
-    await store.prefetch('/products/sku-210', {});
-    store.router.push('/products/sku-126');
-    expect(store.getSnapshot().navigation).toEqual({
-      destination: '/products/sku-126',
-      status: 'navigating',
-      type: 'push',
-    });
+      // When: the application invalidates while the credentialed navigation is still in flight.
+      store.router.invalidate();
 
-    // When: the application invalidates while the credentialed navigation is still in flight.
-    store.router.invalidate();
+      // Then: navigation settles immediately to idle over the retained committed route and element.
+      expect(statuses.at(-1)).toBe('idle');
+      expect(store.getSnapshot().navigation).toEqual({ status: 'idle', type: null });
+      expect(store.getSnapshot().pathname).toBe('/products/sku-84');
+      expect(store.getSnapshot().url).toBe('/products/sku-84');
+      expect(store.getSnapshot().params).toEqual({ sku: 'sku-84' });
+      expect(store.getDestination()).toBe(committedElement);
+      expect(pushState).toHaveBeenCalledOnce();
+      expect(pushState).toHaveBeenCalledWith('https://example.test/products/sku-84');
+      expect(replaceState).not.toHaveBeenCalled();
+      expect(browser.assign).not.toHaveBeenCalled();
+      expect(browser.replace).not.toHaveBeenCalled();
+      expect(browser.reload).not.toHaveBeenCalled();
 
-    // Then: navigation settles immediately to idle over the retained committed route and element.
-    expect(statuses.at(-1)).toBe('idle');
-    expect(store.getSnapshot().navigation).toEqual({ status: 'idle', type: null });
-    expect(store.getSnapshot().pathname).toBe('/products/sku-84');
-    expect(store.getSnapshot().url).toBe('/products/sku-84');
-    expect(store.getSnapshot().params).toEqual({ sku: 'sku-84' });
-    expect(store.getDestination()).toBe(committedElement);
-    expect(pushState).toHaveBeenCalledOnce();
-    expect(pushState).toHaveBeenCalledWith('https://example.test/products/sku-84');
-    expect(replaceState).not.toHaveBeenCalled();
-    expect(browser.assign).not.toHaveBeenCalled();
-    expect(browser.replace).not.toHaveBeenCalled();
-    expect(browser.reload).not.toHaveBeenCalled();
+      // And: invalidation cleared the completed prefetch entry, so a fresh HTTP approval is required.
+      await store.prefetch('/products/sku-210', {});
+      expect(prefetch).toHaveBeenCalledTimes(2);
 
-    // And: invalidation cleared the completed prefetch entry, so a fresh HTTP approval is required.
-    await store.prefetch('/products/sku-210', {});
-    expect(prefetch).toHaveBeenCalledTimes(2);
-
-    // And: the late response cannot change the settled state.
-    requests[1]?.resolve(approvedLoad('https://example.test/products/sku-126', () => null));
-    await Promise.resolve();
-    expect(store.getSnapshot().navigation).toEqual({ status: 'idle', type: null });
-    expect(store.getSnapshot().pathname).toBe('/products/sku-84');
-    expect(store.getDestination()).toBe(committedElement);
-    expect(pushState).toHaveBeenCalledOnce();
-    expect(browser.assign).not.toHaveBeenCalled();
-    expect(browser.replace).not.toHaveBeenCalled();
+      // And: the late response cannot change the settled state.
+      await late.deliver(() => requests[1]?.resolve(approvedLoad('https://example.test/products/sku-126', () => null)));
+      expect(store.getSnapshot().navigation).toEqual({ status: 'idle', type: null });
+      expect(store.getSnapshot().pathname).toBe('/products/sku-84');
+      expect(store.getDestination()).toBe(committedElement);
+      expect(pushState).toHaveBeenCalledOnce();
+      expect(browser.assign).not.toHaveBeenCalled();
+      expect(browser.replace).not.toHaveBeenCalled();
+    } finally {
+      unsubscribe();
+      disconnect();
+      for (const { href, resolve } of requests) resolve(approvedLoad(href, () => null));
+    }
   });
 
   it('keeps the approved page head through pending work and rejects stale head updates', async () => {
@@ -667,34 +714,32 @@ describe('@fluojs/react/client', () => {
       requests.push({ href, resolve });
     }));
     const pushState = vi.fn();
-    store.connect({ ...browser.environment, load, pushState, replaceState: vi.fn() });
-    const settled = new Promise<void>((resolve) => {
-      const unsubscribe = store.subscribe(() => {
-        if (store.getSnapshot().url === '/products/sku-126') {
-          unsubscribe();
-          resolve();
-        }
+    const late = observeNavigationContinuation(browser.environment);
+    const disconnect = store.connect({ ...browser.environment, currentHref: late.currentHref, load, pushState, replaceState: vi.fn() });
+
+    try {
+      // When: a newer request supersedes an older pending page, which responds late.
+      store.router.push('/products/sku-84');
+      expect(store.getSnapshot()).toMatchObject({ url: '/products/sku-42', metadata: { title: 'Product 42' } });
+      store.router.push('/products/sku-126');
+      const newer = approvedPrefetch('https://example.test/products/sku-126');
+      await waitForNavigation(store, () => store.getSnapshot().url === '/products/sku-126', () => {
+        requests[1]?.resolve(newer.ok ? { ...newer, payload: { ...newer.payload, metadata: { title: 'Product 126' } } } : newer);
       });
-    });
+      const older = approvedPrefetch('https://example.test/products/sku-84');
+      await late.deliver(() => requests[0]?.resolve(older.ok ? { ...older, payload: { ...older.payload, metadata: { title: 'Product 84' } } } : older));
 
-    // When: a newer request supersedes an older pending page, which responds late.
-    store.router.push('/products/sku-84');
-    expect(store.getSnapshot()).toMatchObject({ url: '/products/sku-42', metadata: { title: 'Product 42' } });
-    store.router.push('/products/sku-126');
-    const newer = approvedPrefetch('https://example.test/products/sku-126');
-    requests[1]?.resolve(newer.ok ? { ...newer, payload: { ...newer.payload, metadata: { title: 'Product 126' } } } : newer);
-    await settled;
-    const older = approvedPrefetch('https://example.test/products/sku-84');
-    requests[0]?.resolve(older.ok ? { ...older, payload: { ...older.payload, metadata: { title: 'Product 84' } } } : older);
-    await Promise.resolve();
-
-    // Then: the route, params, and page head identify only the newest approved destination.
-    expect(store.getSnapshot()).toMatchObject({
-      url: '/products/sku-126',
-      params: { sku: 'sku-126' },
-      metadata: { title: 'Product 126' },
-    });
-    expect(pushState).toHaveBeenCalledOnce();
+      // Then: the route, params, and page head identify only the newest approved destination.
+      expect(store.getSnapshot()).toMatchObject({
+        url: '/products/sku-126',
+        params: { sku: 'sku-126' },
+        metadata: { title: 'Product 126' },
+      });
+      expect(pushState).toHaveBeenCalledOnce();
+    } finally {
+      disconnect();
+      for (const { href, resolve } of requests) resolve(approvedPrefetch(href));
+    }
   });
 
   it('discards public entries and pending responses when the provider scope changes', async () => {
@@ -1035,14 +1080,13 @@ describe('@fluojs/react/client', () => {
       params: { sku: 'sku-42' },
       url: '/products/sku-42?preview=true',
     }));
-    store.connect({ ...browser.environment, load, pushState, replaceState: vi.fn() });
-    const completed = new Promise<void>((resolve) => {
-      const unsubscribe = store.subscribe(() => {
-        if (store.getSnapshot().navigation.status === 'complete') {
-          unsubscribe();
-          resolve();
-        }
-      });
+    const late = observeNavigationContinuation(browser.environment);
+    const disconnect = store.connect({
+      ...browser.environment,
+      load,
+      pushState,
+      replaceState: vi.fn(),
+      currentHref: late.currentHref,
     });
     const approve = (sku: string) => ({
       ok: true as const,
@@ -1056,24 +1100,34 @@ describe('@fluojs/react/client', () => {
       component: () => null,
     });
 
-    // When: the first activation repeats, then another URL supersedes it.
-    store.router.push('/products/sku-84');
-    store.router.push('/products/sku-84');
-    store.router.push('/products/sku-126');
-    requests[1]?.resolve(approve('sku-126'));
-    await completed;
-    requests[0]?.resolve(approve('sku-84'));
-    await Promise.resolve();
+    try {
+      // When: the first activation repeats, then another URL supersedes it.
+      store.router.push('/products/sku-84');
+      store.router.push('/products/sku-84');
+      store.router.push('/products/sku-126');
+      expect(requests).toHaveLength(2);
+      await waitForNavigation(store, () => store.getSnapshot().navigation.status === 'complete', () => {
+        requests[1]?.resolve(approve('sku-126'));
+      });
+      await late.deliver(() => requests[0]?.resolve(approve('sku-84')));
 
-    // Then: only the latest confirmed result updates the URL or matched params.
-    expect(requests).toHaveLength(2);
-    expect(requests[0]?.signal.aborted).toBe(true);
-    expect(pushState).toHaveBeenCalledOnce();
-    expect(store.getSnapshot()).toMatchObject({
-      params: { sku: 'sku-126' },
-      url: '/products/sku-126',
-    });
-    expect(browser.assign).not.toHaveBeenCalled();
+      // Then: only the latest confirmed result updates the URL or matched params.
+      expect(requests[0]?.signal.aborted).toBe(true);
+      expect({
+        pushes: pushState.mock.calls.length,
+        snapshot: store.getSnapshot(),
+      }).toMatchObject({
+        pushes: 1,
+        snapshot: {
+          params: { sku: 'sku-126' },
+          url: '/products/sku-126',
+        },
+      });
+      expect(browser.assign).not.toHaveBeenCalled();
+    } finally {
+      disconnect();
+      for (const { resolve } of requests) resolve(approve('sku-84'));
+    }
   });
 
   it('cancels a pending page response on fragment activation without document fallback', async () => {

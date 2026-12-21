@@ -5,6 +5,7 @@
 //   init            --root . --lane-id <id> --issue <n> [--issue <n> ...] [--preflight-overlap]
 //   add-issue       --root . --lane <path> --issue <n> --reason <reason>
 //   plan            --root . --lane <path> --issue <n>
+//   environment     --root . --lane <path> --issue <n> --prepare [--frozen-install <head-sha>]
 //   isolate-fix-back --root . --lane <path> --issue <n> --assignment-file <wrapper> --bwrap <path> --isolation-decision <path>
 //   plan-all        --root . --lane <path> [--with-retro]
 //   watch           --root . --lane <path> [--interval 60] [--once] [--stall-after 15]
@@ -69,10 +70,12 @@ import { coordinateGeneratedIntegration, coordinatePreflightOverlap, externalOve
 import { observeKnownBaseline, validateKnownBaseline } from "./known-baseline.mjs";
 import { assertAgentIdentity, dispatchFor, DispatchPreparationError, readRegisteredAgents, validateDispatchTarget, validateUnavailableTarget } from "./dispatch-targets.mjs";
 import { initialLanePath } from "./execution-lane-path.mjs";
-import { ensureCheckout, ensureEnvironment, executeWithEnvironment, executionPrefix, isRecoveryProbe, stageGuide } from "./lane-environment.mjs";
-import { checkpoint, matchesCheckpoint } from "./lane-checkpoint.mjs";
+import { captureFrozenInstall, ensureCheckout, ensureEnvironment, executeWithEnvironment, executionPrefix,
+	isRecoveryProbe, requirements, stageGuide, validateEnvironmentCheckout } from "./lane-environment.mjs";
+import { checkpoint, matchesCheckpoint, scopedCheckpointFiles } from "./lane-checkpoint.mjs";
 import { adjustLane, adjustmentDecision, adjustments, paused } from "./lane-adjustment.mjs";
-import { assertRecoveryLead, checkUnstartedPredecessor, managedStep, observeInterruptedFixBack, pendingReviewAxes, recoveryLeadSource, recoveryStep, verificationOrder, verifyReviewerDelivery, waitResumeRelease, WorkflowPreparationError } from "./workflow-preparation.mjs";
+import { assertRecoveryLead, checkUnstartedPredecessor, managedStep, observeImplementProcesses, observeInterruptedFixBack, pendingReviewAxes, recoveryLeadSource, recoveryStep, verificationOrder, verifyReviewerDelivery, waitResumeRelease, WorkflowPreparationError } from "./workflow-preparation.mjs";
+import { RECOVERY_BUDGET_MS } from "./retry-budget.mjs";
 import { isolatedLane, observeIsolationDecision, prepareIsolatedFixBack } from "./isolated-fix-back.mjs";
 import { managedMarker, managedRoots, serveManaged } from "./managed-execution.mjs";
 import { attemptPreflight, recoveryProducer } from "./workflow-preparation.mjs";
@@ -566,8 +569,8 @@ const saveLane = (path, lane, create = false) => {
 // timeout. SIGKILL releases ownership; concurrent waiters serialize without
 // unlinking an inode that a live owner or another waiter might still hold.
 // The lock file persists, and all lane data stays in the atomic JSON file.
-const lockLane = (path) => {
-	const database = new DatabaseSync(`${path}.lock`, { timeout: 60_000 });
+const lockLane = (path, timeout = 60_000) => {
+	const database = new DatabaseSync(`${path}.lock`, { timeout });
 	try {
 		database.exec("BEGIN IMMEDIATE");
 	} catch (error) {
@@ -864,6 +867,111 @@ export const authenticateReviewRetention = (root, retention, policy, worktree, b
 	return observed !== undefined && isDeepStrictEqual(observed, retention);
 };
 
+// Verify runs the PR's aggregator with the merge workflow's needs. When
+// upstream adds a mandatory job, the old exact-key check cannot accept it.
+// This selects integration only; never erase the failed CI observation.
+function aggregateBase(root, repository, hostname, branch, pr, rollup, latest, upstream, mergeBase, changed) {
+	const workflow = ".github/workflows/ci.yml";
+	const runner = "tooling/ci/verification-runner.mjs";
+	if (!upstream || !mergeBase || mergeBase === upstream || !changed ||
+		changed.includes(workflow) || changed.includes(runner) || pr.mergeable !== "MERGEABLE" ||
+		latest.event !== "pull_request" || latest.head_branch !== branch || latest.name !== "CI" ||
+		latest.path !== workflow || latest.head_sha !== pr.headSha || latest.run_attempt !== 1 ||
+		!Number.isSafeInteger(latest.workflow_id) || latest.workflow_id <= 0) return null;
+	const origin = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/actions\/runs\/[1-9]\d*$/u.exec(latest.html_url)?.[1];
+	if (!origin || latest.html_url !== `https://github.com/${origin}/actions/runs/${latest.id}` ||
+		(repository ? hostname !== "github.com" || repository.toLowerCase() !== origin.toLowerCase()
+			: !matchesRootRepository(root, origin))) return null;
+	const jobs = new Set();
+	for (const check of rollup) {
+		const prefix = `${latest.html_url}/job/`;
+		if (check.__typename !== "CheckRun" || check.workflowName !== "CI" || check.status !== "COMPLETED" ||
+			typeof check.name !== "string" || jobs.has(check.name) ||
+			typeof check.detailsUrl !== "string" || !check.detailsUrl.startsWith(prefix) ||
+			!/^[1-9]\d*$/u.test(check.detailsUrl.slice(prefix.length)) ||
+			check.conclusion !== (check.name === "Verify" ? "FAILURE" : "SUCCESS")) return null;
+		jobs.add(check.name);
+	}
+	if (!jobs.has("Verify") || !jobs.has("Resolve verification plan") ||
+		new Set(rollup.map(check => check.detailsUrl)).size !== rollup.length) return null;
+	const file = (ref, path) => run(root, "git", ["--no-replace-objects", "show", `${ref}:${path}`], false);
+	const oldWorkflow = file(pr.headSha, workflow);
+	const newWorkflow = file(upstream, workflow);
+	const oldRunner = file(pr.headSha, runner);
+	if (!oldWorkflow || !newWorkflow || !oldRunner ||
+		!oldRunner.includes("JSON.stringify(Object.keys(jobResults).sort()) !== JSON.stringify(Object.keys(groups).sort())") ||
+		!newWorkflow.includes("VERIFICATION_RESULTS: ${{ toJSON(needs) }}") ||
+		!newWorkflow.includes("node tooling/ci/verification-runner.mjs ") || !newWorkflow.includes(" --aggregate")) return null;
+	const groups = source => /^  verify:\n(?:    [^\n]*\n)*?    needs: \[([\w, -]+)\]$/mu.exec(source)?.[1].split(", ");
+	const before = groups(oldWorkflow);
+	const after = groups(newWorkflow);
+	if (!before || !after || before[0] !== "plan" || after.length !== before.length + 1 ||
+		!isDeepStrictEqual(after.filter(key => before.includes(key)), before)) return null;
+	const added = after.find(key => !before.includes(key));
+	if (!added || !/^[a-z][a-z0-9_]*$/u.test(added)) return null;
+	const name = new RegExp(`^  ${added}:\\n    name: ([^\\n]+)$`, "mu").exec(newWorkflow)?.[1];
+	if (!jobs.has(name)) return null;
+	const updated = oldRunner.replace("const groups = {\n      plan: true,", `const groups = {\n      plan: true, ${added}: true,`);
+	return updated !== oldRunner && updated === file(upstream, runner) ? upstream : null;
+}
+
+// A label event can cancel an earlier run on the same SHA. The rollup
+// keeps its failed jobs. Never discard a failure by name or timestamp alone.
+function currentChecks(root, repository, hostname, branch, rollup, runs, latest) {
+	if (!rollup.some(c => ["FAILURE", "CANCELLED"].includes(c.conclusion))) return rollup;
+	if (typeof latest.html_url !== "string") return rollup;
+	const origin = /^https:\/\/github\.com\/([a-z0-9_.-]+\/[a-z0-9_.-]+)\/actions\/runs\/[1-9]\d*$/iu.exec(latest.html_url)?.[1];
+	if (!origin || (repository ? hostname !== "github.com" || repository.toLowerCase() !== origin.toLowerCase()
+		: !matchesRootRepository(root, origin))) return rollup;
+	const matches = r => r.path === ".github/workflows/ci.yml" && r.status === "completed" &&
+		r.event === "pull_request" && r.head_sha === latest.head_sha && r.head_branch === branch &&
+		Number.isSafeInteger(r.workflow_id) && r.workflow_id > 0 &&
+		typeof r.name === "string" && r.name && r.name === latest.name &&
+		r.html_url === `https://github.com/${origin}/actions/runs/${r.id}`;
+	if (!matches(latest)) return rollup;
+	const predecessors = runs.filter(r => r.id < latest.id && matches(r) && r.conclusion === "cancelled" &&
+		r.workflow_id === latest.workflow_id);
+	if (!predecessors.length) return rollup;
+	const cache = new Map();
+	function jobs(r) {
+		if (cache.has(r.id)) return cache.get(r.id);
+		cache.set(r.id, []);
+		const raw = run(root, "gh", githubApiArgs(repository, ["--paginate", "--slurp"],
+			`actions/runs/${r.id}/attempts/${r.run_attempt}/jobs?per_page=100`, hostname));
+		if (!raw) return [];
+		let pages;
+		try { pages = JSON.parse(raw); } catch (error) {
+			if (error instanceof SyntaxError) return [];
+			throw error;
+		}
+		if (!Array.isArray(pages) || !pages.length || !pages.every(page =>
+			Array.isArray(page?.jobs) && page.total_count === pages[0].total_count)) return [];
+		const rows = pages.flatMap(page => page.jobs);
+		if (rows.length !== pages[0].total_count || !rows.every(j => j && j.run_id === r.id &&
+			j.head_sha === r.head_sha && j.run_attempt === r.run_attempt && Number.isSafeInteger(j.id) && j.id > 0) ||
+			new Set(rows.map(j => j.id)).size !== rows.length) return [];
+		cache.set(r.id, rows);
+		return rows;
+	}
+	function authenticated(r, check) {
+		if (check.__typename !== "CheckRun" || check.workflowName !== r.name || check.status !== "COMPLETED" ||
+			typeof check.name !== "string" || !check.name || typeof check.detailsUrl !== "string" ||
+			!check.detailsUrl.startsWith(`${r.html_url}/job/`) ||
+			rollup.filter(row => row.detailsUrl === check.detailsUrl).length !== 1) return false;
+		const named = jobs(r).filter(job => job.name === check.name);
+		return named.length === 1 && named[0].status === "completed" &&
+			named[0].html_url === `${r.html_url}/job/${named[0].id}` && named[0].html_url === check.detailsUrl &&
+			named[0].conclusion === check.conclusion.toLowerCase();
+	}
+	return rollup.filter(check => {
+		if (!["FAILURE", "CANCELLED"].includes(check.conclusion) ||
+			!predecessors.some(r => authenticated(r, check))) return true;
+		const replacements = rollup.filter(next => next.name === check.name && next.conclusion === "SUCCESS" &&
+			authenticated(latest, next));
+		return replacements.length !== 1;
+	});
+}
+
 export const observeIssue = (root, lane, issue, {
 	candidateBase = null, repositories = observeLaneRepositories(root, lane.issues),
 } = {}) => {
@@ -1005,31 +1113,13 @@ export const observeIssue = (root, lane, issue, {
 				&& typeof check === "object" && !Array.isArray(check)))));
 	if (parsed !== null) {
 		const rollup = parsed.statusCheckRollup ?? [];
-		const states = rollup.map((c) => c.conclusion ?? c.state ?? "PENDING");
-		let ciStatus = null;
-		if (states.length > 0) {
-			if (
-				states.some((s) =>
-					[
-						"FAILURE",
-						"ERROR",
-						"CANCELLED",
-						"TIMED_OUT",
-						"ACTION_REQUIRED",
-					].includes(s)
-				)
-			) {
-				ciStatus = "failing";
-			} else if (
-				states.every((s) =>
-					["SUCCESS", "NEUTRAL", "SKIPPED"].includes(s)
-				)
-			) {
-				ciStatus = "passing";
-			} else {
-				ciStatus = "pending";
-			}
-		}
+		const statusOf = checks => {
+			const states = checks.map(c => c.conclusion ?? c.state ?? "PENDING");
+			if (!states.length) return null;
+			if (states.some(s => ["FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED"].includes(s))) return "failing";
+			return states.every(s => ["SUCCESS", "NEUTRAL", "SKIPPED"].includes(s)) ? "passing" : "pending";
+		};
+		const ciStatus = statusOf(rollup);
 		pr = {
 			number: parsed.number,
 			state: parsed.state,
@@ -1073,9 +1163,17 @@ export const observeIssue = (root, lane, issue, {
 					}
 				}
 			}
-			if (canonical?.status === "completed"
+			if (ciStatus === "failing" && canonical?.status === "completed" && canonical.conclusion === "success") {
+				pr.ciStatus = statusOf(currentChecks(root, queryRepository, hostname, branch, rollup,
+					pages.flatMap(page => page.workflow_runs), canonical));
+			} else if (canonical?.status === "completed"
 				&& ["failure", "timed_out", "cancelled", "action_required", "stale", "startup_failure"].includes(canonical.conclusion)) {
 				pr.ciStatus = "failing";
+				if (canonical.conclusion === "failure" && pr.headSha === headSha) {
+					const base = aggregateBase(root, queryRepository, hostname, branch, pr, rollup, canonical,
+						sourceSha, mergeBase, changedFiles);
+					if (base) pr.aggregateBase = base;
+				}
 			} else if (ciStatus === "passing"
 				&& !(canonical?.status === "completed" && canonical.conclusion === "success")) {
 				pr.ciStatus = "pending";
@@ -1236,6 +1334,14 @@ export const observeIssue = (root, lane, issue, {
 
 const main = async () => {
 	const [command, ...args] = process.argv.slice(2);
+	const frozenFlags = args.filter(value => /^--frozen-install(?:=|$)/u.test(value));
+	if (frozenFlags.length && (command !== "environment" || frozenFlags.length !== 1 || frozenFlags[0] !== "--frozen-install")) {
+		throw new WorkflowPreparationError("use --frozen-install <head-sha> only with environment --prepare");
+	}
+	if ((["managed-bind", "managed-run", "managed-serve"].includes(command) && args.some(value =>
+		/^--(?:transport|call-id)(?:=|$)/u.test(value))) || (command === "recovery" && arg(args, "--action", null) === "restart-rejected")) {
+		throw new WorkflowPreparationError("retired managed transport; use its historical producer to inspect prior records");
+	}
 	const membership = ["add-issue", "approve-cleanup"].includes(command)
 		? parseMembershipArgs(command, args) : null;
 	const preparationBlocker = command === "record-review-preparation-blocker"
@@ -1348,7 +1454,7 @@ const main = async () => {
 
 	const lanePath = realpathSync(resolve(root, arg(args, "--lane")));
 	if (integrated && (["managed-bind", "managed-run", "managed-serve"].includes(command) || command === "recovery" &&
-		["open", "restart-unbound", "restart-unstarted", "restart-rejected", "adopt", "prepare", "failure", "verify"].includes(arg(args, "--action")))) {
+		["open", "restart-unbound", "restart-unstarted", "adopt", "prepare", "failure", "verify"].includes(arg(args, "--action")))) {
 		if (realpathSync(process.cwd()) !== realpathSync(root)) throw new WorkflowPreparationError("dev-env: run the producer from the state root");
 		const source = loadLane(lanePath);
 		const current = issueEntry(source, Number(arg(args, "--issue")));
@@ -1372,8 +1478,9 @@ const main = async () => {
 	}
 	let release = (membership || adjustment || capture || retryWrite || attemptWrite || preparationBlocker || ["record", "set-fact", "approve-merge", "clear-blocker", "recovery", "isolate-fix-back"].includes(command))
 		? await lockLane(lanePath) : null;
+	let releaseVerification;
 	try {
-	const lane = loadLane(lanePath);
+	let lane = loadLane(lanePath);
 	let privateLane;
 	try {
 		privateLane = isolatedLane(root, lane.lane_id);
@@ -1784,7 +1891,7 @@ const main = async () => {
 	}
 
 	const issue = Number(arg(args, "--issue"));
-	const entry = issueEntry(lane, issue);
+	let entry = issueEntry(lane, issue);
 	const recovery = entry.facts?.["implementation-recovery"]?.value;
 	const recoveryPending = recovery && recovery.stage !== "recorded";
 	if (command === "require-ownership") {
@@ -1799,10 +1906,11 @@ const main = async () => {
 		process.stdout.write("ok\n");
 		return;
 	}
+	let owner;
 	if (["independent-attempt", "bind-attempt-preflight", "begin-retry", "managed-bind", "managed-run", "managed-serve", "set-fact",
 		"approve-merge", "approve-cleanup", "clear-blocker", "isolate-fix-back"].includes(command)
 		|| command === "recovery" && arg(args, "--action") !== "return"
-		|| command === "record" && JSON.parse(arg(args, "--result-json"))?.ok === true) checkOwner(lane, issue);
+		|| command === "record" && JSON.parse(arg(args, "--result-json"))?.ok === true) owner = checkOwner(lane, issue);
 	const selected = entry.independent_attempts?.selected;
 	if (command === "attempt-source" || command === "independent-attempt") {
 		const repository = arg(args, "--repository");
@@ -1897,6 +2005,29 @@ const main = async () => {
 		return;
 	}
 	const managedCommand = ["managed-marker", "managed-bind", "managed-run", "managed-serve", "managed-seal"].includes(command);
+	const requestAdoption = command === "recovery" && arg(args, "--action") === "adopt";
+	const repairHandoff = requestAdoption && recovery?.stage === "adoption-failed";
+	const verificationOnly = args.includes("--verification-only");
+	if (verificationOnly && (!requestAdoption || repairHandoff || args.includes("--upstream-repair") || args.includes("--historical-producer"))) {
+		throw recoveryError("adoption: verification-only requires a separate candidate handoff");
+	}
+	const guardedHandoff = verificationOnly || repairHandoff;
+	if (command === "recovery" && args.includes("--upstream-repair") && !repairHandoff) {
+		throw recoveryError("adoption: upstream repair requires a failed adoption");
+	}
+	if (guardedHandoff || (recoveryPending && (recovery.baseline || recovery.verificationOnly) && (command === "recovery" || command === "record"))) {
+		const budget = entry.retry_recovery;
+		checkOwner(lane, issue);
+		if (entry.blocker || privateLane || selected || entry.facts.review || entry.facts["local-checks"] ||
+			(budget !== undefined && (!Number.isSafeInteger(budget?.used_ms) || budget.used_ms < 0 ||
+				budget.used_ms >= RECOVERY_BUDGET_MS || budget.active || Object.keys(budget.pending ?? {}).length))) {
+			throw recoveryError("adoption: handoff requires an unblocked first implementation and available budget");
+		}
+		if ((guardedHandoff || arg(args, "--action", null) === "bind") &&
+			(entry.checkpoint_error || entry.checkpoint?.dirty !== false || !matchesCheckpoint(root, lane, entry))) {
+			throw recoveryError("adoption: handoff requires a matching clean checkpoint");
+		}
+	}
 	const recoveryObservation = (binding, accepted, captureReturn = false, sourceState = recovery) => {
 		if (managedCommand) managedRoots(root, binding);
 		else {
@@ -1910,7 +2041,9 @@ const main = async () => {
 				throw recoveryError(error.message);
 			}
 		}
-		checkRecoveryBinding(binding, accepted, observeIssue(root, lane, issue));
+		const obs = observeIssue(root, lane, issue);
+		checkRecoveryBinding(binding, accepted, obs);
+		return obs;
 	};
 	const checkRecoveryBinding = (binding, accepted, obs) => {
 		const issueUrl = typeof binding.issue_url === "string" ? binding.issue_url : "";
@@ -1936,16 +2069,11 @@ const main = async () => {
 				throw recoveryError("managed execution requires the accepted lane contract");
 			}
 			recoveryObservation(wrapper.input, accepted);
-			if (command === "managed-run" && args.includes("--token") === args.includes("--call-id")) {
-				throw recoveryError("provide one token or native call ID");
-			}
 			const value = command === "managed-bind" ? arg(args, "--task-id")
-				: command === "managed-run" ? args.includes("--call-id") ? { callId: arg(args, "--call-id") } : arg(args, "--token") : undefined;
-			const transport = command === "managed-bind" && args.includes("--transport") ? arg(args, "--transport") : undefined;
+				: command === "managed-run" ? arg(args, "--token") : undefined;
 			const emit = result => process.stdout.write(`${JSON.stringify(result)}\n`);
 			if (command === "managed-serve" || command === "managed-bind" && args.includes("--serve")) {
-				if (transport || privateLane || !recoveryPending || !["bound", "followup-bound"].includes(recovery.stage) ||
-					args.includes("--token") || args.includes("--call-id") || args.includes("--transport")) {
+				if (privateLane || !recoveryPending || !["bound", "followup-bound"].includes(recovery.stage) || args.includes("--token")) {
 					throw recoveryError("managed: serve requires a bound, non-isolated auto assignment");
 				}
 				const task_id = arg(args, "--task-id");
@@ -1986,12 +2114,12 @@ const main = async () => {
 					const obs = observeIssue(root, currentAssignment(), issue);
 					if (obs.unmetDependencies.length) throw recoveryError("managed: prerequisite pending");
 					checkRecoveryBinding(wrapper.input, accepted, obs);
-					return managedStep(root, "managed-run", wrapper, token, recovery, undefined, withClaim);
+					return managedStep(root, "managed-run", wrapper, token, recovery, withClaim);
 				};
 				emit(await serveManaged(receiver, run, emit));
 				return;
 			}
-			emit(managedStep(root, command, wrapper, value, recoveryPending ? recovery : null, transport));
+			emit(managedStep(root, command, wrapper, value, recoveryPending ? recovery : null));
 		} catch (error) {
 			throw recoveryError(error.message);
 		}
@@ -2002,20 +2130,25 @@ const main = async () => {
 		const accepted = entry.facts?.preflight?.value;
 		const restarting = action === "restart-unbound";
 		const adopting = action === "adopt";
-		const rejected = action === "restart-rejected";
 		const unstarted = action === "restart-unstarted";
-		if (["open", "restart-unbound", "restart-unstarted", "restart-rejected", "adopt", "prepare"].includes(action) &&
+		const reservedOpen = unstarted && recovery?.stage === "open";
+		if (["open", "restart-unbound", "restart-unstarted", "adopt", "prepare"].includes(action) &&
 			(paused(lane, issue) || entry.reassessment || entry.depends_on.length && observeIssue(root, lane, issue).unmetDependencies.length)) {
 			throw recoveryError("recovery: paused, reassessment or prerequisite pending");
 		}
 		if (adopting) {
+			if (recovery?.stage === "failure" && (entry.blocker || entry.checkpoint?.dirty ||
+				entry.retry_recovery?.active || entry.retry_recovery?.used_ms >= 1_200_000 ||
+				!matchesCheckpoint(root, lane, entry))) {
+				throw recoveryError("adoption: failed candidate requires a matching clean checkpoint and available budget");
+			}
 			if (privateLane || selected || !accepted || entry.checkpoint_error || !entry.checkpoint || entry.checkpoint.id !== arg(args, "--checkpoint")
 				|| !arg(args, "--settlement-evidence").trim() || entry.blocker &&
 				(!["child-contract-error", "input-preparation"].includes(entry.blocker.type)
 					|| !["implement", "fix-back"].includes(entry.blocker.phase))) {
 				throw recoveryError("adoption: checkpoint, terminal ownership and eligible assignment required");
 			}
-		} else if (restarting) {
+		} else if (restarting || reservedOpen) {
 			if (!accepted || recovery?.stage !== "open" || entry.blocker?.type !== "child-contract-error"
 				|| entry.blocker.phase !== "implement") throw recoveryError("recovery: unbound restart requires an open implementation contract error");
 		} else if (!accepted || entry.blocker) throw recoveryError("recovery requires an accepted contract and unblocked lane");
@@ -2025,36 +2158,105 @@ const main = async () => {
 			entry.retry_recovery?.active || entry.retry_recovery?.used_ms >= 1_200_000)) {
 			throw recoveryError("recovery: unstarted restart requires an unchanged empty checkpoint and available budget");
 		}
-		if (!["open", "adopt", "restart-unbound", "restart-unstarted", "restart-rejected", "bind", "return", "recover-format", "failure", "prepare", "verify", "admit"].includes(action)) {
+		if (!["open", "adopt", "restart-unbound", "restart-unstarted", "bind", "return", "recover-format", "failure", "prepare", "verify", "admit"].includes(action)) {
 			throw recoveryError("recovery: unknown action");
 		}
 		let argument;
 		try {
-			argument = action === "open" || restarting || adopting ? JSON.parse(readFileSync(arg(args, "--assignment-file"), "utf8"))
+			argument = action === "open" || restarting || adopting || reservedOpen ? JSON.parse(readFileSync(arg(args, "--assignment-file"), "utf8"))
 				: action === "bind" ? arg(args, "--task-id")
 				: action === "failure" ? arg(args, "--validation") : undefined;
 		} catch (error) {
 			throw recoveryError(`recovery: unavailable input: ${error.message}`);
 		}
-		if (action === "open" || adopting || restarting || unstarted || rejected || action === "recover-format") assertRecoveryLead(root);
+		if (action === "open" || adopting || restarting || unstarted || action === "recover-format") assertRecoveryLead(root);
 		if (selected && action === "open" && !entry.facts["independent-admission"]) requireIndependentDispatch(entry, argument.input);
-		if (rejected && (entry.retry_recovery?.active || entry.retry_recovery?.used_ms >= 1_200_000 ||
-			(recovery?.history?.filter(item => item.transportRestart).length ?? 0) >= 1)) {
-			throw recoveryError("repeated transport rejection requires operator diagnosis");
+		if (action === "verify") {
+			if (!recovery || typeof recovery.id !== "string" || !/^[a-f0-9]{32}$/u.test(recovery.id)) {
+				throw recoveryError("recovery: no valid prospective run");
+			}
+			if (paused(lane, issue) || entry.reassessment) throw recoveryError("recovery: paused or reassessment pending");
+			// Never queue behind a verifier while holding the lane it needs to publish.
+			try {
+				releaseVerification = lockLane(`${lanePath}.verify-${issue}`, 0);
+			} catch (error) {
+				throw recoveryError(`recovery: verification already active or lock unavailable: ${error.message}`);
+			}
+			release();
+			release = null;
 		}
-		recoveryObservation(action === "open" || restarting || adopting ? argument.input : recovery?.binding ?? {},
+		const before = recoveryObservation(action === "open" || restarting || adopting ? argument.input : recovery?.binding ?? {},
 			accepted, action === "return", adopting || unstarted ? null : recovery);
-		if (unstarted) argument = entry.checkpoint;
+		if (adopting && argument.input.mode === "fix-back" && entry.checkpoint.dirty &&
+			!scopedCheckpointFiles(entry.checkpoint.files, accepted)) {
+			if (before.headSha !== argument.input.starting_head_sha || !before.preflightPolicy || !before.review ||
+				validateReviewFact(before.review, before.headSha, before.preflightPolicy).verdict !== "block" ||
+				!isDeepStrictEqual(before.review.blockers, argument.input.blockers)) {
+				throw recoveryError("adoption: integrated fix-back requires the current review blockers");
+			}
+		}
+		// The current pause disappears on resume, but its append-only history survives.
+		const pauseGeneration = (state) => (state.adjustments ?? []).filter(change =>
+			change.command === "pause" || change.command === "resume-lane" ||
+			(change.command === "insert-prerequisite" && change.scope === "lane")).length;
+		const refreshVerification = (obs) => {
+			release = lockLane(lanePath);
+			const fresh = loadLane(lanePath);
+			const current = fresh.issues[issue];
+			if (fresh.lane_id !== lane.lane_id || fresh.base_branch !== lane.base_branch ||
+				pauseGeneration(fresh) !== pauseGeneration(lane) ||
+				!current?.facts || paused(fresh, issue) || current.reassessment || current.blocker || obs.unmetDependencies.length ||
+				!isDeepStrictEqual(current.depends_on, entry.depends_on) || current.branch !== entry.branch ||
+				!isDeepStrictEqual(current.addition, entry.addition) ||
+				!isDeepStrictEqual(current.facts.preflight, entry.facts.preflight) ||
+				!isDeepStrictEqual(current.facts["implementation-recovery"], entry.facts["implementation-recovery"]) ||
+				!isDeepStrictEqual(current.independent_attempts?.selected, selected) ||
+				!isDeepStrictEqual(current.retry_recovery, entry.retry_recovery) ||
+				((recovery.baseline || recovery.verificationOnly) && (current.facts.review || current.facts["local-checks"])) ||
+				!isDeepStrictEqual(fresh.ownership?.[issue], lane.ownership?.[issue]) ||
+				!isDeepStrictEqual(checkOwner(fresh, issue), owner) ||
+				!before.headSha || obs.headSha !== before.headSha ||
+				run(obs.worktree, "git", ["branch", "--show-current"]) !== current.branch ||
+				run(obs.worktree, "git", ["rev-parse", "HEAD"]) !== before.headSha ||
+				run(obs.worktree, "git", ["--no-optional-locks", "status", "--porcelain=v1"]) !== "") {
+				throw recoveryError("recovery: verification assignment changed or paused; re-plan");
+			}
+			lane = fresh;
+			entry = current;
+		};
+		if (action === "verify") {
+			refreshVerification(before);
+			// A dead CLI drops its SQLite lock, not its child or its exclusive streams.
+			// Even one partial stream is prior execution, never permission to retry.
+			const dir = resolve(realpathSync(root), ".omo/implementation-recovery", recovery.id);
+			try {
+				if (realpathSync(dir) !== dir || readdirSync(dir).some(name => /^(?:probe-)?(?:adopt|check)-\d+[.-]/u.test(name))) {
+					throw new TypeError("prior verification evidence or invalid run; inspect original execution");
+				}
+			} catch (error) {
+				throw recoveryError(`recovery: ${error.message}`);
+			}
+			release();
+			release = null;
+		}
+		if (unstarted) argument = { checkpoint: entry.checkpoint, wrapper: argument };
 		if (adopting) {
 			if (entry.blocker && entry.blocker.phase !== argument.input.mode) throw recoveryError("adoption: phase mismatch");
 			argument = { checkpoint: entry.checkpoint.id, wrapper: argument,
+				...(verificationOnly ? { verificationOnly: true } : {}),
+				...(repairHandoff ? { upstreamRepair: arg(args, "--upstream-repair") } : {}),
 				historical: args.includes("--historical-producer") ||
-					(process.platform === "linux" && recovery?.stage === "return-pending" && !entry.checkpoint.dirty && !recovery.adoption) };
+					(!verificationOnly && process.platform === "linux" && recovery?.stage === "return-pending" && !entry.checkpoint.dirty && !recovery.adoption) };
 		}
 		const persistRecovery = (state) => {
 			entry.facts["implementation-recovery"] = { value: state };
 			invalidateReadiness(issue, true);
 			saveLane(lanePath, lane);
+		};
+		const beforeVerification = (index) => {
+			refreshVerification(index === 0 ? before : recoveryObservation(recovery.binding, accepted));
+			release();
+			release = null;
 		};
 		const outcome = recoveryStep(root, accepted, recovery, action, argument, undefined, {
 			capture: persistRecovery,
@@ -2065,19 +2267,27 @@ const main = async () => {
 					throw new WorkflowPreparationError(error.message);
 				}
 			},
-		});
-		if (action !== "return") recoveryObservation(outcome.state.binding, accepted, false, adopting || rejected || unstarted ? outcome.state : recovery);
+		}, action === "verify" ? beforeVerification : undefined);
+		if (action !== "return") {
+			const after = recoveryObservation(outcome.state.binding, accepted, false, adopting || unstarted ? outcome.state : recovery);
+			if (action === "verify") refreshVerification(after);
+		}
 		if (unstarted) {
 			checkUnstartedPredecessor(root, outcome.state, null, entry.checkpoint);
 			checkOwner(lane, issue);
 			if (!matchesCheckpoint(root, lane, entry)) throw recoveryError("recovery: checkpoint changed during restart");
 		}
 		if (adopting) {
+			if (guardedHandoff) {
+				checkOwner(lane, issue);
+				if (!matchesCheckpoint(root, lane, entry)) throw recoveryError("adoption: checkpoint changed during handoff");
+			}
 			(entry.handoffs ??= []).push({ checkpoint: entry.checkpoint.id, blocker: entry.blocker,
 				evidence: arg(args, "--settlement-evidence"), execution: outcome.state.id });
 			entry.blocker = null;
 		}
-		const retiredBlocker = restarting ? entry.blocker : null;
+		const retiredBlocker = restarting || reservedOpen ? entry.blocker : null;
+		if (reservedOpen) entry.blocker = null;
 		if (restarting) {
 			entry.blocker = null;
 			entry.attempts.implement = 0;
@@ -2085,8 +2295,8 @@ const main = async () => {
 		}
 		persistRecovery(outcome.state);
 		if (["incomplete", "blocked"].includes(outcome.output.status) && preserve(entry)) saveLane(lanePath, lane);
-		if (restarting) recordRetroEvent(root, lane.lane_id, issue, "incident", {
-			action: "restart-unbound", phase: "implement", blocker: retiredBlocker,
+		if (restarting || reservedOpen) recordRetroEvent(root, lane.lane_id, issue, "incident", {
+			action, phase: "implement", blocker: retiredBlocker,
 			recovery_id: recovery.id, next_recovery_id: outcome.state.id,
 		});
 		if (outcome.output.status === "incomplete") {
@@ -2207,6 +2417,7 @@ const main = async () => {
 		const projected = withRetryDecision(entry, decision, Date.now());
 		const probe = args.includes("--recovery");
 		const prepare = args.includes("--prepare");
+		const frozenHead = arg(args, "--frozen-install", null);
 		if (!obs.preflightPolicy || obs.observationFailures.length || !obs.worktree || !obs.headSha ||
 			privateLane || (!probe && !["implement", "fix-back", "review"].includes(projected.action))) {
 			throw recoveryError("dev-env: preparation requires a current executable plan and a non-isolated checkout");
@@ -2224,13 +2435,61 @@ const main = async () => {
 				throw recoveryError(error.message);
 			}
 		}
-		const report = ensureCheckout(root, entry, obs, prepare, { probe });
-		const fresh = issueEntry(loadLane(lanePath), issue);
-		if (!isDeepStrictEqual(entry, fresh)) throw recoveryError("dev-env: lane entry changed during preparation; re-plan");
-		process.stdout.write(`${JSON.stringify({ issue, head: obs.headSha, contract: obs.preflight.sha256, environment: report,
-			...(probe ? { recovery_stage: recovery.stage } : {}),
-			lead_argv: executionPrefix(root, obs.preflight), worker_argv: !probe && process.platform === "darwin"
-				? executionPrefix(obs.worktree, obs.preflight) : null })}\n`);
+		let frozen_install;
+		let environment_stderr;
+		const captureStderr = frozenFlags.length ? text => { environment_stderr = (environment_stderr ?? "") + text; } : undefined;
+		const validateFrozenPlan = (currentLane, currentObs, currentDecision) => {
+			const currentEntry = issueEntry(currentLane, issue);
+			if (!prepare || probe || selected || isolatedLane(root, currentLane.lane_id) ||
+				currentDecision.action !== "review" || currentObs.observationFailures.length ||
+				currentObs.preflightPolicy?.sha256 !== obs.preflightPolicy.sha256 ||
+				currentObs.preflight?.sha256 !== obs.preflight.sha256 ||
+				currentObs.headSha !== frozenHead || currentObs.worktree !== obs.worktree ||
+				!requirements(currentObs.preflight).tasks.includes("build") || !isDeepStrictEqual(entry, currentEntry)) {
+				throw recoveryError("dev-env: frozen install requires --prepare and a current exact-head review with declared local build requirements");
+			}
+			assertRecoveryLead(realpathSync(root));
+			checkOwner(currentLane, issue);
+			validateEnvironmentCheckout(root, currentEntry, currentObs, true, true);
+			if (observeImplementProcesses(currentObs.worktree, root).length) {
+				throw recoveryError("dev-env: frozen install requires an idle checkout");
+			}
+			validateEnvironmentCheckout(root, currentEntry, currentObs, true, true);
+		};
+		const recheckFrozenPlan = () => {
+			const freshLane = loadLane(lanePath);
+			const current = issueEntry(freshLane, issue);
+			const { obs: freshObs, decision: freshDecision } = observeCoordinated(freshLane).coordinated.find(row => row.issue === issue);
+			validateFrozenPlan(freshLane, freshObs, withRetryDecision(current, freshDecision, Date.now()));
+		};
+		const runFrozenStep = run => {
+			try { return run(); }
+			finally { recheckFrozenPlan(); }
+		};
+		try {
+			if (frozenFlags.length) {
+				validateFrozenPlan(lane, obs, projected);
+				runFrozenStep(() => ensureEnvironment(obs.worktree, ["base"], { probe: true, captureStderr }));
+				runFrozenStep(() => {
+					frozen_install = captureFrozenInstall(obs.worktree, obs.headSha, obs.preflight.sha256);
+				});
+				if (!frozen_install.complete || frozen_install.exit_code !== 0 || frozen_install.signal !== null) {
+					throw recoveryError("dev-env: frozen install did not complete successfully; inspect captured output");
+				}
+			}
+			const ensure = () => ensureCheckout(root, entry, obs, prepare, { probe, captureStderr });
+			const report = frozenFlags.length ? runFrozenStep(ensure) : ensure();
+			const fresh = issueEntry(loadLane(lanePath), issue);
+			if (!isDeepStrictEqual(entry, fresh)) throw recoveryError("dev-env: lane entry changed during preparation; re-plan");
+			process.stdout.write(`${JSON.stringify({ issue, head: obs.headSha, contract: obs.preflight.sha256, environment: report,
+				...(probe ? { recovery_stage: recovery.stage } : {}), frozen_install, environment_stderr,
+				lead_argv: executionPrefix(root, obs.preflight), worker_argv: !probe && process.platform === "darwin"
+					? executionPrefix(obs.worktree, obs.preflight) : null })}\n`);
+		} catch (error) {
+			if (!frozenFlags.length) throw error;
+			throw Object.assign(error.name === "WorkflowPreparationError" ? error : recoveryError(error.message),
+				{ frozen_install, environment_stderr });
+		}
 		return;
 	}
 	if (command === "review-pending" || command === "verification-order") {
@@ -2239,7 +2498,7 @@ const main = async () => {
 			!["review", "implement", "fix-back"].includes(decision.action)) throw recoveryError("no current executable plan");
 		if (command === "review-pending" && decision.action !== "review") throw recoveryError("no current review");
 		const result = command === "review-pending"
-			? pendingReviewAxes(realpathSync(root), issue, obs, arg(args, "--review-delivery-authority"))
+			? pendingReviewAxes(realpathSync(root), issue, { ...obs, facts: entry.facts }, arg(args, "--review-delivery-authority"))
 			: verificationOrder(obs.preflight, obs.hasNewCommits ? obs.changedFiles : obs.preflight.predicted_files);
 		process.stdout.write(`${JSON.stringify(result)}\n`);
 		return;
@@ -2319,7 +2578,7 @@ const main = async () => {
 				const { head_sha, preflight_sha256, active_axes, reviews } = result;
 				// Admit fresh evidence here; stored legacy validation is observation-only.
 				buildReviewFact({ head_sha, preflight_sha256, active_axes, reviews }, observed.headSha, observed.preflightPolicy, observed.reviewRetention);
-				verifyReviewerDelivery(realpathSync(root), issue, observed, result, arg(args, "--review-delivery-authority", null));
+				verifyReviewerDelivery(realpathSync(root), issue, { ...observed, facts: entry.facts }, result, arg(args, "--review-delivery-authority", null));
 			} else if (["preflight", "implement", "fix-back"].includes(phase)) {
 				assertAgentIdentity(dispatchFor(phase), result.agent);
 			}
@@ -2569,7 +2828,7 @@ const main = async () => {
 					process.stdout.write("ok\n");
 					return;
 				}
-				verifyReviewerDelivery(realpathSync(root), issue, obs, value, arg(args, "--review-delivery-authority", null));
+				verifyReviewerDelivery(realpathSync(root), issue, { ...obs, facts: entry.facts }, value, arg(args, "--review-delivery-authority", null));
 				delete entry.facts["local-checks"];
 				delete entry.facts["local-ci-waiver"];
 			}
@@ -2629,6 +2888,7 @@ const main = async () => {
 	throw new TypeError(`unknown command: ${command}`);
 	} finally {
 		release?.();
+		releaseVerification?.();
 	}
 };
 
@@ -2645,7 +2905,8 @@ if (
 				issue: error.issue, field: error.field, error: error.message })}\n`);
 		} else if (error.name === "WorkflowPreparationError") {
 			process.stderr.write(`${JSON.stringify({ status: "blocked", kind: error.kind,
-				error: error.message, fix_back_eligible: false })}\n`);
+				error: error.message, fix_back_eligible: false,
+				frozen_install: error.frozen_install, environment_stderr: error.environment_stderr })}\n`);
 		} else {
 			if (!(error instanceof DispatchPreparationError)) throw error;
 			process.stderr.write(`${JSON.stringify({ status: "blocked", kind: error.kind,

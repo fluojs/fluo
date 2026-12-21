@@ -30,12 +30,12 @@ fluo 애플리케이션을 [Cloudflare Workers](https://workers.cloudflare.com/)
 
 이 어댑터는 dispatcher가 binding된 뒤 각 요청 수명주기를 `executionContext.waitUntil(...)`에 연결하고, `close()` 중에도 진행 중인 디스패치, terminal close까지의 upgraded server WebSocket, SSE(`text/event-stream`) response body를 유지하여 Worker 종료 도중 활성 작업이 중간에 잘리지 않도록 보장합니다.
 
-애플리케이션 종료 중에는 즉시 새 ingress 수락을 중단하고, 활성 HTTP 핸들러가 정리될 수 있도록 최대 10초의 bounded drain window를 제공합니다. 이 시간을 넘기면 `close()`는 무기한 대기하지 않고 timeout 오류로 종료됩니다. 해당 drain이 아직 진행 중일 때 동시에 `listen()`을 호출하면 Worker를 다시 열지 않고 `Cloudflare Workers adapter cannot listen while shutdown is still draining.` 오류로 reject됩니다. 닫힌 뒤에는 어댑터가 명시적으로 다시 `listen()`될 때까지 후속 HTTP 및 WebSocket upgrade request가 동일한 JSON `503` shutdown response를 받습니다. Lazy host는 timed-out close가 아직 drain 중인 동안 shutdown response를 계속 반환하지만, underlying close가 나중에 settle되면 해당 임시 gate를 해제하여 이후 request가 새 Worker application을 bootstrap할 수 있게 합니다.
+Concrete adapter는 `close()`가 시작되면 즉시 새 ingress 수락을 중단하고, 진행 중인 요청이 정리되도록 최대 10초 동안 drain을 기다립니다. 이 시간을 넘기면 `close()`는 무기한 대기하지 않고 timeout 오류로 reject됩니다. 해당 drain이 아직 진행 중일 때 동시에 `listen()`을 호출하면 Worker를 다시 열지 않고 `Cloudflare Workers adapter cannot listen while shutdown is still draining.` 오류로 reject됩니다. 닫힌 뒤에는 어댑터가 명시적으로 다시 `listen()`될 때까지 후속 HTTP 및 WebSocket upgrade request가 동일한 JSON `503` shutdown response를 받습니다.
 
 어댑터 또는 lazy host의 반복 `close()` 호출은 진행 중인 drain의 최초 기한과 결과를
 공유합니다. Timeout recovery 중 호출하면 새 10초 window를 시작하지 않고 기존
 `Cloudflare Workers adapter shutdown timeout exceeded 10000ms.` 오류로 reject됩니다.
-내부 recovery는 실제 drain이 끝날 때까지 계속됩니다. 반복 호출이 활성 요청을 취소하거나
+진행 중인 작업이 끝날 때까지 drain은 계속됩니다. 반복 호출이 활성 요청을 취소하거나
 ingress를 다시 열거나 application generation을 교체하지 않습니다.
 
 ## 빠른 시작
@@ -81,19 +81,44 @@ export default {
 
 Cloudflare Workers는 exported `fetch` 핸들러에 host가 호출하는 shutdown callback을 제공하지 않습니다. NestJS shutdown hook을 마이그레이션할 때는 application-owned close trigger를 선택하세요. `worker.fetch` 호출 밖에서 실행되는 out-of-band lifecycle trigger는 `await worker.close()`를 직접 호출할 수 있습니다. 같은 `worker.fetch` 호출 안에서 처리되는 management route는 `close()`를 await하지 않고 현재 response를 반환한 뒤 `executionContext.waitUntil(worker.close())` 또는 동등한 non-self-awaiting mechanism으로 close를 관찰해야 합니다. 그렇지 않으면 `close()`가 자기 자신의 active request drain을 기다리다 shutdown timeout에 도달합니다. `worker.fetch`만 export한다고 해서 close 호출이 마련되지는 않습니다.
 
-성공한 `worker.close()`는 의도적으로 재시작 가능합니다. 현재 host generation을
-해제하며, 이후의 `worker.fetch(...)`는 isolate 안에서 새 generation을 생성하여
-bootstrap lifecycle hook을 다시 실행하고 application singleton provider를 다시
-생성합니다. Env-aware host에서도 이 generation은 factory를 다시 호출하지 않고 첫
-environment에서 cache한 configuration을 사용합니다. `close()`를 terminal Worker
-shutdown signal로 취급하지 마세요. Application에 terminal behavior가 필요하면 해당
-상태를 명시적으로 소유하고 강제해야 합니다.
+`worker.close(signal?)`와 `worker.ready(...)`가 반환한 `generation.close(signal?)`는
+해당 generation에 대해 host가 소유하는 동일한 종료 경로를 사용합니다. 같은 종료
+시도에 합류한 호출은 첫 호출의 signal과 결과를 공유합니다. 종료가 시작되면 runtime shutdown hook이 아직 끝나지
+않았더라도 `worker.fetch`와 미리 추출한 `generation.fetch`는 새 HTTP 및 WebSocket
+upgrade 요청에 JSON `503`(`SERVICE_UNAVAILABLE`)을 반환합니다. 이미 수락한 요청은
+계속 실행됩니다. fetch가 bootstrap을 기다리던 중 close가 시작되고 bootstrap이
+성공하면, 종료 중인 generation이나 그 대체 generation으로 요청을 넘기지 않고
+`503`을 반환합니다.
+
+`worker.ready(...)`는 종료 중인 generation을 반환하지 않고 종료가 끝날 때까지
+기다립니다. 종료가 timeout되면(timed-out close) host는 원래 drain이 끝날 때까지 기다린 뒤 같은
+application의 종료를 최초 signal로 재개합니다. 종료를 완료해야 readiness나 이후
+`worker.fetch(...)`가 새 generation을 시작해 bootstrap hook을 다시 실행하고 singleton
+provider를 다시 생성할 수 있습니다. Env-aware host는 처음 반환된 configuration을
+재사용하며 factory를 다시 호출하지 않습니다. 일반 종료나 recovery에 실패하면
+재시작을 차단하고 readiness에 실패를 전달합니다. 해제된 generation의 `fetch`는 계속
+`503`을 반환하며, 그 generation의 `close()`는 대체 generation에 영향을 주지 않습니다.
+성공한 `worker.close()`는 의도적으로 재시작 가능합니다. Terminal behavior가 필요한
+application은 해당 상태를 명시적으로 소유하고 강제해야 합니다.
+
+Host가 실행 중인 generation을 얻기 전에 bootstrap이 실패하면, 같은 시도를
+기다리던 `ready()`, `fetch(...)`, `close()` 호출은 원래 오류를 받습니다. 이후
+`ready()`나 `fetch(...)`는 bootstrap을 다시 시도할 수 있으며, 후속 `close()`가
+정리할 generation은 없습니다.
+
+위에서 설명한 timeout recovery 이외의 오류로 확보한 generation의 종료가 실패하면,
+host는 해당 generation을 보존합니다. 새 `fetch(...)`는 동일한 JSON `503` shutdown
+response를 반환하고 `ready()`는 종료 오류로 reject됩니다. 두 호출 모두 정리를
+재시도하지 않습니다. 다음 명시적 `worker.close(signal?)`가 같은 application의
+close를 다시 호출하며, 겹치는 close 호출은 해당 시도의 결과를 공유합니다.
+어떤 정리 작업이 남았는지는 runtime이 결정합니다. 종료가 성공한 뒤에만 다음
+`ready()`나 `fetch(...)`가 새 generation을 bootstrap할 수 있습니다.
 
 ### Env-aware lazy host
 첫 번째 Worker `env`로 root module 또는 bootstrap option을 선택해야 하면 같은
 `CloudflareWorkerApplicationHost.create` 메서드의 `{ fromEnv }` overload를
-사용하세요. 이 factory는 host instance마다 module registration 전에 한 번 실행되며
-configuration은 cache되고 실행 중인 각 application generation이 이를 재사용합니다.
+사용하세요. 이 factory는 configuration을 반환할 때까지 module registration 전에
+실행되며, 해당 host의 모든 generation이 반환된 configuration을 재사용합니다.
 
 ```typescript
 import { CloudflareWorkerApplicationHost } from '@fluojs/platform-cloudflare-workers';
@@ -118,12 +143,12 @@ export default {
 };
 ```
 
-같은 이유로 `worker.ready(env)`도 명시적 `env`를 요구합니다. 첫 번째로 제공한
-environment가 singleton bootstrap configuration을 결정하며, 이후 request
-environment는 `request.cloudflare.env`에 계속 연결되지만 이를 재구성하지는
+같은 이유로 `worker.ready(env)`도 명시적 `env`를 요구합니다. Factory가 처음으로
+configuration을 반환한 environment가 bootstrap configuration을 결정합니다. 이후
+request environment는 `request.cloudflare.env`에 계속 연결되지만 이를 재구성하지는
 않습니다. 성공한 `worker.close()`는 현재 application generation만 해제합니다. 이후
-`ready(env)` 또는 `fetch(...)`는 factory를 다시 호출하지 않고 보존된 첫
-environment의 module과 option에서 새 application을 생성합니다. Bootstrap
+`ready(env)` 또는 `fetch(...)`는 factory를 다시 호출하지 않고 보존된
+module과 option에서 새 application을 생성합니다. Bootstrap
 configuration을 첫 Worker request 전에 이미 사용할 수 있으면
 `CloudflareWorkerApplicationHost.create(AppModule, options)`를 사용하세요.
 
@@ -133,7 +158,10 @@ Request별 binding을 읽고 검증한 뒤 좁혀서 application-shaped 값으�
 method에 전달하세요. 첫 environment가 module registration 전에 application을
 구성해야 할 때만 `{ fromEnv }` overload를 선택하세요.
 
-Factory가 configuration을 반환하면 해당 host instance에 cache합니다. Factory 자체가 throw하면 cache하지 않으므로 다음 호출에서 다시 시도할 수 있습니다. 서로 다른 host instance는 configuration과 generation을 공유하지 않습니다.
+Factory 자체가 throw하면 configuration을 cache하지 않으므로 이후 호출에서 다른
+environment로 다시 시도할 수 있습니다. Factory가 반환한 configuration은
+application 생성이나 `app.listen()`이 실패해도 host에 유지됩니다. 서로 다른 host
+instance는 configuration과 generation을 공유하지 않습니다.
 
 ## 주요 패턴
 
@@ -195,10 +223,11 @@ const worker = CloudflareWorkerApplicationHost.create(AppModule, {
 ### 동작 참고
 
 - Public concrete `CloudflareWorkerHttpApplicationAdapter.fetch(request, env, executionContext)` 계약은 Worker `executionContext`를 필수로 요구합니다. Direct caller는 모든 HTTP, SSE, WebSocket ingress가 `executionContext.waitUntil(...)`에 active work를 등록하도록 실제 세 번째 `ctx` 인수를 전달해야 합니다. Migration: direct two-argument adapter call을 `adapter.fetch(request, env, ctx)`로 바꾸세요.
-- `fetch()`는 `listen()` 또는 lazy host가 dispatcher를 binding한 뒤 active work를 `executionContext.waitUntil(...)`에 등록합니다. Upgraded server WebSocket은 terminal `close` event까지 해당 lifecycle과 close drain을 유지하고, SSE(`text/event-stream`) response는 body가 끝나거나 cancel될 때까지 이를 유지합니다. SSE reader 또는 tracked-stream setup이 동기적으로 실패하면 오류를 전파하기 전에 lifecycle을 release합니다. 그 lifecycle boundary 전에는 upgrade request와 HTTP dispatch가 application handler에 도달하지 않습니다.
+- `fetch()`는 `listen()` 또는 lazy host가 dispatcher를 binding한 뒤 active work를 `executionContext.waitUntil(...)`에 등록합니다. Upgraded server WebSocket은 terminal `close` event까지 해당 lifecycle과 close drain을 유지합니다. 그 lifecycle boundary 전에는 upgrade request와 HTTP dispatch가 application handler에 도달하지 않습니다.
+- Body가 있는 응답에서 `Content-Type`의 첫 세미콜론 앞 주 미디어 타입의 앞뒤 공백을 제거한 뒤, 대소문자 구분 없이 `text/event-stream`과 정확히 일치할 때만 SSE로 추적합니다. 예를 들어 `text/event-stream; charset=utf-8`은 추적하지만, 다른 타입의 매개변수에만 `text/event-stream`이 있으면 추적하지 않습니다. 비-SSE 응답은 그대로 반환하며, 소비하지 않은 body는 디스패치가 끝난 뒤 drain을 붙잡지 않습니다. SSE는 `fetch()`가 응답을 먼저 반환할 수 있으며, `waitUntil`과 `close()`는 디스패치가 끝나고 body가 종료되거나 취소될 때까지 기다립니다. Reader 획득 후 추적 응답 인계가 실패하면 원본 reader를 취소하고 잠금 해제를 시도합니다. 생산자의 취소 완료를 기다리지 않고 최초 오류를 그대로 전파하며, 디스패치는 계속 추적합니다.
 - `maxBodySize` 같은 adapter option은 `CloudflareWorkerHttpApplicationAdapter.create(...)`가 검증합니다. `globalPrefix`, `cors`, `middleware`, `securityHeaders` 같은 application option은 `FluoFactory.create(...)` 또는 fixed-module host configuration에 속합니다.
 - WebSocket upgrade는 HTTP dispatch와 같은 listen boundary가 소유합니다. `listen()` 전의 upgrade request는 설정된 binding에 도달하지 않으며, adapter가 한 번이라도 listen한 뒤 defined binding을 교체하거나 해제하려는 시도는 Worker upgrade ownership을 바꾸는 대신 빠르게 실패합니다. 다른 websocket binding이 필요하면 새 adapter를 생성하세요.
-- `close()`는 shutdown 중 및 shutdown 이후 새 HTTP 및 WebSocket upgrade request에 JSON `503` response를 반환하고, active request가 끝나지 않으면 10초 뒤 timeout됩니다. 해당 close drain이 아직 활성 상태일 때 `listen()`을 호출하면 Cloudflare Workers adapter shutdown-draining 오류로 reject됩니다. Lazy host는 adapter의 underlying drain이 나중에 끝나면 이 timeout을 영구적으로 캐시하지 않습니다.
+- 직접 사용하는 adapter의 `close()`는 종료 중과 종료 후 새 HTTP 및 WebSocket upgrade 요청을 차단하며, 명시적으로 `listen()`해야 다시 수락합니다. Lazy host는 adapter drain이 시작되기 전에 두 fetch 경로를 차단하고, drain timeout 발생 시 recovery를 포함한 application 종료가 성공한 뒤에만 generation을 해제합니다.
 - Worker `fetch(...)` dispatch path는 body를 포함하는 RFC `QUERY` route와 `PURGE` 같은 uppercase extension method를 보존하며, method token과 parsed body는 동일한 fetch dispatch seam을 통해 등록된 route에 도달합니다.
 - Multipart request는 `rawBody`를 보존하지 않습니다.
 - Worker `env` 객체는 각 `FrameworkRequest`에 `request.cloudflare.env`로 연결되고 Worker execution context는 `request.cloudflare.executionContext`로 제공됩니다. 직접 `FluoFactory.create(...)`는 exported `fetch(...)`가 traffic을 처리하기 전에 module registration을 완료합니다. `CloudflareWorkerApplicationHost.create(AppModule, options)`는 미리 선언한 root module과 option을 유지하므로 fetch-time `env`는 request dispatch 중에만 연결됩니다. 첫 명시적 Worker environment가 module registration 전에 root module 또는 final bootstrap option을 선택해야 하면 `{ fromEnv }` overload를 사용하세요. 이 API의 `ready(env)`는 environment를 요구하고 첫 environment의 module과 option을 host instance마다 한 번 cache하며, 그 configuration에서 application generation마다 하나의 application을 생성합니다. 성공한 close 뒤에는 factory를 다시 실행하거나 이후 environment를 bootstrap configuration으로 수용하지 않고 application을 재시작합니다. 어느 경로든 의도적으로 request별인 binding에는 request-bound `request.cloudflare.env`를 사용하세요.
@@ -231,6 +260,8 @@ Root `@fluojs/platform-cloudflare-workers` export는 application code와 first-p
 ## Conformance 커버리지
 
 `packages/platform-cloudflare-workers/src/adapter.test.ts`와 `packages/platform-cloudflare-workers/src/adapter-lifecycle.test.ts`는 문서화된 Worker 계약을 검증하는 package-local regression 대상입니다. 이 파일들은 shared Web dispatch delegation, Worker `env` request attachment, `executionContext.waitUntil(...)` SSE(`text/event-stream`) body tracking, body-cancellation 및 synchronous setup-failure drain, websocket upgrade binding, upgraded server-socket close tracking, pre-listen HTTP 및 websocket lifecycle guard, listen boundary 이후 websocket binding freeze, fixed-module 및 env-aware lazy host 재사용, 명시적 env-aware readiness, 성공한 host 재시작 후 첫 environment configuration 보존, timeout recovery, shutdown gating, drain 중 `listen()` rejection, HTTP와 websocket upgrade 모두에 대한 close 중 및 close 이후 JSON `503` response, reliable fake-timer cleanup, public seam source import, structured realtime capability contract, bounded 10초 close timeout을 검증합니다.
+
+`packages/platform-cloudflare-workers/src/application-host.test.ts`는 host와 generation의 close 소유권, readiness·bootstrap과 close의 경쟁, 이전 generation과의 격리, 원래 drain이 timeout된 뒤 runtime 종료의 완료와 실패를 검증합니다.
 
 공유 edge portability suite인 `packages/testing/src/portability/web-runtime-adapter-portability.test.ts`는 Cloudflare Workers를 Bun과 함께 실행해 conditional request, single-byte range 및 `If-Range`, body를 포함하는 `QUERY` 및 `PURGE` fetch dispatch, malformed cookie 보존, query decoding, JSON/text raw-body capture, multipart raw-body 제외, SSE framing을 검증합니다. 패키지 테스트는 두 README locale의 structured realtime capability contract를 parse하고 machine-consumed value를 adapter capability와 비교합니다.
 

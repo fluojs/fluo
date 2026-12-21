@@ -922,6 +922,15 @@ describe('serialize', () => {
     expect(serialized.blob).toBe(blob);
   });
 
+  it('preserves native File values as opaque pass-through values', () => {
+    const file = new File(['fluo'], 'native.txt');
+    const serialized = serialize({ file }) as { file: File };
+
+    expect(serialize(file)).toBe(file);
+    expect(serialized.file).toBe(file);
+    expect(JSON.stringify(serialized)).toBe(JSON.stringify({ file }));
+  });
+
   it('still walks ordinary DTOs and records that only resemble opaque values', () => {
     class Nested {
       visible = 'yes';

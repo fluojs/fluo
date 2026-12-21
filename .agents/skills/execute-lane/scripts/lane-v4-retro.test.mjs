@@ -14,6 +14,7 @@ import { resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { parseRegistration } from "./dispatch-targets.mjs";
 import { captureRetroCi } from "./lane-v4-cli.mjs";
 import { decideNext } from "./lane-v4.mjs";
 import { summarizeStageLifecycle, validStageLifecycleCapture } from "./stage-lifecycle.mjs";
@@ -176,7 +177,7 @@ test('#4091 retrospective: missing analyst registration -> typed input preparati
 test('#4091 registration JSONC: comments and trailing commas -> retrospective analyst dispatch', (t) => {
 	const root = fixture(t, true);
 	const path = resolve(root, '.omo/omo.jsonc');
-	const { agents } = JSON.parse(readFileSync(path));
+	const { agents } = parseRegistration(readFileSync(path, 'utf8'));
 	writeFileSync(path, `// registered stage agents
 { /* operator note */
   "routes": ["https://example.test//model/*prompt*/",],
@@ -1969,6 +1970,30 @@ test("#4286 untrusted job end tied with valid completion preserves elapsed", (t)
 		["2026-10-08T01:03:00.000Z", [31], null]);
 	assert.deepEqual(timing.jobs.map(({ execution }) => [execution.elapsedMs, execution.reason]),
 		[[120000, null], [null, "contradictory-boundaries"]]);
+});
+
+test("CI timings: split host and plan -> retain lookup, image preparation and Docker integration intervals", (t) => {
+	const root = fixture(t);
+	const run = { ...ciRun(), conclusion: "success" };
+	const step = (number, name) => ({ number, name, status: "completed", conclusion: "success",
+		started_at: `2026-10-08T01:01:${number}0Z`, completed_at: `2026-10-08T01:01:${number}4Z` });
+	const job = { ...ciJob(1, "success"), head_sha: head };
+	recordCiSnapshot(root, laneId, 1, run, [
+		{ ...job, name: "Resolve verification plan", steps: [step(1, "Look up immutable verification image")] },
+		{ ...job, id: 32, name: "Host integration", steps: [
+			step(1, "Restore verification image"), step(2, "Load cached image"),
+			step(3, "Verify the host runner against real Docker fixtures"),
+		] },
+	]);
+
+	const [timing] = retrospectiveEvidence(root, laneId, snapshots).ciTimings;
+
+	assert.deepEqual(timing.jobs.flatMap(({ steps }) => steps.map(({ timing }) => [timing.scope, timing.elapsedMs])), [
+		["environment-preparation-step", 4000],
+		["environment-preparation-step", 4000],
+		["environment-preparation-step", 4000],
+		["verification-host-checks-step", 4000],
+	]);
 });
 
 test("#4286 fifth fix-back uses an attributable completed step to corroborate cancelled run start", (t) => {

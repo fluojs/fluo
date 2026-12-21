@@ -138,7 +138,7 @@ export function aggregateResults(plan, output, artifacts, jobResults = null, cat
   mkdirSync(artifacts, { recursive: true });
   if (jobResults !== null) {
     const groups = {
-      plan: true,
+      plan: true, host: true,
       build: plan.tasks.some(({ id }) => id === 'build'),
       compatibility: plan.tasks.some(({ id }) => id.startsWith('compatibility-')),
       verification: plan.tasks.some(({ id }) => id !== 'build' && !id.startsWith('compatibility-')),
@@ -225,8 +225,13 @@ const runtimePath = (lock, task, command) => {
   return [extra, prefix, '/opt/bun/1.4.0', '/usr/local/bin', '/usr/bin', '/bin'].filter(Boolean).join(':');
 };
 
-function collectFailureDiagnostics(task, root, output) {
+function collectTaskDiagnostics(task, root, output, failed) {
+  const nextReports = existsSync(join(root, '.omo')) ? readdirSync(join(root, '.omo'), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && entry.name.startsWith('platform-nextjs-e2e-'))
+    .map((entry) => join(root, '.omo', entry.name)) : [];
   const locations = [
+    ...nextReports,
+    ...(failed ? [
     join(root, '.omo/verification/vitest-shutdown-debug'),
     join(root, '.omo/verification/browser-traces'),
     join(root, '.artifacts/vitest-shutdown-debug'),
@@ -237,13 +242,14 @@ function collectFailureDiagnostics(task, root, output) {
     join(root, 'packages/studio/node_modules/.cache/playwright-results'),
     join('/tmp', `fluo-${task.id}`, 'node_modules/.cache/playwright-results'),
     join('/tmp', `fluo-${task.id}`),
+    ] : []),
   ];
   const destination = join(output, `${task.id}-diagnostics`);
   const evidence = [];
   const visit = (path, label) => {
     if (!existsSync(path)) return;
     for (const entry of readdirSync(path, { withFileTypes: true })) {
-      if (['node_modules', '.git', 'dist', '.next', '.cache'].includes(entry.name)) continue;
+      if (['node_modules', '.git', 'dist', '.next', '.cache', 'app'].includes(entry.name)) continue;
       const source = join(path, entry.name);
       const name = join(label, entry.name);
       if (entry.isDirectory()) visit(source, name);
@@ -380,7 +386,7 @@ function insideTask(plan, task, output, artifacts) {
       artifactsWritten.push(...(statSync(path).isDirectory() ? walkFiles(path) : [path]).map((file) => artifact(file, artifacts)));
     }
   }
-  const diagnostics = failure ? collectFailureDiagnostics(task, root, output) : [];
+  const diagnostics = collectTaskDiagnostics(task, root, output, Boolean(failure));
   const result = { version: 2, taskId: task.id, status: failure ? 'failed' : 'passed', reason: failure,
     headSha: plan.source.headSha, treeSha: plan.source.treeSha,
     planDigest: plan.semanticDigest, imageKey: plan.environment.imageKey,

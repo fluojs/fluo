@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { RedisCompatibleClient } from '../types.js';
+import type { RedisAtomicClient, RedisAtomicTransaction, RedisCompatibleClient } from '../types.js';
 import { RedisStore } from './redis-store.js';
 
 class MockRedisClient implements RedisCompatibleClient {
@@ -49,9 +49,135 @@ class MockRedisClient implements RedisCompatibleClient {
   }
 }
 
+class AtomicRedisClient extends MockRedisClient {
+  beforeExec?: () => Promise<void>;
+  conflicts = 0;
+  readonly disconnect = vi.fn();
+
+  duplicate(): RedisAtomicClient {
+    return {
+      watch: async () => 'OK',
+      get: (key) => this.get(key),
+      disconnect: this.disconnect,
+      multi: () => {
+        const writes: Array<() => Promise<unknown>> = [];
+        const transaction: RedisAtomicTransaction = {
+          set: (key: string, value: string, ...args: Array<string | number>) => {
+            writes.push(() => this.set(key, value, ...args));
+            return transaction;
+          },
+          del: (key) => {
+            writes.push(() => this.del(key));
+            return transaction;
+          },
+          exec: async () => {
+            await this.beforeExec?.();
+            if (this.conflicts > 0) {
+              this.conflicts -= 1;
+              return null;
+            }
+            const results: Array<[Error | null, unknown]> = [];
+            for (const write of writes) results.push([null, await write()]);
+            return results;
+          },
+        };
+        return transaction;
+      },
+    };
+  }
+}
+
 describe('RedisStore', () => {
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it('returns the committed Redis JSON representation after normalization', async () => {
+    // Given
+    const client = new AtomicRedisClient();
+    const store = new RedisStore(client, { atomicUpdates: true, keyPrefix: 'cache:' });
+    const value = {
+      createdAt: new Date('2026-03-24T12:34:56.000Z'),
+      nested: { keep: true, omit: undefined },
+      values: [undefined, Number.NaN, Number.POSITIVE_INFINITY, -0],
+    };
+    const expected = {
+      createdAt: '2026-03-24T12:34:56.000Z',
+      nested: { keep: true },
+      values: [null, null, null, 0],
+    };
+
+    // When
+    const result = await store.atomicUpdate?.update('snapshot', () => ({ action: 'set', value }));
+
+    // Then
+    expect(result).toStrictEqual(expected);
+    await expect(store.get('snapshot')).resolves.toStrictEqual(expected);
+    expect(client.disconnect).toHaveBeenCalledOnce();
+  });
+
+  it('returns the serialized Redis snapshot when the reducer object changes during EXEC', async () => {
+    // Given
+    const client = new AtomicRedisClient();
+    const store = new RedisStore(client, { atomicUpdates: true, keyPrefix: 'cache:' });
+    const value = { nested: { count: 1 } };
+    client.beforeExec = async () => { value.nested.count = 2; };
+
+    // When
+    const result = await store.atomicUpdate?.update('snapshot', () => ({ action: 'set', value }));
+
+    // Then
+    expect(result).toEqual({ nested: { count: 1 } });
+    if (!result) throw new Error('The set update did not return its committed value.');
+    result.nested.count = 3;
+    await expect(store.get('snapshot')).resolves.toEqual({ nested: { count: 1 } });
+  });
+
+  it('returns only the successful WATCH attempt with one JSON evaluation per attempt', async () => {
+    // Given
+    const client = new AtomicRedisClient();
+    const store = new RedisStore(client, { atomicUpdates: true, keyPrefix: 'cache:' });
+    await store.set('snapshot', { attempt: 0, revision: 0 });
+    client.conflicts = 1;
+    let serializations = 0;
+    let reads = 0;
+    const attempts: number[] = [];
+
+    // When
+    const result = await store.atomicUpdate?.update('snapshot', (_value, { attempt }) => {
+      attempts.push(attempt);
+      return {
+        action: 'set',
+        value: {
+          toJSON() {
+            serializations += 1;
+            return { attempt, get revision() { return ++reads; } };
+          },
+        },
+      };
+    });
+
+    // Then
+    expect(result).toEqual({ attempt: 2, revision: 2 });
+    await expect(store.get('snapshot')).resolves.toEqual({ attempt: 2, revision: 2 });
+    expect({ attempts, serializations, reads }).toEqual({ attempts: [1, 2], serializations: 2, reads: 2 });
+  });
+
+  it('preserves prior Redis data and the original serialization error when preparation fails', async () => {
+    // Given
+    const client = new AtomicRedisClient();
+    const store = new RedisStore(client, { atomicUpdates: true, keyPrefix: 'cache:' });
+    await store.set('snapshot', { count: 1 });
+    const failure = new Error('JSON preparation failed.');
+    const value = { toJSON() { throw failure; } };
+
+    // When
+    const update = store.atomicUpdate?.update('snapshot', () => ({ action: 'set', value }));
+
+    // Then
+    await expect(update).rejects.toBe(failure);
+    await expect(store.get('snapshot')).resolves.toEqual({ count: 1 });
+    expect(client.disconnect).toHaveBeenCalledOnce();
   });
 
   it('writes and reads JSON-coded cache entries', async () => {

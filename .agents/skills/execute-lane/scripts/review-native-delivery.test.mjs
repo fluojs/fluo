@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -11,11 +11,10 @@ import { nativePages } from './review-native-delivery.mjs';
 import { reviewTransferLimits } from './workflow-preparation.mjs';
 
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
-const script = fileURLToPath(new URL('./review-reader-mcp.mjs', import.meta.url));
 
 // These are client-supplied protocol bytes, not fabricated execution receipts.
 function fixture(t) {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'fluo-mcp-pages-')));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'fluo-review-pages-')));
   t.after(() => rmSync(root, { recursive: true }));
   const artifact_root = join(root, '.omo', 'evidence');
   const common = { issue: 42, head_sha: 'a'.repeat(40), tree_sha: 'b'.repeat(40),
@@ -69,13 +68,9 @@ function fixture(t) {
   mkdirSync(join(root, '.omo', 'review-read-grants'));
   const grantPath = join(root, '.omo', 'review-read-grants', grant);
   writeFileSync(grantPath, envelope);
-  const call = args => JSON.parse(execFileSync(process.execPath, [script], { cwd: root, encoding: 'utf8',
-    input: `${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call',
-      params: { name: 'read_page', arguments: args } })}\n` })).result;
-  return { root, artifact_root, transfer, manifest, grant, grantPath, call };
+  return { root, artifact_root, transfer, manifest, grant, grantPath };
 }
 
-const pageText = result => result.content.map(({ text }) => text).join('');
 
 function nativeEvents(value, fragmented = false) {
   return [null, ...value.manifest.units.map(({ index }) => index)].flatMap((index, sequence) => {
@@ -189,72 +184,21 @@ test('native read files: redirected or revoked grant and changed source -> no di
   denied();
 });
 
-test('#4502 limited reader: historical permissions admit the manifest and first original, not an outside artifact root', t => {
+test('#4502 native review delivery: granted artifacts work; redirected artifact root is rejected', t => {
   const value = fixture(t);
-  for (const directory of ['.agents', 'tooling']) {
-    cpSync(new URL(`../../../../${directory}`, import.meta.url), join(value.root, directory), { recursive: true });
-  }
-  const servers = JSON.parse(readFileSync(new URL('../../../../.omo/mcp.json', import.meta.url))).mcpServers;
-  assert.equal(Object.hasOwn(servers, 'fluo_review'), false);
-  const args = ['--permission', '--allow-fs-read=.agents', '--allow-fs-read=tooling', '--allow-fs-read=.omo',
-    '.agents/skills/execute-lane/scripts/review-reader-mcp.mjs'];
-  const call = index => {
-    const response = spawnSync(process.execPath, args, { cwd: value.root, encoding: 'utf8',
-      input: `${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call',
-        params: { name: 'read_page', arguments: { grant: value.grant, index } } })}\n` });
-    assert.equal(response.status, 0, response.stderr);
-    return JSON.parse(response.stdout).result;
-  };
+  nativePages(fileEvents(value), value.grant, value.manifest, value.transfer.manifest, value.root);
+  const outside = join(value.root, 'outside-reader');
+  renameSync(value.artifact_root, outside);
+  symlinkSync(outside, value.artifact_root);
+  const command = fileURLToPath(new URL('./review-read-files.mjs', import.meta.url));
 
-  const manifest = call(null);
-  assert.equal(manifest.isError, undefined, pageText(manifest));
-  assert.equal(hash(pageText(manifest)), value.transfer.manifest.sha256);
-  const first = call(0);
-  assert.equal(first.isError, undefined, pageText(first));
-  assert.equal(hash(pageText(first)), JSON.parse(pageText(manifest)).units[0].reference.sha256);
-  renameSync(value.artifact_root, join(value.root, 'outside-reader'));
-  symlinkSync(join(value.root, 'outside-reader'), value.artifact_root);
-  const failed = call(null);
-  assert.equal(failed.isError, true);
-  assert.equal(JSON.parse(pageText(failed)).kind, 'input-preparation');
+  const result = spawnSync(process.execPath, [command, value.grant], { cwd: value.root, encoding: 'utf8' });
+
+  assert.equal(result.status, 1);
+  assert.equal(JSON.parse(result.stderr).kind, 'input-preparation');
 });
 
-test('review MCP serves only granted authenticated pages and fails closed after revocation', t => {
-  const value = fixture(t);
-  const manifest = value.call({ grant: value.grant, index: null });
-  const first = value.call({ grant: value.grant, index: 0 });
-  const inputPath = join(value.root, 'reader-input.json');
-  writeFileSync(inputPath, JSON.stringify({ version: 1, stage: 'review-read',
-    artifact_root: value.artifact_root, transfer: value.transfer, index: 0 }));
-  const original = execFileSync(process.execPath,
-    [fileURLToPath(new URL('./workflow-preparation.mjs', import.meta.url)), 'review-read', inputPath],
-    { cwd: value.root, encoding: 'utf8' });
-
-  assert.deepEqual(JSON.parse(pageText(manifest)), value.manifest);
-  assert.equal(pageText(first), original);
-  assert.equal(value.call({ grant: value.grant, index: 0, artifact_root: value.root }).isError, true);
-  assert.equal(value.call({ grant: '../some-file', index: null }).isError, true);
-  writeFileSync(join(value.artifact_root, value.manifest.units.at(-1).reference.path), 'changed');
-  assert.equal(value.call({ grant: value.grant, index: 0 }).isError, true);
-  unlinkSync(value.grantPath);
-  assert.equal(value.call({ grant: value.grant, index: null }).isError, true);
-});
-
-test('review MCP: large UTF-8 pages -> bounded text blocks preserve every authenticated byte', t => {
-  const value = fixture(t);
-
-  for (const index of [null, ...value.manifest.units.map(({ index }) => index)]) {
-    const response = value.call({ grant: value.grant, index });
-    const reference = index === null ? value.transfer.manifest : value.manifest.units[index].reference;
-    assert.equal(response.isError, undefined, pageText(response));
-    assert.ok(response.content.every(block => block.type === 'text' && Buffer.byteLength(block.text) <= 4096),
-      'context pruning must not elide an oversized text block');
-    assert.equal(Buffer.byteLength(pageText(response)), reference.bytes);
-    assert.equal(hash(pageText(response)), reference.sha256);
-  }
-});
-
-test('native page delivery: ordered text fragments -> complete authenticated delivery', t => {
+test('historical MCP transcript: ordered text fragments -> complete authenticated delivery', t => {
   const value = fixture(t);
   const events = nativeEvents(value, true);
 
@@ -271,7 +215,7 @@ for (const [scenario, change] of [
   ['trailing text block', content => content.push({ type: 'text', text: 'unverified' })],
   ['non-text block', content => content.push({ type: 'image', data: 'unverified', mimeType: 'image/png' })],
 ]) {
-  test(`native page delivery: ${scenario} -> incomplete or changed input is rejected`, t => {
+  test(`historical MCP transcript: ${scenario} -> incomplete or changed input is rejected`, t => {
     const value = fixture(t);
     const events = nativeEvents(value);
     change(events[1].message.content);

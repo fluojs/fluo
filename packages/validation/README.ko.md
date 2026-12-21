@@ -145,9 +145,11 @@ type ValidationIssue = {
   code: string;
   field?: string;
   message: string;
-  source?: 'path' | 'query' | 'header' | 'cookie' | 'body';
+  source?: 'path' | 'query' | 'header' | 'cookie' | 'body' | 'files';
 };
 ```
+
+`source`는 `MetadataSource`의 값을 사용합니다. 업로드한 파일의 검증 오류에는 `files`가 표시됩니다.
 
 중첩 DTO는 `address.city`, `items[0].name` 같은 dot path와 collection index를
 사용합니다. HTTP 바인딩에서 온 규칙은 `source`를 붙이며, standalone validation이나

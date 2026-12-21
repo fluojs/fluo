@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, isAbsolute, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
+import { terminalAnswer } from './managed-execution.mjs';
+import { reviewChallenge, reviewPageDirectory, validReadContext, verifyReviewChallenge } from './review-binding.mjs';
 
 const requireEvidence = (condition, reason) => {
   if (!condition) throw new TypeError(`migration receipt: ${reason}`);
@@ -14,10 +16,13 @@ export const native = (record, agent, parent, root, parseReturn = parseMigration
     'missing canonical lead record');
   const task = JSON.parse(readFileSync(record.task));
   requireEvidence(/^st_[a-f0-9]+$/u.test(task.task_id) &&
-    record.task === resolve(root, 'tasks', `${task.task_id}.json`) &&
-    typeof record.session === 'string' && realpathSync(record.session) === record.session &&
-    record.session === resolve(root, 'children', task.task_id, 'sessions', task.task_id, basename(record.session)) &&
-    basename(record.session).endsWith(`_${task.child_session_id}.jsonl`), 'native record location mismatch');
+    record.task === resolve(root, 'tasks', `${task.task_id}.json`), 'native record location mismatch');
+  const challenge = reviewChallenge(record, task, root);
+  if (!challenge) {
+    requireEvidence(typeof record.session === 'string' && realpathSync(record.session) === record.session &&
+      record.session === resolve(root, 'children', task.task_id, 'sessions', task.task_id, basename(record.session)) &&
+      basename(record.session).endsWith(`_${task.child_session_id}.jsonl`), 'native record location mismatch');
+  }
   const events = readFileSync(record.session, 'utf8').trimEnd().split('\n').map(JSON.parse);
   const header = events[0];
   requireEvidence(task.status === 'completed' && task.agent_type === agent &&
@@ -25,8 +30,14 @@ export const native = (record, agent, parent, root, parseReturn = parseMigration
     header.id === task.child_session_id && header.spawnedBy?.taskId === task.task_id &&
     header.spawnedBy?.parentSessionId === parent && typeof task.root_session_id === 'string' &&
     header.spawnedBy?.rootSessionId === task.root_session_id, 'native task/session identity mismatch');
+  if (challenge) verifyReviewChallenge(challenge, events);
   const response = task.final_response;
   requireEvidence(typeof response === 'string', 'missing native return');
+  if (challenge) {
+    const answer = terminalAnswer(events, task);
+    requireEvidence(answer !== null, 'missing final reviewer answer');
+    return { task, events, result: parseReturn(answer === undefined ? response : answer.text) };
+  }
   const finalText = events.flatMap(({ message }) => message?.role === 'assistant'
     ? message.content.filter(({ type }) => type === 'text').map(({ text }) => text) : []).at(-1);
   requireEvidence(finalText === response, 'native return unavailable');
@@ -59,18 +70,17 @@ export function readParts(text) {
   return parts;
 }
 
-function readText(message) {
+function readText(message, root) {
   const [body, ...context] = message.content ?? [];
   requireEvidence(message.toolName === 'read' && message.isError === false &&
     body?.type === 'text' && typeof body.text === 'string' && Buffer.byteLength(body.text) <= 4096 &&
-    context.every(block => block.type === 'text' && typeof block.text === 'string' &&
-      /^\n\n(?:\[Directory Context: |Additional project instructions matched for )/u.test(block.text)),
+    validReadContext(context, root),
   'invalid native read response');
   return body.text;
 }
 
 function* deliveredParts(events, grant, root) {
-  const directory = root && resolve(root, '.omo/review-read-pages', grant);
+  let directory;
   const calls = new Set();
   let pending = null;
   let transport;
@@ -84,7 +94,7 @@ function* deliveredParts(events, grant, root) {
         const legacy = item.name === 'mcp_fluo_review_read_page' && args?.grant === grant;
         // Match the reserved namespace conservatively even on case-insensitive
         // hosts. Only the unmodified, canonical path can count as evidence.
-        const read = directory && item.name === 'read' && typeof args?.path === 'string' &&
+        const read = root && item.name === 'read' && typeof args?.path === 'string' &&
           args.path.normalize('NFKC').toLowerCase().split(/[\\/]/u).slice(0, -1)
             .some(component => component === 'review-read-pages' || component === grant);
         if (!legacy && !read) continue;
@@ -95,6 +105,7 @@ function* deliveredParts(events, grant, root) {
           requireEvidence(args.index === (page === 0 ? null : page - 1), 'native review page order');
           page++;
         } else {
+          directory ??= reviewPageDirectory(root, grant, args.path);
           requireEvidence(args.path === resolve(directory, `${file}.txt`) && args.offset === 1 &&
             args.limit === 2000 && Object.keys(args).length === 3, 'native review file order or range');
           file++;
@@ -106,7 +117,7 @@ function* deliveredParts(events, grant, root) {
       requireEvidence(pending === message.toolCallId && !message.isError &&
         (message.toolName === undefined || message.toolName === transport), 'native review page order or incomplete delivery');
       pending = null;
-      if (transport === 'read') yield { text: readText(message), wrapped: true };
+      if (transport === 'read') yield { text: readText(message, root), wrapped: true };
       else {
         requireEvidence(Array.isArray(message.content) && message.content.every(block =>
           block?.type === 'text' && typeof block.text === 'string'), 'native review page mismatch');

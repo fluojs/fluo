@@ -1300,10 +1300,11 @@ describe('@fluojs/cqrs', () => {
       published: Array<{ channel: string; payload: unknown }>;
     };
 
+    const handlerError = new Error('handler exploded');
     @EventHandler(UserCreatedEvent)
     class FailingEventHandler implements IEventHandler<UserCreatedEvent> {
       handle(_event: UserCreatedEvent): void {
-        throw new Error('handler exploded');
+        throw handlerError;
       }
     }
 
@@ -1316,10 +1317,12 @@ describe('@fluojs/cqrs', () => {
     const app = await FluoFactory.create(AppModule);
     const eventBus = await app.container.resolve<CqrsEventBus>(EVENT_BUS);
 
-    await expect(eventBus.publish(new UserCreatedEvent('alice'))).rejects.toThrow('handler exploded');
-    expect(transport.published).toEqual([]);
-
-    await app.close();
+    try {
+      await expect(eventBus.publish(new UserCreatedEvent('alice'))).rejects.toBe(handlerError);
+      expect(transport.published).toEqual([]);
+    } finally {
+      await app.close();
+    }
   });
 
   it('dispatches a CQRS event to all matching @EventHandler classes', async () => {

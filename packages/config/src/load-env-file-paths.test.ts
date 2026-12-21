@@ -518,13 +518,17 @@ describe('loadConfig envFilePaths ordered multi-file loading', () => {
     writeFileSync(base, 'PORT=not-a-number\n');
     writeFileSync(overlay, 'PORT=4100\n');
 
+    const schema = createPortSchema();
+    const validate = vi.spyOn(schema['~standard'], 'validate');
     const loaded = loadConfig({
       cwd,
       envFilePaths: [base, overlay],
       processEnv: {},
-      schema: createPortSchema(),
+      schema,
     });
 
+    expect(validate).toHaveBeenCalledTimes(1);
+    expect(validate).toHaveBeenCalledWith({ PORT: '4100' });
     expect(loaded).toEqual({ PORT: 4100 });
   });
 });

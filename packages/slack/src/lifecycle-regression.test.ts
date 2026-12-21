@@ -60,12 +60,15 @@ describe('SlackService lifecycle regressions', () => {
     const startup = service.onModuleInit();
     await verificationStarted;
     const shutdown = service.onApplicationShutdown();
-    await Promise.resolve();
-    await Promise.resolve();
+    try {
+      await Promise.resolve();
+      await Promise.resolve();
 
-    expect(close).not.toHaveBeenCalled();
-
-    resolveVerification();
+      expect(close).not.toHaveBeenCalled();
+    } finally {
+      resolveVerification();
+      await Promise.allSettled([startup, shutdown]);
+    }
     await expect(startup).resolves.toBeUndefined();
     await expect(shutdown).resolves.toBeUndefined();
     await service.onApplicationShutdown();

@@ -34,19 +34,20 @@ jobs:
       has-build: ${{ steps.plan.outputs.has_build }}
       compatibility: ${{ steps.plan.outputs.compatibility }}
       image-cache-key: ${{ steps.environment.outputs.cache_key }}
+      node-version: ${{ steps.version.outputs.node }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ inputs.source-sha || github.event.pull_request.head.sha }}
           fetch-depth: 0
       - name: Read locked bootstrap version
         id: version
         run: node -e "const fs=require('node:fs');const l=JSON.parse(fs.readFileSync('tooling/ci/environment.lock.json','utf8'));fs.appendFileSync(process.env.GITHUB_OUTPUT,'node='+l.node.primary.version+'\n')"
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: ${{ steps.version.outputs.node }}
           package-manager-cache: false
-      - uses: pnpm/action-setup@v5
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
       - name: Freeze source and task plan
         id: plan
         env:
@@ -117,15 +118,13 @@ jobs:
           const key = imageKeyFor(loadEnvironmentLock(), readFileSync('tooling/ci/Dockerfile')).slice(7);
           appendFileSync(process.env.GITHUB_OUTPUT, `cache_key=fluo-linux-arm64-${key}\n`);
           EOF
-      - name: Restore immutable verification image
+      - name: Look up immutable verification image
         id: image-cache
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ${{ runner.temp }}/fluo-verification-image
           key: ${{ steps.environment.outputs.cache_key }}
-      - name: Load cached image
-        if: steps.image-cache.outputs.cache-hit == 'true'
-        run: docker load --input "$RUNNER_TEMP/fluo-verification-image/image.tar"
+          lookup-only: true
       - name: Prepare and archive verified image
         if: steps.image-cache.outputs.cache-hit != 'true'
         run: |
@@ -137,19 +136,47 @@ jobs:
           execFileSync('docker', ['save', '--output', `${process.env.RUNNER_TEMP}/fluo-verification-image/image.tar`, tag], { stdio: 'inherit' });
           EOF
       - name: Upload frozen plan
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: ci-plan
           path: .omo/ci-plan/plan.json
           overwrite: true
           include-hidden-files: true
           if-no-files-found: error
+
+  host:
+    name: Host integration
+    needs: plan
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ needs.plan.outputs.source-sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: ${{ needs.plan.outputs.node-version }}
+          package-manager-cache: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: ci-plan
+          path: .omo/ci-plan
+      - name: Restore verification image
+        id: image-cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ runner.temp }}/fluo-verification-image
+          key: ${{ needs.plan.outputs.image-cache-key }}
+      - name: Load cached image
+        if: steps.image-cache.outputs.cache-hit == 'true'
+        run: docker load --input "$RUNNER_TEMP/fluo-verification-image/image.tar"
       - name: Verify the host runner against real Docker fixtures
         run: node tooling/ci/verification-runner.mjs --plan .omo/ci-plan/plan.json --host-checks --output .omo/ci/host-results --artifacts .omo/ci/artifacts
       - name: Preserve this attempt's host integration evidence
         if: ${{ always() }}
         id: host-history
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: ci-history-host-checks-${{ github.run_attempt }}
           path: .omo/ci/host-results/
@@ -157,7 +184,7 @@ jobs:
           if-no-files-found: error
       - name: Upload host integration evidence
         if: ${{ always() && steps.host-history.outcome == 'success' }}
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: ci-result-host-checks
           path: .omo/ci/host-results/
@@ -208,25 +235,25 @@ jobs:
   verify:
     name: Verify
     if: ${{ always() }}
-    needs: [plan, build, verification, compatibility]
+    needs: [plan, host, build, verification, compatibility]
     runs-on: ubuntu-24.04-arm
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ inputs.source-sha || github.event.pull_request.head.sha }}
           fetch-depth: 0
       - name: Read locked bootstrap version
         id: version
         run: node -e "const fs=require('node:fs');const l=JSON.parse(fs.readFileSync('tooling/ci/environment.lock.json','utf8'));fs.appendFileSync(process.env.GITHUB_OUTPUT,'node='+l.node.primary.version+'\n')"
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: ${{ steps.version.outputs.node }}
           package-manager-cache: false
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
         with:
           name: ci-plan
           path: .omo/ci-plan
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
         with:
           pattern: ci-result-*
           path: .omo/ci/results

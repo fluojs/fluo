@@ -14,13 +14,15 @@ Node floors are classified by role. The 15 Node-bound public packages that are p
 | Locked Node `26.x` | PR: independent frozen install/fresh build and affected package tests, relevant four-starter smoke; full PR: all packages; extended: full verification and browser journeys | Forward verification only; never publish |
 | Bun, Cloudflare Workers | Their existing independent adapter/native-runtime lanes | Runtime-native deployment contracts |
 
-The shared catalog in `tooling/ci/local-verification-manifest.json` retains 17 task definitions. Definition counts differ from profile-specific execution task counts. `tooling/ci/local-verification.mjs` freezes the plan, `tooling/ci/verification-runner.mjs` executes it, and `.github/workflows/node-verification.yml` hosts one task per invocation. Job counts for `.github/workflows/ci.yml` include plan resolution and the required `Verify` aggregate.
+The shared catalog in `tooling/ci/local-verification-manifest.json` retains 17 task definitions. Definition counts differ from profile-specific execution task counts. `tooling/ci/local-verification.mjs` freezes the plan, `tooling/ci/verification-runner.mjs` executes it, and `.github/workflows/node-verification.yml` hosts one task per invocation. Job counts for `.github/workflows/ci.yml` include `plan`, `host` and the required `Verify` aggregate.
 
 | Plan | Manifest definitions | Execution tasks | Expanded jobs | Secondary compatibility |
 | --- | --- | --- | --- | --- |
-| Full PR (`profile=pr`, `mode=full`) | 17 | 25 | 27 | Four package shards + one starter smoke task per runtime |
-| Extended (`profile=extended`, `mode=full`) | 17 | 17 | 19 | One composite task with full verification per runtime |
-| Scoped PR (`profile=pr`, `mode=scoped`) | 17 | Selection-dependent | Selection-dependent | Existing composite tasks when selected; no full PR shard expansion |
+| Full PR (`profile=pr`, `mode=full`) | 17 | 25 | 28 | Four package shards + one starter smoke task per runtime |
+| Extended (`profile=extended`, `mode=full`) | 17 | 17 | 20 | One composite task with full verification per runtime |
+| Scoped PR (`profile=pr`, `mode=scoped`) | 17 | Selection-dependent | Selection-dependent | One composite task per selected runtime, plus a second package shard for wide selections |
+
+For scoped PRs with at least 500 selected package test files, each of the three runtimes runs the same package filters in two Vitest shards. The first task retains all selected standalone commands and conditional smoke checks. The second repeats only the runtime-specific setup and runs the other half of the suite. Both primary tasks consume the verified build; each secondary task builds independently. The local and CI plans require results from both shards.
 
 Only full PR plans expand the `compatibility-floor` and `compatibility-next` definitions into `compatibility-floor-1`–`compatibility-floor-4` plus `compatibility-floor-smoke`, and `compatibility-next-1`–`compatibility-next-4` plus `compatibility-next-smoke`. Each task independently runs `pnpm install --frozen-lockfile` and a fresh `pnpm build` under its secondary Node. Package tasks run with `--shard=i/4 --maxWorkers=1`, JSON/default reporters and `/evidence/<task-id>-vitest.json`. Smoke tasks run the existing locked four-starter smoke once per runtime. This means ten independent installs/builds across the secondary runtimes; primary build artifacts do not replace secondary compiler verification. Scoped PRs retain affected package tests and conditional starter smoke in the same composite task. Extended retains full typecheck, lint, `test:verify` and the full starter matrix once per secondary runtime. Workflow partitions for build, compatibility and remaining verification tasks must be disjoint and cover every planned task.
 
@@ -38,7 +40,7 @@ This replaces the previous full three-version PR matrix with a full primary prof
 
 Scheduled runs report available Node 24/26 releases without changing the lock automatically. Generated starter PR checks use the four reviewed snapshots in `tooling/cli/verification-locks/`: external resolutions stay frozen, while current-source internal tarball integrity is rebound only after its dependency graph matches the snapshot. A changed graph fails with regeneration guidance. Capture replacement snapshots from real fresh installations with `captureStarterSnapshot` in `tooling/cli/starter-lockfile.mjs` and the pinned Bun YAML parser, review their dependency changes, then run the locked matrix. Standalone sandbox commands retain fresh resolution by default; the extended profile also runs a separate fresh-resolution starter matrix.
 
-The plan job and canonical local command both execute the real Docker runner fixture on the host before task fan-out. This verifies source isolation, artifact restoration and failure evidence without recursively starting Docker fixtures inside test containers. An unavailable daemon fails this gate rather than skipping it.
+In CI, `host` runs the real Docker runner fixture alongside build and compatibility jobs after `plan`. The canonical local command runs the fixture before task fan-out. Both verify source isolation, artifact restoration and failure evidence without recursively starting Docker fixtures inside test containers. An unavailable daemon fails this gate rather than skipping it.
 
 Tasks reuse pnpm's integrity-checked package store, but retain separate checkouts and `node_modules` layouts. Workspace build outputs cross task boundaries only through the verified build archive. Retried jobs update canonical artifact aliases only after saving attempt-specific task evidence, so earlier failure logs and browser traces remain available.
 
@@ -95,6 +97,31 @@ silently treating unavailable data as success.
 Full-verification package builds are transferred only within the same workflow run, commit, and Node version. The runtime-floor bundle intentionally crosses from compiler Node to exact Node `24.0.0`, while retaining the same run, commit, artifact identity, and digest checks. A tar archive preserves package `dist` directories and the CLI's generated dependency metadata, including executable permissions and symbolic links; it does not bypass public declaration fixtures or package global setup. Generated starter verification runs after the build without waiting for tests to finish. Latest `24.x` consolidates the former duplicate PR verification and runs `pnpm verify:docs` once. The aggregate gate does not treat a required job's failure, cancellation, or skip as success.
 
 Two native tasks preserve all maintained runtime-specific checks. `native-bun` runs Bun routing/lifecycle and Drizzle using their respective locked versions. `native-web` runs every Bun/Workers portability case and both native cookie commands. Grouping does not replace a floor runtime with a newer one. Any required command failure, missing evidence, cancellation or unexpected skip blocks `Verify`.
+
+The existing primary `packages-1` task also owns three separate commands:
+`pnpm --filter @fluojs/platform-nextjs test:e2e`,
+`node --test packages/email/tests/queue-binary-attachments.node.test.mjs`, and
+`node --test packages/discord/src/webhook-cancellation.test.ts`. Full PR and
+extended plans retain all three; scoped plans retain each command when its
+package is selected, including through a transitive reverse dependent. Each
+consumes the provenance-bound primary build archive after a task-local frozen
+install. Next stages public distribution files and the packaged loader into a
+temporary real Next dev/build/start app. Email uses the emitted public root and
+queue exports with recording transport/queue fixtures; Discord directly imports
+the emitted webhook module. These are distinct from source Vitest, packed
+installation, native database, and provider delivery evidence.
+
+Next resolves React and React DOM from its own installation, including pnpm peer layouts. Root workspace links for those packages are not required. To check cleanup after the real host matrix, run `FLUO_E2E_FAIL_OPERATION=1 pnpm --filter @fluojs/platform-nextjs test:e2e`. Expect a nonzero exit with `FLUO_E2E_EXPECTED_OPERATION_FAILURE`. The report records the original failure, each child’s settlement, gate closure, and temporary app removal. If cleanup also fails, the operation error comes first.
+
+`native-web` additionally runs
+`node --test tooling/native-runtime/cloudflare-workers-response-cookie-conformance-harness.test.mjs`
+as an independent injected lifecycle command, alongside the separate real-workerd
+cookie command. It is not imported as a substitute for either native command.
+Each selected command has its own ordered result and log digest; missing, failed,
+stale or altered evidence blocks aggregation. Next's `report.json` and child
+command logs are copied into task diagnostics on both success and failure.
+Prose-only plans add none of these host/emitted/native commands or builds.
+This admission keeps the 17 definitions and existing task/job partitions.
 
 The focused `test:node-floor` command remains available for local checks, not as a substitute for full CI verification. It covers manifest classification, all scaffold profiles, config env-file/watch behavior, the published portable runtime import, Node HTTP listeners, adapter portability, and the existing Vite compatibility seam. The required runtime-only lane executes on exact Node `24.0.0`, so CI does not substitute a later 24.x patch for the runtime floor claim.
 

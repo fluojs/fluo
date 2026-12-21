@@ -219,6 +219,26 @@ The Pages bridge converts the raw `IncomingMessage` into a Web request, keeps
 Fluo body parsing and size limits authoritative, and streams the Web response
 back through `ServerResponse`.
 
+`GET` and `HEAD` remain bodyless. For other methods, a native request without
+`Content-Length` or `Transfer-Encoding` has no Web request body, even if it
+supplies `Content-Type`. `Content-Length: 0` or chunked framing with only the
+final chunk instead produces an empty stream. For non-multipart parsing, an
+absent body leaves Fluo's `body` and `rawBody` undefined and skips the custom
+parser. Text mode reads an empty stream as `''`, a custom parser is called
+once with `''`, and `rawBody: true` captures zero bytes in either mode. The
+default parser still leaves `body` and `rawBody` undefined for zero bytes.
+
+For `text/event-stream` responses with a body, the Pages bridge sends the
+committed response headers before reading the first SSE frame. No initial
+event or heartbeat is required to deliver the headers.
+
+If transferring the Web response fails, including while copying status or
+headers, the bridge cancels the body once through its reader or through the
+unlocked body if no reader was acquired. It leaves an absent body or another
+reader's lock alone. The bridge releases its reader lock and listeners, then
+rejects with the original transfer error even if cancellation fails or the
+client disconnects during cleanup.
+
 Input is read on demand rather than queued ahead of the Fluo parser. An oversized
 upload can receive HTTP 413 before it finishes; only after the response is sent
 does the bridge discard the remaining input, without taking ownership of the
@@ -488,10 +508,17 @@ const app = await FluoFactory.create(AppModule, {
 await app.listen();
 ```
 
-- `maxBodySize`: non-negative maximum request body size in bytes
-- `rawBody`: preserve parsed request bytes on `context.request.rawBody`
-- `headRouting`: optional `'explicit-or-get'` selection and bodyless HEAD lifecycle; see [HEAD Routing](#head-routing)
+- `maxBodySize`: omit or supply a non-negative safe integer for the maximum request body size in bytes
+- `rawBody`: omit, use `undefined`, or supply a primitive boolean; `true` preserves parsed request bytes on `context.request.rawBody`
+- `headRouting`: omit, use `undefined`, or supply `'explicit-or-get'` to opt in to route selection and the bodyless HEAD lifecycle; see [HEAD Routing](#head-routing)
 - Fluo runtime options remain ordinary `FluoFactory.create()` options
+
+Both `new NextHttpApplicationAdapter(options)` and
+`NextHttpApplicationAdapter.create(options)` synchronously throw the root-exported
+`InvalidNextAdapterOptionError` for an invalid value of `headRouting`, `rawBody`,
+or `maxBodySize`. Valid settings are unchanged. JavaScript callers passing
+unsupported values such as `null` or `'true'` must omit the option or use a
+supported value instead.
 
 ## Runtime Contract
 

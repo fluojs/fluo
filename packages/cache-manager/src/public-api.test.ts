@@ -1,5 +1,8 @@
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
+import ts from 'typescript';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 
 import type {
@@ -139,4 +142,63 @@ describe('@fluojs/cache-manager public API surface', () => {
     expect(indexSource).not.toContain('NormalizedCacheModuleOptions');
     expect(indexSource).not.toContain('NormalizedCacheTtlJitterOptions');
   });
+
+  it.each([
+    { internalType: 'NormalizedCacheModuleOptions', diagnosticCode: 2305 },
+    { internalType: 'NormalizedCacheTtlJitterOptions', diagnosticCode: 2724 },
+  ])(
+    'rejects a declaration consumer importing $internalType from the package root',
+    ({ internalType, diagnosticCode }) => {
+      const packageRoot = fileURLToPath(new URL('..', import.meta.url));
+      const declaration = join(packageRoot, 'dist/index.d.ts');
+      const consumer = join(packageRoot, 'src/public-api-consumer.ts');
+      const options: ts.CompilerOptions = {
+        module: ts.ModuleKind.ESNext,
+        moduleResolution: ts.ModuleResolutionKind.Bundler,
+        noEmit: true,
+        strict: true,
+        target: ts.ScriptTarget.ES2022,
+        skipLibCheck: true,
+      };
+      const compile = (type: string, expose = false) => {
+        const host = ts.createCompilerHost(options);
+        const getSourceFile = host.getSourceFile.bind(host);
+        host.getSourceFile = (path, languageVersion, onError, shouldCreateNewSourceFile) => {
+          if (path === consumer) {
+            return ts.createSourceFile(
+              path,
+              `import type { ${type} } from '@fluojs/cache-manager'; export type Consumer = ${type};`,
+              languageVersion,
+              true,
+            );
+          }
+          if (expose && path === declaration) {
+            return ts.createSourceFile(
+              path,
+              `${readFileSync(declaration, 'utf8')}\nexport type { ${type} } from './types.js';`,
+              languageVersion,
+              true,
+            );
+          }
+          return getSourceFile(path, languageVersion, onError, shouldCreateNewSourceFile);
+        };
+        const program = ts.createProgram([consumer], options, host);
+        expect(program.getSourceFile(declaration)).toBeDefined();
+        return ts.getPreEmitDiagnostics(program);
+      };
+      const expectRejectedImport = () => {
+        const diagnostics = compile(internalType);
+        expect(diagnostics).toHaveLength(1);
+        expect(diagnostics[0]?.file?.fileName).toBe(consumer);
+        expect(diagnostics[0]?.code).toBe(diagnosticCode);
+        expect(ts.flattenDiagnosticMessageText(diagnostics[0].messageText, '\n')).toContain(internalType);
+      };
+
+      expect(compile('CacheModuleOptions')).toEqual([]);
+      expectRejectedImport();
+      // A virtual declaration with this exact type exposed must accept the same consumer.
+      expect(compile(internalType, true)).toEqual([]);
+      expectRejectedImport();
+    },
+  );
 });

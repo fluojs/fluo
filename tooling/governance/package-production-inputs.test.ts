@@ -252,6 +252,37 @@ describe('declared package production inputs', () => {
     expect(consumerVisibleFromInputs(fixture.producerPath, snapshot)).toBe(true);
   });
 
+  it('Git producer evidence: shared binary blobs -> validate each declared digest against the selected tree', () => {
+    const fixture = declaredFixture();
+    const git = gitFixture(fixture);
+    const alias = 'tooling/copy.mjs';
+    const bytes = Buffer.from([0, 255, 128, 10, 0]);
+    const expected = createHash('sha256').update(bytes).digest('hex');
+    const definitions = fixture.data.producers[0].definitions;
+    const copies = Array.from({ length: 64 }, (_, index) => `tooling/reader-${index}.mjs`);
+    for (const path of [fixture.producerPath, ...copies, alias]) {
+      writeFileSync(join(git.root, path), bytes);
+      definitions[path] = expected;
+    }
+    const commitDefinitions = () => {
+      git.write(productionInputsPath, JSON.stringify(fixture.data));
+      git.git('add', '.');
+      git.git('-c', 'commit.gpgsign=false', 'commit', '-m', 'producer evidence');
+      return git.git('rev-parse', 'HEAD');
+    };
+    const valid = commitDefinitions();
+    definitions[alias] = '0'.repeat(64);
+    const stale = commitDefinitions();
+    git.write(alias, 'dirty working tree');
+
+    const snapshot = enforcePackageProductionInputs(git.root, valid);
+
+    expect(consumerVisibleFromInputs(alias, snapshot)).toBe(true);
+    expect(() => enforcePackageProductionInputs(git.root, stale)).toThrow(/stale producer definition tooling\/copy\.mjs/u);
+    expect(productionInputClassifier(git.root, stale, valid)('docs/guide.md')).toBe(true);
+    expect(productionInputClassifier(git.root, valid, stale)('docs/guide.md')).toBe(false);
+  });
+
   it('detects newly connected config definitions and rejects removing their inventory scope', () => {
     const fixture = declaredFixture();
     const config = 'tooling/reader-defs/build.json';

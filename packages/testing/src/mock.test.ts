@@ -1,15 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import * as mockApi from './mock.js';
 import { asMock, PrototypeMock, ShallowMock } from './mock.js';
 
 describe('mock factory contracts', () => {
-  it('owns each factory on its class without legacy aliases', () => {
-    expect(Object.hasOwn(ShallowMock, 'create')).toBe(true);
-    expect(Object.hasOwn(PrototypeMock, 'create')).toBe(true);
-    expect('createMock' in mockApi).toBe(false);
-    expect('createDeepMock' in mockApi).toBe(false);
-  });
-
   it('creates stable shallow spies without mocking nested manual fakes', async () => {
     const nested = { read: () => 'manual' };
     const supplied = vi.fn<(id: string) => Promise<string>>().mockResolvedValue('supplied');
@@ -91,7 +83,8 @@ describe('mock factory contracts', () => {
     expect(mock.nested).toBeUndefined();
     expect(mock.arrow).toBeUndefined();
     expect(mock.accessor).toBeUndefined();
-    expect(Reflect.ownKeys(mock)).toEqual(['method', 'inherited', 'toString', symbol]);
+    expect(Object.getOwnPropertyNames(mock).sort()).toEqual(['inherited', 'method', 'toString']);
+    expect(Object.getOwnPropertySymbols(mock)).toEqual([symbol]);
     expect(vi.isMockFunction(mock.toString)).toBe(true);
     expect(vi.isMockFunction(mock.inherited)).toBe(true);
     expect(vi.isMockFunction(mock[symbol])).toBe(true);

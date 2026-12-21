@@ -505,20 +505,28 @@ it('drains a rejected admitted handler before transport teardown', async () => {
     pattern: 'orders.reject',
     payload: {},
   });
+  void inbound.catch(() => undefined);
   await handlerStarted.promise;
   const closePromise = microservice.close();
-
-  // When
-  handlerMayReject.resolve();
+  let closeSettled = false;
+  void closePromise.then(
+    () => { closeSettled = true; },
+    () => { closeSettled = true; },
+  );
 
   // Then
   try {
+    await Promise.resolve();
+    expect(closeSettled).toBe(false);
     expect(closeCalls).toBe(0);
-    await expect(inbound).rejects.toThrow(handlerError);
+    handlerMayReject.resolve();
+    await expect(inbound).rejects.toBe(handlerError);
     await expect(closePromise).resolves.toBeUndefined();
     expect(events).toEqual(['handler:start', 'handler:reject', 'transport:close']);
     expect(closeCalls).toBe(1);
   } finally {
+    handlerMayReject.resolve();
+    await Promise.allSettled([inbound, closePromise]);
     await app.close();
   }
 });

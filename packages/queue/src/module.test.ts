@@ -2461,7 +2461,8 @@ describe('@fluojs/queue', () => {
     await app.close();
   });
 
-  it('waits for dead-letter writes that begin during shutdown', async () => {
+  it('closes owned resources but waits for the admitted dead-letter write before shutdown settles', async () => {
+    const deadLetterStarted = createDeferred<void>();
     const releaseDeadLetter = createDeferred<void>();
 
     class ShutdownFailingJob {
@@ -2483,12 +2484,9 @@ describe('@fluojs/queue', () => {
 
     const redis = new MockRedisClient();
     const originalRpush = redis.rpush.bind(redis);
-    let unblockDeadLetter = false;
     redis.rpush = async (key: string, value: string): Promise<number> => {
-      if (!unblockDeadLetter) {
-        await releaseDeadLetter.promise;
-      }
-
+      deadLetterStarted.resolve();
+      await releaseDeadLetter.promise;
       return originalRpush(key, value);
     };
 
@@ -2499,19 +2497,37 @@ describe('@fluojs/queue', () => {
     await waitForApplicationQueueWorkers(app);
 
     const enqueuePromise = queue.enqueue(new ShutdownFailingJob('job-1'));
-    await Promise.resolve();
-
-    const closePromise = app.close();
-    await Promise.resolve();
-
-    unblockDeadLetter = true;
-    releaseDeadLetter.resolve();
-
-    await enqueuePromise;
-    await closePromise;
+    let closePromise: Promise<void> | undefined;
+    let closeSettled = false;
+    try {
+      await deadLetterStarted.promise;
+      closePromise = app.close();
+      void closePromise.then(
+        () => { closeSettled = true; },
+        () => { closeSettled = true; },
+      );
+      await redis.whenAllDuplicatesClosed();
+      // Let the close chain settle if it incorrectly skipped the pending write.
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(closeSettled).toBe(false);
+      expect(bullmqState.workers.get('shutdown-failing-job')?.closeCalls).toBe(1);
+      expect(bullmqState.queues.get('shutdown-failing-job')?.closeCalls).toBe(1);
+      expect(redis.duplicateQuitCalls).toEqual(redis.duplicates.map((connection) => connection.id));
+      expect(redis.disconnectCalls).toEqual([]);
+      expect(redis.quitCalls).toEqual([]);
+    } finally {
+      releaseDeadLetter.resolve();
+      await Promise.all([enqueuePromise, closePromise ?? app.close()]);
+    }
 
     const deadLetters = redis.deadLetters.get('fluo:queue:dead-letter:shutdown-failing-job') ?? [];
     expect(deadLetters).toHaveLength(1);
+    expect(JSON.parse(deadLetters[0])).toMatchObject({
+      jobName: 'shutdown-failing-job',
+      errorMessage: 'shutdown failure',
+      payload: { id: 'job-1' },
+    });
+    expect(closeSettled).toBe(true);
   });
 
   it('drains dead-letter writes during worker startup rollback before Redis state is released', async () => {

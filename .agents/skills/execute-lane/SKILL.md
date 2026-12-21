@@ -63,7 +63,8 @@ is a requirement list, not a PASS. For `recovery-probe`, follow the
 
 ### Registered dispatch and admission
 
-Use only the returned `dispatch` as `subagent_type`, `run_in_background: true`.
+Use the returned `dispatch.subagent_type` in a [minimal background wave](references/operations-stage-preparation.md#minimal-background-wave):
+`run_in_background: true`, `isolated: false`, no `apply` or `merge` keys.
 Dispatch independent ready issues and selected review axes in parallel waves.
 Keep the actual assigned agent on each success and each review envelope.
 Missing routes or input failures are `input-preparation`, `fix_back_eligible:false`;
@@ -88,8 +89,7 @@ exists, before dispatch run `node "$cli" environment --root . --lane
 <lane.json> --issue <n> --prepare`. Only the lead runs environment setup.
 Re-plan after preparation. `implement-inspect` does not authorize dispatch.
 For Linux follow [managed execution](references/operations-managed-execution.md).
-Register live before any worker commands; use [structured requests](references/structured-requests.md)
-only when both tools are verified, otherwise use managed auto for new bindings.
+Register live before any worker commands. New Linux managed bindings use managed auto.
 For new non-isolated auto workers use `managed-bind --serve --dev-env` from
 the actual lead, one receiver per worker. Release only on `ready` in the same epoch.
 Seal before admission. Never change old transport or fall back to raw execution.
@@ -101,6 +101,10 @@ For corrections preserve original RED before dispatch and follow
 [fix-back evidence](references/operations-fix-back-evidence.md).
 Reviewers receive the exact checkout, identical prepared bytes and full
 required evidence. Reassign only incomplete transfers; never admit partial waves.
+For new large transfers, [issue a challenge for each process reviewer](../review-head/references/review-transfer.md#new-process-reviewers-issue-a-challenge-before-dispatch)
+before dispatch and bind the actual task ID. Missing runtime metadata is a preparation
+failure: stop the affected dispatch, not a reason to search for session files
+or rerun successful axes.
 
 ## Decision loop and recovery
 
@@ -114,7 +118,12 @@ required evidence. Reassign only incomplete transfers; never admit partial waves
 Before retries or releases read [decision recovery](references/operations-decision-recovery.md).
 Reserve due retries under [retry budget](references/retry-budget.md).
 Use [implementation recovery](references/operations-implementation-recovery.md)
-for native return capture and verified handoffs. [Independent attempts](references/independent-attempt.md)
+for native return capture and verified handoffs. If a settled worker lost its
+Result after committing an in-scope candidate, check eligibility for
+`recovery --action adopt --verification-only` before assigning more implementation.
+Keep [independent verification](references/verification-concurrency.md) on the
+original issue; a busy verifier does not block unrelated issue writes.
+[Independent attempts](references/independent-attempt.md)
 and previous-boot isolated restarts require separate explicit approval.
 
 ## Integration coordination
