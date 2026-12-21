@@ -867,6 +867,54 @@ export const authenticateReviewRetention = (root, retention, policy, worktree, b
 	return observed !== undefined && isDeepStrictEqual(observed, retention);
 };
 
+// Verify runs the PR's aggregator with the merge workflow's needs. When
+// upstream adds a mandatory job, the old exact-key check cannot accept it.
+// This selects integration only; never erase the failed CI observation.
+function aggregateBase(root, repository, hostname, branch, pr, rollup, latest, upstream, mergeBase, changed) {
+	const workflow = ".github/workflows/ci.yml";
+	const runner = "tooling/ci/verification-runner.mjs";
+	if (!upstream || !mergeBase || mergeBase === upstream || !changed ||
+		changed.includes(workflow) || changed.includes(runner) || pr.mergeable !== "MERGEABLE" ||
+		latest.event !== "pull_request" || latest.head_branch !== branch || latest.name !== "CI" ||
+		latest.path !== workflow || latest.head_sha !== pr.headSha || latest.run_attempt !== 1 ||
+		!Number.isSafeInteger(latest.workflow_id) || latest.workflow_id <= 0) return null;
+	const origin = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/actions\/runs\/[1-9]\d*$/u.exec(latest.html_url)?.[1];
+	if (!origin || latest.html_url !== `https://github.com/${origin}/actions/runs/${latest.id}` ||
+		(repository ? hostname !== "github.com" || repository.toLowerCase() !== origin.toLowerCase()
+			: !matchesRootRepository(root, origin))) return null;
+	const jobs = new Set();
+	for (const check of rollup) {
+		const prefix = `${latest.html_url}/job/`;
+		if (check.__typename !== "CheckRun" || check.workflowName !== "CI" || check.status !== "COMPLETED" ||
+			typeof check.name !== "string" || jobs.has(check.name) ||
+			typeof check.detailsUrl !== "string" || !check.detailsUrl.startsWith(prefix) ||
+			!/^[1-9]\d*$/u.test(check.detailsUrl.slice(prefix.length)) ||
+			check.conclusion !== (check.name === "Verify" ? "FAILURE" : "SUCCESS")) return null;
+		jobs.add(check.name);
+	}
+	if (!jobs.has("Verify") || !jobs.has("Resolve verification plan") ||
+		new Set(rollup.map(check => check.detailsUrl)).size !== rollup.length) return null;
+	const file = (ref, path) => run(root, "git", ["--no-replace-objects", "show", `${ref}:${path}`], false);
+	const oldWorkflow = file(pr.headSha, workflow);
+	const newWorkflow = file(upstream, workflow);
+	const oldRunner = file(pr.headSha, runner);
+	if (!oldWorkflow || !newWorkflow || !oldRunner ||
+		!oldRunner.includes("JSON.stringify(Object.keys(jobResults).sort()) !== JSON.stringify(Object.keys(groups).sort())") ||
+		!newWorkflow.includes("VERIFICATION_RESULTS: ${{ toJSON(needs) }}") ||
+		!newWorkflow.includes("node tooling/ci/verification-runner.mjs ") || !newWorkflow.includes(" --aggregate")) return null;
+	const groups = source => /^  verify:\n(?:    [^\n]*\n)*?    needs: \[([\w, -]+)\]$/mu.exec(source)?.[1].split(", ");
+	const before = groups(oldWorkflow);
+	const after = groups(newWorkflow);
+	if (!before || !after || before[0] !== "plan" || after.length !== before.length + 1 ||
+		!isDeepStrictEqual(after.filter(key => before.includes(key)), before)) return null;
+	const added = after.find(key => !before.includes(key));
+	if (!added || !/^[a-z][a-z0-9_]*$/u.test(added)) return null;
+	const name = new RegExp(`^  ${added}:\\n    name: ([^\\n]+)$`, "mu").exec(newWorkflow)?.[1];
+	if (!jobs.has(name)) return null;
+	const updated = oldRunner.replace("const groups = {\n      plan: true,", `const groups = {\n      plan: true, ${added}: true,`);
+	return updated !== oldRunner && updated === file(upstream, runner) ? upstream : null;
+}
+
 // A label event can cancel an earlier run on the same SHA. The rollup
 // keeps its failed jobs. Never discard a failure by name or timestamp alone.
 function currentChecks(root, repository, hostname, branch, rollup, runs, latest) {
@@ -1121,6 +1169,11 @@ export const observeIssue = (root, lane, issue, {
 			} else if (canonical?.status === "completed"
 				&& ["failure", "timed_out", "cancelled", "action_required", "stale", "startup_failure"].includes(canonical.conclusion)) {
 				pr.ciStatus = "failing";
+				if (canonical.conclusion === "failure" && pr.headSha === headSha) {
+					const base = aggregateBase(root, queryRepository, hostname, branch, pr, rollup, canonical,
+						sourceSha, mergeBase, changedFiles);
+					if (base) pr.aggregateBase = base;
+				}
 			} else if (ciStatus === "passing"
 				&& !(canonical?.status === "completed" && canonical.conclusion === "success")) {
 				pr.ciStatus = "pending";

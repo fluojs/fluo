@@ -377,6 +377,10 @@ const decideWorkflowAction = (lane, obs) => {
 		return { action: 'resolve-conflict', pr: obs.pr.number };
 	}
 	if (obs.pr.ciStatus === 'failing') {
+		if (obs.pr.mergeable === 'MERGEABLE' && /^[a-f0-9]{40}$/u.test(obs.pr.aggregateBase ?? '')) {
+			return { action: 'resolve-conflict', pr: obs.pr.number, head: obs.headSha,
+				base: obs.pr.aggregateBase, reason: 'ci-aggregate-base-integration' };
+		}
 		return { action: 'fix-back', dispatch: dispatchFor('fix-back'), reason: 'ci-failing', pr: obs.pr.number };
 	}
 	if (obs.pr.ciStatus !== 'passing') {
