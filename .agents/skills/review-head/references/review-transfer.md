@@ -96,8 +96,12 @@ directly in dispatch, superseding any older checkout's reader instructions:
    Decode each unit's JSON, then concatenate its `text` with the next
    unit's `text` in index order, without adding spaces or newlines. A
    boundary may split a command (`pnpm exec b` + `iome lint`), path or
-   token. This alone is not clipping. Do not infer missing characters:
-   check offsets, byte counts and the assembled digest before judging.
+   token. This alone is not clipping. Do not infer missing characters.
+   Check offsets, byte counts, and the manifest's declared prepared digest
+   against the dispatch. For native read, the canonical writer computes
+   the digests and verifies the actual response bytes and assigned task/session.
+   The read-only reviewer does not compute a hash in chat or seek a shell,
+   MCP, or another tool.
 3. Report any gap, clipping, wrong binding or error with head and file number
    to the lead. Stop without a verdict. Reading pages is not itself PASS.
 
@@ -126,7 +130,10 @@ node "$binding" bind "$token" "$task_id"
 ```
 
 `prepare` checks process registration, grant, retained preparation, transfer
-bytes and actual short-path page files before issuing the challenge. Include
+bytes and actual short-path page files before issuing the challenge. Its
+page plan includes the exact reader, range, last required index and inclusive
+group ends; use it on the first dispatch instead of asking the reviewer to
+derive a range or obtain a digest independently. Include
 the decoded `prompt` block verbatim on its own lines after the role and
 checkout assignment. It supplies the marker, challenge, transfer and page
 instructions above. Do not serialize the block as a quoted JSON string or

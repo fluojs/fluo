@@ -48,7 +48,8 @@ function fixture(t, short = false) {
   const policy = { sha256: 'a'.repeat(64), active_axes: axes };
   const contract = { sha256: 'b'.repeat(64) };
   const common = { issue: 42, head_sha: head, tree_sha: head, checkout: join(root, 'candidate'),
-    policy, contract, contract_sha256: contract.sha256, preflight_sha256: policy.sha256 };
+    policy, contract, contract_sha256: contract.sha256, preflight_sha256: policy.sha256,
+    ...(short ? { readable_index: { command: `pnpm exec biome lint ${'a'.repeat(4_500)}.ts` } } : {}) };
   const reviewers = axes.map(reviewer => ({ reviewer, dispatch: reviewerTargets[reviewer], input: common }));
   const registration = mode => save(join(state, 'omo.jsonc'), json({ agents: Object.fromEntries(
     reviewers.map(({ dispatch }) => [dispatch.subagent_type, { execution_mode: mode }])) }));
@@ -98,11 +99,17 @@ function fixture(t, short = false) {
       task.status = 'completed';
       task.final_response = json(review);
       const events = [header];
-      for (const path of [handoff.challenge, ...Array.from({ length: pages.count }, (_, i) => join(pages.directory, `${i}.txt`))]) {
+      const plan = handoff.prompt
+        ? JSON.parse(handoff.prompt.split('\n').find(line => line.startsWith('Pages: ')).slice('Pages: '.length))
+        : { directory: pages.directory, first_index: 0, last_index: pages.count - 1, tool: 'read', offset: 1, limit: 2000 };
+      const { directory, first_index, last_index, tool, offset, limit } = plan;
+      const pagePaths = Array.from({ length: last_index - first_index + 1 }, (_, i) => join(directory, `${first_index + i}.txt`));
+      for (const path of [handoff.challenge, ...pagePaths]) {
         const call = `read-${events.length}`;
-        events.push({ message: { role: 'assistant', content: [{ type: 'toolCall', id: call, name: 'read',
-          arguments: { path, offset: 1, limit: 2000 } }] } }, { message: { role: 'toolResult', toolCallId: call,
-          toolName: 'read', isError: false, content: [{ type: 'text', text: readFileSync(path, 'utf8') }] } });
+        const read = path === handoff.challenge ? { tool: 'read', offset: 1, limit: 2000 } : { tool, offset, limit };
+        events.push({ message: { role: 'assistant', content: [{ type: 'toolCall', id: call, name: read.tool,
+          arguments: { path, offset: read.offset, limit: read.limit } }] } }, { message: { role: 'toolResult', toolCallId: call,
+          toolName: read.tool, isError: false, content: [{ type: 'text', text: readFileSync(path, 'utf8') }] } });
       }
       events.push({ message: { role: 'assistant', content: [{ type: 'text', text: task.final_response }] } });
       mutate(events);
@@ -131,6 +138,10 @@ test('review preparation: generated dispatch survives restart and rejects change
   f.assign([bound.assignment]);
   child.finish();
   assert.deepEqual(f.pending().retained, ['code']);
+  child.finish(events => events.splice(-3, 2));
+  assert.deepEqual(f.pending().retained, []);
+  child.finish(events => events.splice(3, 4, ...events.slice(5, 7), ...events.slice(3, 5)));
+  assert.deepEqual(f.pending().retained, []);
   assert.deepEqual(handoff.pages, f.pages);
   assert.ok(handoff.prompt.split('\n').includes(handoff.marker));
   assert.ok(handoff.prompt.split('\n').includes(handoff.challenge));
