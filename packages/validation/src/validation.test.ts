@@ -1232,6 +1232,37 @@ describe('DefaultValidator', () => {
     });
   });
 
+  describe('asynchronous ValidateIf', () => {
+    class AsyncConditionalDto {
+      enabled = false;
+
+      @ValidateIf(async (dto) => dto instanceof AsyncConditionalDto && dto.enabled)
+      @MinLength(3)
+      code = '';
+    }
+
+    it('skips dependent validators when the predicate resolves to false', async () => {
+      const validator = new DefaultValidator();
+      const dto = Object.assign(new AsyncConditionalDto(), { code: 'x', enabled: false });
+
+      const validation = validator.validate(dto, AsyncConditionalDto);
+
+      await expect(validation).resolves.toBeUndefined();
+    });
+
+    it('reports the dependent validator issue when the predicate resolves to true', async () => {
+      const validator = new DefaultValidator();
+      const dto = Object.assign(new AsyncConditionalDto(), { code: 'x', enabled: true });
+
+      const validation = validator.validate(dto, AsyncConditionalDto);
+
+      await expect(validation).rejects.toBeInstanceOf(DtoValidationError);
+      await expect(validation).rejects.toMatchObject({
+        issues: [{ code: 'MIN_LENGTH', field: 'code' }],
+      });
+    });
+  });
+
   it('checks ArrayUnique selector-based comparisons', async () => {
     class UniqueItemsDto {
       @ArrayUnique((value: unknown) => (value as { id: string }).id, { message: 'items must have unique id' })
