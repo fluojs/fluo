@@ -140,8 +140,8 @@ class Service {
     expect(collectParameterInjectExamples(markdownFiles)).toEqual([]);
   });
 
-  it('keeps the preserved manuscript free of parameter and property injection examples', () => {
-    expect(collectParameterInjectExamples(collectMarkdownFiles(join(process.cwd(), 'book')))).toEqual([]);
+  it('keeps executable example guides free of parameter and property injection examples', () => {
+    expect(collectParameterInjectExamples(collectMarkdownFiles(join(process.cwd(), 'examples')))).toEqual([]);
   });
 
   it('keeps constructor injection and forwardRef migration boundaries explicit in both locales', () => {

@@ -1,6 +1,6 @@
 # @fluojs/email
 
-For the framework-owned [delivery and transport ownership guide](../../docs/guides/email-delivery.md), see the repository Docs.
+See [Email delivery and transport ownership](../../docs/guides/email-delivery.md) to choose a transport and determine who closes it.
 
 <p><strong><kbd>English</kbd></strong> <a href="./README.ko.md"><kbd>한국어</kbd></a></p>
 

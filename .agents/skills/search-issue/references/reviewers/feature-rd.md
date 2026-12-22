@@ -8,7 +8,7 @@ not convert brainstorming into audit findings.
 
 - the assigned package's README pair, public source surface, and documented
   limitations
-- relevant contracts, package-selection guidance, book chapters, and examples
+- relevant contracts, package-selection guidance, guides, and examples
 - existing issue context supplied in the task for duplicate awareness
 - user or developer problems evidenced by current repository behavior
 
@@ -31,7 +31,7 @@ not convert brainstorming into audit findings.
 - the package's public implementation surface under `packages/<pkg>/src`
 - `docs/reference/package-surface.md`
 - `docs/contracts/behavioral-contract-policy.md`
-- relevant book chapters and examples
+- relevant guides and examples
 - known duplicate context supplied by the lead
 
 ## Eligibility rules
@@ -63,7 +63,7 @@ Do not invent unsupported alternatives merely to populate a record.
 ## Verification requirements
 
 - Audit only the assigned package and directly relevant user journeys.
-- Record all checked source, docs, contract, book, example, and issue-context
+- Record all checked source, docs, contract, guide, example, and issue-context
   paths in `verification.checked_paths`.
 - Return `rd_brief` records only.
 - Return an empty record set when no evidence-backed opportunity exists.

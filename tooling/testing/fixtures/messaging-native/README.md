@@ -120,6 +120,5 @@ is covered separately by
 `packages/microservices/src/transports/grpc-transport.native-stream-regression.test.ts`;
 its existing fake owner checks are preserved.
 Existing suites retain deterministic Redis cursor,
-disabled-reclaim/fallback, and request-scoped disposal checks. The Book remains
-unchanged. Public API signatures are unchanged; the microservices patch restores the existing
+disabled-reclaim/fallback, and request-scoped disposal checks. Public API signatures are unchanged; the microservices patch restores the existing
 stream-failure and shutdown contracts.

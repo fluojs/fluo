@@ -25,7 +25,7 @@
 
 **fluo** is a TypeScript backend framework built on TC39 standard decorators and explicit dependency injection. Build API servers with controllers, services, and modules, or connect React pages to the same HTTP pipeline for a full-stack application. Add database, authentication, and messaging packages as needed.
 
-[Quick Start](#quick-start) · [Choose Your Application](#choose-your-application) · [Book](https://github.com/fluojs/fluo-books/blob/main/book/README.md) · [Documentation](./docs/README.md) · [Examples](./examples/README.md)
+[Quick Start](#quick-start) · [Choose Your Application](#choose-your-application) · [Documentation](./docs/README.md) · [Examples](./examples/README.md)
 
 ## Quick Start
 
@@ -150,14 +150,13 @@ Find packages by what you want to add to your app. The [package chooser](./docs/
 
 | Your goal | Start here |
 | --- | --- |
-| Learn backend design by building a product | [Three-volume Book](https://github.com/fluojs/fluo-books/blob/main/book/README.md): FluoBlog → FluoShop → Fluo internals. Start with the [volume 1 contents](https://github.com/fluojs/fluo-books/blob/main/book/01-fluoblog/toc.md). |
 | Try a short first HTTP feature | [FluoBlog exercise](https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/tutorial/index.mdx): Learn routes, DI, request validation, and tests through repository checkpoints. |
 | Add a capability to an existing app | [Task guides](https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/guides/index.mdx) and the [package chooser](./docs/reference/package-chooser.md). |
 | Check APIs, defaults, and support | Use the [documentation map](./docs/README.md) to find the owning contract and package README. |
 | Implement or review with AI | Read [AI Context](./docs/CONTEXT.md), then the documentation map/package chooser, the owning contract, and implementation, test, and execution evidence. |
 | Compare runnable code | Check each app's environment and verification scope in the [examples catalog](./examples/README.md). |
 
-The Book is the primary learning path; the short HTTP exercise is a companion. The exercise starts from separate repository checkpoints rather than continuing directly in a CLI-generated app. It does not provide completed applications for every Book chapter.
+The HTTP exercise starts from the repository checkpoints, not a CLI-generated app.
 
 ## Support and Migration
 

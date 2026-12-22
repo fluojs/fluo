@@ -71,12 +71,12 @@ export const classifyReviewAxes = (files) => {
     || /\.instructions\.md$/u.test(p)
     || /(?:^|[/-])governance(?:[/.\-]|$)/u.test(p))) return [...REVIEW_AXES];
   // MDX executes JS/JSX; executable docs/examples cannot use a prose exemption.
-  if (files.some((p) => /\.mdx$/u.test(p) || /^(?:docs|book)\/(?:.*\/)?examples?\/.*\.(?:[cm]?[jt]sx?|vue|svelte|sh)$/u.test(p))) return [...REVIEW_AXES];
+  if (files.some((p) => /\.mdx$/u.test(p) || /^docs\/(?:.*\/)?examples?\/.*\.(?:[cm]?[jt]sx?|vue|svelte|sh)$/u.test(p))) return [...REVIEW_AXES];
   const isTest = (p) => /\.(?:test|spec|test-fixture)\.[cm]?[jt]sx?$/u.test(p)
     || /(?:^|\/)(?:__tests__|__fixtures__|tests?|fixtures|test-fixtures|test-types)\//u.test(p);
   if (files.every(isTest)) return ['code', 'verification'];
   if (files.every((p) => !isTest(p) && (/\.(?:md|rst)$/u.test(p)
-    || /^(?:docs|book)\/.*\.txt$/u.test(p)
+    || /^docs\/.*\.txt$/u.test(p)
     || /(?:^|\/)(?:README|LICENSE|LICENCE)$/u.test(p)))) return ['contract'];
   return [...REVIEW_AXES];
 };
@@ -93,7 +93,7 @@ export const isRetentionProsePath = (path) =>
   && !/(?:^|[/.])(?:test|spec|test-fixture)(?:[/.]|$)/iu.test(path)
   && !/(?:^|\/)(?:tests?|specs?|__tests__|fixtures|__fixtures__|test-fixtures|test-types|examples?|generated|dist|build|snapshots?)(?:\/|[.-])/iu.test(path)
   && !/(?:^|[/._-])(?:generated|machine|manifest|lockfile|snapshot)(?:[/._-]|$)/iu.test(path)
-  && /^(?:README(?:\.ko)?\.md|packages\/[^/]+\/README(?:\.ko)?\.md|docs\/(?:guides|getting-started|architecture)\/.+\.md|book\/(?:beginner|intermediate|advanced)\/ch[0-9][^/]*\.md)$/u.test(path);
+  && /^(?:README(?:\.ko)?\.md|packages\/[^/]+\/README(?:\.ko)?\.md|docs\/(?:guides|getting-started|architecture)\/.+\.md)$/u.test(path);
 
 export const createPreflight = (input) => {
   const active_axes = input.active_axes ?? classifyReviewAxes(input.predicted_files);

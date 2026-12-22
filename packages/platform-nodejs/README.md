@@ -144,7 +144,7 @@ Create the adapter with `NodeHttpApplicationAdapter.create(options)`, create the
 
 This package exposes an `HttpApplicationAdapter`; it is not a runtime-managed `PlatformComponent` registered under `platform.components`. Therefore the generic `PlatformConformanceHarness.create(...)` component lifecycle checks are outside this package's supported contract, while `HttpAdapterPortabilityHarness.create(...)` is the applicable shared harness.
 
-The same regression targets also cover the package-specific public surface, canonical static creation, adapter-first startup, plain HTTP construction options and their HTTPS conflict boundary, lifecycle option validation, observed listen retries, active-request bounded drain, normal and failed signal-driven shutdown, `process.env.PORT` isolation, zero and default `maxBodySize` boundaries, idle keep-alive shutdown, mixed-case JSON and multipart content-type parsing, `x-correlation-id` request ID fallback, and server-backed realtime capability exposure. Keep README example pointers aligned with those test files and the Node.js chapter examples below when changing startup behavior.
+The same regression targets also cover the package-specific public surface, canonical static creation, adapter-first startup, plain HTTP construction options and their HTTPS conflict boundary, lifecycle option validation, observed listen retries, active-request bounded drain, normal and failed signal-driven shutdown, `process.env.PORT` isolation, zero and default `maxBodySize` boundaries, idle keep-alive shutdown, mixed-case JSON and multipart content-type parsing, `x-correlation-id` request ID fallback, and server-backed realtime capability exposure. Keep README example pointers aligned with the test files below when changing startup behavior.
 
 ## Public API Overview
 
@@ -175,6 +175,5 @@ Runtime route dispatch owns an iterator created for a route and automatically ca
 - `packages/platform-nodejs/src/index.test.ts`
 - `packages/platform-nodejs/src/lifecycle.test.ts`
 - `packages/platform-nodejs/src/lifecycle.integration.test.ts`
-- `book/intermediate/ch21-express-node.md`
 
 `createNodeShutdownSignalRegistration(...)` rolls back partially installed handlers on registration failure and attempts every removal after an individual failure. Factory close retains unregistration failure for concurrent/later callers without skipping runtime cleanup; `factory-signals.test.ts` covers this boundary. New apps use the Factory recipe above and the [migration guide](../../docs/getting-started/migrate-http-factory.md).

@@ -187,5 +187,5 @@ Upgrade `@fluojs/cron` with `@fluojs/runtime`; its mandatory Runtime dependency
 is retained without changing the scheduling contract.
 The optional HTTP capability is additive. Other package README edits only migrate
 the removed runtime imports and have no independent behavior change; their patch
-entries account for the README files shipped in package tarballs. Book and Docs
+entries account for the README files shipped in package tarballs. Docs
 companions are not independently published `@fluojs/*` API changes.

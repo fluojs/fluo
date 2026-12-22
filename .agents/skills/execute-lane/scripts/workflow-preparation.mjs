@@ -60,7 +60,7 @@ const registeredDispatch = (root, dispatch) => {
 };
 
 export const sourceFootprintCategories = Object.freeze([
-  'direct_callers', 'reflective_integration', 'governance', 'book',
+  'direct_callers', 'reflective_integration', 'governance',
   'en_ko_owners', 'context', 'generated_consumers', 'existing_tests',
 ]);
 

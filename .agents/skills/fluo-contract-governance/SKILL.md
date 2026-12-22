@@ -13,8 +13,7 @@ Apply `docs/contracts/documentation-authority.md`: Docs is the normative framewo
 contract layer for AI, and package READMEs remain its delegated package API owners.
 Keep installation, exact public imports, essential usage, defaults, and guarantee
 summaries in those READMEs and link shared contracts without duplicating API bodies
-into `docs/`. Books derives human product narrative from the same contracts; app
-policies do not become framework guarantees. Route AI from CONTEXT through the
+into `docs/`. Application policies do not become framework guarantees. Route AI from CONTEXT through the
 Docs ownership table/package chooser to the owner and its execution evidence.
 
 For each distinct contract, identify one EN/KO owner pair and expose scope,
@@ -25,16 +24,12 @@ Determine whether a discrepancy is a documentation error or an implementation
 regression; never silently reduce a promise to match implementation. Separate
 public behavior changes from documentation reorganization for approval.
 
-For every change, check public API, tests, README/docs/book companions, and
+For every change, check public API, tests, README and Docs companions, and
 Changesets impact. Preserve intentional limitations unless the contract and
 migration guidance change together.
 
-Establish Docs contracts, verify evidence, apply them to the Korean Book, align
-English, then hand off. Initial authoring reviews the entire Korean edition;
-corrections freeze the whole affected Korean set, including dependent chapters,
-before translation. Every mergeable increment includes both locales and passes
-existing bilingual checks, without untranslated drafts or parity exemptions.
-Record owner and Book impact, actual commands/results, exact checkout/head, and
+Verify the framework contracts and both locales in this repository.
+Record owner and guide impact, actual commands/results, exact checkout/head, and
 unverified scope. Preserve stable headings/anchors, links, sentinels, and checker
 dependencies until their migration is verified with equivalent or stronger
 assertions and negative regressions. Do not claim complete migration from policy

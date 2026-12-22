@@ -585,7 +585,7 @@ Promise와 실패를 보존합니다. 한 cache를 다른 cache의 보장으로 
 두 cache 모두 실패를 자동 재시도하거나 닫힌 application을 다시 열지 않습니다.
 
 소비자 조사는 package tests/public declarations, 실제 Next fixture, Docs의
-runtime-adapters/http-platform 페이지와 Book 3권 15장의 생성·import 경로를 포함합니다.
+runtime-adapters/http-platform 페이지를 포함합니다.
 현재 CLI generator와 `examples/`에는 이 Next API 소비자가 없습니다. 실행 가능한
 예제는 [package fixture](./e2e/README.ko.md)입니다. 과거 changelog는 당시 API의
 기록으로 유지합니다. 새 source와 배포 JavaScript/`.d.ts`에는 제거한 export를 남기지 않습니다.

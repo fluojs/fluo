@@ -13,3 +13,5 @@ transport가 앱 provider에 의존하면 먼저 의존성을 등록한 뒤 `Ema
 ## 알림 일괄 전송
 
 애플리케이션 소유 `NotificationChannel` 인스턴스를 `NotificationsModule.forRoot(...)`의 `channels`로 전달하거나 `forRootAsync`에서 해석합니다. provider metadata를 자동 탐색하지 않습니다. 모듈 안으로 가시성을 제한하려면 `global: false`를 지정하세요. `dispatchMany(...)`는 `NotificationDispatchBatchResult`를 반환하며 이벤트 대상에는 별도의 immutable event snapshot을 전달합니다. Queue를 구성하지 않고 큐 작업을 호출하면 `NotificationQueueNotConfiguredError`가 발생합니다. `NotificationsService.createPlatformStatusSnapshot()` 또는 `createNotificationsPlatformStatusSnapshot(...)`으로 queue 및 event-bus 연결 상태를 확인하되 실제 전송 성공으로 해석하지 마세요.
+
+등록 옵션과 렌더러 예제는 [Email README](../../packages/email/README.ko.md)를 참고하세요.

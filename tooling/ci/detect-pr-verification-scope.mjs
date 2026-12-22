@@ -13,7 +13,7 @@ const defaultScope = JSON.parse(readFileSync(new URL('./local-verification-manif
 export function isProsePath(path) {
   // MDX, fixtures, generated source and enforcement scripts are executable.
   return /(?:^|\/)(?:README(?:\.ko)?|CONTRIBUTING(?:\.ko)?)\.md$/u.test(path)
-    || /^(?:docs|book)\/.*\.(?:md|png|jpg|svg|webp)$/u.test(path)
+    || /^docs\/.*\.(?:md|png|jpg|svg|webp)$/u.test(path)
     || /^\.changeset\/[^/]+\.md$/u.test(path);
 }
 

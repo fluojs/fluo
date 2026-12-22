@@ -1,6 +1,6 @@
 # @fluojs/email
 
-프레임워크가 관리하는 [이메일 전송 방식과 소유권](../../docs/guides/email-delivery.ko.md)은 저장소 Docs를 참고하세요.
+전송 방식을 선택하고 종료 시 누가 자원을 정리해야 하는지 확인하려면 [이메일 전송 방식과 소유권](../../docs/guides/email-delivery.ko.md)을 참고하세요.
 
 <p><a href="./README.md"><kbd>English</kbd></a> <strong><kbd>한국어</kbd></strong></p>
 

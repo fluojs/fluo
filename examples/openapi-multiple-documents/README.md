@@ -49,4 +49,3 @@ examples/openapi-multiple-documents/
 - `../README.md` — official examples index
 - `../../packages/openapi/README.md` — `@fluojs/openapi` contract and options
 - `../../docs/architecture/openapi.md` — OpenAPI runtime architecture and collision behavior
-- [Beginner OpenAPI walkthrough](https://github.com/fluojs/fluo-books/blob/main/book/beginner/ch10-openapi.md)

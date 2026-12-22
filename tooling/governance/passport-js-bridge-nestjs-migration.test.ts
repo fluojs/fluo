@@ -53,7 +53,7 @@ const typeScriptFenceCases = migrationDocuments.flatMap((targetPath) =>
 );
 
 describe('Passport.js bridge NestJS migration contract', () => {
-  it('enforces the current migration and book contract', () => {
+  it('enforces the current migration and guide contract', () => {
     // Given
     const runGovernanceGuard = () => enforcePassportJsBridgeNestjsMigration();
 

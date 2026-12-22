@@ -59,7 +59,7 @@ const persistence = DrizzleModule.forRoot({
 
 동기식 `drizzle-orm/bun-sqlite` transaction runner는 이 wrapper에서 **지원하지 않습니다**. 비동기 callback이 완료되기 전에 commit할 수 있어 `current()`는 여전히 트랜잭션 handle을 선택하지만, 이후 callback 예외가 발생해도 write가 남습니다. `strictTransactions: true`는 `database.transaction(...)`의 존재만 검사하며 callback을 await하지 않는 runner를 판별하지 못합니다. 사용자 작업 전에 모든 동기 드라이버를 부작용 없이 판별하는 방법이 입증되지 않았으므로 일반적인 runtime guard를 추가하지 않습니다. 비동기 드라이버를 선택하고 실제 database에서 rollback을 확인하세요. 여기서 Bun 검증 범위는 예외 기반 commit/rollback과 module lifecycle이며, Node 범위의 Result rollback observer 및 after-commit 보장까지 포함하지 않습니다.
 
-Deno, Cloudflare Workers와 그 밖의 검증되지 않은 비 Node host는 이 루트 wrapper 지원 범위 밖입니다. 이들 host 또는 wrapper와 맞지 않는 드라이버에서는 raw Drizzle handle을 `{ provide, useFactory }`나 `{ provide, useValue }` 같은 애플리케이션 소유 fluo provider 뒤에 등록하세요. Package chooser/surface 문서와 Bun/Cloudflare book 장에서 raw-provider 패턴을 보여 줍니다.
+Deno, Cloudflare Workers와 그 밖의 검증되지 않은 비 Node host는 이 루트 wrapper 지원 범위 밖입니다. 이들 host 또는 wrapper와 맞지 않는 드라이버에서는 raw Drizzle handle을 `{ provide, useFactory }`나 `{ provide, useValue }` 같은 애플리케이션 소유 fluo provider 뒤에 등록하세요. Package chooser/surface 문서에서 raw-provider 패턴을 보여 줍니다.
 
 ## 사용 시점
 
@@ -237,7 +237,6 @@ export function resultTransactions(databaseUrl: string) {
 - `TransactionRollbackUnconfirmedError`: 양의 native rollback 확인이 없어 정상 Result를 반환할 수 없음을 나타냅니다.
 
 직접 연결된 `Client`에서 `BEGIN`이 거부되면 observer의 관찰 범위가 자동으로 해제되어, 다음 독립 관찰 호출이 같은 client에서 수동 release, `ROLLBACK`, observer 재생성 없이 `BEGIN`과 `COMMIT`을 다시 실행합니다. 첫 `BEGIN`이 아직 진행 중일 때 다른 관찰 범위의 겹친 `BEGIN`은 하부 query 전에 거부되며 그 거절이 진행 중인 소유자의 관찰 범위를 해제하지 않습니다. 거부된 `BEGIN` 자체는 양의 rollback 확인 증거로 인정되지 않습니다.
-
 
 `shouldRollback`은 callback의 정상 반환값에 대한 동기 opt-in predicate입니다. 다음은 등록된 Node PostgreSQL wrapper를 받는 완전한 소비자 helper입니다. `persist`는 같은 wrapper의 `current()` 또는 facade로 DB 작업을 수행합니다. `Result`는 소비자 정의이며 Fluo는 전역 결과 형태를 도입하지 않습니다.
 

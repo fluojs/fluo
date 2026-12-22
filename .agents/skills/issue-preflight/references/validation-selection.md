@@ -60,8 +60,8 @@ selection, not a universal matrix or automatic rerun requirement:
   Assert original reason/error, one fetch and no backoff; also cover
   zero-delay retry cancellation.
 
-Negative control: changing only the canonical Book link notice in
-`book/beginner/ch18-health.md` affects no lifetime or compatibility behavior.
+Negative control: changing only the learning link in
+`docs/getting-started/migrate-diagnostics.md` affects no lifetime or compatibility behavior.
 Do not require boundary combinations, product regression execution or
 duplicate full checks for it.
 

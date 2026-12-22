@@ -11,7 +11,7 @@ without caller impact belongs to the architecture reviewer.
   guarantees
 - relevant `docs/reference/*` and `docs/contracts/*`
 - `docs/CONTEXT.md` and `docs/CONTEXT.ko.md`
-- relevant book chapters, examples, and package-selection guidance
+- relevant guides, examples, and package-selection guidance
 
 ## Focus questions
 
@@ -23,7 +23,7 @@ without caller impact belongs to the architecture reviewer.
    baseline?
 4. Do English and Korean package contracts describe the same shipped behavior?
 5. Would correcting the divergence require companion updates in `docs/`,
-   examples, package-selection guidance, or a teaching companion in `fluojs/fluo-books`?
+   examples, or package-selection guidance?
 6. Is the smallest valid correction contract-preserving, or is an explicit
    behavior or API change unavoidable?
 7. Could current callers reasonably rely on the divergent behavior, type,
@@ -36,7 +36,7 @@ without caller impact belongs to the architecture reviewer.
 - `docs/contracts/platform-conformance-authoring-checklist.md`
 - `docs/reference/package-surface.md`
 - `docs/reference/package-folder-structure.md`
-- the relevant package chooser and book navigation paths
+- the relevant package chooser and guide navigation paths
 
 Use package-specific contracts supplied in the task before general guidance.
 
@@ -59,7 +59,7 @@ Use package-specific contracts supplied in the task before general guidance.
 - Audit only the assigned package and its directly relevant contract surfaces.
 - Cite exact `path:line` evidence for both the shipped behavior and the
   conflicting or missing contract.
-- Record every source, README, contract, docs, book, and example path checked in
+- Record every source, README, contract, docs, guide, and example path checked in
   `verification.checked_paths`.
 - State the smallest contract-preserving resolution direction and any genuine
   migration obligation in each record.

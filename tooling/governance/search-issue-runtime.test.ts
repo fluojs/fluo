@@ -74,7 +74,7 @@ describe('#4095 search runtime', () => {
   it('synthesizes ordinary observations without exposing unrelated non-public records', () => {
     const run = setup();
     put(run.input, { ...json(run.input), intake: {
-      scope_mode: 'package', packages: ['runtime'], purposes: ['docs-book-sync'],
+      scope_mode: 'package', packages: ['runtime'], purposes: ['docs-sync'],
     } });
     run.ok('init', '--input', run.input);
     const id = 'package:runtime/reviewer:docs-sync';

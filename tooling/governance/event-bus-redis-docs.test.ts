@@ -136,7 +136,7 @@ ioredis publishClient subscribeClient
     ).toBe(true);
   });
 
-  it('keeps installation and client ownership guidance in package and book Redis sections', () => {
+  it('keeps installation and client ownership guidance in package and Redis guide sections', () => {
     const guides = [
       ['packages/event-bus/README.md', '## Installation', '### Distributed Fan-out (Redis)'],
       ['packages/event-bus/README.ko.md', '## 설치', '### 분산 팬아웃 (Redis)'],

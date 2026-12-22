@@ -5,7 +5,7 @@
 
 ## 범위와 소유권
 
-이 문서와 영어 대응 문서는 `@fluojs/terminus` 등록, runtime health 응답, HTTP readiness 판정의 canonical Docs owner입니다. [패키지 README](../../packages/terminus/README.ko.md)는 설치와 패키지별 API 사용법을 유지하고 이 계약을 요약합니다. [문서 권한 규칙](./documentation-authority.ko.md)에 따라 Book, CONTEXT, migration map의 설명은 이 owner를 따릅니다.
+이 문서와 영어 대응 문서는 `@fluojs/terminus` 등록, runtime health 응답, HTTP readiness 판정의 canonical Docs owner입니다. [패키지 README](../../packages/terminus/README.ko.md)는 설치와 패키지별 API 사용법을 유지하고 이 계약을 요약합니다. [문서 권한 규칙](./documentation-authority.ko.md)에 따라 CONTEXT와 migration map의 설명은 이 owner를 따릅니다.
 
 범위는 현재 checkout의 `@fluojs/terminus` 2.x와 `@fluojs/runtime` HTTP dispatcher입니다. Node.js 지원 범위는 계속 `>=24.0.0 <27`이며, 공통 root는 package-wide `engines.node`를 생략하고 Node 전용 probe는 명시적인 `/node` subpath에 유지합니다. Host-owned HTTP에서도 해당 host가 dispatcher를 연결해야 route에 도달할 수 있습니다. Root import가 안전하다는 사실은 모든 host에서 Node filesystem, process memory, Redis driver를 사용할 수 있다는 보장이 아닙니다. 이 문서는 배포된 최신 패키지나 외부 DB에서 실행 검증했다는 뜻이 아닙니다.
 
@@ -168,7 +168,7 @@ pnpm exec vitest run packages/terminus/src packages/runtime/src/health/health.te
 
 - [NestJS Migration Map](../getting-started/migrate-from-nestjs.ko.md): controller-owned health check에서 module 구성으로 전환하는 경계.
 - [Ops Metrics/Terminus 예제](../../examples/ops-metrics-terminus/src/app.ts): 실제 module 등록과 endpoint middleware 구성.
-- [1권 23장](https://github.com/fluojs/fluo-books/blob/main/book/01-fluoblog/ch23-lifecycle-and-readiness.ko.md): 제품의 lifecycle/readiness 적용. [이전 판 health 장](https://github.com/fluojs/fluo-books/blob/main/book/beginner/ch18-health.ko.md)은 계속 참고 자료로 접근할 수 있으며 canonical owner는 이 Docs입니다.
+
 ## 호환되는 Terminus 서비스 사본
 
 `TerminusHealthService`는 일반 module export가 소유 registration을 보이게 할 때만 호환되는 동일 realm 패키지 사본을 통해 주입할 수 있습니다. 이 동작은 indicator, Prisma, Drizzle, Redis client, transaction 또는 private readiness state를 자동 발견하거나 전역화하지 않습니다.

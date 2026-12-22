@@ -6,8 +6,8 @@ import {
   enforceTerminusRuntimeHealthContractCompanions,
 } from './verify-platform-consistency-governance.mjs';
 
-const englishPath = 'book/beginner/ch18-health.md';
-const koreanPath = 'book/beginner/ch18-health.ko.md';
+const englishPath = 'docs/CONTEXT.md';
+const koreanPath = 'docs/CONTEXT.ko.md';
 const paths = [englishPath, koreanPath];
 const start = '<!-- fluo:docs-navigation:start -->';
 const end = '<!-- fluo:docs-navigation:end -->';
@@ -25,6 +25,13 @@ const contract = [
 ].join('\n');
 const base = prefix + contract;
 const head = prefix + navigation + contract;
+
+// Feed the companion gate the fixture's change, never the developer's Git diff.
+function checkSharedChange(changed: string[]) {
+  expect(() => enforceTerminusRuntimeHealthContractCompanions(changed, () => '-Old summary\n+New summary')).not.toThrow();
+  expect(() => enforceTerminusRuntimeHealthContractCompanions(changed, () => '-GET /ready\n+GET /health'))
+    .toThrow('docs/contracts/health-and-readiness.md');
+}
 
 function snapshots(baseText = base, headText = head): DocumentSnapshots {
   return Object.fromEntries(paths.map((path) => [path, { base: baseText, head: headText }]));
@@ -51,7 +58,7 @@ describe('documentation navigation changed-file classification', () => {
       { base, head: head.replace('> [Tutorial]', '[Tutorial]') },
     ]));
 
-    // When / Then: classification is not restricted to Book blockquotes.
+    // When / Then: classification also accepts plain paragraphs.
     expect(behavioralChangedFiles(contextPaths, documents)).toEqual([]);
   });
 
@@ -66,7 +73,7 @@ describe('documentation navigation changed-file classification', () => {
     ['line ending edit', head.replaceAll('\n', '\r\n')],
     ['unmarked prose addition', `${head}A new claim.\n`],
     ['wrapping existing claims', `${prefix}${start}\n${contract}${end}\n`],
-  ])('retains non-navigation classification for %s in a legacy consumer', (_name, changedHead) => {
+  ])('retains non-navigation classification for %s in a shared document', (_name, changedHead) => {
     // Given: a behavioral document also changed outside the new navigation block.
     const documents = snapshots(base, changedHead);
 
@@ -75,8 +82,8 @@ describe('documentation navigation changed-file classification', () => {
 
     // Then: matching code fences alone cannot exempt prose, anchors, or markers.
     expect(changed).toEqual(paths);
-    // Book content remains visible to consumer checks, but is no longer a contract owner.
-    expect(() => enforceTerminusRuntimeHealthContractCompanions(changed)).not.toThrow();
+    // A shared path alone is not evidence of a health contract change.
+    checkSharedChange(changed);
   });
 
   it.each([
@@ -92,7 +99,7 @@ describe('documentation navigation changed-file classification', () => {
 
       // Then: consumer enforcement still sees both documents without promoting either to owner.
       expect(changed).toEqual(paths);
-      expect(() => enforceTerminusRuntimeHealthContractCompanions(changed)).not.toThrow();
+      checkSharedChange(changed);
     },
   );
 
@@ -162,7 +169,7 @@ describe('documentation navigation changed-file classification', () => {
 
     // Then: the changed consumer remains classified without regaining normative ownership.
     expect(changed).toEqual([koreanPath]);
-    expect(() => enforceTerminusRuntimeHealthContractCompanions(changed)).not.toThrow();
+    checkSharedChange(changed);
   });
 
   it.each([
@@ -178,7 +185,7 @@ describe('documentation navigation changed-file classification', () => {
     // When: classification feeds the real Terminus companion gate with that patch.
     const changed = behavioralChangedFiles([path], documents);
 
-    // Then: retained health drift requires the canonical EN/KO owner, not a Book edit.
+    // Then: retained health drift requires the canonical EN/KO owner, not an example edit.
     expect(changed).toEqual([path]);
     expect(() => enforceTerminusRuntimeHealthContractCompanions(changed, () => patch)).toThrow(
       'docs/contracts/health-and-readiness.md, docs/contracts/health-and-readiness.ko.md',
@@ -203,8 +210,9 @@ describe('documentation navigation changed-file classification', () => {
   });
 
   it.each([
-    'book/README.md',
-    'book/advanced/toc.md',
+    'examples/health/README.md',
+    'examples/README.md',
+    'docs/architecture/toc.md',
     'packages/terminus/README.md',
     'docs/contracts/behavioral-contract-policy.md',
     'packages/terminus/src/module.ts',
@@ -216,9 +224,9 @@ describe('documentation navigation changed-file classification', () => {
     expect(changed).toEqual([path]);
   });
 
-  it('does not blanket-exempt Book introduction rewrites', () => {
+  it('does not blanket-exempt guide introduction rewrites', () => {
     // Given: an introduction gains navigation and replaces existing guidance.
-    const introPaths = ['book/advanced/ch00-introduction.md', 'book/advanced/ch00-introduction.ko.md'];
+    const introPaths = ['docs/guides/introduction.md', 'docs/guides/introduction.ko.md'];
     const documents = Object.fromEntries(introPaths.map((path) => [
       path,
       { base, head: head.replace('Unhealthy responses return 503.', 'Different guidance.') },

@@ -4,7 +4,7 @@ import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 
-import { enforceAdvancedBookCoreBoundaryCompanions } from './advanced-book-core-boundary.mjs';
+import { enforceCoreReferenceBoundaryCompanions } from './core-reference-boundary.mjs';
 import { enforceCacheManagerNestjsMigrationDocs as enforceCacheManagerNestjsMigrationSourceDocs } from './cache-manager-nestjs-migration-docs.mjs';
 import { enforceConfigNestjsMigrationDocs } from './config-nestjs-migration-docs.mjs';
 import { enforceCronNestjsMigrationDocs } from './cron-nestjs-migration-docs.mjs';
@@ -118,7 +118,7 @@ const staticAssetRegressionEvidence = [
   'packages/testing/src/static-assets-portability.test.ts',
 ];
 
-export { enforceAdvancedBookCoreBoundaryCompanions } from './advanced-book-core-boundary.mjs';
+export { enforceCoreReferenceBoundaryCompanions } from './core-reference-boundary.mjs';
 export { enforceCronNestjsMigrationDocs } from './cron-nestjs-migration-docs.mjs';
 export { enforceEmailLifecycleDocsContract } from './email-lifecycle-docs-contract.mjs';
 export { enforceExpressApplicationOwnershipDocs } from './express-application-ownership-docs.mjs';
@@ -1149,7 +1149,7 @@ function hasRequestContextSecondArgumentGuidance(markdown) {
     /(?:second\s+(?:controller\s+)?argument|두 번째\s+인자)/iu.test(paragraph));
 }
 
-export function enforceHttpBookRequestContracts(readText = read) {
+export function enforceHttpRequestGuideContracts(readText = read) {
   const guardChapterPaths = [
     'docs/guides/http-request.md',
     'docs/guides/http-request.ko.md',
@@ -1676,7 +1676,7 @@ export function navigationSnapshotsFromGit(paths, runCommand = run, env = proces
     try {
       return readFileSync(absolutePath, 'utf8');
     } catch (error) {
-      if (error.code !== 'ENOENT' || !path.startsWith('book/') || !isNavigationDocument(path)) {
+      if (error.code !== 'ENOENT' || !/^examples\/[^/]+\/README(?:\.ko)?\.md$/u.test(path)) {
         throw error;
       }
       // A dangling symlink is not a deleted document.
@@ -1756,15 +1756,15 @@ function emailMigrationSectionChanged(changedFiles, migrationGuideSnapshots) {
 
   return emailMigrationDocumentPaths.some((path) => {
     const snapshot = migrationGuideSnapshots[path];
-    return headingBoundedSection(
-      snapshot.base,
-      emailNestjsMigrationMarkerPrefix,
-      path,
-    ) !== headingBoundedSection(
-      snapshot.head,
-      emailNestjsMigrationMarkerPrefix,
-      path,
-    );
+    const base = headingBoundedSection(snapshot.base, emailNestjsMigrationMarkerPrefix, path);
+    const head = headingBoundedSection(snapshot.head, emailNestjsMigrationMarkerPrefix, path);
+    for (const section of [base, head]) {
+      assert(
+        section.indexOf(emailNestjsMigrationMarkerPrefix) === section.lastIndexOf(emailNestjsMigrationMarkerPrefix),
+        `${path} must contain exactly one Email migration marker.`,
+      );
+    }
+    return base !== head;
   });
 }
 
@@ -2155,7 +2155,7 @@ export function enforceStudioReportBootstrapFailureCompanions(changedFiles, docu
 
   assert(
     studioReportBootstrapFailureCompanionPaths.every((path) => hasChanged(changedFiles, path)),
-    'Studio bootstrap-failure guidance must update the Chapter 15 EN/KO pair, NestJS migration EN/KO pair, and packages/cli/src/public-api.test.ts regression.',
+    'Studio bootstrap-failure guidance must update the toolchain contract matrix EN/KO pair, NestJS migration EN/KO pair, and packages/cli/src/public-api.test.ts regression.',
   );
 }
 
@@ -2290,8 +2290,8 @@ const cloudflareWorkersLifecycleDocRequirements = [
   ['docs/guides/worker-host.ko.md', ['CloudflareWorkersWebSocketModule.forRoot()', 'ctx.waitUntil()', 'underlying drain', 'host는 exported `fetch` handler에 대해 `worker.close()`를 호출하지 않으며', '성공한 host close는 terminal이 아니라 재시작 가능', ...cloudflareWorkerFetchEnvMarkers.korean, 'Partial<WorkerEnv>', 'export class WorkerBindingsModule', 'export class DatabaseModule']],
   ['docs/getting-started/migrate-from-nestjs.md', ['fetch(request, env, ctx)', 'CloudflareWorkersWebSocketModule.forRoot()', 'ctx.waitUntil(...)', '@fluojs/config', 'no host-invoked shutdown callback', 'successful host `close()` is restartable', ...cloudflareWorkerFetchEnvMarkers.english]],
   ['docs/getting-started/migrate-from-nestjs.ko.md', ['fetch(request, env, ctx)', 'CloudflareWorkersWebSocketModule.forRoot()', 'ctx.waitUntil(...)', '@fluojs/config', 'host가 호출하는 shutdown callback이 없으므로', '성공한 host `close()`는 재시작 가능', ...cloudflareWorkerFetchEnvMarkers.korean]],
-  ['docs/CONTEXT.md', ['packages/platform-cloudflare-workers/README.md', 'docs/getting-started/migrate-from-nestjs.md', 'website runtime/realtime guides', 'fetch-time `env` boundary is mirrored specifically in the package README, intermediate book, NestJS migration map, and website runtime guide', 'request-bound bindings are validated and narrowed', 'A Worker `fetch` handler has no host-invoked shutdown callback', 'successful host close is restartable']],
-  ['docs/CONTEXT.ko.md', ['packages/platform-cloudflare-workers/README.ko.md', 'docs/getting-started/migrate-from-nestjs.ko.md', 'website runtime/realtime guide', 'Fetch-time `env` boundary는 package README, intermediate book, NestJS migration map, website runtime guide에만 명시적으로 반영', 'request-bound binding은 application-shaped 값이 provider method에 전달되기 전에 검증하고 좁혀야 합니다', 'Worker `fetch` handler에는 host가 호출하는 shutdown callback이 없으므로', '성공한 host close는 재시작 가능']],
+  ['docs/CONTEXT.md', ['packages/platform-cloudflare-workers/README.md', 'docs/getting-started/migrate-from-nestjs.md', 'website runtime/realtime guides', 'fetch-time `env` boundary is mirrored specifically in the package README, NestJS migration map, and website runtime guide', 'request-bound bindings are validated and narrowed', 'A Worker `fetch` handler has no host-invoked shutdown callback', 'successful host close is restartable']],
+  ['docs/CONTEXT.ko.md', ['packages/platform-cloudflare-workers/README.ko.md', 'docs/getting-started/migrate-from-nestjs.ko.md', 'website runtime/realtime guide', 'Fetch-time `env` boundary는 package README, NestJS migration map, website runtime guide에만 명시적으로 반영', 'request-bound binding은 application-shaped 값이 provider method에 전달되기 전에 검증하고 좁혀야 합니다', 'Worker `fetch` handler에는 host가 호출하는 shutdown callback이 없으므로', '성공한 host close는 재시작 가능']],
 ];
 
 const serializerResponseOwnershipDocRequirements = [
@@ -2852,7 +2852,7 @@ export function enforceCanonicalRuntimeMatrixReferences(readText = read) {
       beginnerProduction.includes('Fastify adapter `https` option') &&
       beginnerProduction.startsWith('<!-- packages: @fluojs/core, @fluojs/http, @fluojs/platform-fastify -->') &&
       customAdapter.startsWith('<!-- packages: @fluojs/http, @fluojs/core, @fluojs/di, @fluojs/platform-fastify -->'),
-    'Fastify README, package-surface, package-chooser, docs/CONTEXT.md, book metadata, and website guidance must keep the Node.js 24 runtime floor and HTTPS/TLS startup boundary discoverable together.',
+    'Fastify README, package-surface, package-chooser, docs/CONTEXT.md and website guidance must keep the Node.js 24 runtime floor and HTTPS/TLS startup boundary discoverable together.',
   );
   assert(
     fastifyReadmeKo.includes(nodeListenerEngineMarker) &&
@@ -2871,7 +2871,7 @@ export function enforceCanonicalRuntimeMatrixReferences(readText = read) {
       beginnerProductionKo.includes('Fastify adapter `https` option') &&
       beginnerProductionKo.startsWith('<!-- packages: @fluojs/core, @fluojs/http, @fluojs/platform-fastify -->') &&
       customAdapterKo.startsWith('<!-- packages: @fluojs/http, @fluojs/core, @fluojs/di, @fluojs/platform-fastify -->'),
-    'Korean Fastify README, package-surface, package-chooser, docs/CONTEXT.ko.md, and book metadata must keep the Node.js 24 runtime floor and HTTPS/TLS startup boundary discoverable together.',
+    'Korean Fastify README, package-surface, package-chooser, docs/CONTEXT.ko.md must keep the Node.js 24 runtime floor and HTTPS/TLS startup boundary discoverable together.',
   );
   assert(
     fastifyReadme.includes('`shutdownTimeoutMs: 0` starts Fastify close immediately') &&
@@ -2984,20 +2984,20 @@ export function enforceCanonicalRuntimeMatrixReferences(readText = read) {
       packageSurface.includes('optional Redis or Prisma peers') &&
       healthChapter.includes('optional Redis or Prisma peers') &&
       docsContext.includes('Prisma named service/client provider seams'),
-    'Terminus optional-peer-safe Prisma provider diagnostics must stay discoverable across README, package-surface, beginner book, and docs/CONTEXT.md.',
+    'Terminus optional-peer-safe Prisma provider diagnostics must stay discoverable across README, package-surface, and docs/CONTEXT.md.',
   );
   assert(
     terminusReadmeKo.includes('optional Prisma peer') &&
       packageSurfaceKo.includes('optional Redis 또는 Prisma peer') &&
       healthChapterKo.includes('선택적 Redis 또는 Prisma peer') &&
       docsContextKo.includes('Prisma named service/client provider seam'),
-    'Korean Terminus optional-peer-safe Prisma provider diagnostics must stay discoverable across README.ko, package-surface.ko, beginner book, and docs/CONTEXT.ko.md.',
+    'Korean Terminus optional-peer-safe Prisma provider diagnostics must stay discoverable across README.ko, package-surface.ko, and docs/CONTEXT.ko.md.',
   );
   assert(
     packageSurface.includes('lifecycle-owned connect/quit timeout guardrails') &&
       docsContext.includes('RedisModule.forRoot({ lifecycle })') &&
       docsContext.includes('guides/redis-pubsub.md'),
-    'docs/CONTEXT.md must keep Redis lifecycle timeout guardrails and Redis transport book guidance discoverable when package-surface.md documents them.',
+    'docs/CONTEXT.md must keep Redis lifecycle timeout guardrails and Redis transport guidance discoverable when package-surface.md documents them.',
   );
   assert(
     packageSurface.includes('Pub/Sub subscribers use dedicated Redis connections') &&
@@ -3008,7 +3008,7 @@ export function enforceCanonicalRuntimeMatrixReferences(readText = read) {
     packageSurfaceKo.includes('lifecycle-owned connect/quit timeout guardrail') &&
       docsContextKo.includes('RedisModule.forRoot({ lifecycle })') &&
       docsContextKo.includes('guides/redis-pubsub.ko.md'),
-    'docs/CONTEXT.ko.md must keep Redis lifecycle timeout guardrails and Redis transport book guidance discoverable when package-surface.ko.md documents them.',
+    'docs/CONTEXT.ko.md must keep Redis lifecycle timeout guardrails and Redis transport guidance discoverable when package-surface.ko.md documents them.',
   );
   assert(
     packageSurfaceKo.includes('Pub/Sub subscriber') && docsContextKo.includes('Pub/Sub subscriber에 전용 Redis 연결'),
@@ -3089,7 +3089,7 @@ export function enforceCanonicalRuntimeMatrixReferences(readText = read) {
       notificationsChapter.includes('NotificationDispatchBatchResult') &&
       notificationsChapter.includes('separate immutable event snapshots') &&
       notificationsChapter.includes('global: false'),
-    'Notifications package-surface, README, docs/CONTEXT.md, and Chapter 15 must keep async registration, batch dispatch, immutable lifecycle snapshots, status diagnostics, and concrete queue/event-bus ownership discoverable together.',
+    'Notifications package-surface, README, docs/CONTEXT.md, and the delivery guide must keep async registration, batch dispatch, immutable lifecycle snapshots, status diagnostics, and concrete queue/event-bus ownership discoverable together.',
   );
   assert(
     packageSurfaceKo.includes('NotificationsModule.forRootAsync({ inject, useFactory, global? })') &&
@@ -3106,7 +3106,7 @@ export function enforceCanonicalRuntimeMatrixReferences(readText = read) {
       notificationsChapterKo.includes('NotificationDispatchBatchResult') &&
       notificationsChapterKo.includes('별도의 immutable event snapshot') &&
       notificationsChapterKo.includes('global: false'),
-    'Notifications package-surface.ko.md, README.ko.md, docs/CONTEXT.ko.md, and Chapter 15 KO must keep async registration, batch dispatch, immutable lifecycle snapshots, status diagnostics, and concrete queue/event-bus ownership discoverable together.',
+    'Notifications package-surface.ko.md, README.ko.md, docs/CONTEXT.ko.md, and the delivery guide KO must keep async registration, batch dispatch, immutable lifecycle snapshots, status diagnostics, and concrete queue/event-bus ownership discoverable together.',
   );
   assert(
     packageSurface.includes('@fluojs/cron') &&
@@ -3114,7 +3114,7 @@ export function enforceCanonicalRuntimeMatrixReferences(readText = read) {
       docsContext.includes('packages/cron/README.md') &&
       docsContext.includes('guides/scheduling.md') &&
       docsContext.includes('dynamic-start lifecycle guarantees'),
-    'docs/CONTEXT.md must keep cron scheduling, status snapshot, and book lifecycle guidance discoverable when package-surface.md documents them.',
+    'docs/CONTEXT.md must keep cron scheduling, status snapshot, and lifecycle guidance discoverable when package-surface.md documents them.',
   );
   assert(
     packageSurfaceKo.includes('@fluojs/cron') &&
@@ -3122,7 +3122,7 @@ export function enforceCanonicalRuntimeMatrixReferences(readText = read) {
       docsContextKo.includes('packages/cron/README.ko.md') &&
       docsContextKo.includes('guides/scheduling.ko.md') &&
       docsContextKo.includes('dynamic-start lifecycle guarantee'),
-    'docs/CONTEXT.ko.md must keep cron scheduling, status snapshot, and book lifecycle guidance discoverable when package-surface.ko.md documents them.',
+    'docs/CONTEXT.ko.md must keep cron scheduling, status snapshot, and lifecycle guidance discoverable when package-surface.ko.md documents them.',
   );
   assert(
     packageSurface.includes('per-acquisition lease tokens') &&
@@ -4674,7 +4674,7 @@ export async function main() {
   enforceNotificationsQueueCancellationDocumentationContract();
   enforceTerminusRuntimeHealthContract();
   enforceCanonicalRuntimeMatrixReferences();
-  enforceHttpBookRequestContracts();
+  enforceHttpRequestGuideContracts();
   enforceRemovedRuntimeFactoryNamesNotUsedInDocs();
   enforceNoDirectProcessEnvInOrdinaryPackageSource();
   enforceNoNodeGlobalBufferInCloudflareWorkerServices();
@@ -4711,7 +4711,7 @@ export async function main() {
   enforceMicroservicesSafetyRuntimeEvidence();
   enforceRedisStreamsSubpathExportEvidence();
   enforcePlatformNodejsEngineDocumentation();
-  enforceAdvancedBookCoreBoundaryCompanions(behavioralChanges);
+  enforceCoreReferenceBoundaryCompanions(behavioralChanges);
   enforceContractCompanionUpdates(behavioralChanges, migrationGuideSnapshots);
   enforceStudioReportBootstrapFailureCompanions(behavioralChanges, studioReportBootstrapFailureSnapshots);
   enforceTerminusRuntimeHealthContractCompanions(behavioralChanges);

@@ -62,7 +62,7 @@ class GraphqlSettings {
 export class AppModule {}
 ```
 
-Async registration 전용 example application은 추가하지 않습니다. 이 Quick Start와 [Chapter 18](../../book/intermediate/ch18-graphql.ko.md)이 유지 관리되는 example surface입니다.
+별도 예제 앱 없이 이 빠른 시작에서 비동기 등록 방법을 확인할 수 있습니다.
 Resolver class는 application module의 `providers`에 등록하세요. 선택적인 `resolvers` 배열은 이미 등록된 resolver provider 중에서 고르는 allowlist일 뿐입니다. 모든 등록 resolver를 발견하려면 생략하거나 `[]`를 전달하세요.
 
 Code-first resolver discovery 대신 schema-first 통합을 원하면 executable `GraphQLSchema`를 `schema`로 전달할 수도 있습니다.

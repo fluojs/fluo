@@ -42,7 +42,7 @@ implementation; the effective policy's `sha256` binds review.
 This exception does not change the classifier, accepted axes, policy floor
 or digest. `isRetentionProsePath` is a narrower closed classification used
 only with CLI Git observation: root/package README pairs, selected explanatory
-docs directories and numbered Book chapters. Generated, executable,
+docs directories. Generated, executable,
 instruction, governance and machine-read Markdown are excluded. Uncertainty
 requires full review. The CLI must authenticate both authored path sets, their
 head delta and unchanged non-prose blobs/modes before retaining an active

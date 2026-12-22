@@ -19,7 +19,7 @@
 
 이 기록은 전수 감사나 최신 registry 배포 검증이 아니다. Deno 전용 경로, 지원 제거
 #3938, 새 runtime/driver 지원, Foundation 변경은 범위 밖이다.
-기존 계약 설명·package README·Book은 바뀌지 않으므로 Book 수정도 필요하지 않다.
+기존 계약과 패키지 README는 변경하지 않는다.
 
 ## Package별 판정과 근거
 

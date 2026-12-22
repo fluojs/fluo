@@ -56,5 +56,4 @@ examples/graphql/
 
 - `../README.ko.md` — 공식 examples catalog
 - `../../packages/graphql/README.ko.md` — `@fluojs/graphql` 계약과 API
-- [GraphQL 학습 경로](https://github.com/fluojs/fluo-books/blob/main/book/intermediate/ch18-graphql.ko.md)
 - `../../docs/CONTEXT.ko.md` — package-surface discoverability

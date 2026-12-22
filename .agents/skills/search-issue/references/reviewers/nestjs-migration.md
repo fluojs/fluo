@@ -11,7 +11,7 @@ without promising one-to-one compatibility.
 - module wiring, provider resolution, scopes, dynamic modules, circular
   dependencies, and injection tokens
 - platform adapters and framework integration boundaries
-- README, docs, book chapters, and examples that describe NestJS-adjacent
+- README, docs, guides, and examples that describe NestJS-adjacent
   concepts
 
 ## Focus questions
@@ -33,7 +33,7 @@ without promising one-to-one compatibility.
 ## Evidence requirements
 
 - Ground every finding in shipped Fluo source and a caller-facing README, docs,
-  book, example, or migration surface.
+  guide, example, or migration surface.
 - Cite exact `path:line` evidence for the Fluo behavior and the ambiguous or
   missing migration guidance.
 - Do not rely on remembered NestJS behavior. When a comparison is necessary,
@@ -56,7 +56,7 @@ without promising one-to-one compatibility.
 ## Verification requirements
 
 - Audit only the assigned package and directly relevant migration surfaces.
-- Record every source, docs, book, example, and comparison path checked in
+- Record every source, docs, guide, example, and comparison path checked in
   `verification.checked_paths`.
 - Return `audit_finding` records only.
 

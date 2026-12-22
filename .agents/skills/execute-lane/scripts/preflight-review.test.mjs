@@ -192,8 +192,7 @@ test('#4099 review retention: authenticated prose hop -> fresh contract and orig
 
 test('#4099 retention classifier: closed explanatory roles -> eligibility without changing existing classification', () => {
   for (const path of ['README.md', 'README.ko.md', 'packages/http/README.md',
-    'docs/guides/routing.md', 'docs/getting-started/install.ko.md', 'docs/architecture/http.md',
-    'book/beginner/ch01-start.md', 'book/intermediate/ch12-routing.ko.md', 'book/advanced/ch25-final.md']) {
+    'docs/guides/routing.md', 'docs/getting-started/install.ko.md', 'docs/architecture/http.md']) {
     assert.equal(isRetentionProsePath(path), true, path);
     assert.deepEqual(classifyReviewAxes([path]), ['contract']);
   }
@@ -207,7 +206,8 @@ test('#4099 retention classifier: closed explanatory roles -> eligibility withou
     'docs/guides/__fixtures__/value.md', 'docs/guides/examples/input.md',
     'docs/guides/dist/routes.md', 'docs/guides/build/routes.md',
     'docs/guides/generated.md', 'docs/guides/machine-input.md', 'docs/guides/snapshot.md',
-    'docs/guides/governance.md', 'tooling/ci/README.md', 'book/beginner/toc.md', 'other/README.md',
+    'docs/guides/governance.md', 'tooling/ci/README.md', 'archive/beginner/toc.md',
+    'archive/beginner/ch01-start.md', 'archive/intermediate/ch12-routing.ko.md', 'archive/advanced/ch25-final.md', 'other/README.md',
     '../README.md', 'docs/guides/../runtime.md']) {
     assert.equal(isRetentionProsePath(path), false, path);
   }
@@ -221,7 +221,7 @@ test('#4099 fix-back: governance role case variants -> excluded while explanator
     ['docs/guides/GOVERNANCE.md', false],
     ['docs/guides/Governance.md', false],
     ['docs/architecture/Review-GOVERNANCE/routing.md', false],
-    ['book/advanced/ch01-Governance.md', false],
+    ['archive/advanced/ch01-Governance.md', false],
     ['docs/guides/release.md', false],
     ['docs/guides/RELEASE.md', false],
     ['docs/guides/Release/checks.md', false],
