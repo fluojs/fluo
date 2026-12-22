@@ -13,59 +13,91 @@ import { DefaultValidator } from './validation.js';
 describe('mapped DTO helpers', () => {
   it('PickType initializes only the selected keys on the derived instance', () => {
     class UserDto {
+      @IsString()
       name = 'Fluo';
+
+      @IsEmail()
       email = 'hello@example.com';
     }
 
     const UserEmailDto = PickType(UserDto, ['email']);
+    const dto = new UserEmailDto();
 
     expect(UserEmailDto.name).toBe('UserDtoPickType');
-    expect(new UserEmailDto()).toEqual({ email: undefined });
+    expect(Object.hasOwn(dto, 'email')).toBe(true);
+    expect(dto.email).toBeUndefined();
+    expect(Object.hasOwn(dto, 'name')).toBe(false);
   });
 
   it('OmitType removes omitted keys from the derived initializer', () => {
     class UserDto {
+      @IsString()
       name = 'Fluo';
+
+      @IsEmail()
       email = 'hello@example.com';
+
+      @IsString()
       passwordHash = 'secret';
     }
 
     const PublicUserDto = OmitType(UserDto, ['passwordHash']);
+    const dto = new PublicUserDto();
 
     expect(PublicUserDto.name).toBe('UserDtoOmitType');
-    expect(new PublicUserDto()).toEqual({ email: undefined, name: undefined });
+    expect(Object.hasOwn(dto, 'email')).toBe(true);
+    expect(dto.email).toBeUndefined();
+    expect(Object.hasOwn(dto, 'name')).toBe(true);
+    expect(dto.name).toBeUndefined();
+    expect(Object.hasOwn(dto, 'passwordHash')).toBe(false);
   });
 
   it('PartialType initializes every base key as undefined for patch-style DTOs', () => {
     class CreateUserDto {
+      @IsEmail()
       email = 'hello@example.com';
+
+      @IsString()
       name = 'Fluo';
     }
 
     const UpdateUserDto = PartialType(CreateUserDto);
+    const dto = new UpdateUserDto();
 
     expect(UpdateUserDto.name).toBe('CreateUserDtoPartialType');
-    expect(new UpdateUserDto()).toEqual({ email: undefined, name: undefined });
+    expect(Object.hasOwn(dto, 'email')).toBe(true);
+    expect(dto.email).toBeUndefined();
+    expect(Object.hasOwn(dto, 'name')).toBe(true);
+    expect(dto.name).toBeUndefined();
     expect(new CreateUserDto()).toEqual({ email: 'hello@example.com', name: 'Fluo' });
   });
 
   it('IntersectionType merges keys from every base DTO into one derived initializer', () => {
     class PagingDto {
+      @IsString()
       cursor = 'next';
     }
 
     class SearchDto {
+      @IsString()
       query = 'fluo';
     }
 
     class FilterDto {
+      @IsString()
       scope = 'public';
     }
 
     const SearchPageDto = IntersectionType(PagingDto, SearchDto, FilterDto);
+    const dto = new SearchPageDto();
 
     expect(SearchPageDto.name).toBe('PagingDtoSearchDtoFilterDtoIntersectionType');
-    expect(new SearchPageDto()).toEqual({ cursor: undefined, query: undefined, scope: undefined });
+    expect(Object.hasOwn(dto, 'cursor')).toBe(true);
+    expect(dto.cursor).toBeUndefined();
+    expect(Object.hasOwn(dto, 'query')).toBe(true);
+    expect(dto.query).toBeUndefined();
+    expect(Object.hasOwn(dto, 'scope')).toBe(true);
+    expect(dto.scope).toBeUndefined();
   });
 
   it('preserves selected validation metadata on mapped DTO helpers', async () => {
