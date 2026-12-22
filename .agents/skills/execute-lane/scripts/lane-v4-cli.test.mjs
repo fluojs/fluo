@@ -42,7 +42,7 @@ for (const args of [
   });
 }
 
-for (const scenario of ['ordinary', 'environment', 'serve', 'serve-stale', 'serve-restart', 'serve-detach', 'serve-blocked',
+for (const scenario of ['ordinary', 'environment', 'serve', 'serve-stale', 'serve-incomplete-task', 'serve-restart', 'serve-detach', 'serve-blocked',
   'serve-race', 'serve-checkout', 'serve-lost', 'serve-return-at-claim',
   'serve-unstarted', 'serve-before-bind', 'serve-before-enroll', 'serve-verification-only',
   'archive', 'archive-followup', 'archive-tail', 'unchanged', 'detached-cli', 'terminal', 'format',
@@ -158,6 +158,12 @@ exec "$@"
     const reserved = beforeBind || scenario === 'serve-before-enroll';
     if (opened && !beforeBind) f.cli('recovery', [...f.common, '--action', 'bind', '--task-id', id]);
     if (scenario.startsWith('serve')) {
+      // The receiver observes this path concurrently. Never expose a truncated
+      // task snapshot while changing its state.
+      const publishTask = (file, snapshot) => {
+        writeFileSync(`${file}.tmp`, JSON.stringify(snapshot));
+        renameSync(`${file}.tmp`, file);
+      };
       const soak = scenario === 'serve-detach' && process.env.FLUO_TEST_MANAGED_SOAK === '1';
       const args = [join(scripts, 'lane-v4-cli.mjs'), 'managed-bind', '--root', f.root,
         ...f.common, '--assignment-file', assignment, '--task-id', id, '--dev-env', '--serve'];
@@ -199,10 +205,6 @@ exec "$@"
       if (verificationOnly) {
         fixtureProcessTable(join(f.root, 'bin'));
         const entry = () => JSON.parse(readFileSync(f.lanePath)).issues[42];
-        const publish = (file, snapshot) => {
-          writeFileSync(`${file}.tmp`, JSON.stringify({ ...snapshot, terminal_at: new Date().toISOString() }));
-          renameSync(`${file}.tmp`, file);
-        };
         const execute = (post, call, command) => {
           post({ role: 'assistant', content: [{ type: 'toolCall', name: 'bash', id: call, arguments: { command } }] });
           const run = worker(command);
@@ -216,7 +218,7 @@ exec "$@"
         const head = f.git(f.worktree, 'rev-parse', 'HEAD');
         const tree = f.git(f.worktree, 'rev-parse', 'HEAD^{tree}');
         assert.notEqual(head, start);
-        publish(taskFile, { ...task, child_session_id: child, status: 'interrupted', final_response: null });
+        publishTask(taskFile, { ...task, child_session_id: child, status: 'interrupted', terminal_at: new Date().toISOString(), final_response: null });
         assert.equal((await closed)[0], 0, errors);
         assert.equal(output(cli('managed-seal')).execution_id, ready.execution_id);
         const lost = recovery('return');
@@ -264,7 +266,8 @@ exec "$@"
           text: phase === 'commentary' ? 'Checked candidate.\n' : JSON.stringify(result),
           textSignature: JSON.stringify({ v: 1, id: `msg_${phase}`, phase }) }));
         post({ role: 'assistant', content });
-        publish(file, { ...replacement, status: 'completed', final_response: content.map(item => item.text).join('') });
+        publishTask(file, { ...replacement, status: 'completed', terminal_at: new Date().toISOString(),
+          final_response: content.map(item => item.text).join('') });
         assert.equal((await verifier.closed)[0], 0, errors);
         assert.equal(output(cli('managed-seal')).execution_id, verifier.ready.execution_id);
         assert.deepEqual(output(recovery('return')).result, result);
@@ -303,12 +306,7 @@ exec "$@"
         const terminal_at = new Date().toISOString();
         const finished = { ...task, child_session_id: child, status: 'completed', terminal_at, final_response: 'Waiting',
           updated_at: terminal_at, residency_state: 'resident', host_pid: 42, host_claim: { pid: 42 } };
-        // Publish the terminal snapshot atomically while the receiver is watching.
-        const publishTerminal = (file, snapshot) => {
-          writeFileSync(`${file}.tmp`, JSON.stringify(snapshot));
-          renameSync(`${file}.tmp`, file);
-        };
-        publishTerminal(taskFile, finished);
+        publishTask(taskFile, finished);
         if (beforeBind) {
           const lane = JSON.parse(readFileSync(f.lanePath));
           lane.retry_policy = importedAdaptive;
@@ -430,7 +428,7 @@ exec "$@"
           previous_head_sha: start, head_sha: head, commit_sha: head, changed_files: ['docs/guide.md'],
           verification: [{ command, status: 'passed' }], fix_back_result: 'not-applicable', addressed_blockers: [], remaining_blockers: [] };
         post({ role: 'assistant', content: [{ type: 'text', text: JSON.stringify(result) }] });
-        publishTerminal(file, { ...workerTask, status: 'completed', terminal_at: new Date().toISOString(),
+        publishTask(file, { ...workerTask, status: 'completed', terminal_at: new Date().toISOString(),
           final_response: JSON.stringify(result) });
         assert.equal((await replacement.closed)[0], 0, errors);
         assert.match(cli('managed-run', '--token', 'a'.repeat(32)).stderr, /receiver only/);
@@ -535,11 +533,23 @@ process.exit(spawnSync(${JSON.stringify(git)}, args, { stdio: 'inherit' }).statu
         return;
       }
       if (scenario === 'serve-stale') {
-        writeFileSync(taskFile, JSON.stringify({ ...task, child_session_id: child, run_start_epoch: 2, notification: { run_epoch: 2 } }));
+        publishTask(taskFile, { ...task, child_session_id: child, run_start_epoch: 2, notification: { run_epoch: 2 } });
         submit('stale', 'echo stale >> counter');
         assert.equal((await closed)[0], 1, errors);
         assert.match(errors, /dispatch|epoch/);
         assert.equal(existsSync(effect), false);
+        return;
+      }
+      if (scenario === 'serve-incomplete-task') {
+        // Simulate observing the truncate window of a non-atomic writer.
+        writeFileSync(taskFile, '');
+        submit('unverified', 'echo forbidden >> counter');
+
+        assert.equal((await closed)[0], 1, errors);
+        assert.equal(JSON.parse(errors).kind, 'input-preparation');
+        assert.match(errors, /Unexpected end of JSON input/);
+        assert.equal(existsSync(effect), false);
+        assert.equal(existsSync(join(f.root, '.omo/managed-execution', marker.split(' ').at(-1), 'seal')), false);
         return;
       }
       const identity = submit('identity', 'pwd -P && git branch --show-current && git rev-parse --verify HEAD^{commit}');
@@ -580,8 +590,8 @@ process.exit(spawnSync(${JSON.stringify(git)}, args, { stdio: 'inherit' }).statu
       assert.equal(green.stdout.trim(), f.worktree);
       returned('green');
       event({ role: 'assistant', content: [{ type: 'text', text: 'No Result' }] });
-      writeFileSync(taskFile, JSON.stringify({ ...task, child_session_id: child, status: 'completed',
-        terminal_at: new Date().toISOString(), final_response: 'No Result' }));
+      publishTask(taskFile, { ...task, child_session_id: child, status: 'completed',
+        terminal_at: new Date().toISOString(), final_response: 'No Result' });
       assert.equal((await closed)[0], 0, errors);
       assert.equal(readFileSync(effect, 'utf8'), 'red\ngreen\n');
       assert.equal(output(cli('managed-seal')).execution_id, ready.execution_id);
