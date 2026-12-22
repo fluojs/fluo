@@ -6,7 +6,7 @@ import { compileFunction, constants } from 'node:vm';
 
 import { tsImport } from 'tsx/esm/api';
 import ts from 'typescript';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { runTypegenCommand } from './typegen.js';
 import { TypegenCompiler } from './typegen-compiler.js';
 import { TypegenCommandError } from './typegen-options.js';
@@ -206,30 +206,42 @@ describe('frozen compiler object association', () => {
     }
   }, 30_000);
 
-  it('round-trips the generated form action through authoritative URI version dispatch', async () => {
-    // Given: the HTTP compiler selects URI versioning for the existing form handler.
-    const cwd = await mkdtemp(join(tmpdir(), 'fluo-uri-form-'));
+  describe('authoritative URI version dispatch', () => {
     const application = fileURLToPath(new URL('../../../../examples/react-vite-ssr/tests/typegen-fixture/versioned-app.module.ts', import.meta.url));
-    const output = join(cwd, 'react-pages.ts');
-    const errors: string[] = [];
     const options = { parentURL: import.meta.url, tsconfig: tsconfigPath };
-    try {
-      const [react, runtime, typegen, platform] = await Promise.all([
-        tsImport('@fluojs/react', options), tsImport('@fluojs/runtime', options),
-        tsImport('@fluojs/react/typegen', options), tsImport('@fluojs/platform-fastify', options),
+    let href: string;
+
+    // Keep the real compiler and emitted-module load outside the HTTP test's deadline.
+    beforeAll(async () => {
+      const cwd = await mkdtemp(join(tmpdir(), 'fluo-uri-form-'));
+      const output = join(cwd, 'react-pages.ts');
+      const errors: string[] = [];
+      try {
+        const [react, runtime, typegen] = await Promise.all([
+          tsImport('@fluojs/react', options), tsImport('@fluojs/runtime', options),
+          tsImport('@fluojs/react/typegen', options),
+        ]);
+        const exit = await runTypegenCommand([application, '--output', output], {
+          cwd, loadReactTypegenModules: async () => ({ react, runtime, typegen }),
+          stderr: { write: (message) => { errors.push(message); } }, stdout: { write() {} },
+        });
+        expect({ exit, errors }).toEqual({ exit: 0, errors: [] });
+        const generated = await tsImport(pathToFileURL(output).href, import.meta.url);
+        href = generated.reactFormRoutes['POST /v2/v2/mutations/save SaveRouter save'].href();
+      } finally {
+        await rm(cwd, { recursive: true, force: true });
+      }
+    }, 30_000);
+
+    it('round-trips the generated form action', async () => {
+      const [runtime, platform, source] = await Promise.all([
+        tsImport('@fluojs/runtime', options), tsImport('@fluojs/platform-fastify', options),
+        tsImport(pathToFileURL(application).href, options),
       ]);
-      const exit = await runTypegenCommand([application, '--output', output], {
-        cwd, loadReactTypegenModules: async () => ({ react, runtime, typegen }),
-        stderr: { write: (message) => { errors.push(message); } }, stdout: { write() {} },
-      });
-      expect({ exit, errors }).toEqual({ exit: 0, errors: [] });
-      const generated = await tsImport(pathToFileURL(output).href, import.meta.url);
-      const source = await tsImport(pathToFileURL(application).href, options);
       const adapter = platform.FastifyHttpApplicationAdapter.create({ host: '127.0.0.1', port: 0 });
       const app = await runtime.FluoFactory.create(source.AppModule, { adapter });
       try {
         await app.listen();
-        const href = generated.reactFormRoutes['POST /v2/v2/mutations/save SaveRouter save'].href();
         // When: a real listener receives the generated URI action, not a guessed header strategy.
         const response = await fetch(new URL(href, adapter.getListenTarget().url), {
           method: 'POST',
@@ -242,9 +254,7 @@ describe('frozen compiler object association', () => {
       } finally {
         await app.close();
       }
-    } finally {
-      await rm(cwd, { recursive: true, force: true });
-    }
+    });
   });
 
   it.each(['headerOptions', 'mediaOptions', 'customOptions'])('rejects form href generation for $0 selection', async (optionsExport) => {

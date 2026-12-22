@@ -265,11 +265,12 @@ No Result is inferred even for a clean new commit.
 
 Retain the complete incomplete-run wrapper and raw child return in work-unit
 evidence, without publishing an implementation success fact or starting review.
-Monitor the listed existing commands to their actual exits, then resume the
-same child/assignment with its branch, starting head, contract, dirty work and
-optional PR intact. Do not rerun commands, terminate processes, auto-commit,
-automatically retry, or synthesize missing evidence. Run completion admission
-again when the resumed assignment returns. Binding mismatches and observation
+For a valid Result blocked only by per-worktree Biome LSP processes, use
+[the original PID settlement procedure](#observe-original-biome-lsp-settlement)
+without resuming the child. Otherwise monitor existing commands to their
+actual exits before using any separately authorized continuation. Do not rerun
+commands, terminate processes, auto-commit, automatically retry, or synthesize
+missing evidence. Binding mismatches and observation
 failures instead throw/emit `kind:"input-preparation"`,
 `fix_back_eligible:false` (CLI stderr, exit 1). Unobserved values remain
 unavailable in that diagnostic; never guess them or turn an unavailable probe
@@ -277,6 +278,49 @@ into incomplete-run. Restore input/observation access before continuing.
 Neither wrapper changes Result, exported issue-implement validators,
 implementerAuthority/leadAuthority, old facts/digests, engine decisions, Git,
 ledgers or remote state.
+
+#### Observe original Biome LSP settlement
+
+On the same host, user and PID namespace as the original observation, retain
+the first exit-2 JSON as `blocked.json` and the exact assignment, original
+Result and raw native return. Record the input file's SHA-256 before waiting
+(for example, `shasum -a 256 "$input_json"`). Require
+`reasons:["running-processes"]`, a clean committed HEAD and a valid Result.
+Check the reported command, PID, parent and attribution for every row.
+A per-worktree Biome LSP client and its descendant may be children of a shared
+`lsp-daemon`; the shared parent is not the target. Do not discard any gate row
+or infer its worktree from the executable name. If any row has unexplained
+ownership or work, stop for diagnosis, not readmission.
+
+From the trusted lead checkout, configure one bounded monitor whose command
+below watches only the original rows. Give it the absolute evidence path and
+canonical path of the existing assigned worktree. Preserve the last
+observation alongside the original failure. An unavailable/failed probe or
+monitor timeout leaves the work blocked; no signal is sent.
+
+```sh
+observer=.agents/skills/execute-lane/scripts/observe-blocking-pids.mjs
+while :; do
+  if node "$observer" "$blocked_json" "$worktree"; then
+    printf '%s\n' ORIGINAL_PIDS_ABSENT
+    break
+  else
+    status=$?
+    [ "$status" -eq 2 ] || exit "$status"
+  fi
+  sleep 1
+done
+```
+
+On `ORIGINAL_PIDS_ABSENT`, compare the saved input digest and confirm unchanged
+assignment, original Result and candidate HEAD. Run the same `implement-result`
+command once with the same input file. For a prospectively bound recovery,
+repeat `recovery --action return` from its pinned producer instead; do not re-open
+or bind. Retain the fresh observation separately. An absent PID is not an
+implementation PASS or a guarantee of a successful exit. A new worktree
+process or any other gate failure still blocks. Do not send signals, omit
+other processes, re-run validation commands, redispatch, or change the
+assignment/Result to get acceptance.
 
 ### Local validation requirements and PATH
 

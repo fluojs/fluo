@@ -94,15 +94,18 @@ export function issueReview(root, grant, reviewer, preparation) {
     const { pages, transfer } = preparation;
     check(!/[\r\n]/u.test(challenge), 'invalid challenge path');
     handoff.pages = pages;
+    const last_index = pages.count - 1;
     handoff.prompt = [
       marker, challenge,
-      `Parent: ${runtime.parent}. After your role, native read the challenge above once (offset:1, limit:2000).`,
-      'Check token, parent, reviewer and grant before any pages. On mismatch or incomplete input stop without a verdict.',
+      `Parent: ${runtime.parent}. After your role, use native read on the absolute challenge path above once (offset:1, limit:2000).`,
+      'Match token, parent, reviewer and grant against this dispatch before reading any page.',
+      'Authentication uses your native read transcript: the canonical writer binds it to your assigned task/session and verifies the source digests and every response byte. Do not compute a hash in chat or request shell, MCP, or another tool.',
       `Transfer: ${JSON.stringify(transfer)}`,
-      `Pages: ${JSON.stringify(pages)}`,
-      `Native read 0.txt through ${pages.count - 1}.txt in that directory sequentially, once each (offset:1, limit:2000).`,
-      'Use only each first text block. Strip literal display line breaks. Join files through each inclusive ends index before parsing JSON.',
-      'Verify manifest binding, offsets and byte counts. Concatenate decoded unit text without separators before checking prepared digest; boundaries may split tokens.',
+      `Pages: ${JSON.stringify({ ...pages, tool: 'read', first_index: 0, last_index, offset: 1, limit: 2000 })}`,
+      `Use native read with the absolute path ${pages.directory}/<index>.txt in numeric order 0 through ${last_index}, inclusive. Wait for each response before reading the next page. The last required page is ${pages.directory}/${last_index}.txt; do not stop before it.`,
+      'Take the first text block only; ignore separate runtime notices. Remove only literal display line breaks, not escaped JSON newlines. Join pages without separators through each inclusive ends index and parse that complete JSON object. The first group is the manifest; the rest are its units in order.',
+      'Compare the manifest binding and declared prepared digest with Transfer. Check the unit order, offsets and byte counts. Concatenate decoded unit text without separators before parsing the prepared JSON. Page and unit boundaries may split tokens, paths, or JSON escapes; do not infer missing text or insert characters.',
+      'On a mismatch, failed read, or incomplete range, report the first affected file and stop without a verdict. Read the entire prepared input before judging.',
     ].join('\n');
   }
   store(challenge, { token, parent_session_id: runtime.parent, reviewer, grant });
