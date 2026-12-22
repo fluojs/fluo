@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { createPreflight } from '../../issue-preflight/scripts/contracts.mjs';
 import { checkpoint } from './lane-checkpoint.mjs';
 import { fixtureProcessTable } from './managed-execution.test.mjs';
@@ -133,6 +134,54 @@ async function interruptedProcessReturn(t, followup = false, legacy = false) {
   assert.equal((await closed)[0], 0);
   return f;
 }
+
+test('native recovery: observe original PID absence before readmitting the same native Result', async t => {
+  const f = fixture(t);
+  f.finish([block('final_answer', JSON.stringify(f.result))]);
+  const child = spawn(process.execPath, ['-e', `
+    const { spawn } = require('node:child_process');
+    const descendant = spawn(process.execPath, ['-e', 'process.stdin.resume(); process.stdout.write("ready");'],
+      { cwd: '..' });
+    descendant.stdout.once('data', () => process.stdout.write(String(descendant.pid)));
+    process.stdin.on('end', () => descendant.stdin.end());
+    process.stdin.resume();
+  `],
+    { cwd: f.worktree, timeout: 30_000 });
+  t.after(() => child.stdin.end());
+  const closed = once(child, 'close');
+  const [ready] = await once(child.stdout, 'data', { signal: AbortSignal.timeout(10_000) });
+  const descendant = Number(ready.toString());
+  const pids = [child.pid, descendant].sort((a, b) => a - b);
+  const raw = f.step('return');
+  assert.deepEqual(raw.reasons, ['running-processes']);
+  const blocked = join(f.dir(), 'incomplete.json');
+  const original = readFileSync(blocked);
+  const bad = join(f.dir(), 'sibling-projection.json');
+  const sibling = `${f.worktree}-sibling`;
+  mkdirSync(sibling);
+  json(bad, { ...raw, processes: [{ pid: child.pid, ppid: process.pid,
+    command: 'node', attribution: { kind: 'cwd', path: sibling } }] });
+  const observer = fileURLToPath(new URL('./observe-blocking-pids.mjs', import.meta.url));
+  const report = path => spawnSync(process.execPath, [observer, path, f.worktree], { encoding: 'utf8' });
+
+  const active = report(blocked);
+  assert.equal(active.status, 2, active.stderr);
+  assert.deepEqual(JSON.parse(active.stdout), { status: 'pids-present', remaining: pids });
+  const wrong = report(bad);
+  assert.equal(wrong.status, 1);
+  assert.equal(wrong.stdout, '');
+  assert.match(JSON.parse(wrong.stderr).reason, /not attributed to the assigned worktree/u);
+  child.stdin.end();
+  assert.deepEqual(await closed, [0, null]);
+  const absence = report(blocked);
+  assert.equal(absence.status, 0, absence.stderr);
+  assert.deepEqual(JSON.parse(absence.stdout), { status: 'pids-absent', remaining: [] });
+
+  const admission = f.step('return');
+  assert.equal(admission.status, 'accepted');
+  assert.deepEqual(admission.result, f.result);
+  assert.deepEqual(readFileSync(blocked), original);
+});
 
 for (const legacy of [false, true]) test(`native recovery: interrupted process-only admission preserves its receipt and reobserves settlement${legacy ? ' (legacy)' : ''}`, async t => {
   const f = await interruptedProcessReturn(t, false, legacy);

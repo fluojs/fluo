@@ -135,7 +135,9 @@ external service, Git mutation or direct ledger edit is needed.
    wrapper. If ordinary admission succeeds, record the unchanged Result using
    the success wrapper described below; no correction is necessary.
    If a valid Result is incomplete solely because commands remain running,
-   observe their normal settlement, then call the same `recovery --action
+   observe their normal settlement (for per-worktree Biome LSP, follow
+   [the original PID procedure](operations-stage-preparation.md#observe-original-biome-lsp-settlement)),
+   then call the same `recovery --action
    return` again. This uses the preserved native Result, not a second task
    return, and appends a separate fresh admission observation. Until the
    fresh observation accepts, review remains blocked. Do not restart commands
