@@ -500,6 +500,49 @@ describe('DefaultValidator', () => {
     }
   });
 
+  describe('IsObject', () => {
+    class ObjectFieldDto {
+      @IsObject()
+      objectField: unknown;
+    }
+
+    class ObjectFieldValue {
+      ok = true;
+    }
+
+    const nullPrototypeRecord: Record<string, unknown> = Object.create(null);
+    nullPrototypeRecord.ok = true;
+
+    it.each([
+      ['an object literal', { ok: true }],
+      ['a null-prototype record', nullPrototypeRecord],
+    ])('accepts %s as the field value', async (_label, objectField) => {
+      const validator = new DefaultValidator();
+      const input = Object.assign(new ObjectFieldDto(), { objectField });
+
+      const result = validator.validate(input, ObjectFieldDto);
+
+      await expect(result).resolves.toBeUndefined();
+    });
+
+    it.each([
+      ['a class instance', new ObjectFieldValue()],
+      ['a Date', new Date(0)],
+      ['a Map', new Map([['ok', true]])],
+      ['a Set', new Set([true])],
+    ])('reports INVALID_OBJECT for %s as the field value', async (_label, objectField) => {
+      const validator = new DefaultValidator();
+      const input = Object.assign(new ObjectFieldDto(), { objectField });
+
+      const result = validator.validate(input, ObjectFieldDto);
+
+      await expect(result).rejects.toBeInstanceOf(DtoValidationError);
+      await expect(result).rejects.toMatchObject({
+        issues: [{ code: 'INVALID_OBJECT', field: 'objectField' }],
+      });
+    });
+  });
+
   it('covers documented presence and identity validators with pass and fail contracts', async () => {
     class AdditionalDocumentedValidatorsDto {
       @IsDefined({ message: 'requiredField must be defined' })
