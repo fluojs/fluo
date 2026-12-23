@@ -91,17 +91,9 @@ async function settled(page: Page, key = '__sessionSignal') {
   await page.evaluate((key) => Reflect.get(window, key), key);
 }
 async function connected(page: Page) {
-  await page.locator('form[data-enhanced]').first().evaluate((form) => {
-    if (form.getAttribute('data-enhanced') === 'true') return;
-    return new Promise<void>((resolve, reject) => {
-      const observer = new MutationObserver(() => {
-        if (form.getAttribute('data-enhanced') !== 'true') return;
-        observer.disconnect(); clearTimeout(timeout); resolve();
-      });
-      const timeout = setTimeout(() => { observer.disconnect(); reject(new Error('Provider not connected')); }, 10_000);
-      observer.observe(form, { attributes: true, attributeFilter: ['data-enhanced'] });
-    });
-  });
+  // Hydration can replace the SSR node. Re-resolve the login form on every check.
+  await expect(page.getByRole('form', { name: 'Session login', exact: true }))
+    .toHaveAttribute('data-enhanced', 'true', { timeout: 10_000 });
 }
 async function login(page: Page, identity: 'a' | 'b') {
   await watch(page, '[data-session-state]', `demo:${identity}`);

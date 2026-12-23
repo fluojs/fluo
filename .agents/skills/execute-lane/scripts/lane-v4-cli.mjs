@@ -79,6 +79,7 @@ import { RECOVERY_BUDGET_MS } from "./retry-budget.mjs";
 import { isolatedLane, observeIsolationDecision, prepareIsolatedFixBack } from "./isolated-fix-back.mjs";
 import { managedMarker, managedRoots, serveManaged } from "./managed-execution.mjs";
 import { attemptPreflight, recoveryProducer } from "./workflow-preparation.mjs";
+import { cleanupRemote } from "./cleanup-remote.mjs";
 import { assertIssueOwnership } from "./issue-ownership.mjs";
 import { beginIndependentAttempt, guardIndependentAttempt, inspectIndependentAttemptSource,
 	requireIndependentAdmission, requireIndependentDispatch, requireIndependentPreflight } from "./independent-attempt.mjs";
@@ -1486,7 +1487,7 @@ const main = async () => {
 	const adjustment = adjustments.includes(command);
 	const capture = ["checkpoint", "resume"].includes(command);
 	const retryWrite = ["enable-recovery-budget", "begin-retry", "interrupt-retry"].includes(command);
-	const attemptWrite = ["independent-attempt", "bind-attempt-preflight", "require-ownership"].includes(command);
+	const attemptWrite = ["independent-attempt", "bind-attempt-preflight", "require-ownership", "cleanup-remote"].includes(command);
 	if (membership || adjustment || capture || retryWrite || attemptWrite) {
 		const laneRelativePath = relative(realpathSync(root), lanePath);
 		if (laneRelativePath === ".." || laneRelativePath.startsWith(`..${sep}`)) {
@@ -1912,6 +1913,20 @@ const main = async () => {
 	let entry = issueEntry(lane, issue);
 	const recovery = entry.facts?.["implementation-recovery"]?.value;
 	const recoveryPending = recovery && recovery.stage !== "recorded";
+	if (command === "cleanup-remote") {
+		assertRecoveryLead(realpathSync(root));
+		const approval = readLeadInput(root, arg(args, "--cleanup-input"));
+		const row = observeCoordinated(lane).coordinated.find(item => item.issue === issue);
+		const repository = row.obs.effectiveRepository ?? run(root, "gh", ["repo", "view", "--json", "url", "--jq", ".url"])
+			?.replace(/^https:\/\//u, "");
+		if (!repository || repository.toLowerCase() !== approval.repository || !repository.startsWith("github.com/") ||
+			!matchesRootRepository(root, repository.slice("github.com/".length)) || paused(lane, issue)) {
+			throw new TypeError("remote cleanup requires the approved repository and an active issue");
+		}
+		checkOwner(lane, issue);
+		process.stdout.write(`${JSON.stringify(cleanupRemote(root, row, approval))}\n`);
+		return;
+	}
 	if (command === "require-ownership") {
 		const authority = arg(args, "--authority");
 		const repository = arg(args, "--repository");
