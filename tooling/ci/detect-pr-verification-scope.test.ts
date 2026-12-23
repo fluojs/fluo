@@ -58,11 +58,12 @@ it('resolveVerificationScope: leaf and foundation changes -> real companion cons
 
 describe('shouldForceFullVerificationByPath', () => {
   it.each([
-    'book/series.json',
+    'unknown/manifest.json',
+    'unknown/guides/health.md',
     'docs/guides/jwt-module-example.md',
     'docs/contracts/testing-guide.ko.md',
     'tooling/governance/fixtures/source-ranges/shutdown.txt',
-  ])('keeps full verification for an isolated manuscript or migrated framework input: %s', (path) => {
+  ])('keeps full verification for an unknown path or executable framework guide: %s', (path) => {
     expect(resolveVerificationScope([path]).mode).toBe('full');
   });
 

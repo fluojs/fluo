@@ -8,7 +8,7 @@ The [shutdown source ranges](../../tooling/governance/fixtures/source-ranges/shu
 
 ## Scope and Prerequisites
 
-This EN/KO pair owns the runtime lifecycle, shutdown admission, and cleanup retry contracts under the [documentation authority policy](../contracts/documentation-authority.md). Books and CONTEXT explain and link to this owner. It covers the current checkout's `@fluojs/runtime`, DI, Node/Fastify, and host-owned adapter boundaries, not verification of every published version. Terminus HTTP health/readiness decisions belong to the separate [health contract](../contracts/health-and-readiness.md).
+This EN/KO pair owns the runtime lifecycle, shutdown admission, and cleanup retry contracts under the [documentation authority policy](../contracts/documentation-authority.md). CONTEXT explains and links to this owner. It covers the current checkout's `@fluojs/runtime`, DI, Node/Fastify, and host-owned adapter boundaries, not verification of every published version. Terminus HTTP health/readiness decisions belong to the separate [health contract](../contracts/health-and-readiness.md).
 
 | Field | Prerequisite and public surface |
 | --- | --- |
@@ -131,11 +131,11 @@ try {
 // events: ['init', 'bootstrap', 'destroy', 'shutdown:manual']
 ```
 
-Use `FluoFactory.create(AppModule, { adapter })`, then `app.listen()` and `app.close()` for HTTP applications. Host-owned requests follow the adapter attachment recipe. Human applications appear in Book volume 1 chapter 23, `ch23-lifecycle-and-readiness`, and legacy `book/advanced/ch09-app-context`.
+Use `FluoFactory.create(AppModule, { adapter })`, then `app.listen()` and `app.close()` for HTTP applications. Host-owned requests follow the adapter attachment recipe.
 
 ## Machine Contract and Execution Evidence
 
-Only the JSON below is consumed as machine fields by `tooling/governance/runtime-shutdown-terminality.test.ts`. `shutdownOrder` lists parent runtime phases after child close. Natural-language sentences, Book narrative, and CONTEXT summaries are not checker keys. Sentinel checks detect deletion, duplication, and field drift but do not alone prove meaning or runtime behavior. Legacy Book runtime source excerpt equality remains a separate consumer check.
+Only the JSON below is consumed as machine fields by `tooling/governance/runtime-shutdown-terminality.test.ts`. `shutdownOrder` lists parent runtime phases after child close. Natural-language sentences and CONTEXT summaries are not checker keys. Sentinel checks detect deletion, duplication, and field drift but do not alone prove meaning or runtime behavior.
 
 <!-- fluo:lifecycle-shutdown:start -->
 ```json

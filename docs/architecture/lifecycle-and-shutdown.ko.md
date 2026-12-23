@@ -8,7 +8,7 @@
 
 ## 범위와 사전 조건
 
-이 EN/KO 문서 쌍은 [문서 권위 정책](../contracts/documentation-authority.ko.md)에 따른 runtime lifecycle, 종료 admission, cleanup 재시도의 기준 Docs입니다. Book과 CONTEXT는 이 계약을 설명하고 연결하는 소비자입니다. 현재 checkout의 `@fluojs/runtime`과 DI, Node/Fastify 및 host-owned adapter 경계를 다룹니다. 배포된 모든 버전에서 검증했다는 뜻은 아닙니다. Terminus HTTP health/readiness 판정은 별도 [health 계약](../contracts/health-and-readiness.ko.md)의 범위입니다.
+이 EN/KO 문서 쌍은 [문서 권위 정책](../contracts/documentation-authority.ko.md)에 따른 runtime lifecycle, 종료 admission, cleanup 재시도의 기준 Docs입니다. CONTEXT는 이 계약을 설명하고 연결하는 소비자입니다. 현재 checkout의 `@fluojs/runtime`과 DI, Node/Fastify 및 host-owned adapter 경계를 다룹니다. 배포된 모든 버전에서 검증했다는 뜻은 아닙니다. Terminus HTTP health/readiness 판정은 별도 [health 계약](../contracts/health-and-readiness.ko.md)의 범위입니다.
 
 | 항목 | 전제와 공개 표면 |
 | --- | --- |
@@ -131,11 +131,11 @@ try {
 // events: ['init', 'bootstrap', 'destroy', 'shutdown:manual']
 ```
 
-HTTP 앱은 `FluoFactory.create(AppModule, { adapter })` 뒤 `app.listen()`과 `app.close()`를 사용합니다. Host-owned 요청은 해당 adapter 연결 recipe를 따릅니다. 적용 설명은 Book 1권 23장 `ch23-lifecycle-and-readiness`와 legacy `book/advanced/ch09-app-context`에 있습니다.
+HTTP 앱은 `FluoFactory.create(AppModule, { adapter })` 뒤 `app.listen()`과 `app.close()`를 사용합니다. Host-owned 요청은 해당 adapter 연결 recipe를 따릅니다.
 
 ## 기계 소비 계약과 실행 근거
 
-아래 JSON만 `tooling/governance/runtime-shutdown-terminality.test.ts`가 기계 필드로 소비합니다. `shutdownOrder`는 child close 이후 부모 runtime phase 순서입니다. 자연어 문장, Book 서사, CONTEXT 요약은 검증 key가 아닙니다. Sentinel 검사는 삭제·중복·필드 변경을 검출하지만 의미나 runtime 동작을 단독으로 증명하지 않습니다. Legacy Book의 실제 runtime source excerpt 일치 검사는 별도 consumer 검사로 유지합니다.
+아래 JSON만 `tooling/governance/runtime-shutdown-terminality.test.ts`가 기계 필드로 소비합니다. `shutdownOrder`는 child close 이후 부모 runtime phase 순서입니다. 자연어 문장과 CONTEXT 요약은 검증 key가 아닙니다. Sentinel 검사는 삭제·중복·필드 변경을 검출하지만 의미나 runtime 동작을 단독으로 증명하지 않습니다.
 
 <!-- fluo:lifecycle-shutdown:start -->
 ```json

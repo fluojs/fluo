@@ -5162,7 +5162,7 @@ const defects = [
     const bytes = readFileSync(join(v.input.artifact_root, 'focused.stdout')); bytes[0] ^= 1;
     writeFileSync(join(v.input.artifact_root, 'focused.stdout'), bytes);
   }, /focused stdout: artifact digest mismatch/u],
-  ['missing-footprint-category', (v) => { delete v.input.footprint.categories.book; }, /categories: non-canonical keys/u],
+  ['missing-footprint-category', (v) => { delete v.input.footprint.categories.governance; }, /categories: non-canonical keys/u],
   ['wrong-footprint-source', (v) => {
     v.input.footprint.categories.governance.sources[0].sha256 = 'd'.repeat(64);
   }, /source digest mismatch/u],

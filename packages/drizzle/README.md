@@ -59,7 +59,7 @@ const persistence = DrizzleModule.forRoot({
 
 The synchronous `drizzle-orm/bun-sqlite` transaction runner is **unsupported** for this wrapper. It can commit before an async callback finishes: `current()` still selects the transaction handle, but a write can persist after a later callback exception. `strictTransactions: true` checks only that `database.transaction(...)` exists; it cannot detect a runner that does not await the callback. No generic runtime guard is added: no side-effect-free check has been demonstrated that identifies every synchronous driver before user work begins. Choose an async driver and verify rollback against its actual database. The Bun evidence here covers exception-based commit/rollback and module lifecycle, **not** the Node-scoped Result rollback observer or after-commit guarantees.
 
-Deno, Cloudflare Workers, and other unverified non-Node hosts are outside this root-wrapper support. For those hosts, or when using a driver unsuitable for the wrapper, register the raw Drizzle handle behind application-owned fluo providers such as `{ provide, useFactory }` or `{ provide, useValue }`. The package chooser/surface docs and Bun/Cloudflare book chapters show the raw-provider pattern.
+Deno, Cloudflare Workers, and other unverified non-Node hosts are outside this root-wrapper support. For those hosts, or when using a driver unsuitable for the wrapper, register the raw Drizzle handle behind application-owned fluo providers such as `{ provide, useFactory }` or `{ provide, useValue }`. The package chooser/surface docs show the raw-provider pattern.
 
 ## When to Use
 
@@ -237,7 +237,6 @@ Use the `shouldRollback` example below with this configuration. Existing wrapper
 - `TransactionRollbackUnconfirmedError`: positive native rollback confirmation is absent, so a normal Result cannot be returned.
 
 On a directly connected `Client`, a rejected `BEGIN` releases the observer's claim automatically, so the next independent observation scope reuses the same client for `BEGIN` and `COMMIT` without a manual release, `ROLLBACK`, or observer recreation. While that first `BEGIN` is still pending, an overlapped `BEGIN` from another observation scope is rejected before the underlying query and does not release the pending owner. A rejected `BEGIN` itself is never positive rollback confirmation.
-
 
 `shouldRollback` is an opt-in synchronous predicate for a callback's normal return value. This complete consumer helper accepts a registered Node PostgreSQL wrapper. `persist` performs DB work through that same wrapper's `current()` or facade. `Result` is consumer-defined; Fluo introduces no global result shape.
 

@@ -155,7 +155,7 @@ describe('source excerpt guard', () => {
 });
 
 describe('DI disposal ownership governance', () => {
-  it('keeps all five ownership guarantees in the English package and advanced book', () => {
+  it('keeps all five ownership guarantees in the English package and lifecycle guide', () => {
     // Given
     const companions = [read('packages/di/README.md'), read('docs/architecture/di-and-modules.md')];
 
@@ -167,7 +167,7 @@ describe('DI disposal ownership governance', () => {
     }
   });
 
-  it('keeps all five ownership guarantees in the Korean package and advanced book', () => {
+  it('keeps all five ownership guarantees in the Korean package and lifecycle guide', () => {
     // Given
     const companions = [read('packages/di/README.ko.md'), read('docs/architecture/di-and-modules.ko.md')];
 

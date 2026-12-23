@@ -8,12 +8,12 @@ Preparation does not mutate a lane ledger.
 
 The footprint binds `version:1`, `issue`, fresh `issue_sha256`, pinned
 `base_sha`, `categories` and `caller_searches`. Every category (`direct_callers`,
-`reflective_integration`, `governance`, `book`, `en_ko_owners`, `context`,
+`reflective_integration`, `governance`, `en_ko_owners`, `context`,
 `generated_consumers`, `existing_tests`) contains exactly
 `{affected:boolean, reason:string, sources:[{path,sha256}], searches:string[]}`.
 Sources are complete files from the pinned commit; preparation authenticates
 their bytes with Git. Record actual queries and inspected paths, including
-Reflect.get/property consumers, source guards, Book excerpts, EN/KO owners
+Reflect.get/property consumers, source guards, outbound learning links, EN/KO owners
 and CONTEXT, generated sourceFingerprint/consumers and existing tests. An
 affected category requires a source; an unaffected category still requires
 investigation and concrete rationale. No category implicitly mandates editing

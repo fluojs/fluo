@@ -5,7 +5,7 @@
 
 ## Scope and ownership
 
-This document and its Korean companion are the canonical Docs owner for `@fluojs/terminus` registration, runtime health responses, and HTTP readiness decisions. The [package README](../../packages/terminus/README.md) retains installation and package-specific API usage and summarizes this contract. Under [Documentation Authority](./documentation-authority.md), the Book, CONTEXT, and migration map explain and follow this owner.
+This document and its Korean companion are the canonical Docs owner for `@fluojs/terminus` registration, runtime health responses, and HTTP readiness decisions. The [package README](../../packages/terminus/README.md) retains installation and package-specific API usage and summarizes this contract. Under [Documentation Authority](./documentation-authority.md), CONTEXT and migration map explain and follow this owner.
 
 The scope is the current checkout's `@fluojs/terminus` 2.x and `@fluojs/runtime` HTTP dispatcher. Node.js support remains `>=24.0.0 <27`; the shared root omits package-wide `engines.node`, while Node-only probes remain on the explicit `/node` subpath. Host-owned HTTP also requires the host to connect the dispatcher before routes are reachable. Import safety at the root does not guarantee that Node filesystem, process memory, or Redis drivers work on every host. This document does not claim execution against the latest published packages or external databases.
 
@@ -168,7 +168,7 @@ pnpm exec vitest run packages/terminus/src packages/runtime/src/health/health.te
 
 - [NestJS Migration Map](../getting-started/migrate-from-nestjs.md): the boundary from controller-owned health checks to module composition.
 - [Ops Metrics/Terminus example](../../examples/ops-metrics-terminus/src/app.ts): actual module registration and endpoint middleware composition.
-- [Volume 1, Chapter 23](https://github.com/fluojs/fluo-books/blob/main/book/01-fluoblog/ch23-lifecycle-and-readiness.md): applying lifecycle/readiness in a product. The [previous-edition health chapter](https://github.com/fluojs/fluo-books/blob/main/book/beginner/ch18-health.md) remains available as reference material; these Docs are the canonical owner.
+
 ## Compatible Terminus service copies
 
 `TerminusHealthService` can be injected through compatible same-realm package copies only when normal module exports make its owner registration visible. This does not discover or globalize indicators, Prisma, Drizzle, Redis clients, transactions, or private readiness state.

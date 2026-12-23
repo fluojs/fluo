@@ -126,7 +126,7 @@ Mongoose connection ownership은 애플리케이션에 남아 있습니다. `Mon
 
 ## 커밋 후 작업
 
-이 절은 세 wrapper의 `afterCommit` 실행 순서·실패·수명 계약의 규범 원본입니다. 각 패키지 README는 공개 import, 호출 인자, decorator overload와 캐시 무효화 예제를 소유하며, Book과 웹사이트는 이 계약에서 파생됩니다.
+이 절은 세 wrapper의 `afterCommit` 실행 순서·실패·수명 계약의 규범 원본입니다. 각 패키지 README는 공개 import, 호출 인자, decorator overload와 캐시 무효화 예제를 소유하며, 웹사이트는 이 계약에서 파생됩니다.
 
 | 계약 필드 | 동작 |
 | --- | --- |

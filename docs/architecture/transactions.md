@@ -126,7 +126,7 @@ Verification must compare this contract with each wrapper's implementation, pack
 
 ## After-Commit Work
 
-This section is the normative owner of `afterCommit` ordering, failure, and lifetime across the three wrappers. Each package README owns public imports, call arguments, decorator overloads, and cache invalidation examples; Books and the website derive from this contract.
+This section is the normative owner of `afterCommit` ordering, failure, and lifetime across the three wrappers. Each package README owns public imports, call arguments, decorator overloads, and cache invalidation examples; the website derives from this contract.
 
 | Contract field | Behavior |
 | --- | --- |

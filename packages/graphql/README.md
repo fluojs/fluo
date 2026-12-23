@@ -66,8 +66,7 @@ class GraphqlSettings {
 export class AppModule {}
 ```
 
-No separate example application is added for async registration: this Quick Start and
-[Chapter 18](../../book/intermediate/ch18-graphql.md) are the maintained example surfaces.
+This Quick Start demonstrates async registration without a separate example application.
 Register resolver classes in the application module's `providers`. The optional `resolvers`
 array is only an allowlist for already registered resolver providers; omit it or pass `[]` to
 discover every registered resolver.

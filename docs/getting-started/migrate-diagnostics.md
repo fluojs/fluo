@@ -34,5 +34,3 @@ Diagnostics is portable and depends on neither host builtins nor runtime/Studio 
 ## Verification
 
 The diagnostics README owns full ownership/default/failure/privacy contracts. Runtime producer round-trips are in `packages/runtime/src/diagnostics-conformance.test.ts`, CLI report round-trips in `packages/cli/src/cli.test.ts`, isolated declarations/imports in `packages/diagnostics/src/portable-boundary.test.ts`, and existing consumer fixtures in `packages/studio/src/contracts.test.ts`.
-
-The existing Book `ch18-cli-and-studio` retains the same artifact learning path and is connected to diagnostics in `book/series.json`. No chapter prose changes are needed because wire and execution semantics remain unchanged.

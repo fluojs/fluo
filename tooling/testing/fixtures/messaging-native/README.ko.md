@@ -114,6 +114,6 @@ Redis replacement listener의 UUID event-group recovery는 이 runner가 입증�
 않습니다. supplied gRPC server의 native 종료 경계는
 `packages/microservices/src/transports/grpc-transport.native-stream-regression.test.ts`가
 별도로 검증하며 기존 fake owner 검증도 보존합니다. Redis cursor·disabled reclaim·fallback 및 request-scoped disposal의
-결정적 세부 검증은 기존 suite가 계속 담당합니다. Book은 변경하지 않습니다.
+결정적 세부 검증은 기존 suite가 계속 담당합니다.
 API signature는 변경하지 않으며 microservices patch가 기존 stream 실패 및 shutdown
 계약을 복원합니다.

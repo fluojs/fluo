@@ -48,7 +48,7 @@ function isCleanDistChange(path) {
 }
 
 function isDocsChange(path) {
-  return path.startsWith('docs/') || path.startsWith('book/') || /(^|\/)README(?:\.ko)?\.md$/u.test(path)
+  return path.startsWith('docs/') || /(^|\/)README(?:\.ko)?\.md$/u.test(path)
     || /^packages\/[^/]+\/.+\.md$/u.test(path) || path.startsWith('tooling/governance/');
 }
 

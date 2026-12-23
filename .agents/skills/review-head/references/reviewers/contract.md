@@ -12,7 +12,7 @@ obligations, and release governance.
 - PR title, body, template axes, and claimed verification for `remote-pr`
 - changed package README and README.ko.md contracts
 - affected public exports, defaults, errors, lifecycle, and adapter behavior
-- relevant `docs/contracts/*`, `docs/reference/*`, book, and examples
+- relevant `docs/contracts/*`, `docs/reference/*`, learning links, and examples
 - Changeset, migration, versioning, and release-workflow obligations
 
 ## Canonical references
@@ -34,7 +34,7 @@ Use a more specific package contract when it governs the changed behavior.
 2. Are caller-visible API, defaults, errors, lifecycle order, configuration,
    adapter behavior, and intentional limitations consistent with canonical
    contracts?
-3. Are required README, EN/KO, docs, book, example, test, and TSDoc companions
+3. Are required README, EN/KO, docs, learning link, example, test, and TSDoc companions
    present and mutually consistent?
 4. Does a public `@fluojs/*` change include an appropriate Changeset or a
    concrete, policy-valid no-release rationale?

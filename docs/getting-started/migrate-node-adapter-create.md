@@ -63,7 +63,7 @@ await app.close();
 - Runtime regressions: `packages/platform-nodejs/src/adapter-create.test.ts`, `src/index.test.ts`, `src/lifecycle.test.ts`, and `src/lifecycle.integration.test.ts`.
 - Published consumer regressions: `packages/platform-nodejs/src/published-declaration-surface.test.ts` and `src/node-adapter-consumer.test-fixture.ts` check root/internal type imports, static options/return types, constructors, JavaScript exports, and class identity.
 - CLI regression: `packages/cli/src/new/scaffold.test.ts`. Docs enforcement companion: `tooling/governance/node-adapter-creation.test.ts`.
-- The consumer audit includes CLI, runtime, GraphQL, OpenAPI, Socket.IO, and WebSockets tests; package READMEs; website Docs; and EN/KO `book/03-internals/ch13-node-adapters`, `book/intermediate/ch21-express-node`, and `book/advanced/ch10-runtime-branching`. Historical changelogs remain records of their releases and are not rewritten.
+- The consumer audit includes CLI, runtime, GraphQL, OpenAPI, Socket.IO, and WebSockets tests; package READMEs; website Docs. Historical changelogs remain records of their releases and are not rewritten.
 
 ```bash
 pnpm --filter '@fluojs/platform-nodejs...' build
@@ -73,4 +73,4 @@ pnpm verify:platform-consistency-governance
 pnpm verify:docs
 ```
 
-The API removal and generated starter bootstrap ownership change carry platform-nodejs and CLI patch Changesets at the maintainer's explicit request. The patch classification does not remove the migration requirements or preserve the deleted APIs. HTTP/runtime README consumer updates also carry patch metadata for shipped README alignment without changing those packages' runtime behavior. Other Docs/Book and other-package test-only edits do not independently change a shipped API. The command list is a verification procedure, not an execution receipt.
+The API removal and generated starter bootstrap ownership change carry platform-nodejs and CLI patch Changesets at the maintainer's explicit request. The patch classification does not remove the migration requirements or preserve the deleted APIs. HTTP/runtime README consumer updates also carry patch metadata for shipped README alignment without changing those packages' runtime behavior. Other Docs and other-package test-only edits do not independently change a shipped API. The command list is a verification procedure, not an execution receipt.

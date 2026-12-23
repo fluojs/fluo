@@ -6,8 +6,7 @@ The CLI observes previous/current merge-bases against immutable origin/base,
 both authored path sets, and their actual head-to-head delta with
 `--no-renames -z`. The delta intersected with the union of authored paths must
 be nonempty explanatory Markdown. A closed allowlist admits root/package
-README pairs, `docs/guides`, `docs/getting-started`, `docs/architecture` Markdown,
-and numbered Book chapters. Instructions, governance, tests/fixtures,
+README pairs, `docs/guides`, `docs/getting-started` and `docs/architecture` Markdown. Instructions, governance, tests/fixtures,
 generated or machine-read Markdown, MDX and unknown roles are excluded.
 Every non-explanatory authored path must retain identical raw blob SHA-256
 and Git mode at both heads, including paths previously authored then removed.

@@ -109,7 +109,7 @@
     { "id": "packed", "runtime": "primary", "dependencies": ["build"], "capabilities": ["packed-consumers"], "inputs": ["build.tar"], "outputs": [], "commands": [{ "executable": "pnpm", "argv": ["install", "--frozen-lockfile"], "cwd": "." }, { "executable": "node", "argv": ["tooling/testing/duplicate-module-safety.mjs"], "cwd": "." }] }
   ],
   "scope": {
-    "fullPrefixes": [".github/", ".agents/", "docs/", "book/", "tooling/ci/", "tooling/babel/", "tooling/scripts/", "tooling/testing/", "tooling/native-runtime/", "tooling/governance/", "tooling/release/", "tooling/docs/", "tooling/benchmarks/", "tooling/vitest/"],
+    "fullPrefixes": [".github/", ".agents/", "docs/", "tooling/ci/", "tooling/babel/", "tooling/scripts/", "tooling/testing/", "tooling/native-runtime/", "tooling/governance/", "tooling/release/", "tooling/docs/", "tooling/benchmarks/", "tooling/vitest/"],
     "fullPaths": [
       "biome.json", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "tsconfig.base.json", "tsconfig.tools.json", "vitest.config.ts", "vite.config.ts",
       "docs/architecture/auth-and-jwt.md", "docs/architecture/auth-and-jwt.ko.md",

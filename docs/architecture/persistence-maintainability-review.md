@@ -24,8 +24,7 @@ implementation sites or improved performance.
 
 This is neither an exhaustive audit nor verification of the latest registry release.
 Deno-specific paths, support removal #3938, new runtime/driver support, and Foundation
-changes are excluded. Existing contract descriptions, package READMEs, and Book
-content do not change, so no Book edit is needed.
+changes are excluded. Existing contracts and package READMEs are unchanged.
 
 ## Package verdicts and evidence
 

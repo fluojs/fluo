@@ -34,5 +34,3 @@ Diagnostics는 host builtin과 runtime/Studio 구현에 의존하지 않는 port
 ## Verification
 
 소유권·기본값·실패·privacy의 전체 계약은 diagnostics README를 따릅니다. Runtime 생산자 round-trip은 `packages/runtime/src/diagnostics-conformance.test.ts`, CLI report round-trip은 `packages/cli/src/cli.test.ts`, isolated declaration/import는 `packages/diagnostics/src/portable-boundary.test.ts`, 기존 consumer fixture는 `packages/studio/src/contracts.test.ts`로 확인합니다.
-
-Book의 기존 `ch18-cli-and-studio`는 같은 artifact 학습 경로를 유지하며 `book/series.json`에 diagnostics를 연결합니다. Wire나 실행 의미가 바뀌지 않아 chapter 본문 변경은 필요하지 않습니다.

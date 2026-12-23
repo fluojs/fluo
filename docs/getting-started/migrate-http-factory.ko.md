@@ -186,5 +186,5 @@ Package check 전에 dependency closure를 build하고 runtime/Node/CLI 집중
 의존성은 유지하며 scheduling 계약 자체는 바꾸지 않습니다.
 선택적 HTTP capability는 additive 변경입니다. 다른 package README 변경은
 제거된 runtime import를 이전할 뿐 독립적인 동작 변경은 없으며, tarball에
-포함되는 README를 patch entry로 반영합니다. Book과 Docs companion 자체는
+포함되는 README를 patch entry로 반영합니다. Docs companion 자체는
 별도의 공개 `@fluojs/*` API 변경이 아닙니다.

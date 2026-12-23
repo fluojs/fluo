@@ -167,8 +167,8 @@ describe('Express middleware documentation semantics', () => {
   );
 });
 
-describe('navigation snapshots for retired Book documents', () => {
-  const chapter = 'book/beginner/ch18-health.md';
+describe('navigation snapshots for retired example guides', () => {
+  const chapter = 'examples/retired/README.md';
   const context = 'docs/CONTEXT.md';
   const env = { GITHUB_BASE_REF: 'main' };
 
@@ -1438,12 +1438,12 @@ function requireWorkflowStepIndex(workflow: string, stepName: string): number {
 async function loadGovernanceInternals() {
   const governance = (await import('./verify-platform-consistency-governance.mjs')) as unknown as {
     changedFilesFromGit: (runCommand?: RunCommand, env?: { GITHUB_BASE_REF?: string }) => string[];
-    enforceAdvancedBookCoreBoundaryCompanions: (changedFiles: string[], readText?: (path: string) => string) => void;
+    enforceCoreReferenceBoundaryCompanions: (changedFiles: string[], readText?: (path: string) => string) => void;
     enforceContractCompanionUpdates: (
       changedFiles: string[],
       migrationGuideSnapshots?: Readonly<Record<string, { base: string; head: string }>>,
     ) => void;
-    enforceHttpBookRequestContracts: (readText?: (relativePath: string) => string) => void;
+    enforceHttpRequestGuideContracts: (readText?: (relativePath: string) => string) => void;
     enforceOpenApiMigrationDocumentStructure: (readText?: (relativePath: string) => string) => void;
     enforcePlatformFastifyEngineDocumentation: (readText?: (relativePath: string) => string) => void;
     enforcePlatformNodejsEngineDocumentation: (readText?: (relativePath: string) => string) => void;
@@ -2962,7 +2962,7 @@ describe('enforceNoNodeGlobalBufferInCloudflareWorkerServices', () => {
   });
 });
 
-describe('enforceHttpBookRequestContracts', () => {
+describe('enforceHttpRequestGuideContracts', () => {
   const guardRegressionCases = [
     'docs/guides/http-request.md',
     'docs/guides/http-request.ko.md',
@@ -2973,15 +2973,15 @@ describe('enforceHttpBookRequestContracts', () => {
   ] as const;
 
   it('accepts the current bilingual Guard and Bun request-binding examples', async () => {
-    const { enforceHttpBookRequestContracts } = await loadGovernanceInternals();
+    const { enforceHttpRequestGuideContracts } = await loadGovernanceInternals();
 
-    expect(() => enforceHttpBookRequestContracts()).not.toThrow();
+    expect(() => enforceHttpRequestGuideContracts()).not.toThrow();
   });
 
   it.each(guardRegressionCases)('rejects an additional two-argument Guard signature in %s', async (targetPath) => {
-    const { enforceHttpBookRequestContracts } = await loadGovernanceInternals();
+    const { enforceHttpRequestGuideContracts } = await loadGovernanceInternals();
 
-    expect(() => enforceHttpBookRequestContracts((relativePath) => {
+    expect(() => enforceHttpRequestGuideContracts((relativePath) => {
       const content = readFileSync(join(repoRoot, relativePath), 'utf8');
       return relativePath === targetPath
         ? `${content}\n\n\`\`\`typescript\ncanActivate(input, ctx) {\n  return ctx.requestContext.request.headers['x-role'];\n}\n\`\`\`\n`
@@ -2992,9 +2992,9 @@ describe('enforceHttpBookRequestContracts', () => {
   it.each(bunRegressionCases)(
     'rejects decoy RequestContext text when second controller argument guidance is removed from %s',
     async (targetPath) => {
-      const { enforceHttpBookRequestContracts } = await loadGovernanceInternals();
+      const { enforceHttpRequestGuideContracts } = await loadGovernanceInternals();
 
-      expect(() => enforceHttpBookRequestContracts((relativePath) => {
+      expect(() => enforceHttpRequestGuideContracts((relativePath) => {
         const content = readFileSync(join(repoRoot, relativePath), 'utf8');
         return relativePath === targetPath
           ? content.split(/\n\s*\n/gu).map((paragraph) =>
@@ -3220,15 +3220,15 @@ describe('changedFilesFromGit', () => {
   });
 });
 
-describe('enforceAdvancedBookCoreBoundaryCompanions', () => {
+describe('enforceCoreReferenceBoundaryCompanions', () => {
   it.each([
     ['docs/reference/core-metadata.md', 'ensureMetadataSymbol()'],
     ['docs/reference/core-metadata.ko.md', '@fluojs/core/request-pipeline'],
     ['docs/reference/decorator-defaults.md', '@fluojs/core/internal'],
     ['docs/reference/decorator-defaults.ko.md', 'context.metadata'],
   ])('rejects a missing boundary in %s without a chapter change', async (owner, token) => {
-    const { enforceAdvancedBookCoreBoundaryCompanions } = await loadGovernanceInternals();
-    expect(() => enforceAdvancedBookCoreBoundaryCompanions([], (path: string) => {
+    const { enforceCoreReferenceBoundaryCompanions } = await loadGovernanceInternals();
+    expect(() => enforceCoreReferenceBoundaryCompanions([], (path: string) => {
       const content = readFileSync(join(repoRoot, path), 'utf8');
       return path === owner ? content.replaceAll(token, '') : content;
     })).toThrow(`${owner} must keep ${token}`);
@@ -3290,18 +3290,18 @@ describe('enforceAdvancedBookCoreBoundaryCompanions', () => {
   });
 
   it('requires advanced metadata chapter EN/KO companions to change together', async () => {
-    const { enforceAdvancedBookCoreBoundaryCompanions } = await loadGovernanceInternals();
+    const { enforceCoreReferenceBoundaryCompanions } = await loadGovernanceInternals();
 
-    expect(() => enforceAdvancedBookCoreBoundaryCompanions(['docs/reference/core-metadata.md'])).toThrowError(
+    expect(() => enforceCoreReferenceBoundaryCompanions(['docs/reference/core-metadata.md'])).toThrowError(
       /docs\/reference\/core-metadata\.md and docs\/reference\/core-metadata\.ko\.md/,
     );
   });
 
-  it('requires executable regression evidence for advanced core boundary book guidance', async () => {
-    const { enforceAdvancedBookCoreBoundaryCompanions } = await loadGovernanceInternals();
+  it('requires executable regression evidence for core reference boundary guidance', async () => {
+    const { enforceCoreReferenceBoundaryCompanions } = await loadGovernanceInternals();
 
     expect(() =>
-      enforceAdvancedBookCoreBoundaryCompanions([
+      enforceCoreReferenceBoundaryCompanions([
         'docs/reference/core-metadata.md',
         'docs/reference/core-metadata.ko.md',
         'docs/reference/decorator-defaults.md',
@@ -3310,11 +3310,11 @@ describe('enforceAdvancedBookCoreBoundaryCompanions', () => {
     ).toThrowError(/executable regression evidence/);
   });
 
-  it('accepts the advanced core boundary book range when package or governance regression tests change', async () => {
-    const { enforceAdvancedBookCoreBoundaryCompanions } = await loadGovernanceInternals();
+  it('accepts the core reference boundary range when package or governance regression tests change', async () => {
+    const { enforceCoreReferenceBoundaryCompanions } = await loadGovernanceInternals();
 
     expect(() =>
-      enforceAdvancedBookCoreBoundaryCompanions([
+      enforceCoreReferenceBoundaryCompanions([
         'docs/reference/core-metadata.md',
         'docs/reference/core-metadata.ko.md',
         'docs/reference/decorator-defaults.md',
@@ -3423,7 +3423,7 @@ describe('enforceContractCompanionUpdates', () => {
     ]));
   });
 
-  it('accepts generic companions for validation migration prose without topic-specific book coupling', async () => {
+  it('accepts generic companions for validation migration prose without topic-specific guide coupling', async () => {
     // Given
     const { enforceContractCompanionUpdates } = await loadGovernanceInternals();
     const genericContractCompanions = [
@@ -4016,7 +4016,7 @@ describe('enforceContractCompanionUpdates', () => {
     }
   });
 
-  it('keeps HTTP request lifecycle limitations aligned across the advanced book and context docs', () => {
+  it('keeps HTTP request lifecycle limitations aligned across the HTTP guide and context docs', () => {
     const englishChapter = readFileSync(join(repoRoot, 'docs/guides/http-request.md'), 'utf8');
     const koreanChapter = readFileSync(join(repoRoot, 'docs/guides/http-request.ko.md'), 'utf8');
     const englishContext = readFileSync(join(repoRoot, 'docs/CONTEXT.md'), 'utf8');
@@ -4107,7 +4107,7 @@ describe('enforceContractCompanionUpdates', () => {
     ).not.toThrow();
   });
 
-  it('accepts Notifications package-surface and Chapter 15 guidance when context and governance tests change together', async () => {
+  it('accepts Notifications package-surface and delivery guidance when context and governance tests change together', async () => {
     const { enforceContractCompanionUpdates } = await loadGovernanceInternals();
 
     expect(() =>
@@ -4352,6 +4352,15 @@ describe('enforceContractCompanionUpdates', () => {
     },
   );
 
+  it.each(emailMigrationDocumentPaths)('requires Email companions even for a link-only edit in %s', (path) => {
+    const base = emailMigrationDocuments[path];
+    const head = base.replace('Use `EmailService.send(...)`', 'Use [the delivery API](../guides/email-delivery.md)');
+    expect(() => enforceContractCompanionUpdatesFromSources(
+      changedFilesForUnrelatedEmailDocumentEdit(path),
+      { ...emailMigrationSnapshots(), [path]: { base, head } },
+    )).toThrow('Email NestJS migration documentation');
+  });
+
   it.each(emailMigrationDocumentPaths)('fails closed for a governed %s edit without snapshots', async (path) => {
     // Given: a governed Email document path without Git content snapshots.
 
@@ -4451,21 +4460,21 @@ describe('enforceContractCompanionUpdates', () => {
     );
   });
 
-  it('keeps Slack injected-factory migration limits discoverable across package, migration, context, and book docs', () => {
+  it('keeps Slack injected-factory migration limits discoverable across package, migration, context, and guides', () => {
     const slackReadme = readFileSync(join(repoRoot, 'packages/slack/README.md'), 'utf8');
     const slackReadmeKo = readFileSync(join(repoRoot, 'packages/slack/README.ko.md'), 'utf8');
     const nestjsMigration = readFileSync(join(repoRoot, 'docs/getting-started/migrate-from-nestjs.md'), 'utf8');
     const nestjsMigrationKo = readFileSync(join(repoRoot, 'docs/getting-started/migrate-from-nestjs.ko.md'), 'utf8');
     const docsContext = readFileSync(join(repoRoot, 'docs/CONTEXT.md'), 'utf8');
     const docsContextKo = readFileSync(join(repoRoot, 'docs/CONTEXT.ko.md'), 'utf8');
-    const slackBookChapter = readFileSync(join(repoRoot, 'docs/guides/chat-delivery.md'), 'utf8');
-    const slackBookChapterKo = readFileSync(join(repoRoot, 'docs/guides/chat-delivery.ko.md'), 'utf8');
+    const slackGuide = readFileSync(join(repoRoot, 'docs/guides/chat-delivery.md'), 'utf8');
+    const slackGuideKo = readFileSync(join(repoRoot, 'docs/guides/chat-delivery.ko.md'), 'utf8');
 
     const asyncRegistrationParagraphs = [
       slackReadme.split('\n\n').find((paragraph) => paragraph.startsWith('Async registration supports')) ?? '',
       slackReadmeKo.split('\n\n').find((paragraph) => paragraph.startsWith('Async registration은')) ?? '',
-      slackBookChapter.split('\n\n').find((paragraph) => paragraph.startsWith('Async registration supports')) ?? '',
-      slackBookChapterKo.split('\n\n').find((paragraph) => paragraph.startsWith('Async registration은')) ?? '',
+      slackGuide.split('\n\n').find((paragraph) => paragraph.startsWith('Async registration supports')) ?? '',
+      slackGuideKo.split('\n\n').find((paragraph) => paragraph.startsWith('Async registration은')) ?? '',
     ];
     const migrationRows = [
       nestjsMigration.split('\n').find((line) => line.includes('NestJS Slack modules')) ?? '',
@@ -4826,8 +4835,8 @@ describe('repository governance contracts', () => {
     const transactionsDocKo = readFileSync(resolve(repoRoot, 'docs/architecture/transactions.ko.md'), 'utf8');
     const nestMigrationDoc = readFileSync(resolve(repoRoot, 'docs/getting-started/migrate-from-nestjs.md'), 'utf8');
     const nestMigrationDocKo = readFileSync(resolve(repoRoot, 'docs/getting-started/migrate-from-nestjs.ko.md'), 'utf8');
-    const drizzleBook = readFileSync(resolve(repoRoot, 'docs/getting-started/migrate-persistence-contracts.md'), 'utf8');
-    const drizzleBookKo = readFileSync(resolve(repoRoot, 'docs/getting-started/migrate-persistence-contracts.ko.md'), 'utf8');
+    const drizzleGuide = readFileSync(resolve(repoRoot, 'docs/getting-started/migrate-persistence-contracts.md'), 'utf8');
+    const drizzleGuideKo = readFileSync(resolve(repoRoot, 'docs/getting-started/migrate-persistence-contracts.ko.md'), 'utf8');
     const packageSurface = readFileSync(resolve(repoRoot, 'docs/reference/package-surface.md'), 'utf8');
     const packageSurfaceKo = readFileSync(resolve(repoRoot, 'docs/reference/package-surface.ko.md'), 'utf8');
     const packageChooser = readFileSync(resolve(repoRoot, 'docs/reference/package-chooser.md'), 'utf8');
@@ -4860,42 +4869,42 @@ describe('repository governance contracts', () => {
     expect(packageChooser).toContain('drizzle-orm/bun-sqlite');
     expect(packageChooserKo).toContain('drizzle-orm/bun-sqlite');
 
-    for (const source of [docsContext, packageSurface, packageChooser, drizzleBook, drizzleReadme]) {
+    for (const source of [docsContext, packageSurface, packageChooser, drizzleGuide, drizzleReadme]) {
       expect(source).toMatch(/raw Drizzle (?:driver handle|provider guidance|handle)/u);
       expect(source).toMatch(/Bun|Cloudflare/u);
     }
 
-    for (const source of [docsContextKo, packageSurfaceKo, packageChooserKo, drizzleBookKo, drizzleReadmeKo]) {
+    for (const source of [docsContextKo, packageSurfaceKo, packageChooserKo, drizzleGuideKo, drizzleReadmeKo]) {
       expect(source).toMatch(/raw Drizzle (?:driver handle|provider guidance|handle)/u);
       expect(source).toMatch(/Bun|Cloudflare/u);
     }
 
     expect(drizzleReadme).toContain('{ provide, useFactory }');
     expect(drizzleReadmeKo).toContain('{ provide, useFactory }');
-    expect(drizzleBook).toContain('`DATABASE` token examples');
-    expect(drizzleBookKo).toContain('`DATABASE` token 예시');
+    expect(drizzleGuide).toContain('`DATABASE` token examples');
+    expect(drizzleGuideKo).toContain('`DATABASE` token 예시');
 
-    for (const source of [docsContext, transactionsDoc, nestMigrationDoc, drizzleBook, drizzleReadme]) {
+    for (const source of [docsContext, transactionsDoc, nestMigrationDoc, drizzleGuide, drizzleReadme]) {
       expect(source).toContain('strictTransactions');
       expect(source).toContain('fail-open');
       expect(source).toContain('requestTransaction(...)');
       expect(source).toContain('@Transaction((self) => self.');
     }
 
-    for (const source of [docsContextKo, transactionsDocKo, nestMigrationDocKo, drizzleBookKo, drizzleReadmeKo]) {
+    for (const source of [docsContextKo, transactionsDocKo, nestMigrationDocKo, drizzleGuideKo, drizzleReadmeKo]) {
       expect(source).toContain('strictTransactions');
       expect(source).toContain('fail-open');
       expect(source).toContain('requestTransaction(...)');
       expect(source).toContain('@Transaction((self) => self.');
     }
 
-    for (const source of [transactionsDoc, nestMigrationDoc, drizzleBook, drizzleReadme]) {
+    for (const source of [transactionsDoc, nestMigrationDoc, drizzleGuide, drizzleReadme]) {
       expect(source).not.toContain('DrizzleTransactionInterceptor');
       expect(source).toContain('DrizzleDatabase.requestTransaction(...)');
       expect(source).toContain('controller');
     }
 
-    for (const source of [transactionsDocKo, nestMigrationDocKo, drizzleBookKo, drizzleReadmeKo]) {
+    for (const source of [transactionsDocKo, nestMigrationDocKo, drizzleGuideKo, drizzleReadmeKo]) {
       expect(source).not.toContain('DrizzleTransactionInterceptor');
       expect(source).toContain('DrizzleDatabase.requestTransaction(...)');
       expect(source).toMatch(/controller|컨트롤러/u);
@@ -4954,21 +4963,21 @@ describe('repository governance contracts', () => {
     const transactionsDocKo = readFileSync(resolve(repoRoot, 'docs/architecture/transactions.ko.md'), 'utf8');
     const nestMigrationDoc = readFileSync(resolve(repoRoot, 'docs/getting-started/migrate-from-nestjs.md'), 'utf8');
     const nestMigrationDocKo = readFileSync(resolve(repoRoot, 'docs/getting-started/migrate-from-nestjs.ko.md'), 'utf8');
-    const mongooseBook = readFileSync(resolve(repoRoot, 'docs/getting-started/migrate-persistence-contracts.md'), 'utf8');
-    const mongooseBookKo = readFileSync(resolve(repoRoot, 'docs/getting-started/migrate-persistence-contracts.ko.md'), 'utf8');
+    const mongooseGuide = readFileSync(resolve(repoRoot, 'docs/getting-started/migrate-persistence-contracts.md'), 'utf8');
+    const mongooseGuideKo = readFileSync(resolve(repoRoot, 'docs/getting-started/migrate-persistence-contracts.ko.md'), 'utf8');
     const packageSurface = readFileSync(resolve(repoRoot, 'docs/reference/package-surface.md'), 'utf8');
     const packageSurfaceKo = readFileSync(resolve(repoRoot, 'docs/reference/package-surface.ko.md'), 'utf8');
     const mongooseReadme = readFileSync(resolve(repoRoot, 'packages/mongoose/README.md'), 'utf8');
     const mongooseReadmeKo = readFileSync(resolve(repoRoot, 'packages/mongoose/README.ko.md'), 'utf8');
 
-    for (const source of [docsContext, transactionsDoc, nestMigrationDoc, mongooseBook, packageSurface, mongooseReadme]) {
+    for (const source of [docsContext, transactionsDoc, nestMigrationDoc, mongooseGuide, packageSurface, mongooseReadme]) {
       expect(source).toContain('create`');
       expect(source).toContain('findOne`');
       expect(source).toContain('aggregate`');
       expect(source).toContain('bulkWrite`');
     }
 
-    for (const source of [docsContextKo, transactionsDocKo, nestMigrationDocKo, mongooseBookKo, packageSurfaceKo, mongooseReadmeKo]) {
+    for (const source of [docsContextKo, transactionsDocKo, nestMigrationDocKo, mongooseGuideKo, packageSurfaceKo, mongooseReadmeKo]) {
       expect(source).toContain('create`');
       expect(source).toContain('findOne`');
       expect(source).toContain('aggregate`');
@@ -4979,21 +4988,21 @@ describe('repository governance contracts', () => {
     expect(transactionsDocKo).toContain('지원되지 않는 model 메서드, `doc.save()`');
     expect(nestMigrationDoc).toContain('Mongoose transaction migration is not an interceptor-for-interceptor replacement');
     expect(nestMigrationDocKo).toContain('Mongoose transaction migration은 interceptor-for-interceptor 치환이 아니다');
-    for (const source of [docsContext, transactionsDoc, nestMigrationDoc, mongooseBook, packageSurface, mongooseReadme]) {
+    for (const source of [docsContext, transactionsDoc, nestMigrationDoc, mongooseGuide, packageSurface, mongooseReadme]) {
       expect(source).toMatch(/concrete (?:Mongoose )?connection/u);
       expect(source).toContain('fail-open');
       expect(source).toContain('strictTransactions');
     }
-    for (const source of [docsContextKo, transactionsDocKo, nestMigrationDocKo, mongooseBookKo, packageSurfaceKo, mongooseReadmeKo]) {
+    for (const source of [docsContextKo, transactionsDocKo, nestMigrationDocKo, mongooseGuideKo, packageSurfaceKo, mongooseReadmeKo]) {
       expect(source).toMatch(/concrete (?:Mongoose )?connection/u);
       expect(source).toContain('fail-open');
       expect(source).toContain('strictTransactions');
     }
-    for (const source of [docsContext, transactionsDoc, mongooseBook, mongooseReadme]) {
+    for (const source of [docsContext, transactionsDoc, mongooseGuide, mongooseReadme]) {
       expect(source).toContain('MongooseConnection.createPlatformStatusSnapshot()');
       expect(source).toContain('createMongoosePlatformStatusSnapshot(...)');
     }
-    for (const source of [docsContextKo, transactionsDocKo, mongooseBookKo, mongooseReadmeKo]) {
+    for (const source of [docsContextKo, transactionsDocKo, mongooseGuideKo, mongooseReadmeKo]) {
       expect(source).toContain('MongooseConnection.createPlatformStatusSnapshot()');
       expect(source).toContain('createMongoosePlatformStatusSnapshot(...)');
     }
@@ -6122,7 +6131,7 @@ describe('Cron scheduling discoverability', () => {
     }
   });
 
-  it('keeps the Cron Redis peer boundary discoverable across context, references, package docs, and book guidance', () => {
+  it('keeps the Cron Redis peer boundary discoverable across context, references, package docs, and guides', () => {
     for (const content of [englishContext, koreanContext]) {
       expect(content).toContain('distributed-only');
       expect(content).toContain('distributed.enabled');
@@ -6423,8 +6432,8 @@ describe('Slack delivery discoverability', () => {
   const koreanReadme = readFileSync(join(repoRoot, 'packages/slack/README.ko.md'), 'utf8');
   const englishSurface = readFileSync(join(repoRoot, 'docs/reference/package-surface.md'), 'utf8');
   const koreanSurface = readFileSync(join(repoRoot, 'docs/reference/package-surface.ko.md'), 'utf8');
-  const englishBook = readFileSync(join(repoRoot, 'docs/guides/chat-delivery.md'), 'utf8');
-  const koreanBook = readFileSync(join(repoRoot, 'docs/guides/chat-delivery.ko.md'), 'utf8');
+  const englishGuide = readFileSync(join(repoRoot, 'docs/guides/chat-delivery.md'), 'utf8');
+  const koreanGuide = readFileSync(join(repoRoot, 'docs/guides/chat-delivery.ko.md'), 'utf8');
   const englishMigration = readFileSync(join(repoRoot, 'docs/getting-started/migrate-from-nestjs.md'), 'utf8');
   const koreanMigration = readFileSync(join(repoRoot, 'docs/getting-started/migrate-from-nestjs.ko.md'), 'utf8');
 
@@ -6443,7 +6452,7 @@ describe('Slack delivery discoverability', () => {
       expect(content).toMatch(/status|Status/);
     }
 
-    for (const content of [englishContext, koreanContext, englishReadme, koreanReadme, englishBook, koreanBook]) {
+    for (const content of [englishContext, koreanContext, englishReadme, koreanReadme, englishGuide, koreanGuide]) {
       expect(content).toContain('SlackModule.forRoot');
       expect(content).toContain('verifyOnModuleInit');
       expect(content).toContain('SlackTemplateRenderer');
@@ -6459,7 +6468,7 @@ describe('Slack delivery discoverability', () => {
       expect(content).toContain('singleton');
     }
 
-    for (const content of [englishReadme, koreanReadme, englishBook, koreanBook, englishMigration, koreanMigration]) {
+    for (const content of [englishReadme, koreanReadme, englishGuide, koreanGuide, englishMigration, koreanMigration]) {
       expect(content).toContain('global?: boolean');
       expect(content).toContain('isGlobal');
       expect(content).toContain('multi-client registry');
@@ -6474,8 +6483,8 @@ describe('Discord delivery discoverability', () => {
   const koreanReadme = readFileSync(join(repoRoot, 'packages/discord/README.ko.md'), 'utf8');
   const englishSurface = readFileSync(join(repoRoot, 'docs/reference/package-surface.md'), 'utf8');
   const koreanSurface = readFileSync(join(repoRoot, 'docs/reference/package-surface.ko.md'), 'utf8');
-  const englishBook = readFileSync(join(repoRoot, 'docs/guides/chat-delivery.md'), 'utf8');
-  const koreanBook = readFileSync(join(repoRoot, 'docs/guides/chat-delivery.ko.md'), 'utf8');
+  const englishGuide = readFileSync(join(repoRoot, 'docs/guides/chat-delivery.md'), 'utf8');
+  const koreanGuide = readFileSync(join(repoRoot, 'docs/guides/chat-delivery.ko.md'), 'utf8');
   const englishMigration = readFileSync(join(repoRoot, 'docs/getting-started/migrate-from-nestjs.md'), 'utf8');
   const koreanMigration = readFileSync(join(repoRoot, 'docs/getting-started/migrate-from-nestjs.ko.md'), 'utf8');
 
@@ -6499,7 +6508,7 @@ describe('Discord delivery discoverability', () => {
       expect(content).toContain('guides/chat-delivery');
     }
 
-    for (const content of [englishBook, koreanBook]) {
+    for (const content of [englishGuide, koreanGuide]) {
       expect(content).toContain('DiscordService');
       expect(content).toContain('DiscordService.createPlatformStatusSnapshot()');
       expect(content).toContain('notifications.discord.offline');
@@ -6514,7 +6523,7 @@ describe('Discord delivery discoverability', () => {
       expect(content).toContain('private');
     }
 
-    for (const content of [englishReadme, koreanReadme, englishBook, koreanBook, englishMigration, koreanMigration]) {
+    for (const content of [englishReadme, koreanReadme, englishGuide, koreanGuide, englishMigration, koreanMigration]) {
       expect(content).toContain('global?: boolean');
       expect(content).toContain('isGlobal');
       expect(content).toContain('useClass');

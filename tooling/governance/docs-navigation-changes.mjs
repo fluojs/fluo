@@ -1,8 +1,7 @@
 const markerPrefix = 'fluo:docs-navigation';
 
 export function isNavigationDocument(path) {
-  return /^book\/(?:beginner|intermediate|advanced)\/ch\d{2}-[^/]+(?:\.ko)?\.md$/u.test(path)
-    || /^docs\/CONTEXT(?:\.ko)?\.md$/u.test(path);
+  return /^docs\/CONTEXT(?:\.ko)?\.md$/u.test(path);
 }
 
 function isAdditiveNavigation(snapshot) {

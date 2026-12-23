@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(scriptDirectory, '..', '..');
 
-const advancedBookCoreBoundaryPairs = [
+const coreReferenceBoundaryPairs = [
   {
     englishPath: 'docs/reference/core-metadata.md',
     koreanPath: 'docs/reference/core-metadata.ko.md',
@@ -32,7 +32,7 @@ const advancedBookCoreBoundaryPairs = [
   },
 ];
 
-const advancedBookCoreBoundaryRegressionPaths = new Set([
+const coreReferenceBoundaryRegressionPaths = new Set([
   'packages/core/src/public-api.test.ts',
   'packages/core/src/request-pipeline-public-api.test.ts',
   'tooling/governance/verify-platform-consistency-governance.test.ts',
@@ -56,31 +56,31 @@ function includesAny(changedFiles, predicate) {
   return changedFiles.some(predicate);
 }
 
-export function enforceAdvancedBookCoreBoundaryCompanions(changedFiles, readText = read) {
-  const touchedPairs = advancedBookCoreBoundaryPairs.filter(
+export function enforceCoreReferenceBoundaryCompanions(changedFiles, readText = read) {
+  const touchedPairs = coreReferenceBoundaryPairs.filter(
     ({ englishPath, koreanPath }) => hasChanged(changedFiles, englishPath) || hasChanged(changedFiles, koreanPath),
   );
 
   for (const { englishPath, koreanPath } of touchedPairs) {
     assert(
       hasChanged(changedFiles, englishPath) && hasChanged(changedFiles, koreanPath),
-      `${englishPath} and ${koreanPath} must change together so advanced-book core boundary guidance preserves EN/KO companion scope.`,
+      `${englishPath} and ${koreanPath} must change together so core reference boundary guidance preserves EN/KO companion scope.`,
     );
 
   }
 
-  for (const { englishPath, koreanPath, requiredEnglishSnippets, requiredKoreanSnippets, requiredSharedSnippets } of advancedBookCoreBoundaryPairs) {
+  for (const { englishPath, koreanPath, requiredEnglishSnippets, requiredKoreanSnippets, requiredSharedSnippets } of coreReferenceBoundaryPairs) {
     const englishMarkdown = readText(englishPath);
     const koreanMarkdown = readText(koreanPath);
 
     for (const snippet of requiredSharedSnippets) {
       assert(
         englishMarkdown.includes(snippet),
-        `${englishPath} must keep ${snippet} discoverable for advanced-book core boundary guidance.`,
+        `${englishPath} must keep ${snippet} discoverable for core reference boundary guidance.`,
       );
       assert(
         koreanMarkdown.includes(snippet),
-        `${koreanPath} must keep ${snippet} discoverable for advanced-book core boundary guidance.`,
+        `${koreanPath} must keep ${snippet} discoverable for core reference boundary guidance.`,
       );
     }
 
@@ -94,7 +94,7 @@ export function enforceAdvancedBookCoreBoundaryCompanions(changedFiles, readText
 
   if (!touchedPairs.length) return;
   assert(
-    includesAny(changedFiles, (path) => advancedBookCoreBoundaryRegressionPaths.has(path)),
-    'advanced-book core boundary guidance updates must include executable regression evidence in packages/core tests or the governance verifier test.',
+    includesAny(changedFiles, (path) => coreReferenceBoundaryRegressionPaths.has(path)),
+    'core reference boundary guidance updates must include executable regression evidence in packages/core tests or the governance verifier test.',
   );
 }

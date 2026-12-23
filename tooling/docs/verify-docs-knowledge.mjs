@@ -40,7 +40,7 @@ export function verifyDocsKnowledge(repoRoot) {
         issues.push({ code: 'not-file', path });
         return false;
       }
-      // A symlink must not disguise a Book owner or evidence outside the checkout.
+      // A symlink must not disguise an unrelated file or evidence outside the checkout.
       if (realpathSync(absolute) !== join(realpathSync(root), path)) {
         issues.push({ code: 'unsafe-path', path });
         return false;

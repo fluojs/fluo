@@ -91,7 +91,7 @@ describe('Docs knowledge verification', () => {
     expect(verifyDocsKnowledge(root).issues).toContainEqual({ code: 'index-shape', path: indexPath });
   });
 
-  it.each([null, [], {}, { ...document(), kind: 'book' }, { ...document(), packages: '@fluojs/core' },
+  it.each([null, [], {}, { ...document(), kind: 'tutorial' }, { ...document(), packages: '@fluojs/core' },
     { ...document(), packages: [null] }, { ...document(), sourcePaths: null },
     { ...document(), testPaths: [1] }, { ...document(), extra: true },
   ])('rejects a malformed document boundary: %j', (value) => {
@@ -118,7 +118,7 @@ describe('Docs knowledge verification', () => {
   });
 
   it.each([
-    'book/start.md', 'apps/docs/content/docs/start.md', 'README.md', 'docs/README.md', 'docs/CONTEXT.md',
+    'examples/start.md', 'apps/docs/content/docs/start.md', 'README.md', 'docs/README.md', 'docs/CONTEXT.md',
     'docs/contracts/README.md', 'docs/contracts/CONTEXT.md', 'docs/contracts/start.mdx',
     'packages/core/start.md', 'examples/start.md',
   ])('rejects an existing noncanonical owner: %s', (en) => {
@@ -203,11 +203,11 @@ describe('Docs knowledge verification', () => {
     });
   });
 
-  it('rejects a Book file disguised as a Docs owner through a symlink', () => {
+  it('rejects an example file disguised as a Docs owner through a symlink', () => {
     const root = fixture();
-    put(root, 'book/start.md', '');
+    put(root, 'examples/start.md', '');
     rmSync(join(root, document().owner.en));
-    symlinkSync(join(root, 'book/start.md'), join(root, document().owner.en));
+    symlinkSync(join(root, 'examples/start.md'), join(root, document().owner.en));
     expect(verifyDocsKnowledge(root).issues).toContainEqual({ code: 'unsafe-path', path: document().owner.en });
   });
 

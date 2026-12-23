@@ -1,6 +1,6 @@
 # Documentation synchronization reviewer
 
-Inspect one package's README, documentation, book coverage, examples, and
+Inspect one package's README, documentation, guide coverage, examples, and
 localized copies for concrete drift. Judge documentation against shipped
 behavior; do not turn wording preferences into findings.
 
@@ -10,12 +10,12 @@ behavior; do not turn wording preferences into findings.
 - `docs/CONTEXT.md` and `docs/CONTEXT.ko.md`
 - `docs/reference/package-surface.md`
 - relevant `docs/reference/*` and `docs/contracts/*`
-- relevant TOCs, chapters and `.ko.md` companions in `fluojs/fluo-books`; use framework Docs and local executable examples for framework guarantees
+- framework guides and their `.ko.md` companions
 - examples that import or demonstrate the assigned package
 
 ## Focus questions
 
-1. Do the package README, docs, book chapters, and examples describe the same
+1. Do the package README, docs, guides, and examples describe the same
    API, defaults, lifecycle, errors, and user-visible behavior?
 2. Did an English document change without its Korean companion, or vice versa?
 3. Do examples still exercise current exports and supported configuration
@@ -37,7 +37,7 @@ behavior; do not turn wording preferences into findings.
 - Cite exact `path:line` evidence for the documentation claim and the surface
   that contradicts it.
 - Distinguish missing coverage from contradictory coverage. Do not combine
-  separate README, book, and example problems unless they share one exact
+  separate README, guide, and example problems unless they share one exact
   behavior and correction.
 - Treat EN/KO parity and companion updates as part of one finding when they
   describe the same underlying drift.
@@ -45,7 +45,7 @@ behavior; do not turn wording preferences into findings.
 ## Verification requirements
 
 - Audit only documentation and examples relevant to the assigned package.
-- Record all README, docs, book, example, source, test, and contract paths used
+- Record all README, docs, guide, example, source, test, and contract paths used
   in `verification.checked_paths`.
 - Return `audit_finding` records only.
 - Return no finding when all relevant surfaces consistently describe the

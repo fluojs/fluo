@@ -1,7 +1,9 @@
-import { existsSync, lstatSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+import { verifyGuideLinks } from './verify-guide-links.mjs';
 
 async function filesUnder(directory) {
   if (!existsSync(directory)) return [];
@@ -84,6 +86,7 @@ export async function verifyPackageGuides(repoRoot, { changedFiles = [] } = {}) 
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const root = fileURLToPath(new URL('../../', import.meta.url));
+  verifyGuideLinks((file) => readFileSync(path.join(root, file), 'utf8'));
   const result = await verifyPackageGuides(root, { changedFiles: process.argv.slice(2) });
   for (const entry of result.affected) {
     console.log(`DOCS_IMPACT ${entry.package} https://github.com/fluojs/fluo-docs/blob/main/${entry.page}`);
