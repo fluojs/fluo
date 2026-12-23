@@ -675,6 +675,60 @@ export const retrospectiveRequest = (root, laneId, snapshots) => {
 	};
 };
 
+// Read-only pre-cleanup report. Never convert a missing timestamp into zero
+// or interpret a recorder gap as authority to clean a checkout.
+export function captureInventory(root, laneId, issues) {
+	const storageGaps = [];
+	const events = readRetroEvents(root, laneId, storageGaps);
+	const { dispatches } = summarizeStageLifecycle(events);
+	return { storageGaps, issues: issues.map(issue => {
+		const tasks = dispatches.filter(task => task.issue === issue || task.issue === null);
+		const missing = tasks.length ? [] : [{ code: 'dispatch-unobserved' }];
+		const attempts = [];
+		for (const task of tasks) {
+			const { taskId, stage, eventIds } = task;
+			for (const gap of task.unknowns) missing.push({ taskId, stage, ...gap });
+			if (!task.attempts.length) missing.push({ taskId, stage, code: 'attempt-unobserved', eventIds });
+			for (const attempt of task.attempts) {
+				const { childSessionId, epoch, elapsedMs, terminalObservations = [] } = attempt;
+				const identity = { taskId, stage, childSessionId, epoch, eventIds: attempt.eventIds };
+				if (!terminalObservations.length) missing.push({ ...identity, code: 'terminal-unobserved' });
+				if (elapsedMs === null) missing.push({ ...identity, code: 'duration-unavailable' });
+				attempts.push({ ...identity, elapsedMs, terminalObservations });
+			}
+		}
+		return { issue, attempts, missing, coverage: 'partial' };
+	}) };
+}
+
+function diagnoseAttempts(ciEvents, failures) {
+	const key = ({ issue, data: { run } }) => JSON.stringify([issue, run.repository, run.workflow, run.id, run.head]);
+	const runs = Map.groupBy(ciEvents, key);
+	const incidents = [];
+	for (const group of Map.groupBy(failures, (event) => JSON.stringify([key(event), event.data.run.attempt])).values()) {
+		const { issue, data: { run } } = group[0];
+		const attempts = runs.get(key(group[0]));
+		const later = attempts.filter(({ data }) => data.complete && data.run.attempt > run.attempt
+			&& data.conclusion === 'success').sort((a, b) => a.data.run.attempt - b.data.run.attempt)[0];
+		const stopped = group.filter(({ data }) => data.job.conclusion === 'cancelled');
+		const failed = group.filter(({ data }) => data.job.conclusion !== 'cancelled');
+		const primary = failed.filter(({ data }) => !/(?:^| \/ )Verify$/u.test(data.job.name));
+		const roots = primary.length ? primary : failed;
+		const jobs = roots.map(({ eventId, data: { job } }) => {
+			const steps = job.failedSteps ?? [];
+			const kind = job.conclusion === 'timed_out' || steps.some(step => step.conclusion === 'timed_out')
+				? 'timeout' : job.conclusion === 'action_required' ? 'action-required'
+				: steps.some(step => /^(?:Set up job|Checkout|Set up Node|Initialize containers)$/iu.test(step.name))
+					? 'environment-setup' : 'needs-log-review';
+			return { eventId, id: job.id, url: job.url, name: job.name, completedAt: job.completedAt, kind, steps };
+		}).sort((a, b) => (a.completedAt ?? '~').localeCompare(b.completedAt ?? '~') || a.id - b.id);
+		incidents.push({ issue, run, jobs, aggregateEventIds: failed.filter(event => !roots.includes(event)).map(event => event.eventId),
+			cancelledEventIds: stopped.map(event => event.eventId),
+			laterSuccess: later ? { attempt: later.data.run.attempt, eventId: later.eventId } : null });
+	}
+	return incidents;
+}
+
 export const retrospectiveEvidence = (root, laneId, snapshots) => {
 	const request = retrospectiveRequest(root, laneId, snapshots);
 	const lifecycleGaps = [];
@@ -729,11 +783,15 @@ export const retrospectiveEvidence = (root, laneId, snapshots) => {
 	for (const event of ciEvents) {
 		if (!event.data.job) continue;
 		const job = event.data.job;
-		const key = `${event.data.run.id}:${event.data.run.attempt}:${job.id}`;
+		const { repository, workflow, id, attempt, head } = event.data.run;
+		const key = JSON.stringify([event.issue, repository, workflow, id, attempt, head, job.id]);
 		if (!failures.has(key)) failures.set(key, event);
 	}
+	const ciIncidents = diagnoseAttempts(ciEvents, [...failures.values()]);
+	const aggregates = new Set(ciIncidents.flatMap(item => item.aggregateEventIds));
 	const byJob = new Map();
 	for (const event of failures.values()) {
+		if (aggregates.has(event.eventId)) continue;
 		const name = event.data.job.name;
 		const group = byJob.get(name) ??
 			{ job: name, failures: 0, cancellations: 0, eventIds: [] };
@@ -783,6 +841,9 @@ export const retrospectiveEvidence = (root, laneId, snapshots) => {
 			attemptCounters: obs.attempts ?? null,
 			facts: obs.facts ?? null,
 		})),
+		ciIncidents,
+		ciObservationGaps: scopedEvents.filter(event => event.kind === 'gap' && event.data?.source === 'GitHub Actions'
+			&& snapshots.some(({ issue, obs }) => issue === event.issue && obs.repository === event.data.repository)),
 		ciFailurePatterns: [...byJob.values()].sort((a, b) =>
 			b.failures - a.failures || a.job.localeCompare(b.job)
 		),

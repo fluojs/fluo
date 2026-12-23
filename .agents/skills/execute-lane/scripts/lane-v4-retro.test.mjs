@@ -19,6 +19,7 @@ import { captureRetroCi } from "./lane-v4-cli.mjs";
 import { decideNext } from "./lane-v4.mjs";
 import { summarizeStageLifecycle, validStageLifecycleCapture } from "./stage-lifecycle.mjs";
 import {
+	captureInventory,
 	readRetroEvents,
 	recordCiSnapshot,
 	recordRetroEvent,
@@ -2293,6 +2294,9 @@ test("unavailable or incomplete CI evidence is retained as a gap without alterin
 	captureRetroCi(root, lane, 1, () => null);
 	assert.deepEqual(lane, before);
 	assert.equal(readRetroEvents(root, laneId)[0].kind, "gap");
+	const report = retrospectiveEvidence(root, laneId, snapshots);
+	assert.equal(report.ciObservationGaps[0].data.code, 'ci-run-history-unavailable');
+	assert.equal(report.ciIncidents.length, 0);
 	captureRetroCi(root, lane, 1, (_root, _command, args) =>
 		JSON.stringify([
 			args.at(-1).includes("/actions/runs?")
@@ -2308,4 +2312,46 @@ test("unavailable or incomplete CI evidence is retained as a gap without alterin
 		retrospectiveEvidence(root, laneId, snapshots).ciFailurePatterns.length,
 		0,
 	);
+});
+
+test('CI triage: pair retries only within the same SHA and keep aggregate evidence without a second failure', t => {
+	const root = fixture(t);
+	const jobs = [ciJob(), { ...ciJob(), id: 44, name: 'Verify' }, { ...ciJob(1, 'cancelled'), id: 45, name: 'sibling' }];
+	recordCiSnapshot(root, laneId, 1, ciRun(), jobs);
+	recordCiSnapshot(root, laneId, 1, ciRun(), jobs);
+	recordCiSnapshot(root, laneId, 1, { ...ciRun(2), head_sha: 'd'.repeat(40), conclusion: 'success' }, [ciJob(2, 'success')]);
+	const evidence = () => retrospectiveEvidence(root, laneId, snapshots);
+	const first = evidence().ciIncidents[0];
+	assert.equal(first.laterSuccess, null);
+	assert.deepEqual(first.jobs.map(job => [job.id, job.kind]), [[31, 'needs-log-review']]);
+	assert.equal(first.aggregateEventIds.length, 1);
+	assert.equal(first.cancelledEventIds.length, 1);
+	assert.deepEqual(evidence().ciFailurePatterns.map(row => [row.job, row.failures]), [['tooling-1', 1], ['sibling', 0]]);
+	recordCiSnapshot(root, laneId, 1, { ...ciRun(3), conclusion: 'success' }, [ciJob(3, 'success')]);
+	assert.equal(evidence().ciIncidents[0].laterSuccess.attempt, 3);
+});
+
+test('CI triage: a standalone Verify failure is not hidden, and cancellation is not a root cause', t => {
+	const root = fixture(t);
+	recordCiSnapshot(root, laneId, 1, ciRun(), [{ ...ciJob(1, 'timed_out'), name: 'Verify' }]);
+	const report = retrospectiveEvidence(root, laneId, snapshots);
+	assert.equal(report.ciIncidents[0].jobs[0].kind, 'timeout');
+	assert.equal(report.ciFailurePatterns[0].failures, 1);
+});
+
+test('pre-cleanup inventory retains terminal proof after source removal and never estimates missing durations', t => {
+	const root = fixture(t);
+	const file = writeAttemptStart(root);
+	captureTaskAttempt(root, file, 137);
+	captureTaskAttempt(root, file, 137);
+	captureTaskAttempt(root, file, undefined, { run_start_epoch: 2, notification: { run_epoch: 2 }, status: 'running', terminal_at: null });
+	rmSync(file);
+	rmSync(resolve(root, 'task.json'));
+	const [one, two] = captureInventory(root, laneId, [1, 2]).issues;
+	assert.equal(one.attempts.length, 2);
+	assert.equal(one.attempts[0].elapsedMs, 137);
+	assert.equal(one.attempts[0].terminalObservations[0].status, 'completed');
+	assert.equal(one.attempts[1].elapsedMs, null);
+	assert.ok(one.missing.some(item => item.code === 'terminal-unobserved' && item.epoch === 2));
+	assert.deepEqual(two.missing, [{ code: 'dispatch-unobserved' }]);
 });

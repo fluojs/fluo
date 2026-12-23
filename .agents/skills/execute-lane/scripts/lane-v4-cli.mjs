@@ -57,6 +57,7 @@ import {
 	recordCiSnapshot,
 	recordRetroEvent,
 	recordRetrospective,
+	captureInventory,
 	retrospectiveEvidence,
 	retrospectiveRequest,
 } from "../../retrospective-lane/scripts/retro.mjs";
@@ -1773,6 +1774,11 @@ const main = async () => {
 		lane.retry_budget = RETRY_BUDGET_VERSION;
 		saveLane(lanePath, lane);
 		process.stdout.write("ok\n");
+		return;
+	}
+	if (command === "retro-inventory") {
+		const inventory = captureInventory(root, lane.lane_id, Object.values(lane.issues).map(entry => entry.issue));
+		process.stdout.write(`${JSON.stringify(inventory, null, 2)}\n`);
 		return;
 	}
 	if (["retro-plan", "retro-evidence", "retro-report"].includes(command)) {
