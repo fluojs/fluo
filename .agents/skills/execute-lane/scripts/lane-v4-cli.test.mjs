@@ -1661,8 +1661,6 @@ for (const resume of [false, true]) for (const postObservationFailure of [false,
 
 function writeProductionDeclaration(root, packages, producers = [], manifests = []) {
   const manifestKeys = ['name', 'private', 'scripts', 'type', 'files', 'main', 'module', 'types', 'typings', 'exports', 'bin', 'imports'];
-  const manifestPaths = new Set(manifests);
-  if (existsSync(join(root, 'package.json'))) manifestPaths.add('package.json');
   const declaration = {
     version: 1, owner: 'fixture-maintainer',
     packages: packages.map(entry => ({ owner: 'fixture-maintainer', ...entry })),
@@ -1671,7 +1669,7 @@ function writeProductionDeclaration(root, packages, producers = [], manifests = 
       definitions: Object.fromEntries(definitions.map(path => [path,
         createHash('sha256').update(readFileSync(join(root, path))).digest('hex')])),
     })),
-    manifests: Object.fromEntries([...manifestPaths].map(path => {
+    manifests: Object.fromEntries(manifests.map(path => {
       const manifest = JSON.parse(readFileSync(join(root, path), 'utf8'));
       const projection = Object.fromEntries(manifestKeys.map(key => [key, manifest[key] ?? null]));
       return [path, createHash('sha256').update(JSON.stringify(projection)).digest('hex')];
@@ -2480,7 +2478,7 @@ if (args[0] === 'repo' && args[1] === 'view' && args.some(arg => arg.startsWith(
   if (realRepository) {
     cpSync(new URL('../../../../tooling/governance/package-production-inputs.json', import.meta.url),
       join(root, 'tooling/governance/package-production-inputs.json'));
-  } else writeProductionDeclaration(root, []);
+  } else writeProductionDeclaration(root, [], [], ['package.json']);
   git(root, 'add', '.');
   git(root, '-c', 'commit.gpgsign=false', 'commit', '-m', 'fixture base');
   git(root, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
@@ -2867,7 +2865,7 @@ test('#4154 declared-production-input: stale parent -> repaired head preserves c
   }], [{
     id: 'cli-build', consumers: ['@fluojs/cli'],
     inputs: [{ path: input, excludeTests: false }], definitions: [producer],
-  }], ['packages/cli/package.json']);
+  }], ['package.json', 'packages/cli/package.json']);
   const commit = message => {
     f.git(f.root, 'add', 'packages', 'tooling');
     f.git(f.root, 'commit', '-m', message);
@@ -2927,7 +2925,7 @@ for (const extension of ['mjs', 'cjs', 'js']) {
     }], [{
       id: 'cli-build', consumers: ['@fluojs/cli'],
       inputs: [{ path: input, excludeTests: false }], definitions: [producer],
-    }], ['packages/cli/package.json']);
+    }], ['package.json', 'packages/cli/package.json']);
     f.git(f.root, 'add', 'packages', 'tooling/governance/package-production-inputs.json');
     f.git(f.root, 'commit', '-m', 'existing declared producer');
     f.git(f.root, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
@@ -3100,7 +3098,7 @@ for (const scenario of [
           : scenario.developmentOnly ? [] : ['packages/cli/scripts/generate.mjs'];
     if (scenario.externalDefinition) definitions.push(scenario.externalDefinition);
     const manifestPaths = ['packages/cli/package.json',
-      ...(scenario.externalConsumer === 'root' ? ['package.json'] : []),
+      ...(!scenario.developmentOnly || scenario.externalConsumer === 'root' ? ['package.json'] : []),
       ...(scenario.externalConsumer === 'sibling' ? ['packages/builder/package.json'] : [])];
     writeProductionDeclaration(f.root, [{ name: '@fluojs/cli', inputs: packageInputs, nonProduction }], [{
       id: 'cli-build', consumers: ['@fluojs/cli'], inputs: producerInputs, definitions,
@@ -4954,7 +4952,7 @@ for (const file of ['.github/workflows/ci.yml', 'package.json', 'pnpm-lock.yaml'
     if (file.endsWith('package.json')) {
       mkdirSync(dirname(join(f.root, file)), { recursive: true });
       writeFileSync(join(f.root, file), JSON.stringify(privateManifest));
-      writeProductionDeclaration(f.root, [], [], [file]);
+      writeProductionDeclaration(f.root, [], [], file === 'package.json' ? [file] : ['package.json', file]);
       f.git(f.root, 'add', file, 'tooling/governance/package-production-inputs.json');
       f.git(f.root, '-c', 'commit.gpgsign=false', 'commit', '-m', 'private publication fixture');
       f.git(f.root, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
