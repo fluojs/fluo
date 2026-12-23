@@ -5726,12 +5726,60 @@ exit 7
     expect(existsSync(join(workspaceDirectory, 'starter-app'))).toBe(false);
   });
 
+  it.each([
+    ['pnpm', 'pnpm/10.8.2 npm/? node/v24.11.0', 'pnpm@10.8.2'],
+    ['bun', 'bun/1.3.8', 'bun@1.3.8'],
+    ['yarn', 'yarn/4.5.0 npm/?', 'yarn@4.5.0'],
+    ['npm', 'npm/11.0.0', undefined],
+    ['pnpm', undefined, undefined],
+    ['yarn', 'pnpm/10.8.2 yarn/4.5.0', undefined],
+    ['bun', 'bun/1.2', undefined],
+    ['pnpm', 'pnpm/10.04.1', undefined],
+    ['pnpm', 'pnpm/10.4.1-rc.0', undefined],
+    ['pnpm', 'pnpm/10.4.1\nother', undefined],
+    ['yarn', 'yarn/4.5.0+sha512.fake', undefined],
+  ] as const)('records only a matching manager version for %s with %s', async (manager, agent, expected) => {
+    const cwd = mkdtempSync(join(tmpdir(), 'fluo-cli-'));
+    createdDirectories.push(cwd);
+    const exitCode = await runCli(['new', 'starter-app', '--package-manager', manager, '--no-install', '--no-git'], {
+      cwd,
+      env: agent ? { npm_config_user_agent: agent } : {},
+      stderr: { write: () => undefined },
+      stdout: { write: () => undefined },
+    });
+
+    expect(exitCode).toBe(0);
+    const manifest = JSON.parse(readFileSync(join(cwd, 'starter-app', 'package.json'), 'utf8'));
+    expect(manifest.engines).toEqual({ node: '>=24.11.0 <27' });
+    if (expected) {
+      expect(manifest.packageManager).toBe(expected);
+    } else {
+      expect(manifest).not.toHaveProperty('packageManager');
+    }
+  });
+
+  it('uses the explicit user agent for a React starter even when the environment differs', async () => {
+    const cwd = mkdtempSync(join(tmpdir(), 'fluo-cli-'));
+    createdDirectories.push(cwd);
+    const exitCode = await runCli(['create', 'react-app', '--starter', 'react-vite-ssr', '--package-manager', 'pnpm', '--no-git'], {
+      cwd,
+      env: { npm_config_user_agent: 'pnpm/10.4.1' },
+      userAgent: 'pnpm/10.9.0',
+      skipInstall: true,
+      stderr: { write: () => undefined },
+      stdout: { write: () => undefined },
+    });
+    expect(exitCode).toBe(0);
+    expect(JSON.parse(readFileSync(join(cwd, 'react-app', 'package.json'), 'utf8')).packageManager).toBe('pnpm@10.9.0');
+  });
+
   it('accepts bun as a supported package manager for `new`', async () => {
     const workspaceDirectory = mkdtempSync(join(tmpdir(), 'fluo-cli-'));
     createdDirectories.push(workspaceDirectory);
 
     const exitCode = await runCli(['new', 'starter-app', '--package-manager', 'bun'], {
       cwd: workspaceDirectory,
+      env: { npm_config_user_agent: 'bun/1.2.5' },
       skipInstall: true,
       stderr: { write: () => undefined },
       stdout: { write: () => undefined },

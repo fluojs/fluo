@@ -323,6 +323,8 @@ async function createSandboxProject(projectName) {
       cwd: sandboxRoot,
       dependencySource: 'local',
       repoRoot,
+      // Keep the reviewed starter graph independent of the outer launcher.
+      userAgent: JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8')).packageManager.replace('@', '/'),
     },
   );
 
