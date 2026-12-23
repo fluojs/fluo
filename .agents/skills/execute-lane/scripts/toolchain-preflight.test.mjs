@@ -22,6 +22,43 @@ function fixture(t) {
   return { root, cwd, bin, script, probe };
 }
 
+test('focused checks accept stable pnpm 10 patches without relaxing exact reproduction', t => {
+  const { cwd, bin, script, probe } = fixture(t);
+  const focused = version => spawnSync(process.execPath, [cli, '--node-version', version, '--focused'], {
+    cwd, encoding: 'utf8', env: { ...process.env, PATH: bin, npm_config_manage_package_manager_versions: 'false' },
+  });
+  script('node', `echo v${process.versions.node}`);
+  script('pnpm', 'echo 10.4.2');
+  assert.equal(probe(cwd).status, 1);
+  const accepted = focused(process.versions.node);
+  assert.equal(accepted.status, 0, accepted.stdout);
+  assert.equal(JSON.parse(accepted.stdout).tools.pnpm.observed, '10.4.2');
+  assert.equal(focused('24.99.9').status, 1);
+  for (const [version, expected] of [['24.10.99', 1], ['24.11.0', 0], ['26.9.1', 0], ['27.0.0', 1]]) {
+    script('node', `echo v${version}`);
+    assert.equal(focused(version).status, expected, version);
+  }
+  script('node', `echo v${process.versions.node}`);
+  for (const version of ['9.9.9', '11.0.0', '10.4.2-rc.1', '10.01.2', '10.2', '10.2.1; echo noise']) {
+    script('pnpm', `echo ${version}`);
+    assert.equal(focused(process.versions.node).status, 1, version);
+  }
+});
+
+test('focused managed shell shim is diagnosed without executing it', t => {
+  const { cwd, bin, script } = fixture(t);
+  symlinkSync(process.execPath, join(bin, 'node'));
+  script('pnpm', 'echo invoked > marker; echo 10.4.1');
+  const run = spawnSync(process.execPath, [cli, '--node-version', process.versions.node, '--focused'], {
+    cwd, encoding: 'utf8', env: { ...process.env, PATH: bin, npm_config_manage_package_manager_versions: 'true' },
+  });
+  assert.equal(run.status, 1);
+  assert.equal(existsSync(join(cwd, 'marker')), false);
+  const report = JSON.parse(run.stdout);
+  assert.equal(report.tools.pnpm.observed, null);
+  assert.match(report.reason, /dev exec/);
+});
+
 test('probe runs pnpm in the selected cwd even after a successful workspace probe', (t) => {
   const { root, cwd, bin, script, probe } = fixture(t);
   symlinkSync(process.execPath, join(bin, 'node'));

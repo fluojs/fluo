@@ -3,6 +3,21 @@ import { accessSync, closeSync, constants, openSync, readFileSync, readSync, sta
 import { delimiter, isAbsolute, sep } from 'node:path';
 
 const report = { cwd: process.cwd(), PATH: process.env.PATH ?? null, tools: {} };
+const stable = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/u;
+
+// This probe runs before install. Only accept the workspace's bounded engine syntax.
+function checkWorkspaceNode(version, range) {
+  const bounds = typeof range === 'string' && /^>=(\d+\.\d+\.\d+) <([1-9]\d*)$/u.exec(range);
+  if (!bounds || !stable.test(bounds[1])) {
+    throw new Error('Expected workspace engines.node in the form >=x.y.z <major');
+  }
+  const [major, minor, patch] = version.split('.').map(Number);
+  const [minMajor, minMinor, minPatch] = bounds[1].split('.').map(Number);
+  if (major >= Number(bounds[2]) || major < minMajor ||
+      (major === minMajor && (minor < minMinor || (minor === minMinor && patch < minPatch)))) {
+    throw new Error(`Node ${version} is outside workspace engines.node ${range}`);
+  }
+}
 
 function versionEnvironment(name, executable) {
   const env = { ...process.env, COREPACK_ENABLE_NETWORK: '0' };
@@ -15,12 +30,13 @@ function versionEnvironment(name, executable) {
   const fd = openSync(executable, 'r');
   try { readSync(fd, header); } finally { closeSync(fd); }
   if (!header.equals(shebang) || env.NODE_OPTIONS) {
-    throw new Error('Cannot safely observe managed pnpm --version with this launcher or NODE_OPTIONS');
+    const reason = env.NODE_OPTIONS ? 'NODE_OPTIONS is set' : 'launcher is not a direct Node script';
+    throw new Error(`Cannot safely observe managed pnpm --version: ${reason}. Use the trusted dev exec environment for both probe and command.`);
   }
   return { ...env, npm_config_offline: 'true', NODE_OPTIONS: '--permission --allow-fs-read=*' };
 }
 
-function probe(name, expected) {
+function probe(name, expected, accepts = observed => observed === expected) {
   const tool = { expected, executable: null, observed: null };
   report.tools[name] = tool;
   if (report.PATH === null) { throw new Error('Child PATH is unset'); }
@@ -48,21 +64,29 @@ function probe(name, expected) {
   if (run.status !== 0) {
     throw new Error(`${name}: --version exited ${run.status ?? run.signal}: ${run.stderr.trim()}`);
   }
-  if (tool.observed !== (name === 'node' ? `v${expected}` : expected)) {
-    throw new Error(`${name}: unexpected version output`);
+  if (!tool.observed || !accepts(tool.observed)) {
+    throw new Error(`${name}: unexpected version output (expected ${expected}, observed ${JSON.stringify(tool.observed)})`);
   }
 }
 
 try {
-  const [option, version] = process.argv.slice(2);
-  if (process.argv.length !== 4 || option !== '--node-version' || !/^\d+\.\d+\.\d+$/.test(version)) {
-    throw new Error('Usage: node toolchain-preflight.mjs --node-version <version>');
+  const [option, version, mode] = process.argv.slice(2);
+  const focused = mode === '--focused';
+  if (process.argv.length !== (focused ? 5 : 4) || option !== '--node-version' || !stable.test(version)) {
+    throw new Error('Usage: node toolchain-preflight.mjs --node-version <version> [--focused]');
   }
   const manifest = JSON.parse(readFileSync(new URL('../../../../package.json', import.meta.url), 'utf8'));
-  const pin = /^pnpm@(\d+\.\d+\.\d+)$/.exec(manifest.packageManager);
-  if (!pin) { throw new Error('Expected an exact pnpm version in workspace packageManager'); }
-  probe('node', version);
-  probe('pnpm', pin[1]);
+  const pin = typeof manifest.packageManager === 'string' && /^pnpm@(.+)$/u.exec(manifest.packageManager)?.[1];
+  if (!pin || !stable.test(pin)) {
+    throw new Error('Expected an exact pnpm version in workspace packageManager');
+  }
+  probe('node', version, observed => observed === `v${version}`);
+  if (focused) {
+    checkWorkspaceNode(version, manifest.engines?.node);
+    probe('pnpm', '10.x (stable)', observed => stable.test(observed) && observed.startsWith('10.'));
+  } else {
+    probe('pnpm', pin);
+  }
   report.status = 'passed';
 } catch (error) {
   Object.assign(report, { kind: 'input-preparation', fix_back_eligible: false, reason: error.message });

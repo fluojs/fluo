@@ -12,7 +12,7 @@ fluo는 표준 TypeScript 데코레이터와 명시적인 계약 규율을 기�
 
 fluo는 `pnpm`으로 관리되는 모노레포 구조를 사용합니다.
 
-1. **사전 요구 사항**: private development workspace용 Node.js `>=24.11.0 <27` 및 `pnpm`(Babel 8 compiler toolchain floor).
+1. **사전 요구 사항**: 로컬 개발에는 Node.js `>=24.11.0 <27`(Babel 8 컴파일러 하한)과 pnpm 10 안정 버전이 필요합니다.
 2. **의존성 설치**:
    ```sh
    pnpm install
@@ -25,6 +25,8 @@ fluo는 `pnpm`으로 관리되는 모노레포 구조를 사용합니다.
    ```sh
    pnpm test
    ```
+
+집중 검사는 호환되는 패치 버전을 허용합니다. 저장소는 [package.json](./package.json)의 `packageManager`에 정확한 버전을 계속 지정합니다. CI와 격리 fix-back, `pnpm test:node` 증거 수집기는 해당 pnpm 버전과 [환경 lock](./tooling/ci/environment.lock.json)에서 선택한 Node 버전을 요구합니다. 런처를 안전하게 확인할 수 없는 경우는 버전 불일치와 다릅니다. 사전 점검과 실제 명령에 동일한 직접 설치본이나 신뢰한 `dev exec` 환경을 사용하세요. 점검을 통과하려고 점검에서만 버전 선택 설정을 바꾸지 마세요.
 
 ## 푸시 전 검증
 

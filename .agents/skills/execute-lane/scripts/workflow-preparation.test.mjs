@@ -2019,6 +2019,7 @@ for (const [scenario, expected] of [
   ['wrong-head', /wrong head/u],
   ['bad-runner', /same approved installed runner/u],
   ['wrong-runner-version', /requires approved Vitest/u],
+  ['undeclared-runner-version', /unsupported explicit Vitest version/u],
   ['bad-selector', /invalid selector/u],
   ['extra-argv', /non-canonical keys/u],
   ['no-test', /unexpected exit|unrelated, multiple or incomplete test results/u],
@@ -2041,6 +2042,7 @@ for (const [scenario, expected] of [
     if (scenario === 'wrong-runner-version') {
       capture.vitest_version = capture.vitest_version === '4.1.11' ? '4.1.12' : '4.1.11';
     }
+    if (scenario === 'undeclared-runner-version') capture.vitest_version = '999.0.0';
     if (scenario === 'extra-argv') capture.argv = ['node', '--import', 'arbitrary.mjs'];
     if (scenario === 'no-test') capture.selections[0].test = 'an absent test';
     if (scenario === 'wrong-line') capture.selections[0].line = 3;
@@ -3527,6 +3529,7 @@ test('verification order: retain the original heavy check and select indirect fo
     validation_requirements: [...wrapper.contract.validation_requirements,
       { validation: 'node concurrency', kind: 'local', command: 'pnpm test:node', prerequisites: { tools: [], artifacts: [] } }] });
   const result = preparation.verificationOrder(contract, ['pnpm-lock.yaml']);
+  assert.deepEqual(result.phases[0].argv.slice(2), ['--node-version', process.versions.node, '--focused']);
   assert.equal(result.focused[0].command, 'fixture-tool source.mjs');
   assert.equal(result.concurrent[0].command, 'pnpm test:node');
   const pending = preparation.verificationOrder(contract, ['pnpm-lock.yaml'], {

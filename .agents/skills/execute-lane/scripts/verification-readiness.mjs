@@ -12,7 +12,7 @@ export function checkInputs(cwd, paths, head) {
   const checks = [];
   const probe = (label, argv, directory = cwd) => {
     const result = spawnSync(argv[0], argv.slice(1), { cwd: directory, encoding: 'utf8', timeout: 60000,
-      env: { ...process.env, COREPACK_ENABLE_NETWORK: '0', npm_config_offline: 'true', npm_config_manage_package_manager_versions: 'false' } });
+      env: { ...process.env, COREPACK_ENABLE_NETWORK: '0', npm_config_offline: 'true' } });
     const row = { label, argv, cwd: directory, status: result.status, signal: result.signal,
       stdout: result.stdout ?? '', stderr: result.stderr ?? '', error: result.error?.message };
     checks.push(row);
@@ -24,7 +24,7 @@ export function checkInputs(cwd, paths, head) {
     return { ...report(), status: 'input-preparation', reason: 'checkout or HEAD mismatch' };
   }
   const tools = probe('toolchain', [process.execPath, fileURLToPath(new URL('./toolchain-preflight.mjs', import.meta.url)),
-    '--node-version', process.versions.node]);
+    '--node-version', process.versions.node, '--focused']);
   if (tools.status !== 0) return report();
   const packages = new Set();
   for (const path of paths) {

@@ -23,16 +23,22 @@ Validate with `node tooling/governance/package-production-inputs.mjs` and
 ## Check the toolchain where the command will run
 
 After static preparation and before executing a task, use its actual child PATH
-and working directory. From the workspace root, for example, run
-`node .agents/skills/execute-lane/scripts/toolchain-preflight.mjs --node-version 24.21.0`
-(use `24.11.0` for the development-floor profile). The probe runs `node --version`
-and `pnpm --version`, comparing them to the selected profile and the workspace
-`packageManager` pin. Inspect the JSON for the cwd, PATH, executable paths and
+and working directory. For ordinary focused checks, run
+`node .agents/skills/execute-lane/scripts/toolchain-preflight.mjs --node-version "$(node -p process.versions.node)" --focused`.
+The selected Node must satisfy the workspace `engines.node` and the child
+must report that exact Node. Stable pnpm 10 patches are accepted.
+For a locked verification run or isolated fixture, omit `--focused` and
+pass the exact Node selected by `tooling/ci/environment.lock.json` (primary
+or the declared compatibility profile). This requires an exact workspace
+`packageManager` match. Inspect the JSON for the cwd, PATH, executable paths and
 expected/observed versions. Keep the job's pnpm version-selection settings.
 With automatic selection enabled or unset, the probe requires a direct
 `#!/usr/bin/env node` launcher and no caller `NODE_OPTIONS`: it runs offline
 with Node writes and subprocesses denied. If selection cannot be observed
-under those limits, stop; do not disable it just for the probe.
+under those limits, stop; do not disable it just for the probe. A managed
+shell shim or caller `NODE_OPTIONS` can prevent safe observation before
+any pnpm version is reported. Use the trusted `dev exec` environment for
+both the probe and the actual job, then check the reported paths again.
 Repeat after changing cwd, PATH, version-selection settings or toolchain;
 in particular, probe again inside the isolated after-commit fixture before install.
 A nonzero exit blocks the task as `input-preparation`, `fix_back_eligible:false`.
