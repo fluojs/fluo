@@ -7,9 +7,9 @@ test('repeated public cache cycles preserve 32 entries single use and the 64 KiB
   test.setTimeout(180_000);
   await installObserver(page);
   await page.goto('/admin/qr?prefetchBounds=cache', { waitUntil: 'domcontentloaded' });
-  await acknowledge(page, 1);
+  await test.step('initial shell acknowledgement', () => acknowledge(page, 1));
   // Only Date is fixed; observer deadlines and network events continue normally.
-  await page.clock.setFixedTime(new Date());
+  await test.step('freeze Date for cache TTL', () => page.clock.setFixedTime(new Date()));
   const counts = new Map<string, number>();
   page.on('request', (request) => {
     const path = new URL(request.url()).pathname;
@@ -22,16 +22,25 @@ test('repeated public cache cycles preserve 32 entries single use and the 64 KiB
     // When: 33 real anonymous grants enter the existing provider-owned LRU.
     for (let entry = 1; entry <= 33; entry++) {
       const path = `/prefetch/public-cache-${entry}`;
-      const response = page.waitForResponse((reply) => new URL(reply.url()).pathname === path
-        && reply.request().headers().accept === navigationMedia, { timeout: 10_000 });
-      await page.getByRole('link', { name: `Cache entry ${entry}`, exact: true }).hover();
-      const grant = await response;
-      expect(grant.status()).toBe(200);
-      expect(grant.headers()['x-fluo-navigation-prefetch']).toBe('public');
-      expect((await grant.request().allHeaders()).cookie).toBeUndefined();
-      const payload = await grant.json();
-      if (entry === 33) latestName = payload.destination.props.productName;
-      await grant.finished();
+      await test.step(`cycle ${cycle + 1}: grant ${path}`, async () => {
+        // Subscribe before hover: an anonymous response may finish before the
+        // driver gets control back. Match its actual request, not just its path.
+        const [grant, finished] = await Promise.all([
+          page.waitForResponse((reply) => new URL(reply.url()).pathname === path
+            && reply.request().headers().accept === navigationMedia, { timeout: 10_000 }),
+          page.waitForEvent('requestfinished', {
+            predicate: (request) => new URL(request.url()).pathname === path && request.headers().accept === navigationMedia,
+            timeout: 10_000,
+          }),
+          page.getByRole('link', { name: `Cache entry ${entry}`, exact: true }).hover(),
+        ]);
+        expect(finished === grant.request()).toBe(true);
+        expect(grant.status()).toBe(200);
+        expect(grant.headers()['x-fluo-navigation-prefetch']).toBe('public');
+        expect((await grant.request().allHeaders()).cookie).toBeUndefined();
+        const payload = await grant.json();
+        if (entry === 33) latestName = payload.destination.props.productName;
+      }, { timeout: 10_000 });
     }
     await page.mouse.move(0, 0);
     const lastBefore = counts.get('/prefetch/public-cache-33');
@@ -70,7 +79,7 @@ test('repeated public cache cycles preserve 32 entries single use and the 64 KiB
     expect(counts.get('/prefetch/public-cache-1')).toBe(oldestBefore + 1);
     const returnPage = await watchText(page, 'nav p', 'Current path: /admin/qr');
     await page.goBack({ waitUntil: 'commit' }); await settled(page, returnPage);
-    await acknowledge(page, ++sequence);
+    await test.step(`cycle ${cycle + 1}: shell after eviction`, () => acknowledge(page, ++sequence));
   }
   // Oversized wire bytes remain an anonymous speculation rejection, not a cache entry.
   await page.getByRole('button', { name: 'Invalidate prefetched pages', exact: true }).click();
