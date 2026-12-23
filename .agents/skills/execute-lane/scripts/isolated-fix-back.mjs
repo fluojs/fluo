@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { assertWorkspacePackageManager, validateEnvironmentLock } from '../../../../tooling/ci/verification-environment.mjs';
 import { matchesRootRepository } from './lane-membership.mjs';
 
 const check = (condition, message) => {
@@ -166,6 +167,10 @@ export function isolatedCommand(root, issue, sandbox, argv) {
   const handoff = JSON.parse(readFileSync(controlFile(root)));
   const lane = isolatedLane(root, handoff.lane_id);
   check(lane.issue === issue && JSON.stringify(lane.sandbox) === JSON.stringify(sandbox), 'changed sandbox handoff');
+  return privateSandboxCommand(root, issue, sandbox, argv);
+}
+
+function privateSandboxCommand(root, issue, sandbox, argv) {
   const cwd = join(root, '.worktrees', `issue-${issue}-isolated`);
   const common = join(root, '.git');
   check(realpathSync(cwd) === cwd && realpathSync(common) === common
@@ -185,6 +190,26 @@ export function isolatedCommand(root, issue, sandbox, argv) {
     '--bind', cwd, cwd, '--bind', common, common, '--chdir', cwd, '--', ...argv];
 }
 
+export function assertIsolatedToolchain(root, base, stdout) {
+  // Read only the adopted main's Git objects, not candidate or worktree files.
+  const trustedGit = (...args) => execFileSync('/usr/bin/git', ['--no-replace-objects', '--no-optional-locks', ...args], {
+    cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
+    env: { PATH: '/usr/bin:/bin', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' },
+  }).trim();
+  check(/^[a-f0-9]{40}$/u.test(base)
+    && trustedGit('branch', '--show-current') === 'main'
+    && trustedGit('rev-parse', 'HEAD') === base
+    && trustedGit('rev-parse', 'refs/remotes/origin/main') === base
+    && trustedGit('status', '--porcelain', '--untracked-files=all') === '', 'toolchain requires adopted clean main');
+  const readBase = (path) => JSON.parse(trustedGit('cat-file', 'blob', `${base}:${path}`));
+  const lock = validateEnvironmentLock(readBase('tooling/ci/environment.lock.json'));
+  assertWorkspacePackageManager(lock, readBase('package.json'));
+  const [node, pnpm, ...rest] = stdout.split('\0');
+  check(node === `v${lock.node.primary.version}`, `Node version mismatch (expected v${lock.node.primary.version}, observed ${JSON.stringify(node)})`);
+  check(pnpm === lock.pnpm.version, `pnpm version mismatch (expected ${lock.pnpm.version}, observed ${JSON.stringify(pnpm)})`);
+  check(rest.length === 1 && rest[0] === '', 'unexpected toolchain probe output');
+}
+
 export function prepareIsolatedFixBack(root, source, sandbox) {
   const { issue, base, repository, branch } = source;
   checkSandboxBinary(sandbox);
@@ -193,17 +218,21 @@ export function prepareIsolatedFixBack(root, source, sandbox) {
   const author = ['user.name', 'user.email'].map(key => [key, git(root, 'config', '--get', key)]);
   const directory = createIndependentCheckout(root, { issue, base, repository, branch });
   for (const [key, value] of author) git(directory, 'config', '--local', key, value);
+  const probe = privateSandboxCommand(directory, issue, profile, ['/bin/sh', '-ec',
+    'test ! -e "$1/.git" && test ! -e "$2/.omo" && test ! -e /var/run/docker.sock && ' +
+    'test "$(ip -o link | cut -d: -f2)" = " lo" && test "$(git rev-parse HEAD)" = "$3" && ' +
+    'node_version=$(node --version) && pnpm_version=$(pnpm --version) && ' +
+    'printf "%s\\0%s\\0" "$node_version" "$pnpm_version"',
+    'probe', root, directory, base]);
+  const observed = execFileSync(probe[0], probe.slice(1), { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  assertIsolatedToolchain(root, base, observed);
+
   const control = join(directory, '.omo');
   mkdirSync(control, { recursive: true, mode: 0o700 });
   const handoff = { version: 1, kind: 'independent-fix-back', source, sandbox: profile,
     lane_id: `independent-fix-back-${issue}-${source.execution_id}`, issue, base };
   writeFileSync(join(control, 'isolated-fix-back.json'), JSON.stringify(handoff), { flag: 'wx', mode: 0o600 });
-  const probe = isolatedCommand(directory, issue, profile, ['/bin/sh', '-ec',
-    'test ! -e "$1/.git" && test ! -e "$2/.omo" && test ! -e /var/run/docker.sock && ' +
-    'test "$(ip -o link | cut -d: -f2)" = " lo" && test "$(git rev-parse HEAD)" = "$3" && ' +
-    'test "$(node --version)" = v24.21.0 && test "$(pnpm --version)" = 10.4.1',
-    'probe', root, directory, base]);
-  execFileSync(probe[0], probe.slice(1), { stdio: ['ignore', 'pipe', 'pipe'] });
+  isolatedLane(directory, handoff.lane_id);
   const cli = join(directory, '.agents/skills/execute-lane/scripts/lane-v4-cli.mjs');
   const lane = execFileSync(process.execPath, [cli, 'init', '--root', directory, '--lane-id', handoff.lane_id,
     '--issue', String(issue)], { cwd: directory, encoding: 'utf8' }).trim();

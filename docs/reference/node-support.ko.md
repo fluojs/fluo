@@ -36,7 +36,9 @@ Full PR은 새 job·install·build 없이 기존 floor smoke에 Node suite 실�
 
 이 정책은 기존의 세 버전 전체 PR matrix를 전체 primary profile과 두 compatibility profile로 대체합니다. Package engine 지원 범위는 바꾸지 않지만 보조 버전의 PR 검증 범위는 좁아집니다. 위의 조건부 floor Node 회귀를 제외한 보조 버전의 전체 typecheck, lint, tooling, apps/examples, browser 검증은 `.github/workflows/extended-verification.yml`과 `.github/workflows/release.yml`의 exact-source 선행 검증으로 이동합니다. 이전 정기 실행의 성공은 publishing commit의 extended 검증을 대신하지 않습니다.
 
-`tooling/ci/environment.lock.json`은 runner마다 floating Node tag를 독립적으로 해석하는 대신 정확한 버전과 다운로드 checksum을 고정합니다. 새 버전을 채택할 때는 리뷰된 변경으로 lock을 갱신합니다. 로컬과 원격 task는 같은 Debian Linux/arm64 image recipe, browser, native runtime 버전을 사용합니다.
+`tooling/ci/environment.lock.json`은 공통 Debian Linux/arm64 검증 환경의 정확한 버전과 다운로드 checksum을 고정합니다. 기본 Node 24 patch는 `node.primary`로 결정합니다. pnpm 10 patch를 갱신할 때는 루트 `package.json`의 `packageManager`(`pnpm@<major.minor.patch>`)와 lock의 pnpm 버전, tarball URL, checksum을 하나의 리뷰 대상 변경으로 함께 갱신하세요. CI 계획 단계와 로컬 호스트는 이미지 조회·재사용·빌드 전에 이 값들이 일치하는지 검증하며, 현재 작업 디렉터리와 무관하게 workspace 루트의 manifest를 사용합니다. 선언이 없거나 형식이 잘못됐거나 서로 다르면 실패합니다.
+
+Docker build context에는 workspace manifest가 들어가지 않습니다. 이미지 installer와 checkout 없이 실행하는 probe는 lock을 직접 사용합니다. Installer는 기본 PATH의 Node를 고정된 버전별 설치 디렉터리에 연결하고, probe는 PATH가 설치된 Node와 pnpm 실행 파일을 가리키며 실제 버전도 일치하는지 검사합니다. Compatibility task는 계속 각자의 Node runtime을 사용합니다. 별도 벤치마크 및 배포 도구 정책은 변경되지 않습니다.
 
 정기 실행은 lock을 자동 변경하지 않고 사용 가능한 Node 24/26 버전을 보고합니다. 생성 starter의 PR 검증은 `tooling/cli/verification-locks/`의 리뷰된 snapshot 4개를 사용합니다. 외부 resolution은 고정하고, 현재 소스의 internal tarball integrity는 dependency graph가 snapshot과 일치할 때만 다시 연결합니다. Graph가 바뀌면 재생성 안내와 함께 실패합니다. 실제 fresh 설치 결과를 `tooling/cli/starter-lockfile.mjs`의 `captureStarterSnapshot`과 고정된 Bun YAML parser로 수집하고 dependency 변경을 리뷰한 뒤 locked matrix를 실행하세요. 독립 sandbox 명령은 기본 fresh resolution을 유지하며 extended profile도 별도의 fresh-resolution starter matrix를 실행합니다.
 
@@ -44,7 +46,7 @@ CI에서는 `plan`이 끝난 뒤 `host`가 빌드 및 호환성 검사와 병렬
 
 Task는 pnpm의 integrity 검증을 거친 package store를 재사용하지만 checkout과 `node_modules` 배치는 분리합니다. Workspace build output은 검증된 build archive로만 task 경계를 넘습니다. 재실행 job은 attempt별 task 증거를 저장한 뒤 canonical artifact alias를 갱신하므로 이전 실패 log와 browser trace도 보존합니다.
 
-호환성 task는 workspace, `dist`, `node_modules`를 공유하지 않습니다. 같은 상대 `dist` 경로의 동시 격리 검증은 각 task가 token을 쓴 뒤 양쪽 ready event를 모두 받아야 release하고, 그 뒤 자기 token만 보이는지 검사합니다. 고정 sleep이나 종료 시각의 우연한 중첩을 격리 증거로 사용하지 않습니다. Immutable image cache는 environment lock과 Dockerfile recipe로 key를 정하고, cache hit에서도 각 job의 image restore/load와 runtime probe는 필요합니다. Task 증가에 따른 반복 image 준비·install·build는 없어지는 비용이 아닙니다.
+호환성 task는 workspace, `dist`, `node_modules`를 공유하지 않습니다. 같은 상대 `dist` 경로의 동시 격리 검증은 각 task가 token을 쓴 뒤 양쪽 ready event를 모두 받아야 release하고, 그 뒤 자기 token만 보이는지 검사합니다. 고정 sleep이나 종료 시각의 우연한 중첩을 격리 증거로 사용하지 않습니다. Immutable image cache는 environment lock, Dockerfile recipe, installer로 key를 정하고, cache hit에서도 각 job의 image restore/load와 runtime probe는 필요합니다. Task 증가에 따른 반복 image 준비·install·build는 없어지는 비용이 아닙니다.
 
 `pnpm verify:local --base-ref <sha>`는 격리된 Linux/arm64 container에서 같은 PR task를
 실행하고 exact-head receipt를 기록합니다. `--plan`은 성공 증거 없이 고정 계획만

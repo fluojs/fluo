@@ -1661,6 +1661,8 @@ for (const resume of [false, true]) for (const postObservationFailure of [false,
 
 function writeProductionDeclaration(root, packages, producers = [], manifests = []) {
   const manifestKeys = ['name', 'private', 'scripts', 'type', 'files', 'main', 'module', 'types', 'typings', 'exports', 'bin', 'imports'];
+  const manifestPaths = new Set(manifests);
+  if (existsSync(join(root, 'package.json'))) manifestPaths.add('package.json');
   const declaration = {
     version: 1, owner: 'fixture-maintainer',
     packages: packages.map(entry => ({ owner: 'fixture-maintainer', ...entry })),
@@ -1669,7 +1671,7 @@ function writeProductionDeclaration(root, packages, producers = [], manifests = 
       definitions: Object.fromEntries(definitions.map(path => [path,
         createHash('sha256').update(readFileSync(join(root, path))).digest('hex')])),
     })),
-    manifests: Object.fromEntries(manifests.map(path => {
+    manifests: Object.fromEntries([...manifestPaths].map(path => {
       const manifest = JSON.parse(readFileSync(join(root, path), 'utf8'));
       const projection = Object.fromEntries(manifestKeys.map(key => [key, manifest[key] ?? null]));
       return [path, createHash('sha256').update(JSON.stringify(projection)).digest('hex')];
@@ -2449,6 +2451,10 @@ if (args[0] === 'repo' && args[1] === 'view' && args.some(arg => arg.startsWith(
     GIT_AUTHOR_DATE: '2026-01-01T00:00:00Z', GIT_COMMITTER_DATE: '2026-01-01T00:00:00Z' };
   const git = (cwd, ...args) => execFileSync('git', args, { cwd, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 10_000 }).trim();
   if (!realRepository) git(root, 'init', '-b', 'main');
+  if (!realRepository) {
+    const { packageManager } = JSON.parse(readFileSync(new URL('../../../../package.json', import.meta.url), 'utf8'));
+    writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'fixture', private: true, packageManager }));
+  }
   writeFileSync(join(root, '.gitignore'),
     `${existsSync(join(root, '.gitignore')) ? readFileSync(join(root, '.gitignore'), 'utf8') : ''}\nbin/\ngh.json\ngh.log\n.omo/\n.worktrees/\n`);
   mkdirSync(join(root, 'docs'), { recursive: true });
@@ -4670,7 +4676,7 @@ for (const file of ['docs/guide.md', '.github/workflows/ci.yml']) {
   });
 }
 
-test('CLI: scoped receipt uses issue worktree graph after orchestrator manifest changes', (t) => {
+test('CLI: scoped receipt uses the issue worktree graph and toolchain after orchestrator manifests change', (t) => {
   const f = fixture(t, true);
   mkdirSync(join(f.root, 'packages/sample/src'), { recursive: true });
   writeFileSync(join(f.root, 'pnpm-workspace.yaml'), 'packages:\n  - packages/*\n');
@@ -4697,7 +4703,8 @@ test('CLI: scoped receipt uses issue worktree graph after orchestrator manifest 
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
   manifest.version = '1.0.1';
   writeFileSync(manifestPath, JSON.stringify(manifest));
-  f.git(f.root, 'add', 'packages/sample/package.json');
+  writeFileSync(join(f.root, 'package.json'), '{"name":"fixture","private":true,"packageManager":"pnpm@10.31.2"}');
+  f.git(f.root, 'add', 'package.json', 'packages/sample/package.json');
   f.git(f.root, '-c', 'commit.gpgsign=false', 'commit', '-m', 'unrelated orchestrator version');
   assert.equal(f.plan().obs.headSha, review.head_sha);
   assert.equal(f.plan().obs.localChecks.status, 'passed');

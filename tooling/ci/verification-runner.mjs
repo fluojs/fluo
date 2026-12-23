@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 import { buildVerificationPlan, digest, readVerificationManifest, semanticPlanDigest } from './local-verification.mjs';
 import { recordPreparedBuild } from './prepared-build.mjs';
-import { imageKeyFor, loadEnvironmentLock, prepareVerificationEnvironment, validateVerificationEnvironment } from './verification-environment.mjs';
+import { imageKeyFor, loadWorkspaceEnvironmentLock, prepareVerificationEnvironment, validateVerificationEnvironment } from './verification-environment.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sha = /^[a-f0-9]{40}$/u;
@@ -51,7 +51,7 @@ export function validatePlan(plan, catalogRoot = process.cwd()) {
     throw new TypeError('stale or malformed frozen verification plan');
   }
   const manifest = readVerificationManifest(join(catalogRoot, 'tooling/ci/local-verification-manifest.json'));
-  const lock = loadEnvironmentLock(join(catalogRoot, 'tooling/ci/environment.lock.json'));
+  const lock = loadWorkspaceEnvironmentLock(catalogRoot);
   const canonical = buildVerificationPlan({ changedFiles: plan.changedFiles, identity: plan.identity,
     manifest, lock, profile: plan.profile, root: catalogRoot, forceFull: plan.forceFull });
   if (JSON.stringify(canonical) !== JSON.stringify(plan)) {

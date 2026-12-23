@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { watch, writeFileSync, mkdirSync } from 'node:fs';
+import { watch, writeFileSync, mkdirSync, realpathSync } from 'node:fs';
 import { connect } from 'node:net';
 import { arch, platform } from 'node:os';
 import { dirname, resolve } from 'node:path';
@@ -20,12 +20,25 @@ const root = resolve(here, '../..');
 const evidencePath = resolve(root, '.omo/verification/ci-parity/arm64/probe.json');
 const exec = (binary, args) => execFileSync(binary, args, { encoding: 'utf8' }).trim();
 
+function observePathVersion(binary, expectedPath, expectedVersion) {
+  const observed = exec(binary, ['--version']);
+  if (observed !== expectedVersion) {
+    throw new Error(`PATH ${binary} version mismatch: expected ${expectedVersion}, got ${observed}`);
+  }
+  const path = realpathSync(exec('/bin/sh', ['-ec', 'command -v "$1"', 'probe', binary]));
+  if (path !== expectedPath) {
+    throw new Error(`PATH ${binary} executable mismatch: expected ${expectedPath}, got ${path}`);
+  }
+  return observed;
+}
+
 function observedVersions(lock) {
   const versions = { os: platform(), arch: arch(), node: {}, bun: {} };
+  observePathVersion('node', `/opt/node/${lock.node.primary.version}/bin/node`, `v${lock.node.primary.version}`);
+  versions.pnpm = observePathVersion('pnpm', '/opt/pnpm/bin/pnpm.cjs', lock.pnpm.version);
   for (const [key, item] of Object.entries(lock.node)) {
     versions.node[key] = exec(`/opt/node/${item.version}/bin/node`, ['--version']).replace(/^v/, '');
   }
-  versions.pnpm = exec('/usr/local/bin/pnpm', ['--version']);
   for (const [key, item] of Object.entries(lock.bun)) {
     versions.bun[key] = exec(`/opt/bun/${item.version}/bun`, ['--version']);
   }

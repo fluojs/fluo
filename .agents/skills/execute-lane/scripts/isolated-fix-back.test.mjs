@@ -4,7 +4,50 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { createIndependentCheckout } from './isolated-fix-back.mjs';
+import { assertIsolatedToolchain, createIndependentCheckout } from './isolated-fix-back.mjs';
+
+test('isolated toolchain: alternate adopted main pins -> require each exact observation, independent of candidate and caller PATH', t => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'fix-back-toolchain-')));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const git = (cwd, ...args) => execFileSync('/usr/bin/git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  const lock = JSON.parse(readFileSync(new URL('../../../../tooling/ci/environment.lock.json', import.meta.url), 'utf8'));
+  lock.node.primary.version = '24.31.2';
+  lock.pnpm.version = '10.31.2';
+  lock.pnpm.url = 'https://registry.npmjs.org/pnpm/-/pnpm-10.31.2.tgz';
+  const put = (directory, environment) => {
+    writeFileSync(join(directory, 'package.json'), JSON.stringify({ packageManager: `pnpm@${environment.pnpm.version}` }));
+    writeFileSync(join(directory, 'tooling/ci/environment.lock.json'), JSON.stringify(environment));
+  };
+  git(root, 'init', '-b', 'main');
+  mkdirSync(join(root, 'tooling/ci'), { recursive: true });
+  writeFileSync(join(root, '.gitignore'), '.worktrees/\n');
+  put(root, lock);
+  const commit = (cwd) => {
+    git(cwd, 'add', '.');
+    git(cwd, '-c', 'user.name=fixture', '-c', 'user.email=fixture@example.test', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'runtime pins');
+    return git(cwd, 'rev-parse', 'HEAD');
+  };
+  const base = commit(root);
+  git(root, 'update-ref', 'refs/remotes/origin/main', base);
+  const candidate = join(root, '.worktrees/source');
+  git(root, 'worktree', 'add', '-b', 'issue-42', candidate, base);
+  lock.node.primary.version = '24.31.3';
+  lock.pnpm.version = '10.31.3';
+  lock.pnpm.url = 'https://registry.npmjs.org/pnpm/-/pnpm-10.31.3.tgz';
+  put(candidate, lock);
+  const candidateHead = commit(candidate);
+  // A caller-selected git executable must not become a source of trusted pins.
+  writeFileSync(join(candidate, 'git'), '#!/bin/sh\nexit 72\n', { mode: 0o755 });
+  const originalPath = process.env.PATH;
+  process.env.PATH = `${candidate}:${originalPath}`;
+  t.after(() => { process.env.PATH = originalPath; });
+  const observed = (node, pnpm) => `${node}\0${pnpm}\0`;
+
+  assert.doesNotThrow(() => assertIsolatedToolchain(root, base, observed('v24.31.2', '10.31.2')));
+  assert.throws(() => assertIsolatedToolchain(root, base, observed('v24.31.3', '10.31.2')), /Node version mismatch/u);
+  assert.throws(() => assertIsolatedToolchain(root, base, observed('v24.31.2', '10.31.3')), /pnpm version mismatch/u);
+  assert.throws(() => assertIsolatedToolchain(root, candidateHead, observed('v24.31.3', '10.31.3')), /adopted clean main/u);
+});
 
 test('isolated fix-back: only the approved base reaches the private repository, never source edits or later commits', t => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'fix-back-')));

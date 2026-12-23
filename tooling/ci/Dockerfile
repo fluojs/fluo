@@ -34,6 +34,6 @@ deb [check-valid-until=no] https://snapshot.debian.org/archive/debian-security/2
 COPY environment.lock.json verification-environment.mjs /opt/verification/
 RUN node /opt/verification/verification-environment.mjs install
 
-ENV PATH="/opt/node/24.21.0/bin:/opt/pnpm/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+ENV PATH="/opt/node/primary/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 ENV TZ=UTC LANG=C.UTF-8 CI=1
 WORKDIR /workspace
