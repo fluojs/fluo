@@ -24,8 +24,10 @@ Validate with `node tooling/governance/package-production-inputs.mjs` and
 
 After static preparation and before executing a task, use its actual child PATH
 and working directory. For ordinary focused checks, run
-`node .agents/skills/execute-lane/scripts/toolchain-preflight.mjs --node-version "$(node -p process.versions.node)" --focused`.
-The selected Node must satisfy the workspace `engines.node` and the child
+`node .agents/skills/execute-lane/scripts/toolchain-preflight.mjs --focused`.
+The Node running the probe, not the planner, selects the version unless
+`--node-version <version>` precedes `--focused`. The selected Node must
+satisfy the workspace `engines.node` and the child
 must report that exact Node. Stable pnpm 10 patches are accepted.
 For a locked verification run or isolated fixture, omit `--focused` and
 pass the exact Node selected by `tooling/ci/environment.lock.json` (primary

@@ -70,10 +70,13 @@ function probe(name, expected, accepts = observed => observed === expected) {
 }
 
 try {
-  const [option, version, mode] = process.argv.slice(2);
-  const focused = mode === '--focused';
-  if (process.argv.length !== (focused ? 5 : 4) || option !== '--node-version' || !stable.test(version)) {
-    throw new Error('Usage: node toolchain-preflight.mjs --node-version <version> [--focused]');
+  const args = process.argv.slice(2);
+  const focused = args.at(-1) === '--focused';
+  if (focused) args.pop();
+  const useWorker = focused && args.length === 0;
+  const version = useWorker ? process.versions.node : args[1];
+  if ((!useWorker && (args.length !== 2 || args[0] !== '--node-version')) || !stable.test(version)) {
+    throw new Error('Usage: node toolchain-preflight.mjs --focused | --node-version <version> [--focused]');
   }
   const manifest = JSON.parse(readFileSync(new URL('../../../../package.json', import.meta.url), 'utf8'));
   const pin = typeof manifest.packageManager === 'string' && /^pnpm@(.+)$/u.exec(manifest.packageManager)?.[1];

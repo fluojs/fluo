@@ -163,6 +163,25 @@ for (const [scenario, body] of [
   });
 }
 
+test('focused-runtime: caller NODE_OPTIONS prevents running a managed Node launcher', t => {
+  const { cwd, bin } = fixture(t);
+  symlinkSync(process.execPath, join(bin, 'node'));
+  writeFileSync(join(bin, 'pnpm'), `#!/usr/bin/env node
+require('node:fs').writeFileSync('marker', '');
+console.log('10.4.1');
+`, { mode: 0o755 });
+  const run = spawnSync(process.execPath, [cli, '--node-version', process.versions.node, '--focused'], {
+    cwd, encoding: 'utf8', env: { ...process.env, PATH: bin, NODE_OPTIONS: '--no-warnings',
+      npm_config_manage_package_manager_versions: 'true' },
+  });
+  const report = JSON.parse(run.stdout);
+  assert.equal(run.status, 1);
+  assert.equal(report.kind, 'input-preparation');
+  assert.equal(report.tools.pnpm.observed, null);
+  assert.match(report.reason, /NODE_OPTIONS.*dev exec/);
+  assert.equal(existsSync(join(cwd, 'marker')), false);
+});
+
 test('managed Node launcher observes the planned selection but cannot write a missing manager', (t) => {
   const { cwd, bin } = fixture(t);
   symlinkSync(process.execPath, join(bin, 'node'));

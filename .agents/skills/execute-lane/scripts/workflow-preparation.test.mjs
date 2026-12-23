@@ -3523,13 +3523,36 @@ test('dispatch preparation: unavailable model prevents assignment before any com
   }
 });
 
+test('focused-runtime: the worker Node can differ from the planning Node', t => {
+  const { wrapper, toolDir } = implementation(t);
+  const selected = process.versions.node;
+  const planner = selected.startsWith('26.') ? '24.11.0' : '26.10.0';
+  symlinkSync(process.execPath, join(toolDir, 'node'));
+  writeFileSync(join(toolDir, 'pnpm'), '#!/bin/sh\necho 10.4.2\n', { mode: 0o755 });
+  const plan = execFileSync(process.execPath, ['--input-type=module', '-e', `
+    import { verificationOrder } from './.agents/skills/execute-lane/scripts/workflow-preparation.mjs';
+    Object.defineProperty(process.versions, 'node', { value: process.argv[1] });
+    process.stdout.write(JSON.stringify(verificationOrder(JSON.parse(process.argv[2]), []).phases[0].argv));
+  `, planner, JSON.stringify(wrapper.contract)], { cwd: join(dirname(modulePath), '../../../..'), encoding: 'utf8' });
+  const [command, ...args] = JSON.parse(plan);
+
+  const run = spawnSync(command, args, { cwd: join(dirname(modulePath), '../../../..'), encoding: 'utf8',
+    env: { ...process.env, PATH: toolDir, npm_config_manage_package_manager_versions: 'false' } });
+
+  assert.equal(run.status, 0, run.stdout + run.stderr);
+  const { tools } = JSON.parse(run.stdout);
+  assert.equal(tools.node.expected, selected);
+  assert.equal(tools.node.observed, `v${selected}`);
+  assert.equal(tools.pnpm.observed, '10.4.2');
+});
+
 test('verification order: retain the original heavy check and select indirect focused companions', t => {
   const { wrapper } = implementation(t);
   const contract = createPreflight({ ...wrapper.contract, validation: ['node focused check', 'node concurrency'],
     validation_requirements: [...wrapper.contract.validation_requirements,
       { validation: 'node concurrency', kind: 'local', command: 'pnpm test:node', prerequisites: { tools: [], artifacts: [] } }] });
   const result = preparation.verificationOrder(contract, ['pnpm-lock.yaml']);
-  assert.deepEqual(result.phases[0].argv.slice(2), ['--node-version', process.versions.node, '--focused']);
+  assert.deepEqual(result.phases[0].argv, ['node', '.agents/skills/execute-lane/scripts/toolchain-preflight.mjs', '--focused']);
   assert.equal(result.focused[0].command, 'fixture-tool source.mjs');
   assert.equal(result.concurrent[0].command, 'pnpm test:node');
   const pending = preparation.verificationOrder(contract, ['pnpm-lock.yaml'], {

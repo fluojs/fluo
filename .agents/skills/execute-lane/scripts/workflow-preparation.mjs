@@ -405,7 +405,7 @@ export function verificationOrder(contract, paths, decision = {}) {
   const waiting = decision.action === 'wait-preflight-overlap';
   const generated = paths.some(path => /^(?:packages\/(?:react|cli|vite)\/|examples\/react-vite-ssr\/|pnpm-lock\.yaml$)/u.test(path));
   const phases = [
-    { stage: 'toolchain', argv: ['node', '.agents/skills/execute-lane/scripts/toolchain-preflight.mjs', '--node-version', process.versions.node, '--focused'] },
+    { stage: 'toolchain', argv: ['node', '.agents/skills/execute-lane/scripts/toolchain-preflight.mjs', '--focused'] },
     ...(paths.some(path => path.startsWith('packages/')) || generated ? [{ stage: 'build', argv: ['pnpm', 'build'] }] : []),
     { stage: 'verify-inputs', argv: ['node', '.agents/skills/execute-lane/scripts/verification-readiness.mjs', decision.head ?? '<exact-head>'], paths },
   ];
