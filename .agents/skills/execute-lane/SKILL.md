@@ -45,6 +45,8 @@ preflight -> implement + focused checks -> selected CI Node check -> review
   -> merge approval + mergeability -> merge -> cleanup -> done -> retrospective
 ```
 
+For approved remote branch deletion, use [guarded cleanup](references/operations-intake.md#guarded-remote-cleanup) before removing the local branch.
+
 ## Stage ownership
 
 Read the stage before acting and the applicable references in `guide`.
