@@ -19,9 +19,11 @@ function checkWorkspaceNode(version, range) {
   }
 }
 
-function versionEnvironment(name, executable) {
+function versionCommand(name, executable) {
   const env = { ...process.env, COREPACK_ENABLE_NETWORK: '0' };
-  if (name !== 'pnpm' || env.npm_config_manage_package_manager_versions === 'false') { return env; }
+  if (name !== 'pnpm' || env.npm_config_manage_package_manager_versions === 'false') {
+    return { command: executable, args: ['--version'], env };
+  }
 
   // A managed pnpm can install even from an offline cache. Only run it if its
   // interpreter can deny writes and subprocesses without replacing caller options.
@@ -33,7 +35,17 @@ function versionEnvironment(name, executable) {
     const reason = env.NODE_OPTIONS ? 'NODE_OPTIONS is set' : 'launcher is not a direct Node script';
     throw new Error(`Cannot safely observe managed pnpm --version: ${reason}. Use the trusted dev exec environment for both probe and command.`);
   }
-  return { ...env, npm_config_offline: 'true', NODE_OPTIONS: '--permission --allow-fs-read=*' };
+  const interpreter = statSync(report.tools.node.executable, { bigint: true });
+  const runtime = statSync(process.execPath, { bigint: true });
+  if (interpreter.dev !== runtime.dev || interpreter.ino !== runtime.ino) {
+    throw new Error('Cannot safely observe managed pnpm --version: Node interpreter differs from the probe. Use the trusted dev exec environment for both probe and command.');
+  }
+  // Do not resolve PATH again or rely on a wrapper forwarding NODE_OPTIONS.
+  return {
+    command: process.execPath,
+    args: ['--permission', '--allow-fs-read=*', executable, '--version'],
+    env: { ...env, npm_config_offline: 'true' },
+  };
 }
 
 function probe(name, expected, accepts = observed => observed === expected) {
@@ -55,9 +67,9 @@ function probe(name, expected, accepts = observed => observed === expected) {
     break;
   }
   if (!tool.executable) { throw new Error(`${name}: not executable on child PATH`); }
-  const run = spawnSync(tool.executable, ['--version'], {
-    cwd: report.cwd, encoding: 'utf8', timeout: 10000, maxBuffer: 65536,
-    env: versionEnvironment(name, tool.executable),
+  const { command, args, env } = versionCommand(name, tool.executable);
+  const run = spawnSync(command, args, {
+    cwd: report.cwd, encoding: 'utf8', timeout: 10000, maxBuffer: 65536, env,
   });
   tool.observed = run.stdout?.trim() || null;
   if (run.error) { throw run.error; }

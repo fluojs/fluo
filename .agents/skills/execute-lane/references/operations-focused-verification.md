@@ -35,8 +35,10 @@ or the declared compatibility profile). This requires an exact workspace
 `packageManager` match. Inspect the JSON for the cwd, PATH, executable paths and
 expected/observed versions. Keep the job's pnpm version-selection settings.
 With automatic selection enabled or unset, the probe requires a direct
-`#!/usr/bin/env node` launcher and no caller `NODE_OPTIONS`: it runs offline
-with Node writes and subprocesses denied. If selection cannot be observed
+`#!/usr/bin/env node` launcher and no caller `NODE_OPTIONS`. The child PATH
+must resolve Node to the same executable as the probe, not merely report the
+same version. The probe runs that binary directly with permission flags,
+offline, with Node writes and subprocesses denied. If selection cannot be observed
 under those limits, stop; do not disable it just for the probe. A managed
 shell shim or caller `NODE_OPTIONS` can prevent safe observation before
 any pnpm version is reported. Use the trusted `dev exec` environment for

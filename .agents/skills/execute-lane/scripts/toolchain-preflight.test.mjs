@@ -182,6 +182,25 @@ console.log('10.4.1');
   assert.equal(existsSync(join(cwd, 'marker')), false);
 });
 
+test('managed-interpreter: a version match alone cannot authorize a Node wrapper', t => {
+  const { cwd, bin } = fixture(t);
+  writeFileSync(join(bin, 'node'), `#!/bin/sh
+if [ "$1" = --version ]; then echo v${process.versions.node}; exit 0; fi
+echo called > marker
+exit 1`, { mode: 0o755 });
+  writeFileSync(join(bin, 'pnpm'), '#!/usr/bin/env node\nconsole.log("10.4.1");\n', { mode: 0o755 });
+  const env = { ...process.env, PATH: bin, npm_config_manage_package_manager_versions: 'true' };
+  delete env.NODE_OPTIONS;
+  const run = spawnSync(process.execPath, [cli, '--focused'], { cwd, env, encoding: 'utf8' });
+  const report = JSON.parse(run.stdout);
+  assert.equal(existsSync(join(cwd, 'marker')), false);
+  assert.equal(run.status, 1);
+  assert.equal(report.kind, 'input-preparation');
+  assert.equal(report.tools.node.observed, process.version);
+  assert.equal(report.tools.pnpm.observed, null);
+  assert.match(report.reason, /interpreter.*dev exec/);
+});
+
 test('managed Node launcher observes the planned selection but cannot write a missing manager', (t) => {
   const { cwd, bin } = fixture(t);
   symlinkSync(process.execPath, join(bin, 'node'));
