@@ -29,7 +29,7 @@
 
 ## Quick Start
 
-**Prerequisites:** Install Node.js 24.x and pnpm 10. The CLI and Babel 8 compiler toolchain require Node.js `>=24.11.0 <27`; Node.js runtime packages support `>=24.0.0 <27`. The CLI itself runs on Node.js even when generating a project for another runtime.
+**Prerequisites:** Use Node.js `>=24.11.0 <27` and a stable pnpm 10 for the commands below. The CLI and Babel 8 compiler toolchain need this Node range; Node.js runtime packages support `>=24.0.0 <27`. The CLI itself runs on Node.js even when generating a project for another runtime. For the repository's exact verification versions, see [Contributing](./CONTRIBUTING.md#local-development-setup).
 
 Start with the CLI published on npm; no repository clone is needed.
 

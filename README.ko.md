@@ -29,7 +29,7 @@
 
 ## 빠른 시작
 
-**준비:** Node.js 24.x와 pnpm 10을 설치하세요. CLI와 Babel 8 compiler toolchain은 Node.js `>=24.11.0 <27`을, Node.js runtime package는 `>=24.0.0 <27`을 지원합니다. 다른 런타임을 대상으로 생성하더라도 CLI 자체는 Node.js에서 실행됩니다.
+**준비:** 아래 명령에는 Node.js `>=24.11.0 <27`과 pnpm 10 안정 버전을 사용하세요. CLI와 Babel 8 컴파일러는 이 Node 범위를 요구하며, Node.js 런타임 패키지는 `>=24.0.0 <27`을 지원합니다. 다른 런타임을 대상으로 생성하더라도 CLI 자체는 Node.js에서 실행됩니다. 저장소 검증에 쓰는 정확한 버전은 [기여 가이드](./CONTRIBUTING.ko.md)를 참고하세요.
 
 저장소를 clone하지 않고 npm에 공개된 CLI로 시작할 수 있습니다.
 

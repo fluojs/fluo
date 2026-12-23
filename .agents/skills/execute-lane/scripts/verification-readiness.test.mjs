@@ -16,6 +16,12 @@ function fixture(t) {
   mkdirSync(bin);
   symlinkSync(process.execPath, join(bin, 'node'));
   const original = process.env.PATH;
+  const selection = process.env.npm_config_manage_package_manager_versions;
+  process.env.npm_config_manage_package_manager_versions = 'false';
+  t.after(() => {
+    if (selection === undefined) delete process.env.npm_config_manage_package_manager_versions;
+    else process.env.npm_config_manage_package_manager_versions = selection;
+  });
   process.env.PATH = `${bin}:${original}`;
   t.after(() => { process.env.PATH = original; });
   writeFileSync(join(bin, 'pnpm'), '#!/bin/sh\necho 10.4.1\n', { mode: 0o755 });
@@ -47,7 +53,23 @@ test('post-integration checks report stale catalogs and missing declarations wit
   assert.equal(result.checks.find(row => row.label === 'declaration').status, 1);
 });
 
-test('an unpinned launcher blocks work before consumer checks', t => {
+test('readiness preserves managed selection instead of probing a different shell environment', t => {
+  const { root, head } = fixture(t);
+  process.env.npm_config_manage_package_manager_versions = 'true';
+  const result = checkInputs(root, [], head);
+  assert.equal(result.status, 'input-preparation');
+  assert.match(JSON.parse(result.checks.at(-1).stdout).reason, /Cannot safely observe/);
+});
+
+test('focused readiness accepts an adjacent pnpm patch on the child PATH', t => {
+  const { root, head } = fixture(t);
+  writeFileSync(join(root, 'bin/pnpm'), '#!/bin/sh\necho 10.4.2\n');
+  const result = checkInputs(root, [], head);
+  assert.equal(result.status, 'prepared');
+  assert.equal(JSON.parse(result.checks.at(-1).stdout).tools.pnpm.observed, '10.4.2');
+});
+
+test('an unsupported pnpm major blocks work before consumer checks', t => {
   const { root, head } = fixture(t);
   writeFileSync(join(root, 'bin/pnpm'), '#!/bin/sh\necho 12.25.1\n');
   const result = checkInputs(root, ['packages/react/src/index.ts'], head);

@@ -25,8 +25,10 @@ No command, argv, runner/config override, preload, test delta or fixture
 projection is an input.
 
 Set `vitest_version` to the exact version observed for the original blocker.
-Only **4.1.11** and **4.1.12** have approved body instrumentation; for a
-failure observed on 4.1.12, such as #4333, request 4.1.12 explicitly. Use a
+The trusted preparer's root `package.json` supplies the exact lower bound of
+its Vitest caret range and any exact override for that bound. A matching
+declaration alone is insufficient: the installed version must match the
+request and the runner body must match its independently audited hash. Use a
 dedicated lead-approved installation at the preparer's `node_modules` with
 that version and the audited `@vitest/runner` body artifact. Both
 execution checkouts must resolve their root `node_modules` and actual

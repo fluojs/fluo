@@ -405,7 +405,7 @@ export function verificationOrder(contract, paths, decision = {}) {
   const waiting = decision.action === 'wait-preflight-overlap';
   const generated = paths.some(path => /^(?:packages\/(?:react|cli|vite)\/|examples\/react-vite-ssr\/|pnpm-lock\.yaml$)/u.test(path));
   const phases = [
-    { stage: 'toolchain', argv: ['node', '.agents/skills/execute-lane/scripts/toolchain-preflight.mjs', '--node-version', process.versions.node] },
+    { stage: 'toolchain', argv: ['node', '.agents/skills/execute-lane/scripts/toolchain-preflight.mjs', '--focused'] },
     ...(paths.some(path => path.startsWith('packages/')) || generated ? [{ stage: 'build', argv: ['pnpm', 'build'] }] : []),
     { stage: 'verify-inputs', argv: ['node', '.agents/skills/execute-lane/scripts/verification-readiness.mjs', decision.head ?? '<exact-head>'], paths },
   ];
@@ -2698,7 +2698,13 @@ function matchesAssumptionSuite(command, argv) {
     return false;
   }
 }
-const existingVersions = ['4.1.11', '4.1.12'];
+function declaredVitestVersion(version) {
+  // Use the trusted preparer, never a dependency graph under comparison.
+  const workspace = JSON.parse(readFileSync(new URL('../../../../package.json', import.meta.url), 'utf8'));
+  const floor = /^\^(\d+\.\d+\.\d+)$/u.exec(workspace.devDependencies?.vitest)?.[1];
+  return typeof version === 'string' && /^\d+\.\d+\.\d+$/u.test(version) && floor !== undefined
+    && (version === floor || version === workspace.pnpm?.overrides?.[`vitest@${floor}`]);
+}
 const existingConfig = 'vitest.config.ts';
 const existingEntrypoint = 'node_modules/vitest/vitest.mjs';
 const existingLabel = 'existing tooling Vitest';
@@ -3118,7 +3124,7 @@ function existingComparison(input, kind = existingStage) {
   const { previous_head_sha: previous, head_sha: head } = input.implementation ?? {};
   requireInput(input.issue === input.contract.issue && input.implementation?.mode === 'fix-back'
     && commit(previous) && commit(head), `${existingLabel}: wrong issue/mode/head`);
-  requireInput(existingVersions.includes(input.vitest_version), `${existingLabel}: unsupported explicit Vitest version`);
+  requireInput(declaredVitestVersion(input.vitest_version), `${existingLabel}: unsupported explicit Vitest version`);
   const root = realpathSync(input.root);
   const oldCheckout = realpathSync(input.previous_checkout);
   const checkout = realpathSync(input.checkout);
