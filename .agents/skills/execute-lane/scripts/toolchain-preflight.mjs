@@ -19,6 +19,14 @@ function checkWorkspaceNode(version, range) {
   }
 }
 
+function refuseManagedLauncher(reason) {
+  const message = `Cannot safely observe managed pnpm --version: ${reason}. Use the trusted dev exec environment for both probe and command.`;
+  // The strict worker retains execFileSync's message, not stdout. Only echo
+  // our own diagnostics here, never the environment or child output.
+  process.stderr.write(`${message}\n`);
+  throw new Error(message);
+}
+
 function versionCommand(name, executable) {
   const env = { ...process.env, COREPACK_ENABLE_NETWORK: '0' };
   if (name !== 'pnpm' || env.npm_config_manage_package_manager_versions === 'false') {
@@ -33,12 +41,12 @@ function versionCommand(name, executable) {
   try { readSync(fd, header); } finally { closeSync(fd); }
   if (!header.equals(shebang) || env.NODE_OPTIONS) {
     const reason = env.NODE_OPTIONS ? 'NODE_OPTIONS is set' : 'launcher is not a direct Node script';
-    throw new Error(`Cannot safely observe managed pnpm --version: ${reason}. Use the trusted dev exec environment for both probe and command.`);
+    refuseManagedLauncher(reason);
   }
   const interpreter = statSync(report.tools.node.executable, { bigint: true });
   const runtime = statSync(process.execPath, { bigint: true });
   if (interpreter.dev !== runtime.dev || interpreter.ino !== runtime.ino) {
-    throw new Error('Cannot safely observe managed pnpm --version: Node interpreter differs from the probe. Use the trusted dev exec environment for both probe and command.');
+    refuseManagedLauncher('Node interpreter differs from the probe');
   }
   // Do not resolve PATH again or rely on a wrapper forwarding NODE_OPTIONS.
   return {

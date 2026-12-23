@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -43,6 +43,26 @@ test('focused checks accept stable pnpm 10 patches without relaxing exact reprod
     script('pnpm', `echo ${version}`);
     assert.equal(focused(process.versions.node).status, 1, version);
   }
+});
+
+test('strict-diagnostic: verification worker errors retain managed shim guidance', t => {
+  const { cwd, bin, script } = fixture(t);
+  symlinkSync(process.execPath, join(bin, 'node'));
+  script('pnpm', 'echo invoked > marker; echo 10.4.1');
+  const env = { ...process.env, PATH: bin, npm_config_manage_package_manager_versions: 'true' };
+  delete env.NODE_OPTIONS;
+  // verification-run stores only the execFileSync exception message.
+  assert.throws(() => execFileSync(process.execPath, [cli, '--node-version', process.versions.node], {
+    cwd, env, encoding: 'utf8', stdio: 'pipe',
+  }), error => {
+    const report = JSON.parse(error.stdout);
+    assert.equal(report.kind, 'input-preparation');
+    assert.equal(report.tools.pnpm.observed, null);
+    assert.equal(existsSync(join(cwd, 'marker')), false);
+    assert.match(error.message, /launcher is not a direct Node script.*dev exec/);
+    assert.ok(error.message.includes(report.reason));
+    return true;
+  });
 });
 
 test('focused managed shell shim is diagnosed without executing it', t => {
