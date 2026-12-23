@@ -181,7 +181,7 @@ for (const mode of ['occupied', 'split', 'early-close', 'early-error', 'spawn-er
     (t) => productionLifecycle(t, mode));
 }
 
-async function descendantLifecycle(t, signal, mode) {
+async function descendantLifecycle(t, signal, mode, afterSettlement = false) {
   mkdirSync(root, { recursive: true });
   const output = mkdtempSync(join(root, 'descendants-'));
   const controller = new AbortController();
@@ -198,6 +198,7 @@ async function descendantLifecycle(t, signal, mode) {
   const nested = mode.startsWith('nested');
   let leader;
   let leaderKilled = false;
+  let settled = false;
   const events = [];
   let child;
   let triggered = false;
@@ -208,7 +209,7 @@ async function descendantLifecycle(t, signal, mode) {
     if (mode === 'nested-forced') {
       if (registered.size !== count) return;
       if (!leaderKilled) { leaderKilled = true; process.kill(leader, 'SIGKILL'); return; }
-      if (!exited.has(0)) return;
+      if (!exited.has(0) || (afterSettlement && !settled)) return;
     }
     triggered = true; child.kill(signal);
   };
@@ -311,12 +312,15 @@ async function descendantLifecycle(t, signal, mode) {
     const scripts = ${JSON.stringify(nested ? [inner] : scripts)};
     const results = await Promise.allSettled(scripts.map((script, i) =>
       run('owned-' + i, [${nested ? "'--input-type=module'," : ''} '-e', script], process.cwd(), {}, process.execPath)));
-    if (cancellations) await repetition;
+    if (${afterSettlement}) process.send({ settled: true });
+    // A killed leader can settle before the parent receives its exit over IPC.
+    // Keep both handlers installed until the parent completes the two-signal exchange.
+    if (${mode !== 'normal'}) await repetition;
     let laterFailure;
     try { await run('later', ['-e', 'console.log("LATER")'], process.cwd(), {}, process.execPath); }
     catch (error) { laterFailure = error.message; }
     dispose(); process.off(${JSON.stringify(signal)}, acknowledge);
-    process.send({ result: { commands, results: results.map(({ status }) => status), laterFailure,
+    process.send({ result: { commands, cancellations, results: results.map(({ status }) => status), laterFailure,
       listenersRestored: listeners.every((count, i) => count === process.listenerCount(['SIGINT', 'SIGTERM'][i])) } });
     process.disconnect();
   `;
@@ -329,6 +333,7 @@ async function descendantLifecycle(t, signal, mode) {
       if (message.ownedLeader !== undefined) { leader = message.ownedLeader; pids.add(leader); trigger(); }
       else if (message.registered !== undefined) { registered.add(message.registered); trigger(); }
       else if (message.leaderExit !== undefined) { exited.add(message.leaderExit); trigger(); }
+      else if (message.settled) { settled = true; trigger(); }
       else if (message.cancellation === 1) child.kill(signal);
       else if (message.cancellation === 2 && mode !== 'nested-forced') {
         for (const socket of sockets) socket.write('release\n');
@@ -354,8 +359,9 @@ async function descendantLifecycle(t, signal, mode) {
   const [result, [exit, exitSignal]] = await Promise.all([observed, closed]);
   await Promise.all(socketClosures);
 
-  assert.equal(exit, 0);
+  assert.equal(exit, 0, JSON.stringify({ exitSignal, cancellations: result.cancellations, signal, mode }));
   assert.equal(exitSignal, null);
+  assert.equal(result.cancellations, mode === 'normal' ? 0 : 2);
   assert.equal(ready.size, count);
   assert.equal(sockets.length, count);
   assert.deepEqual(socketErrors.filter((code) => mode !== 'nested-forced' || code !== 'ECONNRESET'), []);
@@ -370,6 +376,8 @@ async function descendantLifecycle(t, signal, mode) {
 }
 
 for (const signal of ['SIGINT', 'SIGTERM']) {
+  test(`run descendants: ${signal} after nested group settlement -> acknowledges both signals before disposal`,
+    (t) => descendantLifecycle(t, signal, 'nested-forced', true));
   for (const mode of ['active-sync', 'parallel', 'parent-exit', 'forced-exit', 'stubborn', 'nested', 'nested-forced', 'nested-late', 'normal']) {
     test(`run descendants: ${signal} ${mode} -> settles real inherited pipes and owned sockets`,
       (t) => descendantLifecycle(t, signal, mode));

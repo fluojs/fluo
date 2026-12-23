@@ -109,3 +109,20 @@ currently observed merged PR number; it does not delete anything. Re-plan
 and act only on `cleanup` for that repository and PR together. A previously
 recorded PR number alone does not authorize cleanup for an added member.
 Original members retain their existing approval rules.
+
+## Guarded remote cleanup
+
+A cleanup decision never expands the existing grant. Before local branch
+removal, the trusted lead must use the following command for an authorized
+remote deletion, never a hand-written push or a patched temporary hook:
+
+    node .agents/skills/execute-lane/scripts/lane-v4-cli.mjs cleanup-remote --root . --lane <lane.json> --issue 1234 --cleanup-input .omo/cleanup-1234.json
+
+The protected input must name the approved lowercase repository
+(`github.com/owner/repo`), numeric `pr`, full `ref` (for example
+`refs/heads/issue-1234`) and 40-character merged PR source `head`, not the merge commit.
+Use the actual grant, not values copied from an unexpected remote update.
+The command re-plans under lock, checks both origin URLs, the local branch,
+merged PR and advertised tip, verifies the scoped hook before a leased push,
+and checks absence afterwards. On an error, inspect remote state before any
+further action. It never deletes a local branch, worktree or sibling ref.
