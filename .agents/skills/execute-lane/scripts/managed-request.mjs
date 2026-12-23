@@ -24,3 +24,10 @@ export function parseManagedRequest(args, prefix, binding, callId) {
   ).digest('hex').slice(0, 32) : selector;
   return { token, command, automatic, call_id: callId };
 }
+
+export function automaticRequest(prefix, binding, command) {
+  const encoded = `${prefix}auto ${quoteManagedArgument(command)}`;
+  const parsed = parseManagedRequest({ command: encoded }, prefix, binding, 'encoding-check');
+  if (parsed.command !== command || !parsed.automatic) throw new TypeError('managed execution: encoding mismatch');
+  return encoded;
+}

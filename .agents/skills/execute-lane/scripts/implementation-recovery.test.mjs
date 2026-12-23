@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { createPreflight } from '../../issue-preflight/scripts/contracts.mjs';
 import { checkpoint } from './lane-checkpoint.mjs';
 import { fixtureProcessTable } from './managed-execution.test.mjs';
-import { recoveryStep } from './workflow-preparation.mjs';
+import { awaitDispatchRegistration, recoveryStep } from './workflow-preparation.mjs';
 
 const hash = text => createHash('sha256').update(text).digest('hex');
 const block = (phase, text) => ({ type: 'text', text, textSignature: JSON.stringify({ v: 1, id: `msg_${phase}`, phase }) });
@@ -97,7 +97,7 @@ function fixture(t, { committed = true, failing = false } = {}) {
     capture: captured => { state = captured; },
     observe: binding => assert.deepEqual(binding, input),
   });
-  return { step, finish, dispatch, commit, adopt, result, worktree, interruptedReturn, saved: () => state,
+  return { native, root, step, finish, dispatch, commit, adopt, result, worktree, interruptedReturn, saved: () => state,
     dir: () => join(root, '.omo/implementation-recovery', state.id) };
 }
 
@@ -462,4 +462,26 @@ test('verified adoption: interrupted no-Result worker requires new live identity
   assert.equal(step('verify').status, 'captured');
   assert.deepEqual([0, 1].map(i => readFileSync(join(dir(), `adopt-${i}.stdout`), 'utf8')), ['first', 'second']);
   assert.equal(step('record', result).status, 'accepted');
+});
+
+test('registration: wait for the same native child; reject an epoch change before enrollment', async t => {
+  const { native, root } = fixture(t);
+  const path = join(native, 'tasks/st_a.json');
+  const task = JSON.parse(readFileSync(path, 'utf8'));
+  const waiting = { ...task, child_session_id: null, host_session: null };
+  json(path, waiting);
+  const ready = awaitDispatchRegistration(root, 'st_a');
+  json(path, task);
+  const observe = await ready;
+  const marker = task.spawn_spec.prompt;
+  assert.equal(observe(root, 'st_a', marker, null).identity.child, task.child_session_id);
+  json(path, { ...task, run_start_epoch: 2, notification: { run_epoch: 2 } });
+  assert.throws(() => observe(root, 'st_a', marker, null), /changed native dispatch/u);
+  json(path, waiting);
+  const changed = awaitDispatchRegistration(root, 'st_a');
+  json(path, { ...task, parent_session_id: 'other' });
+  await assert.rejects(changed, /binding mismatch/u);
+  await assert.rejects(awaitDispatchRegistration(root, 'st_a'), /binding mismatch/u);
+  json(path, { ...task, status: 'completed' });
+  await assert.rejects(awaitDispatchRegistration(root, 'st_a'), /binding mismatch/u);
 });

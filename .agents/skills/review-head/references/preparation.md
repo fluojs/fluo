@@ -79,6 +79,21 @@ Ordinary implementation and
 conflict resolution need none. Missing or inconsistent evidence stops before
 dispatch as non-fixable `input-preparation`.
 
+
+### Package inventory before dispatch
+
+For each changed public package-root README or affected public declaration,
+add one focused command to both lists: `cd packages/<directory> && npm pack --dry-run --ignore-scripts --json`.
+Run the argv `["npm","pack","--dry-run","--ignore-scripts","--json"]` in the actual
+package directory of a clean checkout at the reviewed commit, after building
+its declared outputs. Preserve the absolute package `cwd` and exact `argv` in
+the normal focused receipt. The producer and review checkouts may differ;
+their common repository, HEAD and tree must agree. Keep the original JSON
+inventory and stderr, including byte lengths and digests. Missing packages
+are reported together. Complete only those missing receipts and reuse valid
+ones; the gate neither invokes npm nor publishes anything. The index is for
+navigation; it does not replace the raw evidence or the remote Verify gate.
+
 ## Review evidence handoff
 
 `common.readable_index` is decoder-free machine metadata derived from those

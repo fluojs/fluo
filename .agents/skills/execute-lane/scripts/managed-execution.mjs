@@ -6,7 +6,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { isolatedCommand, isolatedProfile } from './isolated-fix-back.mjs';
-import { isManagedCommand, isManagedToken, parseManagedRequest, quoteManagedArgument as quote } from './managed-request.mjs';
+import { automaticRequest, isManagedCommand, isManagedToken, parseManagedRequest, quoteManagedArgument as quote } from './managed-request.mjs';
 const modulePath = fileURLToPath(import.meta.url);
 const source = join(dirname(modulePath), 'managed-execution-supervisor.c');
 const requestSource = join(dirname(modulePath), 'managed-request.mjs');
@@ -285,7 +285,7 @@ export function serveManaged({ binding, observe }, run, emit) {
           ready = true;
           const transport_prefix = prefix(binding);
           emit({ status: 'ready', ...identity, transport_prefix,
-            identity_command: `${transport_prefix}auto 'pwd -P && git branch --show-current && git rev-parse --verify HEAD^{commit}'` });
+            identity_command: automaticRequest(transport_prefix, binding, 'pwd -P && git branch --show-current && git rev-parse --verify HEAD^{commit}') });
         }
         for (const call of calls) {
           if (completed.has(call.token)) continue;

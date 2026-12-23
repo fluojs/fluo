@@ -80,3 +80,12 @@ The inline command is shown below. For a [transfer](review-transfer.md) append
 ```text
 node .agents/skills/execute-lane/scripts/lane-v4-cli.mjs set-fact --root . --lane <lane.json> --issue <n> --kind review --head <sha> --value '<input-json>'
 ```
+
+For a native transfer, use `review-pending` with the delivery authority. A
+non-null `submission` is assembled from complete authenticated responses only;
+pass it unedited to `set-fact --kind review` with its head, the same authority
+and `--review-sequence` when the returned sequence is non-null. Missing axes
+must be completed. If all axes are present but the grant changed, re-plan and
+prepare the current wave; never relabel an old submission. The writer repeats
+all checks. Only `admission: "stored"` confirms the fact. An ignored outcome or a
+stage-only record is not a fact, regardless of the process exit status.
