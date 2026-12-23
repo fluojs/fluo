@@ -267,6 +267,13 @@ if (process.argv[1] && import.meta.url === new URL('file://'+process.argv[1]).hr
     rmSync(logPath);
     assert.notEqual(aggregate().status, 0);
     writeFileSync(logPath, logBytes);
+
+    const nested = spawnSync(process.execPath, ['verify-local.mjs', '--base-ref', base, '--concurrency', '2'], {
+      cwd: join(root, 'tooling/ci'), encoding: 'utf8', timeout: 30_000,
+    });
+    const nestedReceipt = JSON.parse(readFileSync(JSON.parse(nested.stdout).path, 'utf8'));
+    assert.equal(nested.status, 0, nestedReceipt.reason ?? nested.stderr);
+    assert.equal(receiptMatchesPlan(nestedReceipt, identity, plan), true);
   } else {
     const artifactPath = join(root, receipt.artifacts[0].path);
     const artifactBytes = readFileSync(artifactPath);
