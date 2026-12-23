@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { runComparison } from '../../../../tooling/governance/fixtures/create-lane-generated-conflicts/measure.mjs';
 import { readRetroEvents, recordCiSnapshot } from '../../retrospective-lane/scripts/retro.mjs';
-import { coordinateGeneratedIntegration, summarizeIntegrationMeasurements, validateGeneratedIntegration, validateStageMeasurements } from './generated-integration.mjs';
+import { pullRequestFiles, coordinateGeneratedIntegration, summarizeIntegrationMeasurements, validateGeneratedIntegration, validateStageMeasurements } from './generated-integration.mjs';
 import { summarizeTransitions } from './lane-v4.mjs';
 import * as integration from './generated-integration.mjs';
 
@@ -456,4 +456,21 @@ test('BEFORE/AFTER: identical inputs/final source/gates -> fewer integrations wi
   assert.equal(report.before.finalSourceSha256, report.after.finalSourceSha256);
   assert.deepEqual(report.before.finalGateCoverage, report.after.finalGateCoverage);
   assert.equal(report.verdict, 'INCONCLUSIVE');
+});
+
+test('external file inventory: a stable second page reveals shared paths; stale heads cannot supply matches', () => {
+  const files = { totalCount: 101, nodes: Array.from({ length: 100 }, (_, i) => ({ path: String(i) })),
+    pageInfo: { hasNextPage: true, endCursor: 'next' } };
+  const pr = { number: 41, state: 'OPEN', headRefOid: head, files };
+  const next = (number, cursor) => {
+    assert.equal(number, 41);
+    assert.equal(cursor, 'next');
+    return { ...pr, files: { totalCount: 101, nodes: [{ path: 'shared.ts' }], pageInfo: { hasNextPage: false } } };
+  };
+  const gaps = [];
+  assert.equal(pullRequestFiles(pr, next, (...args) => gaps.push(args)).at(-1), 'shared.ts');
+  assert.deepEqual(gaps, []);
+  assert.equal(pullRequestFiles(pr, () => ({ ...next(41, 'next'), headRefOid: 'a-different-head' }),
+    (...args) => gaps.push(args)).length, 100);
+  assert.deepEqual(gaps, [['pr-files', 41, 'incomplete']]);
 });

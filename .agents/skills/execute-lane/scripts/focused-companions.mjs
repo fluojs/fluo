@@ -15,6 +15,23 @@ const babelManifests = new Set([
   'examples/fluo-blog/package.json', 'examples/react-vite-ssr/package.json',
 ]);
 
+const productBoundaries = [
+  [/^packages\/cron\/src\/(?:task-discovery|module|scheduler|service|metadata|decorators)\.ts$/u,
+    'cron', ['singleton-discovery', 'discovery-contract', 'decorator-inheritance'], 'singleton identity, discovery and inherited methods'],
+  [/^packages\/config\/src\/(?:reload[^/]*|service|module)\.ts$/u,
+    'config', ['reload-module', 'reload-module-watch'], 'reload reentry and observer cleanup'],
+  [/^packages\/platform-cloudflare-workers\/src\/adapter\.ts$/u,
+    'platform-cloudflare-workers', ['adapter-lifecycle'], 'host reuse and repeated close'],
+  [/^packages\/mongoose\/src\/[^/]*(?:transaction|module|service)[^/]*\.ts$/u,
+    'mongoose', ['request-transaction', 'transaction-compat'], 'transaction and child lifetime'],
+  [/^packages\/discord\/src\/(?:service|channel|webhook[^/]*)\.ts$/u,
+    'discord', ['webhook-cancellation'], 'cross-realm cancellation'],
+  [/^packages\/i18n\/src\/(?:icu[^/]*|service|module)\.ts$/u,
+    'i18n', ['icu', 'index'], 'ICU messages and interpolation'],
+  [/^packages\/redis\/src\/(?:module|tokens|service)\.ts$/u,
+    'redis', ['module', 'tokens.module-copies'], 'provider scope and token identity'],
+];
+
 // Paths are repository-relative, including removed paths from the base inventory.
 export function selectFocusedCompanions(paths) {
   const selected = new Map();
@@ -24,6 +41,22 @@ export function selectFocusedCompanions(paths) {
   }
 
   for (const path of [...new Set(paths)].sort()) {
+    if (!/\.(?:spec|test)\.ts$/u.test(path)) {
+      for (const [pattern, pkg, suites, boundary] of productBoundaries) {
+        if (!pattern.test(path)) continue;
+        for (const name of suites) {
+          const target = `packages/${pkg}/src/${name}.test.ts`;
+          add(target, path, boundary, ['pnpm', 'exec', 'vitest', 'run', '--project', 'packages', target, '--maxWorkers=1']);
+        }
+      }
+    }
+    if (/^docs\/(?:contracts|reference|guides|getting-started)\/.+\.md$/u.test(path) || /^docs\/CONTEXT(?:\.ko)?\.md$/u.test(path)) {
+      add('tooling/docs/verify-docs-knowledge.mjs', path, 'documentation ownership and evidence', ['pnpm', 'verify:docs']);
+    }
+    if (/^tooling\/ci\/(?:local-verification-manifest\.json|verification-plan\.mjs|detect-pr-verification-scope\.mjs)$/u.test(path)) {
+      const plan = 'tooling/ci/verification-plan.test.mjs';
+      add(plan, path, 'CI task and aggregation contract', ['node', '--test', plan]);
+    }
     if (owner.test(path) || discoveryInputs.has(path)) {
       add(discovery, path, 'workspace owner or discovery input');
     }

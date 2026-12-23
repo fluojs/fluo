@@ -391,7 +391,7 @@ function prepareImplement(input, stagedRecovery, adoption) {
     dispatch: target, input: assignment, contract: accepted, prerequisites };
 }
 
-export function verificationOrder(contract, paths) {
+export function verificationOrder(contract, paths, decision = {}) {
   validatePreflight(contract);
   requireInput(Array.isArray(paths) && paths.every(pathSafe), 'invalid verification paths');
   const focused = [];
@@ -402,7 +402,16 @@ export function verificationOrder(contract, paths) {
     else if (/(?:^|\s)pnpm\s+test:node(?:\s|$)/u.test(check.command)) concurrent.push(check);
     else focused.push(check);
   }
-  return { focused, companions: selectFocusedCompanions(paths), concurrent, remote,
+  const waiting = decision.action === 'wait-preflight-overlap';
+  const generated = paths.some(path => /^(?:packages\/(?:react|cli|vite)\/|examples\/react-vite-ssr\/|pnpm-lock\.yaml$)/u.test(path));
+  const phases = [
+    { stage: 'toolchain', argv: ['node', '.agents/skills/execute-lane/scripts/toolchain-preflight.mjs', '--node-version', process.versions.node] },
+    ...(paths.some(path => path.startsWith('packages/')) || generated ? [{ stage: 'build', argv: ['pnpm', 'build'] }] : []),
+    { stage: 'verify-inputs', argv: ['node', '.agents/skills/execute-lane/scripts/verification-readiness.mjs', decision.head ?? '<exact-head>'], paths },
+  ];
+  return { focused, companions: selectFocusedCompanions(paths), concurrent, remote, phases,
+    finalVerification: waiting ? { status: 'defer', after: decision.siblings, files: decision.files,
+      head: decision.head, replan: true } : { status: 'current-head' },
     undeclared: !contract.validation_requirements ? contract.validation : [] };
 }
 

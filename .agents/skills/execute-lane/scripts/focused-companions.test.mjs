@@ -59,3 +59,25 @@ test('preflight CLI accepts the same NUL-delimited Git path inventory as the hel
   assert.deepEqual(JSON.parse(output), selectFocusedCompanions(paths));
   assert.equal(JSON.parse(output).length, 4);
 });
+
+test('Cron discovery changes select the real singleton regression once, not unrelated packages', () => {
+  const paths = ['packages/cron/src/task-discovery.ts', 'packages/cron/src/module.ts'];
+  const chosen = selectFocusedCompanions([...paths, ...paths]);
+  const singleton = chosen.filter(row => row.file.endsWith('/singleton-discovery.test.ts'));
+  assert.equal(singleton.length, 1);
+  assert.equal(singleton[0].reasons.length, 2);
+  assert.deepEqual(singleton[0].argv, ['pnpm', 'exec', 'vitest', 'run', '--project', 'packages',
+    'packages/cron/src/singleton-discovery.test.ts', '--maxWorkers=1']);
+  assert.deepEqual(files(['packages/cron/src/expression-contract.test.ts', 'packages/cron/src/expressions.ts']), []);
+});
+
+test('actual file paths expand only the touched boundaries and preserve unrelated CI selections', () => {
+  const chosen = files(['packages/discord/src/channel.ts', 'packages/config/src/reload.ts',
+    'packages/redis/src/module.ts', 'docs/contracts/runtime.md', 'tooling/ci/verification-plan.mjs']);
+  assert.ok(chosen.includes('packages/discord/src/webhook-cancellation.test.ts'));
+  assert.ok(chosen.includes('packages/config/src/reload-module.test.ts'));
+  assert.ok(chosen.includes('packages/redis/src/tokens.module-copies.test.ts'));
+  assert.ok(chosen.includes('tooling/docs/verify-docs-knowledge.mjs'));
+  assert.ok(chosen.includes('tooling/ci/verification-plan.test.mjs'));
+  assert.equal(chosen.some(file => file.startsWith('packages/cron/')), false);
+});
