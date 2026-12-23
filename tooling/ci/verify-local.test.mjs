@@ -24,6 +24,8 @@ function fixture(t) {
     mkdirSync(dirname(join(root, file)), { recursive: true });
     cpSync(new URL(`../../${file}`, import.meta.url), join(root, file));
   }
+  const { packageManager } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
+  writeFileSync(join(root, 'package.json'), JSON.stringify({ private: true, packageManager }));
   writeFileSync(join(root, '.gitignore'), '.omo/\n');
   const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' });
   git('init', '-q');
@@ -51,6 +53,47 @@ test('prints a machine-readable clean exact-head plan without creating a receipt
   assert.equal(plan.tasks[0].id, 'build');
   assert.equal(plan.profile, 'extended');
   assert.equal(plan.identity.clean, true);
+});
+
+test('verification CLI: only the root pnpm declaration changes -> fails before plan output or Docker from a nested cwd', (t) => {
+  const { root, commit } = fixture(t);
+  writeFileSync(join(root, 'package.json'), '{"private":true,"packageManager":"pnpm@10.31.2"}');
+  const base = commit();
+  const cwd = join(root, 'tooling/ci');
+  const executable = join(cwd, 'verify-local.mjs');
+
+  for (const argv of [['--plan'], []]) {
+    const result = spawnSync(process.execPath, [executable, ...argv, '--base-ref', base], { cwd, encoding: 'utf8' });
+
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /packageManager.*does not match.*environment lock/u);
+  }
+});
+
+test('verification CLI: alternate matching Node and pnpm patches -> the clean plan freezes both with the same compatibility floors', (t) => {
+  const { root, commit } = fixture(t);
+  const base = commit();
+  const cwd = join(root, 'tooling/ci');
+  const executable = join(cwd, 'verify-local.mjs');
+  const plan = () => {
+    const result = spawnSync(process.execPath, [executable, '--plan', '--base-ref', base], { cwd, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+    return JSON.parse(result.stdout);
+  };
+  const original = plan().environment;
+  const alternate = structuredClone(original.lock);
+  alternate.node.primary.version = '24.31.2';
+  alternate.pnpm.version = '10.31.2';
+  alternate.pnpm.url = 'https://registry.npmjs.org/pnpm/-/pnpm-10.31.2.tgz';
+  writeFileSync(join(cwd, 'environment.lock.json'), JSON.stringify(alternate));
+  writeFileSync(join(root, 'package.json'), '{"private":true,"packageManager":"pnpm@10.31.2"}');
+  commit();
+
+  const changed = plan().environment;
+
+  assert.deepEqual(changed.lock, alternate);
+  assert.notEqual(changed.imageKey, original.imageKey);
 });
 
 test('hashes the complete binary diff when it exceeds the default child-process buffer', (t) => {
@@ -224,6 +267,13 @@ if (process.argv[1] && import.meta.url === new URL('file://'+process.argv[1]).hr
     rmSync(logPath);
     assert.notEqual(aggregate().status, 0);
     writeFileSync(logPath, logBytes);
+
+    const nested = spawnSync(process.execPath, ['verify-local.mjs', '--base-ref', base, '--concurrency', '2'], {
+      cwd: join(root, 'tooling/ci'), encoding: 'utf8', timeout: 30_000,
+    });
+    const nestedReceipt = JSON.parse(readFileSync(JSON.parse(nested.stdout).path, 'utf8'));
+    assert.equal(nested.status, 0, nestedReceipt.reason ?? nested.stderr);
+    assert.equal(receiptMatchesPlan(nestedReceipt, identity, plan), true);
   } else {
     const artifactPath = join(root, receipt.artifacts[0].path);
     const artifactBytes = readFileSync(artifactPath);

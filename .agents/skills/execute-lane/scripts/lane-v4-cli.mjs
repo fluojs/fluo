@@ -42,6 +42,7 @@ import {
 	validateReceipt,
 	validateReceiptEvidence,
 } from "../../../../tooling/ci/local-verification.mjs";
+import { loadWorkspaceEnvironmentLock } from "../../../../tooling/ci/verification-environment.mjs";
 import { collectIdentity } from "../../../../tooling/ci/verify-local.mjs";
 import { productionInputClassifier } from "../../../../tooling/governance/package-production-inputs.mjs";
 import { assertContract, assertPredictedConflicts } from "../../../workflow-contracts/contracts.mjs";
@@ -657,6 +658,7 @@ export const validateLocalCheckFact = (
 		identity,
 		root,
 		manifest: readVerificationManifest(manifestPath(root)),
+		lock: loadWorkspaceEnvironmentLock(root),
 		forceFull: receipt.forceFull ?? false,
 	});
 	// Native v1 evidence is historical; only the exact Linux PR profile can

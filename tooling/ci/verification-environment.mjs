@@ -9,6 +9,11 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const defaultLockPath = join(here, 'environment.lock.json');
 const defaultDockerfilePath = join(here, 'Dockerfile');
+const workspaceRoot = resolve(here, '../..');
+const exactVersion = /^(0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/u;
+const nodeMajors = { primary: '24', compat24: '24', compat26: '26', floor: '24' };
+const bunVersions = ['1.2.3', '1.4.0'];
+const nodeDownloadUrl = (version) => `https://nodejs.org/dist/v${version}/node-v${version}-linux-arm64.tar.xz`;
 const hex = (length, value) => typeof value === 'string' && new RegExp(`^[a-f0-9]{${length}}$`).test(value);
 const hash = (algorithm, bytes) => createHash(algorithm).update(bytes).digest('hex');
 const command = (name, args, options = {}) => {
@@ -17,29 +22,51 @@ const command = (name, args, options = {}) => {
 };
 
 export function loadEnvironmentLock(path = defaultLockPath) {
-  const lock = JSON.parse(readFileSync(path, 'utf8'));
-  if (lock.schemaVersion !== 1 || lock.platform?.os !== 'linux' || lock.platform?.arch !== 'arm64'
+  return validateEnvironmentLock(JSON.parse(readFileSync(path, 'utf8')));
+}
+
+function requireVersion(version, major, label) {
+  if (version === undefined) { throw new TypeError(`missing ${label} version`); }
+  const match = typeof version === 'string' ? exactVersion.exec(version) : null;
+  if (!match) { throw new TypeError(`${label} version must be an exact major.minor.patch`); }
+  if (match[1] !== major) { throw new TypeError(`${label} version must use major ${major}`); }
+}
+
+export function validateEnvironmentLock(lock) {
+  if (lock?.schemaVersion !== 1 || lock.platform?.os !== 'linux' || lock.platform?.arch !== 'arm64'
     || lock.platform.distribution !== 'debian-bookworm'
     || !/^\d{8}T\d{6}Z$/.test(lock.platform.aptSnapshot ?? '')
     || !/^node:24-bookworm@sha256:[a-f0-9]{64}$/.test(lock.image?.base ?? '')) {
     throw new TypeError('environment lock requires the immutable Debian linux/arm64 base');
   }
-  for (const [name, major] of [['primary', '24'], ['compat24', '24'], ['compat26', '26'], ['floor', '24']]) {
+  for (const [name, major] of Object.entries(nodeMajors)) {
     const item = lock.node?.[name];
-    if (!new RegExp(`^${major}\\.\\d+\\.\\d+$`).test(item?.version ?? '') || !hex(64, item.sha256)) {
-      throw new TypeError(`invalid Node ${name} version or sha256`);
+    requireVersion(item?.version, major, `Node ${name}`);
+    if (!hex(64, item.sha256)) { throw new TypeError(`invalid Node ${name} sha256`); }
+    if (Object.hasOwn(item, 'url') && item.url !== nodeDownloadUrl(item.version)) {
+      throw new TypeError(`Node ${name} download URL does not match version ${item.version}`);
     }
+  }
+  if (Object.keys(lock.node).length !== Object.keys(nodeMajors).length) {
+    throw new TypeError('unexpected Node download in environment lock');
   }
   if (lock.node.compat24.version !== '24.11.0' || lock.node.floor.version !== '24.0.0') {
     throw new TypeError('Node compatibility and runtime-floor versions must remain exact');
   }
-  for (const version of ['1.2.3', '1.4.0']) {
+  for (const version of bunVersions) {
     if (lock.bun?.[version]?.version !== version || !hex(64, lock.bun[version].sha256)) {
       throw new TypeError(`invalid bun ${version} sha256`);
     }
   }
-  if (lock.pnpm?.version !== '10.4.1' || !hex(128, lock.pnpm.sha512)
-    || lock.browser?.channel !== 'chrome' || !hex(64, lock.browser.sha256)
+  if (Object.keys(lock.bun).length !== bunVersions.length) {
+    throw new TypeError('unexpected Bun download in environment lock');
+  }
+  requireVersion(lock.pnpm?.version, '10', 'lock pnpm');
+  if (!hex(128, lock.pnpm.sha512)) { throw new TypeError('invalid pnpm sha512'); }
+  if (lock.pnpm.url !== `https://registry.npmjs.org/pnpm/-/pnpm-${lock.pnpm.version}.tgz`) {
+    throw new TypeError(`pnpm tarball URL does not match version ${lock.pnpm.version}`);
+  }
+  if (lock.browser?.channel !== 'chrome' || !hex(64, lock.browser.sha256)
     || !/^\d+\.\d+\.\d+\.\d+$/.test(lock.browser.version ?? '')
     || !hex(64, lock.docker?.sha256)
     || !/^redis:7\.4-alpine@sha256:[a-f0-9]{64}$/.test(lock.redis?.image ?? '')) {
@@ -48,12 +75,27 @@ export function loadEnvironmentLock(path = defaultLockPath) {
   return lock;
 }
 
-export function imageKeyFor(lock, dockerfileBytes, installerBytes = readFileSync(fileURLToPath(import.meta.url))) {
-  // Validate supplied locks as well as locks read from disk.
-  for (const item of [...Object.values(lock.node ?? {}), ...Object.values(lock.bun ?? {})]) {
-    if (!hex(64, item?.sha256)) throw new TypeError('invalid download sha256');
+export function assertWorkspacePackageManager(lock, manifest) {
+  const { packageManager } = manifest ?? {};
+  if (packageManager === undefined) { throw new TypeError('missing root package.json packageManager'); }
+  if (typeof packageManager !== 'string' || !packageManager.startsWith('pnpm@')) {
+    throw new TypeError('root package.json packageManager must be pnpm@<major.minor.patch>');
   }
-  if (lock.platform?.os !== 'linux' || lock.platform?.arch !== 'arm64') throw new TypeError('image requires linux/arm64');
+  const version = packageManager.slice('pnpm@'.length);
+  requireVersion(version, '10', 'root package.json packageManager pnpm');
+  if (version !== lock.pnpm.version) {
+    throw new TypeError(`root package.json packageManager ${packageManager} does not match environment lock pnpm@${lock.pnpm.version}`);
+  }
+}
+
+export function loadWorkspaceEnvironmentLock(root = workspaceRoot) {
+  const lock = loadEnvironmentLock(join(root, 'tooling/ci/environment.lock.json'));
+  assertWorkspacePackageManager(lock, JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')));
+  return lock;
+}
+
+export function imageKeyFor(lock, dockerfileBytes, installerBytes = readFileSync(fileURLToPath(import.meta.url))) {
+  validateEnvironmentLock(lock);
   const recipe = String(dockerfileBytes);
   if (!recipe.includes(`FROM ${lock.image.base}`)
     || !recipe.includes(`/archive/debian/${lock.platform.aptSnapshot}`)
@@ -65,17 +107,14 @@ export function imageKeyFor(lock, dockerfileBytes, installerBytes = readFileSync
   ]))}`;
 }
 
-export function prepareVerificationEnvironment({
-  lockPath = defaultLockPath,
-  dockerfilePath = defaultDockerfilePath,
-} = {}) {
-  const lock = loadEnvironmentLock(lockPath);
-  const imageKey = imageKeyFor(lock, readFileSync(dockerfilePath));
+export function prepareVerificationEnvironment() {
+  const lock = loadWorkspaceEnvironmentLock();
+  const imageKey = imageKeyFor(lock, readFileSync(defaultDockerfilePath));
   const tag = `fluo-verification:sha256-${imageKey.slice(7)}`;
   const existing = command('docker', ['image', 'ls', '--quiet', '--filter', `reference=${tag}`]);
   if (!existing) {
     command('docker', ['build', '--platform', 'linux/arm64', '--build-arg', `VERIFICATION_RECIPE_ID=${imageKey}`,
-      '--tag', tag, '--file', dockerfilePath, dirname(dockerfilePath)], { stdio: 'inherit' });
+      '--tag', tag, '--file', defaultDockerfilePath, here], { stdio: 'inherit' });
   }
   const image = JSON.parse(command('docker', ['image', 'inspect', tag]))[0];
   if (image.Architecture !== 'arm64' || image.Os !== 'linux'
@@ -127,11 +166,12 @@ function install() {
   const lock = loadEnvironmentLock();
   for (const { version, sha256 } of Object.values(lock.node)) {
     const archive = `/tmp/node-${version}.tar.xz`;
-    download(`https://nodejs.org/dist/v${version}/node-v${version}-linux-arm64.tar.xz`, archive, 'sha256', sha256);
+    download(nodeDownloadUrl(version), archive, 'sha256', sha256);
     mkdirSync(`/opt/node/${version}`, { recursive: true });
     command('tar', ['-xJf', archive, '--strip-components=1', '-C', `/opt/node/${version}`]);
     rmSync(archive);
   }
+  symlinkSync(`/opt/node/${lock.node.primary.version}`, '/opt/node/primary');
   const pnpm = '/tmp/pnpm.tgz';
   download(lock.pnpm.url, pnpm, 'sha512', lock.pnpm.sha512);
   mkdirSync('/opt/pnpm', { recursive: true });

@@ -10,6 +10,7 @@ import { aggregateResults, runHostChecks, runTask, validateTaskResult } from './
 import { collectIdentity } from './verify-local.mjs';
 
 const script = new URL('./verification-runner.mjs', import.meta.url).pathname;
+const { packageManager } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
 const evidenceParent = process.env.FLUO_RUNNER_TEST_EVIDENCE_ROOT
   ?? new URL('../../.omo/verification/ci-parity/runner/', import.meta.url).pathname;
 const run = (name, args, cwd) => {
@@ -22,6 +23,19 @@ const fixtureIdentity = {
   diffDigest: 'c'.repeat(64), headSha: 'a'.repeat(40), mergeBase: 'a'.repeat(40),
   root: '/fixture', treeSha: 'd'.repeat(40), worktreeStatusDigest: 'e'.repeat(64),
 };
+
+test('real Docker: default PATH uses the locked binaries without a workspace manifest', { timeout: 480_000 }, () => {
+  const { lock, tag } = prepareVerificationEnvironment();
+
+  const output = run('docker', ['run', '--rm', '--platform', 'linux/arm64', tag, '/bin/sh', '-ec',
+    'test ! -e package.json; test ! -e /opt/verification/package.json; node --version; pnpm --version; ' +
+    'readlink -f "$(command -v node)"; readlink -f "$(command -v pnpm)"']);
+
+  assert.deepEqual(output.split('\n'), [
+    `v${lock.node.primary.version}`, lock.pnpm.version,
+    `/opt/node/${lock.node.primary.version}/bin/node`, '/opt/pnpm/bin/pnpm.cjs',
+  ]);
+});
 
 for (const scenario of [
   {
@@ -144,7 +158,7 @@ test('real Docker Vitest: apps and separate benchmark Node coverage -> authentic
     put(file, readFileSync(new URL(`../../${file}`, import.meta.url)));
   }
   put('vitest.config.mjs', 'import {readFileSync} from "node:fs";const {testProjects}=JSON.parse(readFileSync("tooling/ci/local-verification-manifest.json"));export default {test:{passWithNoTests:false,projects:["apps","tooling"].map(name=>({test:{name,...testProjects[name]}}))}};');
-  put('package.json', JSON.stringify({ name: 'vitest-linux-fixture', private: true, packageManager: 'pnpm@10.4.1',
+  put('package.json', JSON.stringify({ name: 'vitest-linux-fixture', private: true, packageManager,
     devDependencies: { vitest: '4.1.11' } }));
   run('pnpm', ['install', '--lockfile-only', '--ignore-scripts'], root);
   run('git', ['init', '-q'], root);
@@ -237,7 +251,7 @@ test('real Docker Vitest: apps and separate benchmark Node coverage -> authentic
     'import assert from "node:assert/strict";assert.ok(process.argv.some(arg=>/^--base-ref=[a-f0-9]{40}$/.test(arg)));');
   put('tooling/ci/verification-runner.docker-test.mjs',
     'import assert from "node:assert/strict";import {spawnSync} from "node:child_process";import test from "node:test";test("Docker daemon",()=>assert.equal(spawnSync("docker",["info"]).status,0));');
-  put('package.json', JSON.stringify({ name: 'docs-linux-fixture', private: true, packageManager: 'pnpm@10.4.1',
+  put('package.json', JSON.stringify({ name: 'docs-linux-fixture', private: true, packageManager,
     devDependencies: { vitest: '4.1.11' }, scripts: {
       'verify:platform-consistency-governance': 'node check.mjs',
       'verify:docs': 'node check.mjs',
@@ -329,7 +343,7 @@ test('real Docker: scoped build archive -> selected clean outputs and authentica
   writeFileSync(join(root, 'tooling/ci/local-verification-manifest.json'), JSON.stringify(manifest));
   copyFileSync(new URL('../../.gitignore', import.meta.url), join(root, '.gitignore'));
   writeFileSync(join(root, 'pnpm-workspace.yaml'), 'packages:\n  - packages/*\n');
-  writeFileSync(join(root, 'package.json'), '{"name":"scoped-fixture","private":true,"packageManager":"pnpm@10.4.1"}');
+  writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'scoped-fixture', private: true, packageManager }));
   mkdirSync(join(root, 'packages/leaf/src'), { recursive: true });
   mkdirSync(join(root, 'packages/unselected'), { recursive: true });
   writeFileSync(join(root, 'packages/leaf/package.json'), JSON.stringify({ name: 'fixture-leaf', version: '1.0.0', scripts: { build: 'node build.mjs' } }));
@@ -425,8 +439,11 @@ test('real Docker Linux checkout runs a command and exports failure evidence wit
     '{"name":"fixture-lib","version":"1.0.0","main":"index.js"}\n');
   writeFileSync(join(root, 'packages/fixture-lib/index.js'), 'module.exports = true;\n');
   writeFileSync(join(root, 'pnpm-workspace.yaml'), "packages:\n  - 'packages/*'\n");
-  writeFileSync(join(root, 'package.json'),
-    '{"name":"fluo-runner-fixture","version":"1.0.0","private":true,"packageManager":"pnpm@10.4.1","dependencies":{"fixture-lib":"workspace:*","fixture-cli":"workspace:*"},"scripts":{"probe-runtime":"pnpm exec node -p process.versions.node"}}\n');
+  writeFileSync(join(root, 'package.json'), JSON.stringify({
+    name: 'fluo-runner-fixture', version: '1.0.0', private: true, packageManager,
+    dependencies: { 'fixture-lib': 'workspace:*', 'fixture-cli': 'workspace:*' },
+    scripts: { 'probe-runtime': 'pnpm exec node -p process.versions.node' },
+  }));
   run('pnpm', ['install', '--lockfile-only', '--ignore-scripts'], root);
   run('git', ['init', '-q'], root);
   run('git', ['add', '.'], root);
@@ -676,7 +693,7 @@ test('real Docker: two task-local workspaces at the same relative dist path neve
   writeFileSync(join(root, 'tooling/ci/local-verification-manifest.json'), JSON.stringify(manifest));
   copyFileSync(new URL('../../.gitignore', import.meta.url), join(root, '.gitignore'));
   writeFileSync(join(root, 'pnpm-workspace.yaml'), 'packages:\n  - packages/*\n');
-  writeFileSync(join(root, 'package.json'), '{"name":"isolated-fixture","private":true,"packageManager":"pnpm@10.4.1"}');
+  writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'isolated-fixture', private: true, packageManager }));
   mkdirSync(join(root, 'packages/leaf/src'), { recursive: true });
   writeFileSync(join(root, 'packages/leaf/package.json'), '{"name":"fixture-leaf","version":"1.0.0"}');
   writeFileSync(join(root, 'packages/leaf/src/index.ts'), 'export const value = 1;\n');

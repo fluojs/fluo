@@ -194,11 +194,18 @@ Preserve the returned `obs.isolationDecision` with the plan. Never reuse the
 preparation observation. No missing decision or incomplete PR inventory
 authorizes a write.
 
-The supported profile is Ubuntu noble amd64 with Node 24.21.0 and pnpm 10.4.1
-in `/opt/fluo-tools`, linked from `/usr/local/bin`, and the pinned bubblewrap
-0.9.0-1ubuntu0.3 binary. The handoff pins the runtime entry paths and bytes;
-changes block execution. No permission changes, Docker socket, host network
-or alternate execution profile. Supported Linux validation must set
+The supported profile is Ubuntu noble amd64 with the pinned bubblewrap
+0.9.0-1ubuntu0.3 binary. Before preparation, provision Node and pnpm in
+`/opt/fluo-tools`, linked from `/usr/local/bin`, to match the adopted clean
+`main` commit: `node.primary` in `tooling/ci/environment.lock.json` and the
+exact pnpm pin shared by that lock and the root `package.json`. Update both
+pnpm declarations together. The lead reads these files from the verified
+`main` Git objects, not from the candidate, handoff or ambient toolchain.
+Preparation runs `node --version` and `pnpm --version` inside the isolated
+namespace and rejects either mismatch before writing the handoff or creating
+the lane. The handoff pins the runtime entry paths and bytes; changes block
+execution. No permission changes, Docker socket, host network or alternate
+execution profile. Supported Linux validation must set
 `FLUO_TEST_BWRAP` to that binary and retain the positive integration diagnostic
 from `lane-v4-cli.test.mjs`; an unset variable reports the integration as unrun.
 

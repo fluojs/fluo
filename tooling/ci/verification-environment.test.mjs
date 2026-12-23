@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
@@ -11,6 +14,115 @@ import {
 
 const lockPath = fileURLToPath(new URL('./environment.lock.json', import.meta.url));
 const dockerfilePath = fileURLToPath(new URL('./Dockerfile', import.meta.url));
+
+test('image preparation: manifest drift -> rejected before reusing or building an image', (t) => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'fluo-verification-prepare-')));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const directory = join(root, 'tooling/ci');
+  mkdirSync(directory, { recursive: true });
+  for (const name of ['verification-environment.mjs', 'environment.lock.json', 'Dockerfile']) {
+    cpSync(new URL(name, import.meta.url), join(directory, name));
+  }
+  const lock = loadEnvironmentLock(lockPath);
+  const imageKey = imageKeyFor(lock, readFileSync(dockerfilePath));
+  const image = [{ Id: 'fixture-image', Architecture: 'arm64', Os: 'linux',
+    Config: { Labels: { 'org.fluo.verification.image-key': imageKey } } }];
+  const calls = join(root, 'docker-calls');
+  writeFileSync(join(root, 'docker'), `#!/bin/sh
+printf '%s %s\\n' "$1" "$2" >> "$DOCKER_CALLS"
+case "$1 $2" in
+  'image ls') printf 'cached\\n' ;;
+  'image inspect') printf '%s\\n' '${JSON.stringify(image)}' ;;
+  *) exit 93 ;;
+esac
+`, { mode: 0o755 });
+  const prepare = () => spawnSync(process.execPath, [join(directory, 'verification-environment.mjs'), 'prepare'], {
+    cwd: directory, encoding: 'utf8', env: { ...process.env, PATH: `${root}:${process.env.PATH}`, DOCKER_CALLS: calls },
+  });
+  const manifest = join(root, 'package.json');
+  writeFileSync(manifest, JSON.stringify({ packageManager: `pnpm@${lock.pnpm.version}` }));
+  const reused = prepare();
+  assert.equal(reused.status, 0, reused.stderr);
+  assert.equal(JSON.parse(reused.stdout).imageId, 'fixture-image');
+  assert.equal(readFileSync(calls, 'utf8'), 'image ls\nimage inspect\n');
+  rmSync(calls);
+  // Even a matching nearer manifest cannot mask drift in the root declaration.
+  cpSync(manifest, join(directory, 'package.json'));
+
+  for (const [packageManager, reason] of [
+    [undefined, /missing.*packageManager/u],
+    ['yarn@10.31.2', /packageManager must be pnpm@/u],
+    ['pnpm@10.x', /packageManager.*exact major.minor.patch/u],
+    ['pnpm@11.0.0', /packageManager.*major 10/u],
+    ['pnpm@10.31.2', /packageManager.*does not match.*environment lock/u],
+  ]) {
+    writeFileSync(manifest, JSON.stringify({ packageManager }));
+    const rejected = prepare();
+
+    assert.equal(rejected.status, 1, rejected.stdout);
+    assert.match(rejected.stderr, reason);
+    assert.equal(existsSync(calls), false, 'Docker must not be queried even if its image is cached');
+  }
+});
+
+test('environment lock: another valid primary Node and pnpm patch -> accepted without a workspace manifest', (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'fluo-verification-lock-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const path = join(directory, 'environment.lock.json');
+  const lock = loadEnvironmentLock(lockPath);
+  lock.node.primary.version = '24.31.2';
+  lock.pnpm.version = '10.31.2';
+  lock.pnpm.url = 'https://registry.npmjs.org/pnpm/-/pnpm-10.31.2.tgz';
+  writeFileSync(path, JSON.stringify(lock));
+
+  const loaded = loadEnvironmentLock(path);
+
+  assert.equal(loaded.node.primary.version, '24.31.2');
+  assert.equal(loaded.pnpm.version, '10.31.2');
+});
+
+test('environment lock: malformed versions, unsupported majors, checksums or URLs -> rejected', (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'fluo-verification-lock-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const path = join(directory, 'environment.lock.json');
+  for (const [change, reason] of [
+    [(lock) => { delete lock.node.primary; }, /missing Node primary version/u],
+    [(lock) => { lock.node.primary.version = '24.01.2'; }, /Node primary.*exact major.minor.patch/u],
+    [(lock) => { lock.node.primary.version = '26.31.2'; }, /Node primary.*major 24/u],
+    [(lock) => { lock.node.primary.url = 'https://nodejs.org/dist/v24.0.0/node-v24.0.0-linux-arm64.tar.xz'; }, /Node primary.*URL/u],
+    [(lock) => { lock.node.extra = { version: '24.31.2' }; }, /unexpected Node download/u],
+    [(lock) => { lock.pnpm.version = '10.31.2-beta'; }, /lock pnpm.*exact major.minor.patch/u],
+    [(lock) => { lock.pnpm.version = '11.31.2'; }, /lock pnpm.*major 10/u],
+    [(lock) => { lock.pnpm.url = 'https://registry.npmjs.org/pnpm/-/pnpm-10.0.0.tgz'; }, /pnpm.*URL/u],
+    [(lock) => { lock.pnpm.sha512 = '0'.repeat(64); }, /pnpm sha512/u],
+    [(lock) => { lock.bun.extra = { version: '2.0.0' }; }, /unexpected Bun download/u],
+  ]) {
+    const lock = loadEnvironmentLock(lockPath);
+    change(lock);
+    writeFileSync(path, JSON.stringify(lock));
+
+    assert.throws(() => loadEnvironmentLock(path), reason);
+  }
+});
+
+test('image probe: a different PATH Node version or a same-version substitute is rejected before service observations', (t) => {
+  const bin = mkdtempSync(join(tmpdir(), 'fluo-verification-path-'));
+  t.after(() => rmSync(bin, { recursive: true, force: true }));
+  const lock = loadEnvironmentLock(lockPath);
+  const probe = new URL('./probe-verification-environment.mjs', import.meta.url).pathname;
+  for (const [version, reason] of [
+    ['v26.31.2', /PATH node version mismatch/u],
+    [`v${lock.node.primary.version}`, /PATH node executable mismatch/u],
+  ]) {
+    writeFileSync(join(bin, 'node'), `#!/bin/sh\nprintf '%s\\n' '${version}'\n`, { mode: 0o755 });
+    const observed = spawnSync(process.execPath, [probe, '--inside'], {
+      encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+    });
+
+    assert.equal(observed.status, 1, observed.stdout);
+    assert.match(observed.stderr, reason);
+  }
+});
 
 test('rejects wrong platform and architecture instead of accepting native execution', () => {
   const lock = loadEnvironmentLock(lockPath);

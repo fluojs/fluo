@@ -2449,6 +2449,10 @@ if (args[0] === 'repo' && args[1] === 'view' && args.some(arg => arg.startsWith(
     GIT_AUTHOR_DATE: '2026-01-01T00:00:00Z', GIT_COMMITTER_DATE: '2026-01-01T00:00:00Z' };
   const git = (cwd, ...args) => execFileSync('git', args, { cwd, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 10_000 }).trim();
   if (!realRepository) git(root, 'init', '-b', 'main');
+  if (!realRepository) {
+    const { packageManager } = JSON.parse(readFileSync(new URL('../../../../package.json', import.meta.url), 'utf8'));
+    writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'fixture', private: true, packageManager }));
+  }
   writeFileSync(join(root, '.gitignore'),
     `${existsSync(join(root, '.gitignore')) ? readFileSync(join(root, '.gitignore'), 'utf8') : ''}\nbin/\ngh.json\ngh.log\n.omo/\n.worktrees/\n`);
   mkdirSync(join(root, 'docs'), { recursive: true });
@@ -2474,7 +2478,7 @@ if (args[0] === 'repo' && args[1] === 'view' && args.some(arg => arg.startsWith(
   if (realRepository) {
     cpSync(new URL('../../../../tooling/governance/package-production-inputs.json', import.meta.url),
       join(root, 'tooling/governance/package-production-inputs.json'));
-  } else writeProductionDeclaration(root, []);
+  } else writeProductionDeclaration(root, [], [], ['package.json']);
   git(root, 'add', '.');
   git(root, '-c', 'commit.gpgsign=false', 'commit', '-m', 'fixture base');
   git(root, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
@@ -2861,7 +2865,7 @@ test('#4154 declared-production-input: stale parent -> repaired head preserves c
   }], [{
     id: 'cli-build', consumers: ['@fluojs/cli'],
     inputs: [{ path: input, excludeTests: false }], definitions: [producer],
-  }], ['packages/cli/package.json']);
+  }], ['package.json', 'packages/cli/package.json']);
   const commit = message => {
     f.git(f.root, 'add', 'packages', 'tooling');
     f.git(f.root, 'commit', '-m', message);
@@ -2921,7 +2925,7 @@ for (const extension of ['mjs', 'cjs', 'js']) {
     }], [{
       id: 'cli-build', consumers: ['@fluojs/cli'],
       inputs: [{ path: input, excludeTests: false }], definitions: [producer],
-    }], ['packages/cli/package.json']);
+    }], ['package.json', 'packages/cli/package.json']);
     f.git(f.root, 'add', 'packages', 'tooling/governance/package-production-inputs.json');
     f.git(f.root, 'commit', '-m', 'existing declared producer');
     f.git(f.root, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
@@ -3094,7 +3098,7 @@ for (const scenario of [
           : scenario.developmentOnly ? [] : ['packages/cli/scripts/generate.mjs'];
     if (scenario.externalDefinition) definitions.push(scenario.externalDefinition);
     const manifestPaths = ['packages/cli/package.json',
-      ...(scenario.externalConsumer === 'root' ? ['package.json'] : []),
+      ...(!scenario.developmentOnly || scenario.externalConsumer === 'root' ? ['package.json'] : []),
       ...(scenario.externalConsumer === 'sibling' ? ['packages/builder/package.json'] : [])];
     writeProductionDeclaration(f.root, [{ name: '@fluojs/cli', inputs: packageInputs, nonProduction }], [{
       id: 'cli-build', consumers: ['@fluojs/cli'], inputs: producerInputs, definitions,
@@ -4670,7 +4674,7 @@ for (const file of ['docs/guide.md', '.github/workflows/ci.yml']) {
   });
 }
 
-test('CLI: scoped receipt uses issue worktree graph after orchestrator manifest changes', (t) => {
+test('CLI: scoped receipt uses the issue worktree graph and toolchain after orchestrator manifests change', (t) => {
   const f = fixture(t, true);
   mkdirSync(join(f.root, 'packages/sample/src'), { recursive: true });
   writeFileSync(join(f.root, 'pnpm-workspace.yaml'), 'packages:\n  - packages/*\n');
@@ -4697,7 +4701,8 @@ test('CLI: scoped receipt uses issue worktree graph after orchestrator manifest 
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
   manifest.version = '1.0.1';
   writeFileSync(manifestPath, JSON.stringify(manifest));
-  f.git(f.root, 'add', 'packages/sample/package.json');
+  writeFileSync(join(f.root, 'package.json'), '{"name":"fixture","private":true,"packageManager":"pnpm@10.31.2"}');
+  f.git(f.root, 'add', 'package.json', 'packages/sample/package.json');
   f.git(f.root, '-c', 'commit.gpgsign=false', 'commit', '-m', 'unrelated orchestrator version');
   assert.equal(f.plan().obs.headSha, review.head_sha);
   assert.equal(f.plan().obs.localChecks.status, 'passed');
@@ -4947,7 +4952,7 @@ for (const file of ['.github/workflows/ci.yml', 'package.json', 'pnpm-lock.yaml'
     if (file.endsWith('package.json')) {
       mkdirSync(dirname(join(f.root, file)), { recursive: true });
       writeFileSync(join(f.root, file), JSON.stringify(privateManifest));
-      writeProductionDeclaration(f.root, [], [], [file]);
+      writeProductionDeclaration(f.root, [], [], file === 'package.json' ? [file] : ['package.json', file]);
       f.git(f.root, 'add', file, 'tooling/governance/package-production-inputs.json');
       f.git(f.root, '-c', 'commit.gpgsign=false', 'commit', '-m', 'private publication fixture');
       f.git(f.root, 'update-ref', 'refs/remotes/origin/main', 'HEAD');

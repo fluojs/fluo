@@ -170,7 +170,7 @@ export async function main(argv = process.argv.slice(2)) {
   }
   let taskResults = [];
   if (!reason) {
-    try { taskResults = aggregateResults(plan, output, artifactsRoot); }
+    try { taskResults = aggregateResults(plan, output, artifactsRoot, null, root); }
     catch (error) { reason = error instanceof Error ? error.message : String(error); }
   }
   const finalIdentity = collectIdentity(root, options.baseRef);
