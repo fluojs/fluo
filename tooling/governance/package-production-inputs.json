@@ -1402,7 +1402,7 @@
         }
       ],
       "definitions": {
-        "packages/cli/src/new/scaffold.ts": "b3c674d2014fc92c54d6053079668c026ee789942c12b2dbe7747189000fd722"
+        "packages/cli/src/new/scaffold.ts": "8efaa1e6938d293d39743588bcd98e7bb464531e36de5e311cb23ed9db9f0306"
       }
     },
     {

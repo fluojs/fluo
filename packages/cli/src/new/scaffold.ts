@@ -266,13 +266,9 @@ function createProjectPackageJson(
   releaseVersion: string,
   packageSpecs: Record<string, string>,
 ): string {
-  const packageManagerField = options.packageManager === 'pnpm'
-    ? { packageManager: 'pnpm@10.4.1' }
-    : options.packageManager === 'bun'
-      ? { packageManager: 'bun@1.2.5' }
-    : options.packageManager === 'yarn'
-      ? { packageManager: 'yarn@1.22.22' }
-      : {};
+  const packageManagerField = options.packageManagerVersion
+    ? { packageManager: `${options.packageManager}@${options.packageManagerVersion}` }
+    : {};
   const localOverrideConfig = Object.keys(packageSpecs).length
     ? {
         overrides: packageSpecs,

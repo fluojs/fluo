@@ -45,6 +45,24 @@ function isHelpFlag(value: string | undefined): boolean {
   return value === '--help' || value === '-h';
 }
 
+function invocationVersion(manager: BootstrapAnswers['packageManager'], userAgent?: string): string | undefined {
+  if (!userAgent || manager === 'npm' || /[\r\n]/u.test(userAgent)) {
+    return undefined;
+  }
+
+  const [product] = userAgent.split(' ', 1);
+  const prefix = `${manager}/`;
+  if (!product?.startsWith(prefix)) {
+    return undefined;
+  }
+
+  const version = product.slice(prefix.length);
+  const parts = version.split('.');
+  return parts.length === 3 && parts.every(part => /^(?:0|[1-9]\d*)$/u.test(part) && Number.isSafeInteger(Number(part)))
+    ? version
+    : undefined;
+}
+
 function readInternalScaffoldOverrides(runtime: NewCommandRuntimeOptions): Pick<BootstrapOptions, 'dependencySource' | 'repoRoot'> {
   const dependencySource = 'dependencySource' in runtime ? runtime.dependencySource : undefined;
   const repoRoot = 'repoRoot' in runtime ? runtime.repoRoot : undefined;
@@ -346,7 +364,10 @@ function renderScaffoldPlanPreview(answers: BootstrapAnswers, resolvedTargetDire
  * @param runtime Optional runtime overrides for prompt resolution, stream output, and scaffold execution.
  * @returns `0` when scaffolding succeeds, otherwise `1` after reporting the failure to `stderr`.
  */
-export async function runNewCommand(argv: string[], runtime: NewCommandRuntimeOptions = {}): Promise<number> {
+export async function runNewCommand(
+  argv: string[],
+  runtime: NewCommandRuntimeOptions & { env?: NodeJS.ProcessEnv } = {},
+): Promise<number> {
   const stdout = runtime.stdout ?? process.stdout;
   const stderr = runtime.stderr ?? process.stderr;
 
@@ -396,6 +417,7 @@ export async function runNewCommand(argv: string[], runtime: NewCommandRuntimeOp
       force: parsed.force ?? runtime.force,
       initializeGit: answers.initializeGit,
       installDependencies: false,
+      packageManagerVersion: invocationVersion(answers.packageManager, runtime.userAgent ?? runtime.env?.npm_config_user_agent),
       repoRoot: internalScaffoldOverrides.repoRoot,
       skipInstall: true,
       targetDirectory,
