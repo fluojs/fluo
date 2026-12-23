@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { automaticRequest, parseManagedRequest } from './managed-request.mjs';
 import { managedCalls } from './managed-execution.mjs';
 
 // Controlled legacy fixture universe: report the real kernel process table
@@ -101,3 +102,15 @@ if (import.meta.main) test('supervisor distinguishes root exit and closed stdio 
     assert.equal((await lines.next()).value, 'settled');
     assert.deepEqual(await closed, [0, null]);
   });
+
+if (import.meta.main) test('automatic request: quotes and newlines survive the actual POSIX transport parser', () => {
+  const binding = { key: 'a'.repeat(64), id: 'b'.repeat(32) };
+  const prefix = 'printf "%s\\n" ';
+  const command = "printf '%s' 'a b'\n# $HOME; 한글";
+  const wire = automaticRequest(prefix, binding, command);
+  const result = spawnSync('/bin/sh', ['-c', wire], { encoding: 'utf8' });
+  assert.equal(result.status, 0);
+  assert.equal(result.stdout, `auto\n${command}\n`);
+  assert.equal(parseManagedRequest({ command: wire }, prefix, binding, 'test').command, command);
+  assert.throws(() => parseManagedRequest({ command: wire.slice(1) }, prefix, binding, 'test'), /unmatched/u);
+});

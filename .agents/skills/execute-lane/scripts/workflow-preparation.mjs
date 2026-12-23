@@ -710,6 +710,69 @@ function recoveryNativeStore(agentDir, projectRoot) {
   return resolve(agentDir, 'projects', project, 'senpi-task');
 }
 
+// Watch only the task store owned by the lead. No enrollment, command or lane
+// lock is held while the host publishes child_session_id and host_session.
+export async function awaitDispatchRegistration(root, id) {
+  try { return await registeredDispatchObserver(root, id); }
+  catch (error) {
+    if (error instanceof WorkflowPreparationError) throw error;
+    throw new WorkflowPreparationError(`recovery: native registration unavailable: ${error.message}`);
+  }
+}
+
+async function registeredDispatchObserver(root, id) {
+  requireInput(/^st_[a-f0-9]+$/u.test(id), 'recovery: invalid native task ID');
+  const { agentDir, lead } = recoveryHost(root);
+  const directory = resolve(recoveryNativeStore(agentDir, root), 'tasks');
+  const file = resolve(directory, `${id}.json`);
+  let pinned;
+  let child;
+  let session;
+  const check = (task) => {
+    const epoch = task.run_start_epoch;
+    requireInput(task.task_id === id && task.agent_type === 'fluo-issue-implementer'
+      && task.parent_session_id === lead.id && task.root_session_id === lead.id
+      && task.background_mode === 'background' && ['running', 'pending'].includes(task.status)
+      && typeof task.spawn_spec?.prompt === 'string' && realpathSync(task.spawn_spec.cwd) === root
+      && Number.isSafeInteger(epoch) && epoch >= 0
+      && (task.notification?.run_epoch == null || task.notification.run_epoch === epoch),
+    'recovery: native dispatch binding mismatch');
+    const identity = { epoch, prompt: sha256(task.spawn_spec.prompt) };
+    pinned ??= identity;
+    child ??= task.child_session_id;
+    session ??= task.host_session?.session_path;
+    requireInput(isDeepStrictEqual(pinned, identity) && child === task.child_session_id
+      && session === task.host_session?.session_path,
+      'recovery: changed native dispatch');
+    return child != null && task.host_session?.session_path != null;
+  };
+  const inspect = () => {
+    requireInput(realpathSync(file) === file, 'recovery: native task path mismatch');
+    return check(JSON.parse(readFileSync(file, 'utf8')));
+  };
+  if (!inspect()) {
+    let watcher;
+    let timer;
+    await new Promise((done, reject) => {
+      const inspectChange = () => {
+        try { if (inspect()) done(); } catch (error) { reject(error); }
+      };
+      watcher = watch(directory, (_, name) => {
+        if (!name || name === basename(file)) inspectChange();
+      });
+      watcher.once('error', reject);
+      timer = setTimeout(() => reject(new WorkflowPreparationError('recovery: native child session unavailable')), 5000);
+      inspectChange();
+    }).finally(() => { clearTimeout(timer); watcher?.close(); });
+  }
+  return (...args) => {
+    const observed = observeRecoveryTask(...args);
+    if (args[3] !== null) return observed;
+    requireInput(check(observed.task), 'recovery: native child session unavailable');
+    return observed;
+  };
+}
+
 /** Read native custody from the owner runtime, not caller-selected task files. */
 function observeRecoveryTask(root, id, marker, previous, worker = false, live = false, agent = 'fluo-issue-implementer') {
   requireInput(/^st_[a-f0-9]+$/u.test(id), 'recovery: invalid native task ID');
@@ -3326,10 +3389,18 @@ const captureFixBackRed = (input) => {
   // Exclusive creation prevents overwriting an earlier command's evidence.
   mkdirSync(input.artifact_root);
   const store = artifactWriter(input.artifact_root);
+  const regression_patch = store('regression.patch', patch);
+  const projection = store('projection.json', Buffer.from(JSON.stringify({
+    kind: 'projection-input', issue: input.issue, previous_head_sha: input.implementation.previous_head_sha,
+    previous_tree_sha: previousTree, head_sha: input.implementation.head_sha, contract_sha256: input.contract.sha256,
+    command: input.command, argv: input.argv, expected_failure: input.failure, regression_patch,
+  })));
   execFileSync('git', ['apply', '--index', '-'], { cwd: checkout, input: patch });
   const { result, runID, duration } = runEvidenceCommand(checkout, input.argv, execution);
   const stdout = store('stdout', result.stdout ?? Buffer.alloc(0));
   const stderr = store('stderr', result.stderr ?? Buffer.alloc(0));
+  store('observation.json', Buffer.from(JSON.stringify({ kind: 'projection-observation', projection,
+    exit_code: result.status, signal: result.signal, duration_ms: duration, stdout, stderr })));
   requireInput(!result.error, `RED capture: spawn/stream failure: ${result.error?.message}`);
   requireInput(text(checkout, 'rev-parse', 'HEAD') === input.implementation.previous_head_sha
     && git(checkout, 'diff', '--cached', '--binary', '--full-index', '--no-renames').equals(patch)
@@ -3339,7 +3410,7 @@ const captureFixBackRed = (input) => {
   const receipt = { version: 1, complete: true, producer: 'lead', issue: input.issue,
     previous_head_sha: input.implementation.previous_head_sha, head_sha: input.implementation.head_sha,
     previous_tree_sha: previousTree, contract_sha256: input.contract.sha256,
-    command: input.command, argv: input.argv, regression_patch: store('regression.patch', patch),
+    command: input.command, argv: input.argv, regression_patch,
     exit_code: result.status, signal: result.signal, duration_ms: duration, stdout, stderr, failure: input.failure };
   if (runner === 'vitest') {
     requireInput(receipt.exit_code === 1 && receipt.signal === null,
@@ -3483,6 +3554,104 @@ function migrationEvidenceForReview(input) {
  * The lead calls this after canonical plan observes "review", before spawning
  * any reviewer. It is preparation, not an engine, dispatcher or ledger writer.
  */
+const packArgv = ['npm', 'pack', '--dry-run', '--ignore-scripts', '--json'];
+
+function affectsExport(checkout, directory, declaration, changed) {
+  if (!changed.some(path => path.startsWith('src/') && !/\.(?:spec|test)\.[cm]?tsx?$/u.test(path))) return false;
+  const ts = createRequire(import.meta.url)('typescript');
+  const pending = [declaration.replace(/^dist\//u, 'src/').replace(/\.d\.([cm]?ts)$/u, '.$1')];
+  const visited = new Set();
+  while (pending.length) {
+    const path = pending.pop();
+    if (!pathSafe(path) || visited.has(path)) continue;
+    if (changed.includes(path)) return true;
+    visited.add(path);
+    const file = resolve(checkout, directory, path);
+    if (!lstatSync(file, { throwIfNoEntry: false })?.isFile() || realpathSync(file) !== file) continue;
+    const source = ts.createSourceFile(path, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest);
+    for (const statement of source.statements) {
+      if (!(ts.isExportDeclaration(statement) || ts.isImportDeclaration(statement))) continue;
+      const target = statement.moduleSpecifier?.text;
+      if (!target?.startsWith('.')) continue;
+      const subpath = relative(resolve(checkout, directory), resolve(dirname(file), target));
+      if (!pathSafe(subpath)) continue;
+      if (/\.[cm]?js$/u.test(subpath)) pending.push(subpath.replace(/\.([cm]?)js$/u, '.$1ts'));
+      else pending.push(subpath, subpath + '.ts', subpath + '/index.ts');
+    }
+  }
+  return false;
+}
+
+function publicTypes(manifest) {
+  const result = new Set();
+  function visit(node, types = false) {
+    if (typeof node === 'string' && (types || /\.d\.[cm]?ts$/u.test(node))) {
+      const target = node.replace(/^\.\//u, '');
+      requireInput(pathSafe(target), 'pack: unsafe public declaration path');
+      result.add(target);
+    } else if (node && typeof node === 'object') {
+      for (const [key, value] of Object.entries(node)) visit(value, types || key === 'types');
+    }
+  }
+  visit(manifest.types ?? manifest.typings, true);
+  visit(manifest.exports);
+  return [...result].sort();
+}
+
+// Use the authored diff and committed public entrypoints, not a list of
+// packages supplied by the worker. A declaration-shaped test fixture is not
+// evidence that the package publishes that file.
+function requiredPacks(checkout, paths) {
+  const packages = new Map();
+  for (const path of paths) {
+    const match = /^(packages\/[a-z0-9._-]+)\/(.+)$/u.exec(path);
+    if (!match) continue;
+    if (!packages.has(match[1])) packages.set(match[1], []);
+    packages.get(match[1]).push(match[2]);
+  }
+  const required = new Map();
+  for (const [directory, changed] of packages) {
+    const file = `${directory}/package.json`;
+    if (!canonicalText(checkout, 'ls-tree', 'HEAD', '--', file)) continue;
+    const manifest = JSON.parse(canonicalText(checkout, 'cat-file', 'blob', `HEAD:${file}`));
+    const [name] = publicWorkspacePackageNames([{ manifest }]);
+    if (!name) continue;
+    const types = publicTypes(manifest);
+    const readmes = changed.filter(path => /^README(?:\.[^/]+)?$/iu.test(path));
+    const declarations = types.filter(path => changed.includes(path) || changed.includes('package.json') ||
+      affectsExport(checkout, directory, path, changed));
+    if (!readmes.length && !declarations.length) continue;
+    const command = `cd ${directory} && ${packArgv.join(' ')}`;
+    const expected = [...readmes, ...declarations].filter(path => !readmes.includes(path) ||
+      canonicalText(checkout, 'ls-tree', 'HEAD', '--', `${directory}/${path}`));
+    required.set(command, { directory, name, version: manifest.version, expected, readmes });
+  }
+  return required;
+}
+
+function verifyPack(input, tree, requirement, receipt, stdout) {
+  const { directory, name, version, expected, readmes } = requirement;
+  const cwd = receipt.cwd;
+  requireInput(isDeepStrictEqual(receipt.argv, packArgv) && typeof cwd === 'string' && isAbsolute(cwd)
+    && realpathSync(cwd) === cwd, 'pack: missing package cwd or incorrect argv');
+  const producer = canonicalText(cwd, 'rev-parse', '--show-toplevel');
+  requireInput(relative(producer, cwd) === directory && canonicalText(producer, 'rev-parse', 'HEAD') === input.head_sha
+    && canonicalText(producer, 'rev-parse', 'HEAD^{tree}') === tree
+    && realpathSync(resolve(producer, canonicalText(producer, 'rev-parse', '--git-common-dir'))) ===
+      realpathSync(resolve(input.root, canonicalText(input.root, 'rev-parse', '--git-common-dir')))
+    && canonicalText(producer, 'status', '--porcelain=v1', '--untracked-files=all') === '',
+  'pack: wrong or dirty producer checkout');
+  const output = JSON.parse(stdout);
+  requireInput(Array.isArray(output) && output.length === 1 && output[0]?.name === name && output[0].version === version &&
+    Array.isArray(output[0].files) && output[0].files.every(file => pathSafe(file?.path) && Number.isSafeInteger(file.size) && file.size >= 0),
+  'pack: wrong package or invalid inventory');
+  const files = new Map(output[0].files.map(file => [file.path, file.size]));
+  requireInput(files.size === output[0].files.length && files.has('package.json') &&
+    expected.every(path => files.has(path)) && readmes.every(path => files.has(path) === expected.includes(path)),
+  'pack: missing, duplicate or obsolete published files');
+  return { name, cwd, files: [...files.keys()].sort() };
+}
+
 export function prepareReviewInput(input) {
   const footprint = authenticatedFootprint(input.root, input.footprint);
   const { readable_index: suppliedIndex, fix_back_red: redReference, fix_back_biome: biomeRequest,
@@ -3663,7 +3832,7 @@ export function prepareReviewInput(input) {
     && footprint.issue_sha256 === input.issue_sha256 && footprint.base_sha === pinned,
   'review preparation: stale source footprint binding');
   requireInput(list(input.required_checks) && input.required_checks.length > 0
-    && Array.isArray(input.evidence) && input.evidence.length === input.required_checks.length,
+    && Array.isArray(input.evidence),
   'review preparation: missing required focused evidence inventory');
   requireInput(!hasBiome || input.required_checks.includes('pnpm lint'),
     'Biome fix-back: original pnpm lint also requires a passing focused receipt');
@@ -3697,6 +3866,13 @@ export function prepareReviewInput(input) {
   const tree = text(checkout, 'rev-parse', 'HEAD^{tree}');
   const releaseMetadata = input.implementation.mode === 'fix-back' && !hasRed && !hasBiome && !hasExisting && !hasAssumption && !hasMigration && !hasSensitivity
     ? authenticateFixBackReleaseMetadata(input, baseHead, { previousTree, tree }) : undefined;
+  let packs;
+  try { packs = requiredPacks(checkout, changedPaths); }
+  catch (error) { throw new WorkflowPreparationError(`pack requirements: ${error.message}`); }
+  const missing = [...new Set([...input.required_checks, ...packs.keys()])].filter(command =>
+    !input.required_checks.includes(command) || !input.evidence.some(item => item?.command === command && item.receipt));
+  requireInput(!missing.length, `review preparation: missing required focused evidence inventory: ${missing.join('; ')}`);
+  requireInput(input.evidence.length === input.required_checks.length, 'review preparation: unexpected focused evidence inventory');
   const observedCommands = new Set();
   const indexCommands = [];
   const authenticated = [];
@@ -3853,7 +4029,12 @@ export function prepareReviewInput(input) {
           expected_rejection: entry.expectedRejection, receipt: commandReceiptRef, test_results: report });
       }
     }
-    indexCommands.push({ command: check.command, receipt: check.receipt, status: receipt.status,
+    let pack;
+    if (packs.has(check.command)) {
+      try { pack = verifyPack(input, tree, packs.get(check.command), receipt, stdout); }
+      catch (error) { throw new WorkflowPreparationError(`pack evidence: ${check.command}: ${error.message}`); }
+    }
+    indexCommands.push({ ...(pack ? { pack } : {}), command: check.command, receipt: check.receipt, status: receipt.status,
       exit_code: receipt.exit_code, signal: receipt.signal, duration_ms: receipt.duration_ms,
       stdout: receipt.stdout, stderr: receipt.stderr, test_results: testResults, packed_commands: packedCommands });
   }
@@ -3972,6 +4153,8 @@ export function prepareReviewInput(input) {
     changed_paths: changedPaths, diff: input.diff, artifact_root: input.artifact_root,
     required_checks: input.required_checks, evidence: input.evidence, readable_index: readableIndex, footprint,
     implementation: input.implementation,
+    ...(observation.obs.facts?.['review-readiness']?.value?.active
+      ? { review_sequence: observation.obs.facts['review-readiness'].value.sequence } : {}),
     ...(red === undefined ? {} : { fix_back_red: { reference: redReference, receipt: red } }),
     ...(biome === undefined ? {} : { fix_back_biome: biome }),
     ...(sensitivity === undefined ? {} : { fix_back_sensitivity: sensitivity }),
@@ -4153,6 +4336,7 @@ function inspectDelivery(root, issue, observation, fact, authorityPath, inspect)
     'review delivery: incomplete assigned reviewers or wrong transfer');
     const pending = [];
     const retained = [];
+    const reviews = [];
     for (const { reviewer, dispatch } of prepared.reviewers) {
       try {
       const matches = authority.reviewers.filter((record) => record.reviewer === reviewer);
@@ -4167,6 +4351,7 @@ function inspectDelivery(root, issue, observation, fact, authorityPath, inspect)
         (inspect || isDeepStrictEqual(record.result, fact.reviews.find((entry) => entry.reviewer === reviewer))),
       `review delivery: ${reviewer} native verdict mismatch`);
       retained.push(reviewer);
+      reviews.push(record.result);
       } catch (error) {
         if (!inspect) throw error;
         pending.push({ reviewer, dispatch, reason: error.message });
@@ -4174,7 +4359,16 @@ function inspectDelivery(root, issue, observation, fact, authorityPath, inspect)
     }
     requireInput(readFileSync(path).equals(stored) && readFileSync(grantPath).equals(stored),
       'review delivery: prepared input or grant changed during admission');
-    if (inspect) return { grant, pending, retained };
+    if (inspect) {
+      const readiness = observation.facts?.['review-readiness'];
+      const current = readiness ? readiness.value.active && readiness.head === common.head_sha
+        && readiness.value.policy_sha256 === common.preflight_sha256 && common.review_sequence === readiness.value.sequence
+        : common.review_sequence === undefined && !observation.facts?.['retired-review-sequence'];
+      const submission = current && !pending.length && authority.reviewers.length === reviews.length
+        ? { head_sha: common.head_sha, preflight_sha256: common.preflight_sha256,
+          active_axes: common.policy.active_axes, reviews } : null;
+      return { grant, pending, retained, sequence: common.review_sequence ?? null, submission };
+    }
   } catch (error) {
     throw new WorkflowPreparationError(`review delivery: ${error.message}`);
   }

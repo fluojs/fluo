@@ -90,6 +90,13 @@ or command text are copied into a launcher. The actual lead environment
 must already provide native session custody. If the host strips it, stop
 before worker release; never synthesize a session or send a raw command.
 
+The initial recovery bind observes missing child identity or session path outside
+of the lane lock for at most five seconds, then validates the original live
+assignment again before writing. A wrong parent, execution epoch, or terminal
+task is not a pending registration. Use the same task, never a second dispatch.
+For a quoted payload use the canonical encoder in `managed-request.mjs`;
+commands run under POSIX sh, so list paths explicitly instead of brace expansion.
+
 Stage the bind arguments and receiver launch before spawning the child.
 Include the wait-first instruction in the actual prompt even on an older
 checkout. Do not interleave unrelated checks, progress reports or waits for

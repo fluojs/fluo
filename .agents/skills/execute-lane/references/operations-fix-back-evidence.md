@@ -314,3 +314,13 @@ and Git must establish
 PASS → distinct superseding BLOCK → previous implementation head ancestry.
 Neither a prepared coverage receipt nor a completed implementer Result is
 a substitute. No previous review supplies a verdict for the current head.
+
+### Capture boundaries
+
+Preserve the first failing invocation in a fresh artifact directory. The
+exclusive projection input (including the original test patch) precedes
+execution. Its observation records exit, signal and both raw streams before
+adjudication. Neither file is a RED receipt: only the runner-specific assertion
+check can issue one. A mutation that measures guard coverage cannot stand in
+for a missing historical failure. Never reconstruct the original from a later
+head; report the missing evidence and retain the unadmitted observation.

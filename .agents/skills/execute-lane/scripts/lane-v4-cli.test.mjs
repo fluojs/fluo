@@ -6769,7 +6769,7 @@ test('#4323 review admission: clear before submit and same-head regrant reject t
   assert.equal(fresh.obs.preflightPolicy.sha256, late.preflight_sha256);
   assert.notEqual(sequence, original);
 
-  submit(late, original);
+  assert.equal(JSON.parse(submit(late, original).stdout).admission, 'ignored');
   assert.equal(f.planIssue(42).decision.action, 'review',
     'a new grant on the same head and policy must not admit the old PASS');
   f.set('review', late, late.head_sha);
@@ -6785,7 +6785,7 @@ test('#4323 review admission: clear before submit and same-head regrant reject t
   assert.equal(f.planIssue(42).obs.attempts.review, 0);
   assert.equal(f.planIssue(42).decision.action, 'review', 'record is not an executable review fact');
 
-  submit(f.review(), sequence);
+  assert.equal(JSON.parse(submit(f.review(), sequence).stdout).admission, 'stored');
   assert.equal(f.planIssue(42).decision.action, 'create-pr');
 });
 

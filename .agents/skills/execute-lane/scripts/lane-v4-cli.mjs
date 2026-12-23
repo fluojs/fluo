@@ -74,7 +74,7 @@ import { captureFrozenInstall, ensureCheckout, ensureEnvironment, executeWithEnv
 	isRecoveryProbe, requirements, stageGuide, validateEnvironmentCheckout } from "./lane-environment.mjs";
 import { checkpoint, matchesCheckpoint, scopedCheckpointFiles } from "./lane-checkpoint.mjs";
 import { adjustLane, adjustmentDecision, adjustments, paused } from "./lane-adjustment.mjs";
-import { assertRecoveryLead, checkUnstartedPredecessor, managedStep, observeImplementProcesses, observeInterruptedFixBack, pendingReviewAxes, recoveryLeadSource, recoveryStep, verificationOrder, verifyReviewerDelivery, waitResumeRelease, WorkflowPreparationError } from "./workflow-preparation.mjs";
+import { awaitDispatchRegistration, assertRecoveryLead, checkUnstartedPredecessor, managedStep, observeImplementProcesses, observeInterruptedFixBack, pendingReviewAxes, recoveryLeadSource, recoveryStep, verificationOrder, verifyReviewerDelivery, waitResumeRelease, WorkflowPreparationError } from "./workflow-preparation.mjs";
 import { RECOVERY_BUDGET_MS } from "./retry-budget.mjs";
 import { isolatedLane, observeIsolationDecision, prepareIsolatedFixBack } from "./isolated-fix-back.mjs";
 import { managedMarker, managedRoots, serveManaged } from "./managed-execution.mjs";
@@ -1481,6 +1481,8 @@ const main = async () => {
 			[command, ...args.filter(arg => arg !== "--dev-env")]);
 		return;
 	}
+	const registration = command === "recovery" && arg(args, "--action") === "bind"
+		? await awaitDispatchRegistration(root, arg(args, "--task-id")) : undefined;
 	const adjustment = adjustments.includes(command);
 	const capture = ["checkpoint", "resume"].includes(command);
 	const retryWrite = ["enable-recovery-budget", "begin-retry", "interrupt-retry"].includes(command);
@@ -2274,7 +2276,7 @@ const main = async () => {
 			release();
 			release = null;
 		};
-		const outcome = recoveryStep(root, accepted, recovery, action, argument, undefined, {
+		const outcome = recoveryStep(root, accepted, recovery, action, argument, registration, {
 			capture: persistRecovery,
 			observe: (binding) => {
 				try {
@@ -2562,7 +2564,7 @@ const main = async () => {
 			recordRetroEvent(root, lane.lane_id, issue, "stage", {
 				phase, result, head: observed.headSha, attempts: entry.attempts,
 			});
-			process.stdout.write(`${JSON.stringify({ issue, attempts: entry.attempts, blocker: entry.blocker }, null, 2)}\n`);
+			process.stdout.write(`${JSON.stringify({ issue, attempts: entry.attempts, blocker: entry.blocker, admission: "ignored" }, null, 2)}\n`);
 			return;
 		}
 		invalidateReadiness(issue);
@@ -2670,7 +2672,8 @@ const main = async () => {
 		process.stdout.write(
 			`${
 				JSON.stringify(
-					{ issue, attempts: next.attempts, blocker: next.blocker },
+					{ issue, attempts: next.attempts, blocker: next.blocker,
+						...(phase === "review" ? { admission: "stage-only" } : {}) },
 					null,
 					2,
 				)
@@ -2841,7 +2844,7 @@ const main = async () => {
 				storedValue = buildReviewFact(value, head, obs.preflightPolicy, obs.reviewRetention);
 				if (!admits) {
 					// The retrospective event above is not executable review evidence.
-					process.stdout.write("ok\n");
+					process.stdout.write(JSON.stringify({ issue, head, admission: "ignored" }) + "\n");
 					return;
 				}
 				verifyReviewerDelivery(realpathSync(root), issue, { ...obs, facts: entry.facts }, value, arg(args, "--review-delivery-authority", null));
@@ -2858,7 +2861,8 @@ const main = async () => {
 		}
 		for (const target of kind === "known-baseline" ? value.issues : [issue]) invalidateReadiness(target);
 		saveLane(lanePath, lane);
-		process.stdout.write("ok\n");
+		process.stdout.write(kind === "review" ? JSON.stringify({ issue, admission: "stored",
+			head: entry.facts.review.head, accepted_at: entry.facts.review.accepted_at }) + "\n" : "ok\n");
 		return;
 	}
 	if (command === "approve-merge") {

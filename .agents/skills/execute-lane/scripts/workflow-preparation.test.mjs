@@ -922,6 +922,16 @@ for (const [scenario, diagnostic] of [
     assert.match(block.error, /expected one named runner assertion failure/u);
     const stdout = readFileSync(join(value.capture.artifact_root, 'stdout'), 'utf8');
     assert.match(stdout, diagnostic);
+    const artifact = path => readFileSync(join(value.capture.artifact_root, path));
+    const observation = JSON.parse(artifact('observation.json'));
+    const projection = JSON.parse(artifact(observation.projection.path));
+    assert.equal(projection.previous_head_sha, value.head);
+    assert.deepEqual(projection.argv, value.capture.argv);
+    assert.equal(hash(artifact(projection.regression_patch.path)), value.capture.regression_patch.sha256);
+    assert.equal(hash(Buffer.from(stdout)), observation.stdout.sha256);
+    assert.equal(observation.exit_code, 1);
+    assert.throws(() => artifact('receipt.json'), { code: 'ENOENT' });
+    assertPreparationBlock(() => prepareReviewInput({ ...value.input, fix_back_red: observation.projection }), /RED/u);
     if (scenario === 'reference') assert.match(stdout, /^# code: 'ERR_ASSERTION'$/mu);
   });
 }
@@ -2300,9 +2310,16 @@ test('review resume: only incomplete native delivery is selected and no partial 
   const { root, observation, path, records, check } = deliveryBoundaryFixture(t);
   const inspect = () => preparation.pendingReviewAxes(root, 42, observation, path);
   assert.deepEqual(inspect().pending, []);
+  const assembled = inspect().submission;
+  assert.deepEqual(assembled.reviews.map(r => r.reviewer), records.map(r => r.reviewer));
+  preparation.verifyReviewerDelivery(root, 42, observation, assembled, path);
+  assert.equal(preparation.pendingReviewAxes(root, 42, { ...observation, facts: {
+    'review-readiness': { head: observation.headSha, value: { active: true, sequence: 42, policy_sha256: observation.preflightPolicy.sha256 } },
+  } }, path).submission, null);
   const lines = readFileSync(records[1].session, 'utf8').split('\n');
   writeFileSync(records[1].session, [...lines.slice(0, 5), lines.at(-1)].join('\n'));
-  const { retained, pending } = inspect();
+  const { retained, pending, submission } = inspect();
+  assert.equal(submission, null);
   assert.deepEqual(retained, [records[0].reviewer, records[2].reviewer]);
   assert.deepEqual(pending.map(item => item.reviewer), [records[1].reviewer]);
   assertPreparationBlock(check, /incomplete native review delivery/);
@@ -2744,16 +2761,65 @@ function metadataFixture(t, options = {}) {
     preflight: input.contract, preflightPolicy: input.policy, issueSha256: input.issue_sha256,
     baseSha: value.base, headSha: head, changedFiles: input.changed_paths,
   } });
-  return { ...value, previous, head, tree, mergeBase, packageRoot };
+  const prepared = { ...value, previous, head, tree, mergeBase, packageRoot };
+  if (options.withPack) packFixture(prepared, 'core', ['README.md', 'README.ko.md']);
+  return prepared;
 }
 
 const assertPreparationBlock = (run, diagnostic) => assert.throws(run,
   (error) => error.kind === 'input-preparation' && error.fix_back_eligible === false
     && diagnostic.test(error.message));
 
+function packFixture(value, id, files, override = {}) {
+  const { input, store, tree, head } = value;
+  const argv = ['npm', 'pack', '--dry-run', '--ignore-scripts', '--json'];
+  const command = 'cd packages/' + id + ' && ' + argv.join(' ');
+  const inventory = [{ name: '@fluojs/' + id, files: ['package.json', ...files].map(path => ({ path, size: 1 })) }];
+  const receipt = { ...value.receipt, command, argv, cwd: realpathSync(join(input.checkout, 'packages', id)),
+    head_sha: head, tree_sha: tree, contract_sha256: input.contract.sha256,
+    stdout: store(id + '.pack.json', inventory), ...override };
+  input.required_checks.push(command);
+  input.evidence.push({ command, receipt: store(id + '.pack-receipt.json', receipt) });
+  return receipt;
+}
+
+test('#4284: public declarations and README changes require each correct package before dispatch', t => {
+  const value = metadataFixture(t, { prior: {
+    'packages/http/package.json': JSON.stringify({ ...publicManifest, name: '@fluojs/http',
+      exports: { '.': { types: './dist/index.d.ts' } } }),
+    'packages/http/src/index.ts': 'export type { Request } from "./request.js";',
+    'packages/http/src/request.ts': 'export interface Request { url: string }',
+    'packages/mock/package.json': JSON.stringify({ ...publicManifest, name: '@fluojs/mock', private: true }),
+    'packages/mock/README.md': 'Private fixture',
+  } });
+  const { input } = value;
+  assertPreparationBlock(() => prepareReviewInput(input), /packages\/core.*packages\/http/u);
+  packFixture(value, 'core', ['README.md', 'README.ko.md']);
+  assertPreparationBlock(() => prepareReviewInput(input), /packages\/http/u);
+  packFixture(value, 'http', ['dist/index.d.ts']);
+  const review = prepareReviewInput(input);
+  for (const axis of review.reviewers) {
+    assert.deepEqual(axis.input.readable_index.commands.slice(1).map(check => check.pack.name), ['@fluojs/core', '@fluojs/http']);
+  }
+});
+
+test('#4284: stale bindings, wrong package cwd, missing files and non-dry-run commands are input blocks', t => {
+  const value = metadataFixture(t);
+  const { input, store } = value;
+  const good = packFixture(value, 'core', ['README.md', 'README.ko.md']);
+  for (const override of [{ head_sha: value.previous }, { tree_sha: value.head }, { cwd: input.checkout },
+    { argv: ['npm', 'pack'] }, { signal: 'SIGINT' }, { complete: false }, { exit_code: 1 },
+    { stdout: store('wrong-package.json', [{ name: '@fluojs/other', files: [] }]) },
+    { stdout: store('missing-file.json', [{ name: metadataOwner, files: [{ path: 'package.json', size: 1 }] }]) },
+    { stdout: { ...good.stdout, sha256: '0'.repeat(64) } }]) {
+    input.evidence[1].receipt = store('bad-pack.json', { ...good, ...override });
+    assertPreparationBlock(() => prepareReviewInput(input), /pack|focused/u);
+  }
+});
+
 for (const large of [false, true]) {
   test(`#4294 Changeset fix-back: authored bilingual README pair -> identical Git evidence on all axes (${large ? 'transfer' : 'inline'})`, (t) => {
-    const { root, input, previous, head, tree, mergeBase, packageRoot } = metadataFixture(t, { large });
+    const { root, input, previous, head, tree, mergeBase, packageRoot } = metadataFixture(t, { large, withPack: true });
 
     const delivery = prepareReviewTransfer(input);
 
@@ -2830,7 +2896,7 @@ for (const [scenario, change, diagnostic] of [
   ['tampered readable index', ({ input, store }) => { input.readable_index = store('bad-index.json', {}); }, /readable index/u],
 ]) {
   test(`#4294 Changeset fix-back: ${scenario} -> no reviewer dispatch`, (t) => {
-    const value = metadataFixture(t);
+    const value = metadataFixture(t, { withPack: true });
     change(value);
 
     assertPreparationBlock(() => prepareReviewInput(value.input), diagnostic);
