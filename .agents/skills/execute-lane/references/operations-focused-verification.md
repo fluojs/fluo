@@ -64,6 +64,31 @@ requirements through ordinary preflight reevaluation before review. Selected
 checks are focused evidence only; the canonical CI planner, original Node
 suite and GitHub Verify remain unchanged.
 
+
+## Recheck inputs after integration
+
+Use `verification-order` to separate focused checks from non-reusable final
+verification. On `wait-preflight-overlap` keep the winning sibling and head,
+run only already-authorized independent diagnostics, and defer the long
+command. Re-plan after the merge, integrate the observed commit, and run
+**all** original checks and reviews on the integrated HEAD. A changed head,
+READY grant, or unresolved external pagination must never be treated as
+proof that validation was reused. A partial external list is not a clear path.
+
+In the actual issue checkout, check pinned tools before building. After
+writers finish and before consumers run, pipe the NUL-delimited authored
+paths to the trusted script, for example:
+
+    git diff --name-only -z --no-renames origin/main...HEAD | node .agents/skills/execute-lane/scripts/verification-readiness.mjs "$(git rev-parse HEAD)"
+
+Keep the JSON output with its cwd, argv and reasons. A missing or stale
+catalog is an input failure, not permission to regenerate it silently. Preserve
+its bytes first, then explicitly rebuild the affected writer and check again.
+Do not launch the same expensive consumer on an already diagnosed common
+baseline failure. Separate worktrees may continue. Run mandatory validation
+on each corrected, integrated head. Never trust a candidate-modified probe
+for approval; use the trusted checkout's absolute path in that case.
+
 ## Focused checks with shared outputs
 
 Before changing an execution procedure, investigate the actual commands on the

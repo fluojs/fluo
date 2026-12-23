@@ -80,6 +80,7 @@ import { isolatedLane, observeIsolationDecision, prepareIsolatedFixBack } from "
 import { managedMarker, managedRoots, serveManaged } from "./managed-execution.mjs";
 import { attemptPreflight, recoveryProducer } from "./workflow-preparation.mjs";
 import { cleanupRemote } from "./cleanup-remote.mjs";
+import { pullRequestFiles } from "./generated-integration.mjs";
 import { assertIssueOwnership } from "./issue-ownership.mjs";
 import { beginIndependentAttempt, guardIndependentAttempt, inspectIndependentAttemptSource,
 	requireIndependentAdmission, requireIndependentDispatch, requireIndependentPreflight } from "./independent-attempt.mjs";
@@ -485,18 +486,15 @@ const externalOverlapCandidates = (root, lanePath, lane, snapshots, { repository
 		return value.nodes.slice(0, limit);
 	};
 	const prs = graphql("ExternalOverlapPullRequests",
-		"pullRequests(first:100,states:OPEN,orderBy:{field:CREATED_AT,direction:ASC}) { totalCount pageInfo { hasNextPage } nodes { number headRefName headRefOid files(first:100) { totalCount pageInfo { hasNextPage } nodes { path } } } }");
+		"pullRequests(first:100,states:OPEN,orderBy:{field:CREATED_AT,direction:ASC}) { totalCount pageInfo { hasNextPage } nodes { number headRefName headRefOid files(first:100) { totalCount pageInfo { hasNextPage endCursor } nodes { path } } } }");
 	const ownBranches = new Set(ownRows.map(row => issueEntry(lane, row.issue).branch));
 	const ownPrs = new Set(ownRows.map(row => row.obs.pr?.number).filter(Boolean));
 	if (prs) for (const pr of connection(prs.pullRequests, "pr", "OPEN", 100)) {
 		if (!Number.isSafeInteger(pr?.number) || pr.number < 1 || !sha(pr.headRefOid) ||
 			typeof pr.headRefName !== "string") { unknown("pr", "OPEN", "invalid-pr"); continue; }
 		if (ownBranches.has(pr.headRefName) || ownPrs.has(pr.number)) continue;
-		const files = [];
-		for (const file of connection(pr.files, "pr-files", pr.number, 100)) {
-			if (typeof file?.path !== "string" || !file.path) unknown("pr-files", pr.number, "invalid-path");
-			else files.push(file.path);
-		}
+		const files = pullRequestFiles(pr, (number, cursor) => graphql("ExternalOverlapFiles",
+			`pullRequest(number:${number}) { number state headRefOid files(first:100,after:${JSON.stringify(cursor)}) { totalCount pageInfo { hasNextPage endCursor } nodes { path } } }`)?.pullRequest, unknown);
 		candidates.prMatches.push({ pr: pr.number, head: pr.headRefOid, files });
 	}
 	const applicable = external.filter(candidate => {
@@ -2526,11 +2524,11 @@ const main = async () => {
 	if (command === "review-pending" || command === "verification-order") {
 		const { obs, decision } = snapshotAll(true).find(row => row.issue === issue);
 		if (!obs.preflightPolicy || obs.observationFailures.length || !obs.worktree || !obs.headSha ||
-			!["review", "implement", "fix-back"].includes(decision.action)) throw recoveryError("no current executable plan");
+			!["review", "implement", "fix-back", "wait-preflight-overlap"].includes(decision.action)) throw recoveryError("no current executable plan");
 		if (command === "review-pending" && decision.action !== "review") throw recoveryError("no current review");
 		const result = command === "review-pending"
 			? pendingReviewAxes(realpathSync(root), issue, { ...obs, facts: entry.facts }, arg(args, "--review-delivery-authority"))
-			: verificationOrder(obs.preflight, obs.hasNewCommits ? obs.changedFiles : obs.preflight.predicted_files);
+			: verificationOrder(obs.preflight, obs.hasNewCommits ? obs.changedFiles : obs.preflight.predicted_files, { ...decision, head: obs.headSha });
 		process.stdout.write(`${JSON.stringify(result)}\n`);
 		return;
 	}

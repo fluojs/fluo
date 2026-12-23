@@ -22,6 +22,27 @@ Repeat with the complete actual authored diff before review under
 [execution operations](../../execute-lane/references/operations.md#indirect-focused-companions).
 If scope or the accepted validation contract changes, return to preflight.
 
+
+### Owner-specific regressions
+
+For Cron task discovery or changes to DI registration that affect scheduling,
+use the existing package tests under `packages/cron/src/`:
+
+- `singleton-discovery.test.ts`: registering the same class with several ordinary
+  singleton tokens schedules one method per **actual** property key.
+- `discovery-contract.test.ts`: follow the winning registration for a repeated
+  token; preserve independent multi contributions and distinct symbol keys even
+  when their descriptions are equal. Do not deduplicate by display name.
+- `decorator-inheritance.test.ts`: inherited and overridden methods retain their
+  metadata rules. This is not a new runtime feature or a gate for unrelated edits.
+
+Run the selected packages-project arrays before wider checks. If a DI edit
+outside the Cron directory changes discovery behavior, include the discovery
+suites explicitly in preflight. Check both predicted and actual changes.
+The selector also maps Config reload, Worker reuse, Mongoose transactions,
+Discord cancellation, ICU interpolation and Redis provider scope to the
+existing focused tests. Audit the selected test bodies, not only path counts.
+
 ## Risk-specific boundary combinations
 
 Use the acceptance and validation string arrays; no new field, generator or
@@ -92,3 +113,18 @@ floor Node 24.11.0 plus three-axis review, not new deterministic tests or the
 full concurrent suite. If scope expands into execution code, return to
 preflight and include primary Node 24.21.0 `pnpm test:node` and Node 24.11.0
 affected tests rather than retaining this exclusion.
+
+### Test audit inventory
+
+Before drafting paired audit reports run
+`node .agents/skills/execute-lane/scripts/audit-inventory.mjs <full-commit>`
+with JSON stdin `{"paths":["packages/studio/src/example.test.ts"]}` using actual
+tracked paths. Count one physical suite once, even if several root projects
+select it. The nearest manifest owns the file; inspect its test script and
+any delegated runner separately. An empty projects array is not proof that a
+Node, browser or package-local test is unused. Before dispatch repeat with
+`en` and `ko` arrays of `{path,owner,projects,status:"reviewed"}` from the two
+reports. Missing, incomplete or inconsistent rows must be reconciled. This
+compares inventories only; it neither audits test bodies nor proves execution.
+Keep model authorization, executable and host setup failures separate from
+implementation findings. Check availability in the actual worker environment.

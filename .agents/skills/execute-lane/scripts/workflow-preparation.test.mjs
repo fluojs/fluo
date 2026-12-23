@@ -3463,6 +3463,15 @@ test('verification order: retain the original heavy check and select indirect fo
   const result = preparation.verificationOrder(contract, ['pnpm-lock.yaml']);
   assert.equal(result.focused[0].command, 'fixture-tool source.mjs');
   assert.equal(result.concurrent[0].command, 'pnpm test:node');
+  const pending = preparation.verificationOrder(contract, ['pnpm-lock.yaml'], {
+    action: 'wait-preflight-overlap', head: 'a'.repeat(40), files: ['pnpm-lock.yaml'], siblings: [{ issue: 13, head: 'b'.repeat(40) }],
+  });
+  assert.equal(pending.finalVerification.status, 'defer');
+  assert.equal(pending.finalVerification.after[0].issue, 13);
+  assert.deepEqual(pending.concurrent, result.concurrent);
+  assert.deepEqual(pending.focused, result.focused);
+  assert.deepEqual(pending.phases.map(row => row.stage), ['toolchain', 'build', 'verify-inputs']);
+  assert.equal(result.finalVerification.status, 'current-head');
   assert.ok(result.companions.some(item => item.file === 'tooling/release/security-dependency-consumers.test.ts'));
 });
 

@@ -9,6 +9,41 @@ const exact = (value, keys) => value && typeof value === 'object' && !Array.isAr
   Object.keys(value).length === keys.length && keys.every((key) => Object.hasOwn(value, key));
 const sha = (value) => typeof value === 'string' && /^[a-f0-9]{40}$/u.test(value);
 
+// Page files only while the PR, head and reported inventory remain stable.
+export function pullRequestFiles(pr, next, unknown) {
+  const files = new Set();
+  const cursors = new Set();
+  const total = pr.files?.totalCount;
+  const gap = code => unknown('pr-files', pr.number, code);
+  let page = pr.files;
+  for (;;) {
+    if (!Array.isArray(page?.nodes)) { gap('invalid-response'); break; }
+    for (const file of page.nodes.slice(0, 100)) {
+      if (typeof file?.path !== 'string' || !file.path) gap('invalid-path');
+      else files.add(file.path);
+    }
+    if (!Number.isSafeInteger(total) || total < 0 || typeof page.pageInfo?.hasNextPage !== 'boolean') {
+      gap('invalid-completeness'); break;
+    }
+    const cursor = page.pageInfo.endCursor;
+    if (page.nodes.length > 100 || (cursors.size >= 29 && page.pageInfo?.hasNextPage) ||
+      (total > 100 && !cursor && files.size !== total)) { gap('limit-exceeded'); break; }
+    if (!page.pageInfo.hasNextPage) {
+      if (files.size !== total) gap('incomplete');
+      break;
+    }
+    if (!cursor || typeof cursor !== 'string' || cursors.has(cursor) || files.size >= total) {
+      gap('incomplete'); break;
+    }
+    cursors.add(cursor);
+    const current = next(pr.number, cursor);
+    if (current?.number !== pr.number || current.headRefOid !== pr.headRefOid || current.state !== 'OPEN'
+      || current.files?.totalCount !== total) { gap('incomplete'); break; }
+    page = current.files;
+  }
+  return [...files];
+}
+
 /** External predictions are observations only; scope prefixes never expand. */
 export const externalOverlapObservation = (predictedFiles, candidates) => {
   const unknowns = [...candidates.unknowns];
