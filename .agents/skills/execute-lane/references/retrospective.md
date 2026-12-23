@@ -156,3 +156,28 @@ Recommendations do not automatically change workflow, tests, skills, rules,
 models, or remote state. Applying them is separate scoped work. All incident
 data and reports live in `.omo/retros/`, outside disposable issue worktrees
 and separate from `.omo/ledgers/`, `.omo/lanes/`, and legacy `.omo/lanes-v4/`.
+
+### Failed CI attempts
+
+Use `ciObservationGaps` to recover missing GitHub observations (including
+transient API errors); repeat the read, not the workflow. Inspect
+`ciIncidents` at the recorded run, attempt, workflow and head. Preserve the
+original job URL, step, log and artifact digest before requesting a rerun.
+The earliest failed task by completion time is a lead, not a proven cause.
+A failed aggregate Verify alongside a failed task and cancelled peers are
+separate evidence. When Verify alone fails, compare the selected task set
+with the aggregator's baseline before treating it as a product failure.
+Classify setup, test defect or product regression from the original log and
+reproduction. A later successful attempt on the identical SHA neither
+erases the first incident nor authorizes skipping a required gate.
+
+### Before cleanup
+
+Record stage lifecycle twice: on dispatch once the native paths exist, then
+at terminal notification for each epoch. Before removing the checkout or
+its session, run `lane-v4-cli.mjs retro-inventory --root . --lane <lane.json>`.
+This local, read-only command lists dispatch identities, terminal events and
+missing evidence per issue without querying GitHub. Re-capture missing records
+while sources are still available; otherwise preserve the explicit unknown.
+A missing task is not a zero-duration execution. Neither the inventory nor a
+successful status grants cleanup authority.

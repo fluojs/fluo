@@ -205,3 +205,17 @@ and remaining uncertainty together. In particular, do not reuse the
 pre-correction #4130 cause wording in `overlap-measurements.json` as established
 fact; read its accompanying correction evidence. Increased duration and proof
 of a timeout's sole cause are distinct claims.
+
+## Recover an interrupted observer
+
+Run the original Node check with the detached verification runner and retain
+the run ID, absolute checkout path, exact HEAD and contract digest at launch.
+Never wrap the command lifetime in an observer timeout. After disconnect use:
+
+    node .agents/skills/execute-lane/scripts/verification-run.mjs recover --id <id> --worktree <absolute> --head <sha> --contract-sha256 <digest> --timeout-ms 60000
+
+When only the observer expires, pass the returned resume arguments to the
+same runner. It does not launch a new command or release the reservation.
+Only a matching recorded command close with verified output is terminal
+execution evidence. Unknown, mismatched or missing receipts require inspection,
+not a product failure or an implicit rerun. Keep the original command timeout.

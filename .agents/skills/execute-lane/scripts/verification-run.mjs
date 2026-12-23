@@ -336,7 +336,8 @@ export function statusVerification(id, directory = defaultStore()) {
   return hint ? { ...execution, latest_infra_hint: hint } : execution;
 }
 
-export function discoverVerification({ worktree, head_sha, contract_sha256 }, directory = defaultStore()) {
+export function discoverVerification({ worktree, head_sha, contract_sha256, id: selected }, directory = defaultStore()) {
+  if (selected !== undefined && !RUN_ID.test(selected)) throw new Error('Invalid verification run ID');
   if (typeof worktree !== 'string' || !isAbsolute(worktree) || !HEAD.test(head_sha) || !SHA256.test(contract_sha256)) {
     throw new Error('Discovery requires an absolute --worktree, exact --head and --contract-sha256');
   }
@@ -348,6 +349,7 @@ export function discoverVerification({ worktree, head_sha, contract_sha256 }, di
   const unavailable = [];
   for (const row of readdirSync(directory, { withFileTypes: true })) {
     const id = row.name.slice(4);
+    if (selected !== undefined && selected !== id) continue;
     if (!row.name.startsWith('run-') || !RUN_ID.test(id)) continue;
     const run = runDirectory(directory, id);
     try {
@@ -415,6 +417,21 @@ export function discoverVerification({ worktree, head_sha, contract_sha256 }, di
   return candidates[0]?.outcome ?? missing;
 }
 
+export async function recoverVerification(selector, timeoutMs, directory = defaultStore()) {
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2_147_483_647) throw new Error('Invalid --timeout-ms');
+  if (!RUN_ID.test(selector.id)) throw new Error('Recovery requires an exact run ID');
+  const inspect = () => discoverVerification(selector, directory);
+  const current = inspect();
+  if (!['reserved', 'running'].includes(current.status)) return current;
+  const observed = await attachVerification(current.id, timeoutMs, directory);
+  // Never promote a status snapshot into a verified command close. Reopen
+  // the bound receipt and validate its raw streams after the watcher returns.
+  const result = inspect();
+  if (!observed.observer_timed_out || !['running', 'reserved'].includes(result.status)) return result;
+  return { ...result, observer_timed_out: true, resume: ['recover', '--id', selector.id,
+    '--worktree', result.worktree, '--head', selector.head_sha, '--contract-sha256', selector.contract_sha256] };
+}
+
 export async function attachVerification(id, timeoutMs, directory = defaultStore()) {
   const current = statusVerification(id, directory);
   if (!['reserved', 'running'].includes(current.status)) { return current; }
@@ -480,6 +497,11 @@ async function main([action, ...argv]) {
       worktree: values['--worktree'], contract_sha256: values['--contract-sha256'], reuse: values.reuse, inputs: values.inputs,
     });
   }
+  if (action === 'recover') {
+    const fields = cliOptions(argv, ['--id', '--worktree', '--head', '--contract-sha256', '--timeout-ms']);
+    return recoverVerification({ id: fields['--id'], worktree: fields['--worktree'], head_sha: fields['--head'],
+      contract_sha256: fields['--contract-sha256'] }, Number(fields['--timeout-ms'] ?? 300_000));
+  }
   if (action === 'status' || action === 'attach') {
     const options = cliOptions(argv, action === 'status'
       ? ['--id', '--worktree', '--head', '--contract-sha256'] : ['--id', '--timeout-ms']);
@@ -506,7 +528,7 @@ async function main([action, ...argv]) {
     }
     return null;
   }
-  throw new Error('Usage: verification-run.mjs start|status|attach|retire-previous-boot [options]');
+  throw new Error('Usage: verification-run.mjs start|status|attach|recover|retire-previous-boot [options]');
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === ENTRY) {

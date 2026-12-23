@@ -10,7 +10,7 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { attachVerification, discoverVerification, retirePreviousBoot, startVerification, statusVerification } from './verification-run.mjs';
+import { attachVerification, recoverVerification, discoverVerification, retirePreviousBoot, startVerification, statusVerification } from './verification-run.mjs';
 
 const ENTRY = fileURLToPath(new URL('./verification-run.mjs', import.meta.url));
 const TIMEOUT = 20_000;
@@ -121,6 +121,11 @@ test('start: competing worktrees and observer timeout -> one detached command re
   const [socket] = await connected;
   const same = await f.start({ worktree: first.execution.worktree }, { VR_MODE: 'hold' });
   const observed = await attachVerification(first.id, 5, f.directory);
+  const selector = { ...first.execution, id: first.id };
+  const timed = await recoverVerification(selector, 5, f.directory);
+  assert.equal(timed.observer_timed_out, true);
+  assert.equal(timed.resume[2], first.id);
+  const reconnected = recoverVerification(selector, TIMEOUT, f.directory);
   socket.end();
   const settled = await f.settle(first.id);
 
@@ -129,6 +134,13 @@ test('start: competing worktrees and observer timeout -> one detached command re
   assert.deepEqual([other.status, other.id], ['busy', first.id]);
   assert.equal(observed.observer_timed_out, true);
   assert.equal(observed.status, 'running');
+  const result = await reconnected;
+  assert.equal(result.observation, 'recorded-command-close');
+  assert.equal(result.exit_code, 0);
+  assert.equal(result.signal, null);
+  assert.equal((await recoverVerification({ ...selector, head_sha: 'f'.repeat(40) }, 5, f.directory)).status, 'not-found');
+  appendFileSync(result.evidence.stderr.path, 'tampered');
+  assert.equal((await recoverVerification(selector, 5, f.directory)).status, 'unknown');
   assert.equal(settled.status, 'passed');
   assert.equal(readFileSync(settled.evidence.stdout.path, 'utf8'), 'whole stdout\n');
   assert.equal(f.executions(), 1);
