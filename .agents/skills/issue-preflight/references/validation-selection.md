@@ -7,10 +7,12 @@ repository-relative changed paths (including removed manifests/owners) as
 NUL-delimited input to:
 
 ```sh
-node .agents/skills/execute-lane/scripts/focused-companions.mjs
+node .agents/skills/execute-lane/scripts/focused-companions.mjs --node-impact
 ```
 
-Use returned `file`, `reasons` (trigger paths and rationale) and `argv` to
+This returns `{companions, nodeImpact}`; without the flag the CLI still
+returns only the companions array. Use each companion's `file`, `reasons`
+(trigger paths and rationale) and `argv` to
 add existing checks to `validation` and corresponding `validation_requirements`
 with runtime/PATH and install/build prerequisites. Shared manifest paths are
 conservative triggers because affected dependency fields may change. For
@@ -87,6 +89,34 @@ Do not require boundary combinations, product regression execution or
 duplicate full checks for it.
 
 ## CI Node concurrency selection
+
+Use the same selector before contract acceptance and before review.
+`nodeImpact` reports sorted `paths`, `impacted`, `reason`, `cost` and
+`argv`. An impacted result calls for the original `pnpm test:node`, not an
+expanded list of files. The cost is a local duplicate-run consideration,
+never a time budget or permission to reduce required coverage.
+
+For example, send `packages/i18n/src/icu-pattern.ts` with its ICU test and
+top-level Changeset, or `packages/discord/src/status.test.ts` alone. Only
+explicitly inspected product boundaries with the expected root script,
+present inputs and a scoped workspace graph without additional consumers,
+tasks or tooling paths qualify for `impacted: false`. Retain `graphDigest`
+with the rationale. Direct package checks and companions still apply.
+Unrecognized paths, missing inputs, changed scripts, CLI and tooling,
+fixtures, shared helpers and watch paths default to full. This conservative
+fallback is not a claim that every unknown file is executed.
+
+Paths cannot establish what a new diff does. Inspect the bodies, imports,
+fixtures and current graph against the trusted checkout. Append
+`--resource-impact` to `--node-impact` for subprocesses, watches, locks,
+shared state, external resources, graph drift or unresolved risk even in
+an otherwise isolated file. Positive evidence always wins. Repeat with the
+complete authored inventory on each head. `verification-order` reports the
+path assessment alongside the unchanged accepted `concurrent` list; it
+does not carry a prior CLI override. If `nodeImpact.needsPreflight` is true
+or inspection reveals missing requirements, return to preflight. A negative
+path signal never discharges an accepted requirement, proves a run or
+modifies canonical CI.
 
 Inspect `package.json`'s actual `test:node` file set and the tests,
 fixtures and shared helpers. Consider long-running work, subprocesses,

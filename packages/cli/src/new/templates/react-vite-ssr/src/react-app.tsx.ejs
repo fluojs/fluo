@@ -62,7 +62,7 @@ function productPage(activePage: ReactElement): ReactElement {
 }
 
 function LongLivedResource(): ReactElement {
-  const resource = useRef<Window['__reactResource']>(undefined);
+  const [resource, setResource] = useState<Window['__reactResource']>();
   const [ack, setAck] = useState('');
   const [probeAck, setProbeAck] = useState('');
   const channel = useRef<MessageChannel | null>(null);
@@ -72,20 +72,19 @@ function LongLivedResource(): ReactElement {
       id: crypto.randomUUID(),
       operate: () => `${instance.id}:${++operations}`,
     };
-    resource.current = instance;
     window.__reactResource = instance;
     const session = new MessageChannel();
     let checks = 0;
     channel.current = session;
     session.port2.onmessage = (event: MessageEvent<string>) => session.port2.postMessage(`${instance.id}:${++checks}:${event.data}`);
     session.port1.onmessage = (event: MessageEvent<string>) => setProbeAck(event.data);
+    setResource(instance);
     const stats = window.__reactResourceStats ?? { mounts: 0, cleanups: 0 };
     stats.mounts++;
     window.__reactResourceStats = stats;
     document.dispatchEvent(new CustomEvent('fluo-resource', { detail: { phase: 'mount', id: instance.id, ports: [session.port1, session.port2] } }));
     return () => {
       stats.cleanups++;
-      resource.current = undefined;
       window.__reactResource = undefined;
       channel.current = null;
       session.port1.close();
@@ -95,11 +94,11 @@ function LongLivedResource(): ReactElement {
   }, []);
   return (
     <div aria-label='Long-lived shell resource'>
-      <button onClick={() => setAck(resource.current?.operate() ?? 'resource unavailable')} type='button'>
+      <button disabled={!resource} onClick={() => setAck(resource?.operate() ?? 'resource unavailable')} type='button'>
         Use shell resource
       </button>
       <span data-testid='resource-ack'>{ack}</span>
-      <button onClick={() => channel.current?.port1.postMessage('ack')} type='button'>Probe shell resource</button>
+      <button disabled={!resource} onClick={() => channel.current?.port1.postMessage('ack')} type='button'>Probe shell resource</button>
       <output aria-label='Resource acknowledgement'>{probeAck}</output>
     </div>
   );

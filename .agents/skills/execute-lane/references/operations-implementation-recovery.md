@@ -108,7 +108,10 @@ external service, Git mutation or direct ledger edit is needed.
    original independent local checks are still required before record.
    This is a single handoff. If the replacement also fails, preserve both
    runs and stop for diagnosis; a second adoption cannot drop the original
-   failure evidence or authorize a different commit.
+   failure evidence or authorize a different commit. A completed worker
+   explicitly reporting a failed validation with a structured null Result
+   is **not** a lost worker. See the separate, approval-bound remediation
+   below; an unexplained failure remains blocked.
 
 2. After the child settles, call `recovery --action return`. It reads the
    actual terminal native return, parses at most one completed Result (raw JSON
@@ -340,6 +343,81 @@ HEAD/tree, with every original local check in order. Only then `record`
 the fresh Result as `fluo-issue-implementer`. No old PASS, second handoff,
 extra commit or separate `admit`. Preserve any failures and stop for
 diagnosis. Review, CI and all authority gates remain unchanged.
+
+## Same-commit remediation after an intentional null
+
+Only for the **first** macOS `implement` adoption, without PR, earlier
+history, correction or accepted Result: a prospectively bound worker
+completed with an authenticated local failure object containing
+`result: null` and only `missing-result` at the same clean scoped
+checkpoint. This is not Result loss. Bare `null`, prose, unrelated JSON
+and malformed evidence are ineligible. The two supported returns are:
+
+- `failed` / `local-verification-failure` (#4408): `checkpoint` and
+  `preflight_sha256` must match, the candidate must be preserved and
+  clean after close, and `failed_command` must include an unsignalled
+  failure, terminal timing and test counts consistent with the detailed
+  failures. Retain stdout, stderr, lifecycle and final identity evidence.
+- `blocked` / `local-failure` (#4411): `fix_back_eligible: false`, clean
+  worktree, top-level command and exit code, failure, disposition and
+  evidence inventory including close, stdout and stderr. If supplied,
+  checkpoint and preflight digest must also match.
+
+Both bind `issue_number`, `head_sha` and `tree_sha` to the original
+assignment and observed candidate. Match the exit code and local command
+to the report below. A worker may have named only the exact payload of
+a contract command with a supported leading PATH assignment; the report
+and all reruns still require the full original command. Worker paths are
+descriptive only, never opened as trusted inputs or used as receipts.
+Stop if work is still running, a native tool call is unsettled, there is
+delegation, or the issue needs a product, contract or upstream change.
+Ordinary re-adoption, `--verification-only`, `--historical-producer` and
+`--upstream-repair` are not alternatives for this failure.
+
+Retain the failed command log, diagnose the cause, correct it outside the
+candidate and measure the exact same local command at the same HEAD.
+Preserve a separate complete diagnostic log. Do not change the command,
+coverage, environment policy or evidence to get a PASS. The lead must
+inspect both logs, confirm the cause and obtain explicit approval for
+one verification-only handoff of this report:
+
+```json
+{
+  "task_id": "<failed native task ID>",
+  "head_sha": "<clean candidate SHA>",
+  "contract_sha256": "<original preflight digest>",
+  "validation": "<exact local label>",
+  "command": "<exact original command>",
+  "diagnosis": "<cause established from the failure>",
+  "remedy": "<specific action taken and why it resolves the cause>",
+  "failure": { "exit_code": 1, "duration_ms": 123, "log": { "path": "<root-relative failed log>", "sha256": "<digest>", "bytes": 123 } },
+  "proof": { "exit_code": 0, "duration_ms": 456, "log": { "path": "<root-relative diagnostic log>", "sha256": "<digest>", "bytes": 456 } }
+}
+```
+
+Use observed numbers, never example values. The approval binds the
+SHA-256 of `JSON.stringify(JSON.parse(reportText))` in original key order.
+The digest detects substitution; it is not itself authorization or proof
+of who produced the measurements. Keep both logs under the trusted root,
+outside the issue checkout. With the current clean checkpoint, unchanged
+wrapper and approved digest:
+
+```sh
+node "$cli" recovery --root "$PWD" --lane "$lane" --issue "$issue" \
+  --action adopt --assignment-file "$original_wrapper" --checkpoint "$checkpoint_id" \
+  --settlement-evidence "$settlement_evidence" --remediation-file "$report" \
+  --approve-remediation "$approved_digest" --dev-env
+```
+
+The failed run stays in `history`. Follow the
+[verification-only worker handoff](../../issue-implement/references/worker-recovery.md#verification-only-after-result-loss)
+with the returned `verificationOnly`, unchanged assignment and fresh marker.
+Bind a new live registered worker before releasing it. No edits, commits
+or merge. Require a new Result, `return`, independent `verify --dev-env`
+from the first through the last original local check, then `record`.
+Neither diagnostic evidence nor a prior PASS counts. Require fresh exact-head
+review on all original axes and full remote CI. On any further failure
+preserve both runs and stop; no second replacement or additional authority.
 
 ## Upstream test repair
 

@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { globSync, lstatSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 
 const discovery = 'tooling/release/security-dependency-consumers.test.ts';
@@ -75,7 +76,73 @@ export function selectFocusedCompanions(paths) {
   return [...selected.values()].sort((a, b) => a.file < b.file ? -1 : a.file > b.file ? 1 : 0);
 }
 
+// Only these investigated boundaries are exclusion candidates. A leaf in the
+// workspace graph alone says nothing about subprocesses or shared resources.
+const isolatedProducts = new Set([
+  'packages/cron/src/expressions.ts', 'packages/cron/src/expression-contract.test.ts',
+  'packages/cron/src/task-discovery.ts', 'packages/cron/src/singleton-discovery.test.ts',
+  'packages/cron/src/discovery-contract.test.ts', 'packages/cron/src/decorator-inheritance.test.ts',
+  'packages/i18n/src/icu-pattern.ts', 'packages/i18n/src/icu.ts', 'packages/i18n/src/icu.test.ts',
+  'packages/discord/src/status.ts', 'packages/discord/src/status.test.ts',
+]);
+const nodeInputs = [
+  'tooling/ci/*.test.mjs', 'packages/cli/scripts/*.test.mjs', 'tooling/testing/redis-native-fixture.test.mjs',
+  'tooling/testing/node-runtime-floor.test.mjs', 'tooling/testing/duplicate-module-safety.test.mjs',
+  '.agents/skills/execute-lane/scripts/*.test.mjs',
+];
+
+export function selectNodeImpact(changedPaths, resourceImpact = false) {
+  const paths = [...new Set(changedPaths)].sort();
+  const full = reason => ({ paths, impacted: true, reason, argv: ['pnpm', 'test:node'],
+    cost: 'Run the original full inter-file concurrent suite after focused checks.' });
+  if (resourceImpact) {
+    return full('Explicit subprocess, watch or shared resource impact.');
+  }
+  if (!paths.length) {
+    return full('Unknown impact: no paths supplied.');
+  }
+  const products = paths.filter(path => !/^\.changeset\/[a-z0-9][a-z0-9-]*\.md$/u.test(path));
+  for (const path of products) {
+    if (/^(?:tooling|packages\/cli|\.agents)\//u.test(path) || sharedDeclarations.has(path)) {
+      return full(`Node suite, tooling, CLI or shared execution input: ${path}`);
+    }
+    if (!isolatedProducts.has(path)) {
+      return full(`Resource isolation not established: ${path}`);
+    }
+  }
+  const root = new URL('../../../../', import.meta.url);
+  try {
+    const manifest = JSON.parse(readFileSync(new URL('package.json', root), 'utf8'));
+    if (manifest.scripts?.['test:node'] !== `node --test ${nodeInputs.join(' ')}`) {
+      return full('Unknown test:node input set or concurrency options.');
+    }
+    const counts = nodeInputs.map(pattern => globSync(pattern, { cwd: root }).length);
+    if (counts.includes(0) || !products.every(path => lstatSync(new URL(path, root)).isFile())) {
+      return full('Incomplete Node inventory or unavailable product source.');
+    }
+    // Keep the original companion CLI independent of optional graph inputs.
+    const { resolveVerificationScope } = createRequire(import.meta.url)('../../../../tooling/ci/detect-pr-verification-scope.mjs');
+    const scope = resolveVerificationScope(paths);
+    const owners = new Set(products.map(path => path.split('/src/')[0]));
+    if (scope.mode !== 'scoped' || !scope.graphDigest || scope.tasks.length || scope.toolingPaths.length
+      || scope.packageDirectories.length !== owners.size || scope.packageDirectories.some(dir => !owners.has(dir))) {
+      return full(`No isolated product closure: ${scope.reason}`);
+    }
+    return { paths, impacted: false, argv: [], graphDigest: scope.graphDigest,
+      reason: `Audited isolated product boundaries; no additional reverse dependents or tooling companions: ${scope.packageDirectories.join(', ')}`,
+      cost: `Focused checks avoid an additional local run of ${counts.reduce((sum, n) => sum + n, 0)} concurrent Node test files.` };
+  } catch {
+    return full('Unknown impact: unavailable Node inputs or workspace graph.');
+  }
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const paths = readFileSync(0, 'utf8').split('\0').filter(Boolean);
-  console.log(JSON.stringify(selectFocusedCompanions(paths), null, 2));
+  const companions = selectFocusedCompanions(paths);
+  const flags = process.argv.slice(2);
+  if (flags.length && (flags[0] !== '--node-impact' || flags.slice(1).some(flag => flag !== '--resource-impact'))) {
+    throw new Error('Expected [--node-impact [--resource-impact]]');
+  }
+  const result = flags.length ? { companions, nodeImpact: selectNodeImpact(paths, flags.includes('--resource-impact')) } : companions;
+  process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
 }

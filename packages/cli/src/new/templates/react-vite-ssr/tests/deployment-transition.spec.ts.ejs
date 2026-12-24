@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createReactViteAssetManifest } from '@fluojs/react/vite';
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 
 test.skip(['dev', 'direct'].includes(process.env.FLUO_REACT_STARTER_SERVER_COMMAND ?? ''),
   'The independent A/B deployment fixture needs a production server build.');
@@ -128,12 +128,19 @@ test.beforeEach(() => {
   missingAsset = undefined;
 });
 
-test('keeps an A shell on B navigation and updates only after explicit document choice', async ({ page }) => {
+async function openActiveShell(page: Page) {
   await page.goto(`${origin}/products/sku-42`);
-  await page.getByRole('button', { name: 'Use shell resource' }).click();
-  await expect(page.getByTestId('resource-ack')).not.toBeEmpty();
+  const button = page.getByRole('button', { name: 'Use shell resource' });
+  await expect(button).toBeEnabled();
   const id = await page.evaluate(() => window.__reactResource?.id);
   expect(id).toBeDefined();
+  await button.click();
+  await expect(page.getByTestId('resource-ack')).toHaveText(`${id}:1`);
+  return id;
+}
+
+test('keeps an A shell on B navigation and updates only after explicit document choice', async ({ page }) => {
+  const id = await openActiveShell(page);
   const oldAsset = await page.request.get(`${origin}${a.asset}`);
   expect(oldAsset.status()).toBe(200);
   expect(oldAsset.headers()['cache-control']).toContain('immutable');
@@ -153,10 +160,7 @@ test('keeps an A shell on B navigation and updates only after explicit document 
 });
 
 test('reports a real missing mapped asset and preserves the last approved page', async ({ page }) => {
-  await page.goto(`${origin}/products/sku-42`);
-  await page.getByRole('button', { name: 'Use shell resource' }).click();
-  await expect(page.getByTestId('resource-ack')).not.toBeEmpty();
-  const id = await page.evaluate(() => window.__reactResource?.id);
+  const id = await openActiveShell(page);
   missingAsset = a.asset;
   const asset = page.waitForResponse((response) => new URL(response.url()).pathname === a.asset);
   const approval = page.waitForResponse((response) =>

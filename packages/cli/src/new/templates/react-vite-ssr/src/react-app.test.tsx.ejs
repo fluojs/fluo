@@ -40,6 +40,24 @@ describe('React Vite SSR app composition', () => {
     expect(html).toContain('id="fluo-initial-page"');
   });
 
+  it('shell resource: before hydration -> the server-rendered controls are disabled', () => {
+    const shell = (
+      <ReactAppDocument
+        navigationBuildId='test-build'
+        page={<ProductPage sku='sku-42' preview={false} productName='Catalog item sku-42' />}
+        route={{ params: { sku: 'sku-42' }, url: '/products/sku-42' }}
+        stylesheets={[]}
+      />
+    );
+
+    const html = new DOMParser().parseFromString(renderToString(shell), 'text/html');
+
+    for (const label of ['Use shell resource', 'Probe shell resource']) {
+      const button = Array.from(html.querySelectorAll('button')).find((item) => item.textContent === label);
+      expect(button?.disabled, label).toBe(true);
+    }
+  });
+
   it('forwards the hydration mismatch exception to the diagnostic sink', () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const mismatch = new Error('Hydration mismatch');

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { execFile, execFileSync, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
+import fs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import {
   appendFileSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync,
 } from 'node:fs';
@@ -144,6 +146,29 @@ test('start: competing worktrees and observer timeout -> one detached command re
   assert.equal(settled.status, 'passed');
   assert.equal(readFileSync(settled.evidence.stdout.path, 'utf8'), 'whole stdout\n');
   assert.equal(f.executions(), 1);
+});
+
+test('recover: release notification lost -> authenticate command close before the observer deadline', { timeout: TIMEOUT }, async (t) => {
+  const f = await fixture(t);
+  const connected = once(f.server, 'connection');
+  const first = await f.start({}, { VR_MODE: 'hold' });
+  const [socket] = await connected;
+  const watch = fs.watch;
+  // Keep the real filesystem and worker, but drop every change notification.
+  fs.watch = path => watch(path, () => {});
+  syncBuiltinESMExports();
+  try {
+    const recovered = recoverVerification({ ...first.execution, id: first.id }, TIMEOUT, f.directory);
+    socket.end();
+
+    const close = await recovered;
+    assert.equal(close.observation, 'recorded-command-close');
+    assert.equal(close.status, 'passed');
+    assert.equal(f.executions(), 1);
+  } finally {
+    fs.watch = watch;
+    syncBuiltinESMExports();
+  }
 });
 
 test('start: matching success and changed input or contract -> reuse only matching execution', { timeout: TIMEOUT }, async (t) => {
