@@ -814,6 +814,268 @@ test('#4232 Vitest argv: runner, reporter and behavior substitution -> no comman
 });
 
 
+function firstRedFixture(t, scenario = 'tap') {
+  const value = fixture(t, true);
+  const { input, store, baseHead } = value;
+  const root = realpathSync(value.root);
+  const isVitest = scenario === 'vitest';
+  const file = isVitest ? 'packages/fixture/regression.test.mjs' : 'regression.test.mjs';
+  writeFileSync(join(root, '.gitignore'), '.omo/\nnode_modules\n.worktrees/\nreview/\n');
+  writeFileSync(join(root, 'vitest.config.mjs'),
+    "export default { test: { projects: [{ test: { name: 'packages', pool: 'forks' } }] } };\n");
+  git(root, 'add', '.gitignore', 'vitest.config.mjs');
+  git(root, 'commit', '-qm', 'reviewed runner');
+  const previous = git(root, 'rev-parse', 'HEAD');
+  const worktree = join(root, '.worktrees/issue-42');
+  git(root, 'switch', '-q', 'main');
+  git(root, 'worktree', 'add', '-q', worktree, 'issue-42');
+  const detached = (name, at = previous) => {
+    const path = join(root, '.worktrees', name);
+    git(root, 'worktree', 'add', '-q', '--detach', path, at);
+    if (isVitest) symlinkSync(vitestModules, join(path, 'node_modules'), 'dir');
+    return path;
+  };
+  const draft = detached('draft');
+  mkdirSync(dirname(join(draft, file)), { recursive: true });
+  const names = scenario === 'delivery' ? ['lower'] : ['lower', 'upper'];
+  const tests = [isVitest ? "import { test, expect } from 'vitest';" : "import test from 'node:test';",
+    "import assert from 'node:assert/strict';",
+    `import { value } from '${isVitest ? '../../' : './'}source.mjs';`,
+    ...names.map((name, i) => `test('${name}', () => ${isVitest ? `expect(value + ${i}).toBe(${3 + i})`
+      : `assert.equal(value + ${i}, ${scenario === 'pass' ? 2 : 3 + i})`});`)];
+  const helper = `fixtures/${file}`;
+  const withHelper = scenario === 'helper' || scenario === 'replay-helper';
+  if (withHelper) {
+    mkdirSync(join(draft, 'fixtures'));
+    writeFileSync(join(draft, helper), "import assert from 'node:assert/strict';\n\n\nexport function check(value) { assert.equal(value, 3); }\n");
+    git(draft, 'add', helper);
+    tests[1] += ` import { check } from './${helper}';`;
+    tests[3] = scenario === 'helper' ? "test('lower', () => check(value));"
+      : "test('lower', () => process.cwd().endsWith('/red-0') ? check(value) : assert.equal(value, 3));";
+  }
+  writeFileSync(join(draft, file), `${tests.join('\n')}\n`);
+  git(draft, 'add', file);
+  const diff = (cwd, ...args) => execFileSync('git',
+    ['diff', '--binary', '--full-index', '--no-renames', ...args], { cwd, encoding: 'utf8' });
+  const owner = (name, bytes) => ({ ...store(name, bytes), path: `.omo/evidence/${name}` });
+  const regression_patch = owner('approved.patch', diff(draft, '--cached'));
+  const selections = names.map((signature, index) => {
+    const argv = isVitest ? [process.execPath, 'node_modules/vitest/vitest.mjs', 'run', '--project=packages', file,
+      `--testNamePattern=^${signature}$`, `--reporter=${vitestReporter}`, '--outputFile=.omo/fix-back-vitest.json',
+      '--maxWorkers=1', '--no-file-parallelism'] :
+      [process.execPath, '--test', '--test-reporter=tap', `--test-name-pattern=^${signature}$`, file];
+    const command = ['node', ...argv.slice(1)].map(arg => /^[\w./=:-]+$/u.test(arg) ? arg : `'${arg}'`).join(' ');
+    return { signature, checkout: detached(`first-${index}`), command, argv, failure: { test: signature, file, line: 4 + index } };
+  });
+  const scope = ['.gitignore', 'vitest.config.mjs', 'source.mjs', file, ...(withHelper ? [helper] : [])];
+  const contract = createPreflight({ ...input.contract, scope, validation: selections.map(s => s.command) });
+  writeFileSync(input.accepted_contract_path, JSON.stringify(contract));
+  const obs = { laneId: 'fixture', branch: 'issue-42', worktree, preflight: contract, issueSha256: input.issue_sha256,
+    baseSha: value.base, headSha: previous, changedFiles: git(root, 'diff', '--name-only', baseHead, previous).split('\n') };
+  const policy = evaluatePreflight(contract, { ...obs, issue: 42 }).policy;
+  const blockers = names.map(signature => ({ reviewer: 'code', signature, evidence: `source.mjs:1 ${signature}`,
+    status: 'unresolved', fix_back_eligible: true }));
+  const review = buildReviewFact({ head_sha: previous, preflight_sha256: policy.sha256, active_axes: policy.active_axes,
+    reviews: policy.active_axes.map(reviewer => ({ reviewer, agent: `fluo-${reviewer}-reviewer`,
+      reviewed_head_sha: previous, preflight_sha256: policy.sha256, verdict_signal: reviewer === 'code' ? 'BLOCK' : 'PASS',
+      blockers: reviewer === 'code' ? blockers : [], observations: [],
+      evidence: [{ acceptance: 'value', locations: ['source.mjs:1'] }] })) }, previous, policy);
+  const facts = { review: { head: previous, value: review, accepted_at: new Date().toISOString() } };
+  const observation = owner('blocked.json', { issue: 42, decision: { action: 'fix-back', reason: 'review-block', head: previous },
+    obs: { ...obs, preflightPolicy: policy, review, facts, reviewAcceptedAt: facts.review.accepted_at } });
+  const wrapper = { version: 1, stage: 'implement', root, accepted_contract_path: input.accepted_contract_path, contract,
+    input: { version: 1, lane_id: 'fixture', issue_number: 42, issue_url: 'https://example.test/42', issue_title: 'value',
+      base_branch: 'main', branch: 'issue-42', worktree: '.worktrees/issue-42', starting_head_sha: previous,
+      preflight_sha256: contract.sha256, mode: 'fix-back', existing_pr: null, blockers, fix_back_attempt: 1 } };
+  const request = { version: 1, stage: 'fix-back-first-red', wrapper, observation, regression_patch, selections };
+  const run = () => cli(value, request.stage, request);
+  const correct = (first) => {
+    git(worktree, 'apply', '--index', join(root, regression_patch.path));
+    writeFileSync(join(worktree, 'source.mjs'), 'export const value = 3;\n');
+    git(worktree, 'commit', '-qam', 'fix');
+    const head = git(worktree, 'rev-parse', 'HEAD');
+    const changed_paths = git(root, 'diff', '--name-only', baseHead, head).split('\n');
+    const current = { ...obs, headSha: head, changedFiles: changed_paths, facts };
+    const next = evaluatePreflight(contract, { ...current, issue: 42 }).policy;
+    Object.assign(input, { root, checkout: detached('review', head), contract, policy: next, changed_paths, head_sha: head,
+      diff: store('after.diff', diff(root, baseHead, head)), implementation: { mode: 'fix-back', previous_head_sha: previous,
+        head_sha: head, contract_sha256: contract.sha256 }, fix_back_first_red: first, fix_back_red: [],
+      required_checks: selections.map(s => s.command), evidence: [],
+      observation: store('after.json', { issue: 42, decision: { action: 'review' }, obs: { ...current, preflightPolicy: next } }) });
+    for (const [i, { command, argv, failure }] of selections.entries()) {
+      const capture = { version: 1, root, contract, issue: 42, implementation: input.implementation,
+        command, argv, failure, regression_patch };
+      const red = cli(value, 'fix-back-red', { ...capture, stage: 'fix-back-red', checkout: detached(`red-${i}`),
+        artifact_root: join(input.artifact_root, `red-${i}`) });
+      if (scenario === 'replay-helper') return red;
+      assert.equal(red.status, 0, red.stderr);
+      input.fix_back_red.push({ ...JSON.parse(red.stdout).receipt, path: `red-${i}/receipt.json` });
+      const green = cli(value, 'fix-back-green', { ...capture, stage: 'fix-back-green', checkout: detached(`green-${i}`, head),
+        artifact_root: input.artifact_root });
+      assert.equal(green.status, 0, green.stderr);
+      input.evidence.push({ command, receipt: JSON.parse(green.stdout).receipt });
+    }
+  };
+  return { request, input, worktree, previous, run, correct, store };
+}
+
+test('first RED: current BLOCK cannot be hidden by changing mode and previous head', t => {
+  const { input, run, correct } = firstRedFixture(t);
+  const result = run();
+  assert.equal(result.status, 0, result.stderr);
+  correct(JSON.parse(result.stdout).receipt);
+  const { fix_back_first_red, fix_back_red, ...omitted } = input;
+
+  for (const mode of ['implement', 'resolve-conflict', 'fix-back']) {
+    const review = cli({ input }, 'review', { ...omitted, implementation: {
+      ...input.implementation, mode, previous_head_sha: input.contract.base_sha,
+    } });
+
+    assert.equal(review.status, 1);
+    assert.match(review.stderr, /first RED.*BLOCK/);
+  }
+});
+
+test('first RED: current BLOCK invalidates previously prepared proof-free delivery', t => {
+  const { input, run, correct, store } = firstRedFixture(t);
+  const result = run();
+  assert.equal(result.status, 0, result.stderr);
+  correct(JSON.parse(result.stdout).receipt);
+  const { fix_back_first_red, fix_back_red, ...omitted } = input;
+  const plan = JSON.parse(readFileSync(join(input.artifact_root, input.observation.path)));
+  const { facts, ...prior } = plan.obs;
+  prepareReviewTransfer({ ...omitted, observation: store('prior.json', { ...plan, obs: prior }),
+    implementation: { ...input.implementation, mode: 'implement', previous_head_sha: input.contract.base_sha } });
+
+  assert.throws(() => preparation.verifyReviewerDelivery(input.root, 42, plan.obs, {}, null), /first RED.*BLOCK/);
+});
+
+test('first RED: delivery rechecks references and pair contents against the current BLOCK', t => {
+  const { input, run, correct, store, request } = firstRedFixture(t, 'delivery');
+  const result = run();
+  assert.equal(result.status, 0, result.stderr);
+  correct(JSON.parse(result.stdout).receipt);
+  const prepared = prepareReviewInput(input);
+  const { obs } = JSON.parse(readFileSync(join(input.artifact_root, input.observation.path)));
+  const directory = join(input.root, '.omo/review-delivery/42');
+  mkdirSync(directory, { recursive: true });
+  const verify = common => {
+    const envelope = { ...prepared, common, reviewers: prepared.reviewers.map(row => ({ ...row, input: common })) };
+    writeFileSync(join(directory, `${input.head_sha}-${input.policy.sha256}.json`), JSON.stringify(envelope));
+    preparation.verifyReviewerDelivery(input.root, 42, obs, {}, null);
+  };
+
+  verify(prepared.common);
+  const pair = prepared.common.fix_back_red[0];
+  const wrong = { ...pair, receipt: { ...pair.receipt, command: 'substitute' } };
+  assert.throws(() => verify({ ...prepared.common, fix_back_red: [wrong] }), /first RED/);
+  assert.throws(() => verify({ ...prepared.common, fix_back_red: [{ ...pair, reference: {} }] }), /first RED/);
+  assert.throws(() => verify({ ...prepared.common, fix_back_first_red: {}, fix_back_red: [] }), /first RED/);
+
+  const first = prepared.common.fix_back_first_red.findings[0].receipt;
+  const initialLog = readFileSync(join(input.root, dirname(input.fix_back_first_red.path), '0', first.stdout.path), 'utf8');
+  const stdout = { ...store('red-0/copied.stdout', `${initialLog}\n`), path: 'copied.stdout' };
+  assert.notEqual(stdout.sha256, first.stdout.sha256);
+  const receipt = { ...pair.receipt, capture_checkout: request.selections[0].checkout, stdout };
+  const reference = store('red-0/copied.json', receipt);
+  assert.throws(() => prepareReviewInput({ ...input, fix_back_red: [reference] }), /independent checkout/);
+  assert.throws(() => verify({ ...prepared.common, fix_back_red: [{ reference, receipt }] }), /independent checkout/);
+});
+
+for (const scenario of ['helper', 'replay-helper']) test(`first RED: ${scenario} with same file suffix and line -> rejects first frame`, t => {
+  const { run, correct } = firstRedFixture(t, scenario);
+  const initial = run();
+  if (scenario === 'replay-helper') assert.equal(initial.status, 0, initial.stderr);
+
+  const result = scenario === 'helper' ? initial : correct(JSON.parse(initial.stdout).receipt);
+
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /first source frame/);
+});
+
+test('first RED: replay log from another checkout -> review rejects rebound frame', t => {
+  const { input, run, correct, store } = firstRedFixture(t);
+  const result = run();
+  assert.equal(result.status, 0, result.stderr);
+  correct(JSON.parse(result.stdout).receipt);
+  const receipt = JSON.parse(readFileSync(join(input.artifact_root, input.fix_back_red[0].path)));
+  const stdout = readFileSync(join(input.artifact_root, 'red-0', receipt.stdout.path), 'utf8');
+  const altered = stdout.replaceAll('/red-0/', '/red-1/');
+  assert.notEqual(stdout, altered);
+  receipt.stdout = { ...store('red-0/rebound.stdout', altered), path: 'rebound.stdout' };
+  input.fix_back_red[0] = store('red-0/rebound.json', receipt);
+
+  assert.throws(() => prepareReviewInput(input), /first source frame/);
+});
+
+for (const runner of ['tap', 'vitest']) test(`first RED: two review findings -> independent ${runner} pairs required`, t => {
+  const { run, worktree, previous, correct, input, store, request } = firstRedFixture(t, runner);
+
+  const result = run();
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(git(worktree, 'rev-parse', 'HEAD'), previous);
+  assert.equal(git(worktree, 'status', '--porcelain'), '');
+  assert.equal(preparation.prepareImplementDispatch(request.wrapper).dispatch.subagent_type, 'fluo-issue-implementer');
+  correct(JSON.parse(result.stdout).receipt);
+  assert.notEqual(run().status, 0);
+  const prepared = prepareReviewInput(input);
+  assert.equal(prepared.common.fix_back_first_red.findings.length, 2);
+  for (const reviewer of prepared.reviewers) {
+    assert.deepEqual(reviewer.input.fix_back_first_red, prepared.common.fix_back_first_red);
+    assert.deepEqual(reviewer.input.fix_back_red, prepared.common.fix_back_red);
+  }
+  assert.throws(() => prepareReviewInput({ ...input, fix_back_red: [...input.fix_back_red].reverse() }), /selection/);
+  assert.throws(() => prepareReviewInput({ ...input, fix_back_red: input.fix_back_red.slice(1) }));
+  const { fix_back_first_red, ...omitted } = input;
+  assert.throws(() => prepareReviewInput({ ...omitted, fix_back_red: input.fix_back_red[0] }), /first RED/);
+  const receipts = [...input.evidence];
+  const second = JSON.parse(readFileSync(join(input.artifact_root, receipts[1].receipt.path)));
+  receipts[1] = { command: second.command, receipt: store('wrong.json', { ...second, argv: ['node'] }) };
+  assert.throws(() => prepareReviewInput({ ...input, evidence: receipts }), /argv/);
+  writeFileSync(join(worktree, 'additional.test.mjs'), 'export {};\n');
+  git(worktree, 'add', 'additional.test.mjs');
+  git(worktree, 'commit', '-qm', 'unapproved test');
+  const changed = git(worktree, 'rev-parse', 'HEAD');
+  const plan = JSON.parse(readFileSync(join(input.artifact_root, input.observation.path)));
+  plan.obs.headSha = changed;
+  const checkout = join(input.root, '.worktrees/changed-review');
+  git(input.root, 'worktree', 'add', '-q', '--detach', checkout, changed);
+  assert.throws(() => prepareReviewInput({ ...input, checkout, head_sha: changed,
+    implementation: { ...input.implementation, head_sha: changed }, observation: store('changed-plan.json', plan) }),
+  /committed test\/fixture delta/);
+  writeFileSync(join(input.root, dirname(fix_back_first_red.path), '1/stdout'), 'truncated');
+  assert.throws(() => prepareReviewInput(input), /truncated|digest mismatch/);
+});
+
+test('first RED: PASS -> retains observation but does not admit dispatch', t => {
+  const { request, run } = firstRedFixture(t, 'pass');
+
+  const result = run();
+
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /assertion/);
+  assert.throws(() => preparation.prepareImplementDispatch(request.wrapper), /first RED/);
+});
+
+test('first RED: dirty assignment, product projection or rebound BLOCK -> no execution', t => {
+  const { request, run, worktree, store } = firstRedFixture(t);
+  const original = readFileSync(join(worktree, 'source.mjs'));
+  writeFileSync(join(worktree, 'source.mjs'), 'export const value = 3;\n');
+  const product = execFileSync('git', ['diff', '--binary', '--full-index', '--no-renames'], { cwd: worktree });
+
+  assert.match(run().stderr, /dirty checkout/);
+  writeFileSync(join(worktree, 'source.mjs'), original);
+  const approved = request.regression_patch;
+  const mixed = store('mixed.patch', readFileSync(join(request.wrapper.root, approved.path), 'utf8') + product);
+  request.regression_patch = { ...mixed, path: `.omo/evidence/${mixed.path}` };
+  assert.match(run().stderr, /only regression tests/);
+  request.regression_patch = approved;
+  request.wrapper.input.blockers[0].evidence = 'replacement';
+  assert.match(run().stderr, /original unresolved/);
+  for (const selection of request.selections) assert.equal(git(selection.checkout, 'status', '--porcelain'), '');
+});
+
 function redFixture(t, scenario = 'assertion', comparison = null, contractOverrides = {}) {
   const value = fixture(t);
   const { input } = value;
@@ -1372,7 +1634,7 @@ test('#4128 review preparation: missing implementation -> rejected; ordinary and
   }
 });
 
-function fixture(t, privateArtifacts = false) {
+function fixture(t, privateArtifacts = false, pinnedRows) {
   const directory = process.env.FLUO_PRODUCT_TEST_EVIDENCE ?? tmpdir();
   mkdirSync(directory, { recursive: true });
   const root = mkdtempSync(join(directory, 'fluo-workflow-preparation-'));
@@ -1384,6 +1646,10 @@ function fixture(t, privateArtifacts = false) {
     readFileSync(new URL('../../../../.omo/omo.jsonc', import.meta.url)));
   git(root, 'config', 'user.name', 'Preparation Test');
   git(root, 'config', 'user.email', 'preparation@example.invalid');
+  if (pinnedRows) {
+    writeFileSync(join(root, 'profiles:sample.json'), pinnedRows);
+    git(root, 'add', 'profiles:sample.json');
+  }
   writeFileSync(join(root, 'source.mjs'), 'export const value = 1;\n');
   git(root, 'add', 'source.mjs');
   git(root, 'commit', '-qm', 'base');
@@ -3725,8 +3991,8 @@ for (const committed of [false, true]) test(`checkpoint adoption: ${committed ? 
   }
 });
 
-for (const altered of [false, true]) test(`checkpoint adoption: settled Node failure -> ${
-  altered ? 'reject altered upstream merge' : 'one exact upstream integration and full revalidation'}`,
+for (const [altered, timedOut] of [[false, false], [true, false], [false, true]]) test(`checkpoint adoption: settled Node failure -> ${
+  altered ? 'reject altered upstream merge' : timedOut ? 'authenticate the timeout and rerun every check' : 'one exact upstream integration and full revalidation'}`,
   { skip: process.platform !== 'darwin' }, async t => {
     const value = completion(t);
     const { worktree, toolDir } = value;
@@ -3772,9 +4038,19 @@ for (const altered of [false, true]) test(`checkpoint adoption: settled Node fai
     };
     writeFileSync(join(toolDir, 'pnpm'), `#!/bin/sh
 grep -qx 'export {};' baseline.test.mjs && exit 0
-echo 'ℹ fail 1'
+${timedOut ? `echo '✖ worker closes (20.8ms)'
+echo 'ℹ tests 1'
+echo 'ℹ suites 0'
+echo 'ℹ pass 0'
+echo 'ℹ fail 0'
+echo 'ℹ cancelled 1'
+echo 'ℹ skipped 0'
+echo 'ℹ todo 0'
+echo 'ℹ duration_ms 100.5'` : "echo 'ℹ fail 1'"}
 echo '✖ failing tests:'
 echo 'test at baseline.test.mjs:1:1'
+${timedOut ? `echo '✖ worker closes (20.8ms)'
+echo "  'test timed out after 20ms'"` : ''}
 exit 1
 `, { mode: 0o755 });
     writeFileSync(join(toolDir, 'fixture-tool'), '#!/bin/sh\nexit 0\n');
@@ -5543,6 +5819,82 @@ function readerInput(value, index = null) {
   return { version: 1, stage: 'review-read', artifact_root: value.input.artifact_root,
     transfer: value.transfer, index };
 }
+
+test('review transfer: dense caller hits within the original limit -> unchanged wire bytes and inputs', t => {
+  const row = 'alpha '.repeat(11000);
+  const { root, input, footprintInput, base } = fixture(t, true, `${row}\n`);
+  input.footprint = prepareSourceFootprint(root, { ...footprintInput, caller_searches: [{
+    symbol: 'alpha', command: `git grep -n -w -F -e alpha ${base} --`,
+    matches: [{ path: 'profiles:sample.json', line: 1, text: row }],
+  }] });
+  const expected = prepareReviewInput(input);
+  const original = Buffer.from(JSON.stringify(expected));
+  assert.ok(original.length <= reviewTransferLimits.prepared_bytes);
+
+  const result = cli({ input }, 'review', input);
+
+  assert.equal(result.status, 0, result.stderr);
+  const { artifact_root, transfer } = JSON.parse(result.stdout);
+  assert.deepEqual(transfer.prepared, { bytes: original.length, sha256: hash(original) });
+  assert.deepEqual(readReviewTransfer(artifact_root, transfer), expected);
+  t.diagnostic(`original=${original.length} wire=${transfer.prepared.bytes}`);
+});
+
+test('review transfer: repeated huge pinned matches -> bounded native pages and exact original inputs', t => {
+  const row = `한🙂 alpha ${'x'.repeat(1900000)} beta "alpha" $(false)\r`;
+  const file = `alpha beta\n${row}\n`;
+  const { root, input, footprintInput, base } = fixture(t, true, file);
+  const matches = ['alpha beta', row].map((text, index) => ({ path: 'profiles:sample.json', line: index + 1, text }));
+  const caller_searches = ['alpha', 'absentSymbol', 'beta'].map(symbol => ({
+    symbol, command: `git grep -n -w -F -e ${symbol} ${base} --`, matches: symbol === 'absentSymbol' ? [] : matches,
+  }));
+  input.footprint = prepareSourceFootprint(root, { ...footprintInput, caller_searches });
+  const expected = prepareReviewInput(input);
+  assert.ok(Buffer.byteLength(JSON.stringify(expected)) > 15000000);
+
+  const result = cli({ input }, 'review', input);
+
+  assert.equal(result.status, 0, result.stderr);
+  const envelope = JSON.parse(result.stdout);
+  assert.deepEqual(prepareReviewTransfer(input), envelope);
+  const { transfer, artifact_root } = envelope;
+  const manifest = JSON.parse(preparation.readReviewPage(artifact_root, transfer, null));
+  assert.ok(manifest.total_bytes <= reviewTransferLimits.prepared_bytes);
+  const wire = JSON.parse(manifest.units.map(({ index }) =>
+    JSON.parse(preparation.readReviewPage(artifact_root, transfer, index)).text).join(''));
+  assert.equal(wire.lines.length, 1);
+  assert.equal(wire.lines[0].blob_sha256, hash(file));
+  assert.equal(wire.lines[0].sha256, hash(row));
+  const searches = wire.common.footprint.caller_searches;
+  assert.deepEqual(searches.map(search => search.matches[1]?.text.occurrences.length), [2, undefined, 1]);
+  assert.equal(searches[0].matches[1].text.occurrences[0].byte, Buffer.byteLength('한🙂 '));
+  assert.match(searches[0].matches[1].text.occurrences[1].context, /beta "alpha"/u);
+  assert.deepEqual(readReviewTransfer(artifact_root, transfer), expected);
+  const grant = hash(result.stdout);
+  mkdirSync(join(root, '.omo/review-read-grants'));
+  writeFileSync(join(root, '.omo/review-read-grants', grant), result.stdout);
+  const pages = JSON.parse(execFileSync(process.execPath,
+    [join(dirname(modulePath), 'review-read-files.mjs'), grant, '--short-paths'], { cwd: root }));
+  assert.ok(pages.count < 20);
+  t.diagnostic(`original=${Buffer.byteLength(JSON.stringify(expected))} transfer=${manifest.total_bytes} pages=${pages.count}`);
+  // Even rebinding all transport hashes must not authenticate misleading reviewer context.
+  const altered = structuredClone({ manifest, transfer });
+  const [entry] = altered.manifest.units;
+  const unit = JSON.parse(preparation.readReviewPage(artifact_root, transfer, 0));
+  unit.text = unit.text.replace('한🙂 alpha', '한🙂 gamma');
+  const changed = JSON.stringify(unit);
+  entry.reference = { path: 'altered-unit.json', bytes: Buffer.byteLength(changed), sha256: hash(changed) };
+  writeFileSync(join(artifact_root, entry.reference.path), changed);
+  altered.transfer.prepared.sha256 = altered.manifest.prepared.sha256 = hash(unit.text);
+  altered.transfer.manifest.path = 'altered-manifest.json';
+  retainTransferManifest({ ...altered, input });
+  assert.throws(() => preparation.readReviewPage(artifact_root, altered.transfer, null),
+    /pinned caller match mismatch/u);
+  const blob = git(root, 'rev-parse', `${base}:profiles:sample.json`);
+  renameSync(join(root, '.git/objects', blob.slice(0, 2), blob.slice(2)), join(root, 'withheld-blob'));
+  assert.throws(() => preparation.readReviewPage(artifact_root, transfer, null),
+    error => error.kind === 'input-preparation' && error.fix_back_eligible === false);
+});
 
 test('#4231 transfer reader: UTF-8 escaped long value -> identical complete input on all axes', (t) => {
   const value = transferFixture(t);

@@ -1,5 +1,14 @@
 # Projected assertion RED/GREEN
 
+For [a first regression after a code BLOCK](../../execute-lane/references/operations-fix-back-evidence.md#first-assertion-after-a-review-finding)
+the lead additionally supplies `fix_back_first_red` and an ordered array
+of canonical `fix_back_red` references. Compare each signature in
+`common.fix_back_first_red.findings` with its original unresolved blocker,
+the corresponding `common.fix_back_red` entry and the matching GREEN
+command. Verify the actual behavior and complete patch, not just the counts.
+No single pair covers another finding. This prospective path cannot replace
+missing historical evidence. Otherwise the single receipt below is unchanged.
+
 The lead applies the
 [test-only executable fix-back rules](../../execute-lane/references/operations.md#test-only-executable-fix-back)
 before dispatch. A pass of the complete test/fixture projection on the actual

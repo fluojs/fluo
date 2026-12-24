@@ -116,6 +116,101 @@ the owner topology really changed and all existing assertions remain.
 It neither clears an unrelated CI failure nor allows other runtime errors,
 test-only deltas, new coverage, or a reduction of focused/remote checks.
 
+## First assertion after a review finding
+
+Use this **prospective** preparation only for a canonical `review-block`
+on the unchanged issue branch, before dispatch or product edits, when
+the original checks passed and **no regression has yet been run** for
+these code defects. A reviewer found a problem; the BLOCK is not a failed
+test. Preserve the original review return, plan, passing checks and incident
+separately. If a failure was already observed, including an earlier attempt
+whose logs are gone, use [historical preservation](#preserve-historical-red-before-dispatch)
+instead. Never re-create a missing original, move a branch back, or replay a
+fixed candidate to claim a pre-fix observation.
+
+Example: #4406's SSE code review blocked despite passing original tests.
+Keep those passes as passes. On that reviewed HEAD, select the new packages
+Vitest regression that exercises the reported SSE behavior, not a test that
+merely checks setup or times out waiting for a frame. Use the actual first
+assertion line in the proposed file. For two independent findings in one
+file, keep **both** tests in one patch; run each full test name separately,
+bound to its own original signature. This example makes no claim of a
+historical RED or resolution of that issue.
+
+1. Lead: confirm `plan` still selects `fix-back` for `review-block`, the
+   registered implementer is available, the assignment is clean, and the
+   accepted scope covers every path. Keep the complete plan (including
+   `obs.facts.review`) and the reviewed test-only diff in durable owner
+   `.omo/` storage. As **review preparation only**, inspect the proposed
+   tests and necessary fixtures in a separate disposable draft checkout at
+   that SHA. No correction, runner/config changes, weakened assertions,
+   product mutation, commit or issue-checkout edit. Stage only the reviewed
+   files there and retain the full bytes of
+   `git diff --cached --binary --full-index --no-renames`. Approve the
+   precise digest, commands and assertions, not just paths. If the accepted
+   scope, role, available clean setup or blocker set is unsuitable, stop;
+   this route requires all blockers to be eligible unresolved code findings.
+2. Prepare a different **clean**, detached, owner-controlled checkout per
+   selection (`git worktree add --detach .worktrees/<unique-name> <reviewed-sha>`).
+   No ignored inputs except approved `node_modules`. Use physical absolute
+   paths. Keep the issue checkout idle. Run from the trusted root, with the
+   normal lead environment:
+
+   ```sh
+   prep=.agents/skills/execute-lane/scripts/workflow-preparation.mjs
+   node "$prep" fix-back-first-red <first.json>
+   ```
+
+   `first.json` has exactly `version:1`, `stage:"fix-back-first-red"`,
+   `wrapper` (unchanged `implement` preparation wrapper for this fix-back,
+   **not** its output), `observation` and `regression_patch` (root-relative
+   `.omo/` `{path,sha256,bytes}` references to plan and approved diff), and
+   `selections` in blocker order. Each item is exactly
+   `{signature,checkout,command,argv,failure:{file,line,test}}`. Use the
+   [canonical packages Vitest argv and quoting](../../review-head/references/projected-assertions.md)
+   or `[process.execPath,"--test","--test-reporter=tap","--test-name-pattern=^lower$","regression.test.mjs"]`
+   with `node --test --test-reporter=tap '--test-name-pattern=^lower$' regression.test.mjs`
+   for the `lower` Node example in `workflow-preparation.test.mjs`.
+   Use the actual absolute `process.execPath` for either runner. Select
+   exactly one test per run. No alternate runner or shell.
+3. Retain `.omo/fix-back-first-red-<issue>-<previous-sha>/` unchanged.
+   `approved.json` precedes execution. Each numbered directory holds the
+   exact projection, observation, streams and successful assertion proof;
+   Vitest also retains its report and private completion. The aggregate
+   `receipt.json` exists only after **all** selections produce named
+   test-body RED. A pass, wrong frame, setup failure, dirty checkout,
+   unsupported runner or incomplete execution is `input-preparation`,
+   `fix_back_eligible:false`. Keep the evidence and unresolved BLOCK,
+   stop and escalate; do not delete the directory to retry. No lane write,
+   retry grant, cleanup authority or prospective GREEN is implied.
+4. Re-plan and run ordinary `implement` with the same wrapper. Give the
+   registered `fluo-issue-implementer` the approved patch bytes, digest and
+   selections as prompt context only. It applies the identical tests in
+   the assigned checkout, fixes only those blockers and returns the normal
+   Result. Require independent `implement-result` and all ordinary checks.
+5. For each finding run normal `fix-back-red` in a **new** previous-head
+   checkout and `fix-back-green` in a separate clean corrected checkout
+   (both Node TAP and packages Vitest here). Use identical command, argv,
+   failure and complete patch; retain each Vitest checkout and its seal.
+   Use a unique RED directory inside the review artifact root, and that
+   root itself for GREEN (command-specific paths are returned). Pass
+   `fix_back_first_red` as the original **repository-root-relative** receipt
+   reference, `fix_back_red` as an ordered **array** of review-root-relative
+   replay receipt references, even for one finding, and all GREEN receipts
+   in `required_checks`/`evidence`. The original BLOCK fact, full committed
+   test/fixture delta and each selection must match. Keep both original
+   and replay Node TAP checkouts through admission. Only this route's TAP
+   replay receipt adds `capture_checkout`: the first assertion frame must
+   identify the exact regular file and line in that execution's checkout,
+   not a matching suffix or later caller. The current plan's BLOCK head
+   determines the obligation even if a wrapper supplies another ancestor.
+   Delivery reopens `common.fix_back_first_red.reference` and each ordered
+   `common.fix_back_red` entry's `{reference,receipt}`; a matching count
+   alone is not evidence. Do not omit an unsuccessful pair.
+   Reviewers get all originals and pairs; only fresh
+   independent review and the remaining gates can advance the issue.
+   Outside this route, retain the historical single-reference format.
+
 ## Preserve historical RED before dispatch
 
 At the first observation of a regression, and no later than before assigning

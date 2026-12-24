@@ -1,5 +1,15 @@
 # Fix-back evidence exceptions
 
+For a newly reviewed code defect with passing original checks and **no**
+prior regression run, wait for the lead's [first assertion capture](../../execute-lane/references/operations-fix-back-evidence.md#first-assertion-after-a-review-finding)
+before remediation. The registered implementer receives the exact approved
+test/fixture patch, digest and selections outside Input. Apply only those
+test bytes on the assigned unchanged starting HEAD, check the staged diff
+against the approved digest, then correct the product and run every named
+selection and required focused check. Stop on drift. Do not edit reproduction
+checkouts, produce lead receipts, change the test delta, or add fields to
+Result. An earlier lost RED is not a new finding.
+
 At first regression observation, and no later than before assigning projected
 assertion fix-back, the lead confirms historical RED recoverability and
 preserves the original observation and replay inputs under
