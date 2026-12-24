@@ -46,7 +46,7 @@ export const native = (record, agent, parent, root, parseReturn = parseMigration
 
 // Compact JSON has no literal line breaks. Wrap only the display copy, keeping
 // every tool result below the context pruning threshold even for escaped JSON.
-export function readParts(text) {
+export function readParts(text, group) {
   const parts = [];
   let part = '';
   let size = 0;
@@ -67,7 +67,12 @@ export function readParts(text) {
     column += bytes;
   }
   if (part) parts.push(part);
-  return parts;
+  if (group === undefined) return parts;
+  const label = group === 0 ? 'manifest' : `unit ${group - 1}`;
+  return parts.map((payload, index) => {
+    const end = index + 1 === parts.length ? '[end group]' : '[continue]';
+    return `[${label} part ${index + 1}/${parts.length}]\n${payload}\n${end}`;
+  });
 }
 
 function readText(message, root) {
@@ -132,15 +137,22 @@ export const nativePages = (events, grant, manifest, reference, root) => {
   const references = [reference, ...manifest.units.map(unit => unit.reference)];
   let page = 0;
   let parts = [];
+  let framed;
+  let payload = '';
   for (const { text, wrapped } of deliveredParts(events, grant, root)) {
     const expected = references[page];
     requireEvidence(expected && text.length, 'native review page mismatch');
+    framed ??= wrapped && text.startsWith('[manifest part ');
     parts.push(text);
-    const bytes = wrapped ? parts.join('').replaceAll('\n', '') : text;
-    if (wrapped && Buffer.byteLength(bytes) < expected.bytes) continue;
-    requireEvidence(Buffer.byteLength(bytes) === expected.bytes && hash(bytes) === expected.sha256 &&
-      (!wrapped || isDeepStrictEqual(parts, readParts(bytes))), 'native review page mismatch');
+    const body = framed ? text.split('\n').slice(1, -1).join('') : text.replaceAll('\n', '');
+    requireEvidence(!framed || body.length, 'native review page missing payload');
+    payload += wrapped ? body : text;
+    if (wrapped && Buffer.byteLength(payload) < expected.bytes) continue;
+    requireEvidence(Buffer.byteLength(payload) === expected.bytes && hash(payload) === expected.sha256 &&
+      (!wrapped || isDeepStrictEqual(parts, readParts(payload, framed ? page : undefined))),
+    `native review page mismatch at group ${page}`);
     parts = [];
+    payload = '';
     page++;
   }
   requireEvidence(page === references.length && !parts.length, 'incomplete native review delivery');

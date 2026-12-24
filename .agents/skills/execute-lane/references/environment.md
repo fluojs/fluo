@@ -74,6 +74,13 @@ option, dependency readiness and ordinary preparation are unchanged.
 
 ## Pending recovery
 
+Run native recovery and binding operations in the **actual lead** session.
+An observer such as `monitor` may lack `PI_SESSION_FILE` or `PI_SESSION_ID`
+even if PATH and dev-env are correct. If so, keep it observation-only and
+invoke the operation from the original native lead shell with its inherited
+metadata. Never search for, copy, export or invent session identities.
+Check the existing state and retained evidence before retrying.
+
 When `guide.environment.mode` is `recovery-probe` (`open`, `bound` or
 `incomplete` under `implementation-recovery-pending`), diagnose the host
 from the trusted state root before choosing a recovery action:
@@ -97,6 +104,13 @@ contract, isolated checkout or unsupported stage is not a reason to force setup.
 
 ## Execute without changing evidence
 
+- `pnpm verify:release-readiness` requires executable `npm` even with
+  `--skip-build`. A ready `release` report alone is insufficient. Ordinary
+  `environment` checks effective PATH under the actual `dev exec` prefixes
+  (managed Linux inherits the producer PATH), including command PATH overrides.
+  This is a lookup, not a command receipt. Run the [release probe](operations-focused-verification.md#check-the-toolchain-where-the-command-will-run)
+  in the worker before the workload. If missing, stop for operator repair;
+  never splice in another shell's PATH or change the accepted command.
 - Environment changes do not persist in a parent shell. Always prepend the
   returned `lead_argv` to the executable and arguments for subsequent
   `workflow-preparation.mjs` calls, including `implement` and `implement-result`;

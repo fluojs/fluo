@@ -65,6 +65,14 @@ is a requirement list, not a PASS. For `recovery-probe`, follow the
 
 ### Registered dispatch and admission
 
+Before every new wave, use the [shared dispatch budget](references/dispatch-budget.md)
+at the trusted root. Reserve `guide.capacity` groups atomically across leads,
+run all admitted groups in parallel, and defer whole groups that do not fit.
+Apply the same protocol to recovery workers and the shared Node slot before
+any original Node run, including recovery verification. Retain reservations
+through actual completion, not an observer timeout. This scheduling step
+cannot override a gate, change an axis, or authorize a retry.
+
 Use the returned `dispatch.subagent_type` in a [minimal background wave](references/operations-stage-preparation.md#minimal-background-wave):
 `run_in_background: true`, `isolated: false`, no `apply` or `merge` keys.
 Dispatch independent ready issues and selected review axes in parallel waves.

@@ -98,19 +98,22 @@ export function issueReview(root, grant, reviewer, preparation) {
     handoff.prompt = [
       marker, challenge,
       `Parent: ${runtime.parent}. After your role, use native read on the absolute challenge path above once (offset:1, limit:2000).`,
-      'Match token, parent, reviewer and grant against this dispatch before reading any page.',
+      'Read the challenge alone. Wait for its actual tool result in a separate turn before calling read on page 0. Match token, parent, reviewer and grant against this dispatch.',
       'Authentication uses your native read transcript: the canonical writer binds it to your assigned task/session and verifies the source digests and every response byte. Do not compute a hash in chat or request shell, MCP, or another tool.',
       `Transfer: ${JSON.stringify(transfer)}`,
       `Pages: ${JSON.stringify({ ...pages, tool: 'read', first_index: 0, last_index, offset: 1, limit: 2000 })}`,
       `Use native read with the absolute path ${pages.directory}/<index>.txt in numeric order 0 through ${last_index}, inclusive. Wait for each response before reading the next page. The last required page is ${pages.directory}/${last_index}.txt; do not stop before it.`,
-      'Take the first text block only; ignore separate runtime notices. Remove only literal display line breaks, not escaped JSON newlines. Join pages without separators through each inclusive ends index and parse that complete JSON object. The first group is the manifest; the rest are its units in order.',
+      ...(pages.format === 'framed-v1' ? [
+        'Each file is a fragment, NOT JSON on its own. Check the first line [manifest part i/n] or [unit k part i/n] and last line [continue] or [end group]. Use all lines in between as payload. [continue] means read the next file, not clipping. Only [end group] closes the outer JSON.',
+      ] : []),
+      'Take the first text block only; ignore separate runtime notices. Remove only literal display line breaks from payload, not escaped JSON newlines. Join pages without separators through each inclusive ends index and parse that complete JSON object. The first group is the manifest; the rest are its units in order.',
       'Compare the manifest binding and declared prepared digest with Transfer. Check the unit order, offsets and byte counts. Concatenate decoded unit text without separators before parsing the prepared JSON. Page and unit boundaries may split tokens, paths, or JSON escapes; do not infer missing text or insert characters.',
       'On a mismatch, failed read, or incomplete range, report the first affected file and stop without a verdict. Read the entire prepared input before judging.',
     ].join('\n');
   }
   store(challenge, { token, parent_session_id: runtime.parent, reviewer, grant });
   store(resolve(dir, `issued-${token}.json`), { ...runtime, root, grant, reviewer, marker, challenge,
-    ...(preparation ? { prompt: handoff.prompt } : {}) });
+    ...(preparation ? { prompt: handoff.prompt, format: preparation.pages.format } : {}) });
   return handoff;
 }
 
@@ -245,11 +248,12 @@ export function reviewPageDirectory(root, grant, firstPath) {
   return short;
 }
 
-export function verifyReviewChallenge({ root, grant, challenge }, events) {
+export function verifyReviewChallenge({ root, grant, challenge, format }, events) {
   const expected = readFileSync(challenge, 'utf8');
   let call;
   let received = false;
   let pages;
+  let firstPage;
   for (const { message } of events) {
     if (message?.role === 'assistant') {
       for (const item of message.content) {
@@ -263,8 +267,11 @@ export function verifyReviewChallenge({ root, grant, challenge }, events) {
             { path, offset: 1, limit: 2000 }), 'duplicate or invalid challenge read');
           call = item.id;
         } else if (components?.includes('review-read-pages')) {
+          check(call, 'missing challenge before page read');
+          check(received, 'challenge response pending before page read');
           pages ??= reviewPageDirectory(root, grant, path);
-          check(received && path.startsWith(`${pages}/`), 'missing challenge or stale grant');
+          check(path.startsWith(`${pages}/`), 'stale grant or mixed page directories');
+          firstPage ??= item.id;
         }
       }
     } else if (call && message?.role === 'toolResult' && message.toolCallId === call) {
@@ -273,6 +280,8 @@ export function verifyReviewChallenge({ root, grant, challenge }, events) {
         body.text === expected && validReadContext(context, root),
       'invalid challenge response');
       received = true;
+    } else if (format === 'framed-v1' && firstPage && message?.role === 'toolResult' && message.toolCallId === firstPage) {
+      check(message.content?.[0]?.text?.startsWith('[manifest part '), 'missing native review page framing');
     }
   }
   check(received && pages, 'missing challenge or transfer reads');

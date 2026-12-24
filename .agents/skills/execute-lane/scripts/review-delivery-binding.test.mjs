@@ -154,6 +154,41 @@ test('review preparation: generated dispatch survives restart and rejects change
   denied(f.run('prepare', f.grant, 'contract'), /changed review file/);
 });
 
+test('review preparation: split JSON has authenticated boundaries and reads wait for the challenge response', t => {
+  const f = fixture(t, true);
+  const handoff = success(f.run('prepare', f.grant, 'code'));
+  const worker = f.dispatch('code', 'st_abc3', handoff);
+  worker.task.spawn_spec.prompt = handoff.prompt;
+  f.assign([success(worker.bind()).assignment]);
+  const reason = () => f.pending().pending.find(row => row.reviewer === 'code')?.reason;
+
+  worker.finish();
+  assert.deepEqual(f.pending().retained, ['code']);
+  const { directory, ends } = handoff.pages;
+  const parts = [];
+  for (let i = ends[0] + 1; i <= ends[1]; i++) {
+    const page = readFileSync(join(directory, `${i}.txt`), 'utf8');
+    assert.ok(Buffer.byteLength(page) <= 4096);
+    const lines = page.split('\n');
+    assert.equal(lines.shift(), `[unit 0 part ${i - ends[0]}/${ends[1] - ends[0]}]`);
+    assert.equal(lines.pop(), i === ends[1] ? '[end group]' : '[continue]');
+    parts.push(lines.join(''));
+  }
+  assert.equal(JSON.parse(JSON.parse(parts.join('')).text).common.issue, 42);
+
+  worker.finish(events => events[1].message.content.push(events.splice(3, 1)[0].message.content[0]));
+  assert.match(reason(), /challenge response pending/u);
+  worker.finish(events => { events[6].message.content[0].text =
+    events[6].message.content[0].text.replace('[continue]', '[end group]'); });
+  assert.match(reason(), /native review page/u);
+  worker.finish(events => {
+    for (const { message } of events.slice(3)) {
+      if (message.role === 'toolResult') message.content[0].text = message.content[0].text.split('\n').slice(1, -1).join('\n');
+    }
+  });
+  assert.deepEqual(f.pending().retained, []);
+});
+
 test('review binding: short display paths pin the full grant and never mix directories', t => {
   const f = fixture(t, true);
   const dir = f.pages.directory;

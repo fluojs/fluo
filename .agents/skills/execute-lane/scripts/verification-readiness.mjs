@@ -7,7 +7,7 @@ import { reactTypegenCommands } from '../../../../tooling/ci/prepare-react-typeg
 
 // Re-check in the consumer's checkout, not in the controller process cwd.
 // No dependency installation, writes to generated files or release authority.
-export function checkInputs(cwd, paths, head) {
+export function checkInputs(cwd, paths, head, { nodeSuite = false } = {}) {
   cwd = realpathSync(cwd);
   const checks = [];
   const probe = (label, argv, directory = cwd) => {
@@ -42,7 +42,7 @@ export function checkInputs(cwd, paths, head) {
     const types = resolve(dir, manifest.types);
     checks.push({ label: 'declaration', cwd: dir, path: types, status: lstatSync(types, { throwIfNoEntry: false })?.isFile() ? 0 : 1 });
   }
-  if (paths.some(path => /^(?:examples\/react-vite-ssr\/|packages\/(?:cli|react|vite)\/|pnpm-lock\.yaml$)/u.test(path))) {
+  if (nodeSuite || paths.some(path => /^(?:examples\/react-vite-ssr\/|packages\/(?:cli|react|vite)\/|pnpm-lock\.yaml$)/u.test(path))) {
     const example = join(cwd, 'examples/react-vite-ssr');
     for (const args of reactTypegenCommands(cwd)) {
       probe('generated catalog', [process.execPath, ...args, '--check'], example);
@@ -52,7 +52,8 @@ export function checkInputs(cwd, paths, head) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const result = checkInputs(process.cwd(), readFileSync(0, 'utf8').split('\0').filter(Boolean), process.argv[2]);
+  const result = checkInputs(process.cwd(), readFileSync(0, 'utf8').split('\0').filter(Boolean), process.argv[2],
+    { nodeSuite: process.argv.includes('--node-suite') });
   process.stdout.write(JSON.stringify(result) + '\n');
   if (result.status !== 'prepared') process.exitCode = 1;
 }

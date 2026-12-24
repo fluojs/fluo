@@ -8,6 +8,7 @@
 //   environment     --root . --lane <path> --issue <n> --prepare [--frozen-install <head-sha>]
 //   isolate-fix-back --root . --lane <path> --issue <n> --assignment-file <wrapper> --bwrap <path> --isolation-decision <path>
 //   plan-all        --root . --lane <path> [--with-retro]
+//   dispatch-budget --root . --lane <path> --action status|reserve|cooldown|release [--value <json>]
 //   watch           --root . --lane <path> [--interval 60] [--once] [--stall-after 15]
 //   record          --root . --lane <path> --issue <n> --phase <p> --result-json <json>
 //   record-review-preparation-blocker --root . --lane <path> --issue <n> --value <json>
@@ -72,12 +73,15 @@ import { coordinateGeneratedIntegration, coordinatePreflightOverlap, externalOve
 import { observeKnownBaseline, validateKnownBaseline } from "./known-baseline.mjs";
 import { assertAgentIdentity, dispatchFor, DispatchPreparationError, readRegisteredAgents, validateDispatchTarget, validateUnavailableTarget } from "./dispatch-targets.mjs";
 import { initialLanePath } from "./execution-lane-path.mjs";
+import { dispatchBudget } from "./dispatch-budget.mjs";
 import { captureFrozenInstall, ensureCheckout, ensureEnvironment, executeWithEnvironment, executionPrefix,
 	isRecoveryProbe, requirements, stageGuide, validateEnvironmentCheckout } from "./lane-environment.mjs";
 import { checkpoint, matchesCheckpoint, scopedCheckpointFiles } from "./lane-checkpoint.mjs";
 import { adjustLane, adjustmentDecision, adjustments, paused } from "./lane-adjustment.mjs";
-import { awaitDispatchRegistration, assertRecoveryLead, checkUnstartedPredecessor, managedStep, observeImplementProcesses, observeInterruptedFixBack, pendingReviewAxes, recoveryLeadSource, recoveryStep, verificationOrder, verifyReviewerDelivery, waitResumeRelease, WorkflowPreparationError } from "./workflow-preparation.mjs";
+import { awaitDispatchRegistration, assertRecoveryLead, checkReleaseHosts, checkUnstartedPredecessor, managedStep, observeImplementProcesses, observeInterruptedFixBack, pendingReviewAxes, recoveryLeadSource, recoveryStep, verificationOrder, verifyReviewerDelivery, waitResumeRelease, WorkflowPreparationError } from "./workflow-preparation.mjs";
 import { RECOVERY_BUDGET_MS } from "./retry-budget.mjs";
+import { discoverVerification } from "./verification-run.mjs";
+import { fingerprint, readJson } from "./verification-run-inputs.mjs";
 import { isolatedLane, observeIsolationDecision, prepareIsolatedFixBack } from "./isolated-fix-back.mjs";
 import { managedMarker, managedRoots, serveManaged } from "./managed-execution.mjs";
 import { attemptPreflight, recoveryProducer } from "./workflow-preparation.mjs";
@@ -145,9 +149,11 @@ const retroInput = (root, args) => {
 	);
 };
 
+const nodeGateFailure = "original-node-gate-failed";
+
 const parseReviewPreparationBlocker = (args) => {
 	const required = new Set(["--lane", "--issue", "--value"]);
-	const remaining = new Set([...required, "--root"]);
+	const remaining = new Set([...required, "--root", "--ownership-file"]);
 	for (let i = 0; i < args.length; i += 2) {
 		if (!remaining.delete(args[i]) || !args[i + 1] || args[i + 1].startsWith("--")) {
 			throw new TypeError("Invalid review-preparation blocker arguments");
@@ -160,15 +166,42 @@ const parseReviewPreparationBlocker = (args) => {
 	}
 	const input = JSON.parse(arg(args, "--value"));
 	const fields = ["reason", "fix_back_eligible", "head_sha", "policy_sha256", "sequence"];
+	const nodeFailure = input?.reason === nodeGateFailure;
+	if (nodeFailure) fields.push("run_id", "tree_sha", "contract_sha256");
 	if (!input || typeof input !== "object" || Object.keys(input).length !== fields.length ||
 		!fields.every(field => Object.hasOwn(input, field)) ||
-		input.reason !== "prior-head-red-unavailable" || input.fix_back_eligible !== false ||
+		(!nodeFailure && (input.reason !== "prior-head-red-unavailable" || args.includes("--ownership-file"))) ||
+		(nodeFailure && (typeof input.run_id !== "string" || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(input.run_id) ||
+			typeof input.tree_sha !== "string" || !/^[a-f0-9]{40}$/u.test(input.tree_sha) ||
+			typeof input.contract_sha256 !== "string" || !/^[a-f0-9]{64}$/u.test(input.contract_sha256))) ||
+		input.fix_back_eligible !== false ||
 		typeof input.head_sha !== "string" || !/^[a-f0-9]{40}$/u.test(input.head_sha) ||
 		typeof input.policy_sha256 !== "string" || !/^[a-f0-9]{64}$/u.test(input.policy_sha256) ||
 		!Number.isSafeInteger(input.sequence) || input.sequence < 1) {
 		throw new TypeError("Invalid review-preparation blocker input");
 	}
 	return { type: "input-preparation", phase: "review", ...input };
+};
+
+const originalNodeClose = (obs, status) => {
+	const { hasOriginalSuite } = verificationOrder(obs.preflight, obs.changedFiles);
+	if (!hasOriginalSuite) {
+		throw new TypeError("Review requires a declared original pnpm test:node gate");
+	}
+	const contract_sha256 = obs.preflight.sha256;
+	const head_sha = obs.headSha;
+	// Select the latest execution, never a caller-picked failure behind a pending run or PASS.
+	const close = discoverVerification({ worktree: obs.worktree, head_sha, contract_sha256 });
+	if (close.status !== status || close.observation !== "recorded-command-close") {
+		throw new TypeError(`Expected a verified ${status} original Node command close`);
+	}
+	const { identity } = readJson(resolve(close.run_directory, "request.json"));
+	const tree_sha = run(obs.worktree, "git", ["rev-parse", `${head_sha}^{tree}`]);
+	if (!tree_sha || fingerprint(identity) !== close.key || identity.tree_sha !== tree_sha) {
+		throw new TypeError("Original Node command does not match the current tree");
+	}
+	return { head_sha, tree_sha, contract_sha256, run_id: close.id, receipt_sha256: close.evidence.receipt.sha256,
+		exit_code: close.exit_code, finished_at: close.finished_at };
 };
 
 const run = (cwd, cmd, cmdArgs, trim = true) => {
@@ -1470,6 +1503,20 @@ const main = async () => {
 	}
 
 	const lanePath = realpathSync(resolve(root, arg(args, "--lane")));
+	if (command === "dispatch-budget") {
+		if (!lanePath.startsWith(`${realpathSync(root)}${sep}.omo${sep}`)) {
+			throw new TypeError("Expected a lane under the trusted state root");
+		}
+		const current = loadLane(lanePath);
+		const action = arg(args, "--action");
+		const input = JSON.parse(arg(args, "--value", "null"));
+		if (action === "reserve" && Array.isArray(input) && input.some(job => paused(current, job.issue))) {
+			throw new TypeError("Cannot reserve capacity for a paused issue");
+		}
+		const result = dispatchBudget(DatabaseSync, root, current, action, input);
+		process.stdout.write(`${JSON.stringify(result)}\n`);
+		return;
+	}
 	if (integrated && (["managed-bind", "managed-run", "managed-serve"].includes(command) || command === "recovery" &&
 		["open", "restart-unbound", "restart-unstarted", "adopt", "prepare", "failure", "verify"].includes(arg(args, "--action")))) {
 		if (realpathSync(process.cwd()) !== realpathSync(root)) throw new WorkflowPreparationError("dev-env: run the producer from the state root");
@@ -2050,7 +2097,12 @@ const main = async () => {
 	if (verificationOnly && (!requestAdoption || repairHandoff || args.includes("--upstream-repair") || args.includes("--historical-producer"))) {
 		throw recoveryError("adoption: verification-only requires a separate candidate handoff");
 	}
-	const guardedHandoff = verificationOnly || repairHandoff;
+	const remediation = args.includes("--remediation-file") || args.includes("--approve-remediation");
+	if (remediation && (!requestAdoption || verificationOnly || repairHandoff || args.includes("--upstream-repair") ||
+		args.includes("--historical-producer") || !args.includes("--remediation-file") || !args.includes("--approve-remediation"))) {
+		throw recoveryError("adoption: remediation requires a separate report and explicit approval");
+	}
+	const guardedHandoff = verificationOnly || repairHandoff || remediation;
 	if (command === "recovery" && args.includes("--upstream-repair") && !repairHandoff) {
 		throw recoveryError("adoption: upstream repair requires a failed adoption");
 	}
@@ -2201,7 +2253,9 @@ const main = async () => {
 			throw recoveryError("recovery: unknown action");
 		}
 		let argument;
+		let report;
 		try {
+			if (remediation) report = JSON.parse(readFileSync(arg(args, "--remediation-file"), "utf8"));
 			argument = action === "open" || restarting || adopting || reservedOpen ? JSON.parse(readFileSync(arg(args, "--assignment-file"), "utf8"))
 				: action === "bind" ? arg(args, "--task-id")
 				: action === "failure" ? arg(args, "--validation") : undefined;
@@ -2282,6 +2336,7 @@ const main = async () => {
 		if (adopting) {
 			if (entry.blocker && entry.blocker.phase !== argument.input.mode) throw recoveryError("adoption: phase mismatch");
 			argument = { checkpoint: entry.checkpoint.id, wrapper: argument,
+				...(remediation ? { remediation: report, approval: arg(args, "--approve-remediation") } : {}),
 				...(verificationOnly ? { verificationOnly: true } : {}),
 				...(repairHandoff ? { upstreamRepair: arg(args, "--upstream-repair") } : {}),
 				historical: args.includes("--historical-producer") ||
@@ -2359,7 +2414,25 @@ const main = async () => {
 		return;
 	}
 	const reviewParked = entry.blocker?.type === "input-preparation" && entry.blocker.phase === "review" &&
-		entry.blocker.reason === "prior-head-red-unavailable";
+		["prior-head-red-unavailable", nodeGateFailure].includes(entry.blocker.reason);
+	const requireReviewCheckout = (obs) => {
+		const commonDir = run(root, "git", ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
+		const checkout = run(obs.worktree, "git", ["rev-parse", "--path-format=absolute", "--git-common-dir", "--show-toplevel", "HEAD"]);
+		if (!commonDir || checkout !== `${commonDir}\n${realpathSync(obs.worktree)}\n${obs.headSha}` ||
+			run(obs.worktree, "git", ["branch", "--show-current"]) !== obs.branch ||
+			run(obs.worktree, "git", ["--no-optional-locks", "status", "--porcelain=v1"]) !== "") {
+			throw new TypeError("Issue is not eligible without its current clean implementation checkout");
+		}
+	};
+	const requireNodeGateOwner = () => {
+		assertRecoveryLead(realpathSync(root));
+		checkOwner(lane, issue);
+		if (privateLane || entry.independent_attempts || recoveryPending || entry.pending_preflight ||
+			entry.retry_recovery?.active || Object.keys(entry.retry_recovery?.pending ?? {}).length) {
+			throw new TypeError("Original Node gate requires uncontested review authority");
+		}
+		releaseVerification = lockLane(`${lanePath}.verify-${issue}`, 0);
+	};
 	const observeReviewAdmission = () => {
 		if (selected && (!entry.facts["independent-admission"] || recovery?.independentHead !== run(root, "git", ["rev-parse", entry.branch]))) {
 			throw recoveryError("independent review requires managed admission at the selected head");
@@ -2412,17 +2485,24 @@ const main = async () => {
 			!obs.worktree || obs.headSha !== head_sha || obs.preflightPolicy?.sha256 !== policy_sha256) {
 			throw new TypeError("Issue is not eligible for a review-preparation blocker on this grant");
 		}
-		const commonDir = run(root, "git", ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
-		const checkout = run(obs.worktree, "git", ["rev-parse", "--path-format=absolute", "--git-common-dir", "--show-toplevel", "HEAD"]);
-		if (!commonDir || checkout !== `${commonDir}\n${realpathSync(obs.worktree)}\n${head_sha}` ||
-			run(obs.worktree, "git", ["branch", "--show-current"]) !== obs.branch ||
-			run(obs.worktree, "git", ["--no-optional-locks", "status", "--porcelain=v1"]) !== "") {
-			throw new TypeError("Issue is not eligible without its current clean implementation checkout");
+		if (preparationBlocker.reason === nodeGateFailure) {
+			requireNodeGateOwner();
+			if (replay || sequence <= (entry.facts["retired-review-sequence"]?.value ?? 0)) {
+				throw new TypeError("Original Node gate requires an active, unretired grant");
+			}
+			const failed = originalNodeClose(obs, "failed");
+			if (failed.run_id !== preparationBlocker.run_id || failed.tree_sha !== preparationBlocker.tree_sha ||
+				failed.contract_sha256 !== preparationBlocker.contract_sha256) {
+				throw new TypeError("Original Node failure does not match the requested run");
+			}
+			Object.assign(preparationBlocker, failed);
 		}
+		requireReviewCheckout(obs);
 		if (!replay) {
 			entry.blocker = preparationBlocker;
 			grant.value.active = false;
-			entry.facts["retired-review-sequence"] = { value: sequence };
+			entry.facts["retired-review-sequence"] = { value: sequence,
+				...(preparationBlocker.reason === nodeGateFailure ? { cause: preparationBlocker } : {}) };
 			saveLane(lanePath, lane);
 		}
 		process.stdout.write("ok\n");
@@ -2516,7 +2596,11 @@ const main = async () => {
 					throw recoveryError("dev-env: frozen install did not complete successfully; inspect captured output");
 				}
 			}
-			const ensure = () => ensureCheckout(root, entry, obs, prepare, { probe, captureStderr });
+			const ensure = () => {
+				const report = ensureCheckout(root, entry, obs, prepare, { probe, captureStderr });
+				if (!probe) checkReleaseHosts(root, obs.worktree, obs.preflight);
+				return report;
+			};
 			const report = frozenFlags.length ? runFrozenStep(ensure) : ensure();
 			const fresh = issueEntry(loadLane(lanePath), issue);
 			if (!isDeepStrictEqual(entry, fresh)) throw recoveryError("dev-env: lane entry changed during preparation; re-plan");
@@ -2906,6 +2990,28 @@ const main = async () => {
 			throw new TypeError("clear-blocker requires the current blocker's phase");
 		}
 		const blocker = entry.blocker;
+		let remediation;
+		if (reviewParked && blocker.reason === nodeGateFailure) {
+			requireNodeGateOwner();
+			const grant = entry.facts?.["review-readiness"];
+			const unblocked = { ...lane, issues: { ...lane.issues, [issue]: { ...entry, blocker: null } } };
+			const { obs, decision } = observeCoordinated(unblocked).coordinated.find(row => row.issue === issue);
+			if (lane.preflight_overlap !== 1 || grant?.value.active !== false || grant.head !== blocker.head_sha ||
+				grant.value.policy_sha256 !== blocker.policy_sha256 || grant.value.sequence !== blocker.sequence ||
+				entry.facts["retired-review-sequence"]?.value !== blocker.sequence ||
+				!isDeepStrictEqual(entry.facts["retired-review-sequence"].cause, blocker) ||
+				!["review", "wait-preflight-overlap"].includes(decision.action) || obs.issueState !== "OPEN" ||
+				(obs.pr && (obs.pr.state !== "OPEN" || obs.pr.headSha === obs.headSha)) ||
+				obs.preflight?.sha256 !== blocker.contract_sha256 ||
+				run(root, "git", ["merge-base", "--is-ancestor", blocker.head_sha, obs.headSha]) !== "") {
+				throw new TypeError("Original Node remediation requires the same issue, contract and implementation lineage");
+			}
+			remediation = originalNodeClose(obs, "passed");
+			if (remediation.run_id === blocker.run_id || !(Date.parse(remediation.finished_at) > Date.parse(blocker.finished_at))) {
+				throw new TypeError("Original Node remediation requires a newer passing execution");
+			}
+			requireReviewCheckout(obs);
+		}
 		invalidateReadiness(issue, true);
 		entry.blocker = reviewParked ? entry.deferred_stage_blocker ?? null : null;
 		if (reviewParked) {
@@ -2922,6 +3028,7 @@ const main = async () => {
 		saveLane(lanePath, lane);
 		recordRetroEvent(root, lane.lane_id, issue, "incident", {
 			action: "clear-blocker", phase, blocker, operation_id: randomUUID(),
+			...(remediation ? { remediation } : {}),
 		});
 		process.stdout.write("ok\n");
 		return;

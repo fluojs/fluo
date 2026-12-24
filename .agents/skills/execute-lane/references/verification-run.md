@@ -9,6 +9,13 @@ lane, issue, review, publication, merge or cleanup authority.
 
 ## Start and reattach
 
+Reserve the [shared Node slot](dispatch-budget.md#original-node-runs) before
+starting, not before attaching to a known run. The runner still enforces
+the host-level reservation. Directory events only wake the observer: the
+observer also reconciles persisted state every 250 ms and at the deadline.
+It neither polls by launching the command again nor infers success from a
+quiet interval. The original timeout and recorded-close requirements apply.
+
 From a trusted checkout of the runner, use absolute paths and the declared
 runtime PATH. Run `start` once. Save its JSON and run ID.
 
