@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { createPreflight, evaluatePreflight } from '../../issue-preflight/scripts/contracts.mjs';
+import { contractDigest, createPreflight, evaluatePreflight } from '../../issue-preflight/scripts/contracts.mjs';
 import { buildReviewFact } from '../../review-head/scripts/contracts.mjs';
 import { observeReviewRetention } from './lane-v4-cli.mjs';
 import { prepareReviewInput, prepareReviewTransfer, readReviewTransfer, reviewTransferLimits,
@@ -818,11 +818,22 @@ function firstRedFixture(t, scenario = 'tap') {
   const value = fixture(t, true);
   const { input, store, baseHead } = value;
   const root = realpathSync(value.root);
-  const isVitest = scenario === 'vitest';
+  const nested = scenario === 'nested';
+  const setup = scenario === 'setup' || nested;
+  const isVitest = scenario === 'vitest' || setup;
   const file = isVitest ? 'packages/fixture/regression.test.mjs' : 'regression.test.mjs';
-  writeFileSync(join(root, '.gitignore'), '.omo/\nnode_modules\n.worktrees/\nreview/\n');
+  writeFileSync(join(root, '.gitignore'), '.omo/\nnode_modules\n.worktrees/\nreview/\ndist/\n');
+  if (setup) {
+    writeFileSync(join(root, 'setup.mjs'), `import { mkdirSync, writeFileSync } from 'node:fs';
+      export default function setup() {
+        if (process.cwd().endsWith('/first-0')) throw new Error('build prerequisite unavailable');
+        mkdirSync('packages/fixture/dist', { recursive: true });
+        writeFileSync('packages/fixture/dist/index.js', '');
+      }`);
+    git(root, 'add', 'setup.mjs');
+  }
   writeFileSync(join(root, 'vitest.config.mjs'),
-    "export default { test: { projects: [{ test: { name: 'packages', pool: 'forks' } }] } };\n");
+    `export default { test: { projects: [{ test: { name: 'packages', pool: 'forks', ${setup ? "globalSetup: './setup.mjs'" : ''} } }] } };\n`);
   git(root, 'add', '.gitignore', 'vitest.config.mjs');
   git(root, 'commit', '-qm', 'reviewed runner');
   const previous = git(root, 'rev-parse', 'HEAD');
@@ -844,6 +855,11 @@ function firstRedFixture(t, scenario = 'tap') {
     ...names.map((name, i) => `test('${name}', () => ${isVitest ? `expect(value + ${i}).toBe(${3 + i})`
       : `assert.equal(value + ${i}, ${scenario === 'pass' ? 2 : 3 + i})`});`)];
   const helper = `fixtures/${file}`;
+  if (nested) {
+    tests[0] = "import { describe, it, expect } from 'vitest';";
+    tests.splice(3, 2, "describe('range (v1.0)', () => {",
+      "  it.each(['lower', 'upper'])('check %s', () => expect(value).toBe(3));", '});');
+  }
   const withHelper = scenario === 'helper' || scenario === 'replay-helper';
   if (withHelper) {
     mkdirSync(join(draft, 'fixtures'));
@@ -860,14 +876,16 @@ function firstRedFixture(t, scenario = 'tap') {
   const owner = (name, bytes) => ({ ...store(name, bytes), path: `.omo/evidence/${name}` });
   const regression_patch = owner('approved.patch', diff(draft, '--cached'));
   const selections = names.map((signature, index) => {
+    const title = nested ? `range (v1.0) check ${signature}` : signature;
+    const pattern = nested ? `range \\(v1\\.0\\) check ${signature}` : signature;
     const argv = isVitest ? [process.execPath, 'node_modules/vitest/vitest.mjs', 'run', '--project=packages', file,
-      `--testNamePattern=^${signature}$`, `--reporter=${vitestReporter}`, '--outputFile=.omo/fix-back-vitest.json',
+      `--testNamePattern=^${pattern}$`, `--reporter=${vitestReporter}`, '--outputFile=.omo/fix-back-vitest.json',
       '--maxWorkers=1', '--no-file-parallelism'] :
       [process.execPath, '--test', '--test-reporter=tap', `--test-name-pattern=^${signature}$`, file];
     const command = ['node', ...argv.slice(1)].map(arg => /^[\w./=:-]+$/u.test(arg) ? arg : `'${arg}'`).join(' ');
-    return { signature, checkout: detached(`first-${index}`), command, argv, failure: { test: signature, file, line: 4 + index } };
+    return { signature, checkout: detached(`first-${index}`), command, argv, failure: { test: title, file, line: nested ? 5 : 4 + index } };
   });
-  const scope = ['.gitignore', 'vitest.config.mjs', 'source.mjs', file, ...(withHelper ? [helper] : [])];
+  const scope = ['.gitignore', 'vitest.config.mjs', 'source.mjs', file, ...(withHelper ? [helper] : []), ...(setup ? ['setup.mjs'] : [])];
   const contract = createPreflight({ ...input.contract, scope, validation: selections.map(s => s.command) });
   writeFileSync(input.accepted_contract_path, JSON.stringify(contract));
   const obs = { laneId: 'fixture', branch: 'issue-42', worktree, preflight: contract, issueSha256: input.issue_sha256,
@@ -888,7 +906,7 @@ function firstRedFixture(t, scenario = 'tap') {
       base_branch: 'main', branch: 'issue-42', worktree: '.worktrees/issue-42', starting_head_sha: previous,
       preflight_sha256: contract.sha256, mode: 'fix-back', existing_pr: null, blockers, fix_back_attempt: 1 } };
   const request = { version: 1, stage: 'fix-back-first-red', wrapper, observation, regression_patch, selections };
-  const run = () => cli(value, request.stage, request);
+  const run = (env = { npm_config_user_agent: 'pnpm/10.4.1' }) => cli({ ...value, env }, request.stage, request);
   const correct = (first) => {
     git(worktree, 'apply', '--index', join(root, regression_patch.path));
     writeFileSync(join(worktree, 'source.mjs'), 'export const value = 3;\n');
@@ -902,7 +920,7 @@ function firstRedFixture(t, scenario = 'tap') {
         head_sha: head, contract_sha256: contract.sha256 }, fix_back_first_red: first, fix_back_red: [],
       required_checks: selections.map(s => s.command), evidence: [],
       observation: store('after.json', { issue: 42, decision: { action: 'review' }, obs: { ...current, preflightPolicy: next } }) });
-    for (const [i, { command, argv, failure }] of selections.entries()) {
+    for (const [i, { command, argv, failure }] of request.selections.entries()) {
       const capture = { version: 1, root, contract, issue: 42, implementation: input.implementation,
         command, argv, failure, regression_patch };
       const red = cli(value, 'fix-back-red', { ...capture, stage: 'fix-back-red', checkout: detached(`red-${i}`),
@@ -916,8 +934,117 @@ function firstRedFixture(t, scenario = 'tap') {
       input.evidence.push({ command, receipt: JSON.parse(green.stdout).receipt });
     }
   };
-  return { request, input, worktree, previous, run, correct, store };
+  return { request, input, worktree, previous, run, correct, store, detached };
 }
+
+test('first RED: missing build launcher on inherited PATH -> no observation consumed', t => {
+  const { request, run, previous } = firstRedFixture(t, 'setup');
+  const { root } = request.wrapper;
+  const bin = join(root, '.omo/bin');
+  mkdirSync(bin);
+  for (const name of ['git', 'node', 'pnpm']) {
+    symlinkSync(name === 'git' ? execFileSync('which', ['git'], { encoding: 'utf8' }).trim() : process.execPath, join(bin, name));
+  }
+
+  const result = run({ PATH: bin, npm_config_user_agent: '', npm_execpath: '' });
+
+  assert.match(result.stderr, /missing npm/);
+  assert.equal(existsSync(join(root, `.omo/fix-back-first-red-42-${previous}`)), false);
+});
+
+for (const scenario of ['setup', 'nested']) test(`first RED: completed global ${scenario} failure -> one bound reentry, replay and delivery`, t => {
+  const { request, previous, run, correct, input, detached } = firstRedFixture(t, scenario);
+  const { root } = request.wrapper;
+  const original = join(root, `.omo/fix-back-first-red-42-${previous}`);
+  const fingerprint = () => hash(JSON.stringify(['approved.json', ...readdirSync(join(original, '0')).sort().map(p => `0/${p}`)]
+    .map(path => [path, hash(readFileSync(join(original, path)))])));
+  const failed = run();
+  assert.match(failed.stderr, /Vitest proof/);
+  assert.throws(() => preparation.prepareImplementDispatch(request.wrapper), /first RED/);
+  const sha256 = fingerprint();
+  assert.equal(preparation.readFailedSetup(original).sha256, sha256);
+  request.setup_reentry = { approved_by: 'lead', sha256 };
+  assert.notEqual(run().status, 0);
+  request.selections = request.selections.map((selection, i) => ({ ...selection, checkout: detached(`fresh-${i}`) }));
+  const fd = join(original, '0/vitest.fd3');
+  const bytes = readFileSync(fd);
+  for (const field of ['modules', 'suites', 'tests', 'unhandled']) {
+    const collected = JSON.stringify({ ...JSON.parse(bytes), [field]: [{}] });
+    writeFileSync(fd, collected);
+    writeFileSync(join(original, '0/vitest.json'), collected);
+    assert.throws(() => preparation.readFailedSetup(original), /before collection/);
+  }
+  writeFileSync(join(original, '0/vitest.json'), bytes);
+  writeFileSync(fd, '{}');
+  request.setup_reentry.sha256 = fingerprint();
+  assert.notEqual(run().status, 0);
+  writeFileSync(fd, bytes);
+  assert.notEqual(run().status, 0);
+  request.setup_reentry.sha256 = sha256;
+  request.setup_reentry.approved_by = 'worker';
+  assert.notEqual(run().status, 0);
+  request.setup_reentry.approved_by = 'lead';
+  request.selections[0].failure.line++;
+  assert.notEqual(run().status, 0);
+  request.selections[0].failure.line--;
+  if (scenario === 'nested') {
+    const names = request.selections.map(({ signature, failure }) => {
+      failure.test = `range (v1.0) > check ${signature}`;
+      return { signature, full_name: failure.test };
+    });
+    assert.notEqual(run().status, 0);
+    for (const invalid of [names.slice(1), [names[0], names[0]], [...names].reverse()]) {
+      request.setup_reentry.reporter_names = invalid;
+      assert.notEqual(run().status, 0);
+    }
+    request.setup_reentry.reporter_names = names;
+    const first = request.selections[0].failure;
+    const approved = first.test;
+    for (const altered of ['range (v1x0) > check lower', 'range (v1.0) >  check lower', 'range (v1.0) check lower']) {
+      first.test = names[0].full_name = altered;
+      assert.notEqual(run().status, 0);
+    }
+    first.test = names[0].full_name = approved;
+    assert.equal(existsSync(join(original, 'setup-reentry')), false);
+  }
+
+  const captured = run();
+
+  assert.equal(captured.status, 0, captured.stderr);
+  assert.equal(fingerprint(), sha256);
+  assert.deepEqual(readdirSync(original).sort(), ['0', 'approved.json', 'receipt.json', 'setup-reentry']);
+  assert.equal(join(root, JSON.parse(captured.stdout).receipt.path), join(original, 'receipt.json'));
+  assert.notEqual(run().status, 0);
+  preparation.prepareImplementDispatch(request.wrapper);
+  correct(JSON.parse(captured.stdout).receipt);
+  const delivery = prepareReviewTransfer(input);
+  const prepared = delivery.kind === 'review-transfer' ? readReviewTransfer(input.artifact_root, delivery.transfer) : delivery;
+  assert.deepEqual(prepared.common.fix_back_first_red.setup_reentry, request.setup_reentry);
+  for (const [i, selection] of request.selections.entries()) {
+    assert.deepEqual(prepared.common.fix_back_first_red.findings[i].receipt.failure, selection.failure);
+    assert.deepEqual(prepared.common.fix_back_red[i].receipt.failure, selection.failure);
+    const green = JSON.parse(readFileSync(join(input.artifact_root, input.evidence[i].receipt.path)));
+    const report = JSON.parse(readFileSync(join(input.artifact_root, green.test_results.path)));
+    assert.deepEqual(report.tests.filter(row => row.state === 'passed').map(row => row.test), [selection.failure.test]);
+  }
+  const { obs } = JSON.parse(readFileSync(join(input.artifact_root, input.observation.path)));
+  const verify = () => preparation.verifyReviewerDelivery(root, 42, obs, {}, null);
+  if (delivery.kind === 'review-transfer') {
+    const grant = readFileSync(join(root, '.omo/review-delivery/42', `${input.head_sha}-${input.policy.sha256}.json`));
+    mkdirSync(join(root, '.omo/review-read-grants'), { recursive: true });
+    writeFileSync(join(root, '.omo/review-read-grants', hash(grant)), grant);
+    assert.throws(verify, /lead authority unavailable/);
+    const { parent, native_root, sessions } = nativeReviewFixture(input, delivery, hash(grant));
+    const reviews = obs.facts.review.value.reviews.map(row => ({ ...row, reviewed_head_sha: input.head_sha,
+      preflight_sha256: input.policy.sha256, verdict_signal: 'PASS', blockers: [] }));
+    const authority = join(root, '.omo/delivery.json');
+    writeFileSync(authority, JSON.stringify({ grant: hash(grant), parent_session_id: parent, native_root,
+      reviewers: sessions(reviews).map((record, i) => ({ reviewer: reviews[i].reviewer, ...record })) }), { mode: 0o600 });
+    preparation.verifyReviewerDelivery(root, 42, obs, { reviews }, authority);
+  } else verify();
+  writeFileSync(join(original, '0/stderr'), '');
+  assert.throws(verify, /first RED: expected authenticated global setup failure/);
+});
 
 test('first RED: current BLOCK cannot be hidden by changing mode and previous head', t => {
   const { input, run, correct } = firstRedFixture(t);
@@ -1909,6 +2036,225 @@ function sensitivityFixture(t, { mixedDelta = false, wrongBlocker = false, missi
   return { input, authorityPath, checkout, launches: join(root, '.omo/launches') };
 }
 
+function verificationFixture(t, scenario) {
+  const { input, store, receipt, baseHead } = fixture(t, true);
+  const root = realpathSync(input.root);
+  const file = 'packages/sample/src/value.test.ts';
+  mkdirSync(dirname(join(root, file)), { recursive: true });
+  writeFileSync(join(root, '.gitignore'), '.omo/\nnode_modules\n.worktrees/\nreview/\n');
+  writeFileSync(join(root, 'vitest.config.mjs'),
+    "export default { test: { projects: [{ test: { name: 'packages', pool: 'forks' } }] } };\n");
+  const original = "import { it, test, expect } from 'vitest';\nimport { value } from '../../../source.mjs';\n" +
+    "test('original', () => expect(value).toBe(2));\n";
+  writeFileSync(join(root, file), original);
+  git(root, 'add', '.gitignore', 'vitest.config.mjs', file);
+  git(root, 'commit', '-qm', 'reviewed working product');
+  const previous = git(root, 'rev-parse', 'HEAD');
+  const table = scenario?.startsWith('table');
+  const rows = ['lower bound', 'upper bound', 'exact value'];
+  const names = table ? rows.map(row => `preserves value when ${row} throws`) : rows;
+  const entries = scenario === 'table-mutation' ? "['lower bound', 'upper bound', String('exact value')]" : JSON.stringify(rows);
+  const additions = table ? `it.each(${entries} as const)(
+    'preserves value when %s throws',
+    async (step) => { expect(step).toBeTruthy(); expect(value).toBe(2); },
+  );\n` : names.map((name, i) =>
+    `test('${name}', () => expect(value + ${i}).toBe(${scenario === 'fails' ? 0 : 2 + i}));\n`).join('');
+  writeFileSync(join(root, file), (scenario === 'weaken' ? original.replace('test(', 'test.skip(') : original) + additions);
+  if (scenario === 'mixed') writeFileSync(join(root, 'source.mjs'), 'export const value = 3;\n');
+  git(root, 'commit', '-qam', 'add regression cases');
+  const head = git(root, 'rev-parse', 'HEAD');
+  git(input.checkout, 'checkout', '-q', '--detach', head);
+  const changed = git(root, 'diff', '--name-only', baseHead, head).split('\n');
+  const diff = from => execFileSync('git', ['diff', '--binary', '--full-index', '--no-renames', from, head],
+    { cwd: root, encoding: 'utf8' });
+  const command = 'node --check source.mjs';
+  const checks = [command, 'pnpm test:node'];
+  const contract = createPreflight({ ...input.contract, scope: changed, predicted_files: changed,
+    validation: checks, validation_requirements: checks.map(check => ({
+      validation: check, kind: 'local', command: check, prerequisites: { tools: [], artifacts: [] },
+    })) });
+  const policy = evaluatePreflight(contract, { issue: 42, issueSha256: input.issue_sha256,
+    baseSha: contract.base_sha, changedFiles: changed }).policy;
+  const signature = 'source.mjs:missing boundary coverage';
+  const review = buildReviewFact({ head_sha: previous, preflight_sha256: policy.sha256,
+    active_axes: policy.active_axes, reviews: policy.active_axes.map(reviewer => {
+      const blocked = reviewer === 'verification' || (scenario === 'code' && reviewer === 'code');
+      return { reviewer, agent: `fluo-${reviewer}-reviewer`, reviewed_head_sha: previous, preflight_sha256: policy.sha256,
+        verdict_signal: blocked ? 'BLOCK' : 'PASS', blockers: blocked ? [{ reviewer,
+          signature: reviewer === 'code' ? 'source.mjs:defect' : signature, evidence: 'Missing boundary checks',
+          status: 'unresolved', fix_back_eligible: true }] : [], observations: [],
+        evidence: [{ acceptance: 'value', locations: ['source.mjs:1'] }] };
+    }) }, previous, policy);
+  const facts = { preflight: { value: contract }, review: { head: previous, value: review, accepted_at: new Date().toISOString() } };
+  const branch = 'issue-42';
+  mkdirSync(join(root, '.omo/lanes'));
+  writeFileSync(join(root, '.omo/lanes/sample.json'), JSON.stringify({ version: 4, lane_id: 'sample',
+    issues: { 42: { issue: 42, branch, facts } } }));
+  if (scenario === 'forged') facts.review.accepted_at = '2025-01-01T00:00:00Z';
+  const implementation = { mode: 'fix-back', previous_head_sha: previous, head_sha: head, contract_sha256: contract.sha256 };
+  const selections = names.map((test, i) => {
+    const checkout = join(root, `.worktrees/case-${i}`);
+    git(root, 'worktree', 'add', '-q', '--detach', checkout, head);
+    installVitestFixture(checkout, 'directory-symlink');
+    return { signature, test, checkout };
+  });
+  if (scenario === 'old') selections[0].test = 'original';
+  if (scenario === 'table-omitted') selections.pop();
+  if (scenario === 'table-reordered') selections.reverse();
+  if (scenario === 'unrelated') selections[0].signature = 'unrelated';
+  const authority = { version: 1, decision: 'working-product-missing-tests', lane_id: 'sample', issue: 42,
+    implementation, file, patch_sha256: hash(diff(previous)), review_sha256: contractDigest(facts.review), selections };
+  const path = join(root, '.omo/verification.json');
+  const bytes = JSON.stringify(authority);
+  writeFileSync(path, bytes, { mode: 0o600 });
+  const old = process.env.FLUO_VERIFICATION_AUTHORITY;
+  t.after(() => {
+    if (old === undefined) delete process.env.FLUO_VERIFICATION_AUTHORITY;
+    else process.env.FLUO_VERIFICATION_AUTHORITY = old;
+  });
+  process.env.FLUO_VERIFICATION_AUTHORITY = path;
+  writeFileSync(input.accepted_contract_path, JSON.stringify(contract));
+  const tree = git(root, 'rev-parse', 'HEAD^{tree}');
+  const required_checks = scenario === 'missing' ? [command] : checks;
+  Object.assign(input, { root, contract, policy, implementation, head_sha: head, changed_paths: changed,
+    observation: store('verification-plan.json', { issue: 42, decision: { action: 'review' }, obs: {
+      laneId: 'sample', branch, facts, preflight: contract, preflightPolicy: policy, issueSha256: input.issue_sha256,
+      baseSha: contract.base_sha, headSha: head, changedFiles: changed } }),
+    diff: store('verification.diff', diff(baseHead)), required_checks,
+    evidence: required_checks.map((command, i) => ({ command, receipt: store(`check-${i}.json`,
+      { ...receipt, command, head_sha: head, tree_sha: tree, contract_sha256: contract.sha256 }) })),
+    fix_back_verification: { authority_sha256: hash(bytes) } });
+  return input;
+}
+
+test('verification-only review: three added cases -> all axes receive independent Vitest passes without RED', t => {
+  const input = verificationFixture(t);
+
+  const { common, reviewers } = prepareReviewInput(input);
+
+  assert.equal(common.fix_back_red, undefined);
+  assert.equal(reviewers.length, 3);
+  assert.ok(reviewers.every(row => row.input === common));
+  const { runs } = common.fix_back_verification;
+  assert.equal(new Set(runs.map(run => run.run_id)).size, 3);
+  assert.deepEqual(runs.map(run => JSON.parse(readFileSync(join(input.artifact_root, run.test_results.path)))
+    .tests.find(row => row.state === 'passed').test), ['lower bound', 'upper bound', 'exact value']);
+});
+
+test('verification-only review: literal it.each table -> runs every expanded title once', t => {
+  const input = verificationFixture(t, 'table');
+
+  const { common } = prepareReviewInput(input);
+
+  assert.deepEqual(common.fix_back_verification.runs.map(run =>
+    JSON.parse(readFileSync(join(input.artifact_root, run.test_results.path))).tests.find(row => row.state === 'passed').test),
+  ['preserves value when lower bound throws', 'preserves value when upper bound throws', 'preserves value when exact value throws']);
+});
+
+test('verification-only review: omitted proof and rebound mode or head -> stored BLOCK remains binding', t => {
+  const input = verificationFixture(t);
+  delete input.fix_back_verification;
+  input.implementation.previous_head_sha = input.contract.base_sha;
+
+  for (const mode of ['implement', 'resolve-conflict', 'fix-back']) {
+    input.implementation.mode = mode;
+    assert.throws(() => prepareReviewInput(input), /verification-only.*BLOCK/);
+  }
+});
+
+test('verification-only review: omitted lane fact and proof -> stops before dispatch', t => {
+  const input = verificationFixture(t);
+  const path = join(input.artifact_root, input.observation.path);
+  const plan = JSON.parse(readFileSync(path));
+  const lanes = join(input.root, '.omo/lanes');
+  writeFileSync(join(lanes, 'unrelated.json'), '{');
+  writeFileSync(join(lanes, 'other.json'), JSON.stringify({ version: 4, lane_id: 'other',
+    issues: { 42: { issue: 42, facts: { preflight: plan.obs.facts.preflight } } } }));
+  delete plan.obs.facts;
+  delete input.fix_back_verification;
+  input.implementation.mode = 'implement';
+
+  for (const laneId of ['sample', undefined, 'other']) {
+    const bytes = JSON.stringify({ ...plan, obs: { ...plan.obs, laneId } });
+    writeFileSync(path, bytes);
+    input.observation = { path: input.observation.path, sha256: hash(bytes), bytes: Buffer.byteLength(bytes) };
+    assertPreparationBlock(() => prepareReviewTransfer(input), /verification-only.*BLOCK/);
+  }
+  assert.equal(existsSync(join(input.root, '.omo/review-delivery')), false);
+});
+
+test('verification-only review: no matching v4 execution -> ordinary implementation remains available', t => {
+  const input = verificationFixture(t);
+  const path = join(input.root, '.omo/lanes/sample.json');
+  const lane = JSON.parse(readFileSync(path));
+  delete input.fix_back_verification;
+  input.implementation.mode = 'implement';
+  writeFileSync(path, JSON.stringify({ ...lane, version: 2 }));
+
+  assert.equal(prepareReviewInput(input).status, 'prepared');
+  unlinkSync(path);
+  assert.equal(prepareReviewInput(input).status, 'prepared');
+});
+
+test('verification-only delivery: fresh writer -> requires original authority, binding and completion', t => {
+  const input = verificationFixture(t);
+  const prepared = prepareReviewTransfer(input);
+  const restored = readReviewTransfer(input.artifact_root, prepared.transfer);
+  const { obs } = JSON.parse(readFileSync(join(input.artifact_root, input.observation.path)));
+  const binding = join(input.root, '.omo/review-delivery/42', `${input.head_sha}-${input.policy.sha256}.json`);
+  const stored = readFileSync(binding);
+  const grant = hash(stored);
+  mkdirSync(join(input.root, '.omo/review-read-grants'));
+  writeFileSync(join(input.root, '.omo/review-read-grants', grant), stored);
+  const { parent, native_root, sessions } = nativeReviewFixture(input, prepared, grant);
+  const reviews = obs.facts.review.value.reviews.map(row =>
+    ({ ...row, reviewed_head_sha: input.head_sha, verdict_signal: 'PASS', blockers: [] }));
+  const authority = join(input.root, '.omo/delivery.json');
+  writeFileSync(authority, JSON.stringify({ grant, parent_session_id: parent, native_root,
+    reviewers: sessions(reviews).map((record, i) => ({ reviewer: reviews[i].reviewer, ...record })) }), { mode: 0o600 });
+  const fresh = env => spawnSync(process.execPath, ['--input-type=module', '-e',
+    `import {verifyReviewerDelivery} from ${JSON.stringify(modulePath)};
+     verifyReviewerDelivery(${JSON.stringify(input.root)}, 42, ${JSON.stringify(obs)},
+       ${JSON.stringify({ reviews })}, ${JSON.stringify(authority)});`],
+  { cwd: input.root, encoding: 'utf8', env });
+  const withoutAuthority = { ...process.env };
+  delete withoutAuthority.FLUO_VERIFICATION_AUTHORITY;
+  const accepted = fresh(process.env);
+  assert.equal(accepted.status, 0, accepted.stderr);
+  assert.match(fresh(withoutAuthority).stderr, /verification-only.*authority/);
+  const stripped = structuredClone(restored);
+  delete stripped.common.fix_back_verification;
+  for (const substitute of [{ fix_back_red: {} }, { fix_back_unrecognized: true }]) {
+    const common = { ...stripped.common, ...substitute };
+    const inline = JSON.stringify({ ...stripped, common,
+      reviewers: stripped.reviewers.map(row => ({ ...row, input: common })) });
+    assert.ok(Buffer.byteLength(inline) < reviewTransferLimits.unit_bytes);
+    writeFileSync(binding, inline);
+    assertPreparationBlock(() => preparation.verifyReviewerDelivery(input.root, 42, obs, { reviews }, null),
+      /verification-only.*BLOCK/);
+  }
+  stripped.common.implementation.mode = 'implement';
+  stripped.common.implementation.previous_head_sha = input.contract.base_sha;
+  writeFileSync(binding, JSON.stringify(stripped));
+  assert.match(fresh(process.env).stderr, /verification-only.*BLOCK/);
+  writeFileSync(binding, stored);
+  writeFileSync(join(input.artifact_root, restored.common.fix_back_verification.runs[1].completion.path), '{}');
+  assert.match(fresh(process.env).stderr, /verification-only.*artifact/);
+});
+
+for (const scenario of ['weaken', 'mixed', 'code', 'forged', 'old', 'missing', 'fails', 'red', 'null', 'stale', 'unrelated',
+  'table-omitted', 'table-reordered', 'table-mutation']) {
+  test(`verification-only review: ${scenario} -> stops before dispatch`, t => {
+    const input = verificationFixture(t, scenario);
+    if (scenario === 'red') input.fix_back_red = null;
+    if (scenario === 'null') input.fix_back_verification = null;
+    if (scenario === 'stale') input.implementation.previous_head_sha = input.contract.base_sha;
+
+    assert.throws(() => prepareReviewInput(input), error =>
+      error.kind === 'input-preparation' && error.fix_back_eligible === false && /verification-only/.test(error.message));
+  });
+}
+
 test('review sensitivity: one fault and three selections -> every selection has its own exact four runs', t => {
   const { input } = sensitivityFixture(t, { additional: () => {} });
   const { common } = prepareReviewInput(input);
@@ -2393,25 +2739,7 @@ function migrationReceiptFixture(t, reversedBlockers = false, privateArtifacts =
   };
   const prepared = file('prior-prepared.json', transfer);
   const grant = hash(readFileSync(prepared));
-  const manifest = JSON.parse(readFileSync(join(input.artifact_root, transfer.transfer.manifest.path)));
-  const pageRefs = [transfer.transfer.manifest, ...manifest.units.map(({ reference }) => reference)];
-  const parent = 'fixture-parent';
-  const native_root = join(realpathSync(input.artifact_root), 'native');
-  mkdirSync(join(native_root, 'tasks'), { recursive: true });
-  const native = (id, agent, result, calls) => {
-    const text = JSON.stringify(result);
-    const directory = join(native_root, 'children', id, 'sessions', id);
-    mkdirSync(directory, { recursive: true });
-    const task = join(native_root, 'tasks', `${id}.json`);
-    const session = join(directory, `fixture_${id}-session.jsonl`);
-    writeFileSync(task, JSON.stringify({ task_id: id, status: 'completed', agent_type: agent,
-      parent_session_id: parent, root_session_id: parent, child_session_id: `${id}-session`, final_response: text }));
-    writeFileSync(session, [
-      { type: 'session', id: `${id}-session`, spawnedBy: { taskId: id, parentSessionId: parent, rootSessionId: parent } },
-      ...calls, { message: { role: 'assistant', content: [{ type: 'text', text }] } },
-    ].map((entry) => JSON.stringify(entry)).join('\n'));
-    return { task, session };
-  };
+  const { parent, native_root, native, sessions } = nativeReviewFixture(input, transfer, grant);
   const blocker = { reviewer: 'contract', signature: 'receipt:stale', evidence: 'Historical status stale',
     fix_back_eligible: true, status: 'unresolved' };
   const codeBlocker = { ...blocker, reviewer: 'code', signature: 'receipt:content' };
@@ -2421,14 +2749,7 @@ function migrationReceiptFixture(t, reversedBlockers = false, privateArtifacts =
     blockers: reviewer === 'contract' ? [blocker] : reversedBlockers && reviewer === 'code' ? [codeBlocker] : [],
     evidence: [{ acceptance: 'fixture', locations: [`${pair[0]}:1`] }], observations: [],
   }));
-  const reviewers = reviews.map((review, index) => native(`st_1${index}`, review.agent, review,
-    pageRefs.flatMap((reference, page) => {
-      const id = `page-${page}`;
-      return [{ message: { role: 'assistant', content: [{ type: 'toolCall', id,
-        name: 'mcp_fluo_review_read_page', arguments: { grant, index: page === 0 ? null : page - 1 } }] } },
-      { message: { role: 'toolResult', toolCallId: id, isError: false,
-        content: [{ type: 'text', text: readFileSync(join(input.artifact_root, reference.path), 'utf8') }] } }];
-    })));
+  const reviewers = sessions(reviews);
   const aggregate = file('prior-aggregate.json', { head_sha: previous, preflight_sha256: policy.sha256,
     active_axes: policy.active_axes, reviews: reversedBlockers ? reviews.slice().reverse() : reviews });
   git(root, 'checkout', '-q', 'main');
@@ -2523,6 +2844,37 @@ function migrationReceiptFixture(t, reversedBlockers = false, privateArtifacts =
   input.fix_back_migration_receipt = { capture_id };
   return { input, previous, head, identity, pair, captureRoot, captureStore, evidence_parent,
     binding, receipt, observation, aggregate, authority, authorityPath, reviewers };
+}
+
+function nativeReviewFixture(input, transfer, grant) {
+  const manifest = JSON.parse(readFileSync(join(input.artifact_root, transfer.transfer.manifest.path)));
+  const pageRefs = [transfer.transfer.manifest, ...manifest.units.map(({ reference }) => reference)];
+  const parent = 'fixture-parent';
+  const native_root = join(realpathSync(input.artifact_root), 'native');
+  mkdirSync(join(native_root, 'tasks'), { recursive: true });
+  const native = (id, agent, result, calls) => {
+    const text = JSON.stringify(result);
+    const directory = join(native_root, 'children', id, 'sessions', id);
+    mkdirSync(directory, { recursive: true });
+    const task = join(native_root, 'tasks', `${id}.json`);
+    const session = join(directory, `fixture_${id}-session.jsonl`);
+    writeFileSync(task, JSON.stringify({ task_id: id, status: 'completed', agent_type: agent,
+      parent_session_id: parent, root_session_id: parent, child_session_id: `${id}-session`, final_response: text }));
+    writeFileSync(session, [
+      { type: 'session', id: `${id}-session`, spawnedBy: { taskId: id, parentSessionId: parent, rootSessionId: parent } },
+      ...calls, { message: { role: 'assistant', content: [{ type: 'text', text }] } },
+    ].map((entry) => JSON.stringify(entry)).join('\n'));
+    return { task, session };
+  };
+  const sessions = reviews => reviews.map((review, index) => native(`st_1${index}`, review.agent, review,
+    pageRefs.flatMap((reference, page) => {
+      const id = `page-${page}`;
+      return [{ message: { role: 'assistant', content: [{ type: 'toolCall', id,
+        name: 'mcp_fluo_review_read_page', arguments: { grant, index: page === 0 ? null : page - 1 } }] } },
+      { message: { role: 'toolResult', toolCallId: id, isError: false,
+        content: [{ type: 'text', text: readFileSync(join(input.artifact_root, reference.path), 'utf8') }] } }];
+    })));
+  return { parent, native_root, native, sessions };
 }
 
 function deliveryBoundaryFixture(t, privateArtifacts = false) {
@@ -3083,6 +3435,32 @@ test('#4284: stale bindings, wrong package cwd, missing files and non-dry-run co
     input.evidence[1].receipt = store('bad-pack.json', { ...good, ...override });
     assertPreparationBlock(() => prepareReviewInput(input), /pack|focused/u);
   }
+});
+
+test('Changeset fix-back: verification BLOCK on missing release metadata -> Git proof without coverage', t => {
+  const { root, input, previous, store } = metadataFixture(t, { withPack: true });
+  const { policy, contract } = input;
+  const review = buildReviewFact({ head_sha: previous, preflight_sha256: policy.sha256, active_axes: policy.active_axes,
+    reviews: policy.active_axes.map(reviewer => ({
+      reviewer, agent: `fluo-${reviewer}-reviewer`, reviewed_head_sha: previous, preflight_sha256: policy.sha256,
+      verdict_signal: reviewer === 'verification' ? 'BLOCK' : 'PASS',
+      blockers: reviewer === 'verification' ? [{ reviewer, signature: 'missing-release-metadata',
+        evidence: 'Expected a patch Changeset', status: 'unresolved', fix_back_eligible: true }] : [],
+      observations: [], evidence: [{ acceptance: 'release intent', locations: ['packages/core/README.md:1'] }],
+    })) }, previous, policy);
+  const facts = { preflight: { value: contract }, review: { head: previous, value: review, accepted_at: new Date().toISOString() } };
+  const plan = JSON.parse(readFileSync(join(input.artifact_root, input.observation.path)));
+  Object.assign(plan.obs, { laneId: 'metadata', branch: 'issue-42', facts });
+  input.observation = store('metadata-block.json', plan);
+  mkdirSync(join(root, '.omo/lanes'));
+  writeFileSync(join(root, '.omo/lanes/metadata.json'), JSON.stringify({ version: 4, lane_id: 'metadata',
+    issues: { 42: { issue: 42, branch: 'issue-42', facts } } }));
+
+  const prepared = prepareReviewTransfer(input);
+
+  assert.equal(prepared.common.fix_back_release_metadata.changeset.path, metadataPath);
+  assert.equal(prepared.common.fix_back_verification, undefined);
+  preparation.verifyReviewerDelivery(realpathSync(root), 42, plan.obs, {}, null);
 });
 
 for (const large of [false, true]) {

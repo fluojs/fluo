@@ -30,14 +30,20 @@ to preparation; do not duplicate them in another runner just for a receipt.
 
 ## Test-only executable fix-back
 
+For [verification coverage](../../execute-lane/references/verification-coverage.md),
+add only the missing tests authorized by the lead. Exercise the public behavior,
+keep existing assertions intact and report the selected names and results.
+If a new assertion exposes a defect, preserve that failure and stop before
+changing product code. A passing test is not a historical RED.
+
 For an explicitly approved [timeout-to-assertion comparison](../../execute-lane/references/test-sensitivity.md)
 the lead supplies a single exact test patch and its digest with the original
 BLOCK. Apply only that patch to the assigned starting HEAD. Do not apply
 the diagnostic product mutations, change timeouts or run the lead's comparison.
 Run every required check, preserve the ordinary fix-back Result and report
-any mismatch before committing. For projected product fixes:
+any mismatch before committing.
 
-Use the lead-owned
+For projected product fixes use the lead-owned
 [decision and retention procedure](../../execute-lane/references/operations.md#test-only-executable-fix-back).
 The complete test/fixture projection on the actual previous head must fail
 at the named test-body assertion, then the same selection must pass on the

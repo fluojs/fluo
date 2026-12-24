@@ -153,8 +153,14 @@ historical RED or resolution of that issue.
 2. Prepare a different **clean**, detached, owner-controlled checkout per
    selection (`git worktree add --detach .worktrees/<unique-name> <reviewed-sha>`).
    No ignored inputs except approved `node_modules`. Use physical absolute
-   paths. Keep the issue checkout idle. Run from the trusted root, with the
-   normal lead environment:
+   paths. Keep the issue checkout idle. For packages Vitest, check the
+   inherited lead PATH **inside** dev-env: the workspace closure defaults
+   to `npm` unless `npm_config_user_agent` or `npm_execpath` selects `pnpm`
+   or `yarn`. Package scripts also need `node`, `pnpm` and the installation's
+   executable `.bin/babel` and `.bin/tsc`. Append approved missing tools to
+   PATH there without replacing Node. Do not prepopulate ignored `dist` or
+   report files; global setup can generate them during execution.
+   Run from the trusted root, with the normal lead environment:
 
    ```sh
    prep=.agents/skills/execute-lane/scripts/workflow-preparation.mjs
@@ -181,7 +187,9 @@ historical RED or resolution of that issue.
    test-body RED. A pass, wrong frame, setup failure, dirty checkout,
    unsupported runner or incomplete execution is `input-preparation`,
    `fix_back_eligible:false`. Keep the evidence and unresolved BLOCK,
-   stop and escalate; do not delete the directory to retry. No lane write,
+   stop and escalate; do not delete the directory to retry. Only the
+   [pre-collection case below](#one-pre-collection-setup-reentry) permits
+   a separate first assertion attempt. No lane write,
    retry grant, cleanup authority or prospective GREEN is implied.
 4. Re-plan and run ordinary `implement` with the same wrapper. Give the
    registered `fluo-issue-implementer` the approved patch bytes, digest and
@@ -210,6 +218,58 @@ historical RED or resolution of that issue.
    Reviewers get all originals and pairs; only fresh
    independent review and the remaining gates can advance the issue.
    Outside this route, retain the historical single-reference format.
+
+### One pre-collection setup reentry
+
+Only the lead may approve this after inspecting the original `approved.json`
+and complete `0/`, confirming the sole failed run stopped in Vitest global
+setup **before any module, suite or test**, and independently checking the
+repaired environment. A log message alone is not evidence. Preserve the
+original detached projection and its ignored reporter output. No incomplete
+streams, missing private completion, other run, assertion, or ambiguous failure.
+Re-plan and confirm the identical unresolved BLOCK, accepted contract, reviewed
+head and clean idle assignment. Stop if anything changed.
+
+From the trusted root, use the same approved tool checkout and Node path as
+before (including the exact absolute reporter argv). Read the digest without
+running tests or writing evidence:
+
+```sh
+prep=<absolute-approved-tool-checkout>/.agents/skills/execute-lane/scripts/workflow-preparation.mjs
+original=.omo/fix-back-first-red-<issue>-<previous-sha>
+node --input-type=module -e 'import {pathToFileURL} from "node:url";
+  const {readFailedSetup} = await import(pathToFileURL(process.argv[1]));
+  process.stdout.write(readFailedSetup(process.argv[2]).sha256 + "\n")' "$prep" "$original"
+```
+
+After explicit approval, copy the original request into a **new** input,
+replace only each `selections[].checkout` with a fresh clean detached checkout
+as in step 2, and add `setup_reentry:{"approved_by":"lead","sha256":"<digest>"}`.
+
+Only if the original `failure.test` was the exact space-joined Vitest runner
+title instead of the nested reporter `fullName`, inspect the suite titles and
+expanded case names in the original projection. The lead must explicitly
+approve each corrected `selections[].failure.test` in the new input, e.g.
+`range (v1.0) > check lower`. Add `reporter_names` **inside** `setup_reentry`
+for exactly the corrected entries in blocker order:
+
+```json
+{"approved_by":"lead","sha256":"<digest>","reporter_names":[
+  {"signature":"lower","full_name":"range (v1.0) > check lower"}
+]}
+```
+
+Use distinct exact names and signatures. The title components must reconstruct
+the original space-joined title and its literal escaped `^…$` pattern. Stop
+on ambiguous boundaries. Never edit the original evidence, command, argv,
+file, assertion line or patch. Use the approved reporter name unchanged for
+both `fix-back-red` replay and `fix-back-green`; the proof compares it exactly.
+
+Run `node "$prep" fix-back-first-red <new-input.json>` once. Exclusive
+`setup-reentry/` creation consumes the attempt even if it fails. Never remove
+or replace it. The original `approved.json` and `0/` stay unchanged. Only
+all named assertion REDs can create the usual top-level `receipt.json`.
+Continue at step 4 with that reference; keep both histories through delivery.
 
 ## Preserve historical RED before dispatch
 
@@ -279,6 +339,13 @@ contract.
 
 ## Test-only executable fix-back
 
+Classify the **original unresolved findings** before assigning work. If every
+finding is a verification request for missing tests of already-correct behavior,
+use [verification coverage](verification-coverage.md). Explain which contract
+each assertion protects and what failure it would detect. If the behavior is
+wrong, uncertain, or a product correction is also required, do not use that
+route. A failing product assertion is not a coverage gap.
+
 If the maintainer has separately selected a test's failure mode as the
 subject of an unresolved code BLOCK, use the
 [timeout-to-assertion comparison](test-sensitivity.md) only within its
@@ -347,7 +414,7 @@ cannot admit a changed selected test file. The bounded [Changeset-only Git evide
 
 ### Approved persisted-identity coverage proof
 
-The sole additional coverage-only route is an explicitly accepted criterion
+The separate persisted-identity route requires an explicitly accepted criterion
 for the first observation of `observeResumeRelease`'s persisted
 `followupDispatch.identity` guard. The original code BLOCK must concern missing
 coverage, not defective product behavior, and the retained user decision must

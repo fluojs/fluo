@@ -9,7 +9,9 @@ command. Verify the actual behavior and complete patch, not just the counts.
 No single pair covers another finding. This prospective path cannot replace
 missing historical evidence. Otherwise the single receipt below is unchanged.
 
-The lead applies the
+For missing tests of already-correct behavior, see the distinct
+[verification coverage route](../../execute-lane/references/verification-coverage.md).
+It cannot replace required assertion evidence. For product fixes the lead applies the
 [test-only executable fix-back rules](../../execute-lane/references/operations.md#test-only-executable-fix-back)
 before dispatch. A pass of the complete test/fixture projection on the actual
 previous head is not RED, even if a separate diagnostic mutation fails; retain
