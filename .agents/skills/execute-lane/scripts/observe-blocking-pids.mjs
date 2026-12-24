@@ -51,7 +51,12 @@ function observe(reportFile, assignedWorktree) {
   requireObservation([...live].every(pid => Number.isSafeInteger(pid) && pid > 0) && live.has(process.pid),
     'process table unavailable or incomplete');
   const remaining = [...processes.keys()].filter(pid => live.has(pid));
-  return { status: remaining.length ? 'pids-present' : 'pids-absent', remaining };
+  // The server inherits the first client's cwd even when later clients
+  // belong to other worktrees. This hint never releases the original PID.
+  const potentialSharedServers = remaining.filter(pid =>
+    /(?:^|\/)biome\s+__run_server(?:\s|$)/u.test(processes.get(pid).command));
+  return { status: remaining.length ? 'pids-present' : 'pids-absent', remaining,
+    ...(potentialSharedServers.length ? { potentialSharedServers } : {}) };
 }
 
 try {

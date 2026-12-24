@@ -70,7 +70,8 @@ node .agents/skills/execute-lane/scripts/review-read-files.mjs "$grant" --short-
 ```
 
 The command validates the grant and complete transfer before returning
-`{directory,count,ends}`. Give this output, the original transfer, grant and
+`{directory,count,ends}` plus `format: "framed-v1"` for new short display
+directories. Give this output, the original transfer, grant and
 exact head to each assigned reviewer. Generate numbered absolute paths from
 `directory` and `count` for the dispatch when they fit the envelope limit.
 Use the exact returned directory. `--short-paths` pins the complete grant
@@ -81,15 +82,22 @@ session or replace the full grant in the challenge or authority.
 Include the following instructions
 directly in dispatch, superseding any older checkout's reader instructions:
 
-1. Use only native `read` on absolute `<directory>/0.txt` through
+1. Read the challenge alone. Wait for its actual result before requesting
+   page zero, even when the tool supports batches.
+   Use only native `read` on absolute `<directory>/0.txt` through
    `<directory>/<count-1>.txt`, once each in numeric order. Specify
    `offset:1, limit:2000` every time. Wait for each result before the next
    call. Do not substitute a summary, raw artifact, shell or MCP call.
 2. `ends` gives the inclusive last file number for the manifest, then each
    unit. Consume the first text block of each result, excluding separate
    runtime instruction blocks (including a separate project memory notice
-   for the lead's `.omo`). Never remove text from the first block to match
-   a digest. Remove literal display line breaks (never escaped JSON `\n`)
+   for the lead's `.omo`). For `framed-v1` check the first line
+   `[manifest part i/n]` or `[unit k part i/n]` and the last line `[continue]`
+   or `[end group]`. A continuation can end inside a string. Missing or
+   mismatched framing is an error. Keep these lines intact in the native
+   transcript; exclude them only when assembling the payload. Older unframed
+   pages have no such lines. Never remove payload text to match a digest.
+   Remove literal display line breaks (never escaped JSON `\n`)
    and join the files for each manifest or unit without separators. Each
    file is at most 4,096 UTF-8 bytes. Compare the manifest binding and
    prepared digest with the dispatch before consuming all units as above.

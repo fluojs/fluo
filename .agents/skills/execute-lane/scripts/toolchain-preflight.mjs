@@ -91,12 +91,14 @@ function probe(name, expected, accepts = observed => observed === expected) {
 
 try {
   const args = process.argv.slice(2);
+  const release = args.at(-1) === '--release';
+  if (release) args.pop();
   const focused = args.at(-1) === '--focused';
   if (focused) args.pop();
   const useWorker = focused && args.length === 0;
   const version = useWorker ? process.versions.node : args[1];
   if ((!useWorker && (args.length !== 2 || args[0] !== '--node-version')) || !stable.test(version)) {
-    throw new Error('Usage: node toolchain-preflight.mjs --focused | --node-version <version> [--focused]');
+    throw new Error('Usage: node toolchain-preflight.mjs (--focused | --node-version <version> [--focused]) [--release]');
   }
   const manifest = JSON.parse(readFileSync(new URL('../../../../package.json', import.meta.url), 'utf8'));
   const pin = typeof manifest.packageManager === 'string' && /^pnpm@(.+)$/u.exec(manifest.packageManager)?.[1];
@@ -110,6 +112,7 @@ try {
   } else {
     probe('pnpm', pin);
   }
+  if (release) probe('npm', 'stable version', observed => stable.test(observed));
   report.status = 'passed';
 } catch (error) {
   Object.assign(report, { kind: 'input-preparation', fix_back_eligible: false, reason: error.message });

@@ -42,12 +42,17 @@ export function prepareReviewFiles(grant, short) {
   const parent = privateDirectory(resolve(state, 'review-read-pages'));
   const directory = privateDirectory(resolve(parent, short ? shortPageName(grant) : grant));
   if (short) pinPageGrant(directory, grant);
+  // A retained grant may already have raw display files from an older lead.
+  const first = resolve(directory, '0.txt');
+  const existing = lstatSync(first, { throwIfNoEntry: false });
+  const framed = short && (!existing || (existing.isFile() && existing.nlink === 1 &&
+    readFileSync(canonical(first), 'utf8').startsWith('[manifest part ')));
   let count = 0;
   const ends = [];
   for (const reference of [transfer.manifest, ...manifest.units.map(unit => unit.reference)]) {
     const text = read(reference);
     check(!/[\r\n]/u.test(text), 'expected compact review JSON');
-    for (const part of readParts(text)) {
+    for (const part of readParts(text, framed ? ends.length : undefined)) {
       const file = resolve(directory, `${count++}.txt`);
       try { writeFileSync(file, part, { flag: 'wx', mode: 0o400 }); }
       catch (error) { if (error.code !== 'EEXIST') throw error; }
@@ -58,7 +63,7 @@ export function prepareReviewFiles(grant, short) {
     ends.push(count - 1);
   }
   check(readFileSync(canonical(path)).equals(bytes), 'revoked review grant');
-  return { directory, count, ends };
+  return { directory, count, ends, ...(framed ? { format: 'framed-v1' } : {}) };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

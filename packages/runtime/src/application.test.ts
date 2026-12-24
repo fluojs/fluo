@@ -1,4 +1,5 @@
 import { createNodeTestApplication, startNodeTestApplication } from './test-support/application.js';
+import { randomUUID } from 'node:crypto';
 import { request as httpsRequest } from 'node:https';
 import type { AddressInfo } from 'node:net';
 import { Inject, Scope } from '@fluojs/core';
@@ -75,23 +76,23 @@ async function fetchForTest(...args: Parameters<typeof fetch>): Promise<Response
   return registerResponseForCleanup(await fetch(...args));
 }
 
-async function resolveNodeApplicationUrl(app: Awaited<ReturnType<typeof createNodeTestApplication>>): Promise<string> {
+async function resolveNodeApplicationAdapter(app: Awaited<ReturnType<typeof createNodeTestApplication>>) {
   const adapter = await app.get(HTTP_APPLICATION_ADAPTER);
 
   if (!(adapter instanceof NodeHttpApplicationAdapter)) {
     throw new Error('Expected the test application to use the Node HTTP adapter.');
   }
 
+  return adapter;
+}
+
+async function resolveNodeApplicationUrl(app: Awaited<ReturnType<typeof createNodeTestApplication>>): Promise<string> {
+  const adapter = await resolveNodeApplicationAdapter(app);
   return adapter.getListenTarget().url;
 }
 
 async function resolveNodeApplicationPort(app: Awaited<ReturnType<typeof createNodeTestApplication>>): Promise<number> {
-  const adapter = await app.get(HTTP_APPLICATION_ADAPTER);
-
-  if (!(adapter instanceof NodeHttpApplicationAdapter)) {
-    throw new Error('Expected the test application to use the Node HTTP adapter.');
-  }
-
+  const adapter = await resolveNodeApplicationAdapter(app);
   const address = adapter.getServer().address();
   if (!address || typeof address === 'string') {
     throw new Error('Failed to resolve the bound test port.');
@@ -2351,15 +2352,30 @@ describe('bootstrapApplication', () => {
       cors: false,
       globalPrefix: '///api//',
       globalPrefixExclude: [pattern],
+      host: '127.0.0.1',
       port: 0,
     }));
+    const adapter = await resolveNodeApplicationAdapter(app);
+    const listenerId = randomUUID();
+    adapter.getServer().prependListener('request', (_request, response) => {
+      response.setHeader('x-test-listener', listenerId);
+    });
     await app.listen();
-    const url = await resolveNodeApplicationUrl(app);
+    const { bindTarget, url } = adapter.getListenTarget();
+    const port = await resolveNodeApplicationPort(app);
+    expect(bindTarget).toBe(`127.0.0.1:${port}`);
+    expect(url).toBe(`http://${bindTarget}`);
+
+    async function fetchFromListener(path: string) {
+      const response = await fetchForTest(`${url}${path}`, { redirect: 'manual' });
+      expect(response.headers.get('x-test-listener'), `GET ${url}${path} returned ${response.status} (${bindTarget})`).toBe(listenerId);
+      return response;
+    }
 
     const [root, user, prefixedUser] = await Promise.all([
-      fetchForTest(`${url}/`),
-      fetchForTest(`${url}/users/42`),
-      fetchForTest(`${url}/api/users/42`),
+      fetchFromListener('/'),
+      fetchFromListener('/users/42'),
+      fetchFromListener('/api/users/42'),
     ]);
 
     expect(root.status).toBe(200);
