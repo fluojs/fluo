@@ -4,6 +4,12 @@ import type { GraphqlAsyncModuleOptions, GraphqlWebSocketLimitsOptions } from '.
 
 let graphqlPublicApi: typeof import('./index.js');
 
+vi.doMock('node:async_hooks', () => {
+  throw new Error('Root @fluojs/graphql imports must not load node:async_hooks.');
+});
+vi.doMock('node:module', () => {
+  throw new Error('Root @fluojs/graphql imports must not load node:module before bootstrap.');
+});
 vi.doMock('graphql-ws', () => {
   throw new Error('Root @fluojs/graphql imports must not load graphql-ws until websocket transport is enabled.');
 });
@@ -29,8 +35,8 @@ describe('@fluojs/graphql public API surface', () => {
     expectTypeOf<GraphqlWebSocketLimitsOptions>().toEqualTypeOf<GivenDocumentedWebSocketLimits>();
   });
 
-  it('keeps websocket transport dependencies behind the enabled websocket branch', () => {
-    expect(graphqlPublicApi.GraphqlModule).toHaveProperty('forRoot');
+  it('imports and registers GraphqlModule without loading Node module or websocket dependencies', () => {
+    expect(graphqlPublicApi.GraphqlModule.forRoot()).toBeTypeOf('function');
   });
 
   it('keeps documented supported root-barrel exports', () => {

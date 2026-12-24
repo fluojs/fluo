@@ -26,7 +26,9 @@ pnpm add @fluojs/graphql graphql graphql-yoga
 
 이 패키지는 패치된 GraphQL Tools 의존성(`@graphql-tools/utils` >=12.0.1)을 포함하는 `graphql-yoga@^5.24.5`와 `graphql@^16.13.1`을 요구합니다. 업그레이드할 때 application lockfile을 갱신하세요. Workspace 전용 override는 필요하지 않습니다. 기존 module registration, resolver, subscription API는 호환성을 유지합니다.
 
-`@fluojs/graphql`은 Node.js `>=24.0.0 <27`을 지원하며, 이 정확한 범위를 `engines.node`로 선언합니다. 이 범위는 패키지 자체의 검증된 Node 지원 계약입니다. Portable `@fluojs/runtime`과 `@fluojs/config`에는 package-wide `engines.node`가 없으며, config의 Node 전용 env-file 및 watch 기능은 실행 시점에 보호됩니다. HTTP query/mutation과 기본 SSE subscription 경로는 내부적으로 Web-standard request/response primitive를 사용하지만, 이 구현 세부 사항이 Bun, Deno, Cloudflare Workers에 대한 package 지원을 의미하지는 않습니다. 전체 dependency metadata와 native runtime suite가 완전한 GraphQL 계약을 입증하기 전까지 해당 runtime은 지원하지 않습니다. 선택적 WebSocket subscription에는 server-backed Node HTTP/S upgrade 표면을 노출하는 adapter도 필요합니다.
+`@fluojs/graphql`의 검증된 런타임은 Node.js `>=24.0.0 <27`입니다. 패키지 전체에 적용되는 `engines.node` 제약은 선언하지 않습니다. Bun, Deno, Cloudflare Workers는 여전히 지원하지 않습니다.
+
+패키지를 import하거나 `GraphqlModule`을 등록할 때는 WebSocket 전송 모듈을 로드하지 않습니다. 부트스트랩 시에는 `node:module`을 사용하는 대신 변경 가능한 GraphQL 헬퍼를 직접 import합니다. WebSocket 구독을 활성화할 때만 `graphql-ws`와 `ws`를 로드하며, 이때는 upgrade를 지원하는 Node HTTP/S 어댑터가 필요합니다.
 
 ## 사용 시점
 
@@ -355,5 +357,5 @@ GraphqlModule.forRoot({
 - `../../examples/graphql/README.ko.md`: module registration, resolver discovery, operation 범위 DataLoader 사용, SSE subscription을 다루는 공식 실행 가능 애플리케이션입니다.
 - `packages/graphql/src/module.test.ts`: 모듈 등록, resolver 실행, request-scoped container, subscription, guardrail 기본값을 다루는 통합 테스트 및 사용 예제.
 - `packages/graphql/src/field-resolver-input.test.ts`: Object field DTO input의 HTTP, request scope, validation, scalar/list argument, subscription, binding collision을 실행 가능한 형태로 검증하는 테스트.
-- `packages/graphql/src/runtime-support.test.ts`: Package의 Node.js engine 하한이 필수 first-party dependency graph에서 가장 높은 하한 이상인지 검증하는 회귀 테스트.
+- `packages/graphql/src/runtime-support.test.ts`: 패키지가 `engines.node`를 선언하지 않으며 필수 의존성이 지원하는 Node.js 범위를 제한하지 않는지 검증합니다.
 - `packages/graphql/field-resolver-rfc.md`: Object field resolver의 구현된 계약과 후속 범위.

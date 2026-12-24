@@ -8,36 +8,18 @@ interface PackageManifest {
   readonly dependencies?: Readonly<Record<string, string>>;
 }
 
-const portablePackages = [
-  '@fluojs/auth',
-  '@fluojs/cache-manager',
-  '@fluojs/config',
-  '@fluojs/core',
-  '@fluojs/cqrs',
-  '@fluojs/cron',
-  '@fluojs/di',
-  '@fluojs/diagnostics',
-  '@fluojs/discord',
-  '@fluojs/drizzle',
-  '@fluojs/email',
-  '@fluojs/event-bus',
-  '@fluojs/http',
-  '@fluojs/i18n',
-  '@fluojs/notifications',
-  '@fluojs/openapi',
-  '@fluojs/persistence',
-  '@fluojs/platform-bun',
-  '@fluojs/platform-cloudflare-workers',
-  '@fluojs/react',
-  '@fluojs/runtime',
-  '@fluojs/serialization',
-  '@fluojs/slack',
-  '@fluojs/socket.io',
-  '@fluojs/terminus',
-  '@fluojs/throttler',
-  '@fluojs/validation',
-  '@fluojs/websockets',
-];
+const nodeRuntimePackages = new Set([
+  '@fluojs/auth-http',
+  '@fluojs/jwt',
+  '@fluojs/metrics',
+  '@fluojs/mongoose',
+  '@fluojs/passport',
+  '@fluojs/platform-express',
+  '@fluojs/platform-fastify',
+  '@fluojs/platform-nodejs',
+  '@fluojs/queue',
+  '@fluojs/studio',
+]);
 
 // Babel 8 compiler releases require Node ^22.18.0 || >=24.11.0 upstream; fluo
 // keeps excluding Node 22, so every Babel-dependent tooling surface floors at
@@ -81,7 +63,9 @@ describe('Node support classification', () => {
     // Given: published runtime-neutral and native-host roots and their actual manifests.
     const { packages } = readPackageManifests();
     const manifests = new Map(packages.map((manifest) => [manifest.name, manifest]));
-    const pending = portablePackages.map((name) => [name]);
+    const pending = packages.filter(({ name, private: internal }) =>
+      !internal && !nodeRuntimePackages.has(name) && !compilerToolchainPackages.has(name),
+    ).map(({ name }) => [name]);
     const visited = new Set<string>();
     const violations: string[] = [];
 
@@ -115,22 +99,16 @@ describe('Node support classification', () => {
     const { packages } = readPackageManifests();
     const publicManifests = packages.filter((manifest) => !manifest.private);
 
-    // When: package managers consume the published Node support claims.
-    const omissions = publicManifests.filter((manifest) => manifest.engines?.node === undefined);
-
-    // Then: shared roots and mixed-host packages do not impose Node installation gates.
-    expect(omissions.map((manifest) => manifest.name).sort()).toEqual(portablePackages);
+    // A new public package must justify a Node gate, not opt out of one.
+    const declared = publicManifests.filter((manifest) => manifest.engines?.node !== undefined);
+    expect(declared.map(({ name }) => name).sort()).toEqual([...nodeRuntimePackages, ...compilerToolchainPackages].sort());
   });
 
   it('classifies every engines.node claim into the runtime or compiler toolchain floor', () => {
     // Given: the checked-in root and public package manifests.
     const { root, packages } = readPackageManifests();
     const publicManifests = packages.filter((manifest) => !manifest.private);
-    const nodeBound = publicManifests.filter((manifest) => !portablePackages.includes(manifest.name));
-
-    // Then: 18 Node-bound public packages, including auth-http, use their classified floor,
-    // and the private root workspace compiles through the Babel 8 toolchain.
-    expect(nodeBound).toHaveLength(18);
+    const nodeBound = publicManifests.filter(({ name }) => nodeRuntimePackages.has(name) || compilerToolchainPackages.has(name));
     for (const manifest of nodeBound) {
       expect(manifest.engines?.node, manifest.name).toBe(requiredNodeEngineRange(manifest));
     }

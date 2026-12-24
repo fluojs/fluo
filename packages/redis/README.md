@@ -22,6 +22,8 @@ Shared Redis connection layer for fluo. It provides a default app-scoped `ioredi
 npm install @fluojs/redis ioredis
 ```
 
+`ioredis` remains a required peer for the public types and default driver. Importing `@fluojs/redis` and calling `forRoot()` do not load that driver. Omitting package-wide `engines.node` does not extend runtime support; the host must support the selected driver and its network requirements.
+
 ## When to Use
 
 - When you need a shared Redis connection across multiple modules (caching, queues, throttlers).
@@ -36,7 +38,11 @@ These module/service fragments belong in an existing app and require Redis runni
 
 Use `RedisModule.forRoot(options)` to register the default Redis client and `RedisService` facade.
 
-`RedisModule.forRoot(...)` is intentionally synchronous and always creates a new `ioredis` client from Redis constructor options; it does not adopt an externally constructed client. When migrating from NestJS async dynamic modules such as `forRootAsync(...)`, resolve secrets, environment-specific hosts, and TLS options at the application boundary first, then pass the final Redis options into `forRoot(...)`. Keep externally constructed clients outside this module and close them from the application lifecycle. fluo does not defer Redis module wiring to an async factory hidden inside the module graph.
+`RedisModule.forRoot(...)` validates options and returns a module definition synchronously. Resolve secrets, hosts, and TLS options before calling it, including when migrating from NestJS `forRootAsync(...)`. During bootstrap, after duplicate registration checks, the client provider loads `ioredis` by default and creates a fresh client. Driver loading or construction errors fail bootstrap.
+
+To choose the constructor yourself, pass `clientFactory`, for example `clientFactory: (options) => new Redis(options)` with your own `Redis` import. The provider awaits the result instead of loading the default driver. Return a fresh, unconnected `ioredis`-compatible client per invocation and honor `lazyConnect: true`. Fluo injects that exact object and owns connection and shutdown.
+
+`RedisModule.forRoot(...)` does not adopt an externally constructed client. Do not return an existing or shared client from the factory: the module will close it on shutdown. Manage those clients separately.
 
 ```typescript
 import { Module } from '@fluojs/core';
@@ -93,8 +99,9 @@ An unnamed registration and a registration with `name: 'default'` own distinct r
 
 ### Option Normalization
 
-`RedisModuleOptions` is the caller-facing input to `RedisModule.forRoot(...)`, not the final `ioredis` constructor shape. It accepts ordinary `ioredis` options except `lazyConnect` and `name`, then adds four Fluo-only fields:
+`RedisModuleOptions` is the caller-facing input to `RedisModule.forRoot(...)`, not the final `ioredis` constructor shape. It accepts ordinary `ioredis` options except `lazyConnect` and `name`, then adds these Fluo-only fields:
 
+- `clientFactory` optionally replaces the default client constructor for this registration.
 - `name` identifies the Fluo registration and its DI tokens. It never becomes the `ioredis` constructor `name`. Each trimmed name is an application-wide ownership identity and can be registered only once.
 - `global` controls module visibility. The default registration is global unless set to `false`; named registrations are always scoped and reject `global: true`.
 - `lifecycle` configures Fluo-owned `connect()` and `quit()` timeout guardrails.
@@ -102,7 +109,7 @@ An unnamed registration and a registration with `name: 'default'` own distinct r
 
 Normalization happens before client construction in this order:
 
-1. Fluo removes `name`, `global`, `lifecycle`, and `sentinelName` from the ordinary ioredis options.
+1. Fluo removes `clientFactory`, `name`, `global`, `lifecycle`, and `sentinelName` from the ordinary ioredis options.
 2. It trims the registration `name`, then normalizes and validates the lifecycle timeouts.
 3. It rejects a blank registration name and rejects `global: true` on a named registration.
 4. It maps `sentinelName`, when present, to the ioredis constructor `name` and produces `RedisClientOptions`.
@@ -234,7 +241,8 @@ export class RedisConnectionsModule {}
 ### Types
 - `DefaultRedisModuleOptions`: Options accepted by the unnamed default Redis registration, including optional global alias visibility and lifecycle timeout controls.
 - `NamedRedisModuleOptions`: Options accepted by additional named Redis registrations, including required `name` and scoped lifecycle timeout controls.
-- `RedisModuleOptions`: Caller-facing union accepted by `RedisModule.forRoot(...)`. It combines ordinary ioredis options except `lazyConnect` and `name` with the Fluo-only `name`, `global`, `lifecycle`, and `sentinelName` fields.
+- `RedisModuleOptions`: Caller-facing union accepted by `RedisModule.forRoot(...)`. It combines ordinary ioredis options except `lazyConnect` and `name` with the Fluo-only `clientFactory`, `name`, `global`, `lifecycle`, and `sentinelName` fields.
+- `RedisClientFactory`: Receives `RedisClientOptions & { lazyConnect: true }` and returns `Redis | Promise<Redis>`.
 - `RedisClientOptions`: Normalized constructor-facing options after Fluo removes its module-only fields and maps `sentinelName` to the ioredis Sentinel `name`. The provider adds `lazyConnect: true` afterward as the final override.
 - `RedisLifecycleOptions`: Optional timeout controls for Fluo-owned `connect()` and `quit()` lifecycle commands.
 - `PersistencePlatformStatusSnapshot`, `RedisStatusAdapterInput`: Status snapshot input/output types.

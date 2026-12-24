@@ -7,26 +7,19 @@ import { enforceMandatoryFirstPartyDependencyEngineAlignment } from '../../../to
 const nodeListenerEngine = '>=24.0.0 <27';
 
 describe('@fluojs/microservices runtime support metadata', () => {
-  it('declares the Node.js range required by the published package contract', () => {
-    // Given: the published @fluojs/microservices manifest.
-    // When: its declared Node.js engine range is read.
-    // Then: it keeps the package-owned Node runtime range.
+  it('does not impose the TCP listener engine on the package root', () => {
     const manifest = readFileSync(new URL('../package.json', import.meta.url), 'utf8');
 
-    expect(JSON.parse(manifest)).toMatchObject({ engines: { node: nodeListenerEngine } });
+    expect(JSON.parse(manifest)).not.toHaveProperty('engines.node');
   });
 
-  it('matches the canonical Node platform support range', () => {
-    const microservicesManifest = readFileSync(new URL('../package.json', import.meta.url), 'utf8');
+  it('keeps TCP listener support aligned with the canonical Node platform range', () => {
     const nodePlatformManifest = readFileSync(new URL('../../platform-nodejs/package.json', import.meta.url), 'utf8');
 
-    expect(JSON.parse(microservicesManifest).engines.node).toBe(JSON.parse(nodePlatformManifest).engines.node);
+    expect(JSON.parse(nodePlatformManifest).engines.node).toBe(nodeListenerEngine);
   });
 
-  it('covers the highest Node.js floor in the mandatory fluo dependency graph', () => {
-    // Given: every mandatory @fluojs dependency of the root entrypoint.
-    // When: their engine floors are compared with the microservices floor.
-    // Then: no dependency requires a newer Node.js release than microservices advertises.
+  it('allows the full supported Node range across mandatory dependencies', () => {
     expect(() => enforceMandatoryFirstPartyDependencyEngineAlignment(
       undefined, new Set(['@fluojs/microservices']),
     )).not.toThrow();

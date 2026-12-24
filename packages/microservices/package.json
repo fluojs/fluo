@@ -21,9 +21,6 @@
     "url": "https://github.com/fluojs/fluo.git",
     "directory": "packages/microservices"
   },
-  "engines": {
-    "node": ">=24.0.0 <27"
-  },
   "publishConfig": {
     "access": "public"
   },

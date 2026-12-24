@@ -512,6 +512,7 @@ export function enforceMandatoryProductionDependencyEngineAlignment(
     }
   }
 
+  const violations = [];
   for (const { manifest: packageManifest, relativePath } of packageManifests.values()) {
     if (
       packageManifest.private ||
@@ -521,10 +522,9 @@ export function enforceMandatoryProductionDependencyEngineAlignment(
       continue;
     }
 
-    const packageRange = packageManifest.engines?.node;
-    if (packageRange === undefined) {
-      continue;
-    }
+    // Omitting an installation gate does not relax the supported Node window.
+    const declaredRange = packageManifest.engines?.node;
+    const packageRange = declaredRange === undefined ? nodeListenerEngineRange : declaredRange;
 
     assert(
       typeof packageRange === 'string' && packageRange.length > 0,
@@ -535,7 +535,7 @@ export function enforceMandatoryProductionDependencyEngineAlignment(
       const dependency = packageManifests.get(dependencyName);
       const dependencyRange = dependency === undefined
         ? lockedDependencyNodeEngineRange(lockfileText, relativePath.replace(/\/package\.json$/u, ''), dependencyName)
-        : dependency.manifest.engines?.node;
+        : dependency.manifest.engines?.node ?? nodeListenerEngineRange;
       if (dependencyRange === undefined) {
         continue;
       }
@@ -552,12 +552,17 @@ export function enforceMandatoryProductionDependencyEngineAlignment(
         !nodeEngineRangeIncludes(dependencyRange, version));
 
       if (incompatibleVersion !== undefined) {
-        throw new Error(
-          `${packageManifest.name} engines.node ${packageRange} permits Node ${formatNodeEngineVersion(incompatibleVersion)} ` +
-            `but mandatory ${dependencyName}${dependency === undefined ? ' locked' : ''} engines.node is ${dependencyRange}.`,
+        const source = dependency === undefined ? 'locked engines.node' :
+          dependency.manifest.engines?.node === undefined ? 'Node support' : 'engines.node';
+        violations.push(
+          `${packageManifest.name} ${declaredRange === undefined ? 'Node support' : 'engines.node'} ${packageRange} permits Node ${formatNodeEngineVersion(incompatibleVersion)} ` +
+            `but mandatory ${dependencyName} ${source} is ${dependencyRange}.`,
         );
       }
     }
+  }
+  if (violations.length > 0) {
+    throw new Error(violations.join('\n'));
   }
 }
 
@@ -3768,15 +3773,15 @@ export function enforceHttpCatchAllRouteGrammarDecision() {
 export function enforceHttpCustomMethodContract() {
   const expectedNodeListenerEngine = nodeListenerEngineRange;
   const nodeListenerManifestPaths = [
-    'packages/graphql/package.json',
     'packages/platform-express/package.json',
     'packages/platform-fastify/package.json',
     'packages/platform-nodejs/package.json',
-    'packages/testing/package.json',
   ];
-  const portableAdapterManifestPaths = [
+  const sharedManifestPaths = [
+    'packages/graphql/package.json',
     'packages/platform-bun/package.json',
     'packages/platform-cloudflare-workers/package.json',
+    'packages/testing/package.json',
   ];
   const documentationPaths = [
     'docs/CONTEXT.md',
@@ -3809,11 +3814,11 @@ export function enforceHttpCustomMethodContract() {
     );
   }
 
-  for (const manifestPath of portableAdapterManifestPaths) {
+  for (const manifestPath of sharedManifestPaths) {
     const manifest = JSON.parse(read(manifestPath));
     assert(
       manifest.engines?.node === undefined,
-      `${manifestPath} must not acquire a Node.js engine floor for fetch-style custom-method dispatch.`,
+      `${manifestPath} must leave the Node listener requirement to the host adapter.`,
     );
   }
 
@@ -4065,8 +4070,8 @@ export function enforceGraphqlRuntimeBoundaryDiscoverability() {
   const configPackageJson = JSON.parse(read('packages/config/package.json'));
 
   assert(
-    graphqlPackageJson.engines?.node === expectedNodeEngine,
-    `packages/graphql/package.json must cover the effective mandatory dependency floor with Node.js ${expectedNodeEngine}.`,
+    graphqlPackageJson.engines?.node === undefined,
+    'GraphQL must leave the Node listener engine requirement to the host adapter.',
   );
   assert(
     runtimePackageJson.dependencies?.['@fluojs/config'] === undefined,

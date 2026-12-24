@@ -28,6 +28,15 @@ function object(value: unknown): object {
   return value;
 }
 
+function resolveRollbackStorage(): typeof AsyncLocalStorage | undefined {
+  // Unlike service transaction context, rollback observation does not fall back to global ALS.
+  try {
+    return globalThis.process?.getBuiltinModule?.('node:async_hooks')?.AsyncLocalStorage;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Observes public Prisma adapter-pg SQL rollback and adapter cleanup without patching a client or engine.
  *
@@ -41,12 +50,12 @@ export function createPrismaRollbackObserver<TFactory extends object>(factory: T
   adapter: TFactory;
   rollbackObserver: TransactionRollbackObserver;
 } {
-  const Constructor = globalThis.process?.getBuiltinModule?.('node:async_hooks').AsyncLocalStorage;
-  if (!Constructor || Reflect.get(factory, 'adapterName') !== '@prisma/adapter-pg'
+  const Constructor = resolveRollbackStorage();
+  if (typeof Constructor !== 'function' || Reflect.get(factory, 'adapterName') !== '@prisma/adapter-pg'
     || typeof Reflect.get(factory, 'connect') !== 'function') {
     throw new TransactionRollbackCapabilityError();
   }
-  const scopes: AsyncLocalStorage<Attempt[]> = new Constructor();
+  const scopes = new Constructor<Attempt[]>();
   const rollbackObserver: TransactionRollbackObserver = {
     run: (callback) => scopes.run([], callback),
     beginAttempt() {

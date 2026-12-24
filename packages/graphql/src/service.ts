@@ -1,8 +1,6 @@
-import { createRequire } from 'node:module';
-
 import { Inject } from '@fluojs/core';
 import type { Container } from '@fluojs/di';
-import { Controller, type FrameworkRequest, Get, type HttpApplicationAdapter, type Middleware, type MiddlewareContext, type Next, Post } from '@fluojs/http';
+import { Controller, type FrameworkRequest, Get, type HttpApplicationAdapter, type Middleware, type MiddlewareContext, type Next, Post } from '@fluojs/http/portable';
 import type { OnApplicationBootstrap, OnApplicationShutdown } from '@fluojs/core';
 import type { ApplicationLogger, CompiledModule } from '@fluojs/runtime';
 import { APPLICATION_LOGGER, COMPILED_MODULES, HTTP_APPLICATION_ADAPTER, RUNTIME_CONTAINER } from '@fluojs/runtime/internal';
@@ -41,7 +39,6 @@ import type {
 import { GRAPHQL_OPERATION_CONTAINER, GRAPHQL_REQUEST_SCOPED_LOADER_CACHE } from './types.js';
 
 const GRAPHQL_CONTEXT_OVERRIDE = Symbol('fluo.graphql.context.override');
-const runtimeRequire = createRequire(import.meta.url);
 
 type YogaLike = {
   fetch(request: Request): Promise<Response>;
@@ -161,11 +158,12 @@ async function loadGraphqlDeps(): Promise<GraphqlDeps> {
   const graphqlSpecifier = 'graphql';
   const yogaSpecifier = 'graphql-yoga';
   const instanceOfSpecifier = 'graphql/jsutils/instanceOf.js';
-  const [graphqlMod, yogaMod] = await Promise.all([
+  const [graphqlMod, yogaMod, { default: instanceOfModule }] = await Promise.all([
     import(/* @vite-ignore */ graphqlSpecifier) as Promise<typeof import('graphql')>,
     import(/* @vite-ignore */ yogaSpecifier) as Promise<typeof import('graphql-yoga')>,
+    // The CommonJS default owns the mutable helper; the ESM namespace is read-only.
+    import(/* @vite-ignore */ instanceOfSpecifier) as Promise<{ default: GraphqlInstanceOfModule }>,
   ]);
-  const instanceOfModule: GraphqlInstanceOfModule = runtimeRequire(instanceOfSpecifier);
 
   return {
     GraphQLError: graphqlMod.GraphQLError,

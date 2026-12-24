@@ -2,7 +2,7 @@
 
 <p><a href="./README.md"><kbd>English</kbd></a> <strong><kbd>한국어</kbd></strong></p>
 
-Node.js `>=24.0.0 <27` fluo 애플리케이션을 위한 기본 request-level 테스트 헬퍼, 모듈 구성, 프로바이더 오버라이드 유틸리티입니다.
+fluo 애플리케이션을 위한 기본 request-level 테스트 헬퍼, 모듈 구성, 프로바이더 오버라이드 유틸리티입니다.
 
 `@fluojs/testing`은 fluo 애플리케이션 테스트를 위한 공식적인 기준(Baseline)을 제공합니다. 격리된 테스트 환경을 구축하고, 의존성을 가짜(Fake)나 목(Mock)으로 교체하며, 모듈 그래프에서 직접 컴포넌트를 resolve하거나 `Test.createApp(...).request(...).send()`로 가상 HTTP 요청을 실행하여 e2e 스타일 테스트를 수행할 수 있게 합니다.
 
@@ -22,11 +22,19 @@ Coordinated Node 24 릴리스를 준비한다면 패키지 업그레이드 전�
 
 ## 설치
 
+루트 패키지와 `./module`, `./http`, `./types` 서브패스에는 Vitest나 Node.js 리스너가 필요하지 않습니다.
+
+```bash
+pnpm add -D @fluojs/testing
+```
+
+Vitest `^4.1.11`은 선택적 peer dependency입니다. `@fluojs/testing/mock`을 import하려면 먼저 Vitest를 설치하세요. 아래 Vitest 예제를 실행하려면 데코레이터 도구도 함께 설치하세요.
+
 ```bash
 pnpm add -D @babel/core @babel/plugin-proposal-decorators @babel/preset-typescript @fluojs/testing @fluojs/vite vitest
 ```
 
-Vitest `^4.1.11`은 mock 헬퍼가 요구하는 peer dependency입니다. decorator는 single lazy Babel transform을 소유하는 `@fluojs/vite`로 설정하세요:
+decorator는 single lazy Babel transform을 소유하는 `@fluojs/vite`로 설정하세요:
 
 ```ts
 import { fluoDecoratorsPlugin } from '@fluojs/vite';
@@ -310,7 +318,7 @@ synthetic React test runtime은 필요한 setup을 줄이기보다 coverage를 �
 - **하니스 서브패스**: `platform-conformance`, `platform-shell-lifecycle-conformance`, `http-adapter-portability`, `web-runtime-adapter-portability`, `fetch-style-websocket-conformance`. HTTP portability harness는 adapter-owned bootstrap typing을 위해 `assertSupportsConditionalRequests()`, `assertSupportsCustomHttpRouteMethods()`, `assertSupportsSingleByteRanges()`, `assertSupportsHttpErrorRepresentations()`, `assertDoesNotCommitAbortedHttpErrorRepresentations()`, `assertSupportsPortableResponseCookies()`, `createConditionalRequestBootstrapOptions`, `createErrorRepresentationBootstrapOptions`, `NetworkHttpErrorRepresentationBootstrapOptions`, `WebHttpErrorRepresentationBootstrapOptions`를 노출합니다.
 - **Decorator 도구 지원**: `@fluojs/vite`의 `fluoDecoratorsPlugin({ sourceMaps: true, transformBoundary: 'test' })`
 
-Package manifest는 public body-bearing RFC `QUERY` portability assertion이 사용하는 검증된 Node listener window와 일치하도록 `engines.node >=24.0.0 <27`을 선언합니다. Node 24 미만과 Node 27 이상은 제외됩니다. 문서화된 경우 non-Node runtime 애플리케이션 테스트에서 runtime-native 도구를 사용할 수 있지만, 배포된 `@fluojs/testing` 패키지 자체는 이 정확한 Node.js engine 범위를 따릅니다.
+실제 Node.js 리스너에서 `HttpAdapterPortabilityHarness.assertSupportsCustomHttpRouteMethods()`를 실행할 때는 Node.js `>=24.0.0 <27`을 사용하세요. 이는 본문이 있는 RFC `QUERY` 요청을 검증한 범위이며 패키지 전체에 적용되는 `engines.node` 요구 사항이 아닙니다. 가상 요청과 fetch 기반 하니스에는 이 리스너가 필요하지 않습니다.
 
 ## 관련 패키지
 

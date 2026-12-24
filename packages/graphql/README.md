@@ -26,7 +26,9 @@ pnpm add @fluojs/graphql graphql graphql-yoga
 
 The package requires `graphql-yoga@^5.24.5` with patched GraphQL Tools dependencies (`@graphql-tools/utils` >=12.0.1) and `graphql@^16.13.1`. Refresh the application lockfile when upgrading; no workspace-only overrides are required. Existing module registration, resolvers, and subscription APIs remain compatible.
 
-`@fluojs/graphql` supports Node.js `>=24.0.0 <27` and declares that exact range through `engines.node`. That range is the package's own verified Node support contract; portable `@fluojs/runtime` and `@fluojs/config` have no package-wide `engines.node`, and config guards its Node-only env-file and watch features at execution. HTTP queries/mutations and the default SSE subscription path use Web-standard request/response primitives internally, but that implementation detail does not establish package support for Bun, Deno, or Cloudflare Workers. Those runtimes remain unsupported until the complete dependency metadata and native runtime suites prove the full GraphQL contract. Optional WebSocket subscriptions additionally require an adapter that exposes a server-backed Node HTTP/S upgrade surface.
+The verified runtime for `@fluojs/graphql` is Node.js `>=24.0.0 <27`. The package does not declare a package-wide `engines.node` constraint. Bun, Deno, and Cloudflare Workers remain unsupported.
+
+Importing the package and registering `GraphqlModule` do not load the WebSocket transport. At bootstrap, the package imports the mutable GraphQL helper directly instead of using `node:module`. Only enabled WebSocket subscriptions load `graphql-ws` and `ws` and require a Node HTTP/S adapter with upgrade support.
 
 ## When to Use
 
@@ -361,5 +363,5 @@ Supported synchronous `GraphqlModule.forRoot(...)` options include `schema`, `co
 - `../../examples/graphql/README.md`: Official runnable application for module registration, resolver discovery, operation-scoped DataLoader use, and an SSE subscription.
 - `packages/graphql/src/module.test.ts`: Integration tests and usage examples for module registration, resolver execution, request-scoped containers, subscriptions, and guardrail defaults.
 - `packages/graphql/src/field-resolver-input.test.ts`: Executable HTTP, request-scope, validation, scalar/list argument, subscription, and binding-collision coverage for object field DTO inputs.
-- `packages/graphql/src/runtime-support.test.ts`: Regression coverage that keeps the package's Node.js engine floor at or above the highest floor in its mandatory first-party dependency graph.
+- `packages/graphql/src/runtime-support.test.ts`: Checks that the package omits `engines.node` and its mandatory dependencies allow the supported Node.js range.
 - `packages/graphql/field-resolver-rfc.md`: Implemented contract and follow-up boundaries for object field resolvers.
