@@ -2,7 +2,7 @@
 
 <p><strong><kbd>English</kbd></strong> <a href="./README.ko.md"><kbd>한국어</kbd></a></p>
 
-Node.js `>=24.0.0 <27` Prisma lifecycle and ALS-backed transaction context for fluo applications. Connects a `PrismaClient` to the module system with automatic connection management and request-scoped transactions.
+`@fluojs/prisma` connects a `PrismaClient` to fluo's module system with automatic connection management and ALS-backed transactions. The supported Node.js range remains `>=24.0.0 <27`. The package sets no package-wide `engines.node` constraint. This does not extend support to other runtimes or change the requirements of your Prisma client and driver.
 
 ## Table of Contents
 
@@ -206,6 +206,8 @@ When `transaction()` is called while a transaction context is already active, `P
 
 ### Choosing Rollback from a Result
 
+Result rollback and `afterCommit` are supported only on Node.js `>=24.0.0 <27`. `createPrismaRollbackObserver` targets Prisma 7 interactive transactions with `@prisma/adapter-pg`. It checks whether `process.getBuiltinModule('node:async_hooks')` provides `AsyncLocalStorage`, not the runtime name or version. If the lookup fails or returns no ALS constructor, it throws `TransactionRollbackCapabilityError` rather than falling back to global ALS.
+
 First register native rollback confirmation. Include the module returned by this complete helper in application imports. A `forRootAsync` factory can return the same `rollbackObserver`; directly constructed wrappers/facades accept it in their existing runtime-options object too. It is not a native driver option.
 
 ```ts
@@ -338,7 +340,7 @@ PrismaModule.forRootAsync({
 
 Within one compiled application, downstream providers share the same resolved `PrismaService`, ALS transaction context, and lifecycle-managed client. Separate application containers receive independent factory results, so `$connect` / `$disconnect` ownership and request transaction state remain isolated.
 
-Native transaction boundaries require host-provided `AsyncLocalStorage` support. The package manifest declares `engines.node >=24.0.0 <27`, and the root wrapper is the documented Node.js `>=24.0.0 <27` Prisma integration path. `@fluojs/prisma` resolves ALS through `globalThis.AsyncLocalStorage` when a runtime exposes one, or through the host's `process.getBuiltinModule('node:async_hooks')` boundary on Node.js. If neither path is available or the host builtin lookup fails, `createPlatformStatusSnapshot().details.transactionContext` reports `unavailable`. With an interactive-transaction-capable client, `transaction()` and `requestTransaction()` reject before opening a Prisma transaction instead of using a synchronous stack fallback that would lose `current()` across async boundaries. Without a native runner, the non-strict direct-execution path remains available when neither `shouldRollback` nor `requireAfterCommit` is requested; initialization leaves readiness `ready` even though the context is `unavailable`.
+Native transaction boundaries require host-provided `AsyncLocalStorage`. `PrismaService` checks `globalThis.AsyncLocalStorage` first, then `process.getBuiltinModule('node:async_hooks')` on Node.js. If neither path is available or the builtin lookup fails, `createPlatformStatusSnapshot().details.transactionContext` reports `unavailable`. With an interactive-transaction-capable client, `transaction()` and `requestTransaction()` reject before opening a Prisma transaction instead of using a synchronous stack fallback that would lose `current()` across async boundaries. Without a native runner, the non-strict direct-execution path remains available when neither `shouldRollback` nor `requireAfterCommit` is requested; initialization leaves readiness `ready` even though the context is `unavailable`.
 
 ### Manual Module Composition
 

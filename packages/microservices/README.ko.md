@@ -31,7 +31,9 @@ gRPC transport는 `@grpc/grpc-js@^1.14.5`와 `@grpc/proto-loader@^0.8.0`을 요�
 
 ## 요구 사항
 
-`@fluojs/microservices`는 패키지 자체의 지원 계약인 Node.js `>=24.0.0 <27`를 요구합니다. Node 24 미만과 Node 27 이상은 지원하지 않습니다.
+`@fluojs/microservices`의 Node.js 지원 범위는 Node.js `>=24.0.0 <27`입니다. Node 24 미만과 Node 27 이상은 지원하지 않습니다.
+
+루트를 import해도 트랜스포트 구현이나 브로커 드라이버를 불러오지 않으므로 패키지 전체에 `engines.node`를 선언하지 않습니다. 그렇다고 다른 런타임에서 모든 트랜스포트의 동작을 보장하지는 않습니다. `@fluojs/microservices/tcp`가 서버를 시작하거나 소켓을 열려면 `node:net`이 필요합니다. 다른 트랜스포트는 선택한 드라이버나 애플리케이션이 제공하는 클라이언트의 런타임 요구 사항을 확인하세요.
 
 ## 사용 시점
 

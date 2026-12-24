@@ -1,11 +1,11 @@
 import type { Provider } from '@fluojs/di';
 import { defineModule, type ModuleType } from '@fluojs/runtime';
-import Redis from 'ioredis';
+import type Redis from 'ioredis';
 
 import { getRedisServiceToken, RedisService } from './redis-service.js';
 import { RedisLifecycleService } from './service.js';
 import { DEFAULT_REDIS_CLIENT_NAME, getRedisClientToken, REDIS_CLIENT } from './tokens.js';
-import type { RedisClientOptions, RedisLifecycleOptions, RedisModuleOptions } from './types.js';
+import type { RedisClientFactory, RedisClientOptions, RedisLifecycleOptions, RedisModuleOptions } from './types.js';
 
 const redisLifecycleTokens = new Map<string, symbol>();
 const REDIS_REGISTRATION_IDENTITIES = Symbol.for('fluo.redis.registration-identities');
@@ -27,20 +27,21 @@ function getRedisLifecycleToken(name: string): symbol {
   return created;
 }
 
-/**
- * Creates the providers that back Fluo's shared Redis integration.
- *
- * @param options Redis constructor options forwarded to `ioredis` with `lazyConnect` forced on.
- * @param name Optional Redis client name for additional named registrations.
- * @returns Providers for the raw client token, the JSON-aware facade, and lifecycle hooks.
- */
-function normalizeRedisModuleOptions(options: RedisModuleOptions): {
+const defaultClientFactory: RedisClientFactory = async (options) => {
+  const { createIoredisClient } = await import('./ioredis-client.js');
+  return createIoredisClient(options);
+};
+
+interface NormalizedRedisModuleOptions {
+  clientFactory: RedisClientFactory;
   clientOptions: RedisClientOptions;
   global: boolean;
   lifecycleOptions: RedisLifecycleOptions;
   name?: string;
-} {
-  const { global, lifecycle, name, sentinelName, ...clientOptions } = options;
+}
+
+function normalizeRedisModuleOptions(options: RedisModuleOptions): NormalizedRedisModuleOptions {
+  const { clientFactory = defaultClientFactory, global, lifecycle, name, sentinelName, ...clientOptions } = options;
   const normalizedName = name?.trim();
   const lifecycleOptions = normalizeRedisLifecycleOptions(lifecycle);
 
@@ -53,6 +54,7 @@ function normalizeRedisModuleOptions(options: RedisModuleOptions): {
   }
 
   return {
+    clientFactory,
     clientOptions: {
       ...clientOptions,
       ...(sentinelName === undefined ? {} : { name: sentinelName }),
@@ -98,7 +100,7 @@ function assertUniqueRedisRegistrationIdentities(identities: readonly RedisRegis
   }
 }
 
-function createRedisProviders(options: RedisClientOptions, lifecycleOptions: RedisLifecycleOptions, name?: string): Provider[] {
+function createRedisProviders({ clientFactory, clientOptions, lifecycleOptions, name }: NormalizedRedisModuleOptions): Provider[] {
   const clientToken = getRedisClientToken(name);
   const registrationIdentity: RedisRegistrationIdentity = {
     clientToken,
@@ -122,18 +124,17 @@ function createRedisProviders(options: RedisClientOptions, lifecycleOptions: Red
     },
   ];
 
+  const clientProvider: Provider = {
+    inject: [registrationGuardToken],
+    scope: 'singleton',
+    provide: clientToken,
+    useFactory: () => clientFactory({ ...clientOptions, lazyConnect: true }),
+  };
+
   if (clientToken === REDIS_CLIENT) {
     return [
       ...registrationProviders,
-      {
-        inject: [registrationGuardToken],
-        scope: 'singleton',
-        provide: REDIS_CLIENT,
-        useFactory: () => new Redis({
-          ...options,
-          lazyConnect: true,
-        }),
-      },
+      clientProvider,
       RedisService,
       {
         inject: [REDIS_CLIENT],
@@ -155,15 +156,7 @@ function createRedisProviders(options: RedisClientOptions, lifecycleOptions: Red
 
   return [
     ...registrationProviders,
-    {
-      inject: [registrationGuardToken],
-      scope: 'singleton',
-      provide: clientToken,
-      useFactory: () => new Redis({
-        ...options,
-        lazyConnect: true,
-      }),
-    },
+    clientProvider,
     {
       inject: [clientToken],
       provide: serviceToken,
@@ -219,7 +212,7 @@ export class RedisModule {
     return defineModule(RedisModuleDefinition, {
       global: normalized.global,
       exports: normalized.name === undefined ? [REDIS_CLIENT, RedisService] : [clientToken, serviceToken],
-      providers: createRedisProviders(normalized.clientOptions, normalized.lifecycleOptions, normalized.name),
+      providers: createRedisProviders(normalized),
     });
   }
 }

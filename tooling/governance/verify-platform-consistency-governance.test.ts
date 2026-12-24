@@ -5645,7 +5645,7 @@ describe('Terminus chooser discoverability', () => {
 });
 
 describe('GraphQL runtime boundary discoverability', () => {
-  it('keeps the GraphQL package engine aligned with the effective transitive dependency floor', () => {
+  it('keeps the GraphQL Node support window visible without a package-wide installation gate', () => {
     expect(() => enforceGraphqlRuntimeBoundaryDiscoverability()).not.toThrow();
   });
 
@@ -6912,12 +6912,24 @@ describe('mandatory first-party dependency Node engine alignment', () => {
   it('accepts a selected public package without an advertised Node engine floor', () => {
     // Given: the documented runtime-neutral i18n package with no engines.node declaration.
     // When: release governance evaluates its mandatory first-party dependency graph.
-    // Then: the absent public compatibility claim does not require an engine comparison.
+    // Then: its mandatory dependencies still support the runtime window.
     expect(() =>
       enforceMandatoryFirstPartyDependencyEngineAlignment(
         (relativePath) => readFileSync(join(repoRoot, relativePath), 'utf8'),
         new Set(['@fluojs/i18n']),
       )).not.toThrow();
+  });
+
+  it('checks mandatory dependency floors even without a package-wide engine', () => {
+    const readText = (relativePath: string): string => {
+      const content = readFileSync(join(repoRoot, relativePath), 'utf8');
+      return relativePath === 'packages/di/package.json'
+        ? JSON.stringify({ ...JSON.parse(content), engines: { node: '>=26.0.0 <27' } })
+        : content;
+    };
+
+    expect(() => enforceMandatoryFirstPartyDependencyEngineAlignment(readText, new Set(['@fluojs/testing'])))
+      .toThrow(/@fluojs\/testing Node support >=24\.0\.0 <27 permits Node 24\.0\.0.*@fluojs\/di/u);
   });
 
   it('rejects an unchanged public dependent after its mandatory dependency narrows Node support', () => {

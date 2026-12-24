@@ -1,6 +1,9 @@
-import type { RedisOptions } from 'ioredis';
+import type { Redis, RedisOptions } from 'ioredis';
 
 type RedisConnectionOptions = Omit<RedisOptions, 'lazyConnect' | 'name'>;
+
+/** Creates a fresh, unconnected client whose lifecycle belongs to Fluo. */
+export type RedisClientFactory = (options: RedisClientOptions & { lazyConnect: true }) => Redis | Promise<Redis>;
 
 /** Lifecycle timeout controls for Redis connections owned by Fluo. */
 export interface RedisLifecycleOptions {
@@ -12,6 +15,8 @@ export interface RedisLifecycleOptions {
 
 /** Options accepted by the default unnamed Redis registration. */
 export type DefaultRedisModuleOptions = RedisConnectionOptions & {
+  /** Overrides client construction, not connection or shutdown. */
+  clientFactory?: RedisClientFactory;
   /** Whether the default Redis aliases should be visible globally. Defaults to `true`. */
   global?: boolean;
   /** Timeout controls for lifecycle-owned `connect()` and `quit()` calls. */
@@ -23,6 +28,8 @@ export type DefaultRedisModuleOptions = RedisConnectionOptions & {
 
 /** Options accepted by an additional named Redis registration. */
 export type NamedRedisModuleOptions = RedisConnectionOptions & {
+  /** Overrides client construction, not connection or shutdown. */
+  clientFactory?: RedisClientFactory;
   /** Timeout controls for lifecycle-owned `connect()` and `quit()` calls. */
   lifecycle?: RedisLifecycleOptions;
   /** Registration name used to derive named raw-client and facade tokens. */

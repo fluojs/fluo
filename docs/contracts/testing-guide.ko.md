@@ -72,7 +72,7 @@ Testing-module builder는 `compile()`이 `TestingModuleRef`를 반환할 때까�
 
 `@fluojs/vite`는 `fluoDecoratorsPlugin({ sourceMaps: true, transformBoundary: 'test' })`를 통한 지원 Vitest decorator 엔트리포인트입니다. package export가 바뀔 때는 이 public export와 `@fluojs/core/metadata-preload` setup을 export-map과 build surface 검증에 포함하세요.
 
-`@fluojs/testing`은 public body-bearing RFC `QUERY` portability assertion이 사용하는 검증된 listener window와 일치하도록 `engines.node >=24.0.0 <27`을 선언합니다. Node 24 미만과 Node 27 이상은 제외됩니다. Mock helper와 `ShallowMocked<T>` type은 Vitest-compatible mock type boundary를 의도적으로 사용합니다. `ShallowMocked<T>`는 root `@fluojs/testing` 패키지, `@fluojs/testing/types`, `@fluojs/testing/mock`에서 사용할 수 있습니다. Vitest를 실행하지 않는 소비자는 `@fluojs/testing/module`, harness subpath 같은 non-mock entrypoint를 우선 사용하세요.
+`@fluojs/testing`은 `engines.node`를 생략합니다. 본문이 있는 RFC `QUERY`를 실제 Node 리스너로 검증하려면 여전히 Node.js `>=24.0.0 <27`이 필요합니다. 선택적 peer인 Vitest는 `@fluojs/testing/mock`에 필요하며 가상 HTTP 요청에는 필요하지 않습니다. Mock helper와 `ShallowMocked<T>` type은 Vitest-compatible mock type boundary를 의도적으로 사용합니다. `ShallowMocked<T>`는 root `@fluojs/testing` 패키지, `@fluojs/testing/types`, `@fluojs/testing/mock`에서 사용할 수 있습니다. Vitest를 실행하지 않는 소비자는 `@fluojs/testing/module`, harness subpath 같은 non-mock entrypoint를 우선 사용하세요.
 
 ## React Consumer Loop
 

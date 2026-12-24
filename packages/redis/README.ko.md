@@ -22,6 +22,8 @@ fluo를 위한 공유 Redis 연결 계층입니다. 기본 app-scoped `ioredis` 
 npm install @fluojs/redis ioredis
 ```
 
+공개 타입과 기본 드라이버에 필요한 `ioredis`는 필수 peer로 유지됩니다. `@fluojs/redis`를 import하거나 `forRoot()`를 호출할 때는 기본 드라이버를 로드하지 않습니다. 패키지 전체의 `engines.node`를 생략해도 지원 런타임이 늘어나지는 않습니다. 호스트가 선택한 드라이버와 그 드라이버에 필요한 네트워크 기능을 지원해야 합니다.
+
 ## 사용 시점
 
 - 캐싱, 큐, 전송률 제한(Throttler) 등 여러 모듈에서 공유할 Redis 연결이 필요할 때.
@@ -36,7 +38,11 @@ npm install @fluojs/redis ioredis
 
 `RedisModule.forRoot(options)`는 기본 Redis 클라이언트와 `RedisService` 파사드를 등록하는 지원되는 root entrypoint입니다.
 
-`RedisModule.forRoot(...)`는 의도적으로 동기 방식이며 Redis constructor option으로 항상 새 `ioredis` client를 생성합니다. 외부에서 만든 client를 채택하지 않습니다. NestJS의 `forRootAsync(...)` 같은 async dynamic module에서 마이그레이션할 때는 secret, 환경별 host, TLS option을 애플리케이션 경계에서 먼저 해석한 뒤 최종 Redis option을 `forRoot(...)`에 전달하세요. 외부에서 만든 client는 이 module 밖에 두고 애플리케이션 lifecycle에서 닫아야 합니다. fluo는 Redis module wiring을 module graph 안의 숨겨진 async factory로 미루지 않습니다.
+`RedisModule.forRoot(...)`는 옵션을 검증하고 모듈 정의를 동기적으로 반환합니다. NestJS의 `forRootAsync(...)`에서 마이그레이션할 때도 호출 전에 secret, host, TLS 옵션을 확정하세요. 기본적으로 bootstrap 중 중복 등록 검사를 통과한 뒤 클라이언트 provider가 `ioredis`를 로드하고 새 클라이언트를 생성합니다. 드라이버 로딩이나 클라이언트 생성에 실패하면 bootstrap도 실패합니다.
+
+생성자를 직접 선택하려면 `Redis`를 직접 import하고 `clientFactory: (options) => new Redis(options)`처럼 `clientFactory`를 전달하세요. 이 경우 provider는 기본 드라이버를 로드하지 않고 팩토리 결과를 기다립니다. 호출마다 `lazyConnect: true`를 지켜 아직 연결되지 않은 새 `ioredis` 호환 클라이언트를 반환하세요. Fluo는 그 객체를 그대로 주입하고 연결과 종료를 관리합니다.
+
+`RedisModule.forRoot(...)`는 외부에서 만든 client를 채택하지 않습니다. 모듈이 종료될 때 팩토리가 반환한 클라이언트도 닫히므로 기존 클라이언트나 공유 클라이언트를 반환하지 말고 모듈 밖에서 관리하세요.
 
 ```typescript
 import { Module } from '@fluojs/core';
@@ -93,8 +99,9 @@ export class CacheRepository {
 
 ### 옵션 정규화
 
-`RedisModuleOptions`는 최종 `ioredis` 생성자 형태가 아니라 `RedisModule.forRoot(...)`가 받는 caller-facing 입력입니다. 일반 `ioredis` 옵션 중 `lazyConnect`와 `name`을 제외한 필드에 Fluo 전용 필드 네 개를 추가합니다.
+`RedisModuleOptions`는 최종 `ioredis` 생성자 형태가 아니라 `RedisModule.forRoot(...)`가 받는 caller-facing 입력입니다. 일반 `ioredis` 옵션 중 `lazyConnect`와 `name`을 제외한 필드에 다음 Fluo 전용 필드를 추가합니다.
 
+- `clientFactory`는 해당 등록의 기본 클라이언트 생성자를 대체하는 선택적 팩토리입니다.
 - `name`은 Fluo 등록과 해당 DI 토큰을 식별합니다. 이 값은 `ioredis` 생성자 `name`이 되지 않습니다. trim한 각 name은 애플리케이션 전체에서 하나만 등록할 수 있는 ownership identity입니다.
 - `global`은 module visibility를 제어합니다. 기본 등록은 `false`로 지정하지 않는 한 global이고, named registration은 항상 scoped이며 `global: true`를 거부합니다.
 - `lifecycle`은 Fluo가 소유한 `connect()`와 `quit()` timeout guardrail을 설정합니다.
@@ -102,7 +109,7 @@ export class CacheRepository {
 
 Client 생성 전에 다음 순서로 정규화합니다.
 
-1. 일반 ioredis option에서 `name`, `global`, `lifecycle`, `sentinelName`을 분리합니다.
+1. 일반 ioredis option에서 `clientFactory`, `name`, `global`, `lifecycle`, `sentinelName`을 분리합니다.
 2. 등록 `name`을 trim한 뒤 lifecycle timeout을 정규화하고 검증합니다.
 3. 빈 등록 `name`을 거부하고 named registration의 `global: true`를 거부합니다.
 4. `sentinelName`이 있으면 ioredis 생성자 `name`으로 매핑해 `RedisClientOptions`를 만듭니다.
@@ -234,7 +241,8 @@ export class RedisConnectionsModule {}
 ### 타입
 - `DefaultRedisModuleOptions`: 이름 없는 기본 Redis 등록이 받는 옵션입니다. 선택적 global alias visibility와 lifecycle timeout control을 포함합니다.
 - `NamedRedisModuleOptions`: 추가 이름 있는 Redis 등록이 받는 옵션입니다. 필수 `name`과 scoped lifecycle timeout control을 포함합니다.
-- `RedisModuleOptions`: `RedisModule.forRoot(...)`가 받는 caller-facing union입니다. `lazyConnect`와 `name`을 제외한 일반 ioredis option에 Fluo 전용 `name`, `global`, `lifecycle`, `sentinelName` field를 결합합니다.
+- `RedisModuleOptions`: `RedisModule.forRoot(...)`가 받는 caller-facing union입니다. `lazyConnect`와 `name`을 제외한 일반 ioredis option에 Fluo 전용 `clientFactory`, `name`, `global`, `lifecycle`, `sentinelName` field를 결합합니다.
+- `RedisClientFactory`: `RedisClientOptions & { lazyConnect: true }`를 받아 `Redis | Promise<Redis>`를 반환합니다.
 - `RedisClientOptions`: Fluo가 module-only field를 제거하고 `sentinelName`을 ioredis Sentinel `name`으로 매핑한 뒤의 정규화된 constructor-facing option입니다. Provider는 그 다음 마지막 override로 `lazyConnect: true`를 추가합니다.
 - `RedisLifecycleOptions`: Fluo가 소유한 `connect()`와 `quit()` lifecycle command의 timeout을 조정하는 선택적 옵션입니다.
 - `PersistencePlatformStatusSnapshot`, `RedisStatusAdapterInput`: status snapshot input/output type입니다.

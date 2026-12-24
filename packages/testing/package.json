@@ -17,9 +17,6 @@
     "url": "https://github.com/fluojs/fluo.git",
     "directory": "packages/testing"
   },
-  "engines": {
-    "node": ">=24.0.0 <27"
-  },
   "publishConfig": {
     "access": "public"
   },
@@ -87,6 +84,11 @@
   },
   "peerDependencies": {
     "vitest": "^4.1.11"
+  },
+  "peerDependenciesMeta": {
+    "vitest": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@fluojs/platform-bun": "workspace:^",

@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
+import { withWorkspaceArtifactSnapshot } from '../../../tooling/scripts/run-workspace-build-closure.mjs';
 import * as microservices from './index.js';
 
 type ExportTarget = {
@@ -68,6 +69,10 @@ describe('@fluojs/microservices transport subpath exports', () => {
   });
 
   it('resolves emitted root and each transport subpath for actual JavaScript and declaration consumers', () => {
+    withWorkspaceArtifactSnapshot(['@fluojs/microservices'], resolve(import.meta.dirname, '../../..'), verifyConsumers);
+  }, 30_000);
+
+  function verifyConsumers() {
     const packageRoot = resolve(import.meta.dirname, '..');
     const entries = [
       ['@fluojs/microservices', 'dist/index', Object.keys(microservices).sort()],
@@ -127,5 +132,5 @@ describe('@fluojs/microservices transport subpath exports', () => {
       : original(path, languageVersion, onError, shouldCreateNewSourceFile);
     expect(ts.getPreEmitDiagnostics(ts.createProgram([fixture], options, host))
       .map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n'))).toEqual([]);
-  }, 30_000);
+  }
 });

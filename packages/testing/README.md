@@ -2,7 +2,7 @@
 
 <p><strong><kbd>English</kbd></strong> <a href="./README.ko.md"><kbd>한국어</kbd></a></p>
 
-Node.js `>=24.0.0 <27` request-level testing helpers, testing module construction, and provider overrides for fluo applications.
+Request-level testing helpers, testing module construction, and provider overrides for fluo applications.
 
 Preparing for the coordinated Node 24 release? Follow the [consumer migration guide](../../docs/getting-started/migrate-node24.md) before upgrading packages.
 
@@ -20,11 +20,19 @@ Preparing for the coordinated Node 24 release? Follow the [consumer migration gu
 
 ## Installation
 
+The root package and the `./module`, `./http`, and `./types` subpaths require neither Vitest nor a Node.js listener.
+
+```bash
+pnpm add -D @fluojs/testing
+```
+
+Vitest `^4.1.11` is an optional peer. Install it before importing `@fluojs/testing/mock`. For the Vitest examples below, install the decorator tooling as well:
+
 ```bash
 pnpm add -D @babel/core @babel/plugin-proposal-decorators @babel/preset-typescript @fluojs/testing @fluojs/vite vitest
 ```
 
-Vitest `^4.1.11` is a required peer dependency for the mock helpers. Configure decorators through `@fluojs/vite`, which owns the single lazy Babel transform:
+Configure decorators through `@fluojs/vite`, which owns the single lazy Babel transform:
 
 ```ts
 import { fluoDecoratorsPlugin } from '@fluojs/vite';
@@ -310,7 +318,7 @@ React test runtime would reduce coverage rather than remove necessary setup.
 - **Harness subpaths**: `platform-conformance`, `platform-shell-lifecycle-conformance`, `http-adapter-portability`, `web-runtime-adapter-portability`, `fetch-style-websocket-conformance`. The HTTP portability harnesses expose `assertSupportsConditionalRequests()`, `assertSupportsCustomHttpRouteMethods()`, `assertSupportsSingleByteRanges()`, `assertSupportsHttpErrorRepresentations()`, `assertDoesNotCommitAbortedHttpErrorRepresentations()`, `assertSupportsPortableResponseCookies()`, `createConditionalRequestBootstrapOptions`, `createErrorRepresentationBootstrapOptions`, `NetworkHttpErrorRepresentationBootstrapOptions`, and `WebHttpErrorRepresentationBootstrapOptions` for adapter-owned bootstrap typing.
 - **Decorator tooling**: `@fluojs/vite` with `fluoDecoratorsPlugin({ sourceMaps: true, transformBoundary: 'test' })`
 
-The package manifest declares `engines.node >=24.0.0 <27`, matching the verified Node listener windows used by its public body-bearing RFC `QUERY` portability assertion. Node versions below 24 and Node 27+ are excluded. Non-Node runtime application tests can still use runtime-native tools where documented, but the published `@fluojs/testing` package itself is governed by that exact Node.js engine range.
+Use Node.js `>=24.0.0 <27` for `HttpAdapterPortabilityHarness.assertSupportsCustomHttpRouteMethods()` against a real Node.js listener. This is the verified range for body-bearing RFC `QUERY` requests, not a package-wide `engines.node` requirement. Virtual requests and fetch-based harnesses do not require that listener.
 
 ## Related Packages
 

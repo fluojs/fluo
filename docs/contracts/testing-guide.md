@@ -72,7 +72,7 @@ The testing-module builder owns its internally created container until `compile(
 
 `@fluojs/vite` is the supported Vitest decorator entrypoint through `fluoDecoratorsPlugin({ sourceMaps: true, transformBoundary: 'test' })`. Keep its public export and `@fluojs/core/metadata-preload` setup in package export-map and build-surface checks.
 
-`@fluojs/testing` declares `engines.node >=24.0.0 <27`, matching the verified listener windows used by its public body-bearing RFC `QUERY` portability assertion. Node versions below 24 and Node 27+ are excluded. Its mock helpers and `ShallowMocked<T>` type intentionally use a Vitest-compatible mock type boundary. `ShallowMocked<T>` is available from the root `@fluojs/testing` package, `@fluojs/testing/types`, and `@fluojs/testing/mock`; consumers that do not run Vitest should prefer non-mock entrypoints such as `@fluojs/testing/module` or harness subpaths.
+`@fluojs/testing` omits `engines.node`. Real Node listeners used by the public body-bearing RFC `QUERY` assertion still require Node.js `>=24.0.0 <27`. Vitest is an optional peer required by `@fluojs/testing/mock`, not by virtual HTTP requests. Its mock helpers and `ShallowMocked<T>` type intentionally use a Vitest-compatible mock type boundary. `ShallowMocked<T>` is available from the root `@fluojs/testing` package, `@fluojs/testing/types`, and `@fluojs/testing/mock`; consumers that do not run Vitest should prefer non-mock entrypoints such as `@fluojs/testing/module` or harness subpaths.
 
 ## React Consumer Loop
 

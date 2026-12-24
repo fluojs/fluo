@@ -92,16 +92,14 @@ describe('GraphqlLifecycleService graphiql defaults', () => {
   });
 
   it('bootstraps portable HTTP and SSE without registering the Node WebSocket transport', async () => {
-    const actual = await vi.importActual<typeof import('node:module')>('node:module');
-    const createRequire = vi.fn(actual.createRequire);
+    const nodeModuleImport = vi.fn(() => {
+      throw new Error('GraphQL HTTP/SSE bootstrap must not import node:module.');
+    });
     const transportImport = vi.fn(() => {
       throw new Error('portable GraphQL HTTP/SSE bootstrap must not import the WebSocket transport.');
     });
     vi.resetModules();
-    vi.doMock('node:module', () => ({
-      ...actual,
-      createRequire,
-    }));
+    vi.doMock('node:module', nodeModuleImport);
     vi.doMock('./node/graphql-websocket-transport.js', transportImport);
     const { GraphqlLifecycleService: FreshService } = await import('./service.js');
 
@@ -109,9 +107,8 @@ describe('GraphqlLifecycleService graphiql defaults', () => {
       schema: createPortableSchema(),
     }, FreshService);
     try {
-      // The lifecycle module itself owns createRequire; the transport must remain unimported.
-      expect(createRequire).toHaveBeenCalledTimes(1);
       await expect(service.onApplicationBootstrap()).resolves.toBeUndefined();
+      expect(nodeModuleImport).not.toHaveBeenCalled();
       expect(transportImport).not.toHaveBeenCalled();
     } finally {
       await service.onApplicationShutdown();

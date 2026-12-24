@@ -365,6 +365,8 @@ describe('@fluojs/testing surface', () => {
       import: './dist/conformance/fetch-style-websocket-conformance.js',
     });
     expect(packageJson.peerDependencies.vitest).toBe('^4.1.11');
+    expect(packageJson.peerDependenciesMeta?.vitest).toEqual({ optional: true });
+    expect(packageJson).not.toHaveProperty('engines.node');
   });
 
   it('bounds and reports taskkill failures without invoking Windows', async () => {
@@ -597,7 +599,7 @@ describe('@fluojs/testing surface', () => {
       expect(existsSync(resolve(packageRootPath, entry.types)), `${subpath} types output is missing`).toBe(true);
     }
 
-    for (const declarationFile of ['dist/module.d.ts', 'dist/types.d.ts']) {
+    for (const declarationFile of ['dist/index.d.ts', 'dist/module.d.ts', 'dist/http.d.ts', 'dist/types.d.ts']) {
       expect(readFileSync(resolve(packageRootPath, declarationFile), 'utf8')).not.toContain('vitest');
     }
 
@@ -608,6 +610,8 @@ describe('@fluojs/testing surface', () => {
       .toContain('NetworkHttpErrorRepresentationBootstrapOptions');
     expect(readFileSync(resolve(packageRootPath, 'dist/portability/web-runtime-adapter-portability.d.ts'), 'utf8'))
       .toContain('WebHttpErrorRepresentationBootstrapOptions');
+
+    await runNodeProcess(['./base-helpers.test-fixture.mjs'], packageRootPath);
 
     const publicSubpaths = Object.keys(packageJson.exports);
     const nodeSafeSubpaths = publicSubpaths.filter((subpath) => subpath !== './mock');

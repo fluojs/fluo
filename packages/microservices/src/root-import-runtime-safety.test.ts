@@ -1,17 +1,24 @@
 import { execFileSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
-import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 import { describe, expect, it, vi } from 'vitest';
+import { withWorkspaceArtifactSnapshot } from '../../../tooling/scripts/run-workspace-build-closure.mjs';
 
 const netMockState = vi.hoisted(() => ({
   loads: 0,
 }));
 
 describe('@fluojs/microservices root import runtime safety', () => {
-  it('imports a physical emitted package without optional broker peers', () => {
+  it.each(['with', 'without'])('imports the emitted root %s transport modules and no broker peers', (mode) => {
+    withWorkspaceArtifactSnapshot(['@fluojs/microservices'], resolve(import.meta.dirname, '../../..'), () => {
+      verifyRootImport(mode === 'with');
+    });
+  });
+
+  function verifyRootImport(includeTransports: boolean) {
     const sandbox = mkdtempSync(join(tmpdir(), 'fluo-microservices-root-consumer-'));
     const packageRoot = resolve(import.meta.dirname, '..');
     try {
@@ -19,7 +26,11 @@ describe('@fluojs/microservices root import runtime safety', () => {
       const installed = join(scope, 'microservices');
       mkdirSync(installed, { recursive: true });
       cpSync(join(packageRoot, 'package.json'), join(installed, 'package.json'));
-      cpSync(join(packageRoot, 'dist'), join(installed, 'dist'), { recursive: true });
+      cpSync(join(packageRoot, 'dist'), join(installed, 'dist'), {
+        recursive: true,
+        filter: (source) => includeTransports || source !== join(packageRoot, 'dist', 'transports'),
+      });
+      expect(existsSync(join(installed, 'dist', 'transports'))).toBe(includeTransports);
       for (const dependency of ['core', 'di', 'diagnostics', 'runtime']) {
         symlinkSync(resolve(packageRoot, '..', dependency), join(scope, dependency), 'dir');
       }
@@ -40,7 +51,7 @@ describe('@fluojs/microservices root import runtime safety', () => {
     } finally {
       rmSync(sandbox, { recursive: true, force: true });
     }
-  });
+  }
 
   it('does not load node:net until TCP listen or outbound construction paths run', async () => {
     vi.resetModules();

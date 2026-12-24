@@ -31,7 +31,9 @@ The gRPC transport requires `@grpc/grpc-js@^1.14.5` and `@grpc/proto-loader@^0.8
 
 ## Requirements
 
-`@fluojs/microservices` requires Node.js `>=24.0.0 <27` as its package-owned support contract. Node versions below 24 and Node 27+ are excluded.
+`@fluojs/microservices` supports Node.js `>=24.0.0 <27`. Node versions below 24 and Node 27+ are excluded.
+
+The package omits `engines.node` because importing the root does not load transport implementations or broker drivers. This does not guarantee that every transport works on other runtimes. `@fluojs/microservices/tcp` requires `node:net` to listen or open a socket. For other transports, check the runtime requirements of the selected driver or caller-provided client.
 
 ## When to Use
 
