@@ -26,6 +26,8 @@ interface CancellationCase {
 
 interface BackpressureResponseOptions {
   readonly afterFailure?: () => void;
+  readonly blockedDrain?: Promise<void>;
+  readonly closeFailure?: Error;
   readonly drainFailure?: unknown;
   readonly onDrainStart?: () => void;
   readonly writeFailure?: unknown;
@@ -134,7 +136,6 @@ function createThrowingAcquisitionSource(failure: unknown): AsyncIterable<unknow
 
 function createBackpressureResponse(options: BackpressureResponseOptions = {}): StreamingResponse {
   const closeListeners: Array<() => void> = [];
-  const blockedDrain = new Promise<void>(() => undefined);
   let closed = false;
 
   const stream: BlockingDrainStream = {
@@ -145,6 +146,9 @@ function createBackpressureResponse(options: BackpressureResponseOptions = {}): 
 
       closed = true;
       this.closeCalls += 1;
+      if (options.closeFailure) {
+        throw options.closeFailure;
+      }
     },
     closeCalls: 0,
     get closeListenerCount() {
@@ -178,7 +182,7 @@ function createBackpressureResponse(options: BackpressureResponseOptions = {}): 
         return rejectedDrain;
       }
 
-      return blockedDrain;
+      return options.blockedDrain ?? Promise.resolve();
     },
     write() {
       if (options.writeFailure) {
@@ -214,9 +218,23 @@ function createBackpressureResponse(options: BackpressureResponseOptions = {}): 
   };
 }
 
+async function withinSseDeadline<T>(promise: Promise<T>, step: string): Promise<T> {
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timeout = setTimeout(() => reject(new Error(`Timed out waiting for ${step}`)), 1_500);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 describe('managed SSE backpressure cancellation', () => {
   it.each(['write', 'encode', 'drain'] as const)(
-    'managed SSE: %s failure -> awaits generator finally before observers and scope disposal',
+    'managed SSE: %s and transport close fail -> awaits generator finally before observers and scope disposal',
     async (operation) => {
       // Given
       const failure = { operation };
@@ -229,11 +247,18 @@ describe('managed SSE backpressure cancellation', () => {
       const cleanupGate = new Promise<void>((resolve) => {
         finishCleanup = resolve;
       });
-      const onRequestError = vi.fn();
-      const onRequestFinish = vi.fn();
-      const onError = vi.fn();
-      const root = new CountingContainer();
       let cleanupFinished = false;
+      const cleanupStates: boolean[] = [];
+      const onRequestError = vi.fn(() => {
+        cleanupStates.push(cleanupFinished);
+      });
+      const onRequestFinish = vi.fn(() => {
+        cleanupStates.push(cleanupFinished);
+      });
+      const onError = vi.fn((_error: unknown) => {
+        cleanupStates.push(cleanupFinished);
+      });
+      const root = new CountingContainer();
       let resourceActive = true;
       async function* source() {
         try {
@@ -272,6 +297,7 @@ describe('managed SSE backpressure cancellation', () => {
       const request = createRequest('/managed-failure-cleanup');
       request.signal = abortController.signal;
       const response = createBackpressureResponse({
+        closeFailure: new Error('transport close failed'),
         drainFailure: operation === 'drain' ? failure : undefined,
         writeFailure: operation === 'write' ? failure : undefined,
       });
@@ -279,39 +305,43 @@ describe('managed SSE backpressure cancellation', () => {
 
       // When
       const dispatch = dispatcher.dispatch(request, response);
-      const cleanupBegan = await Promise.race([
-        cleanupStarted.then(() => true),
-        dispatch.then(() => false),
-      ]);
       try {
         // Then
+        const cleanupBegan = await withinSseDeadline(Promise.race([
+          cleanupStarted.then(() => true),
+          dispatch.then(() => false),
+        ]), 'iterator cleanup to start');
         expect(cleanupBegan).toBe(true);
         expect(response.stream.closeCalls).toBe(1);
         expect(iteratorReturn).toHaveBeenCalledTimes(1);
         expect(root.requestScopeDisposeCount).toBe(0);
         expect(onRequestFinish).not.toHaveBeenCalled();
         expect(onRequestError).not.toHaveBeenCalled();
+        expect(onError).not.toHaveBeenCalled();
         abortController.abort();
       } finally {
         finishCleanup();
-        await dispatch;
+        await withinSseDeadline(dispatch, 'dispatch to finish');
       }
       expect(cleanupFinished).toBe(true);
-      expect(onRequestError).toHaveBeenCalledWith(expect.any(Object), failure);
+      expect(onRequestError).toHaveBeenCalledExactlyOnceWith(expect.any(Object), failure);
+      expect(onError).toHaveBeenCalledTimes(1);
       expect(onError.mock.calls[0]?.[0]).toBe(failure);
       expect(onRequestFinish).toHaveBeenCalledTimes(1);
+      expect(cleanupStates).toEqual([true, true, true]);
       expect(root.requestScopeDisposeCount).toBe(1);
       expect(resourceActive).toBe(false);
       expect(send).not.toHaveBeenCalled();
     },
   );
 
-  it.each(['write', 'encode', 'drain'] as const)(
-    'managed SSE: %s failure and rejecting return -> reports the original failure exactly once',
+  it.each(['write', 'encode', 'drain', 'close'] as const)(
+    'managed SSE: %s is the first failure and return rejects -> reports the first failure exactly once',
     async (operation) => {
       // Given
       const failure = new Error(`${operation} failed`);
       const cleanupFailure = new Error('cleanup failed');
+      const closeFailure = operation === 'close' ? failure : new Error('transport close failed');
       async function* source() {
         try {
           yield operation === 'encode' ? { toJSON() { throw failure; } } : 'first';
@@ -339,24 +369,31 @@ describe('managed SSE backpressure cancellation', () => {
         rootContainer: new Container().register(ManagedRejectingCleanupController),
       });
       const response = createBackpressureResponse({
+        closeFailure,
         drainFailure: operation === 'drain' ? failure : undefined,
         writeFailure: operation === 'write' ? failure : undefined,
       });
       const send = vi.spyOn(response, 'send');
+      const request = createRequest('/managed-rejecting-cleanup');
+      if (operation === 'close') {
+        request.isAborted = () => response.stream.drainCalls > 0;
+      }
 
       // When
-      await dispatcher.dispatch(createRequest('/managed-rejecting-cleanup'), response);
+      await dispatcher.dispatch(request, response);
 
       // Then
       expect(iteratorReturn).toHaveBeenCalledTimes(1);
       expect(onRequestError).toHaveBeenCalledExactlyOnceWith(expect.any(Object), failure);
+      expect(onRequestError.mock.calls[0]?.[1]).toBe(failure);
+      expect(onError).toHaveBeenCalledTimes(1);
       expect(onError.mock.calls[0]?.[0]).toBe(failure);
       expect(response.stream.closeCalls).toBe(1);
       expect(send).not.toHaveBeenCalled();
     },
   );
 
-  it('managed SSE: source read rejects undefined and cleanup rejects -> retains the original thrown value', async () => {
+  it('managed SSE: source read rejects undefined, close throws and cleanup rejects -> retains the original thrown value', async () => {
     // Given
     const iteratorReturn = vi.fn(async () => {
       throw new Error('cleanup failed');
@@ -386,7 +423,7 @@ describe('managed SSE backpressure cancellation', () => {
       onError,
       rootContainer: new Container().register(ManagedReadFailureController),
     });
-    const response = createBackpressureResponse();
+    const response = createBackpressureResponse({ closeFailure: new Error('transport close failed') });
     const send = vi.spyOn(response, 'send');
 
     // When
@@ -395,6 +432,7 @@ describe('managed SSE backpressure cancellation', () => {
     // Then
     expect(iteratorReturn).toHaveBeenCalledTimes(1);
     expect(onRequestError).toHaveBeenCalledExactlyOnceWith(expect.any(Object), undefined);
+    expect(onError).toHaveBeenCalledTimes(1);
     expect(onError.mock.calls[0]?.[0]).toBeUndefined();
     expect(response.stream.closeCalls).toBe(1);
     expect(send).not.toHaveBeenCalled();
@@ -619,11 +657,20 @@ describe('managed SSE backpressure cancellation', () => {
       const drainStarted = new Promise<void>((resolve) => {
         startDrain = resolve;
       });
+      let releaseDrain: () => void = () => undefined;
+      const blockedDrain = new Promise<void>((resolve) => {
+        releaseDrain = resolve;
+      });
       const onRequestError = vi.fn();
       const source: AsyncIterable<string> = {
         [Symbol.asyncIterator]() {
+          let sentFirst = false;
           return {
             next() {
+              if (sentFirst) {
+                return Promise.resolve({ done: true, value: undefined });
+              }
+              sentFirst = true;
               return Promise.resolve({ done: false, value: 'first' });
             },
             return() {
@@ -655,16 +702,25 @@ describe('managed SSE backpressure cancellation', () => {
         rootContainer: root,
       });
       const request = createRequest('/managed-blocked-drain');
-      const response = createBackpressureResponse({ onDrainStart: startDrain });
+      const response = createBackpressureResponse({ blockedDrain, onDrainStart: startDrain });
+      const write = vi.spyOn(response.stream, 'write');
       const cancel = prepare(request, response);
 
       // When
       const dispatch = dispatcher.dispatch(request, response);
-      await drainStarted;
-      cancel();
-      await dispatch;
+      try {
+        await withinSseDeadline(drainStarted, 'blocked drain to start');
+        expect(write).toHaveBeenCalledExactlyOnceWith('data: first\n\n');
+        expect(response.stream.closeCalls).toBe(0);
+        cancel();
+        await withinSseDeadline(dispatch, 'dispatch to finish while drain is blocked');
+      } finally {
+        releaseDrain();
+        await withinSseDeadline(dispatch, 'dispatch to finish after releasing drain');
+      }
 
       // Then
+      expect(write).toHaveBeenCalledExactlyOnceWith('data: first\n\n');
       expect(response.stream.drainCalls).toBe(1);
       expect(response.stream.closeCalls).toBe(1);
       expect(iteratorCleanupCalls).toBe(1);

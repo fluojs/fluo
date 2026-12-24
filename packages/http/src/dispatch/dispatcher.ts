@@ -645,7 +645,7 @@ async function writeManagedSseIterable(
   let sse: SseResponse | undefined;
   let iteratorDone = false;
   let iteratorCleanup: Promise<void> | undefined;
-  let iteratorCleanupFailure: ManagedSseCleanupError | undefined;
+  let failure: ManagedSseOperationError | ManagedSseCleanupError | undefined;
 
   try {
     sse = new SseResponse(requestContext);
@@ -681,9 +681,13 @@ async function writeManagedSseIterable(
       }
     }
   } catch (error) {
-    throw new ManagedSseOperationError(error);
+    failure = new ManagedSseOperationError(error);
   } finally {
-    sse?.close();
+    try {
+      sse?.close();
+    } catch (error) {
+      failure ??= new ManagedSseOperationError(error);
+    }
 
     if (!iteratorDone) {
       iteratorCleanup ??= closeAsyncIterator(iterator);
@@ -693,13 +697,13 @@ async function writeManagedSseIterable(
       try {
         await iteratorCleanup;
       } catch (error) {
-        iteratorCleanupFailure = new ManagedSseCleanupError(error);
+        failure ??= new ManagedSseCleanupError(error);
       }
     }
   }
 
-  if (iteratorCleanupFailure) {
-    throw iteratorCleanupFailure;
+  if (failure) {
+    throw failure;
   }
 
   return true;
