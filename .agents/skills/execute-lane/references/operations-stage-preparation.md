@@ -1,5 +1,11 @@
 # Stage preparation and admission
 
+If an original PID observation lists `potentialSharedServers`, the Biome
+server's working directory alone does not establish exclusive ownership.
+Compare live client socket endpoints across checkouts and wait for normal
+disconnect. A server hint never removes a PID from `remaining`, authorizes
+a signal, or substitutes for re-observing the original process list.
+
 Run commands from the repository root; resolve file links relative to this reference.
 
 ## Registered dispatch and admission

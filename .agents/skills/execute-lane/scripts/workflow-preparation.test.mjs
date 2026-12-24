@@ -3567,6 +3567,115 @@ test('verification order: retain the original heavy check and select indirect fo
   assert.ok(result.companions.some(item => item.file === 'tooling/release/security-dependency-consumers.test.ts'));
 });
 
+test('release prerequisites: replacement PATH without npm blocks even when pnpm exists', t => {
+  const value = implementation(t);
+  const { wrapper, toolDir } = value;
+  symlinkSync(process.execPath, join(toolDir, 'pnpm'));
+  const command = `PATH="${toolDir}" pnpm verify:release-readiness --skip-build`;
+  wrapper.contract = createPreflight({ ...wrapper.contract, validation_requirements: [
+    { ...wrapper.contract.validation_requirements[0], command,
+      prerequisites: { tools: [{ name: 'pnpm', path_dirs: [] }], artifacts: [] } },
+  ] });
+  wrapper.input.preflight_sha256 = wrapper.contract.sha256;
+  writeFileSync(wrapper.accepted_contract_path, JSON.stringify(wrapper.contract));
+
+  const blocked = cli(value, 'implement-inspect', wrapper);
+
+  assert.equal(blocked.status, 1);
+  assert.match(JSON.parse(blocked.stderr).error, /missing prerequisites.*"npm"/u);
+  symlinkSync(process.execPath, join(toolDir, 'npm'));
+  const ready = cli(value, 'implement-inspect', wrapper);
+  assert.equal(ready.status, 0, ready.stderr);
+  assert.deepEqual(JSON.parse(ready.stdout).prerequisites.local[0].tools.map(tool => tool.path),
+    ['pnpm', 'npm'].map(tool => join(toolDir, tool)));
+  assert.equal(preparation.verificationOrder(wrapper.contract, []).phases[0].argv.at(-1), '--release');
+});
+
+test('native lead: monitor without session metadata gives actionable diagnostics without fallback', t => {
+  for (const name of ['PI_SESSION_FILE', 'PI_SESSION_ID']) {
+    const saved = process.env[name];
+    delete process.env[name];
+    if (saved !== undefined) t.after(() => { process.env[name] = saved; });
+  }
+
+  assert.throws(() => preparation.assertRecoveryLead(process.cwd()), error =>
+    error.kind === 'input-preparation' && !error.fix_back_eligible &&
+    /PI_SESSION_FILE.*PI_SESSION_ID.*native lead.*monitor/u.test(error.message));
+});
+
+for (const scenario of ['produce', 'absent', 'escape', 'late-escape', 'wrong-order', 'typegen', 'typegen-producer']) {
+  test(`dirty adoption prerequisites: ${scenario} -> require contained generated inputs before consumption`, t => {
+    const value = completion(t);
+    const { root, worktree, toolDir } = value;
+    const { result: unused, ...wrapper } = { ...value.wrapper, stage: 'implement' };
+    const dist = 'packages/prisma/dist';
+    const path = scenario.startsWith('typegen') ? 'examples/react-vite-ssr/src/generated/react-pages.ts' : `${dist}/index.js`;
+    const producer = scenario === 'typegen-producer' ? 'prepare:react-typegen' : 'build';
+    const commands = [`PATH="${toolDir}:$PATH" pnpm ${producer}`, `PATH="${toolDir}:$PATH" pnpm vitest run`];
+    if (scenario === 'wrong-order') commands.reverse();
+    const contract = createPreflight({ ...wrapper.contract, base_sha: wrapper.input.starting_head_sha,
+      validation: commands, validation_requirements: commands.map(command => ({
+        validation: command, command, kind: 'local', prerequisites: { tools: [],
+          artifacts: command.endsWith('run') ? [{ path, kind: 'file' }] : [] },
+      })) });
+    wrapper.contract = contract;
+    wrapper.input.preflight_sha256 = contract.sha256;
+    writeFileSync(wrapper.accepted_contract_path, JSON.stringify(contract));
+    writeFileSync(join(worktree, 'source.mjs'), 'export const value = 3;\n');
+    const exclude = join(root, '.git/info/exclude');
+    fs.appendFileSync(exclude, `\n/${dist}\n/${path}\n`);
+    if (scenario === 'escape') {
+      mkdirSync(join(worktree, 'packages/prisma'), { recursive: true });
+      symlinkSync(toolDir, join(worktree, dist));
+    }
+    const produces = ['produce', 'typegen-producer'].includes(scenario);
+    const emit = produces ? `touch ${path}` : scenario === 'late-escape' ? `ln -s "${toolDir}/pnpm" ${path}` : 'exit 0';
+    writeFileSync(join(toolDir, 'pnpm'), `#!/bin/sh
+if [ "$1" = ${producer} ]; then
+  mkdir -p ${dirname(path)} && ${emit}
+else
+  touch "${toolDir}/consumed"
+  rm -f ${path}
+fi\n`, { mode: 0o755 });
+    const id = checkpoint(root, { lane_id: 'fixture' }, { issue: 42, branch: 'issue-42',
+      facts: { preflight: { value: contract } } }).id;
+    let state;
+    let result;
+    const observe = (_root, task, _marker, previous) => ({
+      identity: previous ?? { id: task, parent: 'lead', child: 'worker', epoch: 1 },
+      task: { status: previous ? 'completed' : 'running', final_response: previous ? JSON.stringify(result) : null },
+    });
+    const step = (action, arg) => {
+      const outcome = preparation.recoveryStep(root, contract, state, action, arg, observe);
+      state = outcome.state;
+      return outcome.output;
+    };
+    const adopt = () => step('adopt', { checkpoint: id, wrapper });
+
+    if (!produces && !['absent', 'late-escape'].includes(scenario)) {
+      assert.throws(adopt, /missing prerequisites/u);
+      return;
+    }
+    const prepared = adopt();
+
+    assert.equal(prepared.prerequisites.local[1].artifacts[0].available, false);
+    assert.equal(prepared.prerequisites.local[1].artifacts[0].deferred, true);
+    assert.equal(existsSync(join(worktree, path)), false);
+    if (process.platform !== 'darwin') return;
+    step('bind', 'st_b');
+    result = { ...value.commitChange(), verification: commands.map(command => ({ command, status: 'passed' })) };
+    assert.equal(step('return').status, 'accepted');
+    if (!produces) {
+      assert.throws(() => step('verify'), /unavailable prerequisite.*prisma/u);
+      assert.equal(existsSync(join(toolDir, 'consumed')), false);
+    } else {
+      assert.equal(step('verify').status, 'captured');
+      assert.equal(existsSync(join(toolDir, 'consumed')), true);
+      assert.equal(existsSync(join(worktree, path)), false);
+    }
+  });
+}
+
 for (const committed of [false, true]) test(`checkpoint adoption: ${committed ? 'committed' : 'dirty'} candidate is input only`, t => {
   const value = completion(t);
   const { result: unused, ...wrapper } = { ...value.wrapper, stage: 'implement' };

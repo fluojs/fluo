@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { accessSync, closeSync, constants, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, readlinkSync, realpathSync, renameSync, statSync, unlinkSync, watch, writeFileSync } from 'node:fs';
+import { accessSync, closeSync, constants, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, readlinkSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { observeState } from './observe-state.mjs';
 import { createRequire } from 'node:module';
 import { basename, delimiter, dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,10 +22,11 @@ import { sensitivityAuthority, sensitivityPlan } from './test-sensitivity.mjs';
 import { runSensitivityMatrix } from './test-sensitivity-runner.mjs';
 import { native, nativePages } from './review-native-delivery.mjs';
 import { verifyAdoption } from './lane-checkpoint.mjs';
+import { executionPrefix } from './lane-environment.mjs';
 import { sameTerminalTask } from './independent-attempt.mjs';
 import { historicalProducer, nativeFinalAnswer, reservedArchive, sealedFailureSource, sealedLossSource,
   settledLossSession, unstartedArchive } from './managed-execution.mjs';
-import { selectFocusedCompanions } from './focused-companions.mjs';
+import { selectFocusedCompanions, selectNodeImpact } from './focused-companions.mjs';
 import { bindManaged, completedNativeResults, interruptedFixBack, launchManaged, managedBinding, managedMarker, managedRoots, reconcileManaged,
   pendingManagedDispatch, requireManagedDispatch, superviseRecovery, verifyManagedReturn } from './managed-execution.mjs';
 
@@ -242,14 +244,18 @@ function changesPath(source, simpleCommand = false) {
 }
 
 // Read only the supported leading PATH assignment, never evaluate shell code.
-function commandPath(command, exactRemainder) {
+function commandPath(command, exactRemainder, inherited = process.env.PATH ?? '') {
+  return parseCommandPath(command, exactRemainder, inherited).directories;
+}
+
+function parseCommandPath(command, exactRemainder, inherited = process.env.PATH ?? '') {
   const assignment = /^\s*(export[ \t]+)?PATH=/u.exec(command);
   const unsupported = () => {
     throw new WorkflowPreparationError(`implement preparation: unsupported command PATH: ${command}`);
   };
   if (!assignment) {
     if (changesPath(command)) unsupported();
-    return null;
+    return { directories: null, payload: command.trim() };
   }
   let value = '';
   let quote = null;
@@ -273,7 +279,7 @@ function commandPath(command, exactRemainder) {
     if (character === '$') {
       const expansion = /^(?:\$PATH(?![a-zA-Z0-9_])|\$\{PATH\})/u.exec(command.slice(offset));
       if (!expansion) unsupported();
-      value += process.env.PATH ?? '';
+      value += inherited;
       offset += expansion[0].length - 1;
       continue;
     }
@@ -287,7 +293,7 @@ function commandPath(command, exactRemainder) {
     : /^[ \t]+([^;&|][\s\S]*)$/u.exec(remainder);
   if (!next || (exactRemainder !== undefined && next[1] !== exactRemainder)
     || changesPath(next[1], !assignment[1])) unsupported();
-  return value.split(delimiter);
+  return { directories: value.split(delimiter), payload: next[1].trim() };
 }
 
 function stagedRecoverySnapshot(worktree) {
@@ -299,6 +305,81 @@ function stagedRecoverySnapshot(worktree) {
   const patch = git(worktree, 'diff', '--cached', '--binary', '--full-index', '--no-renames');
   return { tree_sha: text(worktree, 'write-tree'), files,
     patch: patch.toString('utf8'), patch_sha256: sha256(patch), patch_bytes: patch.length };
+}
+
+function needsReleaseNpm(requirement) {
+  return requirement.kind === 'local' && /\bpnpm\s+(?:run\s+)?verify:release-readiness(?=\s|$|[;&|])/u.test(requirement.command);
+}
+
+function requiredTools(requirement) {
+  const { tools } = requirement.prerequisites;
+  if (!needsReleaseNpm(requirement) || tools.some(tool => tool.name === 'npm')) return tools;
+  return [...tools, { name: 'npm', path_dirs: [] }];
+}
+
+function executableOnPath(worktree, directories, name) {
+  return directories.map(directory => {
+    const base = isAbsolute(directory) ? directory : `${worktree}${sep}${directory}`;
+    return `${base}${base.endsWith(sep) ? '' : sep}${name}`;
+  }).find(candidate => {
+    try { accessSync(candidate, constants.X_OK); return statSync(candidate).isFile(); }
+    catch (error) {
+      if (['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM'].includes(error.code)) return false;
+      throw error;
+    }
+  });
+}
+
+export function checkReleaseHosts(root, worktree, contract) {
+  const checks = contract.validation_requirements?.filter(needsReleaseNpm);
+  if (!checks?.length) return;
+  // The managed supervisor inherits the lead PATH; Darwin workers enter dev exec separately.
+  const hosts = process.platform === 'darwin' ? [['worker', worktree], ['lead', root]] : [['managed worker', root]];
+  for (const [host, cwd] of hosts) {
+    const [dev, ...prefix] = executionPrefix(cwd, contract);
+    const result = spawnSync(dev, [...prefix, process.execPath, '-p',
+      'JSON.stringify({cwd:process.cwd(),path:process.env.PATH})'], { cwd, encoding: 'utf8', timeout: 10000 });
+    const unavailable = `dev-env: cannot observe ${host} PATH; check dev exec --root ${cwd} --task release`;
+    requireInput(result.status === 0 && !result.error, unavailable);
+    let observed;
+    try { observed = JSON.parse(result.stdout); }
+    catch { throw new WorkflowPreparationError(unavailable); }
+    requireInput(observed?.cwd === realpathSync(cwd) && typeof observed.path === 'string', unavailable);
+    for (const { command } of checks) {
+      const directories = commandPath(command, undefined, observed.path) ?? observed.path.split(delimiter);
+      requireInput(executableOnPath(worktree, directories, 'npm'),
+        `dev-env: ${host} missing npm on effective PATH for ${command}; check dev exec --root ${cwd} --task release and the command PATH`);
+    }
+  }
+}
+
+function generatedByPriorCheck(payloads, artifact) {
+  if (artifact.kind === 'directory' ? artifact.path === 'packages/prisma/dist'
+    : /^packages\/prisma\/dist\/index\.(?:js|d\.ts)$/u.test(artifact.path)) {
+    return payloads.some(command =>
+      /^pnpm (?:(?:--dir packages\/prisma|--filter (['"]?)@fluojs\/prisma(?:\.\.\.)?\1) )?(?:run )?build$/u.test(command));
+  }
+  return artifact.kind === 'file' &&
+    /^examples\/react-vite-ssr\/(?:src|tests\/typegen-fixture)\/generated\/react-pages\.ts$/u.test(artifact.path) &&
+    payloads.some(command => /^pnpm (?:run )?(?:prepare:react-typegen|typecheck)$/u.test(command));
+}
+
+function artifactStatus(worktree, artifact, prior = []) {
+  const target = resolve(worktree, artifact.path);
+  try {
+    const path = realpathSync(target);
+    const stat = statSync(path);
+    return { available: path.startsWith(`${worktree}${sep}`) &&
+      (artifact.kind === 'file' ? stat.isFile() : stat.isDirectory()) };
+  } catch (error) {
+    if (!['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM'].includes(error.code)) throw error;
+    if (error.code !== 'ENOENT' || !generatedByPriorCheck(prior, artifact)) return { available: false };
+    // A dangling link or escaping ancestor is not a missing build output.
+    let parent = target;
+    while (parent !== worktree && !lstatSync(parent, { throwIfNoEntry: false })) parent = dirname(parent);
+    const deferred = parent === worktree || (lstatSync(parent).isDirectory() && realpathSync(parent) === parent);
+    return { available: false, deferred };
+  }
 }
 
 function prepareImplement(input, stagedRecovery, adoption) {
@@ -332,38 +413,26 @@ function prepareImplement(input, stagedRecovery, adoption) {
   const prerequisites = { status: Object.hasOwn(accepted, 'validation_requirements') ? 'checked' : 'undeclared',
     local: [], ci_only: [] };
   const missing = [];
+  const prior = [];
   for (const requirement of accepted.validation_requirements ?? []) {
     if (requirement.kind === 'ci-only') {
       prerequisites.ci_only.push(requirement);
       continue;
     }
-    const commandDirectories = commandPath(requirement.command);
-    const tools = requirement.prerequisites.tools.map((tool) => {
-      const directories = commandDirectories ?? [...tool.path_dirs, ...(process.env.PATH ?? '').split(delimiter)];
-      const path = directories.map((directory) => resolve(worktree, directory, tool.name)).find((candidate) => {
-        try { accessSync(candidate, constants.X_OK); return statSync(candidate).isFile(); }
-        catch (error) {
-          if (['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM'].includes(error.code)) return false;
-          throw error;
-        }
-      });
+    const { directories: commandDirectories, payload } = parseCommandPath(requirement.command);
+    const tools = requiredTools(requirement).map((tool) => {
+      const declared = tool.name === 'npm' && needsReleaseNpm(requirement) ? [] : tool.path_dirs;
+      const directories = commandDirectories ?? [...declared, ...(process.env.PATH?.split(delimiter) ?? [])];
+      const path = executableOnPath(worktree, directories, tool.name);
       if (!path) missing.push({ command: requirement.command, tool: tool.name });
       return { ...tool, path };
     });
     const artifacts = requirement.prerequisites.artifacts.map((artifact) => {
-      let available = false;
-      try {
-        const path = realpathSync(resolve(worktree, artifact.path));
-        const inside = relative(worktree, path);
-        const stat = statSync(path);
-        available = inside !== '..' && !inside.startsWith(`..${sep}`) && !isAbsolute(inside)
-          && (artifact.kind === 'file' ? stat.isFile() : stat.isDirectory());
-      } catch (error) {
-        if (!['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM'].includes(error.code)) throw error;
-      }
-      if (!available) missing.push({ command: requirement.command, artifact });
-      return { ...artifact, available };
+      const status = artifactStatus(worktree, artifact, prior);
+      if (!status.available && !status.deferred) missing.push({ command: requirement.command, artifact });
+      return { ...artifact, ...status };
     });
+    if (candidate) prior.push(payload);
     prerequisites.local.push({ validation: requirement.validation, command: requirement.command, tools, artifacts });
   }
   requireInput(missing.length === 0, `implement preparation: missing prerequisites ${JSON.stringify(missing)}`);
@@ -405,11 +474,17 @@ export function verificationOrder(contract, paths, decision = {}) {
   const waiting = decision.action === 'wait-preflight-overlap';
   const generated = paths.some(path => /^(?:packages\/(?:react|cli|vite)\/|examples\/react-vite-ssr\/|pnpm-lock\.yaml$)/u.test(path));
   const phases = [
-    { stage: 'toolchain', argv: ['node', '.agents/skills/execute-lane/scripts/toolchain-preflight.mjs', '--focused'] },
+    { stage: 'toolchain', argv: ['node', '.agents/skills/execute-lane/scripts/toolchain-preflight.mjs', '--focused',
+      ...(focused.some(needsReleaseNpm) ? ['--release'] : [])] },
     ...(paths.some(path => path.startsWith('packages/')) || generated ? [{ stage: 'build', argv: ['pnpm', 'build'] }] : []),
-    { stage: 'verify-inputs', argv: ['node', '.agents/skills/execute-lane/scripts/verification-readiness.mjs', decision.head ?? '<exact-head>'], paths },
+    { stage: 'verify-inputs', argv: ['node', '.agents/skills/execute-lane/scripts/verification-readiness.mjs',
+      decision.head ?? '<exact-head>', ...(concurrent.length ? ['--node-suite'] : [])], paths },
   ];
-  return { focused, companions: selectFocusedCompanions(paths), concurrent, remote, phases,
+  const impact = selectNodeImpact(paths);
+  const hasOriginalSuite = concurrent.some(check =>
+    check.kind === 'local' && parseCommandPath(check.command).payload === 'pnpm test:node');
+  return { focused, companions: selectFocusedCompanions(paths), concurrent, hasOriginalSuite, remote, phases,
+    nodeImpact: { ...impact, needsPreflight: impact.impacted && !hasOriginalSuite },
     finalVerification: waiting ? { status: 'defer', after: decision.siblings, files: decision.files,
       head: decision.head, replan: true } : { status: 'current-head' },
     undeclared: !contract.validation_requirements ? contract.validation : [] };
@@ -692,8 +767,8 @@ function recoveryStore(root, id) {
 function recoveryHost(root, id, worker = false) {
   const agentDir = process.env.OMO_CODING_AGENT_DIR ?? process.env.SENPI_CODING_AGENT_DIR;
   const leadSession = process.env.PI_SESSION_FILE;
-  requireInput(isAbsolute(agentDir ?? '') && isAbsolute(leadSession ?? ''),
-    'recovery: native host observation unavailable');
+  requireInput(isAbsolute(agentDir ?? '') && isAbsolute(leadSession ?? '') && process.env.PI_SESSION_ID?.trim(),
+    `recovery: native host observation unavailable; require OMO_CODING_AGENT_DIR or SENPI_CODING_AGENT_DIR, PI_SESSION_FILE and PI_SESSION_ID. Run from the actual native ${worker ? 'worker' : 'lead'} session, not a monitor without session metadata; never supply guessed or copied identities`);
   requireInput(realpathSync(leadSession) === leadSession
     && leadSession.startsWith(`${realpathSync(agentDir)}/${worker ? 'projects' : 'sessions'}/`),
   'recovery: lead session outside native custody');
@@ -760,19 +835,12 @@ async function registeredDispatchObserver(root, id) {
     return check(JSON.parse(readFileSync(file, 'utf8')));
   };
   if (!inspect()) {
-    let watcher;
-    let timer;
-    await new Promise((done, reject) => {
-      const inspectChange = () => {
-        try { if (inspect()) done(); } catch (error) { reject(error); }
-      };
-      watcher = watch(directory, (_, name) => {
-        if (!name || name === basename(file)) inspectChange();
-      });
-      watcher.once('error', reject);
-      timer = setTimeout(() => reject(new WorkflowPreparationError('recovery: native child session unavailable')), 5000);
-      inspectChange();
-    }).finally(() => { clearTimeout(timer); watcher?.close(); });
+    await observeState(directory, {
+      filename: basename(file),
+      timeoutMs: 5000,
+      inspect: () => inspect() ? true : undefined,
+      onTimeout() { throw new WorkflowPreparationError('recovery: native child session unavailable'); },
+    });
   }
   return (...args) => {
     const observed = observeRecoveryTask(...args);
@@ -1214,37 +1282,19 @@ export async function waitResumeRelease(root, lanePath, issue, marker) {
     const header = JSON.parse(readFileSync(process.env.PI_SESSION_FILE, 'utf8').split('\n')[0]);
     const observe = (expectedMarker) => observeRecoveryTask(root, header.spawnedBy?.taskId,
       expectedMarker, null, true);
-    return await new Promise((resolveWait, rejectWait) => {
-      let identity;
-      let timer;
-      let watcher;
-      let settled = false;
-      const finish = (error) => {
-        if (settled) return;
-        settled = true;
-        watcher?.close();
-        clearTimeout(timer);
-        if (error) rejectWait(error);
-        else resolveWait({ status: 'released', kind: 'resume-release' });
-      };
-      const check = () => {
-        if (settled) return;
-        try {
-          requireInput(realpathSync(lanePath) === lanePath, 'recovery: lane path changed');
-          const observed = observeResumeRelease(root, JSON.parse(readFileSync(lanePath, 'utf8')),
-            issue, marker, identity, observe);
-          identity = observed.identity;
-          if (observed.released) finish();
-        } catch (error) { finish(error); }
-      };
-      // Subscribe before the first read; saveLane atomically replaces the file.
-      watcher = watch(dirname(lanePath), (_event, filename) => {
-        if (filename === null || filename === basename(lanePath)) check();
-      });
-      watcher.on('error', finish);
-      timer = setTimeout(() => finish(new WorkflowPreparationError('recovery: timed out awaiting persisted binding')), 45_000);
-      check();
-      if (!settled) process.stderr.write('RESUME-WAITING\n');
+    let identity;
+    return await observeState(dirname(lanePath), {
+      filename: basename(lanePath),
+      timeoutMs: 45_000,
+      inspect() {
+        requireInput(realpathSync(lanePath) === lanePath, 'recovery: lane path changed');
+        const observed = observeResumeRelease(root, JSON.parse(readFileSync(lanePath, 'utf8')),
+          issue, marker, identity, observe);
+        identity = observed.identity;
+        return observed.released ? { status: 'released', kind: 'resume-release' } : undefined;
+      },
+      onWaiting: () => process.stderr.write('RESUME-WAITING\n'),
+      onTimeout() { throw new WorkflowPreparationError('recovery: timed out awaiting persisted binding'); },
     });
   } catch (error) {
     if (error instanceof WorkflowPreparationError) throw error;
@@ -1413,18 +1463,16 @@ function captureRecoveryCommand(store, name, requirement, contract, candidate, m
   const path = commandPath(command)?.join(delimiter) ?? process.env.PATH ?? '';
   const env = { ...process.env };
   for (const artifact of requirement.prerequisites.artifacts) {
-    const file = realpathSync(resolve(candidate.worktree, artifact.path));
-    const stat = statSync(file);
-    requireInput(file.startsWith(`${candidate.worktree}${sep}`)
-      && (artifact.kind === 'file' ? stat.isFile() : stat.isDirectory()),
-    `recovery: unavailable prerequisite ${artifact.path}`);
+    requireInput(artifactStatus(candidate.worktree, artifact).available,
+      `recovery: unavailable prerequisite ${artifact.path}`);
   }
-  const tools = requirement.prerequisites.tools.map(({ name: tool }) => {
+  const executables = requiredTools(requirement).map(({ name: tool }) => {
     requireInput(/^[\w.-]+$/u.test(tool), 'recovery: invalid tool name');
-    const executable = path.split(delimiter).map((dir) => resolve(candidate.worktree, dir, tool)).find((file) => {
-      try { accessSync(file, constants.X_OK); return statSync(file).isFile(); } catch { return false; }
-    });
-    requireInput(executable, `recovery: tool unavailable ${tool}`);
+    const executable = executableOnPath(candidate.worktree, path.split(delimiter), tool);
+    requireInput(executable, `recovery: tool unavailable ${tool} on effective PATH for ${command}`);
+    return { tool, executable };
+  });
+  const tools = executables.map(({ tool, executable }) => {
     let version = null;
     if (['node', 'pnpm', 'npm'].includes(tool)) {
       beforeVerification?.();
@@ -1536,11 +1584,94 @@ function retainedText(store, returned) {
   return returned.finalAnswer ? store.json(returned.finalAnswer).block?.text : returned.observed.task.final_response;
 }
 
-function verifyLostCandidate(root, prior, contract, input, checkpoint, observeTask) {
+// A null parser result alone cannot distinguish an intentional failure from
+// prose, malformed JSON or a lost answer. Never open worker-supplied paths.
+function verifyNativeFailure(raw, input, candidate, checkpoint, report) {
+  const reason = 'adoption: malformed or unrelated native failure';
+  let failure;
+  try { failure = JSON.parse(raw); }
+  catch { throw new WorkflowPreparationError(reason); }
+  requireInput(failure?.result === null && failure.issue_number === input.issue_number
+    && failure.head_sha === candidate.head_sha && failure.tree_sha === candidate.tree_sha
+    && typeof failure.evidence?.directory === 'string' && isAbsolute(failure.evidence.directory), reason);
+  const common = ['result', 'status', 'kind', 'issue_number', 'head_sha', 'tree_sha', 'evidence', 'passed'];
+  const { evidence } = failure;
+  const detailed = failure.status === 'failed' && failure.kind === 'local-verification-failure';
+  for (const [key, expected] of [['checkpoint', checkpoint], ['preflight_sha256', input.preflight_sha256]]) {
+    if (detailed || Object.hasOwn(failure, key)) {
+      requireInput(failure[key] === expected, reason);
+      common.push(key);
+    }
+  }
+  if (detailed) {
+    exact(failure, [...common, 'worktree_clean_after_close', 'candidate_preserved', 'failed_command',
+      'failures', 'node_suite'], reason);
+    const command = failure.failed_command;
+    exact(command, ['command', 'terminal_session', 'started_at', 'closed_at', 'exit_code', 'signal',
+      'failed_step', 'tests_passed', 'tests_failed'], reason);
+    const logs = ['failed_stdout', 'failed_stderr', 'command_lifecycle', 'final_identity'];
+    exact(evidence, ['directory', ...logs], reason);
+    requireInput(failure.worktree_clean_after_close === true && failure.candidate_preserved === true
+      && command.signal === null && /^bash_\d+$/u.test(command.terminal_session)
+      && Date.parse(command.closed_at) >= Date.parse(command.started_at)
+      && Number.isSafeInteger(command.tests_passed) && command.tests_passed >= 0
+      && Number.isSafeInteger(command.tests_failed) && command.tests_failed > 0
+      && list([command.failed_step, failure.node_suite]) && list(failure.passed)
+      && Array.isArray(failure.failures) && failure.failures.every(item =>
+        Number.isSafeInteger(item?.test_count) && item.test_count > 0 &&
+        (item.kind === 'input-preparation' ? item.fix_back_eligible === false && list([item.evidence])
+          : item.kind === 'test-assertion-failure' && item.candidate_attribution === 'unverified'
+            && list([item.location, item.test]) && Number.isSafeInteger(item.expected_status)
+            && Number.isSafeInteger(item.actual_status) && item.expected_status !== item.actual_status))
+      && failure.failures.reduce((total, item) => total + item.test_count, 0) === command.tests_failed
+      && list(logs.map(key => evidence[key])) && logs.every(key => dirname(evidence[key]) === evidence.directory), reason);
+  } else {
+    exact(failure, [...common, 'fix_back_eligible', 'worktree_clean', 'command', 'exit_code', 'failure', 'disposition'], reason);
+    exact(evidence, ['directory', 'files'], reason);
+    requireInput(failure.status === 'blocked' && failure.kind === 'local-failure'
+      && failure.fix_back_eligible === false && failure.worktree_clean === true
+      && list([failure.failure, failure.passed, failure.disposition])
+      && list(evidence.files) && evidence.files.every(pathSafe)
+      && ['.close', '.stdout', '.stderr'].every(suffix => evidence.files.some(file => file.endsWith(suffix))), reason);
+  }
+  const failed = detailed ? failure.failed_command : failure;
+  requireInput(failed.exit_code === report.failure.exit_code && typeof failed.command === 'string'
+    && (failed.command === report.command || commandPath(report.command, failed.command)), reason);
+}
+
+// Lead-approved diagnostics are evidence for a handoff only, never gate receipts.
+function verifyRemediation(root, report, approval, contract, identity, candidate) {
+  exact(report, ['task_id', 'head_sha', 'contract_sha256', 'validation', 'command', 'diagnosis', 'remedy',
+    'failure', 'proof'], 'adoption: remediation');
+  requireInput(approval === sha256(JSON.stringify(report)), 'adoption: explicit remediation approval required');
+  const { failure, proof } = report;
+  requireInput(report.task_id === identity.id && report.head_sha === candidate.head_sha
+    && report.contract_sha256 === contract.sha256 && list([report.diagnosis, report.remedy])
+    && contract.validation_requirements.some(item => item.kind === 'local'
+      && item.validation === report.validation && item.command === report.command),
+  'adoption: remediation must diagnose the original local validation at this task and head');
+  for (const observation of [failure, proof]) {
+    exact(observation, ['exit_code', 'duration_ms', 'log'], 'adoption: remediation measurement');
+    requireInput(Number.isFinite(observation.duration_ms) && observation.duration_ms > 0
+      && readPreparationArtifact(root, observation.log, 'adoption: remediation log', candidate.worktree).toString().trim(),
+    'adoption: missing measured remediation evidence');
+  }
+  requireInput(Number.isSafeInteger(failure.exit_code) && failure.exit_code > 0 && failure.exit_code < 128
+    && proof.exit_code === 0 && failure.log.sha256 !== proof.log.sha256,
+  'adoption: remediation requires separate failure and successful diagnostic evidence');
+}
+
+function verifyLostCandidate(root, prior, contract, input, checkpoint, observeTask, remediation, approval) {
   requireInput(prior?.stage === 'incomplete' && input.mode === 'implement' && input.existing_pr === null
     && isDeepStrictEqual(prior.binding, input) && contract.validation_requirements?.some(item => item.kind === 'local'),
   'adoption: verification-only requires an original implementation with local checks and no PR');
-  exact(prior, ['id', 'original', 'binding', 'stage', 'dispatch', 'returned', 'incomplete'],
+  const retry = remediation !== undefined;
+  if (retry) {
+    requireInput(process.platform === 'darwin' && digest(prior.adoption)
+      && input.starting_head_sha === contract.base_sha, 'adoption: remediation requires a first macOS adoption');
+    requireInput(prior.adoption === checkpoint, 'adoption: remediation candidate changed');
+  }
+  exact(prior, ['id', 'original', 'binding', 'stage', 'dispatch', 'returned', 'incomplete', ...(retry ? ['adoption'] : [])],
     'adoption: expected first settled implementation');
   const store = recoveryStore(root, prior.id);
   const original = store.json(prior.original);
@@ -1557,18 +1688,24 @@ function verifyLostCandidate(root, prior, contract, input, checkpoint, observeTa
     && sameTerminalTask(returned.observed.task, terminal.task)
     && ['completed', 'interrupted', 'error'].includes(terminal.task.status)
     && returned.result === null && retainedResult(root, store, dispatch, returned, marker, observeTask) === null
-    && missingPayload(store, returned)
+    && (retry ? terminal.task.status === 'completed'
+      : missingPayload(store, returned))
     && admission.kind === 'incomplete-run' && admission.result.present === false
     && isDeepStrictEqual(admission.reasons, ['missing-result']) && isDeepStrictEqual(admission.processes, [])
     && isDeepStrictEqual(admission.changes, { staged: [], unstaged: [], untracked: [] }),
-  'adoption: expected authenticated terminal loss without a Result');
+  retry ? 'adoption: expected authenticated intentional null' : 'adoption: expected authenticated terminal loss without a Result');
   const session_sha256 = settledLossSession(identity, terminal.task);
   const source = process.platform === 'linux' ? sealedLossSource(root, input, identity) : null;
   const snapshot = verifyAdoption(root, input, contract, checkpoint);
   const candidate = recoveryCandidate(root, original, contract, undefined, Boolean(source));
   requireInput(!snapshot.dirty && candidate.head_sha === admission.current_head_sha && candidate.head_sha === snapshot.head,
     'adoption: lost candidate changed');
+  if (retry) {
+    verifyRemediation(root, remediation, approval, contract, identity, candidate);
+    verifyNativeFailure(retainedText(store, returned), input, candidate, checkpoint, remediation);
+  }
   return { identity, candidate, checkpoint, source, session_sha256,
+    ...(retry ? { remediation, approval } : {}),
     predecessor: sha256(JSON.stringify(prior)) };
 }
 
@@ -1718,15 +1855,22 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
       if (action === 'adopt') {
         requireInput(digest(adoption), 'adoption: missing checkpoint');
         requireInput(!state?.verificationOnly, 'adoption: verification-only handoff already used');
-        if (argument.verificationOnly) {
-          requireInput(argument.verificationOnly === true && !argument.historical && !argument.upstreamRepair,
-            'adoption: incompatible verification-only options');
-          verificationOnly = verifyLostCandidate(root, state, accepted, argument.wrapper.input, adoption, observeTask);
-        }
         requireInput(!state?.baseline && !state?.history?.some(item => item.stage === 'adoption-failed' || item.baseline),
           'adoption: upstream repair already handed off');
         requireInput(!state?.failedCandidate && !state?.history?.some(previous =>
           previous.stage === 'failure' || previous.failedCandidate), 'adoption: failed candidate already handed off');
+        if (argument.remediation !== undefined || argument.approval !== undefined ||
+          (process.platform === 'darwin' && state?.adoption && state.binding.mode === 'implement'
+            && ['incomplete', 'return-pending'].includes(state.stage))) {
+          requireInput(argument.remediation && !argument.verificationOnly && !argument.historical
+            && argument.upstreamRepair === undefined, 'adoption: separate approved remediation required');
+          verificationOnly = verifyLostCandidate(root, state, accepted, argument.wrapper.input, adoption, observeTask,
+            argument.remediation, argument.approval);
+        } else if (argument.verificationOnly) {
+          requireInput(argument.verificationOnly === true && !argument.historical && !argument.upstreamRepair,
+            'adoption: incompatible verification-only options');
+          verificationOnly = verifyLostCandidate(root, state, accepted, argument.wrapper.input, adoption, observeTask);
+        }
         if (state?.stage === 'adoption-failed' || argument.upstreamRepair !== undefined) {
           requireInput(!argument.historical, 'adoption: unexpected historical producer');
           baseline = verifyFailedAdoption(root, state, accepted, argument.wrapper.input, argument.upstreamRepair, observeTask, true);
@@ -1819,7 +1963,7 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
         requireInput(state.history?.length === 1 && original.checkpoint === state.adoption
           && isDeepStrictEqual(original.verificationOnly, proof.candidate)
           && isDeepStrictEqual(proof, verifyLostCandidate(root, failedPredecessor, accepted, original.input,
-            state.adoption, observeTask)), 'adoption: verification-only proof changed');
+            state.adoption, observeTask, proof.remediation, proof.approval)), 'adoption: verification-only proof changed');
       }
       if (baseline || state.history?.at(-1)?.stage === 'adoption-failed') {
         requireInput(baseline && state.history?.length === 1 && digest(state.adoption)
@@ -2392,7 +2536,19 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
 }
 
 /** Read authenticated artifacts completely; never use a clipped tool response. */
-export function readPreparationArtifact(root, reference, label) {
+// On a case-insensitive volume realpath can retain the spelling supplied by
+// the caller. Identify the checkout by the directory itself, not that spelling.
+function outsideCheckout(file, root, checkout) {
+  const candidate = statSync(checkout, { bigint: true });
+  for (let parent = dirname(file); parent !== root; parent = dirname(parent)) {
+    const stat = statSync(parent, { bigint: true });
+    if (stat.dev === candidate.dev && stat.ino === candidate.ino) return false;
+    if (dirname(parent) === parent) return false;
+  }
+  return true;
+}
+
+export function readPreparationArtifact(root, reference, label, excludedCheckout) {
   exact(reference, ['path', 'sha256', 'bytes'], label);
   requireInput(pathSafe(reference.path) && digest(reference.sha256)
     && Number.isSafeInteger(reference.bytes) && reference.bytes >= 0, `${label}: invalid artifact reference`);
@@ -2403,7 +2559,12 @@ export function readPreparationArtifact(root, reference, label) {
     const inside = relative(canonicalRoot, file);
     requireInput(inside !== '..' && !inside.startsWith(`..${sep}`) && !isAbsolute(inside),
       `${label}: artifact escaped root`);
-    requireInput(statSync(file).isFile(), `${label}: artifact must be a regular file`);
+    const stat = statSync(file);
+    requireInput(stat.isFile(), `${label}: artifact must be a regular file`);
+    if (excludedCheckout) {
+      requireInput(inside === reference.path && stat.nlink === 1 && outsideCheckout(file, canonicalRoot, excludedCheckout),
+        `${label}: expected an unaliased log outside the candidate`);
+    }
     bytes = readFileSync(file);
   } catch (error) {
     if (error instanceof WorkflowPreparationError) throw error;

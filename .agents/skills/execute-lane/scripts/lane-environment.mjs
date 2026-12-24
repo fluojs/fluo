@@ -2,6 +2,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { accessSync, constants, existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { dispatchCapacity } from './dispatch-budget.mjs';
 
 const blocked = message => Object.assign(new TypeError(`dev-env: ${message}`), {
   name: 'WorkflowPreparationError', kind: 'input-preparation', fix_back_eligible: false,
@@ -77,7 +78,9 @@ export function stageGuide(entry, decision, platform = process.platform) {
   if (decision.overlaps || ['wait-generated-integration', 'wait-preflight-overlap', 'resolve-conflict'].includes(stage)) ref('integration');
   // Only derive commands after the planner accepted the current policy.
   const useContract = ['implement', 'fix-back', 'review', 'verify-local'].includes(stage);
-  return { references: [...docs], environment: recovering ? { mode: 'recovery-probe' }
+  const capacity = dispatchCapacity(entry.issue, decision);
+  if (capacity) ref('dispatch-budget');
+  return { references: [...docs], ...(capacity ? { capacity } : {}), environment: recovering ? { mode: 'recovery-probe' }
     : requirements(useContract ? entry.facts?.preflight?.value : null) };
 }
 

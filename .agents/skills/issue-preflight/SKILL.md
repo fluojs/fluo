@@ -59,9 +59,11 @@ concrete rationale for each omission.
 
 ### Indirect focused companions
 
-Before finalization the lead runs `focused-companions.mjs` from the trusted
-workflow checkout with the full NUL-delimited predicted paths, including
-removed manifests/owners. Add the resulting existing checks to both
+Before accepting preflight the lead runs `focused-companions.mjs --node-impact`
+from the trusted workflow checkout with the full NUL-delimited predicted
+paths, including removed manifests/owners. Supply an initial report to the
+child when predictions are available and rerun on its final predictions.
+Add the resulting `companions` checks to both
 `validation` and `validation_requirements`, with runtime/PATH and prerequisites.
 Keep the selector's trigger paths and rationale. Repeat with the complete
 actual authored diff before review. If scope or validation needs to change,
@@ -79,7 +81,13 @@ for prose without such an effect.
 
 Record in both acceptance and validation whether the CI `pnpm test:node`
 path or concurrent resource use is affected, with inspected paths and a cost
-rationale. Include it on uncertainty. When applicable, the lead runs the
+rationale. Use `nodeImpact.paths`, `impacted`, `reason` and `cost` as a
+starting point. Include it on uncertainty or resource impact even for an
+otherwise isolated path (`--node-impact --resource-impact`). Before review
+compare `verification-order` on actual authored paths with the contract;
+`nodeImpact.needsPreflight` requires reconciliation before proceeding.
+An exclusion never cancels an accepted command or changes CI.
+When applicable, the lead runs the
 original concurrent suite after focused checks and before review on every new
 implementation, fix-back and conflict-resolution head. See
 [selection examples and receipt rules](references/validation-selection.md).

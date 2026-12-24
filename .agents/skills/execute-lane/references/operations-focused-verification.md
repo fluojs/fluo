@@ -4,6 +4,14 @@ Run commands from the repository root; resolve file links relative to this refer
 
 ## Declared production inputs
 
+When `verification-order` supplies `--node-suite` for `verify-inputs`,
+keep that flag even for an HTTP-only diff. The original Node file set also
+consumes the React catalogs. Check both against the built CLI without
+writing them. A stale output blocks verification: preserve its bytes, use
+only the authorized producer in the assigned checkout, then check again.
+Take the [shared Node reservation](dispatch-budget.md#original-node-runs)
+only for the execution, not while waiting for setup.
+
 Use the owning [release contract](../../../../docs/contracts/release-governance.md#production-input-declarations)
 and `tooling/governance/package-production-inputs.json`. The CLI and existing
 governance runner share `package-production-inputs.mjs`; no build executes during
@@ -25,6 +33,9 @@ Validate with `node tooling/governance/package-production-inputs.mjs` and
 After static preparation and before executing a task, use its actual child PATH
 and working directory. For ordinary focused checks, run
 `node .agents/skills/execute-lane/scripts/toolchain-preflight.mjs --focused`.
+For local `pnpm verify:release-readiness` (including `--skip-build`), append
+`--release` to probe `npm --version` as well. Use the actual worker prefix,
+checkout and the same command PATH assignment, not the lead's login PATH.
 The Node running the probe, not the planner, selects the version unless
 `--node-version <version>` precedes `--focused`. The selected Node must
 satisfy the workspace `engines.node` and the child
@@ -135,6 +146,16 @@ The preparation test consumes the repository CLI via fixture links and copies
 its `dist` into a fresh consumer archive. Do not overlap these consumers with
 writers of the CLI or its consumed dependency outputs. Account for generated
 typegen outputs as well as package declarations.
+
+For checkpoint adoption, a missing Prisma `dist` directory or `index.js` /
+`index.d.ts` can be deferred only behind a preceding local workspace or Prisma
+build. A workspace build alone does **not** prepare the two React `react-pages.ts`
+catalogs; they need a preceding `pnpm prepare:react-typegen` or `pnpm typecheck`.
+`available: false, deferred: true` is not readiness. Never run setup in a dirty
+checkout. Execute the approved checks in order, and verify each declared input's
+kind and real path inside the checkout immediately before its consumer, including
+after any release test that removes outputs. Do not require a consumed output
+to survive cleanup or treat an earlier successful build as proof it still exists.
 
 `clean-dist.mjs` holds a writer lease during deletion, not through the subsequent
 direct package build. `runWorkspaceBuildClosure` reserves and activates leases

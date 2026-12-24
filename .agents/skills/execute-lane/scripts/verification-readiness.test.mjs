@@ -53,6 +53,20 @@ test('post-integration checks report stale catalogs and missing declarations wit
   assert.equal(result.checks.find(row => row.label === 'declaration').status, 1);
 });
 
+test('Node suite readiness: HTTP-only change still checks both indirect React consumers', t => {
+  const { root, head } = fixture(t);
+  mkdirSync(join(root, 'examples/react-vite-ssr'), { recursive: true });
+  mkdirSync(join(root, 'packages/cli/bin'), { recursive: true });
+  writeFileSync(join(root, 'packages/cli/bin/fluo.mjs'), `
+    process.exitCode = process.argv.includes('--check') ? 3 : 1;
+  `);
+
+  const result = checkInputs(root, ['packages/http/src/dispatch/dispatcher.ts'], head, { nodeSuite: true });
+
+  assert.equal(result.status, 'input-preparation');
+  assert.deepEqual(result.checks.filter(row => row.label === 'generated catalog').map(row => row.status), [3, 3]);
+});
+
 test('readiness preserves managed selection instead of probing a different shell environment', t => {
   const { root, head } = fixture(t);
   process.env.npm_config_manage_package_manager_versions = 'true';

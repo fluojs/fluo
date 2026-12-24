@@ -22,6 +22,24 @@ function fixture(t) {
   return { root, cwd, bin, script, probe };
 }
 
+test('focused release probe: worker must run npm --version in its own cwd and PATH', t => {
+  const { cwd, bin, script } = fixture(t);
+  script('node', `echo v${process.versions.node}`);
+  script('pnpm', 'echo 10.4.2');
+  const probe = () => spawnSync(process.execPath, [cli, '--focused', '--release'], {
+    cwd, encoding: 'utf8', env: { ...process.env, PATH: bin, npm_config_manage_package_manager_versions: 'false' },
+  });
+
+  const missing = probe();
+
+  assert.equal(missing.status, 1);
+  assert.match(JSON.parse(missing.stdout).reason, /npm: not executable on child PATH/u);
+  script('npm', 'case "$PWD" in */isolated) echo 11.0.0;; *) exit 1;; esac');
+  const ready = probe();
+  assert.equal(ready.status, 0, ready.stdout);
+  assert.equal(JSON.parse(ready.stdout).tools.npm.observed, '11.0.0');
+});
+
 test('focused checks accept stable pnpm 10 patches without relaxing exact reproduction', t => {
   const { cwd, bin, script, probe } = fixture(t);
   const focused = version => spawnSync(process.execPath, [cli, '--node-version', version, '--focused'], {

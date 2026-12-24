@@ -2798,6 +2798,30 @@ test('recovery CLI: verification-only handoff rejects conflicting options, pendi
   reject(adopt, /matching clean checkpoint/);
 });
 
+test('recovery CLI: remediation without approval, with conflicting modes or pending retry -> unchanged lane', t => {
+  const f = fixture(t);
+  f.set('preflight', f.preflight());
+  f.implement();
+  f.cli('checkpoint', f.common);
+  const lane = JSON.parse(readFileSync(f.lanePath));
+  const entry = lane.issues[42];
+  entry.facts['implementation-recovery'] = { value: { stage: 'incomplete', adoption: entry.checkpoint.id } };
+  entry.retry_recovery = { used_ms: 0, pending: { implement: 'reserved' } };
+  const original = JSON.stringify(lane);
+  writeFileSync(f.lanePath, original);
+  const reject = (args, pattern) => {
+    const result = f.cli('recovery', [...f.common, '--action', 'adopt', '--remediation-file', 'report.json', ...args], false);
+
+    assert.match(result.stderr, pattern);
+    assert.equal(readFileSync(f.lanePath, 'utf8'), original);
+  };
+  const approved = ['--approve-remediation', 'a'.repeat(64)];
+  reject([], /explicit approval/);
+  reject([...approved, '--verification-only'], /remediation/);
+  reject([...approved, '--upstream-repair', 'a'.repeat(40)], /remediation/);
+  reject(approved, /available budget/);
+});
+
 test('recovery CLI: upstream repair with exhausted budget, active retry or drift -> unchanged lane', t => {
   const f = fixture(t);
   f.set('preflight', f.preflight());
@@ -3577,6 +3601,40 @@ console.log(JSON.stringify({version:1, action:args[0], project:'fluo', root:proc
   assert.match(f.cli('environment', args, false).stderr, /input-preparation/);
   assert.deepEqual(JSON.parse(readFileSync(log)), [f.root, 'capabilities', '--root', f.root,
     '--task', 'base,container', '--json', '--fresh']);
+});
+
+test('lane environment: release prerequisites check actual dev exec worker PATH despite ready report', t => {
+  const f = fixture(t);
+  const command = 'pnpm verify:release-readiness --skip-build';
+  f.set('preflight', f.preflight({ validation: [command], validation_requirements: [
+    { validation: command, kind: 'local', command, prerequisites: { tools: [], artifacts: [] } },
+  ] }));
+  f.git(f.root, 'worktree', 'add', '-b', 'issue-42', f.worktree, 'main');
+  const bin = join(f.root, 'worker-bin');
+  mkdirSync(bin);
+  symlinkSync(process.execPath, join(bin, 'node'));
+  symlinkSync(process.execPath, join(bin, 'pnpm'));
+  f.env.FLUO_DEV_BIN = join(f.root, 'bin', 'dev');
+  writeFileSync(f.env.FLUO_DEV_BIN, `#!${process.execPath}
+const args = process.argv.slice(2);
+if (args[0] === 'exec') {
+  const cwd = args[2];
+  const [exe, ...argv] = args.slice(args.indexOf('--') + 1);
+  const PATH = cwd === ${JSON.stringify(process.platform === 'darwin' ? f.worktree : f.root)} ? ${JSON.stringify(bin)} : ${JSON.stringify(join(f.root, 'bin'))};
+  const child = require('node:child_process').spawnSync(exe, argv, { cwd, env: { PATH }, stdio: 'inherit' });
+  process.exit(child.status ?? 1);
+}
+console.log(JSON.stringify({ version: 1, action: args[0], root: process.cwd(), project: 'fluo',
+ tasks: args[args.indexOf('--task')+1].split(','), ready: true, checks: [{ name: 'host', status: 'pass' }] }));
+`, { mode: 0o755 });
+  symlinkSync(process.execPath, join(f.root, 'bin/npm'));
+
+  const blocked = f.cli('environment', [...f.common, '--prepare'], false);
+
+  assert.equal(blocked.status, 1);
+  assert.match(blocked.stderr, /worker.*npm.*PATH/u);
+  symlinkSync(process.execPath, join(bin, 'npm'));
+  assert.equal(f.cli('environment', [...f.common, '--prepare']).status, 0);
 });
 
 test('lane environment: malformed contract does not break sibling guidance or resume', t => {
@@ -6693,6 +6751,128 @@ test('#4398 live admission safety: preserve original grant until an actual overl
   assert.equal(integrate.base, mergeCommit);
   assert.deepEqual(integrate.siblings, [{ issue: 41, commit: mergeCommit }]);
   assert.deepEqual(f.readiness(42), { ...original, value: { ...original.value, active: false } });
+});
+
+test('review readiness: original Node failure parks only its selected grant until verified remediation', async t => {
+  const { startVerification, attachVerification } = await import('./verification-run.mjs');
+  const { hostname } = await import('node:os');
+  const file = 'src/shared.ts';
+  const f = readinessFixture(t, { 42: [file], 43: [file] });
+  const agent = join(f.root, '.omo/agent');
+  const lead = join(agent, 'sessions/lead.jsonl');
+  mkdirSync(dirname(lead), { recursive: true });
+  writeFileSync(lead, JSON.stringify({ type: 'session', id: 'fixture-lead', cwd: f.root }));
+  Object.assign(f.env, { OMO_CODING_AGENT_DIR: agent, PI_SESSION_FILE: lead, PI_SESSION_ID: 'fixture-lead' });
+  // Redirect only the CLI subprocess's OS home; do not expose a caller-selected evidence store.
+  const preload = join(agent, 'home.cjs');
+  writeFileSync(preload, `require('node:os').userInfo = () => ({ homedir: ${JSON.stringify(agent)} });
+require('node:module').syncBuiltinESMExports();`);
+  f.env.NODE_OPTIONS = `--require="${preload}"`;
+  const directory = join(agent, '.fluo-verification-runs', createHash('sha256').update(hostname()).digest('hex').slice(0, 24));
+  symlinkSync(process.execPath, join(f.root, 'bin/node'));
+  writeFileSync(join(f.root, 'bin/pnpm'), `#!/bin/sh
+case "$1" in
+  --version) echo 10.4.1 ;;
+  test:node) exec node --test suite.test.mjs ;;
+  *) exit 2 ;;
+esac
+`, { mode: 0o700 });
+  writeFileSync(join(f.root, 'package.json'), JSON.stringify({ name: 'fixture', private: true, packageManager: 'pnpm@10.4.1',
+    scripts: { 'test:node': 'node --test suite.test.mjs' } }));
+  writeProductionDeclaration(f.root, [], [], ['package.json']);
+  writeFileSync(join(f.root, 'tooling/ci/environment.lock.json'), JSON.stringify({ node: { primary: { version: process.versions.node } } }));
+  writeFileSync(join(f.root, 'suite.test.mjs'), `import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+assert.equal(readFileSync('src/shared.ts', 'utf8'), 'fixed');`);
+  f.git(f.root, 'add', 'package.json', 'tooling/ci/environment.lock.json', 'suite.test.mjs',
+    'tooling/governance/package-production-inputs.json');
+  f.git(f.root, '-c', 'commit.gpgsign=false', 'commit', '-m', 'Node gate fixture');
+  f.git(f.root, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+  const contract = f.preflight({ predicted_files: [file], validation: ['original suite'], validation_requirements: [
+    { validation: 'original suite', kind: 'local', command: 'PATH="/opt/bin":$PATH pnpm test:node', prerequisites: { tools: [], artifacts: [] } },
+  ] });
+  f.set('preflight', contract);
+  for (const issue of [42, 43]) f.implementIssue(issue, file);
+  const { obs } = f.planIssue(42);
+  assert.equal(f.planIssue(43).decision.action, 'wait-preflight-overlap');
+  const verify = async () => {
+    const environment = { ...f.env };
+    delete environment.NODE_OPTIONS;
+    // This detached invocation is an independent suite, not a recursive test worker.
+    delete environment.NODE_TEST_CONTEXT;
+    const run = await startVerification({ worktree: f.worktree, contract_sha256: contract.sha256, inputs: [] },
+      directory, { ...environment, npm_config_manage_package_manager_versions: 'false' });
+    return attachVerification(run.id, 15_000, directory);
+  };
+  const failed = await verify();
+  assert.equal(failed.status, 'failed', JSON.stringify(failed));
+  const request = { reason: 'original-node-gate-failed', fix_back_eligible: false, head_sha: obs.headSha,
+    policy_sha256: obs.preflightPolicy.sha256, sequence: f.readiness(42).value.sequence,
+    tree_sha: failed.tree_sha, contract_sha256: contract.sha256, run_id: failed.id };
+  const park = (value, ok) => f.cli('record-review-preparation-blocker', [...f.common, '--value', JSON.stringify(value)], ok);
+  const clear = ok => f.cli('clear-blocker', [...f.common, '--phase', 'review'], ok);
+  const before = readFileSync(f.lanePath);
+  f.env.PI_SESSION_ID = 'other-lead';
+  park(request, false);
+  assert.deepEqual(readFileSync(f.lanePath), before);
+  f.env.PI_SESSION_ID = 'fixture-lead';
+  const retry = JSON.parse(before);
+  retry.issues[42].retry_recovery = { used_ms: 0, pending: {}, active: { phase: 'review' } };
+  writeFileSync(f.lanePath, JSON.stringify(retry));
+  park(request, false);
+  assert.deepEqual(JSON.parse(readFileSync(f.lanePath)), retry);
+  writeFileSync(f.lanePath, before);
+  for (const patch of [{ sequence: request.sequence + 1 }, { tree_sha: '0'.repeat(40) },
+    { contract_sha256: '0'.repeat(64) }, { head_sha: f.git(f.root, 'rev-parse', 'issue-43') },
+    { observer_timed_out: true }, { run_id: '00000000-0000-0000-0000-000000000000' }]) {
+    park({ ...request, ...patch }, false);
+    assert.deepEqual(readFileSync(f.lanePath), before);
+  }
+  const release = join(failed.run_directory, 'released.json');
+  renameSync(release, `${release}.pending`);
+  park(request, false);
+  assert.deepEqual(readFileSync(f.lanePath), before);
+  renameSync(`${release}.pending`, release);
+  const log = failed.evidence.stdout.path;
+  const original = readFileSync(log);
+  appendFileSync(log, 'tampered');
+  park(request, false);
+  assert.deepEqual(readFileSync(f.lanePath), before);
+  writeFileSync(log, original);
+  const late = f.review();
+
+  park(request, true);
+
+  assert.equal(f.readiness(42).value.active, false);
+  assert.equal(f.readiness(43), undefined);
+  assert.equal(f.planIssue(43).decision.action, 'review');
+  const parked = f.planIssue(42).decision.blocker;
+  assert.equal(parked.reason, request.reason);
+  assert.equal(parked.run_id, failed.id);
+  assert.equal(parked.receipt_sha256, failed.evidence.receipt.sha256);
+  f.set('review', late, late.head_sha);
+  assert.equal(f.planIssue(42).obs.facts.review, undefined);
+  clear(false);
+  assert.deepEqual(f.planIssue(42).decision.blocker, parked);
+  f.commit(file, 'fixed');
+  clear(false);
+  const passed = await verify();
+  assert.equal(passed.status, 'passed', JSON.stringify(passed));
+  clear(true);
+  const resumed = f.planIssue(42);
+  assert.equal(resumed.decision.action, 'wait-preflight-overlap');
+  assert.deepEqual(resumed.obs.facts['retired-review-sequence'].cause, parked);
+  assert.equal(f.readiness(42).value.active, false);
+  const incident = readRetroEvents(f.root, 'fixture').find(event => event.data.action === 'clear-blocker');
+  assert.deepEqual(incident.data.blocker, parked);
+  assert.equal(incident.data.remediation.run_id, passed.id);
+  f.state.issues = { 43: { ...f.state.issue, state: 'CLOSED' } };
+  f.update();
+  const fresh = f.planIssue(42);
+  assert.equal(fresh.decision.action, 'review');
+  park({ ...request, head_sha: fresh.obs.headSha, tree_sha: passed.tree_sha, run_id: passed.id,
+    sequence: f.readiness(42).value.sequence, policy_sha256: fresh.obs.preflightPolicy.sha256 }, false);
+  assert.equal(f.readiness(42).value.active, true);
 });
 
 const parkReviewPreparation = f => {

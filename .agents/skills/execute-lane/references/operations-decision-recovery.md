@@ -56,7 +56,7 @@ cannot be established. In a `preflight_overlap: 1` lane, use an actual returned
 `review` grant. Copy the review head and effective `policy_sha256`
 (`obs.preflightPolicy.sha256`), and the positive safe-integer sequence from
 `obs.facts["review-readiness"].value.sequence` on that `plan` row. The command
-accepts only the following five JSON fields:
+accepts only the following five JSON fields for this reason:
 
 ```text
 node .agents/skills/execute-lane/scripts/lane-v4-cli.mjs record-review-preparation-blocker --root . --lane <lane.json> --issue <n> --value '{"reason":"prior-head-red-unavailable","fix_back_eligible":false,"head_sha":"<head>","policy_sha256":"<policy>","sequence":<sequence>}'
@@ -108,6 +108,40 @@ unavailable or its grant is no longer current, retain the old results for the
 retrospective and wait for an eligible review, then prepare and review again.
 Lanes without the marker and issues whose grants have never been retired by
 this blocker do not need the new option.
+
+## Release a review grant after an original Node gate failure
+
+When an accepted **local** requirement selects the original `pnpm test:node`
+(optionally with its declared PATH), a failed execution can hold an overlap
+slot before review dispatch. In a `preflight_overlap: 1` lane, the native
+lead on the runner host/account may park only that issue. Supply the observed
+`review` grant above, `obs.preflight.sha256` (not the effective policy digest),
+the exact Git tree and the [original run ID](verification-run.md). Include
+`--ownership-file <grants>` when issue ownership is required.
+
+```text
+node .agents/skills/execute-lane/scripts/lane-v4-cli.mjs record-review-preparation-blocker --root . --lane <lane.json> --issue <n> --value '{"reason":"original-node-gate-failed","fix_back_eligible":false,"head_sha":"<head>","policy_sha256":"<policy>","sequence":<sequence>,"tree_sha":"<tree>","contract_sha256":"<contract>","run_id":"<id>"}'
+```
+
+The grant must still be active and selected, with a clean, unpublished
+implementation head and no competing recovery, retry or isolated authority.
+The CLI rediscovers the **latest** execution for that physical checkout,
+head and contract and verifies the released command close, receipt, logs
+and tree. A stale ID, pending run, observer timeout, cancellation, unknown
+outcome or success cannot retire a grant. Do not use the prior-head RED
+reason for this failure. Re-plan to grant eligible siblings; no review,
+fix-back, publication or merge authority is granted by parking.
+
+Preserve the failure and investigate under the [original concurrency
+rules](operations-focused-verification.md#ci-node-concurrency-before-review).
+After separately authorized remediation, run the original suite again on
+the clean current head under the same contract. `clear-blocker --phase review`
+requires the lead and a newer verified PASS on the same head or a descendant,
+not a changed head alone, a split run or an unrelated passing commit.
+The retired sequence retains its `cause`; the clear incident includes the
+failure and remediation receipt identities. Obtain a new grant, repeat
+official evidence preparation and review, and submit its `--review-sequence`
+as above. The runner close is not itself a passing review receipt.
 
 ## Required GitHub observations and CI watches
 

@@ -1,7 +1,8 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { linkSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, unlinkSync, watch, writeFileSync } from 'node:fs';
+import { linkSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { observeState } from './observe-state.mjs';
 import { hostname, userInfo } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -436,29 +437,14 @@ export async function attachVerification(id, timeoutMs, directory = defaultStore
   const current = statusVerification(id, directory);
   if (!['reserved', 'running'].includes(current.status)) { return current; }
   const run = runDirectory(directory, current.id);
-  return new Promise((done, fail) => {
-    function check() {
-      try {
-        const next = statusVerification(current.id, directory);
-        if (!['reserved', 'running'].includes(next.status)) { finish(() => done(next)); }
-      } catch (error) {
-        finish(() => fail(error));
-      }
-    }
-    function finish(callback) {
-      observer.close();
-      clearTimeout(timeout);
-      callback();
-    }
-    const observer = watch(run, check);
-    observer.once('error', (error) => finish(() => fail(error)));
-    const timeout = setTimeout(() => finish(() => {
-      try {
-        const next = statusVerification(current.id, directory);
-        done(['running', 'reserved'].includes(next.status) ? { ...next, observer_timed_out: true } : next);
-      } catch (error) { fail(error); }
-    }), timeoutMs);
-    check();
+  let latest = current;
+  return observeState(run, {
+    timeoutMs,
+    inspect() {
+      latest = statusVerification(current.id, directory);
+      return ['reserved', 'running'].includes(latest.status) ? undefined : latest;
+    },
+    onTimeout: () => ({ ...latest, observer_timed_out: true }),
   });
 }
 
