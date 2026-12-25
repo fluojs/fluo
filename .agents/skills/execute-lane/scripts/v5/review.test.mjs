@@ -31,6 +31,10 @@ test('selection: prose, tests, mixed, executable and unknown changes respect the
   const tests = ['src/a.test.ts'];
 
   assert.deepEqual(selectReviewAxes(docs, []), ['contract']);
+  assert.deepEqual(selectReviewAxes(['README.md', 'packages/http/README.ko.md', 'docs/manual.rst'], []), ['contract']);
+  assert.deepEqual(selectReviewAxes(['docs/payload.txt'], []), all);
+  assert.deepEqual(selectReviewAxes([...docs, 'docs/inputs.txt'], ['code']), all);
+  assert.deepEqual(selectReviewAxes(['tests/fixtures/request.txt'], []), ['code', 'verification']);
   assert.deepEqual(selectReviewAxes(tests, []), ['code', 'verification']);
   assert.deepEqual(selectReviewAxes([...docs, ...tests], []), all);
   assert.deepEqual(selectReviewAxes(['.agents/skills/review-head/SKILL.md'], []), all);

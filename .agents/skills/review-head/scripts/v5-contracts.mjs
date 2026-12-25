@@ -1,10 +1,11 @@
 import { reviewerTargets } from '../../execute-lane/scripts/dispatch-targets.mjs';
-import { exactKeys } from '../../execute-lane/scripts/v5/contract.mjs';
+import { digest, exactKeys, isDigest } from '../../execute-lane/scripts/v5/contract.mjs';
 import { classifyReviewAxes } from '../../issue-preflight/scripts/contracts.mjs';
 
 /**
  * @typedef {keyof typeof reviewerTargets} Axis
- * @typedef {{head:string, axes:string[], contract:{digest:string, acceptance:string[]}}} Common
+ * @typedef {{acceptance:string, location:string, check:string}} Anchor
+ * @typedef {{head:string, axes:string[], contract:{digest:string, acceptance:string[]}, anchors?:Anchor[]}} Common
  * @typedef {{acceptance:string, claim:string, location:string, observation:string, cause?:string, remedy?:string}} Evidence
  * @typedef {{axis:Axis, agent:string, head:string, contractDigest:string, commonDigest:string, verdict:string, evidence:Evidence[]}} Vote
  */
@@ -13,6 +14,9 @@ const isAxis = name => Object.hasOwn(reviewerTargets, name);
 const axes = Object.keys(reviewerTargets).filter(isAxis);
 /** @param {unknown} item */
 const text = item => typeof item === 'string' && item.trim().length > 0;
+/** @param {string} location */
+export const isLocation = location => text(location)
+  && /^(?:(?!\.{1,2}\/)[^/\\:\p{Cc}]+\/)*(?!\.{1,2}:)[^/\\:\p{Cc}]+:[1-9]\d*$/u.test(location);
 
 /** @param {string[]} files @param {string[]} approved */
 export function selectReviewAxes(files, approved) {
@@ -21,6 +25,12 @@ export function selectReviewAxes(files, approved) {
     throw new TypeError('invalid approved axes');
   }
   const required = classifyReviewAxes(files);
+  // Text under docs/ may be consumed by machines. Only narrow the prose
+  // exemption; never override the existing instruction or test classifier.
+  if (required.length === 1 && !files.every(path =>
+    /^(?:docs\/.+\.(?:md|rst)|(?:.*\/)?README(?:\.ko)?(?:\.md|\.rst)?)$/u.test(path))) {
+    return [...axes];
+  }
   return axes.filter(axis => required.includes(axis) || approved.includes(axis));
 }
 
@@ -47,7 +57,7 @@ export function validateVote(common, commonDigest, axis, vote) {
   if (!Array.isArray(evidence) || !evidence.length || !evidence.every(entry =>
     exactKeys(entry, fields) && Object.values(entry).every(text)
     && common.contract.acceptance.includes(entry.acceptance)
-    && /^(?:(?!\.{1,2}\/)[^/\\:\p{Cc}]+\/)*(?!\.{1,2}:)[^/\\:\p{Cc}]+:[1-9]\d*$/u.test(entry.location))
+    && isLocation(entry.location))
     || (axis === 'contract' && verdict === 'PASS'
       && !common.contract.acceptance.every(id => evidence.some(entry => entry.acceptance === id)))) {
     throw new TypeError('missing or invalid acceptance evidence');
@@ -56,8 +66,8 @@ export function validateVote(common, commonDigest, axis, vote) {
 
 // A disagreement concerns the same concrete claim, not merely different
 // verdicts about different parts of a change. Keep both sides for reproduction.
-/** @param {Common} common @param {string} commonDigest @param {Vote[]} votes */
-export function judgeReviews(common, commonDigest, votes) {
+/** @param {Common} common @param {string} commonDigest @param {Vote[]} votes @param {string[]} [confirmed] */
+export function judgeReviews(common, commonDigest, votes, confirmed = []) {
   if (votes.length !== common.axes.length
     || !common.axes.every(axis => votes.filter(vote => vote.axis === axis).length === 1)) {
     throw new TypeError('expected exactly one vote per selected axis');
@@ -82,10 +92,24 @@ export function judgeReviews(common, commonDigest, votes) {
   }
   const conflicts = [...claims.values()].filter(group => new Set(group.values()).size > 1);
   const reconsider = common.axes.filter(axis => conflicts.some(group => group.has(axis)));
-  const unresolved = reconsider.length || votes.some(vote => vote.verdict === 'NEEDS-HUMAN-CHECK');
-  return {
-    status: unresolved ? 'needs-human-check' : causes.size ? 'blocked' : 'passed',
-    reconsider,
-    corrections: unresolved ? [] : Array.from(causes, ([cause, reports]) => ({ cause, reports })),
-  };
+  if (reconsider.length || votes.some(vote => vote.verdict === 'NEEDS-HUMAN-CHECK')) {
+    return { status: 'needs-human-check', reconsider, corrections: [] };
+  }
+  if (causes.size) {
+    const corrections = Array.from(causes, ([cause, reports]) => ({ cause, reports }));
+    return { status: 'blocked', reconsider, corrections };
+  }
+  // Only the lead can confirm that the cited source and check actually
+  // support the claim. The digest prevents substituting a different answer.
+  if (!Array.isArray(confirmed) || confirmed.length > votes.length || !confirmed.every(isDigest)
+    || !common.contract.acceptance.every(id => votes.some(vote => vote.evidence.some(entry => entry.acceptance === id)))) {
+    return { status: 'needs-human-check', reconsider: common.axes, corrections: [] };
+  }
+  for (const vote of votes) {
+    if (!confirmed.includes(digest(vote)) || !vote.evidence.every(entry =>
+      common.anchors?.some(anchor => anchor.acceptance === entry.acceptance && anchor.location === entry.location))) {
+      reconsider.push(vote.axis);
+    }
+  }
+  return { status: reconsider.length ? 'needs-human-check' : 'passed', reconsider, corrections: [] };
 }

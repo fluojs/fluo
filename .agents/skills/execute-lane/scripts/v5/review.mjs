@@ -3,18 +3,18 @@ import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { judgeReviews, selectReviewAxes, validateVote } from '../../../review-head/scripts/v5-contracts.mjs';
+import { isLocation, judgeReviews, selectReviewAxes, validateVote } from '../../../review-head/scripts/v5-contracts.mjs';
 import { reviewerTargets } from '../dispatch-targets.mjs';
 import { createContract, digest, exactKeys, inScope, isDigest, isSha } from './contract.mjs';
 
-/** @import {Axis} from '../../../review-head/scripts/v5-contracts.mjs' */
+/** @import {Anchor, Axis} from '../../../review-head/scripts/v5-contracts.mjs' */
 /** @import {Intake} from './contract.mjs' */
 /**
  * @typedef {{path:string, sha256:string}} Reference
  * @typedef {{axis:Axis, manifest:Reference}} Assignment
  * @typedef {{intake:Intake, contract:ReturnType<typeof createContract>, issueText:{title:string, body:string},
  *   checkout:string, head:string, tree:string, revision:number, approved:string[], policyDigest:string,
- *   checks:(Reference & {id:string})[], directory:string}} Input
+ *   checks:(Reference & {id:string})[], directory:string, anchors?:Anchor[]}} Input
  * @typedef {{axis:Axis, reason:string}} Pending
  */
 /** @param {Buffer|string} bytes */
@@ -64,7 +64,7 @@ function pin(directory, bytes, create) {
 /** @param {Input} input @param {boolean} create */
 function snapshot(input, create) {
   requireInput(exactKeys(input, ['intake', 'contract', 'issueText', 'checkout', 'head', 'tree',
-    'revision', 'approved', 'policyDigest', 'checks', 'directory']), 'invalid review input');
+    'revision', 'approved', 'policyDigest', 'checks', 'directory'], ['anchors']), 'invalid review input');
   const { intake, contract, issueText, checkout, head, tree, revision, approved, policyDigest, checks, directory } = input;
   const { issue, digest: contractDigest, intakeDigest, ...terms } = contract;
   const base = intake.baseSha;
@@ -92,7 +92,27 @@ function snapshot(input, create) {
   requireInput(Array.isArray(checks) && checks.length === contract.checks.length
     && contract.checks.every((id, i) => exactKeys(checks[i], ['id', 'path', 'sha256'])
       && checks[i].id === id && isDigest(checks[i].sha256)), 'incomplete check inventory');
+  // Callers can be unchanged and outside write scope. Pin only the lead's
+  // selected regular blobs, never paths supplied in a reviewer's answer.
+  const { anchors = [] } = input;
+  requireInput(Array.isArray(anchors), 'invalid evidence anchors');
+  const sources = new Map();
+  for (const anchor of anchors) {
+    requireInput(exactKeys(anchor, ['acceptance', 'location', 'check']) && isLocation(anchor.location)
+      && contract.acceptance.includes(anchor.acceptance) && contract.checks.includes(anchor.check), 'invalid evidence anchor');
+    const [path, line] = anchor.location.split(':');
+    if (!sources.has(path)) {
+      const entry = git('--literal-pathspecs', 'ls-tree', '-z', head, '--', path).toString();
+      requireInput(/^100(?:644|755) blob /u.test(entry), 'missing regular evidence source');
+      const bytes = git('cat-file', 'blob', `${head}:${path}`);
+      const lines = bytes.toString().split('\n');
+      requireInput(!bytes.includes(0), 'binary evidence source');
+      sources.set(path, { lines, reference: pin(directory, bytes, create) });
+    }
+    requireInput(sources.get(path).lines[Number(line) - 1]?.trim(), 'missing evidence line');
+  }
   const common = { issue, issueText, contract, base, head, tree, checkout, revision, policyDigest, axes,
+    anchors, sources: Array.from(sources, ([file, { reference }]) => ({ file, ...reference })),
     files, diff: pin(directory, diff(['--binary', '--full-index']), create), checks };
   const manifest = pin(directory, Buffer.from(JSON.stringify(common)), create);
   return { common, manifest };
@@ -119,6 +139,9 @@ export function readReview({ axis, manifest }, consume) {
   const common = JSON.parse(read(manifest).toString());
   requireInput(common.axes.includes(axis), 'unassigned axis');
   read(common.diff);
+  for (const source of common.sources) {
+    read(source);
+  }
   for (const check of common.checks) {
     read(check);
   }
@@ -162,8 +185,9 @@ function parseVote(raw) {
  * @param {Input} input
  * @param {{axis:Axis, raw:string, read:ReturnType<typeof readReview>}[]} returns
  * @param {string} acceptanceId
+ * @param {string[]} [confirmed] Independently confirmed vote digests from the lead, never reviewer input.
  */
-export function aggregateReview(input, returns, acceptanceId) {
+export function aggregateReview(input, returns, acceptanceId, confirmed = []) {
   try {
     const { common, manifest } = snapshot(input, false);
     const { axes, head, tree, contract, policyDigest } = common;
@@ -191,7 +215,7 @@ export function aggregateReview(input, returns, acceptanceId) {
     if (pending.length) {
       return gap(pending[0].reason, pending);
     }
-    const { status, corrections, reconsider } = judgeReviews(common, manifest.sha256, votes);
+    const { status, corrections, reconsider } = judgeReviews(common, manifest.sha256, votes, confirmed);
     const reviewDigest = digest({ acceptanceId, commonDigest: manifest.sha256, originals });
     return { kind: /** @type {const} */ ('review'), corrections, reconsider,
       review: { head, tree, contractDigest: contract.digest, policyDigest, status, reviewDigest } };
