@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import test, { after } from 'node:test';
@@ -25,7 +25,7 @@ const routes = [
   ['retrospective', null, stageTargets.retro, { reportDigest: digest('report') }],
 ];
 
-function fixture(index) {
+function fixture(index, path = checkout) {
   const [action, axis, dispatch, output] = routes[index];
   const agent = dispatch.subagent_type;
   const decision = {
@@ -34,24 +34,45 @@ function fixture(index) {
     evidence: { intakeDigest: digest('intake'), head: axis ? head : null, pr: null },
   };
   const assignment = {
-    revision: 3, execution: 'attempt-1', checkout, head, tree, inputDigest: digest('input'),
+    revision: 3, execution: 'attempt-1', checkout: path, head, tree, inputDigest: digest('input'),
     ...(['implement', 'review'].includes(action) && { contractDigest: digest('contract') }),
     ...(axis && { axis, policyDigest: digest('policy') }),
   };
-  const runtime = { agent, model: agents[agent].models[0].model, available: true, checkout };
+  const runtime = { agent, model: agents[agent].models[0].model, available: true, checkout: path };
   return structuredClone({ context: { decision, assignment, agents, runtime }, output });
 }
 
-function completion(index) {
-  const { context, output } = fixture(index);
+function completion(index, path = checkout) {
+  const { context, output } = fixture(index, path);
   const { assignmentDigest } = resolveRole(context);
   const result = { agent: context.runtime.agent, assignmentDigest, output };
   const observed = {
-    agent: result.agent, assignmentDigest, checkout, outputDigest: digest(output),
+    agent: result.agent, assignmentDigest, checkout: path, outputDigest: digest(output),
     ...(index === 1 ? candidate : { head, tree }),
   };
   return { context, result, observed };
 }
+
+test('resolveRole: regular file under .worktrees -> no local commit assignment', () => {
+  const file = resolve(root, '.worktrees/file');
+  writeFileSync(file, 'not a checkout');
+  const { context } = fixture(1, file);
+
+  const assign = () => resolveRole(context);
+
+  assert.throws(assign, { ...blocked, code: 'role-checkout' });
+});
+
+test('admitRoleResult: review directory replaced by a file -> reject the original result', () => {
+  const directory = mkdtempSync(resolve(root, '.worktrees/review-'));
+  const { context, result, observed } = completion(3, directory);
+  rmdirSync(directory);
+  writeFileSync(directory, 'not a checkout');
+
+  const admit = () => admitRoleResult(context, result, observed);
+
+  assert.throws(admit, { ...blocked, code: 'role-checkout' });
+});
 
 for (const [index, [action, axis, dispatch]] of routes.entries()) {
   test(`resolveRole: ${axis ?? action} -> only its registered worker can return the observed artifact`, () => {

@@ -1,4 +1,4 @@
-import { realpathSync } from 'node:fs';
+import { lstatSync, realpathSync } from 'node:fs';
 import { basename, dirname } from 'node:path';
 import { DispatchPreparationError, reviewerTargets, stageTargets, validateDispatchTarget } from '../dispatch-targets.mjs';
 import { digest, exactKeys, isDigest, isSha } from './contract.mjs';
@@ -15,7 +15,9 @@ function requireInput(condition, code, agent) {
 
 function checkCheckout(checkout, agent) {
   try {
-    if (typeof checkout === 'string' && realpathSync(checkout) === checkout) { return; }
+    if (typeof checkout === 'string' && realpathSync(checkout) === checkout && lstatSync(checkout).isDirectory()) {
+      return;
+    }
   } catch (cause) {
     const error = new DispatchPreparationError(agent, 'role-checkout');
     error.cause = cause;
