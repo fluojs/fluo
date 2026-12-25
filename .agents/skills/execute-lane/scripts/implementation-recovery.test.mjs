@@ -410,8 +410,16 @@ function failedAdoption(t, variant = 'failed', change = {}) {
     command: 'printf second', exit_code: 1, failure: 'runner lost stdout', passed: 'first', disposition: 'no retry',
     evidence: { directory, files: ['release.close', 'release.stdout', 'release.stderr'] },
   };
-  const payload = ['failed', 'blocked'].includes(variant) ? JSON.stringify({ ...failure, ...change }) : variant;
+  const pending = variant === 'pending-escaped';
+  const payload = pending ? JSON.stringify(failure).replace('"result"', '"res\\u0075lt"')
+    : ['failed', 'blocked'].includes(variant) ? JSON.stringify({ ...failure, ...change }) : variant;
   f.finish([block('final_answer', payload)]);
+  if (pending) {
+    const path = join(f.native, 'children/st_a/sessions/st_a/session.jsonl');
+    const [header, answer] = readFileSync(path, 'utf8').split('\n');
+    const call = { message: { role: 'assistant', content: [{ type: 'toolCall', name: 'bash', id: 'pending' }] } };
+    writeFileSync(path, [header, JSON.stringify(call), answer].join('\n'));
+  }
   assert.deepEqual(f.step('return').reasons, ['missing-result']);
   const evidence = (path, text) => {
     writeFileSync(join(f.root, path), text);
@@ -530,6 +538,24 @@ test('macOS adoption: unavailable settlement cannot be retired; preserve an olde
   assert.throws(adopt, /inconsistent retired failure/);
   capture.observed.task.final_response = f.payload;
   assert.equal(adopt().verificationOnly.head_sha, f.result.head_sha);
+});
+
+test('macOS adoption: escaped JSON result key preserves the same session settlement', {
+  skip: process.platform !== 'darwin',
+}, t => {
+  const f = fixture(t, { firstAdoption: true });
+  f.finish([block('final_answer', '{"res\\u0075lt":null}')]);
+  assert.deepEqual(f.step('return').reasons, ['missing-result']);
+  const captured = JSON.parse(readFileSync(join(f.dir(), 'return.json')));
+  assert.equal(captured.settledSession, hash(readFileSync(captured.observed.identity.sessionPath)));
+  const pending = failedAdoption(t, 'pending-escaped');
+  assert.equal(JSON.parse(readFileSync(join(pending.dir(), 'return.json'))).settledSession, null);
+  const archive = retirement(pending);
+  archive.task();
+  archive.session();
+  assert.throws(() => pending.adopt({ remediation: pending.remediation,
+    approval: hash(JSON.stringify(pending.remediation)), retirement: archive.approve(pending.remediation) }),
+  /inconsistent retired failure/);
 });
 
 test('macOS adoption: retired failure needs separate approval and complete absence, never accepts an old pass', {

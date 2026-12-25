@@ -1352,7 +1352,7 @@ function captureReturn(store, dispatch, observed, followup) {
   const finalAnswer = store.retain(name, answer);
   const result = answerResult(block);
   if (process.platform === 'darwin' && !followup && !result && observed.task.status === 'completed'
-    && /"result"\s*:\s*null/u.test(block?.text ?? '')) {
+    && nativeFailure(block?.text)) {
     // Keep the failure even when tool pairing cannot be established. Never
     // convert a known unsettled session to an eligible historical source.
     let settledSession = null;
@@ -1665,12 +1665,17 @@ function retainedText(store, returned) {
 
 // A null parser result alone cannot distinguish an intentional failure from
 // prose, malformed JSON or a lost answer. Never open worker-supplied paths.
+function nativeFailure(raw) {
+  try {
+    const failure = JSON.parse(raw);
+    return failure?.result === null ? failure : null;
+  } catch { return null; }
+}
+
 function verifyNativeFailure(raw, input, candidate, checkpoint, report) {
   const reason = 'adoption: malformed or unrelated native failure';
-  let failure;
-  try { failure = JSON.parse(raw); }
-  catch { throw new WorkflowPreparationError(reason); }
-  requireInput(failure?.result === null && failure.issue_number === input.issue_number
+  const failure = nativeFailure(raw);
+  requireInput(failure && failure.issue_number === input.issue_number
     && failure.head_sha === candidate.head_sha && failure.tree_sha === candidate.tree_sha
     && typeof failure.evidence?.directory === 'string' && isAbsolute(failure.evidence.directory), reason);
   const common = ['result', 'status', 'kind', 'issue_number', 'head_sha', 'tree_sha', 'evidence', 'passed'];
