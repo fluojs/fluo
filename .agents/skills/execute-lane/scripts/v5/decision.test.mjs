@@ -134,6 +134,21 @@ function unpublished({ facts, obs }) {
   Object.assign(obs, { pr: null });
 }
 
+/** @param {Scenario} input */
+function behind({ obs, facts }) {
+  obs.pr.head = facts.links[1].head = baseSha;
+}
+
+/** @param {Scenario} input @param {object} [patch] */
+const requested = ({ facts }, patch = {}) => Object.assign(facts, { localRequested: true, local: { ...facts.review, ...patch } });
+
+/** @param {Scenario} input @param {object} [patch] */
+function reviewedAgain(input, patch = {}) {
+  Object.assign(input.facts.review, { reviewDigest: '9'.repeat(64) });
+  Object.assign(input.obs, { localEnvironmentDigest: 'a'.repeat(64) });
+  requested(input, { environmentDigest: 'a'.repeat(64), ...patch });
+}
+
 /** @type {[string, (input: Scenario) => void, string][]} */
 const stages = [
   ['no contract', ({ facts }) => Object.assign(facts, { contract: null }), 'preflight'],
@@ -146,7 +161,16 @@ const stages = [
   ['stale review head', ({ facts }) => { facts.review.head = baseSha; }, 'review'],
   ['requested reproduction', ({ facts }) => Object.assign(facts, { localRequested: true }), 'verify-local'],
   ['reviewed without optional local CI', unpublished, 'create-pr'],
-  ['linked previous remote head', ({ obs, facts }) => { obs.pr.head = facts.links[1].head = baseSha; }, 'push'],
+  ['linked previous remote head', behind, 'push'],
+  ['prior local policy before create-pr', input => { unpublished(input); requested(input, { policyDigest: bodyDigest }); }, 'verify-local'],
+  ['prior local policy before push', input => { behind(input); requested(input, { policyDigest: bodyDigest }); }, 'verify-local'],
+  ['prior local policy before merge', input => requested(input, { policyDigest: bodyDigest }), 'verify-local'],
+  ['local without a policy', input => requested(input, { policyDigest: undefined }), 'verify-local'],
+  ['current policy and requested local', requested, 'merge'],
+  ['new review under the same policy', input => reviewedAgain(input, { reviewDigest: bodyDigest }), 'verify-local'],
+  ['local missing the review identity', input => reviewedAgain(input, { reviewDigest: undefined }), 'verify-local'],
+  ['changed local environment', input => reviewedAgain(input, { environmentDigest: bodyDigest }), 'verify-local'],
+  ['exact review and local environment', reviewedAgain, 'merge'],
   ['authorized cleanup after merge', merged, 'cleanup'],
   ['unrelated main advancement', ({ obs, upstream }) => { obs.baseTip = upstream.proof.tip = tree; }, 'merge'],
   ['changed cause within budget', ({ facts, obs }) => {
@@ -193,6 +217,7 @@ const holds = [
   ['review decision pending', ({ facts }) => { facts.review.status = 'needs-human-check'; }, 'blocked', 'needs-human-check'],
   ['extra review field', ({ facts }) => Object.assign(facts.review, { failed: true }), 'blocked', 'invalid-receipt'],
   ['applicable local failure', ({ facts }) => Object.assign(facts, { local: { ...facts.review, status: 'failed' } }), 'blocked', 'local-failed'],
+  ['unresolved local failure after review change', input => requested(input, { policyDigest: bodyDigest, status: 'failed' }), 'blocked', 'local-failed'],
   ['old Verify', ({ obs }) => { obs.pr.verify.head = baseSha; }, 'wait', 'ci'],
   ['cancelled CI', ({ obs }) => { obs.pr.verify.status = 'cancelled'; }, 'blocked', 'ci-failed'],
   ['contradictory CI', ({ obs }) => Object.assign(obs.pr.verify, { cancelled: true }), 'blocked', 'ci-failed'],

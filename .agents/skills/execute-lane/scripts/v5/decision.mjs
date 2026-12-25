@@ -11,10 +11,12 @@ import { createContract, exactKeys, inScope, isDigest, isSha, parseIntake } from
  * @typedef {Remote & {baseRef: string, baseSha: string | null, baseTip: string, head: string | null,
  *   tree: string | null, changedFiles: string[], ownership: string, clean: boolean, resources: boolean,
  *   dependencies: Prerequisite[], approvals: string[], failed?: boolean, changeset?: string,
- *   policyDigest?: string, recovery?: {failure: string, kind: 'cause-change' | 'external-recovery', evidence: string}}} Observation
+ *   policyDigest?: string, localEnvironmentDigest?: string,
+ *   recovery?: {failure: string, kind: 'cause-change' | 'external-recovery', evidence: string}}} Observation
  * @typedef {{head: string, tree: string, contractDigest: string, status: string, policyDigest?: string}} Receipt
+ * @typedef {Receipt & {reviewDigest?: string}} Reviewed
  * @typedef {{version: number, issue: number, intakeDigest: string, links: Link[], contract: ReturnType<typeof createContract> | null,
- *   verification?: Receipt, review?: Receipt, local?: Receipt, localRequested?: boolean, paused?: boolean,
+ *   verification?: Receipt, review?: Reviewed, local?: Reviewed & {environmentDigest?: string}, localRequested?: boolean, paused?: boolean,
  *   cancelled?: boolean, blocker?: string, failure?: string, usedRetries?: number, retrospective?: string}} Facts
  * @typedef {{intake: Intake, entry: Entry, facts: Facts, obs: Observation,
  *   links: Map<number, Link>, approved: (action: string) => boolean}} Context
@@ -131,33 +133,40 @@ function candidateGate({ obs, facts }) {
     return blocked('changeset-missing');
   }
   // These are projections of admitted receipts, not worker-supplied verdicts.
-  for (const receipt of [facts.verification, facts.review, facts.local]) {
-    if (receipt !== undefined && !exactKeys(receipt, ['head', 'tree', 'contractDigest', 'status'], ['policyDigest'])) {
-      return blocked('invalid-receipt');
-    }
+  const required = ['head', 'tree', 'contractDigest', 'status'];
+  const { verification, review, local } = facts;
+  if ((verification !== undefined && !exactKeys(verification, required, ['policyDigest']))
+    || (review !== undefined && !exactKeys(review, required, ['policyDigest', 'reviewDigest']))
+    || (local !== undefined && !exactKeys(local, required, ['policyDigest', 'reviewDigest', 'environmentDigest']))) {
+    return blocked('invalid-receipt');
   }
   /** @param {Receipt | undefined} receipt @returns {receipt is Receipt} */
   const current = receipt => receipt?.head === obs.head && receipt.tree === obs.tree
     && receipt.contractDigest === contract.digest;
-  if (!current(facts.verification)) {
+  if (!current(verification)) {
     return ready('verify');
   }
-  if (facts.verification.status !== 'passed') {
+  if (verification.status !== 'passed') {
     return blocked('verification-failed');
   }
   if (!isDigest(obs.policyDigest)) {
     return blocked('review-policy');
   }
-  if (!current(facts.review) || facts.review.policyDigest !== obs.policyDigest) {
+  if (!current(review) || review.policyDigest !== obs.policyDigest
+    || (review.reviewDigest !== undefined && !isDigest(review.reviewDigest))) {
     return ready('review');
   }
-  if (facts.review.status !== 'passed') {
-    return blocked(facts.review.status === 'needs-human-check' ? 'needs-human-check' : 'review-blocked');
+  if (review.status !== 'passed') {
+    return blocked(review.status === 'needs-human-check' ? 'needs-human-check' : 'review-blocked');
   }
-  if (current(facts.local) && facts.local.status !== 'passed') {
+  // A new review cannot resolve a failure on the same candidate. Only a
+  // success must additionally match the policy, review acceptance and runtime.
+  if (current(local) && local.status !== 'passed') {
     return blocked('local-failed');
   }
-  return facts.localRequested && !current(facts.local) ? ready('verify-local') : null;
+  const satisfiesRequest = current(local) && local.policyDigest === review.policyDigest
+    && local.reviewDigest === review.reviewDigest && local.environmentDigest === obs.localEnvironmentDigest;
+  return facts.localRequested && !satisfiesRequest ? ready('verify-local') : null;
 }
 
 /** @param {Context} context */
@@ -257,7 +266,8 @@ export function decideNext(text, facts, obs) {
   }
   if (obs.failed || !exactKeys(obs, ['repository', 'issue', 'issueState', 'bodyDigest', 'baseRef', 'baseSha',
     'baseTip', 'head', 'tree', 'changedFiles', 'pr', 'dependencies', 'ownership', 'clean', 'resources', 'approvals'],
-    ['failed', 'changeset', 'policyDigest', 'recovery'])
+    ['failed', 'changeset', 'policyDigest', 'localEnvironmentDigest', 'recovery'])
+    || (obs.localEnvironmentDigest !== undefined && !isDigest(obs.localEnvironmentDigest))
     || obs.issue !== facts.issue || !isSha(obs.baseTip) || !['OPEN', 'CLOSED'].includes(obs.issueState)
     || typeof obs.resources !== 'boolean' || !Array.isArray(obs.changedFiles) || !Array.isArray(obs.dependencies)
     || !Array.isArray(obs.approvals) || new Set(obs.approvals).size !== obs.approvals.length
