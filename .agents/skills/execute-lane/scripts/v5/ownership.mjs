@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { lstatSync, realpathSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { dispatchBudget } from '../dispatch-budget.mjs';
-import { git, originIdentity, repositoryIdentity } from '../issue-ownership-git.mjs';
+import { git, repositoryIdentity } from '../issue-ownership-git.mjs';
 
 /**
  * @typedef {{root:string, repository:string, issue:number, checkout:string, lane:string, execution:string}} Assignment
@@ -16,6 +16,17 @@ import { git, originIdentity, repositoryIdentity } from '../issue-ownership-git.
 /** @param {unknown} text */
 const label = text => typeof text === 'string' && /^[a-z0-9][a-z0-9._:/-]{0,127}$/iu.test(text);
 
+// Local clone URLs can name the same directory through different symlinks.
+// Follow them on every guard so a retargeted link cannot carry an old epoch.
+/** @param {string} repository */
+function repositoryKey(repository) {
+  const identity = repositoryIdentity(repository);
+  if (!isAbsolute(identity)) { return identity; }
+  const directory = statSync(identity, { bigint: true, throwIfNoEntry: false });
+  if (!directory?.isDirectory()) { throw new TypeError('Local origin directory unavailable'); }
+  return `local:${directory.dev}:${directory.ino}`;
+}
+
 // All leads share one trusted budget root, including leads using different
 // checkouts. A claim fences one execution, not a session, PID or lane approval.
 /** @param {Assignment} assignment */
@@ -27,9 +38,9 @@ function identify({ root, repository, issue, checkout, lane, execution }) {
   }
   const expected = typeof repository === 'string' && /^[\w.-]+\/[\w.-]+$/u.test(repository)
     ? `https://github.com/${repository}` : repository;
-  const repo = repositoryIdentity(expected);
+  const repo = repositoryKey(expected);
   const origin = git(checkout, ['config', '--local', '--null', '--get-all', 'remote.origin.url']).stdout.split('\0');
-  if (origin.length !== 2 || originIdentity(origin[0]) !== repo ||
+  if (origin.length !== 2 || repositoryKey(origin[0]) !== repo ||
       git(checkout, ['rev-parse', '--show-toplevel']).stdout.trimEnd() !== checkout) {
     throw new TypeError('Checkout origin or root mismatch');
   }
