@@ -153,6 +153,64 @@ test('publish: merged but missing cleanup grant preserves resources', async () =
   assert.deepEqual(writes, []);
 });
 
+/** @type {[string, (input: ReturnType<typeof fixture>) => void][]} */
+const invalidBindings = [
+  ['missing IDs', ({ facts, obs }) => {
+    delete facts.review?.reviewDigest;
+    delete facts.local?.reviewDigest;
+    delete facts.local?.environmentDigest;
+    delete obs.localEnvironmentDigest;
+  }],
+  ['missing request flag', ({ facts }) => { delete facts.localRequested; }],
+  ['missing receipt', ({ facts }) => { delete facts.local; }],
+  ['missing local review', ({ facts }) => { delete facts.local?.reviewDigest; }],
+  ['missing current environment', ({ obs }) => { delete obs.localEnvironmentDigest; }],
+  ['changed review', ({ facts }) => { if (facts.review) { facts.review.reviewDigest = digest('again'); } }],
+  ['changed environment', ({ obs }) => { obs.localEnvironmentDigest = digest('new'); }],
+  ['changed policy', ({ obs }) => { obs.policyDigest = digest('new'); }],
+  ['stale local HEAD', ({ facts }) => { if (facts.local) { facts.local.head = previous; } }],
+  ['failed local check', ({ facts }) => { if (facts.local) { facts.local.status = 'failed'; } }],
+  ['matching invalid review IDs', ({ facts }) => {
+    if (facts.review && facts.local) { facts.review.reviewDigest = facts.local.reviewDigest = 'invalid'; }
+  }],
+];
+for (const [name, change] of invalidBindings) {
+  test(`publish: cleanup with ${name} cannot reserve or execute`, async () => {
+    const input = fixture('cleanup');
+    change(input);
+    const before = structuredClone(input.state);
+
+    const result = await input.invoke();
+
+    assert.equal(input.writes.length, 0);
+    assert.deepEqual(input.state, before);
+    assert.equal(result.reason, 'local-binding');
+  });
+}
+
+test('publish: cleanup without a local request needs no local receipt', async () => {
+  const { facts, invoke, writes } = fixture('cleanup');
+  facts.localRequested = false;
+  delete facts.local;
+
+  const result = await invoke();
+
+  assert.equal(result.status, 'pending');
+  assert.equal(writes.length, 1);
+});
+
+test('publish: observing a completed merge does not require a new local verification', async () => {
+  const { facts, obs, invoke, writes } = fixture('merge');
+  await invoke();
+  delete facts.local;
+  Object.assign(obs.pr ?? {}, { state: 'MERGED', mergeSha: previous });
+
+  const result = await invoke();
+
+  assert.equal(result.status, 'observed');
+  assert.equal(writes.length, 1);
+});
+
 test('publish: concurrent proposals and unverifiable success never repeat a write', async () => {
   const { invoke, writes } = fixture('merge');
 
@@ -202,6 +260,25 @@ test('publish: missing branch requires its own checked push before PR creation',
 });
 
 for (const action of ['create-pr', 'push', 'merge', 'cleanup']) {
+  test(`publish: pending ${action} rejects a changed stored PR link despite exact remote success`, async () => {
+    const { facts, remote, obs, invoke, writes, state } = fixture(action);
+    await invoke();
+    remote.tip = action === 'cleanup' ? null : head;
+    remote.marker = writes[0].key;
+    obs.pr = action === 'merge' || action === 'cleanup'
+      ? { number: 13, baseRef, head, state: 'MERGED', mergeSha: previous }
+      : { number: 13, baseRef, head, state: 'OPEN' };
+    facts.links = [{ issue, number: 13, head: action === 'push' ? head : previous }];
+    const before = structuredClone(state);
+
+    const result = await invoke();
+
+    assert.equal(result.reason, 'operation-mismatch');
+    assert.equal(result.link, undefined);
+    assert.deepEqual(state, before);
+    assert.equal(writes.length, 1);
+  });
+
   test(`publish: lost ${action} response reconnects only to the exact remote result`, async () => {
     const { io, remote, obs, invoke, writes, state } = fixture(action);
     io.execute = operation => { writes.push(operation); throw new Error('disconnect'); };
@@ -226,3 +303,41 @@ for (const action of ['create-pr', 'push', 'merge', 'cleanup']) {
     assert.deepEqual(state.pending, writes[0]);
   });
 }
+
+test('publish: conflicting stored links cannot establish a pending merge result', async () => {
+  const { facts, obs, invoke, writes } = fixture('merge');
+  await invoke();
+  facts.links.push({ issue, number: 14, head });
+  Object.assign(obs.pr ?? {}, { state: 'MERGED', mergeSha: previous });
+
+  const result = await invoke();
+
+  assert.equal(result.reason, 'operation-mismatch');
+  assert.equal(writes.length, 1);
+});
+
+test('publish: an unrelated old HEAD cannot stand in for the pre-push link', async () => {
+  const { facts, remote, obs, invoke, writes } = fixture('push');
+  await invoke();
+  facts.links[0].head = 'd'.repeat(40);
+  remote.tip = head;
+  if (obs.pr) { obs.pr.head = head; }
+
+  const result = await invoke();
+
+  assert.equal(result.reason, 'operation-mismatch');
+  assert.equal(writes.length, 1);
+});
+
+test('publish: a marked new PR cannot reuse another issue’s stored number', async () => {
+  const { facts, remote, obs, invoke, writes } = fixture('create-pr');
+  await invoke();
+  facts.links.push({ issue: 8, number: 13, head });
+  remote.marker = writes[0].key;
+  obs.pr = { number: 13, baseRef, head, state: 'OPEN' };
+
+  const result = await invoke();
+
+  assert.equal(result.reason, 'operation-mismatch');
+  assert.equal(writes.length, 1);
+});

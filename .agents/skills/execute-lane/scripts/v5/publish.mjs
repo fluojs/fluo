@@ -19,12 +19,38 @@ import { decideNext } from './decision.mjs';
 /** @param {string} reason @returns {Result} */
 const blocked = reason => ({ status: 'blocked', reason });
 
-/** @param {State} state @param {Request} request @param {string|null} previous
+// A merged outcome bypasses candidate selection, but a new mutation still
+// needs the requested run bound to this exact review and environment.
+/** @param {Facts} facts @param {Observation} obs */
+function hasLocalBinding({ localRequested, contract, review, local }, obs) {
+  if (localRequested === false) { return true; }
+  const { head, tree, policyDigest, localEnvironmentDigest } = obs;
+  if (localRequested !== true || !contract || !isSha(tree) || !isDigest(policyDigest)
+    || !review || !isDigest(review.reviewDigest) || !isDigest(localEnvironmentDigest)) {
+    return false;
+  }
+  const expected = { head, tree, contractDigest: contract.digest, policyDigest,
+    reviewDigest: review.reviewDigest, status: 'passed' };
+  return isDeepStrictEqual(review, expected)
+    && isDeepStrictEqual(local, { ...expected, environmentDigest: localEnvironmentDigest });
+}
+
+/** @param {State} state @param {Request} request @param {boolean} creatingBranch
  * @param {import('./contract.mjs').Intake} intake */
-function operationFor(state, { action, head }, previous, { repository, baseRef }) {
+function operationFor(state, { action, head }, creatingBranch, { repository, baseRef }) {
   const { issue, branch, facts } = state;
-  const link = facts.links.find(item => item.issue === issue);
-  const effect = action === 'create-pr' && previous === null ? 'push' : action;
+  // The stored link remains at the pre-push head until the receipt is recorded.
+  // Creation has no link, and merge/cleanup must already target the linked head.
+  const links = facts.links.filter(item => item.issue === issue);
+  if (links.length !== (action === 'create-pr' ? 0 : 1)) { return null; }
+  const [link] = links;
+  if (link && (!exactKeys(link, ['issue', 'number', 'head']) || !isSha(link.head)
+    || !Number.isSafeInteger(link.number) || link.number < 1
+    || (action === 'push' ? link.head === head : link.head !== head))) {
+    return null;
+  }
+  const effect = action === 'create-pr' && creatingBranch ? 'push' : action;
+  const previous = link?.head ?? (creatingBranch ? null : head);
   const scope = digest({ intake: facts.intakeDigest, contract: facts.contract?.digest, owner: state.owner });
   const target = { repository, issue, branch, baseRef, action, effect, head, previous, number: link?.number ?? null, scope };
   return { ...target, key: digest(target) };
@@ -87,7 +113,9 @@ export async function publish(request, io) {
       return blocked('target-mismatch');
     }
     if (pending !== null) {
-      if (!pending || !isDeepStrictEqual(pending, operationFor(state, request, pending.previous, intake))) {
+      const creatingBranch = request.action === 'create-pr' && pending?.effect === 'push';
+      if (!pending || !isDeepStrictEqual(pending, operationFor(state, request, creatingBranch, intake))
+        || facts.links.some(link => link.issue !== issue && link.number === obs.pr?.number)) {
         return blocked('operation-mismatch');
       }
       return reconcile(pending, remote);
@@ -101,14 +129,14 @@ export async function publish(request, io) {
     if (decision.status !== 'ready' || decision.action !== request.action) {
       return blocked(decision.reason ?? decision.action);
     }
-    if (request.action !== 'cleanup' && (typeof facts.localRequested !== 'boolean'
-      || (facts.localRequested && (!isDigest(facts.review?.reviewDigest) || !isDigest(obs.localEnvironmentDigest))))) {
+    if (!hasLocalBinding(facts, obs)) {
       return blocked('local-binding');
     }
     if (obs.pr ? tip !== obs.pr.head : tip !== null && tip !== request.head) {
       return blocked('remote-conflict');
     }
-    const operation = operationFor(state, request, tip, intake);
+    const operation = operationFor(state, request, tip === null, intake);
+    if (!operation) { return blocked('operation-mismatch'); }
     io.write(structuredClone(operation));
     return operation;
   });
