@@ -103,20 +103,47 @@ function createRequest(path: string): FrameworkRequest {
   };
 }
 
-function trackAbortListeners(signal: AbortSignal): () => number {
+function trackAbortListeners(signal: AbortSignal, escapedErrors?: unknown[]): () => number {
   const active = new Set<unknown>();
+  const wrappedListeners = new Map<EventListenerOrEventListenerObject, EventListener>();
   const addEventListener = signal.addEventListener.bind(signal);
   const removeEventListener = signal.removeEventListener.bind(signal);
 
   signal.addEventListener = ((...args: Parameters<AbortSignal['addEventListener']>) => {
     if (args[0] === 'abort') {
       active.add(args[1]);
+      const listener = args[1];
+      if (listener && escapedErrors) {
+        // Report escaped callback errors in the test body, not as an uncaught runner error.
+        const wrapped: EventListener = (event) => {
+          try {
+            if (typeof listener === 'function') {
+              listener.call(signal, event);
+            } else {
+              listener.handleEvent(event);
+            }
+          } catch (error) {
+            escapedErrors.push(error);
+          }
+        };
+        const registered = wrappedListeners.get(listener) ?? wrapped;
+        wrappedListeners.set(listener, registered);
+        addEventListener(args[0], registered, args[2]);
+        return;
+      }
     }
     addEventListener(...args);
   }) as AbortSignal['addEventListener'];
   signal.removeEventListener = ((...args: Parameters<AbortSignal['removeEventListener']>) => {
     if (args[0] === 'abort') {
       active.delete(args[1]);
+      const listener = args[1];
+      const wrapped = listener && wrappedListeners.get(listener);
+      if (listener && wrapped) {
+        wrappedListeners.delete(listener);
+        removeEventListener(args[0], wrapped, args[2]);
+        return;
+      }
     }
     removeEventListener(...args);
   }) as AbortSignal['removeEventListener'];
@@ -616,6 +643,113 @@ describe('managed SSE backpressure cancellation', () => {
     expect(response.statusCode).toBe(500);
     expect(response.stream.closeListenerCount).toBe(0);
   });
+
+  it.each(['abort', 'flush'] as const)(
+    'managed SSE: %s failure closes once and reports the first error after iterator cleanup',
+    async (phase) => {
+      // Given
+      const firstFailure = new Error(`${phase} failed`);
+      const cleanupFailure = new Error('iterator cleanup failed');
+      const abortController = new AbortController();
+      const escapedAbortErrors: unknown[] = [];
+      const activeAbortListeners = trackAbortListeners(abortController.signal, escapedAbortErrors);
+      let markDrainStarted = () => {};
+      const drainStarted = new Promise<void>((resolve) => { markDrainStarted = resolve; });
+      let finishDrain = () => {};
+      const blockedDrain = new Promise<void>((resolve) => { finishDrain = resolve; });
+      let markCleanupStarted = () => {};
+      const cleanupStarted = new Promise<void>((resolve) => { markCleanupStarted = resolve; });
+      let finishCleanup = () => {};
+      const cleanupGate = new Promise<void>((resolve) => { finishCleanup = resolve; });
+      let committedAtFlush = false;
+      const response = createBackpressureResponse({
+        blockedDrain,
+        closeFailure: phase === 'abort' ? firstFailure : new Error('transport close failed'),
+        onDrainStart: markDrainStarted,
+      });
+      if (phase === 'flush') {
+        response.stream.flush = () => {
+          committedAtFlush = response.committed;
+          throw firstFailure;
+        };
+      }
+      const close = vi.spyOn(response.stream, 'close');
+      const send = vi.spyOn(response, 'send');
+      const iteratorReturn = vi.fn(async () => {
+        markCleanupStarted();
+        await cleanupGate;
+        throw cleanupFailure;
+      });
+      const source: AsyncIterable<string> = {
+        [Symbol.asyncIterator]() {
+          return { next: async () => ({ done: false, value: 'first' }), return: iteratorReturn };
+        },
+      };
+
+      @ScopeDecorator('request')
+      @Controller('/managed-transport-failure')
+      class ManagedTransportFailureController {
+        @Sse('/')
+        stream() {
+          return source;
+        }
+      }
+
+      const root = new CountingContainer();
+      root.register(ManagedTransportFailureController);
+      const onRequestError = vi.fn();
+      const onRequestFinish = vi.fn();
+      const onError = vi.fn();
+      const dispatcher = createDispatcher({
+        handlerMapping: createHandlerMapping([{ controllerToken: ManagedTransportFailureController }]),
+        observers: [{ onRequestError, onRequestFinish }],
+        onError,
+        rootContainer: root,
+      });
+      const request = createRequest('/managed-transport-failure');
+      request.signal = abortController.signal;
+
+      // When
+      const dispatch = dispatcher.dispatch(request, response);
+      let whileCleanup: number[];
+      try {
+        if (phase === 'abort') {
+          await withinSseDeadline(drainStarted, 'the first drain');
+          abortController.abort();
+        }
+        await withinSseDeadline(cleanupStarted, 'iterator cleanup to start');
+        whileCleanup = [
+          close.mock.calls.length,
+          onRequestError.mock.calls.length,
+          onError.mock.calls.length,
+          onRequestFinish.mock.calls.length,
+          root.requestScopeDisposeCount,
+        ];
+      } finally {
+        finishCleanup();
+        finishDrain();
+        await withinSseDeadline(dispatch, 'dispatch to finish');
+      }
+
+      // Then
+      expect(whileCleanup).toEqual([1, 0, 0, 0, 0]);
+      expect(escapedAbortErrors).toEqual([]);
+      expect(onRequestError).toHaveBeenCalledTimes(1);
+      expect(onRequestError.mock.calls[0]?.[1]).toBe(firstFailure);
+      expect(onError).toHaveBeenCalledTimes(1);
+      expect(onError.mock.calls[0]?.[0]).toBe(firstFailure);
+      expect(iteratorReturn).toHaveBeenCalledTimes(1);
+      expect(close).toHaveBeenCalledTimes(1);
+      expect(onRequestFinish).toHaveBeenCalledTimes(1);
+      expect(root.requestScopeDisposeCount).toBe(1);
+      expect(activeAbortListeners()).toBe(0);
+      expect(response.stream.closeListenerCount).toBe(0);
+      expect(send).not.toHaveBeenCalled();
+      if (phase === 'flush') {
+        expect(committedAtFlush).toBe(true);
+      }
+    },
+  );
 
   it('managed SSE: source reports done -> does not call return redundantly', async () => {
     // Given

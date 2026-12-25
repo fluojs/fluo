@@ -4,7 +4,7 @@ import { getCompiledDtoBindingPlan } from '../adapters/dto-binding-plan.js';
 import { createRequestContext, runWithRequestContext } from '../context/request-context.js';
 import { resolveRequestId } from '../context/request-id.js';
 import { hasAbsentRequestId } from '../context/request-id-snapshot.js';
-import { isCompatibleSseResponse, isSseMessage, SseResponse, type SseSendOptions, waitForSseResponseCompletion } from '../context/sse.js';
+import { encodeSseMessage, isCompatibleSseResponse, isSseMessage, type SseSendOptions, waitForSseResponseCompletion } from '../context/sse.js';
 import { isRequestAbortedError, RequestAbortedError } from '../errors.js';
 import { runGuardChain } from '../guards.js';
 import { runInterceptorChain } from '../interceptors.js';
@@ -65,6 +65,7 @@ import {
   consumeFrameworkRequestNativeRouteHandoff,
 } from './native-route-handoff.js';
 import { isRequestAborted } from './request-abort.js';
+import { markRequestContextAborted } from './request-abort.js';
 import { FRAMEWORK_RESPONSE_VALUE_FINALIZER } from './response-integration.js';
 
 export type { FastPathEligibility, FastPathStats } from './fast-path/index.js';
@@ -522,74 +523,6 @@ function isAsyncIterable(value: unknown): value is AsyncIterable<unknown> {
     && typeof value[Symbol.asyncIterator] === 'function';
 }
 
-function createAbortPromise(request: FrameworkRequest): { promise: Promise<'aborted'>; cleanup: () => void } | undefined {
-  if (!request.signal) {
-    return undefined;
-  }
-
-  if (request.signal.aborted) {
-    return { cleanup: () => undefined, promise: Promise.resolve('aborted') };
-  }
-
-  let listener: (() => void) | undefined;
-  const promise = new Promise<'aborted'>((resolve) => {
-    listener = () => resolve('aborted');
-    request.signal?.addEventListener('abort', listener, { once: true });
-  });
-
-  return {
-    cleanup: () => {
-      if (listener) {
-        request.signal?.removeEventListener('abort', listener);
-      }
-    },
-    promise,
-  };
-}
-
-function createStreamClosePromise(stream: FrameworkResponseStream): { promise: Promise<'aborted'>; cleanup: () => void } | undefined {
-  if (stream.closed) {
-    return { cleanup: () => undefined, promise: Promise.resolve('aborted') };
-  }
-
-  if (!stream.onClose) {
-    return undefined;
-  }
-
-  let cleanup: (() => void) | undefined;
-  const promise = new Promise<'aborted'>((resolve) => {
-    cleanup = stream.onClose?.(() => resolve('aborted')) ?? undefined;
-  });
-
-  return {
-    cleanup: () => {
-      cleanup?.();
-    },
-    promise,
-  };
-}
-
-function createManagedSseStopPromise(
-  request: FrameworkRequest,
-  stream: FrameworkResponseStream,
-): { promise: Promise<'aborted'>; cleanup: () => void } | undefined {
-  const stops = [createAbortPromise(request), createStreamClosePromise(stream)]
-    .filter((entry): entry is { promise: Promise<'aborted'>; cleanup: () => void } => entry !== undefined);
-
-  if (stops.length === 0) {
-    return undefined;
-  }
-
-  return {
-    cleanup: () => {
-      for (const stop of stops) {
-        stop.cleanup();
-      }
-    },
-    promise: Promise.race(stops.map((stop) => stop.promise)),
-  };
-}
-
 function resolveManagedSseFrame(value: unknown): { data: unknown; options: SseSendOptions } {
   if (isSseMessage(value)) {
     const { data, event, id, retry } = value;
@@ -606,24 +539,6 @@ async function closeAsyncIterator(iterator: AsyncIterator<unknown>): Promise<voi
   await iterator.return?.();
 }
 
-async function waitForManagedSseOperation<T>(
-  request: FrameworkRequest,
-  stream: FrameworkResponseStream,
-  operation: Promise<T>,
-): Promise<T | 'aborted'> {
-  const abort = createManagedSseStopPromise(request, stream);
-
-  if (!abort) {
-    return operation;
-  }
-
-  try {
-    return await Promise.race([operation, abort.promise]);
-  } finally {
-    abort.cleanup();
-  }
-}
-
 async function writeManagedSseIterable(
   handler: HandlerDescriptor,
   requestContext: RequestContext,
@@ -633,33 +548,75 @@ async function writeManagedSseIterable(
     return false;
   }
 
-  const stream = requestContext.response.stream;
+  const { response } = requestContext;
+  const stream = response.stream;
 
   if (!stream) {
     throw new Error('Managed SSE requires adapter-provided response.stream support.');
   }
 
-  // Acquire the iterator before SseResponse commits the transport so an acquisition failure
+  // Acquire the iterator before committing the transport so an acquisition failure
   // still reaches the standard dispatch error path with a writable response.
   const iterator = source[Symbol.asyncIterator]();
-  let sse: SseResponse | undefined;
   let iteratorDone = false;
   let iteratorCleanup: Promise<void> | undefined;
   let failure: ManagedSseOperationError | ManagedSseCleanupError | undefined;
+  let signal: AbortSignal | undefined;
+  let removeCloseListener: (() => void) | undefined;
+  let stopped = false;
+  let resolveStop: (() => void) | undefined;
+
+  // Signal callbacks wake the pending operation; only the dispatcher closes the transport.
+  const stop = (): void => {
+    stopped = true;
+    markRequestContextAborted(requestContext);
+    resolveStop?.();
+  };
+
+  async function waitForManagedSseOperation<T>(
+    request: FrameworkRequest,
+    stream: FrameworkResponseStream,
+    operation: Promise<T>,
+  ): Promise<T | 'aborted'> {
+    const cancellation = new Promise<'aborted'>((resolve) => {
+      resolveStop = () => resolve('aborted');
+      if (stopped || request.signal?.aborted || stream.closed) {
+        stop();
+      }
+    });
+
+    try {
+      return await Promise.race([operation, cancellation]);
+    } finally {
+      resolveStop = undefined;
+    }
+  }
 
   try {
-    sse = new SseResponse(requestContext);
+    if (response.statusSet !== true) {
+      response.setStatus(200);
+    }
+
+    response.setHeader('Cache-Control', 'no-cache, no-transform');
+    response.setHeader('Connection', 'keep-alive');
+    response.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    response.setHeader('X-Accel-Buffering', 'no');
+    response.committed = true;
+    stream.flush?.();
+
+    signal = requestContext.request.signal;
+    signal?.addEventListener('abort', stop, { once: true });
+    removeCloseListener = stream.onClose?.(stop) ?? undefined;
 
     while (true) {
-      if (isRequestAborted(requestContext.request)) {
-        iteratorCleanup ??= closeAsyncIterator(iterator);
+      if (stopped || isRequestAborted(requestContext.request) || stream.closed) {
+        stop();
         break;
       }
 
       const next = await waitForManagedSseOperation(requestContext.request, stream, iterator.next());
 
       if (next === 'aborted') {
-        iteratorCleanup ??= closeAsyncIterator(iterator);
         break;
       }
 
@@ -669,13 +626,17 @@ async function writeManagedSseIterable(
       }
 
       const frame = resolveManagedSseFrame(next.value);
-      const accepted = sse.send(frame.data, frame.options);
+      const encoded = encodeSseMessage(frame.data, frame.options);
+      if (stopped || stream.closed) {
+        stop();
+        break;
+      }
 
-      if (!accepted && stream.waitForDrain) {
+      const accepted = stream.write(encoded);
+      if (!accepted && !stopped && stream.waitForDrain) {
         const drain = await waitForManagedSseOperation(requestContext.request, stream, stream.waitForDrain());
 
         if (drain === 'aborted') {
-          iteratorCleanup ??= closeAsyncIterator(iterator);
           break;
         }
       }
@@ -684,7 +645,16 @@ async function writeManagedSseIterable(
     failure = new ManagedSseOperationError(error);
   } finally {
     try {
-      sse?.close();
+      signal?.removeEventListener('abort', stop);
+      removeCloseListener?.();
+    } catch (error) {
+      failure ??= new ManagedSseOperationError(error);
+    }
+
+    try {
+      if (response.committed && !stream.closed) {
+        stream.close();
+      }
     } catch (error) {
       failure ??= new ManagedSseOperationError(error);
     }
