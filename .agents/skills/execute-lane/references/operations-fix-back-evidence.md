@@ -212,6 +212,13 @@ historical RED or resolution of that issue.
    identify the exact regular file and line in that execution's checkout,
    not a matching suffix or later caller. The current plan's BLOCK head
    determines the obligation even if a wrapper supplies another ancestor.
+   When the engine requires base integration after the fix, record the
+   integration normally. Keep `fix-back` and the original BLOCK head in
+   the review binding; replay, GREEN and focused checks name the final
+   merge head. Only an exact clean two-parent merge of the fix and tracked
+   upstream qualifies. The complete test delta must match both before
+   integration and against the blocked head merged with that same upstream.
+   A conflict, extra edit or missing product correction stops admission.
    Delivery reopens `common.fix_back_first_red.reference`, each ordered
    `common.fix_back_red` entry's `{reference,receipt}` and its one matching
    GREEN command. Keep the GREEN streams and Vitest seals through admission.

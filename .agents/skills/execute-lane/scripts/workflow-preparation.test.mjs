@@ -848,7 +848,7 @@ function firstRedFixture(t, scenario = 'tap') {
   };
   const draft = detached('draft');
   mkdirSync(dirname(join(draft, file)), { recursive: true });
-  const names = scenario === 'delivery' ? ['lower'] : ['lower', 'upper'];
+  const names = ['delivery', 'integration'].includes(scenario) ? ['lower'] : ['lower', 'upper'];
   const tests = [isVitest ? "import { test, expect } from 'vitest';" : "import test from 'node:test';",
     "import assert from 'node:assert/strict';",
     `import { value } from '${isVitest ? '../../' : './'}source.mjs';`,
@@ -911,12 +911,20 @@ function firstRedFixture(t, scenario = 'tap') {
     git(worktree, 'apply', '--index', join(root, regression_patch.path));
     writeFileSync(join(worktree, 'source.mjs'), 'export const value = 3;\n');
     git(worktree, 'commit', '-qam', 'fix');
+    if (scenario === 'integration') {
+      writeFileSync(join(root, 'sibling.test.mjs'), 'export {};\n');
+      git(root, 'add', 'sibling.test.mjs');
+      git(root, 'commit', '-qm', 'merged sibling');
+      input.base_head_sha = git(root, 'rev-parse', 'HEAD');
+      git(root, 'update-ref', 'refs/remotes/origin/main', input.base_head_sha);
+      git(worktree, 'merge', '--no-ff', '--no-edit', '-q', input.base_head_sha);
+    }
     const head = git(worktree, 'rev-parse', 'HEAD');
-    const changed_paths = git(root, 'diff', '--name-only', baseHead, head).split('\n');
+    const changed_paths = git(root, 'diff', '--name-only', input.base_head_sha, head).split('\n');
     const current = { ...obs, headSha: head, changedFiles: changed_paths, facts };
     const next = evaluatePreflight(contract, { ...current, issue: 42 }).policy;
     Object.assign(input, { root, checkout: detached('review', head), contract, policy: next, changed_paths, head_sha: head,
-      diff: store('after.diff', diff(root, baseHead, head)), implementation: { mode: 'fix-back', previous_head_sha: previous,
+      diff: store('after.diff', diff(root, input.base_head_sha, head)), implementation: { mode: 'fix-back', previous_head_sha: previous,
         head_sha: head, contract_sha256: contract.sha256 }, fix_back_first_red: first, fix_back_red: [],
       required_checks: selections.map(s => s.command), evidence: [],
       observation: store('after.json', { issue: 42, decision: { action: 'review' }, obs: { ...current, preflightPolicy: next } }) });
@@ -1094,8 +1102,8 @@ test('first RED: current BLOCK invalidates previously prepared proof-free delive
   assert.throws(() => preparation.verifyReviewerDelivery(input.root, 42, plan.obs, {}, null), /first RED.*BLOCK/);
 });
 
-test('first RED: delivery rechecks references and pair contents against the current BLOCK', t => {
-  const { input, run, correct, store, request } = firstRedFixture(t, 'delivery');
+for (const scenario of ['delivery', 'integration']) test(`first RED: ${scenario} rechecks references and pair contents against the current BLOCK`, t => {
+  const { input, run, correct, store, request, worktree } = firstRedFixture(t, scenario);
   const result = run();
   assert.equal(result.status, 0, result.stderr);
   correct(JSON.parse(result.stdout).receipt);
@@ -1110,6 +1118,17 @@ test('first RED: delivery rechecks references and pair contents against the curr
   };
 
   verify(prepared.common);
+  if (scenario === 'integration') {
+    git(input.root, 'update-ref', 'refs/remotes/origin/main', input.contract.base_sha);
+    assert.throws(() => verify(prepared.common), /first RED/);
+    git(input.root, 'update-ref', 'refs/remotes/origin/main', input.base_head_sha);
+    writeFileSync(join(worktree, 'sibling.test.mjs'), 'export const changed = true;\n');
+    git(worktree, 'commit', '--amend', '-qam', 'extra change during integration');
+    const head_sha = git(worktree, 'rev-parse', 'HEAD');
+    const observation = store('altered.json', { issue: 42, decision: { action: 'review' }, obs: { ...obs, headSha: head_sha } });
+    assert.throws(() => prepareReviewInput({ ...input, checkout: worktree, observation, head_sha,
+      implementation: { ...input.implementation, head_sha } }), /first RED: .*integration/);
+  }
   assert.throws(() => verify({ ...prepared.common, evidence: [], required_checks: [] }), /GREEN/);
   const [green] = prepared.common.evidence;
   const changed = JSON.parse(readFileSync(join(input.artifact_root, green.receipt.path)));
