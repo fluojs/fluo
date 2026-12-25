@@ -3,10 +3,11 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { accessSync, closeSync, constants, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, readlinkSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { observeState } from './observe-state.mjs';
+import { nodeFailureLocations } from './node-failure-locations.mjs';
 import { createRequire } from 'node:module';
 import { basename, delimiter, dirname, isAbsolute, relative, resolve, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { isDeepStrictEqual } from 'node:util';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { isDeepStrictEqual, stripVTControlCharacters } from 'node:util';
 import { publicWorkspacePackageNames } from '../../../../tooling/release/release-intents.mjs';
 import { verifyChangesetReleaseLane } from '../../../../tooling/release/verify-changeset-release-lane.mjs';
 import { contractDigest, createPreflight, evaluatePreflight, validatePreflight } from '../../issue-preflight/scripts/contracts.mjs';
@@ -20,6 +21,7 @@ import { biomeRunner, captureBiomeDiagnostic } from './fix-back-biome.mjs';
 import { authenticateMigrationFixBack } from './fix-back-migration-receipt.mjs';
 import { sensitivityAuthority, sensitivityPlan } from './test-sensitivity.mjs';
 import { runSensitivityMatrix } from './test-sensitivity-runner.mjs';
+import { requiresVerificationOnly, verificationOnlyPlan } from './verification-only.mjs';
 import { native, nativePages } from './review-native-delivery.mjs';
 import { verifyAdoption } from './lane-checkpoint.mjs';
 import { executionPrefix } from './lane-environment.mjs';
@@ -494,6 +496,13 @@ export function verificationOrder(contract, paths, decision = {}) {
 export function prepareImplementDispatch(input) {
   const prepared = prepareImplement(input);
   try {
+    if (prepared.input.mode === 'fix-back') {
+      const directory = firstRedDirectory(input.root, prepared.input.issue_number, prepared.input.starting_head_sha);
+      if (!absent(directory)) {
+        requireInput(!absent(resolve(directory, 'receipt.json')), 'first RED: incomplete initial observation');
+        readFirstRed(directory, input);
+      }
+    }
     const execution = process.platform === 'linux'
       ? { profile: 'managed-linux', marker: requireManagedDispatch(realpathSync(input.root), prepared.input) }
       : { profile: 'legacy' };
@@ -1526,6 +1535,57 @@ function captureRecoveryCommand(store, name, requirement, contract, candidate, m
     stderr: store.reference(`${name}.stderr`) });
 }
 
+// The payload may have changed cwd after inheriting either stream. Keep a
+// positive control on every inode: an empty/unavailable lsof is not settlement.
+function assertClosedVerificationStreams(paths) {
+  const descriptors = [];
+  try {
+    for (const path of paths) descriptors.push(openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW));
+    const scan = spawnSync('/usr/sbin/lsof', ['-nP', '-Fp', ...paths], { encoding: 'utf8', timeout: 15_000 });
+    const [pid, ...files] = scan.stdout?.trim().split('\n') ?? [];
+    requireInput(!scan.error && scan.status === 0 && !scan.signal && !scan.stderr && pid === `p${process.pid}`
+      && isDeepStrictEqual(files.sort(), descriptors.map(fd => `f${fd}`).sort()),
+    'recovery: open verification streams or unavailable descriptor observation');
+  } finally {
+    for (const fd of descriptors) closeSync(fd);
+  }
+}
+
+function interruptedVerification(store, contract, candidate, local, claiming) {
+  const names = readdirSync(store.dir).filter(name => /^(?:probe-)?(?:check|adopt)-/u.test(name)
+    && (claiming || !/^(?:probe-)?adopt-fresh-/u.test(name))).sort();
+  const index = names.filter(name => /^adopt-\d+\.json$/u.test(name)).length;
+  requireInput(index > 0 && index < local.length, 'recovery: expected passed prefix and one interrupted command');
+  const expected = new Set();
+  for (let i = 0; i <= index; i++) {
+    const prefix = `adopt-${i}`;
+    expected.add(`${prefix}.stdout`);
+    expected.add(`${prefix}.stderr`);
+    if (i < index) {
+      const path = `${prefix}.json`;
+      expected.add(path);
+      const receipt = recoveryReceipt(store, store.reference(path), contract, candidate, local[i]);
+      requireInput(receipt.exit_code === 0 && receipt.platform === 'darwin' && receipt.observed_no_worktree_processes === true,
+        'recovery: cannot repeat a failed or foreign verification');
+    }
+    for (const { name } of requiredTools(local[i])) {
+      if (!['node', 'npm', 'pnpm'].includes(name)) continue;
+      const path = `probe-${prefix}-${name}.json`;
+      if (!names.includes(path)) continue; // Historical captures predate probe markers.
+      const probe = store.json(store.reference(path));
+      requireInput(probe.head_sha === candidate.head_sha && probe.contract_sha256 === contract.sha256
+        && isDeepStrictEqual(probe.argv, ['--version']), 'recovery: stale verification probe');
+      expected.add(path);
+    }
+  }
+  requireInput(isDeepStrictEqual(names, [...expected].sort()) && names.every(name => {
+    const file = lstatSync(store.path(name));
+    return file.isFile() && file.uid === process.geteuid() && file.nlink === 1;
+  }), 'recovery: ambiguous interruption or prior re-entry');
+  if (claiming) assertClosedVerificationStreams(names.filter(name => !name.endsWith('.json')).map(store.path));
+  return names.map(store.reference);
+}
+
 function recoveryReceipt(store, ref, contract, candidate, requirement) {
   const receipt = store.json(ref);
   const prefix = ref.path.replace(/\.json$/u, '');
@@ -1773,13 +1833,9 @@ function verifyUpstreamRepair(root, input, repair, failedHead, stdout) {
   requireInput(repair !== input.starting_head_sha &&
     gitText('merge-base', '--all', failedHead, repair) === input.starting_head_sha,
   'adoption: upstream repair must advance the original base independently');
-  // Node's spec reporter enumerates one location per failed test. An
-  // unrelated base advance or truncated diagnostic cannot authorize a retry.
-  const count = /^ℹ fail (\d+)$/mu.exec(stdout);
-  const failures = [...stdout.matchAll(/^test at (.+\.test\.mjs):\d+:\d+$/gmu)];
+  const failures = nodeFailureLocations(stdout);
   const changed = gitText('diff', '--name-only', '--no-renames', '--diff-filter=M', '-z', `${repair}^`, repair).split('\0');
-  requireInput(count && failures.length && failures.length === Number(count[1])
-    && failures.every(([, path]) => pathSafe(path) && changed.includes(path)),
+  requireInput(failures.length && failures.every(path => pathSafe(path) && changed.includes(path)),
   'adoption: upstream repair must modify every failing Node test file');
 }
 
@@ -2206,16 +2262,40 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
       const local = accepted.validation_requirements?.filter(item => item.kind === 'local');
       requireInput(local?.length, 'adoption: expected declared local validation');
       const pinned = observed();
+      let interruption;
+      if (argument !== undefined) {
+        requireInput(process.platform === 'darwin' && digest(state.adoption) && !state.adoptionChecks
+          && !state.interruption && !state.followup && !state.correction && !managedCapture()
+          && argument.approval === state.id && argument.evidence?.trim() && beforeVerification,
+        'recovery: invalid interrupted verification approval');
+        const { lead } = recoveryHost(root);
+        const dispatch = store.json(state.dispatch);
+        const returned = store.json(state.returned);
+        const terminal = observeTask(root, dispatch.identity.id, marker, dispatch.identity);
+        requireInput(terminal.task.status === 'completed' && sameTerminalTask(returned.observed.task, terminal.task)
+          && isDeepStrictEqual(terminal.identity, dispatch.identity) && isDeepStrictEqual(returned.result, result)
+          && isDeepStrictEqual(latestAdmission(false), { status: 'accepted', kind: 'implement-result', result }),
+        'recovery: changed adoption return or admission');
+        const artifacts = interruptedVerification(store, accepted, pinned, local, true);
+        beforeVerification(0);
+        // Consume the grant before even a version probe. Never resume this
+        // replacement if its own publication is interrupted.
+        interruption = store.put('interrupted-verify.json', { ...argument, lead: lead.id, artifacts,
+          adoption: state.adoption, returned: state.returned, candidate: pinned, contract: accepted.sha256 });
+      }
+      const prefix = interruption ? 'adopt-fresh' : 'adopt';
       const checks = [];
       for (const [index, requirement] of local.entries()) {
-        const ref = captureRecoveryCommand(store, `adopt-${index}`, requirement, accepted, pinned, managedCapture(),
+        const ref = captureRecoveryCommand(store, `${prefix}-${index}`, requirement, accepted, pinned, managedCapture(),
           () => beforeVerification?.(index));
         checks.push(ref);
         requireInput(isDeepStrictEqual(observed(), pinned), 'adoption: candidate moved during verification');
         if (store.json(ref).status !== 'passed') break;
       }
       const passed = checks.length === local.length && checks.every(ref => store.json(ref).status === 'passed');
-      return next({ adoptionChecks: checks, stage: passed ? 'adoption-verified' : 'adoption-failed' },
+      if (interruption) requireInput(isDeepStrictEqual(store.json(interruption).artifacts,
+        interruptedVerification(store, accepted, pinned, local, false)), 'recovery: changed interruption evidence');
+      return next({ ...(interruption ? { interruption } : {}), adoptionChecks: checks, stage: passed ? 'adoption-verified' : 'adoption-failed' },
         { status: passed ? 'captured' : 'incomplete', kind: 'adoption-verification', artifact_root: store.dir, checks });
     }
     if (action === 'record' && (state.stage === 'ordinary-completed' || state.stage === 'adoption-verified')) {
@@ -2243,8 +2323,17 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
         const local = accepted.validation_requirements?.filter(item => item.kind === 'local');
         const worktree = resolve(root, original.input.worktree);
         const pinned = { worktree, head_sha: argument.head_sha, tree_sha: text(worktree, 'rev-parse', 'HEAD^{tree}') };
+        if (state.interruption) {
+          const proof = store.json(state.interruption);
+          requireInput(state.interruption.path === 'interrupted-verify.json' && proof.approval === state.id
+            && proof.adoption === state.adoption && proof.contract === accepted.sha256
+            && isDeepStrictEqual(proof.candidate, pinned) && isDeepStrictEqual(proof.returned, state.returned)
+            && isDeepStrictEqual(proof.artifacts, interruptedVerification(store, accepted, pinned, local, false)),
+          'recovery: changed interruption evidence');
+        }
+        const prefix = state.interruption ? 'adopt-fresh' : 'adopt';
         requireInput(state.stage === 'adoption-verified' && local?.length && state.adoptionChecks?.length === local.length
-          && local.every((requirement, index) => state.adoptionChecks[index].path === `adopt-${index}.json`
+          && local.every((requirement, index) => state.adoptionChecks[index].path === `${prefix}-${index}.json`
             && recoveryReceipt(store, state.adoptionChecks[index], accepted, pinned, requirement).exit_code === 0),
         'adoption: fresh independent verification required');
       }
@@ -2668,7 +2757,9 @@ const authenticateFixBackReleaseMetadata = (input, baseHead, trees) => {
     package: { name: owner, root: packageRoot }, intent: { lane: 'stable', bump: 'patch' } };
 };
 
-const regressionPatch = (root, implementation, bytes, failure) => {
+const regressionPath = path => /\.(?:test|spec)\.[cm]?[jt]sx?$/u.test(path)
+  || /(?:^|\/)(?:tests?|__tests__|fixtures|__fixtures__|test-fixtures)\//u.test(path);
+const regressionPaths = (root, bytes, failure) => {
   exact(failure, ['file', 'line', 'test'], 'RED failure');
   requireInput(pathSafe(failure.file) && /\.(?:test|spec)\.[cm]?[jt]sx?$/u.test(failure.file)
     && Number.isSafeInteger(failure.line) && failure.line > 0
@@ -2683,9 +2774,12 @@ const regressionPatch = (root, implementation, bytes, failure) => {
   const paths = stats.split('\0').filter(Boolean).map((row) => row.split('\t').slice(2).join('\t'));
   requireInput(paths.length > 0 && new Set(paths).size === paths.length && paths.includes(failure.file)
     && paths.every((path) => pathSafe(path) && !path.includes(':')
-      && (/\.(?:test|spec)\.[cm]?[jt]sx?$/u.test(path)
-        || /(?:^|\/)(?:tests?|__tests__|fixtures|__fixtures__|test-fixtures)\//u.test(path))),
+      && regressionPath(path)),
   'RED patch: only regression tests and test fixtures may be projected');
+  return paths;
+};
+const regressionPatch = (root, implementation, bytes, failure) => {
+  const paths = regressionPaths(root, bytes, failure);
   const expected = git(root, '--literal-pathspecs', 'diff', '--binary', '--full-index', '--no-renames',
     implementation.previous_head_sha, implementation.head_sha, '--', ...paths);
   requireInput(bytes.equals(expected), 'RED patch: must equal complete post-head regression test changes');
@@ -2714,6 +2808,7 @@ const redAssertion = (receipt, stdout) => {
     && /^ {2}code: 'ERR_ASSERTION'$/mu.test(diagnostic)
     && new RegExp(`${escapedFile}:${receipt.failure.line}:[1-9][0-9]*`, 'u').test(diagnostic),
   'RED receipt: expected one named runner assertion failure, without setup/unrelated failures');
+  return diagnostic;
 };
 
 const quoteRunner = (args) => args.map((arg) => /^[\w./=:-]+$/u.test(arg)
@@ -2796,6 +2891,9 @@ const runEvidenceCommand = (checkout, argv, { runner, executable, existingOutput
     environment.NODE_OPTIONS = `--import=${vitestBodyPreload}`;
     delete environment.NODE_PATH;
     environment.FLUO_FIX_BACK_VITEST_RUN_ID = runID;
+  } else if (runner === 'first-tap') {
+    delete environment.NODE_OPTIONS;
+    delete environment.NODE_PATH;
   }
   const result = spawnSync(executable, argv.slice(1), {
     cwd: checkout, env: environment, maxBuffer: 64 * 1024 * 1024,
@@ -3556,6 +3654,12 @@ const captureFixBackRed = (input) => {
   'RED capture: requires a clean separate previous-head checkout in the same repository');
   const patch = readPreparationArtifact(root, input.regression_patch, 'RED patch');
   const paths = regressionPatch(root, input.implementation, patch, input.failure);
+  const replay = checkApprovedProjection(root, input, patch);
+  return runProjectedRed(input, checkout, previousTree, patch, paths, replay ? 'replay' : 'ordinary');
+};
+
+function runProjectedRed(input, checkout, previousTree, patch, paths, phase) {
+  const first = phase === 'first';
   const execution = redCommand(input.command, input.argv, paths, checkout);
   const { runner } = execution;
   if (runner === 'vitest') {
@@ -3571,11 +3675,24 @@ const captureFixBackRed = (input) => {
     previous_tree_sha: previousTree, head_sha: input.implementation.head_sha, contract_sha256: input.contract.sha256,
     command: input.command, argv: input.argv, expected_failure: input.failure, regression_patch,
   })));
-  execFileSync('git', ['apply', '--index', '-'], { cwd: checkout, input: patch });
+  if (first) {
+    // Reject mode changes, renames and noncanonical paths before touching working files.
+    execFileSync('git', ['--no-replace-objects', 'apply', '--cached', '-'], { cwd: checkout, input: patch });
+    requireInput(canonicalGit(checkout, 'diff', '--cached', '--binary', '--full-index', '--no-renames').equals(patch)
+      && paths.every(path => /^100(?:644|755) /u.test(canonicalText(checkout, '--literal-pathspecs', 'ls-files', '-s', '--', path))),
+    'first RED: noncanonical or non-regular projection');
+    canonicalGit(checkout, '--literal-pathspecs', 'checkout-index', '-f', '--', ...paths);
+  } else {
+    execFileSync('git', ['apply', '--index', '-'], { cwd: checkout, input: patch });
+  }
+  if (first) {
+    verifyFirstProjection(checkout, input.implementation.previous_head_sha, patch, paths);
+  }
+  if (runner === 'tap' && phase !== 'ordinary') execution.runner = 'first-tap';
   const { result, runID, duration } = runEvidenceCommand(checkout, input.argv, execution);
   const stdout = store('stdout', result.stdout ?? Buffer.alloc(0));
   const stderr = store('stderr', result.stderr ?? Buffer.alloc(0));
-  store('observation.json', Buffer.from(JSON.stringify({ kind: 'projection-observation', projection,
+  const observation = store('observation.json', Buffer.from(JSON.stringify({ kind: 'projection-observation', projection,
     exit_code: result.status, signal: result.signal, duration_ms: duration, stdout, stderr })));
   requireInput(!result.error, `RED capture: spawn/stream failure: ${result.error?.message}`);
   requireInput(text(checkout, 'rev-parse', 'HEAD') === input.implementation.previous_head_sha
@@ -3588,18 +3705,398 @@ const captureFixBackRed = (input) => {
     previous_tree_sha: previousTree, contract_sha256: input.contract.sha256,
     command: input.command, argv: input.argv, regression_patch,
     exit_code: result.status, signal: result.signal, duration_ms: duration, stdout, stderr, failure: input.failure };
+  if (first) {
+    verifyFirstProjection(checkout, input.implementation.previous_head_sha, patch, paths);
+    receipt.observation = observation;
+  }
   if (runner === 'vitest') {
     requireInput(receipt.exit_code === 1 && receipt.signal === null,
       'RED Vitest capture: expected completed failing runner');
-    const { report } = vitestCompletion(checkout, result, runID, 'RED Vitest capture');
+    const { report, completion } = vitestCompletion(checkout, result, runID, 'RED Vitest capture');
+    if (first) receipt.completion = store('vitest.fd3', completion);
     receipt.test_results = store('vitest.json', report);
     vitestProof(report, receipt.failure, 'failed');
-  } else {
-    redAssertion(receipt, result.stdout.toString());
-  }
+  } else if (phase !== 'ordinary') {
+    if (!first) receipt.capture_checkout = checkout;
+    firstTap(receipt, result.stdout.toString(), receipt.failure, false, checkout);
+  } else redAssertion(receipt, result.stdout.toString());
   const reference = store('receipt.json', Buffer.from(`${JSON.stringify(receipt, null, 2)}\n`));
   return { status: 'captured', kind: 'fix-back-red', receipt: reference };
-};
+}
+
+const firstRedStage = 'fix-back-first-red';
+const firstRedDirectory = (root, issue, previous) => resolve(root, '.omo', `${firstRedStage}-${issue}-${previous}`);
+const selectionOf = ({ command, argv, failure }) => ({ command, argv, failure });
+
+function checkFirstRedBlock(root, issue, observation, input) {
+  const fact = observation.facts?.review;
+  if (fact?.value?.verdict !== 'block' || !commit(fact.head)) return;
+  const directory = firstRedDirectory(root, issue, fact.head);
+  if (absent(directory)) return;
+  requireInput(input.implementation?.mode === 'fix-back' && input.implementation.previous_head_sha === fact.head
+    && input.fix_back_first_red && Array.isArray(input.fix_back_red),
+  'first RED: current BLOCK requires the original previous head and all projected pairs');
+  return directory;
+}
+
+function checkFirstRedDelivery(root, issue, observation, common) {
+  const directory = checkFirstRedBlock(root, issue, observation, common);
+  if (!directory && !Object.hasOwn(common, 'fix_back_first_red')) return;
+  requireInput(directory && common.fix_back_first_red.reference, 'first RED: missing current BLOCK or delivery reference');
+  const { reference, ...retained } = common.fix_back_first_red;
+  const original = readFirstRed(directory, null, { ...common, root, fix_back_first_red: reference }, observation);
+  requireInput(isDeepStrictEqual(retained, original) && common.fix_back_red.length === original.findings.length,
+    'first RED: delivered evidence differs from current BLOCK');
+  const previousTree = implementationBinding(root, common.implementation, observation.headSha, observation.preflight);
+  const context = { input: common, root, tree: common.tree_sha, first: original,
+    read: (ref, label) => readPreparationArtifact(common.artifact_root, ref, label) };
+  for (const [index, pair] of common.fix_back_red.entries()) {
+    exact(pair, ['reference', 'receipt'], 'first RED delivery pair');
+    const replay = readProjectedRed(common, root, common.checkout, previousTree, pair.reference, original, index);
+    requireInput(isDeepStrictEqual(pair.receipt, replay.receipt), 'first RED: delivered replay receipt differs from capture');
+    const matches = common.evidence.filter(check => check.command === replay.receipt.command);
+    requireInput(matches.length === 1 && common.required_checks.filter(command => command === replay.receipt.command).length === 1,
+      'first RED: expected one corresponding GREEN command');
+    readFocusedCheck(context, matches[0], replay.receipt);
+  }
+}
+
+function firstTap(run, stdout, failure, passed, checkout) {
+  const entries = [...stdout.matchAll(/^(?:not )?ok \d+ - (.+)$/gmu)];
+  requireInput(run.exit_code === (passed ? 0 : 1) && run.signal === null
+    && entries.length === 1 && entries[0][1] === failure.test
+    && /^# tests 1$/mu.test(stdout) && /^# cancelled 0$/mu.test(stdout)
+    && /^# skipped 0$/mu.test(stdout) && /^# todo 0$/mu.test(stdout)
+    && (passed ? /^ok 1 - /mu.test(stdout) && /^# pass 1$/mu.test(stdout) && /^# fail 0$/mu.test(stdout)
+      : /^# pass 0$/mu.test(stdout)), 'first RED: expected one completed named assertion');
+  if (!passed) {
+    const diagnostic = redAssertion(run, stdout);
+    const frame = /^  stack: \|-?\n    ([^\n]+)/mu.exec(diagnostic)?.[1];
+    const source = /^(?:[^()]* \()?((?:file:\/\/)?\/.+):([1-9]\d*):[1-9]\d*\)?$/u.exec(frame);
+    const expected = resolve(checkout, failure.file);
+    requireInput(source && (source[1] === expected || source[1] === pathToFileURL(expected).href)
+      && source[2] === String(failure.line) && realpathSync(expected) === expected && statSync(expected).isFile(),
+      'first RED: assertion must originate at the selected first source frame');
+  }
+}
+
+function verifyFirstProjection(checkout, previous, patch, paths) {
+  requireInput(canonicalText(checkout, 'rev-parse', 'HEAD') === previous
+    && canonicalGit(checkout, 'diff', '--cached', '--binary', '--full-index', '--no-renames', previous).equals(patch)
+    && !canonicalGit(checkout, 'diff', '--name-only', '--ignore-submodules=none').length
+    && !canonicalGit(checkout, 'ls-files', '--others', '--exclude-standard').length
+    && nulPaths(canonicalGit(checkout, 'ls-files', '-v', '-z')).every(row => row.startsWith('H '))
+    && paths.every(path => realpathSync(resolve(checkout, path)) === resolve(checkout, path)),
+  'first RED: expected only the exact approved regular test projection');
+}
+
+function firstRedInputs(request) {
+  exact(request, ['version', 'stage', 'wrapper', 'observation', 'regression_patch', 'selections',
+    ...(Object.hasOwn(request, 'setup_reentry') ? ['setup_reentry'] : [])], 'first RED');
+  const { wrapper, selections } = request;
+  const { root, input: assignment, contract } = wrapper;
+  assertIssueImplementInput(assignment);
+  validatePreflight(contract);
+  const { issue_number: issue, starting_head_sha: previous, blockers } = assignment;
+  const owner = ref => {
+    requireInput(ref?.path?.startsWith('.omo/'), 'first RED: retain original inputs in owner storage');
+    return readPreparationArtifact(root, ref, 'first RED input', resolve(root, assignment.worktree));
+  };
+  const { issue: plannedIssue, obs, decision } = JSON.parse(owner(request.observation));
+  const fact = obs.facts?.review;
+  const policy = evaluatePreflight(contract, { ...obs, issue });
+  const review = validateReviewFact(obs.review, previous, policy.policy);
+  requireInput(request.version === 1 && request.stage === firstRedStage && assignment.mode === 'fix-back'
+    && assignment.preflight_sha256 === contract.sha256 && plannedIssue === issue
+    && decision.action === 'fix-back' && decision.reason === 'review-block' && decision.head === previous
+    && obs.headSha === previous && obs.branch === assignment.branch && obs.laneId === assignment.lane_id
+    && obs.worktree === resolve(root, assignment.worktree) && !obs.observationFailures?.length
+    && isDeepStrictEqual(obs.preflight, contract) && policy.valid && isDeepStrictEqual(obs.preflightPolicy, policy.policy)
+    && fact?.head === previous && isDeepStrictEqual(fact.value, obs.review)
+    && Number.isFinite(Date.parse(fact.accepted_at)) && fact.accepted_at === obs.reviewAcceptedAt
+    && review.verdict === 'block' && isDeepStrictEqual(review.blockers, blockers)
+    && review.reviews.some(axis => axis.agent === 'fluo-code-reviewer' && axis.verdict_signal === 'BLOCK')
+    && blockers.every(blocker => blocker.reviewer === 'code')
+    && Array.isArray(selections) && selections.length === blockers.length
+    && list(selections.map(s => s.command)) && list(selections.map(s => s.checkout))
+    && list(selections.map(s => `${s.failure.file}:${s.failure.test}`)),
+  'first RED: expected the original unresolved review BLOCK and one distinct selection per code finding');
+  const patch = owner(request.regression_patch);
+  for (const [index, selection] of selections.entries()) {
+    exact(selection, ['signature', 'checkout', 'command', 'argv', 'failure'], 'first RED selection');
+    const { argv, command, failure } = selection;
+    const paths = regressionPaths(root, patch, failure);
+    requireInput(selection.signature === blockers[index].signature
+      && evaluatePreflight(contract, { ...obs, issue, changedFiles: paths }).valid
+      && paths.every(path => !path.startsWith('-') && (/\.(?:test|spec)\.[cm]?[jt]sx?$/u.test(path)
+        || /(?:^|\/)(?:fixtures|__fixtures__|test-fixtures)\//u.test(path)))
+      && Array.isArray(argv) && argv[0] === process.execPath
+      && [quoteRunner(['node', ...argv.slice(1)]), quoteRunner(argv)].includes(command)
+      && (argv[1] === 'node_modules/vitest/vitest.mjs' ? argv[4] === failure.file
+        : argv.length === 5 && argv[3].startsWith('--test-name-pattern=') && argv[4] === failure.file),
+    'first RED: wrong blocker, scope, runner or selection');
+  }
+  return { issue, previous, patch, fact, obs, tree: canonicalText(root, 'rev-parse', `${previous}^{tree}`) };
+}
+
+// Match run-workspace-build-closure's inherited launcher selection. Package build
+// scripts also invoke pnpm directly, even when npm starts the lifecycle.
+function checkFirstBuild(checkout) {
+  const agent = process.env.npm_config_user_agent ?? '';
+  const script = process.env.npm_execpath ?? '';
+  const launcher = ['pnpm', 'yarn'].find(name => agent.startsWith(`${name}/`) || script.includes(name)) ?? 'npm';
+  const directories = (process.env.PATH ?? '').split(delimiter).filter(isAbsolute);
+  for (const name of new Set([launcher, 'node', 'pnpm'])) {
+    requireInput(executableOnPath(checkout, directories, name), `first RED: missing ${name} on inherited build PATH`);
+  }
+  for (const name of ['babel', 'tsc']) {
+    requireInput(executableOnPath(checkout, ['node_modules/.bin'], name), `first RED: missing build tool ${name}`);
+  }
+}
+
+// Offline inspection only: no checkout, lane observation or execution authority.
+export function readFailedSetup(directory, phase = 'start') {
+  const original = resolve(directory);
+  const expected = ['0', 'approved.json'];
+  if (phase === 'read') expected.push('receipt.json');
+  if (phase !== 'start') {
+    const history = resolve(original, 'setup-reentry');
+    requireInput(realpathSync(history) === history, 'first RED: redirected setup reentry');
+    expected.push('setup-reentry');
+  }
+  const files = ['observation.json', 'projection.json', 'regression.patch', 'stderr', 'stdout', 'vitest.fd3', 'vitest.json'];
+  requireInput(realpathSync(original) === original && realpathSync(resolve(original, '0')) === resolve(original, '0')
+    && isDeepStrictEqual(readdirSync(original).sort(), expected)
+    && isDeepStrictEqual(readdirSync(resolve(original, '0')).sort(), files),
+  'first RED: expected lead approval and a single complete failed setup');
+  const entries = ['approved.json', ...files.map(name => `0/${name}`)].map(path => {
+    const file = resolve(original, path);
+    const stat = lstatSync(file);
+    requireInput(stat.isFile() && stat.nlink === 1, 'first RED: aliased setup evidence');
+    return [path, readFileSync(file)];
+  });
+  const bytes = Object.fromEntries(entries);
+  const approved = JSON.parse(bytes['approved.json']);
+  const { issue_number: issue, starting_head_sha: previous, preflight_sha256 } = approved.wrapper.input;
+  const { command, argv, failure } = approved.selections[0];
+  const { previous_tree_sha } = JSON.parse(bytes['0/projection.json']);
+  const ref = path => ({ path, bytes: bytes[`0/${path}`].length, sha256: sha256(bytes[`0/${path}`]) });
+  const { duration_ms } = JSON.parse(bytes['0/observation.json']);
+  const report = bytes['0/vitest.json'];
+  const { run_id } = JSON.parse(report);
+  const diagnostic = stripVTControlCharacters(bytes['0/stderr'].toString());
+  requireInput(commit(previous_tree_sha) && argv[1] === 'node_modules/vitest/vitest.mjs'
+    && ref('regression.patch').sha256 === approved.regression_patch.sha256
+    && isDeepStrictEqual(JSON.parse(bytes['0/projection.json']), { kind: 'projection-input', issue,
+      previous_head_sha: previous, previous_tree_sha, contract_sha256: preflight_sha256,
+      command, argv, expected_failure: failure, regression_patch: ref('regression.patch') })
+    && Number.isFinite(duration_ms) && duration_ms > 0
+    && isDeepStrictEqual(JSON.parse(bytes['0/observation.json']), { kind: 'projection-observation',
+      projection: ref('projection.json'), exit_code: 1, signal: null, duration_ms, stdout: ref('stdout'), stderr: ref('stderr') })
+    && digest(run_id) && report.equals(bytes['0/vitest.fd3'])
+    && report.equals(Buffer.from(JSON.stringify({ version: 1, runner: 'vitest', reporter_sha256: reporterHash(),
+      run_id, complete: true, reason: 'failed', unhandled: [], modules: [], suites: [], tests: [], stats: { passed: 0, failed: 0 } })))
+    && /^\s*❯ TestProject\._initializeGlobalSetup .*\/vitest\/dist\//mu.test(diagnostic)
+    && /^\s*❯ Vitest\.initializeGlobalSetup .*\/vitest\/dist\//mu.test(diagnostic),
+  'first RED: expected authenticated global setup failure before collection');
+  return { approved, previous_tree_sha, report, sha256: sha256(JSON.stringify(entries.map(([path, file]) => [path, sha256(file)]))) };
+}
+
+function checkSetupReentry(request, { issue, previous, tree, patch }, phase) {
+  const { setup_reentry: approval, selections, ...unchanged } = request;
+  const { root } = request.wrapper;
+  exact(approval, ['approved_by', 'sha256', ...(Object.hasOwn(approval, 'reporter_names') ? ['reporter_names'] : [])],
+    'first RED setup reentry');
+  const failed = readFailedSetup(firstRedDirectory(root, issue, previous), phase);
+  requireInput(approval.approved_by === 'lead' && failed.sha256 === approval.sha256 && failed.previous_tree_sha === tree,
+    'first RED: failed setup digest mismatch or missing lead approval');
+  const { selections: prior, ...originalInput } = failed.approved;
+  firstRedInputs(failed.approved);
+  const identity = ({ checkout, ...selection }) => selection;
+  const corrections = [];
+  const expected = prior.map((original, index) => {
+    const { signature, argv, failure } = original;
+    const fullName = selections[index]?.failure.test;
+    if (failure.test === fullName) return identity(original);
+    // Only reconstruct the CLI selector. The proof still requires the exact reporter fullName.
+    const parts = fullName?.split(' > ') ?? [];
+    const title = parts.join(' ');
+    const pattern = title.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+    requireInput(argv[1] === 'node_modules/vitest/vitest.mjs' && parts.length > 1
+      && parts.every(part => part && part.trim() === part && !/[>\x00-\x1f\x7f\u2028\u2029]/u.test(part))
+      && title === failure.test && argv[5] === `--testNamePattern=^${pattern}$`,
+    'first RED: nested reporter name must reconstruct the original exact Vitest selector');
+    corrections.push({ signature, full_name: fullName });
+    return { ...identity(original), failure: { ...failure, test: fullName } };
+  });
+  requireInput(isDeepStrictEqual(approval.reporter_names, corrections.length ? corrections : undefined)
+    && list(corrections.map(row => row.signature)) && list(corrections.map(row => row.full_name)),
+  'first RED: expected one explicit lead approval per corrected reporter name in blocker order');
+  requireInput(isDeepStrictEqual(originalInput, unchanged) && isDeepStrictEqual(expected, selections.map(identity))
+    && selections.every(next => prior.every(old => next.checkout !== old.checkout)),
+  'first RED: changed approval or reused setup checkout');
+  const { checkout, command, argv, failure } = prior[0];
+  requireInput(redCommand(command, argv, [failure.file], checkout).runner === 'vitest'
+    && realpathSync(checkout) === checkout && dirname(checkout) === resolve(root, '.worktrees')
+    && !canonicalText(checkout, 'branch', '--show-current')
+    && canonicalText(checkout, 'rev-parse', '--path-format=absolute', '--git-common-dir')
+      === canonicalText(root, 'rev-parse', '--path-format=absolute', '--git-common-dir')
+    && failed.report.equals(checkoutFile(checkout, reportPath, 'first RED setup')),
+  'first RED: invalid original setup checkout');
+  verifyFirstProjection(checkout, previous, patch, regressionPaths(root, patch, failure));
+  return prior.map(selection => selection.checkout);
+}
+
+function captureFirstRed(request) {
+  const { wrapper, selections } = request;
+  const { root, contract } = wrapper;
+  prepareImplement(wrapper);
+  const binding = firstRedInputs(request);
+  const { issue, previous, patch, tree, obs } = binding;
+  const original = firstRedDirectory(root, issue, previous);
+  const reentry = Object.hasOwn(request, 'setup_reentry');
+  const prefix = reentry ? 'setup-reentry/' : '';
+  const directory = resolve(original, prefix);
+  if (reentry) checkSetupReentry(request, binding, 'start');
+  const base = canonicalText(root, 'merge-base', `refs/remotes/origin/${wrapper.input.base_branch}`, previous);
+  canonicalGit(root, 'merge-base', '--is-ancestor', contract.base_sha, base);
+  requireInput(realpathSync(dirname(directory)) === dirname(directory)
+    && isDeepStrictEqual(nulPaths(canonicalGit(root, 'diff', '--name-only', '--no-renames', '-z', base, previous)), obs.changedFiles)
+    && !Object.keys(process.env).some(key => ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR'].includes(key)),
+  'first RED: stale reviewed delta, Git override or aliased owner storage');
+  const clean = checkout => {
+    requireInput(realpathSync(checkout) === checkout && dirname(checkout) === resolve(root, '.worktrees')
+      && checkout !== obs.worktree && canonicalText(checkout, 'rev-parse', '--show-toplevel') === checkout
+      && !canonicalText(checkout, 'branch', '--show-current')
+      && canonicalText(checkout, 'rev-parse', '--path-format=absolute', '--git-common-dir')
+        === canonicalText(root, 'rev-parse', '--path-format=absolute', '--git-common-dir')
+      && canonicalText(checkout, 'rev-parse', 'HEAD', 'HEAD^{tree}') === `${previous}\n${tree}`
+      && !canonicalGit(checkout, 'status', '--porcelain=v1', '--untracked-files=all', '--ignore-submodules=none').length
+      && nulPaths(canonicalGit(checkout, 'ls-files', '-v', '-z')).every(row => row.startsWith('H '))
+      && nulPaths(canonicalGit(checkout, 'ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '-z'))
+        .every(path => /^node_modules\/?$/u.test(path)), 'first RED: expected separate clean detached previous HEAD');
+  };
+  const untouched = () => {
+    prepareImplement(wrapper);
+    requireInput(canonicalText(obs.worktree, 'rev-parse', 'HEAD', 'HEAD^{tree}') === `${previous}\n${tree}`
+      && nulPaths(canonicalGit(obs.worktree, 'ls-files', '-v', '-z')).every(row => row.startsWith('H '))
+      && !canonicalGit(obs.worktree, 'status', '--porcelain=v1', '--untracked-files=all', '--ignore-submodules=none').length,
+    'first RED: assignment drift or concealed changes');
+  };
+  untouched();
+  for (const selection of selections) {
+    clean(selection.checkout);
+    const execution = redCommand(selection.command, selection.argv, [selection.failure.file], selection.checkout);
+    if (execution.runner === 'vitest') {
+      freshVitestOutput(selection.checkout, [reportPath], 'first RED');
+      checkFirstBuild(selection.checkout);
+    }
+  }
+  // An unsuccessful first observation is durable too. Never replace it with a retry.
+  mkdirSync(directory, { mode: 0o700 });
+  const store = artifactWriter(directory);
+  const approved = { ...store('approved.json', Buffer.from(JSON.stringify(request))), path: `${prefix}approved.json` };
+  const findings = selections.map((selection, index) => {
+    untouched();
+    clean(selection.checkout);
+    const capture = runProjectedRed({ ...selectionOf(selection), issue, contract,
+      implementation: { previous_head_sha: previous }, artifact_root: resolve(directory, String(index)) },
+    selection.checkout, tree, patch, regressionPaths(root, patch, selection.failure), 'first');
+    untouched();
+    return { ...capture.receipt, path: `${prefix}${index}/receipt.json` };
+  });
+  firstRedInputs(request);
+  if (reentry) checkSetupReentry(request, binding, 'finish');
+  const receipt = artifactWriter(original)('receipt.json', Buffer.from(JSON.stringify({ approved, findings })));
+  return { status: 'captured', kind: firstRedStage, receipt: { ...receipt, path: relative(root, resolve(original, receipt.path)) } };
+}
+
+function readFirstRed(directory, wrapper, reviewInput, current) {
+  const read = (ref, label) => readPreparationArtifact(directory, ref, `first RED ${label}`);
+  const path = resolve(directory, 'receipt.json');
+  requireInput(realpathSync(directory) === directory && realpathSync(path) === path,
+    'first RED: aliased observation directory');
+  const bytes = readFileSync(path);
+  const { approved, findings } = JSON.parse(bytes);
+  const request = JSON.parse(read(approved, 'approval'));
+  const { root, contract } = request.wrapper;
+  const reentry = !absent(resolve(directory, 'setup-reentry'));
+  const prefix = reentry ? 'setup-reentry/' : '';
+  requireInput(approved.path === `${prefix}approved.json` && (wrapper ? isDeepStrictEqual(wrapper, request.wrapper)
+    : root === reviewInput.root && isDeepStrictEqual(contract, reviewInput.contract)
+      && request.wrapper.accepted_contract_path === reviewInput.accepted_contract_path
+      && readPreparationArtifact(root, reviewInput.fix_back_first_red, 'first RED receipt').equals(bytes)
+      && reviewInput.fix_back_first_red.path === relative(root, path)),
+  'first RED: stale or rebound approval');
+  const binding = firstRedInputs(request);
+  const { issue, previous, tree, patch, fact, obs } = binding;
+  requireInput(reentry === Object.hasOwn(request, 'setup_reentry'), 'first RED: missing or misplaced setup approval');
+  const setupCheckouts = reentry ? checkSetupReentry(request, binding, 'read') : [];
+  requireInput(directory === firstRedDirectory(root, issue, previous)
+    && findings.length === request.selections.length, 'first RED: incomplete original findings');
+  if (reviewInput) {
+    requireInput(reviewInput.implementation.mode === 'fix-back'
+      && isDeepStrictEqual(current.facts?.review, fact)
+      && ['laneId', 'branch', 'worktree'].every(key => current[key] === obs[key]),
+    'first RED: original BLOCK provenance changed');
+    const diff = (...args) => canonicalGit(root, '--literal-pathspecs', 'diff', ...args, '--no-renames',
+      previous, reviewInput.head_sha);
+    const delta = nulPaths(diff('--name-only', '-z'));
+    const tests = delta.filter(regressionPath);
+    requireInput(tests.length && delta.length > tests.length &&
+      canonicalGit(root, '--literal-pathspecs', 'diff', '--binary', '--full-index', '--no-renames',
+        previous, reviewInput.head_sha, '--', ...tests).equals(patch),
+    'first RED: committed test/fixture delta differs from approved projection or lacks product correction');
+  }
+  const evidence = findings.map((reference, index) => {
+    const selection = request.selections[index];
+    const receipt = JSON.parse(read(reference, 'receipt'));
+    const nested = ref => read({ ...ref, path: `${prefix}${index}/${ref.path}` }, 'observation');
+    const observation = JSON.parse(nested(receipt.observation));
+    const projection = JSON.parse(nested(observation.projection));
+    const { command, argv, failure, regression_patch, exit_code, signal, duration_ms, stdout, stderr } = receipt;
+    requireInput(reference.path === `${prefix}${index}/receipt.json` && receipt.version === 1 && receipt.producer === 'lead'
+      && receipt.complete === true && receipt.issue === issue && receipt.previous_head_sha === previous
+      && receipt.previous_tree_sha === tree && receipt.contract_sha256 === contract.sha256
+      && !Object.hasOwn(receipt, 'head_sha') && isDeepStrictEqual(selectionOf(receipt), selectionOf(selection))
+      && nested(regression_patch).equals(patch) && exit_code === 1 && signal === null
+      && Number.isFinite(duration_ms) && duration_ms >= 0
+      && isDeepStrictEqual(projection, { kind: 'projection-input', issue, previous_head_sha: previous,
+        previous_tree_sha: tree, contract_sha256: contract.sha256, command, argv, expected_failure: failure, regression_patch })
+      && isDeepStrictEqual(observation, { kind: 'projection-observation', projection: observation.projection,
+        exit_code, signal, duration_ms, stdout, stderr }), 'first RED: inconsistent original execution');
+    const output = nested(stdout);
+    nested(stderr);
+    const execution = redCommand(command, argv, [failure.file], reviewInput?.checkout ?? selection.checkout);
+    if (execution.runner === 'vitest') {
+      const report = nested(receipt.test_results);
+      requireInput(report.equals(nested(receipt.completion)), 'first RED: private completion mismatch');
+      vitestProof(report, failure, 'failed');
+    } else firstTap(receipt, output.toString(), failure, false, selection.checkout);
+    return { signature: selection.signature, checkout: selection.checkout, reference, receipt };
+  });
+  return { approved, observation: request.observation, original_blockers: fact.value.blockers, findings: evidence,
+    ...(reentry ? { setup_reentry: request.setup_reentry, setup_checkouts: setupCheckouts } : {}) };
+}
+
+function checkApprovedProjection(root, input, patch) {
+  const initial = firstRedDirectory(root, input.issue, input.implementation.previous_head_sha);
+  if (absent(initial)) return false;
+  const proof = JSON.parse(readFileSync(resolve(initial, 'receipt.json')));
+  const request = JSON.parse(readPreparationArtifact(initial, proof.approved, 'first RED approval'));
+  const checkout = realpathSync(input.checkout);
+  if (!absent(resolve(initial, 'setup-reentry')) || Object.hasOwn(request, 'setup_reentry')) {
+    const first = readFirstRed(initial, request.wrapper);
+    requireInput(!first.setup_checkouts.includes(checkout), 'first RED: reused setup checkout');
+  }
+  requireInput(request.selections.every(selection => selection.checkout !== checkout),
+    'first RED: expected an independent checkout');
+  requireInput(isDeepStrictEqual(request.wrapper.contract, input.contract)
+    && request.selections.some(selection => isDeepStrictEqual(selectionOf(selection), selectionOf(input)))
+    && readPreparationArtifact(root, request.regression_patch, 'first RED patch').equals(patch),
+  'first RED: replay selection or patch differs');
+  return true;
+}
 
 const correctedCheckout = (root, checkout, head, tree) => {
   requireInput(realpathSync(resolve(root, text(root, 'rev-parse', '--git-common-dir')))
@@ -3686,15 +4183,39 @@ const captureFixBackGreen = (input) => {
   const patch = readPreparationArtifact(root, input.regression_patch, 'GREEN projection');
   const paths = regressionPatch(root, input.implementation, patch, input.failure);
   const execution = redCommand(input.command, input.argv, paths, checkout);
+  if (checkApprovedProjection(root, input, patch)) {
+    const prefix = `green-${sha256(input.command)}`;
+    const directory = resolve(realpathSync(input.artifact_root), prefix);
+    mkdirSync(directory);
+    const save = artifactWriter(realpathSync(input.artifact_root));
+    const store = (name, bytes) => save(`${prefix}/${name}`, bytes);
+    if (execution.runner === 'vitest') return captureVitestGreen(input, root, checkout, head, tree, paths, execution, store);
+    const { result, duration } = runEvidenceCommand(checkout, input.argv, { ...execution, runner: 'first-tap' });
+    const stdout = store('stdout', result.stdout ?? Buffer.alloc(0));
+    const stderr = store('stderr', result.stderr ?? Buffer.alloc(0));
+    requireInput(!result.error, 'first RED: incomplete TAP GREEN execution');
+    const receipt = { version: 1, complete: true, command: input.command, argv: input.argv,
+      head_sha: head, tree_sha: tree, contract_sha256: input.contract.sha256,
+      status: 'passed', exit_code: result.status, signal: result.signal, duration_ms: duration, stdout, stderr };
+    firstTap(receipt, result.stdout.toString(), input.failure, true);
+    correctedCheckout(root, checkout, head, tree);
+    return { status: 'captured', kind: 'fix-back-green', receipt: store('receipt.json', Buffer.from(JSON.stringify(receipt))) };
+  }
+  return captureVitestGreen(input, root, checkout, head, tree, paths, execution);
+};
+
+function captureVitestGreen(input, root, checkout, head, tree, paths, execution, scopedStore) {
   requireInput(execution.runner === 'vitest'
     && input.argv[4] === input.failure.file, 'GREEN Vitest command: expected the projected Vitest file');
   freshVitestOutput(checkout, [reportPath, greenSealPath], 'GREEN Vitest capture');
   const artifactRoot = realpathSync(input.artifact_root);
-  for (const name of ['vitest-green.json', 'vitest-green.stdout', 'vitest-green.stderr', 'vitest-green.report',
-    'vitest-green.fd3']) {
-    requireInput(absent(resolve(artifactRoot, name)), 'GREEN Vitest capture: pre-existing evidence');
+  if (!scopedStore) {
+    for (const name of ['vitest-green.json', 'vitest-green.stdout', 'vitest-green.stderr', 'vitest-green.report',
+      'vitest-green.fd3']) {
+      requireInput(absent(resolve(artifactRoot, name)), 'GREEN Vitest capture: pre-existing evidence');
+    }
   }
-  const store = artifactWriter(artifactRoot);
+  const store = scopedStore ?? artifactWriter(artifactRoot);
   const { result, runID, duration } = runEvidenceCommand(checkout, input.argv, execution);
   const stdout = store('vitest-green.stdout', result.stdout ?? Buffer.alloc(0));
   const stderr = store('vitest-green.stderr', result.stderr ?? Buffer.alloc(0));
@@ -3714,7 +4235,77 @@ const captureFixBackGreen = (input) => {
   // references carried by the review evidence package.
   writeFileSync(resolve(checkout, greenSealPath), bytes, { flag: 'wx' });
   return { status: 'captured', kind: 'fix-back-green', receipt: store('vitest-green.json', bytes) };
-};
+}
+
+function checkVerificationBlock(root, issue, obs, input) {
+  try {
+    if (Object.hasOwn(input, 'fix_back_verification')) {
+      // The normal collector/replay authenticates this proof against its exact lane.
+      requireInput(input.fix_back_verification &&
+        Object.keys(input).every(key => !key.startsWith('fix_back_') || key === 'fix_back_verification'),
+      'missing or mixed verification-only proof');
+    } else {
+      requireInput(!requiresVerificationOnly(root, issue, obs, canonicalGit),
+        'unresolved verification BLOCK requires the original verification-only proof');
+    }
+  } catch (error) {
+    throw new WorkflowPreparationError(`verification-only: ${error.message}`);
+  }
+}
+
+function verificationOnlyEvidence(input, obs, tree, retained) {
+  try {
+    const { root, head_sha: head, artifact_root: evidence } = input;
+    const request = retained ? retained.request : input.fix_back_verification;
+    const plan = verificationOnlyPlan(input, obs, request, canonicalGit);
+    const { file, selections } = plan.authority;
+    requireInput(realpathSync(evidence).startsWith(`${realpathSync(root)}/.omo/`), 'non-local evidence');
+    const read = ref => readPreparationArtifact(evidence, ref, 'verification-only');
+    const runs = selections.map(({ checkout, test }, i) => {
+      correctedCheckout(root, checkout, head, tree);
+      requireInput(canonicalText(checkout, 'rev-parse', 'HEAD', 'HEAD^{tree}') === `${head}\n${tree}` &&
+        nulPaths(canonicalGit(checkout, 'ls-files', '-v', '-z')).every(row => row.startsWith('H ')) &&
+        checkoutFile(checkout, file, 'verification-only').equals(canonicalGit(root, 'cat-file', 'blob', `${head}:${file}`)),
+      'expected exact committed test bytes and visible index');
+      const pattern = test.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+      const argv = [process.execPath, 'node_modules/vitest/vitest.mjs', 'run', '--project=packages', file,
+        `--testNamePattern=^${pattern}$`, `--reporter=${fileURLToPath(reporterPath)}`,
+        `--outputFile=${reportPath}`, '--maxWorkers=1', '--no-file-parallelism'];
+      const command = quoteRunner(argv);
+      const execution = redCommand(command, argv, [file], checkout);
+      const failure = { file, test };
+      let reference;
+      if (retained) {
+        reference = retained.runs[i].reference;
+      } else {
+        const prefix = basename(mkdtempSync(resolve(evidence, 'verification-')));
+        const save = artifactWriter(evidence);
+        reference = captureVitestGreen({ ...input, command, argv, failure }, root, checkout, head, tree, [file],
+          execution, (name, bytes) => save(`${prefix}/${name}`, bytes)).receipt;
+      }
+      const bytes = read(reference);
+      const run = JSON.parse(bytes);
+      const report = read(run.test_results);
+      requireInput(run.command === command && isDeepStrictEqual(run.argv, argv) && run.capture_checkout === checkout &&
+        run.head_sha === head && run.tree_sha === tree && run.contract_sha256 === input.contract.sha256 &&
+        run.complete === true && run.status === 'passed' && run.exit_code === 0 && run.signal === null &&
+        checkoutFile(checkout, greenSealPath, 'verification-only').equals(bytes) &&
+        checkoutFile(checkout, reportPath, 'verification-only').equals(report) && read(run.completion).equals(report),
+      'changed capture');
+      read(run.stdout);
+      read(run.stderr);
+      requireVitestRun(report, run.run_id, 'verification-only');
+      vitestProof(report, failure, 'passed');
+      return { reference, ...run };
+    });
+    const proof = { request, ...plan, runs };
+    requireInput(list(runs.map(run => run.run_id)) && (!retained || isDeepStrictEqual(proof, retained)),
+      'changed or repeated selection');
+    return proof;
+  } catch (error) {
+    throw new WorkflowPreparationError(`verification-only: ${error.message}`);
+  }
+}
 
 function migrationEvidenceForReview(input) {
   try {
@@ -3828,11 +4419,107 @@ function verifyPack(input, tree, requirement, receipt, stdout) {
   return { name, cwd, files: [...files.keys()].sort() };
 }
 
+function readProjectedRed(input, root, checkout, previousTree, reference, first, index) {
+  const original = first?.findings[index].receipt;
+  requireInput(input.implementation.mode === 'fix-back', 'RED receipt is only valid for fix-back');
+  let red;
+  try { red = JSON.parse(readPreparationArtifact(input.artifact_root, reference, original ? 'first RED replay' : 'fix-back RED')); }
+  catch (error) {
+    if (error instanceof WorkflowPreparationError) throw error;
+    throw new WorkflowPreparationError(`fix-back RED: invalid receipt: ${error.message}`);
+  }
+  exact(red, ['version', 'complete', 'producer', 'issue', 'previous_head_sha', 'head_sha',
+    'previous_tree_sha', 'contract_sha256', 'command', 'argv', 'regression_patch', 'exit_code',
+    'signal', 'duration_ms', 'stdout', 'stderr', 'failure',
+    ...(red.argv?.[1] === 'node_modules/vitest/vitest.mjs' ? ['test_results'] : original ? ['capture_checkout'] : [])], 'RED receipt');
+  requireInput(red.issue === input.issue && red.previous_head_sha === input.implementation.previous_head_sha
+    && red.head_sha === input.head_sha && red.previous_tree_sha === previousTree
+    && red.contract_sha256 === input.contract.sha256, 'RED receipt: stale issue/head/tree/contract');
+  const redRoot = dirname(resolve(input.artifact_root, reference.path));
+  const patch = readPreparationArtifact(redRoot, red.regression_patch, 'RED patch');
+  const paths = regressionPatch(root, input.implementation, patch, red.failure);
+  const { runner } = redCommand(red.command, red.argv, paths, checkout);
+  readPreparationArtifact(redRoot, red.stderr, 'RED stderr');
+  const stdout = readPreparationArtifact(redRoot, red.stdout, 'RED stdout').toString();
+  if (original) {
+    requireInput(isDeepStrictEqual(selectionOf(original), selectionOf(red))
+      && original.regression_patch.sha256 === red.regression_patch.sha256
+      && original.regression_patch.bytes === red.regression_patch.bytes
+      && (runner === 'vitest' || original.stdout.sha256 !== red.stdout.sha256),
+    'first RED: projection differs from approved selection or patch');
+  }
+  if (runner === 'vitest') {
+    requireInput(red.version === 1 && red.complete === true && red.producer === 'lead'
+      && red.exit_code === 1 && red.signal === null && Number.isFinite(red.duration_ms) && red.duration_ms >= 0
+      && red.argv[4] === red.failure.file, 'RED Vitest receipt: incomplete capture');
+    const report = vitestProof(readPreparationArtifact(redRoot, red.test_results, 'RED Vitest results'), red.failure, 'failed');
+    if (original) {
+      const initial = firstRedDirectory(root, input.issue, red.previous_head_sha);
+      requireInput(original.test_results.sha256 !== red.test_results.sha256
+        && report.run_id !== JSON.parse(readPreparationArtifact(resolve(initial, dirname(first.findings[index].reference.path)),
+          original.test_results, 'first RED report')).run_id, 'first RED: expected independent Vitest replay');
+    }
+  } else if (original) {
+    const replay = red.capture_checkout;
+    requireInput(!first.setup_checkouts?.includes(replay) && first.findings.every(finding => finding.checkout !== replay),
+      'first RED: expected an independent checkout');
+    requireInput(typeof replay === 'string' && isAbsolute(replay) && realpathSync(replay) === replay
+      && canonicalText(replay, 'rev-parse', '--show-toplevel') === replay
+      && canonicalText(replay, 'rev-parse', '--path-format=absolute', '--git-common-dir')
+        === canonicalText(root, 'rev-parse', '--path-format=absolute', '--git-common-dir'),
+    'first RED: invalid replay checkout');
+    verifyFirstProjection(replay, red.previous_head_sha, patch, paths);
+    firstTap(red, stdout, red.failure, false, replay);
+  } else redAssertion(red, stdout);
+  return { reference, receipt: red, redRoot };
+}
+
+function readFocusedCheck({ input, root, tree, first, read }, check, selected) {
+  exact(check, ['command', 'receipt'], 'focused evidence');
+  const receiptBytes = read(check.receipt, 'focused receipt');
+  let receipt;
+  try { receipt = JSON.parse(receiptBytes); }
+  catch (error) { throw new WorkflowPreparationError(`focused receipt: incomplete JSON: ${error.message}`); }
+  requireInput(receipt.version === 1 && receipt.complete === true && receipt.command === check.command
+    && receipt.head_sha === input.head_sha && receipt.tree_sha === tree
+    && receipt.contract_sha256 === input.contract.sha256, 'focused receipt: stale head/tree/contract or incomplete receipt');
+  requireInput(receipt.status === 'passed' && receipt.exit_code === 0 && receipt.signal === null
+    && Number.isFinite(receipt.duration_ms) && receipt.duration_ms >= 0,
+  'focused receipt: no completed passing command');
+  if (selected) {
+    requireInput(isDeepStrictEqual(receipt.argv, selected.argv), 'RED receipt: passing focused argv differs');
+  }
+  const stdout = read(receipt.stdout, 'focused stdout').toString();
+  read(receipt.stderr, 'focused stderr');
+  if (!selected?.test_results) {
+    if (first && selected) firstTap(receipt, stdout, selected.failure, true);
+    return { receipt, stdout };
+  }
+  const witness = first ? realpathSync(receipt.capture_checkout) : realpathSync(input.checkout);
+  requireInput(receipt.test_results && receipt.completion && digest(receipt.run_id)
+    && receipt.capture_checkout === witness, 'GREEN Vitest proof: missing captured completion for the corrected checkout');
+  if (first) {
+    correctedCheckout(root, witness, input.head_sha, tree);
+    redCommand(selected.command, selected.argv, [selected.failure.file], witness);
+  }
+  const report = read(receipt.test_results, 'test results');
+  const completion = read(receipt.completion, 'GREEN Vitest private completion');
+  requireInput(receipt.test_results.path !== receipt.completion.path && completion.equals(report),
+    'GREEN Vitest proof: reporter output differs from private completion');
+  requireVitestRun(report, receipt.run_id, 'GREEN Vitest proof');
+  requireInput(checkoutFile(witness, reportPath, 'GREEN Vitest proof').equals(report)
+    && checkoutFile(witness, greenSealPath, 'GREEN Vitest proof').equals(receiptBytes),
+  'GREEN Vitest proof: evidence does not match the retained corrected-checkout capture');
+  return { receipt, stdout, green: vitestProof(report, selected.failure, 'passed') };
+}
+
 export function prepareReviewInput(input) {
   const footprint = authenticatedFootprint(input.root, input.footprint);
   const { readable_index: suppliedIndex, fix_back_red: redReference, fix_back_biome: biomeRequest,
+    fix_back_first_red: firstReference,
     fix_back_existing_vitest: existingReference, fix_back_test_assumption_vitest: assumptionReference,
     fix_back_migration_receipt: migrationRequest, fix_back_coverage: coverageReference,
+    fix_back_verification: verificationRequest,
     fix_back_sensitivity: sensitivityRequest, coverage_completion: completionObservation, ...preparation } = input;
   exact(preparation, ['version', 'stage', 'root', 'checkout', 'issue', 'issue_sha256', 'contract',
     'policy', 'base_ref', 'base_head_sha', 'head_sha', 'artifact_root', 'diff',
@@ -3878,8 +4565,14 @@ export function prepareReviewInput(input) {
   requireInput(input.contract.issue === input.issue && input.contract.issue_sha256 === input.issue_sha256,
     'review preparation: stale issue/contract binding');
   const previousTree = implementationBinding(root, input.implementation, input.head_sha, input.contract);
-  let red;
-  let redRoot;
+  checkFirstRedBlock(root, input.issue, observation.obs, input);
+  checkVerificationBlock(root, input.issue, observation.obs, input);
+  const initial = firstRedDirectory(root, input.issue, input.implementation.previous_head_sha);
+  const hasFirst = !absent(initial);
+  requireInput(hasFirst === Object.hasOwn(input, 'fix_back_first_red')
+    && (!hasFirst || (firstReference && Array.isArray(redReference) && input.implementation.mode === 'fix-back')),
+  'first RED: original observation and subsequent projected pairs required');
+  const first = hasFirst ? readFirstRed(initial, null, input, observation.obs) : undefined;
   const hasRed = Object.hasOwn(input, 'fix_back_red');
   const hasBiome = Object.hasOwn(input, 'fix_back_biome');
   const hasExisting = Object.hasOwn(input, 'fix_back_existing_vitest');
@@ -3887,6 +4580,11 @@ export function prepareReviewInput(input) {
   const hasMigration = Object.hasOwn(input, 'fix_back_migration_receipt');
   const hasCoverage = Object.hasOwn(input, 'fix_back_coverage');
   const hasSensitivity = Object.hasOwn(input, 'fix_back_sensitivity');
+  const hasVerification = Object.hasOwn(input, 'fix_back_verification');
+  requireInput(!hasVerification || (verificationRequest && input.implementation.mode === 'fix-back' &&
+    !hasRed && !hasBiome && !hasExisting && !hasAssumption && !hasMigration && !hasSensitivity &&
+    !hasCoverage && !coverageRequired(accepted) && !Object.hasOwn(input, 'coverage_completion')),
+  'verification-only: requires a separate approved test-only fix-back');
   requireInput(!hasSensitivity || (input.implementation.mode === 'fix-back' && sensitivityRequest &&
     !hasRed && !hasBiome && !hasExisting && !hasAssumption && !hasMigration && !hasCoverage &&
     !Object.hasOwn(input, 'coverage_completion')), 'test sensitivity: requires a separate test-only fix-back');
@@ -3941,35 +4639,10 @@ export function prepareReviewInput(input) {
     'fix-back: existing tooling Vitest proof must be non-null and bound to fix-back');
   requireInput(!hasAssumption || (input.implementation.mode === 'fix-back' && assumptionReference),
     'fix-back: test-assumption Vitest proof must be non-null and bound to fix-back');
-  if (hasRed) {
-    requireInput(input.implementation.mode === 'fix-back', 'RED receipt is only valid for fix-back');
-    try { red = JSON.parse(readPreparationArtifact(input.artifact_root, redReference, 'fix-back RED')); }
-    catch (error) {
-      if (error instanceof WorkflowPreparationError) throw error;
-      throw new WorkflowPreparationError(`fix-back RED: invalid receipt: ${error.message}`);
-    }
-    exact(red, ['version', 'complete', 'producer', 'issue', 'previous_head_sha', 'head_sha',
-      'previous_tree_sha', 'contract_sha256', 'command', 'argv', 'regression_patch', 'exit_code',
-      'signal', 'duration_ms', 'stdout', 'stderr', 'failure',
-      ...(red.argv?.[1] === 'node_modules/vitest/vitest.mjs' ? ['test_results'] : [])], 'RED receipt');
-    requireInput(red.issue === input.issue && red.previous_head_sha === input.implementation.previous_head_sha
-      && red.head_sha === input.head_sha && red.previous_tree_sha === previousTree
-      && red.contract_sha256 === input.contract.sha256, 'RED receipt: stale issue/head/tree/contract');
-    redRoot = dirname(resolve(input.artifact_root, redReference.path));
-    const patch = readPreparationArtifact(redRoot, red.regression_patch, 'RED patch');
-    const paths = regressionPatch(root, input.implementation, patch, red.failure);
-    const { runner } = redCommand(red.command, red.argv, paths, checkout);
-    readPreparationArtifact(redRoot, red.stderr, 'RED stderr');
-    const stdout = readPreparationArtifact(redRoot, red.stdout, 'RED stdout').toString();
-    if (runner === 'vitest') {
-      requireInput(red.version === 1 && red.complete === true && red.producer === 'lead'
-        && red.exit_code === 1 && red.signal === null && Number.isFinite(red.duration_ms) && red.duration_ms >= 0
-        && red.argv[4] === red.failure.file, 'RED Vitest receipt: incomplete capture');
-      vitestProof(readPreparationArtifact(redRoot, red.test_results, 'RED Vitest results'), red.failure, 'failed');
-    } else {
-      redAssertion(red, stdout);
-    }
-  }
+  if (first) requireInput(redReference.length === first.findings.length, 'first RED: missing projected RED');
+  const pairs = (first ? redReference : hasRed ? [redReference] : []).map((reference, index) =>
+    readProjectedRed(input, root, checkout, previousTree, reference, first, index));
+  const red = pairs.at(-1)?.receipt;
   requireInput(typeof input.base_ref === 'string' && /^origin\/[^ \x00-\x1f]+$/u.test(input.base_ref)
     && commit(input.base_head_sha), 'review preparation: invalid origin/base observation');
   const baseHead = text(root, 'rev-parse', '--verify', `${input.base_ref}^{commit}`);
@@ -4040,7 +4713,7 @@ export function prepareReviewInput(input) {
     assumptionSuite = { command: approved.command, argv };
   }
   const tree = text(checkout, 'rev-parse', 'HEAD^{tree}');
-  const releaseMetadata = input.implementation.mode === 'fix-back' && !hasRed && !hasBiome && !hasExisting && !hasAssumption && !hasMigration && !hasSensitivity
+  const releaseMetadata = input.implementation.mode === 'fix-back' && !hasRed && !hasBiome && !hasExisting && !hasAssumption && !hasMigration && !hasSensitivity && !hasVerification
     ? authenticateFixBackReleaseMetadata(input, baseHead, { previousTree, tree }) : undefined;
   let packs;
   try { packs = requiredPacks(checkout, changedPaths); }
@@ -4065,19 +4738,7 @@ export function prepareReviewInput(input) {
       throw new WorkflowPreparationError(`${label}: invalid JSON: ${error.message}`);
     }
   };
-  const greenWitness = (receipt, receiptBytes, read = readEvidence) => {
-    requireInput(receipt.test_results && receipt.completion && digest(receipt.run_id)
-      && receipt.capture_checkout === checkout, 'GREEN Vitest proof: missing captured completion for the corrected checkout');
-    const report = read(receipt.test_results, 'test results');
-    const completion = read(receipt.completion, 'GREEN Vitest private completion');
-    requireInput(receipt.test_results.path !== receipt.completion.path && completion.equals(report),
-      'GREEN Vitest proof: reporter output differs from private completion');
-    requireVitestRun(report, receipt.run_id, 'GREEN Vitest proof');
-    requireInput(checkoutFile(checkout, reportPath, 'GREEN Vitest proof').equals(report)
-      && checkoutFile(checkout, greenSealPath, 'GREEN Vitest proof').equals(receiptBytes),
-    'GREEN Vitest proof: evidence does not match the retained corrected-checkout capture');
-    return vitestProof(report, red.failure, 'passed');
-  };
+  const focused = { input, root, tree, first, read: readEvidence };
   const nodeSummary = (stdout, source) => {
     const summary = {};
     for (const match of stdout.matchAll(/^(?:#|\u2139)\s+(tests|suites|pass|fail|cancelled|skipped|todo)\s+(\d+)\s*$/gmu)) {
@@ -4085,32 +4746,14 @@ export function prepareReviewInput(input) {
     }
     return Object.hasOwn(summary, 'tests') ? { source, summary } : null;
   };
-  let capturedGreen;
   let frozenInstall;
   let fullFileSuite;
   for (const check of input.evidence) {
-    exact(check, ['command', 'receipt'], 'focused evidence');
     requireInput(input.required_checks.includes(check.command) && !observedCommands.has(check.command),
       'review preparation: unexpected/duplicate focused command');
     observedCommands.add(check.command);
-    let receipt;
-    const receiptBytes = readEvidence(check.receipt, 'focused receipt');
-    try { receipt = JSON.parse(receiptBytes); }
-    catch (error) {
-      if (error instanceof WorkflowPreparationError) throw error;
-      throw new WorkflowPreparationError(`focused receipt: incomplete JSON: ${error.message}`);
-    }
-    requireInput(receipt.version === 1 && receipt.complete === true && receipt.command === check.command
-      && receipt.head_sha === input.head_sha && receipt.tree_sha === tree
-      && receipt.contract_sha256 === input.contract.sha256, 'focused receipt: stale head/tree/contract or incomplete receipt');
-    requireInput(receipt.status === 'passed' && receipt.exit_code === 0 && receipt.signal === null
-      && Number.isFinite(receipt.duration_ms) && receipt.duration_ms >= 0,
-    'focused receipt: no completed passing command');
-    if (red && check.command === red.command) {
-      requireInput(isDeepStrictEqual(receipt.argv, red.argv), 'RED receipt: passing focused argv differs');
-    }
-    const stdout = readEvidence(receipt.stdout, 'focused stdout').toString();
-    readEvidence(receipt.stderr, 'focused stderr');
+    const selectedRed = pairs.find(pair => pair.receipt.command === check.command)?.receipt;
+    const { receipt, stdout, green } = readFocusedCheck(focused, check, selectedRed);
     const selectedCoverage = coverageSelections.find(selection => selection.command === check.command);
     if (selectedCoverage) {
       requireInput(isDeepStrictEqual(receipt.argv, selectedCoverage.argv),
@@ -4138,10 +4781,8 @@ export function prepareReviewInput(input) {
       fullFileSuite = { command: check.command, receipt: check.receipt };
     }
     let testResults = null;
-    if (red?.test_results && check.command === red.command) {
-      const report = greenWitness(receipt, receiptBytes);
-      capturedGreen = { receipt, receiptBytes };
-      testResults = { source: receipt.test_results, stats: report.stats };
+    if (green) {
+      testResults = { source: receipt.test_results, stats: green.stats };
     } else if (receipt.test_results) {
       const report = readReport(receipt.test_results, 'test results');
       requireInput(report && Array.isArray(report.suites) && report.stats && typeof report.stats === 'object',
@@ -4292,17 +4933,21 @@ export function prepareReviewInput(input) {
       throw new WorkflowPreparationError(`test sensitivity: ${error.message}`);
     }
   }
+  const verification = hasVerification ? verificationOnlyEvidence(input, observation.obs, tree) : undefined;
+  if (verification) verificationOnlyEvidence(input, observation.obs, tree, verification);
   for (const { reference, label } of authenticated) readPreparationArtifact(input.artifact_root, reference, label);
-  if (red) {
+  if (first) requireInput(isDeepStrictEqual(first, readFirstRed(initial, null, input, observation.obs)),
+    'first RED: original evidence changed during admission');
+  for (const { receipt: red, reference, redRoot } of pairs) {
     requireInput(observedCommands.has(red.command), 'RED receipt: no matching passing focused command');
-    readPreparationArtifact(input.artifact_root, redReference, 'fix-back RED');
+    readPreparationArtifact(input.artifact_root, reference, 'fix-back RED');
     for (const name of ['regression_patch', 'stdout', 'stderr', ...(red.test_results ? ['test_results'] : [])]) {
       readPreparationArtifact(redRoot, red[name], `RED ${name}`);
     }
-    if (capturedGreen) {
+    if (red.test_results) {
       redCommand(red.command, red.argv, [red.failure.file], checkout);
-      greenWitness(capturedGreen.receipt, capturedGreen.receiptBytes,
-        (reference, label) => readPreparationArtifact(input.artifact_root, reference, label));
+      readFocusedCheck({ ...focused, read: (ref, label) => readPreparationArtifact(input.artifact_root, ref, label) },
+        input.evidence.find(check => check.command === red.command), red);
     }
   }
   // Recheck after reading evidence: moving the checkout during preparation is blocked.
@@ -4331,9 +4976,12 @@ export function prepareReviewInput(input) {
     implementation: input.implementation,
     ...(observation.obs.facts?.['review-readiness']?.value?.active
       ? { review_sequence: observation.obs.facts['review-readiness'].value.sequence } : {}),
-    ...(red === undefined ? {} : { fix_back_red: { reference: redReference, receipt: red } }),
+    ...(first ? { fix_back_first_red: { reference: firstReference, ...first },
+      fix_back_red: pairs.map(({ reference, receipt }) => ({ reference, receipt })) }
+      : red === undefined ? {} : { fix_back_red: { reference: redReference, receipt: red } }),
     ...(biome === undefined ? {} : { fix_back_biome: biome }),
     ...(sensitivity === undefined ? {} : { fix_back_sensitivity: sensitivity }),
+    ...(verification === undefined ? {} : { fix_back_verification: verification }),
     ...(existingVitest === undefined ? {} : { fix_back_existing_vitest: existingVitest }),
     ...(testAssumptionVitest === undefined ? {} : { fix_back_test_assumption_vitest: testAssumptionVitest }),
     ...(coverage === undefined ? {} : { fix_back_coverage: coverage }),
@@ -4360,6 +5008,115 @@ const reviewBinding = (prepared) => ({
   contract_sha256: prepared.common.contract_sha256, policy_sha256: prepared.common.preflight_sha256,
   axes: prepared.reviewers.map(({ reviewer }) => reviewer),
 });
+
+// Only the wire representation shares common and refers to pinned lines. Keep
+// an independent bound on expansion, including all repeated reviewer inputs.
+const callerProjection = 'pinned-caller-lines-v1';
+const expandedReviewLimit = 64 * 1024 * 1024;
+function projectCallerLines(repository, common, restoring = false) {
+  const { footprint } = common;
+  const base = footprint.base_sha;
+  requireInput(commit(base) && base === common.verification_base_sha && base === common.contract.base_sha
+    && common.issue === footprint.issue && common.contract.issue_sha256 === footprint.issue_sha256
+    && Array.isArray(footprint.caller_searches), 'review transfer: wrong caller base');
+  const lines = [];
+  const blobs = new Map();
+  const rows = new Map();
+  let sourceBudget = expandedReviewLimit;
+  let textBudget = expandedReviewLimit;
+  let contextBudget = reviewTransferLimits.prepared_bytes;
+  const searches = footprint.caller_searches.map(search => {
+    const { symbol } = search;
+    requireInput(typeof symbol === 'string' && symbol.length && Array.isArray(search.matches),
+      'review transfer: invalid caller search');
+    const matches = search.matches.map(match => {
+      const { path, line } = match;
+      if (typeof match.text === 'string' && Buffer.byteLength(match.text) <= reviewTransferLimits.chunk_bytes) {
+        return match;
+      }
+      requireInput(pathSafe(path) && Number.isSafeInteger(line) && line > 0,
+        'review transfer: invalid caller position');
+      const key = `${path}\0${line}`;
+      if (!rows.has(key)) {
+        if (!blobs.has(path)) {
+          const bytes = canonicalGit(repository, 'cat-file', 'blob', `${base}:${path}`);
+          sourceBudget -= bytes.length;
+          requireInput(sourceBudget >= 0, 'review transfer: pinned sources exceed limit');
+          blobs.set(path, { bytes, sha256: sha256(bytes) });
+        }
+        const blob = blobs.get(path);
+        let start = 0;
+        for (let n = 1; n < line; n++) {
+          start = blob.bytes.indexOf(10, start) + 1;
+          requireInput(start > 0, 'review transfer: missing pinned caller line');
+        }
+        const end = blob.bytes.indexOf(10, start);
+        const bytes = blob.bytes.subarray(start, end < 0 ? undefined : end);
+        const text = bytes.toString('utf8');
+        requireInput(bytes.length > reviewTransferLimits.chunk_bytes && Buffer.from(text).equals(bytes),
+          'review transfer: invalid pinned caller line');
+        rows.set(key, { text, index: lines.length });
+        lines.push({ path, line, blob_sha256: blob.sha256, bytes: bytes.length, sha256: sha256(bytes) });
+      }
+      const { text, index } = rows.get(key);
+      textBudget -= lines[index].bytes;
+      requireInput(textBudget >= 0, 'review transfer: expanded matches exceed limit');
+      // Include even overlapping literal hits, not just the first word hit.
+      const occurrences = [];
+      let byte = 0;
+      let previous = 0;
+      for (let at = text.indexOf(symbol); at !== -1; at = text.indexOf(symbol, at + 1)) {
+        byte += Buffer.byteLength(text.slice(previous, at));
+        previous = at;
+        const context = text.slice(Math.max(0, at - 96), at + symbol.length + 96);
+        contextBudget -= Buffer.byteLength(context) + 20;
+        requireInput(contextBudget >= 0, 'review transfer: caller contexts exceed limit');
+        occurrences.push({ byte, context });
+      }
+      const reference = { line_index: index, occurrences };
+      requireInput(occurrences.length && (restoring ? isDeepStrictEqual(match.text, reference) : match.text === text),
+        'review transfer: pinned caller match mismatch');
+      return { ...match, text: restoring ? text : reference };
+    });
+    return { ...search, matches };
+  });
+  return { lines, common: { ...common, footprint: { ...footprint, caller_searches: searches } } };
+}
+
+function reviewWireInput(prepared, root) {
+  const searches = prepared.common.footprint.caller_searches;
+  if (!searches || Buffer.byteLength(JSON.stringify(searches)) <= reviewTransferLimits.chunk_bytes) return prepared;
+  const original = JSON.stringify(prepared);
+  const bytes = Buffer.byteLength(original);
+  // Dense hits can cost more in repeated context than the complete original wire.
+  if (bytes <= reviewTransferLimits.prepared_bytes) return prepared;
+  requireInput(bytes <= expandedReviewLimit, 'review transfer: expanded input exceeds limit');
+  const repository = realpathSync(root);
+  const projected = projectCallerLines(repository, prepared.common);
+  return { kind: callerProjection, repository, original: { bytes, sha256: sha256(original) },
+    ...projected, reviewers: prepared.reviewers.map(({ reviewer, dispatch }) => ({ reviewer, dispatch })) };
+}
+
+function restoreReview(wire, total) {
+  exact(wire, ['kind', 'repository', 'original', 'lines', 'common', 'reviewers'], 'review projection');
+  requireInput(total <= reviewTransferLimits.prepared_bytes && isAbsolute(wire.repository)
+    && Array.isArray(wire.reviewers) && wire.reviewers.length <= Object.keys(reviewerTargets).length
+    && Number.isSafeInteger(wire.original?.bytes) && wire.original.bytes <= expandedReviewLimit,
+  'review transfer: invalid projection bounds');
+  const { common, lines } = projectCallerLines(wire.repository, wire.common, true);
+  const { sha256: expected, ...footprint } = common.footprint;
+  requireInput(isDeepStrictEqual(lines, wire.lines) && expected === contractDigest(footprint),
+    'review transfer: pinned caller footprint mismatch');
+  const prepared = { status: 'prepared', kind: 'review-input', common,
+    reviewers: wire.reviewers.map(entry => {
+      exact(entry, ['reviewer', 'dispatch'], 'review projection reviewer');
+      return { ...entry, input: common };
+    }) };
+  const original = JSON.stringify(prepared);
+  requireInput(Buffer.byteLength(original) === wire.original.bytes && sha256(original) === wire.original.sha256,
+    'review transfer: original prepared digest mismatch');
+  return prepared;
+}
 
 /** Authenticate the complete transfer before returning any reconstructed input. */
 function consumeReviewTransfer(root, transfer) {
@@ -4422,6 +5179,7 @@ function consumeReviewTransfer(root, transfer) {
   let prepared;
   try { prepared = JSON.parse(bytes); }
   catch (error) { throw new WorkflowPreparationError(`review transfer: unreadable prepared JSON: ${error.message}`); }
+  if (prepared?.kind === callerProjection) prepared = restoreReview(prepared, total);
   requireInput(prepared?.status === 'prepared' && prepared.kind === 'review-input'
     && Array.isArray(prepared.reviewers) && prepared.common
     && isDeepStrictEqual(reviewBinding(prepared), transfer.binding)
@@ -4479,7 +5237,12 @@ function inspectDelivery(root, issue, observation, fact, authorityPath, inspect)
     const inline = envelope.kind === 'review-input';
     const prepared = inline ? envelope : readReviewTransfer(envelope.artifact_root, envelope.transfer);
     const common = prepared.common;
+    checkFirstRedDelivery(root, issue, observation, common);
+    checkVerificationBlock(root, issue, observation, common);
     checkSensitivityArtifacts(common, observation);
+    if (common.fix_back_verification) {
+      verificationOnlyEvidence({ ...common, root }, observation, common.tree_sha, common.fix_back_verification);
+    }
     const axes = observation.freshReviewAxes ?? observation.preflightPolicy.active_axes;
     requireInput(prepared.status === 'prepared' && common.issue === issue && common.head_sha === observation.headSha &&
       common.tree_sha === text(root, 'rev-parse', `${common.head_sha}^{tree}`) &&
@@ -4584,7 +5347,8 @@ export function prepareReviewTransfer(input) {
     retainDelivery(input, inline);
     return prepared;
   }
-  const serialized = JSON.stringify(prepared);
+  const wire = reviewWireInput(prepared, input.root);
+  const serialized = JSON.stringify(wire);
   const bytes = Buffer.from(serialized);
   requireInput(bytes.length <= reviewTransferLimits.prepared_bytes,
     'review transfer: prepared size exceeds total allowance');
@@ -4625,7 +5389,9 @@ export function prepareReviewTransfer(input) {
     manifest.total_bytes = unitBytes + manifestFile.data.length;
     manifestFile = store('manifest.json', manifest);
   }
-  requireInput(manifest.total_bytes <= reviewTransferLimits.total_bytes, 'review transfer: total exceeds limit');
+  const limit = wire.kind === callerProjection
+    ? reviewTransferLimits.prepared_bytes : reviewTransferLimits.total_bytes;
+  requireInput(manifest.total_bytes <= limit, 'review transfer: total exceeds limit');
   const transfer = { version: 1, manifest: manifestFile.reference, prepared: content, binding };
   const result = { status: 'prepared', kind: 'review-transfer', artifact_root: input.artifact_root, transfer,
     reviewers: prepared.reviewers.map(({ reviewer, dispatch }) => ({ reviewer, dispatch, transfer })) };
@@ -4667,6 +5433,10 @@ export function prepareReviewTransfer(input) {
     const plan = JSON.parse(readPreparationArtifact(input.artifact_root, input.observation, 'test sensitivity plan'));
     checkSensitivityArtifacts(prepared.common, plan.obs);
   }
+  if (prepared.common.fix_back_verification) {
+    const plan = JSON.parse(readPreparationArtifact(input.artifact_root, input.observation, 'verification-only plan'));
+    verificationOnlyEvidence(input, plan.obs, prepared.common.tree_sha, prepared.common.fix_back_verification);
+  }
   retainDelivery(input, Buffer.from(`${JSON.stringify(result, null, 2)}\n`));
   return result;
 }
@@ -4675,8 +5445,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
     const [stage, path] = process.argv.slice(2);
     requireInput(['preflight', 'finalize-preflight', 'implement', 'implement-inspect', 'implement-result', 'review', 'review-read', 'fix-back-red',
-      'fix-back-green', existingStage, testAssumptionStage, coverageStage].includes(stage) && path && process.argv.length === 4,
-    `Usage: node workflow-preparation.mjs <preflight|finalize-preflight|implement|implement-inspect|implement-result|review|review-read|fix-back-red|fix-back-green|${existingStage}|${testAssumptionStage}|${coverageStage}> <input.json>`);
+      'fix-back-green', firstRedStage, existingStage, testAssumptionStage, coverageStage].includes(stage) && path && process.argv.length === 4,
+    `Usage: node workflow-preparation.mjs <preflight|finalize-preflight|implement|implement-inspect|implement-result|review|review-read|fix-back-red|fix-back-green|${firstRedStage}|${existingStage}|${testAssumptionStage}|${coverageStage}> <input.json>`);
     const input = JSON.parse(readFileSync(path, 'utf8'));
     if (stage === 'preflight') {
       exact(input, ['version', 'stage', 'root', 'footprint'], 'preflight preparation');
@@ -4699,6 +5469,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       case 'implement-inspect': result = prepareImplement(input); break;
       case 'implement-result': result = prepareImplementResult(input); break;
       case 'fix-back-red': result = captureFixBackRed(input); break;
+      case firstRedStage: result = captureFirstRed(input); break;
       case 'fix-back-green': result = captureFixBackGreen(input); break;
       case existingStage: result = captureExistingVitest(input); break;
       case testAssumptionStage: result = captureExistingVitest(input, testAssumptionStage); break;

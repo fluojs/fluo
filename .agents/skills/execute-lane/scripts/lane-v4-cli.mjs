@@ -2218,6 +2218,21 @@ const main = async () => {
 	}
 	if (command === "recovery") {
 		const action = arg(args, "--action");
+		const reentry = args.includes("--approve-interrupted-verify");
+		if (reentry) {
+			const evidence = arg(args, "--settlement-evidence", "").trim();
+			const budget = entry.retry_recovery;
+			if (action !== "verify" || process.platform !== "darwin" || privateLane || selected ||
+				recovery?.stage !== "ordinary-completed" || !recovery.adoption || recovery.adoptionChecks ||
+				arg(args, "--approve-interrupted-verify", "") !== recovery.id || !evidence || evidence.startsWith("--") ||
+				["--action", "--approve-interrupted-verify", "--settlement-evidence"].some(key => args.indexOf(key) !== args.lastIndexOf(key)) ||
+				args.includes("--historical-producer") || entry.facts.review || entry.facts["local-checks"] ||
+				(budget !== undefined && (!Number.isSafeInteger(budget?.used_ms) || budget.used_ms < 0 ||
+					budget.used_ms >= RECOVERY_BUDGET_MS || budget.active || Object.keys(budget.pending ?? {}).length))) {
+				throw recoveryError("recovery: interrupted verification requires approval for this pending macOS adoption and settlement evidence");
+			}
+			assertRecoveryLead(root);
+		}
 		const accepted = entry.facts?.preflight?.value;
 		const restarting = action === "restart-unbound";
 		const adopting = action === "adopt";
@@ -2305,7 +2320,7 @@ const main = async () => {
 				!isDeepStrictEqual(current.facts["implementation-recovery"], entry.facts["implementation-recovery"]) ||
 				!isDeepStrictEqual(current.independent_attempts?.selected, selected) ||
 				!isDeepStrictEqual(current.retry_recovery, entry.retry_recovery) ||
-				((recovery.baseline || recovery.verificationOnly) && (current.facts.review || current.facts["local-checks"])) ||
+				((reentry || recovery.baseline || recovery.verificationOnly) && (current.facts.review || current.facts["local-checks"])) ||
 				!isDeepStrictEqual(fresh.ownership?.[issue], lane.ownership?.[issue]) ||
 				!isDeepStrictEqual(checkOwner(fresh, issue), owner) ||
 				!before.headSha || obs.headSha !== before.headSha ||
@@ -2323,9 +2338,11 @@ const main = async () => {
 			// Even one partial stream is prior execution, never permission to retry.
 			const dir = resolve(realpathSync(root), ".omo/implementation-recovery", recovery.id);
 			try {
-				if (realpathSync(dir) !== dir || readdirSync(dir).some(name => /^(?:probe-)?(?:adopt|check)-\d+[.-]/u.test(name))) {
+				if (realpathSync(dir) !== dir || (!reentry && readdirSync(dir).some(name =>
+					name === "interrupted-verify.json" || /^(?:probe-)?(?:adopt|check)-/u.test(name)))) {
 					throw new TypeError("prior verification evidence or invalid run; inspect original execution");
 				}
+				if (reentry) argument = { approval: recovery.id, evidence: arg(args, "--settlement-evidence").trim() };
 			} catch (error) {
 				throw recoveryError(`recovery: ${error.message}`);
 			}

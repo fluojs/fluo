@@ -1253,13 +1253,15 @@ export function createDispatcher(options: CreateDispatcherOptions): Dispatcher {
         } catch (error: unknown) {
           await handleDispatchError(phaseContext, error);
         } finally {
-          if (observers.length > 0) {
-            await notifyRequestFinish(phaseContext);
-          }
-
-          const disposal = finishDispatchScope(phaseContext);
-          if (disposal) {
-            await disposal;
+          try {
+            if (observers.length > 0) {
+              await notifyRequestFinish(phaseContext);
+            }
+          } finally {
+            const disposal = finishDispatchScope(phaseContext);
+            if (disposal) {
+              await disposal;
+            }
           }
         }
       });

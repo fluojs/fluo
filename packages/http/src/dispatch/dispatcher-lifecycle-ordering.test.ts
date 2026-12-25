@@ -1,3 +1,4 @@
+import { Scope } from '@fluojs/core';
 import { Container } from '@fluojs/di';
 import { describe, expect, it } from 'vitest';
 
@@ -217,5 +218,54 @@ describe('dispatcher lifecycle ordering', () => {
     // Then
     expect(response.statusCode).toBe(500);
     expect(events).toEqual(['finish:start', 'finish:end', 'dispose']);
+  });
+
+  it('disposes the request scope before rejecting when logging a finish observer failure throws', async () => {
+    const events: unknown[] = [];
+    const observerError = new Error('finish observer failed');
+    const loggerError = new Error('diagnostic logger failed');
+
+    @Scope('request')
+    @Controller('/finish-disposal-order')
+    class RequestScopedController {
+      @Get('/')
+      handle() {
+        return { ok: true };
+      }
+
+      async onDestroy() {
+        await Promise.resolve();
+        events.push('dispose:complete');
+      }
+    }
+
+    const dispatcher = createDispatcher({
+      handlerMapping: createHandlerMapping([{ controllerToken: RequestScopedController }]),
+      logger: {
+        error(_message, error) {
+          events.push('log:error', error);
+          throw loggerError;
+        },
+      },
+      observers: [{
+        async onRequestFinish() {
+          events.push('finish:start');
+          await Promise.resolve();
+          events.push('finish:end');
+          throw observerError;
+        },
+      }],
+      rootContainer: new Container().register(RequestScopedController),
+    });
+
+    const dispatch = dispatcher.dispatch(createRequest(), createResponse()).catch((error: unknown) => {
+      events.push('dispatch:rejected');
+      throw error;
+    });
+
+    await expect(dispatch).rejects.toBe(loggerError);
+    expect(events).toEqual([
+      'finish:start', 'finish:end', 'log:error', observerError, 'dispose:complete', 'dispatch:rejected',
+    ]);
   });
 });

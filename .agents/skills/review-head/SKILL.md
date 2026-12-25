@@ -54,6 +54,9 @@ Ordinary implementation and conflict resolution do not require fix-back proof.
 Do not switch mode, pass a null proof or use supplemental evidence to evade an
 unresolved required blocker.
 
+- [Verification coverage](../execute-lane/references/verification-coverage.md):
+  check the original findings against the added tests. Reject an unexercised
+  path, a weakened assertion, or a change to production behavior.
 - [Projected assertion RED/GREEN](references/projected-assertions.md): preserve
   historical evidence before assignment; prove a genuine named test-body
   assertion RED and same-command/argv GREEN. Projection PASS and diagnostic

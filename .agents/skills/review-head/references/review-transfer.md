@@ -21,15 +21,16 @@ the identical `binding` and `prepared`, `limits`, `total_bytes`, and the complet
 ordered `units` inventory. Each entry has `index`, UTF-8 assembly `offset`,
 `content_bytes`, `lines`, and `reference:{path,bytes,sha256}`. Each referenced
 compact JSON unit has exactly `{version:1,index,offset,text}`. Concatenate
-decoded `text` strings in inventory order to reconstruct the complete compact
-JSON serialization of the original prepared result, including every repeated
-reviewer input. No summary, omitted command, or changed meaning is permitted.
+decoded `text` strings in inventory order to reconstruct the authenticated
+wire JSON. This is either the original prepared result (including every
+repeated reviewer input) or the lossless `pinned-caller-lines-v1` representation
+below. No summary, omitted command, or changed meaning is permitted.
 
 Every manifest, unit, dispatch envelope and reader output is at most 49,999
 actual UTF-8 bytes and 1,500 lines, including JSON escaping and wrappers.
 Stored units and manifests use compact JSON with one line. A fragment contains
 at most 16,000 UTF-8 content bytes and never splits a Unicode code point.
-The complete prepared serialization is at most 2,097,152 bytes, with at most
+The complete wire serialization is at most 2,097,152 bytes, with at most
 132 units; manifest plus all unit file bytes must not exceed 8,388,608.
 These version 1 limits are fixed, not caller overrides. Exceeding any limit
 blocks the whole transfer; a partial directory is never successful input.
@@ -52,6 +53,55 @@ any stdout. Read every index in order without clipping, decode each JSON `text`,
 and consume the complete reconstructed common/readable_index; a manifest alone
 is not review evidence. All three axes consume the same bytes. Retain full
 underlying diff, receipts, packed inventory and raw streams beside the transfer.
+
+### Oversized caller searches
+
+Use the **original** prepared footprint and accepted contract. Do not narrow
+the search, replace generic symbols, drop generated consumers, re-finalize
+preflight or edit a grant to fit. Run `review` as above. After authenticating
+the full searches, keep the original non-inline wire bytes whenever the
+complete compact prepared result fits 2,097,152 bytes. For example, a
+66,000-byte row with 11,000 `alpha ` hits can fit as literal text even when
+repeating context for every hit would exceed the limit. Only when the
+complete result exceeds that limit and compact `caller_searches` exceeds
+16,000 bytes does the producer project one shared `common` for all listed
+reviewers. For this projection, `transfer.prepared` authenticates the
+wire JSON; `original` inside it authenticates the exact expanded compact
+prepared JSON. Manifest plus units must now also fit 2,097,152 bytes.
+
+Read every page in order. In `kind:"pinned-caller-lines-v1"` inspect every
+category, search (including zero matches), command and ordered match in
+`common.footprint`. String `text` is literal. For a line over 16,000 UTF-8
+bytes, follow `text.line_index` (zero-based) into `lines`. Match path and
+one-based line at `footprint.base_sha`; the entry binds the whole blob
+(`blob_sha256`) and exact line excluding LF (`bytes`, `sha256`). Inspect
+**all** `text.occurrences`: zero-based UTF-8 byte offset within that line and
+literal context (up to 96 UTF-16 code units on each side). These include
+overlapping and embedded literal hits; the pinned `git grep` determines
+which lines qualify. Never execute source text or search command strings.
+
+Keep the trusted lead repository and pinned objects available. Before
+returning even the manifest, the canonical reader loads raw Git blobs
+without replacement objects, rebuilds the dictionary and occurrences,
+checks the original footprint digest, restores each reviewer input and
+checks the expanded bytes and digest. Distinct source blobs and expanded
+prepared JSON each have a 64 MiB ceiling. Missing objects, insufficient
+context or exceeded limits mean stop without a verdict. Report path, line
+and byte to the lead; for inspection the lead can use
+`readReviewTransfer(artifact_root, transfer).common.footprint.caller_searches`
+to locate the complete match in the authenticated result. An excerpt is
+never delivery proof. Existing unprojected grants still use their original
+bytes and require no source lookup.
+
+Example: the archived #4407 input (3,880,773 compact bytes) had 29
+`releaseLock`, zero `ByteRangeResponse` and 45 `getReader` matching lines.
+Line 1 of `tooling/benchmarks/http-comparison/results/profiling/cpu-sample-summaries.json`
+at `56bdbf6ec8f2791a53f54827ac3fea5e5e6ccb1d` accounted for 1,764,527
+raw bytes in each of two searches. One dictionary entry covers both;
+review all three `releaseLock` and five `getReader` occurrences (first
+bytes 988307 and 989682 respectively). The projected footprint alone is
+16,554 compact bytes before the dictionary and other evidence, not a
+measurement of a complete delivery or a new review verdict.
 
 ### Native read handoff
 
