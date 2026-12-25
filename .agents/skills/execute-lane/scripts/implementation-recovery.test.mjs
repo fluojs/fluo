@@ -719,6 +719,17 @@ for (const scenario of ['live', 'retired', 'marker']) test(`macOS adoption: rele
   assert.notEqual(fresh.marker, first.marker);
   assert.equal(f.saved().history.at(-1).id, failed.id);
   if (scenario === 'marker') {
+    // A deployed legacy handoff used a single waitSession. A newly sealed
+    // handoff must not allow another replacement, even before dispatch.
+    assert.throws(() => f.adopt({ replaceWait: digest, retirement: retirementApproval }), /wait handoff already used/);
+    const state = f.saved();
+    const path = join(f.dir(), state.original.path);
+    const { waitSessions, ...legacy } = JSON.parse(readFileSync(path));
+    assert.deepEqual(waitSessions, [digest]);
+    const bytes = JSON.stringify({ ...legacy, waitSession: digest });
+    writeFileSync(path, bytes);
+    Object.assign(state.original, { bytes: Buffer.byteLength(bytes), sha256: hash(bytes) });
+    fresh.marker = `Fluo recovery dispatch: ${state.id}:${state.original.sha256}:${bytes}`;
     const prefix = command.slice(0, -quote(first.marker).length);
     const expected = `${prefix}${quote(fresh.marker)}`;
     const wrong = `${prefix}${quote(fresh.marker.replace('"tools":[]', '"tools":[{"name":"sh"}]'))}`;
@@ -735,13 +746,15 @@ for (const scenario of ['live', 'retired', 'marker']) test(`macOS adoption: rele
     const accepted = submit(wrong);
     assert.deepEqual(f.step('return').reasons, ['missing-result']);
     for (const attempt of [() => submit(expected), () => submit(`${wrong}; true`),
-      () => submit(wrong, result), () => submit(wrong.replace('--issue 42', '--issue 43'))]) {
+      () => submit(wrong, result), () => submit(expected, result),
+      () => submit(wrong.replace('--issue 42', '--issue 43'))]) {
       assert.throws(() => f.adopt(attempt()), /wait/);
     }
     submit(wrong);
     fresh = f.adopt(accepted);
     assert.equal(f.saved().history.length, 3);
     assert.equal(fresh.verificationOnly.head_sha, f.result.head_sha);
+    assert.deepEqual(JSON.parse(readFileSync(join(f.dir(), 'original.json'))).waitSessions, [digest, accepted.replaceWait]);
   }
   f.dispatch('st_d', fresh.marker)([block('final_answer', JSON.stringify(f.result))]);
   assert.equal(f.step('return').status, 'accepted');

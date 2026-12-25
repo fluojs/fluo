@@ -477,12 +477,11 @@ value against the complete issued marker before dispatch. Never evaluate
 JSON as shell code. The reader still authenticates the complete marker,
 registered worker, persisted binding and checkpoint.
 
-An older reader could reject the adoption marker before checkout access.
-Only for the first approved verification-only remediation, retain its
-`return` as `incomplete`, settle the worker and inspect the full native
-session. Require only trusted role reads and exactly one foreground
-`resume-wait` rejected with `resume is not awaiting release`, no other
-work, no Result, no candidate change. Obtain a **separate** approval for
+For an approved verification-only remediation rejected before release,
+retain the `incomplete` return, settle the worker and inspect the entire
+native session. Require only trusted role reads and exactly one foreground
+`resume-wait` rejection, no other work, no Result and no candidate change.
+Obtain a **separate** approval for
 the SHA-256 of that entire terminal session. Use the original `recovery
 --action adopt` command with the unchanged assignment, checkpoint, fresh
 settlement evidence and `--dev-env`, replacing **both** remediation options
@@ -493,17 +492,13 @@ checks, substitute evidence or verification credit.
 Run all original checks from the beginning, independently verify and review
 as above.
 
-If the replacement itself stopped **before release** because a worker
-transcribed the marker incorrectly, preserve this distinct incident too.
-Only one separately approved correction of this delivery is allowed.
-Require the same canonical command and a single quoted JSON argument
-with the original ID, digest and assignment, an authenticated
-`stale scope resume marker` rejection and no other work. Never use that
-rejected data as input. After confirming settlement, pass the newly
-approved full session digest as `--replace-wait`. Keep any original
-retirement options unchanged. The earlier wait digest remains bound in
-the original marker. Neither wait may be reused or dropped. Any subsequent
-failure stops; there is no general retry for checks or failed workers.
+An old reader could reject the exact command before binding. A transcription
+error must still prove that the same reader rejected a single quoted marker
+with unchanged run ID, digest and assignment. Never use rejected data as input.
+When migrating a legacy `waitSession`, preserve its approval and all retirement
+options. Authenticate every prior wait independently; duplicate failures and
+reused identities block release. The new marker seals the full `waitSessions`
+inventory. It cannot be replaced again, regardless of the next failure.
 
 ### Approved upstream integration after a blocked local check
 
