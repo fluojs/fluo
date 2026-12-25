@@ -4069,14 +4069,29 @@ function readFirstRed(directory, wrapper, reviewInput, current) {
       && isDeepStrictEqual(current.facts?.review, fact)
       && ['laneId', 'branch', 'worktree'].every(key => current[key] === obs[key]),
     'first RED: original BLOCK provenance changed');
-    const diff = (...args) => canonicalGit(root, '--literal-pathspecs', 'diff', ...args, '--no-renames',
-      previous, reviewInput.head_sha);
-    const delta = nulPaths(diff('--name-only', '-z'));
-    const tests = delta.filter(regressionPath);
-    requireInput(tests.length && delta.length > tests.length &&
-      canonicalGit(root, '--literal-pathspecs', 'diff', '--binary', '--full-index', '--no-renames',
-        previous, reviewInput.head_sha, '--', ...tests).equals(patch),
-    'first RED: committed test/fixture delta differs from approved projection or lacks product correction');
+    const checkDelta = (from, to) => {
+      const delta = nulPaths(canonicalGit(root, 'diff', '--name-only', '-z', '--no-renames', from, to));
+      const tests = delta.filter(regressionPath);
+      requireInput(tests.length && delta.length > tests.length &&
+        canonicalGit(root, '--literal-pathspecs', 'diff', '--binary', '--full-index', '--no-renames',
+          from, to, '--', ...tests).equals(patch),
+      'first RED: committed test/fixture delta differs from approved projection or lacks product correction');
+    };
+    const head = reviewInput.head_sha;
+    const parents = canonicalText(root, 'show', '-s', '--format=%P', head).split(' ');
+    if (parents.length === 1) checkDelta(previous, head);
+    else {
+      // Compare the fix both before and after applying the same upstream tree
+      // to the blocked head. Never exempt files merely because main touched them.
+      const [fix, upstream] = parents;
+      const tracking = `refs/remotes/origin/${request.wrapper.input.base_branch}`;
+      requireInput(parents.length === 2 && canonicalText(root, 'merge-base', '--all', previous, fix) === previous
+        && canonicalText(root, 'merge-base', '--all', tracking, head) === upstream
+        && canonicalText(root, 'merge-tree', '--write-tree', fix, upstream) === canonicalText(root, 'rev-parse', `${head}^{tree}`),
+      'first RED: expected clean tracked base integration');
+      checkDelta(previous, fix);
+      checkDelta(canonicalText(root, 'merge-tree', '--write-tree', previous, upstream), head);
+    }
   }
   const evidence = findings.map((reference, index) => {
     const selection = request.selections[index];
