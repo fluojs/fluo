@@ -1350,7 +1350,17 @@ function captureReturn(store, dispatch, observed, followup) {
   }
   const answer = { version: 1, identity: observed.identity, block };
   const finalAnswer = store.retain(name, answer);
-  return { observed, finalAnswer, result: answerResult(block) };
+  const result = answerResult(block);
+  if (process.platform === 'darwin' && !followup && !result && observed.task.status === 'completed'
+    && /"result"\s*:\s*null/u.test(block?.text ?? '')) {
+    // Keep the failure even when tool pairing cannot be established. Never
+    // convert a known unsettled session to an eligible historical source.
+    let settledSession = null;
+    try { settledSession = settledLossSession(observed.identity, observed.task); }
+    catch { /* A null settlement blocks retirement, not capture of the failure. */ }
+    return { observed, finalAnswer, result, settledSession };
+  }
+  return { observed, finalAnswer, result };
 }
 
 function retainedResult(root, store, dispatch, returned, marker, observeTask) {
@@ -1742,7 +1752,49 @@ function verifyRemediation(root, report, approval, contract, identity, candidate
   'adoption: remediation requires separate failure and successful diagnostic evidence');
 }
 
-function verifyLostCandidate(root, prior, contract, input, checkpoint, observeTask, remediation, approval, beforeWork = true) {
+// A missing runtime pair cannot certify any work. An independently settled,
+// explicitly retired failure is only the source of a new, fully verified run.
+function retiredFailure(root, prior, store, dispatch, returned, marker, approval, retirement, wait) {
+  const { identity } = dispatch;
+  const { task, header } = returned.observed;
+  const { agentDir, lead } = recoveryHost(root);
+  const native = recoveryNativeStore(agentDir, root);
+  const { settlement } = retirement;
+  exact(retirement, ['approval', 'settlement'], 'adoption: retirement');
+  const predecessor = sha256(JSON.stringify(prior));
+  requireInput(retirement.approval === sha256(JSON.stringify({ predecessor, remediation: approval,
+    wait: wait ?? null, settlement })) && settlement.path.startsWith('.omo/')
+    && readPreparationArtifact(root, settlement, 'adoption: retirement assessment', resolve(root, prior.binding.worktree))
+      .toString().trim(), 'adoption: separate retirement approval and assessment required');
+  requireInput(/^st_[a-f0-9]+$/u.test(identity.id) && identity.parent === lead.id
+    && dirname(identity.sessionPath) === resolve(native, 'children', identity.id, 'sessions', identity.id)
+    && absent(resolve(native, 'tasks', `${identity.id}.json`)) && absent(identity.sessionPath),
+  'adoption: retirement requires both native sources absent');
+  const answer = store.json(returned.finalAnswer);
+  const signature = JSON.parse(answer.block.textSignature);
+  requireInput((!Object.hasOwn(returned, 'settledSession') || digest(returned.settledSession))
+    && prior.original.path === 'original.json' && prior.dispatch.path === 'dispatch.json'
+    && prior.returned.path === 'return.json' && prior.incomplete.path === 'incomplete.json'
+    && returned.finalAnswer.path === 'final-answer.json'
+    && isDeepStrictEqual(store.json(prior.original).contract, store.json(store.reference('original-contract.json')))
+    && isDeepStrictEqual(dispatch.header, header) && header.id === identity.child
+    && header.spawnedBy.taskId === identity.id && header.spawnedBy.parentSessionId === lead.id
+    && header.spawnedBy.rootSessionId === lead.id && isDeepStrictEqual(identity, returned.observed.identity)
+    && [dispatch.task, task].every(record => record.task_id === identity.id && record.child_session_id === identity.child
+      && record.parent_session_id === lead.id && record.root_session_id === lead.id
+      && record.agent_type === 'fluo-issue-implementer' && record.background_mode === 'background'
+      && list(record.tool_allow) && record.tool_allow.length && record.tool_allow.every(name => ['read', 'bash', 'apply_patch'].includes(name))
+      && record.run_start_epoch === identity.epoch && record.notification.run_epoch === identity.epoch
+      && record.host_session.session_path === identity.sessionPath && record.spawn_spec.cwd === root
+      && sha256(record.spawn_spec.prompt) === identity.prompt_sha256 && record.spawn_spec.prompt.split('\n').includes(marker))
+    && Number.isFinite(Date.parse(task.terminal_at)) && answer.version === 1 && isDeepStrictEqual(answer.identity, identity)
+    && answer.block.type === 'text' && signature.v === 1 && signature.id && signature.phase === 'final_answer'
+    && answer.block.text === task.final_response && answerResult(answer.block) === null,
+  'adoption: inconsistent retired failure');
+}
+
+function verifyLostCandidate(root, prior, contract, input, checkpoint, observeTask, remediation, approval,
+  { beforeWork = true, retirement, waitSession } = {}) {
   requireInput(prior?.stage === 'incomplete' && input.mode === 'implement' && input.existing_pr === null
     && isDeepStrictEqual(prior.binding, input) && contract.validation_requirements?.some(item => item.kind === 'local'),
   'adoption: verification-only requires an original implementation with local checks and no PR');
@@ -1761,21 +1813,27 @@ function verifyLostCandidate(root, prior, contract, input, checkpoint, observeTa
   const returned = store.json(prior.returned);
   const admission = store.json(prior.incomplete);
   const marker = `Fluo recovery dispatch: ${prior.id}:${prior.original.sha256}:${JSON.stringify(original)}`;
-  const terminal = observeTask(root, identity.id, marker, identity);
+  if (retirement) {
+    requireInput(retry, 'adoption: retirement requires remediation');
+    retiredFailure(root, prior, store, dispatch, returned, marker, approval, retirement, waitSession);
+  }
+  const terminal = retirement ? returned.observed : observeTask(root, identity.id, marker, identity);
   requireInput(dispatch.artifactVersion === 1 && dispatch.task.status === 'running'
     && dispatch.task.notification?.run_epoch === identity.epoch && identity.parent === recoveryHost(root).lead.id
     && dispatch.task.spawn_spec.prompt.split('\n').filter(line => line.startsWith('Fluo recovery dispatch:')).length === 1
     && isDeepStrictEqual(original, { input, contract }) && isDeepStrictEqual(terminal.identity, identity)
     && sameTerminalTask(returned.observed.task, terminal.task)
     && ['completed', 'interrupted', 'error'].includes(terminal.task.status)
-    && returned.result === null && retainedResult(root, store, dispatch, returned, marker, observeTask) === null
+    && returned.result === null && (retirement || retainedResult(root, store, dispatch, returned, marker, observeTask) === null)
     && (retry ? terminal.task.status === 'completed'
       : missingPayload(store, returned))
     && admission.kind === 'incomplete-run' && admission.result.present === false
     && isDeepStrictEqual(admission.reasons, ['missing-result']) && isDeepStrictEqual(admission.processes, [])
     && isDeepStrictEqual(admission.changes, { staged: [], unstaged: [], untracked: [] }),
   retry ? 'adoption: expected authenticated intentional null' : 'adoption: expected authenticated terminal loss without a Result');
-  const session_sha256 = settledLossSession(identity, terminal.task);
+  const session_sha256 = retirement ? null : settledLossSession(identity, terminal.task);
+  if (!retirement && returned.settledSession) requireInput(returned.settledSession === session_sha256,
+    'adoption: settled session changed after capture');
   const source = process.platform === 'linux' ? sealedLossSource(root, input, identity) : null;
   const head = admission.current_head_sha;
   let candidate;
@@ -1969,6 +2027,7 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
       let verificationOnly;
       let baseline;
       let waitFailure;
+      const retirement = action === 'adopt' ? argument.retirement : undefined;
       if (action === 'adopt') {
         requireInput(digest(adoption), 'adoption: missing checkpoint');
         if (argument.replaceWait !== undefined) {
@@ -1991,7 +2050,7 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
           requireInput(argument.remediation && !argument.verificationOnly && !argument.historical
             && argument.upstreamRepair === undefined, 'adoption: separate approved remediation required');
           const proof = verifyLostCandidate(root, state, accepted, argument.wrapper.input, adoption, observeTask,
-            argument.remediation, argument.approval);
+            argument.remediation, argument.approval, { retirement, waitSession: waitFailure?.session });
           if (proof.repair) baseline = proof;
           else verificationOnly = proof;
         } else if (argument.verificationOnly) {
@@ -2013,7 +2072,7 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
             'adoption: independent producer required');
         }
         argument = argument.wrapper;
-        if (state && state.stage !== 'recorded' && !baseline) {
+        if (state && state.stage !== 'recorded' && !baseline && !retirement) {
           requireInput(['incomplete', 'return-pending', 'followup-incomplete', 'followup-return-pending', 'failure'].includes(state.stage),
             'adoption: capture the terminal return first');
           if (state.stage === 'failure') failedCandidate = verifyFailedCandidate(root, state, accepted, argument.input);
@@ -2064,6 +2123,7 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
       recoveryDirectory(root, id, true);
       const store = recoveryStore(root, id);
       const original = store.put('original.json', { input: prepared.input, contract: accepted,
+        ...(retirement ? { retirement } : {}),
         ...(waitFailure ? { waitSession: waitFailure.session } : {}),
         ...(baseline?.remediation ? { upstreamApproval: baseline.approval } : {}),
         ...(verificationOnly ? { verificationOnly: verificationOnly.candidate, checkpoint: adoption } : {}) });
@@ -2093,19 +2153,23 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
         const proof = store.json(state.verificationOnly);
         if (original.waitSession) {
           unreleased = verifyWaitFailure(root, failedPredecessor, accepted, original.input, state.adoption, original.waitSession, observeTask);
-          requireInput(isDeepStrictEqual(unreleased.proof, proof), 'adoption: changed wait predecessor');
+          // Preserve the previously observed digest in history. A retired
+          // source has no live transcript to hash again.
+          requireInput(isDeepStrictEqual(unreleased.proof, original.retirement
+            ? { ...proof, session_sha256: unreleased.proof.session_sha256 } : proof), 'adoption: changed wait predecessor');
         }
         requireInput(state.history?.length === (unreleased ? 2 : 1) && original.checkpoint === state.adoption
           && isDeepStrictEqual(original.verificationOnly, proof.candidate)
           && isDeepStrictEqual(proof, verifyLostCandidate(root, state.history[0], accepted, original.input,
-            state.adoption, observeTask, proof.remediation, proof.approval)), 'adoption: verification-only proof changed');
+            state.adoption, observeTask, proof.remediation, proof.approval,
+            { retirement: original.retirement, waitSession: original.waitSession })), 'adoption: verification-only proof changed');
       }
       if (baseline || original.upstreamApproval || failedPredecessor?.stage === 'adoption-failed') {
         requireInput(baseline && state.history?.length === 1 && digest(state.adoption)
           && original.upstreamApproval === baseline.approval, 'adoption: missing or changed upstream approval');
         const proof = original.upstreamApproval
           ? verifyLostCandidate(root, failedPredecessor, accepted, original.input, state.adoption, observeTask,
-            baseline.remediation, baseline.approval, action === 'bind')
+            baseline.remediation, baseline.approval, { retirement: original.retirement, beforeWork: action === 'bind' })
           : verifyFailedAdoption(root, failedPredecessor, accepted, original.input, baseline.repair, observeTask, action === 'bind');
         requireInput(isDeepStrictEqual(baseline, { adoption: state.adoption, ...proof }),
         'adoption: failed adoption evidence changed');

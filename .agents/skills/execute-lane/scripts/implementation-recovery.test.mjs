@@ -71,6 +71,7 @@ function fixture(t, { committed = true, failing = false, firstAdoption = false }
     mkdirSync(dirname(session), { recursive: true });
     const header = { type: 'session', id, spawnedBy: { taskId: id, parentSessionId: 'lead', rootSessionId: 'lead' } };
     const task = { task_id: id, agent_type: 'fluo-issue-implementer', parent_session_id: 'lead', root_session_id: 'lead',
+      tool_allow: ['read', 'bash', 'apply_patch'],
       child_session_id: id, background_mode: 'background', spawn_spec: { prompt, cwd: root },
       host_session: { session_path: session }, run_start_epoch: 1, notification: { run_epoch: 1 }, status: 'running' };
     json(session, header);
@@ -487,7 +488,84 @@ test('macOS adoption: intentional null requires approved measured remediation an
   assert.equal(f.step('record', f.result).status, 'accepted');
 });
 
-for (const altered of [false, true]) test(`macOS adoption: upstream after blocked local check, altered=${altered}`, {
+function retirement(f, wait = null) {
+  const prior = f.saved().history?.[0] ?? f.saved();
+  const assessment = JSON.stringify({ task: 'st_a', checkpoint: prior.adoption, settled: true,
+    evidence: 'Reviewed the terminal close and verified no worker, descendant, delegate or external writer remains.' });
+  const settlement = { path: '.omo/settlement.json', sha256: hash(assessment), bytes: Buffer.byteLength(assessment) };
+  writeFileSync(join(f.root, settlement.path), assessment);
+  const approve = report => ({ settlement, approval: hash(JSON.stringify({
+    predecessor: hash(JSON.stringify(prior)), remediation: hash(JSON.stringify(report)), wait, settlement,
+  })) });
+  const expire = name => {
+    const path = join(f.native, name);
+    fs.renameSync(path, `${path}.expired`);
+    return () => fs.renameSync(`${path}.expired`, path);
+  };
+  return { approve, task: () => expire('tasks/st_a.json'), session: () => expire('children/st_a/sessions/st_a/session.jsonl') };
+}
+
+test('macOS adoption: unavailable settlement cannot be retired; preserve an older authenticated failure', {
+  skip: process.platform !== 'darwin',
+}, t => {
+  const f = failedAdoption(t, 'blocked');
+  const prior = f.saved();
+  const path = join(f.dir(), prior.returned.path);
+  const capture = JSON.parse(readFileSync(path));
+  assert.equal(capture.settledSession, hash(readFileSync(capture.observed.identity.sessionPath)));
+  const archive = retirement(f);
+  archive.task();
+  archive.session();
+  const adopt = () => {
+    const bytes = JSON.stringify(capture);
+    writeFileSync(path, bytes);
+    Object.assign(prior.returned, { bytes: Buffer.byteLength(bytes), sha256: hash(bytes) });
+    return f.adopt({ remediation: f.remediation, approval: hash(JSON.stringify(f.remediation)),
+      retirement: archive.approve(f.remediation) });
+  };
+  capture.settledSession = null;
+  assert.throws(adopt, /inconsistent retired failure/);
+  delete capture.settledSession;
+  capture.observed.task.final_response = 'substitute';
+  assert.throws(adopt, /inconsistent retired failure/);
+  capture.observed.task.final_response = f.payload;
+  assert.equal(adopt().verificationOnly.head_sha, f.result.head_sha);
+});
+
+test('macOS adoption: retired failure needs separate approval and complete absence, never accepts an old pass', {
+  skip: process.platform !== 'darwin',
+}, t => {
+  const f = failedAdoption(t);
+  const archive = retirement(f);
+  const report = f.remediation;
+  const approval = hash(JSON.stringify(report));
+  const retired = archive.approve(report);
+  const adopt = (retirement = retired) => f.adopt({ remediation: report, approval, retirement });
+  assert.throws(() => adopt(), /retir/);
+  const restore = archive.task();
+  assert.throws(() => adopt(), /retir/);
+  archive.session();
+  assert.throws(() => f.retry(), /ENOENT/);
+  assert.throws(() => adopt({ ...retired, approval }), /retir/);
+  const fresh = adopt();
+  assert.equal(fresh.verificationOnly.head_sha, f.result.head_sha);
+  f.dispatch('st_b', fresh.marker)([block('final_answer', JSON.stringify(f.result))]);
+  assert.equal(f.step('return').status, 'accepted');
+  assert.throws(() => f.step('record', f.result), /fresh independent/);
+  assert.equal(f.step('verify').checks.length, 2);
+  restore();
+  assert.throws(() => f.step('record', f.result), /retir/);
+  archive.task();
+  writeFileSync(join(f.root, retired.settlement.path), 'changed');
+  assert.throws(() => f.step('record', f.result), /artifact/);
+  writeFileSync(join(f.root, 'failed.log'), 'altered');
+  retirement(f);
+  assert.throws(() => f.step('record', f.result), /artifact/);
+  writeFileSync(join(f.root, 'failed.log'), 'write error');
+  assert.equal(f.step('record', f.result).status, 'accepted');
+});
+
+for (const scenario of ['clean', 'altered', 'retired']) test(`macOS adoption: upstream after blocked local check, ${scenario}`, {
   skip: process.platform !== 'darwin',
 }, t => {
   const f = failedAdoption(t, 'blocked');
@@ -510,14 +588,21 @@ for (const altered of [false, true]) test(`macOS adoption: upstream after blocke
   assert.throws(() => approve({ paths: ['source.mjs'] }), /upstream/);
   assert.throws(() => approve({ diagnostic: failure.failure.log }), /diagnostic/);
   const prior = structuredClone(f.saved());
-  const fresh = approve();
+  const integrated = { ...failure, upstream };
+  let fresh;
+  if (scenario === 'retired') {
+    const archive = retirement(f);
+    archive.task();
+    archive.session();
+    fresh = f.adopt({ remediation: integrated, approval: hash(JSON.stringify(integrated)), retirement: archive.approve(integrated) });
+  } else fresh = approve();
   assert.deepEqual(f.saved().history, [prior]);
   assert.equal(fresh.upstreamRepair, repair);
   assert.equal(fresh.failedHead, f.result.head_sha);
   assert.equal(fresh.verificationOnly, undefined);
   const finish = f.dispatch('st_b', fresh.marker);
   git(f.worktree, 'merge', '--no-ff', '--no-edit', '-q', repair);
-  if (altered) {
+  if (scenario === 'altered') {
     git(f.worktree, 'update-index', '--chmod=+x', 'source.mjs');
     git(f.worktree, 'commit', '--amend', '--no-edit', '-q');
   }
@@ -526,7 +611,7 @@ for (const altered of [false, true]) test(`macOS adoption: upstream after blocke
   finish([block('final_answer', JSON.stringify(result))]);
   const received = f.step('return');
   assert.throws(() => approve(), /already/);
-  if (altered) return assert.match(received.error, /exact upstream repair merge/);
+  if (scenario === 'altered') return assert.match(received.error, /exact upstream repair merge/);
   assert.equal(received.status, 'accepted');
   assert.throws(() => f.step('record', result), /fresh independent verification/);
   assert.equal(f.step('verify').checks.length, 2);
@@ -536,7 +621,7 @@ for (const altered of [false, true]) test(`macOS adoption: upstream after blocke
   assert.equal(f.step('record', result).status, 'accepted');
 });
 
-test('macOS adoption: release only the persisted verification worker; replace one authenticated pre-release failure', {
+for (const expired of [false, true]) test(`macOS adoption: release only the persisted verification worker; replace one authenticated pre-release failure, expired=${expired}`, {
   skip: process.platform !== 'darwin',
 }, t => {
   const f = failedAdoption(t);
@@ -595,7 +680,13 @@ test('macOS adoption: release only the persisted verification worker; replace on
   }
   assert.throws(() => replace(writeSession({ command }, result.replace('blocked', 'released'))), /wait/);
   writeSession({ command });
-  const fresh = replace(digest);
+  let fresh;
+  if (expired) {
+    const archive = retirement(f, digest);
+    archive.task();
+    archive.session();
+    fresh = f.adopt({ replaceWait: digest, retirement: archive.approve(f.remediation) });
+  } else fresh = replace(digest);
   assert.equal(fresh.verificationOnly.head_sha, f.result.head_sha);
   assert.notEqual(fresh.marker, first.marker);
   assert.equal(f.saved().history.at(-1).id, failed.id);

@@ -420,6 +420,43 @@ Neither diagnostic evidence nor a prior PASS counts. Require fresh exact-head
 review on all original axes and full remote CI. On any further failure
 preserve both runs and stop; no second replacement or additional authority.
 
+### Retiring an unavailable failed worker
+
+Never recreate a missing native file. The original macOS structured failure
+above may be **retired as failed**, not admitted, when both its canonical
+task and child session have disappeared. This is not a fallback on read
+errors, stale identity, partial retention, plain Result loss or an executed
+replacement. A rejection before verification started (next section) still
+requires its own live sources and separate approval.
+
+Inspect the locked first run's original assignment, accepted contract,
+dispatch, terminal return, final answer, incomplete admission and real
+command logs. New structured null captures record the paired session digest
+at return; a known failure to establish pairing blocks retirement. Older
+captures without this field cannot establish all historical tool effects.
+Do not infer settlement from a terminal answer. The original lead must
+independently confirm command close, absence of remaining work, descendants,
+delegates and other writers, current ownership, clean unchanged checkpoint,
+no PR and no conflicting external effects. Stop on any unresolved ownership
+or settlement. Retain a separate assessment including limitations in owner
+`.omo/` outside the checkout.
+
+Obtain a **new** explicit approval for `SHA256(JSON.stringify({predecessor,
+remediation,wait,settlement}))` in that order. `predecessor` is SHA-256 of
+the compact original first recovery state (not a wrapper or later history);
+`remediation` is the approved report digest; `wait` is the separately
+approved rejected-wait session digest or `null`; `settlement` is the exact
+`{path,sha256,bytes}` assessment reference. Pass that compact reference as
+`--settlement-evidence` and the new digest as `--retire-source` alongside
+the original remediation options or `--replace-wait`. No approval carries
+over to a changed assessment or an unrelated replacement.
+
+Retain all predecessors through record. The new marker binds this decision.
+Only the new live worker may perform the authorized verification or precise
+upstream integration. Require its complete Result, all independent lead
+checks from the start, fresh review and full CI. No historical pass, new
+attempt allowance, extra edits or authority follows from retirement.
+
 ### Rejected wait before verification started
 
 For a macOS `verificationOnly` or `upstreamRepair` dispatch, `resume-wait`

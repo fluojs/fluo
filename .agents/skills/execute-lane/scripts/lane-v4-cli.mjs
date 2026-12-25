@@ -2109,6 +2109,10 @@ const main = async () => {
 		throw recoveryError("adoption: wait replacement requires a separate approved session digest");
 	}
 	const guardedHandoff = verificationOnly || repairHandoff || remediation || replaceWait;
+	const retireSource = args.includes("--retire-source");
+	if (retireSource && (!(remediation || replaceWait) || !/^[a-f0-9]{64}$/u.test(arg(args, "--retire-source")))) {
+		throw recoveryError("adoption: source retirement requires separate approval and a remediation or rejected wait");
+	}
 	if (command === "recovery" && args.includes("--upstream-repair") && !repairHandoff) {
 		throw recoveryError("adoption: upstream repair requires a failed adoption");
 	}
@@ -2359,6 +2363,8 @@ const main = async () => {
 		if (adopting) {
 			if (entry.blocker && entry.blocker.phase !== argument.input.mode) throw recoveryError("adoption: phase mismatch");
 			argument = { checkpoint: entry.checkpoint.id, wrapper: argument,
+				...(retireSource ? { retirement: { approval: arg(args, "--retire-source"),
+					settlement: JSON.parse(arg(args, "--settlement-evidence")) } } : {}),
 				...(replaceWait ? { replaceWait: arg(args, "--replace-wait") } : {}),
 				...(remediation ? { remediation: report, approval: arg(args, "--approve-remediation") } : {}),
 				...(verificationOnly ? { verificationOnly: true } : {}),
