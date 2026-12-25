@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 
-import assert from 'node:assert/strict';
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { watch, writeFileSync, mkdirSync, realpathSync } from 'node:fs';
@@ -79,46 +78,84 @@ async function watchVolume() {
   });
 }
 
-async function redisProbe(lock) {
+async function waitForRedisLogs(id) {
+  const logs = spawn('docker', ['logs', '--follow', id], { stdio: ['ignore', 'pipe', 'pipe'] });
+  let timer;
+  const closed = new Promise((resolveClose) => logs.once('close', resolveClose));
+  try {
+    await new Promise((ready, reject) => {
+      const marker = 'Ready to accept connections';
+      for (const stream of [logs.stdout, logs.stderr]) {
+        let tail = '';
+        stream.on('data', (chunk) => {
+          const text = tail + chunk.toString();
+          if (text.includes(marker)) ready();
+          tail = text.slice(1 - marker.length);
+        });
+      }
+      logs.once('error', reject);
+      logs.once('close', (code, signal) => {
+        reject(new Error(`Redis logs ended before readiness: code=${code} signal=${signal}`));
+      });
+      timer = setTimeout(() => reject(new Error('Redis readiness log timed out')), 30_000);
+    });
+  } finally {
+    clearTimeout(timer);
+    logs.kill('SIGKILL');
+    await closed;
+  }
+}
+
+async function pingRedis(port) {
+  const socket = connect({ host: '127.0.0.1', port });
+  let timer;
+  try {
+    await new Promise((pong, reject) => {
+      const expected = '+PONG\r\n';
+      let reply = '';
+      timer = setTimeout(() => reject(new Error('Redis PING timed out')), 10_000);
+      socket.once('error', reject);
+      const incomplete = () => reject(new Error('Redis socket ended before complete PONG'));
+      socket.once('end', incomplete);
+      socket.once('close', incomplete);
+      socket.on('data', (chunk) => {
+        reply += chunk.toString();
+        if (!expected.startsWith(reply)) reject(new Error('Redis PING received an invalid reply'));
+        if (reply === expected) pong();
+      });
+      socket.once('connect', () => socket.write('*1\r\n$4\r\nPING\r\n'));
+    });
+  } finally {
+    clearTimeout(timer);
+    socket.destroy();
+  }
+}
+
+export async function redisProbe(lock) {
   const name = `fluo-env-probe-${randomUUID().slice(0, 12)}`;
   const args = ['run', '-d', '--rm', '--name', name, '-p', '127.0.0.1::6379',
     lock.redis.image, 'redis-server', '--save', '', '--appendonly', 'no'];
+  const serverVersion = exec('docker', ['version', '--format', '{{.Server.Version}}']);
+  const id = exec('docker', args);
+  if (!/^[a-f0-9]{64}$/u.test(id)) throw new Error('Redis container ID invalid');
+  const failures = [];
+  let port;
   try {
-    const serverVersion = exec('docker', ['version', '--format', '{{.Server.Version}}']);
-    exec('docker', args);
-    await new Promise((resolveReady, reject) => {
-      const logs = spawn('docker', ['logs', '--follow', name], { stdio: ['ignore', 'pipe', 'pipe'] });
-      const timer = setTimeout(() => { logs.kill(); reject(new Error('Redis readiness log timed out')); }, 30_000);
-      const onLog = (chunk) => {
-        if (!chunk.toString().includes('Ready to accept connections')) return;
-        clearTimeout(timer);
-        logs.kill();
-        resolveReady();
-      };
-      logs.stdout.on('data', onLog);
-      logs.stderr.on('data', onLog);
-      logs.once('error', (error) => { clearTimeout(timer); reject(error); });
-      logs.once('close', (code) => {
-        if (code !== 0 && code !== null && code !== 143) {
-          clearTimeout(timer);
-          reject(new Error(`Redis logs ended before readiness: ${code}`));
-        }
-      });
-    });
-    const port = Number(exec('docker', ['port', name, '6379/tcp']).split(':').at(-1));
+    await waitForRedisLogs(id);
+    port = Number(exec('docker', ['port', id, '6379/tcp']).split(':').at(-1));
     if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Redis published port invalid');
-    const ping = await new Promise((resolvePing, reject) => {
-      const socket = connect({ host: '127.0.0.1', port });
-      socket.setTimeout(10_000, () => { socket.destroy(); reject(new Error('Redis PING timed out')); });
-      socket.once('connect', () => socket.write('*1\r\n$4\r\nPING\r\n'));
-      socket.once('data', (data) => { socket.destroy(); resolvePing(data.toString()); });
-      socket.once('error', reject);
-    });
-    assert.equal(ping, '+PONG\r\n');
-    return { ping: 'PONG', host: '127.0.0.1', port, image: lock.redis.image, serverVersion };
-  } finally {
-    execFileSync('docker', ['stop', '--time', '1', name], { stdio: 'ignore' });
+    await pingRedis(port);
+  } catch (error) {
+    failures.push(error);
   }
+  try {
+    execFileSync('docker', ['stop', '--time', '1', id], { stdio: 'ignore', timeout: 10_000 });
+  } catch (error) {
+    failures.push(error);
+  }
+  if (failures.length === 1) throw failures[0];
+  if (failures.length > 1) throw new AggregateError(failures, 'Redis probe and cleanup failed');
+  return { ping: 'PONG', host: '127.0.0.1', port, image: lock.redis.image, serverVersion };
 }
 
 async function inside() {
@@ -161,9 +198,9 @@ function outside() {
   console.log(JSON.stringify({ evidencePath, ...outcome }));
 }
 
-if (process.argv[2] === '--inside') {
+if (import.meta.main && process.argv[2] === '--inside') {
   inside().catch((error) => { console.error(error); process.exitCode = 1; });
-} else {
+} else if (import.meta.main) {
   try { outside(); }
   catch (error) { console.error(error); process.exitCode = 1; }
 }

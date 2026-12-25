@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { EventEmitter, once } from 'node:events';
-import { existsSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { isAbsolute, resolve, sep } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -679,6 +679,8 @@ test('uses separate dynamic inspector ports for concurrent Workers conformance r
 test('starts each Worker outside the source tree and removes its directory after stopping', async () => {
   const calls = [];
   const spawnWorker = (_command, args, options) => {
+    // The first Miniflare cache write must not introduce a watched node_modules directory.
+    writeFileSync(resolve(options.cwd, 'node_modules/.mf/cf.json'), '{}', { flag: 'wx' });
     const child = createChild(1024 + calls.length);
     child.stdout = new EventEmitter();
     child.stderr = new EventEmitter();

@@ -1,5 +1,6 @@
 import { createConnection } from 'node:net';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { loadEnvironmentLock } from '../ci/verification-environment.mjs';
 
@@ -94,6 +95,14 @@ export async function startRedisFixture({
   const exec = (name, argv) => phase(name, 'docker', argv, () =>
     execFile('docker', argv, { timeout: bounded(name) }));
   let child;
+  let cidDirectory;
+  let containerId;
+  const acquiredId = () => {
+    const path = resolve(cidDirectory, 'id');
+    if (!existsSync(path)) return undefined;
+    const id = readFileSync(path, 'utf8').trim();
+    return /^[a-f0-9]{64}$/u.test(id) ? id : undefined;
+  };
   const stdoutChunks = [];
   const stderrChunks = [];
   let closed = false;
@@ -114,13 +123,17 @@ export async function startRedisFixture({
             new Error(`Redis fixture cleanup exceeded total ${budgetMs}ms cleanup budget`),
           ), timeout);
         });
-        if (!closed) {
-          await phase('cleanup', 'docker', ['stop', '--time', '1', containerName], () => Promise.race([
-            execFile('docker', ['stop', '--time', '1', containerName], {
+        const id = containerId ?? acquiredId();
+        if (!closed && id) {
+          const stop = ['stop', '--time', '1', id];
+          await phase('cleanup', 'docker', stop, () => Promise.race([
+            execFile('docker', stop, {
               timeout: bounded('cleanup', deadline, 'cleanup'),
             }),
             expired,
           ]));
+        } else if (!closed) {
+          child.kill();
         }
         await phase('cleanup-close', 'docker', ['run', containerName], () => {
           bounded('cleanup-close', deadline, 'cleanup');
@@ -142,7 +155,9 @@ export async function startRedisFixture({
   };
   try {
     await exec('image-pull', ['pull', REDIS_NATIVE_FIXTURE_IMAGE]);
-    const runArgs = ['run', '--pull', 'never', '--rm', '--name', containerName, '-p', '127.0.0.1::6379',
+    cidDirectory = mkdtempSync(resolve(tmpdir(), 'fluo-redis-'));
+    const runArgs = ['run', '--pull', 'never', '--rm', '--name', containerName,
+      '--cidfile', resolve(cidDirectory, 'id'), '-p', '127.0.0.1::6379',
       REDIS_NATIVE_FIXTURE_IMAGE, 'redis-server', '--save', '', '--appendonly', 'no'];
     await phase('container-start', 'docker', runArgs, () => {
       bounded('container-start');
@@ -157,7 +172,7 @@ export async function startRedisFixture({
       readinessSignal = new Promise((resolve, reject) => {
         const observe = (target) => (chunk) => {
           target.push(chunk.toString());
-          if (redisReady([...stdoutChunks, ...stderrChunks])) resolve({
+          if (redisReady(target)) resolve({
             stderr: stderrChunks.join(''),
             stdout: stdoutChunks.join(''),
           });
@@ -189,7 +204,9 @@ export async function startRedisFixture({
       clearTimeout(timer);
       removeReadinessListeners();
     });
-    const address = await exec('port-discovery', ['port', containerName, '6379/tcp']);
+    containerId = acquiredId();
+    if (!containerId) throw new Error('Redis fixture missing container ID after readiness');
+    const address = await exec('port-discovery', ['port', containerId, '6379/tcp']);
     const port = parseRedisPort(address.stdout);
     await phase('host-tcp-readiness', 'tcp', ['127.0.0.1', String(port)], () => waitForTcp(port, bounded('host-tcp-readiness')));
     bounded('host-tcp-readiness');
@@ -203,5 +220,6 @@ export async function startRedisFixture({
     throw error;
   } finally {
     clearTimeout(timer);
+    if (cidDirectory) rmSync(cidDirectory, { recursive: true, force: true });
   }
 }

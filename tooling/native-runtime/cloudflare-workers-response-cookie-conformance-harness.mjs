@@ -1,6 +1,6 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -161,6 +161,8 @@ export function startWorker(spawnWorker = spawn) {
   const workingDirectory = mkdtempSync(join(tmpdir(), 'fluo-workers-'));
   let child;
   try {
+    // Creating node_modules after esbuild starts watching triggers a reload during the first request.
+    mkdirSync(join(workingDirectory, 'node_modules', '.mf'), { recursive: true });
     child = spawnWorker(
       'pnpm',
       [
@@ -178,6 +180,7 @@ export function startWorker(spawnWorker = spawn) {
       ],
       {
         cwd: workingDirectory,
+        env: { ...process.env, TMPDIR: workingDirectory },
         detached: true,
         stdio: ['ignore', 'pipe', 'pipe'],
       },
@@ -193,8 +196,9 @@ export function startWorker(spawnWorker = spawn) {
       reject(new Error('workerd did not become ready before the startup timeout'));
     }, startupTimeoutMs);
     const onOutput = (output) => {
-      startupOutput += output.toString();
-      const url = workerUrlFromOutput(startupOutput);
+      const text = startupOutput + output.toString();
+      const url = workerUrlFromOutput(text);
+      startupOutput = text.slice(-64);
 
       if (url !== undefined) {
         clearTimeout(timeout);
