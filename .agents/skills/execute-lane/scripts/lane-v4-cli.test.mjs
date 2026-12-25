@@ -2826,6 +2826,7 @@ test('recovery CLI: verification-only handoff rejects conflicting options, pendi
   reject(['--action', 'open'], /verification-only/);
   reject([...adopt, '--historical-producer'], /verification-only/);
   reject([...adopt, '--replace-wait', 'b'.repeat(64)], /wait replacement/);
+  reject([...adopt, '--retire-source', 'b'.repeat(64)], /source retirement/);
   reject([...adopt, '--upstream-repair', 'a'.repeat(40)], /verification-only/);
   entry.retry_recovery = { used_ms: 0, pending: { implement: 'reserved' } };
   reject(adopt, /available budget/);

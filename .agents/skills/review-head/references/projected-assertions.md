@@ -9,6 +9,15 @@ command. Verify the actual behavior and complete patch, not just the counts.
 No single pair covers another finding. This prospective path cannot replace
 missing historical evidence. Otherwise the single receipt below is unchanged.
 
+Resolve original evidence from the **trusted lead root**, never from the
+review checkout or `common.artifact_root`. Start at
+`common.fix_back_first_red.reference.path`. Beside that aggregate receipt,
+follow each `findings[i].reference.path` exactly (including `setup-reentry/`
+when present). Its report, private completion, patch and streams are relative
+to that individual receipt's directory. In contrast, replay references and
+GREEN evidence start at `common.artifact_root`. The lead should identify both
+absolute roots in the handoff. Never substitute a same-named file.
+
 For missing tests of already-correct behavior, see the distinct
 [verification coverage route](../../execute-lane/references/verification-coverage.md).
 It cannot replace required assertion evidence. For product fixes the lead applies the
