@@ -18,7 +18,9 @@ names an exact acceptance item, a `file:line` at HEAD and the contract check ID
 whose original substantiates that behavior. Include relevant unchanged callers,
 not just changed paths. The reader delivers the complete pinned Git blobs as
 `sources` along with the check originals. A valid location establishes neither
-relevance nor the truth of a claim. Missing anchors cannot earn PASS.
+relevance nor the truth of a claim. Missing anchors cannot earn PASS or a
+correction. For a newly discovered location, independently verify the source
+and check, add the anchor and prepare a fresh wave.
 
 Dispatch the selected assignments together in one background wave. Send each
 registered read-only reviewer only its checkout, manifest reference, this protocol
@@ -37,7 +39,7 @@ reviewer's own read claims as adapter evidence.
 
 Call `aggregateReview(currentInput, returns, acceptanceId, confirmed)` only with fresh
 observations. Each return is `{axis,raw,read}` from the bound worker. The lead
-must compare **each** PASS claim and observation with its cited lines, caller
+must compare **each** PASS or BLOCK claim and observation with its cited lines, caller
 path, acceptance requirement and actual check output. Retain that independent
 assessment. Only for a fully supported vote include its v5 `digest(parsedVote)`
 in `confirmed`, a separate lead-owned list. Never derive that list automatically
@@ -59,7 +61,11 @@ request fresh decisions from just those axes with the new evidence, not peer
 votes. Retain their earlier answers separately. If common inputs change, start
 a new wave. Do not replace a dissenting vote by selection or count. Escalate
 unresolved intent or policy as `NEEDS-HUMAN-CHECK`. Use each confirmed cause
-once with all its reports. Only unanimous substantiated PASS satisfies review;
+once with all its confirmed, undisputed reports. An unconfirmed BLOCK requires
+reconsideration, not a correction. Even when another confirmed cause makes the
+result `blocked`, follow up on every axis in `reconsider`. Reassess using only
+current confirmations; withdrawn confirmations no longer support corrections.
+Only unanimous substantiated PASS satisfies review;
 it grants no remote authority.
 
 ## Reviewer

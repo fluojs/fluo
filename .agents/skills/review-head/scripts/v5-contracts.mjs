@@ -72,44 +72,49 @@ export function judgeReviews(common, commonDigest, votes, confirmed = []) {
     || !common.axes.every(axis => votes.filter(vote => vote.axis === axis).length === 1)) {
     throw new TypeError('expected exactly one vote per selected axis');
   }
+  /** @param {Evidence} entry */
+  const claimKey = entry => JSON.stringify([entry.acceptance, entry.claim]);
+  /** @type {Map<string, Set<string>>} */
   const claims = new Map();
-  /** @type {Map<string, (Evidence & {axis:Axis})[]>} */
-  const causes = new Map();
   for (const vote of votes) {
     validateVote(common, commonDigest, vote.axis, vote);
     for (const entry of vote.evidence) {
-      const key = JSON.stringify([entry.acceptance, entry.claim]);
-      if (!claims.has(key)) {
-        claims.set(key, new Map());
+      const key = claimKey(entry);
+      const verdicts = claims.get(key) ?? new Set();
+      claims.set(key, verdicts.add(vote.verdict));
+    }
+  }
+  // Confirmation binds the whole answer; a dispute concerns only one claim.
+  const confirmations = new Set(Array.isArray(confirmed) && confirmed.length <= votes.length && confirmed.every(isDigest)
+    ? confirmed : []);
+  /** @type {Set<string>} */
+  const pending = new Set();
+  /** @type {Map<string, (Evidence & {axis:Axis})[]>} */
+  const causes = new Map();
+  for (const vote of votes) {
+    const supported = vote.verdict !== 'NEEDS-HUMAN-CHECK' && confirmations.has(digest(vote))
+      && vote.evidence.every(entry => common.anchors?.some(anchor =>
+        anchor.acceptance === entry.acceptance && anchor.location === entry.location));
+    for (const entry of vote.evidence) {
+      if (!supported || claims.get(claimKey(entry))?.size !== 1) {
+        pending.add(vote.axis);
+        continue;
       }
-      claims.get(key).set(vote.axis, vote.verdict);
-      if (entry.cause) {
+      if (vote.verdict === 'BLOCK' && entry.cause) {
         const reports = causes.get(entry.cause) ?? [];
         reports.push({ axis: vote.axis, ...entry });
         causes.set(entry.cause, reports);
       }
     }
   }
-  const conflicts = [...claims.values()].filter(group => new Set(group.values()).size > 1);
-  const reconsider = common.axes.filter(axis => conflicts.some(group => group.has(axis)));
-  if (reconsider.length || votes.some(vote => vote.verdict === 'NEEDS-HUMAN-CHECK')) {
-    return { status: 'needs-human-check', reconsider, corrections: [] };
-  }
+  const reconsider = common.axes.filter(axis => pending.has(axis));
   if (causes.size) {
     const corrections = Array.from(causes, ([cause, reports]) => ({ cause, reports }));
     return { status: 'blocked', reconsider, corrections };
   }
-  // Only the lead can confirm that the cited source and check actually
-  // support the claim. The digest prevents substituting a different answer.
-  if (!Array.isArray(confirmed) || confirmed.length > votes.length || !confirmed.every(isDigest)
-    || !common.contract.acceptance.every(id => votes.some(vote => vote.evidence.some(entry => entry.acceptance === id)))) {
+  if (votes.every(vote => vote.verdict === 'PASS') && !common.contract.acceptance.every(id =>
+    votes.some(vote => vote.evidence.some(entry => entry.acceptance === id)))) {
     return { status: 'needs-human-check', reconsider: common.axes, corrections: [] };
-  }
-  for (const vote of votes) {
-    if (!confirmed.includes(digest(vote)) || !vote.evidence.every(entry =>
-      common.anchors?.some(anchor => anchor.acceptance === entry.acceptance && anchor.location === entry.location))) {
-      reconsider.push(vote.axis);
-    }
   }
   return { status: reconsider.length ? 'needs-human-check' : 'passed', reconsider, corrections: [] };
 }

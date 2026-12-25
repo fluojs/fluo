@@ -163,6 +163,23 @@ test('delivery: same-policy acceptance binds raw bytes and invalidates an earlie
   const unresolved = aggregateReview(input, rows, event);
   assert.equal(unresolved.kind, 'review');
   assert.equal(decideNext(wire, { ...facts, review: unresolved.review }, obs).reason, 'needs-human-check');
+
+  const code = JSON.parse(rows[1].raw);
+  const violation = { ...code, verdict: 'BLOCK', evidence: [{ ...code.evidence[0],
+    observation: 'Greeting lacks punctuation', cause: 'punctuation', remedy: 'append !' }] };
+  rows[1].raw = JSON.stringify(violation);
+  const peers = [confirmed[0], confirmed[2]];
+  const supported = aggregateReview(input, rows, event, [...peers, digest(violation)]);
+  assert.equal(supported.kind, 'review');
+  assert.deepEqual(supported.corrections.map(item => item.cause), ['punctuation']);
+  assert.equal(decideNext(wire, { ...facts, review: supported.review }, obs).reason, 'review-blocked');
+
+  const revoked = aggregateReview(input, rows, event, peers);
+  assert.equal(revoked.kind, 'review');
+  assert.deepEqual(revoked.corrections, []);
+  assert.deepEqual(revoked.reconsider, ['code']);
+  const decision = decideNext(wire, { ...facts, review: revoked.review }, obs);
+  assert.deepEqual([decision.action, decision.reason], ['blocked', 'needs-human-check']);
 });
 
 test('delivery: changed policy, contract, checkout or missing original invalidate earlier responses', t => {
@@ -207,6 +224,19 @@ for (const [name, location, claim, observation] of [
       assert.equal(unanchored.kind, 'review');
       assert.equal(unanchored.review.status, 'needs-human-check');
     }
+    vote.verdict = 'BLOCK';
+    vote.evidence[0].cause = 'unsupported';
+    vote.evidence[0].remedy = 'rewrite';
+    rows[1].raw = JSON.stringify(vote);
+    const confirmations = [confirmed[0], confirmed[2]];
+    if (location !== 'a.js:1') {
+      confirmations.push(digest(vote));
+    }
+    const block = aggregateReview(input, rows, event, confirmations);
+    assert.equal(block.kind, 'review');
+    assert.equal(block.review.status, 'needs-human-check');
+    assert.deepEqual(block.reconsider, ['code']);
+    assert.deepEqual(block.corrections, []);
   });
 }
 

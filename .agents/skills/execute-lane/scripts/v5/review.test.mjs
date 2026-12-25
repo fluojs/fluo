@@ -8,6 +8,7 @@ const all = ['contract', 'code', 'verification'];
 const common = {
   head: 'a'.repeat(40), tree: 'b'.repeat(40), policyDigest: digest('policy'),
   contract: { digest: digest('contract'), acceptance: ['Keep public behavior'] }, axes: all,
+  anchors: [{ acceptance: 'Keep public behavior', location: 'src/a.ts:1', check: 'release' }],
 };
 const commonDigest = digest(common);
 
@@ -24,7 +25,7 @@ function vote(axis, verdict = 'PASS', claim = axis) {
 }
 
 /** @param {Vote[]} votes */
-const judge = (...votes) => judgeReviews(common, commonDigest, votes);
+const judge = (...votes) => judgeReviews(common, commonDigest, votes, votes.map(item => digest(item)));
 
 test('selection: prose, tests, mixed, executable and unknown changes respect the approved floor', () => {
   const docs = ['docs/guide.md'];
@@ -66,6 +67,32 @@ test('review: contradictory conclusions on one claim require reproduction and ta
   assert.equal(verdict.status, 'needs-human-check');
   assert.deepEqual(verdict.reconsider, ['contract', 'code']);
   assert.equal(verdict.corrections.length, 0);
+});
+
+test('review: a disputed claim does not erase an independent confirmed violation', () => {
+  const independent = vote('verification', 'BLOCK');
+  const votes = [vote('contract', 'PASS', 'cancel'), vote('code', 'BLOCK', 'cancel'), independent];
+
+  const result = judge(...votes);
+
+  assert.deepEqual(result.reconsider, ['contract', 'code']);
+  assert.deepEqual(result.corrections, [{ cause: 'double-release',
+    reports: [{ axis: 'verification', ...independent.evidence[0] }] }]);
+});
+
+test('review: unconfirmed reports never join a confirmed cause or create a separate correction', () => {
+  const votes = [vote('contract', 'BLOCK'), vote('code', 'BLOCK'), vote('verification', 'BLOCK')];
+  votes[2].evidence[0].cause = 'another';
+
+  const result = judgeReviews(common, commonDigest, votes, [digest(votes[0])]);
+
+  assert.equal(result.status, 'blocked');
+  assert.deepEqual(result.reconsider, ['code', 'verification']);
+  assert.deepEqual(result.corrections, [{ cause: 'double-release',
+    reports: [{ axis: 'contract', ...votes[0].evidence[0] }] }]);
+  assert.deepEqual(judgeReviews(common, commonDigest, votes), {
+    status: 'needs-human-check', reconsider: all, corrections: [],
+  });
 });
 
 test('review: unresolved intent is not a correction or a pass', () => {
