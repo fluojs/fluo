@@ -464,6 +464,19 @@ at the trusted root can authenticate the fresh **adoption** marker and
 checkpoint. Wait for the persisted `bound` identity in the same epoch.
 Do not substitute an unchanged-head follow-up marker.
 
+Keep the complete marker on its own line in the native prompt. Never ask
+the worker to transcribe the contract again into a shell command. At the
+trusted root, use Bash to pass the persisted compact JSON as **data**:
+
+```bash
+--marker "Fluo recovery dispatch: <id>:<original.sha256>:$(<.omo/implementation-recovery/<id>/original.json)"
+```
+
+The lead supplies the exact run ID and digest and checks this single argv
+value against the complete issued marker before dispatch. Never evaluate
+JSON as shell code. The reader still authenticates the complete marker,
+registered worker, persisted binding and checkpoint.
+
 An older reader could reject the adoption marker before checkout access.
 Only for the first approved verification-only remediation, retain its
 `return` as `incomplete`, settle the worker and inspect the full native
@@ -474,11 +487,23 @@ the SHA-256 of that entire terminal session. Use the original `recovery
 --action adopt` command with the unchanged assignment, checkpoint, fresh
 settlement evidence and `--dev-env`, replacing **both** remediation options
 with `--replace-wait <approved-session-sha256>`. Never combine modes.
-Bind a distinct live worker once. Both previous runs and the original
-remediation approval remain mandatory through `record`. No edits, second
-replacement, executed checks, substitute evidence or verification credit.
+Bind a distinct live worker once. All previous runs and the original
+remediation approval remain mandatory through `record`. No edits, executed
+checks, substitute evidence or verification credit.
 Run all original checks from the beginning, independently verify and review
 as above.
+
+If the replacement itself stopped **before release** because a worker
+transcribed the marker incorrectly, preserve this distinct incident too.
+Only one separately approved correction of this delivery is allowed.
+Require the same canonical command and a single quoted JSON argument
+with the original ID, digest and assignment, an authenticated
+`stale scope resume marker` rejection and no other work. Never use that
+rejected data as input. After confirming settlement, pass the newly
+approved full session digest as `--replace-wait`. Keep any original
+retirement options unchanged. The earlier wait digest remains bound in
+the original marker. Neither wait may be reused or dropped. Any subsequent
+failure stops; there is no general retry for checks or failed workers.
 
 ### Approved upstream integration after a blocked local check
 

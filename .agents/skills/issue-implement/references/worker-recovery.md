@@ -41,7 +41,9 @@ cumulative paths.
 
 On macOS the trusted `resume-wait` reader also supports a `verificationOnly`
 or `upstreamRepair` adoption with its **original adoption marker**, not a
-follow-up marker. Require `status:"released"` at the trusted root before
+follow-up marker. Use the lead's short Bash command to read the exact
+`original.json` bytes as a single quoted argument. Do not retype, reformat
+or edit the JSON. Require `status:"released"` at the trusted root before
 entering the checkout. This authenticates only the current live binding
 and checkpoint; it grants no extra work. Do not use this command for an
 ordinary adoption or a managed worker.

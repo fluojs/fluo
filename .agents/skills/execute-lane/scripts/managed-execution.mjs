@@ -452,13 +452,23 @@ export function reservedArchive(root, input, native, task) {
   return { session_sha256, requirement_sha256, reads };
 }
 
-export function verifyUnreleasedWait(root, input, native, task, marker, sessionHash) {
+export function verifyUnreleasedWait(root, input, native, task, marker, sessionHash, rejectedMarker = false) {
   const lane = join(root, '.omo/lanes', `${input.lane_id}.json`);
   const cli = join(root, '.agents/skills/execute-lane/scripts/lane-v4-cli.mjs');
-  const command = `${process.execPath} ${cli} resume-wait --root ${quote(root)} --lane ${quote(lane)} --issue ${input.issue_number} --marker ${quote(marker)}`;
+  const prefix = `${process.execPath} ${cli} resume-wait --root ${quote(root)} --lane ${quote(lane)} --issue ${input.issue_number} --marker `;
+  const command = prefix + quote(marker);
   check([process.execPath, cli].every(path => /^\/[\w./-]+$/u.test(path)) &&
     task.spawn_spec.prompt.split('\n').includes(command), 'unexpected wait command');
-  unstartedReads(native, task, sessionHash, { command, root });
+  const matches = actual => {
+    if (!rejectedMarker) return actual === command;
+    // Never execute or adopt the rejected argument. Prove the whole shell
+    // command still consisted of the same reader and one quoted data value.
+    const value = actual.slice(prefix.length + 1, -1).replaceAll("'\\''", "'");
+    const anchor = marker.slice(0, marker.indexOf('{'));
+    return value !== marker && value.startsWith(anchor) && !/[\r\n\0]/u.test(value)
+      && actual === prefix + quote(value) && isDeepStrictEqual(JSON.parse(value.slice(anchor.length)).input, input);
+  };
+  unstartedReads(native, task, sessionHash, { matches, root, rejectedMarker });
 }
 
 function unstartedReads(native, task, sessionHash, wait) {
@@ -483,7 +493,7 @@ function unstartedReads(native, task, sessionHash, wait) {
           item.id && !calls.has(item.id), 'unstarted assignment contains non-read or duplicate call');
         if (wait && item.name === 'bash') {
           const args = item.arguments;
-          check(!pending.size && args?.command === wait.command && (args.run_in_background ?? false) === false &&
+          check(!pending.size && typeof args?.command === 'string' && wait.matches(args.command) && (args.run_in_background ?? false) === false &&
             Object.keys(args).every(key => ['command', 'description', 'timeout', 'run_in_background',
               'auto_reap_minutes', 'cols', 'rows'].includes(key)), 'unexpected wait invocation');
           waitId = item.id;
@@ -498,7 +508,8 @@ function unstartedReads(native, task, sessionHash, wait) {
     } else if (message?.role === 'toolResult') {
       if (waitId) {
         const failure = { status: 'blocked', kind: 'input-preparation', fix_back_eligible: false,
-          error: 'workflow-preparation: recovery: resume is not awaiting release' };
+          error: wait.rejectedMarker ? 'workflow-preparation: recovery: stale scope resume marker'
+            : 'workflow-preparation: recovery: resume is not awaiting release' };
         check(!rejected && message.toolCallId === waitId && message.toolName === 'bash' && message.isError === true &&
           message.content.length === 1 && message.content[0].type === 'text' &&
           message.content[0].text.trim() === `${JSON.stringify(failure)}\n\nCommand exited with code 1`,

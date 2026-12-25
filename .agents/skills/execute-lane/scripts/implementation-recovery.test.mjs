@@ -647,7 +647,7 @@ for (const scenario of ['clean', 'altered', 'retired']) test(`macOS adoption: up
   assert.equal(f.step('record', result).status, 'accepted');
 });
 
-for (const expired of [false, true]) test(`macOS adoption: release only the persisted verification worker; replace one authenticated pre-release failure, expired=${expired}`, {
+for (const scenario of ['live', 'retired', 'marker']) test(`macOS adoption: release only the persisted verification worker, ${scenario}`, {
   skip: process.platform !== 'darwin',
 }, t => {
   const f = failedAdoption(t);
@@ -707,16 +707,43 @@ for (const expired of [false, true]) test(`macOS adoption: release only the pers
   assert.throws(() => replace(writeSession({ command }, result.replace('blocked', 'released'))), /wait/);
   writeSession({ command });
   let fresh;
-  if (expired) {
+  let retirementApproval;
+  if (scenario !== 'live') {
     const archive = retirement(f, digest);
     archive.task();
     archive.session();
-    fresh = f.adopt({ replaceWait: digest, retirement: archive.approve(f.remediation) });
+    retirementApproval = archive.approve(f.remediation);
+    fresh = f.adopt({ replaceWait: digest, retirement: retirementApproval });
   } else fresh = replace(digest);
   assert.equal(fresh.verificationOnly.head_sha, f.result.head_sha);
   assert.notEqual(fresh.marker, first.marker);
   assert.equal(f.saved().history.at(-1).id, failed.id);
-  f.dispatch('st_c', fresh.marker)([block('final_answer', JSON.stringify(f.result))]);
+  if (scenario === 'marker') {
+    const prefix = command.slice(0, -quote(first.marker).length);
+    const expected = `${prefix}${quote(fresh.marker)}`;
+    const wrong = `${prefix}${quote(fresh.marker.replace('"tools":[]', '"tools":[{"name":"sh"}]'))}`;
+    assert.notEqual(expected, wrong);
+    f.dispatch('st_c', fresh.marker, false, `${expected}\n${fresh.marker}`)([block('final_answer', 'Rejected wait.')]);
+    const second = join(f.native, 'children/st_c/sessions/st_c/session.jsonl');
+    const [start, end] = readFileSync(second, 'utf8').split('\n');
+    const rejection = result.replace('resume is not awaiting release', 'stale scope resume marker');
+    const submit = (command, response = rejection) => {
+      const bytes = [start, call({ command }), response, end].join('\n');
+      writeFileSync(second, bytes);
+      return { replaceWait: hash(bytes), retirement: retirementApproval };
+    };
+    const accepted = submit(wrong);
+    assert.deepEqual(f.step('return').reasons, ['missing-result']);
+    for (const attempt of [() => submit(expected), () => submit(`${wrong}; true`),
+      () => submit(wrong, result), () => submit(wrong.replace('--issue 42', '--issue 43'))]) {
+      assert.throws(() => f.adopt(attempt()), /wait/);
+    }
+    submit(wrong);
+    fresh = f.adopt(accepted);
+    assert.equal(f.saved().history.length, 3);
+    assert.equal(fresh.verificationOnly.head_sha, f.result.head_sha);
+  }
+  f.dispatch('st_d', fresh.marker)([block('final_answer', JSON.stringify(f.result))]);
   assert.equal(f.step('return').status, 'accepted');
   assert.throws(() => replace(digest), /wait/);
   assert.throws(() => f.step('record', f.result), /fresh independent/);

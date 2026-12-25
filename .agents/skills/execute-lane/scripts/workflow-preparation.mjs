@@ -1994,7 +1994,7 @@ export function checkUnstartedPredecessor(root, state, replacement, checkpoint) 
 
 // A rejected wait is not a verification attempt. Keep its native identity
 // and every prior receipt; never extend this to an executed command.
-function verifyWaitFailure(root, failed, accepted, input, checkpoint, session, observeTask) {
+function verifyWaitFailure(root, failed, accepted, input, checkpoint, session, observeTask, earlier) {
   requireInput(process.platform === 'darwin' && digest(session) && failed?.stage === 'incomplete'
     && failed.adoption === checkpoint && isDeepStrictEqual(failed.binding, input), 'adoption: invalid wait replacement');
   exact(failed, ['id', 'original', 'binding', 'stage', 'adoption', 'verificationOnly', 'dispatch', 'returned', 'incomplete'],
@@ -2008,7 +2008,7 @@ function verifyWaitFailure(root, failed, accepted, input, checkpoint, session, o
   const marker = `Fluo recovery dispatch: ${failed.id}:${failed.original.sha256}:${JSON.stringify(original)}`;
   const { identity } = dispatch;
   const { task } = returned.observed;
-  requireInput(proof.remediation && isDeepStrictEqual(original, { input, contract: accepted,
+  requireInput(proof.remediation && isDeepStrictEqual(original, { input, contract: accepted, ...earlier,
     checkpoint, verificationOnly: proof.candidate }) && dispatch.artifactVersion === 1
     && identity.parent === recoveryHost(root).lead.id && task.status === 'completed'
     && returned.result === null && retainedResult(root, store, dispatch, returned, marker, observeTask) === null
@@ -2016,8 +2016,24 @@ function verifyWaitFailure(root, failed, accepted, input, checkpoint, session, o
     && isDeepStrictEqual(admission.reasons, ['missing-result']) && isDeepStrictEqual(admission.processes, [])
     && isDeepStrictEqual(admission.changes, { staged: [], unstaged: [], untracked: [] })
     && sha256(readFileSync(identity.sessionPath)) === session, 'adoption: changed wait failure evidence');
-  verifyUnreleasedWait(root, input, identity, task, marker, session);
+  verifyUnreleasedWait(root, input, identity, task, marker, session, Boolean(earlier));
   return { proof, identity };
+}
+
+function verifyWaitHistory(root, history, contract, input, checkpoint, binding, observeTask) {
+  const { waitSession, rejectedMarker, retirement } = binding;
+  requireInput(history.length === (rejectedMarker ? 3 : 2), 'adoption: invalid wait history');
+  const first = verifyWaitFailure(root, history[1], contract, input, checkpoint, waitSession, observeTask);
+  const proof = retirement ? { ...first.proof, session_sha256: null } : first.proof;
+  const identities = [first.identity];
+  if (rejectedMarker) {
+    const earlier = { waitSession, ...(retirement ? { retirement } : {}) };
+    const second = verifyWaitFailure(root, history[2], contract, input, checkpoint, rejectedMarker, observeTask, earlier);
+    requireInput(isDeepStrictEqual(second.proof, proof) && first.identity.id !== second.identity.id
+      && first.identity.child !== second.identity.child, 'adoption: changed wait chain');
+    identities.push(second.identity);
+  }
+  return { proof, identities };
 }
 
 /** @param {(index: number) => void} [beforeVerification] Synchronously revalidate the reservation before each local check. */
@@ -2036,11 +2052,17 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
       if (action === 'adopt') {
         requireInput(digest(adoption), 'adoption: missing checkpoint');
         if (argument.replaceWait !== undefined) {
-          requireInput(state?.history?.length === 1 && !argument.verificationOnly && !argument.remediation &&
+          requireInput([1, 2].includes(state?.history?.length) && !argument.verificationOnly && !argument.remediation &&
             !argument.approval && !argument.upstreamRepair && !argument.historical, 'adoption: incompatible wait replacement');
           const { history, ...failed } = state;
-          const { proof } = verifyWaitFailure(root, failed, accepted, argument.wrapper.input, adoption, argument.replaceWait, observeTask);
-          waitFailure = { failed, session: argument.replaceWait };
+          const binding = history.length === 1 ? { waitSession: argument.replaceWait } : {
+            waitSession: recoveryStore(root, failed.id).json(failed.original).waitSession,
+            rejectedMarker: argument.replaceWait,
+          };
+          const runs = [...history, failed];
+          const { proof } = verifyWaitHistory(root, runs, accepted, argument.wrapper.input, adoption,
+            { ...binding, retirement }, observeTask);
+          waitFailure = { runs, binding };
           state = history[0];
           argument = { ...argument, remediation: proof.remediation, approval: proof.approval };
         }
@@ -2055,7 +2077,7 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
           requireInput(argument.remediation && !argument.verificationOnly && !argument.historical
             && argument.upstreamRepair === undefined, 'adoption: separate approved remediation required');
           const proof = verifyLostCandidate(root, state, accepted, argument.wrapper.input, adoption, observeTask,
-            argument.remediation, argument.approval, { retirement, waitSession: waitFailure?.session });
+            argument.remediation, argument.approval, { retirement, waitSession: waitFailure?.binding.waitSession });
           if (proof.repair) baseline = proof;
           else verificationOnly = proof;
         } else if (argument.verificationOnly) {
@@ -2129,7 +2151,7 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
       const store = recoveryStore(root, id);
       const original = store.put('original.json', { input: prepared.input, contract: accepted,
         ...(retirement ? { retirement } : {}),
-        ...(waitFailure ? { waitSession: waitFailure.session } : {}),
+        ...waitFailure?.binding,
         ...(baseline?.remediation ? { upstreamApproval: baseline.approval } : {}),
         ...(verificationOnly ? { verificationOnly: verificationOnly.candidate, checkpoint: adoption } : {}) });
       const { history = [], ...previous } = state ?? {};
@@ -2141,7 +2163,7 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
         ...(failedCandidate ? { failedCandidate } : {}),
         ...(verificationOnly ? { verificationOnly: store.put('verification-only.json', verificationOnly) } : {}),
         ...(baseline ? { baseline: store.put('baseline.json', { ...baseline, adoption }) } : {}),
-        ...(state ? { history: [...history, { ...previous, ...retired }, ...(waitFailure ? [waitFailure.failed] : [])] } : {}) },
+        ...(state ? { history: waitFailure?.runs ?? [...history, { ...previous, ...retired }] } : {}) },
         output: { ...prepared, ...execution, ...(adoption ? { adoption, revalidate: accepted.validation } : {}),
           ...(verificationOnly ? { verificationOnly: verificationOnly.candidate } : {}),
           ...(baseline ? { upstreamRepair: baseline.repair, failedHead: baseline.failedHead } : {}),
@@ -2156,14 +2178,11 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
     const checkFailedSource = () => {
       if (state.verificationOnly || original.verificationOnly) {
         const proof = store.json(state.verificationOnly);
-        if (original.waitSession) {
-          unreleased = verifyWaitFailure(root, failedPredecessor, accepted, original.input, state.adoption, original.waitSession, observeTask);
-          // Preserve the previously observed digest in history. A retired
-          // source has no live transcript to hash again.
-          requireInput(isDeepStrictEqual(unreleased.proof, original.retirement
-            ? { ...proof, session_sha256: unreleased.proof.session_sha256 } : proof), 'adoption: changed wait predecessor');
+        if (original.waitSession || original.rejectedMarker) {
+          unreleased = verifyWaitHistory(root, state.history, accepted, original.input, state.adoption, original, observeTask);
+          requireInput(isDeepStrictEqual(unreleased.proof, proof), 'adoption: changed wait predecessor');
         }
-        requireInput(state.history?.length === (unreleased ? 2 : 1) && original.checkpoint === state.adoption
+        requireInput((unreleased || state.history?.length === 1) && original.checkpoint === state.adoption
           && isDeepStrictEqual(original.verificationOnly, proof.candidate)
           && isDeepStrictEqual(proof, verifyLostCandidate(root, state.history[0], accepted, original.input,
             state.adoption, observeTask, proof.remediation, proof.approval,
@@ -2514,8 +2533,8 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
           && observed.task.status === 'running', 'adoption: expected a fresh live worker for upstream repair');
       }
       if (state.failedCandidate || state.verificationOnly) {
-        if (unreleased) requireInput(observed.identity.id !== unreleased.identity.id &&
-          observed.identity.child !== unreleased.identity.child, 'adoption: reused wait worker');
+        if (unreleased) requireInput(unreleased.identities.every(previous => observed.identity.id !== previous.id &&
+          observed.identity.child !== previous.child), 'adoption: reused wait worker');
         const prior = state.verificationOnly ? store.json(state.verificationOnly).identity : state.failedCandidate.identity;
         requireInput(observed.identity.id !== prior.id && observed.identity.child !== prior.child &&
           observed.identity.parent === prior.parent && observed.task.status === 'running',
