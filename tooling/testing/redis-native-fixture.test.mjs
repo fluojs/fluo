@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -9,6 +9,14 @@ import { EventEmitter } from 'node:events';
 import { parseRedisPort, redisReady, startRedisFixture } from './redis-native-fixture.mjs';
 
 const lockedRedisImage = JSON.parse(readFileSync(new URL('../ci/environment.lock.json', import.meta.url), 'utf8')).redis.image;
+const acquiredId = 'b'.repeat(64);
+
+function acquired(child) {
+  return (_, args) => {
+    writeFileSync(args[args.indexOf('--cidfile') + 1], acquiredId);
+    return child;
+  };
+}
 
 test('recognizes split Redis readiness output from either stream', () => {
   assert.equal(redisReady(['Ready to accept ', 'connections']), true);
@@ -38,7 +46,7 @@ test('does not return after Redis log and docker port before host TCP accepts', 
   const fixture = startRedisFixture({
     containerName: 'fixture',
     execFile: async () => ({ stdout: '127.0.0.1:6379\n' }),
-    spawn: () => child,
+    spawn: acquired(child),
     waitForTcp: () => {
       tcpSubscribed();
       return new Promise((resolve) => { allowTcp = resolve; });
@@ -115,7 +123,7 @@ async function checkStartupBudget(advancing) {
       return { stderr: '', stdout: args[0] === 'port' ? '127.0.0.1:6379\n' : '' };
     },
     now: () => advancing ? clock : 0,
-    spawn: () => { clock += 10; return child; },
+    spawn: (...args) => { clock += 10; return acquired(child)(...args); },
     waitForTcp: async (_port, remaining) => { tcpBudget = remaining; },
   });
   await readinessSubscribedSignal;
@@ -150,7 +158,7 @@ test('preserves primary and cleanup failures in the diagnostic artifact', async 
       }
       return { stderr: '', stdout: args[0] === 'port' ? '127.0.0.1:6379\n' : '' };
     },
-    spawn: () => child,
+    spawn: acquired(child),
     waitForTcp: async () => {},
   });
   await readinessSubscribedSignal;
@@ -180,6 +188,7 @@ test('preserves primary and cleanup failures in the diagnostic artifact', async 
 
 function controlledChild() {
   const child = new EventEmitter();
+  child.kill = () => false;
   child.stdout = new EventEmitter();
   child.stderr = new EventEmitter();
   const subscribed = Promise.withResolvers();
@@ -191,6 +200,130 @@ function controlledChild() {
   };
   return { child, subscribed: subscribed.promise };
 }
+
+test('Redis fixture: fragments from different streams cannot authorize a port lookup', async () => {
+  const { child, subscribed } = controlledChild();
+  let queried = false;
+  const starting = startRedisFixture({
+    containerName: 'fixture',
+    spawn: () => child,
+    execFile: async (_, args) => {
+      if (args[0] === 'port') queried = true;
+      return { stdout: '127.0.0.1:6379' };
+    },
+    waitForTcp: async () => {},
+  });
+
+  await subscribed;
+  child.stdout.emit('data', 'Ready to ');
+  child.stderr.emit('data', 'accept connections');
+  await new Promise((resolve) => setImmediate(resolve));
+  child.emit('close', 1, null);
+
+  await assert.rejects(starting, /exited code=1/u);
+  assert.equal(queried, false);
+});
+
+test('Redis fixture: spawn failure before close never stops a namesake', async () => {
+  const { child, subscribed } = controlledChild();
+  const failure = new Error('docker unavailable');
+  const stopped = [];
+  const starting = startRedisFixture({
+    containerName: 'occupied',
+    spawn: () => child,
+    execFile: async (_, args) => {
+      if (args[0] === 'stop') stopped.push(args.at(-1));
+      return { stdout: '' };
+    },
+  });
+
+  await subscribed;
+  child.emit('error', failure);
+  setImmediate(() => child.emit('close', -1, null));
+
+  await assert.rejects(starting, (error) => error === failure);
+  assert.deepEqual(stopped, []);
+});
+
+async function fixtureAfterCliLoss(execFile, now = () => 0) {
+  const { child, subscribed } = controlledChild();
+  const starting = startRedisFixture({
+    containerName: 'reusable-name',
+    budgetMs: 100,
+    now,
+    spawn: acquired(child),
+    execFile: async (_, args, options) => {
+      if (args[0] === 'pull') return { stdout: '' };
+      if (args[0] === 'port') return { stdout: '127.0.0.1:6379' };
+      return execFile(args, options.timeout);
+    },
+    waitForTcp: async () => {},
+  });
+  await subscribed;
+  child.stdout.emit('data', 'Ready to accept connections');
+  const fixture = await starting;
+  child.emit('close', null, 'SIGKILL');
+  return fixture;
+}
+
+test('Redis fixture: CLI loss still stops the acquired container once within the remaining budget', async () => {
+  let clock = 0;
+  const running = new Set([acquiredId, 'reusable-name']);
+  const fixture = await fixtureAfterCliLoss((args, timeout) => {
+    if (args[0] === 'ps') {
+      assert.equal(timeout, 100);
+      assert.ok(args.includes(`id=${acquiredId}`));
+      clock += 35;
+      return { stdout: `${acquiredId}\n` };
+    }
+    assert.equal(args[0], 'stop');
+    assert.equal(timeout, 65);
+    assert.equal(running.delete(args.at(-1)), true);
+    return { stdout: acquiredId };
+  }, () => clock);
+  clock = 500;
+
+  await Promise.all([fixture.cleanup(), fixture.cleanup()]);
+  await fixture.cleanup();
+
+  assert.deepEqual([...running], ['reusable-name']);
+});
+
+test('Redis fixture: an already removed ID leaves a same-name replacement untouched', async () => {
+  let observed = false;
+  const fixture = await fixtureAfterCliLoss((args) => {
+    assert.equal(args[0], 'ps', 'must not stop an absent ID or its namesake');
+    assert.ok(args.includes(`id=${acquiredId}`));
+    observed = true;
+    return { stdout: '' };
+  });
+
+  await fixture.cleanup();
+
+  assert.equal(observed, true);
+});
+
+test('Redis fixture: daemon lookup failure after CLI loss preserves the original error for each caller', async () => {
+  const primary = new Error('consumer failed');
+  const lookup = new Error('daemon unavailable');
+  const fixture = await fixtureAfterCliLoss(() => { throw lookup; });
+
+  const [consumer, teardown] = await Promise.allSettled([fixture.cleanup(primary), fixture.cleanup()]);
+
+  assert.ok(consumer.reason instanceof AggregateError);
+  assert.equal(consumer.reason.errors[0], primary);
+  assert.equal(consumer.reason.errors[1], lookup);
+  assert.equal(teardown.reason, lookup);
+});
+
+test('Redis fixture: unexpected lookup output is not proof of removal or ownership', async () => {
+  const fixture = await fixtureAfterCliLoss((args) => {
+    assert.equal(args[0], 'ps');
+    return { stdout: 'a'.repeat(64) };
+  });
+
+  await assert.rejects(fixture.cleanup(), /unexpected container ID/u);
+});
 
 test('startup uses decreasing budgets and late cleanup gets its own deadline', async (t) => {
   const directory = mkdtempSync(join(tmpdir(), 'fluo-redis-success-'));
@@ -211,7 +344,7 @@ test('startup uses decreasing budgets and late cleanup gets its own deadline', a
       if (args[0] === 'stop') { clock += 30; child.emit('close', 0, null); }
       return { stdout: args[0] === 'port' ? '127.0.0.1:6379\n' : '' };
     },
-    spawn: () => { clock = 30; return child; },
+    spawn: (...args) => { clock = 30; return acquired(child)(...args); },
     waitForTcp: async (_port, timeout) => {
       timeouts.push(['tcp', timeout]);
       clock = 80;
@@ -247,7 +380,7 @@ for (const expired of [false, true]) {
       budgetMs: 100,
       containerName: 'fixture',
       now: () => clock,
-      spawn: () => child,
+      spawn: acquired(child),
       execFile: async (_command, args, options) => {
         calls.push([args[0], options.timeout]);
         if (args[0] === 'port') throw failure;
@@ -307,7 +440,7 @@ test('cleanup bounds stop and child close with one fresh finite budget', async (
     budgetMs: 100,
     containerName: 'fixture',
     now: () => clock,
-    spawn: () => child,
+    spawn: acquired(child),
     waitForTcp: async () => {},
     execFile: async (_command, args) => {
       if (args[0] === 'stop') {
@@ -364,7 +497,7 @@ test('startup and stop failures retain exact identities and ordered phase diagno
   const starting = startRedisFixture({
     containerName: 'fixture',
     diagnosticPath,
-    spawn: () => child,
+    spawn: acquired(child),
     execFile: async (_command, args) => {
       if (args[0] === 'port') throw primary;
       if (args[0] === 'stop') throw cleanupError;
@@ -434,10 +567,13 @@ test('readiness expires at the shared startup deadline after pull and spawn cons
     execFile: async (_command, args, options) => {
       commands.push([args[0], options.timeout]);
       if (args[0] === 'pull') t.mock.timers.tick(20);
-      if (args[0] === 'stop') child.emit('close', 0, null);
+      if (args[0] === 'stop') {
+        assert.equal(args.at(-1), acquiredId);
+        child.emit('close', 0, null);
+      }
       return { stdout: '' };
     },
-    spawn: () => { t.mock.timers.tick(10); return child; },
+    spawn: (...args) => { t.mock.timers.tick(10); return acquired(child)(...args); },
   }).then(
     (value) => { outcome = value; },
     (error) => { outcome = error; },
