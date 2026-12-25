@@ -3748,10 +3748,16 @@ function checkFirstRedDelivery(root, issue, observation, common) {
   requireInput(isDeepStrictEqual(retained, original) && common.fix_back_red.length === original.findings.length,
     'first RED: delivered evidence differs from current BLOCK');
   const previousTree = implementationBinding(root, common.implementation, observation.headSha, observation.preflight);
+  const context = { input: common, root, tree: common.tree_sha, first: original,
+    read: (ref, label) => readPreparationArtifact(common.artifact_root, ref, label) };
   for (const [index, pair] of common.fix_back_red.entries()) {
     exact(pair, ['reference', 'receipt'], 'first RED delivery pair');
     const replay = readProjectedRed(common, root, common.checkout, previousTree, pair.reference, original, index);
     requireInput(isDeepStrictEqual(pair.receipt, replay.receipt), 'first RED: delivered replay receipt differs from capture');
+    const matches = common.evidence.filter(check => check.command === replay.receipt.command);
+    requireInput(matches.length === 1 && common.required_checks.filter(command => command === replay.receipt.command).length === 1,
+      'first RED: expected one corresponding GREEN command');
+    readFocusedCheck(context, matches[0], replay.receipt);
   }
 }
 
@@ -4468,6 +4474,45 @@ function readProjectedRed(input, root, checkout, previousTree, reference, first,
   return { reference, receipt: red, redRoot };
 }
 
+function readFocusedCheck({ input, root, tree, first, read }, check, selected) {
+  exact(check, ['command', 'receipt'], 'focused evidence');
+  const receiptBytes = read(check.receipt, 'focused receipt');
+  let receipt;
+  try { receipt = JSON.parse(receiptBytes); }
+  catch (error) { throw new WorkflowPreparationError(`focused receipt: incomplete JSON: ${error.message}`); }
+  requireInput(receipt.version === 1 && receipt.complete === true && receipt.command === check.command
+    && receipt.head_sha === input.head_sha && receipt.tree_sha === tree
+    && receipt.contract_sha256 === input.contract.sha256, 'focused receipt: stale head/tree/contract or incomplete receipt');
+  requireInput(receipt.status === 'passed' && receipt.exit_code === 0 && receipt.signal === null
+    && Number.isFinite(receipt.duration_ms) && receipt.duration_ms >= 0,
+  'focused receipt: no completed passing command');
+  if (selected) {
+    requireInput(isDeepStrictEqual(receipt.argv, selected.argv), 'RED receipt: passing focused argv differs');
+  }
+  const stdout = read(receipt.stdout, 'focused stdout').toString();
+  read(receipt.stderr, 'focused stderr');
+  if (!selected?.test_results) {
+    if (first && selected) firstTap(receipt, stdout, selected.failure, true);
+    return { receipt, stdout };
+  }
+  const witness = first ? realpathSync(receipt.capture_checkout) : realpathSync(input.checkout);
+  requireInput(receipt.test_results && receipt.completion && digest(receipt.run_id)
+    && receipt.capture_checkout === witness, 'GREEN Vitest proof: missing captured completion for the corrected checkout');
+  if (first) {
+    correctedCheckout(root, witness, input.head_sha, tree);
+    redCommand(selected.command, selected.argv, [selected.failure.file], witness);
+  }
+  const report = read(receipt.test_results, 'test results');
+  const completion = read(receipt.completion, 'GREEN Vitest private completion');
+  requireInput(receipt.test_results.path !== receipt.completion.path && completion.equals(report),
+    'GREEN Vitest proof: reporter output differs from private completion');
+  requireVitestRun(report, receipt.run_id, 'GREEN Vitest proof');
+  requireInput(checkoutFile(witness, reportPath, 'GREEN Vitest proof').equals(report)
+    && checkoutFile(witness, greenSealPath, 'GREEN Vitest proof').equals(receiptBytes),
+  'GREEN Vitest proof: evidence does not match the retained corrected-checkout capture');
+  return { receipt, stdout, green: vitestProof(report, selected.failure, 'passed') };
+}
+
 export function prepareReviewInput(input) {
   const footprint = authenticatedFootprint(input.root, input.footprint);
   const { readable_index: suppliedIndex, fix_back_red: redReference, fix_back_biome: biomeRequest,
@@ -4693,24 +4738,7 @@ export function prepareReviewInput(input) {
       throw new WorkflowPreparationError(`${label}: invalid JSON: ${error.message}`);
     }
   };
-  const greenWitness = (receipt, receiptBytes, selected, read = readEvidence) => {
-    const witness = first ? realpathSync(receipt.capture_checkout) : checkout;
-    requireInput(receipt.test_results && receipt.completion && digest(receipt.run_id)
-      && receipt.capture_checkout === witness, 'GREEN Vitest proof: missing captured completion for the corrected checkout');
-    if (first) {
-      correctedCheckout(root, witness, input.head_sha, tree);
-      redCommand(selected.command, selected.argv, [selected.failure.file], witness);
-    }
-    const report = read(receipt.test_results, 'test results');
-    const completion = read(receipt.completion, 'GREEN Vitest private completion');
-    requireInput(receipt.test_results.path !== receipt.completion.path && completion.equals(report),
-      'GREEN Vitest proof: reporter output differs from private completion');
-    requireVitestRun(report, receipt.run_id, 'GREEN Vitest proof');
-    requireInput(checkoutFile(witness, reportPath, 'GREEN Vitest proof').equals(report)
-      && checkoutFile(witness, greenSealPath, 'GREEN Vitest proof').equals(receiptBytes),
-    'GREEN Vitest proof: evidence does not match the retained corrected-checkout capture');
-    return vitestProof(report, selected.failure, 'passed');
-  };
+  const focused = { input, root, tree, first, read: readEvidence };
   const nodeSummary = (stdout, source) => {
     const summary = {};
     for (const match of stdout.matchAll(/^(?:#|\u2139)\s+(tests|suites|pass|fail|cancelled|skipped|todo)\s+(\d+)\s*$/gmu)) {
@@ -4718,34 +4746,14 @@ export function prepareReviewInput(input) {
     }
     return Object.hasOwn(summary, 'tests') ? { source, summary } : null;
   };
-  const capturedGreen = new Map();
   let frozenInstall;
   let fullFileSuite;
   for (const check of input.evidence) {
-    exact(check, ['command', 'receipt'], 'focused evidence');
     requireInput(input.required_checks.includes(check.command) && !observedCommands.has(check.command),
       'review preparation: unexpected/duplicate focused command');
     observedCommands.add(check.command);
-    let receipt;
-    const receiptBytes = readEvidence(check.receipt, 'focused receipt');
-    try { receipt = JSON.parse(receiptBytes); }
-    catch (error) {
-      if (error instanceof WorkflowPreparationError) throw error;
-      throw new WorkflowPreparationError(`focused receipt: incomplete JSON: ${error.message}`);
-    }
-    requireInput(receipt.version === 1 && receipt.complete === true && receipt.command === check.command
-      && receipt.head_sha === input.head_sha && receipt.tree_sha === tree
-      && receipt.contract_sha256 === input.contract.sha256, 'focused receipt: stale head/tree/contract or incomplete receipt');
-    requireInput(receipt.status === 'passed' && receipt.exit_code === 0 && receipt.signal === null
-      && Number.isFinite(receipt.duration_ms) && receipt.duration_ms >= 0,
-    'focused receipt: no completed passing command');
     const selectedRed = pairs.find(pair => pair.receipt.command === check.command)?.receipt;
-    if (selectedRed) {
-      requireInput(isDeepStrictEqual(receipt.argv, selectedRed.argv), 'RED receipt: passing focused argv differs');
-    }
-    const stdout = readEvidence(receipt.stdout, 'focused stdout').toString();
-    readEvidence(receipt.stderr, 'focused stderr');
-    if (first && selectedRed && !selectedRed.test_results) firstTap(receipt, stdout, selectedRed.failure, true);
+    const { receipt, stdout, green } = readFocusedCheck(focused, check, selectedRed);
     const selectedCoverage = coverageSelections.find(selection => selection.command === check.command);
     if (selectedCoverage) {
       requireInput(isDeepStrictEqual(receipt.argv, selectedCoverage.argv),
@@ -4773,10 +4781,8 @@ export function prepareReviewInput(input) {
       fullFileSuite = { command: check.command, receipt: check.receipt };
     }
     let testResults = null;
-    if (selectedRed?.test_results) {
-      const report = greenWitness(receipt, receiptBytes, selectedRed);
-      capturedGreen.set(check.command, { receipt, receiptBytes });
-      testResults = { source: receipt.test_results, stats: report.stats };
+    if (green) {
+      testResults = { source: receipt.test_results, stats: green.stats };
     } else if (receipt.test_results) {
       const report = readReport(receipt.test_results, 'test results');
       requireInput(report && Array.isArray(report.suites) && report.stats && typeof report.stats === 'object',
@@ -4938,11 +4944,10 @@ export function prepareReviewInput(input) {
     for (const name of ['regression_patch', 'stdout', 'stderr', ...(red.test_results ? ['test_results'] : [])]) {
       readPreparationArtifact(redRoot, red[name], `RED ${name}`);
     }
-    const green = capturedGreen.get(red.command);
-    if (green) {
+    if (red.test_results) {
       redCommand(red.command, red.argv, [red.failure.file], checkout);
-      greenWitness(green.receipt, green.receiptBytes, red,
-        (reference, label) => readPreparationArtifact(input.artifact_root, reference, label));
+      readFocusedCheck({ ...focused, read: (ref, label) => readPreparationArtifact(input.artifact_root, ref, label) },
+        input.evidence.find(check => check.command === red.command), red);
     }
   }
   // Recheck after reading evidence: moving the checkout during preparation is blocked.

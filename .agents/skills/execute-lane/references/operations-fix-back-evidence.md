@@ -212,9 +212,10 @@ historical RED or resolution of that issue.
    identify the exact regular file and line in that execution's checkout,
    not a matching suffix or later caller. The current plan's BLOCK head
    determines the obligation even if a wrapper supplies another ancestor.
-   Delivery reopens `common.fix_back_first_red.reference` and each ordered
-   `common.fix_back_red` entry's `{reference,receipt}`; a matching count
-   alone is not evidence. Do not omit an unsuccessful pair.
+   Delivery reopens `common.fix_back_first_red.reference`, each ordered
+   `common.fix_back_red` entry's `{reference,receipt}` and its one matching
+   GREEN command. Keep the GREEN streams and Vitest seals through admission.
+   A matching count alone is not evidence. Do not omit an unsuccessful pair.
    Reviewers get all originals and pairs; only fresh
    independent review and the remaining gates can advance the issue.
    Outside this route, retain the historical single-reference format.

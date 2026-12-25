@@ -1041,6 +1041,10 @@ for (const scenario of ['setup', 'nested']) test(`first RED: completed global ${
     writeFileSync(authority, JSON.stringify({ grant: hash(grant), parent_session_id: parent, native_root,
       reviewers: sessions(reviews).map((record, i) => ({ reviewer: reviews[i].reviewer, ...record })) }), { mode: 0o600 });
     preparation.verifyReviewerDelivery(root, 42, obs, { reviews }, authority);
+    const last = JSON.parse(readFileSync(join(input.artifact_root, input.evidence.at(-1).receipt.path)));
+    writeFileSync(join(input.artifact_root, last.completion.path), '{}');
+    assert.throws(() => preparation.verifyReviewerDelivery(root, 42, obs, { reviews }, authority),
+      /GREEN Vitest private completion/);
   } else verify();
   writeFileSync(join(original, '0/stderr'), '');
   assert.throws(verify, /first RED: expected authenticated global setup failure/);
@@ -1093,6 +1097,13 @@ test('first RED: delivery rechecks references and pair contents against the curr
   };
 
   verify(prepared.common);
+  assert.throws(() => verify({ ...prepared.common, evidence: [], required_checks: [] }), /GREEN/);
+  const [green] = prepared.common.evidence;
+  const changed = JSON.parse(readFileSync(join(input.artifact_root, green.receipt.path)));
+  changed.argv = ['node', '--version'];
+  assert.throws(() => verify({ ...prepared.common, evidence: [{
+    command: green.command, receipt: store('wrong-green.json', changed),
+  }] }), /argv differs/);
   const pair = prepared.common.fix_back_red[0];
   const wrong = { ...pair, receipt: { ...pair.receipt, command: 'substitute' } };
   assert.throws(() => verify({ ...prepared.common, fix_back_red: [wrong] }), /first RED/);
