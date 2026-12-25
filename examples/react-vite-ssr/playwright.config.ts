@@ -9,6 +9,7 @@ export default defineConfig({
   fullyParallel: false,
   outputDir: 'node_modules/.cache/playwright-results',
   testDir: './tests',
+  testMatch: '**/*.spec.ts',
   testIgnore: ['long-session*.spec.ts'],
   timeout: 30_000,
   use: {
