@@ -39,6 +39,13 @@ and all required focused checks. A complete committed candidate needs no
 empty commit. Return a fresh Result with original previous head and actual
 cumulative paths.
 
+On macOS the trusted `resume-wait` reader also supports a `verificationOnly`
+or `upstreamRepair` adoption with its **original adoption marker**, not a
+follow-up marker. Require `status:"released"` at the trusted root before
+entering the checkout. This authenticates only the current live binding
+and checkpoint; it grants no extra work. Do not use this command for an
+ordinary adoption or a managed worker.
+
 ### Verification only after Result loss
 
 If the lead supplies `verificationOnly`, it overrides ordinary adoption's

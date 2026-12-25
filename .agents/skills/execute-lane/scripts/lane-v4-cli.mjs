@@ -2102,7 +2102,13 @@ const main = async () => {
 		args.includes("--historical-producer") || !args.includes("--remediation-file") || !args.includes("--approve-remediation"))) {
 		throw recoveryError("adoption: remediation requires a separate report and explicit approval");
 	}
-	const guardedHandoff = verificationOnly || repairHandoff || remediation;
+	const replaceWait = args.includes("--replace-wait");
+	if (replaceWait && (!requestAdoption || verificationOnly || repairHandoff || remediation ||
+		args.includes("--upstream-repair") || args.includes("--historical-producer") ||
+		!/^[a-f0-9]{64}$/u.test(arg(args, "--replace-wait")))) {
+		throw recoveryError("adoption: wait replacement requires a separate approved session digest");
+	}
+	const guardedHandoff = verificationOnly || repairHandoff || remediation || replaceWait;
 	if (command === "recovery" && args.includes("--upstream-repair") && !repairHandoff) {
 		throw recoveryError("adoption: upstream repair requires a failed adoption");
 	}
@@ -2353,6 +2359,7 @@ const main = async () => {
 		if (adopting) {
 			if (entry.blocker && entry.blocker.phase !== argument.input.mode) throw recoveryError("adoption: phase mismatch");
 			argument = { checkpoint: entry.checkpoint.id, wrapper: argument,
+				...(replaceWait ? { replaceWait: arg(args, "--replace-wait") } : {}),
 				...(remediation ? { remediation: report, approval: arg(args, "--approve-remediation") } : {}),
 				...(verificationOnly ? { verificationOnly: true } : {}),
 				...(repairHandoff ? { upstreamRepair: arg(args, "--upstream-repair") } : {}),

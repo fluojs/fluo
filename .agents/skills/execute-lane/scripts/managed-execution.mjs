@@ -452,13 +452,24 @@ export function reservedArchive(root, input, native, task) {
   return { session_sha256, requirement_sha256, reads };
 }
 
-function unstartedReads(native, task, sessionHash) {
+export function verifyUnreleasedWait(root, input, native, task, marker, sessionHash) {
+  const lane = join(root, '.omo/lanes', `${input.lane_id}.json`);
+  const cli = join(root, '.agents/skills/execute-lane/scripts/lane-v4-cli.mjs');
+  const command = `${process.execPath} ${cli} resume-wait --root ${quote(root)} --lane ${quote(lane)} --issue ${input.issue_number} --marker ${quote(marker)}`;
+  check([process.execPath, cli].every(path => /^\/[\w./-]+$/u.test(path)) &&
+    task.spawn_spec.prompt.split('\n').includes(command), 'unexpected wait command');
+  unstartedReads(native, task, sessionHash, { command, root });
+}
+
+function unstartedReads(native, task, sessionHash, wait) {
   check(task.status === 'completed' && typeof task.final_response === 'string' &&
     !verifyManagedReturn({ native }, task) && !completedNativeResults(task.final_response).length,
   'expected terminal without Result');
   const events = eventsAt(native);
   const calls = new Set();
   const pending = new Set();
+  let waitId;
+  let rejected = false;
   for (const { message } of events) {
     if (message?.role === 'assistant') {
       check(!completedNativeResults(assistantText(message)).length, 'unexpected prior Result');
@@ -468,18 +479,40 @@ function unstartedReads(native, task, sessionHash) {
           check(typeof item.text === 'string' && !completedNativeResults(item.text).length, 'unexpected prior Result');
           continue;
         }
-        check(item.type === 'toolCall' && item.name === 'read' && typeof item.id === 'string' &&
+        check(item.type === 'toolCall' && !waitId && typeof item.id === 'string' &&
           item.id && !calls.has(item.id), 'unstarted assignment contains non-read or duplicate call');
+        if (wait && item.name === 'bash') {
+          const args = item.arguments;
+          check(!pending.size && args?.command === wait.command && (args.run_in_background ?? false) === false &&
+            Object.keys(args).every(key => ['command', 'description', 'timeout', 'run_in_background',
+              'auto_reap_minutes', 'cols', 'rows'].includes(key)), 'unexpected wait invocation');
+          waitId = item.id;
+          continue;
+        }
+        check(item.name === 'read' && (!wait || ['implementer.md', 'worker-recovery.md'].some(name =>
+          item.arguments?.path === join(wait.root, '.agents/skills/issue-implement/references', name))),
+        'unstarted assignment contains non-read or duplicate call');
         calls.add(item.id);
         pending.add(item.id);
       }
     } else if (message?.role === 'toolResult') {
+      if (waitId) {
+        const failure = { status: 'blocked', kind: 'input-preparation', fix_back_eligible: false,
+          error: 'workflow-preparation: recovery: resume is not awaiting release' };
+        check(!rejected && message.toolCallId === waitId && message.toolName === 'bash' && message.isError === true &&
+          message.content.length === 1 && message.content[0].type === 'text' &&
+          message.content[0].text.trim() === `${JSON.stringify(failure)}\n\nCommand exited with code 1`,
+        'unexpected wait result');
+        rejected = true;
+        continue;
+      }
       check(message.toolName === 'read' && message.isError === false && pending.delete(message.toolCallId),
         'unmatched or failed read');
     } else if (message) {
       check(message.role === 'user', 'unexpected native activity');
     }
   }
+  check(!wait || rejected, 'missing rejected wait');
   check(!pending.size && sessionHash === hash(readFileSync(native.sessionPath)),
     'incomplete reads or changed unstarted session');
   return calls.size;

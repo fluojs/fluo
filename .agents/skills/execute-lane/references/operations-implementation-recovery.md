@@ -420,6 +420,29 @@ Neither diagnostic evidence nor a prior PASS counts. Require fresh exact-head
 review on all original axes and full remote CI. On any further failure
 preserve both runs and stop; no second replacement or additional authority.
 
+### Rejected wait before verification started
+
+For a macOS `verificationOnly` or `upstreamRepair` dispatch, `resume-wait`
+at the trusted root can authenticate the fresh **adoption** marker and
+checkpoint. Wait for the persisted `bound` identity in the same epoch.
+Do not substitute an unchanged-head follow-up marker.
+
+An older reader could reject the adoption marker before checkout access.
+Only for the first approved verification-only remediation, retain its
+`return` as `incomplete`, settle the worker and inspect the full native
+session. Require only trusted role reads and exactly one foreground
+`resume-wait` rejected with `resume is not awaiting release`, no other
+work, no Result, no candidate change. Obtain a **separate** approval for
+the SHA-256 of that entire terminal session. Use the original `recovery
+--action adopt` command with the unchanged assignment, checkpoint, fresh
+settlement evidence and `--dev-env`, replacing **both** remediation options
+with `--replace-wait <approved-session-sha256>`. Never combine modes.
+Bind a distinct live worker once. Both previous runs and the original
+remediation approval remain mandatory through `record`. No edits, second
+replacement, executed checks, substitute evidence or verification credit.
+Run all original checks from the beginning, independently verify and review
+as above.
+
 ### Approved upstream integration after a blocked local check
 
 Only the `blocked` / `local-failure` case above may take this route, under
