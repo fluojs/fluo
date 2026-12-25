@@ -111,10 +111,9 @@ export async function startRedisFixture({
   let timer;
   let onClose;
   let removeReadinessListeners = () => {};
-  const cleanup = async (primaryError) => {
+  const release = async () => {
     const deadline = now() + budgetMs;
     let cleanupTimer;
-    let cleanupFailed = false;
     try {
       if (child) {
         const timeout = bounded('cleanup', deadline, 'cleanup');
@@ -124,7 +123,22 @@ export async function startRedisFixture({
           ), timeout);
         });
         const id = containerId ?? acquiredId();
-        if (!closed && id) {
+        // A closed docker run client can leave the daemon's container running.
+        let present = Boolean(id);
+        if (closed && id) {
+          const lookup = ['ps', '--all', '--quiet', '--no-trunc', '--filter', `id=${id}`];
+          const result = await phase('cleanup-lookup', 'docker', lookup, async () => {
+            const value = await Promise.race([
+              execFile('docker', lookup, { timeout: bounded('cleanup-lookup', deadline, 'cleanup') }),
+              expired,
+            ]);
+            const observed = value.stdout.trim();
+            if (observed && observed !== id) throw new Error('Redis fixture lookup returned unexpected container ID');
+            return value;
+          });
+          present = result.stdout.trim() === id;
+        }
+        if (present) {
           const stop = ['stop', '--time', '1', id];
           await phase('cleanup', 'docker', stop, () => Promise.race([
             execFile('docker', stop, {
@@ -140,6 +154,18 @@ export async function startRedisFixture({
           return Promise.race([closedSignal, expired]);
         });
       }
+    } finally {
+      clearTimeout(cleanupTimer);
+      removeReadinessListeners();
+      if (child && onClose) child.removeListener('close', onClose);
+    }
+  };
+  let releasePromise;
+  const cleanup = async (primaryError) => {
+    let cleanupFailed = false;
+    try {
+      releasePromise ??= release();
+      await releasePromise;
     } catch (cleanupError) {
       cleanupFailed = true;
       if (primaryError !== undefined) {
@@ -147,9 +173,6 @@ export async function startRedisFixture({
       }
       throw cleanupError;
     } finally {
-      clearTimeout(cleanupTimer);
-      removeReadinessListeners();
-      if (child && onClose) child.removeListener('close', onClose);
       if (cleanupFailed || primaryError !== undefined) writeDiagnostics();
     }
   };

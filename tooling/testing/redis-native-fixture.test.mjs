@@ -245,6 +245,86 @@ test('Redis fixture: spawn failure before close never stops a namesake', async (
   assert.deepEqual(stopped, []);
 });
 
+async function fixtureAfterCliLoss(execFile, now = () => 0) {
+  const { child, subscribed } = controlledChild();
+  const starting = startRedisFixture({
+    containerName: 'reusable-name',
+    budgetMs: 100,
+    now,
+    spawn: acquired(child),
+    execFile: async (_, args, options) => {
+      if (args[0] === 'pull') return { stdout: '' };
+      if (args[0] === 'port') return { stdout: '127.0.0.1:6379' };
+      return execFile(args, options.timeout);
+    },
+    waitForTcp: async () => {},
+  });
+  await subscribed;
+  child.stdout.emit('data', 'Ready to accept connections');
+  const fixture = await starting;
+  child.emit('close', null, 'SIGKILL');
+  return fixture;
+}
+
+test('Redis fixture: CLI loss still stops the acquired container once within the remaining budget', async () => {
+  let clock = 0;
+  const running = new Set([acquiredId, 'reusable-name']);
+  const fixture = await fixtureAfterCliLoss((args, timeout) => {
+    if (args[0] === 'ps') {
+      assert.equal(timeout, 100);
+      assert.ok(args.includes(`id=${acquiredId}`));
+      clock += 35;
+      return { stdout: `${acquiredId}\n` };
+    }
+    assert.equal(args[0], 'stop');
+    assert.equal(timeout, 65);
+    assert.equal(running.delete(args.at(-1)), true);
+    return { stdout: acquiredId };
+  }, () => clock);
+  clock = 500;
+
+  await Promise.all([fixture.cleanup(), fixture.cleanup()]);
+  await fixture.cleanup();
+
+  assert.deepEqual([...running], ['reusable-name']);
+});
+
+test('Redis fixture: an already removed ID leaves a same-name replacement untouched', async () => {
+  let observed = false;
+  const fixture = await fixtureAfterCliLoss((args) => {
+    assert.equal(args[0], 'ps', 'must not stop an absent ID or its namesake');
+    assert.ok(args.includes(`id=${acquiredId}`));
+    observed = true;
+    return { stdout: '' };
+  });
+
+  await fixture.cleanup();
+
+  assert.equal(observed, true);
+});
+
+test('Redis fixture: daemon lookup failure after CLI loss preserves the original error for each caller', async () => {
+  const primary = new Error('consumer failed');
+  const lookup = new Error('daemon unavailable');
+  const fixture = await fixtureAfterCliLoss(() => { throw lookup; });
+
+  const [consumer, teardown] = await Promise.allSettled([fixture.cleanup(primary), fixture.cleanup()]);
+
+  assert.ok(consumer.reason instanceof AggregateError);
+  assert.equal(consumer.reason.errors[0], primary);
+  assert.equal(consumer.reason.errors[1], lookup);
+  assert.equal(teardown.reason, lookup);
+});
+
+test('Redis fixture: unexpected lookup output is not proof of removal or ownership', async () => {
+  const fixture = await fixtureAfterCliLoss((args) => {
+    assert.equal(args[0], 'ps');
+    return { stdout: 'a'.repeat(64) };
+  });
+
+  await assert.rejects(fixture.cleanup(), /unexpected container ID/u);
+});
+
 test('startup uses decreasing budgets and late cleanup gets its own deadline', async (t) => {
   const directory = mkdtempSync(join(tmpdir(), 'fluo-redis-success-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
