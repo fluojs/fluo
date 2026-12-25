@@ -57,7 +57,9 @@ must independently rerun all local checks before record.
 ### Upstream test repair
 
 Only when the trusted adoption returns both `failedHead` and `upstreamRepair`
-and the lead explicitly permits local integration: after live binding and
+and the lead explicitly permits local integration (independent Node failure
+or approved upstream diagnosis of a blocked local check, never a
+`verificationOnly` handoff): after live binding and
 checkpoint confirmation, verify the clean assigned HEAD equals `failedHead`.
 In that checkout only, integrate the exact `upstreamRepair` as the second
 parent (`git merge --no-ff --no-edit "$upstreamRepair"`). No PR merge,

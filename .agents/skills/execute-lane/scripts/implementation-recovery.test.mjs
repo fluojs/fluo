@@ -26,7 +26,8 @@ function fixture(t, { committed = true, failing = false, firstAdoption = false }
   git(root, 'config', 'user.name', 'Fixture');
   git(root, 'config', 'user.email', 'fixture@example.invalid');
   writeFileSync(join(root, 'source.mjs'), 'export default 1;\n');
-  git(root, 'add', 'source.mjs');
+  writeFileSync(join(root, 'baseline.spec.ts'), 'before\n');
+  git(root, 'add', 'source.mjs', 'baseline.spec.ts');
   git(root, 'commit', '-qm', 'base');
   const base = git(root, 'rev-parse', 'HEAD');
   const worktree = join(root, '.worktrees/issue-42');
@@ -483,6 +484,55 @@ test('macOS adoption: intentional null requires approved measured remediation an
   assert.throws(() => f.step('record', f.result), /artifact/);
   writeFileSync(join(f.root, 'failed.log'), 'write error');
   assert.equal(f.step('record', f.result).status, 'accepted');
+});
+
+for (const altered of [false, true]) test(`macOS adoption: upstream after blocked local check, altered=${altered}`, {
+  skip: process.platform !== 'darwin',
+}, t => {
+  const f = failedAdoption(t, 'blocked');
+  const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
+  const path = 'baseline.spec.ts';
+  writeFileSync(join(f.root, path), 'after\n');
+  git(f.root, 'commit', '-qam', 'repair');
+  const repair = git(f.root, 'rev-parse', 'HEAD');
+  const { proof, ...failure } = f.remediation;
+  const upstream = { repair, paths: [path], diagnostic: proof.log };
+  const approve = (change = {}) => {
+    const remediation = { ...failure, upstream: { ...upstream, ...change } };
+    return f.adopt({ remediation, approval: hash(JSON.stringify(remediation)) });
+  };
+  assert.throws(() => approve(), /ancestor|upstream/);
+  git(f.root, 'update-ref', 'refs/remotes/origin/main', repair);
+  assert.throws(() => f.retry({ upstream }), /canonical/);
+  assert.throws(() => f.adopt({ remediation: { ...failure, upstream }, approval: hash(JSON.stringify(f.remediation)) }), /approval/);
+  assert.throws(() => approve({ paths: [] }), /upstream/);
+  assert.throws(() => approve({ paths: ['source.mjs'] }), /upstream/);
+  assert.throws(() => approve({ diagnostic: failure.failure.log }), /diagnostic/);
+  const prior = structuredClone(f.saved());
+  const fresh = approve();
+  assert.deepEqual(f.saved().history, [prior]);
+  assert.equal(fresh.upstreamRepair, repair);
+  assert.equal(fresh.failedHead, f.result.head_sha);
+  assert.equal(fresh.verificationOnly, undefined);
+  const finish = f.dispatch('st_b', fresh.marker);
+  git(f.worktree, 'merge', '--no-ff', '--no-edit', '-q', repair);
+  if (altered) {
+    git(f.worktree, 'update-index', '--chmod=+x', 'source.mjs');
+    git(f.worktree, 'commit', '--amend', '--no-edit', '-q');
+  }
+  const head = git(f.worktree, 'rev-parse', 'HEAD');
+  const result = { ...f.result, head_sha: head, commit_sha: head };
+  finish([block('final_answer', JSON.stringify(result))]);
+  const received = f.step('return');
+  assert.throws(() => approve(), /already/);
+  if (altered) return assert.match(received.error, /exact upstream repair merge/);
+  assert.equal(received.status, 'accepted');
+  assert.throws(() => f.step('record', result), /fresh independent verification/);
+  assert.equal(f.step('verify').checks.length, 2);
+  writeFileSync(join(f.root, proof.log.path), 'changed');
+  assert.throws(() => f.step('record', result), /artifact/);
+  writeFileSync(join(f.root, proof.log.path), 'second');
+  assert.equal(f.step('record', result).status, 'accepted');
 });
 
 test('macOS adoption: a second null cannot trigger another replacement', { skip: process.platform !== 'darwin' }, t => {
