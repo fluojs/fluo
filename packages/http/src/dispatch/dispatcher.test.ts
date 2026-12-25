@@ -78,13 +78,12 @@ function createResponse(): FrameworkResponse & { body?: unknown } {
 
 interface TestSseStream extends FrameworkResponseStream {
   closeCalls: number;
-  drainCalls: number;
   flushCalls: number;
   writes: Array<string | Uint8Array>;
   emitClose(): void;
 }
 
-function createStreamingResponse(options: { backpressure?: boolean } = {}): FrameworkResponse & { body?: unknown; stream: TestSseStream } {
+function createStreamingResponse(): FrameworkResponse & { body?: unknown; stream: TestSseStream } {
   const closeListeners: Array<() => void> = [];
   let closed = false;
   const response = createResponse() as FrameworkResponse & { body?: unknown; stream: TestSseStream };
@@ -95,7 +94,6 @@ function createStreamingResponse(options: { backpressure?: boolean } = {}): Fram
       closed = true;
     },
     closeCalls: 0,
-    drainCalls: 0,
     emitClose() {
       for (const listener of [...closeListeners]) {
         listener();
@@ -118,17 +116,36 @@ function createStreamingResponse(options: { backpressure?: boolean } = {}): Fram
         }
       };
     },
-    async waitForDrain() {
-      this.drainCalls += 1;
-    },
     write(chunk) {
       this.writes.push(chunk);
-      return options.backpressure !== true;
+      return true;
     },
     writes: [],
   };
 
   return response;
+}
+
+function createDeferred<T = void>(): { readonly promise: Promise<T>; resolve(value: T): void } {
+  let resolvePromise = (_value: T): void => {};
+  const promise = new Promise<T>((resolve) => {
+    resolvePromise = resolve;
+  });
+  return { promise, resolve: resolvePromise };
+}
+
+async function withinSseDeadline<T>(promise: Promise<T>, step: string): Promise<T> {
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timeout = setTimeout(() => reject(new Error(`Timed out waiting for ${step}`)), 1_500);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 function createFastPathResponse(): FrameworkResponse & {
@@ -2983,8 +3000,8 @@ describe('dispatcher runtime', () => {
 
   it('stops consuming managed SSE AsyncIterable sources when the response stream closes', async () => {
     let cleanupCalled = false;
-    let waitingForSecondRead = false;
-    const never = new Promise<IteratorResult<unknown>>(() => undefined);
+    const secondReadStarted = createDeferred();
+    const pendingRead = createDeferred<IteratorResult<unknown>>();
     const source: AsyncIterable<unknown> = {
       [Symbol.asyncIterator]() {
         let readCount = 0;
@@ -2997,8 +3014,8 @@ describe('dispatcher runtime', () => {
               return Promise.resolve({ done: false, value: 'first' });
             }
 
-            waitingForSecondRead = true;
-            return never;
+            secondReadStarted.resolve();
+            return pendingRead.promise;
           },
           return() {
             cleanupCalled = true;
@@ -3024,130 +3041,85 @@ describe('dispatcher runtime', () => {
     const response = createStreamingResponse();
 
     const dispatch = dispatcher.dispatch(createRequest('/managed-disconnect', 'GET'), response);
-    await vi.waitFor(() => {
-      expect(waitingForSecondRead).toBe(true);
-    });
-    response.stream.emitClose();
-    await dispatch;
+    try {
+      await withinSseDeadline(secondReadStarted.promise, 'second read to start');
+      expect(response.stream.writes).toEqual(['data: first\n\n']);
+      expect(response.stream.closeCalls).toBe(0);
+      response.stream.emitClose();
+      await withinSseDeadline(dispatch, 'dispatch to finish while the second read is pending');
+    } finally {
+      pendingRead.resolve({ done: true, value: undefined });
+      await withinSseDeadline(dispatch, 'dispatch to finish after releasing the second read');
+    }
 
     expect(response.stream.writes).toEqual(['data: first\n\n']);
     expect(response.stream.closeCalls).toBe(1);
     expect(cleanupCalled).toBe(true);
   });
 
-  it('awaits native async generator cleanup when abort happens during a pending read', async () => {
+  it.each(['abort', 'disconnect'] as const)('awaits native async generator cleanup on %s during a pending read', async (termination) => {
     const controller = new AbortController();
-    let waitingForSecondRead = false;
+    const secondReadStarted = createDeferred();
+    const pendingRead = createDeferred();
+    const transportClosed = createDeferred();
     let generatorFinallyReached = false;
-    let continuePendingRead: () => void = () => {};
-    const pendingRead = new Promise<void>((resolve) => {
-      continuePendingRead = () => resolve();
-    });
 
     async function* source() {
       try {
         yield 'first';
-        waitingForSecondRead = true;
-        await pendingRead;
+        secondReadStarted.resolve();
+        await pendingRead.promise;
         yield 'unreachable';
       } finally {
         generatorFinallyReached = true;
       }
     }
 
-    @Controller('/managed-pending-abort')
-    class ManagedPendingAbortController {
+    @Controller('/managed-pending-read')
+    class ManagedPendingReadController {
       @Sse('/')
       stream() {
         return source();
       }
     }
 
-    const root = new Container().register(ManagedPendingAbortController);
+    const root = new Container().register(ManagedPendingReadController);
     const dispatcher = createDispatcher({
-      handlerMapping: createHandlerMapping([{ controllerToken: ManagedPendingAbortController }]),
+      handlerMapping: createHandlerMapping([{ controllerToken: ManagedPendingReadController }]),
       rootContainer: root,
     });
-    const request = createRequest('/managed-pending-abort', 'GET');
-    request.signal = controller.signal;
+    const request = createRequest('/managed-pending-read', 'GET');
+    if (termination === 'abort') {
+      request.signal = controller.signal;
+    }
     const response = createStreamingResponse();
-
-    const dispatch = dispatcher.dispatch(request, response);
-    await vi.waitFor(() => {
-      expect(waitingForSecondRead).toBe(true);
-    });
+    const framesAtClose: Array<string | Uint8Array> = [];
+    const close = response.stream.close.bind(response.stream);
+    response.stream.close = () => {
+      framesAtClose.push(...response.stream.writes);
+      close();
+      transportClosed.resolve();
+    };
     let dispatchSettled = false;
-    void dispatch.finally(() => {
+    const dispatch = dispatcher.dispatch(request, response).finally(() => {
       dispatchSettled = true;
     });
-    controller.abort(new Error('client disconnected'));
-    await vi.waitFor(() => {
-      expect(response.stream.closeCalls).toBe(1);
-    });
-
-    expect(dispatchSettled).toBe(false);
-    expect(generatorFinallyReached).toBe(false);
-
-    continuePendingRead();
-    await expect(dispatch).resolves.toBeUndefined();
-
-    expect(response.stream.writes).toEqual(['data: first\n\n']);
-    expect(response.stream.closeCalls).toBe(1);
-    expect(generatorFinallyReached).toBe(true);
-  });
-
-  it('awaits native async generator cleanup when disconnect happens during a pending read', async () => {
-    let waitingForSecondRead = false;
-    let generatorFinallyReached = false;
-    let continuePendingRead: () => void = () => {};
-    const pendingRead = new Promise<void>((resolve) => {
-      continuePendingRead = () => resolve();
-    });
-
-    async function* source() {
-      try {
-        yield 'first';
-        waitingForSecondRead = true;
-        await pendingRead;
-        yield 'unreachable';
-      } finally {
-        generatorFinallyReached = true;
+    try {
+      await withinSseDeadline(secondReadStarted.promise, 'second read to start');
+      if (termination === 'abort') {
+        controller.abort(new Error('client disconnected'));
+      } else {
+        response.stream.emitClose();
       }
-    }
-
-    @Controller('/managed-pending-disconnect')
-    class ManagedPendingDisconnectController {
-      @Sse('/')
-      stream() {
-        return source();
-      }
-    }
-
-    const root = new Container().register(ManagedPendingDisconnectController);
-    const dispatcher = createDispatcher({
-      handlerMapping: createHandlerMapping([{ controllerToken: ManagedPendingDisconnectController }]),
-      rootContainer: root,
-    });
-    const response = createStreamingResponse();
-
-    const dispatch = dispatcher.dispatch(createRequest('/managed-pending-disconnect', 'GET'), response);
-    await vi.waitFor(() => {
-      expect(waitingForSecondRead).toBe(true);
-    });
-    let dispatchSettled = false;
-    void dispatch.finally(() => {
-      dispatchSettled = true;
-    });
-    response.stream.emitClose();
-    await vi.waitFor(() => {
+      await withinSseDeadline(transportClosed.promise, 'transport to close');
+      expect(framesAtClose).toEqual(['data: first\n\n']);
       expect(response.stream.closeCalls).toBe(1);
-    });
-
-    expect(dispatchSettled).toBe(false);
-    expect(generatorFinallyReached).toBe(false);
-
-    continuePendingRead();
-    await expect(dispatch).resolves.toBeUndefined();
+      expect(dispatchSettled).toBe(false);
+      expect(generatorFinallyReached).toBe(false);
+    } finally {
+      pendingRead.resolve();
+      await withinSseDeadline(dispatch, 'dispatch to finish after releasing the second read');
+    }
 
     expect(response.stream.writes).toEqual(['data: first\n\n']);
     expect(response.stream.closeCalls).toBe(1);
@@ -3156,14 +3128,11 @@ describe('dispatcher runtime', () => {
 
   it('finishes managed SSE iterator cleanup before disposing the request scope', async () => {
     const controller = new AbortController();
-    let cleanupStarted = false;
+    const secondReadStarted = createDeferred();
+    const cleanupStarted = createDeferred();
     let cleanupFinished = false;
-    let waitingForSecondRead = false;
-    let finishCleanup: () => void = () => {};
-    const cleanupGate = new Promise<void>((resolve) => {
-      finishCleanup = () => resolve();
-    });
-    const pendingRead = new Promise<IteratorResult<unknown>>(() => {});
+    const cleanupGate = createDeferred();
+    const pendingRead = createDeferred<IteratorResult<unknown>>();
     const source: AsyncIterable<unknown> = {
       [Symbol.asyncIterator]() {
         let readCount = 0;
@@ -3176,12 +3145,12 @@ describe('dispatcher runtime', () => {
               return Promise.resolve({ done: false, value: 'first' });
             }
 
-            waitingForSecondRead = true;
-            return pendingRead;
+            secondReadStarted.resolve();
+            return pendingRead.promise;
           },
           async return() {
-            cleanupStarted = true;
-            await cleanupGate;
+            cleanupStarted.resolve();
+            await cleanupGate.promise;
             cleanupFinished = true;
             return { done: true, value: undefined };
           },
@@ -3208,19 +3177,18 @@ describe('dispatcher runtime', () => {
     const response = createStreamingResponse();
 
     const dispatch = dispatcher.dispatch(request, response);
-    await vi.waitFor(() => {
-      expect(waitingForSecondRead).toBe(true);
-    });
-    controller.abort(new Error('client disconnected'));
-    await vi.waitFor(() => {
-      expect(cleanupStarted).toBe(true);
-    });
+    try {
+      await withinSseDeadline(secondReadStarted.promise, 'second read to start');
+      controller.abort(new Error('client disconnected'));
+      await withinSseDeadline(cleanupStarted.promise, 'iterator cleanup to start');
 
-    expect(cleanupFinished).toBe(false);
-    expect(root.requestScopeDisposeCount).toBe(0);
-
-    finishCleanup();
-    await dispatch;
+      expect(cleanupFinished).toBe(false);
+      expect(root.requestScopeDisposeCount).toBe(0);
+    } finally {
+      cleanupGate.resolve();
+      pendingRead.resolve({ done: true, value: undefined });
+      await withinSseDeadline(dispatch, 'dispatch to finish');
+    }
 
     expect(cleanupFinished).toBe(true);
     expect(root.requestScopeDisposeCount).toBe(1);
@@ -3231,8 +3199,8 @@ describe('dispatcher runtime', () => {
     const cleanupError = new Error('iterator cleanup failed');
     const logger = { error: vi.fn() };
     const onRequestError = vi.fn();
-    let waitingForSecondRead = false;
-    const pendingRead = new Promise<IteratorResult<unknown>>(() => {});
+    const secondReadStarted = createDeferred();
+    const pendingRead = createDeferred<IteratorResult<unknown>>();
     const source: AsyncIterable<unknown> = {
       [Symbol.asyncIterator]() {
         let readCount = 0;
@@ -3245,8 +3213,8 @@ describe('dispatcher runtime', () => {
               return Promise.resolve({ done: false, value: 'first' });
             }
 
-            waitingForSecondRead = true;
-            return pendingRead;
+            secondReadStarted.resolve();
+            return pendingRead.promise;
           },
           return() {
             return Promise.reject(cleanupError);
@@ -3275,11 +3243,14 @@ describe('dispatcher runtime', () => {
     const response = createStreamingResponse();
 
     const dispatch = dispatcher.dispatch(request, response);
-    await vi.waitFor(() => {
-      expect(waitingForSecondRead).toBe(true);
-    });
-    controller.abort(new Error('client disconnected'));
-    await dispatch;
+    try {
+      await withinSseDeadline(secondReadStarted.promise, 'second read to start');
+      controller.abort(new Error('client disconnected'));
+      await withinSseDeadline(dispatch, 'dispatch to finish while the second read is pending');
+    } finally {
+      pendingRead.resolve({ done: true, value: undefined });
+      await withinSseDeadline(dispatch, 'dispatch to finish after releasing the second read');
+    }
 
     expect(onRequestError).toHaveBeenCalledWith(expect.any(Object), cleanupError);
     expect(logger.error).toHaveBeenCalledWith(
@@ -3292,11 +3263,22 @@ describe('dispatcher runtime', () => {
   });
 
   it('waits for drain when managed SSE writes report backpressure', async () => {
+    const firstDrainStarted = createDeferred();
+    const firstDrain = createDeferred();
+    const secondWrite = createDeferred();
+    let firstDrainReleased = false;
+    function releaseDrain() {
+      firstDrainReleased = true;
+      firstDrain.resolve();
+    }
+
+    const secondReadAfterDrain: boolean[] = [];
     @Controller('/managed-backpressure')
     class ManagedBackpressureController {
       @Sse('/')
       async *stream() {
         yield 'one';
+        secondReadAfterDrain.push(firstDrainReleased);
         yield 'two';
       }
     }
@@ -3306,12 +3288,47 @@ describe('dispatcher runtime', () => {
       handlerMapping: createHandlerMapping([{ controllerToken: ManagedBackpressureController }]),
       rootContainer: root,
     });
-    const response = createStreamingResponse({ backpressure: true });
+    const response = createStreamingResponse();
+    const firstFrame = 'data: one\n\n';
+    const secondFrame = 'data: two\n\n';
+    const secondWriteAfterDrain: boolean[] = [];
+    const framesAtClose: Array<string | Uint8Array> = [];
+    const write = response.stream.write.bind(response.stream);
+    response.stream.write = (frame) => {
+      write(frame);
+      if (frame === secondFrame) {
+        secondWriteAfterDrain.push(firstDrainReleased);
+        secondWrite.resolve();
+      }
+      return frame !== firstFrame;
+    };
+    response.stream.waitForDrain = () => {
+      firstDrainStarted.resolve();
+      return firstDrain.promise;
+    };
+    const close = response.stream.close.bind(response.stream);
+    response.stream.close = () => {
+      framesAtClose.push(...response.stream.writes);
+      close();
+    };
 
-    await dispatcher.dispatch(createRequest('/managed-backpressure', 'GET'), response);
+    const dispatch = dispatcher.dispatch(createRequest('/managed-backpressure', 'GET'), response);
+    try {
+      await withinSseDeadline(firstDrainStarted.promise, 'first drain to start');
+      expect(response.stream.writes).toEqual([firstFrame]);
+      expect(response.stream.closeCalls).toBe(0);
+      releaseDrain();
+      await withinSseDeadline(secondWrite.promise, 'second SSE frame to be written');
+    } finally {
+      releaseDrain();
+      await withinSseDeadline(dispatch, 'dispatch to finish');
+    }
 
-    expect(response.stream.writes).toEqual(['data: one\n\n', 'data: two\n\n']);
-    expect(response.stream.drainCalls).toBe(2);
+    expect(secondReadAfterDrain).toEqual([true]);
+    expect(secondWriteAfterDrain).toEqual([true]);
+    expect(response.stream.writes).toEqual([firstFrame, secondFrame]);
+    expect(framesAtClose).toEqual([firstFrame, secondFrame]);
+    expect(response.stream.closeCalls).toBe(1);
   });
 
   it('closes managed SSE streams and notifies error observers when sources throw after commit', async () => {
