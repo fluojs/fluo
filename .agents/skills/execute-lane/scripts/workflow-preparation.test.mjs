@@ -1235,8 +1235,7 @@ test('first RED: contract defect retains its reviewer through replay; verificati
   correct(JSON.parse(first.stdout).receipt);
   const prepared = prepareReviewInput(input);
   assert.equal(prepared.common.fix_back_red.length, 1);
-  const { obs } = JSON.parse(readFileSync(join(input.artifact_root, input.observation.path)));
-  assert.equal(obs.facts.review.value.blockers[0].reviewer, 'contract');
+  assert.equal(prepared.common.fix_back_first_red.original_blockers[0].reviewer, 'contract');
   const coverage = firstRedFixture(t, 'delivery', 'verification');
   assert.match(coverage.run().stderr, /original unresolved review BLOCK/);
   assert.equal(git(coverage.request.selections[0].checkout, 'status', '--porcelain'), '');

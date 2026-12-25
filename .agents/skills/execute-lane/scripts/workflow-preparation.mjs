@@ -23,7 +23,7 @@ import { sensitivityAuthority, sensitivityPlan } from './test-sensitivity.mjs';
 import { runSensitivityMatrix } from './test-sensitivity-runner.mjs';
 import { requiresVerificationOnly, verificationOnlyPlan } from './verification-only.mjs';
 import { native, nativePages } from './review-native-delivery.mjs';
-import { verifyAdoption } from './lane-checkpoint.mjs';
+import { matchesCheckpoint, verifyAdoption } from './lane-checkpoint.mjs';
 import { executionPrefix } from './lane-environment.mjs';
 import { sameTerminalTask } from './independent-attempt.mjs';
 import { historicalProducer, nativeFinalAnswer, reservedArchive, sealedFailureSource, sealedLossSource,
@@ -1233,7 +1233,8 @@ export function observeResumeRelease(root, lane, issue, marker, previous, observ
       if (adoption) {
         const binding = store.json(state.verificationOnly ?? state.baseline);
         requireInput(isDeepStrictEqual(original.input, state.binding) && isDeepStrictEqual(original.contract, accepted)
-          && entry.checkpoint?.id === state.adoption && (binding.checkpoint ?? binding.adoption) === state.adoption,
+          && entry.issue === issue && entry.branch === original.input.branch && entry.checkpoint?.dirty === false
+          && entry.checkpoint.id === state.adoption && (binding.checkpoint ?? binding.adoption) === state.adoption,
         'recovery: changed adoption checkpoint');
       }
       requireInput(lane.lane_id === original.input.lane_id && issue === original.input.issue_number
@@ -1246,7 +1247,7 @@ export function observeResumeRelease(root, lane, issue, marker, previous, observ
         'recovery: stale scope worker identity');
       if (state.stage === 'open') return { identity, released: false };
       requireInput(isDeepStrictEqual(store.json(state.dispatch).identity, identity)
-        && (adoption ? !verifyAdoption(root, original.input, accepted, state.adoption).dirty
+        && (adoption ? matchesCheckpoint(root, lane, entry)
           : isDeepStrictEqual(stagedRecoverySnapshot(resolve(root, original.input.worktree)), proof.staged)),
       'recovery: persisted scope binding does not release this worker');
       return { identity, released: true };

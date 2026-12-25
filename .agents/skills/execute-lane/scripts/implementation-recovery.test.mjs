@@ -548,14 +548,29 @@ test('macOS adoption: release only the persisted verification worker; replace on
   const bound = f.saved();
   const original = JSON.parse(readFileSync(join(f.dir(), 'original.json')));
   const dispatch = JSON.parse(readFileSync(join(f.dir(), 'dispatch.json')));
+  const entry = { issue: 42, branch: original.input.branch, facts: { preflight: { value: original.contract } } };
+  const captured = checkpoint(f.root, { lane_id: 'fixture' }, entry);
   const release = (value, identity = dispatch.identity) => observeResumeRelease(f.root, {
-    version: 4, lane_id: 'fixture', base_branch: 'main', issues: { 42: { checkpoint: { id: open.adoption },
-      facts: { preflight: { value: original.contract }, 'implementation-recovery': { value } } } },
+    version: 4, lane_id: 'fixture', base_branch: 'main', issues: { 42: { ...entry, checkpoint: captured,
+      facts: { ...entry.facts, 'implementation-recovery': { value } } } },
   }, 42, first.marker, undefined, () => ({ ...dispatch, identity }));
   assert.equal(release(open).released, false);
   assert.equal(release(bound).released, true);
   assert.throws(() => release(bound, { ...dispatch.identity, epoch: 2 }), /binding/);
   assert.throws(() => release({ ...bound, adoption: '0'.repeat(64) }), /checkpoint/);
+  const directory = join(f.root, '.omo/checkpoints');
+  const file = join(directory, `${open.adoption}.json`);
+  fs.renameSync(file, `${file}.saved`);
+  assert.throws(() => release(bound), /ENOENT|checkpoint/);
+  assert.equal(existsSync(file), false);
+  fs.renameSync(`${file}.saved`, file);
+  const before = fs.readdirSync(directory);
+  const source = join(f.worktree, 'source.mjs');
+  const bytes = readFileSync(source);
+  fs.appendFileSync(source, '// changed\n');
+  assert.throws(() => release(bound), /binding|checkpoint/);
+  assert.deepEqual(fs.readdirSync(directory), before);
+  writeFileSync(source, bytes);
 
   finish([block('final_answer', 'Stopped before verification.')]);
   const session = dispatch.identity.sessionPath;
