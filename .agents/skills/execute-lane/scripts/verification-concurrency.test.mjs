@@ -5,14 +5,14 @@ import { once } from 'node:events';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import test from 'node:test';
 import { createPreflight, issueDigest } from '../../issue-preflight/scripts/contracts.mjs';
 import { fixtureProcessTable } from './managed-execution.test.mjs';
 
 // Historical, non-enrolled adoption. The only external service is a fixture gh;
 // the real verifier must observe and execute the clean Git candidate itself.
-async function fixture(t, { second = false, versionProbe = false } = {}) {
+async function fixture(t, { second = false, versionProbe = false, interrupt = false } = {}) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'fluo-verify-')));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const bin = join(root, 'bin');
@@ -72,6 +72,11 @@ ${wait}
     prerequisites: { tools: versionProbe ? [{ name: 'npm', path_dirs: [bin] }] : [], artifacts: [] } }];
   if (second) requirements.push({ validation: 'additional', kind: 'local',
     command: 'touch "$HOME/second"', prerequisites: { tools: [], artifacts: [] } });
+  if (interrupt) {
+    requirements.unshift({ validation: 'prefix', kind: 'local', command: 'echo prefix >> "$HOME/order"',
+      prerequisites: { tools: [], artifacts: [] } });
+    requirements[1].command = `cd "$HOME" && echo payload >> order && echo partial; test -f released || ${wait}`;
+  }
   const contract = createPreflight({ issue: 42, issue_sha256: issueDigest(issue), base_sha: base,
     scope: ['guide.md'], non_scope: ['src/'], predicted_files: ['guide.md'], acceptance: ['Document routes'],
     validation: requirements.map(item => item.validation), validation_requirements: requirements });
@@ -97,6 +102,32 @@ ${wait}
     id, binding: input, original: artifact('original.json', { input, contract }), adoption: 'b'.repeat(64),
     stage: 'ordinary-completed', incomplete: artifact('admission.json', { status: 'accepted', result }),
   } } };
+  if (interrupt) {
+    const state = lane.issues[42].facts['implementation-recovery'].value;
+    cpSync(new URL('../../../../.omo/omo.jsonc', import.meta.url), join(root, '.omo/omo.jsonc'));
+    const agent = join(root, '.omo/native');
+    const native = join(agent, 'projects', `${basename(root)}-${createHash('sha256').update(root).digest('hex').slice(0, 12)}`, 'senpi-task');
+    mkdirSync(join(agent, 'sessions'), { recursive: true });
+    mkdirSync(join(native, 'tasks'), { recursive: true });
+    mkdirSync(join(native, 'children/st_a/sessions/st_a'), { recursive: true });
+    Object.assign(env, { OMO_CODING_AGENT_DIR: agent, PI_SESSION_ID: 'lead', PI_SESSION_FILE: join(agent, 'sessions/lead') });
+    writeFileSync(env.PI_SESSION_FILE, JSON.stringify({ type: 'session', cwd: root, id: 'lead' }));
+    const prompt = `Fluo recovery dispatch: ${id}:${state.original.sha256}:${JSON.stringify({ input, contract })}`;
+    const sessionPath = join(native, 'children/st_a/sessions/st_a/session.jsonl');
+    const header = { type: 'session', id: 'child', spawnedBy: { taskId: 'st_a', parentSessionId: 'lead', rootSessionId: 'lead' } };
+    const identity = { id: 'st_a', child: 'child', parent: 'lead', epoch: 1, sessionPath,
+      prompt_sha256: createHash('sha256').update(prompt).digest('hex') };
+    const task = { task_id: 'st_a', agent_type: 'fluo-issue-implementer', parent_session_id: 'lead', root_session_id: 'lead',
+      child_session_id: 'child', background_mode: 'background', spawn_spec: { prompt, cwd: root }, host_session: { session_path: sessionPath },
+      run_start_epoch: 1, notification: { run_epoch: 1 }, status: 'running' };
+    state.dispatch = artifact('dispatch.json', { task, identity, header, artifactVersion: 1 });
+    Object.assign(task, { status: 'completed', terminal_at: new Date().toISOString(), final_response: JSON.stringify(result) });
+    writeFileSync(sessionPath, [header, { message: { role: 'assistant', content: [{ type: 'text', text: task.final_response }] } }]
+      .map(item => JSON.stringify(item)).join('\n'));
+    writeFileSync(join(native, 'tasks/st_a.json'), JSON.stringify(task));
+    state.returned = artifact('return.json', { observed: { task, identity, header }, result });
+    state.incomplete = artifact('incomplete.json', { status: 'accepted', kind: 'implement-result', result });
+  }
   writeFileSync(path, JSON.stringify(lane));
   const verify = ['recovery', '--lane', path, '--issue', '42', '--action', 'verify'];
   const ready = once(gate, 'connection');
@@ -112,10 +143,79 @@ ${wait}
     if (!socket.destroyed) socket.end('finish');
     await Promise.all([settled, closed]);
   });
-  return { root, worktree, read, child, closed, socket, settled, retry: () => invoke(...verify), path,
+  return { root, worktree, read, child, closed, socket, settled, retry: (...args) => invoke(...verify, ...args), path, dir, result,
     changeHead: () => { writeFileSync(join(worktree, 'guide.md'), 'different'); commit(worktree); },
     write: (...args) => invoke(...args, '--lane', path), stage: () => read().issues[42].facts['implementation-recovery'].value.stage };
 }
+
+test('recovery verify: interrupted macOS adoption requires closed streams and one approved fresh suite',
+  { skip: process.platform !== 'darwin' }, async t => {
+    const f = await fixture(t, { interrupt: true });
+    const approval = ['--approve-interrupted-verify', 'a'.repeat(32), '--settlement-evidence', 'requested pause; CLI killed, child closed'];
+    assert.match(f.retry(...approval).stderr, /verification already active/u);
+    assert.equal(f.write('pause', '--reason', 'stop').status, 0);
+    f.child.kill('SIGKILL');
+    assert.equal((await f.closed).signal, 'SIGKILL');
+    assert.equal(f.write('resume-lane', '--reason', 'continue').status, 0);
+    const old = ['adopt-0.json', 'adopt-0.stdout', 'adopt-0.stderr', 'adopt-1.stdout', 'adopt-1.stderr'];
+    const snapshot = () => old.map(name => readFileSync(join(f.dir, name)));
+    const saved = snapshot();
+    const live = f.retry(...approval);
+    assert.equal(live.status, 1, live.stderr);
+    f.socket.end('finish');
+    await f.settled;
+    writeFileSync(join(f.root, 'released'), '');
+    assert.equal(f.retry().status, 1);
+    assert.equal(f.retry(...approval.slice(0, 2)).status, 1);
+    assert.equal(f.retry(approval[0], 'b'.repeat(32), ...approval.slice(2)).status, 1);
+    const receipt = JSON.parse(saved[0]);
+    writeFileSync(join(f.dir, 'adopt-0.json'), JSON.stringify({ ...receipt, status: 'failed', exit_code: 1 }));
+    assert.match(f.retry(...approval).stderr, /cannot repeat a failed/u);
+    writeFileSync(join(f.dir, 'adopt-0.json'), saved[0]);
+
+    const restarted = f.retry(...approval);
+
+    assert.equal(restarted.status, 0, restarted.stderr);
+    assert.match(live.stderr, /open verification streams/u);
+    assert.equal(f.stage(), 'adoption-verified');
+    assert.deepEqual(snapshot(), saved);
+    assert.equal(readFileSync(join(f.root, 'order'), 'utf8'), 'prefix\npayload\nprefix\npayload\n');
+    assert.deepEqual(JSON.parse(restarted.stdout).checks.map(ref => ref.path), ['adopt-fresh-0.json', 'adopt-fresh-1.json']);
+    assert.equal(f.retry(...approval).status, 1);
+    const published = f.read();
+    const unpublished = structuredClone(published);
+    const pending = unpublished.issues[42].facts['implementation-recovery'].value;
+    delete pending.interruption;
+    delete pending.adoptionChecks;
+    pending.stage = 'ordinary-completed';
+    writeFileSync(f.path, JSON.stringify(unpublished));
+    assert.equal(f.retry(...approval).status, 1);
+    assert.equal(readFileSync(join(f.root, 'order'), 'utf8'), 'prefix\npayload\nprefix\npayload\n');
+    writeFileSync(f.path, JSON.stringify(published));
+    const record = () => f.write('record', '--issue', '42', '--phase', 'implement', '--result-json',
+      JSON.stringify({ ok: true, agent: 'fluo-issue-implementer', implementation_result: f.result }));
+    writeFileSync(join(f.dir, 'adopt-1.stdout'), 'changed');
+    assert.equal(record().status, 1);
+    writeFileSync(join(f.dir, 'adopt-1.stdout'), saved[3]);
+    const recorded = record();
+    assert.equal(recorded.status, 0, recorded.stderr);
+  });
+
+test('recovery verify: paused after a recorded failure cannot authorize replacement',
+  { skip: process.platform !== 'darwin' }, async t => {
+    const f = await fixture(t, { interrupt: true });
+    assert.equal(f.write('pause', '--reason', 'stop').status, 0);
+    f.socket.end('fail');
+    assert.equal((await f.closed).status, 1);
+    assert.equal(JSON.parse(readFileSync(join(f.dir, 'adopt-1.json'))).status, 'failed');
+    assert.equal(f.write('resume-lane', '--reason', 'continue').status, 0);
+
+    const retry = f.retry('--approve-interrupted-verify', 'a'.repeat(32), '--settlement-evidence', 'command closed');
+
+    assert.equal(retry.status, 1, retry.stderr);
+    assert.equal(existsSync(join(f.dir, 'interrupted-verify.json')), false);
+    assert.equal(f.stage(), 'ordinary-completed');
+  });
 
 test('recovery verify: sibling write completes before release and survives verification', async t => {
   const f = await fixture(t);

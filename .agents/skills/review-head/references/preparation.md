@@ -65,11 +65,9 @@ Review input also requires `implementation:{mode,previous_head_sha,head_sha,
 contract_sha256}`. Modes are `implement`, `fix-back`, and `resolve-conflict`.
 Bind the current commit and accepted contract; the previous commit must be an
 ancestor. For fix-back, take both heads from the actual implementer Result,
-not the fixed verification base. A fix-back requires one of the authenticated
-proof modes in [the skill](../SKILL.md#fix-back-evidence): projected assertions,
-an explicitly approved test timeout-to-assertion comparison, unchanged tooling Vitest assertions,
-missing-directory test-assumption correction, Biome lint-only, or Git-only
-release metadata. The explicitly accepted persisted-identity coverage-only
+not the fixed verification base. Choose the authenticated
+[proof mode](../SKILL.md#fix-back-evidence) from the original findings,
+not from whichever command passed. The explicitly accepted persisted-identity coverage-only
 criterion requires the bounded coverage proof until the original correction
 passes fresh independent review. Pair it with projected assertion RED/GREEN
 for the actual admission defect being fixed. Later heads follow ordinary

@@ -1845,6 +1845,41 @@ test('#4502: both review writers reject a prepared transfer without native deliv
   }
 });
 
+test('verification-only delivery: substituted inline proof -> both CLI writers retain the original BLOCK', t => {
+  const f = fixture(t);
+  const file = 'packages/sample/src/value.test.ts';
+  const contract = f.preflight({ scope: ['docs/', file], predicted_files: ['docs/guide.md', file],
+    active_axes: ['contract', 'code', 'verification'] });
+  f.set('preflight', contract);
+  f.implement();
+  const original = "import { test, expect } from 'vitest';\n";
+  f.commit(file, original);
+  const blocked = f.review();
+  Object.assign(blocked.reviews.find(row => row.reviewer === 'verification'), {
+    verdict_signal: 'BLOCK', blockers: [{ reviewer: 'verification', signature: 'missing-case',
+      evidence: 'Missing boundary case', status: 'unresolved', fix_back_eligible: true }],
+  });
+  f.set('review', blocked, blocked.head_sha);
+  f.commit(file, `${original}test('boundary', () => expect(1).toBe(1));\n`);
+  const review = f.review();
+  assert.equal(f.plan().obs.laneId, 'fixture');
+  const path = join(f.root, '.omo/review-delivery/42', `${review.head_sha}-${review.preflight_sha256}.json`);
+  const inline = JSON.parse(readFileSync(path));
+  const common = { ...inline.common, implementation: { mode: 'fix-back', previous_head_sha: blocked.head_sha,
+    head_sha: review.head_sha, contract_sha256: contract.sha256 }, fix_back_red: {} };
+  writeFileSync(path, JSON.stringify({ ...inline, common, reviewers: inline.reviewers.map(row => ({ ...row, input: common })) }));
+  const before = readFileSync(f.lanePath);
+
+  for (const [command, args] of [
+    ['record', ['--phase', 'review', '--result-json', JSON.stringify({ ok: true, ...review })]],
+    ['set-fact', ['--kind', 'review', '--head', review.head_sha, '--value', JSON.stringify(review)]],
+  ]) {
+    const result = f.cli(command, [...f.common, ...args], false);
+    assert.match(result.stderr, /verification-only.*BLOCK/);
+    assert.deepEqual(readFileSync(f.lanePath), before);
+  }
+});
+
 function retentionFixture(t) {
   const f = fixture(t);
   f.set('preflight', f.preflight({ active_axes: ['contract', 'code', 'verification'] }));

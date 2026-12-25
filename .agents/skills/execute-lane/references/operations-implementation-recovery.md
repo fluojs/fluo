@@ -436,6 +436,19 @@ check, not proof of semantic correctness. Its unique merge base with the
 clean failed head must be the original starting head and accepted base.
 Use the current clean failed-head checkpoint, not the original handoff ID.
 
+The spec reporter counts a test deadline as `cancelled`, not `fail`.
+When a nonzero original receipt has cancellations, require a complete,
+consistent summary with one source location per failure **and** cancellation.
+Every cancellation must have a matching timed-out test title in the run
+and its explicit `test timed out after …ms` diagnostic in the final report.
+For example, `fail 0`, `cancelled 1` with one such location requires the
+exact upstream modification of that test file. With mixed results the
+repair must cover **all** implicated test files. A signal, a stopped lead,
+a child cancelled by its parent, incomplete output, an observer deadline,
+or a diagnostic PASS cannot authorize this handoff. Preserve the failed
+receipt and both streams. A valid match permits only the existing one-shot
+repair process, never admission of that execution as a pass.
+
 ```sh
 cli=.agents/skills/execute-lane/scripts/lane-v4-cli.mjs
 node "$cli" recovery --root "$PWD" --lane "$lane" --issue "$issue" \

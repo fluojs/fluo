@@ -39,6 +39,59 @@ command. On exit 1, retain the diagnostic, establish actual settlement and
 re-plan; unresolved execution or stale evidence requires operator diagnosis.
 On exit 2 retain the incomplete evidence; do not repeat verification.
 
+## Interrupted macOS adoption only
+
+For long runs use the host's background command session from the actual
+native lead, retaining its session ID, stdout, stderr and exit notification.
+Detach the **observer**, not a replacement command. Keep the shared
+[Node reservation](dispatch-budget.md#original-node-runs) through actual
+settlement. On a requested pause, stop new dispatch and let the running CLI
+capture its command receipt. Reattach to that invocation and inspect the
+run directory and current lane; a timeout or lost observer is not evidence
+of interruption. The standalone [Node runner](verification-run.md) cannot
+produce or replace a recovery receipt.
+
+One exception to the partial-stream block is available **only with explicit
+operator approval for the exact recovery ID**. For example, in the #4361
+pause scenario a verifier disappeared after successful commands, leaving
+both `adopt-N.stdout` and `adopt-N.stderr` but no `adopt-N.json`. The last
+command has unknown outcome, not PASS. Do not use this path for a failed
+command, cancellation receipt, missing probe payload, completed suite,
+managed execution, or failed publication of a replacement.
+
+1. From the trusted root, reconcile the original command session, process
+   tree, both streams and any work outside the checkout. Confirm the CLI,
+   payload, descendants and all other writers have stopped. Check the
+   original logs for failure and retain the pause request and observations.
+   A process that left the checkout **and** closed both descriptors may
+   escape host observation; if its settlement is unknown, stop. Never kill
+   work, edit evidence or clear locks to qualify.
+2. After authorized resume, re-plan. Require the same `ordinary-completed`
+   adoption and accepted native Result, clean candidate, contract, ownership
+   and available budget. Read `run_id` from the issue's
+   `facts["implementation-recovery"].value.id`, not the lane ID or task ID.
+   Obtain approval for one **full** execution and reserve applicable capacity.
+   Record the concrete interruption and settlement observations in `evidence`.
+   Use the usual `--ownership-file "$grants"` if required.
+
+   ```sh
+   node "$cli" recovery --root "$PWD" --lane "$lane" --issue 4361 \
+     --action verify --dev-env --approve-interrupted-verify "$run_id" \
+     --settlement-evidence "$evidence"
+   ```
+
+3. The issue lock, native lead and task, worktree process scan and macOS
+   `lsof` descriptor check must all succeed. The CLI requires a nonempty
+   contiguous passing prefix and exactly one next stream pair without a
+   receipt. It exclusively creates `interrupted-verify.json` before any
+   replacement probe, retaining approval and original artifact hashes.
+   All local commands run in declaration order from `adopt-fresh-0`, with
+   no PASS reuse. An interruption or failure consumes this opportunity;
+   preserve both attempts and stop. A newly published `adoption-verified`
+   still requires ordinary `record` of the same Result, which checks both
+   evidence sets. No new handoff, upstream repair, review or release
+   authority is granted.
+
 Only a captured result published to the current recovery is eligible for
 the ordinary next step (`admit` for follow-up, direct `record` for verified
 adoption or unstarted restart). The registered implementer Result, selected
