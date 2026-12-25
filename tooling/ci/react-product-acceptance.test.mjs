@@ -1647,25 +1647,14 @@ async function captureDeploymentRestoration(t, mode, restoreSignal = null) {
     const { captureDomain } = await import(target);
     let error;
     try { await captureDomain('tooling', output); } catch (failure) { error = failure.message; }
-    process.send({ error, restoreCancellationInjected,
-      receipt: JSON.parse(originalRead(path.join(output,'tooling-receipt.json'),'utf8')) });
-    process.disconnect();
+    const receipt = JSON.parse(originalRead(path.join(output,'tooling-receipt.json'),'utf8'));
+    process.send({ error, restoreCancellationInjected, receipt }, (sendError) => {
+      if (sendError) throw sendError;
+      process.disconnect();
+    });
   `;
-  const child = spawn(process.execPath, ['--input-type=module', '-e', driver],
-    { stdio: ['ignore', 'pipe', 'pipe', 'ipc'] });
-  const timeout = AbortSignal.timeout(15_000);
-  const observed = observeMessage(child, (message) => Object.hasOwn(message, 'receipt'), timeout);
-  const closed = once(child, 'close', { signal: timeout });
-  let stdout = '';
-  let stderr = '';
-  child.stdout.on('data', (chunk) => { stdout += chunk; });
-  child.stderr.on('data', (chunk) => { stderr += chunk; });
-  t.after(() => child.kill('SIGKILL'));
+  const result = await runRestorationDriver(t, driver);
 
-  const [[result], [exit, signal]] = await Promise.all([observed, closed]);
-
-  assert.equal(exit, 0, stderr);
-  assert.equal(signal, null, stdout);
   assert.equal(result.receipt.restoration.closed, true);
   assert.equal(result.receipt.restoration.head, result.receipt.head);
   assert.equal(result.receipt.restoration.descendantCleanup, 'owned-group-close');
@@ -1695,6 +1684,39 @@ async function captureDeploymentRestoration(t, mode, restoreSignal = null) {
     }
   }
 }
+
+async function runRestorationDriver(t, driver) {
+  const child = spawn(process.execPath, ['--input-type=module', '-e', driver],
+    { stdio: ['ignore', 'pipe', 'pipe', 'ipc'] });
+  const timeout = AbortSignal.timeout(15_000);
+  const responses = [];
+  child.on('message', (message) => { responses.push(message); });
+  const closed = once(child, 'close', { signal: timeout });
+  let stdout = '';
+  let stderr = '';
+  child.stdout.on('data', (chunk) => { stdout += chunk; });
+  child.stderr.on('data', (chunk) => { stderr += chunk; });
+  t.after(() => child.kill('SIGKILL'));
+
+  const [exit, signal] = await closed;
+
+  assert.equal(exit, 0, stderr);
+  assert.equal(signal, null, stdout);
+  assert.ok(responses[0]?.receipt, 'Driver closed without a restoration receipt');
+  assert.equal(responses.length, 1);
+  return responses[0];
+}
+
+test('capture deployment: clean driver exit without receipt -> reports lost restoration response', async (t) => {
+  const driver = `
+    process.send({ status: 'passed' }, (error) => {
+      if (error) throw error;
+      process.disconnect();
+    });
+  `;
+
+  await assert.rejects(runRestorationDriver(t, driver), /closed without a restoration receipt/u);
+});
 
 for (const mode of ['success', 'failure', 'cancellation', 'restore-failure']) {
   test(`capture deployment: ${mode} -> observes command close and records normal deployment restoration`,
