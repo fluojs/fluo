@@ -7,7 +7,7 @@ import { nodeFailureLocations } from './node-failure-locations.mjs';
 import { createRequire } from 'node:module';
 import { basename, delimiter, dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { isDeepStrictEqual } from 'node:util';
+import { isDeepStrictEqual, stripVTControlCharacters } from 'node:util';
 import { publicWorkspacePackageNames } from '../../../../tooling/release/release-intents.mjs';
 import { verifyChangesetReleaseLane } from '../../../../tooling/release/verify-changeset-release-lane.mjs';
 import { contractDigest, createPreflight, evaluatePreflight, validatePreflight } from '../../issue-preflight/scripts/contracts.mjs';
@@ -3884,7 +3884,7 @@ export function readFailedSetup(directory, phase = 'start') {
   const { duration_ms } = JSON.parse(bytes['0/observation.json']);
   const report = bytes['0/vitest.json'];
   const { run_id } = JSON.parse(report);
-  const diagnostic = bytes['0/stderr'].toString();
+  const diagnostic = stripVTControlCharacters(bytes['0/stderr'].toString());
   requireInput(commit(previous_tree_sha) && argv[1] === 'node_modules/vitest/vitest.mjs'
     && ref('regression.patch').sha256 === approved.regression_patch.sha256
     && isDeepStrictEqual(JSON.parse(bytes['0/projection.json']), { kind: 'projection-input', issue,

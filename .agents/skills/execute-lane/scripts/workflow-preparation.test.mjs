@@ -963,6 +963,19 @@ for (const scenario of ['setup', 'nested']) test(`first RED: completed global ${
   assert.throws(() => preparation.prepareImplementDispatch(request.wrapper), /first RED/);
   const sha256 = fingerprint();
   assert.equal(preparation.readFailedSetup(original).sha256, sha256);
+  const stderr = join(original, '0/stderr');
+  const observation = join(original, '0/observation.json');
+  const raw = readFileSync(stderr, 'utf8');
+  const stored = readFileSync(observation);
+  const colored = raw.replaceAll('❯', '\x1b[2m❯\x1b[22m');
+  writeFileSync(stderr, colored);
+  assert.throws(() => preparation.readFailedSetup(original), /before collection/);
+  writeFileSync(observation, JSON.stringify({ ...JSON.parse(stored),
+    stderr: { path: 'stderr', bytes: Buffer.byteLength(colored), sha256: hash(colored) } }));
+  assert.notEqual(fingerprint(), sha256);
+  assert.equal(preparation.readFailedSetup(original).sha256, fingerprint());
+  writeFileSync(stderr, raw);
+  writeFileSync(observation, stored);
   request.setup_reentry = { approved_by: 'lead', sha256 };
   assert.notEqual(run().status, 0);
   request.selections = request.selections.map((selection, i) => ({ ...selection, checkout: detached(`fresh-${i}`) }));
