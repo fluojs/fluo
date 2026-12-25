@@ -370,7 +370,8 @@ a contract command with a supported leading PATH assignment; the report
 and all reruns still require the full original command. Worker paths are
 descriptive only, never opened as trusted inputs or used as receipts.
 Stop if work is still running, a native tool call is unsettled, there is
-delegation, or the issue needs a product, contract or upstream change.
+delegation, or the issue needs a product or contract change. An upstream
+change rules out a same-head retry; see the distinct integration below.
 Ordinary re-adoption, `--verification-only`, `--historical-producer` and
 `--upstream-repair` are not alternatives for this failure.
 
@@ -418,6 +419,39 @@ from the first through the last original local check, then `record`.
 Neither diagnostic evidence nor a prior PASS counts. Require fresh exact-head
 review on all original axes and full remote CI. On any further failure
 preserve both runs and stop; no second replacement or additional authority.
+
+### Approved upstream integration after a blocked local check
+
+Only the `blocked` / `local-failure` case above may take this route, under
+the same first-adoption, owner, clean checkpoint, settlement and budget rules.
+Never infer an external remedy from an intermittent PASS. Inspect the original
+failure, a separate diagnostic demonstrating the mechanism, and the exact
+upstream diff. Establish that the change addresses the observed failure
+without weakening coverage. Stop if the evidence is insufficient.
+
+Use the same report, **replacing** `proof` (never combining the two) with:
+
+```json
+"upstream": {
+  "repair": "<full upstream commit SHA>",
+  "paths": ["<affected repository file modified by that commit>"],
+  "diagnostic": { "path": "<root-relative independent evidence>", "sha256": "<digest>", "bytes": 123 }
+}
+```
+
+List every implicated repair path, including the source template for a
+generated test. Refresh `origin/<base>`. The repair must be on that branch,
+advance the original base independently, and modify every listed path in its
+first-parent diff. These checks do not establish causality. Describe the
+mechanism, limitations and coverage in `diagnosis` and `remedy`. Obtain
+explicit approval of the new report digest **for integration**, not reuse
+of a same-head approval. Use the same `--remediation-file` and
+`--approve-remediation` command above, never `--upstream-repair`.
+
+Expect `failedHead` and `upstreamRepair`, **not** `verificationOnly`.
+Follow the [local integration](../../issue-implement/references/worker-recovery.md#upstream-test-repair)
+and fresh dispatch, verification, review and CI requirements below. Preserve
+all original evidence through record. No retries or alternative handoff.
 
 ## Upstream test repair
 

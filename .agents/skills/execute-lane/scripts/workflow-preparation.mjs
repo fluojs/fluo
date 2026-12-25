@@ -1695,14 +1695,15 @@ function verifyNativeFailure(raw, input, candidate, checkpoint, report) {
       && ['.close', '.stdout', '.stderr'].every(suffix => evidence.files.some(file => file.endsWith(suffix))), reason);
   }
   const failed = detailed ? failure.failed_command : failure;
+  requireInput(!report.upstream || !detailed, 'adoption: upstream diagnosis requires a blocked local failure');
   requireInput(failed.exit_code === report.failure.exit_code && typeof failed.command === 'string'
     && (failed.command === report.command || commandPath(report.command, failed.command)), reason);
 }
 
 // Lead-approved diagnostics are evidence for a handoff only, never gate receipts.
-function verifyRemediation(root, report, approval, contract, identity, candidate) {
+function verifyRemediation(root, report, approval, contract, identity, candidate, input) {
   exact(report, ['task_id', 'head_sha', 'contract_sha256', 'validation', 'command', 'diagnosis', 'remedy',
-    'failure', 'proof'], 'adoption: remediation');
+    'failure', report.upstream ? 'upstream' : 'proof'], 'adoption: remediation');
   requireInput(approval === sha256(JSON.stringify(report)), 'adoption: explicit remediation approval required');
   const { failure, proof } = report;
   requireInput(report.task_id === identity.id && report.head_sha === candidate.head_sha
@@ -1710,18 +1711,29 @@ function verifyRemediation(root, report, approval, contract, identity, candidate
     && contract.validation_requirements.some(item => item.kind === 'local'
       && item.validation === report.validation && item.command === report.command),
   'adoption: remediation must diagnose the original local validation at this task and head');
-  for (const observation of [failure, proof]) {
+  for (const observation of report.upstream ? [failure] : [failure, proof]) {
     exact(observation, ['exit_code', 'duration_ms', 'log'], 'adoption: remediation measurement');
     requireInput(Number.isFinite(observation.duration_ms) && observation.duration_ms > 0
       && readPreparationArtifact(root, observation.log, 'adoption: remediation log', candidate.worktree).toString().trim(),
     'adoption: missing measured remediation evidence');
   }
-  requireInput(Number.isSafeInteger(failure.exit_code) && failure.exit_code > 0 && failure.exit_code < 128
-    && proof.exit_code === 0 && failure.log.sha256 !== proof.log.sha256,
+  requireInput(Number.isSafeInteger(failure.exit_code) && failure.exit_code > 0 && failure.exit_code < 128,
+    'adoption: remediation requires an original failure');
+  if (report.upstream) {
+    exact(report.upstream, ['repair', 'paths', 'diagnostic'], 'adoption: upstream evidence');
+    const { repair, paths, diagnostic } = report.upstream;
+    requireInput(diagnostic.sha256 !== failure.log.sha256 &&
+      readPreparationArtifact(root, diagnostic, 'adoption: upstream diagnostic', candidate.worktree).toString().trim(),
+    'adoption: separate upstream diagnostic required');
+    requireInput(commit(repair) && list(paths), 'adoption: invalid upstream repair or paths');
+    verifyUpstreamRepair(root, input, repair, candidate.head_sha, paths);
+    return;
+  }
+  requireInput(proof.exit_code === 0 && failure.log.sha256 !== proof.log.sha256,
   'adoption: remediation requires separate failure and successful diagnostic evidence');
 }
 
-function verifyLostCandidate(root, prior, contract, input, checkpoint, observeTask, remediation, approval) {
+function verifyLostCandidate(root, prior, contract, input, checkpoint, observeTask, remediation, approval, beforeWork = true) {
   requireInput(prior?.stage === 'incomplete' && input.mode === 'implement' && input.existing_pr === null
     && isDeepStrictEqual(prior.binding, input) && contract.validation_requirements?.some(item => item.kind === 'local'),
   'adoption: verification-only requires an original implementation with local checks and no PR');
@@ -1756,13 +1768,25 @@ function verifyLostCandidate(root, prior, contract, input, checkpoint, observeTa
   retry ? 'adoption: expected authenticated intentional null' : 'adoption: expected authenticated terminal loss without a Result');
   const session_sha256 = settledLossSession(identity, terminal.task);
   const source = process.platform === 'linux' ? sealedLossSource(root, input, identity) : null;
-  const snapshot = verifyAdoption(root, input, contract, checkpoint);
-  const candidate = recoveryCandidate(root, original, contract, undefined, Boolean(source));
-  requireInput(!snapshot.dirty && candidate.head_sha === admission.current_head_sha && candidate.head_sha === snapshot.head,
-    'adoption: lost candidate changed');
+  const head = admission.current_head_sha;
+  let candidate;
+  if (beforeWork || !remediation?.upstream) {
+    const snapshot = verifyAdoption(root, input, contract, checkpoint);
+    candidate = recoveryCandidate(root, original, contract, undefined, Boolean(source));
+    requireInput(!snapshot.dirty && candidate.head_sha === head && candidate.head_sha === snapshot.head,
+      'adoption: lost candidate changed');
+  } else {
+    // After binding, the checkout may contain the merge. Authenticate its first
+    // parent here; observeImplementResult checks both parents and the raw delta.
+    requireInput(commit(head), 'adoption: missing original head');
+    candidate = { worktree: realpathSync(resolve(root, input.worktree)), head_sha: head,
+      tree_sha: text(root, '--no-replace-objects', 'rev-parse', `${head}^{tree}`) };
+  }
   if (retry) {
-    verifyRemediation(root, remediation, approval, contract, identity, candidate);
+    verifyRemediation(root, remediation, approval, contract, identity, candidate, input);
     verifyNativeFailure(retainedText(store, returned), input, candidate, checkpoint, remediation);
+    if (remediation.upstream) return { identity, failedHead: head, repair: remediation.upstream.repair,
+      remediation, approval, session_sha256, predecessor: sha256(JSON.stringify(prior)) };
   }
   return { identity, candidate, checkpoint, source, session_sha256,
     ...(retry ? { remediation, approval } : {}),
@@ -1816,7 +1840,7 @@ function verifyFailedAdoption(root, prior, contract, input, repair, observeTask,
     if (last) {
       requireInput(requirement.command === 'pnpm test:node' || commandPath(requirement.command, 'pnpm test:node'),
         'adoption: expected original Node suite');
-      verifyUpstreamRepair(root, input, repair, result.head_sha, store.read(receipt.stdout).toString());
+      verifyUpstreamRepair(root, input, repair, result.head_sha, nodeFailureLocations(store.read(receipt.stdout).toString()));
     }
   }
   if (beforeWork) {
@@ -1827,16 +1851,15 @@ function verifyFailedAdoption(root, prior, contract, input, repair, observeTask,
   return { repair, identity, failedHead: result.head_sha, predecessor: sha256(JSON.stringify(prior)) };
 }
 
-function verifyUpstreamRepair(root, input, repair, failedHead, stdout) {
+function verifyUpstreamRepair(root, input, repair, failedHead, failures) {
   const gitText = (...args) => text(root, '--no-replace-objects', ...args);
   gitText('merge-base', '--is-ancestor', repair, `refs/remotes/origin/${input.base_branch}`);
   requireInput(repair !== input.starting_head_sha &&
     gitText('merge-base', '--all', failedHead, repair) === input.starting_head_sha,
   'adoption: upstream repair must advance the original base independently');
-  const failures = nodeFailureLocations(stdout);
   const changed = gitText('diff', '--name-only', '--no-renames', '--diff-filter=M', '-z', `${repair}^`, repair).split('\0');
   requireInput(failures.length && failures.every(path => pathSafe(path) && changed.includes(path)),
-  'adoption: upstream repair must modify every failing Node test file');
+  'adoption: upstream repair must modify every failing Node test file or approved diagnostic path');
 }
 
 /** Called only by the lead CLI under the lane lock; the observer argument is
@@ -1920,8 +1943,10 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
             && ['incomplete', 'return-pending'].includes(state.stage))) {
           requireInput(argument.remediation && !argument.verificationOnly && !argument.historical
             && argument.upstreamRepair === undefined, 'adoption: separate approved remediation required');
-          verificationOnly = verifyLostCandidate(root, state, accepted, argument.wrapper.input, adoption, observeTask,
+          const proof = verifyLostCandidate(root, state, accepted, argument.wrapper.input, adoption, observeTask,
             argument.remediation, argument.approval);
+          if (proof.repair) baseline = proof;
+          else verificationOnly = proof;
         } else if (argument.verificationOnly) {
           requireInput(argument.verificationOnly === true && !argument.historical && !argument.upstreamRepair,
             'adoption: incompatible verification-only options');
@@ -1992,6 +2017,7 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
       recoveryDirectory(root, id, true);
       const store = recoveryStore(root, id);
       const original = store.put('original.json', { input: prepared.input, contract: accepted,
+        ...(baseline?.remediation ? { upstreamApproval: baseline.approval } : {}),
         ...(verificationOnly ? { verificationOnly: verificationOnly.candidate, checkpoint: adoption } : {}) });
       const { history = [], ...previous } = state ?? {};
       const execution = (adoption ? process.platform === 'linux' : pendingManagedDispatch(root, prepared.input))
@@ -2021,10 +2047,14 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
           && isDeepStrictEqual(proof, verifyLostCandidate(root, failedPredecessor, accepted, original.input,
             state.adoption, observeTask, proof.remediation, proof.approval)), 'adoption: verification-only proof changed');
       }
-      if (baseline || state.history?.at(-1)?.stage === 'adoption-failed') {
+      if (baseline || original.upstreamApproval || failedPredecessor?.stage === 'adoption-failed') {
         requireInput(baseline && state.history?.length === 1 && digest(state.adoption)
-          && isDeepStrictEqual(baseline, { adoption: state.adoption, ...verifyFailedAdoption(root,
-            failedPredecessor, accepted, original.input, baseline.repair, observeTask, action === 'bind') }),
+          && original.upstreamApproval === baseline.approval, 'adoption: missing or changed upstream approval');
+        const proof = original.upstreamApproval
+          ? verifyLostCandidate(root, failedPredecessor, accepted, original.input, state.adoption, observeTask,
+            baseline.remediation, baseline.approval, action === 'bind')
+          : verifyFailedAdoption(root, failedPredecessor, accepted, original.input, baseline.repair, observeTask, action === 'bind');
+        requireInput(isDeepStrictEqual(baseline, { adoption: state.adoption, ...proof }),
         'adoption: failed adoption evidence changed');
       }
       if ((baseline || state.verificationOnly) && state.returned) {
