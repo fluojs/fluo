@@ -122,7 +122,17 @@ export async function startRedisFixture({
             new Error(`Redis fixture cleanup exceeded total ${budgetMs}ms cleanup budget`),
           ), timeout);
         });
-        const id = containerId ?? acquiredId();
+        const waitForClose = () => phase('cleanup-close', 'docker', ['run', containerName], () => {
+          bounded('cleanup-close', deadline, 'cleanup');
+          return Promise.race([closedSignal, expired]);
+        });
+        let id = containerId ?? acquiredId();
+        const shouldCloseFirst = !id && !closed;
+        if (shouldCloseFirst) {
+          child.kill();
+          await waitForClose();
+          id = acquiredId();
+        }
         // A closed docker run client can leave the daemon's container running.
         let present = Boolean(id);
         if (closed && id) {
@@ -146,13 +156,10 @@ export async function startRedisFixture({
             }),
             expired,
           ]));
-        } else if (!closed) {
-          child.kill();
         }
-        await phase('cleanup-close', 'docker', ['run', containerName], () => {
-          bounded('cleanup-close', deadline, 'cleanup');
-          return Promise.race([closedSignal, expired]);
-        });
+        if (!shouldCloseFirst) {
+          await waitForClose();
+        }
       }
     } finally {
       clearTimeout(cleanupTimer);
