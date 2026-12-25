@@ -149,7 +149,9 @@ historical RED or resolution of that issue.
    `git diff --cached --binary --full-index --no-renames`. Approve the
    precise digest, commands and assertions, not just paths. If the accepted
    scope, role, available clean setup or blocker set is unsuitable, stop;
-   this route requires all blockers to be eligible unresolved code findings.
+   this route requires all blockers to be eligible unresolved product defects
+   from registered code or contract reviewers. Keep each original reviewer
+   and signature. Missing coverage alone is not a product defect.
 2. Prepare a different **clean**, detached, owner-controlled checkout per
    selection (`git worktree add --detach .worktrees/<unique-name> <reviewed-sha>`).
    No ignored inputs except approved `node_modules`. Use physical absolute

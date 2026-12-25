@@ -23,11 +23,11 @@ import { sensitivityAuthority, sensitivityPlan } from './test-sensitivity.mjs';
 import { runSensitivityMatrix } from './test-sensitivity-runner.mjs';
 import { requiresVerificationOnly, verificationOnlyPlan } from './verification-only.mjs';
 import { native, nativePages } from './review-native-delivery.mjs';
-import { verifyAdoption } from './lane-checkpoint.mjs';
+import { matchesCheckpoint, verifyAdoption } from './lane-checkpoint.mjs';
 import { executionPrefix } from './lane-environment.mjs';
 import { sameTerminalTask } from './independent-attempt.mjs';
 import { historicalProducer, nativeFinalAnswer, reservedArchive, sealedFailureSource, sealedLossSource,
-  settledLossSession, unstartedArchive } from './managed-execution.mjs';
+  settledLossSession, unstartedArchive, verifyUnreleasedWait } from './managed-execution.mjs';
 import { selectFocusedCompanions, selectNodeImpact } from './focused-companions.mjs';
 import { bindManaged, completedNativeResults, interruptedFixBack, launchManaged, managedBinding, managedMarker, managedRoots, reconcileManaged,
   pendingManagedDispatch, requireManagedDispatch, superviseRecovery, verifyManagedReturn } from './managed-execution.mjs';
@@ -1223,12 +1223,20 @@ export function observeResumeRelease(root, lane, issue, marker, previous, observ
     const entry = lane.issues?.[String(issue)];
     const state = entry?.facts?.['implementation-recovery']?.value;
     const accepted = entry?.facts?.preflight?.value;
-    if (state?.scopeRecovery) {
+    const adoption = process.platform === 'darwin' && state?.adoption && (state.verificationOnly || state.baseline);
+    if (state?.scopeRecovery || adoption) {
       requireInput(lane.version === 4 && !entry.blocker && ['open', 'bound'].includes(state.stage),
         'recovery: scope worker is not awaiting release');
       const store = recoveryStore(root, state.id);
       const original = store.json(state.original);
-      const proof = readScopeRecovery(root, store, state, accepted, original);
+      const proof = adoption ? null : readScopeRecovery(root, store, state, accepted, original);
+      if (adoption) {
+        const binding = store.json(state.verificationOnly ?? state.baseline);
+        requireInput(isDeepStrictEqual(original.input, state.binding) && isDeepStrictEqual(original.contract, accepted)
+          && entry.issue === issue && entry.branch === original.input.branch && entry.checkpoint?.dirty === false
+          && entry.checkpoint.id === state.adoption && (binding.checkpoint ?? binding.adoption) === state.adoption,
+        'recovery: changed adoption checkpoint');
+      }
       requireInput(lane.lane_id === original.input.lane_id && issue === original.input.issue_number
         && lane.base_branch === original.input.base_branch
         && marker === `Fluo recovery dispatch: ${state.id}:${state.original.sha256}:${JSON.stringify(original)}`,
@@ -1239,7 +1247,8 @@ export function observeResumeRelease(root, lane, issue, marker, previous, observ
         'recovery: stale scope worker identity');
       if (state.stage === 'open') return { identity, released: false };
       requireInput(isDeepStrictEqual(store.json(state.dispatch).identity, identity)
-        && isDeepStrictEqual(stagedRecoverySnapshot(resolve(root, original.input.worktree)), proof.staged),
+        && (adoption ? matchesCheckpoint(root, lane, entry)
+          : isDeepStrictEqual(stagedRecoverySnapshot(resolve(root, original.input.worktree)), proof.staged)),
       'recovery: persisted scope binding does not release this worker');
       return { identity, released: true };
     }
@@ -1920,6 +1929,34 @@ export function checkUnstartedPredecessor(root, state, replacement, checkpoint) 
     'recovery: unstarted worktree still in use');
 }
 
+// A rejected wait is not a verification attempt. Keep its native identity
+// and every prior receipt; never extend this to an executed command.
+function verifyWaitFailure(root, failed, accepted, input, checkpoint, session, observeTask) {
+  requireInput(process.platform === 'darwin' && digest(session) && failed?.stage === 'incomplete'
+    && failed.adoption === checkpoint && isDeepStrictEqual(failed.binding, input), 'adoption: invalid wait replacement');
+  exact(failed, ['id', 'original', 'binding', 'stage', 'adoption', 'verificationOnly', 'dispatch', 'returned', 'incomplete'],
+    'adoption: expected one unstarted verification wait');
+  const store = recoveryStore(root, failed.id);
+  const proof = store.json(failed.verificationOnly);
+  const original = store.json(failed.original);
+  const dispatch = store.json(failed.dispatch);
+  const returned = store.json(failed.returned);
+  const admission = store.json(failed.incomplete);
+  const marker = `Fluo recovery dispatch: ${failed.id}:${failed.original.sha256}:${JSON.stringify(original)}`;
+  const { identity } = dispatch;
+  const { task } = returned.observed;
+  requireInput(proof.remediation && isDeepStrictEqual(original, { input, contract: accepted,
+    checkpoint, verificationOnly: proof.candidate }) && dispatch.artifactVersion === 1
+    && identity.parent === recoveryHost(root).lead.id && task.status === 'completed'
+    && returned.result === null && retainedResult(root, store, dispatch, returned, marker, observeTask) === null
+    && admission.current_head_sha === proof.candidate.head_sha && admission.result.present === false
+    && isDeepStrictEqual(admission.reasons, ['missing-result']) && isDeepStrictEqual(admission.processes, [])
+    && isDeepStrictEqual(admission.changes, { staged: [], unstaged: [], untracked: [] })
+    && sha256(readFileSync(identity.sessionPath)) === session, 'adoption: changed wait failure evidence');
+  verifyUnreleasedWait(root, input, identity, task, marker, session);
+  return { proof, identity };
+}
+
 /** @param {(index: number) => void} [beforeVerification] Synchronously revalidate the reservation before each local check. */
 export function recoveryStep(root, accepted, state, action, argument, observeTask = observeRecoveryTask, returnObservation, beforeVerification) {
   try {
@@ -1931,8 +1968,18 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
       let failedCandidate;
       let verificationOnly;
       let baseline;
+      let waitFailure;
       if (action === 'adopt') {
         requireInput(digest(adoption), 'adoption: missing checkpoint');
+        if (argument.replaceWait !== undefined) {
+          requireInput(state?.history?.length === 1 && !argument.verificationOnly && !argument.remediation &&
+            !argument.approval && !argument.upstreamRepair && !argument.historical, 'adoption: incompatible wait replacement');
+          const { history, ...failed } = state;
+          const { proof } = verifyWaitFailure(root, failed, accepted, argument.wrapper.input, adoption, argument.replaceWait, observeTask);
+          waitFailure = { failed, session: argument.replaceWait };
+          state = history[0];
+          argument = { ...argument, remediation: proof.remediation, approval: proof.approval };
+        }
         requireInput(!state?.verificationOnly, 'adoption: verification-only handoff already used');
         requireInput(!state?.baseline && !state?.history?.some(item => item.stage === 'adoption-failed' || item.baseline),
           'adoption: upstream repair already handed off');
@@ -2017,6 +2064,7 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
       recoveryDirectory(root, id, true);
       const store = recoveryStore(root, id);
       const original = store.put('original.json', { input: prepared.input, contract: accepted,
+        ...(waitFailure ? { waitSession: waitFailure.session } : {}),
         ...(baseline?.remediation ? { upstreamApproval: baseline.approval } : {}),
         ...(verificationOnly ? { verificationOnly: verificationOnly.candidate, checkpoint: adoption } : {}) });
       const { history = [], ...previous } = state ?? {};
@@ -2028,7 +2076,7 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
         ...(failedCandidate ? { failedCandidate } : {}),
         ...(verificationOnly ? { verificationOnly: store.put('verification-only.json', verificationOnly) } : {}),
         ...(baseline ? { baseline: store.put('baseline.json', { ...baseline, adoption }) } : {}),
-        ...(state ? { history: [...history, { ...previous, ...retired }] } : {}) },
+        ...(state ? { history: [...history, { ...previous, ...retired }, ...(waitFailure ? [waitFailure.failed] : [])] } : {}) },
         output: { ...prepared, ...execution, ...(adoption ? { adoption, revalidate: accepted.validation } : {}),
           ...(verificationOnly ? { verificationOnly: verificationOnly.candidate } : {}),
           ...(baseline ? { upstreamRepair: baseline.repair, failedHead: baseline.failedHead } : {}),
@@ -2039,12 +2087,17 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
     const original = store.json(state.original);
     const failedPredecessor = state.adoption && state.history?.at(-1);
     const baseline = state.baseline && store.json(state.baseline);
+    let unreleased;
     const checkFailedSource = () => {
       if (state.verificationOnly || original.verificationOnly) {
         const proof = store.json(state.verificationOnly);
-        requireInput(state.history?.length === 1 && original.checkpoint === state.adoption
+        if (original.waitSession) {
+          unreleased = verifyWaitFailure(root, failedPredecessor, accepted, original.input, state.adoption, original.waitSession, observeTask);
+          requireInput(isDeepStrictEqual(unreleased.proof, proof), 'adoption: changed wait predecessor');
+        }
+        requireInput(state.history?.length === (unreleased ? 2 : 1) && original.checkpoint === state.adoption
           && isDeepStrictEqual(original.verificationOnly, proof.candidate)
-          && isDeepStrictEqual(proof, verifyLostCandidate(root, failedPredecessor, accepted, original.input,
+          && isDeepStrictEqual(proof, verifyLostCandidate(root, state.history[0], accepted, original.input,
             state.adoption, observeTask, proof.remediation, proof.approval)), 'adoption: verification-only proof changed');
       }
       if (baseline || original.upstreamApproval || failedPredecessor?.stage === 'adoption-failed') {
@@ -2392,6 +2445,8 @@ export function recoveryStep(root, accepted, state, action, argument, observeTas
           && observed.task.status === 'running', 'adoption: expected a fresh live worker for upstream repair');
       }
       if (state.failedCandidate || state.verificationOnly) {
+        if (unreleased) requireInput(observed.identity.id !== unreleased.identity.id &&
+          observed.identity.child !== unreleased.identity.child, 'adoption: reused wait worker');
         const prior = state.verificationOnly ? store.json(state.verificationOnly).identity : state.failedCandidate.identity;
         requireInput(observed.identity.id !== prior.id && observed.identity.child !== prior.child &&
           observed.identity.parent === prior.parent && observed.task.status === 'running',
@@ -3845,12 +3900,13 @@ function firstRedInputs(request) {
     && fact?.head === previous && isDeepStrictEqual(fact.value, obs.review)
     && Number.isFinite(Date.parse(fact.accepted_at)) && fact.accepted_at === obs.reviewAcceptedAt
     && review.verdict === 'block' && isDeepStrictEqual(review.blockers, blockers)
-    && review.reviews.some(axis => axis.agent === 'fluo-code-reviewer' && axis.verdict_signal === 'BLOCK')
-    && blockers.every(blocker => blocker.reviewer === 'code')
+    && blockers.length && blockers.every(({ reviewer }) => ['code', 'contract'].includes(reviewer)
+      && review.reviews.some(axis => axis.reviewer === reviewer && axis.agent === `fluo-${reviewer}-reviewer`
+        && axis.verdict_signal === 'BLOCK'))
     && Array.isArray(selections) && selections.length === blockers.length
     && list(selections.map(s => s.command)) && list(selections.map(s => s.checkout))
     && list(selections.map(s => `${s.failure.file}:${s.failure.test}`)),
-  'first RED: expected the original unresolved review BLOCK and one distinct selection per code finding');
+  'first RED: expected the original unresolved review BLOCK and one distinct selection per product finding');
   const patch = owner(request.regression_patch);
   for (const [index, selection] of selections.entries()) {
     exact(selection, ['signature', 'checkout', 'command', 'argv', 'failure'], 'first RED selection');

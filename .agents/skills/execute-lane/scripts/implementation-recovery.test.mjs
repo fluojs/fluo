@@ -12,7 +12,8 @@ import { fileURLToPath } from 'node:url';
 import { createPreflight } from '../../issue-preflight/scripts/contracts.mjs';
 import { checkpoint } from './lane-checkpoint.mjs';
 import { fixtureProcessTable } from './managed-execution.test.mjs';
-import { awaitDispatchRegistration, recoveryStep } from './workflow-preparation.mjs';
+import { awaitDispatchRegistration, observeResumeRelease, recoveryStep } from './workflow-preparation.mjs';
+import { quoteManagedArgument as quote } from './managed-request.mjs';
 
 const hash = text => createHash('sha256').update(text).digest('hex');
 const block = (phase, text) => ({ type: 'text', text, textSignature: JSON.stringify({ v: 1, id: `msg_${phase}`, phase }) });
@@ -64,13 +65,13 @@ function fixture(t, { committed = true, failing = false, firstAdoption = false }
     if (!interrupt) state = outcome.state;
     return outcome.output;
   };
-  const dispatch = (id, marker, interrupt = false) => {
+  const dispatch = (id, marker, interrupt = false, prompt = marker) => {
     const session = join(native, 'children', id, 'sessions', id, 'session.jsonl');
     const file = join(native, 'tasks', `${id}.json`);
     mkdirSync(dirname(session), { recursive: true });
     const header = { type: 'session', id, spawnedBy: { taskId: id, parentSessionId: 'lead', rootSessionId: 'lead' } };
     const task = { task_id: id, agent_type: 'fluo-issue-implementer', parent_session_id: 'lead', root_session_id: 'lead',
-      child_session_id: id, background_mode: 'background', spawn_spec: { prompt: marker, cwd: root },
+      child_session_id: id, background_mode: 'background', spawn_spec: { prompt, cwd: root },
       host_session: { session_path: session }, run_start_epoch: 1, notification: { run_epoch: 1 }, status: 'running' };
     json(session, header);
     json(file, task);
@@ -533,6 +534,80 @@ for (const altered of [false, true]) test(`macOS adoption: upstream after blocke
   assert.throws(() => f.step('record', result), /artifact/);
   writeFileSync(join(f.root, proof.log.path), 'second');
   assert.equal(f.step('record', result).status, 'accepted');
+});
+
+test('macOS adoption: release only the persisted verification worker; replace one authenticated pre-release failure', {
+  skip: process.platform !== 'darwin',
+}, t => {
+  const f = failedAdoption(t);
+  const first = f.retry();
+  const open = f.saved();
+  const command = `${process.execPath} ${f.root}/.agents/skills/execute-lane/scripts/lane-v4-cli.mjs resume-wait` +
+    ` --root ${quote(f.root)} --lane ${quote(join(f.root, '.omo/lanes/fixture.json'))} --issue 42 --marker ${quote(first.marker)}`;
+  const finish = f.dispatch('st_b', first.marker, false, `${command}\n${first.marker}`);
+  const bound = f.saved();
+  const original = JSON.parse(readFileSync(join(f.dir(), 'original.json')));
+  const dispatch = JSON.parse(readFileSync(join(f.dir(), 'dispatch.json')));
+  const entry = { issue: 42, branch: original.input.branch, facts: { preflight: { value: original.contract } } };
+  const captured = checkpoint(f.root, { lane_id: 'fixture' }, entry);
+  const release = (value, identity = dispatch.identity) => observeResumeRelease(f.root, {
+    version: 4, lane_id: 'fixture', base_branch: 'main', issues: { 42: { ...entry, checkpoint: captured,
+      facts: { ...entry.facts, 'implementation-recovery': { value } } } },
+  }, 42, first.marker, undefined, () => ({ ...dispatch, identity }));
+  assert.equal(release(open).released, false);
+  assert.equal(release(bound).released, true);
+  assert.throws(() => release(bound, { ...dispatch.identity, epoch: 2 }), /binding/);
+  assert.throws(() => release({ ...bound, adoption: '0'.repeat(64) }), /checkpoint/);
+  const directory = join(f.root, '.omo/checkpoints');
+  const file = join(directory, `${open.adoption}.json`);
+  fs.renameSync(file, `${file}.saved`);
+  assert.throws(() => release(bound), /ENOENT|checkpoint/);
+  assert.equal(existsSync(file), false);
+  fs.renameSync(`${file}.saved`, file);
+  const before = fs.readdirSync(directory);
+  const source = join(f.worktree, 'source.mjs');
+  const bytes = readFileSync(source);
+  fs.appendFileSync(source, '// changed\n');
+  assert.throws(() => release(bound), /binding|checkpoint/);
+  assert.deepEqual(fs.readdirSync(directory), before);
+  writeFileSync(source, bytes);
+
+  finish([block('final_answer', 'Stopped before verification.')]);
+  const session = dispatch.identity.sessionPath;
+  const [header, answer] = readFileSync(session, 'utf8').trimEnd().split('\n');
+  const call = args => JSON.stringify({ message: { role: 'assistant', content: [
+    { type: 'toolCall', name: 'bash', id: 'wait', arguments: args },
+  ] } });
+  const result = JSON.stringify({ message: { role: 'toolResult', toolName: 'bash', toolCallId: 'wait',
+    isError: true, content: [{ type: 'text', text: '{"status":"blocked","kind":"input-preparation","fix_back_eligible":false,"error":"workflow-preparation: recovery: resume is not awaiting release"}\n\nCommand exited with code 1' }] } });
+  const writeSession = (args, output = result) => {
+    const bytes = [header, call(args), output, answer].join('\n');
+    writeFileSync(session, bytes);
+    return hash(bytes);
+  };
+  const replace = replaceWait => f.adopt({ replaceWait });
+  const digest = writeSession({ command });
+  assert.deepEqual(f.step('return').reasons, ['missing-result']);
+  const failed = f.saved();
+  assert.throws(() => replace('a'.repeat(64)), /wait/);
+  for (const args of [{ command: `${command}; pnpm test` }, { command, run_in_background: true }]) {
+    assert.throws(() => replace(writeSession(args)), /wait/);
+  }
+  assert.throws(() => replace(writeSession({ command }, result.replace('blocked', 'released'))), /wait/);
+  writeSession({ command });
+  const fresh = replace(digest);
+  assert.equal(fresh.verificationOnly.head_sha, f.result.head_sha);
+  assert.notEqual(fresh.marker, first.marker);
+  assert.equal(f.saved().history.at(-1).id, failed.id);
+  f.dispatch('st_c', fresh.marker)([block('final_answer', JSON.stringify(f.result))]);
+  assert.equal(f.step('return').status, 'accepted');
+  assert.throws(() => replace(digest), /wait/);
+  assert.throws(() => f.step('record', f.result), /fresh independent/);
+  assert.equal(f.step('verify').checks.length, 2);
+  writeFileSync(session, `${readFileSync(session, 'utf8')}\n`);
+  assert.throws(() => f.step('record', f.result), /wait/);
+  writeSession({ command });
+  assert.equal(f.step('record', f.result).status, 'accepted');
 });
 
 test('macOS adoption: a second null cannot trigger another replacement', { skip: process.platform !== 'darwin' }, t => {
