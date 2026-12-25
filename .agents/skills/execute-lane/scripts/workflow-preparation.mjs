@@ -3899,12 +3899,13 @@ function firstRedInputs(request) {
     && fact?.head === previous && isDeepStrictEqual(fact.value, obs.review)
     && Number.isFinite(Date.parse(fact.accepted_at)) && fact.accepted_at === obs.reviewAcceptedAt
     && review.verdict === 'block' && isDeepStrictEqual(review.blockers, blockers)
-    && review.reviews.some(axis => axis.agent === 'fluo-code-reviewer' && axis.verdict_signal === 'BLOCK')
-    && blockers.every(blocker => blocker.reviewer === 'code')
+    && blockers.length && blockers.every(({ reviewer }) => ['code', 'contract'].includes(reviewer)
+      && review.reviews.some(axis => axis.reviewer === reviewer && axis.agent === `fluo-${reviewer}-reviewer`
+        && axis.verdict_signal === 'BLOCK'))
     && Array.isArray(selections) && selections.length === blockers.length
     && list(selections.map(s => s.command)) && list(selections.map(s => s.checkout))
     && list(selections.map(s => `${s.failure.file}:${s.failure.test}`)),
-  'first RED: expected the original unresolved review BLOCK and one distinct selection per code finding');
+  'first RED: expected the original unresolved review BLOCK and one distinct selection per product finding');
   const patch = owner(request.regression_patch);
   for (const [index, selection] of selections.entries()) {
     exact(selection, ['signature', 'checkout', 'command', 'argv', 'failure'], 'first RED selection');

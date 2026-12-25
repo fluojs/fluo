@@ -814,7 +814,7 @@ test('#4232 Vitest argv: runner, reporter and behavior substitution -> no comman
 });
 
 
-function firstRedFixture(t, scenario = 'tap') {
+function firstRedFixture(t, scenario = 'tap', findingAxis = 'code') {
   const value = fixture(t, true);
   const { input, store, baseHead } = value;
   const root = realpathSync(value.root);
@@ -891,12 +891,12 @@ function firstRedFixture(t, scenario = 'tap') {
   const obs = { laneId: 'fixture', branch: 'issue-42', worktree, preflight: contract, issueSha256: input.issue_sha256,
     baseSha: value.base, headSha: previous, changedFiles: git(root, 'diff', '--name-only', baseHead, previous).split('\n') };
   const policy = evaluatePreflight(contract, { ...obs, issue: 42 }).policy;
-  const blockers = names.map(signature => ({ reviewer: 'code', signature, evidence: `source.mjs:1 ${signature}`,
+  const blockers = names.map(signature => ({ reviewer: findingAxis, signature, evidence: `source.mjs:1 ${signature}`,
     status: 'unresolved', fix_back_eligible: true }));
   const review = buildReviewFact({ head_sha: previous, preflight_sha256: policy.sha256, active_axes: policy.active_axes,
     reviews: policy.active_axes.map(reviewer => ({ reviewer, agent: `fluo-${reviewer}-reviewer`,
-      reviewed_head_sha: previous, preflight_sha256: policy.sha256, verdict_signal: reviewer === 'code' ? 'BLOCK' : 'PASS',
-      blockers: reviewer === 'code' ? blockers : [], observations: [],
+      reviewed_head_sha: previous, preflight_sha256: policy.sha256, verdict_signal: reviewer === findingAxis ? 'BLOCK' : 'PASS',
+      blockers: reviewer === findingAxis ? blockers : [], observations: [],
       evidence: [{ acceptance: 'value', locations: ['source.mjs:1'] }] })) }, previous, policy);
   const facts = { review: { head: previous, value: review, accepted_at: new Date().toISOString() } };
   const observation = owner('blocked.json', { issue: 42, decision: { action: 'fix-back', reason: 'review-block', head: previous },
@@ -1226,6 +1226,20 @@ test('first RED: PASS -> retains observation but does not admit dispatch', t => 
   assert.equal(result.status, 1);
   assert.match(result.stderr, /assertion/);
   assert.throws(() => preparation.prepareImplementDispatch(request.wrapper), /first RED/);
+});
+
+test('first RED: contract defect retains its reviewer through replay; verification-only remains separate', t => {
+  const { input, run, correct } = firstRedFixture(t, 'delivery', 'contract');
+  const first = run();
+  assert.equal(first.status, 0, first.stderr);
+  correct(JSON.parse(first.stdout).receipt);
+  const prepared = prepareReviewInput(input);
+  assert.equal(prepared.common.fix_back_red.length, 1);
+  const { obs } = JSON.parse(readFileSync(join(input.artifact_root, input.observation.path)));
+  assert.equal(obs.facts.review.value.blockers[0].reviewer, 'contract');
+  const coverage = firstRedFixture(t, 'delivery', 'verification');
+  assert.match(coverage.run().stderr, /original unresolved review BLOCK/);
+  assert.equal(git(coverage.request.selections[0].checkout, 'status', '--porcelain'), '');
 });
 
 test('first RED: dirty assignment, product projection or rebound BLOCK -> no execution', t => {

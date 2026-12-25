@@ -1,6 +1,6 @@
 # Projected assertion RED/GREEN
 
-For [a first regression after a code BLOCK](../../execute-lane/references/operations-fix-back-evidence.md#first-assertion-after-a-review-finding)
+For [a first regression after a code or contract product BLOCK](../../execute-lane/references/operations-fix-back-evidence.md#first-assertion-after-a-review-finding)
 the lead additionally supplies `fix_back_first_red` and an ordered array
 of canonical `fix_back_red` references. Compare each signature in
 `common.fix_back_first_red.findings` with its original unresolved blocker,
