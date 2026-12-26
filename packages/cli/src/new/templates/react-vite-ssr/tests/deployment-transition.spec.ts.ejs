@@ -14,12 +14,21 @@ const project = resolve(import.meta.dirname, '..');
 const mediaType = 'application/vnd.fluo.react-navigation+json;v=2';
 let directory: string;
 let proxy: Server;
-let children: ChildProcess[] = [];
+const children = new Map<ChildProcess, Promise<void>>();
 let origin: string;
 let selected: 'A' | 'B';
 let missingAsset: string | undefined;
 let a: { readonly url: string; readonly buildId: string; readonly asset: string };
 let b: { readonly url: string; readonly buildId: string; readonly asset: string };
+
+function track(child: ChildProcess) {
+  children.set(child, new Promise<void>((done) => {
+    child.once('close', () => {
+      children.delete(child);
+      done();
+    });
+  }));
+}
 
 async function builtOutput(variant: 'A' | 'B') {
   const output = join(directory, variant);
@@ -28,8 +37,9 @@ async function builtOutput(variant: 'A' | 'B') {
     env: { ...process.env, FLUO_REACT_BUILD_VARIANT: variant, FLUO_REACT_CLIENT_OUTDIR: output },
     stdio: 'inherit',
   });
-  const [exit] = await once(build, 'exit');
-  if (exit !== 0) throw new Error(`Independent ${variant} build exited ${String(exit)}.`);
+  track(build);
+  const [exit, signal] = await once(build, 'close');
+  if (exit !== 0) throw new Error(`Independent ${variant} build exited ${exit ?? signal}.`);
   const source: unknown = JSON.parse(await readFile(join(output, '.vite/manifest.json'), 'utf8'));
   const result = createReactViteAssetManifest({
     base: '/assets/',
@@ -54,8 +64,9 @@ function server(output: string): Promise<string> {
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  children.push(child);
+  track(child);
   return new Promise((resolveUrl, rejectUrl) => {
+    child.once('error', rejectUrl);
     let text = '';
     AbortSignal.timeout(15_000).addEventListener(
       'abort', () => rejectUrl(new Error('Built server did not report readiness.')), { once: true },
@@ -108,19 +119,34 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
-  if (proxy !== undefined) {
-    const closed = once(proxy, 'close');
-    proxy.close();
-    await closed;
-  }
-  for (const child of children) {
-    if (child.exitCode === null && child.signalCode === null) {
-      const exited = once(child, 'exit');
-      child.kill('SIGTERM');
-      await exited;
+  const failures: unknown[] = [];
+  const record = (error: unknown) => { failures.push(error); };
+  const closed = Promise.all(children.values());
+  for (const child of children.keys()) child.on('error', record);
+  for (const signal of ['SIGTERM', 'SIGKILL'] as const) {
+    if (!children.size) break;
+    for (const child of children.keys()) {
+      if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) continue;
+      try {
+        child.kill(signal);
+      } catch (error) {
+        record(error);
+      }
     }
+    await Promise.race([closed, once(AbortSignal.timeout(1_000), 'abort')]);
   }
-  if (directory !== undefined) await rm(directory, { recursive: true, force: true });
+  if (proxy !== undefined) {
+    await new Promise<void>((done, reject) => {
+      proxy.close((error) => error ? reject(error) : done());
+    }).catch(record);
+  }
+  if (children.size) {
+    record(new Error(`Deployment processes did not close: ${[...children.keys()].map(child => child.pid).join(', ')}`));
+  } else if (directory !== undefined) {
+    await rm(directory, { recursive: true, force: true }).catch(record);
+  }
+  if (failures.length === 1) throw failures[0];
+  if (failures.length) throw new AggregateError(failures, 'Deployment cleanup failed.');
 });
 
 test.beforeEach(() => {

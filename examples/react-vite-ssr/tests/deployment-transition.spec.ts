@@ -19,7 +19,7 @@ type Build = {
 };
 
 let outputRoot: string;
-const servers: ChildProcess[] = [];
+const children = new Map<ChildProcess, Promise<void>>();
 let proxy: Server;
 let buildA: Build;
 let buildB: Build;
@@ -27,6 +27,15 @@ let active: 'A' | 'B' = 'A';
 let retainA = true;
 let dropAChunk = false;
 let origin: string;
+
+function track(child: ChildProcess) {
+  children.set(child, new Promise<void>((done) => {
+    child.once('close', () => {
+      children.delete(child);
+      done();
+    });
+  }));
+}
 
 async function buildClient(variant: 'A' | 'B', directory: string) {
   const child = spawn('pnpm', ['exec', 'vite', 'build', '--config', 'vite.client.config.ts'], {
@@ -38,8 +47,9 @@ async function buildClient(variant: 'A' | 'B', directory: string) {
     },
     stdio: 'inherit',
   });
-  const [exit] = await once(child, 'exit');
-  if (exit !== 0) throw new Error(`Independent ${variant} client build exited ${String(exit)}.`);
+  track(child);
+  const [exit, signal] = await once(child, 'close');
+  if (exit !== 0) throw new Error(`Independent ${variant} client build exited ${exit ?? signal}.`);
   const raw: unknown = JSON.parse(await readFile(join(directory, '.vite/manifest.json'), 'utf8'));
   const parsed = createReactViteAssetManifest({
     base: '/assets/',
@@ -68,8 +78,9 @@ function startServer(directory: string): Promise<string> {
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  servers.push(child);
+  track(child);
   return new Promise((resolveReady, rejectReady) => {
+    child.once('error', rejectReady);
     let lines = '';
     const deadline = AbortSignal.timeout(15_000);
     deadline.addEventListener('abort', () => rejectReady(new Error('Production server readiness timed out.')), { once: true });
@@ -90,10 +101,14 @@ test.beforeAll(async () => {
   outputRoot = await mkdtemp(join(evidence, 'deployment-ab-'));
   const aDirectory = join(outputRoot, 'A');
   const bDirectory = join(outputRoot, 'B');
-  const [a, b] = await Promise.all([
-    buildClient('A', aDirectory),
-    buildClient('B', bDirectory),
-  ]);
+  const builds = [buildClient('A', aDirectory), buildClient('B', bDirectory)] as const;
+  const [a, b] = await Promise.all(builds).catch(async (cause: unknown) => {
+    // A sibling can still be writing its manifest after the first rejection.
+    const secondary = (await Promise.allSettled(builds)).flatMap((result) =>
+      result.status === 'rejected' && result.reason !== cause ? [result.reason] : []);
+    if (!secondary.length) throw cause;
+    throw new AggregateError([cause, ...secondary], cause instanceof Error ? cause.message : 'Client builds failed.', { cause });
+  });
   const [urlA, urlB] = await Promise.all([startServer(aDirectory), startServer(bDirectory)]);
   buildA = { ...a, baseUrl: urlA };
   buildB = { ...b, baseUrl: urlB };
@@ -144,19 +159,34 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
-  if (proxy !== undefined) {
-    const closed = once(proxy, 'close');
-    proxy.close();
-    await closed;
-  }
-  for (const child of servers) {
-    if (child.exitCode === null && child.signalCode === null) {
-      const exited = once(child, 'exit');
-      child.kill('SIGTERM');
-      await exited;
+  const failures: unknown[] = [];
+  const record = (error: unknown) => { failures.push(error); };
+  const closed = Promise.all(children.values());
+  for (const child of children.keys()) child.on('error', record);
+  for (const signal of ['SIGTERM', 'SIGKILL'] as const) {
+    if (!children.size) break;
+    for (const child of children.keys()) {
+      if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) continue;
+      try {
+        child.kill(signal);
+      } catch (error) {
+        record(error);
+      }
     }
+    await Promise.race([closed, once(AbortSignal.timeout(1_000), 'abort')]);
   }
-  if (outputRoot !== undefined) await rm(outputRoot, { recursive: true, force: true });
+  if (proxy !== undefined) {
+    await new Promise<void>((done, reject) => {
+      proxy.close((error) => error ? reject(error) : done());
+    }).catch(record);
+  }
+  if (children.size) {
+    record(new Error(`Deployment processes did not close: ${[...children.keys()].map(child => child.pid).join(', ')}`));
+  } else if (outputRoot !== undefined) {
+    await rm(outputRoot, { recursive: true, force: true }).catch(record);
+  }
+  if (failures.length === 1) throw failures[0];
+  if (failures.length) throw new AggregateError(failures, 'Deployment cleanup failed.');
 });
 
 test.beforeEach(() => {
