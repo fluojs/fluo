@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
@@ -146,15 +146,17 @@ test('installation: redirect with original manifest symlink -> differs from the 
   const installed = join(root, 'packages/terminus/node_modules/@fluojs/redis');
   mkdirSync(original, { recursive: true });
   mkdirSync(dirname(installed), { recursive: true });
-  writeFileSync(join(original, 'package.json'), '{"name":"@fluojs/redis"}');
+  const manifest = '{"name":"@fluojs/redis"}';
+  writeFileSync(join(original, 'package.json'), manifest);
   symlinkSync(original, installed);
   const expected = installationDigest(root);
 
-  rmSync(installed);
+  unlinkSync(installed);
   mkdirSync(join(installed, 'dist'), { recursive: true });
   symlinkSync(join(original, 'package.json'), join(installed, 'package.json'));
   writeFileSync(join(installed, 'dist/index.js'), 'throw Error("redirect")');
 
+  assert.equal(readFileSync(join(installed, 'package.json'), 'utf8'), manifest);
   assert.notEqual(installationDigest(root), expected);
   symlinkSync(tmpdir(), join(installed, 'outside'));
   assert.throws(() => installationDigest(root), /escapes checkout/u);
