@@ -123,6 +123,9 @@ const exampleCaseTitles = {
     'keeps native new tabs and full-document fallback on server rejection',
     'submits the native mutation form without client JavaScript'
   ],
+  "shell-resource-readiness.spec.ts": [
+    'shell resource: delayed initial module keeps the button disabled until it can acknowledge clicks'
+  ],
   "ssr-delivery.spec.ts": [
     'built Fastify product route sends a socket shell before the gated descendant'
   ],
@@ -252,6 +255,7 @@ const browserFiles = {
     'deployment-transition.spec.ts',
     'navigation-failure.spec.ts',
     'production-hydration.spec.ts',
+    'shell-resource-readiness.spec.ts',
     'ssr-delivery.spec.ts'
   ],
   "product-browser": [
@@ -556,10 +560,18 @@ test('CI capture preparation: background suites -> receive explicit evidence and
   }
 });
 
-test('CI browser coverage: original package-local matrix -> retains all 115 ordinary and 93 reliability cases', () => {
+test('CI browser coverage: ordinary command -> selects each required report file exactly once', () => {
+  const command = productDomainPlan('tooling', '/fixture').find(({ id }) => id === 'ordinary-browser');
+
+  const selected = command.args.filter((arg) => arg.endsWith('.spec.ts'));
+
+  assert.deepEqual(selected.sort(), browserFiles[command.id].map((file) => `tests/${file}`).sort());
+});
+
+test('CI browser coverage: package-local matrix -> retains all 116 ordinary and 93 reliability cases', () => {
   const ordinary = ['ordinary-browser', 'product-browser', 'fault-browser'];
 
-  assert.equal(ordinary.reduce((sum, id) => sum + browserReport(reportFixture(id), browserFiles[id], id), 0), 115);
+  assert.equal(ordinary.reduce((sum, id) => sum + browserReport(reportFixture(id), browserFiles[id], id), 0), 116);
   assert.equal(browserReport(reportFixture('reliability-browser'), browserFiles['reliability-browser'], 'reliability-browser'), 93);
 });
 

@@ -14,7 +14,7 @@ import {
 } from '@fluojs/react/client';
 import type { ReactInitialNavigationPage } from '@fluojs/react';
 import type { ReactPageMetadata } from '@fluojs/react';
-import { Suspense, createElement, lazy, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { Suspense, createElement, lazy, useEffect, useId, useState, type ReactNode } from 'react';
 import AdminDestination from './admin-page';
 import { ExamplePageSlot } from './example-page-slot';
 import { ResourceProbe } from './resource-probe';
@@ -62,7 +62,7 @@ export function HydratedCounter() {
 }
 
 function LongLivedResource() {
-  const resource = useRef<Window['__reactResource']>(undefined);
+  const [resource, setResource] = useState<Window['__reactResource']>();
   const [ack, setAck] = useState('');
   useEffect(() => {
     const instance = {
@@ -70,14 +70,13 @@ function LongLivedResource() {
       operate: () => `${instance.id}:${++operations}`,
     };
     let operations = 0;
-    resource.current = instance;
     window.__reactResource = instance;
+    setResource(instance);
     const stats = window.__reactResourceStats ?? { mounts: 0, cleanups: 0 };
     stats.mounts++;
     window.__reactResourceStats = stats;
     return () => {
       stats.cleanups++;
-      resource.current = undefined;
       window.__reactResource = undefined;
     };
   }, []);
@@ -85,7 +84,8 @@ function LongLivedResource() {
     'div',
     { 'aria-label': 'Long-lived shell resource' },
     createElement('button', {
-      onClick: () => setAck(resource.current?.operate() ?? 'resource unavailable'),
+      disabled: !resource,
+      onClick: () => setAck(resource?.operate() ?? 'resource unavailable'),
       type: 'button',
     }, 'Use shell resource'),
     createElement('span', { 'data-testid': 'resource-ack' }, ack),
