@@ -1,7 +1,42 @@
 import type { VerificationPlan } from './local-verification.mjs';
 import type { buildOutputs } from './prepared-build.mjs';
 
-export type VerificationTaskResult = {
+type Observations = {
+  readonly attempt: string;
+  readonly observations: readonly {
+    readonly attempt: string;
+    readonly taskId: string;
+    readonly root: string;
+    readonly headSha: string;
+    readonly treeSha: string;
+    readonly planDigest: string;
+    readonly nativeDigest?: string;
+    readonly optionsMatch?: boolean;
+    readonly argv?: readonly string[];
+    readonly suiteCount?: number;
+    readonly index: number;
+    readonly runner: 'node' | 'vitest' | 'playwright' | 'bun';
+    readonly scope: string;
+    readonly count: number;
+    readonly status: string;
+    readonly shard?: string;
+    readonly declared: readonly string[];
+    readonly cases: readonly {
+      readonly file: string;
+      readonly id: string;
+      readonly status: string;
+      readonly name?: string;
+      readonly project?: string;
+      readonly surface?: string;
+      readonly reason?: string;
+    }[];
+  }[];
+};
+
+export type VerificationTaskResult = Observations & {
+  readonly stage: 'execution' | 'preparation' | 'consumption';
+  readonly reports: readonly { readonly path: string; readonly digest: string }[];
+  readonly inputDigest: string | null;
   readonly version: 2;
   readonly taskId: string;
   readonly status: 'passed' | 'failed';
@@ -48,7 +83,10 @@ export function runTask(
 ): VerificationTaskResult;
 export function main(argv?: readonly string[]): void;
 
-export type VerificationHostResult = {
+export type VerificationHostResult = Observations & {
+  readonly checkout: string;
+  readonly root: string;
+  readonly reports: readonly { readonly path: string; readonly digest: string }[];
   readonly status: 'passed' | 'failed';
   readonly headSha: string;
   readonly treeSha: string;

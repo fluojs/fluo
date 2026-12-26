@@ -1,11 +1,13 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
-import { resolve, sep } from 'node:path';
+import { dirname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { schemaFailure } from '../../.agents/workflow-contracts/schema-validator.mjs';
 import { isProsePath, resolveVerificationScope } from './detect-pr-verification-scope.mjs';
-import { readTestCatalog } from './test-catalog.mjs';
+import { readVerificationCatalog } from './test-catalog.mjs';
+import { checkBuildMetadata, compareExecutions, planExecutions } from './verification-executions.mjs';
+import { executionReports } from './verification-observer.mjs';
 import { imageKeyFor, loadWorkspaceEnvironmentLock, validateVerificationEnvironment } from './verification-environment.mjs';
 
 const SHA = /^[0-9a-f]{40}$/;
@@ -16,7 +18,7 @@ const receiptSchema = JSON.parse(readFileSync(new URL('./local-verification-rece
 export const digest = (value) => createHash('sha256').update(value).digest('hex');
 
 export function semanticPlanDigest(plan) {
-  const { semanticDigest: _discard, identity, ...rest } = plan;
+  const { semanticDigest: _discard, attempt: _attempt, identity, ...rest } = plan;
   return digest(JSON.stringify({
     ...rest,
     identity: { ...identity, root: '<checkout>', baseRef: identity.baseSha },
@@ -164,7 +166,7 @@ export function buildVerificationPlan({ changedFiles, identity, manifest = readV
     throw new TypeError('missing required host Docker integration check');
   }
   const definitions = companionDefinitions(manifest);
-  const testCatalog = readTestCatalog(root, changedFiles, identity);
+  const testCatalog = readVerificationCatalog(root, changedFiles, identity);
   const notApplicableCommands = [];
   const companionIds = companionChecks(changedFiles, manifest);
   const selection = resolveVerificationScope(changedFiles, { root, scope: manifest.scope, forceFull: forceFull || profile === 'extended' });
@@ -201,7 +203,7 @@ export function buildVerificationPlan({ changedFiles, identity, manifest = readV
       if (packages === -1) throw new TypeError(`compatibility task ${definition.id} omits package tests`);
       commands.splice(packages, 1);
       commands.push(...[
-        ['typecheck'], ['lint'], ['test:verify'],
+        ['typecheck'], ['lint'], ['test:verify'], ['test:node:v5'],
       ].map((argv) => ({ executable: 'pnpm', argv, cwd: '.' })));
       const starter = commands.find((item) => item.env?.FLUO_CLI_SANDBOX_PROFILE);
       if (!starter) throw new TypeError(`compatibility task ${definition.id} omits starter coverage`);
@@ -328,6 +330,10 @@ export function buildVerificationPlan({ changedFiles, identity, manifest = readV
       && /\.(?:[cm]?[jt]s)$/u.test(path))) {
       tasks.find(({ id }) => id === 'compatibility-floor').commands
         .push({ executable: 'pnpm', argv: ['test:node'], cwd: '.' });
+      if (changedFiles.some(path => path.startsWith('.agents/skills/execute-lane/scripts/v5/'))) {
+        tasks.find(({ id }) => id === 'compatibility-floor').commands
+          .push({ executable: 'pnpm', argv: ['test:node:v5'], cwd: '.' });
+      }
     }
     tasks = tasks.flatMap((task) => task.id.startsWith('compatibility-') ? expandCompatibilityTask(task) : [task]);
   }
@@ -406,6 +412,8 @@ export function buildVerificationPlan({ changedFiles, identity, manifest = readV
     capabilityTasks,
     companionChecks: companionIds,
     environment: { lock, lockDigest: environmentLockDigest, imageKey },
+    executions: planExecutions(tasks, testCatalog, manifest),
+    intentionalOverlap: manifest.intentionalOverlap,
     hostChecks: manifest.hostChecks,
     identity,
     manifestDigest: digest(JSON.stringify(manifest)),
@@ -497,13 +505,22 @@ export function validateReceipt(receipt) {
     return { valid: false, reason: 'receipt is missing environment or task evidence' };
   }
   const host = receipt.hostChecks;
+  const stages = receipt.stages.map(stage => stage.id);
+  const expected = ['host', 'environment', ...receipt.taskResults.map(task => task.taskId), 'aggregate'];
+  if (receipt.stages.some(stage => stage.status !== 'passed') || stages.length !== expected.length
+    || stages[0] !== 'host' || stages[1] !== 'environment' || stages.at(-1) !== 'aggregate'
+    || !expected.every(id => stages.includes(id))
+    || [host, ...receipt.taskResults].some(result => result?.attempt !== receipt.attempt
+      || result.observations.some(report => report.attempt !== receipt.attempt))) {
+    return { valid: false, reason: 'receipt execution attempt or stage is incomplete' };
+  }
   if (host?.status !== 'passed' || host.planDigest !== receipt.planDigest
     || host.headSha !== receipt.source.headSha || host.treeSha !== receipt.source.treeSha
     || !Array.isArray(host.commands) || host.commands.length === 0
     || host.commands.some((item) => item.exitCode !== 0 || item.signal !== null || item.spawnError !== null)
     || !Array.isArray(host.logs) || host.logs.length !== host.commands.length
     || !receipt.logs.some((log) => log.path.endsWith('/results/host-checks.json'))
-    || host.logs.some((log) => !receipt.logs.some((file) =>
+    || [...host.logs, ...host.reports].some((log) => !receipt.logs.some((file) =>
       file.path.endsWith(`/results/${log.path}`) && file.digest === log.digest))) {
     return { valid: false, reason: 'receipt is missing successful host integration evidence' };
   }
@@ -534,7 +551,7 @@ export function validateReceipt(receipt) {
   for (const result of receipt.taskResults) {
     if (!Array.isArray(result.logs) || result.logs.length !== result.commands.length
       || !receipt.logs.some((log) => log.path.endsWith(`/results/${result.taskId}.json`))
-      || result.logs.some((log) => !receipt.logs.some((evidence) =>
+      || [...result.logs, ...result.reports].some((log) => !receipt.logs.some((evidence) =>
         evidence.path.endsWith(`/results/${log.path}`) && evidence.digest === log.digest))
       || !Array.isArray(result.artifacts)
       || result.artifacts.some((file) => !receipt.artifacts.some((evidence) =>
@@ -565,6 +582,12 @@ export function receiptMatchesPlan(receipt, identity, plan) {
     || JSON.stringify(receipt.hostChecks.commands.map(({ command }) => command)) !== JSON.stringify(plan.hostChecks)
     || !Array.isArray(plan.tasks) || receipt.taskResults.length !== plan.tasks.length) {
     return false;
+  }
+  try {
+    compareExecutions(plan, receipt.taskResults, { host: receipt.hostChecks, attempt: plan.attempt ?? receipt.attempt });
+  } catch (error) {
+    if (error instanceof TypeError) return false;
+    throw error;
   }
   return plan.tasks.every((expected) => {
     const result = receipt.taskResults.find((item) => item.taskId === expected.id);
@@ -597,9 +620,11 @@ export function validateReceiptEvidence(receipt, { worktree, receiptPath, receip
   } catch {
     return { valid: false, reason: 'receipt evidence path is unresolved' };
   }
-  if (realEvidenceRoot !== resolve(realWorktree, '.omo', 'verification')
-    || !nestedPath(realEvidenceRoot, realReceipt)
-    || digest(readFileSync(realReceipt)) !== receiptSha256) {
+  if (realEvidenceRoot !== resolve(realWorktree, '.omo', 'verification') || !nestedPath(realEvidenceRoot, realReceipt)) {
+    return { valid: false, reason: 'receipt evidence path escapes' };
+  }
+  const receiptBytes = readFileSync(realReceipt);
+  if (digest(receiptBytes) !== receiptSha256) {
     return { valid: false, reason: 'receipt evidence digest is stale' };
   }
   for (const file of [...receipt.logs, ...receipt.artifacts]) {
@@ -616,15 +641,26 @@ export function validateReceiptEvidence(receipt, { worktree, receiptPath, receip
       return { valid: false, reason: 'receipt log or artifact path is unresolved' };
     }
   }
-  for (const result of receipt.taskResults) {
-    const file = receipt.logs.find((log) => log.path.endsWith(`/results/${result.taskId}.json`));
-    if (!file || JSON.stringify(JSON.parse(readFileSync(resolve(root, file.path), 'utf8'))) !== JSON.stringify(result)) {
-      return { valid: false, reason: `receipt task result ${result.taskId} is stale` };
+  try {
+    if (JSON.stringify(JSON.parse(receiptBytes)) !== JSON.stringify(receipt)) {
+      return { valid: false, reason: 'receipt content differs from the referenced bytes' };
     }
-  }
-  const hostEvidence = receipt.logs.find((log) => log.path.endsWith('/results/host-checks.json'));
-  if (!hostEvidence || JSON.stringify(JSON.parse(readFileSync(resolve(root, hostEvidence.path), 'utf8'))) !== JSON.stringify(receipt.hostChecks)) {
-    return { valid: false, reason: 'receipt host integration result is stale' };
+    for (const result of [...receipt.taskResults, receipt.hostChecks]) {
+      const host = result === receipt.hostChecks;
+      const name = host ? 'host-checks' : result.taskId;
+      const file = receipt.logs.find(log => log.path.endsWith(`/results/${name}.json`));
+      const path = resolve(root, file.path);
+      if (JSON.stringify(JSON.parse(readFileSync(path, 'utf8'))) !== JSON.stringify(result)) {
+        return { valid: false, reason: `receipt ${host ? 'host integration' : `task result ${name}`} is stale` };
+      }
+      if (name === 'build') checkBuildMetadata(result);
+      const task = { id: host ? 'host' : name, commands: result.commands.map(item => item.command) };
+      if (JSON.stringify(executionReports(task, result, dirname(path))) !== JSON.stringify(result.reports)) {
+        return { valid: false, reason: `receipt execution report changed: ${name}` };
+      }
+    }
+  } catch (error) {
+    return { valid: false, reason: `receipt execution evidence invalid: ${error.message}` };
   }
   return { valid: true };
 }

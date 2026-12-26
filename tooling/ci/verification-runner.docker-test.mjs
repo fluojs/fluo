@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
@@ -10,6 +10,8 @@ import { aggregateResults, runHostChecks, runTask, validateTaskResult } from './
 import { collectIdentity } from './verify-local.mjs';
 
 const script = new URL('./verification-runner.mjs', import.meta.url).pathname;
+const observers = ['verification-executions.mjs', 'verification-observer.mjs',
+  'verification-node-reporter.mjs', 'verification-reporter.mjs'];
 const { packageManager } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
 const evidenceParent = process.env.FLUO_RUNNER_TEST_EVIDENCE_ROOT
   ?? new URL('../../.omo/verification/ci-parity/runner/', import.meta.url).pathname;
@@ -176,6 +178,7 @@ test('real Docker Vitest: apps and separate benchmark Node coverage -> authentic
   };
   for (const file of [
     'verification-runner.mjs', 'local-verification.mjs', 'test-catalog.mjs', 'detect-pr-verification-scope.mjs',
+    ...observers,
     'prepared-build.mjs', 'local-verification-manifest.json', 'local-verification-receipt.schema.json',
     'verification-environment.mjs', 'probe-verification-environment.mjs', 'environment.lock.json', 'Dockerfile',
   ]) {
@@ -274,8 +277,41 @@ test('real Docker Vitest: apps and separate benchmark Node coverage -> authentic
       assert.equal(benchmark.length, 1);
       const result = JSON.parse(readFileSync(join(output, 'tooling-1.json'), 'utf8'));
       assert.equal(result.commands[1].exitCode, 0);
-      assert.match(readFileSync(join(output, 'tooling-1-1.log'), 'utf8'), /# tests [1-9][0-9]*/u);
-      assert.match(readFileSync(join(output, 'tooling-1-1.log'), 'utf8'), /# fail 0/u);
+      const log = readFileSync(join(output, 'tooling-1-1.log'), 'utf8');
+      assert.match(log, /# tests [1-9][0-9]*/u);
+      assert.match(log, /# fail 0/u);
+      const observed = result.observations.find(item => item.index === 1 && item.runner === 'node');
+      assert.equal(observed.status, 'passed');
+      assert.equal(observed.count, Number(log.match(/^# pass (\d+)$/mu)?.[1]));
+      assert.equal(observed.cases.length, observed.count);
+      assert.ok(observed.cases.every(item => item.file === nodeTest && item.status === 'passed'));
+      assert.deepEqual(observed.declared.toSorted(), observed.cases.map(item => JSON.stringify([item.file, item.id])).sort());
+      assert.ok(log.includes(`ℹ tests ${observed.count}`), 'preserve the secondary reporter output as well as TAP');
+      if (passes) {
+        const selected = plan.tasks.find(item => item.id === 'tooling-1');
+        const events = join(output, 'tooling-1-1-events.json');
+        const original = readFileSync(events);
+        try {
+          for (const [reason, change] of [
+            [/source tooling-1/u, report => { report.root = '/foreign'; }],
+            [/invocation tooling-1/u, report => { report.argv.splice(1, 0, '--test-name-pattern=^passes when'); }],
+            [/TAP execution report mismatch/u, report => {
+              report.declared.splice(1);
+              report.cases.splice(1);
+              report.count = 1;
+            }],
+          ]) {
+            const altered = structuredClone(result);
+            const report = altered.observations.find(item => item.runner === 'node');
+            change(report);
+            writeFileSync(events, JSON.stringify([report]));
+            altered.reports.find(file => file.path === 'tooling-1-1-events.json').digest = digest(readFileSync(events));
+            assert.throws(() => validateTaskResult(plan, selected, altered, output, artifacts), reason);
+          }
+        } finally {
+          writeFileSync(events, original);
+        }
+      }
     }
     mkdirSync(evidenceParent, { recursive: true });
     const evidence = mkdtempSync(join(evidenceParent, 'vitest-runner-'));
@@ -366,6 +402,7 @@ test('real Docker: scoped build archive -> selected clean outputs and authentica
   t.after(() => rmSync(root, { recursive: true, force: true }));
   for (const file of [
     'tooling/ci/verification-runner.mjs', 'tooling/ci/local-verification.mjs',
+    ...observers.map(file => `tooling/ci/${file}`),
     'tooling/ci/detect-pr-verification-scope.mjs', 'tooling/ci/test-catalog.mjs', 'tooling/ci/prepared-build.mjs',
     'tooling/ci/local-verification-manifest.json', 'tooling/ci/local-verification-receipt.schema.json',
     'tooling/ci/verification-environment.mjs', 'tooling/ci/probe-verification-environment.mjs',
@@ -436,6 +473,11 @@ test('real Docker: scoped build archive -> selected clean outputs and authentica
   writeFileSync(producerPath, JSON.stringify(wrongRuntime));
   assert.throws(() => runTask(plan, 'native-bun', output, artifacts, path, root), /selected/u);
   assert.equal(existsSync(join(output, 'native-bun-0.log')), false);
+  const rejected = JSON.parse(readFileSync(join(output, 'native-bun.json'), 'utf8'));
+  assert.equal(rejected.stage, 'preparation');
+  assert.equal(rejected.status, 'failed');
+  assert.match(rejected.reason, /selected task tools mismatch/u);
+  renameSync(join(output, 'native-bun.json'), join(output, 'rejected-producer.json'));
   writeFileSync(producerPath, JSON.stringify(built));
   const restored = runTask(plan, 'native-bun', output, artifacts, path, root);
 
@@ -456,6 +498,7 @@ test('real Docker Linux checkout runs a command and exports failure evidence wit
   t.after(() => rmSync(root, { recursive: true, force: true }));
   for (const file of [
     'tooling/ci/verification-runner.mjs', 'tooling/ci/local-verification.mjs',
+    ...observers.map(file => `tooling/ci/${file}`),
     'tooling/ci/local-verification-manifest.json', 'tooling/ci/local-verification-receipt.schema.json',
     'tooling/ci/verification-environment.mjs', 'tooling/ci/probe-verification-environment.mjs',
     'tooling/ci/environment.lock.json', 'tooling/ci/Dockerfile',
@@ -657,6 +700,7 @@ test('real Docker: two task-local workspaces at the same relative dist path neve
   });
   for (const file of [
     'tooling/ci/verification-runner.mjs', 'tooling/ci/local-verification.mjs',
+    ...observers.map(file => `tooling/ci/${file}`),
     'tooling/ci/detect-pr-verification-scope.mjs', 'tooling/ci/test-catalog.mjs', 'tooling/ci/prepared-build.mjs',
     'tooling/ci/local-verification-manifest.json', 'tooling/ci/local-verification-receipt.schema.json',
     'tooling/ci/verification-environment.mjs', 'tooling/ci/probe-verification-environment.mjs',

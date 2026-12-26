@@ -774,7 +774,7 @@ function packedEvidence(root, reference, head, tree) {
   return packed;
 }
 
-function domainEvidence(root, domain, head, tree) {
+export function domainEvidence(root, domain, head, tree) {
   requireValue(domain.version === 1 && domain.issue === 3879 && domain.head === head
     && domain.source?.head === head && domain.source.tree === tree && domain.source.clean === true
     && domain.status === 'domain-evidence-complete' && ['tooling', 'starters'].includes(domain.domain),

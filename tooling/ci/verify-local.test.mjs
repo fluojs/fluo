@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { buildVerificationPlan, digest, readVerificationManifest, receiptMatchesPlan, validateReceiptEvidence } from './local-verification.mjs';
+import { verificationInputs } from './fixtures/receipt.mjs';
 import { collectIdentity } from './verify-local.mjs';
 
 const script = new URL('./verify-local.mjs', import.meta.url);
@@ -14,6 +15,7 @@ function fixture(t) {
   t.after(() => rmSync(root, { recursive: true, force: true }));
   for (const file of [
     'tooling/ci/verify-local.mjs', 'tooling/ci/verification-scheduler.mjs',
+    'tooling/ci/verification-executions.mjs', 'tooling/ci/verification-observer.mjs',
     'tooling/ci/prepared-build.mjs', 'tooling/ci/local-verification.mjs',
     'tooling/ci/detect-pr-verification-scope.mjs', 'tooling/ci/test-catalog.mjs',
     'tooling/ci/verification-runner.mjs', 'tooling/ci/verification-environment.mjs',
@@ -126,6 +128,7 @@ for (const scenario of ['full', 'scoped', 'docs']) test(`local CLI: ${scenario} 
   const { root, commit } = fixture(t);
   const actualRunner = new URL('./verification-runner.mjs', import.meta.url).href;
   const actualEnvironment = new URL('./verification-environment.mjs', import.meta.url).href;
+  verificationInputs(root);
   writeFileSync(join(root, 'tooling/ci/verification-environment.mjs'), `
 export * from ${JSON.stringify(actualEnvironment)};
 export function prepareVerificationEnvironment() {
@@ -139,6 +142,7 @@ import { readFileSync } from 'node:fs';
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { digest } from './local-verification.mjs';
+import { executionFixture, fixtureBuild, fixtureInterval, fixtureLog, fixtureTap } from ${JSON.stringify(new URL('./fixtures/execution.mjs', import.meta.url).href)};
 export { aggregateResults, validateTaskResult } from ${JSON.stringify(actualRunner)};
 const put = (path, bytes) => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, bytes); };
 const environment = (lock,runtime) => ({
@@ -154,10 +158,12 @@ const environment = (lock,runtime) => ({
 });
 export function runHostChecks(plan, output) {
   const logs=plan.hostChecks.map((_,index)=>{
-    const path='host-check-'+index+'.log'; put(join(output,path),'host execution boundary');
-    return {path,digest:digest('host execution boundary')};
+    const text=fixtureLog(plan,'host',index,'host execution boundary');
+    const path='host-check-'+index+'.log'; put(join(output,path),text);
+    return {path,digest:digest(text)};
   });
   const result={status:'passed',headSha:plan.source.headSha,treeSha:plan.source.treeSha,
+    ...executionFixture(plan,'host',undefined,output),
     planDigest:plan.semanticDigest,logs,
     commands:plan.hostChecks.map(command=>({command,exitCode:0,signal:null,spawnError:null}))};
   put(join(output,'host-checks.json'),JSON.stringify(result));
@@ -168,20 +174,24 @@ export function runTask(plan, id, output, artifacts) {
   for(const dependency of task.dependencies) {
     if(!existsSync(join(output,dependency+'.json'))) throw new Error('dependency did not execute');
   }
-  const logs=task.commands.map((_,index)=>{
-    const path=id+'-'+index+'.log'; put(join(output,path),'task execution boundary');
-    return {path,commandIndex:index,digest:digest('task execution boundary')};
+  const logs=task.commands.map(({argv},index)=>{
+    const text=fixtureLog(plan,id,index,argv.includes('--test-reporter=tap')?fixtureTap:'task execution boundary');
+    const path=id+'-'+index+'.log'; put(join(output,path),text);
+    return {path,commandIndex:index,digest:digest(text)};
   });
+  const build=fixtureBuild(plan,'artifact execution boundary');
   const files=task.outputs.map(path=>{
-    put(join(artifacts,path),'artifact execution boundary');
+    put(join(artifacts,path),path==='build.json'?build.bytes:'artifact execution boundary');
     const bytes=readFileSync(join(artifacts,path));
     return {path,digest:digest(bytes),size:bytes.length};
   });
   const identity={headSha:plan.source.headSha,treeSha:plan.source.treeSha,statusDigest:digest('')};
   const result={version:2,status:'passed',taskId:id,headSha:plan.source.headSha,treeSha:plan.source.treeSha,
+    ...(id==='build'?{buildMetadata:build.buildMetadata}:{}),
+    ...executionFixture(plan,id,task.inputs.length ? digest(build.bytes) : undefined,output),
     planDigest:plan.semanticDigest,imageKey:plan.environment.imageKey,imageId:'sha256:'+'1'.repeat(64),
     environment:environment(plan.environment.lock,task.runtime),logs,artifacts:files,
-    commands:task.commands.map(command=>({command,exitCode:0,signal:null,spawnError:null,
+    commands:task.commands.map(command=>({command,...fixtureInterval,exitCode:0,signal:null,spawnError:null,
       identityBefore:identity,identityAfter:identity}))};
   put(join(output,id+'.json'),JSON.stringify(result));
   return result;
@@ -215,11 +225,12 @@ if (process.argv[1] && import.meta.url === new URL('file://'+process.argv[1]).hr
   // When: execute the actual CLI, not a hand-authored passing receipt.
   const execution = spawnSync(process.execPath, [join(root, 'tooling/ci/verify-local.mjs'), '--base-ref', base, '--concurrency', '2'], {
     cwd: root, encoding: 'utf8', timeout: 30_000,
+    env: scenario === 'docs' ? { ...process.env, FLUO_CI_ATTEMPT: '443:2' } : process.env,
   });
 
   // Then
-  assert.equal(execution.status, 0, execution.stdout + execution.stderr);
   const result = JSON.parse(execution.stdout);
+  assert.equal(execution.status, 0, execution.stderr || JSON.parse(readFileSync(result.path)).reason);
   const bytes = readFileSync(result.path);
   const receipt = JSON.parse(bytes);
   const identity = collectIdentity(root, base);
@@ -266,6 +277,26 @@ if (process.argv[1] && import.meta.url === new URL('file://'+process.argv[1]).hr
   writeFileSync(logPath, logBytes);
   if (scenario === 'docs') {
     assert.deepEqual(receipt.artifacts, []);
+    const download = join(root, '.omo/download');
+    for (const result of [...receipt.taskResults, receipt.hostChecks]) {
+      const id = result.taskId ?? 'host-checks';
+      const directory = join(download, `ci-result-${id}`);
+      mkdirSync(directory, { recursive: true });
+      for (const path of [`${id}.json`, ...result.logs.map(item => item.path), ...result.reports.map(item => item.path)]) {
+        cpSync(join(output, path), join(directory, path));
+      }
+    }
+    const verify = attempt => spawnSync(process.execPath, [new URL('./verification-runner.mjs', import.meta.url).pathname,
+      '--plan', planFile, '--aggregate', '--output', download, '--artifacts', artifacts], {
+      cwd: root, encoding: 'utf8', env: { ...process.env, VERIFICATION_RESULTS: JSON.stringify(jobs),
+        BASE_SHA: base, GITHUB_ACTIONS: 'true', GITHUB_RUN_ID: '443', GITHUB_RUN_ATTEMPT: attempt,
+        FLUO_CI_ATTEMPT: `443:${attempt}` },
+    });
+    const complete = verify('2');
+    assert.equal(complete.status, 0, complete.stderr);
+    assert.match(verify('3').stderr, /attempt mismatch/u);
+    mkdirSync(join(download, 'ci-result-stale'));
+    assert.match(verify('2').stderr, /unexpected workflow task artifacts/u);
     rmSync(logPath);
     assert.notEqual(aggregate().status, 0);
     writeFileSync(logPath, logBytes);

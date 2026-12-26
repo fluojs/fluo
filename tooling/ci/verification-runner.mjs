@@ -9,11 +9,16 @@ import { fileURLToPath } from 'node:url';
 
 import { buildVerificationPlan, digest, readVerificationManifest, selectedToolsMatch, semanticPlanDigest, taskToolPolicy } from './local-verification.mjs';
 import { buildOutputs, checkInstalledOutputs, preparedRoot, recordPreparedBuild } from './prepared-build.mjs';
+import { checkBuildMetadata, compareExecutions } from './verification-executions.mjs';
+import { executionReports, observeCommand } from './verification-observer.mjs';
 import { imageKeyFor, loadWorkspaceEnvironmentLock, prepareVerificationEnvironment, validateVerificationEnvironment } from './verification-environment.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sha = /^[a-f0-9]{40}$/u;
 const sha256 = /^[a-f0-9]{64}$/u;
+const attemptFor = (plan, output) => plan.attempt ?? digest(resolve(output));
+const observerBinding = ({ taskId = 'host', attempt, planDigest, headSha, treeSha }, index) =>
+  ({ taskId, index, attempt, headSha, treeSha, planDigest });
 const nested = (root, path) => path === root || path.startsWith(`${root}${sep}`);
 const execute = (executable, argv, options = {}) => {
   const result = spawnSync(executable, argv, { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, ...options });
@@ -54,7 +59,9 @@ export function validatePlan(plan, catalogRoot = process.cwd()) {
   const lock = loadWorkspaceEnvironmentLock(catalogRoot);
   const canonical = buildVerificationPlan({ changedFiles: plan.changedFiles, identity: plan.identity,
     manifest, lock, profile: plan.profile, root: catalogRoot, forceFull: plan.forceFull });
-  if (JSON.stringify(canonical) !== JSON.stringify(plan)) {
+  const { attempt, ...semantic } = plan;
+  if (attempt !== undefined && (typeof attempt !== 'string' || !/^[a-z0-9:-]{1,100}$/u.test(attempt))
+    || JSON.stringify(canonical) !== JSON.stringify(semantic)) {
     throw new TypeError('frozen plan differs from canonical catalog, profile or environment');
   }
   const ids = new Set();
@@ -97,7 +104,7 @@ const walkFiles = (root) => readdirSync(root, { withFileTypes: true }).flatMap((
 const artifact = (path, root) => ({ path: relative(root, path), digest: hashFile(path), size: statSync(path).size });
 
 export function validateTaskResult(plan, task, result, output, artifacts) {
-  if (result?.version !== 2 || result.status !== 'passed' || result.taskId !== task.id
+  if (result?.version !== 2 || result.status !== 'passed' || result.stage !== 'execution' || result.taskId !== task.id
     || result.headSha !== plan.source.headSha || result.treeSha !== plan.source.treeSha
     || result.planDigest !== plan.semanticDigest || result.imageKey !== plan.environment.imageKey
     || !/^sha256:[a-f0-9]{64}$/u.test(result.imageId ?? '')
@@ -108,6 +115,7 @@ export function validateTaskResult(plan, task, result, output, artifacts) {
   if (!selectedToolsMatch(taskToolPolicy(plan.environment.lock, task), result.environment.selected)) {
     throw new TypeError(`selected task tools mismatch: ${task.id}`);
   }
+  if (result.attempt !== attemptFor(plan, output)) throw new TypeError(`verification execution mismatch: attempt ${task.id}`);
   const logRoot = realpathSync(output);
   const artifactRoot = realpathSync(artifacts);
   for (const [index, command] of task.commands.entries()) {
@@ -119,7 +127,7 @@ export function validateTaskResult(plan, task, result, output, artifacts) {
         identity?.headSha !== plan.source.headSha || identity?.treeSha !== plan.source.treeSha
         || identity?.statusDigest !== digest(''))
       || !sha256.test(log?.digest)
-      || log.commandIndex !== index || typeof log.path !== 'string') throw new TypeError(`task command failed ${task.id}`);
+      || log.commandIndex !== index || log.path !== `${task.id}-${index}.log`) throw new TypeError(`task command failed ${task.id}`);
     const path = resolve(output, log.path);
     if (!nested(logRoot, realpathSync(path)) || hashFile(path) !== log.digest) throw new TypeError(`task log changed ${task.id}`);
   }
@@ -132,6 +140,10 @@ export function validateTaskResult(plan, task, result, output, artifacts) {
     if (!result.artifacts.some((item) => item.path === name || item.path.startsWith(`${name}/`))) {
       throw new TypeError(`missing output ${name} of ${task.id}`);
     }
+  }
+  if (task.id === 'build') checkBuildMetadata(result, plan);
+  if (JSON.stringify(executionReports(task, result, output)) !== JSON.stringify(result.reports)) {
+    throw new TypeError(`execution report changed: ${task.id}`);
   }
   return result;
 }
@@ -153,17 +165,30 @@ export function aggregateResults(plan, output, artifacts, jobResults = null, cat
       throw new TypeError('required workflow job failed, skipped, cancelled or missing');
     }
   }
+  // Keep artifact directories disjoint: merge-multiple would overwrite a
+  // second result with the same filename before we could reject it.
+  const workflow = jobResults !== null && process.env.FLUO_CI_ATTEMPT;
+  const directory = id => workflow ? resolve(output, `ci-result-${id}`) : output;
+  if (workflow) {
+    const expected = ['host-checks', ...plan.tasks.map(task => task.id)].map(id => `ci-result-${id}`).sort();
+    if (JSON.stringify(readdirSync(output).sort()) !== JSON.stringify(expected)) {
+      throw new TypeError('missing or unexpected workflow task artifacts');
+    }
+  }
   const results = plan.tasks.map((task) => {
-    const file = resolve(output, `${task.id}.json`);
+    const root = directory(task.id);
+    const file = resolve(root, `${task.id}.json`);
     if (!existsSync(file)) throw new TypeError(`missing task result ${task.id}`);
-    return validateTaskResult(plan, task, JSON.parse(readFileSync(file, 'utf8')), output, artifacts);
+    return validateTaskResult(plan, task, JSON.parse(readFileSync(file, 'utf8')), root, artifacts);
   });
   for (const [capability, ids] of Object.entries(plan.capabilityTasks)) {
     if (!ids.some((id) => results.some((result) => result.taskId === id && result.status === 'passed'))) {
       throw new TypeError(`missing passed capability ${capability}`);
     }
   }
-  validateHostChecks(plan, JSON.parse(readFileSync(resolve(output, 'host-checks.json'), 'utf8')), output);
+  const hostRoot = directory('host-checks');
+  const host = validateHostChecks(plan, JSON.parse(readFileSync(resolve(hostRoot, 'host-checks.json'), 'utf8')), hostRoot);
+  compareExecutions(plan, results, { host, attempt: attemptFor(plan, output), workflow: Boolean(workflow) });
   return results;
 }
 
@@ -174,23 +199,37 @@ export function validateHostChecks(plan, result, output) {
     || !Array.isArray(result.logs) || result.logs.length !== plan.hostChecks.length) {
     throw new TypeError('host integration evidence is missing, failed or stale');
   }
+  if (result.attempt !== attemptFor(plan, output)) throw new TypeError('verification execution mismatch: host attempt');
   const root = realpathSync(output);
   for (const [index, command] of plan.hostChecks.entries()) {
     const actual = result.commands[index];
     const log = result.logs[index];
     if (JSON.stringify(actual.command) !== JSON.stringify(command) || actual.exitCode !== 0
-      || actual.signal !== null || actual.spawnError !== null || !sha256.test(log?.digest)) {
+      || actual.signal !== null || actual.spawnError !== null || !sha256.test(log?.digest) || log.path !== `host-check-${index}.log`) {
       throw new TypeError('host integration command failed or changed');
     }
     const path = realpathSync(resolve(output, log.path));
     if (!nested(root, path) || hashFile(path) !== log.digest) throw new TypeError('host integration log changed');
+  }
+  const reports = executionReports({ id: 'host', commands: plan.hostChecks }, result, output);
+  if (JSON.stringify(reports) !== JSON.stringify(result.reports)) {
+    throw new TypeError('verification execution mismatch: host reports');
   }
   return result;
 }
 
 export function runHostChecks(plan, output, sourceRoot = process.cwd()) {
   validatePlan(plan, sourceRoot);
+  const workspace = process.env.GITHUB_ACTIONS === 'true' && process.env.FLUO_CI_ATTEMPT && process.env.GITHUB_WORKSPACE;
+  const checkout = realpathSync(workspace || plan.identity.root);
   const assertSource = () => {
+    if (realpathSync(sourceRoot) !== checkout || realpathSync(workspace || plan.identity.root) !== checkout) {
+      throw new TypeError('host checkout differs from frozen source');
+    }
+    for (const command of plan.hostChecks) {
+      const file = resolve(checkout, command.argv[1]);
+      if (!nested(checkout, file) || realpathSync(file) !== file) throw new TypeError('invalid host test path');
+    }
     if (execute('git', ['rev-parse', 'HEAD'], { cwd: sourceRoot }) !== plan.source.headSha
       || execute('git', ['rev-parse', 'HEAD^{tree}'], { cwd: sourceRoot }) !== plan.source.treeSha
       || execute('git', ['status', '--porcelain', '--untracked-files=all'], { cwd: sourceRoot }) !== '') {
@@ -199,24 +238,39 @@ export function runHostChecks(plan, output, sourceRoot = process.cwd()) {
   };
   assertSource();
   mkdirSync(output, { recursive: true });
-  const result = { status: 'passed', planDigest: plan.semanticDigest, headSha: plan.source.headSha,
+  const result = { status: 'passed', attempt: attemptFor(plan, output), observations: [], root: checkout, checkout: plan.identity.root,
+    planDigest: plan.semanticDigest, headSha: plan.source.headSha,
     treeSha: plan.source.treeSha, commands: [], logs: [], driver: { node: process.version, platform: process.platform, arch: process.arch } };
-  for (const [index, command] of plan.hostChecks.entries()) {
-    const processResult = spawnSync(process.execPath, command.argv, {
-      cwd: sourceRoot, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024,
-    });
-    const path = join(output, `host-check-${index}.log`);
-    writeFileSync(path, `${processResult.stdout ?? ''}${processResult.stderr ?? ''}${processResult.error?.message ?? ''}`);
-    result.commands.push({ command, exitCode: processResult.status, signal: processResult.signal,
-      spawnError: processResult.error?.message ?? null });
-    result.logs.push({ path: basename(path), digest: hashFile(path) });
-    if (processResult.status !== 0 || processResult.signal || processResult.error) {
-      result.status = 'failed';
-      break;
+  try {
+    for (const [index, command] of plan.hostChecks.entries()) {
+      const path = join(output, `host-check-${index}.log`);
+      const observed = observeCommand({ binding: observerBinding(result, index), root: checkout, output,
+        suites: [{ runner: 'node', scope: 'host' }],
+      }, command, observer => {
+        const child = spawnSync(process.execPath, command.argv, {
+          cwd: checkout, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024,
+          env: { ...process.env, ...observer, NODE_TEST_CONTEXT: undefined, FLUO_CI_ATTEMPT: undefined },
+        });
+        writeFileSync(path, `${child.stdout ?? ''}${child.stderr ?? ''}${child.error?.message ?? ''}`);
+        result.commands.push({ command, exitCode: child.status, signal: child.signal, spawnError: child.error?.message ?? null });
+        result.logs.push({ path: basename(path), digest: hashFile(path) });
+        if (child.status !== 0 || child.signal || child.error) {
+          result.reason = `${command.id}: ${child.error?.message ?? child.signal ?? `exit ${child.status}`}; ${path}`;
+        }
+        return child;
+      });
+      result.observations.push(...observed.observations);
+      if (result.reason) throw new Error(result.reason);
     }
+    result.reports = executionReports({ id: 'host', commands: plan.hostChecks }, result, output);
+    assertSource();
+  } catch (error) {
+    result.status = 'failed';
+    result.reason ??= error instanceof Error ? error.message : String(error);
+    throw error;
+  } finally {
+    writeFileSync(join(output, 'host-checks.json'), `${JSON.stringify(result, null, 2)}\n`);
   }
-  writeFileSync(join(output, 'host-checks.json'), `${JSON.stringify(result, null, 2)}\n`);
-  assertSource();
   return validateHostChecks(plan, result, output);
 }
 
@@ -333,7 +387,7 @@ export function restoreBuildInputs(plan, task, artifacts, root, metadataDigest) 
   const metadata = JSON.parse(bytes);
   if (metadata.headSha !== plan.source.headSha || metadata.treeSha !== plan.source.treeSha
     || metadata.imageKey !== plan.environment.imageKey) throw new TypeError('build artifact source mismatch');
-  if (metadata.planDigest !== plan.semanticDigest
+  if (metadata.attempt !== plan.attempt || metadata.planDigest !== plan.semanticDigest
     || JSON.stringify(metadata.buildDirectories) !== JSON.stringify(plan.selection.buildDirectories)) {
     throw new TypeError('build artifact inventory mismatch');
   }
@@ -434,6 +488,7 @@ export function installationDigest(root) {
 }
 
 function insideTask(plan, task, output, artifacts, preparing) {
+  const attempt = process.env.FLUO_TASK_ATTEMPT;
   const count = preparationLength(plan, task);
   if (preparing && !count) throw new Error('unexpected preparation phase');
   const consuming = !preparing && count > 0;
@@ -460,9 +515,11 @@ function insideTask(plan, task, output, artifacts, preparing) {
   environment.selected = inspectTaskTools(lock, task, root, env);
   const commands = bootstrap?.commands ?? [];
   const logs = bootstrap?.logs ?? [];
-  const restored = consuming ? null : restoreBuildInputs(plan, task, artifacts, root, process.env.FLUO_INPUT_DIGEST);
+  const observations = bootstrap?.observations ?? [];
+  const checkpoint = join(output, `${task.id}.partial.json`);
+  const restored = consuming ? null : restoreBuildInputs({ ...plan, attempt }, task, artifacts, root, process.env.FLUO_INPUT_DIGEST);
   if (consuming) {
-    if (bootstrap.taskId !== task.id || bootstrap.planDigest !== plan.semanticDigest || commands.length !== count) {
+    if (bootstrap.attempt !== attempt || bootstrap.taskId !== task.id || bootstrap.planDigest !== plan.semanticDigest || commands.length !== count) {
       throw new Error('invalid preparation result');
     }
     const receipt = JSON.parse(readFileSync(join(preparedRoot, '.omo/verification/prepared-build.json'), 'utf8'));
@@ -497,21 +554,30 @@ function insideTask(plan, task, output, artifacts, preparing) {
     catch (error) { failure = `command ${index} source changed before execution: ${error.message}`; break; }
     const executable = command.executable === 'bun' ? `/opt/bun/${command.runtimeVersion}/bun` : node;
     const argv = command.executable === 'pnpm' ? ['/opt/pnpm/bin/pnpm.cjs', ...command.argv] : command.argv;
-    const result = spawnSync(executable, argv, { cwd: resolve(root, command.cwd), encoding: 'utf8',
-      maxBuffer: 128 * 1024 * 1024,
-      env: { ...commandEnvironment(plan, task, command),
-        ...(consuming ? { FLUO_VERIFIED_BUILD: preparedRoot,
-          FLUO_VERIFIED_BUILD_DIRECTORIES: JSON.stringify(directories),
-          FLUO_VERIFIED_BUILD_PLAN: plan.semanticDigest } : {}) } });
-    writeFileSync(path, `${result.stdout ?? ''}${result.stderr ?? ''}${result.error?.message ?? ''}`);
-    let identityAfter = null;
-    try { identityAfter = sandboxIdentity(root, plan.source); }
-    catch (error) { failure = `command ${index} source changed after execution: ${error.message}`; }
-    commands.push({ command, exitCode: result.status, signal: result.signal,
-      spawnError: result.error?.message ?? null, identityBefore, identityAfter,
-      startedAt: started, finishedAt: new Date().toISOString() });
-    logs.push({ commandIndex: index, path: basename(path), digest: hashFile(path) });
-    if (result.status !== 0 || result.signal || result.error) failure ??= `command ${index} failed`;
+    const suites = plan.executions.filter(suite => suite.taskId === task.id && suite.index === index);
+    const binding = observerBinding({ ...identityBefore, taskId: task.id, attempt, planDigest: plan.semanticDigest }, index);
+    const observed = observeCommand({ suites, binding, root, output }, command, observer => {
+      const result = spawnSync(executable, argv, {
+        cwd: resolve(root, command.cwd), encoding: 'utf8', maxBuffer: 128 * 1024 * 1024,
+        env: { ...commandEnvironment(plan, task, command), ...observer,
+          ...(consuming ? { FLUO_VERIFIED_BUILD: preparedRoot,
+            FLUO_VERIFIED_BUILD_DIRECTORIES: JSON.stringify(directories),
+            FLUO_VERIFIED_BUILD_PLAN: plan.semanticDigest } : {}) },
+      });
+      writeFileSync(path, `${result.stdout ?? ''}${result.stderr ?? ''}${result.error?.message ?? ''}`);
+      let identityAfter = null;
+      try { identityAfter = sandboxIdentity(root, plan.source); }
+      catch (error) { failure = `command ${index} source changed after execution: ${error.message}`; }
+      commands.push({ command, exitCode: result.status, signal: result.signal,
+        spawnError: result.error?.message ?? null, identityBefore, identityAfter,
+        startedAt: started, finishedAt: new Date().toISOString() });
+      logs.push({ commandIndex: index, path: basename(path), digest: hashFile(path) });
+      // Preserve termination before parsing potentially incomplete runner output.
+      writeFileSync(checkpoint, JSON.stringify({ taskId: task.id, attempt, commands, logs, observations }));
+      if (result.status !== 0 || result.signal || result.error) failure ??= `command ${index} failed`;
+      return result;
+    });
+    observations.push(...observed.observations);
     if (failure) break;
     if (index === 0 && (preparing || restored || task.id === 'build')) {
       links = installationDigest(root);
@@ -525,9 +591,10 @@ function insideTask(plan, task, output, artifacts, preparing) {
     const { files } = JSON.parse(readFileSync(record, 'utf8')).state;
     writeFileSync(progress, JSON.stringify({ taskId: task.id, planDigest: plan.semanticDigest,
       directories: [...new Set(files.map(({ path }) => path.split('/').slice(0, 2).join('/')))],
-      installationDigest: links, environment, commands, logs, startedAt }));
+      installationDigest: links, environment, commands, logs, startedAt, observations, attempt }));
     return { status: 'prepared', taskId: task.id };
   }
+  let buildMetadata;
   const artifactsWritten = [];
   if (!failure && task.id === 'build') {
     if (!produced || JSON.stringify(produced) !== JSON.stringify(buildOutputs(root, directories))) {
@@ -541,11 +608,11 @@ function insideTask(plan, task, output, artifacts, preparing) {
       execute('tar', ['-cf', join(artifacts, 'runtime-floor.tar'), '-C', join(root, '.omo/verification/runtime-floor'), '.']);
       archiveNames.push('runtime-floor.tar');
     }
-    const metadata = { headSha: plan.source.headSha, treeSha: plan.source.treeSha, imageKey: plan.environment.imageKey,
+    buildMetadata = { headSha: plan.source.headSha, treeSha: plan.source.treeSha, imageKey: plan.environment.imageKey, attempt,
       planDigest: plan.semanticDigest, buildDirectories: plan.selection.buildDirectories, runtime: version,
       outputDigest: digest(JSON.stringify(produced)), installationDigest: links,
       files: Object.fromEntries(archiveNames.map((name) => [name, hashFile(join(artifacts, name))])) };
-    writeFileSync(join(artifacts, 'build.json'), `${JSON.stringify(metadata)}\n`);
+    writeFileSync(join(artifacts, 'build.json'), `${JSON.stringify(buildMetadata)}\n`);
   }
   if (!failure) {
     for (const name of task.outputs) {
@@ -556,10 +623,21 @@ function insideTask(plan, task, output, artifacts, preparing) {
   }
   const diagnostics = collectTaskDiagnostics(task, root, output, Boolean(failure));
   const result = { version: 2, taskId: task.id, status: failure ? 'failed' : 'passed', reason: failure,
+    stage: preparing ? 'preparation' : 'execution',
     headSha: plan.source.headSha, treeSha: plan.source.treeSha,
     planDigest: plan.semanticDigest, imageKey: plan.environment.imageKey,
-    environment, commands, logs, artifacts: artifactsWritten, diagnostics, startedAt, completedAt: new Date().toISOString() };
+    environment, commands, logs, observations, attempt, inputDigest: process.env.FLUO_INPUT_DIGEST || null,
+    artifacts: artifactsWritten, buildMetadata, diagnostics, startedAt, completedAt: new Date().toISOString() };
+  if (!failure) {
+    try { result.reports = executionReports(task, result, output); }
+    catch (error) {
+      result.status = 'failed';
+      failure = error instanceof Error ? error.message : String(error);
+      result.reason = failure;
+    }
+  }
   writeFileSync(join(output, `${task.id}.json`), `${JSON.stringify(result, null, 2)}\n`);
+  rmSync(checkpoint, { force: true });
   if (failure) throw new Error(`${task.id}: ${failure}`);
   return result;
 }
@@ -573,9 +651,22 @@ function acquiredMetadataDigest(plan, artifacts) {
   try {
     const archive = join(stage, 'input.zip');
     writeFileSync(archive, bytes);
-    const result = spawnSync('unzip', ['-p', archive, 'build.json']);
-    if (result.error || result.status !== 0) throw new Error('missing acquired build metadata');
-    return digest(result.stdout);
+    const expected = plan.tasks.find(task => task.id === 'build').outputs;
+    const entries = execute('unzip', ['-Z1', archive]).split('\n');
+    if (JSON.stringify(entries.sort()) !== JSON.stringify([...expected].sort())) {
+      throw new Error('acquired ZIP inventory mismatch');
+    }
+    let metadataDigest;
+    for (const name of expected) {
+      const file = join(artifacts, name);
+      const result = spawnSync('unzip', ['-p', archive, name], { maxBuffer: statSync(file).size + 1 });
+      const memberDigest = result.stdout && digest(result.stdout);
+      if (name === 'build.json') metadataDigest = memberDigest;
+      if (result.error || result.status !== 0 || memberDigest !== hashFile(file)) {
+        throw new Error(`acquired ZIP content mismatch: ${name}`);
+      }
+    }
+    return metadataDigest;
   } finally {
     rmSync(stage, { recursive: true, force: true });
   }
@@ -585,6 +676,24 @@ export function runTask(plan, taskId, output, artifacts, planPath, sourceRoot = 
   validatePlan(plan, sourceRoot);
   const task = plan.tasks.find(({ id }) => id === taskId);
   if (!task) throw new TypeError(`unknown task ID: ${taskId}`);
+  const path = join(output, `${task.id}.json`);
+  if (existsSync(path)) throw new TypeError(`task requires fresh execution directory: ${taskId}`);
+  const stage = { stage: 'preparation' };
+  try {
+    return runLinuxTask(plan, task, { output, artifacts, planPath, sourceRoot, stage });
+  } catch (error) {
+    mkdirSync(output, { recursive: true });
+    const checkpoint = join(output, `${task.id}.partial.json`);
+    const partial = existsSync(path) ? path : checkpoint;
+    const progress = existsSync(partial) ? JSON.parse(readFileSync(partial, 'utf8')) : {};
+    const reason = error instanceof Error ? error.message : String(error);
+    writeFileSync(path, JSON.stringify({ version: 2, ...stage, ...progress, taskId, attempt: attemptFor(plan, output),
+      ...plan.source, planDigest: plan.semanticDigest, status: 'failed', reason }, null, 2));
+    throw error;
+  }
+}
+
+function runLinuxTask(plan, task, { output, artifacts, planPath, sourceRoot, stage }) {
   if (execute('git', ['rev-parse', 'HEAD'], { cwd: sourceRoot }) !== plan.source.headSha
     || execute('git', ['rev-parse', 'HEAD^{tree}'], { cwd: sourceRoot }) !== plan.source.treeSha
     || execute('git', ['status', '--porcelain', '--untracked-files=all'], { cwd: sourceRoot }) !== '') {
@@ -649,6 +758,7 @@ export function runTask(plan, taskId, output, artifacts, planPath, sourceRoot = 
     const launch = (preparing) => spawnSync('docker', ['run', '--rm', '--init', '--platform', 'linux/arm64', '--network', 'host',
       '--user', owner, '--group-add', String(statSync(dockerHost.slice(7)).gid), '--group-add', '0',
       '-e', 'HOME=/tmp', '-e', `FLUO_INPUT_DIGEST=${metadataDigest ?? ''}`,
+      '-e', `FLUO_TASK_ATTEMPT=${attemptFor(plan, output)}`,
       ...(isolate ? ['-v', `${readVolume}:${preparedRoot}${preparing ? '' : ':ro'}`] : []),
       '-w', preparing || task.id === 'packed' && isolate ? preparedRoot : '/workspace',
       '-v', `${volume}:/workspace`, '-v', `${frozen}:/tmp/plan.json:ro`,
@@ -661,18 +771,22 @@ export function runTask(plan, taskId, output, artifacts, planPath, sourceRoot = 
     { encoding: 'utf8', maxBuffer: 128 * 1024 * 1024 });
     // The preparation container and its descendants must be gone before any
     // reader can start. Never expose a writable alias to the prepared volume.
+    if (!isolate) stage.stage = 'execution';
     let run = launch(isolate);
-    if (isolate && !run.error && run.status === 0 && !run.signal) run = launch(false);
+    if (isolate && !run.error && run.status === 0 && !run.signal) {
+      stage.stage = 'consumption';
+      run = launch(false);
+    }
     const resultPath = join(output, `${task.id}.json`);
     const result = existsSync(resultPath) ? JSON.parse(readFileSync(resultPath, 'utf8')) : null;
     if (result && task.id !== 'build') {
       result.imageId = prepared.imageId;
       writeFileSync(resultPath, `${JSON.stringify(result, null, 2)}\n`);
     }
-    if (run.error || run.status !== 0) {
+    if (run.error || run.status !== 0 || run.signal) {
       const lastLog = result?.logs?.at(-1);
       const detail = lastLog ? readFileSync(join(output, lastLog.path), 'utf8').slice(-2_000) : '';
-      throw new Error(`Linux task ${task.id} failed: ${run.stderr ?? run.error?.message}\n${detail}`);
+      throw new Error(`Linux task ${task.id} failed: ${run.error?.message ?? run.signal ?? run.stderr}\n${detail}`);
     }
     if (task.id === 'build' && result) result.imageId = prepared.imageId;
     validateTaskResult(plan, task, result, output, archiveRoot);
@@ -700,6 +814,10 @@ export function main(argv = process.argv.slice(2)) {
   const hostChecks = argv.includes('--host-checks');
   const options = requiredArgs(argv.filter((option) => !['--inside', '--prepare', '--aggregate', '--host-checks'].includes(option)));
   const plan = validatePlan(JSON.parse(readFileSync(options.plan, 'utf8')));
+  if (process.env.FLUO_CI_ATTEMPT && (plan.attempt !== process.env.FLUO_CI_ATTEMPT
+    || plan.attempt !== `${process.env.GITHUB_RUN_ID}:${process.env.GITHUB_RUN_ATTEMPT}`)) {
+    throw new TypeError('workflow attempt mismatch');
+  }
   if (hostChecks) {
     if (inside || aggregate || options.task) throw new TypeError('host checks cannot select an inside task or aggregate');
     const result = runHostChecks(plan, resolve(options.output));
@@ -708,10 +826,20 @@ export function main(argv = process.argv.slice(2)) {
   }
   if (aggregate) {
     if (options.task) throw new TypeError('aggregate cannot select one task');
-    if (process.env.GITHUB_ACTIONS === 'true' && !process.env.VERIFICATION_RESULTS) {
-      throw new TypeError('required workflow job results are missing');
+    if (process.env.GITHUB_ACTIONS === 'true' && (!process.env.VERIFICATION_RESULTS || !process.env.FLUO_CI_ATTEMPT)) {
+      throw new TypeError('required workflow job results or attempt are missing');
     }
     const jobs = process.env.VERIFICATION_RESULTS ? JSON.parse(process.env.VERIFICATION_RESULTS) : null;
+    if (process.env.FLUO_CI_ATTEMPT) {
+      if (plan.source.baseSha !== process.env.BASE_SHA) throw new TypeError('workflow base mismatch');
+      const current = JSON.parse(execute(process.execPath, ['tooling/ci/verify-local.mjs', '--plan',
+        '--base-ref', process.env.BASE_SHA, '--profile', process.env.PROFILE ?? 'pr']));
+      if (current.semanticDigest !== plan.semanticDigest) throw new TypeError('workflow source or selection changed');
+      if (plan.tasks.some(task => task.id === 'build')
+        && acquiredMetadataDigest(plan, options.artifacts) !== hashFile(join(options.artifacts, 'build.json'))) {
+        throw new TypeError('workflow build metadata mismatch');
+      }
+    }
     const results = aggregateResults(plan, resolve(options.output), resolve(options.artifacts), jobs);
     process.stdout.write(`${JSON.stringify({ status: 'passed', tasks: results.map(({ taskId }) => taskId) })}\n`);
     return;

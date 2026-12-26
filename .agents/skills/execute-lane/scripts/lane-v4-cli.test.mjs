@@ -11,6 +11,7 @@ import test from 'node:test';
 import { aborted } from 'node:util';
 import { parseRegistration } from './dispatch-targets.mjs';
 import { enforcePackageProductionInputs, productionInputClassifier } from '../../../../tooling/governance/package-production-inputs.mjs';
+import { materializeReceipt, verificationInputs } from '../../../../tooling/ci/fixtures/receipt.mjs';
 import { buildVerificationPlan, digest, readVerificationManifest } from '../../../../tooling/ci/local-verification.mjs';
 import { collectIdentity } from '../../../../tooling/ci/verify-local.mjs';
 import { generatedHintDigest } from '../../../workflow-contracts/contracts.mjs';
@@ -2604,75 +2605,8 @@ if (args[0] === 'repo' && args[1] === 'view' && args.some(arg => arg.startsWith(
     const identity = collectIdentity(worktree, base);
     const plan = buildVerificationPlan({ changedFiles: identity.changedFiles, identity, forceFull, root: worktree,
       manifest: readVerificationManifest(join(worktree, 'tooling/ci/local-verification-manifest.json')) });
-    const lock = plan.environment.lock;
-    const actual = {
-      os: 'linux', arch: 'arm64',
-      node: Object.fromEntries(Object.entries(lock.node).map(([key, item]) => [key, item.version])),
-      bun: Object.fromEntries(Object.entries(lock.bun).map(([key, item]) => [key, item.version])),
-      pnpm: lock.pnpm.version, browser: { channel: lock.browser.channel, version: lock.browser.version, launched: true },
-      docker: { reachable: true, version: lock.docker.version, cliVersion: lock.docker.version },
-      redis: { ping: 'PONG', image: lock.redis.image }, watch: { linuxVolume: true, event: 'rename' },
-    };
-    const planDigest = plan.semanticDigest;
-    const evidenceRoot = join(worktree, '.omo/verification/lane-test');
-    const resultRoot = join(evidenceRoot, 'results');
-    mkdirSync(resultRoot, { recursive: true });
-    const artifactRoot = join(evidenceRoot, 'artifacts');
-    mkdirSync(artifactRoot, { recursive: true });
-    const taskResults = plan.tasks.map((task) => ({
-      version: 2, taskId: task.id, status: ok ? 'passed' : 'failed',
-      headSha: identity.headSha, treeSha: identity.treeSha, planDigest,
-      imageKey: plan.environment.imageKey, imageId: `sha256:${'1'.repeat(64)}`,
-      environment: { ...actual, selected: task.runtime === 'runtimeFloor' ? { node: `v${actual.node.floor}` }
-        : { node: `v${actual.node[task.runtime]}`, pnpm: actual.pnpm, npm: '11.19.0' } },
-      artifacts: task.outputs.map((name) => {
-        const path = name === 'docs-site' ? `${name}/server.js` : name;
-        const bytes = `${task.id}:${name}`;
-        mkdirSync(dirname(join(artifactRoot, path)), { recursive: true });
-        writeFileSync(join(artifactRoot, path), bytes);
-        return { path, digest: digest(bytes), size: Buffer.byteLength(bytes) };
-      }),
-      logs: task.commands.map((_, index) => ({ commandIndex: index,
-        path: `${task.id}-${index}.log`, digest: digest(`${task.id}-${index}`) })),
-      commands: task.commands.map((command) => ({ command,
-        exitCode: ok ? 0 : 1, signal: null, spawnError: null,
-        identityBefore: { headSha: identity.headSha, treeSha: identity.treeSha, statusDigest: digest('') },
-        identityAfter: { headSha: identity.headSha, treeSha: identity.treeSha, statusDigest: digest('') } })),
-    }));
-    const logs = [];
-    for (const result of taskResults) {
-      for (const log of result.logs) {
-        const path = join(resultRoot, log.path);
-        writeFileSync(path, `${result.taskId}-${log.commandIndex}`);
-        logs.push({ path: relative(worktree, path), digest: log.digest });
-      }
-      const path = join(resultRoot, `${result.taskId}.json`);
-      writeFileSync(path, `${JSON.stringify(result)}\n`);
-      logs.push({ path: relative(worktree, path), digest: digest(readFileSync(path)) });
-    }
-    const hostChecks = {
-      status: ok ? 'passed' : 'failed', planDigest, headSha: identity.headSha, treeSha: identity.treeSha,
-      commands: plan.hostChecks.map((command) => ({ command, exitCode: ok ? 0 : 1, signal: null, spawnError: null })),
-      logs: plan.hostChecks.map((_, index) => ({ path: `host-check-${index}.log`, digest: digest('host integration') })),
-    };
-    for (const log of hostChecks.logs) {
-      const path = join(resultRoot, log.path);
-      writeFileSync(path, 'host integration');
-      logs.push({ path: relative(worktree, path), digest: log.digest });
-    }
-    const hostResultPath = join(resultRoot, 'host-checks.json');
-    writeFileSync(hostResultPath, `${JSON.stringify(hostChecks)}\n`);
-    logs.push({ path: relative(worktree, hostResultPath), digest: digest(readFileSync(hostResultPath)) });
     const receipt = {
-      version: 2, status: ok ? 'passed' : 'failed', profile: 'pr', forceFull, identity,
-      source: plan.source, environment: { lock, imageKey: plan.environment.imageKey },
-      imageIdentity: { key: plan.environment.imageKey, id: `sha256:${'1'.repeat(64)}` },
-      environmentLockDigest: plan.environment.lockDigest,
-      manifestDigest: plan.manifestDigest, planDigest, hostChecks, taskResults,
-      capabilityTasks: plan.capabilityTasks, logs,
-      artifacts: taskResults.flatMap((result) => result.artifacts.map((file) => ({
-        path: relative(worktree, join(artifactRoot, file.path)), digest: file.digest,
-      }))),
+      ...materializeReceipt(plan, ok),
       startedAt: entry.facts.review?.accepted_at
         ? new Date(Date.parse(entry.facts.review.accepted_at) + 1000).toISOString()
         : new Date().toISOString(),
@@ -4561,8 +4495,17 @@ test('concurrent CLI: add-issue, record and set-fact writers -> complete JSON an
   assert.deepEqual(after.issues['42'].facts.padding, lane.issues['42'].facts.padding);
 });
 
-const baselineFixture = (t) => {
+function receiptFixture(t) {
   const f = fixture(t);
+  verificationInputs(f.root);
+  f.git(f.root, 'add', '.');
+  f.git(f.root, '-c', 'commit.gpgsign=false', 'commit', '-m', 'fixture execution inputs');
+  f.git(f.root, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+  return f;
+}
+
+const baselineFixture = (t) => {
+  const f = receiptFixture(t);
   f.set('preflight', f.preflight());
   f.implement();
   f.commit('tests/baseline.mjs', `import { readFileSync } from 'node:fs';
@@ -4743,7 +4686,7 @@ test('CLI publication: unrelated main, unconfirmed sibling and changed condition
 
 for (const file of ['docs/guide.md', '.github/workflows/ci.yml']) {
   test(`CLI: forced full receipt admission and revalidation for ${file}`, (t) => {
-    const f = fixture(t);
+    const f = receiptFixture(t);
     f.set('preflight', f.preflight({
       scope: ['docs/', '.github/workflows/'], predicted_files: [...new Set([file, 'docs/guide.md'])],
     }));
@@ -4775,6 +4718,7 @@ test('CLI: scoped receipt uses the issue worktree graph and toolchain after orch
   const f = fixture(t, true);
   mkdirSync(join(f.root, 'packages/sample/src'), { recursive: true });
   writeFileSync(join(f.root, 'pnpm-workspace.yaml'), 'packages:\n  - packages/*\n');
+  writeFileSync(join(f.root, 'packages/sample/src/index.test.ts'), '');
   const manifestPath = join(f.root, 'packages/sample/package.json');
   writeFileSync(manifestPath, JSON.stringify({
     name: '@fixture/scoped-receipt', version: '1.0.0', private: true,
@@ -4807,7 +4751,7 @@ test('CLI: scoped receipt uses the issue worktree graph and toolchain after orch
 });
 
 const waiverFixture = (t) => {
-  const f = fixture(t);
+  const f = receiptFixture(t);
   const preflight = f.preflight({
     scope: ['docs/', '.github/workflows/'], predicted_files: ['docs/guide.md', '.github/workflows/ci.yml'],
   });
@@ -5656,7 +5600,7 @@ test('CLI: integrating main keeps upstream files outside issue scope and require
 });
 
 test('CLI: canonical receipts bind to passing review, execution order and current policy', (t) => {
-  const f = fixture(t);
+  const f = receiptFixture(t);
   const ciScope = {
     scope: ['docs/', '.github/workflows/'],
     predicted_files: ['docs/guide.md', '.github/workflows/ci.yml'],

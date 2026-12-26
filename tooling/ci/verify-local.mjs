@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -132,6 +133,7 @@ export async function main(argv = process.argv.slice(2)) {
     root,
     forceFull: options.forceFull === true || fullVerificationRequested(),
   });
+  plan.attempt = process.env.FLUO_CI_ATTEMPT ?? randomUUID();
   if (options.plan) {
     process.stdout.write(`${JSON.stringify(plan, null, 2)}\n`);
     return;
@@ -139,7 +141,7 @@ export async function main(argv = process.argv.slice(2)) {
   if (!identity.clean) throw new TypeError('canonical verification requires a clean frozen worktree');
   const startedAt = time();
   const evidenceRoot = resolve(root, '.omo/verification/ci-parity/runner',
-    `${identity.headSha}-${Date.now()}-${process.pid}`);
+    `${identity.headSha}-${randomUUID()}`);
   const output = resolve(evidenceRoot, 'results');
   const artifactsRoot = resolve(evidenceRoot, 'artifacts');
   mkdirSync(output, { recursive: true });
@@ -148,41 +150,76 @@ export async function main(argv = process.argv.slice(2)) {
   writeFileSync(planPath, `${JSON.stringify(plan, null, 2)}\n`);
   let reason = null;
   let hostChecks = null;
+  const stages = [];
+  const begin = id => {
+    const stage = { id, status: 'running' };
+    stages.push(stage);
+    return stage;
+  };
+  const host = begin('host');
   try { hostChecks = runHostChecks(plan, output, root); }
   catch (error) { reason = `host integration: ${error instanceof Error ? error.message : String(error)}`; }
+  host.status = reason ? 'failed' : 'passed';
   if (!reason) {
+    const preparation = begin('environment');
     try {
       const prepared = prepareVerificationEnvironment();
       if (prepared.imageKey !== plan.environment.imageKey) throw new TypeError('built image differs from frozen plan');
       const resources = options.concurrency === undefined
         ? JSON.parse(text(root, 'docker', ['info', '--format', '{"cpus":{{.NCPU}},"memoryBytes":{{.MemTotal}}}']))
         : undefined;
-      await executeVerificationTasks(plan.tasks, verificationConcurrency(options.concurrency, plan.tasks.length, resources), async (task) => {
-        if (!sameIdentity(identity, collectIdentity(root, options.baseRef))) throw new TypeError('host identity changed before task');
-        await runTaskProcess(task, planPath, output, artifactsRoot, root);
-        validateTaskResult(plan, task, JSON.parse(readFileSync(resolve(output, `${task.id}.json`), 'utf8')),
-          output, artifactsRoot);
-        if (!sameIdentity(identity, collectIdentity(root, options.baseRef))) throw new TypeError('host identity changed after task');
+      const concurrency = verificationConcurrency(options.concurrency, plan.tasks.length, resources);
+      preparation.status = 'passed';
+      await executeVerificationTasks(plan.tasks, concurrency, async (task) => {
+        const stage = begin(task.id);
+        try {
+          if (!sameIdentity(identity, collectIdentity(root, options.baseRef))) throw new TypeError('host identity changed before task');
+          await runTaskProcess(task, planPath, output, artifactsRoot, root);
+          const result = validateTaskResult(plan, task, JSON.parse(readFileSync(resolve(output, `${task.id}.json`), 'utf8')),
+            output, artifactsRoot);
+          if (result.imageId !== prepared.imageId) throw new TypeError('selected image changed during task');
+          if (!sameIdentity(identity, collectIdentity(root, options.baseRef))) throw new TypeError('host identity changed after task');
+          stage.status = 'passed';
+        } catch (error) {
+          stage.status = 'failed';
+          stage.reason = error instanceof Error ? error.message : String(error);
+          throw error;
+        }
       });
     } catch (error) {
+      if (preparation.status === 'running') preparation.status = 'failed';
       reason = error instanceof Error ? error.message : String(error);
     }
   }
   let taskResults = [];
   if (!reason) {
+    const aggregate = begin('aggregate');
     try { taskResults = aggregateResults(plan, output, artifactsRoot, null, root); }
     catch (error) { reason = error instanceof Error ? error.message : String(error); }
+    aggregate.status = reason ? 'failed' : 'passed';
   }
   const finalIdentity = collectIdentity(root, options.baseRef);
-  if (!sameIdentity(identity, finalIdentity)) reason = 'host source identity changed during verification';
+  if (!sameIdentity(identity, finalIdentity)) reason ??= 'host source identity changed during verification';
   const files = (items) => items.map((path) => ({ path: relative(root, path), digest: digest(readFileSync(path)) }));
-  const logs = taskResults.flatMap((result) => result.logs.map((log) => resolve(output, log.path)));
+  const logs = taskResults.flatMap(result => [...result.logs, ...result.reports].map(log => resolve(output, log.path)));
+  if (reason) {
+    for (const id of ['host-checks', ...plan.tasks.map(task => task.id)]) {
+      if (id === 'host-checks' && hostChecks) continue;
+      const file = resolve(output, `${id}.json`);
+      if (!existsSync(file)) continue;
+      logs.push(file);
+      const stage = stages.find(item => item.id === (id === 'host-checks' ? 'host' : id));
+      if (stage) stage.evidence = relative(root, file);
+    }
+  }
   logs.push(...taskResults.map((result) => resolve(output, `${result.taskId}.json`)));
   if (hostChecks) {
-    logs.push(...hostChecks.logs.map((log) => resolve(output, log.path)), resolve(output, 'host-checks.json'));
+    logs.push(...[...hostChecks.logs, ...hostChecks.reports].map((log) => resolve(output, log.path)), resolve(output, 'host-checks.json'));
   }
   const artifacts = taskResults.flatMap((result) => result.artifacts.map((file) => resolve(artifactsRoot, file.path)));
   const receipt = {
+    attempt: plan.attempt,
+    stages,
     artifacts: files(artifacts),
     capabilityTasks: plan.capabilityTasks,
     completedAt: time(),

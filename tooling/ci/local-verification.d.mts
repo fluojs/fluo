@@ -31,6 +31,9 @@ export type VerificationTask = {
 };
 
 export type VerificationManifest = {
+  readonly intentionalOverlap: Readonly<Record<string, string>>;
+  readonly separateTests: Readonly<Record<string, string>>;
+  readonly testOwners: Readonly<Record<string, readonly string[]>>;
   readonly version: 2;
   readonly testProjects: Readonly<Record<string, {
     readonly include: readonly string[];
@@ -46,6 +49,16 @@ export type VerificationManifest = {
 };
 
 export type VerificationPlan = {
+  readonly intentionalOverlap: Readonly<Record<string, string>>;
+  readonly attempt?: string;
+  readonly executions: readonly {
+    readonly taskId: string;
+    readonly index: number;
+    readonly runner: 'vitest' | 'node' | 'playwright' | 'bun';
+    readonly scope: string;
+    readonly files: readonly string[];
+    readonly shard?: string;
+  }[];
   readonly version: 2;
   readonly hostChecks: readonly (VerificationCommand & { readonly id: string })[];
   readonly profile: 'pr' | 'extended';
