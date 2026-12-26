@@ -19,8 +19,7 @@ type Build = {
 };
 
 let outputRoot: string;
-let serverA: ChildProcess;
-let serverB: ChildProcess;
+const servers: ChildProcess[] = [];
 let proxy: Server;
 let buildA: Build;
 let buildB: Build;
@@ -57,7 +56,7 @@ async function buildClient(variant: 'A' | 'B', directory: string) {
   };
 }
 
-function startServer(directory: string): Promise<{ readonly child: ChildProcess; readonly baseUrl: string }> {
+function startServer(directory: string): Promise<string> {
   const child = spawn('node', ['dist/server/main.js'], {
     cwd: example,
     env: {
@@ -69,6 +68,7 @@ function startServer(directory: string): Promise<{ readonly child: ChildProcess;
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
+  servers.push(child);
   return new Promise((resolveReady, rejectReady) => {
     let lines = '';
     const deadline = AbortSignal.timeout(15_000);
@@ -76,11 +76,11 @@ function startServer(directory: string): Promise<{ readonly child: ChildProcess;
     child.stdout?.on('data', (chunk: Buffer) => {
       process.stdout.write(chunk);
       lines += chunk.toString();
-      const match = /^REACT_VITE_EXAMPLE_READY (http:\/\/[^\s]+)$/mu.exec(lines);
-      if (match !== null) resolveReady({ child, baseUrl: match[1] });
+      const match = /^REACT_VITE_EXAMPLE_READY (http:\/\/[^\s]+)\r?\n/mu.exec(lines);
+      if (match !== null) resolveReady(match[1]);
     });
     child.stderr?.on('data', (chunk: Buffer) => process.stderr.write(chunk));
-    child.once('exit', (code) => rejectReady(new Error(`Production server exited ${String(code)} before readiness.`)));
+    child.once('exit', (code, signal) => rejectReady(new Error(`Production server exited ${code ?? signal} before readiness.`)));
   });
 }
 
@@ -94,11 +94,9 @@ test.beforeAll(async () => {
     buildClient('A', aDirectory),
     buildClient('B', bDirectory),
   ]);
-  const [aServer, bServer] = await Promise.all([startServer(aDirectory), startServer(bDirectory)]);
-  serverA = aServer.child;
-  serverB = bServer.child;
-  buildA = { ...a, baseUrl: aServer.baseUrl };
-  buildB = { ...b, baseUrl: bServer.baseUrl };
+  const [urlA, urlB] = await Promise.all([startServer(aDirectory), startServer(bDirectory)]);
+  buildA = { ...a, baseUrl: urlA };
+  buildB = { ...b, baseUrl: urlB };
   expect(buildA.buildId).not.toBe(buildB.buildId);
   expect(buildA.productChunk).not.toBe(buildB.productChunk);
   proxy = createServer(async (request, response) => {
@@ -151,8 +149,8 @@ test.afterAll(async () => {
     proxy.close();
     await closed;
   }
-  for (const child of [serverA, serverB]) {
-    if (child !== undefined && child.exitCode === null) {
+  for (const child of servers) {
+    if (child.exitCode === null && child.signalCode === null) {
       const exited = once(child, 'exit');
       child.kill('SIGTERM');
       await exited;

@@ -63,11 +63,11 @@ function server(output: string): Promise<string> {
     child.stdout?.on('data', (chunk: Buffer) => {
       process.stdout.write(chunk);
       text += chunk.toString();
-      const match = /^FLUO_REACT_READY (http:\/\/[^\s]+)$/mu.exec(text);
+      const match = /^FLUO_REACT_READY (http:\/\/[^\s]+)\r?\n/mu.exec(text);
       if (match !== null) resolveUrl(match[1]);
     });
     child.stderr?.on('data', (chunk: Buffer) => process.stderr.write(chunk));
-    child.once('exit', (code) => rejectUrl(new Error(`Built server exited ${String(code)}.`)));
+    child.once('exit', (code, signal) => rejectUrl(new Error(`Built server exited ${code ?? signal}.`)));
   });
 }
 
@@ -114,7 +114,7 @@ test.afterAll(async () => {
     await closed;
   }
   for (const child of children) {
-    if (child.exitCode === null) {
+    if (child.exitCode === null && child.signalCode === null) {
       const exited = once(child, 'exit');
       child.kill('SIGTERM');
       await exited;
