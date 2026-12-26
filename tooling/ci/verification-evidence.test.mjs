@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { fixtureMarker } from './fixtures/command-capture.mjs';
 import { materializeReceipt } from './fixtures/receipt.mjs';
 import { buildVerificationPlan, digest, receiptMatchesPlan, validateReceiptEvidence } from './local-verification.mjs';
 import { aggregateResults } from './verification-runner.mjs';
@@ -108,6 +109,7 @@ for (const [task, scope, defect, reason] of [
 for (const [child, defect, change] of [
   ['source-http', 'cancelled', raw => Object.assign(raw, { exit_code: null, signal: 'SIGTERM', cancelled: true })],
   ['source-http', 'signalled', raw => Object.assign(raw, { exit_code: null, signal: 'SIGTERM' })],
+  ['ordinary-browser', 'foreign interval', raw => { raw.startedAt = '2026-09-13T00:00:00.000Z'; }],
   ['ordinary-build', 'unfinished', raw => { raw.closed = false; }],
   ['deployment-restore', 'forced', raw => { raw.forced = true; }],
   ['prepare-react-typegen', 'different input', raw => { raw.args.push('--check'); }],
@@ -158,6 +160,14 @@ test('Playwright: exchanged IDs under a merged spec -> reject even when the firs
 
 for (const [defect, mutate, reason] of [
   ['unexpected test in statistics', report => { report.stats.expected--; report.stats.unexpected++; }, /browser statistics/iu],
+  ['unplanned grep', report => { report.config.argv.push('--grep', 'unplanned'); }, /Playwright invocation/u],
+  ['missing argv', report => { delete report.config.argv; }, /Playwright invocation/u],
+  ['foreign config', report => { report.config.configFile = '/other'; }, /Playwright invocation/u],
+  ['stale stats', report => { report.stats.startTime = '2026-09-13T00:00:00.100Z'; }, /Playwright timing/u],
+  ['result out of window', report => {
+    report.suites[0].suites[0].specs[0].tests[0].results[0].startTime = '2026-09-13T00:00:00.100Z';
+  }, /Playwright timing/u],
+  ['invalid duration', report => { report.stats.duration = -1; }, /Playwright timing/u],
   ['foreign spec ID', report => { report.suites[0].suites[0].specs[0].id = 'foreign'; }, /browser execution identity/iu],
 ]) {
   test(`browser report: ${defect} despite successful rows -> no success`, t => {
@@ -224,3 +234,22 @@ test('matrix: missing reporter marker despite unchanged cases -> no success', t 
 
   rejects(fixture.inspect(result), /Vitest inventory/u);
 });
+
+for (const [id, scope, filter] of [
+  ['studio', 'studio', ['--grep', 'fixture']],
+  ['starters', 'matrix:dev', ['--project', 'chrome']],
+]) {
+  test(`Playwright: ${scope} unplanned selector with consistent events -> reject`, t => {
+    const fixture = evidence(t);
+    const result = fixture.task(id);
+    const report = result.observations.find(item => item.scope === scope);
+    report.browserRuns[0].argv.push(...filter);
+    fixture.events(result, report);
+    if (scope === 'studio') fixture.rewrite(result, result.logs[report.index].path, fixtureMarker(report));
+
+    const checked = fixture.inspect(result);
+
+    rejects(checked, /Playwright invocation/u);
+    if (scope === 'studio') assert.equal(checked.matches, false);
+  });
+}

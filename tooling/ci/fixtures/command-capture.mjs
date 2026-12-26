@@ -2,7 +2,8 @@ import { join } from 'node:path';
 import { caseInventory } from '../verification-executions.mjs';
 
 export function fixtureMarker(report, cases = report.cases) {
-  return `\n# fluo-${report.runner}-inventory ${caseInventory(cases, report.runner === 'node' ? undefined : report.scope)}\n`;
+  const run = report.browserRuns?.find(item => item.surface === cases[0]?.surface);
+  return `\n# fluo-${report.runner}-inventory ${caseInventory(cases, report.runner === 'node' ? undefined : report.scope, run)}\n`;
 }
 
 export function nestedMarkers(records, id) {
@@ -32,7 +33,7 @@ export function captureFixture(output, save) {
     const receipt = record(`${name}.command-receipt.json`, JSON.stringify({
       version: 1, complete: true, executable: command.executable, args: command.args,
       cwd, env: command.env, exit_code: exit, signal: null, closed: true, cancelled: false, forced: false,
-      duration_ms: 1, ...streams,
+      startedAt: '2026-09-14T00:00:00.100Z', finishedAt: '2026-09-14T00:00:00.101Z', duration_ms: 1, ...streams,
     }));
     return { receipt, ...streams };
   };

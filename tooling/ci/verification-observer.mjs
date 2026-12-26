@@ -74,7 +74,7 @@ export function executionReports(task, result, output) {
     if (argv[1] !== 'capture' && (records.some(item => item.runner === 'vitest' || item.runner === 'playwright')
       || argv[0] === 'vitest' || argv.includes('sandbox:matrix') || argv[0] === 'test:verify' && argv.length === 1)) {
       const cwd = argv.includes('sandbox:matrix') ? `/tmp/fluo-${task.id}` : '/workspace';
-      verifyRunnerOutput(records, { argv, cwd }, [log()]);
+      verifyRunnerOutput(records, { ...result.commands[index], argv, cwd }, [log()]);
     }
     if (nodes.length || argv.includes('--test-reporter=tap')) {
       const text = log();
@@ -110,7 +110,7 @@ export function executionReports(task, result, output) {
       try {
         if (!product) throw new TypeError('missing product evidence owner');
         product.verifyProduct(receipt, result, { root: realpathSync(join(root, directory)), domain,
-          output: argv[3], log: log(), observations: records });
+          output: argv[3], log: log(), observations: records, command: result.commands[index] });
       } catch (cause) {
         throw new TypeError(`product execution report mismatch: ${domain}: ${cause.message}`, { cause });
       }
@@ -183,6 +183,7 @@ export function observeCommand({ suites, binding, root, output }, command, run) 
       const product = report.scope === 'product' && observations.find(item => item.scope === 'product');
       if (product) {
         if (report.status !== 'passed') product.status = report.status;
+        product.browserRuns.push(...report.browserRuns);
         product.declared.push(...report.declared);
         product.cases.push(...report.cases);
         product.count += report.count;

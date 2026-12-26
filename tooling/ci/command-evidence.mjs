@@ -29,6 +29,7 @@ export function createCommandEvidence(owner, label, command, options, emit = (te
   const paths = Object.fromEntries(['stdout', 'stderr', 'log'].map((name) =>
     [name, resolve(owner.root, `${label}.${name === 'log' ? 'log' : `${name}.raw.log`}`)]));
   const descriptors = Object.fromEntries(Object.entries(paths).map(([name, path]) => [name, openSync(path, 'wx')]));
+  const startedAt = new Date().toISOString();
   const started = performance.now();
   const reference = (path) => {
     const bytes = readFileSync(path);
@@ -64,7 +65,7 @@ export function createCommandEvidence(owner, label, command, options, emit = (te
           errno: outcome.error.errno, syscall: outcome.error.syscall, path: outcome.error.path,
           spawnargs: outcome.error.spawnargs,
         } } : {}),
-        duration_ms: performance.now() - started,
+        startedAt, finishedAt: new Date().toISOString(), duration_ms: performance.now() - started,
         ...Object.fromEntries(Object.entries(paths).map(([name, path]) => [name, reference(path)])),
       };
       const path = resolve(owner.root, `${label}.command-receipt.json`);

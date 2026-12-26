@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { captureFixture, nestedMarkers, notice } from './command-capture.mjs';
 import { productDomainPlan } from '../react-product-acceptance.mjs';
@@ -28,6 +28,19 @@ export function domainFixture(root, domain, { head, tree, output = root, executa
   const inputDigests = Object.fromEntries(inputPaths.map((path) => [path, digest(readFileSync(join(repo, path)))]));
   const capture = captureFixture(output, save);
   const planned = productDomainPlan(domain, output);
+  const browser = (id, args, cwd) => {
+    const data = reportFixture(id);
+    const test = args.includes('test:reliability')
+      ? ['test', '--config', 'playwright.reliability.config.ts', ...args.slice(3)] : args.slice(args.indexOf('playwright') + 1);
+    const argv = [executable, `${cwd}/node_modules/@playwright/test/cli.js`, ...test];
+    const configFile = resolve(cwd, test[test.lastIndexOf('--config') + 1]);
+    const projects = data.suites[0].suites[0].specs[0].tests.map(item => ({ name: item.projectName }));
+    data.config = { argv, configFile, projects, shard: null };
+    const observation = observations.find(item => item.cases.some(test => test.surface === id));
+    observation?.browserRuns.push({ argv, cwd, configFile, projects: projects.map(item => item.name), shard: null,
+      surface: id, startTime: data.stats.startTime, duration: data.stats.duration });
+    return data;
+  };
   const commands = [];
   const checks = [];
   const journeys = [];
@@ -95,7 +108,7 @@ export function domainFixture(root, domain, { head, tree, output = root, executa
     for (const label of labels) {
       const rejection = Object.keys(rejectionDiagnostics).find((kind) => label === `authoring-${kind}-rejection`
         || kind === 'negative-types' && label === 'authoring-negative-types');
-      const report = browserFiles[label] ? save(`packed-product/${label}-${packed.attempt}.json`, reportFixture(label)) : undefined;
+      const report = browserFiles[label] ? { path: `packed-product/${label}-${packed.attempt}.json` } : undefined;
       const args = label === 'starter-provision'
         ? ['packages/cli/scripts/local-test-env.mjs', 'create', 'starter-react-vite-ssr']
         : label === 'authoring-negative-types' ? ['exec', 'tsc', '-p', 'tsconfig.json', '--noEmit']
@@ -118,16 +131,10 @@ export function domainFixture(root, domain, { head, tree, output = root, executa
           FLUO_REACT_STARTER_TEST_PORT: label === 'packed-production' ? new URL(productionUrl).port : '0',
           ...(label === 'packed-production' ? { FLUO_REACT_READY_URL: productionUrl } : {}),
           PLAYWRIGHT_JSON_OUTPUT_NAME: join(output, report.path) } : {};
-      if (label === 'packed-production') {
-        const data = reportFixture(label);
-        data.config = {
-          argv: [executable, '/consumer/node_modules/@playwright/test/cli.js', ...args.slice(2)],
-          configFile: productionConfig,
-          metadata: { actualWorkers: 1, ownedProductionURL: productionUrl },
-        };
-        const bytes = Buffer.from(JSON.stringify(data));
-        writeFileSync(join(root, report.path), bytes);
-        report.sha256 = digest(bytes);
+      if (report) {
+        const data = browser(label, args, packed.directory);
+        if (label === 'packed-production') data.config.metadata = { actualWorkers: 1, ownedProductionURL: productionUrl };
+        report.sha256 = save(report.path, data).sha256;
       }
       const invocation = { executable: label === 'starter-provision' ? executable : 'pnpm', args, env };
       const cwd = label === 'starter-provision' ? '/workspace' : packed.directory;
@@ -166,8 +173,9 @@ export function domainFixture(root, domain, { head, tree, output = root, executa
       log: { path: `${id}.log`, sha256: evidence.log.sha256 } };
   };
   for (const command of planned) {
+    const data = command.browserReport && browser(command.id, command.args, '/workspace/examples/react-vite-ssr');
     const observed = record(command.id, command);
-    if (command.browserReport) observed.browserReport = save(command.browserReport, reportFixture(command.id));
+    if (data) observed.browserReport = save(command.browserReport, data);
     if (command.id.endsWith('-build')) observed.artifacts = [save(`${command.id}-identity.json`, {
       head, command: observed.command, env: command.env, inputDigests,
       identity: { 'dist/client/.vite/manifest.json': 'a'.repeat(64), 'dist/server/main.js': 'b'.repeat(64) },

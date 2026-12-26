@@ -15,7 +15,7 @@ function fixture(t) {
   t.after(() => rmSync(root, { recursive: true, force: true }));
   for (const file of [
     'tooling/ci/verify-local.mjs', 'tooling/ci/verification-scheduler.mjs',
-    'tooling/ci/verification-executions.mjs', 'tooling/ci/verification-observer.mjs',
+    'tooling/ci/verification-executions.mjs', 'tooling/ci/verification-playwright.mjs', 'tooling/ci/verification-observer.mjs',
     'tooling/ci/prepared-build.mjs', 'tooling/ci/local-verification.mjs',
     'tooling/ci/detect-pr-verification-scope.mjs', 'tooling/ci/test-catalog.mjs',
     'tooling/ci/verification-runner.mjs', 'tooling/ci/verification-environment.mjs',

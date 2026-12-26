@@ -944,10 +944,12 @@ async function descendantLifecycle(t, signal, mode) {
     let failure;
     try { await captureDomain('tooling', ${JSON.stringify(captureOutput)}); }
     catch (error) { failure = error.message; }
-    if (cancellations) await repetition;
+    // The leader can close before the parent receives its exit notification.
+    // Keep the listener until both promised deliveries, even if neither arrived yet.
+    if (${JSON.stringify(mode !== 'normal')}) await repetition;
     process.off(${JSON.stringify(signal)}, acknowledge);
     const receipt = JSON.parse(fs.readFileSync(${JSON.stringify(join(captureOutput, 'tooling-receipt.json'))}, 'utf8'));
-    process.send({ result: { receipt, starts, failure,
+    process.send({ result: { receipt, starts, failure, cancellations,
       listenersRestored: listeners.every((count, i) => count === process.listenerCount(['SIGINT', 'SIGTERM'][i])) } });
     process.disconnect();
   `;
@@ -987,8 +989,9 @@ async function descendantLifecycle(t, signal, mode) {
   const [result, [exit, exitSignal]] = await Promise.all([observed, closed]);
   await Promise.all(socketClosures);
 
-  assert.equal(exit, 0);
+  assert.equal(exit, 0, `driver signal=${exitSignal} deliveries=${result.cancellations}`);
   assert.equal(exitSignal, null);
+  assert.equal(result.cancellations, mode === 'normal' ? 0 : 2);
   assert.equal(ready.size, count);
   assert.equal(sockets.length, count);
   assert.deepEqual(socketErrors.filter((code) => mode !== 'nested-forced' || code !== 'ECONNRESET'), []);

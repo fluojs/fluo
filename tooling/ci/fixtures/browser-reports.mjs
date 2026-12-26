@@ -68,6 +68,8 @@ export const browserFiles = {
   ]
 };
 
+export const browserTime = { startTime: '2026-09-14T00:00:00.100Z', duration: 0.75 };
+
 export function reportFixture(id) {
   const packed = id.startsWith('packed-');
   const titles = id === 'soak-browser'
@@ -79,9 +81,10 @@ export function reportFixture(id) {
     .filter((title) => !(id === 'packed-dev' && productionOnlyCases.includes(title))
       && !(id === 'packed-production' && developmentOnlyCases.includes(title)))
     .map((title) => ({ file, title, ok: true, id: JSON.stringify([file, title, projects[0]]), tests: projects.map((projectName) => ({
-      projectName, expectedStatus: 'passed', status: 'expected', results: [{ status: 'passed' }],
+      projectId: projectName, projectName, expectedStatus: 'passed', status: 'expected',
+      results: [{ status: 'passed', retry: 0, ...browserTime, duration: 0 }],
     })) })),
   })) }] };
   const expected = report.suites[0].suites.flatMap(suite => suite.specs).reduce((count, spec) => count + spec.tests.length, 0);
-  return { ...report, stats: { expected, skipped: 0, unexpected: 0, flaky: 0 } };
+  return { ...report, stats: { ...browserTime, expected, skipped: 0, unexpected: 0, flaky: 0 } };
 }

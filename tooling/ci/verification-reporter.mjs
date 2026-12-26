@@ -105,20 +105,25 @@ export default class VerificationReporter {
 
   printsToStdio() { return false; }
 
-  onBegin(_config, suite) {
+  onBegin(config, suite) {
+    this.invocation = { argv: process.argv.slice(), cwd: realpathSync(process.cwd()),
+      configFile: config.configFile, projects: config.projects.map(project => project.name), shard: config.shard };
     this.declared = suite.allTests().map(test => key(browserCase(test)));
   }
 
   onTestEnd(test, result) {
     const reason = test.annotations.find(item => item.type === 'skip')?.description
       ?? (browserScope() === 'benchmark' ? `benchmark project ${test.parent.project().name}` : undefined);
-    this.cases.push({ ...browserCase(test), status: result.status, reason });
+    this.cases.push({ ...browserCase(test), status: result.status, reason,
+      startTime: result.startTime.toISOString(), duration: result.duration });
   }
 
   onEnd(result) {
     const scope = browserScope();
-    process.stderr.write(`\n# fluo-playwright-inventory ${caseInventory(this.cases, scope)}\n`);
-    record('playwright', scope, this.declared, this.cases, this.declared.length, result.status);
+    const run = { ...this.invocation, surface: this.cases[0]?.surface,
+      startTime: result.startTime.toISOString(), duration: result.duration };
+    process.stderr.write(`\n# fluo-playwright-inventory ${caseInventory(this.cases, scope, run)}\n`);
+    record('playwright', scope, this.declared, this.cases, this.declared.length, result.status, { browserRuns: [run] });
   }
 }
 

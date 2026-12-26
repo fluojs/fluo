@@ -10,7 +10,7 @@ import { aggregateResults, runHostChecks, runTask, validateTaskResult } from './
 import { collectIdentity } from './verify-local.mjs';
 
 const script = new URL('./verification-runner.mjs', import.meta.url).pathname;
-const observers = ['verification-executions.mjs', 'verification-observer.mjs',
+const observers = ['verification-executions.mjs', 'verification-playwright.mjs', 'verification-observer.mjs',
   'verification-node-reporter.mjs', 'verification-reporter.mjs'];
 const { packageManager } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
 const evidenceParent = process.env.FLUO_RUNNER_TEST_EVIDENCE_ROOT

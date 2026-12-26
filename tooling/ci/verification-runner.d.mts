@@ -14,6 +14,16 @@ type Observations = {
     readonly optionsMatch?: boolean;
     readonly cwd?: string;
     readonly argv?: readonly string[];
+    readonly browserRuns?: readonly {
+      readonly surface: string;
+      readonly argv: readonly string[];
+      readonly cwd: string;
+      readonly configFile: string;
+      readonly projects: readonly string[];
+      readonly shard: null;
+      readonly startTime: string;
+      readonly duration: number;
+    }[];
     readonly suiteCount?: number;
     readonly index: number;
     readonly runner: 'node' | 'vitest' | 'playwright' | 'bun';
@@ -27,6 +37,8 @@ type Observations = {
       readonly id: string;
       readonly status: string;
       readonly name?: string;
+      readonly startTime?: string;
+      readonly duration?: number;
       readonly project?: string;
       readonly surface?: string;
       readonly reason?: string;

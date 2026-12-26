@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fixtureMarker, notice } from './command-capture.mjs';
-import { reportFixture } from './browser-reports.mjs';
+import { browserTime, reportFixture } from './browser-reports.mjs';
 import { domainFixture } from './product-domain.mjs';
 
 export const fixtureTap = 'TAP version 13\nok 1 - fixture\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n';
@@ -15,6 +15,22 @@ function fixtureCases({ files, shard }) {
   const [part, total] = (shard ?? '1/1').split('/').map(Number);
   return files.filter((_, offset) => offset % total === part - 1)
     .map(file => ({ file, name: 'fixture', id: 'fixture', status: 'passed' }));
+}
+
+function directBrowser(plan, suite, cases) {
+  const { scope, taskId } = suite;
+  const studio = scope === 'studio';
+  const benchmark = scope === 'benchmark';
+  const surface = scope.replace(':', '-');
+  const cwd = studio ? '/workspace/packages/studio' : benchmark
+    ? '/workspace/tooling/benchmarks/react-app-comparison' : `/tmp/fluo-${taskId}`;
+  const projects = studio ? [''] : benchmark ? ['fluo', 'next', 'react-router', 'tanstack-start'] : ['chrome'];
+  const config = benchmark ? 'fixture/playwright.config.mjs' : 'playwright.config.ts';
+  const argv = [`/opt/node/${plan.environment.lock.node.primary.version}/bin/node`,
+    `${cwd}/node_modules/@playwright/test/cli.js`, 'test', studio ? '-c' : '--config', config];
+  const run = { argv, cwd, configFile: join(cwd, config), projects, shard: null, surface, ...browserTime };
+  return { browserRuns: [run], cases: cases.flatMap(item => projects.map(project => ({ ...item,
+    project, surface, id: `:${project}-${item.file}`, startTime: browserTime.startTime, duration: 0 }))) };
 }
 
 export function fixtureLog(plan, id, { index, text, output }) {
@@ -31,7 +47,9 @@ export function fixtureLog(plan, id, { index, text, output }) {
     : plan.executions.filter(item => item.taskId === id && item.index === index);
   return text + suites.map(suite => {
     if (suite.runner === 'bun') return `\n${suite.files[0]}:\n(pass) fixture\n 1 pass\n 0 fail\nRan 1 test across 1 file.\n`;
-    return fixtureMarker(suite, fixtureCases(suite));
+    const cases = fixtureCases(suite);
+    return suite.runner === 'playwright' ? fixtureMarker({ ...suite, ...directBrowser(plan, suite, cases) })
+      : fixtureMarker(suite, cases);
   }).join('');
 }
 
@@ -61,7 +79,8 @@ function browserCases(scope, files) {
   const surfaces = scope === 'product' ? ['ordinary-browser', 'product-browser', 'fault-browser', 'reliability-browser']
     : [scope.replace(':', '-')];
   return surfaces.flatMap(surface => reportFixture(surface).suites[0].suites.flatMap(suite =>
-    suite.specs.flatMap(spec => spec.tests.map(({ projectName }) => ({
+    suite.specs.flatMap(spec => spec.tests.map(({ projectName, results }) => ({
+      startTime: results[0].startTime, duration: results[0].duration,
       file: files.find(path => path.endsWith(`/${spec.file}`)), surface, project: projectName, name: spec.title,
       id: `${scope === 'product' ? `/evidence/react-product/tooling/${surface}-report.json` : ''}:${JSON.stringify([spec.file, spec.title, projectName])}`, status: 'passed',
     })))));
@@ -77,8 +96,10 @@ export function executionFixture(plan, taskId, inputDigest, output) {
     ({ index, runner: 'node', scope: 'host', files: argv.slice(1) }))
     : plan.executions.filter(item => item.taskId === taskId);
   const observations = suites.map(({ index, runner, scope, files, shard }) => {
-    const cases = scope === 'product' || scope.startsWith('packed:') ? browserCases(scope, files)
-      : fixtureCases({ files, shard });
+    const nested = scope === 'product' || scope.startsWith('packed:');
+    const initial = nested ? browserCases(scope, files) : fixtureCases({ files, shard });
+    const { cases, browserRuns } = runner === 'playwright' && !nested
+      ? directBrowser(plan, { scope, taskId }, initial) : { cases: initial, browserRuns: [] };
     const outer = commands[index].argv;
     const argv = outer[0] === 'vitest' ? outer.slice(1)
       : outer[0] === 'test:verify' ? ['run', '--no-file-parallelism']
@@ -89,6 +110,7 @@ export function executionFixture(plan, taskId, inputDigest, output) {
     return {
       root, headSha: plan.source.headSha, treeSha: plan.source.treeSha, planDigest: plan.semanticDigest,
       ...(runner === 'node' ? { optionsMatch: true, argv: commands[index].executable === 'node' ? commands[index].argv : ['--test', ...files] } : {}),
+      ...(runner === 'playwright' ? { browserRuns } : {}),
       ...(runner === 'vitest' ? { suiteCount: cases.length, argv, cwd } : {}),
       attempt, taskId, index, runner, scope, shard, count: cases.length, cases, status: 'passed',
       declared: cases.map(({ file, id }) => JSON.stringify([file, id])),

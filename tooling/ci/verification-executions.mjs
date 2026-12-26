@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { realpathSync } from 'node:fs';
 import { isAbsolute, matchesGlob } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
+import { verifyBrowserRun } from './verification-playwright.mjs';
 import { preparedRoot } from './prepared-build.mjs';
 
 function generatedSuites(catalog, full, product) {
@@ -82,16 +83,18 @@ function check(condition, context) {
 
 // The native reporter writes this independently to the command stream. Do
 // not let a reserialized events file stand in for what the runner emitted.
-export function caseInventory(cases, scope) {
-  const entries = cases.map(({ file, id, status, reason, name, project, surface }) =>
-    JSON.stringify(project === undefined ? [file, id, status, reason, name] : [file, id, status, reason, name, project, surface])).sort();
-  const identity = scope && scope !== 'workspace' ? [scope, entries] : entries;
+export function caseInventory(cases, scope, run) {
+  const entries = cases.map(({ file, id, status, reason, name, project, surface, startTime, duration }) =>
+    JSON.stringify(run ? [file, id, status, reason, name, project, surface, startTime, duration] : [file, id, status, reason, name])).sort();
+  const identity = run ? [scope, run, entries] : scope && scope !== 'workspace' ? [scope, entries] : entries;
   return createHash('sha256').update(JSON.stringify(identity)).digest('hex');
 }
 
 // Match the complete multiset in each owning process stream, not the order
 // in which independent reporters happened to close their files.
-export function verifyRunnerOutput(records, { argv, cwd }, streams) {
+export function verifyRunnerOutput(records, command, streams) {
+  const { argv, cwd } = command;
+  for (const item of records) if (item.runner === 'playwright') verifyBrowserRun(item, command);
   const vitest = records.filter(item => item.runner === 'vitest');
   const binary = argv.indexOf('vitest');
   const expected = binary >= 0 ? argv.slice(binary + 1)
@@ -101,7 +104,7 @@ export function verifyRunnerOutput(records, { argv, cwd }, streams) {
   }
   for (const [runner, label] of [['vitest', 'Vitest'], ['playwright', 'Playwright']]) {
     const markers = records.filter(item => item.runner === runner)
-      .map(item => caseInventory(item.cases, item.scope)).sort();
+      .map(item => caseInventory(item.cases, item.scope, item.browserRuns?.[0])).sort();
     const pattern = new RegExp(`^# fluo-${runner}-inventory (.+)$`, 'gmu');
     for (const text of streams) {
       const actual = Array.from(text.matchAll(pattern), match => match[1]).sort();
@@ -133,6 +136,10 @@ export function checkOrigins(result, { taskId, hostRoot, commands }) {
       && item.attempt === result.attempt && item.headSha === result.headSha && item.treeSha === result.treeSha
       && item.planDigest === result.planDigest), `source ${taskId}`);
     for (const item of observations) {
+      if (item.runner === 'playwright' && command.argv[1] !== 'capture') {
+        const cwd = command.argv.includes('sandbox:matrix') ? `/tmp/fluo-${taskId}` : root;
+        verifyBrowserRun(item, { ...result.commands[index], argv: command.argv, cwd });
+      }
       if (item.runner === 'vitest' && command.argv[0] === 'vitest') {
         check(isDeepStrictEqual(item.argv, command.argv.slice(1)), `Vitest invocation ${taskId}`);
       }
