@@ -369,7 +369,7 @@ test('real Docker: scoped build archive -> selected clean outputs and authentica
     { executable: 'pnpm', argv: ['install', '--frozen-lockfile'], cwd: '.' },
     { executable: 'node', argv: ['-e',
       'const fs=require("node:fs");const prepared=require("./tooling/ci/prepared-build.mjs");if(!prepared.verifyPreparedBuild(process.cwd(),process.env.FLUO_VERIFIED_BUILD))throw Error("UNVERIFIED_SCOPED_BUILD");if(fs.existsSync("packages/unselected/dist"))throw Error("UNSELECTED_BUILT");if(!fs.readFileSync("packages/leaf/dist/index.d.ts","utf8").includes("declare"))throw Error("MISSING_DECLARATION");console.log("SCOPED_LINUX_RESTORE_OK",process.platform,process.arch);'], cwd: '.' },
-    { executable: 'pnpm', argv: ['test:verify'], cwd: '.' },
+    { executable: 'pnpm', argv: ['test:verify', 'consumer.mjs'], cwd: '.' },
   ];
   writeFileSync(join(root, 'consumer.mjs'), `
       import assert from 'node:assert/strict';
@@ -390,7 +390,7 @@ test('real Docker: scoped build archive -> selected clean outputs and authentica
   copyFileSync(new URL('../../.gitignore', import.meta.url), join(root, '.gitignore'));
   writeFileSync(join(root, 'pnpm-workspace.yaml'), 'packages:\n  - packages/*\n');
   writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'scoped-fixture', private: true, packageManager,
-    scripts: { 'test:verify': 'node consumer.mjs' } }));
+    scripts: { 'test:verify': 'node' } }));
   mkdirSync(join(root, 'packages/leaf/src'), { recursive: true });
   mkdirSync(join(root, 'packages/unselected'), { recursive: true });
   writeFileSync(join(root, 'packages/leaf/package.json'), JSON.stringify({ name: 'fixture-leaf', version: '1.0.0', scripts: { build: 'node build.mjs' } }));
@@ -464,7 +464,7 @@ test('real Docker Linux checkout runs a command and exports failure evidence wit
     executable: 'node', argv: ['-e',
       'const fs=require("node:fs");const root=".omo/platform-nextjs-e2e-fixture";fs.mkdirSync(root,{recursive:true});fs.writeFileSync(root+"/report.json",JSON.stringify({fixture:true}));fs.writeFileSync(root+"/dev.log","NEXT_DIAGNOSTIC_FIXTURE");'], cwd: '.',
   });
-  staticTask.commands.push({ executable: 'pnpm', argv: ['test:verify'], cwd: '.' });
+  staticTask.commands.push({ executable: 'pnpm', argv: ['test:verify', 'consumer.mjs'], cwd: '.' });
   mkdirSync(join(root, 'tooling/vitest/src'), { recursive: true });
   copyFileSync(new URL('../vitest/src/packages-global-setup.ts', import.meta.url), join(root, 'tooling/vitest/src/setup.mjs'));
   writeFileSync(join(root, 'consumer.mjs'), `
@@ -503,7 +503,7 @@ test('real Docker Linux checkout runs a command and exports failure evidence wit
   writeFileSync(join(root, 'package.json'), JSON.stringify({
     name: 'fluo-runner-fixture', version: '1.0.0', private: true, packageManager,
     dependencies: { 'fixture-lib': 'workspace:*', 'fixture-cli': 'workspace:*' },
-    scripts: { 'probe-runtime': 'pnpm exec node -p process.versions.node', 'test:verify': 'node consumer.mjs' },
+    scripts: { 'probe-runtime': 'pnpm exec node -p process.versions.node', 'test:verify': 'node' },
   }));
   run('pnpm', ['install', '--lockfile-only', '--ignore-scripts'], root);
   run('git', ['init', '-q'], root);
