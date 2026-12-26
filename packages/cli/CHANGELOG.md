@@ -2,6 +2,38 @@
 
 ## [Unreleased]
 
+## 5.0.0
+
+### Major Changes
+
+- [#4007](https://github.com/fluojs/fluo/pull/4007) [`c3110b6`](https://github.com/fluojs/fluo/commit/c3110b6737144be4383c3f4d684ffbb9bf57278e) Thanks [@ayden94](https://github.com/ayden94)! - Remove Deno runtime support from the CLI
+
+  - `fluo new` no longer offers the Deno runtime or platform choices: the interactive runtime prompt lists Node.js, Bun, and Cloudflare Workers only, and the `application-deno-deno-http` starter profile and scaffold recipe are gone.
+  - Explicit `--runtime deno` and `--platform deno` generation flags now fail with a support-ended reason and the canonical migration URL instead of scaffolding or silently selecting a different runtime.
+  - `fluo dev`, `fluo build`, and `fluo start` no longer route legacy projects whose manifest declares `@fluojs/platform-deno`; those requests fail with the same support-ended reason and migration URL instead of falling back to Node.
+  - The CLI-owned dev restart runner, Studio sidecar runtime union, generated starter metadata, and sandbox matrix no longer carry Deno execution paths.
+  - Node.js, Bun, and Cloudflare Workers starters and all non-Deno CLI behavior are unchanged.
+
+  Migration: move existing Deno projects to the Node.js, Bun, or Cloudflare Workers starter following the Deno migration guide at https://github.com/fluojs/fluo/blob/main/docs/getting-started/migrate-from-deno.md
+
+### Patch Changes
+
+- [#4757](https://github.com/fluojs/fluo/pull/4757) [`37d4aa4`](https://github.com/fluojs/fluo/commit/37d4aa4521f1501aa2ef907d68828b09a8ae2d61) Thanks [@ayden94](https://github.com/ayden94)! - `fluo new` and `fluo create` now record the invoking pnpm, Bun, or Yarn version when it matches the selected tool. Without a matching stable version, generated projects omit `packageManager` instead of pinning a repository default.
+
+- [#4498](https://github.com/fluojs/fluo/pull/4498) [`37c0c31`](https://github.com/fluojs/fluo/commit/37c0c31f8bbbc752688c035d02259ecb8ac9615a) Thanks [@ayden94](https://github.com/ayden94)! - Streamline the English and Korean package READMEs by linking existing detailed operational guidance and reference material, while retaining public usage examples, contract summaries, and existing API behavior.
+
+- [#4781](https://github.com/fluojs/fluo/pull/4781) [`028d047`](https://github.com/fluojs/fluo/commit/028d047fe43439fce8f39636d2eaeae66e708270) Thanks [@ayden94](https://github.com/ayden94)! - Fix the generated React SSR deployment test so it reads the complete server URL even when output is split across chunks and finishes cleanup when a server exits by signal.
+
+- [#4759](https://github.com/fluojs/fluo/pull/4759) [`23b260d`](https://github.com/fluojs/fluo/commit/23b260d00a9b98ac0416bf54ba2ecb8c161a1aeb) Thanks [@ayden94](https://github.com/ayden94)! - Keep the `react-vite-ssr` starter's shell resource buttons disabled until hydration creates the resource. Both deployment transition tests now verify the first acknowledgement from that resource.
+
+- [#4487](https://github.com/fluojs/fluo/pull/4487) [`528cb7d`](https://github.com/fluojs/fluo/commit/528cb7d312d71435288da085b20172932532ecb0) Thanks [@ayden94](https://github.com/ayden94)! - Build the two deployment variants sequentially in generated React starter browser tests so Vite can acquire its project lock for each build.
+
+- [#4747](https://github.com/fluojs/fluo/pull/4747) [`41b7703`](https://github.com/fluojs/fluo/commit/41b7703b6a6fa1c9c00a4c6e827f9da083d275f4) Thanks [@ayden94](https://github.com/ayden94)! - Wait for the current session login form to connect after hydration in generated React Vite SSR browser tests, even if the server-rendered form was replaced.
+
+- Updated dependencies [[`54dced9`](https://github.com/fluojs/fluo/commit/54dced97e2c87646f0ff1f782dea360ac3393e88), [`2a05748`](https://github.com/fluojs/fluo/commit/2a0574891d6de44b866b8ca337bf01d782bd5fde), [`8176057`](https://github.com/fluojs/fluo/commit/81760578073a569e15f9b370d97d337c9964b715), [`b1a5604`](https://github.com/fluojs/fluo/commit/b1a5604c7b7430d239342c15446c9da26df48ab4), [`73d14ba`](https://github.com/fluojs/fluo/commit/73d14ba7f2b1e32976a2578d2904861c939a277d), [`b9c267d`](https://github.com/fluojs/fluo/commit/b9c267d1bf609f5f6d720ac9888f45d93c274ab8), [`a300bde`](https://github.com/fluojs/fluo/commit/a300bde7122ba41c39c25e101bd485a115538505), [`abc2046`](https://github.com/fluojs/fluo/commit/abc2046f13836b6972b188b06598998706ff3416), [`8f80684`](https://github.com/fluojs/fluo/commit/8f80684659d786b6866c6ac852c3ba0e8274c79e)]:
+  - @fluojs/runtime@4.0.0
+  - @fluojs/diagnostics@0.2.1
+
 ## 4.0.1
 
 ### Patch Changes

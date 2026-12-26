@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## 0.2.1
+
+### Patch Changes
+
+- [#4492](https://github.com/fluojs/fluo/pull/4492) [`8176057`](https://github.com/fluojs/fluo/commit/81760578073a569e15f9b370d97d337c9964b715) Thanks [@ayden94](https://github.com/ayden94)! - Keep the diagnostics package README focused on public contracts and link to detailed verification evidence in the repository. Public APIs, runtime support, and package inclusion remain unchanged.
+
 ## 0.2.0
 
 ### Minor Changes
