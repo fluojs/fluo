@@ -1,11 +1,12 @@
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer, type Server } from 'node:http';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createReactViteAssetManifest } from '@fluojs/react/vite';
 import { expect, test } from '@playwright/test';
+import vitePackage from 'vite/package.json' with { type: 'json' };
 
 const example = resolve(import.meta.dirname, '..');
 const evidence = resolve(example, '../../tooling/benchmarks/react-app-comparison/results/issue-3884');
@@ -18,10 +19,12 @@ type Build = {
   readonly productChunk: string;
 };
 
-let outputRoot: string;
-let serverA: ChildProcess;
-let serverB: ChildProcess;
-let proxy: Server;
+// Own the writer itself: a package manager can exit while Vite is still writing.
+const vite = fileURLToPath(new URL(vitePackage.bin.vite, import.meta.resolve('vite/package.json')));
+const lifetime = new AbortController();
+let outputRoot: Promise<string> | undefined;
+const children = new Map<ChildProcess, Promise<void>>();
+let proxy: Server | undefined;
 let buildA: Build;
 let buildB: Build;
 let active: 'A' | 'B' = 'A';
@@ -29,8 +32,20 @@ let retainA = true;
 let dropAChunk = false;
 let origin: string;
 
+function launch(command: string, args: string[], options: SpawnOptions) {
+  lifetime.signal.throwIfAborted();
+  const child = spawn(command, args, options);
+  children.set(child, new Promise<void>((done) => {
+    child.once('close', () => {
+      children.delete(child);
+      done();
+    });
+  }));
+  return child;
+}
+
 async function buildClient(variant: 'A' | 'B', directory: string) {
-  const child = spawn('pnpm', ['exec', 'vite', 'build', '--config', 'vite.client.config.ts'], {
+  const child = launch(process.execPath, [vite, 'build', '--config', 'vite.client.config.ts'], {
     cwd: example,
     env: {
       ...process.env,
@@ -39,9 +54,11 @@ async function buildClient(variant: 'A' | 'B', directory: string) {
     },
     stdio: 'inherit',
   });
-  const [exit] = await once(child, 'exit');
-  if (exit !== 0) throw new Error(`Independent ${variant} client build exited ${String(exit)}.`);
-  const raw: unknown = JSON.parse(await readFile(join(directory, '.vite/manifest.json'), 'utf8'));
+  const [exit, signal] = await once(child, 'close');
+  if (exit !== 0) throw new Error(`Independent ${variant} client build exited ${exit ?? signal}.`);
+  const raw: unknown = JSON.parse(await readFile(join(directory, '.vite/manifest.json'), {
+    encoding: 'utf8', signal: lifetime.signal,
+  }));
   const parsed = createReactViteAssetManifest({
     base: '/assets/',
     entries: { client: 'src/entry-client.ts', server: 'src/entry-server.ts' },
@@ -57,8 +74,8 @@ async function buildClient(variant: 'A' | 'B', directory: string) {
   };
 }
 
-function startServer(directory: string): Promise<{ readonly child: ChildProcess; readonly baseUrl: string }> {
-  const child = spawn('node', ['dist/server/main.js'], {
+function startServer(directory: string): Promise<string> {
+  const child = launch('node', ['dist/server/main.js'], {
     cwd: example,
     env: {
       ...process.env,
@@ -70,37 +87,43 @@ function startServer(directory: string): Promise<{ readonly child: ChildProcess;
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   return new Promise((resolveReady, rejectReady) => {
+    child.once('error', rejectReady);
     let lines = '';
     const deadline = AbortSignal.timeout(15_000);
     deadline.addEventListener('abort', () => rejectReady(new Error('Production server readiness timed out.')), { once: true });
     child.stdout?.on('data', (chunk: Buffer) => {
       process.stdout.write(chunk);
       lines += chunk.toString();
-      const match = /^REACT_VITE_EXAMPLE_READY (http:\/\/[^\s]+)$/mu.exec(lines);
-      if (match !== null) resolveReady({ child, baseUrl: match[1] });
+      const match = /^REACT_VITE_EXAMPLE_READY (http:\/\/[^\s]+)\r?\n/mu.exec(lines);
+      if (match !== null) resolveReady(match[1]);
     });
     child.stderr?.on('data', (chunk: Buffer) => process.stderr.write(chunk));
-    child.once('exit', (code) => rejectReady(new Error(`Production server exited ${String(code)} before readiness.`)));
+    child.once('exit', (code, signal) => rejectReady(new Error(`Production server exited ${code ?? signal} before readiness.`)));
   });
 }
 
 test.beforeAll(async () => {
   test.setTimeout(180_000);
   await mkdir(evidence, { recursive: true });
-  outputRoot = await mkdtemp(join(evidence, 'deployment-ab-'));
-  const aDirectory = join(outputRoot, 'A');
-  const bDirectory = join(outputRoot, 'B');
-  const [a, b] = await Promise.all([
-    buildClient('A', aDirectory),
-    buildClient('B', bDirectory),
-  ]);
-  const [aServer, bServer] = await Promise.all([startServer(aDirectory), startServer(bDirectory)]);
-  serverA = aServer.child;
-  serverB = bServer.child;
-  buildA = { ...a, baseUrl: aServer.baseUrl };
-  buildB = { ...b, baseUrl: bServer.baseUrl };
+  lifetime.signal.throwIfAborted();
+  outputRoot = mkdtemp(join(evidence, 'deployment-ab-'));
+  const root = await outputRoot;
+  const aDirectory = join(root, 'A');
+  const bDirectory = join(root, 'B');
+  const builds = [buildClient('A', aDirectory), buildClient('B', bDirectory)] as const;
+  const [a, b] = await Promise.all(builds).catch(async (cause: unknown) => {
+    // A sibling can still be writing its manifest after the first rejection.
+    const secondary = (await Promise.allSettled(builds)).flatMap((result) =>
+      result.status === 'rejected' && result.reason !== cause ? [result.reason] : []);
+    if (!secondary.length) throw cause;
+    throw new AggregateError([cause, ...secondary], cause instanceof Error ? cause.message : 'Client builds failed.', { cause });
+  });
+  const [urlA, urlB] = await Promise.all([startServer(aDirectory), startServer(bDirectory)]);
+  buildA = { ...a, baseUrl: urlA };
+  buildB = { ...b, baseUrl: urlB };
   expect(buildA.buildId).not.toBe(buildB.buildId);
   expect(buildA.productChunk).not.toBe(buildB.productChunk);
+  lifetime.signal.throwIfAborted();
   proxy = createServer(async (request, response) => {
     try {
       const path = request.url ?? '/';
@@ -137,7 +160,7 @@ test.beforeAll(async () => {
       response.end(error instanceof Error ? error.message : 'Proxy failure.');
     }
   });
-  const listening = once(proxy, 'listening');
+  const listening = once(proxy, 'listening', { signal: lifetime.signal });
   proxy.listen(0, '127.0.0.1');
   await listening;
   const address = proxy.address();
@@ -146,19 +169,43 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
-  if (proxy !== undefined) {
-    const closed = once(proxy, 'close');
-    proxy.close();
-    await closed;
-  }
-  for (const child of [serverA, serverB]) {
-    if (child !== undefined && child.exitCode === null) {
-      const exited = once(child, 'exit');
-      child.kill('SIGTERM');
-      await exited;
+  // Playwright can interrupt beforeAll without waiting for its continuations.
+  lifetime.abort();
+  const failures: unknown[] = [];
+  const record = (error: unknown) => { failures.push(error); };
+  const listener = proxy;
+  proxy = undefined;
+  const proxyClosed = listener && new Promise<void>((done, reject) => {
+    // Close also cancels a pending bind, which has no listening handle yet.
+    const pending = !listener.listening;
+    listener.close((error) => {
+      if (error && !(pending && 'code' in error && error.code === 'ERR_SERVER_NOT_RUNNING')) reject(error);
+      else done();
+    });
+    listener.closeAllConnections();
+  }).catch(record);
+  const closed = Promise.all(children.values());
+  for (const child of children.keys()) child.on('error', record);
+  for (const signal of ['SIGTERM', 'SIGKILL'] as const) {
+    if (!children.size) break;
+    for (const child of children.keys()) {
+      if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) continue;
+      try {
+        child.kill(signal);
+      } catch (error) {
+        record(error);
+      }
     }
+    await Promise.race([closed, once(AbortSignal.timeout(1_000), 'abort')]);
   }
-  if (outputRoot !== undefined) await rm(outputRoot, { recursive: true, force: true });
+  await proxyClosed;
+  if (children.size) {
+    record(new Error(`Deployment processes did not close: ${[...children.keys()].map(child => child.pid).join(', ')}`));
+  } else if (outputRoot !== undefined) {
+    await outputRoot.then(root => rm(root, { recursive: true, force: true })).catch(record);
+  }
+  if (failures.length === 1) throw failures[0];
+  if (failures.length) throw new AggregateError(failures, 'Deployment cleanup failed.');
 });
 
 test.beforeEach(() => {

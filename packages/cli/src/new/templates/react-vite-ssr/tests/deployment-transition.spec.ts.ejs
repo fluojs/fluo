@@ -1,36 +1,54 @@
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer, type Server } from 'node:http';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createReactViteAssetManifest } from '@fluojs/react/vite';
 import { expect, type Page, test } from '@playwright/test';
+import vitePackage from 'vite/package.json' with { type: 'json' };
 
 test.skip(['dev', 'direct'].includes(process.env.FLUO_REACT_STARTER_SERVER_COMMAND ?? ''),
   'The independent A/B deployment fixture needs a production server build.');
 
 const project = resolve(import.meta.dirname, '..');
 const mediaType = 'application/vnd.fluo.react-navigation+json;v=2';
-let directory: string;
-let proxy: Server;
-let children: ChildProcess[] = [];
+// Own the writer itself: a package manager can exit while Vite is still writing.
+const vite = fileURLToPath(new URL(vitePackage.bin.vite, import.meta.resolve('vite/package.json')));
+const lifetime = new AbortController();
+let outputRoot: Promise<string> | undefined;
+let proxy: Server | undefined;
+const children = new Map<ChildProcess, Promise<void>>();
 let origin: string;
 let selected: 'A' | 'B';
 let missingAsset: string | undefined;
 let a: { readonly url: string; readonly buildId: string; readonly asset: string };
 let b: { readonly url: string; readonly buildId: string; readonly asset: string };
 
-async function builtOutput(variant: 'A' | 'B') {
+function launch(command: string, args: string[], options: SpawnOptions) {
+  lifetime.signal.throwIfAborted();
+  const child = spawn(command, args, options);
+  children.set(child, new Promise<void>((done) => {
+    child.once('close', () => {
+      children.delete(child);
+      done();
+    });
+  }));
+  return child;
+}
+
+async function builtOutput(variant: 'A' | 'B', directory: string) {
   const output = join(directory, variant);
-  const build = spawn('pnpm', ['exec', 'vite', 'build', '--config', 'vite.client.config.ts'], {
+  const build = launch(process.execPath, [vite, 'build', '--config', 'vite.client.config.ts'], {
     cwd: project,
     env: { ...process.env, FLUO_REACT_BUILD_VARIANT: variant, FLUO_REACT_CLIENT_OUTDIR: output },
     stdio: 'inherit',
   });
-  const [exit] = await once(build, 'exit');
-  if (exit !== 0) throw new Error(`Independent ${variant} build exited ${String(exit)}.`);
-  const source: unknown = JSON.parse(await readFile(join(output, '.vite/manifest.json'), 'utf8'));
+  const [exit, signal] = await once(build, 'close');
+  if (exit !== 0) throw new Error(`Independent ${variant} build exited ${exit ?? signal}.`);
+  const source: unknown = JSON.parse(await readFile(join(output, '.vite/manifest.json'), {
+    encoding: 'utf8', signal: lifetime.signal,
+  }));
   const result = createReactViteAssetManifest({
     base: '/assets/',
     entries: { client: 'src/entry-client.tsx', server: 'src/entry-server.tsx' },
@@ -43,7 +61,7 @@ async function builtOutput(variant: 'A' | 'B') {
 }
 
 function server(output: string): Promise<string> {
-  const child = spawn('node', ['dist/server/main.js'], {
+  const child = launch('node', ['dist/server/main.js'], {
     cwd: project,
     env: {
       ...process.env,
@@ -54,8 +72,8 @@ function server(output: string): Promise<string> {
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  children.push(child);
   return new Promise((resolveUrl, rejectUrl) => {
+    child.once('error', rejectUrl);
     let text = '';
     AbortSignal.timeout(15_000).addEventListener(
       'abort', () => rejectUrl(new Error('Built server did not report readiness.')), { once: true },
@@ -63,26 +81,29 @@ function server(output: string): Promise<string> {
     child.stdout?.on('data', (chunk: Buffer) => {
       process.stdout.write(chunk);
       text += chunk.toString();
-      const match = /^FLUO_REACT_READY (http:\/\/[^\s]+)$/mu.exec(text);
+      const match = /^FLUO_REACT_READY (http:\/\/[^\s]+)\r?\n/mu.exec(text);
       if (match !== null) resolveUrl(match[1]);
     });
     child.stderr?.on('data', (chunk: Buffer) => process.stderr.write(chunk));
-    child.once('exit', (code) => rejectUrl(new Error(`Built server exited ${String(code)}.`)));
+    child.once('exit', (code, signal) => rejectUrl(new Error(`Built server exited ${code ?? signal}.`)));
   });
 }
 
 test.beforeAll(async () => {
   test.setTimeout(180_000);
   await mkdir(resolve(project, 'node_modules/.cache'), { recursive: true });
-  directory = await mkdtemp(resolve(project, 'node_modules/.cache/deployment-ab-'));
+  lifetime.signal.throwIfAborted();
+  outputRoot = mkdtemp(resolve(project, 'node_modules/.cache/deployment-ab-'));
+  const directory = await outputRoot;
   // Vite locks the project root even when each build has its own output directory.
-  const outputA = await builtOutput('A');
-  const outputB = await builtOutput('B');
+  const outputA = await builtOutput('A', directory);
+  const outputB = await builtOutput('B', directory);
   const [urlA, urlB] = await Promise.all([server(outputA.output), server(outputB.output)]);
   a = { url: urlA, buildId: outputA.buildId, asset: outputA.asset };
   b = { url: urlB, buildId: outputB.buildId, asset: outputB.asset };
   expect(a.buildId).not.toBe(b.buildId);
   expect(a.asset).not.toBe(b.asset);
+  lifetime.signal.throwIfAborted();
   proxy = createServer(async (request, response) => {
     try {
       const path = request.url ?? '/';
@@ -99,7 +120,7 @@ test.beforeAll(async () => {
       response.end(error instanceof Error ? error.message : 'Proxy error.');
     }
   });
-  const listening = once(proxy, 'listening');
+  const listening = once(proxy, 'listening', { signal: lifetime.signal });
   proxy.listen(0, '127.0.0.1');
   await listening;
   const address = proxy.address();
@@ -108,19 +129,43 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
-  if (proxy !== undefined) {
-    const closed = once(proxy, 'close');
-    proxy.close();
-    await closed;
-  }
-  for (const child of children) {
-    if (child.exitCode === null) {
-      const exited = once(child, 'exit');
-      child.kill('SIGTERM');
-      await exited;
+  // Playwright can interrupt beforeAll without waiting for its continuations.
+  lifetime.abort();
+  const failures: unknown[] = [];
+  const record = (error: unknown) => { failures.push(error); };
+  const listener = proxy;
+  proxy = undefined;
+  const proxyClosed = listener && new Promise<void>((done, reject) => {
+    // Close also cancels a pending bind, which has no listening handle yet.
+    const pending = !listener.listening;
+    listener.close((error) => {
+      if (error && !(pending && 'code' in error && error.code === 'ERR_SERVER_NOT_RUNNING')) reject(error);
+      else done();
+    });
+    listener.closeAllConnections();
+  }).catch(record);
+  const closed = Promise.all(children.values());
+  for (const child of children.keys()) child.on('error', record);
+  for (const signal of ['SIGTERM', 'SIGKILL'] as const) {
+    if (!children.size) break;
+    for (const child of children.keys()) {
+      if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) continue;
+      try {
+        child.kill(signal);
+      } catch (error) {
+        record(error);
+      }
     }
+    await Promise.race([closed, once(AbortSignal.timeout(1_000), 'abort')]);
   }
-  if (directory !== undefined) await rm(directory, { recursive: true, force: true });
+  await proxyClosed;
+  if (children.size) {
+    record(new Error(`Deployment processes did not close: ${[...children.keys()].map(child => child.pid).join(', ')}`));
+  } else if (outputRoot !== undefined) {
+    await outputRoot.then(root => rm(root, { recursive: true, force: true })).catch(record);
+  }
+  if (failures.length === 1) throw failures[0];
+  if (failures.length) throw new AggregateError(failures, 'Deployment cleanup failed.');
 });
 
 test.beforeEach(() => {
