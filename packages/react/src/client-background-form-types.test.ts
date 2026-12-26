@@ -1,27 +1,21 @@
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
-import { expect, it } from 'vitest';
+import { beforeAll, expect, it } from 'vitest';
+import { createConsumerCompiler } from '../../../tooling/testing/consumer-compiler.mjs';
 
 const file = fileURLToPath(new URL('./background-consumer-fixture.ts', import.meta.url));
 const unrelatedFile = fileURLToPath(new URL('./unrelated-background-fixture.ts', import.meta.url));
 
-function compile(source: string, unrelated = false): readonly ts.Diagnostic[] {
-  const options: ts.CompilerOptions = {
+let check: ReturnType<typeof createConsumerCompiler>;
+beforeAll(() => {
+  check = createConsumerCompiler(file, {
     strict: true, exactOptionalPropertyTypes: true, noUncheckedIndexedAccess: true,
     noEmit: true, target: ts.ScriptTarget.ES2022,
     module: ts.ModuleKind.NodeNext, moduleResolution: ts.ModuleResolutionKind.NodeNext,
     lib: ['lib.es2022.d.ts', 'lib.dom.d.ts', 'lib.dom.iterable.d.ts'], types: ['node'],
     paths: { '@fluojs/react/client': [fileURLToPath(new URL('./client.ts', import.meta.url))] },
-  };
-  const host = ts.createCompilerHost(options);
-  const original = host.getSourceFile.bind(host);
-  host.getSourceFile = (name, version, onError, fresh) => {
-    if (name === file) return ts.createSourceFile(file, source, version, true);
-    if (name === unrelatedFile) return ts.createSourceFile(name, 'const unrelated: number = "wrong";', version, true);
-    return original(name, version, onError, fresh);
-  };
-  return ts.getPreEmitDiagnostics(ts.createProgram(unrelated ? [file, unrelatedFile] : [file], options, host));
-}
+  });
+});
 
 function expectRejection(diagnostics: readonly ts.Diagnostic[], expression: string): void {
   const start = consumer.length + 1;
@@ -53,7 +47,7 @@ const handwritten = useForm({
 `;
 it('projects generated reads while handwritten data remains unknown under strict consumer flags', () => {
   // Given/When: the actual public hook consumes a validating generated contract.
-  const diagnostics = compile(`${consumer}
+  const diagnostics = check(`${consumer}
 if (generated.state.mutation?.status === 'read') {
   const revision: number = generated.state.mutation.data.revision;
 }
@@ -72,14 +66,14 @@ it.each([
   `if (generated.state.mutation?.status === 'read') { const revision: string = generated.state.mutation.data.revision; }`,
 ])('rejects a strict consumer bypass: %s', (invalid) => {
   // Given/When: a consumer supplies an unsupported shape or unvalidated data assumption.
-  const diagnostics = compile(`${consumer}\n${invalid}`);
+  const diagnostics = check(`${consumer}\n${invalid}`);
   // Then: the actual invalid consumer expression is rejected.
   expectRejection(diagnostics, invalid);
 });
 
 it('rejects unrelated-source diagnostics as evidence for a background consumer expression', () => {
   const expression = 'generated.values("q");';
-  const diagnostics = compile(`${consumer}\n${expression}`, true);
+  const diagnostics = check(`${consumer}\n${expression}`, { file: unrelatedFile, source: 'const unrelated: number = "wrong";' });
 
   expect(diagnostics.map((entry) => entry.file?.fileName)).toEqual([unrelatedFile]);
   expect(() => expectRejection(diagnostics, expression)).toThrow();

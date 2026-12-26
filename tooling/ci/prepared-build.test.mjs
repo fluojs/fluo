@@ -108,24 +108,39 @@ test('prepared build: scoped producer -> binds exact selected inventory and plan
 });
 
 test('real global setup preserves standalone builds and rejects stale reused artifacts', (t) => {
-  // Given: The production setup runs against a fixture with an observable closure builder.
+  // Given: Use the real workspace command with small, observable package builds.
   const root = fixture(t);
   mkdirSync(join(root, 'tooling/vitest/src'), { recursive: true });
   mkdirSync(join(root, 'tooling/ci'), { recursive: true });
-  mkdirSync(join(root, 'tooling/scripts'), { recursive: true });
   copyFileSync(new URL('../vitest/src/packages-global-setup.ts', import.meta.url),
     join(root, 'tooling/vitest/src/setup.mjs'));
   copyFileSync(new URL('./prepared-build.mjs', import.meta.url), join(root, 'tooling/ci/prepared-build.mjs'));
-  writeFileSync(join(root, 'tooling/scripts/run-workspace-build-closure.mjs'),
-    'import { appendFileSync, mkdirSync } from "node:fs"; mkdirSync(".omo", {recursive:true}); appendFileSync(".omo/builds", process.argv[2]+"\\n");');
+  copyFileSync(new URL('../../package.json', import.meta.url), join(root, 'package.json'));
+  copyFileSync(new URL('../../pnpm-workspace.yaml', import.meta.url), join(root, 'pnpm-workspace.yaml'));
+  for (const name of ['sample', 'terminus', 'prisma']) {
+    const directory = join(root, 'packages', name);
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(join(directory, 'package.json'), JSON.stringify({
+      name: `@fluojs/${name}`, main: './dist/index.js', scripts: { build: 'node ../../build.mjs' },
+    }));
+  }
+  writeFileSync(join(root, 'build.mjs'), `
+    import { appendFileSync, copyFileSync, mkdirSync } from 'node:fs';
+    mkdirSync('dist', { recursive: true });
+    copyFileSync('../sample/source.ts', 'dist/index.js');
+    appendFileSync('dist/builds', 'built\\n');
+  `);
   execFileSync('git', ['add', '.'], { cwd: root });
   execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', 'commit', '-qm', 'setup'], { cwd: root });
   const args = ['--input-type=module', '-e', 'import setup from "./tooling/vitest/src/setup.mjs"; setup();'];
   const env = { ...process.env };
   delete env.FLUO_VERIFIED_BUILD_DIRECTORIES;
   delete env.FLUO_VERIFIED_BUILD_PLAN;
-  execFileSync(process.execPath, args, { cwd: root, env: { ...env, FLUO_VERIFIED_BUILD: '' } });
-  assert.equal(readFileSync(join(root, '.omo/builds'), 'utf8'), '@fluojs/terminus\n@fluojs/prisma\n');
+  const prepare = () => execFileSync(process.execPath, args, { cwd: root, env: { ...env, FLUO_VERIFIED_BUILD: '' } });
+  prepare();
+  for (const name of ['terminus', 'prisma']) {
+    assert.equal(readFileSync(join(root, 'packages', name, 'dist/builds'), 'utf8'), 'built\n');
+  }
   const path = recordPreparedBuild(root, 'sha256:fixture-image');
 
   // A genuine read-only handoff exercises the positive skip in the Docker test.
@@ -134,12 +149,23 @@ test('real global setup preserves standalone builds and rejects stale reused art
   }), /read-only/u);
 
   // Then: Preparation is not repeated, but missing emitted bytes fail rather than silently skip.
-  assert.equal(readFileSync(join(root, '.omo/builds'), 'utf8'), '@fluojs/terminus\n@fluojs/prisma\n');
+  for (const name of ['terminus', 'prisma']) {
+    assert.equal(readFileSync(join(root, 'packages', name, 'dist/builds'), 'utf8'), 'built\n');
+  }
   rmSync(join(root, 'packages/sample/dist/index.js'));
   assert.throws(() => execFileSync(process.execPath, args, {
     cwd: root, env: { ...env, FLUO_VERIFIED_BUILD: path }, stdio: 'pipe',
   }), /read-only/u);
   assert.throws(() => verifyBuildInventory(root, path, null, null), /prepared build output/u);
+
+  writeFileSync(join(root, 'packages/sample/source.ts'), 'export const value = 2;\n');
+  prepare();
+  for (const name of ['sample', 'terminus', 'prisma']) {
+    assert.equal(readFileSync(join(root, 'packages', name, 'dist/index.js'), 'utf8'), 'export const value = 2;\n');
+  }
+  rmSync(join(root, 'packages/sample/dist/index.js'));
+  writeFileSync(join(root, 'build.mjs'), 'process.stdout.write("success");');
+  assert.throws(prepare, /prepared build output missing/u);
 });
 
 test('install: only declared bin execution bits may differ from the producer', (t) => {

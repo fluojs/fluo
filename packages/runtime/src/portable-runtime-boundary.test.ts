@@ -4,12 +4,10 @@ import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
-import { beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import { builtPackage } from '../../../tooling/testing/emitted-package.mjs';
 
 const execFileAsync = promisify(execFile);
-const buildClosureScriptPath = fileURLToPath(
-  new URL('../../../tooling/scripts/run-workspace-build-closure.mjs', import.meta.url),
-);
 const rejectNodeBuiltinsLoaderPath = fileURLToPath(
   new URL('./reject-node-builtins-loader.test-fixture.mjs', import.meta.url),
 );
@@ -29,13 +27,8 @@ function collectProductionTypeScript(directory: string): string[] {
 }
 
 describe('@fluojs/runtime portable package boundary', () => {
-  beforeAll(async () => {
-    await execFileAsync(process.execPath, [buildClosureScriptPath, '@fluojs/runtime'], {
-      cwd: fileURLToPath(new URL('../../..', import.meta.url)),
-    });
-  }, 120_000);
-
   it('imports the published root under Bun conditions without resolving Node builtins', async () => {
+    const { directory } = builtPackage(import.meta.url, '@fluojs/runtime');
     const result = await execFileAsync(
       process.execPath,
       [
@@ -45,7 +38,7 @@ describe('@fluojs/runtime portable package boundary', () => {
         '--eval',
         "import('@fluojs/runtime')",
       ],
-      { cwd: fileURLToPath(new URL('..', import.meta.url)) },
+      { cwd: directory },
     );
 
     expect(result.stdout).toBe('');

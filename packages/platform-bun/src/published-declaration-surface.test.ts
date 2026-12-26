@@ -1,22 +1,11 @@
-import { execFile } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
 
 import ts from 'typescript';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import { builtPackage } from '../../../tooling/testing/emitted-package.mjs';
 
-const execFileAsync = promisify(execFile);
-const packageRootPath = fileURLToPath(new URL('..', import.meta.url));
-const repoRootPath = fileURLToPath(new URL('../../..', import.meta.url));
-const buildClosureScriptPath = fileURLToPath(
-  new URL('../../../tooling/scripts/run-workspace-build-closure.mjs', import.meta.url),
-);
-const requiredArtifactPaths = [
-  resolve(packageRootPath, 'dist/adapter.d.ts'),
-  resolve(packageRootPath, 'dist/index.d.ts'),
-] as const;
+const { directory: packageRootPath, root: repoRootPath } = builtPackage(import.meta.url, '@fluojs/platform-bun');
 const buildTsconfigPath = resolve(packageRootPath, 'tsconfig.build.json');
 
 function normalizeAst(sourceText: string, filePath: string): string {
@@ -97,17 +86,6 @@ function readExportAllTargets(filePath: string): readonly string[] {
 }
 
 describe('@fluojs/platform-bun published declarations', () => {
-  beforeAll(async () => {
-    if (requiredArtifactPaths.every((artifactPath) => existsSync(artifactPath))) {
-      return;
-    }
-
-    await execFileAsync(process.execPath, [buildClosureScriptPath, '@fluojs/platform-bun'], {
-      cwd: repoRootPath,
-      env: process.env,
-    });
-  }, 300_000);
-
   it('keeps declaration members and signatures structurally aligned with source', () => {
     // Given: the package manifest publishes its root declarations from dist/index.d.ts.
     const manifest: unknown = JSON.parse(readFileSync(resolve(packageRootPath, 'package.json'), 'utf8'));

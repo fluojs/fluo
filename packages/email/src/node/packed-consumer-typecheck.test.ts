@@ -1,15 +1,21 @@
-import { expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
 import { createWorkspaceArtifactWriter } from '../../../../tooling/scripts/run-workspace-build-closure.mjs';
 
-import { createPackedEmailConsumer } from './packed-consumer.fixture.js';
+import { copyEmailWorkspace, createPackedEmailConsumer } from './packed-consumer.fixture.js';
 
 let failedPack: { command: string; args: readonly string[]; cwd: string } | undefined;
 let rejectPack = false;
+let workspace: string;
+
+beforeEach(({ onTestFinished }) => {
+  workspace = realpathSync(mkdtempSync(join(tmpdir(), 'fluo-email-writer-')));
+  onTestFinished(() => rmSync(workspace, { force: true, recursive: true }));
+  copyEmailWorkspace(workspace);
+});
 
 vi.mock('node:child_process', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:child_process')>();
@@ -32,16 +38,12 @@ vi.mock('node:child_process', async (importOriginal) => {
 it(
   'propagates pnpm pack failure and releases the consumer snapshot and temporary root',
   async () => {
-    const packageRoot = resolve(fileURLToPath(new URL('../..', import.meta.url)));
-    const writer = createWorkspaceArtifactWriter(
-      fileURLToPath(new URL('../../dist', import.meta.url)),
-      fileURLToPath(new URL('../../../../', import.meta.url)),
-      { timeoutMs: 180_000 },
-    );
+    const packageRoot = join(workspace, 'packages/email');
+    const writer = createWorkspaceArtifactWriter(join(packageRoot, 'dist'), workspace, { timeoutMs: 180_000 });
     try {
       await writer.ready;
       rejectPack = true;
-      expect(() => createPackedEmailConsumer(() => {
+      expect(() => createPackedEmailConsumer(workspace, () => {
         expect(writer.attempt()).toMatchObject({ event: 'blocked', pid: writer.child.pid });
         expect(writer.child.pid).not.toBe(process.pid);
       })).toThrow(`pnpm pack in ${packageRoot} failed with status 17.\ninjected pnpm pack failure`);
@@ -55,6 +57,7 @@ it(
       expect(existsSync(sandbox)).toBe(false);
       expect((await writer.exited)[0]).toBe(0);
       expect(writer.events).toEqual(['ready', 'attempt', 'blocked', 'completed']);
+      expect(existsSync(join(packageRoot, 'dist'))).toBe(false);
     } finally {
       rejectPack = false;
       failedPack = undefined;
@@ -66,24 +69,29 @@ it(
 
 it(
   'imports the packed root without transport peers and typechecks Node consumers with optional or bundled types',
-  async () => {
-    const writer = createWorkspaceArtifactWriter(
-      fileURLToPath(new URL('../../dist', import.meta.url)),
-      fileURLToPath(new URL('../../../../', import.meta.url)),
-      { timeoutMs: 180_000 },
-    );
+  async ({ onTestFinished }) => {
+    const studioDist = join(workspace, 'packages/studio/dist');
+    const studioWriter = createWorkspaceArtifactWriter(studioDist, workspace, { timeoutMs: 180_000 });
+    onTestFinished(() => studioWriter.stop());
+    const emailDist = join(workspace, 'packages/email/dist');
+    const writer = createWorkspaceArtifactWriter(emailDist, workspace, { timeoutMs: 180_000 });
     let consumer: ReturnType<typeof createPackedEmailConsumer> | undefined;
     let installations: string | undefined;
 
     try {
-      await writer.ready;
-      consumer = createPackedEmailConsumer(() => {
+      await Promise.all([writer.ready, studioWriter.ready]);
+      consumer = createPackedEmailConsumer(workspace, () => {
         expect(writer.attempt()).toMatchObject({ event: 'blocked', pid: writer.child.pid });
         expect(writer.child.pid).not.toBe(process.pid);
+        expect(studioWriter.attempt()).toMatchObject({ event: 'blocked', pid: studioWriter.child.pid });
       });
       // Workspace reads ended at the stable packed snapshot, before tarball typecheck.
       expect((await writer.exited)[0]).toBe(0);
       expect(writer.events).toEqual(['ready', 'attempt', 'blocked', 'completed']);
+      expect((await studioWriter.exited)[0]).toBe(0);
+      expect(studioWriter.events).toEqual(['ready', 'attempt', 'blocked', 'completed']);
+      expect(existsSync(emailDist)).toBe(false);
+      expect(existsSync(studioDist)).toBe(false);
       expect(consumer.packedManifest.peerDependencies?.['@types/nodemailer']).toBe('^8.0.0');
       expect(consumer.packedManifest.peerDependenciesMeta?.['@types/nodemailer']?.optional).toBe(true);
       expect(consumer.compilerOptions.skipLibCheck).toBe(false);

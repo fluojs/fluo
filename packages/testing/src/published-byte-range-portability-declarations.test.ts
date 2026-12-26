@@ -1,20 +1,17 @@
 import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
-import { runWorkspaceBuildClosure } from '../../../tooling/scripts/run-workspace-build-closure.mjs';
+import { builtPackage } from '../../../tooling/testing/emitted-package.mjs';
 
-const packageRootPath = fileURLToPath(new URL('..', import.meta.url));
-const repoRootPath = fileURLToPath(new URL('../../..', import.meta.url));
+const { directory: packageRootPath, consume } = builtPackage(import.meta.url, '@fluojs/testing');
 const consumerFixturePath = resolve(packageRootPath, 'src/byte-range-portability-consumer.test-fixture.ts');
 
 describe('@fluojs/testing published byte-range portability declarations', () => {
   it('type-checks byte-range helpers and both portability harnesses against published declarations', () => {
-    const build = runWorkspaceBuildClosure('@fluojs/testing', repoRootPath, {
-      timeoutMs: 300_000,
-      consume: () => {
+    consume(
+      () => {
         const program = ts.createProgram([consumerFixturePath], {
           baseUrl: packageRootPath,
           ignoreDeprecations: '6.0',
@@ -35,8 +32,6 @@ describe('@fluojs/testing published byte-range portability declarations', () => 
           ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'),
         )).toEqual([]);
       },
-    });
-
-    expect(build.status, `${build.stdout}\n${build.stderr}`).toBe(0);
+    );
   }, 330_000);
 });

@@ -1,18 +1,11 @@
-import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
 
 import ts from 'typescript';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import { builtPackage } from '../../../tooling/testing/emitted-package.mjs';
 
-const execFileAsync = promisify(execFile);
-const packageRootPath = fileURLToPath(new URL('..', import.meta.url));
-const repoRootPath = fileURLToPath(new URL('../../..', import.meta.url));
-const buildClosureScriptPath = fileURLToPath(
-  new URL('../../../tooling/scripts/run-workspace-build-closure.mjs', import.meta.url),
-);
+const { directory: packageRootPath, root: repoRootPath } = builtPackage(import.meta.url, '@fluojs/drizzle');
 const builtEntryPointPath = resolve(packageRootPath, 'dist/index.js');
 const declarationEntryPointPath = resolve(packageRootPath, 'dist/index.d.ts');
 const packageManifestPath = resolve(packageRootPath, 'package.json');
@@ -145,13 +138,6 @@ declare const facade: DrizzleDatabaseFacade<Root, Transaction>;
 `;
 
 describe('@fluojs/drizzle published artifact surface', () => {
-  beforeAll(async () => {
-    await execFileAsync(process.execPath, [buildClosureScriptPath, '@fluojs/drizzle'], {
-      cwd: repoRootPath,
-      env: process.env,
-    });
-  }, 300_000);
-
   it('does not emit removed or internal public surfaces from a cold build', () => {
     const builtJavaScript = readFileSync(builtEntryPointPath, 'utf8');
     const declarationEntryPoint = readFileSync(declarationEntryPointPath, 'utf8');

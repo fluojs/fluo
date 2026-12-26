@@ -1,17 +1,14 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import { transformFileAsync } from '@babel/core';
 import ts from 'typescript';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import { builtPackage } from '../../../tooling/testing/emitted-package.mjs';
 
-const packageRootPath = fileURLToPath(new URL('..', import.meta.url));
-const repoRootPath = fileURLToPath(new URL('../../..', import.meta.url));
-const workspaceBuildClosurePath = fileURLToPath(
-  new URL('../../../tooling/scripts/run-workspace-build-closure.mjs', import.meta.url),
-);
+const { directory: packageRootPath, root: repoRootPath } = builtPackage(import.meta.url, '@fluojs/openapi');
 const requiredArtifactPaths = [
   resolve(packageRootPath, 'dist/index.d.ts'),
   resolve(packageRootPath, 'dist/index.js'),
@@ -36,8 +33,7 @@ function runPublishedCommand(
   options: { cwd: string; timeoutMs: number },
 ): Promise<{ stdout: string; stderr: string }> {
   return new Promise((resolveResult, reject) => {
-    // The build closure starts package managers and compilers. Give the whole
-    // tree one process group so a deadline cannot leave a writer behind.
+    // Terminate the whole probe tree on a deadline.
     const child = spawn(process.execPath, args, {
       cwd: options.cwd,
       env: process.env,
@@ -252,18 +248,6 @@ describe('published contract subprocess failures', () => {
 });
 
 describe('@fluojs/openapi published contract', () => {
-  beforeAll(async () => {
-    if (requiredArtifactPaths.every((artifactPath) => existsSync(artifactPath))) {
-      return;
-    }
-
-    // Leave shutdown/reporting headroom inside the hook's five minute budget.
-    await runPublishedCommand([workspaceBuildClosurePath, '@fluojs/openapi'], {
-      cwd: repoRootPath,
-      timeoutMs: 240_000,
-    });
-  }, 300_000);
-
   it('keeps published runtime implementations aligned with source', async () => {
     // Given
     expect(requiredArtifactPaths.every((artifactPath) => existsSync(artifactPath))).toBe(true);
@@ -300,11 +284,16 @@ describe('@fluojs/openapi published contract', () => {
   });
 
   it('compiles a strict package root consumer against real published declarations and rejects each legacy import', () => {
-    const directory = mkdtempSync(resolve(packageRootPath, '.published-consumer-'));
+    const directory = realpathSync(mkdtempSync(resolve(tmpdir(), 'fluo-openapi-consumer-')));
     const supportedPath = resolve(directory, 'supported.mts');
     const legacySymbols = ['buildOpenApiDocument', 'BuildOpenApiDocumentOptions', 'OpenApiHandlerRegistry'] as const;
     const legacyPaths = legacySymbols.map((symbol) => resolve(directory, `${symbol}.mts`));
     try {
+      const scope = resolve(directory, 'node_modules/@fluojs');
+      mkdirSync(scope, { recursive: true });
+      symlinkSync(packageRootPath, resolve(scope, 'openapi'), 'dir');
+      symlinkSync(resolve(packageRootPath, 'node_modules/@fluojs/http'), resolve(scope, 'http'), 'dir');
+      symlinkSync(resolve(repoRootPath, 'node_modules/@types'), resolve(directory, 'node_modules/@types'), 'dir');
       writeFileSync(supportedPath, `
         import {
           OpenApiDocumentBuilder,

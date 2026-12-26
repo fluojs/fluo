@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 import ts from 'typescript';
 import { describe, expect, expectTypeOf, it } from 'vitest';
+import { createConsumerCompiler } from '../../../tooling/testing/consumer-compiler.mjs';
 
 import type {
   CronDistributedOptions,
@@ -20,13 +21,16 @@ const packageRoot = fileURLToPath(new URL('..', import.meta.url));
 const sourceRootPath = join(packageRoot, 'src/index.ts');
 const declarationRootPath = join(packageRoot, 'dist/index.d.ts');
 const fixture = join(packageRoot, 'public-surface-consumer.ts');
+const compilers = new Map<string, ReturnType<typeof createConsumerCompiler>>();
 
 function compilePackageConsumer(source: string, useDist = false): readonly ts.Diagnostic[] {
   if (useDist && !existsSync(declarationRootPath)) {
     throw new Error('Build @fluojs/cron declarations before running consumer checks.');
   }
   const targetPath = useDist ? declarationRootPath : sourceRootPath;
-  const options: ts.CompilerOptions = {
+  const compiler = compilers.get(targetPath);
+  if (compiler) return compiler(source);
+  const check = createConsumerCompiler(fixture, {
     baseUrl: packageRoot,
     ignoreDeprecations: '6.0',
     module: ts.ModuleKind.NodeNext,
@@ -38,15 +42,9 @@ function compilePackageConsumer(source: string, useDist = false): readonly ts.Di
     },
     strict: true,
     target: ts.ScriptTarget.ESNext,
-  };
-  const host = ts.createCompilerHost(options);
-  const orig = host.getSourceFile;
-  host.getSourceFile = (path, languageVersion, onError, shouldCreateNewSourceFile) =>
-    path === fixture
-      ? ts.createSourceFile(path, source, languageVersion, true)
-      : orig(path, languageVersion, onError, shouldCreateNewSourceFile);
-
-  return ts.getPreEmitDiagnostics(ts.createProgram([fixture], options, host));
+  });
+  compilers.set(targetPath, check);
+  return check(source);
 }
 
 function expectConsumerErrors(
