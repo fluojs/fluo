@@ -25,10 +25,6 @@ const faults = ['network', 'server-error', 'slow', 'payload', 'import', 'render'
 const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const requireValue = (condition, message) => { if (!condition) throw new TypeError(message); };
 const exampleFilter = ['--filter', '@fluojs/example-react-vite-ssr'];
-const productionBrowser = ['tests/production-hydration.spec.ts', 'tests/navigation-failure.spec.ts',
-  'tests/deployment-transition.spec.ts', 'tests/ssr-delivery.spec.ts',
-  'tests/client-delivery.spec.ts', 'tests/form-retention.spec.ts', 'tests/prefetch-boundaries.spec.ts',
-  'tests/prefetch-limits.spec.ts', 'tests/prefetch.spec.ts'];
 const faultBrowser = ['tests/progressive-forms.spec.ts', 'tests/background-interactions.spec.ts',
   'tests/session-transition.spec.ts', 'tests/navigation-guard.spec.ts', 'tests/revalidation.spec.ts',
   'tests/product-faults.spec.ts'];
@@ -133,6 +129,9 @@ const exampleCaseTitles = {
     'keeps the official page slot and navigation controls reachable at mobile width',
     'keeps native new tabs and full-document fallback on server rejection',
     'submits the native mutation form without client JavaScript'
+  ],
+  "shell-resource-readiness.spec.ts": [
+    'shell resource: delayed initial module keeps the button disabled until it can acknowledge clicks'
   ],
   "ssr-delivery.spec.ts": [
     'built Fastify product route sends a socket shell before the gated descendant'
@@ -255,15 +254,16 @@ const productionOnlyCases = [
 ];
 const browserFiles = {
   "ordinary-browser": [
+    'production-hydration.spec.ts',
+    'navigation-failure.spec.ts',
+    'deployment-transition.spec.ts',
+    'ssr-delivery.spec.ts',
     'client-delivery.spec.ts',
     'form-retention.spec.ts',
     'prefetch-boundaries.spec.ts',
     'prefetch-limits.spec.ts',
     'prefetch.spec.ts',
-    'deployment-transition.spec.ts',
-    'navigation-failure.spec.ts',
-    'production-hydration.spec.ts',
-    'ssr-delivery.spec.ts'
+    'shell-resource-readiness.spec.ts'
   ],
   "product-browser": [
     'product-acceptance.spec.ts'
@@ -359,7 +359,7 @@ export function productDomainPlan(domain, output) {
       env: { FLUO_BACKGROUND_EVIDENCE: resolve(output, 'source-http-background') } },
     { id: 'example-types', executable: 'pnpm', args: [...exampleFilter, 'typecheck'], env: {} },
     build('ordinary-build'),
-    browser('ordinary-browser', productionBrowser),
+    browser('ordinary-browser', browserFiles['ordinary-browser'].map((file) => `tests/${file}`)),
     browser('product-browser', ['tests/product-acceptance.spec.ts']),
     formBuild('fault-build'),
     browser('fault-browser', faultBrowser, 'form'),
