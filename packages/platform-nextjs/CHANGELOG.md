@@ -2,6 +2,33 @@
 
 ## [Unreleased]
 
+## 3.0.0
+
+### Patch Changes
+
+- [#4739](https://github.com/fluojs/fluo/pull/4739) [`330de24`](https://github.com/fluojs/fluo/commit/330de24971fc15f186ee7c1d1a498ff9a463dbae) Thanks [@ayden94](https://github.com/ayden94)! - Point package documentation to maintained framework guides, examples and API references. Runtime behavior is unchanged.
+
+- [#4713](https://github.com/fluojs/fluo/pull/4713) [`4153fd8`](https://github.com/fluojs/fluo/commit/4153fd8896767ad2c2469f73023e9dbbf286a6a0) Thanks [@ayden94](https://github.com/ayden94)! - Reject unsupported `headRouting` and `rawBody` values synchronously with
+  `InvalidNextAdapterOptionError` in both the adapter constructor and `.create()`.
+  Supported settings are unchanged. JavaScript callers passing unsupported values
+  should omit the option or use `'explicit-or-get'` for `headRouting` and a
+  primitive boolean for `rawBody`.
+
+- [#4626](https://github.com/fluojs/fluo/pull/4626) [`2c57bf4`](https://github.com/fluojs/fluo/commit/2c57bf4502d7cbb13286ea8f9c788c69e9a55408) Thanks [@ayden94](https://github.com/ayden94)! - Cache the pending adapter promise before running an App or Pages Router facade's
+  loader so synchronous reentry shares the first initialization. Preserve immediate
+  loader startup, cached success and failure, and independent facade caches.
+
+- [#4703](https://github.com/fluojs/fluo/pull/4703) [`9176060`](https://github.com/fluojs/fluo/commit/9176060eb82f3037406ff165ed58faa0d8fc6bf8) Thanks [@ayden94](https://github.com/ayden94)! - Treat Pages Router requests without `Content-Length` or `Transfer-Encoding` as bodyless, while preserving explicitly framed zero-byte bodies for text and custom parsers. Request streaming and post-response draining are unchanged.
+
+- [#4711](https://github.com/fluojs/fluo/pull/4711) [`735c0f1`](https://github.com/fluojs/fluo/commit/735c0f1919458db6fe58e909753eda24ded15057) Thanks [@ayden94](https://github.com/ayden94)! - Cancel the Pages Router response body when transferring it to Next.js fails,
+  including during header copying, without masking the original transfer error.
+
+- [#4698](https://github.com/fluojs/fluo/pull/4698) [`c42102f`](https://github.com/fluojs/fluo/commit/c42102fd6edfbb75b8e2c7ab03872f7afe88d6d3) Thanks [@ayden94](https://github.com/ayden94)! - Send Pages Router SSE response headers to the HTTP client before waiting for
+  the first event, without requiring an initial event or heartbeat.
+- Updated dependencies [[`54dced9`](https://github.com/fluojs/fluo/commit/54dced97e2c87646f0ff1f782dea360ac3393e88), [`2a05748`](https://github.com/fluojs/fluo/commit/2a0574891d6de44b866b8ca337bf01d782bd5fde), [`1fe212d`](https://github.com/fluojs/fluo/commit/1fe212d4b49e6e2d1ef577d6ee62962e6da5bafb), [`93f2213`](https://github.com/fluojs/fluo/commit/93f22136266b93238c8db6a11160949867ce97ba), [`559fd2d`](https://github.com/fluojs/fluo/commit/559fd2df4c7a230a6bbdb4b89a23f1a5f8991f32), [`feeb91d`](https://github.com/fluojs/fluo/commit/feeb91d0f4d1b4516feba377efb9e0546068ff72), [`8817120`](https://github.com/fluojs/fluo/commit/8817120f21180ced38dda95b9fbbfb1133bb2a82), [`8ca44e9`](https://github.com/fluojs/fluo/commit/8ca44e9534ff2e9aba274f16568790ca1541c4d2), [`c0e0cb7`](https://github.com/fluojs/fluo/commit/c0e0cb7e67f07752c554a811a1d04e9e0e8f4337), [`7c3ded4`](https://github.com/fluojs/fluo/commit/7c3ded4f98f96ff702d3cf6466ef2e158045883e), [`31082f9`](https://github.com/fluojs/fluo/commit/31082f9e405d90edfea1646c60536316614bf7d1), [`021afd7`](https://github.com/fluojs/fluo/commit/021afd76b8c48684c1e14f051412236bd5108357), [`d642f02`](https://github.com/fluojs/fluo/commit/d642f0281c34206b9684fe2bd116a9b230c29f0e), [`c28bf37`](https://github.com/fluojs/fluo/commit/c28bf37a82d62932b30138191e28451d5c2f3b5b), [`24646e5`](https://github.com/fluojs/fluo/commit/24646e5a87e1a85bc0b822e07f619f92800e0d3c), [`37c0c31`](https://github.com/fluojs/fluo/commit/37c0c31f8bbbc752688c035d02259ecb8ac9615a), [`a436c3b`](https://github.com/fluojs/fluo/commit/a436c3b855f05087d04ef921e05eac9e53f7de93), [`b1a5604`](https://github.com/fluojs/fluo/commit/b1a5604c7b7430d239342c15446c9da26df48ab4), [`73d14ba`](https://github.com/fluojs/fluo/commit/73d14ba7f2b1e32976a2578d2904861c939a277d), [`b9c267d`](https://github.com/fluojs/fluo/commit/b9c267d1bf609f5f6d720ac9888f45d93c274ab8), [`a300bde`](https://github.com/fluojs/fluo/commit/a300bde7122ba41c39c25e101bd485a115538505), [`abc2046`](https://github.com/fluojs/fluo/commit/abc2046f13836b6972b188b06598998706ff3416), [`8f80684`](https://github.com/fluojs/fluo/commit/8f80684659d786b6866c6ac852c3ba0e8274c79e), [`ab19f61`](https://github.com/fluojs/fluo/commit/ab19f610ec89c246a771f1664d1c8a780a696285), [`5148ced`](https://github.com/fluojs/fluo/commit/5148ced427a2037b3fbf1c7faba46f769a9304f7)]:
+  - @fluojs/runtime@4.0.0
+  - @fluojs/http@3.3.0
+
 ## 2.0.0
 
 ### Major Changes

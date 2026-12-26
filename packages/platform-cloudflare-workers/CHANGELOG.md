@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+## 2.1.3
+
+### Patch Changes
+
+- [#4627](https://github.com/fluojs/fluo/pull/4627) [`568c977`](https://github.com/fluojs/fluo/commit/568c9774bf29d6efb0540afee18886a0066dcd3f) Thanks [@ayden94](https://github.com/ayden94)! - Restore the existing bounded shutdown guarantee for repeated adapter and lazy-host close calls. Calls share the original drain deadline and observe its timeout result while internal recovery continues until active requests finish. No consumer migration is required.
+
+- [#4709](https://github.com/fluojs/fluo/pull/4709) [`5148ced`](https://github.com/fluojs/fluo/commit/5148ced427a2037b3fbf1c7faba46f769a9304f7) Thanks [@ayden94](https://github.com/ayden94)! - Preserve adapter-owned request extensions during HTTP dispatch so Cloudflare Workers controllers receive each request's original `request.cloudflare.env` and `request.cloudflare.executionContext` objects. No consumer migration is required.
+
+- [#4712](https://github.com/fluojs/fluo/pull/4712) [`357617a`](https://github.com/fluojs/fluo/commit/357617a746a649eb308e3acbd0b2674ecadcb6f3) Thanks [@ayden94](https://github.com/ayden94)! - Let a lazy Worker host bootstrap again after a shared startup failure. If shutting down a running generation fails, keep new requests blocked and let the next explicit close retry cleanup on the same application.
+
+- [#4719](https://github.com/fluojs/fluo/pull/4719) [`acb0746`](https://github.com/fluojs/fluo/commit/acb07462068101fe9dd4f03440eadbbea1d8843c) Thanks [@ayden94](https://github.com/ayden94)! - Keep Workers host shutdown scoped to its application generation. Host and generation close calls share ingress gating and shutdown results, readiness waits for successful shutdown, and a timed-out drain resumes close on the same application before the host can restart. No consumer migration is required.
+
+- [#4710](https://github.com/fluojs/fluo/pull/4710) [`08f8a2c`](https://github.com/fluojs/fluo/commit/08f8a2c50d61e494c1cfefe39a1e8ab566f92ade) Thanks [@ayden94](https://github.com/ayden94)! - Track SSE bodies only when the primary response media type is exactly `text/event-stream`. If tracked response setup fails after acquiring the body reader, cancel the original stream and release the reader lock without delaying or replacing the original error. No consumer migration is required.
+
+- Updated dependencies [[`54dced9`](https://github.com/fluojs/fluo/commit/54dced97e2c87646f0ff1f782dea360ac3393e88), [`2a05748`](https://github.com/fluojs/fluo/commit/2a0574891d6de44b866b8ca337bf01d782bd5fde), [`1fe212d`](https://github.com/fluojs/fluo/commit/1fe212d4b49e6e2d1ef577d6ee62962e6da5bafb), [`93f2213`](https://github.com/fluojs/fluo/commit/93f22136266b93238c8db6a11160949867ce97ba), [`559fd2d`](https://github.com/fluojs/fluo/commit/559fd2df4c7a230a6bbdb4b89a23f1a5f8991f32), [`feeb91d`](https://github.com/fluojs/fluo/commit/feeb91d0f4d1b4516feba377efb9e0546068ff72), [`8817120`](https://github.com/fluojs/fluo/commit/8817120f21180ced38dda95b9fbbfb1133bb2a82), [`8ca44e9`](https://github.com/fluojs/fluo/commit/8ca44e9534ff2e9aba274f16568790ca1541c4d2), [`c0e0cb7`](https://github.com/fluojs/fluo/commit/c0e0cb7e67f07752c554a811a1d04e9e0e8f4337), [`7c3ded4`](https://github.com/fluojs/fluo/commit/7c3ded4f98f96ff702d3cf6466ef2e158045883e), [`31082f9`](https://github.com/fluojs/fluo/commit/31082f9e405d90edfea1646c60536316614bf7d1), [`021afd7`](https://github.com/fluojs/fluo/commit/021afd76b8c48684c1e14f051412236bd5108357), [`d642f02`](https://github.com/fluojs/fluo/commit/d642f0281c34206b9684fe2bd116a9b230c29f0e), [`c28bf37`](https://github.com/fluojs/fluo/commit/c28bf37a82d62932b30138191e28451d5c2f3b5b), [`24646e5`](https://github.com/fluojs/fluo/commit/24646e5a87e1a85bc0b822e07f619f92800e0d3c), [`37c0c31`](https://github.com/fluojs/fluo/commit/37c0c31f8bbbc752688c035d02259ecb8ac9615a), [`a436c3b`](https://github.com/fluojs/fluo/commit/a436c3b855f05087d04ef921e05eac9e53f7de93), [`b1a5604`](https://github.com/fluojs/fluo/commit/b1a5604c7b7430d239342c15446c9da26df48ab4), [`73d14ba`](https://github.com/fluojs/fluo/commit/73d14ba7f2b1e32976a2578d2904861c939a277d), [`b9c267d`](https://github.com/fluojs/fluo/commit/b9c267d1bf609f5f6d720ac9888f45d93c274ab8), [`a300bde`](https://github.com/fluojs/fluo/commit/a300bde7122ba41c39c25e101bd485a115538505), [`abc2046`](https://github.com/fluojs/fluo/commit/abc2046f13836b6972b188b06598998706ff3416), [`8f80684`](https://github.com/fluojs/fluo/commit/8f80684659d786b6866c6ac852c3ba0e8274c79e), [`ab19f61`](https://github.com/fluojs/fluo/commit/ab19f610ec89c246a771f1664d1c8a780a696285), [`5148ced`](https://github.com/fluojs/fluo/commit/5148ced427a2037b3fbf1c7faba46f769a9304f7)]:
+  - @fluojs/runtime@4.0.0
+  - @fluojs/http@3.3.0
+
 ## 2.1.2
 
 ### Patch Changes

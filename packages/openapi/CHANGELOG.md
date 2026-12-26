@@ -2,6 +2,42 @@
 
 ## [Unreleased]
 
+## 2.0.3
+
+### Patch Changes
+
+- [#4687](https://github.com/fluojs/fluo/pull/4687) [`432f765`](https://github.com/fluojs/fluo/commit/432f7658e3794aa8ef56ce2836c72f300c6badaf) Thanks [@ayden94](https://github.com/ayden94)! - Include `files` in the default OpenAPI error detail schema and the documented validation issue sources. Regenerated clients can now represent upload validation errors already returned by the HTTP adapter.
+
+- [#4648](https://github.com/fluojs/fluo/pull/4648) [`e51a92d`](https://github.com/fluojs/fluo/commit/e51a92d36f0b824d30fb9952b66373d04c3c63fb) Thanks [@ayden94](https://github.com/ayden94)! - Fix nested DTO intersections to accept the participating targets' declared fields
+  together while preserving every target's constraints and rejecting undeclared
+  fields. Keep standalone model schemas closed when reused in composed models.
+
+- [#4657](https://github.com/fluojs/fluo/pull/4657) [`846ae44`](https://github.com/fluojs/fluo/commit/846ae4403e26db6aa1b56cfd506382b4147c0155) Thanks [@ayden94](https://github.com/ayden94)! - Snapshot only OpenAPI document data during module registration, preserving HTTP-owned guard, interceptor, and middleware instances without traversing, cloning, or freezing their state.
+
+- [#4661](https://github.com/fluojs/fluo/pull/4661) [`3030fa0`](https://github.com/fluojs/fluo/commit/3030fa0ff08c562e94dde70e0eb7512b0b2a8be1) Thanks [@ayden94](https://github.com/ayden94)! - Resolve ordinary `ValidateNested` function factories to their returned DTO classes, matching direct classes and arrow factories in request, response, and extra-model schemas. Preserve deferred resolution, nested aliases, target deduplication, and standalone schema closure without constructing DTOs.
+
+- [#4658](https://github.com/fluojs/fluo/pull/4658) [`c20e629`](https://github.com/fluojs/fluo/commit/c20e629837d4b886f73061722797542ea562b1fd) Thanks [@ayden94](https://github.com/ayden94)! - Align DTO-inferred non-body nested parameter schemas with the existing HTTP transport boundary. Project single and composed nested metadata to strings or source-aware arrays of strings without registering unused model components, while preserving structured body, response, and extra-model schemas.
+
+- [#4653](https://github.com/fluojs/fluo/pull/4653) [`e9245a0`](https://github.com/fluojs/fluo/commit/e9245a0de81844c0abb60aee7771771829cf72ba) Thanks [@ayden94](https://github.com/ayden94)! - Correct inferred request schemas to follow HTTP binding optionality and propagate nested external aliases through object, array, recursive, and composed DTO schemas. Preserve response and extra-model projections and explicit documentation overrides.
+
+- [#4659](https://github.com/fluojs/fluo/pull/4659) [`4935868`](https://github.com/fluojs/fluo/commit/493586828db836f633783e3eb000b753f734c3e6) Thanks [@ayden94](https://github.com/ayden94)! - Fix Swagger UI document URL resolution for UI routes with full-segment parameters while preserving each registration's document path, global prefix, and trailing-slash behavior.
+
+- [#4691](https://github.com/fluojs/fluo/pull/4691) [`8747bd9`](https://github.com/fluojs/fluo/commit/8747bd91ef2de2c776b24ae85dd80a7ea74bb281) Thanks [@ayden94](https://github.com/ayden94)! - Correct DTO schema projection for constraint-only fields, array item bounds and null/mixed primitive enums. Reject invalid non-finite numeric and non-integer or negative length/size bounds in generated and explicit OpenAPI schemas, including after document transforms. Runtime validation and binding behavior remain unchanged.
+
+- [#4011](https://github.com/fluojs/fluo/pull/4011) [`a436c3b`](https://github.com/fluojs/fluo/commit/a436c3b855f05087d04ef921e05eac9e53f7de93) Thanks [@ayden94](https://github.com/ayden94)! - Remove package-wide Node engine installation gates from shared runtime packages
+  and existing Bun/Workers integration paths. This also removes transitive
+  first-party Node engine gates from native adapters.
+
+  Supported Node versions remain `>=24.0.0 <27`; Node-specific subpaths, crypto,
+  drivers, optional peers and native runtime limitations retain their documented
+  contracts. Omitting `engines.node` does not add support for unverified runtimes
+  or make every exported feature portable.
+
+- Updated dependencies [[`87b37b5`](https://github.com/fluojs/fluo/commit/87b37b5b33c15fea5197ed6c635d0e11cbe03b70), [`c7d8153`](https://github.com/fluojs/fluo/commit/c7d8153fce0974fad55423591374ba41ac58ed36), [`59e9955`](https://github.com/fluojs/fluo/commit/59e995560248a19533e1d0e4d58cf10ed57555e1), [`54dced9`](https://github.com/fluojs/fluo/commit/54dced97e2c87646f0ff1f782dea360ac3393e88), [`81e5c81`](https://github.com/fluojs/fluo/commit/81e5c81e8587cc39f1ce9f009e74e03046d792ca), [`0292be2`](https://github.com/fluojs/fluo/commit/0292be25da54ccf22ac24feebc6b971822b59526), [`2a05748`](https://github.com/fluojs/fluo/commit/2a0574891d6de44b866b8ca337bf01d782bd5fde), [`1fe212d`](https://github.com/fluojs/fluo/commit/1fe212d4b49e6e2d1ef577d6ee62962e6da5bafb), [`93f2213`](https://github.com/fluojs/fluo/commit/93f22136266b93238c8db6a11160949867ce97ba), [`559fd2d`](https://github.com/fluojs/fluo/commit/559fd2df4c7a230a6bbdb4b89a23f1a5f8991f32), [`feeb91d`](https://github.com/fluojs/fluo/commit/feeb91d0f4d1b4516feba377efb9e0546068ff72), [`8817120`](https://github.com/fluojs/fluo/commit/8817120f21180ced38dda95b9fbbfb1133bb2a82), [`8ca44e9`](https://github.com/fluojs/fluo/commit/8ca44e9534ff2e9aba274f16568790ca1541c4d2), [`c0e0cb7`](https://github.com/fluojs/fluo/commit/c0e0cb7e67f07752c554a811a1d04e9e0e8f4337), [`7c3ded4`](https://github.com/fluojs/fluo/commit/7c3ded4f98f96ff702d3cf6466ef2e158045883e), [`31082f9`](https://github.com/fluojs/fluo/commit/31082f9e405d90edfea1646c60536316614bf7d1), [`021afd7`](https://github.com/fluojs/fluo/commit/021afd76b8c48684c1e14f051412236bd5108357), [`d642f02`](https://github.com/fluojs/fluo/commit/d642f0281c34206b9684fe2bd116a9b230c29f0e), [`c28bf37`](https://github.com/fluojs/fluo/commit/c28bf37a82d62932b30138191e28451d5c2f3b5b), [`24646e5`](https://github.com/fluojs/fluo/commit/24646e5a87e1a85bc0b822e07f619f92800e0d3c), [`37c0c31`](https://github.com/fluojs/fluo/commit/37c0c31f8bbbc752688c035d02259ecb8ac9615a), [`a436c3b`](https://github.com/fluojs/fluo/commit/a436c3b855f05087d04ef921e05eac9e53f7de93), [`b1a5604`](https://github.com/fluojs/fluo/commit/b1a5604c7b7430d239342c15446c9da26df48ab4), [`73d14ba`](https://github.com/fluojs/fluo/commit/73d14ba7f2b1e32976a2578d2904861c939a277d), [`b9c267d`](https://github.com/fluojs/fluo/commit/b9c267d1bf609f5f6d720ac9888f45d93c274ab8), [`a300bde`](https://github.com/fluojs/fluo/commit/a300bde7122ba41c39c25e101bd485a115538505), [`abc2046`](https://github.com/fluojs/fluo/commit/abc2046f13836b6972b188b06598998706ff3416), [`8f80684`](https://github.com/fluojs/fluo/commit/8f80684659d786b6866c6ac852c3ba0e8274c79e), [`ab19f61`](https://github.com/fluojs/fluo/commit/ab19f610ec89c246a771f1664d1c8a780a696285), [`5148ced`](https://github.com/fluojs/fluo/commit/5148ced427a2037b3fbf1c7faba46f769a9304f7)]:
+  - @fluojs/core@2.2.0
+  - @fluojs/runtime@4.0.0
+  - @fluojs/http@3.3.0
+
 ## 2.0.2
 
 ### Patch Changes

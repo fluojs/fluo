@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## 3.0.1
+
+### Patch Changes
+
+- [#4493](https://github.com/fluojs/fluo/pull/4493) [`b326adf`](https://github.com/fluojs/fluo/commit/b326adfb26c1b4445da3179b72a30dffa1d8acab) Thanks [@ayden94](https://github.com/ayden94)! - Move detailed Babel configuration examples and diagnostics into linked English and Korean guides while preserving the README transform contract and published package surface.
+
 ## 3.0.0
 
 ### Major Changes
