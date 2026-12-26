@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -243,6 +243,111 @@ test('Redis fixture: spawn failure before close never stops a namesake', async (
 
   await assert.rejects(starting, (error) => error === failure);
   assert.deepEqual(stopped, []);
+});
+
+const replacementId = 'a'.repeat(64);
+for (const scenario of [
+  { name: 'late ID', id: acquiredId, observed: acquiredId, stop: true },
+  { name: 'missing ID' },
+  { name: 'invalid ID', id: `${acquiredId}\n${replacementId}` },
+  { name: 'already removed ID', id: acquiredId, observed: '' },
+  { name: 'mismatched lookup', id: acquiredId, observed: replacementId, mismatch: true },
+  { name: 'failed stop', id: acquiredId, observed: acquiredId, stop: true, failure: new Error('stop failed') },
+]) {
+  test(`Redis fixture: ${scenario.name} during shutdown preserves startup failure and stops only a confirmed ID`, async () => {
+    const { child, subscribed } = controlledChild();
+    const primary = new Error('startup failed');
+    const calls = [];
+    let cidPath;
+    let clock = 0;
+    child.kill = () => {
+      calls.push('kill');
+      queueMicrotask(() => {
+        if (scenario.id) {
+          writeFileSync(cidPath, scenario.id);
+        }
+        clock += 20;
+        calls.push('close');
+        child.emit('close', 0, null);
+      });
+      return true;
+    };
+    const starting = startRedisFixture({
+      containerName: 'reusable-name',
+      budgetMs: 100,
+      now: () => clock,
+      spawn: (_, args) => {
+        cidPath = args[args.indexOf('--cidfile') + 1];
+        return child;
+      },
+      execFile: async (_, args, { timeout }) => {
+        if (args[0] === 'pull') return { stdout: '' };
+        calls.push([args, timeout, readFileSync(cidPath, 'utf8')]);
+        if (args[0] === 'ps') {
+          clock += 30;
+          return { stdout: scenario.observed };
+        }
+        if (scenario.failure) throw scenario.failure;
+        return { stdout: acquiredId };
+      },
+    });
+    await subscribed;
+
+    child.emit('error', primary);
+
+    await assert.rejects(starting, (error) => {
+      if (scenario.mismatch || scenario.failure) {
+        assert.ok(error instanceof AggregateError);
+        assert.equal(error.errors[0], primary);
+        if (scenario.mismatch) assert.match(error.errors[1].message, /unexpected container ID/u);
+        else assert.equal(error.errors[1], scenario.failure);
+      } else {
+        assert.equal(error, primary);
+      }
+      return true;
+    });
+    const expected = ['kill', 'close'];
+    if (scenario.id === acquiredId) {
+      expected.push([['ps', '--all', '--quiet', '--no-trunc', '--filter', `id=${acquiredId}`], 80, acquiredId]);
+    }
+    if (scenario.stop) {
+      expected.push([['stop', '--time', '1', acquiredId], 50, acquiredId]);
+    }
+    assert.deepEqual(calls, expected);
+    assert.equal(existsSync(cidPath), false);
+  });
+}
+
+test('Redis fixture: replacing the CID before cleanup and during lookup cannot transfer ownership', async () => {
+  const { child, subscribed } = controlledChild();
+  const primary = new Error('port failed');
+  const calls = [];
+  let cidPath;
+  const starting = startRedisFixture({
+    containerName: 'reusable-name',
+    spawn: (command, args) => {
+      cidPath = args[args.indexOf('--cidfile') + 1];
+      return acquired(child)(command, args);
+    },
+    execFile: async (_, args) => {
+      if (args[0] === 'pull') return { stdout: '' };
+      if (args[0] === 'port') {
+        writeFileSync(cidPath, replacementId);
+        child.emit('close', 1, null);
+        throw primary;
+      }
+      calls.push([args[0], args.at(-1)]);
+      if (args[0] === 'ps') writeFileSync(cidPath, 'c'.repeat(64));
+      return { stdout: acquiredId };
+    },
+  });
+  await subscribed;
+
+  child.stdout.emit('data', 'Ready to accept connections');
+
+  await assert.rejects(starting, (error) => error === primary);
+  assert.deepEqual(calls, [['ps', `id=${acquiredId}`], ['stop', acquiredId]]);
+  assert.equal(existsSync(cidPath), false);
 });
 
 async function fixtureAfterCliLoss(execFile, now = () => 0) {
