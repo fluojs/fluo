@@ -2623,7 +2623,9 @@ if (args[0] === 'repo' && args[1] === 'view' && args.some(arg => arg.startsWith(
       version: 2, taskId: task.id, status: ok ? 'passed' : 'failed',
       headSha: identity.headSha, treeSha: identity.treeSha, planDigest,
       imageKey: plan.environment.imageKey, imageId: `sha256:${'1'.repeat(64)}`,
-      environment: actual, artifacts: task.outputs.map((name) => {
+      environment: { ...actual, selected: task.runtime === 'runtimeFloor' ? { node: `v${actual.node.floor}` }
+        : { node: `v${actual.node[task.runtime]}`, pnpm: actual.pnpm, npm: '11.19.0' } },
+      artifacts: task.outputs.map((name) => {
         const path = name === 'docs-site' ? `${name}/server.js` : name;
         const bytes = `${task.id}:${name}`;
         mkdirSync(dirname(join(artifactRoot, path)), { recursive: true });

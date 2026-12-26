@@ -23,7 +23,6 @@ async function fixture(t) {
   const sibling = join(root, 'sibling');
   const directory = join(root, 'state');
   const toolBin = join(root, 'bin');
-  const socketPath = join(root, 's');
   const count = join(root, 'executions');
   const input = join(root, 'prepared-dependencies');
   const packagePath = join(worktree, 'package.json');
@@ -51,7 +50,7 @@ if (args[0] === '--version') {
     process.exitCode = 17;
   }
   if (process.env.VR_MODE === 'hold') {
-    const socket = require('node:net').connect(process.env.VR_SOCKET);
+    const socket = require('node:net').connect(Number(process.env.VR_PORT), '127.0.0.1');
     socket.resume();
   }
 }
@@ -61,7 +60,6 @@ if (args[0] === '--version') {
     PATH: `${toolBin}${delimiter}${process.env.PATH}`,
     npm_config_manage_package_manager_versions: 'false',
     VR_COUNT: count,
-    VR_SOCKET: socketPath,
   };
   const git = (...args) => execFileSync('git', args, { cwd: worktree, env, stdio: ['ignore', 'pipe', 'pipe'] });
   git('init');
@@ -73,8 +71,6 @@ if (args[0] === '--version') {
   commit('fixture');
   git('worktree', 'add', '--detach', sibling);
   const server = createServer();
-  server.listen(socketPath);
-  await once(server, 'listening');
   const sockets = new Set();
   server.on('connection', (socket) => {
     sockets.add(socket);
@@ -82,9 +78,12 @@ if (args[0] === '--version') {
   });
   t.after(async () => {
     for (const socket of sockets) { socket.destroy(); }
-    await new Promise((done) => server.close(done));
+    if (server.listening) { await new Promise((done) => server.close(done)); }
     rmSync(root, { recursive: true, force: true });
   });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  env.VR_PORT = String(server.address().port);
   const params = { worktree, contract_sha256: 'a'.repeat(64), inputs: [input], reuse: true };
   const start = (options = {}, environment = {}) => startVerification(
     { ...params, ...options }, directory, { ...env, ...environment },

@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 
 import { buildVerificationPlan, digest, semanticPlanDigest } from './local-verification.mjs';
-import { aggregateResults, restoreBuildInputs, validateHostChecks, validatePlan } from './verification-runner.mjs';
+import { buildOutputs } from './prepared-build.mjs';
+import { aggregateResults, installationDigest, restoreBuildInputs, validateHostChecks, validatePlan, validateTaskResult } from './verification-runner.mjs';
 
 const script = new URL('./verification-runner.mjs', import.meta.url).pathname;
 const run = (name, args, cwd) => {
@@ -59,26 +60,37 @@ test('build archive restoration keeps executable, symlink and generated CLI meta
   chmodSync(join(build, 'packages/cli/dist/cli.js'), 0o755);
   symlinkSync('cli.js', join(build, 'packages/cli/dist/fluo'));
   writeFileSync(join(build, 'packages/cli/src/new/published-internal-dependencies.ts'), 'export const generated = true;\n');
+  for (const directory of [build, target]) {
+    mkdirSync(join(directory, 'packages/cli/src/new'), { recursive: true });
+    writeFileSync(join(directory, 'packages/cli/package.json'), '{"scripts":{"build":"fixture"}}');
+  }
+  writeFileSync(join(target, 'packages/cli/src/new/published-internal-dependencies.ts'), 'export const generated = true;\n');
   run('tar', ['-cf', join(artifacts, 'build.tar'), 'packages/cli/dist',
     'packages/cli/src/new/published-internal-dependencies.ts'], build);
   const plan = buildVerificationPlan({ changedFiles: [], identity: fixtureIdentity });
-  const task = { inputs: ['build.tar'] };
-  writeFileSync(join(artifacts, 'build.json'), JSON.stringify({
+  const task = { runtime: 'primary', inputs: ['build.tar'] };
+  const metadata = {
     headSha: plan.source.headSha, treeSha: plan.source.treeSha, imageKey: plan.environment.imageKey,
+    planDigest: plan.semanticDigest, buildDirectories: [], runtime: plan.environment.lock.node.primary.version,
+    outputDigest: digest(JSON.stringify(buildOutputs(build))), installationDigest: installationDigest(build),
     files: { 'build.tar': digest(readFileSync(join(artifacts, 'build.tar'))) },
-  }));
+  };
+  writeFileSync(join(artifacts, 'build.json'), JSON.stringify(metadata));
+  const pinned = digest(JSON.stringify(metadata));
 
   // When: A consumer restores the provenance-checked archive.
-  restoreBuildInputs(plan, task, artifacts, target);
+  restoreBuildInputs(plan, task, artifacts, target, pinned);
   // Then: The real filesystem semantics and generated metadata survive.
   assert.ok(lstatSync(join(target, 'packages/cli/dist/cli.js')).mode & 0o111);
   assert.equal(readlinkSync(join(target, 'packages/cli/dist/fluo')), 'cli.js');
   assert.match(readFileSync(join(target, 'packages/cli/src/new/published-internal-dependencies.ts'), 'utf8'), /generated = true/u);
-  writeFileSync(join(artifacts, 'build.json'), JSON.stringify({
-    headSha: plan.source.headSha, treeSha: plan.source.treeSha, imageKey: plan.environment.imageKey,
-    files: { 'build.tar': '0'.repeat(64) },
-  }));
-  assert.throws(() => restoreBuildInputs(plan, task, artifacts, target), /tampered/u);
+  const archive = join(artifacts, 'build.tar');
+  writeFileSync(archive, 'tampered');
+  assert.throws(() => restoreBuildInputs(plan, task, artifacts, target, pinned), /tampered/u);
+  const changed = { ...metadata, files: { 'build.tar': digest(readFileSync(archive)) } };
+  writeFileSync(join(artifacts, 'build.json'), JSON.stringify(changed));
+  assert.throws(() => restoreBuildInputs(plan, task, artifacts, target, pinned), /producer/u);
+  assert.throws(() => restoreBuildInputs(plan, task, artifacts, target, digest(JSON.stringify(changed))), /tar/u);
 });
 
 test('aggregate CLI rejects missing, failed, cancelled and skipped required workflow results', (t) => {
@@ -109,6 +121,70 @@ test('aggregate CLI rejects missing, failed, cancelled and skipped required work
   }), /job failed/u);
 });
 
+test('restoreBuildInputs: full archive from another plan -> no extracted files', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'fluo-foreign-build-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const target = join(root, 'target');
+  mkdirSync(target);
+  const plan = buildVerificationPlan({ changedFiles: [], identity: fixtureIdentity });
+  writeFileSync(join(root, 'payload'), 'foreign output');
+  run('tar', ['-cf', 'build.tar', 'payload'], root);
+  writeFileSync(join(root, 'build.json'), JSON.stringify({
+    headSha: plan.source.headSha, treeSha: plan.source.treeSha, imageKey: plan.environment.imageKey,
+    planDigest: 'b'.repeat(64), buildDirectories: [], runtime: plan.environment.lock.node.primary.version,
+    files: { 'build.tar': digest(readFileSync(join(root, 'build.tar'))) },
+  }));
+
+  assert.throws(() => restoreBuildInputs(plan, { inputs: ['build.tar'] }, root, target), /inventory mismatch/u);
+  assert.throws(() => readFileSync(join(target, 'payload')), { code: 'ENOENT' });
+});
+
+test('installation: redirect with original manifest symlink -> differs from the frozen package link', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'fluo-link-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const original = join(root, 'packages/redis');
+  const installed = join(root, 'packages/terminus/node_modules/@fluojs/redis');
+  mkdirSync(original, { recursive: true });
+  mkdirSync(dirname(installed), { recursive: true });
+  const manifest = '{"name":"@fluojs/redis"}';
+  writeFileSync(join(original, 'package.json'), manifest);
+  symlinkSync(original, installed);
+  const expected = installationDigest(root);
+
+  unlinkSync(installed);
+  mkdirSync(join(installed, 'dist'), { recursive: true });
+  symlinkSync(join(original, 'package.json'), join(installed, 'package.json'));
+  writeFileSync(join(installed, 'dist/index.js'), 'throw Error("redirect")');
+
+  assert.equal(readFileSync(join(installed, 'package.json'), 'utf8'), manifest);
+  assert.notEqual(installationDigest(root), expected);
+  symlinkSync(tmpdir(), join(installed, 'outside'));
+  assert.throws(() => installationDigest(root), /escapes checkout/u);
+});
+
+test('restoreBuildInputs: unrelated command-like archive entry -> rejects data without executing or extracting it', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'fluo-archive-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const target = join(root, 'target');
+  mkdirSync(target);
+  const entry = '$(touch DO_NOT_RUN)';
+  writeFileSync(join(root, entry), 'not a package');
+  run('tar', ['-cf', 'build.tar', entry], root);
+  const plan = buildVerificationPlan({ changedFiles: [], identity: fixtureIdentity });
+  const metadata = JSON.stringify({
+    ...plan.source, imageKey: plan.environment.imageKey, planDigest: plan.semanticDigest,
+    buildDirectories: [], runtime: plan.environment.lock.node.primary.version,
+    files: { 'build.tar': digest(readFileSync(join(root, 'build.tar'))) },
+  });
+  writeFileSync(join(root, 'build.json'), metadata);
+
+  assert.throws(() => restoreBuildInputs(plan, { runtime: 'primary', inputs: ['build.tar'] }, root, target,
+    digest(metadata)), /archive entry/u);
+  for (const path of [join(target, entry), join(target, 'DO_NOT_RUN'), join(root, 'DO_NOT_RUN')]) {
+    assert.throws(() => lstatSync(path), { code: 'ENOENT' });
+  }
+});
+
 test('restoreBuildInputs: scoped archive -> authentic selected plan and output paths', (t) => {
   const root = mkdtempSync(join(tmpdir(), 'fluo-scoped-archive-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -119,25 +195,39 @@ test('restoreBuildInputs: scoped archive -> authentic selected plan and output p
   mkdirSync(target);
   mkdirSync(artifacts);
   writeFileSync(join(source, 'packages/email/dist/index.d.ts'), 'export declare const value: number;\n');
-  run('tar', ['-cf', join(artifacts, 'build.tar'), 'packages/email/dist'], source);
   const changedFiles = ['packages/email/src/index.ts'];
   const plan = buildVerificationPlan({ changedFiles, identity: {
     ...fixtureIdentity, changedFilesDigest: digest(changedFiles.join('\n')),
   } });
+  for (const path of plan.selection.buildDirectories) {
+    mkdirSync(join(source, path, 'dist'), { recursive: true });
+    mkdirSync(join(target, path), { recursive: true });
+    for (const directory of [source, target]) {
+      writeFileSync(join(directory, path, 'package.json'), '{"scripts":{"build":"fixture"}}');
+    }
+    writeFileSync(join(source, path, 'dist/index.js'), 'export const value = 1;\n');
+  }
+  run('tar', ['-cf', join(artifacts, 'build.tar'), ...plan.selection.buildDirectories.map((path) => `${path}/dist`)], source);
   const metadata = {
     headSha: plan.source.headSha, treeSha: plan.source.treeSha, imageKey: plan.environment.imageKey,
     planDigest: plan.semanticDigest, buildDirectories: plan.selection.buildDirectories,
+    runtime: plan.environment.lock.node.primary.version, outputDigest: digest(JSON.stringify(buildOutputs(source))),
+    installationDigest: installationDigest(source),
     files: { 'build.tar': digest(readFileSync(join(artifacts, 'build.tar'))) },
   };
   writeFileSync(join(artifacts, 'build.json'), JSON.stringify(metadata));
 
-  restoreBuildInputs(plan, { inputs: ['build.tar'] }, artifacts, target);
+  const restore = (runtime = 'primary') => restoreBuildInputs(plan, { runtime, inputs: ['build.tar'] }, artifacts, target,
+    digest(readFileSync(join(artifacts, 'build.json'))));
+  assert.throws(() => restore('compat24'), /runtime mismatch/u);
+  assert.throws(() => restore('compat26'), /runtime mismatch/u);
+  restore();
 
   assert.equal(readFileSync(join(target, 'packages/email/dist/index.d.ts'), 'utf8'), 'export declare const value: number;\n');
   writeFileSync(join(artifacts, 'build.json'), JSON.stringify({ ...metadata, buildDirectories: [] }));
-  assert.throws(() => restoreBuildInputs(plan, { inputs: ['build.tar'] }, artifacts, target), /inventory mismatch/u);
+  assert.throws(() => restore(), /inventory mismatch/u);
   writeFileSync(join(artifacts, 'build.json'), JSON.stringify({ ...metadata, planDigest: 'f'.repeat(64) }));
-  assert.throws(() => restoreBuildInputs(plan, { inputs: ['build.tar'] }, artifacts, target), /inventory mismatch/u);
+  assert.throws(() => restore(), /inventory mismatch/u);
 });
 
 const processExec = () => globalThis.process.execPath;
@@ -165,9 +255,11 @@ test('aggregate requires every full PR shard result and rejects cancelled jobs d
   const artifacts = join(root, 'artifacts');
   mkdirSync(output, { recursive: true });
   mkdirSync(artifacts, { recursive: true });
-  const environment = syntheticEnvironment(plan.environment.lock);
   const identityBoundary = { headSha: plan.source.headSha, treeSha: plan.source.treeSha, statusDigest: digest('') };
   for (const task of plan.tasks) {
+    const environment = syntheticEnvironment(plan.environment.lock);
+    environment.selected = task.runtime === 'runtimeFloor' ? { node: `v${environment.node.floor}` }
+      : { node: `v${environment.node[task.runtime]}`, pnpm: environment.pnpm, npm: '11.19.0' };
     const logs = [];
     const commands = [];
     for (const [index, command] of task.commands.entries()) {
@@ -205,6 +297,31 @@ test('aggregate requires every full PR shard result and rejects cancelled jobs d
   assert.equal(results.length, 25);
   assert.ok(results.some(({ taskId }) => taskId === 'react-product'));
   assert.ok(results.some(({ taskId }) => taskId === 'compatibility-floor-smoke'));
+  for (const [id, runtime] of [
+    ['build', 'compat24'], ['compatibility-floor-1', 'primary'],
+    ['compatibility-next-smoke', 'compat24'], ['runtime-floor', 'primary'],
+  ]) {
+    const task = plan.tasks.find((item) => item.id === id);
+    const original = results.find((item) => item.taskId === id);
+    const { selected, node } = original.environment;
+    const altered = [undefined, null, {}, { ...selected, node: `v${node[runtime]}` }];
+    if (id !== 'runtime-floor') {
+      altered.push({ ...selected, pnpm: undefined }, { ...selected, pnpm: '10.4.2' });
+    }
+    for (const observed of altered) {
+      const changed = { ...original, environment: { ...original.environment, selected: observed } };
+      assert.throws(() => validateTaskResult(plan, task, changed, output, artifacts), /selected/u, id);
+    }
+  }
+  const producerPath = join(output, 'build.json');
+  const producer = JSON.parse(readFileSync(producerPath, 'utf8'));
+  delete producer.environment.selected.npm;
+  writeFileSync(producerPath, JSON.stringify(producer));
+  assert.equal(aggregateResults(plan, output, artifacts, jobs).length, 25);
+  delete producer.environment.selected;
+  writeFileSync(producerPath, JSON.stringify(producer));
+  assert.throws(() => aggregateResults(plan, output, artifacts, jobs), /selected/u);
+  writeFileSync(producerPath, JSON.stringify(results.find(({ taskId }) => taskId === 'build')));
   for (const result of ['failure', 'cancelled', 'skipped']) {
     assert.throws(() => aggregateResults(plan, output, artifacts, { ...jobs, host: { result } }), /job failed/u);
   }

@@ -1,4 +1,5 @@
 import { ChildProcess } from 'node:child_process';
+import { once } from 'node:events';
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -177,47 +178,43 @@ describe('resolveInstallCommand', () => {
 
   it('retains real buffered output after an install parent exits until both streams close', async () => {
     const targetDirectory = mkdtempSync(join(tmpdir(), 'fluo-cli-install-target-'));
-    const socketDirectory = mkdtempSync(join(tmpdir(), 'fluo-cli-install-socket-'));
-    const socketPath = join(socketDirectory, 'output.sock');
-    createdDirectories.push(targetDirectory, socketDirectory);
+    createdDirectories.push(targetDirectory);
 
-    let markWriterReady: (socket: Socket) => void;
+    const server = createServer();
+    openServers.push(server);
     const writerReady = new Promise<Socket>((resolve) => {
-      markWriterReady = resolve;
-    });
-    const server = createServer((socket) => {
-      openSockets.push(socket);
-      socket.once('data', (message) => {
-        if (message.toString() === 'ready') {
-          markWriterReady(socket);
-        }
+      server.on('connection', (socket) => {
+        openSockets.push(socket);
+        resolve(socket);
       });
     });
-    openServers.push(server);
-    await new Promise<void>((resolve, reject) => {
-      server.once('error', reject);
-      server.listen(socketPath, resolve);
-    });
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const address = server.address();
+    if (!address || typeof address === 'string') {
+      throw new Error('Expected a loopback port for the install writer.');
+    }
 
     const { env } = createExecutableFixture(
       'npm',
       `#!/usr/bin/env node
 const { spawn } = require('node:child_process');
 const childScript = ${JSON.stringify(`const { createConnection } = require('node:net');
-const socket = createConnection(${JSON.stringify(socketPath)});
-socket.once('connect', () => socket.write('ready'));
-socket.once('data', (command) => {
-  if (command.toString() === 'emit') { process.stdout.write('npm notice buffered output\\n'); process.stderr.write('npm error buffered output\\n'); socket.end(); }
+const socket = createConnection(${address.port}, '127.0.0.1');
+socket.once('error', () => socket.destroy());
+socket.once('data', () => {
+  process.stdout.write('npm notice buffered output\\n');
+  socket.once('data', () => process.stderr.write('npm error buffered output\\n'));
 });
-socket.once('error', () => process.exit(0)); socket.once('close', () => process.exit(0));`)};
+`)};
 spawn(process.execPath, ['--eval', childScript], { stdio: ['ignore', 'inherit', 'inherit'] });
 process.exit(2);
 `,
     );
 
-    const parentExited = new Promise<void>((resolve) => {
+    const parentExited = new Promise<ChildProcess>((resolve) => {
       spawnControl.observer = (child) => {
-        child.once('exit', resolve);
+        child.once('exit', () => resolve(child));
       };
     });
     const installation = installDependencies(targetDirectory, 'npm', {
@@ -234,12 +231,24 @@ process.exit(2);
       },
     );
 
-    await parentExited;
+    const parent = await parentExited;
     await new Promise<void>(queueMicrotask);
+    expect(parent.exitCode).toBe(2);
     expect(settlement).toBe('pending');
 
     const writer = await writerReady;
-    writer.write('emit');
+    // Each one-byte request waits for the previous pipe, so TCP cannot combine the two requests.
+    for (const stream of [parent.stdout, parent.stderr]) {
+      if (!stream) {
+        throw new Error('Expected piped install output.');
+      }
+      const received = once(stream, 'data');
+      writer.write('1');
+      await received;
+      await new Promise<void>(queueMicrotask);
+      expect(settlement).toBe('pending');
+    }
+    writer.end();
 
     await expect(installation).rejects.toMatchObject({
       output: expect.stringContaining('npm notice buffered output\n'),

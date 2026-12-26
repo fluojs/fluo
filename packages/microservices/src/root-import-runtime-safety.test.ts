@@ -5,22 +5,22 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 import { describe, expect, it, vi } from 'vitest';
-import { withWorkspaceArtifactSnapshot } from '../../../tooling/scripts/run-workspace-build-closure.mjs';
+import { emittedPackage } from '../../../tooling/testing/emitted-package.mjs';
 
 const netMockState = vi.hoisted(() => ({
   loads: 0,
 }));
 
 describe('@fluojs/microservices root import runtime safety', () => {
+  const { directory: packageRoot, consume } = emittedPackage(import.meta.url, '@fluojs/microservices');
   it.each(['with', 'without'])('imports the emitted root %s transport modules and no broker peers', (mode) => {
-    withWorkspaceArtifactSnapshot(['@fluojs/microservices'], resolve(import.meta.dirname, '../../..'), () => {
+    consume(() => {
       verifyRootImport(mode === 'with');
     });
   });
 
   function verifyRootImport(includeTransports: boolean) {
     const sandbox = mkdtempSync(join(tmpdir(), 'fluo-microservices-root-consumer-'));
-    const packageRoot = resolve(import.meta.dirname, '..');
     try {
       const scope = join(realpathSync(sandbox), 'node_modules', '@fluojs');
       const installed = join(scope, 'microservices');

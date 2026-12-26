@@ -2,7 +2,8 @@
 
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 
 const SHA = /^[0-9a-f]{40}$/u;
@@ -175,7 +176,25 @@ export async function main(argv = process.argv.slice(2), dependencies = {}) {
   }
   const extract = dependencies.extract ?? ((archive, directory) => (dependencies.execFileSync ?? execFileSync)('unzip', ['-q', archive, '-d', directory]));
   try {
-    extract(archivePath, resolve(input.output, '..'));
+    const workflowEnv = dependencies.workflowEnv ?? process.env.GITHUB_ENV;
+    if (expected.name === `ci-build-${expected.sha}` && workflowEnv) {
+      // Retain the authenticated ZIP for this job, outside the replaceable
+      // tar/metadata pair. The next step derives its pin from those bytes.
+      const stage = mkdtempSync(resolve(tmpdir(), 'fluo-acquired-'));
+      try {
+        const archive = resolve(stage, 'input.zip');
+        const bytes = readFileSync(archivePath);
+        if (createHash('sha256').update(bytes).digest('hex') !== expected.digest) throw new Error('artifact digest mismatch');
+        writeFileSync(archive, bytes);
+        extract(archive, resolve(input.output, '..'));
+        writeFileSync(resolve(input.output, '../..', `${expected.name}-${expected.runId}.zip`), bytes, { flag: 'wx' });
+        appendFileSync(workflowEnv, `FLUO_ACQUIRED_BUILD_SHA256=${expected.digest}\n`);
+      } finally {
+        rmSync(stage, { recursive: true, force: true });
+      }
+    } else {
+      extract(archivePath, resolve(input.output, '..'));
+    }
   } finally {
     rmSync(archivePath, { force: true });
   }

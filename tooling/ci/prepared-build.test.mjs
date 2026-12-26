@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { recordPreparedBuild, verifyPreparedBuild } from './prepared-build.mjs';
+import { buildOutputs, checkInstalledOutputs, recordPreparedBuild, verifyBuildInventory, verifyPreparedBuild } from './prepared-build.mjs';
 
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), 'fluo-prepared-build-'));
@@ -35,9 +35,9 @@ test('reuses a recorded build only while its source and complete output inventor
   const root = fixture(t);
   const path = recordPreparedBuild(root, 'sha256:fixture-image');
   // When / Then: Exact output is reusable; stale bytes are not.
-  assert.equal(verifyPreparedBuild(root, path, null, null), true);
+  assert.equal(verifyBuildInventory(root, path, null, null), true);
   writeFileSync(join(root, 'packages/sample/dist/index.js'), 'tampered');
-  assert.throws(() => verifyPreparedBuild(root, path, null, null), /prepared build/u);
+  assert.throws(() => verifyBuildInventory(root, path, null, null), /prepared build/u);
 });
 
 test('missing output and changed source fail closed', (t) => {
@@ -46,7 +46,7 @@ test('missing output and changed source fail closed', (t) => {
   const path = recordPreparedBuild(root, 'sha256:fixture-image');
   // When / Then: Source changes invalidate reuse even if dist remains.
   writeFileSync(join(root, 'packages/sample/source.ts'), 'export const value = 2;\n');
-  assert.throws(() => verifyPreparedBuild(root, path, null, null), /prepared build/u);
+  assert.throws(() => verifyBuildInventory(root, path, null, null), /prepared build/u);
 });
 
 test('permission changes after the preparation snapshot still fail closed', (t) => {
@@ -56,7 +56,7 @@ test('permission changes after the preparation snapshot still fail closed', (t) 
   const path = recordPreparedBuild(root, 'sha256:fixture-image');
   // When / Then: Later mode changes cannot silently alter the verified executable.
   chmodSync(join(root, 'packages/sample/dist/index.js'), 0o644);
-  assert.throws(() => verifyPreparedBuild(root, path, null, null), /prepared build/u);
+  assert.throws(() => verifyBuildInventory(root, path, null, null), /prepared build/u);
 });
 
 test('missing package output cannot be recorded as a complete build', (t) => {
@@ -65,6 +65,20 @@ test('missing package output cannot be recorded as a complete build', (t) => {
   rmSync(join(root, 'packages/sample/dist'), { recursive: true });
   // When / Then: Recording cannot certify a partial producer.
   assert.throws(() => recordPreparedBuild(root, 'sha256:fixture-image'), /output/u);
+});
+
+test('prepared build: receipt and matching ambient values alone cannot authorize a writable checkout', (t) => {
+  const root = fixture(t);
+  const planDigest = 'a'.repeat(64);
+  const path = recordPreparedBuild(root, 'sha256:fixture-image', null, planDigest);
+  const args = ['--input-type=module', '-e',
+    `import { verifyPreparedBuild } from ${JSON.stringify(new URL('./prepared-build.mjs', import.meta.url).href)};
+    verifyPreparedBuild(process.cwd(), process.env.FLUO_VERIFIED_BUILD);`];
+
+  assert.throws(() => execFileSync(process.execPath, args, {
+    cwd: root, stdio: 'pipe', env: { ...process.env, FLUO_VERIFIED_BUILD: path,
+      FLUO_VERIFIED_BUILD_PLAN: planDigest, FLUO_VERIFIED_BUILD_DIRECTORIES: 'null' },
+  }), /read-only/u);
 });
 
 test('prepared build: scoped producer -> binds exact selected inventory and plan', (t) => {
@@ -79,17 +93,17 @@ test('prepared build: scoped producer -> binds exact selected inventory and plan
 
   const path = recordPreparedBuild(root, 'sha256:fixture-image', directories, planDigest);
 
-  assert.equal(verifyPreparedBuild(root, path, directories, planDigest), true);
+  assert.equal(verifyBuildInventory(root, path, directories, planDigest), true);
   const args = ['--input-type=module', '-e',
-    `import { verifyPreparedBuild } from ${JSON.stringify(new URL('./prepared-build.mjs', import.meta.url).href)}; verifyPreparedBuild(process.cwd(), ${JSON.stringify(path)});`];
+    `import { verifyBuildInventory } from ${JSON.stringify(new URL('./prepared-build.mjs', import.meta.url).href)}; verifyBuildInventory(process.cwd(), ${JSON.stringify(path)});`];
   const env = { ...process.env, FLUO_VERIFIED_BUILD_DIRECTORIES: JSON.stringify(directories),
     FLUO_VERIFIED_BUILD_PLAN: planDigest };
   execFileSync(process.execPath, args, { cwd: root, env });
   assert.throws(() => execFileSync(process.execPath, args, {
     cwd: root, env: { ...env, FLUO_VERIFIED_BUILD_PLAN: 'b'.repeat(64) }, stdio: 'pipe',
   }), /inventory/u);
-  assert.throws(() => verifyPreparedBuild(root, path, ['packages/sample', 'packages/unselected'], planDigest), /inventory/u);
-  assert.throws(() => verifyPreparedBuild(root, path, directories, 'b'.repeat(64)), /inventory/u);
+  assert.throws(() => verifyBuildInventory(root, path, ['packages/sample', 'packages/unselected'], planDigest), /inventory/u);
+  assert.throws(() => verifyBuildInventory(root, path, directories, 'b'.repeat(64)), /inventory/u);
   assert.throws(() => recordPreparedBuild(root, 'sha256:fixture-image'), /output missing/u);
 });
 
@@ -114,13 +128,39 @@ test('real global setup preserves standalone builds and rejects stale reused art
   assert.equal(readFileSync(join(root, '.omo/builds'), 'utf8'), '@fluojs/terminus\n@fluojs/prisma\n');
   const path = recordPreparedBuild(root, 'sha256:fixture-image');
 
-  // When: The same setup consumes a validated output inventory.
-  execFileSync(process.execPath, args, { cwd: root, env: { ...env, FLUO_VERIFIED_BUILD: path } });
+  // A genuine read-only handoff exercises the positive skip in the Docker test.
+  assert.throws(() => execFileSync(process.execPath, args, {
+    cwd: root, env: { ...env, FLUO_VERIFIED_BUILD: path }, stdio: 'pipe',
+  }), /read-only/u);
 
   // Then: Preparation is not repeated, but missing emitted bytes fail rather than silently skip.
   assert.equal(readFileSync(join(root, '.omo/builds'), 'utf8'), '@fluojs/terminus\n@fluojs/prisma\n');
   rmSync(join(root, 'packages/sample/dist/index.js'));
   assert.throws(() => execFileSync(process.execPath, args, {
     cwd: root, env: { ...env, FLUO_VERIFIED_BUILD: path }, stdio: 'pipe',
-  }), /prepared build output/u);
+  }), /read-only/u);
+  assert.throws(() => verifyBuildInventory(root, path, null, null), /prepared build output/u);
+});
+
+test('install: only declared bin execution bits may differ from the producer', (t) => {
+  const root = fixture(t);
+  const directory = join(root, 'packages/sample');
+  const bin = join(directory, 'dist/index.js');
+  const declaration = join(directory, 'dist/index.d.ts');
+  writeFileSync(join(directory, 'package.json'), JSON.stringify({
+    scripts: { build: 'fixture' }, bin: { sample: 'dist/index.js' }, types: './dist/index.d.ts',
+  }));
+  writeFileSync(declaration, 'export declare const value: number;');
+  const expected = buildOutputs(root);
+
+  chmodSync(bin, 0o755);
+
+  checkInstalledOutputs(root, null, expected);
+  chmodSync(declaration, 0o755);
+  assert.throws(() => checkInstalledOutputs(root, null, expected), /installation/u);
+  chmodSync(declaration, 0o644);
+  writeFileSync(bin, 'different');
+  assert.throws(() => checkInstalledOutputs(root, null, expected), /installation/u);
+  rmSync(declaration);
+  assert.throws(() => buildOutputs(root), /missing/u);
 });

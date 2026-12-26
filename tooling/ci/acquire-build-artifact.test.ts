@@ -1,5 +1,6 @@
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -23,6 +24,40 @@ const expected = {
 const metadata = { ...expected, workflow_run: { head_sha: expected.sha, id: expected.runId } };
 
 describe('build artifact acquisition', () => {
+  it('CI build ZIP: extracts authenticated metadata and pins its digest outside the mutable pair', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'fluo-zip-'));
+    try {
+      const git = (...args: string[]) => execFileSync('git', args, { cwd: directory });
+      const hash = (input: string | Buffer) => createHash('sha256').update(input).digest('hex');
+      const manifest = JSON.stringify({ files: { 'build.tar': hash(bytes) } });
+      writeFileSync(join(directory, 'build.json'), manifest);
+      writeFileSync(join(directory, 'build.tar'), bytes);
+      git('init', '-q');
+      git('add', 'build.json', 'build.tar');
+      const zip = git('archive', '--format=zip', git('write-tree').toString().trim());
+      const name = `ci-build-${expected.sha}`;
+      const workflowEnv = join(directory, 'workflow-env');
+      const output = join(directory, 'artifacts/build.tar');
+      const fetch = async (url: string) => url === 'metadata'
+        ? new Response(JSON.stringify({ ...metadata, name, digest: hash(zip) }))
+        : new Response(new Uint8Array(zip));
+
+      await main(['--id', '1', '--digest', hash(zip), '--sha', expected.sha, '--name', name,
+        '--run-id', '2', '--output', output], {
+        workflowEnv, fetch, metadataUrl: 'metadata', downloadUrl: 'download', repository: 'fluojs/fluo',
+        summaryPath: join(directory, 'summary'), writeOutput: () => {},
+      });
+
+      expect(readFileSync(output)).toEqual(bytes);
+      expect(readFileSync(join(directory, 'artifacts/build.json'), 'utf8')).toBe(manifest);
+      expect(readFileSync(workflowEnv, 'utf8')).toBe(`FLUO_ACQUIRED_BUILD_SHA256=${hash(zip)}\n`);
+      expect(readFileSync(join(directory, `${name}-2.zip`))).toEqual(zip);
+      expect(existsSync(`${output}.zip`)).toBe(false);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
   it('retries only intermediary 403 and explicit acquisition 5xx statuses', () => {
     expect(classifyAcquisitionFailure({ status: 403, text: 'upstream request timeout through intermediary' }).retry).toBe(true);
     expect(classifyAcquisitionFailure({ status: 503, text: 'service unavailable' }).retry).toBe(true);

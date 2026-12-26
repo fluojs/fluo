@@ -440,6 +440,40 @@ function hasExactIdentity(identity) {
   );
 }
 
+function commandRequiresNpm({ executable, argv }) {
+  if (executable === 'node') {
+    return argv[0] === 'tooling/ci/react-product-acceptance.mjs' && argv[1] === 'capture' && argv[2] === 'starters';
+  }
+  if (executable !== 'pnpm') return false;
+  if (argv[0] === 'test:verify' || argv.includes('sandbox:matrix') || argv.includes('test:browser')
+    || argv[0] === 'exec' && argv[1] === 'npm') return true;
+  if (argv[0] !== 'vitest' || argv[1] !== 'run') return false;
+  if (argv.includes('--project') && !argv.includes('packages')) return false;
+  // The local scaffold packs with npm; the packed declaration test installs
+  // with npm. Match their test inputs, not the (larger) build closure.
+  const filters = argv.filter((arg) => arg.startsWith('packages/'));
+  return !filters.length || filters.some((filter) =>
+    'packages/cli/src/new/scaffold.test.ts'.startsWith(filter)
+    || 'packages/email/src/node/packed-consumer-typecheck.test.ts'.startsWith(filter));
+}
+
+export function taskToolPolicy(lock, task) {
+  const floor = task.runtime === 'runtimeFloor';
+  return {
+    node: lock.node[floor ? 'floor' : task.runtime].version,
+    pnpm: floor ? undefined : lock.pnpm.version,
+    requiresNpm: !floor && task.commands.some(commandRequiresNpm),
+  };
+}
+
+export function selectedToolsMatch(policy, selected) {
+  if (selected?.node !== `v${policy.node}` || selected.pnpm !== policy.pnpm) return false;
+  // npm ships inside the locked Node archive, without its own version pin.
+  // Earlier non-floor results also observed it on commands that don't use it.
+  if (selected.npm === undefined) return !policy.requiresNpm;
+  return policy.pnpm !== undefined && typeof selected.npm === 'string' && /^\d+\.\d+\.\d+$/u.test(selected.npm);
+}
+
 export function validateReceipt(receipt) {
   const failure = schemaFailure(receiptSchema, receipt, 'receipt');
   if (failure !== null) return { valid: false, reason: failure };
@@ -535,6 +569,7 @@ export function receiptMatchesPlan(receipt, identity, plan) {
   return plan.tasks.every((expected) => {
     const result = receipt.taskResults.find((item) => item.taskId === expected.id);
     return result && result.commands.length === expected.commands.length
+      && selectedToolsMatch(taskToolPolicy(plan.environment.lock, expected), result.environment.selected)
       && expected.outputs.every((name) => result.artifacts.some((file) => file.path === name || file.path.startsWith(`${name}/`)))
       && result.commands.every((item, index) => JSON.stringify(item.command) === JSON.stringify(expected.commands[index]));
   });
