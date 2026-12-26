@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { withWorkspaceArtifactSnapshot } from '../../../tooling/scripts/run-workspace-build-closure.mjs';
+import { emittedPackage } from '../../../tooling/testing/emitted-package.mjs';
 import * as microservices from './index.js';
 
 type ExportTarget = {
@@ -25,9 +25,10 @@ const transports = [
 ] as const;
 
 describe('@fluojs/microservices transport subpath exports', () => {
+  const { directory: packageRoot, consume } = emittedPackage(import.meta.url, '@fluojs/microservices');
   it('keeps documented transport subpaths aligned with emitted dist artifacts', () => {
     const packageJson = JSON.parse(
-      readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
+      readFileSync(resolve(packageRoot, 'package.json'), 'utf8'),
     ) as {
       exports: Record<string, ExportTarget>;
     };
@@ -69,11 +70,10 @@ describe('@fluojs/microservices transport subpath exports', () => {
   });
 
   it('resolves emitted root and each transport subpath for actual JavaScript and declaration consumers', () => {
-    withWorkspaceArtifactSnapshot(['@fluojs/microservices'], resolve(import.meta.dirname, '../../..'), verifyConsumers);
+    consume(verifyConsumers);
   }, 30_000);
 
   function verifyConsumers() {
-    const packageRoot = resolve(import.meta.dirname, '..');
     const entries = [
       ['@fluojs/microservices', 'dist/index', Object.keys(microservices).sort()],
       ...transports.map(([subpath, transport]) => [
@@ -87,6 +87,7 @@ describe('@fluojs/microservices transport subpath exports', () => {
       noEmit: true, strict: true, target: ts.ScriptTarget.ESNext,
     };
     const host = ts.createCompilerHost(options);
+    host.getCurrentDirectory = () => packageRoot;
     for (const [specifier, target, names] of entries) {
       const output = execFileSync(process.execPath, ['--input-type=module', '--eval', `
         const api = await import(${JSON.stringify(specifier)});

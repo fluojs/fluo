@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 
 import { schemaFailure } from '../../.agents/workflow-contracts/schema-validator.mjs';
 import { publicWorkspacePackageNames, workspacePackageManifests } from '../release/release-intents.mjs';
-import { verifyPreparedBuild } from '../ci/prepared-build.mjs';
+import { preparedRoot, verifyPreparedBuild } from '../ci/prepared-build.mjs';
 import { withWorkspaceArtifactSnapshot } from '../scripts/run-workspace-build-closure.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -470,12 +470,14 @@ export async function runDuplicateModuleSafety({
   timeoutMs = 120_000,
 } = {}) {
   root = filesystemRoot(root);
+  const prepared = verifyPreparedBuild(root, process.env.FLUO_VERIFIED_BUILD);
+  if (prepared && realpathSync(root) !== preparedRoot) throw new Error('packed entrypoint must run from the read-only build');
   const coverageFailures = validateCoverageManifest(loadCoverageManifest(root), { root });
   if (coverageFailures.length > 0) throw new Error(`Coverage manifest invalid: ${coverageFailures.join(' ')}`);
   const fixtureRoot = join(root, 'tooling/testing/fixtures/duplicate-module-safety');
   const packageClosure = workspaceDependencyClosure(root, packageNames);
   const preparation = [];
-  if (!verifyPreparedBuild(root, process.env.FLUO_VERIFIED_BUILD)) {
+  if (!prepared) {
     preparation.push(await commandRecord(['pnpm', 'install', '--offline', '--frozen-lockfile'], root, timeoutMs, {
       npm_config_offline: 'true',
     }));
@@ -489,17 +491,17 @@ export async function runDuplicateModuleSafety({
   }
   const runs = [];
   for (const runNumber of [1, 2]) {
-    const sandbox = mkdtempSync(join(tmpdir(), 'fluo-duplicate-module-safety-'));
+    // pnpm resolves the consumer cwd physically. Keep file: tarballs on that
+    // same path so a symlinked TMPDIR cannot expand into a store key > NAME_MAX.
+    const sandbox = realpathSync(mkdtempSync(join(tmpdir(), 'fluo-duplicate-module-safety-')));
     const commands = [...preparation];
-    let primaryError;
-    let cleanupError;
+    const failures = [];
+    let inspections = [];
     try {
       const artifactRecords = { A: {}, B: {} };
       const artifacts = { A: {}, B: {} };
       let externalArtifacts;
-      await withWorkspaceArtifactSnapshot(packageClosure, root, async () => {
-        // Validate provenance under the reader lease, not before a writer can remove it.
-        verifyPreparedBuild(root, process.env.FLUO_VERIFIED_BUILD);
+      const pack = async () => {
         externalArtifacts = await packExternalDependencies({
           root, sandbox, packageClosure, timeoutMs, commands,
         });
@@ -513,7 +515,9 @@ export async function runDuplicateModuleSafety({
           artifacts.A[packageName] = artifactRecords.A[packageName].tarball;
           artifacts.B[packageName] = artifactRecords.B[packageName].tarball;
         }
-      });
+      };
+      if (prepared) await pack();
+      else await withWorkspaceArtifactSnapshot(packageClosure, root, pack);
       const compatibleArtifacts = { ...artifacts.B };
       compatibleArtifacts['@fluojs/core'] = await createCompatiblePatchArtifact({
         commands,
@@ -530,10 +534,11 @@ export async function runDuplicateModuleSafety({
         side: 'C',
         externalArtifacts,
       });
-      const [a, b] = await Promise.all([
+      inspections = [
         inspectConsumer({ root, consumerRoot: consumerA, side: 'A', timeoutMs, commands, packageClosure }),
         inspectConsumer({ root, consumerRoot: consumerB, side: 'B', timeoutMs, commands, packageClosure }),
-      ]);
+      ];
+      const [a, b] = await Promise.all(inspections);
       const compatible = await inspectConsumer({
         root,
         consumerRoot: consumerCompatible,
@@ -672,17 +677,25 @@ export async function runDuplicateModuleSafety({
         ],
       });
     } catch (error) {
-      primaryError = error;
+      failures.push(error);
+      // Promise.all reports the first failure, but its sibling still owns the
+      // sandbox until close. Keep any later failure after the original one.
+      for (const result of await Promise.allSettled(inspections)) {
+        if (result.status === 'rejected' && result.reason !== error) {
+          failures.push(result.reason);
+        }
+      }
     } finally {
       try {
         rmSync(sandbox, { force: true, recursive: true });
         if (runs.length > 0) runs.at(-1).sandboxRemoved = !existsSync(sandbox);
       } catch (error) {
-        cleanupError = error;
+        failures.push(error);
       }
     }
-    if (primaryError || cleanupError) {
-      throw new AggregateError([primaryError, cleanupError].filter(Boolean), 'duplicate-module-safety run failed');
+    if (failures.length === 1) throw failures[0];
+    if (failures.length > 1) {
+      throw new AggregateError(failures, 'duplicate-module-safety run failed', { cause: failures[0] });
     }
   }
   if (runs[0].consumers.a.realPath === runs[1].consumers.a.realPath) {

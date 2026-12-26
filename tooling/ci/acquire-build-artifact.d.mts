@@ -25,4 +25,5 @@ export function main(argv?: readonly string[], dependencies?: {
   readonly summaryPath?: string;
   readonly token?: string;
   readonly writeOutput?: (value: string) => unknown;
+  readonly workflowEnv?: string;
 }): Promise<void>;

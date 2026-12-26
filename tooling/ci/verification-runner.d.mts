@@ -1,4 +1,5 @@
 import type { VerificationPlan } from './local-verification.mjs';
+import type { buildOutputs } from './prepared-build.mjs';
 
 export type VerificationTaskResult = {
   readonly version: 2;
@@ -35,8 +36,12 @@ export function aggregateResults(
   catalogRoot?: string,
 ): VerificationTaskResult[];
 export function restoreBuildInputs(
-  plan: VerificationPlan, task: VerificationPlan['tasks'][number], artifacts: string, root: string,
-): void;
+  plan: VerificationPlan, task: VerificationPlan['tasks'][number], artifacts: string, root: string, metadataDigest: string,
+): { outputs: ReturnType<typeof buildOutputs>; installationDigest: string } | undefined;
+export function installationDigest(root: string): string;
+export function inspectTaskTools(
+  lock: VerificationPlan['environment']['lock'], task: VerificationPlan['tasks'][number], cwd: string, env: NodeJS.ProcessEnv,
+): { node: string; pnpm?: string; npm?: string };
 export function runTask(
   plan: VerificationPlan, taskId: string, output: string,
   artifacts: string, planPath: string, sourceRoot?: string,

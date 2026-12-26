@@ -14,8 +14,10 @@ const identity = {
   worktreeStatusDigest: '0'.repeat(64),
 };
 
-function testEnvironment(lock) {
+function testEnvironment(lock, runtime) {
   return {
+    selected: runtime === 'runtimeFloor' ? { node: `v${lock.node.floor.version}` }
+      : { node: `v${lock.node[runtime].version}`, pnpm: lock.pnpm.version, npm: '11.19.0' },
     os: 'linux', arch: 'arm64',
     node: Object.fromEntries(Object.entries(lock.node).map(([name, value]) => [name, value.version])),
     bun: Object.fromEntries(Object.entries(lock.bun).map(([name, value]) => [name, value.version])),
@@ -37,7 +39,7 @@ function receiptFor(plan, receiptIdentity = plan.identity) {
   const taskResults = plan.tasks.map((task) => ({
     version: 2, status: 'passed', taskId: task.id, imageKey: plan.environment.imageKey,
     imageId: `sha256:${'1'.repeat(64)}`, headSha: plan.source.headSha, treeSha: plan.source.treeSha,
-    planDigest, environment: testEnvironment(plan.environment.lock),
+    planDigest, environment: testEnvironment(plan.environment.lock, task.runtime),
     logs: task.commands.map((_, index) => ({ commandIndex: index, path: `${task.id}-${index}.log`, digest: digest('log') })),
     artifacts: task.outputs.map((path) => ({ path, digest: digest('archive') })),
     commands: task.commands.map((command) => ({ command, exitCode: 0, signal: null, spawnError: null,
@@ -152,6 +154,53 @@ test('v1 native receipt and wrong platform, profile, image or source fail admiss
   const failed = structuredClone(receipt);
   failed.taskResults[0].commands[0].exitCode = 1;
   assert.equal(validateReceipt(failed).valid, false);
+});
+
+test('receiptMatchesPlan: correct inventory but missing or conflicting task selection -> rejects success', () => {
+  const plan = buildVerificationPlan({ changedFiles: [], identity });
+  const receipt = receiptFor(plan);
+
+  for (const result of receipt.taskResults) {
+    const { selected, node } = result.environment;
+    const other = selected.node === `v${node.primary}` ? node.compat24 : node.primary;
+    for (const observed of [undefined, { ...selected, node: `v${other}` }, { ...selected, pnpm: '10.4.2' }]) {
+      result.environment.selected = observed;
+      assert.equal(receiptMatchesPlan(receipt, identity, plan), false, result.taskId);
+    }
+    result.environment.selected = selected;
+  }
+  assert.equal(receiptMatchesPlan(receipt, identity, plan), true);
+});
+
+test('receiptMatchesPlan: npm required by the selected command, not by build inputs or task name', () => {
+  for (const [file, id, required] of [
+    ['packages/email/src/index.ts', 'build', false],
+    ['packages/email/src/index.ts', 'packages-1', true],
+    ['packages/email/src/index.ts', 'compatibility-next', true],
+    ['packages/cli/src/index.ts', 'packages-1', true],
+    ['packages/discord/src/index.ts', 'packages-1', false],
+    ['packages/i18n/src/index.ts', 'compatibility-floor', false],
+    ['package.json', 'native-bun', false],
+    ['package.json', 'packed', false],
+    ['package.json', 'studio', true],
+    ['package.json', 'starters', true],
+    ['package.json', 'compatibility-floor-smoke', true],
+  ]) {
+    const plan = buildVerificationPlan({ changedFiles: [file], identity });
+    const receipt = receiptFor(plan);
+    const { selected } = receipt.taskResults.find(({ taskId }) => taskId === id).environment;
+    assert.equal(receiptMatchesPlan(receipt, identity, plan), true);
+
+    delete selected.npm;
+
+    assert.equal(receiptMatchesPlan(receipt, identity, plan), !required, `${file}: ${id}`);
+    if (required) {
+      for (const malformed of [null, ['11.19.0'], '11.19', '11.19.0-beta']) {
+        selected.npm = malformed;
+        assert.equal(receiptMatchesPlan(receipt, identity, plan), false, id);
+      }
+    }
+  }
 });
 
 test('floor Node receipt: omitted command or failed suite -> rejects success evidence', () => {
