@@ -249,7 +249,14 @@ test('command records retain nonzero exit, signal, stdout, and stderr evidence',
 
 async function createPackedWorkspace(t) {
   const directory = realpathSync(mkdtempSync(join(tmpdir(), 'packed-pair-')));
-  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  // The runner's prepared build belongs to its checkout, not this temporary workspace.
+  const previous = process.env.FLUO_VERIFIED_BUILD;
+  t.after(() => {
+    if (previous === undefined) delete process.env.FLUO_VERIFIED_BUILD;
+    else process.env.FLUO_VERIFIED_BUILD = previous;
+    rmSync(directory, { recursive: true, force: true });
+  });
+  delete process.env.FLUO_VERIFIED_BUILD;
   for (const path of [
     'tooling/scripts/clean-dist.mjs',
     'tooling/scripts/run-workspace-build-closure.mjs',
