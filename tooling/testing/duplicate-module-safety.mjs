@@ -495,8 +495,8 @@ export async function runDuplicateModuleSafety({
     // same path so a symlinked TMPDIR cannot expand into a store key > NAME_MAX.
     const sandbox = realpathSync(mkdtempSync(join(tmpdir(), 'fluo-duplicate-module-safety-')));
     const commands = [...preparation];
-    let primaryError;
-    let cleanupError;
+    const failures = [];
+    let inspections = [];
     try {
       const artifactRecords = { A: {}, B: {} };
       const artifacts = { A: {}, B: {} };
@@ -534,10 +534,11 @@ export async function runDuplicateModuleSafety({
         side: 'C',
         externalArtifacts,
       });
-      const [a, b] = await Promise.all([
+      inspections = [
         inspectConsumer({ root, consumerRoot: consumerA, side: 'A', timeoutMs, commands, packageClosure }),
         inspectConsumer({ root, consumerRoot: consumerB, side: 'B', timeoutMs, commands, packageClosure }),
-      ]);
+      ];
+      const [a, b] = await Promise.all(inspections);
       const compatible = await inspectConsumer({
         root,
         consumerRoot: consumerCompatible,
@@ -676,17 +677,25 @@ export async function runDuplicateModuleSafety({
         ],
       });
     } catch (error) {
-      primaryError = error;
+      failures.push(error);
+      // Promise.all reports the first failure, but its sibling still owns the
+      // sandbox until close. Keep any later failure after the original one.
+      for (const result of await Promise.allSettled(inspections)) {
+        if (result.status === 'rejected' && result.reason !== error) {
+          failures.push(result.reason);
+        }
+      }
     } finally {
       try {
         rmSync(sandbox, { force: true, recursive: true });
         if (runs.length > 0) runs.at(-1).sandboxRemoved = !existsSync(sandbox);
       } catch (error) {
-        cleanupError = error;
+        failures.push(error);
       }
     }
-    if (primaryError || cleanupError) {
-      throw new AggregateError([primaryError, cleanupError].filter(Boolean), 'duplicate-module-safety run failed');
+    if (failures.length === 1) throw failures[0];
+    if (failures.length > 1) {
+      throw new AggregateError(failures, 'duplicate-module-safety run failed', { cause: failures[0] });
     }
   }
   if (runs[0].consumers.a.realPath === runs[1].consumers.a.realPath) {

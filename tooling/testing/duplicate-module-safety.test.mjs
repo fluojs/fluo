@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import childProcess from 'node:child_process';
+import { once } from 'node:events';
+import fs, { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -243,6 +246,128 @@ test('command records retain nonzero exit, signal, stdout, and stderr evidence',
     },
   );
 });
+
+async function createPackedWorkspace(t) {
+  const directory = realpathSync(mkdtempSync(join(tmpdir(), 'packed-pair-')));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  for (const path of [
+    'tooling/scripts/clean-dist.mjs',
+    'tooling/scripts/run-workspace-build-closure.mjs',
+    'tooling/testing/duplicate-module-safety-coverage.schema.json',
+  ]) {
+    cpSync(new URL(path, root), join(directory, path));
+  }
+  writeFileSync(coverageManifestPath(directory), JSON.stringify({ version: 1, packages: [] }));
+  writeFileSync(join(directory, 'package.json'), JSON.stringify({ private: true, workspaces: ['packages/*'] }));
+  for (const name of ['core', 'react']) {
+    const pkg = join(directory, 'packages', name);
+    mkdirSync(join(pkg, 'dist'), { recursive: true });
+    writeFileSync(join(pkg, 'package.json'), JSON.stringify({ name: `@fluojs/${name}`, version: '1.0.0' }));
+    writeFileSync(join(pkg, 'dist/index.js'), `export default '${name}';`);
+  }
+  await commandRecord(['pnpm', 'install', '--offline', '--lockfile-only'], directory, 15_000);
+  const fixtures = join(directory, 'tooling/testing/fixtures/duplicate-module-safety');
+  mkdirSync(fixtures, { recursive: true });
+  writeFileSync(join(fixtures, 'consumer-a.mjs'), `
+    import { readFileSync } from 'node:fs';
+    import { once } from 'node:events';
+    process.stderr.write('ready');
+    const [code] = await once(process.stdin, 'data');
+    const installed = readFileSync('node_modules/@fluojs/core/dist/index.js', 'utf8');
+    const tarball = JSON.parse(readFileSync('package.json')).dependencies['@fluojs/core'];
+    const gzip = readFileSync(tarball).subarray(0, 2).toString('hex');
+    console.log(JSON.stringify({ installed, gzip }));
+    process.exitCode = Number(code);
+  `);
+  return directory;
+}
+
+for (const [first, sibling, exitCode, failCleanup] of [
+  ['a', 'b', 0, false],
+  ['b', 'a', 0, false],
+  ['b', 'a', 8, false],
+  ['a', 'b', 8, true],
+]) {
+  test(`packed runner: ${first} install fails, ${sibling} exits ${exitCode}, cleanup failure=${failCleanup} -> waits and retains errors in order`, async (t) => {
+    const directory = await createPackedWorkspace(t);
+    const { spawn } = childProcess;
+    const remove = fs.rmSync;
+    const cleanupError = new Error('sandbox removal failed');
+    const events = [];
+    let sandbox;
+    let failedInstall;
+    let siblingClosed;
+    let output = '';
+    t.after(() => {
+      t.mock.restoreAll();
+      syncBuiltinESMExports();
+      if (sandbox) remove(sandbox, { recursive: true, force: true });
+    });
+    t.mock.method(childProcess, 'spawn', (file, args, options) => {
+      if (args[2] === 'install' && args[1].endsWith(`/consumer-${first}`)) {
+        sandbox = dirname(args[1]);
+        failedInstall = spawn(process.execPath, ['-e', `
+          process.stdin.once('data', () => {
+            console.log('install ${first}');
+            console.error('failed');
+            process.exitCode = 7;
+          });
+        `], { ...options, stdio: 'pipe' });
+        return failedInstall;
+      }
+      if (args[0] === 'consumer.mjs' && options.cwd.endsWith(`/consumer-${sibling}`)) {
+        const child = spawn(file, args, { ...options, stdio: 'pipe' });
+        child.stdout.on('data', (chunk) => { output += chunk; });
+        child.stderr.once('data', () => {
+          events.push(`${sibling} ready`);
+          failedInstall.stdin.end('fail');
+        });
+        failedInstall.once('close', () => {
+          events.push(`${first} closed`);
+          // Let the runner handle the rejection before the sibling reads its files.
+          setImmediate(() => child.stdin.end(String(exitCode)));
+        });
+        siblingClosed = once(child, 'close').then(([code]) => events.push(`${sibling} closed ${code}`));
+        return child;
+      }
+      return spawn(file, args, options);
+    });
+    t.mock.method(fs, 'rmSync', (path, options) => {
+      if (path === sandbox) {
+        events.push('cleanup');
+        if (failCleanup) throw cleanupError;
+      }
+      remove(path, options);
+    });
+    syncBuiltinESMExports();
+
+    const failure = await runDuplicateModuleSafety({
+      root: directory, packageNames: ['@fluojs/core', '@fluojs/react'], timeoutMs: 15_000,
+    }).catch((error) => error);
+
+    events.push('returned');
+    await siblingClosed;
+    t.diagnostic(JSON.stringify({ sandbox, events, output }));
+    assert.deepEqual(events, [`${sibling} ready`, `${first} closed`, `${sibling} closed ${exitCode}`, 'cleanup', 'returned'], String(failure));
+    assert.deepEqual(JSON.parse(output), { installed: "export default 'core';", gzip: '1f8b' });
+    assert.equal(existsSync(sandbox), failCleanup);
+    const errors = exitCode === 0 ? [failure] : failure.errors;
+    assert.equal(errors.length, 1 + Number(exitCode !== 0) + Number(failCleanup));
+    const install = errors[0].record;
+    assert.equal(install.argv[2], join(sandbox, `consumer-${first}`));
+    assert.equal(install.exitCode, 7);
+    assert.equal(install.signal, null);
+    assert.equal(install.stdout, `install ${first}\n`);
+    assert.equal(install.stderr, 'failed\n');
+    if (exitCode !== 0) {
+      assert.deepEqual(errors[1].record.argv, ['node', 'consumer.mjs']);
+      assert.equal(errors[1].record.exitCode, exitCode);
+      assert.equal(errors[1].record.stdout, output);
+      assert.equal(errors[1].record.stderr, 'ready');
+    }
+    if (failCleanup) assert.equal(errors.at(-1), cleanupError);
+  });
+}
 
 test('packed runner records distinct artifact paths, topology evidence, and teardown', { skip: !process.env.FLUO_RUN_PACKED_DUPLICATE_MODULE_SAFETY }, async () => {
   const result = await runDuplicateModuleSafety({
