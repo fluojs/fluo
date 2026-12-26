@@ -82,9 +82,38 @@ function check(condition, context) {
 
 // The native reporter writes this independently to the command stream. Do
 // not let a reserialized events file stand in for what the runner emitted.
-export function caseInventory(cases) {
-  const entries = cases.map(({ file, id, status, reason, name }) => JSON.stringify([file, id, status, reason, name])).sort();
-  return createHash('sha256').update(JSON.stringify(entries)).digest('hex');
+export function caseInventory(cases, scope) {
+  const entries = cases.map(({ file, id, status, reason, name, project, surface }) =>
+    JSON.stringify(project === undefined ? [file, id, status, reason, name] : [file, id, status, reason, name, project, surface])).sort();
+  const identity = scope && scope !== 'workspace' ? [scope, entries] : entries;
+  return createHash('sha256').update(JSON.stringify(identity)).digest('hex');
+}
+
+// Match the complete multiset in each owning process stream, not the order
+// in which independent reporters happened to close their files.
+export function verifyRunnerOutput(records, { argv, cwd }, streams) {
+  const vitest = records.filter(item => item.runner === 'vitest');
+  const binary = argv.indexOf('vitest');
+  const expected = binary >= 0 ? argv.slice(binary + 1)
+    : argv[0] === 'test:verify' ? ['run', '--no-file-parallelism'] : ['run'];
+  for (const item of vitest) {
+    check(isDeepStrictEqual(item.argv, expected) && item.cwd === cwd, `Vitest invocation ${item.taskId}`);
+  }
+  for (const [runner, label] of [['vitest', 'Vitest'], ['playwright', 'Playwright']]) {
+    const markers = records.filter(item => item.runner === runner)
+      .map(item => caseInventory(item.cases, item.scope)).sort();
+    const pattern = new RegExp(`^# fluo-${runner}-inventory (.+)$`, 'gmu');
+    for (const text of streams) {
+      const actual = Array.from(text.matchAll(pattern), match => match[1]).sort();
+      check(isDeepStrictEqual(actual, markers), `${label} inventory`);
+    }
+  }
+}
+
+export function ownsCommandLog(taskId, index, log) {
+  const host = taskId === 'host';
+  return log?.path === `${host ? 'host-check' : taskId}-${index}.log`
+    && (log.commandIndex === index || host && log.commandIndex === undefined);
 }
 
 export function runnerOrigin(taskId, index, observations) {

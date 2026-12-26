@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 import { buildVerificationPlan, digest, readVerificationManifest, selectedToolsMatch, semanticPlanDigest, taskToolPolicy } from './local-verification.mjs';
 import { buildOutputs, checkInstalledOutputs, preparedRoot, recordPreparedBuild } from './prepared-build.mjs';
-import { checkBuildMetadata, compareExecutions } from './verification-executions.mjs';
+import { checkBuildMetadata, compareExecutions, ownsCommandLog } from './verification-executions.mjs';
 import { executionReports, observeCommand } from './verification-observer.mjs';
 import { imageKeyFor, loadWorkspaceEnvironmentLock, prepareVerificationEnvironment, validateVerificationEnvironment } from './verification-environment.mjs';
 
@@ -127,9 +127,9 @@ export function validateTaskResult(plan, task, result, output, artifacts) {
         identity?.headSha !== plan.source.headSha || identity?.treeSha !== plan.source.treeSha
         || identity?.statusDigest !== digest(''))
       || !sha256.test(log?.digest)
-      || log.commandIndex !== index || log.path !== `${task.id}-${index}.log`) throw new TypeError(`task command failed ${task.id}`);
+      || !ownsCommandLog(task.id, index, log)) throw new TypeError(`task command failed ${task.id}`);
     const path = resolve(output, log.path);
-    if (!nested(logRoot, realpathSync(path)) || hashFile(path) !== log.digest) throw new TypeError(`task log changed ${task.id}`);
+    if (realpathSync(path) !== resolve(logRoot, log.path) || hashFile(path) !== log.digest) throw new TypeError(`task log changed ${task.id}`);
   }
   for (const file of result.artifacts) {
     const path = resolve(artifacts, file.path);
@@ -205,11 +205,11 @@ export function validateHostChecks(plan, result, output) {
     const actual = result.commands[index];
     const log = result.logs[index];
     if (JSON.stringify(actual.command) !== JSON.stringify(command) || actual.exitCode !== 0
-      || actual.signal !== null || actual.spawnError !== null || !sha256.test(log?.digest) || log.path !== `host-check-${index}.log`) {
+      || actual.signal !== null || actual.spawnError !== null || !sha256.test(log?.digest) || !ownsCommandLog('host', index, log)) {
       throw new TypeError('host integration command failed or changed');
     }
     const path = realpathSync(resolve(output, log.path));
-    if (!nested(root, path) || hashFile(path) !== log.digest) throw new TypeError('host integration log changed');
+    if (path !== resolve(root, log.path) || hashFile(path) !== log.digest) throw new TypeError('host integration log changed');
   }
   const reports = executionReports({ id: 'host', commands: plan.hostChecks }, result, output);
   if (JSON.stringify(reports) !== JSON.stringify(result.reports)) {

@@ -12,6 +12,7 @@ type Observations = {
     readonly planDigest: string;
     readonly nativeDigest?: string;
     readonly optionsMatch?: boolean;
+    readonly cwd?: string;
     readonly argv?: readonly string[];
     readonly suiteCount?: number;
     readonly index: number;

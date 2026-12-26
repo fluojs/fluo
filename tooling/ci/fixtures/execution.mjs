@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { caseInventory } from '../verification-executions.mjs';
+import { fixtureMarker, notice } from './command-capture.mjs';
 import { reportFixture } from './browser-reports.mjs';
 import { domainFixture } from './product-domain.mjs';
 
@@ -17,15 +17,21 @@ function fixtureCases({ files, shard }) {
     .map(file => ({ file, name: 'fixture', id: 'fixture', status: 'passed' }));
 }
 
-export function fixtureLog(plan, id, index, text) {
+export function fixtureLog(plan, id, { index, text, output }) {
+  const command = plan.tasks.find(task => task.id === id)?.commands[index];
+  if (command?.argv[1] === 'capture') {
+    if (!output) return text;
+    const domain = command.argv[2];
+    const receipt = JSON.parse(readFileSync(join(output, `react-product/${domain}/${domain}-receipt.json`)));
+    const children = [...receipt.commands];
+    if (domain === 'tooling') children.push(receipt.restoration);
+    return children.map(child => notice(child.evidence)).join('');
+  }
   const suites = id === 'host' ? [{ runner: 'node', files: plan.hostChecks[index].argv.slice(1) }]
     : plan.executions.filter(item => item.taskId === id && item.index === index);
   return text + suites.map(suite => {
     if (suite.runner === 'bun') return `\n${suite.files[0]}:\n(pass) fixture\n 1 pass\n 0 fail\nRan 1 test across 1 file.\n`;
-    if (suite.runner === 'node' || suite.runner === 'vitest' && suite.scope === 'workspace') {
-      return `\n# fluo-${suite.runner}-inventory ${caseInventory(fixtureCases(suite))}\n`;
-    }
-    return '';
+    return fixtureMarker(suite, fixtureCases(suite));
   }).join('');
 }
 
@@ -38,18 +44,14 @@ export function fixtureBuild(plan, archive) {
   return { buildMetadata, bytes: `${JSON.stringify(buildMetadata)}\n` };
 }
 
-function productFixture(plan, argv, output, reports) {
+function productFixture(plan, argv, { output, reports, observations }) {
   const [, , domain, directory] = argv;
   const prefix = `react-product/${domain}`;
   const executable = `/opt/node/${plan.environment.lock.node.primary.version}/bin/node`;
-  const receipt = domainFixture(join(output, prefix), domain, { head: plan.source.headSha, tree: plan.source.treeSha, output: directory, executable });
+  const receipt = domainFixture(join(output, prefix), domain, { head: plan.source.headSha, tree: plan.source.treeSha, output: directory, executable, observations });
   receipt.cancellation = null;
   for (const command of [...receipt.commands, ...receipt.checks]) {
     Object.assign(command, { cancellation: null, close: true });
-  }
-  if (domain === 'tooling') {
-    const { command, env } = receipt.commands.find(item => item.id === 'ordinary-build');
-    Object.assign(receipt.restoration, { elapsedMs: 1, command, env });
   }
   for (const file of receipt.artifacts) reports.push({ path: `${prefix}/${file.path}`, digest: file.sha256 });
   return receipt;
@@ -61,7 +63,7 @@ function browserCases(scope, files) {
   return surfaces.flatMap(surface => reportFixture(surface).suites[0].suites.flatMap(suite =>
     suite.specs.flatMap(spec => spec.tests.map(({ projectName }) => ({
       file: files.find(path => path.endsWith(`/${spec.file}`)), surface, project: projectName, name: spec.title,
-      id: JSON.stringify([surface, spec.title, projectName]), status: 'passed',
+      id: `${scope === 'product' ? `/evidence/react-product/tooling/${surface}-report.json` : ''}:${JSON.stringify([spec.file, spec.title, projectName])}`, status: 'passed',
     })))));
 }
 
@@ -77,10 +79,17 @@ export function executionFixture(plan, taskId, inputDigest, output) {
   const observations = suites.map(({ index, runner, scope, files, shard }) => {
     const cases = scope === 'product' || scope.startsWith('packed:') ? browserCases(scope, files)
       : fixtureCases({ files, shard });
+    const outer = commands[index].argv;
+    const argv = outer[0] === 'vitest' ? outer.slice(1)
+      : outer[0] === 'test:verify' ? ['run', '--no-file-parallelism']
+      : scope === 'workspace' ? ['run', 'examples/react-vite-ssr']
+      : scope === 'typegen' ? ['run', '-c', 'vitest.config.ts', ...files] : ['run'];
+    const cwd = scope === 'workspace' ? root : scope === 'typegen' ? `${root}/packages/cli`
+      : scope === 'packed' ? '/consumer' : `/tmp/fluo-${taskId}`;
     return {
       root, headSha: plan.source.headSha, treeSha: plan.source.treeSha, planDigest: plan.semanticDigest,
       ...(runner === 'node' ? { optionsMatch: true, argv: commands[index].executable === 'node' ? commands[index].argv : ['--test', ...files] } : {}),
-      ...(runner === 'vitest' ? { suiteCount: cases.length, argv: commands[index].argv.slice(1) } : {}),
+      ...(runner === 'vitest' ? { suiteCount: cases.length, argv, cwd } : {}),
       attempt, taskId, index, runner, scope, shard, count: cases.length, cases, status: 'passed',
       declared: cases.map(({ file, id }) => JSON.stringify([file, id])),
       modules: cases.map(({ file }) => ({ file, status: 'passed', failedSuites: [] })),
@@ -109,7 +118,7 @@ export function executionFixture(plan, taskId, inputDigest, output) {
     if (output && argv[1] === 'capture') {
       const domain = argv[2];
       const offset = reports.length;
-      put(`react-product/${domain}/${domain}-receipt.json`, productFixture(plan, argv, output, reports));
+      put(`react-product/${domain}/${domain}-receipt.json`, productFixture(plan, argv, { output, reports, observations }));
       reports.splice(offset, 0, reports.pop());
     }
   }

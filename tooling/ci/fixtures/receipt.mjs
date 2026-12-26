@@ -46,7 +46,7 @@ export function receiptFor(plan, output, ok = true) {
     ...executionFixture(current, 'host', undefined, output),
     status: ok ? 'passed' : 'failed', planDigest, headSha: plan.source.headSha, treeSha: plan.source.treeSha,
     commands: plan.hostChecks.map((command) => ({ command, exitCode: ok ? 0 : 1, signal: null, spawnError: null })),
-    logs: plan.hostChecks.map((_, index) => ({ path: `host-check-${index}.log`, digest: digest(fixtureLog(current, 'host', index, 'log')) })),
+    logs: plan.hostChecks.map((_, index) => ({ path: `host-check-${index}.log`, digest: digest(fixtureLog(current, 'host', { index, text: 'log' })) })),
   };
   const taskResults = plan.tasks.map((task) => ({
     ...(task.id === 'build' ? { buildMetadata: build.buildMetadata } : {}),
@@ -55,8 +55,11 @@ export function receiptFor(plan, output, ok = true) {
     imageId: `sha256:${'1'.repeat(64)}`, headSha: plan.source.headSha, treeSha: plan.source.treeSha,
     planDigest, environment: testEnvironment(plan.environment.lock, task.runtime),
     logs: task.commands.map(({ argv }, index) => ({ commandIndex: index, path: `${task.id}-${index}.log`,
-      digest: digest(fixtureLog(current, task.id, index, argv.includes('--test-reporter=tap') ? fixtureTap : 'log')) })),
-    artifacts: task.outputs.map((path) => ({ path, digest: digest(path === 'build.json' ? build.bytes : 'archive') })),
+      digest: digest(fixtureLog(current, task.id, { index, output, text: argv.includes('--test-reporter=tap') ? fixtureTap : 'log' })) })),
+    artifacts: task.outputs.map(path => {
+      const bytes = path === 'build.json' ? build.bytes : 'archive';
+      return { path, digest: digest(bytes), size: Buffer.byteLength(bytes) };
+    }),
     commands: task.commands.map((command) => ({ command, ...fixtureInterval, exitCode: ok ? 0 : 1, signal: null, spawnError: null,
       identityBefore: { headSha: plan.source.headSha, treeSha: plan.source.treeSha, statusDigest: digest('') },
       identityAfter: { headSha: plan.source.headSha, treeSha: plan.source.treeSha, statusDigest: digest('') } })),
@@ -92,7 +95,7 @@ export function materializeReceipt(plan, ok = true) {
   for (const result of [...receipt.taskResults, receipt.hostChecks]) {
     for (const [index, log] of result.logs.entries()) {
       const text = result.commands[index].command.argv.includes('--test-reporter=tap') ? fixtureTap : 'log';
-      writeFileSync(join(output, log.path), fixtureLog(plan, result.taskId ?? 'host', index, text));
+      writeFileSync(join(output, log.path), fixtureLog(plan, result.taskId ?? 'host', { index, output, text }));
     }
   }
   for (const file of receipt.logs) {

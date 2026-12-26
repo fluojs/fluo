@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { schemaFailure } from '../../.agents/workflow-contracts/schema-validator.mjs';
 import { isProsePath, resolveVerificationScope } from './detect-pr-verification-scope.mjs';
 import { readVerificationCatalog } from './test-catalog.mjs';
-import { checkBuildMetadata, compareExecutions, planExecutions } from './verification-executions.mjs';
+import { checkBuildMetadata, compareExecutions, ownsCommandLog, planExecutions } from './verification-executions.mjs';
 import { executionReports } from './verification-observer.mjs';
 import { imageKeyFor, loadWorkspaceEnvironmentLock, validateVerificationEnvironment } from './verification-environment.mjs';
 
@@ -518,10 +518,7 @@ export function validateReceipt(receipt) {
     || host.headSha !== receipt.source.headSha || host.treeSha !== receipt.source.treeSha
     || !Array.isArray(host.commands) || host.commands.length === 0
     || host.commands.some((item) => item.exitCode !== 0 || item.signal !== null || item.spawnError !== null)
-    || !Array.isArray(host.logs) || host.logs.length !== host.commands.length
-    || !receipt.logs.some((log) => log.path.endsWith('/results/host-checks.json'))
-    || [...host.logs, ...host.reports].some((log) => !receipt.logs.some((file) =>
-      file.path.endsWith(`/results/${log.path}`) && file.digest === log.digest))) {
+    || !Array.isArray(host.logs) || host.logs.length !== host.commands.length) {
     return { valid: false, reason: 'receipt is missing successful host integration evidence' };
   }
   if (receipt.taskResults.some((result) => result?.status !== 'passed'
@@ -548,17 +545,32 @@ export function validateReceipt(receipt) {
     || !receipt.artifacts.every((item) => typeof item.path === 'string' && DIGEST.test(item.digest))) {
     return { valid: false, reason: 'receipt task/log/artifact evidence is malformed' };
   }
-  for (const result of receipt.taskResults) {
+  const inventory = new Map(receipt.logs.map(file => [file.path, file.digest]));
+  const hostFile = receipt.logs.find(file => file.path.endsWith('/results/host-checks.json'));
+  if (!hostFile || inventory.size !== receipt.logs.length) {
+    return { valid: false, reason: 'receipt has missing or duplicate evidence paths' };
+  }
+  const directory = dirname(hostFile.path);
+  for (const result of [host, ...receipt.taskResults]) {
+    const id = result === host ? 'host' : result.taskId;
     if (!Array.isArray(result.logs) || result.logs.length !== result.commands.length
-      || !receipt.logs.some((log) => log.path.endsWith(`/results/${result.taskId}.json`))
-      || [...result.logs, ...result.reports].some((log) => !receipt.logs.some((evidence) =>
-        evidence.path.endsWith(`/results/${log.path}`) && evidence.digest === log.digest))
-      || !Array.isArray(result.artifacts)
-      || result.artifacts.some((file) => !receipt.artifacts.some((evidence) =>
-        evidence.path.endsWith(`/artifacts/${file.path}`) && evidence.digest === file.digest))) {
-      return { valid: false, reason: `receipt omits validated task logs or artifacts for ${result.taskId}` };
+      || !result.logs.every((log, index) => ownsCommandLog(id, index, log))
+      || !inventory.delete(`${directory}/${result === host ? 'host-checks' : id}.json`)) {
+      return { valid: false, reason: `receipt command log ownership mismatch: ${id}` };
+    }
+    for (const file of [...result.logs, ...result.reports]) {
+      const path = `${directory}/${file.path}`;
+      if (inventory.get(path) !== file.digest || !inventory.delete(path)) {
+        return { valid: false, reason: `receipt mismatched or repeated log: ${id}` };
+      }
+    }
+    if (result !== host && (!Array.isArray(result.artifacts)
+      || result.artifacts.some(file => !receipt.artifacts.some(evidence =>
+        evidence.path === `${dirname(directory)}/artifacts/${file.path}` && evidence.digest === file.digest)))) {
+      return { valid: false, reason: `receipt omits validated artifacts for ${id}` };
     }
   }
+  if (inventory.size) return { valid: false, reason: 'receipt contains unowned evidence' };
   return { valid: true };
 }
 
@@ -634,7 +646,8 @@ export function validateReceiptEvidence(receipt, { worktree, receiptPath, receip
     }
     try {
       const actual = realpathSync(candidate);
-      if (!nestedPath(realEvidenceRoot, actual) || digest(readFileSync(actual)) !== file.digest) {
+      if (!nestedPath(realEvidenceRoot, actual) || actual !== resolve(realWorktree, file.path)
+        || digest(readFileSync(actual)) !== file.digest) {
         return { valid: false, reason: 'receipt log or artifact digest is stale' };
       }
     } catch {

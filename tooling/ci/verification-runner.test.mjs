@@ -322,11 +322,12 @@ test('aggregate requires every full PR shard result and rejects cancelled jobs d
     const environment = syntheticEnvironment(plan.environment.lock);
     environment.selected = task.runtime === 'runtimeFloor' ? { node: `v${environment.node.floor}` }
       : { node: `v${environment.node[task.runtime]}`, pnpm: environment.pnpm, npm: '11.19.0' };
+    const execution = executionFixture(plan, task.id, task.inputs.length ? digest(build.bytes) : undefined, output);
     const logs = [];
     const commands = [];
     for (const [index, command] of task.commands.entries()) {
       const path = `${task.id}-${index}.log`;
-      const text = fixtureLog(plan, task.id, index, command.argv.includes('--test-reporter=tap') ? fixtureTap : 'synthetic success');
+      const text = fixtureLog(plan, task.id, { index, output, text: command.argv.includes('--test-reporter=tap') ? fixtureTap : 'synthetic success' });
       writeFileSync(join(output, path), text);
       logs.push({ commandIndex: index, path, digest: digest(text) });
       commands.push({ command, ...fixtureInterval, exitCode: 0, signal: null, spawnError: null,
@@ -344,10 +345,10 @@ test('aggregate requires every full PR shard result and rejects cancelled jobs d
       imageId: `sha256:${'1'.repeat(64)}`, headSha: plan.source.headSha, treeSha: plan.source.treeSha,
       planDigest: plan.semanticDigest, environment, commands, logs, artifacts: files,
       ...(task.id === 'build' ? { buildMetadata: build.buildMetadata } : {}),
-      ...executionFixture(plan, task.id, task.inputs.length ? digest(build.bytes) : undefined, output),
+      ...execution,
     })}\n`);
   }
-  const hostLog = fixtureLog(plan, 'host', 0, 'host fixture');
+  const hostLog = fixtureLog(plan, 'host', { index: 0, text: 'host fixture' });
   writeFileSync(join(output, 'host-check-0.log'), hostLog);
   writeFileSync(join(output, 'host-checks.json'), `${JSON.stringify({
     ...executionFixture(plan, 'host', undefined, output),
@@ -686,7 +687,7 @@ test('host integration evidence rejects missing commands and tampered logs', (t)
   t.after(() => rmSync(output, { recursive: true, force: true }));
   const plan = buildVerificationPlan({ changedFiles: [], identity: fixtureIdentity });
   plan.attempt = 'host-fixture';
-  const log = fixtureLog(plan, 'host', 0, 'real fixture output');
+  const log = fixtureLog(plan, 'host', { index: 0, text: 'real fixture output' });
   writeFileSync(join(output, 'host-check-0.log'), log);
   const result = {
     ...executionFixture(plan, 'host', undefined, output),

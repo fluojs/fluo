@@ -5566,7 +5566,7 @@ test('CLI: a new branch at advanced main still needs implementation with a pinne
 });
 
 test('CLI: integrating main keeps upstream files outside issue scope and requires new-head evidence', (t) => {
-  const f = fixture(t);
+  const f = receiptFixture(t);
   const preflight = f.preflight();
   f.set('preflight', preflight);
   f.implement();

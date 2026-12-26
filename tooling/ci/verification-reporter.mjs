@@ -97,9 +97,10 @@ export default class VerificationReporter {
       failedSuites: [...module.children.allSuites()].filter(suite => suite.state() === 'failed').map(suite => suite.fullName),
     }));
     const suiteCount = modules.reduce((total, module) => total + 1 + [...module.children.allSuites()].length, 0);
-    process.stderr.write(`\n# fluo-vitest-inventory ${caseInventory(this.cases)}\n`);
-    record('vitest', vitestScope(), this.declared, this.cases, count, errors.length ? 'failed' : reason,
-      { modules: states, suiteCount });
+    const scope = vitestScope();
+    process.stderr.write(`\n# fluo-vitest-inventory ${caseInventory(this.cases, scope)}\n`);
+    record('vitest', scope, this.declared, this.cases, count, errors.length ? 'failed' : reason,
+      { modules: states, suiteCount, cwd: realpathSync(process.cwd()) });
   }
 
   printsToStdio() { return false; }
@@ -115,7 +116,9 @@ export default class VerificationReporter {
   }
 
   onEnd(result) {
-    record('playwright', browserScope(), this.declared, this.cases, this.declared.length, result.status);
+    const scope = browserScope();
+    process.stderr.write(`\n# fluo-playwright-inventory ${caseInventory(this.cases, scope)}\n`);
+    record('playwright', scope, this.declared, this.cases, this.declared.length, result.status);
   }
 }
 

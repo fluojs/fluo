@@ -158,7 +158,7 @@ const environment = (lock,runtime) => ({
 });
 export function runHostChecks(plan, output) {
   const logs=plan.hostChecks.map((_,index)=>{
-    const text=fixtureLog(plan,'host',index,'host execution boundary');
+    const text=fixtureLog(plan,'host',{index,text:'host execution boundary'});
     const path='host-check-'+index+'.log'; put(join(output,path),text);
     return {path,digest:digest(text)};
   });
@@ -174,12 +174,13 @@ export function runTask(plan, id, output, artifacts) {
   for(const dependency of task.dependencies) {
     if(!existsSync(join(output,dependency+'.json'))) throw new Error('dependency did not execute');
   }
+  const build=fixtureBuild(plan,'artifact execution boundary');
+  const execution=executionFixture(plan,id,task.inputs.length ? digest(build.bytes) : undefined,output);
   const logs=task.commands.map(({argv},index)=>{
-    const text=fixtureLog(plan,id,index,argv.includes('--test-reporter=tap')?fixtureTap:'task execution boundary');
+    const text=fixtureLog(plan,id,{index,output,text:argv.includes('--test-reporter=tap')?fixtureTap:'task execution boundary'});
     const path=id+'-'+index+'.log'; put(join(output,path),text);
     return {path,commandIndex:index,digest:digest(text)};
   });
-  const build=fixtureBuild(plan,'artifact execution boundary');
   const files=task.outputs.map(path=>{
     put(join(artifacts,path),path==='build.json'?build.bytes:'artifact execution boundary');
     const bytes=readFileSync(join(artifacts,path));
@@ -188,7 +189,7 @@ export function runTask(plan, id, output, artifacts) {
   const identity={headSha:plan.source.headSha,treeSha:plan.source.treeSha,statusDigest:digest('')};
   const result={version:2,status:'passed',taskId:id,headSha:plan.source.headSha,treeSha:plan.source.treeSha,
     ...(id==='build'?{buildMetadata:build.buildMetadata}:{}),
-    ...executionFixture(plan,id,task.inputs.length ? digest(build.bytes) : undefined,output),
+    ...execution,
     planDigest:plan.semanticDigest,imageKey:plan.environment.imageKey,imageId:'sha256:'+'1'.repeat(64),
     environment:environment(plan.environment.lock,task.runtime),logs,artifacts:files,
     commands:task.commands.map(command=>({command,...fixtureInterval,exitCode:0,signal:null,spawnError:null,

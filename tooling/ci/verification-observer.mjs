@@ -1,53 +1,14 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, join, resolve, sep } from 'node:path';
+import { join, resolve, sep } from 'node:path';
 import { isDeepStrictEqual, stripVTControlCharacters } from 'node:util';
-import { checkOrigins, caseInventory, runnerOrigin } from './verification-executions.mjs';
+import { checkOrigins, caseInventory, runnerOrigin, verifyRunnerOutput } from './verification-executions.mjs';
 
 // A reduced runner checkout can execute non-product commands without the
 // example. Captures always require the product owner's executable plan.
 const product = existsSync(new URL('../../examples/react-vite-ssr/tests/verify-background-starter.mjs', import.meta.url))
-  ? await import('./react-product-acceptance.mjs') : undefined;
-
-function verifyProduct(receipt, result, { root, domain, output }) {
-  const { headSha, treeSha, observations, environment } = result;
-  const executable = `/opt/node/${environment.selected.node.slice(1)}/bin/node`;
-  if (!product || receipt.domain !== domain || receipt.cancellation !== null || receipt.failure !== undefined
-    || receipt.runtime?.executable !== executable) throw new TypeError('capture source or cancellation');
-  product.domainEvidence(root, receipt, headSha, treeSha);
-  const planned = product.productDomainPlan(domain, output);
-  const complete = item => !item.cancelled && !item.forced && !item.error && !item.cancellation;
-  if (!receipt.checks.every(complete) || !receipt.commands.every((item, index) => item.id === planned[index].id
-    && item.close === true && item.cancellation === null && isDeepStrictEqual(item.env, planned[index].env))) {
-    throw new TypeError('capture configuration or termination');
-  }
-  if (domain === 'tooling') {
-    const ordinary = planned.find(item => item.id === 'ordinary-build');
-    const restore = receipt.restoration;
-    if (!complete(restore) || !Number.isFinite(restore.elapsedMs) || restore.elapsedMs < 0
-      || restore.log.path !== 'deployment-restore.log' || !isDeepStrictEqual(restore.env, ordinary.env)
-      || restore.command !== [ordinary.executable, ...ordinary.args].join(' ')) throw new TypeError('deployment restoration');
-  } else if (receipt.restoration.status !== 'not-needed') throw new TypeError('unexpected restoration');
-
-  const native = [];
-  const visit = (suite, surface) => {
-    for (const spec of suite.specs ?? []) {
-      for (const test of spec.tests) {
-        native.push(JSON.stringify([surface, basename(spec.file ?? suite.file), spec.title, test.projectName, test.results[0].status]));
-      }
-    }
-    for (const child of suite.suites ?? []) visit(child, surface);
-  };
-  for (const check of receipt.checks) {
-    if (check.browserReport) visit(JSON.parse(readFileSync(join(root, check.browserReport.path))), check.id);
-  }
-  const browser = observations.filter(item => item.runner === 'playwright'
-    && (item.scope === 'product' || item.scope.startsWith('packed:')));
-  const cases = browser.flatMap(item => item.cases.map(test =>
-    JSON.stringify([test.surface, basename(test.file), test.name, test.project, test.status])));
-  if (!isDeepStrictEqual(cases.sort(), native.sort())) throw new TypeError('browser execution inventory');
-}
+  ? await import('./verification-product.mjs') : undefined;
 
 function matchesVitest(report, observed, command) {
   const start = Date.parse(command.startedAt);
@@ -110,12 +71,10 @@ export function executionReports(task, result, output) {
         throw new TypeError(`verification execution mismatch: Bun inventory ${task.id}`);
       }
     }
-    if (argv[0] === 'vitest' || argv[0] === 'test:verify' && argv.length === 1) {
-      const inventories = Array.from(log().matchAll(/^# fluo-vitest-inventory (.+)$/gmu), match => match[1]);
-      const expected = records.filter(item => item.runner === 'vitest').map(item => caseInventory(item.cases));
-      if (expected.length !== 1 || !isDeepStrictEqual(inventories, expected)) {
-        throw new TypeError(`verification execution mismatch: Vitest inventory ${task.id}`);
-      }
+    if (argv[1] !== 'capture' && (records.some(item => item.runner === 'vitest' || item.runner === 'playwright')
+      || argv[0] === 'vitest' || argv.includes('sandbox:matrix') || argv[0] === 'test:verify' && argv.length === 1)) {
+      const cwd = argv.includes('sandbox:matrix') ? `/tmp/fluo-${task.id}` : '/workspace';
+      verifyRunnerOutput(records, { argv, cwd }, [log()]);
     }
     if (nodes.length || argv.includes('--test-reporter=tap')) {
       const text = log();
@@ -149,7 +108,9 @@ export function executionReports(task, result, output) {
       const directory = `react-product/${domain}`;
       const receipt = JSON.parse(load(`${directory}/${domain}-receipt.json`));
       try {
-        verifyProduct(receipt, result, { root: realpathSync(join(root, directory)), domain, output: argv[3] });
+        if (!product) throw new TypeError('missing product evidence owner');
+        product.verifyProduct(receipt, result, { root: realpathSync(join(root, directory)), domain,
+          output: argv[3], log: log(), observations: records });
       } catch (cause) {
         throw new TypeError(`product execution report mismatch: ${domain}: ${cause.message}`, { cause });
       }

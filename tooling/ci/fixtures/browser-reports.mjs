@@ -75,11 +75,13 @@ export function reportFixture(id) {
     : packed ? packedCaseTitles : exampleCaseTitles;
   const projects = id === 'reliability-browser' ? ['chromium', 'firefox', 'webkit']
     : id === 'soak-browser' ? ['chromium'] : packed ? ['chrome'] : [''];
-  return { errors: [], suites: [{ suites: browserFiles[id].map((file) => ({ file, specs: titles[file]
+  const report = { errors: [], suites: [{ suites: browserFiles[id].map((file) => ({ file, specs: titles[file]
     .filter((title) => !(id === 'packed-dev' && productionOnlyCases.includes(title))
       && !(id === 'packed-production' && developmentOnlyCases.includes(title)))
-    .map((title) => ({ file, title, tests: projects.map((projectName) => ({
+    .map((title) => ({ file, title, ok: true, id: JSON.stringify([file, title, projects[0]]), tests: projects.map((projectName) => ({
       projectName, expectedStatus: 'passed', status: 'expected', results: [{ status: 'passed' }],
     })) })),
   })) }] };
+  const expected = report.suites[0].suites.flatMap(suite => suite.specs).reduce((count, spec) => count + spec.tests.length, 0);
+  return { ...report, stats: { expected, skipped: 0, unexpected: 0, flaky: 0 } };
 }
