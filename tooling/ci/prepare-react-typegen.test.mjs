@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -167,6 +167,42 @@ test('prepare: generation failure -> exits one without publishing either target'
   assert.equal(result.status, 1, result.stdout + result.stderr);
   for (const output of outputs) assert.throws(() => readFileSync(join(f.cwd, output)), { code: 'ENOENT' });
 });
+
+test('prepare: invalid second input -> checks both before generating the missing first artifact', (t) => {
+  const f = fixture(t);
+  f.put(`${consumer}/${outputs[1]}`, 'not an artifact\n');
+
+  const result = f.prepare();
+
+  assert.equal(result.status, 4, result.stdout + result.stderr);
+  assert.equal(existsSync(join(f.cwd, outputs[0])), false);
+  assert.equal(readFileSync(join(f.cwd, outputs[1]), 'utf8'), 'not an artifact\n');
+});
+
+for (const failure of ['exit', 'signal']) {
+  test(`prepare: second generator ${failure} -> retains cause and removes only new artifacts`, (t) => {
+    const f = fixture(t);
+    unlinkSync(join(f.root, 'packages/cli'));
+    f.put('packages/cli/bin/fluo.mjs', `
+      import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+      import { dirname } from 'node:path';
+      const output = process.argv[process.argv.indexOf('--output') + 1];
+      if (process.argv.includes('--check')) process.exit(existsSync(output) ? 0 : 2);
+      if (output.startsWith('tests/')) {
+        ${failure === 'signal' ? "process.kill(process.pid, 'SIGTERM');" : 'process.exit(7);'}
+      } else {
+        mkdirSync(dirname(output), { recursive: true });
+        writeFileSync(output, 'new');
+      }
+    `);
+
+    const result = f.prepare();
+
+    assert.equal(result.status, failure === 'exit' ? 7 : null);
+    assert.equal(result.signal, failure === 'signal' ? 'SIGTERM' : null);
+    for (const output of outputs) assert.equal(existsSync(join(f.cwd, output)), false);
+  });
+}
 
 test('prepare: fresh consumer with only restored CLI dist -> generates artifacts locally', (t) => {
   const f = fixture(t);

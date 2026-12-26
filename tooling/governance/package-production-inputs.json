@@ -1175,7 +1175,7 @@
         ".github/workflows/react-reliability-soak.yml": "436de9a7c1923b171d3d65f9addb60d7c84a8cdb0c51455469b961342f3ed3e9",
         ".github/workflows/release-single-package.yml": "a0ac9e39960ccb5e7f36450c3516455abc2a96b9441945c475fb675e4a893696",
         ".github/workflows/release.yml": "9172084db6c618d85da209c8308a3b465f9b4b42bc5f92051ae71da6a102e84d",
-        "tooling/ci/acquire-build-artifact.mjs": "44eff3f0493226b787eb41a096e1448cc73834eaa1b930d744d6da797b4e6169",
+        "tooling/ci/acquire-build-artifact.mjs": "a5108853da2c69c1e28bde6da0f029d9bfee2de25819360fe16c8c5729fd447c",
         "tooling/release/release-build.mjs": "6e40fd8300d7fd2a6e63e4b0c2a27d06a63bd66f3d03276fc1dcb88d8935a23c",
         "tooling/release/release-intents.mjs": "70747d03b5f46392ccd8e816aa886d2b575fc304c86a306f184c16769366d978",
         "tooling/scripts/run-workspace-build-closure.mjs": "29637d790c3c01605f9ccf643e283cf731c218aae32399a2657429a300dd38b3",

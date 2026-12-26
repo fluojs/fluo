@@ -1,11 +1,12 @@
 import { execFile } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import ts from 'typescript';
-import { afterAll, describe, expect, expectTypeOf, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, expectTypeOf, it } from 'vitest';
 import { createWorkspaceArtifactWriter, withWorkspaceArtifactSnapshot } from '../../../tooling/scripts/run-workspace-build-closure.mjs';
+import { emittedPackage } from '../../../tooling/testing/emitted-package.mjs';
 
 import type {
   PrismaClientLike,
@@ -17,10 +18,9 @@ import type { PrismaAsyncModuleOptions as ModulePrismaAsyncModuleOptions } from 
 import type { PrismaPlatformStatusSnapshotInput as StatusPrismaPlatformStatusSnapshotInput } from './status.js';
 
 const execFileAsync = promisify(execFile);
-const packageRoot = fileURLToPath(new URL('../', import.meta.url));
-const packageDist = join(packageRoot, 'dist');
-const repositoryRoot = fileURLToPath(new URL('../../../', import.meta.url));
-let consumerDirectory: string | undefined;
+let repositoryRoot: string;
+let packageRoot: string;
+let packageDist: string;
 
 type PrismaPublicApiTestTransactionClient = {
   readonly transaction: true;
@@ -61,9 +61,25 @@ function compilePackageRootConsumer(source: string): readonly ts.Diagnostic[] {
 }
 
 describe('@fluojs/prisma public API surface', () => {
+  beforeAll(async () => {
+    // The competing writer must really delete dist, but not another test's input.
+    const source = emittedPackage(import.meta.url, '@fluojs/prisma');
+    repositoryRoot = await mkdtemp(join(tmpdir(), 'fluo-prisma-writer-'));
+    packageRoot = join(repositoryRoot, 'packages/prisma');
+    packageDist = join(packageRoot, 'dist');
+    await mkdir(packageRoot, { recursive: true });
+    await writeFile(join(repositoryRoot, 'pnpm-workspace.yaml'), 'packages:\n  - packages/*\n');
+    await source.consume(async () => {
+      await cp(join(source.directory, 'package.json'), join(packageRoot, 'package.json'));
+      await cp(join(source.directory, 'dist'), packageDist, { recursive: true });
+      await symlink(join(source.directory, 'node_modules'), join(packageRoot, 'node_modules'), 'dir');
+      await symlink(join(source.root, 'node_modules'), join(repositoryRoot, 'node_modules'), 'dir');
+    });
+  });
+
   afterAll(async () => {
-    if (consumerDirectory) {
-      await rm(consumerDirectory, { force: true, recursive: true });
+    if (repositoryRoot) {
+      await rm(repositoryRoot, { force: true, recursive: true });
     }
   });
 
@@ -116,7 +132,7 @@ describe('@fluojs/prisma public API surface', () => {
       ]);
 
       // When
-      consumerDirectory = await mkdtemp(join(packageRoot, '.fluo-prisma-public-api-'));
+      const consumerDirectory = await mkdtemp(join(packageRoot, '.fluo-prisma-public-api-'));
       const consumer = join(consumerDirectory, 'consumer.mjs');
       await writeFile(consumer, [
         "import * as prisma from '@fluojs/prisma';",
@@ -162,6 +178,7 @@ describe('@fluojs/prisma public API surface', () => {
       });
       expect((await writer.exited)[0]).toBe(0);
       expect(writer.events).toEqual(['ready', 'attempt', 'blocked', 'completed']);
+      await expect(readFile(join(packageDist, 'index.js'))).rejects.toMatchObject({ code: 'ENOENT' });
     } finally {
       await writer.stop();
     }

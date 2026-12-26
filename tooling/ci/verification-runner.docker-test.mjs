@@ -37,6 +37,34 @@ test('real Docker: default PATH uses the locked binaries without a workspace man
   ]);
 });
 
+test('real Docker: selected runtime PATH -> exact node, pnpm and npm or fail before consumption', () => {
+  const { tag } = prepareVerificationEnvironment();
+  const root = new URL('../../', import.meta.url).pathname;
+  const output = run('docker', ['run', '--rm', '--platform', 'linux/arm64', '--network', 'none',
+    '-v', `${root}:/workspace:ro`, tag, 'node', '--input-type=module', '-e', `
+      import assert from 'node:assert/strict';
+      import { mkdirSync, symlinkSync } from 'node:fs';
+      import { inspectTaskTools } from './tooling/ci/verification-runner.mjs';
+      import { loadEnvironmentLock } from './tooling/ci/verification-environment.mjs';
+      const lock = loadEnvironmentLock();
+      const observe = (runtime, path) => inspectTaskTools(lock, { runtime }, process.cwd(), { PATH: path, HOME: '/tmp' });
+      for (const runtime of ['primary', 'compat24', 'compat26']) {
+        const bin = '/opt/node/' + lock.node[runtime].version + '/bin';
+        const actual = observe(runtime, bin + ':/usr/local/bin:/usr/bin:/bin');
+        assert.equal(actual.node, 'v' + lock.node[runtime].version);
+        assert.equal(actual.pnpm, lock.pnpm.version);
+        assert.match(actual.npm, /^\\d+\\.\\d+\\.\\d+$/);
+        assert.throws(() => observe(runtime, '/opt/node/24.0.0/bin:/usr/local/bin:/usr/bin:/bin'), /node executable mismatch/);
+      }
+      mkdirSync('/tmp/no-npm');
+      symlinkSync(process.execPath, '/tmp/no-npm/node');
+      symlinkSync('/opt/pnpm/bin/pnpm.cjs', '/tmp/no-npm/pnpm');
+      assert.throws(() => observe('primary', '/tmp/no-npm:/usr/bin:/bin'), /input-preparation.*npm/);
+      process.stdout.write('observed');
+    `]);
+  assert.equal(output, 'observed');
+});
+
 for (const scenario of [
   {
     name: 'email', file: 'packages/email/tests/queue-binary-attachments.node.test.mjs',
@@ -335,20 +363,39 @@ test('real Docker: scoped build archive -> selected clean outputs and authentica
   }
   const manifest = readVerificationManifest();
   manifest.scope.companionEdges = [{ owners: ['fixture-leaf'], tasks: ['native-bun'] }];
+  mkdirSync(join(root, 'tooling/vitest/src'), { recursive: true });
+  copyFileSync(new URL('../vitest/src/packages-global-setup.ts', import.meta.url), join(root, 'tooling/vitest/src/setup.mjs'));
   manifest.tasks.find(({ id }) => id === 'native-bun').commands = [
     { executable: 'pnpm', argv: ['install', '--frozen-lockfile'], cwd: '.' },
     { executable: 'node', argv: ['-e',
       'const fs=require("node:fs");const prepared=require("./tooling/ci/prepared-build.mjs");if(!prepared.verifyPreparedBuild(process.cwd(),process.env.FLUO_VERIFIED_BUILD))throw Error("UNVERIFIED_SCOPED_BUILD");if(fs.existsSync("packages/unselected/dist"))throw Error("UNSELECTED_BUILT");if(!fs.readFileSync("packages/leaf/dist/index.d.ts","utf8").includes("declare"))throw Error("MISSING_DECLARATION");console.log("SCOPED_LINUX_RESTORE_OK",process.platform,process.arch);'], cwd: '.' },
+    { executable: 'pnpm', argv: ['test:verify'], cwd: '.' },
   ];
+  writeFileSync(join(root, 'consumer.mjs'), `
+      import assert from 'node:assert/strict';
+      import fs from 'node:fs';
+      import setup from './tooling/vitest/src/setup.mjs';
+      import { consumerRoot } from './tooling/ci/prepared-build.mjs';
+      setup();
+      const root = consumerRoot(process.cwd());
+      assert.notEqual(root, process.cwd());
+      assert.equal(fs.existsSync(root + '/packages/unselected/dist'), false);
+      const path = '/packages/leaf/dist/index.js';
+      fs.writeFileSync(process.cwd() + path, 'export const value = 99;');
+      assert.throws(() => fs.writeFileSync(root + path, 'changed'), { code: 'EROFS' });
+      assert.equal((await import(root + path)).value, 2);
+      console.log('READ_ONLY_CONSUMER_OK');
+    `);
   writeFileSync(join(root, 'tooling/ci/local-verification-manifest.json'), JSON.stringify(manifest));
   copyFileSync(new URL('../../.gitignore', import.meta.url), join(root, '.gitignore'));
   writeFileSync(join(root, 'pnpm-workspace.yaml'), 'packages:\n  - packages/*\n');
-  writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'scoped-fixture', private: true, packageManager }));
+  writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'scoped-fixture', private: true, packageManager,
+    scripts: { 'test:verify': 'node consumer.mjs' } }));
   mkdirSync(join(root, 'packages/leaf/src'), { recursive: true });
   mkdirSync(join(root, 'packages/unselected'), { recursive: true });
   writeFileSync(join(root, 'packages/leaf/package.json'), JSON.stringify({ name: 'fixture-leaf', version: '1.0.0', scripts: { build: 'node build.mjs' } }));
   writeFileSync(join(root, 'packages/leaf/build.mjs'),
-    'import {mkdirSync,writeFileSync} from "node:fs";mkdirSync("dist",{recursive:true});writeFileSync("dist/index.js","export const value=1;");writeFileSync("dist/index.d.ts","export declare const value: number;");');
+    'import {mkdirSync,writeFileSync,copyFileSync} from "node:fs";mkdirSync("dist",{recursive:true});copyFileSync("src/index.ts","dist/index.js");writeFileSync("dist/index.d.ts","export declare const value: number;");');
   writeFileSync(join(root, 'packages/leaf/src/index.ts'), 'export const value = 1;');
   writeFileSync(join(root, 'packages/unselected/package.json'), JSON.stringify({ name: 'fixture-unselected', version: '1.0.0', scripts: { build: 'node -e "process.exit(99)"' } }));
   run('pnpm', ['install', '--lockfile-only', '--ignore-scripts'], root);
@@ -374,6 +421,7 @@ test('real Docker: scoped build archive -> selected clean outputs and authentica
   assert.equal(built.status, 'passed');
   assert.equal(restored.status, 'passed');
   assert.match(readFileSync(join(output, 'native-bun-1.log'), 'utf8'), /SCOPED_LINUX_RESTORE_OK linux arm64/u);
+  assert.match(readFileSync(join(output, 'native-bun-2.log'), 'utf8'), /READ_ONLY_CONSUMER_OK/u);
   const metadata = JSON.parse(readFileSync(join(artifacts, 'build.json'), 'utf8'));
   assert.equal(metadata.planDigest, plan.semanticDigest);
   assert.deepEqual(metadata.buildDirectories, ['packages/leaf']);
@@ -416,6 +464,19 @@ test('real Docker Linux checkout runs a command and exports failure evidence wit
     executable: 'node', argv: ['-e',
       'const fs=require("node:fs");const root=".omo/platform-nextjs-e2e-fixture";fs.mkdirSync(root,{recursive:true});fs.writeFileSync(root+"/report.json",JSON.stringify({fixture:true}));fs.writeFileSync(root+"/dev.log","NEXT_DIAGNOSTIC_FIXTURE");'], cwd: '.',
   });
+  staticTask.commands.push({ executable: 'pnpm', argv: ['test:verify'], cwd: '.' });
+  mkdirSync(join(root, 'tooling/vitest/src'), { recursive: true });
+  copyFileSync(new URL('../vitest/src/packages-global-setup.ts', import.meta.url), join(root, 'tooling/vitest/src/setup.mjs'));
+  writeFileSync(join(root, 'consumer.mjs'), `
+    import setup from './tooling/vitest/src/setup.mjs';
+    import assert from 'node:assert/strict';
+    import { statSync } from 'node:fs';
+    import { consumerRoot } from './tooling/ci/prepared-build.mjs';
+    setup();
+    const root = consumerRoot(process.cwd());
+    assert.notEqual(root, process.cwd());
+    assert.ok(statSync(root + '/packages/cli/dist/cli.js').mode & 0o111);
+  `);
   for (const id of ['compatibility-floor', 'compatibility-next']) {
     const task = manifest.tasks.find((candidate) => candidate.id === id);
     task.commands = [
@@ -442,7 +503,7 @@ test('real Docker Linux checkout runs a command and exports failure evidence wit
   writeFileSync(join(root, 'package.json'), JSON.stringify({
     name: 'fluo-runner-fixture', version: '1.0.0', private: true, packageManager,
     dependencies: { 'fixture-lib': 'workspace:*', 'fixture-cli': 'workspace:*' },
-    scripts: { 'probe-runtime': 'pnpm exec node -p process.versions.node' },
+    scripts: { 'probe-runtime': 'pnpm exec node -p process.versions.node', 'test:verify': 'node consumer.mjs' },
   }));
   run('pnpm', ['install', '--lockfile-only', '--ignore-scripts'], root);
   run('git', ['init', '-q'], root);

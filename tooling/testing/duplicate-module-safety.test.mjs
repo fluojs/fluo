@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -125,6 +125,19 @@ test('coverage file remains checked JSON rather than generated runtime state', (
   const source = readFileSync(coverageManifestPath(root), 'utf8');
   assert.deepEqual(JSON.parse(source).packages.map((entry) => entry.package), publicPackageNames(root));
   assert.deepEqual(loadCoverageManifest(root).packages.map((entry) => entry.package), publicPackageNames(root));
+});
+
+test('packed runner: ambient build path -> rejects before reading manifests or running installation', async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'fluo-unauthorized-packed-'));
+  const previous = process.env.FLUO_VERIFIED_BUILD;
+  t.after(() => {
+    if (previous === undefined) delete process.env.FLUO_VERIFIED_BUILD;
+    else process.env.FLUO_VERIFIED_BUILD = previous;
+    rmSync(directory, { recursive: true, force: true });
+  });
+  process.env.FLUO_VERIFIED_BUILD = join(directory, 'untrusted.json');
+
+  await assert.rejects(runDuplicateModuleSafety({ root: directory }), /read-only mount/u);
 });
 
 test('non-packed hosts cite their own executable checks without claiming Node execution', () => {
@@ -339,6 +352,7 @@ test('packed runner records distinct artifact paths, topology evidence, and tear
       && command.argv.includes('--ignore-workspace'));
     assert.equal(installs.length, 4);
     for (const install of installs) {
+      assert.equal(dirname(dirname(install.argv[2])), realpathSync(tmpdir()));
       assert.equal(install.cacheHome, join(dirname(install.argv[2]), 'empty-pnpm-cache'));
       assert.ok(install.argv.includes('--ignore-scripts'));
       assert.ok(install.argv.includes('--lockfile=false'));

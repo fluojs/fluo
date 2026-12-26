@@ -1,8 +1,9 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
+import { emittedPackage } from '../../../tooling/testing/emitted-package.mjs';
 
 type ExportTarget = {
   import: string;
@@ -10,11 +11,11 @@ type ExportTarget = {
 };
 
 describe('@fluojs/terminus subpath exports', () => {
-  const packageRoot = fileURLToPath(new URL('../', import.meta.url));
+  const { directory: packageRoot, consume } = emittedPackage(import.meta.url, '@fluojs/terminus');
 
   it('keeps the node and redis subpaths aligned with emitted dist artifacts', () => {
     const packageJson = JSON.parse(
-      readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
+      readFileSync(join(packageRoot, 'package.json'), 'utf8'),
     ) as {
       exports: Record<string, ExportTarget>;
     };
@@ -32,9 +33,9 @@ describe('@fluojs/terminus subpath exports', () => {
   });
 
   it('imports emitted node and redis subpaths with their declarations', () => {
-    const declarationFixture = fileURLToPath(new URL('../test-fixtures/public-subpaths-import.ts', import.meta.url));
+    const declarationFixture = join(packageRoot, 'test-fixtures/public-subpaths-import.ts');
 
-    expect(() => {
+    expect(() => consume(() => {
       execFileSync(
         process.execPath,
         [
@@ -42,7 +43,7 @@ describe('@fluojs/terminus subpath exports', () => {
           '--eval',
           "const [root, node, redis] = await Promise.all([import('@fluojs/terminus'), import('@fluojs/terminus/node'), import('@fluojs/terminus/redis')]); const exports = [node.MemoryHealthIndicator, node.MemoryHealthIndicator.create, redis.RedisHealthIndicator, redis.RedisHealthIndicator.create, redis.createRedisHealthIndicatorProvider]; if (!exports.every((value) => typeof value === 'function') || 'createHttpHealthIndicatorProvider' in root || 'createMemoryHealthIndicator' in node || 'createMemoryHealthIndicatorProvider' in node || 'createRedisHealthIndicator' in redis) process.exitCode = 1;",
         ],
-        { cwd: packageRoot },
+        { cwd: packageRoot, env: { ...process.env, NODE_PATH: '' } },
       );
       execFileSync(
         'pnpm',
@@ -61,8 +62,8 @@ describe('@fluojs/terminus subpath exports', () => {
           'ES2022',
           declarationFixture,
         ],
-        { cwd: packageRoot },
+        { cwd: packageRoot, env: { ...process.env, NODE_PATH: '' } },
       );
-    }).not.toThrow();
+    })).not.toThrow();
   });
 });
