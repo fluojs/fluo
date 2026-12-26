@@ -1,18 +1,12 @@
-import { execFile, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
 
 import ts from 'typescript';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import { builtPackage } from '../../../tooling/testing/emitted-package.mjs';
 
-const execFileAsync = promisify(execFile);
-const packageRootPath = fileURLToPath(new URL('..', import.meta.url));
-const repoRootPath = fileURLToPath(new URL('../../..', import.meta.url));
-const workspaceBuildClosurePath = fileURLToPath(
-  new URL('../../../tooling/scripts/run-workspace-build-closure.mjs', import.meta.url),
-);
+const { directory: packageRootPath, root: repoRootPath } = builtPackage(import.meta.url, '@fluojs/passport');
 const runtimeRootPath = resolve(packageRootPath, 'dist/index.js');
 const declarationRootPath = resolve(packageRootPath, 'dist/index.d.ts');
 const requiredArtifactPaths = [runtimeRootPath, declarationRootPath] as const;
@@ -63,17 +57,6 @@ function formatDiagnostics(diagnostics: readonly ts.Diagnostic[]): string {
 }
 
 describe('@fluojs/passport published cookie preset contract', () => {
-  beforeAll(async () => {
-    if (requiredArtifactPaths.every((artifactPath) => existsSync(artifactPath))) {
-      return;
-    }
-
-    await execFileAsync(process.execPath, [workspaceBuildClosurePath, '@fluojs/passport'], {
-      cwd: repoRootPath,
-      env: process.env,
-    });
-  }, 300_000);
-
   it('removes manual cookie helpers from the published JavaScript entrypoint', () => {
     // Given
     expect(requiredArtifactPaths.every((artifactPath) => existsSync(artifactPath))).toBe(true);

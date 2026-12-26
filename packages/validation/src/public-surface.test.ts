@@ -1,19 +1,13 @@
-import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
+import { pathToFileURL } from 'node:url';
 
 import ts from 'typescript';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import { builtPackage } from '../../../tooling/testing/emitted-package.mjs';
 
-const execFileAsync = promisify(execFile);
-const packageRoot = fileURLToPath(new URL('../', import.meta.url));
+const { directory: packageRoot } = builtPackage(import.meta.url, '@fluojs/validation');
 const packageDist = join(packageRoot, 'dist');
-const repositoryRoot = fileURLToPath(new URL('../../../', import.meta.url));
-const workspaceBuildClosure = fileURLToPath(
-  new URL('../../../tooling/scripts/run-workspace-build-closure.mjs', import.meta.url),
-);
 const fixture = join(packageRoot, 'mapped-types-public-consumer.mts');
 const mappedHelpers = ['PickType', 'OmitType', 'PartialType', 'IntersectionType'] as const;
 
@@ -40,18 +34,10 @@ function compileConsumer(source: string): readonly ts.Diagnostic[] {
 }
 
 describe('@fluojs/validation mapped-type public surface', () => {
-  beforeAll(async () => {
-    await execFileAsync(process.execPath, [workspaceBuildClosure, '@fluojs/validation'], {
-      cwd: repositoryRoot,
-      env: process.env,
-      timeout: 240_000,
-    });
-  }, 300_000);
-
   it('keeps mapped helpers out of cold-built root declarations and runtime', async () => {
     const [rootDeclarations, rootRuntime] = await Promise.all([
       readFile(join(packageDist, 'index.d.ts'), 'utf8'),
-      import(new URL('../dist/index.js', import.meta.url).href),
+      import(pathToFileURL(join(packageDist, 'index.js')).href),
     ]);
 
     for (const helper of mappedHelpers) {

@@ -1,23 +1,17 @@
 import { readFileSync, realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { runWorkspaceBuildClosure } from '../../../tooling/scripts/run-workspace-build-closure.mjs';
+import { builtPackage } from '../../../tooling/testing/emitted-package.mjs';
 
-const packageRootPath = fileURLToPath(new URL('..', import.meta.url));
-const repoRootPath = fileURLToPath(new URL('../../..', import.meta.url));
+const { directory: packageRootPath, consume } = builtPackage(import.meta.url, '@fluojs/http');
 const consumerFixturePath = resolve(packageRootPath, 'src/byte-range-response-consumer.test-fixture.ts');
 
 describe('@fluojs/http published byte range declarations', () => {
   it('type-checks a consumer fixture against the manifest-published root and portable declarations', () => {
-    // Always build the current source closure, and compile while its reader
-    // leases still protect the exact declarations consumed by the compiler.
-    const build = runWorkspaceBuildClosure('@fluojs/http', repoRootPath, {
-      packageManager: 'pnpm',
-      timeoutMs: 300_000,
-      consume: () => {
+    consume(
+      () => {
         const options: ts.CompilerOptions = {
           module: ts.ModuleKind.NodeNext,
           moduleResolution: ts.ModuleResolutionKind.NodeNext,
@@ -65,7 +59,6 @@ describe('@fluojs/http published byte range declarations', () => {
           code,
         })));
       },
-    });
-    expect(build.status, `${build.stdout}\n${build.stderr}`).toBe(0);
+    );
   }, 300_000);
 });

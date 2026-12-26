@@ -1,15 +1,13 @@
 /// <reference types="node" />
 
 import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
-import { runWorkspaceBuildClosure } from '../../../../tooling/scripts/run-workspace-build-closure.mjs';
+import { resolveWorkspaceBuildOrder, withWorkspaceArtifactSnapshot } from '../../../../tooling/scripts/run-workspace-build-closure.mjs';
+import { builtPackage } from '../../../../tooling/testing/emitted-package.mjs';
 
-const packageRootPath = resolve(fileURLToPath(new URL('../..', import.meta.url)));
-const repoRootPath = resolve(fileURLToPath(new URL('../../../..', import.meta.url)));
 const commandTimeoutMs = 180_000;
 const tarBlockSize = 512;
 const consumerDependencyNames = [
@@ -35,6 +33,32 @@ const consumerDependencyNames = [
   'undici-types',
   'typescript',
 ] as const;
+const snapshotPackages = ['@fluojs/email', ...consumerDependencyNames.filter((name) => name.startsWith('@fluojs/'))];
+const source = builtPackage(new URL('../', import.meta.url).href, '@fluojs/email', snapshotPackages);
+
+/**
+ * Copies the emitted packages so a competing writer can delete the packed input
+ * without touching another consumer's workspace. Installed peers are read-only.
+ *
+ * @param workspace Empty disposable workspace owned by this test.
+ */
+export function copyEmailWorkspace(workspace: string): void {
+  source.consume(() => {
+    cpSync(join(source.root, 'pnpm-workspace.yaml'), join(workspace, 'pnpm-workspace.yaml'));
+    cpSync(join(source.root, 'package.json'), join(workspace, 'package.json'));
+    const names = new Set(snapshotPackages.flatMap((name) => resolveWorkspaceBuildOrder(name, source.root)));
+    for (const name of names) {
+      const path = join('packages', name.slice('@fluojs/'.length));
+      const original = join(source.root, path);
+      const copy = join(workspace, path);
+      mkdirSync(copy, { recursive: true });
+      for (const entry of ['package.json', 'README.md', 'dist']) {
+        cpSync(join(original, entry), join(copy, entry), { recursive: true });
+      }
+      symlinkSync(join(original, 'node_modules'), join(copy, 'node_modules'), 'dir');
+    }
+  });
+}
 
 interface PackedManifest {
   readonly name: string;
@@ -93,14 +117,12 @@ function readPackedManifest(tarballPath: string): PackedManifest {
   return JSON.parse(archive.subarray(contentStart, contentEnd).toString('utf8')) as PackedManifest;
 }
 
-function resolveInstalledPackage(packageName: string, fromDirectory: string): string {
+function resolveInstalledPackage(packageName: string, workspace: string): string {
   if (packageName.startsWith('@fluojs/')) {
-    const workspacePackage = join(repoRootPath, 'packages', packageName.slice('@fluojs/'.length));
-    if (existsSync(join(workspacePackage, 'package.json'))) {
-      return workspacePackage;
-    }
+    return join(workspace, 'packages', packageName.slice('@fluojs/'.length));
   }
 
+  const { directory: fromDirectory, root: repoRootPath } = source;
   for (let directory = fromDirectory; ; directory = dirname(directory)) {
     const candidate = join(directory, 'node_modules', ...packageName.split('/'));
     if (existsSync(join(candidate, 'package.json'))) {
@@ -148,11 +170,12 @@ function addPackedDependency(
 /**
  * Creates an offline consumer from locally packed workspace dependencies.
  *
+ * @param workspace Disposable workspace holding the emitted packages.
  * @param observeSnapshot Optional test barrier entered after build and before packing.
  * @param nodemailerDirectory Optional independently installed Nodemailer package for peer compatibility checks.
  * @returns A disposable consumer fixture with its packed manifest and typecheck command.
  */
-export function createPackedEmailConsumer(observeSnapshot?: () => void, nodemailerDirectory?: string): PackedEmailConsumer {
+export function createPackedEmailConsumer(workspace: string, observeSnapshot?: () => void, nodemailerDirectory?: string): PackedEmailConsumer {
   const sandboxPath = mkdtempSync(join(tmpdir(), 'fluo-email-clean-consumer-'));
 
   try {
@@ -161,28 +184,19 @@ export function createPackedEmailConsumer(observeSnapshot?: () => void, nodemail
     mkdirSync(tarballDirectory);
     mkdirSync(consumerDirectory);
     const archives: Record<string, string> = {};
-    let packedManifest: PackedManifest | undefined;
-    const build = runWorkspaceBuildClosure('@fluojs/email', repoRootPath, {
-      packageManager: 'pnpm',
-      timeoutMs: commandTimeoutMs,
-      snapshotPackages: consumerDependencyNames.filter((name) => name.startsWith('@fluojs/')),
-      consume: () => {
-        observeSnapshot?.();
-        const emailTarballPath = packPackage(packageRootPath, tarballDirectory);
-        packedManifest = readPackedManifest(emailTarballPath);
-        archives[packedManifest.name] = `file:${emailTarballPath}`;
-        for (const dependencyName of consumerDependencyNames) {
-          const directory = dependencyName === 'nodemailer' && nodemailerDirectory
-            ? nodemailerDirectory
-            : resolveInstalledPackage(dependencyName, packageRootPath);
-          addPackedDependency(dependencyName, directory, tarballDirectory, archives);
-        }
-      },
+    const packedManifest = withWorkspaceArtifactSnapshot(snapshotPackages, workspace, () => {
+      observeSnapshot?.();
+      const emailTarballPath = packPackage(join(workspace, 'packages/email'), tarballDirectory);
+      const manifest = readPackedManifest(emailTarballPath);
+      archives[manifest.name] = `file:${emailTarballPath}`;
+      for (const dependencyName of consumerDependencyNames) {
+        const directory = dependencyName === 'nodemailer' && nodemailerDirectory
+          ? nodemailerDirectory
+          : resolveInstalledPackage(dependencyName, workspace);
+        addPackedDependency(dependencyName, directory, tarballDirectory, archives);
+      }
+      return manifest;
     });
-    if (build.status !== 0) {
-      throw new Error(`workspace build closure failed with status ${build.status}.\n${build.stdout}\n${build.stderr}`);
-    }
-    if (!packedManifest) throw new Error('Workspace build did not produce the packed Email snapshot.');
 
     const compilerOptions = {
       module: 'ESNext',

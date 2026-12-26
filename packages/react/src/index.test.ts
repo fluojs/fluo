@@ -1,9 +1,8 @@
-import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
+import { pathToFileURL } from 'node:url';
 
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { builtPackage } from '../../../tooling/testing/emitted-package.mjs';
 
 import { FluoError, setFluoErrorContract } from '@fluojs/core';
 
@@ -17,9 +16,8 @@ const forbiddenRootImports = [
   ['react-server-dom-webpack/server', 'React Server Components server'],
 ] as const;
 const nodeEsmExportConditions = new Set(['default', 'import', 'module-sync', 'node', 'node-addons']);
-const buildTimeoutMs = 60_000;
-const runCommand = promisify(execFile);
-const workspaceRoot = new URL('../../../', import.meta.url);
+const { directory } = builtPackage(import.meta.url, '@fluojs/react');
+const packageUrl = pathToFileURL(`${directory}/`);
 
 function readStaticModuleSpecifiers(source: string): string[] {
   return [...source.matchAll(runtimeStaticModuleSpecifierPattern)].flatMap((match) => {
@@ -60,7 +58,7 @@ function resolveWorkspaceBuildUrl(specifier: string): URL | undefined {
     return undefined;
   }
 
-  const packageRoot = new URL(`../../${packageName}/`, import.meta.url);
+  const packageRoot = new URL(`../${packageName}/`, packageUrl);
   const manifest: unknown = JSON.parse(readFileSync(new URL('package.json', packageRoot), 'utf8'));
   const exports = typeof manifest === 'object' && manifest !== null
     ? Reflect.get(manifest, 'exports')
@@ -118,36 +116,7 @@ function collectBuiltNodeDependencyGraph(entrypoint: URL): string[] {
   return nodeImports;
 }
 
-function hasBuiltRootDependencyGraph(): boolean {
-  try {
-    collectBuiltNodeDependencyGraph(new URL('../dist/index.js', import.meta.url));
-    return true;
-  } catch (error) {
-    if (typeof error === 'object' && error !== null && Reflect.get(error, 'code') === 'ENOENT') {
-      return false;
-    }
-
-    throw error;
-  }
-}
-
-async function ensureBuiltRootDependencyGraph(): Promise<void> {
-  if (hasBuiltRootDependencyGraph()) {
-    return;
-  }
-
-  await runCommand(
-    process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm',
-    ['--filter', '@fluojs/react...', 'build'],
-    { cwd: fileURLToPath(workspaceRoot) },
-  );
-}
-
 describe('@fluojs/react root package scaffold', () => {
-  beforeAll(async () => {
-    await ensureBuiltRootDependencyGraph();
-  }, buildTimeoutMs);
-
   it('resolves Node ESM export conditions in declaration order', () => {
     expect(resolveNodeEsmExportTarget({
       import: './dist/portable.js',
@@ -263,7 +232,7 @@ describe('@fluojs/react root package scaffold', () => {
 
   it('keeps every eagerly reachable built root dependency free of Node built-ins', () => {
     // Given: the built package root as resolved by Node's conditional exports.
-    const rootEntrypoint = new URL('../dist/index.js', import.meta.url);
+    const rootEntrypoint = new URL('dist/index.js', packageUrl);
 
     // When: eager static dependencies are followed through workspace export maps.
     const nodeImports = collectBuiltNodeDependencyGraph(rootEntrypoint);

@@ -1,8 +1,8 @@
-import { spawnSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 
 import { expect, it } from 'vitest';
+import { builtPackage } from '../../../tooling/testing/emitted-package.mjs';
 
 const supportedBuildModules = [
   'decorators',
@@ -27,26 +27,14 @@ const expectedDistEntries = supportedBuildModules
   ])
   .concat('metadata')
   .sort();
-const repoRootPath = fileURLToPath(new URL('../../..', import.meta.url));
-const workspaceBuildClosurePath = fileURLToPath(
-  new URL('../../../tooling/scripts/run-workspace-build-closure.mjs', import.meta.url),
-);
 
 it('keeps published build output limited to supported modules', () => {
   // Given
-  const buildResult = spawnSync(
-    process.execPath,
-    [workspaceBuildClosurePath, '@fluojs/core'],
-    {
-      cwd: repoRootPath,
-      encoding: 'utf8',
-    },
-  );
+  const { directory } = builtPackage(import.meta.url, '@fluojs/core');
 
   // When
-  const distEntries = readdirSync(new URL('../dist/', import.meta.url)).sort();
+  const distEntries = readdirSync(join(directory, 'dist')).sort();
 
   // Then
-  expect(buildResult.status, [buildResult.stdout, buildResult.stderr].filter(Boolean).join('\n')).toBe(0);
   expect(distEntries).toEqual(expectedDistEntries);
 }, 300_000);

@@ -1,19 +1,11 @@
-import { execFile } from 'node:child_process';
-import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
+import { pathToFileURL } from 'node:url';
 
 import ts from 'typescript';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import { builtPackage } from '../../../tooling/testing/emitted-package.mjs';
 
-const execFileAsync = promisify(execFile);
-const packageRootPath = fileURLToPath(new URL('..', import.meta.url));
-const repoRootPath = fileURLToPath(new URL('../../..', import.meta.url));
-const buildClosureScriptPath = fileURLToPath(
-  new URL('../../../tooling/scripts/run-workspace-build-closure.mjs', import.meta.url),
-);
-const declarationRootPath = `${packageRootPath}/dist/index.d.ts`;
+const { directory: packageRootPath } = builtPackage(import.meta.url, '@fluojs/passport');
 
 function collectRemovedRefreshExportDiagnostics(fixtureName: string): readonly ts.Diagnostic[] {
   const consumerFixturePath = resolve(packageRootPath, 'test', fixtureName);
@@ -33,19 +25,8 @@ function collectRemovedRefreshExportDiagnostics(fixtureName: string): readonly t
 }
 
 describe('@fluojs/passport removed refresh exports public surface', () => {
-  beforeAll(async () => {
-    if (existsSync(declarationRootPath)) {
-      return;
-    }
-
-    await execFileAsync(process.execPath, [buildClosureScriptPath, '@fluojs/passport'], {
-      cwd: repoRootPath,
-      env: process.env,
-    });
-  }, 300_000);
-
   it('does not restore adapter-owned refresh exports at runtime', async () => {
-    const passport = await import('../dist/index.js');
+    const passport = await import(pathToFileURL(resolve(packageRootPath, 'dist/index.js')).href);
 
     expect('JwtRefreshTokenAdapter' in passport).toBe(false);
     expect('REFRESH_TOKEN_MODULE_OPTIONS' in passport).toBe(false);

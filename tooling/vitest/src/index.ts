@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { InlineConfig } from 'vite';
 import { defineConfig, mergeConfig } from 'vitest/config';
 
 import { fluoBabelDecoratorsPlugin } from '../../vite/src/index.ts';
@@ -180,7 +181,14 @@ export function createFluoVitestWorkspaceConfig(repoRootUrl: string | URL, overr
 
   return mergeConfig(
     defineConfig({
-      plugins: [fluoBabelDecoratorsPlugin()],
+      plugins: [fluoBabelDecoratorsPlugin(), {
+        name: 'fluo:package-local-artifacts',
+        config({ configFile, test }: InlineConfig) {
+          if (configFile && dirname(dirname(configFile)) === join(repoRoot, 'packages') && !test?.globalSetup) {
+            return { test: { globalSetup: fileURLToPath(new URL('./packages-global-setup.ts', import.meta.url)) } };
+          }
+        },
+      }],
       resolve: {
         alias: collectWorkspaceAliases(repoRootUrl),
       },

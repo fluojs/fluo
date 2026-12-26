@@ -4,15 +4,11 @@ import { once } from 'node:events';
 import { lstat, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import { expect, it } from 'vitest';
+import { builtPackage } from '../../../tooling/testing/emitted-package.mjs';
 
-const repoRootPath = fileURLToPath(new URL('../../..', import.meta.url));
-const packagePath = fileURLToPath(new URL('..', import.meta.url));
-const workspaceBuildClosurePath = fileURLToPath(
-  new URL('../../../tooling/scripts/run-workspace-build-closure.mjs', import.meta.url),
-);
+const { directory: packagePath } = builtPackage(import.meta.url, '@fluojs/graphql');
 
 type ProcessResult = {
   readonly exitCode: number | null;
@@ -177,12 +173,6 @@ it('settles a real pending Node process before returning its timeout or assertio
 
 it('boots the built ESM runtime while patching the mutable GraphQL helper owner', async () => {
   // Given
-  const buildResult = await runNodeProcess(
-    [workspaceBuildClosurePath, '@fluojs/graphql'],
-    repoRootPath,
-  );
-  expect(buildResult.exitCode, [buildResult.stdout, buildResult.stderr].filter(Boolean).join('\n')).toBe(0);
-  expect(buildResult.signal).toBeNull();
   const driver = `
     import { createRequire } from 'node:module';
     import { Container } from '@fluojs/di';
@@ -310,7 +300,6 @@ it('boots the built ESM runtime while patching the mutable GraphQL helper owner'
   );
 
   // Then
-  expect(buildResult.exitCode, [buildResult.stdout, buildResult.stderr].filter(Boolean).join('\n')).toBe(0);
   expect(driverResult.exitCode, [driverResult.stdout, driverResult.stderr].filter(Boolean).join('\n')).toBe(0);
   expect(driverResult.signal).toBeNull();
 }, 300_000);

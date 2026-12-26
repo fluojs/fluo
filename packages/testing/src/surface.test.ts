@@ -3,11 +3,11 @@ import { once } from 'node:events';
 import { existsSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 import type { Mock } from 'vitest';
 import { describe, expect, it } from 'vitest';
+import { builtPackage } from '../../../tooling/testing/emitted-package.mjs';
 import * as fetchStyleWebsocket from './conformance/fetch-style-websocket-conformance.js';
 import * as conformance from './conformance/platform-conformance.js';
 import * as platformShellLifecycle from './conformance/platform-shell-lifecycle-conformance.js';
@@ -76,10 +76,8 @@ type _WebErrorRepresentationOptionsArePublic = Assert<
   >
 >;
 
-const packageRoot = new URL('..', import.meta.url);
-const packageRootPath = fileURLToPath(packageRoot);
-const repoRootPath = fileURLToPath(new URL('../../..', import.meta.url));
-const packageJsonPath = new URL('../package.json', import.meta.url);
+const { directory: packageRootPath } = builtPackage(import.meta.url, '@fluojs/testing');
+const packageJsonPath = resolve(packageRootPath, 'package.json');
 const execFileAsync = promisify(execFile);
 const CHILD_PROCESS_TIMEOUT_MS = 240_000;
 const PROCESS_TERMINATION_CONFIRM_TIMEOUT_MS = 5_000;
@@ -283,12 +281,6 @@ async function runNodeProcess(
     child.off('close', onClose);
     destroyOwnedStdio([child.stdin, child.stdout, child.stderr], hasPrimaryError);
   }
-}
-
-async function runBuild(): Promise<void> {
-  const scriptPath = fileURLToPath(new URL('../../../tooling/scripts/run-workspace-build-closure.mjs', import.meta.url));
-
-  await runNodeProcess([scriptPath, '@fluojs/testing'], repoRootPath);
 }
 
 describe('@fluojs/testing surface', () => {
@@ -586,8 +578,6 @@ describe('@fluojs/testing surface', () => {
   }, DESCENDANT_TIMEOUT_TEST_TIMEOUT_MS);
 
   it('builds published harness declarations and imports every public subpath', async () => {
-    await runBuild();
-
     const packageJson = JSON.parse(readFileSync(packageJsonPath, 'utf8')) as {
       exports: Record<string, { import: string; types: string }>;
     };

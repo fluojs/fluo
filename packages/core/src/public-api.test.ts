@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
+import { builtPackage } from '../../../tooling/testing/emitted-package.mjs';
 
 import type {
   AsyncModuleOptions,
@@ -125,23 +125,7 @@ const documentedInternalRuntimeExports = [
   'metadataSymbol',
 ] as const;
 
-const packageRoot = new URL('..', import.meta.url);
-const packageRootPath = fileURLToPath(packageRoot);
-const repoRootPath = fileURLToPath(new URL('../../..', import.meta.url));
-const workspaceBuildClosurePath = fileURLToPath(
-  new URL('../../../tooling/scripts/run-workspace-build-closure.mjs', import.meta.url),
-);
-
-function buildCorePackage(): void {
-  const result = spawnSync(process.execPath, [workspaceBuildClosurePath, '@fluojs/core'], {
-    cwd: repoRootPath,
-    encoding: 'utf8',
-  });
-
-  expect(result.status, [result.stdout, result.stderr].filter(Boolean).join('\n')).toBe(0);
-}
-
-function probeRootImportSymbolMetadata(): void {
+function probeRootImportSymbolMetadata(packageRootPath: string): void {
   const script = `
     const describeDescriptor = (descriptor) => descriptor
       ? JSON.stringify({
@@ -184,9 +168,9 @@ function probeRootImportSymbolMetadata(): void {
 
 describe('@fluojs/core public API surface', () => {
   it('keeps cold root-package import side-effect free for Symbol.metadata', () => {
-    buildCorePackage();
+    const { directory } = builtPackage(import.meta.url, '@fluojs/core');
 
-    probeRootImportSymbolMetadata();
+    probeRootImportSymbolMetadata(directory);
   }, 300_000);
 
   it('keeps documented root-barrel exports for application code', async () => {
