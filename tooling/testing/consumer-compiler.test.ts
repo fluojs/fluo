@@ -16,7 +16,7 @@ function fixture() {
   };
   const source = 'import { value } from "owner"; const n: number = value;';
   const describe = (diagnostics: readonly ts.Diagnostic[]) => diagnostics.map((d) => ({
-    file: d.file?.fileName, start: d.start, length: d.length, code: d.code,
+    file: d.file?.fileName, start: d.start, length: d.length, code: d.code, category: d.category,
     message: ts.flattenDiagnosticMessageText(d.messageText, '\n'),
   }));
   return {
@@ -53,6 +53,30 @@ it('re-resolves a transitive package export even when both declarations are unch
   redirect('./b.d.ts', './a.d.ts');
   compare([2322, 2322]);
   redirect('./a.d.ts', './b.d.ts');
+  compare([]);
+});
+
+it('reports the nested dependency type when identical package IDs stop redirecting', ({ onTestFinished }) => {
+  const { root, entry, start } = fixture();
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+  const manifest = (types: string) => JSON.stringify({ name: 'dep', version: '1.0.0', type: 'module', exports: { types } });
+  for (const [base, type] of [[root, 'number'], [join(root, 'nested'), 'string']] as const) {
+    const dep = join(base, 'node_modules/dep');
+    mkdirSync(dep, { recursive: true });
+    writeFileSync(join(dep, 'package.json'), manifest('./index.d.ts'));
+    writeFileSync(join(dep, 'index.d.ts'), 'export { value } from "./inner.js";');
+    writeFileSync(join(dep, 'inner.d.ts'), `export declare const value: ${type};`);
+  }
+  writeFileSync(entry, 'import "dep"; export { value } from "./nested/entry.mjs";');
+  writeFileSync(join(root, 'nested/entry.mts'), 'export { value } from "dep";');
+  writeFileSync(join(root, 'node_modules/dep/alternate.d.ts'), 'export declare const value: number;');
+  const outer = join(root, 'node_modules/dep/package.json');
+  const compare = start();
+
+  compare([]);
+  writeFileSync(outer, manifest('./alternate.d.ts'));
+  compare([2322]);
+  writeFileSync(outer, manifest('./index.d.ts'));
   compare([]);
 });
 
