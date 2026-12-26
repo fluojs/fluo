@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { buildVerificationPlan, digest, readVerificationManifest, semanticPlanDigest } from './local-verification.mjs';
+import { buildVerificationPlan, digest, readVerificationManifest, selectedToolsMatch, semanticPlanDigest, taskToolPolicy } from './local-verification.mjs';
 import { buildOutputs, checkInstalledOutputs, preparedRoot, recordPreparedBuild } from './prepared-build.mjs';
 import { imageKeyFor, loadWorkspaceEnvironmentLock, prepareVerificationEnvironment, validateVerificationEnvironment } from './verification-environment.mjs';
 
@@ -105,6 +105,9 @@ export function validateTaskResult(plan, task, result, output, artifacts) {
     || !Array.isArray(result.logs) || result.logs.length !== task.commands.length
     || !Array.isArray(result.artifacts) || !result.environment) throw new TypeError(`invalid task result ${task.id}`);
   validateVerificationEnvironment({ lock: plan.environment.lock, actual: result.environment, imageKey: result.imageKey });
+  if (!selectedToolsMatch(taskToolPolicy(plan.environment.lock, task), result.environment.selected)) {
+    throw new TypeError(`selected task tools mismatch: ${task.id}`);
+  }
   const logRoot = realpathSync(output);
   const artifactRoot = realpathSync(artifacts);
   for (const [index, command] of task.commands.entries()) {
@@ -217,9 +220,8 @@ export function runHostChecks(plan, output, sourceRoot = process.cwd()) {
   return validateHostChecks(plan, result, output);
 }
 
-const nodeVersion = (lock, task) => lock.node[task.runtime === 'runtimeFloor' ? 'floor' : task.runtime].version;
 const runtimePath = (lock, task, command) => {
-  const version = nodeVersion(lock, task);
+  const { node: version } = taskToolPolicy(lock, task);
   const prefix = `/opt/node/${version}/bin`;
   const extra = command.executable === 'bun' ? `/opt/bun/${command.runtimeVersion}` : null;
   return [extra, prefix, '/opt/bun/1.4.0', '/usr/local/bin', '/usr/bin', '/bin'].filter(Boolean).join(':');
@@ -383,7 +385,8 @@ function preparationLength(plan, task) {
 }
 
 export function inspectTaskTools(lock, task, cwd, env) {
-  const version = nodeVersion(lock, task);
+  const policy = taskToolPolicy(lock, task);
+  const version = policy.node;
   const observe = (name, path, expected) => {
     const options = { cwd, env, timeout: 10_000 };
     const actual = execute('/bin/sh', ['-ec', 'command -v "$1"', 'probe', name], options);
@@ -394,8 +397,9 @@ export function inspectTaskTools(lock, task, cwd, env) {
   };
   try {
     const node = observe('node', `/opt/node/${version}/bin/node`, `v${version}`);
-    if (task.runtime === 'runtimeFloor') return { node };
-    const pnpm = observe('pnpm', '/opt/pnpm/bin/pnpm.cjs', lock.pnpm.version);
+    if (!policy.pnpm) return { node };
+    const pnpm = observe('pnpm', '/opt/pnpm/bin/pnpm.cjs', policy.pnpm);
+    if (!policy.requiresNpm) return { node, pnpm };
     const npm = observe('npm', `/opt/node/${version}/lib/node_modules/npm/bin/npm-cli.js`);
     return { node, pnpm, npm };
   } catch (error) {
@@ -438,7 +442,8 @@ function insideTask(plan, task, output, artifacts, preparing) {
   const bootstrap = consuming ? JSON.parse(readFileSync(progress, 'utf8')) : null;
   const directories = selectedDirectories(plan);
   const lock = plan.environment.lock;
-  const version = nodeVersion(lock, task);
+  const policy = taskToolPolicy(lock, task);
+  const version = policy.node;
   const node = `/opt/node/${version}/bin/node`;
   const env = commandEnvironment(plan, task, task.commands[0]);
   if (execute('git', ['rev-parse', 'HEAD'], { cwd: root }) !== plan.source.headSha
@@ -449,6 +454,9 @@ function insideTask(plan, task, output, artifacts, preparing) {
   const startedAt = bootstrap?.startedAt ?? new Date().toISOString();
   const environment = bootstrap?.environment ?? inspectEnvironment(root);
   validateVerificationEnvironment({ lock: plan.environment.lock, actual: environment, imageKey: plan.environment.imageKey });
+  if (consuming && !selectedToolsMatch(policy, bootstrap.environment?.selected)) {
+    throw new Error('selected preparation tools mismatch');
+  }
   environment.selected = inspectTaskTools(lock, task, root, env);
   const commands = bootstrap?.commands ?? [];
   const logs = bootstrap?.logs ?? [];

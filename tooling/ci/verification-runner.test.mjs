@@ -7,7 +7,7 @@ import test from 'node:test';
 
 import { buildVerificationPlan, digest, semanticPlanDigest } from './local-verification.mjs';
 import { buildOutputs } from './prepared-build.mjs';
-import { aggregateResults, installationDigest, restoreBuildInputs, validateHostChecks, validatePlan } from './verification-runner.mjs';
+import { aggregateResults, installationDigest, restoreBuildInputs, validateHostChecks, validatePlan, validateTaskResult } from './verification-runner.mjs';
 
 const script = new URL('./verification-runner.mjs', import.meta.url).pathname;
 const run = (name, args, cwd) => {
@@ -253,9 +253,11 @@ test('aggregate requires every full PR shard result and rejects cancelled jobs d
   const artifacts = join(root, 'artifacts');
   mkdirSync(output, { recursive: true });
   mkdirSync(artifacts, { recursive: true });
-  const environment = syntheticEnvironment(plan.environment.lock);
   const identityBoundary = { headSha: plan.source.headSha, treeSha: plan.source.treeSha, statusDigest: digest('') };
   for (const task of plan.tasks) {
+    const environment = syntheticEnvironment(plan.environment.lock);
+    environment.selected = task.runtime === 'runtimeFloor' ? { node: `v${environment.node.floor}` }
+      : { node: `v${environment.node[task.runtime]}`, pnpm: environment.pnpm, npm: '11.19.0' };
     const logs = [];
     const commands = [];
     for (const [index, command] of task.commands.entries()) {
@@ -293,6 +295,31 @@ test('aggregate requires every full PR shard result and rejects cancelled jobs d
   assert.equal(results.length, 25);
   assert.ok(results.some(({ taskId }) => taskId === 'react-product'));
   assert.ok(results.some(({ taskId }) => taskId === 'compatibility-floor-smoke'));
+  for (const [id, runtime] of [
+    ['build', 'compat24'], ['compatibility-floor-1', 'primary'],
+    ['compatibility-next-smoke', 'compat24'], ['runtime-floor', 'primary'],
+  ]) {
+    const task = plan.tasks.find((item) => item.id === id);
+    const original = results.find((item) => item.taskId === id);
+    const { selected, node } = original.environment;
+    const altered = [undefined, null, {}, { ...selected, node: `v${node[runtime]}` }];
+    if (id !== 'runtime-floor') {
+      altered.push({ ...selected, pnpm: undefined }, { ...selected, pnpm: '10.4.2' });
+    }
+    for (const observed of altered) {
+      const changed = { ...original, environment: { ...original.environment, selected: observed } };
+      assert.throws(() => validateTaskResult(plan, task, changed, output, artifacts), /selected/u, id);
+    }
+  }
+  const producerPath = join(output, 'build.json');
+  const producer = JSON.parse(readFileSync(producerPath, 'utf8'));
+  delete producer.environment.selected.npm;
+  writeFileSync(producerPath, JSON.stringify(producer));
+  assert.equal(aggregateResults(plan, output, artifacts, jobs).length, 25);
+  delete producer.environment.selected;
+  writeFileSync(producerPath, JSON.stringify(producer));
+  assert.throws(() => aggregateResults(plan, output, artifacts, jobs), /selected/u);
+  writeFileSync(producerPath, JSON.stringify(results.find(({ taskId }) => taskId === 'build')));
   for (const result of ['failure', 'cancelled', 'skipped']) {
     assert.throws(() => aggregateResults(plan, output, artifacts, { ...jobs, host: { result } }), /job failed/u);
   }

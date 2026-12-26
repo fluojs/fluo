@@ -44,22 +44,36 @@ test('real Docker: selected runtime PATH -> exact node, pnpm and npm or fail bef
     '-v', `${root}:/workspace:ro`, tag, 'node', '--input-type=module', '-e', `
       import assert from 'node:assert/strict';
       import { mkdirSync, symlinkSync } from 'node:fs';
+      import { readVerificationManifest } from './tooling/ci/local-verification.mjs';
       import { inspectTaskTools } from './tooling/ci/verification-runner.mjs';
       import { loadEnvironmentLock } from './tooling/ci/verification-environment.mjs';
       const lock = loadEnvironmentLock();
-      const observe = (runtime, path) => inspectTaskTools(lock, { runtime }, process.cwd(), { PATH: path, HOME: '/tmp' });
-      for (const runtime of ['primary', 'compat24', 'compat26']) {
+      const { tasks } = readVerificationManifest();
+      const task = id => tasks.find(item => item.id === id);
+      const observe = (item, path) => inspectTaskTools(lock, item, process.cwd(), { PATH: path, HOME: '/tmp' });
+      for (const id of ['starters', 'compatibility-floor', 'compatibility-next']) {
+        const { runtime } = task(id);
         const bin = '/opt/node/' + lock.node[runtime].version + '/bin';
-        const actual = observe(runtime, bin + ':/usr/local/bin:/usr/bin:/bin');
+        const actual = observe(task(id), bin + ':/usr/local/bin:/usr/bin:/bin');
         assert.equal(actual.node, 'v' + lock.node[runtime].version);
         assert.equal(actual.pnpm, lock.pnpm.version);
         assert.match(actual.npm, /^\\d+\\.\\d+\\.\\d+$/);
-        assert.throws(() => observe(runtime, '/opt/node/24.0.0/bin:/usr/local/bin:/usr/bin:/bin'), /node executable mismatch/);
+        assert.throws(() => observe(task(id), '/opt/node/24.0.0/bin:/usr/local/bin:/usr/bin:/bin'), /node executable mismatch/);
       }
       mkdirSync('/tmp/no-npm');
       symlinkSync(process.execPath, '/tmp/no-npm/node');
+      const path = '/tmp/no-npm:/usr/bin:/bin';
+      assert.throws(() => observe(task('native-bun'), path), /input-preparation.*pnpm/);
       symlinkSync('/opt/pnpm/bin/pnpm.cjs', '/tmp/no-npm/pnpm');
-      assert.throws(() => observe('primary', '/tmp/no-npm:/usr/bin:/bin'), /input-preparation.*npm/);
+      for (const id of ['starters', 'studio', 'packages-2']) {
+        assert.throws(() => observe(task(id), path), /input-preparation.*probe npm/);
+      }
+      for (const id of ['native-bun', 'native-web', 'build', 'packed', 'react-product']) {
+        assert.deepEqual(observe(task(id), path), { node: process.version, pnpm: lock.pnpm.version });
+      }
+      symlinkSync('/opt/node/' + lock.node.compat24.version + '/bin/npm', '/tmp/no-npm/npm');
+      assert.throws(() => observe(task('studio'), path), /input-preparation.*npm executable mismatch/);
+      assert.deepEqual(observe(task('runtime-floor'), '/opt/node/24.0.0/bin:/usr/bin:/bin'), { node: 'v24.0.0' });
       process.stdout.write('observed');
     `]);
   assert.equal(output, 'observed');
@@ -416,6 +430,13 @@ test('real Docker: scoped build archive -> selected clean outputs and authentica
   writeFileSync(path, JSON.stringify(plan));
 
   const built = runTask(plan, 'build', output, artifacts, path, root);
+  const producerPath = join(output, 'build.json');
+  const wrongRuntime = structuredClone(built);
+  wrongRuntime.environment.selected.node = `v${plan.environment.lock.node.compat24.version}`;
+  writeFileSync(producerPath, JSON.stringify(wrongRuntime));
+  assert.throws(() => runTask(plan, 'native-bun', output, artifacts, path, root), /selected/u);
+  assert.equal(existsSync(join(output, 'native-bun-0.log')), false);
+  writeFileSync(producerPath, JSON.stringify(built));
   const restored = runTask(plan, 'native-bun', output, artifacts, path, root);
 
   assert.equal(built.status, 'passed');

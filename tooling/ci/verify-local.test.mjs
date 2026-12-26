@@ -141,7 +141,9 @@ import { dirname, join } from 'node:path';
 import { digest } from './local-verification.mjs';
 export { aggregateResults, validateTaskResult } from ${JSON.stringify(actualRunner)};
 const put = (path, bytes) => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, bytes); };
-const environment = lock => ({
+const environment = (lock,runtime) => ({
+  selected:runtime==='runtimeFloor'?{node:'v'+lock.node.floor.version}
+    :{node:'v'+lock.node[runtime].version,pnpm:lock.pnpm.version,npm:'11.19.0'},
   os:'linux', arch:lock.platform.arch==='arm64'?'arm64':'x64',
   node:Object.fromEntries(Object.entries(lock.node).map(([key,item])=>[key,item.version])),
   bun:Object.fromEntries(Object.entries(lock.bun).map(([key,item])=>[key,item.version])),
@@ -178,7 +180,7 @@ export function runTask(plan, id, output, artifacts) {
   const identity={headSha:plan.source.headSha,treeSha:plan.source.treeSha,statusDigest:digest('')};
   const result={version:2,status:'passed',taskId:id,headSha:plan.source.headSha,treeSha:plan.source.treeSha,
     planDigest:plan.semanticDigest,imageKey:plan.environment.imageKey,imageId:'sha256:'+'1'.repeat(64),
-    environment:environment(plan.environment.lock),logs,artifacts:files,
+    environment:environment(plan.environment.lock,task.runtime),logs,artifacts:files,
     commands:task.commands.map(command=>({command,exitCode:0,signal:null,spawnError:null,
       identityBefore:identity,identityAfter:identity}))};
   put(join(output,id+'.json'),JSON.stringify(result));

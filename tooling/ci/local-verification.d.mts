@@ -83,6 +83,12 @@ export type VerificationReceiptEvidence = {
 
 export function digest(value: string | Buffer): string;
 export function semanticPlanDigest(plan: VerificationPlan): string;
+export function taskToolPolicy(lock: VerificationPlan['environment']['lock'], task: VerificationTask): {
+  readonly node: string;
+  readonly pnpm: string | undefined;
+  readonly requiresNpm: boolean;
+};
+export function selectedToolsMatch(policy: ReturnType<typeof taskToolPolicy>, selected: unknown): boolean;
 export function manifestPath(root: string): string;
 export function readVerificationManifest(path?: URL | string): VerificationManifest;
 export function buildVerificationPlan(input: {
