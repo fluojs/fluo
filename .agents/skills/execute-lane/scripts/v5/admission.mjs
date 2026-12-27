@@ -12,6 +12,11 @@ export function hasHistory(state) {
   return Boolean(state.last || state.firstFailure || state.candidate || state.facts.failedChecks);
 }
 
+// A retry spends one unit when a check actually ran, regardless of its verdict.
+export function retryDebit(start, close) {
+  return start.recovery && close.checks?.length ? 1 : 0;
+}
+
 function matchesCandidate({ start, result }, candidate, ref) {
   const { target, input, approval } = result;
   return candidate?.id === start.id && start.action === 'implement' && start.head === start.base
@@ -40,12 +45,15 @@ function history(state, owner, gate) {
   const next = { ...facts };
   let latest;
   let earliestFailure;
+  let spent = 0;
   let target;
   let cursor = last;
   while (cursor) {
     const ref = cursor;
     const event = readEvent(owner, ref, pending.has('verify') && Boolean(facts.review?.acceptanceDigest));
     const { start, result } = event;
+    spent += retryDebit(start, result.close);
+    if (!result.previous) { spent += start.usedRetries ?? 0; }
     identity ??= start.checkoutIdentity;
     requireEvidence(identity && identity === start.checkoutIdentity, 'mismatched owner or attempt');
     const { action } = start;
@@ -90,6 +98,7 @@ function history(state, owner, gate) {
   if (Object.entries(facts.failedChecks ?? {}).some(([stage, failure]) => failedChecks[stage] !== failure)) { return null; }
   if (latest ? latest !== facts.failure : firstFailure && facts.failure) { return null; }
   if (latest && candidate) { next.failedChecks = failedChecks; }
+  if (earliestFailure || spent) { next.usedRetries = spent; }
   const admitted = admittedCredit(next, replacements);
   // A merge skips normal candidate selection, but a new cleanup still consumes
   // current review authority. An already observed cleanup has its own sealed key.

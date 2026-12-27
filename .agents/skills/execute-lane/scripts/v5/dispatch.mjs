@@ -57,6 +57,7 @@ function prepare(state, live, dispatch) {
   const start = { id, epoch, lane, issue, repository, execution, checkout, checkoutIdentity: identity, branch, head, tree, action, revision,
     base: obs.baseSha, contractDigest, contract: facts.contract, intakeDigest: facts.intakeDigest, environmentDigest, operations,
     platform: process.platform, purposeVersion: state.purposeVersion, recovery: facts.failure ? obs.recovery : null };
+  if (facts.usedRetries !== undefined) { start.usedRetries = facts.usedRetries; }
   if (facts.failedChecks) { start.failedChecks = facts.failedChecks; }
   requireEvidence(isDigest(environmentDigest) && ['darwin', 'linux'].includes(start.platform), 'environment');
   if (action === 'verify-local') {

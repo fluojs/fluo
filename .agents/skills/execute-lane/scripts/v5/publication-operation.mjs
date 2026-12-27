@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { digest, exactKeys, isSha } from './contract.mjs';
+import { digest, exactKeys, isDigest, isSha } from './contract.mjs';
 
 /** @import {State, Request} from './publish.mjs' */
 
@@ -59,14 +59,18 @@ export function completed(state, operation) {
 
 // A cleanup may be the only witness to an external merge. A checkout
 // observation never selects which of these results still exist.
-export function mergeConflict(state, { pr, head, tree }) {
-  const { facts, pending } = state;
+export function mergeConflict(state, { pr, head, tree, issueState }) {
+  const { facts, pending, push } = state;
   const link = facts.links.find(item => item.issue === facts.issue);
   const byNumber = new Map();
+  let hasPriorLink = false;
   for (const receipt of [state.merge, state.cleanup, ...Object.values(state.observed ?? {})]) {
-    if (receipt?.status !== 'observed' || receipt.link?.issue !== facts.issue
-      || (receipt !== state.merge && receipt.mergeSha === undefined)) { continue; }
+    if (receipt?.status !== 'observed' || receipt.link?.issue !== facts.issue) { continue; }
     const { number, head: mergedHead } = receipt.link;
+    if (receipt !== state.merge && receipt.mergeSha === undefined) {
+      if (number === link?.number) { hasPriorLink = true; }
+      continue;
+    }
     const results = byNumber.get(number) ?? new Map();
     if (!isSha(receipt.mergeSha) || (results.has(mergedHead) && results.get(mergedHead) !== receipt.mergeSha)) {
       return true;
@@ -82,14 +86,27 @@ export function mergeConflict(state, { pr, head, tree }) {
   const current = candidate && isSha(candidate.head) && isSha(candidate.tree) ? candidate.head : null;
   const matchesCheckout = current && current === head && candidate.tree === tree;
   if (!pr) {
-    return Boolean(link) || !matchesCheckout || [...byNumber.values()].some(results => results.has(current));
+    // A new branch can still be proposed, but losing a PR cannot close an issue.
+    return issueState !== 'OPEN' || facts.cancelled === true || Boolean(link) || !matchesCheckout
+      || [...byNumber.values()].some(results => results.has(current));
   }
   const results = byNumber.get(pr.number);
   if (!link && pending?.effect === 'create-pr') { return Boolean(results); }
   if (!link || link.number !== pr.number) { return true; }
   if (!results) { return false; }
+
+  // Only the settled push slot establishes a new old-ref. The history can
+  // contain earlier visits to the very same head, including before a merge.
+  const pushed = push?.link?.issue === facts.issue && push.link.number === link.number;
+  if (pushed) {
+    if (push.status !== 'observed' || !isDigest(push.key) || !isDeepStrictEqual(push.link, link)) { return true; }
+    if (Object.hasOwn(state.observed ?? {}, push.key) && !isDeepStrictEqual(state.observed[push.key], push)) { return true; }
+  }
+  const established = pushed || results.has(link.head);
+  if (!established && hasPriorLink) { return true; }
   const recorded = results.get(pr.head);
   if (pr.state === 'MERGED') {
+    if (pr.head !== link.head || (!established && pending?.action !== 'merge')) { return true; }
     if (recorded && recorded !== pr.mergeSha) { return true; }
     if (current && results.has(current)) { return pr.head !== current; }
     return recorded ? results.size !== 1 : pr.head !== current;
@@ -99,12 +116,12 @@ export function mergeConflict(state, { pr, head, tree }) {
   // recomputes the complete operation and reconciles the remote before recording.
   if (pending?.action === 'push' && pending.previous === link.head && pending.number === link.number
     && pr.state === 'OPEN' && pr.head === pending.head) {
-    return Boolean(recorded);
+    return !established || Boolean(recorded);
   }
   // Only a distinct stored candidate can enter the ordinary publication
   // gates (verification, review, local checks and active approvals).
   if (!matchesCheckout || results.has(current)) { return true; }
-  return pr.state !== 'OPEN' || link.head !== pr.head || (!recorded && pr.head !== current);
+  return pr.state !== 'OPEN' || link.head !== pr.head || (!established && pr.head !== current);
 }
 
 export function recordObservation(state, receipt) {

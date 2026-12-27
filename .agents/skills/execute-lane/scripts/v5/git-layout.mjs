@@ -1,5 +1,5 @@
 import { lstatSync, readFileSync, realpathSync } from 'node:fs';
-import { isAbsolute, join } from 'node:path';
+import { isAbsolute, join, relative } from 'node:path';
 import { git } from '../issue-ownership-git.mjs';
 import { requireEvidence } from './evidence.mjs';
 import { gitFileVersion, watchInput } from './inputs.mjs';
@@ -8,6 +8,24 @@ import { gitFileVersion, watchInput } from './inputs.mjs';
 // regardless of diff.ignoreSubmodules, submodule.*.ignore or diff.submodule.
 export const evidenceDiff = Object.freeze(['--ignore-submodules=none', '--submodule=short',
   '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', '--full-index']);
+
+export function directoryIdentity(path) {
+  const entry = lstatSync(path, { bigint: true, throwIfNoEntry: false });
+  return entry?.isDirectory() ? `${entry.dev}:${entry.ino}` : null;
+}
+
+// Git uses the filesystem spelling of every component, even when an old
+// index name still resolves. Resolve only directories reached without links.
+export function gitlinkPath(checkout, name, identity) {
+  if (!identity) { return name; }
+  const path = join(checkout, name);
+  requireEvidence(directoryIdentity(path) === identity, 'checkout changed during inspection');
+  requireEvidence(realpathSync(path) === path, 'redirected work');
+  const physical = realpathSync.native(path);
+  requireEvidence(physical.startsWith(`${checkout}/`) && directoryIdentity(physical) === identity,
+    'checkout changed during inspection');
+  return relative(checkout, physical);
+}
 
 // Keep the spelling Git followed as well as its destination. Normalizing
 // ".." before crossing a symlink can select a different common directory.

@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { candidateApproval, evaluate } from './admission.mjs';
+import { candidateApproval, evaluate, retryDebit } from './admission.mjs';
 import { inspectCheckout } from './attempt-checkout.mjs';
 import { settleCapacity } from './capacity.mjs';
 import { isDigest } from './contract.mjs';
@@ -106,7 +106,7 @@ function project(state, context, evidence) {
   const eligible = status === 'passed' && (start.action === 'verify' || satisfiesLocal(facts.local, facts.review, context.live.obs));
   const last = save(dir, { ...evidence, status, checked, approval, eligible, previous: state.last ?? null });
   const next = { ...state, last, attempt: null, revision: state.revision + 1 };
-  if (facts.failure && evidence.close.checks?.length) { facts.usedRetries++; }
+  if (start.recovery) { facts.usedRetries += retryDebit(start, evidence.close); }
   // Check outcome and worktree custody are independent facts. A freeze
   // must not hide the first failure when its blocker is later resolved.
   if (checked.status === 'failed') {
@@ -172,6 +172,8 @@ export async function reconcileAttempt(id, io) {
   const { pendingAttempt, ...projected } = captured.facts;
   // A resumed close may have been reprojected from an older store view.
   const facts = before.attempt.close && captured.attempt.binding ? replaceCredit(projected, start) : projected;
+  // Even a stopped or sealed attempt settles from its admitted starting cost.
+  if (start.usedRetries !== undefined) { facts.usedRetries = start.usedRetries; }
   requireEvidence(pendingAttempt === input.sha256, 'pending attempt mismatch');
   const state = { ...captured, facts };
   const evidence = load(dir, close);

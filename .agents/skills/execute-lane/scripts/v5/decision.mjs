@@ -207,7 +207,7 @@ function prerequisites(context, outcome) {
   }
   const changed = drift(context);
   if (changed) { return blocked(changed, 'recontract'); }
-  if (outcome) { return recoveryGate(context); }
+  if (outcome) { return null; }
   for (const edge of entry.dependencies) {
     const matches = obs.dependencies.filter(dep => dep?.issue === edge.issue);
     const reason = unmet(edge, matches.length === 1 ? matches[0] : null, context);
@@ -215,7 +215,7 @@ function prerequisites(context, outcome) {
       return wait(reason, { issue: edge.issue, event: 'dependency' });
     }
   }
-  return recoveryGate(context) ?? candidateInput(context);
+  return candidateInput(context);
 }
 
 /**
@@ -302,6 +302,8 @@ export function prepareDecision(state, obs) {
     /** @param {Facts} admitted */
     resolve(admitted) {
       const current = { ...context, facts: admitted };
+      const recovery = recoveryGate(current);
+      if (recovery) { return result(recovery, outcome); }
       if (!outcome) { return result(candidateGate(current) ?? publication(current)); }
       return result(admitted.failedChecks ? blocked('verification-required') : postWork(current, outcome), outcome);
     },

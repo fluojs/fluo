@@ -8,7 +8,7 @@ import { git } from '../issue-ownership-git.mjs';
 import { inScope, isSha } from './contract.mjs';
 import { requireEvidence } from './evidence.mjs';
 import { watchVisibility } from './git-exclusions.mjs';
-import { evidenceDiff, gitLayout } from './git-layout.mjs';
+import { directoryIdentity, evidenceDiff, gitLayout, gitlinkPath } from './git-layout.mjs';
 import { gitFileVersion, watchDirectory, watchInput } from './inputs.mjs';
 
 function records(checkout, ...args) {
@@ -143,11 +143,6 @@ function* checkoutEntries(checkout) {
   }
 }
 
-function directoryIdentity(path) {
-  const entry = lstatSync(path, { bigint: true, throwIfNoEntry: false });
-  return entry?.isDirectory() ? `${entry.dev}:${entry.ino}` : null;
-}
-
 function watchIndex(checkout) {
   const links = new Map();
   const unmerged = [];
@@ -168,12 +163,15 @@ function watchIndex(checkout) {
       if (i === parts.length - 1) {
         // Index entries precede deletions. A former gitlink can now be a
         // tracked directory, but a retained checkout still owns its work.
-        if (removed && trackedDirectories.has(directoryIdentity(path))) {
+        if (mode !== '160000') { break; }
+        const identity = directoryIdentity(path);
+        if (removed && trackedDirectories.has(identity)) {
           const marker = join(path, '.git');
           watchInput(marker, 'origin marker', gitFileVersion);
           if (!lstatSync(marker, { throwIfNoEntry: false })) { break; }
         }
-        if (mode === '160000') { links.set(name, { expected: oid, removed }); }
+        const physical = gitlinkPath(checkout, name, identity);
+        if (!links.has(physical)) { links.set(physical, { expected: oid, removed, identity }); }
         break;
       }
       if (!parents.has(path)) {
@@ -250,6 +248,7 @@ export function inspectRepository(repository) {
   const { links, unmerged } = watchIndex(checkout);
   const untracked = () => records(checkout, 'ls-files', '--others', '--exclude-standard', '-z');
   function sameWork() {
+    if ([...links].some(([name, link]) => gitlinkPath(checkout, name, link.identity) !== name)) { return false; }
     watchDirectories(checkout, links, sameWork);
     return isDeepStrictEqual(untracked(), files);
   }
