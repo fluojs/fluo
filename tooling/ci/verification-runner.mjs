@@ -12,7 +12,7 @@ import { buildOutputs, checkInstalledOutputs, preparedRoot, recordPreparedBuild 
 import { checkBuildMetadata, compareExecutions, ownsCommandLog } from './verification-executions.mjs';
 import { executionReports, observeCommand } from './verification-observer.mjs';
 import { message, passedCommand, passedResult, subsequent, termination, withCleanup } from './verification-failure.mjs';
-import { bunStamp, checkHostDriver, recordCommandLog } from './verification-origin.mjs';
+import { bunStamp, checkHostDriver, hostLaunchSource, recordCommandLog } from './verification-origin.mjs';
 import { checkResultFiles } from './verification-files.mjs';
 import { taskNetwork } from './verification-loopback.mjs';
 import { acquiredZip, buildSource, checkArtifactDirectory, checkFloorBundle, checkTaskOutputs } from './verification-outputs.mjs';
@@ -177,7 +177,7 @@ export function aggregateResults(plan, output, artifacts, jobResults = null, cat
 }
 
 export function validateHostChecks(plan, result, output) {
-  if (!passedResult(result, 'host-checks') || result.planDigest !== plan.semanticDigest
+  if (!passedResult(result, 'host-checks') || result.taskId !== undefined || result.planDigest !== plan.semanticDigest
     || result.headSha !== plan.source.headSha || result.treeSha !== plan.source.treeSha
     || !Array.isArray(result.commands) || result.commands.length !== plan.hostChecks.length
     || !Array.isArray(result.logs) || result.logs.length !== plan.hostChecks.length) {
@@ -203,7 +203,22 @@ export function validateHostChecks(plan, result, output) {
   return result;
 }
 
+export function recordHostLaunch(plan, output, startedAt) {
+  const launch = Object.freeze({ attempt: attemptFor(plan, output), headSha: plan.source.headSha,
+    treeSha: plan.source.treeSha, planDigest: plan.semanticDigest, startedAt });
+  const { bytes, reference } = hostLaunchSource(launch);
+  mkdirSync(output, { recursive: true });
+  writeFileSync(join(output, reference.path), bytes, { flag: 'wx' });
+  return launch;
+}
+
+// A standalone host job owns its own launch, not the plan job's clock.
 export function runHostChecks(plan, output, sourceRoot = process.cwd()) {
+  const launch = recordHostLaunch(plan, output, new Date().toISOString());
+  return runLaunchedHostChecks(plan, launch, { output, sourceRoot });
+}
+
+export function runLaunchedHostChecks(plan, launch, { output, sourceRoot }) {
   validatePlan(plan, sourceRoot);
   const workspace = workflowAttempt() && process.env.GITHUB_WORKSPACE;
   const checkout = realpathSync(workspace || plan.identity.root);
@@ -222,16 +237,15 @@ export function runHostChecks(plan, output, sourceRoot = process.cwd()) {
     }
   };
   assertSource();
-  mkdirSync(output, { recursive: true });
-  const result = { status: 'passed', attempt: attemptFor(plan, output), observations: [], root: checkout, checkout: plan.identity.root,
-    planDigest: plan.semanticDigest, headSha: plan.source.headSha,
-    treeSha: plan.source.treeSha, commands: [], logs: [], driver: { node: process.version, platform: process.platform, arch: process.arch } };
+  const result = { ...launch, status: 'passed', observations: [], root: checkout, checkout: plan.identity.root,
+    commands: [], logs: [], driver: { node: process.version, platform: process.platform, arch: process.arch } };
   const persist = () => writeFileSync(join(output, 'host-checks.json'), `${JSON.stringify(result, null, 2)}\n`);
   try {
     for (const [index, command] of plan.hostChecks.entries()) {
       const path = join(output, `host-check-${index}.log`);
       const startedAt = new Date().toISOString();
-      const observed = observeCommand({ binding: { ...observerBinding(result, index), commandStartedAt: startedAt }, root: checkout, output,
+      const binding = { ...observerBinding(result, index), commandStartedAt: startedAt, launchStartedAt: launch.startedAt };
+      const observed = observeCommand({ binding, root: checkout, output,
         suites: [{ runner: 'node', scope: 'host' }],
       }, command, observer => {
         const child = spawnSync(process.execPath, command.argv, {

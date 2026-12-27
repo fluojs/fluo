@@ -9,13 +9,14 @@ import { nextFixture } from './next.mjs';
 import { nodeInvocation } from '../verification-node.mjs';
 import { buildSource } from '../verification-outputs.mjs';
 import { RUNTIME_FLOOR_PLAN } from '../../testing/node-runtime-floor.mjs';
-import { bunStamp, commandDigest, commandSource, logOrigin } from '../verification-origin.mjs';
+import { bunStamp, commandDigest, commandSource, hostLaunchSource, logOrigin } from '../verification-origin.mjs';
 
 export const fixtureTap = 'TAP version 13\nok 1 - fixture\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n';
 
 export function fixtureInterval(task, index) {
   if (task.hostTime) return { startedAt: task.hostTime, finishedAt: task.hostTime };
-  const owner = (task.commands ?? task.hostChecks).findIndex(({ argv }) => argv.some(arg => arg.startsWith('--outputFile=')
+  if (task.hostChecks) return { startedAt: instant(index * 5), finishedAt: instant(index * 5 + 5) };
+  const owner = task.commands.findIndex(({ argv }) => argv.some(arg => arg.startsWith('--outputFile=')
     || ['capture', 'test:browser', 'test:smoke', 'sandbox:matrix'].includes(arg)));
   if (index === owner) return { startedAt: instant(40), finishedAt: instant(800) };
   const start = index < owner ? index + 1 : 810 + index * 5;
@@ -93,6 +94,11 @@ export function fixtureLog(plan, id, { index, text, output }) {
 }
 
 export function bindFixtureLogs(result, output) {
+  if (result.taskId === undefined && !result.reports.some(file => file.path === 'host-launch.json')) {
+    const { reference, bytes } = hostLaunchSource(result);
+    result.reports.push(reference);
+    if (output) writeFileSync(join(output, reference.path), bytes);
+  }
   if (result.taskId === 'build' && !result.reports.length) {
     const { reference, bytes } = buildSource(result);
     result.reports.push(reference);
@@ -170,6 +176,7 @@ function fixtureReport(plan, taskId, { index, runner, scope, files, shard }) {
     return {
       root, headSha: plan.source.headSha, treeSha: plan.source.treeSha, planDigest: plan.semanticDigest,
       runtime, commandDigest: commandDigest(command), commandStartedAt: fixtureInterval(task ?? plan, index).startedAt,
+      ...(taskId === 'host' ? { launchStartedAt: plan.launchTime ?? instant(0) } : {}),
       ...(runner === 'node' ? { optionsMatch: true, groups: { declared: [], results: [], count: 0 },
         counts: { tests: cases.length, passed: cases.length, failed: 0, skipped: 0, todo: 0, cancelled: 0, suites: 0 },
         ...nodeInvocation(command, files, root) } : {}),
@@ -238,7 +245,7 @@ export function executionFixture(plan, taskId, inputDigest, output) {
   }
   reports.push(...sources);
   return { attempt, observations, reports, diagnostics, inputDigest: inputDigest ?? null,
-    ...(host ? { root: plan.identity.root, checkout: plan.identity.root,
+    ...(host ? { root: plan.identity.root, checkout: plan.identity.root, startedAt: plan.launchTime ?? instant(0),
       driver: { node: `v${plan.environment.lock.node.primary.version}`, platform: 'linux', arch: 'arm64' } }
       : { stage: 'execution', startedAt: instant(0), completedAt: instant(1000) }) };
 }

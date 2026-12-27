@@ -13,7 +13,7 @@ import {
   receiptMatchesPlan,
 } from './local-verification.mjs';
 import { prepareVerificationEnvironment } from './verification-environment.mjs';
-import { aggregateResults, runHostChecks, validateTaskResult } from './verification-runner.mjs';
+import { aggregateResults, recordHostLaunch, runLaunchedHostChecks, validateTaskResult } from './verification-runner.mjs';
 import { executeVerificationTasks, verificationConcurrency } from './verification-scheduler.mjs';
 import { fullVerificationRequested } from './detect-pr-verification-scope.mjs';
 import { workflowAttempt } from './verification-workflow.mjs';
@@ -124,6 +124,7 @@ export async function main(argv = process.argv.slice(2)) {
     process.stdout.write(`${usage()}\n`);
     return;
   }
+  const startedAt = time();
   const root = text(dirname(scriptPath), 'git', ['rev-parse', '--show-toplevel']);
   const identity = collectIdentity(root, options.baseRef);
   const plan = buildVerificationPlan({
@@ -140,12 +141,11 @@ export async function main(argv = process.argv.slice(2)) {
     return;
   }
   if (!identity.clean) throw new TypeError('canonical verification requires a clean frozen worktree');
-  const startedAt = time();
   const evidenceRoot = resolve(root, '.omo/verification/ci-parity/runner',
     `${identity.headSha}-${randomUUID()}`);
   const output = resolve(evidenceRoot, 'results');
   const artifactsRoot = resolve(evidenceRoot, 'artifacts');
-  mkdirSync(output, { recursive: true });
+  const launch = recordHostLaunch(plan, output, startedAt);
   mkdirSync(artifactsRoot, { recursive: true });
   const planPath = resolve(evidenceRoot, 'plan.json');
   writeFileSync(planPath, `${JSON.stringify(plan, null, 2)}\n`);
@@ -158,7 +158,7 @@ export async function main(argv = process.argv.slice(2)) {
     return stage;
   };
   const host = begin('host');
-  try { hostChecks = runHostChecks(plan, output, root); }
+  try { hostChecks = runLaunchedHostChecks(plan, launch, { output, sourceRoot: root }); }
   catch (error) { reason = `host integration: ${error instanceof Error ? error.message : String(error)}`; }
   host.status = reason ? 'failed' : 'passed';
   if (!reason) {
@@ -235,7 +235,7 @@ export async function main(argv = process.argv.slice(2)) {
     profile: plan.profile,
     source: plan.source,
     forceFull: plan.forceFull,
-    startedAt,
+    startedAt: launch.startedAt,
     status: reason ? 'failed' : 'passed',
     taskResults,
     version: 2,

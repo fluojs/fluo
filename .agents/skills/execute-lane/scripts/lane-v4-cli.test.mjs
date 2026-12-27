@@ -2609,7 +2609,8 @@ if (args[0] === 'repo' && args[1] === 'view' && args.some(arg => arg.startsWith(
     const startedAt = entry.facts.review?.accepted_at
       ? new Date(Date.parse(entry.facts.review.accepted_at) + 1000).toISOString()
       : new Date().toISOString();
-    const receipt = materializeReceipt({ ...plan, hostTime: startedAt }, ok);
+    const hostTime = new Date(Date.parse(startedAt) + 3).toISOString();
+    const receipt = materializeReceipt({ ...plan, launchTime: startedAt, hostTime }, ok);
     const path = join(worktree, '.omo/verification/receipt.json');
     writeFileSync(path, `${JSON.stringify(receipt)}\n`);
     const bytes = readFileSync(path);
@@ -5627,6 +5628,21 @@ test('CLI: canonical receipts bind to passing review, execution order and curren
   const rebound = { ...oldReceipt, receiptSha256: createHash('sha256').update(bytes).digest('hex') };
   assert.match(f.set('local-checks', rebound, review.head_sha, false).stderr, /receipt evidence/u);
   writeFileSync(oldPath, original);
+  // A replacement review can land after launch but before any host command.
+  const issued = JSON.parse(original);
+  const launch = Date.parse(issued.startedAt);
+  setAcceptedAt(new Date(launch + 1).toISOString());
+  assert.match(f.set('local-checks', oldReceipt, review.head_sha, false).stderr, /must start after/u);
+  const moved = JSON.stringify({ ...issued, startedAt: new Date(launch + 2).toISOString() });
+  assert.ok(launch + 2 < Date.parse(issued.hostChecks.commands[0].startedAt));
+  writeFileSync(oldPath, moved);
+  const movedRef = { ...oldReceipt, receiptSha256: createHash('sha256').update(moved).digest('hex') };
+  assert.match(f.set('local-checks', movedRef, review.head_sha, false).stderr, /receipt evidence/u);
+  writeFileSync(oldPath, original);
+  setAcceptedAt(issued.startedAt);
+  assert.match(f.set('local-checks', oldReceipt, review.head_sha, false).stderr, /must start after/u);
+  setAcceptedAt(new Date(launch - 1).toISOString());
+  f.set('local-checks', oldReceipt, review.head_sha);
   setAcceptedAt('2000-01-01T00:00:00.000Z');
   const currentReceipt = f.verify();
   const currentPath = join(f.worktree, currentReceipt.receiptPath);

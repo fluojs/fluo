@@ -543,7 +543,8 @@ function validateEnvelope(receipt) {
     return { valid: false, reason: 'receipt is missing successful host integration evidence' };
   }
   // Only the local host commands share the receipt writer's clock.
-  if (!orderedWithin(receipt.startedAt, receipt.completedAt, host.commands)) {
+  if (host.taskId !== undefined || host.startedAt !== receipt.startedAt
+    || !orderedWithin(receipt.startedAt, receipt.completedAt, host.commands)) {
     return { valid: false, reason: 'receipt host timeline mismatch' };
   }
   if (!receipt.taskResults.every(validTaskTimeline)) return { valid: false, reason: 'receipt task timeline mismatch' };

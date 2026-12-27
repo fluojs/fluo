@@ -91,7 +91,7 @@ export function receiptFor(plan, output, ok = true) {
     artifacts: taskResults.flatMap((result) => result.artifacts.map((file) => ({
       path: `.omo/verification/ci-parity/runner/artifacts/${file.path}`, digest: file.digest,
     }))),
-    startedAt: plan.hostTime ?? '2026-09-14T00:00:00.000Z',
+    startedAt: hostChecks.startedAt,
     completedAt: plan.hostTime ? new Date(Date.parse(plan.hostTime) + 1000).toISOString() : '2026-09-14T00:00:01.000Z',
   };
 }

@@ -9,6 +9,7 @@ type Observations = {
     readonly root: string;
     readonly commandDigest: string;
     readonly commandStartedAt?: string;
+    readonly launchStartedAt?: string;
     readonly runtime: string;
     readonly headSha: string;
     readonly treeSha: string;
@@ -115,15 +116,20 @@ export function runTask(
 ): VerificationTaskResult;
 export function main(argv?: readonly string[]): void;
 
-export type VerificationHostResult = Observations & {
+type HostLaunch = {
+  readonly attempt: string;
+  readonly startedAt: string;
+  readonly headSha: string;
+  readonly treeSha: string;
+  readonly planDigest: string;
+};
+
+export type VerificationHostResult = Observations & HostLaunch & {
   readonly driver: { readonly node: string; readonly platform: string; readonly arch: string };
   readonly checkout: string;
   readonly root: string;
   readonly reports: readonly { readonly path: string; readonly digest: string }[];
   readonly status: 'passed' | 'failed';
-  readonly headSha: string;
-  readonly treeSha: string;
-  readonly planDigest: string;
   readonly commands: readonly {
     readonly command: VerificationPlan['hostChecks'][number];
     readonly startedAt: string;
@@ -136,5 +142,9 @@ export type VerificationHostResult = Observations & {
   }[];
   readonly logs: readonly { readonly path: string; readonly digest: string; readonly origin: string }[];
 };
+export function recordHostLaunch(plan: VerificationPlan, output: string, startedAt: string): HostLaunch;
+export function runLaunchedHostChecks(
+  plan: VerificationPlan, launch: HostLaunch, paths: { readonly output: string; readonly sourceRoot: string },
+): VerificationHostResult;
 export function runHostChecks(plan: VerificationPlan, output: string, sourceRoot?: string): VerificationHostResult;
 export function validateHostChecks(plan: VerificationPlan, result: VerificationHostResult, output: string): VerificationHostResult;

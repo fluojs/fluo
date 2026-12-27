@@ -41,7 +41,8 @@ test('Node: real nested suite skip, todo and active focus cannot hide behind a p
   host.root = root;
   host.driver = { node: process.version, platform: process.platform, arch: process.arch };
   const { headSha, treeSha, attempt, planDigest } = host;
-  const binding = { taskId: 'host', index: 0, headSha, treeSha, attempt, planDigest, commandStartedAt: host.commands[0].startedAt };
+  const binding = { taskId: 'host', index: 0, headSha, treeSha, attempt, planDigest,
+    launchStartedAt: host.startedAt, commandStartedAt: host.commands[0].startedAt };
   for (const mode of ['normal', 'skip', 'todo', 'leaf', 'empty skip', 'empty todo', 'focus', 'siblings', 'restored']) {
     const { result, observations } = observeCommand({ root, binding, suites: [{ runner: 'node', scope: 'host' }] },
       command, env => spawnSync(process.execPath, command.argv, { cwd: root, encoding: 'utf8', timeout: 20_000,

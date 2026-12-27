@@ -191,7 +191,7 @@ import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { digest } from './local-verification.mjs';
 import { bindFixtureLogs, executionFixture, fixtureBuild, fixtureInterval, fixtureLog, fixtureTap } from ${JSON.stringify(new URL('./fixtures/execution.mjs', import.meta.url).href)};
-export { aggregateResults, validateTaskResult } from ${JSON.stringify(actualRunner)};
+export { aggregateResults, recordHostLaunch, validateTaskResult } from ${JSON.stringify(actualRunner)};
 const put = (path, bytes) => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, bytes); };
 const environment = (lock,runtime) => ({
   selected:runtime==='runtimeFloor'?{node:'v'+lock.node.floor.version}
@@ -204,8 +204,8 @@ const environment = (lock,runtime) => ({
   docker:{reachable:true,version:'fixture',cliVersion:lock.docker.version},
   redis:{ping:'PONG',image:lock.redis.image},watch:{linuxVolume:true,event:'change'}
 });
-export function runHostChecks(input, output) {
-  const plan = { ...input, hostTime: new Date().toISOString() };
+export function runLaunchedHostChecks(input, launch, { output }) {
+  const plan = { ...input, launchTime: launch.startedAt, hostTime: new Date().toISOString() };
   const logs=plan.hostChecks.map((_,index)=>{
     const text=fixtureLog(plan,'host',{index,text:'host execution boundary'});
     const path='host-check-'+index+'.log'; put(join(output,path),text);
@@ -215,6 +215,8 @@ export function runHostChecks(input, output) {
     ...executionFixture(plan,'host',undefined,output),
     planDigest:plan.semanticDigest,logs,
     commands:plan.hostChecks.map((command,index)=>({command,...fixtureInterval(plan,index),exitCode:0,signal:null,spawnError:null}))};
+  const path='host-launch.json';
+  result.reports.push({path,digest:digest(readFileSync(join(output,path)))});
   put(join(output,'host-checks.json'),JSON.stringify(bindFixtureLogs(result,output)));
   return result;
 }

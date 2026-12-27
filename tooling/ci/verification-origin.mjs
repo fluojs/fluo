@@ -19,6 +19,7 @@ export function inventoryMarker(report, cases = report.cases) {
   const entries = cases.map(({ file, id, status, reason, name, project, surface, startTime, duration }) =>
     JSON.stringify([file, id, status, reason, name, project, surface, startTime, duration])).sort();
   return hash([attempt, headSha, treeSha, planDigest, taskId, index, root, runtime, commandDigest, commandStartedAt,
+    ...(taskId === 'host' ? [report.launchStartedAt] : []),
     runner, scope, shard, argv, cwd, run, entries, report.selection, report.nativeDigest,
     ...(runner === 'node' ? [report.groups, report.counts, report.next, report.traceDigest] : [])]);
 }
@@ -83,6 +84,11 @@ export function logOrigin(result, index, digest) {
 
 const byteDigest = bytes => createHash('sha256').update(bytes).digest('hex');
 
+export function hostLaunchSource({ attempt, headSha, treeSha, planDigest, startedAt }) {
+  const bytes = JSON.stringify({ version: 1, attempt, headSha, treeSha, planDigest, startedAt });
+  return { bytes, reference: { path: 'host-launch.json', digest: byteDigest(bytes) } };
+}
+
 // This is a worker original, not another field on the replaceable log
 // reference. Only the process that observed termination writes it.
 export function commandSource(result, index) {
@@ -90,7 +96,8 @@ export function commandSource(result, index) {
   const { command, startedAt, finishedAt, exitCode, signal, spawnError, stdoutBytes, stderrBytes } = result.commands[index];
   const { path, digest } = result.logs[index];
   const pnpm = command.executable === 'pnpm' ? result.environment.selected.pnpm : undefined;
-  const bytes = JSON.stringify({ version: 1, attempt, headSha, treeSha, planDigest, taskId, index,
+  const launchDigest = taskId === 'host' ? hostLaunchSource(result).reference.digest : undefined;
+  const bytes = JSON.stringify({ version: 1, attempt, headSha, treeSha, planDigest, taskId, index, launchDigest,
     command, runtime: runtimeFor(result, command), pnpm, driver, startedAt, finishedAt, exitCode, signal, spawnError,
     log: { path, digest, stdoutBytes, stderrBytes } });
   return { bytes, reference: { path: `${taskId}-${index}-command.json`, digest: byteDigest(bytes) } };
@@ -108,18 +115,29 @@ export function recordCommandLog(result, index, { output, child, stamp = '' }) {
   writeFileSync(join(output, reference.path), bytes, { flag: 'wx' });
 }
 
+function matchesSource({ bytes, reference }, result, load) {
+  return load ? load(reference.path).equals(Buffer.from(bytes))
+    : isDeepStrictEqual(result.reports.filter(item => item.path === reference.path), [reference]);
+}
+
 export function checkLogOrigins(result, load) {
   if (result.logs.length !== result.commands.length) {
     throw new TypeError(`verification execution mismatch: command count ${result.taskId ?? 'host'}`);
   }
+  if (result.taskId === undefined && (!orderedWithin(result.startedAt, result.commands.at(-1)?.finishedAt, result.commands)
+    || !matchesSource(hostLaunchSource(result), result, load))) {
+    throw new TypeError('verification execution mismatch: host launch');
+  }
   for (const [index, log] of result.logs.entries()) {
-    const { bytes, reference } = commandSource(result, index);
     const { stdoutBytes, stderrBytes, startedAt, finishedAt } = result.commands[index];
-    const matches = load ? load(reference.path).equals(Buffer.from(bytes))
-      : isDeepStrictEqual(result.reports.filter(item => item.path === reference.path), [reference]);
-    if (!matches || log.origin !== logOrigin(result, index, log.digest) || !orderedWithin(startedAt, finishedAt, [])
+    if (!matchesSource(commandSource(result, index), result, load)
+      || log.origin !== logOrigin(result, index, log.digest) || !orderedWithin(startedAt, finishedAt, [])
       || ![stdoutBytes, stderrBytes].every(size => Number.isSafeInteger(size) && size >= 0)) {
       throw new TypeError(`verification execution mismatch: command origin ${result.taskId ?? 'host'}:${index}`);
     }
+  }
+  if (result.taskId === undefined && (!result.observations.length
+    || result.observations.some(report => report.launchStartedAt !== result.startedAt))) {
+    throw new TypeError('verification execution mismatch: host launch in reporter');
   }
 }

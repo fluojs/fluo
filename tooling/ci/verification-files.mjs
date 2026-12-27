@@ -50,6 +50,7 @@ function isTrace(path) {
 
 function ownsReport(task, path) {
   const id = task.taskId ?? 'host';
+  if (id === 'host' && path === 'host-launch.json') return true;
   if (id === 'build' && path === 'build-outputs.json') return true;
   if (task.observations.some(item => path === `${id}-${item.index}-events.json`)) return true;
   return task.commands.some(({ command: { argv } }, index) => {

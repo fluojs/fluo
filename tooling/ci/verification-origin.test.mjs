@@ -8,6 +8,44 @@ import { resultInventory } from './verification-files.mjs';
 import { observeCommand } from './verification-observer.mjs';
 import { produceWorkflowResult, workflowDirectories } from './verification-workflow.mjs';
 
+test('host launch: rebinding the receipt and result cannot move the recorded launch or its commands', t => {
+  const fixture = evidence(t, { changedFiles: ['docs/guide.md'] });
+  const { receipt, output } = fixture;
+  const host = receipt.hostChecks;
+  const path = 'host-launch.json';
+  const launch = JSON.parse(readFileSync(join(output, path)));
+  const moved = new Date(Date.parse(receipt.startedAt) - 1).toISOString();
+  const reject = reason => {
+    const { local, native, matches } = fixture.inspect(host);
+    assert.equal(local.valid, false);
+    assert.match(local.reason, reason);
+    assert.equal(matches, false);
+    assert.throws(native, reason);
+  };
+
+  receipt.startedAt = moved;
+  host.startedAt = moved;
+  reject(/host launch/u);
+
+  fixture.rewrite(host, path, JSON.stringify({ ...launch, startedAt: moved }));
+  reject(/command origin host:0/u);
+
+  const command = 'host-0-command.json';
+  const stamp = JSON.parse(readFileSync(join(output, command)));
+  stamp.launchDigest = digest(readFileSync(join(output, path)));
+  fixture.rewrite(host, command, JSON.stringify(stamp));
+  reject(/host launch in reporter/u);
+
+  // The event envelope now agrees. Only the original log still differs.
+  const [report] = host.observations;
+  report.launchStartedAt = moved;
+  fixture.events(host, report);
+  const stream = fixture.inspect(host);
+  assert.equal(stream.local.valid, false);
+  assert.match(stream.local.reason, /Node inventory/u);
+  assert.throws(stream.native, /Node inventory/u);
+});
+
 test('ordinary commands: rehashing an equal-length replacement cannot issue a worker original', t => {
   const fixture = evidence(t, { changedFiles: ['docs/guide.md'], attempt: '842:2' });
   const task = fixture.task('static');
