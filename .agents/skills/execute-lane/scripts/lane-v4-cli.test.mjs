@@ -2506,6 +2506,7 @@ if (args[0] === 'repo' && args[1] === 'view' && args.some(arg => arg.startsWith(
     cpSync(new URL('../../../', import.meta.url), join(root, '.agents'), { recursive: true });
     cpSync(new URL('../../../../tooling/ci/', import.meta.url), join(root, 'tooling/ci'), { recursive: true });
     for (const file of ['tooling/governance/package-production-inputs.mjs', 'tooling/release/release-intents.mjs',
+      'tooling/testing/node-runtime-floor.mjs',
       'tooling/release/verify-changeset-release-lane.mjs', 'tooling/release/node-engine-range.mjs']) {
       mkdirSync(dirname(join(root, file)), { recursive: true });
       cpSync(new URL(`../../../../${file}`, import.meta.url), join(root, file));
