@@ -11,6 +11,7 @@ import {
   digest,
   readVerificationManifest,
   receiptMatchesPlan,
+  validateReceiptOriginals,
 } from './local-verification.mjs';
 import { prepareVerificationEnvironment } from './verification-environment.mjs';
 import { message, runStage, subsequent, termination } from './verification-failure.mjs';
@@ -221,7 +222,11 @@ export async function main(argv = process.argv.slice(2)) {
     version: 2,
   };
   try {
-    if (!failure && !receiptMatchesPlan(receipt, finalIdentity, plan)) fail(new Error('receipt did not match the frozen verification plan'));
+    if (!failure) {
+      if (!receiptMatchesPlan(receipt, finalIdentity, plan)) throw new Error('receipt did not match the frozen verification plan');
+      const originals = validateReceiptOriginals(receipt, root);
+      if (!originals.valid) throw new Error(originals.reason);
+    }
   } catch (error) { fail(error); }
   if (finalization) stages.push({ id: 'finalization', status: 'failed', reason: message(finalization) });
   if (failure) {

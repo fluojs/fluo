@@ -674,6 +674,21 @@ export function validateReceiptEvidence(receipt, { worktree, receiptPath, receip
   if (digest(receiptBytes) !== receiptSha256) {
     return { valid: false, reason: 'receipt evidence digest is stale' };
   }
+  try {
+    if (JSON.stringify(JSON.parse(receiptBytes)) !== JSON.stringify(receipt)) {
+      return { valid: false, reason: 'receipt content differs from the referenced bytes' };
+    }
+    return validateReceiptOriginals(receipt, root);
+  } catch (error) {
+    return { valid: false, reason: `receipt execution evidence invalid: ${error.message}` };
+  }
+}
+
+// The producer has a validated envelope but no published receipt yet.
+export function validateReceiptOriginals(receipt, root) {
+  const evidenceRoot = resolve(root, '.omo', 'verification');
+  const realWorktree = realpathSync(root);
+  const realEvidenceRoot = resolve(realWorktree, '.omo', 'verification');
   for (const file of [...receipt.logs, ...receipt.artifacts]) {
     const candidate = resolve(root, file.path);
     if (!nestedPath(evidenceRoot, candidate) || !existsSync(candidate)) {
@@ -690,15 +705,13 @@ export function validateReceiptEvidence(receipt, { worktree, receiptPath, receip
     }
   }
   try {
-    if (JSON.stringify(JSON.parse(receiptBytes)) !== JSON.stringify(receipt)) {
-      return { valid: false, reason: 'receipt content differs from the referenced bytes' };
-    }
     for (const result of [...receipt.taskResults, receipt.hostChecks]) {
       const host = result === receipt.hostChecks;
       const name = host ? 'host-checks' : result.taskId;
       const file = receipt.logs.find(log => log.path.endsWith(`/results/${name}.json`));
       const path = resolve(root, file.path);
-      if (JSON.stringify(JSON.parse(readFileSync(path, 'utf8'))) !== JSON.stringify(result)) {
+      const bytes = readFileSync(path);
+      if (digest(bytes) !== file.digest || JSON.stringify(JSON.parse(bytes)) !== JSON.stringify(result)) {
         return { valid: false, reason: `receipt ${host ? 'host integration' : `task result ${name}`} is stale` };
       }
       if (name === 'build') checkBuildMetadata(result);

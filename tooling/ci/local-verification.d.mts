@@ -118,4 +118,5 @@ export function verificationModeForChanges(changedFiles: readonly string[], mani
 export function receiptIsCurrent(receipt: unknown, identity: VerificationIdentity): boolean;
 export function receiptMatchesPlan(receipt: unknown, identity: VerificationIdentity, plan: VerificationPlan): boolean;
 export function validateReceiptEvidence(receipt: unknown, evidence: VerificationReceiptEvidence): { readonly valid: boolean; readonly reason?: string };
+export function validateReceiptOriginals(receipt: unknown, root: string): { readonly valid: boolean; readonly reason?: string };
 export function validateReceipt(receipt: unknown): { readonly valid: boolean; readonly reason?: string };

@@ -272,6 +272,10 @@ for (const scenario of ['full', 'scoped', 'docs']) test(`local CLI: ${scenario} 
   // receipt production and receipt authentication remain the production code.
   const { root, commit } = fixture(t);
   const actualRunner = new URL('./verification-runner.mjs', import.meta.url).href;
+  // The reduced checkout has no React example. Verify its captures with the
+  // same product owner as the real aggregate instead of omitting that check.
+  writeFileSync(join(root, 'tooling/ci/verification-observer.mjs'),
+    `export * from ${JSON.stringify(new URL('./verification-observer.mjs', import.meta.url).href)};`);
   const actualEnvironment = new URL('./verification-environment.mjs', import.meta.url).href;
   verificationInputs(root);
   writeFileSync(join(root, 'tooling/ci/verification-environment.mjs'), `
@@ -288,7 +292,17 @@ import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { digest } from './local-verification.mjs';
 import { bindFixtureLogs, executionFixture, fixtureBuild, fixtureInterval, fixtureLog, fixtureTap } from ${JSON.stringify(new URL('./fixtures/execution.mjs', import.meta.url).href)};
-export { aggregateResults, recordHostLaunch, validateTaskResult } from ${JSON.stringify(actualRunner)};
+import { aggregateResults as aggregate } from ${JSON.stringify(actualRunner)};
+export { recordHostLaunch, validateTaskResult } from ${JSON.stringify(actualRunner)};
+export function aggregateResults(plan, output, artifacts, ...args) {
+  const results = aggregate(plan, output, artifacts, ...args);
+  const late = process.env.FLUO_FIXTURE_LATE;
+  if (late) {
+    const [file, bytes] = JSON.parse(late);
+    writeFileSync(join(dirname(output), file), bytes);
+  }
+  return results;
+}
 const put = (path, bytes) => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, bytes); };
 const environment = (lock,runtime) => ({
   selected:runtime==='runtimeFloor'?{node:'v'+lock.node.floor.version}
@@ -499,6 +513,28 @@ if (process.argv[1] && import.meta.url === new URL('file://'+process.argv[1]).hr
     rmSync(logPath);
     assert.notEqual(aggregate().status, 0);
     writeFileSync(logPath, logBytes);
+
+    // A worker can change its files after aggregation but before publication.
+    for (const [file, contents] of [
+      ['results/host-checks.json', JSON.stringify(receipt.hostChecks)],
+      ['results/static.json', resultBytes.toString()],
+      ['results/host-checks.json', '{'],
+      ['results/failure-late.json', JSON.stringify({ status: 'failed' })],
+      ['artifacts/build.tar', 'unowned'],
+    ]) {
+      const late = spawnSync(process.execPath, ['tooling/ci/verify-local.mjs', '--base-ref', base, '--concurrency', '2'], {
+        cwd: root, encoding: 'utf8', timeout: 30_000,
+        env: { ...process.env, FLUO_FIXTURE_LATE: JSON.stringify([file, contents]) },
+      });
+
+      assert.equal(late.status, 1, `${file}: ${late.stderr || late.stdout}`);
+      const publication = JSON.parse(late.stdout);
+      assert.equal(publication.status, 'failed');
+      const failed = JSON.parse(readFileSync(publication.path));
+      assert.equal(failed.status, 'failed');
+      assert.equal(failed.stages.find(stage => stage.id === 'aggregate').status, 'passed');
+      assert.equal(failed.stages.find(stage => stage.id === 'finalization').status, 'failed');
+    }
 
     const nested = spawnSync(process.execPath, ['verify-local.mjs', '--base-ref', base, '--concurrency', '2'], {
       cwd: join(root, 'tooling/ci'), encoding: 'utf8', timeout: 30_000,
