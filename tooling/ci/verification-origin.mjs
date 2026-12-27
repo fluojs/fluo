@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 
 const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
@@ -15,7 +16,39 @@ export function inventoryMarker(report, cases = report.cases) {
   const entries = cases.map(({ file, id, status, reason, name, project, surface, startTime, duration }) =>
     JSON.stringify([file, id, status, reason, name, project, surface, startTime, duration])).sort();
   return hash([attempt, headSha, treeSha, planDigest, taskId, index, root, runtime, commandDigest, commandStartedAt,
-    runner, scope, shard, argv, cwd, run, entries]);
+    runner, scope, shard, argv, cwd, run, entries, report.selection, report.nativeDigest]);
+}
+
+export function checkVitestSelection(report) {
+  const expected = report.selection;
+  const actual = report.cases.map(({ file, id, name }) => JSON.stringify([file, id, name])).sort();
+  if (!Array.isArray(expected) || !expected.length || expected.length !== actual.length
+    || new Set(expected.map(item => JSON.stringify([item[0], item[1]]))).size !== expected.length
+    || expected.map(item => JSON.stringify(item)).sort().some((key, index) => key !== actual[index])) {
+    throw new TypeError(`verification execution mismatch: Vitest inventory selection ${report.scope}`);
+  }
+}
+
+// Every stream has an exact inventory, including the empty set. Do not
+// dispatch on what the log claims to contain: a failed test stream must
+// never become an opaque install/build log by changing the outer digest.
+export function checkRunnerMarkers(records, text) {
+  const roles = { node: 'Node', bun: 'Bun', vitest: 'Vitest', playwright: 'Playwright' };
+  const observed = new Map();
+  for (const [, runner, kind, marker] of text.matchAll(/^# fluo-([\w-]+)-(inventory|origin)\b(.*)$/gmu)) {
+    if (!Object.hasOwn(roles, runner) || kind !== (runner === 'bun' ? 'origin' : 'inventory')) {
+      throw new TypeError(`verification execution mismatch: unknown runner marker ${runner}`);
+    }
+    if (!observed.has(runner)) observed.set(runner, []);
+    observed.get(runner).push(marker);
+  }
+  for (const [runner, name] of Object.entries(roles)) {
+    const expected = records.filter(item => item.runner === runner)
+      .map(item => ` ${inventoryMarker(item, runner === 'bun' ? [] : item.cases)}`).sort();
+    if (!isDeepStrictEqual(expected, (observed.get(runner) ?? []).sort())) {
+      throw new TypeError(`verification execution mismatch: ${name} inventory`);
+    }
+  }
 }
 
 export function runtimeFor(result, command) {

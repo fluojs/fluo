@@ -14,6 +14,7 @@ type Observations = {
     readonly treeSha: string;
     readonly planDigest: string;
     readonly nativeDigest?: string;
+    readonly selection?: readonly (readonly [string, string, string])[];
     readonly optionsMatch?: boolean;
     readonly cwd?: string;
     readonly argv?: readonly string[];

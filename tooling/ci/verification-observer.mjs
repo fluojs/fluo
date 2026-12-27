@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { isDeepStrictEqual, stripVTControlCharacters } from 'node:util';
 import { checkOrigins, runnerOrigin, verifyRunnerOutput } from './verification-executions.mjs';
-import { checkLogOrigins, commandDigest, inventoryMarker } from './verification-origin.mjs';
+import { checkLogOrigins, commandDigest } from './verification-origin.mjs';
 import { checkDiagnostics } from './verification-files.mjs';
 
 // A reduced runner checkout can execute non-product commands without the
@@ -67,56 +67,45 @@ export function executionReports(task, result, output) {
   for (const [index, { argv }] of task.commands.entries()) {
     const records = observations.filter(item => item.index === index);
     const nodes = records.filter(item => item.runner === 'node');
-    const log = () => readFileSync(join(root, `${task.id === 'host' ? 'host-check' : task.id}-${index}.log`), 'utf8');
+    const text = readFileSync(join(root, `${task.id === 'host' ? 'host-check' : task.id}-${index}.log`), 'utf8');
     if (task.commands[index].executable === 'bun') {
-      const text = log();
       const actual = bunReport({}, text);
-      const markers = Array.from(text.matchAll(/^# fluo-bun-origin (.+)$/gmu), match => match[1]);
       if (records.length !== 1 || !isDeepStrictEqual(records[0].cases, actual.cases)
-        || actual.runtime !== records[0].runtime || !isDeepStrictEqual(markers, [inventoryMarker(records[0], [])])) {
+        || actual.runtime !== records[0].runtime) {
         throw new TypeError(`verification execution mismatch: Bun inventory ${task.id}`);
-      }
-    }
-    if (argv[1] !== 'capture' && (records.some(item => item.runner === 'vitest' || item.runner === 'playwright')
-      || argv[0] === 'vitest' || argv.includes('sandbox:matrix') || argv[0] === 'test:verify' && argv.length === 1)) {
-      const cwd = argv.includes('sandbox:matrix') ? `/tmp/fluo-${task.id}` : '/workspace';
-      verifyRunnerOutput(records, { ...result.commands[index], argv, cwd }, [log()]);
-    }
-    if (nodes.length || argv.includes('--test-reporter=tap')) {
-      const text = log();
-      if (argv.includes('--test-reporter=tap')) {
-        const [observed] = nodes;
-        const titles = Array.from(text.matchAll(/^ok \d+ - (.+)$/gmu), match => match[1]);
-        const passed = observed?.cases.filter(item => item.status === 'passed').length;
-        const summaries = [...text.matchAll(/^# tests (\d+)\n# suites \d+\n# pass (\d+)\n# fail 0\n# cancelled 0\n# skipped (\d+)\n# todo 0$/gmu)];
-        if (!observed || !passed || !isDeepStrictEqual(titles.sort(), observed.cases.map(item => item.name).sort())
-          || summaries.length !== 1 || Number(summaries[0][1]) !== observed.count
-          || Number(summaries[0][2]) !== passed || Number(summaries[0][3]) !== observed.count - passed) {
-          throw new TypeError(`TAP execution report mismatch: ${task.id}`);
-        }
-      }
-      const inventories = Array.from(text.matchAll(/^# fluo-node-inventory (.+)$/gmu), match => match[1]);
-      if (!isDeepStrictEqual(inventories.sort(), nodes.map(item => inventoryMarker(item)).sort())) {
-        throw new TypeError(`verification execution mismatch: Node inventory ${task.id}`);
       }
     }
     const sidecar = argv.find(arg => arg.startsWith('--outputFile=/evidence/'));
     if (sidecar) {
       const bytes = load(sidecar.slice('--outputFile=/evidence/'.length));
-      const observed = observations.find(item => item.index === index && item.runner === 'vitest');
+      const observed = records.find(item => item.runner === 'vitest');
       if (!matchesVitest(JSON.parse(bytes), observed, result.commands[index])
         || observed.nativeDigest !== createHash('sha256').update(bytes).digest('hex')) {
         throw new TypeError(`Vitest execution report mismatch: ${task.id}`);
       }
     }
-    if (argv[0] === 'tooling/ci/react-product-acceptance.mjs' && argv[1] === 'capture') {
+    if (argv.includes('--test-reporter=tap')) {
+      const [observed] = nodes;
+      const titles = Array.from(text.matchAll(/^ok \d+ - (.+)$/gmu), match => match[1]);
+      const passed = observed?.cases.filter(item => item.status === 'passed').length;
+      const summaries = [...text.matchAll(/^# tests (\d+)\n# suites \d+\n# pass (\d+)\n# fail 0\n# cancelled 0\n# skipped (\d+)\n# todo 0$/gmu)];
+      if (!observed || !passed || !isDeepStrictEqual(titles.sort(), observed.cases.map(item => item.name).sort())
+        || summaries.length !== 1 || Number(summaries[0][1]) !== observed.count
+        || Number(summaries[0][2]) !== passed || Number(summaries[0][3]) !== observed.count - passed) {
+        throw new TypeError(`TAP execution report mismatch: ${task.id}`);
+      }
+    }
+    const capture = argv[0] === 'tooling/ci/react-product-acceptance.mjs' && argv[1] === 'capture';
+    const cwd = argv.includes('sandbox:matrix') ? `/tmp/fluo-${task.id}` : '/workspace';
+    verifyRunnerOutput(capture ? [] : records, { ...result.commands[index], argv, cwd }, [text]);
+    if (capture) {
       const domain = argv[2];
       const directory = `react-product/${domain}`;
       const receipt = JSON.parse(load(`${directory}/${domain}-receipt.json`));
       try {
         if (!product) throw new TypeError('missing product evidence owner');
         product.verifyProduct(receipt, result, { root: realpathSync(join(root, directory)), domain,
-          output: argv[3], log: log(), observations: records, command: result.commands[index] });
+          output: argv[3], log: text, observations: records, command: result.commands[index] });
       } catch (cause) {
         throw new TypeError(`product execution report mismatch: ${domain}: ${cause.message}`, { cause });
       }
@@ -165,6 +154,8 @@ export function observeCommand({ suites, binding, root, output }, command, run) 
   const directory = mkdtempSync(join(tmpdir(), 'fluo-observe-'));
   try {
     const nodeScope = suites.find(suite => suite.runner === 'node')?.scope;
+    const vitestFiles = Object.fromEntries(suites.filter(suite => suite.runner === 'vitest')
+      .map(suite => [suite.scope, suite.files]));
     const browserFiles = Object.fromEntries(suites.filter(suite => suite.runner === 'playwright')
       .map(suite => [suite.scope, suite.scope === 'product' ? product.productSelection(suite.files) : suite.files]));
     const reporter = join(import.meta.dirname, 'verification-reporter.mjs');
@@ -180,18 +171,14 @@ export function observeCommand({ suites, binding, root, output }, command, run) 
     const result = run({
       // Node reports physical entry paths, including for a symlinked TMPDIR.
       FLUO_TEST_OBSERVER: JSON.stringify({ ...binding, commandDigest: commandDigest(command),
-        directory, root: realpathSync(root), nodeScope, browserFiles, nodeOptions: options.join(' '), shard: suites[0].shard }),
+        directory, root: realpathSync(root), nodeScope, browserFiles, vitestFiles, nodeOptions: options.join(' '), shard: suites[0].shard }),
       NODE_OPTIONS: options.join(' '),
       ...(suites.some(suite => suite.runner === 'playwright') ? { PW_TEST_REPORTER: reporter } : {}),
     });
     const observations = [];
     for (const name of readdirSync(directory)) {
+      if (name === 'selection') continue;
       const report = JSON.parse(readFileSync(join(directory, name), 'utf8'));
-      const sidecar = command.argv.find(arg => arg.startsWith('--outputFile=/evidence/'));
-      if (result.status === 0 && report.runner === 'vitest' && sidecar) {
-        const bytes = readFileSync(join(output, sidecar.slice('--outputFile=/evidence/'.length)));
-        report.nativeDigest = createHash('sha256').update(bytes).digest('hex');
-      }
       const product = report.scope === 'product' && observations.find(item => item.scope === 'product');
       if (product) {
         if (report.status !== 'passed') product.status = report.status;

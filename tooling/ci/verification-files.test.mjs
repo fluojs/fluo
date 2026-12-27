@@ -64,3 +64,58 @@ test('diagnostics: cancelled result assigned to a passing task -> local and nati
   assert.equal(checked.local.valid, false);
   assert.throws(checked.native, /diagnostic|ownership/u);
 });
+
+for (const [task, domain, source, extra] of [
+  ['starters', 'starters', 'packed-product/pack-release-fixture.json', 'packed-product/pack-release-earlier.json'],
+  ['starters', 'starters', 'packed-product/starter-build-fixture.command-receipt.json', 'packed-product/starter-build-earlier.command-receipt.json'],
+  ['starters', 'starters', 'packed-product/packed-dev-fixture.json', 'packed-product/packed-dev-earlier.json'],
+  ['react-product', 'tooling', 'ordinary-build-identity.json', 'previous-build-identity.json'],
+  ['react-product', 'tooling', 'source-http.stderr.raw.log', 'ordinary-browser/source-http.stderr.raw.log'],
+]) {
+  test(`product: registered duplicate ${extra} -> producer and both consumers reject`, t => {
+    const fixture = evidence(t, { attempt: '902:3' });
+    const prefix = `react-product/${domain}`;
+    const path = `${prefix}/${extra}`;
+    const result = fixture.domain(task, ({ product, result }) => {
+      const original = readFileSync(join(fixture.output, prefix, source));
+      const bytes = source.includes('/pack-release-')
+        ? Buffer.from(JSON.stringify({ ...JSON.parse(original), head: 'a'.repeat(40), attempt: 'earlier' })) : original;
+      mkdirSync(dirname(join(fixture.output, path)), { recursive: true });
+      writeFileSync(join(fixture.output, path), bytes);
+      const hash = digest(bytes);
+      product.artifacts.push({ path: extra, sha256: hash, bytes: bytes.length });
+      result.reports.push({ path, digest: hash });
+      fixture.receipt.logs.push({ path: `.omo/verification/ci-parity/runner/results/${path}`, digest: hash });
+    });
+
+    const checked = fixture.inspect(result);
+    const publish = () => produceWorkflowResult(join(dirname(fixture.output), 'publish'), {
+      task, planDigest: result.planDigest, attempt: result.attempt,
+    }, root => {
+      for (const file of [`${task}.json`, ...result.logs.map(item => item.path), ...result.reports.map(item => item.path)]) {
+        cpSync(join(fixture.output, file), join(root, file));
+      }
+    });
+
+    assert.equal(checked.local.valid, false);
+    assert.match(checked.local.reason, /product artifact ownership/u);
+    assert.throws(checked.native, /product artifact ownership/u);
+    assert.throws(publish, /product artifact ownership/u);
+  });
+}
+
+for (const [task, key, foreign] of [
+  ['react-product', 'node', 'v26.10.0'], ['starters', 'arch', 'x64'],
+  ['react-product', 'pnpm', '10.4.2'], ['starters', 'platform', 'darwin'],
+]) {
+  test(`capture ${task}: foreign ${key} alongside the planned executable -> refuse`, t => {
+    const fixture = evidence(t);
+    const taskResult = fixture.domain(task, ({ product }) => { product.runtime[key] = foreign; });
+
+    const checked = fixture.inspect(taskResult);
+
+    assert.equal(checked.local.valid, false);
+    assert.match(checked.local.reason, /capture runtime mismatch/u);
+    assert.throws(checked.native, /capture runtime mismatch/u);
+  });
+}

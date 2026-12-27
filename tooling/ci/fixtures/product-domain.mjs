@@ -52,8 +52,9 @@ export function domainFixture(root, domain, { head, tree, output = root, executa
   let nested = '';
   let packagedReceipt;
   if (domain === 'starters') {
-    const artifactEntry = (key, value) => {
-      const reference = save(`packed-product/${value.replaceAll('/', '-')}`, `fixture artifact ${value}\n`);
+    const artifactEntry = (key, value, role) => {
+      const name = `${role}${value.replaceAll('/', '-')}-fixture${key === 'name' ? '.tgz' : ''}`;
+      const reference = save(`packed-product/${name}`, `fixture artifact ${value}\n`);
       return { [key]: value, artifact: join(output, reference.path), sha256: reference.sha256, bytes: statBytes(reference) };
     };
     const statBytes = (reference) => readFileSync(join(root, reference.path)).length;
@@ -70,18 +71,17 @@ export function domainFixture(root, domain, { head, tree, output = root, executa
       target: { projectName: 'starter-react-vite-ssr', starter: 'react-vite-ssr' }, directory: '/consumer',
       lockedGraph: { snapshotSha256: 'c'.repeat(64), installedLockfileSha256: 'd'.repeat(64) },
       tarballs: ['core', 'http', 'platform-fastify', 'react', 'runtime', 'validation', 'cli', 'testing', 'vite']
-        .map((name) => artifactEntry('name', `@fluojs/${name}`)),
+        .map((name) => artifactEntry('name', `@fluojs/${name}`, '')),
       installedFiles: ['client.js', 'client.d.ts', 'client/form.js', 'client/form.d.ts',
-        'client/form-store.js', 'client/form-transport.js', 'client/store.js'].map((file) => artifactEntry('file', file)),
+        'client/form-store.js', 'client/form-transport.js', 'client/store.js'].map((file) => artifactEntry('file', file, 'installed-')),
       installedTemplates: ['src/catalog.ts', 'src/page-products.tsx', 'tests/background-interactions.spec.ts',
         'tests/form-control.ts', 'tests/product-acceptance.spec.ts', 'tests/product-faults.spec.ts',
         'tests/product-authoring.spec.ts', 'src/app.ts', 'src/react-app.tsx', 'src/session-controls.tsx',
-        'src/page-admin.tsx'].map((file) => artifactEntry('file', file)),
+        'src/page-admin.tsx'].map((file) => artifactEntry('file', file, 'template-')),
       authoring: {
         authored: ['src/page-acceptance.tsx', 'src/app.ts'], manualWiring: [],
         generated: ['src/generated/react-pages.ts'], validationFiles: ['src/acceptance-negative.ts'],
-        files: ['src/page-acceptance.tsx', 'src/app.ts'].map((path) => artifactEntry('path', `authored/${path}`))
-          .map((entry) => ({ ...entry, path: entry.path.slice('authored/'.length) })),
+        files: ['src/page-acceptance.tsx', 'src/app.ts'].map((path) => artifactEntry('path', path, 'authored-')),
         journeys: {
           authenticatedCrud: { authored: ['src/catalog.ts', 'src/page-products.tsx', 'src/app.ts'],
             reused: ['src/react-app.tsx', 'src/session-controls.tsx'], manualWiring: [], generated: ['src/generated/react-pages.ts'] },
@@ -91,7 +91,7 @@ export function domainFixture(root, domain, { head, tree, output = root, executa
       },
       commands: [],
     };
-    const projection = save('packed-product/projection.ts', 'fixture generated projection\n');
+    const projection = save('packed-product/authored-projection-fixture.ts', 'fixture generated projection\n');
     packed.authoring.generatedArtifact = join(output, projection.path);
     packed.authoring.generatedSha256 = projection.sha256;
     const labels = ['starter-provision', 'starter-typegen', 'starter-types', 'authoring-missing-module-rejection',

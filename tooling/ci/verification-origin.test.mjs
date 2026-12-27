@@ -5,6 +5,31 @@ import test from 'node:test';
 import { evidence } from './fixtures/evidence.mjs';
 import { observeCommand } from './verification-observer.mjs';
 
+for (const [id, owner, runner] of [
+  ['static', 'static', 'node'], ['build', 'compatibility-floor-1', 'vitest'],
+  ['static', 'studio', 'playwright'], ['build', 'native-bun', 'bun'],
+]) {
+  test(`origin ${id}: empty non-test output is valid but a ${runner} stream is not`, t => {
+    const fixture = evidence(t);
+    const task = fixture.task(id);
+    const index = task.commands.findIndex(item => item.command.argv[0] === (id === 'static' ? 'lint' : 'build'));
+    const path = task.logs[index].path;
+    fixture.rewrite(task, path, '');
+    const empty = fixture.inspect(task);
+    assert.equal(empty.local.valid, true);
+    assert.equal(empty.native().length, fixture.receipt.taskResults.length);
+    const from = fixture.task(owner);
+    const source = from.logs[from.observations.find(report => report.runner === runner).index];
+    fixture.rewrite(task, path, readFileSync(join(fixture.output, source.path)));
+
+    const checked = fixture.inspect(task);
+
+    assert.equal(checked.local.valid, false);
+    assert.match(checked.local.reason, /inventory/u);
+    assert.throws(checked.native, /inventory/u);
+  });
+}
+
 test('Bun: version only on stdout and test summary on stderr -> retain observed runtime, not requested version', () => {
   const command = { executable: 'bun', argv: ['test', 'probe.test.mjs'], runtimeVersion: '1.4.0' };
   const capture = { status: 0, stdout: 'bun test v1.2.3 (8c4d3ff8)\n',

@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
-import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { createHash, randomUUID } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
 import { inventoryMarker } from './verification-origin.mjs';
 import { nodeExclusion } from './verification-node.mjs';
@@ -10,10 +10,11 @@ import { browserExclusion, browserProjects } from './verification-playwright.mjs
 const context = JSON.parse(process.env.FLUO_TEST_OBSERVER ?? 'null');
 const key = ({ file, id }) => JSON.stringify([file, id]);
 const record = (runner, scope, declared, cases, count, status = 'passed', details) => {
-  const { directory, nodeOptions, browserFiles: _files, ...binding } = context;
+  const { directory, nodeOptions, browserFiles: _files, vitestFiles: _vitest, selectionPath, ...binding } = context;
   const root = ['workspace', 'direct', 'host', 'root', 'v5'].includes(scope) ? realpathSync(process.cwd()) : binding.root;
   const report = {
     ...binding, root, runtime: process.version, runner, scope, declared, cases, count, status, ...details,
+    ...(selectionPath ? { selection: JSON.parse(readFileSync(selectionPath)) } : {}),
     ...(runner === 'node' ? { cwd: realpathSync(process.cwd()), optionsMatch: process.env.NODE_OPTIONS === nodeOptions,
       argv: [...process.execArgv, ...process.argv.slice(1)] } : {}),
   };
@@ -30,9 +31,27 @@ if (context && process.env.NODE_TEST_CONTEXT) {
 } else if (context && !context.argv && basename(process.argv[1] ?? '') === 'vitest.mjs' && process.argv.includes('run')) {
   // Vitest reloads CLI reporters through its own loader, after reporter injection.
   context.argv = process.argv.slice(2);
+  const scope = vitestScope();
+  const files = context.vitestFiles[scope];
+  if (files?.length) {
+    const { PATH, HOME, TMPDIR, LANG, TZ, CI } = process.env;
+    const directory = join(context.directory, 'selection');
+    mkdirSync(directory, { recursive: true });
+    context.selectionPath = join(directory, randomUUID());
+    execFileSync(process.execPath, [join(import.meta.dirname, 'verification-vitest-list.mjs')], {
+      env: { PATH, HOME, TMPDIR, LANG, TZ, CI, NODE_ENV: 'test', VITEST: 'true', TEST: 'true',
+        FLUO_VERIFIED_BUILD: process.env.FLUO_VERIFIED_BUILD,
+        FLUO_VERIFIED_BUILD_DIRECTORIES: process.env.FLUO_VERIFIED_BUILD_DIRECTORIES,
+        FLUO_VERIFIED_BUILD_PLAN: process.env.FLUO_VERIFIED_BUILD_PLAN },
+      input: JSON.stringify({ scope, files, shard: context.shard, output: context.selectionPath }),
+      timeout: 300_000, maxBuffer: 16 * 1024 * 1024,
+    });
+  }
   process.env.FLUO_TEST_OBSERVER = JSON.stringify(context);
   if (!process.argv.some(arg => arg.startsWith('--reporter'))) process.argv.push('--reporter=default');
-  process.argv.push(`--reporter=${import.meta.filename}`);
+  const json = process.argv.indexOf('--reporter=json');
+  if (json === -1) process.argv.push(`--reporter=${import.meta.filename}`);
+  else process.argv[json] = `--reporter=${import.meta.filename}`;
   const shutdown = join(import.meta.dirname, 'verification-shutdown-reporter.ts');
   if (context.root === process.cwd() && process.env.FLUO_VITEST_SHUTDOWN_DEBUG === '1' && existsSync(shutdown)) {
     process.argv.push(`--reporter=${shutdown}`);
@@ -90,6 +109,23 @@ export default class VerificationReporter {
   declared = [];
   cases = [];
 
+  // Vitest runs reporters concurrently. Delegate to the installed JSON
+  // reporter here so the marker covers the bytes it actually serialized,
+  // not whatever happens to be on disk after the child exits.
+  async onInit(ctx) {
+    if (!context.argv.includes('--reporter=json')) return;
+    const { JsonReporter } = await import('vitest/reporters');
+    this.native = new class extends JsonReporter {
+      async writeReport(bytes) {
+        await super.writeReport(bytes);
+        this.digest = createHash('sha256').update(bytes).digest('hex');
+      }
+    }({});
+    this.native.onInit(ctx);
+  }
+
+  onCoverage(coverage) { this.native?.onCoverage(coverage); }
+
   onTestModuleCollected(module) {
     for (const test of module.children.allTests()) this.declared.push(key(vitestCase(test)));
   }
@@ -110,7 +146,8 @@ export default class VerificationReporter {
     this.cases.push({ ...item, status: state, reason });
   }
 
-  onTestRunEnd(modules, errors, reason) {
+  async onTestRunEnd(modules, errors, reason) {
+    await this.native?.onTestRunEnd(modules);
     const count = modules.reduce((sum, module) => sum + [...module.children.allTests()].length, 0);
     const states = modules.map(module => ({
       file: relative(process.cwd(), module.moduleId),
@@ -120,7 +157,7 @@ export default class VerificationReporter {
     const suiteCount = modules.reduce((total, module) => total + 1 + [...module.children.allSuites()].length, 0);
     const scope = vitestScope();
     record('vitest', scope, this.declared, this.cases, count, errors.length ? 'failed' : reason,
-      { modules: states, suiteCount, cwd: realpathSync(process.cwd()) });
+      { modules: states, suiteCount, cwd: realpathSync(process.cwd()), nativeDigest: this.native?.digest });
   }
 
   printsToStdio() { return false; }

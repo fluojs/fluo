@@ -26,6 +26,14 @@ function fixtureCases({ files, shard }) {
     .map(file => ({ file, name: 'fixture', id: 'fixture', status: 'passed' }));
 }
 
+function nativeFixture(report) {
+  return { startTime, success: true, numTotalTests: report.count, numPassedTests: report.count,
+    numFailedTests: 0, numPendingTests: 0, numTodoTests: 0, numFailedTestSuites: 0, numPendingTestSuites: 0,
+    numTotalTestSuites: report.suiteCount, numPassedTestSuites: report.suiteCount,
+    testResults: report.modules.map(module => ({ name: `/workspace/${module.file}`, startTime, endTime: startTime + 1, status: 'passed',
+      assertionResults: [{ title: 'fixture', fullName: 'fixture', ancestorTitles: [], status: 'passed', failureMessages: [] }] })) };
+}
+
 function directBrowser(plan, suite, cases) {
   const { scope, taskId } = suite;
   const studio = scope === 'studio';
@@ -62,6 +70,9 @@ export function fixtureLog(plan, id, { index, text, output }) {
     : plan.executions.filter(item => item.taskId === id && item.index === index);
   return text + suites.map(suite => {
     const record = fixtureReport(plan, id, suite);
+    if (record.runner === 'vitest' && record.argv.includes('--reporter=json')) {
+      record.nativeDigest = digest(JSON.stringify(nativeFixture(record)));
+    }
     if (suite.runner === 'bun') {
       return `\nbun test v${command.runtimeVersion} (fixture)\n${suite.files[0]}:\n(pass) fixture\n 1 pass\n 0 fail\nRan 1 test across 1 file.\n`
         + bunStamp(record, command, record.root);
@@ -87,8 +98,10 @@ export function fixtureBuild(plan, archive) {
 function productFixture(plan, argv, { output, reports, observations }) {
   const [, , domain, directory] = argv;
   const prefix = `react-product/${domain}`;
-  const executable = `/opt/node/${plan.environment.lock.node.primary.version}/bin/node`;
+  const { node, pnpm, platform } = plan.environment.lock;
+  const executable = `/opt/node/${node.primary.version}/bin/node`;
   const receipt = domainFixture(join(output, prefix), domain, { head: plan.source.headSha, tree: plan.source.treeSha, output: directory, executable, observations });
+  receipt.runtime = { node: `v${node.primary.version}`, executable, platform: platform.os, arch: platform.arch, pnpm: pnpm.version };
   receipt.cancellation = null;
   for (const command of [...receipt.commands, ...receipt.checks]) {
     Object.assign(command, { cancellation: null, close: true });
@@ -129,7 +142,8 @@ function fixtureReport(plan, taskId, { index, runner, scope, files, shard }) {
       runtime, commandDigest: commandDigest(command), commandStartedAt: task && fixtureInterval(task, index).startedAt,
       ...(runner === 'node' ? { optionsMatch: true, ...nodeInvocation(command, files, root) } : {}),
       ...(runner === 'playwright' ? { browserRuns } : {}),
-      ...(runner === 'vitest' ? { suiteCount: cases.length, argv, cwd } : {}),
+      ...(runner === 'vitest' ? { suiteCount: cases.length, argv, cwd,
+        selection: fixtureCases({ files, shard }).map(({ file, id, name }) => [file, id, name]) } : {}),
       attempt: plan.attempt, taskId, index, runner, scope, shard, count: cases.length, cases, status: 'passed',
       declared: cases.map(({ file, id }) => JSON.stringify([file, id])),
       modules: cases.map(({ file }) => ({ file, status: 'passed', failedSuites: [] })),
@@ -159,11 +173,7 @@ export function executionFixture(plan, taskId, inputDigest, output) {
   for (const [index, { argv }] of commands.entries()) {
     if (argv.some(arg => arg.startsWith('--outputFile='))) {
       const report = observations.find(item => item.index === index);
-      report.nativeDigest = put(`${taskId}-vitest.json`, { startTime, success: true, numTotalTests: report.count, numPassedTests: report.count,
-        numFailedTests: 0, numPendingTests: 0, numTodoTests: 0, numFailedTestSuites: 0, numPendingTestSuites: 0,
-        numTotalTestSuites: report.suiteCount, numPassedTestSuites: report.suiteCount,
-        testResults: report.modules.map(module => ({ name: `/workspace/${module.file}`, startTime, endTime: startTime + 1, status: 'passed',
-          assertionResults: [{ title: 'fixture', fullName: 'fixture', ancestorTitles: [], status: 'passed', failureMessages: [] }] })) });
+      report.nativeDigest = put(`${taskId}-vitest.json`, nativeFixture(report));
     }
     if (output && argv[1] === 'capture') {
       const domain = argv[2];

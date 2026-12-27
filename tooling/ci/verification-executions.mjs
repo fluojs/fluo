@@ -6,7 +6,7 @@ import { verifyBrowserRun } from './verification-playwright.mjs';
 import { validTaskTimeline } from './verification-timing.mjs';
 import { checkExclusions, checkNodeInvocation } from './verification-node.mjs';
 import { checkDiagnostics } from './verification-files.mjs';
-import { checkHostDriver, checkLogOrigins, commandDigest, inventoryMarker, runtimeFor } from './verification-origin.mjs';
+import { checkHostDriver, checkLogOrigins, checkRunnerMarkers, checkVitestSelection, commandDigest, runtimeFor } from './verification-origin.mjs';
 import { preparedRoot } from './prepared-build.mjs';
 
 function generatedSuites(catalog, full, product) {
@@ -95,16 +95,9 @@ export function verifyRunnerOutput(records, command, streams) {
     : argv[0] === 'test:verify' ? ['run', '--no-file-parallelism'] : ['run'];
   for (const item of vitest) {
     check(isDeepStrictEqual(item.argv, expected) && item.cwd === cwd, `Vitest invocation ${item.taskId}`);
+    checkVitestSelection(item);
   }
-  for (const [runner, label] of [['vitest', 'Vitest'], ['playwright', 'Playwright']]) {
-    const markers = records.filter(item => item.runner === runner)
-      .map(item => inventoryMarker(item)).sort();
-    const pattern = new RegExp(`^# fluo-${runner}-inventory (.+)$`, 'gmu');
-    for (const text of streams) {
-      const actual = Array.from(text.matchAll(pattern), match => match[1]).sort();
-      check(isDeepStrictEqual(actual, markers), `${label} inventory`);
-    }
-  }
+  for (const text of streams) checkRunnerMarkers(records, text);
 }
 
 export function ownsCommandLog(taskId, index, log) {
@@ -133,6 +126,7 @@ export function checkOrigins(result, { taskId, hostRoot, commands }) {
       && item.planDigest === result.planDigest && item.commandDigest === commandDigest(command)
       && item.runtime === runtimeFor(result, command) && item.commandStartedAt === result.commands[index].startedAt), `source ${taskId}`);
     for (const item of observations) {
+      if (item.runner === 'vitest') checkVitestSelection(item);
       if (item.runner !== 'playwright') checkExclusions(item);
       if (item.runner === 'playwright' && command.argv[1] !== 'capture') {
         const cwd = command.argv.includes('sandbox:matrix') ? `/tmp/fluo-${taskId}` : root;

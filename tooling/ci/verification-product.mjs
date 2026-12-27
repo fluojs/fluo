@@ -3,6 +3,8 @@ import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { browserFiles, domainEvidence, productDomainPlan } from './react-product-acceptance.mjs';
 import { verifyBrowserResults } from './verification-playwright.mjs';
+import { checkProductFiles } from './verification-product-files.mjs';
+import { checkRunnerMarkers } from './verification-origin.mjs';
 import { verifyRunnerOutput } from './verification-executions.mjs';
 import { orderedWithin } from './verification-timing.mjs';
 
@@ -59,6 +61,7 @@ function children({ root, output, artifacts, command }, notices) {
         requireChild(isDeepStrictEqual(raw[stream], evidence[stream]), `${label} ${stream}`);
       }
       const stdout = read(`${label}.stdout.raw.log`, raw.stdout);
+      checkRunnerMarkers([], stdout);
       const stderr = read(`${label}.stderr.raw.log`, raw.stderr);
       const log = read(`${label}.log`, raw.log);
       requireChild(raw.log.bytes === raw.stdout.bytes + raw.stderr.bytes
@@ -98,6 +101,7 @@ function packedCommands(source, item, observations) {
     }
   }
   owned.finish();
+  return packed;
 }
 
 function captureRecords(observations, id) {
@@ -113,9 +117,11 @@ function captureRecords(observations, id) {
 
 export function verifyProduct(receipt, result, { root, domain, output, log, observations, command: parent }) {
   const { headSha, treeSha, environment } = result;
-  const executable = `/opt/node/${environment.selected.node.slice(1)}/bin/node`;
+  const executable = checkProductRuntime(receipt, environment);
   if (receipt.domain !== domain || receipt.cancellation !== null || receipt.failure !== undefined
-    || receipt.runtime?.executable !== executable) throw new TypeError('capture source or cancellation');
+    || observations.some(item => item.browserRuns?.some(run => run.argv[0] !== executable))) {
+    throw new TypeError('capture source or cancellation');
+  }
   domainEvidence(root, receipt, headSha, treeSha);
   const planned = productDomainPlan(domain, output);
   const complete = item => !item.cancelled && !item.forced && !item.error && !item.cancellation;
@@ -137,6 +143,7 @@ export function verifyProduct(receipt, result, { root, domain, output, log, obse
   verifyBrowserResults(root, receipt, observations);
   const source = { root, output, command: parent, artifacts: new Map(receipt.artifacts.map(file => [file.path, file.sha256])) };
   const owned = children(source, log);
+  let packed;
   for (const [index, command] of planned.entries()) {
     const entry = entries[index];
     const streams = owned.verify(command.id, entry, { cwd: '/workspace', args: command.args,
@@ -146,7 +153,21 @@ export function verifyProduct(receipt, result, { root, domain, output, log, obse
     verifyRunnerOutput(captureRecords(observations, command.id), { argv: command.args, cwd,
       surface: command.browserReport ? command.id : undefined, startedAt: streams.startedAt, finishedAt: streams.finishedAt },
       [streams.stderr, streams.log]);
-    if (command.id === 'packed-product') packedCommands({ ...source, command: streams, stdout: streams.stdout }, entry, observations);
+    if (command.id === 'packed-product') packed = packedCommands({ ...source, command: streams, stdout: streams.stdout }, entry, observations);
   }
   owned.finish();
+  if (packed) {
+    requireChild(packed.productionServer.command[0] === executable && packed.commands[0].command[0] === executable,
+      'packed Node runtime');
+  }
+  checkProductFiles(receipt, planned, { root, output, packed });
+}
+
+export function checkProductRuntime(receipt, environment) {
+  const { node, pnpm } = environment.selected;
+  const executable = `/opt/node/${node.slice(1)}/bin/node`;
+  if (!isDeepStrictEqual(receipt.runtime, { executable, node, pnpm, platform: environment.os, arch: environment.arch })) {
+    throw new TypeError('capture runtime mismatch');
+  }
+  return executable;
 }
