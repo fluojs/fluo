@@ -8,6 +8,7 @@ import { isProsePath, resolveVerificationScope } from './detect-pr-verification-
 import { readVerificationCatalog } from './test-catalog.mjs';
 import { checkBuildMetadata, compareExecutions, ownsCommandLog, planExecutions } from './verification-executions.mjs';
 import { executionReports } from './verification-observer.mjs';
+import { checkLogOrigins } from './verification-origin.mjs';
 import { passed, passedCommand, passedResult } from './verification-failure.mjs';
 import { validTaskTimeline } from './verification-timing.mjs';
 import { checkResultFiles } from './verification-files.mjs';
@@ -492,6 +493,17 @@ export function selectedToolsMatch(policy, selected) {
 }
 
 export function validateReceipt(receipt) {
+  const validation = validateEnvelope(receipt);
+  if (!validation.valid) return validation;
+  try {
+    for (const result of [receipt.hostChecks, ...receipt.taskResults]) checkLogOrigins(result);
+  } catch (error) {
+    return { valid: false, reason: error.message };
+  }
+  return validation;
+}
+
+function validateEnvelope(receipt) {
   const failure = schemaFailure(receiptSchema, receipt, 'receipt');
   if (failure !== null) return { valid: false, reason: failure };
   if (receipt.version !== 2 || !passed(receipt)) {
@@ -626,7 +638,9 @@ export function receiptMatchesPlan(receipt, identity, plan) {
 }
 
 export function validateReceiptEvidence(receipt, { worktree, receiptPath, receiptSha256 }) {
-  const validation = validateReceipt(receipt);
+  // executionReports below checks the original bytes after the runner's
+  // detailed inventory checks, not just the references in the envelope.
+  const validation = validateEnvelope(receipt);
   if (!validation.valid) return validation;
   if (typeof worktree !== 'string' || typeof receiptPath !== 'string' || !DIGEST.test(receiptSha256)) {
     return { valid: false, reason: 'receipt evidence reference is malformed' };

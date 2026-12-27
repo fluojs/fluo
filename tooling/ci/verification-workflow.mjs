@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { checkResultFiles, resultInventory } from './verification-files.mjs';
 import { executionReports } from './verification-observer.mjs';
+import { checkLogOrigins } from './verification-origin.mjs';
 import { hasFailure, message, passedCommand, passedResult } from './verification-failure.mjs';
 
 // A broken task checkpoint is kept in place. Only the fallback written for
@@ -184,9 +185,11 @@ function checkProducer(root, producer, files, commands) {
     throw new TypeError('workflow task ownership mismatch');
   }
   checkResultFiles(root, [result], files);
-  // Publication can only seal the source reports derived from these bytes.
-  // On download validateTaskResult repeats this against the frozen commands.
-  if (!commands) {
+  if (commands) {
+    // The download inventory authenticated the file digests, not the
+    // association between a log and the worker that produced it.
+    checkLogOrigins(result);
+  } else {
     const task = { id: result.taskId ?? 'host', commands: result.commands.map(item => item.command) };
     if (!isDeepStrictEqual(executionReports(task, result, root), result.reports)) {
       throw new TypeError('workflow source report mismatch');

@@ -1,9 +1,64 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { cpSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { evidence } from './fixtures/evidence.mjs';
+import { digest, validateReceipt } from './local-verification.mjs';
+import { resultInventory } from './verification-files.mjs';
 import { observeCommand } from './verification-observer.mjs';
+import { produceWorkflowResult, workflowDirectories } from './verification-workflow.mjs';
+
+test('ordinary commands: rehashing an equal-length replacement cannot issue a worker original', t => {
+  const fixture = evidence(t, { changedFiles: ['docs/guide.md'], attempt: '842:2' });
+  const task = fixture.task('static');
+  const host = fixture.receipt.hostChecks;
+  const index = task.commands.findIndex(item => item.command.argv.includes('verify:platform-consistency-governance'));
+  const log = task.logs[index];
+  const original = readFileSync(join(fixture.output, log.path));
+  const stamp = `static-${index}-command.json`;
+  const bytes = readFileSync(join(fixture.output, stamp));
+  assert.equal(JSON.parse(bytes).log.digest, digest(original));
+  const publish = result => directory => {
+    for (const file of [...result.logs, ...result.reports]) cpSync(join(fixture.output, file.path), join(directory, file.path));
+    writeFileSync(join(directory, `${result.taskId ?? 'host-checks'}.json`), JSON.stringify(result));
+    return directory;
+  };
+  const root = dirname(fixture.output);
+  const download = join(root, 'download');
+  const binding = { task: 'static', attempt: task.attempt, planDigest: task.planDigest };
+  const plan = { ...binding, semanticDigest: task.planDigest, hostChecks: host.commands.map(row => row.command),
+    tasks: [{ id: 'static', commands: task.commands.map(row => row.command) }] };
+  const directory = produceWorkflowResult(download, binding, publish(task));
+  produceWorkflowResult(download, { ...binding, task: 'host-checks' }, publish(host));
+  const verify = () => {
+    publish(task)(directory);
+    const seal = join(directory, 'producer.json');
+    const producer = JSON.parse(readFileSync(seal));
+    writeFileSync(seal, JSON.stringify({ ...producer, files: resultInventory(directory, true) }));
+    return workflowDirectories(plan, download);
+  };
+
+  for (const path of [log.path, stamp]) {
+    const replacement = path === log.path ? Buffer.alloc(original.length, 65)
+      : JSON.stringify({ ...JSON.parse(bytes), exitCode: 1 });
+    fixture.rewrite(task, path, replacement);
+    const checked = fixture.inspect(task);
+
+    assert.equal(validateReceipt(fixture.receipt).valid, false);
+    assert.equal(checked.matches, false);
+    assert.equal(checked.local.valid, false);
+    assert.match(checked.local.reason, /command origin static:1/u);
+    assert.throws(checked.native, /command origin static:1/u);
+    assert.throws(() => produceWorkflowResult(join(root, 'new'), binding, publish(task)), /command origin static:1/u);
+    assert.throws(verify, /command origin static:1/u);
+    fixture.rewrite(task, path, path === log.path ? original : bytes);
+  }
+  const restored = fixture.inspect(task);
+  assert.equal(restored.local.valid, true, restored.local.reason);
+  assert.equal(restored.matches, true);
+  assert.doesNotThrow(restored.native);
+  assert.equal(verify().get('static'), directory);
+});
 
 for (const [id, owner, runner] of [
   ['static', 'static', 'node'], ['build', 'compatibility-floor-1', 'vitest'],
@@ -14,7 +69,7 @@ for (const [id, owner, runner] of [
     const task = fixture.task(id);
     const index = task.commands.findIndex(item => item.command.argv[0] === (id === 'static' ? 'lint' : 'build'));
     const path = task.logs[index].path;
-    fixture.rewrite(task, path, '');
+    fixture.capture(task, index, { stdout: '', stderr: '' });
     const empty = fixture.inspect(task);
     assert.equal(empty.local.valid, true);
     assert.equal(empty.native().length, fixture.receipt.taskResults.length);

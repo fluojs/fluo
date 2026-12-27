@@ -52,7 +52,8 @@ function ownsReport(task, path) {
   const id = task.taskId ?? 'host';
   if (id === 'build' && path === 'build-outputs.json') return true;
   if (task.observations.some(item => path === `${id}-${item.index}-events.json`)) return true;
-  return task.commands.some(({ command: { argv } }) => {
+  return task.commands.some(({ command: { argv } }, index) => {
+    if (path === `${id}-${index}-command.json`) return true;
     if (argv.includes(`--outputFile=/evidence/${path}`)) return path === `${id}-vitest.json`;
     return argv[0] === 'tooling/ci/react-product-acceptance.mjs' && argv[1] === 'capture'
       && path.startsWith(`react-product/${argv[2]}/`) && !path.split('/').some(part => !part || part === '.' || part === '..');

@@ -76,6 +76,8 @@ export type VerificationTaskResult = Observations & {
   readonly environment: Readonly<Record<string, unknown>>;
   readonly commands: readonly {
     readonly command: VerificationPlan['tasks'][number]['commands'][number];
+    readonly stdoutBytes: number;
+    readonly stderrBytes: number;
     readonly startedAt: string;
     readonly finishedAt: string;
     readonly exitCode: number | null;
@@ -124,6 +126,10 @@ export type VerificationHostResult = Observations & {
   readonly planDigest: string;
   readonly commands: readonly {
     readonly command: VerificationPlan['hostChecks'][number];
+    readonly startedAt: string;
+    readonly finishedAt: string;
+    readonly stdoutBytes: number;
+    readonly stderrBytes: number;
     readonly exitCode: number | null;
     readonly signal: string | null;
     readonly spawnError: string | null;

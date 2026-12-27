@@ -1,5 +1,8 @@
 import { createHash } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
+import { orderedWithin } from './verification-timing.mjs';
 
 const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
@@ -78,9 +81,44 @@ export function logOrigin(result, index, digest) {
     commandDigest(command), startedAt, finishedAt, digest]);
 }
 
-export function checkLogOrigins(result) {
+const byteDigest = bytes => createHash('sha256').update(bytes).digest('hex');
+
+// This is a worker original, not another field on the replaceable log
+// reference. Only the process that observed termination writes it.
+export function commandSource(result, index) {
+  const { attempt, headSha, treeSha, planDigest, taskId = 'host', driver } = result;
+  const { command, startedAt, finishedAt, exitCode, signal, spawnError, stdoutBytes, stderrBytes } = result.commands[index];
+  const { path, digest } = result.logs[index];
+  const pnpm = command.executable === 'pnpm' ? result.environment.selected.pnpm : undefined;
+  const bytes = JSON.stringify({ version: 1, attempt, headSha, treeSha, planDigest, taskId, index,
+    command, runtime: runtimeFor(result, command), pnpm, driver, startedAt, finishedAt, exitCode, signal, spawnError,
+    log: { path, digest, stdoutBytes, stderrBytes } });
+  return { bytes, reference: { path: `${taskId}-${index}-command.json`, digest: byteDigest(bytes) } };
+}
+
+export function recordCommandLog(result, index, { output, child, stamp = '' }) {
+  const { stdout, stderr } = child;
+  const path = `${result.taskId ?? 'host-check'}-${index}.log`;
+  const content = Buffer.concat([stdout ?? Buffer.alloc(0), stderr ?? Buffer.alloc(0),
+    Buffer.from((child.error?.message ?? '') + stamp)]);
+  const digest = byteDigest(content);
+  result.logs.push({ path, digest, commandIndex: index, origin: logOrigin(result, index, digest) });
+  const { bytes, reference } = commandSource(result, index);
+  writeFileSync(join(output, path), content, { flag: 'wx' });
+  writeFileSync(join(output, reference.path), bytes, { flag: 'wx' });
+}
+
+export function checkLogOrigins(result, load) {
+  if (result.logs.length !== result.commands.length) {
+    throw new TypeError(`verification execution mismatch: command count ${result.taskId ?? 'host'}`);
+  }
   for (const [index, log] of result.logs.entries()) {
-    if (log.origin !== logOrigin(result, index, log.digest)) {
+    const { bytes, reference } = commandSource(result, index);
+    const { stdoutBytes, stderrBytes, startedAt, finishedAt } = result.commands[index];
+    const matches = load ? load(reference.path).equals(Buffer.from(bytes))
+      : isDeepStrictEqual(result.reports.filter(item => item.path === reference.path), [reference]);
+    if (!matches || log.origin !== logOrigin(result, index, log.digest) || !orderedWithin(startedAt, finishedAt, [])
+      || ![stdoutBytes, stderrBytes].every(size => Number.isSafeInteger(size) && size >= 0)) {
       throw new TypeError(`verification execution mismatch: command origin ${result.taskId ?? 'host'}:${index}`);
     }
   }

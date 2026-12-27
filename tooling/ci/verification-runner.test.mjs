@@ -34,7 +34,7 @@ test('Node execution: NODE_OPTIONS filters a real run without changing argv -> r
   writeFileSync(join(root, 'sample.mjs'), `import test from 'node:test';test('one',()=>{});test('two',()=>{});`);
   const command = { executable: 'node', argv: ['--test', 'sample.mjs'] };
   const task = { id: 'host', commands: [command] };
-  const binding = { taskId: 'host', index: 0, attempt: 'current' };
+  const binding = { taskId: 'host', index: 0, attempt: 'current', commandStartedAt: new Date().toISOString() };
   for (const filtered of [false, true]) {
     const output = join(root, filtered ? 'filtered' : 'complete');
     mkdirSync(output);
@@ -47,8 +47,10 @@ test('Node execution: NODE_OPTIONS filters a real run without changing argv -> r
     assert.deepEqual(observations[0].argv, command.argv);
     writeFileSync(join(output, 'host-check-0.log'), result.stdout + result.stderr);
 
-    const capture = bindFixtureLogs({ ...binding, root, observations, driver: { node: process.version },
-      commands: [{ command }], logs: [{ digest: digest(result.stdout + result.stderr) }] });
+    const capture = bindFixtureLogs({ ...binding, root, observations, driver: { node: process.version }, reports: [],
+      commands: [{ command, startedAt: binding.commandStartedAt, finishedAt: new Date().toISOString(),
+        exitCode: result.status, signal: result.signal, spawnError: null }],
+      logs: [{ path: 'host-check-0.log', digest: digest(result.stdout + result.stderr) }] }, output);
     const verify = () => executionReports(task, capture, output);
 
     if (filtered) assert.throws(verify, /invocation host/u);
@@ -369,9 +371,10 @@ test('aggregate requires every full PR shard result and rejects cancelled jobs d
   writeFileSync(join(output, 'host-checks.json'), `${JSON.stringify(bindFixtureLogs({
     ...executionFixture(plan, 'host', undefined, output),
     status: 'passed', planDigest: plan.semanticDigest, headSha: plan.source.headSha, treeSha: plan.source.treeSha,
-    commands: plan.hostChecks.map((command) => ({ command, exitCode: 0, signal: null, spawnError: null })),
+    commands: plan.hostChecks.map((command, index) => ({ command, ...fixtureInterval({ commands: plan.hostChecks }, index),
+      exitCode: 0, signal: null, spawnError: null })),
     logs: [{ path: 'host-check-0.log', digest: digest(hostLog) }],
-  }))}\n`);
+  }, output))}\n`);
   const jobs = { plan: { result: 'success' }, host: { result: 'success' }, build: { result: 'success' },
     compatibility: { result: 'success' }, verification: { result: 'success' } };
 
@@ -715,12 +718,13 @@ test('host integration evidence rejects missing commands and tampered logs', (t)
   const result = {
     ...executionFixture(plan, 'host', undefined, output),
     status: 'passed', planDigest: plan.semanticDigest, headSha: plan.source.headSha, treeSha: plan.source.treeSha,
-    commands: plan.hostChecks.map((command) => ({ command, exitCode: 0, signal: null, spawnError: null })),
+    commands: plan.hostChecks.map((command, index) => ({ command, ...fixtureInterval({ commands: plan.hostChecks }, index),
+      exitCode: 0, signal: null, spawnError: null })),
     logs: [{ path: 'host-check-0.log', digest: digest(log) }],
   };
 
   // When / Then
-  bindFixtureLogs(result);
+  bindFixtureLogs(result, output);
   assert.equal(validateHostChecks(plan, result, output), result);
   assert.throws(() => validateHostChecks(plan, { ...result, commands: [] }, output), /missing|failed/u);
   writeFileSync(join(output, 'host-check-0.log'), 'tampered');

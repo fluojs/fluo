@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { isDeepStrictEqual, stripVTControlCharacters } from 'node:util';
 import { checkOrigins, runnerOrigin, verifyRunnerOutput } from './verification-executions.mjs';
-import { checkLogOrigins, commandDigest } from './verification-origin.mjs';
+import { bunStamp, checkLogOrigins, commandDigest } from './verification-origin.mjs';
 import { checkDiagnostics, ownsTraces, traceRoot } from './verification-files.mjs';
 import { buildSource, checkFloorOutput, checkTaskOutputs } from './verification-outputs.mjs';
 import { subsequent, termination, withCleanup } from './verification-failure.mjs';
@@ -74,7 +74,8 @@ export function executionReports(task, result, output) {
   for (const [index, { argv }] of task.commands.entries()) {
     const records = observations.filter(item => item.index === index);
     const nodes = records.filter(item => item.runner === 'node');
-    const text = readFileSync(join(root, `${task.id === 'host' ? 'host-check' : task.id}-${index}.log`), 'utf8');
+    const raw = readFileSync(join(root, `${task.id === 'host' ? 'host-check' : task.id}-${index}.log`));
+    const text = raw.toString('utf8');
     checkFloorOutput(task.commands[index], result.environment?.selected?.node, text);
     if (task.commands[index].executable === 'bun') {
       const actual = bunReport({}, text);
@@ -124,8 +125,14 @@ export function executionReports(task, result, output) {
         load(`${directory}/${artifact.path}`, artifact.sha256);
       }
     }
+    const { stdoutBytes, stderrBytes, command } = result.commands[index];
+    const stamp = command.executable === 'bun' ? bunStamp(records[0], command, records[0].root) : '';
+    if (createHash('sha256').update(raw).digest('hex') !== result.logs[index].digest
+      || stdoutBytes + stderrBytes + Buffer.byteLength(stamp) !== raw.length || !text.endsWith(stamp)) {
+      throw new TypeError(`verification execution mismatch: command origin ${task.id}:${index}`);
+    }
   }
-  checkLogOrigins(result);
+  checkLogOrigins(result, load);
   return reports;
 }
 

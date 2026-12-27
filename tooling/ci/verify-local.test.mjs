@@ -213,8 +213,8 @@ export function runHostChecks(plan, output) {
   const result={status:'passed',headSha:plan.source.headSha,treeSha:plan.source.treeSha,
     ...executionFixture(plan,'host',undefined,output),
     planDigest:plan.semanticDigest,logs,
-    commands:plan.hostChecks.map(command=>({command,exitCode:0,signal:null,spawnError:null}))};
-  put(join(output,'host-checks.json'),JSON.stringify(bindFixtureLogs(result)));
+    commands:plan.hostChecks.map((command,index)=>({command,...fixtureInterval({commands:plan.hostChecks},index),exitCode:0,signal:null,spawnError:null}))};
+  put(join(output,'host-checks.json'),JSON.stringify(bindFixtureLogs(result,output)));
   return result;
 }
 export function runTask(plan, id, output, artifacts) {

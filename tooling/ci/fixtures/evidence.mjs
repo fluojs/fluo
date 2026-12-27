@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildVerificationPlan, digest, receiptMatchesPlan, validateReceiptEvidence } from '../local-verification.mjs';
 import { aggregateResults } from '../verification-runner.mjs';
+import { commandSource } from '../verification-origin.mjs';
 import { materializeReceipt } from './receipt.mjs';
 import { bindFixtureLogs } from './execution.mjs';
 
@@ -63,5 +64,14 @@ export function evidence(t, { profile = 'pr', changedFiles = [], attempt = rando
     rewrite(result, path, JSON.stringify(product));
     return result;
   };
-  return { task, events, inspect, domain, rewrite, receipt, output };
+  // Model a new capture explicitly. rewrite alone must not issue a new original.
+  const capture = (result, index, { stdout, stderr }) => {
+    const command = result.commands[index];
+    command.stdoutBytes = Buffer.byteLength(stdout);
+    command.stderrBytes = Buffer.byteLength(stderr);
+    rewrite(result, result.logs[index].path, stdout + stderr);
+    const { bytes, reference } = commandSource(result, index);
+    rewrite(result, reference.path, bytes);
+  };
+  return { task, events, inspect, domain, rewrite, capture, receipt, output };
 }

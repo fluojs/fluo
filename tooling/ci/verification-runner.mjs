@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join, relative, resolve, sep } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { buildVerificationPlan, digest, readVerificationManifest, selectedToolsMatch, semanticPlanDigest, taskToolPolicy } from './local-verification.mjs';
@@ -12,7 +12,7 @@ import { buildOutputs, checkInstalledOutputs, preparedRoot, recordPreparedBuild 
 import { checkBuildMetadata, compareExecutions, ownsCommandLog } from './verification-executions.mjs';
 import { executionReports, observeCommand } from './verification-observer.mjs';
 import { message, passedCommand, passedResult, subsequent, termination, withCleanup } from './verification-failure.mjs';
-import { bunStamp, checkHostDriver, logOrigin } from './verification-origin.mjs';
+import { bunStamp, checkHostDriver, recordCommandLog } from './verification-origin.mjs';
 import { checkResultFiles } from './verification-files.mjs';
 import { taskNetwork } from './verification-loopback.mjs';
 import { acquiredZip, buildSource, checkArtifactDirectory, checkFloorBundle, checkTaskOutputs } from './verification-outputs.mjs';
@@ -230,20 +230,21 @@ export function runHostChecks(plan, output, sourceRoot = process.cwd()) {
   try {
     for (const [index, command] of plan.hostChecks.entries()) {
       const path = join(output, `host-check-${index}.log`);
-      const observed = observeCommand({ binding: observerBinding(result, index), root: checkout, output,
+      const startedAt = new Date().toISOString();
+      const observed = observeCommand({ binding: { ...observerBinding(result, index), commandStartedAt: startedAt }, root: checkout, output,
         suites: [{ runner: 'node', scope: 'host' }],
       }, command, observer => {
         const child = spawnSync(process.execPath, command.argv, {
-          cwd: checkout, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024,
+          cwd: checkout, maxBuffer: 32 * 1024 * 1024,
           env: { ...process.env, ...observer, NODE_TEST_CONTEXT: undefined, FLUO_CI_ATTEMPT: undefined,
             GITHUB_ACTIONS: undefined, GITHUB_EVENT_PATH: undefined, VERIFICATION_RESULTS: undefined },
         });
-        result.commands.push({ command, exitCode: child.status, signal: child.signal, spawnError: child.error?.message ?? null });
+        result.commands.push({ command, startedAt, finishedAt: new Date().toISOString(),
+          stdoutBytes: child.stdout?.length ?? 0, stderrBytes: child.stderr?.length ?? 0,
+          exitCode: child.status, signal: child.signal, spawnError: child.error?.message ?? null });
         const exit = termination(child);
         if (exit !== undefined) result.reason = `${command.id}: ${exit}; ${path}`;
-        writeFileSync(path, `${child.stdout ?? ''}${child.stderr ?? ''}${child.error?.message ?? ''}`);
-        const digest = hashFile(path);
-        result.logs.push({ path: basename(path), digest, origin: logOrigin(result, index, digest) });
+        recordCommandLog(result, index, { output, child });
         return child;
       });
       result.observations.push(...observed.observations);
@@ -542,7 +543,6 @@ function insideTask(plan, task, output, artifacts, preparing) {
   for (const [index, command] of task.commands.entries()) {
     if (consuming && index < count) continue;
     if (preparing && index === count) break;
-    const path = join(output, `${task.id}-${index}.log`);
     const started = new Date().toISOString();
     let identityBefore;
     try { identityBefore = sandboxIdentity(root, plan.source); }
@@ -554,7 +554,7 @@ function insideTask(plan, task, output, artifacts, preparing) {
       commandStartedAt: started };
     const run = observer => {
       const result = spawnSync(executable, argv, {
-        cwd: resolve(root, command.cwd), encoding: 'utf8', maxBuffer: 128 * 1024 * 1024,
+        cwd: resolve(root, command.cwd), maxBuffer: 128 * 1024 * 1024,
         env: { ...commandEnvironment(plan, task, command), ...observer,
           ...(consuming ? { FLUO_VERIFIED_BUILD: preparedRoot,
             FLUO_VERIFIED_BUILD_DIRECTORIES: JSON.stringify(directories),
@@ -568,13 +568,11 @@ function insideTask(plan, task, output, artifacts, preparing) {
         failure = message(subsequent(failure, `command ${index} source changed after execution: ${error.message}`));
       }
       commands.push({ command, exitCode: result.status, signal: result.signal,
+        stdoutBytes: result.stdout?.length ?? 0, stderrBytes: result.stderr?.length ?? 0,
         spawnError: result.error?.message ?? null, identityBefore, identityAfter,
         startedAt: started, finishedAt: new Date().toISOString() });
       const stamp = command.executable === 'bun' ? bunStamp(binding, command, root) : '';
-      writeFileSync(path, `${result.stdout ?? ''}${result.stderr ?? ''}${result.error?.message ?? ''}${stamp}`);
-      const digest = hashFile(path);
-      const origin = logOrigin({ ...binding, environment, commands }, index, digest);
-      logs.push({ commandIndex: index, path: basename(path), digest, origin });
+      recordCommandLog({ ...binding, environment, commands, logs }, index, { output, child: result, stamp });
       // Preserve termination before parsing potentially incomplete runner output.
       writeFileSync(checkpoint, JSON.stringify({ taskId: task.id, attempt, commands, logs, observations }));
       return result;

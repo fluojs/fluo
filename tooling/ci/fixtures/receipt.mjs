@@ -45,7 +45,8 @@ export function receiptFor(plan, output, ok = true) {
   const hostChecks = {
     ...executionFixture(current, 'host', undefined, output),
     status: ok ? 'passed' : 'failed', planDigest, headSha: plan.source.headSha, treeSha: plan.source.treeSha,
-    commands: plan.hostChecks.map((command) => ({ command, exitCode: ok ? 0 : 1, signal: null, spawnError: null })),
+    commands: plan.hostChecks.map((command, index) => ({ command, ...fixtureInterval({ commands: plan.hostChecks }, index),
+      exitCode: ok ? 0 : 1, signal: null, spawnError: null })),
     logs: plan.hostChecks.map((_, index) => ({ path: `host-check-${index}.log`, digest: digest(fixtureLog(current, 'host', { index, text: 'log' })) })),
   };
   const taskResults = plan.tasks.map((task) => ({
@@ -64,7 +65,13 @@ export function receiptFor(plan, output, ok = true) {
       identityBefore: { headSha: plan.source.headSha, treeSha: plan.source.treeSha, statusDigest: digest('') },
       identityAfter: { headSha: plan.source.headSha, treeSha: plan.source.treeSha, statusDigest: digest('') } })),
   }));
-  for (const result of [...taskResults, hostChecks]) bindFixtureLogs(result, output);
+  for (const result of [...taskResults, hostChecks]) {
+    if (output) for (const [index, log] of result.logs.entries()) {
+      const text = result.commands[index].command.argv.includes('--test-reporter=tap') ? fixtureTap : 'log';
+      writeFileSync(join(output, log.path), fixtureLog(current, result.taskId ?? 'host', { index, output, text }));
+    }
+    bindFixtureLogs(result, output);
+  }
   return {
     version: 2, status: ok ? 'passed' : 'failed', profile: plan.profile, identity: plan.identity,
     attempt: current.attempt, forceFull: plan.forceFull,
@@ -93,12 +100,6 @@ export function materializeReceipt(plan, ok = true) {
   const output = join(root, '.omo/verification/ci-parity/runner/results');
   const receipt = receiptFor(plan, output, ok);
   const build = fixtureBuild({ ...plan, attempt: receipt.attempt }, 'archive');
-  for (const result of [...receipt.taskResults, receipt.hostChecks]) {
-    for (const [index, log] of result.logs.entries()) {
-      const text = result.commands[index].command.argv.includes('--test-reporter=tap') ? fixtureTap : 'log';
-      writeFileSync(join(output, log.path), fixtureLog({ ...plan, attempt: receipt.attempt }, result.taskId ?? 'host', { index, output, text }));
-    }
-  }
   for (const file of receipt.logs) {
     const result = receipt.taskResults.find((item) => file.path.endsWith(`/results/${item.taskId}.json`))
       ?? (file.path.endsWith('/results/host-checks.json') ? receipt.hostChecks : undefined);

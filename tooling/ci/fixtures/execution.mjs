@@ -9,7 +9,7 @@ import { nextFixture } from './next.mjs';
 import { nodeInvocation } from '../verification-node.mjs';
 import { buildSource } from '../verification-outputs.mjs';
 import { RUNTIME_FLOOR_PLAN } from '../../testing/node-runtime-floor.mjs';
-import { bunStamp, commandDigest, logOrigin } from '../verification-origin.mjs';
+import { bunStamp, commandDigest, commandSource, logOrigin } from '../verification-origin.mjs';
 
 export const fixtureTap = 'TAP version 13\nok 1 - fixture\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n';
 
@@ -97,7 +97,21 @@ export function bindFixtureLogs(result, output) {
     result.reports.push(reference);
     if (output) writeFileSync(join(output, reference.path), bytes);
   }
-  for (const [index, log] of result.logs.entries()) log.origin = logOrigin(result, index, log.digest);
+  for (const [index, log] of result.logs.entries()) {
+    log.origin = logOrigin(result, index, log.digest);
+    const command = result.commands[index];
+    if (command.stdoutBytes === undefined) {
+      command.stdoutBytes = output ? readFileSync(join(output, log.path)).length : 0;
+      if (output && command.command.executable === 'bun') {
+        const record = result.observations.find(item => item.index === index);
+        command.stdoutBytes -= Buffer.byteLength(bunStamp(record, command.command, record.root));
+      }
+      command.stderrBytes = 0;
+      const { reference, bytes } = commandSource(result, index);
+      result.reports.push(reference);
+      if (output) writeFileSync(join(output, reference.path), bytes);
+    }
+  }
   return result;
 }
 
@@ -154,7 +168,7 @@ function fixtureReport(plan, taskId, { index, runner, scope, files, shard }) {
       : scope === 'packed' ? '/consumer' : `/tmp/fluo-${taskId}`;
     return {
       root, headSha: plan.source.headSha, treeSha: plan.source.treeSha, planDigest: plan.semanticDigest,
-      runtime, commandDigest: commandDigest(command), commandStartedAt: task && fixtureInterval(task, index).startedAt,
+      runtime, commandDigest: commandDigest(command), commandStartedAt: fixtureInterval(task ?? { commands: plan.hostChecks }, index).startedAt,
       ...(runner === 'node' ? { optionsMatch: true, groups: { declared: [], results: [], count: 0 },
         counts: { tests: cases.length, passed: cases.length, failed: 0, skipped: 0, todo: 0, cancelled: 0, suites: 0 },
         ...nodeInvocation(command, files, root) } : {}),
