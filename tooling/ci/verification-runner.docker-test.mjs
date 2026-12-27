@@ -303,6 +303,8 @@ test('real Docker Vitest: apps and separate benchmark Node coverage -> authentic
               report.declared.splice(1);
               report.cases.splice(1);
               report.count = 1;
+              report.counts.tests = 1;
+              report.counts.passed = 1;
             }],
           ]) {
             const altered = structuredClone(result);
