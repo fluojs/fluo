@@ -1,9 +1,62 @@
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, globSync, readFileSync, statSync } from 'node:fs';
-import { join, matchesGlob } from 'node:path';
+import { join, matchesGlob, relative } from 'node:path';
+import { validateNodeScripts } from './verification-node.mjs';
 
-export function readTestCatalog(root, changedFiles, identity) {
-  const { testProjects } = JSON.parse(readFileSync(join(root, 'tooling/ci/local-verification-manifest.json'), 'utf8'));
+const testFile = /\.(?:test|spec)\.[cm]?[jt]sx?$/u;
+
+// Discover candidates independently of the runners. Never pass this wider
+// inventory to a test command: an unknown file needs an explicit owner.
+function inventory(root, manifest, catalog) {
+  const owners = { ...manifest.testOwners };
+  for (const task of manifest.tasks ?? []) {
+    for (const { executable, argv } of task.commands) {
+      if (executable === 'node' && argv.includes('--test') || executable === 'bun' && argv[0] === 'test') {
+        (owners[executable === 'node' ? 'standalone' : 'bun'] ??= []).push(...argv.filter(arg => testFile.test(arg)));
+      }
+    }
+  }
+  const candidates = existsSync(join(root, '.git'))
+    ? execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'],
+      { cwd: root, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 }).split('\0')
+    : globSync(['packages/**', 'apps/**', 'examples/**', 'tooling/**'], { cwd: root, exclude: ['**/node_modules/**'] });
+  const files = candidates.filter(path => testFile.test(path) && !path.split('/').includes('node_modules')
+    && !/^apps\/.*\/\.next\//u.test(path)
+    && existsSync(join(root, path))).sort();
+  const claimed = new Set(Object.values(catalog).flat());
+  for (const file of claimed) {
+    if (/^import\s+.*\sfrom\s+['"](?:node:test|bun:test|@playwright\/test)['"]/mu.test(readFileSync(join(root, file), 'utf8'))) {
+      throw new TypeError(`unowned non-Vitest test in Vitest project: ${file}`);
+    }
+  }
+  for (const [name, patterns] of Object.entries(owners)) {
+    const selected = files.filter(file => !Object.hasOwn(manifest.separateTests ?? {}, file)
+      && patterns.some(pattern => matchesGlob(file, pattern)));
+    for (const file of selected) {
+      if (claimed.has(file) && !manifest.intentionalOverlap?.[file]) {
+        throw new TypeError(`duplicate test ownership: ${file}`);
+      }
+      claimed.add(file);
+    }
+    catalog[name] = selected;
+  }
+  validateNodeScripts(root, catalog);
+  for (const file of files) {
+    if (!claimed.has(file) && !manifest.separateTests?.[file]) {
+      throw new TypeError(`unowned test file: ${file}`);
+    }
+  }
+  const template = join(root, 'packages/cli/src/new/templates/react-vite-ssr');
+  catalog.generated = globSync(join(template, '**/*.{test,spec}.{ts,tsx}.ejs'))
+    .map(path => relative(template, path).slice(0, -4)).sort();
+  catalog.starters = globSync('tooling/cli/verification-locks/*.json', { cwd: root })
+    .map(path => JSON.parse(readFileSync(join(root, path), 'utf8')).manifest.name).sort();
+}
+
+// Release readiness selects only Vitest projects. Verification also requires
+// an owner for candidates outside those projects (including unclaimed specs).
+export function readTestCatalog(root, changedFiles, identity, manifest = readManifest(root)) {
+  const { testProjects } = manifest;
   const matches = (file, project) => project.include.some((pattern) => matchesGlob(file, pattern))
     && !project.exclude.some((pattern) => matchesGlob(file, pattern));
   const catalog = Object.fromEntries(Object.entries(testProjects).map(([name, project]) =>
@@ -41,5 +94,16 @@ export function readTestCatalog(root, changedFiles, identity) {
       }
     }
   }
+  return catalog;
+}
+
+function readManifest(root) {
+  return JSON.parse(readFileSync(join(root, 'tooling/ci/local-verification-manifest.json'), 'utf8'));
+}
+
+export function readVerificationCatalog(root, changedFiles, identity) {
+  const manifest = readManifest(root);
+  const catalog = readTestCatalog(root, changedFiles, identity, manifest);
+  inventory(root, manifest, catalog);
   return catalog;
 }

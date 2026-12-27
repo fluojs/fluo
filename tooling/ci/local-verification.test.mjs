@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import test from 'node:test';
+import { materializeReceipt, receiptFor } from './fixtures/receipt.mjs';
 
 import { buildVerificationPlan, digest, readVerificationManifest,
   receiptIsCurrent, receiptMatchesPlan, validateReceipt, validateReceiptEvidence, verificationModeForChanges } from './local-verification.mjs';
@@ -13,59 +14,6 @@ const identity = {
   mergeBase: 'b'.repeat(40), root: '/repo', treeSha: 'f'.repeat(40),
   worktreeStatusDigest: '0'.repeat(64),
 };
-
-function testEnvironment(lock, runtime) {
-  return {
-    selected: runtime === 'runtimeFloor' ? { node: `v${lock.node.floor.version}` }
-      : { node: `v${lock.node[runtime].version}`, pnpm: lock.pnpm.version, npm: '11.19.0' },
-    os: 'linux', arch: 'arm64',
-    node: Object.fromEntries(Object.entries(lock.node).map(([name, value]) => [name, value.version])),
-    bun: Object.fromEntries(Object.entries(lock.bun).map(([name, value]) => [name, value.version])),
-    pnpm: lock.pnpm.version,
-    browser: { channel: lock.browser.channel, version: lock.browser.version, launched: true },
-    docker: { reachable: true, version: '28.3.3', cliVersion: lock.docker.version },
-    redis: { ping: 'PONG', image: lock.redis.image },
-    watch: { linuxVolume: true, event: 'rename' },
-  };
-}
-
-function receiptFor(plan, receiptIdentity = plan.identity) {
-  const planDigest = plan.semanticDigest;
-  const hostChecks = {
-    status: 'passed', planDigest, headSha: plan.source.headSha, treeSha: plan.source.treeSha,
-    commands: plan.hostChecks.map((command) => ({ command, exitCode: 0, signal: null, spawnError: null })),
-    logs: plan.hostChecks.map((_, index) => ({ path: `host-check-${index}.log`, digest: digest('log') })),
-  };
-  const taskResults = plan.tasks.map((task) => ({
-    version: 2, status: 'passed', taskId: task.id, imageKey: plan.environment.imageKey,
-    imageId: `sha256:${'1'.repeat(64)}`, headSha: plan.source.headSha, treeSha: plan.source.treeSha,
-    planDigest, environment: testEnvironment(plan.environment.lock, task.runtime),
-    logs: task.commands.map((_, index) => ({ commandIndex: index, path: `${task.id}-${index}.log`, digest: digest('log') })),
-    artifacts: task.outputs.map((path) => ({ path, digest: digest('archive') })),
-    commands: task.commands.map((command) => ({ command, exitCode: 0, signal: null, spawnError: null,
-      identityBefore: { headSha: plan.source.headSha, treeSha: plan.source.treeSha, statusDigest: digest('') },
-      identityAfter: { headSha: plan.source.headSha, treeSha: plan.source.treeSha, statusDigest: digest('') } })),
-  }));
-  return {
-    version: 2, status: 'passed', profile: plan.profile, identity: receiptIdentity,
-    source: plan.source, environment: { imageKey: plan.environment.imageKey, lock: plan.environment.lock },
-    imageIdentity: { key: plan.environment.imageKey, id: `sha256:${'1'.repeat(64)}` },
-    environmentLockDigest: plan.environment.lockDigest, manifestDigest: plan.manifestDigest,
-    planDigest, hostChecks, taskResults, capabilityTasks: plan.capabilityTasks,
-    logs: taskResults.flatMap((result) => [
-      ...result.logs.map((log) => ({ path: `.omo/verification/ci-parity/runner/results/${log.path}`, digest: log.digest })),
-      { path: `.omo/verification/ci-parity/runner/results/${result.taskId}.json`,
-        digest: digest(`${JSON.stringify(result)}\n`) },
-    ]).concat([
-      ...hostChecks.logs.map((log) => ({ path: `.omo/verification/ci-parity/runner/results/${log.path}`, digest: log.digest })),
-      { path: '.omo/verification/ci-parity/runner/results/host-checks.json', digest: digest(`${JSON.stringify(hostChecks)}\n`) },
-    ]),
-    artifacts: taskResults.flatMap((result) => result.artifacts.map((file) => ({
-      path: `.omo/verification/ci-parity/runner/artifacts/${file.path}`, digest: file.digest,
-    }))),
-    startedAt: '2026-09-14T00:00:00.000Z', completedAt: '2026-09-14T00:00:01.000Z',
-  };
-}
 
 test('the full primary profile maps every triggered companion onto existing tasks', () => {
   const plan = buildVerificationPlan({ changedFiles: [
@@ -253,24 +201,17 @@ test('v2 receipt authenticates log, archive and receipt bytes inside the real ev
   const root = mkdtempSync(join(tmpdir(), 'fluo-receipt-v2-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const receiptIdentity = { ...identity, root };
-  const receipt = receiptFor(buildVerificationPlan({ changedFiles: [], identity: receiptIdentity }));
-  for (const file of receipt.logs) {
-    const result = receipt.taskResults.find((item) => file.path.endsWith(`/results/${item.taskId}.json`))
-      ?? (file.path.endsWith('/results/host-checks.json') ? receipt.hostChecks : undefined);
-    mkdirSync(join(root, file.path, '..'), { recursive: true });
-    writeFileSync(join(root, file.path), result ? `${JSON.stringify(result)}\n` : 'log');
-  }
-  for (const file of receipt.artifacts) {
-    mkdirSync(join(root, file.path, '..'), { recursive: true });
-    writeFileSync(join(root, file.path), 'archive');
-  }
+  const plan = buildVerificationPlan({ changedFiles: [], identity: receiptIdentity });
+  const receipt = materializeReceipt(plan);
   const receiptPath = join(root, '.omo/verification/receipt.json');
   writeFileSync(receiptPath, JSON.stringify(receipt));
   const reference = { worktree: root, receiptPath: relative(root, receiptPath), receiptSha256: digest(readFileSync(receiptPath)) };
-  assert.equal(validateReceiptEvidence(receipt, reference).valid, true);
+  const evidence = validateReceiptEvidence(receipt, reference);
+  assert.equal(evidence.valid, true, evidence.reason);
+  const original = readFileSync(join(root, receipt.artifacts[0].path));
   writeFileSync(join(root, receipt.artifacts[0].path), 'changed');
   assert.equal(validateReceiptEvidence(receipt, reference).valid, false);
-  writeFileSync(join(root, receipt.artifacts[0].path), 'archive');
+  writeFileSync(join(root, receipt.artifacts[0].path), original);
   writeFileSync(receiptPath, 'tampered');
   assert.equal(validateReceiptEvidence(receipt, reference).valid, false);
 });
@@ -307,6 +248,17 @@ test('full PR receipts require every shard result and reject stale, wrong-runtim
   assert.equal(receiptMatchesPlan(receipt, identity, plan), true);
 
   // When / Then: one mutated machine-consumed field each.
+  const stageMissing = structuredClone(receipt);
+  stageMissing.stages.pop();
+  assert.equal(receiptMatchesPlan(stageMissing, identity, plan), false);
+  const replaced = structuredClone(receipt);
+  const direct = replaced.taskResults.find(item => item.taskId === 'tooling-2').observations[0];
+  direct.cases[0].id = 'different';
+  direct.declared[0] = JSON.stringify([direct.cases[0].file, 'different']);
+  assert.equal(receiptMatchesPlan(replaced, identity, plan), false);
+  const foreign = structuredClone(receipt);
+  foreign.hostChecks.observations[0].root = '/other/checkout';
+  assert.equal(receiptMatchesPlan(foreign, identity, plan), false);
   const missing = structuredClone(receipt);
   missing.taskResults.splice(missing.taskResults.findIndex((result) => result.taskId === 'compatibility-floor-3'), 1);
   assert.equal(receiptMatchesPlan(missing, identity, plan), false);

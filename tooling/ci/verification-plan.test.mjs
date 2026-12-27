@@ -71,14 +71,19 @@ test('catalog: absent apps suite -> explicit exclusion without losing full or do
 
 test('catalog: future apps test -> automatically selected from target root', (t) => {
   const { root, put, manifest } = catalogFixture(t);
-  put('apps/docs/index.test.ts', 'import {test,expect} from "vitest";test("value",()=>expect(1).toBe(1));');
+  put('apps/docs/index.test.ts', 'import {test,expect} from "vitest";import {value} from "./index";test("value",()=>expect(value).toBe(1));');
   put('apps/docs/.next/ignored.test.ts', 'throw Error("excluded");');
+  put('apps/docs/node_modules/dependency/ignored.test.ts', 'throw Error("dependency");');
 
   const plan = buildVerificationPlan({ changedFiles: ['apps/docs/index.ts'], identity, root, manifest });
 
   assert.deepEqual(plan.capabilityTasks.apps, ['tooling-1']);
   assert.equal(plan.notApplicableCapabilities.apps, undefined);
   assert.deepEqual(plan.testCatalog.apps, ['apps/docs/index.test.ts']);
+
+  put('apps/docs/value.spec.ts', 'import {test} from "vitest";test("missed",()=>{});');
+  assert.throws(() => buildVerificationPlan({ changedFiles: ['apps/docs/value.spec.ts'], identity, root, manifest }),
+    /unowned test file: apps\/docs\/value\.spec\.ts/u);
 });
 
 for (const operation of ['delete', 'owner-rename', 'pattern-rename']) {
@@ -138,6 +143,52 @@ for (const scenario of [
     assert.throws(buildPlan, /coverage-loss: packages\/retired-platform/u);
   });
 }
+
+test('catalog: unowned package spec alongside a passing suite -> fails before selection', (t) => {
+  const { root, put, commit, manifest } = catalogFixture(t);
+  put('packages/http/src/owned.test.ts', 'import {test} from "vitest";test("owned",()=>{});');
+  const base = commit();
+  put('packages/http/src/unowned.spec.ts', 'import {test} from "vitest";test("missed",()=>{throw Error("missed")});');
+  commit();
+  const actual = collectIdentity(root, base);
+
+  assert.throws(() => buildVerificationPlan({ changedFiles: actual.changedFiles, identity: actual, root, manifest }),
+    /unowned.*packages\/http\/src\/unowned\.spec\.ts/u);
+});
+
+test('catalog: nested v5 suites -> run each test once per selected runtime without helper modules', t => {
+  const { root, put, manifest, commit } = catalogFixture(t);
+  const { packageManager } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url)));
+  put('package.json', JSON.stringify({ packageManager }));
+  const directory = '.agents/skills/execute-lane/scripts/v5';
+  const base = commit();
+  put(`${directory}/helper.mjs`, 'export const expected = 42;');
+  put(`${directory}/fixtures/input.mjs`, 'throw Error("fixture executed as a test");');
+  const files = ['attempt', 'dispatch', 'evidence'].map(name => `${directory}/${name}.test.mjs`);
+  for (const file of files) {
+    put(file, `import test from 'node:test'; import assert from 'node:assert/strict';
+      import { expected } from './helper.mjs'; test('${file}', () => assert.equal(expected, 42));`);
+  }
+  const head = commit();
+
+  for (const [ref, tasks] of [[head, ['static']], [base, ['static', 'compatibility-floor-smoke']]]) {
+    const source = collectIdentity(root, ref);
+    const plan = buildVerificationPlan({ root, manifest, changedFiles: source.changedFiles, identity: source });
+    const suites = plan.executions.filter(suite => suite.scope === 'v5');
+
+    assert.deepEqual(suites.map(suite => suite.taskId), tasks);
+    for (const suite of suites) {
+      assert.equal(suite.runner, 'node');
+      assert.deepEqual(suite.files, files);
+      const task = plan.tasks.find(item => item.id === suite.taskId);
+      assert.deepEqual(task.commands[suite.index], { executable: 'node', argv: ['--test', ...files], cwd: '.' });
+    }
+  }
+  const run = spawnSync('node', ['--test', ...files], { cwd: root, encoding: 'utf8', env: { ...process.env, NODE_TEST_CONTEXT: undefined } });
+  assert.equal(run.status, 0, run.stderr || run.stdout);
+  assert.match(run.stdout, /(?:#|ℹ) pass 3\b/u);
+  for (const file of files) assert.ok(run.stdout.includes(file), file);
+});
 
 test('Vitest: zero-match selected command -> nonzero real process exit', () => {
   const repository = new URL('../../', import.meta.url).pathname;

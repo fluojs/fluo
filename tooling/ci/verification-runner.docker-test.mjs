@@ -1,15 +1,21 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { buildVerificationPlan, digest, readVerificationManifest } from './local-verification.mjs';
-import { prepareVerificationEnvironment } from './verification-environment.mjs';
+import { loadEnvironmentLock, prepareVerificationEnvironment } from './verification-environment.mjs';
 import { aggregateResults, runHostChecks, runTask, validateTaskResult } from './verification-runner.mjs';
 import { collectIdentity } from './verify-local.mjs';
+import { nextFixture } from './fixtures/next.mjs';
+import { RUNTIME_FLOOR_PLAN } from '../testing/node-runtime-floor.mjs';
 
 const script = new URL('./verification-runner.mjs', import.meta.url).pathname;
+const observers = ['verification-executions.mjs', 'verification-playwright.mjs', 'verification-observer.mjs', 'verification-timing.mjs',
+  'verification-node.mjs', 'verification-node-reporter.mjs', 'verification-reporter.mjs', 'verification-browser-list.mjs',
+  'verification-workflow.mjs', 'verification-origin.mjs', 'verification-files.mjs', 'verification-next.mjs', 'verification-failure.mjs',
+  'verification-outputs.mjs', 'verification-loopback.mjs', 'verification-vitest-list.mjs', '../testing/node-runtime-floor.mjs'];
 const { packageManager } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
 const evidenceParent = process.env.FLUO_RUNNER_TEST_EVIDENCE_ROOT
   ?? new URL('../../.omo/verification/ci-parity/runner/', import.meta.url).pathname;
@@ -176,10 +182,11 @@ test('real Docker Vitest: apps and separate benchmark Node coverage -> authentic
   };
   for (const file of [
     'verification-runner.mjs', 'local-verification.mjs', 'test-catalog.mjs', 'detect-pr-verification-scope.mjs',
+    ...observers,
     'prepared-build.mjs', 'local-verification-manifest.json', 'local-verification-receipt.schema.json',
     'verification-environment.mjs', 'probe-verification-environment.mjs', 'environment.lock.json', 'Dockerfile',
   ]) {
-    mkdirSync(join(root, 'tooling/ci'), { recursive: true });
+    mkdirSync(dirname(join(root, 'tooling/ci', file)), { recursive: true });
     copyFileSync(new URL(file, import.meta.url), join(root, 'tooling/ci', file));
   }
   put('.agents/workflow-contracts/schema-validator.mjs',
@@ -274,8 +281,43 @@ test('real Docker Vitest: apps and separate benchmark Node coverage -> authentic
       assert.equal(benchmark.length, 1);
       const result = JSON.parse(readFileSync(join(output, 'tooling-1.json'), 'utf8'));
       assert.equal(result.commands[1].exitCode, 0);
-      assert.match(readFileSync(join(output, 'tooling-1-1.log'), 'utf8'), /# tests [1-9][0-9]*/u);
-      assert.match(readFileSync(join(output, 'tooling-1-1.log'), 'utf8'), /# fail 0/u);
+      const log = readFileSync(join(output, 'tooling-1-1.log'), 'utf8');
+      assert.match(log, /# tests [1-9][0-9]*/u);
+      assert.match(log, /# fail 0/u);
+      const observed = result.observations.find(item => item.index === 1 && item.runner === 'node');
+      assert.equal(observed.status, 'passed');
+      assert.equal(observed.count, Number(log.match(/^# pass (\d+)$/mu)?.[1]));
+      assert.equal(observed.cases.length, observed.count);
+      assert.ok(observed.cases.every(item => item.file === nodeTest && item.status === 'passed'));
+      assert.deepEqual(observed.declared.toSorted(), observed.cases.map(item => JSON.stringify([item.file, item.id])).sort());
+      assert.ok(log.includes(`ℹ tests ${observed.count}`), 'preserve the secondary reporter output as well as TAP');
+      if (passes) {
+        const selected = plan.tasks.find(item => item.id === 'tooling-1');
+        const events = join(output, 'tooling-1-1-events.json');
+        const original = readFileSync(events);
+        try {
+          for (const [reason, change] of [
+            [/source tooling-1/u, report => { report.root = '/foreign'; }],
+            [/invocation tooling-1/u, report => { report.argv.splice(1, 0, '--test-name-pattern=^passes when'); }],
+            [/TAP execution report mismatch/u, report => {
+              report.declared.splice(1);
+              report.cases.splice(1);
+              report.count = 1;
+              report.counts.tests = 1;
+              report.counts.passed = 1;
+            }],
+          ]) {
+            const altered = structuredClone(result);
+            const report = altered.observations.find(item => item.runner === 'node');
+            change(report);
+            writeFileSync(events, JSON.stringify([report]));
+            altered.reports.find(file => file.path === 'tooling-1-1-events.json').digest = digest(readFileSync(events));
+            assert.throws(() => validateTaskResult(plan, selected, altered, output, artifacts), reason);
+          }
+        } finally {
+          writeFileSync(events, original);
+        }
+      }
     }
     mkdirSync(evidenceParent, { recursive: true });
     const evidence = mkdtempSync(join(evidenceParent, 'vitest-runner-'));
@@ -366,6 +408,7 @@ test('real Docker: scoped build archive -> selected clean outputs and authentica
   t.after(() => rmSync(root, { recursive: true, force: true }));
   for (const file of [
     'tooling/ci/verification-runner.mjs', 'tooling/ci/local-verification.mjs',
+    ...observers.map(file => `tooling/ci/${file}`),
     'tooling/ci/detect-pr-verification-scope.mjs', 'tooling/ci/test-catalog.mjs', 'tooling/ci/prepared-build.mjs',
     'tooling/ci/local-verification-manifest.json', 'tooling/ci/local-verification-receipt.schema.json',
     'tooling/ci/verification-environment.mjs', 'tooling/ci/probe-verification-environment.mjs',
@@ -436,6 +479,11 @@ test('real Docker: scoped build archive -> selected clean outputs and authentica
   writeFileSync(producerPath, JSON.stringify(wrongRuntime));
   assert.throws(() => runTask(plan, 'native-bun', output, artifacts, path, root), /selected/u);
   assert.equal(existsSync(join(output, 'native-bun-0.log')), false);
+  const rejected = JSON.parse(readFileSync(join(output, 'native-bun.json'), 'utf8'));
+  assert.equal(rejected.stage, 'preparation');
+  assert.equal(rejected.status, 'failed');
+  assert.match(rejected.reason, /selected task tools mismatch/u);
+  renameSync(join(output, 'native-bun.json'), join(output, 'rejected-producer.json'));
   writeFileSync(producerPath, JSON.stringify(built));
   const restored = runTask(plan, 'native-bun', output, artifacts, path, root);
 
@@ -456,6 +504,7 @@ test('real Docker Linux checkout runs a command and exports failure evidence wit
   t.after(() => rmSync(root, { recursive: true, force: true }));
   for (const file of [
     'tooling/ci/verification-runner.mjs', 'tooling/ci/local-verification.mjs',
+    ...observers.map(file => `tooling/ci/${file}`),
     'tooling/ci/local-verification-manifest.json', 'tooling/ci/local-verification-receipt.schema.json',
     'tooling/ci/verification-environment.mjs', 'tooling/ci/probe-verification-environment.mjs',
     'tooling/ci/environment.lock.json', 'tooling/ci/Dockerfile',
@@ -472,8 +521,22 @@ test('real Docker Linux checkout runs a command and exports failure evidence wit
   buildTask.commands = [
     { executable: 'pnpm', argv: ['install', '--frozen-lockfile'], cwd: '.' },
     { executable: 'node', argv: ['-e',
-      'const fs=require("node:fs");const store=require("node:child_process").execFileSync("pnpm",["store","path"],{encoding:"utf8"}).trim();if(!store.startsWith("/pnpm-cache/"))throw Error("PNPM_STORE_OUTSIDE_CACHE:"+store);const cache=process.env.XDG_DATA_HOME??"/tmp/pnpm-cache";fs.mkdirSync(cache,{recursive:true});fs.writeFileSync(cache+"/cross-task-proof","cached input");fs.mkdirSync("packages/cli/dist",{recursive:true});fs.writeFileSync("packages/cli/dist/cli.js","export const built = true;\\n");fs.mkdirSync(".omo/verification/runtime-floor",{recursive:true});fs.writeFileSync(".omo/verification/runtime-floor/runtime-floor-exercise.mjs","export const runtime = true;\\n")'], cwd: '.' },
+      'const fs=require("node:fs");const store=require("node:child_process").execFileSync("pnpm",["store","path"],{encoding:"utf8"}).trim();if(!store.startsWith("/pnpm-cache/"))throw Error("PNPM_STORE_OUTSIDE_CACHE:"+store);const cache=process.env.XDG_DATA_HOME??"/tmp/pnpm-cache";fs.mkdirSync(cache,{recursive:true});fs.writeFileSync(cache+"/cross-task-proof","cached input");fs.mkdirSync("packages/cli/dist",{recursive:true});fs.writeFileSync("packages/cli/dist/cli.js","export const built = true;\\n")'], cwd: '.' },
+    buildTask.commands.find(command => command.argv.includes('--bundle')),
   ];
+  mkdirSync(join(root, 'tooling/testing'), { recursive: true });
+  writeFileSync(join(root, 'tooling/testing/node-runtime-floor.mjs'), `
+    import { mkdirSync, writeFileSync } from 'node:fs';
+    export const RUNTIME_FLOOR_PLAN = ${JSON.stringify(RUNTIME_FLOOR_PLAN)};
+    if (process.argv[2] === '--bundle') {
+      const root = process.argv[process.argv.indexOf('--output') + 1];
+      mkdirSync(root, { recursive: true });
+      writeFileSync(root + '/runtime-floor-exercise.mjs', 'export const runtime = true;\\n');
+      writeFileSync(root + '/manifest.json', JSON.stringify({plan:RUNTIME_FLOOR_PLAN, bundledWithNode:process.versions.node,
+        distMode:true, exerciseEntry:'tooling/testing/runtime-floor/exercise.ts'}));
+      console.log(root + '/runtime-floor-exercise.mjs');
+    }
+  `);
   const staticTask = manifest.tasks.find(({ id }) => id === 'static');
   staticTask.commands = [
     { executable: 'pnpm', argv: ['install', '--frozen-lockfile'], cwd: '.' },
@@ -481,10 +544,21 @@ test('real Docker Linux checkout runs a command and exports failure evidence wit
       'if(process.ppid===1)throw Error("RUNNER_REQUIRES_INIT_REAPER");const fs=require("node:fs");if(!fs.existsSync("node_modules/fixture-lib")||!fs.existsSync("packages/cli/dist/cli.js")){console.error("INSTALL_OR_BUILD_MISSING");process.exit(6)}if(!require("./tooling/ci/prepared-build.mjs").verifyPreparedBuild(process.cwd(),process.env.FLUO_VERIFIED_BUILD))throw Error("PREPARED_BUILD_MISSING");if(!(fs.statSync("packages/cli/dist/cli.js").mode&0o111))throw Error("PNPM_BIN_NOT_EXECUTABLE");if(!fs.existsSync((process.env.XDG_DATA_HOME??"/tmp/pnpm-cache")+"/cross-task-proof"))throw Error("CACHE_NOT_SHARED");console.log("TASK_OWNER",process.getuid(),process.getgid());console.log("LINUX_TASK_OK",process.platform,process.arch)'], cwd: '.' },
   ];
   const failingTask = manifest.tasks.find(({ id }) => id === 'packages-1');
-  staticTask.commands.push({
-    executable: 'node', argv: ['-e',
-      'const fs=require("node:fs");const root=".omo/platform-nextjs-e2e-fixture";fs.mkdirSync(root,{recursive:true});fs.writeFileSync(root+"/report.json",JSON.stringify({fixture:true}));fs.writeFileSync(root+"/dev.log","NEXT_DIAGNOSTIC_FIXTURE");'], cwd: '.',
-  });
+  const next = join(root, 'packages/platform-nextjs');
+  mkdirSync(join(next, 'e2e'), { recursive: true });
+  writeFileSync(join(next, 'package.json'), JSON.stringify({ name: '@fluojs/platform-nextjs', private: true,
+    scripts: { 'test:e2e': 'node --test e2e/next.test.mjs' } }));
+  const { contents, snapshot } = nextFixture(`v${loadEnvironmentLock().node.primary.version}`, 'docker-next');
+  writeFileSync(join(next, 'e2e/next.test.mjs'), `
+    import {mkdirSync,writeFileSync} from 'node:fs';
+    import test from 'node:test';
+    test('diagnostic transport', t => {
+      const root=${JSON.stringify(snapshot.evidence)};
+      mkdirSync(root,{recursive:true});
+      for (const [name,bytes] of Object.entries(${JSON.stringify(contents)})) writeFileSync(root+'/'+name,bytes);
+      t.diagnostic('Evidence: '+root);
+    });`);
+  staticTask.commands.push({ executable: 'pnpm', argv: ['--filter', '@fluojs/platform-nextjs', 'test:e2e'], cwd: '.' });
   staticTask.commands.push({ executable: 'pnpm', argv: ['test:verify', 'consumer.mjs'], cwd: '.' });
   mkdirSync(join(root, 'tooling/vitest/src'), { recursive: true });
   copyFileSync(new URL('../vitest/src/packages-global-setup.ts', import.meta.url), join(root, 'tooling/vitest/src/setup.mjs'));
@@ -657,6 +731,7 @@ test('real Docker: two task-local workspaces at the same relative dist path neve
   });
   for (const file of [
     'tooling/ci/verification-runner.mjs', 'tooling/ci/local-verification.mjs',
+    ...observers.map(file => `tooling/ci/${file}`),
     'tooling/ci/detect-pr-verification-scope.mjs', 'tooling/ci/test-catalog.mjs', 'tooling/ci/prepared-build.mjs',
     'tooling/ci/local-verification-manifest.json', 'tooling/ci/local-verification-receipt.schema.json',
     'tooling/ci/verification-environment.mjs', 'tooling/ci/probe-verification-environment.mjs',

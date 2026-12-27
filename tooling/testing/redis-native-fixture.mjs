@@ -3,6 +3,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { loadEnvironmentLock } from '../ci/verification-environment.mjs';
+import { subsequent, withCleanup } from '../ci/verification-failure.mjs';
+import { packageNamespace } from '../ci/verification-loopback.mjs';
+import { checkRedisOwner, reserveRedisPort } from './redis-loopback.mjs';
 
 export const REDIS_NATIVE_FIXTURE_BUDGET_MS = 60_000;
 export const REDIS_NATIVE_FIXTURE_IMAGE = loadEnvironmentLock().redis.image;
@@ -97,6 +100,12 @@ export async function startRedisFixture({
   let child;
   let cidDirectory;
   let containerId;
+  let reservation;
+  const discardCid = () => {
+    const path = cidDirectory;
+    cidDirectory = undefined;
+    if (path) rmSync(path, { recursive: true, force: true });
+  };
   const acquiredId = () => {
     const path = resolve(cidDirectory, 'id');
     if (!existsSync(path)) return undefined;
@@ -169,26 +178,32 @@ export async function startRedisFixture({
   };
   let releasePromise;
   const cleanup = async (primaryError) => {
-    let cleanupFailed = false;
+    let failure;
     try {
       releasePromise ??= release();
       await releasePromise;
     } catch (cleanupError) {
-      cleanupFailed = true;
-      if (primaryError !== undefined) {
-        throw new AggregateError([primaryError, cleanupError], 'Redis fixture startup and cleanup failed');
-      }
-      throw cleanupError;
-    } finally {
-      if (cleanupFailed || primaryError !== undefined) writeDiagnostics();
+      failure = primaryError === undefined ? cleanupError
+        : new AggregateError([primaryError, cleanupError], 'Redis fixture startup and cleanup failed');
     }
+    if (failure || primaryError !== undefined) {
+      try { writeDiagnostics(); }
+      catch (error) { throw subsequent(failure ?? primaryError, error); }
+    }
+    if (failure) throw failure;
   };
   try {
+    const namespace = await packageNamespace(exec);
     await exec('image-pull', ['pull', REDIS_NATIVE_FIXTURE_IMAGE]);
     cidDirectory = mkdtempSync(resolve(tmpdir(), 'fluo-redis-'));
+    if (namespace) {
+      reservation = await phase('port-reservation', 'tcp', ['127.0.0.1'], () => reserveRedisPort(bounded('port-reservation')));
+    }
     const runArgs = ['run', '--pull', 'never', '--rm', '--name', containerName,
-      '--cidfile', resolve(cidDirectory, 'id'), '-p', '127.0.0.1::6379',
-      REDIS_NATIVE_FIXTURE_IMAGE, 'redis-server', '--save', '', '--appendonly', 'no'];
+      '--cidfile', resolve(cidDirectory, 'id'),
+      ...(namespace ? ['--network', `container:${namespace}`] : ['-p', '127.0.0.1::6379']),
+      REDIS_NATIVE_FIXTURE_IMAGE, 'redis-server', '--save', '', '--appendonly', 'no',
+      ...(reservation ? ['--bind', '127.0.0.1', '--port', String(reservation.port), '--dbfilename', reservation.filename] : [])];
     await phase('container-start', 'docker', runArgs, () => {
       bounded('container-start');
       child = spawn('docker', runArgs);
@@ -236,20 +251,23 @@ export async function startRedisFixture({
     });
     containerId = acquiredId();
     if (!containerId) throw new Error('Redis fixture missing container ID after readiness');
-    const address = await exec('port-discovery', ['port', containerId, '6379/tcp']);
-    const port = parseRedisPort(address.stdout);
-    await phase('host-tcp-readiness', 'tcp', ['127.0.0.1', String(port)], () => waitForTcp(port, bounded('host-tcp-readiness')));
-    bounded('host-tcp-readiness');
+    const port = reservation?.port ?? parseRedisPort((await exec('port-discovery', ['port', containerId, '6379/tcp'])).stdout);
+    const readiness = reservation ? 'loopback-tcp-readiness' : 'host-tcp-readiness';
+    await phase(readiness, 'tcp', ['127.0.0.1', String(port)], () =>
+      reservation ? checkRedisOwner(reservation, bounded(readiness)) : waitForTcp(port, bounded(readiness)));
+    bounded(readiness);
+    // A failure to release startup resources must still stop the acquired ID.
+    discardCid();
     return {
       diagnostics,
       port,
       cleanup,
     };
   } catch (error) {
-    await cleanup(error);
-    throw error;
+    const failure = await cleanup(error).then(() => error, combined => combined);
+    return withCleanup(() => { throw failure; }, discardCid);
   } finally {
     clearTimeout(timer);
-    if (cidDirectory) rmSync(cidDirectory, { recursive: true, force: true });
+    reservation?.release();
   }
 }

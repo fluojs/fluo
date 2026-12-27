@@ -1,11 +1,18 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
-import { resolve, sep } from 'node:path';
+import { dirname, isAbsolute, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { schemaFailure } from '../../.agents/workflow-contracts/schema-validator.mjs';
 import { isProsePath, resolveVerificationScope } from './detect-pr-verification-scope.mjs';
-import { readTestCatalog } from './test-catalog.mjs';
+import { readVerificationCatalog } from './test-catalog.mjs';
+import { checkBuildMetadata, compareExecutions, ownsCommandLog, planExecutions } from './verification-executions.mjs';
+import { executionReports } from './verification-observer.mjs';
+import { checkLocalLaunch, checkLogOrigins } from './verification-origin.mjs';
+import { passed, passedCommand, passedResult } from './verification-failure.mjs';
+import { orderedWithin, validTaskTimeline } from './verification-timing.mjs';
+import { checkResultFiles } from './verification-files.mjs';
+import { checkArtifactDirectory, checkTaskOutputs } from './verification-outputs.mjs';
 import { imageKeyFor, loadWorkspaceEnvironmentLock, validateVerificationEnvironment } from './verification-environment.mjs';
 
 const SHA = /^[0-9a-f]{40}$/;
@@ -16,7 +23,7 @@ const receiptSchema = JSON.parse(readFileSync(new URL('./local-verification-rece
 export const digest = (value) => createHash('sha256').update(value).digest('hex');
 
 export function semanticPlanDigest(plan) {
-  const { semanticDigest: _discard, identity, ...rest } = plan;
+  const { semanticDigest: _discard, attempt: _attempt, launchDigest: _launch, identity, ...rest } = plan;
   return digest(JSON.stringify({
     ...rest,
     identity: { ...identity, root: '<checkout>', baseRef: identity.baseSha },
@@ -164,7 +171,7 @@ export function buildVerificationPlan({ changedFiles, identity, manifest = readV
     throw new TypeError('missing required host Docker integration check');
   }
   const definitions = companionDefinitions(manifest);
-  const testCatalog = readTestCatalog(root, changedFiles, identity);
+  const testCatalog = readVerificationCatalog(root, changedFiles, identity);
   const notApplicableCommands = [];
   const companionIds = companionChecks(changedFiles, manifest);
   const selection = resolveVerificationScope(changedFiles, { root, scope: manifest.scope, forceFull: forceFull || profile === 'extended' });
@@ -323,6 +330,15 @@ export function buildVerificationPlan({ changedFiles, identity, manifest = readV
       }
     }
   }
+  if (mode === 'full' && testCatalog.v5.length) {
+    const changed = changedFiles.some(path => path.startsWith('.agents/skills/execute-lane/scripts/v5/'));
+    for (const task of tasks) {
+      if (task.id === 'static' || (task.id.startsWith('compatibility-')
+        && (profile === 'extended' || changed && task.runtime === 'compat24'))) {
+        task.commands.push({ executable: 'node', argv: ['--test', ...testCatalog.v5], cwd: '.' });
+      }
+    }
+  }
   if (profile === 'pr' && mode === 'full') {
     if (changedFiles.some((path) => (path.startsWith('.agents/') || path.startsWith('tooling/'))
       && /\.(?:[cm]?[jt]s)$/u.test(path))) {
@@ -406,6 +422,8 @@ export function buildVerificationPlan({ changedFiles, identity, manifest = readV
     capabilityTasks,
     companionChecks: companionIds,
     environment: { lock, lockDigest: environmentLockDigest, imageKey },
+    executions: planExecutions(tasks, testCatalog, manifest),
+    intentionalOverlap: manifest.intentionalOverlap,
     hostChecks: manifest.hostChecks,
     identity,
     manifestDigest: digest(JSON.stringify(manifest)),
@@ -475,9 +493,21 @@ export function selectedToolsMatch(policy, selected) {
 }
 
 export function validateReceipt(receipt) {
+  const validation = validateEnvelope(receipt);
+  if (!validation.valid) return validation;
+  try {
+    for (const result of [receipt.hostChecks, ...receipt.taskResults]) checkLogOrigins(result);
+    checkLocalLaunch(receipt.hostChecks, receipt.taskResults);
+  } catch (error) {
+    return { valid: false, reason: error.message };
+  }
+  return validation;
+}
+
+function validateEnvelope(receipt) {
   const failure = schemaFailure(receiptSchema, receipt, 'receipt');
   if (failure !== null) return { valid: false, reason: failure };
-  if (receipt.version !== 2 || receipt.status !== 'passed') {
+  if (receipt.version !== 2 || !passed(receipt)) {
     return { valid: false, reason: 'receipt is not a passed v2 receipt' };
   }
   if (!hasExactIdentity(receipt.identity) || !receipt.identity.clean || !DIGEST.test(receipt.manifestDigest)
@@ -497,22 +527,34 @@ export function validateReceipt(receipt) {
     return { valid: false, reason: 'receipt is missing environment or task evidence' };
   }
   const host = receipt.hostChecks;
-  if (host?.status !== 'passed' || host.planDigest !== receipt.planDigest
+  const stages = receipt.stages.map(stage => stage.id);
+  const expected = ['host', 'environment', ...receipt.taskResults.map(task => task.taskId), 'aggregate'];
+  if (!receipt.stages.every(passed) || stages.length !== expected.length
+    || stages[0] !== 'host' || stages[1] !== 'environment' || stages.at(-1) !== 'aggregate'
+    || !expected.every(id => stages.includes(id))
+    || [host, ...receipt.taskResults].some(result => result?.attempt !== receipt.attempt
+      || result.observations.some(report => report.attempt !== receipt.attempt))) {
+    return { valid: false, reason: 'receipt execution attempt or stage is incomplete' };
+  }
+  if (!passedResult(host, 'host-checks') || host.planDigest !== receipt.planDigest
     || host.headSha !== receipt.source.headSha || host.treeSha !== receipt.source.treeSha
     || !Array.isArray(host.commands) || host.commands.length === 0
-    || host.commands.some((item) => item.exitCode !== 0 || item.signal !== null || item.spawnError !== null)
-    || !Array.isArray(host.logs) || host.logs.length !== host.commands.length
-    || !receipt.logs.some((log) => log.path.endsWith('/results/host-checks.json'))
-    || host.logs.some((log) => !receipt.logs.some((file) =>
-      file.path.endsWith(`/results/${log.path}`) && file.digest === log.digest))) {
+    || !host.commands.every(passedCommand)
+    || !Array.isArray(host.logs) || host.logs.length !== host.commands.length) {
     return { valid: false, reason: 'receipt is missing successful host integration evidence' };
   }
-  if (receipt.taskResults.some((result) => result?.status !== 'passed'
+  // Only the local host commands share the receipt writer's clock.
+  if (host.taskId !== undefined || host.startedAt !== receipt.startedAt
+    || !orderedWithin(receipt.startedAt, receipt.completedAt, host.commands)) {
+    return { valid: false, reason: 'receipt host timeline mismatch' };
+  }
+  if (!receipt.taskResults.every(validTaskTimeline)) return { valid: false, reason: 'receipt task timeline mismatch' };
+  if (receipt.taskResults.some((result) => !passedResult(result, result.taskId)
     || result.headSha !== receipt.source.headSha || result.treeSha !== receipt.source.treeSha
     || result.planDigest !== receipt.planDigest || result.imageKey !== receipt.imageIdentity.key
     || result.imageId !== receipt.imageIdentity.id
     || !Array.isArray(result.commands) || result.commands.length === 0
-    || result.commands.some((item) => item.exitCode !== 0 || item.signal !== null || item.spawnError !== null
+    || result.commands.some((item) => !passedCommand(item)
       || [item.identityBefore, item.identityAfter].some((boundary) =>
         boundary?.headSha !== receipt.source.headSha || boundary?.treeSha !== receipt.source.treeSha
         || boundary?.statusDigest !== digest(''))))) {
@@ -531,17 +573,37 @@ export function validateReceipt(receipt) {
     || !receipt.artifacts.every((item) => typeof item.path === 'string' && DIGEST.test(item.digest))) {
     return { valid: false, reason: 'receipt task/log/artifact evidence is malformed' };
   }
-  for (const result of receipt.taskResults) {
+  const inventory = new Map(receipt.logs.map(file => [file.path, file.digest]));
+  const outputs = new Map(receipt.artifacts.map(file => [file.path, file.digest]));
+  const hostFile = receipt.logs.find(file => file.path.endsWith('/results/host-checks.json'));
+  if (!hostFile || inventory.size !== receipt.logs.length || outputs.size !== receipt.artifacts.length
+    || isAbsolute(hostFile.path) || normalize(hostFile.path) !== hostFile.path || hostFile.path.startsWith('../')) {
+    return { valid: false, reason: 'receipt has missing or duplicate evidence paths' };
+  }
+  const directory = dirname(hostFile.path);
+  for (const result of [host, ...receipt.taskResults]) {
+    const id = result === host ? 'host' : result.taskId;
+    try { checkTaskOutputs(result); }
+    catch (error) { return { valid: false, reason: error.message }; }
     if (!Array.isArray(result.logs) || result.logs.length !== result.commands.length
-      || !receipt.logs.some((log) => log.path.endsWith(`/results/${result.taskId}.json`))
-      || result.logs.some((log) => !receipt.logs.some((evidence) =>
-        evidence.path.endsWith(`/results/${log.path}`) && evidence.digest === log.digest))
-      || !Array.isArray(result.artifacts)
-      || result.artifacts.some((file) => !receipt.artifacts.some((evidence) =>
-        evidence.path.endsWith(`/artifacts/${file.path}`) && evidence.digest === file.digest))) {
-      return { valid: false, reason: `receipt omits validated task logs or artifacts for ${result.taskId}` };
+      || !result.logs.every((log, index) => ownsCommandLog(id, index, log))
+      || !inventory.delete(`${directory}/${result === host ? 'host-checks' : id}.json`)) {
+      return { valid: false, reason: `receipt command log ownership mismatch: ${id}` };
+    }
+    for (const file of [...result.logs, ...result.reports]) {
+      const path = `${directory}/${file.path}`;
+      if (inventory.get(path) !== file.digest || !inventory.delete(path)) {
+        return { valid: false, reason: `receipt mismatched or repeated log: ${id}` };
+      }
+    }
+    for (const file of result.artifacts ?? []) {
+      const path = `${dirname(directory)}/artifacts/${file.path}`;
+      if (outputs.get(path) !== file.digest || !outputs.delete(path)) {
+        return { valid: false, reason: `receipt mismatched or repeated artifact: ${id}` };
+      }
     }
   }
+  if (inventory.size || outputs.size) return { valid: false, reason: 'receipt contains unowned evidence' };
   return { valid: true };
 }
 
@@ -566,6 +628,12 @@ export function receiptMatchesPlan(receipt, identity, plan) {
     || !Array.isArray(plan.tasks) || receipt.taskResults.length !== plan.tasks.length) {
     return false;
   }
+  try {
+    compareExecutions(plan, receipt.taskResults, { host: receipt.hostChecks, attempt: plan.attempt ?? receipt.attempt });
+  } catch (error) {
+    if (error instanceof TypeError) return false;
+    throw error;
+  }
   return plan.tasks.every((expected) => {
     const result = receipt.taskResults.find((item) => item.taskId === expected.id);
     return result && result.commands.length === expected.commands.length
@@ -576,7 +644,9 @@ export function receiptMatchesPlan(receipt, identity, plan) {
 }
 
 export function validateReceiptEvidence(receipt, { worktree, receiptPath, receiptSha256 }) {
-  const validation = validateReceipt(receipt);
+  // executionReports below checks the original bytes after the runner's
+  // detailed inventory checks, not just the references in the envelope.
+  const validation = validateEnvelope(receipt);
   if (!validation.valid) return validation;
   if (typeof worktree !== 'string' || typeof receiptPath !== 'string' || !DIGEST.test(receiptSha256)) {
     return { valid: false, reason: 'receipt evidence reference is malformed' };
@@ -597,11 +667,28 @@ export function validateReceiptEvidence(receipt, { worktree, receiptPath, receip
   } catch {
     return { valid: false, reason: 'receipt evidence path is unresolved' };
   }
-  if (realEvidenceRoot !== resolve(realWorktree, '.omo', 'verification')
-    || !nestedPath(realEvidenceRoot, realReceipt)
-    || digest(readFileSync(realReceipt)) !== receiptSha256) {
+  if (realEvidenceRoot !== resolve(realWorktree, '.omo', 'verification') || !nestedPath(realEvidenceRoot, realReceipt)) {
+    return { valid: false, reason: 'receipt evidence path escapes' };
+  }
+  const receiptBytes = readFileSync(realReceipt);
+  if (digest(receiptBytes) !== receiptSha256) {
     return { valid: false, reason: 'receipt evidence digest is stale' };
   }
+  try {
+    if (JSON.stringify(JSON.parse(receiptBytes)) !== JSON.stringify(receipt)) {
+      return { valid: false, reason: 'receipt content differs from the referenced bytes' };
+    }
+    return validateReceiptOriginals(receipt, root);
+  } catch (error) {
+    return { valid: false, reason: `receipt execution evidence invalid: ${error.message}` };
+  }
+}
+
+// The producer has a validated envelope but no published receipt yet.
+export function validateReceiptOriginals(receipt, root) {
+  const evidenceRoot = resolve(root, '.omo', 'verification');
+  const realWorktree = realpathSync(root);
+  const realEvidenceRoot = resolve(realWorktree, '.omo', 'verification');
   for (const file of [...receipt.logs, ...receipt.artifacts]) {
     const candidate = resolve(root, file.path);
     if (!nestedPath(evidenceRoot, candidate) || !existsSync(candidate)) {
@@ -609,22 +696,36 @@ export function validateReceiptEvidence(receipt, { worktree, receiptPath, receip
     }
     try {
       const actual = realpathSync(candidate);
-      if (!nestedPath(realEvidenceRoot, actual) || digest(readFileSync(actual)) !== file.digest) {
+      if (!nestedPath(realEvidenceRoot, actual) || actual !== resolve(realWorktree, file.path)
+        || digest(readFileSync(actual)) !== file.digest) {
         return { valid: false, reason: 'receipt log or artifact digest is stale' };
       }
     } catch {
       return { valid: false, reason: 'receipt log or artifact path is unresolved' };
     }
   }
-  for (const result of receipt.taskResults) {
-    const file = receipt.logs.find((log) => log.path.endsWith(`/results/${result.taskId}.json`));
-    if (!file || JSON.stringify(JSON.parse(readFileSync(resolve(root, file.path), 'utf8'))) !== JSON.stringify(result)) {
-      return { valid: false, reason: `receipt task result ${result.taskId} is stale` };
+  try {
+    for (const result of [...receipt.taskResults, receipt.hostChecks]) {
+      const host = result === receipt.hostChecks;
+      const name = host ? 'host-checks' : result.taskId;
+      const file = receipt.logs.find(log => log.path.endsWith(`/results/${name}.json`));
+      const path = resolve(root, file.path);
+      const bytes = readFileSync(path);
+      if (digest(bytes) !== file.digest || JSON.stringify(JSON.parse(bytes)) !== JSON.stringify(result)) {
+        return { valid: false, reason: `receipt ${host ? 'host integration' : `task result ${name}`} is stale` };
+      }
+      if (name === 'build') checkBuildMetadata(result);
+      const task = { id: host ? 'host' : name, commands: result.commands.map(item => item.command) };
+      if (JSON.stringify(executionReports(task, result, dirname(path))) !== JSON.stringify(result.reports)) {
+        return { valid: false, reason: `receipt execution report changed: ${name}` };
+      }
     }
-  }
-  const hostEvidence = receipt.logs.find((log) => log.path.endsWith('/results/host-checks.json'));
-  if (!hostEvidence || JSON.stringify(JSON.parse(readFileSync(resolve(root, hostEvidence.path), 'utf8'))) !== JSON.stringify(receipt.hostChecks)) {
-    return { valid: false, reason: 'receipt host integration result is stale' };
+    checkLocalLaunch(receipt.hostChecks, receipt.taskResults);
+    const directory = dirname(receipt.logs.find(file => file.path.endsWith('/results/host-checks.json')).path);
+    checkResultFiles(resolve(root, directory), [...receipt.taskResults, receipt.hostChecks]);
+    checkArtifactDirectory(resolve(root, directory, '..', 'artifacts'), receipt.taskResults.flatMap(task => task.artifacts.map(file => file.path)));
+  } catch (error) {
+    return { valid: false, reason: `receipt execution evidence invalid: ${error.message}` };
   }
   return { valid: true };
 }

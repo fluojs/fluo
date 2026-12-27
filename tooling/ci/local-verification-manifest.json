@@ -1,9 +1,31 @@
 {
   "version": 2,
+  "testOwners": {
+    "node": ["tooling/ci/*.test.mjs", "packages/cli/scripts/*.test.mjs", "tooling/testing/redis-native-fixture.test.mjs", "tooling/testing/node-runtime-floor.test.mjs", "tooling/testing/duplicate-module-safety.test.mjs", ".agents/skills/execute-lane/scripts/*.test.mjs"],
+    "v5": [".agents/skills/execute-lane/scripts/v5/*.test.mjs"],
+    "studio": ["packages/studio/tests/*.spec.ts"],
+    "react": ["examples/react-vite-ssr/tests/*.spec.ts"],
+    "next": ["packages/platform-nextjs/e2e/next.test.mjs"],
+    "docs": ["tooling/docs/verify-package-guides.test.mjs"],
+    "httpBenchmark": ["tooling/benchmarks/http-comparison/tests/*.test.mts"],
+    "reactBenchmark": ["tooling/benchmarks/react-app-comparison/tests/*.test.mjs", "tooling/benchmarks/react-app-comparison/tests/evaluate.test.ts"],
+    "benchmarkBrowser": ["tooling/benchmarks/react-app-comparison/tests/apps-browser.spec.mjs"]
+  },
+  "separateTests": {
+    "examples/react-vite-ssr/tests/long-session-soak.spec.ts": "scheduled/manual react-reliability-soak workflow only",
+    "tooling/benchmarks/http-comparison/results/issue3915/verify-artifacts.test.mjs": "historical issue3915 archive verifier, not a live benchmark"
+  },
+  "intentionalOverlap": {
+    "examples/react-vite-ssr/src/*.test.ts": "workspace examples and product source HTTP evidence",
+    "packages/discord/src/webhook-cancellation.test.ts": "Vitest source and Node emitted webhook",
+    "tooling/ci/react-product-acceptance.test.mjs": "root Node and dedicated product receipt regressions",
+    "tooling/benchmarks/react-app-comparison/tests/evaluate.test.ts": "standalone Node and isolated benchmark smoke",
+    "packages/testing/src/portability/web-runtime-adapter-portability.test.ts": "package and native-web conformance"
+  },
   "testProjects": {
-    "packages": { "include": ["packages/**/*.test.ts"], "exclude": ["**/node_modules/**", "**/.git/**", "packages/cli/.sandbox/**"] },
+    "packages": { "include": ["packages/**/*.test.ts"], "exclude": ["**/node_modules/**", "**/.git/**", "packages/cli/.sandbox/**", "packages/studio/tests/**"] },
     "apps": { "include": ["apps/**/*.test.ts"], "exclude": ["**/node_modules/**", "**/.git/**", "**/.next/**"] },
-    "examples": { "include": ["examples/**/*.test.ts"], "exclude": ["**/node_modules/**", "**/.git/**"] },
+    "examples": { "include": ["examples/**/*.test.ts"], "exclude": ["**/node_modules/**", "**/.git/**", "examples/react-vite-ssr/tests/**"] },
     "tooling": { "include": ["tooling/**/*.test.ts"], "exclude": ["**/node_modules/**", "**/.git/**", "tooling/benchmarks/react-app-comparison/tests/evaluate.test.ts"] }
   },
   "hostChecks": [
@@ -145,6 +167,7 @@
     ],
     "companionEdges": [
       { "owners": ["@fluojs/cli"], "toolingPaths": ["packages/cli/scripts/*.test.mjs"] },
+      { "owners": ["@fluojs/testing", "@fluojs/di", "@fluojs/validation"], "tasks": ["starters"] },
       { "owners": ["@fluojs/core", "@fluojs/di", "@fluojs/config", "@fluojs/http", "@fluojs/runtime", "@fluojs/validation", "@fluojs/platform-nodejs"], "tasks": ["runtime-floor"], "buildPackages": ["@fluojs/core", "@fluojs/di", "@fluojs/config", "@fluojs/http", "@fluojs/runtime", "@fluojs/validation", "@fluojs/platform-nodejs"] },
       { "owners": ["@fluojs/core", "@fluojs/http", "@fluojs/platform-bun", "@fluojs/drizzle", "@fluojs/runtime"], "tasks": ["native-bun"], "buildPackages": ["@fluojs/core", "@fluojs/http", "@fluojs/platform-bun", "@fluojs/drizzle", "@fluojs/runtime"] },
       { "owners": ["@fluojs/core", "@fluojs/http", "@fluojs/runtime", "@fluojs/testing", "@fluojs/platform-bun", "@fluojs/platform-cloudflare-workers"], "tasks": ["native-web"], "buildPackages": ["@fluojs/platform-bun", "@fluojs/platform-cloudflare-workers", "@fluojs/testing"] },
