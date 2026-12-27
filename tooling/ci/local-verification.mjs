@@ -8,6 +8,7 @@ import { isProsePath, resolveVerificationScope } from './detect-pr-verification-
 import { readVerificationCatalog } from './test-catalog.mjs';
 import { checkBuildMetadata, compareExecutions, ownsCommandLog, planExecutions } from './verification-executions.mjs';
 import { executionReports } from './verification-observer.mjs';
+import { passed, passedCommand, passedResult } from './verification-failure.mjs';
 import { validTaskTimeline } from './verification-timing.mjs';
 import { checkResultFiles } from './verification-files.mjs';
 import { checkArtifactDirectory, checkTaskOutputs } from './verification-outputs.mjs';
@@ -493,7 +494,7 @@ export function selectedToolsMatch(policy, selected) {
 export function validateReceipt(receipt) {
   const failure = schemaFailure(receiptSchema, receipt, 'receipt');
   if (failure !== null) return { valid: false, reason: failure };
-  if (receipt.version !== 2 || receipt.status !== 'passed') {
+  if (receipt.version !== 2 || !passed(receipt)) {
     return { valid: false, reason: 'receipt is not a passed v2 receipt' };
   }
   if (!hasExactIdentity(receipt.identity) || !receipt.identity.clean || !DIGEST.test(receipt.manifestDigest)
@@ -515,27 +516,27 @@ export function validateReceipt(receipt) {
   const host = receipt.hostChecks;
   const stages = receipt.stages.map(stage => stage.id);
   const expected = ['host', 'environment', ...receipt.taskResults.map(task => task.taskId), 'aggregate'];
-  if (receipt.stages.some(stage => stage.status !== 'passed') || stages.length !== expected.length
+  if (!receipt.stages.every(passed) || stages.length !== expected.length
     || stages[0] !== 'host' || stages[1] !== 'environment' || stages.at(-1) !== 'aggregate'
     || !expected.every(id => stages.includes(id))
     || [host, ...receipt.taskResults].some(result => result?.attempt !== receipt.attempt
       || result.observations.some(report => report.attempt !== receipt.attempt))) {
     return { valid: false, reason: 'receipt execution attempt or stage is incomplete' };
   }
-  if (host?.status !== 'passed' || host.planDigest !== receipt.planDigest
+  if (!passedResult(host, 'host-checks') || host.planDigest !== receipt.planDigest
     || host.headSha !== receipt.source.headSha || host.treeSha !== receipt.source.treeSha
     || !Array.isArray(host.commands) || host.commands.length === 0
-    || host.commands.some((item) => item.exitCode !== 0 || item.signal !== null || item.spawnError !== null)
+    || !host.commands.every(passedCommand)
     || !Array.isArray(host.logs) || host.logs.length !== host.commands.length) {
     return { valid: false, reason: 'receipt is missing successful host integration evidence' };
   }
   if (!receipt.taskResults.every(validTaskTimeline)) return { valid: false, reason: 'receipt task timeline mismatch' };
-  if (receipt.taskResults.some((result) => result?.status !== 'passed'
+  if (receipt.taskResults.some((result) => !passedResult(result, result.taskId)
     || result.headSha !== receipt.source.headSha || result.treeSha !== receipt.source.treeSha
     || result.planDigest !== receipt.planDigest || result.imageKey !== receipt.imageIdentity.key
     || result.imageId !== receipt.imageIdentity.id
     || !Array.isArray(result.commands) || result.commands.length === 0
-    || result.commands.some((item) => item.exitCode !== 0 || item.signal !== null || item.spawnError !== null
+    || result.commands.some((item) => !passedCommand(item)
       || [item.identityBefore, item.identityAfter].some((boundary) =>
         boundary?.headSha !== receipt.source.headSha || boundary?.treeSha !== receipt.source.treeSha
         || boundary?.statusDigest !== digest(''))))) {

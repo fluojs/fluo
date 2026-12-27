@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { checkResultFiles, resultInventory } from './verification-files.mjs';
 import { executionReports } from './verification-observer.mjs';
-import { message } from './verification-failure.mjs';
+import { hasFailure, message, passedCommand, passedResult } from './verification-failure.mjs';
 
 // A broken task checkpoint is kept in place. Only the fallback written for
 // this exception in this producer can stand in for it.
@@ -176,7 +176,9 @@ function namespace({ attempt, task, id }) {
 
 function checkProducer(root, producer, files, commands) {
   const result = JSON.parse(readFileSync(join(root, `${producer.task}.json`)));
-  if (result.status !== 'passed' || (result.taskId ?? 'host-checks') !== producer.task
+  if (hasFailure(producer) || producer.stage !== undefined || producer.status !== undefined
+    || !passedResult(result, producer.task) || (result.taskId ?? 'host-checks') !== producer.task
+    || !result.commands.every(passedCommand)
     || result.attempt !== producer.attempt || result.planDigest !== producer.planDigest
     || commands && !isDeepStrictEqual(result.commands.map(item => item.command), commands)) {
     throw new TypeError('workflow task ownership mismatch');

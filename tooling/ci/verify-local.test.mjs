@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { buildVerificationPlan, digest, readVerificationManifest, receiptMatchesPlan, validateReceiptEvidence } from './local-verification.mjs';
-import { verificationInputs } from './fixtures/receipt.mjs';
+import { materializeReceipt, verificationInputs } from './fixtures/receipt.mjs';
 import { collectIdentity } from './verify-local.mjs';
 import { produceWorkflowResult } from './verification-workflow.mjs';
 
@@ -57,6 +57,52 @@ test('prints a machine-readable clean exact-head plan without creating a receipt
   assert.equal(plan.tasks[0].id, 'build');
   assert.equal(plan.profile, 'extended');
   assert.equal(plan.identity.clean, true);
+});
+
+test('local launches: a repeated CI hint cannot authorize previous host or Linux output', t => {
+  const { root, commit } = fixture(t);
+  verificationInputs(root);
+  const base = commit();
+  mkdirSync(join(root, 'docs'));
+  writeFileSync(join(root, 'docs/guide.md'), 'fixture\n');
+  commit();
+  const env = { ...process.env, GITHUB_ACTIONS: undefined, FLUO_CI_ATTEMPT: '443:2' };
+  const launch = () => JSON.parse(execFileSync(process.execPath, ['tooling/ci/verify-local.mjs', '--plan', '--base-ref', base],
+    { cwd: root, env, encoding: 'utf8', timeout: 10_000 }));
+  const first = launch();
+  const current = launch();
+  assert.equal(first.semanticDigest, current.semanticDigest);
+  const runner = join(root, '.omo/verification/ci-parity/runner');
+  const output = join(runner, 'results');
+  const planFile = join(root, '.git/current.json');
+  writeFileSync(planFile, JSON.stringify(current));
+  const previous = materializeReceipt(first);
+  const backup = join(root, '.git/previous');
+  cpSync(output, backup, { recursive: true });
+  const check = (receipt, accepted) => {
+    const receiptPath = '.omo/verification/receipt.json';
+    const bytes = JSON.stringify(receipt);
+    writeFileSync(join(root, receiptPath), bytes);
+    const local = validateReceiptEvidence(receipt, { worktree: root, receiptPath, receiptSha256: digest(bytes) });
+    const native = spawnSync(process.execPath, ['tooling/ci/verification-runner.mjs', '--aggregate', '--plan', planFile,
+      '--output', output, '--artifacts', join(runner, 'artifacts')], { cwd: root, env, encoding: 'utf8', timeout: 10_000 });
+    assert.equal(local.valid, accepted, local.reason);
+    assert.equal(receiptMatchesPlan(receipt, current.identity, current), accepted);
+    assert.equal(native.status, accepted ? 0 : 1, native.stderr);
+    if (!accepted) assert.match(native.stderr, /attempt/u);
+  };
+
+  for (const result of [previous.hostChecks, previous.taskResults[0]]) {
+    const receipt = materializeReceipt(current);
+    if (result === previous.hostChecks) receipt.hostChecks = result;
+    else receipt.taskResults[0] = result;
+    for (const { path } of [...result.logs, ...result.reports, { path: `${result.taskId ?? 'host-checks'}.json` }]) {
+      cpSync(join(backup, path), join(output, path));
+      receipt.logs.find(item => item.path.endsWith(`/results/${path}`)).digest = digest(readFileSync(join(output, path)));
+    }
+    check(receipt, false);
+  }
+  check(materializeReceipt(current), true);
 });
 
 test('verification CLI: only the root pnpm declaration changes -> fails before plan output or Docker from a nested cwd', (t) => {
@@ -228,7 +274,8 @@ if (process.argv[1] && import.meta.url === new URL('file://'+process.argv[1]).hr
   // When: execute the actual CLI, not a hand-authored passing receipt.
   const execution = spawnSync(process.execPath, [join(root, 'tooling/ci/verify-local.mjs'), '--base-ref', base, '--concurrency', '2'], {
     cwd: root, encoding: 'utf8', timeout: 30_000,
-    env: scenario === 'docs' ? { ...process.env, FLUO_CI_ATTEMPT: '443:2' } : process.env,
+    env: scenario === 'docs' ? { ...process.env, GITHUB_ACTIONS: 'true', GITHUB_RUN_ID: '443',
+      GITHUB_RUN_ATTEMPT: '2', FLUO_CI_ATTEMPT: '443:2' } : process.env,
   });
 
   // Then
@@ -279,6 +326,7 @@ if (process.argv[1] && import.meta.url === new URL('file://'+process.argv[1]).hr
   assert.notEqual(aggregate().status, 0);
   writeFileSync(logPath, logBytes);
   if (scenario === 'docs') {
+    assert.equal(receipt.attempt, '443:2');
     assert.deepEqual(receipt.artifacts, []);
     const download = join(root, '.omo/download');
     const publish = result => {
@@ -306,6 +354,23 @@ if (process.argv[1] && import.meta.url === new URL('file://'+process.argv[1]).hr
     });
     const complete = verify('2');
     assert.equal(complete.status, 0, complete.stderr);
+    for (const [directory, file] of [[first, 'static.json'], [host, 'host-checks.json']]) {
+      const path = join(directory, file);
+      const stamp = join(directory, 'producer.json');
+      const original = readFileSync(path);
+      const seal = readFileSync(stamp);
+      const updated = JSON.parse(seal);
+      const bytes = JSON.stringify({ ...JSON.parse(original), reason: 'retained worker failure' });
+      updated.files.find(([name]) => name === file)[1] = digest(bytes);
+      writeFileSync(path, bytes);
+      writeFileSync(stamp, JSON.stringify(updated));
+      assert.match(verify('2').stderr, /workflow task ownership/u);
+      writeFileSync(path, original);
+      writeFileSync(stamp, JSON.stringify({ ...JSON.parse(seal), status: 'failed', reason: 'publication failed' }));
+      assert.match(verify('2').stderr, /workflow task ownership/u);
+      writeFileSync(stamp, seal);
+    }
+    assert.equal(verify('2').status, 0);
     assert.match(verify('3').stderr, /attempt mismatch/u);
     assert.match(verify('4').stderr, /attempt mismatch/u);
     assert.match(verify('2', null).stderr, /plan outputs mismatch/u);

@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import test from 'node:test';
-import { buildVerificationPlan, digest } from './local-verification.mjs';
+import { buildVerificationPlan, digest, receiptMatchesPlan, validateReceiptEvidence } from './local-verification.mjs';
 import { materializeReceipt, verificationInputs } from './fixtures/receipt.mjs';
 import { observeCommand } from './verification-observer.mjs';
+import { aggregateResults } from './verification-runner.mjs';
+import { produceWorkflowResult } from './verification-workflow.mjs';
 
 const base = 'a'.repeat(40);
 const identity = { baseRef: base, baseSha: base, changedFilesDigest: digest(''), clean: true,
@@ -26,7 +28,8 @@ test('runner CLI: retain the first failure, release staging independently and se
   writeFileSync(join(root, 'package.json'), JSON.stringify({ private: true, packageManager }));
   const plan = { ...buildVerificationPlan({ root, identity: { ...identity, root }, changedFiles: [] }), attempt: frozen.attempt };
   writeFileSync(join(root, 'plan.json'), JSON.stringify(plan));
-  materializeReceipt(plan);
+  const receipt = materializeReceipt(plan);
+  let cleanupFile;
   for (const [mode, expected] of [
     ['create', /no space left/u], ['create-cleanup', /no space left.*daemon unavailable/su],
     ['launch-cleanup', /worker exited.*daemon unavailable.*ENOENT/su],
@@ -55,7 +58,32 @@ test('runner CLI: retain the first failure, release staging independently and se
     assert.equal(failure.reason, result.stderr.trim());
     if (mode.includes('broken')) assert.match(failure.unreadableProgress, /JSON/u);
     if (mode.includes('stale')) assert.doesNotMatch(failure.reason, /earlier/u);
+    if (mode === 'cleanup') cleanupFile = join(root, mode, evidence[0]);
   }
+
+  // The fixture models successful build commands followed by a real runner cleanup error.
+  const claimed = { ...JSON.parse(readFileSync(cleanupFile)), status: 'passed' };
+  const binding = { task: 'build', attempt: plan.attempt, planDigest: plan.semanticDigest };
+  const publish = () => produceWorkflowResult(join(root, 'resealed'), binding, directory => {
+    cpSync(dirname(cleanupFile), directory, { recursive: true });
+    writeFileSync(join(directory, 'build.json'), JSON.stringify(claimed));
+  });
+  const runner = join(root, '.omo/verification/ci-parity/runner');
+  const output = join(runner, 'results');
+  writeFileSync(join(output, 'build.json'), JSON.stringify(claimed));
+  receipt.taskResults[receipt.taskResults.findIndex(item => item.taskId === 'build')] = claimed;
+  receipt.logs.find(item => item.path.endsWith('/results/build.json')).digest = digest(JSON.stringify(claimed));
+  const receiptPath = '.omo/verification/claimed.json';
+  const bytes = JSON.stringify(receipt);
+  writeFileSync(join(root, receiptPath), bytes);
+
+  const local = validateReceiptEvidence(receipt, { worktree: root, receiptPath, receiptSha256: digest(bytes) });
+
+  assert.equal(local.valid, false);
+  assert.match(local.reason, /task is failed/u);
+  assert.equal(receiptMatchesPlan(receipt, plan.identity, plan), false);
+  assert.throws(() => aggregateResults(plan, output, join(runner, 'artifacts'), null, root), /invalid task result build/u);
+  assert.throws(publish, /workflow task ownership/u);
 });
 
 test('observer: a malformed optional report does not replace child termination', () => {

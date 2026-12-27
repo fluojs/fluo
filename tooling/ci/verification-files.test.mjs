@@ -6,6 +6,34 @@ import { evidence } from './fixtures/evidence.mjs';
 import { digest } from './local-verification.mjs';
 import { produceWorkflowResult, workflowDirectories } from './verification-workflow.mjs';
 
+test('passed receipt: failure-only evidence on a stage, host or task cannot be rehashed into success', t => {
+  const fixture = evidence(t, { changedFiles: ['docs/guide.md'] });
+  const { receipt } = fixture;
+  const task = fixture.task('static');
+  const host = receipt.hostChecks;
+  const stage = receipt.stages.find(item => item.id === 'static');
+
+  for (const [owner, field, value] of [
+    [receipt, 'reason', 'aggregate failed'], [stage, 'reason', 'stopped'], [stage, 'evidence', 'results/static.json'],
+    [host, 'reason', ''], [host, 'stage', 'execution'], [task, 'unreadableProgress', 'invalid JSON'],
+    [task, 'failureId', 'retained'], [task, 'reason', false],
+  ]) {
+    owner[field] = value;
+    const checked = fixture.inspect(owner === host ? host : task);
+
+    assert.equal(checked.local.valid, false, field);
+    assert.equal(checked.matches, false, field);
+    if (owner === host || owner === task) assert.throws(checked.native, /host integration|invalid task result/u);
+    delete owner[field];
+    if (owner === host) fixture.inspect(host);
+  }
+  task.reason = null;
+  const restored = fixture.inspect(task);
+  assert.equal(restored.local.valid, true, restored.local.reason);
+  assert.equal(restored.matches, true);
+  assert.doesNotThrow(restored.native);
+});
+
 test('runner regressions: an extra plausible process trace cannot join the captured command', t => {
   const fixture = evidence(t);
   const task = fixture.task('tooling-1');

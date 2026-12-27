@@ -2,6 +2,26 @@
 // JSON and stderr do not serialize Error.cause or AggregateError.errors.
 export const message = error => error instanceof Error ? error.message : String(error);
 
+// A failed worker can retain complete, successful commands (e.g. volume
+// cleanup). Neither a changed status nor a new digest clears that failure.
+export function hasFailure(record) {
+  return ['reason', 'unreadableProgress', 'failureId', 'recordedAt', 'step', 'evidence']
+    .some(key => record[key] !== undefined && record[key] !== null);
+}
+
+export function passed(record) {
+  return record?.status === 'passed' && !hasFailure(record);
+}
+
+export function passedResult(result, owner) {
+  return passed(result) && result.stage === (owner === 'host-checks' ? undefined : 'execution')
+    && Array.isArray(result.observations) && result.observations.every(passed);
+}
+
+export function passedCommand(command) {
+  return command?.exitCode === 0 && command.signal === null && command.spawnError === null;
+}
+
 export function subsequent(primary, secondary) {
   if (primary === undefined) return secondary;
   return new AggregateError([primary, secondary], `${message(primary)}\nSecondary: ${message(secondary)}`, { cause: primary });

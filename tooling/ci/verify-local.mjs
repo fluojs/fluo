@@ -134,7 +134,7 @@ export async function main(argv = process.argv.slice(2)) {
     root,
     forceFull: options.forceFull === true || fullVerificationRequested(),
   });
-  plan.attempt = workflowAttempt() ?? process.env.FLUO_CI_ATTEMPT ?? randomUUID();
+  plan.attempt = workflowAttempt() ?? randomUUID();
   if (options.plan) {
     process.stdout.write(`${JSON.stringify(plan, null, 2)}\n`);
     return;

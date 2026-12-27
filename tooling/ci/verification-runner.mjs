@@ -11,7 +11,7 @@ import { buildVerificationPlan, digest, readVerificationManifest, selectedToolsM
 import { buildOutputs, checkInstalledOutputs, preparedRoot, recordPreparedBuild } from './prepared-build.mjs';
 import { checkBuildMetadata, compareExecutions, ownsCommandLog } from './verification-executions.mjs';
 import { executionReports, observeCommand } from './verification-observer.mjs';
-import { message, subsequent, termination, withCleanup } from './verification-failure.mjs';
+import { message, passedCommand, passedResult, subsequent, termination, withCleanup } from './verification-failure.mjs';
 import { bunStamp, checkHostDriver, logOrigin } from './verification-origin.mjs';
 import { checkResultFiles } from './verification-files.mjs';
 import { taskNetwork } from './verification-loopback.mjs';
@@ -92,7 +92,7 @@ const hashFile = (path) => digest(readFileSync(path));
 const artifact = (path, root) => ({ path: relative(root, path), digest: hashFile(path), size: statSync(path).size });
 
 export function validateTaskResult(plan, task, result, output, artifacts) {
-  if (result?.version !== 2 || result.status !== 'passed' || result.stage !== 'execution' || result.taskId !== task.id
+  if (result?.version !== 2 || !passedResult(result, task.id) || result.taskId !== task.id
     || result.headSha !== plan.source.headSha || result.treeSha !== plan.source.treeSha
     || result.planDigest !== plan.semanticDigest || result.imageKey !== plan.environment.imageKey
     || !/^sha256:[a-f0-9]{64}$/u.test(result.imageId ?? '')
@@ -111,8 +111,7 @@ export function validateTaskResult(plan, task, result, output, artifacts) {
   for (const [index, command] of task.commands.entries()) {
     const actual = result.commands[index];
     const log = result.logs[index];
-    if (JSON.stringify(actual.command) !== JSON.stringify(command) || actual.exitCode !== 0
-      || actual.signal !== null || actual.spawnError !== null
+    if (JSON.stringify(actual.command) !== JSON.stringify(command) || !passedCommand(actual)
       || [actual.identityBefore, actual.identityAfter].some((identity) =>
         identity?.headSha !== plan.source.headSha || identity?.treeSha !== plan.source.treeSha
         || identity?.statusDigest !== digest(''))
@@ -178,7 +177,7 @@ export function aggregateResults(plan, output, artifacts, jobResults = null, cat
 }
 
 export function validateHostChecks(plan, result, output) {
-  if (result?.status !== 'passed' || result.planDigest !== plan.semanticDigest
+  if (!passedResult(result, 'host-checks') || result.planDigest !== plan.semanticDigest
     || result.headSha !== plan.source.headSha || result.treeSha !== plan.source.treeSha
     || !Array.isArray(result.commands) || result.commands.length !== plan.hostChecks.length
     || !Array.isArray(result.logs) || result.logs.length !== plan.hostChecks.length) {
@@ -190,8 +189,8 @@ export function validateHostChecks(plan, result, output) {
   for (const [index, command] of plan.hostChecks.entries()) {
     const actual = result.commands[index];
     const log = result.logs[index];
-    if (JSON.stringify(actual.command) !== JSON.stringify(command) || actual.exitCode !== 0
-      || actual.signal !== null || actual.spawnError !== null || !sha256.test(log?.digest) || !ownsCommandLog('host', index, log)) {
+    if (JSON.stringify(actual.command) !== JSON.stringify(command) || !passedCommand(actual)
+      || !sha256.test(log?.digest) || !ownsCommandLog('host', index, log)) {
       throw new TypeError('host integration command failed or changed');
     }
     const path = realpathSync(resolve(output, log.path));
