@@ -1,10 +1,16 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { domainEvidence, productDomainPlan } from './react-product-acceptance.mjs';
+import { browserFiles, domainEvidence, productDomainPlan } from './react-product-acceptance.mjs';
 import { verifyBrowserResults } from './verification-playwright.mjs';
 import { verifyRunnerOutput } from './verification-executions.mjs';
 import { orderedWithin } from './verification-timing.mjs';
+
+export function productSelection(files) {
+  return Object.fromEntries(Object.entries(browserFiles)
+    .filter(([surface]) => surface.endsWith('-browser') && surface !== 'soak-browser')
+    .map(([surface, specs]) => [surface, files.filter(path => specs.some(spec => path.endsWith(`/${spec}`)))]));
+}
 
 function requireChild(ok, label) {
   if (!ok) throw new TypeError(`child execution mismatch: ${label}`);

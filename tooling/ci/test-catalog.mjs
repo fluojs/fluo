@@ -1,14 +1,13 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, globSync, readFileSync, statSync } from 'node:fs';
 import { join, matchesGlob, relative } from 'node:path';
+import { validateNodeScripts } from './verification-node.mjs';
 
 const testFile = /\.(?:test|spec)\.[cm]?[jt]sx?$/u;
 
 // Discover candidates independently of the runners. Never pass this wider
 // inventory to a test command: an unknown file needs an explicit owner.
 function inventory(root, manifest, catalog) {
-  const scripts = existsSync(join(root, 'package.json'))
-    ? JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts : undefined;
   const owners = { ...manifest.testOwners };
   for (const task of manifest.tasks ?? []) {
     for (const { executable, argv } of task.commands) {
@@ -41,16 +40,7 @@ function inventory(root, manifest, catalog) {
     }
     catalog[name] = selected;
   }
-  if (scripts?.['test:node'] || scripts?.['verify:local']) {
-    const [executable, mode, ...patterns] = scripts['test:node']?.split(/\s+/u) ?? [];
-    if (executable !== 'node' || mode !== '--test' || patterns.some(path => !testFile.test(path))) {
-      throw new TypeError('invalid test:node file selection');
-    }
-    const expanded = patterns.flatMap(pattern => files.filter(file => matchesGlob(file, pattern))).sort();
-    if (JSON.stringify(expanded) !== JSON.stringify(catalog.node)) {
-      throw new TypeError('test:node file selection differs from ownership');
-    }
-  }
+  validateNodeScripts(root, catalog);
   for (const file of files) {
     if (!claimed.has(file) && !manifest.separateTests?.[file]) {
       throw new TypeError(`unowned test file: ${file}`);

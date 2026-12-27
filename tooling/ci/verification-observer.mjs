@@ -3,7 +3,9 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSyn
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { isDeepStrictEqual, stripVTControlCharacters } from 'node:util';
-import { checkOrigins, caseInventory, runnerOrigin, verifyRunnerOutput } from './verification-executions.mjs';
+import { checkOrigins, runnerOrigin, verifyRunnerOutput } from './verification-executions.mjs';
+import { checkLogOrigins, commandDigest, inventoryMarker } from './verification-origin.mjs';
+import { checkDiagnostics } from './verification-files.mjs';
 
 // A reduced runner checkout can execute non-product commands without the
 // example. Captures always require the product owner's executable plan.
@@ -45,6 +47,7 @@ function matchesVitest(report, observed, command) {
 export function executionReports(task, result, output) {
   const { observations } = result;
   const root = realpathSync(output);
+  checkDiagnostics(result, root);
   const reports = [];
   const load = (path, expected) => {
     const file = realpathSync(resolve(root, path));
@@ -66,8 +69,11 @@ export function executionReports(task, result, output) {
     const nodes = records.filter(item => item.runner === 'node');
     const log = () => readFileSync(join(root, `${task.id === 'host' ? 'host-check' : task.id}-${index}.log`), 'utf8');
     if (task.commands[index].executable === 'bun') {
-      const actual = bunReport({}, log());
-      if (records.length !== 1 || caseInventory(records[0].cases) !== caseInventory(actual.cases)) {
+      const text = log();
+      const actual = bunReport({}, text);
+      const markers = Array.from(text.matchAll(/^# fluo-bun-origin (.+)$/gmu), match => match[1]);
+      if (records.length !== 1 || !isDeepStrictEqual(records[0].cases, actual.cases)
+        || actual.runtime !== records[0].runtime || !isDeepStrictEqual(markers, [inventoryMarker(records[0], [])])) {
         throw new TypeError(`verification execution mismatch: Bun inventory ${task.id}`);
       }
     }
@@ -90,7 +96,7 @@ export function executionReports(task, result, output) {
         }
       }
       const inventories = Array.from(text.matchAll(/^# fluo-node-inventory (.+)$/gmu), match => match[1]);
-      if (!isDeepStrictEqual(inventories.sort(), nodes.map(item => caseInventory(item.cases)).sort())) {
+      if (!isDeepStrictEqual(inventories.sort(), nodes.map(item => inventoryMarker(item)).sort())) {
         throw new TypeError(`verification execution mismatch: Node inventory ${task.id}`);
       }
     }
@@ -122,13 +128,15 @@ export function executionReports(task, result, output) {
       }
     }
   }
+  checkLogOrigins(result);
   return reports;
 }
 
-function bunReport(binding, stderr) {
+function bunReport(binding, stream) {
   // Bun 1.2.3 predates the JUnit reporter. Each native command owns one
   // file; require its path, named passes and both independent summary counts.
-  const text = stripVTControlCharacters(stderr);
+  const text = stripVTControlCharacters(stream);
+  const runtime = text.match(/^bun test v(\d+\.\d+\.\d+) /mu)?.[1];
   const file = text.match(/^(.+\.test\.mjs):$/mu)?.[1];
   const count = Number(text.match(/^Ran (\d+) tests? across 1 file/mu)?.[1]);
   const cases = Array.from(text.matchAll(/^\(pass\) (.+?)(?: \[[\d.]+ms\])?$/gmu),
@@ -136,7 +144,7 @@ function bunReport(binding, stderr) {
   if (!file || !/^\s*0 fail$/mu.test(text) || cases.length !== count || !count || Number(text.match(/^\s*(\d+) pass$/mu)?.[1]) !== count) {
     throw new TypeError('incomplete native Bun execution');
   }
-  return { ...binding, runner: 'bun', scope: 'native', cases, count, status: 'passed',
+  return { ...binding, runtime, runner: 'bun', scope: 'native', cases, count, status: 'passed',
     declared: cases.map(item => JSON.stringify([item.file, item.id])) };
 }
 
@@ -151,13 +159,14 @@ export function observeCommand({ suites, binding, root, output }, command, run) 
   };
   if (command.executable === 'bun') {
     const result = run({});
-    return finish(result, result.status === 0 ? [bunReport({ ...binding, root: realpathSync(root) }, result.stderr)] : []);
+    return finish(result, result.status === 0 ? [bunReport({ ...binding, root: realpathSync(root),
+      commandDigest: commandDigest(command) }, `${result.stdout ?? ''}${result.stderr ?? ''}`)] : []);
   }
   const directory = mkdtempSync(join(tmpdir(), 'fluo-observe-'));
   try {
     const nodeScope = suites.find(suite => suite.runner === 'node')?.scope;
     const browserFiles = Object.fromEntries(suites.filter(suite => suite.runner === 'playwright')
-      .map(suite => [suite.scope, suite.files]));
+      .map(suite => [suite.scope, suite.scope === 'product' ? product.productSelection(suite.files) : suite.files]));
     const reporter = join(import.meta.dirname, 'verification-reporter.mjs');
     const options = [`--import=${reporter}`];
     if (nodeScope) {
@@ -170,7 +179,8 @@ export function observeCommand({ suites, binding, root, output }, command, run) 
     }
     const result = run({
       // Node reports physical entry paths, including for a symlinked TMPDIR.
-      FLUO_TEST_OBSERVER: JSON.stringify({ ...binding, directory, root: realpathSync(root), nodeScope, browserFiles, nodeOptions: options.join(' '), shard: suites[0].shard }),
+      FLUO_TEST_OBSERVER: JSON.stringify({ ...binding, commandDigest: commandDigest(command),
+        directory, root: realpathSync(root), nodeScope, browserFiles, nodeOptions: options.join(' '), shard: suites[0].shard }),
       NODE_OPTIONS: options.join(' '),
       ...(suites.some(suite => suite.runner === 'playwright') ? { PW_TEST_REPORTER: reporter } : {}),
     });

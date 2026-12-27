@@ -9,6 +9,7 @@ import { readVerificationCatalog } from './test-catalog.mjs';
 import { checkBuildMetadata, compareExecutions, ownsCommandLog, planExecutions } from './verification-executions.mjs';
 import { executionReports } from './verification-observer.mjs';
 import { validTaskTimeline } from './verification-timing.mjs';
+import { checkResultFiles } from './verification-files.mjs';
 import { imageKeyFor, loadWorkspaceEnvironmentLock, validateVerificationEnvironment } from './verification-environment.mjs';
 
 const SHA = /^[0-9a-f]{40}$/;
@@ -679,6 +680,8 @@ export function validateReceiptEvidence(receipt, { worktree, receiptPath, receip
         return { valid: false, reason: `receipt execution report changed: ${name}` };
       }
     }
+    const directory = dirname(receipt.logs.find(file => file.path.endsWith('/results/host-checks.json')).path);
+    checkResultFiles(resolve(root, directory), [...receipt.taskResults, receipt.hostChecks]);
   } catch (error) {
     return { valid: false, reason: `receipt execution evidence invalid: ${error.message}` };
   }

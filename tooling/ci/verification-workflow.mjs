@@ -1,7 +1,8 @@
-import { createHash, randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
+import { checkResultFiles, resultInventory } from './verification-files.mjs';
 
 export function workflowAttempt(env = process.env) {
   if (env.GITHUB_ACTIONS !== 'true') return undefined;
@@ -11,6 +12,81 @@ export function workflowAttempt(env = process.env) {
     throw new TypeError('workflow attempt mismatch');
   }
   return attempt;
+}
+
+// Use only the explicit output option and the current worker identity before
+// validating the plan. Never name a file from an untrusted task or attempt.
+export function retainFailure(output, details, error) {
+  const id = randomUUID();
+  const reason = error instanceof Error ? error.message : String(error);
+  try {
+    mkdirSync(output, { recursive: true });
+    writeFileSync(join(output, `failure-${id}.json`), JSON.stringify({
+      ...details, failureId: id, status: 'failed', reason, recordedAt: new Date().toISOString(),
+    }), { flag: 'wx' });
+  } catch (secondary) {
+    process.stderr.write(`${reason}\nUnable to retain runner failure: ${String(secondary)}\n`);
+  }
+}
+
+// A broken checkpoint is secondary evidence, not the worker's exit cause.
+// Preserve the bytes in place rather than parsing over the first failure.
+export function readProgress(path) {
+  if (!existsSync(path)) return {};
+  try {
+    return JSON.parse(readFileSync(path, 'utf8'));
+  } catch (error) {
+    return { unreadableProgress: String(error) };
+  }
+}
+
+export function prepareRunner(argv, validatePlan) {
+  const switches = ['--inside', '--prepare', '--aggregate', '--host-checks'];
+  const aggregate = argv.includes('--aggregate');
+  const hostChecks = argv.includes('--host-checks');
+  const inside = argv.includes('--inside');
+  const preparing = argv.includes('--prepare');
+  const outputIndex = argv.indexOf('--output');
+  const target = argv[outputIndex + 1];
+  const options = {};
+  let step = 'options';
+  try {
+    const args = argv.filter(option => !switches.includes(option));
+    for (let i = 0; i < args.length; i += 2) {
+      const name = args[i].slice(2);
+      if (!['--plan', '--task', '--output', '--artifacts'].includes(args[i]) || !args[i + 1]
+        || args[i + 1].startsWith('--') || Object.hasOwn(options, name)) throw new TypeError(`invalid runner option ${args[i]}`);
+      options[name] = args[i + 1];
+    }
+    for (const name of ['plan', 'output', 'artifacts']) {
+      if (!options[name]) throw new TypeError(`runner requires --${name}`);
+    }
+    if (hostChecks && (inside || aggregate || options.task)) throw new TypeError('host checks cannot select an inside task or aggregate');
+    if (aggregate && options.task) throw new TypeError('aggregate cannot select one task');
+    if (!aggregate && !hostChecks && !options.task) throw new TypeError('runner requires --task or --aggregate');
+    step = 'plan-read';
+    const input = JSON.parse(readFileSync(options.plan, 'utf8'));
+    step = 'plan-validation';
+    const plan = validatePlan(input);
+    step = 'attempt';
+    const attempt = workflowAttempt();
+    if (attempt && plan.attempt !== attempt) throw new TypeError('workflow attempt mismatch');
+    step = 'selection';
+    const task = plan.tasks.find(item => item.id === options.task);
+    if (options.task && !task) throw new TypeError(`unknown task ID: ${options.task}`);
+    return { plan, options, attempt, task, inside, preparing, hostChecks, aggregate };
+  } catch (error) {
+    // --aggregate only reads existing evidence; it is not a producer.
+    if (!aggregate && outputIndex >= 0 && outputIndex === argv.lastIndexOf('--output') && target && !target.startsWith('--')
+      && !target.split('/').includes('..') && !['/', process.cwd()].includes(resolve(target))) {
+      const pair = `${process.env.GITHUB_RUN_ID}:${process.env.GITHUB_RUN_ATTEMPT}`;
+      const task = hostChecks ? 'host-checks' : options.task;
+      retainFailure(target, { stage: 'preparation', step,
+        task: /^[a-z][a-z0-9-]{0,79}$/u.test(task ?? '') ? task : null,
+        attempt: /^[1-9]\d*:[1-9]\d*$/u.test(pair) ? pair : null }, error);
+    }
+    throw error;
+  }
 }
 
 // The caller supplies BASE_SHA, PROFILE and the repository variable only to
@@ -55,55 +131,43 @@ export function workflowPlanArgs(plan, jobs, env = process.env) {
 // producer directory *before* upload, so two attempts or producers cannot
 // replace one another by emitting the same relative task/log filenames.
 export function produceWorkflowResult(output, binding, produce) {
-  if (!binding.attempt) return produce(resolve(output));
   const producer = { ...binding, id: randomUUID() };
-  const root = resolve(output, namespace(producer));
-  mkdirSync(output, { recursive: true });
-  mkdirSync(root);
+  const root = binding.attempt ? resolve(output, namespace(producer)) : resolve(output);
+  let step = 'source';
   try {
+    if (binding.attempt) {
+      mkdirSync(output, { recursive: true });
+      mkdirSync(root);
+    }
     const result = produce(root);
-    const files = inventory(root);
+    if (!binding.attempt) return result;
+    step = 'publication';
+    const files = resultInventory(root);
+    checkProducer(root, producer, files);
     writeFileSync(join(root, 'producer.json'), JSON.stringify({ ...producer, files }), { flag: 'wx' });
     return result;
   } catch (error) {
-    writeFileSync(join(root, 'failure.json'), JSON.stringify({ ...producer, reason: String(error) }), { flag: 'wx' });
+    const recorded = readProgress(join(root, `${binding.task}.json`));
+    if (recorded?.status !== 'failed' || recorded.planDigest !== binding.planDigest || !recorded.stage
+      || binding.attempt && recorded.attempt !== binding.attempt) {
+      retainFailure(root, { ...producer, step, stage: step === 'source' ? 'preparation' : 'publication' }, error);
+    }
     throw error;
   }
-}
-
-function inventory(root) {
-  const files = [];
-  for (const entry of readdirSync(root, { recursive: true, withFileTypes: true })) {
-    if (entry.isDirectory()) continue;
-    const path = join(entry.parentPath, entry.name);
-    if (!entry.isFile()) throw new TypeError('unexpected workflow task artifacts');
-    if (path === join(root, 'producer.json')) continue;
-    files.push([path.slice(root.length + 1), createHash('sha256').update(readFileSync(path)).digest('hex')]);
-  }
-  return files.sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
 }
 
 function namespace({ attempt, task, id }) {
   return `ci-result-${task}--${attempt.replace(':', '-')}--${id}`;
 }
 
-function ownedFiles(root, producer, commands) {
-  const resultFile = `${producer.task}.json`;
-  const result = JSON.parse(readFileSync(join(root, resultFile)));
-  const expected = new Map([[resultFile, null]]);
-  for (const file of [...result.logs, ...result.reports, ...result.diagnostics ?? []]) {
-    if (expected.has(file.path)) return false;
-    expected.set(file.path, file.digest);
+function checkProducer(root, producer, files, commands) {
+  const result = JSON.parse(readFileSync(join(root, `${producer.task}.json`)));
+  if (result.status !== 'passed' || (result.taskId ?? 'host-checks') !== producer.task
+    || result.attempt !== producer.attempt || result.planDigest !== producer.planDigest
+    || commands && !isDeepStrictEqual(result.commands.map(item => item.command), commands)) {
+    throw new TypeError('workflow task ownership mismatch');
   }
-  // Runner-regression traces are separately retained diagnostics, not
-  // accepted as a substitute for any mandatory receipt or report.
-  const traces = commands.flatMap(({ env }) => env?.FLUO_BACKGROUND_EVIDENCE?.startsWith('/evidence/')
-    ? [`${env.FLUO_BACKGROUND_EVIDENCE.slice('/evidence/'.length)}/`] : []);
-  for (const [path, digest] of producer.files) {
-    if (traces.some(prefix => path.startsWith(prefix))) continue;
-    if (path !== resultFile && expected.get(path) !== digest || !expected.delete(path)) return false;
-  }
-  return !expected.size;
+  checkResultFiles(root, [result], files);
 }
 
 export function workflowDirectories(plan, output) {
@@ -120,7 +184,8 @@ export function workflowDirectories(plan, output) {
     if (attempt !== plan.attempt || planDigest !== plan.semanticDigest || !expected.delete(task)
       || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/u.test(id)
       || entry.name !== namespace(producer) || producers.has(id)
-      || !isDeepStrictEqual(inventory(root), producer.files) || !ownedFiles(root, producer, commands)) throw invalid();
+      || !isDeepStrictEqual(resultInventory(root, true), producer.files)) throw invalid();
+    checkProducer(root, producer, producer.files, commands);
     producers.add(id);
     directories.set(task, root);
   }

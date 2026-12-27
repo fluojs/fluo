@@ -5,6 +5,8 @@ import { fixtureMarker, notice } from './command-capture.mjs';
 import { reportFixture } from './browser-reports.mjs';
 import { browserTime, instant } from './clock.mjs';
 import { domainFixture } from './product-domain.mjs';
+import { nodeInvocation } from '../verification-node.mjs';
+import { bunStamp, commandDigest, logOrigin } from '../verification-origin.mjs';
 
 export const fixtureTap = 'TAP version 13\nok 1 - fixture\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n';
 
@@ -56,14 +58,21 @@ export function fixtureLog(plan, id, { index, text, output }) {
     if (domain === 'tooling') children.push(receipt.restoration);
     return children.map(child => notice(child.evidence)).join('');
   }
-  const suites = id === 'host' ? [{ runner: 'node', files: plan.hostChecks[index].argv.slice(1) }]
+  const suites = id === 'host' ? [{ index, scope: 'host', runner: 'node', files: plan.hostChecks[index].argv.slice(1) }]
     : plan.executions.filter(item => item.taskId === id && item.index === index);
   return text + suites.map(suite => {
-    if (suite.runner === 'bun') return `\n${suite.files[0]}:\n(pass) fixture\n 1 pass\n 0 fail\nRan 1 test across 1 file.\n`;
-    const cases = fixtureCases(suite);
-    return suite.runner === 'playwright' ? fixtureMarker({ ...suite, ...directBrowser(plan, suite, cases) })
-      : fixtureMarker(suite, cases);
+    const record = fixtureReport(plan, id, suite);
+    if (suite.runner === 'bun') {
+      return `\nbun test v${command.runtimeVersion} (fixture)\n${suite.files[0]}:\n(pass) fixture\n 1 pass\n 0 fail\nRan 1 test across 1 file.\n`
+        + bunStamp(record, command, record.root);
+    }
+    return fixtureMarker(record);
   }).join('');
+}
+
+export function bindFixtureLogs(result) {
+  for (const [index, log] of result.logs.entries()) log.origin = logOrigin(result, index, log.digest);
+  return result;
 }
 
 export function fixtureBuild(plan, archive) {
@@ -99,21 +108,16 @@ function browserCases(scope, files) {
     })))));
 }
 
-// Partition by position, independently of Vitest's shard assignment.
-export function executionFixture(plan, taskId, inputDigest, output) {
-  const { attempt } = plan;
-  const host = taskId === 'host';
-  const root = host ? plan.identity.root : '/workspace';
-  const commands = host ? plan.hostChecks : plan.tasks.find(item => item.id === taskId).commands;
-  const suites = taskId === 'host' ? plan.hostChecks.map(({ argv }, index) =>
-    ({ index, runner: 'node', scope: 'host', files: argv.slice(1) }))
-    : plan.executions.filter(item => item.taskId === taskId);
-  const observations = suites.map(({ index, runner, scope, files, shard }) => {
+function fixtureReport(plan, taskId, { index, runner, scope, files, shard }) {
+    const task = plan.tasks.find(item => item.id === taskId);
+    const root = task ? '/workspace' : plan.identity.root;
+    const command = (task?.commands ?? plan.hostChecks)[index];
+    const runtime = runner === 'bun' ? command.runtimeVersion : `v${plan.environment.lock.node[task?.runtime ?? 'primary'].version}`;
     const nested = scope === 'product' || scope.startsWith('packed:');
     const initial = nested ? browserCases(scope, files) : fixtureCases({ files, shard });
     const { cases, browserRuns } = runner === 'playwright' && !nested
       ? directBrowser(plan, { scope, taskId, index }, initial) : { cases: initial, browserRuns: [] };
-    const outer = commands[index].argv;
+    const outer = command.argv;
     const argv = outer[0] === 'vitest' ? outer.slice(1)
       : outer[0] === 'test:verify' ? ['run', '--no-file-parallelism']
       : scope === 'workspace' ? ['run', 'examples/react-vite-ssr']
@@ -122,14 +126,25 @@ export function executionFixture(plan, taskId, inputDigest, output) {
       : scope === 'packed' ? '/consumer' : `/tmp/fluo-${taskId}`;
     return {
       root, headSha: plan.source.headSha, treeSha: plan.source.treeSha, planDigest: plan.semanticDigest,
-      ...(runner === 'node' ? { optionsMatch: true, argv: commands[index].executable === 'node' ? commands[index].argv : ['--test', ...files] } : {}),
+      runtime, commandDigest: commandDigest(command), commandStartedAt: task && fixtureInterval(task, index).startedAt,
+      ...(runner === 'node' ? { optionsMatch: true, ...nodeInvocation(command, files, root) } : {}),
       ...(runner === 'playwright' ? { browserRuns } : {}),
       ...(runner === 'vitest' ? { suiteCount: cases.length, argv, cwd } : {}),
-      attempt, taskId, index, runner, scope, shard, count: cases.length, cases, status: 'passed',
+      attempt: plan.attempt, taskId, index, runner, scope, shard, count: cases.length, cases, status: 'passed',
       declared: cases.map(({ file, id }) => JSON.stringify([file, id])),
       modules: cases.map(({ file }) => ({ file, status: 'passed', failedSuites: [] })),
     };
-  });
+}
+
+// Partition by position, independently of Vitest's shard assignment.
+export function executionFixture(plan, taskId, inputDigest, output) {
+  const { attempt } = plan;
+  const host = taskId === 'host';
+  const commands = host ? plan.hostChecks : plan.tasks.find(item => item.id === taskId).commands;
+  const suites = host ? plan.hostChecks.map(({ argv }, index) =>
+    ({ index, runner: 'node', scope: 'host', files: argv.slice(1) }))
+    : plan.executions.filter(item => item.taskId === taskId);
+  const observations = suites.map(suite => fixtureReport(plan, taskId, suite));
   const reports = [];
   const put = (path, payload) => {
     const bytes = JSON.stringify(payload);
@@ -164,5 +179,7 @@ export function executionFixture(plan, taskId, inputDigest, output) {
   }
   reports.push(...sources);
   return { attempt, observations, reports, inputDigest: inputDigest ?? null,
-    ...(host ? { root, checkout: root } : { stage: 'execution', startedAt: instant(0), completedAt: instant(1000) }) };
+    ...(host ? { root: plan.identity.root, checkout: plan.identity.root,
+      driver: { node: `v${plan.environment.lock.node.primary.version}`, platform: 'linux', arch: 'arm64' } }
+      : { stage: 'execution', startedAt: instant(0), completedAt: instant(1000) }) };
 }

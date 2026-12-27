@@ -1,23 +1,25 @@
+import { randomUUID } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildVerificationPlan, digest, receiptMatchesPlan, validateReceiptEvidence } from '../local-verification.mjs';
 import { aggregateResults } from '../verification-runner.mjs';
 import { materializeReceipt } from './receipt.mjs';
+import { bindFixtureLogs } from './execution.mjs';
 
 // Synthetic transport only. Refresh all references through the receipt so
 // negative cases exercise semantic validation rather than a stale outer hash.
-export function evidence(t, profile = 'pr') {
+export function evidence(t, { profile = 'pr', changedFiles = [], attempt = randomUUID() } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'verification-cross-check-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const identity = {
     root, baseRef: 'a'.repeat(40), baseSha: 'a'.repeat(40), mergeBase: 'a'.repeat(40), clean: true,
-    changedFilesDigest: digest(''), diffDigest: digest(''), headSha: 'b'.repeat(40), treeSha: 'c'.repeat(40),
+    changedFilesDigest: digest(changedFiles.join('\n')), diffDigest: digest(''), headSha: 'b'.repeat(40), treeSha: 'c'.repeat(40),
     worktreeStatusDigest: digest(''),
   };
-  const plan = buildVerificationPlan({ changedFiles: [], identity, profile });
+  const plan = buildVerificationPlan({ changedFiles, identity, profile });
+  plan.attempt = attempt;
   const receipt = materializeReceipt(plan);
-  plan.attempt = receipt.attempt;
   const directory = join(root, '.omo/verification/ci-parity/runner');
   const output = join(directory, 'results');
   const read = path => JSON.parse(readFileSync(join(output, path)));
@@ -28,6 +30,7 @@ export function evidence(t, profile = 'pr') {
     receipt.logs.find(file => file.path.endsWith(`/results/${path}`)).digest = hash;
     const file = [...result.reports, ...result.logs].find(item => item.path === path);
     if (file) file.digest = hash;
+    if (result.logs.includes(file)) bindFixtureLogs(result);
     return hash;
   };
   const events = (result, report) => {

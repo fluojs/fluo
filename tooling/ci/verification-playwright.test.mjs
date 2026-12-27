@@ -18,18 +18,21 @@ test('Studio: real selection within one spec -> accept both cases and reject a m
   writeFileSync(join(cwd, 'tests/installed-viewer.spec.ts'), `
     import { test } from '@playwright/test';
     (process.env.FOCUS ? test.only : test)('first', () => {});
-    test('second', () => {});
+    if (process.env.SELECT_SMOKE !== '1') test('second', () => {});
   `);
   const command = { executable: 'pnpm', argv: ['--filter', '@fluojs/studio', 'test:browser'] };
   const run = (extra, config = '', focus = undefined) => {
-    writeFileSync(join(cwd, 'playwright.config.ts'), `export default { testDir: './tests', testMatch: '*.spec.ts', workers: 1, ${config} };`);
+    writeFileSync(join(cwd, 'playwright.config.ts'), `
+      if (process.env.CONFIG_SMOKE) process.env.SELECT_SMOKE = '1';
+      export default { testDir: './tests', testMatch: '*.spec.ts', workers: 1, ${config} };`);
     const startedAt = new Date().toISOString();
     const { result, observations } = observeCommand({ root, suites: [{ runner: 'playwright', scope: 'studio',
       files: ['packages/studio/tests/installed-viewer.spec.ts'] }],
       binding: { taskId: 'studio', index: 1 } }, command, observer => spawnSync(process.execPath, [
       join(cwd, 'node_modules/@playwright/test/cli.js'), 'test', '-c', 'playwright.config.ts', ...extra,
     ], { cwd, encoding: 'utf8', timeout: 30_000,
-      env: { ...process.env, ...observer, FOCUS: focus, NODE_TEST_CONTEXT: undefined } }));
+      env: { ...process.env, ...observer, FOCUS: focus === 'yes' ? '1' : undefined,
+        SELECT_SMOKE: undefined, CONFIG_SMOKE: focus === 'environment' ? '1' : undefined, NODE_TEST_CONTEXT: undefined } }));
     const finishedAt = new Date().toISOString();
     assert.equal(result.status, 0, result.stderr);
     const verify = () => verifyRunnerOutput(observations, { argv: command.argv, cwd: root, startedAt, finishedAt }, [result.stderr]);
@@ -45,6 +48,7 @@ test('Studio: real selection within one spec -> accept both cases and reject a m
   assert.throws(partial.verify, /Playwright invocation/u);
   for (const [config, focus, selected] of [
     ['', 'yes', 'first'],
+    ['', 'environment', 'first'],
     ['grep: /second/', undefined, 'second'],
     ['projects: [{ grepInvert: /second/ }]', undefined, 'first'],
   ]) {
@@ -63,11 +67,13 @@ test('benchmark: one project silently filters a case -> reject despite retaining
   mkdirSync(join(cwd, 'fixture'));
   symlinkSync(fileURLToPath(new URL('../../packages/studio/node_modules', import.meta.url)), join(cwd, 'node_modules'), 'dir');
   writeFileSync(join(cwd, 'tests/sibling.test.mjs'), `throw new Error('Node-only sibling');`);
-  writeFileSync(join(cwd, 'tests/apps-browser.spec.mjs'), `
+  const source = `
     import {test} from '@playwright/test';
     test('first', () => {});
-    test('second', () => {});
-  `);
+    test('the missing-product response displays an error in the production browser', ({}, info) => {
+      if (process.env.UNPLANNED && info.project.name === 'next') test.skip();
+    });
+  `;
   writeFileSync(join(cwd, 'fixture/playwright.config.mjs'), `export default {
     testDir: '../tests', testMatch: 'apps-browser.spec.mjs', workers: 1,
     projects: ['fluo','next','react-router','tanstack-start'].map(name =>
@@ -76,19 +82,33 @@ test('benchmark: one project silently filters a case -> reject despite retaining
   const suites = [{ runner: 'playwright', scope: 'benchmark',
     files: ['tooling/benchmarks/react-app-comparison/tests/apps-browser.spec.mjs'] }];
   const command = { executable: 'pnpm', argv: ['test:smoke'] };
-  for (const narrow of [undefined, '1']) {
+  for (const mode of ['complete', 'narrow', 'exclusion', 'skip']) {
+    writeFileSync(join(cwd, 'tests/apps-browser.spec.mjs'), source + (mode === 'exclusion' ? `
+      test('Next products expose client hydration before development edits', ({}, info) => {
+        test.skip(info.project.name !== 'next');
+      });
+    ` : ''));
     const startedAt = new Date().toISOString();
     const { result, observations } = observeCommand({ root, suites, binding: { taskId: 'static', index: 0 } }, command,
       observer => spawnSync(process.execPath, [join(cwd, 'node_modules/@playwright/test/cli.js'),
         'test', '--config', 'fixture/playwright.config.mjs'], { cwd, encoding: 'utf8', timeout: 30_000,
-        env: { ...process.env, ...observer, NARROW: narrow, NODE_TEST_CONTEXT: undefined } }));
+        env: { ...process.env, ...observer, NARROW: mode === 'narrow' ? '1' : undefined,
+          UNPLANNED: mode === 'skip' ? '1' : undefined, NODE_TEST_CONTEXT: undefined } }));
     assert.equal(result.status, 0, result.stderr);
     const finishedAt = new Date().toISOString();
 
     const verify = () => verifyRunnerOutput(observations, { argv: command.argv, cwd: root, startedAt, finishedAt }, [result.stderr]);
 
-    assert.equal(observations[0].count, narrow ? 7 : 8);
-    if (narrow) assert.throws(verify, /Playwright selection/u);
-    else assert.doesNotThrow(verify);
+    assert.equal(observations[0].count, mode === 'narrow' ? 7 : mode === 'exclusion' ? 12 : 8);
+    switch (mode) {
+      case 'narrow': assert.throws(verify, /Playwright selection/u); break;
+      case 'skip': assert.throws(verify, /Playwright skip/u); break;
+      case 'complete': assert.doesNotThrow(verify); break;
+      case 'exclusion':
+        assert.deepEqual(observations[0].cases.filter(item => item.status === 'skipped').map(item => item.project).sort(),
+          ['fluo', 'react-router', 'tanstack-start']);
+        assert.doesNotThrow(verify);
+        break;
+    }
   }
 });

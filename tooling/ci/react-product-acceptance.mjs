@@ -252,7 +252,7 @@ const developmentOnlyCases = [
 const productionOnlyCases = [
   'retains the approved shell after a mapped page import fails until explicit document exit'
 ];
-const browserFiles = {
+export const browserFiles = {
   "ordinary-browser": [
     'production-hydration.spec.ts',
     'navigation-failure.spec.ts',

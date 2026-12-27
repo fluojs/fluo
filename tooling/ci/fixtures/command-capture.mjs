@@ -1,10 +1,9 @@
 import { join } from 'node:path';
-import { caseInventory } from '../verification-executions.mjs';
+import { inventoryMarker } from '../verification-origin.mjs';
 import { captureClock } from './clock.mjs';
 
 export function fixtureMarker(report, cases = report.cases) {
-  const run = report.browserRuns?.find(item => item.surface === cases[0]?.surface);
-  return `\n# fluo-${report.runner}-inventory ${caseInventory(cases, report.runner === 'node' ? undefined : report.scope, run)}\n`;
+  return `\n# fluo-${report.runner}-inventory ${inventoryMarker(report, cases)}\n`;
 }
 
 export function nestedMarkers(records, id) {

@@ -11,7 +11,8 @@ import { collectIdentity } from './verify-local.mjs';
 
 const script = new URL('./verification-runner.mjs', import.meta.url).pathname;
 const observers = ['verification-executions.mjs', 'verification-playwright.mjs', 'verification-observer.mjs', 'verification-timing.mjs',
-  'verification-node-reporter.mjs', 'verification-reporter.mjs', 'verification-browser-list.mjs', 'verification-workflow.mjs'];
+  'verification-node.mjs', 'verification-node-reporter.mjs', 'verification-reporter.mjs', 'verification-browser-list.mjs',
+  'verification-workflow.mjs', 'verification-origin.mjs', 'verification-files.mjs'];
 const { packageManager } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
 const evidenceParent = process.env.FLUO_RUNNER_TEST_EVIDENCE_ROOT
   ?? new URL('../../.omo/verification/ci-parity/runner/', import.meta.url).pathname;

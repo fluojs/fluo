@@ -1,7 +1,7 @@
 {
   "version": 2,
   "testOwners": {
-    "node": ["tooling/ci/*.test.mjs", "packages/cli/scripts/*.test.mjs", "tooling/testing/*.test.mjs", ".agents/skills/execute-lane/scripts/*.test.mjs"],
+    "node": ["tooling/ci/*.test.mjs", "packages/cli/scripts/*.test.mjs", "tooling/testing/redis-native-fixture.test.mjs", "tooling/testing/node-runtime-floor.test.mjs", "tooling/testing/duplicate-module-safety.test.mjs", ".agents/skills/execute-lane/scripts/*.test.mjs"],
     "v5": [".agents/skills/execute-lane/scripts/v5/*.test.mjs"],
     "studio": ["packages/studio/tests/*.spec.ts"],
     "react": ["examples/react-vite-ssr/tests/*.spec.ts"],

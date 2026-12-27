@@ -4,6 +4,9 @@ import { isAbsolute, matchesGlob } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { verifyBrowserRun } from './verification-playwright.mjs';
 import { validTaskTimeline } from './verification-timing.mjs';
+import { checkExclusions, checkNodeInvocation } from './verification-node.mjs';
+import { checkDiagnostics } from './verification-files.mjs';
+import { checkHostDriver, checkLogOrigins, commandDigest, inventoryMarker, runtimeFor } from './verification-origin.mjs';
 import { preparedRoot } from './prepared-build.mjs';
 
 function generatedSuites(catalog, full, product) {
@@ -81,15 +84,6 @@ function check(condition, context) {
   if (!condition) throw new TypeError(`verification execution mismatch: ${context}`);
 }
 
-// The native reporter writes this independently to the command stream. Do
-// not let a reserialized events file stand in for what the runner emitted.
-export function caseInventory(cases, scope, run) {
-  const entries = cases.map(({ file, id, status, reason, name, project, surface, startTime, duration }) =>
-    JSON.stringify(run ? [file, id, status, reason, name, project, surface, startTime, duration] : [file, id, status, reason, name])).sort();
-  const identity = run ? [scope, run, entries] : scope && scope !== 'workspace' ? [scope, entries] : entries;
-  return createHash('sha256').update(JSON.stringify(identity)).digest('hex');
-}
-
 // Match the complete multiset in each owning process stream, not the order
 // in which independent reporters happened to close their files.
 export function verifyRunnerOutput(records, command, streams) {
@@ -104,7 +98,7 @@ export function verifyRunnerOutput(records, command, streams) {
   }
   for (const [runner, label] of [['vitest', 'Vitest'], ['playwright', 'Playwright']]) {
     const markers = records.filter(item => item.runner === runner)
-      .map(item => caseInventory(item.cases, item.scope, item.browserRuns?.[0])).sort();
+      .map(item => inventoryMarker(item)).sort();
     const pattern = new RegExp(`^# fluo-${runner}-inventory (.+)$`, 'gmu');
     for (const text of streams) {
       const actual = Array.from(text.matchAll(pattern), match => match[1]).sort();
@@ -127,6 +121,7 @@ export function runnerOrigin(taskId, index, observations) {
 // The host job may run in a different checkout than the planner. The job
 // pins its physical root before executing; local receipts also bind it to Git.
 export function checkOrigins(result, { taskId, hostRoot, commands }) {
+  checkDiagnostics(result);
   check(taskId === 'host' || validTaskTimeline(result), `task timeline ${taskId}`);
   const root = taskId === 'host' ? hostRoot : taskId === 'packed' ? preparedRoot : '/workspace';
   check(typeof root === 'string' && isAbsolute(root), `root ${taskId}`);
@@ -135,8 +130,10 @@ export function checkOrigins(result, { taskId, hostRoot, commands }) {
     const command = commands[index];
     check(command && observations.every(item => item.root === root && item.taskId === taskId
       && item.attempt === result.attempt && item.headSha === result.headSha && item.treeSha === result.treeSha
-      && item.planDigest === result.planDigest), `source ${taskId}`);
+      && item.planDigest === result.planDigest && item.commandDigest === commandDigest(command)
+      && item.runtime === runtimeFor(result, command) && item.commandStartedAt === result.commands[index].startedAt), `source ${taskId}`);
     for (const item of observations) {
+      if (item.runner !== 'playwright') checkExclusions(item);
       if (item.runner === 'playwright' && command.argv[1] !== 'capture') {
         const cwd = command.argv.includes('sandbox:matrix') ? `/tmp/fluo-${taskId}` : root;
         verifyBrowserRun(item, { ...result.commands[index], argv: command.argv, cwd });
@@ -144,10 +141,7 @@ export function checkOrigins(result, { taskId, hostRoot, commands }) {
       if (item.runner === 'vitest' && command.argv[0] === 'vitest') {
         check(isDeepStrictEqual(item.argv, command.argv.slice(1)), `Vitest invocation ${taskId}`);
       }
-      if (item.runner !== 'node') continue;
-      check(item.optionsMatch === true && Array.isArray(item.argv) && item.argv.includes('--test')
-        && !item.argv.some(arg => /^--test-(?:only|name-pattern|skip-pattern|shard|rerun-failures)(?:=|$)/u.test(arg))
-        && (command.executable !== 'node' || isDeepStrictEqual(item.argv, command.argv)), `invocation ${taskId}`);
+      if (item.runner === 'node') checkNodeInvocation(item, command, root);
     }
     const origin = runnerOrigin(taskId, index, observations);
     check(result.reports?.some(file => file.path === origin.path && file.digest === origin.digest),
@@ -213,6 +207,7 @@ export function compareExecutions(plan, results, { host, attempt, workflow = fal
     const task = plan.tasks.find(item => item.id === taskId);
     check(result.attempt === attempt, `attempt ${taskId}`);
     if (result === host) {
+      checkHostDriver(host.driver, plan.environment.lock, workflow);
       check(host.checkout === plan.identity.root, 'host checkout');
       if (!workflow && host.root !== host.checkout) {
         try { check(realpathSync(host.checkout) === host.root, 'host root'); }
@@ -230,6 +225,7 @@ export function compareExecutions(plan, results, { host, attempt, workflow = fal
       : plan.executions.filter(item => item.taskId === taskId);
     check(Array.isArray(result.observations) && result.observations.length === suites.length, taskId);
     checkOrigins(result, { taskId, hostRoot: host.root, commands: task?.commands ?? plan.hostChecks });
+    checkLogOrigins(result);
     for (const expected of suites) {
       const matches = result.observations.filter(report => report.index === expected.index
         && report.runner === expected.runner && report.scope === expected.scope);

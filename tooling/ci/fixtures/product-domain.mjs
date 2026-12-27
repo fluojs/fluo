@@ -38,6 +38,11 @@ export function domainFixture(root, domain, { head, tree, output = root, executa
     data.config = { argv, configFile, projects, shard: null };
     const observation = observations.find(item => item.cases.some(test => test.surface === id));
     observation?.browserRuns.push({ argv, cwd, configFile, projects: projects.map(item => item.name), shard: null,
+      selection: data.suites[0].suites.flatMap(suite => suite.specs.flatMap(spec => spec.tests.map(({ projectName }) => [
+        `${id.startsWith('packed-') ? '' : 'examples/react-vite-ssr/'}tests/${spec.file}`,
+        `${id.startsWith('packed-') ? '' : `${output}/${id}-report.json`}:${JSON.stringify([spec.file, spec.title, projectName])}`,
+        spec.title, projectName,
+      ]))),
       surface: id, startTime: data.stats.startTime, duration: data.stats.duration });
     return data;
   };

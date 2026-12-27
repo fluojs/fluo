@@ -2,18 +2,23 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
-import { caseInventory } from './verification-executions.mjs';
+import { inventoryMarker } from './verification-origin.mjs';
+import { nodeExclusion } from './verification-node.mjs';
 import { listBrowserCases } from './verification-browser-list.mjs';
+import { browserExclusion, browserProjects } from './verification-playwright.mjs';
 
 const context = JSON.parse(process.env.FLUO_TEST_OBSERVER ?? 'null');
 const key = ({ file, id }) => JSON.stringify([file, id]);
 const record = (runner, scope, declared, cases, count, status = 'passed', details) => {
   const { directory, nodeOptions, browserFiles: _files, ...binding } = context;
   const root = ['workspace', 'direct', 'host', 'root', 'v5'].includes(scope) ? realpathSync(process.cwd()) : binding.root;
-  writeFileSync(join(directory, `${randomUUID()}.json`), JSON.stringify({
-    ...binding, root, runner, scope, declared, cases, count, status, ...details,
-    ...(runner === 'node' ? { optionsMatch: process.env.NODE_OPTIONS === nodeOptions, argv: [...process.execArgv, ...process.argv.slice(1)] } : {}),
-  }), { flag: 'wx' });
+  const report = {
+    ...binding, root, runtime: process.version, runner, scope, declared, cases, count, status, ...details,
+    ...(runner === 'node' ? { cwd: realpathSync(process.cwd()), optionsMatch: process.env.NODE_OPTIONS === nodeOptions,
+      argv: [...process.execArgv, ...process.argv.slice(1)] } : {}),
+  };
+  process.stderr.write(`\n# fluo-${runner}-inventory ${inventoryMarker(report)}\n`);
+  writeFileSync(join(directory, `${randomUUID()}.json`), JSON.stringify(report), { flag: 'wx' });
 };
 
 // The same pnpm command may start nested generated apps. Attach only at the
@@ -55,6 +60,21 @@ function browserScope() {
   }
   return process.cwd().endsWith('/packages/studio') ? 'studio' : 'benchmark';
 }
+
+// NODE_OPTIONS loads this module before the CLI imports its config. Never
+// derive the neutral collection environment or projects in onBegin.
+function collectSelection() {
+  if (!context || process.env.NODE_TEST_CONTEXT || !process.argv[1]?.endsWith('/@playwright/test/cli.js')
+    || process.argv[2] !== 'test') return;
+  const scope = browserScope();
+  const root = scope.startsWith('matrix:') || scope.startsWith('packed:') ? process.cwd() : context.root;
+  const prefix = process.env.FLUO_RELIABILITY_REPORT ?? '';
+  const surface = prefix ? basename(prefix, '-report.json') : scope.replace(':', '-');
+  const files = scope === 'product' ? context.browserFiles[scope]?.[surface] : context.browserFiles[scope];
+  return listBrowserCases({ root, scope, prefix, files, projects: browserProjects(scope, surface) });
+}
+
+const selection = collectSelection();
 
 const vitestCase = test => ({ file: relative(process.cwd(), test.module.moduleId), id: test.id, name: test.fullName });
 const browserCase = test => ({
@@ -99,7 +119,6 @@ export default class VerificationReporter {
     }));
     const suiteCount = modules.reduce((total, module) => total + 1 + [...module.children.allSuites()].length, 0);
     const scope = vitestScope();
-    process.stderr.write(`\n# fluo-vitest-inventory ${caseInventory(this.cases, scope)}\n`);
     record('vitest', scope, this.declared, this.cases, count, errors.length ? 'failed' : reason,
       { modules: states, suiteCount, cwd: realpathSync(process.cwd()) });
   }
@@ -107,22 +126,16 @@ export default class VerificationReporter {
   printsToStdio() { return false; }
 
   onBegin(config, suite) {
-    const scope = browserScope();
-    this.invocation = { argv: process.argv.slice(), cwd: realpathSync(process.cwd()),
+    this.invocation = { argv: process.argv.slice(), cwd: realpathSync(process.cwd()), selection,
       configFile: config.configFile, projects: config.projects.map(project => project.name), shard: config.shard };
-    // Product and packed surfaces already have a separate file × title ×
-    // project contract, including their deliberate --grep-invert exclusions.
-    if (scope !== 'product' && !scope.startsWith('packed:')) {
-      const root = scope.startsWith('matrix:') ? process.cwd() : context.root;
-      this.invocation.selection = listBrowserCases(root, this.invocation.projects, context.browserFiles[scope]);
-    }
     this.declared = suite.allTests().map(test => key(browserCase(test)));
   }
 
   onTestEnd(test, result) {
+    const item = browserCase(test);
     const reason = test.annotations.find(item => item.type === 'skip')?.description
-      ?? (browserScope() === 'benchmark' ? `benchmark project ${test.parent.project().name}` : undefined);
-    this.cases.push({ ...browserCase(test), status: result.status, reason,
+      ?? (result.status === 'skipped' && item.surface === 'benchmark' ? browserExclusion(item) : undefined);
+    this.cases.push({ ...item, status: result.status, reason,
       startTime: result.startTime.toISOString(), duration: result.duration });
   }
 
@@ -130,19 +143,7 @@ export default class VerificationReporter {
     const scope = browserScope();
     const run = { ...this.invocation, surface: this.cases[0]?.surface,
       startTime: result.startTime.toISOString(), duration: result.duration };
-    process.stderr.write(`\n# fluo-playwright-inventory ${caseInventory(this.cases, scope, run)}\n`);
     record('playwright', scope, this.declared, this.cases, this.declared.length, result.status, { browserRuns: [run] });
-  }
-}
-
-function skipReason(file, skip) {
-  if (typeof skip === 'string') return skip;
-  if (!skip) return undefined;
-  if (file.endsWith('/duplicate-module-safety.test.mjs')) return 'FLUO_RUN_PACKED_DUPLICATE_MODULE_SAFETY opt-in';
-  if (file.endsWith('/workflow-preparation.test.mjs')) return 'platform or FLUO_CWD_CHECK_TEST opt-in';
-  if (['implementation-recovery.test.mjs', 'verification-concurrency.test.mjs', 'issue-3943.test.mts',
-    'lane-v4-cli.test.mjs', 'managed-execution.test.mjs', 'resources.test.mts'].includes(basename(file))) {
-    return `platform exclusion on ${process.platform}`;
   }
 }
 
@@ -152,7 +153,6 @@ export async function* nodeEvents(events) {
   for await (const event of events) {
     const { type, data } = event;
     if (type === 'test:summary' && !data.file) {
-      process.stderr.write(`\n# fluo-node-inventory ${caseInventory(cases)}\n`);
       record('node', context.nodeScope, declared, cases, data.counts.tests, data.success ? 'passed' : 'failed');
     }
     if ((type === 'test:enqueue' && data.type === 'test' || ['test:pass', 'test:fail'].includes(type) && data.details.type === 'test')
@@ -161,7 +161,7 @@ export async function* nodeEvents(events) {
       const item = { file, id: JSON.stringify([data.line, data.column, data.name]), name: data.name };
       if (type === 'test:enqueue') declared.push(key(item));
       else cases.push({ ...item, status: type === 'test:fail' ? 'failed' : data.todo ? 'todo' : data.skip ? 'skipped' : 'passed',
-        reason: skipReason(file, data.skip) });
+        reason: typeof data.skip === 'string' ? data.skip : data.skip && process.platform === 'linux' ? nodeExclusion(item) : undefined });
     }
     yield event;
   }

@@ -15,9 +15,9 @@ function fixture(t) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'fluo-verification-plan-cli-')));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   for (const file of [
-    'tooling/ci/verify-local.mjs', 'tooling/ci/verification-scheduler.mjs', 'tooling/ci/verification-workflow.mjs',
+    'tooling/ci/verify-local.mjs', 'tooling/ci/verification-scheduler.mjs', 'tooling/ci/verification-workflow.mjs', 'tooling/ci/verification-files.mjs',
     'tooling/ci/verification-executions.mjs', 'tooling/ci/verification-playwright.mjs', 'tooling/ci/verification-observer.mjs', 'tooling/ci/verification-timing.mjs',
-    'tooling/ci/prepared-build.mjs', 'tooling/ci/local-verification.mjs',
+    'tooling/ci/prepared-build.mjs', 'tooling/ci/local-verification.mjs', 'tooling/ci/verification-node.mjs', 'tooling/ci/verification-origin.mjs',
     'tooling/ci/detect-pr-verification-scope.mjs', 'tooling/ci/test-catalog.mjs',
     'tooling/ci/verification-runner.mjs', 'tooling/ci/verification-environment.mjs',
     'tooling/ci/local-verification-manifest.json', 'tooling/ci/local-verification-receipt.schema.json',
@@ -143,7 +143,7 @@ import { readFileSync } from 'node:fs';
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { digest } from './local-verification.mjs';
-import { executionFixture, fixtureBuild, fixtureInterval, fixtureLog, fixtureTap } from ${JSON.stringify(new URL('./fixtures/execution.mjs', import.meta.url).href)};
+import { bindFixtureLogs, executionFixture, fixtureBuild, fixtureInterval, fixtureLog, fixtureTap } from ${JSON.stringify(new URL('./fixtures/execution.mjs', import.meta.url).href)};
 export { aggregateResults, validateTaskResult } from ${JSON.stringify(actualRunner)};
 const put = (path, bytes) => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, bytes); };
 const environment = (lock,runtime) => ({
@@ -167,7 +167,7 @@ export function runHostChecks(plan, output) {
     ...executionFixture(plan,'host',undefined,output),
     planDigest:plan.semanticDigest,logs,
     commands:plan.hostChecks.map(command=>({command,exitCode:0,signal:null,spawnError:null}))};
-  put(join(output,'host-checks.json'),JSON.stringify(result));
+  put(join(output,'host-checks.json'),JSON.stringify(bindFixtureLogs(result)));
   return result;
 }
 export function runTask(plan, id, output, artifacts) {
@@ -195,7 +195,7 @@ export function runTask(plan, id, output, artifacts) {
     environment:environment(plan.environment.lock,task.runtime),logs,artifacts:files,
     commands:task.commands.map((command,index)=>({command,...fixtureInterval(task,index),exitCode:0,signal:null,spawnError:null,
       identityBefore:identity,identityAfter:identity}))};
-  put(join(output,id+'.json'),JSON.stringify(result));
+  put(join(output,id+'.json'),JSON.stringify(bindFixtureLogs(result)));
   return result;
 }
 if (process.argv[1] && import.meta.url === new URL('file://'+process.argv[1]).href) {

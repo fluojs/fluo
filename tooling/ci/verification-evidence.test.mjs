@@ -55,7 +55,7 @@ test('receipt and aggregate: complete nested captures -> both accept the same ar
 });
 
 test('extended: locked and fresh matrix commands -> both browser inventories remain independently admissible', t => {
-  const fixture = evidence(t, 'extended');
+  const fixture = evidence(t, { profile: 'extended' });
 
   const checked = fixture.inspect(fixture.task('starters'));
 

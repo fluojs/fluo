@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { browserFiles } from './browser-reports.mjs';
 import { digest, readVerificationManifest } from '../local-verification.mjs';
-import { executionFixture, fixtureBuild, fixtureInterval, fixtureLog, fixtureTap } from './execution.mjs';
+import { bindFixtureLogs, executionFixture, fixtureBuild, fixtureInterval, fixtureLog, fixtureTap } from './execution.mjs';
 
 export function verificationInputs(root) {
   const manifest = readVerificationManifest();
@@ -40,7 +40,7 @@ function testEnvironment(lock, runtime) {
 
 export function receiptFor(plan, output, ok = true) {
   const planDigest = plan.semanticDigest;
-  const current = { ...plan, attempt: 'receipt-run' };
+  const current = { ...plan, attempt: plan.attempt ?? 'receipt-run' };
   const build = fixtureBuild(current, 'archive');
   const hostChecks = {
     ...executionFixture(current, 'host', undefined, output),
@@ -64,6 +64,7 @@ export function receiptFor(plan, output, ok = true) {
       identityBefore: { headSha: plan.source.headSha, treeSha: plan.source.treeSha, statusDigest: digest('') },
       identityAfter: { headSha: plan.source.headSha, treeSha: plan.source.treeSha, statusDigest: digest('') } })),
   }));
+  for (const result of [...taskResults, hostChecks]) bindFixtureLogs(result);
   return {
     version: 2, status: ok ? 'passed' : 'failed', profile: plan.profile, identity: plan.identity,
     attempt: current.attempt, forceFull: plan.forceFull,
@@ -95,7 +96,7 @@ export function materializeReceipt(plan, ok = true) {
   for (const result of [...receipt.taskResults, receipt.hostChecks]) {
     for (const [index, log] of result.logs.entries()) {
       const text = result.commands[index].command.argv.includes('--test-reporter=tap') ? fixtureTap : 'log';
-      writeFileSync(join(output, log.path), fixtureLog(plan, result.taskId ?? 'host', { index, output, text }));
+      writeFileSync(join(output, log.path), fixtureLog({ ...plan, attempt: receipt.attempt }, result.taskId ?? 'host', { index, output, text }));
     }
   }
   for (const file of receipt.logs) {

@@ -7,7 +7,7 @@ import test from 'node:test';
 
 import { buildVerificationPlan, digest, semanticPlanDigest } from './local-verification.mjs';
 import { buildOutputs } from './prepared-build.mjs';
-import { executionFixture, fixtureBuild, fixtureInterval, fixtureLog, fixtureTap } from './fixtures/execution.mjs';
+import { bindFixtureLogs, executionFixture, fixtureBuild, fixtureInterval, fixtureLog, fixtureTap } from './fixtures/execution.mjs';
 import { fixtureMarker } from './fixtures/command-capture.mjs';
 import { executionReports, observeCommand } from './verification-observer.mjs';
 import { aggregateResults, installationDigest, restoreBuildInputs, runHostChecks, validateHostChecks, validatePlan, validateTaskResult } from './verification-runner.mjs';
@@ -46,7 +46,9 @@ test('Node execution: NODE_OPTIONS filters a real run without changing argv -> r
     assert.deepEqual(observations[0].argv, command.argv);
     writeFileSync(join(output, 'host-check-0.log'), result.stdout + result.stderr);
 
-    const verify = () => executionReports(task, { ...binding, root, observations }, output);
+    const capture = bindFixtureLogs({ ...binding, root, observations, driver: { node: process.version },
+      commands: [{ command }], logs: [{ digest: digest(result.stdout + result.stderr) }] });
+    const verify = () => executionReports(task, capture, output);
 
     if (filtered) assert.throws(verify, /invocation host/u);
     else assert.doesNotThrow(verify);
@@ -341,22 +343,22 @@ test('aggregate requires every full PR shard result and rejects cancelled jobs d
       const bytes = readFileSync(join(artifacts, path));
       files.push({ path, digest: digest(bytes), size: bytes.length });
     }
-    writeFileSync(join(output, `${task.id}.json`), `${JSON.stringify({
+    writeFileSync(join(output, `${task.id}.json`), `${JSON.stringify(bindFixtureLogs({
       version: 2, status: 'passed', taskId: task.id, imageKey: plan.environment.imageKey,
       imageId: `sha256:${'1'.repeat(64)}`, headSha: plan.source.headSha, treeSha: plan.source.treeSha,
       planDigest: plan.semanticDigest, environment, commands, logs, artifacts: files,
       ...(task.id === 'build' ? { buildMetadata: build.buildMetadata } : {}),
       ...execution,
-    })}\n`);
+    }))}\n`);
   }
   const hostLog = fixtureLog(plan, 'host', { index: 0, text: 'host fixture' });
   writeFileSync(join(output, 'host-check-0.log'), hostLog);
-  writeFileSync(join(output, 'host-checks.json'), `${JSON.stringify({
+  writeFileSync(join(output, 'host-checks.json'), `${JSON.stringify(bindFixtureLogs({
     ...executionFixture(plan, 'host', undefined, output),
     status: 'passed', planDigest: plan.semanticDigest, headSha: plan.source.headSha, treeSha: plan.source.treeSha,
     commands: plan.hostChecks.map((command) => ({ command, exitCode: 0, signal: null, spawnError: null })),
     logs: [{ path: 'host-check-0.log', digest: digest(hostLog) }],
-  })}\n`);
+  }))}\n`);
   const jobs = { plan: { result: 'success' }, host: { result: 'success' }, build: { result: 'success' },
     compatibility: { result: 'success' }, verification: { result: 'success' } };
 
@@ -403,10 +405,12 @@ test('aggregate requires every full PR shard result and rejects cancelled jobs d
     try {
       writeFileSync(file, bytes);
       reference.digest = digest(bytes);
+      bindFixtureLogs(result);
       expected();
     } finally {
       writeFileSync(file, original);
       reference.digest = previous;
+      bindFixtureLogs(result);
     }
   };
   const replaceObservation = (result, report, expected) => {
@@ -703,6 +707,7 @@ test('host integration evidence rejects missing commands and tampered logs', (t)
   };
 
   // When / Then
+  bindFixtureLogs(result);
   assert.equal(validateHostChecks(plan, result, output), result);
   assert.throws(() => validateHostChecks(plan, { ...result, commands: [] }, output), /missing|failed/u);
   writeFileSync(join(output, 'host-check-0.log'), 'tampered');

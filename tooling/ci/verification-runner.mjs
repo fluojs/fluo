@@ -11,7 +11,9 @@ import { buildVerificationPlan, digest, readVerificationManifest, selectedToolsM
 import { buildOutputs, checkInstalledOutputs, preparedRoot, recordPreparedBuild } from './prepared-build.mjs';
 import { checkBuildMetadata, compareExecutions, ownsCommandLog } from './verification-executions.mjs';
 import { executionReports, observeCommand } from './verification-observer.mjs';
-import { produceWorkflowResult, workflowAttempt, workflowDirectories, workflowPlanArgs } from './verification-workflow.mjs';
+import { bunStamp, checkHostDriver, logOrigin } from './verification-origin.mjs';
+import { checkResultFiles } from './verification-files.mjs';
+import { prepareRunner, produceWorkflowResult, readProgress, retainFailure, workflowAttempt, workflowDirectories, workflowPlanArgs } from './verification-workflow.mjs';
 import { imageKeyFor, loadWorkspaceEnvironmentLock, prepareVerificationEnvironment, validateVerificationEnvironment } from './verification-environment.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -28,20 +30,6 @@ const execute = (executable, argv, options = {}) => {
   }
   return result.stdout.trim();
 };
-const requiredArgs = (argv) => {
-  const options = {};
-  for (let i = 0; i < argv.length; i += 2) {
-    if (!['--plan', '--task', '--output', '--artifacts'].includes(argv[i]) || !argv[i + 1] || argv[i + 1].startsWith('--')) {
-      throw new TypeError(`invalid runner option ${argv[i]}`);
-    }
-    options[argv[i].slice(2)] = argv[i + 1];
-  }
-  for (const name of ['plan', 'output', 'artifacts']) {
-    if (!options[name]) throw new TypeError(`runner requires --${name}`);
-  }
-  return options;
-};
-
 export function validatePlan(plan, catalogRoot = process.cwd()) {
   if (plan?.version !== 2 || !['pr', 'extended'].includes(plan.profile)
     || !sha.test(plan.source?.headSha) || !sha.test(plan.source?.treeSha)
@@ -183,6 +171,7 @@ export function aggregateResults(plan, output, artifacts, jobResults = null, cat
   const hostRoot = directory('host-checks');
   const host = validateHostChecks(plan, JSON.parse(readFileSync(resolve(hostRoot, 'host-checks.json'), 'utf8')), hostRoot);
   compareExecutions(plan, results, { host, attempt: attemptFor(plan, output), workflow: Boolean(workflow) });
+  if (!workflow) checkResultFiles(output, [...results, host]);
   return results;
 }
 
@@ -194,6 +183,7 @@ export function validateHostChecks(plan, result, output) {
     throw new TypeError('host integration evidence is missing, failed or stale');
   }
   if (result.attempt !== attemptFor(plan, output)) throw new TypeError('verification execution mismatch: host attempt');
+  checkHostDriver(result.driver, plan.environment.lock, Boolean(workflowAttempt()));
   const root = realpathSync(output);
   for (const [index, command] of plan.hostChecks.entries()) {
     const actual = result.commands[index];
@@ -235,6 +225,7 @@ export function runHostChecks(plan, output, sourceRoot = process.cwd()) {
   const result = { status: 'passed', attempt: attemptFor(plan, output), observations: [], root: checkout, checkout: plan.identity.root,
     planDigest: plan.semanticDigest, headSha: plan.source.headSha,
     treeSha: plan.source.treeSha, commands: [], logs: [], driver: { node: process.version, platform: process.platform, arch: process.arch } };
+  const persist = () => writeFileSync(join(output, 'host-checks.json'), `${JSON.stringify(result, null, 2)}\n`);
   try {
     for (const [index, command] of plan.hostChecks.entries()) {
       const path = join(output, `host-check-${index}.log`);
@@ -248,7 +239,8 @@ export function runHostChecks(plan, output, sourceRoot = process.cwd()) {
         });
         writeFileSync(path, `${child.stdout ?? ''}${child.stderr ?? ''}${child.error?.message ?? ''}`);
         result.commands.push({ command, exitCode: child.status, signal: child.signal, spawnError: child.error?.message ?? null });
-        result.logs.push({ path: basename(path), digest: hashFile(path) });
+        const digest = hashFile(path);
+        result.logs.push({ path: basename(path), digest, origin: logOrigin(result, index, digest) });
         if (child.status !== 0 || child.signal || child.error) {
           result.reason = `${command.id}: ${child.error?.message ?? child.signal ?? `exit ${child.status}`}; ${path}`;
         }
@@ -261,11 +253,14 @@ export function runHostChecks(plan, output, sourceRoot = process.cwd()) {
     assertSource();
   } catch (error) {
     result.status = 'failed';
+    result.stage = 'execution';
     result.reason ??= error instanceof Error ? error.message : String(error);
+    try { persist(); } catch (secondary) {
+      process.stderr.write(`Unable to retain host result: ${String(secondary)}\n`);
+    }
     throw error;
-  } finally {
-    writeFileSync(join(output, 'host-checks.json'), `${JSON.stringify(result, null, 2)}\n`);
   }
+  persist();
   return validateHostChecks(plan, result, output);
 }
 
@@ -550,7 +545,8 @@ function insideTask(plan, task, output, artifacts, preparing) {
     const executable = command.executable === 'bun' ? `/opt/bun/${command.runtimeVersion}/bun` : node;
     const argv = command.executable === 'pnpm' ? ['/opt/pnpm/bin/pnpm.cjs', ...command.argv] : command.argv;
     const suites = plan.executions.filter(suite => suite.taskId === task.id && suite.index === index);
-    const binding = observerBinding({ ...identityBefore, taskId: task.id, attempt, planDigest: plan.semanticDigest }, index);
+    const binding = { ...observerBinding({ ...identityBefore, taskId: task.id, attempt, planDigest: plan.semanticDigest }, index),
+      commandStartedAt: started };
     const observed = observeCommand({ suites, binding, root, output }, command, observer => {
       const result = spawnSync(executable, argv, {
         cwd: resolve(root, command.cwd), encoding: 'utf8', maxBuffer: 128 * 1024 * 1024,
@@ -559,14 +555,17 @@ function insideTask(plan, task, output, artifacts, preparing) {
             FLUO_VERIFIED_BUILD_DIRECTORIES: JSON.stringify(directories),
             FLUO_VERIFIED_BUILD_PLAN: plan.semanticDigest } : {}) },
       });
-      writeFileSync(path, `${result.stdout ?? ''}${result.stderr ?? ''}${result.error?.message ?? ''}`);
+      const stamp = command.executable === 'bun' ? bunStamp(binding, command, root) : '';
+      writeFileSync(path, `${result.stdout ?? ''}${result.stderr ?? ''}${result.error?.message ?? ''}${stamp}`);
       let identityAfter = null;
       try { identityAfter = sandboxIdentity(root, plan.source); }
       catch (error) { failure = `command ${index} source changed after execution: ${error.message}`; }
       commands.push({ command, exitCode: result.status, signal: result.signal,
         spawnError: result.error?.message ?? null, identityBefore, identityAfter,
         startedAt: started, finishedAt: new Date().toISOString() });
-      logs.push({ commandIndex: index, path: basename(path), digest: hashFile(path) });
+      const digest = hashFile(path);
+      const origin = logOrigin({ ...binding, environment, commands }, index, digest);
+      logs.push({ commandIndex: index, path: basename(path), digest, origin });
       // Preserve termination before parsing potentially incomplete runner output.
       writeFileSync(checkpoint, JSON.stringify({ taskId: task.id, attempt, commands, logs, observations }));
       if (result.status !== 0 || result.signal || result.error) failure ??= `command ${index} failed`;
@@ -677,13 +676,19 @@ export function runTask(plan, taskId, output, artifacts, planPath, sourceRoot = 
   try {
     return runLinuxTask(plan, task, { output, artifacts, planPath, sourceRoot, stage });
   } catch (error) {
-    mkdirSync(output, { recursive: true });
     const checkpoint = join(output, `${task.id}.partial.json`);
     const partial = existsSync(path) ? path : checkpoint;
-    const progress = existsSync(partial) ? JSON.parse(readFileSync(partial, 'utf8')) : {};
+    const progress = readProgress(partial);
     const reason = error instanceof Error ? error.message : String(error);
-    writeFileSync(path, JSON.stringify({ version: 2, ...stage, ...progress, taskId, attempt: attemptFor(plan, output),
-      ...plan.source, planDigest: plan.semanticDigest, status: 'failed', reason }, null, 2));
+    const failure = { version: 2, ...progress, ...stage, taskId, attempt: attemptFor(plan, output),
+      ...plan.source, planDigest: plan.semanticDigest, status: 'failed', reason };
+    try {
+      mkdirSync(output, { recursive: true });
+      if (partial === path && progress?.unreadableProgress) retainFailure(output, failure, error);
+      else writeFileSync(path, JSON.stringify(failure, null, 2));
+    } catch (secondary) {
+      process.stderr.write(`Unable to retain task result: ${String(secondary)}\n`);
+    }
     throw error;
   }
 }
@@ -803,25 +808,14 @@ function runLinuxTask(plan, task, { output, artifacts, planPath, sourceRoot, sta
 }
 
 export function main(argv = process.argv.slice(2)) {
-  const inside = argv.includes('--inside');
-  const preparing = argv.includes('--prepare');
-  const aggregate = argv.includes('--aggregate');
-  const hostChecks = argv.includes('--host-checks');
-  const options = requiredArgs(argv.filter((option) => !['--inside', '--prepare', '--aggregate', '--host-checks'].includes(option)));
-  const plan = validatePlan(JSON.parse(readFileSync(options.plan, 'utf8')));
-  const attempt = workflowAttempt();
-  if (attempt && plan.attempt !== attempt) {
-    throw new TypeError('workflow attempt mismatch');
-  }
+  const { plan, options, attempt, task, inside, preparing, hostChecks, aggregate } = prepareRunner(argv, validatePlan);
   if (hostChecks) {
-    if (inside || aggregate || options.task) throw new TypeError('host checks cannot select an inside task or aggregate');
     const result = produceWorkflowResult(options.output, { attempt, task: 'host-checks', planDigest: plan.semanticDigest },
       output => runHostChecks(plan, output));
     process.stdout.write(`${JSON.stringify({ status: result.status })}\n`);
     return;
   }
   if (aggregate) {
-    if (options.task) throw new TypeError('aggregate cannot select one task');
     if (attempt && !process.env.VERIFICATION_RESULTS) {
       throw new TypeError('required workflow job results or attempt are missing');
     }
@@ -838,9 +832,6 @@ export function main(argv = process.argv.slice(2)) {
     process.stdout.write(`${JSON.stringify({ status: 'passed', tasks: results.map(({ taskId }) => taskId) })}\n`);
     return;
   }
-  if (!options.task) throw new TypeError('runner requires --task or --aggregate');
-  const task = plan.tasks.find(({ id }) => id === options.task);
-  if (!task) throw new TypeError(`unknown task ID: ${options.task}`);
   const result = inside ? insideTask(plan, task, resolve(options.output), resolve(options.artifacts), preparing)
     : produceWorkflowResult(options.output, { attempt, task: task.id, planDigest: plan.semanticDigest },
       output => runTask(plan, task.id, output, resolve(options.artifacts), options.plan));

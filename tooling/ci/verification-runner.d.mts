@@ -7,6 +7,9 @@ type Observations = {
     readonly attempt: string;
     readonly taskId: string;
     readonly root: string;
+    readonly commandDigest: string;
+    readonly commandStartedAt?: string;
+    readonly runtime: string;
     readonly headSha: string;
     readonly treeSha: string;
     readonly planDigest: string;
@@ -70,7 +73,7 @@ export type VerificationTaskResult = Observations & {
     readonly identityBefore: { readonly headSha: string; readonly treeSha: string; readonly statusDigest: string };
     readonly identityAfter: { readonly headSha: string; readonly treeSha: string; readonly statusDigest: string } | null;
   }[];
-  readonly logs: readonly { readonly commandIndex: number; readonly path: string; readonly digest: string }[];
+  readonly logs: readonly { readonly commandIndex: number; readonly path: string; readonly digest: string; readonly origin: string }[];
   readonly artifacts: readonly { readonly path: string; readonly digest: string; readonly size: number }[];
   readonly startedAt: string;
   readonly completedAt: string;
@@ -100,6 +103,7 @@ export function runTask(
 export function main(argv?: readonly string[]): void;
 
 export type VerificationHostResult = Observations & {
+  readonly driver: { readonly node: string; readonly platform: string; readonly arch: string };
   readonly checkout: string;
   readonly root: string;
   readonly reports: readonly { readonly path: string; readonly digest: string }[];
@@ -113,7 +117,7 @@ export type VerificationHostResult = Observations & {
     readonly signal: string | null;
     readonly spawnError: string | null;
   }[];
-  readonly logs: readonly { readonly path: string; readonly digest: string }[];
+  readonly logs: readonly { readonly path: string; readonly digest: string; readonly origin: string }[];
 };
 export function runHostChecks(plan: VerificationPlan, output: string, sourceRoot?: string): VerificationHostResult;
 export function validateHostChecks(plan: VerificationPlan, result: VerificationHostResult, output: string): VerificationHostResult;
