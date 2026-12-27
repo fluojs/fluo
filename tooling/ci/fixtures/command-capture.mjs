@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { caseInventory } from '../verification-executions.mjs';
+import { captureClock } from './clock.mjs';
 
 export function fixtureMarker(report, cases = report.cases) {
   const run = report.browserRuns?.find(item => item.surface === cases[0]?.surface);
@@ -18,6 +19,7 @@ export function nestedMarkers(records, id) {
 }
 
 export function captureFixture(output, save) {
+  const interval = captureClock();
   return (name, command, { stdout, stderr, cwd, exit = 0 }) => {
     const record = (path, text) => {
       const bytes = Buffer.byteLength(text);
@@ -30,16 +32,17 @@ export function captureFixture(output, save) {
       stderr: record(`${name}.stderr.raw.log`, stderr),
       log: record(`${name}.log`, stdout + stderr),
     };
+    const time = interval(name);
     const receipt = record(`${name}.command-receipt.json`, JSON.stringify({
       version: 1, complete: true, executable: command.executable, args: command.args,
       cwd, env: command.env, exit_code: exit, signal: null, closed: true, cancelled: false, forced: false,
-      startedAt: '2026-09-14T00:00:00.100Z', finishedAt: '2026-09-14T00:00:00.101Z', duration_ms: 1, ...streams,
+      ...time, ...streams,
     }));
-    return { receipt, ...streams };
+    return { receipt, ...streams, duration: time.duration_ms };
   };
 }
 
 export function notice(evidence, exit = 0) {
   return `${JSON.stringify({ kind: 'command-evidence', receipt: evidence.receipt, exit_code: exit,
-    signal: null, closed: true, cancelled: false, duration_ms: 1 })}\n`;
+    signal: null, closed: true, cancelled: false, duration_ms: evidence.duration })}\n`;
 }

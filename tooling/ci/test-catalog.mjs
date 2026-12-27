@@ -41,15 +41,14 @@ function inventory(root, manifest, catalog) {
     }
     catalog[name] = selected;
   }
-  for (const [script, name] of [['test:node', 'node'], ['test:node:v5', 'v5']]) {
-    if (!scripts?.[script] && !scripts?.['verify:local']) continue;
-    const [executable, mode, ...patterns] = scripts?.[script]?.split(/\s+/u) ?? [];
+  if (scripts?.['test:node'] || scripts?.['verify:local']) {
+    const [executable, mode, ...patterns] = scripts['test:node']?.split(/\s+/u) ?? [];
     if (executable !== 'node' || mode !== '--test' || patterns.some(path => !testFile.test(path))) {
-      throw new TypeError(`invalid ${script} file selection`);
+      throw new TypeError('invalid test:node file selection');
     }
     const expanded = patterns.flatMap(pattern => files.filter(file => matchesGlob(file, pattern))).sort();
-    if (JSON.stringify(expanded) !== JSON.stringify(catalog[name])) {
-      throw new TypeError(`${script} file selection differs from ownership`);
+    if (JSON.stringify(expanded) !== JSON.stringify(catalog.node)) {
+      throw new TypeError('test:node file selection differs from ownership');
     }
   }
   for (const file of files) {

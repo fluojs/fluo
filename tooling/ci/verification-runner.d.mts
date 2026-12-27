@@ -20,6 +20,7 @@ type Observations = {
       readonly cwd: string;
       readonly configFile: string;
       readonly projects: readonly string[];
+      readonly selection?: readonly (readonly [string, string, string, string])[] | null;
       readonly shard: null;
       readonly startTime: string;
       readonly duration: number;
@@ -61,6 +62,8 @@ export type VerificationTaskResult = Observations & {
   readonly environment: Readonly<Record<string, unknown>>;
   readonly commands: readonly {
     readonly command: VerificationPlan['tasks'][number]['commands'][number];
+    readonly startedAt: string;
+    readonly finishedAt: string;
     readonly exitCode: number | null;
     readonly signal: string | null;
     readonly spawnError: string | null;

@@ -1,4 +1,5 @@
 import { exampleCaseTitles, packedCaseTitles } from './browser-titles.mjs';
+import { browserTime } from './clock.mjs';
 
 const developmentOnlyCases = [
   'updates a React component and CSS over the app WebSocket without losing eligible state',
@@ -68,9 +69,8 @@ export const browserFiles = {
   ]
 };
 
-export const browserTime = { startTime: '2026-09-14T00:00:00.100Z', duration: 0.75 };
-
 export function reportFixture(id) {
+  const timing = browserTime(id);
   const packed = id.startsWith('packed-');
   const titles = id === 'soak-browser'
     ? { 'long-session-soak.spec.ts': ['operates the seeded event-driven jukebox for the declared soak duration'] }
@@ -82,9 +82,9 @@ export function reportFixture(id) {
       && !(id === 'packed-production' && developmentOnlyCases.includes(title)))
     .map((title) => ({ file, title, ok: true, id: JSON.stringify([file, title, projects[0]]), tests: projects.map((projectName) => ({
       projectId: projectName, projectName, expectedStatus: 'passed', status: 'expected',
-      results: [{ status: 'passed', retry: 0, ...browserTime, duration: 0 }],
+      results: [{ status: 'passed', retry: 0, ...timing, duration: 0 }],
     })) })),
   })) }] };
   const expected = report.suites[0].suites.flatMap(suite => suite.specs).reduce((count, spec) => count + spec.tests.length, 0);
-  return { ...report, stats: { ...browserTime, expected, skipped: 0, unexpected: 0, flaky: 0 } };
+  return { ...report, stats: { ...timing, expected, skipped: 0, unexpected: 0, flaky: 0 } };
 }

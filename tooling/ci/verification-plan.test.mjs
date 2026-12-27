@@ -158,9 +158,8 @@ test('catalog: unowned package spec alongside a passing suite -> fails before se
 
 test('catalog: nested v5 suites -> run each test once per selected runtime without helper modules', t => {
   const { root, put, manifest, commit } = catalogFixture(t);
-  const { scripts, packageManager } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url)));
-  const script = 'test:node:v5';
-  put('package.json', JSON.stringify({ packageManager, scripts: { [script]: scripts[script] } }));
+  const { packageManager } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url)));
+  put('package.json', JSON.stringify({ packageManager }));
   const directory = '.agents/skills/execute-lane/scripts/v5';
   const base = commit();
   put(`${directory}/helper.mjs`, 'export const expected = 42;');
@@ -182,10 +181,10 @@ test('catalog: nested v5 suites -> run each test once per selected runtime witho
       assert.equal(suite.runner, 'node');
       assert.deepEqual(suite.files, files);
       const task = plan.tasks.find(item => item.id === suite.taskId);
-      assert.deepEqual(task.commands[suite.index].argv, [script]);
+      assert.deepEqual(task.commands[suite.index], { executable: 'node', argv: ['--test', ...files], cwd: '.' });
     }
   }
-  const run = spawnSync('pnpm', [script], { cwd: root, encoding: 'utf8', env: { ...process.env, NODE_TEST_CONTEXT: undefined } });
+  const run = spawnSync('node', ['--test', ...files], { cwd: root, encoding: 'utf8', env: { ...process.env, NODE_TEST_CONTEXT: undefined } });
   assert.equal(run.status, 0, run.stderr || run.stdout);
   assert.match(run.stdout, /(?:#|ℹ) pass 3\b/u);
   for (const file of files) assert.ok(run.stdout.includes(file), file);

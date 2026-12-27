@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { buildVerificationPlan, digest, readVerificationManifest, receiptMatchesPlan, validateReceiptEvidence } from './local-verification.mjs';
 import { verificationInputs } from './fixtures/receipt.mjs';
 import { collectIdentity } from './verify-local.mjs';
+import { produceWorkflowResult } from './verification-workflow.mjs';
 
 const script = new URL('./verify-local.mjs', import.meta.url);
 
@@ -14,8 +15,8 @@ function fixture(t) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'fluo-verification-plan-cli-')));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   for (const file of [
-    'tooling/ci/verify-local.mjs', 'tooling/ci/verification-scheduler.mjs',
-    'tooling/ci/verification-executions.mjs', 'tooling/ci/verification-playwright.mjs', 'tooling/ci/verification-observer.mjs',
+    'tooling/ci/verify-local.mjs', 'tooling/ci/verification-scheduler.mjs', 'tooling/ci/verification-workflow.mjs',
+    'tooling/ci/verification-executions.mjs', 'tooling/ci/verification-playwright.mjs', 'tooling/ci/verification-observer.mjs', 'tooling/ci/verification-timing.mjs',
     'tooling/ci/prepared-build.mjs', 'tooling/ci/local-verification.mjs',
     'tooling/ci/detect-pr-verification-scope.mjs', 'tooling/ci/test-catalog.mjs',
     'tooling/ci/verification-runner.mjs', 'tooling/ci/verification-environment.mjs',
@@ -192,7 +193,7 @@ export function runTask(plan, id, output, artifacts) {
     ...execution,
     planDigest:plan.semanticDigest,imageKey:plan.environment.imageKey,imageId:'sha256:'+'1'.repeat(64),
     environment:environment(plan.environment.lock,task.runtime),logs,artifacts:files,
-    commands:task.commands.map(command=>({command,...fixtureInterval,exitCode:0,signal:null,spawnError:null,
+    commands:task.commands.map((command,index)=>({command,...fixtureInterval(task,index),exitCode:0,signal:null,spawnError:null,
       identityBefore:identity,identityAfter:identity}))};
   put(join(output,id+'.json'),JSON.stringify(result));
   return result;
@@ -279,23 +280,54 @@ if (process.argv[1] && import.meta.url === new URL('file://'+process.argv[1]).hr
   if (scenario === 'docs') {
     assert.deepEqual(receipt.artifacts, []);
     const download = join(root, '.omo/download');
-    for (const result of [...receipt.taskResults, receipt.hostChecks]) {
+    const publish = result => {
       const id = result.taskId ?? 'host-checks';
-      const directory = join(download, `ci-result-${id}`);
-      mkdirSync(directory, { recursive: true });
-      for (const path of [`${id}.json`, ...result.logs.map(item => item.path), ...result.reports.map(item => item.path)]) {
-        cpSync(join(output, path), join(directory, path));
-      }
-    }
-    const verify = attempt => spawnSync(process.execPath, [new URL('./verification-runner.mjs', import.meta.url).pathname,
+      return produceWorkflowResult(download, { task: id, attempt: receipt.attempt, planDigest: plan.semanticDigest }, directory => {
+        for (const path of [`${id}.json`, ...result.logs.map(item => item.path), ...result.reports.map(item => item.path)]) {
+          cpSync(join(output, path), join(directory, path));
+        }
+        return directory;
+      });
+    };
+    const [first, host] = [...receipt.taskResults, receipt.hostChecks].map(publish);
+    const outputs = { tasks: JSON.stringify(plan.tasks.map(task => task.id)), compatibility: '[]', 'has-build': 'false',
+      'source-sha': identity.headSha, 'image-cache-key': `fluo-linux-arm64-${plan.environment.imageKey.slice(7)}`,
+      'node-version': plan.environment.lock.node.primary.version };
+    const event = join(root, '.omo/event.json');
+    const pull = { head: { sha: identity.headSha }, base: { sha: base } };
+    writeFileSync(event, JSON.stringify({ pull_request: pull }));
+    const verify = (attempt, planOutputs = outputs) => spawnSync(process.execPath, [new URL('./verification-runner.mjs', import.meta.url).pathname,
       '--plan', planFile, '--aggregate', '--output', download, '--artifacts', artifacts], {
-      cwd: root, encoding: 'utf8', env: { ...process.env, VERIFICATION_RESULTS: JSON.stringify(jobs),
-        BASE_SHA: base, GITHUB_ACTIONS: 'true', GITHUB_RUN_ID: '443', GITHUB_RUN_ATTEMPT: attempt,
-        FLUO_CI_ATTEMPT: `443:${attempt}` },
+      cwd: root, encoding: 'utf8', timeout: 30_000, env: { ...process.env,
+        VERIFICATION_RESULTS: JSON.stringify({ ...jobs, plan: { result: 'success', outputs: planOutputs } }),
+        GITHUB_EVENT_PATH: event, GITHUB_EVENT_NAME: 'pull_request',
+        GITHUB_ACTIONS: 'true', GITHUB_RUN_ID: '443', GITHUB_RUN_ATTEMPT: attempt },
     });
     const complete = verify('2');
     assert.equal(complete.status, 0, complete.stderr);
     assert.match(verify('3').stderr, /attempt mismatch/u);
+    assert.match(verify('4').stderr, /attempt mismatch/u);
+    assert.match(verify('2', null).stderr, /plan outputs mismatch/u);
+    for (const key of Object.keys(outputs)) assert.match(verify('2', { ...outputs, [key]: 'changed' }).stderr, /plan outputs mismatch/u);
+    writeFileSync(event, JSON.stringify({ pull_request: { ...pull, labels: [{ name: 'ci:full-verify' }] } }));
+    assert.match(verify('2').stderr, /selection changed/u);
+    writeFileSync(event, JSON.stringify({ pull_request: pull }));
+    const duplicate = publish(receipt.taskResults[0]);
+    assert.match(verify('2').stderr, /unexpected workflow task artifacts/u);
+    rmSync(duplicate, { recursive: true });
+    const producer = JSON.parse(readFileSync(join(first, 'producer.json')));
+    const other = JSON.parse(readFileSync(join(host, 'producer.json')));
+    const collision = host.replace(other.id, producer.id);
+    renameSync(host, collision);
+    writeFileSync(join(collision, 'producer.json'), JSON.stringify({ ...other, id: producer.id }));
+    assert.match(verify('2').stderr, /unexpected workflow task artifacts/u);
+    rmSync(collision, { recursive: true });
+    assert.match(verify('2').stderr, /unexpected workflow task artifacts/u);
+    publish(receipt.hostChecks);
+    writeFileSync(join(first, 'extra.json'), '{}');
+    assert.match(verify('2').stderr, /unexpected workflow task artifacts/u);
+    rmSync(join(first, 'extra.json'));
+    assert.equal(verify('2').status, 0);
     mkdirSync(join(download, 'ci-result-stale'));
     assert.match(verify('2').stderr, /unexpected workflow task artifacts/u);
     rmSync(logPath);

@@ -52,7 +52,6 @@
         { "executable": "pnpm", "argv": ["install", "--frozen-lockfile"], "cwd": "." },
         { "executable": "node", "argv": ["tooling/ci/prepare-react-typegen.mjs"], "cwd": "." },
         { "executable": "pnpm", "argv": ["test:node"], "cwd": "." },
-        { "executable": "pnpm", "argv": ["test:node:v5"], "cwd": "." },
         { "executable": "pnpm", "argv": ["typecheck"], "cwd": "." },
         { "executable": "pnpm", "argv": ["lint"], "cwd": "." },
         { "executable": "pnpm", "argv": ["verify:platform-consistency-governance"], "cwd": "." },

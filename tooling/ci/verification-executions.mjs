@@ -3,6 +3,7 @@ import { realpathSync } from 'node:fs';
 import { isAbsolute, matchesGlob } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { verifyBrowserRun } from './verification-playwright.mjs';
+import { validTaskTimeline } from './verification-timing.mjs';
 import { preparedRoot } from './prepared-build.mjs';
 
 function generatedSuites(catalog, full, product) {
@@ -35,8 +36,8 @@ function generatedSuites(catalog, full, product) {
 }
 
 function suitesFor({ executable, argv, env }, catalog, projects) {
-  const root = ['node', 'root', catalog.node];
   if (executable === 'node' && argv.includes('--test')) {
+    if (catalog.v5.length && isDeepStrictEqual(argv.slice(1), catalog.v5)) return [['node', 'v5', catalog.v5]];
     const files = [...new Set([...catalog.node, ...catalog.standalone])];
     return [['node', 'direct', argv.slice(1).filter(path => !path.startsWith('-'))
       .flatMap(pattern => files.filter(file => matchesGlob(file, pattern)))]];
@@ -57,9 +58,8 @@ function suitesFor({ executable, argv, env }, catalog, projects) {
     ['playwright', 'benchmark', catalog.benchmarkBrowser]];
   if (argv.includes('test') && argv.includes('--ignore-workspace')) return [['node', 'httpBenchmark', catalog.httpBenchmark]];
   if (argv.length === 1 && argv[0] === 'verify:docs' && catalog.docs.length) return [['node', 'docs', catalog.docs]];
-  if (argv.length === 1 && argv[0] === 'test:node') return [root];
-  if (argv.length === 1 && argv[0] === 'test:node:v5') return [['node', 'v5', catalog.v5]];
-  if (argv.length === 1 && argv[0] === 'test:verify') return [root, ['vitest', 'workspace', projects.flatMap(name => catalog[name])]];
+  if (argv.length === 1 && argv[0] === 'test:node') return [['node', 'root', catalog.node]];
+  if (argv.length === 1 && argv[0] === 'test:verify') return [['node', 'root', catalog.node], ['vitest', 'workspace', projects.flatMap(name => catalog[name])]];
   if (argv[0] !== 'vitest' || argv[1] !== 'run') return [];
   const selected = argv.filter((_, index) => argv[index - 1] === '--project');
   const filters = argv.slice(2).filter((arg, index) => !arg.startsWith('-') && argv[index + 1] !== '--project');
@@ -127,6 +127,7 @@ export function runnerOrigin(taskId, index, observations) {
 // The host job may run in a different checkout than the planner. The job
 // pins its physical root before executing; local receipts also bind it to Git.
 export function checkOrigins(result, { taskId, hostRoot, commands }) {
+  check(taskId === 'host' || validTaskTimeline(result), `task timeline ${taskId}`);
   const root = taskId === 'host' ? hostRoot : taskId === 'packed' ? preparedRoot : '/workspace';
   check(typeof root === 'string' && isAbsolute(root), `root ${taskId}`);
   for (const index of new Set(result.observations.map(item => item.index))) {

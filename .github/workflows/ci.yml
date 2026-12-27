@@ -52,7 +52,6 @@ jobs:
         id: plan
         env:
           BASE_SHA: ${{ inputs.base-sha || github.event.pull_request.base.sha }}
-          FLUO_CI_ATTEMPT: ${{ github.run_id }}:${{ github.run_attempt }}
           PROFILE: ${{ inputs.profile || 'pr' }}
           CI_FORCE_FULL_VERIFY: ${{ vars.CI_FORCE_FULL_VERIFY }}
         run: |
@@ -173,8 +172,6 @@ jobs:
         if: steps.image-cache.outputs.cache-hit == 'true'
         run: docker load --input "$RUNNER_TEMP/fluo-verification-image/image.tar"
       - name: Verify the host runner against real Docker fixtures
-        env:
-          FLUO_CI_ATTEMPT: ${{ github.run_id }}:${{ github.run_attempt }}
         run: node tooling/ci/verification-runner.mjs --plan .omo/ci-plan/plan.json --host-checks --output .omo/ci/host-results --artifacts .omo/ci/artifacts
       - name: Preserve this attempt's host integration evidence
         if: ${{ always() }}
@@ -260,7 +257,7 @@ jobs:
         with:
           pattern: ci-result-*
           path: .omo/ci/results
-          merge-multiple: false
+          merge-multiple: true
       - name: Acquire build outputs for evidence validation
         if: needs.plan.outputs.has-build == 'true'
         env:
@@ -273,8 +270,4 @@ jobs:
         if: ${{ always() }}
         env:
           VERIFICATION_RESULTS: ${{ toJSON(needs) }}
-          FLUO_CI_ATTEMPT: ${{ github.run_id }}:${{ github.run_attempt }}
-          BASE_SHA: ${{ inputs.base-sha || github.event.pull_request.base.sha }}
-          PROFILE: ${{ inputs.profile || 'pr' }}
-          CI_FORCE_FULL_VERIFY: ${{ vars.CI_FORCE_FULL_VERIFY }}
         run: node tooling/ci/verification-runner.mjs --plan .omo/ci-plan/plan.json --aggregate --output .omo/ci/results --artifacts .omo/ci/artifacts

@@ -1,73 +1,47 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fixtureMarker } from './fixtures/command-capture.mjs';
-import { materializeReceipt } from './fixtures/receipt.mjs';
-import { buildVerificationPlan, digest, receiptMatchesPlan, validateReceiptEvidence } from './local-verification.mjs';
-import { aggregateResults } from './verification-runner.mjs';
-
-function evidence(t) {
-  const root = mkdtempSync(join(tmpdir(), 'verification-cross-check-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const identity = {
-    root, baseRef: 'a'.repeat(40), baseSha: 'a'.repeat(40), mergeBase: 'a'.repeat(40), clean: true,
-    changedFilesDigest: digest(''), diffDigest: digest(''), headSha: 'b'.repeat(40), treeSha: 'c'.repeat(40),
-    worktreeStatusDigest: digest(''),
-  };
-  const plan = buildVerificationPlan({ changedFiles: [], identity });
-  const receipt = materializeReceipt(plan);
-  plan.attempt = receipt.attempt;
-  const directory = join(root, '.omo/verification/ci-parity/runner');
-  const output = join(directory, 'results');
-  const read = path => JSON.parse(readFileSync(join(output, path)));
-  const task = id => receipt.taskResults.find(row => row.taskId === id);
-  const rewrite = (result, path, bytes) => {
-    writeFileSync(join(output, path), bytes);
-    const hash = digest(bytes);
-    receipt.logs.find(file => file.path.endsWith(`/results/${path}`)).digest = hash;
-    const file = [...result.reports, ...result.logs].find(item => item.path === path);
-    if (file) file.digest = hash;
-    return hash;
-  };
-  const events = (result, report) => {
-    const records = result.observations.filter(item => item.index === report.index);
-    rewrite(result, `${result.taskId}-${report.index}-events.json`, JSON.stringify(records));
-  };
-  const inspect = result => {
-    rewrite(result, `${result.taskId}.json`, JSON.stringify(result));
-    const receiptPath = '.omo/verification/receipt.json';
-    const bytes = JSON.stringify(receipt);
-    writeFileSync(join(root, receiptPath), bytes);
-    const local = validateReceiptEvidence(receipt, { worktree: root, receiptPath, receiptSha256: digest(bytes) });
-    const native = () => aggregateResults(plan, output, join(directory, 'artifacts'));
-    return { local, native, matches: receiptMatchesPlan(receipt, identity, plan) };
-  };
-  const domain = (id, edit) => {
-    const result = task(id);
-    const capture = result.commands.find(item => item.command.argv[1] === 'capture');
-    const name = capture.command.argv[2];
-    const prefix = `react-product/${name}`;
-    const path = `${prefix}/${name}-receipt.json`;
-    const product = read(path);
-    const replace = (file, bytes) => {
-      const hash = rewrite(result, `${prefix}/${file}`, bytes);
-      const reference = product.artifacts.find(item => item.path === file);
-      reference.sha256 = hash;
-      return { sha256: hash, bytes: Buffer.byteLength(bytes) };
-    };
-    edit({ product, replace, payload: file => read(`${prefix}/${file}`), result });
-    rewrite(result, path, JSON.stringify(product));
-    return result;
-  };
-  return { task, events, inspect, domain, rewrite, receipt, output };
-}
+import { evidence } from './fixtures/evidence.mjs';
 
 function rejects({ local, native }, reason) {
   assert.throws(native, reason);
   assert.equal(local.valid, false);
   assert.match(local.reason, reason);
+}
+
+for (const [id, defect, mutate] of [
+  ['static', 'missing task start', task => { delete task.startedAt; }],
+  ['static', 'malformed completion', task => { task.completedAt = '2026-09-15'; }],
+  ['static', 'no command end', task => { delete task.commands[0].finishedAt; }],
+  ['static', 'overlapping commands', task => { task.commands[1].startedAt = task.commands[0].startedAt; }],
+  ['static', 'reversed interval', task => { task.commands[1].finishedAt = task.startedAt; }],
+  ['compatibility-floor-1', 'previous report and command', (task, fixture) => {
+    const report = task.observations[0];
+    const file = `${task.taskId}-vitest.json`;
+    const prior = JSON.parse(readFileSync(join(fixture.output, file)));
+    prior.startTime -= 86_400_000;
+    for (const suite of prior.testResults) {
+      suite.startTime -= 86_400_000;
+      suite.endTime -= 86_400_000;
+    }
+    report.nativeDigest = fixture.rewrite(task, file, JSON.stringify(prior));
+    fixture.events(task, report);
+    const command = task.commands[report.index];
+    for (const key of ['startedAt', 'finishedAt']) command[key] = new Date(Date.parse(command[key]) - 86_400_000).toISOString();
+  }],
+]) {
+  test(`receipt and aggregate: ${defect} -> reject task timeline`, t => {
+    const fixture = evidence(t);
+    const task = fixture.task(id);
+    mutate(task, fixture);
+
+    const checked = fixture.inspect(task);
+
+    rejects(checked, /task timeline/u);
+    assert.equal(checked.matches, false);
+  });
 }
 
 test('receipt and aggregate: complete nested captures -> both accept the same artifacts', t => {
@@ -78,6 +52,16 @@ test('receipt and aggregate: complete nested captures -> both accept the same ar
   assert.deepEqual(local, { valid: true });
   assert.equal(matches, true);
   assert.equal(native().length, 25);
+});
+
+test('extended: locked and fresh matrix commands -> both browser inventories remain independently admissible', t => {
+  const fixture = evidence(t, 'extended');
+
+  const checked = fixture.inspect(fixture.task('starters'));
+
+  assert.deepEqual(checked.local, { valid: true });
+  assert.equal(checked.matches, true);
+  assert.deepEqual(checked.native().map(task => task.taskId), fixture.receipt.taskResults.map(task => task.taskId));
 });
 
 for (const [task, scope, defect, reason] of [
@@ -110,6 +94,7 @@ for (const [child, defect, change] of [
   ['source-http', 'cancelled', raw => Object.assign(raw, { exit_code: null, signal: 'SIGTERM', cancelled: true })],
   ['source-http', 'signalled', raw => Object.assign(raw, { exit_code: null, signal: 'SIGTERM' })],
   ['ordinary-browser', 'foreign interval', raw => { raw.startedAt = '2026-09-13T00:00:00.000Z'; }],
+  ['ordinary-browser', 'overlapping build', raw => { raw.startedAt = '2026-09-14T00:00:00.050Z'; }],
   ['ordinary-build', 'unfinished', raw => { raw.closed = false; }],
   ['deployment-restore', 'forced', raw => { raw.forced = true; }],
   ['prepare-react-typegen', 'different input', raw => { raw.args.push('--check'); }],
@@ -133,6 +118,27 @@ for (const [child, defect, change] of [
     });
 
     rejects(fixture.inspect(result), /child execution/iu);
+  });
+}
+
+for (const defect of ['incomplete', 'duplicate', 'absent list']) {
+  test(`Studio: ${defect} selection with a matching stream and events -> reject`, t => {
+    const fixture = evidence(t);
+    const result = fixture.task('studio');
+    const report = result.observations[0];
+    const run = report.browserRuns[0];
+    switch (defect) {
+      case 'incomplete': run.selection.push([report.cases[0].file, ':other', 'another', '']); break;
+      case 'duplicate': run.selection.push(run.selection[0]); break;
+      case 'absent list': delete run.selection; break;
+    }
+    fixture.events(result, report);
+    fixture.rewrite(result, result.logs[report.index].path, fixtureMarker(report));
+
+    const checked = fixture.inspect(result);
+
+    rejects(checked, /Playwright selection/u);
+    assert.equal(checked.matches, false);
   });
 }
 

@@ -2,13 +2,20 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fixtureMarker, notice } from './command-capture.mjs';
-import { browserTime, reportFixture } from './browser-reports.mjs';
+import { reportFixture } from './browser-reports.mjs';
+import { browserTime, instant } from './clock.mjs';
 import { domainFixture } from './product-domain.mjs';
 
 export const fixtureTap = 'TAP version 13\nok 1 - fixture\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n';
 
-export const fixtureInterval = { startedAt: '2026-09-14T00:00:00.000Z', finishedAt: '2026-09-14T00:00:01.000Z' };
-const startTime = Date.parse(fixtureInterval.startedAt);
+export function fixtureInterval(task, index) {
+  const owner = task.commands.findIndex(({ argv }) => argv.some(arg => arg.startsWith('--outputFile=')
+    || ['capture', 'test:browser', 'test:smoke', 'sandbox:matrix'].includes(arg)));
+  if (index === owner) return { startedAt: instant(40), finishedAt: instant(800) };
+  const start = index < owner ? index + 1 : 810 + index * 5;
+  return { startedAt: instant(start), finishedAt: instant(start + (index < owner ? 1 : 5)) };
+}
+const startTime = Date.parse(instant(80));
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 
 function fixtureCases({ files, shard }) {
@@ -28,9 +35,15 @@ function directBrowser(plan, suite, cases) {
   const config = benchmark ? 'fixture/playwright.config.mjs' : 'playwright.config.ts';
   const argv = [`/opt/node/${plan.environment.lock.node.primary.version}/bin/node`,
     `${cwd}/node_modules/@playwright/test/cli.js`, 'test', studio ? '-c' : '--config', config];
-  const run = { argv, cwd, configFile: join(cwd, config), projects, shard: null, surface, ...browserTime };
+  const run = { argv, cwd, configFile: join(cwd, config), projects, shard: null, surface, ...browserTime(surface) };
+  const task = plan.tasks.find(item => item.id === taskId);
+  if (task.commands[suite.index].env?.FLUO_CLI_SANDBOX_DEPENDENCIES === 'fresh') {
+    const { startedAt } = fixtureInterval(task, suite.index);
+    run.startTime = new Date(Date.parse(startedAt) + (scope === 'matrix:dev' ? 1 : 3)).toISOString();
+  }
+  run.selection = cases.flatMap(item => projects.map(project => [item.file, `:${project}-${item.file}`, item.name, project]));
   return { browserRuns: [run], cases: cases.flatMap(item => projects.map(project => ({ ...item,
-    project, surface, id: `:${project}-${item.file}`, startTime: browserTime.startTime, duration: 0 }))) };
+    project, surface, id: `:${project}-${item.file}`, startTime: run.startTime, duration: 0 }))) };
 }
 
 export function fixtureLog(plan, id, { index, text, output }) {
@@ -99,7 +112,7 @@ export function executionFixture(plan, taskId, inputDigest, output) {
     const nested = scope === 'product' || scope.startsWith('packed:');
     const initial = nested ? browserCases(scope, files) : fixtureCases({ files, shard });
     const { cases, browserRuns } = runner === 'playwright' && !nested
-      ? directBrowser(plan, { scope, taskId }, initial) : { cases: initial, browserRuns: [] };
+      ? directBrowser(plan, { scope, taskId, index }, initial) : { cases: initial, browserRuns: [] };
     const outer = commands[index].argv;
     const argv = outer[0] === 'vitest' ? outer.slice(1)
       : outer[0] === 'test:verify' ? ['run', '--no-file-parallelism']
@@ -140,7 +153,8 @@ export function executionFixture(plan, taskId, inputDigest, output) {
     if (output && argv[1] === 'capture') {
       const domain = argv[2];
       const offset = reports.length;
-      put(`react-product/${domain}/${domain}-receipt.json`, productFixture(plan, argv, { output, reports, observations }));
+      const owned = observations.filter(record => record.index === index);
+      put(`react-product/${domain}/${domain}-receipt.json`, productFixture(plan, argv, { output, reports, observations: owned }));
       reports.splice(offset, 0, reports.pop());
     }
   }
@@ -150,5 +164,5 @@ export function executionFixture(plan, taskId, inputDigest, output) {
   }
   reports.push(...sources);
   return { attempt, observations, reports, inputDigest: inputDigest ?? null,
-    ...(host ? { root, checkout: root } : { stage: 'execution' }) };
+    ...(host ? { root, checkout: root } : { stage: 'execution', startedAt: instant(0), completedAt: instant(1000) }) };
 }

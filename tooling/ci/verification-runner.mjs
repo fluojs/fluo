@@ -11,6 +11,7 @@ import { buildVerificationPlan, digest, readVerificationManifest, selectedToolsM
 import { buildOutputs, checkInstalledOutputs, preparedRoot, recordPreparedBuild } from './prepared-build.mjs';
 import { checkBuildMetadata, compareExecutions, ownsCommandLog } from './verification-executions.mjs';
 import { executionReports, observeCommand } from './verification-observer.mjs';
+import { produceWorkflowResult, workflowAttempt, workflowDirectories, workflowPlanArgs } from './verification-workflow.mjs';
 import { imageKeyFor, loadWorkspaceEnvironmentLock, prepareVerificationEnvironment, validateVerificationEnvironment } from './verification-environment.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -165,16 +166,9 @@ export function aggregateResults(plan, output, artifacts, jobResults = null, cat
       throw new TypeError('required workflow job failed, skipped, cancelled or missing');
     }
   }
-  // Keep artifact directories disjoint: merge-multiple would overwrite a
-  // second result with the same filename before we could reject it.
-  const workflow = jobResults !== null && process.env.FLUO_CI_ATTEMPT;
-  const directory = id => workflow ? resolve(output, `ci-result-${id}`) : output;
-  if (workflow) {
-    const expected = ['host-checks', ...plan.tasks.map(task => task.id)].map(id => `ci-result-${id}`).sort();
-    if (JSON.stringify(readdirSync(output).sort()) !== JSON.stringify(expected)) {
-      throw new TypeError('missing or unexpected workflow task artifacts');
-    }
-  }
+  const workflow = jobResults !== null && workflowAttempt();
+  const directories = workflow && workflowDirectories(plan, output);
+  const directory = id => workflow ? directories.get(id) : output;
   const results = plan.tasks.map((task) => {
     const root = directory(task.id);
     const file = resolve(root, `${task.id}.json`);
@@ -220,7 +214,7 @@ export function validateHostChecks(plan, result, output) {
 
 export function runHostChecks(plan, output, sourceRoot = process.cwd()) {
   validatePlan(plan, sourceRoot);
-  const workspace = process.env.GITHUB_ACTIONS === 'true' && process.env.FLUO_CI_ATTEMPT && process.env.GITHUB_WORKSPACE;
+  const workspace = workflowAttempt() && process.env.GITHUB_WORKSPACE;
   const checkout = realpathSync(workspace || plan.identity.root);
   const assertSource = () => {
     if (realpathSync(sourceRoot) !== checkout || realpathSync(workspace || plan.identity.root) !== checkout) {
@@ -249,7 +243,8 @@ export function runHostChecks(plan, output, sourceRoot = process.cwd()) {
       }, command, observer => {
         const child = spawnSync(process.execPath, command.argv, {
           cwd: checkout, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024,
-          env: { ...process.env, ...observer, NODE_TEST_CONTEXT: undefined, FLUO_CI_ATTEMPT: undefined },
+          env: { ...process.env, ...observer, NODE_TEST_CONTEXT: undefined, FLUO_CI_ATTEMPT: undefined,
+            GITHUB_ACTIONS: undefined, GITHUB_EVENT_PATH: undefined, VERIFICATION_RESULTS: undefined },
         });
         writeFileSync(path, `${child.stdout ?? ''}${child.stderr ?? ''}${child.error?.message ?? ''}`);
         result.commands.push({ command, exitCode: child.status, signal: child.signal, spawnError: child.error?.message ?? null });
@@ -814,26 +809,25 @@ export function main(argv = process.argv.slice(2)) {
   const hostChecks = argv.includes('--host-checks');
   const options = requiredArgs(argv.filter((option) => !['--inside', '--prepare', '--aggregate', '--host-checks'].includes(option)));
   const plan = validatePlan(JSON.parse(readFileSync(options.plan, 'utf8')));
-  if (process.env.FLUO_CI_ATTEMPT && (plan.attempt !== process.env.FLUO_CI_ATTEMPT
-    || plan.attempt !== `${process.env.GITHUB_RUN_ID}:${process.env.GITHUB_RUN_ATTEMPT}`)) {
+  const attempt = workflowAttempt();
+  if (attempt && plan.attempt !== attempt) {
     throw new TypeError('workflow attempt mismatch');
   }
   if (hostChecks) {
     if (inside || aggregate || options.task) throw new TypeError('host checks cannot select an inside task or aggregate');
-    const result = runHostChecks(plan, resolve(options.output));
+    const result = produceWorkflowResult(options.output, { attempt, task: 'host-checks', planDigest: plan.semanticDigest },
+      output => runHostChecks(plan, output));
     process.stdout.write(`${JSON.stringify({ status: result.status })}\n`);
     return;
   }
   if (aggregate) {
     if (options.task) throw new TypeError('aggregate cannot select one task');
-    if (process.env.GITHUB_ACTIONS === 'true' && (!process.env.VERIFICATION_RESULTS || !process.env.FLUO_CI_ATTEMPT)) {
+    if (attempt && !process.env.VERIFICATION_RESULTS) {
       throw new TypeError('required workflow job results or attempt are missing');
     }
     const jobs = process.env.VERIFICATION_RESULTS ? JSON.parse(process.env.VERIFICATION_RESULTS) : null;
-    if (process.env.FLUO_CI_ATTEMPT) {
-      if (plan.source.baseSha !== process.env.BASE_SHA) throw new TypeError('workflow base mismatch');
-      const current = JSON.parse(execute(process.execPath, ['tooling/ci/verify-local.mjs', '--plan',
-        '--base-ref', process.env.BASE_SHA, '--profile', process.env.PROFILE ?? 'pr']));
+    if (attempt) {
+      const current = JSON.parse(execute(process.execPath, workflowPlanArgs(plan, jobs)));
       if (current.semanticDigest !== plan.semanticDigest) throw new TypeError('workflow source or selection changed');
       if (plan.tasks.some(task => task.id === 'build')
         && acquiredMetadataDigest(plan, options.artifacts) !== hashFile(join(options.artifacts, 'build.json'))) {
@@ -848,7 +842,8 @@ export function main(argv = process.argv.slice(2)) {
   const task = plan.tasks.find(({ id }) => id === options.task);
   if (!task) throw new TypeError(`unknown task ID: ${options.task}`);
   const result = inside ? insideTask(plan, task, resolve(options.output), resolve(options.artifacts), preparing)
-    : runTask(plan, task.id, resolve(options.output), resolve(options.artifacts), options.plan);
+    : produceWorkflowResult(options.output, { attempt, task: task.id, planDigest: plan.semanticDigest },
+      output => runTask(plan, task.id, output, resolve(options.artifacts), options.plan));
   process.stdout.write(`${JSON.stringify({ status: result.status, taskId: task.id })}\n`);
 }
 

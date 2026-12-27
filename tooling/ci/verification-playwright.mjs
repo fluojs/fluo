@@ -50,6 +50,14 @@ export function verifyBrowserRun(record, command) {
     throw new TypeError(`Playwright invocation: ${surface}`);
   }
   const start = interval(run, Date.parse(command.startedAt), Date.parse(command.finishedAt));
+  if (scope !== 'product' && !scope.startsWith('packed:')) {
+    const observed = cases.map(({ file, id, name, project }) => JSON.stringify([file, id, name, project]));
+    const expectedCases = run.selection?.map(item => JSON.stringify(item));
+    if (!Array.isArray(expectedCases) || !expectedCases.length || new Set(expectedCases).size !== expectedCases.length
+      || !isDeepStrictEqual(expectedCases.sort(), observed.sort())) {
+      throw new TypeError(`Playwright selection: ${surface}`);
+    }
+  }
   for (const item of cases) {
     if (item.surface !== surface || !item.id?.split(':').at(-1)) throw new TypeError('Playwright inventory');
     // Worker timestamps have millisecond precision, but total time is fractional.

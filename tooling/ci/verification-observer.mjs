@@ -156,6 +156,8 @@ export function observeCommand({ suites, binding, root, output }, command, run) 
   const directory = mkdtempSync(join(tmpdir(), 'fluo-observe-'));
   try {
     const nodeScope = suites.find(suite => suite.runner === 'node')?.scope;
+    const browserFiles = Object.fromEntries(suites.filter(suite => suite.runner === 'playwright')
+      .map(suite => [suite.scope, suite.files]));
     const reporter = join(import.meta.dirname, 'verification-reporter.mjs');
     const options = [`--import=${reporter}`];
     if (nodeScope) {
@@ -168,7 +170,7 @@ export function observeCommand({ suites, binding, root, output }, command, run) 
     }
     const result = run({
       // Node reports physical entry paths, including for a symlinked TMPDIR.
-      FLUO_TEST_OBSERVER: JSON.stringify({ ...binding, directory, root: realpathSync(root), nodeScope, nodeOptions: options.join(' '), shard: suites[0].shard }),
+      FLUO_TEST_OBSERVER: JSON.stringify({ ...binding, directory, root: realpathSync(root), nodeScope, browserFiles, nodeOptions: options.join(' '), shard: suites[0].shard }),
       NODE_OPTIONS: options.join(' '),
       ...(suites.some(suite => suite.runner === 'playwright') ? { PW_TEST_REPORTER: reporter } : {}),
     });

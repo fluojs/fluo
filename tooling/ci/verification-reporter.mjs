@@ -3,11 +3,12 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
 import { caseInventory } from './verification-executions.mjs';
+import { listBrowserCases } from './verification-browser-list.mjs';
 
 const context = JSON.parse(process.env.FLUO_TEST_OBSERVER ?? 'null');
 const key = ({ file, id }) => JSON.stringify([file, id]);
 const record = (runner, scope, declared, cases, count, status = 'passed', details) => {
-  const { directory, nodeOptions, ...binding } = context;
+  const { directory, nodeOptions, browserFiles: _files, ...binding } = context;
   const root = ['workspace', 'direct', 'host', 'root', 'v5'].includes(scope) ? realpathSync(process.cwd()) : binding.root;
   writeFileSync(join(directory, `${randomUUID()}.json`), JSON.stringify({
     ...binding, root, runner, scope, declared, cases, count, status, ...details,
@@ -106,8 +107,15 @@ export default class VerificationReporter {
   printsToStdio() { return false; }
 
   onBegin(config, suite) {
+    const scope = browserScope();
     this.invocation = { argv: process.argv.slice(), cwd: realpathSync(process.cwd()),
       configFile: config.configFile, projects: config.projects.map(project => project.name), shard: config.shard };
+    // Product and packed surfaces already have a separate file × title ×
+    // project contract, including their deliberate --grep-invert exclusions.
+    if (scope !== 'product' && !scope.startsWith('packed:')) {
+      const root = scope.startsWith('matrix:') ? process.cwd() : context.root;
+      this.invocation.selection = listBrowserCases(root, this.invocation.projects, context.browserFiles[scope]);
+    }
     this.declared = suite.allTests().map(test => key(browserCase(test)));
   }
 

@@ -8,6 +8,7 @@ import test from 'node:test';
 import { buildVerificationPlan, digest, semanticPlanDigest } from './local-verification.mjs';
 import { buildOutputs } from './prepared-build.mjs';
 import { executionFixture, fixtureBuild, fixtureInterval, fixtureLog, fixtureTap } from './fixtures/execution.mjs';
+import { fixtureMarker } from './fixtures/command-capture.mjs';
 import { executionReports, observeCommand } from './verification-observer.mjs';
 import { aggregateResults, installationDigest, restoreBuildInputs, runHostChecks, validateHostChecks, validatePlan, validateTaskResult } from './verification-runner.mjs';
 import { collectIdentity } from './verify-local.mjs';
@@ -330,7 +331,7 @@ test('aggregate requires every full PR shard result and rejects cancelled jobs d
       const text = fixtureLog(plan, task.id, { index, output, text: command.argv.includes('--test-reporter=tap') ? fixtureTap : 'synthetic success' });
       writeFileSync(join(output, path), text);
       logs.push({ commandIndex: index, path, digest: digest(text) });
-      commands.push({ command, ...fixtureInterval, exitCode: 0, signal: null, spawnError: null,
+      commands.push({ command, ...fixtureInterval(task, index), exitCode: 0, signal: null, spawnError: null,
         identityBefore: identityBoundary, identityAfter: identityBoundary });
     }
     const files = [];
@@ -535,9 +536,14 @@ test('aggregate requires every full PR shard result and rejects cancelled jobs d
     },
   ]) {
     const changed = JSON.parse(originalShard);
-    mutate(changed.observations[0]);
-    writeFileSync(shard, JSON.stringify(changed));
-    assert.throws(() => aggregateResults(plan, output, artifacts, jobs), /execution/u);
+    const report = changed.observations[0];
+    mutate(report);
+    replaceObservation(changed, report, () => {
+      replaceFile(changed, changed.logs[report.index].path, fixtureMarker(report), () => {
+        writeFileSync(shard, JSON.stringify(changed));
+        assert.throws(() => aggregateResults(plan, output, artifacts, jobs), /execution/u);
+      });
+    });
   }
   writeFileSync(shard, originalShard);
   for (const [id, runtime] of [

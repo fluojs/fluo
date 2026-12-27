@@ -79,22 +79,15 @@ jobs:
           appendFileSync(process.env.GITHUB_OUTPUT, `needs_build=${task.inputs.length > 0}\n`);
           EOF
       - name: Acquire provenance-bound primary build
-        id: acquire
         if: steps.selected.outputs.needs_build == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           ARTIFACT_ID: ${{ inputs.build-artifact-id }}
           ARTIFACT_DIGEST: ${{ inputs.build-artifact-digest }}
           SOURCE_SHA: ${{ inputs.source-sha }}
-        shell: bash
-        run: |
-          set -o pipefail
-          mkdir -p .omo/ci/results
-          node tooling/ci/acquire-build-artifact.mjs --id "$ARTIFACT_ID" --digest "$ARTIFACT_DIGEST" --sha "$SOURCE_SHA" --name "ci-build-$SOURCE_SHA" --run-id "$GITHUB_RUN_ID" --output .omo/ci/artifacts/build.tar 2>&1 | tee .omo/ci/results/acquisition.log
+        run: node tooling/ci/acquire-build-artifact.mjs --id "$ARTIFACT_ID" --digest "$ARTIFACT_DIGEST" --sha "$SOURCE_SHA" --name "ci-build-$SOURCE_SHA" --run-id "$GITHUB_RUN_ID" --output .omo/ci/artifacts/build.tar
       - name: Execute the shared Linux task
-        id: execution
         env:
-          FLUO_CI_ATTEMPT: ${{ github.run_id }}:${{ github.run_attempt }}
           TASK_ID: ${{ inputs.task-id }}
         run: node tooling/ci/verification-runner.mjs --plan .omo/ci-plan/plan.json --task "$TASK_ID" --output .omo/ci/results --artifacts .omo/ci/artifacts
       - name: Upload primary build
@@ -108,22 +101,6 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
-      - name: Preserve incomplete execution stages
-        if: ${{ failure() || cancelled() }}
-        env:
-          TASK_ID: ${{ inputs.task-id }}
-          SOURCE_SHA: ${{ inputs.source-sha }}
-          PLAN_SELECTION: ${{ steps.selected.outcome }}
-          ACQUISITION: ${{ steps.acquire.outcome }}
-          EXECUTION: ${{ steps.execution.outcome }}
-          PUBLICATION: ${{ steps.build-artifact.outcome }}
-        run: |
-          mkdir -p .omo/ci/results
-          node --input-type=module <<'EOF'
-          import { writeFileSync } from 'node:fs';
-          const keys = ['TASK_ID', 'SOURCE_SHA', 'GITHUB_RUN_ID', 'GITHUB_RUN_ATTEMPT', 'PLAN_SELECTION', 'ACQUISITION', 'EXECUTION', 'PUBLICATION'];
-          writeFileSync('.omo/ci/results/stages.json', JSON.stringify(Object.fromEntries(keys.map(key => [key, process.env[key]]))));
-          EOF
       - name: Preserve this attempt's task evidence
         if: ${{ always() }}
         id: task-history

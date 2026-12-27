@@ -60,7 +60,7 @@ export function receiptFor(plan, output, ok = true) {
       const bytes = path === 'build.json' ? build.bytes : 'archive';
       return { path, digest: digest(bytes), size: Buffer.byteLength(bytes) };
     }),
-    commands: task.commands.map((command) => ({ command, ...fixtureInterval, exitCode: ok ? 0 : 1, signal: null, spawnError: null,
+    commands: task.commands.map((command, index) => ({ command, ...fixtureInterval(task, index), exitCode: ok ? 0 : 1, signal: null, spawnError: null,
       identityBefore: { headSha: plan.source.headSha, treeSha: plan.source.treeSha, statusDigest: digest('') },
       identityAfter: { headSha: plan.source.headSha, treeSha: plan.source.treeSha, statusDigest: digest('') } })),
   }));

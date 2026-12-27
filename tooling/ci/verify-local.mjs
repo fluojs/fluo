@@ -16,6 +16,7 @@ import { prepareVerificationEnvironment } from './verification-environment.mjs';
 import { aggregateResults, runHostChecks, validateTaskResult } from './verification-runner.mjs';
 import { executeVerificationTasks, verificationConcurrency } from './verification-scheduler.mjs';
 import { fullVerificationRequested } from './detect-pr-verification-scope.mjs';
+import { workflowAttempt } from './verification-workflow.mjs';
 
 const scriptPath = fileURLToPath(import.meta.url);
 const run = (root, executable, argv) => spawnSync(executable, argv, { cwd: root, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
@@ -133,7 +134,7 @@ export async function main(argv = process.argv.slice(2)) {
     root,
     forceFull: options.forceFull === true || fullVerificationRequested(),
   });
-  plan.attempt = process.env.FLUO_CI_ATTEMPT ?? randomUUID();
+  plan.attempt = workflowAttempt() ?? process.env.FLUO_CI_ATTEMPT ?? randomUUID();
   if (options.plan) {
     process.stdout.write(`${JSON.stringify(plan, null, 2)}\n`);
     return;

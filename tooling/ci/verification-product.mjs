@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { domainEvidence, productDomainPlan } from './react-product-acceptance.mjs';
 import { verifyBrowserResults } from './verification-playwright.mjs';
 import { verifyRunnerOutput } from './verification-executions.mjs';
+import { orderedWithin } from './verification-timing.mjs';
 
 function requireChild(ok, label) {
   if (!ok) throw new TypeError(`child execution mismatch: ${label}`);
@@ -13,6 +14,7 @@ function requireChild(ok, label) {
 // the Linux capture, not where Verify has downloaded those files.
 function children({ root, output, artifacts, command }, notices) {
   const announced = new Map();
+  const intervals = [];
   for (const line of notices.split('\n')) {
     if (!line.startsWith('{"kind":"command-evidence"')) continue;
     const notice = JSON.parse(line);
@@ -38,10 +40,9 @@ function children({ root, output, artifacts, command }, notices) {
         && raw.exit_code === expected.exit && raw.signal === expected.signal
         && raw.executable === expected.executable && raw.cwd === expected.cwd
         && isDeepStrictEqual(raw.args, expected.args) && isDeepStrictEqual(raw.env, entry.env), label);
-      const start = Date.parse(raw.startedAt);
-      const end = Date.parse(raw.finishedAt);
-      requireChild(Date.parse(command.startedAt) <= start && start <= end && end <= Date.parse(command.finishedAt)
-        && new Date(start).toISOString() === raw.startedAt && new Date(end).toISOString() === raw.finishedAt, `interval ${label}`);
+      const owner = expected.parent ?? command;
+      requireChild(orderedWithin(owner.startedAt, owner.finishedAt, [raw]), `interval ${label}`);
+      if (!expected.parent) intervals.push(raw);
       const path = evidence.receipt.path;
       requireChild(isDeepStrictEqual(announced.get(path), {
         kind: 'command-evidence', receipt: evidence.receipt, exit_code: raw.exit_code,
@@ -58,7 +59,10 @@ function children({ root, output, artifacts, command }, notices) {
         && raw.log.sha256 === (entry.logSha256 ?? entry.log.sha256), `log ${label}`);
       return { stdout, stderr, log, startedAt: raw.startedAt, finishedAt: raw.finishedAt };
     },
-    finish() { requireChild(announced.size === 0, 'unexpected receipt'); },
+    finish() {
+      requireChild(announced.size === 0, 'unexpected receipt');
+      requireChild(orderedWithin(command.startedAt, command.finishedAt, intervals), 'interval or order');
+    },
   };
 }
 
@@ -68,16 +72,24 @@ function packedCommands(source, item, observations) {
   const packed = JSON.parse(readFileSync(join(root, ref.path)));
   requireChild(/^[\w-]+$/u.test(packed.attempt) && ref.path === `packed-product/pack-release-${packed.attempt}.json`, 'packed source');
   const owned = children(source, source.stdout);
-  for (const entry of [...packed.commands, packed.productionServer]) {
-    const label = entry.label ?? 'packed-production-server';
+  const verify = (entry, label, parent) => {
     const cwd = label === 'starter-provision' ? '/workspace' : packed.directory;
     const [executable, ...args] = entry.command;
     requireChild(entry.cwd === cwd && entry.close === true && typeof entry.log === 'string'
       && entry.log === join(output, `packed-product/${label}-${packed.attempt}.log`), label);
     const streams = owned.verify(`packed-product/${label}-${packed.attempt}`, entry,
-      { executable, args, cwd, exit: entry.exit, signal: entry.signal });
+      { executable, args, cwd, exit: entry.exit, signal: entry.signal, parent });
     const records = observations.filter(report => report.scope === (label === 'starter-tests' ? 'packed' : label.replace('-', ':')));
     verifyRunnerOutput(records, { argv: args, cwd, surface: label, startedAt: streams.startedAt, finishedAt: streams.finishedAt }, [streams.stderr, streams.log]);
+    return streams;
+  };
+  for (const entry of packed.commands) {
+    if (entry.label === 'packed-production') {
+      const server = verify(packed.productionServer, 'packed-production-server');
+      verify(entry, entry.label, server);
+    } else {
+      verify(entry, entry.label);
+    }
   }
   owned.finish();
 }

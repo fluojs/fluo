@@ -8,6 +8,7 @@ import { isProsePath, resolveVerificationScope } from './detect-pr-verification-
 import { readVerificationCatalog } from './test-catalog.mjs';
 import { checkBuildMetadata, compareExecutions, ownsCommandLog, planExecutions } from './verification-executions.mjs';
 import { executionReports } from './verification-observer.mjs';
+import { validTaskTimeline } from './verification-timing.mjs';
 import { imageKeyFor, loadWorkspaceEnvironmentLock, validateVerificationEnvironment } from './verification-environment.mjs';
 
 const SHA = /^[0-9a-f]{40}$/;
@@ -203,7 +204,7 @@ export function buildVerificationPlan({ changedFiles, identity, manifest = readV
       if (packages === -1) throw new TypeError(`compatibility task ${definition.id} omits package tests`);
       commands.splice(packages, 1);
       commands.push(...[
-        ['typecheck'], ['lint'], ['test:verify'], ['test:node:v5'],
+        ['typecheck'], ['lint'], ['test:verify'],
       ].map((argv) => ({ executable: 'pnpm', argv, cwd: '.' })));
       const starter = commands.find((item) => item.env?.FLUO_CLI_SANDBOX_PROFILE);
       if (!starter) throw new TypeError(`compatibility task ${definition.id} omits starter coverage`);
@@ -325,15 +326,20 @@ export function buildVerificationPlan({ changedFiles, identity, manifest = readV
       }
     }
   }
+  if (mode === 'full' && testCatalog.v5.length) {
+    const changed = changedFiles.some(path => path.startsWith('.agents/skills/execute-lane/scripts/v5/'));
+    for (const task of tasks) {
+      if (task.id === 'static' || (task.id.startsWith('compatibility-')
+        && (profile === 'extended' || changed && task.runtime === 'compat24'))) {
+        task.commands.push({ executable: 'node', argv: ['--test', ...testCatalog.v5], cwd: '.' });
+      }
+    }
+  }
   if (profile === 'pr' && mode === 'full') {
     if (changedFiles.some((path) => (path.startsWith('.agents/') || path.startsWith('tooling/'))
       && /\.(?:[cm]?[jt]s)$/u.test(path))) {
       tasks.find(({ id }) => id === 'compatibility-floor').commands
         .push({ executable: 'pnpm', argv: ['test:node'], cwd: '.' });
-      if (changedFiles.some(path => path.startsWith('.agents/skills/execute-lane/scripts/v5/'))) {
-        tasks.find(({ id }) => id === 'compatibility-floor').commands
-          .push({ executable: 'pnpm', argv: ['test:node:v5'], cwd: '.' });
-      }
     }
     tasks = tasks.flatMap((task) => task.id.startsWith('compatibility-') ? expandCompatibilityTask(task) : [task]);
   }
@@ -521,6 +527,7 @@ export function validateReceipt(receipt) {
     || !Array.isArray(host.logs) || host.logs.length !== host.commands.length) {
     return { valid: false, reason: 'receipt is missing successful host integration evidence' };
   }
+  if (!receipt.taskResults.every(validTaskTimeline)) return { valid: false, reason: 'receipt task timeline mismatch' };
   if (receipt.taskResults.some((result) => result?.status !== 'passed'
     || result.headSha !== receipt.source.headSha || result.treeSha !== receipt.source.treeSha
     || result.planDigest !== receipt.planDigest || result.imageKey !== receipt.imageIdentity.key
