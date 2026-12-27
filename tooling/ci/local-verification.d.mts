@@ -51,6 +51,7 @@ export type VerificationManifest = {
 export type VerificationPlan = {
   readonly intentionalOverlap: Readonly<Record<string, string>>;
   readonly attempt?: string;
+  readonly launchDigest?: string;
   readonly executions: readonly {
     readonly taskId: string;
     readonly index: number;

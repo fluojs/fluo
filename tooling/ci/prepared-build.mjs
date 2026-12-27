@@ -78,12 +78,12 @@ function buildState(root, directories) {
     files: buildOutputs(root, directories) };
 }
 
-export function recordPreparedBuild(root, imageKey, directories = null, planDigest = null, runtime = process.versions.node, restored) {
+export function recordPreparedBuild(root, imageKey, directories = null, planDigest = null, runtime = process.versions.node, restored, launchDigest) {
   const path = join(root, '.omo/verification/prepared-build.json');
   const state = buildState(root, directories);
   if (restored) assertInstalledOutputs(state.files, restored);
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, JSON.stringify({ version: 1, imageKey, directories, planDigest, runtime, state }));
+  writeFileSync(path, JSON.stringify({ version: 1, imageKey, directories, planDigest, launchDigest, runtime, state }));
   return path;
 }
 
@@ -116,7 +116,7 @@ export function verifyPreparedBuild(root, path) {
   const receipt = join(preparedRoot, '.omo/verification/prepared-build.json');
   const recorded = JSON.parse(readFileSync(receipt, 'utf8'));
   const directories = plan.mode === 'full' ? null : plan.selection.buildDirectories;
-  if (recorded.imageKey !== plan.environment.imageKey || recorded.state.head !== plan.source.headSha
+  if (recorded.imageKey !== plan.environment.imageKey || recorded.launchDigest !== plan.launchDigest || recorded.state.head !== plan.source.headSha
     || recorded.state.tree !== plan.source.treeSha || process.versions.node !== recorded.runtime
     || process.env.FLUO_VERIFIED_BUILD_PLAN !== plan.semanticDigest
     || process.env.FLUO_VERIFIED_BUILD_DIRECTORIES !== JSON.stringify(directories)) {

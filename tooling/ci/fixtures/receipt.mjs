@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { browserFiles } from './browser-reports.mjs';
 import { digest, readVerificationManifest } from '../local-verification.mjs';
+import { hostLaunchSource } from '../verification-origin.mjs';
 import { bindFixtureLogs, executionFixture, fixtureBuild, fixtureInterval, fixtureLog, fixtureTap } from './execution.mjs';
 
 export function verificationInputs(root) {
@@ -41,7 +42,6 @@ function testEnvironment(lock, runtime) {
 export function receiptFor(plan, output, ok = true) {
   const planDigest = plan.semanticDigest;
   const current = { ...plan, attempt: plan.attempt ?? 'receipt-run' };
-  const build = fixtureBuild(current, 'archive');
   const hostChecks = {
     ...executionFixture(current, 'host', undefined, output),
     status: ok ? 'passed' : 'failed', planDigest, headSha: plan.source.headSha, treeSha: plan.source.treeSha,
@@ -49,6 +49,8 @@ export function receiptFor(plan, output, ok = true) {
       exitCode: ok ? 0 : 1, signal: null, spawnError: null })),
     logs: plan.hostChecks.map((_, index) => ({ path: `host-check-${index}.log`, digest: digest(fixtureLog(current, 'host', { index, text: 'log' })) })),
   };
+  current.launchDigest = hostLaunchSource(hostChecks).reference.digest;
+  const build = fixtureBuild(current, 'archive');
   const taskResults = plan.tasks.map((task) => ({
     ...(task.id === 'build' ? { buildMetadata: build.buildMetadata } : {}),
     ...executionFixture(current, task.id, task.inputs.length ? digest(build.bytes) : undefined, output),
@@ -100,7 +102,7 @@ export function materializeReceipt(plan, ok = true) {
   const { root } = plan.identity;
   const output = join(root, '.omo/verification/ci-parity/runner/results');
   const receipt = receiptFor(plan, output, ok);
-  const build = fixtureBuild({ ...plan, attempt: receipt.attempt }, 'archive');
+  const build = receipt.taskResults.find(result => result.taskId === 'build');
   for (const file of receipt.logs) {
     const result = receipt.taskResults.find((item) => file.path.endsWith(`/results/${item.taskId}.json`))
       ?? (file.path.endsWith('/results/host-checks.json') ? receipt.hostChecks : undefined);
@@ -109,7 +111,7 @@ export function materializeReceipt(plan, ok = true) {
   }
   for (const file of receipt.artifacts) {
     mkdirSync(join(root, file.path, '..'), { recursive: true });
-    writeFileSync(join(root, file.path), file.path.endsWith('/build.json') ? build.bytes : 'archive');
+    writeFileSync(join(root, file.path), file.path.endsWith('/build.json') ? `${JSON.stringify(build.buildMetadata)}\n` : 'archive');
   }
   return receipt;
 }

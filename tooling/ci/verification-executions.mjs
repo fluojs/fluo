@@ -7,7 +7,7 @@ import { validTaskTimeline } from './verification-timing.mjs';
 import { checkExclusions, checkNodeInvocation } from './verification-node.mjs';
 import { checkDiagnostics } from './verification-files.mjs';
 import { buildSource, checkTaskOutputs } from './verification-outputs.mjs';
-import { checkHostDriver, checkLogOrigins, checkRunnerMarkers, checkVitestSelection, commandDigest, runtimeFor } from './verification-origin.mjs';
+import { checkHostDriver, checkLocalLaunch, checkLogOrigins, checkRunnerMarkers, checkVitestSelection, commandDigest, runtimeFor } from './verification-origin.mjs';
 import { preparedRoot } from './prepared-build.mjs';
 
 function generatedSuites(catalog, full, product) {
@@ -124,7 +124,7 @@ export function checkOrigins(result, { taskId, hostRoot, commands }) {
     const command = commands[index];
     check(command && observations.every(item => item.root === root && item.taskId === taskId
       && item.attempt === result.attempt && item.headSha === result.headSha && item.treeSha === result.treeSha
-      && item.planDigest === result.planDigest && item.commandDigest === commandDigest(command)
+      && item.planDigest === result.planDigest && item.launchDigest === result.launchDigest && item.commandDigest === commandDigest(command)
       && item.runtime === runtimeFor(result, command) && item.commandStartedAt === result.commands[index].startedAt), `source ${taskId}`);
     for (const item of observations) {
       if (item.runner === 'vitest') checkVitestSelection(item);
@@ -178,7 +178,8 @@ export function checkBuildMetadata(result, plan) {
   const files = Object.fromEntries(archives.map(file => [file.path, file.digest]));
   check(metadata && producer && metadata.headSha === result.headSha && metadata.treeSha === result.treeSha
     && metadata.imageKey === result.imageKey && metadata.planDigest === result.planDigest
-    && metadata.attempt === result.attempt && metadata.runtime === result.environment.selected.node.slice(1)
+    && metadata.attempt === result.attempt && metadata.launchDigest === result.launchDigest
+    && metadata.runtime === result.environment.selected.node.slice(1)
     && /^[a-f0-9]{64}$/u.test(metadata.outputDigest) && /^[a-f0-9]{64}$/u.test(metadata.installationDigest)
     && archives.length === Object.keys(files).length && isDeepStrictEqual(metadata.files, files)
     && producer.digest === createHash('sha256').update(`${JSON.stringify(metadata)}\n`).digest('hex'), 'build metadata');
@@ -199,6 +200,8 @@ export function compareExecutions(plan, results, { host, attempt, workflow = fal
   const producer = build?.artifacts.find(file => file.path === 'build.json');
   const image = results[0].imageId;
   check(typeof attempt === 'string' && attempt.length > 0 && host.attempt === attempt, 'host attempt');
+  const launched = plan.launchDigest !== undefined || results.some(result => result.launchDigest !== undefined);
+  if (launched) checkLocalLaunch(host, results, plan.launchDigest);
   for (const result of [...results, host]) {
     const taskId = result === host ? 'host' : result.taskId;
     const task = plan.tasks.find(item => item.id === taskId);

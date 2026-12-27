@@ -27,8 +27,9 @@ test('runner CLI: retain the first failure, release staging independently and se
   const { packageManager } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url)));
   writeFileSync(join(root, 'package.json'), JSON.stringify({ private: true, packageManager }));
   const plan = { ...buildVerificationPlan({ root, identity: { ...identity, root }, changedFiles: [] }), attempt: frozen.attempt };
-  writeFileSync(join(root, 'plan.json'), JSON.stringify(plan));
   const receipt = materializeReceipt(plan);
+  plan.launchDigest = digest(readFileSync(join(root, '.omo/verification/ci-parity/runner/results/host-launch.json')));
+  writeFileSync(join(root, 'plan.json'), JSON.stringify(plan));
   let cleanupFile;
   for (const [mode, expected] of [
     ['create', /no space left/u], ['create-cleanup', /no space left.*daemon unavailable/su],

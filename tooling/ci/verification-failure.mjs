@@ -2,6 +2,21 @@
 // JSON and stderr do not serialize Error.cause or AggregateError.errors.
 export const message = error => error instanceof Error ? error.message : String(error);
 
+export async function runStage(stages, id, execute) {
+  const stage = { id, status: 'running' };
+  stages.push(stage);
+  try {
+    const result = await execute();
+    stage.status = 'passed';
+    return result;
+  } catch (error) {
+    stage.status = 'failed';
+    stage.reason = message(error);
+    if (id === 'host') throw new Error(`host integration: ${stage.reason}`, { cause: error });
+    throw error;
+  }
+}
+
 // A failed worker can retain complete, successful commands (e.g. volume
 // cleanup). Neither a changed status nor a new digest clears that failure.
 export function hasFailure(record) {

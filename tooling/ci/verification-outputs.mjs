@@ -84,6 +84,6 @@ export function buildSource(result) {
     const { command, startedAt, finishedAt } = commands[index];
     return { path, size, digest, index, command, startedAt, finishedAt };
   }).sort((a, b) => a.path.localeCompare(b.path));
-  const bytes = JSON.stringify({ headSha, treeSha, planDigest, attempt, rows });
+  const bytes = JSON.stringify({ headSha, treeSha, planDigest, attempt, launchDigest: result.launchDigest, rows });
   return { bytes, reference: { path: 'build-outputs.json', digest: createHash('sha256').update(bytes).digest('hex') } };
 }

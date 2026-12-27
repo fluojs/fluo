@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { lstatSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { checkDiagnostics } from './verification-next.mjs';
 
@@ -8,6 +8,29 @@ export { checkDiagnostics };
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const failure = path => new TypeError(`verification execution mismatch: file ownership ${path}`);
 export const traceRoot = 'react-product/runner-regressions';
+
+// Failed workers can leave readable originals without a completed result.
+// Discover those only for diagnostics, never to satisfy a passing inventory.
+export function receiptFiles(root, { directory, expected, partial }, onError) {
+  const paths = new Set(expected);
+  if (partial && existsSync(directory)) {
+    try {
+      if (!lstatSync(directory).isDirectory()) throw failure(directory);
+      for (const entry of readdirSync(directory, { recursive: true, withFileTypes: true })) {
+        if (entry.isFile()) paths.add(join(entry.parentPath, entry.name));
+      }
+    } catch (error) { onError(error); }
+  }
+  const files = [];
+  for (const path of paths) {
+    try {
+      const stat = lstatSync(path);
+      if (!stat.isFile() || stat.nlink !== 1) throw failure(path);
+      files.push({ path: relative(root, path), digest: digest(readFileSync(path)) });
+    } catch (error) { onError(error); }
+  }
+  return files;
+}
 
 export function ownsTraces(command) {
   return command.env?.FLUO_BACKGROUND_EVIDENCE === `/evidence/${traceRoot}`

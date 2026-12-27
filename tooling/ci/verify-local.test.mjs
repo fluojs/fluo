@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
@@ -57,6 +57,8 @@ test('prints a machine-readable clean exact-head plan without creating a receipt
   assert.equal(plan.tasks[0].id, 'build');
   assert.equal(plan.profile, 'extended');
   assert.equal(plan.identity.clean, true);
+  assert.equal(plan.launchDigest, undefined);
+  assert.equal(existsSync(join(root, '.omo/verification')), false);
 });
 
 test('local launches: a repeated CI hint cannot authorize previous host or Linux output', t => {
@@ -76,9 +78,7 @@ test('local launches: a repeated CI hint cannot authorize previous host or Linux
   const output = join(runner, 'results');
   const planFile = join(root, '.git/current.json');
   writeFileSync(planFile, JSON.stringify(current));
-  const previous = materializeReceipt(first);
   const backup = join(root, '.git/previous');
-  cpSync(output, backup, { recursive: true });
   const check = (receipt, accepted) => {
     const receiptPath = '.omo/verification/receipt.json';
     const bytes = JSON.stringify(receipt);
@@ -92,17 +92,103 @@ test('local launches: a repeated CI hint cannot authorize previous host or Linux
     if (!accepted) assert.match(native.stderr, /attempt/u);
   };
 
-  for (const result of [previous.hostChecks, previous.taskResults[0]]) {
-    const receipt = materializeReceipt(current);
-    if (result === previous.hostChecks) receipt.hostChecks = result;
-    else receipt.taskResults[0] = result;
-    for (const { path } of [...result.logs, ...result.reports, { path: `${result.taskId ?? 'host-checks'}.json` }]) {
-      cpSync(join(backup, path), join(output, path));
-      receipt.logs.find(item => item.path.endsWith(`/results/${path}`)).digest = digest(readFileSync(join(output, path)));
+  // Distinct attempts and independently reissued hosts on the same attempt.
+  for (const prior of [first, { ...current, launchTime: '2026-09-13T23:59:59.999Z' }]) {
+    const previous = materializeReceipt(prior);
+    if (prior.attempt === current.attempt) check(previous, true);
+    cpSync(output, backup, { recursive: true });
+    for (const result of [previous.hostChecks, previous.taskResults[0]]) {
+      const receipt = materializeReceipt(current);
+      if (result === previous.hostChecks) {
+        receipt.hostChecks = result;
+        receipt.startedAt = result.startedAt;
+      } else receipt.taskResults[0] = result;
+      for (const { path } of [...result.logs, ...result.reports, { path: `${result.taskId ?? 'host-checks'}.json` }]) {
+        cpSync(join(backup, path), join(output, path));
+        receipt.logs.find(item => item.path.endsWith(`/results/${path}`)).digest = digest(readFileSync(join(output, path)));
+      }
+      check(receipt, false);
     }
-    check(receipt, false);
+    check(materializeReceipt(current), true);
   }
-  check(materializeReceipt(current), true);
+});
+
+test('local CLI: preparation and finalization failures retain this attempt and its first cause', t => {
+  const { root, commit } = fixture(t);
+  verificationInputs(root);
+  writeFileSync(join(root, 'tooling/ci/verification-runner.mjs'),
+    `export * from ${JSON.stringify(new URL('./verification-runner.mjs', import.meta.url).href)};`);
+  writeFileSync(join(root, 'tooling/ci/verification-runner.docker-test.mjs'),
+    `import test from 'node:test'; test('host', () => {});`);
+  const base = commit();
+  const hook = join(root, '.git/fault.mjs');
+  writeFileSync(hook, `
+    import fs from 'node:fs';
+    import child from 'node:child_process';
+    import { syncBuiltinESMExports } from 'node:module';
+    import { basename, dirname, join } from 'node:path';
+    const { FAULT } = process.env;
+    const { writeFileSync } = fs;
+    const { execFileSync, spawnSync } = child;
+    let output;
+    let failed = false;
+    fs.writeFileSync = (path, bytes, options) => {
+      if (basename(path) === 'host-launch.json') {
+        output = dirname(path);
+        writeFileSync('.git/issued', bytes);
+      }
+      if (FAULT === basename(path)) fs.mkdirSync(path);
+      if (FAULT === 'denied' && dirname(path).endsWith('/.omo/verification')) throw new Error('write denied');
+      return writeFileSync(path, bytes, options);
+    };
+    child.spawnSync = (name, args, options) => {
+      if (args[0] === '--test') writeFileSync('.git/ran', FAULT);
+      if (failed && FAULT === 'compound' && name === 'git') return { status: 7, stderr: 'identity unavailable' };
+      return spawnSync(name, args, options);
+    };
+    child.execFileSync = (name, ...args) => {
+      if (name !== 'docker') return execFileSync(name, ...args);
+      failed = true;
+      if (FAULT !== 'control') fs.unlinkSync(join(output, 'host-launch.json'));
+      throw new Error('image lookup failed');
+    };
+    syncBuiltinESMExports();
+  `);
+  const invoke = fault => spawnSync(process.execPath, ['--import', hook, 'tooling/ci/verify-local.mjs', '--base-ref', base], {
+    cwd: root, encoding: 'utf8', timeout: 10_000, env: { ...process.env, FAULT: fault, GITHUB_ACTIONS: undefined },
+  });
+  const attempts = new Set();
+  for (const fault of ['host-launch.json', 'plan.json', 'control', 'missing', 'compound', 'denied']) {
+    const run = invoke(fault);
+
+    assert.equal(run.status, 1, run.stderr);
+    assert.ok(existsSync(join(root, '.git/issued')), run.stderr);
+    const issued = JSON.parse(readFileSync(join(root, '.git/issued')));
+    assert.equal(attempts.has(issued.attempt), false);
+    attempts.add(issued.attempt);
+    if (fault === 'denied') {
+      assert.equal(run.stdout, '');
+      assert.match(run.stderr, /image lookup failed.*host-launch\.json.*write denied/su);
+      continue;
+    }
+    assert.ok(run.stdout, run.stderr);
+    const receipt = JSON.parse(readFileSync(JSON.parse(run.stdout).path));
+    assert.equal(receipt.status, 'failed');
+    assert.equal(receipt.attempt, issued.attempt);
+    assert.equal(receipt.startedAt, issued.startedAt);
+    if (fault.endsWith('.json')) {
+      assert.equal(receipt.stages[0].status, 'failed');
+      assert.ok(receipt.reason.includes(fault));
+      assert.equal(receipt.hostChecks, null);
+      assert.equal(existsSync(join(root, '.git/ran')), false);
+      continue;
+    }
+    assert.equal(receipt.stages.find(stage => stage.id === 'environment').status, 'failed');
+    assert.match(receipt.reason, /^image lookup failed/u);
+    assert.ok(receipt.logs.some(file => file.path.endsWith('/host-0-command.json')));
+    if (fault !== 'control') assert.match(receipt.reason, /host-launch\.json/u);
+    if (fault === 'compound') assert.match(receipt.reason, /identity unavailable/u);
+  }
 });
 
 test('verification CLI: only the root pnpm declaration changes -> fails before plan output or Docker from a nested cwd', (t) => {
@@ -118,6 +204,17 @@ test('verification CLI: only the root pnpm declaration changes -> fails before p
     assert.equal(result.status, 1, result.stdout + result.stderr);
     assert.equal(result.stdout, '');
     assert.match(result.stderr, /packageManager.*does not match.*environment lock/u);
+    const directory = join(root, '.omo/verification');
+    if (argv.length) {
+      assert.equal(existsSync(directory), false);
+    } else {
+      const files = readdirSync(directory, { recursive: true }).filter(file => file.endsWith('.json'));
+      assert.equal(files.length, 1);
+      const failure = JSON.parse(readFileSync(join(directory, files[0])));
+      assert.equal(failure.status, 'failed');
+      assert.equal(failure.identity.headSha, base);
+      assert.equal(failure.reason, result.stderr.trim());
+    }
   }
 });
 

@@ -10,6 +10,7 @@ type Observations = {
     readonly commandDigest: string;
     readonly commandStartedAt?: string;
     readonly launchStartedAt?: string;
+    readonly launchDigest?: string;
     readonly runtime: string;
     readonly headSha: string;
     readonly treeSha: string;
@@ -63,6 +64,7 @@ type Observations = {
 };
 
 export type VerificationTaskResult = Observations & {
+  readonly launchDigest?: string;
   readonly stage: 'execution' | 'preparation' | 'consumption';
   readonly reports: readonly { readonly path: string; readonly digest: string }[];
   readonly inputDigest: string | null;

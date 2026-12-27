@@ -8,7 +8,7 @@ import { isProsePath, resolveVerificationScope } from './detect-pr-verification-
 import { readVerificationCatalog } from './test-catalog.mjs';
 import { checkBuildMetadata, compareExecutions, ownsCommandLog, planExecutions } from './verification-executions.mjs';
 import { executionReports } from './verification-observer.mjs';
-import { checkLogOrigins } from './verification-origin.mjs';
+import { checkLocalLaunch, checkLogOrigins } from './verification-origin.mjs';
 import { passed, passedCommand, passedResult } from './verification-failure.mjs';
 import { orderedWithin, validTaskTimeline } from './verification-timing.mjs';
 import { checkResultFiles } from './verification-files.mjs';
@@ -23,7 +23,7 @@ const receiptSchema = JSON.parse(readFileSync(new URL('./local-verification-rece
 export const digest = (value) => createHash('sha256').update(value).digest('hex');
 
 export function semanticPlanDigest(plan) {
-  const { semanticDigest: _discard, attempt: _attempt, identity, ...rest } = plan;
+  const { semanticDigest: _discard, attempt: _attempt, launchDigest: _launch, identity, ...rest } = plan;
   return digest(JSON.stringify({
     ...rest,
     identity: { ...identity, root: '<checkout>', baseRef: identity.baseSha },
@@ -497,6 +497,7 @@ export function validateReceipt(receipt) {
   if (!validation.valid) return validation;
   try {
     for (const result of [receipt.hostChecks, ...receipt.taskResults]) checkLogOrigins(result);
+    checkLocalLaunch(receipt.hostChecks, receipt.taskResults);
   } catch (error) {
     return { valid: false, reason: error.message };
   }
@@ -706,6 +707,7 @@ export function validateReceiptEvidence(receipt, { worktree, receiptPath, receip
         return { valid: false, reason: `receipt execution report changed: ${name}` };
       }
     }
+    checkLocalLaunch(receipt.hostChecks, receipt.taskResults);
     const directory = dirname(receipt.logs.find(file => file.path.endsWith('/results/host-checks.json')).path);
     checkResultFiles(resolve(root, directory), [...receipt.taskResults, receipt.hostChecks]);
     checkArtifactDirectory(resolve(root, directory, '..', 'artifacts'), receipt.taskResults.flatMap(task => task.artifacts.map(file => file.path)));

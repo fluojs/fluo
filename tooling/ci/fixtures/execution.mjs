@@ -125,7 +125,7 @@ export function bindFixtureLogs(result, output) {
 export function fixtureBuild(plan, archive) {
   const outputs = plan.tasks.find(task => task.id === 'build')?.outputs ?? [];
   const buildMetadata = { headSha: plan.source.headSha, treeSha: plan.source.treeSha, imageKey: plan.environment.imageKey,
-    attempt: plan.attempt, planDigest: plan.semanticDigest, buildDirectories: plan.selection.buildDirectories,
+    attempt: plan.attempt, planDigest: plan.semanticDigest, launchDigest: plan.launchDigest, buildDirectories: plan.selection.buildDirectories,
     runtime: plan.environment.lock.node.primary.version, installationDigest: digest('links'), outputDigest: digest('outputs'),
     files: Object.fromEntries(outputs.filter(name => name !== 'build.json').map(name => [name, digest(archive)])) };
   return { buildMetadata, bytes: `${JSON.stringify(buildMetadata)}\n` };
@@ -176,7 +176,7 @@ function fixtureReport(plan, taskId, { index, runner, scope, files, shard }) {
     return {
       root, headSha: plan.source.headSha, treeSha: plan.source.treeSha, planDigest: plan.semanticDigest,
       runtime, commandDigest: commandDigest(command), commandStartedAt: fixtureInterval(task ?? plan, index).startedAt,
-      ...(taskId === 'host' ? { launchStartedAt: plan.launchTime ?? instant(0) } : {}),
+      ...(taskId === 'host' ? { launchStartedAt: plan.launchTime ?? instant(0) } : { launchDigest: plan.launchDigest }),
       ...(runner === 'node' ? { optionsMatch: true, groups: { declared: [], results: [], count: 0 },
         counts: { tests: cases.length, passed: cases.length, failed: 0, skipped: 0, todo: 0, cancelled: 0, suites: 0 },
         ...nodeInvocation(command, files, root) } : {}),
@@ -247,5 +247,5 @@ export function executionFixture(plan, taskId, inputDigest, output) {
   return { attempt, observations, reports, diagnostics, inputDigest: inputDigest ?? null,
     ...(host ? { root: plan.identity.root, checkout: plan.identity.root, startedAt: plan.launchTime ?? instant(0),
       driver: { node: `v${plan.environment.lock.node.primary.version}`, platform: 'linux', arch: 'arm64' } }
-      : { stage: 'execution', startedAt: instant(0), completedAt: instant(1000) }) };
+      : { stage: 'execution', launchDigest: plan.launchDigest, startedAt: instant(0), completedAt: instant(1000) }) };
 }

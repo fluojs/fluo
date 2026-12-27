@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { cpSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
+import { fixtureMarker } from './fixtures/command-capture.mjs';
 import { evidence } from './fixtures/evidence.mjs';
 import { digest, validateReceipt } from './local-verification.mjs';
 import { resultInventory } from './verification-files.mjs';
@@ -44,6 +45,38 @@ test('host launch: rebinding the receipt and result cannot move the recorded lau
   assert.equal(stream.local.valid, false);
   assert.match(stream.local.reason, /Node inventory/u);
   assert.throws(stream.native, /Node inventory/u);
+});
+
+test('local launch: relabeling a Linux task cannot reissue its silent command original', t => {
+  const fixture = evidence(t, { changedFiles: ['docs/guide.md'] });
+  const task = fixture.task('static');
+  const report = task.observations.find(item => item.scope === 'docs');
+  const original = readFileSync(join(fixture.output, task.logs[report.index].path));
+  fixture.capture(task, 0, { stdout: '', stderr: '' });
+  const launch = task.launchDigest;
+  assert.equal(fixture.inspect(task).local.valid, true);
+
+  task.launchDigest = digest('another launch');
+  const reject = reason => {
+    const changed = fixture.inspect(task);
+    assert.equal(changed.matches, false);
+    assert.match(changed.local.reason, reason);
+    assert.throws(changed.native, reason);
+  };
+  reject(/source static/u);
+  report.launchDigest = task.launchDigest;
+  fixture.events(task, report);
+  reject(/Node inventory/u);
+  fixture.capture(task, report.index, { stdout: fixtureMarker(report), stderr: '' });
+  reject(/command origin static:0/u);
+
+  task.launchDigest = launch;
+  report.launchDigest = launch;
+  fixture.events(task, report);
+  fixture.capture(task, report.index, { stdout: original, stderr: '' });
+  const restored = fixture.inspect(task);
+  assert.equal(restored.local.valid, true);
+  assert.doesNotThrow(restored.native);
 });
 
 test('ordinary commands: rehashing an equal-length replacement cannot issue a worker original', t => {

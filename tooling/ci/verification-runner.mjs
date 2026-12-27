@@ -51,8 +51,9 @@ export function validatePlan(plan, catalogRoot = process.cwd()) {
   const lock = loadWorkspaceEnvironmentLock(catalogRoot);
   const canonical = buildVerificationPlan({ changedFiles: plan.changedFiles, identity: plan.identity,
     manifest, lock, profile: plan.profile, root: catalogRoot, forceFull: plan.forceFull });
-  const { attempt, ...semantic } = plan;
+  const { attempt, launchDigest, ...semantic } = plan;
   if (attempt !== undefined && (typeof attempt !== 'string' || !/^[a-z0-9:-]{1,100}$/u.test(attempt))
+    || launchDigest !== undefined && (!attempt || typeof launchDigest !== 'string' || !sha256.test(launchDigest))
     || JSON.stringify(canonical) !== JSON.stringify(semantic)) {
     throw new TypeError('frozen plan differs from canonical catalog, profile or environment');
   }
@@ -103,7 +104,9 @@ export function validateTaskResult(plan, task, result, output, artifacts) {
   if (!selectedToolsMatch(taskToolPolicy(plan.environment.lock, task), result.environment.selected)) {
     throw new TypeError(`selected task tools mismatch: ${task.id}`);
   }
-  if (result.attempt !== attemptFor(plan, output)) throw new TypeError(`verification execution mismatch: attempt ${task.id}`);
+  if (result.attempt !== attemptFor(plan, output) || plan.launchDigest !== undefined && result.launchDigest !== plan.launchDigest) {
+    throw new TypeError(`verification execution mismatch: attempt ${task.id}`);
+  }
   const logRoot = realpathSync(output);
   const artifactRoot = realpathSync(artifacts);
   checkTaskOutputs(result, task.outputs);
@@ -394,7 +397,7 @@ export function restoreBuildInputs(plan, task, artifacts, root, metadataDigest) 
   const metadata = JSON.parse(bytes);
   if (metadata.headSha !== plan.source.headSha || metadata.treeSha !== plan.source.treeSha
     || metadata.imageKey !== plan.environment.imageKey) throw new TypeError('build artifact source mismatch');
-  if (metadata.attempt !== plan.attempt || metadata.planDigest !== plan.semanticDigest
+  if (metadata.attempt !== plan.attempt || metadata.planDigest !== plan.semanticDigest || metadata.launchDigest !== plan.launchDigest
     || JSON.stringify(metadata.buildDirectories) !== JSON.stringify(plan.selection.buildDirectories)) {
     throw new TypeError('build artifact inventory mismatch');
   }
@@ -499,6 +502,7 @@ export function installationDigest(root) {
 
 function insideTask(plan, task, output, artifacts, preparing) {
   const attempt = process.env.FLUO_TASK_ATTEMPT;
+  const { launchDigest } = plan;
   const count = preparationLength(plan, task);
   if (preparing && !count) throw new Error('unexpected preparation phase');
   const consuming = !preparing && count > 0;
@@ -529,11 +533,12 @@ function insideTask(plan, task, output, artifacts, preparing) {
   const checkpoint = join(output, `${task.id}.partial.json`);
   const restored = consuming ? null : restoreBuildInputs({ ...plan, attempt }, task, artifacts, root, process.env.FLUO_INPUT_DIGEST);
   if (consuming) {
-    if (bootstrap.attempt !== attempt || bootstrap.taskId !== task.id || bootstrap.planDigest !== plan.semanticDigest || commands.length !== count) {
+    if (bootstrap.attempt !== attempt || bootstrap.taskId !== task.id || bootstrap.planDigest !== plan.semanticDigest
+      || bootstrap.launchDigest !== launchDigest || commands.length !== count) {
       throw new Error('invalid preparation result');
     }
     const receipt = JSON.parse(readFileSync(join(preparedRoot, '.omo/verification/prepared-build.json'), 'utf8'));
-    if (receipt.runtime !== version || receipt.imageKey !== plan.environment.imageKey
+    if (receipt.runtime !== version || receipt.imageKey !== plan.environment.imageKey || receipt.launchDigest !== launchDigest
       || installationDigest(preparedRoot) !== bootstrap.installationDigest
       || JSON.stringify(buildOutputs(preparedRoot, directories)) !== JSON.stringify(receipt.state.files)) {
       throw new Error('prepared build changed before consumption');
@@ -565,7 +570,7 @@ function insideTask(plan, task, output, artifacts, preparing) {
     const argv = command.executable === 'pnpm' ? ['/opt/pnpm/bin/pnpm.cjs', ...command.argv] : command.argv;
     const suites = plan.executions.filter(suite => suite.taskId === task.id && suite.index === index);
     const binding = { ...observerBinding({ ...identityBefore, taskId: task.id, attempt, planDigest: plan.semanticDigest }, index),
-      commandStartedAt: started };
+      launchDigest, commandStartedAt: started };
     const run = observer => {
       const result = spawnSync(executable, argv, {
         cwd: resolve(root, command.cwd), maxBuffer: 128 * 1024 * 1024,
@@ -588,7 +593,7 @@ function insideTask(plan, task, output, artifacts, preparing) {
       const stamp = command.executable === 'bun' ? bunStamp(binding, command, root) : '';
       recordCommandLog({ ...binding, environment, commands, logs }, index, { output, child: result, stamp });
       // Preserve termination before parsing potentially incomplete runner output.
-      writeFileSync(checkpoint, JSON.stringify({ taskId: task.id, attempt, commands, logs, observations }));
+      writeFileSync(checkpoint, JSON.stringify({ taskId: task.id, attempt, launchDigest, commands, logs, observations }));
       return result;
     };
     try {
@@ -606,9 +611,9 @@ function insideTask(plan, task, output, artifacts, preparing) {
     if (task.id === 'build' && index === 1) produced = buildOutputs(root, directories);
   }
   if (!failure && preparing) {
-    const record = recordPreparedBuild(root, plan.environment.imageKey, directories, plan.semanticDigest, version, restored?.outputs);
+    const record = recordPreparedBuild(root, plan.environment.imageKey, directories, plan.semanticDigest, version, restored?.outputs, launchDigest);
     const { files } = JSON.parse(readFileSync(record, 'utf8')).state;
-    writeFileSync(progress, JSON.stringify({ taskId: task.id, planDigest: plan.semanticDigest,
+    writeFileSync(progress, JSON.stringify({ taskId: task.id, planDigest: plan.semanticDigest, launchDigest,
       directories: [...new Set(files.map(({ path }) => path.split('/').slice(0, 2).join('/')))],
       installationDigest: links, environment, commands, logs, startedAt, observations, attempt }));
     return { status: 'prepared', taskId: task.id };
@@ -628,7 +633,7 @@ function insideTask(plan, task, output, artifacts, preparing) {
       execute('tar', ['-cf', join(artifacts, 'runtime-floor.tar'), '-C', join(root, '.omo/verification/runtime-floor'), '.']);
       archiveNames.push('runtime-floor.tar');
     }
-    buildMetadata = { headSha: plan.source.headSha, treeSha: plan.source.treeSha, imageKey: plan.environment.imageKey, attempt,
+    buildMetadata = { headSha: plan.source.headSha, treeSha: plan.source.treeSha, imageKey: plan.environment.imageKey, attempt, launchDigest,
       planDigest: plan.semanticDigest, buildDirectories: plan.selection.buildDirectories, runtime: version,
       outputDigest: digest(JSON.stringify(produced)), installationDigest: links,
       files: Object.fromEntries(archiveNames.map((name) => [name, hashFile(join(artifacts, name))])) };
@@ -649,7 +654,7 @@ function insideTask(plan, task, output, artifacts, preparing) {
     stage: preparing ? 'preparation' : 'execution',
     headSha: plan.source.headSha, treeSha: plan.source.treeSha,
     planDigest: plan.semanticDigest, imageKey: plan.environment.imageKey,
-    environment, commands, logs, observations, attempt, inputDigest: process.env.FLUO_INPUT_DIGEST || null,
+    environment, commands, logs, observations, attempt, launchDigest, inputDigest: process.env.FLUO_INPUT_DIGEST || null,
     artifacts: artifactsWritten, buildMetadata, diagnostics, startedAt, completedAt: new Date().toISOString() };
   if (!failure) {
     try {
@@ -718,7 +723,7 @@ export function runTask(plan, taskId, output, artifacts, planPath, sourceRoot = 
   } catch (error) {
     const checkpoint = join(output, `${task.id}.partial.json`);
     const partial = existsSync(path) ? path : checkpoint;
-    const owner = { taskId, attempt: attemptFor(plan, output), ...plan.source, planDigest: plan.semanticDigest };
+    const owner = { taskId, attempt: attemptFor(plan, output), ...plan.source, planDigest: plan.semanticDigest, launchDigest: plan.launchDigest };
     const progress = readProgress(partial, owner);
     let cause = taskFailure(error, progress, { output, task });
     const reason = message(cause);
