@@ -43,6 +43,19 @@ export function checkExclusions(report) {
         item.status !== 'passed' || !pending.delete(JSON.stringify([item.file, item.id])))) {
       throw new TypeError(`verification execution mismatch: Node suite inventory ${report.taskId}`);
     }
+    const { counts, cases } = report;
+    const leaves = new Set(report.declared);
+    if (!Array.isArray(report.declared) || report.declared.length !== report.count || leaves.size !== report.count
+      || cases.length !== report.count || cases.some(item => !leaves.delete(JSON.stringify([item.file, item.id])))) {
+      throw new TypeError(`verification execution mismatch: Node case inventory ${report.taskId}`);
+    }
+    if (counts?.tests !== report.count || counts.suites !== count || counts.failed !== 0 || counts.cancelled !== 0
+      || counts.passed !== cases.filter(item => item.status === 'passed').length
+      || counts.skipped !== cases.filter(item => item.status === 'skipped').length
+      || counts.todo !== cases.filter(item => item.status === 'todo').length
+      || counts.tests !== counts.passed + counts.skipped + counts.todo) {
+      throw new TypeError(`verification execution mismatch: Node summary ${report.taskId}`);
+    }
   }
   for (const item of report.cases) {
     if (item.status === 'todo') throw new TypeError(`verification execution mismatch: todo ${item.file}:${item.name}`);

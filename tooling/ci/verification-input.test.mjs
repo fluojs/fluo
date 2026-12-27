@@ -1,16 +1,72 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { buildVerificationPlan, digest } from './local-verification.mjs';
+import { materializeReceipt, verificationInputs } from './fixtures/receipt.mjs';
+import { observeCommand } from './verification-observer.mjs';
 
 const base = 'a'.repeat(40);
 const identity = { baseRef: base, baseSha: base, changedFilesDigest: digest(''), clean: true,
   diffDigest: digest(''), headSha: 'b'.repeat(40), mergeBase: base,
   root: '/fixture', treeSha: 'c'.repeat(40), worktreeStatusDigest: digest('') };
 const frozen = { ...buildVerificationPlan({ identity, changedFiles: [] }), attempt: '842:2' };
+
+test('runner CLI: retain the first failure, release staging independently and seal only a clean success', t => {
+  const root = mkdtempSync(join(tmpdir(), 'runner-cause-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, 'tooling/ci'), { recursive: true });
+  for (const file of ['local-verification-manifest.json', 'environment.lock.json', 'Dockerfile']) {
+    copyFileSync(join(import.meta.dirname, file), join(root, 'tooling/ci', file));
+  }
+  verificationInputs(root);
+  const { packageManager } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url)));
+  writeFileSync(join(root, 'package.json'), JSON.stringify({ private: true, packageManager }));
+  const plan = { ...buildVerificationPlan({ root, identity: { ...identity, root }, changedFiles: [] }), attempt: frozen.attempt };
+  writeFileSync(join(root, 'plan.json'), JSON.stringify(plan));
+  materializeReceipt(plan);
+  for (const [mode, expected] of [
+    ['create', /no space left/u], ['create-cleanup', /no space left.*daemon unavailable/su],
+    ['launch-cleanup', /worker exited.*daemon unavailable.*ENOENT/su],
+    ['launch-signal-broken-partial-cleanup', /SIGTERM.*daemon unavailable.*JSON/su],
+    ['launch-stale-partial', /worker exited.*stale task progress: attempt/su],
+    ['launch-broken', /worker exited.*JSON/su], ['cleanup', /daemon unavailable/u], ['restored', null],
+  ]) {
+    const result = spawnSync(process.execPath, ['--import', new URL('./fixtures/runner-commands.mjs', import.meta.url).href,
+      join(import.meta.dirname, 'verification-runner.mjs'), '--task', 'build', '--plan', 'plan.json',
+      '--output', `${mode}/results`, '--artifacts', `${mode}/artifacts`], { cwd: root, encoding: 'utf8', timeout: 30_000,
+      env: { ...process.env, NODE_OPTIONS: undefined, NODE_TEST_CONTEXT: undefined, FAULT: mode,
+        GITHUB_ACTIONS: 'true', GITHUB_RUN_ID: '842', GITHUB_RUN_ATTEMPT: '2', FLUO_CI_ATTEMPT: '842:2' } });
+
+    assert.equal(result.status, expected ? 1 : 0, result.stderr);
+    const files = readdirSync(join(root, mode), { recursive: true });
+    assert.equal(files.some(name => name.startsWith('fluo-verification-source-')), false, mode);
+    assert.equal(files.some(name => name.endsWith('/producer.json')), !expected, mode);
+    if (!expected) continue;
+    assert.match(result.stderr, expected);
+    const evidence = files.filter(name => name.startsWith('results/')
+      && (mode === 'launch-broken' ? name.includes('/failure-') : name.endsWith('/build.json')));
+    assert.equal(evidence.length, 1);
+    const failure = JSON.parse(readFileSync(join(root, mode, evidence[0])));
+    assert.equal(failure.stage, mode.startsWith('create') ? 'preparation' : 'execution');
+    assert.equal(failure.status, 'failed');
+    assert.equal(failure.reason, result.stderr.trim());
+    if (mode.includes('broken')) assert.match(failure.unreadableProgress, /JSON/u);
+    if (mode.includes('stale')) assert.doesNotMatch(failure.reason, /earlier/u);
+  }
+});
+
+test('observer: a malformed optional report does not replace child termination', () => {
+  const command = { executable: 'node', argv: ['--test'] };
+  const context = { root: process.cwd(), binding: { index: 2 }, suites: [{ runner: 'node', scope: 'host' }] };
+  assert.throws(() => observeCommand(context, command, env => {
+    const { directory } = JSON.parse(env.FLUO_TEST_OBSERVER);
+    writeFileSync(join(directory, 'partial.json'), '{');
+    return spawnSync(process.execPath, ['-e', 'console.error("worker stopped");process.exitCode=7'], { encoding: 'utf8' });
+  }), /exit 7.*worker stopped.*JSON/su);
+});
 
 for (const [label, args, bytes, reason] of [
   ['invalid JSON', ['--host-checks'], '{', /JSON/u],

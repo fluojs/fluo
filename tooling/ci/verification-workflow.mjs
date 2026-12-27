@@ -1,9 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { checkResultFiles, resultInventory } from './verification-files.mjs';
 import { executionReports } from './verification-observer.mjs';
+import { message } from './verification-failure.mjs';
+
+// A broken task checkpoint is kept in place. Only the fallback written for
+// this exception in this producer can stand in for it.
+const retained = new WeakMap();
 
 export function workflowAttempt(env = process.env) {
   if (env.GITHUB_ACTIONS !== 'true') return undefined;
@@ -19,12 +24,13 @@ export function workflowAttempt(env = process.env) {
 // validating the plan. Never name a file from an untrusted task or attempt.
 export function retainFailure(output, details, error) {
   const id = randomUUID();
-  const reason = error instanceof Error ? error.message : String(error);
+  const reason = message(error);
   try {
     mkdirSync(output, { recursive: true });
     writeFileSync(join(output, `failure-${id}.json`), JSON.stringify({
       ...details, failureId: id, status: 'failed', reason, recordedAt: new Date().toISOString(),
     }), { flag: 'wx' });
+    if (error instanceof Error) retained.set(error, resolve(output));
   } catch (secondary) {
     process.stderr.write(`${reason}\nUnable to retain runner failure: ${String(secondary)}\n`);
   }
@@ -32,10 +38,17 @@ export function retainFailure(output, details, error) {
 
 // A broken checkpoint is secondary evidence, not the worker's exit cause.
 // Preserve the bytes in place rather than parsing over the first failure.
-export function readProgress(path) {
+export function readProgress(path, expected = {}) {
   if (!existsSync(path)) return {};
   try {
-    return JSON.parse(readFileSync(path, 'utf8'));
+    const file = lstatSync(path);
+    if (!file.isFile() || file.nlink !== 1) throw new TypeError('invalid task progress file');
+    const progress = JSON.parse(readFileSync(path, 'utf8'));
+    if (!progress || typeof progress !== 'object' || Array.isArray(progress)) throw new TypeError('invalid task progress');
+    for (const [key, value] of Object.entries(expected)) {
+      if (Object.hasOwn(progress, key) && progress[key] !== value) throw new TypeError(`stale task progress: ${key}`);
+    }
+    return progress;
   } catch (error) {
     return { unreadableProgress: String(error) };
   }
@@ -149,8 +162,8 @@ export function produceWorkflowResult(output, binding, produce) {
     return result;
   } catch (error) {
     const recorded = readProgress(join(root, `${binding.task}.json`));
-    if (recorded?.status !== 'failed' || recorded.planDigest !== binding.planDigest || !recorded.stage
-      || binding.attempt && recorded.attempt !== binding.attempt) {
+    if (retained.get(error) !== root && (recorded.status !== 'failed' || recorded.reason !== message(error)
+      || recorded.planDigest !== binding.planDigest || !recorded.stage || binding.attempt && recorded.attempt !== binding.attempt)) {
       retainFailure(root, { ...producer, step, stage: step === 'source' ? 'preparation' : 'publication' }, error);
     }
     throw error;

@@ -17,7 +17,7 @@ export function inventoryMarker(report, cases = report.cases) {
     JSON.stringify([file, id, status, reason, name, project, surface, startTime, duration])).sort();
   return hash([attempt, headSha, treeSha, planDigest, taskId, index, root, runtime, commandDigest, commandStartedAt,
     runner, scope, shard, argv, cwd, run, entries, report.selection, report.nativeDigest,
-    ...(runner === 'node' ? [report.groups, report.next, report.traceDigest] : [])]);
+    ...(runner === 'node' ? [report.groups, report.counts, report.next, report.traceDigest] : [])]);
 }
 
 export function checkVitestSelection(report) {

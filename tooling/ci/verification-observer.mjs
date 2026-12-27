@@ -7,6 +7,7 @@ import { checkOrigins, runnerOrigin, verifyRunnerOutput } from './verification-e
 import { checkLogOrigins, commandDigest } from './verification-origin.mjs';
 import { checkDiagnostics, ownsTraces, traceRoot } from './verification-files.mjs';
 import { buildSource, checkFloorOutput, checkTaskOutputs } from './verification-outputs.mjs';
+import { subsequent, termination, withCleanup } from './verification-failure.mjs';
 
 // A reduced runner checkout can execute non-product commands without the
 // example. Captures always require the product owner's executable plan.
@@ -144,7 +145,21 @@ function bunReport(binding, stream) {
     declared: cases.map(item => JSON.stringify([item.file, item.id])) };
 }
 
-export function observeCommand({ suites, binding, root, output }, command, run) {
+export function observeCommand(context, command, run) {
+  let child;
+  try {
+    return observe(context, command, env => {
+      child = run(env);
+      return child;
+    });
+  } catch (error) {
+    const exit = child && termination(child);
+    if (exit === undefined) throw error;
+    throw subsequent(new Error(`command ${context.binding.index} failed: ${exit}\n${child.stderr ?? ''}`), error);
+  }
+}
+
+function observe({ suites, binding, root, output }, command, run) {
   if (!suites.length) return { result: run({}), observations: [] };
   const finish = (result, observations) => {
     if (output && observations.length) {
@@ -159,7 +174,7 @@ export function observeCommand({ suites, binding, root, output }, command, run) 
       commandDigest: commandDigest(command) }, `${result.stdout ?? ''}${result.stderr ?? ''}`)] : []);
   }
   const directory = mkdtempSync(join(tmpdir(), 'fluo-observe-'));
-  try {
+  return withCleanup(() => {
     const nodeScope = suites.find(suite => suite.runner === 'node')?.scope;
     const vitestFiles = Object.fromEntries(suites.filter(suite => suite.runner === 'vitest')
       .map(suite => [suite.scope, suite.files]));
@@ -200,7 +215,5 @@ export function observeCommand({ suites, binding, root, output }, command, run) 
       }
     }
     return finish(result, observations);
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
+  }, () => rmSync(directory, { recursive: true, force: true }));
 }

@@ -191,6 +191,7 @@ export async function* nodeEvents(events) {
   const declared = [];
   const cases = [];
   const groups = { declared: [], results: [] };
+  const occurrences = new Map();
   const evidence = [];
   for await (const event of events) {
     const { type, data } = event;
@@ -200,7 +201,7 @@ export async function* nodeEvents(events) {
     if (type === 'test:summary' && !data.file) {
       const next = data.success && context.nodeScope === 'next' && evidence.length ? nextSnapshot(context.root, evidence) : undefined;
       record('node', context.nodeScope, declared, cases, data.counts.tests, data.success ? 'passed' : 'failed',
-        { groups: { ...groups, count: data.counts.suites }, next });
+        { counts: data.counts, groups: { ...groups, count: data.counts.suites }, next });
     }
     // A skipped describe can finish successfully without ever enqueueing a
     // leaf. Its disposition is absent from the summary's test skip count.
@@ -208,12 +209,19 @@ export async function* nodeEvents(events) {
     if ((kind === 'suite' || kind === 'test')
       && data.file && !(data.line === 1 && data.column === 1 && !data.entryFile && data.name === relative(process.cwd(), data.file))) {
       const file = relative(context.root, data.entryFile ?? data.file);
-      const identity = [data.line, data.column, data.name];
-      if (kind === 'suite') identity.push(data.testId, data.parentId);
+      const identity = [data.line, data.column, data.name, data.testId, data.parentId, data.nesting];
+      // Node 24.11 emits neither ID. Match multiplicities independently on
+      // each side; testNumber is terminal-only and offset across files.
+      if (data.testId === undefined && data.parentId === undefined) {
+        const location = JSON.stringify([file, kind, type === 'test:enqueue', identity]);
+        const ordinal = (occurrences.get(location) ?? 0) + 1;
+        occurrences.set(location, ordinal);
+        identity.push(ordinal);
+      }
       const item = { file, id: JSON.stringify(identity), name: data.name };
       if (type === 'test:enqueue') (kind === 'suite' ? groups.declared : declared).push(key(item));
       else (kind === 'suite' ? groups.results : cases).push({
-        ...item, status: type === 'test:fail' ? 'failed' : data.todo ? 'todo' : data.skip ? 'skipped' : 'passed',
+        ...item, status: type === 'test:fail' ? 'failed' : data.todo !== undefined ? 'todo' : data.skip !== undefined ? 'skipped' : 'passed',
         reason: typeof data.skip === 'string' ? data.skip
           : kind === 'test' && data.skip && process.platform === 'linux' ? nodeExclusion(item) : undefined });
     }

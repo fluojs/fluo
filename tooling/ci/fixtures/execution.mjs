@@ -156,6 +156,7 @@ function fixtureReport(plan, taskId, { index, runner, scope, files, shard }) {
       root, headSha: plan.source.headSha, treeSha: plan.source.treeSha, planDigest: plan.semanticDigest,
       runtime, commandDigest: commandDigest(command), commandStartedAt: task && fixtureInterval(task, index).startedAt,
       ...(runner === 'node' ? { optionsMatch: true, groups: { declared: [], results: [], count: 0 },
+        counts: { tests: cases.length, passed: cases.length, failed: 0, skipped: 0, todo: 0, cancelled: 0, suites: 0 },
         ...nodeInvocation(command, files, root) } : {}),
       ...(scope === 'next' ? { next: nextFixture(runtime, plan.attempt).snapshot } : {}),
       ...(command.env?.FLUO_BACKGROUND_EVIDENCE ? { traceDigest: digest(JSON.stringify([[trace, digest(traceBytes)]])) } : {}),

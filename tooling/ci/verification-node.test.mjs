@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { evidence } from './fixtures/evidence.mjs';
-import { checkNodeInvocation } from './verification-node.mjs';
+import { checkExclusions, checkNodeInvocation } from './verification-node.mjs';
 import { observeCommand } from './verification-observer.mjs';
 
 const repo = fileURLToPath(new URL('../../', import.meta.url));
@@ -27,13 +27,22 @@ test('Node: real nested suite skip, todo and active focus cannot hide behind a p
     test('baseline', () => {});
     describe('outer', () => describe('required', {
       skip: mode === 'skip', todo: mode === 'todo', only: mode === 'focus',
-    }, () => test('nested leaf', { skip: mode === 'leaf' }, () => {})));
+    }, () => test('nested leaf', { skip: mode === 'leaf' }, t => {
+      if (mode === 'empty skip') return t.skip('');
+      if (mode === 'empty todo') return t.todo('');
+    })));
+    if (mode === 'siblings') {
+      for (const family of ['A', 'B']) describe(family, () => describe('inner', () => test('same', () => {})));
+      test('parent', { concurrency: true }, async t => {
+        await Promise.all([1, 2].map(() => t.test('same', () => {})));
+      });
+    }
   `);
   host.root = root;
   host.driver = { node: process.version, platform: process.platform, arch: process.arch };
   const { headSha, treeSha, attempt, planDigest } = host;
   const binding = { taskId: 'host', index: 0, headSha, treeSha, attempt, planDigest };
-  for (const mode of ['normal', 'skip', 'todo', 'leaf', 'focus', 'restored']) {
+  for (const mode of ['normal', 'skip', 'todo', 'leaf', 'empty skip', 'empty todo', 'focus', 'siblings', 'restored']) {
     const { result, observations } = observeCommand({ root, binding, suites: [{ runner: 'node', scope: 'host' }] },
       command, env => spawnSync(process.execPath, command.argv, { cwd: root, encoding: 'utf8', timeout: 20_000,
         env: { ...process.env, ...env, PROBE_MODE: mode, NODE_TEST_CONTEXT: undefined,
@@ -46,15 +55,44 @@ test('Node: real nested suite skip, todo and active focus cannot hide behind a p
 
     const checked = fixture.inspect(host);
 
-    if (mode === 'normal' || mode === 'restored') {
+    if (mode === 'siblings') {
+      assert.equal(report.count, 7);
+      assert.equal(checked.local.valid, true, checked.local.reason);
+      assert.equal(checked.matches, true);
+      assert.equal(checked.native().length, fixture.receipt.taskResults.length);
+      const siblings = report.cases.filter(item => item.name === 'same');
+      assert.equal(new Set(siblings.map(item => item.id)).size, 4);
+      if (process.version !== 'v24.11.0') {
+        const ids = siblings.map(item => JSON.parse(item.id));
+        assert.equal(new Set(ids.map(id => id[3])).size, 4);
+        assert.equal(new Set(ids.map(id => id[4])).size, 3);
+      }
+      const duplicate = structuredClone(report);
+      duplicate.cases[1] = duplicate.cases[0];
+      assert.throws(() => checkExclusions(duplicate), /case inventory/u);
+      const missing = structuredClone(report);
+      missing.groups.results.pop();
+      assert.throws(() => checkExclusions(missing), /suite inventory/u);
+      for (const field of ['passed', 'skipped', 'todo', 'tests', 'suites', 'failed', 'cancelled']) {
+        const altered = structuredClone(report);
+        altered.counts[field]++;
+        assert.throws(() => checkExclusions(altered), /Node summary/u);
+      }
+    } else if (mode === 'normal' || mode === 'restored') {
       assert.equal(report.count, 2);
       assert.equal(checked.local.valid, true, checked.local.reason);
       assert.equal(checked.matches, true);
       assert.equal(checked.native().length, fixture.receipt.taskResults.length);
     } else {
       if (mode === 'skip') assert.deepEqual(report.cases.map(item => item.name), ['baseline']);
+      if (mode.startsWith('empty ')) {
+        const status = mode === 'empty skip' ? 'skipped' : 'todo';
+        assert.equal(report.cases.find(item => item.name === 'nested leaf').status, status);
+        assert.equal(report.counts[status], 1);
+        assert.equal(report.counts.passed, 1);
+      }
       const reason = mode === 'focus' ? /invocation|ineligible skip/u
-        : mode === 'leaf' ? /ineligible skip/u : /Node suite inventory/u;
+        : mode === 'empty todo' ? /todo/u : mode === 'leaf' || mode === 'empty skip' ? /ineligible skip/u : /Node suite inventory/u;
       assert.equal(checked.matches, false);
       assert.equal(checked.local.valid, false);
       assert.match(checked.local.reason, reason);
@@ -102,6 +140,7 @@ test('pnpm Node owners: actual glob expansion, package cwd and tsx -> admit only
     assert.equal(observations.length, 1);
     const [record] = observations;
     assert.deepEqual(record.cases.map(item => item.file).sort(), files.toSorted());
+    checkExclusions(record);
 
     const verify = child => checkNodeInvocation(child, command(argv), root);
 
