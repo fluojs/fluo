@@ -14,7 +14,8 @@ import { bunStamp, commandDigest, commandSource, logOrigin } from '../verificati
 export const fixtureTap = 'TAP version 13\nok 1 - fixture\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n';
 
 export function fixtureInterval(task, index) {
-  const owner = task.commands.findIndex(({ argv }) => argv.some(arg => arg.startsWith('--outputFile=')
+  if (task.hostTime) return { startedAt: task.hostTime, finishedAt: task.hostTime };
+  const owner = (task.commands ?? task.hostChecks).findIndex(({ argv }) => argv.some(arg => arg.startsWith('--outputFile=')
     || ['capture', 'test:browser', 'test:smoke', 'sandbox:matrix'].includes(arg)));
   if (index === owner) return { startedAt: instant(40), finishedAt: instant(800) };
   const start = index < owner ? index + 1 : 810 + index * 5;
@@ -168,7 +169,7 @@ function fixtureReport(plan, taskId, { index, runner, scope, files, shard }) {
       : scope === 'packed' ? '/consumer' : `/tmp/fluo-${taskId}`;
     return {
       root, headSha: plan.source.headSha, treeSha: plan.source.treeSha, planDigest: plan.semanticDigest,
-      runtime, commandDigest: commandDigest(command), commandStartedAt: fixtureInterval(task ?? { commands: plan.hostChecks }, index).startedAt,
+      runtime, commandDigest: commandDigest(command), commandStartedAt: fixtureInterval(task ?? plan, index).startedAt,
       ...(runner === 'node' ? { optionsMatch: true, groups: { declared: [], results: [], count: 0 },
         counts: { tests: cases.length, passed: cases.length, failed: 0, skipped: 0, todo: 0, cancelled: 0, suites: 0 },
         ...nodeInvocation(command, files, root) } : {}),

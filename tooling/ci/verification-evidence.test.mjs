@@ -44,6 +44,26 @@ for (const [id, defect, mutate] of [
   });
 }
 
+test('local receipt: host commands must fit its clock, not the Linux task clock', t => {
+  const fixture = evidence(t, { changedFiles: ['docs/guide.md'] });
+  const { receipt } = fixture;
+  const host = receipt.hostChecks;
+  const [{ startedAt, finishedAt }] = host.commands;
+  const check = (start, end, accepted) => {
+    receipt.startedAt = start;
+    receipt.completedAt = end;
+    const checked = fixture.inspect(host);
+    assert.equal(checked.local.valid, accepted, checked.local.reason);
+    assert.equal(checked.matches, accepted);
+    if (!accepted) assert.match(checked.local.reason, /host timeline/u);
+    assert.doesNotThrow(checked.native);
+  };
+
+  check(new Date(Date.parse(startedAt) + 1).toISOString(), finishedAt, false);
+  check(startedAt, new Date(Date.parse(finishedAt) - 1).toISOString(), false);
+  check(startedAt, finishedAt, true);
+});
+
 test('receipt and aggregate: complete nested captures -> both accept the same artifacts', t => {
   const fixture = evidence(t);
 

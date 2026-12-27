@@ -45,7 +45,7 @@ export function receiptFor(plan, output, ok = true) {
   const hostChecks = {
     ...executionFixture(current, 'host', undefined, output),
     status: ok ? 'passed' : 'failed', planDigest, headSha: plan.source.headSha, treeSha: plan.source.treeSha,
-    commands: plan.hostChecks.map((command, index) => ({ command, ...fixtureInterval({ commands: plan.hostChecks }, index),
+    commands: plan.hostChecks.map((command, index) => ({ command, ...fixtureInterval(plan, index),
       exitCode: ok ? 0 : 1, signal: null, spawnError: null })),
     logs: plan.hostChecks.map((_, index) => ({ path: `host-check-${index}.log`, digest: digest(fixtureLog(current, 'host', { index, text: 'log' })) })),
   };
@@ -91,7 +91,8 @@ export function receiptFor(plan, output, ok = true) {
     artifacts: taskResults.flatMap((result) => result.artifacts.map((file) => ({
       path: `.omo/verification/ci-parity/runner/artifacts/${file.path}`, digest: file.digest,
     }))),
-    startedAt: '2026-09-14T00:00:00.000Z', completedAt: '2026-09-14T00:00:01.000Z',
+    startedAt: plan.hostTime ?? '2026-09-14T00:00:00.000Z',
+    completedAt: plan.hostTime ? new Date(Date.parse(plan.hostTime) + 1000).toISOString() : '2026-09-14T00:00:01.000Z',
   };
 }
 

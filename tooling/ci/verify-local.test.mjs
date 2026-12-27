@@ -204,7 +204,8 @@ const environment = (lock,runtime) => ({
   docker:{reachable:true,version:'fixture',cliVersion:lock.docker.version},
   redis:{ping:'PONG',image:lock.redis.image},watch:{linuxVolume:true,event:'change'}
 });
-export function runHostChecks(plan, output) {
+export function runHostChecks(input, output) {
+  const plan = { ...input, hostTime: new Date().toISOString() };
   const logs=plan.hostChecks.map((_,index)=>{
     const text=fixtureLog(plan,'host',{index,text:'host execution boundary'});
     const path='host-check-'+index+'.log'; put(join(output,path),text);
@@ -213,7 +214,7 @@ export function runHostChecks(plan, output) {
   const result={status:'passed',headSha:plan.source.headSha,treeSha:plan.source.treeSha,
     ...executionFixture(plan,'host',undefined,output),
     planDigest:plan.semanticDigest,logs,
-    commands:plan.hostChecks.map((command,index)=>({command,...fixtureInterval({commands:plan.hostChecks},index),exitCode:0,signal:null,spawnError:null}))};
+    commands:plan.hostChecks.map((command,index)=>({command,...fixtureInterval(plan,index),exitCode:0,signal:null,spawnError:null}))};
   put(join(output,'host-checks.json'),JSON.stringify(bindFixtureLogs(result,output)));
   return result;
 }

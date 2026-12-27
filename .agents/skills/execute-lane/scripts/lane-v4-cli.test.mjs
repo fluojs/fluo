@@ -2606,15 +2606,10 @@ if (args[0] === 'repo' && args[1] === 'view' && args.some(arg => arg.startsWith(
     const identity = collectIdentity(worktree, base);
     const plan = buildVerificationPlan({ changedFiles: identity.changedFiles, identity, forceFull, root: worktree,
       manifest: readVerificationManifest(join(worktree, 'tooling/ci/local-verification-manifest.json')) });
-    const receipt = {
-      ...materializeReceipt(plan, ok),
-      startedAt: entry.facts.review?.accepted_at
-        ? new Date(Date.parse(entry.facts.review.accepted_at) + 1000).toISOString()
-        : new Date().toISOString(),
-      completedAt: entry.facts.review?.accepted_at
-        ? new Date(Date.parse(entry.facts.review.accepted_at) + 2000).toISOString()
-        : new Date().toISOString(),
-    };
+    const startedAt = entry.facts.review?.accepted_at
+      ? new Date(Date.parse(entry.facts.review.accepted_at) + 1000).toISOString()
+      : new Date().toISOString();
+    const receipt = materializeReceipt({ ...plan, hostTime: startedAt }, ok);
     const path = join(worktree, '.omo/verification/receipt.json');
     writeFileSync(path, `${JSON.stringify(receipt)}\n`);
     const bytes = readFileSync(path);
@@ -5624,6 +5619,14 @@ test('CLI: canonical receipts bind to passing review, execution order and curren
   // deterministic without sleeping or depending on process scheduling.
   setAcceptedAt('2100-01-01T00:00:00.000Z');
   assert.match(f.set('local-checks', oldReceipt, review.head_sha, false).stderr, /must start after/u);
+  const oldPath = join(f.worktree, oldReceipt.receiptPath);
+  const original = readFileSync(oldPath);
+  const shifted = { ...JSON.parse(original), startedAt: '2100-01-01T00:00:00.001Z', completedAt: '2100-01-01T00:00:00.002Z' };
+  const bytes = JSON.stringify(shifted);
+  writeFileSync(oldPath, bytes);
+  const rebound = { ...oldReceipt, receiptSha256: createHash('sha256').update(bytes).digest('hex') };
+  assert.match(f.set('local-checks', rebound, review.head_sha, false).stderr, /receipt evidence/u);
+  writeFileSync(oldPath, original);
   setAcceptedAt('2000-01-01T00:00:00.000Z');
   const currentReceipt = f.verify();
   const currentPath = join(f.worktree, currentReceipt.receiptPath);

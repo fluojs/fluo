@@ -10,7 +10,7 @@ import { checkBuildMetadata, compareExecutions, ownsCommandLog, planExecutions }
 import { executionReports } from './verification-observer.mjs';
 import { checkLogOrigins } from './verification-origin.mjs';
 import { passed, passedCommand, passedResult } from './verification-failure.mjs';
-import { validTaskTimeline } from './verification-timing.mjs';
+import { orderedWithin, validTaskTimeline } from './verification-timing.mjs';
 import { checkResultFiles } from './verification-files.mjs';
 import { checkArtifactDirectory, checkTaskOutputs } from './verification-outputs.mjs';
 import { imageKeyFor, loadWorkspaceEnvironmentLock, validateVerificationEnvironment } from './verification-environment.mjs';
@@ -541,6 +541,10 @@ function validateEnvelope(receipt) {
     || !host.commands.every(passedCommand)
     || !Array.isArray(host.logs) || host.logs.length !== host.commands.length) {
     return { valid: false, reason: 'receipt is missing successful host integration evidence' };
+  }
+  // Only the local host commands share the receipt writer's clock.
+  if (!orderedWithin(receipt.startedAt, receipt.completedAt, host.commands)) {
+    return { valid: false, reason: 'receipt host timeline mismatch' };
   }
   if (!receipt.taskResults.every(validTaskTimeline)) return { valid: false, reason: 'receipt task timeline mismatch' };
   if (receipt.taskResults.some((result) => !passedResult(result, result.taskId)
