@@ -14,6 +14,7 @@ import { executionReports, observeCommand } from './verification-observer.mjs';
 import { message, subsequent, termination, withCleanup } from './verification-failure.mjs';
 import { bunStamp, checkHostDriver, logOrigin } from './verification-origin.mjs';
 import { checkResultFiles } from './verification-files.mjs';
+import { taskNetwork } from './verification-loopback.mjs';
 import { acquiredZip, buildSource, checkArtifactDirectory, checkFloorBundle, checkTaskOutputs } from './verification-outputs.mjs';
 import { prepareRunner, produceWorkflowResult, readProgress, retainFailure, workflowAttempt, workflowDirectories, workflowPlanArgs } from './verification-workflow.mjs';
 import { imageKeyFor, loadWorkspaceEnvironmentLock, prepareVerificationEnvironment, validateVerificationEnvironment } from './verification-environment.mjs';
@@ -809,7 +810,8 @@ function runLinuxTask(plan, task, { output, artifacts, planPath, sourceRoot, sta
       `&& chown -R ${owner} /workspace /workspace-watch ${isolate ? preparedRoot : ''}`]);
     const dockerHost = execute('docker', ['context', 'inspect', '--format', '{{.Endpoints.docker.Host}}']);
     if (!dockerHost.startsWith('unix://')) throw new TypeError('Docker Unix socket required');
-    const launch = (preparing) => spawnSync('docker', ['run', '--rm', '--init', '--platform', 'linux/arm64', '--network', 'host',
+    const launch = (preparing) => spawnSync('docker', ['run', '--rm', '--init', '--platform', 'linux/arm64',
+      ...taskNetwork(plan, task.id, isolate && !preparing && !workflowAttempt() && attemptFor(plan, output)),
       '--user', owner, '--group-add', String(statSync(dockerHost.slice(7)).gid), '--group-add', '0',
       '-e', 'HOME=/tmp', '-e', `FLUO_INPUT_DIGEST=${metadataDigest ?? ''}`,
       '-e', `FLUO_TASK_ATTEMPT=${attemptFor(plan, output)}`,

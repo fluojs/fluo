@@ -10,6 +10,7 @@ import { buildOutputs } from './prepared-build.mjs';
 import { bindFixtureLogs, executionFixture, fixtureBuild, fixtureInterval, fixtureLog, fixtureTap } from './fixtures/execution.mjs';
 import { fixtureMarker } from './fixtures/command-capture.mjs';
 import { executionReports, observeCommand } from './verification-observer.mjs';
+import { taskNetwork } from './verification-loopback.mjs';
 import { aggregateResults, installationDigest, restoreBuildInputs, runHostChecks, validateHostChecks, validatePlan, validateTaskResult } from './verification-runner.mjs';
 import { collectIdentity } from './verify-local.mjs';
 
@@ -83,6 +84,18 @@ test('Vitest: failed suite setup with skipped children -> retains failed module,
     { file: 'setup.test.mjs', status: 'failed', failedSuites: ['initialization'] },
   ]);
   assert.equal(observations[0].cases.find(item => item.name.endsWith('never entered')).status, 'skipped');
+});
+
+test('prepared Linux networking: package shards get separate loopbacks but native portability keeps host access', () => {
+  const plan = buildVerificationPlan({ changedFiles: [], identity: fixtureIdentity });
+
+  const first = taskNetwork(plan, 'packages-1', 'current');
+  const second = taskNetwork(plan, 'packages-1', 'current');
+
+  assert.equal(first[first.indexOf('--network') + 1], 'bridge');
+  assert.notEqual(first[first.indexOf('--hostname') + 1], second[second.indexOf('--hostname') + 1]);
+  assert.deepEqual(taskNetwork(plan, 'native-web', 'current'), ['--network', 'host']);
+  assert.deepEqual(taskNetwork(plan, 'packages-1', false), ['--network', 'host']);
 });
 
 test('rejects missing task, cycles and unprovided capabilities in the frozen DAG', () => {

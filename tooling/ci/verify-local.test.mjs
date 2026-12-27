@@ -19,7 +19,7 @@ function fixture(t) {
     'tooling/ci/verification-executions.mjs', 'tooling/ci/verification-playwright.mjs', 'tooling/ci/verification-observer.mjs', 'tooling/ci/verification-timing.mjs', 'tooling/ci/verification-outputs.mjs',
     'tooling/ci/prepared-build.mjs', 'tooling/ci/local-verification.mjs', 'tooling/ci/verification-node.mjs', 'tooling/ci/verification-origin.mjs',
     'tooling/ci/detect-pr-verification-scope.mjs', 'tooling/ci/test-catalog.mjs',
-    'tooling/ci/verification-runner.mjs', 'tooling/ci/verification-environment.mjs', 'tooling/ci/verification-failure.mjs',
+    'tooling/ci/verification-runner.mjs', 'tooling/ci/verification-loopback.mjs', 'tooling/ci/verification-environment.mjs', 'tooling/ci/verification-failure.mjs',
     'tooling/ci/local-verification-manifest.json', 'tooling/ci/local-verification-receipt.schema.json',
     'tooling/ci/environment.lock.json', 'tooling/ci/Dockerfile',
     'tooling/testing/node-runtime-floor.mjs',

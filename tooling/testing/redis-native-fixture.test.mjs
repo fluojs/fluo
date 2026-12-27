@@ -1,15 +1,58 @@
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { createServer } from 'node:net';
+import os, { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { EventEmitter } from 'node:events';
+import { EventEmitter, once } from 'node:events';
 
 import { parseRedisPort, redisReady, startRedisFixture } from './redis-native-fixture.mjs';
+import { checkRedisOwner } from './redis-loopback.mjs';
+import { taskNetwork } from '../ci/verification-loopback.mjs';
 
 const lockedRedisImage = JSON.parse(readFileSync(new URL('../ci/environment.lock.json', import.meta.url), 'utf8')).redis.image;
 const acquiredId = 'b'.repeat(64);
+
+// These Docker doubles model a standalone host, including when the Node
+// suite is itself nested in the extended test:verify container.
+test.beforeEach(t => t.mock.method(os, 'hostname', () => 'fluo-pkg-developer'));
+
+test('Redis fixture: stale package command cannot start a server or fall back to a published port', async t => {
+  const taskId = 'compatibility-floor-2';
+  const files = ['packages/redis/src/redis-native.test.ts'];
+  const suite = { taskId, index: 2, runner: 'vitest', scope: 'workspace', files };
+  const command = { executable: 'pnpm', argv: ['vitest', 'run', '--project', 'packages'] };
+  const plan = { semanticDigest: 'd'.repeat(64), executions: [suite], tasks: [{ id: taskId, commands: { 2: command } }] };
+  const network = taskNetwork(plan, taskId, 'previous');
+  const name = network[network.indexOf('--hostname') + 1];
+  const label = network[network.indexOf('--label') + 1].split('=')[1];
+  os.hostname.mock.mockImplementation(() => name);
+  const environment = process.env;
+  t.after(() => { process.env = environment; });
+  process.env = { ...environment, FLUO_VERIFIED_BUILD_PLAN: plan.semanticDigest, FLUO_VERIFIED_BUILD: '/prepared',
+    DOCKER_HOST: 'unix:///var/run/docker.sock', FLUO_TEST_OBSERVER: JSON.stringify({ taskId, index: 2,
+      planDigest: plan.semanticDigest, attempt: 'current', vitestFiles: { workspace: files } }) };
+  const spawn = t.mock.fn(() => { throw new Error('unexpected server'); });
+
+  const starting = startRedisFixture({ containerName: 'stale', spawn,
+    execFile: async () => ({ stdout: `${acquiredId} /${name} ${name} true bridge ${label}` }) });
+
+  await assert.rejects(starting, /namespace ownership mismatch/u);
+  assert.equal(spawn.mock.callCount(), 0);
+});
+
+test('Redis fixture: another Redis answering PONG on the reserved port is rejected', async t => {
+  const server = createServer(socket => socket.once('data', () =>
+    socket.end('+PONG\r\n*2\r\n$10\r\ndbfilename\r\n$8\r\ndump.rdb\r\n')));
+  t.after(() => server.close());
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+
+  const ready = checkRedisOwner({ port: server.address().port, filename: 'mine.rdb' }, 1000);
+
+  await assert.rejects(ready, /loopback ownership mismatch/u);
+});
 
 function acquired(child) {
   return (_, args) => {
