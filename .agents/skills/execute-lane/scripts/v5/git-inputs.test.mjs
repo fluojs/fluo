@@ -12,6 +12,8 @@ function linkCheckout({ root, git, lead }) {
   const parent = join(root, 'parent');
   const linked = join(root, 'linked');
   git('clone', '-q', '--local', '.', parent);
+  git('-C', parent, 'config', '--local', 'user.name', 'Fixture');
+  git('-C', parent, 'config', '--local', 'user.email', 'fixture@example.invalid');
   git('-C', parent, 'remote', 'set-url', 'origin', git('remote', 'get-url', 'origin'));
   git('-C', parent, 'switch', '--detach', '-q');
   git('-C', parent, 'worktree', 'add', '-q', linked, 'issue-7');

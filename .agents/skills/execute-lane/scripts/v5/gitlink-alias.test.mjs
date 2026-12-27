@@ -40,24 +40,27 @@ for (const operation of ['git mv', 'git rm --cached']) {
       git('mv', 'tmpdir', 'Inner');
     } else {
       git('rm', '--cached', 'inner');
-      move(parent, 'inner', 'Inner');
     }
-    const child = join(parent, 'Inner');
-    assert.equal(statSync(child).ino, inode);
+    // Unlike git mv, a physical rename leaves core.worktree pointing at inner.
+    const moved = join(parent, 'Inner');
+    const child = operation === 'git mv' ? moved : former;
     writeFileSync(join(child, 'answer'), 'stage');
     git('-C', child, 'add', 'answer');
     writeFileSync(join(child, 'answer'), 'edit');
     const note = Buffer.from([0, 255, 1]);
     writeFileSync(join(child, 'note'), note);
-    assert.deepEqual(await lane.finish(), { code: 0, signal: null });
     const index = git('-C', child, 'rev-parse', '--path-format=absolute', '--git-path', 'index');
     const snapshot = () => [statSync(index).ino, readFileSync(index)];
     const before = snapshot();
+    if (operation === 'git rm --cached') { move(parent, 'inner', 'Inner'); }
+    assert.equal(statSync(moved).ino, inode);
+    assert.deepEqual(await lane.finish(), { code: 0, signal: null });
     let name = 'Inner';
     if (!existsSync(former) && operation === 'git rm --cached') {
       // An unrelated, untracked repository is not an alias on a case-sensitive volume.
       await assert.rejects(reconcileAttempt(id, io), /unsupported untracked entry/);
       assert.equal(io.read().attempt.id, id);
+      assert.deepEqual(snapshot(), before);
       move(parent, 'Inner', 'inner');
       name = 'inner';
     }

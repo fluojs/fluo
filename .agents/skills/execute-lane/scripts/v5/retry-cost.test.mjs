@@ -7,6 +7,8 @@ import { reconcileAttempt } from './attempt.mjs';
 import { digest } from './contract.mjs';
 import { dispatchAttempt, proposal } from './dispatch.mjs';
 
+const interruption = process.platform === 'linux' ? 'signal' : 'cancel';
+
 async function fail(lane, action) {
   lane.mode('fail');
   const result = await reconcileAttempt(await lane.run(action), lane.lead());
@@ -23,7 +25,15 @@ async function close(lane, id) {
     io.write(next);
     if (next.attempt?.close) { controller.abort(); }
   } }), { name: 'AbortError' });
-  assert.equal(io.read().attempt.id, id);
+  const { attempt } = io.read();
+  assert.equal(attempt.id, id);
+  const { close: observed } = JSON.parse(readFileSync(attempt.close.path));
+  const receipt = JSON.parse(readFileSync(observed.checks[0].receipt.path));
+  if (process.platform === 'linux') {
+    assert.match(receipt.events, /\nsignal 15\nsettled\n$/u);
+  } else {
+    assert.deepEqual([receipt.cancelled, receipt.exit_code, receipt.signal], [true, 0, null]);
+  }
 }
 
 test('recovery: neither replaying the predecessor nor an entire older projection refunds a retry', async t => {
@@ -34,8 +44,9 @@ test('recovery: neither replaying the predecessor nor an entire older projection
   lane.mode('signal');
   const signal = await reconcileAttempt(await lane.run('verify'), lane.lead());
   lane.rotate();
-  lane.mode('cancel');
+  lane.mode(interruption);
   const id = await lane.run('verify');
+  assert.notEqual(id, signal.id);
   const io = lane.lead();
   const project = patch => io.write({ ...io.read(), ...patch, revision: io.read().revision + 1 });
   const restore = async () => {
@@ -54,9 +65,9 @@ test('recovery: neither replaying the predecessor nor an entire older projection
   await restore();
   await close(lane, id);
   await restore();
-  const cancelled = await reconcileAttempt(id, io);
-  assert.equal(cancelled.status, 'stopped');
-  assert.deepEqual(JSON.parse(readFileSync(cancelled.ref.path)).previous, signal.ref);
+  const stopped = await reconcileAttempt(id, io);
+  assert.equal(stopped.status, 'stopped');
+  assert.deepEqual(JSON.parse(readFileSync(stopped.ref.path)).previous, signal.ref);
   assert.equal(io.read().facts.usedRetries, 2);
   lane.rotate();
   const paid = lane.read();
@@ -119,7 +130,7 @@ test('recovery: the same spend cannot substitute a different predecessor of a se
 });
 
 for (const budget of [1, 2]) {
-  test(`recovery: replaying facts after cancellation cannot refund ${budget} spent retries`, async t => {
+  test(`recovery: replaying facts after ${interruption === 'signal' ? 'SIGTERM' : 'cancellation'} cannot refund ${budget} spent retries`, async t => {
     const lane = fixture(t, budget);
     await lane.candidate();
     const first = await fail(lane, 'verify');
@@ -129,7 +140,7 @@ for (const budget of [1, 2]) {
       assert.equal((await reconcileAttempt(await lane.run('verify'), lane.lead())).status, 'stopped');
       lane.rotate();
     }
-    lane.mode('cancel');
+    lane.mode(interruption);
     const id = await lane.run('verify');
     await close(lane, id);
     if (budget === 2) { lane.update(initial); }
