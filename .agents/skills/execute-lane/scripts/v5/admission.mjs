@@ -77,6 +77,11 @@ function history(state, owner, gate) {
     const passed = result.status === 'passed';
     cursor = result.previous;
     if (failed) { earliestFailure = ref; }
+    // Only an identity absent from the chain can introduce new external
+    // debt. Known failures are restored below only if still outstanding.
+    if (next.failure && (next.failure === start.recovery?.failure || (failed && next.failure === ref.sha256))) {
+      delete next.failure;
+    }
     // The candidate closes implementation debt, not evidence retention.
     // Older worker originals still have to authenticate the first failure.
     if (target) { continue; }
@@ -124,7 +129,7 @@ function history(state, owner, gate) {
     if (facts.failure !== undefined && facts.failure !== outstanding) { return null; }
     next.failure = outstanding;
     if (candidate) { next.failedChecks = failedChecks; }
-  } else if (firstFailure && facts.failure) { return null; }
+  }
   if (outstanding || earliestFailure || spent || facts.usedRetries !== undefined) { next.usedRetries = spent; }
   const admitted = admittedCredit(next, replacements);
   // A merge skips normal candidate selection, but a new cleanup still consumes
