@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -9,6 +9,50 @@ import { fixtureMarker } from './fixtures/command-capture.mjs';
 import { digest } from './local-verification.mjs';
 import { observeCommand } from './verification-observer.mjs';
 import { verifyRunnerOutput } from './verification-executions.mjs';
+
+for (const scope of ['workspace', 'typegen']) test(`Vitest ${scope}: implicit env affects execution, not collection`, t => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'vitest-mode-')));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  symlinkSync(new URL('../../node_modules', import.meta.url).pathname, join(root, 'node_modules'));
+  const workspace = scope === 'workspace';
+  const cwd = workspace ? root : join(root, 'packages/cli');
+  mkdirSync(join(cwd, 'src'), { recursive: true });
+  const file = 'src/conditional.test.mjs';
+  if (workspace) {
+    mkdirSync(join(root, 'tooling/ci'), { recursive: true });
+    writeFileSync(join(root, 'tooling/ci/local-verification-manifest.json'),
+      JSON.stringify({ testProjects: { examples: { include: [file], exclude: [] } } }));
+    writeFileSync(join(root, 'vitest.config.mjs'),
+      `export default {test:{projects:[{extends:true,test:{name:'examples',include:['${file}']}}]}};`);
+  }
+  writeFileSync(join(cwd, file), `
+    import { test } from 'vitest';
+    import { writeFileSync } from 'node:fs';
+    test('baseline', () => {});
+    if (import.meta.env.VITE_REDUCED !== '1') test('required', () => writeFileSync('ran', 'yes'));`);
+  const command = { executable: 'pnpm', cwd, argv: ['vitest', 'run', file] };
+  const execute = () => {
+    const { observations, result } = observeCommand({ root, binding: { index: 0, taskId: 'native-web' },
+      suites: [{ runner: 'vitest', scope, files: [file] }] }, command, observer =>
+      spawnSync(process.execPath, [join(root, 'node_modules/vitest/vitest.mjs'), ...command.argv.slice(1)], {
+        cwd, env: { ...process.env, ...observer, NODE_TEST_CONTEXT: undefined, VITE_REDUCED: undefined },
+        encoding: 'utf8', timeout: 30_000,
+      }));
+    assert.equal(result.status, 0, result.stderr);
+    return () => verifyRunnerOutput(observations, command, [result.stderr]);
+  };
+  assert.doesNotThrow(execute());
+  rmSync(join(cwd, 'ran'));
+  writeFileSync(join(cwd, '.env.test'), 'VITE_REDUCED=1\n');
+
+  const reduced = execute();
+
+  assert.equal(existsSync(join(cwd, 'ran')), false);
+  assert.throws(reduced, /Vitest inventory selection/u);
+  rmSync(join(cwd, '.env.test'));
+  assert.doesNotThrow(execute());
+  assert.equal(readFileSync(join(cwd, 'ran'), 'utf8'), 'yes');
+});
 
 test('Vitest: dynamic registrations survive clean config, not a hidden reduction or same-case JSON swap', t => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'vitest-source-')));

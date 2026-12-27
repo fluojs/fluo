@@ -5,7 +5,10 @@ import { fixtureMarker, notice } from './command-capture.mjs';
 import { reportFixture } from './browser-reports.mjs';
 import { browserTime, instant } from './clock.mjs';
 import { domainFixture } from './product-domain.mjs';
+import { nextFixture } from './next.mjs';
 import { nodeInvocation } from '../verification-node.mjs';
+import { buildSource } from '../verification-outputs.mjs';
+import { RUNTIME_FLOOR_PLAN } from '../../testing/node-runtime-floor.mjs';
 import { bunStamp, commandDigest, logOrigin } from '../verification-origin.mjs';
 
 export const fixtureTap = 'TAP version 13\nok 1 - fixture\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n';
@@ -19,6 +22,8 @@ export function fixtureInterval(task, index) {
 }
 const startTime = Date.parse(instant(80));
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
+const trace = 'process-fix123/driver.log';
+const traceBytes = 'synthetic regression trace\n';
 
 function fixtureCases({ files, shard }) {
   const [part, total] = (shard ?? '1/1').split('/').map(Number);
@@ -58,6 +63,11 @@ function directBrowser(plan, suite, cases) {
 
 export function fixtureLog(plan, id, { index, text, output }) {
   const command = plan.tasks.find(task => task.id === id)?.commands[index];
+  if (command?.argv[0] === 'tooling/testing/node-runtime-floor.mjs') {
+    if (command.argv[1] === '--bundle') return '.omo/verification/runtime-floor/runtime-floor-exercise.mjs\n';
+    const nodeVersion = plan.environment.lock.node[id === 'build' ? 'primary' : 'floor'].version;
+    return JSON.stringify({ nodeVersion, passed: true, behaviors: RUNTIME_FLOOR_PLAN.behaviors.map(name => ({ name, passed: true })) });
+  }
   if (command?.argv[1] === 'capture') {
     if (!output) return text;
     const domain = command.argv[2];
@@ -77,11 +87,16 @@ export function fixtureLog(plan, id, { index, text, output }) {
       return `\nbun test v${command.runtimeVersion} (fixture)\n${suite.files[0]}:\n(pass) fixture\n 1 pass\n 0 fail\nRan 1 test across 1 file.\n`
         + bunStamp(record, command, record.root);
     }
-    return fixtureMarker(record);
+    return (record.next ? `\nℹ Evidence: ${record.next.evidence}\n` : '') + fixtureMarker(record);
   }).join('');
 }
 
-export function bindFixtureLogs(result) {
+export function bindFixtureLogs(result, output) {
+  if (result.taskId === 'build' && !result.reports.length) {
+    const { reference, bytes } = buildSource(result);
+    result.reports.push(reference);
+    if (output) writeFileSync(join(output, reference.path), bytes);
+  }
   for (const [index, log] of result.logs.entries()) log.origin = logOrigin(result, index, log.digest);
   return result;
 }
@@ -140,7 +155,10 @@ function fixtureReport(plan, taskId, { index, runner, scope, files, shard }) {
     return {
       root, headSha: plan.source.headSha, treeSha: plan.source.treeSha, planDigest: plan.semanticDigest,
       runtime, commandDigest: commandDigest(command), commandStartedAt: task && fixtureInterval(task, index).startedAt,
-      ...(runner === 'node' ? { optionsMatch: true, ...nodeInvocation(command, files, root) } : {}),
+      ...(runner === 'node' ? { optionsMatch: true, groups: { declared: [], results: [], count: 0 },
+        ...nodeInvocation(command, files, root) } : {}),
+      ...(scope === 'next' ? { next: nextFixture(runtime, plan.attempt).snapshot } : {}),
+      ...(command.env?.FLUO_BACKGROUND_EVIDENCE ? { traceDigest: digest(JSON.stringify([[trace, digest(traceBytes)]])) } : {}),
       ...(runner === 'playwright' ? { browserRuns } : {}),
       ...(runner === 'vitest' ? { suiteCount: cases.length, argv, cwd,
         selection: fixtureCases({ files, shard }).map(({ file, id, name }) => [file, id, name]) } : {}),
@@ -159,6 +177,21 @@ export function executionFixture(plan, taskId, inputDigest, output) {
     ({ index, runner: 'node', scope: 'host', files: argv.slice(1) }))
     : plan.executions.filter(item => item.taskId === taskId);
   const observations = suites.map(suite => fixtureReport(plan, taskId, suite));
+  if (output && observations.some(item => item.traceDigest)) {
+    const path = join(output, 'react-product/runner-regressions', trace);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, traceBytes);
+  }
+  const next = observations.find(item => item.scope === 'next');
+  const contents = next && nextFixture(next.runtime, attempt).contents;
+  const diagnostics = next?.next.files.map(({ name, size, digest }) => {
+    const path = `${taskId}-diagnostics/source-1/${name}`;
+    if (output) {
+      mkdirSync(dirname(join(output, path)), { recursive: true });
+      writeFileSync(join(output, path), contents[name]);
+    }
+    return { path, size, digest };
+  });
   const reports = [];
   const put = (path, payload) => {
     const bytes = JSON.stringify(payload);
@@ -188,7 +221,7 @@ export function executionFixture(plan, taskId, inputDigest, output) {
     put(`${taskId}-${index}-events.json`, observations.filter(item => item.index === index));
   }
   reports.push(...sources);
-  return { attempt, observations, reports, inputDigest: inputDigest ?? null,
+  return { attempt, observations, reports, diagnostics, inputDigest: inputDigest ?? null,
     ...(host ? { root: plan.identity.root, checkout: plan.identity.root,
       driver: { node: `v${plan.environment.lock.node.primary.version}`, platform: 'linux', arch: 'arm64' } }
       : { stage: 'execution', startedAt: instant(0), completedAt: instant(1000) }) };

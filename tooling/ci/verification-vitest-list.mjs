@@ -11,7 +11,10 @@ const local = createRequire(join(root, 'package.json'));
 const { createVitest } = await import(local.resolve('vitest/node'));
 const manifest = join(root, 'tooling/ci/local-verification-manifest.json');
 const test = { include: files };
-const overrides = { test };
+// An empty process environment alone does not isolate collection: Vite
+// otherwise imports project .env files again for the active mode.
+const isolated = { envDir: false };
+const overrides = { test, ...isolated };
 let config = false;
 if (scope === 'workspace' && existsSync(manifest)) {
   const { testProjects } = JSON.parse(readFileSync(manifest));
@@ -19,7 +22,9 @@ if (scope === 'workspace' && existsSync(manifest)) {
   for (const [name, project] of Object.entries(testProjects)) {
     const include = files.filter(file => project.include.some(pattern => matchesGlob(file, pattern))
       && !project.exclude.some(pattern => matchesGlob(file, pattern)));
-    if (include.length) test.projects.push({ extends: true, test: { name, include } });
+    // Each project starts its own Vite server. `extends` only inherits the
+    // config file, not the inline settings passed to the root server.
+    if (include.length) test.projects.push({ extends: true, ...isolated, test: { name, include } });
   }
   delete test.include;
   if (existsSync('tooling/vitest/src/index.ts')) config = join(root, 'tooling/ci/verification-vitest.config.mjs');

@@ -14,6 +14,16 @@ type Observations = {
     readonly treeSha: string;
     readonly planDigest: string;
     readonly nativeDigest?: string;
+    readonly traceDigest?: string;
+    readonly next?: {
+      readonly evidence: string;
+      readonly files: readonly { readonly name: string; readonly size: number; readonly digest: string }[];
+    };
+    readonly groups?: {
+      readonly count: number;
+      readonly declared: readonly string[];
+      readonly results: readonly { readonly file: string; readonly id: string; readonly name: string; readonly status: string; readonly reason?: string }[];
+    };
     readonly selection?: readonly (readonly [string, string, string])[];
     readonly optionsMatch?: boolean;
     readonly cwd?: string;

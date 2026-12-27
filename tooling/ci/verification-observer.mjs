@@ -5,7 +5,8 @@ import { join, resolve, sep } from 'node:path';
 import { isDeepStrictEqual, stripVTControlCharacters } from 'node:util';
 import { checkOrigins, runnerOrigin, verifyRunnerOutput } from './verification-executions.mjs';
 import { checkLogOrigins, commandDigest } from './verification-origin.mjs';
-import { checkDiagnostics } from './verification-files.mjs';
+import { checkDiagnostics, ownsTraces, traceRoot } from './verification-files.mjs';
+import { buildSource, checkFloorOutput, checkTaskOutputs } from './verification-outputs.mjs';
 
 // A reduced runner checkout can execute non-product commands without the
 // example. Captures always require the product owner's executable plan.
@@ -48,6 +49,7 @@ export function executionReports(task, result, output) {
   const { observations } = result;
   const root = realpathSync(output);
   checkDiagnostics(result, root);
+  checkTaskOutputs(result, task.outputs);
   const reports = [];
   const load = (path, expected) => {
     const file = realpathSync(resolve(root, path));
@@ -58,6 +60,10 @@ export function executionReports(task, result, output) {
     reports.push({ path, digest });
     return bytes;
   };
+  if (task.id === 'build') {
+    const { reference } = buildSource(result);
+    load(reference.path, reference.digest);
+  }
   for (const index of new Set(observations.map(item => item.index))) {
     const records = observations.filter(item => item.index === index);
     const origin = runnerOrigin(task.id, index, records);
@@ -68,6 +74,7 @@ export function executionReports(task, result, output) {
     const records = observations.filter(item => item.index === index);
     const nodes = records.filter(item => item.runner === 'node');
     const text = readFileSync(join(root, `${task.id === 'host' ? 'host-check' : task.id}-${index}.log`), 'utf8');
+    checkFloorOutput(task.commands[index], result.environment?.selected?.node, text);
     if (task.commands[index].executable === 'bun') {
       const actual = bunReport({}, text);
       if (records.length !== 1 || !isDeepStrictEqual(records[0].cases, actual.cases)
@@ -168,10 +175,12 @@ export function observeCommand({ suites, binding, root, output }, command, run) 
         options.push('--test-reporter-destination=stderr', '--test-reporter-destination=stdout');
       }
     }
+    const traceDirectory = ownsTraces(command) ? join(output, traceRoot) : undefined;
+    if (traceDirectory && existsSync(traceDirectory)) throw new TypeError('regression traces require a fresh directory');
     const result = run({
       // Node reports physical entry paths, including for a symlinked TMPDIR.
       FLUO_TEST_OBSERVER: JSON.stringify({ ...binding, commandDigest: commandDigest(command),
-        directory, root: realpathSync(root), nodeScope, browserFiles, vitestFiles, nodeOptions: options.join(' '), shard: suites[0].shard }),
+        directory, root: realpathSync(root), nodeScope, traceDirectory, browserFiles, vitestFiles, nodeOptions: options.join(' '), shard: suites[0].shard }),
       NODE_OPTIONS: options.join(' '),
       ...(suites.some(suite => suite.runner === 'playwright') ? { PW_TEST_REPORTER: reporter } : {}),
     });

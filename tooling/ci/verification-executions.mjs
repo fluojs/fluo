@@ -6,6 +6,7 @@ import { verifyBrowserRun } from './verification-playwright.mjs';
 import { validTaskTimeline } from './verification-timing.mjs';
 import { checkExclusions, checkNodeInvocation } from './verification-node.mjs';
 import { checkDiagnostics } from './verification-files.mjs';
+import { buildSource, checkTaskOutputs } from './verification-outputs.mjs';
 import { checkHostDriver, checkLogOrigins, checkRunnerMarkers, checkVitestSelection, commandDigest, runtimeFor } from './verification-origin.mjs';
 import { preparedRoot } from './prepared-build.mjs';
 
@@ -170,6 +171,7 @@ function observedFiles(report) {
 // Bind the producer's canonical bytes to the plan, the actual archives and
 // the metadata digest that consumers recorded before restoring their inputs.
 export function checkBuildMetadata(result, plan) {
+  checkTaskOutputs(result);
   const metadata = result.buildMetadata;
   const producer = result.artifacts.find(file => file.path === 'build.json');
   const archives = result.artifacts.filter(file => file.path !== 'build.json');
@@ -180,6 +182,7 @@ export function checkBuildMetadata(result, plan) {
     && /^[a-f0-9]{64}$/u.test(metadata.outputDigest) && /^[a-f0-9]{64}$/u.test(metadata.installationDigest)
     && archives.length === Object.keys(files).length && isDeepStrictEqual(metadata.files, files)
     && producer.digest === createHash('sha256').update(`${JSON.stringify(metadata)}\n`).digest('hex'), 'build metadata');
+  check(result.reports.some(file => isDeepStrictEqual(file, buildSource(result).reference)), 'build metadata source');
   if (plan) {
     check(metadata.runtime === plan.environment.lock.node.primary.version
       && isDeepStrictEqual(metadata.buildDirectories, plan.selection.buildDirectories)
@@ -199,6 +202,7 @@ export function compareExecutions(plan, results, { host, attempt, workflow = fal
   for (const result of [...results, host]) {
     const taskId = result === host ? 'host' : result.taskId;
     const task = plan.tasks.find(item => item.id === taskId);
+    checkTaskOutputs(result, task?.outputs);
     check(result.attempt === attempt, `attempt ${taskId}`);
     if (result === host) {
       checkHostDriver(host.driver, plan.environment.lock, workflow);

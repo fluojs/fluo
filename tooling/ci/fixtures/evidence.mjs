@@ -35,10 +35,10 @@ export function evidence(t, { profile = 'pr', changedFiles = [], attempt = rando
   };
   const events = (result, report) => {
     const records = result.observations.filter(item => item.index === report.index);
-    rewrite(result, `${result.taskId}-${report.index}-events.json`, JSON.stringify(records));
+    rewrite(result, `${result.taskId ?? 'host'}-${report.index}-events.json`, JSON.stringify(records));
   };
   const inspect = result => {
-    rewrite(result, `${result.taskId}.json`, JSON.stringify(result));
+    rewrite(result, `${result.taskId ?? 'host-checks'}.json`, JSON.stringify(result));
     const receiptPath = '.omo/verification/receipt.json';
     const bytes = JSON.stringify(receipt);
     writeFileSync(join(root, receiptPath), bytes);

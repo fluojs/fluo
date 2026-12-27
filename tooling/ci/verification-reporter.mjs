@@ -4,17 +4,20 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from
 import { basename, dirname, join, relative } from 'node:path';
 import { inventoryMarker } from './verification-origin.mjs';
 import { nodeExclusion } from './verification-node.mjs';
+import { nextSnapshot } from './verification-next.mjs';
+import { resultInventory, traceDigest } from './verification-files.mjs';
 import { listBrowserCases } from './verification-browser-list.mjs';
 import { browserExclusion, browserProjects } from './verification-playwright.mjs';
 
 const context = JSON.parse(process.env.FLUO_TEST_OBSERVER ?? 'null');
 const key = ({ file, id }) => JSON.stringify([file, id]);
 const record = (runner, scope, declared, cases, count, status = 'passed', details) => {
-  const { directory, nodeOptions, browserFiles: _files, vitestFiles: _vitest, selectionPath, ...binding } = context;
+  const { directory, nodeOptions, browserFiles: _files, vitestFiles: _vitest, selectionPath, traceDirectory, ...binding } = context;
   const root = ['workspace', 'direct', 'host', 'root', 'v5'].includes(scope) ? realpathSync(process.cwd()) : binding.root;
   const report = {
     ...binding, root, runtime: process.version, runner, scope, declared, cases, count, status, ...details,
     ...(selectionPath ? { selection: JSON.parse(readFileSync(selectionPath)) } : {}),
+    ...(traceDirectory && status === 'passed' ? { traceDigest: traceDigest(resultInventory(traceDirectory)) } : {}),
     ...(runner === 'node' ? { cwd: realpathSync(process.cwd()), optionsMatch: process.env.NODE_OPTIONS === nodeOptions,
       argv: [...process.execArgv, ...process.argv.slice(1)] } : {}),
   };
@@ -114,7 +117,7 @@ export default class VerificationReporter {
   // not whatever happens to be on disk after the child exits.
   async onInit(ctx) {
     if (!context.argv.includes('--reporter=json')) return;
-    const { JsonReporter } = await import('vitest/reporters');
+    const { JsonReporter } = await import('vitest/node');
     this.native = new class extends JsonReporter {
       async writeReport(bytes) {
         await super.writeReport(bytes);
@@ -187,18 +190,32 @@ export default class VerificationReporter {
 export async function* nodeEvents(events) {
   const declared = [];
   const cases = [];
+  const groups = { declared: [], results: [] };
+  const evidence = [];
   for await (const event of events) {
     const { type, data } = event;
-    if (type === 'test:summary' && !data.file) {
-      record('node', context.nodeScope, declared, cases, data.counts.tests, data.success ? 'passed' : 'failed');
+    if (context.nodeScope === 'next' && type === 'test:diagnostic' && data.message.startsWith('Evidence: ')) {
+      evidence.push(data.message.slice(10));
     }
-    if ((type === 'test:enqueue' && data.type === 'test' || ['test:pass', 'test:fail'].includes(type) && data.details.type === 'test')
+    if (type === 'test:summary' && !data.file) {
+      const next = data.success && context.nodeScope === 'next' && evidence.length ? nextSnapshot(context.root, evidence) : undefined;
+      record('node', context.nodeScope, declared, cases, data.counts.tests, data.success ? 'passed' : 'failed',
+        { groups: { ...groups, count: data.counts.suites }, next });
+    }
+    // A skipped describe can finish successfully without ever enqueueing a
+    // leaf. Its disposition is absent from the summary's test skip count.
+    const kind = type === 'test:enqueue' ? data.type : ['test:pass', 'test:fail'].includes(type) && data.details.type;
+    if ((kind === 'suite' || kind === 'test')
       && data.file && !(data.line === 1 && data.column === 1 && !data.entryFile && data.name === relative(process.cwd(), data.file))) {
       const file = relative(context.root, data.entryFile ?? data.file);
-      const item = { file, id: JSON.stringify([data.line, data.column, data.name]), name: data.name };
-      if (type === 'test:enqueue') declared.push(key(item));
-      else cases.push({ ...item, status: type === 'test:fail' ? 'failed' : data.todo ? 'todo' : data.skip ? 'skipped' : 'passed',
-        reason: typeof data.skip === 'string' ? data.skip : data.skip && process.platform === 'linux' ? nodeExclusion(item) : undefined });
+      const identity = [data.line, data.column, data.name];
+      if (kind === 'suite') identity.push(data.testId, data.parentId);
+      const item = { file, id: JSON.stringify(identity), name: data.name };
+      if (type === 'test:enqueue') (kind === 'suite' ? groups.declared : declared).push(key(item));
+      else (kind === 'suite' ? groups.results : cases).push({
+        ...item, status: type === 'test:fail' ? 'failed' : data.todo ? 'todo' : data.skip ? 'skipped' : 'passed',
+        reason: typeof data.skip === 'string' ? data.skip
+          : kind === 'test' && data.skip && process.platform === 'linux' ? nodeExclusion(item) : undefined });
     }
     yield event;
   }

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
-import { dirname, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { schemaFailure } from '../../.agents/workflow-contracts/schema-validator.mjs';
@@ -10,6 +10,7 @@ import { checkBuildMetadata, compareExecutions, ownsCommandLog, planExecutions }
 import { executionReports } from './verification-observer.mjs';
 import { validTaskTimeline } from './verification-timing.mjs';
 import { checkResultFiles } from './verification-files.mjs';
+import { checkArtifactDirectory, checkTaskOutputs } from './verification-outputs.mjs';
 import { imageKeyFor, loadWorkspaceEnvironmentLock, validateVerificationEnvironment } from './verification-environment.mjs';
 
 const SHA = /^[0-9a-f]{40}$/;
@@ -554,13 +555,17 @@ export function validateReceipt(receipt) {
     return { valid: false, reason: 'receipt task/log/artifact evidence is malformed' };
   }
   const inventory = new Map(receipt.logs.map(file => [file.path, file.digest]));
+  const outputs = new Map(receipt.artifacts.map(file => [file.path, file.digest]));
   const hostFile = receipt.logs.find(file => file.path.endsWith('/results/host-checks.json'));
-  if (!hostFile || inventory.size !== receipt.logs.length) {
+  if (!hostFile || inventory.size !== receipt.logs.length || outputs.size !== receipt.artifacts.length
+    || isAbsolute(hostFile.path) || normalize(hostFile.path) !== hostFile.path || hostFile.path.startsWith('../')) {
     return { valid: false, reason: 'receipt has missing or duplicate evidence paths' };
   }
   const directory = dirname(hostFile.path);
   for (const result of [host, ...receipt.taskResults]) {
     const id = result === host ? 'host' : result.taskId;
+    try { checkTaskOutputs(result); }
+    catch (error) { return { valid: false, reason: error.message }; }
     if (!Array.isArray(result.logs) || result.logs.length !== result.commands.length
       || !result.logs.every((log, index) => ownsCommandLog(id, index, log))
       || !inventory.delete(`${directory}/${result === host ? 'host-checks' : id}.json`)) {
@@ -572,13 +577,14 @@ export function validateReceipt(receipt) {
         return { valid: false, reason: `receipt mismatched or repeated log: ${id}` };
       }
     }
-    if (result !== host && (!Array.isArray(result.artifacts)
-      || result.artifacts.some(file => !receipt.artifacts.some(evidence =>
-        evidence.path === `${dirname(directory)}/artifacts/${file.path}` && evidence.digest === file.digest)))) {
-      return { valid: false, reason: `receipt omits validated artifacts for ${id}` };
+    for (const file of result.artifacts ?? []) {
+      const path = `${dirname(directory)}/artifacts/${file.path}`;
+      if (outputs.get(path) !== file.digest || !outputs.delete(path)) {
+        return { valid: false, reason: `receipt mismatched or repeated artifact: ${id}` };
+      }
     }
   }
-  if (inventory.size) return { valid: false, reason: 'receipt contains unowned evidence' };
+  if (inventory.size || outputs.size) return { valid: false, reason: 'receipt contains unowned evidence' };
   return { valid: true };
 }
 
@@ -682,6 +688,7 @@ export function validateReceiptEvidence(receipt, { worktree, receiptPath, receip
     }
     const directory = dirname(receipt.logs.find(file => file.path.endsWith('/results/host-checks.json')).path);
     checkResultFiles(resolve(root, directory), [...receipt.taskResults, receipt.hostChecks]);
+    checkArtifactDirectory(resolve(root, directory, '..', 'artifacts'), receipt.taskResults.flatMap(task => task.artifacts.map(file => file.path)));
   } catch (error) {
     return { valid: false, reason: `receipt execution evidence invalid: ${error.message}` };
   }

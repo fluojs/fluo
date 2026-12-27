@@ -64,7 +64,7 @@ export function receiptFor(plan, output, ok = true) {
       identityBefore: { headSha: plan.source.headSha, treeSha: plan.source.treeSha, statusDigest: digest('') },
       identityAfter: { headSha: plan.source.headSha, treeSha: plan.source.treeSha, statusDigest: digest('') } })),
   }));
-  for (const result of [...taskResults, hostChecks]) bindFixtureLogs(result);
+  for (const result of [...taskResults, hostChecks]) bindFixtureLogs(result, output);
   return {
     version: 2, status: ok ? 'passed' : 'failed', profile: plan.profile, identity: plan.identity,
     attempt: current.attempt, forceFull: plan.forceFull,

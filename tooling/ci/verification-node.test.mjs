@@ -14,6 +14,55 @@ const next = 'packages/platform-nextjs';
 const http = 'tooling/benchmarks/http-comparison';
 const react = 'tooling/benchmarks/react-app-comparison';
 
+test('Node: real nested suite skip, todo and active focus cannot hide behind a passing sibling', t => {
+  const fixture = evidence(t);
+  const host = fixture.receipt.hostChecks;
+  const root = realpathSync(host.checkout);
+  const { command } = host.commands[0];
+  const file = join(root, command.argv[1]);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, `
+    import { describe, test } from 'node:test';
+    const mode = process.env.PROBE_MODE;
+    test('baseline', () => {});
+    describe('outer', () => describe('required', {
+      skip: mode === 'skip', todo: mode === 'todo', only: mode === 'focus',
+    }, () => test('nested leaf', { skip: mode === 'leaf' }, () => {})));
+  `);
+  host.root = root;
+  host.driver = { node: process.version, platform: process.platform, arch: process.arch };
+  const { headSha, treeSha, attempt, planDigest } = host;
+  const binding = { taskId: 'host', index: 0, headSha, treeSha, attempt, planDigest };
+  for (const mode of ['normal', 'skip', 'todo', 'leaf', 'focus', 'restored']) {
+    const { result, observations } = observeCommand({ root, binding, suites: [{ runner: 'node', scope: 'host' }] },
+      command, env => spawnSync(process.execPath, command.argv, { cwd: root, encoding: 'utf8', timeout: 20_000,
+        env: { ...process.env, ...env, PROBE_MODE: mode, NODE_TEST_CONTEXT: undefined,
+          NODE_OPTIONS: env.NODE_OPTIONS + (mode === 'focus' ? ' --test-only' : '') } }));
+    assert.equal(result.status, 0, result.stderr);
+    host.observations = observations;
+    const [report] = observations;
+    fixture.events(host, report);
+    fixture.rewrite(host, host.logs[0].path, result.stdout + result.stderr);
+
+    const checked = fixture.inspect(host);
+
+    if (mode === 'normal' || mode === 'restored') {
+      assert.equal(report.count, 2);
+      assert.equal(checked.local.valid, true, checked.local.reason);
+      assert.equal(checked.matches, true);
+      assert.equal(checked.native().length, fixture.receipt.taskResults.length);
+    } else {
+      if (mode === 'skip') assert.deepEqual(report.cases.map(item => item.name), ['baseline']);
+      const reason = mode === 'focus' ? /invocation|ineligible skip/u
+        : mode === 'leaf' ? /ineligible skip/u : /Node suite inventory/u;
+      assert.equal(checked.matches, false);
+      assert.equal(checked.local.valid, false);
+      assert.match(checked.local.reason, reason);
+      assert.throws(checked.native, reason);
+    }
+  }
+});
+
 // Real package scripts and wrapper, reduced files and a local ready server.
 // Do not run the unrelated install, build or browser steps of test:smoke.
 test('pnpm Node owners: actual glob expansion, package cwd and tsx -> admit only the matching child', t => {

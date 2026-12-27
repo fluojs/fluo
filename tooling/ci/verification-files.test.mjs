@@ -6,6 +6,19 @@ import { evidence } from './fixtures/evidence.mjs';
 import { digest } from './local-verification.mjs';
 import { produceWorkflowResult, workflowDirectories } from './verification-workflow.mjs';
 
+test('runner regressions: an extra plausible process trace cannot join the captured command', t => {
+  const fixture = evidence(t);
+  const task = fixture.task('tooling-1');
+  const directory = join(fixture.output, 'react-product/runner-regressions/process-a1b2c3');
+  mkdirSync(directory);
+  writeFileSync(join(directory, 'driver.log'), 'other process\n');
+
+  const checked = fixture.inspect(task);
+
+  assert.equal(checked.local.valid, false);
+  assert.throws(checked.native, /runner-regressions/u);
+});
+
 for (const path of ['host-checks.json', 'failure.json', 'static.partial.json',
   'static-diagnostics/source-0/host-checks.json', 'other-diagnostics/source-0/dev.log']) {
   test(`diagnostics: ${path} declared before sealing -> producer and independent download reject`, t => {

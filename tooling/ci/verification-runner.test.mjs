@@ -349,7 +349,7 @@ test('aggregate requires every full PR shard result and rejects cancelled jobs d
       planDigest: plan.semanticDigest, environment, commands, logs, artifacts: files,
       ...(task.id === 'build' ? { buildMetadata: build.buildMetadata } : {}),
       ...execution,
-    }))}\n`);
+    }, output))}\n`);
   }
   const hostLog = fixtureLog(plan, 'host', { index: 0, text: 'host fixture' });
   writeFileSync(join(output, 'host-check-0.log'), hostLog);

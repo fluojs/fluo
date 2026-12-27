@@ -1,41 +1,31 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync, realpathSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import { lstatSync, readFileSync, readdirSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { checkDiagnostics } from './verification-next.mjs';
+
+export { checkDiagnostics };
 
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
-const nextReport = /^(?:report\.json|(?:bootstrap-failure|build|dev|exports|second-process|server)\.log)$/u;
 const failure = path => new TypeError(`verification execution mismatch: file ownership ${path}`);
+export const traceRoot = 'react-product/runner-regressions';
 
-// A passed task can retain Next server diagnostics. Failure-only captures
-// (traces, partial results, shutdown debugging) cannot authorize a pass.
-export function checkDiagnostics(result, root) {
-  const paths = new Set();
-  for (const file of result.diagnostics ?? []) {
-    const [role, source, name, ...extra] = file.path.split('/');
-    if (!result.taskId || role !== `${result.taskId}-diagnostics` || !/^source-(?:0|[1-9]\d*)$/u.test(source)
-      || !nextReport.test(name) || extra.length || paths.has(file.path)
-      || !Number.isSafeInteger(file.size) || file.size < 0 || !/^[a-f0-9]{64}$/u.test(file.digest)) {
-      throw failure(`diagnostic ${file.path}`);
-    }
-    paths.add(file.path);
-    if (!root) continue;
-    const path = resolve(root, file.path);
-    if (realpathSync(path) !== join(realpathSync(root), file.path)) throw failure(file.path);
-    const bytes = readFileSync(path);
-    if (bytes.length !== file.size || digest(bytes) !== file.digest) throw failure(file.path);
-    if (name === 'report.json') {
-      const report = JSON.parse(bytes);
-      if (report.attempt || report.taskId || report.planDigest || report.status) throw failure(file.path);
-    }
-  }
+export function ownsTraces(command) {
+  return command.env?.FLUO_BACKGROUND_EVIDENCE === `/evidence/${traceRoot}`
+    && command.argv.includes('examples/react-vite-ssr/tests/verify-background-starter.test.mjs');
+}
+
+export function traceDigest(files) {
+  if (!files.length || files.some(([path]) => !isTrace(path))) throw failure('regression traces');
+  return digest(JSON.stringify(files));
 }
 
 export function resultInventory(root, workflow = false) {
   const files = [];
+  if (!lstatSync(root).isDirectory()) throw failure(root);
   for (const entry of readdirSync(root, { recursive: true, withFileTypes: true })) {
     if (entry.isDirectory()) continue;
     const path = join(entry.parentPath, entry.name);
-    if (!entry.isFile()) throw failure(path);
+    if (!entry.isFile() || lstatSync(path).nlink !== 1) throw failure(path);
     const name = relative(root, path);
     if (workflow && name === 'producer.json') continue;
     files.push([name, digest(readFileSync(path))]);
@@ -60,6 +50,7 @@ function isTrace(path) {
 
 function ownsReport(task, path) {
   const id = task.taskId ?? 'host';
+  if (id === 'build' && path === 'build-outputs.json') return true;
   if (task.observations.some(item => path === `${id}-${item.index}-events.json`)) return true;
   return task.commands.some(({ command: { argv } }) => {
     if (argv.includes(`--outputFile=/evidence/${path}`)) return path === `${id}-vitest.json`;
@@ -74,8 +65,9 @@ export function checkResultFiles(root, results, files = resultInventory(root)) {
     if (expected.has(path)) throw failure(path);
     expected.set(path, hash);
   };
-  const trace = 'react-product/runner-regressions/';
-  let ownsTraces = false;
+  const trace = `${traceRoot}/`;
+  const retained = [];
+  let snapshot;
   for (const task of results) {
     checkDiagnostics(task, root);
     claim(`${task.taskId ?? 'host-checks'}.json`, null);
@@ -88,15 +80,21 @@ export function checkResultFiles(root, results, files = resultInventory(root)) {
       claim(file.path, file.digest);
     }
     for (const file of task.diagnostics ?? []) claim(file.path, file.digest);
-    if (task.commands.some(({ command }) => command.env?.FLUO_BACKGROUND_EVIDENCE === `/evidence/${trace.slice(0, -1)}`
-      && command.argv.includes('examples/react-vite-ssr/tests/verify-background-starter.test.mjs'))) {
-      if (ownsTraces) throw failure(trace);
-      ownsTraces = true;
+    for (const [index, { command }] of task.commands.entries()) {
+      const owners = task.observations.filter(item => item.index === index && item.traceDigest !== undefined);
+      if (!ownsTraces(command) && !owners.length) continue;
+      if (snapshot || !ownsTraces(command) || owners.length !== 1 || owners[0].runner !== 'node'
+        || !/^[a-f0-9]{64}$/u.test(owners[0].traceDigest)) throw failure(trace);
+      snapshot = owners[0].traceDigest;
     }
   }
   for (const [path, hash] of files) {
-    if (ownsTraces && path.startsWith(trace) && isTrace(path.slice(trace.length))) continue;
+    if (snapshot && path.startsWith(trace)) {
+      retained.push([path.slice(trace.length), hash]);
+      continue;
+    }
     if (expected.get(path) !== null && expected.get(path) !== hash || !expected.delete(path)) throw failure(path);
   }
   if (expected.size) throw failure(expected.keys().next().value);
+  if (snapshot && traceDigest(retained) !== snapshot) throw failure(trace);
 }

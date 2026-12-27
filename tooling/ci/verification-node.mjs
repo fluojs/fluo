@@ -33,7 +33,19 @@ export function nodeExclusion({ file, name }) {
 }
 
 export function checkExclusions(report) {
+  if (report.runner === 'node') {
+    const { count, declared, results } = report.groups ?? {};
+    const pending = new Set(declared);
+    // Exclusions apply to individually identified leaves, never whole
+    // groups. A successful summary can still contain todo or skipped suites.
+    if (!Array.isArray(declared) || !Array.isArray(results) || pending.size !== count
+      || declared.length !== count || results.length !== count || results.some(item =>
+        item.status !== 'passed' || !pending.delete(JSON.stringify([item.file, item.id])))) {
+      throw new TypeError(`verification execution mismatch: Node suite inventory ${report.taskId}`);
+    }
+  }
   for (const item of report.cases) {
+    if (item.status === 'todo') throw new TypeError(`verification execution mismatch: todo ${item.file}:${item.name}`);
     if (item.status !== 'skipped') continue;
     const reason = report.runner === 'node' && report.scope === 'root' ? nodeExclusion(item)
       : report.runner === 'vitest' && report.scope === 'workspace'

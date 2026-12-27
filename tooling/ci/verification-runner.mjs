@@ -13,6 +13,7 @@ import { checkBuildMetadata, compareExecutions, ownsCommandLog } from './verific
 import { executionReports, observeCommand } from './verification-observer.mjs';
 import { bunStamp, checkHostDriver, logOrigin } from './verification-origin.mjs';
 import { checkResultFiles } from './verification-files.mjs';
+import { acquiredZip, buildSource, checkArtifactDirectory, checkFloorBundle, checkTaskOutputs } from './verification-outputs.mjs';
 import { prepareRunner, produceWorkflowResult, readProgress, retainFailure, workflowAttempt, workflowDirectories, workflowPlanArgs } from './verification-workflow.mjs';
 import { imageKeyFor, loadWorkspaceEnvironmentLock, prepareVerificationEnvironment, validateVerificationEnvironment } from './verification-environment.mjs';
 
@@ -86,10 +87,6 @@ export function validatePlan(plan, catalogRoot = process.cwd()) {
 }
 
 const hashFile = (path) => digest(readFileSync(path));
-const walkFiles = (root) => readdirSync(root, { withFileTypes: true }).flatMap((entry) => {
-  const file = join(root, entry.name);
-  return entry.isDirectory() ? walkFiles(file) : entry.isFile() ? [file] : [];
-});
 const artifact = (path, root) => ({ path: relative(root, path), digest: hashFile(path), size: statSync(path).size });
 
 export function validateTaskResult(plan, task, result, output, artifacts) {
@@ -107,6 +104,8 @@ export function validateTaskResult(plan, task, result, output, artifacts) {
   if (result.attempt !== attemptFor(plan, output)) throw new TypeError(`verification execution mismatch: attempt ${task.id}`);
   const logRoot = realpathSync(output);
   const artifactRoot = realpathSync(artifacts);
+  checkTaskOutputs(result, task.outputs);
+  if (task.id === 'build') checkArtifactDirectory(artifacts, task.outputs);
   for (const [index, command] of task.commands.entries()) {
     const actual = result.commands[index];
     const log = result.logs[index];
@@ -171,6 +170,7 @@ export function aggregateResults(plan, output, artifacts, jobResults = null, cat
   const hostRoot = directory('host-checks');
   const host = validateHostChecks(plan, JSON.parse(readFileSync(resolve(hostRoot, 'host-checks.json'), 'utf8')), hostRoot);
   compareExecutions(plan, results, { host, attempt: attemptFor(plan, output), workflow: Boolean(workflow) });
+  checkArtifactDirectory(artifacts, plan.tasks.flatMap(task => task.outputs));
   if (!workflow) checkResultFiles(output, [...results, host]);
   return results;
 }
@@ -273,7 +273,8 @@ const runtimePath = (lock, task, command) => {
 
 function collectTaskDiagnostics(task, root, output, failed) {
   const nextReports = existsSync(join(root, '.omo')) ? readdirSync(join(root, '.omo'), { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && entry.name.startsWith('platform-nextjs-e2e-'))
+    .filter((entry) => entry.isDirectory() && entry.name.startsWith('platform-nextjs-e2e-')
+      && (failed || !/^platform-nextjs-e2e-cleanup-[a-zA-Z0-9]{6}$/u.test(entry.name)))
     .map((entry) => join(root, '.omo', entry.name)) : [];
   const locations = [
     ...nextReports,
@@ -392,7 +393,10 @@ export function restoreBuildInputs(plan, task, artifacts, root, metadataDigest) 
     throw new TypeError(`missing or tampered build input ${name}`);
   }
   extractBuild(archive, root, selectedDirectories(plan), name === 'runtime-floor.tar');
-  if (name === 'runtime-floor.tar') return;
+  if (name === 'runtime-floor.tar') {
+    checkFloorBundle(join(root, '.omo/verification/runtime-floor'), metadata.runtime);
+    return;
+  }
   const outputs = buildOutputs(root, selectedDirectories(plan));
   if (digest(JSON.stringify(outputs)) !== metadata.outputDigest || !sha256.test(metadata.installationDigest)) {
     throw new Error('build output inventory mismatch');
@@ -599,6 +603,7 @@ function insideTask(plan, task, output, artifacts, preparing) {
       ...(dist.includes('packages/cli/dist') ? [cliMetadata] : [])], { cwd: root });
     const archiveNames = ['build.tar'];
     if (task.outputs.includes('runtime-floor.tar')) {
+      checkFloorBundle(join(root, '.omo/verification/runtime-floor'), version);
       execute('tar', ['-cf', join(artifacts, 'runtime-floor.tar'), '-C', join(root, '.omo/verification/runtime-floor'), '.']);
       archiveNames.push('runtime-floor.tar');
     }
@@ -612,7 +617,8 @@ function insideTask(plan, task, output, artifacts, preparing) {
     for (const name of task.outputs) {
       const path = join(artifacts, name);
       if (!existsSync(path)) { failure = `missing declared output ${name}`; break; }
-      artifactsWritten.push(...(statSync(path).isDirectory() ? walkFiles(path) : [path]).map((file) => artifact(file, artifacts)));
+      if (!lstatSync(path).isFile()) { failure = `invalid declared output ${name}`; break; }
+      artifactsWritten.push(artifact(path, artifacts));
     }
   }
   const diagnostics = collectTaskDiagnostics(task, root, output, Boolean(failure));
@@ -623,7 +629,13 @@ function insideTask(plan, task, output, artifacts, preparing) {
     environment, commands, logs, observations, attempt, inputDigest: process.env.FLUO_INPUT_DIGEST || null,
     artifacts: artifactsWritten, buildMetadata, diagnostics, startedAt, completedAt: new Date().toISOString() };
   if (!failure) {
-    try { result.reports = executionReports(task, result, output); }
+    try {
+      if (task.id === 'build') {
+        const { reference, bytes } = buildSource(result);
+        writeFileSync(join(output, reference.path), bytes, { flag: 'wx' });
+      }
+      result.reports = executionReports(task, result, output);
+    }
     catch (error) {
       result.status = 'failed';
       failure = error instanceof Error ? error.message : String(error);
@@ -639,13 +651,14 @@ function insideTask(plan, task, output, artifacts, preparing) {
 function acquiredMetadataDigest(plan, artifacts) {
   const run = process.env.GITHUB_RUN_ID;
   if (!/^[1-9]\d*$/u.test(run)) throw new Error('missing build workflow run');
-  const bytes = readFileSync(resolve(artifacts, '..', `ci-build-${plan.source.headSha}-${run}.zip`));
+  const bytes = readFileSync(acquiredZip(artifacts, `ci-build-${plan.source.headSha}-${run}.zip`));
   if (digest(bytes) !== process.env.FLUO_ACQUIRED_BUILD_SHA256) throw new Error('acquired ZIP digest mismatch');
   const stage = mkdtempSync(join(tmpdir(), 'fluo-verified-'));
   try {
     const archive = join(stage, 'input.zip');
     writeFileSync(archive, bytes);
     const expected = plan.tasks.find(task => task.id === 'build').outputs;
+    checkArtifactDirectory(artifacts, expected);
     const entries = execute('unzip', ['-Z1', archive]).split('\n');
     if (JSON.stringify(entries.sort()) !== JSON.stringify([...expected].sort())) {
       throw new Error('acquired ZIP inventory mismatch');
@@ -823,8 +836,8 @@ export function main(argv = process.argv.slice(2)) {
     if (attempt) {
       const current = JSON.parse(execute(process.execPath, workflowPlanArgs(plan, jobs)));
       if (current.semanticDigest !== plan.semanticDigest) throw new TypeError('workflow source or selection changed');
-      if (plan.tasks.some(task => task.id === 'build')
-        && acquiredMetadataDigest(plan, options.artifacts) !== hashFile(join(options.artifacts, 'build.json'))) {
+      if (!plan.tasks.some(task => task.id === 'build')) acquiredZip(options.artifacts);
+      else if (acquiredMetadataDigest(plan, options.artifacts) !== hashFile(join(options.artifacts, 'build.json'))) {
         throw new TypeError('workflow build metadata mismatch');
       }
     }
