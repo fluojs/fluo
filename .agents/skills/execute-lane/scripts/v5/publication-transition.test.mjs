@@ -11,7 +11,7 @@ const middleTree = '1'.repeat(40);
 const merged = (head, mergeSha) => ({ number: 13, baseRef: 'main', head, state: 'MERGED', mergeSha });
 const open = head => ({ number: 13, baseRef: 'main', head, state: 'OPEN' });
 
-async function completed(external) {
+async function completed(external, via) {
   const lane = store('push');
   const { io, state, obs, remote, select, writes } = lane;
   const send = action => publish({ action, head: obs.head, revision: state().revision }, io);
@@ -38,6 +38,10 @@ async function completed(external) {
     assert.deepEqual([result.status, result.key], ['observed', sent.key]);
     assert.deepEqual(writes, effects);
   }
+  if (via) {
+    await push(head, tree);
+    await push(via, '3'.repeat(40));
+  }
   await push(middle, middleTree);
   const earlier = io.read();
   await push(head, tree);
@@ -55,6 +59,75 @@ async function completed(external) {
 }
 
 for (const external of [false, true]) {
+  test(`publication: a missing history cannot replay an earlier effect from the same old ref (external=${external})`, async () => {
+    const via = '2'.repeat(40);
+    const { io, state, writes, obs, remote, send, select, push, earlier } = await completed(external, via);
+    const stale = { ...io.read(), facts: earlier.facts, committed: undefined, observed: undefined, push: undefined };
+    const reopened = { ...obs, head: middle, tree: middleTree, issueState: 'OPEN', pr: open(middle) };
+    assert.equal(proposal(stale, null, reopened).reason, 'remote-conflict');
+    obs.pr = open(head);
+    obs.issueState = 'OPEN';
+    remote.tip = head;
+    delete state().observed;
+    state().owner = remote.owner = 'replacement';
+    select(via, '3'.repeat(40));
+    const before = io.read();
+    const effects = writes.slice();
+
+    const result = await send('push');
+
+    assert.equal(result.reason, 'remote-conflict');
+    assert.deepEqual(writes, effects);
+    assert.deepEqual(io.read(), before);
+    await push(middle, middleTree);
+    assert.deepEqual(writes.slice(effects.length).map(op => [op.previous, op.head]), [[head, middle]]);
+  });
+
+  test(`publication: a second completion consumes the hop even when older receipts return (external=${external})`, async () => {
+    const { state, io, writes, obs, remote, send, push, report, original, exact, earlier } = await completed(external);
+    const first = io.read();
+    obs.issueState = 'OPEN';
+    obs.pr = open(head);
+    remote.tip = head;
+    await push(middle, middleTree);
+    const revisited = io.read();
+    const second = merged(middle, 'f'.repeat(40));
+    obs.pr = second;
+    obs.issueState = 'CLOSED';
+    state().push = earlier.push;
+    const retired = { ...obs, resources: false, head: null, tree: null, changedFiles: [] };
+
+    assert.deepEqual(report(retired), { remaining: [7] });
+
+    state().push = revisited.push;
+    assert.equal((await send('cleanup')).status, 'pending');
+    const reserved = io.read();
+    remote.tip = null;
+    delete state().pending.after;
+    assert.equal((await send('cleanup')).status, 'blocked');
+    state().pending.after = first.cleanup.key;
+    assert.equal((await send('cleanup')).status, 'blocked');
+    state().pending = reserved.pending;
+    assert.equal((await send('cleanup')).status, 'observed');
+    const result = report(retired);
+    assert.equal(result.subjects[0].mergeSha, second.mergeSha);
+    assert.notEqual(result.subject, original.subject);
+    const settled = io.read();
+    const count = writes.length;
+    delete state().push;
+    assert.deepEqual(report(retired), result);
+    Object.assign(state(), first);
+    assert.deepEqual(report(exact), { remaining: [7] });
+    Object.assign(state(), settled);
+    assert.deepEqual(report(retired), result);
+    obs.issueState = 'OPEN';
+    remote.tip = middle;
+    obs.pr = open(middle);
+    await push('4'.repeat(40), '5'.repeat(40));
+    assert.deepEqual(writes.slice(count).map(op => op.previous), [middle]);
+    assert.deepEqual(report(retired), { remaining: [7] });
+  });
+
   test(`publication: replaying an old push projection cannot replace a terminal result (external=${external})`, async () => {
     const { state, io, writes, obs, remote, send, earlier, exact, original, report } = await completed(external);
     const saved = io.read();
@@ -63,11 +136,12 @@ for (const external of [false, true]) {
     obs.head = remote.tip = middle;
     obs.tree = middleTree;
     for (const full of [false, true]) {
-      for (const missing of [false, true]) {
+      for (const slot of ['current', 'missing', 'earlier']) {
         Object.assign(state(), structuredClone(saved));
         const { links, verification } = earlier.facts;
         state().facts = structuredClone(full ? earlier.facts : { ...saved.facts, links, verification });
-        if (missing) { delete state().push; }
+        if (slot === 'missing') { delete state().push; }
+        if (slot === 'earlier') { state().push = earlier.push; }
         const before = io.read();
         const removed = { ...obs, resources: false, head: null, tree: null, changedFiles: [] };
 

@@ -66,23 +66,33 @@ export function fixture(action) {
 
 export function store(action) {
   const lane = fixture(action);
-  let state = structuredClone(lane.state);
+  // state() exposes mutable projections for fault injection. Only record
+  // replaces the committed part of the same issue; read returns both.
+  let issue = { projection: structuredClone(lane.state) };
   const { io } = lane;
-  io.read = () => structuredClone(state);
-  io.write = pending => { state = { ...state, revision: state.revision + 1, pending }; };
+  io.read = () => {
+    const { committed, ...projection } = issue.projection;
+    return structuredClone(issue.committed ? { ...projection, committed: issue.committed } : projection);
+  };
+  io.write = pending => {
+    const state = issue.projection;
+    issue.projection = { ...state, revision: state.revision + 1, pending };
+  };
   io.record = (next, revision) => {
+    const state = issue.projection;
     assert.equal(revision, state.revision);
     assert.equal(next.revision, revision + 1);
     assert.equal(next.pending, null);
     assert.equal(next.observed[state.pending.key].status, 'observed');
-    state = next;
+    const { committed, ...projection } = next;
+    issue = { committed, projection };
   };
-  const invoke = () => publish({ action, head, revision: state.revision }, io);
+  const invoke = () => publish({ action, head, revision: issue.projection.revision }, io);
   function select(next, nextTree) {
     const target = { head: next, tree: nextTree };
     Object.assign(lane.obs, target);
-    const { verification, review, local } = state.facts;
+    const { verification, review, local } = issue.projection.facts;
     for (const proof of [verification, review, local]) { Object.assign(proof, target); }
   }
-  return { ...lane, invoke, select, state: () => state };
+  return { ...lane, invoke, select, state: () => issue.projection };
 }

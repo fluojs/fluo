@@ -26,6 +26,98 @@ async function close(lane, id) {
   assert.equal(io.read().attempt.id, id);
 }
 
+test('recovery: neither replaying the predecessor nor an entire older projection refunds a retry', async t => {
+  const lane = fixture(t, 2);
+  await lane.candidate();
+  const first = await fail(lane, 'verify');
+  const initial = lane.read();
+  lane.mode('signal');
+  const signal = await reconcileAttempt(await lane.run('verify'), lane.lead());
+  lane.rotate();
+  lane.mode('cancel');
+  const id = await lane.run('verify');
+  const io = lane.lead();
+  const project = patch => io.write({ ...io.read(), ...patch, revision: io.read().revision + 1 });
+  const restore = async () => {
+    const exact = io.read();
+    for (const last of [first, undefined, initial.candidate.ref]) {
+      project({ last });
+      const before = io.read();
+
+      const result = await reconcileAttempt(id, io);
+
+      assert.equal(result.status, 'blocked');
+      assert.deepEqual(io.read(), before);
+    }
+    project(exact);
+  };
+  await restore();
+  await close(lane, id);
+  await restore();
+  const cancelled = await reconcileAttempt(id, io);
+  assert.equal(cancelled.status, 'stopped');
+  assert.deepEqual(JSON.parse(readFileSync(cancelled.ref.path)).previous, signal.ref);
+  assert.equal(io.read().facts.usedRetries, 2);
+  lane.rotate();
+  const paid = lane.read();
+  const current = lane.lead();
+  for (const patch of [{ last: signal.ref }, { last: undefined }, { ...initial, owner: paid.owner }]) {
+    project(patch);
+    const before = current.read();
+    const result = await dispatchAttempt(lane.request('verify'), current);
+    assert.equal(result.reason, 'unverified-history');
+    assert.deepEqual(current.read(), before);
+    project(paid);
+  }
+  assert.equal((await dispatchAttempt(lane.request('verify'), current)).reason, 'retry-budget');
+  assert.deepEqual(current.read().firstFailure, first);
+});
+
+test('recovery: the same spend cannot substitute a different predecessor of a sealed gate', async t => {
+  const lane = fixture(t, 3);
+  const failure = digest('inherited');
+  lane.update({ usedRetries: 2, failure });
+  lane.live.recovery = { failure, kind: 'external-recovery', evidence: digest('fixed') };
+  const seal = async () => {
+    const io = lane.lead();
+    const approvals = [...lane.live.approvals];
+    const host = { ...io.host, async enroll(id, input) {
+      const gate = await io.host.enroll(id, input);
+      lane.live.approvals.pop();
+      return gate;
+    } };
+    const started = await dispatchAttempt(lane.request('implement'), { ...io, host });
+    lane.live.approvals = approvals;
+    assert.equal(started.status, 'stale');
+    return started.id;
+  };
+  const first = await reconcileAttempt(await seal(), lane.lead());
+  lane.rotate();
+  const second = await reconcileAttempt(await seal(), lane.lead());
+  lane.rotate();
+  const id = await seal();
+  const io = lane.lead();
+  const exact = io.read();
+  io.write({ ...exact, last: first.ref });
+
+  const conflict = await reconcileAttempt(id, io);
+
+  assert.equal(conflict.status, 'blocked');
+  io.write(exact);
+  const result = await reconcileAttempt(id, io);
+  assert.equal(result.status, 'not-started');
+  assert.deepEqual(JSON.parse(readFileSync(result.ref.path)).previous, second.ref);
+  assert.equal(io.read().facts.usedRetries, 2);
+  lane.rotate();
+  const current = lane.lead();
+  const settled = current.read();
+  current.write({ ...settled, last: second.ref, revision: settled.revision + 1 });
+  assert.equal(proposal(current.read(), current.owner, lane.observe().obs).reason, 'unverified-history');
+  current.write({ ...settled, revision: settled.revision + 2 });
+  await lane.candidate();
+  assert.equal(lane.read().facts.usedRetries, 3);
+});
+
 for (const budget of [1, 2]) {
   test(`recovery: replaying facts after cancellation cannot refund ${budget} spent retries`, async t => {
     const lane = fixture(t, budget);

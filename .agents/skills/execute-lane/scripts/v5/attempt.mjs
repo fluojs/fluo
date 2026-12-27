@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { candidateApproval, evaluate, retryDebit } from './admission.mjs';
+import { attemptCommit, candidateApproval, evaluate, matchesStart, settledCost } from './admission.mjs';
 import { inspectCheckout } from './attempt-checkout.mjs';
 import { settleCapacity } from './capacity.mjs';
 import { isDigest } from './contract.mjs';
@@ -7,7 +7,7 @@ import { satisfiesLocal } from './decision.mjs';
 import { directory, inspectChecks, load, requireEvidence, save } from './evidence.mjs';
 import { handoff } from './handoff.mjs';
 import { inspectInputs } from './inputs.mjs';
-import { observeAndRecord, observeAttempt } from './observation.mjs';
+import { observeAndRecord, observeAttempt, synchronous } from './observation.mjs';
 import { assertOwnership, interruptOwnership } from './ownership.mjs';
 import { replaceCredit } from './verification-credit.mjs';
 
@@ -104,9 +104,11 @@ function project(state, context, evidence) {
   // An exit-zero local run may no longer satisfy the requested environment.
   // A later recovery must distinguish that event from a resolved obligation.
   const eligible = status === 'passed' && (start.action === 'verify' || satisfiesLocal(facts.local, facts.review, context.live.obs));
-  const last = save(dir, { ...evidence, status, checked, approval, eligible, previous: state.last ?? null });
+  const last = save(dir, { ...evidence, status, checked, approval, eligible, previous: start.previous });
   const next = { ...state, last, attempt: null, revision: state.revision + 1 };
-  if (start.recovery) { facts.usedRetries += retryDebit(start, evidence.close); }
+  const spent = settledCost(start, evidence.close);
+  if (start.usedRetries !== undefined) { facts.usedRetries = spent; }
+  else { delete facts.usedRetries; }
   // Check outcome and worktree custody are independent facts. A freeze
   // must not hide the first failure when its blocker is later resolved.
   if (checked.status === 'failed') {
@@ -145,7 +147,7 @@ function project(state, context, evidence) {
     case 'not-started': break;
     default: throw new TypeError('Invalid attempt transition');
   }
-  return { ...next, facts };
+  return { ...next, facts, committed: { ...state.committed, attempt: attemptCommit(next, spent) } };
 }
 
 // A replacement lead needs the current issue store and supervisor, never a
@@ -156,6 +158,7 @@ export async function reconcileAttempt(id, io) {
   const owner = { ...io.owner };
   const dir = directory(owner, id);
   const start = load(dir, before.attempt.input);
+  if (!matchesStart(before, start)) { return { status: 'blocked', reason: 'unverified-history' }; }
   requireEvidence(before.facts.pendingAttempt === before.attempt.input.sha256
     && start.id === id && before.owner === owner.epoch && start.epoch === owner.epoch
     && start.execution === owner.execution && owner.lane === before.lane && owner.issue === before.issue
@@ -172,8 +175,6 @@ export async function reconcileAttempt(id, io) {
   const { pendingAttempt, ...projected } = captured.facts;
   // A resumed close may have been reprojected from an older store view.
   const facts = before.attempt.close && captured.attempt.binding ? replaceCredit(projected, start) : projected;
-  // Even a stopped or sealed attempt settles from its admitted starting cost.
-  if (start.usedRetries !== undefined) { facts.usedRetries = start.usedRetries; }
   requireEvidence(pendingAttempt === input.sha256, 'pending attempt mismatch');
   const state = { ...captured, facts };
   const evidence = load(dir, close);
@@ -248,7 +249,9 @@ export async function reconcileAttempt(id, io) {
     return fence.commit(held => {
       io.signal?.throwIfAborted();
       if (!held.settled || held.identity !== start.checkoutIdentity || !matches()) { return stale; }
-      io.write(next);
+      // Only commit can advance the issue's settlement tip. Ordinary writes
+      // (including close capture) must preserve it, not accept a caller's copy.
+      synchronous(io.commit(next, captured.revision), 'attempt commit');
       return { status, id, ref: next.last };
     });
   });

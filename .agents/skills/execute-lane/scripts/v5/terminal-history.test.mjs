@@ -36,7 +36,7 @@ async function delivery(t, beforeRecord, beforeCleanup) {
       const receipt = next.observed[state.pending.key];
       assert.equal(receipt.status, 'observed');
       assert.equal(receipt.key, state.pending.key);
-      io.write(next);
+      io.commit(next, revision);
     },
     execute: operation => effects.push(operation.effect) });
   assert.equal((await send('merge')).status, 'pending');

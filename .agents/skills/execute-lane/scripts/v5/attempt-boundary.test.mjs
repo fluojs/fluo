@@ -203,11 +203,9 @@ test('admission: another connection cannot transfer the settled epoch during the
   const id = await lane.run('implement');
   const io = lane.lead();
   using other = new DatabaseSync(join(lane.root, '.omo/dispatch-budget.sqlite'), { timeout: 0 });
-  const lead = { ...io, write(next) {
-    if (next.candidate) {
-      assert.throws(() => other.exec('BEGIN IMMEDIATE'), { errcode: 5 });
-    }
-    io.write(next);
+  const lead = { ...io, commit(next, revision) {
+    assert.throws(() => other.exec('BEGIN IMMEDIATE'), { errcode: 5 });
+    io.commit(next, revision);
   } };
 
   const result = await reconcileAttempt(id, lead);

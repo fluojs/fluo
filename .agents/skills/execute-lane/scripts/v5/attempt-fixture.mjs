@@ -99,11 +99,18 @@ export function fixtureFor(t, actions, { retryBudget, checks, prepareBase, scope
   let owner = claim();
   const file = join(root, '.omo', 'issue.json');
   const read = () => JSON.parse(readFileSync(file));
-  const write = state => {
+  const persist = state => {
     writeFileSync(`${file}.tmp`, JSON.stringify(state));
     renameSync(`${file}.tmp`, file);
   };
-  write({ lane, issue, text, owner: owner.epoch, branch, pending: null, revision: 0, purposeVersion: contract.digest, active: live.approvals,
+  // Projection writes cannot rewind a producer commit, even on a full snapshot replay.
+  const write = state => persist({ ...state, committed: read().committed });
+  const commit = (state, revision) => {
+    assert.equal(read().revision, revision);
+    assert.equal(state.revision, revision + 1);
+    persist(state);
+  };
+  persist({ lane, issue, text, owner: owner.epoch, branch, pending: null, revision: 0, purposeVersion: contract.digest, active: live.approvals,
     facts: { version: 5, issue, links: [], contract, intakeDigest: intake.intakeDigest } });
   const observe = () => {
     const head = git('rev-parse', 'HEAD');
@@ -154,7 +161,7 @@ export function fixtureFor(t, actions, { retryBudget, checks, prepareBase, scope
     },
   };
   const request = action => ({ action, revision: read().revision });
-  const lead = () => ({ owner, host, agents, observe, current: observe, actor: 'lead', read, write, withLock: fn => fn() });
+  const lead = () => ({ owner, host, agents, observe, current: observe, actor: 'lead', read, write, commit, withLock: fn => fn() });
   function rotate() {
     releaseOwnership(owner);
     owner = claim();

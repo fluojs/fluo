@@ -11,15 +11,18 @@ import { completed, effectKey, mergeConflict, operationFor, recordObservation } 
 /**
  * @typedef {{action:string, head:string, revision:number}} Request
  * @typedef {{key:string, repository:string, issue:number, action:string, effect:string, head:string,
- *   branch:string, baseRef:string, previous:string|null, number:number|null, scope:string, custody?:string}} Operation
+ *   branch:string, baseRef:string, previous:string|null, number:number|null, scope:string, custody?:string, after?:string}} Operation
+ * @typedef {{head:string, mergeSha:string, hop?:{previous:string,head:string,key:string,receipt:string}}} Cursor
  * @typedef {import('./observation.mjs').Binding & {branch:string, text:string, facts:Facts,
+ *   committed?:{attempt?:{tip:string,spent:number},effects?:Record<string,true>,
+ *     publication?:{intake:string,issue:number,byNumber:Record<number,Cursor>}},
  *   active:string[], pending:Operation|null, observed?:Record<string,Result>, attempt?:object|null, candidate?:{head:string,tree:string}}} State
  * @typedef {{obs:Observation, branch:string, owner:string, tip:string|null, marker:string|null}} Remote
  * @typedef {{actor:string, owner?:import('./ownership.mjs').Owner, current?:()=>{obs:Observation},
  *   read:()=>State, withLock:<T>(record:()=>T)=>T,
  *   write:(operation:Operation)=>void, record?:(state:State, revision:number)=>void, observe:()=>Remote|Promise<Remote>,
  *   execute:(operation:Operation)=>unknown}} Adapter
- * @typedef {{status:string, reason?:string, key?:string, effectKey?:string, link?:Link|null, mergeSha?:string}} Result
+ * @typedef {{status:string, reason?:string, key?:string, effectKey?:string, link?:Link|null, mergeSha?:string, after?:string}} Result
  */
 
 /** @param {string} reason @returns {Result} */
@@ -79,8 +82,9 @@ function reconcile(operation, { obs, marker, tip }) {
 }
 
 // The trusted lead store supplies the owner epoch, admitted receipts and live
-// grants. write atomically installs pending and advances revision. record
-// commits the exact observed key, link and pending removal in one issue write.
+// grants. write installs pending without changing committed. Only record
+// advances the publication cursor with the observed key, link and pending
+// removal in one revision-checked write. Projection refreshes preserve committed.
 // Without a recorder this is observation only: pending remains authoritative.
 // execute must condition the mutation on the given old ref / PR head (no force).
 /** @param {Request} request @param {Adapter} io @returns {Promise<Result>} */
@@ -130,7 +134,9 @@ export async function publish(request, io) {
       }
       const result = reconcile(pending, remote);
       if (result.status !== 'observed') { return result; }
-      const receipt = { ...result, effectKey: effectKey(state, pending) };
+      if (completed(state, pending)) { return blocked('remote-conflict'); }
+      const receipt = { ...result, effectKey: effectKey(state, pending),
+        ...(pending.effect === 'cleanup' && pending.after && { after: pending.after }) };
       if (io.record) {
         const next = recordObservation(state, receipt);
         synchronous(io.record(structuredClone(next), state.revision), 'publication record');

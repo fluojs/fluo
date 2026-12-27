@@ -9,12 +9,24 @@ import { admittedCredit } from './verification-credit.mjs';
 export const candidateApproval = ({ id, input }, { head, tree }) => digest({ id, input, head, tree, action: 'verify' });
 
 export function hasHistory(state) {
-  return Boolean(state.last || state.firstFailure || state.candidate || state.facts.failedChecks);
+  return Boolean(state.committed?.attempt || state.last || state.firstFailure || state.candidate || state.facts.failedChecks);
 }
 
-// A retry spends one unit when a check actually ran, regardless of its verdict.
-export function retryDebit(start, close) {
-  return start.recovery && close.checks?.length ? 1 : 0;
+// The first input may carry debt from outside this execution chain. Every
+// subsequent input must start at exactly the preceding settled cost.
+export function settledCost(start, close) {
+  const debit = start.recovery && close.checks?.length ? 1 : 0;
+  return (start.usedRetries ?? 0) + debit;
+}
+
+export function attemptCommit({ last, firstFailure }, spent) {
+  return { tip: digest({ last, firstFailure }), spent };
+}
+
+export function matchesStart(state, start) {
+  if (!isDeepStrictEqual(start.previous, state.last ?? null)) { return false; }
+  if (start.previous === null) { return !state.committed?.attempt && !state.firstFailure; }
+  return isDeepStrictEqual(state.committed?.attempt, attemptCommit(state, start.usedRetries ?? 0));
 }
 
 function matchesCandidate({ start, result }, candidate, ref) {
@@ -32,7 +44,9 @@ function matchesCandidate({ start, result }, candidate, ref) {
 function history(state, owner, gate) {
   const { facts, candidate, firstFailure, last, obs } = state;
   if (!hasHistory(state)) { return { facts }; }
-  if (!owner || !last) { return null; }
+  const spent = state.committed?.attempt?.spent;
+  if (!owner || !last || !Number.isSafeInteger(spent) || spent < 0
+    || !isDeepStrictEqual(state.committed.attempt, attemptCommit(state, spent))) { return null; }
   if (gate.retired && !confirmedCleanup(state, owner, gate.intake)) { return null; }
   const absent = gate.retired && obs.head === null && obs.tree === null;
   if (candidate && !absent && (candidate.head !== obs.head || candidate.tree !== obs.tree)) { return null; }
@@ -45,15 +59,16 @@ function history(state, owner, gate) {
   const next = { ...facts };
   let latest;
   let earliestFailure;
-  let spent = 0;
+  let expected = spent;
   let target;
   let cursor = last;
   while (cursor) {
     const ref = cursor;
     const event = readEvent(owner, ref, pending.has('verify') && Boolean(facts.review?.acceptanceDigest));
     const { start, result } = event;
-    spent += retryDebit(start, result.close);
-    if (!result.previous) { spent += start.usedRetries ?? 0; }
+    if (settledCost(start, result.close) !== expected || !isDeepStrictEqual(start.previous, result.previous)) { return null; }
+    expected = start.usedRetries ?? 0;
+    if (!Number.isSafeInteger(expected) || expected < 0) { return null; }
     identity ??= start.checkoutIdentity;
     requireEvidence(identity && identity === start.checkoutIdentity, 'mismatched owner or attempt');
     const { action } = start;
@@ -98,7 +113,7 @@ function history(state, owner, gate) {
   if (Object.entries(facts.failedChecks ?? {}).some(([stage, failure]) => failedChecks[stage] !== failure)) { return null; }
   if (latest ? latest !== facts.failure : firstFailure && facts.failure) { return null; }
   if (latest && candidate) { next.failedChecks = failedChecks; }
-  if (earliestFailure || spent) { next.usedRetries = spent; }
+  if (earliestFailure || spent || facts.usedRetries !== undefined) { next.usedRetries = spent; }
   const admitted = admittedCredit(next, replacements);
   // A merge skips normal candidate selection, but a new cleanup still consumes
   // current review authority. An already observed cleanup has its own sealed key.
