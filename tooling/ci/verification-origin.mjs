@@ -32,12 +32,12 @@ export function checkVitestSelection(report) {
 // Every stream has an exact inventory, including the empty set. Do not
 // dispatch on what the log claims to contain: a failed test stream must
 // never become an opaque install/build log by changing the outer digest.
-export function checkRunnerMarkers(records, text) {
+export function checkRunnerMarkers(records, text, owner) {
   const roles = { node: 'Node', bun: 'Bun', vitest: 'Vitest', playwright: 'Playwright' };
   const observed = new Map();
   for (const [, runner, kind, marker] of text.matchAll(/^# fluo-([\w-]+)-(inventory|origin)\b(.*)$/gmu)) {
     if (!Object.hasOwn(roles, runner) || kind !== (runner === 'bun' ? 'origin' : 'inventory')) {
-      throw new TypeError(`verification execution mismatch: unknown runner marker ${runner}`);
+      throw new TypeError(`verification execution mismatch: unknown runner marker ${runner} ${owner}`);
     }
     if (!observed.has(runner)) observed.set(runner, []);
     observed.get(runner).push(marker);
@@ -46,7 +46,7 @@ export function checkRunnerMarkers(records, text) {
     const expected = records.filter(item => item.runner === runner)
       .map(item => ` ${inventoryMarker(item, runner === 'bun' ? [] : item.cases)}`).sort();
     if (!isDeepStrictEqual(expected, (observed.get(runner) ?? []).sort())) {
-      throw new TypeError(`verification execution mismatch: ${name} inventory`);
+      throw new TypeError(`verification execution mismatch: ${name} inventory ${owner}`);
     }
   }
 }

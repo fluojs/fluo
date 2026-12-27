@@ -61,7 +61,7 @@ function children({ root, output, artifacts, command }, notices) {
         requireChild(isDeepStrictEqual(raw[stream], evidence[stream]), `${label} ${stream}`);
       }
       const stdout = read(`${label}.stdout.raw.log`, raw.stdout);
-      checkRunnerMarkers([], stdout);
+      checkRunnerMarkers([], stdout, label);
       const stderr = read(`${label}.stderr.raw.log`, raw.stderr);
       const log = read(`${label}.log`, raw.log);
       requireChild(raw.log.bytes === raw.stdout.bytes + raw.stderr.bytes
@@ -150,7 +150,7 @@ export function verifyProduct(receipt, result, { root, domain, output, log, obse
       executable: command.executable === process.execPath ? executable : command.executable, exit: 0, signal: null });
     const cwd = command.id === 'typegen-tests' ? '/workspace/packages/cli'
       : command.id === 'packed-cold-dev' ? `/tmp/fluo-${result.taskId}` : '/workspace';
-    verifyRunnerOutput(captureRecords(observations, command.id), { argv: command.args, cwd,
+    verifyRunnerOutput(captureRecords(observations, command.id), { argv: command.args, cwd, owner: command.id,
       surface: command.browserReport ? command.id : undefined, startedAt: streams.startedAt, finishedAt: streams.finishedAt },
       [streams.stderr, streams.log]);
     if (command.id === 'packed-product') packed = packedCommands({ ...source, command: streams, stdout: streams.stdout }, entry, observations);

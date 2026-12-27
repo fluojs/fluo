@@ -97,7 +97,7 @@ export function verifyRunnerOutput(records, command, streams) {
     check(isDeepStrictEqual(item.argv, expected) && item.cwd === cwd, `Vitest invocation ${item.taskId}`);
     checkVitestSelection(item);
   }
-  for (const text of streams) checkRunnerMarkers(records, text);
+  for (const text of streams) checkRunnerMarkers(records, text, command.owner ?? command.surface ?? cwd);
 }
 
 export function ownsCommandLog(taskId, index, log) {

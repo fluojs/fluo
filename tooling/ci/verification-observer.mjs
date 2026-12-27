@@ -97,7 +97,7 @@ export function executionReports(task, result, output) {
     }
     const capture = argv[0] === 'tooling/ci/react-product-acceptance.mjs' && argv[1] === 'capture';
     const cwd = argv.includes('sandbox:matrix') ? `/tmp/fluo-${task.id}` : '/workspace';
-    verifyRunnerOutput(capture ? [] : records, { ...result.commands[index], argv, cwd }, [text]);
+    verifyRunnerOutput(capture ? [] : records, { ...result.commands[index], argv, cwd, owner: `${task.id}:${index}` }, [text]);
     if (capture) {
       const domain = argv[2];
       const directory = `react-product/${domain}`;
