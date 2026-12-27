@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { reconcileAttempt } from './attempt.mjs';
+import { dispatchAttempt } from './dispatch.mjs';
 import { moduleLane } from './gitlink.fixture.mjs';
-import { assertOwnership } from './ownership.mjs';
+import { assertOwnership, interruptOwnership } from './ownership.mjs';
 
 async function replaceGitlink(t, name) {
   const lane = moduleLane(t, 'nested');
@@ -54,6 +56,53 @@ test('custody: a tracked directory replacing a deleted gitlink freezes parent an
   t => replaceGitlink(t, 'inner'));
 test('custody: a case change from gitlink to tracked directory preserves work across restart',
   t => replaceGitlink(t, 'Inner'));
+
+for (const name of ['inner', 'Inner']) {
+  test(`custody: first reconciliation after applying a cached patch to ${name} leaves the index intact`, async t => {
+    const lane = moduleLane(t, 'nested');
+    const io = lane.lead();
+    const cwd = join(io.owner.checkout, 'library');
+    const git = (...args) => execFileSync('git', args, { cwd, timeout: 5000 });
+    using db = new DatabaseSync(join(lane.root, '.omo/dispatch-budget.sqlite'), { readOnly: true });
+    const reservations = () => db.prepare('SELECT count(*) n FROM reservations').get().n;
+    lane.mode('hold');
+    const { id } = await dispatchAttempt(lane.request('implement'), io);
+    const { token } = assertOwnership(io.owner);
+    for (let i = 0; i < 2; i++) {
+      interruptOwnership(io.owner);
+      assert.equal((await reconcileAttempt(id, lane.lead())).status, 'waiting');
+      assert.equal(assertOwnership(io.owner).token, token);
+      assert.equal(reservations(), 1);
+    }
+    git('rm', 'inner');
+    mkdirSync(join(cwd, name));
+    const path = `${name}/answer`;
+    writeFileSync(join(cwd, path), 'staged');
+    git('add', path);
+    const patch = git('diff', '--cached', '--binary', '--', path);
+    git('restore', '--staged', path);
+    execFileSync('git', ['apply', '--cached'], { cwd, input: patch, timeout: 5000 });
+    writeFileSync(join(cwd, name, 'note'), 'private');
+    const index = lane.git('-C', cwd, 'rev-parse', '--path-format=absolute', '--git-path', 'index');
+    const original = () => ({ inode: statSync(index).ino, bytes: readFileSync(index), stage: git('ls-files', '--stage') });
+    const before = original();
+    assert.deepEqual(await lane.finish(), { code: 0, signal: null });
+
+    const result = await reconcileAttempt(id, lane.lead());
+
+    assert.equal(result.status, 'frozen');
+    assert.equal(result.id, id);
+    assert.deepEqual(original(), before);
+    const [library] = JSON.parse(readFileSync(result.ref.path)).target.dirty.gitlinks;
+    assert.match(library.dirty.staged, /deleted file mode 160000/u);
+    assert.match(library.dirty.staged, /\+staged/u);
+    assert.equal(library.dirty.unstaged, '');
+    assert.equal(library.dirty.untracked.find(item => item.path === `${name}/note`).bytes, Buffer.from('private').toString('base64'));
+    assert.equal(assertOwnership(io.owner).token, null);
+    assert.equal(reservations(), 0);
+    assert.equal((await reconcileAttempt(id, io)).status, 'stale');
+  });
+}
 
 test('custody: unmerged stage changes retain the pending ID until the exact index is restored', async t => {
   const lane = moduleLane(t, 'nested');

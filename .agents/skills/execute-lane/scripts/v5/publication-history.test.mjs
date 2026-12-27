@@ -2,26 +2,9 @@ import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import test from 'node:test';
 import { proposal } from './dispatch.mjs';
-import { fixture, head, previous } from './publish.fixture.mjs';
+import { head, previous, store, tree } from './publish.fixture.mjs';
 import { publish } from './publish.mjs';
 import { retrospective } from './retrospective.mjs';
-
-function store(action) {
-  const lane = fixture(action);
-  let state = structuredClone(lane.state);
-  const { io } = lane;
-  io.read = () => structuredClone(state);
-  io.write = pending => { state = { ...state, revision: state.revision + 1, pending }; };
-  io.record = (next, revision) => {
-    assert.equal(revision, state.revision);
-    assert.equal(next.revision, revision + 1);
-    assert.equal(next.pending, null);
-    assert.equal(next.observed[state.pending.key].status, 'observed');
-    state = next;
-  };
-  const invoke = () => publish({ action, head, revision: state.revision }, io);
-  return { ...lane, invoke, state: () => state };
-}
 
 test('publication: losing the initial branch cannot repeat its push or prevent subsequent PR creation', async () => {
   const { invoke, state, remote, writes, io } = store('create-pr');
@@ -158,21 +141,19 @@ test('publication: unrelated observed subjects do not prohibit a different merge
 
 for (const external of [false, true]) {
   test(`publication: restoring an earlier linked head cannot supersede a merge (external=${external})`, async () => {
-    const { state, remote, writes, io, obs } = store('push');
+    const { state, remote, writes, io, obs, select } = store('push');
     const old = io.read().facts.links;
     const send = action => publish({ action, head: obs.head, revision: state().revision }, io);
     const middle = 'd'.repeat(40);
-    function select(next) {
-      obs.head = next;
-      const { verification, review, local } = state().facts;
-      for (const proof of [verification, review, local]) { proof.head = next; }
-    }
+    const middleTree = '1'.repeat(40);
+    let earlier;
     // Neither completed push has the old-ref pair B→A.
     for (const next of [middle, head]) {
-      select(next);
+      select(next, next === middle ? middleTree : tree);
       assert.equal((await send('push')).status, 'pending');
       remote.tip = obs.pr.head = next;
       assert.equal((await send('push')).status, 'observed');
+      if (next === middle) { earlier = structuredClone(obs); }
     }
     if (!external) { assert.equal((await send('merge')).status, 'pending'); }
     Object.assign(obs.pr, { state: 'MERGED', mergeSha: previous });
@@ -193,10 +174,13 @@ for (const external of [false, true]) {
     for (const storage of [{}, { observed: undefined }, { merge: undefined, cleanup: undefined }]) {
       const saved = io.read();
       Object.assign(state(), storage);
-      for (const local of [undefined, null, '0'.repeat(40), 'not-a-sha', head]) {
-        const wrong = { ...terminal, head: local, pr: { ...terminal.pr, mergeSha: 'f'.repeat(40) } };
+      for (const local of [undefined, null, '0'.repeat(40), 'not-a-sha', head, previous, middle]) {
+        const restored = local === middle ? { ...earlier, issueState: 'CLOSED', resources: false, pr: terminal.pr }
+          : { ...terminal, head: local };
+        const wrong = { ...restored, pr: { ...terminal.pr, mergeSha: 'f'.repeat(40) } };
         assert.equal(proposal(io.read(), undefined, wrong).reason, 'remote-conflict');
         assert.deepEqual(report(wrong), { remaining: [7] });
+        assert.deepEqual(report(restored), original);
       }
       state().facts.links = old;
       obs.pr = { ...stale, state: 'OPEN' };
@@ -215,10 +199,21 @@ for (const external of [false, true]) {
       Object.assign(state(), saved);
     }
     assert.deepEqual(writes, effects);
-    select(middle);
+    select(middle, middleTree);
+    assert.deepEqual(report({ ...terminal, pr: { ...terminal.pr, mergeSha: 'f'.repeat(40) } }), { remaining: [7] });
     remote.tip = obs.pr.head = head;
     assert.equal((await send('push')).status, 'pending');
     assert.deepEqual([writes.at(-1).previous, writes.at(-1).head], [head, middle]);
+    remote.tip = obs.pr.head = middle;
+    assert.equal((await send('push')).status, 'observed');
+    obs.issueState = 'CLOSED';
+    Object.assign(obs.pr, { state: 'MERGED', mergeSha: 'f'.repeat(40) });
+    assert.equal((await send('cleanup')).status, 'pending');
+    remote.tip = null;
+    assert.equal((await send('cleanup')).status, 'observed');
+    const next = report({ ...obs, resources: false });
+    assert.notEqual(next.subject, original.subject);
+    assert.deepEqual(next.subjects, [{ issue: 7, outcome: 'merged', pr: 13, head: middle, mergeSha: obs.pr.mergeSha }]);
   });
 
   test(`publication: losing both links cannot recreate a cleaned branch (external=${external})`, async () => {
@@ -253,13 +248,23 @@ for (const external of [false, true]) {
 }
 
 test('publication: a missing link does not bind an unrelated issue or a new candidate to old work', async () => {
-  for (const link of [{ issue: 8, number: 13, head }, { issue: 7, number: 13, head: previous }]) {
+  const old = { issue: 7, number: 13, head: previous };
+  const other = { status: 'observed', link: { ...old, number: 15 }, mergeSha: 'e'.repeat(40) };
+  for (const [link, observed] of [[{ issue: 8, number: 13, head }], [old], [old, { other }]]) {
     const { state, invoke, remote, writes } = store('create-pr');
     state().merge = { status: 'observed', link, mergeSha: previous };
+    state().observed = observed;
     remote.tip = null;
 
     assert.equal((await invoke()).status, 'pending');
 
     assert.deepEqual(writes.map(op => op.effect), ['push']);
+    remote.tip = head;
+    assert.equal((await invoke()).status, 'observed');
+    remote.marker = (await invoke()).key;
+    remote.obs.pr = { number: 14, head, baseRef: 'main', state: 'OPEN' };
+    assert.equal((await invoke()).status, 'observed');
+    assert.deepEqual(state().facts.links, [{ issue: 7, number: 14, head }]);
+    assert.deepEqual(writes.map(op => op.effect), ['push', 'create-pr']);
   }
 });

@@ -223,7 +223,9 @@ function captureWork(checkout, gitlinks, { files, status, unmerged, dir }) {
   using scratch = mkdtempDisposableSync(join(tmpdir(), 'v5-diff-'));
   function diff(...args) {
     const output = join(scratch.path, 'patch');
-    git(checkout, ['diff', ...evidenceDiff, ...args, '--binary', `--output=${output}`]);
+    // An unstaged diff can rewrite the index stat cache even with optional locks disabled.
+    const config = args.includes('--cached') ? [] : ['-c', 'diff.autoRefreshIndex=false'];
+    git(checkout, [...config, 'diff', ...evidenceDiff, ...args, '--binary', `--output=${output}`]);
     const patch = readFileSync(output);
     return isUtf8(patch) ? patch.toString() : { bytes: patch.toString('base64') };
   }

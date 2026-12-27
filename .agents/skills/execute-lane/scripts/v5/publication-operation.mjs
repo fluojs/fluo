@@ -57,33 +57,54 @@ export function completed(state, operation) {
     || Object.values(state.observed ?? {}).some(matches);
 }
 
-// A cleanup may be the only witness to an external merge. Without a
-// checkout only a terminal receipt can distinguish older heads of that PR.
-function recordedMerges(state, candidate) {
-  const hasCandidate = isSha(candidate);
-  const current = receipt => receipt?.status === 'observed' && receipt.link?.issue === state.facts.issue
-    && (!hasCandidate || receipt.link.head === candidate);
-  const merged = receipt => receipt?.mergeSha !== undefined && current(receipt);
-  const latest = [];
-  if (current(state.merge)) { latest.push(state.merge); }
-  if (merged(state.cleanup)) { latest.push(state.cleanup); }
-  const history = Object.values(state.observed ?? {}).filter(merged);
-  return latest.concat(history.filter(({ link }) => hasCandidate || !latest.some(item =>
-    item.link.number === link.number && item.link.head !== link.head)));
-}
+// A cleanup may be the only witness to an external merge. A checkout
+// observation never selects which of these results still exist.
+export function mergeConflict(state, { pr, head, tree }) {
+  const { facts, pending } = state;
+  const link = facts.links.find(item => item.issue === facts.issue);
+  const byNumber = new Map();
+  for (const receipt of [state.merge, state.cleanup, ...Object.values(state.observed ?? {})]) {
+    if (receipt?.status !== 'observed' || receipt.link?.issue !== facts.issue
+      || (receipt !== state.merge && receipt.mergeSha === undefined)) { continue; }
+    const { number, head: mergedHead } = receipt.link;
+    const results = byNumber.get(number) ?? new Map();
+    if (!isSha(receipt.mergeSha) || (results.has(mergedHead) && results.get(mergedHead) !== receipt.mergeSha)) {
+      return true;
+    }
+    results.set(mergedHead, receipt.mergeSha);
+    byNumber.set(number, results);
+  }
+  if (!byNumber.size) { return false; }
 
-export function mergeConflict(state, { pr, head }) {
-  const receipts = recordedMerges(state, state.candidate?.head ?? head);
-  if (!receipts.length) { return false; }
-  // Only a separately linked PR is independent work. Its tip cannot
-  // supersede a recorded result on the same PR.
-  const linked = state.facts.links.find(link => link.issue === state.facts.issue);
-  const [recorded, ...others] = linked && linked.number === pr?.number
-    ? receipts.filter(receipt => receipt.link.number === linked.number) : receipts;
-  if (!recorded) { return false; }
-  const { number, head: mergedHead } = recorded.link;
-  return pr?.state !== 'MERGED' || pr.number !== number || pr.head !== mergedHead || pr.mergeSha !== recorded.mergeSha
-    || others.some(item => !isDeepStrictEqual(item.link, recorded.link) || item.mergeSha !== recorded.mergeSha);
+  const { verification, contract } = facts;
+  const candidate = state.candidate ?? (verification?.status === 'passed' && contract
+    && verification.contractDigest === contract.digest ? verification : null);
+  const current = candidate && isSha(candidate.head) && isSha(candidate.tree) ? candidate.head : null;
+  const matchesCheckout = current && current === head && candidate.tree === tree;
+  if (!pr) {
+    return Boolean(link) || !matchesCheckout || [...byNumber.values()].some(results => results.has(current));
+  }
+  const results = byNumber.get(pr.number);
+  if (!link && pending?.effect === 'create-pr') { return Boolean(results); }
+  if (!link || link.number !== pr.number) { return true; }
+  if (!results) { return false; }
+  const recorded = results.get(pr.head);
+  if (pr.state === 'MERGED') {
+    if (recorded && recorded !== pr.mergeSha) { return true; }
+    if (current && results.has(current)) { return pr.head !== current; }
+    return recorded ? results.size !== 1 : pr.head !== current;
+  }
+
+  // A reserved push has not moved the stored link yet. The writer still
+  // recomputes the complete operation and reconciles the remote before recording.
+  if (pending?.action === 'push' && pending.previous === link.head && pending.number === link.number
+    && pr.state === 'OPEN' && pr.head === pending.head) {
+    return Boolean(recorded);
+  }
+  // Only a distinct stored candidate can enter the ordinary publication
+  // gates (verification, review, local checks and active approvals).
+  if (!matchesCheckout || results.has(current)) { return true; }
+  return pr.state !== 'OPEN' || link.head !== pr.head || (!recorded && pr.head !== current);
 }
 
 export function recordObservation(state, receipt) {

@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { approvalBinding, createContract, digest, parseIntake } from './contract.mjs';
 import { publish } from './publish.mjs';
 
@@ -61,4 +62,27 @@ export function fixture(action) {
   };
   const invoke = () => publish({ action, head, revision: state.revision }, io);
   return { invoke, io, remote, state, writes, facts, obs };
+}
+
+export function store(action) {
+  const lane = fixture(action);
+  let state = structuredClone(lane.state);
+  const { io } = lane;
+  io.read = () => structuredClone(state);
+  io.write = pending => { state = { ...state, revision: state.revision + 1, pending }; };
+  io.record = (next, revision) => {
+    assert.equal(revision, state.revision);
+    assert.equal(next.revision, revision + 1);
+    assert.equal(next.pending, null);
+    assert.equal(next.observed[state.pending.key].status, 'observed');
+    state = next;
+  };
+  const invoke = () => publish({ action, head, revision: state.revision }, io);
+  function select(next, nextTree) {
+    const target = { head: next, tree: nextTree };
+    Object.assign(lane.obs, target);
+    const { verification, review, local } = state.facts;
+    for (const proof of [verification, review, local]) { Object.assign(proof, target); }
+  }
+  return { ...lane, invoke, select, state: () => state };
 }
