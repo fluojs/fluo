@@ -107,6 +107,7 @@ function project(state, context, evidence) {
   const last = save(dir, { ...evidence, status, checked, approval, eligible, previous: start.previous });
   const next = { ...state, last, attempt: null, revision: state.revision + 1 };
   const spent = settledCost(start, evidence.close);
+  if (start.recovery) { facts.failure = start.recovery.failure; }
   if (start.usedRetries !== undefined) { facts.usedRetries = spent; }
   else { delete facts.usedRetries; }
   // Check outcome and worktree custody are independent facts. A freeze

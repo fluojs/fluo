@@ -4,7 +4,7 @@ import { digest, exactKeys, isDigest, isSha } from './contract.mjs';
 /** @import {State, Request} from './publish.mjs' */
 
 // This index belongs to the issue store, not the link/receipt projection.
-// A single cursor per PR suffices: a completion consumes all preceding hops.
+// A completion consumes preceding hops, not earlier merge identities.
 function publications({ committed, facts }) {
   const saved = committed?.publication;
   return saved?.issue === facts.issue && saved.intake === facts.intakeDigest ? saved.byNumber : {};
@@ -74,8 +74,10 @@ export function mergeConflict(state, { pr, head, tree, issueState }) {
   const link = facts.links.find(item => item.issue === facts.issue);
   const cursors = publications(state);
   const byNumber = new Map();
-  for (const [number, { head, mergeSha }] of Object.entries(cursors)) {
-    byNumber.set(Number(number), new Map([[head, mergeSha]]));
+  for (const [number, { head, mergeSha, earlier }] of Object.entries(cursors)) {
+    const results = new Map(Object.entries(earlier ?? {}));
+    results.set(head, mergeSha);
+    byNumber.set(Number(number), results);
   }
   let hasRecordedEffect = false;
   for (const receipt of [state.merge, state.cleanup, ...Object.values(state.observed ?? {})]) {
@@ -162,8 +164,16 @@ export function recordObservation(state, receipt) {
   const byNumber = publications(state);
   const cursor = byNumber[number];
   if (!receipt.mergeSha && !(cursor && pending.effect === 'push')) { return next; }
-  const updated = receipt.mergeSha ? { head, mergeSha: receipt.mergeSha }
-    : { ...cursor, hop: { previous, head, key: pending.key, receipt: digest(receipt) } };
+  let updated;
+  if (receipt.mergeSha) {
+    // A direct merge and its cleanup share one boundary. Only a distinct
+    // completion moves the prior identity into the per-PR index.
+    const earlier = cursor && cursor.head !== head
+      ? { ...cursor.earlier, [cursor.head]: cursor.mergeSha } : cursor?.earlier;
+    updated = { head, mergeSha: receipt.mergeSha, ...(earlier && { earlier }) };
+  } else {
+    updated = { ...cursor, hop: { previous, head, key: pending.key, receipt: digest(receipt) } };
+  }
   const publication = { intake: facts.intakeDigest, issue: facts.issue, byNumber: { ...byNumber, [number]: updated } };
   return { ...next, committed: { ...committed, publication } };
 }

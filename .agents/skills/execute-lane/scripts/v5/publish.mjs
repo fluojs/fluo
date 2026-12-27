@@ -12,7 +12,8 @@ import { completed, effectKey, mergeConflict, operationFor, recordObservation } 
  * @typedef {{action:string, head:string, revision:number}} Request
  * @typedef {{key:string, repository:string, issue:number, action:string, effect:string, head:string,
  *   branch:string, baseRef:string, previous:string|null, number:number|null, scope:string, custody?:string, after?:string}} Operation
- * @typedef {{head:string, mergeSha:string, hop?:{previous:string,head:string,key:string,receipt:string}}} Cursor
+ * @typedef {{head:string, mergeSha:string, earlier?:Record<string,string>,
+ *   hop?:{previous:string,head:string,key:string,receipt:string}}} Cursor
  * @typedef {import('./observation.mjs').Binding & {branch:string, text:string, facts:Facts,
  *   committed?:{attempt?:{tip:string,spent:number},effects?:Record<string,true>,
  *     publication?:{intake:string,issue:number,byNumber:Record<number,Cursor>}},

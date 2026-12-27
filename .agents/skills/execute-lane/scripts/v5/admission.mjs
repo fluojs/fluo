@@ -58,6 +58,7 @@ function history(state, owner, gate) {
   const failedChecks = {};
   const next = { ...facts };
   let latest;
+  let inherited;
   let earliestFailure;
   let expected = spent;
   let target;
@@ -82,6 +83,13 @@ function history(state, owner, gate) {
     if (candidate && result.status !== 'candidate') {
       if (!isDeepStrictEqual(start.candidate, candidate)) { return null; }
       replacements.push(event);
+    }
+    // A recovery without a stage index can predate all local failures.
+    // Its first assignment identifies the stage, not a later cross-stage retry.
+    if (start.recovery && !start.failedChecks && !failed && !result.eligible
+      && result.status !== 'candidate' && pending.has(action)) {
+      inherited = start.recovery.failure;
+      if (candidate) { failedChecks[action] = inherited; }
     }
     if (!failed && !passed && result.status !== 'candidate') { continue; }
     if (start.contractDigest !== facts.contract?.digest || !isDeepStrictEqual(start.contract, facts.contract)
@@ -111,9 +119,13 @@ function history(state, owner, gate) {
   }
   if (candidate && (!target || !isDeepStrictEqual(earliestFailure, firstFailure ?? undefined))) { return null; }
   if (Object.entries(facts.failedChecks ?? {}).some(([stage, failure]) => failedChecks[stage] !== failure)) { return null; }
-  if (latest ? latest !== facts.failure : firstFailure && facts.failure) { return null; }
-  if (latest && candidate) { next.failedChecks = failedChecks; }
-  if (earliestFailure || spent || facts.usedRetries !== undefined) { next.usedRetries = spent; }
+  const outstanding = latest ?? inherited;
+  if (outstanding) {
+    if (facts.failure !== undefined && facts.failure !== outstanding) { return null; }
+    next.failure = outstanding;
+    if (candidate) { next.failedChecks = failedChecks; }
+  } else if (firstFailure && facts.failure) { return null; }
+  if (outstanding || earliestFailure || spent || facts.usedRetries !== undefined) { next.usedRetries = spent; }
   const admitted = admittedCredit(next, replacements);
   // A merge skips normal candidate selection, but a new cleanup still consumes
   // current review authority. An already observed cleanup has its own sealed key.
