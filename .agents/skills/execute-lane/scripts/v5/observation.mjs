@@ -1,3 +1,36 @@
+import { isAsyncFunction, isPromise } from 'node:util/types';
+
+// Async observation runs only before entering an issue lock. A synchronous
+// adapter can also supply the local view directly (e.g. a replacement lead).
+/** @param {{observe:()=>unknown, current?:()=>unknown}} io */
+export async function observeAttempt(io) {
+  const sample = io.observe();
+  const observed = structuredClone(await sample);
+  if (isPromise(sample) && typeof io.current !== 'function') {
+    throw new TypeError('Async observation requires a synchronous current view');
+  }
+  return observed;
+}
+
+/** @param {{observe:()=>unknown, current?:()=>unknown}} io */
+export function currentAttempt(io) {
+  const read = io.current ?? io.observe;
+  if (isAsyncFunction(read)) { throw new TypeError('Expected a synchronous current view'); }
+  return synchronous(read.call(io), 'current view');
+}
+
+/** @param {unknown} result @param {string} operation */
+export function synchronous(result, operation) {
+  if (isPromise(result)) {
+    // A non-async function can still return a Promise. Keep its rejection
+    // on the reported fault without delaying gate sealing on a hung view.
+    const fault = new TypeError(`Expected a synchronous ${operation}`);
+    result.catch(cause => { fault.cause = cause; });
+    throw fault;
+  }
+  return result;
+}
+
 /** @typedef {Readonly<{lane:string, issue:number, revision:number, owner:string, purposeVersion:string}>} Binding */
 /** @param {unknown} field */
 const text = field => typeof field === 'string' && field.trim().length > 0;

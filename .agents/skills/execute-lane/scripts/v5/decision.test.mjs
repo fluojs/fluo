@@ -124,8 +124,7 @@ for (const [kind, issueState, expected] of terminalCases) {
 
 /** @param {Scenario} input */
 function merged({ obs }) {
-  obs.issueState = 'CLOSED';
-  Object.assign(obs.pr, { state: 'MERGED', mergeSha });
+  Object.assign(obs, { issueState: 'CLOSED', pr: { ...obs.pr, state: 'MERGED', mergeSha } });
 }
 
 /** @param {Scenario} input */
@@ -217,6 +216,8 @@ const holds = [
   ['review decision pending', ({ facts }) => { facts.review.status = 'needs-human-check'; }, 'blocked', 'needs-human-check'],
   ['extra review field', ({ facts }) => Object.assign(facts.review, { failed: true }), 'blocked', 'invalid-receipt'],
   ['applicable local failure', ({ facts }) => Object.assign(facts, { local: { ...facts.review, status: 'failed' } }), 'blocked', 'local-failed'],
+  ['withdrawn failed local after merge', input => { merged(input); Object.assign(input.facts, { localRequested: false, local: { ...input.facts.review, status: 'failed' } }); }, 'blocked', 'local-binding'],
+  ['failed verification after merge', input => { merged(input); input.facts.verification.status = 'failed'; }, 'blocked', 'verification-failed'],
   ['unresolved local failure after review change', input => requested(input, { policyDigest: bodyDigest, status: 'failed' }), 'blocked', 'local-failed'],
   ['old Verify', ({ obs }) => { obs.pr.verify.head = baseSha; }, 'wait', 'ci'],
   ['cancelled CI', ({ obs }) => { obs.pr.verify.status = 'cancelled'; }, 'blocked', 'ci-failed'],

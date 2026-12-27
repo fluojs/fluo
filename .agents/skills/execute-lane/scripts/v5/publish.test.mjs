@@ -1,69 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { approvalBinding, createContract, digest, parseIntake } from './contract.mjs';
+import { digest } from './contract.mjs';
+import { baseRef, fixture, head, issue, previous, tree } from './publish.fixture.mjs';
 import { publish } from './publish.mjs';
-
-const head = 'a'.repeat(40);
-const previous = 'b'.repeat(40);
-const tree = 'c'.repeat(40);
-const repository = 'owner/project';
-const issue = 7;
-const lane = 'lane';
-const branch = 'issue-7';
-const owner = 'epoch';
-const baseRef = 'main';
-const bodyDigest = digest('body');
-const policyDigest = digest('axes');
-
-/** @param {string} action */
-function fixture(action) {
-  const plan = { version: 5, lane, repository, baseRef, baseSha: previous, retryBudget: 0,
-    issues: [{ issue, bodyDigest, scope: ['src/'], dependencies: [] }] };
-  const approvals = ['admit', 'work', 'publish', 'merge', 'cleanup'].map(id => {
-    const grant = { id, issue, action: id, approved: true };
-    return { ...grant, binding: approvalBinding(plan, grant) };
-  });
-  const text = JSON.stringify({ ...plan, approvals });
-  const intake = parseIntake(text, repository);
-  const contract = createContract(intake, issue, {
-    scope: ['src/'], nonScope: [], acceptance: ['route'], checks: ['unit'],
-  });
-  const verification = { head, tree, contractDigest: contract.digest, status: 'passed' };
-  const review = { ...verification, policyDigest, reviewDigest: digest('review') };
-  const tip = action === 'push' ? previous : head;
-  const link = { issue, number: 13, head: tip };
-  const merged = action === 'cleanup';
-  /** @type {import('./decision.mjs').Facts} */
-  const facts = { version: 5, issue, intakeDigest: intake.intakeDigest, contract, verification, review,
-    localRequested: true, local: { ...review, environmentDigest: digest('env') },
-    links: action === 'create-pr' ? [] : [link] };
-  const active = approvals.map(grant => grant.binding);
-  /** @type {import('./decision.mjs').Observation} */
-  const obs = { issue, repository, baseRef, bodyDigest, baseSha: previous, baseTip: previous,
-    issueState: merged ? 'CLOSED' : 'OPEN', head, tree, policyDigest, localEnvironmentDigest: digest('env'),
-    clean: true, resources: true, ownership: 'idle', approvals: [...active], changedFiles: ['src/app'],
-    changeset: 'not-required', dependencies: [], pr: facts.links.length ? {
-      number: 13, head: tip, baseRef, state: merged ? 'MERGED' : 'OPEN', mergeable: 'MERGEABLE',
-      verify: { head, status: 'passed' }, ...(merged ? { mergeSha: previous } : {}),
-    } : null };
-  let revision = 1;
-  /** @type {import('./publish.mjs').State} */
-  const state = { lane, issue, get revision() { return revision; }, purposeVersion: digest(action),
-    owner, branch, text, facts, active, pending: null };
-  /** @type {import('./publish.mjs').Remote} */
-  const remote = { obs, branch, owner, tip, marker: null };
-  /** @type {import('./publish.mjs').Operation[]} */
-  const writes = [];
-  /** @type {import('./publish.mjs').Adapter} */
-  const io = {
-    actor: 'lead', read: () => structuredClone(state), observe: () => structuredClone(remote),
-    withLock: record => record(),
-    write(operation) { state.pending = operation; revision++; },
-    execute(operation) { writes.push(operation); return 'success'; },
-  };
-  const invoke = () => publish({ action, head, revision: state.revision }, io);
-  return { invoke, io, remote, state, writes, facts, obs };
-}
 
 for (const action of ['create-pr', 'push', 'merge']) {
   test(`publish: ${action} without both local bindings never writes`, async () => {
@@ -197,6 +136,25 @@ test('publish: cleanup without a local request needs no local receipt', async ()
 
   assert.equal(result.status, 'pending');
   assert.equal(writes.length, 1);
+});
+
+test('publish: pending cleanup without worker history is still bound to the observed merge SHA', async () => {
+  const { obs, remote, invoke, writes, state } = fixture('cleanup');
+  const sent = await invoke();
+  const before = structuredClone(state);
+  remote.tip = null;
+  Object.assign(obs.pr ?? {}, { mergeSha: tree });
+
+  const mismatch = await invoke();
+
+  assert.equal(mismatch.status, 'blocked');
+  assert.deepEqual(state, before);
+  Object.assign(obs.pr ?? {}, { mergeSha: previous });
+  obs.tree = head;
+  assert.equal((await invoke()).status, 'blocked');
+  obs.tree = tree;
+  const exact = await invoke();
+  assert.deepEqual([exact.status, exact.key, writes.length], ['observed', sent.key, 1]);
 });
 
 test('publish: observing a completed merge does not require a new local verification', async () => {

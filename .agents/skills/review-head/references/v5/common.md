@@ -12,6 +12,16 @@ candidate binding before preparation. Classify ambiguous or machine-consumed
 changes as all three in the floor. Preserve expansions. Never take these inputs
 from a vote. The manifest binds the same actual diff and evidence for all axes.
 
+For an attempt history use `prepareChecks(directory, owner, verification)` from
+`execute-lane/scripts/v5/review-credit.mjs`, with the latest eligible `verify`
+result reference. Each file begins with one JSON line (`id`, ordered `lengths`
+pairs of name and byte count). Read the following bytes in that order:
+settlement, assignment, command receipt or managed events, stdout, stderr,
+and the native combined log when present. Never substitute settlement paths
+for delivered streams. Complete earlier LF-separated records and streams or
+JSON originals with `result`, `input`, `receipt`, `stdout`, `stderr` and native
+`log` remain comparable against the exact verified components.
+
 Before dispatch supply `anchors` from the lead's independent analysis of the
 contract, actual callers and executed checks. Each `{acceptance,location,check}`
 names an exact acceptance item, a `file:line` at HEAD and the contract check ID
@@ -49,7 +59,9 @@ of meaning. Unsupported opinions or uncertain relevance require explicit review
 checks change, prepare the full wave again. The lead
 allocates a unique SHA-256 acceptance event ID once per acceptance; reuse it
 only for replay of that same event. Only the resulting `review` goes into
-`facts.review`. Clear superseded success before reopening review. Never publish
+`facts.review`. Clear superseded success before reopening review. Retain
+the sealed acceptance (`acceptancePath`, `acceptanceDigest`),
+manifest, sources, diff and check originals for replay. Never publish
 on `input-preparation`: preserve originals, repair the input, and reassign only
 `pending` axes for unchanged input. An empty pending list on a gap means
 reconcile the whole input first. New HEAD, contract, policy, review revision or

@@ -114,6 +114,7 @@ export function bindWorker(owner, token, { worker, pid, birth }) {
     const workers = current.workers.map(item => item.worker === worker ? { worker, pid, birth } : item);
     db.prepare('UPDATE v5_queue SET workers=? WHERE epoch=?').run(JSON.stringify(workers), owner.epoch);
     db.prepare('UPDATE v5_owners SET version=version+1 WHERE epoch=?').run(owner.epoch);
+    return current.version + 1;
   });
 }
 
