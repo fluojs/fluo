@@ -100,3 +100,29 @@ seen at `finish`, append the backoff to that command. Never release running
 siblings. Finish from the same checkout after confirmed group closure or
 confirmed non-launch. Reconcile `status.reservations` for this issue after
 interruption; no automatic expiry. Capacity grants no other authority.
+
+### Gaps before a writer exists
+
+Reserve from the primary checkout. For preflight only, `finish` requires an
+explicit outcome after closure. Record a retryable failure and release its
+slot in **one** call, not a separate writer `fail`:
+
+```sh
+node "$cli" reserve "$repo" "$issue" - preflight
+node "$cli" finish "$repo" "$issue" "$reservation" --workers-closed --failed "$cause" "$sha256"
+node "$cli" reserve "$repo" "$issue" - preflight "$cause" "$new_sha256"
+node "$cli" finish "$repo" "$issue" "$new_reservation" --workers-closed --completed
+```
+
+Use the failed cause and independently verified new evidence only for a
+pending retry. The new reservation starts its clock and returns the same
+issue's remaining `deadline`. The three-per-cause, five-total and 20-minute
+limits include both preflight and writer retries. A pending gap blocks
+writer claims. A reservation never grants writer authority.
+
+Use `--completed` only after verifying the operation completed. For a
+confirmed interruption or non-retryable contract error, use `--stopped`
+and stop; it closes the interval without clearing a pending failure.
+If closure or outcome is unknown, keep the reservation. Append any 429
+backoff after the outcome arguments. A completed investigation is not
+approval of a proposed change: check the live issue again.

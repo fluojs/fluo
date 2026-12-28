@@ -46,8 +46,10 @@ not dependency edges. Before binding, use `generatedConsumerGraph(repositoryRoot
 and `withGeneratedConflicts(plan, liveIssueObservations, graph)` from
 `scripts/generated-conflicts.mjs` with `{issue, title, body}` observations.
 Only tracked generated consumers produce new hints. Keep `generated.inputs`,
-`issue_evidence` and their digest bound to the plan and receipts. Do not
-regenerate files during planning.
+`issue_evidence` and their digest bound to the plan and receipts. Each
+`issue_evidence` entry stores only `issue`, `issue_digest` from
+`issueDigest({title, body})`, and matched `paths`. Never persist the title
+or body in the plan. Do not regenerate files during planning.
 
 ## Binding
 

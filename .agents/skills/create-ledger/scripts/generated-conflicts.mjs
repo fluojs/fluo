@@ -4,6 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
 import ts from 'typescript';
 import { assertPredictedConflicts, generatedHintDigest, isRepositoryFile } from '../../../workflow-contracts/contracts.mjs';
+import { issueDigest } from '../../issue-preflight/scripts/contracts.mjs';
 
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
@@ -70,7 +71,7 @@ export const deriveGeneratedConflicts = (observations, graph) => {
       ...(text.match(/(?:\.agents|packages|examples|tooling|docs)\/[A-Za-z0-9_./*-]+/gu) ?? []),
       ...(text.match(/\b[A-Za-z0-9_.-]+\.(?:json|yaml|yml)\b/gu) ?? []),
     ];
-    return { issue, title, body, paths: paths.filter((path) => references.some((reference) => {
+    return { issue, issue_digest: issueDigest({ title, body }), paths: paths.filter((path) => references.some((reference) => {
       const prefix = reference.replace(/\/?\*.*$/u, '').replace(/\/$/u, '');
       return path === prefix || path.startsWith(`${prefix}/`);
     })) };

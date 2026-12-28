@@ -79,8 +79,22 @@ function reserve(db, key, checkout, [stage, ...axes], { agents, node, retryAfter
   requireThat(!model || !retryAfterMs, 'Shared model cooldown');
   requireThat(model ? agents + units <= 5 : !node, 'Insufficient shared capacity');
   const reservation = randomUUID();
-  db.prepare('INSERT INTO slots VALUES(?,?,?,?,?)').run(reservation, key, checkout, Number(model), units);
+  db.prepare('INSERT INTO slots VALUES(?,?,?,?,?,?)').run(reservation, key, checkout, Number(model), units, stage);
   return { reservation, units };
+}
+
+function recordFailure(db, key, args, sendToken, stage) {
+  const [cause, digest] = args.splice(0, 2);
+  requireThat(cause && /^[a-z][a-z0-9.-]{0,95}$/u.test(cause) && /^[0-9a-f]{64}$/u.test(digest), 'Expected cause and evidence digest');
+  db.prepare('INSERT INTO failures(subject,cause,evidence,send_token,stage) VALUES(?,?,?,?,?)')
+    .run(key, cause, digest, sendToken, stage);
+}
+
+function startRetry(db, last, failures, retries, id, [cause, digest], now, retryMs) {
+  requireThat(last.cause === cause && /^[0-9a-f]{64}$/u.test(digest)
+    && ![...failures, ...retries].some(entry => entry.evidence === digest), 'New evidence and available budget required');
+  db.prepare('INSERT INTO retries(failure,token,evidence,started) VALUES(?,?,?,?)').run(last.rowid, id, digest, now);
+  return now + retryLimit - retryMs;
 }
 
 function updateSlots(db, key, checkout, action, id, args, now) {
@@ -88,6 +102,13 @@ function updateSlots(db, key, checkout, action, id, args, now) {
   requireThat(slot, 'Unknown reservation');
   if (action === 'finish') {
     requireThat(args.shift() === '--workers-closed', 'Confirm worker closure first');
+    if (slot.stage === 'preflight') {
+      const outcome = args.shift();
+      requireThat(['--completed', '--failed', '--stopped'].includes(outcome), 'Expected preflight outcome');
+      if (outcome === '--failed') { recordFailure(db, key, args, null, 'preflight'); }
+      db.prepare('UPDATE retries SET finished=?, stopped=? WHERE token=? AND finished IS NULL')
+        .run(now, Number(outcome === '--stopped'), id);
+    }
     db.prepare('DELETE FROM slots WHERE id=?').run(id);
   }
   if (action === 'cooldown' || args.length) {
@@ -111,7 +132,9 @@ function ownership(root, repository, issue, action, token, ...args) {
   const branch = git(root, 'branch', '--show-current');
   const key = `${repo}#${issue}`;
   const readOnly = action === 'guard' || action === 'status';
-  const unowned = action === 'reserve' && token === '-' && ['preflight', 'retro'].includes(args[0]);
+  const preflight = action === 'reserve' && args[0] === 'preflight';
+  if (preflight) { requireThat(token === '-', 'Reserve preflight without a writer'); }
+  const unowned = preflight || (action === 'reserve' && token === '-' && args[0] === 'retro');
   if (action === 'claim' || (action === 'reserve' && !unowned)) {
     const path = realpathSync(root);
     requireThat(issueBranch(issue, branch) && path === join(primary, '.worktrees', branch)
@@ -150,15 +173,16 @@ function ownership(root, repository, issue, action, token, ...args) {
     CREATE UNIQUE INDEX IF NOT EXISTS writer ON attempts(subject) WHERE closed=0;
     CREATE UNIQUE INDEX IF NOT EXISTS workspace ON attempts(checkout) WHERE closed=0;
     CREATE TABLE IF NOT EXISTS failures (
-      subject TEXT NOT NULL, cause TEXT NOT NULL, evidence TEXT NOT NULL, send_token TEXT
+      subject TEXT NOT NULL, cause TEXT NOT NULL, evidence TEXT NOT NULL, send_token TEXT, stage TEXT NOT NULL
     ) STRICT;
     CREATE TABLE IF NOT EXISTS retries (
       failure INTEGER NOT NULL, token TEXT NOT NULL, evidence TEXT NOT NULL,
-      started INTEGER NOT NULL, finished INTEGER, PRIMARY KEY(failure,token)
+      started INTEGER NOT NULL, finished INTEGER CHECK(finished >= started),
+      stopped INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(failure,token)
     ) STRICT;
     CREATE TABLE IF NOT EXISTS slots (
       id TEXT PRIMARY KEY, subject TEXT NOT NULL, checkout TEXT NOT NULL, model INTEGER NOT NULL,
-      units INTEGER NOT NULL, UNIQUE(subject,model)
+      units INTEGER NOT NULL, stage TEXT NOT NULL, UNIQUE(subject,model)
     ) STRICT;
     CREATE TABLE IF NOT EXISTS cooldown (id INTEGER PRIMARY KEY, until_ms INTEGER NOT NULL) STRICT;
     INSERT OR IGNORE INTO cooldown VALUES (1,0);`);
@@ -182,13 +206,16 @@ function ownership(root, repository, issue, action, token, ...args) {
   let pushAttempted = Boolean(send);
   const failures = db.prepare('SELECT rowid,* FROM failures WHERE subject=? ORDER BY rowid').all(key);
   const last = failures.at(-1);
-  const retries = db.prepare('SELECT started,finished FROM retries JOIN attempts USING(token) WHERE subject=?').all(key);
+  // A retry belongs to the issue through its failure, even before there is a writer.
+  const retries = db.prepare('SELECT r.* FROM retries r JOIN failures f ON f.rowid=r.failure WHERE f.subject=?').all(key);
   const active = retries.find(r => r.finished === null);
   requireThat(!active || now >= active.started, 'Retry clock moved backwards');
   const retryMs = retries.reduce((ms, r) => ms + (r.finished ?? now) - r.started, 0);
   const exhausted = retryMs >= retryLimit || failures.length >= 5 ||
     failures.some(f => failures.filter(g => f.cause === g.cause).length >= 3);
-  const pending = last && (!owner || !db.prepare('SELECT 1 FROM retries WHERE failure=? AND token=?').get(last.rowid, owner.token));
+  const gap = last?.stage === 'preflight';
+  const pending = last && !retries.some(r => r.failure === last.rowid &&
+    (gap ? r.finished !== null && !r.stopped : r.token === owner?.token));
   if (action === 'status') {
     requireThat(token === undefined, 'Unexpected status arguments');
     return { owned: !!owner, attempts: history.length, pushAttempted, failures: failures.length,
@@ -201,8 +228,13 @@ function ownership(root, repository, issue, action, token, ...args) {
     requireThat(action === 'release' || owner.branch === branch, 'Owner branch changed');
   }
   if (action === 'reserve') {
-    requireThat((unowned && args[0] === 'retro') || (!pending && !exhausted), 'Unresolved failure or exhausted budget');
+    const retryGap = preflight && gap && pending;
+    requireThat((unowned && args[0] === 'retro') || ((!pending || retryGap) && !exhausted), 'Unresolved failure or exhausted budget');
+    const proof = retryGap ? args.splice(1, 2) : [];
     const result = reserve(db, key, checkout, args, capacity);
+    if (retryGap) {
+      result.deadline = startRetry(db, last, failures, retries, result.reservation, proof, now, retryMs);
+    }
     db.exec('COMMIT');
     return result;
   }
@@ -214,25 +246,20 @@ function ownership(root, repository, issue, action, token, ...args) {
   // future attempt on this issue. Recording the next intent consumes it.
   const retryPush = sends.length === 1 && last?.cause === 'push-not-sent' && !pending && send.closed === 1
     && last.send_token === send.token && send.branch === branch && send.push_head === git(root, 'rev-parse', 'HEAD');
-  if (action === 'fail' || action === 'retry') {
-    const [cause, digest] = args.splice(0, 2);
-    requireThat(cause && /^[a-z][a-z0-9.-]{0,95}$/u.test(cause) && /^[0-9a-f]{64}$/u.test(digest), 'Expected cause and evidence digest');
-    if (action === 'fail') {
-      requireThat(!pending && !exhausted, 'Unresolved failure or exhausted budget');
-      db.prepare('INSERT INTO failures(subject,cause,evidence,send_token) VALUES(?,?,?,?)')
-        .run(key, cause, digest, send?.token ?? null);
-    } else {
-      requireThat(!exhausted && pending && last.cause === cause && !failures.some(f => f.evidence === digest) &&
-        !db.prepare('SELECT 1 FROM retries JOIN attempts USING(token) WHERE subject=? AND evidence=?').get(key, digest),
-      'New evidence and available budget required');
-      db.prepare('INSERT INTO retries VALUES(?,?,?,?,NULL)').run(last.rowid, token, digest, now);
-    }
+  let deadline;
+  if (action === 'fail') {
+    requireThat(!pending && !exhausted, 'Unresolved failure or exhausted budget');
+    recordFailure(db, key, args, send?.token ?? null, 'writer');
+  } else if (action === 'retry') {
+    requireThat(!exhausted && pending && !gap, 'New evidence and available budget required');
+    deadline = startRetry(db, last, failures, retries, token, args.splice(0, 2), now, retryMs);
   } else if (action === 'recovered') {
     requireThat(active && !exhausted, 'No active retry or exhausted budget');
   } else if (action === 'release') {
     db.prepare('UPDATE attempts SET closed=1 WHERE token=?').run(token);
   } else if (action === 'claim') {
     requireThat(!owner && !exhausted, 'Already owned or exhausted budget');
+    requireThat(!gap || !pending, 'Unresolved preflight failure');
     if (args[0] === '--remote-checked') {
       args.shift();
       pushAttempted = true;
@@ -257,7 +284,7 @@ function ownership(root, repository, issue, action, token, ...args) {
   requireThat(!args.length, 'Unexpected arguments');
   db.exec('COMMIT');
   return { pushAttempted: pushAttempted || action === 'push-intent', attempts: history.length + Number(action === 'claim'),
-    ...(action === 'retry' && { deadline: now + retryLimit - retryMs }),
+    ...(action === 'retry' && { deadline }),
     ...(action === 'guard' && localRequired && { localRequest: owner.local_request ?? 'required' }),
     ...(action === 'guard' && retryPush && { retryPush: true }) };
 }

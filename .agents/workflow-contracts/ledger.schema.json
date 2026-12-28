@@ -226,11 +226,10 @@
                 "type": "array", "minItems": 2,
                 "items": {
                   "type": "object", "additionalProperties": false,
-                  "required": ["issue", "title", "body", "paths"],
+                  "required": ["issue", "issue_digest", "paths"],
                   "properties": {
                     "issue": { "type": "integer", "minimum": 1 },
-                    "title": { "type": "string" },
-                    "body": { "type": "string" },
+                    "issue_digest": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
                     "paths": { "type": "array", "minItems": 1, "uniqueItems": true,
                       "items": { "type": "string", "minLength": 1 } }
                   }

@@ -66,8 +66,8 @@ export const assertPredictedConflicts = (hints, members) => {
         !/^[a-f0-9]{64}$/u.test(input.sha256 ?? '')) ||
       new Set(evidence.inputs.map((input) => input.path)).size !== evidence.inputs.length ||
       !Array.isArray(evidence.issue_evidence) || evidence.issue_evidence.length !== hint.issues.length ||
-      evidence.issue_evidence.some((item, index) => !exact(item, ['issue', 'title', 'body', 'paths']) ||
-        item.issue !== hint.issues[index] || typeof item.title !== 'string' || typeof item.body !== 'string' ||
+      evidence.issue_evidence.some((item, index) => !exact(item, ['issue', 'issue_digest', 'paths']) ||
+        item.issue !== hint.issues[index] || typeof item.issue_digest !== 'string' || !/^[a-f0-9]{64}$/u.test(item.issue_digest) ||
         !Array.isArray(item.paths) || item.paths.length === 0 ||
         new Set(item.paths).size !== item.paths.length ||
         item.paths.some((path) => !evidence.inputs.some((input) => input.path === path) && path !== hint.surface)) ||

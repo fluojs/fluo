@@ -7,7 +7,8 @@ import { publishAndRead, repository } from './create-ledger-intake.test-support.
 
 const root = process.cwd();
 const { planIsCanonical, readyLedger } = await import(resolve(root, '.agents/skills/create-ledger/scripts/plan-contracts.mjs'));
-const { searchArtifactDigest, assertLaneSourceBinding } = await import(resolve(root, '.agents/workflow-contracts/contracts.mjs'));
+const { generatedHintDigest, searchArtifactDigest, assertLaneSourceBinding } = await import(resolve(root, '.agents/workflow-contracts/contracts.mjs'));
+const { issueDigest } = await import(resolve(root, '.agents/skills/issue-preflight/scripts/contracts.mjs'));
 const { validateLedger } = await import(resolve(root, 'tooling/governance/lane-ledger-state.mjs'));
 const { approvalBinding, validateApprovals } = await import(resolve(root, '.agents/skills/create-ledger/scripts/approval-contracts.mjs'));
 const { generatedConsumerGraph, withGeneratedConflicts } = await import(resolve(root, '.agents/skills/create-ledger/scripts/generated-conflicts.mjs'));
@@ -175,6 +176,50 @@ describe('create-ledger generated conflicts', () => {
 
       expect(() => assertLaneSourceBinding(value, artifact)).toThrow();
       expect(() => validateLedger('fixture', value)).toThrow();
+    },
+  );
+
+  it('producer: shared input -> only issue digests and matched paths survive publication', () => {
+    const path = 'packages/react/src/typegen.ts';
+    const graph = { surface: hint.surface, command: 'node generator.mjs --check', inputs: [{ path, sha256: 'a'.repeat(64) }] };
+    const observations = [
+      { issue: 42, title: `Adjust ${path}`, body: 'Private acceptance criteria' },
+      { issue: 43, title: 'Consumer changes', body: `Verify ${path}` },
+    ];
+    const produced = withGeneratedConflicts(plan, observations, graph);
+
+    const { ledger: published } = publishAndRead(produced, artifact, 42);
+
+    expect(published.predicted_conflicts[0].generated.issue_evidence).toEqual(
+      observations.map((item) => ({ issue: item.issue, issue_digest: issueDigest(item), paths: [path] })),
+    );
+    for (const { title, body } of observations) {
+      expect(JSON.stringify([produced, published])).not.toContain(title);
+      expect(JSON.stringify([produced, published])).not.toContain(body);
+    }
+    const approval = { gate: 'lane-plan', approval_id: 'generated', approved: true };
+    const binding = approvalBinding(approval, artifact, produced);
+    const conflict = produced.predicted_conflicts[0];
+    conflict.generated.issue_evidence[0].issue_digest = 'f'.repeat(64);
+    expect(planIsCanonical(produced, artifact)).toBe(false);
+    conflict.generated.sha256 = generatedHintDigest(conflict);
+    expect(planIsCanonical(produced, artifact)).toBe(true);
+    expect(approvalBinding(approval, artifact, produced)).not.toBe(binding);
+  });
+
+  it.each([{ title: 'raw' }, { body: 'raw' }, { extra: true }, { issue_digest: 'invalid' }, { paths: ['unknown.ts'] }])(
+    'validators: rehashed noncanonical issue evidence %j -> rejected before publication',
+    (change) => {
+      const path = 'packages/react/src/typegen.ts';
+      const graph = { surface: hint.surface, command: 'node generator.mjs --check', inputs: [{ path, sha256: 'a'.repeat(64) }] };
+      const invalid = withGeneratedConflicts(plan, [42, 43].map((issue) => ({ issue, title: 'Test', body: path })), graph);
+      const conflict = invalid.predicted_conflicts[0];
+      Object.assign(conflict.generated.issue_evidence[0], change);
+      conflict.generated.sha256 = generatedHintDigest(conflict);
+
+      expect(planIsCanonical(invalid, artifact)).toBe(false);
+      expect(() => validateLedger('fixture', { ...ledger(), predicted_conflicts: [conflict] })).toThrow();
+      expect(() => publishAndRead(invalid, artifact, 42)).toThrow('Fixture publication failed');
     },
   );
 
