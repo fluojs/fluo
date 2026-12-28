@@ -24,8 +24,9 @@ or saved preflight artifact.
 Only for a gap or conflict, stop and give [fluo-issue-preflight](references/preflight.md)
 the original issue, pinned base, checkout and caller search results. Propose
 the smallest clarification to the owner. Only an authorized lead may update
-**that same issue**. Re-read the published text before proceeding; a proposal
-is not a resolution.
+**that same issue**. Re-read the published text and [check the correction
+against owner approval](../execute-lane/references/guard.md) before
+proceeding; a proposal is not a resolution.
 
 ## Review floor
 

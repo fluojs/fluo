@@ -16,7 +16,7 @@ import { classifyReviewAxes, issueDigest, REVIEW_AXES } from '../../issue-prefli
 import { aggregateReviewerGate } from '../../review-head/scripts/contracts.mjs';
 import { readRegisteredAgents, validateDispatchRegistration } from './dispatch-targets.mjs';
 import { selectFocusedCompanions, selectNodeImpact } from './focused-companions.mjs';
-import { readIntake } from './intake.mjs';
+import { checkRegistration, readIntake } from './intake.mjs';
 import { assertOwner } from './ownership.mjs';
 
 function requireMatch(condition, reason) {
@@ -144,7 +144,7 @@ export function guard(root, action, input) {
     && Number.isSafeInteger(issue.number) && issue.number > 0 && sha(input.base), 'missing issue or base');
   const intake = readIntake(root, ledger, repository, issue.number);
   const digest = issueDigest(issue);
-  requireMatch(!intake.registeredDigest || digest === intake.registeredDigest, 'issue registration mismatch');
+  checkRegistration(root, repository, issue.number, intake.registeredDigest, digest);
   if (!intake.registeredDigest && issue.body.includes('<!-- fluo-search:')) {
     throw new TypeError('missing registration evidence; use the original search handoff');
   }

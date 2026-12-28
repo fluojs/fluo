@@ -38,6 +38,7 @@ function readPublished(root, path) {
 // Consult the repository's registration evidence, not the editable marker.
 function registrationDigest(root, repository, issue, source) {
   const digests = new Set();
+  let pending = false;
   function collect(artifact) {
     const index = artifact.selected_issues.indexOf(issue);
     if (index >= 0 && artifact.issue_digests) {
@@ -59,7 +60,8 @@ function registrationDigest(root, repository, issue, source) {
       const path = resolve(runs, name, 'ledger.json');
       if (name.endsWith('.lock') || !lstatSync(path, { throwIfNoEntry: false })) { continue; }
       const run = JSON.parse(readPublished(root, path));
-      if (run.repository !== repository) { continue; }
+      if (run.repository?.toLowerCase() !== repository.toLowerCase()) { continue; }
+      if (run.pending_issue_digest) { pending = true; }
       for (const receipt of run.registration_results ?? []) {
         if (receipt.issue_number !== issue) { continue; }
         if (!/^[0-9a-f]{64}$/u.test(receipt.issue_digest)) { throw new TypeError('missing registration evidence'); }
@@ -68,7 +70,25 @@ function registrationDigest(root, repository, issue, source) {
     }
   }
   if (digests.size > 1) { throw new TypeError('conflicting registration evidence'); }
+  if (pending && !digests.size) {
+    throw new TypeError('unconfirmed registration: reconcile the GitHub issue number before assignment');
+  }
   return digests.values().next().value;
+}
+
+// Only the trusted lead records a user's approval in the primary checkout.
+// A correction is evidence about the original, never another registration.
+export function checkRegistration(root, repository, issue, original, digest) {
+  if (!original || original === digest) { return; }
+  const path = `.omo/approvals/issue-${issue}-${digest}.json`;
+  if (lstatSync(resolve(root, path), { throwIfNoEntry: false })) {
+    const receipt = JSON.parse(readPublished(root, path));
+    const id = receipt?.approval_id;
+    if (typeof id === 'string' && id.trim() && isDeepStrictEqual(receipt, {
+      repository, issue, original, digest, approved: true, approval_id: id,
+    })) { return; }
+  }
+  throw new TypeError('issue registration mismatch');
 }
 
 function assertPublication(root, ledger) {

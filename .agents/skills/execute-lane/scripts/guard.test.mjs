@@ -56,6 +56,52 @@ test('intake: a valid new title or body cannot replace the filed issue before as
   assert.equal(allow('inspect').binding.digest, input.proof.binding.digest);
 });
 
+test('clarification: only independent approval of this issue and exact replacement permits new work', t => {
+  const original = { number: 4101, title: 'Parse 42', body: 'Keep strings intact.\n<!-- fluo-search:example -->' };
+  const { root, input, allow, deny } = fixture(t, original);
+  const revised = { ...input, issue: { ...input.issue, body: `Preserve spaces.\n${original.body}` } };
+  const digest = issueDigest(revised.issue);
+  const receipt = { repository: input.repository, issue: original.number, original: issueDigest(original),
+    digest, approved: true, approval_id: 'owner-approval-42' };
+  const path = resolve(root, `.omo/approvals/issue-${original.number}-${digest}.json`);
+  deny('issue', /registration mismatch/, { ...revised, approval: receipt });
+  for (const patch of [{ repository: 'other/name' }, { issue: 4102 }, { original: digest },
+    { approved: false }, { digest: receipt.original }, { approval_id: '' }]) {
+    writeFileSync(path, JSON.stringify({ ...receipt, ...patch }));
+    deny('issue', /registration mismatch/, revised);
+  }
+  writeFileSync(path, JSON.stringify(receipt));
+
+  assert.equal(allow('issue', revised).digest, digest);
+  deny('issue', /registration mismatch/, { ...revised, issue: { ...revised.issue, title: 'Different edit' } });
+  deny('push', /stale issue/, revised);
+  revised.proof.binding = allow('inspect', revised).binding;
+  deny('push', /preflight|review|binding/i, revised);
+  for (const review of revised.proof.reviews) review.preflight_sha256 = digest;
+  assert.equal(allow('push', revised).action, 'push');
+  assert.equal(allow('issue').digest, receipt.original);
+});
+
+test('pending registration: number-only input cannot assume a markerless issue is unrelated', t => {
+  const { input, root, allow, deny } = fixture(t);
+  const dir = resolve(root, '.omo/search-issue/runs/unconfirmed');
+  mkdirSync(dir, { recursive: true });
+  const path = resolve(dir, 'ledger.json');
+  const approved = { ...input.issue, body: 'Preserve the existing whitespace.\n<!-- fluo-search:pending -->' };
+  const pending = { repository: input.repository, pending_issue_digest: issueDigest(approved), registration_results: [] };
+  writeFileSync(path, JSON.stringify({ ...pending, repository: 'other/project' }));
+  assert.equal(allow('issue').digest, issueDigest(input.issue));
+  writeFileSync(path, JSON.stringify(pending));
+
+  deny('issue', /unconfirmed registration/);
+  deny('inspect', /unconfirmed registration/);
+  deny('push', /unconfirmed registration/);
+  writeFileSync(path, JSON.stringify({ repository: input.repository,
+    registration_results: [{ issue_number: input.issue.number, issue_digest: issueDigest(approved) }] }));
+  deny('issue', /registration mismatch/);
+  assert.equal(allow('issue', { ...input, issue: approved }).digest, issueDigest(approved));
+});
+
 test('inspect: current issue and mixed diff -> bind published plan, owner, Git and all required axes', t => {
   const { input, allow, deny, root } = fixture(t);
 

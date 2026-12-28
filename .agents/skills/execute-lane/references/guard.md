@@ -22,6 +22,21 @@ owner. Do not strip the marker, mint another issue or replace old evidence.
 Do not replace a conflicting digest by reissuing a number-only plan. Ordinary
 reports with no AI registration need no reformatting or extra specification.
 
+If a registration has no confirmed number, do not assume an unmarked issue
+is unrelated. Reconcile the pending create in the original search run first.
+Do not send a second request. Until resolved, only independently identified
+registrations in that repository may proceed.
+
+**Same-issue clarification.** Only after explicit owner approval of the
+exact corrected title and body, re-read GitHub and compare with that approval.
+For an AI registration the lead records the approval once, without overwriting
+the original, at `.omo/approvals/issue-<number>-<digest>.json` in the primary
+checkout: `{repository,issue,original,digest,approved:true,approval_id}`.
+`issue` is the number, `original` the initial registration digest, `digest`
+the approved new `issueDigest({title, body})`, and `approval_id` references
+the independent owner decision. No second specification or new grants.
+Rerun `issue`, checks and reviews; never relabel old evidence.
+
 ## Inspect the actual change
 
 For `inspect`, supply:
