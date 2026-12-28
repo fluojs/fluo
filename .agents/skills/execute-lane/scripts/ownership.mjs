@@ -20,7 +20,7 @@ function directory(path) {
   return `${entry.dev}:${entry.ino}`;
 }
 
-function repositoryKey(url) {
+export function repositoryKey(url) {
   if (isAbsolute(url)) { return `local:${directory(url)}`; }
   const match = /^(?:https:\/\/github\.com\/|ssh:\/\/git@github\.com\/|git@github\.com:)([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/iu.exec(url);
   requireThat(match && !match[1].split('/').some(part => part === '.' || part === '..'), 'Invalid GitHub origin');

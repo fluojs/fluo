@@ -7,6 +7,56 @@ import test from 'node:test';
 import { fixture, git } from './guard.fixture.mjs';
 import { contractDigest, issueDigest } from '../../issue-preflight/scripts/contracts.mjs';
 import { searchArtifact } from '../../search-issue/scripts/publication.mjs';
+import { productionManifestDigest } from '../../../../tooling/governance/package-production-inputs.mjs';
+
+test('origin: ownership and intake agree on GitHub aliases but not another fetch or push target', t => {
+  const { root, allow, deny, input } = fixture(t);
+  git(root, 'remote', 'set-url', 'origin', 'git@github.com:Example/Fluo.git');
+  git(root, 'remote', 'set-url', '--push', 'origin', 'ssh://git@github.com/EXAMPLE/Fluo.git/');
+  assert.equal(allow('issue').digest, input.proof.binding.digest);
+  assert.equal(allow('inspect').binding.head, input.proof.binding.head);
+  git(root, 'remote', 'set-url', 'origin', 'https://github.com/Example/Different.git');
+  deny('issue', /origin/i);
+  git(root, 'remote', 'set-url', 'origin', 'https://github.com/example/fluo');
+  git(root, 'remote', 'set-url', '--push', 'origin', 'https://github.com/example/other');
+  deny('inspect', /origin/i);
+});
+
+test('review floor: prose cannot lose lead-selected axes between inspect, push and merge', t => {
+  const { root, cwd, allow, deny, input, pr, collect, own } = fixture(t);
+  mkdirSync(resolve(cwd, 'tooling/governance'), { recursive: true });
+  const manifest = JSON.parse(readFileSync(resolve(cwd, 'package.json')));
+  writeFileSync(resolve(cwd, 'tooling/governance/package-production-inputs.json'), JSON.stringify({
+    version: 1, owner: '@ayden94', packages: [], producers: [], nonProduction: [],
+    manifests: { 'package.json': productionManifestDigest(manifest) },
+  }));
+  git(cwd, 'add', '.');
+  git(cwd, 'commit', '-m', 'private base');
+  input.base = git(cwd, 'rev-parse', 'HEAD');
+  git(root, 'update-ref', 'refs/remotes/origin/main', input.base);
+  writeFileSync(resolve(cwd, 'README.md'), 'Example: 42\n');
+  git(cwd, 'add', 'README.md');
+  git(cwd, 'commit', '-m', 'documentation only');
+  const axes = ['contract', 'code', 'verification'];
+  const prose = allow('inspect');
+  assert.deepEqual(prose.axes, ['contract']);
+  input.axes = axes;
+  const selected = allow('inspect');
+  assert.deepEqual(selected.axes, axes);
+  input.proof = collect(selected.binding);
+  allow('push');
+  const [contract] = input.proof.reviews;
+  const weaker = { ...input, axes: undefined, proof: { ...input.proof, reviews: [contract] } };
+  deny('push', /stale/, weaker);
+  own('push-intent');
+  input.remote.tip = selected.binding.head;
+  input.remote.prs = [{ ...pr, headSha: input.remote.tip,
+    verify: { ...pr.verify, headSha: input.remote.tip } }];
+  input.prNumber = pr.number;
+  deny('merge', /stale/, { ...weaker, axes: ['contract'], prNumber: pr.number });
+  deny('merge', /stale/, { ...weaker, prNumber: pr.number, proof: { ...weaker.proof, binding: prose.binding } });
+  assert.equal(allow('merge').head, selected.binding.head);
+});
 
 test('number intake: registration survives a different ledger and removal of both marker and scope', t => {
   const { root, input, allow, deny } = fixture(t);

@@ -9,6 +9,7 @@ import { assertContract, assertLaneSourceBinding, isPlanningLaneLedger } from '.
 import { planningLedgerDirectory } from '../../../workflow-contracts/lane-storage.mjs';
 import { validateApprovals } from '../../create-ledger/scripts/approval-contracts.mjs';
 import { planIsCanonical, readyLedger } from '../../create-ledger/scripts/plan-contracts.mjs';
+import { repositoryKey } from './ownership.mjs';
 
 // v2 has no repository field. Bind the trusted checkout, including any push override.
 function assertRepository(root, repository) {
@@ -17,10 +18,10 @@ function assertRepository(root, repository) {
     || realpathSync(git('rev-parse', '--show-toplevel')) !== root) {
     throw new TypeError('Expected the repository root and owner/repo');
   }
+  const expected = repositoryKey(`https://github.com/${repository}`);
   for (const options of [[], ['--push']]) {
     const url = git('remote', 'get-url', '--all', ...options, 'origin');
-    const match = /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([\w-]+\/[\w.-]+?)(?:\.git)?$/u.exec(url);
-    if (match?.[1] !== repository) {
+    if (repositoryKey(url) !== expected) {
       throw new TypeError('Repository does not match origin');
     }
   }

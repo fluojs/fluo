@@ -57,7 +57,7 @@ function candidate(root, input, intake, cleaning) {
   const axes = REVIEW_AXES.filter(axis => required.includes(axis) || floor.includes(axis));
   const checks = selectFocusedCompanions(paths).map(({ argv }) => argv.join(' '));
   if (selectNodeImpact(paths, input.resourceImpact).impacted) { checks.push('pnpm test:node'); }
-  const binding = { repository, issue: issue.number, digest: issueDigest(issue), branch, base, mergeBase, head,
+  const binding = { repository, issue: issue.number, digest: issueDigest(issue), branch, base, mergeBase, head, axes, checks,
     attempt: hash(token), intake: intake.sha256 };
   return { cwd, owner, paths, axes, checks, binding, upstream, baseBranch: intake.baseBranch };
 }

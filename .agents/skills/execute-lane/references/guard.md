@@ -66,7 +66,10 @@ For `inspect`, supply:
 
 Use the returned `paths`, `checks` and `axes` to check scope and add direct
 tests. `work_sha256` is `contractDigest(binding)`, including the current
-ownership attempt, issue, target and intake. Before collecting evidence give
+ownership attempt, issue, target, intake, effective review axes and companion
+checks. Keep the same minimum axes and resource constraints through every
+operation. If the required set changes, inspect and collect fresh evidence.
+Before collecting evidence give
 this exact value to reviewers and record it with each command as it runs.
 Keep `binding` with the observed evidence **in this attempt only**.
 Recheck the issue after each worker returns. Never relabel a result with a

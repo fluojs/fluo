@@ -108,7 +108,7 @@ export function fixture(t, registered, retryPolicy) {
   }
   const axes = ['contract', 'code', 'verification'];
   const digest = issueDigest(issue);
-  const binding = { repository, issue: issue.number, digest, branch, base, mergeBase: base, head,
+  const binding = { repository, issue: issue.number, digest, branch, base, mergeBase: base, head, axes, checks: ['pnpm test:node'],
     attempt: hash(input.token), intake: hash(readFileSync(resolve(root, ledger))) };
   function collect(target) {
     const work = contractDigest(target);
