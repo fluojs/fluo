@@ -547,10 +547,10 @@ if (process.argv[1] && import.meta.url === new URL('file://'+process.argv[1]).hr
     const acceptance = join(root, '.omo/accepted.json');
     const laneReview = { headSha: identity.headSha, baseSha: base, work_sha256: digest('work'),
       reviews_sha256: digest('reviews'), reviewAcceptedAt: '2026-01-01T00:00:00.000Z' };
-    const launch = (review, env = process.env) => {
+    const launch = (review, env = process.env, ...options) => {
       writeFileSync(acceptance, JSON.stringify(review));
       return spawnSync(process.execPath, ['tooling/ci/verify-local.mjs', '--base-ref', base, '--concurrency', '2',
-        '--lane-review', acceptance], { cwd: root, env, encoding: 'utf8', timeout: 30_000 });
+        '--lane-review', acceptance, ...options], { cwd: root, env, encoding: 'utf8', timeout: 30_000 });
     };
     for (const patch of [{ reviews_sha256: undefined }, { work_sha256: '' }, { headSha: base },
       { baseSha: identity.headSha }, { reviewAcceptedAt: '9999-01-01T00:00:00.000Z' }]) {
@@ -558,6 +558,10 @@ if (process.argv[1] && import.meta.url === new URL('file://'+process.argv[1]).hr
       assert.equal(rejected.status, 1);
       assert.match(rejected.stderr, /invalid lane review/);
     }
+    const runs = join(root, '.omo/verification/ci-parity/runner');
+    const beforePlan = readdirSync(runs);
+    assert.equal(launch(laneReview, process.env, '--plan').status, 0);
+    assert.deepEqual(readdirSync(runs), beforePlan);
     const issued = launch(laneReview);
     assert.equal(issued.status, 0, issued.stdout + issued.stderr);
     const firstPath = JSON.parse(issued.stdout).path;
@@ -570,6 +574,26 @@ if (process.argv[1] && import.meta.url === new URL('file://'+process.argv[1]).hr
     const duplicateLaunch = launch(laneReview);
     assert.equal(duplicateLaunch.status, 1);
     assert.match(duplicateLaunch.stderr, /EEXIST/);
+    const beforeDirty = readdirSync(dirname(firstPath));
+    const dirty = join(root, 'untracked.txt');
+    writeFileSync(dirty, 'uncommitted');
+    const duplicateDirty = launch(laneReview);
+    assert.equal(duplicateDirty.status, 1);
+    assert.deepEqual(readdirSync(dirname(firstPath)), beforeDirty);
+    assert.match(duplicateDirty.stderr, /EEXIST/);
+    const fresh = { ...laneReview, work_sha256: digest('preparation failure') };
+    const beforeFailure = readdirSync(runs);
+    assert.equal(launch(fresh, process.env, '--plan').status, 1);
+    assert.deepEqual(readdirSync(runs), beforeFailure);
+    assert.match(launch(fresh).stderr, /clean source identity/);
+    const added = readdirSync(runs).filter(entry => !beforeFailure.includes(entry));
+    assert.equal(added.length, 1);
+    const failures = readdirSync(join(runs, added[0]));
+    assert.equal(failures.length, 1);
+    assert.equal(JSON.parse(readFileSync(join(runs, added[0], failures[0]))).stage, 'preparation');
+    rmSync(dirty);
+    assert.match(launch(fresh).stderr, /EEXIST/);
+    assert.deepEqual(readdirSync(join(runs, added[0])), failures);
     const refused = launch({ ...laneReview, work_sha256: digest('second') },
       { ...process.env, FLUO_FIXTURE_FAIL_TASK: 'static' });
     assert.equal(refused.status, 1);

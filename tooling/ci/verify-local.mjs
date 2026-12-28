@@ -141,6 +141,11 @@ export async function main(argv = process.argv.slice(2)) {
   const attempt = workflowAttempt() ?? randomUUID();
   const evidenceRoot = resolve(root, '.omo/verification/ci-parity/runner',
     `${identity.headSha}-${laneReview ? laneReviewKey(laneReview) : randomUUID()}`);
+  // Preparation can retain failure evidence, so claim the run before planning.
+  if (laneReview && !options.plan) {
+    mkdirSync(dirname(evidenceRoot), { recursive: true });
+    mkdirSync(evidenceRoot);
+  }
   let plan;
   try {
     plan = buildVerificationPlan({
@@ -158,11 +163,6 @@ export async function main(argv = process.argv.slice(2)) {
     return;
   }
   if (!identity.clean) throw new TypeError('canonical verification requires a clean frozen worktree');
-  // Consume this acceptance once, before launching anything. A retry needs fresh acceptance.
-  if (laneReview) {
-    mkdirSync(dirname(evidenceRoot), { recursive: true });
-    mkdirSync(evidenceRoot);
-  }
   const output = resolve(evidenceRoot, 'results');
   const artifactsRoot = resolve(evidenceRoot, 'artifacts');
   const planPath = resolve(evidenceRoot, 'plan.json');
