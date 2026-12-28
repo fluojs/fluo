@@ -323,7 +323,7 @@ export function runLaunchedHostChecks(input, launch, { output }) {
     return {path,digest:digest(text)};
   });
   const result={status:'passed',headSha:plan.source.headSha,treeSha:plan.source.treeSha,
-    ...executionFixture(plan,'host',undefined,output),
+    ...executionFixture(plan,'host',undefined,output), ...launch,
     planDigest:plan.semanticDigest,logs,
     commands:plan.hostChecks.map((command,index)=>({command,...fixtureInterval(plan,index),exitCode:0,signal:null,spawnError:null}))};
   const path='host-launch.json';
@@ -542,6 +542,73 @@ if (process.argv[1] && import.meta.url === new URL('file://'+process.argv[1]).hr
     const nestedReceipt = JSON.parse(readFileSync(JSON.parse(nested.stdout).path, 'utf8'));
     assert.equal(nested.status, 0, nestedReceipt.reason ?? nested.stderr);
     assert.equal(receiptMatchesPlan(nestedReceipt, identity, plan), true);
+    assert.equal(nestedReceipt.laneReview, undefined);
+
+    const acceptance = join(root, '.omo/accepted.json');
+    const laneReview = { headSha: identity.headSha, baseSha: base, work_sha256: digest('work'),
+      reviews_sha256: digest('reviews'), reviewAcceptedAt: '2026-01-01T00:00:00.000Z' };
+    const launch = (review, env = process.env, ...options) => {
+      writeFileSync(acceptance, JSON.stringify(review));
+      return spawnSync(process.execPath, ['tooling/ci/verify-local.mjs', '--base-ref', base, '--concurrency', '2',
+        '--lane-review', acceptance, ...options], { cwd: root, env, encoding: 'utf8', timeout: 30_000 });
+    };
+    for (const patch of [{ reviews_sha256: undefined }, { work_sha256: '' }, { headSha: base },
+      { baseSha: identity.headSha }, { reviewAcceptedAt: '9999-01-01T00:00:00.000Z' }]) {
+      const rejected = launch({ ...laneReview, ...patch });
+      assert.equal(rejected.status, 1);
+      assert.match(rejected.stderr, /invalid lane review/);
+    }
+    const runs = join(root, '.omo/verification/ci-parity/runner');
+    const beforePlan = readdirSync(runs);
+    assert.equal(launch(laneReview, process.env, '--plan').status, 0);
+    assert.deepEqual(readdirSync(runs), beforePlan);
+    const issued = launch(laneReview);
+    assert.equal(issued.status, 0, issued.stdout + issued.stderr);
+    const firstPath = JSON.parse(issued.stdout).path;
+    const firstBytes = readFileSync(firstPath);
+    const bound = JSON.parse(firstBytes);
+    const original = bound.logs.find(file => file.path.endsWith('/results/host-launch.json'));
+    assert.deepEqual(JSON.parse(readFileSync(join(root, original.path))).laneReview, laneReview);
+    assert.deepEqual(bound.laneReview, laneReview);
+    assert.equal(receiptMatchesPlan(bound, identity, plan), true);
+    const duplicateLaunch = launch(laneReview);
+    assert.equal(duplicateLaunch.status, 1);
+    assert.match(duplicateLaunch.stderr, /EEXIST/);
+    const beforeDirty = readdirSync(dirname(firstPath));
+    const dirty = join(root, 'untracked.txt');
+    writeFileSync(dirty, 'uncommitted');
+    const duplicateDirty = launch(laneReview);
+    assert.equal(duplicateDirty.status, 1);
+    assert.deepEqual(readdirSync(dirname(firstPath)), beforeDirty);
+    assert.match(duplicateDirty.stderr, /EEXIST/);
+    const fresh = { ...laneReview, work_sha256: digest('preparation failure') };
+    const beforeFailure = readdirSync(runs);
+    assert.equal(launch(fresh, process.env, '--plan').status, 1);
+    assert.deepEqual(readdirSync(runs), beforeFailure);
+    assert.match(launch(fresh).stderr, /clean source identity/);
+    const added = readdirSync(runs).filter(entry => !beforeFailure.includes(entry));
+    assert.equal(added.length, 1);
+    const failures = readdirSync(join(runs, added[0]));
+    assert.equal(failures.length, 1);
+    assert.equal(JSON.parse(readFileSync(join(runs, added[0], failures[0]))).stage, 'preparation');
+    rmSync(dirty);
+    assert.match(launch(fresh).stderr, /EEXIST/);
+    assert.deepEqual(readdirSync(join(runs, added[0])), failures);
+    const refused = launch({ ...laneReview, work_sha256: digest('second') },
+      { ...process.env, FLUO_FIXTURE_FAIL_TASK: 'static' });
+    assert.equal(refused.status, 1);
+    const failedPath = JSON.parse(refused.stdout).path;
+    const failedBytes = readFileSync(failedPath);
+    assert.equal(JSON.parse(failedBytes).status, 'failed');
+    assert.notEqual(failedPath, firstPath);
+    const next = launch({ ...laneReview, work_sha256: digest('third') });
+    assert.equal(next.status, 0, next.stderr);
+    assert.notEqual(JSON.parse(next.stdout).path, firstPath);
+    assert.deepEqual(readFileSync(firstPath), firstBytes);
+    assert.deepEqual(readFileSync(failedPath), failedBytes);
+    assert.deepEqual(JSON.parse(readFileSync(JSON.parse(nested.stdout).path)), nestedReceipt);
+    bound.hostChecks.laneReview.work_sha256 = bound.laneReview.work_sha256 = digest('new attempt');
+    assert.equal(receiptMatchesPlan(bound, identity, plan), false);
   } else {
     const artifactPath = join(root, receipt.artifacts[0].path);
     const artifactBytes = readFileSync(artifactPath);

@@ -30,10 +30,13 @@ Runtime state belongs under `.omo/`; skills and memory are not run-state stores.
     ".agents/skills/docs-sync-guardian/SKILL.md",
     ".agents/skills/docs-sync-guardian/references/guardian.md",
     ".agents/skills/docs-sync-guardian/references/workflow.md",
-    ".agents/workflow-contracts/blocker.schema.json", ".agents/workflow-contracts/contracts.mjs", ".agents/workflow-contracts/event.schema.json",
-    ".agents/workflow-contracts/lane-dag-binding.schema.json", ".agents/workflow-contracts/lane-ledger-v2.schema.json", ".agents/workflow-contracts/local-review-verdict.schema.json",
-    ".agents/workflow-contracts/receipt.schema.json", ".agents/workflow-contracts/review-preflight.schema.json", ".agents/workflow-contracts/review-verdict.schema.json",
-    ".agents/workflow-contracts/schema-validator.mjs", ".agents/workflow-contracts/search-artifact-v2.schema.json"
+    ".agents/workflow-contracts/blocker.schema.json",
+    ".agents/workflow-contracts/contracts.mjs",
+    ".agents/workflow-contracts/issue-approval.mjs",
+    ".agents/workflow-contracts/lane-storage.mjs",
+    ".agents/workflow-contracts/ledger.schema.json",
+    ".agents/workflow-contracts/schema-validator.mjs",
+    ".agents/workflow-contracts/search-artifact.schema.json"
   ]
 }
 ```
@@ -41,15 +44,15 @@ Runtime state belongs under `.omo/`; skills and memory are not run-state stores.
 The project `.omo/omo.jsonc` registers six stage `subagent_type` values:
 `fluo-issue-preflight`, `fluo-issue-implementer`, `fluo-contract-reviewer`,
 `fluo-code-reviewer`, `fluo-verification-reviewer`, and `fluo-retrospective`.
-Use the engine/preparation `dispatch` target; each agent reads its own role
-reference from the supplied repository or checkout first. New successes identify
-the assigned agent, and each new review envelope has its axis-specific `agent`.
-Unavailable targets produce typed `input-preparation` blocks with
-`fix_back_eligible: false`; category workers cannot replace these agents.
-Unregistered guardian/auditor roles keep category-routed reference assignments.
-Search reviewer categories remain in `search-issue/references/domain.json`,
-validated against the repository-owned allowlist in `dispatch-targets.mjs`.
+Use [the registered targets](skills/execute-lane/scripts/dispatch-targets.mjs); each
+agent reads its own role from the supplied checkout. Missing or unavailable
+roles are `input-preparation` failures, never a substitute or product defect.
+Search auditors and independent guardians keep their own route policy.
 
-`execute-lane` alone owns execution ordering, retries, CI subscriptions, merge,
-and cleanup. Stage skills perform one lane-bound action and return evidence;
-they are not alternative issue-to-PR or PR-to-merge workflows.
+## Issue-first workflow
+
+[Discover](skills/search-issue/SKILL.md) a small verifiable problem, [plan](skills/create-ledger/SKILL.md)
+who may act, then [execute](skills/execute-lane/SKILL.md). The original GitHub
+issue is the shared specification. OMO runs tasks; the lead checks observations
+and owns remote writes. Sessions are disposable. See [migration](MIGRATION.md),
+[trust boundaries](THREAT_MODEL.md) and [validation](VALIDATION.md).

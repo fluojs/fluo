@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -96,7 +96,9 @@ describe('shutdown debug helpers', () => {
 describe('shutdown debug hooks in Vitest', () => {
   it.each([false, true])('preserves activity and artifacts with a real worker (failing=%s)', (failing) => {
     // Given a real workspace config and an isolated worker with all four lifecycle hooks.
-    const fixtureRoot = mkdtempSync(join(repoRoot, '.vitest-shutdown-debug-'));
+    // Keep workspace resolution without exposing the synthetic test to concurrent Git inventory.
+    mkdirSync(join(repoRoot, '.omo'), { recursive: true });
+    const fixtureRoot = mkdtempSync(join(repoRoot, '.omo', 'vitest-shutdown-debug-'));
     const workerPath = join(fixtureRoot, 'worker.test.ts');
     const configPath = join(fixtureRoot, 'vitest.config.mjs');
     const activityPath = join(fixtureRoot, 'activity.jsonl');

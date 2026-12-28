@@ -13,7 +13,7 @@ export function verificationInputs(root) {
     'packages/studio/tests/viewer.spec.ts', 'examples/react-vite-ssr/src/app.test.ts',
     ...Object.entries(browserFiles).filter(([id]) => id.endsWith('-browser') && id !== 'soak-browser')
       .flatMap(([, files]) => files.map(file => `examples/react-vite-ssr/tests/${file}`)), 'tooling/ci/first.test.ts', 'tooling/ci/second.test.ts',
-    'tooling/ci/prepared-build.test.mjs', '.agents/skills/execute-lane/scripts/v5/entry.test.mjs',
+    'tooling/ci/prepared-build.test.mjs', '.agents/skills/execute-lane/scripts/guard.test.mjs',
     'packages/cli/src/new/templates/react-vite-ssr/src/app.test.ts.ejs',
     ...[...browserFiles['packed-dev'], ...browserFiles['packed-deployment']]
       .map(file => `packages/cli/src/new/templates/react-vite-ssr/tests/${file}.ejs`),
@@ -44,6 +44,7 @@ export function receiptFor(plan, output, ok = true) {
   const current = { ...plan, attempt: plan.attempt ?? 'receipt-run' };
   const hostChecks = {
     ...executionFixture(current, 'host', undefined, output),
+    ...(plan.laneReview && { laneReview: plan.laneReview }),
     status: ok ? 'passed' : 'failed', planDigest, headSha: plan.source.headSha, treeSha: plan.source.treeSha,
     commands: plan.hostChecks.map((command, index) => ({ command, ...fixtureInterval(plan, index),
       exitCode: ok ? 0 : 1, signal: null, spawnError: null })),
@@ -76,6 +77,7 @@ export function receiptFor(plan, output, ok = true) {
   }
   return {
     version: 2, status: ok ? 'passed' : 'failed', profile: plan.profile, identity: plan.identity,
+    ...(plan.laneReview && { laneReview: plan.laneReview }),
     attempt: current.attempt, forceFull: plan.forceFull,
     stages: ['host', 'environment', ...plan.tasks.map(task => task.id), 'aggregate'].map(id => ({ id, status: ok ? 'passed' : 'failed' })),
     source: plan.source, environment: { imageKey: plan.environment.imageKey, lock: plan.environment.lock },

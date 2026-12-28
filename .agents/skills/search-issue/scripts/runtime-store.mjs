@@ -3,16 +3,25 @@ import {
   unlinkSync, writeFileSync,
 } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { basename, dirname, relative, resolve, sep } from 'node:path';
 
-import { assertLedger, planningHandoff } from './ledger-contract.mjs';
+import { registrationDirectory } from '../../../workflow-contracts/lane-storage.mjs';
+import { assertPrimaryRepository } from '../../execute-lane/scripts/ownership.mjs';
+import { assertLedger, assertStoredLedger, planningHandoff } from './ledger-contract.mjs';
 import { publishSearchArtifact } from './publish-search-artifact.mjs';
-import { searchArtifact } from './publication.mjs';
+import { registeredIssues, searchArtifact } from './publication.mjs';
 
 export const runStore = (root, out) => {
   const repositoryRoot = realpathSync(root);
   const local = relative(resolve(root), resolve(out));
-  if (!local || local.startsWith('..') || isAbsolute(local)) throw new TypeError('Run directory escapes root.');
+  if (dirname(local) !== registrationDirectory || basename(local).endsWith('.lock')) {
+    throw new TypeError('Expected the registration directory for one search run.');
+  }
+  const runId = basename(local);
+  const open = (ledger) => {
+    assertPrimaryRepository(repositoryRoot, ledger.repository);
+    return assertStoredLedger(ledger, runId, repositoryRoot);
+  };
   const directory = resolve(repositoryRoot, local);
   let path = repositoryRoot;
   for (const part of local.split(sep)) {
@@ -47,13 +56,13 @@ export const runStore = (root, out) => {
   }
   return {
     root: repositoryRoot,
-    read: () => assertLedger(JSON.parse(readFileSync(ledgerPath, 'utf8'))),
+    read: () => open(JSON.parse(readFileSync(ledgerPath, 'utf8'))),
     init: (ledger) => {
-      assertLedger(ledger);
+      open(ledger);
       writeFileSync(ledgerPath, `${JSON.stringify(ledger, null, 2)}\n`, { flag: 'wx' });
     },
     save: (ledger) => {
-      assertLedger(ledger);
+      assertStoredLedger(ledger, runId, repositoryRoot);
       const temporary = `${ledgerPath}.${process.pid}.tmp`;
       writeFileSync(temporary, `${JSON.stringify(ledger, null, 2)}\n`, { flag: 'wx' });
       try { renameSync(temporary, ledgerPath); }
@@ -68,7 +77,7 @@ export const publishLedger = (ledger, store) => {
   if (ledger.status !== 'registering' && ledger.status !== 'completed') {
     throw new TypeError('Publication requires completed registration.');
   }
-  const selected = ledger.registration_results.map((receipt) => receipt.issue_number).filter((n) => n !== null);
+  const { issueNumbers: selected, issueDigests } = registeredIssues(ledger);
   // Validate the completed state before creating any artifact.
   const artifactPath = `.omo/search-issue/artifacts/${ledger.run_id}.json`;
   const completed = assertLedger({
@@ -77,13 +86,16 @@ export const publishLedger = (ledger, store) => {
   });
   if (selected.length) {
     try {
-      publishSearchArtifact({ repositoryRoot: store.root, runId: ledger.run_id, issueNumbers: selected });
+      publishSearchArtifact({
+        repositoryRoot: store.root, repository: ledger.repository,
+        runId: ledger.run_id, issueNumbers: selected, issueDigests,
+      });
     } catch (error) {
       if (!(error instanceof Error) || !('code' in error) || error.code !== 'EEXIST') throw error;
       const target = resolve(store.root, artifactPath);
       if (lstatSync(target).isSymbolicLink() ||
           JSON.stringify(JSON.parse(readFileSync(target, 'utf8'))) !==
-            JSON.stringify(searchArtifact(ledger.run_id, selected))) {
+            JSON.stringify(searchArtifact(ledger.run_id, ledger.repository, selected, issueDigests))) {
         throw new TypeError('Existing artifact differs from confirmed receipts.');
       }
     }

@@ -156,38 +156,61 @@ test('catalog: unowned package spec alongside a passing suite -> fails before se
     /unowned.*packages\/http\/src\/unowned\.spec\.ts/u);
 });
 
-test('catalog: nested v5 suites -> run each test once per selected runtime without helper modules', t => {
+test('catalog: lane scripts -> run each root Node test once per selected runtime without helpers', t => {
   const { root, put, manifest, commit } = catalogFixture(t);
-  const { packageManager } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url)));
-  put('package.json', JSON.stringify({ packageManager }));
-  const directory = '.agents/skills/execute-lane/scripts/v5';
+  const { packageManager, scripts } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url)));
+  put('package.json', JSON.stringify({ packageManager, scripts }));
+  const directory = '.agents/skills/execute-lane/scripts';
   const base = commit();
   put(`${directory}/helper.mjs`, 'export const expected = 42;');
   put(`${directory}/fixtures/input.mjs`, 'throw Error("fixture executed as a test");');
-  const files = ['attempt', 'dispatch', 'evidence'].map(name => `${directory}/${name}.test.mjs`);
+  const files = ['guard', 'ownership', 'review'].map(name => `${directory}/${name}.test.mjs`);
   for (const file of files) {
     put(file, `import test from 'node:test'; import assert from 'node:assert/strict';
       import { expected } from './helper.mjs'; test('${file}', () => assert.equal(expected, 42));`);
   }
   const head = commit();
 
-  for (const [ref, tasks] of [[head, ['static']], [base, ['static', 'compatibility-floor-smoke']]]) {
+  for (const [ref, profile, tasks] of [
+    [head, 'pr', ['static']],
+    [base, 'pr', ['static', 'compatibility-floor-smoke']],
+    [base, 'extended', ['static', 'compatibility-floor', 'compatibility-next']],
+  ]) {
     const source = collectIdentity(root, ref);
-    const plan = buildVerificationPlan({ root, manifest, changedFiles: source.changedFiles, identity: source });
-    const suites = plan.executions.filter(suite => suite.scope === 'v5');
+    const plan = buildVerificationPlan({ root, manifest, changedFiles: source.changedFiles, identity: source, profile });
+    const suites = plan.executions.filter(suite => suite.files.some(file => file.startsWith(`${directory}/`)));
 
+    assert.equal(plan.mode, 'full');
     assert.deepEqual(suites.map(suite => suite.taskId), tasks);
     for (const suite of suites) {
       assert.equal(suite.runner, 'node');
+      assert.equal(suite.scope, 'root');
       assert.deepEqual(suite.files, files);
       const task = plan.tasks.find(item => item.id === suite.taskId);
-      assert.deepEqual(task.commands[suite.index], { executable: 'node', argv: ['--test', ...files], cwd: '.' });
+      const script = profile === 'extended' && suite.taskId !== 'static' ? 'test:verify' : 'test:node';
+      assert.deepEqual(task.commands[suite.index], { executable: 'pnpm', argv: [script], cwd: '.' });
     }
   }
   const run = spawnSync('node', ['--test', ...files], { cwd: root, encoding: 'utf8', env: { ...process.env, NODE_TEST_CONTEXT: undefined } });
   assert.equal(run.status, 0, run.stderr || run.stdout);
   assert.match(run.stdout, /(?:#|ℹ) pass 3\b/u);
   for (const file of files) assert.ok(run.stdout.includes(file), file);
+});
+
+test('catalog: checkout without Git metadata -> rejects missing Node glob and unowned nested tests', t => {
+  const { root, put, manifest } = catalogFixture(t);
+  renameSync(join(root, '.git'), join(root, '.fixture-git'));
+  const directory = '.agents/skills/execute-lane/scripts';
+  const guard = `${directory}/guard.test.mjs`;
+  put(guard, 'throw Error("inventory must not execute tests");');
+  const plan = () => buildVerificationPlan({ root, manifest, changedFiles: [guard], identity });
+
+  assert.deepEqual(plan().testCatalog.node, [guard]);
+  put('package.json', JSON.stringify({ scripts: { 'test:node': 'node --test tooling/ci/*.test.mjs' } }));
+  assert.throws(plan, /test:node file selection differs from ownership/u);
+  put('package.json', readFileSync(new URL('../../package.json', import.meta.url)));
+  put(`${directory}/nested/missed.test.mjs`, 'throw Error("unowned");');
+  assert.throws(plan, /unowned test file: .*nested\/missed\.test\.mjs/u);
 });
 
 test('Vitest: zero-match selected command -> nonzero real process exit', () => {
@@ -349,9 +372,10 @@ test('buildVerificationPlan: CLI script changes -> retain the Node script regres
 });
 
 for (const changedFiles of [
-  ['.agents/skills/execute-lane/scripts/lane-v4-cli.mjs'],
+  ['.agents/skills/execute-lane/scripts/guard.mjs'],
+  ['.agents/skills/execute-lane/scripts/guard.test.mjs'],
   ['tooling/ci/local-verification.mjs'],
-  ['.agents/skills/execute-lane/scripts/lane-v4-cli.mjs', 'tooling/ci/local-verification.mjs', 'packages/cli/src/index.ts'],
+  ['.agents/skills/execute-lane/scripts/guard.mjs', 'tooling/ci/local-verification.mjs', 'packages/cli/src/index.ts'],
 ]) {
   test(`buildVerificationPlan: script PR ${changedFiles.join(', ')} -> one independently built floor Node suite`, () => {
     const plan = buildVerificationPlan({ changedFiles, identity });

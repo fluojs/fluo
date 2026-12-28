@@ -5,33 +5,32 @@ body:
   - type: markdown
     attributes:
       value: |
-        Use this template to suggest improvements to the developer experience, refactoring, or maintenance workflows.
+        Focus on one improvement a contributor can check independently.
   - type: textarea
     id: problem
     attributes:
       label: Problem
-      description: What is the current pain point or friction?
+      description: Which contributor task is difficult? Give a specific step, error, delay, or example of repeated work.
     validations:
       required: true
   - type: textarea
     id: proposal
     attributes:
-      label: Proposed Solution
-      description: How should we improve it?
+      label: Expected change
+      description: What should a contributor be able to do differently?
     validations:
       required: true
   - type: textarea
-    id: impact
+    id: preserve
     attributes:
-      label: Expected Impact
-      description: How will this help maintainers or contributors?
-  - type: dropdown
-    id: area
+      label: Preserve
+      description: Which existing workflow, output, or safeguard must remain, or what is out of scope?
+    validations:
+      required: true
+  - type: textarea
+    id: verification
     attributes:
-      label: Affected Area
-      options:
-        - framework core
-        - cli
-        - documentation
-        - tooling/ci
-        - examples
+      label: Verification
+      description: How would you compare the task before and after? Include a case that should still be blocked if relevant.
+    validations:
+      required: true

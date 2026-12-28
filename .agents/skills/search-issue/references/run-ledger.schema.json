@@ -2,9 +2,8 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
   "additionalProperties": false,
-  "required": ["version", "run_id", "repository", "identity_sha256", "status", "intake", "authority", "invocations", "findings", "rd_briefs", "drafts", "registration_triage", "registration_results", "handoff", "blocked_reason"],
+  "required": ["synthesis", "run_id", "repository", "identity_sha256", "status", "intake", "authority", "invocations", "findings", "rd_briefs", "drafts", "registration_triage", "registration_results", "handoff", "blocked_reason"],
   "properties": {
-    "version": { "enum": [1, 2] },
     "synthesis": {
       "type": "array", "items": {
         "type": "object", "additionalProperties": false,
@@ -12,13 +11,14 @@
         "properties": {
           "finding_ids": { "$ref": "#/$defs/names" },
           "title": { "type": "string", "pattern": "\\S" },
+          "preserve": { "type": "string", "pattern": "\\S" },
           "root_cause": { "type": "string", "pattern": "\\S" },
           "acceptance_criteria": { "$ref": "#/$defs/criteria" }
         }
       }
     },
     "run_id": { "type": "string", "pattern": "^(?!.*(?:\\.|\\.lock)$)[A-Za-z0-9][A-Za-z0-9+._-]*$" },
-    "repository": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$" },
+    "repository": { "type": "string", "pattern": "^[a-z0-9_-]+/(?![.]{1,2}$)(?!.*[.]git$)[a-z0-9_.-]+$" },
     "identity_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
     "status": { "enum": ["intake", "running", "triage", "registering", "published", "completed", "blocked"] },
     "intake": {
@@ -66,6 +66,7 @@
           "package": { "type": "string", "minLength": 1 },
           "packages": { "$ref": "#/$defs/names" },
           "title": { "type": "string", "minLength": 1 },
+          "preserve": { "type": "string", "pattern": "\\S" },
           "root_cause": { "type": "string", "pattern": "\\S" },
           "acceptance_criteria": { "$ref": "#/$defs/criteria" },
           "findings": { "type": "array", "items": { "type": "object" } },
@@ -82,6 +83,7 @@
         "properties": {
           "draft_id": { "type": "string", "minLength": 1 },
           "decision": { "enum": ["register", "defer", "reject"] },
+          "issue_digest": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
           "reason": { "type": "string", "minLength": 1 },
           "labels": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
           "duplicate_of": { "type": ["integer", "null"], "minimum": 1 },
@@ -90,6 +92,7 @@
         }
       }
     },
+    "pending_issue_digest": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
     "registration_results": {
       "type": "array",
       "items": {
@@ -100,7 +103,17 @@
           "decision": { "enum": ["register", "defer", "reject"] },
           "issue_number": { "type": ["integer", "null"], "minimum": 1 },
           "issue_url": { "type": ["string", "null"], "minLength": 1 },
-          "marker": { "type": ["string", "null"], "minLength": 1 }
+          "marker": { "type": ["string", "null"], "minLength": 1 },
+          "issue_digest": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+          "no_create": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["approval_id", "sha256"],
+            "properties": {
+              "approval_id": { "type": "string", "pattern": "\\S" },
+              "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+            }
+          }
         }
       }
     },

@@ -1,4 +1,4 @@
-import type { VerificationPlan } from './local-verification.mjs';
+import type { LaneReview, VerificationPlan } from './local-verification.mjs';
 import type { buildOutputs } from './prepared-build.mjs';
 
 type Observations = {
@@ -119,6 +119,7 @@ export function runTask(
 export function main(argv?: readonly string[]): void;
 
 type HostLaunch = {
+  readonly laneReview?: LaneReview;
   readonly attempt: string;
   readonly startedAt: string;
   readonly headSha: string;
@@ -144,7 +145,7 @@ export type VerificationHostResult = Observations & HostLaunch & {
   }[];
   readonly logs: readonly { readonly path: string; readonly digest: string; readonly origin: string }[];
 };
-export function recordHostLaunch(plan: VerificationPlan, output: string, startedAt: string): HostLaunch;
+export function recordHostLaunch(plan: VerificationPlan, output: string, startedAt: string, laneReview?: LaneReview): HostLaunch;
 export function runLaunchedHostChecks(
   plan: VerificationPlan, launch: HostLaunch, paths: { readonly output: string; readonly sourceRoot: string },
 ): VerificationHostResult;

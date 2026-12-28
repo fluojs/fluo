@@ -2,6 +2,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -12,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
+import { initRepository, repository } from './create-ledger-intake.test-support.js';
 
 const repositoryRoot = process.cwd();
 const skillRoot = resolve(repositoryRoot, '.agents/skills/search-issue');
@@ -125,13 +127,34 @@ describe('$search-issue native registration workflow', () => {
     }
   });
 
-  it('publishes a v2 artifact directly under the canonical native path', () => {
+  it.each(['FluoJS/Fluo', 'fluojs/fluo.git'])('init: alias %s -> rejected before registration', (alias) => {
+    const root = mkdtempSync(resolve(tmpdir(), 'fluo-invalid-repository-'));
+    try {
+      initRepository(root);
+      const { intake, authority } = parseJsonFile(resolve(fixtureRoot, 'full-registration.json'));
+      const input = resolve(root, 'input.json');
+      const out = resolve(root, '.omo/search-issue/registrations/invalid-repository');
+      writeFileSync(input, JSON.stringify({ run_id: 'invalid-repository', repository: alias, intake, authority }));
+
+      const result = spawnSync(process.execPath, [resolve(skillRoot, 'scripts/run.mjs'), 'init',
+        '--input', input, '--root', root, '--out', out], { encoding: 'utf8' });
+
+      expect(result.status).not.toBe(0);
+      expect(result.stderr).toContain('ledger.repository');
+      expect(existsSync(resolve(out, 'ledger.json'))).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('publishes an artifact directly under the canonical native path', () => {
     // Given
     const runId = 'search-2026-08-23T210013+0900-jwt';
     const issueNumbers = [920001, 920002];
     const temporaryRoot = mkdtempSync(resolve(tmpdir(), 'fluo-publisher-'));
 
     try {
+      initRepository(temporaryRoot);
       // When
       const output = parseRecord(
         execFileSync(
@@ -142,6 +165,8 @@ describe('$search-issue native registration workflow', () => {
             runId,
             '--root',
             temporaryRoot,
+            '--repository',
+            repository,
             '--issues',
             issueNumbers.join(','),
           ],
@@ -158,6 +183,7 @@ describe('$search-issue native registration workflow', () => {
             version: 2,
             artifact_id: `search:${runId}`,
             search_run_id: runId,
+            repository,
             selected_issues: issueNumbers,
           }),
         )
@@ -168,6 +194,7 @@ describe('$search-issue native registration workflow', () => {
         artifact_id: `search:${runId}`,
         sha256,
         search_run_id: runId,
+        repository,
         selected_issues: issueNumbers,
       });
       expect(
@@ -178,7 +205,7 @@ describe('$search-issue native registration workflow', () => {
     }
   });
 
-  it('registers only triage-approved drafts and publishes the exact v2 handoff', () => {
+  it('registers only triage-approved drafts and publishes the exact handoff', () => {
     // Given / When
     const run = runScenario('full-registration.json');
 
@@ -194,7 +221,9 @@ describe('$search-issue native registration workflow', () => {
         invocation_count: 4,
         registered_issue_count: 1,
       });
+      expect(ledger).not.toHaveProperty('version');
       expect(ledger).toMatchObject({
+        synthesis: [],
         status: 'completed',
         invocations: Array.from({ length: 4 }, () => ({ status: 'completed' })),
         drafts: [{ draft_id: 'D1' }, { draft_id: 'D2' }],
@@ -209,6 +238,7 @@ describe('$search-issue native registration workflow', () => {
         artifact_id: 'search:search-native-full-registration',
         sha256: expect.stringMatching(/^[a-f0-9]{64}$/u),
         search_run_id: 'search-native-full-registration',
+        repository,
         selected_issues: [4101],
       });
       expect(existsSync(resolve(run.outputDirectory, 'search-artifact.json'))).toBe(false);
@@ -217,22 +247,38 @@ describe('$search-issue native registration workflow', () => {
     }
   });
 
-  it('resume: stored legacy handoff -> emits the new command for the same artifact', () => {
+  it('resume: completed run returns its exact stored handoff and rejects obsolete state without rewriting', () => {
     const run = runScenario('full-registration.json');
     try {
-      const path = resolve(run.outputDirectory, 'ledger.json');
-      const ledger = parseJsonFile(path);
+      initRepository(run.outputDirectory);
+      const ledger = parseJsonFile(resolve(run.outputDirectory, 'ledger.json'));
+      const directory = resolve(run.outputDirectory, '.omo/search-issue/registrations/search-native-full-registration');
+      mkdirSync(directory, { recursive: true });
+      const path = resolve(directory, 'ledger.json');
+      writeFileSync(path, JSON.stringify(ledger));
       const artifactPath = '.omo/search-issue/artifacts/search-native-full-registration.json';
-      const historical = { artifact_path: artifactPath, command: `$create-lane ${artifactPath}` };
-      writeFileSync(path, JSON.stringify({ ...ledger, handoff: historical }));
+      const resume = () => spawnSync(process.execPath, [
+        resolve(skillRoot, 'scripts/run.mjs'), 'resume', '--root', run.outputDirectory,
+        '--out', directory,
+      ], { encoding: 'utf8' });
 
-      const result = parseRecord(execFileSync(process.execPath, [
-        resolve(skillRoot, 'scripts/run.mjs'), 'resume', '--root', resolve(run.outputDirectory, '..'),
-        '--out', run.outputDirectory,
-      ], { encoding: 'utf8' }));
+      const result = resume();
 
-      expect(result['handoff']).toEqual({ ...historical, command: `$create-ledger ${artifactPath}` });
-      expect(parseJsonFile(path)['handoff']).toEqual(historical);
+      expect(result.status, result.stderr).toBe(0);
+      expect(parseRecord(result.stdout)).toEqual(ledger);
+      const withoutSynthesis = { ...ledger };
+      delete withoutSynthesis['synthesis'];
+      for (const invalid of [
+        { ...withoutSynthesis, version: 1 },
+        { ...ledger, version: 2 },
+        withoutSynthesis,
+        { ...ledger, handoff: { artifact_path: artifactPath, command: `$create-lane ${artifactPath}` } },
+      ]) {
+        const bytes = JSON.stringify(invalid);
+        writeFileSync(path, bytes);
+        expect(resume().status).not.toBe(0);
+        expect(readFileSync(path, 'utf8')).toBe(bytes);
+      }
     } finally {
       rmSync(run.outputDirectory, { recursive: true, force: true });
     }

@@ -41,7 +41,6 @@ function generatedSuites(catalog, full, product) {
 
 function suitesFor({ executable, argv, env }, catalog, projects) {
   if (executable === 'node' && argv.includes('--test')) {
-    if (catalog.v5.length && isDeepStrictEqual(argv.slice(1), catalog.v5)) return [['node', 'v5', catalog.v5]];
     const files = [...new Set([...catalog.node, ...catalog.standalone])];
     return [['node', 'direct', argv.slice(1).filter(path => !path.startsWith('-'))
       .flatMap(pattern => files.filter(file => matchesGlob(file, pattern)))]];

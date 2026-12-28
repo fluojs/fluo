@@ -37,7 +37,13 @@ describe('$search-issue package labels', () => {
       const result = input.scenario.reviewer_results[0];
       result.records = [first, second].map((severity) => ({
         ...result.records[0], severity, problem: `Finding ${severity}`,
+        synthesis_kind: 'maintenance', safety_route: 'public-issue',
       }));
+      input.scenario.synthesis = [{
+        finding_ids: [`${result.invocation_id}#1`, `${result.invocation_id}#2`],
+        title: 'Observe cleanup failures', root_cause: 'Cleanup rejection is not observed.',
+        preserve: result.records[0].preserve, acceptance_criteria: result.records[0].acceptance_criteria,
+      }];
       input.scenario.registration_triage[0].labels =
         input.scenario.registration_triage[0].labels.map((label: string) =>
           label.startsWith('priority:') ? 'priority:p0' : label);

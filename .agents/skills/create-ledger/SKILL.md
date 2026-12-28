@@ -1,6 +1,6 @@
 ---
 name: create-ledger
-description: Native OMO lane planning invoked with leading $create-ledger. Accepts a canonical search artifact, bulk issue numbers, or a verbal issue-collection request; optionally recommends related issues with --recommend-issues or -ri and atomically creates one source-bound v2 lane ledger.
+description: Native OMO lane planning invoked with leading $create-ledger. Accepts a canonical search artifact, bulk issue numbers, or a verbal issue-collection request; optionally recommends related issues with --recommend-issues or -ri and atomically creates one source-bound planning ledger.
 ---
 
 # Create ledger
@@ -21,16 +21,19 @@ $create-ledger 4101 4102 4103 --recommend-issues
 $create-ledger 4101 4102 4103 -ri
 ```
 
-Artifact intake accepts canonical native or importer-owned legacy paths. Bulk
+Artifact intake accepts only `.omo/search-issue/artifacts/<search-run-id>.json`. Bulk
 numbers are unique positive issue numbers supplied by the invocation. Verbal
 intake resolves the description through fresh read-only GitHub observations.
 Clarification needed to identify the intended issue set is collection, not an
 approval gate. Do not ask the user to reconfirm the resulting initial set.
 
-Verify every direct or collected issue read-only, generate a safe
+Verify every direct or collected issue read-only in the same lowercase GitHub
+`repository` (`owner/repo`) as the primary checkout’s fetch and push origin. Generate a safe
 `create-ledger-issues-*` or `create-ledger-verbal-*` run ID, publish the exact
-ordered set through `publishSearchArtifact()`, then re-read and validate the
-canonical `search-artifact-v2`. All three forms enter the same artifact
+ordered set through `publishSearchArtifact({ repositoryRoot, repository, runId, issueNumbers })`
+(or `publish-search-artifact.mjs --root <root> --repository <owner/repo> --run-id <id> --issues <numbers>`),
+then re-read and validate the
+canonical `search-artifact`. All three forms enter the same artifact
 boundary before recommendation or planning. Reject empty, duplicate,
 non-positive, mixed-mode, unresolved, noncanonical, or path/ID-mismatched
 inputs before lane publication.
@@ -75,25 +78,23 @@ Default to independent work. Add a dependency only when a dependent issue's
 body or acceptance criteria require another issue's outcome. Within a justified
 chain, order production fixes, then tests, then docs. A shared file or package
 alone never creates an edge. Derive [overlap hints](references/workflow.md#overlap-hints)
-before binding; they do not replace accepted preflights' `predicted_files`.
+before binding; they do not establish ownership or replace live diff checks.
 
-New plans include `preflight_overlap: 1` and complete `dependency_reasons`
+All plans require `preflight_overlap: 1` and complete `dependency_reasons`
 (including `[]` for no edges) before receipt binding. Each
 `{ issue, depends_on, reason }` covers exactly one graph edge with nonblank
 evidence. Preserve `dependency_graph` number arrays; `readyLedger` copies
-presence and values without backfilling legacy plans or ledgers.
+both fields unchanged. Reject a `version` property on the plan or ledger.
 
 Set `cleanup_command_worktrees: true` (schema `const`). Default
 `root_main_sync_ff_only` to `true`; use `false` only when explicitly asked
-not to touch root `main`. Neither warrants a lane-plan question. Recommend
-`--bounded-recovery` by default for new execution, without changing the
-approved v2 fallback bytes. Follow [retry policy and fixtures](references/workflow.md#retry-policy-and-fixtures)
-for the exact budgets, fallback and deterministic contract exercises.
+not to touch root `main`. Neither warrants a lane-plan question. Follow
+[retry policy and fixtures](references/workflow.md#retry-policy-and-fixtures).
 
 For a core release/publish decision only, follow the
 [exceptional release authority procedure](references/workflow.md#exceptional-release-authority).
 Each `release_handoffs` item occupies a dedicated single-issue lane and stops at
-`blocked-maintainer-decision`. The lead must observe a separate response binding
+a maintainer decision. The lead must observe a separate response binding
 the live issue digest, `release-or-publish-is-core`, and `changeset_only: false`.
 A Changeset-only obligation never qualifies.
 
@@ -127,27 +128,26 @@ and returns its stable recovery path; never overwrite it. If planning is
 cancelled or lane publication later collides, retain the generated artifact so
 artifact-path mode can resume.
 
-Build a v2 lane value, bind `source.artifact_id` and `source.sha256` exactly to
-the accepted or generated artifact, and validate both values with
+Build a `ready` ledger with `run_id` equal to `lane_id`. Bind
+`source.artifact_id` and `source.sha256` exactly to
+the accepted or generated artifact. Its digest includes `repository`, so all
+three approvals bind the same target. Production publication rejects a changed
+origin or non-primary checkout. Validate both values with
 `.agents/workflow-contracts/contracts.mjs`. Normal lanes omit
 `lane_plan_approval_sha256`; release handoffs bind it to the exceptional
 authority receipt. Exclusively create `.omo/ledgers/<lane-id>.json` and the three
-stage receipts as one atomic unit. Keep the v2 `created_by` value `create-lane`
-as a wire-format token; it is not the skill invocation name.
-Lane queues must partition every included
-issue exactly once. A target/receipt collision is terminal, preserves existing
+stage receipts as one atomic unit. Set `created_by` to `create-ledger`.
+Lane queues must partition every included issue exactly once. A
+target/receipt collision is terminal, preserves existing
 files, and rolls back newly linked receipts without deleting generated
-provenance. A same-ID file under `.omo/lanes/` or `.omo/lanes-v4/` is also a
-collision. Refuse symlinked output directories.
+provenance. Refuse symlinked output directories.
 
-The new ready ledger is planning evidence: it omits legacy execution state,
+The ready ledger is planning evidence: it omits execution state,
 lane cursors and the plan-only excluded/backlog copies. Retain full original
-approved plans and their bindings. See `references/workflow.md` for the
-per-field consumer classification and legacy validation boundary.
+approved plans and their bindings. Do not store issue criteria or worker state.
 
 On success, emit the ledger path and `$execute-lane
 .omo/ledgers/<lane-id>.json` handoff. On rejection, report the named reason and
-emit no handoff. `$execute-lane` imports the planning ledger into v4 execution
-state and derives each next action from fresh git/GitHub observations. It
-preserves approved issue dependencies without constructing a DAG or requiring
-an issue-supervisor session.
+emit no handoff. The [lead](../execute-lane/SKILL.md) reads the approved
+plan and observes the current issue, Git and GitHub directly. The ledger
+does not authorize resuming old work or inheriting past successes.

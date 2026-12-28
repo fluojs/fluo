@@ -2,8 +2,8 @@ import { basename } from 'node:path';
 
 import { searchArtifact } from '../../search-issue/scripts/publication.mjs';
 
-const artifactPattern =
-  /^\.omo\/search-issue\/artifacts\/(?:legacy\/)?([A-Za-z0-9][A-Za-z0-9+._-]*)\.json$/u;
+export const artifactPattern =
+  /^\.omo\/search-issue\/artifacts\/([A-Za-z0-9][A-Za-z0-9+._-]*)\.json$/u;
 const safeRunId = /^(?!.*(?:\.|\.lock)$)[A-Za-z0-9][A-Za-z0-9+._-]*$/u;
 const issueNumberPattern = /^[1-9][0-9]*$/u;
 const recommendationFlags = new Set(['--recommend-issues', '-ri']);
@@ -26,8 +26,8 @@ const isIssueArray = (value) =>
   value.every((issue) => Number.isSafeInteger(issue) && issue > 0) &&
   new Set(value).size === value.length;
 
-const generatedIntake = (runId, issueNumbers) => ({
-  artifact: searchArtifact(runId, issueNumbers),
+const generatedIntake = (runId, repository, issueNumbers) => ({
+  artifact: searchArtifact(runId, repository, issueNumbers),
   artifactPath: `.omo/search-issue/artifacts/${runId}.json`,
   publishArtifact: true,
 });
@@ -62,6 +62,9 @@ export const parseCreateLaneInvocation = (args) => {
       artifact_path: values[0],
       recommend_issues: recommendIssues,
     };
+  }
+  if (values.some((value) => value.startsWith('.omo/'))) {
+    return { reason: 'mixed_input' };
   }
   return {
     mode: 'verbal',
@@ -106,7 +109,7 @@ export const normalizeIntake = (scenario) => {
   }
   if (
     intake.mode === 'issue-numbers' &&
-    hasExactKeys(intake, ['mode', 'issue_numbers', 'search_run_id'])
+    hasExactKeys(intake, ['mode', 'issue_numbers', 'search_run_id', 'repository'])
   ) {
     if (
       !isIssueArray(intake.issue_numbers) ||
@@ -115,7 +118,7 @@ export const normalizeIntake = (scenario) => {
     ) {
       return { reason: 'invalid_issue_numbers' };
     }
-    return generatedIntake(intake.search_run_id, intake.issue_numbers);
+    return generatedIntake(intake.search_run_id, intake.repository, intake.issue_numbers);
   }
   if (
     intake.mode === 'verbal' &&
@@ -124,6 +127,7 @@ export const normalizeIntake = (scenario) => {
       'query',
       'resolved_issue_numbers',
       'search_run_id',
+      'repository',
     ])
   ) {
     if (
@@ -137,6 +141,7 @@ export const normalizeIntake = (scenario) => {
     }
     return generatedIntake(
       intake.search_run_id,
+      intake.repository,
       intake.resolved_issue_numbers,
     );
   }

@@ -5,7 +5,7 @@ import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
-import { isValidLocalCiWaiver, localCheckBinding } from '../../.agents/skills/execute-lane/scripts/lane-v4.mjs';
+import { contractDigest } from '../../.agents/skills/issue-preflight/scripts/contracts.mjs';
 import { validateReviewFact } from '../../.agents/skills/review-head/scripts/contracts.mjs';
 import { authoringRejections } from '../../examples/react-vite-ssr/tests/verify-background-starter.mjs';
 import { assertMethodConfig, hashObject } from '../benchmarks/react-app-comparison/src/fa-v2.mjs';
@@ -1225,6 +1225,46 @@ export function validateReliabilityInventory(correctness, soak) {
   'Duplicate or missing correctness engine');
   requireValue(soak?.kind === 'soak' && soak.engine === 'chromium' && soak.elapsedMs >= 3600000,
     'Fresh one-hour Chromium terminal soak required');
+}
+
+const timestamp = value => typeof value === 'string' && Number.isFinite(Date.parse(value))
+  && new Date(value).toISOString() === value;
+
+function localCheckBinding(review, acceptedAt) {
+  requireValue(review?.verdict === 'pass' && timestamp(acceptedAt), 'local CI requires a recorded passing review');
+  return { preflightSha256: review.preflight_sha256, reviewSha256: contractDigest({ review, acceptedAt }), reviewAcceptedAt: acceptedAt };
+}
+
+// The product receipt requires an explicit operator assertion, not a substitute for remote CI.
+function isValidLocalCiWaiver(fact, { headSha, laneId, issue, contractSha256, binding }) {
+  const exactKeys = (value, keys) => typeof value === 'object' && value !== null && !Array.isArray(value)
+    && Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key));
+  const digest = value => typeof value === 'string' && /^[0-9a-f]{64}$/u.test(value);
+  if (!binding || !exactKeys(fact, ['head', 'accepted_at', 'value'])
+    || typeof fact.head !== 'string' || !/^[0-9a-f]{40}$/u.test(fact.head)
+    || fact.head !== headSha || !timestamp(fact.accepted_at)) {
+    return false;
+  }
+  const value = fact.value;
+  if (!exactKeys(value, ['laneId', 'issue', 'status', 'scope', 'preflightSha256', 'reviewSha256',
+    'reviewAcceptedAt', 'authority', 'evidence'])
+    || typeof value.laneId !== 'string' || !value.laneId.trim() || value.laneId !== laneId
+    || !Number.isSafeInteger(value.issue) || value.issue < 1 || value.issue !== issue
+    || value.status !== 'waived' || value.scope !== 'full-local-ci'
+    || value.authority !== 'explicit-operator-instruction'
+    || !digest(value.preflightSha256) || value.preflightSha256 !== binding.preflightSha256
+    || !digest(value.reviewSha256) || value.reviewSha256 !== binding.reviewSha256
+    || !timestamp(value.reviewAcceptedAt) || value.reviewAcceptedAt !== binding.reviewAcceptedAt) {
+    return false;
+  }
+  const evidence = value.evidence;
+  return exactKeys(evidence, ['kind', 'contractSha256', 'criteria'])
+    && evidence.kind === 'accepted-preflight'
+    && digest(evidence.contractSha256) && evidence.contractSha256 === contractSha256
+    && Array.isArray(evidence.criteria) && evidence.criteria.length > 0
+    && evidence.criteria.every(criterion => typeof criterion === 'string'
+      && criterion.trim().length > 0 && criterion === criterion.trim())
+    && new Set(evidence.criteria).size === evidence.criteria.length;
 }
 
 export function externalEvidence(root, receipt, head) {

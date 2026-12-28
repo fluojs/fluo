@@ -2,9 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { selectFocusedCompanions } from './focused-companions.mjs';
-import { createPreflight } from '../../issue-preflight/scripts/contracts.mjs';
-import { verificationOrder } from './workflow-preparation.mjs';
+import { selectFocusedCompanions, selectNodeImpact } from './focused-companions.mjs';
 
 const discovery = 'tooling/release/security-dependency-consumers.test.ts';
 const babel = 'tooling/babel/babel8-baseline.test.ts';
@@ -38,39 +36,26 @@ test('impact CLI: shared resource signal overrides an isolated file name', () =>
   assert.deepEqual(nodeImpact.argv, ['pnpm', 'test:node']);
 });
 
-const orderContract = (command) => createPreflight({
-  issue: 42, issue_sha256: 'c'.repeat(64), base_sha: 'b'.repeat(40),
-  scope: ['packages/', 'tooling/'], non_scope: ['docs/'], acceptance: ['preserve behavior'],
-  predicted_files: [isolated], validation: ['local'],
-  validation_requirements: [{ kind: 'local', validation: 'local', command, prerequisites: { tools: [], artifacts: [] } }],
-});
-
-test('verification order: actual risky or unknown paths require reconciliation without inventing checks', () => {
-  const contract = orderContract('pnpm build');
+test('impact: actual risky or unknown paths require the concurrent suite', () => {
   const triggers = ['tooling/ci/verification-plan.test.mjs', 'packages/cli/src/index.ts', 'packages/config/src/reload.ts',
     'packages/cron/src/distributed-lock-manager.ts', 'packages/cron/src/optional-redis-peer.test.ts',
-    'tooling/testing/redis-native-fixture.test.mjs', '.agents/skills/execute-lane/scripts/managed-execution.mjs',
+    'tooling/testing/redis-native-fixture.test.mjs', '.agents/skills/execute-lane/scripts/guard.mjs',
     'packages/i18n/src/watch.test.ts', 'packages/core/src/index.ts', 'package.json', 'unknown'];
 
   for (const paths of [[], ...triggers.map(path => [isolated, path])]) {
-    const result = verificationOrder(contract, paths);
+    const result = selectNodeImpact(paths);
 
-    assert.equal(result.nodeImpact.impacted, true, paths.join());
-    assert.ok(result.nodeImpact.reason);
-    assert.equal(result.nodeImpact.needsPreflight, true);
-    assert.deepEqual(result.concurrent, []);
-    assert.deepEqual(result.focused, contract.validation_requirements);
+    assert.equal(result.impacted, true, paths.join());
+    assert.ok(result.reason);
+    assert.deepEqual(result.argv, ['pnpm', 'test:node']);
   }
 });
 
-test('verification order: an accepted concurrent check survives isolated actual paths', () => {
-  const contract = orderContract('pnpm test:node');
+test('impact: explicit concurrency requirement survives an isolated diff', () => {
+  const result = selectNodeImpact([isolated], true);
 
-  const result = verificationOrder(contract, [isolated]);
-
-  assert.equal(result.nodeImpact.impacted, false);
-  assert.equal(result.nodeImpact.needsPreflight, false);
-  assert.deepEqual(result.concurrent, contract.validation_requirements);
+  assert.equal(result.impacted, true);
+  assert.deepEqual(result.argv, ['pnpm', 'test:node']);
 });
 
 test('workspace discovery inputs include removed owners and manifests without filesystem lookup', () => {

@@ -2,7 +2,7 @@ import { lstatSync, mkdirSync, realpathSync } from 'node:fs';
 import { isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { assertContract } from '../../../workflow-contracts/contracts.mjs';
+import { assertPrimaryRepository } from '../../execute-lane/scripts/ownership.mjs';
 import { publishJsonExclusive, searchArtifact } from './publication.mjs';
 
 const valueAfter = (args, flag) => {
@@ -29,8 +29,10 @@ const assertDirectoryIsNotSymlink = (path) => {
 
 export const publishSearchArtifact = ({
   repositoryRoot,
+  repository,
   runId,
   issueNumbers,
+  issueDigests,
 }) => {
   if (
     typeof runId !== 'string' ||
@@ -52,6 +54,8 @@ export const publishSearchArtifact = ({
   const requestedRoot = resolve(repositoryRoot);
   assertDirectoryIsNotSymlink(requestedRoot);
   const canonicalRoot = realpathSync(requestedRoot);
+  const artifact = searchArtifact(runId, repository, issueNumbers, issueDigests);
+  assertPrimaryRepository(canonicalRoot, repository);
   const omoDirectory = resolve(canonicalRoot, '.omo');
   const searchDirectory = resolve(omoDirectory, 'search-issue');
   const artifactDirectory = resolve(searchDirectory, 'artifacts');
@@ -69,8 +73,6 @@ export const publishSearchArtifact = ({
   if (targetRelative.startsWith('..') || isAbsolute(targetRelative)) {
     throw new TypeError('Artifact target escaped the repository root.');
   }
-  const artifact = searchArtifact(runId, issueNumbers);
-  assertContract('search-artifact-v2', artifact);
   publishJsonExclusive(target, artifact);
   return {
     artifact_path: `.omo/search-issue/artifacts/${runId}.json`,
@@ -85,6 +87,7 @@ if (resolve(process.argv[1] ?? '') === fileURLToPath(import.meta.url)) {
     .map((value) => Number(value));
   const published = publishSearchArtifact({
     repositoryRoot: valueAfter(args, '--root'),
+    repository: valueAfter(args, '--repository'),
     runId: valueAfter(args, '--run-id'),
     issueNumbers,
   });

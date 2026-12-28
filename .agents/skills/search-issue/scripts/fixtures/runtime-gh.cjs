@@ -13,6 +13,13 @@ if (args[0] === 'label') {
   const issues = remote.map(issue => ({...issue, html_url: issue.url}));
   const endpoint = args.find(arg => arg.startsWith('repos/'));
   const url = new URL(endpoint, 'https://api.github.com/');
+  const detail = /^\/repos\/fluojs\/fluo\/issues\/(\d+)$/.exec(url.pathname);
+  if (detail) {
+    const issue = issues.find(item => item.number === Number(detail[1]));
+    if (!issue) process.exit(1);
+    console.log(JSON.stringify(issue));
+    return;
+  }
   const size = Number(url.searchParams.get('per_page'));
   const page = Number(url.searchParams.get('page') ?? 1);
   if (config.failed_page === page) process.exit(1);
@@ -33,15 +40,23 @@ if (args[0] === 'label') {
   const file = path.join(root, 'remote.json');
   console.log(fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '[]');
 } else if (args[1] === 'create') {
+  if (config.denied) {
+    console.error('GitHub refused issue creation (HTTP 403)');
+    process.exit(1);
+  }
+  const title = args[args.indexOf('--title') + 1];
   const body = args[args.indexOf('--body') + 1];
-  fs.writeFileSync(path.join(root, 'remote.json'), JSON.stringify([
-    {number: 8001, url: 'https://github.com/fluojs/fluo/issues/8001', body}
-  ]));
+  const file = path.join(root, 'remote.json');
+  const remote = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : [];
+  let number = 8001;
+  while (remote.some(issue => issue.number === number)) number++;
+  const url = `https://github.com/fluojs/fluo/issues/${number}`;
+  fs.writeFileSync(file, JSON.stringify([...remote, {number, url, title, body, state: 'open'}]));
   if (config.interrupt === 'kill') {
     process.kill(process.ppid, 'SIGKILL');
     process.exit(1);
   }
   if (config.interrupt === 'malformed') { console.log('invalid-receipt'); process.exit(0); }
   if (config.interrupt) process.exit(1);
-  console.log('https://github.com/fluojs/fluo/issues/8001');
+  console.log(url);
 } else process.exit(2);

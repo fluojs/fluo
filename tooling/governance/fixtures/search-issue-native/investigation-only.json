@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "synthesis": [],
   "run_id": "search-native-investigation-only",
   "authority": {
     "explicit_harness_invocation": true,
@@ -26,6 +26,8 @@
           "affected_surfaces": ["package"],
           "confidence": "high",
           "preserve_contract_fix": "Observe cleanup rejection without changing public API.",
+          "preserve": "Keep the cleanup callback signature.",
+          "acceptance_criteria": ["Observe one error for one rejected callback."],
           "contract_change_needed": false
         }
       ]

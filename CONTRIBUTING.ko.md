@@ -26,7 +26,7 @@ fluo는 `pnpm`으로 관리되는 모노레포 구조를 사용합니다.
    pnpm test
    ```
 
-집중 검사는 호환되는 패치 버전을 허용합니다. 저장소는 [package.json](./package.json)의 `packageManager`에 정확한 버전을 계속 지정합니다. CI와 격리 fix-back, `pnpm test:node` 증거 수집기는 해당 pnpm 버전과 [환경 lock](./tooling/ci/environment.lock.json)에서 선택한 Node 버전을 요구합니다. 런처를 안전하게 확인할 수 없는 경우는 버전 불일치와 다릅니다. 사전 점검과 실제 명령에 동일한 직접 설치본이나 신뢰한 `dev exec` 환경을 사용하세요. 점검을 통과하려고 점검에서만 버전 선택 설정을 바꾸지 마세요.
+집중 검사는 호환되는 패치 버전을 허용합니다. 저장소는 [package.json](./package.json)의 `packageManager`에 정확한 버전을 계속 지정합니다. CI와 `pnpm test:node`를 실행하는 리드는 해당 pnpm 버전과 [환경 lock](./tooling/ci/environment.lock.json)에서 선택한 Node 버전을 요구합니다. 런처를 안전하게 확인할 수 없는 경우는 버전 불일치와 다릅니다. 사전 점검과 실제 명령에 동일한 직접 설치본이나 신뢰한 `dev exec` 환경을 사용하세요. 점검을 통과하려고 점검에서만 버전 선택 설정을 바꾸지 마세요.
 
 ## 푸시 전 검증
 
@@ -182,6 +182,8 @@ fluo는 엄격한 동작 계약을 유지합니다. PR을 열기 전에 다음 �
 4. 계약에 영향을 주는 변경 사항에 대해 회귀 테스트(regression tests)를 추가했는지 확인.
 
 ## 이슈 접수
+
+한 이슈에는 독립적으로 확인할 수 있는 변경 하나를 적으세요. **Problem**(현재 문제와 근거), **Expected change**(원하는 결과), **Preserve**(유지할 동작이나 범위 밖의 일), **Verification**(결과를 확인할 예시)을 알려 주세요. 내부 파일명이나 명령을 몰라도 됩니다. 이슈가 곧 작업 기준입니다. 기존 이슈도 내용이 충분하면 다시 작성하지 않습니다.
 
 - 프레임워크나 CLI에서 재현 가능한 오류는 **Bug Report**를 사용하세요.
 - 개발자 경험 개선이나 리팩토링 제안은 **DX/Maintainability Request**를 사용하세요.

@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, relative } from 'node:path';
+import { basename, join, relative } from 'node:path';
 import { inventoryMarker } from './verification-origin.mjs';
 import { nodeExclusion } from './verification-node.mjs';
 import { nextSnapshot } from './verification-next.mjs';
@@ -13,7 +13,7 @@ const context = JSON.parse(process.env.FLUO_TEST_OBSERVER ?? 'null');
 const key = ({ file, id }) => JSON.stringify([file, id]);
 const record = (runner, scope, declared, cases, count, status = 'passed', details) => {
   const { directory, nodeOptions, browserFiles: _files, vitestFiles: _vitest, selectionPath, traceDirectory, ...binding } = context;
-  const root = ['workspace', 'direct', 'host', 'root', 'v5'].includes(scope) ? realpathSync(process.cwd()) : binding.root;
+  const root = ['workspace', 'direct', 'host', 'root'].includes(scope) ? realpathSync(process.cwd()) : binding.root;
   const report = {
     ...binding, root, runtime: process.version, runner, scope, declared, cases, count, status, ...details,
     ...(selectionPath ? { selection: JSON.parse(readFileSync(selectionPath)) } : {}),
@@ -135,18 +135,7 @@ export default class VerificationReporter {
 
   onTestCaseResult(test) {
     const { state, note } = test.result();
-    const item = vitestCase(test);
-    let reason = note;
-    // Vitest runIf(false) has no note. Verify this case's Git precondition
-    // independently; unrelated or unexplained skips still fail aggregation.
-    if (state === 'skipped' && !note && test.options.mode === 'skip'
-      && item.file === 'tooling/governance/verify-lane-ledger-identity.test.ts'
-      && test.name === 'rejects an absolute worktree path rooted under the current linked worktree') {
-      const common = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'],
-        { encoding: 'utf8', timeout: 10_000 }).trim();
-      if (dirname(common) === process.cwd()) reason = 'requires a linked worktree; running in the primary checkout';
-    }
-    this.cases.push({ ...item, status: state, reason });
+    this.cases.push({ ...vitestCase(test), status: state, reason: note });
   }
 
   async onTestRunEnd(modules, errors, reason) {

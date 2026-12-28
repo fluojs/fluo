@@ -5,36 +5,32 @@ body:
   - type: markdown
     attributes:
       value: |
-        Use this form to report documentation gaps or propose a docs improvement.
-  - type: textarea
-    id: page
-    attributes:
-      label: Affected Page or Area
-      description: Which README, guide, example, or package page needs attention?
-    validations:
-      required: true
+        Describe one point where a reader gets stuck.
   - type: textarea
     id: problem
     attributes:
       label: Problem
-      description: What is missing, incorrect, outdated, or confusing?
+      description: Link or name the page and section. What is missing or misleading, and what happens if you follow it?
     validations:
       required: true
   - type: textarea
     id: suggested-change
     attributes:
-      label: Suggested Improvement
-      description: What would make this documentation clearer or more accurate?
-  - type: dropdown
-    id: area
+      label: Expected change
+      description: What should the reader learn or be able to do?
+    validations:
+      required: true
+  - type: textarea
+    id: preserve
     attributes:
-      label: Documentation Area
-      options:
-        - getting started
-        - package README
-        - concepts
-        - operations
-        - reference
-        - examples
+      label: Preserve
+      description: Which caveat, supported version, or behavior must the correction leave intact?
+    validations:
+      required: true
+  - type: textarea
+    id: verification
+    attributes:
+      label: Verification
+      description: How can a reader check the correction? Give the result of following the example or comparing it with a reference.
     validations:
       required: true

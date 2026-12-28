@@ -94,7 +94,8 @@ export function loadWorkspaceEnvironmentLock(root = workspaceRoot) {
   return lock;
 }
 
-export function imageKeyFor(lock, dockerfileBytes, installerBytes = readFileSync(fileURLToPath(import.meta.url))) {
+export function imageKeyFor(lock, dockerfileBytes = readFileSync(defaultDockerfilePath),
+  installerBytes = readFileSync(fileURLToPath(import.meta.url))) {
   validateEnvironmentLock(lock);
   const recipe = String(dockerfileBytes);
   if (!recipe.includes(`FROM ${lock.image.base}`)
@@ -124,8 +125,8 @@ export function prepareVerificationEnvironment() {
   return { lock, imageKey, imageId: image.Id, tag };
 }
 
-export function validateVerificationEnvironment({ lock, actual, imageKey }) {
-  if (imageKey !== imageKeyFor(lock, readFileSync(defaultDockerfilePath))) throw new Error('image key mismatch');
+export function validateVerificationEnvironment({ lock, actual, imageKey }, recipe) {
+  if (imageKey !== imageKeyFor(lock, recipe?.dockerfile, recipe?.installer)) throw new Error('image key mismatch');
   if (actual?.os !== 'linux') throw new Error('linux required');
   if (actual.arch !== 'arm64') throw new Error('arm64 linux/arm64 required');
   for (const [name, item] of Object.entries(lock.node)) {

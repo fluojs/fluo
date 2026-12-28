@@ -1,10 +1,11 @@
 import { prepareRun } from './contracts.mjs';
 import { draftState } from './drafts.mjs';
+import { previewIssue } from './issue-text.mjs';
 import { assertLedger, assertReviewerResult, identityDigest } from './ledger-contract.mjs';
 
 export const createLedger = (prepared) => {
   const ledger = {
-    version: 2, synthesis: [], run_id: prepared.scenario.run_id,
+    synthesis: [], run_id: prepared.scenario.run_id,
     repository: prepared.scenario.repository,
     identity_sha256: '', status: 'running',
     intake: prepared.scope, authority: prepared.scenario.authority,
@@ -52,8 +53,7 @@ export const createDrafts = (ledger, domain, synthesis = []) => {
   if (ledger.status !== 'running' || ledger.invocations.some((item) => item.status !== 'completed')) {
     throw new TypeError('Every native invocation must complete before drafting.');
   }
-  if (ledger.version === 1 && synthesis.length) throw new TypeError('Legacy run cannot accept synthesis.');
-  const next = ledger.version === 2 ? { ...ledger, synthesis } : ledger;
+  const next = { ...ledger, synthesis };
   assertLedger(next);
   return assertLedger({ ...next, status: 'triage', ...draftState(next, domain) });
 };
@@ -76,7 +76,12 @@ export const buildLedger = (prepared) => {
     });
   }
   ledger = createDrafts(ledger, prepared.domain, scenario.synthesis);
-  return assertLedger({ ...ledger, registration_triage: scenario.registration_triage });
+  const registration_triage = scenario.registration_triage.map((decision) => {
+    if (decision.decision !== 'register' || Object.hasOwn(decision, 'issue_digest')) return decision;
+    const draft = ledger.drafts.find((item) => item.draft_id === decision.draft_id);
+    return { ...decision, issue_digest: previewIssue(ledger, draft).issue_digest };
+  });
+  return assertLedger({ ...ledger, registration_triage });
 };
 
 export const runReadyScenario = async (prepared, outputDirectory) => {

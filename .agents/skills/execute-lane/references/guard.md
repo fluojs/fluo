@@ -1,0 +1,137 @@
+# Lead checks before a write
+
+Run from the trusted **primary checkout**, never load tools from the issue
+branch. Use `node .agents/skills/execute-lane/scripts/guard.mjs <action>`
+with a single JSON object on stdin, or import `guard(root, action, input)`
+in the lead. Publication checks are read-only. `inspect` records minimum
+review and Node requirements; `accept-local` records a local verification
+requirement. Neither grants authority.
+It does not contact GitHub. Use independent, fresh GitHub observations;
+never pass a worker-provided object as the lead's input.
+
+## Before the first assignment
+
+Run `issue` with `ledger`, `repository`, `issue`, `base` and any `dependencies`
+as below. The returned `digest` identifies the issue for this assignment.
+Use the original search handoff for AI registrations. Even on number-only
+intake, the guard checks the repository's published search artifacts and
+confirmed registration receipts for this issue. Keep these in the primary
+checkout. On a different host, transfer the original approved evidence
+before proceeding; a fresh clone has no independent record of authorship.
+The registration marker prevents duplicates; it cannot prove content.
+On mismatch, stop and resolve the discrepancy on the same issue with the
+owner. Do not strip the marker, mint another issue or replace old evidence.
+Do not replace a conflicting digest by reissuing a number-only plan. Ordinary
+reports with no AI registration need no reformatting or extra specification.
+
+If a registration has no confirmed number, do not assume an unmarked issue
+is unrelated. Reconcile the pending create in the original search run first.
+Do not send a second request. Until resolved, only independently identified
+registrations in that repository may proceed. When non-creation is proven,
+[close that failed draft](../../search-issue/references/workflow.md) to
+release unrelated work without retrying the request.
+
+**Same-issue clarification.** Only after explicit owner approval of the
+exact corrected title and body, re-read GitHub and compare with that approval.
+For an AI registration the lead records the approval once, without overwriting
+the original, at `.omo/approvals/issue-<number>-<digest>.json` in the primary
+checkout: `{repository,issue,original,digest,approved:true,approval_id}`.
+`issue` is the number, `original` the initial registration digest, `digest`
+the approved new `issueDigest({title, body})`, and `approval_id` references
+the independent owner decision. No second specification or new grants.
+Rerun `issue`, checks and reviews; never relabel old evidence.
+
+A registration without its original text digest cannot establish scope.
+An interrupted search can contain both confirmed and unconfirmed issues.
+Use a new number-based plan for an already confirmed issue; do not resume
+the search or require the rest of the batch to have been published.
+
+## Inspect the actual change
+
+For `inspect`, supply:
+
+- `ledger`: the published `.omo/ledgers/<id>.json` path, `repository`:
+  `owner/repo`, `issue`: `{repository,number,state,title,body}` from GitHub.
+  Use uppercase states. Compare the title/body digest with the original
+  assignment. Resolve missing criteria before inspecting code.
+- `token`: the current [ownership](ownership.md) UUID, `branch`: the assigned
+  branch under `.worktrees/`, `base`: approved starting base SHA. Fetch the
+  base first. For each dependency provide `dependencies[number]` containing
+  `{repository,number,state:"MERGED",mergeSha}` after confirming the actual
+  change is present and not reverted. A prerequisite outside `confirmed_issues`
+  is read-only: verify its merge on the approved base without assigning it
+  work or extending the plan's authority to it.
+- `axes`: minimum reviewer names selected for the issue. Set `resourceImpact`
+  for shared resources or uncertainty. The actual diff may add requirements.
+
+Use the returned `paths`, `checks` and `axes` to check scope and add direct
+tests. `work_sha256` is `contractDigest(binding)`, including the current
+ownership attempt, issue, target, intake, effective review axes and companion
+checks. Keep the same minimum axes and resource constraints through every
+operation. `inspect` can raise but cannot lower the current attempt's
+review axes or drop a required Node run. Keep the earlier axes and set
+`resourceImpact` if a later diff alone would require less. Whenever the
+requirements grow, inspect and collect fresh evidence.
+Before collecting evidence give
+this exact value to reviewers and record it with each command as it runs.
+Keep `binding` with the observed evidence **in this attempt only**.
+Recheck the issue after each worker returns. Never relabel a result with a
+fresh binding. Changed issue, target, outstanding failure, paused work,
+reopened review or lost ownership means stop before writing.
+
+## Accept reviews before requested local CI
+
+Only for a requested [local run](../../verify-local/SKILL.md), run `accept-local`
+from the primary checkout with the `inspect` inputs and `proof` containing
+`binding`, `reviews` and `checks` as below. No remote input is needed. The
+guard validates the current checks and independent reviews and returns
+`{work_sha256,reviews_sha256,headSha,baseSha,reviewAcceptedAt}`. Keep that
+JSON unchanged in an attempt-specific file outside the tracked checkout.
+`reviews_sha256` is `contractDigest(proof.reviews)` in the submitted order.
+This is runner input, not a publication grant or proof of execution.
+The owner records the request digest before returning, including when the
+request arrived after `claim`. `local: null` can no longer skip that check,
+even if the runner failed or the issue changed hands. A new acceptance
+supersedes the previous one. Recheck on the current attempt and supply the
+matching successful receipt before any push, PR creation or merge.
+
+## Check one specific operation
+
+Repeat the live inputs. Supply `remote: {repository,issue,branch,tip,prs}`
+where `issue` is the issue number, `tip` is the current remote branch SHA
+or confirmed absence (`null`), and `prs` contains all matching PRs, including
+closed ones. Use the **previously assigned** `prNumber` or explicit `null`.
+Each PR has `repository,issue,number,headBranch,headSha,baseBranch,state`.
+Reject forks, unmatched or conflicting links and incomplete lookups.
+
+For `push`, `create-pr`, or `merge`, supply `proof`:
+
+- The original `binding`, fresh `reviews` (the selected [envelopes](../../review-head/SKILL.md)),
+  and `checks` from the lead's observed runs, each
+  `{command,exitCode,signal,log,sha256,work_sha256}`. Keep an absolute log path and
+  its exact bytes. Include direct checks and each required command returned
+  by `inspect`. The lead checks actual coverage and output, not just exit 0.
+- `local: null` only if [full reproduction](../../verify-local/SKILL.md) was
+  not requested. Otherwise provide `{receiptPath,receiptSha256,reviewAcceptedAt,work_sha256}`
+  using the original `accept-local` values and the exact receipt bytes.
+  Use the runner's worktree-relative path
+  `.omo/verification/ci-parity/runner/<head>-<laneReviewKey>/receipt.json`,
+  not a standalone receipt named only by HEAD. The trusted guard reads the
+  candidate Dockerfile and installer as Git blobs, never as executable code.
+  The receipt and runner's `host-launch.json` must bind that same acceptance,
+  strictly before launch. A standalone receipt, another attempt or different
+  reviews cannot count. Failed or incomplete runs cannot be omitted.
+
+Even for the same HEAD, a new attempt requires new commands and reviewer
+responses. Do not add or replace `work_sha256` on returned evidence.
+
+| Action | Extra observations and constraints |
+| --- | --- |
+| `push` | `expectedTip` is the prior SHA or `null` for first creation. After a successful check, record first push intent before sending. For proven non-delivery follow the [one-use retry](ownership.md). Push the exact SHA conditionally, fast-forward only. |
+| `create-pr` | The push is observed at this head and no PR exists. Recheck for an existing PR immediately before creating. |
+| `merge` | PR includes `draft`, count `unresolved`, `mergeable`, and `verify:{headSha,conclusion}` from the current GitHub Verify job. Check every required status and approval; merge only with `matchHeadSha`. |
+| `cleanup` | Supply the observed merged PR with `mergeSha`. No prior proof or merge permission grants deletion. Check unchanged ownership, local files and exact remote ref separately before cleanup. |
+
+Exit 1 or any missing observation means **no write**. Exit 0 is not evidence
+that the operation happened. Compare the actual remote result after each
+write, including when the reply is lost. A decision does not survive a session.

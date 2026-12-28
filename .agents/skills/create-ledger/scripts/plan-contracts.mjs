@@ -3,7 +3,8 @@ import { assertDependencyReasons, assertPredictedConflicts } from '../../../work
 const safeIdentifier = /^(?!.*(?:\.|\.lock)$)[A-Za-z0-9][A-Za-z0-9._-]*$/u;
 const sha256 = /^[a-f0-9]{64}$/u;
 const planKeys = [
-  'version',
+  'preflight_overlap',
+  'dependency_reasons',
   'lane_id',
   'base_branch',
   'source',
@@ -100,9 +101,7 @@ const hasCanonicalDependencies = (graph, issues) => {
 export const planIsCanonical = (plan, artifact) => {
   try {
     assertPredictedConflicts(plan?.predicted_conflicts, plan?.confirmed_issues ?? []);
-    if (isRecord(plan) && Object.hasOwn(plan, 'dependency_reasons')) {
-      assertDependencyReasons(plan.dependency_reasons, plan.dependency_graph);
-    }
+    assertDependencyReasons(plan?.dependency_reasons, plan?.dependency_graph);
   } catch {
     return false;
   }
@@ -110,11 +109,9 @@ export const planIsCanonical = (plan, artifact) => {
   if (
     !isRecord(plan) ||
     !hasExactKeys(plan, [...planKeys,
-      ...(Object.hasOwn(plan, 'dependency_reasons') ? ['dependency_reasons'] : []),
       ...(Object.hasOwn(plan, 'predicted_conflicts') ? ['predicted_conflicts'] : []),
-      ...(Object.hasOwn(plan, 'preflight_overlap') ? ['preflight_overlap'] : [])]) ||
-    (Object.hasOwn(plan, 'preflight_overlap') && plan.preflight_overlap !== 1) ||
-    plan.version !== 2 ||
+    ]) ||
+    plan.preflight_overlap !== 1 ||
     typeof plan.lane_id !== 'string' ||
     !safeIdentifier.test(plan.lane_id) ||
     typeof plan.base_branch !== 'string' ||
@@ -175,15 +172,14 @@ export const readyLedger = (
   artifactPath,
   lanePlanApprovalSha256,
 ) => ({
-  version: 2,
-  ...(Object.hasOwn(plan, 'preflight_overlap') ? { preflight_overlap: plan.preflight_overlap } : {}),
+  preflight_overlap: plan.preflight_overlap,
   run_id: plan.lane_id,
   lane_id: plan.lane_id,
   ...(lanePlanApprovalSha256 === undefined
     ? {}
     : { lane_plan_approval_sha256: lanePlanApprovalSha256 }),
   status: 'ready',
-  created_by: 'create-lane',
+  created_by: 'create-ledger',
   base_branch: plan.base_branch,
   source: {
     type: 'search-issue',
@@ -205,6 +201,6 @@ export const readyLedger = (
     queue: lane.queue,
   })),
   dependency_graph: plan.dependency_graph,
-  ...(Object.hasOwn(plan, 'dependency_reasons') ? { dependency_reasons: plan.dependency_reasons } : {}),
+  dependency_reasons: plan.dependency_reasons,
   ...(Object.hasOwn(plan, 'predicted_conflicts') ? { predicted_conflicts: plan.predicted_conflicts } : {}),
 });

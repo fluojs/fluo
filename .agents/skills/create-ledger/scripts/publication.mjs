@@ -9,11 +9,7 @@ import {
 } from 'node:fs';
 import { resolve } from 'node:path';
 
-import {
-  executionLaneDirectory,
-  legacyExecutionLaneDirectory,
-  planningLedgerDirectory,
-} from '../../../workflow-contracts/lane-storage.mjs';
+import { planningLedgerDirectory } from '../../../workflow-contracts/lane-storage.mjs';
 import { publishSearchArtifact } from '../../search-issue/scripts/publish-search-artifact.mjs';
 
 class UnsafeOutputPathError extends TypeError {}
@@ -113,12 +109,6 @@ const publishReadyLane = (outputRoot, prepared) => {
       }
     }
     try {
-      // The execution directory also contains historical v2 planning ledgers.
-      for (const directory of [executionLaneDirectory, legacyExecutionLaneDirectory]) {
-        if (lstatSync(resolve(outputRoot, directory, filename), { throwIfNoEntry: false })) {
-          return { status: 'rejected', reason: 'target_collision' };
-        }
-      }
       linkSync(ledgerCandidate, target);
     } catch (error) {
       if (error instanceof Error && 'code' in error && error.code === 'EEXIST') {
@@ -149,6 +139,7 @@ export const publishPreparedLane = (outputRoot, prepared) => {
     try {
       const published = publishSearchArtifact({
         repositoryRoot: outputRoot,
+        repository: prepared.artifact.repository,
         runId: prepared.artifact.search_run_id,
         issueNumbers: prepared.artifact.selected_issues,
       });

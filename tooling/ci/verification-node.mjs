@@ -12,24 +12,11 @@ const owners = {
 };
 const flags = owner => [...owner.preload ?? [], '--test'];
 
-const scripts = '.agents/skills/execute-lane/scripts/';
-const darwinOnly = new Map([
-  ['implementation-recovery.test.mjs', /^(?:macOS adoption: |verified adoption: (?:interrupted bind |plain final prose |a replacement cannot |interrupted no-Result ))/u],
-  ['verification-concurrency.test.mjs', /^recovery verify: (?:interrupted macOS adoption |paused after a recorded failure )/u],
-  ['workflow-preparation.test.mjs', /^checkpoint adoption: settled Node failure -> /u],
-]);
-
 export function nodeExclusion({ file, name }) {
   if (file === 'tooling/testing/duplicate-module-safety.test.mjs'
     && name === 'packed runner records distinct artifact paths, topology evidence, and teardown') {
     return 'FLUO_RUN_PACKED_DUPLICATE_MODULE_SAFETY opt-in';
   }
-  if (!file.startsWith(scripts)) return;
-  const script = file.slice(scripts.length);
-  if (script === 'workflow-preparation.test.mjs' && name === 'Linux protected cwd: unrelated service does not block but a protected worktree writer does') {
-    return 'FLUO_CWD_CHECK_TEST opt-in';
-  }
-  if (darwinOnly.get(script)?.test(name)) return 'requires darwin';
 }
 
 export function checkExclusions(report) {
@@ -60,11 +47,7 @@ export function checkExclusions(report) {
   for (const item of report.cases) {
     if (item.status === 'todo') throw new TypeError(`verification execution mismatch: todo ${item.file}:${item.name}`);
     if (item.status !== 'skipped') continue;
-    const reason = report.runner === 'node' && report.scope === 'root' ? nodeExclusion(item)
-      : report.runner === 'vitest' && report.scope === 'workspace'
-        && item.file === 'tooling/governance/verify-lane-ledger-identity.test.ts'
-        && item.name === 'verify-lane-ledger canonical v1 completion contract > rejects an absolute worktree path rooted under the current linked worktree'
-        ? 'requires a linked worktree; running in the primary checkout' : undefined;
+    const reason = report.runner === 'node' && report.scope === 'root' ? nodeExclusion(item) : undefined;
     if (!reason || item.reason !== reason) throw new TypeError(`verification execution mismatch: ineligible skip ${item.file}:${item.name}`);
   }
 }

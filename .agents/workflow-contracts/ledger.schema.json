@@ -1,0 +1,245 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fluo.dev/schemas/omo/ledger.schema.json",
+  "title": "OMO planning ledger",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "preflight_overlap",
+    "dependency_reasons",
+    "run_id",
+    "lane_id",
+    "status",
+    "created_by",
+    "base_branch",
+    "source",
+    "merge_policy",
+    "pr_merge_method",
+    "authority_scope",
+    "retry_policy",
+    "confirmed_issues",
+    "release_handoffs",
+    "lanes",
+    "dependency_graph"
+  ],
+  "properties": {
+    "preflight_overlap": { "type": "integer", "const": 1 },
+    "run_id": {
+      "type": "string",
+      "pattern": "^(?!.*(?:\\.|\\.lock)$)[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "lane_id": {
+      "type": "string",
+      "pattern": "^(?!.*(?:\\.|\\.lock)$)[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "lane_plan_approval_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "status": { "const": "ready" },
+    "created_by": { "const": "create-ledger" },
+    "base_branch": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*(?:/[A-Za-z0-9][A-Za-z0-9._-]*)*$"
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "search_run_id", "search_ledger", "artifact_id", "sha256"],
+      "properties": {
+        "type": { "const": "search-issue" },
+        "search_run_id": {
+          "type": "string",
+          "pattern": "^(?!.*(?:\\.|\\.lock)$)[A-Za-z0-9][A-Za-z0-9+._-]*$"
+        },
+        "search_ledger": {
+          "type": "string",
+          "pattern": "^\\.omo/search-issue/artifacts/[A-Za-z0-9][A-Za-z0-9+._-]*\\.json$"
+        },
+        "artifact_id": {
+          "type": "string",
+          "pattern": "^search:[A-Za-z0-9][A-Za-z0-9+._-]*$"
+        },
+        "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+      }
+    },
+    "merge_policy": {
+      "enum": [
+        "developer-final",
+        "supervisor-auto",
+        "supervisor-with-human-escalation",
+        "supervisor-full-auto"
+      ]
+    },
+    "pr_merge_method": { "const": "squash" },
+    "authority_scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "issue_creation",
+        "pr_creation",
+        "pr_merge",
+        "cleanup_command_worktrees",
+        "root_main_sync_ff_only",
+        "publish_via_github_actions"
+      ],
+      "properties": {
+        "issue_creation": { "const": false },
+        "pr_creation": { "const": true },
+        "pr_merge": { "const": true },
+        "cleanup_command_worktrees": { "const": true },
+        "root_main_sync_ff_only": { "type": "boolean", "default": true },
+        "publish_via_github_actions": { "const": false }
+      }
+    },
+    "retry_policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "retry_count_is_terminal",
+        "max_same_failure_repeats",
+        "max_wall_clock_minutes",
+        "stop_on_child_contract_error"
+      ],
+      "properties": {
+        "retry_count_is_terminal": { "type": "boolean" },
+        "max_same_failure_repeats": {
+          "oneOf": [
+            { "type": "integer", "minimum": 1 },
+            { "type": "null" }
+          ]
+        },
+        "max_wall_clock_minutes": {
+          "oneOf": [
+            { "type": "integer", "minimum": 1 },
+            { "type": "null" }
+          ]
+        },
+        "stop_on_child_contract_error": { "const": true }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "retry_count_is_terminal": { "const": true },
+            "max_same_failure_repeats": { "type": "integer", "minimum": 1 },
+            "max_wall_clock_minutes": { "type": "integer", "minimum": 1 }
+          }
+        },
+        {
+          "properties": {
+            "retry_count_is_terminal": { "const": false },
+            "max_same_failure_repeats": { "type": "integer", "minimum": 1 },
+            "max_wall_clock_minutes": { "type": "integer", "minimum": 1 }
+          }
+        },
+        {
+          "properties": {
+            "retry_count_is_terminal": { "const": false },
+            "max_same_failure_repeats": { "type": "null" },
+            "max_wall_clock_minutes": { "type": "null" }
+          }
+        }
+      ]
+    },
+    "confirmed_issues": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "integer", "minimum": 1 }
+    },
+    "release_handoffs": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "integer", "minimum": 1 }
+    },
+    "lanes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "queue"
+        ],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "queue": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "type": "integer", "minimum": 1 }
+          }
+        }
+      }
+    },
+    "dependency_graph": { "type": "object" },
+    "dependency_reasons": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["issue", "depends_on", "reason"],
+        "properties": {
+          "issue": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+          "depends_on": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+          "reason": { "type": "string", "minLength": 1, "pattern": "\\S" }
+        }
+      }
+    },
+    "predicted_conflicts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["surface", "issues"],
+        "properties": {
+          "surface": {
+            "type": "string",
+            "pattern": "^(?:\\.[A-Za-z][A-Za-z0-9_-]*|[A-Za-z0-9][A-Za-z0-9_.-]*)(?:/[A-Za-z0-9_.-]+)*$"
+          },
+          "issues": {
+            "type": "array",
+            "minItems": 2,
+            "uniqueItems": true,
+            "items": { "type": "integer", "minimum": 1 }
+          },
+          "note": { "type": "string", "minLength": 1 },
+          "generated": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["command", "inputs", "issue_evidence", "sha256"],
+            "properties": {
+              "command": { "type": "string", "minLength": 1 },
+              "inputs": {
+                "type": "array", "minItems": 1,
+                "items": {
+                  "type": "object", "additionalProperties": false,
+                  "required": ["path", "sha256"],
+                  "properties": {
+                    "path": { "type": "string", "minLength": 1 },
+                    "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+                  }
+                }
+              },
+              "issue_evidence": {
+                "type": "array", "minItems": 2,
+                "items": {
+                  "type": "object", "additionalProperties": false,
+                  "required": ["issue", "issue_digest", "paths"],
+                  "properties": {
+                    "issue": { "type": "integer", "minimum": 1 },
+                    "issue_digest": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+                    "paths": { "type": "array", "minItems": 1, "uniqueItems": true,
+                      "items": { "type": "string", "minLength": 1 } }
+                  }
+                }
+              },
+              "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

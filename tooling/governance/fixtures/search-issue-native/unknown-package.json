@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "synthesis": [],
   "run_id": "search-native-unknown-package",
   "authority": {
     "explicit_harness_invocation": true,

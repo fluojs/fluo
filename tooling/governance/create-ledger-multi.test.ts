@@ -144,19 +144,15 @@ describe('$create-ledger multi-issue planning', () => {
     if (!isRecord(plan) || !Array.isArray(approvals)) {
       throw new TypeError('multi fixture must contain plan and approvals');
     }
-    const bindings = [
-      '2651ce0f27de175c359c93dd385225c897e840456b12b309179d08832032dc84',
-      '85a2504925c8dacc099e3015d9f6866ad67172421e7f4b5b6a1c7fab700f29d1',
-      'fe1f72c55424d816876e9c2981e3a404d8f8a577a7b3791a49cfb58a41d2e680',
-    ];
+    const externalPlan = {
+      ...plan,
+      dependency_graph: { '4103': [9999] },
+      dependency_reasons: [{ issue: 4103, depends_on: 9999, reason: 'Requires external prerequisite.' }],
+    };
     const run = runValue({
       ...fixture,
-      plan: { ...plan, dependency_graph: { '4103': [9999] } },
-      approvals: approvals.map((approval, index) =>
-        isRecord(approval)
-          ? { ...approval, binding_sha256: bindings[index] }
-          : approval,
-      ),
+      plan: externalPlan,
+      approvals: rebindApprovals(fixture, externalPlan, approvals),
     });
     try {
       expect(run.result['status']).toBe('ready');
@@ -193,6 +189,7 @@ describe('$create-ledger multi-issue planning', () => {
       suggested_but_excluded: [],
       lanes: [{ name: 'runtime', queue: [4101, 4102] }],
       dependency_graph: {},
+      dependency_reasons: [],
     };
     const changedApprovals = approvals.map((approval, index) =>
       index === 1 && isRecord(approval)

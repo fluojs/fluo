@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "synthesis": [],
   "run_id": "search-native-full-registration",
   "authority": {
     "explicit_harness_invocation": true,
@@ -26,6 +26,8 @@
           "affected_surfaces": ["package", "docs"],
           "confidence": "high",
           "preserve_contract_fix": "Observe the rejected cleanup path without changing the public API.",
+          "preserve": "Cleanup callbacks keep their existing signature.",
+          "acceptance_criteria": ["Reject one cleanup callback and observe its error exactly once.", "Resolve a callback and observe no error."],
           "contract_change_needed": false
         }
       ]

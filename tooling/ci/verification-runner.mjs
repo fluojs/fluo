@@ -206,9 +206,10 @@ export function validateHostChecks(plan, result, output) {
   return result;
 }
 
-export function recordHostLaunch(plan, output, startedAt) {
+export function recordHostLaunch(plan, output, startedAt, laneReview) {
   const launch = Object.freeze({ attempt: attemptFor(plan, output), headSha: plan.source.headSha,
-    treeSha: plan.source.treeSha, planDigest: plan.semanticDigest, startedAt });
+    treeSha: plan.source.treeSha, planDigest: plan.semanticDigest, startedAt,
+    ...(laneReview === undefined ? {} : { laneReview: Object.freeze({ ...laneReview }) }) });
   const { bytes, reference } = hostLaunchSource(launch);
   mkdirSync(output, { recursive: true });
   writeFileSync(join(output, reference.path), bytes, { flag: 'wx' });

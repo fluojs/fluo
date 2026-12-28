@@ -1,4 +1,4 @@
-import { lstatSync, readFileSync } from 'node:fs';
+import { lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
 
 import {
@@ -7,8 +7,9 @@ import {
   assertLaneSourceBinding,
 } from '../../../workflow-contracts/contracts.mjs';
 import { validateLedger } from '../../../../tooling/governance/lane-ledger-state.mjs';
+import { assertPrimaryRepository } from '../../execute-lane/scripts/ownership.mjs';
 import { validateApprovals } from './approval-contracts.mjs';
-import { normalizeIntake } from './intake-contracts.mjs';
+import { artifactPattern, normalizeIntake } from './intake-contracts.mjs';
 import { planIsCanonical, readyLedger } from './plan-contracts.mjs';
 
 const isRecord = (value) =>
@@ -47,16 +48,14 @@ const prepareLane = (scenario, normalized) => {
     return rejected('invalid_artifact');
   }
   try {
-    assertContract('search-artifact-v2', artifact);
+    assertContract('search-artifact', artifact);
   } catch (error) {
     if (error instanceof WorkflowContractError) {
       return rejected('invalid_artifact');
     }
     throw error;
   }
-  if (
-    !planIsCanonical(plan, artifact)
-  ) {
+  if (!planIsCanonical(plan, artifact)) {
     return rejected('invalid_artifact');
   }
   const approvalFailure = validateApprovals(
@@ -80,7 +79,7 @@ const prepareLane = (scenario, normalized) => {
   );
   try {
     assertLaneSourceBinding(ledger, artifact);
-    validateLedger('lane-ledger-v2', ledger);
+    validateLedger('ledger', ledger);
   } catch (error) {
     if (error instanceof Error) {
       return rejected('invalid_artifact');
@@ -98,10 +97,14 @@ const prepareLane = (scenario, normalized) => {
   };
 };
 
-/** Fixture adapter retains legacy input shape and exact approval bindings. */
 export const prepareScenario = (scenarioPath) => {
   const scenario = readScenario(scenarioPath);
-  return prepareLane(scenario, normalizeIntake(scenario));
+  try {
+    return prepareLane(scenario, normalizeIntake(scenario));
+  } catch (error) {
+    if (error instanceof WorkflowContractError) return rejected('invalid_artifact');
+    throw error;
+  }
 };
 
 /** Read only the canonical artifact selected by the trusted lead. */
@@ -110,12 +113,9 @@ export const preparePublication = (input, repositoryRoot) => {
   if (!isRecord(input) || !Object.keys(input).every((key) => keys.includes(key)) ||
     !['artifact_path', 'plan', 'approvals', 'recommended_issue_numbers'].every((key) => Object.hasOwn(input, key)) ||
     typeof input.artifact_path !== 'string' ||
-    !/^\.omo\/search-issue\/artifacts\/(?:legacy\/)?[A-Za-z0-9][A-Za-z0-9+._-]*\.json$/u.test(input.artifact_path)) {
+    !artifactPattern.test(input.artifact_path)) {
     return rejected('invalid_artifact');
   }
-  // These fields must be established before approval collection, never backfilled.
-  if (!isRecord(input.plan) || input.plan.preflight_overlap !== 1 ||
-    !Object.hasOwn(input.plan, 'dependency_reasons')) return rejected('invalid_artifact');
   const root = resolve(repositoryRoot);
   let artifact;
   try {
@@ -137,5 +137,13 @@ export const preparePublication = (input, repositoryRoot) => {
     intake: { mode: 'artifact', artifact_path: input.artifact_path },
     artifacts: { [input.artifact_path]: artifact },
   };
-  return prepareLane(scenario, normalizeIntake(scenario));
+  const prepared = prepareLane(scenario, normalizeIntake(scenario));
+  if (prepared.kind === 'ready') {
+    try {
+      assertPrimaryRepository(realpathSync(root), prepared.artifact.repository);
+    } catch {
+      return rejected('repository_mismatch');
+    }
+  }
+  return prepared;
 };

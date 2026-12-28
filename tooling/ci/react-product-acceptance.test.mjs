@@ -9,7 +9,7 @@ import { dirname, join, resolve } from 'node:path';
 import { finished } from 'node:stream/promises';
 import test, { after } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { localCheckBinding } from '../../.agents/skills/execute-lane/scripts/lane-v4.mjs';
+import { contractDigest } from '../../.agents/skills/issue-preflight/scripts/contracts.mjs';
 import { buildReviewFact } from '../../.agents/skills/review-head/scripts/contracts.mjs';
 import representative from '../benchmarks/react-app-comparison/config/representative.json' with { type: 'json' };
 import { hashObject } from '../benchmarks/react-app-comparison/src/fa-v2.mjs';
@@ -303,7 +303,6 @@ function externalFixture(t) {
       evidence: [{ acceptance: 'Preserve product acceptance', locations: ['src/source.ts:1'] }], observations: [],
     })),
   }, head, policy);
-  const binding = localCheckBinding(review, acceptedAt);
   const remote = {
     run: { head_sha: head, status: 'completed', path: '.github/workflows/ci.yml', conclusion: 'success' },
     jobs: { jobs: ['Verify', 'Primary build / build', 'Verify task (react-product) / react-product',
@@ -316,8 +315,8 @@ function externalFixture(t) {
     localCiWaiver: save('waiver.json', {
       head, accepted_at: acceptedAt, value: {
         laneId: 'fixture-lane', issue: 3879, status: 'waived', scope: 'full-local-ci',
-        preflightSha256: binding.preflightSha256, reviewSha256: binding.reviewSha256,
-        reviewAcceptedAt: binding.reviewAcceptedAt, authority: 'explicit-operator-instruction',
+        preflightSha256: policy.sha256, reviewSha256: contractDigest({ review, acceptedAt }),
+        reviewAcceptedAt: acceptedAt, authority: 'explicit-operator-instruction',
         evidence: { kind: 'accepted-preflight', contractSha256: value.receipt.preflightSha256,
           criteria: ['fixture operator instruction'] },
       },
@@ -330,6 +329,63 @@ function externalFixture(t) {
   value.receipt.rows.forEach((row) => { row.verdict = 'passed'; });
   return { ...value, remote, save, domains };
 }
+
+test('final CI waiver: stale or malformed rehashed audit -> rejects product evidence', t => {
+  const { root, receipt, save } = externalFixture(t);
+  const { external } = receipt;
+  const waiver = JSON.parse(readFileSync(join(root, external.localCiWaiver.path)));
+  const review = JSON.parse(readFileSync(join(root, external.review.path)));
+  const verify = () => externalEvidence(root, receipt, head);
+
+  assert.doesNotThrow(verify);
+  for (const mutate of [
+    f => { f.head = 'f'.repeat(40); },
+    f => { f.value.laneId = 'other'; },
+    f => { f.value.issue = 42; },
+    f => { f.value.evidence.contractSha256 = 'f'.repeat(64); },
+    f => { f.value.preflightSha256 = 'f'.repeat(64); },
+    f => { f.value.reviewSha256 = 'f'.repeat(64); },
+    f => { f.value.reviewAcceptedAt = '2025-01-01T00:00:00.000Z'; },
+    f => { f.accepted_at = 'invalid'; },
+    f => { delete f.accepted_at; },
+    f => { f.valid = true; },
+    f => { f.value.valid = true; },
+    f => { f.value.receiptPath = '.omo/verification/receipt.json'; },
+    f => { f.value.status = 'passed'; },
+    f => { f.value.scope = 'all-ci'; },
+    f => { f.value.authority = 'inferred'; },
+    f => { f.value.evidence.kind = 'receipt'; },
+    f => { f.value.evidence.path = 'fake.json'; },
+    f => { f.value.evidence.criteria = []; },
+    f => { f.value.evidence.criteria = [' ']; },
+    f => { f.value.evidence.criteria = ['A12', 'A12']; },
+    f => { f.value.evidence.criteria = [12]; },
+    f => { delete f.value.authority; },
+    f => { f.value = null; },
+    f => { f.value.evidence = []; },
+  ]) {
+    const altered = structuredClone(waiver);
+    mutate(altered);
+    external.localCiWaiver = save('waiver.json', altered);
+
+    assert.throws(verify, /Invalid canonical local-ci-waiver/u, String(mutate));
+  }
+  for (const invalid of [null, [], true, 'waived']) {
+    external.localCiWaiver = save('waiver.json', invalid);
+    assert.throws(verify, /Invalid canonical local-ci-waiver/u);
+  }
+  external.localCiWaiver = save('waiver.json', waiver);
+  for (const mutate of [
+    f => { f.accepted_at = '2026-01-02T00:00:00.000Z'; },
+    f => { f.value.reviews[0].observations.push('New observation'); },
+  ]) {
+    const altered = structuredClone(review);
+    mutate(altered);
+    external.review = save('review.json', altered);
+
+    assert.throws(verify, /Invalid canonical local-ci-waiver/u);
+  }
+});
 
 function producerRuntimeFixture(t) {
   const executable = process.execPath;

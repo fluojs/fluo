@@ -59,6 +59,18 @@
   "required": ["version", "status", "attempt", "stages", "profile", "identity", "source", "environment", "imageIdentity", "environmentLockDigest", "manifestDigest", "planDigest", "hostChecks", "taskResults", "capabilityTasks", "logs", "artifacts", "startedAt", "completedAt"],
   "properties": {
     "version": { "const": 2 },
+    "laneReview": {
+      "type": "object",
+      "required": ["work_sha256", "reviews_sha256", "reviewAcceptedAt", "headSha", "baseSha"],
+      "properties": {
+        "work_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "reviews_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "reviewAcceptedAt": { "type": "string", "format": "date-time" },
+        "headSha": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+        "baseSha": { "type": "string", "pattern": "^[0-9a-f]{40}$" }
+      },
+      "additionalProperties": false
+    },
     "status": { "enum": ["passed", "failed"] },
     "attempt": { "type": "string", "minLength": 1 },
     "stages": { "type": "array", "minItems": 1, "items": { "type": "object", "required": ["id", "status"] } },

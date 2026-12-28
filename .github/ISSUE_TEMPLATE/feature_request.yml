@@ -5,53 +5,32 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for sharing an idea. Please describe the problem and the outcome you want.
+        Describe one outcome that can be delivered and checked on its own.
   - type: textarea
     id: problem
     attributes:
-      label: Problem Statement
-      description: What is hard, missing, or confusing today?
+      label: Problem
+      description: What are you trying to do, and where does the current behavior or workaround fall short?
     validations:
       required: true
   - type: textarea
     id: proposal
     attributes:
-      label: Proposed Solution
-      description: What should fluo do differently?
+      label: Expected change
+      description: What should fluo let you do in that situation?
     validations:
       required: true
   - type: textarea
-    id: use-case
+    id: preserve
     attributes:
-      label: Use Case
-      description: Describe the concrete workflow, project, or constraint this would help with.
+      label: Preserve
+      description: Which current defaults or workflows must keep working, or what should the feature not cover?
     validations:
       required: true
   - type: textarea
-    id: alternatives
+    id: verification
     attributes:
-      label: Alternatives Considered
-      description: What workarounds or competing approaches have you tried?
-  - type: dropdown
-    id: nestjs-parity
-    attributes:
-      label: NestJS Parity
-      description: Does NestJS have an equivalent feature?
-      options:
-        - Yes — NestJS has this feature
-        - Partial — NestJS has something similar
-        - No — This is new to fluo
-    validations:
-      required: true
-  - type: dropdown
-    id: area
-    attributes:
-      label: Affected Area
-      options:
-        - framework core
-        - cli
-        - documentation
-        - tooling/ci
-        - examples
+      label: Verification
+      description: Give an example input or action and the result you would see. When should the new behavior not apply?
     validations:
       required: true
