@@ -1,4 +1,4 @@
-import { lstatSync, readFileSync } from 'node:fs';
+import { lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
 
 import {
@@ -7,6 +7,7 @@ import {
   assertLaneSourceBinding,
 } from '../../../workflow-contracts/contracts.mjs';
 import { validateLedger } from '../../../../tooling/governance/lane-ledger-state.mjs';
+import { assertPrimaryRepository } from '../../execute-lane/scripts/ownership.mjs';
 import { validateApprovals } from './approval-contracts.mjs';
 import { artifactPattern, normalizeIntake } from './intake-contracts.mjs';
 import { planIsCanonical, readyLedger } from './plan-contracts.mjs';
@@ -98,7 +99,12 @@ const prepareLane = (scenario, normalized) => {
 
 export const prepareScenario = (scenarioPath) => {
   const scenario = readScenario(scenarioPath);
-  return prepareLane(scenario, normalizeIntake(scenario));
+  try {
+    return prepareLane(scenario, normalizeIntake(scenario));
+  } catch (error) {
+    if (error instanceof WorkflowContractError) return rejected('invalid_artifact');
+    throw error;
+  }
 };
 
 /** Read only the canonical artifact selected by the trusted lead. */
@@ -131,5 +137,13 @@ export const preparePublication = (input, repositoryRoot) => {
     intake: { mode: 'artifact', artifact_path: input.artifact_path },
     artifacts: { [input.artifact_path]: artifact },
   };
-  return prepareLane(scenario, normalizeIntake(scenario));
+  const prepared = prepareLane(scenario, normalizeIntake(scenario));
+  if (prepared.kind === 'ready') {
+    try {
+      assertPrimaryRepository(realpathSync(root), prepared.artifact.repository);
+    } catch {
+      return rejected('repository_mismatch');
+    }
+  }
+  return prepared;
 };

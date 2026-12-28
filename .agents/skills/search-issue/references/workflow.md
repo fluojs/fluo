@@ -312,11 +312,20 @@ That draft is excluded from published issues. Other unresolved registrations
 still block ambiguous intake. Report failed registrations distinctly; run
 `register` for any remaining drafts and `publish` for the confirmed set.
 
+Retain both files for as long as the registration ledger exists. Every
+stored read and save, including execution intake, recomputes the digest
+from the approved title and rendered body. It checks the repository, run,
+digest and `not-created` outcome in the independent approval, matches its
+approval ID and log hash to the receipt, and hashes the nonempty log bytes.
+Missing, symlinked or mismatched evidence blocks the run. Only the initial
+`confirm-no-create` performs the remote lookup for this refusal.
+
 ## Publication and handoff
 
 After registration, use `run.mjs publish` with the same root and run directory.
 When at least one confirmed receipt exists, this calls `publishSearchArtifact`
-with the issue numbers and their `issue_digests` in the same order. Use
+with the lowercase `repository` (`owner/repo`), issue numbers and their
+`issue_digests` in the same order. Use
 `issueDigest({title, body})` over the approved title and exact rendered body,
 including the marker. The standalone number-only CLI cannot replace this step.
 
@@ -324,8 +333,9 @@ The helper validates a safe run ID, unique positive issue numbers, repository
 containment, symlink safety, and exclusive same-filesystem publication. It
 creates the artifact at `.omo/search-issue/artifacts/<run-id>.json`. The
 `sha256` is the digest of the canonical JSON identity fields (`version`,
-`artifact_id`, `search_run_id`, `selected_issues`, then `issue_digests` when
-present). Manually selected number-only artifacts carry no evidence of
+`artifact_id`, `search_run_id`, `repository`, `selected_issues`, then
+`issue_digests` when present). Even number-only selections bind the repository
+(`--repository owner/repo`), but carry no evidence of
 approved text. A registration artifact includes the original digests:
 
 ```json
@@ -334,6 +344,7 @@ approved text. A registration artifact includes the original digests:
   "artifact_id": "search:search-run-id",
   "sha256": "<64 lowercase hexadecimal characters>",
   "search_run_id": "search-run-id",
+  "repository": "fluojs/fluo",
   "selected_issues": [4101],
   "issue_digests": ["<64 lowercase hexadecimal characters>"]
 }

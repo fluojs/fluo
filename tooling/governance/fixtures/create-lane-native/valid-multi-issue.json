@@ -7,7 +7,8 @@
     ".omo/search-issue/artifacts/search-native-multi.json": {
       "version": 2,
       "artifact_id": "search:search-native-multi",
-      "sha256": "79d13a3613b9ff27ff5e91ba43865d2c083e33820f608f6e3a8dd2b87778d138",
+      "sha256": "5d610002c14c3a1ec6bb5011a911f1d8f2a7d88831f1f0bb25c9606c3f60b58b",
+      "repository": "fluojs/fluo",
       "search_run_id": "search-native-multi",
       "selected_issues": [4101, 4102]
     }
@@ -20,21 +21,21 @@
       "approval_id": "approval-lane-4101-4103-runtime-confirmed-issues",
       "approved": true,
       "issue_numbers": [4101, 4102],
-      "binding_sha256": "28e098645e7aaad4b59bfabf235cd04ff84131b8ffb4af7b52ec43b366b943a6"
+      "binding_sha256": "1f8bf04e53c8e47d542ec813eb46482e9266bb5bdf0b874a5d693d24721195e0"
     },
     {
       "gate": "suggested-additions",
       "approval_id": "approval-lane-4101-4103-runtime-suggested-additions",
       "approved": true,
       "issue_numbers": [4103],
-      "binding_sha256": "bffd4b18c2238ef92fe450306226794b07dda4d9e1c5881bfbaed15300310a7b"
+      "binding_sha256": "e4eb0732a0de126288c7918c8254a209abb9434928c1119f855d61c2430b5bdd"
     },
     {
       "gate": "lane-plan",
       "approval_id": "approval-lane-4101-4103-runtime-lane-plan",
       "approved": true,
       "release_handoff_attestations": [],
-      "binding_sha256": "0c77443806ccf4066a8f3008b393a98288354a0d5763b3c4ba5b094dc85217b7"
+      "binding_sha256": "25ca17502d94cdf7b54d793727ba761edd20a6b4988b8348a51e6ba3e7fef3f1"
     }
   ],
   "plan": {
@@ -46,7 +47,7 @@
     "base_branch": "main",
     "source": {
       "artifact_id": "search:search-native-multi",
-      "sha256": "79d13a3613b9ff27ff5e91ba43865d2c083e33820f608f6e3a8dd2b87778d138"
+      "sha256": "5d610002c14c3a1ec6bb5011a911f1d8f2a7d88831f1f0bb25c9606c3f60b58b"
     },
     "merge_policy": "supervisor-auto",
     "pr_merge_method": "squash",

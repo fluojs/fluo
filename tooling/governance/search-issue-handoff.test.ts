@@ -88,6 +88,7 @@ describe('search issue handoff', () => {
       ]);
       const input = '.omo/search-issue/artifacts/search-native-full-registration.json';
       const artifact = parseRecord(readFileSync(resolve(outputRoot, input), 'utf8'));
+      expect(artifact['repository']).toBe('fluojs/fluo');
       const issues = artifact['selected_issues'];
       if (!Array.isArray(issues)) throw new TypeError('Expected confirmed issue numbers.');
       expect(artifact['issue_digests']).toEqual([expect.stringMatching(/^[a-f0-9]{64}$/u)]);

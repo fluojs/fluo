@@ -1,21 +1,24 @@
 import { linkSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-import { searchArtifactDigest } from '../../../workflow-contracts/contracts.mjs';
+import { assertContract, searchArtifactDigest } from '../../../workflow-contracts/contracts.mjs';
 import { assertLedger, planningHandoff } from './ledger-contract.mjs';
 
 const safeRunId = /^(?!.*(?:\.|\.lock)$)[A-Za-z0-9][A-Za-z0-9+._-]*$/u;
 
-export const searchArtifact = (runId, selectedIssues, issueDigests) => {
+export const searchArtifact = (runId, repository, selectedIssues, issueDigests) => {
   const identity = {
     version: 2,
     artifact_id: `search:${runId}`,
     search_run_id: runId,
+    repository,
     selected_issues: selectedIssues,
     ...(issueDigests === undefined ? {} : { issue_digests: issueDigests }),
   };
   const { version, artifact_id, ...content } = identity;
-  return { version, artifact_id, sha256: searchArtifactDigest(identity), ...content };
+  const artifact = { version, artifact_id, sha256: searchArtifactDigest(identity), ...content };
+  assertContract('search-artifact', artifact);
+  return artifact;
 };
 
 export const registeredIssues = (ledger) => {
@@ -62,7 +65,7 @@ export const publishRun = ({ ghCalls, ledger, outputDirectory, runId }) => {
   if (artifactPath !== null) {
     const artifactTarget = resolve(outputDirectory, artifactPath);
     mkdirSync(resolve(artifactTarget, '..'), { recursive: true });
-    publishJsonExclusive(artifactTarget, searchArtifact(runId, selectedIssues, issueDigests));
+    publishJsonExclusive(artifactTarget, searchArtifact(runId, ledger.repository, selectedIssues, issueDigests));
   }
 
   return {

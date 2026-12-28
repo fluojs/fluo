@@ -4,7 +4,7 @@
   "title": "OMO search artifact",
   "type": "object",
   "additionalProperties": false,
-  "required": ["version", "artifact_id", "sha256", "search_run_id", "selected_issues"],
+  "required": ["version", "artifact_id", "sha256", "search_run_id", "repository", "selected_issues"],
   "properties": {
     "version": { "const": 2 },
     "artifact_id": {
@@ -15,6 +15,10 @@
     "search_run_id": {
       "type": "string",
       "pattern": "^(?!.*(?:\\.|\\.lock)$)[A-Za-z0-9][A-Za-z0-9+._-]*$"
+    },
+    "repository": {
+      "type": "string",
+      "pattern": "^[a-z0-9_-]+/(?![.]{1,2}$)(?!.*[.]git$)[a-z0-9_.-]+$"
     },
     "issue_digests": {
       "type": "array",

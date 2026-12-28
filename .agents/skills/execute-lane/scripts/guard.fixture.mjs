@@ -38,19 +38,22 @@ export function registration(root, issue, repositoryName = issue.repository) {
   const file = resolve(directory, 'ledger.json');
   const save = patch => writeFileSync(file, JSON.stringify({ ...registered, ...patch }));
   const pending = { pending_issue_digest: receipt.issue_digest, registration_results: [] };
-  return { file, save, receipt, original, pending };
+  return { file, save, receipt, original, pending, runId: run.run_id };
 }
 
-function publish(root, registered, retryPolicy) {
+function publish(root, registered, retryPolicy, prerequisite) {
   const { intake, artifacts, plan, approvals, recommend_issues, recommended_issue_numbers } = JSON.parse(
     readFileSync(resolve(source, 'tooling/governance/fixtures/create-lane-native/valid-multi-issue.json'), 'utf8'));
   const { artifact_path } = intake;
   const artifact = artifacts[artifact_path];
+  artifact.repository = repository;
+  plan.dependency_graph['4103'] = [prerequisite];
+  plan.dependency_reasons[0].depends_on = prerequisite;
   if (registered) {
     artifact.issue_digests = [issueDigest(registered), issueDigest({ title: 'Other', body: 'Another issue' })];
-    artifact.sha256 = searchArtifactDigest(artifact);
-    plan.source.sha256 = artifact.sha256;
   }
+  artifact.sha256 = searchArtifactDigest(artifact);
+  plan.source.sha256 = artifact.sha256;
   mkdirSync(dirname(resolve(root, artifact_path)), { recursive: true });
   writeFileSync(resolve(root, artifact_path), JSON.stringify(artifact));
   if (retryPolicy) { plan.retry_policy = retryPolicy; }
@@ -76,7 +79,7 @@ function check(root, cwd, command) {
   return { command, exitCode: status, signal, log, sha256: hash(readFileSync(log)) };
 }
 
-export function fixture(t, registered, retryPolicy) {
+export function fixture(t, registered, retryPolicy, prerequisite = 4101) {
   const root = realpathSync(mkdtempSync(resolve(tmpdir(), 'fluo-guard-')));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   git(root, 'init', '-b', 'main');
@@ -91,7 +94,7 @@ export function fixture(t, registered, retryPolicy) {
   git(root, 'commit', '-m', 'base');
   const base = git(root, 'rev-parse', 'HEAD');
   git(root, 'update-ref', 'refs/remotes/origin/main', base);
-  const ledger = publish(root, registered, retryPolicy);
+  const ledger = publish(root, registered, retryPolicy, prerequisite);
   copyFileSync(resolve(source, '.omo/omo.jsonc'), resolve(root, '.omo/omo.jsonc'));
   const issue = { repository, state: 'OPEN', number: 4103, title: 'Check the runtime fix',
     body: 'Verify that parsing 42 yields a number and preserves its value. Run node --check fixture.mjs.', ...registered };
@@ -99,7 +102,7 @@ export function fixture(t, registered, retryPolicy) {
   const cwd = resolve(root, '.worktrees', branch);
   git(root, 'worktree', 'add', '-b', branch, cwd, base);
   const input = { ledger, repository, branch, base, issue, token: randomUUID(), axes: ['contract'],
-    dependencies: { 4101: { repository, number: 4101, state: 'MERGED', mergeSha: base } },
+    dependencies: { [prerequisite]: { repository, number: prerequisite, state: 'MERGED', mergeSha: base } },
     expectedTip: null, prNumber: null, remote: { repository, issue: issue.number, branch, tip: null, prs: [] } };
   const ownAt = (checkout, action, ...args) => JSON.parse(execFileSync(process.execPath, [
     resolve(import.meta.dirname, 'ownership.mjs'), action, repository, String(issue.number), input.token, ...args,

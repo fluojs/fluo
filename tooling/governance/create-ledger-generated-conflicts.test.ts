@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { publishAndRead } from './create-ledger-intake.test-support.js';
+import { publishAndRead, repository } from './create-ledger-intake.test-support.js';
 
 const root = process.cwd();
 const { planIsCanonical, readyLedger } = await import(resolve(root, '.agents/skills/create-ledger/scripts/plan-contracts.mjs'));
@@ -14,7 +14,7 @@ const { generatedConsumerGraph, withGeneratedConflicts } = await import(resolve(
 
 const artifact = {
   version: 2, artifact_id: 'search:generated-fixture', search_run_id: 'generated-fixture',
-  selected_issues: [42, 43], sha256: '',
+  repository, selected_issues: [42, 43], sha256: '',
 };
 artifact.sha256 = searchArtifactDigest(artifact);
 const plan = {

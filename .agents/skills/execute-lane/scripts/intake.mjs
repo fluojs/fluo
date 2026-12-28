@@ -28,7 +28,7 @@ function registrationDigest(root, repository, issue, source) {
     const index = artifact.selected_issues.indexOf(issue);
     if (index >= 0 && artifact.issue_digests) {
       assertContract('search-artifact', artifact);
-      digests.add(artifact.issue_digests[index]);
+      if (artifact.repository === source.repository) { digests.add(artifact.issue_digests[index]); }
     }
   }
   collect(source);
@@ -44,7 +44,7 @@ function registrationDigest(root, repository, issue, source) {
     for (const name of readdirSync(runs)) {
       const path = resolve(runs, name, 'ledger.json');
       if (name.endsWith('.lock') || !lstatSync(path, { throwIfNoEntry: false })) { continue; }
-      const run = assertStoredLedger(JSON.parse(readPublished(root, path)), name);
+      const run = assertStoredLedger(JSON.parse(readPublished(root, path)), name, root);
       if (run.repository.toLowerCase() !== repository.toLowerCase()) { continue; }
       if (run.pending_issue_digest) { pending = true; }
       for (const receipt of run.registration_results) {
@@ -102,12 +102,10 @@ export function readIntake(root, ledgerPath, repository, issue) {
     || !ledger.confirmed_issues.includes(issue) || ledger.release_handoffs.includes(issue)) {
     throw new TypeError('Expected a confirmed non-release issue in a ready planning ledger');
   }
-  for (const dependencies of Object.values(ledger.dependency_graph)) {
-    if (dependencies.some((number) => !ledger.confirmed_issues.includes(number))) {
-      throw new TypeError('Dependency outside confirmed issues');
-    }
-  }
   const artifact = assertPublication(checkout, ledger);
+  if (artifact.repository !== repository.toLowerCase()) {
+    throw new TypeError('Approved repository does not match the checkout');
+  }
   const policy = ledger.retry_policy;
   if (policy.max_wall_clock_minutes !== null || policy.max_same_failure_repeats !== null
     || policy.retry_count_is_terminal || !policy.stop_on_child_contract_error) {

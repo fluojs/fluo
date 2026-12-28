@@ -457,6 +457,68 @@ describe('#4095 search runtime', () => {
     });
   });
 
+  it('stored refusal: only matching draft and independent evidence allow partial registration', async () => {
+    const run = setup();
+    const scenario = structuredClone(fixture);
+    scenario.registration_triage[1].decision = 'register';
+    Object.assign(scenario.reviewer_results[2].records[0], {
+      preserve: 'Keep valid routes.', acceptance_criteria: ['Reject malformed routes.'],
+    });
+    run.ready(scenario);
+    const config = resolve(run.directory, 'gh.json');
+    put(config, { ...json(config), denied: true });
+    const failed = run.cli('register');
+    expect(failed.status).not.toBe(0);
+    const { repository, run_id, pending_issue_digest: digest } = run.ledger();
+    const directory = resolve(run.directory, '.omo/approvals');
+    mkdirSync(directory, { recursive: true });
+    const path = resolve(directory, `no-create-${digest}.json`);
+    const evidence = Buffer.from(failed.stderr);
+    const proof = { repository, run_id, digest, outcome: 'not-created', approval_id: 'operator',
+      sha256: createHash('sha256').update(evidence).digest('hex') };
+    put(path, proof);
+    writeFileSync(`${path}.log`, evidence);
+    run.ok('confirm-no-create');
+    const partial = run.ledger();
+    const calls = run.calls();
+    const { runStore } = await import(resolve(scripts, 'runtime-store.mjs'));
+    const store = runStore(run.directory, run.out);
+    try {
+      expect(store.read()).toEqual(partial);
+      rmSync(path);
+      expect(() => store.read()).toThrow();
+      expect(() => store.save(partial)).toThrow();
+      for (const change of [{ repository: 'other/repo' }, { run_id: 'other' }, { digest: '0'.repeat(64) },
+        { outcome: 'unknown' }, { approval_id: 'another' }, { sha256: '0'.repeat(64) }]) {
+        put(path, { ...proof, ...change });
+        expect(() => store.read()).toThrow();
+      }
+      put(path, proof);
+      rmSync(`${path}.log`);
+      expect(() => store.read()).toThrow();
+      writeFileSync(`${path}.log`, 'changed bytes');
+      expect(() => store.read()).toThrow();
+      writeFileSync(`${path}.log`, evidence);
+      const forged = structuredClone(partial);
+      forged.registration_results[0].no_create.sha256 = '0'.repeat(64);
+      expect(() => store.save(forged)).toThrow();
+      const swapped = structuredClone(partial);
+      swapped.registration_results[0].draft_id = partial.registration_triage[1].draft_id;
+      expect(() => store.save(swapped)).toThrow();
+      expect(store.read()).toEqual(partial);
+      expect(run.calls()).toEqual(calls);
+    } finally {
+      store.close();
+    }
+    put(config, { ...json(config), denied: false });
+
+    run.ok('register');
+    run.ok('publish');
+
+    expect(run.ledger().registration_results[0]).toEqual(partial.registration_results[0]);
+    expect(json(resolve(run.directory, run.ledger().handoff.artifact_path)).selected_issues).toEqual([8001]);
+  });
+
   it.each([false, true])('close a refused create only with independent evidence (remote exists: %s)', created => {
     const run = setup();
     run.ready();

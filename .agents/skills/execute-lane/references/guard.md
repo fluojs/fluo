@@ -56,7 +56,9 @@ For `inspect`, supply:
   branch under `.worktrees/`, `base`: approved starting base SHA. Fetch the
   base first. For each dependency provide `dependencies[number]` containing
   `{repository,number,state:"MERGED",mergeSha}` after confirming the actual
-  change is present and not reverted.
+  change is present and not reverted. A prerequisite outside `confirmed_issues`
+  is read-only: verify its merge on the approved base without assigning it
+  work or extending the plan's authority to it.
 - `axes`: minimum reviewer names selected for the issue. Set `resourceImpact`
   for shared resources or uncertainty. The actual diff may add requirements.
 

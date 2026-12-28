@@ -196,7 +196,7 @@ describe('create-ledger planning boundaries', () => {
     });
   }
 
-  it('dependency reasons: empty graph or external edge -> preserves producer/intake boundary', () => {
+  it('dependency reasons: external prerequisites pass through intake without any work grant', () => {
     const value = fixture();
     const artifact = value.artifacts[value.intake.artifact_path];
     const empty = { ...value.plan, dependency_graph: {}, dependency_reasons: [] };
@@ -209,7 +209,11 @@ describe('create-ledger planning boundaries', () => {
       for (const validate of validators) expect(() => validate(readyLedger(plan, artifact, value.intake.artifact_path))).not.toThrow();
     }
     expect(publishAndRead(empty, artifact, 4103).intake.dependencies).toEqual([]);
-    expect(() => publishAndRead(external, artifact, 4103)).toThrow('Dependency outside confirmed issues');
+    const { ledger, intake } = publishAndRead(external, artifact, 4103);
+    expect(intake.dependencies).toEqual([9999]);
+    expect(ledger.confirmed_issues).toEqual(value.plan.confirmed_issues);
+    expect(ledger.lanes).toEqual(value.plan.lanes);
+    expect(() => publishAndRead(external, artifact, 9999)).toThrow('confirmed non-release issue');
   });
 
   it('dependency reasons: string prerequisite -> cannot impersonate a numeric graph edge', () => {

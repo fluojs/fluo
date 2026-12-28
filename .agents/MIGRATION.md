@@ -4,8 +4,9 @@
    files, branches, worktrees and evidence intact. Do not import a previous
    execution, convert a ledger or copy approvals into a new plan.
 2. [Create a ledger](skills/create-ledger/SKILL.md) from the current search
-   result, issue numbers or a verbal selection. The ledger binds the selected
-   issues and grants, not progress. Use a fresh ID. Do not reuse a prior format.
+   result, issue numbers or a verbal selection. The source digest binds the
+   repository as well as the selection. The ledger binds grants, not progress.
+   Use a fresh ID. Do not reuse a prior format.
 3. [Check the issue](skills/issue-preflight/SKILL.md) against the code. Resolve
    any gap in that same issue. Use the published title and body directly.
 4. [Assign one writer](skills/execute-lane/SKILL.md) and verify the resulting

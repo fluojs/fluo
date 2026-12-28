@@ -82,6 +82,7 @@ export const searchArtifactDigest = (artifact) =>
         version: artifact.version,
         artifact_id: artifact.artifact_id,
         search_run_id: artifact.search_run_id,
+        repository: artifact.repository,
         selected_issues: artifact.selected_issues,
         issue_digests: artifact.issue_digests,
       }),

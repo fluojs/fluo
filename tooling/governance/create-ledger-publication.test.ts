@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { resolve } from 'node:path';
+import { basename, resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
@@ -10,7 +10,8 @@ import { initRepository, readIntake, repository } from './create-ledger-intake.t
 
 const root = process.cwd();
 const skill = resolve(root, '.agents/skills/create-ledger/scripts');
-const { assertLaneSourceBinding } = await import(resolve(root, '.agents/workflow-contracts/contracts.mjs'));
+const { approvalBinding } = await import(resolve(skill, 'approval-contracts.mjs'));
+const { assertLaneSourceBinding, searchArtifactDigest } = await import(resolve(root, '.agents/workflow-contracts/contracts.mjs'));
 const { validateLedger } = await import(resolve(root, 'tooling/governance/lane-ledger-state.mjs'));
 const fixture = () => JSON.parse(readFileSync(resolve(root,
   'tooling/governance/fixtures/create-lane-native/valid-multi-issue.json'), 'utf8'));
@@ -24,6 +25,7 @@ const snapshot = (path: string): unknown => existsSync(path)
 const callerCheckout = (temp: string) => resolve(temp, 'caller');
 const sandbox = () => {
   const temp = mkdtempSync(resolve(tmpdir(), 'fluo-4096-publish-'));
+  initRepository(temp);
   const value = fixture();
   const artifactPath = resolve(temp, value.intake.artifact_path);
   mkdirSync(resolve(artifactPath, '..'), { recursive: true });
@@ -50,11 +52,12 @@ const run = (temp: string, input: unknown, fixtureOnly = false) => {
 };
 
 describe('create-ledger real publication boundary', () => {
-  it('fixture CLI: generated intake collides -> keeps generated artifact and original plan, rolls back receipts', () => {
+  it.each(['number', 'verbal'])('fixture CLI: generated %s intake collides -> keeps generated artifact and original plan, rolls back receipts', (mode) => {
     const temp = mkdtempSync(resolve(tmpdir(), 'fluo-4096-generated-'));
     const value = JSON.parse(readFileSync(resolve(root,
-      'tooling/governance/fixtures/create-lane-native/valid-number-intake.json'), 'utf8'));
+      `tooling/governance/fixtures/create-lane-native/valid-${mode}-intake.json`), 'utf8'));
     try {
+      initRepository(temp);
       mkdirSync(resolve(temp, '.omo/ledgers'), { recursive: true });
       writeFileSync(resolve(temp, '.omo/ledgers/lane-4101-runtime.json'), 'existing lane');
 
@@ -62,12 +65,49 @@ describe('create-ledger real publication boundary', () => {
 
       const artifact = JSON.parse(readFileSync(resolve(temp,
         '.omo/search-issue/artifacts/search-native-runtime.json'), 'utf8'));
+      expect(artifact.repository).toBe(repository);
       expect(artifact.selected_issues).toEqual([4101]);
       expect(artifact.sha256).toBe(value.plan.source.sha256);
       expect(readFileSync(resolve(temp, '.omo/ledgers/lane-4101-runtime.json'), 'utf8')).toBe('existing lane');
       expect(readdirSync(resolve(temp, '.omo/approvals'))).toEqual([]);
       expect(value.plan.dependency_reasons).toEqual([]);
       expect(value.plan.preflight_overlap).toBe(1);
+    } finally {
+      rmSync(temp, { recursive: true, force: true });
+    }
+  });
+
+  it.each([0, 1, 2])('publish CLI: repository changed but approval %i reused -> rejects replay', (index) => {
+    const { temp, input, value } = sandbox();
+    try {
+      const artifact = value.artifacts[input.artifact_path];
+      artifact.repository = 'other/fluo';
+      artifact.sha256 = searchArtifactDigest(artifact);
+      writeFileSync(resolve(temp, input.artifact_path), JSON.stringify(artifact));
+      execFileSync('git', ['remote', 'set-url', 'origin', 'git@github.com:other/fluo.git'], { cwd: temp });
+      input.plan.source.sha256 = artifact.sha256;
+      for (const [position, approval] of input.approvals.entries()) {
+        if (position !== index) approval.binding_sha256 = approvalBinding(approval, artifact, input.plan);
+      }
+
+      const result = run(temp, input);
+
+      expect(result).toEqual({ status: 'rejected', reason: 'approval_binding_mismatch' });
+      expect(existsSync(resolve(temp, '.omo/approvals'))).toBe(false);
+    } finally {
+      rmSync(temp, { recursive: true, force: true });
+    }
+  });
+
+  it('publish CLI: aliased parent directory -> verifies the real primary checkout', () => {
+    const { temp, input } = sandbox();
+    try {
+      const alias = resolve(temp, 'parent');
+      symlinkSync(resolve(temp, '..'), alias);
+
+      const result = run(resolve(alias, basename(temp)), input);
+
+      expect(result.status).toBe('ready');
     } finally {
       rmSync(temp, { recursive: true, force: true });
     }
@@ -113,7 +153,6 @@ describe('create-ledger real publication boundary', () => {
         }
       }
       const intakes = [production, fixtureRun].map(({ temp, value }) => {
-        initRepository(temp);
         const path = resolve(temp, '.omo/ledgers/lane-4101-4103-runtime.json');
         const ledger = JSON.parse(readFileSync(path, 'utf8'));
         expect(() => assertLaneSourceBinding(ledger, value.artifacts[value.intake.artifact_path])).not.toThrow();
@@ -140,7 +179,6 @@ describe('create-ledger real publication boundary', () => {
   it('readIntake: published grants -> reject substitutions and never read an execution ledger', () => {
     const { temp, input } = sandbox();
     try {
-      initRepository(temp);
       const { ledger } = run(temp, input);
       const path = resolve(temp, ledger);
       const original = readFileSync(path, 'utf8');
@@ -205,6 +243,7 @@ describe('create-ledger real publication boundary', () => {
   });
 
   for (const [mode, reason] of [
+    ['origin', 'repository_mismatch'], ['push-origin', 'repository_mismatch'],
     ['approval', 'approval_not_distinct'], ['substitution', 'invalid_artifact'],
     ['replay', 'approval_replayed'], ['receipt-replay', 'approval_replayed'],
     ['collision', 'target_collision'], ['versioned-plan', 'invalid_artifact'],
@@ -216,6 +255,10 @@ describe('create-ledger real publication boundary', () => {
     it(`publish CLI: ${mode} -> rejects and preserves existing files`, () => {
       const { temp, value, input } = sandbox();
       try {
+        if (mode === 'origin' || mode === 'push-origin') {
+          const options = mode === 'push-origin' ? ['--push'] : [];
+          execFileSync('git', ['remote', 'set-url', ...options, 'origin', 'git@github.com:other/fluo.git'], { cwd: temp });
+        }
         if (mode === 'approval') input.approvals[0].approved = false;
         if (mode === 'substitution') {
           const artifact = value.artifacts[value.intake.artifact_path];

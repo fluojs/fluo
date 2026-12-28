@@ -14,6 +14,7 @@ const artifactDigest = (
     version: number;
     artifact_id: string;
     search_run_id: string;
+    repository: string;
     selected_issues: readonly number[];
   }>,
 ): string =>
@@ -23,6 +24,7 @@ const artifactDigest = (
         version: value.version,
         artifact_id: value.artifact_id,
         search_run_id: value.search_run_id,
+        repository: value.repository,
         selected_issues: value.selected_issues,
       }),
     )
@@ -32,6 +34,7 @@ const artifactIdentity = {
   version: 2,
   artifact_id: 'search:search-2026-08-runtime',
   search_run_id: 'search-2026-08-runtime',
+  repository: 'fluojs/fluo',
   selected_issues: [4101],
 } as const;
 const artifact = {
@@ -235,6 +238,20 @@ describe('ledger retry policy schema', () => {
 });
 
 describe('OMO native cross-contract invariants', () => {
+  it.each([undefined, 'FluoJS/fluo', 'org/..', 'org/repo.git', 'org/repo/path', 'org/repo '])(
+    'search-artifact: noncanonical repository %s -> rejected', (repository) => {
+      const input = JSON.parse(JSON.stringify({ ...artifact, repository }));
+
+      expect(() => requireContracts().assertContract('search-artifact', input)).toThrow(/repository/u);
+    },
+  );
+
+  it('search-artifact: same issues in another repository -> invalidates the digest', () => {
+    const changed = { ...artifact, repository: 'another/fluo' };
+
+    expect(() => requireContracts().assertContract('search-artifact', changed)).toThrow(/sha256.*canonical/u);
+  });
+
   it('rejects a search artifact whose canonical content does not match sha256', () => {
     // Given
     const api = requireContracts();

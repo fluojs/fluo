@@ -1,12 +1,9 @@
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { lstatSync, readFileSync, realpathSync } from 'node:fs';
-import { resolve } from 'node:path';
 
 import { checkRegistration } from '../../../workflow-contracts/issue-approval.mjs';
 import { issueDigest } from '../../issue-preflight/scripts/contracts.mjs';
 import { hasText, registrationMarker, renderIssue } from './issue-text.mjs';
-import { assertLedger, assertTriage } from './ledger-contract.mjs';
+import { assertLedger, assertTriage, readNoCreateProof } from './ledger-contract.mjs';
 
 export { renderIssue };
 
@@ -105,23 +102,14 @@ function pendingDraft(ledger) {
 export function confirmNoCreate(ledger, root) {
   const draft = pendingDraft(ledger);
   const { pending_issue_digest: digest, ...rest } = ledger;
-  const path = resolve(root, `.omo/approvals/no-create-${digest}.json`);
-  const read = file => {
-    if (!lstatSync(file).isFile() || realpathSync(file) !== file) throw new TypeError('Invalid evidence path.');
-    return readFileSync(file);
-  };
-  const confirmation = JSON.parse(read(path));
-  const evidence = read(`${path}.log`);
-  if (!evidence.length || confirmation.outcome !== 'not-created' || !hasText(confirmation.approval_id) ||
-      confirmation.repository !== ledger.repository || confirmation.run_id !== ledger.run_id ||
-      confirmation.digest !== digest || confirmation.sha256 !== createHash('sha256').update(evidence).digest('hex') ||
-      githubTransport(ledger).lookup(registrationMarker(ledger, draft)).length !== 0) {
+  const proof = readNoCreateProof(root, ledger, digest);
+  if (githubTransport(ledger).lookup(registrationMarker(ledger, draft)).length !== 0) {
     throw new TypeError('Unconfirmed non-creation.');
   }
   return assertLedger({ ...rest, status: 'registering', blocked_reason: null,
     registration_results: [...ledger.registration_results, {
       draft_id: draft.draft_id, decision: 'register', issue_number: null, issue_url: null, marker: null,
-      issue_digest: digest, no_create: { approval_id: confirmation.approval_id, sha256: confirmation.sha256 },
+      issue_digest: digest, no_create: proof,
     }] });
 }
 

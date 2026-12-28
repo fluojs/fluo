@@ -27,9 +27,12 @@ intake resolves the description through fresh read-only GitHub observations.
 Clarification needed to identify the intended issue set is collection, not an
 approval gate. Do not ask the user to reconfirm the resulting initial set.
 
-Verify every direct or collected issue read-only, generate a safe
+Verify every direct or collected issue read-only in the same lowercase GitHub
+`repository` (`owner/repo`) as the primary checkout’s fetch and push origin. Generate a safe
 `create-ledger-issues-*` or `create-ledger-verbal-*` run ID, publish the exact
-ordered set through `publishSearchArtifact()`, then re-read and validate the
+ordered set through `publishSearchArtifact({ repositoryRoot, repository, runId, issueNumbers })`
+(or `publish-search-artifact.mjs --root <root> --repository <owner/repo> --run-id <id> --issues <numbers>`),
+then re-read and validate the
 canonical `search-artifact`. All three forms enter the same artifact
 boundary before recommendation or planning. Reject empty, duplicate,
 non-positive, mixed-mode, unresolved, noncanonical, or path/ID-mismatched
@@ -127,7 +130,9 @@ artifact-path mode can resume.
 
 Build a `ready` ledger with `run_id` equal to `lane_id`. Bind
 `source.artifact_id` and `source.sha256` exactly to
-the accepted or generated artifact, and validate both values with
+the accepted or generated artifact. Its digest includes `repository`, so all
+three approvals bind the same target. Production publication rejects a changed
+origin or non-primary checkout. Validate both values with
 `.agents/workflow-contracts/contracts.mjs`. Normal lanes omit
 `lane_plan_approval_sha256`; release handoffs bind it to the exceptional
 authority receipt. Exclusively create `.omo/ledgers/<lane-id>.json` and the three

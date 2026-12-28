@@ -20,7 +20,7 @@ export const runStore = (root, out) => {
   const runId = basename(local);
   const open = (ledger) => {
     assertPrimaryRepository(repositoryRoot, ledger.repository);
-    return assertStoredLedger(ledger, runId);
+    return assertStoredLedger(ledger, runId, repositoryRoot);
   };
   const directory = resolve(repositoryRoot, local);
   let path = repositoryRoot;
@@ -62,7 +62,7 @@ export const runStore = (root, out) => {
       writeFileSync(ledgerPath, `${JSON.stringify(ledger, null, 2)}\n`, { flag: 'wx' });
     },
     save: (ledger) => {
-      assertStoredLedger(ledger, runId);
+      assertStoredLedger(ledger, runId, repositoryRoot);
       const temporary = `${ledgerPath}.${process.pid}.tmp`;
       writeFileSync(temporary, `${JSON.stringify(ledger, null, 2)}\n`, { flag: 'wx' });
       try { renameSync(temporary, ledgerPath); }
@@ -86,13 +86,16 @@ export const publishLedger = (ledger, store) => {
   });
   if (selected.length) {
     try {
-      publishSearchArtifact({ repositoryRoot: store.root, runId: ledger.run_id, issueNumbers: selected, issueDigests });
+      publishSearchArtifact({
+        repositoryRoot: store.root, repository: ledger.repository,
+        runId: ledger.run_id, issueNumbers: selected, issueDigests,
+      });
     } catch (error) {
       if (!(error instanceof Error) || !('code' in error) || error.code !== 'EEXIST') throw error;
       const target = resolve(store.root, artifactPath);
       if (lstatSync(target).isSymbolicLink() ||
           JSON.stringify(JSON.parse(readFileSync(target, 'utf8'))) !==
-            JSON.stringify(searchArtifact(ledger.run_id, selected, issueDigests))) {
+            JSON.stringify(searchArtifact(ledger.run_id, ledger.repository, selected, issueDigests))) {
         throw new TypeError('Existing artifact differs from confirmed receipts.');
       }
     }

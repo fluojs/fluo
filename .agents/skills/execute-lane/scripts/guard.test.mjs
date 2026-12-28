@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test from 'node:test';
@@ -20,6 +20,25 @@ test('origin: ownership and intake agree on GitHub aliases but not another fetch
   git(root, 'remote', 'set-url', 'origin', 'https://github.com/example/fluo');
   git(root, 'remote', 'set-url', '--push', 'origin', 'https://github.com/example/other');
   deny('inspect', /origin/i);
+  const repository = 'example/other';
+  git(root, 'remote', 'set-url', 'origin', `https://github.com/${repository}`);
+  const switched = { ...input, repository, issue: { ...input.issue, repository },
+    dependencies: { 4101: { ...input.dependencies[4101], repository } } };
+  deny('issue', /repository/i, switched);
+  deny('merge', /repository/i, switched);
+  deny('cleanup', /repository/i, switched);
+});
+
+test('external prerequisite: require its merge on base without granting work on it', t => {
+  const { input, head, allow, deny } = fixture(t, undefined, undefined, 999);
+  assert.equal(allow('issue').digest, input.proof.binding.digest);
+  assert.equal(allow('push').head, head);
+  for (const patch of [{ state: 'OPEN' }, { repository: 'other/repo' }, { number: 4101 }]) {
+    deny('issue', /unmet dependency/, { ...input, dependencies: { 999: { ...input.dependencies[999], ...patch } } });
+  }
+  deny('push', /merge-base/, { ...input, dependencies: { 999: { ...input.dependencies[999], mergeSha: head } } });
+  deny('issue', /confirmed/, { ...input, issue: { ...input.issue, number: 999 } });
+  deny('merge', /confirmed/, { ...input, issue: { ...input.issue, number: 999 } });
 });
 
 test('review floor: prose cannot lose lead-selected axes between inspect, push and merge', t => {
@@ -61,7 +80,10 @@ test('review floor: prose cannot lose lead-selected axes between inspect, push a
 test('number intake: registration survives a different ledger and removal of both marker and scope', t => {
   const { root, input, allow, deny } = fixture(t);
   const original = { ...input.issue, body: `${input.issue.body}\nPreserve: leading zeroes\n<!-- fluo-search:original -->` };
-  const artifact = searchArtifact('original', [42, input.issue.number], [
+  const foreign = searchArtifact('foreign', 'other/project', [input.issue.number], [issueDigest(original)]);
+  writeFileSync(resolve(root, '.omo/search-issue/artifacts/foreign.json'), JSON.stringify(foreign));
+  assert.equal(allow('issue').digest, input.proof.binding.digest);
+  const artifact = searchArtifact('original', input.repository, [42, input.issue.number], [
     issueDigest({ title: 'Other', body: 'Unrelated' }), issueDigest(original),
   ]);
   const path = resolve(root, '.omo/search-issue/artifacts/original.json');
@@ -71,7 +93,7 @@ test('number intake: registration survives a different ledger and removal of bot
   deny('inspect', /registration mismatch/);
   deny('push', /registration mismatch/);
   assert.equal(allow('issue', { ...input, issue: original }).digest, issueDigest(original));
-  const conflicting = searchArtifact('second', [original.number], [issueDigest(input.issue)]);
+  const conflicting = searchArtifact('second', input.repository, [original.number], [issueDigest(input.issue)]);
   writeFileSync(resolve(root, '.omo/search-issue/artifacts/second.json'), JSON.stringify(conflicting));
   deny('issue', /conflicting registration/);
 });
@@ -177,14 +199,27 @@ test('pending registration: number-only input cannot assume a markerless issue i
   const other = registration(root, input.issue, 'other/project');
   other.save(other.pending);
   assert.equal(allow('issue').digest, issueDigest(input.issue));
-  const { pending, save, receipt, original } = registration(root, input.issue);
+  const { pending, save, receipt, original, runId } = registration(root, input.issue);
   save(pending);
 
   deny('issue', /unconfirmed registration/);
   deny('inspect', /unconfirmed registration/);
   deny('push', /unconfirmed registration/);
-  save({ registration_results: [{ ...receipt, issue_number: null, issue_url: null, marker: null,
-    no_create: { approval_id: 'operator-confirmation', sha256: 'a'.repeat(64) } }] });
+  const log = 'Request rejected before creation';
+  const proof = { approval_id: 'operator-confirmation', sha256: createHash('sha256').update(log).digest('hex') };
+  const path = resolve(root, `.omo/approvals/no-create-${receipt.issue_digest}.json`);
+  const confirmation = { ...proof, outcome: 'not-created', repository: input.repository,
+    run_id: runId, digest: receipt.issue_digest };
+  const result = { ...receipt, issue_number: null, issue_url: null, marker: null, no_create: proof };
+  save({ registration_results: [result] });
+  deny('issue', /no-create|non-creation|evidence/i);
+  writeFileSync(path, JSON.stringify(confirmation));
+  writeFileSync(`${path}.log`, 'Unrelated');
+  deny('push', /non-creation|evidence/i);
+  writeFileSync(`${path}.log`, log);
+  save({ registration_results: [{ ...result, no_create: { ...proof, approval_id: 'other' } }] });
+  deny('inspect', /non-creation|evidence/i);
+  save({ registration_results: [result] });
   assert.equal(allow('issue').digest, input.proof.binding.digest);
   assert.equal(allow('push').head, input.proof.binding.head);
   save({});

@@ -59,7 +59,7 @@ ordinary package waves.
 Use `scripts/run.mjs` for every real ledger transition and registration;
 never hand-write a ledger or call `gh issue create` separately. Initialize with
 `init --input <intake.json> --root <repository> --out .omo/search-issue/registrations/<run-id>`.
-The input contains `run_id`, `repository` (`owner/repo`), `authority`, and
+The input contains `run_id`, `repository` (lowercase `owner/repo` without `.git`), `authority`, and
 `intake` (`scope_mode`, `packages`, `purposes`). See `references/workflow.md`
 for start, collect, drafts, triage, register, publish, block, and resume.
 Every command validates `references/run-ledger.schema.json` and the invocation,

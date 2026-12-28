@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { schemaFailure } from '../../../workflow-contracts/schema-validator.mjs';
 import { issueDigest } from '../../issue-preflight/scripts/contracts.mjs';
-import { registrationMarker, renderIssue } from './issue-text.mjs';
+import { hasText, registrationMarker, renderIssue } from './issue-text.mjs';
 import { prepareRun } from './contracts.mjs';
 import { draftState } from './drafts.mjs';
 
@@ -138,7 +138,8 @@ export const assertLedger = (ledger) => {
     }
     receiptIds.add(receipt.draft_id);
     if (receipt.no_create) {
-      if (!receipt.issue_digest || receipt.issue_number !== null || receipt.issue_url !== null ||
+      if (receipt.issue_digest !== issueDigest({ title: draft.title, body: renderIssue(ledger, draft) }) ||
+          receipt.issue_number !== null || receipt.issue_url !== null ||
           receipt.marker !== null || receipt.decision !== 'register' ||
           !ledger.authority.explicit_harness_invocation || ledger.authority.investigation_only) {
         throw new TypeError('Invalid non-creation receipt.');
@@ -174,9 +175,33 @@ export const assertLedger = (ledger) => {
   return ledger;
 };
 
-export function assertStoredLedger(ledger, runId) {
+// The independent refusal stays outside the mutable registration ledger.
+export function readNoCreateProof(root, ledger, digest) {
+  const path = resolve(root, `.omo/approvals/no-create-${digest}.json`);
+  const read = file => {
+    if (!lstatSync(file).isFile() || realpathSync(file) !== file) throw new TypeError('Invalid evidence path.');
+    return readFileSync(file);
+  };
+  const confirmation = JSON.parse(read(path));
+  const evidence = read(`${path}.log`);
+  if (!evidence.length || confirmation.outcome !== 'not-created' || !hasText(confirmation.approval_id) ||
+      confirmation.repository !== ledger.repository || confirmation.run_id !== ledger.run_id ||
+      confirmation.digest !== digest || confirmation.sha256 !== createHash('sha256').update(evidence).digest('hex')) {
+    throw new TypeError('Unconfirmed non-creation.');
+  }
+  return { approval_id: confirmation.approval_id, sha256: confirmation.sha256 };
+}
+
+export function assertStoredLedger(ledger, runId, root) {
   assertLedger(ledger);
   if (ledger.run_id !== runId) throw new TypeError('Run directory does not match run_id.');
+  for (const { no_create, issue_digest } of ledger.registration_results) {
+    if (!no_create) continue;
+    const proof = readNoCreateProof(root, ledger, issue_digest);
+    if (no_create.approval_id !== proof.approval_id || no_create.sha256 !== proof.sha256) {
+      throw new TypeError('Mismatched non-creation receipt.');
+    }
+  }
   return ledger;
 }
 
