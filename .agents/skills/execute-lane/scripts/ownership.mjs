@@ -7,12 +7,18 @@ import { reviewerTargets, stageTargets } from './dispatch-targets.mjs';
 
 const retryLimit = 20 * 60_000;
 const requestLocal = Symbol('request local verification');
+const inspect = Symbol('retain review floor');
 
 export const issueBranch = (issue, branch) => typeof branch === 'string'
   && new RegExp(`^issue-${issue}(?:-[a-zA-Z0-9._-]+)?$`, 'u').test(branch);
 
 function requireThat(condition, reason) {
   if (!condition) { throw new Error(reason); }
+}
+
+export function checkReviewFloor(floor, selection) {
+  requireThat(!floor || (floor.axes.every(axis => selection.axes.includes(axis))
+    && (!floor.node || selection.node)), 'stale review floor');
 }
 
 function git(root, ...args) {
@@ -168,7 +174,7 @@ function ownership(root, repository, issue, action, token, ...args) {
   if (initialize) {
     db.exec(`CREATE TABLE IF NOT EXISTS attempts (
       token TEXT PRIMARY KEY, subject TEXT NOT NULL, checkout TEXT NOT NULL, branch TEXT NOT NULL,
-      closed INTEGER NOT NULL DEFAULT 0, push_head TEXT, local_request TEXT
+      closed INTEGER NOT NULL DEFAULT 0, push_head TEXT, local_request TEXT, review_floor TEXT
     ) STRICT;
     CREATE UNIQUE INDEX IF NOT EXISTS writer ON attempts(subject) WHERE closed=0;
     CREATE UNIQUE INDEX IF NOT EXISTS workspace ON attempts(checkout) WHERE closed=0;
@@ -205,7 +211,6 @@ function ownership(root, repository, issue, action, token, ...args) {
   const send = sends.at(-1);
   let pushAttempted = Boolean(send);
   const failures = db.prepare('SELECT rowid,* FROM failures WHERE subject=? ORDER BY rowid').all(key);
-  const last = failures.at(-1);
   // A retry belongs to the issue through its failure, even before there is a writer.
   const retries = db.prepare('SELECT r.* FROM retries r JOIN failures f ON f.rowid=r.failure WHERE f.subject=?').all(key);
   const active = retries.find(r => r.finished === null);
@@ -213,9 +218,12 @@ function ownership(root, repository, issue, action, token, ...args) {
   const retryMs = retries.reduce((ms, r) => ms + (r.finished ?? now) - r.started, 0);
   const exhausted = retryMs >= retryLimit || failures.length >= 5 ||
     failures.some(f => failures.filter(g => f.cause === g.cause).length >= 3);
-  const gap = last?.stage === 'preflight';
-  const pending = last && !retries.some(r => r.failure === last.rowid &&
-    (gap ? r.finished !== null && !r.stopped : r.token === owner?.token));
+  // A read-only investigation neither consumes nor replaces the writer's correction.
+  const investigation = failures.findLast(f => f.stage === 'preflight');
+  const gap = investigation && !retries.some(r => r.failure === investigation.rowid && r.finished !== null && !r.stopped);
+  const last = gap ? investigation : failures.findLast(f => f.stage === 'writer');
+  const pending = gap || (last && !retries.some(r => r.failure === last.rowid && r.token === owner?.token));
+  const floor = owner?.review_floor && JSON.parse(owner.review_floor);
   if (action === 'status') {
     requireThat(token === undefined, 'Unexpected status arguments');
     return { owned: !!owner, attempts: history.length, pushAttempted, failures: failures.length,
@@ -228,8 +236,11 @@ function ownership(root, repository, issue, action, token, ...args) {
     requireThat(action === 'release' || owner.branch === branch, 'Owner branch changed');
   }
   if (action === 'reserve') {
-    const retryGap = preflight && gap && pending;
-    requireThat((unowned && args[0] === 'retro') || ((!pending || retryGap) && !exhausted), 'Unresolved failure or exhausted budget');
+    const retryGap = preflight && gap;
+    requireThat((unowned && args[0] === 'retro') || ((!pending || preflight) && !exhausted), 'Unresolved failure or exhausted budget');
+    if (floor && args[0] === 'review') {
+      requireThat(floor.axes.every(axis => args.includes(axis)), 'stale review floor');
+    }
     const proof = retryGap ? args.splice(1, 2) : [];
     const result = reserve(db, key, checkout, args, capacity);
     if (retryGap) {
@@ -259,7 +270,7 @@ function ownership(root, repository, issue, action, token, ...args) {
     db.prepare('UPDATE attempts SET closed=1 WHERE token=?').run(token);
   } else if (action === 'claim') {
     requireThat(!owner && !exhausted, 'Already owned or exhausted budget');
-    requireThat(!gap || !pending, 'Unresolved preflight failure');
+    requireThat(!gap, 'Unresolved preflight failure');
     if (args[0] === '--remote-checked') {
       args.shift();
       pushAttempted = true;
@@ -272,7 +283,11 @@ function ownership(root, repository, issue, action, token, ...args) {
       .run(token, key, checkout, branch, pushAttempted && !send ? 'unknown' : null, requireLocal ? 'required' : null);
   } else {
     requireThat(!pending && !exhausted, 'Failure requires new evidence or budget exhausted');
-    if (action === requestLocal) {
+    if (action === inspect) {
+      const selection = args.shift();
+      checkReviewFloor(floor, selection);
+      db.prepare('UPDATE attempts SET review_floor=? WHERE token=?').run(JSON.stringify(selection), token);
+    } else if (action === requestLocal) {
       db.prepare('UPDATE attempts SET local_request=? WHERE token=?').run(args.shift(), token);
     } else if (action === 'push-intent') {
       requireThat(!pushAttempted || retryPush, 'Push already attempted; reconcile remote');
@@ -285,8 +300,13 @@ function ownership(root, repository, issue, action, token, ...args) {
   db.exec('COMMIT');
   return { pushAttempted: pushAttempted || action === 'push-intent', attempts: history.length + Number(action === 'claim'),
     ...(action === 'retry' && { deadline }),
+    ...(action === 'guard' && floor && { floor }),
     ...(action === 'guard' && localRequired && { localRequest: owner.local_request ?? 'required' }),
     ...(action === 'guard' && retryPush && { retryPush: true }) };
+}
+
+export function recordReviewFloor(root, repository, issue, token, selection) {
+  ownership(root, repository, issue, inspect, token, selection);
 }
 
 // Only a requirement survives reassignment. Never store a passing result.

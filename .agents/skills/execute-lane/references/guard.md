@@ -3,8 +3,9 @@
 Run from the trusted **primary checkout**, never load tools from the issue
 branch. Use `node .agents/skills/execute-lane/scripts/guard.mjs <action>`
 with a single JSON object on stdin, or import `guard(root, action, input)`
-in the lead. Publication checks are read-only. Only `accept-local` records
-a local verification requirement; it grants no authority.
+in the lead. Publication checks are read-only. `inspect` records minimum
+review and Node requirements; `accept-local` records a local verification
+requirement. Neither grants authority.
 It does not contact GitHub. Use independent, fresh GitHub observations;
 never pass a worker-provided object as the lead's input.
 
@@ -67,7 +68,10 @@ Use the returned `paths`, `checks` and `axes` to check scope and add direct
 tests. `work_sha256` is `contractDigest(binding)`, including the current
 ownership attempt, issue, target, intake, effective review axes and companion
 checks. Keep the same minimum axes and resource constraints through every
-operation. If the required set changes, inspect and collect fresh evidence.
+operation. `inspect` can raise but cannot lower the current attempt's
+review axes or drop a required Node run. Keep the earlier axes and set
+`resourceImpact` if a later diff alone would require less. Whenever the
+requirements grow, inspect and collect fresh evidence.
 Before collecting evidence give
 this exact value to reviewers and record it with each command as it runs.
 Keep `binding` with the observed evidence **in this attempt only**.

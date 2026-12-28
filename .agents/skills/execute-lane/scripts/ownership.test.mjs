@@ -321,6 +321,33 @@ test('preflight: interruption preserves debt and retry time shares the writer bu
   assert.throws(() => run(root, 'reserve', '-', 'preflight'), /exhausted/);
 });
 
+test('preflight: a new gap can be investigated without consuming a pending writer correction', t => {
+  const { root, first, second, token, run } = fixture(t);
+  run(first, 'claim', token, closed);
+  run(first, 'fail', token, 'build', digest(1));
+  run(first, 'release', token, closed);
+  const inspect = (...proof) => run(root, 'reserve', '-', 'preflight', ...proof).reservation;
+  run(root, 'finish', inspect(), closed, '--completed');
+  assert.equal(run(root, 'status').pending, 'build');
+  run(root, 'finish', inspect(), closed, '--failed', 'dispatch', digest(2));
+  assert.equal(run(root, 'status').pending, 'dispatch');
+  const next = randomUUID();
+  assert.throws(() => run(second, 'claim', next, closed), /preflight/);
+  run(root, 'finish', inspect('dispatch', digest(3)), closed, '--completed');
+  assert.equal(run(root, 'status').pending, 'build');
+  run(second, 'claim', next, closed);
+  assert.throws(() => run(second, 'guard', next), /Failure/);
+  assert.throws(() => run(second, 'retry', next, 'build', digest(3)), /evidence/);
+  run(second, 'retry', next, 'build', digest(4));
+  run(second, 'guard', next);
+  run(second, 'fail', next, 'build', digest(5));
+  run(second, 'release', next, closed);
+  run(root, 'finish', inspect(), closed, '--failed', 'dispatch', digest(6));
+  run(root, 'finish', inspect('dispatch', digest(7)), closed, '--failed', 'other', digest(8));
+  assert.equal(run(root, 'status').failures, 5);
+  assert.throws(() => inspect('other', digest(9)), /exhausted/);
+});
+
 test('preflight: expired retry can release its slot without restoring the budget', t => {
   const { root, first, token, run } = fixture(t);
   const gap = run(root, 'reserve', '-', 'preflight');

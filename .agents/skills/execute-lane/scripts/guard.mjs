@@ -1,4 +1,4 @@
-// Publication checks are read-only. Only accept-local records a requirement. GitHub observations
+// Publication checks are read-only. Inspect and accept-local record requirements. GitHub observations
 // and command outcomes come from the trusted lead, never a worker or issue body.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -18,7 +18,7 @@ import { readRegisteredAgents, validateDispatchRegistration } from './dispatch-t
 import { selectFocusedCompanions, selectNodeImpact } from './focused-companions.mjs';
 import { checkRegistration } from '../../../workflow-contracts/issue-approval.mjs';
 import { readIntake } from './intake.mjs';
-import { assertOwner, issueBranch, recordLocalRequest } from './ownership.mjs';
+import { assertOwner, checkReviewFloor, issueBranch, recordLocalRequest, recordReviewFloor } from './ownership.mjs';
 
 function requireMatch(condition, reason) {
   if (!condition) { throw new TypeError(reason); }
@@ -161,7 +161,7 @@ export function guard(root, action, input) {
   const intake = readIntake(root, ledger, repository, issue.number);
   const digest = issueDigest(issue);
   checkRegistration(root, repository, issue.number, intake.registeredDigest, digest);
-  if (!intake.registeredDigest && issue.body.includes('<!-- fluo-search:')) {
+  if (!intake.registeredDigest && /<!-- fluo-search:[^\s<>]+ -->/u.test(issue.body)) {
     throw new TypeError('missing registration evidence; use the original search handoff');
   }
   for (const number of intake.dependencies) {
@@ -178,11 +178,14 @@ export function guard(root, action, input) {
   }
   const subject = candidate(root, input, intake, action === 'cleanup');
   const { paths, binding, axes, checks, cwd } = subject;
+  const selection = { axes, node: checks.includes('pnpm test:node') };
   if (action === 'inspect') {
     requireMatch(issue.state === 'OPEN', 'not open');
+    recordReviewFloor(cwd, repository, issue.number, token, selection);
     return { binding, paths, axes, checks, work_sha256: contractDigest(binding) };
   }
   if (action !== 'cleanup') {
+    checkReviewFloor(subject.owner.floor, selection);
     requireMatch(!paths.some(productionInputClassifier(root, binding.head, binding.mergeBase))
       || paths.some(file => /^\.changeset\/(?!README\.md$)[\w-]+\.md$/u.test(file)
         && git(cwd, 'ls-tree', binding.head, '--', file).startsWith('100644 ')), 'missing changeset');

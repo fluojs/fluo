@@ -118,7 +118,10 @@ Use the failed cause and independently verified new evidence only for a
 pending retry. The new reservation starts its clock and returns the same
 issue's remaining `deadline`. The three-per-cause, five-total and 20-minute
 limits include both preflight and writer retries. A pending gap blocks
-writer claims. A reservation never grants writer authority.
+writer claims. After releasing a writer, investigate new gaps even if a
+writer failure is pending. The investigation cannot consume its correction:
+once the gap closes, the writer still needs fresh evidence for `retry`.
+A reservation never grants writer authority.
 
 Use `--completed` only after verifying the operation completed. For a
 confirmed interruption or non-retryable contract error, use `--stopped`

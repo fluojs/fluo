@@ -86,6 +86,35 @@ test('review floor: prose cannot lose lead-selected axes between inspect, push a
   assert.equal(allow('merge').head, selected.binding.head);
 });
 
+test('review floor: reinspection and fresh proof cannot replace a stricter selection', t => {
+  const context = fixture(t);
+  const { allow, deny, input, collect, pr, own } = context;
+  documentationChange(context);
+  const prose = allow('inspect');
+  const stricter = { ...input, axes: ['code', 'verification'] };
+  const selected = allow('inspect', stricter);
+  assert.equal(selected.axes.length, 3);
+  const fresh = collect(prose.binding);
+  fresh.reviews = fresh.reviews.filter(vote => vote.reviewer === 'contract');
+  own('push-intent');
+  const head = prose.binding.head;
+  const remote = { ...input.remote, tip: head, prs: [{ ...pr, headSha: head, verify: { ...pr.verify, headSha: head } }] };
+  deny('merge', /stale review floor/, { ...input, axes: undefined, remote, prNumber: pr.number, proof: fresh });
+  deny('inspect', /stale review floor/, { ...input, axes: undefined });
+  deny('inspect', /stale review floor/, { ...input, axes: ['code'] });
+  assert.throws(() => own('reserve', 'review', 'contract'), /stale review floor/);
+  assert.deepEqual(allow('inspect', stricter), selected);
+  allow('merge', { ...stricter, remote, prNumber: pr.number, proof: collect(selected.binding) });
+});
+
+test('issue: an inline registration prefix is prose, a registration marker requires evidence', t => {
+  const { input, allow, deny } = fixture(t);
+  const quote = { ...input.issue, body: input.issue.body + '\nKeep the `<!-- fluo-search:` prefix.' };
+  assert.equal(allow('issue', { ...input, issue: quote }).digest, issueDigest(quote));
+  const marker = `<!-- fluo-search:${'a'.repeat(64)} -->`;
+  deny('issue', /missing registration evidence/, { ...input, issue: { ...quote, body: `${quote.body}\n\n${marker}` } });
+});
+
 test('claim: requested verification cannot be omitted even before local launch', t => {
   const { input, allow, own, deny, collect } = fixture(t);
   allow('push');
