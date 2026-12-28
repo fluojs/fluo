@@ -11,13 +11,16 @@ never pass a worker-provided object as the lead's input.
 
 Run `issue` with `ledger`, `repository`, `issue`, `base` and any `dependencies`
 as below. The returned `digest` identifies the issue for this assignment.
-AI registrations must use the original search handoff, not number-only
-intake: the approved digest is bound to its issue number in that artifact.
+Use the original search handoff for AI registrations. Even on number-only
+intake, the guard checks the repository's published search artifacts and
+confirmed registration receipts for this issue. Keep these in the primary
+checkout. On a different host, transfer the original approved evidence
+before proceeding; a fresh clone has no independent record of authorship.
 The registration marker prevents duplicates; it cannot prove content.
 On mismatch, stop and resolve the discrepancy on the same issue with the
 owner. Do not strip the marker, mint another issue or replace old evidence.
-Use a freshly approved handoff if the intended text changes. Ordinary
-unmarked reports need no reformatting or extra specification.
+Do not replace a conflicting digest by reissuing a number-only plan. Ordinary
+reports with no AI registration need no reformatting or extra specification.
 
 ## Inspect the actual change
 

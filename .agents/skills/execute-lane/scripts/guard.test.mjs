@@ -5,6 +5,43 @@ import { resolve } from 'node:path';
 import test from 'node:test';
 
 import { fixture, git } from './guard.fixture.mjs';
+import { issueDigest } from '../../issue-preflight/scripts/contracts.mjs';
+import { searchArtifact } from '../../search-issue/scripts/publication.mjs';
+
+test('number intake: registration survives a different ledger and removal of both marker and scope', t => {
+  const { root, input, allow, deny } = fixture(t);
+  const original = { ...input.issue, body: `${input.issue.body}\nPreserve: leading zeroes\n<!-- fluo-search:original -->` };
+  const artifact = searchArtifact('original', [42, input.issue.number], [
+    issueDigest({ title: 'Other', body: 'Unrelated' }), issueDigest(original),
+  ]);
+  const path = resolve(root, '.omo/search-issue/artifacts/original.json');
+  writeFileSync(path, JSON.stringify(artifact));
+
+  deny('issue', /registration mismatch/);
+  deny('inspect', /registration mismatch/);
+  deny('push', /registration mismatch/);
+  assert.equal(allow('issue', { ...input, issue: original }).digest, issueDigest(original));
+  const conflicting = searchArtifact('second', [original.number], [issueDigest(input.issue)]);
+  writeFileSync(resolve(root, '.omo/search-issue/artifacts/second.json'), JSON.stringify(conflicting));
+  deny('issue', /conflicting registration/);
+});
+
+test('number intake: match repository and issue even before publishing the search handoff', t => {
+  const { root, input, allow, deny } = fixture(t);
+  const dir = resolve(root, '.omo/search-issue/runs/source');
+  mkdirSync(dir, { recursive: true });
+  const original = { ...input.issue, title: 'Approved original' };
+  const save = (repository, digest) => writeFileSync(resolve(dir, 'ledger.json'), JSON.stringify({
+    repository, registration_results: [{ issue_number: original.number, issue_digest: digest }],
+  }));
+  save('other/repo', issueDigest(original));
+  assert.equal(allow('issue').digest, issueDigest(input.issue));
+  save(input.repository, issueDigest(original));
+  deny('issue', /registration mismatch/);
+  assert.equal(allow('issue', { ...input, issue: original }).digest, issueDigest(original));
+  save(input.repository, undefined);
+  deny('issue', /missing registration evidence/);
+});
 
 test('intake: a valid new title or body cannot replace the filed issue before assignment', t => {
   const original = { number: 4101, title: 'Parse 42', body: 'Keep strings intact.\n\n<!-- fluo-search:example -->' };
@@ -164,12 +201,14 @@ test('restart: first push provably never sent -> fresh evidence permits one cond
   assert.equal(own('push-intent').attempts, 2);
   deny('push', /unconfirmed prior push/);
   assert.throws(() => own('push-intent'), /already attempted/);
+  own('fail', cause, '4'.repeat(64));
   own('release', '--workers-closed');
   input.token = randomUUID();
   own('claim', '--workers-closed', '--remote-checked');
   own('retry', cause, '3'.repeat(64));
   input.proof.binding = allow('inspect').binding;
   deny('push', /unconfirmed prior push/);
+  assert.throws(() => own('push-intent'), /already attempted/);
 });
 
 function openPullRequest(t) {

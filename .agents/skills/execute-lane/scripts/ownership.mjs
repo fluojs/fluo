@@ -116,7 +116,8 @@ function ownership(root, repository, issue, action, token, ...args) {
   }
   const history = db.prepare('SELECT * FROM attempts WHERE subject=? ORDER BY rowid').all(key);
   const owner = history.find(attempt => !attempt.closed);
-  const send = history.findLast(attempt => attempt.push_head !== null);
+  const sends = history.filter(attempt => attempt.push_head !== null);
+  const send = sends.at(-1);
   let pushAttempted = Boolean(send);
   const failures = db.prepare('SELECT rowid,* FROM failures WHERE subject=? ORDER BY rowid').all(key);
   const last = failures.at(-1);
@@ -133,7 +134,7 @@ function ownership(root, repository, issue, action, token, ...args) {
   }
   // A confirmed non-send applies to exactly one closed attempt, not every
   // future attempt on this issue. Recording the next intent consumes it.
-  const retryPush = last?.cause === 'push-not-sent' && !pending && send?.closed === 1
+  const retryPush = sends.length === 1 && last?.cause === 'push-not-sent' && !pending && send.closed === 1
     && last.send_token === send.token && send.branch === branch && send.push_head === git(root, 'rev-parse', 'HEAD');
   if (action === 'fail' || action === 'retry') {
     const [cause, digest] = args.splice(0, 2);

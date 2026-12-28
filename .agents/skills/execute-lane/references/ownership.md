@@ -43,6 +43,7 @@ non-delivery and confirmed absence of the ref, PR and merge. Recheck and
 review the same target in this attempt. Only `guard` with `retryPush: true`
 and a fresh `remote.delivery: "not-sent"` permits another first push.
 Record `push-intent` again before sending: this consumes the single retry.
+Even a second proven non-send cannot renew that allowance.
 Require an atomic absence check (`--force-with-lease=refs/heads/<branch>:`
 with an **empty** expected value and the exact reviewed SHA as source).
 Never overwrite an existing branch. A new uncertain result blocks again.

@@ -1,11 +1,11 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { lstatSync, readFileSync, realpathSync } from 'node:fs';
+import { lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
 import { validateLedger } from '../../../../tooling/governance/lane-ledger-state.mjs';
-import { assertLaneSourceBinding, isPlanningLaneLedger } from '../../../workflow-contracts/contracts.mjs';
+import { assertContract, assertLaneSourceBinding, isPlanningLaneLedger } from '../../../workflow-contracts/contracts.mjs';
 import { planningLedgerDirectory } from '../../../workflow-contracts/lane-storage.mjs';
 import { validateApprovals } from '../../create-ledger/scripts/approval-contracts.mjs';
 import { planIsCanonical, readyLedger } from '../../create-ledger/scripts/plan-contracts.mjs';
@@ -32,6 +32,43 @@ function readPublished(root, path) {
     throw new TypeError('Expected a regular file without symlinks');
   }
   return readFileSync(file);
+}
+
+// A number-only plan says nothing about how the issue was originally filed.
+// Consult the repository's registration evidence, not the editable marker.
+function registrationDigest(root, repository, issue, source) {
+  const digests = new Set();
+  function collect(artifact) {
+    const index = artifact.selected_issues.indexOf(issue);
+    if (index >= 0 && artifact.issue_digests) {
+      assertContract('search-artifact-v2', artifact);
+      digests.add(artifact.issue_digests[index]);
+    }
+  }
+  collect(source);
+  const directory = '.omo/search-issue/artifacts';
+  for (const name of readdirSync(resolve(root, directory))) {
+    if (!name.endsWith('.json')) { continue; }
+    const artifact = JSON.parse(readPublished(root, `${directory}/${name}`));
+    if (artifact.issue_digests) { collect(artifact); }
+  }
+  // A confirmed receipt can precede publication of the search handoff.
+  const runs = resolve(root, '.omo/search-issue/runs');
+  if (lstatSync(runs, { throwIfNoEntry: false })) {
+    for (const name of readdirSync(runs)) {
+      const path = resolve(runs, name, 'ledger.json');
+      if (name.endsWith('.lock') || !lstatSync(path, { throwIfNoEntry: false })) { continue; }
+      const run = JSON.parse(readPublished(root, path));
+      if (run.repository !== repository) { continue; }
+      for (const receipt of run.registration_results ?? []) {
+        if (receipt.issue_number !== issue) { continue; }
+        if (!/^[0-9a-f]{64}$/u.test(receipt.issue_digest)) { throw new TypeError('missing registration evidence'); }
+        digests.add(receipt.issue_digest);
+      }
+    }
+  }
+  if (digests.size > 1) { throw new TypeError('conflicting registration evidence'); }
+  return digests.values().next().value;
 }
 
 function assertPublication(root, ledger) {
@@ -82,9 +119,9 @@ export function readIntake(root, ledgerPath, repository, issue) {
     }
   }
   const artifact = assertPublication(checkout, ledger);
-  const index = artifact.selected_issues.indexOf(issue);
+  const registeredDigest = registrationDigest(checkout, repository, issue, artifact);
   return {
-    ...(index >= 0 && artifact.issue_digests && { registeredDigest: artifact.issue_digests[index] }),
+    ...(registeredDigest && { registeredDigest }),
     laneId: ledger.lane_id,
     baseBranch: ledger.base_branch,
     authority: ledger.authority_scope,
