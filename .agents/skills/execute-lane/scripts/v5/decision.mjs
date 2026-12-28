@@ -1,6 +1,8 @@
 import { createContract, exactKeys, inScope, isDigest, isSha, parseIntake } from './contract.mjs';
+import { linked, unmet } from './dependency.mjs';
+import { mergeConflict } from './publication-operation.mjs';
 
-/** @import {Dependency, Entry, Intake} from './contract.mjs' */
+/** @import {Entry, Intake} from './contract.mjs' */
 /**
  * @typedef {{issue: number, number: number, head: string}} Link
  * @typedef {{number: number, head: string, state: string, baseRef: string, mergeSha?: string,
@@ -14,9 +16,10 @@ import { createContract, exactKeys, inScope, isDigest, isSha, parseIntake } from
  *   policyDigest?: string, localEnvironmentDigest?: string,
  *   recovery?: {failure: string, kind: 'cause-change' | 'external-recovery', evidence: string}}} Observation
  * @typedef {{head: string, tree: string, contractDigest: string, status: string, policyDigest?: string}} Receipt
- * @typedef {Receipt & {reviewDigest?: string}} Reviewed
+ * @typedef {Receipt & {reviewDigest?: string, acceptanceDigest?: string, acceptancePath?: string}} Reviewed
  * @typedef {{version: number, issue: number, intakeDigest: string, links: Link[], contract: ReturnType<typeof createContract> | null,
  *   verification?: Receipt, review?: Reviewed, local?: Reviewed & {environmentDigest?: string}, localRequested?: boolean, paused?: boolean,
+ *   pendingAttempt?: string, failedChecks?: Partial<Record<'verify'|'verify-local', string>>,
  *   cancelled?: boolean, blocker?: string, failure?: string, usedRetries?: number, retrospective?: string}} Facts
  * @typedef {{intake: Intake, entry: Entry, facts: Facts, obs: Observation,
  *   links: Map<number, Link>, approved: (action: string) => boolean}} Context
@@ -35,49 +38,6 @@ const blocked = (reason, action = 'blocked') => ({
 const wait = (reason, wakeOn = { event: reason }) => ({
   action: 'wait', reason, status: 'waiting', owner: 'lead', wakeOn,
 });
-
-// The operation ledger designates a PR *after* publication. A branch lookup,
-// issue number or an old lane's PR cannot designate the current lane's change.
-/** @param {PullRequest | null} pr @param {number} issue @param {Context} context */
-function linked(pr, issue, context) {
-  const link = context.links.get(issue);
-  return pr === null ? !link : link
-    && exactKeys(pr, ['number', 'state', 'head', 'baseRef'], ['mergeSha', 'verify', 'mergeable'])
-    && (pr.state === 'MERGED' ? isSha(pr.mergeSha) : pr.mergeSha === undefined)
-    && pr.number === link.number && pr.head === link.head && pr.baseRef === context.intake.baseRef;
-}
-
-/** @param {Dependency} edge @param {Prerequisite | null} observed @param {Context} context */
-function unmet(edge, observed, context) {
-  const { intake, obs } = context;
-  const prior = intake.issues.find(entry => entry.issue === edge.issue);
-  if (!prior || !observed || !exactKeys(observed, ['repository', 'issue', 'bodyDigest', 'issueState', 'pr'], ['proof'])
-    || observed.repository !== intake.repository || observed.bodyDigest !== prior.bodyDigest
-    || !['OPEN', 'CLOSED'].includes(observed.issueState)) {
-    return 'dependency-observation';
-  }
-  const { pr, proof } = observed;
-  const merged = pr?.state === 'MERGED' && linked(pr, edge.issue, context);
-  if (edge.kind === 'after-terminal') {
-    return merged || observed.issueState === 'CLOSED' ? null : 'dependency-terminal';
-  }
-  if (!merged) {
-    return 'dependency-merge';
-  }
-  if (proof?.included !== true || !exactKeys(proof, ['included', 'tip', 'mergeSha', 'effects'])
-    || proof.mergeSha !== pr.mergeSha || proof.tip !== obs.baseTip) {
-    return 'dependency-inclusion';
-  }
-  // An ancestor can still have been reverted. Require every named effect on
-  // this same tip, not an old success or an unchecked subset.
-  const checks = proof.effects;
-  if (!Array.isArray(checks) || checks.length !== edge.effects.length
-    || !checks.every(check => exactKeys(check, ['id', 'passed']) && check.passed === true)
-    || !edge.effects.every(id => checks.some(check => check.id === id))) {
-    return 'dependency-effect';
-  }
-  return null;
-}
 
 /** @param {Context} context */
 function drift({ intake, entry, facts, obs }) {
@@ -117,14 +77,23 @@ function recoveryGate({ intake, facts, obs }) {
   return null;
 }
 
+/** @param {Facts['local']} local @param {Reviewed} review @param {Observation} obs */
+export function satisfiesLocal(local, review, obs) {
+  return local?.status === 'passed' && local.head === obs.head && local.tree === obs.tree
+    && local.contractDigest === review.contractDigest && local.policyDigest === review.policyDigest
+    && local.reviewDigest === review.reviewDigest && local.environmentDigest === obs.localEnvironmentDigest
+    && (local.acceptanceDigest === undefined || local.acceptanceDigest === review.acceptanceDigest)
+    && (local.acceptancePath === undefined || local.acceptancePath === review.acceptancePath);
+}
+
 /** @param {Context} context */
-function candidateGate({ obs, facts }) {
+function candidateInput({ obs, facts }) {
   const { contract } = facts;
   if (!contract) {
-    return ready('preflight');
+    return null;
   }
   if (obs.head === null && obs.tree === null && obs.changedFiles.length === 0 && !obs.pr) {
-    return ready('implement');
+    return null;
   }
   if (!isSha(obs.head) || !isSha(obs.tree) || !obs.changedFiles.length) {
     return blocked('candidate-unavailable');
@@ -134,16 +103,25 @@ function candidateGate({ obs, facts }) {
   }
   // These are projections of admitted receipts, not worker-supplied verdicts.
   const required = ['head', 'tree', 'contractDigest', 'status'];
+  const reviewed = ['policyDigest', 'reviewDigest', 'acceptanceDigest', 'acceptancePath'];
   const { verification, review, local } = facts;
   if ((verification !== undefined && !exactKeys(verification, required, ['policyDigest']))
-    || (review !== undefined && !exactKeys(review, required, ['policyDigest', 'reviewDigest']))
-    || (local !== undefined && !exactKeys(local, required, ['policyDigest', 'reviewDigest', 'environmentDigest']))) {
+    || (review !== undefined && !exactKeys(review, required, reviewed))
+    || (local !== undefined && !exactKeys(local, required, [...reviewed, 'environmentDigest']))) {
     return blocked('invalid-receipt');
   }
+  return null;
+}
+
+/** @param {Context} context */
+function candidateGate({ obs, facts }) {
+  if (!facts.contract) { return ready('preflight'); }
+  if (obs.head === null) { return ready('implement'); }
+  const { verification, review, local } = facts;
   /** @param {Receipt | undefined} receipt @returns {receipt is Receipt} */
   const current = receipt => receipt?.head === obs.head && receipt.tree === obs.tree
-    && receipt.contractDigest === contract.digest;
-  if (!current(verification)) {
+    && receipt.contractDigest === facts.contract?.digest;
+  if (!current(verification) || facts.failedChecks?.verify) {
     return ready('verify');
   }
   if (verification.status !== 'passed') {
@@ -153,6 +131,8 @@ function candidateGate({ obs, facts }) {
     return blocked('review-policy');
   }
   if (!current(review) || review.policyDigest !== obs.policyDigest
+    || (review.acceptancePath !== undefined && (typeof review.acceptancePath !== 'string' || !isDigest(review.acceptanceDigest)))
+    || (review.acceptanceDigest !== undefined && (!isDigest(review.acceptanceDigest) || !isDigest(review.reviewDigest)))
     || (review.reviewDigest !== undefined && !isDigest(review.reviewDigest))) {
     return ready('review');
   }
@@ -161,12 +141,11 @@ function candidateGate({ obs, facts }) {
   }
   // A new review cannot resolve a failure on the same candidate. Only a
   // success must additionally match the policy, review acceptance and runtime.
-  if (current(local) && local.status !== 'passed') {
+  const failed = facts.failedChecks?.['verify-local'];
+  if ((current(local) && local.status !== 'passed') || (failed && !facts.localRequested)) {
     return blocked('local-failed');
   }
-  const satisfiesRequest = current(local) && local.policyDigest === review.policyDigest
-    && local.reviewDigest === review.reviewDigest && local.environmentDigest === obs.localEnvironmentDigest;
-  return facts.localRequested && !satisfiesRequest ? ready('verify-local') : null;
+  return facts.localRequested && (failed || !satisfiesLocal(local, review, obs)) ? ready('verify-local') : null;
 }
 
 /** @param {Context} context */
@@ -192,9 +171,12 @@ function publication({ obs, approved }) {
 
 /** @param {Context} context @param {Outcome} outcome */
 function postWork({ facts, obs, approved }, outcome) {
-  if (obs.pr?.state === 'OPEN') {
-    return blocked('preserve-work');
-  }
+  if (obs.pr?.state === 'OPEN') { return blocked('preserve-work'); }
+  /** @param {Receipt | undefined} receipt */
+  const failed = receipt => receipt && receipt.status !== 'passed' && receipt.head === obs.head
+    && receipt.tree === obs.tree && receipt.contractDigest === facts.contract?.digest;
+  if (failed(facts.verification)) { return blocked('verification-failed'); }
+  if (failed(facts.local)) { return blocked('local-binding'); }
   if (obs.resources !== false) {
     if (outcome !== 'merged' || obs.resources !== true || (obs.head !== null && obs.head !== obs.pr?.head)) {
       return blocked('preserve-work');
@@ -207,11 +189,10 @@ function postWork({ facts, obs, approved }, outcome) {
 }
 
 /** @param {Context} context @param {Outcome | null} outcome */
-function next(context, outcome) {
+function prerequisites(context, outcome) {
   const { entry, facts, obs, approved } = context;
-  if (facts.blocker) {
-    return blocked(facts.blocker);
-  }
+  if (facts.pendingAttempt !== undefined) { return wait('attempt-pending'); }
+  if (facts.blocker) { return blocked(facts.blocker); }
   if (facts.paused) {
     return { ...wait('paused', { event: 'resume' }), status: 'paused' };
   }
@@ -225,12 +206,8 @@ function next(context, outcome) {
     return blocked('work-approval');
   }
   const changed = drift(context);
-  if (changed) {
-    return blocked(changed, 'recontract');
-  }
-  if (outcome) {
-    return recoveryGate(context) ?? postWork(context, outcome);
-  }
+  if (changed) { return blocked(changed, 'recontract'); }
+  if (outcome) { return null; }
   for (const edge of entry.dependencies) {
     const matches = obs.dependencies.filter(dep => dep?.issue === edge.issue);
     const reason = unmet(edge, matches.length === 1 ? matches[0] : null, context);
@@ -238,7 +215,7 @@ function next(context, outcome) {
       return wait(reason, { issue: edge.issue, event: 'dependency' });
     }
   }
-  return recoveryGate(context) ?? candidateGate(context) ?? publication(context);
+  return candidateInput(context);
 }
 
 /**
@@ -246,10 +223,23 @@ function next(context, outcome) {
  * @param {string} text @param {Facts} facts @param {Observation} obs
  */
 export function decideNext(text, facts, obs) {
+  const gate = prepareDecision({ text, facts, active: obs.approvals }, obs);
+  return 'resolve' in gate ? gate.resolve(facts) : gate;
+}
+
+// Stop before consulting any receipts when work itself is inadmissible. The
+// caller supplies the authoritative projection once, before review or CI.
+/** @param {{text:string, facts:Facts, active:string[], pending?:object|null}} state @param {Observation} obs */
+export function prepareDecision(state, obs) {
+  const { text, facts, active, pending } = state;
   const intake = parseIntake(text, obs.repository);
   const entry = intake.issues.find(member => member.issue === facts.issue);
   if (!exactKeys(facts, ['version', 'issue', 'intakeDigest', 'links', 'contract'],
-    ['verification', 'review', 'local', 'localRequested', 'paused', 'cancelled', 'blocker', 'failure', 'usedRetries', 'retrospective'])
+    ['verification', 'review', 'local', 'localRequested', 'paused', 'cancelled', 'blocker', 'failure', 'usedRetries',
+      'retrospective', 'pendingAttempt', 'failedChecks'])
+    || (facts.pendingAttempt !== undefined && !isDigest(facts.pendingAttempt))
+    || (facts.failedChecks !== undefined && (!isDigest(facts.failure) || !exactKeys(facts.failedChecks, [], ['verify', 'verify-local'])
+      || !Object.keys(facts.failedChecks).length || !Object.values(facts.failedChecks).every(isDigest)))
     || facts.version !== 5 || !entry || !Array.isArray(facts.links)
     || (facts.contract !== null && (typeof facts.contract !== 'object' || Array.isArray(facts.contract)))
     || [facts.paused, facts.cancelled, facts.localRequested].some(option => option !== undefined && typeof option !== 'boolean')
@@ -271,7 +261,8 @@ export function decideNext(text, facts, obs) {
     || obs.issue !== facts.issue || !isSha(obs.baseTip) || !['OPEN', 'CLOSED'].includes(obs.issueState)
     || typeof obs.resources !== 'boolean' || !Array.isArray(obs.changedFiles) || !Array.isArray(obs.dependencies)
     || !Array.isArray(obs.approvals) || new Set(obs.approvals).size !== obs.approvals.length
-    || !obs.approvals.every(isDigest)) {
+    || !obs.approvals.every(isDigest) || !Array.isArray(active) || !active.every(isDigest)
+    || new Set(active).size !== active.length) {
     return result(blocked('observation-failed'));
   }
   const links = new Map();
@@ -287,9 +278,10 @@ export function decideNext(text, facts, obs) {
   }
   /** @param {string} action */
   const approved = action => intake.approvals.some(grant => grant.issue === entry.issue
-    && grant.action === action && obs.approvals.includes(grant.binding));
+    && grant.action === action && obs.approvals.includes(grant.binding) && active.includes(grant.binding));
   const context = { intake, entry, facts, obs, links, approved };
   const { pr } = obs;
+  if (mergeConflict(state, obs)) { return result(blocked('remote-conflict')); }
   if (!linked(pr, entry.issue, context) || (pr && !['OPEN', 'MERGED', 'CLOSED'].includes(pr.state))) {
     return result(blocked('pr-mismatch'));
   }
@@ -298,5 +290,22 @@ export function decideNext(text, facts, obs) {
   }
   const outcome = pr?.state === 'MERGED' ? 'merged' : facts.cancelled === true ? 'cancelled'
     : obs.issueState === 'CLOSED' ? 'externally-closed' : null;
-  return result(next(context, outcome), outcome);
+  if (pending !== undefined && pending !== null) { return result(wait('publication-pending'), outcome); }
+  const hold = prerequisites(context, outcome);
+  if (hold) { return result(hold, outcome); }
+  return {
+    intake,
+    // No path from this gate can grant execution, cleanup or publication.
+    retired: outcome === 'merged' && obs.resources === false,
+    /** @param {string} reason */
+    deny: reason => result(blocked(reason), outcome),
+    /** @param {Facts} admitted */
+    resolve(admitted) {
+      const current = { ...context, facts: admitted };
+      const recovery = recoveryGate(current);
+      if (recovery) { return result(recovery, outcome); }
+      if (!outcome) { return result(candidateGate(current) ?? publication(current)); }
+      return result(admitted.failedChecks ? blocked('verification-required') : postWork(current, outcome), outcome);
+    },
+  };
 }

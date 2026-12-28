@@ -58,12 +58,15 @@ export function inScope({ scope, nonScope = [] }, path) {
 }
 
 /** @param {unknown} input */
-export function digest(input) {
-  return sha256(JSON.stringify(input, (_, item) =>
+export function canonical(input) {
+  return JSON.stringify(input, (_, item) =>
     item && typeof item === 'object' && !Array.isArray(item)
       ? Object.fromEntries(Object.keys(item).sort().map(key => [key, item[key]]))
-      : item));
+      : item);
 }
+
+/** @param {unknown} input */
+export const digest = input => sha256(canonical(input));
 
 /** @param {string} planDigest @param {Grant} grant */
 function bindingFor(planDigest, { id, issue, action }) {

@@ -5,7 +5,10 @@ import { isAbsolute, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { isLocation, judgeReviews, selectReviewAxes, validateVote } from '../../../review-head/scripts/v5-contracts.mjs';
 import { reviewerTargets } from '../dispatch-targets.mjs';
-import { createContract, digest, exactKeys, inScope, isDigest, isSha } from './contract.mjs';
+import { inspectRepository } from './attempt-checkout.mjs';
+import { canonical, createContract, digest, exactKeys, inScope, isDigest, isSha } from './contract.mjs';
+import { evidenceDiff } from './git-layout.mjs';
+import { inspectInputs, watchInput } from './inputs.mjs';
 
 /** @import {Anchor, Axis} from '../../../review-head/scripts/v5-contracts.mjs' */
 /** @import {Intake} from './contract.mjs' */
@@ -36,6 +39,7 @@ function gap(reason, pending) {
 
 /** @param {string} path */
 function original(path) {
+  watchInput(path, 'original');
   const stat = lstatSync(path);
   requireInput(isAbsolute(path) && realpathSync(path) === path && stat.isFile()
     && stat.nlink === 1 && !(stat.mode & 0o222), 'expected a read-only original');
@@ -43,7 +47,7 @@ function original(path) {
 }
 
 /** @param {string} directory @param {Buffer} bytes @param {boolean} create */
-function pin(directory, bytes, create) {
+export function pin(directory, bytes, create) {
   const sha256 = hash(bytes);
   const path = join(directory, sha256);
   try {
@@ -80,12 +84,11 @@ function snapshot(input, create) {
   /** @param {string[]} args */
   const git = (...args) => execFileSync('git', ['--no-optional-locks', '--no-replace-objects', ...args],
     { cwd: checkout, stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: Infinity });
-  requireInput(git('rev-parse', '--show-toplevel', 'HEAD', 'HEAD^{tree}').toString() === `${checkout}\n${head}\n${tree}\n`
-    && git('rev-parse', '--abbrev-ref', 'HEAD').toString() === 'HEAD\n', 'expected exact detached HEAD and tree');
-  requireInput(!git('status', '--porcelain', '--untracked-files=all').length, 'dirty checkout');
+  const actual = inspectRepository({ checkout, cleanOnly: true });
+  requireInput(actual.head === head && actual.tree === tree && actual.branch === '', 'expected exact detached HEAD and tree');
   git('merge-base', '--is-ancestor', base, head);
   /** @param {string[]} option */
-  const diff = option => git('diff', '--no-ext-diff', '--no-textconv', '--no-renames', ...option, base, head, '--');
+  const diff = option => git('diff', ...evidenceDiff, ...option, base, head, '--');
   const files = diff(['--name-only', '-z']).toString().split('\0').slice(0, -1);
   requireInput(files.length && files.every(path => inScope(contract, path)), 'empty or out-of-scope diff');
   const axes = selectReviewAxes(files, approved);
@@ -113,7 +116,7 @@ function snapshot(input, create) {
   }
   const common = { issue, issueText, contract, base, head, tree, checkout, revision, policyDigest, axes,
     anchors, sources: Array.from(sources, ([file, { reference }]) => ({ file, ...reference })),
-    files, diff: pin(directory, diff(['--binary', '--full-index']), create), checks };
+    files, diff: pin(directory, diff(['--binary']), create), checks };
   const manifest = pin(directory, Buffer.from(JSON.stringify(common)), create);
   return { common, manifest };
 }
@@ -122,6 +125,11 @@ function snapshot(input, create) {
 // completed deliveries, in byte order, not a reviewer-supplied "read" flag.
 /** @param {Assignment} assignment @param {(path:string, offset:number, bytes:Buffer)=>Buffer} consume */
 export function readReview({ axis, manifest }, consume) {
+  const { chunks } = delivery(manifest, consume, { axis });
+  return { axis, commonDigest: manifest.sha256, chunks };
+}
+
+function delivery(manifest, consume, assignment) {
   /** @type {(Reference & {offset:number, bytes:number})[]} */
   const chunks = [];
   /** @param {Reference} reference */
@@ -137,7 +145,7 @@ export function readReview({ axis, manifest }, consume) {
     return bytes;
   };
   const common = JSON.parse(read(manifest).toString());
-  requireInput(common.axes.includes(axis), 'unassigned axis');
+  if (assignment) { requireInput(common.axes.includes(assignment.axis), 'unassigned axis'); }
   read(common.diff);
   for (const source of common.sources) {
     read(source);
@@ -145,7 +153,7 @@ export function readReview({ axis, manifest }, consume) {
   for (const check of common.checks) {
     read(check);
   }
-  return { axis, commonDigest: manifest.sha256, chunks };
+  return { common, chunks };
 }
 
 /** @param {string} _path @param {number} _offset @param {Buffer} bytes */
@@ -154,7 +162,7 @@ const sourceBytes = (_path, _offset, bytes) => bytes;
 /** @param {Input} input */
 export function prepareReview(input) {
   try {
-    const { common, manifest } = snapshot(input, true);
+    const { common, manifest } = inspectInputs(() => snapshot(input, true)).result;
     const assignments = common.axes.map(axis => ({ axis, dispatch: reviewerTargets[axis], manifest,
       checkout: common.checkout, questions: `.agents/skills/review-head/references/v5/${axis}.md` }));
     readReview(assignments[0], sourceBytes);
@@ -164,19 +172,19 @@ export function prepareReview(input) {
   }
 }
 
-/** @param {string} raw */
-function parseVote(raw) {
+/** @param {string} raw @param {string} kind */
+export function parseReviewRecord(raw, kind) {
   requireInput(typeof raw === 'string', 'expected retained raw response');
   let fields = 0;
-  const vote = JSON.parse(raw, (_, item) => {
+  const record = JSON.parse(raw, (_, item) => {
     if (item && typeof item === 'object' && !Array.isArray(item)) {
       fields += Object.keys(item).length;
     }
     return item;
   });
   const keys = raw.match(/"(?:[^"\\]|\\.)*"|:/gu)?.filter(token => token === ':');
-  requireInput(fields === (keys?.length ?? 0), 'duplicate vote field');
-  return vote;
+  requireInput(fields === (keys?.length ?? 0), `duplicate ${kind} field`);
+  return record;
 }
 
 // Re-enter with the current lead observation and retained original responses.
@@ -189,37 +197,62 @@ function parseVote(raw) {
  */
 export function aggregateReview(input, returns, acceptanceId, confirmed = []) {
   try {
-    const { common, manifest } = snapshot(input, false);
-    const { axes, head, tree, contract, policyDigest } = common;
-    requireInput(isDigest(acceptanceId), 'expected unique review acceptance id');
-    requireInput(Array.isArray(returns) && returns.every(row => exactKeys(row, ['axis', 'raw', 'read'])
-      && axes.includes(row.axis)), 'unexpected review return');
-    const expected = readReview({ axis: axes[0], manifest }, sourceBytes);
-    const votes = [];
-    const originals = [];
-    const pending = [];
-    for (const axis of axes) {
-      try {
-        const rows = returns.filter(row => row.axis === axis);
-        requireInput(rows.length === 1, rows.length ? 'duplicate vote' : 'missing vote');
-        const { raw, read } = rows[0];
-        requireInput(isDeepStrictEqual(read, { ...expected, axis }), 'incomplete or stale delivery');
-        const vote = parseVote(raw);
-        validateVote(common, manifest.sha256, axis, vote);
-        votes.push(vote);
-        originals.push(hash(raw));
-      } catch (error) {
-        pending.push({ axis, reason: reasonOf(error) });
-      }
-    }
-    if (pending.length) {
-      return gap(pending[0].reason, pending);
-    }
-    const { status, corrections, reconsider } = judgeReviews(common, manifest.sha256, votes, confirmed);
-    const reviewDigest = digest({ acceptanceId, commonDigest: manifest.sha256, originals });
-    return { kind: /** @type {const} */ ('review'), corrections, reconsider,
-      review: { head, tree, contractDigest: contract.digest, policyDigest, status, reviewDigest } };
+    const { manifest } = inspectInputs(() => snapshot(input, false)).result;
+    const judged = assess({ manifest, returns, acceptanceId, confirmed });
+    if ('kind' in judged) { return judged; }
+    const { status, corrections, reconsider, rows } = judged;
+    // The read order and raw responses are evidence. Object insertion
+    // order and the order of an independent confirmation set are not.
+    const acceptance = pin(input.directory, Buffer.from(canonical({
+      manifest, returns: rows, acceptanceId, confirmed: Array.isArray(confirmed) ? confirmed.toSorted() : [],
+    })), true);
+    const review = receipt(judged.common, status, acceptance);
+    return { kind: /** @type {const} */ ('review'), corrections, reconsider, review };
   } catch (error) {
     return gap(reasonOf(error), []);
   }
+}
+
+function receipt({ head, tree, contract, policyDigest }, status, acceptance) {
+  const proof = { head, tree, contractDigest: contract.digest, policyDigest, status,
+    acceptanceDigest: acceptance.sha256, acceptancePath: acceptance.path };
+  return { ...proof, reviewDigest: digest(proof) };
+}
+
+// Replay only retained review evidence, never the transient detached checkout.
+export function acceptedChecks(review) {
+  const { acceptancePath: path, acceptanceDigest: sha256 } = review;
+  const raw = original(path);
+  requireInput(hash(raw) === sha256, 'changed review acceptance');
+  const judged = assess(JSON.parse(raw));
+  requireInput(!('kind' in judged) && isDeepStrictEqual(receipt(judged.common, judged.status, { path, sha256 }), review),
+    'unverified acceptance');
+  return judged.common.checks;
+}
+
+function assess({ manifest, returns, acceptanceId, confirmed }) {
+  requireInput(isDigest(acceptanceId), 'expected unique review acceptance id');
+  const { common, chunks } = delivery(manifest, sourceBytes);
+  const { axes } = common;
+  requireInput(Array.isArray(returns) && returns.every(row => exactKeys(row, ['axis', 'raw', 'read'])
+    && axes.includes(row.axis)), 'unexpected review return');
+  const votes = [];
+  const ordered = [];
+  const pending = [];
+  for (const axis of axes) {
+    try {
+      const rows = returns.filter(row => row.axis === axis);
+      requireInput(rows.length === 1, rows.length ? 'duplicate vote' : 'missing vote');
+      const { raw, read } = rows[0];
+      requireInput(isDeepStrictEqual(read, { axis, commonDigest: manifest.sha256, chunks }), 'incomplete or stale delivery');
+      const vote = parseReviewRecord(raw, 'vote');
+      validateVote(common, manifest.sha256, axis, vote);
+      votes.push(vote);
+      ordered.push(rows[0]);
+    } catch (error) {
+      pending.push({ axis, reason: reasonOf(error) });
+    }
+  }
+  if (pending.length) { return gap(pending[0].reason, pending); }
+  return { ...judgeReviews(common, manifest.sha256, votes, confirmed), common, rows: ordered };
 }

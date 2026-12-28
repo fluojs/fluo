@@ -4,17 +4,26 @@ import { isAbsolute, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { dispatchBudget } from '../dispatch-budget.mjs';
 import { git, repositoryIdentity } from '../issue-ownership-git.mjs';
+import { inspectRepository } from './attempt-checkout.mjs';
+import { gitLayout } from './git-layout.mjs';
+import { inspectInputs } from './inputs.mjs';
 
 /**
  * @typedef {{root:string, repository:string, issue:number, checkout:string, lane:string, execution:string}} Assignment
  * @typedef {Assignment & {epoch:string}} Owner
  * @typedef {{worker:string, pid?:number, birth?:string}} Worker
  * @typedef {{issue:number, stage:string, axes?:string[]}} Job
- * @typedef {{state:string, version:number, settled:boolean, ticket:string|null, token:string|null,
+ * @typedef {{identity:string, state:string, version:number, settled:boolean, ticket:string|null, token:string|null,
  *   job:Job|null, workers:Worker[]}} Snapshot
  */
 /** @param {unknown} text */
 const label = text => typeof text === 'string' && /^[a-z0-9][a-z0-9._:/-]{0,127}$/iu.test(text);
+
+/** @param {string} path */
+export function checkoutIdentity(path) {
+  const { dev, ino } = statSync(path, { bigint: true });
+  return `${dev}:${ino}`;
+}
 
 // Local clone URLs can name the same directory through different symlinks.
 // Follow them on every guard so a retargeted link cannot carry an old epoch.
@@ -39,35 +48,41 @@ function identify({ root, repository, issue, checkout, lane, execution }) {
   const expected = typeof repository === 'string' && /^[\w.-]+\/[\w.-]+$/u.test(repository)
     ? `https://github.com/${repository}` : repository;
   const repo = repositoryKey(expected);
+  const identity = checkoutIdentity(checkout);
+  const { result: layout, confirm: sameOrigin } = inspectInputs(() => gitLayout(checkout));
   const origin = git(checkout, ['config', '--local', '--null', '--get-all', 'remote.origin.url']).stdout.split('\0');
-  if (origin.length !== 2 || repositoryKey(origin[0]) !== repo ||
-      git(checkout, ['rev-parse', '--show-toplevel']).stdout.trimEnd() !== checkout) {
-    throw new TypeError('Checkout origin or root mismatch');
+  if (origin.length !== 2) { throw new TypeError('Checkout origin or root mismatch'); }
+  function confirm() {
+    if (realpathSync(checkout) !== checkout || checkoutIdentity(checkout) !== identity) {
+      throw new TypeError('Checkout changed while acquiring ownership');
+    }
+    sameOrigin();
+    if (repositoryKey(expected) !== repo || repositoryKey(origin[0]) !== repo) {
+      throw new TypeError('Checkout origin or root mismatch');
+    }
   }
-  const { dev, ino } = statSync(checkout, { bigint: true });
-  return { repo, identity: `${dev}:${ino}` };
+  return { repo, identity, confirm, layout };
 }
 
-/** @param {string} root @param {boolean} readOnly */
-function open(root, readOnly) {
+/** @param {string} root @param {boolean} readOnly @param {number} [timeout] */
+function open(root, readOnly, timeout = 5000) {
   const state = join(root, '.omo');
   const file = join(state, 'dispatch-budget.sqlite');
   const entry = lstatSync(file);
   if (realpathSync(state) !== state || !entry.isFile() || entry.nlink !== 1) {
     throw new TypeError('Unsafe ownership storage');
   }
-  return new DatabaseSync(file, { timeout: 5000, readOnly });
+  return new DatabaseSync(file, { timeout, readOnly });
 }
 
 /** @param {Assignment} input */
 export function acquireOwnership(input) {
   const { root, repository, issue, checkout, lane, execution } = input;
-  const { repo, identity } = identify(input);
-  if (git(checkout, ['status', '--porcelain=v1', '-uall']).stdout) {
-    throw new TypeError('Cannot acquire a dirty checkout');
-  }
+  const { repo, identity, confirm, layout } = identify(input);
+  const fence = inspectInputs(() => inspectRepository({ checkout, layout, cleanOnly: true }));
   dispatchBudget(DatabaseSync, root, { lane_id: lane }, 'status');
   using db = open(root, false);
+  fence.confirm();
   db.exec(`BEGIN IMMEDIATE;
     CREATE TABLE IF NOT EXISTS v5_owners (
       epoch TEXT PRIMARY KEY, repo TEXT, issue INTEGER, checkout TEXT UNIQUE, identity TEXT UNIQUE,
@@ -79,6 +94,7 @@ export function acquireOwnership(input) {
       ticket TEXT UNIQUE, pool TEXT, job TEXT, workers TEXT
     );`);
   const epoch = randomUUID();
+  confirm();
   const result = db.prepare(`INSERT INTO v5_owners(epoch,repo,issue,checkout,identity,lane,execution)
     VALUES (?,?,?,?,?,?,?) ON CONFLICT DO NOTHING`).run(epoch, repo, issue, checkout, identity, lane, execution);
   db.exec('COMMIT');
@@ -88,16 +104,35 @@ export function acquireOwnership(input) {
   return { status: 'owned', owner: { root, repository, issue, checkout, lane, execution, epoch } };
 }
 
-// Internal, synchronous critical section. Git and process probes run before
-// BEGIN. A missing epoch never falls back to the current checkout's writer.
+// Never hold the shared writer across Git probes. An attempt committing
+// freshly observed inputs uses a zero wait so contention invalidates the turn.
 /** @overload @param {Owner} owner @returns {Snapshot} */
-/** @template T @overload @param {Owner} owner @param {(db: DatabaseSync, current:Snapshot) => T} change @returns {T} */
-/** @param {Owner} owner @param {((db:DatabaseSync, current:Snapshot) => unknown)} [change] */
-export function withOwnership(owner, change) {
-  const { repo, identity } = identify(owner);
+/** @template T @overload @param {Owner} owner @param {(db: DatabaseSync, current:Snapshot) => T} change @param {number} [timeout] @returns {T} */
+/** @param {Owner} owner @param {((db:DatabaseSync, current:Snapshot) => unknown)} [change] @param {number} [timeout] */
+export function withOwnership(owner, change, timeout = 5000) {
+  return transact({ owner, ...identify(owner) }, change, timeout);
+}
+
+// Inside the single-writer issue lock, finish slow Git identification first.
+// The caller now observes the actual inputs, then fences only the synchronous
+// effect against a nonwaiting ownership row and the same physical origin.
+/** @param {Owner} owner */
+export function ownershipCommit(owner) {
+  const binding = { owner, ...identify(owner) };
+  /** @template T @param {(current: Snapshot) => T} effect */
+  function commit(effect) {
+    return transact(binding, (_, current) => effect(current), 0);
+  }
+  return { commit, layout: binding.layout };
+}
+
+/** @param {{owner:Owner} & ReturnType<typeof identify>} binding
+ * @param {((db:DatabaseSync, current:Snapshot) => unknown) | undefined} change @param {number} timeout */
+function transact({ owner, repo, identity, confirm }, change, timeout) {
   const { root, epoch, issue, lane, checkout, execution } = owner;
-  using db = open(root, !change);
+  using db = open(root, !change, timeout);
   if (change) { db.exec('BEGIN IMMEDIATE'); }
+  confirm();
   const row = db.prepare(`SELECT state,version,settled,ticket,job,workers,token,receipt,r.units,r.stage
     FROM v5_owners o LEFT JOIN v5_queue q USING(epoch)
     LEFT JOIN reservations r ON r.lane=q.ticket
@@ -112,7 +147,7 @@ export function withOwnership(owner, change) {
     throw new TypeError('Invalid owner record');
   }
   /** @type {Snapshot} */
-  const snapshot = { state, version, ticket, token, settled: settled === 1,
+  const snapshot = { identity, state, version, ticket, token, settled: settled === 1,
     workers: workers ? JSON.parse(workers) : [], job: job ? JSON.parse(job) : null };
   if (ticket) {
     const group = snapshot.job;

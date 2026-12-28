@@ -1,7 +1,8 @@
 import { readRetroEvents, recordRetroEvent } from '../../../retrospective-lane/scripts/retro.mjs';
 import { dispatchFor, readRegisteredAgents, validateDispatchTarget } from '../dispatch-targets.mjs';
+import { evaluate, hasHistory } from './admission.mjs';
 import { digest, parseIntake } from './contract.mjs';
-import { decideNext } from './decision.mjs';
+import { inspectInputs, UnverifiedInput } from './inputs.mjs';
 
 /** @import {Intake} from './contract.mjs' */
 /** @import {Facts, Observation} from './decision.mjs' */
@@ -21,8 +22,11 @@ export function recordObservation(root, intake, issue, kind, evidence) {
 
 // Decide from the complete lane before opening any reporting evidence. Only
 // the lead can record completion, independently of the analyst's findings.
+// For a retired attempt history the lead retains its executionOwner descriptor
+// and the exact observed cleanup result. Neither is a live ownership token.
 /** @param {string} root @param {string} text @param {string} repository
- * @param {{facts:Facts, obs:Observation}[]} snapshots */
+ * @param {Array<Partial<import('./publish.mjs').State> & {facts:Facts, obs:Observation,
+ *   cleanup?:import('./publish.mjs').Result, executionOwner?:import('./ownership.mjs').Owner}>} snapshots */
 export function retrospective(root, text, repository, snapshots) {
   const intake = parseIntake(text, repository);
   const remaining = [];
@@ -33,9 +37,22 @@ export function retrospective(root, text, repository, snapshots) {
       remaining.push(issue);
       continue;
     }
-    const { facts, obs } = matches[0];
-    const decision = decideNext(text, facts, obs);
-    if (!['retrospective', 'finished'].includes(decision.action)) {
+    const snapshot = matches[0];
+    const { obs, executionOwner } = snapshot;
+    const historical = hasHistory(snapshot);
+    if (snapshot.pending || snapshot.attempt || (historical && executionOwner?.root !== root)) {
+      remaining.push(issue);
+      continue;
+    }
+    const active = historical ? snapshot.active : snapshot.active ?? obs.approvals;
+    let decision;
+    try {
+      const { result } = inspectInputs(() => evaluate({ ...snapshot, text, active }, executionOwner, obs));
+      decision = result.decision;
+    } catch (error) {
+      if (!(error instanceof UnverifiedInput) && error.code !== 'ENOENT') { throw error; }
+    }
+    if (!['retrospective', 'finished'].includes(decision?.action)) {
       remaining.push(issue);
       continue;
     }
