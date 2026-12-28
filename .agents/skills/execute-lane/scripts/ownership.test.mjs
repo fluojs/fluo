@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { promisify } from 'node:util';
 import { assertOwner } from './ownership.mjs';
@@ -178,6 +179,99 @@ test('budget: five distinct failures stop work even with fresh evidence', t => {
   assert.equal(status.failures, 5);
   assert.equal(status.exhausted, true);
   assert.throws(() => run(first, 'push-intent', token), /exhausted/);
+});
+
+test('capacity: competing three-axis reviews reserve as a group across linked worktrees', async t => {
+  const { first, second, repo, token, run } = fixture(t);
+  const other = randomUUID();
+  run(first, 'claim', token, closed);
+  const next = (action, ...args) => JSON.parse(execFileSync(process.execPath,
+    [cli, action, repo, '43', ...args], { cwd: second, stdio: 'pipe', encoding: 'utf8' }));
+  next('claim', other, closed);
+  const axes = ['contract', 'code', 'verification'];
+  const entries = [[first, token], [second, other]];
+  const wave = await Promise.allSettled(entries.map(([cwd, id], index) =>
+    promisify(execFile)(process.execPath, [cli, 'reserve', repo, String(42 + index), id, 'review', ...axes], { cwd })));
+
+  assert.equal(wave.filter(r => r.status === 'fulfilled').length, 1);
+  const winner = wave.findIndex(r => r.status === 'fulfilled');
+  const { reservation } = JSON.parse(wave[winner].value.stdout);
+  const own = run.bind(null, first);
+  const [held, blocked] = winner === 0 ? [own, next] : [next, own];
+  assert.equal(blocked('status').agents, 3);
+  assert.throws(() => blocked('finish', reservation, closed), /reservation/);
+  assert.throws(() => held('release', entries[winner][1], closed), /reservation/);
+  assert.throws(() => held('guard', entries[winner][1]), /reservation/);
+  assert.throws(() => held('fail', entries[winner][1], 'test', digest(1)), /reservation/);
+  assert.throws(() => held('finish', reservation), /closure/);
+  assert.throws(() => held('reserve', entries[winner][1], 'implement'), /reserved/);
+  held('finish', reservation, closed);
+  assert.throws(() => held('finish', reservation, closed), /reservation/);
+  const id = entries[1 - winner][1];
+  assert.throws(() => blocked('reserve', id, 'review'), /axes/);
+  assert.throws(() => blocked('reserve', id, 'review', 'code', 'code'), /axes/);
+  assert.equal(blocked('reserve', id, 'review', ...axes).units, 3);
+});
+
+test('capacity: first 429 pauses only new model reservations without releasing siblings', t => {
+  const { first, second, repo, root, token, run } = fixture(t);
+  const other = randomUUID();
+  const next = (action, ...args) => JSON.parse(execFileSync(process.execPath,
+    [cli, action, repo, '43', ...args], { cwd: second, stdio: 'pipe', encoding: 'utf8' }));
+  const gap = run(root, 'reserve', '-', 'preflight');
+  assert.throws(() => run(first, 'claim', token, closed), /reservation/);
+  run(root, 'finish', gap.reservation, closed);
+  run(first, 'claim', token, closed);
+  next('claim', other, closed);
+  const review = run(first, 'reserve', token, 'review', 'contract', 'code', 'verification');
+  const active = next('reserve', other, 'implement');
+  assert.throws(() => run(first, 'cooldown', review.reservation, '0'), /backoff/);
+  assert.throws(() => next('cooldown', review.reservation), /reservation/);
+  run(first, 'cooldown', review.reservation);
+  run(first, 'cooldown', review.reservation, '1');
+  assert.equal(next('status').agents, 4);
+  assert.ok(next('status').retryAfterMs > 30000);
+  next('finish', active.reservation, closed);
+  assert.throws(() => next('reserve', other, 'implement'), /cooldown/);
+  const node = next('reserve', other, 'node');
+  assert.throws(() => run(first, 'reserve', token, 'node'), /capacity/);
+  assert.throws(() => next('cooldown', node.reservation), /model/);
+  next('finish', node.reservation, closed);
+  run(first, 'finish', review.reservation, closed, '120000');
+  assert.equal(next('status').agents, 0);
+  assert.ok(next('status').retryAfterMs > 90000);
+});
+
+test('budget: only retry intervals accumulate; crossing 20 minutes persists after worker closure', t => {
+  const { root, first, second, run, token } = fixture(t);
+  run(first, 'claim', token, closed);
+  run(first, 'fail', token, 'build', digest(1));
+  assert.equal(run(first, 'status').retryMs, 0);
+  assert.ok(run(first, 'retry', token, 'build', digest(2)).deadline > Date.now());
+  using db = new DatabaseSync(join(root, '.omo/issue-ownership.sqlite'));
+  // Advance only the active retry's elapsed time, without sleeping or changing the system clock.
+  const elapse = db.prepare('UPDATE retries SET started=started-? WHERE finished IS NULL');
+  assert.equal(elapse.run(700000).changes, 1);
+  run(first, 'recovered', token, closed);
+  const spent = run(first, 'status').retryMs;
+  assert.ok(spent >= 700000);
+  run(first, 'fail', token, 'test', digest(3));
+  run(first, 'release', token, closed);
+  const attempt = randomUUID();
+  run(second, 'claim', attempt, closed);
+  assert.equal(run(second, 'status').retryMs, spent);
+  run(second, 'retry', attempt, 'test', digest(4));
+  assert.equal(elapse.run(500000).changes, 1);
+  assert.throws(() => run(second, 'guard', attempt), /exhausted/);
+  assert.throws(() => run(second, 'reserve', attempt, 'implement'), /exhausted/);
+  run(second, 'release', attempt, closed);
+  assert.equal(run(first, 'status').exhausted, true);
+  assert.equal(run(first, 'status').failures, 2);
+  assert.throws(() => run(first, 'claim', randomUUID(), closed, checked), /exhausted/);
+  assert.throws(() => run(root, 'reserve', '-', 'preflight'), /exhausted/);
+  const retro = run(root, 'reserve', '-', 'retro');
+  run(root, 'finish', retro.reservation, closed);
+  assert.equal(run(root, 'status').exhausted, true);
 });
 
 test('guard: GitHub aliases agree but origin, push destination or branch drift blocks', t => {

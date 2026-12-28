@@ -44,6 +44,7 @@ export function receiptFor(plan, output, ok = true) {
   const current = { ...plan, attempt: plan.attempt ?? 'receipt-run' };
   const hostChecks = {
     ...executionFixture(current, 'host', undefined, output),
+    ...(plan.laneReview && { laneReview: plan.laneReview }),
     status: ok ? 'passed' : 'failed', planDigest, headSha: plan.source.headSha, treeSha: plan.source.treeSha,
     commands: plan.hostChecks.map((command, index) => ({ command, ...fixtureInterval(plan, index),
       exitCode: ok ? 0 : 1, signal: null, spawnError: null })),
@@ -76,6 +77,7 @@ export function receiptFor(plan, output, ok = true) {
   }
   return {
     version: 2, status: ok ? 'passed' : 'failed', profile: plan.profile, identity: plan.identity,
+    ...(plan.laneReview && { laneReview: plan.laneReview }),
     attempt: current.attempt, forceFull: plan.forceFull,
     stages: ['host', 'environment', ...plan.tasks.map(task => task.id), 'aggregate'].map(id => ({ id, status: ok ? 'passed' : 'failed' })),
     source: plan.source, environment: { imageKey: plan.environment.imageKey, lock: plan.environment.lock },

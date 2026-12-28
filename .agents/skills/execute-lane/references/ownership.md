@@ -19,7 +19,7 @@ node "$cli" guard "$repo" "$issue" "$attempt"
 `repo` is `owner/repo` matching both origin URLs (absolute paths for local Git).
 Keep the non-secret attempt UUID with the lead's assignment reference, not in
 the issue or a credential. `status` reports `owned`, `attempts`, `pushAttempted`,
-`failures`, `pending`, `exhausted`, never the UUID. If a prior writer is still
+`failures`, `pending`, `exhausted`, never the attempt UUID. If a prior writer is still
 registered, only after confirming its identity and actual shutdown, run from
 **its** checkout: `node "$cli" release "$repo" "$issue" "$old_attempt" --workers-closed`.
 Missing ID or checkout: stop. Release likewise after normal completion, before
@@ -55,3 +55,38 @@ verify materially new evidence and use `node "$cli" retry "$repo" "$issue" "$att
 One correction applies only to this attempt. Three failures of one cause or
 five total stop the issue across sessions. Neither a claim nor a retry grants
 dispatch, review credit, push, merge or deletion. Recheck current issue and HEAD.
+
+`retry` starts the retry interval and returns its `deadline` (Unix ms).
+Start only when ready to do the corrective work. Stop it at the deadline.
+After verified success of that operation, run `node "$cli" recovered "$repo"
+"$issue" "$attempt" --workers-closed` before unrelated work or CI waits.
+`fail` or `release` also closes the interval. A lost session does not stop
+the clock. `status.retryMs` includes any open interval. **20 cumulative
+minutes per issue** blocks new attempts, retries, dispatch and publication;
+still close reservations and release the writer. Never reset the database.
+
+## Shared capacity
+
+Every participating lead in this clone shares **five model slots and one
+Node suite slot**. Run from the owning worktree using the trusted CLI.
+Before a gap investigation or after releasing the writer, run from the primary
+checkout with `-` in place of the attempt for `preflight` or `retro`.
+Reserve one complete group at a time, using all selected axes from `inspect`:
+
+```sh
+node "$cli" reserve "$repo" "$issue" "$attempt" review contract code verification
+node "$cli" reserve "$repo" "$issue" "$attempt" node
+node "$cli" cooldown "$repo" "$issue" "$reservation" 60000
+node "$cli" finish "$repo" "$issue" "$reservation" --workers-closed
+```
+
+The first two lines are alternatives. Use `implement` or `fix-back` for a
+writer. Keep each returned `reservation` with its actual task IDs; reserve
+`node` separately before any original `pnpm test:node` run. If a slot is
+unavailable, wait for release or `status.retryAfterMs` and recheck eligibility.
+On the first provider 429 immediately use `cooldown` with the remaining
+backoff in ms (default 60000). This pauses new model groups only. If first
+seen at `finish`, append the backoff to that command. Never release running
+siblings. Finish from the same checkout after confirmed group closure or
+confirmed non-launch. Reconcile `status.reservations` for this issue after
+interruption; no automatic expiry. Capacity grants no other authority.

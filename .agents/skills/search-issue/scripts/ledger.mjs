@@ -1,5 +1,6 @@
 import { prepareRun } from './contracts.mjs';
 import { draftState } from './drafts.mjs';
+import { previewIssue } from './issue-text.mjs';
 import { assertLedger, assertReviewerResult, identityDigest } from './ledger-contract.mjs';
 
 export const createLedger = (prepared) => {
@@ -75,7 +76,12 @@ export const buildLedger = (prepared) => {
     });
   }
   ledger = createDrafts(ledger, prepared.domain, scenario.synthesis);
-  return assertLedger({ ...ledger, registration_triage: scenario.registration_triage });
+  const registration_triage = scenario.registration_triage.map((decision) => {
+    if (decision.decision !== 'register' || Object.hasOwn(decision, 'issue_digest')) return decision;
+    const draft = ledger.drafts.find((item) => item.draft_id === decision.draft_id);
+    return { ...decision, issue_digest: previewIssue(ledger, draft).issue_digest };
+  });
+  return assertLedger({ ...ledger, registration_triage });
 };
 
 export const runReadyScenario = async (prepared, outputDirectory) => {

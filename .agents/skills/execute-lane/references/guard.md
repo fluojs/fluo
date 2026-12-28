@@ -74,6 +74,17 @@ Recheck the issue after each worker returns. Never relabel a result with a
 fresh binding. Changed issue, target, outstanding failure, paused work,
 reopened review or lost ownership means stop before writing.
 
+## Accept reviews before requested local CI
+
+Only for a requested [local run](../../verify-local/SKILL.md), run `accept-local`
+from the primary checkout with the `inspect` inputs and `proof` containing
+`binding`, `reviews` and `checks` as below. No remote input is needed. The
+guard validates the current checks and independent reviews and returns
+`{work_sha256,reviews_sha256,headSha,baseSha,reviewAcceptedAt}`. Keep that
+JSON unchanged in an attempt-specific file outside the tracked checkout.
+`reviews_sha256` is `contractDigest(proof.reviews)` in the submitted order.
+This is runner input, not a publication grant or proof of execution.
+
 ## Check one specific operation
 
 Repeat the live inputs. Supply `remote: {repository,issue,branch,tip,prs}`
@@ -92,7 +103,10 @@ For `push`, `create-pr`, or `merge`, supply `proof`:
   by `inspect`. The lead checks actual coverage and output, not just exit 0.
 - `local: null` only if [full reproduction](../../verify-local/SKILL.md) was
   not requested. Otherwise provide `{receiptPath,receiptSha256,reviewAcceptedAt,work_sha256}`
-  for that review. Failed or incomplete runs cannot be omitted.
+  using the original `accept-local` values and the exact receipt bytes.
+  The receipt and runner's `host-launch.json` must bind that same acceptance,
+  strictly before launch. A standalone receipt, another attempt or different
+  reviews cannot count. Failed or incomplete runs cannot be omitted.
 
 Even for the same HEAD, a new attempt requires new commands and reviewer
 responses. Do not add or replace `work_sha256` on returned evidence.

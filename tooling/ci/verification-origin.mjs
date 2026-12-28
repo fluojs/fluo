@@ -84,8 +84,8 @@ export function logOrigin(result, index, digest) {
 
 const byteDigest = bytes => createHash('sha256').update(bytes).digest('hex');
 
-export function hostLaunchSource({ attempt, headSha, treeSha, planDigest, startedAt }) {
-  const bytes = JSON.stringify({ version: 1, attempt, headSha, treeSha, planDigest, startedAt });
+export function hostLaunchSource({ attempt, headSha, treeSha, planDigest, startedAt, laneReview }) {
+  const bytes = JSON.stringify({ version: 1, attempt, headSha, treeSha, planDigest, startedAt, laneReview });
   return { bytes, reference: { path: 'host-launch.json', digest: byteDigest(bytes) } };
 }
 

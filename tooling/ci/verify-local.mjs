@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import {
   buildVerificationPlan,
   digest,
+  matchesLaneReview,
   readVerificationManifest,
   receiptMatchesPlan,
   validateReceiptOriginals,
@@ -38,6 +39,10 @@ export function parseArgs(argv) {
     const value = argv[index];
     if (value === '--plan') options.plan = true;
     else if (value === '--full') options.forceFull = true;
+    else if (value === '--lane-review') {
+      if (options.laneReview || !argv[index + 1]) throw new TypeError('--lane-review requires one acceptance file');
+      options.laneReview = argv[++index];
+    }
     else if (value === '--base-ref') {
       const baseRef = argv[index + 1];
       if (!baseRef) throw new TypeError('--base-ref requires a value');
@@ -93,7 +98,7 @@ function sameIdentity(left, right) {
 
 function usage() {
   return [
-    'Usage: pnpm verify:local [--plan] [--base-ref <sha>] [--profile pr|extended] [--concurrency <positive integer>]',
+    'Usage: pnpm verify:local [--plan] [--base-ref <sha>] [--profile pr|extended] [--concurrency <positive integer>] [--lane-review <file>]',
     '',
     'Runs the exact-head local verification plan and writes a receipt under .omo/verification.',
     '--plan prints the command plan only and never writes a passing receipt.',
@@ -124,9 +129,13 @@ export async function main(argv = process.argv.slice(2)) {
     process.stdout.write(`${usage()}\n`);
     return;
   }
+  const laneReview = options.laneReview ? JSON.parse(readFileSync(options.laneReview, 'utf8')) : undefined;
   const startedAt = time();
   const root = text(dirname(scriptPath), 'git', ['rev-parse', '--show-toplevel']);
   const identity = collectIdentity(root, options.baseRef);
+  if (laneReview !== undefined && (options.profile !== 'pr' || !matchesLaneReview(laneReview, identity, startedAt))) {
+    throw new TypeError('invalid lane review for this launch');
+  }
   const attempt = workflowAttempt() ?? randomUUID();
   const evidenceRoot = resolve(root, '.omo/verification/ci-parity/runner',
     `${identity.headSha}-${randomUUID()}`);
@@ -155,7 +164,7 @@ export async function main(argv = process.argv.slice(2)) {
   let taskResults = [];
   const stages = [];
   try {
-    const launch = recordHostLaunch(plan, output, startedAt);
+    const launch = recordHostLaunch(plan, output, startedAt, laneReview);
     plan.launchDigest = hostLaunchSource(launch).reference.digest;
     mkdirSync(artifactsRoot, { recursive: true });
     writeFileSync(planPath, `${JSON.stringify(plan, null, 2)}\n`);
@@ -201,6 +210,7 @@ export async function main(argv = process.argv.slice(2)) {
     expected: taskResults.flatMap(result => result.artifacts.map(file => resolve(artifactsRoot, file.path))) }, fail);
   const receipt = {
     attempt: plan.attempt,
+    ...(laneReview === undefined ? {} : { laneReview }),
     stages,
     artifacts,
     capabilityTasks: plan.capabilityTasks,

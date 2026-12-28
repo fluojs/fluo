@@ -8,15 +8,20 @@ description: Reproduce full local CI only on explicit request after independent 
 Only the [lead](../execute-lane/SKILL.md) runs this diagnostic, after all
 selected reviewers pass. No path automatically requires a run or waiver.
 Confirm the original issue digest, pinned base SHA, clean reviewed HEAD and
-absence of other writers. Use the canonical runner in the assigned checkout:
+absence of other writers. For a lane, first save the trusted primary guard's
+[`accept-local` output](../execute-lane/references/guard.md#accept-reviews-before-requested-local-ci)
+for this attempt and exact set of reviews. Use the canonical runner in the
+assigned checkout:
 
 ```text
 pnpm verify:local --plan --base-ref <base-sha>
-pnpm verify:local --base-ref <base-sha>
+pnpm verify:local --base-ref <base-sha> --lane-review <absolute-acceptance-json-path>
 ```
 
-The plan is not execution. For a lane, record the current `work_sha256`
-with this run when it starts. Keep actual logs, environment, runner receipt
+The plan is not execution. Omit `--lane-review` only for standalone runs.
+The runner freezes `laneReview` in `host-launch.json` before checks start;
+its digest binds task output to the launch. Keep the original acceptance,
+actual logs, environment, runner receipt
 and exit status. Recheck identity after completion. Report omission as not
 run, never PASS. Resolve applicable failures before publication. A correction
 requires fresh checks and reviews. This stage cannot replace focused tests,

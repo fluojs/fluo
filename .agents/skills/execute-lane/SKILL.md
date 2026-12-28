@@ -9,6 +9,12 @@ The issue is the work specification. The ledger selects issues and grants;
 it does not describe how to solve them. The lead makes decisions. OMO runs
 workers and reports completion. No engine, child supervisor or session replay.
 
+Before **each** OMO assignment (including preflight and retrospective) or
+`pnpm test:node`, [reserve shared capacity](references/ownership.md#shared-capacity)
+from the trusted checkout. No reservation means no launch. Finish the group
+only after all workers and commands stop. Apply the shared cooldown on the
+first 429 and the cumulative retry deadline even after a session change.
+
 ## Start with the issue
 
 1. From the trusted primary checkout read the [published plan](../create-ledger/SKILL.md)

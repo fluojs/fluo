@@ -208,9 +208,11 @@ without input. Remaining findings and eligible briefs follow the existing
 package-local path. The ledger stores the synthesis decisions so resume does
 not rerun semantic grouping. Synthesis cannot grant public registration.
 
-Before filing, supply each public draft title and the exact output of
-`renderIssue(ledger, draft)` from `scripts/registration.mjs` to triage
-alongside the source evidence. For non-public or incomplete records, pass
+Before triage, call `previewIssue(ledger, draft)` from `scripts/issue-text.mjs`
+for each complete public draft. Supply its `draft_id`, source evidence and
+the returned `{title, body, issue_digest}` together. The digest covers the
+title and exact `renderIssue(ledger, draft)` body, including the repository,
+run and draft marker. For non-public or incomplete records, pass
 the routing or missing details instead of a public preview.
 Use only the following public content, as in the human GitHub forms:
 
@@ -271,7 +273,10 @@ The triage task is read-only. The lead alone owns registration:
 
 `decisions.json` is the triage reviewer's array of records, each containing
 `draft_id`, `decision`, `reason`, `labels`, `duplicate_of`, `safety_route`,
-and `confidence`. Registering decisions retain highest priority, ownership,
+and `confidence`. Each `register` decision must also echo the `issue_digest`
+supplied with the reviewed text. Pass the records unchanged; never compute
+or replace a digest on a returned decision. Missing or mismatched digests
+block the batch before any registration lookup. Registering decisions retain highest priority, ownership,
 issue classification, and `source:package-audit` labels. A security label or
 security/support route blocks public registration.
 

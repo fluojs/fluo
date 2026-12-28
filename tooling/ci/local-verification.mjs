@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, isAbsolute, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 
 import { schemaFailure } from '../../.agents/workflow-contracts/schema-validator.mjs';
 import { isProsePath, resolveVerificationScope } from './detect-pr-verification-scope.mjs';
@@ -483,6 +484,12 @@ export function selectedToolsMatch(policy, selected) {
   return policy.pnpm !== undefined && typeof selected.npm === 'string' && /^\d+\.\d+\.\d+$/u.test(selected.npm);
 }
 
+export function matchesLaneReview(review, source, startedAt) {
+  return schemaFailure(receiptSchema.properties.laneReview, review, 'laneReview') === null
+    && review.headSha === source.headSha && review.baseSha === source.baseSha
+    && isoTimestamp(review.reviewAcceptedAt) && Date.parse(review.reviewAcceptedAt) < Date.parse(startedAt);
+}
+
 export function validateReceipt(receipt) {
   const validation = validateEnvelope(receipt);
   if (!validation.valid) return validation;
@@ -518,6 +525,10 @@ function validateEnvelope(receipt) {
     return { valid: false, reason: 'receipt is missing environment or task evidence' };
   }
   const host = receipt.hostChecks;
+  if (!isDeepStrictEqual(receipt.laneReview, host?.laneReview)
+    || (receipt.laneReview !== undefined && !matchesLaneReview(receipt.laneReview, receipt.source, receipt.startedAt))) {
+    return { valid: false, reason: 'receipt lane review mismatch' };
+  }
   const stages = receipt.stages.map(stage => stage.id);
   const expected = ['host', 'environment', ...receipt.taskResults.map(task => task.taskId), 'aggregate'];
   if (!receipt.stages.every(passed) || stages.length !== expected.length

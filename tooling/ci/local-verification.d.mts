@@ -89,6 +89,16 @@ export type VerificationPlan = {
   readonly tasks: readonly VerificationTask[];
 };
 
+export type LaneReview = {
+  readonly work_sha256: string;
+  readonly reviews_sha256: string;
+  readonly reviewAcceptedAt: string;
+  readonly headSha: string;
+  readonly baseSha: string;
+};
+
+export function matchesLaneReview(review: unknown, source: VerificationPlan['source'], startedAt: string): review is LaneReview;
+
 export type VerificationReceiptEvidence = {
   readonly receiptPath: string;
   readonly receiptSha256: string;

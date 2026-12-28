@@ -7,7 +7,7 @@ import { resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import {
   buildVerificationPlan, manifestPath, readVerificationManifest, receiptMatchesPlan,
-  validateReceipt, validateReceiptEvidence,
+  validateReceiptEvidence,
 } from '../../../../tooling/ci/local-verification.mjs';
 import { loadWorkspaceEnvironmentLock } from '../../../../tooling/ci/verification-environment.mjs';
 import { collectIdentity } from '../../../../tooling/ci/verify-local.mjs';
@@ -62,7 +62,7 @@ function candidate(root, input, intake, cleaning) {
   return { cwd, owner, paths, axes, checks, binding, upstream, baseBranch: intake.baseBranch };
 }
 
-function verifyLocal(subject, local) {
+function verifyLocal(subject, local, accepted) {
   if (local === null) { return; }
   const { cwd, binding } = subject;
   const receiptPath = `.omo/verification/${binding.head}.json`;
@@ -70,14 +70,16 @@ function verifyLocal(subject, local) {
   requireMatch(local?.receiptPath === receiptPath && realpathSync(path) === path, 'local verification required');
   const bytes = readFileSync(path);
   const receipt = JSON.parse(bytes);
+  requireMatch(local.work_sha256 === accepted.work_sha256
+    && isDeepStrictEqual(receipt.laneReview, { ...accepted, reviewAcceptedAt: local.reviewAcceptedAt }),
+  'invalid local verification');
   const identity = collectIdentity(cwd, binding.base);
   const plan = buildVerificationPlan({ changedFiles: identity.changedFiles, identity, root: cwd,
     manifest: readVerificationManifest(manifestPath(cwd)), lock: loadWorkspaceEnvironmentLock(cwd),
     forceFull: receipt.forceFull ?? false });
-  requireMatch(hash(bytes) === local.receiptSha256 && receipt.version === 2 && receipt.profile === 'pr'
-    && validateReceipt(receipt).valid && receiptMatchesPlan(receipt, identity, plan)
-    && validateReceiptEvidence(receipt, { worktree: cwd, receiptPath, receiptSha256: local.receiptSha256 }).valid
-    && Date.parse(receipt.startedAt) > Date.parse(local.reviewAcceptedAt), 'invalid local verification');
+  requireMatch(receiptMatchesPlan(receipt, identity, plan)
+    && validateReceiptEvidence(receipt, { worktree: cwd, receiptPath, receiptSha256: local.receiptSha256 }).valid,
+  'invalid local verification');
 }
 
 function verifyWork(subject, proof) {
@@ -96,8 +98,7 @@ function verifyWork(subject, proof) {
     active_axes: axes, reviews: proof.reviews }, policy);
   requireMatch(review.verdict === 'pass', 'review did not pass');
   requireMatch(proof.checks.every(check => check.work_sha256 === work), 'stale check attempt');
-  verifyLocal(subject, proof.local);
-  requireMatch(proof.local === null || proof.local.work_sha256 === work, 'stale local check attempt');
+  return { work_sha256: work, reviews_sha256: contractDigest(proof.reviews), headSha: binding.head, baseSha: binding.base };
 }
 
 function verifyRemote(action, input, subject, authority) {
@@ -175,7 +176,12 @@ export function guard(root, action, input) {
     requireMatch(!paths.some(productionInputClassifier(root, binding.head, binding.mergeBase))
       || paths.some(file => /^\.changeset\/(?!README\.md$)[\w-]+\.md$/u.test(file)
         && git(cwd, 'ls-tree', binding.head, '--', file).startsWith('100644 ')), 'missing changeset');
-    verifyWork(subject, input.proof);
+    const accepted = verifyWork(subject, input.proof);
+    if (action === 'accept-local') {
+      requireMatch(issue.state === 'OPEN', 'not open');
+      return { ...accepted, reviewAcceptedAt: new Date().toISOString() };
+    }
+    verifyLocal(subject, input.proof.local, accepted);
   }
   verifyRemote(action, input, subject, intake.authority);
   requireMatch(isDeepStrictEqual(subject.owner, assertOwner(cwd, repository, issue.number, token))

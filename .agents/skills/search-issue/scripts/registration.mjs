@@ -90,8 +90,7 @@ function pendingDraft(ledger) {
   const next = assertTriage(ledger).find(({ draft }) => !receipts.some((item) => item.draft_id === draft.draft_id));
   if (!['registering', 'blocked'].includes(ledger.status) || !original ||
       !ledger.authority.explicit_harness_invocation || ledger.authority.investigation_only ||
-      next?.decision.decision !== 'register' ||
-      issueDigest({ title: next.draft.title, body: renderIssue(ledger, next.draft) }) !== original) {
+      next?.decision.decision !== 'register' || next.decision.issue_digest !== original) {
     throw new TypeError('Expected a pending registration and confirmed issue number.');
   }
   return next.draft;
@@ -145,7 +144,7 @@ export const registerLedger = ({ domain, ledger, transport, save = () => {} }) =
   let current = ledger;
   let labels;
   const ghCalls = [];
-  for (const { decision, draft } of triaged) {
+  for (const { decision, draft, body } of triaged) {
     if (current.registration_results.some((receipt) => receipt.draft_id === draft.draft_id)) continue;
     let receipt = { draft_id: draft.draft_id, decision: decision.decision,
       issue_number: null, issue_url: null, marker: null };
@@ -157,8 +156,7 @@ export const registerLedger = ({ domain, ledger, transport, save = () => {} }) =
       const marker = registrationMarker(current, draft);
       const matches = transport.lookup(marker);
       if (matches.length > 1) throw new TypeError(`Ambiguous registration lookup for ${draft.draft_id}.`);
-      const body = renderIssue(current, draft);
-      const digest = issueDigest({ title: draft.title, body });
+      const digest = decision.issue_digest;
       const [match] = matches;
       if (match && (match.title !== draft.title || match.body !== body)) {
         throw new TypeError(`Registered issue #${match.number} differs from approved text; reconcile that issue.`);

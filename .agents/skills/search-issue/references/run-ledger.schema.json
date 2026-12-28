@@ -83,6 +83,7 @@
         "properties": {
           "draft_id": { "type": "string", "minLength": 1 },
           "decision": { "enum": ["register", "defer", "reject"] },
+          "issue_digest": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
           "reason": { "type": "string", "minLength": 1 },
           "labels": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
           "duplicate_of": { "type": ["integer", "null"], "minimum": 1 },

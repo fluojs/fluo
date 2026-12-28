@@ -3,8 +3,7 @@ import { lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { schemaFailure } from '../../../workflow-contracts/schema-validator.mjs';
-import { issueDigest } from '../../issue-preflight/scripts/contracts.mjs';
-import { hasText, registrationMarker, renderIssue } from './issue-text.mjs';
+import { hasText, previewIssue, registrationMarker } from './issue-text.mjs';
 import { prepareRun } from './contracts.mjs';
 import { draftState } from './drafts.mjs';
 
@@ -69,10 +68,6 @@ export const assertTriage = (ledger, catalog = domain) => {
         throw new TypeError(`Unexpected package labels for ${decision.draft_id}.`);
       }
       const priority = draft.labels.find((label) => label.startsWith('priority:'));
-      if ([...draft.findings, ...draft.rd_briefs].some((record) =>
-        Object.hasOwn(record, 'safety_route') && record.safety_route !== 'public-issue')) {
-        throw new TypeError(`Non-public source in ${decision.draft_id}.`);
-      }
       if (decision.safety_route !== 'public-issue' || !['high', 'medium'].includes(decision.confidence) ||
           decision.duplicate_of !== null || !decision.labels.includes(priority) ||
           decision.labels.filter((label) => label.startsWith('priority:')).length !== 1 ||
@@ -82,6 +77,11 @@ export const assertTriage = (ledger, catalog = domain) => {
           decision.labels.includes('scope:security')) {
         throw new TypeError(`Unsafe registration decision: ${decision.draft_id}.`);
       }
+      const preview = previewIssue(ledger, draft);
+      if (decision.issue_digest !== preview.issue_digest) {
+        throw new TypeError(`Missing or mismatched triage issue_digest for ${decision.draft_id}.`);
+      }
+      return { decision, draft, body: preview.body };
     }
     return { decision, draft };
   });
@@ -138,14 +138,14 @@ export const assertLedger = (ledger) => {
     }
     receiptIds.add(receipt.draft_id);
     if (receipt.no_create) {
-      if (receipt.issue_digest !== issueDigest({ title: draft.title, body: renderIssue(ledger, draft) }) ||
+      if (receipt.issue_digest !== decision.issue_digest ||
           receipt.issue_number !== null || receipt.issue_url !== null ||
           receipt.marker !== null || receipt.decision !== 'register' ||
           !ledger.authority.explicit_harness_invocation || ledger.authority.investigation_only) {
         throw new TypeError('Invalid non-creation receipt.');
       }
     } else if (receipt.issue_number !== null) {
-      if (!receipt.issue_digest || receipt.issue_digest !== issueDigest({ title: draft.title, body: renderIssue(ledger, draft) })) {
+      if (!receipt.issue_digest || receipt.issue_digest !== decision.issue_digest) {
         throw new TypeError(`Missing or changed approved text for #${receipt.issue_number}; reconcile that issue.`);
       }
       if (receipt.decision !== 'register' || !ledger.authority.explicit_harness_invocation ||

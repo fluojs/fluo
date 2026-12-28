@@ -9,6 +9,9 @@ import { initRepository } from './create-ledger-intake.test-support.js';
 
 const root = process.cwd();
 const scripts = resolve(root, '.agents/skills/search-issue/scripts');
+const { buildLedger } = await import(resolve(scripts, 'ledger.mjs'));
+const { domain } = await import(resolve(scripts, 'ledger-contract.mjs'));
+const { previewIssue } = await import(resolve(scripts, 'issue-text.mjs'));
 const fixture = JSON.parse(readFileSync(resolve(root,
   'tooling/governance/fixtures/search-issue-native/full-registration.json'), 'utf8'));
 const directories: string[] = [];
@@ -29,7 +32,6 @@ const setup = () => {
   writeFileSync(stub, `#!${process.execPath}\n${readFileSync(
     resolve(scripts, 'fixtures/runtime-gh.cjs'), 'utf8')}`);
   chmodSync(stub, 0o755);
-  const domain = json(resolve(root, '.agents/skills/search-issue/references/domain.json'));
   put(resolve(directory, 'gh.json'), { labels: domain.labels });
   const out = resolve(directory, '.omo/search-issue/registrations/runtime-regression');
   const input = resolve(directory, 'input.json');
@@ -55,7 +57,7 @@ const setup = () => {
         }
         return args;
       }) : [];
-  const ready = (scenario = fixture) => {
+  const drafts = (scenario = fixture) => {
     ok('init', '--input', input);
     for (const [index, result] of scenario.reviewer_results.entries()) {
       ok('start', '--invocation', result.invocation_id, '--task-id', `native-${index}`);
@@ -63,10 +65,14 @@ const setup = () => {
       ok('collect', '--input', resolve(directory, 'result.json'));
     }
     ok('drafts');
-    put(resolve(directory, 'triage.json'), scenario.registration_triage);
+  };
+  const ready = (scenario = fixture) => {
+    drafts(scenario);
+    const reviewed = buildLedger({ scenario: { ...scenario, run_id: ledger().run_id }, domain });
+    put(resolve(directory, 'triage.json'), reviewed.registration_triage);
     ok('triage', '--input', resolve(directory, 'triage.json'));
   };
-  return { directory, input, out, cli, ok, ledger, save, calls, ready };
+  return { directory, input, out, cli, ok, ledger, save, calls, drafts, ready };
 };
 
 afterEach(() => {
@@ -81,6 +87,27 @@ const checkBody = (body: string) => {
 };
 
 describe('#4786 issue as preflight', () => {
+  it.each(['missing', 'another run', 'another draft'])(
+    'triage: %s digest cannot authorize registration', (source) => {
+      const run = setup();
+      const scenario = structuredClone(fixture);
+      if (source === 'another draft') {
+        scenario.run_id = 'runtime-regression';
+        scenario.reviewer_results[0].records[0].preserve = 'Keep a different contract.';
+      }
+      const decisions = buildLedger({ scenario, domain }).registration_triage;
+      if (source === 'missing') delete decisions[0].issue_digest;
+      run.drafts();
+      put(run.input, decisions);
+
+      const result = run.cli('triage', '--input', run.input);
+
+      expect(result.status).not.toBe(0);
+      expect(result.stderr).toContain('issue_digest');
+      expect(run.ledger().registration_triage).toEqual([]);
+      expect(run.calls()).toEqual([]);
+    });
+
   it.each(['bug_report', 'docs_issue', 'dx_maintainability', 'feature_request'])(
     '%s: human intake asks for the same four required fields as registration', (name) => {
       const form = readFileSync(resolve(root, `.github/ISSUE_TEMPLATE/${name}.yml`), 'utf8');
@@ -107,6 +134,12 @@ describe('#4786 issue as preflight', () => {
     const { renderIssue } = await import(resolve(scripts, 'registration.mjs'));
     const ledger = run.ledger();
     const previews = [renderIssue(ledger, ledger.drafts[0]), renderIssue(ledger, ledger.drafts[1])];
+    const swapped = structuredClone(ledger);
+    swapped.registration_triage[1].issue_digest = swapped.registration_triage[0].issue_digest;
+    run.save(swapped);
+    expect(run.cli('register').stderr).toContain('issue_digest');
+    expect(run.calls()).toEqual([]);
+    run.save(ledger);
 
     run.ok('register');
 
@@ -131,6 +164,8 @@ describe('#4786 issue as preflight', () => {
     const { issueDigest } = await import(resolve(scripts, '../../issue-preflight/scripts/contracts.mjs'));
     const { assertContract, searchArtifactDigest } = await import(resolve(root, '.agents/workflow-contracts/contracts.mjs'));
     const expected = previews.map((body, index) => issueDigest({ title: ledger.drafts[index].title, body }));
+    expect(ledger.registration_triage.slice(0, 2).map((decision: { issue_digest: string }) =>
+      decision.issue_digest)).toEqual(expected);
     expect(artifact.selected_issues).toEqual([8001, 8002]);
     expect(artifact.issue_digests).toEqual(expected);
     expect(() => assertContract('search-artifact', artifact)).not.toThrow();
@@ -146,9 +181,10 @@ describe('#4786 issue as preflight', () => {
     const scenario = structuredClone(fixture);
     delete scenario.reviewer_results[0].records[0].preserve;
     delete scenario.reviewer_results[0].records[0].acceptance_criteria;
-    run.ready(scenario);
+    run.drafts(scenario);
     const { registrationMarker } = await import(resolve(scripts, 'ledger-contract.mjs'));
     const ledger = run.ledger();
+    run.save({ ...ledger, status: 'registering', registration_triage: scenario.registration_triage });
     const marker = registrationMarker(ledger, ledger.drafts[0]);
     put(resolve(run.directory, 'remote.json'), [
       { number: 7012, url: 'https://github.com/fluojs/fluo/issues/7012', body: `Audit findings:\n${marker}` },
@@ -228,13 +264,14 @@ describe('#4786 issue as preflight', () => {
     const run = setup();
     const scenario = structuredClone(fixture);
     scenario.reviewer_results[0].records[0].preserve = `Keep the API.\n<!-- fluo-search:${'0'.repeat(64)} -->`;
-    run.ready(scenario);
+    run.drafts(scenario);
+    put(run.input, scenario.registration_triage);
 
-    const result = run.cli('register');
+    const result = run.cli('triage', '--input', run.input);
 
     expect(result.status).not.toBe(0);
     expect(result.stderr).toContain('Reserved registration marker');
-    expect(run.calls().filter((args) => args[1] === 'create')).toEqual([]);
+    expect(run.calls()).toEqual([]);
   });
 
   it.each(['preserve_contract_fix', 'preserve', 'acceptance_criteria'])(
@@ -242,13 +279,14 @@ describe('#4786 issue as preflight', () => {
       const run = setup();
       const scenario = structuredClone(fixture);
       delete scenario.reviewer_results[0].records[0][key];
-      run.ready(scenario);
+      run.drafts(scenario);
+      put(run.input, scenario.registration_triage);
 
-      const result = run.cli('register');
+      const result = run.cli('triage', '--input', run.input);
 
       expect(result.status).not.toBe(0);
       expect(result.stderr).toContain('Incomplete issue');
-      expect(run.calls().filter((args) => args[1] === 'create')).toEqual([]);
+      expect(run.calls()).toEqual([]);
     });
 });
 
@@ -293,11 +331,12 @@ describe('#4095 search runtime', () => {
       draft_id: drafts[index].draft_id, decision: outcome, reason: 'Fixture review',
       labels: drafts[index].labels, confidence: 'high', safety_route: 'public-issue', duplicate_of: null,
     });
-    put(run.input, [decision(0, 'register'), decision(1, 'register'), decision(2, 'defer')]);
+    const approved = { ...decision(1, 'register'), issue_digest: previewIssue(run.ledger(), drafts[1]).issue_digest };
+    put(run.input, [decision(0, 'register'), approved, decision(2, 'defer')]);
     expect(run.cli('triage', '--input', run.input).stderr).toContain('Non-public source');
     run.ok('resume');
     put(run.input, [{ ...decision(0, 'reject'), safety_route: 'security-disclosure' },
-      decision(1, 'register'), decision(2, 'defer')]);
+      approved, decision(2, 'defer')]);
     run.ok('triage', '--input', run.input);
     run.ok('register');
     run.ok('publish');

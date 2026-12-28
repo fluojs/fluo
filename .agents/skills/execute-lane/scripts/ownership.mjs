@@ -1,7 +1,11 @@
 import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { lstatSync, mkdirSync, realpathSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { reviewerTargets, stageTargets } from './dispatch-targets.mjs';
+
+const retryLimit = 20 * 60_000;
 
 function requireThat(condition, reason) {
   if (!condition) { throw new Error(reason); }
@@ -57,6 +61,40 @@ function storage(primary, create) {
   return file;
 }
 
+// A reservation covers one whole OMO group, not a worker lifecycle or permission.
+function reserve(db, key, checkout, [stage, ...axes], { agents, node, retryAfterMs }) {
+  const model = stage !== 'node';
+  if (stage === 'review') {
+    requireThat(axes.length && new Set(axes).size === axes.length &&
+      axes.every(axis => Object.hasOwn(reviewerTargets, axis)), 'Expected complete review axes');
+  } else {
+    requireThat((!model || Object.hasOwn(stageTargets, stage)) && !axes.length, 'Unknown stage');
+  }
+  const units = axes.length || 1;
+  requireThat(!db.prepare('SELECT 1 FROM slots WHERE subject=? AND model=?').get(key, Number(model)), 'Already reserved');
+  requireThat(!model || !retryAfterMs, 'Shared model cooldown');
+  requireThat(model ? agents + units <= 5 : !node, 'Insufficient shared capacity');
+  const reservation = randomUUID();
+  db.prepare('INSERT INTO slots VALUES(?,?,?,?,?)').run(reservation, key, checkout, Number(model), units);
+  return { reservation, units };
+}
+
+function updateSlots(db, key, checkout, action, id, args, now) {
+  const slot = db.prepare('SELECT * FROM slots WHERE id=? AND subject=? AND checkout=?').get(id, key, checkout);
+  requireThat(slot, 'Unknown reservation');
+  if (action === 'finish') {
+    requireThat(args.shift() === '--workers-closed', 'Confirm worker closure first');
+    db.prepare('DELETE FROM slots WHERE id=?').run(id);
+  }
+  if (action === 'cooldown' || args.length) {
+    const delay = Number(args.shift() ?? 60000);
+    requireThat(slot.model && Number.isSafeInteger(delay) && delay > 0 && Number.isSafeInteger(now + delay),
+      'Expected model backoff in milliseconds');
+    db.prepare('UPDATE cooldown SET until_ms=MAX(until_ms,?)').run(now + delay);
+  }
+  requireThat(!args.length, 'Unexpected arguments');
+}
+
 function ownership(root, repository, issue, action, token, ...args) {
   requireThat(Number.isSafeInteger(issue) && issue > 0, 'Invalid issue');
   requireThat(realpathSync(root) === git(root, 'rev-parse', '--show-toplevel'), 'Expected worktree root');
@@ -68,11 +106,12 @@ function ownership(root, repository, issue, action, token, ...args) {
   const branch = git(root, 'branch', '--show-current');
   const key = `${repo}#${issue}`;
   const readOnly = action === 'guard' || action === 'status';
-  if (action !== 'status') {
+  const unowned = action === 'reserve' && token === '-' && ['preflight', 'retro'].includes(args[0]);
+  if (action !== 'status' && !unowned) {
     requireThat(typeof token === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u.test(token),
       'Expected fresh attempt UUID');
   }
-  if (action === 'claim' || action === 'release') {
+  if (action === 'claim' || action === 'release' || action === 'recovered') {
     requireThat(args.shift() === '--workers-closed', 'Confirm ownership and worker closure first');
   }
   if (action === 'claim') {
@@ -80,14 +119,16 @@ function ownership(root, repository, issue, action, token, ...args) {
     requireThat(!git(root, 'status', '--porcelain', '--untracked-files=all'), 'Preserve dirty worktree');
     requireThat(!args.length || (args.length === 1 && args[0] === '--remote-checked'), 'Unexpected arguments');
   }
-  const file = storage(primary, action === 'claim');
+  const initialize = action === 'claim' || unowned;
+  const file = storage(primary, initialize);
   if (!file && action === 'status' && token === undefined) {
-    return { owned: false, attempts: 0, pushAttempted: false, failures: 0, pending: null, exhausted: false };
+    return { owned: false, attempts: 0, pushAttempted: false, failures: 0, pending: null, exhausted: false,
+      agents: 0, node: 0, retryAfterMs: 0, retryMs: 0, reservations: [] };
   }
   requireThat(file, 'Missing ownership store');
   using db = new DatabaseSync(file, { readOnly, timeout: 5000 });
   db.exec(readOnly ? 'BEGIN' : 'BEGIN IMMEDIATE');
-  if (action === 'claim') {
+  if (initialize) {
     db.exec(`CREATE TABLE IF NOT EXISTS attempts (
       token TEXT PRIMARY KEY, subject TEXT NOT NULL, checkout TEXT NOT NULL, branch TEXT NOT NULL,
       closed INTEGER NOT NULL DEFAULT 0, push_head TEXT
@@ -98,9 +139,27 @@ function ownership(root, repository, issue, action, token, ...args) {
       subject TEXT NOT NULL, cause TEXT NOT NULL, evidence TEXT NOT NULL, send_token TEXT
     ) STRICT;
     CREATE TABLE IF NOT EXISTS retries (
-      failure INTEGER NOT NULL, token TEXT NOT NULL, evidence TEXT NOT NULL, PRIMARY KEY(failure,token)
-    ) STRICT;`);
+      failure INTEGER NOT NULL, token TEXT NOT NULL, evidence TEXT NOT NULL,
+      started INTEGER NOT NULL, finished INTEGER, PRIMARY KEY(failure,token)
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS slots (
+      id TEXT PRIMARY KEY, subject TEXT NOT NULL, checkout TEXT NOT NULL, model INTEGER NOT NULL,
+      units INTEGER NOT NULL, UNIQUE(subject,model)
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS cooldown (id INTEGER PRIMARY KEY, until_ms INTEGER NOT NULL) STRICT;
+    INSERT OR IGNORE INTO cooldown VALUES (1,0);`);
   }
+  const now = Date.now();
+  if (action === 'finish' || action === 'cooldown') {
+    updateSlots(db, key, checkout, action, token, args, now);
+    db.exec('COMMIT');
+    return {};
+  }
+  const slots = db.prepare('SELECT * FROM slots').all();
+  const reservations = slots.filter(s => s.subject === key).map(s => s.id);
+  const capacity = { agents: slots.reduce((n, s) => n + s.model * s.units, 0),
+    node: slots.filter(s => !s.model).length,
+    retryAfterMs: Math.max(0, db.prepare('SELECT until_ms FROM cooldown').get().until_ms - now) };
   const history = db.prepare('SELECT * FROM attempts WHERE subject=? ORDER BY rowid').all(key);
   const owner = history.find(attempt => !attempt.closed);
   const sends = history.filter(attempt => attempt.push_head !== null);
@@ -108,16 +167,33 @@ function ownership(root, repository, issue, action, token, ...args) {
   let pushAttempted = Boolean(send);
   const failures = db.prepare('SELECT rowid,* FROM failures WHERE subject=? ORDER BY rowid').all(key);
   const last = failures.at(-1);
-  const exhausted = failures.length >= 5 || failures.some(f => failures.filter(g => f.cause === g.cause).length >= 3);
+  const retries = db.prepare('SELECT started,finished FROM retries JOIN attempts USING(token) WHERE subject=?').all(key);
+  const active = retries.find(r => r.finished === null);
+  requireThat(!active || now >= active.started, 'Retry clock moved backwards');
+  const retryMs = retries.reduce((ms, r) => ms + (r.finished ?? now) - r.started, 0);
+  const exhausted = retryMs >= retryLimit || failures.length >= 5 ||
+    failures.some(f => failures.filter(g => f.cause === g.cause).length >= 3);
   const pending = last && (!owner || !db.prepare('SELECT 1 FROM retries WHERE failure=? AND token=?').get(last.rowid, owner.token));
   if (action === 'status') {
     requireThat(token === undefined, 'Unexpected status arguments');
     return { owned: !!owner, attempts: history.length, pushAttempted, failures: failures.length,
-      pending: pending ? last.cause : null, exhausted };
+      pending: pending ? last.cause : null, exhausted, ...capacity, reservations, retryMs };
   }
-  if (action !== 'claim') {
+  if (unowned) {
+    requireThat(!owner && realpathSync(root) === primary, 'Expected unowned issue at primary checkout');
+  } else if (action !== 'claim') {
     requireThat(owner?.token === token && owner.checkout === checkout, 'Not current owner');
     requireThat(action === 'release' || owner.branch === branch, 'Owner branch changed');
+  }
+  if (action === 'reserve') {
+    requireThat((unowned && args[0] === 'retro') || (!pending && !exhausted), 'Unresolved failure or exhausted budget');
+    const result = reserve(db, key, checkout, args, capacity);
+    db.exec('COMMIT');
+    return result;
+  }
+  requireThat(!reservations.length, 'Outstanding reservation');
+  if (active && ['fail', 'release', 'recovered'].includes(action)) {
+    db.prepare('UPDATE retries SET finished=? WHERE token=? AND finished IS NULL').run(now, token);
   }
   // A confirmed non-send applies to exactly one closed attempt, not every
   // future attempt on this issue. Recording the next intent consumes it.
@@ -134,8 +210,10 @@ function ownership(root, repository, issue, action, token, ...args) {
       requireThat(!exhausted && pending && last.cause === cause && !failures.some(f => f.evidence === digest) &&
         !db.prepare('SELECT 1 FROM retries JOIN attempts USING(token) WHERE subject=? AND evidence=?').get(key, digest),
       'New evidence and available budget required');
-      db.prepare('INSERT INTO retries VALUES(?,?,?)').run(last.rowid, token, digest);
+      db.prepare('INSERT INTO retries VALUES(?,?,?,?,NULL)').run(last.rowid, token, digest, now);
     }
+  } else if (action === 'recovered') {
+    requireThat(active && !exhausted, 'No active retry or exhausted budget');
   } else if (action === 'release') {
     db.prepare('UPDATE attempts SET closed=1 WHERE token=?').run(token);
   } else if (action === 'claim') {
@@ -162,6 +240,7 @@ function ownership(root, repository, issue, action, token, ...args) {
   requireThat(!args.length, 'Unexpected arguments');
   db.exec('COMMIT');
   return { pushAttempted: pushAttempted || action === 'push-intent', attempts: history.length + Number(action === 'claim'),
+    ...(action === 'retry' && { deadline: now + retryLimit - retryMs }),
     ...(action === 'guard' && retryPush && { retryPush: true }) };
 }
 

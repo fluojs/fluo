@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
 
+import { issueDigest } from '../../issue-preflight/scripts/contracts.mjs';
+
 const digest = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 export const registrationMarker = (ledger, draft) =>
   `<!-- fluo-search:${digest({ repository: ledger.repository, run_id: ledger.run_id, draft })} -->`;
@@ -34,4 +36,9 @@ export const renderIssue = (ledger, draft) => {
     throw new TypeError(`Reserved registration marker in ${draft.draft_id}.`);
   }
   return `${body}\n\n${registrationMarker(ledger, draft)}`;
+};
+
+export const previewIssue = (ledger, draft) => {
+  const issue = { title: draft.title, body: renderIssue(ledger, draft) };
+  return { ...issue, issue_digest: issueDigest(issue) };
 };

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test from 'node:test';
 
@@ -8,6 +8,9 @@ import { fixture, git, registration } from './guard.fixture.mjs';
 import { contractDigest, issueDigest } from '../../issue-preflight/scripts/contracts.mjs';
 import { searchArtifact } from '../../search-issue/scripts/publication.mjs';
 import { productionManifestDigest } from '../../../../tooling/governance/package-production-inputs.mjs';
+import { materializeReceipt } from '../../../../tooling/ci/fixtures/receipt.mjs';
+import { buildVerificationPlan, digest } from '../../../../tooling/ci/local-verification.mjs';
+import { collectIdentity } from '../../../../tooling/ci/verify-local.mjs';
 
 test('origin: ownership and intake agree on GitHub aliases but not another fetch or push target', t => {
   const { root, allow, deny, input } = fixture(t);
@@ -41,8 +44,7 @@ test('external prerequisite: require its merge on base without granting work on 
   deny('merge', /confirmed/, { ...input, issue: { ...input.issue, number: 999 } });
 });
 
-test('review floor: prose cannot lose lead-selected axes between inspect, push and merge', t => {
-  const { root, cwd, allow, deny, input, pr, collect, own } = fixture(t);
+function documentationChange({ root, cwd, input }) {
   mkdirSync(resolve(cwd, 'tooling/governance'), { recursive: true });
   const manifest = JSON.parse(readFileSync(resolve(cwd, 'package.json')));
   writeFileSync(resolve(cwd, 'tooling/governance/package-production-inputs.json'), JSON.stringify({
@@ -56,6 +58,12 @@ test('review floor: prose cannot lose lead-selected axes between inspect, push a
   writeFileSync(resolve(cwd, 'README.md'), 'Example: 42\n');
   git(cwd, 'add', 'README.md');
   git(cwd, 'commit', '-m', 'documentation only');
+}
+
+test('review floor: prose cannot lose lead-selected axes between inspect, push and merge', t => {
+  const context = fixture(t);
+  const { allow, deny, input, pr, collect, own } = context;
+  documentationChange(context);
   const axes = ['contract', 'code', 'verification'];
   const prose = allow('inspect');
   assert.deepEqual(prose.axes, ['contract']);
@@ -75,6 +83,69 @@ test('review floor: prose cannot lose lead-selected axes between inspect, push a
   deny('merge', /stale/, { ...weaker, axes: ['contract'], prNumber: pr.number });
   deny('merge', /stale/, { ...weaker, prNumber: pr.number, proof: { ...weaker.proof, binding: prose.binding } });
   assert.equal(allow('merge').head, selected.binding.head);
+});
+
+test('merge: same HEAD reclaimed after push -> reject rewrapped local CI from the previous attempt', t => {
+  const context = fixture(t);
+  const { cwd, input, own, pr, allow, deny, collect } = context;
+  mkdirSync(resolve(cwd, 'tooling/ci'), { recursive: true });
+  for (const file of ['environment.lock.json', 'local-verification-manifest.json']) {
+    copyFileSync(new URL(`../../../../tooling/ci/${file}`, import.meta.url), resolve(cwd, 'tooling/ci', file));
+  }
+  const { packageManager } = JSON.parse(readFileSync(new URL('../../../../package.json', import.meta.url)));
+  const manifest = resolve(cwd, 'package.json');
+  writeFileSync(manifest, JSON.stringify({ ...JSON.parse(readFileSync(manifest)), packageManager }));
+  documentationChange(context);
+  input.axes = ['contract', 'code', 'verification'];
+  input.proof = collect(allow('inspect').binding);
+  const identity = collectIdentity(cwd, input.base);
+  const plan = buildVerificationPlan({ changedFiles: identity.changedFiles, identity, root: cwd });
+  const receiptPath = `.omo/verification/${identity.headSha}.json`;
+  const save = receipt => {
+    const bytes = JSON.stringify(receipt);
+    writeFileSync(resolve(cwd, receiptPath), bytes);
+    return { receiptPath, receiptSha256: digest(bytes) };
+  };
+  const run = laneReview => {
+    const launchTime = new Date(Date.parse(laneReview.reviewAcceptedAt) + 1).toISOString();
+    return materializeReceipt({ ...plan, laneReview, launchTime, hostTime: launchTime });
+  };
+  const accepted = allow('accept-local');
+  const receipt = run(accepted);
+  const local = { ...save(receipt), reviewAcceptedAt: accepted.reviewAcceptedAt, work_sha256: accepted.work_sha256 };
+  input.proof.local = local;
+  own('push-intent');
+  input.remote.tip = identity.headSha;
+  input.prNumber = pr.number;
+  input.remote.prs = [{ ...pr, headSha: identity.headSha, verify: { ...pr.verify, headSha: identity.headSha } }];
+  assert.equal(allow('merge').head, identity.headSha);
+  input.proof.reviews[0].observations.push('Different accepted evidence at the same HEAD');
+  deny('merge', /invalid local verification/);
+  input.proof.reviews[0].observations.pop();
+  input.proof.local = { ...local, reviewAcceptedAt: '2000-01-01T00:00:00.000Z' };
+  deny('merge', /invalid local verification/);
+
+  own('release', '--workers-closed');
+  input.token = randomUUID();
+  own('claim', '--workers-closed', '--remote-checked');
+  const { binding, work_sha256 } = allow('inspect');
+  input.proof = collect(binding);
+  input.proof.local = { ...local, work_sha256 };
+
+  assert.notEqual(work_sha256, local.work_sha256);
+  deny('merge', /invalid local verification/);
+  const current = allow('accept-local');
+  input.proof.local.reviewAcceptedAt = current.reviewAcceptedAt;
+  deny('merge', /invalid local verification/);
+  Object.assign(input.proof.local, save({ ...receipt, laneReview: current }));
+  deny('merge', /invalid local verification/);
+  Object.assign(input.proof.local, save(materializeReceipt(plan)));
+  deny('merge', /invalid local verification/);
+  Object.assign(input.proof.local, save(materializeReceipt({ ...plan, laneReview: current,
+    launchTime: current.reviewAcceptedAt, hostTime: current.reviewAcceptedAt })));
+  deny('merge', /invalid local verification/);
+  Object.assign(input.proof.local, save(run(current)));
+  assert.equal(allow('merge').head, identity.headSha);
 });
 
 test('number intake: registration survives a different ledger and removal of both marker and scope', t => {
