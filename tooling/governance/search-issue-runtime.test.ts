@@ -640,8 +640,14 @@ describe('#4095 search runtime', () => {
         .toEqual([run.ledger().registration_results[0].issue_digest]);
     });
 
-  it.each(['title', 'body', 'marker'])(
-    'reconcile: approved %s correction resolves only the lost send and preserves the original digest', async (field) => {
+  it.each([
+    { field: 'title', check: 'approval' },
+    { field: 'body', check: 'approval' },
+    { field: 'marker', check: 'approval' },
+    { field: 'marker', check: 'invalid remote target' },
+    { field: 'marker', check: 'conflicting identity' },
+  ])(
+    'reconcile: approved $field correction resolves only the lost send and preserves the original digest ($check)', async ({ field, check }) => {
       const run = setup();
       const scenario = structuredClone(fixture);
       if (field === 'title') {
@@ -671,20 +677,31 @@ describe('#4095 search runtime', () => {
         run.ok('resume');
         return run.cli('reconcile', '--issue', String(issue.number));
       };
-      expect(reconcile().stderr).toContain('issue registration mismatch');
-      put(receipt, { ...approval, original: '0'.repeat(64) });
-      expect(reconcile().stderr).toContain('issue registration mismatch');
-      put(receipt, approval);
-      if (field === 'marker') {
-        for (const invalid of [{ pull_request: {} }, { state: 'closed' }, { url: 'https://github.com/other/repo/issues/8001' },
-          { title: 'Edited again' }]) {
-          put(path, [{ ...edited, ...invalid }]);
-          expect(reconcile().status).not.toBe(0);
-        }
-        put(path, [edited, { ...issue, number: 8002, url: 'https://github.com/fluojs/fluo/issues/8002' }]);
-        expect(reconcile().status).not.toBe(0);
-        put(path, [edited]);
+      if (check === 'approval') {
+        expect(reconcile().stderr).toContain('issue registration mismatch');
+        put(receipt, { ...approval, original: '0'.repeat(64) });
+        expect(reconcile().stderr).toContain('issue registration mismatch');
       }
+      put(receipt, approval);
+      if (check === 'invalid remote target') {
+        for (const invalid of [{ pull_request: {} }, { state: 'closed' }, { url: 'https://github.com/other/repo/issues/8001' }]) {
+          put(path, [{ ...edited, ...invalid }]);
+          const result = reconcile();
+          expect(result.status).not.toBe(0);
+          expect(result.stderr).toContain('Invalid or ambiguous registration target');
+        }
+      }
+      if (check === 'conflicting identity') {
+        put(path, [{ ...edited, title: 'Edited again' }]);
+        const changed = reconcile();
+        expect(changed.status).not.toBe(0);
+        expect(changed.stderr).toContain('issue registration mismatch');
+        put(path, [edited, { ...issue, number: 8002, url: 'https://github.com/fluojs/fluo/issues/8002' }]);
+        const duplicate = reconcile();
+        expect(duplicate.status).not.toBe(0);
+        expect(duplicate.stderr).toContain('Invalid or ambiguous registration target');
+      }
+      put(path, [edited]);
       expect(run.ledger().pending_issue_digest).toBe(original);
 
       const result = reconcile();
