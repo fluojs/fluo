@@ -109,7 +109,9 @@ The ledger states are `intake`, `running`, `triage`, `registering`,
 ### Executable ledger commands
 
 Every real transition uses `node .agents/skills/search-issue/scripts/run.mjs`.
-Pass `--root <repository-root> --out <run-directory>` to every command.
+Pass `--root <primary-checkout> --out <run-directory>` to every command.
+Use the same primary checkout as issue intake. Linked worktrees and
+repositories with a different fetch or push destination cannot register.
 Use exactly `.omo/search-issue/registrations/<run-id>` under that root. The guard reads the same directory before assignment.
 Commands acquire an exclusive run lock and save validated transitions atomically.
 Concurrent writers fail rather than racing registration.

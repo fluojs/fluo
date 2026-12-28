@@ -8,6 +8,9 @@ import { dirname, resolve } from 'node:path';
 import { approvalBinding } from '../../create-ledger/scripts/approval-contracts.mjs';
 import { contractDigest, issueDigest } from '../../issue-preflight/scripts/contracts.mjs';
 import { searchArtifactDigest } from '../../../workflow-contracts/contracts.mjs';
+import { prepareRun } from '../../search-issue/scripts/contracts.mjs';
+import { buildLedger } from '../../search-issue/scripts/ledger.mjs';
+import { applyTriage, renderIssue } from '../../search-issue/scripts/registration.mjs';
 
 const source = resolve(import.meta.dirname, '../../../..');
 const repository = 'example/fluo';
@@ -18,6 +21,25 @@ const env = {
 };
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 export const git = (cwd, ...args) => execFileSync('git', args, { cwd, env, stdio: 'pipe', encoding: 'utf8' }).trim();
+
+export function registration(root, issue, repositoryName = issue.repository) {
+  const scenario = JSON.parse(readFileSync(resolve(source,
+    'tooling/governance/fixtures/search-issue-native/full-registration.json'), 'utf8'));
+  scenario.repository = repositoryName;
+  scenario.fake_issue_numbers.D1 = issue.number;
+  const prepared = prepareRun(scenario);
+  const run = buildLedger(prepared);
+  const registered = applyTriage({ ledger: run, domain: prepared.domain, scenario }).ledger;
+  const [receipt] = registered.registration_results;
+  const [draft] = run.drafts;
+  const original = { ...issue, title: draft.title, body: renderIssue(run, draft) };
+  const directory = resolve(root, '.omo/search-issue/registrations', run.run_id);
+  mkdirSync(directory, { recursive: true });
+  const file = resolve(directory, 'ledger.json');
+  const save = patch => writeFileSync(file, JSON.stringify({ ...registered, ...patch }));
+  const pending = { pending_issue_digest: receipt.issue_digest, registration_results: [] };
+  return { file, save, receipt, original, pending };
+}
 
 function publish(root, registered, retryPolicy) {
   const { intake, artifacts, plan, approvals, recommend_issues, recommended_issue_numbers } = JSON.parse(

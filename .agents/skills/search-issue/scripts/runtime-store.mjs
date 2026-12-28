@@ -6,7 +6,8 @@ import { randomUUID } from 'node:crypto';
 import { basename, dirname, relative, resolve, sep } from 'node:path';
 
 import { registrationDirectory } from '../../../workflow-contracts/lane-storage.mjs';
-import { assertLedger, planningHandoff } from './ledger-contract.mjs';
+import { assertPrimaryRepository } from '../../execute-lane/scripts/ownership.mjs';
+import { assertLedger, assertStoredLedger, planningHandoff } from './ledger-contract.mjs';
 import { publishSearchArtifact } from './publish-search-artifact.mjs';
 import { registeredIssues, searchArtifact } from './publication.mjs';
 
@@ -16,10 +17,10 @@ export const runStore = (root, out) => {
   if (dirname(local) !== registrationDirectory || basename(local).endsWith('.lock')) {
     throw new TypeError('Expected the registration directory for one search run.');
   }
-  const validate = (ledger) => {
-    assertLedger(ledger);
-    if (ledger.run_id !== basename(local)) throw new TypeError('Run directory does not match run_id.');
-    return ledger;
+  const runId = basename(local);
+  const open = (ledger) => {
+    assertPrimaryRepository(repositoryRoot, ledger.repository);
+    return assertStoredLedger(ledger, runId);
   };
   const directory = resolve(repositoryRoot, local);
   let path = repositoryRoot;
@@ -55,13 +56,13 @@ export const runStore = (root, out) => {
   }
   return {
     root: repositoryRoot,
-    read: () => validate(JSON.parse(readFileSync(ledgerPath, 'utf8'))),
+    read: () => open(JSON.parse(readFileSync(ledgerPath, 'utf8'))),
     init: (ledger) => {
-      validate(ledger);
+      open(ledger);
       writeFileSync(ledgerPath, `${JSON.stringify(ledger, null, 2)}\n`, { flag: 'wx' });
     },
     save: (ledger) => {
-      validate(ledger);
+      assertStoredLedger(ledger, runId);
       const temporary = `${ledgerPath}.${process.pid}.tmp`;
       writeFileSync(temporary, `${JSON.stringify(ledger, null, 2)}\n`, { flag: 'wx' });
       try { renameSync(temporary, ledgerPath); }

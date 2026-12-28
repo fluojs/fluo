@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
@@ -9,23 +8,8 @@ import { assertContract, assertLaneSourceBinding } from '../../../workflow-contr
 import { planningLedgerDirectory, registrationDirectory } from '../../../workflow-contracts/lane-storage.mjs';
 import { validateApprovals } from '../../create-ledger/scripts/approval-contracts.mjs';
 import { planIsCanonical, readyLedger } from '../../create-ledger/scripts/plan-contracts.mjs';
-import { repositoryKey } from './ownership.mjs';
-
-// Bind both fetch and push destinations to the trusted checkout.
-function assertRepository(root, repository) {
-  const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trimEnd();
-  if (typeof repository !== 'string' || !/^[\w-]+\/[\w.-]+$/u.test(repository)
-    || realpathSync(git('rev-parse', '--show-toplevel')) !== root) {
-    throw new TypeError('Expected the repository root and owner/repo');
-  }
-  const expected = repositoryKey(`https://github.com/${repository}`);
-  for (const options of [[], ['--push']]) {
-    const url = git('remote', 'get-url', '--all', ...options, 'origin');
-    if (repositoryKey(url) !== expected) {
-      throw new TypeError('Repository does not match origin');
-    }
-  }
-}
+import { assertStoredLedger } from '../../search-issue/scripts/ledger-contract.mjs';
+import { assertPrimaryRepository } from './ownership.mjs';
 
 function readPublished(root, path) {
   const file = resolve(root, path);
@@ -60,14 +44,11 @@ function registrationDigest(root, repository, issue, source) {
     for (const name of readdirSync(runs)) {
       const path = resolve(runs, name, 'ledger.json');
       if (name.endsWith('.lock') || !lstatSync(path, { throwIfNoEntry: false })) { continue; }
-      const run = JSON.parse(readPublished(root, path));
-      if (run.repository?.toLowerCase() !== repository.toLowerCase()) { continue; }
+      const run = assertStoredLedger(JSON.parse(readPublished(root, path)), name);
+      if (run.repository.toLowerCase() !== repository.toLowerCase()) { continue; }
       if (run.pending_issue_digest) { pending = true; }
-      for (const receipt of run.registration_results ?? []) {
+      for (const receipt of run.registration_results) {
         if (receipt.issue_number !== issue) { continue; }
-        if (typeof receipt.issue_digest !== 'string' || !/^[0-9a-f]{64}$/u.test(receipt.issue_digest)) {
-          throw new TypeError('missing registration evidence');
-        }
         digests.add(receipt.issue_digest);
       }
     }
@@ -109,7 +90,7 @@ function assertPublication(root, ledger) {
 /** Read planning authority for one confirmed issue; never import execution state. */
 export function readIntake(root, ledgerPath, repository, issue) {
   const checkout = realpathSync(root);
-  assertRepository(checkout, repository);
+  assertPrimaryRepository(checkout, repository);
   const path = `${planningLedgerDirectory}/${basename(ledgerPath)}`;
   if (ledgerPath !== path && ledgerPath !== resolve(root, path)) {
     throw new TypeError('Expected canonical planning ledger path');

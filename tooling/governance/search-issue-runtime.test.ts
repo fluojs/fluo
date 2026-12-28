@@ -1,10 +1,11 @@
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, resolve } from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
+import { initRepository } from './create-ledger-intake.test-support.js';
 
 const root = process.cwd();
 const scripts = resolve(root, '.agents/skills/search-issue/scripts');
@@ -21,6 +22,7 @@ const envelope = (result: Record<string, unknown>): Record<string, unknown> => (
 const setup = () => {
   const directory = mkdtempSync(resolve(tmpdir(), 'fluo-search-runtime-'));
   directories.push(directory);
+  initRepository(directory);
   const bin = resolve(directory, 'bin');
   mkdirSync(bin);
   const stub = resolve(bin, 'gh');
@@ -355,6 +357,30 @@ describe('#4095 search runtime', () => {
     expect(existsSync(run.out)).toBe(false);
     expect(run.calls()).toEqual([]);
   });
+  it('register: a linked worktree cannot hide a pending send from primary intake', () => {
+    const run = setup();
+    run.ready();
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: run.directory, stdio: 'pipe' });
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '--allow-empty', '-m', 'base');
+    const linked = resolve(run.directory, 'linked');
+    git('worktree', 'add', '--detach', linked, 'HEAD');
+    const out = resolve(linked, '.omo/search-issue/registrations/runtime-regression');
+    mkdirSync(out, { recursive: true });
+    const path = resolve(out, 'ledger.json');
+    const before = JSON.stringify(run.ledger());
+    writeFileSync(path, before);
+    const env = { ...process.env, PATH: [resolve(run.directory, 'bin'), process.env.PATH].join(delimiter),
+      SEARCH_STUB_ROOT: run.directory };
+
+    const result = spawnSync(process.execPath, [resolve(scripts, 'run.mjs'), 'register', '--root', linked, '--out', out],
+      { encoding: 'utf8', env });
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('primary checkout');
+    expect(run.calls()).toEqual([]);
+    expect(readFileSync(path, 'utf8')).toBe(before);
+  });
+
   it('init: mismatched registration directory -> no ledger is published', () => {
     const run = setup();
     put(run.input, { ...json(run.input), run_id: 'another-registration' });

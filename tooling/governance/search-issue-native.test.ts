@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
+import { initRepository } from './create-ledger-intake.test-support.js';
 
 const repositoryRoot = process.cwd();
 const skillRoot = resolve(repositoryRoot, '.agents/skills/search-issue');
@@ -223,6 +224,7 @@ describe('$search-issue native registration workflow', () => {
   it('resume: completed run returns its exact stored handoff and rejects obsolete state without rewriting', () => {
     const run = runScenario('full-registration.json');
     try {
+      initRepository(run.outputDirectory);
       const ledger = parseJsonFile(resolve(run.outputDirectory, 'ledger.json'));
       const directory = resolve(run.outputDirectory, '.omo/search-issue/registrations/search-native-full-registration');
       mkdirSync(directory, { recursive: true });

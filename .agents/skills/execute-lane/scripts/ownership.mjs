@@ -20,11 +20,26 @@ function directory(path) {
   return `${entry.dev}:${entry.ino}`;
 }
 
-export function repositoryKey(url) {
+function repositoryKey(url) {
   if (isAbsolute(url)) { return `local:${directory(url)}`; }
   const match = /^(?:https:\/\/github\.com\/|ssh:\/\/git@github\.com\/|git@github\.com:)([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/iu.exec(url);
   requireThat(match && !match[1].split('/').some(part => part === '.' || part === '..'), 'Invalid GitHub origin');
   return match[1].toLowerCase();
+}
+
+function assertOrigin(root, repo) {
+  for (const options of [[], ['--push']]) {
+    requireThat(repositoryKey(git(root, 'remote', 'get-url', '--all', ...options, 'origin')) === repo,
+      `Origin mismatch: check the ${options.length ? 'push' : 'fetch'} URL for origin`);
+  }
+}
+
+// Registration and intake must see the same store, not a linked worktree's .omo.
+export function assertPrimaryRepository(root, repository) {
+  const identity = git(root, 'rev-parse', '--show-toplevel', '--path-format=absolute', '--git-common-dir');
+  requireThat(identity === `${root}\n${join(root, '.git')}`, 'Expected primary checkout');
+  requireThat(typeof repository === 'string' && /^[\w-]+\/[\w.-]+$/u.test(repository), 'Expected owner/repo');
+  assertOrigin(root, repositoryKey(`https://github.com/${repository}`));
 }
 
 const entryAt = path => lstatSync(path, { throwIfNoEntry: false });
@@ -46,9 +61,7 @@ function ownership(root, repository, issue, action, token, ...args) {
   requireThat(Number.isSafeInteger(issue) && issue > 0, 'Invalid issue');
   requireThat(realpathSync(root) === git(root, 'rev-parse', '--show-toplevel'), 'Expected worktree root');
   const repo = repositoryKey(/^[\w.-]+\/[\w.-]+$/u.test(repository) ? `https://github.com/${repository}` : repository);
-  for (const options of [[], ['--push']]) {
-    requireThat(repositoryKey(git(root, 'remote', 'get-url', '--all', ...options, 'origin')) === repo, 'Origin mismatch');
-  }
+  assertOrigin(root, repo);
   const primary = dirname(realpathSync(git(root, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
   requireThat(!git(root, 'for-each-ref', `refs/fluo/issue-ownership/${issue}`), 'Unresolved ownership ref');
   const checkout = directory(root);

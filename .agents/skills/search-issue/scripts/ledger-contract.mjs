@@ -174,6 +174,12 @@ export const assertLedger = (ledger) => {
   return ledger;
 };
 
+export function assertStoredLedger(ledger, runId) {
+  assertLedger(ledger);
+  if (ledger.run_id !== runId) throw new TypeError('Run directory does not match run_id.');
+  return ledger;
+}
+
 export const planningHandoff = (path) => ({
   artifact_path: path,
   command: `$create-ledger ${path}`,

@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test from 'node:test';
 
-import { fixture, git } from './guard.fixture.mjs';
+import { fixture, git, registration } from './guard.fixture.mjs';
 import { contractDigest, issueDigest } from '../../issue-preflight/scripts/contracts.mjs';
 import { searchArtifact } from '../../search-issue/scripts/publication.mjs';
 import { productionManifestDigest } from '../../../../tooling/governance/package-production-inputs.mjs';
@@ -76,43 +76,48 @@ test('number intake: registration survives a different ledger and removal of bot
   deny('issue', /conflicting registration/);
 });
 
-test('number intake: match repository and issue even before publishing the search handoff', t => {
+test('number intake: validate the actual registration ledger before trusting a receipt', t => {
   const { root, input, allow, deny } = fixture(t);
-  const dir = resolve(root, '.omo/search-issue/registrations/source');
-  mkdirSync(dir, { recursive: true });
-  const original = { ...input.issue, title: 'Approved original' };
-  const save = (repository, digest) => writeFileSync(resolve(dir, 'ledger.json'), JSON.stringify({
-    repository, registration_results: [{ issue_number: original.number, issue_digest: digest }],
-  }));
-  save('other/repo', issueDigest(original));
+  registration(root, input.issue, 'other/repo').save({});
   assert.equal(allow('issue').digest, issueDigest(input.issue));
-  save(input.repository, issueDigest(original));
+  const { save, original, receipt, file } = registration(root, input.issue);
+  save({});
   deny('issue', /registration mismatch/);
   assert.equal(allow('issue', { ...input, issue: original }).digest, issueDigest(original));
-  save(input.repository, undefined);
-  deny('issue', /missing registration evidence/);
+
+  for (const [patch, reason] of [
+    [{ registration_results: [{ ...receipt, issue_digest: issueDigest(input.issue) }] }, /approved text/],
+    [{ registration_results: [{ ...receipt, issue_digest: undefined }] }, /approved text/],
+    [{ version: 2 }, /unknown key version/],
+    [{ run_id: 'other' }, /Immutable intake/],
+    [{ synthesis: undefined }, /synthesis/],
+  ]) {
+    save(patch);
+    const before = readFileSync(file);
+    deny('issue', reason);
+    assert.deepEqual(readFileSync(file), before);
+  }
+  save({});
+  const misplaced = resolve(file, '../../another-run');
+  mkdirSync(misplaced);
+  renameSync(file, resolve(misplaced, 'ledger.json'));
+  deny('issue', /Run directory does not match run_id/, { ...input, issue: original });
 });
 
-test('intake: only confirmed registrations with original text digests survive a partial search', t => {
+test('intake: confirmed registrations survive a partial search but cannot change scope', t => {
   const { input, root, allow, deny } = fixture(t);
-  const dir = resolve(root, '.omo/search-issue/registrations/incomplete');
-  mkdirSync(dir, { recursive: true });
-  const file = resolve(dir, 'ledger.json');
-  const digest = issueDigest(input.issue);
-  const receipt = { issue_number: input.issue.number, decision: 'register', issue_digest: digest };
-  const save = (status, registration_results) => writeFileSync(file, JSON.stringify({
-    repository: input.repository, status, registration_results, pending_issue_digest: 'a'.repeat(64),
-  }));
-
+  const { save, file, original, receipt } = registration(root, input.issue);
+  const request = { ...input, issue: original };
   for (const status of ['registering', 'blocked']) {
-    save(status, [receipt]);
+    const partial = { status, blocked_reason: status === 'blocked' ? 'interrupted' : null };
+    save({ ...partial, registration_results: [receipt] });
     const before = readFileSync(file);
-    assert.equal(allow('issue').digest, digest);
-    deny('issue', /registration mismatch/, { ...input, issue: { ...input.issue, body: 'Not approved' } });
+    assert.equal(allow('issue', request).digest, issueDigest(original));
+    deny('issue', /registration mismatch/, { ...input, issue: { ...original, body: 'Not approved' } });
     assert.deepEqual(readFileSync(file), before);
-    save(status, [{ ...receipt, issue_digest: undefined, marker: '<!-- fluo-search:' + 'a'.repeat(64) + ' -->' }]);
-    deny('issue', /missing registration evidence/);
-    save(status, []);
+    save({ ...partial, registration_results: [{ ...receipt, issue_digest: undefined }] });
+    deny('issue', /approved text/);
+    save({ ...partial, registration_results: [], pending_issue_digest: receipt.issue_digest });
     deny('issue', /unconfirmed registration/);
   }
 });
@@ -169,27 +174,22 @@ test('clarification: only independent approval of this issue and exact replaceme
 
 test('pending registration: number-only input cannot assume a markerless issue is unrelated', t => {
   const { input, root, allow, deny } = fixture(t);
-  const dir = resolve(root, '.omo/search-issue/registrations/unconfirmed');
-  mkdirSync(dir, { recursive: true });
-  const path = resolve(dir, 'ledger.json');
-  const approved = { ...input.issue, body: 'Preserve the existing whitespace.\n<!-- fluo-search:pending -->' };
-  const pending = { repository: input.repository, pending_issue_digest: issueDigest(approved), registration_results: [] };
-  writeFileSync(path, JSON.stringify({ ...pending, repository: 'other/project' }));
+  const other = registration(root, input.issue, 'other/project');
+  other.save(other.pending);
   assert.equal(allow('issue').digest, issueDigest(input.issue));
-  writeFileSync(path, JSON.stringify(pending));
+  const { pending, save, receipt, original } = registration(root, input.issue);
+  save(pending);
 
   deny('issue', /unconfirmed registration/);
   deny('inspect', /unconfirmed registration/);
   deny('push', /unconfirmed registration/);
-  writeFileSync(path, JSON.stringify({ repository: input.repository,
-    registration_results: [{ decision: 'register', issue_number: null, issue_digest: pending.pending_issue_digest,
-      no_create: { approval_id: 'operator-confirmation', sha256: 'a'.repeat(64) } }] }));
+  save({ registration_results: [{ ...receipt, issue_number: null, issue_url: null, marker: null,
+    no_create: { approval_id: 'operator-confirmation', sha256: 'a'.repeat(64) } }] });
   assert.equal(allow('issue').digest, input.proof.binding.digest);
   assert.equal(allow('push').head, input.proof.binding.head);
-  writeFileSync(path, JSON.stringify({ repository: input.repository,
-    registration_results: [{ issue_number: input.issue.number, issue_digest: issueDigest(approved) }] }));
+  save({});
   deny('issue', /registration mismatch/);
-  assert.equal(allow('issue', { ...input, issue: approved }).digest, issueDigest(approved));
+  assert.equal(allow('issue', { ...input, issue: original }).digest, issueDigest(original));
 });
 
 test('inspect: current issue and mixed diff -> bind published plan, owner, Git and all required axes', t => {
