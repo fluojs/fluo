@@ -1,4 +1,4 @@
-// A read-only check at the lead's point of use, not a planner. GitHub observations
+// Publication checks are read-only. Only accept-local records a requirement. GitHub observations
 // and command outcomes come from the trusted lead, never a worker or issue body.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -18,7 +18,7 @@ import { readRegisteredAgents, validateDispatchRegistration } from './dispatch-t
 import { selectFocusedCompanions, selectNodeImpact } from './focused-companions.mjs';
 import { checkRegistration } from '../../../workflow-contracts/issue-approval.mjs';
 import { readIntake } from './intake.mjs';
-import { assertOwner } from './ownership.mjs';
+import { assertOwner, issueBranch, recordLocalRequest } from './ownership.mjs';
 
 function requireMatch(condition, reason) {
   if (!condition) { throw new TypeError(reason); }
@@ -37,7 +37,7 @@ function git(cwd, ...args) {
 
 function candidate(root, input, intake, cleaning) {
   const { branch, base, issue, repository, token } = input;
-  requireMatch(text(branch) && new RegExp(`^issue-${issue.number}(?:-[a-zA-Z0-9._-]+)?$`, 'u').test(branch)
+  requireMatch(issueBranch(issue.number, branch)
     && branch !== intake.baseBranch && sha(base), 'invalid branch or base');
   const cwd = resolve(root, '.worktrees', branch);
   requireMatch(realpathSync(cwd) === cwd && git(cwd, 'branch', '--show-current') === branch
@@ -63,7 +63,7 @@ function candidate(root, input, intake, cleaning) {
 }
 
 function verifyLocal(subject, local, accepted) {
-  if (local === null) { return; }
+  if (local === null && !subject.owner.localRequest) { return; }
   const { cwd, binding } = subject;
   const receiptPath = `.omo/verification/${binding.head}.json`;
   const path = resolve(cwd, receiptPath);
@@ -71,7 +71,8 @@ function verifyLocal(subject, local, accepted) {
   const bytes = readFileSync(path);
   const receipt = JSON.parse(bytes);
   requireMatch(local.work_sha256 === accepted.work_sha256
-    && isDeepStrictEqual(receipt.laneReview, { ...accepted, reviewAcceptedAt: local.reviewAcceptedAt }),
+    && isDeepStrictEqual(receipt.laneReview, { ...accepted, reviewAcceptedAt: local.reviewAcceptedAt })
+    && contractDigest(receipt.laneReview) === subject.owner.localRequest,
   'invalid local verification');
   const identity = collectIdentity(cwd, binding.base);
   const plan = buildVerificationPlan({ changedFiles: identity.changedFiles, identity, root: cwd,
@@ -179,7 +180,9 @@ export function guard(root, action, input) {
     const accepted = verifyWork(subject, input.proof);
     if (action === 'accept-local') {
       requireMatch(issue.state === 'OPEN', 'not open');
-      return { ...accepted, reviewAcceptedAt: new Date().toISOString() };
+      const request = { ...accepted, reviewAcceptedAt: new Date().toISOString() };
+      recordLocalRequest(cwd, repository, issue.number, token, contractDigest(request));
+      return request;
     }
     verifyLocal(subject, input.proof.local, accepted);
   }

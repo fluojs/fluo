@@ -3,7 +3,8 @@
 Run from the trusted **primary checkout**, never load tools from the issue
 branch. Use `node .agents/skills/execute-lane/scripts/guard.mjs <action>`
 with a single JSON object on stdin, or import `guard(root, action, input)`
-in the lead. This is a read-only cross-check, not a queue or a grant.
+in the lead. Publication checks are read-only. Only `accept-local` records
+a local verification requirement; it grants no authority.
 It does not contact GitHub. Use independent, fresh GitHub observations;
 never pass a worker-provided object as the lead's input.
 
@@ -84,6 +85,11 @@ guard validates the current checks and independent reviews and returns
 JSON unchanged in an attempt-specific file outside the tracked checkout.
 `reviews_sha256` is `contractDigest(proof.reviews)` in the submitted order.
 This is runner input, not a publication grant or proof of execution.
+The owner records the request digest before returning, including when the
+request arrived after `claim`. `local: null` can no longer skip that check,
+even if the runner failed or the issue changed hands. A new acceptance
+supersedes the previous one. Recheck on the current attempt and supply the
+matching successful receipt before any push, PR creation or merge.
 
 ## Check one specific operation
 

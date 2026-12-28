@@ -33,6 +33,7 @@ first 429 and the cumulative retry deadline even after a session change.
    closure, reuse the exact published branch and PR, or start fresh. Follow
    [ownership](references/ownership.md) before assigning a writer. For new work
    use a dedicated `.worktrees/issue-<n>[-suffix]` from the approved base.
+   Include `--require-local` on the claim when full local CI was requested.
    Preserve abandoned work. If the first push might have started, reconcile
    actual remote state first. Never recreate missing history by guessing.
 

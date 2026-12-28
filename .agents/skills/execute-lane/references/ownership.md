@@ -16,6 +16,16 @@ node "$cli" claim "$repo" "$issue" "$attempt" --workers-closed
 node "$cli" guard "$repo" "$issue" "$attempt"
 ```
 
+`claim` and reservations under the claim require the registered linked
+worktree at `<primary>/.worktrees/issue-<number>[-suffix]` and the matching
+branch. A primary checkout, different issue or moved directory cannot host
+the writer. Use the verified physical path for `isolated:false` dispatch.
+
+For explicitly requested local CI, append `--require-local` to `claim`
+after any `--remote-checked`. `status.localRequired` remains true for that
+issue even after release. Only the requirement persists across attempts,
+not the review or its result. See [local acceptance](guard.md#accept-reviews-before-requested-local-ci).
+
 `repo` is `owner/repo` matching both origin URLs (absolute paths for local Git).
 Keep the non-secret attempt UUID with the lead's assignment reference, not in
 the issue or a credential. `status` reports `owned`, `attempts`, `pushAttempted`,

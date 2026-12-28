@@ -6,6 +6,10 @@ import { DatabaseSync } from 'node:sqlite';
 import { reviewerTargets, stageTargets } from './dispatch-targets.mjs';
 
 const retryLimit = 20 * 60_000;
+const requestLocal = Symbol('request local verification');
+
+export const issueBranch = (issue, branch) => typeof branch === 'string'
+  && new RegExp(`^issue-${issue}(?:-[a-zA-Z0-9._-]+)?$`, 'u').test(branch);
 
 function requireThat(condition, reason) {
   if (!condition) { throw new Error(reason); }
@@ -100,13 +104,22 @@ function ownership(root, repository, issue, action, token, ...args) {
   requireThat(realpathSync(root) === git(root, 'rev-parse', '--show-toplevel'), 'Expected worktree root');
   const repo = repositoryKey(/^[\w.-]+\/[\w.-]+$/u.test(repository) ? `https://github.com/${repository}` : repository);
   assertOrigin(root, repo);
-  const primary = dirname(realpathSync(git(root, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
+  const common = realpathSync(git(root, 'rev-parse', '--path-format=absolute', '--git-common-dir'));
+  const primary = dirname(common);
   requireThat(!git(root, 'for-each-ref', `refs/fluo/issue-ownership/${issue}`), 'Unresolved ownership ref');
   const checkout = directory(root);
   const branch = git(root, 'branch', '--show-current');
   const key = `${repo}#${issue}`;
   const readOnly = action === 'guard' || action === 'status';
   const unowned = action === 'reserve' && token === '-' && ['preflight', 'retro'].includes(args[0]);
+  if (action === 'claim' || (action === 'reserve' && !unowned)) {
+    const path = realpathSync(root);
+    requireThat(issueBranch(issue, branch) && path === join(primary, '.worktrees', branch)
+      && common === join(primary, '.git')
+      && dirname(realpathSync(git(root, 'rev-parse', '--absolute-git-dir'))) === join(common, 'worktrees')
+      && git(root, 'worktree', 'list', '--porcelain', '-z').split('\0').includes(`worktree ${path}`),
+    'Expected the assigned linked issue worktree');
+  }
   if (action !== 'status' && !unowned) {
     requireThat(typeof token === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u.test(token),
       'Expected fresh attempt UUID');
@@ -114,8 +127,9 @@ function ownership(root, repository, issue, action, token, ...args) {
   if (action === 'claim' || action === 'release' || action === 'recovered') {
     requireThat(args.shift() === '--workers-closed', 'Confirm ownership and worker closure first');
   }
+  const requireLocal = action === 'claim' && args.at(-1) === '--require-local';
+  if (requireLocal) { args.pop(); }
   if (action === 'claim') {
-    requireThat(branch, 'Expected assigned branch');
     requireThat(!git(root, 'status', '--porcelain', '--untracked-files=all'), 'Preserve dirty worktree');
     requireThat(!args.length || (args.length === 1 && args[0] === '--remote-checked'), 'Unexpected arguments');
   }
@@ -123,7 +137,7 @@ function ownership(root, repository, issue, action, token, ...args) {
   const file = storage(primary, initialize);
   if (!file && action === 'status' && token === undefined) {
     return { owned: false, attempts: 0, pushAttempted: false, failures: 0, pending: null, exhausted: false,
-      agents: 0, node: 0, retryAfterMs: 0, retryMs: 0, reservations: [] };
+      agents: 0, node: 0, retryAfterMs: 0, retryMs: 0, reservations: [], localRequired: false };
   }
   requireThat(file, 'Missing ownership store');
   using db = new DatabaseSync(file, { readOnly, timeout: 5000 });
@@ -131,7 +145,7 @@ function ownership(root, repository, issue, action, token, ...args) {
   if (initialize) {
     db.exec(`CREATE TABLE IF NOT EXISTS attempts (
       token TEXT PRIMARY KEY, subject TEXT NOT NULL, checkout TEXT NOT NULL, branch TEXT NOT NULL,
-      closed INTEGER NOT NULL DEFAULT 0, push_head TEXT
+      closed INTEGER NOT NULL DEFAULT 0, push_head TEXT, local_request TEXT
     ) STRICT;
     CREATE UNIQUE INDEX IF NOT EXISTS writer ON attempts(subject) WHERE closed=0;
     CREATE UNIQUE INDEX IF NOT EXISTS workspace ON attempts(checkout) WHERE closed=0;
@@ -162,6 +176,7 @@ function ownership(root, repository, issue, action, token, ...args) {
     retryAfterMs: Math.max(0, db.prepare('SELECT until_ms FROM cooldown').get().until_ms - now) };
   const history = db.prepare('SELECT * FROM attempts WHERE subject=? ORDER BY rowid').all(key);
   const owner = history.find(attempt => !attempt.closed);
+  const localRequired = history.some(attempt => attempt.local_request !== null);
   const sends = history.filter(attempt => attempt.push_head !== null);
   const send = sends.at(-1);
   let pushAttempted = Boolean(send);
@@ -177,7 +192,7 @@ function ownership(root, repository, issue, action, token, ...args) {
   if (action === 'status') {
     requireThat(token === undefined, 'Unexpected status arguments');
     return { owned: !!owner, attempts: history.length, pushAttempted, failures: failures.length,
-      pending: pending ? last.cause : null, exhausted, ...capacity, reservations, retryMs };
+      pending: pending ? last.cause : null, exhausted, ...capacity, reservations, retryMs, localRequired };
   }
   if (unowned) {
     requireThat(!owner && realpathSync(root) === primary, 'Expected unowned issue at primary checkout');
@@ -226,11 +241,13 @@ function ownership(root, repository, issue, action, token, ...args) {
       requireThat(!history.some(prior => prior.checkout === checkout || prior.branch === branch),
         'Preserve previous checkout; use a new worktree and branch');
     }
-    db.prepare('INSERT INTO attempts(token,subject,checkout,branch,push_head) VALUES(?,?,?,?,?)')
-      .run(token, key, checkout, branch, pushAttempted && !send ? 'unknown' : null);
+    db.prepare('INSERT INTO attempts(token,subject,checkout,branch,push_head,local_request) VALUES(?,?,?,?,?,?)')
+      .run(token, key, checkout, branch, pushAttempted && !send ? 'unknown' : null, requireLocal ? 'required' : null);
   } else {
     requireThat(!pending && !exhausted, 'Failure requires new evidence or budget exhausted');
-    if (action === 'push-intent') {
+    if (action === requestLocal) {
+      db.prepare('UPDATE attempts SET local_request=? WHERE token=?').run(args.shift(), token);
+    } else if (action === 'push-intent') {
       requireThat(!pushAttempted || retryPush, 'Push already attempted; reconcile remote');
       db.prepare('UPDATE attempts SET push_head=? WHERE token=?').run(git(root, 'rev-parse', 'HEAD'), token);
     } else {
@@ -241,7 +258,14 @@ function ownership(root, repository, issue, action, token, ...args) {
   db.exec('COMMIT');
   return { pushAttempted: pushAttempted || action === 'push-intent', attempts: history.length + Number(action === 'claim'),
     ...(action === 'retry' && { deadline: now + retryLimit - retryMs }),
+    ...(action === 'guard' && localRequired && { localRequest: owner.local_request ?? 'required' }),
     ...(action === 'guard' && retryPush && { retryPush: true }) };
+}
+
+// Only a requirement survives reassignment. Never store a passing result.
+export function recordLocalRequest(root, repository, issue, token, digest) {
+  requireThat(typeof digest === 'string' && /^[0-9a-f]{64}$/u.test(digest), 'Invalid local request digest');
+  ownership(root, repository, issue, requestLocal, token, digest);
 }
 
 export function assertOwner(root, repository, issue, token) {

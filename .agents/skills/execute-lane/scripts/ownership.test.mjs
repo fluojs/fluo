@@ -30,8 +30,26 @@ function fixture(t) {
   };
   const run = (cwd, action, ...args) => JSON.parse(execFileSync(process.execPath,
     [cli, action, repo, '42', ...args], { cwd, stdio: 'pipe', encoding: 'utf8' }));
-  return { root, repo, work, run, token: randomUUID(), first: work('one'), second: work('two') };
+  return { root, repo, work, run, token: randomUUID(), first: work('issue-42'), second: work('issue-42-fresh') };
 }
+
+test('writer: reject primary, wrong issue, mismatched branch and moved checkout before dispatch', t => {
+  const { root, work, first, token, run } = fixture(t);
+  const wrong = work('issue-420');
+  assert.throws(() => run(wrong, 'claim', token, closed), /issue worktree/);
+  assert.throws(() => run(root, 'claim', token, closed), /issue worktree/);
+  git(wrong, 'branch', '-m', 'issue-42-other');
+  assert.throws(() => run(wrong, 'claim', token, closed), /issue worktree/);
+  assert.equal(run(first, 'status').attempts, 0);
+  run(first, 'claim', token, closed);
+  const moved = join(root, '.worktrees', 'issue-43');
+  git(root, 'worktree', 'move', first, moved);
+  for (const stage of ['implement', 'fix-back']) {
+    assert.throws(() => run(moved, 'reserve', token, stage), /issue worktree/);
+  }
+  assert.equal(run(moved, 'status').agents, 0);
+  run(moved, 'release', token, closed);
+});
 
 test('claim: simultaneous linked worktrees and aliased origins admit just one writer', async t => {
   const { first, second, root, repo } = fixture(t);
@@ -182,7 +200,8 @@ test('budget: five distinct failures stop work even with fresh evidence', t => {
 });
 
 test('capacity: competing three-axis reviews reserve as a group across linked worktrees', async t => {
-  const { first, second, repo, token, run } = fixture(t);
+  const { first, work, repo, token, run } = fixture(t);
+  const second = work('issue-43');
   const other = randomUUID();
   run(first, 'claim', token, closed);
   const next = (action, ...args) => JSON.parse(execFileSync(process.execPath,
@@ -214,7 +233,8 @@ test('capacity: competing three-axis reviews reserve as a group across linked wo
 });
 
 test('capacity: first 429 pauses only new model reservations without releasing siblings', t => {
-  const { first, second, repo, root, token, run } = fixture(t);
+  const { first, work, repo, root, token, run } = fixture(t);
+  const second = work('issue-43');
   const other = randomUUID();
   const next = (action, ...args) => JSON.parse(execFileSync(process.execPath,
     [cli, action, repo, '43', ...args], { cwd: second, stdio: 'pipe', encoding: 'utf8' }));

@@ -85,6 +85,19 @@ test('review floor: prose cannot lose lead-selected axes between inspect, push a
   assert.equal(allow('merge').head, selected.binding.head);
 });
 
+test('claim: requested verification cannot be omitted even before local launch', t => {
+  const { input, allow, own, deny, collect } = fixture(t);
+  allow('push');
+  own('push-intent');
+  own('release', '--workers-closed');
+  input.token = randomUUID();
+  own('claim', '--workers-closed', '--remote-checked', '--require-local');
+  input.proof = collect(allow('inspect').binding);
+  input.remote.tip = input.base;
+  input.expectedTip = input.base;
+  deny('push', /local verification required/);
+});
+
 test('merge: same HEAD reclaimed after push -> reject rewrapped local CI from the previous attempt', t => {
   const context = fixture(t);
   const { cwd, input, own, pr, allow, deny, collect } = context;
@@ -111,6 +124,7 @@ test('merge: same HEAD reclaimed after push -> reject rewrapped local CI from th
     return materializeReceipt({ ...plan, laneReview, launchTime, hostTime: launchTime });
   };
   const accepted = allow('accept-local');
+  deny('push', /local verification required/);
   const receipt = run(accepted);
   const local = { ...save(receipt), reviewAcceptedAt: accepted.reviewAcceptedAt, work_sha256: accepted.work_sha256 };
   input.proof.local = local;
@@ -119,6 +133,10 @@ test('merge: same HEAD reclaimed after push -> reject rewrapped local CI from th
   input.prNumber = pr.number;
   input.remote.prs = [{ ...pr, headSha: identity.headSha, verify: { ...pr.verify, headSha: identity.headSha } }];
   assert.equal(allow('merge').head, identity.headSha);
+  save({ ...receipt, status: 'failed' });
+  deny('merge', /local verification required/, { ...input, proof: { ...input.proof, local: null } });
+  deny('merge', /invalid local verification/);
+  save(receipt);
   input.proof.reviews[0].observations.push('Different accepted evidence at the same HEAD');
   deny('merge', /invalid local verification/);
   input.proof.reviews[0].observations.pop();
@@ -130,6 +148,7 @@ test('merge: same HEAD reclaimed after push -> reject rewrapped local CI from th
   own('claim', '--workers-closed', '--remote-checked');
   const { binding, work_sha256 } = allow('inspect');
   input.proof = collect(binding);
+  deny('merge', /local verification required/);
   input.proof.local = { ...local, work_sha256 };
 
   assert.notEqual(work_sha256, local.work_sha256);
@@ -146,6 +165,8 @@ test('merge: same HEAD reclaimed after push -> reject rewrapped local CI from th
   deny('merge', /invalid local verification/);
   Object.assign(input.proof.local, save(run(current)));
   assert.equal(allow('merge').head, identity.headSha);
+  allow('accept-local');
+  deny('merge', /invalid local verification/);
 });
 
 test('number intake: registration survives a different ledger and removal of both marker and scope', t => {
