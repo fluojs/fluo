@@ -16,6 +16,11 @@
       "type": "string",
       "pattern": "^(?!.*(?:\\.|\\.lock)$)[A-Za-z0-9][A-Za-z0-9+._-]*$"
     },
+    "issue_digests": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+    },
     "selected_issues": {
       "type": "array",
       "minItems": 1,

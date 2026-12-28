@@ -113,6 +113,35 @@ test('claim: externally uncertain push remains attempted after reconciliation', 
   assert.throws(() => run(first, 'push-intent', token), /already attempted/);
 });
 
+test('retry: confirmed non-send cannot authorize another branch, changed HEAD or occupied ref', t => {
+  const { first, second, token, run, repo } = fixture(t);
+  const branch = git(first, 'branch', '--show-current');
+  const head = git(first, 'rev-parse', 'HEAD');
+  const cause = 'push-not-sent';
+  run(first, 'claim', token, closed);
+  run(first, 'push-intent', token);
+  run(first, 'fail', token, cause, digest(1));
+  run(first, 'release', token, closed);
+  const wrong = randomUUID();
+  run(second, 'claim', wrong, closed, checked);
+  run(second, 'retry', wrong, cause, digest(2));
+  assert.throws(() => run(second, 'push-intent', wrong), /already attempted/);
+  run(second, 'release', wrong, closed);
+  const next = randomUUID();
+  run(first, 'claim', next, closed, checked);
+  run(first, 'retry', next, cause, digest(3));
+  assert.equal(run(first, 'guard', next).retryPush, true);
+  git(first, '-c', 'user.name=fixture', '-c', 'user.email=fixture@example.test', 'commit', '--allow-empty', '-m', 'drift');
+  assert.throws(() => run(first, 'push-intent', next), /already attempted/);
+  const ref = `refs/heads/${branch}`;
+  git(first, 'push', 'origin', `${head}:${ref}`);
+
+  assert.throws(() => git(first, 'push', `--force-with-lease=${ref}:`, 'origin', `HEAD:${ref}`));
+
+  assert.equal(git(repo, 'rev-parse', ref), head);
+  assert.equal(run(first, 'status').failures, 1);
+});
+
 test('retry: same cause cannot reuse evidence across releases and stops at three failures', t => {
   const { first, second, token, run, repo } = fixture(t);
   run(first, 'claim', token, closed);

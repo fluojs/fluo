@@ -92,6 +92,7 @@
         }
       }
     },
+    "pending_issue_digest": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
     "registration_results": {
       "type": "array",
       "items": {
@@ -102,7 +103,8 @@
           "decision": { "enum": ["register", "defer", "reject"] },
           "issue_number": { "type": ["integer", "null"], "minimum": 1 },
           "issue_url": { "type": ["string", "null"], "minLength": 1 },
-          "marker": { "type": ["string", "null"], "minLength": 1 }
+          "marker": { "type": ["string", "null"], "minLength": 1 },
+          "issue_digest": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
         }
       }
     },

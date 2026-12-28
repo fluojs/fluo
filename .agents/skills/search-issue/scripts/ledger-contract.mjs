@@ -145,11 +145,15 @@ export const assertLedger = (ledger) => {
           ledger.authority.investigation_only ||
           receipt.issue_url !== `https://github.com/${ledger.repository}/issues/${receipt.issue_number}` ||
           receipt.marker !== registrationMarker(ledger, draft)) throw new TypeError('Invalid creation receipt.');
-    } else if (receipt.issue_url !== null || receipt.marker !== null ||
+    } else if (receipt.issue_url !== null || receipt.marker !== null || receipt.issue_digest !== undefined ||
         (decision.decision === 'register' && ledger.authority.explicit_harness_invocation &&
          !ledger.authority.investigation_only)) throw new TypeError('Missing creation receipt.');
   }
   const numbers = ledger.registration_results.map((receipt) => receipt.issue_number).filter((n) => n !== null);
+  if (ledger.pending_issue_digest && (!['registering', 'blocked'].includes(ledger.status) ||
+      ledger.registration_results.length >= ledger.drafts.length)) {
+    throw new TypeError('Pending registration requires an unresolved draft.');
+  }
   if (new Set(numbers).size !== numbers.length) throw new TypeError('Duplicate issue receipt.');
   if (['published', 'completed'].includes(ledger.status) &&
       ledger.registration_results.length !== ledger.drafts.length) throw new TypeError('Incomplete registration.');

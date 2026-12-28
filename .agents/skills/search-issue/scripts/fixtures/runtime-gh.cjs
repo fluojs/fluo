@@ -33,13 +33,14 @@ if (args[0] === 'label') {
   const file = path.join(root, 'remote.json');
   console.log(fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '[]');
 } else if (args[1] === 'create') {
+  const title = args[args.indexOf('--title') + 1];
   const body = args[args.indexOf('--body') + 1];
   const file = path.join(root, 'remote.json');
   const remote = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : [];
   let number = 8001;
   while (remote.some(issue => issue.number === number)) number++;
   const url = `https://github.com/fluojs/fluo/issues/${number}`;
-  fs.writeFileSync(file, JSON.stringify([...remote, {number, url, body}]));
+  fs.writeFileSync(file, JSON.stringify([...remote, {number, url, title, body}]));
   if (config.interrupt === 'kill') {
     process.kill(process.ppid, 'SIGKILL');
     process.exit(1);

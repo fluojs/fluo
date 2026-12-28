@@ -222,8 +222,8 @@ Use only the following public content, as in the human GitHub forms:
 
 Use group-level change, preservation and verification for synthesis. Keep
 audit routing, raw records and triage reasoning local. Defer incomplete
-drafts instead of generating filler. Prior receipts and exact remote
-markers still reconcile even when old drafts lack these fields.
+drafts instead of generating filler. Never infer approved issue text from
+an old receipt or a marker alone.
 
 Attach `pkg:<package-slug>` and the package's `package_area` label from
 `domain.json` for every affected package. For a bundle, deduplicate the union
@@ -273,8 +273,11 @@ security/support route blocks public registration.
 
 Registration reuses valid local receipts without creating anything. For drafts
 without receipts it checks repository labels and looks up the exact durable
-body marker bound to repository, run and stable draft. A single matching remote
-issue recovers its number and URL; no match permits creation. Failed, truncated
+body marker bound to repository, run and stable draft. Recover the number and
+URL only if one match has the exact approved title and rendered body. Record
+the pending digest before sending; no match permits creation only before a
+send attempt. If text changed or a send remains uncertain, stop and reconcile
+the same issue without sending again. Failed, truncated
 or ambiguous lookup and malformed receipts block creation with a saved reason.
 Each receipt is saved before the next draft. A crash after GitHub succeeds but
 before the save is reconciled on resume. All confirmed run receipts, including
@@ -283,21 +286,18 @@ recovered and previously saved ones, drive publication and registered counts.
 ## Publication and handoff
 
 After registration, use `run.mjs publish` with the same root and run directory.
-When at least one confirmed receipt exists, this calls the existing publisher:
-
-```text
-node .agents/skills/search-issue/scripts/publish-search-artifact.mjs \
-  --root <primary-repository-root> \
-  --run-id <search-run-id> \
-  --issues <comma-separated-created-issue-numbers>
-```
+When at least one confirmed receipt exists, this calls `publishSearchArtifact`
+with the issue numbers and their `issue_digests` in the same order. Use
+`issueDigest({title, body})` over the approved title and exact rendered body,
+including the marker. The standalone number-only CLI cannot replace this step.
 
 The helper validates a safe run ID, unique positive issue numbers, repository
 containment, symlink safety, and exclusive same-filesystem publication. It
 creates the v2 identity at `.omo/search-issue/artifacts/<run-id>.json`. The
 `sha256` is the digest of the canonical JSON identity fields (`version`,
-`artifact_id`, `search_run_id`, and `selected_issues`) before the digest field
-is inserted:
+`artifact_id`, `search_run_id`, `selected_issues`, then `issue_digests` when
+present). Legacy and manually selected number-only artifacts retain their
+original checksum and carry no evidence of approved text:
 
 ```json
 {
@@ -305,7 +305,8 @@ is inserted:
   "artifact_id": "search:search-run-id",
   "sha256": "<64 lowercase hexadecimal characters>",
   "search_run_id": "search-run-id",
-  "selected_issues": [4101]
+  "selected_issues": [4101],
+  "issue_digests": ["<64 lowercase hexadecimal characters>"]
 }
 ```
 

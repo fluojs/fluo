@@ -35,6 +35,18 @@ authorized removal, never as cleanup authority. Use a fresh UUID for every claim
   `claim` only after that comparison; this preserves the boundary even for
   uncertain sends. Keep the same PR. Recheck before any further write.
 
+An absent ref alone does **not** prove a non-send. Only with evidence that
+the operation had no effect (for example, launch failed before Git started)
+record `fail … push-not-sent <failure-digest>`. Confirm closure, release and
+claim with a new UUID and `--remote-checked`. Use `retry` with fresh proof of
+non-delivery and confirmed absence of the ref, PR and merge. Recheck and
+review the same target in this attempt. Only `guard` with `retryPush: true`
+and a fresh `remote.delivery: "not-sent"` permits another first push.
+Record `push-intent` again before sending: this consumes the single retry.
+Require an atomic absence check (`--force-with-lease=refs/heads/<branch>:`
+with an **empty** expected value and the exact reviewed SHA as source).
+Never overwrite an existing branch. A new uncertain result blocks again.
+
 Record a failure with `node "$cli" fail "$repo" "$issue" "$attempt" "$cause" "$sha256"`.
 Use a stable lowercase cause key, not a session, timestamp or HEAD. Retain the
 diagnostic for retrospective; supply only its digest. Before retry, independently

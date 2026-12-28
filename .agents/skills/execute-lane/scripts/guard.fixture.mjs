@@ -7,6 +7,7 @@ import { dirname, resolve } from 'node:path';
 
 import { approvalBinding } from '../../create-ledger/scripts/approval-contracts.mjs';
 import { issueDigest } from '../../issue-preflight/scripts/contracts.mjs';
+import { searchArtifactDigest } from '../../../workflow-contracts/contracts.mjs';
 
 const source = resolve(import.meta.dirname, '../../../..');
 const repository = 'example/fluo';
@@ -18,11 +19,16 @@ const env = {
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 export const git = (cwd, ...args) => execFileSync('git', args, { cwd, env, stdio: 'pipe', encoding: 'utf8' }).trim();
 
-function publish(root) {
+function publish(root, registered) {
   const { intake, artifacts, plan, approvals, recommend_issues, recommended_issue_numbers } = JSON.parse(
     readFileSync(resolve(source, 'tooling/governance/fixtures/create-lane-native/valid-multi-issue.json'), 'utf8'));
   const { artifact_path } = intake;
   const artifact = artifacts[artifact_path];
+  if (registered) {
+    artifact.issue_digests = [issueDigest(registered), issueDigest({ title: 'Other', body: 'Another issue' })];
+    artifact.sha256 = searchArtifactDigest(artifact);
+    plan.source.sha256 = artifact.sha256;
+  }
   mkdirSync(dirname(resolve(root, artifact_path)), { recursive: true });
   writeFileSync(resolve(root, artifact_path), JSON.stringify(artifact));
   plan.preflight_overlap = 1;
@@ -49,7 +55,7 @@ function check(root, cwd, command) {
   return { command, exitCode: status, signal, log, sha256: hash(readFileSync(log)) };
 }
 
-export function fixture(t) {
+export function fixture(t, registered) {
   const root = realpathSync(mkdtempSync(resolve(tmpdir(), 'fluo-guard-')));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   git(root, 'init', '-b', 'main');
@@ -64,10 +70,10 @@ export function fixture(t) {
   git(root, 'commit', '-m', 'base');
   const base = git(root, 'rev-parse', 'HEAD');
   git(root, 'update-ref', 'refs/remotes/origin/main', base);
-  const ledger = publish(root);
+  const ledger = publish(root, registered);
   copyFileSync(resolve(source, '.omo/omo.jsonc'), resolve(root, '.omo/omo.jsonc'));
-  const issue = { repository, number: 4103, state: 'OPEN', title: 'Check the runtime fix',
-    body: 'Verify that parsing 42 yields a number and preserves its value. Run node --check fixture.mjs.' };
+  const issue = { repository, state: 'OPEN', number: 4103, title: 'Check the runtime fix',
+    body: 'Verify that parsing 42 yields a number and preserves its value. Run node --check fixture.mjs.', ...registered };
   const branch = `issue-${issue.number}`;
   const cwd = resolve(root, '.worktrees', branch);
   git(root, 'worktree', 'add', '-b', branch, cwd, base);

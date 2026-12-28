@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 
+import { issueDigest } from '../../issue-preflight/scripts/contracts.mjs';
 import { assertLedger, assertTriage, registrationMarker } from './ledger-contract.mjs';
 
 const gh = (args, options = {}) => {
@@ -76,7 +77,7 @@ export const githubTransport = ({ repository }) => ({
       }
       for (const candidate of candidates) {
         if (candidate.body?.split('\n').includes(marker)) {
-          matches.push({ number: candidate.number, url: candidate.html_url });
+          matches.push({ number: candidate.number, url: candidate.html_url, title: candidate.title, body: candidate.body });
           if (matches.length > 1) throw new TypeError('Ambiguous registration lookup.');
         }
       }
@@ -134,14 +135,29 @@ export const registerLedger = ({ domain, ledger, transport, save = () => {} }) =
       const marker = registrationMarker(current, draft);
       const matches = transport.lookup(marker);
       if (matches.length > 1) throw new TypeError(`Ambiguous registration lookup for ${draft.draft_id}.`);
-      const issue = matches[0] ?? transport.create({
-        draft, decision, marker, body: renderIssue(current, draft),
-      });
+      const body = renderIssue(current, draft);
+      const digest = issueDigest({ title: draft.title, body });
+      const [match] = matches;
+      if (match && (match.title !== draft.title || match.body !== body)) {
+        throw new TypeError(`Registered issue #${match.number} differs from approved text; reconcile that issue.`);
+      }
+      if (current.pending_issue_digest && (!match || current.pending_issue_digest !== digest)) {
+        throw new TypeError(`Unconfirmed registration for ${draft.draft_id}; do not send again.`);
+      }
+      if (!match) {
+        // With a lost response, even the marker may have been edited away.
+        save({ ...current, pending_issue_digest: digest });
+      }
+      const issue = match ?? transport.create({ draft, decision, marker, body });
       if (!Number.isSafeInteger(issue.number) || issue.number <= 0 ||
           issue.url !== `https://github.com/${ledger.repository}/issues/${issue.number}`) {
         throw new TypeError(`Malformed creation receipt for ${draft.draft_id}.`);
       }
-      receipt = { ...receipt, issue_number: issue.number, issue_url: issue.url, marker };
+      receipt = { ...receipt, issue_number: issue.number, issue_url: issue.url, marker, issue_digest: digest };
+      if (current.pending_issue_digest) {
+        current = { ...current };
+        delete current.pending_issue_digest;
+      }
       if (matches.length === 0) ghCalls.push({ draft_id: draft.draft_id, issue_number: issue.number });
     }
     current = assertLedger({

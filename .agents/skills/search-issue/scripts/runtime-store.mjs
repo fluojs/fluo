@@ -7,7 +7,7 @@ import { isAbsolute, relative, resolve, sep } from 'node:path';
 
 import { assertLedger, planningHandoff } from './ledger-contract.mjs';
 import { publishSearchArtifact } from './publish-search-artifact.mjs';
-import { searchArtifact } from './publication.mjs';
+import { registeredIssues, searchArtifact } from './publication.mjs';
 
 export const runStore = (root, out) => {
   const repositoryRoot = realpathSync(root);
@@ -68,7 +68,7 @@ export const publishLedger = (ledger, store) => {
   if (ledger.status !== 'registering' && ledger.status !== 'completed') {
     throw new TypeError('Publication requires completed registration.');
   }
-  const selected = ledger.registration_results.map((receipt) => receipt.issue_number).filter((n) => n !== null);
+  const { issueNumbers: selected, issueDigests } = registeredIssues(ledger);
   // Validate the completed state before creating any artifact.
   const artifactPath = `.omo/search-issue/artifacts/${ledger.run_id}.json`;
   const completed = assertLedger({
@@ -77,13 +77,13 @@ export const publishLedger = (ledger, store) => {
   });
   if (selected.length) {
     try {
-      publishSearchArtifact({ repositoryRoot: store.root, runId: ledger.run_id, issueNumbers: selected });
+      publishSearchArtifact({ repositoryRoot: store.root, runId: ledger.run_id, issueNumbers: selected, issueDigests });
     } catch (error) {
       if (!(error instanceof Error) || !('code' in error) || error.code !== 'EEXIST') throw error;
       const target = resolve(store.root, artifactPath);
       if (lstatSync(target).isSymbolicLink() ||
           JSON.stringify(JSON.parse(readFileSync(target, 'utf8'))) !==
-            JSON.stringify(searchArtifact(ledger.run_id, selected))) {
+            JSON.stringify(searchArtifact(ledger.run_id, selected, issueDigests))) {
         throw new TypeError('Existing artifact differs from confirmed receipts.');
       }
     }

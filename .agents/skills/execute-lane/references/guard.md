@@ -7,6 +7,18 @@ in the lead. This is a read-only cross-check, not a queue or a grant.
 It does not contact GitHub. Use independent, fresh GitHub observations;
 never pass a worker-provided object as the lead's input.
 
+## Before the first assignment
+
+Run `issue` with `ledger`, `repository`, `issue`, `base` and any `dependencies`
+as below. The returned `digest` identifies the issue for this assignment.
+AI registrations must use the original search handoff, not number-only
+intake: the approved digest is bound to its issue number in that artifact.
+The registration marker prevents duplicates; it cannot prove content.
+On mismatch, stop and resolve the discrepancy on the same issue with the
+owner. Do not strip the marker, mint another issue or replace old evidence.
+Use a freshly approved handoff if the intended text changes. Ordinary
+unmarked reports need no reformatting or extra specification.
+
 ## Inspect the actual change
 
 For `inspect`, supply:
@@ -51,7 +63,7 @@ For `push`, `create-pr`, or `merge`, supply `proof`:
 
 | Action | Extra observations and constraints |
 | --- | --- |
-| `push` | `expectedTip` is the prior SHA or `null` for first creation. After a successful check, record first push intent before sending. Push the exact SHA conditionally, fast-forward only. |
+| `push` | `expectedTip` is the prior SHA or `null` for first creation. After a successful check, record first push intent before sending. For proven non-delivery follow the [one-use retry](ownership.md). Push the exact SHA conditionally, fast-forward only. |
 | `create-pr` | The push is observed at this head and no PR exists. Recheck for an existing PR immediately before creating. |
 | `merge` | PR includes `draft`, count `unresolved`, `mergeable`, and `verify:{headSha,conclusion}` from the current GitHub Verify job. Check every required status and approval; merge only with `matchHeadSha`. |
 | `cleanup` | Supply the observed merged PR with `mergeSha`. No prior proof or merge permission grants deletion. Check unchanged ownership, local files and exact remote ref separately before cleanup. |

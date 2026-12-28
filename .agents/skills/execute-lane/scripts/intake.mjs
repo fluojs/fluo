@@ -58,6 +58,7 @@ function assertPublication(root, ledger) {
   if (failure || !isDeepStrictEqual(ledger, readyLedger(plan, artifact, ledger.source.search_ledger, binding))) {
     throw new TypeError(failure ?? 'Ledger does not match published plan');
   }
+  return artifact;
 }
 
 /** Read planning authority for one confirmed issue; never import execution state. */
@@ -80,8 +81,10 @@ export function readIntake(root, ledgerPath, repository, issue) {
       throw new TypeError('Dependency outside confirmed issues');
     }
   }
-  assertPublication(checkout, ledger);
+  const artifact = assertPublication(checkout, ledger);
+  const index = artifact.selected_issues.indexOf(issue);
   return {
+    ...(index >= 0 && artifact.issue_digests && { registeredDigest: artifact.issue_digests[index] }),
     laneId: ledger.lane_id,
     baseBranch: ledger.base_branch,
     authority: ledger.authority_scope,

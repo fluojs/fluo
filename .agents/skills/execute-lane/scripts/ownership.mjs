@@ -103,20 +103,21 @@ function ownership(root, repository, issue, action, token, ...args) {
   if (action === 'claim') {
     db.exec(`CREATE TABLE IF NOT EXISTS attempts (
       token TEXT PRIMARY KEY, subject TEXT NOT NULL, checkout TEXT NOT NULL, branch TEXT NOT NULL,
-      closed INTEGER NOT NULL DEFAULT 0, pushed INTEGER NOT NULL DEFAULT 0
+      closed INTEGER NOT NULL DEFAULT 0, push_head TEXT
     ) STRICT;
     CREATE UNIQUE INDEX IF NOT EXISTS writer ON attempts(subject) WHERE closed=0;
     CREATE UNIQUE INDEX IF NOT EXISTS workspace ON attempts(checkout) WHERE closed=0;
     CREATE TABLE IF NOT EXISTS failures (
-      subject TEXT NOT NULL, cause TEXT NOT NULL, evidence TEXT NOT NULL
+      subject TEXT NOT NULL, cause TEXT NOT NULL, evidence TEXT NOT NULL, send_token TEXT
     ) STRICT;
     CREATE TABLE IF NOT EXISTS retries (
       failure INTEGER NOT NULL, token TEXT NOT NULL, evidence TEXT NOT NULL, PRIMARY KEY(failure,token)
     ) STRICT;`);
   }
-  const history = db.prepare('SELECT * FROM attempts WHERE subject=?').all(key);
+  const history = db.prepare('SELECT * FROM attempts WHERE subject=? ORDER BY rowid').all(key);
   const owner = history.find(attempt => !attempt.closed);
-  let pushAttempted = history.some(attempt => attempt.pushed);
+  const send = history.findLast(attempt => attempt.push_head !== null);
+  let pushAttempted = Boolean(send);
   const failures = db.prepare('SELECT rowid,* FROM failures WHERE subject=? ORDER BY rowid').all(key);
   const last = failures.at(-1);
   const exhausted = failures.length >= 5 || failures.some(f => failures.filter(g => f.cause === g.cause).length >= 3);
@@ -130,12 +131,17 @@ function ownership(root, repository, issue, action, token, ...args) {
     requireThat(owner?.token === token && owner.checkout === checkout, 'Not current owner');
     requireThat(action === 'release' || owner.branch === branch, 'Owner branch changed');
   }
+  // A confirmed non-send applies to exactly one closed attempt, not every
+  // future attempt on this issue. Recording the next intent consumes it.
+  const retryPush = last?.cause === 'push-not-sent' && !pending && send?.closed === 1
+    && last.send_token === send.token && send.branch === branch && send.push_head === git(root, 'rev-parse', 'HEAD');
   if (action === 'fail' || action === 'retry') {
     const [cause, digest] = args.splice(0, 2);
     requireThat(cause && /^[a-z][a-z0-9.-]{0,95}$/u.test(cause) && /^[0-9a-f]{64}$/u.test(digest), 'Expected cause and evidence digest');
     if (action === 'fail') {
       requireThat(!pending && !exhausted, 'Unresolved failure or exhausted budget');
-      db.prepare('INSERT INTO failures(subject,cause,evidence) VALUES(?,?,?)').run(key, cause, digest);
+      db.prepare('INSERT INTO failures(subject,cause,evidence,send_token) VALUES(?,?,?,?)')
+        .run(key, cause, digest, send?.token ?? null);
     } else {
       requireThat(!exhausted && pending && last.cause === cause && !failures.some(f => f.evidence === digest) &&
         !db.prepare('SELECT 1 FROM retries JOIN attempts USING(token) WHERE subject=? AND evidence=?').get(key, digest),
@@ -154,20 +160,21 @@ function ownership(root, repository, issue, action, token, ...args) {
       requireThat(!history.some(prior => prior.checkout === checkout || prior.branch === branch),
         'Preserve previous checkout; use a new worktree and branch');
     }
-    db.prepare('INSERT INTO attempts(token,subject,checkout,branch,pushed) VALUES(?,?,?,?,?)')
-      .run(token, key, checkout, branch, Number(pushAttempted));
+    db.prepare('INSERT INTO attempts(token,subject,checkout,branch,push_head) VALUES(?,?,?,?,?)')
+      .run(token, key, checkout, branch, pushAttempted && !send ? 'unknown' : null);
   } else {
     requireThat(!pending && !exhausted, 'Failure requires new evidence or budget exhausted');
     if (action === 'push-intent') {
-      requireThat(!pushAttempted, 'Push already attempted; reconcile remote');
-      db.prepare('UPDATE attempts SET pushed=1 WHERE token=?').run(token);
+      requireThat(!pushAttempted || retryPush, 'Push already attempted; reconcile remote');
+      db.prepare('UPDATE attempts SET push_head=? WHERE token=?').run(git(root, 'rev-parse', 'HEAD'), token);
     } else {
       requireThat(action === 'guard', 'Unknown operation');
     }
   }
   requireThat(!args.length, 'Unexpected arguments');
   db.exec('COMMIT');
-  return { pushAttempted: pushAttempted || action === 'push-intent', attempts: history.length + Number(action === 'claim') };
+  return { pushAttempted: pushAttempted || action === 'push-intent', attempts: history.length + Number(action === 'claim'),
+    ...(action === 'guard' && retryPush && { retryPush: true }) };
 }
 
 export function assertOwner(root, repository, issue, token) {

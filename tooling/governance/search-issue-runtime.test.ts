@@ -122,9 +122,23 @@ describe('#4786 issue as preflight', () => {
       expect(bodies[0]).not.toContain(detail);
     }
     expect(bodies[1]).not.toContain(brief.anti_speculation_reason);
+
+    run.ok('publish');
+    const artifact = json(resolve(run.directory, run.ledger().handoff.artifact_path));
+    const { issueDigest } = await import(resolve(scripts, '../../issue-preflight/scripts/contracts.mjs'));
+    const { assertContract, searchArtifactDigest } = await import(resolve(root, '.agents/workflow-contracts/contracts.mjs'));
+    const expected = previews.map((body, index) => issueDigest({ title: ledger.drafts[index].title, body }));
+    expect(artifact.selected_issues).toEqual([8001, 8002]);
+    expect(artifact.issue_digests).toEqual(expected);
+    expect(() => assertContract('search-artifact-v2', artifact)).not.toThrow();
+    expect(() => assertContract('search-artifact-v2', { ...artifact, issue_digests: [...expected].reverse() }))
+      .toThrow('sha256');
+    const short = { ...artifact, issue_digests: expected.slice(1) };
+    expect(() => assertContract('search-artifact-v2', { ...short, sha256: searchArtifactDigest(short) }))
+      .toThrow('one-to-one');
   });
 
-  it('register: an old incomplete draft with an exact remote marker recovers without re-filing', async () => {
+  it('register: an old incomplete draft with only a marker is not re-filed or trusted', async () => {
     const run = setup();
     const scenario = structuredClone(fixture);
     delete scenario.reviewer_results[0].records[0].preserve;
@@ -137,10 +151,33 @@ describe('#4786 issue as preflight', () => {
       { number: 7012, url: 'https://github.com/fluojs/fluo/issues/7012', body: `Audit findings:\n${marker}` },
     ]);
 
-    run.ok('register');
+    const result = run.cli('register');
 
-    expect(run.ledger().registration_results[0]).toMatchObject({ issue_number: 7012, marker });
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('Incomplete issue');
+    expect(run.ledger().registration_results).toEqual([]);
+    expect(run.ledger().handoff).toBeNull();
     expect(run.calls().filter((args) => args[1] === 'create')).toEqual([]);
+  });
+
+  it.each(['missing', 'changed'])('publish: %s original digest cannot produce a new handoff', (mode) => {
+    const run = setup();
+    run.ready();
+    run.ok('register');
+    const ledger = run.ledger();
+    if (mode === 'missing') {
+      delete ledger.registration_results[0].issue_digest;
+    } else {
+      ledger.registration_results[0].issue_digest = 'f'.repeat(64);
+    }
+    run.save(ledger);
+
+    const result = run.cli('publish');
+
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('Missing or changed approved text');
+    expect(run.ledger().handoff).toBeNull();
+    expect(existsSync(resolve(run.directory, '.omo/search-issue/artifacts'))).toBe(false);
   });
 
   it('register: evidence cannot impersonate an unrelated registration marker', () => {
@@ -237,13 +274,13 @@ describe('#4095 search runtime', () => {
     'registration: large paginated history %s preserves safe registration', async (mode) => {
       const run = setup();
       run.ready();
-      const { registrationMarker } = await import(resolve(scripts, 'ledger-contract.mjs'));
+      const { renderIssue } = await import(resolve(scripts, 'registration.mjs'));
       const ledger = run.ledger();
-      const marker = registrationMarker(ledger, ledger.drafts[0]);
+      const draft = ledger.drafts[0];
       const remote = Array.from({ length: 30 }, (_, index) => ({
         number: 9000 + index, url: `https://github.com/fluojs/fluo/issues/${9000 + index}`,
-        body: `${'x'.repeat(64000)}\n${mode !== 'create' &&
-          (index === 29 || (index === 0 && mode !== 'recover')) ? marker : ''}`,
+        title: draft.title, body: mode !== 'create' &&
+          (index === 29 || (index === 0 && mode !== 'recover')) ? renderIssue(ledger, draft) : 'x'.repeat(64000),
       }));
       if (mode === 'malformed') remote[15].number = -1;
       expect(Buffer.byteLength(JSON.stringify(remote))).toBeGreaterThan(1024 * 1024);
@@ -339,6 +376,36 @@ describe('#4095 search runtime', () => {
       issue_number: 8001, issue_url: 'https://github.com/fluojs/fluo/issues/8001',
     });
   });
+
+  it.each(['title', 'body', 'marker'])(
+    'registration: lost response followed by changed %s blocks recovery without another send', (field) => {
+      const run = setup();
+      run.ready();
+      const config = resolve(run.directory, 'gh.json');
+      put(config, { ...json(config), interrupt: true });
+      expect(run.cli('register').status).not.toBe(0);
+      put(config, { ...json(config), interrupt: false });
+      const path = resolve(run.directory, 'remote.json');
+      const [issue] = json(path);
+      const changed = field === 'marker' ? { ...issue, body: issue.body.split('<!--')[0] }
+        : { ...issue, [field]: `Different scope\n${issue[field]}` };
+      put(path, [changed]);
+      run.ok('resume');
+
+      const result = run.cli('register');
+
+      expect(result.status).not.toBe(0);
+      expect(result.stderr).toContain(field === 'marker' ? 'Unconfirmed registration' : 'differs from approved text');
+      expect(run.ledger()).toMatchObject({ status: 'blocked', registration_results: [], handoff: null });
+      expect(run.calls().filter((args) => args[1] === 'create')).toHaveLength(1);
+      put(path, [issue]);
+      run.ok('resume');
+      run.ok('register');
+      run.ok('publish');
+      expect(run.calls().filter((args) => args[1] === 'create')).toHaveLength(1);
+      expect(json(resolve(run.directory, run.ledger().handoff.artifact_path)).issue_digests)
+        .toEqual([run.ledger().registration_results[0].issue_digest]);
+    });
 
   it.each(['failed', 'ambiguous', 'missing-label', 'bad-receipt'])(
     'registration: %s evidence blocks additional creation', (failure) => {

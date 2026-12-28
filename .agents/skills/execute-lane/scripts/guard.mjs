@@ -133,7 +133,8 @@ function verifyRemote(action, input, subject, authority) {
   if (remote.tip) {
     git(subject.cwd, 'merge-base', '--is-ancestor', remote.tip, head);
   } else {
-    requireMatch(!subject.owner.pushAttempted, 'unconfirmed prior push');
+    requireMatch(!subject.owner.pushAttempted || (subject.owner.retryPush && remote.delivery === 'not-sent'),
+      'unconfirmed prior push');
   }
 }
 
@@ -142,6 +143,11 @@ export function guard(root, action, input) {
   requireMatch(text(issue?.title) && text(issue.body) && issue.repository === repository
     && Number.isSafeInteger(issue.number) && issue.number > 0 && sha(input.base), 'missing issue or base');
   const intake = readIntake(root, ledger, repository, issue.number);
+  const digest = issueDigest(issue);
+  requireMatch(!intake.registeredDigest || digest === intake.registeredDigest, 'issue registration mismatch');
+  if (!intake.registeredDigest && issue.body.includes('<!-- fluo-search:')) {
+    throw new TypeError('missing registration evidence; use the original search handoff');
+  }
   for (const number of intake.dependencies) {
     const dependency = input.dependencies?.[number];
     requireMatch(dependency?.repository === repository && dependency.number === number && sha(dependency.mergeSha)
@@ -149,6 +155,11 @@ export function guard(root, action, input) {
     git(root, 'merge-base', '--is-ancestor', dependency.mergeSha, input.base);
   }
   validateDispatchRegistration(readRegisteredAgents(root));
+  if (action === 'issue') {
+    requireMatch(issue.state === 'OPEN', 'not open');
+    git(root, 'merge-base', '--is-ancestor', input.base, `refs/remotes/origin/${intake.baseBranch}`);
+    return { digest };
+  }
   const subject = candidate(root, input, intake, action === 'cleanup');
   const { paths, binding, axes, checks, cwd } = subject;
   if (action === 'inspect') {

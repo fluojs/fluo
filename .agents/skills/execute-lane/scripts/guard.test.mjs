@@ -6,11 +6,27 @@ import test from 'node:test';
 
 import { fixture, git } from './guard.fixture.mjs';
 
+test('intake: a valid new title or body cannot replace the filed issue before assignment', t => {
+  const original = { number: 4101, title: 'Parse 42', body: 'Keep strings intact.\n\n<!-- fluo-search:example -->' };
+  const { input, allow, deny } = fixture(t, original);
+  const changed = { ...input, issue: { ...input.issue, body: original.body.replace('Keep', 'Trim') } };
+
+  deny('inspect', /registration mismatch/, changed);
+  deny('issue', /registration mismatch/, changed);
+  deny('issue', /registration mismatch/, { ...input, issue: { ...input.issue, title: 'Other work' } });
+  deny('issue', /registration mismatch/, { ...input, issue: { ...input.issue, body: 'Remove the marker.' } });
+  assert.equal(allow('issue').digest, input.proof.binding.digest);
+  assert.equal(allow('inspect').binding.digest, input.proof.binding.digest);
+});
+
 test('inspect: current issue and mixed diff -> bind published plan, owner, Git and all required axes', t => {
   const { input, allow, deny, root } = fixture(t);
 
   const inspection = allow('inspect');
 
+  assert.equal(allow('issue').digest, inspection.binding.digest);
+  deny('issue', /missing registration evidence/, { ...input,
+    issue: { ...input.issue, body: `${input.issue.body}\n<!-- fluo-search:unverified -->` } });
   assert.deepEqual(inspection, { binding: input.proof.binding, axes: ['contract', 'code', 'verification'],
     paths: ['.changeset/fixture.md', 'fixture.mjs'], checks: ['pnpm test:node'] });
   deny('inspect', /unmet dependency/, { ...input, dependencies: {} });
@@ -125,6 +141,35 @@ test('restart: push attempted but response lost -> reconcile before reclaim, nev
   input.expectedTip = head;
   input.remote.tip = head;
   deny('push', /unexpected remote tip/);
+});
+
+test('restart: first push provably never sent -> fresh evidence permits one conditional send of the same target', t => {
+  const { input, head, own, allow, deny } = fixture(t);
+  const cause = 'push-not-sent';
+  own('push-intent');
+  own('fail', cause, '1'.repeat(64));
+  own('release', '--workers-closed');
+  input.token = randomUUID();
+  own('claim', '--workers-closed', '--remote-checked');
+  deny('inspect', /Failure requires new evidence/);
+  own('retry', cause, '2'.repeat(64));
+  input.proof.binding = allow('inspect').binding;
+  deny('push', /unconfirmed prior push/);
+  input.remote.delivery = 'not-sent';
+
+  const grant = allow('push');
+
+  assert.equal(grant.head, head);
+  assert.equal(grant.branch, input.branch);
+  assert.equal(own('push-intent').attempts, 2);
+  deny('push', /unconfirmed prior push/);
+  assert.throws(() => own('push-intent'), /already attempted/);
+  own('release', '--workers-closed');
+  input.token = randomUUID();
+  own('claim', '--workers-closed', '--remote-checked');
+  own('retry', cause, '3'.repeat(64));
+  input.proof.binding = allow('inspect').binding;
+  deny('push', /unconfirmed prior push/);
 });
 
 function openPullRequest(t) {

@@ -31,6 +31,7 @@ export const publishSearchArtifact = ({
   repositoryRoot,
   runId,
   issueNumbers,
+  issueDigests,
 }) => {
   if (
     typeof runId !== 'string' ||
@@ -69,7 +70,7 @@ export const publishSearchArtifact = ({
   if (targetRelative.startsWith('..') || isAbsolute(targetRelative)) {
     throw new TypeError('Artifact target escaped the repository root.');
   }
-  const artifact = searchArtifact(runId, issueNumbers);
+  const artifact = searchArtifact(runId, issueNumbers, issueDigests);
   assertContract('search-artifact-v2', artifact);
   publishJsonExclusive(target, artifact);
   return {

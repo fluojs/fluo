@@ -97,6 +97,7 @@ export const searchArtifactDigest = (artifact) =>
         artifact_id: artifact.artifact_id,
         search_run_id: artifact.search_run_id,
         selected_issues: artifact.selected_issues,
+        issue_digests: artifact.issue_digests,
       }),
     )
     .digest('hex');
@@ -224,6 +225,9 @@ const assertSemanticContract = (name, value) => {
     case 'search-artifact-v2':
       if (value.artifact_id !== `search:${value.search_run_id}`) {
         fail(name, 'artifact_id must be canonically derived from search_run_id');
+      }
+      if (value.issue_digests && value.issue_digests.length !== value.selected_issues.length) {
+        fail(name, 'issue_digests must correspond one-to-one with selected_issues');
       }
       if (value.sha256 !== searchArtifactDigest(value)) {
         fail(name, 'sha256 must match the canonical artifact content');
