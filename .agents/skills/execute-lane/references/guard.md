@@ -110,6 +110,10 @@ For `push`, `create-pr`, or `merge`, supply `proof`:
 - `local: null` only if [full reproduction](../../verify-local/SKILL.md) was
   not requested. Otherwise provide `{receiptPath,receiptSha256,reviewAcceptedAt,work_sha256}`
   using the original `accept-local` values and the exact receipt bytes.
+  Use the runner's worktree-relative path
+  `.omo/verification/ci-parity/runner/<head>-<laneReviewKey>/receipt.json`,
+  not a standalone receipt named only by HEAD. The trusted guard reads the
+  candidate Dockerfile and installer as Git blobs, never as executable code.
   The receipt and runner's `host-launch.json` must bind that same acceptance,
   strictly before launch. A standalone receipt, another attempt or different
   reviews cannot count. Failed or incomplete runs cannot be omitted.

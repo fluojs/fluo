@@ -19,10 +19,13 @@ pnpm verify:local --base-ref <base-sha> --lane-review <absolute-acceptance-json-
 ```
 
 The plan is not execution. Omit `--lane-review` only for standalone runs.
-The runner freezes `laneReview` in `host-launch.json` before checks start;
-its digest binds task output to the launch. Keep the original acceptance,
-actual logs, environment, runner receipt
-and exit status. Recheck identity after completion. Report omission as not
+The runner consumes a lane acceptance once and freezes `laneReview` in
+`host-launch.json` before checks start. Its digest binds task output to
+the launch. Use the receipt path printed by the CLI: each lane run stores
+its own `receipt.json` alongside its plan, including on failure. A retry
+requires fresh acceptance; never delete or reuse a run directory.
+Keep the original acceptance, logs, environment, receipt and exit status.
+Recheck identity after completion. Report omission as not
 run, never PASS. Resolve applicable failures before publication. A correction
 requires fresh checks and reviews. This stage cannot replace focused tests,
 selected `pnpm test:node` or required GitHub CI, or authorize remote actions.

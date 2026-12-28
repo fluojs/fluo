@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import {
   buildVerificationPlan,
   digest,
+  laneReviewKey,
   matchesLaneReview,
   readVerificationManifest,
   receiptMatchesPlan,
@@ -84,10 +85,11 @@ export function collectIdentity(root, baseRef) {
   };
 }
 
-function writeReceipt(root, receipt) {
-  const path = resolve(root, '.omo/verification', `${receipt.identity.headSha}.json`);
+function writeReceipt(root, receipt, evidenceRoot) {
+  const path = receipt.laneReview ? resolve(evidenceRoot, 'receipt.json')
+    : resolve(root, '.omo/verification', `${receipt.identity.headSha}.json`);
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, `${JSON.stringify(receipt, null, 2)}\n`);
+  writeFileSync(path, `${JSON.stringify(receipt, null, 2)}\n`, { flag: receipt.laneReview ? 'wx' : 'w' });
   return path;
 }
 
@@ -138,7 +140,7 @@ export async function main(argv = process.argv.slice(2)) {
   }
   const attempt = workflowAttempt() ?? randomUUID();
   const evidenceRoot = resolve(root, '.omo/verification/ci-parity/runner',
-    `${identity.headSha}-${randomUUID()}`);
+    `${identity.headSha}-${laneReview ? laneReviewKey(laneReview) : randomUUID()}`);
   let plan;
   try {
     plan = buildVerificationPlan({
@@ -156,6 +158,11 @@ export async function main(argv = process.argv.slice(2)) {
     return;
   }
   if (!identity.clean) throw new TypeError('canonical verification requires a clean frozen worktree');
+  // Consume this acceptance once, before launching anything. A retry needs fresh acceptance.
+  if (laneReview) {
+    mkdirSync(dirname(evidenceRoot), { recursive: true });
+    mkdirSync(evidenceRoot);
+  }
   const output = resolve(evidenceRoot, 'results');
   const artifactsRoot = resolve(evidenceRoot, 'artifacts');
   const planPath = resolve(evidenceRoot, 'plan.json');
@@ -249,7 +256,7 @@ export async function main(argv = process.argv.slice(2)) {
     }
   }
   let path;
-  try { path = writeReceipt(root, receipt); }
+  try { path = writeReceipt(root, receipt, evidenceRoot); }
   catch (error) {
     const cause = subsequent(failure, error);
     retainFailure(evidenceRoot, { attempt, startedAt, ...plan.source, planDigest: plan.semanticDigest,

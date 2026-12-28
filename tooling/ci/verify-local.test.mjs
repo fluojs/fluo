@@ -547,10 +547,10 @@ if (process.argv[1] && import.meta.url === new URL('file://'+process.argv[1]).hr
     const acceptance = join(root, '.omo/accepted.json');
     const laneReview = { headSha: identity.headSha, baseSha: base, work_sha256: digest('work'),
       reviews_sha256: digest('reviews'), reviewAcceptedAt: '2026-01-01T00:00:00.000Z' };
-    const launch = review => {
+    const launch = (review, env = process.env) => {
       writeFileSync(acceptance, JSON.stringify(review));
       return spawnSync(process.execPath, ['tooling/ci/verify-local.mjs', '--base-ref', base, '--concurrency', '2',
-        '--lane-review', acceptance], { cwd: root, encoding: 'utf8', timeout: 30_000 });
+        '--lane-review', acceptance], { cwd: root, env, encoding: 'utf8', timeout: 30_000 });
     };
     for (const patch of [{ reviews_sha256: undefined }, { work_sha256: '' }, { headSha: base },
       { baseSha: identity.headSha }, { reviewAcceptedAt: '9999-01-01T00:00:00.000Z' }]) {
@@ -560,11 +560,29 @@ if (process.argv[1] && import.meta.url === new URL('file://'+process.argv[1]).hr
     }
     const issued = launch(laneReview);
     assert.equal(issued.status, 0, issued.stdout + issued.stderr);
-    const bound = JSON.parse(readFileSync(JSON.parse(issued.stdout).path));
+    const firstPath = JSON.parse(issued.stdout).path;
+    const firstBytes = readFileSync(firstPath);
+    const bound = JSON.parse(firstBytes);
     const original = bound.logs.find(file => file.path.endsWith('/results/host-launch.json'));
     assert.deepEqual(JSON.parse(readFileSync(join(root, original.path))).laneReview, laneReview);
     assert.deepEqual(bound.laneReview, laneReview);
     assert.equal(receiptMatchesPlan(bound, identity, plan), true);
+    const duplicateLaunch = launch(laneReview);
+    assert.equal(duplicateLaunch.status, 1);
+    assert.match(duplicateLaunch.stderr, /EEXIST/);
+    const refused = launch({ ...laneReview, work_sha256: digest('second') },
+      { ...process.env, FLUO_FIXTURE_FAIL_TASK: 'static' });
+    assert.equal(refused.status, 1);
+    const failedPath = JSON.parse(refused.stdout).path;
+    const failedBytes = readFileSync(failedPath);
+    assert.equal(JSON.parse(failedBytes).status, 'failed');
+    assert.notEqual(failedPath, firstPath);
+    const next = launch({ ...laneReview, work_sha256: digest('third') });
+    assert.equal(next.status, 0, next.stderr);
+    assert.notEqual(JSON.parse(next.stdout).path, firstPath);
+    assert.deepEqual(readFileSync(firstPath), firstBytes);
+    assert.deepEqual(readFileSync(failedPath), failedBytes);
+    assert.deepEqual(JSON.parse(readFileSync(JSON.parse(nested.stdout).path)), nestedReceipt);
     bound.hostChecks.laneReview.work_sha256 = bound.laneReview.work_sha256 = digest('new attempt');
     assert.equal(receiptMatchesPlan(bound, identity, plan), false);
   } else {

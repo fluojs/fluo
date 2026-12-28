@@ -6,7 +6,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import {
-  buildVerificationPlan, manifestPath, readVerificationManifest, receiptMatchesPlan,
+  buildVerificationPlan, laneReviewKey, manifestPath, readVerificationManifest, receiptMatchesPlan,
   validateReceiptEvidence,
 } from '../../../../tooling/ci/local-verification.mjs';
 import { loadWorkspaceEnvironmentLock } from '../../../../tooling/ci/verification-environment.mjs';
@@ -28,12 +28,14 @@ const sha = value => typeof value === 'string' && /^[a-f0-9]{40}$/u.test(value) 
 const text = value => typeof value === 'string' && Boolean(value.trim());
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 
-function git(cwd, ...args) {
+function gitBytes(cwd, ...args) {
   return execFileSync('git', ['--no-optional-locks', '--no-replace-objects', '-c', 'core.fsmonitor=false', ...args], {
-    cwd, stdio: 'pipe', encoding: 'utf8', timeout: 30000, maxBuffer: 16 * 1024 * 1024,
+    cwd, stdio: 'pipe', timeout: 30000, maxBuffer: 16 * 1024 * 1024,
     env: Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_'))),
-  }).replace(/\n$/u, '');
+  });
 }
+
+const git = (cwd, ...args) => gitBytes(cwd, ...args).toString('utf8').replace(/\n$/u, '');
 
 function candidate(root, input, intake, cleaning) {
   const { branch, base, issue, repository, token } = input;
@@ -63,23 +65,30 @@ function candidate(root, input, intake, cleaning) {
 }
 
 function verifyLocal(subject, local, accepted) {
-  if (local === null && !subject.owner.localRequest) { return; }
+  const { localRequest } = subject.owner;
+  if (local === null && !localRequest) { return; }
   const { cwd, binding } = subject;
-  const receiptPath = `.omo/verification/${binding.head}.json`;
+  requireMatch(text(local?.receiptPath), 'local verification required');
+  const receiptPath = localRequest ? `.omo/verification/ci-parity/runner/${binding.head}-${localRequest}/receipt.json`
+    : `.omo/verification/${binding.head}.json`;
   const path = resolve(cwd, receiptPath);
-  requireMatch(local?.receiptPath === receiptPath && realpathSync(path) === path, 'local verification required');
+  requireMatch(local.receiptPath === receiptPath && realpathSync(path) === path,
+    localRequest ? 'invalid local verification' : 'local verification required');
   const bytes = readFileSync(path);
   const receipt = JSON.parse(bytes);
   requireMatch(local.work_sha256 === accepted.work_sha256
     && isDeepStrictEqual(receipt.laneReview, { ...accepted, reviewAcceptedAt: local.reviewAcceptedAt })
-    && contractDigest(receipt.laneReview) === subject.owner.localRequest,
+    && laneReviewKey(receipt.laneReview) === localRequest,
   'invalid local verification');
   const identity = collectIdentity(cwd, binding.base);
-  const plan = buildVerificationPlan({ changedFiles: identity.changedFiles, identity, root: cwd,
+  // Verify the exact image inputs as bytes; never import code from the issue branch.
+  const blob = name => gitBytes(cwd, 'cat-file', 'blob', `${binding.head}:tooling/ci/${name}`);
+  const recipe = { dockerfile: blob('Dockerfile'), installer: blob('verification-environment.mjs') };
+  const plan = buildVerificationPlan({ changedFiles: identity.changedFiles, identity, root: cwd, recipe,
     manifest: readVerificationManifest(manifestPath(cwd)), lock: loadWorkspaceEnvironmentLock(cwd),
     forceFull: receipt.forceFull ?? false });
-  requireMatch(receiptMatchesPlan(receipt, identity, plan)
-    && validateReceiptEvidence(receipt, { worktree: cwd, receiptPath, receiptSha256: local.receiptSha256 }).valid,
+  requireMatch(receiptMatchesPlan(receipt, identity, plan, recipe)
+    && validateReceiptEvidence(receipt, { worktree: cwd, receiptPath, receiptSha256: local.receiptSha256 }, recipe).valid,
   'invalid local verification');
 }
 
@@ -181,7 +190,7 @@ export function guard(root, action, input) {
     if (action === 'accept-local') {
       requireMatch(issue.state === 'OPEN', 'not open');
       const request = { ...accepted, reviewAcceptedAt: new Date().toISOString() };
-      recordLocalRequest(cwd, repository, issue.number, token, contractDigest(request));
+      recordLocalRequest(cwd, repository, issue.number, token, laneReviewKey(request));
       return request;
     }
     verifyLocal(subject, input.proof.local, accepted);

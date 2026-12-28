@@ -158,7 +158,7 @@ function expandCompatibilityTask(task) {
     commands: [...bootstrap, ...smoke] }]);
 }
 
-export function buildVerificationPlan({ changedFiles, identity, manifest = readVerificationManifest(), profile = 'pr',
+export function buildVerificationPlan({ changedFiles, identity, manifest = readVerificationManifest(), profile = 'pr', recipe,
   lock = loadWorkspaceEnvironmentLock(), root = fileURLToPath(new URL('../../', import.meta.url)), forceFull = false }) {
   if (!Array.isArray(changedFiles) || changedFiles.some((file) => typeof file !== 'string')) {
     throw new TypeError('changedFiles must be an array of paths.');
@@ -407,7 +407,7 @@ export function buildVerificationPlan({ changedFiles, identity, manifest = readV
     if (!rule || typeof rule.prefix !== 'string' || !Array.isArray(rule.commands)) throw new TypeError('malformed manifest rule');
   }
   const environmentLockDigest = digest(JSON.stringify(lock));
-  const imageKey = imageKeyFor(lock, readFileSync(new URL('./Dockerfile', import.meta.url)));
+  const imageKey = imageKeyFor(lock, recipe?.dockerfile, recipe?.installer);
   const plan = {
     changedFiles: [...changedFiles],
     cleanDist,
@@ -484,14 +484,18 @@ export function selectedToolsMatch(policy, selected) {
   return policy.pnpm !== undefined && typeof selected.npm === 'string' && /^\d+\.\d+\.\d+$/u.test(selected.npm);
 }
 
+export function laneReviewKey({ work_sha256, reviews_sha256, headSha, baseSha, reviewAcceptedAt }) {
+  return digest(JSON.stringify([work_sha256, reviews_sha256, headSha, baseSha, reviewAcceptedAt]));
+}
+
 export function matchesLaneReview(review, source, startedAt) {
   return schemaFailure(receiptSchema.properties.laneReview, review, 'laneReview') === null
     && review.headSha === source.headSha && review.baseSha === source.baseSha
     && isoTimestamp(review.reviewAcceptedAt) && Date.parse(review.reviewAcceptedAt) < Date.parse(startedAt);
 }
 
-export function validateReceipt(receipt) {
-  const validation = validateEnvelope(receipt);
+export function validateReceipt(receipt, recipe) {
+  const validation = validateEnvelope(receipt, recipe);
   if (!validation.valid) return validation;
   try {
     for (const result of [receipt.hostChecks, ...receipt.taskResults]) checkLogOrigins(result);
@@ -502,7 +506,7 @@ export function validateReceipt(receipt) {
   return validation;
 }
 
-function validateEnvelope(receipt) {
+function validateEnvelope(receipt, recipe) {
   const failure = schemaFailure(receiptSchema, receipt, 'receipt');
   if (failure !== null) return { valid: false, reason: failure };
   if (receipt.version !== 2 || !passed(receipt)) {
@@ -565,7 +569,7 @@ function validateEnvelope(receipt) {
   try {
     for (const result of receipt.taskResults) {
       validateVerificationEnvironment({ lock: receipt.environment.lock, actual: result.environment,
-        imageKey: receipt.imageIdentity.key });
+        imageKey: receipt.imageIdentity.key }, recipe);
     }
   } catch (error) {
     return { valid: false, reason: `receipt environment mismatch: ${error.message}` };
@@ -609,14 +613,14 @@ function validateEnvelope(receipt) {
   return { valid: true };
 }
 
-export function receiptIsCurrent(receipt, identity) {
-  return validateReceipt(receipt).valid && hasExactIdentity(identity) && receipt.identity.clean && identity.clean
+export function receiptIsCurrent(receipt, identity, recipe) {
+  return validateReceipt(receipt, recipe).valid && hasExactIdentity(identity) && receipt.identity.clean && identity.clean
     && ['root', 'baseRef', 'headSha', 'treeSha', 'baseSha', 'mergeBase', 'changedFilesDigest', 'diffDigest', 'worktreeStatusDigest']
       .every((key) => receipt.identity[key] === identity[key]);
 }
 
-export function receiptMatchesPlan(receipt, identity, plan) {
-  if (!receiptIsCurrent(receipt, identity)
+export function receiptMatchesPlan(receipt, identity, plan, recipe) {
+  if (!receiptIsCurrent(receipt, identity, recipe)
     || !plan || typeof plan !== 'object'
     || plan.version !== 2 || receipt.profile !== plan.profile
     || (receipt.forceFull ?? false) !== plan.forceFull
@@ -645,10 +649,10 @@ export function receiptMatchesPlan(receipt, identity, plan) {
   });
 }
 
-export function validateReceiptEvidence(receipt, { worktree, receiptPath, receiptSha256 }) {
+export function validateReceiptEvidence(receipt, { worktree, receiptPath, receiptSha256 }, recipe) {
   // executionReports below checks the original bytes after the runner's
   // detailed inventory checks, not just the references in the envelope.
-  const validation = validateEnvelope(receipt);
+  const validation = validateEnvelope(receipt, recipe);
   if (!validation.valid) return validation;
   if (typeof worktree !== 'string' || typeof receiptPath !== 'string' || !DIGEST.test(receiptSha256)) {
     return { valid: false, reason: 'receipt evidence reference is malformed' };

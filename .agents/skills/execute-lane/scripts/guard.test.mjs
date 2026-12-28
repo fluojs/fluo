@@ -9,7 +9,8 @@ import { contractDigest, issueDigest } from '../../issue-preflight/scripts/contr
 import { searchArtifact } from '../../search-issue/scripts/publication.mjs';
 import { productionManifestDigest } from '../../../../tooling/governance/package-production-inputs.mjs';
 import { materializeReceipt } from '../../../../tooling/ci/fixtures/receipt.mjs';
-import { buildVerificationPlan, digest } from '../../../../tooling/ci/local-verification.mjs';
+import { buildVerificationPlan, digest, laneReviewKey, semanticPlanDigest } from '../../../../tooling/ci/local-verification.mjs';
+import { imageKeyFor } from '../../../../tooling/ci/verification-environment.mjs';
 import { collectIdentity } from '../../../../tooling/ci/verify-local.mjs';
 
 test('origin: ownership and intake agree on GitHub aliases but not another fetch or push target', t => {
@@ -105,6 +106,10 @@ test('merge: same HEAD reclaimed after push -> reject rewrapped local CI from th
   for (const file of ['environment.lock.json', 'local-verification-manifest.json']) {
     copyFileSync(new URL(`../../../../tooling/ci/${file}`, import.meta.url), resolve(cwd, 'tooling/ci', file));
   }
+  const dockerfile = `${readFileSync(new URL('../../../../tooling/ci/Dockerfile', import.meta.url))}\n# candidate\n`;
+  const installer = 'throw new Error("Candidate code must never execute in the guard");\n';
+  writeFileSync(resolve(cwd, 'tooling/ci/Dockerfile'), dockerfile);
+  writeFileSync(resolve(cwd, 'tooling/ci/verification-environment.mjs'), installer);
   const { packageManager } = JSON.parse(readFileSync(new URL('../../../../package.json', import.meta.url)));
   const manifest = resolve(cwd, 'package.json');
   writeFileSync(manifest, JSON.stringify({ ...JSON.parse(readFileSync(manifest)), packageManager }));
@@ -113,17 +118,23 @@ test('merge: same HEAD reclaimed after push -> reject rewrapped local CI from th
   input.proof = collect(allow('inspect').binding);
   const identity = collectIdentity(cwd, input.base);
   const plan = buildVerificationPlan({ changedFiles: identity.changedFiles, identity, root: cwd });
-  const receiptPath = `.omo/verification/${identity.headSha}.json`;
+  const primaryPlan = structuredClone(plan);
+  plan.environment.imageKey = imageKeyFor(plan.environment.lock, dockerfile, installer);
+  plan.semanticDigest = semanticPlanDigest(plan);
+  assert.notEqual(primaryPlan.environment.imageKey, plan.environment.imageKey);
+  const accepted = allow('accept-local');
+  let request = accepted;
   const save = receipt => {
+    const receiptPath = `.omo/verification/ci-parity/runner/${identity.headSha}-${laneReviewKey(request)}/receipt.json`;
     const bytes = JSON.stringify(receipt);
+    mkdirSync(resolve(cwd, receiptPath, '..'), { recursive: true });
     writeFileSync(resolve(cwd, receiptPath), bytes);
     return { receiptPath, receiptSha256: digest(bytes) };
   };
-  const run = laneReview => {
+  const run = (laneReview, source = plan) => {
     const launchTime = new Date(Date.parse(laneReview.reviewAcceptedAt) + 1).toISOString();
-    return materializeReceipt({ ...plan, laneReview, launchTime, hostTime: launchTime });
+    return materializeReceipt({ ...source, laneReview, launchTime, hostTime: launchTime });
   };
-  const accepted = allow('accept-local');
   deny('push', /local verification required/);
   const receipt = run(accepted);
   const local = { ...save(receipt), reviewAcceptedAt: accepted.reviewAcceptedAt, work_sha256: accepted.work_sha256 };
@@ -133,6 +144,9 @@ test('merge: same HEAD reclaimed after push -> reject rewrapped local CI from th
   input.prNumber = pr.number;
   input.remote.prs = [{ ...pr, headSha: identity.headSha, verify: { ...pr.verify, headSha: identity.headSha } }];
   assert.equal(allow('merge').head, identity.headSha);
+  input.proof.local = { ...local, ...save(run(accepted, primaryPlan)) };
+  deny('merge', /invalid local verification/);
+  input.proof.local = { ...local, ...save(run(accepted)) };
   save({ ...receipt, status: 'failed' });
   deny('merge', /local verification required/, { ...input, proof: { ...input.proof, local: null } });
   deny('merge', /invalid local verification/);
@@ -154,6 +168,7 @@ test('merge: same HEAD reclaimed after push -> reject rewrapped local CI from th
   assert.notEqual(work_sha256, local.work_sha256);
   deny('merge', /invalid local verification/);
   const current = allow('accept-local');
+  request = current;
   input.proof.local.reviewAcceptedAt = current.reviewAcceptedAt;
   deny('merge', /invalid local verification/);
   Object.assign(input.proof.local, save({ ...receipt, laneReview: current }));
@@ -165,6 +180,7 @@ test('merge: same HEAD reclaimed after push -> reject rewrapped local CI from th
   deny('merge', /invalid local verification/);
   Object.assign(input.proof.local, save(run(current)));
   assert.equal(allow('merge').head, identity.headSha);
+  assert.equal(digest(readFileSync(resolve(cwd, local.receiptPath))), local.receiptSha256);
   allow('accept-local');
   deny('merge', /invalid local verification/);
 });
