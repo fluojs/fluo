@@ -14,6 +14,7 @@ import { collectIdentity } from '../../../../tooling/ci/verify-local.mjs';
 import { productionInputClassifier } from '../../../../tooling/governance/package-production-inputs.mjs';
 import { classifyReviewAxes, contractDigest, issueDigest, REVIEW_AXES } from '../../issue-preflight/scripts/contracts.mjs';
 import { aggregateReviewerGate } from '../../review-head/scripts/contracts.mjs';
+import { hasRegistrationMarker } from '../../search-issue/scripts/issue-text.mjs';
 import { readRegisteredAgents, validateDispatchRegistration } from './dispatch-targets.mjs';
 import { selectFocusedCompanions, selectNodeImpact } from './focused-companions.mjs';
 import { checkRegistration } from '../../../workflow-contracts/issue-approval.mjs';
@@ -161,7 +162,7 @@ export function guard(root, action, input) {
   const intake = readIntake(root, ledger, repository, issue.number);
   const digest = issueDigest(issue);
   checkRegistration(root, repository, issue.number, intake.registeredDigest, digest);
-  if (!intake.registeredDigest && /<!-- fluo-search:[^\s<>]+ -->/u.test(issue.body)) {
+  if (!intake.registeredDigest && hasRegistrationMarker(issue.body)) {
     throw new TypeError('missing registration evidence; use the original search handoff');
   }
   for (const number of intake.dependencies) {

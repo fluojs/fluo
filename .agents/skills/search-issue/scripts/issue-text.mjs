@@ -6,6 +6,10 @@ const digest = (value) => createHash('sha256').update(JSON.stringify(value)).dig
 export const registrationMarker = (ledger, draft) =>
   `<!-- fluo-search:${digest({ repository: ledger.repository, run_id: ledger.run_id, draft })} -->`;
 
+// A prefix in explanatory text is not a marker. Reserve complete comments,
+// including unknown identifiers; only the exact generated marker proves a match.
+export const hasRegistrationMarker = (body) => /<!-- fluo-search:[^\s<>]+ -->/u.test(body);
+
 export const hasText = (text) => typeof text === 'string' && text.trim().length > 0;
 const hasItems = (items) => Array.isArray(items) && items.length > 0 && items.every(hasText);
 
@@ -32,7 +36,7 @@ export const renderIssue = (ledger, draft) => {
     '## Preserve', preserve,
     '## Verification', checks.map((check) => `- [ ] ${check}`).join('\n'),
   ].join('\n\n');
-  if (body.includes('<!-- fluo-search:')) {
+  if (hasRegistrationMarker(body)) {
     throw new TypeError(`Reserved registration marker in ${draft.draft_id}.`);
   }
   return `${body}\n\n${registrationMarker(ledger, draft)}`;

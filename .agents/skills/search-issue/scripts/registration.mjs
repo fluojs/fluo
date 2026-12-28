@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 
 import { checkRegistration } from '../../../workflow-contracts/issue-approval.mjs';
 import { issueDigest } from '../../issue-preflight/scripts/contracts.mjs';
-import { hasText, registrationMarker, renderIssue } from './issue-text.mjs';
+import { hasRegistrationMarker, hasText, registrationMarker, renderIssue } from './issue-text.mjs';
 import { assertLedger, assertTriage, readNoCreateProof } from './ledger-contract.mjs';
 
 export { renderIssue };
@@ -124,7 +124,7 @@ export const reconcileIssue = (ledger, root, number) => {
   const issue = JSON.parse(gh(['api', `repos/${repository}/issues/${number}`]));
   if ((match && match.number !== number) || issue?.number !== number || 'pull_request' in issue ||
       issue.state !== 'open' || issue.html_url !== `https://github.com/${repository}/issues/${number}` ||
-      !hasText(issue.title) || !hasText(issue.body) || issue.body.replace(marker, '').includes('<!-- fluo-search:')) {
+      !hasText(issue.title) || !hasText(issue.body) || hasRegistrationMarker(issue.body.replace(marker, ''))) {
     throw new TypeError('Invalid or ambiguous registration target.');
   }
   checkRegistration(root, repository, number, original, issueDigest(issue));

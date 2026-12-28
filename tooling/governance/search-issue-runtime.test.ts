@@ -260,6 +260,25 @@ describe('#4786 issue as preflight', () => {
     expect(run.ledger().handoff).toBeNull();
   });
 
+  it('register: a quoted marker prefix survives triage and filing beside one real marker', () => {
+    const run = setup();
+    const scenario = structuredClone(fixture);
+    const quote = 'Keep the `<!-- fluo-search:` prefix in examples.';
+    scenario.reviewer_results[0].records[0].preserve = quote;
+    run.ready(scenario);
+    const ledger = run.ledger();
+    const preview = previewIssue(ledger, ledger.drafts[0]);
+
+    run.ok('register');
+
+    const [issue] = json(resolve(run.directory, 'remote.json'));
+    expect(issue.body).toBe(preview.body);
+    expect(issue.body).toContain(quote);
+    expect(issue.body.match(/<!-- fluo-search:[0-9a-f]{64} -->/gu)).toHaveLength(1);
+    expect(run.ledger().registration_results[0].issue_digest).toBe(preview.issue_digest);
+    expect(run.calls().filter((args) => args[1] === 'create')).toHaveLength(1);
+  });
+
   it('register: evidence cannot impersonate an unrelated registration marker', () => {
     const run = setup();
     const scenario = structuredClone(fixture);
@@ -646,6 +665,8 @@ describe('#4095 search runtime', () => {
     { field: 'marker', check: 'approval' },
     { field: 'marker', check: 'invalid remote target' },
     { field: 'marker', check: 'conflicting identity' },
+    { field: 'body', check: 'quoted marker prefix' },
+    { field: 'body', check: 'duplicate marker' },
   ])(
     'reconcile: approved $field correction resolves only the lost send and preserves the original digest ($check)', async ({ field, check }) => {
       const run = setup();
@@ -664,8 +685,9 @@ describe('#4095 search runtime', () => {
       const [issue] = json(path);
       const { issueDigest } = await import(resolve(scripts, '../../issue-preflight/scripts/contracts.mjs'));
       const original = issueDigest(issue);
+      const clarification = check === 'quoted marker prefix' ? 'Example: `<!-- fluo-search:`' : 'Clarification';
       const edited = field === 'marker' ? { ...issue, body: issue.body.split('<!--')[0] }
-        : { ...issue, [field]: `${issue[field]}\nClarification` };
+        : { ...issue, [field]: `${issue[field]}\n${clarification}` };
       const digest = issueDigest(edited);
       const approval = { repository: 'fluojs/fluo', issue: issue.number, original, digest,
         approved: true, approval_id: 'owner-confirmed-correction' };
@@ -677,12 +699,23 @@ describe('#4095 search runtime', () => {
         run.ok('resume');
         return run.cli('reconcile', '--issue', String(issue.number));
       };
-      if (check === 'approval') {
+      if (check === 'approval' || check === 'quoted marker prefix') {
         expect(reconcile().stderr).toContain('issue registration mismatch');
         put(receipt, { ...approval, original: '0'.repeat(64) });
         expect(reconcile().stderr).toContain('issue registration mismatch');
       }
       put(receipt, approval);
+      if (check === 'duplicate marker') {
+        for (const extra of [issue.body.split('\n').at(-1), `<!-- fluo-search:${'0'.repeat(64)} -->`]) {
+          const conflict = { ...edited, body: `${edited.body}\n${extra}` };
+          const conflictDigest = issueDigest(conflict);
+          put(resolve(approvals, `issue-${issue.number}-${conflictDigest}.json`), { ...approval, digest: conflictDigest });
+          put(path, [conflict]);
+          const result = reconcile();
+          expect(result.status).not.toBe(0);
+          expect(result.stderr).toContain('Invalid or ambiguous registration target');
+        }
+      }
       if (check === 'invalid remote target') {
         for (const invalid of [{ pull_request: {} }, { state: 'closed' }, { url: 'https://github.com/other/repo/issues/8001' }]) {
           put(path, [{ ...edited, ...invalid }]);
