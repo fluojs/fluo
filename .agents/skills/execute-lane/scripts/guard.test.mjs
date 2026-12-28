@@ -68,6 +68,37 @@ test('legacy: accept independently approved current text without inventing an or
   assert.equal(readFileSync(file, 'utf8'), bytes);
 });
 
+test('legacy: an earlier confirmed receipt does not depend on the rest of the search run', t => {
+  const { input, root, allow, deny } = fixture(t);
+  const issue = input.issue.number;
+  const repository = input.repository;
+  const dir = resolve(root, '.omo/search-issue/runs/incomplete');
+  mkdirSync(dir, { recursive: true });
+  const file = resolve(dir, 'ledger.json');
+  const key = 'f'.repeat(64);
+  const receipt = { issue_number: issue, decision: 'register', marker: `<!-- fluo-search:${key} -->`,
+    issue_url: `https://github.com/${repository}/issues/${issue}` };
+  const save = (status, registration_results) => writeFileSync(file, JSON.stringify({
+    repository, status, registration_results, pending_issue_digest: 'a'.repeat(64),
+  }));
+  save('registering', [receipt]);
+  const digest = issueDigest(input.issue);
+  writeFileSync(resolve(root, `.omo/approvals/issue-${issue}-${digest}.json`), JSON.stringify({
+    repository, issue, original: `legacy:${key}`, digest, approved: true, approval_id: 'approved-live-text',
+  }));
+  for (const status of ['registering', 'blocked']) {
+    save(status, [receipt]);
+    const before = readFileSync(file);
+    assert.equal(allow('issue').digest, digest);
+    deny('issue', /registration mismatch/, { ...input, issue: { ...input.issue, body: 'Not approved' } });
+    assert.deepEqual(readFileSync(file), before);
+    save(status, [{ ...receipt, issue_url: `https://github.com/${repository}/issues/1` }]);
+    deny('issue', /missing registration evidence/);
+    save(status, []);
+    deny('issue', /unconfirmed registration/);
+  }
+});
+
 test('bounded retry: never silently substitute the fixed issue cap for an approved wall-clock policy', t => {
   const { deny } = fixture(t, undefined, { retry_count_is_terminal: true, max_same_failure_repeats: 2,
     max_wall_clock_minutes: 1, stop_on_child_contract_error: true });

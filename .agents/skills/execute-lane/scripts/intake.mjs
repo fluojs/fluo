@@ -71,7 +71,7 @@ function registrationDigest(root, repository, issue, source) {
         // A legacy marker identifies the receipt, not the approved issue text.
         // Its distinct prefix forces an independent decision for the live text.
         const marker = /^<!-- fluo-search:([0-9a-f]{64}) -->$/u.exec(receipt.marker);
-        if (!marker || receipt.issue_digest !== undefined || run.status !== 'completed'
+        if (!marker || receipt.issue_digest !== undefined
           || receipt.decision !== 'register' || receipt.issue_url !== `https://github.com/${run.repository}/issues/${issue}`) {
           throw new TypeError('missing registration evidence');
         }
