@@ -43,6 +43,40 @@ test('number intake: match repository and issue even before publishing the searc
   deny('issue', /missing registration evidence/);
 });
 
+test('legacy: accept independently approved current text without inventing an original digest', t => {
+  const { input, root, allow, deny } = fixture(t);
+  const number = input.issue.number;
+  const dir = resolve(root, '.omo/search-issue/runs/legacy');
+  mkdirSync(dir, { recursive: true });
+  const marker = 'b'.repeat(64);
+  const file = resolve(dir, 'ledger.json');
+  const bytes = JSON.stringify({ repository: input.repository, status: 'completed',
+    registration_results: [{ issue_number: number, decision: 'register',
+      marker: `<!-- fluo-search:${marker} -->`, issue_url: `https://github.com/${input.repository}/issues/${number}` }] });
+  writeFileSync(file, bytes);
+  deny('issue', /registration|evidence/);
+  const digest = issueDigest(input.issue);
+  const approval = resolve(root, `.omo/approvals/issue-${number}-${digest}.json`);
+  const receipt = { repository: input.repository, issue: number, digest, approved: true, approval_id: 'owner-legacy' };
+  writeFileSync(approval, JSON.stringify({ ...receipt, original: `legacy:${'a'.repeat(64)}` }));
+  deny('issue', /registration|evidence/);
+  writeFileSync(approval, JSON.stringify({ ...receipt, original: `legacy:${marker}` }));
+
+  assert.equal(allow('issue').digest, digest);
+  assert.equal(allow('inspect').binding.digest, digest);
+  deny('issue', /registration mismatch/, { ...input, issue: { ...input.issue, title: 'Another scope' } });
+  assert.equal(readFileSync(file, 'utf8'), bytes);
+});
+
+test('bounded retry: never silently substitute the fixed issue cap for an approved wall-clock policy', t => {
+  const { deny } = fixture(t, undefined, { retry_count_is_terminal: true, max_same_failure_repeats: 2,
+    max_wall_clock_minutes: 1, stop_on_child_contract_error: true });
+
+  deny('issue', /unsupported bounded retry policy/);
+  deny('inspect', /unsupported bounded retry policy/);
+  deny('push', /unsupported bounded retry policy/);
+});
+
 test('intake: a valid new title or body cannot replace the filed issue before assignment', t => {
   const original = { number: 4101, title: 'Parse 42', body: 'Keep strings intact.\n\n<!-- fluo-search:example -->' };
   const { input, allow, deny } = fixture(t, original);

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { prepareRun } from './contracts.mjs';
 import { assertLedger, domain, planningHandoff } from './ledger-contract.mjs';
 import { collectResult, createDrafts, createLedger, startInvocation } from './ledger.mjs';
-import { githubTransport, registerLedger } from './registration.mjs';
+import { githubTransport, reconcileIssue, registerLedger } from './registration.mjs';
 import { publishLedger, runStore } from './runtime-store.mjs';
 
 const [command, ...args] = process.argv.slice(2);
@@ -47,6 +47,12 @@ try {
           throw new TypeError('Triage requires stable drafts without a prior decision.');
         }
         ledger = assertLedger({ ...ledger, registration_triage: input(), status: 'registering' });
+        break;
+      case 'reconcile':
+        if (args.filter((arg) => arg === '--issue').length !== 1 || !/^[1-9]\d*$/u.test(value('--issue'))) {
+          throw new TypeError('Expected one positive --issue number.');
+        }
+        ledger = reconcileIssue(ledger, store.root, Number(value('--issue')));
         break;
       case 'register':
         if (!['registering', 'completed'].includes(ledger.status)) throw new TypeError('Triage required.');

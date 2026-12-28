@@ -16,7 +16,8 @@ import { classifyReviewAxes, issueDigest, REVIEW_AXES } from '../../issue-prefli
 import { aggregateReviewerGate } from '../../review-head/scripts/contracts.mjs';
 import { readRegisteredAgents, validateDispatchRegistration } from './dispatch-targets.mjs';
 import { selectFocusedCompanions, selectNodeImpact } from './focused-companions.mjs';
-import { checkRegistration, readIntake } from './intake.mjs';
+import { checkRegistration } from '../../../workflow-contracts/issue-approval.mjs';
+import { readIntake } from './intake.mjs';
 import { assertOwner } from './ownership.mjs';
 
 function requireMatch(condition, reason) {

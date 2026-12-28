@@ -37,6 +37,12 @@ the approved new `issueDigest({title, body})`, and `approval_id` references
 the independent owner decision. No second specification or new grants.
 Rerun `issue`, checks and reviews; never relabel old evidence.
 
+For an older completed registration with no text digest, use the same
+approval for the exact live text. Bind `original` to `legacy:<64 hex from
+the stored registration marker>` and confirm the receipt URL, repository
+and number independently. The marker alone never authorizes work. Do not
+rewrite the historical ledger or infer the old text from today's issue.
+
 ## Inspect the actual change
 
 For `inspect`, supply:

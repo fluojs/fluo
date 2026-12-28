@@ -64,8 +64,18 @@ function registrationDigest(root, repository, issue, source) {
       if (run.pending_issue_digest) { pending = true; }
       for (const receipt of run.registration_results ?? []) {
         if (receipt.issue_number !== issue) { continue; }
-        if (!/^[0-9a-f]{64}$/u.test(receipt.issue_digest)) { throw new TypeError('missing registration evidence'); }
-        digests.add(receipt.issue_digest);
+        if (/^[0-9a-f]{64}$/u.test(receipt.issue_digest)) {
+          digests.add(receipt.issue_digest);
+          continue;
+        }
+        // A legacy marker identifies the receipt, not the approved issue text.
+        // Its distinct prefix forces an independent decision for the live text.
+        const marker = /^<!-- fluo-search:([0-9a-f]{64}) -->$/u.exec(receipt.marker);
+        if (!marker || receipt.issue_digest !== undefined || run.status !== 'completed'
+          || receipt.decision !== 'register' || receipt.issue_url !== `https://github.com/${run.repository}/issues/${issue}`) {
+          throw new TypeError('missing registration evidence');
+        }
+        digests.add(`legacy:${marker[1]}`);
       }
     }
   }
@@ -74,21 +84,6 @@ function registrationDigest(root, repository, issue, source) {
     throw new TypeError('unconfirmed registration: reconcile the GitHub issue number before assignment');
   }
   return digests.values().next().value;
-}
-
-// Only the trusted lead records a user's approval in the primary checkout.
-// A correction is evidence about the original, never another registration.
-export function checkRegistration(root, repository, issue, original, digest) {
-  if (!original || original === digest) { return; }
-  const path = `.omo/approvals/issue-${issue}-${digest}.json`;
-  if (lstatSync(resolve(root, path), { throwIfNoEntry: false })) {
-    const receipt = JSON.parse(readPublished(root, path));
-    const id = receipt?.approval_id;
-    if (typeof id === 'string' && id.trim() && isDeepStrictEqual(receipt, {
-      repository, issue, original, digest, approved: true, approval_id: id,
-    })) { return; }
-  }
-  throw new TypeError('issue registration mismatch');
 }
 
 function assertPublication(root, ledger) {
@@ -139,6 +134,11 @@ export function readIntake(root, ledgerPath, repository, issue) {
     }
   }
   const artifact = assertPublication(checkout, ledger);
+  const policy = ledger.retry_policy;
+  if (policy.max_wall_clock_minutes !== null || policy.max_same_failure_repeats !== null
+    || policy.retry_count_is_terminal || !policy.stop_on_child_contract_error) {
+    throw new TypeError('unsupported bounded retry policy: do not replace approved limits');
+  }
   const registeredDigest = registrationDigest(checkout, repository, issue, artifact);
   return {
     ...(registeredDigest && { registeredDigest }),

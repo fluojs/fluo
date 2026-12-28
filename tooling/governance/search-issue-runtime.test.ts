@@ -407,6 +407,69 @@ describe('#4095 search runtime', () => {
         .toEqual([run.ledger().registration_results[0].issue_digest]);
     });
 
+  it.each(['title', 'body', 'marker'])(
+    'reconcile: approved %s correction resolves only the lost send and preserves the original digest', async (field) => {
+      const run = setup();
+      const scenario = structuredClone(fixture);
+      if (field === 'title') {
+        scenario.registration_triage[1].decision = 'register';
+        Object.assign(scenario.reviewer_results[2].records[0], {
+          preserve: 'Keep valid routes.', acceptance_criteria: ['Reject malformed routes.'],
+        });
+      }
+      run.ready(scenario);
+      const config = resolve(run.directory, 'gh.json');
+      put(config, { ...json(config), interrupt: true });
+      expect(run.cli('register').status).not.toBe(0);
+      const path = resolve(run.directory, 'remote.json');
+      const [issue] = json(path);
+      const { issueDigest } = await import(resolve(scripts, '../../issue-preflight/scripts/contracts.mjs'));
+      const original = issueDigest(issue);
+      const edited = field === 'marker' ? { ...issue, body: issue.body.split('<!--')[0] }
+        : { ...issue, [field]: `${issue[field]}\nClarification` };
+      const digest = issueDigest(edited);
+      const approval = { repository: 'fluojs/fluo', issue: issue.number, original, digest,
+        approved: true, approval_id: 'owner-confirmed-correction' };
+      const approvals = resolve(run.directory, '.omo/approvals');
+      mkdirSync(approvals, { recursive: true });
+      const receipt = resolve(approvals, `issue-${issue.number}-${digest}.json`);
+      put(path, [edited]);
+      const reconcile = () => {
+        run.ok('resume');
+        return run.cli('reconcile', '--issue', String(issue.number));
+      };
+      expect(reconcile().stderr).toContain('issue registration mismatch');
+      put(receipt, { ...approval, original: '0'.repeat(64) });
+      expect(reconcile().stderr).toContain('issue registration mismatch');
+      put(receipt, approval);
+      if (field === 'marker') {
+        for (const invalid of [{ pull_request: {} }, { state: 'closed' }, { url: 'https://github.com/other/repo/issues/8001' },
+          { title: 'Edited again' }]) {
+          put(path, [{ ...edited, ...invalid }]);
+          expect(reconcile().status).not.toBe(0);
+        }
+        put(path, [edited, { ...issue, number: 8002, url: 'https://github.com/fluojs/fluo/issues/8002' }]);
+        expect(reconcile().status).not.toBe(0);
+        put(path, [edited]);
+      }
+      expect(run.ledger().pending_issue_digest).toBe(original);
+
+      const result = reconcile();
+
+      expect(result.status, result.stderr).toBe(0);
+      expect(run.ledger().pending_issue_digest).toBeUndefined();
+      expect(run.ledger().registration_results).toMatchObject([{ issue_number: issue.number, issue_digest: original }]);
+      if (field !== 'title') {
+        run.ok('register');
+        run.ok('publish');
+        expect(json(resolve(run.directory, run.ledger().handoff.artifact_path))).toMatchObject({
+          selected_issues: [issue.number], issue_digests: [original],
+        });
+      }
+      expect(json(path)).toEqual([edited]);
+      expect(run.calls().filter((args) => args[1] === 'create')).toHaveLength(1);
+    });
+
   it.each(['failed', 'ambiguous', 'missing-label', 'bad-receipt'])(
     'registration: %s evidence blocks additional creation', (failure) => {
       const run = setup();

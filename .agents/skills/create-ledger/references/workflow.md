@@ -7,7 +7,7 @@ trusted lead. A hash checks binding, not who granted authority.
 
 ## Retry policy and fixtures
 
-The default planning value, unless an approved bounded policy applies, is:
+The policy supported by the disposable v6 execution path is:
 
 ```json
 {
@@ -18,8 +18,12 @@ The default planning value, unless an approved bounded policy applies, is:
 }
 ```
 
-Keep approved limits intact. A new session neither resets attempts nor
-permits ignoring the [execution limits](../../execute-lane/SKILL.md).
+The v2 planning format still represents bounded policies. Do not route one
+to v6 or silently replace its limits: `readIntake` rejects it before
+assignment because v6 does not restore a session clock. Retain the existing
+approval unchanged. Only the owner can choose a different policy in a new
+plan. A new session neither resets attempts nor permits ignoring the
+[execution limits](../../execute-lane/references/ownership.md).
 Use `scripts/fixtures/run-scenario.mjs` only for fixture tests. Synthetic
 GitHub data and approvals must never enter production.
 

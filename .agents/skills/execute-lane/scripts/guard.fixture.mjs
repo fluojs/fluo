@@ -19,7 +19,7 @@ const env = {
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 export const git = (cwd, ...args) => execFileSync('git', args, { cwd, env, stdio: 'pipe', encoding: 'utf8' }).trim();
 
-function publish(root, registered) {
+function publish(root, registered, retryPolicy) {
   const { intake, artifacts, plan, approvals, recommend_issues, recommended_issue_numbers } = JSON.parse(
     readFileSync(resolve(source, 'tooling/governance/fixtures/create-lane-native/valid-multi-issue.json'), 'utf8'));
   const { artifact_path } = intake;
@@ -32,6 +32,7 @@ function publish(root, registered) {
   mkdirSync(dirname(resolve(root, artifact_path)), { recursive: true });
   writeFileSync(resolve(root, artifact_path), JSON.stringify(artifact));
   plan.preflight_overlap = 1;
+  if (retryPolicy) { plan.retry_policy = retryPolicy; }
   plan.dependency_reasons = [{ issue: 4103, depends_on: 4101, reason: 'Check the runtime fix.' }];
   for (const approval of approvals) {
     approval.binding_sha256 = approvalBinding(approval, artifact, plan);
@@ -55,7 +56,7 @@ function check(root, cwd, command) {
   return { command, exitCode: status, signal, log, sha256: hash(readFileSync(log)) };
 }
 
-export function fixture(t, registered) {
+export function fixture(t, registered, retryPolicy) {
   const root = realpathSync(mkdtempSync(resolve(tmpdir(), 'fluo-guard-')));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   git(root, 'init', '-b', 'main');
@@ -70,7 +71,7 @@ export function fixture(t, registered) {
   git(root, 'commit', '-m', 'base');
   const base = git(root, 'rev-parse', 'HEAD');
   git(root, 'update-ref', 'refs/remotes/origin/main', base);
-  const ledger = publish(root, registered);
+  const ledger = publish(root, registered, retryPolicy);
   copyFileSync(resolve(source, '.omo/omo.jsonc'), resolve(root, '.omo/omo.jsonc'));
   const issue = { repository, state: 'OPEN', number: 4103, title: 'Check the runtime fix',
     body: 'Verify that parsing 42 yields a number and preserves its value. Run node --check fixture.mjs.', ...registered };

@@ -283,6 +283,15 @@ Each receipt is saved before the next draft. A crash after GitHub succeeds but
 before the save is reconciled on resume. All confirmed run receipts, including
 recovered and previously saved ones, drive publication and registered counts.
 
+For a lost response followed by a correction (even a removed marker), the
+lead independently confirms the existing open issue number and records the
+owner's approval of its exact current text against `pending_issue_digest`
+using the shared issue approval. After `resume` if blocked, run
+`run.mjs reconcile --issue <number>` with the same root and run directory.
+This checks the live issue and records only that receipt, retaining the
+original digest. It never creates an issue. Use `register` separately for
+any remaining decisions, then `publish`. Never restore old text to retry.
+
 ## Publication and handoff
 
 After registration, use `run.mjs publish` with the same root and run directory.

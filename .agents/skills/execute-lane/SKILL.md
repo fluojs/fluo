@@ -16,6 +16,8 @@ workers and reports completion. No engine, child supervisor or session replay.
    actual grants. Fetch the base, read the live GitHub issue, dependency merges,
    assignees, branches and linked PRs in **all** states. A closed dependency alone
    is not a merge. Stop on missing observations or conflicting ownership.
+   Never dispatch under an unsupported [bounded policy](../create-ledger/references/workflow.md).
+   Stop immediately on a worker contract error; do not count it as a product retry.
 2. Before assignment, [check the live issue](references/guard.md) against
    its registration. Use the current title and body as [preflight](../issue-preflight/SKILL.md).
    Keep one independently testable change. If sufficient, do not generate a

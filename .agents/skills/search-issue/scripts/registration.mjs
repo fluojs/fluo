@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 
+import { checkRegistration } from '../../../workflow-contracts/issue-approval.mjs';
 import { issueDigest } from '../../issue-preflight/scripts/contracts.mjs';
 import { assertLedger, assertTriage, registrationMarker } from './ledger-contract.mjs';
 
@@ -112,6 +113,31 @@ export const githubTransport = ({ repository }) => ({
     return { number, url };
   },
 });
+
+// Resolve only the interrupted send. Never fall through to creation of another draft.
+export const reconcileIssue = (ledger, root, number) => {
+  const { pending_issue_digest: original, repository, registration_results: receipts, ...rest } = ledger;
+  const next = assertTriage(ledger).find(({ draft }) => !receipts.some((item) => item.draft_id === draft.draft_id));
+  if (ledger.status !== 'registering' || !original || !Number.isSafeInteger(number) || number < 1 ||
+      !ledger.authority.explicit_harness_invocation || ledger.authority.investigation_only ||
+      next?.decision.decision !== 'register' ||
+      issueDigest({ title: next.draft.title, body: renderIssue(ledger, next.draft) }) !== original) {
+    throw new TypeError('Expected a pending registration and confirmed issue number.');
+  }
+  const marker = registrationMarker(ledger, next.draft);
+  const [match] = githubTransport(ledger).lookup(marker);
+  const issue = JSON.parse(gh(['api', `repos/${repository}/issues/${number}`]));
+  if ((match && match.number !== number) || issue?.number !== number || 'pull_request' in issue ||
+      issue.state !== 'open' || issue.html_url !== `https://github.com/${repository}/issues/${number}` ||
+      !hasText(issue.title) || !hasText(issue.body) || issue.body.replace(marker, '').includes('<!-- fluo-search:')) {
+    throw new TypeError('Invalid or ambiguous registration target.');
+  }
+  checkRegistration(root, repository, number, original, issueDigest(issue));
+  return assertLedger({ ...rest, repository, registration_results: [...receipts, {
+    draft_id: next.draft.draft_id, decision: 'register', issue_number: number,
+    issue_url: issue.html_url, marker, issue_digest: original,
+  }] });
+};
 
 // Persist each receipt before attempting the next draft. A crash between remote
 // creation and this write is recovered through the durable marker in the body.

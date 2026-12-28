@@ -13,6 +13,13 @@ if (args[0] === 'label') {
   const issues = remote.map(issue => ({...issue, html_url: issue.url}));
   const endpoint = args.find(arg => arg.startsWith('repos/'));
   const url = new URL(endpoint, 'https://api.github.com/');
+  const detail = /^\/repos\/fluojs\/fluo\/issues\/(\d+)$/.exec(url.pathname);
+  if (detail) {
+    const issue = issues.find(item => item.number === Number(detail[1]));
+    if (!issue) process.exit(1);
+    console.log(JSON.stringify(issue));
+    return;
+  }
   const size = Number(url.searchParams.get('per_page'));
   const page = Number(url.searchParams.get('page') ?? 1);
   if (config.failed_page === page) process.exit(1);
@@ -40,7 +47,7 @@ if (args[0] === 'label') {
   let number = 8001;
   while (remote.some(issue => issue.number === number)) number++;
   const url = `https://github.com/fluojs/fluo/issues/${number}`;
-  fs.writeFileSync(file, JSON.stringify([...remote, {number, url, title, body}]));
+  fs.writeFileSync(file, JSON.stringify([...remote, {number, url, title, body, state: 'open'}]));
   if (config.interrupt === 'kill') {
     process.kill(process.ppid, 'SIGKILL');
     process.exit(1);
