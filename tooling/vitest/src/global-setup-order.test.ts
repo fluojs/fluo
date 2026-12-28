@@ -10,7 +10,9 @@ const vitestEntrypoint = fileURLToPath(new URL('../../../node_modules/vitest/vit
 
 describe('Vitest global setup', () => {
   it('builds before the worker reads its package and rejects a later edit without rebuilding', () => {
-    const fixtureRoot = mkdtempSync(join(repoRoot, '.vitest-global-setup-order-'));
+    // Keep workspace resolution without exposing the synthetic test to concurrent Git inventory.
+    mkdirSync(join(repoRoot, '.omo'), { recursive: true });
+    const fixtureRoot = mkdtempSync(join(repoRoot, '.omo', 'vitest-global-setup-order-'));
     const tracePath = join(fixtureRoot, 'trace.log');
     const setupPath = join(fixtureRoot, 'tooling/vitest/src/packages-global-setup.ts');
     const workerPath = join(fixtureRoot, 'packages/sample/src/worker.test.ts');
