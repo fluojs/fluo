@@ -42,10 +42,13 @@ workers and reports completion. No engine, child supervisor or session replay.
   Missing routes or incomplete input are preparation failures, not defects.
   Never substitute roles. Serialize conflicting writes and heavy checks;
   let unrelated issues proceed. A pause stops new assignments, not live work.
-- Observe actual completion, changed paths and clean HEAD. Run direct checks,
+- Observe actual completion, changed paths and clean HEAD. Run
+  [inspect](references/guard.md) before collecting the lead's publication
+  evidence. Pass the returned `work_sha256` to each reviewer and record it
+  on each check when run. Run direct checks,
   companion checks and selected concurrent Node suite. Check generated files,
   EN/KO and Changeset obligations. **Do not** let the worker judge its own fix.
-- Use [inspect](references/guard.md) to confirm scope and required axes. Dispatch
+- Use the inspected scope and required axes. Dispatch
   [selected reviewers](../review-head/SKILL.md) together on a clean detached
   checkout at that exact SHA. Verify their assigned identities and retain raw
   responses. Combine overlapping findings, send only actionable blockers back

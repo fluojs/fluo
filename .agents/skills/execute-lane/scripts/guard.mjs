@@ -12,7 +12,7 @@ import {
 import { loadWorkspaceEnvironmentLock } from '../../../../tooling/ci/verification-environment.mjs';
 import { collectIdentity } from '../../../../tooling/ci/verify-local.mjs';
 import { productionInputClassifier } from '../../../../tooling/governance/package-production-inputs.mjs';
-import { classifyReviewAxes, issueDigest, REVIEW_AXES } from '../../issue-preflight/scripts/contracts.mjs';
+import { classifyReviewAxes, contractDigest, issueDigest, REVIEW_AXES } from '../../issue-preflight/scripts/contracts.mjs';
 import { aggregateReviewerGate } from '../../review-head/scripts/contracts.mjs';
 import { readRegisteredAgents, validateDispatchRegistration } from './dispatch-targets.mjs';
 import { selectFocusedCompanions, selectNodeImpact } from './focused-companions.mjs';
@@ -89,11 +89,15 @@ function verifyWork(subject, proof) {
   const actual = proof.checks.map(check => check.command);
   requireMatch(checks.every(command => actual.includes(command)), 'missing required companion check');
   requireMatch(actual.some(command => command !== 'pnpm test:node'), 'missing focused check');
-  const policy = { sha256: binding.digest, active_axes: axes };
+  // A new outer binding alone must not confer this attempt on old worker outputs.
+  const work = contractDigest(binding);
+  const policy = { sha256: binding.digest, active_axes: axes, work_sha256: work };
   const review = aggregateReviewerGate({ head_sha: binding.head, preflight_sha256: binding.digest,
     active_axes: axes, reviews: proof.reviews }, policy);
   requireMatch(review.verdict === 'pass', 'review did not pass');
+  requireMatch(proof.checks.every(check => check.work_sha256 === work), 'stale check attempt');
   verifyLocal(subject, proof.local);
+  requireMatch(proof.local === null || proof.local.work_sha256 === work, 'stale local check attempt');
 }
 
 function verifyRemote(action, input, subject, authority) {
@@ -165,7 +169,7 @@ export function guard(root, action, input) {
   const { paths, binding, axes, checks, cwd } = subject;
   if (action === 'inspect') {
     requireMatch(issue.state === 'OPEN', 'not open');
-    return { binding, paths, axes, checks };
+    return { binding, paths, axes, checks, work_sha256: contractDigest(binding) };
   }
   if (action !== 'cleanup') {
     requireMatch(!paths.some(productionInputClassifier(root, binding.head, binding.mergeBase))

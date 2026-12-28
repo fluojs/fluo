@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 
 import { approvalBinding } from '../../create-ledger/scripts/approval-contracts.mjs';
-import { issueDigest } from '../../issue-preflight/scripts/contracts.mjs';
+import { contractDigest, issueDigest } from '../../issue-preflight/scripts/contracts.mjs';
 import { searchArtifactDigest } from '../../../workflow-contracts/contracts.mjs';
 
 const source = resolve(import.meta.dirname, '../../../..');
@@ -110,14 +110,19 @@ export function fixture(t, registered, retryPolicy) {
   const digest = issueDigest(issue);
   const binding = { repository, issue: issue.number, digest, branch, base, mergeBase: base, head,
     attempt: hash(input.token), intake: hash(readFileSync(resolve(root, ledger))) };
-  input.proof = { binding, local: null,
-    checks: ['node --check fixture.mjs', 'pnpm test:node'].map(command => check(root, cwd, command)),
-    reviews: axes.map(reviewer => ({
-      reviewer, agent: `fluo-${reviewer}-reviewer`, reviewed_head_sha: head, preflight_sha256: digest,
-      verdict_signal: 'PASS', blockers: [], observations: [],
-      evidence: [{ acceptance: 'Parsing 42: strict equality verifies numeric type and value.', locations: ['fixture.mjs:2'] }],
-    })) };
+  function collect(target) {
+    const work = contractDigest(target);
+    return { binding: target, local: null,
+      checks: ['node --check fixture.mjs', 'pnpm test:node'].map(command =>
+        ({ work_sha256: work, ...check(root, cwd, command) })),
+      reviews: axes.map(reviewer => ({
+        reviewer, agent: `fluo-${reviewer}-reviewer`, reviewed_head_sha: target.head,
+        preflight_sha256: target.digest, work_sha256: work, verdict_signal: 'PASS', blockers: [], observations: [],
+        evidence: [{ acceptance: 'Parsing 42: strict equality verifies numeric type and value.', locations: ['fixture.mjs:2'] }],
+      })) };
+  }
+  input.proof = collect(binding);
   const pr = { number: 77, state: 'OPEN', repository, issue: issue.number, headBranch: branch, baseBranch: 'main',
     headSha: head, draft: false, unresolved: 0, mergeable: 'MERGEABLE', verify: { headSha: head, conclusion: 'SUCCESS' } };
-  return { root, cwd, head, input, pr, own, ownAt, allow, deny };
+  return { root, cwd, head, input, pr, own, ownAt, allow, deny, collect };
 }

@@ -62,7 +62,10 @@ For `inspect`, supply:
   for shared resources or uncertainty. The actual diff may add requirements.
 
 Use the returned `paths`, `checks` and `axes` to check scope and add direct
-tests. Keep `binding` with the observed evidence **in this attempt only**.
+tests. `work_sha256` is `contractDigest(binding)`, including the current
+ownership attempt, issue, target and intake. Before collecting evidence give
+this exact value to reviewers and record it with each command as it runs.
+Keep `binding` with the observed evidence **in this attempt only**.
 Recheck the issue after each worker returns. Never relabel a result with a
 fresh binding. Changed issue, target, outstanding failure, paused work,
 reopened review or lost ownership means stop before writing.
@@ -80,12 +83,15 @@ For `push`, `create-pr`, or `merge`, supply `proof`:
 
 - The original `binding`, fresh `reviews` (the selected [envelopes](../../review-head/SKILL.md)),
   and `checks` from the lead's observed runs, each
-  `{command,exitCode,signal,log,sha256}`. Keep an absolute log path and
+  `{command,exitCode,signal,log,sha256,work_sha256}`. Keep an absolute log path and
   its exact bytes. Include direct checks and each required command returned
   by `inspect`. The lead checks actual coverage and output, not just exit 0.
 - `local: null` only if [full reproduction](../../verify-local/SKILL.md) was
-  not requested. Otherwise provide `{receiptPath,receiptSha256,reviewAcceptedAt}`
+  not requested. Otherwise provide `{receiptPath,receiptSha256,reviewAcceptedAt,work_sha256}`
   for that review. Failed or incomplete runs cannot be omitted.
+
+Even for the same HEAD, a new attempt requires new commands and reviewer
+responses. Do not add or replace `work_sha256` on returned evidence.
 
 | Action | Extra observations and constraints |
 | --- | --- |

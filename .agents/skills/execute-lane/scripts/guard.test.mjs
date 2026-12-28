@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 import test from 'node:test';
 
 import { fixture, git } from './guard.fixture.mjs';
-import { issueDigest } from '../../issue-preflight/scripts/contracts.mjs';
+import { contractDigest, issueDigest } from '../../issue-preflight/scripts/contracts.mjs';
 import { searchArtifact } from '../../search-issue/scripts/publication.mjs';
 
 test('number intake: registration survives a different ledger and removal of both marker and scope', t => {
@@ -92,7 +92,7 @@ test('intake: a valid new title or body cannot replace the filed issue before as
 
 test('clarification: only independent approval of this issue and exact replacement permits new work', t => {
   const original = { number: 4101, title: 'Parse 42', body: 'Keep strings intact.\n<!-- fluo-search:example -->' };
-  const { root, input, allow, deny } = fixture(t, original);
+  const { root, input, allow, deny, collect } = fixture(t, original);
   const revised = { ...input, issue: { ...input.issue, body: `Preserve spaces.\n${original.body}` } };
   const digest = issueDigest(revised.issue);
   const receipt = { repository: input.repository, issue: original.number, original: issueDigest(original),
@@ -112,6 +112,8 @@ test('clarification: only independent approval of this issue and exact replaceme
   revised.proof.binding = allow('inspect', revised).binding;
   deny('push', /preflight|review|binding/i, revised);
   for (const review of revised.proof.reviews) review.preflight_sha256 = digest;
+  deny('push', /stale review attempt/, revised);
+  revised.proof = collect(revised.proof.binding);
   assert.equal(allow('push', revised).action, 'push');
   assert.equal(allow('issue').digest, receipt.original);
 });
@@ -149,7 +151,8 @@ test('inspect: current issue and mixed diff -> bind published plan, owner, Git a
   assert.equal(allow('issue').digest, inspection.binding.digest);
   deny('issue', /missing registration evidence/, { ...input,
     issue: { ...input.issue, body: `${input.issue.body}\n<!-- fluo-search:unverified -->` } });
-  assert.deepEqual(inspection, { binding: input.proof.binding, axes: ['contract', 'code', 'verification'],
+  assert.deepEqual(inspection, { binding: input.proof.binding, work_sha256: contractDigest(input.proof.binding),
+    axes: ['contract', 'code', 'verification'],
     paths: ['.changeset/fixture.md', 'fixture.mjs'], checks: ['pnpm test:node'] });
   deny('inspect', /unmet dependency/, { ...input, dependencies: {} });
   deny('inspect', /confirmed/, { ...input, issue: { ...input.issue, number: 9999 } });
@@ -173,6 +176,8 @@ test('push: changed title, body, HEAD or checkout -> old evidence cannot authori
   git(cwd, 'commit', '-m', 'explain parsing');
   deny('push', /stale issue/);
   input.proof.binding = allow('inspect').binding;
+  deny('push', /stale review attempt/);
+  for (const review of input.proof.reviews) review.work_sha256 = contractDigest(input.proof.binding);
   deny('push', /same head/);
 });
 
@@ -246,7 +251,7 @@ test('restart: before push -> preserve the old branch and refuse reuse even afte
 });
 
 test('restart: push attempted but response lost -> reconcile before reclaim, never resend matching work', t => {
-  const { input, head, own, allow, deny } = fixture(t);
+  const { input, head, own, allow, deny, collect } = fixture(t);
   allow('push');
   own('push-intent');
   own('release', '--workers-closed');
@@ -259,6 +264,8 @@ test('restart: push attempted but response lost -> reconcile before reclaim, nev
   const { binding } = allow('inspect');
   assert.notEqual(binding.attempt, input.proof.binding.attempt);
   input.proof.binding = binding;
+  deny('push', /stale review attempt/);
+  input.proof = collect(binding);
   deny('push', /unconfirmed prior push/);
   input.expectedTip = head;
   input.remote.tip = head;
@@ -266,7 +273,7 @@ test('restart: push attempted but response lost -> reconcile before reclaim, nev
 });
 
 test('restart: first push provably never sent -> fresh evidence permits one conditional send of the same target', t => {
-  const { input, head, own, allow, deny } = fixture(t);
+  const { input, head, own, allow, deny, collect } = fixture(t);
   const cause = 'push-not-sent';
   own('push-intent');
   own('fail', cause, '1'.repeat(64));
@@ -276,6 +283,17 @@ test('restart: first push provably never sent -> fresh evidence permits one cond
   deny('inspect', /Failure requires new evidence/);
   own('retry', cause, '2'.repeat(64));
   input.proof.binding = allow('inspect').binding;
+  const old = input.proof;
+  const retry = { ...input, remote: { ...input.remote, delivery: 'not-sent' } };
+  deny('push', /stale review attempt/, retry);
+  input.proof = collect(old.binding);
+  const { reviews, checks } = input.proof;
+  for (const stale of old.reviews) {
+    deny('push', /stale review attempt/, { ...retry, proof: { ...input.proof,
+      reviews: reviews.map(item => item.reviewer === stale.reviewer ? stale : item) } });
+  }
+  deny('push', /stale check attempt/, { ...retry, proof: { ...input.proof,
+    checks: [old.checks[0], checks[1]] } });
   deny('push', /unconfirmed prior push/);
   input.remote.delivery = 'not-sent';
 
@@ -291,7 +309,7 @@ test('restart: first push provably never sent -> fresh evidence permits one cond
   input.token = randomUUID();
   own('claim', '--workers-closed', '--remote-checked');
   own('retry', cause, '3'.repeat(64));
-  input.proof.binding = allow('inspect').binding;
+  input.proof = collect(allow('inspect').binding);
   deny('push', /unconfirmed prior push/);
   assert.throws(() => own('push-intent'), /already attempted/);
 });

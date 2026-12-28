@@ -36,7 +36,7 @@ const hasExactKeys = (value, keys) => {
   return actual.length === expected.length && actual.every((key, index) => key === expected[index]);
 };
 
-export const assertReview = (review, headSha, policySha, stored = false) => {
+export const assertReview = (review, headSha, policySha, stored = false, workSha) => {
   if (!isRecord(review)) {
     fail('each reviewer result must be an object');
   }
@@ -45,6 +45,12 @@ export const assertReview = (review, headSha, policySha, stored = false) => {
   const substantiated = !stored || Object.hasOwn(review, 'evidence') || Object.hasOwn(review, 'observations');
   if (substantiated || Object.hasOwn(review, 'agent')) keys.push('agent');
   if (substantiated) keys.push('evidence', 'observations');
+  if (workSha !== undefined) {
+    if (typeof workSha !== 'string' || !/^[a-f0-9]{64}$/u.test(workSha) || review.work_sha256 !== workSha) {
+      fail('stale review attempt');
+    }
+    keys.push('work_sha256');
+  }
   if (!hasExactKeys(review, keys)) {
     fail('reviewer result has non-canonical keys');
   }
@@ -186,7 +192,7 @@ const aggregate = (input, policy, stored, retention) => {
 
   const freshAxes = retentionFreshAxes(retention, input.head_sha, policy);
   for (const review of input.reviews) {
-    assertReview(review, input.head_sha, policy.sha256, stored);
+    assertReview(review, input.head_sha, policy.sha256, stored, policy.work_sha256);
   }
 
   const reviewerNames = input.reviews.map((review) => review.reviewer);

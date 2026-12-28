@@ -15,7 +15,8 @@ pnpm verify:local --plan --base-ref <base-sha>
 pnpm verify:local --base-ref <base-sha>
 ```
 
-The plan is not execution. Keep actual logs, environment, runner receipt
+The plan is not execution. For a lane, record the current `work_sha256`
+with this run when it starts. Keep actual logs, environment, runner receipt
 and exit status. Recheck identity after completion. Report omission as not
 run, never PASS. Resolve applicable failures before publication. A correction
 requires fresh checks and reviews. This stage cannot replace focused tests,

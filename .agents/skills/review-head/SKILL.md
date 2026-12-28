@@ -13,6 +13,8 @@ selected registered reviewers together in one independent background wave:
 [contract](references/reviewers/contract.md), [code](references/reviewers/code.md),
 [verification](references/reviewers/verification.md). No substitutes or self-review.
 
+For `$execute-lane`, supply the `work_sha256` from the current `inspect`
+alongside the issue digest. The reviewer must echo it in the response.
 Supply the same original issue text and digest, absolute review checkout,
 base and HEAD observations, complete diff, command output, failures and
 correction evidence to all axes. Inline evidence unavailable to read-only
@@ -29,7 +31,9 @@ Do not invent requirements. Block only demonstrated violations, regressions
 or corruption on reachable paths. Put preferences, unrelated baseline issues
 and speculative improvements in `observations`.
 
-Return one JSON object with exactly these keys:
+Return one JSON object with exactly the following keys. For a v6 lane
+also include `work_sha256` at the top level, as supplied by the lead.
+Only standalone reviews without a lane omit that field.
 
 ```json
 {
@@ -56,7 +60,9 @@ behavior, reachability and test coverage. PASS requires substantive evidence.
 ## Lead decision
 
 Keep raw returns for [retrospective](../retrospective-lane/SKILL.md).
-Recheck live issue digest, base, HEAD, diff and assignments. Require exactly
+Recheck live issue digest, base, HEAD, diff and assignments. Always include
+`policy.work_sha256` from `inspect` for a lane, even when retrying the
+same commit. Never edit an envelope to supply it after the review. Require exactly
 one valid, current PASS per selected axis via
 [`aggregateReviewerGate`](scripts/contracts.mjs); reject duplicates, missing,
 stale or unexpected responses. Never reuse a previous verdict. A new HEAD or
