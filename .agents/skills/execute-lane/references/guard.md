@@ -25,7 +25,9 @@ reports with no AI registration need no reformatting or extra specification.
 If a registration has no confirmed number, do not assume an unmarked issue
 is unrelated. Reconcile the pending create in the original search run first.
 Do not send a second request. Until resolved, only independently identified
-registrations in that repository may proceed.
+registrations in that repository may proceed. When non-creation is proven,
+[close that failed draft](../../search-issue/references/workflow.md) to
+release unrelated work without retrying the request.
 
 **Same-issue clarification.** Only after explicit owner approval of the
 exact corrected title and body, re-read GitHub and compare with that approval.

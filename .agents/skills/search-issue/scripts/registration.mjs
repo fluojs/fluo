@@ -1,4 +1,7 @@
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { lstatSync, readFileSync, realpathSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 import { checkRegistration } from '../../../workflow-contracts/issue-approval.mjs';
 import { issueDigest } from '../../issue-preflight/scripts/contracts.mjs';
@@ -114,17 +117,51 @@ export const githubTransport = ({ repository }) => ({
   },
 });
 
-// Resolve only the interrupted send. Never fall through to creation of another draft.
-export const reconcileIssue = (ledger, root, number) => {
-  const { pending_issue_digest: original, repository, registration_results: receipts, ...rest } = ledger;
+function pendingDraft(ledger) {
+  const { pending_issue_digest: original, registration_results: receipts } = ledger;
   const next = assertTriage(ledger).find(({ draft }) => !receipts.some((item) => item.draft_id === draft.draft_id));
-  if (ledger.status !== 'registering' || !original || !Number.isSafeInteger(number) || number < 1 ||
+  if (!['registering', 'blocked'].includes(ledger.status) || !original ||
       !ledger.authority.explicit_harness_invocation || ledger.authority.investigation_only ||
       next?.decision.decision !== 'register' ||
       issueDigest({ title: next.draft.title, body: renderIssue(ledger, next.draft) }) !== original) {
     throw new TypeError('Expected a pending registration and confirmed issue number.');
   }
-  const marker = registrationMarker(ledger, next.draft);
+  return next.draft;
+}
+
+// A transport error or an empty lookup alone is not proof. The lead retains
+// the independent refusal evidence outside the mutable search run.
+export function confirmNoCreate(ledger, root) {
+  const draft = pendingDraft(ledger);
+  const { pending_issue_digest: digest, ...rest } = ledger;
+  const path = resolve(root, `.omo/approvals/no-create-${digest}.json`);
+  const read = file => {
+    if (!lstatSync(file).isFile() || realpathSync(file) !== file) throw new TypeError('Invalid evidence path.');
+    return readFileSync(file);
+  };
+  const confirmation = JSON.parse(read(path));
+  const evidence = read(`${path}.log`);
+  if (!evidence.length || confirmation.outcome !== 'not-created' || !hasText(confirmation.approval_id) ||
+      confirmation.repository !== ledger.repository || confirmation.run_id !== ledger.run_id ||
+      confirmation.digest !== digest || confirmation.sha256 !== createHash('sha256').update(evidence).digest('hex') ||
+      githubTransport(ledger).lookup(registrationMarker(ledger, draft)).length !== 0) {
+    throw new TypeError('Unconfirmed non-creation.');
+  }
+  return assertLedger({ ...rest, status: 'registering', blocked_reason: null,
+    registration_results: [...ledger.registration_results, {
+      draft_id: draft.draft_id, decision: 'register', issue_number: null, issue_url: null, marker: null,
+      issue_digest: digest, no_create: { approval_id: confirmation.approval_id, sha256: confirmation.sha256 },
+    }] });
+}
+
+// Resolve only the interrupted send. Never fall through to creation of another draft.
+export const reconcileIssue = (ledger, root, number) => {
+  const { pending_issue_digest: original, repository, registration_results: receipts, ...rest } = ledger;
+  if (ledger.status !== 'registering' || !Number.isSafeInteger(number) || number < 1) {
+    throw new TypeError('Expected a pending registration and confirmed issue number.');
+  }
+  const draft = pendingDraft(ledger);
+  const marker = registrationMarker(ledger, draft);
   const [match] = githubTransport(ledger).lookup(marker);
   const issue = JSON.parse(gh(['api', `repos/${repository}/issues/${number}`]));
   if ((match && match.number !== number) || issue?.number !== number || 'pull_request' in issue ||
@@ -134,7 +171,7 @@ export const reconcileIssue = (ledger, root, number) => {
   }
   checkRegistration(root, repository, number, original, issueDigest(issue));
   return assertLedger({ ...rest, repository, registration_results: [...receipts, {
-    draft_id: next.draft.draft_id, decision: 'register', issue_number: number,
+    draft_id: draft.draft_id, decision: 'register', issue_number: number,
     issue_url: issue.html_url, marker, issue_digest: original,
   }] });
 };

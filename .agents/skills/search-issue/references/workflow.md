@@ -292,6 +292,22 @@ This checks the live issue and records only that receipt, retaining the
 original digest. It never creates an issue. Use `register` separately for
 any remaining decisions, then `publish`. Never restore old text to retry.
 
+If the lead has **independent confirmation that no issue was created**,
+for example an explicit GitHub refusal for this request, retain the failure
+log at `.omo/approvals/no-create-<digest>.json.log` in the primary checkout
+and record `{repository,run_id,digest,outcome:"not-created",approval_id,sha256}`
+in the sibling `.json` file. `digest` is the saved `pending_issue_digest`,
+`approval_id` references the independent decision and `sha256` covers the
+log bytes. Keep these local and free of secrets. A timeout, client error or
+absent marker is not confirmation. Never accept a worker's assertion.
+
+Run `run.mjs confirm-no-create` with the original root and run directory.
+It checks that evidence and rejects a matching remote issue. It closes only
+the pending draft without a number, keeps its failure receipt and never sends.
+That draft is excluded from published issues. Other unresolved registrations
+still block ambiguous intake. Report failed registrations distinctly; run
+`register` for any remaining drafts and `publish` for the confirmed set.
+
 ## Publication and handoff
 
 After registration, use `run.mjs publish` with the same root and run directory.

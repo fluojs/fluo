@@ -40,6 +40,10 @@ if (args[0] === 'label') {
   const file = path.join(root, 'remote.json');
   console.log(fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '[]');
 } else if (args[1] === 'create') {
+  if (config.denied) {
+    console.error('GitHub refused issue creation (HTTP 403)');
+    process.exit(1);
+  }
   const title = args[args.indexOf('--title') + 1];
   const body = args[args.indexOf('--body') + 1];
   const file = path.join(root, 'remote.json');

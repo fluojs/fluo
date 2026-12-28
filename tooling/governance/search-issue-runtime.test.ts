@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, resolve } from 'node:path';
@@ -375,6 +376,58 @@ describe('#4095 search runtime', () => {
     expect(run.ledger().registration_results[0]).toMatchObject({
       issue_number: 8001, issue_url: 'https://github.com/fluojs/fluo/issues/8001',
     });
+  });
+
+  it.each([false, true])('close a refused create only with independent evidence (remote exists: %s)', created => {
+    const run = setup();
+    run.ready();
+    const config = resolve(run.directory, 'gh.json');
+    put(config, { ...json(config), denied: !created, interrupt: created });
+    const failed = run.cli('register');
+    expect(failed.status).not.toBe(0);
+    const pending = run.ledger();
+    const digest = pending.pending_issue_digest;
+    expect(digest).toMatch(/^[a-f0-9]{64}$/u);
+    const directory = resolve(run.directory, '.omo/approvals');
+    mkdirSync(directory, { recursive: true });
+    const path = resolve(directory, `no-create-${digest}.json`);
+    const evidence = Buffer.from(failed.stderr);
+    const proof = {
+      repository: pending.repository, run_id: pending.run_id, digest, outcome: 'not-created',
+      approval_id: 'independent-operator-verification',
+      sha256: createHash('sha256').update(evidence).digest('hex'),
+    };
+    const resolveFailure = () => run.cli('confirm-no-create');
+    expect(resolveFailure().status).not.toBe(0);
+    put(path, proof);
+    expect(resolveFailure().status).not.toBe(0);
+    writeFileSync(`${path}.log`, evidence);
+    put(path, { ...proof, run_id: 'wrong-run' });
+    expect(resolveFailure().status).not.toBe(0);
+    put(path, proof);
+    writeFileSync(`${path}.log`, 'changed bytes');
+    expect(resolveFailure().status).not.toBe(0);
+    writeFileSync(`${path}.log`, evidence);
+    expect(run.ledger().pending_issue_digest).toBe(digest);
+    expect(run.ledger().blocked_reason).toBe(pending.blocked_reason);
+    if (created) {
+      expect(resolveFailure().status).not.toBe(0);
+      expect(run.ledger().pending_issue_digest).toBe(digest);
+    } else {
+      run.ok('confirm-no-create');
+      expect(run.ledger().pending_issue_digest).toBeUndefined();
+      expect(run.ledger().registration_results[0]).toMatchObject({
+        issue_number: null, issue_digest: digest,
+        no_create: { approval_id: proof.approval_id, sha256: proof.sha256 },
+      });
+      expect(readFileSync(`${path}.log`)).toEqual(evidence);
+      expect(resolveFailure().status).not.toBe(0);
+      run.ok('register');
+      run.ok('publish');
+      expect(run.ledger().status).toBe('completed');
+      expect(run.ledger().handoff).toBeNull();
+    }
+    expect(run.calls().filter((args) => args[1] === 'create')).toHaveLength(1);
   });
 
   it.each(['title', 'body', 'marker'])(

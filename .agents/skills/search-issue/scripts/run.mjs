@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { prepareRun } from './contracts.mjs';
 import { assertLedger, domain, planningHandoff } from './ledger-contract.mjs';
 import { collectResult, createDrafts, createLedger, startInvocation } from './ledger.mjs';
-import { githubTransport, reconcileIssue, registerLedger } from './registration.mjs';
+import { confirmNoCreate, githubTransport, reconcileIssue, registerLedger } from './registration.mjs';
 import { publishLedger, runStore } from './runtime-store.mjs';
 
 const [command, ...args] = process.argv.slice(2);
@@ -29,7 +29,7 @@ try {
   } else {
     store = runStore(value('--root'), value('--out'));
     ledger = store.read();
-    if (ledger.status === 'blocked' && !['resume', 'block'].includes(command)) {
+    if (ledger.status === 'blocked' && !['resume', 'block', 'confirm-no-create'].includes(command)) {
       throw new TypeError('Resume the blocked run explicitly before continuing.');
     }
     switch (command) {
@@ -47,6 +47,9 @@ try {
           throw new TypeError('Triage requires stable drafts without a prior decision.');
         }
         ledger = assertLedger({ ...ledger, registration_triage: input(), status: 'registering' });
+        break;
+      case 'confirm-no-create':
+        ledger = confirmNoCreate(ledger, store.root);
         break;
       case 'reconcile':
         if (args.filter((arg) => arg === '--issue').length !== 1 || !/^[1-9]\d*$/u.test(value('--issue'))) {
@@ -85,7 +88,7 @@ try {
 } catch (error) {
   // Only validated state can be rewritten. Preserve the last saved receipts
   // when a later registration fails.
-  if (ledger !== undefined) {
+  if (ledger !== undefined && command !== 'confirm-no-create') {
     const current = store.read();
     store.save({ ...current, status: 'blocked',
       blocked_reason: error instanceof Error ? error.message : String(error) });

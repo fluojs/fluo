@@ -140,7 +140,13 @@ export const assertLedger = (ledger) => {
       throw new TypeError('Invalid registration receipt identity.');
     }
     receiptIds.add(receipt.draft_id);
-    if (receipt.issue_number !== null) {
+    if (receipt.no_create) {
+      if (!receipt.issue_digest || receipt.issue_number !== null || receipt.issue_url !== null ||
+          receipt.marker !== null || receipt.decision !== 'register' ||
+          !ledger.authority.explicit_harness_invocation || ledger.authority.investigation_only) {
+        throw new TypeError('Invalid non-creation receipt.');
+      }
+    } else if (receipt.issue_number !== null) {
       if (receipt.decision !== 'register' || !ledger.authority.explicit_harness_invocation ||
           ledger.authority.investigation_only ||
           receipt.issue_url !== `https://github.com/${ledger.repository}/issues/${receipt.issue_number}` ||

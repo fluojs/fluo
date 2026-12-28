@@ -131,6 +131,11 @@ test('pending registration: number-only input cannot assume a markerless issue i
   deny('inspect', /unconfirmed registration/);
   deny('push', /unconfirmed registration/);
   writeFileSync(path, JSON.stringify({ repository: input.repository,
+    registration_results: [{ decision: 'register', issue_number: null, issue_digest: pending.pending_issue_digest,
+      no_create: { approval_id: 'operator-confirmation', sha256: 'a'.repeat(64) } }] }));
+  assert.equal(allow('issue').digest, input.proof.binding.digest);
+  assert.equal(allow('push').head, input.proof.binding.head);
+  writeFileSync(path, JSON.stringify({ repository: input.repository,
     registration_results: [{ issue_number: input.issue.number, issue_digest: issueDigest(approved) }] }));
   deny('issue', /registration mismatch/);
   assert.equal(allow('issue', { ...input, issue: approved }).digest, issueDigest(approved));
