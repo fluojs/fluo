@@ -1,9 +1,12 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
+
+import { initRepository, readIntake, repository } from './create-ledger-intake.test-support.js';
 
 const root = process.cwd();
 const skill = resolve(root, '.agents/skills/create-ledger/scripts');
@@ -80,7 +83,7 @@ describe('create-ledger real publication boundary', () => {
     }
   });
 
-  it('publish CLI and fixture CLI: same trusted input -> identical ledgers, receipts and v4 imports', () => {
+  it('publish CLI and fixture CLI: same trusted input -> identical read-only issue intake', () => {
     const production = sandbox();
     const fixtureRun = sandbox();
     try {
@@ -91,23 +94,95 @@ describe('create-ledger real publication boundary', () => {
       expect(snapshot(resolve(production.temp, '.omo/ledgers'))).toEqual(snapshot(resolve(fixtureRun.temp, '.omo/ledgers')));
       expect(snapshot(resolve(production.temp, '.omo/approvals'))).toEqual(snapshot(resolve(fixtureRun.temp, '.omo/approvals')));
       expect(readdirSync(resolve(production.temp, '.omo/approvals'))).toHaveLength(3);
-      for (const { temp, value } of [production, fixtureRun]) {
+      const intakes = [production, fixtureRun].map(({ temp, value }) => {
+        initRepository(temp);
         const path = resolve(temp, '.omo/ledgers/lane-4101-4103-runtime.json');
         const ledger = JSON.parse(readFileSync(path, 'utf8'));
         expect(() => assertLaneSourceBinding(ledger, value.artifacts[value.intake.artifact_path])).not.toThrow();
         expect(() => validateLedger(path, ledger)).not.toThrow();
-        execFileSync(process.execPath, [resolve(root, '.agents/skills/execute-lane/scripts/lane-v4-cli.mjs'),
-          'init', '--root', temp, '--from-lane-v2', path], { cwd: callerCheckout(temp), encoding: 'utf8' });
+        const before = snapshot(resolve(temp, '.omo'));
+
+        const intake = readIntake(temp, path, repository, 4103);
+
+        expect(intake).toEqual({
+          laneId: value.plan.lane_id, baseBranch: 'main', authority: value.plan.authority_scope,
+          dependencies: [4101], retryPolicy: value.plan.retry_policy,
+          sha256: createHash('sha256').update(readFileSync(path)).digest('hex'),
+        });
+        expect(snapshot(resolve(temp, '.omo'))).toEqual(before);
         expect(existsSync(resolve(callerCheckout(temp), '.omo'))).toBe(false);
-      }
-      const execution = (temp: string) => {
-        const ledger = JSON.parse(readFileSync(resolve(temp, '.omo/lanes/lane-4101-4103-runtime.json'), 'utf8'));
-        delete ledger.source_ledger.path;
-        return ledger;
-      };
-      expect(execution(production.temp)).toEqual(execution(fixtureRun.temp));
+        return intake;
+      });
+      expect(intakes[0]).toEqual(intakes[1]);
     } finally {
       for (const { temp } of [production, fixtureRun]) rmSync(temp, { recursive: true, force: true });
+    }
+  });
+
+  it('readIntake: published grants -> reject substitutions and never read an execution ledger', () => {
+    const { temp, input } = sandbox();
+    try {
+      initRepository(temp);
+      const { ledger } = run(temp, input);
+      const path = resolve(temp, ledger);
+      const original = readFileSync(path, 'utf8');
+      const read = () => readIntake(temp, ledger, repository, 4101);
+
+      expect(read().dependencies).toEqual([]);
+      expect(() => readIntake(temp, ledger, 'other/fluo', 4101)).toThrow('origin');
+      expect(() => readIntake(temp, ledger, repository, 9999)).toThrow('confirmed');
+      expect(() => readIntake(temp, ledger, repository, '4101')).toThrow('confirmed');
+      expect(() => readIntake(temp, `./${ledger}`, repository, 4101)).toThrow('canonical');
+      mkdirSync(resolve(temp, '.omo/lanes'));
+      const historical = ledger.replace('/ledgers/', '/lanes/');
+      writeFileSync(resolve(temp, historical), original);
+      expect(() => readIntake(temp, historical, repository, 4101)).toThrow('canonical');
+      expect(read().authority).toEqual(input.plan.authority_scope);
+      for (const patch of [
+        { authority_scope: { ...input.plan.authority_scope, root_main_sync_ff_only: false } },
+        { authority_scope: { ...input.plan.authority_scope, pr_merge: false } },
+        { preflight_overlap: 2 }, { dependency_graph: {}, dependency_reasons: [] },
+        { base_branch: 'other' }, { pr_merge_method: 'merge' },
+      ]) {
+        writeFileSync(path, JSON.stringify({ ...JSON.parse(original), ...patch }));
+        expect(read).toThrow();
+      }
+      writeFileSync(path, original);
+      for (const target of [path, resolve(temp, input.artifact_path),
+        ...input.approvals.map(({ approval_id }: { approval_id: string }) => resolve(temp, `.omo/approvals/${approval_id}.json`))]) {
+        const saved = `${target}.saved`;
+        renameSync(target, saved);
+        expect(read).toThrow();
+        symlinkSync(saved, target);
+        expect(read).toThrow('symlinks');
+        rmSync(target);
+        writeFileSync(target, JSON.stringify({ ...JSON.parse(readFileSync(saved, 'utf8')), binding_sha256: '0'.repeat(64) }));
+        expect(read).toThrow();
+        renameSync(saved, target);
+      }
+      expect(read().laneId).toBe(input.plan.lane_id);
+      execFileSync('git', ['remote', 'set-url', '--push', 'origin', 'git@github.com:other/fluo.git'], { cwd: temp });
+      expect(read).toThrow('origin');
+      expect(readFileSync(resolve(temp, historical), 'utf8')).toBe(original);
+    } finally {
+      rmSync(temp, { recursive: true, force: true });
+    }
+  });
+
+  it('readIntake: published release handoff -> no normal issue grant', () => {
+    const temp = mkdtempSync(resolve(tmpdir(), 'fluo-release-intake-'));
+    try {
+      initRepository(temp);
+      const value = JSON.parse(readFileSync(resolve(root,
+        'tooling/governance/fixtures/create-lane-native/valid-release-handoff.json'), 'utf8'));
+      mkdirSync(resolve(temp, '.omo/search-issue/artifacts'), { recursive: true });
+      writeFileSync(resolve(temp, value.intake.artifact_path), JSON.stringify(value.artifacts[value.intake.artifact_path]));
+      const published = run(temp, value, true);
+
+      expect(published.status).toBe('ready');
+      expect(() => readIntake(temp, published.ledger, repository, 4101)).toThrow('non-release');
+    } finally {
+      rmSync(temp, { recursive: true, force: true });
     }
   });
 

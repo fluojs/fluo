@@ -1,0 +1,219 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import test from 'node:test';
+
+import { fixture, git } from './guard.fixture.mjs';
+
+test('inspect: current issue and mixed diff -> bind published plan, owner, Git and all required axes', t => {
+  const { input, allow, deny, root } = fixture(t);
+
+  const inspection = allow('inspect');
+
+  assert.deepEqual(inspection, { binding: input.proof.binding, axes: ['contract', 'code', 'verification'],
+    paths: ['.changeset/fixture.md', 'fixture.mjs'], checks: ['pnpm test:node'] });
+  deny('inspect', /unmet dependency/, { ...input, dependencies: {} });
+  deny('inspect', /confirmed/, { ...input, issue: { ...input.issue, number: 9999 } });
+  deny('inspect', /Not current owner/, { ...input, token: randomUUID() });
+  deny('inspect', /review floor/, { ...input, axes: ['other'] });
+  writeFileSync(resolve(root, '.omo/omo.jsonc'), '{"agents":{}}');
+  deny('inspect', /dispatch-target-unavailable/);
+});
+
+test('push: changed title, body, HEAD or checkout -> old evidence cannot authorize publication', t => {
+  const { input, cwd, allow, deny } = fixture(t);
+
+  allow('push');
+
+  for (const key of ['title', 'body']) {
+    deny('push', /stale issue/, { ...input, issue: { ...input.issue, [key]: `${input.issue[key]} edited` } });
+  }
+  writeFileSync(resolve(cwd, 'README.md'), 'Numeric parsing\n');
+  deny('push', /dirty change/);
+  git(cwd, 'add', 'README.md');
+  git(cwd, 'commit', '-m', 'explain parsing');
+  deny('push', /stale issue/);
+  input.proof.binding = allow('inspect').binding;
+  deny('push', /same head/);
+});
+
+test('push: incomplete, substituted or blocking reviews -> no majority override', t => {
+  const { input, deny } = fixture(t);
+  const { reviews } = input.proof;
+  const [contract, code, verification] = reviews;
+  const blocker = { reviewer: 'code', signature: 'numeric-type', status: 'unresolved',
+    evidence: 'fixture.mjs:2 does not check negative input', fix_back_eligible: true };
+
+  const reject = (votes, reason) => deny('push', reason, { ...input, proof: { ...input.proof, reviews: votes } });
+
+  reject([contract, code], /exactly one/);
+  reject([contract, code, code], /exactly one/);
+  for (const [patch, reason] of [
+    [{ agent: contract.agent }, /assigned agent/],
+    [{ reviewed_head_sha: input.base }, /same head/],
+    [{ preflight_sha256: input.proof.binding.intake }, /preflight/],
+    [{ evidence: [] }, /evidence/],
+    [{ evidence: [{ acceptance: 'numeric type', locations: ['../fixture.mjs:2'] }] }, /locations/],
+    [{ verdict_signal: 'NEEDS-HUMAN-CHECK', observations: ['Is decimal input required?'] }, /review did not pass/],
+    [{ verdict_signal: 'BLOCK', blockers: [blocker] }, /review did not pass/],
+  ]) {
+    reject([contract, { ...code, ...patch }, verification], reason);
+  }
+});
+
+test('push: missing, failed or altered checks and explicit local reproduction gaps -> block', t => {
+  const { input, head, cwd, deny } = fixture(t);
+  const [focused, node] = input.proof.checks;
+  const receiptPath = `.omo/verification/${head}.json`;
+  const reject = (patch, reason) => deny('push', reason, { ...input, proof: { ...input.proof, ...patch } });
+
+  reject({ checks: [] }, /failed or missing check/);
+  reject({ checks: [node] }, /missing focused check/);
+  reject({ checks: [focused] }, /missing required companion/);
+  for (const patch of [{ exitCode: 1 }, { signal: 'SIGTERM' }, { sha256: node.sha256 }]) {
+    reject({ checks: [{ ...focused, ...patch }, node] }, /failed or missing check/);
+  }
+  reject({ local: undefined }, /local verification required/);
+  reject({ local: { receiptPath: `wrong-${receiptPath}` } }, /local verification required/);
+  reject({ local: { receiptPath } }, /ENOENT/);
+  mkdirSync(resolve(cwd, '.omo/verification'), { recursive: true });
+  writeFileSync(resolve(cwd, receiptPath), '{"version":2,');
+  reject({ local: { receiptPath } }, /JSON/);
+  writeFileSync(node.log, 'substituted output');
+  deny('push', /failed or missing check/);
+});
+
+test('restart: before push -> preserve the old branch and refuse reuse even after worker closure', t => {
+  const { input, root, cwd, head, own, ownAt, allow, deny } = fixture(t);
+  const branch = 'issue-4103-fresh';
+  const fresh = resolve(root, '.worktrees', branch);
+  git(root, 'worktree', 'add', '-b', branch, fresh, input.base);
+
+  assert.throws(() => own('release'), /worker closure/);
+  own('release', '--workers-closed');
+  input.token = randomUUID();
+
+  deny('inspect', /Not current owner/);
+  assert.throws(() => own('claim', '--workers-closed'), /Preserve previous checkout/);
+  assert.deepEqual(ownAt(fresh, 'claim', '--workers-closed'), { pushAttempted: false, attempts: 2 });
+  assert.equal(git(cwd, 'rev-parse', 'HEAD'), head);
+  assert.equal(git(fresh, 'rev-parse', 'HEAD'), input.base);
+  writeFileSync(resolve(fresh, 'parse.test.mjs'), "import assert from 'node:assert/strict';\nassert.equal(Number('42'), 42);\n");
+  git(fresh, 'add', 'parse.test.mjs');
+  git(fresh, 'commit', '-m', 'check numeric parsing from scratch');
+  assert.deepEqual(allow('inspect', { ...input, branch, axes: [] }).axes, ['code', 'verification']);
+  assert.deepEqual(allow('inspect', { ...input, branch }).axes, ['contract', 'code', 'verification']);
+  deny('push', /missing changeset/, { ...input, branch });
+});
+
+test('restart: push attempted but response lost -> reconcile before reclaim, never resend matching work', t => {
+  const { input, head, own, allow, deny } = fixture(t);
+  allow('push');
+  own('push-intent');
+  own('release', '--workers-closed');
+  input.token = randomUUID();
+
+  assert.throws(() => own('claim', '--workers-closed'), /Inspect actual ref/);
+  own('claim', '--workers-closed', '--remote-checked');
+
+  deny('push', /stale issue, checkout or attempt/);
+  const { binding } = allow('inspect');
+  assert.notEqual(binding.attempt, input.proof.binding.attempt);
+  input.proof.binding = binding;
+  deny('push', /unconfirmed prior push/);
+  input.expectedTip = head;
+  input.remote.tip = head;
+  deny('push', /unexpected remote tip/);
+});
+
+function openPullRequest(t) {
+  const context = fixture(t);
+  const { input, head, own, pr } = context;
+  own('push-intent');
+  input.remote.tip = head;
+  input.prNumber = pr.number;
+  input.remote.prs = [pr];
+  return context;
+}
+
+test('publication: new head through squash merge -> one PR and authorized cleanup without writes', t => {
+  const { root, cwd, input, head, own, pr, allow, deny } = fixture(t);
+  const { branch, remote } = input;
+  const expected = (action, number) => ({ action, head, branch, pr: number });
+
+  assert.deepEqual(allow('push'), expected('push', null));
+  own('push-intent');
+  deny('create-pr', /unconfirmed PR/);
+  remote.tip = head;
+  assert.deepEqual(allow('create-pr'), expected('create-pr', null));
+  input.prNumber = pr.number;
+  remote.prs = [pr];
+  deny('create-pr', /duplicate/);
+  deny('cleanup', /approved observed merge/);
+  assert.deepEqual(allow('merge'), expected('merge', pr.number));
+  git(root, 'merge', '--squash', branch);
+  git(root, 'commit', '-m', 'squash numeric check');
+  git(root, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+  pr.state = 'MERGED';
+  input.issue.state = 'CLOSED';
+  deny('merge', /not open/);
+  deny('cleanup', /approved observed merge/);
+  pr.mergeSha = head;
+  deny('cleanup', /not on the base/);
+  pr.mergeSha = git(root, 'rev-parse', 'HEAD');
+
+  assert.deepEqual(allow('cleanup'), expected('cleanup', pr.number));
+  remote.tip = null;
+  assert.deepEqual(allow('cleanup'), expected('cleanup', pr.number));
+  assert.equal(git(cwd, 'rev-parse', 'HEAD'), head);
+  assert.equal(git(root, 'for-each-ref', `refs/remotes/origin/${branch}`), '');
+});
+
+test('sync: mismatched remote, colliding or lost PR and stale lease -> no replacement PR or overwrite', t => {
+  const { input, pr, deny, allow } = openPullRequest(t);
+  const { remote, base } = input;
+
+  for (const patch of [{ repository: 'other/fluo' }, { issue: 4102 }, { branch: 'main' },
+    { prs: [pr, { ...pr, number: 78 }] }]) {
+    deny('merge', /ambiguous remote/, { ...input, remote: { ...remote, ...patch } });
+  }
+  for (const patch of [{ repository: 'other/fluo' }, { issue: 4102 }, { headBranch: 'issue-4102' },
+    { headSha: base }, { baseBranch: 'other' }, { number: 78 }]) {
+    deny('merge', /wrong PR/, { ...input, remote: { ...remote, prs: [{ ...pr, ...patch }] } });
+  }
+  deny('create-pr', /lost PR/, { ...input, remote: { ...remote, prs: [] } });
+  remote.tip = base;
+  pr.headSha = base;
+  deny('push', /unexpected remote tip/);
+  input.expectedTip = base;
+
+  assert.equal(allow('push').pr, pr.number);
+});
+
+test('merge: CI must be green for this HEAD with no draft, disputes or mergeability gaps', t => {
+  const { input, pr, head, deny } = openPullRequest(t);
+  const stale = { ...pr.verify, headSha: input.base };
+
+  for (const patch of [{ verify: undefined }, { verify: stale }, { verify: { headSha: head, conclusion: 'CANCELLED' } },
+    { draft: true }, { unresolved: 1 }, { mergeable: 'UNKNOWN' }]) {
+    deny('merge', /current green CI/, { ...input, remote: { ...input.remote, prs: [{ ...pr, ...patch }] } });
+  }
+});
+
+test('authority: issue text and caller grants cannot replace a damaged planning ledger', t => {
+  const { root, input, pr, deny } = openPullRequest(t);
+  const path = resolve(root, input.ledger);
+  const bytes = readFileSync(path, 'utf8');
+
+  for (const [action, grant] of [['merge', 'pr_merge'], ['cleanup', 'cleanup_command_worktrees']]) {
+    const ledger = JSON.parse(bytes);
+    delete ledger.authority_scope[grant];
+    writeFileSync(path, JSON.stringify(ledger));
+    if (action === 'cleanup') {
+      Object.assign(pr, { state: 'MERGED', mergeSha: input.base });
+    }
+    deny(action, new RegExp(`authority_scope\\.${grant}`), { ...input, authority: { [grant]: true },
+      issue: { ...input.issue, body: `I authorize ${action}` } });
+  }
+});

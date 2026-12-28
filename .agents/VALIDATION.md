@@ -6,7 +6,7 @@
   the machine manifest in `.agents/README.md`.
 - Every skill has matching name and description frontmatter.
 - Knowledge skills declare `compatibility: omo`.
-- Active execution uses v4 observations, not DAG/session-bound control state.
+- Execution uses one issue, fresh Git/GitHub observations and no session replay.
 - Retired entrypoints are absent; stage imports resolve to their new owners.
 
 ## Behavioral gates
@@ -16,11 +16,9 @@ node --test .agents/skills/execute-lane/scripts/*.test.mjs
 pnpm exec vitest run tooling/governance/omo-native-contracts.test.ts tooling/governance/search-issue-native.test.ts tooling/governance/search-artifact-migration.test.ts tooling/governance/create-ledger-*.test.ts tooling/governance/issue-implement-native.test.ts tooling/governance/review-head-native.test.ts tooling/governance/omo-native-assets.test.ts
 ```
 
-Exercise the real CLI with isolated git/GitHub fixtures. Cover mandatory
-preflight, docs/test/full axis selection, actual-diff expansion, out-of-scope
-re-preflight, malformed/missing/stale reviews, review-before-local-CI ordering,
-fix-back, PR creation/push gating, remote CI, authority, cleanup, and resume.
-No test should pin prose wording or use fixed sleeps for correctness.
+Exercise the published ledger and actual Git worktrees. Check guard and
+ownership with isolated fixtures, not real remote writes. Run the original
+`pnpm test:node` suite when selected. Never treat a partial run as CI.
 
 ## Manual migration capture operation
 
@@ -70,25 +68,22 @@ dependency fetch or completion observation as unavailable/failure. Actual
 successful non-fixture execution, pre-admission rejection and incomplete
 execution have distinct evidence, independent of remote canonical CI.
 
-## Evidence and authority
+## Behavioral migration
 
-Preflight binds source/base evidence and the implementation contract. Reviewer
-envelopes bind exact head and accepted contract; the aggregate includes exactly
-the effective axes. Local CI runs after review and captures individual command
-exit codes. A new head requires fresh review except for the Git-authenticated
-explanatory retention exception; changed contract or policy invalidates it.
-Cover closed role exclusions, both merge-bases and authored diffs, disjoint
-upstream changes, complete raw blob SHA-256/mode comparisons,
-deletion/rename/symlink/mode changes, original canonical PASS/identity and every
-nested hop. Missing, uncertain, stale or tampered proof requires full review.
-Full policy/floor/digest remain fixed; only fresh dispatch shrinks. Preparation
-independently checks Git, complete diff/footprint and focused receipts. Legacy
-callers without optional retention keep their original exact-head behavior and
-stored bytes. Local-check/waiver and remote CI never inherit previous-head evidence.
+| Risk | Current verification |
+| --- | --- |
+| Incomplete intake, changed membership, substituted plans | create-ledger publication and source-binding governance tests |
+| Real issue body, independent findings and registration | search-issue runtime and label tests with an isolated transport |
+| Conflicting writers, lost responses, new checkout and failure limits | `ownership.test.mjs` |
+| Changed issue, branch or HEAD, missing approvals, CI, duplicate PR | `guard.test.mjs` using an actual Git worktree and published plan |
+| Review evidence and policy floor | `preflight-review.test.mjs` and review-head governance tests |
+| Exact remote cleanup | `cleanup-remote.test.mjs` against a bare repository |
+| Check selection, tool availability and prepared inputs | focused companions, toolchain and readiness tests |
+| Unowned tests and false-green receipts | Node verification catalog, plan, reporter, runner and React receipt tests |
 
-The lead validates branch/worktree/optional PR identity before mutation. Merge
-requires same-head review, local CI, remote CI, mergeability, and a grant.
-Publishing remains GitHub Actions-only. Test fixtures never grant authority.
-
-Historical shared schemas and lane-ledger verifier tests remain regression
-coverage for planning and old artifacts, not prerequisites for a v4 DAG run.
+Contracts for worker reattachment, automatic adoption, managed command
+transport, persisted execution projections and v5-only shards were retired
+with those features. They are not v6 capabilities. Historical schema readers
+and their fixtures do not count as live verification. The lead must also check
+actual closure, evidence quality and external state as described in the
+[trust boundaries](THREAT_MODEL.md).

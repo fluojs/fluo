@@ -2,9 +2,8 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { selectFocusedCompanions } from './focused-companions.mjs';
+import { selectFocusedCompanions, verificationOrder } from './focused-companions.mjs';
 import { createPreflight } from '../../issue-preflight/scripts/contracts.mjs';
-import { verificationOrder } from './workflow-preparation.mjs';
 
 const discovery = 'tooling/release/security-dependency-consumers.test.ts';
 const babel = 'tooling/babel/babel8-baseline.test.ts';
@@ -49,11 +48,11 @@ test('verification order: actual risky or unknown paths require reconciliation w
   const contract = orderContract('pnpm build');
   const triggers = ['tooling/ci/verification-plan.test.mjs', 'packages/cli/src/index.ts', 'packages/config/src/reload.ts',
     'packages/cron/src/distributed-lock-manager.ts', 'packages/cron/src/optional-redis-peer.test.ts',
-    'tooling/testing/redis-native-fixture.test.mjs', '.agents/skills/execute-lane/scripts/managed-execution.mjs',
+    'tooling/testing/redis-native-fixture.test.mjs', '.agents/skills/execute-lane/scripts/guard.mjs',
     'packages/i18n/src/watch.test.ts', 'packages/core/src/index.ts', 'package.json', 'unknown'];
 
   for (const paths of [[], ...triggers.map(path => [isolated, path])]) {
-    const result = verificationOrder(contract, paths);
+    const result = verificationOrder(contract.validation_requirements, paths);
 
     assert.equal(result.nodeImpact.impacted, true, paths.join());
     assert.ok(result.nodeImpact.reason);
@@ -66,7 +65,7 @@ test('verification order: actual risky or unknown paths require reconciliation w
 test('verification order: an accepted concurrent check survives isolated actual paths', () => {
   const contract = orderContract('pnpm test:node');
 
-  const result = verificationOrder(contract, [isolated]);
+  const result = verificationOrder(contract.validation_requirements, [isolated]);
 
   assert.equal(result.nodeImpact.impacted, false);
   assert.equal(result.nodeImpact.needsPreflight, false);

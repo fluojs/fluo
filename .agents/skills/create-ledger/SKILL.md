@@ -75,7 +75,7 @@ Default to independent work. Add a dependency only when a dependent issue's
 body or acceptance criteria require another issue's outcome. Within a justified
 chain, order production fixes, then tests, then docs. A shared file or package
 alone never creates an edge. Derive [overlap hints](references/workflow.md#overlap-hints)
-before binding; they do not replace accepted preflights' `predicted_files`.
+before binding; they do not establish ownership or replace live diff checks.
 
 New plans include `preflight_overlap: 1` and complete `dependency_reasons`
 (including `[]` for no edges) before receipt binding. Each
@@ -85,15 +85,13 @@ presence and values without backfilling legacy plans or ledgers.
 
 Set `cleanup_command_worktrees: true` (schema `const`). Default
 `root_main_sync_ff_only` to `true`; use `false` only when explicitly asked
-not to touch root `main`. Neither warrants a lane-plan question. Recommend
-`--bounded-recovery` by default for new execution, without changing the
-approved v2 fallback bytes. Follow [retry policy and fixtures](references/workflow.md#retry-policy-and-fixtures)
-for the exact budgets, fallback and deterministic contract exercises.
+not to touch root `main`. Neither warrants a lane-plan question. Follow
+[retry policy and fixtures](references/workflow.md#retry-policy-and-fixtures).
 
 For a core release/publish decision only, follow the
 [exceptional release authority procedure](references/workflow.md#exceptional-release-authority).
 Each `release_handoffs` item occupies a dedicated single-issue lane and stops at
-`blocked-maintainer-decision`. The lead must observe a separate response binding
+a maintainer decision. The lead must observe a separate response binding
 the live issue digest, `release-or-publish-is-core`, and `changeset_only: false`.
 A Changeset-only obligation never qualifies.
 
@@ -137,17 +135,14 @@ as a wire-format token; it is not the skill invocation name.
 Lane queues must partition every included
 issue exactly once. A target/receipt collision is terminal, preserves existing
 files, and rolls back newly linked receipts without deleting generated
-provenance. A same-ID file under `.omo/lanes/` or `.omo/lanes-v4/` is also a
-collision. Refuse symlinked output directories.
+provenance. Respect reserved historical IDs and refuse symlinked output directories.
 
 The new ready ledger is planning evidence: it omits legacy execution state,
 lane cursors and the plan-only excluded/backlog copies. Retain full original
-approved plans and their bindings. See `references/workflow.md` for the
-per-field consumer classification and legacy validation boundary.
+approved plans and their bindings. Do not store issue criteria or worker state.
 
 On success, emit the ledger path and `$execute-lane
 .omo/ledgers/<lane-id>.json` handoff. On rejection, report the named reason and
-emit no handoff. `$execute-lane` imports the planning ledger into v4 execution
-state and derives each next action from fresh git/GitHub observations. It
-preserves approved issue dependencies without constructing a DAG or requiring
-an issue-supervisor session.
+emit no handoff. The [lead](../execute-lane/SKILL.md) reads the approved
+plan and observes the current issue, Git and GitHub directly. The ledger
+does not authorize resuming old work or inheriting past successes.

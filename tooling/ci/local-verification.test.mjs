@@ -152,7 +152,7 @@ test('receiptMatchesPlan: npm required by the selected command, not by build inp
 });
 
 test('floor Node receipt: omitted command or failed suite -> rejects success evidence', () => {
-  const plan = buildVerificationPlan({ changedFiles: ['.agents/skills/execute-lane/scripts/lane-v4-cli.mjs'], identity });
+  const plan = buildVerificationPlan({ changedFiles: ['.agents/skills/execute-lane/scripts/guard.test.mjs'], identity });
   const receipt = receiptFor(plan);
   const floor = receipt.taskResults.find(({ taskId }) => taskId === 'compatibility-floor-smoke');
   const index = floor.commands.findIndex(({ command }) => command.argv.join(' ') === 'test:node');

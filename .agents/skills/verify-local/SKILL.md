@@ -1,98 +1,22 @@
 ---
 name: verify-local
-description: Run full local CI only for explicitly requested reproduction or diagnosis after selected reviews pass; return evidence without reviewing, pushing, or orchestrating.
+description: Reproduce full local CI only on explicit request after independent reviews pass.
 ---
 
-# Verify local
+# Optional local verification
 
-This stage belongs to `execute-lane`. The lead owns verification and its
-receipt. This stage follows selected review PASS, not the other way around.
-The verification reviewer has already assessed focused tests and coverage.
-All approved changes, including CI/configuration, manifests and lockfiles,
-proceed from focused checks and selected reviews directly to publication and
-full GitHub CI without a local receipt or waiver requirement.
-This stage retains the full canonical runner;
-it does not replace focused checks with a shortened canonical receipt.
-
-## Input and authority
-
-Require lane/issue identity, the accepted preflight, absolute implementation
-worktree, pinned `base_sha` and current head, selected-axis PASS, and
-lead-observed changed paths.
-Require an explicit request to reproduce or diagnose with full local CI;
-lane `plan` does not automatically select this stage for any changed path.
-Use its fresh observations to confirm the accepted preflight and selected
-review PASS at the exact head. Confirm
-the worktree is clean at that head and no implementation child still owns it.
-Run checks only; do not edit source, commit, push, mutate a PR, or merge.
-
-If an explicit operator instruction prohibits full local CI, do not run this
-stage or its plan/release-readiness commands to obtain a receipt. Report full
-local CI as not run (or waived under that instruction), not passed or executed;
-never manufacture a local-check fact or receipt. The optional `local-ci-waiver`
-audit in `../execute-lane/SKILL.md` is not required for publication and cannot
-override failures. An applicable failed local check still requires fix-back.
-Focused checks and full remote CI remain required.
-
-## Verification
-
-Read the preflight verification criteria, then use the existing canonical
-runner from the assigned implementation worktree:
+Only the [lead](../execute-lane/SKILL.md) runs this diagnostic, after all
+selected reviewers pass. No path automatically requires a run or waiver.
+Confirm the original issue digest, pinned base SHA, clean reviewed HEAD and
+absence of other writers. Use the canonical runner in the assigned checkout:
 
 ```text
-pnpm verify:local --plan --base-ref <accepted-preflight-base-sha>
-pnpm verify:local --base-ref <accepted-preflight-base-sha>
+pnpm verify:local --plan --base-ref <base-sha>
+pnpm verify:local --base-ref <base-sha>
 ```
 
-Use the same approved commit SHA for the plan, actual run, and lane receipt
-registration. Do not use the moving `origin/main` ref: the receipt checks
-the exact base, head, tree, diff, plan, and logs and must survive an unrelated
-base-branch advance. The plan is determined by
-`tooling/ci/local-verification.mjs` and
-`tooling/ci/local-verification-manifest.json`, not a hand-picked substitute.
-It includes the shared PR task profile: primary build/static/tests/docs,
-secondary compatibility builds and all package tests, generated starter
-profiles, native checks, packed consumers, and the exact runtime floor.
-The runner requires the locked Linux/arm64 image and isolated Linux volumes;
-native host execution cannot produce a canonical passing receipt.
-`--plan` is inspection only, not passing evidence. `--profile extended` restores
-full secondary verification for scheduled and exact-release-source gates.
-Subscribe to completion rather than polling. GitHub permissions, artifact
-transport, queueing, and external outages still require remote evidence.
-
-Follow the [verification evidence checklist](references/evidence-checklist.md)
-for manifest checks, additional acceptance checks, baseline comparisons,
-consecutive clean runs and post-conflict validation.
-
-## Output and stop
-
-The runner writes `.omo/verification/<head>.json` and command logs. Use those
-files, not a hand-authored passing receipt. The CLI validates their hashes,
-task profile, environment identity, command plan, and current checkout identity.
-Old host-native receipts do not prove the Linux parity profile. Keep real-surface observations,
-baseline comparisons, and acceptance-specific evidence alongside them.
-Re-check the head, accepted policy, and worktree before recording success;
-changes invalidate the run.
-
-Use the `execute-lane` CLI's `local-checks` fact and receipt validation path,
-not a child-authored `ok: true` as proof. On failure return failed evidence to
-the lane; it decides fix-back. Stop after recording the current-head result.
-
-For a passed run, supply `status: "passed"`, `valid: true`, the receipt's
-worktree-relative `receiptPath`, and SHA-256 of its exact bytes as
-`receiptSha256` to `set-fact --kind local-checks --head <sha> --value <json>`.
-The CLI binds it to the current review and rejects execution that started
-before that review was accepted.
-
-For a failed run, do not try to register a passing receipt. Record:
-
-```text
-node .agents/skills/execute-lane/scripts/lane-v4-cli.mjs record --root <repo-root> --lane <lane.json> --issue <n> --phase verify-local --result-json '{"ok":false,"head_sha":"<reviewed-head>","evidence":"<failed-receipt-or-log-path>"}'
-```
-
-The lead retains the failed output and translates concrete failures into
-canonical fix-back blockers. The CLI binds failure to the current head and
-review so `plan` selects fix-back; an old-head report is rejected. A new review
-clears the review-bound failure; it does not automatically request another full
-local run. Unresolved failures must remain review
-blockers rather than being erased by a new PASS.
+The plan is not execution. Keep actual logs, environment, runner receipt
+and exit status. Recheck identity after completion. Report omission as not
+run, never PASS. Resolve applicable failures before publication. A correction
+requires fresh checks and reviews. This stage cannot replace focused tests,
+selected `pnpm test:node` or required GitHub CI, or authorize remote actions.

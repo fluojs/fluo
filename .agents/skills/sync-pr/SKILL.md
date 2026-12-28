@@ -1,73 +1,39 @@
 ---
 name: sync-pr
-description: Perform one execute-lane-authorized PR creation or head push after current-head verification and selected reviews pass; preserve one issue branch and PR.
+description: Publish one reviewed issue head to its branch and PR under lead authority.
 ---
 
 # Sync PR
 
-This is the remote publication stage of `execute-lane`, not an independent
-issue workflow. Only the lead performs its Git/GitHub writes. It neither
-implements nor reviews, waits for CI, merges, or cleans up.
+Only the [lead](../execute-lane/SKILL.md) may publish. Before each write
+confirm independent authority for that action, issue identity and current
+title/body digest, fresh base and destination refs, exclusive ownership,
+clean reviewed HEAD, passing focused checks and all selected
+[reviews](../review-head/SKILL.md). Stop on drift or unresolved failures.
 
-## Input and gate
+## Interruption
 
-Require the lane path, issue identity, existing implementation branch/worktree,
-current head, and optional existing PR identity. Fetch the approved base
-before the final plan so [CI contract drift](../execute-lane/references/integration.md#ci-aggregate-contract-drift)
-is observable. On fetch failure stop; do not publish against stale refs.
-Run the canonical lane `plan`
-immediately before mutation. Continue only for `create-pr` or `push`, with the
-decision bound to the same current head. Other actions return to the lane.
-For independent attempts supply `--attempt-approval` and any required
-`--ownership-file` at that plan. Require an atomic remote old-ref check
-against absence for branch creation or the observed head for an update.
-Abort on drift, and never force-push or publish an archived branch.
+First establish that the previous worker and its commands stopped and
+ownership is uncontested. Live or unknown means stop. The boundary is the
+first **attempt** to push, not a successful response.
 
-The gate requires accepted preflight, focused local evidence, actual-diff
-review scope reconciliation, and every selected axis passing at that exact
-head and preflight contract. Only CLI Git-authenticated explanatory-document
-retention may satisfy active code/verification axes with original PASS
-envelopes; contract remains fresh and full policy/digest never shrink.
-Missing, changed or uncertain proof requires full review. A review `pass` is not merge permission.
-Full canonical local verification is not automatically required for any approved
-change, including CI/configuration, manifests and lockfiles; no receipt or
-waiver is needed for publication. It remains available for explicitly requested
-reproduction or diagnosis after review. Applicable current-head local failures,
-including receipt revalidation failures, still require fix-back. Report omission
-as not run, never PASS; never invent a local CI receipt to obtain publication.
-Full exact-head GitHub CI remains required before merge.
-Confirm the worktree is clean, branch/head match, and no writer remains active.
-If the fresh plan uses a companion or common baseline, apply the
-[companion evidence gates](references/companion-evidence.md). Only authenticated
-`fixed` evidence retains the normal decision; a companion head change requires
-new exact-head gates before publication.
+- Definitely no attempt: preserve earlier work and evidence. Start fresh
+  under the lead, not from the abandoned worktree or its verdicts.
+- Attempted or unknown: inspect the live ref, matching PRs in all states
+  and merge outcome before another action. A timeout does not prove absence.
+  Preserve completed effects. Never resend a matching push, duplicate a PR
+  or repeat a merge. Stop on ambiguous ownership, identities or outcomes.
 
-## Action
+## Publication
 
-For `create-pr`:
-
-1. Confirm no PR already exists for this issue branch. Reuse observed identity
-   on resume rather than creating a replacement.
-2. Push the assigned branch without force.
-3. Create one PR titled `Resolve #<issue-number>: <summary>`.
-4. Fill `.github/PULL_REQUEST_TEMPLATE.md`: `Closes #<issue-number>`,
-   testing, behavioral contract, public exports, platform governance, and
-   release impact. Report selected review axes and omitted-axis reasons.
-5. Observe and return the created PR number, URL, head branch, and head SHA.
-
-For `push`:
-
-1. Verify the existing PR number, URL, and head branch match the lane issue.
-2. Push the reviewed new head to that same branch without force.
-3. Observe the existing PR's new head. Never create another PR.
-
-If identity changed, return evidence to the lane rather than repairing it by
-creating a new branch/worktree/PR. A partial remote success is reconciled from
-fresh GitHub state before retry; never infer failure means nothing happened.
-
-## Output and stop
-
-Return the operation, lane/issue/branch identity, PR identity, observed remote
-head, and command results. Record the action outcome through `execute-lane`.
-Stop here. The lane owns CI subscriptions, fix-back, merge authority, merge,
-and cleanup.
+1. Reconcile repository, issue, branch, PR number, base and current remote
+   SHA. If a push is needed, require an atomic expected-ref check (absence
+   for creation, observed old SHA for a fast-forward). Never overwrite drift
+   or force-push. Verify the resulting ref before proceeding.
+2. Reuse the existing PR. Only with confirmed absence and authorization,
+   open `Resolve #<issue-number>: <summary>` using
+   `.github/PULL_REQUEST_TEMPLATE.md`, `Closes #<issue-number>`, actual
+   checks and omissions, review axes, contract and release impact.
+3. Reobserve and report PR number, URL, branch, HEAD and command outcomes.
+   Publication is not merge permission. The lead checks required GitHub CI
+   at the exact HEAD and independently verifies merge and cleanup grants.

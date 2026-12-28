@@ -1,0 +1,61 @@
+# Lead checks before a write
+
+Run from the trusted **primary checkout**, never load tools from the issue
+branch. Use `node .agents/skills/execute-lane/scripts/guard.mjs <action>`
+with a single JSON object on stdin, or import `guard(root, action, input)`
+in the lead. This is a read-only cross-check, not a queue or a grant.
+It does not contact GitHub. Use independent, fresh GitHub observations;
+never pass a worker-provided object as the lead's input.
+
+## Inspect the actual change
+
+For `inspect`, supply:
+
+- `ledger`: the published `.omo/ledgers/<id>.json` path, `repository`:
+  `owner/repo`, `issue`: `{repository,number,state,title,body}` from GitHub.
+  Use uppercase states. Compare the title/body digest with the original
+  assignment. Resolve missing criteria before inspecting code.
+- `token`: the current [ownership](ownership.md) UUID, `branch`: the assigned
+  branch under `.worktrees/`, `base`: approved starting base SHA. Fetch the
+  base first. For each dependency provide `dependencies[number]` containing
+  `{repository,number,state:"MERGED",mergeSha}` after confirming the actual
+  change is present and not reverted.
+- `axes`: minimum reviewer names selected for the issue. Set `resourceImpact`
+  for shared resources or uncertainty. The actual diff may add requirements.
+
+Use the returned `paths`, `checks` and `axes` to check scope and add direct
+tests. Keep `binding` with the observed evidence **in this attempt only**.
+Recheck the issue after each worker returns. Never relabel a result with a
+fresh binding. Changed issue, target, outstanding failure, paused work,
+reopened review or lost ownership means stop before writing.
+
+## Check one specific operation
+
+Repeat the live inputs. Supply `remote: {repository,issue,branch,tip,prs}`
+where `issue` is the issue number, `tip` is the current remote branch SHA
+or confirmed absence (`null`), and `prs` contains all matching PRs, including
+closed ones. Use the **previously assigned** `prNumber` or explicit `null`.
+Each PR has `repository,issue,number,headBranch,headSha,baseBranch,state`.
+Reject forks, unmatched or conflicting links and incomplete lookups.
+
+For `push`, `create-pr`, or `merge`, supply `proof`:
+
+- The original `binding`, fresh `reviews` (the selected [envelopes](../../review-head/SKILL.md)),
+  and `checks` from the lead's observed runs, each
+  `{command,exitCode,signal,log,sha256}`. Keep an absolute log path and
+  its exact bytes. Include direct checks and each required command returned
+  by `inspect`. The lead checks actual coverage and output, not just exit 0.
+- `local: null` only if [full reproduction](../../verify-local/SKILL.md) was
+  not requested. Otherwise provide `{receiptPath,receiptSha256,reviewAcceptedAt}`
+  for that review. Failed or incomplete runs cannot be omitted.
+
+| Action | Extra observations and constraints |
+| --- | --- |
+| `push` | `expectedTip` is the prior SHA or `null` for first creation. After a successful check, record first push intent before sending. Push the exact SHA conditionally, fast-forward only. |
+| `create-pr` | The push is observed at this head and no PR exists. Recheck for an existing PR immediately before creating. |
+| `merge` | PR includes `draft`, count `unresolved`, `mergeable`, and `verify:{headSha,conclusion}` from the current GitHub Verify job. Check every required status and approval; merge only with `matchHeadSha`. |
+| `cleanup` | Supply the observed merged PR with `mergeSha`. No prior proof or merge permission grants deletion. Check unchanged ownership, local files and exact remote ref separately before cleanup. |
+
+Exit 1 or any missing observation means **no write**. Exit 0 is not evidence
+that the operation happened. Compare the actual remote result after each
+write, including when the reply is lost. A decision does not survive a session.

@@ -1,0 +1,23 @@
+{
+  "source": "2fefca62902416ca468fc0df6f97e2bf8e7673bb:tooling/governance/fixtures/create-lane-generated-conflicts/measure.mjs",
+  "scope": "Historical simulation only; projection of stage-execution events, not current verification or timing evidence",
+  "verdict": "INCONCLUSIVE",
+  "before": {
+    "inputSha256": "984ecb69da0fe829eb3e164f6bd26fc201bc0f7b93898217222d1af46675dfca",
+    "finalSourceSha256": "e06a87470e9d64129a605e241c5e6052f70a91d2ce2aa9628403c93f018b9664",
+    "executions": [
+      { "head": "625ad03ede808a3e33fa4e8509d9dda4ac41c436", "stages": ["focused", "browser", "review:contract", "review:code", "review:verification", "ci"] },
+      { "head": "4d62906c07beb400fadc761a322e7ca6c2eb000f", "stages": ["integration", "focused", "browser", "review:contract", "review:code", "review:verification", "ci"] },
+      { "head": "0205470143b338b30bab6b0a4433ded0264fb3eb", "stages": ["integration", "focused", "browser", "review:contract", "review:code", "review:verification", "ci"] },
+      { "head": "ea66cb9cda714953213055258849df494b17be29", "stages": ["integration", "focused", "browser", "review:contract", "review:code", "review:verification", "ci"] }
+    ]
+  },
+  "after": {
+    "inputSha256": "984ecb69da0fe829eb3e164f6bd26fc201bc0f7b93898217222d1af46675dfca",
+    "finalSourceSha256": "e06a87470e9d64129a605e241c5e6052f70a91d2ce2aa9628403c93f018b9664",
+    "executions": [
+      { "head": "625ad03ede808a3e33fa4e8509d9dda4ac41c436", "stages": ["focused", "browser", "review:contract", "review:code", "review:verification", "ci"] },
+      { "head": "4f04ce87ebe297c7daf82c04bcdfaffd7584dfd0", "stages": ["integration", "focused", "browser", "review:contract", "review:code", "review:verification", "ci"] }
+    ]
+  }
+}

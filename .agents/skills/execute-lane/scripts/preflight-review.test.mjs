@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { classifyReviewAxes, contractDigest, createPreflight, evaluatePreflight, isRetentionProsePath, validatePreflight } from '../../issue-preflight/scripts/contracts.mjs';
 import { buildReviewFact, validateReviewFact } from '../../review-head/scripts/contracts.mjs';
-import { applyChildResult, decideNext, localCheckBinding } from './lane-v4.mjs';
 
 const all = ['contract', 'code', 'verification'];
 const head = 'a'.repeat(40);
@@ -13,7 +12,6 @@ const input = (overrides = {}) => ({
   acceptance: ['Keep public behavior'], validation: ['node --test'],
   predicted_files: ['docs/guide.md'], ...overrides,
 });
-const lane = { issue: 42, approvals: { merge: true } };
 const observation = (overrides = {}) => ({
   issue: 42, issueState: 'OPEN', issueSha256: 'c'.repeat(64), baseSha: base,
   headSha: head, changedFiles: ['docs/guide.md'], branch: 'issue-42', worktree: '/tmp/issue-42',
@@ -22,7 +20,7 @@ const observation = (overrides = {}) => ({
   ...overrides,
 });
 const ciObservation = (overrides = {}) => observation({
-  changedFiles: ['.agents/skills/execute-lane/scripts/lane-v4.mjs'], ...overrides,
+  changedFiles: ['.agents/skills/execute-lane/scripts/guard.mjs'], ...overrides,
 });
 const reviewed = (obs, signal = 'PASS') => {
   const { policy } = evaluatePreflight(obs.preflight, obs);
@@ -35,12 +33,6 @@ const reviewed = (obs, signal = 'PASS') => {
     })),
   }, obs.headSha, policy);
 };
-const passedCheck = (obs = observation()) => ({
-  ...localCheckBinding(reviewed(obs), obs.reviewAcceptedAt),
-  receiptStartedAt: '2026-01-01T00:00:01.000Z', head: obs.headSha, status: 'passed', valid: true,
-  receiptPath: '.omo/verification/pass.json', receiptSha256: 'd'.repeat(64),
-});
-
 test('#4128 new review admission: unsubstantiated PASS -> rejected instead of accepted fact', () => {
   const obs = ciObservation();
   const { policy } = evaluatePreflight(obs.preflight, obs);
@@ -166,7 +158,6 @@ test('#4099 review retention: authenticated prose hop -> fresh contract and orig
   const legacyFact = buildReviewFact(fresh, nextHead, policy, { ...retention, previous_review: legacy });
   assert.deepEqual(validateReviewFact(legacyFact, nextHead, policy), legacyFact);
   assert.equal(JSON.stringify(legacyFact.retention.previous_review), legacyBytes);
-  assert.equal(decideNext(lane, { ...obs, headSha: nextHead, review: fact }).action, 'create-pr');
   assert.throws(() => buildReviewFact(fresh, nextHead, policy), TypeError);
   assert.throws(() => buildReviewFact({ ...fresh, retention }, nextHead, policy), TypeError);
   for (const mutate of [
@@ -280,62 +271,28 @@ test('#4091 stored legacy review: preserved bytes and bindings -> same gates; fo
       preflight_sha256: policy.sha256, verdict_signal: 'PASS', blockers: [] })),
     verdict: 'pass', blockers: [], head };
   const bytes = JSON.stringify(legacy);
-  const binding = localCheckBinding(legacy, obs.reviewAcceptedAt);
   obs.review = legacy;
 
   assert.deepEqual(validateReviewFact(legacy, head, policy), legacy);
-  assert.equal(decideNext(lane, obs).action, 'create-pr');
-  for (const [verdict_signal, verdict, action] of [
-    ['BLOCK', 'block', 'fix-back'], ['NEEDS-HUMAN-CHECK', 'needs-human-check', 'blocked'],
+  for (const [verdict_signal, verdict] of [
+    ['BLOCK', 'block'], ['NEEDS-HUMAN-CHECK', 'needs-human-check'],
   ]) {
     const blockers = verdict === 'block' ? [{ reviewer: 'contract', signature: 'legacy:regression',
       evidence: 'src/a.ts:1', fix_back_eligible: true, status: 'unresolved' }] : [];
     const stored = { ...legacy, verdict, blockers, reviews: legacy.reviews.map((review, i) =>
       i === 0 ? { ...review, verdict_signal, blockers } : review) };
-    assert.equal(decideNext(lane, { ...obs, review: stored }).action, action);
+    assert.equal(validateReviewFact(stored, head, policy).verdict, verdict);
   }
-  obs.localChecks = { ...binding, head, status: 'failed' };
-  assert.equal(decideNext(lane, obs).reason, 'local-checks-failed');
   assert.equal(JSON.stringify(legacy), bytes);
-  assert.deepEqual(localCheckBinding(validateReviewFact(legacy, head, policy), obs.reviewAcceptedAt), binding);
   for (const patch of [
     { verdict: 'merge' }, { blockers: [{ signature: 'forged' }] }, { head: base },
     { preflight_sha256: 'e'.repeat(64) }, { reviews: [] },
     { reviews: [...legacy.reviews, legacy.reviews[0]] },
     { reviews: [{ ...legacy.reviews[0], reviewed_head_sha: base }, ...legacy.reviews.slice(1)] },
     { reviews: [{ ...legacy.reviews[0], agent: 'fluo-code-reviewer' }, ...legacy.reviews.slice(1)] },
-  ]) assert.equal(decideNext(lane, { ...obs, review: { ...legacy, ...patch } }).action, 'review');
+  ]) assert.throws(() => validateReviewFact({ ...legacy, ...patch }, head, policy), TypeError);
   assert.throws(() => buildReviewFact({ head_sha: head, preflight_sha256: policy.sha256,
     active_axes: policy.active_axes, reviews: legacy.reviews }, head, policy), TypeError);
-});
-
-test('publication: confirmed same baseline at reviewed head -> canonical fix-back', () => {
-  const obs = observation();
-  obs.review = reviewed(obs);
-  obs.knownBaselines = [{ id: 'docs-baseline', status: 'still-failing',
-    head: obs.headSha, companionHead: 'f'.repeat(40), evidence: 'authenticated source and completed checks' }];
-
-  const decision = decideNext(lane, obs);
-
-  assert.equal(decision.action, 'fix-back');
-  assert.equal(decision.reason, 'known-baseline-still-failing');
-});
-
-test('publication baseline: fixed, absent and unresolved proof -> preserve or block exact-head gates', () => {
-  const obs = observation();
-  obs.review = reviewed(obs);
-  for (const knownBaselines of [[], [{ id: 'baseline', head, status: 'fixed' }]]) {
-    assert.equal(decideNext(lane, { ...obs, knownBaselines }).action, 'create-pr');
-  }
-  for (const status of ['different-source-or-conditions', 'insufficient-evidence']) {
-    const knownBaselines = [{ id: 'baseline', head, status }];
-    assert.equal(decideNext(lane, { ...obs, knownBaselines }).action, 'blocked');
-  }
-  assert.equal(decideNext(lane, { ...obs, knownBaselines: [{ id: 'baseline', head: base, status: 'fixed' }] }).action, 'blocked');
-  const knownBaselines = [{ id: 'baseline', head, status: 'still-failing' }];
-  assert.equal(decideNext(lane, { ...obs, knownBaselines, review: null }).action, 'review');
-  const newHead = 'e'.repeat(40);
-  assert.equal(decideNext(lane, { ...obs, headSha: newHead, knownBaselines }).action, 'review');
 });
 
 for (const [name, files, axes] of [
@@ -424,13 +381,6 @@ for (const [name, mutate] of [
   });
 }
 
-test('mandatory preflight retries use existing attempt ceiling', () => {
-  assert.equal(decideNext(lane, observation({ preflight: null, branch: null })).action, 'preflight');
-  const failed = applyChildResult(lane, 'preflight', { ok: false });
-  assert.equal(failed.attempts.preflight, 1);
-  assert.equal(decideNext(failed, observation({ preflight: null })).action, 'preflight');
-});
-
 test('head movement preserves preflight, issue/base changes invalidate it', () => {
   const obs = observation();
   const policy = evaluatePreflight(obs.preflight, obs).policy;
@@ -438,7 +388,7 @@ test('head movement preserves preflight, issue/base changes invalidate it', () =
   for (const patch of [{ issue: 43 }, { issueSha256: 'e'.repeat(64) }, { baseSha: 'e'.repeat(40) }]) {
     assert.equal(evaluatePreflight(obs.preflight, { ...obs, ...patch }).reason, 'stale-preflight-binding');
   }
-  assert.equal(decideNext(lane, { ...obs, changedFiles: null }).action, 'preflight');
+  assert.equal(evaluatePreflight(obs.preflight, { ...obs, changedFiles: null }).reason, 'diff-unavailable');
 });
 
 test('actual diff expands predicted policy without shrinking approved axes', () => {
@@ -454,8 +404,9 @@ test('actual diff expands predicted policy without shrinking approved axes', () 
 
 test('outside scope, excluded paths and sibling prefixes return preflight', () => {
   for (const file of ['other.ts', 'docs/private/secret.md', 'docs-other/guide.md']) {
-    const decision = decideNext(lane, observation({ changedFiles: [file] }));
-    assert.equal(decision.action, 'preflight');
+    const obs = observation({ changedFiles: [file] });
+    const decision = evaluatePreflight(obs.preflight, obs);
+    assert.equal(decision.valid, false);
     assert.equal(decision.reason, 'scope-expansion');
     assert.deepEqual(decision.files, [file]);
   }
@@ -469,7 +420,6 @@ test('literal Next route brackets remain valid scoped paths', () => {
   }));
   const obs = observation({ preflight, changedFiles: [route] });
   assert.equal(evaluatePreflight(preflight, obs).valid, true);
-  assert.equal(decideNext(lane, obs).action, 'review');
   assert.deepEqual(
     evaluatePreflight(preflight, { ...obs, changedFiles: ['src/products/[other]/page.tsx'] }),
     { valid: false, reason: 'scope-expansion', files: ['src/products/[other]/page.tsx'] },
@@ -480,104 +430,16 @@ test('literal Next route brackets remain valid scoped paths', () => {
 test('contract revision invalidates review at unchanged head', () => {
   const obs = observation();
   obs.review = reviewed(obs);
-  assert.equal(decideNext(lane, obs).action, 'create-pr');
+  assert.equal(validateReviewFact(obs.review, head, evaluatePreflight(obs.preflight, obs).policy).verdict, 'pass');
   obs.preflight = createPreflight(input({ acceptance: ['Add a second acceptance condition'] }));
-  assert.equal(decideNext(lane, obs).action, 'review');
+  assert.throws(() => validateReviewFact(obs.review, head, evaluatePreflight(obs.preflight, obs).policy));
 });
 
 test('expanded actual axes invalidate earlier policy even on unchanged head', () => {
   const obs = observation();
   obs.review = reviewed(obs);
   obs.changedFiles = ['src/a.ts'];
-  const decision = decideNext(lane, obs);
-  assert.equal(decision.action, 'review');
+  const decision = evaluatePreflight(obs.preflight, obs);
+  assert.throws(() => validateReviewFact(obs.review, head, decision.policy));
   assert.deepEqual(decision.policy.active_axes, all);
-});
-
-test('reviewed CI changes publish without receipt, including local-failure fix-back cycle', () => {
-  const obs = ciObservation({ hasNewCommits: false });
-  assert.equal(decideNext(lane, obs).action, 'implement');
-  obs.hasNewCommits = true;
-  assert.equal(decideNext(lane, obs).action, 'review');
-  obs.review = reviewed(obs);
-  assert.equal(decideNext(lane, obs).action, 'create-pr');
-  obs.localChecks = { ...passedCheck(obs), status: 'failed' };
-  assert.equal(decideNext(lane, obs).reason, 'local-checks-failed');
-  obs.headSha = 'e'.repeat(40);
-  assert.equal(decideNext(lane, obs).action, 'review');
-  obs.review = reviewed(obs);
-  assert.equal(decideNext(lane, obs).action, 'create-pr');
-  obs.localChecks = passedCheck(obs);
-  assert.equal(decideNext(lane, obs).action, 'create-pr');
-  obs.pr = { number: 42, state: 'OPEN', headSha: head, ciStatus: 'passing', mergeable: 'MERGEABLE' };
-  assert.equal(decideNext(lane, obs).action, 'push');
-  obs.pr.headSha = obs.headSha;
-  obs.pr.ciStatus = 'pending';
-  assert.equal(decideNext(lane, obs).action, 'wait-ci');
-  obs.pr.ciStatus = 'failing';
-  assert.equal(decideNext(lane, obs).reason, 'ci-failing');
-  obs.pr.ciStatus = 'passing';
-  assert.equal(decideNext(lane, obs).action, 'merge');
-});
-
-test('same-head unbound local evidence cannot block reviewed publication', () => {
-  const obs = ciObservation();
-  obs.review = reviewed(obs);
-  obs.localChecks = passedCheck(obs);
-  delete obs.localChecks.reviewSha256;
-  assert.equal(decideNext(lane, obs).action, 'create-pr');
-  obs.localChecks.status = 'failed';
-  assert.equal(decideNext(lane, obs).action, 'create-pr');
-});
-
-test('optional receipt never substitutes for accepted preflight or exact-head review', () => {
-  const obs = ciObservation();
-  obs.review = reviewed(obs);
-  obs.localChecks = passedCheck(obs);
-  obs.localChecks.receiptStartedAt = '2025-12-31T23:59:59.000Z';
-  assert.equal(decideNext(lane, obs).action, 'create-pr');
-  obs.localChecks = passedCheck(obs);
-  obs.reviewAcceptedAt = '2026-01-01T00:00:00.500Z';
-  assert.equal(decideNext(lane, obs).action, 'create-pr');
-  obs.review = null;
-  assert.equal(decideNext(lane, obs).action, 'review');
-  obs.preflight = null;
-  obs.localChecks.status = 'failed';
-  assert.equal(decideNext(lane, obs).action, 'preflight');
-});
-
-test('changeset gate precedes review and local CI', () => {
-  const obs = observation({ publicPackagesTouched: true, changesetPresent: false });
-  assert.equal(decideNext(lane, obs).reason, 'changeset-missing');
-  obs.changesetPresent = true;
-  assert.equal(decideNext(lane, obs).action, 'review');
-});
-
-test('stale human-check/block and arbitrary pass/merge cannot park or advance the new head', () => {
-  for (const verdict of ['merge', 'pass', 'block', 'needs-human-check', 'anything']) {
-    assert.equal(decideNext(lane, observation({ review: { head, verdict }, localChecks: passedCheck() })).action, 'review');
-  }
-  const obs = observation();
-  obs.review = reviewed(obs, 'NEEDS-HUMAN-CHECK');
-  assert.equal(decideNext(lane, obs).action, 'blocked');
-  obs.headSha = 'e'.repeat(40);
-  assert.equal(decideNext(lane, obs).action, 'review');
-});
-
-test('engine revalidates missing, duplicate, malformed and forged reviewer evidence', () => {
-  const obs = observation();
-  const valid = reviewed(obs);
-  for (const review of [
-    { ...valid, reviews: [] },
-    { ...valid, reviews: [...valid.reviews, ...valid.reviews] },
-    { ...valid, reviews: [{ ...valid.reviews[0], verdict_signal: 'merge' }] },
-    { ...valid, verdict: 'merge' },
-    { ...valid, blockers: [{ signature: 'forged' }] },
-    { ...valid, preflight_sha256: 'f'.repeat(64) },
-  ]) assert.equal(decideNext(lane, { ...obs, review }).action, 'review');
-});
-
-test('merged/closed external issues converge without requiring obsolete preflight', () => {
-  assert.equal(decideNext(lane, observation({ preflight: null, pr: { state: 'MERGED', number: 42 } })).action, 'cleanup');
-  assert.equal(decideNext(lane, observation({ preflight: null, issueState: 'CLOSED' })).action, 'done');
 });

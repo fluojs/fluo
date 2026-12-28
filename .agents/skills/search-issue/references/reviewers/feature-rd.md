@@ -22,7 +22,7 @@ not convert brainstorming into audit findings.
 4. What is the smallest viable, contract-preserving option?
 5. What tests, docs, examples, migration guidance, and release metadata would a
    real proposal require?
-6. Should the idea be a `candidate`, `defer`, or `reject`, and what evidence
+6. Should `issue_eligibility` be `register`, `defer`, or `reject`, and what evidence
    justifies that decision?
 
 ## Canonical evidence
@@ -36,8 +36,9 @@ not convert brainstorming into audit findings.
 
 ## Eligibility rules
 
-- `candidate`: a documented problem, a proven current-surface limitation, a
-  smallest viable option, and a known contract and delivery impact.
+- `register`: a documented problem, a proven current-surface limitation, a
+  smallest viable option, and a known contract and delivery impact. This
+  selects a draft for triage, not permission to file.
 - `defer`: the problem is plausible, but evidence, ownership, duplicate status,
   or the smallest option is incomplete.
 - `reject`: the idea lacks a real problem, contradicts the documented package

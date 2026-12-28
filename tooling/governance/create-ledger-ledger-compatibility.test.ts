@@ -1,16 +1,16 @@
-import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
+
+import { initRepository, publishAndRead, readIntake, repository } from './create-ledger-intake.test-support.js';
 
 const root = process.cwd();
 const { planIsCanonical, readyLedger } = await import(resolve(root, '.agents/skills/create-ledger/scripts/plan-contracts.mjs'));
 const { approvalBinding } = await import(resolve(root, '.agents/skills/create-ledger/scripts/approval-contracts.mjs'));
 const { assertContract, assertLaneSourceBinding, assertSameHeadReview } = await import(resolve(root, '.agents/workflow-contracts/contracts.mjs'));
 const { validateLedger } = await import(resolve(root, 'tooling/governance/lane-ledger-state.mjs'));
-const { laneV2ToInitSpecs, sourceLedgerRef } = await import(resolve(root, '.agents/skills/execute-lane/scripts/lane-v4-cli.mjs'));
 const fixture = () => JSON.parse(readFileSync(resolve(root,
   'tooling/governance/fixtures/create-lane-native/valid-multi-issue.json'), 'utf8'));
 const rootState = ['execution', 'completed_issues', 'issue_progress', 'root_main_sync'];
@@ -105,7 +105,11 @@ describe('create-ledger planning storage compatibility', () => {
     expect(ledger.lanes).toEqual(value.plan.lanes);
     for (const validate of validators) expect(() => validate(ledger)).not.toThrow();
     expect(JSON.stringify(value)).toBe(before);
-    expect(laneV2ToInitSpecs(ledger).specs).toHaveLength(3);
+    expect(ledger.confirmed_issues).toEqual([4101, 4102, 4103]);
+    for (const issue of ledger.confirmed_issues) {
+      expect(publishAndRead(value.plan, value.artifacts[value.intake.artifact_path], issue).intake.dependencies)
+        .toEqual(ledger.dependency_graph[issue] ?? []);
+    }
   });
 
   for (const key of [...rootState, ...laneState]) {
@@ -120,17 +124,19 @@ describe('create-ledger planning storage compatibility', () => {
     });
   }
 
-  it('validators: full legacy -> accepted with byte-bound source and original approval digest', () => {
+  it('validators: full legacy -> original approvals remain valid but execution state never grants intake', () => {
     const value = fixture();
     const ledger = legacy();
     const temp = mkdtempSync(resolve(tmpdir(), 'fluo-4096-legacy-'));
     const bytes = `${JSON.stringify(ledger, null, 2)}\n`;
-    const path = resolve(temp, 'lane.json');
+    const path = resolve(temp, `.omo/ledgers/${ledger.lane_id}.json`);
     try {
+      initRepository(temp);
+      mkdirSync(resolve(temp, '.omo/ledgers'), { recursive: true });
       writeFileSync(path, bytes);
 
       for (const validate of validators) expect(() => validate(ledger)).not.toThrow();
-      expect(sourceLedgerRef(path, bytes).sha256).toBe(createHash('sha256').update(bytes).digest('hex'));
+      expect(() => readIntake(temp, path, repository, 4101)).toThrow('ready planning ledger');
       expect(planIsCanonical(value.plan, value.artifacts[value.intake.artifact_path])).toBe(true);
       for (const approval of value.approvals) {
         expect(approvalBinding(approval, value.artifacts[value.intake.artifact_path], value.plan)).toBe(approval.binding_sha256);
@@ -158,7 +164,7 @@ describe('create-ledger planning storage compatibility', () => {
     });
   }
 
-  it('dependency reasons: covered edges -> retained and approval-bound but absent from execution specs', () => {
+  it('dependency reasons: covered edges -> retained and approval-bound without changing intake prerequisites', () => {
     const value = fixture();
     const artifact = value.artifacts[value.intake.artifact_path];
     const plan = { ...value.plan, dependency_reasons: [reason] };
@@ -171,7 +177,12 @@ describe('create-ledger planning storage compatibility', () => {
     expect(approvalBinding(value.approvals[2], artifact, {
       ...plan, dependency_reasons: [{ ...reason, reason: 'Changed acceptance evidence.' }],
     })).not.toBe(approvalBinding(value.approvals[2], artifact, plan));
-    expect(laneV2ToInitSpecs(ledger)).toEqual(laneV2ToInitSpecs(legacy()));
+    const { sha256, ...intake } = publishAndRead(plan, artifact, 4103).intake;
+    const { sha256: previous, ...original } = publishAndRead(value.plan, artifact, 4103).intake;
+    expect(sha256).not.toBe(previous);
+    expect(intake).toEqual(original);
+    expect(intake.dependencies).toEqual([4101]);
+    expect(intake).not.toHaveProperty('dependency_reasons');
   });
 
   for (const mutation of [
@@ -187,7 +198,7 @@ describe('create-ledger planning storage compatibility', () => {
     });
   }
 
-  it('dependency reasons: empty graph or external edge -> preserves producer/import boundary', () => {
+  it('dependency reasons: empty graph or external edge -> preserves producer/intake boundary', () => {
     const value = fixture();
     const artifact = value.artifacts[value.intake.artifact_path];
     const empty = { ...value.plan, dependency_graph: {}, dependency_reasons: [] };
@@ -199,7 +210,8 @@ describe('create-ledger planning storage compatibility', () => {
     for (const plan of [empty, external]) {
       for (const validate of validators) expect(() => validate(readyLedger(plan, artifact, value.intake.artifact_path))).not.toThrow();
     }
-    expect(() => laneV2ToInitSpecs(readyLedger(external, artifact, value.intake.artifact_path))).toThrow();
+    expect(publishAndRead(empty, artifact, 4103).intake.dependencies).toEqual([]);
+    expect(() => publishAndRead(external, artifact, 4103)).toThrow('Dependency outside confirmed issues');
   });
 
   it('dependency reasons: string prerequisite -> cannot impersonate a numeric graph edge', () => {

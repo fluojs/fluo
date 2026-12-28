@@ -83,7 +83,7 @@ type IssueImplementContracts = {
 const api: IssueImplementContracts = await import(contractsPath);
 
 describe('$issue-implement input contract', () => {
-  it('accepts the branch identity emitted by execute-lane init', () => {
+  it('accepts the default issue worktree branch identity', () => {
     expect(() => api.assertIssueImplementInput({
       ...implementInput, branch: 'issue-4101', worktree: '.worktrees/issue-4101',
     })).not.toThrow();
@@ -244,11 +244,12 @@ describe('$issue-implement authority and completion contract', () => {
 
 describe('$issue-implement skill package', () => {
   it('ships the local stage assets and retires the old package without API aliases', () => {
-    const assets = ['SKILL.md', 'references/workflow.md', 'references/implementer.md', 'scripts/contracts.mjs'];
+    const assets = ['SKILL.md', 'references/implementer.md', 'scripts/contracts.mjs'];
     expect(assets.filter((asset) => existsSync(resolve(skillRoot, asset)))).toEqual(assets);
     for (const asset of assets) {
       expect(existsSync(resolve(repositoryRoot, '.agents/skills/issue-to-pr', asset))).toBe(false);
     }
+    expect(existsSync(resolve(repositoryRoot, '.agents/skills/execute-lane/scripts/guard.mjs'))).toBe(true);
     expect(Object.keys(api).sort()).toEqual([
       'assertBlockerReconciliation', 'assertIssueImplementIdentity', 'assertIssueImplementInput',
       'assertIssueImplementResult', 'implementerAuthority', 'leadAuthority',

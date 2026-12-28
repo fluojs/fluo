@@ -12,24 +12,11 @@ const owners = {
 };
 const flags = owner => [...owner.preload ?? [], '--test'];
 
-const scripts = '.agents/skills/execute-lane/scripts/';
-const darwinOnly = new Map([
-  ['implementation-recovery.test.mjs', /^(?:macOS adoption: |verified adoption: (?:interrupted bind |plain final prose |a replacement cannot |interrupted no-Result ))/u],
-  ['verification-concurrency.test.mjs', /^recovery verify: (?:interrupted macOS adoption |paused after a recorded failure )/u],
-  ['workflow-preparation.test.mjs', /^checkpoint adoption: settled Node failure -> /u],
-]);
-
 export function nodeExclusion({ file, name }) {
   if (file === 'tooling/testing/duplicate-module-safety.test.mjs'
     && name === 'packed runner records distinct artifact paths, topology evidence, and teardown') {
     return 'FLUO_RUN_PACKED_DUPLICATE_MODULE_SAFETY opt-in';
   }
-  if (!file.startsWith(scripts)) return;
-  const script = file.slice(scripts.length);
-  if (script === 'workflow-preparation.test.mjs' && name === 'Linux protected cwd: unrelated service does not block but a protected worktree writer does') {
-    return 'FLUO_CWD_CHECK_TEST opt-in';
-  }
-  if (darwinOnly.get(script)?.test(name)) return 'requires darwin';
 }
 
 export function checkExclusions(report) {

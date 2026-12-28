@@ -29,26 +29,36 @@ export const collectRecords = (invocations, type, preserveRoute = false) => {
   return [...deduplicated.values()];
 };
 
-export const buildDrafts = ({ packages, findings, rdBriefs, domain }) =>
+export const buildDrafts = ({ packages, findings, rdBriefs, domain, bundle = false }) =>
   packages.flatMap((packageName) => {
     const packageFindings = findings.filter((finding) => finding.package === packageName);
     const briefs = rdBriefs.filter((brief) =>
       brief.package === packageName && brief.issue_eligibility === 'register');
     if (packageFindings.length + briefs.length === 0) return [];
-    const severity = ['P0', 'P1', 'P2'].find((level) =>
-      packageFindings.some((finding) => finding.severity === level)) ?? 'P2';
-    return [{
-      draft_id: '', package: packageName, packages: [packageName],
-      title: `[${packageName}] ${packageFindings[0]?.problem ?? briefs[0].user_problem}`,
-      findings: packageFindings, rd_briefs: briefs,
-      labels: unique([
-        'source:package-audit', `priority:${severity.toLowerCase()}`,
-        domain.package_area[packageName], `pkg:${packageName}`,
-        packageFindings.length === 0 ? 'enhancement' :
-          packageFindings.some((finding) => finding.contract_impact !== 'none') ? 'bug' : 'tech-debt',
-      ]),
-    }];
+    if (!bundle) {
+      return [
+        ...packageFindings.map((finding) => makeDraft(packageName, [finding], [], domain)),
+        ...briefs.map((brief) => makeDraft(packageName, [], [brief], domain)),
+      ];
+    }
+    return [makeDraft(packageName, packageFindings, briefs, domain)];
   }).map((draft, index) => ({ ...draft, draft_id: `D${index + 1}` }));
+
+const makeDraft = (packageName, packageFindings, briefs, domain) => {
+  const severity = ['P0', 'P1', 'P2'].find((level) =>
+    packageFindings.some((finding) => finding.severity === level)) ?? 'P2';
+  return {
+    draft_id: '', package: packageName, packages: [packageName],
+    title: `[${packageName}] ${packageFindings[0]?.problem ?? briefs[0].user_problem}`,
+    findings: packageFindings, rd_briefs: briefs,
+    labels: unique([
+      'source:package-audit', `priority:${severity.toLowerCase()}`,
+      domain.package_area[packageName], `pkg:${packageName}`,
+      packageFindings.length === 0 ? 'enhancement' :
+        packageFindings.some((finding) => finding.contract_impact !== 'none') ? 'bug' : 'tech-debt',
+    ]),
+  };
+};
 
 // The default stays package-local. Cross-package bundling is deliberately not inferred.
 export const draftState = (ledger, domain) => {
@@ -70,7 +80,10 @@ export const draftState = (ledger, domain) => {
     });
     const residual = collectRecords(remaining, 'audit_finding', true);
     const packages = ledger.intake.packages;
-    const drafts = buildDrafts({ packages, findings: residual, rdBriefs, domain });
+    // Reconstruct already stored package bundles without changing their receipt markers.
+    const bundle = ledger.drafts.some((draft) =>
+      !draft.root_cause && draft.findings.length + draft.rd_briefs.length > 1);
+    const drafts = buildDrafts({ packages, findings: residual, rdBriefs, domain, bundle });
     const assigned = new Set();
     const order = new Map([...candidates.keys()].map((id, index) => [id, index]));
     for (const group of ledger.synthesis) {
@@ -81,8 +94,9 @@ export const draftState = (ledger, domain) => {
       }).sort((a, b) => order.get(a.finding_id) - order.get(b.finding_id));
       const owner = members[0].package;
       if (members.some((member) => member.package !== owner)) throw new TypeError('Cross-package synthesis.');
-      const [draft] = buildDrafts({ packages: [owner], findings: members, rdBriefs: [], domain });
+      const draft = makeDraft(owner, members, [], domain);
       drafts.push({ ...draft, title: `[${owner}] ${group.title}`, root_cause: group.root_cause,
+        ...(group.preserve ? { preserve: group.preserve } : {}),
         acceptance_criteria: group.acceptance_criteria });
     }
     if (assigned.size !== candidates.size) throw new TypeError('Missing synthesis references.');
@@ -94,6 +108,6 @@ export const draftState = (ledger, domain) => {
   }
   return {
     findings, rd_briefs: rdBriefs,
-    drafts: buildDrafts({ packages: ledger.intake.packages, findings, rdBriefs, domain }),
+    drafts: buildDrafts({ packages: ledger.intake.packages, findings, rdBriefs, domain, bundle: true }),
   };
 };

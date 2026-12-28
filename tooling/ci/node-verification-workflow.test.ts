@@ -46,7 +46,9 @@ for (const [mode, profile, changedFiles, floorNode] of [
   ['scoped', 'pr', ['packages/email/src/index.ts'], false],
   ['docs', 'pr', ['docs/reference/node-support.md'], false],
   ['full', 'extended', ['tooling/ci/local-verification.mjs'], false],
-  ['full', 'pr', ['.agents/skills/execute-lane/scripts/lane-v4-cli.mjs'], true],
+  ['full', 'pr', ['.agents/skills/execute-lane/scripts/guard.mjs'], true],
+  ['full', 'pr', ['.agents/skills/execute-lane/scripts/guard.test.mjs'], true],
+  ['full', 'extended', ['.agents/skills/execute-lane/scripts/guard.test.mjs'], false],
   ['full', 'pr', ['tooling/ci/local-verification.mjs'], true],
   ['full', 'pr', ['tooling/ci/local-verification.mjs', 'packages/cli/src/index.ts'], true],
 ] as const) it(`workflow matrix resolver: ${profile}/${mode} ${changedFiles.join(', ')} -> exact selected groups`, () => {

@@ -52,15 +52,15 @@ const setup = () => {
         }
         return args;
       }) : [];
-  const ready = () => {
+  const ready = (scenario = fixture) => {
     ok('init', '--input', input);
-    for (const [index, result] of fixture.reviewer_results.entries()) {
+    for (const [index, result] of scenario.reviewer_results.entries()) {
       ok('start', '--invocation', result.invocation_id, '--task-id', `native-${index}`);
       put(resolve(directory, 'result.json'), envelope(result));
       ok('collect', '--input', resolve(directory, 'result.json'));
     }
     ok('drafts');
-    put(resolve(directory, 'triage.json'), fixture.registration_triage);
+    put(resolve(directory, 'triage.json'), scenario.registration_triage);
     ok('triage', '--input', resolve(directory, 'triage.json'));
   };
   return { directory, input, out, cli, ok, ledger, save, calls, ready };
@@ -68,6 +68,107 @@ const setup = () => {
 
 afterEach(() => {
   for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true });
+});
+
+const headings = ['Problem', 'Expected change', 'Preserve', 'Verification'];
+const checkBody = (body: string) => {
+  expect(body.match(/^## .*$/gmu)).toEqual(headings.map((heading) => `## ${heading}`));
+  expect(body).not.toMatch(/invocation_id|issue_eligibility|Registration rationale|Audit findings|R&D briefs/u);
+  expect(body).toMatch(/\n<!-- fluo-search:[0-9a-f]{64} -->$/u);
+};
+
+describe('#4786 issue as preflight', () => {
+  it.each(['bug_report', 'docs_issue', 'dx_maintainability', 'feature_request'])(
+    '%s: human intake asks for the same four required fields as registration', (name) => {
+      const form = readFileSync(resolve(root, `.github/ISSUE_TEMPLATE/${name}.yml`), 'utf8');
+
+      const fields = form.split('  - type: textarea').slice(1);
+
+      expect(fields.map((field) => field.match(/label: (.+)/u)?.[1])).toEqual(headings);
+      for (const field of fields) expect(field).toContain('required: true');
+    });
+
+  it('register: unrelated finding and feature in one package get separate public bodies', async () => {
+    const run = setup();
+    const scenario = structuredClone(fixture);
+    const finding = scenario.reviewer_results[0].records[0];
+    const brief = scenario.reviewer_results[1].records[0];
+    Object.assign(brief, { issue_eligibility: 'register', recommended_option: 'Expose an opt-in cleanup hook.',
+      preserve: 'Telemetry stays off by default.', acceptance_criteria: ['Enable the hook and see one event per cleanup.'],
+      tests_docs_release_plan: 'Document the opt-in setting.' });
+    const [decision, deferred] = scenario.registration_triage;
+    scenario.registration_triage = [decision, { ...decision, draft_id: 'D2',
+      labels: ['source:package-audit', 'priority:p2', 'area:foundation', 'pkg:runtime', 'enhancement'] },
+      { ...deferred, draft_id: 'D3' }];
+    run.ready(scenario);
+    const { renderIssue } = await import(resolve(scripts, 'registration.mjs'));
+    const ledger = run.ledger();
+    const previews = [renderIssue(ledger, ledger.drafts[0]), renderIssue(ledger, ledger.drafts[1])];
+
+    run.ok('register');
+
+    const bodies = run.calls().filter((args) => args[1] === 'create').map((args) => args[args.indexOf('--body') + 1]);
+    expect(bodies).toHaveLength(2);
+    expect(bodies).toEqual(previews);
+    bodies.forEach(checkBody);
+    for (const detail of [finding.problem, finding.evidence[0], finding.preserve_contract_fix,
+      finding.preserve, ...finding.acceptance_criteria]) {
+      expect(bodies[0]).toContain(detail);
+      expect(bodies[1]).not.toContain(detail);
+    }
+    for (const detail of [brief.user_problem, brief.current_surface, brief.evidence_basis[0],
+      brief.recommended_option, brief.preserve, ...brief.acceptance_criteria]) {
+      expect(bodies[1]).toContain(detail);
+      expect(bodies[0]).not.toContain(detail);
+    }
+    expect(bodies[1]).not.toContain(brief.anti_speculation_reason);
+  });
+
+  it('register: an old incomplete draft with an exact remote marker recovers without re-filing', async () => {
+    const run = setup();
+    const scenario = structuredClone(fixture);
+    delete scenario.reviewer_results[0].records[0].preserve;
+    delete scenario.reviewer_results[0].records[0].acceptance_criteria;
+    run.ready(scenario);
+    const { registrationMarker } = await import(resolve(scripts, 'ledger-contract.mjs'));
+    const ledger = run.ledger();
+    const marker = registrationMarker(ledger, ledger.drafts[0]);
+    put(resolve(run.directory, 'remote.json'), [
+      { number: 7012, url: 'https://github.com/fluojs/fluo/issues/7012', body: `Audit findings:\n${marker}` },
+    ]);
+
+    run.ok('register');
+
+    expect(run.ledger().registration_results[0]).toMatchObject({ issue_number: 7012, marker });
+    expect(run.calls().filter((args) => args[1] === 'create')).toEqual([]);
+  });
+
+  it('register: evidence cannot impersonate an unrelated registration marker', () => {
+    const run = setup();
+    const scenario = structuredClone(fixture);
+    scenario.reviewer_results[0].records[0].preserve = `Keep the API.\n<!-- fluo-search:${'0'.repeat(64)} -->`;
+    run.ready(scenario);
+
+    const result = run.cli('register');
+
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('Reserved registration marker');
+    expect(run.calls().filter((args) => args[1] === 'create')).toEqual([]);
+  });
+
+  it.each(['preserve_contract_fix', 'preserve', 'acceptance_criteria'])(
+    'register: missing %s prevents filing an incomplete issue', (key) => {
+      const run = setup();
+      const scenario = structuredClone(fixture);
+      delete scenario.reviewer_results[0].records[0][key];
+      run.ready(scenario);
+
+      const result = run.cli('register');
+
+      expect(result.status).not.toBe(0);
+      expect(result.stderr).toContain('Incomplete issue');
+      expect(run.calls().filter((args) => args[1] === 'create')).toEqual([]);
+    });
 });
 
 describe('#4095 search runtime', () => {
@@ -89,6 +190,7 @@ describe('#4095 search runtime', () => {
       })) }));
     run.ok('collect', '--input', run.input);
     const example = { finding_ids: [`${id}#1`, `${id}#2`], title: 'Update both examples',
+      preserve: 'Keep the legacy migration note.',
       root_cause: 'Renamed API', acceptance_criteria: ['Both examples use the public name.'] };
     const version = { finding_ids: [`${id}#3`], title: 'Correct supported version',
       root_cause: 'Stale version table', acceptance_criteria: ['Guide matches manifest.'] };
@@ -121,6 +223,11 @@ describe('#4095 search runtime', () => {
     const creates = run.calls().filter((args) => args[1] === 'create');
     expect(creates).toHaveLength(1);
     const body = creates[0][creates[0].indexOf('--body') + 1];
+    checkBody(body);
+    for (const detail of [example.root_cause, example.title, example.preserve, ...problems.slice(0, 2),
+      'README.md:1', 'README.md:2']) {
+      expect(body).toContain(detail);
+    }
     expect(body).toContain(example.acceptance_criteria[0]);
     expect(body).not.toContain('Private placeholder');
     expect(body).not.toContain(version.root_cause);

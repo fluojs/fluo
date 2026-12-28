@@ -13,7 +13,7 @@ const context = JSON.parse(process.env.FLUO_TEST_OBSERVER ?? 'null');
 const key = ({ file, id }) => JSON.stringify([file, id]);
 const record = (runner, scope, declared, cases, count, status = 'passed', details) => {
   const { directory, nodeOptions, browserFiles: _files, vitestFiles: _vitest, selectionPath, traceDirectory, ...binding } = context;
-  const root = ['workspace', 'direct', 'host', 'root', 'v5'].includes(scope) ? realpathSync(process.cwd()) : binding.root;
+  const root = ['workspace', 'direct', 'host', 'root'].includes(scope) ? realpathSync(process.cwd()) : binding.root;
   const report = {
     ...binding, root, runtime: process.version, runner, scope, declared, cases, count, status, ...details,
     ...(selectionPath ? { selection: JSON.parse(readFileSync(selectionPath)) } : {}),

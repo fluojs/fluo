@@ -330,15 +330,6 @@ export function buildVerificationPlan({ changedFiles, identity, manifest = readV
       }
     }
   }
-  if (mode === 'full' && testCatalog.v5.length) {
-    const changed = changedFiles.some(path => path.startsWith('.agents/skills/execute-lane/scripts/v5/'));
-    for (const task of tasks) {
-      if (task.id === 'static' || (task.id.startsWith('compatibility-')
-        && (profile === 'extended' || changed && task.runtime === 'compat24'))) {
-        task.commands.push({ executable: 'node', argv: ['--test', ...testCatalog.v5], cwd: '.' });
-      }
-    }
-  }
   if (profile === 'pr' && mode === 'full') {
     if (changedFiles.some((path) => (path.startsWith('.agents/') || path.startsWith('tooling/'))
       && /\.(?:[cm]?[jt]s)$/u.test(path))) {

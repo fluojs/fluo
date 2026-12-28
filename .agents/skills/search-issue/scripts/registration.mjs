@@ -10,7 +10,39 @@ const gh = (args, options = {}) => {
   return result.stdout.trim();
 };
 
-export const githubTransport = ({ repository, intake }) => ({
+const hasText = (text) => typeof text === 'string' && text.trim().length > 0;
+const hasItems = (items) => Array.isArray(items) && items.length > 0 && items.every(hasText);
+
+export const renderIssue = (ledger, draft) => {
+  const [finding] = draft.findings;
+  const [brief] = draft.rd_briefs;
+  const records = [...draft.findings, ...draft.rd_briefs];
+  if (records.some((record) => Object.hasOwn(record, 'safety_route') && record.safety_route !== 'public-issue')) {
+    throw new TypeError(`Non-public source in ${draft.draft_id}.`);
+  }
+  const change = draft.root_cause ? draft.title.slice(`[${draft.package}] `.length)
+    : brief ? brief.recommended_option : finding.preserve_contract_fix;
+  const { preserve, acceptance_criteria: checks } = draft.root_cause ? draft : records[0];
+  if ((!draft.root_cause && records.length !== 1) || !hasText(change) || !hasText(preserve) ||
+      !hasItems(checks) || (brief && (!hasText(brief.current_surface) || !hasItems(brief.evidence_basis)))) {
+    throw new TypeError(`Incomplete issue ${draft.draft_id}: check scope, change, preservation and verification.`);
+  }
+  const observations = brief
+    ? [brief.user_problem, brief.current_surface, ...brief.evidence_basis.map((source) => `- ${source}`)]
+    : draft.findings.map(({ problem, evidence }) => `- ${problem} (${evidence.join(', ')})`);
+  const body = [
+    '## Problem', [draft.root_cause, observations.join('\n')].filter(hasText).join('\n\n'),
+    '## Expected change', change,
+    '## Preserve', preserve,
+    '## Verification', checks.map((check) => `- [ ] ${check}`).join('\n'),
+  ].join('\n\n');
+  if (body.includes('<!-- fluo-search:')) {
+    throw new TypeError(`Reserved registration marker in ${draft.draft_id}.`);
+  }
+  return `${body}\n\n${registrationMarker(ledger, draft)}`;
+};
+
+export const githubTransport = ({ repository }) => ({
   labels: () => {
     const labels = JSON.parse(gh(['label', 'list', '--repo', repository, '--limit', '1000', '--json', 'name']));
     if (!Array.isArray(labels) || labels.length >= 1000 ||
@@ -72,16 +104,7 @@ export const githubTransport = ({ repository, intake }) => ({
       page = nextPage;
     }
   },
-  create: ({ draft, decision, marker }) => {
-    const body = [
-      `Packages: ${draft.packages.join(', ')}`,
-      `Audit purposes: ${intake.purposes.join(', ')}`,
-      `Registration rationale: ${decision.reason}`,
-      ...(draft.acceptance_criteria ? [`Root cause: ${draft.root_cause}`, 'Acceptance criteria:',
-        ...draft.acceptance_criteria.map((criterion) => `- [ ] ${criterion}`)] : []),
-      'Audit findings:', JSON.stringify(draft.findings, null, 2),
-      'R&D briefs:', JSON.stringify(draft.rd_briefs, null, 2), marker,
-    ].join('\n');
+  create: ({ draft, decision, body }) => {
     const url = gh(['issue', 'create', '--repo', repository, '--title', draft.title, '--body', body,
       ...decision.labels.flatMap((label) => ['--label', label])]);
     const number = Number(url.split('/').at(-1));
@@ -111,7 +134,9 @@ export const registerLedger = ({ domain, ledger, transport, save = () => {} }) =
       const marker = registrationMarker(current, draft);
       const matches = transport.lookup(marker);
       if (matches.length > 1) throw new TypeError(`Ambiguous registration lookup for ${draft.draft_id}.`);
-      const issue = matches[0] ?? transport.create({ draft, decision, marker });
+      const issue = matches[0] ?? transport.create({
+        draft, decision, marker, body: renderIssue(current, draft),
+      });
       if (!Number.isSafeInteger(issue.number) || issue.number <= 0 ||
           issue.url !== `https://github.com/${ledger.repository}/issues/${issue.number}`) {
         throw new TypeError(`Malformed creation receipt for ${draft.draft_id}.`);

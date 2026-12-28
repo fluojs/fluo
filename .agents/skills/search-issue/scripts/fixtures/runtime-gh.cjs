@@ -34,14 +34,17 @@ if (args[0] === 'label') {
   console.log(fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '[]');
 } else if (args[1] === 'create') {
   const body = args[args.indexOf('--body') + 1];
-  fs.writeFileSync(path.join(root, 'remote.json'), JSON.stringify([
-    {number: 8001, url: 'https://github.com/fluojs/fluo/issues/8001', body}
-  ]));
+  const file = path.join(root, 'remote.json');
+  const remote = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : [];
+  let number = 8001;
+  while (remote.some(issue => issue.number === number)) number++;
+  const url = `https://github.com/fluojs/fluo/issues/${number}`;
+  fs.writeFileSync(file, JSON.stringify([...remote, {number, url, body}]));
   if (config.interrupt === 'kill') {
     process.kill(process.ppid, 'SIGKILL');
     process.exit(1);
   }
   if (config.interrupt === 'malformed') { console.log('invalid-receipt'); process.exit(0); }
   if (config.interrupt) process.exit(1);
-  console.log('https://github.com/fluojs/fluo/issues/8001');
+  console.log(url);
 } else process.exit(2);

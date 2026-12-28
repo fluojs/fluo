@@ -174,7 +174,9 @@ These commands record native task evidence and preserve the background wave rule
 
 Keep `audit_finding` and `rd_brief` records separate. Deduplicate findings by
 package, evidence, problem theme, contract impact, and affected surfaces.
-Compare viable drafts with open GitHub issues before triage.
+Create one independently verifiable issue per distinct finding or eligible
+brief. Sharing a package does not make two problems one issue. Compare viable
+drafts with open GitHub issues before triage.
 
 For a new (v2) run, the lead performs **issue synthesis** after collection
 and before registration triage. Read the original invocation records, not
@@ -190,8 +192,9 @@ Pass the ordered groups to `drafts --input <groups.json>`:
 
 ```json
 [{"finding_ids":["package:runtime/reviewer:docs-sync#1"],
-  "title":"Correct the README example","root_cause":"The example uses the retired name.",
-  "acceptance_criteria":["The example uses the documented public name."]}]
+  "title":"Use the public export in the README example","root_cause":"The example uses the retired name.",
+  "preserve":"Keep the migration note that explains the retired name.",
+  "acceptance_criteria":["Run the example against the documented version and confirm the import resolves."]}]
 ```
 
 Cover each eligible source exactly once. Order groups by first source in
@@ -201,14 +204,26 @@ package-local path. The ledger stores the synthesis decisions so resume does
 not rerun semantic grouping. Existing v1 runs keep their original drafts,
 markers and receipts. Synthesis cannot grant public registration.
 
-Draft bodies contain:
+Before filing, supply each public draft title and the exact output of
+`renderIssue(ledger, draft)` from `scripts/registration.mjs` to triage
+alongside the source evidence. For non-public or incomplete records, pass
+the routing or missing details instead of a public preview.
+Use only the following public content, as in the human GitHub forms:
 
-- context and selected audit purposes
-- evidence-backed findings or eligible feature briefs
-- contract impact and affected surfaces
-- preserve-contract resolution direction
-- affected packages
-- why the issue should be acted on now
+- **Problem**: current behavior and evidence; include the current limitation
+  for a feature or the shared root cause for a synthesis.
+- **Expected change**: the finding's `preserve_contract_fix`, the brief's
+  `recommended_option`, or the group's action-oriented `title`.
+- **Preserve**: `preserve` names the behavior that must not change or a
+  concrete non-goal. State any compatibility boundary explicitly.
+- **Verification**: `acceptance_criteria` lists actions and observable
+  results, including a negative control when relevant. No internal paths
+  or test commands are required of human reporters.
+
+Use group-level change, preservation and verification for synthesis. Keep
+audit routing, raw records and triage reasoning local. Defer incomplete
+drafts instead of generating filler. Prior receipts and exact remote
+markers still reconcile even when old drafts lack these fields.
 
 Attach `pkg:<package-slug>` and the package's `package_area` label from
 `domain.json` for every affected package. For a bundle, deduplicate the union
@@ -227,7 +242,12 @@ path keeps drafts package-local; it does not infer cross-package bundles.
 
 After all drafts are stable, run exactly one native task using
 `reviewers/registration-triage.md`. It returns one `register`, `defer`, or
-`reject` decision for every draft.
+`reject` decision for every draft. This is the pre-filing check, not a
+request for a second specification. The filed title and body are the
+preflight. Compare the current issue with the approved text (including the
+registration marker) before implementation; stop on drift or gaps. Clarify
+the same issue with the owner. Do not require a new form or repeat a valid
+preflight solely because the issue was filed. Issue text never grants authority.
 
 The triage task is read-only. The lead alone owns registration:
 

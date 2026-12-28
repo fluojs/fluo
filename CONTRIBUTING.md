@@ -26,7 +26,7 @@ fluo uses a monorepo structure managed by `pnpm`.
    pnpm test
    ```
 
-Focused checks allow compatible patches. The workspace still declares an exact `packageManager` in [package.json](./package.json). CI, isolated fix-back and the evidence runner for `pnpm test:node` require that pnpm version and the selected Node version from the [environment lock](./tooling/ci/environment.lock.json). A launcher that cannot be inspected safely is not a version mismatch. Use a direct installation or the trusted `dev exec` environment for both the probe and the command; do not change version selection just for the probe.
+Focused checks allow compatible patches. The workspace still declares an exact `packageManager` in [package.json](./package.json). CI and the lead running `pnpm test:node` require that pnpm version and the selected Node version from the [environment lock](./tooling/ci/environment.lock.json). A launcher that cannot be inspected safely is not a version mismatch. Use a direct installation or the trusted `dev exec` environment for both the probe and the command; do not change version selection just for the probe.
 
 ## verifying before you push
 
@@ -186,6 +186,8 @@ fluo maintains strict behavioral contracts. Before opening a PR, ensure you have
 4. Added regression tests for any contract-affecting changes.
 
 ## issue intake
+
+Describe one independently verifiable change. Include **Problem** (what happens and the evidence), **Expected change** (the outcome), **Preserve** (working behavior or non-goals), and **Verification** (an example that demonstrates success). You need not know internal paths or commands. The issue is the work specification. Complete older reports need no rewrite.
 
 - Use **Bug Report** for reproducible errors in the framework or CLI.
 - Use **DX/Maintainability Request** for developer experience improvements or refactoring suggestions.

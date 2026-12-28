@@ -2,7 +2,11 @@ import { execFileSync } from 'node:child_process';
 import { accessSync, constants, lstatSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { originIdentity } from './issue-ownership-git.mjs';
+
+const originIdentity = url => {
+  const github = /^(?:https:\/\/github\.com\/|ssh:\/\/git@github\.com\/|git@github\.com:)([a-z0-9_.-]+\/[a-z0-9_.-]+?)(?:\.git)?\/?$/iu.exec(url);
+  return github ? `github.com/${github[1].toLowerCase()}` : url;
+};
 
 function requireMatch(condition, message) {
   if (!condition) throw new Error(`remote cleanup: ${message}`);

@@ -1,0 +1,179 @@
+// A read-only check at the lead's point of use, not a planner. GitHub observations
+// and command outcomes come from the trusted lead, never a worker or issue body.
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { readFileSync, realpathSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
+import {
+  buildVerificationPlan, manifestPath, readVerificationManifest, receiptMatchesPlan,
+  validateReceipt, validateReceiptEvidence,
+} from '../../../../tooling/ci/local-verification.mjs';
+import { loadWorkspaceEnvironmentLock } from '../../../../tooling/ci/verification-environment.mjs';
+import { collectIdentity } from '../../../../tooling/ci/verify-local.mjs';
+import { productionInputClassifier } from '../../../../tooling/governance/package-production-inputs.mjs';
+import { classifyReviewAxes, issueDigest, REVIEW_AXES } from '../../issue-preflight/scripts/contracts.mjs';
+import { aggregateReviewerGate } from '../../review-head/scripts/contracts.mjs';
+import { readRegisteredAgents, validateDispatchRegistration } from './dispatch-targets.mjs';
+import { selectFocusedCompanions, selectNodeImpact } from './focused-companions.mjs';
+import { readIntake } from './intake.mjs';
+import { assertOwner } from './ownership.mjs';
+
+function requireMatch(condition, reason) {
+  if (!condition) { throw new TypeError(reason); }
+}
+
+const sha = value => typeof value === 'string' && /^[a-f0-9]{40}$/u.test(value) && /[1-9a-f]/u.test(value);
+const text = value => typeof value === 'string' && Boolean(value.trim());
+const hash = bytes => createHash('sha256').update(bytes).digest('hex');
+
+function git(cwd, ...args) {
+  return execFileSync('git', ['--no-optional-locks', '--no-replace-objects', '-c', 'core.fsmonitor=false', ...args], {
+    cwd, stdio: 'pipe', encoding: 'utf8', timeout: 30000, maxBuffer: 16 * 1024 * 1024,
+    env: Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_'))),
+  }).replace(/\n$/u, '');
+}
+
+function candidate(root, input, intake, cleaning) {
+  const { branch, base, issue, repository, token } = input;
+  requireMatch(text(branch) && new RegExp(`^issue-${issue.number}(?:-[a-zA-Z0-9._-]+)?$`, 'u').test(branch)
+    && branch !== intake.baseBranch && sha(base), 'invalid branch or base');
+  const cwd = resolve(root, '.worktrees', branch);
+  requireMatch(realpathSync(cwd) === cwd && git(cwd, 'branch', '--show-current') === branch
+    && git(cwd, 'rev-parse', '--path-format=absolute', '--git-common-dir') === git(root, 'rev-parse', '--absolute-git-dir'),
+  'wrong worktree');
+  const owner = assertOwner(cwd, repository, issue.number, token);
+  const head = git(cwd, 'rev-parse', 'HEAD');
+  const upstream = git(root, 'rev-parse', '--verify', `refs/remotes/origin/${intake.baseBranch}^{commit}`);
+  git(cwd, 'merge-base', '--is-ancestor', base, upstream);
+  git(cwd, 'merge-base', '--is-ancestor', base, head);
+  const mergeBase = git(cwd, 'merge-base', upstream, head);
+  const paths = git(cwd, 'diff', '--no-renames', '--name-only', '-z', mergeBase, head, '--').split('\0').filter(Boolean);
+  requireMatch((cleaning || paths.length) && !git(cwd, 'status', '--porcelain=v1', '--untracked-files=all'), 'empty or dirty change');
+  const floor = input.axes ?? [];
+  requireMatch(Array.isArray(floor) && floor.every(axis => REVIEW_AXES.includes(axis)), 'invalid review floor');
+  const required = classifyReviewAxes(paths);
+  const axes = REVIEW_AXES.filter(axis => required.includes(axis) || floor.includes(axis));
+  const checks = selectFocusedCompanions(paths).map(({ argv }) => argv.join(' '));
+  if (selectNodeImpact(paths, input.resourceImpact).impacted) { checks.push('pnpm test:node'); }
+  const binding = { repository, issue: issue.number, digest: issueDigest(issue), branch, base, mergeBase, head,
+    attempt: hash(token), intake: intake.sha256 };
+  return { cwd, owner, paths, axes, checks, binding, upstream, baseBranch: intake.baseBranch };
+}
+
+function verifyLocal(subject, local) {
+  if (local === null) { return; }
+  const { cwd, binding } = subject;
+  const receiptPath = `.omo/verification/${binding.head}.json`;
+  const path = resolve(cwd, receiptPath);
+  requireMatch(local?.receiptPath === receiptPath && realpathSync(path) === path, 'local verification required');
+  const bytes = readFileSync(path);
+  const receipt = JSON.parse(bytes);
+  const identity = collectIdentity(cwd, binding.base);
+  const plan = buildVerificationPlan({ changedFiles: identity.changedFiles, identity, root: cwd,
+    manifest: readVerificationManifest(manifestPath(cwd)), lock: loadWorkspaceEnvironmentLock(cwd),
+    forceFull: receipt.forceFull ?? false });
+  requireMatch(hash(bytes) === local.receiptSha256 && receipt.version === 2 && receipt.profile === 'pr'
+    && validateReceipt(receipt).valid && receiptMatchesPlan(receipt, identity, plan)
+    && validateReceiptEvidence(receipt, { worktree: cwd, receiptPath, receiptSha256: local.receiptSha256 }).valid
+    && Date.parse(receipt.startedAt) > Date.parse(local.reviewAcceptedAt), 'invalid local verification');
+}
+
+function verifyWork(subject, proof) {
+  const { binding, axes, checks } = subject;
+  requireMatch(isDeepStrictEqual(binding, proof?.binding), 'stale issue, checkout or attempt');
+  requireMatch(Array.isArray(proof.checks) && proof.checks.length && proof.checks.every(check =>
+    text(check.command) && check.exitCode === 0 && check.signal === null && text(check.log)
+    && hash(readFileSync(check.log)) === check.sha256), 'failed or missing check');
+  const actual = proof.checks.map(check => check.command);
+  requireMatch(checks.every(command => actual.includes(command)), 'missing required companion check');
+  requireMatch(actual.some(command => command !== 'pnpm test:node'), 'missing focused check');
+  const policy = { sha256: binding.digest, active_axes: axes };
+  const review = aggregateReviewerGate({ head_sha: binding.head, preflight_sha256: binding.digest,
+    active_axes: axes, reviews: proof.reviews }, policy);
+  requireMatch(review.verdict === 'pass', 'review did not pass');
+  verifyLocal(subject, proof.local);
+}
+
+function verifyRemote(action, input, subject, authority) {
+  const { remote, issue, branch, repository } = input;
+  const { head } = subject.binding;
+  requireMatch(remote?.repository === repository && remote.branch === branch && remote.issue === issue.number
+    && Array.isArray(remote.prs) && remote.prs.length <= 1 && (remote.tip === null || sha(remote.tip)),
+  'ambiguous remote');
+  const [pr] = remote.prs;
+  if (remote.prs.length) {
+    requireMatch(Number.isSafeInteger(pr?.number) && pr.number > 0 && pr.number === input.prNumber
+      && pr.headBranch === branch && (pr.headSha === remote.tip || (action === 'cleanup' && remote.tip === null))
+      && pr.baseBranch === subject.baseBranch
+      && pr.repository === repository && pr.issue === issue.number, 'wrong PR');
+  } else {
+    requireMatch(input.prNumber === null, 'lost PR');
+  }
+  if (action === 'cleanup') {
+    requireMatch(authority.cleanup_command_worktrees === true && pr?.state === 'MERGED'
+      && sha(pr.mergeSha) && pr.headSha === head, 'cleanup requires an approved observed merge');
+    requireMatch(git(subject.cwd, 'merge-base', pr.mergeSha, subject.upstream) === pr.mergeSha,
+      'merge not on the base');
+    return;
+  }
+  requireMatch(issue.state === 'OPEN' && (!pr || pr.state === 'OPEN'), 'not open');
+  if (action === 'merge') {
+    requireMatch(authority.pr_merge === true && pr?.headSha === head && pr.mergeable === 'MERGEABLE'
+      && pr.unresolved === 0 && pr.draft === false && pr.verify?.headSha === head
+      && pr.verify.conclusion === 'SUCCESS', 'merge requires authority and current green CI');
+    return;
+  }
+  requireMatch(authority.pr_creation === true, 'publication not authorized');
+  if (action === 'create-pr') {
+    requireMatch(!pr && remote.tip === head && subject.owner.pushAttempted, 'duplicate or unconfirmed PR');
+    return;
+  }
+  requireMatch(action === 'push' && remote.tip === input.expectedTip && remote.tip !== head, 'unexpected remote tip');
+  if (remote.tip) {
+    git(subject.cwd, 'merge-base', '--is-ancestor', remote.tip, head);
+  } else {
+    requireMatch(!subject.owner.pushAttempted, 'unconfirmed prior push');
+  }
+}
+
+export function guard(root, action, input) {
+  const { issue, ledger, repository, token } = input;
+  requireMatch(text(issue?.title) && text(issue.body) && issue.repository === repository
+    && Number.isSafeInteger(issue.number) && issue.number > 0 && sha(input.base), 'missing issue or base');
+  const intake = readIntake(root, ledger, repository, issue.number);
+  for (const number of intake.dependencies) {
+    const dependency = input.dependencies?.[number];
+    requireMatch(dependency?.repository === repository && dependency.number === number && sha(dependency.mergeSha)
+      && dependency.state === 'MERGED', 'unmet dependency');
+    git(root, 'merge-base', '--is-ancestor', dependency.mergeSha, input.base);
+  }
+  validateDispatchRegistration(readRegisteredAgents(root));
+  const subject = candidate(root, input, intake, action === 'cleanup');
+  const { paths, binding, axes, checks, cwd } = subject;
+  if (action === 'inspect') {
+    requireMatch(issue.state === 'OPEN', 'not open');
+    return { binding, paths, axes, checks };
+  }
+  if (action !== 'cleanup') {
+    requireMatch(!paths.some(productionInputClassifier(root, binding.head, binding.mergeBase))
+      || paths.some(file => /^\.changeset\/(?!README\.md$)[\w-]+\.md$/u.test(file)
+        && git(cwd, 'ls-tree', binding.head, '--', file).startsWith('100644 ')), 'missing changeset');
+    verifyWork(subject, input.proof);
+  }
+  verifyRemote(action, input, subject, intake.authority);
+  requireMatch(isDeepStrictEqual(subject.owner, assertOwner(cwd, repository, issue.number, token))
+    && git(cwd, 'rev-parse', 'HEAD') === binding.head && !git(cwd, 'status', '--porcelain=v1', '--untracked-files=all'),
+  'checkout changed');
+  return { action, head: binding.head, branch: binding.branch, pr: input.prNumber };
+}
+
+if (import.meta.main) {
+  try {
+    const result = guard(realpathSync('.'), process.argv[2], JSON.parse(readFileSync(0, 'utf8')));
+    process.stdout.write(`${JSON.stringify(result)}\n`);
+  } catch (error) {
+    process.stderr.write(`${error.message}\n`);
+    process.exitCode = 1;
+  }
+}
