@@ -78,7 +78,7 @@ test('number intake: registration survives a different ledger and removal of bot
 
 test('number intake: match repository and issue even before publishing the search handoff', t => {
   const { root, input, allow, deny } = fixture(t);
-  const dir = resolve(root, '.omo/search-issue/runs/source');
+  const dir = resolve(root, '.omo/search-issue/registrations/source');
   mkdirSync(dir, { recursive: true });
   const original = { ...input.issue, title: 'Approved original' };
   const save = (repository, digest) => writeFileSync(resolve(dir, 'ledger.json'), JSON.stringify({
@@ -93,56 +93,24 @@ test('number intake: match repository and issue even before publishing the searc
   deny('issue', /missing registration evidence/);
 });
 
-test('legacy: accept independently approved current text without inventing an original digest', t => {
+test('intake: only confirmed registrations with original text digests survive a partial search', t => {
   const { input, root, allow, deny } = fixture(t);
-  const number = input.issue.number;
-  const dir = resolve(root, '.omo/search-issue/runs/legacy');
+  const dir = resolve(root, '.omo/search-issue/registrations/incomplete');
   mkdirSync(dir, { recursive: true });
-  const marker = 'b'.repeat(64);
   const file = resolve(dir, 'ledger.json');
-  const bytes = JSON.stringify({ repository: input.repository, status: 'completed',
-    registration_results: [{ issue_number: number, decision: 'register',
-      marker: `<!-- fluo-search:${marker} -->`, issue_url: `https://github.com/${input.repository}/issues/${number}` }] });
-  writeFileSync(file, bytes);
-  deny('issue', /registration|evidence/);
   const digest = issueDigest(input.issue);
-  const approval = resolve(root, `.omo/approvals/issue-${number}-${digest}.json`);
-  const receipt = { repository: input.repository, issue: number, digest, approved: true, approval_id: 'owner-legacy' };
-  writeFileSync(approval, JSON.stringify({ ...receipt, original: `legacy:${'a'.repeat(64)}` }));
-  deny('issue', /registration|evidence/);
-  writeFileSync(approval, JSON.stringify({ ...receipt, original: `legacy:${marker}` }));
-
-  assert.equal(allow('issue').digest, digest);
-  assert.equal(allow('inspect').binding.digest, digest);
-  deny('issue', /registration mismatch/, { ...input, issue: { ...input.issue, title: 'Another scope' } });
-  assert.equal(readFileSync(file, 'utf8'), bytes);
-});
-
-test('legacy: an earlier confirmed receipt does not depend on the rest of the search run', t => {
-  const { input, root, allow, deny } = fixture(t);
-  const issue = input.issue.number;
-  const repository = input.repository;
-  const dir = resolve(root, '.omo/search-issue/runs/incomplete');
-  mkdirSync(dir, { recursive: true });
-  const file = resolve(dir, 'ledger.json');
-  const key = 'f'.repeat(64);
-  const receipt = { issue_number: issue, decision: 'register', marker: `<!-- fluo-search:${key} -->`,
-    issue_url: `https://github.com/${repository}/issues/${issue}` };
+  const receipt = { issue_number: input.issue.number, decision: 'register', issue_digest: digest };
   const save = (status, registration_results) => writeFileSync(file, JSON.stringify({
-    repository, status, registration_results, pending_issue_digest: 'a'.repeat(64),
+    repository: input.repository, status, registration_results, pending_issue_digest: 'a'.repeat(64),
   }));
-  save('registering', [receipt]);
-  const digest = issueDigest(input.issue);
-  writeFileSync(resolve(root, `.omo/approvals/issue-${issue}-${digest}.json`), JSON.stringify({
-    repository, issue, original: `legacy:${key}`, digest, approved: true, approval_id: 'approved-live-text',
-  }));
+
   for (const status of ['registering', 'blocked']) {
     save(status, [receipt]);
     const before = readFileSync(file);
     assert.equal(allow('issue').digest, digest);
     deny('issue', /registration mismatch/, { ...input, issue: { ...input.issue, body: 'Not approved' } });
     assert.deepEqual(readFileSync(file), before);
-    save(status, [{ ...receipt, issue_url: `https://github.com/${repository}/issues/1` }]);
+    save(status, [{ ...receipt, issue_digest: undefined, marker: '<!-- fluo-search:' + 'a'.repeat(64) + ' -->' }]);
     deny('issue', /missing registration evidence/);
     save(status, []);
     deny('issue', /unconfirmed registration/);
@@ -201,7 +169,7 @@ test('clarification: only independent approval of this issue and exact replaceme
 
 test('pending registration: number-only input cannot assume a markerless issue is unrelated', t => {
   const { input, root, allow, deny } = fixture(t);
-  const dir = resolve(root, '.omo/search-issue/runs/unconfirmed');
+  const dir = resolve(root, '.omo/search-issue/registrations/unconfirmed');
   mkdirSync(dir, { recursive: true });
   const path = resolve(dir, 'ledger.json');
   const approved = { ...input.issue, body: 'Preserve the existing whitespace.\n<!-- fluo-search:pending -->' };

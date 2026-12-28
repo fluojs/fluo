@@ -1,14 +1,16 @@
 {
-  "version": 1,
+  "preflight_overlap": 1,
   "run_id": "lane-test-valid-ready",
   "lane_id": "lane-test-valid-ready",
   "status": "ready",
-  "created_by": "create-lane",
+  "created_by": "create-ledger",
   "base_branch": "main",
   "source": {
-    "type": "existing-issues",
-    "search_run_id": null,
-    "search_ledger": null
+    "type": "search-issue",
+    "search_run_id": "search-runtime",
+    "search_ledger": ".omo/search-issue/artifacts/search-runtime.json",
+    "artifact_id": "search:search-runtime",
+    "sha256": "676c3e48567324c9704e04efbafc9b20ac4288270449b3da2ea8cf239336c948"
   },
   "merge_policy": "supervisor-auto",
   "authority_scope": {
@@ -16,41 +18,18 @@
     "pr_creation": true,
     "pr_merge": true,
     "publish_via_github_actions": false,
-    "cleanup_command_worktrees": false,
-    "root_main_sync_ff_only": false
+    "cleanup_command_worktrees": true,
+    "root_main_sync_ff_only": true
   },
   "retry_policy": {
-    "retry_count_is_terminal": true,
-    "max_same_failure_repeats": 3,
-    "max_wall_clock_minutes": 180,
+    "retry_count_is_terminal": false,
+    "max_same_failure_repeats": null,
+    "max_wall_clock_minutes": null,
     "stop_on_child_contract_error": true
   },
   "confirmed_issues": [1],
-  "suggested_but_excluded": [],
-  "backlog_candidates": [],
   "release_handoffs": [],
-  "completed_issues": [],
-  "issue_progress": {},
-  "lanes": [
-    {
-      "name": "runtime",
-      "queue": [1],
-      "current_issue": 1,
-      "status": "queued",
-      "branch": null,
-      "worktree": null,
-      "pr": null,
-      "retry_count": 0
-    }
-  ],
+  "lanes": [{ "name": "runtime", "queue": [1] }],
   "dependency_graph": {},
-  "root_main_sync": {
-    "status": "not-started",
-    "sha": null
-  },
-  "execution": {
-    "status": "not-started",
-    "last_command": null,
-    "last_updated": null
-  }
+  "dependency_reasons": []
 }

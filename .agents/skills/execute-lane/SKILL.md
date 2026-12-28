@@ -3,7 +3,7 @@ name: execute-lane
 description: Resolve approved GitHub issues with OMO workers, fresh exact-head reviews and lead-only publication. No session restore.
 ---
 
-# Execute lane · v6
+# Execute lane
 
 The issue is the work specification. The ledger selects issues and grants;
 it does not describe how to solve them. The lead makes decisions. OMO runs

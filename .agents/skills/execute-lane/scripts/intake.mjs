@@ -5,13 +5,13 @@ import { basename, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
 import { validateLedger } from '../../../../tooling/governance/lane-ledger-state.mjs';
-import { assertContract, assertLaneSourceBinding, isPlanningLaneLedger } from '../../../workflow-contracts/contracts.mjs';
-import { planningLedgerDirectory } from '../../../workflow-contracts/lane-storage.mjs';
+import { assertContract, assertLaneSourceBinding } from '../../../workflow-contracts/contracts.mjs';
+import { planningLedgerDirectory, registrationDirectory } from '../../../workflow-contracts/lane-storage.mjs';
 import { validateApprovals } from '../../create-ledger/scripts/approval-contracts.mjs';
 import { planIsCanonical, readyLedger } from '../../create-ledger/scripts/plan-contracts.mjs';
 import { repositoryKey } from './ownership.mjs';
 
-// v2 has no repository field. Bind the trusted checkout, including any push override.
+// Bind both fetch and push destinations to the trusted checkout.
 function assertRepository(root, repository) {
   const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trimEnd();
   if (typeof repository !== 'string' || !/^[\w-]+\/[\w.-]+$/u.test(repository)
@@ -43,7 +43,7 @@ function registrationDigest(root, repository, issue, source) {
   function collect(artifact) {
     const index = artifact.selected_issues.indexOf(issue);
     if (index >= 0 && artifact.issue_digests) {
-      assertContract('search-artifact-v2', artifact);
+      assertContract('search-artifact', artifact);
       digests.add(artifact.issue_digests[index]);
     }
   }
@@ -55,7 +55,7 @@ function registrationDigest(root, repository, issue, source) {
     if (artifact.issue_digests) { collect(artifact); }
   }
   // A confirmed receipt can precede publication of the search handoff.
-  const runs = resolve(root, '.omo/search-issue/runs');
+  const runs = resolve(root, registrationDirectory);
   if (lstatSync(runs, { throwIfNoEntry: false })) {
     for (const name of readdirSync(runs)) {
       const path = resolve(runs, name, 'ledger.json');
@@ -65,18 +65,10 @@ function registrationDigest(root, repository, issue, source) {
       if (run.pending_issue_digest) { pending = true; }
       for (const receipt of run.registration_results ?? []) {
         if (receipt.issue_number !== issue) { continue; }
-        if (/^[0-9a-f]{64}$/u.test(receipt.issue_digest)) {
-          digests.add(receipt.issue_digest);
-          continue;
-        }
-        // A legacy marker identifies the receipt, not the approved issue text.
-        // Its distinct prefix forces an independent decision for the live text.
-        const marker = /^<!-- fluo-search:([0-9a-f]{64}) -->$/u.exec(receipt.marker);
-        if (!marker || receipt.issue_digest !== undefined
-          || receipt.decision !== 'register' || receipt.issue_url !== `https://github.com/${run.repository}/issues/${issue}`) {
+        if (typeof receipt.issue_digest !== 'string' || !/^[0-9a-f]{64}$/u.test(receipt.issue_digest)) {
           throw new TypeError('missing registration evidence');
         }
-        digests.add(`legacy:${marker[1]}`);
+        digests.add(receipt.issue_digest);
       }
     }
   }
@@ -125,7 +117,7 @@ export function readIntake(root, ledgerPath, repository, issue) {
   const bytes = readPublished(checkout, path);
   const ledger = JSON.parse(bytes.toString('utf8'));
   validateLedger(path, ledger);
-  if (!isPlanningLaneLedger(ledger) || basename(path) !== `${ledger.lane_id}.json`
+  if (basename(path) !== `${ledger.lane_id}.json`
     || !ledger.confirmed_issues.includes(issue) || ledger.release_handoffs.includes(issue)) {
     throw new TypeError('Expected a confirmed non-release issue in a ready planning ledger');
   }

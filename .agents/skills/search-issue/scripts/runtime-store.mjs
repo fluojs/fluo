@@ -3,8 +3,9 @@ import {
   unlinkSync, writeFileSync,
 } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { basename, dirname, relative, resolve, sep } from 'node:path';
 
+import { registrationDirectory } from '../../../workflow-contracts/lane-storage.mjs';
 import { assertLedger, planningHandoff } from './ledger-contract.mjs';
 import { publishSearchArtifact } from './publish-search-artifact.mjs';
 import { registeredIssues, searchArtifact } from './publication.mjs';
@@ -12,7 +13,14 @@ import { registeredIssues, searchArtifact } from './publication.mjs';
 export const runStore = (root, out) => {
   const repositoryRoot = realpathSync(root);
   const local = relative(resolve(root), resolve(out));
-  if (!local || local.startsWith('..') || isAbsolute(local)) throw new TypeError('Run directory escapes root.');
+  if (dirname(local) !== registrationDirectory || basename(local).endsWith('.lock')) {
+    throw new TypeError('Expected the registration directory for one search run.');
+  }
+  const validate = (ledger) => {
+    assertLedger(ledger);
+    if (ledger.run_id !== basename(local)) throw new TypeError('Run directory does not match run_id.');
+    return ledger;
+  };
   const directory = resolve(repositoryRoot, local);
   let path = repositoryRoot;
   for (const part of local.split(sep)) {
@@ -47,13 +55,13 @@ export const runStore = (root, out) => {
   }
   return {
     root: repositoryRoot,
-    read: () => assertLedger(JSON.parse(readFileSync(ledgerPath, 'utf8'))),
+    read: () => validate(JSON.parse(readFileSync(ledgerPath, 'utf8'))),
     init: (ledger) => {
-      assertLedger(ledger);
+      validate(ledger);
       writeFileSync(ledgerPath, `${JSON.stringify(ledger, null, 2)}\n`, { flag: 'wx' });
     },
     save: (ledger) => {
-      assertLedger(ledger);
+      validate(ledger);
       const temporary = `${ledgerPath}.${process.pid}.tmp`;
       writeFileSync(temporary, `${JSON.stringify(ledger, null, 2)}\n`, { flag: 'wx' });
       try { renameSync(temporary, ledgerPath); }

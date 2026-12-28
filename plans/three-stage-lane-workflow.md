@@ -17,12 +17,12 @@ $execute-lane .omo/ledgers/<lane_id>.json
 | Execute | .agents/skills/execute-lane/SKILL.md | Issue-driven OMO tasks and current Git/GitHub evidence |
 
 `$create-ledger` owns intake normalization, optional recommendation, dependency
-planning, authority, and atomic v2 ledger publication. Its skill is the
+planning, authority, and atomic ledger publication. Its skill is the
 normative planning contract; execution does not introduce another approval or
 planning workflow. Search artifacts live under .omo/search-issue/artifacts/;
 new planning ledgers live under `.omo/ledgers/`.
 
-## v6 execution
+## Execution
 
 1. File one actionable issue: problem, expected change, preservation and
    verification. A sufficient existing issue needs no new preflight. Resolve
@@ -36,7 +36,7 @@ new planning ledgers live under `.omo/ledgers/`.
    exact head, mergeability and authority independently. Cleanup is separate.
 5. Keep failure evidence and analyze it once after completion.
 
-Do not restore execution from `.omo/lanes/` or `.omo/lanes-v4/`. Confirm worker
+Use the ledger for planning only. Confirm worker
 closure and ownership. Preserve unpushed work and start fresh; after any
 possible write, reconcile actual refs, PRs and merges first. See the
 [cutover](../.agents/MIGRATION.md) and [checks](../.agents/VALIDATION.md).

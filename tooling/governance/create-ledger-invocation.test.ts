@@ -16,6 +16,12 @@ const parseInvocation: unknown = Reflect.get(
 );
 
 describe('$create-ledger invocation', () => {
+  it('artifact intake: nested path -> rejected instead of a verbal query', () => {
+    const path = '.omo/search-issue/artifacts/legacy/run.json';
+
+    expect(intakeContracts.parseCreateLaneInvocation([path])).toEqual({ reason: 'mixed_input' });
+  });
+
   it('keeps related issue recommendations disabled by default', () => {
     // Given
     const args = ['4101', '4102'];

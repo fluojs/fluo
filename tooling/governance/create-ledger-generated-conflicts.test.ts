@@ -18,7 +18,7 @@ const artifact = {
 };
 artifact.sha256 = searchArtifactDigest(artifact);
 const plan = {
-  version: 2, lane_id: 'generated-fixture', base_branch: 'main',
+  preflight_overlap: 1, dependency_reasons: [], lane_id: 'generated-fixture', base_branch: 'main',
   source: { artifact_id: artifact.artifact_id, sha256: artifact.sha256 },
   merge_policy: 'supervisor-auto', pr_merge_method: 'squash',
   authority_scope: { issue_creation: false, pr_creation: true, pr_merge: true,
@@ -33,19 +33,20 @@ const withHint = { ...plan, predicted_conflicts: [hint] };
 const ledger = () => readyLedger(withHint, artifact, '.omo/search-issue/artifacts/generated-fixture.json');
 
 describe('create-ledger generated conflicts', () => {
-  it('preflight overlap: opt-in plan -> bound receipt and lossless planning ledger', () => {
-    const opted = { ...plan, preflight_overlap: 1 };
+  it('preflight overlap: required marker -> bound receipt and lossless planning ledger', () => {
+    const { preflight_overlap: _marker, ...missing } = plan;
     const approval = { gate: 'lane-plan', approval_id: 'overlap', approved: true, release_handoff_attestations: [] };
 
-    expect(planIsCanonical(opted, artifact)).toBe(true);
-    expect(approvalBinding(approval, artifact, opted)).not.toBe(approvalBinding(approval, artifact, plan));
-    const value = readyLedger(opted, artifact, '.omo/search-issue/artifacts/generated-fixture.json');
+    expect(planIsCanonical(plan, artifact)).toBe(true);
+    expect(approvalBinding(approval, artifact, plan)).not.toBe(approvalBinding(approval, artifact, missing));
+    const value = readyLedger(plan, artifact, '.omo/search-issue/artifacts/generated-fixture.json');
     expect(value.preflight_overlap).toBe(1);
     expect(() => assertLaneSourceBinding(value, artifact)).not.toThrow();
     expect(() => validateLedger('fixture', value)).not.toThrow();
-    expect(publishAndRead(opted, artifact, 42).ledger.preflight_overlap).toBe(1);
-    expect(Object.hasOwn(readyLedger(plan, artifact, 'legacy'), 'preflight_overlap')).toBe(false);
-    expect(Object.hasOwn(publishAndRead(withHint, artifact, 42).ledger, 'preflight_overlap')).toBe(false);
+    expect(publishAndRead(plan, artifact, 42).ledger.preflight_overlap).toBe(1);
+    expect(planIsCanonical(missing, artifact)).toBe(false);
+    expect(() => publishAndRead(missing, artifact, 42)).toThrow('Fixture publication failed');
+    expect(publishAndRead(withHint, artifact, 42).ledger.preflight_overlap).toBe(1);
   });
 
   it.each([null, true, '1', 0, 2])('preflight overlap: invalid marker %j -> rejected at every boundary', (marker) => {
@@ -93,7 +94,7 @@ describe('create-ledger generated conflicts', () => {
     (consumerCount) => {
       const graph = { surface: hint.surface, command: 'node generator.mjs --check',
         inputs: [{ path: 'packages/react/src/typegen.ts', sha256: 'a'.repeat(64) }] };
-      const unrelated = { surface: 'tooling/governance/lane-ledger-schema.mjs', issues: [42, 43] };
+      const unrelated = { surface: 'tooling/governance/lane-ledger-state.mjs', issues: [42, 43] };
       const previous = withGeneratedConflicts({ ...plan, predicted_conflicts: [unrelated] },
         [42, 43].map((issue) => ({ issue, title: 'Consumer change', body: 'packages/react/src/typegen.ts' })), graph);
       expect(planIsCanonical(previous, artifact)).toBe(true);
@@ -178,7 +179,7 @@ describe('create-ledger generated conflicts', () => {
   );
 
   it('producer: actual compiler source/config graph -> receipt/schema/intake roundtrip', () => {
-    // Retain the historical tracked-consumer observation when replaying legacy receipts.
+    // Model a tracked consumer independently of the checkout’s current tracking state.
     const graph = { ...generatedConsumerGraph(root), tracked: true };
     const produced = withGeneratedConflicts(plan, [
       { issue: 42, title: 'Adjust typegen', body: 'packages/cli/src/commands/typegen-compiler.ts' },
@@ -203,7 +204,7 @@ describe('create-ledger generated conflicts', () => {
     expect(() => validateLedger('fixture', substituted)).toThrow();
   });
 
-  it('producer: Git tracking removed -> new hints disappear while legacy receipts and intake remain valid', () => {
+  it('producer: Git tracking removed -> new hints disappear while prior receipts and intake remain valid', () => {
     mkdirSync(resolve(root, '.worktrees'), { recursive: true });
     const temporary = mkdtempSync(resolve(root, '.worktrees/generated-tracking-'));
     const put = (path: string, text: string) => {
@@ -249,9 +250,9 @@ describe('create-ledger generated conflicts', () => {
       expect(generatedConsumerGraph(root).tracked).toBe(false);
       expect(validateApprovals(approvals, artifact, previous, [])).toBeNull();
       expect(validateApprovals(approvals, artifact, updated, [])).toBe('approval_binding_mismatch');
-      const legacy = readyLedger(previous, artifact, '.omo/search-issue/artifacts/generated-fixture.json');
-      expect(() => assertLaneSourceBinding(legacy, artifact)).not.toThrow();
-      expect(() => validateLedger('fixture', legacy)).not.toThrow();
+      const previousLedger = readyLedger(previous, artifact, '.omo/search-issue/artifacts/generated-fixture.json');
+      expect(() => assertLaneSourceBinding(previousLedger, artifact)).not.toThrow();
+      expect(() => validateLedger('fixture', previousLedger)).not.toThrow();
       expect(publishAndRead(previous, artifact, 42).ledger.predicted_conflicts).toEqual(previous.predicted_conflicts);
       expect(publishAndRead(updated, artifact, 42).ledger.predicted_conflicts).toEqual([]);
     } finally {

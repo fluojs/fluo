@@ -3,7 +3,7 @@
 The lead runs the trusted CLI from the assigned implementation worktree root.
 `<primary>/.omo/issue-ownership.sqlite` (parent of the common Git directory)
 serializes **linked worktrees only**. Before claim, dispatch or release, independently
-check other leads, clones, hosts, legacy records and actual OMO worker/command
+check other leads, clones, hosts and actual OMO worker/command
 closure. A timeout, disconnected observer or empty local store proves nothing.
 If ownership, shutdown or prior spending is uncertain, stop. Never steal, expire,
 delete or reset a claim. Keep the same primary root for the issue.

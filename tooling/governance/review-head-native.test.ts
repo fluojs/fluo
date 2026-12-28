@@ -55,74 +55,29 @@ describe('$review-head native exact-head selective gate', () => {
     expect(validateReviewFact(fact, headSha, policy)).toEqual(fact);
   });
 
-  it('#4128 stored envelopes: legacy bytes survive, partial modern fields are rejected', async () => {
+  it('review validation: rejects unsubstantiated envelopes even alongside valid reviews', async () => {
     const { validateReviewFact } = await loadContracts();
-    const reviews = policy.active_axes.map((reviewer, index) => ({
-      reviewer, ...(index ? { agent: `fluo-${reviewer}-reviewer` } : {}),
-      reviewed_head_sha: headSha, preflight_sha256: policy.sha256, verdict_signal: 'PASS', blockers: [],
-    }));
-    const legacy = { ...gate(reviews), head: headSha, verdict: 'pass', blockers: [] };
-    const bytes = JSON.stringify(legacy);
-    expect(validateReviewFact(legacy, headSha, policy)).toEqual(legacy);
-    expect(JSON.stringify(legacy)).toBe(bytes);
-    for (const patch of [{ observations: [] }, { evidence: [] }, { extra: true }]) {
-      expect(() => validateReviewFact({ ...legacy, reviews: [
-        { ...reviews[0], ...patch }, ...reviews.slice(1),
-      ] }, headSha, policy)).toThrow(TypeError);
+    const { agent, evidence, observations, ...bare } = review('contract');
+
+    for (const patch of [{}, { agent }, { agent, evidence }, { agent, observations }, { evidence, observations }]) {
+      const input = gate([{ ...bare, ...patch }, review('code'), review('verification')]);
+      const fact = { ...input, head: headSha, verdict: 'pass', blockers: [] };
+      expect(() => validateReviewFact(fact, headSha, policy)).toThrow(/non-canonical keys/u);
     }
   });
 
-  it('#4099 retention: canonical previous PASS -> fresh contract and preserved original reviewer heads', async () => {
+  it('standalone review: rejects retention even when every axis passes', async () => {
     const { buildReviewFact, validateReviewFact, aggregateReviewerGate } = await loadContracts();
-    const boundPolicy = { ...policy, contract_sha256: 'd'.repeat(64) };
-    const previous = buildReviewFact(gate(), headSha, boundPolicy);
-    const retention = { version: 1, previous_head_sha: headSha, new_head_sha: otherHeadSha,
-      contract_sha256: boundPolicy.contract_sha256, policy_sha256: policy.sha256,
-      previous_merge_base_sha: 'e'.repeat(40), new_merge_base_sha: 'e'.repeat(40),
-      previous_review: previous, previous_accepted_at: '2026-01-01T00:00:00.000Z',
-      changed_files: ['README.md'], compared_files: [{ path: 'src/router.ts', axes: ['code', 'verification'],
-        previous_sha256: 'f'.repeat(64), new_sha256: 'f'.repeat(64), previous_mode: '100644', new_mode: '100644' }] };
-    const fresh = { ...gate([review('contract', 'PASS', [], otherHeadSha)]), head_sha: otherHeadSha };
+    const input = gate();
+    const fact = buildReviewFact(input, headSha, policy);
+    const retention = { previous_review: fact };
 
-    const fact = buildReviewFact(fresh, otherHeadSha, boundPolicy, retention);
-
-    expect(validateReviewFact(fact, otherHeadSha, boundPolicy)).toEqual(fact);
-    expect(aggregateReviewerGate(fresh, boundPolicy, retention)).toEqual({ verdict: 'pass', blockers: [] });
-    expect(fact.retention.previous_review).toEqual(previous);
-    expect(fact.retention.previous_review.reviews.map((envelope: { reviewed_head_sha: string }) => envelope.reviewed_head_sha))
-      .toEqual([headSha, headSha, headSha]);
-    expect(() => buildReviewFact(fresh, otherHeadSha, boundPolicy)).toThrow(TypeError);
-    expect(() => buildReviewFact({ ...fresh, retention }, otherHeadSha, boundPolicy)).toThrow(TypeError);
-    for (const patch of [
-      { previous_review: null }, { previous_review: { ...previous, verdict: 'block' } },
-      { previous_review: { ...previous, verdict: 'needs-human-check' } },
-      { previous_review: { ...previous, reviews: previous.reviews.slice(1) } },
-      { previous_review: { ...previous, reviews: [...previous.reviews, previous.reviews[1]] } },
-      { previous_review: { ...previous, reviews: [{ ...previous.reviews[0], agent: 'fluo-code-reviewer' }, ...previous.reviews.slice(1)] } },
-      { previous_head_sha: 'e'.repeat(40) }, { policy_sha256: '0'.repeat(64) }, { contract_sha256: '0'.repeat(64) },
-      { changed_files: ['docs/guides/CONTEXT.md'] }, { changed_files: ['README.md', 'README.md'] },
-      { compared_files: [{ ...retention.compared_files[0], new_sha256: '0'.repeat(64) }] },
-      { compared_files: [{ ...retention.compared_files[0], new_mode: '100755' }] },
-      { compared_files: [{ ...retention.compared_files[0], axes: ['code'] }] },
-      { compared_files: [retention.compared_files[0], retention.compared_files[0]] },
-    ]) expect(() => buildReviewFact(fresh, otherHeadSha, boundPolicy, { ...retention, ...patch })).toThrow(TypeError);
-    expect(() => buildReviewFact({ ...fresh, reviews: [] }, otherHeadSha, boundPolicy, retention)).toThrow(TypeError);
-    expect(() => buildReviewFact({ ...fresh, reviews: [...fresh.reviews, fresh.reviews[0]] },
-      otherHeadSha, boundPolicy, retention)).toThrow(TypeError);
-    const legacy = { ...previous, reviews: previous.reviews.map((envelope: Record<string, unknown>) => {
-      const { evidence: _evidence, observations: _observations, agent: _agent, ...old } = envelope;
-      return old;
-    }) };
-    const retained = buildReviewFact(fresh, otherHeadSha, boundPolicy, { ...retention, previous_review: legacy });
-    const thirdHead = 'f'.repeat(40);
-    const third = buildReviewFact({ ...fresh, head_sha: thirdHead,
-      reviews: [review('contract', 'PASS', [], thirdHead)] }, thirdHead, boundPolicy,
-    { ...retention, previous_head_sha: otherHeadSha, new_head_sha: thirdHead, previous_review: retained });
-    expect(validateReviewFact(third, thirdHead, boundPolicy)).toEqual(third);
-    expect(third.retention.previous_review.retention.previous_review).toEqual(legacy);
-    const invalid = structuredClone(third);
-    invalid.retention.previous_review.retention.previous_review.reviews[0].observations = [];
-    expect(() => validateReviewFact(invalid, thirdHead, boundPolicy)).toThrow(TypeError);
+    expect(() => aggregateReviewerGate(input, policy, retention)).toThrow(/retention/u);
+    expect(() => buildReviewFact(input, headSha, policy, retention)).toThrow(/retention/u);
+    expect(() => buildReviewFact({ ...input, retention }, headSha, policy)).toThrow(/exactly/u);
+    expect(() => validateReviewFact({ ...fact, retention }, headSha, policy)).toThrow(/exactly/u);
+    expect(() => aggregateReviewerGate(input, { ...policy, contract_sha256: 'd'.repeat(64), omitted_axes: {} }))
+      .toThrow(/current preflight/u);
   });
 
   it('#4099 contract-only policy: no retained axes are fabricated', async () => {

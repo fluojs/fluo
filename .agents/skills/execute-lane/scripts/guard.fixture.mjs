@@ -31,9 +31,7 @@ function publish(root, registered, retryPolicy) {
   }
   mkdirSync(dirname(resolve(root, artifact_path)), { recursive: true });
   writeFileSync(resolve(root, artifact_path), JSON.stringify(artifact));
-  plan.preflight_overlap = 1;
   if (retryPolicy) { plan.retry_policy = retryPolicy; }
-  plan.dependency_reasons = [{ issue: 4103, depends_on: 4101, reason: 'Check the runtime fix.' }];
   for (const approval of approvals) {
     approval.binding_sha256 = approvalBinding(approval, artifact, plan);
   }

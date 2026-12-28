@@ -2,6 +2,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -125,7 +126,7 @@ describe('$search-issue native registration workflow', () => {
     }
   });
 
-  it('publishes a v2 artifact directly under the canonical native path', () => {
+  it('publishes an artifact directly under the canonical native path', () => {
     // Given
     const runId = 'search-2026-08-23T210013+0900-jwt';
     const issueNumbers = [920001, 920002];
@@ -178,7 +179,7 @@ describe('$search-issue native registration workflow', () => {
     }
   });
 
-  it('registers only triage-approved drafts and publishes the exact v2 handoff', () => {
+  it('registers only triage-approved drafts and publishes the exact handoff', () => {
     // Given / When
     const run = runScenario('full-registration.json');
 
@@ -194,7 +195,9 @@ describe('$search-issue native registration workflow', () => {
         invocation_count: 4,
         registered_issue_count: 1,
       });
+      expect(ledger).not.toHaveProperty('version');
       expect(ledger).toMatchObject({
+        synthesis: [],
         status: 'completed',
         invocations: Array.from({ length: 4 }, () => ({ status: 'completed' })),
         drafts: [{ draft_id: 'D1' }, { draft_id: 'D2' }],
@@ -217,22 +220,37 @@ describe('$search-issue native registration workflow', () => {
     }
   });
 
-  it('resume: stored legacy handoff -> emits the new command for the same artifact', () => {
+  it('resume: completed run returns its exact stored handoff and rejects obsolete state without rewriting', () => {
     const run = runScenario('full-registration.json');
     try {
-      const path = resolve(run.outputDirectory, 'ledger.json');
-      const ledger = parseJsonFile(path);
+      const ledger = parseJsonFile(resolve(run.outputDirectory, 'ledger.json'));
+      const directory = resolve(run.outputDirectory, '.omo/search-issue/registrations/search-native-full-registration');
+      mkdirSync(directory, { recursive: true });
+      const path = resolve(directory, 'ledger.json');
+      writeFileSync(path, JSON.stringify(ledger));
       const artifactPath = '.omo/search-issue/artifacts/search-native-full-registration.json';
-      const historical = { artifact_path: artifactPath, command: `$create-lane ${artifactPath}` };
-      writeFileSync(path, JSON.stringify({ ...ledger, handoff: historical }));
+      const resume = () => spawnSync(process.execPath, [
+        resolve(skillRoot, 'scripts/run.mjs'), 'resume', '--root', run.outputDirectory,
+        '--out', directory,
+      ], { encoding: 'utf8' });
 
-      const result = parseRecord(execFileSync(process.execPath, [
-        resolve(skillRoot, 'scripts/run.mjs'), 'resume', '--root', resolve(run.outputDirectory, '..'),
-        '--out', run.outputDirectory,
-      ], { encoding: 'utf8' }));
+      const result = resume();
 
-      expect(result['handoff']).toEqual({ ...historical, command: `$create-ledger ${artifactPath}` });
-      expect(parseJsonFile(path)['handoff']).toEqual(historical);
+      expect(result.status, result.stderr).toBe(0);
+      expect(parseRecord(result.stdout)).toEqual(ledger);
+      const withoutSynthesis = { ...ledger };
+      delete withoutSynthesis['synthesis'];
+      for (const invalid of [
+        { ...withoutSynthesis, version: 1 },
+        { ...ledger, version: 2 },
+        withoutSynthesis,
+        { ...ledger, handoff: { artifact_path: artifactPath, command: `$create-lane ${artifactPath}` } },
+      ]) {
+        const bytes = JSON.stringify(invalid);
+        writeFileSync(path, bytes);
+        expect(resume().status).not.toBe(0);
+        expect(readFileSync(path, 'utf8')).toBe(bytes);
+      }
     } finally {
       rmSync(run.outputDirectory, { recursive: true, force: true });
     }

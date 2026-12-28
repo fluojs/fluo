@@ -7,7 +7,7 @@ import { validateLedger } from './lane-ledger-state.mjs';
 
 const paths = process.argv.slice(2).filter((path) => path !== '--');
 if (paths.length === 0) {
-  console.error('Usage: node tooling/governance/verify-lane-ledger.mjs <ledger.json> [...]');
+  console.error('Usage: node tooling/governance/verify-lane-ledger.mjs .omo/ledgers/<lane-id>.json [...]');
   process.exit(2);
 }
 

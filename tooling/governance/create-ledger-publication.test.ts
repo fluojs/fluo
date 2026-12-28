@@ -10,20 +10,10 @@ import { initRepository, readIntake, repository } from './create-ledger-intake.t
 
 const root = process.cwd();
 const skill = resolve(root, '.agents/skills/create-ledger/scripts');
-const { approvalBinding } = await import(resolve(skill, 'approval-contracts.mjs'));
 const { assertLaneSourceBinding } = await import(resolve(root, '.agents/workflow-contracts/contracts.mjs'));
 const { validateLedger } = await import(resolve(root, 'tooling/governance/lane-ledger-state.mjs'));
-const fixture = () => {
-  const value = JSON.parse(readFileSync(resolve(root,
-    'tooling/governance/fixtures/create-lane-native/valid-multi-issue.json'), 'utf8'));
-  value.plan.preflight_overlap = 1;
-  value.plan.dependency_reasons = [{ issue: 4103, depends_on: 4101, reason: 'Acceptance needs the runtime fix.' }];
-  const artifact = value.artifacts[value.intake.artifact_path];
-  value.approvals = value.approvals.map((approval: Readonly<Record<string, unknown>>) => ({
-    ...approval, binding_sha256: approvalBinding(approval, artifact, value.plan),
-  }));
-  return value;
-};
+const fixture = () => JSON.parse(readFileSync(resolve(root,
+  'tooling/governance/fixtures/create-lane-native/valid-multi-issue.json'), 'utf8'));
 const snapshot = (path: string): unknown => existsSync(path)
   ? lstatSync(path).isSymbolicLink() ? { link: readlinkSync(path) }
     : Object.fromEntries(readdirSync(path, { withFileTypes: true }).map((entry) => [
@@ -65,8 +55,8 @@ describe('create-ledger real publication boundary', () => {
     const value = JSON.parse(readFileSync(resolve(root,
       'tooling/governance/fixtures/create-lane-native/valid-number-intake.json'), 'utf8'));
     try {
-      mkdirSync(resolve(temp, '.omo/lanes'), { recursive: true });
-      writeFileSync(resolve(temp, '.omo/lanes/lane-4101-runtime.json'), 'existing lane');
+      mkdirSync(resolve(temp, '.omo/ledgers'), { recursive: true });
+      writeFileSync(resolve(temp, '.omo/ledgers/lane-4101-runtime.json'), 'existing lane');
 
       expect(run(temp, value, true)).toEqual({ status: 'rejected', reason: 'target_collision' });
 
@@ -74,10 +64,30 @@ describe('create-ledger real publication boundary', () => {
         '.omo/search-issue/artifacts/search-native-runtime.json'), 'utf8'));
       expect(artifact.selected_issues).toEqual([4101]);
       expect(artifact.sha256).toBe(value.plan.source.sha256);
-      expect(readFileSync(resolve(temp, '.omo/lanes/lane-4101-runtime.json'), 'utf8')).toBe('existing lane');
+      expect(readFileSync(resolve(temp, '.omo/ledgers/lane-4101-runtime.json'), 'utf8')).toBe('existing lane');
       expect(readdirSync(resolve(temp, '.omo/approvals'))).toEqual([]);
-      expect(Object.hasOwn(value.plan, 'dependency_reasons')).toBe(false);
-      expect(Object.hasOwn(value.plan, 'preflight_overlap')).toBe(false);
+      expect(value.plan.dependency_reasons).toEqual([]);
+      expect(value.plan.preflight_overlap).toBe(1);
+    } finally {
+      rmSync(temp, { recursive: true, force: true });
+    }
+  });
+
+  it('publish CLI: unrelated historical files -> do not reserve a ledger ID or change', () => {
+    const { temp, input } = sandbox();
+    try {
+      const paths = ['lanes', 'archive'].map((directory) => {
+        const path = resolve(temp, '.omo', directory);
+        mkdirSync(path);
+        const file = resolve(path, `${input.plan.lane_id}.json`);
+        writeFileSync(file, 'unchanged');
+        return file;
+      });
+
+      const result = run(temp, input);
+
+      expect(result).toEqual({ status: 'ready', ledger: `.omo/ledgers/${input.plan.lane_id}.json` });
+      for (const file of paths) expect(readFileSync(file, 'utf8')).toBe('unchanged');
     } finally {
       rmSync(temp, { recursive: true, force: true });
     }
@@ -94,6 +104,14 @@ describe('create-ledger real publication boundary', () => {
       expect(snapshot(resolve(production.temp, '.omo/ledgers'))).toEqual(snapshot(resolve(fixtureRun.temp, '.omo/ledgers')));
       expect(snapshot(resolve(production.temp, '.omo/approvals'))).toEqual(snapshot(resolve(fixtureRun.temp, '.omo/approvals')));
       expect(readdirSync(resolve(production.temp, '.omo/approvals'))).toHaveLength(3);
+      for (const { approval_id } of production.input.approvals) {
+        const receipt = JSON.parse(readFileSync(resolve(production.temp, `.omo/approvals/${approval_id}.json`), 'utf8'));
+        expect(receipt.version).toBe(1);
+        if (receipt.gate === 'lane-plan') {
+          expect(receipt.plan).toEqual(production.input.plan);
+          expect(receipt.plan).not.toHaveProperty('version');
+        }
+      }
       const intakes = [production, fixtureRun].map(({ temp, value }) => {
         initRepository(temp);
         const path = resolve(temp, '.omo/ledgers/lane-4101-4103-runtime.json');
@@ -189,7 +207,8 @@ describe('create-ledger real publication boundary', () => {
   for (const [mode, reason] of [
     ['approval', 'approval_not_distinct'], ['substitution', 'invalid_artifact'],
     ['replay', 'approval_replayed'], ['receipt-replay', 'approval_replayed'],
-    ['collision', 'target_collision'], ['legacy-state-collision', 'target_collision'],
+    ['collision', 'target_collision'], ['versioned-plan', 'invalid_artifact'],
+    ['nested-artifact', 'invalid_artifact'],
     ['symlink', 'unsafe_output_path'],
     ['artifact-symlink', 'unsafe_output_path'], ['missing-reasons', 'invalid_artifact'],
     ['missing-marker', 'invalid_artifact'], ['fixture-map', 'invalid_artifact'],
@@ -203,6 +222,13 @@ describe('create-ledger real publication boundary', () => {
           artifact.selected_issues = [9999];
           writeFileSync(resolve(temp, input.artifact_path), JSON.stringify(artifact));
         }
+        if (mode === 'versioned-plan') input.plan.version = 2;
+        if (mode === 'nested-artifact') {
+          const nested = input.artifact_path.replace('/artifacts/', '/artifacts/legacy/');
+          mkdirSync(resolve(temp, '.omo/search-issue/artifacts/legacy'));
+          renameSync(resolve(temp, input.artifact_path), resolve(temp, nested));
+          input.artifact_path = nested;
+        }
         if (mode === 'missing-reasons') delete input.plan.dependency_reasons;
         if (mode === 'missing-marker') delete input.plan.preflight_overlap;
         if (mode === 'replay') run(temp, input);
@@ -210,8 +236,8 @@ describe('create-ledger real publication boundary', () => {
           mkdirSync(resolve(temp, '.omo/approvals'));
           writeFileSync(resolve(temp, '.omo/approvals', `${input.approvals[1].approval_id}.json`), 'existing receipt');
         }
-        if (mode === 'collision' || mode === 'legacy-state-collision') {
-          const directory = resolve(temp, mode === 'collision' ? '.omo/ledgers' : '.omo/lanes-v4');
+        if (mode === 'collision') {
+          const directory = resolve(temp, '.omo/ledgers');
           mkdirSync(directory);
           writeFileSync(resolve(directory, 'lane-4101-4103-runtime.json'), 'existing');
         }
@@ -232,7 +258,7 @@ describe('create-ledger real publication boundary', () => {
 
         expect(result).toEqual({ status: 'rejected', reason });
         // Publication may create empty output directories, but must retain every existing byte.
-        for (const name of ['ledgers', 'lanes', 'lanes-v4', 'approvals', 'search-issue']) {
+        for (const name of ['ledgers', 'lanes', 'archive', 'approvals', 'search-issue']) {
           const prior = existsSync(resolve(temp, '.omo', name)) && before !== null
             ? Reflect.get(Object(before), name) : undefined;
           if (prior !== undefined) expect(snapshot(resolve(temp, '.omo', name))).toEqual(prior);

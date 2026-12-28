@@ -20,25 +20,28 @@
       "approval_id": "approval-lane-4101-4103-runtime-confirmed-issues",
       "approved": true,
       "issue_numbers": [4101, 4102],
-      "binding_sha256": "f88f5fe7c648732eea86206e233c6687f1579bb70660dd72a91f1c25fcb1df64"
+      "binding_sha256": "28e098645e7aaad4b59bfabf235cd04ff84131b8ffb4af7b52ec43b366b943a6"
     },
     {
       "gate": "suggested-additions",
       "approval_id": "approval-lane-4101-4103-runtime-suggested-additions",
       "approved": true,
       "issue_numbers": [4103],
-      "binding_sha256": "6948691931ba78c90814b8c5298afc3e080a915edc6c8522bb02993afc1009a9"
+      "binding_sha256": "bffd4b18c2238ef92fe450306226794b07dda4d9e1c5881bfbaed15300310a7b"
     },
     {
       "gate": "lane-plan",
       "approval_id": "approval-lane-4101-4103-runtime-lane-plan",
       "approved": true,
       "release_handoff_attestations": [],
-      "binding_sha256": "e428fced108a0a62195f09a41f612aed9ec006d13ae4b7fd35cbaceb60a059c2"
+      "binding_sha256": "0c77443806ccf4066a8f3008b393a98288354a0d5763b3c4ba5b094dc85217b7"
     }
   ],
   "plan": {
-    "version": 2,
+    "preflight_overlap": 1,
+    "dependency_reasons": [
+      { "issue": 4103, "depends_on": 4101, "reason": "Check the runtime fix." }
+    ],
     "lane_id": "lane-4101-4103-runtime",
     "base_branch": "main",
     "source": {

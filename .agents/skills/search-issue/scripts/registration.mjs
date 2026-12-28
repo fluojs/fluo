@@ -5,7 +5,10 @@ import { resolve } from 'node:path';
 
 import { checkRegistration } from '../../../workflow-contracts/issue-approval.mjs';
 import { issueDigest } from '../../issue-preflight/scripts/contracts.mjs';
-import { assertLedger, assertTriage, registrationMarker } from './ledger-contract.mjs';
+import { hasText, registrationMarker, renderIssue } from './issue-text.mjs';
+import { assertLedger, assertTriage } from './ledger-contract.mjs';
+
+export { renderIssue };
 
 const gh = (args, options = {}) => {
   const result = spawnSync('gh', args, { encoding: 'utf8', timeout: 30000, ...options });
@@ -13,38 +16,6 @@ const gh = (args, options = {}) => {
     throw new TypeError(`gh ${args.slice(0, 2).join(' ')} failed: ${result.error?.message ?? result.stderr}`);
   }
   return result.stdout.trim();
-};
-
-const hasText = (text) => typeof text === 'string' && text.trim().length > 0;
-const hasItems = (items) => Array.isArray(items) && items.length > 0 && items.every(hasText);
-
-export const renderIssue = (ledger, draft) => {
-  const [finding] = draft.findings;
-  const [brief] = draft.rd_briefs;
-  const records = [...draft.findings, ...draft.rd_briefs];
-  if (records.some((record) => Object.hasOwn(record, 'safety_route') && record.safety_route !== 'public-issue')) {
-    throw new TypeError(`Non-public source in ${draft.draft_id}.`);
-  }
-  const change = draft.root_cause ? draft.title.slice(`[${draft.package}] `.length)
-    : brief ? brief.recommended_option : finding.preserve_contract_fix;
-  const { preserve, acceptance_criteria: checks } = draft.root_cause ? draft : records[0];
-  if ((!draft.root_cause && records.length !== 1) || !hasText(change) || !hasText(preserve) ||
-      !hasItems(checks) || (brief && (!hasText(brief.current_surface) || !hasItems(brief.evidence_basis)))) {
-    throw new TypeError(`Incomplete issue ${draft.draft_id}: check scope, change, preservation and verification.`);
-  }
-  const observations = brief
-    ? [brief.user_problem, brief.current_surface, ...brief.evidence_basis.map((source) => `- ${source}`)]
-    : draft.findings.map(({ problem, evidence }) => `- ${problem} (${evidence.join(', ')})`);
-  const body = [
-    '## Problem', [draft.root_cause, observations.join('\n')].filter(hasText).join('\n\n'),
-    '## Expected change', change,
-    '## Preserve', preserve,
-    '## Verification', checks.map((check) => `- [ ] ${check}`).join('\n'),
-  ].join('\n\n');
-  if (body.includes('<!-- fluo-search:')) {
-    throw new TypeError(`Reserved registration marker in ${draft.draft_id}.`);
-  }
-  return `${body}\n\n${registrationMarker(ledger, draft)}`;
 };
 
 export const githubTransport = ({ repository }) => ({

@@ -7,23 +7,70 @@
     ".omo/search-issue/artifacts/search-native-runtime.json": {
       "version": 2,
       "artifact_id": "search:search-native-runtime",
-      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "sha256": "f412d5b2fcbb0cf092215c44d7974159a5f7777720bcf92ca5eb95c37115bcfb",
       "search_run_id": "search-native-runtime",
       "selected_issues": [4101]
     }
   },
+  "recommended_issue_numbers": [],
   "approvals": [
-    { "gate": "confirmed-issues", "approval_id": "approval-confirmed-4101", "approved": true, "issue_numbers": [4101] },
-    { "gate": "suggested-additions", "approval_id": "approval-suggestions-4101", "approved": true, "issue_numbers": [] },
-    { "gate": "lane-plan", "approval_id": "approval-plan-4101", "approved": true }
+    {
+      "gate": "confirmed-issues",
+      "approval_id": "approval-lane-4101-runtime-confirmed-issues",
+      "approved": true,
+      "issue_numbers": [4101],
+      "binding_sha256": "9d883ba91da82c742156f159c6393eb9f427996b5e29b624a6dbac8ecb0fe709"
+    },
+    {
+      "gate": "suggested-additions",
+      "approval_id": "approval-lane-4101-runtime-suggested-additions",
+      "approved": true,
+      "issue_numbers": [],
+      "binding_sha256": "c59992fc088045ed969e7e1723a44a44449d13ad36d0d54e3bf220bf33111c0c"
+    },
+    {
+      "gate": "lane-plan",
+      "approval_id": "approval-lane-4101-runtime-lane-plan",
+      "approved": true,
+      "release_handoff_attestations": [],
+      "binding_sha256": "aac9e4ce43568c13d52b244212544df6a9e8b45dd7a491bfb7378e2c7314d87e"
+    }
   ],
   "plan": {
-    "version": 2,
+    "preflight_overlap": 1,
+    "dependency_reasons": [],
     "lane_id": "lane-4101-runtime",
-    "source": { "artifact_id": "search:other-runtime", "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" },
-    "issue_number": 4101,
-    "branch": "issue-4101-runtime",
-    "worktree": ".worktrees/issue-4101-runtime",
-    "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    "base_branch": "main",
+    "source": {
+      "artifact_id": "search:other-runtime",
+      "sha256": "f412d5b2fcbb0cf092215c44d7974159a5f7777720bcf92ca5eb95c37115bcfb"
+    },
+    "merge_policy": "supervisor-auto",
+    "pr_merge_method": "squash",
+    "authority_scope": {
+      "issue_creation": false,
+      "pr_creation": true,
+      "pr_merge": true,
+      "publish_via_github_actions": false,
+      "cleanup_command_worktrees": true,
+      "root_main_sync_ff_only": true
+    },
+    "retry_policy": {
+      "retry_count_is_terminal": false,
+      "max_same_failure_repeats": null,
+      "max_wall_clock_minutes": null,
+      "stop_on_child_contract_error": true
+    },
+    "confirmed_issues": [4101],
+    "suggested_but_excluded": [],
+    "backlog_candidates": [],
+    "release_handoffs": [],
+    "lanes": [
+      {
+        "name": "runtime",
+        "queue": [4101]
+      }
+    ],
+    "dependency_graph": {}
   }
 }

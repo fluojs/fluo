@@ -2,9 +2,7 @@ import { linkSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { searchArtifactDigest } from '../../../workflow-contracts/contracts.mjs';
-import { issueDigest } from '../../issue-preflight/scripts/contracts.mjs';
 import { assertLedger, planningHandoff } from './ledger-contract.mjs';
-import { renderIssue } from './registration.mjs';
 
 const safeRunId = /^(?!.*(?:\.|\.lock)$)[A-Za-z0-9][A-Za-z0-9+._-]*$/u;
 
@@ -21,19 +19,10 @@ export const searchArtifact = (runId, selectedIssues, issueDigests) => {
 };
 
 export const registeredIssues = (ledger) => {
+  assertLedger(ledger);
   const receipts = ledger.registration_results.filter((receipt) => receipt.issue_number !== null);
   const issueNumbers = receipts.map((receipt) => receipt.issue_number);
-  if (ledger.status === 'completed' && receipts.every((receipt) => receipt.issue_digest === undefined)) {
-    // Completed legacy runs may reuse their original artifact, never backfill a digest.
-    return { issueNumbers };
-  }
-  const issueDigests = receipts.map((receipt) => {
-    const draft = ledger.drafts.find((item) => item.draft_id === receipt.draft_id);
-    if (!receipt.issue_digest || receipt.issue_digest !== issueDigest({ title: draft.title, body: renderIssue(ledger, draft) })) {
-      throw new TypeError(`Missing or changed approved text for #${receipt.issue_number}; reconcile that issue.`);
-    }
-    return receipt.issue_digest;
-  });
+  const issueDigests = receipts.map((receipt) => receipt.issue_digest);
   return { issueNumbers, issueDigests };
 };
 
@@ -55,7 +44,6 @@ export const publishRun = ({ ghCalls, ledger, outputDirectory, runId }) => {
     throw new TypeError('run_id must be a safe artifact basename.');
   }
 
-  assertLedger(ledger);
   const { issueNumbers: selectedIssues, issueDigests } = registeredIssues(ledger);
   const artifactPath =
     selectedIssues.length === 0

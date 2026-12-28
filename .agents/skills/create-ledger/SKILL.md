@@ -1,6 +1,6 @@
 ---
 name: create-ledger
-description: Native OMO lane planning invoked with leading $create-ledger. Accepts a canonical search artifact, bulk issue numbers, or a verbal issue-collection request; optionally recommends related issues with --recommend-issues or -ri and atomically creates one source-bound v2 lane ledger.
+description: Native OMO lane planning invoked with leading $create-ledger. Accepts a canonical search artifact, bulk issue numbers, or a verbal issue-collection request; optionally recommends related issues with --recommend-issues or -ri and atomically creates one source-bound planning ledger.
 ---
 
 # Create ledger
@@ -21,7 +21,7 @@ $create-ledger 4101 4102 4103 --recommend-issues
 $create-ledger 4101 4102 4103 -ri
 ```
 
-Artifact intake accepts canonical native or importer-owned legacy paths. Bulk
+Artifact intake accepts only `.omo/search-issue/artifacts/<search-run-id>.json`. Bulk
 numbers are unique positive issue numbers supplied by the invocation. Verbal
 intake resolves the description through fresh read-only GitHub observations.
 Clarification needed to identify the intended issue set is collection, not an
@@ -30,7 +30,7 @@ approval gate. Do not ask the user to reconfirm the resulting initial set.
 Verify every direct or collected issue read-only, generate a safe
 `create-ledger-issues-*` or `create-ledger-verbal-*` run ID, publish the exact
 ordered set through `publishSearchArtifact()`, then re-read and validate the
-canonical `search-artifact-v2`. All three forms enter the same artifact
+canonical `search-artifact`. All three forms enter the same artifact
 boundary before recommendation or planning. Reject empty, duplicate,
 non-positive, mixed-mode, unresolved, noncanonical, or path/ID-mismatched
 inputs before lane publication.
@@ -77,11 +77,11 @@ chain, order production fixes, then tests, then docs. A shared file or package
 alone never creates an edge. Derive [overlap hints](references/workflow.md#overlap-hints)
 before binding; they do not establish ownership or replace live diff checks.
 
-New plans include `preflight_overlap: 1` and complete `dependency_reasons`
+All plans require `preflight_overlap: 1` and complete `dependency_reasons`
 (including `[]` for no edges) before receipt binding. Each
 `{ issue, depends_on, reason }` covers exactly one graph edge with nonblank
 evidence. Preserve `dependency_graph` number arrays; `readyLedger` copies
-presence and values without backfilling legacy plans or ledgers.
+both fields unchanged. Reject a `version` property on the plan or ledger.
 
 Set `cleanup_command_worktrees: true` (schema `const`). Default
 `root_main_sync_ff_only` to `true`; use `false` only when explicitly asked
@@ -125,19 +125,19 @@ and returns its stable recovery path; never overwrite it. If planning is
 cancelled or lane publication later collides, retain the generated artifact so
 artifact-path mode can resume.
 
-Build a v2 lane value, bind `source.artifact_id` and `source.sha256` exactly to
+Build a `ready` ledger with `run_id` equal to `lane_id`. Bind
+`source.artifact_id` and `source.sha256` exactly to
 the accepted or generated artifact, and validate both values with
 `.agents/workflow-contracts/contracts.mjs`. Normal lanes omit
 `lane_plan_approval_sha256`; release handoffs bind it to the exceptional
 authority receipt. Exclusively create `.omo/ledgers/<lane-id>.json` and the three
-stage receipts as one atomic unit. Keep the v2 `created_by` value `create-lane`
-as a wire-format token; it is not the skill invocation name.
-Lane queues must partition every included
-issue exactly once. A target/receipt collision is terminal, preserves existing
+stage receipts as one atomic unit. Set `created_by` to `create-ledger`.
+Lane queues must partition every included issue exactly once. A
+target/receipt collision is terminal, preserves existing
 files, and rolls back newly linked receipts without deleting generated
-provenance. Respect reserved historical IDs and refuse symlinked output directories.
+provenance. Refuse symlinked output directories.
 
-The new ready ledger is planning evidence: it omits legacy execution state,
+The ready ledger is planning evidence: it omits execution state,
 lane cursors and the plan-only excluded/backlog copies. Retain full original
 approved plans and their bindings. Do not store issue criteria or worker state.
 

@@ -30,10 +30,13 @@ Runtime state belongs under `.omo/`; skills and memory are not run-state stores.
     ".agents/skills/docs-sync-guardian/SKILL.md",
     ".agents/skills/docs-sync-guardian/references/guardian.md",
     ".agents/skills/docs-sync-guardian/references/workflow.md",
-    ".agents/workflow-contracts/blocker.schema.json", ".agents/workflow-contracts/contracts.mjs", ".agents/workflow-contracts/event.schema.json",
-    ".agents/workflow-contracts/lane-dag-binding.schema.json", ".agents/workflow-contracts/lane-ledger-v2.schema.json", ".agents/workflow-contracts/local-review-verdict.schema.json",
-    ".agents/workflow-contracts/receipt.schema.json", ".agents/workflow-contracts/review-preflight.schema.json", ".agents/workflow-contracts/review-verdict.schema.json",
-    ".agents/workflow-contracts/schema-validator.mjs", ".agents/workflow-contracts/search-artifact-v2.schema.json"
+    ".agents/workflow-contracts/blocker.schema.json",
+    ".agents/workflow-contracts/contracts.mjs",
+    ".agents/workflow-contracts/issue-approval.mjs",
+    ".agents/workflow-contracts/lane-storage.mjs",
+    ".agents/workflow-contracts/ledger.schema.json",
+    ".agents/workflow-contracts/schema-validator.mjs",
+    ".agents/workflow-contracts/search-artifact.schema.json"
   ]
 }
 ```
@@ -46,7 +49,7 @@ agent reads its own role from the supplied checkout. Missing or unavailable
 roles are `input-preparation` failures, never a substitute or product defect.
 Search auditors and independent guardians keep their own route policy.
 
-## v6 · issue first
+## Issue-first workflow
 
 [Discover](skills/search-issue/SKILL.md) a small verifiable problem, [plan](skills/create-ledger/SKILL.md)
 who may act, then [execute](skills/execute-lane/SKILL.md). The original GitHub

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://fluo.dev/schemas/omo/search-artifact-v2.schema.json",
-  "title": "OMO search artifact v2",
+  "$id": "https://fluo.dev/schemas/omo/search-artifact.schema.json",
+  "title": "OMO search artifact",
   "type": "object",
   "additionalProperties": false,
   "required": ["version", "artifact_id", "sha256", "search_run_id", "selected_issues"],

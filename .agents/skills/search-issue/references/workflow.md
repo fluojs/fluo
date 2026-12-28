@@ -94,7 +94,7 @@ After valid intake:
 4. Create a run goal containing scope, purposes, read-only reviewer boundary,
    registration authority, and `$create-ledger` non-goals.
 5. Create the full ledger under
-   `.omo/search-issue/runs/<run-id>/ledger.json`.
+   `.omo/search-issue/registrations/<run-id>/ledger.json`.
 6. Mirror each expected invocation into native todo using the stable key
    `package:<package>/reviewer:<reviewer>`.
 
@@ -110,7 +110,7 @@ The ledger states are `intake`, `running`, `triage`, `registering`,
 
 Every real transition uses `node .agents/skills/search-issue/scripts/run.mjs`.
 Pass `--root <repository-root> --out <run-directory>` to every command.
-The run directory must be inside that root; it contains `ledger.json`.
+Use exactly `.omo/search-issue/registrations/<run-id>` under that root. The guard reads the same directory before assignment.
 Commands acquire an exclusive run lock and save validated transitions atomically.
 Concurrent writers fail rather than racing registration.
 
@@ -136,7 +136,10 @@ This accepts resolved intake without scenario, reviewer results, or fake issue
 numbers. The synthetic runner remains gated by `--fixture-only`.
 Both paths use `createLedger`, native invocation transitions, `createDrafts`,
 `assertLedger`, and `registerLedger`; both persist the same ledger schema.
-The ledger binds its immutable intake, authority, repository and run identity.
+The run ledger has no `version` field. It binds immutable intake, authority,
+repository and run identity. `synthesis` is required, initially `[]`.
+Each confirmed issue requires `issue_digest` matching its original approved
+title and rendered body. Never reconstruct a missing digest on resume.
 Invalid stored state blocks every command before the next stage or GitHub access.
 
 ## Native reviewer waves
@@ -173,12 +176,12 @@ These commands record native task evidence and preserve the background wave rule
 ## Finding intake and drafts
 
 Keep `audit_finding` and `rd_brief` records separate. Deduplicate findings by
-package, evidence, problem theme, contract impact, and affected surfaces.
+package, safety route, evidence, problem theme, contract impact, and affected surfaces.
 Create one independently verifiable issue per distinct finding or eligible
 brief. Sharing a package does not make two problems one issue. Compare viable
 drafts with open GitHub issues before triage.
 
-For a new (v2) run, the lead performs **issue synthesis** after collection
+The lead performs **issue synthesis** after collection
 and before registration triage. Read the original invocation records, not
 only the deduplicated list. Select only `audit_finding` records explicitly
 marked `documentation` or `maintenance` in `synthesis_kind` and `public-issue`
@@ -201,8 +204,7 @@ Cover each eligible source exactly once. Order groups by first source in
 immutable invocation/record order. With no eligible findings use `drafts`
 without input. Remaining findings and eligible briefs follow the existing
 package-local path. The ledger stores the synthesis decisions so resume does
-not rerun semantic grouping. Existing v1 runs keep their original drafts,
-markers and receipts. Synthesis cannot grant public registration.
+not rerun semantic grouping. Synthesis cannot grant public registration.
 
 Before filing, supply each public draft title and the exact output of
 `renderIssue(ledger, draft)` from `scripts/registration.mjs` to triage
@@ -231,7 +233,7 @@ of those labels. Do not label every package merely because it was audited.
 The group keys, `package_area`, and allowed `area:*` labels must agree;
 every catalog package must have an allowed `pkg:*` label.
 
-Draft construction deduplicates by package, evidence, problem theme, contract
+Draft construction deduplicates by package, safety route, evidence, problem theme, contract
 impact, and affected surfaces. It keeps R&D records separate and includes only
 briefs with `issue_eligibility: register` in drafts. IDs follow immutable package
 order and are reproducible on resume. Priority is the highest severity among
@@ -318,11 +320,11 @@ including the marker. The standalone number-only CLI cannot replace this step.
 
 The helper validates a safe run ID, unique positive issue numbers, repository
 containment, symlink safety, and exclusive same-filesystem publication. It
-creates the v2 identity at `.omo/search-issue/artifacts/<run-id>.json`. The
+creates the artifact at `.omo/search-issue/artifacts/<run-id>.json`. The
 `sha256` is the digest of the canonical JSON identity fields (`version`,
 `artifact_id`, `search_run_id`, `selected_issues`, then `issue_digests` when
-present). Legacy and manually selected number-only artifacts retain their
-original checksum and carry no evidence of approved text:
+present). Manually selected number-only artifacts carry no evidence of
+approved text. A registration artifact includes the original digests:
 
 ```json
 {
@@ -341,7 +343,7 @@ or retain an active `.opencode` handoff.
 When zero issues are created, create no search artifact and report
 `search_run_id: none`.
 
-Resume reuses an existing identical v2 artifact and never overwrites it.
+Resume reuses an existing identical artifact and never overwrites it.
 A different artifact or a symlink blocks completion. The independently exported
 `publishSearchArtifact` helper retains its exclusive-publication behavior.
 

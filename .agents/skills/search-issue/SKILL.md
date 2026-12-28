@@ -48,7 +48,7 @@ Follow `references/workflow.md` end to end:
    the issue itself is the shared scope, not a grant of authority.
 8. Automatically register only approved drafts when explicit harness authority
    is present and investigation-only mode is false.
-9. Publish the canonical v2 search artifact under
+9. Publish the canonical search artifact under
    `.omo/search-issue/artifacts/` and emit the native `$create-ledger` handoff.
    Never emit or maintain an active `.opencode` handoff.
 
@@ -58,7 +58,7 @@ ordinary package waves.
 
 Use `scripts/run.mjs` for every real ledger transition and registration;
 never hand-write a ledger or call `gh issue create` separately. Initialize with
-`init --input <intake.json> --root <repository> --out <run-directory>`.
+`init --input <intake.json> --root <repository> --out .omo/search-issue/registrations/<run-id>`.
 The input contains `run_id`, `repository` (`owner/repo`), `authority`, and
 `intake` (`scope_mode`, `packages`, `purposes`). See `references/workflow.md`
 for start, collect, drafts, triage, register, publish, block, and resume.

@@ -1,46 +1,26 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { classifyReviewAxes, contractDigest, createPreflight, evaluatePreflight, isRetentionProsePath, validatePreflight } from '../../issue-preflight/scripts/contracts.mjs';
-import { buildReviewFact, validateReviewFact } from '../../review-head/scripts/contracts.mjs';
+import { classifyReviewAxes, issueDigest } from '../../issue-preflight/scripts/contracts.mjs';
+import { aggregateReviewerGate, assertReview, buildReviewFact, validateReviewFact } from '../../review-head/scripts/contracts.mjs';
 
 const all = ['contract', 'code', 'verification'];
 const head = 'a'.repeat(40);
 const base = 'b'.repeat(40);
-const input = (overrides = {}) => ({
-  issue: 42, issue_sha256: 'c'.repeat(64), base_sha: base,
-  scope: ['docs/', 'src/', 'tests/', '.agents/'], non_scope: ['docs/private/'],
-  acceptance: ['Keep public behavior'], validation: ['node --test'],
-  predicted_files: ['docs/guide.md'], ...overrides,
-});
-const observation = (overrides = {}) => ({
-  issue: 42, issueState: 'OPEN', issueSha256: 'c'.repeat(64), baseSha: base,
-  headSha: head, changedFiles: ['docs/guide.md'], branch: 'issue-42', worktree: '/tmp/issue-42',
-  hasNewCommits: true, preflight: createPreflight(input()), localChecks: null, review: null,
-  reviewAcceptedAt: '2026-01-01T00:00:00.000Z',
-  ...overrides,
-});
-const ciObservation = (overrides = {}) => observation({
-  changedFiles: ['.agents/skills/execute-lane/scripts/guard.mjs'], ...overrides,
-});
-const reviewed = (obs, signal = 'PASS') => {
-  const { policy } = evaluatePreflight(obs.preflight, obs);
-  return buildReviewFact({
-    head_sha: obs.headSha, preflight_sha256: policy.sha256, active_axes: policy.active_axes,
-    reviews: policy.active_axes.map((reviewer) => ({
-      reviewer, agent: `fluo-${reviewer}-reviewer`, reviewed_head_sha: obs.headSha, preflight_sha256: policy.sha256,
-      verdict_signal: signal, blockers: [],
-      evidence: [{ acceptance: 'Keep public behavior', locations: ['src/a.ts:1'] }], observations: [],
-    })),
-  }, obs.headSha, policy);
-};
-test('#4128 new review admission: unsubstantiated PASS -> rejected instead of accepted fact', () => {
-  const obs = ciObservation();
-  const { policy } = evaluatePreflight(obs.preflight, obs);
-  const reviews = policy.active_axes.map((reviewer) => ({
+const issue = { title: 'Keep public behavior', body: 'Check route precedence' };
+const policy = { sha256: issueDigest(issue), active_axes: all, work_sha256: 'c'.repeat(64) };
+const gate = () => ({
+  head_sha: head, preflight_sha256: policy.sha256, active_axes: all,
+  reviews: all.map((reviewer) => ({
     reviewer, agent: `fluo-${reviewer}-reviewer`, reviewed_head_sha: head,
-    preflight_sha256: policy.sha256, verdict_signal: 'PASS', blockers: [],
-    evidence: [], observations: [],
-  }));
+    preflight_sha256: policy.sha256, work_sha256: policy.work_sha256,
+    verdict_signal: 'PASS', blockers: [],
+    evidence: [{ acceptance: issue.title, locations: ['src/a.ts:1'] }], observations: [],
+  })),
+});
+
+test('#4128 new review admission: unsubstantiated PASS -> rejected instead of accepted fact', () => {
+  const { reviews } = gate();
+  for (const review of reviews) review.evidence = [];
 
   assert.throws(() => buildReviewFact({ head_sha: head, preflight_sha256: policy.sha256,
     active_axes: policy.active_axes, reviews }, head, policy), TypeError);
@@ -50,12 +30,9 @@ test('#4128 new review admission: unsubstantiated PASS -> rejected instead of ac
 });
 
 test('#4128 review evidence: exact structure and observations -> enforced without changing verdict', () => {
-  const obs = ciObservation();
-  const { policy } = evaluatePreflight(obs.preflight, obs);
-  const fact = reviewed(obs);
+  const input = gate();
+  const fact = buildReviewFact(input, head, policy);
   assert.equal(fact.verdict, 'pass');
-  const gate = { head_sha: head, preflight_sha256: policy.sha256,
-    active_axes: policy.active_axes, reviews: fact.reviews };
   for (const patch of [
     { evidence: undefined }, { observations: undefined }, { evidence: [] },
     { evidence: [{ acceptance: '', locations: ['src/a.ts:1'] }] },
@@ -67,192 +44,54 @@ test('#4128 review evidence: exact structure and observations -> enforced withou
     { evidence: [{ acceptance: 'behavior', locations: ['src/a.ts:1'], extra: true }] },
     { observations: [''] }, { observations: [1] }, { observations: 'optional' },
   ]) {
-    assert.throws(() => buildReviewFact({ ...gate,
+    assert.throws(() => buildReviewFact({ ...input,
       reviews: [{ ...fact.reviews[0], ...patch }, ...fact.reviews.slice(1)] }, head, policy), TypeError);
   }
   for (const signal of ['PASS', 'NEEDS-HUMAN-CHECK', 'BLOCK']) {
     const blockers = signal === 'BLOCK' ? [{ reviewer: 'contract', signature: 'regression',
       evidence: 'src/a.ts:1', fix_back_eligible: true, status: 'unresolved' }] : [];
     const reviews = [{ ...fact.reviews[0], verdict_signal: signal, blockers }, ...fact.reviews.slice(1)];
-    const plain = buildReviewFact({ ...gate, reviews }, head, policy);
-    const observed = buildReviewFact({ ...gate, reviews: reviews.map((review) => ({
+    const plain = buildReviewFact({ ...input, reviews }, head, policy);
+    const observed = buildReviewFact({ ...input, reviews: reviews.map((review) => ({
       ...review, observations: ['Unrelated baseline behavior remains unchanged'],
     })) }, head, policy);
     assert.equal(observed.verdict, plain.verdict);
     assert.deepEqual(observed.blockers, plain.blockers);
-    assert.throws(() => buildReviewFact({ ...gate, reviews: [{ ...reviews[0],
+    assert.throws(() => buildReviewFact({ ...input, reviews: [{ ...reviews[0],
       observations: [null] }, ...reviews.slice(1)] }, head, policy), TypeError);
   }
 });
 
-test('#4128 stored legacy: mixed five/six-key envelopes and nested retention -> preserved and validated', () => {
-  const obs = ciObservation();
-  const { policy } = evaluatePreflight(obs.preflight, obs);
-  const previous = reviewed(obs);
-  for (const [index, review] of previous.reviews.entries()) {
-    delete review.evidence;
-    delete review.observations;
-    if (index === 0) delete review.agent;
+test('review admission: a different or missing work digest cannot credit the same HEAD', () => {
+  const input = gate();
+  const fact = buildReviewFact(input, head, policy);
+
+  assert.deepEqual(validateReviewFact(fact, head, policy), fact);
+  for (const work_sha256 of ['d'.repeat(64), undefined, null, '']) {
+    assert.throws(() => validateReviewFact(fact, head, { ...policy, work_sha256 }), TypeError);
   }
-  const bytes = JSON.stringify(previous);
-  assert.deepEqual(validateReviewFact(previous, head, policy), previous);
-  const hop = (prior, nextHead) => {
-    const retention = { version: 1, previous_head_sha: prior.head, new_head_sha: nextHead,
-      contract_sha256: policy.contract_sha256, policy_sha256: policy.sha256,
-      previous_merge_base_sha: base, new_merge_base_sha: base,
-      previous_review: prior, previous_accepted_at: obs.reviewAcceptedAt,
-      changed_files: ['README.md'], compared_files: [{ path: 'src/a.ts',
-        axes: ['code', 'verification'], previous_sha256: 'f'.repeat(64), new_sha256: 'f'.repeat(64),
-        previous_mode: '100644', new_mode: '100644' }] };
-    return buildReviewFact({ head_sha: nextHead, preflight_sha256: policy.sha256,
-      active_axes: all, reviews: [{ ...reviewed(obs).reviews[0], reviewed_head_sha: nextHead }] },
-    nextHead, policy, retention);
-  };
-  const second = hop(previous, 'e'.repeat(40));
-  delete second.reviews[0].evidence;
-  delete second.reviews[0].observations;
-  const third = hop(second, 'f'.repeat(40));
-  assert.deepEqual(validateReviewFact(third, third.head, policy), third);
-  assert.equal(JSON.stringify(third.retention.previous_review.retention.previous_review), bytes);
-  for (const patch of [
-    { evidence: [] }, { observations: [] }, { extra: true },
-    { evidence: [], observations: [] },
-  ]) {
-    const invalid = structuredClone(third);
-    Object.assign(invalid.retention.previous_review.retention.previous_review.reviews[0], patch);
-    assert.throws(() => validateReviewFact(invalid, invalid.head, policy), TypeError);
-  }
+  assert.doesNotThrow(() => assertReview(input.reviews[0], head, policy.sha256, policy.work_sha256));
+  delete input.reviews[0].work_sha256;
+  assert.throws(() => assertReview(input.reviews[0], head, policy.sha256, undefined, policy.work_sha256), /unexpected/u);
+  assert.throws(() => aggregateReviewerGate(input, policy), /stale review attempt/u);
+  assert.throws(() => assertReview(input.reviews[0], head, policy.sha256, true), TypeError);
 });
 
-test('#4099 review retention: authenticated prose hop -> fresh contract and original retained envelopes', () => {
-  const obs = observation({ changedFiles: ['src/a.ts'], preflight: createPreflight(input({ active_axes: all })) });
-  const { policy } = evaluatePreflight(obs.preflight, obs);
-  const previous = reviewed(obs);
-  const nextHead = 'e'.repeat(40);
-  const retention = {
-    version: 1, previous_head_sha: head, new_head_sha: nextHead,
-    contract_sha256: policy.contract_sha256, policy_sha256: policy.sha256,
-    previous_merge_base_sha: base, new_merge_base_sha: base,
-    previous_review: previous, previous_accepted_at: obs.reviewAcceptedAt,
-    changed_files: ['docs/guides/routing.md'],
-    compared_files: [{ path: 'src/a.ts', axes: ['code', 'verification'],
-      previous_sha256: 'f'.repeat(64), new_sha256: 'f'.repeat(64),
-      previous_mode: '100644', new_mode: '100644' }],
-  };
-  const fresh = { head_sha: nextHead, preflight_sha256: policy.sha256, active_axes: all,
-    reviews: [{ ...previous.reviews[0], reviewed_head_sha: nextHead }] };
+test('review admission: prior approvals cannot replace any current reviewer', () => {
+  const input = gate();
+  const fact = buildReviewFact(input, head, policy);
+  const retention = { previous_review: fact };
 
-  const fact = buildReviewFact(fresh, nextHead, policy, retention);
-
-  assert.equal(fact.verdict, 'pass');
-  assert.deepEqual(fact.retention.previous_review, previous);
-  assert.deepEqual(fact.reviews, fresh.reviews);
-  assert.deepEqual(validateReviewFact(fact, nextHead, policy), fact);
-  const legacy = structuredClone(previous);
-  for (const envelope of legacy.reviews) {
-    delete envelope.agent;
-    delete envelope.evidence;
-    delete envelope.observations;
-  }
-  const legacyBytes = JSON.stringify(legacy);
-  const legacyFact = buildReviewFact(fresh, nextHead, policy, { ...retention, previous_review: legacy });
-  assert.deepEqual(validateReviewFact(legacyFact, nextHead, policy), legacyFact);
-  assert.equal(JSON.stringify(legacyFact.retention.previous_review), legacyBytes);
-  assert.throws(() => buildReviewFact(fresh, nextHead, policy), TypeError);
-  assert.throws(() => buildReviewFact({ ...fresh, retention }, nextHead, policy), TypeError);
-  for (const mutate of [
-    (r) => { r.previous_review.verdict = 'block'; },
-    (r) => { r.previous_review.reviews[1].agent = 'fluo-contract-reviewer'; },
-    (r) => { r.previous_review.reviews.pop(); },
-    (r) => { r.previous_review.reviews.push(r.previous_review.reviews[1]); },
-    (r) => { r.contract_sha256 = '0'.repeat(64); },
-    (r) => { r.policy_sha256 = '0'.repeat(64); },
-    (r) => { r.new_head_sha = head; },
-    (r) => { r.changed_files.push(r.changed_files[0]); },
-    (r) => { r.changed_files = ['docs/CONTEXT.md']; },
-    (r) => { r.compared_files[0].new_sha256 = '0'.repeat(64); },
-    (r) => { r.compared_files[0].new_mode = '100755'; },
-    (r) => { r.compared_files.push(r.compared_files[0]); },
-    (r) => { r.compared_files[0].axes = ['code', 'code']; },
-  ]) {
-    const invalid = structuredClone(retention);
-    mutate(invalid);
-    assert.throws(() => buildReviewFact(fresh, nextHead, policy, invalid), TypeError);
-  }
-});
-
-test('#4099 retention classifier: closed explanatory roles -> eligibility without changing existing classification', () => {
-  for (const path of ['README.md', 'README.ko.md', 'packages/http/README.md',
-    'docs/guides/routing.md', 'docs/getting-started/install.ko.md', 'docs/architecture/http.md']) {
-    assert.equal(isRetentionProsePath(path), true, path);
-    assert.deepEqual(classifyReviewAxes([path]), ['contract']);
-  }
-  for (const path of ['docs/guide.md', 'docs/contracts/runtime.md', 'docs/guides/input.mdx',
-    '.agents/guide.md', '.github/guide.md', '.claude/guide.md', '.changeset/guide.md',
-    'docs/guides/AGENTS.md', 'docs/guides/CLAUDE.md', 'docs/guides/SKILL.md',
-    'docs/guides/CONTEXT.ko.md', 'docs/guides/CONTRIBUTING.md', 'docs/guides/SECURITY.md',
-    'docs/guides/copilot-instructions.md', 'docs/guides/test.instructions.md',
-    'docs/guides/context.md', 'docs/guides/routing.test.md',
-    'docs/guides/test-types/value.md', 'docs/guides/__tests__/value.md',
-    'docs/guides/__fixtures__/value.md', 'docs/guides/examples/input.md',
-    'docs/guides/dist/routes.md', 'docs/guides/build/routes.md',
-    'docs/guides/generated.md', 'docs/guides/machine-input.md', 'docs/guides/snapshot.md',
-    'docs/guides/governance.md', 'tooling/ci/README.md', 'archive/beginner/toc.md',
-    'archive/beginner/ch01-start.md', 'archive/intermediate/ch12-routing.ko.md', 'archive/advanced/ch25-final.md', 'other/README.md',
-    '../README.md', 'docs/guides/../runtime.md']) {
-    assert.equal(isRetentionProsePath(path), false, path);
-  }
-  assert.deepEqual(classifyReviewAxes(['docs/guides/generated.md']), ['contract']);
-});
-
-test('#4099 fix-back: governance role case variants -> excluded while explanatory guides remain eligible', () => {
-  const matrix = [
-    ['docs/guides/routing.md', true],
-    ['docs/guides/governance.md', false],
-    ['docs/guides/GOVERNANCE.md', false],
-    ['docs/guides/Governance.md', false],
-    ['docs/architecture/Review-GOVERNANCE/routing.md', false],
-    ['archive/advanced/ch01-Governance.md', false],
-    ['docs/guides/release.md', false],
-    ['docs/guides/RELEASE.md', false],
-    ['docs/guides/Release/checks.md', false],
-    ['docs/guides/ci.md', false],
-    ['docs/guides/CI.md', false],
-    ['docs/guides/Ci/checks.md', false],
-    ['docs/guides/policy.md', false],
-    ['docs/guides/POLICY.md', false],
-    ['docs/guides/Review-Policy.md', false],
-    ['docs/guides/Policies/checks.md', false],
-    ['docs/guides/routing.mdx', false],
-    ['docs/guides/routing.MDX', false],
-    ['docs/guides/routing.Mdx', false],
-    ['docs/guides/agents.md', false],
-    ['docs/guides/sKiLl.md', false],
-    ['docs/guides/routing.INSTRUCTIONS.md', false],
-    ['docs/guides/TESTS/routing.md', false],
-    ['docs/guides/FIXTURES/routing.md', false],
-    ['docs/guides/EXAMPLES/routing.md', false],
-    ['docs/guides/GENERATED/routing.md', false],
-    ['docs/guides/BUILD/routing.md', false],
-    ['docs/guides/DIST/routing.md', false],
-    ['docs/guides/SNAPSHOT.md', false],
-    ['docs/guides/MANIFEST.md', false],
-    ['docs/guides/LOCKFILE.md', false],
-  ];
-
-  for (const [path, eligible] of matrix) {
-    assert.equal(isRetentionProsePath(path), eligible, path);
-  }
-  assert.deepEqual(classifyReviewAxes(['docs/guides/GOVERNANCE.md']), ['contract']);
+  assert.throws(() => aggregateReviewerGate(input, policy, retention), /retention/u);
+  assert.throws(() => buildReviewFact(input, head, policy, retention), /retention/u);
+  assert.throws(() => validateReviewFact(fact, head, policy, retention), /retention/u);
+  assert.throws(() => validateReviewFact({ ...fact, retention }, head, policy), /exactly/u);
+  assert.throws(() => aggregateReviewerGate(input, { ...policy, retention }), TypeError);
+  assert.throws(() => aggregateReviewerGate({ ...input, reviews: input.reviews.slice(0, 1) }, policy), /exactly one/u);
 });
 
 test('#4091 review admission: assigned identities -> accepted; missing or substituted identities -> rejected', () => {
-  const obs = ciObservation();
-  const { policy } = evaluatePreflight(obs.preflight, obs);
-  const input = { head_sha: head, preflight_sha256: policy.sha256, active_axes: policy.active_axes,
-    reviews: policy.active_axes.map((reviewer) => ({ reviewer, agent: `fluo-${reviewer}-reviewer`,
-      reviewed_head_sha: head, preflight_sha256: policy.sha256, verdict_signal: 'PASS', blockers: [],
-      evidence: [{ acceptance: 'Keep public behavior', locations: ['src/a.ts:1'] }], observations: [] })) };
+  const input = gate();
 
   assert.equal(buildReviewFact(input, head, policy).verdict, 'pass');
   for (const agent of [undefined, 'fluo-code-reviewer', 'unregistered', 'deep-high']) {
@@ -263,39 +102,31 @@ test('#4091 review admission: assigned identities -> accepted; missing or substi
   }
 });
 
-test('#4091 stored legacy review: preserved bytes and bindings -> same gates; forged evidence -> review', () => {
-  const obs = ciObservation();
-  const { policy } = evaluatePreflight(obs.preflight, obs);
-  const legacy = { head_sha: head, preflight_sha256: policy.sha256, active_axes: policy.active_axes,
-    reviews: policy.active_axes.map((reviewer) => ({ reviewer, reviewed_head_sha: head,
-      preflight_sha256: policy.sha256, verdict_signal: 'PASS', blockers: [] })),
-    verdict: 'pass', blockers: [], head };
-  const bytes = JSON.stringify(legacy);
-  obs.review = legacy;
+test('review fact: only current substantiated verdicts and exact blockers survive validation', () => {
+  const fact = buildReviewFact(gate(), head, policy);
 
-  assert.deepEqual(validateReviewFact(legacy, head, policy), legacy);
   for (const [verdict_signal, verdict] of [
     ['BLOCK', 'block'], ['NEEDS-HUMAN-CHECK', 'needs-human-check'],
   ]) {
-    const blockers = verdict === 'block' ? [{ reviewer: 'contract', signature: 'legacy:regression',
+    const blockers = verdict === 'block' ? [{ reviewer: 'contract', signature: 'fact:regression',
       evidence: 'src/a.ts:1', fix_back_eligible: true, status: 'unresolved' }] : [];
-    const stored = { ...legacy, verdict, blockers, reviews: legacy.reviews.map((review, i) =>
+    const result = { ...fact, verdict, blockers, reviews: fact.reviews.map((review, i) =>
       i === 0 ? { ...review, verdict_signal, blockers } : review) };
-    assert.equal(validateReviewFact(stored, head, policy).verdict, verdict);
+    assert.equal(validateReviewFact(result, head, policy).verdict, verdict);
   }
-  assert.equal(JSON.stringify(legacy), bytes);
   for (const patch of [
     { verdict: 'merge' }, { blockers: [{ signature: 'forged' }] }, { head: base },
     { preflight_sha256: 'e'.repeat(64) }, { reviews: [] },
-    { reviews: [...legacy.reviews, legacy.reviews[0]] },
-    { reviews: [{ ...legacy.reviews[0], reviewed_head_sha: base }, ...legacy.reviews.slice(1)] },
-    { reviews: [{ ...legacy.reviews[0], agent: 'fluo-code-reviewer' }, ...legacy.reviews.slice(1)] },
-  ]) assert.throws(() => validateReviewFact({ ...legacy, ...patch }, head, policy), TypeError);
-  assert.throws(() => buildReviewFact({ head_sha: head, preflight_sha256: policy.sha256,
-    active_axes: policy.active_axes, reviews: legacy.reviews }, head, policy), TypeError);
+    { reviews: [...fact.reviews, fact.reviews[0]] },
+    { reviews: [{ ...fact.reviews[0], reviewed_head_sha: base }, ...fact.reviews.slice(1)] },
+    { reviews: [{ ...fact.reviews[0], agent: 'fluo-code-reviewer' }, ...fact.reviews.slice(1)] },
+  ]) assert.throws(() => validateReviewFact({ ...fact, ...patch }, head, policy), TypeError);
 });
 
 for (const [name, files, axes] of [
+  ['localized prose', ['README.md', 'packages/http/README.ko.md', 'docs/guides/routing.md',
+    'docs/getting-started/install.ko.md', 'docs/architecture/http.md', 'docs/guides/generated.md', 'docs/guides/GOVERNANCE.md'], ['contract']],
+  ['unsafe prose', ['docs/guides/../runtime.md'], all],
   ['docs', ['docs/guide.md', 'README.ko.md'], ['contract']],
   ['test', ['packages/http/src/a.test.ts', 'tests/fixture.json'], ['code', 'verification']],
   ['fixture', ['packages/http/test-fixtures/input.json'], ['code', 'verification']],
@@ -320,126 +151,15 @@ for (const [name, files, axes] of [
   test(`classification: ${name}`, () => assert.deepEqual(classifyReviewAxes(files), axes));
 }
 
-test('preflight includes exact omitted axes with nonempty reasons', () => {
-  const value = createPreflight(input());
-  assert.deepEqual(value.active_axes, ['contract']);
-  assert.deepEqual(Object.keys(value.omitted_axes), ['code', 'verification']);
-  for (const omitted_axes of [{}, { code: '', verification: 'no files' }, { code: 'none', verification: 'none', contract: 'none' }]) {
-    assert.throws(() => createPreflight(input({ omitted_axes })));
+test('review fact: changed title, body, head or expanded axes invalidate earlier evidence', () => {
+  const docs = { ...policy, active_axes: classifyReviewAxes(['docs/guide.md']) };
+  const fact = buildReviewFact({ ...gate(), active_axes: docs.active_axes, reviews: gate().reviews.slice(0, 1) }, head, docs);
+
+  assert.equal(validateReviewFact(fact, head, docs).verdict, 'pass');
+  assert.throws(() => validateReviewFact(fact, base, docs), /current head/u);
+  assert.throws(() => validateReviewFact(fact, head, policy), /active_axes/u);
+  for (const change of [{ title: 'Other' }, { body: 'New criteria' }]) {
+    const sha256 = issueDigest({ ...issue, ...change });
+    assert.throws(() => validateReviewFact(fact, head, { ...docs, sha256 }), /current preflight/u);
   }
-  for (const patch of [{ acceptance: [] }, { validation: [] }, { scope: ['../'] }, { active_axes: ['code'] }, { predicted_files: ['docs/private/secret.md'] }]) {
-    assert.throws(() => createPreflight(input(patch)));
-  }
-  assert.throws(() => validatePreflight({ ...value, acceptance: ['different'] }));
-});
-
-const validationRequirements = () => [
-  { validation: 'node --test', kind: 'local', command: 'PATH=/opt/tools:$PATH node --test',
-    prerequisites: { tools: [{ name: 'node', path_dirs: ['/opt/tools'] }],
-      artifacts: [{ path: 'node_modules', kind: 'directory' }, { path: 'packages/core/dist/index.js', kind: 'file' }] } },
-  { validation: 'GitHub Verify', kind: 'ci-only', check: 'Verify', reason: 'Linux runner and remote artifacts required' },
-];
-
-test('#4129 preflight: optional execution requirements -> authenticated contract and unchanged legacy digest/policy', () => {
-  const legacy = createPreflight(input());
-  const { sha256, ...bytes } = legacy;
-  assert.equal(sha256, contractDigest(bytes));
-  assert.equal(Object.hasOwn(legacy, 'validation_requirements'), false);
-  assert.deepEqual(createPreflight(bytes), legacy);
-  const requirements = validationRequirements();
-
-  const value = createPreflight(input({ validation: requirements.map((r) => r.validation),
-    validation_requirements: requirements }));
-
-  assert.deepEqual(validatePreflight(value).validation_requirements, requirements);
-  assert.notEqual(value.sha256, legacy.sha256);
-  assert.deepEqual(evaluatePreflight(legacy, observation()).policy,
-    evaluatePreflight(createPreflight(bytes), observation()).policy);
-  assert.throws(() => validatePreflight({ ...value, validation_requirements: [] }), TypeError);
-});
-
-for (const [name, mutate] of [
-  ['missing', (r) => r.pop()],
-  ['duplicate', (r) => r.push(structuredClone(r[0]))],
-  ['unbound', (r) => { r[0].validation = 'other'; }],
-  ['unknown-kind', (r) => { r[0].kind = 'passed'; }],
-  ['missing-command', (r) => { delete r[0].command; }],
-  ['relative-tool-path', (r) => { r[0].prerequisites.tools[0].path_dirs = ['bin']; }],
-  ['unsafe-artifact', (r) => { r[0].prerequisites.artifacts[0].path = '../node_modules'; }],
-  ['absolute-artifact', (r) => { r[0].prerequisites.artifacts[0].path = '/tmp/dist'; }],
-  ['unknown-artifact-kind', (r) => { r[0].prerequisites.artifacts[0].kind = 'symlink'; }],
-  ['missing-prerequisites', (r) => { delete r[0].prerequisites; }],
-  ['ci-local-success', (r) => { r[1].status = 'passed'; }],
-  ['missing-ci-reason', (r) => { r[1].reason = ''; }],
-]) {
-  test(`#4129 preflight: ${name} requirements -> rejection before digest acceptance`, () => {
-    const requirements = validationRequirements();
-    mutate(requirements);
-
-    assert.throws(() => createPreflight(input({ validation: ['node --test', 'GitHub Verify'],
-      validation_requirements: requirements })), TypeError);
-  });
-}
-
-test('head movement preserves preflight, issue/base changes invalidate it', () => {
-  const obs = observation();
-  const policy = evaluatePreflight(obs.preflight, obs).policy;
-  assert.deepEqual(evaluatePreflight(obs.preflight, { ...obs, headSha: 'e'.repeat(40) }).policy, policy);
-  for (const patch of [{ issue: 43 }, { issueSha256: 'e'.repeat(64) }, { baseSha: 'e'.repeat(40) }]) {
-    assert.equal(evaluatePreflight(obs.preflight, { ...obs, ...patch }).reason, 'stale-preflight-binding');
-  }
-  assert.equal(evaluatePreflight(obs.preflight, { ...obs, changedFiles: null }).reason, 'diff-unavailable');
-});
-
-test('actual diff expands predicted policy without shrinking approved axes', () => {
-  const obs = observation();
-  const docs = evaluatePreflight(obs.preflight, obs).policy;
-  const expanded = evaluatePreflight(obs.preflight, { ...obs, changedFiles: ['src/a.ts'] }).policy;
-  assert.deepEqual(expanded.active_axes, all);
-  assert.deepEqual(expanded.omitted_axes, {});
-  assert.notEqual(expanded.sha256, docs.sha256);
-  const full = createPreflight(input({ predicted_files: ['src/a.ts'] }));
-  assert.deepEqual(evaluatePreflight(full, obs).policy.active_axes, all);
-});
-
-test('outside scope, excluded paths and sibling prefixes return preflight', () => {
-  for (const file of ['other.ts', 'docs/private/secret.md', 'docs-other/guide.md']) {
-    const obs = observation({ changedFiles: [file] });
-    const decision = evaluatePreflight(obs.preflight, obs);
-    assert.equal(decision.valid, false);
-    assert.equal(decision.reason, 'scope-expansion');
-    assert.deepEqual(decision.files, [file]);
-  }
-});
-
-test('literal Next route brackets remain valid scoped paths', () => {
-  const route = 'src/products/[sku]/page.tsx';
-  const preflight = createPreflight(input({
-    scope: [route],
-    predicted_files: [route],
-  }));
-  const obs = observation({ preflight, changedFiles: [route] });
-  assert.equal(evaluatePreflight(preflight, obs).valid, true);
-  assert.deepEqual(
-    evaluatePreflight(preflight, { ...obs, changedFiles: ['src/products/[other]/page.tsx'] }),
-    { valid: false, reason: 'scope-expansion', files: ['src/products/[other]/page.tsx'] },
-  );
-  assert.throws(() => createPreflight(input({ scope: ['src/products/*/page.tsx'] })));
-});
-
-test('contract revision invalidates review at unchanged head', () => {
-  const obs = observation();
-  obs.review = reviewed(obs);
-  assert.equal(validateReviewFact(obs.review, head, evaluatePreflight(obs.preflight, obs).policy).verdict, 'pass');
-  obs.preflight = createPreflight(input({ acceptance: ['Add a second acceptance condition'] }));
-  assert.throws(() => validateReviewFact(obs.review, head, evaluatePreflight(obs.preflight, obs).policy));
-});
-
-test('expanded actual axes invalidate earlier policy even on unchanged head', () => {
-  const obs = observation();
-  obs.review = reviewed(obs);
-  obs.changedFiles = ['src/a.ts'];
-  const decision = evaluatePreflight(obs.preflight, obs);
-  assert.throws(() => validateReviewFact(obs.review, head, decision.policy));
-  assert.deepEqual(decision.policy.active_axes, all);
 });

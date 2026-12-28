@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { schemaFailure } from '../../../workflow-contracts/schema-validator.mjs';
+import { issueDigest } from '../../issue-preflight/scripts/contracts.mjs';
+import { registrationMarker, renderIssue } from './issue-text.mjs';
 import { prepareRun } from './contracts.mjs';
 import { draftState } from './drafts.mjs';
 
@@ -14,12 +16,10 @@ const digest = (value) => createHash('sha256').update(JSON.stringify(value)).dig
 const equal = (left, right) => JSON.stringify(left) === JSON.stringify(right);
 
 export const identityDigest = (ledger) => digest({
-  ...(ledger.version === 2 ? { version: 2 } : {}),
   run_id: ledger.run_id, repository: ledger.repository,
   intake: ledger.intake, authority: ledger.authority,
 });
-export const registrationMarker = (ledger, draft) =>
-  `<!-- fluo-search:${digest({ repository: ledger.repository, run_id: ledger.run_id, draft })} -->`;
+export { registrationMarker };
 
 export const assertReviewerResult = (result, invocation) => {
   const failure = schemaFailure(reviewerSchema, result, 'reviewer');
@@ -69,7 +69,7 @@ export const assertTriage = (ledger, catalog = domain) => {
         throw new TypeError(`Unexpected package labels for ${decision.draft_id}.`);
       }
       const priority = draft.labels.find((label) => label.startsWith('priority:'));
-      if (ledger.version === 2 && [...draft.findings, ...draft.rd_briefs].some((record) =>
+      if ([...draft.findings, ...draft.rd_briefs].some((record) =>
         Object.hasOwn(record, 'safety_route') && record.safety_route !== 'public-issue')) {
         throw new TypeError(`Non-public source in ${decision.draft_id}.`);
       }
@@ -90,9 +90,6 @@ export const assertTriage = (ledger, catalog = domain) => {
 export const assertLedger = (ledger) => {
   const failure = schemaFailure(schema, ledger, 'ledger');
   if (failure !== null) throw new TypeError(failure);
-  if ((ledger.version === 2) !== Object.hasOwn(ledger, 'synthesis')) {
-    throw new TypeError('Synthesis does not match run version.');
-  }
   if (identityDigest(ledger) !== ledger.identity_sha256) throw new TypeError('Immutable intake changed.');
   const prepared = prepareRun({ intake: { ...ledger.intake, scope_mode: ledger.intake.mode } });
   if (prepared.kind !== 'ready' || !equal(prepared.scope, ledger.intake) ||
@@ -147,6 +144,9 @@ export const assertLedger = (ledger) => {
         throw new TypeError('Invalid non-creation receipt.');
       }
     } else if (receipt.issue_number !== null) {
+      if (!receipt.issue_digest || receipt.issue_digest !== issueDigest({ title: draft.title, body: renderIssue(ledger, draft) })) {
+        throw new TypeError(`Missing or changed approved text for #${receipt.issue_number}; reconcile that issue.`);
+      }
       if (receipt.decision !== 'register' || !ledger.authority.explicit_harness_invocation ||
           ledger.authority.investigation_only ||
           receipt.issue_url !== `https://github.com/${ledger.repository}/issues/${receipt.issue_number}` ||
@@ -164,9 +164,7 @@ export const assertLedger = (ledger) => {
   if (['published', 'completed'].includes(ledger.status) &&
       ledger.registration_results.length !== ledger.drafts.length) throw new TypeError('Incomplete registration.');
   const path = `.omo/search-issue/artifacts/${ledger.run_id}.json`;
-  if (ledger.handoff !== null && (!numbers.length ||
-      (!equal(ledger.handoff, planningHandoff(path)) &&
-       !equal(ledger.handoff, { artifact_path: path, command: `$create-lane ${path}` })))) {
+  if (ledger.handoff !== null && (!numbers.length || !equal(ledger.handoff, planningHandoff(path)))) {
     throw new TypeError('Invalid publication handoff.');
   }
   if (ledger.status === 'completed' && (numbers.length > 0) !== (ledger.handoff !== null)) {

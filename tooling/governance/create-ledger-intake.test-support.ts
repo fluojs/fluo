@@ -15,7 +15,7 @@ export function initRepository(root: string) {
   execFileSync('git', ['remote', 'add', 'origin', `https://github.com/${repository}.git`], { cwd: root });
 }
 
-// Exercise the real publisher with fixture receipts, including plans predating optional fields.
+// Exercise the real publisher with fixture receipts bound to the supplied plan.
 export function publishAndRead(
   plan: { lane_id: string; confirmed_issues: number[] },
   artifact: { search_run_id: string; selected_issues: number[] },

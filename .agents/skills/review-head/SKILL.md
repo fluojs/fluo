@@ -31,7 +31,7 @@ Do not invent requirements. Block only demonstrated violations, regressions
 or corruption on reachable paths. Put preferences, unrelated baseline issues
 and speculative improvements in `observations`.
 
-Return one JSON object with exactly the following keys. For a v6 lane
+Return one JSON object with exactly the following keys. For a lane
 also include `work_sha256` at the top level, as supplied by the lead.
 Only standalone reviews without a lane omit that field.
 

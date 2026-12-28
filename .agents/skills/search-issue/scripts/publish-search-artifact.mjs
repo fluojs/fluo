@@ -71,7 +71,7 @@ export const publishSearchArtifact = ({
     throw new TypeError('Artifact target escaped the repository root.');
   }
   const artifact = searchArtifact(runId, issueNumbers, issueDigests);
-  assertContract('search-artifact-v2', artifact);
+  assertContract('search-artifact', artifact);
   publishJsonExclusive(target, artifact);
   return {
     artifact_path: `.omo/search-issue/artifacts/${runId}.json`,

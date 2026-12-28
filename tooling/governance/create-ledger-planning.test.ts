@@ -9,13 +9,13 @@ import { initRepository, publishAndRead, readIntake, repository } from './create
 const root = process.cwd();
 const { planIsCanonical, readyLedger } = await import(resolve(root, '.agents/skills/create-ledger/scripts/plan-contracts.mjs'));
 const { approvalBinding } = await import(resolve(root, '.agents/skills/create-ledger/scripts/approval-contracts.mjs'));
-const { assertContract, assertLaneSourceBinding, assertSameHeadReview } = await import(resolve(root, '.agents/workflow-contracts/contracts.mjs'));
+const { assertContract, assertLaneSourceBinding } = await import(resolve(root, '.agents/workflow-contracts/contracts.mjs'));
 const { validateLedger } = await import(resolve(root, 'tooling/governance/lane-ledger-state.mjs'));
 const fixture = () => JSON.parse(readFileSync(resolve(root,
   'tooling/governance/fixtures/create-lane-native/valid-multi-issue.json'), 'utf8'));
 const rootState = ['execution', 'completed_issues', 'issue_progress', 'root_main_sync'];
 const laneState = ['current_issue', 'status', 'branch', 'worktree', 'pr', 'retry_count'];
-const legacy = () => {
+const withExecutionState = () => {
   const value = fixture();
   return {
     ...readyLedger(value.plan, value.artifacts[value.intake.artifact_path], value.intake.artifact_path),
@@ -30,68 +30,62 @@ const legacy = () => {
   };
 };
 const validators = [
-  (ledger: unknown) => assertContract('lane-ledger-v2', ledger),
-  (ledger: unknown) => validateLedger('compatibility', ledger),
+  (ledger: unknown) => assertContract('ledger', ledger),
+  (ledger: unknown) => validateLedger('ledger', ledger),
 ];
 
-describe('create-ledger planning storage compatibility', () => {
-  for (const shape of ['planning', 'legacy']) {
-    for (const [boundary, validate] of [
-      ['assertContract', validators[0]],
-      ['validateLedger', validators[1]],
-      ['assertLaneSourceBinding', (ledger: unknown) => {
-        const value = fixture();
-        assertLaneSourceBinding(ledger, value.artifacts[value.intake.artifact_path]);
-      }],
-    ] as const) {
-      const policies = [
-        { merge_policy: 'supervisor-auto', retry_count_is_terminal: true, max_same_failure_repeats: 1, max_wall_clock_minutes: Number.MAX_SAFE_INTEGER },
-        { merge_policy: 'supervisor-full-auto', retry_count_is_terminal: false, max_same_failure_repeats: 3, max_wall_clock_minutes: 180 },
-        { merge_policy: 'supervisor-auto', retry_count_is_terminal: false, max_same_failure_repeats: null, max_wall_clock_minutes: null },
-      ];
-      it.each(policies)(`${boundary}: ${shape} valid retry policy %# -> accepted without mutation`, (policy) => {
-        const value = fixture();
-        const { merge_policy, ...limits } = policy;
-        const retry_policy = { ...limits, stop_on_child_contract_error: true };
-        const ledger = shape === 'legacy'
-          ? { ...legacy(), merge_policy, retry_policy }
-          : readyLedger({ ...value.plan, merge_policy, retry_policy },
-            value.artifacts[value.intake.artifact_path], value.intake.artifact_path);
-        const before = structuredClone(ledger);
+describe('create-ledger planning boundaries', () => {
+  for (const [boundary, validate] of [
+    ['assertContract', validators[0]],
+    ['validateLedger', validators[1]],
+    ['assertLaneSourceBinding', (ledger: unknown) => {
+      const value = fixture();
+      assertLaneSourceBinding(ledger, value.artifacts[value.intake.artifact_path]);
+    }],
+  ] as const) {
+    const policies = [
+      { merge_policy: 'supervisor-auto', retry_count_is_terminal: true, max_same_failure_repeats: 1, max_wall_clock_minutes: Number.MAX_SAFE_INTEGER },
+      { merge_policy: 'supervisor-full-auto', retry_count_is_terminal: false, max_same_failure_repeats: 3, max_wall_clock_minutes: 180 },
+      { merge_policy: 'supervisor-auto', retry_count_is_terminal: false, max_same_failure_repeats: null, max_wall_clock_minutes: null },
+    ];
+    it.each(policies)(`${boundary}: valid retry policy %# -> accepted without mutation`, (policy) => {
+      const value = fixture();
+      const { merge_policy, ...limits } = policy;
+      const retry_policy = { ...limits, stop_on_child_contract_error: true };
+      const ledger = readyLedger({ ...value.plan, merge_policy, retry_policy },
+        value.artifacts[value.intake.artifact_path], value.intake.artifact_path);
+      const before = structuredClone(ledger);
 
-        expect(() => validate(ledger)).not.toThrow();
-        expect(ledger).toEqual(before);
-      });
+      expect(() => validate(ledger)).not.toThrow();
+      expect(ledger).toEqual(before);
+    });
 
-      const bounded = { retry_count_is_terminal: true, max_same_failure_repeats: 3,
-        max_wall_clock_minutes: 180, stop_on_child_contract_error: true };
-      const invalid: Record<string, unknown>[] = [
-        { retry_count_is_terminal: true, stop_on_child_contract_error: true },
-        { ...bounded, unknown: true },
-        { ...bounded, stop_on_child_contract_error: false },
-        { ...bounded, retry_count_is_terminal: 'true' },
-        { ...bounded, max_same_failure_repeats: 0 },
-        { ...bounded, max_wall_clock_minutes: Number.MAX_SAFE_INTEGER + 1 },
-        { ...bounded, max_same_failure_repeats: null },
-        { ...bounded, max_same_failure_repeats: null, max_wall_clock_minutes: null },
-      ];
-      for (const key of Object.keys(bounded)) {
-        const missing: Record<string, unknown> = { ...bounded };
-        delete missing[key];
-        invalid.push(missing);
-      }
-      it.each(invalid)(`${boundary}: ${shape} malformed retry policy %# -> rejected without mutation`, (retry_policy) => {
-        const value = fixture();
-        const ledger = shape === 'legacy'
-          ? { ...legacy(), merge_policy: 'supervisor-auto', retry_policy }
-          : readyLedger({ ...value.plan, merge_policy: 'supervisor-auto', retry_policy },
-            value.artifacts[value.intake.artifact_path], value.intake.artifact_path);
-        const before = structuredClone(ledger);
-
-        expect(() => validate(ledger)).toThrow();
-        expect(ledger).toEqual(before);
-      });
+    const bounded = { retry_count_is_terminal: true, max_same_failure_repeats: 3,
+      max_wall_clock_minutes: 180, stop_on_child_contract_error: true };
+    const invalid: Record<string, unknown>[] = [
+      { retry_count_is_terminal: true, stop_on_child_contract_error: true },
+      { ...bounded, unknown: true },
+      { ...bounded, stop_on_child_contract_error: false },
+      { ...bounded, retry_count_is_terminal: 'true' },
+      { ...bounded, max_same_failure_repeats: 0 },
+      { ...bounded, max_wall_clock_minutes: Number.MAX_SAFE_INTEGER + 1 },
+      { ...bounded, max_same_failure_repeats: null },
+      { ...bounded, max_same_failure_repeats: null, max_wall_clock_minutes: null },
+    ];
+    for (const key of Object.keys(bounded)) {
+      const missing: Record<string, unknown> = { ...bounded };
+      delete missing[key];
+      invalid.push(missing);
     }
+    it.each(invalid)(`${boundary}: malformed retry policy %# -> rejected without mutation`, (retry_policy) => {
+      const value = fixture();
+      const ledger = readyLedger({ ...value.plan, merge_policy: 'supervisor-auto', retry_policy },
+        value.artifacts[value.intake.artifact_path], value.intake.artifact_path);
+      const before = structuredClone(ledger);
+
+      expect(() => validate(ledger)).toThrow();
+      expect(ledger).toEqual(before);
+    });
   }
 
   it('readyLedger: new planning value -> validates without legacy state or input mutation', () => {
@@ -102,6 +96,9 @@ describe('create-ledger planning storage compatibility', () => {
     for (const key of [...rootState, 'suggested_but_excluded', 'backlog_candidates']) {
       expect(Object.hasOwn(ledger, key)).toBe(false);
     }
+    expect(ledger).not.toHaveProperty('version');
+    expect(ledger).toMatchObject({ created_by: 'create-ledger', status: 'ready', run_id: value.plan.lane_id,
+      lane_id: value.plan.lane_id, dependency_reasons: value.plan.dependency_reasons, preflight_overlap: 1 });
     expect(ledger.lanes).toEqual(value.plan.lanes);
     for (const validate of validators) expect(() => validate(ledger)).not.toThrow();
     expect(JSON.stringify(value)).toBe(before);
@@ -114,7 +111,7 @@ describe('create-ledger planning storage compatibility', () => {
 
   for (const key of [...rootState, ...laneState]) {
     it(`validators: partial legacy missing ${key} -> rejected without backfill`, () => {
-      const ledger = legacy();
+      const ledger = withExecutionState();
       const target = rootState.includes(key) ? ledger : ledger.lanes[0];
       delete target[key];
       const before = JSON.stringify(ledger);
@@ -124,9 +121,9 @@ describe('create-ledger planning storage compatibility', () => {
     });
   }
 
-  it('validators: full legacy -> original approvals remain valid but execution state never grants intake', () => {
+  it('validators: full execution state -> rejected without altering files or the approved plan', () => {
     const value = fixture();
-    const ledger = legacy();
+    const ledger = withExecutionState();
     const temp = mkdtempSync(resolve(tmpdir(), 'fluo-4096-legacy-'));
     const bytes = `${JSON.stringify(ledger, null, 2)}\n`;
     const path = resolve(temp, `.omo/ledgers/${ledger.lane_id}.json`);
@@ -135,8 +132,8 @@ describe('create-ledger planning storage compatibility', () => {
       mkdirSync(resolve(temp, '.omo/ledgers'), { recursive: true });
       writeFileSync(path, bytes);
 
-      for (const validate of validators) expect(() => validate(ledger)).not.toThrow();
-      expect(() => readIntake(temp, path, repository, 4101)).toThrow('ready planning ledger');
+      for (const validate of validators) expect(() => validate(ledger)).toThrow();
+      expect(() => readIntake(temp, path, repository, 4101)).toThrow();
       expect(planIsCanonical(value.plan, value.artifacts[value.intake.artifact_path])).toBe(true);
       for (const approval of value.approvals) {
         expect(approvalBinding(approval, value.artifacts[value.intake.artifact_path], value.plan)).toBe(approval.binding_sha256);
@@ -157,7 +154,7 @@ describe('create-ledger planning storage compatibility', () => {
     it(`dependency reasons: malformed coverage ${JSON.stringify(reasons)} -> rejected by every boundary`, () => {
       const value = fixture();
       const plan = { ...value.plan, dependency_reasons: reasons };
-      const ledger = { ...legacy(), dependency_reasons: reasons };
+      const ledger = readyLedger(plan, value.artifacts[value.intake.artifact_path], value.intake.artifact_path);
 
       expect(planIsCanonical(plan, value.artifacts[value.intake.artifact_path])).toBe(false);
       for (const validate of validators) expect(() => validate(ledger)).toThrow();
@@ -186,6 +183,7 @@ describe('create-ledger planning storage compatibility', () => {
   });
 
   for (const mutation of [
+    { version: 2 }, { created_by: 'create-lane' }, { run_id: 'another-run' },
     { created_by: 'other' }, { authority_scope: {} }, { source: {} },
     { base_branch: 'bad..branch' }, { unknown: true }, { status: 'running' },
   ]) {
@@ -215,24 +213,33 @@ describe('create-ledger planning storage compatibility', () => {
   });
 
   it('dependency reasons: string prerequisite -> cannot impersonate a numeric graph edge', () => {
-    const ledger = { ...legacy(), dependency_graph: { '4103': ['4101'] },
+    const value = fixture();
+    const ledger = { ...readyLedger(value.plan, value.artifacts[value.intake.artifact_path], value.intake.artifact_path),
+      dependency_graph: { '4103': ['4101'] },
       dependency_reasons: [reason] };
 
     for (const validate of validators) expect(() => validate(ledger)).toThrow();
   });
 
-  it('assertSameHeadReview: planning has no head -> fails closed with the canonical error', () => {
+  it('validators: matching issue progress and head -> cannot grant review credit in a plan', () => {
     const value = fixture();
-    const ledger = readyLedger(value.plan, value.artifacts[value.intake.artifact_path], value.intake.artifact_path);
-    const verdict = {
-      version: 1, lane_id: ledger.lane_id, issue_number: 4101, reviewer: 'code',
-      verdict: 'pass', head_sha: 'a'.repeat(40), blockers: [],
-    };
+    const artifact = value.artifacts[value.intake.artifact_path];
+    const progress = { issue_progress: { '4101': { head_sha: 'a'.repeat(40) } } };
+    const ledger = { ...readyLedger(value.plan, artifact, value.intake.artifact_path), ...progress };
 
-    expect(() => assertSameHeadReview(verdict, ledger)).toThrow('review must bind the same head and lane identity');
-    const historical = legacy();
-    historical.issue_progress = { '4101': { head_sha: verdict.head_sha } };
-    expect(() => assertSameHeadReview(verdict, historical)).not.toThrow();
-    expect(() => assertSameHeadReview({ ...verdict, head_sha: 'b'.repeat(40) }, historical)).toThrow();
+    expect(planIsCanonical({ ...value.plan, ...progress }, artifact)).toBe(false);
+    for (const validate of validators) expect(() => validate(ledger)).toThrow();
+  });
+
+  it.each(['preflight_overlap', 'dependency_reasons'])('validators: absent %s -> rejected even without edges', (key) => {
+    const value = fixture();
+    const artifact = value.artifacts[value.intake.artifact_path];
+    const plan = { ...value.plan, dependency_graph: {}, dependency_reasons: [] };
+    const ledger = readyLedger(plan, artifact, value.intake.artifact_path);
+    delete plan[key];
+    delete ledger[key];
+
+    expect(planIsCanonical(plan, artifact)).toBe(false);
+    for (const validate of validators) expect(() => validate(ledger)).toThrow();
   });
 });

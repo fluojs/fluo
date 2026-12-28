@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { lstatSync, mkdirSync, realpathSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
@@ -29,32 +29,6 @@ export function repositoryKey(url) {
 
 const entryAt = path => lstatSync(path, { throwIfNoEntry: false });
 
-// Historical data is a conflict signal only. Never revive workers or use old grants.
-function checkLegacy(root, primary, issue) {
-  requireThat(!git(root, 'for-each-ref', `refs/fluo/issue-ownership/${issue}`), 'Legacy ownership ref');
-  for (const base of new Set([root, primary])) {
-    const state = join(base, '.omo');
-    for (const name of ['lanes', 'lanes-v4']) {
-      const path = join(state, name);
-      if (!entryAt(path)) { continue; }
-      for (const file of readdirSync(path).filter(item => item.endsWith('.json'))) {
-        const lane = JSON.parse(readFileSync(join(path, file), 'utf8'));
-        requireThat(lane.version === 2 || (lane.issues && !Array.isArray(lane.issues) &&
-          typeof lane.issues === 'object' && !Object.hasOwn(lane.issues, issue)), 'Legacy issue requires manual reconciliation');
-      }
-    }
-    const file = join(state, 'dispatch-budget.sqlite');
-    if (entryAt(file)) {
-      using db = new DatabaseSync(file, { readOnly: true });
-      for (const table of ['reservations', 'v5_owners']) {
-        if (db.prepare('SELECT 1 FROM sqlite_master WHERE name=?').get(table)) {
-          requireThat(!db.prepare(`SELECT 1 FROM ${table} WHERE issue=?`).get(issue), 'Legacy worker ownership');
-        }
-      }
-    }
-  }
-}
-
 function storage(primary, create) {
   const path = join(primary, '.omo');
   if (create) { mkdirSync(path, { recursive: true, mode: 0o700 }); }
@@ -76,7 +50,7 @@ function ownership(root, repository, issue, action, token, ...args) {
     requireThat(repositoryKey(git(root, 'remote', 'get-url', '--all', ...options, 'origin')) === repo, 'Origin mismatch');
   }
   const primary = dirname(realpathSync(git(root, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
-  checkLegacy(root, primary, issue);
+  requireThat(!git(root, 'for-each-ref', `refs/fluo/issue-ownership/${issue}`), 'Unresolved ownership ref');
   const checkout = directory(root);
   const branch = git(root, 'branch', '--show-current');
   const key = `${repo}#${issue}`;

@@ -4,7 +4,6 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { promisify } from 'node:util';
 import { assertOwner } from './ownership.mjs';
@@ -196,20 +195,15 @@ test('guard: GitHub aliases agree but origin, push destination or branch drift b
   assert.throws(() => assertOwner(first, 'example/repo', 42, token), /branch changed/);
 });
 
-test('claim: legacy issue or unresolved worker at the primary root prevents new work', t => {
+test('claim: live ownership ref prevents assignment without altering it', t => {
   const { root, first, token, run } = fixture(t);
-  const state = join(root, '.omo');
-  mkdirSync(join(state, 'lanes'), { recursive: true });
-  const legacy = join(state, 'lanes', 'prior.json');
-  writeFileSync(legacy, JSON.stringify({ version: 4, issues: { 42: {} } }));
+  const ref = 'refs/fluo/issue-ownership/42';
+  const head = git(root, 'rev-parse', 'HEAD');
+  git(root, 'update-ref', ref, head);
 
-  assert.throws(() => run(first, 'claim', token, closed), /Legacy issue/);
+  assert.throws(() => run(first, 'claim', token, closed), /Unresolved ownership ref/);
 
-  assert.ok(readFileSync(legacy, 'utf8').includes('42'));
-  using db = new DatabaseSync(join(state, 'dispatch-budget.sqlite'));
-  db.exec('CREATE TABLE v5_owners(issue INTEGER); INSERT INTO v5_owners VALUES (43)');
-  assert.throws(() => execFileSync(process.execPath, [cli, 'claim', join(root, 'origin.git'), '43', token, closed],
-    { cwd: first, stdio: 'pipe' }), /Legacy worker/);
+  assert.equal(git(root, 'rev-parse', ref), head);
 });
 
 test('claim: dirty checkout and redirected state are rejected without modifying files', t => {

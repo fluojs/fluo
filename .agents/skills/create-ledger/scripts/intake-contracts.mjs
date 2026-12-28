@@ -2,8 +2,8 @@ import { basename } from 'node:path';
 
 import { searchArtifact } from '../../search-issue/scripts/publication.mjs';
 
-const artifactPattern =
-  /^\.omo\/search-issue\/artifacts\/(?:legacy\/)?([A-Za-z0-9][A-Za-z0-9+._-]*)\.json$/u;
+export const artifactPattern =
+  /^\.omo\/search-issue\/artifacts\/([A-Za-z0-9][A-Za-z0-9+._-]*)\.json$/u;
 const safeRunId = /^(?!.*(?:\.|\.lock)$)[A-Za-z0-9][A-Za-z0-9+._-]*$/u;
 const issueNumberPattern = /^[1-9][0-9]*$/u;
 const recommendationFlags = new Set(['--recommend-issues', '-ri']);
@@ -62,6 +62,9 @@ export const parseCreateLaneInvocation = (args) => {
       artifact_path: values[0],
       recommend_issues: recommendIssues,
     };
+  }
+  if (values.some((value) => value.startsWith('.omo/'))) {
+    return { reason: 'mixed_input' };
   }
   return {
     mode: 'verbal',

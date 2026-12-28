@@ -29,7 +29,7 @@ const setup = () => {
   chmodSync(stub, 0o755);
   const domain = json(resolve(root, '.agents/skills/search-issue/references/domain.json'));
   put(resolve(directory, 'gh.json'), { labels: domain.labels });
-  const out = resolve(directory, 'run');
+  const out = resolve(directory, '.omo/search-issue/registrations/runtime-regression');
   const input = resolve(directory, 'input.json');
   put(input, { run_id: 'runtime-regression', repository: 'fluojs/fluo',
     intake: fixture.intake, authority: fixture.authority });
@@ -131,11 +131,11 @@ describe('#4786 issue as preflight', () => {
     const expected = previews.map((body, index) => issueDigest({ title: ledger.drafts[index].title, body }));
     expect(artifact.selected_issues).toEqual([8001, 8002]);
     expect(artifact.issue_digests).toEqual(expected);
-    expect(() => assertContract('search-artifact-v2', artifact)).not.toThrow();
-    expect(() => assertContract('search-artifact-v2', { ...artifact, issue_digests: [...expected].reverse() }))
+    expect(() => assertContract('search-artifact', artifact)).not.toThrow();
+    expect(() => assertContract('search-artifact', { ...artifact, issue_digests: [...expected].reverse() }))
       .toThrow('sha256');
     const short = { ...artifact, issue_digests: expected.slice(1) };
-    expect(() => assertContract('search-artifact-v2', { ...short, sha256: searchArtifactDigest(short) }))
+    expect(() => assertContract('search-artifact', { ...short, sha256: searchArtifactDigest(short) }))
       .toThrow('one-to-one');
   });
 
@@ -179,6 +179,47 @@ describe('#4786 issue as preflight', () => {
     expect(result.stderr).toContain('Missing or changed approved text');
     expect(run.ledger().handoff).toBeNull();
     expect(existsSync(resolve(run.directory, '.omo/search-issue/artifacts'))).toBe(false);
+  });
+
+  it('resume: a completed registration without its original digest cannot be reused or backfilled', () => {
+    const run = setup();
+    run.ready();
+    run.ok('register');
+    run.ok('publish');
+    const ledger = run.ledger();
+    const target = resolve(run.directory, ledger.handoff.artifact_path);
+    const artifact = readFileSync(target, 'utf8');
+    const calls = run.calls();
+    delete ledger.registration_results[0].issue_digest;
+    run.save(ledger);
+
+    for (const command of ['resume', 'register', 'publish']) {
+      const result = run.cli(command);
+
+      expect(result.status).not.toBe(0);
+      expect(result.stderr).toContain('Missing or changed approved text');
+      expect(run.ledger()).toEqual(ledger);
+      expect(readFileSync(target, 'utf8')).toBe(artifact);
+      expect(run.calls()).toEqual(calls);
+    }
+  });
+
+  it('publish: a conflicting artifact blocks completion without overwriting the existing file', () => {
+    const run = setup();
+    run.ready();
+    run.ok('register');
+    const directory = resolve(run.directory, '.omo/search-issue/artifacts');
+    mkdirSync(directory, { recursive: true });
+    const target = resolve(directory, 'runtime-regression.json');
+    const conflict = JSON.stringify({ selected_issues: [123] });
+    writeFileSync(target, conflict);
+
+    const result = run.cli('publish');
+
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('Existing artifact differs');
+    expect(readFileSync(target, 'utf8')).toBe(conflict);
+    expect(run.ledger().handoff).toBeNull();
   });
 
   it('register: evidence cannot impersonate an unrelated registration marker', () => {
@@ -314,6 +355,18 @@ describe('#4095 search runtime', () => {
     expect(existsSync(run.out)).toBe(false);
     expect(run.calls()).toEqual([]);
   });
+  it('init: mismatched registration directory -> no ledger is published', () => {
+    const run = setup();
+    put(run.input, { ...json(run.input), run_id: 'another-registration' });
+
+    const result = run.cli('init', '--input', run.input);
+
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('run_id');
+    expect(existsSync(resolve(run.out, 'ledger.json'))).toBe(false);
+    expect(run.calls()).toEqual([]);
+  });
+
   it('ledger: production and fixture validate against one schema', async () => {
     const run = setup();
     run.ready();

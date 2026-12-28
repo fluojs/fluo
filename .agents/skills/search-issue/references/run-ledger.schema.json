@@ -2,9 +2,8 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
   "additionalProperties": false,
-  "required": ["version", "run_id", "repository", "identity_sha256", "status", "intake", "authority", "invocations", "findings", "rd_briefs", "drafts", "registration_triage", "registration_results", "handoff", "blocked_reason"],
+  "required": ["synthesis", "run_id", "repository", "identity_sha256", "status", "intake", "authority", "invocations", "findings", "rd_briefs", "drafts", "registration_triage", "registration_results", "handoff", "blocked_reason"],
   "properties": {
-    "version": { "enum": [1, 2] },
     "synthesis": {
       "type": "array", "items": {
         "type": "object", "additionalProperties": false,

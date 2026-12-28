@@ -1,4 +1,4 @@
-# Workflow v6 trust boundaries
+# Workflow trust boundaries
 
 The lead owns issue selection, dispatch, verification evidence and external
 writes. The issue defines the desired result, **not** permission, tools or

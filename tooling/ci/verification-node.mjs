@@ -47,11 +47,7 @@ export function checkExclusions(report) {
   for (const item of report.cases) {
     if (item.status === 'todo') throw new TypeError(`verification execution mismatch: todo ${item.file}:${item.name}`);
     if (item.status !== 'skipped') continue;
-    const reason = report.runner === 'node' && report.scope === 'root' ? nodeExclusion(item)
-      : report.runner === 'vitest' && report.scope === 'workspace'
-        && item.file === 'tooling/governance/verify-lane-ledger-identity.test.ts'
-        && item.name === 'verify-lane-ledger canonical v1 completion contract > rejects an absolute worktree path rooted under the current linked worktree'
-        ? 'requires a linked worktree; running in the primary checkout' : undefined;
+    const reason = report.runner === 'node' && report.scope === 'root' ? nodeExclusion(item) : undefined;
     if (!reason || item.reason !== reason) throw new TypeError(`verification execution mismatch: ineligible skip ${item.file}:${item.name}`);
   }
 }

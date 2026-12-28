@@ -96,15 +96,11 @@ const requiredShippedContractPaths = [
   '.agents/skills/docs-sync-guardian/references/workflow.md',
   '.agents/workflow-contracts/blocker.schema.json',
   '.agents/workflow-contracts/contracts.mjs',
-  '.agents/workflow-contracts/event.schema.json',
-  '.agents/workflow-contracts/lane-dag-binding.schema.json',
-  '.agents/workflow-contracts/lane-ledger-v2.schema.json',
-  '.agents/workflow-contracts/local-review-verdict.schema.json',
-  '.agents/workflow-contracts/receipt.schema.json',
-  '.agents/workflow-contracts/review-preflight.schema.json',
-  '.agents/workflow-contracts/review-verdict.schema.json',
+  '.agents/workflow-contracts/issue-approval.mjs',
+  '.agents/workflow-contracts/lane-storage.mjs',
+  '.agents/workflow-contracts/ledger.schema.json',
   '.agents/workflow-contracts/schema-validator.mjs',
-  '.agents/workflow-contracts/search-artifact-v2.schema.json',
+  '.agents/workflow-contracts/search-artifact.schema.json',
 ] as const;
 
 describe('OMO native asset manifest', () => {
@@ -253,6 +249,6 @@ describe('OMO native asset manifest', () => {
     expect(plan).toContain('.agents/skills/create-ledger/SKILL.md');
     expect(plan).toContain('.agents/skills/execute-lane/SKILL.md');
     expect(plan).toContain('.omo/search-issue/artifacts/');
-    expect(plan).toContain('.omo/lanes/');
+    expect(plan).toContain('.omo/ledgers/');
   });
 });

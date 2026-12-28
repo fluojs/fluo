@@ -12,25 +12,26 @@
       "approval_id": "approval-lane-4101-runtime-confirmed-issues",
       "approved": true,
       "issue_numbers": [4101],
-      "binding_sha256": "8b32135b56ad44c9d129a1d7a778b2707ee16c38e42d3bff05afe853ababa019"
+      "binding_sha256": "88ead81ed27f06436a66215887f785f004fa45e6b5f475dcb419abafa5a07046"
     },
     {
       "gate": "suggested-additions",
       "approval_id": "approval-lane-4101-runtime-suggested-additions",
       "approved": true,
       "issue_numbers": [],
-      "binding_sha256": "07d28a4ceb2e6e94dbc989dcc0f6d0492ec03d6e6e675601aed17d062c84716c"
+      "binding_sha256": "3a1a50bf559c329c4415b50952e982a7d81d03925148b53dcdac1e6fedeb8682"
     },
     {
       "gate": "lane-plan",
       "approval_id": "approval-lane-4101-runtime-lane-plan",
       "approved": true,
       "release_handoff_attestations": [],
-      "binding_sha256": "ac939bed807266dde94212a08f0fb6abc26efda652839ae79f202fd6d945db5e"
+      "binding_sha256": "27c18a45868f7d78940b469adb30091211305f9ce1226b4882f1c6ac930df6ef"
     }
   ],
   "plan": {
-    "version": 2,
+    "preflight_overlap": 1,
+    "dependency_reasons": [],
     "lane_id": "lane-4101-runtime",
     "base_branch": "main",
     "source": {

@@ -146,11 +146,3 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const result = flags.length ? { companions, nodeImpact: selectNodeImpact(paths, flags.includes('--resource-impact')) } : companions;
   process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
 }
-
-// Preserve a selected concurrent check even if the final diff turns out to be narrower.
-export function verificationOrder(requirements, paths) {
-  const nodeImpact = selectNodeImpact(paths);
-  const concurrent = requirements.filter(check => check.command === 'pnpm test:node');
-  return { focused: requirements.filter(check => check.command !== 'pnpm test:node'), concurrent,
-    nodeImpact: { ...nodeImpact, needsPreflight: nodeImpact.impacted && !concurrent.length } };
-}

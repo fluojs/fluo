@@ -1,30 +1,17 @@
-# Workflow v6 migration
+# Start with the issue
 
-The session is disposable. The issue persists. Preserve what Git and GitHub
-have actually recorded.
+1. Confirm that all previous workers and commands have stopped. Keep existing
+   files, branches, worktrees and evidence intact. Do not import a previous
+   execution, convert a ledger or copy approvals into a new plan.
+2. [Create a ledger](skills/create-ledger/SKILL.md) from the current search
+   result, issue numbers or a verbal selection. The ledger binds the selected
+   issues and grants, not progress. Use a fresh ID. Do not reuse a prior format.
+3. [Check the issue](skills/issue-preflight/SKILL.md) against the code. Resolve
+   any gap in that same issue. Use the published title and body directly.
+4. [Assign one writer](skills/execute-lane/SKILL.md) and verify the resulting
+   HEAD. Require new checks and independent reviews for every attempt.
 
-1. Stop old dispatchers. Confirm that workers **and commands** are no longer
-   writing. Do not clear locks, overwrite checkouts or delete activity records.
-2. Keep the [published planning ledger](skills/create-ledger/SKILL.md), source
-   and approvals. Read them in place; never import execution state. Legacy
-   `.omo/lanes/` and `.omo/lanes-v4/` files are historical evidence, not a
-   way to claim a new session. Resolve outstanding ownership before cutover.
-3. Read the issue as written. Fix genuine gaps there with approval; do not
-   transcribe it into a separate contract. Follow [execute-lane](skills/execute-lane/SKILL.md).
-4. For an interrupted issue, use the [first push boundary](skills/execute-lane/references/ownership.md).
-   Preserve local work without adopting it. Reconcile any possible external
-   write first. Never issue a replacement PR to repair a lost response.
-
-## What changed
-
-| Former responsibility | Now |
-| --- | --- |
-| Decision loop, checkpoints and worker transport | OMO tasks and explicit lead decisions; no worker replay or persisted execution cursor |
-| Preflight contract generation and proof transfer | Issue text, direct evidence and fresh independent review on the actual commit |
-| Candidate adoption and cross-head review retention | Fresh checks and review, even for prior local commits |
-| Scheduling and failure recovery | Lead coordination, exclusive ownership, bounded failures and retrospective observations |
-| Observed PR, CI and merge state | Git and GitHub read before each write and confirmed after it |
-
-Keep historical schema and receipt readers for prior data and independent
-verification. They do not authorize action. No fallback to the read-only
-OpenCode archive. Rolling back tools never rolls back a user's work.
+An interruption does not revoke a failure or confirm a remote write. Check
+[ownership and the first push boundary](skills/execute-lane/references/ownership.md)
+before starting again. Reconcile any possible external effect against Git
+and GitHub. Never guess at a missing result or reset an unknown retry budget.
