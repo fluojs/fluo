@@ -47,6 +47,6 @@ signal을 등록하지 않습니다. 이 option은 native body parsing이나 HEA
 바꾸지 않습니다. Projection, validation error, request 순서는 HTTP가 소유합니다.
 HTTP의 [입력 정책 계약](../../../http/docs/guides/input-policies.ko.md#명시적-입력-정책)을 참고하세요.
 
-**근거:** `src/types.ts`, `src/bootstrap.ts`,
-`../testing/src/input-materialization.e2e.test.ts`는 option, composition,
+**근거:** [`src/types.ts`](../../src/types.ts), [`src/bootstrap.ts`](../../src/bootstrap.ts),
+[`packages/testing/src/input-materialization.e2e.test.ts`](../../../testing/src/input-materialization.e2e.test.ts)는 option, composition,
 application boundary 회귀의 확인 위치입니다.

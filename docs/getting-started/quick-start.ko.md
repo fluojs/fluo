@@ -184,5 +184,5 @@ curl http://localhost:3000/greeting
 - 생성된 Bun, Cloudflare Workers 애플리케이션은 `fluo dev` 명령 추상성을 유지하면서 runtime-owned watch/reload 동작을 기본값으로 사용하고, fluo 소유 restart-on-watch 계약이 필요하면 `fluo dev --runner fluo`를 제공합니다.
 - 생성된 Bun 애플리케이션의 production script는 build 이후 runtime-native 명령을 사용하고, 생성된 Cloudflare Workers 애플리케이션은 `start` 대신 Wrangler `preview`/`deploy` script를 사용합니다. Deno 생성은 제거되었으며 명시적 Deno 요청은 이전 안내와 함께 실패합니다([Deno 이전 가이드](./migrate-from-deno.ko.md) 참고).
 - 기본 생성 애플리케이션은 runtime `/health`와 starter-owned `/greeting`을 노출합니다.
-- `fluo new` 스타터 변형은 CLI README와 지원 매트릭스에 문서화된 유지보수 대상 스타터 매트릭스에 맞춰집니다.
+- `fluo new` 스타터 변형은 [CLI 스타터 가이드](../../packages/cli/docs/guides/scaffolding.ko.md)와 지원 매트릭스에 문서화된 유지보수 대상 스타터 매트릭스에 맞춰집니다.
 - `fluo new --dry-run`은 읽기 전용 preview 경로입니다. 프로젝트 파일 작성, dependency 설치, git 초기화, CLI update 확인 없이 starter plan과 dependency 세트를 해석합니다.

@@ -357,7 +357,7 @@ examples/react-vite-ssr/
 ## 관련 문서
 
 - `../react-stable-ssr/README.ko.md` — explicit-asset `0.1.0` SSR baseline
-- `../../packages/react/README.ko.md` — React package 및 Vite manifest contract
+- [React](../../packages/react/README.ko.md) — [Vite manifest 계약](../../packages/react/docs/vite-asset-manifest.ko.md)
 - `../../packages/vite/README.ko.md` — Vite build의 TC39 decorator transform boundary
 - `../../docs/contracts/behavioral-contract-policy.ko.md` — behavior/docs/test alignment rule
 

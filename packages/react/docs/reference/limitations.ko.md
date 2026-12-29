@@ -2,7 +2,7 @@
 
 [패키지](../../README.ko.md) · [문서 목록](../README.ko.md) · [English](./limitations.md)
 
-공식 starter의 demo session과 process-local private product는 production authentication이나 durable storage가 아닙니다. [제품 수용 guide](../../../../docs/guides/react-product-acceptance.ko.md)는 원래 수치 FAIL/INCONCLUSIVE, 필수 correctness/stability/cleanup, 1시간 수용 soak와 scheduled 2시간 default를 구분합니다. 원래 수치 판정은 공개된 비차단 diagnostics이며, 증거 품질 실패와 Fluo measured/warmup error는 계속 차단 조건입니다. Physical mobile/tablet 검증은 #3906으로 유보되었으며 PASS가 아닙니다. [장시간 세션 guide](../../../../docs/guides/react-long-session-reliability.ko.md)와 실제 receipt를 확인하세요. Shipped code나 이 README만으로 현재 checkout의 제품 수용 통과를 판단할 수 없습니다.
+공식 starter의 demo session과 process-local private product는 production authentication이나 durable storage가 아닙니다. [제품 수용 guide](../../../../docs/guides/react-product-acceptance.ko.md)는 원래 수치 FAIL/INCONCLUSIVE, 필수 correctness/stability/cleanup, 1시간 수용 soak와 scheduled 2시간 default를 구분합니다. 원래 수치 판정은 공개된 비차단 diagnostics이며, 증거 품질 실패와 Fluo measured/warmup error는 계속 차단 조건입니다. Physical mobile/tablet 검증은 #3906으로 유보되었으며 PASS가 아닙니다. [장시간 세션 guide](../../../../docs/guides/react-long-session-reliability.ko.md)와 실제 receipt를 확인하세요. 배포된 코드나 이 제한 사항 목록만으로는 현재 체크아웃이 제품 수용 기준을 충족했는지 판단할 수 없습니다.
 
 현재 이 패키지가 제공하지 않는 것은 다음입니다.
 

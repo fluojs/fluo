@@ -42,7 +42,7 @@ Request.clone 실패는 Next adapter 결함이 아닙니다. `rawBody: true`만�
 `api: { bodyParser: false }` export를 유지합니다. Upstream에서 파싱한 host body로 원래
 byte를 복구할 수는 없습니다.
 
-근거: `src/body-parser.test.ts`, `src/head-routing-public-types.test.ts`의 cold 공개
-declaration 테스트, `e2e/fixture/backend.ts`와 `e2e/next.test.mjs`. Production fixture는
+근거: [`src/body-parser.test.ts`](../../src/body-parser.test.ts), [`src/head-routing-public-types.test.ts`](../../src/head-routing-public-types.test.ts)의 cold 공개
+declaration 테스트, [`e2e/fixture/backend.ts`](../../e2e/fixture/backend.ts)와 [`e2e/next.test.mjs`](../../e2e/next.test.mjs). Production fixture는
 App/Pages route에서 request/header 재작성 없이 이 공개 callback을 사용하며 default
 위임, UTF-8 limit, raw byte, 빈/잘못된/비-JSON 입력, 인증 우선순위를 검증합니다.

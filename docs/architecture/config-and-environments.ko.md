@@ -22,7 +22,7 @@
 | Case | Rule | Source anchor |
 | --- | --- | --- |
 | 여러 source에 존재하는 plain object | key 기준으로 deep merge 됩니다. | `packages/config/src/load.ts` |
-| 배열과 primitive | 우선순위가 더 높은 값이 낮은 값을 대체합니다. | `packages/config/src/load.ts`, `packages/config/README.md` |
+| 배열과 primitive | 우선순위가 더 높은 값이 낮은 값을 대체합니다. | `packages/config/src/load.ts`, [객체 단위 딥 머지](../../packages/config/docs/guides/merging.ko.md), `packages/config/README.md` |
 | env file이 없음 | 해당 source는 `{}`로 처리되고 load는 계속됩니다. | `packages/config/src/load.ts` |
 | 제거된 단수 경로 입력 | `envFile`과 `envFilePath`는 공개 option이 아닙니다. 둘 중 하나를 한 entry의 `envFilePaths` 목록으로 이행합니다. | `packages/config/src/types.ts`, `packages/config/src/public-api.test.ts` |
 | `envFilePaths` 목록 순서 | 낮은 우선순위에서 높은 우선순위로 병합되므로 뒤쪽 entry가 이깁니다. | `packages/config/src/load.ts`, `packages/config/src/load-env-file-paths.test.ts` |
@@ -36,7 +36,7 @@
 
 | Rule | Statement | Source anchor |
 | --- | --- | --- |
-| Merge before schema validation | `schema` validator는 모든 설정 source가 병합된 뒤 실행됩니다. | `packages/config/src/load.ts`, `packages/config/README.md` |
+| Merge before schema validation | `schema` validator는 모든 설정 source가 병합된 뒤 실행됩니다. | `packages/config/src/load.ts`, [객체 단위 딥 머지](../../packages/config/docs/guides/merging.ko.md), `packages/config/README.md` |
 | Fail-fast startup | 초기 load 중 `schema`가 issue를 보고하면 config load는 code `INVALID_CONFIG`를 가진 `FluoError`를 발생시킵니다. | `packages/config/src/load.ts` |
 | No partial snapshot | 유효하지 않은 설정은 전체가 거부됩니다. load 경로는 부분 병합 결과를 반환하지 않습니다. | `packages/config/src/load.ts` |
 | Reload keeps previous snapshot on listener failure | reload 중 listener가 실패하면 이전 스냅샷이 복원됩니다. | `packages/config/src/module.ts` |
@@ -89,7 +89,7 @@ ConfigModule.forRoot({
 | --- | --- | --- |
 | No direct environment reads in packages | 패키지는 `process.env`를 직접 읽어서는 안 됩니다. | `docs/contracts/behavioral-contract-policy.md`, `docs/CONTEXT.md` |
 | Config entry boundary | 설정은 애플리케이션 경계에서 `@fluojs/config`를 통해 유입된 뒤, 명시적 매개변수나 주입된 서비스 형태로 패키지 코드에 들어가야 합니다. | `docs/contracts/behavioral-contract-policy.md`, `packages/config/README.md` |
-| No ambient process scan | `@fluojs/config`는 호출자가 명시적 `processEnv` 스냅샷을 전달하지 않는 한 live `process.env`를 스캔하지 않습니다. | `packages/config/src/load.ts`, `packages/config/src/load.test.ts`, `packages/config/README.md` |
+| No ambient process scan | `@fluojs/config`는 호출자가 명시적 `processEnv` 스냅샷을 전달하지 않는 한 live `process.env`를 스캔하지 않습니다. | `packages/config/src/load.ts`, `packages/config/src/load.test.ts`, [명확한 소스 우선순위](../../packages/config/docs/guides/environment.ko.md), `packages/config/README.md` |
 | Package consumption path | 런타임 코드는 패키지 내부에서 `process.env`를 호출하는 대신, 주입된 `ConfigService` 또는 명시적 옵션을 통해 설정을 소비해야 합니다. | `packages/config/src/module.ts`, `packages/config/src/service.ts` |
 | Reload activation | 프로세스 내부 config reload는 명시적 기능입니다. watch 모드는 호출자가 `watch: true`를 켰을 때만 활성화됩니다. | `packages/config/src/load.ts`, `docs/architecture/dev-reload-architecture.md` |
 

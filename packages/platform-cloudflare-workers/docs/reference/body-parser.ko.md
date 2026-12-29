@@ -19,6 +19,6 @@ Header와 native Request identity를 보존하고 runtime clone 경로는 원본
 수 있게 남깁니다. Multipart는 독립적으로 유지합니다. 파싱은 HTTP middleware/guard보다
 먼저이므로 text만으로 인증 순서를 보장하지 않습니다. Callback 위임, 오류, 빈 body,
 cancellation 협력은 [HTTP 계약과 matrix](../../../http/docs/reference/body-parser.ko.md#bounded-body-parser-policy)를
-참고하세요. `src/body-parser.test.ts`는 공통 wire fixture로 실제 adapter를 실행하고
+참고하세요. [`src/body-parser.test.ts`](../../src/body-parser.test.ts)는 공통 wire fixture로 실제 adapter를 실행하고
 `waitUntil` lifecycle을 관찰합니다. 로컬 Web conformance이며 deployed Cloudflare isolate
 테스트를 했다는 주장은 아닙니다.

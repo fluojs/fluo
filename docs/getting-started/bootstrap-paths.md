@@ -8,7 +8,7 @@ This page owns HTTP application creation for the current checkout: `FluoFactory.
 | --- | --- | --- |
 | `FluoFactory.create` from `@fluojs/runtime` with an adapter | Creating any HTTP application shell | Returns after module/lifecycle/dispatcher initialization without listening. Factory owns middleware composition and failure cleanup. Pass `logger` and a host-owned `shutdownRegistration` explicitly when needed. |
 | `FluoFactory.createApplicationContext` from `@fluojs/runtime` | DI and lifecycle work without HTTP | Returns an application context without an HTTP listener; the caller closes it. |
-| Workers/Next.js host-owned entry points | Connecting Fluo to a host request dispatcher | Activation does not necessarily bind a socket. The host retains request and shutdown ownership; follow the [Workers](../../packages/platform-cloudflare-workers/README.md) or [Next.js](../../packages/platform-nextjs/README.md) contract. |
+| Workers/Next.js host-owned entry points | Connecting Fluo to a host request dispatcher | Activation does not necessarily bind a socket. The host retains request and shutdown ownership; follow the [Workers](../../packages/platform-cloudflare-workers/docs/concepts/lifecycle.md) or [Next.js](../../packages/platform-nextjs/docs/concepts/lifecycle.md) contract. |
 
 `fluoFactory`, `bootstrapApplication`, platform bootstrap/run helpers, and adapter creation free functions are removed from public entrypoints. Application contexts and microservices remain distinct capabilities.
 

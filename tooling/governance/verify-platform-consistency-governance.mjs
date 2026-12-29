@@ -4,6 +4,7 @@ import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 
+import { activeLinks } from '../docs/verify-guide-links.mjs';
 import { readGovernanceText as read, packageDocumentationOwner, readPackageDocumentation, readRepositoryText } from './package-documentation.mjs';
 import { enforceCoreReferenceBoundaryCompanions } from './core-reference-boundary.mjs';
 import { enforceCacheManagerNestjsMigrationDocs as enforceCacheManagerNestjsMigrationSourceDocs } from './cache-manager-nestjs-migration-docs.mjs';
@@ -2299,8 +2300,8 @@ const cloudflareWorkersLifecycleDocRequirements = [
   ['docs/guides/worker-host.ko.md', ['CloudflareWorkersWebSocketModule.forRoot()', 'ctx.waitUntil()', 'underlying drain', 'host는 exported `fetch` handler에 대해 `worker.close()`를 호출하지 않으며', '성공한 host close는 terminal이 아니라 재시작 가능', ...cloudflareWorkerFetchEnvMarkers.korean, 'Partial<WorkerEnv>', 'export class WorkerBindingsModule', 'export class DatabaseModule']],
   ['docs/getting-started/migrate-from-nestjs.md', ['fetch(request, env, ctx)', 'CloudflareWorkersWebSocketModule.forRoot()', 'ctx.waitUntil(...)', '@fluojs/config', 'no host-invoked shutdown callback', 'successful host `close()` is restartable', ...cloudflareWorkerFetchEnvMarkers.english]],
   ['docs/getting-started/migrate-from-nestjs.ko.md', ['fetch(request, env, ctx)', 'CloudflareWorkersWebSocketModule.forRoot()', 'ctx.waitUntil(...)', '@fluojs/config', 'host가 호출하는 shutdown callback이 없으므로', '성공한 host `close()`는 재시작 가능', ...cloudflareWorkerFetchEnvMarkers.korean]],
-  ['docs/CONTEXT.md', ['packages/platform-cloudflare-workers/README.md', 'docs/getting-started/migrate-from-nestjs.md', 'website runtime/realtime guides', 'fetch-time `env` boundary is mirrored specifically in the package README, NestJS migration map, and website runtime guide', 'request-bound bindings are validated and narrowed', 'A Worker `fetch` handler has no host-invoked shutdown callback', 'successful host close is restartable']],
-  ['docs/CONTEXT.ko.md', ['packages/platform-cloudflare-workers/README.ko.md', 'docs/getting-started/migrate-from-nestjs.ko.md', 'website runtime/realtime guide', 'Fetch-time `env` boundary는 package README, NestJS migration map, website runtime guide에만 명시적으로 반영', 'request-bound binding은 application-shaped 값이 provider method에 전달되기 전에 검증하고 좁혀야 합니다', 'Worker `fetch` handler에는 host가 호출하는 shutdown callback이 없으므로', '성공한 host close는 재시작 가능']],
+  ['docs/CONTEXT.md', ['packages/platform-cloudflare-workers/README.md', 'docs/getting-started/migrate-from-nestjs.md', 'website runtime/realtime guides', 'fetch-time `env` boundary', '{ fromEnv }', 'request-bound bindings are validated and narrowed', 'A Worker `fetch` handler has no host-invoked shutdown callback', 'successful host close is restartable']],
+  ['docs/CONTEXT.ko.md', ['packages/platform-cloudflare-workers/README.ko.md', 'docs/getting-started/migrate-from-nestjs.ko.md', 'website runtime/realtime guide', 'Fetch-time `env` boundary', '{ fromEnv }', 'request-bound binding은 application-shaped 값이 provider method에 전달되기 전에 검증하고 좁혀야 합니다', 'Worker `fetch` handler에는 host가 호출하는 shutdown callback이 없으므로', '성공한 host close는 재시작 가능']],
 ];
 
 const serializerResponseOwnershipDocRequirements = [
@@ -2443,6 +2444,14 @@ export function enforceCloudflareWorkersLifecycleDocsSync(
 ) {
   for (const [relativePath, requiredMarkers] of cloudflareWorkersLifecycleDocRequirements) {
     const content = readText(relativePath);
+    if (isNavigationDocument(relativePath)) {
+      const suffix = relativePath.endsWith('.ko.md') ? '.ko.md' : '.md';
+      const owner = `../packages/platform-cloudflare-workers/docs/guides/environment${suffix}`;
+      assert(
+        [...activeLinks(content)].some((link) => link.split('#')[0] === owner),
+        `${relativePath} must link to the Worker environment guide: ${owner}.`,
+      );
+    }
     const normalizedContent = content.replace(/\s+/gu, ' ');
     const missingMarkers = requiredMarkers.filter(
       (marker) => !normalizedContent.includes(marker.replace(/\s+/gu, ' ')),

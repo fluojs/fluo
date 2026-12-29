@@ -55,7 +55,7 @@ fluo new my-app
 fluo new my-app --shape application --transport http --runtime node --platform fastify
 ```
 
-이 예제는 Express/raw Node.js/Bun/Cloudflare Workers application starter, TCP/Redis Streams/NATS/Kafka/RabbitMQ/MQTT/gRPC microservice starter, mixed single-package starter까지 다루지는 않습니다. 해당 계약은 `../../packages/cli/README.ko.md`, `../../docs/reference/fluo-new-support-matrix.ko.md`, `../../docs/reference/toolchain-contract-matrix.ko.md`를 기준으로 확인하세요.
+이 예제는 Express/raw Node.js/Bun/Cloudflare Workers application starter, TCP/Redis Streams/NATS/Kafka/RabbitMQ/MQTT/gRPC microservice starter, mixed single-package starter까지 다루지는 않습니다. 해당 계약은 [CLI](../../packages/cli/README.ko.md) → [`fluo new`](../../packages/cli/docs/guides/scaffolding.ko.md), `../../docs/reference/fluo-new-support-matrix.ko.md`, `../../docs/reference/toolchain-contract-matrix.ko.md`를 기준으로 확인하세요.
 
 기존 Deno starter는 deprecated 상태로 이전 기간에만 유지합니다. [Deno 이전 가이드](../../docs/getting-started/migrate-from-deno.ko.md)를 참고하세요.
 

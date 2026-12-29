@@ -55,5 +55,5 @@ examples/graphql/
 ## 관련 문서
 
 - `../README.ko.md` — 공식 examples catalog
-- `../../packages/graphql/README.ko.md` — `@fluojs/graphql` 계약과 API
+- [README](../../packages/graphql/README.ko.md) · [주제별 문서](../../packages/graphql/docs/README.ko.md) — `@fluojs/graphql` 계약과 API
 - `../../docs/CONTEXT.ko.md` — package-surface discoverability

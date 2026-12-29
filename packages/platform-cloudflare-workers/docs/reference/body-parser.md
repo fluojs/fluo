@@ -20,6 +20,6 @@ the original body readable. Multipart remains independent. Parsing happens
 before HTTP middleware/guards, so text alone does not guarantee auth order.
 See the [HTTP contract and matrix](../../../http/docs/reference/body-parser.md#bounded-body-parser-policy)
 for callback delegation, errors, empty bodies, and cancellation cooperation.
-`src/body-parser.test.ts` runs the actual adapter with the shared wire fixture
+[`src/body-parser.test.ts`](../../src/body-parser.test.ts) runs the actual adapter with the shared wire fixture
 and observes its `waitUntil` lifecycle. This is local Web conformance, not a
 claim of a deployed Cloudflare isolate test.

@@ -4,7 +4,7 @@
 
 ## Scope
 
-이 API 호환성을 깨는 변경은 `@fluojs/platform-nodejs`의 중복 adapter 생성 API를 기존 `NodeHttpApplicationAdapter` 클래스의 `create(options)`로 통합합니다. 지원 Node.js 범위는 `>=24.0.0 <27`이며, 패키지 API 소유 문서는 [Node README](../../packages/platform-nodejs/README.ko.md)입니다. 다른 runtime이나 Express/Fastify server 구현은 합치지 않습니다.
+이 API 호환성을 깨는 변경은 `@fluojs/platform-nodejs`의 중복 adapter 생성 API를 기존 `NodeHttpApplicationAdapter` 클래스의 `create(options)`로 통합합니다. 지원 Node.js 범위는 `>=24.0.0 <27`이며, 패키지 API 소유 문서는 [Node API 레퍼런스](../../packages/platform-nodejs/docs/reference/api.ko.md)입니다. 다른 runtime이나 Express/Fastify server 구현은 합치지 않습니다.
 
 ## Imports and calls
 

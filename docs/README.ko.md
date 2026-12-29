@@ -27,7 +27,7 @@ Docs는 AI가 사용하는 프레임워크의 규범적 계약 계층입니다. 
 | 초기 HTTP 실습 지침 | [튜토리얼 소스](https://github.com/fluojs/fluo-docs/tree/main/apps/docs/content/docs/tutorial) | 첫 라우트·DI·검증을 직접 확인하는 실습입니다. |
 | 튜토리얼 단계별 동작 | `examples/fluo-blog/` 소스와 테스트 | 같은 파일과 관찰 가능한 결과를 EN/KO 실습에서 설명합니다. |
 | 패키지 API와 패키지별 제약 | `packages/*/docs/`의 해당 주제 문서 또는 분리하지 않은 계약의 `packages/*/README.md`와 각각의 한국어 문서 | 색인과 요약은 계약을 복제하지 않고 원본으로 연결합니다. |
-| Persistence 커밋 후 작업 | [트랜잭션 문맥 계약](./architecture/transactions.ko.md#커밋-후-작업); API는 [Prisma](../packages/prisma/README.ko.md), [Drizzle](../packages/drizzle/README.ko.md), [Mongoose](../packages/mongoose/README.ko.md) | 웹사이트는 cache invalidation과 실패 복구를 설명합니다. Redis commit tracking·DB+Redis 원자성·durable delivery를 추가 보장하지 않습니다. |
+| Persistence 커밋 후 작업 | [트랜잭션 문맥 계약](./architecture/transactions.ko.md#커밋-후-작업); API는 [Prisma](../packages/prisma/docs/guides/after-commit.ko.md), [Drizzle](../packages/drizzle/docs/guides/after-commit.ko.md), [Mongoose](../packages/mongoose/docs/guides/after-commit.ko.md) | 웹사이트는 cache invalidation과 실패 복구를 설명합니다. Redis commit tracking·DB+Redis 원자성·durable delivery를 추가 보장하지 않습니다. |
 | 패키지를 아우르는 런타임·아키텍처 약속 | 해당 `docs/contracts/` 또는 `docs/architecture/` 문서 쌍 | 패키지 README는 적용 방법을 설명하며 계약을 다시 정의하지 않습니다. |
 | 런타임 범위와 도구 지원 | `docs/reference/package-surface.ko.md`와 `toolchain-contract-matrix.ko.md` | 별도 목록을 관리하지 않고 기준 표로 연결합니다. |
 | AI 문서 탐색 | `docs/CONTEXT.md`와 한국어 문서 | 담당 문서로 가는 안내이며 두 번째 튜토리얼이 아닙니다. |
@@ -55,7 +55,7 @@ Docs는 AI가 사용하는 프레임워크의 규범적 계약 계층입니다. 
 - React page metadata/error/not-found policy decision: [`architecture/react-page-render-policies.ko.md`](./architecture/react-page-render-policies.ko.md)
 - React RSC graduation policy: [`contracts/react-rsc-graduation.ko.md`](./contracts/react-rsc-graduation.ko.md)
 - 테스트 가이드: [`contracts/testing-guide.ko.md`](./contracts/testing-guide.ko.md)
-- Testing package 계약: [`../packages/testing/README.ko.md`](../packages/testing/README.ko.md)
+- Testing 패키지: [README](../packages/testing/README.ko.md) · [API와 가이드](../packages/testing/docs/README.ko.md)
 - Testing 학습 경로: [FluoBlog 요청 테스트](https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/tutorial/testing.mdx)
 
 웹사이트는 거버넌스가 적용되는 패키지나 런타임 사실을 요약할 때 source of truth를 중복하지 말고 이 정식 파일로 연결해야 합니다.

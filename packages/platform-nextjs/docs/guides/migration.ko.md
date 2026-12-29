@@ -30,8 +30,8 @@ runtime-adapters/http-platform 페이지를 포함합니다.
 예제는 [package fixture](../../e2e/README.ko.md)입니다. 과거 changelog는 당시 API의
 기록으로 유지합니다. 새 source와 배포 JavaScript/`.d.ts`에는 제거한 export를 남기지 않습니다.
 
-`src/public-api.test.ts`, `src/app-router.test.ts`,
-`src/head-routing-public-types.test.ts`와 실제 Next E2E가 생성, host method,
+[`src/public-api.test.ts`](../../src/public-api.test.ts), [`src/app-router.test.ts`](../../src/app-router.test.ts),
+[`src/head-routing-public-types.test.ts`](../../src/head-routing-public-types.test.ts)와 실제 Next E2E가 생성, host method,
 cache 구분, import 소유권을 검증합니다. 내부 `createLazyNextAdapterResolver`는
 App/Pages 두 bridge가 공유하는 실제 closure cache 구현이며 공개 package export가 아닙니다.
 문서 code fence의 import 소유권은 `pnpm verify:platform-consistency-governance`로 검사합니다.

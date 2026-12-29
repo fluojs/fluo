@@ -215,10 +215,10 @@ schema-token routes with explicit application-owned OpenAPI schemas.
 Invalid mapping sources, repeated-query options, or dangerous logical/source
 keys throw `TypeError` during token creation.
 
-**Evidence:** implementations are `src/input-policy.ts`,
-`src/adapters/binding.ts`, `src/schema-binding.ts`, and
-`src/dispatch/dispatch-handler-policy.ts`; exports are in `src/index.portable.ts`.
-Regression locations are `src/adapters/binding.test.ts`,
-`src/input-materialization.test.ts`, and
-`../testing/src/input-materialization.e2e.test.ts`. Bootstrap composition belongs
+**Evidence:** implementations are [`src/input-policy.ts`](../../src/input-policy.ts),
+[`src/adapters/binding.ts`](../../src/adapters/binding.ts), [`src/schema-binding.ts`](../../src/schema-binding.ts), and
+[`src/dispatch/dispatch-handler-policy.ts`](../../src/dispatch/dispatch-handler-policy.ts); exports are in [`src/index.portable.ts`](../../src/index.portable.ts).
+Regression locations are [`src/adapters/binding.test.ts`](../../src/adapters/binding.test.ts),
+[`src/input-materialization.test.ts`](../../src/input-materialization.test.ts), and
+[`packages/testing/src/input-materialization.e2e.test.ts`](../../../testing/src/input-materialization.e2e.test.ts). Bootstrap composition belongs
 to the [runtime contract](../../../runtime/docs/guides/binders.md#http-binder-composition).

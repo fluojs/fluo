@@ -181,6 +181,6 @@ and any renderer, bundler, hydration, or runtime matrix named by its evidence re
 - [Behavioral Contract Rules](./behavioral-contract-policy.md)
 - [Versioning & Release Rules](./release-governance.md)
 - [Testing Guide](./testing-guide.md)
-- [`@fluojs/react` package contract](../../packages/react/README.md)
+- [`@fluojs/react` experimental RSC](../../packages/react/docs/experimental/rsc.md)
 - [Canonical package surface](../reference/package-surface.md)
 - [Issue #2502](https://github.com/fluojs/fluo/issues/2502)

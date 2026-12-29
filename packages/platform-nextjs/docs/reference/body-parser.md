@@ -44,8 +44,8 @@ a Next adapter defect. `rawBody: true` alone is not a JSON parsing bypass.
 Pages Router still exports Next `api: { bodyParser: false }` so Fluo owns the raw
 stream; an upstream parsed host body cannot recover original bytes.
 
-Evidence: `src/body-parser.test.ts`, the cold public declaration tests in
-`src/head-routing-public-types.test.ts`, and `e2e/fixture/backend.ts` plus
-`e2e/next.test.mjs`. The production fixture uses this public callback and no
+Evidence: [`src/body-parser.test.ts`](../../src/body-parser.test.ts), the cold public declaration tests in
+[`src/head-routing-public-types.test.ts`](../../src/head-routing-public-types.test.ts), and [`e2e/fixture/backend.ts`](../../e2e/fixture/backend.ts) plus
+[`e2e/next.test.mjs`](../../e2e/next.test.mjs). The production fixture uses this public callback and no
 request/header rewriting for App and Pages routes, including default delegation,
 UTF-8 limits, raw bytes, empty/malformed/non-JSON inputs, and auth precedence.

@@ -23,4 +23,4 @@ export const { GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS } =
   createNextAppRouterHandler(() => import('../../../src/backend').then(({ nextAdapter }) => nextAdapter));
 ```
 
-Pages Router, 지원 런타임, 컴파일러 설정은 [어댑터 README](../../packages/platform-nextjs/README.ko.md)를 참고하세요.
+Pages Router, 지원 런타임, 컴파일러 설정은 [어댑터 문서](../../packages/platform-nextjs/docs/README.ko.md)를 참고하세요.

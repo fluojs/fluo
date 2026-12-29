@@ -15,8 +15,8 @@ Wildcard가 아닌 static string 정책도 `Vary: Origin`을 설정합니다. �
 `allowOrigin` 생략은 Origin variance를 추가하지 않고 wildcard allow-origin 동작을 유지합니다.
 기존 `Vary` 필드와 소문자 header 이름을 보존하고, `Origin`은 대소문자를 구분하지 않고
 중복을 제거하며, 기존 `Vary: *`는 wildcard로 유지합니다. Credentials와 wildcard origin의
-조합은 여전히 허용하지 않습니다. 실행 가능한 회귀 근거는 `src/middleware/cors.test.ts`와
-`../runtime/src/application.test.ts`의 실제 listener CORS 테스트입니다.
+조합은 여전히 허용하지 않습니다. 실행 가능한 회귀 근거는 [`src/middleware/cors.test.ts`](../../src/middleware/cors.test.ts)와
+[`packages/runtime/src/application.test.ts`](../../../runtime/src/application.test.ts)의 실제 listener CORS 테스트입니다.
 
 ## 이식 가능한 헤더 helper
 

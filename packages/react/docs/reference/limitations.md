@@ -2,7 +2,7 @@
 
 [Package](../../README.md) · [Documentation](../README.md) · [한국어](./limitations.ko.md)
 
-The official starter's demo sessions and process-local private products are not production authentication or durable storage. The [product acceptance guide](../../../../docs/guides/react-product-acceptance.md) distinguishes original numeric FAIL/INCONCLUSIVE, required correctness/stability/cleanup, the one-hour acceptance soak, and the scheduled two-hour default. Original numeric verdicts are disclosed nonblocking diagnostics; evidence quality failures and Fluo measured/warmup errors still block acceptance. Physical mobile/tablet verification is deferred to #3906, not PASS. Consult the [long-session guide](../../../../docs/guides/react-long-session-reliability.md) and actual receipts. Shipped code or this README alone does not establish product acceptance for the current checkout.
+The official starter's demo sessions and process-local private products are not production authentication or durable storage. The [product acceptance guide](../../../../docs/guides/react-product-acceptance.md) distinguishes original numeric FAIL/INCONCLUSIVE, required correctness/stability/cleanup, the one-hour acceptance soak, and the scheduled two-hour default. Original numeric verdicts are disclosed nonblocking diagnostics; evidence quality failures and Fluo measured/warmup errors still block acceptance. Physical mobile/tablet verification is deferred to #3906, not PASS. Consult the [long-session guide](../../../../docs/guides/react-long-session-reliability.md) and actual receipts. Neither the shipped code nor this list of limitations establishes product acceptance for the current checkout.
 
 This package currently does **not** provide:
 

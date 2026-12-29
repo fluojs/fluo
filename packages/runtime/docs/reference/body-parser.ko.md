@@ -29,5 +29,5 @@ Web helper는 기본적으로 clone을 읽어 원본을 읽을 수 있게 남깁
 
 Callback/default 위임, 빈 body와 부재, abort 협력, 인증 순서, adapter capability는
 [HTTP parser 계약](../../../http/docs/reference/body-parser.ko.md#bounded-body-parser-policy)을 참고하세요.
-근거: `src/web-body-parser.test.ts`, `src/web-body-limit.test.ts`,
+근거: [`src/web-body-parser.test.ts`](../../src/web-body-parser.test.ts), [`src/web-body-limit.test.ts`](../../src/web-body-limit.test.ts),
 [Next production 예제](../../../platform-nextjs/e2e/fixture/backend.ts).

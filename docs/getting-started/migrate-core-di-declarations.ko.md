@@ -3,8 +3,8 @@
 <p><a href="./migrate-core-di-declarations.md"><kbd>English</kbd></a> <strong><kbd>한국어</kbd></strong></p>
 
 이 가이드는 #3738의 breaking 선언 통합을 다룹니다. API 소유 문서는
-[Core README](../../packages/core/README.ko.md)와
-[DI README](../../packages/di/README.ko.md)이며, 공유 보장은
+[Core API](../../packages/core/docs/reference/api.ko.md)와
+[DI API](../../packages/di/docs/reference/api.ko.md)이며, 공유 보장은
 [DI Resolution Rules](../architecture/di-and-modules.ko.md)와
 [TC39 Decorator Contract](../architecture/decorators-and-metadata.ko.md)에 있습니다.
 이번 release의 first-party 소비자와 함께 Core와 DI를 업그레이드하세요.

@@ -27,7 +27,7 @@ Docs is the normative framework contract layer for AI. The [documentation author
 | Initial HTTP exercise instructions | [Tutorial source](https://github.com/fluojs/fluo-docs/tree/main/apps/docs/content/docs/tutorial) | A companion for checking the first routing, DI, and validation path. |
 | Tutorial checkpoint behavior | `examples/fluo-blog/` source and tests | Lessons explain the same files and observable results in EN/KO. |
 | Package API and package-specific limitations | The relevant topic under `packages/*/docs/` or `packages/*/README.md` for inline contracts, with its Korean companion | Indexes and summaries link to the owner rather than duplicating the contract. |
-| Persistence after-commit work | [Transaction Context Contract](./architecture/transactions.md#after-commit-work); APIs in [Prisma](../packages/prisma/README.md), [Drizzle](../packages/drizzle/README.md), and [Mongoose](../packages/mongoose/README.md) | The website explains cache invalidation and failure recovery without adding Redis commit tracking, DB+Redis atomicity, or durable delivery guarantees. |
+| Persistence after-commit work | [Transaction Context Contract](./architecture/transactions.md#after-commit-work); APIs in [Prisma](../packages/prisma/docs/guides/after-commit.md), [Drizzle](../packages/drizzle/docs/guides/after-commit.md), and [Mongoose](../packages/mongoose/docs/guides/after-commit.md) | The website explains cache invalidation and failure recovery without adding Redis commit tracking, DB+Redis atomicity, or durable delivery guarantees. |
 | Cross-package runtime and architecture promises | The relevant `docs/contracts/` or `docs/architecture/` pair | Package READMEs explain their application without redefining them. |
 | Runtime coverage and toolchain support | `docs/reference/package-surface.md` and `toolchain-contract-matrix.md` | Summaries link to the tables rather than maintaining separate inventories. |
 | AI navigation | `docs/CONTEXT.md` and its Korean companion | A route to the owning documents, not a second tutorial. |
@@ -55,7 +55,7 @@ Determine whether a discrepancy is a documentation error or an implementation re
 - React page metadata/error/not-found policy decision: [`architecture/react-page-render-policies.md`](./architecture/react-page-render-policies.md)
 - React RSC graduation policy: [`contracts/react-rsc-graduation.md`](./contracts/react-rsc-graduation.md)
 - Testing guide: [`contracts/testing-guide.md`](./contracts/testing-guide.md)
-- Testing package contract: [`../packages/testing/README.md`](../packages/testing/README.md)
+- Testing package: [README](../packages/testing/README.md) · [API and guides](../packages/testing/docs/README.md)
 - Testing learning path: [FluoBlog request tests](https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/tutorial/testing.mdx)
 
 The website should link to these canonical files when a page summarizes governed package or runtime facts instead of duplicating the source of truth.

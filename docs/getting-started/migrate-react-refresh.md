@@ -30,7 +30,7 @@ Refresh, which can retain compatible component state.
 
 The [navigation payload contract](../contracts/react-navigation-payload.md) owns HTTP
 approval, failure ordering, resource lifetime and prefetch separation. The
-[@fluojs/react API owner](../../packages/react/README.md) owns the public import and
+[client navigation guide](../../packages/react/docs/guides/client-navigation.md) owns the public import and
 signature. Native forms still follow HTTP POST/303/GET with JavaScript disabled.
 
 

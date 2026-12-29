@@ -31,8 +31,8 @@ of this Next API. The executable example is the [package fixture](../../e2e/READ
 Historical changelogs retain the API that existed at the time. New source and
 distributed JavaScript/`.d.ts` do not retain the removed exports.
 
-`src/public-api.test.ts`, `src/app-router.test.ts`,
-`src/head-routing-public-types.test.ts`, and real Next E2E verify creation, host
+[`src/public-api.test.ts`](../../src/public-api.test.ts), [`src/app-router.test.ts`](../../src/app-router.test.ts),
+[`src/head-routing-public-types.test.ts`](../../src/head-routing-public-types.test.ts), and real Next E2E verify creation, host
 methods, cache distinctions, and import ownership. Internal
 `createLazyNextAdapterResolver` is the actual closure-cache implementation shared
 by the App/Pages bridges, not a public package export. Documentation code-fence

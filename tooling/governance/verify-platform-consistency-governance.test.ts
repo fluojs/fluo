@@ -3100,6 +3100,20 @@ describe('enforceCloudflareWorkersLifecycleDocsSync', () => {
     },
   );
 
+  it.each(['.md', '.ko.md'])('rejects an inactive Workers environment guide link in CONTEXT%s', (suffix) => {
+    const target = `docs/CONTEXT${suffix}`;
+    const guide = `../packages/platform-cloudflare-workers/docs/guides/environment${suffix}`;
+    const context = readGovernanceText(target);
+    const stale = context.replaceAll(guide, `../packages/platform-cloudflare-workers/README${suffix}`);
+    expect(stale).not.toBe(context);
+
+    const readWithStaleLink = (path: string) => path === target
+      ? `${stale}\n<!-- [Environment](${guide}) -->\n`
+      : readGovernanceText(path);
+
+    expect(() => enforceCloudflareWorkersLifecycleDocsSync(readWithStaleLink)).toThrowError(guide);
+  });
+
   it('accepts synchronized fetch-time Worker env guidance', () => {
     expect(() => enforceCloudflareWorkersLifecycleDocsSync()).not.toThrow();
   });

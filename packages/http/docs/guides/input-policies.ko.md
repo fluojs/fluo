@@ -214,9 +214,9 @@ route를 문서화할 때는 application-owned OpenAPI schema를 명시하세요
 잘못된 mapping source, repeated-query option, 위험한 logical/source key는
 token 생성 시 `TypeError`를 던집니다.
 
-**근거:** 구현은 `src/input-policy.ts`, `src/adapters/binding.ts`,
-`src/schema-binding.ts`, `src/dispatch/dispatch-handler-policy.ts`에 있고
-export는 `src/index.portable.ts`에 있습니다. 회귀 확인 위치는
-`src/adapters/binding.test.ts`, `src/input-materialization.test.ts`,
-`../testing/src/input-materialization.e2e.test.ts`입니다. Bootstrap 조합은
+**근거:** 구현은 [`src/input-policy.ts`](../../src/input-policy.ts), [`src/adapters/binding.ts`](../../src/adapters/binding.ts),
+[`src/schema-binding.ts`](../../src/schema-binding.ts), [`src/dispatch/dispatch-handler-policy.ts`](../../src/dispatch/dispatch-handler-policy.ts)에 있고
+export는 [`src/index.portable.ts`](../../src/index.portable.ts)에 있습니다. 회귀 확인 위치는
+[`src/adapters/binding.test.ts`](../../src/adapters/binding.test.ts), [`src/input-materialization.test.ts`](../../src/input-materialization.test.ts),
+[`packages/testing/src/input-materialization.e2e.test.ts`](../../../testing/src/input-materialization.e2e.test.ts)입니다. Bootstrap 조합은
 [runtime 계약](../../../runtime/docs/guides/binders.ko.md#http-binder-composition)이 소유합니다.

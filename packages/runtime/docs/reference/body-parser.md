@@ -30,5 +30,5 @@ other factories/adapters are not routed through this Web parser.
 For callback/default delegation, empty/absent bodies, abort cooperation,
 authentication order, and adapter capabilities, see the
 [HTTP parser contract](../../../http/docs/reference/body-parser.md#bounded-body-parser-policy).
-Evidence: `src/web-body-parser.test.ts`, `src/web-body-limit.test.ts`, and the
+Evidence: [`src/web-body-parser.test.ts`](../../src/web-body-parser.test.ts), [`src/web-body-limit.test.ts`](../../src/web-body-limit.test.ts), and the
 [Next production example](../../../platform-nextjs/e2e/fixture/backend.ts).

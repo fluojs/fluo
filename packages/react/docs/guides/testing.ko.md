@@ -23,7 +23,7 @@ helper를 추가할 필요가 없습니다.
    console/page error에서 실패하게 합니다. 별도 `javaScriptEnabled: false` context에서 native form을 일반
    `POST` → `303` → `GET` flow로 submit합니다.
 
-Executable reference는 `src/render-policy.test.ts`, `src/direct-page-return.test.ts`,
-`../cli/src/commands/typegen-navigation.test.ts`, `../../examples/react-vite-ssr/src/app.test.ts`,
-`../../examples/react-vite-ssr/src/hydration.test.ts`,
-`../../examples/react-vite-ssr/tests/production-hydration.spec.ts`입니다.
+Executable reference는 [`src/render-policy.test.ts`](../../src/render-policy.test.ts), [`src/direct-page-return.test.ts`](../../src/direct-page-return.test.ts),
+[`packages/cli/src/commands/typegen-navigation.test.ts`](../../../cli/src/commands/typegen-navigation.test.ts), [`examples/react-vite-ssr/src/app.test.ts`](../../../../examples/react-vite-ssr/src/app.test.ts),
+[`examples/react-vite-ssr/src/hydration.test.ts`](../../../../examples/react-vite-ssr/src/hydration.test.ts),
+[`examples/react-vite-ssr/tests/production-hydration.spec.ts`](../../../../examples/react-vite-ssr/tests/production-hydration.spec.ts)입니다.

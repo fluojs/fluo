@@ -29,7 +29,7 @@ provider와 장기 셸을 유지합니다. URL·fragment·history entry는 바�
 
 HTTP 승인, 실패 순서, resource lifetime, prefetch 구분은
 [navigation payload 계약](../contracts/react-navigation-payload.ko.md)이 소유하고
-public import/signature는 [@fluojs/react API owner](../../packages/react/README.ko.md)가
+public import/signature는 [클라이언트 내비게이션 가이드](../../packages/react/docs/guides/client-navigation.ko.md)가
 소유합니다. JavaScript가 비활성화되어도 native form은 HTTP POST/303/GET을 유지합니다.
 
 

@@ -55,7 +55,7 @@ fluo new my-app
 fluo new my-app --shape application --transport http --runtime node --platform fastify
 ```
 
-This example does not cover Express/raw Node.js/Bun/Cloudflare Workers application starters, TCP/Redis Streams/NATS/Kafka/RabbitMQ/MQTT/gRPC microservice starters, or the mixed single-package starter. Those contracts are documented in `../../packages/cli/README.md`, `../../docs/reference/fluo-new-support-matrix.md`, and `../../docs/reference/toolchain-contract-matrix.md`.
+This example does not cover Express/raw Node.js/Bun/Cloudflare Workers application starters, TCP/Redis Streams/NATS/Kafka/RabbitMQ/MQTT/gRPC microservice starters, or the mixed single-package starter. Those contracts are documented in [CLI](../../packages/cli/README.md) → [`fluo new`](../../packages/cli/docs/guides/scaffolding.md), `../../docs/reference/fluo-new-support-matrix.md`, and `../../docs/reference/toolchain-contract-matrix.md`.
 
 The existing Deno starter is deprecated and retained during migration only. See the [Deno migration guide](../../docs/getting-started/migrate-from-deno.md).
 

@@ -68,5 +68,5 @@ class hydration/rejection 계약이며 schema output parsing이나 HTTP projecti
 사용하세요. 이는 handler response/output 바인딩이 아닙니다.
 HTTP는 parser의 `DtoValidationError` 실패를 400으로 바꿉니다.
 
-**근거:** `src/standard-schema.ts`, `src/index.ts`의 export,
-`src/standard-schema-output.test.ts`가 parser와 호환성 경계의 확인 위치입니다.
+**근거:** [`src/standard-schema.ts`](../../src/standard-schema.ts), [`src/index.ts`](../../src/index.ts)의 export,
+[`src/standard-schema-output.test.ts`](../../src/standard-schema-output.test.ts)가 parser와 호환성 경계의 확인 위치입니다.

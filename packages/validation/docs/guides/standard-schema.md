@@ -68,5 +68,5 @@ handler input arguments, use
 this is not handler response/output binding.
 HTTP maps parser `DtoValidationError` failures to 400.
 
-**Evidence:** `src/standard-schema.ts`, the export in `src/index.ts`, and
-`src/standard-schema-output.test.ts` cover the parser and compatibility boundary.
+**Evidence:** [`src/standard-schema.ts`](../../src/standard-schema.ts), the export in [`src/index.ts`](../../src/index.ts), and
+[`src/standard-schema-output.test.ts`](../../src/standard-schema-output.test.ts) cover the parser and compatibility boundary.

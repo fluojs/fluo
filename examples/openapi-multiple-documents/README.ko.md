@@ -47,5 +47,5 @@ examples/openapi-multiple-documents/
 ## 관련 문서
 
 - `../README.ko.md` — 공식 예제 인덱스
-- `../../packages/openapi/README.ko.md` — `@fluojs/openapi` 계약과 옵션
+- [README](../../packages/openapi/README.ko.md) · [주제별 문서](../../packages/openapi/docs/README.ko.md) — `@fluojs/openapi` 계약과 옵션
 - `../../docs/architecture/openapi.ko.md` — OpenAPI runtime architecture와 collision 동작

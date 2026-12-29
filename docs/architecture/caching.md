@@ -4,7 +4,7 @@
 
 This document defines the current cache contract across `@fluojs/cache-manager`, `@fluojs/http`, and the optional Redis store path.
 
-Package API signatures, essential examples, defaults, and failure codes are owned by the [cache-manager README](../../packages/cache-manager/README.md), including [Atomic Updates](../../packages/cache-manager/docs/guides/atomic-operations.md#atomic-updates). This architecture document describes their composition rather than a second API authority.
+Package API signatures, essential examples, defaults, and failure codes are owned by the [cache-manager documentation](../../packages/cache-manager/docs/README.md), including [Atomic Updates](../../packages/cache-manager/docs/guides/atomic-operations.md#atomic-updates). This architecture document describes their composition rather than a second API authority.
 
 ## Module and Store Model
 
@@ -45,7 +45,7 @@ export class AppModule {}
 | --- | --- | --- |
 | Default key source | When `@CacheKey(...)` is absent, `CacheInterceptor` derives the key from `httpKeyStrategy`. | `packages/cache-manager/src/interceptor.ts`, `packages/cache-manager/src/types.ts` |
 | Built-in strategies | Supported strategy values are `'route'`, `'route+query'`, or a custom function. The default `'route+query'` uses the path plus a sorted query string; set `'route'` only for query-insensitive responses. | `packages/cache-manager/src/module.ts`, `packages/cache-manager/src/types.ts`, `packages/cache-manager/src/interceptor.ts` |
-| Extension path | Applications customize key generation through function-based `httpKeyStrategy` configuration or handler-local `@CacheKey(...)` factories. Subclassing `CacheInterceptor` only to change key generation is not the documented extension path. | `packages/cache-manager/src/types.ts`, `packages/cache-manager/src/decorators.ts`, `packages/cache-manager/README.md` |
+| Extension path | Applications customize key generation through function-based `httpKeyStrategy` configuration or handler-local `@CacheKey(...)` factories. Subclassing `CacheInterceptor` only to change key generation is not the documented extension path. | `packages/cache-manager/src/types.ts`, `packages/cache-manager/src/decorators.ts`, [Query-Sensitive Caching](../../packages/cache-manager/docs/guides/http-caching.md), `packages/cache-manager/README.md` |
 | Query normalization | For query-sensitive keys, decoded parameter names and each parameter's repeated string values are sorted in deterministic UTF-16 code-unit order, independently of process locale or collation settings, before URI encoding. Reordered query strings map to the same key; case, Unicode normalization forms, and repeated-value multiplicity remain distinct. | `packages/cache-manager/src/interceptor.ts` |
 | Principal isolation | Built-in key strategies escape `%` as `%25` and `\|` as `%7C` in the request path and resolver scope, and additionally escape `?` as `%3F` in the path. Query components retain their URI encoding. A defined `principalScopeResolver` result appends `\|principal:<escaped scope>`. Without a custom resolver, authenticated requests with an issuer append `\|principal:<URI-encoded issuer>:<URI-encoded subject>`; an omitted issuer uses `\|principal:<URI-encoded subject>`, distinct from every explicit issuer including the empty string. Apart from issuer-less principals, paths without `%`, `\|`, or `?` and scopes without `%` or `\|` keep their existing keys. | `packages/cache-manager/src/interceptor.ts` |
 | Explicit override | `@CacheKey(...)` may store a static string, including the empty string, or a resolver function and overrides the computed GET key for that handler. Only absent metadata selects the configured fallback strategy. | `packages/cache-manager/src/decorators.ts`, `packages/cache-manager/src/interceptor.ts` |
@@ -108,7 +108,7 @@ Bypass retains same-generation `del` invalidation across pending reads, loaders,
 | Timing | `durationMs` covers the full `CacheService` operation, including store-queue serialization, measured with the runtime's monotonic `performance.now()` clock. | `packages/cache-manager/src/service.ts` |
 | Failure containment | Observer errors are swallowed. A thrown error or rejected promise never changes the cache result and never surfaces as an unhandled rejection; observer work is not awaited by the cache operation. | `packages/cache-manager/src/service.ts` |
 | HTTP fail-soft interaction | `CacheInterceptor` still swallows store failures, so cache errors cannot fail an otherwise successful handler. Those failures remain visible to operators as `error` observations. | `packages/cache-manager/src/interceptor.ts`, `packages/cache-manager/src/service.ts` |
-| Metrics independence | The observer is independent of `@fluojs/metrics`. Applications adapt observations to whichever metrics backend they already run. | `packages/cache-manager/README.md` |
+| Metrics independence | The observer is independent of `@fluojs/metrics`. Applications adapt observations to whichever metrics backend they already run. | [Observing Cache Operations](../../packages/cache-manager/docs/guides/observability.md), `packages/cache-manager/README.md` |
 
 ## Constraints
 

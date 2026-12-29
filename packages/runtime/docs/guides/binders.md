@@ -46,6 +46,6 @@ fragment above does not register process signals. This option changes neither
 native body parsing nor HEAD behavior. HTTP owns projection, validation errors,
 and request order; see its [input policy contract](../../../http/docs/guides/input-policies.md#explicit-input-policies).
 
-**Evidence:** `src/types.ts`, `src/bootstrap.ts`, and
-`../testing/src/input-materialization.e2e.test.ts` are the option, composition,
+**Evidence:** [`src/types.ts`](../../src/types.ts), [`src/bootstrap.ts`](../../src/bootstrap.ts), and
+[`packages/testing/src/input-materialization.e2e.test.ts`](../../../testing/src/input-materialization.e2e.test.ts) are the option, composition,
 and application-boundary regression locations.

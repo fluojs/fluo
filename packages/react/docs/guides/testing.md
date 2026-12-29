@@ -24,7 +24,7 @@ fixtures and the real dispatcher remains the subject of request tests.
    console/page errors, and use a separate `javaScriptEnabled: false` context to submit the native
    form through the ordinary `POST` → `303` → `GET` flow.
 
-Executable references are `src/render-policy.test.ts`, `src/direct-page-return.test.ts`,
-`../cli/src/commands/typegen-navigation.test.ts`, `../../examples/react-vite-ssr/src/app.test.ts`,
-`../../examples/react-vite-ssr/src/hydration.test.ts`, and
-`../../examples/react-vite-ssr/tests/production-hydration.spec.ts`.
+Executable references are [`src/render-policy.test.ts`](../../src/render-policy.test.ts), [`src/direct-page-return.test.ts`](../../src/direct-page-return.test.ts),
+[`packages/cli/src/commands/typegen-navigation.test.ts`](../../../cli/src/commands/typegen-navigation.test.ts), [`examples/react-vite-ssr/src/app.test.ts`](../../../../examples/react-vite-ssr/src/app.test.ts),
+[`examples/react-vite-ssr/src/hydration.test.ts`](../../../../examples/react-vite-ssr/src/hydration.test.ts), and
+[`examples/react-vite-ssr/tests/production-hydration.spec.ts`](../../../../examples/react-vite-ssr/tests/production-hydration.spec.ts).

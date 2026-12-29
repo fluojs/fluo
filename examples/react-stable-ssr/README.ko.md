@@ -18,7 +18,7 @@ lifecycle ownership은 `@fluojs/http`에 남겨 두고, React는 page 형태의 
 - Stable root의 명시적 hydration asset option: `bootstrapModules`, 신뢰된 `bootstrapScriptContent`,
   `nonce`, `identifierPrefix`, 신뢰된 `assetMap` snapshot.
 - HTTP-pipeline, pre-commit shell, request-abort, post-shell recoverable phase를 위한 stable SSR
-  diagnostics는 package README에 문서화되어 있습니다.
+  diagnostics는 [SSR 진단 단계](../../packages/react/docs/concepts/diagnostics.ko.md)에 문서화되어 있습니다.
 
 ## 안정 경계
 
@@ -58,7 +58,7 @@ examples/react-stable-ssr/
 
 ## 관련 문서
 
-- `../../packages/react/README.ko.md` — 안정 React SSR package contract
+- [README](../../packages/react/README.ko.md) · [주제별 문서](../../packages/react/docs/README.ko.md) — 안정 React SSR package contract
 - `../../docs/reference/package-surface.ko.md` — canonical package surface
 - `../../docs/reference/package-chooser.ko.md` — task별 package 선택
 - `../../docs/contracts/behavioral-contract-policy.ko.md` — behavior/docs/test alignment rule

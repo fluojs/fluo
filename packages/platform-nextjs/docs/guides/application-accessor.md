@@ -92,8 +92,8 @@ remains the valid manual recipe; `publicToken` only adds inference for that symb
 Every declaration of one namespace must agree on the service contract.
 Cyclic initialization in which load awaits its own accessor is unsupported.
 
-`src/application-accessor.test.ts` covers concurrency, failure, module evaluation,
-and pending/failed/successful close. `src/application-public-types.test.ts` compiles
-emitted public declarations. `e2e/next.test.mjs` exercises separate RSC/auth/route
+[`src/application-accessor.test.ts`](../../src/application-accessor.test.ts) covers concurrency, failure, module evaluation,
+and pending/failed/successful close. [`src/application-public-types.test.ts`](../../src/application-public-types.test.ts) compiles
+emitted public declarations. [`e2e/next.test.mjs`](../../e2e/next.test.mjs) exercises separate RSC/auth/route
 evaluations, overlapping initialization, key/process isolation, request-data
 separation, and retained close/failure in an actual Next production build.

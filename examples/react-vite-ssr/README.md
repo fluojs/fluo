@@ -370,7 +370,7 @@ examples/react-vite-ssr/
 ## related docs
 
 - `../react-stable-ssr/README.md` — the explicit-asset `0.1.0` SSR baseline
-- `../../packages/react/README.md` — React package and Vite manifest contracts
+- [React](../../packages/react/README.md) — [Vite manifest contract](../../packages/react/docs/vite-asset-manifest.md)
 - `../../packages/vite/README.md` — TC39 decorator transform boundary for Vite builds
 - `../../docs/contracts/behavioral-contract-policy.md` — behavior/docs/test alignment rules
 

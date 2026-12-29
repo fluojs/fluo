@@ -7,7 +7,7 @@
 공통 transaction boundary 타입·오류·rollback observation 선언의 canonical owner가
 `@fluojs/persistence`로 이동합니다. 기존 public import는 제거하지 않으므로 consumer 수정은 필수가 아닙니다.
 [트랜잭션 문맥 계약](../architecture/transactions.ko.md)이 공유 의미를,
-각 ORM README가 실행 API와 driver 지원을 소유합니다.
+실행 API와 driver 지원은 [Prisma](../../packages/prisma/docs/README.ko.md), [Drizzle](../../packages/drizzle/docs/README.ko.md), [Mongoose](../../packages/mongoose/docs/README.ko.md) 문서를 참고하세요.
 
 ## Mongoose 연결 소유권
 

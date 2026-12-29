@@ -101,7 +101,7 @@ export default {
 
 이 host는 lazy bootstrap, generation 교체, retry, close/drain recovery를 소유합니다. 별도 `app.listen()`이나 process signal 등록은 필요하지 않습니다. Workers에는 export된 `fetch`에 전달되는 host shutdown callback이 없습니다. Export만으로 close가 예약되지 않습니다. 호출 중인 `worker.fetch` 밖의 애플리케이션 trigger는 `await worker.close()`를 호출할 수 있지만 같은 요청 안에서 close를 await하면 자기 요청의 drain을 기다립니다. 그 경우 response를 반환하고 `executionContext.waitUntil(worker.close())` 같은 방식으로 close를 관찰하세요. 성공한 close 후 다음 요청은 cached configuration으로 새 generation을 만들므로 terminal 종료가 필요하면 애플리케이션이 상태를 소유해야 합니다.
 
-첫 Worker `env`가 singleton bootstrap을 결정해야 하면 동일한 `CloudflareWorkerApplicationHost.create({ fromEnv })` overload를 사용하세요. 첫 configuration은 host instance에 cache되고 후속 request env는 singleton을 재설정하지 않습니다. Fixed-module host의 요청별 binding은 `request.cloudflare.env`로 전달되며 bootstrap 시점의 `ConfigModule` 입력을 대신하지 않습니다. [Workers API와 소유권](../../packages/platform-cloudflare-workers/README.ko.md)을 따르세요.
+첫 Worker `env`가 singleton bootstrap을 결정해야 하면 동일한 `CloudflareWorkerApplicationHost.create({ fromEnv })` overload를 사용하세요. 첫 configuration은 host instance에 cache되고 후속 request env는 singleton을 재설정하지 않습니다. Fixed-module host의 요청별 binding은 `request.cloudflare.env`로 전달되며 bootstrap 시점의 `ConfigModule` 입력을 대신하지 않습니다. [Workers 환경 가이드](../../packages/platform-cloudflare-workers/docs/guides/environment.ko.md)를 따르세요.
 
 ## 권한, 리소스와 realtime 점검
 
@@ -129,4 +129,4 @@ CLI process 자체는 Node.js `>=24.11.0 <27`에서 실행됩니다. CLI의 Deno
 
 ## 근거와 검증 범위
 
-공개 API와 예제는 [Fastify](../../packages/platform-fastify/README.ko.md), [Deno](../../packages/platform-deno/README.ko.md), [Workers](../../packages/platform-cloudflare-workers/README.ko.md), [WebSockets](../../packages/websockets/README.ko.md) 계약에서 가져옵니다. 구현 근거는 `packages/platform-fastify/src/adapter.ts`와 `packages/platform-cloudflare-workers/src/adapter.ts`입니다. Deno adapter source는 worktree에서 삭제되었으며 아카이브 구현은 Git history와 공개 `@fluojs/platform-deno` `2.0.2` npm tarball에 보존됩니다. 이 문서는 배포나 registry 상태의 증명이 아닙니다. 실제 이전 검증은 애플리케이션 소유입니다.
+공개 API와 예제는 [Fastify](../../packages/platform-fastify/docs/README.ko.md), [Deno](../../packages/platform-deno/README.ko.md), [Workers](../../packages/platform-cloudflare-workers/docs/README.ko.md), [WebSockets](../../packages/websockets/docs/README.ko.md) 계약에서 가져옵니다. 구현 근거는 `packages/platform-fastify/src/adapter.ts`와 `packages/platform-cloudflare-workers/src/adapter.ts`입니다. Deno adapter source는 worktree에서 삭제되었으며 아카이브 구현은 Git history와 공개 `@fluojs/platform-deno` `2.0.2` npm tarball에 보존됩니다. 이 문서는 배포나 registry 상태의 증명이 아닙니다. 실제 이전 검증은 애플리케이션 소유입니다.

@@ -15,8 +15,8 @@ Static non-wildcard string policies also emit `Vary: Origin`; explicit `"*"` and
 `allowOrigin` retain wildcard allow-origin behavior without adding Origin variance.
 Existing `Vary` fields and lowercase header names are preserved, `Origin` is deduplicated
 case-insensitively, and an existing `Vary: *` remains a wildcard. Credentials with wildcard
-origins remain invalid. Regression evidence lives in `src/middleware/cors.test.ts` and the
-real-listener CORS cases in `../runtime/src/application.test.ts`.
+origins remain invalid. Regression evidence lives in [`src/middleware/cors.test.ts`](../../src/middleware/cors.test.ts) and the
+real-listener CORS cases in [`packages/runtime/src/application.test.ts`](../../../runtime/src/application.test.ts).
 
 ## Portable header helpers
 

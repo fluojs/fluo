@@ -92,8 +92,8 @@ provider를 교체하거나 같은 이름의 별도 constructor를 병합하지 
 같은 namespace의 모든 선언은 동일한 서비스 계약을 사용해야 합니다.
 Accessor의 load 자체를 다시 await하는 순환 초기화는 지원하지 않습니다.
 
-`src/application-accessor.test.ts`는 동시성, failure, module 재평가,
-pending/failed/successful close를, `src/application-public-types.test.ts`는
-emitted public declarations를 검증합니다. `e2e/next.test.mjs`는 실제 Next
+[`src/application-accessor.test.ts`](../../src/application-accessor.test.ts)는 동시성, failure, module 재평가,
+pending/failed/successful close를, [`src/application-public-types.test.ts`](../../src/application-public-types.test.ts)는
+emitted public declarations를 검증합니다. [`e2e/next.test.mjs`](../../e2e/next.test.mjs)는 실제 Next
 production build의 별도 RSC/auth/route 평가, 겹치는 초기화, key/process 격리,
 요청 데이터 분리와 close/failure 보존을 검증합니다.

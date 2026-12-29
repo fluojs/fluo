@@ -37,7 +37,7 @@ Benchmark의 `link:../../../packages/*` dependency는 현재 worktree에서 빌�
 
 Fresh audit에서 Browserslist의 [GHSA-c83g-rgw3-j3cx](https://github.com/advisories/GHSA-c83g-rgw3-j3cx)도 확인했으며 같은 업데이트로 제거합니다. Audit service는 이 advisory 9개와 별개로 바뀝니다. Alert를 dismiss하거나 scoped 수정이 전체 dependency audit의 성공을 의미한다고 주장하지 말고 추가 finding을 별도로 보고하세요.
 
-호환성 증거는 기존 Fastify/Express adapter suite, HTTP routing과 connection-identity suite, Node request parsing, validation suite에 둡니다. 이들은 native-route handoff와 fallback, 중복 query key와 decoding, body materialization, explicit proxy trust, DTO validation을 보존합니다. 동작 기준은 계속 [HTTP Runtime Contract](../architecture/http-runtime.ko.md)와 adapter package README입니다.
+호환성 증거는 기존 Fastify/Express adapter suite, HTTP routing과 connection-identity suite, Node request parsing, validation suite에 둡니다. 이들은 native-route handoff와 fallback, 중복 query key와 decoding, body materialization, explicit proxy trust, DTO validation을 보존합니다. 동작 기준은 계속 [HTTP Runtime Contract](../architecture/http-runtime.ko.md)와 [Fastify](../../packages/platform-fastify/docs/README.ko.md) 및 [Express](../../packages/platform-express/docs/README.ko.md) 어댑터 문서입니다.
 
 수정된 Fastify line은 RFC 10008도 적용합니다. `QUERY`에는 request content와 일치하는 `Content-Type`이 필요합니다. Body가 없거나 type을 명시하지 않은 `QUERY`는 이제 Fluo dispatch 전에 HTTP `400`을 받으므로 빈 `GET`의 대체재로 사용하지 마세요. `Content-Type: application/json`과 함께 `{"term":"fluo"}` 같은 body를 보내세요. Native-fallback fixture는 이제 이 유효한 요청을 사용하고 method, route, status뿐 아니라 전달된 body도 검증합니다. Malformed request의 수락을 유지하려고 upstream validation을 우회하거나 Fastify를 downgrade하지 않습니다. 다른 adapter가 malformed input을 수락하는 것은 portability 보장이 아닙니다.
 

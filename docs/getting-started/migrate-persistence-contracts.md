@@ -7,7 +7,7 @@
 The canonical owner of shared transaction boundary types/errors and rollback observation declarations
 moves to `@fluojs/persistence`. Existing public imports are not removed; consumer edits are optional.
 The [transaction context contract](../architecture/transactions.md) owns shared semantics;
-each ORM README owns execution APIs and driver support.
+see the [Prisma](../../packages/prisma/docs/README.md), [Drizzle](../../packages/drizzle/docs/README.md), and [Mongoose](../../packages/mongoose/docs/README.md) documentation for execution APIs and driver support.
 
 ## Mongoose connection ownership
 

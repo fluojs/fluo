@@ -180,6 +180,6 @@ renderer, bundler, hydration, runtime matrix도 실행합니다.
 - [Behavioral Contract Rules](./behavioral-contract-policy.ko.md)
 - [Versioning & Release Rules](./release-governance.ko.md)
 - [Testing Guide](./testing-guide.ko.md)
-- [`@fluojs/react` package contract](../../packages/react/README.ko.md)
+- [`@fluojs/react` 실험적 RSC](../../packages/react/docs/experimental/rsc.ko.md)
 - [Canonical package surface](../reference/package-surface.ko.md)
 - [Issue #2502](https://github.com/fluojs/fluo/issues/2502)

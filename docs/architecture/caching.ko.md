@@ -4,7 +4,7 @@
 
 이 문서는 `@fluojs/cache-manager`, `@fluojs/http`, 그리고 선택적인 Redis 저장소 경로 전반의 현재 캐시 계약을 정의합니다.
 
-패키지 API 시그니처, 필수 예제, 기본값, 오류 코드는 [cache-manager README](../../packages/cache-manager/README.ko.md)가 소유하며 [원자 갱신](../../packages/cache-manager/docs/guides/atomic-operations.ko.md#원자-갱신)도 포함합니다. 이 아키텍처 문서는 별도 API 권위가 아니라 그 조합을 설명합니다.
+패키지 API 시그니처, 필수 예제, 기본값, 오류 코드는 [cache-manager 문서](../../packages/cache-manager/docs/README.ko.md)가 소유하며 [원자 갱신](../../packages/cache-manager/docs/guides/atomic-operations.ko.md#원자-갱신)도 포함합니다. 이 아키텍처 문서는 별도 API 권위가 아니라 그 조합을 설명합니다.
 
 ## 모듈 및 저장소 모델
 
@@ -45,7 +45,7 @@ export class AppModule {}
 | --- | --- | --- |
 | 기본 키 소스 | `@CacheKey(...)`가 없으면 `CacheInterceptor`가 `httpKeyStrategy`에서 키를 계산합니다. | `packages/cache-manager/src/interceptor.ts`, `packages/cache-manager/src/types.ts` |
 | 내장 전략 | 지원되는 전략 값은 `'route'`, `'route+query'`, 사용자 정의 함수입니다. 기본값인 `'route+query'`는 path와 정렬된 query string을 사용하며, query-insensitive 응답에만 `'route'`를 설정합니다. | `packages/cache-manager/src/module.ts`, `packages/cache-manager/src/types.ts`, `packages/cache-manager/src/interceptor.ts` |
-| 확장 경로 | 애플리케이션은 function-based `httpKeyStrategy` 설정 또는 handler-local `@CacheKey(...)` factory로 key 생성을 커스터마이즈합니다. key 생성만 바꾸기 위해 `CacheInterceptor`를 subclass하는 것은 문서화된 확장 경로가 아닙니다. | `packages/cache-manager/src/types.ts`, `packages/cache-manager/src/decorators.ts`, `packages/cache-manager/README.md` |
+| 확장 경로 | 애플리케이션은 function-based `httpKeyStrategy` 설정 또는 handler-local `@CacheKey(...)` factory로 key 생성을 커스터마이즈합니다. key 생성만 바꾸기 위해 `CacheInterceptor`를 subclass하는 것은 문서화된 확장 경로가 아닙니다. | `packages/cache-manager/src/types.ts`, `packages/cache-manager/src/decorators.ts`, [쿼리 매개변수 기반 캐싱](../../packages/cache-manager/docs/guides/http-caching.ko.md), `packages/cache-manager/README.md` |
 | query 정규화 | query를 포함하는 키에서는 디코딩된 매개변수 이름과 각 매개변수의 반복 문자열 값을 프로세스 로케일이나 collation 설정과 무관한 결정적 UTF-16 코드 유닛 순서로 정렬한 뒤 URI 인코딩합니다. 순서만 다른 query string은 동일한 키로 매핑되며, 대소문자, Unicode 정규화 형태, 반복 값의 중복 개수는 구분됩니다. | `packages/cache-manager/src/interceptor.ts` |
 | principal 격리 | 내장 키 전략은 요청 path와 resolver scope의 `%`를 `%25`로, `\|`를 `%7C`로 escape하고, path에서는 추가로 `?`를 `%3F`로 escape합니다. Query 구성 요소는 기존 URI 인코딩을 유지합니다. `principalScopeResolver`가 정의된 값을 반환하면 `\|principal:<escaped scope>`를 추가합니다. 사용자 정의 resolver가 없으면 issuer가 있는 인증된 요청은 `\|principal:<URI-encoded issuer>:<URI-encoded subject>`를 추가하고, issuer가 생략되면 `\|principal:<URI-encoded subject>`를 사용하여 빈 문자열을 포함한 모든 명시적 issuer와 구분합니다. Issuer가 없는 principal을 제외하면 `%`, `\|`, `?`가 없는 path와 `%`, `\|`가 없는 scope의 기존 키는 유지됩니다. | `packages/cache-manager/src/interceptor.ts` |
 | 명시적 override | `@CacheKey(...)`는 빈 문자열을 포함한 정적 문자열 또는 resolver 함수를 저장할 수 있으며, 해당 핸들러의 계산된 GET 키를 덮어씁니다. Metadata가 없을 때만 설정된 fallback strategy를 선택합니다. | `packages/cache-manager/src/decorators.ts`, `packages/cache-manager/src/interceptor.ts` |
@@ -108,7 +108,7 @@ Bypass에서도 pending read, loader, write와 겹친 같은 generation의 `del`
 | timing | `durationMs`는 런타임의 monotonic `performance.now()` clock으로 store queue 직렬화를 포함한 전체 `CacheService` 작업을 측정합니다. | `packages/cache-manager/src/service.ts` |
 | 실패 격리 | observer 오류는 삼켜집니다. throw된 error나 rejected promise는 캐시 결과를 바꾸지 않고 unhandled rejection으로도 노출되지 않으며, cache 작업은 observer 작업을 await하지 않습니다. | `packages/cache-manager/src/service.ts` |
 | HTTP fail-soft 상호작용 | `CacheInterceptor`는 여전히 store 실패를 삼켜서 캐시 오류가 정상 핸들러를 실패시키지 않도록 하며, 그 실패는 `error` observation으로 운영자에게 노출됩니다. | `packages/cache-manager/src/interceptor.ts`, `packages/cache-manager/src/service.ts` |
-| metrics 독립성 | observer는 `@fluojs/metrics`와 독립적입니다. 애플리케이션은 이미 운영 중인 metrics backend에 observation을 연결합니다. | `packages/cache-manager/README.md` |
+| metrics 독립성 | observer는 `@fluojs/metrics`와 독립적입니다. 애플리케이션은 이미 운영 중인 metrics backend에 observation을 연결합니다. | [캐시 작업 관찰](../../packages/cache-manager/docs/guides/observability.ko.md), `packages/cache-manager/README.md` |
 
 ## 제약 사항
 

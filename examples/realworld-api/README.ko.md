@@ -49,7 +49,7 @@ examples/realworld-api/
 
 이 예제는 `fluo new` HTTP 패턴에 실제 도메인 모듈을 추가하여 확장합니다. HTTP 스타터에 포함된 동일한 패키지(core, runtime, http, config, validation, testing, platform-fastify)와 표준 모듈 조합 패턴을 사용합니다. 스타터 스캐폴드 이상의 추가 패키지는 필요하지 않습니다.
 
-의도적으로 microservice 또는 mixed-topology 예제는 아닙니다. 해당 `fluo new` v2 계약 경로는 CLI README와 toolchain contract matrix를 공개 기준으로 삼으세요.
+의도적으로 microservice 또는 mixed-topology 예제는 아닙니다. 해당 `fluo new` v2 계약 경로는 [CLI 스타터 가이드](../../packages/cli/docs/guides/scaffolding.ko.md)와 toolchain contract matrix를 공개 기준으로 삼으세요.
 
 ## 권장 읽기 순서
 

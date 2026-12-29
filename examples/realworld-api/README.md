@@ -49,7 +49,7 @@ examples/realworld-api/
 
 This example extends the `fluo new` HTTP pattern by adding a real domain module. It uses the same packages the HTTP starter includes (core, runtime, http, config, validation, testing, platform-fastify) plus standard module composition patterns. No extra packages beyond the starter scaffold are required.
 
-It is intentionally not a microservice or mixed-topology example. For those `fluo new` v2 contract paths, use the CLI README and the toolchain contract matrix as the published source of truth.
+It is intentionally not a microservice or mixed-topology example. For those `fluo new` v2 contract paths, use the [CLI starter guide](../../packages/cli/docs/guides/scaffolding.md) and the toolchain contract matrix as the published source of truth.
 
 ## recommended reading order
 

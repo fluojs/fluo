@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | adapter를 전달하는 `@fluojs/runtime`의 `FluoFactory.create` | 모든 HTTP application shell 생성 | 모듈·lifecycle·dispatcher 초기화 후 listen 없이 반환합니다. Factory가 middleware 조합과 실패 정리를 소유합니다. 필요한 경우 `logger`와 host-owned `shutdownRegistration`을 명시하세요. |
 | `@fluojs/runtime`의 `FluoFactory.createApplicationContext` | HTTP 없는 DI와 라이프사이클 작업 | HTTP listener 없이 application context를 반환하며 호출자가 닫습니다. |
-| Workers/Next.js host-owned 진입점 | Fluo를 호스트 요청 dispatcher에 연결 | 활성화가 반드시 socket bind를 뜻하지는 않습니다. 요청과 shutdown은 호스트가 소유하며 [Workers](../../packages/platform-cloudflare-workers/README.ko.md) 또는 [Next.js](../../packages/platform-nextjs/README.ko.md) 계약을 따릅니다. |
+| Workers/Next.js host-owned 진입점 | Fluo를 호스트 요청 dispatcher에 연결 | 활성화가 반드시 socket bind를 뜻하지는 않습니다. 요청과 shutdown은 호스트가 소유하며 [Workers](../../packages/platform-cloudflare-workers/docs/concepts/lifecycle.ko.md) 또는 [Next.js](../../packages/platform-nextjs/docs/concepts/lifecycle.ko.md) 계약을 따릅니다. |
 
 `fluoFactory`, `bootstrapApplication`, platform bootstrap/run helper, adapter 생성 free function은 모든 public entrypoint에서 제거됩니다. 각 platform의 adapter class static `create(options)`를 Factory에 전달하고 host가 shutdown callback을 설치합니다. Application context와 microservice는 계속 별도 기능입니다.
 
