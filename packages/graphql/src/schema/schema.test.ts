@@ -1,4 +1,4 @@
-import type { Container } from '@fluojs/di';
+import { Container } from '@fluojs/di';
 import {
   buildSchema,
   GraphQLBoolean,
@@ -12,8 +12,9 @@ import {
   GraphQLSchema,
   GraphQLString,
   GraphQLUnionType,
+  graphql,
 } from 'graphql';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ResolverDescriptor } from '../types.js';
 import { listOf } from '../types.js';
 import { createCodeFirstSchema } from './schema.js';
@@ -226,6 +227,71 @@ describe('createCodeFirstSchema – root object output foundation', () => {
 
     expect(subscriptionOutput instanceof GraphQLList).toBe(true);
     expect(subscriptionOutput?.toString()).toBe('[RootOperationUnionPayload]');
+  });
+});
+
+describe('createCodeFirstSchema – union type resolution', () => {
+  const namedType = new GraphQLObjectType({
+    fields: { label: { type: GraphQLString } },
+    name: 'NamedUnionMember',
+  });
+  const typedType = new GraphQLObjectType({
+    fields: { code: { type: GraphQLString } },
+    isTypeOf: (value) => value?.kind === 'typed',
+    name: 'TypedUnionMember',
+  });
+
+  async function executeResult(value: unknown, resolveType?: GraphQLUnionType['resolveType']) {
+    const outputType = new GraphQLUnionType({
+      name: 'UnionResult',
+      resolveType,
+      types: [namedType, typedType],
+    });
+    const descriptor = makeDescriptor('ResultResolver', 'result', { outputType });
+    const container = new Container().register({ provide: descriptor.token, useValue: { resolve: () => value } });
+    try {
+      const schema = createCodeFirstSchema(deps, container, [descriptor]);
+      return await graphql({
+        schema,
+        source: '{ result { __typename ... on NamedUnionMember { label } ... on TypedUnionMember { code } } }',
+      });
+    } finally {
+      await container.dispose();
+    }
+  }
+
+  it.each([
+    ['__typename', { __typename: 'NamedUnionMember', label: 'named' }, { __typename: 'NamedUnionMember', label: 'named' }],
+    ['isTypeOf', { kind: 'typed', code: 'typed' }, { __typename: 'TypedUnionMember', code: 'typed' }],
+  ])('uses the default union resolver with %s', async (_hint, value, result) => {
+    await expect(executeResult(value)).resolves.toEqual({ data: { result } });
+  });
+
+  it('prefers an explicit async resolveType over conflicting default hints', async () => {
+    const value = { __typename: 'TypedUnionMember', kind: 'typed', code: 'default', label: 'explicit' };
+    const resolveType = vi.fn(async () => 'NamedUnionMember');
+
+    await expect(executeResult(value, resolveType)).resolves.toEqual({
+      data: { result: { __typename: 'NamedUnionMember', label: 'explicit' } },
+    });
+    expect(resolveType).toHaveBeenCalledExactlyOnceWith(
+      value,
+      undefined,
+      expect.objectContaining({ fieldName: 'result' }),
+      expect.objectContaining({ name: 'UnionResult' }),
+    );
+  });
+
+  it('returns a GraphQL field error if no union member matches', async () => {
+    await expect(executeResult({ label: 'unclassified' })).resolves.toMatchObject({
+      data: { result: null },
+      errors: [
+        {
+          message: expect.stringContaining('Abstract type "UnionResult" must resolve to an Object type'),
+          path: ['result'],
+        },
+      ],
+    });
   });
 });
 

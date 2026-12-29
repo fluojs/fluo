@@ -201,24 +201,22 @@ function normalizeUnionOutputType(
 
   const normalized = new deps.GraphQLUnionType({
     ...config,
-    resolveType: async (...args) => {
-      if (!config.resolveType) {
-        return undefined;
-      }
+    resolveType: config.resolveType
+      ? async (...args) => {
+          const resolved = await config.resolveType?.(...args);
 
-      const resolved = await config.resolveType(...args);
+          if (typeof resolved === 'string' || resolved === null || resolved === undefined) {
+            return typeof resolved === 'string' && normalizedTypeByName.has(resolved) ? resolved : resolved;
+          }
 
-      if (typeof resolved === 'string' || resolved === null || resolved === undefined) {
-        return typeof resolved === 'string' && normalizedTypeByName.has(resolved) ? resolved : resolved;
-      }
+          const resolvedName = (resolved as { name?: unknown }).name;
+          if (typeof resolvedName === 'string') {
+            return normalizedTypeByName.has(resolvedName) ? resolvedName : undefined;
+          }
 
-      const resolvedName = (resolved as { name?: unknown }).name;
-      if (typeof resolvedName === 'string') {
-        return normalizedTypeByName.has(resolvedName) ? resolvedName : undefined;
-      }
-
-      return undefined;
-    },
+          return undefined;
+        }
+      : undefined,
     types: () =>
       config.types.map((itemType) =>
         normalizeObjectOutputType(deps, outputTypeCache, itemType, transformObjectFields),
