@@ -966,12 +966,12 @@ describe('serialize', () => {
       nested = new Nested();
     }
 
-    // Thenable lookalike: the key is computed so lint/suspicious/noThenProperty does not flag the fixture.
-    const thenKey = 'then';
-    const record = Object.assign(Object.create(null) as Record<string, unknown>, { size: 2, [thenKey]: 'not-a-promise' });
+    // A dictionary entry named `then` with a non-callable value is data, not a promise.
+    const plainRecord = JSON.parse('{"size":2,"then":"not-a-promise"}');
+    const record = Object.assign(Object.create(null) as Record<string, unknown>, plainRecord);
 
     expect(serialize(new PlainHolder())).toEqual({ nested: { visible: 'yes' }, size: 1 });
-    expect(serialize(record)).toEqual({ size: 2, [thenKey]: 'not-a-promise' });
+    expect(serialize(record)).toEqual(plainRecord);
     class MapLookalike {
       size = 3;
 

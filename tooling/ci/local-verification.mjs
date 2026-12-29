@@ -264,7 +264,7 @@ export function buildVerificationPlan({ changedFiles, identity, manifest = readV
     const lintPaths = selection.packageDirectories.length ? selection.packageDirectories
       : changedFiles.filter((path) => /\.(?:[cm]?[jt]sx?|json)$/u.test(path));
     if (lintPaths.length) {
-      staticTask.commands.push(command('pnpm', ['exec', 'biome', 'lint', '--no-errors-on-unmatched', ...lintPaths]),
+      staticTask.commands.push(command('pnpm', ['exec', 'oxlint', '--no-error-on-unmatched-pattern', ...lintPaths]),
         command('pnpm', ['verify:public-export-tsdoc']));
       staticTask.capabilities.push('lint', 'declaration-importers');
     }

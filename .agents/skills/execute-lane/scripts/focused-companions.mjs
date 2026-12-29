@@ -70,7 +70,7 @@ export function selectFocusedCompanions(paths) {
     }
     if (/^tooling\/benchmarks\/.+\.(?:test|spec)\.(?:ts|mjs)$/u.test(path)
       && !/^tooling\/benchmarks\/http-comparison\/src\/(?:nestjs|nestjs-express)\/.*\.ts$/u.test(path)) {
-      add(path, path, 'benchmark test covered by Biome', ['pnpm', 'exec', 'biome', 'lint', path]);
+      add(path, path, 'benchmark test covered by Oxlint', ['pnpm', 'exec', 'oxlint', '--no-error-on-unmatched-pattern', path]);
     }
   }
   return [...selected.values()].sort((a, b) => a.file < b.file ? -1 : a.file > b.file ? 1 : 0);

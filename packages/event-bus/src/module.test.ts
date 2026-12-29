@@ -317,7 +317,8 @@ describe('@fluojs/event-bus', () => {
     }
     expect(original.meta.label).toBe('role:original');
     expect(transport.published).toHaveLength(1);
-    expect((transport.published[0]?.payload as { meta: { role: string } }).meta.role).toBe('original');
+    const payload = transport.published[0]?.payload as { meta: { role: string } } | undefined;
+    expect(payload?.meta.role).toBe('original');
 
     await app.close();
   });
