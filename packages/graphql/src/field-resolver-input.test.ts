@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 
 import { Arg, Args, Context, FieldResolver, Parent, Query, Resolver, Subscription } from './decorators.js';
 import { GraphqlModule } from './module.js';
+import { readSsePayload } from './sse.test-fixture.js';
 import { type GraphQLContext, listOf } from './types.js';
 
 type Product = {
@@ -95,38 +96,6 @@ async function postGraphql(origin: string, query: string): Promise<unknown> {
     method: 'POST',
   });
   return response.json();
-}
-
-async function readSsePayload(reader: ReadableStreamDefaultReader<Uint8Array>): Promise<Record<string, unknown>> {
-  const decoder = new TextDecoder();
-  let buffer = '';
-  const timeout = AbortSignal.timeout(2_000);
-  const timedOut = new Promise<never>((_resolve, reject) => {
-    timeout.addEventListener(
-      'abort',
-      () => {
-        reject(new Error('Timed out waiting for a GraphQL SSE data frame.'));
-      },
-      { once: true },
-    );
-  });
-
-  while (buffer.length < 64 * 1024) {
-    const chunk = await Promise.race([reader.read(), timedOut]);
-
-    if (chunk.done) {
-      throw new Error('Expected a GraphQL SSE data frame before the response stream closed.');
-    }
-
-    buffer += decoder.decode(chunk.value, { stream: true });
-    const dataLine = buffer.split(/\r?\n/).find((line) => line.startsWith('data: '));
-
-    if (dataLine) {
-      return JSON.parse(dataLine.slice('data: '.length)) as Record<string, unknown>;
-    }
-  }
-
-  throw new Error('Expected buffered GraphQL SSE frames to fit within 64 KiB.');
 }
 
 describe('GraphQL object field resolver DTO inputs', () => {
@@ -235,7 +204,7 @@ describe('GraphQL object field resolver DTO inputs', () => {
         throw new Error('Expected GraphQL subscription response body.');
       }
 
-      await expect(readSsePayload(reader)).resolves.toEqual({
+      await expect(readSsePayload(reader, 2_000)).resolves.toEqual({
         data: {
           productStream: {
             localizedLabel: 'stream:ko:live:ap-northeast-2',
