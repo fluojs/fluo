@@ -4,8 +4,8 @@ import { lstatSync, mkdirSync, realpathSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { reviewerTargets, stageTargets } from './dispatch-targets.mjs';
+import { extendBudget, failureBudget } from './failure-budget.mjs';
 
-const maxIssueFailures = 10;
 const requestLocal = Symbol('request local verification');
 const inspect = Symbol('retain review floor');
 
@@ -148,11 +148,11 @@ function ownership(root, repository, issue, action, token, ...args) {
       && git(root, 'worktree', 'list', '--porcelain', '-z').split('\0').includes(`worktree ${path}`),
     'Expected the assigned linked issue worktree');
   }
-  if (action !== 'status' && !unowned) {
+  if (action !== 'status' && !unowned && !(action === 'extend' && token === '-')) {
     requireThat(typeof token === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u.test(token),
       'Expected fresh attempt UUID');
   }
-  if (action === 'claim' || action === 'release' || action === 'recovered') {
+  if (action === 'claim' || action === 'release' || action === 'recovered' || action === 'extend') {
     requireThat(args.shift() === '--workers-closed', 'Confirm ownership and worker closure first');
   }
   const requireLocal = action === 'claim' && args.at(-1) === '--require-local';
@@ -165,7 +165,7 @@ function ownership(root, repository, issue, action, token, ...args) {
   const file = storage(primary, initialize);
   if (!file && action === 'status' && token === undefined) {
     return { owned: false, attempts: 0, pushAttempted: false, failures: 0, pending: null, exhausted: false,
-      agents: 0, node: 0, retryAfterMs: 0, retryMs: 0, reservations: [], localRequired: false };
+      budget: failureBudget(), agents: 0, node: 0, retryAfterMs: 0, retryMs: 0, reservations: [], localRequired: false };
   }
   requireThat(file, 'Missing ownership store');
   using db = new DatabaseSync(file, { readOnly, timeout: 5000 });
@@ -214,8 +214,17 @@ function ownership(root, repository, issue, action, token, ...args) {
   const retries = db.prepare('SELECT r.* FROM retries r JOIN failures f ON f.rowid=r.failure WHERE f.subject=?').all(key);
   const active = retries.find(r => r.finished === null);
   requireThat(!active || now >= active.started, 'Retry clock moved backwards');
-  const exhausted = failures.length >= maxIssueFailures ||
-    failures.some(f => failures.filter(g => f.cause === g.cause).length >= 3);
+  const budget = failureBudget(db, key, failures);
+  const exhausted = failures.length >= budget.totalLimit || budget.causes.some(row => row.failures >= row.limit);
+  if (action === 'extend') {
+    requireThat(realpathSync(root) === primary, 'Expected primary checkout');
+    requireThat(token === (owner?.token ?? '-'), 'Not current owner');
+    requireThat(!reservations.length && !active, 'Outstanding reservation or retry');
+    requireThat(exhausted && args.length === 1, 'Expected one approval for an exhausted issue');
+    extendBudget(db, { primary, repository, issue, subject: key }, { id: args[0], budget });
+    db.exec('COMMIT');
+    return { approval_id: args[0] };
+  }
   // A read-only investigation neither consumes nor replaces the writer's correction.
   const investigation = failures.findLast(f => f.stage === 'preflight');
   const gap = investigation && !retries.some(r => r.failure === investigation.rowid && r.finished !== null && !r.stopped);
@@ -226,7 +235,7 @@ function ownership(root, repository, issue, action, token, ...args) {
     requireThat(token === undefined, 'Unexpected status arguments');
     const retryMs = retries.reduce((ms, r) => ms + (r.finished ?? now) - r.started, 0);
     return { owned: !!owner, attempts: history.length, pushAttempted, failures: failures.length,
-      pending: pending ? last.cause : null, exhausted, ...capacity, reservations, retryMs, localRequired };
+      pending: pending ? last.cause : null, exhausted, budget, ...capacity, reservations, retryMs, localRequired };
   }
   if (unowned) {
     requireThat(!owner && realpathSync(root) === primary, 'Expected unowned issue at primary checkout');
