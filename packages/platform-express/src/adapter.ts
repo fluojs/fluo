@@ -103,10 +103,13 @@ interface ExpressListenTarget {
  */
 export type ExpressServer = HttpServer | HttpsServer;
 
-interface ExpressNativeRouteDefinition {
-  descriptorsByMethod: Readonly<Partial<Record<ExpressNativeRouteMethod, HandlerDescriptor>>>;
+interface ExpressNativeRouteLayer {
   methods: readonly ExpressNativeRouteMethod[];
   path: string;
+}
+
+interface ExpressNativeRouteDefinition extends ExpressNativeRouteLayer {
+  descriptorsByMethod: Readonly<Partial<Record<ExpressNativeRouteMethod, HandlerDescriptor>>>;
 }
 
 interface ExpressNativeRouteCandidate {
@@ -355,22 +358,28 @@ export class ExpressHttpApplicationAdapter implements HttpApplicationAdapter {
       return;
     }
 
-    Reflect.set(this.router, '__fluoNativeRoutes', nativeRoutes);
+    // Keep descriptor-bearing registration state out of the retained Router callbacks' scope.
+    this.installNativeRouteLayers(nativeRoutes.map(({ methods, path }) => ({ methods, path })));
+  }
 
-    for (const route of nativeRoutes) {
-      this.router.all(route.path, (request: ExpressRequest, response: ExpressResponse, next: () => void) => {
+  private installNativeRouteLayers(layers: readonly ExpressNativeRouteLayer[]): void {
+    Reflect.set(this.router, '__fluoNativeRoutes', layers);
+
+    for (const { methods, path } of layers) {
+      this.router.all(path, (request: ExpressRequest, response: ExpressResponse, next: () => void) => {
         if (isExpressResponseTerminated(response)) {
           return;
         }
 
-        if (!route.methods.includes(request.method.toUpperCase() as ExpressNativeRouteMethod)) {
+        const nativeMethod = request.method.toUpperCase() as ExpressNativeRouteMethod;
+
+        if (!methods.includes(nativeMethod)) {
           next();
           return;
         }
 
-        const nativeMethod = request.method.toUpperCase() as ExpressNativeRouteMethod;
         const requestPath = splitRawRequestUrl(request.originalUrl || request.url || '/').path;
-        const descriptor = this.nativeRouteDescriptors.get(`${nativeMethod}:${route.path}`);
+        const descriptor = this.nativeRouteDescriptors.get(`${nativeMethod}:${path}`);
         const params = normalizeNativeRouteParams(request.params);
 
         if (descriptor && !isRoutePathNormalizationSensitive(requestPath) && !hasNativeRouteParamSeparators(params)) {
