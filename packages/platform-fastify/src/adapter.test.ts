@@ -991,71 +991,124 @@ describe('@fluojs/platform-fastify', () => {
     }
   });
 
-  it('falls back to raw URL parsing when Fastify host query values are unsafe or non-simple', async () => {
-    @Controller('/query-fallback')
-    class QueryFallbackController {
-      @Get('/undefined')
-      readUndefined(_input: undefined, context: RequestContext) {
-        return context.request.query;
-      }
+  it.each([
+    {
+      name: 'retains the original host strings and array order after mutation',
+      hostQuery: { encoded: 'host value', tag: ['one', 'two'] },
+      search: 'encoded=url+value&tag=url-one&tag=url-two',
+      expected: { encoded: 'host value', tag: ['one', 'two'] },
+    },
+    {
+      name: 'default parser leaves missing keys undefined',
+      hostQuery: undefined,
+      search: 'tag=one&tag=two',
+      expected: { query: { tag: ['one', 'two'] }, missingToString: 'undefined' },
+    },
+    {
+      name: '__proto__ string stays an own key',
+      hostQuery: { ['__proto__']: 'one' },
+      search: 'source=url',
+      expected: { ['__proto__']: 'one' },
+    },
+    {
+      name: '__proto__ array order survives mutation',
+      hostQuery: { ['__proto__']: ['one', 'two'] },
+      search: 'source=url',
+      expected: { ['__proto__']: ['one', 'two'] },
+    },
+    {
+      name: 'falls back to the URL for an undefined host value',
+      hostQuery: { flag: undefined },
+      search: 'flag',
+      expected: { flag: '' },
+    },
+    {
+      name: 'falls back before reading the next getter',
+      hostQuery: { nested: { unsafe: true } },
+      search: 'nested=1',
+      expected: { nested: '1' },
+      hasLaterGetter: true,
+    },
+  ])('native Fastify query: $name', async ({ expected, hasLaterGetter, hostQuery, search }) => {
+    const query: Record<string, unknown> | undefined = hostQuery;
+    const hostTag = query?.tag;
+    if (Array.isArray(hostTag)) {
+      Object.defineProperty(hostTag, Symbol.iterator, {
+        configurable: true,
+        value: function* () {
+          for (let index = hostTag.length - 1; index >= 0; index--) {
+            yield hostTag[index];
+          }
+        },
+      });
+    }
 
-      @Get('/object')
-      readObject(_input: undefined, context: RequestContext) {
-        return context.request.query;
+    const readLaterValue = vi.fn(() => {
+      throw new Error('Query snapshot read past the first unsupported value.');
+    });
+    if (query && hasLaterGetter) {
+      Object.defineProperty(query, 'later', { configurable: true, enumerable: true, get: readLaterValue });
+    }
+
+    @Controller('/native-query')
+    class NativeQueryController {
+      @Get('')
+      readQuery(_input: undefined, context: RequestContext) {
+        const tag = query?.tag;
+        if (query && Array.isArray(tag)) {
+          tag.splice(0, 1, 'mutated');
+          query.encoded = 'mutated';
+        }
+        const ownProtoValue = query && Object.getOwnPropertyDescriptor(query, '__proto__')?.value;
+        if (Array.isArray(ownProtoValue)) {
+          ownProtoValue.splice(0, 1, 'mutated');
+        }
+        const requestQuery = context.request.query;
+        return query ? requestQuery : { query: requestQuery, missingToString: typeof requestQuery.toString };
       }
     }
 
-    class AppModule {}
-    defineModule(AppModule, { controllers: [QueryFallbackController] });
-
-    const adapter = createFastifyAdapter({ host: '127.0.0.1', port: 0 }) as FastifyHttpApplicationAdapter;
-    const fastifyApp = (adapter as unknown as {
-      app: {
-        addHook: (
-          name: 'preHandler',
-          hook: (
-            request: FastifyRequest & { query: Record<string, unknown> },
-            reply: FastifyReply,
-          ) => Promise<void>,
-        ) => void;
-      };
-    }).app;
-
-    fastifyApp.addHook('preHandler', async (request, _reply) => {
-      if (request.raw.url?.startsWith('/query-fallback/undefined')) {
-        request.query = { flag: undefined };
-        return;
-      }
-
-      if (request.raw.url?.startsWith('/query-fallback/object')) {
-        request.query = { nested: { unsafe: true } };
-      }
+    const root = new Container().register(NativeQueryController);
+    const dispatcher = createDispatcher({
+      handlerMapping: createHandlerMapping([{ controllerToken: NativeQueryController }]),
+      rootContainer: root,
+    });
+    const nativeDispatch = vi.spyOn(dispatcher, 'dispatchNativeRoute');
+    const fallbackDispatch = vi.spyOn(dispatcher, 'dispatch');
+    const adapter = createFastifyAdapter({
+      configureFastify(fastify) {
+        if (!query) {
+          return;
+        }
+        fastify.addHook('preHandler', async (request) => {
+          request.query = query;
+        });
+      },
+      host: '127.0.0.1',
+      port: 0,
     });
 
-    const app = await FluoFactory.create(AppModule, { adapter });
-
-    const port = await listenOnEphemeralPort(app);
-
     try {
-      const undefinedResponse = await requestHttp({
-        method: 'GET',
-        path: '/query-fallback/undefined?flag',
-        port,
+      await adapter.listen(dispatcher);
+      const response = await requestHttp({
+        path: `/native-query?${search}`,
+        port: getBoundPort(adapter.getServer()),
       });
 
-      expect(undefinedResponse.statusCode).toBe(200);
-      expect(JSON.parse(undefinedResponse.body)).toEqual({ flag: '' });
-
-      const objectResponse = await requestHttp({
-        method: 'GET',
-        path: '/query-fallback/object?nested=1',
-        port,
-      });
-
-      expect(objectResponse.statusCode).toBe(200);
-      expect(JSON.parse(objectResponse.body)).toEqual({ nested: '1' });
+      if (hasLaterGetter) {
+        expect(readLaterValue).not.toHaveBeenCalled();
+      }
+      expect(nativeDispatch).toHaveBeenCalledOnce();
+      expect(fallbackDispatch).not.toHaveBeenCalled();
+      expect(response.statusCode).toBe(200);
+      const body = JSON.parse(response.body);
+      if (Object.hasOwn(expected, '__proto__')) {
+        expect(Object.hasOwn(body, '__proto__')).toBe(true);
+      }
+      expect(body).toEqual(expected);
     } finally {
-      await app.close();
+      await adapter.close();
+      await root.dispose();
     }
   });
 

@@ -406,27 +406,46 @@ function parseQueryParams(searchParams: URLSearchParams): Record<string, string 
  * Snapshots host-parsed query values when they already match framework semantics.
  *
  * @param query - Host query object exposed by a Node-backed adapter.
+ * @param prototype - Preserve the absence of `Object.prototype` for null-rooted host records without copying their prototype.
  * @returns A cloned query record when all values are strings or string arrays; otherwise `undefined` for raw URL fallback.
  */
-export function snapshotSimpleQueryRecord(query: unknown): QueryRecord | undefined {
+export function snapshotSimpleQueryRecord(
+  query: unknown,
+  prototype: 'plain' | 'preserve-null-root' = 'plain',
+): QueryRecord | undefined {
   if (typeof query !== 'object' || query === null) {
     return undefined;
   }
 
-  const snapshot: QueryRecord = {};
+  const record = query as Record<string, unknown>;
+  const snapshot: QueryRecord = prototype === 'preserve-null-root' && !(record instanceof Object)
+    ? Object.create(null)
+    : {};
 
-  for (const [key, value] of Object.entries(query)) {
-    if (typeof value === 'string') {
-      snapshot[key] = value;
+  for (const key of Object.keys(record)) {
+    if (!Object.hasOwn(record, key)) {
       continue;
     }
 
-    if (Array.isArray(value) && value.every((item) => typeof item === 'string')) {
-      snapshot[key] = [...value];
-      continue;
+    let value = record[key];
+    if (typeof value !== 'string') {
+      if (!Array.isArray(value)) {
+        return undefined;
+      }
+
+      const copy: string[] = [];
+      const length = value.length;
+      for (let index = 0; index < length; index++) {
+        const item: unknown = value[index];
+        if (typeof item !== 'string') {
+          return undefined;
+        }
+        copy.push(item);
+      }
+      value = copy;
     }
 
-    return undefined;
+    Object.defineProperty(snapshot, key, { configurable: true, enumerable: true, value, writable: true });
   }
 
   return snapshot;
