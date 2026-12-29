@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url';
+import { parseSync } from '@babel/core';
 import type { Plugin } from 'vite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -158,6 +159,41 @@ export class LoginDto {
       : '';
     expect(transformedCode).toContain('@fluojs/core/metadata-preload');
     expect(transformedCode).toContain('_init_username');
+  });
+
+  describe.each([
+    ['the built-in preset', false],
+    ['the explicit Babel config', fileURLToPath(new URL('../../../tooling/babel/babel.config.cjs', import.meta.url))],
+  ] as const)('metadata preload with %s', (_configuration, babelConfigFile) => {
+    const preloadSource = '@fluojs/core/metadata-preload';
+    const decoratedClass = '@D export class C {}';
+
+    it.each([
+      ['a type-only declaration', 'import type { T } from', decoratedClass, [[]]],
+      ['a type-only specifier', 'import { type T } from', decoratedClass, [[]]],
+      ['an existing side-effect import', 'import', decoratedClass, [[]]],
+      ['a runtime import', 'import * as runtime from', `${decoratedClass} export { runtime };`, [['runtime']]],
+      ['a mixed import', 'import { type T, value as runtime } from', `${decoratedClass} export { runtime };`, [['runtime']]],
+      ['an undecorated module', 'import type { T } from', 'export class C {}', []],
+    ] as const)('emits the expected runtime imports for %s', async (_description, importClause, body, expected) => {
+      const plugin = fluoDecoratorsPlugin({ babelConfigFile });
+      const result = await runTransform(plugin, `${importClause} '${preloadSource}';\n${body}`, '/app/src/module.ts');
+
+      if (!result || typeof result !== 'object' || !('code' in result) || typeof result.code !== 'string') {
+        throw new TypeError('Expected transformed JavaScript code.');
+      }
+      const output = parseSync(result.code, { babelrc: false, configFile: false });
+      if (!output) {
+        throw new TypeError('Expected a JavaScript AST.');
+      }
+      const preloadImports = output.program.body.flatMap((node) =>
+        node.type === 'ImportDeclaration' && node.source.value === preloadSource
+          ? [node.specifiers.map((specifier) => specifier.local.name)]
+          : [],
+      );
+
+      expect(preloadImports).toEqual(expected);
+    });
   });
 
   it('compiles 2023-11 decorated TypeScript fields with the built-in preset', async () => {

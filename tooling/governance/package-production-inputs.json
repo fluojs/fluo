@@ -1419,7 +1419,7 @@
       ],
       "definitions": {
         "packages/studio/vite.config.ts": "8f800f1d3c70f6fcc62a47204a7dd6a76f5edca84ec6942135cf2cd1117b86e4",
-        "packages/vite/src/decorators-plugin.ts": "df80c5446c1cd7732361d0e4b2a0b48cd526d726c0174c4142e8e52c2a6aa552",
+        "packages/vite/src/decorators-plugin.ts": "610a5f64331b99227320aa0483488355c3ef138ac7c136e34aab1a6c80f54a10",
         "packages/vite/src/index.ts": "7461889b10ca0ab867350c88f79078adff36f038dee7dfed0a10887eb60fa6da"
       }
     }
