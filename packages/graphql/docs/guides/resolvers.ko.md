@@ -5,6 +5,8 @@
 <a id="핵심-기능"></a>
 fluo는 표준 데코레이터를 사용하여 GraphQL 스키마를 정의합니다. `@Resolver`, `@Query`, `@Mutation`, `@Subscription`을 사용하여 클래스 메서드를 GraphQL 작업에 매핑합니다. GraphQL 인자는 input DTO 필드에 `@Arg(...)`로 선언하고, resolver 메서드는 작업의 `input` 옵션을 통해 해당 DTO를 받습니다. Object field resolver는 `@Resolver('TypeName')`, `@FieldResolver(...)`, 명시적 `@Parent()` / `@Context()` method binding을 사용합니다.
 
+DTO 필드의 키가 symbol이면 `@Arg('count')`처럼 GraphQL 인자 이름을 명시하세요. 스키마에는 이 이름만 노출되고, 타입 추론·값 할당·검증에는 원래 DTO 키가 사용됩니다.
+
 Resolver 반환 타입은 TypeScript metadata에서 추론되지 않습니다. `outputType`이 없는 operation은 GraphQL `String`을 사용합니다. Object 결과에는 GraphQL output type을 전달해야 하고, array 결과에는 item type을 `listOf(...)`로 감싸야 합니다. Root `@Query`, `@Mutation`, `@Subscription` 반환값(기본 `String` 포함)은 `nullable`을 생략하거나 `true`로 지정하면 nullable입니다. 전체 root 반환값을 필수로 만들려면 `nullable: false`를 지정하세요. 예를 들어 `listOf(UserType)`은 `[User]!`가 되지만 item은 계속 nullable(`User`, `User!` 아님)입니다. 필수 resolver는 값을 반환하거나 오류를 던져야 합니다. `null`을 반환하면 GraphQL 오류와 null top-level data가 발생합니다. Object field type과 `@FieldResolver`의 nullability는 별개이며, `@Arg(...)` argument는 계속 nullable입니다.
 
 ```typescript

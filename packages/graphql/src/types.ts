@@ -227,7 +227,7 @@ export interface ResolverHandlerDescriptor {
   methodName: string;
   fieldName: string;
   inputClass?: Function;
-  argFields: ArgFieldMetadata[];
+  argFields: Array<ArgFieldMetadata & { propertyKey?: symbol }>;
   argTypes?: Record<string, GraphqlArgType>;
   outputType?: GraphqlRootOutputType;
   nullable?: boolean;
