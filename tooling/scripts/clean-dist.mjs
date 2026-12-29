@@ -1,6 +1,16 @@
 #!/usr/bin/env node
 
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -92,10 +102,13 @@ function guarded(directory, callback, deadline = performance.now() + timeoutMs) 
     publish(null);
     const ticket = 1 + Math.max(0, ...gateOwners(gate).map((owner) => owner.ticket ?? 0));
     publish(ticket);
-    while (gateOwners(gate).some((owner) => owner.token !== token && (
-      owner.ticket === null || owner.ticket < ticket
-      || (owner.ticket === ticket && owner.token < token)
-    ))) {
+    while (
+      gateOwners(gate).some(
+        (owner) =>
+          owner.token !== token &&
+          (owner.ticket === null || owner.ticket < ticket || (owner.ticket === ticket && owner.token < token)),
+      )
+    ) {
       wait(deadline, gate);
     }
     return callback();
@@ -128,13 +141,19 @@ export function acquireWorkspaceArtifactLeases(paths, mode, deadline = performan
     }
   };
   try {
-    for (const artifact of [...new Set(paths.map((path) => join(realpathSync(dirname(path)), path.split(/[\\/]/u).at(-1))))].sort()) {
+    for (const artifact of [
+      ...new Set(paths.map((path) => join(realpathSync(dirname(path)), path.split(/[\\/]/u).at(-1)))),
+    ].sort()) {
       const key = createHash('sha256').update(artifact).digest('hex');
       const directory = join(workspaceRoot(artifact), '.omo/workspace-artifact-locks', key);
       mkdirSync(directory, { recursive: true });
-      const owned = inherited.find((lease) => lease.artifact === artifact
-        && lease.directory === directory && alive(lease.pid)
-        && existsSync(join(directory, lease.token)));
+      const owned = inherited.find(
+        (lease) =>
+          lease.artifact === artifact &&
+          lease.directory === directory &&
+          alive(lease.pid) &&
+          existsSync(join(directory, lease.token)),
+      );
       if (owned) {
         const metadata = JSON.parse(readFileSync(join(directory, owned.token), 'utf8'));
         if (metadata.pid === owned.pid && metadata.mode === 'writer') continue;
@@ -142,21 +161,30 @@ export function acquireWorkspaceArtifactLeases(paths, mode, deadline = performan
       const token = `${process.pid}-${randomUUID()}.json`;
       const path = join(directory, token);
       while (true) {
-        const acquired = guarded(directory, () => {
-          const owners = [];
-          for (const entry of readdirSync(directory).filter((name) => name.endsWith('.json'))) {
-            const ownerPath = join(directory, entry);
-            if (stale(ownerPath)) {
-              rmSync(ownerPath, { force: true });
-            } else {
-              owners.push(JSON.parse(readFileSync(ownerPath, 'utf8')));
+        const acquired = guarded(
+          directory,
+          () => {
+            const owners = [];
+            for (const entry of readdirSync(directory).filter((name) => name.endsWith('.json'))) {
+              const ownerPath = join(directory, entry);
+              if (stale(ownerPath)) {
+                rmSync(ownerPath, { force: true });
+              } else {
+                owners.push(JSON.parse(readFileSync(ownerPath, 'utf8')));
+              }
             }
-          }
-          if (owners.some((owner) => mode === 'writer' || owner.mode === 'writer'
-            || (mode === 'builder' && owner.mode === 'builder'))) return false;
-          writeFileSync(path, JSON.stringify({ pid: process.pid, mode }));
-          return true;
-        }, deadline);
+            if (
+              owners.some(
+                (owner) =>
+                  mode === 'writer' || owner.mode === 'writer' || (mode === 'builder' && owner.mode === 'builder'),
+              )
+            )
+              return false;
+            writeFileSync(path, JSON.stringify({ pid: process.pid, mode }));
+            return true;
+          },
+          deadline,
+        );
         if (acquired) break;
         wait(deadline, directory);
       }
@@ -167,15 +195,21 @@ export function acquireWorkspaceArtifactLeases(paths, mode, deadline = performan
       activate: (artifact) => {
         const lease = leases.find((entry) => entry.artifact === artifact);
         while (true) {
-          const activated = guarded(lease.directory, () => {
-            for (const entry of readdirSync(lease.directory).filter((name) => name.endsWith('.json') && name !== lease.token)) {
-              const ownerPath = join(lease.directory, entry);
-              if (stale(ownerPath)) rmSync(ownerPath, { force: true });
-              else return false;
-            }
-            writeFileSync(lease.path, JSON.stringify({ pid: process.pid, mode: 'writer' }));
-            return true;
-          }, deadline);
+          const activated = guarded(
+            lease.directory,
+            () => {
+              for (const entry of readdirSync(lease.directory).filter(
+                (name) => name.endsWith('.json') && name !== lease.token,
+              )) {
+                const ownerPath = join(lease.directory, entry);
+                if (stale(ownerPath)) rmSync(ownerPath, { force: true });
+                else return false;
+              }
+              writeFileSync(lease.path, JSON.stringify({ pid: process.pid, mode: 'writer' }));
+              return true;
+            },
+            deadline,
+          );
           if (activated) return;
           wait(deadline, lease.directory);
         }

@@ -1,6 +1,10 @@
 import { performance } from 'node:perf_hooks';
 
-import { defineClassDiMetadata, defineControllerMetadata, defineRouteMetadata } from '../../packages/core/dist/internal.js';
+import {
+  defineClassDiMetadata,
+  defineControllerMetadata,
+  defineRouteMetadata,
+} from '../../packages/core/dist/internal.js';
 import { Container } from '../../packages/di/dist/index.js';
 import { createDispatcher, createHandlerMapping } from '../../packages/http/dist/index.js';
 import { attachFrameworkRequestNativeRouteHandoff } from '../../packages/http/dist/internal.js';
@@ -97,9 +101,7 @@ function createSimpleJsonFastResponse() {
       this.committed = true;
     },
     send(body) {
-      this.payload = typeof body === 'object' && body !== null
-        ? JSON.stringify(body)
-        : body;
+      this.payload = typeof body === 'object' && body !== null ? JSON.stringify(body) : body;
       this.committed = true;
     },
     sendSimpleJson(body) {
@@ -464,11 +466,17 @@ async function main() {
     results.push(await measureScenario(scenario));
   }
 
-  process.stdout.write(`${JSON.stringify({
-    benchmark: 'http-dispatch-hot-path',
-    note: 'Route matching, generic JSON.stringify response baseline, and simple JSON fast-writer dispatcher scenarios measured against built dist artifacts on the current branch.',
-    results,
-  }, null, 2)}\n`);
+  process.stdout.write(
+    `${JSON.stringify(
+      {
+        benchmark: 'http-dispatch-hot-path',
+        note: 'Route matching, generic JSON.stringify response baseline, and simple JSON fast-writer dispatcher scenarios measured against built dist artifacts on the current branch.',
+        results,
+      },
+      null,
+      2,
+    )}\n`,
+  );
 }
 
 void main();

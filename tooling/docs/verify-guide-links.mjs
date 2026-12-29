@@ -4,29 +4,52 @@ const ownerLinks = [
   ['docs/CONTEXT', './contracts/health-and-readiness', 2],
   ['docs/getting-started/migrate-from-nestjs', '../../packages/jwt/README', 2],
   ['docs/getting-started/migrate-from-nestjs', '../../packages/email/README', 1],
-  ['packages/graphql/README', '../../docs/getting-started/migrate-from-nestjs', 1,
-    '#graphql-migration-boundaries', '#graphql-마이그레이션-경계'],
-  ['packages/microservices/README', '../../docs/reference/package-chooser', 1,
-    '#build-a-microservice-starter', '#마이크로서비스-스타터-만들기'],
+  [
+    'packages/graphql/README',
+    '../../docs/getting-started/migrate-from-nestjs',
+    1,
+    '#graphql-migration-boundaries',
+    '#graphql-마이그레이션-경계',
+  ],
+  [
+    'packages/microservices/README',
+    '../../docs/reference/package-chooser',
+    1,
+    '#build-a-microservice-starter',
+    '#마이크로서비스-스타터-만들기',
+  ],
 ];
 
 const quoteMarker = String.raw` {0,3}>[ \t]?`;
 const labelCharacter = String.raw`(?:\\.|[^\\[\]\r\n])`;
 const blockStart = `^(?<quote>(?:${quoteMarker})*)`;
 const fenceOpening = / {0,3}(?<fence>`{3,}|~{3,})[^\r\n]*/u.source;
-const referenceDefinition =
-  String.raw` {0,3}\[(?<definition>${labelCharacter}+)\]:[ \t]*(?:\r?\n\k<quote>[ \t]*)?(?:<(?<definedAngled>[^<>\s]*)>|(?<definedDestination>[^<>\s]+))(?:[ \t]+(?:"[^"\r\n]*"|'[^'\r\n]*'|\([^)\r\n]*\)))?[ \t]*\r?$`;
+const referenceDefinition = String.raw` {0,3}\[(?<definition>${labelCharacter}+)\]:[ \t]*(?:\r?\n\k<quote>[ \t]*)?(?:<(?<definedAngled>[^<>\s]*)>|(?<definedDestination>[^<>\s]+))(?:[ \t]+(?:"[^"\r\n]*"|'[^'\r\n]*'|\([^)\r\n]*\)))?[ \t]*\r?$`;
 
 function* markdownLinkTokens(markdown) {
   // Consume non-prose before recognizing either definitions or link uses.
-  const token = new RegExp([
-    String.raw`${blockStart}(?:${fenceOpening}|(?: {4}|\t)[^\r\n]*|${referenceDefinition})`,
-    /<!--[\s\S]*?(?:-->|(?![\s\S]))|<(?<code>pre|code)\b[^>]*>[\s\S]*?(?:<\/\k<code>\s*>|(?![\s\S]))|\\[\\[!`<]|(?<!`)(?<ticks>`+)(?!`)(?:[^\n]|\n(?![ \t]*\r?\n))*?(?<!`)\k<ticks>(?!`)/u.source,
-    String.raw`(?<image>!?)\[(?<label>${labelCharacter}*)\](?:\([ \t]*(?:<(?<angled>[^<>\s]+)>|(?<destination>[^<>\s)]+))(?:[ \t]+(?:"[^"\r\n]*"|'[^'\r\n]*'))?[ \t]*\)|(?=\[(?<reference>${labelCharacter}*)\])|)`,
-  ].join('|'), 'dgmu');
+  const token = new RegExp(
+    [
+      String.raw`${blockStart}(?:${fenceOpening}|(?: {4}|\t)[^\r\n]*|${referenceDefinition})`,
+      /<!--[\s\S]*?(?:-->|(?![\s\S]))|<(?<code>pre|code)\b[^>]*>[\s\S]*?(?:<\/\k<code>\s*>|(?![\s\S]))|\\[\\[!`<]|(?<!`)(?<ticks>`+)(?!`)(?:[^\n]|\n(?![ \t]*\r?\n))*?(?<!`)\k<ticks>(?!`)/u
+        .source,
+      String.raw`(?<image>!?)\[(?<label>${labelCharacter}*)\](?:\([ \t]*(?:<(?<angled>[^<>\s]+)>|(?<destination>[^<>\s)]+))(?:[ \t]+(?:"[^"\r\n]*"|'[^'\r\n]*'))?[ \t]*\)|(?=\[(?<reference>${labelCharacter}*)\])|)`,
+    ].join('|'),
+    'dgmu',
+  );
   for (let match = token.exec(markdown); match; match = token.exec(markdown)) {
-    const { quote, fence, definition, definedAngled, definedDestination, image, label, reference, angled, destination } =
-      match.groups;
+    const {
+      quote,
+      fence,
+      definition,
+      definedAngled,
+      definedDestination,
+      image,
+      label,
+      reference,
+      angled,
+      destination,
+    } = match.groups;
     if (fence) {
       const depth = quote.split('>').length - 1;
       const prefix = `(?:${quoteMarker}){${depth}}`;
@@ -69,9 +92,13 @@ export function markdownAnchors(markdown) {
   const headings = /^(?: {0,3}>[ \t]?)* {0,3}(?:#{1,6}[ \t]+(.+)|(\S.*)\r?\n {0,3}(?:=+|-+)[ \t]*)$/gmu;
   for (const [, atx, setext] of prose.matchAll(headings)) {
     const heading = atx?.replace(/[ \t]+#+[ \t]*$/u, '') ?? setext;
-    const base = heading.trim()
-      .replace(/<[^>]+>/gu, '').replace(/\[([^\]]+)\]\([^)]*\)/gu, '$1')
-      .toLowerCase().replace(/[^\p{L}\p{M}\p{N}_ -]/gu, '').replaceAll(' ', '-');
+    const base = heading
+      .trim()
+      .replace(/<[^>]+>/gu, '')
+      .replace(/\[([^\]]+)\]\([^)]*\)/gu, '$1')
+      .toLowerCase()
+      .replace(/[^\p{L}\p{M}\p{N}_ -]/gu, '')
+      .replaceAll(' ', '-');
     let id = base;
     for (let suffix = 1; anchors.has(id); suffix++) {
       id = `${base}-${suffix}`;
@@ -86,7 +113,10 @@ export function markdownAnchors(markdown) {
 }
 
 function referenceKey(label) {
-  return label.trim().replace(/[ \t\r\n]+/gu, ' ').toLowerCase();
+  return label
+    .trim()
+    .replace(/[ \t\r\n]+/gu, ' ')
+    .toLowerCase();
 }
 
 export function* activeLinks(markdown) {
@@ -132,8 +162,9 @@ export function verifyGuideLinks(readText) {
       const links = cache.get(path);
       const required = `${target}${locale}.md${locale ? ko : en}`;
       const name = target.split('/').at(-1);
-      const related = links.filter((link) => link.startsWith(`${target}.`) ||
-        (name !== 'README' && link.toLowerCase().includes(`/${name}.`)));
+      const related = links.filter(
+        (link) => link.startsWith(`${target}.`) || (name !== 'README' && link.toLowerCase().includes(`/${name}.`)),
+      );
       for (const link of related) {
         if (link !== required) throw new Error(`${path}: unexpected destination ${link}`);
       }
@@ -147,7 +178,9 @@ export function verifyGuideLinks(readText) {
 function verifyCheckpoints(readText) {
   const root = 'integration-apps/fluo-blog';
   const { scripts } = JSON.parse(readText(`${root}/package.json`));
-  const steps = Object.entries(scripts).filter(([name]) => /^build:\d{2}$/u.test(name)).sort()
+  const steps = Object.entries(scripts)
+    .filter(([name]) => /^build:\d{2}$/u.test(name))
+    .sort()
     .map(([name, script]) => {
       const id = name.slice(-2);
       const mode = /^vite build --mode (\d{2}-[a-z0-9-]+)$/u.exec(script)?.[1];

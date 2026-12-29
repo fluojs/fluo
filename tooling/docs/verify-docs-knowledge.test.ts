@@ -32,11 +32,16 @@ function fixture(documents: readonly unknown[] = [document()]): string {
   put(root, indexPath, JSON.stringify({ schemaVersion: 1, documents }));
   put(root, 'packages/core/package.json', JSON.stringify({ name: '@fluojs/core', private: false }));
   for (const path of [
-    'docs/contracts/start.md', 'docs/contracts/start.ko.md',
-    'docs/contracts/other.md', 'docs/contracts/other.ko.md',
-    'packages/core/README.md', 'packages/core/README.ko.md',
-    'packages/core/src/index.ts', 'packages/core/src/index.test.ts',
-  ]) put(root, path, '');
+    'docs/contracts/start.md',
+    'docs/contracts/start.ko.md',
+    'docs/contracts/other.md',
+    'docs/contracts/other.ko.md',
+    'packages/core/README.md',
+    'packages/core/README.ko.md',
+    'packages/core/src/index.ts',
+    'packages/core/src/index.test.ts',
+  ])
+    put(root, path, '');
   return root;
 }
 
@@ -67,7 +72,9 @@ describe('Docs knowledge verification', () => {
     const root = fixture([document(), document()]);
     const result = verifyDocsKnowledge(root);
     expect(result.issues).toContainEqual({
-      code: 'duplicate-id', path: indexPath, target: 'bootstrap.node-fastify.run',
+      code: 'duplicate-id',
+      path: indexPath,
+      target: 'bootstrap.node-fastify.run',
     });
   });
 
@@ -82,15 +89,19 @@ describe('Docs knowledge verification', () => {
   });
 
   it('accepts a delegated public package README pair', () => {
-    const root = fixture([{
-      ...document(), kind: 'package',
-      owner: { en: 'packages/core/README.md', ko: 'packages/core/README.ko.md' },
-    }]);
+    const root = fixture([
+      {
+        ...document(),
+        kind: 'package',
+        owner: { en: 'packages/core/README.md', ko: 'packages/core/README.ko.md' },
+      },
+    ]);
     expect(verifyDocsKnowledge(root).issues).toEqual([]);
   });
 
   it.each(['start', 'guides/start', 'reference/api', 'concepts/state', 'experimental/preview'])(
-    'accepts a bilingual owner linked from both package indexes: %s', (topic) => {
+    'accepts a bilingual owner linked from both package indexes: %s',
+    (topic) => {
       const root = topicFixture(topic);
 
       expect(verifyDocsKnowledge(root).issues).toEqual([]);
@@ -106,7 +117,9 @@ describe('Docs knowledge verification', () => {
     put(root, `packages/core/${file}`, content);
 
     expect(verifyDocsKnowledge(root).issues).toContainEqual({
-      code: 'owner-link', path: `packages/core/${file}`, target: `packages/core/${target}`,
+      code: 'owner-link',
+      path: `packages/core/${file}`,
+      target: `packages/core/${target}`,
     });
   });
 
@@ -125,46 +138,78 @@ describe('Docs knowledge verification', () => {
     expect(verifyDocsKnowledge(root).issues).toEqual([]);
   });
 
-  it.each([null, [], {}, { schemaVersion: 2, documents: [] }, { schemaVersion: '1', documents: [] },
-    { schemaVersion: 1, documents: {} }, { schemaVersion: 1, documents: [], extra: true },
+  it.each([
+    null,
+    [],
+    {},
+    { schemaVersion: 2, documents: [] },
+    { schemaVersion: '1', documents: [] },
+    { schemaVersion: 1, documents: {} },
+    { schemaVersion: 1, documents: [], extra: true },
   ])('rejects a malformed index boundary: %j', (value) => {
     const root = fixture();
     put(root, indexPath, JSON.stringify(value));
     expect(verifyDocsKnowledge(root).issues).toContainEqual({ code: 'index-shape', path: indexPath });
   });
 
-  it.each([null, [], {}, { ...document(), kind: 'tutorial' }, { ...document(), packages: '@fluojs/core' },
-    { ...document(), packages: [null] }, { ...document(), sourcePaths: null },
-    { ...document(), testPaths: [1] }, { ...document(), extra: true },
+  it.each([
+    null,
+    [],
+    {},
+    { ...document(), kind: 'tutorial' },
+    { ...document(), packages: '@fluojs/core' },
+    { ...document(), packages: [null] },
+    { ...document(), sourcePaths: null },
+    { ...document(), testPaths: [1] },
+    { ...document(), extra: true },
   ])('rejects a malformed document boundary: %j', (value) => {
     const root = fixture([value]);
     expect(verifyDocsKnowledge(root).issues).toContainEqual({
-      code: 'document-shape', path: indexPath, target: 'documents[0]',
+      code: 'document-shape',
+      path: indexPath,
+      target: 'documents[0]',
     });
   });
 
   it.each(['', 'Upper.case', 'has space', '../escape', '한글', '.start', 'end.', 'two..segments'])(
-    'rejects an invalid stable ID: %s', (id) => {
+    'rejects an invalid stable ID: %s',
+    (id) => {
       const root = fixture([{ ...document(), id }]);
       expect(verifyDocsKnowledge(root).issues).toContainEqual({ code: 'invalid-id', path: indexPath, target: id });
     },
   );
 
-  it.each([null, [], 'docs/contracts/start.md', { en: 'docs/contracts/start.md' },
-    { en: 1, ko: true }, { ...document().owner, fr: 'docs/contracts/start.fr.md' },
+  it.each([
+    null,
+    [],
+    'docs/contracts/start.md',
+    { en: 'docs/contracts/start.md' },
+    { en: 1, ko: true },
+    { ...document().owner, fr: 'docs/contracts/start.fr.md' },
   ])('rejects malformed owner data: %j', (owner) => {
     const root = fixture([{ ...document(), owner }]);
     expect(verifyDocsKnowledge(root).issues).toContainEqual({
-      code: 'owner-shape', path: indexPath, target: document().id,
+      code: 'owner-shape',
+      path: indexPath,
+      target: document().id,
     });
   });
 
   it.each([
-    'examples/start.md', 'apps/docs/content/docs/start.md', 'README.md', 'docs/README.md', 'docs/CONTEXT.md',
-    'docs/contracts/README.md', 'docs/contracts/CONTEXT.md', 'docs/contracts/start.mdx',
-    'packages/core/start.md', 'examples/start.md',
-    'packages/core/docs/README.md', 'packages/core/docs/guides/README.md',
-    'packages/core/docs/other/start.md', 'packages/core/docs/guides/deep/start.md',
+    'examples/start.md',
+    'apps/docs/content/docs/start.md',
+    'README.md',
+    'docs/README.md',
+    'docs/CONTEXT.md',
+    'docs/contracts/README.md',
+    'docs/contracts/CONTEXT.md',
+    'docs/contracts/start.mdx',
+    'packages/core/start.md',
+    'examples/start.md',
+    'packages/core/docs/README.md',
+    'packages/core/docs/guides/README.md',
+    'packages/core/docs/other/start.md',
+    'packages/core/docs/guides/deep/start.md',
   ])('rejects an existing noncanonical owner: %s', (en) => {
     const ko = en.replace(/\.mdx?$/u, '.ko.md');
     const root = fixture([{ ...document(), owner: { en, ko } }]);
@@ -181,19 +226,32 @@ describe('Docs knowledge verification', () => {
   ])('rejects a wrong locale pair: %j', (owner) => {
     const root = fixture([{ ...document(), owner }]);
     expect(verifyDocsKnowledge(root).issues).toContainEqual({
-      code: 'owner-locale', path: indexPath, target: document().id,
+      code: 'owner-locale',
+      path: indexPath,
+      target: document().id,
     });
   });
 
-  it.each(['../outside.md', '/tmp/absolute.md', 'C:\\docs\\start.md', 'docs/../start.md',
-    './docs/start.md', 'docs//start.md', 'docs/contracts/start.md#anchor', 'docs/start.md?raw=1', 'docs/\0start.md',
+  it.each([
+    '../outside.md',
+    '/tmp/absolute.md',
+    'C:\\docs\\start.md',
+    'docs/../start.md',
+    './docs/start.md',
+    'docs//start.md',
+    'docs/contracts/start.md#anchor',
+    'docs/start.md?raw=1',
+    'docs/\0start.md',
   ])('rejects unsafe owner paths: %j', (en) => {
     const root = fixture([{ ...document(), owner: { en, ko: 'docs/contracts/start.ko.md' } }]);
     expect(verifyDocsKnowledge(root).issues).toContainEqual({ code: 'unsafe-path', path: indexPath, target: en });
   });
 
-  it.each(['docs/contracts/start.md', 'docs/contracts/start.ko.md',
-    'packages/core/src/index.ts', 'packages/core/src/index.test.ts',
+  it.each([
+    'docs/contracts/start.md',
+    'docs/contracts/start.ko.md',
+    'packages/core/src/index.ts',
+    'packages/core/src/index.test.ts',
   ])('rejects a missing referenced file: %s', (path) => {
     const root = fixture();
     rmSync(join(root, path));
@@ -210,40 +268,63 @@ describe('Docs knowledge verification', () => {
   it.each(['contract', 'recipe', 'package'])('requires source and test evidence for %s', (kind) => {
     const root = fixture([{ ...document(), kind, sourcePaths: [], testPaths: [] }]);
     const result = verifyDocsKnowledge(root);
-    expect(result.issues).toContainEqual({ code: 'empty-evidence', path: indexPath, target: 'documents[0].sourcePaths' });
+    expect(result.issues).toContainEqual({
+      code: 'empty-evidence',
+      path: indexPath,
+      target: 'documents[0].sourcePaths',
+    });
     expect(result.issues).toContainEqual({ code: 'empty-evidence', path: indexPath, target: 'documents[0].testPaths' });
   });
 
-  it.each(['@fluojs/missing', '@fluojs/../core', 'core', '@other/core', ''])('rejects an unknown public package: %s', (name) => {
-    const root = fixture([{ ...document(), packages: [name] }]);
-    expect(verifyDocsKnowledge(root).issues).toContainEqual({ code: 'unknown-package', path: indexPath, target: name });
-  });
+  it.each(['@fluojs/missing', '@fluojs/../core', 'core', '@other/core', ''])(
+    'rejects an unknown public package: %s',
+    (name) => {
+      const root = fixture([{ ...document(), packages: [name] }]);
+      expect(verifyDocsKnowledge(root).issues).toContainEqual({
+        code: 'unknown-package',
+        path: indexPath,
+        target: name,
+      });
+    },
+  );
 
   it.each([{ name: '@fluojs/wrong' }, { name: '@fluojs/core', private: true }])(
-    'rejects package manifests that do not declare the referenced public package: %j', (manifest) => {
+    'rejects package manifests that do not declare the referenced public package: %j',
+    (manifest) => {
       const root = fixture();
       put(root, 'packages/core/package.json', JSON.stringify(manifest));
       expect(verifyDocsKnowledge(root).issues).toContainEqual({
-        code: 'unknown-package', path: indexPath, target: '@fluojs/core',
+        code: 'unknown-package',
+        path: indexPath,
+        target: '@fluojs/core',
       });
     },
   );
 
   it.each([null, [], {}, { name: '@fluojs/core', private: 'false' }])(
-    'rejects malformed package manifests: %j', (manifest) => {
+    'rejects malformed package manifests: %j',
+    (manifest) => {
       const root = fixture();
       put(root, 'packages/core/package.json', JSON.stringify(manifest));
-      expect(verifyDocsKnowledge(root).issues).toContainEqual({ code: 'package-shape', path: 'packages/core/package.json' });
+      expect(verifyDocsKnowledge(root).issues).toContainEqual({
+        code: 'package-shape',
+        path: 'packages/core/package.json',
+      });
     },
   );
 
   it('requires package README ownership to be explicitly delegated in packages', () => {
-    const root = fixture([{
-      ...document(), packages: [],
-      owner: { en: 'packages/core/README.md', ko: 'packages/core/README.ko.md' },
-    }]);
+    const root = fixture([
+      {
+        ...document(),
+        packages: [],
+        owner: { en: 'packages/core/README.md', ko: 'packages/core/README.ko.md' },
+      },
+    ]);
     expect(verifyDocsKnowledge(root).issues).toContainEqual({
-      code: 'owner-package', path: indexPath, target: '@fluojs/core',
+      code: 'owner-package',
+      path: indexPath,
+      target: '@fluojs/core',
     });
   });
 
@@ -280,7 +361,11 @@ describe('Docs knowledge verification', () => {
     });
     expect(status).toBe(invalid ? 1 : 0);
     if (invalid) {
-      const issues: unknown[] = stderr.join('').split('\n').filter((line) => line.startsWith('{')).map((line) => JSON.parse(line));
+      const issues: unknown[] = stderr
+        .join('')
+        .split('\n')
+        .filter((line) => line.startsWith('{'))
+        .map((line) => JSON.parse(line));
       expect(issues).toContainEqual({ code: 'duplicate-id', path: indexPath, target: document().id });
     }
   });

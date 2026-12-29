@@ -23,7 +23,9 @@ export function emittedPackage(testUrl, name, snapshotPackages = []) {
 // worker, even if another consumer removed or changed an output after setup.
 export function builtPackage(testUrl, name, snapshotPackages = []) {
   const source = emittedPackage(testUrl, name, snapshotPackages);
-  const closure = new Set([name, ...snapshotPackages].flatMap((target) => resolveWorkspaceBuildOrder(target, source.root)));
+  const closure = new Set(
+    [name, ...snapshotPackages].flatMap((target) => resolveWorkspaceBuildOrder(target, source.root)),
+  );
   const directories = [...closure].map((target) => target.replace(/^@fluojs\//u, 'packages/'));
   if (source.root === preparedRoot) {
     // consumerRoot already authenticated the mounted inventory and its scope.

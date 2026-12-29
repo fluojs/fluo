@@ -2,7 +2,17 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { on, once } from 'node:events';
-import { cpSync, createWriteStream, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  createWriteStream,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -14,12 +24,23 @@ import { buildReviewFact } from '../../.agents/skills/review-head/scripts/contra
 import representative from '../benchmarks/react-app-comparison/config/representative.json' with { type: 'json' };
 import { hashObject } from '../benchmarks/react-app-comparison/src/fa-v2.mjs';
 import { environmentConfigIdentity, planMeasurements } from '../benchmarks/react-app-comparison/src/measure.mjs';
-import { browserReport, consumeProduct, externalEvidence, productDomainPlan, reliabilityRun, requiredRows, validateMeasurementDiagnostics,
-  validateMeasurementInventory, validateReliabilityInventory } from './react-product-acceptance.mjs';
+import {
+  browserReport,
+  consumeProduct,
+  externalEvidence,
+  productDomainPlan,
+  reliabilityRun,
+  requiredRows,
+  validateMeasurementDiagnostics,
+  validateMeasurementInventory,
+  validateReliabilityInventory,
+} from './react-product-acceptance.mjs';
 
 const head = '1'.repeat(40);
 const tree = '2'.repeat(40);
-const matrix = JSON.parse(readFileSync(new URL('../../integration-apps/react-vite-ssr/tests/product-acceptance-matrix.json', import.meta.url)));
+const matrix = JSON.parse(
+  readFileSync(new URL('../../integration-apps/react-vite-ssr/tests/product-acceptance-matrix.json', import.meta.url)),
+);
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
 import { browserFiles, reportFixture } from './fixtures/browser-reports.mjs';
@@ -38,18 +59,35 @@ function fixture(t) {
       writeFileSync(join(root, path), report);
       browserReference = { path, sha256: digest(report) };
     }
-    return { id, head, status: 'passed', exitCode: 0, elapsedMs: 1, command: `fixture ${id}`,
+    return {
+      id,
+      head,
+      status: 'passed',
+      exitCode: 0,
+      elapsedMs: 1,
+      command: `fixture ${id}`,
       log: { path: 'command.log', sha256: digest(log) },
       ...(browserReference ? { browserReport: browserReference } : {}),
     };
   });
-  return { root, matrix: structuredClone(matrix), receipt: {
-    version: 1, issue: 3879, stage: 'local', head, preflightSha256: '3'.repeat(64),
-    source: { head, tree: '2'.repeat(40), clean: true },
-    matrixSha256: digest(Buffer.from(`${JSON.stringify(matrix, null, 2)}\n`)),
-    checks,
-    rows: matrix.rows.map((row) => ({ id: row.id, verdict: row.receipt === 'external' ? 'lead-owned-pending' : 'passed' })),
-  } };
+  return {
+    root,
+    matrix: structuredClone(matrix),
+    receipt: {
+      version: 1,
+      issue: 3879,
+      stage: 'local',
+      head,
+      preflightSha256: '3'.repeat(64),
+      source: { head, tree: '2'.repeat(40), clean: true },
+      matrixSha256: digest(Buffer.from(`${JSON.stringify(matrix, null, 2)}\n`)),
+      checks,
+      rows: matrix.rows.map((row) => ({
+        id: row.id,
+        verdict: row.receipt === 'external' ? 'lead-owned-pending' : 'passed',
+      })),
+    },
+  };
 }
 
 test('product matrix: removed or unknown mandatory row -> fail closed before execution', async (t) => {
@@ -71,8 +109,11 @@ for (const defect of ['reduced-checks', 'removed-reports', 'changed-surface', 'c
   test(`product matrix source binding: rehashed ${defect} -> rejects at canonical matrix guard`, async (t) => {
     const value = fixture(t);
     if (defect === 'reduced-checks' || defect === 'removed-reports') {
-      value.matrix.rows.forEach((row) => { row.checks = ['docs-release']; });
-      if (defect === 'removed-reports') value.receipt.checks = value.receipt.checks.filter((check) => !check.browserReport);
+      value.matrix.rows.forEach((row) => {
+        row.checks = ['docs-release'];
+      });
+      if (defect === 'removed-reports')
+        value.receipt.checks = value.receipt.checks.filter((check) => !check.browserReport);
     }
     if (defect === 'changed-surface') value.matrix.rows[0].surfaces = ['source-only'];
     if (defect === 'changed-receipt') value.matrix.rows[0].receipt = 'external';
@@ -87,7 +128,10 @@ for (const verdict of ['skip', 'todo', 'missing', 'failed', 'source-only-pass'])
     const value = fixture(t);
     value.receipt.rows[0].verdict = verdict;
 
-    await assert.rejects(consumeProduct(value.matrix, value.receipt, value.root, head, tree), /Missing\/skip\/failed row/u);
+    await assert.rejects(
+      consumeProduct(value.matrix, value.receipt, value.root, head, tree),
+      /Missing\/skip\/failed row/u,
+    );
   });
 }
 
@@ -120,9 +164,11 @@ test('product reliability: missing three-engine and timed trace inventory -> inc
 
 test('measurement numeric diagnostics: original FAIL and INCONCLUSIVE -> disclosed without relabeling', () => {
   for (const verdict of ['fail', 'inconclusive']) {
-    const value = { methodVersion: 'FA-V3', verdict, checks: [
-      { metric: 'shellArrivalMs', reason: 'absolute-budget', verdict, range: [700, 900] },
-    ] };
+    const value = {
+      methodVersion: 'FA-V3',
+      verdict,
+      checks: [{ metric: 'shellArrivalMs', reason: 'absolute-budget', verdict, range: [700, 900] }],
+    };
 
     assert.deepEqual(validateMeasurementDiagnostics(value), { originalVerdict: verdict, numericBlocking: false });
   }
@@ -130,39 +176,63 @@ test('measurement numeric diagnostics: original FAIL and INCONCLUSIVE -> disclos
 
 for (const verdict of ['fail', 'inconclusive']) {
   test(`measurement quality: ${verdict} -> still blocks despite numeric authorization`, () => {
-    const value = { methodVersion: 'FA-V3', verdict, checks: [
-      { reason: 'measurement-quality', verdict },
-    ] };
+    const value = { methodVersion: 'FA-V3', verdict, checks: [{ reason: 'measurement-quality', verdict }] };
 
     assert.throws(() => validateMeasurementDiagnostics(value), /quality\/authentication\/correctness/u);
   });
 }
 
 test('measurement Fluo error rate: positive warmup or measured rate -> blocking', () => {
-  const value = { methodVersion: 'FA-V3', verdict: 'fail', checks: [
-    { framework: 'fluo', metric: 'errorRate', reason: 'absolute-budget', verdict: 'fail', range: [0, 0.01] },
-  ] };
+  const value = {
+    methodVersion: 'FA-V3',
+    verdict: 'fail',
+    checks: [{ framework: 'fluo', metric: 'errorRate', reason: 'absolute-budget', verdict: 'fail', range: [0, 0.01] }],
+  };
 
   assert.throws(() => validateMeasurementDiagnostics(value), /zero/u);
 });
 
 test('measurement inventory: missing raw proof -> metadata cannot authenticate execution', () => {
-  const value = { provenance: { commit: head }, receipts: ['desktop-native', 'desktop-matched-cache', 'tablet-native', 'tablet-matched-cache'].map((profile) => ({
-    profile, methodVersion: 'FA-V3', measurementPurpose: 'integrated', isolatedRepresentative: true,
-    provenance: { commit: head }, methodBinding: { path: 'original-method', sha256: '1'.repeat(64) },
-    environmentBinding: { path: 'original-environment', sha256: '2'.repeat(64) },
-    runs: [], warmups: [],
-  })) };
+  const value = {
+    provenance: { commit: head },
+    receipts: ['desktop-native', 'desktop-matched-cache', 'tablet-native', 'tablet-matched-cache'].map((profile) => ({
+      profile,
+      methodVersion: 'FA-V3',
+      measurementPurpose: 'integrated',
+      isolatedRepresentative: true,
+      provenance: { commit: head },
+      methodBinding: { path: 'original-method', sha256: '1'.repeat(64) },
+      environmentBinding: { path: 'original-environment', sha256: '2'.repeat(64) },
+      runs: [],
+      warmups: [],
+    })),
+  };
 
   assert.throws(() => validateMeasurementInventory(value, new Map()), /original method\/environment/u);
 });
 
 function traceFixture(t) {
   const value = fixture(t);
-  const live = { document: 'fixture-document', id: 'fixture-resource', actualInstanceRetained: true,
-    mounts: 1, cleanups: 0, ports: 2, unhandled: 0, pendingInteractions: 0,
-    pendingNavigation: false, harnessObservers: 0, globalListeners: 10, sockets: 0, interactionOwners: 5 };
-  const checkpoint = { live, server: { requestScopes: 0, cleanupSubscriptions: 0 }, harness: { activeRequestReferences: 0 } };
+  const live = {
+    document: 'fixture-document',
+    id: 'fixture-resource',
+    actualInstanceRetained: true,
+    mounts: 1,
+    cleanups: 0,
+    ports: 2,
+    unhandled: 0,
+    pendingInteractions: 0,
+    pendingNavigation: false,
+    harnessObservers: 0,
+    globalListeners: 10,
+    sockets: 0,
+    interactionOwners: 5,
+  };
+  const checkpoint = {
+    live,
+    server: { requestScopes: 0, cleanupSubscriptions: 0 },
+    harness: { activeRequestReferences: 0 },
+  };
   const events = [];
   const event = (phase, index, detail) => events.push({ phase, index, seed: 3886, detail });
   event('start', 0, { head, engine: 'chromium' });
@@ -172,15 +242,30 @@ function traceFixture(t) {
   }
   for (let index = 0; index < 1070; index++) {
     event('action-settled', index, 'fixture-action');
-    event('resource-ack', index + 1, { id: live.id, sequence: index + 2,
-      acknowledgement: `${live.id}:${index + 2}:ack` });
+    event('resource-ack', index + 1, {
+      id: live.id,
+      sequence: index + 2,
+      acknowledgement: `${live.id}:${index + 2}:ack`,
+    });
     if (index === 69) event('measurement', 70, { ...checkpoint, warmup: true });
   }
   event('measurement', 1070, { ...checkpoint, warmup: false });
   event('workload-complete', 1070, { index: 1070, elapsedMs: 3600001 });
-  const receipt = { version: 1, issue: 3886, head, seed: 3886, engine: 'chromium', kind: 'soak',
-    status: 'passed', firstFailure: null, actionCount: 1070, measuredActionCount: 1000,
-    elapsedMs: 3600001, eventTrace: 'events.jsonl', surface: 'official-example-production' };
+  const receipt = {
+    version: 1,
+    issue: 3886,
+    head,
+    seed: 3886,
+    engine: 'chromium',
+    kind: 'soak',
+    status: 'passed',
+    firstFailure: null,
+    actionCount: 1070,
+    measuredActionCount: 1000,
+    elapsedMs: 3600001,
+    eventTrace: 'events.jsonl',
+    surface: 'official-example-production',
+  };
   const save = () => {
     const raw = Buffer.from(`${events.map((event) => JSON.stringify(event)).join('\n')}\n`);
     const bytes = Buffer.from(JSON.stringify(receipt));
@@ -197,16 +282,33 @@ test('reliability trace: complete terminal/count/owner/ack inventory -> authenti
   assert.deepEqual(await reliabilityRun(value.root, value.save(), head), value.receipt);
 });
 
-for (const defect of ['truncated', 'inflated-count', 'duration-mismatch', 'missing-fault', 'missing-ack', 'owner-leak', 'pageerror']) {
+for (const defect of [
+  'truncated',
+  'inflated-count',
+  'duration-mismatch',
+  'missing-fault',
+  'missing-ack',
+  'owner-leak',
+  'pageerror',
+]) {
   test(`reliability trace: ${defect} -> no source-only stability PASS`, async (t) => {
     const value = traceFixture(t);
     if (defect === 'truncated') value.events.pop();
     if (defect === 'inflated-count') value.receipt.measuredActionCount++;
     if (defect === 'duration-mismatch') value.receipt.elapsedMs++;
-    if (defect === 'missing-fault') value.events.splice(value.events.findIndex((event) => event.phase === 'fault-schedule'), 1);
-    if (defect === 'missing-ack') value.events.splice(value.events.findIndex((event) => event.phase === 'resource-ack'), 1);
+    if (defect === 'missing-fault')
+      value.events.splice(
+        value.events.findIndex((event) => event.phase === 'fault-schedule'),
+        1,
+      );
+    if (defect === 'missing-ack')
+      value.events.splice(
+        value.events.findIndex((event) => event.phase === 'resource-ack'),
+        1,
+      );
     if (defect === 'owner-leak') value.events.find((event) => event.phase === 'measurement').detail.live.cleanups = 1;
-    if (defect === 'pageerror') value.events.splice(10, 0, { phase: 'pageerror', seed: 3886, index: 0, detail: 'fixture error' });
+    if (defect === 'pageerror')
+      value.events.splice(10, 0, { phase: 'pageerror', seed: 3886, index: 0, detail: 'fixture error' });
 
     await assert.rejects(reliabilityRun(value.root, value.save(), head));
   });
@@ -216,7 +318,10 @@ test('reliability inventory: missing engine or below one hour -> incomplete acce
   const runs = ['chromium', 'firefox', 'webkit'].map((engine) => ({ engine, kind: 'correctness' }));
 
   assert.throws(() => validateReliabilityInventory(runs.slice(0, 2), { kind: 'soak', elapsedMs: 3600001 }), /engine/u);
-  assert.throws(() => validateReliabilityInventory(runs, { kind: 'soak', engine: 'chromium', elapsedMs: 3599999 }), /one-hour/u);
+  assert.throws(
+    () => validateReliabilityInventory(runs, { kind: 'soak', engine: 'chromium', elapsedMs: 3599999 }),
+    /one-hour/u,
+  );
   validateReliabilityInventory(runs, { kind: 'soak', engine: 'chromium', elapsedMs: 3600001 });
 });
 
@@ -227,19 +332,34 @@ test('CI capture plans: existing domain commands -> fresh separate builds and no
   assert.equal(serialized.includes('verify:local'), false);
   assert.equal(serialized.includes('Frida'), false);
   assert.equal(serialized.includes('frida'), false);
-  assert.equal(commands.some((command) => command.id === 'packed-cold-dev'
-    && command.args.includes('sandbox:matrix') && command.env.FLUO_CLI_SANDBOX_PROFILE === 'full'), true);
-  assert.equal(commands.some((command) => command.id === 'soak-browser'
-    && command.env.FLUO_RELIABILITY_SOAK_MS === '3600000'), true);
+  assert.equal(
+    commands.some(
+      (command) =>
+        command.id === 'packed-cold-dev' &&
+        command.args.includes('sandbox:matrix') &&
+        command.env.FLUO_CLI_SANDBOX_PROFILE === 'full',
+    ),
+    true,
+  );
+  assert.equal(
+    commands.some((command) => command.id === 'soak-browser' && command.env.FLUO_RELIABILITY_SOAK_MS === '3600000'),
+    true,
+  );
 });
 
 test('CI capture plans: each independent domain -> prepares repository typegen before its consumers', () => {
   for (const [domain, firstConsumer] of [
-    ['tooling', 'source-http'], ['starters', 'packed-cold-dev'], ['soak', 'reliability-build'],
+    ['tooling', 'source-http'],
+    ['starters', 'packed-cold-dev'],
+    ['soak', 'reliability-build'],
   ]) {
     const plan = productDomainPlan(domain, '/fixture');
-    assert.deepEqual(plan[0], { id: 'prepare-react-typegen', executable: process.execPath,
-      args: ['tooling/ci/prepare-react-typegen.mjs'], env: {} });
+    assert.deepEqual(plan[0], {
+      id: 'prepare-react-typegen',
+      executable: process.execPath,
+      args: ['tooling/ci/prepare-react-typegen.mjs'],
+      env: {},
+    });
     assert.equal(plan[1].id, firstConsumer);
     assert.equal(plan.filter(({ id }) => id === 'prepare-react-typegen').length, 1);
   }
@@ -249,8 +369,11 @@ test('CI capture preparation: fault and reliability builds -> preserve normal su
   const plan = productDomainPlan('tooling', '/fixture');
   const builds = plan.filter((command) => command.id.endsWith('-build'));
 
-  assert.equal(builds.some((command) => command.env.REACT_VITE_FORM_TEST_SERVER === '1'
-    && !command.args.includes('--outDir')), false, 'form builds must not overwrite dist/server/main.js');
+  assert.equal(
+    builds.some((command) => command.env.REACT_VITE_FORM_TEST_SERVER === '1' && !command.args.includes('--outDir')),
+    false,
+    'form builds must not overwrite dist/server/main.js',
+  );
 });
 
 test('CI capture preparation: background suites -> receive explicit evidence and seeded action inputs', () => {
@@ -275,8 +398,14 @@ test('CI browser coverage: ordinary command -> selects each required report file
 test('CI browser coverage: package-local matrix -> retains all 116 ordinary and 93 reliability cases', () => {
   const ordinary = ['ordinary-browser', 'product-browser', 'fault-browser'];
 
-  assert.equal(ordinary.reduce((sum, id) => sum + browserReport(reportFixture(id), browserFiles[id], id), 0), 116);
-  assert.equal(browserReport(reportFixture('reliability-browser'), browserFiles['reliability-browser'], 'reliability-browser'), 93);
+  assert.equal(
+    ordinary.reduce((sum, id) => sum + browserReport(reportFixture(id), browserFiles[id], id), 0),
+    116,
+  );
+  assert.equal(
+    browserReport(reportFixture('reliability-browser'), browserFiles['reliability-browser'], 'reliability-browser'),
+    93,
+  );
 });
 
 test('final product: absent lead review/waiver/remote evidence -> never final PASS', async (t) => {
@@ -295,42 +424,76 @@ function externalFixture(t) {
   };
   const policy = { sha256: '5'.repeat(64), active_axes: ['contract', 'code', 'verification'] };
   const acceptedAt = '2026-10-07T00:00:00.000Z';
-  const review = buildReviewFact({
-    head_sha: head, preflight_sha256: policy.sha256, active_axes: policy.active_axes,
-    reviews: policy.active_axes.map((reviewer) => ({
-      reviewer, agent: `fluo-${reviewer}-reviewer`, reviewed_head_sha: head, preflight_sha256: policy.sha256,
-      verdict_signal: 'PASS', blockers: [],
-      evidence: [{ acceptance: 'Preserve product acceptance', locations: ['src/source.ts:1'] }], observations: [],
-    })),
-  }, head, policy);
+  const review = buildReviewFact(
+    {
+      head_sha: head,
+      preflight_sha256: policy.sha256,
+      active_axes: policy.active_axes,
+      reviews: policy.active_axes.map((reviewer) => ({
+        reviewer,
+        agent: `fluo-${reviewer}-reviewer`,
+        reviewed_head_sha: head,
+        preflight_sha256: policy.sha256,
+        verdict_signal: 'PASS',
+        blockers: [],
+        evidence: [{ acceptance: 'Preserve product acceptance', locations: ['src/source.ts:1'] }],
+        observations: [],
+      })),
+    },
+    head,
+    policy,
+  );
   const remote = {
     run: { head_sha: head, status: 'completed', path: '.github/workflows/ci.yml', conclusion: 'success' },
-    jobs: { jobs: ['Verify', 'Primary build / build', 'Verify task (react-product) / react-product',
-      'Verify task (starters) / starters'].map((name) => ({ name, status: 'completed', conclusion: 'success' })) },
+    jobs: {
+      jobs: [
+        'Verify',
+        'Primary build / build',
+        'Verify task (react-product) / react-product',
+        'Verify task (starters) / starters',
+      ].map((name) => ({ name, status: 'completed', conclusion: 'success' })),
+    },
   };
   value.receipt.stage = 'final';
   value.receipt.external = {
-    laneId: 'fixture-lane', policy: save('policy.json', policy),
+    laneId: 'fixture-lane',
+    policy: save('policy.json', policy),
     review: save('review.json', { head, accepted_at: acceptedAt, value: review }),
     localCiWaiver: save('waiver.json', {
-      head, accepted_at: acceptedAt, value: {
-        laneId: 'fixture-lane', issue: 3879, status: 'waived', scope: 'full-local-ci',
-        preflightSha256: policy.sha256, reviewSha256: contractDigest({ review, acceptedAt }),
-        reviewAcceptedAt: acceptedAt, authority: 'explicit-operator-instruction',
-        evidence: { kind: 'accepted-preflight', contractSha256: value.receipt.preflightSha256,
-          criteria: ['fixture operator instruction'] },
+      head,
+      accepted_at: acceptedAt,
+      value: {
+        laneId: 'fixture-lane',
+        issue: 3879,
+        status: 'waived',
+        scope: 'full-local-ci',
+        preflightSha256: policy.sha256,
+        reviewSha256: contractDigest({ review, acceptedAt }),
+        reviewAcceptedAt: acceptedAt,
+        authority: 'explicit-operator-instruction',
+        evidence: {
+          kind: 'accepted-preflight',
+          contractSha256: value.receipt.preflightSha256,
+          criteria: ['fixture operator instruction'],
+        },
       },
     }),
     remoteCi: save('remote.json', remote),
     ciDomains: [],
   };
-  const domains = ['tooling', 'starters'].map((domain) => domainFixture(join(value.root, domain), domain, { head, tree }));
-  value.receipt.external.ciDomains = domains.map((domain) => save(`${domain.domain}/${domain.domain}-receipt.json`, domain));
-  value.receipt.rows.forEach((row) => { row.verdict = 'passed'; });
+  const domains = ['tooling', 'starters'].map((domain) =>
+    domainFixture(join(value.root, domain), domain, { head, tree }),
+  );
+  value.receipt.external.ciDomains = domains.map((domain) =>
+    save(`${domain.domain}/${domain.domain}-receipt.json`, domain),
+  );
+  value.receipt.rows.forEach((row) => {
+    row.verdict = 'passed';
+  });
   return { ...value, remote, save, domains };
 }
 
-test('final CI waiver: stale or malformed rehashed audit -> rejects product evidence', t => {
+test('final CI waiver: stale or malformed rehashed audit -> rejects product evidence', (t) => {
   const { root, receipt, save } = externalFixture(t);
   const { external } = receipt;
   const waiver = JSON.parse(readFileSync(join(root, external.localCiWaiver.path)));
@@ -339,30 +502,78 @@ test('final CI waiver: stale or malformed rehashed audit -> rejects product evid
 
   assert.doesNotThrow(verify);
   for (const mutate of [
-    f => { f.head = 'f'.repeat(40); },
-    f => { f.value.laneId = 'other'; },
-    f => { f.value.issue = 42; },
-    f => { f.value.evidence.contractSha256 = 'f'.repeat(64); },
-    f => { f.value.preflightSha256 = 'f'.repeat(64); },
-    f => { f.value.reviewSha256 = 'f'.repeat(64); },
-    f => { f.value.reviewAcceptedAt = '2025-01-01T00:00:00.000Z'; },
-    f => { f.accepted_at = 'invalid'; },
-    f => { delete f.accepted_at; },
-    f => { f.valid = true; },
-    f => { f.value.valid = true; },
-    f => { f.value.receiptPath = '.omo/verification/receipt.json'; },
-    f => { f.value.status = 'passed'; },
-    f => { f.value.scope = 'all-ci'; },
-    f => { f.value.authority = 'inferred'; },
-    f => { f.value.evidence.kind = 'receipt'; },
-    f => { f.value.evidence.path = 'fake.json'; },
-    f => { f.value.evidence.criteria = []; },
-    f => { f.value.evidence.criteria = [' ']; },
-    f => { f.value.evidence.criteria = ['A12', 'A12']; },
-    f => { f.value.evidence.criteria = [12]; },
-    f => { delete f.value.authority; },
-    f => { f.value = null; },
-    f => { f.value.evidence = []; },
+    (f) => {
+      f.head = 'f'.repeat(40);
+    },
+    (f) => {
+      f.value.laneId = 'other';
+    },
+    (f) => {
+      f.value.issue = 42;
+    },
+    (f) => {
+      f.value.evidence.contractSha256 = 'f'.repeat(64);
+    },
+    (f) => {
+      f.value.preflightSha256 = 'f'.repeat(64);
+    },
+    (f) => {
+      f.value.reviewSha256 = 'f'.repeat(64);
+    },
+    (f) => {
+      f.value.reviewAcceptedAt = '2025-01-01T00:00:00.000Z';
+    },
+    (f) => {
+      f.accepted_at = 'invalid';
+    },
+    (f) => {
+      delete f.accepted_at;
+    },
+    (f) => {
+      f.valid = true;
+    },
+    (f) => {
+      f.value.valid = true;
+    },
+    (f) => {
+      f.value.receiptPath = '.omo/verification/receipt.json';
+    },
+    (f) => {
+      f.value.status = 'passed';
+    },
+    (f) => {
+      f.value.scope = 'all-ci';
+    },
+    (f) => {
+      f.value.authority = 'inferred';
+    },
+    (f) => {
+      f.value.evidence.kind = 'receipt';
+    },
+    (f) => {
+      f.value.evidence.path = 'fake.json';
+    },
+    (f) => {
+      f.value.evidence.criteria = [];
+    },
+    (f) => {
+      f.value.evidence.criteria = [' '];
+    },
+    (f) => {
+      f.value.evidence.criteria = ['A12', 'A12'];
+    },
+    (f) => {
+      f.value.evidence.criteria = [12];
+    },
+    (f) => {
+      delete f.value.authority;
+    },
+    (f) => {
+      f.value = null;
+    },
+    (f) => {
+      f.value.evidence = [];
+    },
   ]) {
     const altered = structuredClone(waiver);
     mutate(altered);
@@ -376,8 +587,12 @@ test('final CI waiver: stale or malformed rehashed audit -> rejects product evid
   }
   external.localCiWaiver = save('waiver.json', waiver);
   for (const mutate of [
-    f => { f.accepted_at = '2026-01-02T00:00:00.000Z'; },
-    f => { f.value.reviews[0].observations.push('New observation'); },
+    (f) => {
+      f.accepted_at = '2026-01-02T00:00:00.000Z';
+    },
+    (f) => {
+      f.value.reviews[0].observations.push('New observation');
+    },
   ]) {
     const altered = structuredClone(review);
     mutate(altered);
@@ -401,8 +616,10 @@ test('final CI runtime: different producer Node path -> accepts authenticated pr
   const value = producerRuntimeFixture(t);
   for (const domain of value.domains) {
     assert.notEqual(domain.runtime.executable, process.execPath);
-    assert.equal(domain.commands.find(({ id }) => id === 'prepare-react-typegen').command,
-      `${domain.runtime.executable} tooling/ci/prepare-react-typegen.mjs`);
+    assert.equal(
+      domain.commands.find(({ id }) => id === 'prepare-react-typegen').command,
+      `${domain.runtime.executable} tooling/ci/prepare-react-typegen.mjs`,
+    );
   }
 
   assert.doesNotThrow(() => externalEvidence(value.root, value.receipt, head));
@@ -413,8 +630,12 @@ for (const domain of ['tooling', 'starters']) {
     test(`final CI runtime: ${domain} ${defect} -> rejects matching but unauthenticated command and check`, (t) => {
       const value = producerRuntimeFixture(t);
       const receipt = value.domains.find((entry) => entry.domain === domain);
-      const id = defect === 'other-command'
-        ? domain === 'tooling' ? 'source-http' : 'packed-cold-dev' : 'prepare-react-typegen';
+      const id =
+        defect === 'other-command'
+          ? domain === 'tooling'
+            ? 'source-http'
+            : 'packed-cold-dev'
+          : 'prepare-react-typegen';
       const command = receipt.commands.find((entry) => entry.id === id);
       if (defect === 'consumer-node' || defect === 'other-node') {
         const executable = defect === 'consumer-node' ? process.execPath : '/unrecorded/node';
@@ -428,23 +649,47 @@ for (const domain of ['tooling', 'starters']) {
       }
       const check = receipt.checks.findIndex((entry) => entry.id === id);
       receipt.checks[check] = structuredClone(command);
-      value.receipt.external.ciDomains[domain === 'tooling' ? 0 : 1] =
-        value.save(`${domain}/${domain}-receipt.json`, receipt);
+      value.receipt.external.ciDomains[domain === 'tooling' ? 0 : 1] = value.save(
+        `${domain}/${domain}-receipt.json`,
+        receipt,
+      );
 
-      assert.throws(() => externalEvidence(value.root, value.receipt, head),
-        new RegExp(`CI domain canonical command/check mismatch: ${id}`, 'u'));
+      assert.throws(
+        () => externalEvidence(value.root, value.receipt, head),
+        new RegExp(`CI domain canonical command/check mismatch: ${id}`, 'u'),
+      );
     });
   }
 }
 
 for (const domain of ['tooling', 'starters']) {
-  for (const defect of ['fixture-only', 'missing-command', 'missing-check', 'wrong-head', 'failed-exit',
-    'missing-log', 'wrong-log-digest', 'missing-report', 'removed-case', 'missing-artifact', 'wrong-input',
-    'failed-status', 'signal', 'invalid-duration', 'wrong-command', 'wrong-env', 'wrong-tree', 'removed-project']) {
+  for (const defect of [
+    'fixture-only',
+    'missing-command',
+    'missing-check',
+    'wrong-head',
+    'failed-exit',
+    'missing-log',
+    'wrong-log-digest',
+    'missing-report',
+    'removed-case',
+    'missing-artifact',
+    'wrong-input',
+    'failed-status',
+    'signal',
+    'invalid-duration',
+    'wrong-command',
+    'wrong-env',
+    'wrong-tree',
+    'removed-project',
+  ]) {
     test(`final CI domain authentication: ${domain} ${defect} -> rejects incomplete mandatory execution`, (t) => {
       const value = externalFixture(t);
       const receipt = value.domains.find((entry) => entry.domain === domain);
-      if (defect === 'fixture-only') { receipt.commands = []; receipt.checks = [{ id: 'fixture-command' }]; }
+      if (defect === 'fixture-only') {
+        receipt.commands = [];
+        receipt.checks = [{ id: 'fixture-command' }];
+      }
       if (defect === 'missing-command') receipt.commands.pop();
       if (defect === 'missing-check') receipt.checks.pop();
       if (defect === 'wrong-head') receipt.commands[0].head = '0'.repeat(40);
@@ -469,11 +714,19 @@ for (const domain of ['tooling', 'starters']) {
       }
       if (defect === 'missing-artifact') receipt.artifacts.pop();
       if (defect === 'wrong-input') receipt.inputDigests['pnpm-lock.yaml'] = '0'.repeat(64);
-      value.receipt.external.ciDomains[domain === 'tooling' ? 0 : 1] = value.save(`${domain}/${domain}-receipt.json`, receipt);
+      value.receipt.external.ciDomains[domain === 'tooling' ? 0 : 1] = value.save(
+        `${domain}/${domain}-receipt.json`,
+        receipt,
+      );
 
-      assert.throws(() => externalEvidence(value.root, value.receipt, head),
-        defect === 'removed-case' || defect === 'removed-project' ? /mandatory browser case\/project/u
-          : defect === 'missing-report' ? /Missing actual browser report/u : undefined);
+      assert.throws(
+        () => externalEvidence(value.root, value.receipt, head),
+        defect === 'removed-case' || defect === 'removed-project'
+          ? /mandatory browser case\/project/u
+          : defect === 'missing-report'
+            ? /Missing actual browser report/u
+            : undefined,
+      );
     });
   }
   for (const command of productDomainPlan(domain, '/fixture')) {
@@ -482,10 +735,15 @@ for (const domain of ['tooling', 'starters']) {
         const value = externalFixture(t);
         const receipt = value.domains.find((entry) => entry.domain === domain);
         receipt[collection] = receipt[collection].filter((entry) => entry.id !== command.id);
-        value.receipt.external.ciDomains[domain === 'tooling' ? 0 : 1] =
-          value.save(`${domain}/${domain}-receipt.json`, receipt);
+        value.receipt.external.ciDomains[domain === 'tooling' ? 0 : 1] = value.save(
+          `${domain}/${domain}-receipt.json`,
+          receipt,
+        );
 
-        assert.throws(() => externalEvidence(value.root, value.receipt, head), /mandatory CI domain|canonical command\/check/u);
+        assert.throws(
+          () => externalEvidence(value.root, value.receipt, head),
+          /mandatory CI domain|canonical command\/check/u,
+        );
       });
     }
   }
@@ -494,10 +752,15 @@ for (const domain of ['tooling', 'starters']) {
       const value = externalFixture(t);
       const receipt = value.domains.find((entry) => entry.domain === domain);
       receipt[collection].push({ ...structuredClone(receipt[collection][0]), id: 'unreviewed-extra-command' });
-      value.receipt.external.ciDomains[domain === 'tooling' ? 0 : 1] =
-        value.save(`${domain}/${domain}-receipt.json`, receipt);
+      value.receipt.external.ciDomains[domain === 'tooling' ? 0 : 1] = value.save(
+        `${domain}/${domain}-receipt.json`,
+        receipt,
+      );
 
-      assert.throws(() => externalEvidence(value.root, value.receipt, head), /mandatory CI domain execution inventory/u);
+      assert.throws(
+        () => externalEvidence(value.root, value.receipt, head),
+        /mandatory CI domain execution inventory/u,
+      );
     });
   }
   for (const field of ['head', 'exitCode', 'command', 'env', 'log']) {
@@ -511,12 +774,19 @@ for (const domain of ['tooling', 'starters']) {
       if (field === 'env') command.env = { SOURCE_ONLY: '1' };
       if (field === 'log') command.log.sha256 = '0'.repeat(64);
       receipt.checks[0] = structuredClone(command);
-      value.receipt.external.ciDomains[domain === 'tooling' ? 0 : 1] =
-        value.save(`${domain}/${domain}-receipt.json`, receipt);
+      value.receipt.external.ciDomains[domain === 'tooling' ? 0 : 1] = value.save(
+        `${domain}/${domain}-receipt.json`,
+        receipt,
+      );
 
-      assert.throws(() => externalEvidence(value.root, value.receipt, head),
-        ['head', 'exitCode'].includes(field) ? /Unverified execution/u
-          : field === 'log' ? /Artifact digest mismatch/u : /canonical command\/check/u);
+      assert.throws(
+        () => externalEvidence(value.root, value.receipt, head),
+        ['head', 'exitCode'].includes(field)
+          ? /Unverified execution/u
+          : field === 'log'
+            ? /Artifact digest mismatch/u
+            : /canonical command\/check/u,
+      );
     });
   }
 }
@@ -542,8 +812,7 @@ test('final CI packed production: relocated evidence without producer directory 
   const packed = JSON.parse(readFileSync(join(value.root, 'starters', reference.path)));
   const original = dirname(packed.authoring.generatedArtifact);
   const relocated = join(value.root, 'starters', 'relocated-packed');
-  for (const entry of [packed.productionServer,
-    packed.commands.find((entry) => entry.label === 'packed-production')]) {
+  for (const entry of [packed.productionServer, packed.commands.find((entry) => entry.label === 'packed-production')]) {
     assert.equal(entry.evidence.stderr.bytes, 0);
     assert.equal(readFileSync(entry.evidence.stderr.path).length, 0);
   }
@@ -597,11 +866,10 @@ for (const [defect, message] of [
     const bytes = Buffer.from(JSON.stringify(report));
     writeFileSync(production.browserReport, bytes);
     production.browserReportSha256 = digest(bytes);
-    domain.artifacts.find((entry) => join(value.root, 'starters', entry.path) === production.browserReport)
-      .sha256 = production.browserReportSha256;
+    domain.artifacts.find((entry) => join(value.root, 'starters', entry.path) === production.browserReport).sha256 =
+      production.browserReportSha256;
     for (const entry of [...domain.commands, ...domain.checks]) {
-      if (entry.browserReport
-        && join(value.root, 'starters', entry.browserReport.path) === production.browserReport) {
+      if (entry.browserReport && join(value.root, 'starters', entry.browserReport.path) === production.browserReport) {
         entry.browserReport.sha256 = production.browserReportSha256;
       }
     }
@@ -617,10 +885,22 @@ for (const [defect, message] of [
   });
 }
 
-for (const defect of ['missing-server', 'active-server', 'missing-close', 'wrong-owner',
-  'missing-readiness', 'arbitrary-origin', 'zero-port', 'wrong-config-command',
-  'fixed-port-metadata', 'wrong-config-bytes', 'missing-readiness-log',
-  'wrong-actual-command', 'open-actual-command', 'wrong-server-log-hash']) {
+for (const defect of [
+  'missing-server',
+  'active-server',
+  'missing-close',
+  'wrong-owner',
+  'missing-readiness',
+  'arbitrary-origin',
+  'zero-port',
+  'wrong-config-command',
+  'fixed-port-metadata',
+  'wrong-config-bytes',
+  'missing-readiness-log',
+  'wrong-actual-command',
+  'open-actual-command',
+  'wrong-server-log-hash',
+]) {
   test(`final CI packed production: ${defect} with 46 passing cases -> rejects single contract defect`, (t) => {
     const value = externalFixture(t);
     assert.doesNotThrow(() => externalEvidence(value.root, value.receipt, head));
@@ -645,9 +925,10 @@ for (const defect of ['missing-server', 'active-server', 'missing-close', 'wrong
       const bytes = Buffer.from(JSON.stringify(execution));
       writeFileSync(production.evidence.receipt.path, bytes);
       Object.assign(production.evidence.receipt, { sha256: digest(bytes), bytes: bytes.length });
-      Object.assign(domain.artifacts.find((entry) =>
-        join(value.root, 'starters', entry.path) === production.evidence.receipt.path),
-      { sha256: digest(bytes), bytes: bytes.length });
+      Object.assign(
+        domain.artifacts.find((entry) => join(value.root, 'starters', entry.path) === production.evidence.receipt.path),
+        { sha256: digest(bytes), bytes: bytes.length },
+      );
       const check = domain.checks.find((entry) => entry.id === 'packed-production');
       check.command = production.command.join(' ');
       check.env = structuredClone(production.env);
@@ -657,8 +938,8 @@ for (const defect of ['missing-server', 'active-server', 'missing-close', 'wrong
       const bytes = Buffer.from("export default { use: { baseURL: 'http://127.0.0.1:44982' } };\n");
       writeFileSync(server.config.artifact, bytes);
       server.config.sha256 = digest(bytes);
-      domain.artifacts.find((entry) => join(value.root, 'starters', entry.path) === server.config.artifact)
-        .sha256 = server.config.sha256;
+      domain.artifacts.find((entry) => join(value.root, 'starters', entry.path) === server.config.artifact).sha256 =
+        server.config.sha256;
     }
     if (['missing-readiness-log', 'wrong-actual-command', 'open-actual-command'].includes(defect)) {
       const execution = JSON.parse(readFileSync(server.evidence.receipt.path));
@@ -668,8 +949,8 @@ for (const defect of ['missing-server', 'active-server', 'missing-close', 'wrong
         server.evidence.stdout.sha256 = digest(bytes);
         server.evidence.stdout.bytes = bytes.length;
         execution.stdout = structuredClone(server.evidence.stdout);
-        domain.artifacts.find((entry) => join(value.root, 'starters', entry.path) === execution.stdout.path)
-          .sha256 = execution.stdout.sha256;
+        domain.artifacts.find((entry) => join(value.root, 'starters', entry.path) === execution.stdout.path).sha256 =
+          execution.stdout.sha256;
       }
       if (defect === 'wrong-actual-command') execution.args = ['different-entry.js'];
       if (defect === 'open-actual-command') execution.closed = false;
@@ -677,8 +958,9 @@ for (const defect of ['missing-server', 'active-server', 'missing-close', 'wrong
       writeFileSync(server.evidence.receipt.path, bytes);
       server.evidence.receipt.sha256 = digest(bytes);
       server.evidence.receipt.bytes = bytes.length;
-      domain.artifacts.find((entry) => join(value.root, 'starters', entry.path) === server.evidence.receipt.path)
-        .sha256 = server.evidence.receipt.sha256;
+      domain.artifacts.find(
+        (entry) => join(value.root, 'starters', entry.path) === server.evidence.receipt.path,
+      ).sha256 = server.evidence.receipt.sha256;
     }
     const updated = { ...value.save(`starters/${reference.path}`, packed), path: reference.path };
     for (const entry of [...domain.commands, ...domain.checks]) {
@@ -689,7 +971,8 @@ for (const defect of ['missing-server', 'active-server', 'missing-close', 'wrong
 
     if (['wrong-config-command', 'fixed-port-metadata'].includes(defect)) {
       assert.throws(() => externalEvidence(value.root, value.receipt, head), {
-        name: 'TypeError', message: 'Unverified packed execution: packed-production',
+        name: 'TypeError',
+        message: 'Unverified packed execution: packed-production',
       });
     } else {
       assert.throws(() => externalEvidence(value.root, value.receipt, head), /Packed|packed/u);
@@ -715,8 +998,18 @@ for (const collection of ['tarballs', 'installedFiles', 'installedTemplates', 'c
   });
 }
 
-for (const defect of ['wrong-head', 'wrong-tree', 'signal', 'wrong-exit', 'wrong-command', 'wrong-env',
-  'wrong-log-digest', 'wrong-report-digest', 'wrong-artifact-digest', 'missing-negative-diagnostic']) {
+for (const defect of [
+  'wrong-head',
+  'wrong-tree',
+  'signal',
+  'wrong-exit',
+  'wrong-command',
+  'wrong-env',
+  'wrong-log-digest',
+  'wrong-report-digest',
+  'wrong-artifact-digest',
+  'missing-negative-diagnostic',
+]) {
   test(`final CI packed authentication: rehashed ${defect} -> rejects producer mismatch`, (t) => {
     const value = externalFixture(t);
     const domain = value.domains[1];
@@ -729,7 +1022,8 @@ for (const defect of ['wrong-head', 'wrong-tree', 'signal', 'wrong-exit', 'wrong
     if (defect === 'wrong-command') packed.commands[0].command = ['pnpm', 'stub'];
     if (defect === 'wrong-env') packed.commands[0].env = {};
     if (defect === 'wrong-log-digest') packed.commands[0].logSha256 = '0'.repeat(64);
-    if (defect === 'wrong-report-digest') packed.commands.find((entry) => entry.label === 'packed-dev').browserReportSha256 = '0'.repeat(64);
+    if (defect === 'wrong-report-digest')
+      packed.commands.find((entry) => entry.label === 'packed-dev').browserReportSha256 = '0'.repeat(64);
     if (defect === 'wrong-artifact-digest') packed.installedFiles[0].sha256 = '0'.repeat(64);
     if (defect === 'missing-negative-diagnostic') {
       const entry = packed.commands.find((entry) => entry.label === 'authoring-negative-types');
@@ -739,7 +1033,8 @@ for (const defect of ['wrong-head', 'wrong-tree', 'signal', 'wrong-exit', 'wrong
       domain.artifacts.find((ref) => join(value.root, 'starters', ref.path) === entry.log).sha256 = entry.logSha256;
     }
     const updated = { ...value.save(`starters/${reference.path}`, packed), path: reference.path };
-    for (const entry of [...domain.commands, ...domain.checks]) if (entry.packagedReceipt) entry.packagedReceipt = updated;
+    for (const entry of [...domain.commands, ...domain.checks])
+      if (entry.packagedReceipt) entry.packagedReceipt = updated;
     domain.artifacts.find((entry) => entry.path === reference.path).sha256 = updated.sha256;
     value.receipt.external.ciDomains[1] = value.save('starters/starters-receipt.json', domain);
 
@@ -771,8 +1066,14 @@ function retainCapture(t, output, prefix) {
 test('canonical capture roots: failed run reused -> zero new spawns and original artifacts unchanged', async (t) => {
   if (!captureCheckout) {
     captureCheckout = realpathSync(mkdtempSync(join(tmpdir(), 'fluo-capture-checkout-')));
-    execFileSync('git', ['clone', '--quiet', '--shared', '--no-hardlinks',
-      fileURLToPath(new URL('../..', import.meta.url)), captureCheckout]);
+    execFileSync('git', [
+      'clone',
+      '--quiet',
+      '--shared',
+      '--no-hardlinks',
+      fileURLToPath(new URL('../..', import.meta.url)),
+      captureCheckout,
+    ]);
   }
   const output = join(captureCheckout, '.omo/verification/issue-3879/exclusive-canonical');
   retainCapture(t, output, 'canonical-reuse-');
@@ -815,14 +1116,18 @@ test('canonical capture roots: failed run reused -> zero new spawns and original
     process.send({ firstError, secondError, firstStarts, starts, before, after: snapshot() });
     process.disconnect();
   `;
-  const child = spawn(process.execPath, ['--input-type=module', '-e', driver], { stdio: ['ignore', 'pipe', 'pipe', 'ipc'] });
+  const child = spawn(process.execPath, ['--input-type=module', '-e', driver], {
+    stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
+  });
   t.after(() => child.kill('SIGKILL'));
   const timeout = AbortSignal.timeout(10_000);
   const result = observeMessage(child, (message) => Object.hasOwn(message, 'firstStarts'), timeout);
   const close = once(child, 'close', { signal: timeout });
   child.stdout.resume();
   let stderr = '';
-  child.stderr.on('data', (bytes) => { stderr += bytes; });
+  child.stderr.on('data', (bytes) => {
+    stderr += bytes;
+  });
 
   const [[observed], [exit, signal]] = await Promise.all([result, close]);
 
@@ -843,9 +1148,15 @@ async function descendantLifecycle(t, signal, mode) {
   mkdirSync(root, { recursive: true });
   const output = mkdtempSync(join(root, 'descendants-'));
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(new assert.AssertionError({
-    message: 'Owned grandchildren must release inherited pipes and sockets before command settlement',
-  })), 15_000);
+  const timeout = setTimeout(
+    () =>
+      controller.abort(
+        new assert.AssertionError({
+          message: 'Owned grandchildren must release inherited pipes and sockets before command settlement',
+        }),
+      ),
+    15_000,
+  );
   const pids = new Set();
   const sockets = [];
   const socketClosures = [];
@@ -865,10 +1176,15 @@ async function descendantLifecycle(t, signal, mode) {
     if ((mode === 'parent-exit' || mode === 'forced-exit') && exited.size !== count) return;
     if (mode === 'nested-forced') {
       if (registered.size !== count) return;
-      if (!leaderKilled) { leaderKilled = true; process.kill(leader, 'SIGKILL'); return; }
+      if (!leaderKilled) {
+        leaderKilled = true;
+        process.kill(leader, 'SIGKILL');
+        return;
+      }
       if (!exited.has(0)) return;
     }
-    triggered = true; child.kill(signal);
+    triggered = true;
+    child.kill(signal);
   };
   const server = createServer((socket) => {
     sockets.push(socket);
@@ -882,12 +1198,15 @@ async function descendantLifecycle(t, signal, mode) {
     let pending = '';
     socket.on('data', (chunk) => {
       pending += chunk;
-      const lines = pending.split('\n'); pending = lines.pop();
+      const lines = pending.split('\n');
+      pending = lines.pop();
       for (const line of lines) {
         const event = JSON.parse(line);
         events.push(event);
         if (event.state === 'ready') {
-          pids.add(event.pid); pids.add(event.parent); ready.add(event.id);
+          pids.add(event.pid);
+          pids.add(event.parent);
+          ready.add(event.id);
         }
         if (mode === 'normal' && event.state === 'stopped') socket.write('release\n');
       }
@@ -946,15 +1265,22 @@ async function descendantLifecycle(t, signal, mode) {
   `;
   if (!captureCheckout) {
     captureCheckout = realpathSync(mkdtempSync(join(tmpdir(), 'fluo-capture-checkout-')));
-    execFileSync('git', ['clone', '--quiet', '--shared', '--no-hardlinks',
-      fileURLToPath(new URL('../..', import.meta.url)), captureCheckout]);
+    execFileSync('git', [
+      'clone',
+      '--quiet',
+      '--shared',
+      '--no-hardlinks',
+      fileURLToPath(new URL('../..', import.meta.url)),
+      captureCheckout,
+    ]);
   }
   assert.equal(execFileSync('git', ['status', '--porcelain'], { cwd: captureCheckout, encoding: 'utf8' }), '');
   mkdirSync(join(captureCheckout, '.omo/verification/issue-3879'), { recursive: true });
   const captureOutput = mkdtempSync(join(captureCheckout, '.omo/verification/issue-3879/descendant-'));
   const targetPath = join(captureCheckout, 'tooling/ci/react-product-acceptance.mjs');
-  const implementation = process.env.FLUO_PRODUCT_TEST_IMPLEMENTATION
-    ?? fileURLToPath(new URL('./react-product-acceptance.mjs', import.meta.url));
+  const implementation =
+    process.env.FLUO_PRODUCT_TEST_IMPLEMENTATION ??
+    fileURLToPath(new URL('./react-product-acceptance.mjs', import.meta.url));
   const driver = `
     import cp from 'node:child_process';
     import fs from 'node:fs';
@@ -973,10 +1299,14 @@ async function descendantLifecycle(t, signal, mode) {
         .replace('export function productDomainPlan', 'function completeProductDomainPlan')
         + ${JSON.stringify(consumerLifecyclePlan)}, shortCircuit: true };
       if (url === preparationTarget) return { format: 'module', source: fs.readFileSync(${JSON.stringify(
-        fileURLToPath(new URL('./browser-preparation.mjs', import.meta.url)))}, 'utf8'), shortCircuit: true };
+        fileURLToPath(new URL('./browser-preparation.mjs', import.meta.url)),
+      )}, 'utf8'), shortCircuit: true };
       if (url === runnerTarget) return { format: 'module', source: fs.readFileSync(${JSON.stringify(
-        process.env.FLUO_BACKGROUND_TEST_IMPLEMENTATION
-          ?? fileURLToPath(new URL('../../integration-apps/react-vite-ssr/tests/verify-background-starter.mjs', import.meta.url)))}, 'utf8'), shortCircuit: true };
+        process.env.FLUO_BACKGROUND_TEST_IMPLEMENTATION ??
+          fileURLToPath(
+            new URL('../../integration-apps/react-vite-ssr/tests/verify-background-starter.mjs', import.meta.url),
+          ),
+      )}, 'utf8'), shortCircuit: true };
       return next(url, context);
     } });
     let starts = 0;
@@ -1015,14 +1345,20 @@ async function descendantLifecycle(t, signal, mode) {
   const closed = once(child, 'close', { signal: controller.signal });
   const observed = new Promise((resolveResult, rejectResult) => {
     child.on('message', (message) => {
-      if (message.ownedLeader !== undefined) { leader = message.ownedLeader; pids.add(leader); trigger(); }
-      else if (message.registered !== undefined) { registered.add(message.registered); trigger(); }
-      else if (message.leaderExit !== undefined) { exited.add(message.leaderExit); trigger(); }
-      else if (message.cancellation === 1) child.kill(signal);
+      if (message.ownedLeader !== undefined) {
+        leader = message.ownedLeader;
+        pids.add(leader);
+        trigger();
+      } else if (message.registered !== undefined) {
+        registered.add(message.registered);
+        trigger();
+      } else if (message.leaderExit !== undefined) {
+        exited.add(message.leaderExit);
+        trigger();
+      } else if (message.cancellation === 1) child.kill(signal);
       else if (message.cancellation === 2 && mode !== 'nested-forced') {
         for (const socket of sockets) socket.write('release\n');
-      }
-      else if (message.result) resolveResult(message.result);
+      } else if (message.result) resolveResult(message.result);
     });
     controller.signal.addEventListener('abort', () => rejectResult(controller.signal.reason), { once: true });
   });
@@ -1030,14 +1366,26 @@ async function descendantLifecycle(t, signal, mode) {
   t.after(async () => {
     clearTimeout(timeout);
     for (const pid of pids) {
-      try { process.kill(pid, 'SIGKILL'); } catch (error) { if (error.code !== 'ESRCH') throw error; }
+      try {
+        process.kill(pid, 'SIGKILL');
+      } catch (error) {
+        if (error.code !== 'ESRCH') throw error;
+      }
     }
     child.kill('SIGKILL');
     await terminalClosed;
     for (const socket of sockets) socket.destroy();
     server.close();
-    raw.end(); await finished(raw);
-    writeFileSync(join(output, 'socket-events.json'), JSON.stringify({ signal, mode, ready: [...ready], exited: [...exited], registered: [...registered], events }, null, 2));
+    raw.end();
+    await finished(raw);
+    writeFileSync(
+      join(output, 'socket-events.json'),
+      JSON.stringify(
+        { signal, mode, ready: [...ready], exited: [...exited], registered: [...registered], events },
+        null,
+        2,
+      ),
+    );
     cpSync(captureOutput, join(output, 'capture'), { recursive: true });
     if (!process.env.FLUO_PRODUCT_TEST_EVIDENCE) rmSync(root, { recursive: true, force: true });
   });
@@ -1050,7 +1398,10 @@ async function descendantLifecycle(t, signal, mode) {
   assert.equal(result.cancellations, mode === 'normal' ? 0 : 2);
   assert.equal(ready.size, count);
   assert.equal(sockets.length, count);
-  assert.deepEqual(socketErrors.filter((code) => mode !== 'nested-forced' || code !== 'ECONNRESET'), []);
+  assert.deepEqual(
+    socketErrors.filter((code) => mode !== 'nested-forced' || code !== 'ECONNRESET'),
+    [],
+  );
   assert.equal(result.listenersRestored, true);
   if (mode === 'nested-late' || mode === 'nested-forced') assert.equal(registered.size, 2);
   if (mode === 'nested-forced') assert.equal(result.receipt.commands[0].signal, 'SIGKILL');
@@ -1065,8 +1416,14 @@ async function descendantLifecycle(t, signal, mode) {
 test('canonical preparation: stale artifact exit -> records failure and never starts a product consumer', async (t) => {
   if (!captureCheckout) {
     captureCheckout = realpathSync(mkdtempSync(join(tmpdir(), 'fluo-capture-checkout-')));
-    execFileSync('git', ['clone', '--quiet', '--shared', '--no-hardlinks',
-      fileURLToPath(new URL('../..', import.meta.url)), captureCheckout]);
+    execFileSync('git', [
+      'clone',
+      '--quiet',
+      '--shared',
+      '--no-hardlinks',
+      fileURLToPath(new URL('../..', import.meta.url)),
+      captureCheckout,
+    ]);
   }
   const evidenceRoot = join(captureCheckout, '.omo/verification/issue-3879');
   mkdirSync(evidenceRoot, { recursive: true });
@@ -1102,15 +1459,18 @@ test('canonical preparation: stale artifact exit -> records failure and never st
     process.send({ starts, failure, receipt });
     process.disconnect();
   `;
-  const child = spawn(process.execPath, ['--input-type=module', '-e', driver],
-    { stdio: ['ignore', 'pipe', 'pipe', 'ipc'] });
+  const child = spawn(process.execPath, ['--input-type=module', '-e', driver], {
+    stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
+  });
   t.after(() => child.kill('SIGKILL'));
   const signal = AbortSignal.timeout(10_000);
   const received = observeMessage(child, (message) => Object.hasOwn(message, 'receipt'), signal);
   const close = once(child, 'close', { signal });
   child.stdout.resume();
   let stderr = '';
-  child.stderr.on('data', (bytes) => { stderr += bytes; });
+  child.stderr.on('data', (bytes) => {
+    stderr += bytes;
+  });
 
   const [[observed], [exit]] = await Promise.all([received, close]);
 
@@ -1118,32 +1478,55 @@ test('canonical preparation: stale artifact exit -> records failure and never st
   assert.deepEqual(observed.starts, [[process.execPath, 'tooling/ci/prepare-react-typegen.mjs']]);
   assert.match(observed.failure, /prepare-react-typegen \(3\)/u);
   assert.equal(observed.receipt.status, 'failed');
-  assert.deepEqual(observed.receipt.commands.map(({ id, exitCode }) => ({ id, exitCode })),
-    [{ id: 'prepare-react-typegen', exitCode: 3 }]);
+  assert.deepEqual(
+    observed.receipt.commands.map(({ id, exitCode }) => ({ id, exitCode })),
+    [{ id: 'prepare-react-typegen', exitCode: 3 }],
+  );
   assert.equal(observed.receipt.restoration.status, 'not-needed');
 });
 
 for (const signal of ['SIGINT', 'SIGTERM']) {
-  for (const mode of ['active-sync', 'parent-exit', 'forced-exit', 'stubborn', 'nested', 'nested-forced', 'nested-late', 'normal']) {
-    test(`capture descendants: ${signal} ${mode} -> settles real inherited pipes and owned sockets`,
-      (t) => descendantLifecycle(t, signal, mode));
+  for (const mode of [
+    'active-sync',
+    'parent-exit',
+    'forced-exit',
+    'stubborn',
+    'nested',
+    'nested-forced',
+    'nested-late',
+    'normal',
+  ]) {
+    test(`capture descendants: ${signal} ${mode} -> settles real inherited pipes and owned sockets`, (t) =>
+      descendantLifecycle(t, signal, mode));
   }
 }
 
-after(() => { if (captureCheckout) rmSync(captureCheckout, { recursive: true, force: true }); });
+after(() => {
+  if (captureCheckout) rmSync(captureCheckout, { recursive: true, force: true });
+});
 
 async function captureDeploymentRestoration(t, mode, restoreSignal = null) {
   if (!captureCheckout) {
     captureCheckout = realpathSync(mkdtempSync(join(tmpdir(), 'fluo-capture-checkout-')));
-    execFileSync('git', ['clone', '--quiet', '--shared', '--no-hardlinks',
-      fileURLToPath(new URL('../..', import.meta.url)), captureCheckout]);
+    execFileSync('git', [
+      'clone',
+      '--quiet',
+      '--shared',
+      '--no-hardlinks',
+      fileURLToPath(new URL('../..', import.meta.url)),
+      captureCheckout,
+    ]);
   }
   mkdirSync(join(captureCheckout, '.omo/verification/issue-3879'), { recursive: true });
   const output = mkdtempSync(join(captureCheckout, '.omo/verification/issue-3879/restore-'));
   retainCapture(t, output, 'restoration-');
   const target = join(captureCheckout, 'tooling/ci/react-product-acceptance.mjs');
-  const reports = Object.fromEntries(['ordinary-browser', 'product-browser', 'fault-browser', 'reliability-browser']
-    .map((id) => [id, reportFixture(id)]));
+  const reports = Object.fromEntries(
+    ['ordinary-browser', 'product-browser', 'fault-browser', 'reliability-browser'].map((id) => [
+      id,
+      reportFixture(id),
+    ]),
+  );
   const implementation = fileURLToPath(new URL('./react-product-acceptance.mjs', import.meta.url));
   const preparation = fileURLToPath(new URL('./browser-preparation.mjs', import.meta.url));
   const config = fileURLToPath(new URL('./browser-playwright.config.mjs', import.meta.url));
@@ -1278,24 +1661,35 @@ async function captureDeploymentRestoration(t, mode, restoreSignal = null) {
       assert.equal(result.error, undefined);
     } else {
       assert.equal(result.receipt.status, 'failed');
-      assert.match(result.error, mode === 'failure' ? /fault-browser \(7\)/u
-        : new RegExp(`cancelled by ${mode === 'cancellation' ? 'SIGINT' : restoreSignal}`));
+      assert.match(
+        result.error,
+        mode === 'failure'
+          ? /fault-browser \(7\)/u
+          : new RegExp(`cancelled by ${mode === 'cancellation' ? 'SIGINT' : restoreSignal}`),
+      );
       if (mode === 'success') assert.equal(result.receipt.failure.kind, 'cancellation');
     }
   }
 }
 
 async function runRestorationDriver(t, driver) {
-  const child = spawn(process.execPath, ['--input-type=module', '-e', driver],
-    { stdio: ['ignore', 'pipe', 'pipe', 'ipc'] });
+  const child = spawn(process.execPath, ['--input-type=module', '-e', driver], {
+    stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
+  });
   const timeout = AbortSignal.timeout(15_000);
   const responses = [];
-  child.on('message', (message) => { responses.push(message); });
+  child.on('message', (message) => {
+    responses.push(message);
+  });
   const closed = once(child, 'close', { signal: timeout });
   let stdout = '';
   let stderr = '';
-  child.stdout.on('data', (chunk) => { stdout += chunk; });
-  child.stderr.on('data', (chunk) => { stderr += chunk; });
+  child.stdout.on('data', (chunk) => {
+    stdout += chunk;
+  });
+  child.stderr.on('data', (chunk) => {
+    stderr += chunk;
+  });
   t.after(() => child.kill('SIGKILL'));
 
   const [exit, signal] = await closed;
@@ -1319,24 +1713,31 @@ test('capture deployment: clean driver exit without receipt -> reports lost rest
 });
 
 for (const mode of ['success', 'failure', 'cancellation', 'restore-failure']) {
-  test(`capture deployment: ${mode} -> observes command close and records normal deployment restoration`,
-    (t) => captureDeploymentRestoration(t, mode));
+  test(`capture deployment: ${mode} -> observes command close and records normal deployment restoration`, (t) =>
+    captureDeploymentRestoration(t, mode));
 }
 
 for (const signal of ['SIGINT', 'SIGTERM']) {
   for (const mode of ['success', 'failure', 'cancellation', 'restore-failure']) {
-    test(`capture deployment: restoration ${signal} after ${mode} -> finishes restore and retains cancellation`,
-      (t) => captureDeploymentRestoration(t, mode, signal));
+    test(`capture deployment: restoration ${signal} after ${mode} -> finishes restore and retains cancellation`, (t) =>
+      captureDeploymentRestoration(t, mode, signal));
   }
 }
 
 async function captureCancellation(t, signal, phase) {
-  const implementation = process.env.FLUO_PRODUCT_TEST_IMPLEMENTATION
-    ?? fileURLToPath(new URL('./react-product-acceptance.mjs', import.meta.url));
+  const implementation =
+    process.env.FLUO_PRODUCT_TEST_IMPLEMENTATION ??
+    fileURLToPath(new URL('./react-product-acceptance.mjs', import.meta.url));
   if (!captureCheckout) {
     captureCheckout = realpathSync(mkdtempSync(join(tmpdir(), 'fluo-capture-checkout-')));
-    execFileSync('git', ['clone', '--quiet', '--shared', '--no-hardlinks',
-      fileURLToPath(new URL('../..', import.meta.url)), captureCheckout]);
+    execFileSync('git', [
+      'clone',
+      '--quiet',
+      '--shared',
+      '--no-hardlinks',
+      fileURLToPath(new URL('../..', import.meta.url)),
+      captureCheckout,
+    ]);
   }
   // Restoration fixtures build only disposable artifacts in this shared clone.
   // Cancellation fixtures deliberately start cold, independent of test order.
@@ -1377,8 +1778,11 @@ async function captureCancellation(t, signal, phase) {
           : source, shortCircuit: true };
       }
       if (url === runnerTarget) return { format: 'module', source: fs.readFileSync(${JSON.stringify(
-        process.env.FLUO_BACKGROUND_TEST_IMPLEMENTATION
-          ?? fileURLToPath(new URL('../../integration-apps/react-vite-ssr/tests/verify-background-starter.mjs', import.meta.url)))}, 'utf8'), shortCircuit: true };
+        process.env.FLUO_BACKGROUND_TEST_IMPLEMENTATION ??
+          fileURLToPath(
+            new URL('../../integration-apps/react-vite-ssr/tests/verify-background-starter.mjs', import.meta.url),
+          ),
+      )}, 'utf8'), shortCircuit: true };
       return next(url, context);
     } });
     const originalSpawn = cp.spawn;
@@ -1439,7 +1843,11 @@ async function captureCancellation(t, signal, phase) {
   t.after(() => {
     clearTimeout(timeout);
     for (const pid of ownedPids) {
-      try { process.kill(pid, 'SIGKILL'); } catch (error) { if (error.code !== 'ESRCH') throw error; }
+      try {
+        process.kill(pid, 'SIGKILL');
+      } catch (error) {
+        if (error.code !== 'ESRCH') throw error;
+      }
     }
     child.kill('SIGKILL');
   });
@@ -1452,7 +1860,9 @@ async function captureCancellation(t, signal, phase) {
     stdout += chunk;
     for (const match of stdout.matchAll(/^CAPTURE_CHILD (\d+)$/gmu)) ownedPids.add(Number(match[1]));
   });
-  child.stderr.on('data', (chunk) => { stderr += chunk; });
+  child.stderr.on('data', (chunk) => {
+    stderr += chunk;
+  });
 
   const [[observed], [exit, exitSignal]] = await Promise.all([result, closed]);
   assert.equal(exit, 0, stderr);
@@ -1471,13 +1881,13 @@ async function captureCancellation(t, signal, phase) {
   for (const pid of observed.pids) assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
 }
 
-test('capture commands: no cancellation -> retains sequential zero-exit execution and listener cleanup',
-  (t) => captureCancellation(t, 'SIGTERM', 'uncancelled'));
+test('capture commands: no cancellation -> retains sequential zero-exit execution and listener cleanup', (t) =>
+  captureCancellation(t, 'SIGTERM', 'uncancelled'));
 
 for (const signal of ['SIGINT', 'SIGTERM']) {
   for (const phase of ['active', 'exit-before-close', 'between-commands']) {
-    test(`capture cancellation: ${signal} ${phase} with child exit zero -> latches and blocks next command`,
-      (t) => captureCancellation(t, signal, phase));
+    test(`capture cancellation: ${signal} ${phase} with child exit zero -> latches and blocks next command`, (t) =>
+      captureCancellation(t, signal, phase));
   }
 }
 
@@ -1514,8 +1924,12 @@ test('final external evidence: relocated producer checkout -> preserves canonica
   await assert.rejects(consumeProduct(value.matrix, value.receipt, value.root, head, tree), /engine inventory/u);
 });
 
-for (const name of ['Verify', 'Primary build / build', 'Verify task (react-product) / react-product',
-  'Verify task (starters) / starters']) {
+for (const name of [
+  'Verify',
+  'Primary build / build',
+  'Verify task (react-product) / react-product',
+  'Verify task (starters) / starters',
+]) {
   test(`final external evidence: removed ${name} -> rejects at required job guard`, (t) => {
     const value = externalFixture(t);
     value.remote.jobs.jobs = value.remote.jobs.jobs.filter((job) => job.name !== name);
@@ -1529,8 +1943,11 @@ test('final external evidence: a retired tooling-1 producer success cannot satis
   // Given: complete successful jobs whose product domain is still named after the retired owner.
   const value = externalFixture(t);
   assert.doesNotThrow(() => externalEvidence(value.root, value.receipt, head));
-  value.remote.jobs.jobs = value.remote.jobs.jobs.map((job) => (job.name === 'Verify task (react-product) / react-product'
-    ? { ...job, name: 'Verify task (tooling-1) / tooling-1' } : job));
+  value.remote.jobs.jobs = value.remote.jobs.jobs.map((job) =>
+    job.name === 'Verify task (react-product) / react-product'
+      ? { ...job, name: 'Verify task (tooling-1) / tooling-1' }
+      : job,
+  );
   value.receipt.external.remoteCi = value.save('remote.json', value.remote);
 
   // When / Then: the renamed required producer is missing, not satisfied by the old name.
@@ -1541,8 +1958,10 @@ for (const id of Object.keys(browserFiles)) {
   test(`browser inventory: complete applicable ${id} cases and projects -> accepted`, () => {
     const report = reportFixture(id);
 
-    assert.equal(browserReport(report, browserFiles[id], id),
-      report.suites[0].suites.flatMap((suite) => suite.specs).reduce((count, spec) => count + spec.tests.length, 0));
+    assert.equal(
+      browserReport(report, browserFiles[id], id),
+      report.suites[0].suites.flatMap((suite) => suite.specs).reduce((count, spec) => count + spec.tests.length, 0),
+    );
   });
 
   test(`browser inventory: each removed ${id} case/project -> cannot be covered by surviving cases`, () => {
@@ -1553,8 +1972,11 @@ for (const id of Object.keys(browserFiles)) {
           const report = structuredClone(complete);
           report.suites[0].suites[suiteIndex].specs[specIndex].tests.splice(testIndex, 1);
 
-          assert.throws(() => browserReport(report, browserFiles[id], id), /mandatory browser case\/project/u,
-            `${spec.file}: ${spec.title} (${execution.projectName})`);
+          assert.throws(
+            () => browserReport(report, browserFiles[id], id),
+            /mandatory browser case\/project/u,
+            `${spec.file}: ${spec.title} (${execution.projectName})`,
+          );
         }
       }
     }
@@ -1595,7 +2017,10 @@ test('product consumption: native case removed from authenticated report -> fail
   writeFileSync(join(value.root, 'product-browser.json'), bytes);
   value.receipt.checks.find((check) => check.id === 'product-browser').browserReport.sha256 = digest(bytes);
 
-  await assert.rejects(consumeProduct(value.matrix, value.receipt, value.root, head, tree), /mandatory browser case\/project/u);
+  await assert.rejects(
+    consumeProduct(value.matrix, value.receipt, value.root, head, tree),
+    /mandatory browser case\/project/u,
+  );
 });
 
 function measurementFixture(direct = false, development = false, relations = false) {
@@ -1605,88 +2030,192 @@ function measurementFixture(direct = false, development = false, relations = fal
     rawFiles.set(path, { bytes, sha256: digest(bytes) });
     return { path, sha256: digest(bytes) };
   };
-  const provenance = { commit: head, root: '/original', baselineSha256: 'a'.repeat(64),
-    sourceSha256: 'b'.repeat(64), lockfile: { '.': 'c'.repeat(64) }, builds: { fluo: 'pnpm build' } };
-  const receipts = ['desktop-native', 'desktop-matched-cache', 'tablet-native', 'tablet-matched-cache'].map((profile) => {
-    const mode = profile.endsWith('matched-cache') ? 'matched-cache' : 'native';
-    const configuration = { ...structuredClone(representative.measurement), methodVersion: 'FA-V3',
-      measurementPurpose: 'integrated', measurementKind: 'production', pairId: 'fixture-pair',
-      pairPhase: 'before', warmupRuns: 2, measurementRuns: 5,
-      nativeLifetime: { enabled: true, python: '/original/python' }, profile, mode,
-      apps: Object.fromEntries(['fluo', 'next', 'react-router', 'tanstack-start']
-        .map((framework, index) => [framework, `http://127.0.0.1:${32000 + index}/`])), provenance };
-    const developmentConfiguration = { ...configuration, measurementPurpose: 'timing',
-      measurementKind: 'development', nativeLifetime: { enabled: false } };
-    const bindMethod = (config, phase) => {
-      const { measurementPurpose, nativeLifetime, provenance, serverPids,
-        environmentBinding, isolatedRepresentative, ...stimuli } = config;
-      const record = { methodVersion: config.methodVersion, measurementPurpose, measurementKind: config.measurementKind,
-        pairId: config.pairId, pairPhase: config.pairPhase, executionId: `${profile}-${phase}`,
-        configSha256: hashObject(config), stimuliSha256: hashObject(stimuli), productSha256: hashObject(provenance),
-        baselineSha256: provenance.baselineSha256, productionDescriptorSha256: hashObject(representative.measurement),
-        configuration: config };
-      const { configuration, ...binding } = record;
-      return { ...binding, ...store(`/original/${profile}-${phase}-method.json`, record) };
-    };
-    const bindEnvironment = (config, phase) => {
-      const { provenance, serverPids, environmentBinding, isolatedRepresentative, ...configurationEvidence } = config;
-      const configuration = structuredClone(configurationEvidence);
-      if (configuration.nativeLifetime.python) configuration.nativeLifetime.python = '$authenticated-python';
-      const identity = { guest: { platform: 'linux', arch: 'arm64', browser: { version: '149.0.7827.0' } } };
-      const record = { schemaVersion: 1, method: 'isolated-linux-representative-v1',
-        invocation: { invocationId: `${profile}-${phase}` }, identity, configuration, configurationEvidence, provenance,
-        identitySha256: hashObject(identity), configSha256: environmentConfigIdentity(config) };
-      return { method: record.method, invocationId: record.invocation.invocationId,
-        identitySha256: record.identitySha256, configSha256: record.configSha256,
-        ...store(`/original/${profile}-${phase}-environment.json`, record) };
-    };
-    const methodBinding = bindMethod(configuration, 'production');
-    const developmentMethodBinding = bindMethod(developmentConfiguration, 'development');
-    const environmentBinding = bindEnvironment(configuration, 'production');
-    const developmentEnvironmentBinding = bindEnvironment(developmentConfiguration, 'development');
-    const environmentPairRelation = relations ? { phase: 'production', after: environmentBinding } : undefined;
-    const developmentEnvironmentPairRelation = relations
-      ? { phase: 'development', after: developmentEnvironmentBinding } : undefined;
-    const sample = (item, phase = 'production') => {
-      const { runId } = item;
-      const identity = { ...item, provenance };
-      const productionMetadata = { methodVersion: 'FA-V3', measurementPurpose: 'integrated',
-        measurementKind: 'production', methodBinding, environmentBinding, isolatedRepresentative: true,
-        environmentPairRelation };
-      const developmentMetadata = { ...productionMetadata, measurementPurpose: 'timing',
-        measurementKind: 'development', methodBinding: developmentMethodBinding,
-        environmentBinding: developmentEnvironmentBinding, environmentPairRelation: developmentEnvironmentPairRelation };
-      const sourceTraces = direct ? [] : [
-        store(`/original/${runId}-${phase}-production.json`, { ...identity, ...productionMetadata,
-          correctness: { pass: true, steps: [{ name: 'crud', pass: true }] }, qualityFailures: [],
-          metrics: { shellArrivalMs: 800, errorRate: 0 } }).path,
-        store(`/original/${runId}-${phase}-development.json`, { ...identity, ...developmentMetadata,
-          correctness: { pass: true, steps: [{ name: 'dev-ready', pass: true }] }, qualityFailures: [],
-          metrics: { devReadyMs: 900 } }).path,
-      ];
-      const metrics = { shellArrivalMs: 800, errorRate: 0, devReadyMs: 900 };
-      const trace = store(`/original/${runId}-${phase}-combined.json`, { ...identity,
-        ...(phase === 'development' ? developmentMetadata : productionMetadata),
-        ...(direct ? { correctness: { pass: true, steps: [{ name: 'crud', pass: true }] } }
-          : { ...productionMetadata, sourceTraces, sourceMethodBindings: [methodBinding, developmentMethodBinding],
-            sourceEnvironmentBindings: [environmentBinding, developmentEnvironmentBinding],
-            sourceEnvironmentPairRelations: [environmentPairRelation ?? null, developmentEnvironmentPairRelation ?? null],
-            correctness: { production: 'pass', development: 'pass' } }),
-        metrics }).path;
-      return { ...identity, warmupRuns: configuration.warmupRuns,
-        correctness: 'pass', qualityFailures: [], metrics, trace };
-    };
-    const plan = planMeasurements(configuration);
-    return { profile, mode, methodVersion: 'FA-V3', measurementPurpose: 'integrated',
-      isolatedRepresentative: true, provenance, methodBinding, environmentBinding, environmentPairRelation,
-      runs: plan.filter((item) => !item.warmup).map((item) => sample(item)),
-      warmups: plan.filter((item) => item.warmup).map((item) => sample(item)),
-      ...(!direct || development ? {
-        developmentMethodBinding, developmentEnvironmentBinding, developmentEnvironmentPairRelation,
-        developmentWarmups: plan.filter((item) => item.warmup).map((item) => sample(item, 'development')),
-      } : {}),
-    };
-  });
+  const provenance = {
+    commit: head,
+    root: '/original',
+    baselineSha256: 'a'.repeat(64),
+    sourceSha256: 'b'.repeat(64),
+    lockfile: { '.': 'c'.repeat(64) },
+    builds: { fluo: 'pnpm build' },
+  };
+  const receipts = ['desktop-native', 'desktop-matched-cache', 'tablet-native', 'tablet-matched-cache'].map(
+    (profile) => {
+      const mode = profile.endsWith('matched-cache') ? 'matched-cache' : 'native';
+      const configuration = {
+        ...structuredClone(representative.measurement),
+        methodVersion: 'FA-V3',
+        measurementPurpose: 'integrated',
+        measurementKind: 'production',
+        pairId: 'fixture-pair',
+        pairPhase: 'before',
+        warmupRuns: 2,
+        measurementRuns: 5,
+        nativeLifetime: { enabled: true, python: '/original/python' },
+        profile,
+        mode,
+        apps: Object.fromEntries(
+          ['fluo', 'next', 'react-router', 'tanstack-start'].map((framework, index) => [
+            framework,
+            `http://127.0.0.1:${32000 + index}/`,
+          ]),
+        ),
+        provenance,
+      };
+      const developmentConfiguration = {
+        ...configuration,
+        measurementPurpose: 'timing',
+        measurementKind: 'development',
+        nativeLifetime: { enabled: false },
+      };
+      const bindMethod = (config, phase) => {
+        const {
+          measurementPurpose,
+          nativeLifetime,
+          provenance,
+          serverPids,
+          environmentBinding,
+          isolatedRepresentative,
+          ...stimuli
+        } = config;
+        const record = {
+          methodVersion: config.methodVersion,
+          measurementPurpose,
+          measurementKind: config.measurementKind,
+          pairId: config.pairId,
+          pairPhase: config.pairPhase,
+          executionId: `${profile}-${phase}`,
+          configSha256: hashObject(config),
+          stimuliSha256: hashObject(stimuli),
+          productSha256: hashObject(provenance),
+          baselineSha256: provenance.baselineSha256,
+          productionDescriptorSha256: hashObject(representative.measurement),
+          configuration: config,
+        };
+        const { configuration, ...binding } = record;
+        return { ...binding, ...store(`/original/${profile}-${phase}-method.json`, record) };
+      };
+      const bindEnvironment = (config, phase) => {
+        const { provenance, serverPids, environmentBinding, isolatedRepresentative, ...configurationEvidence } = config;
+        const configuration = structuredClone(configurationEvidence);
+        if (configuration.nativeLifetime.python) configuration.nativeLifetime.python = '$authenticated-python';
+        const identity = { guest: { platform: 'linux', arch: 'arm64', browser: { version: '149.0.7827.0' } } };
+        const record = {
+          schemaVersion: 1,
+          method: 'isolated-linux-representative-v1',
+          invocation: { invocationId: `${profile}-${phase}` },
+          identity,
+          configuration,
+          configurationEvidence,
+          provenance,
+          identitySha256: hashObject(identity),
+          configSha256: environmentConfigIdentity(config),
+        };
+        return {
+          method: record.method,
+          invocationId: record.invocation.invocationId,
+          identitySha256: record.identitySha256,
+          configSha256: record.configSha256,
+          ...store(`/original/${profile}-${phase}-environment.json`, record),
+        };
+      };
+      const methodBinding = bindMethod(configuration, 'production');
+      const developmentMethodBinding = bindMethod(developmentConfiguration, 'development');
+      const environmentBinding = bindEnvironment(configuration, 'production');
+      const developmentEnvironmentBinding = bindEnvironment(developmentConfiguration, 'development');
+      const environmentPairRelation = relations ? { phase: 'production', after: environmentBinding } : undefined;
+      const developmentEnvironmentPairRelation = relations
+        ? { phase: 'development', after: developmentEnvironmentBinding }
+        : undefined;
+      const sample = (item, phase = 'production') => {
+        const { runId } = item;
+        const identity = { ...item, provenance };
+        const productionMetadata = {
+          methodVersion: 'FA-V3',
+          measurementPurpose: 'integrated',
+          measurementKind: 'production',
+          methodBinding,
+          environmentBinding,
+          isolatedRepresentative: true,
+          environmentPairRelation,
+        };
+        const developmentMetadata = {
+          ...productionMetadata,
+          measurementPurpose: 'timing',
+          measurementKind: 'development',
+          methodBinding: developmentMethodBinding,
+          environmentBinding: developmentEnvironmentBinding,
+          environmentPairRelation: developmentEnvironmentPairRelation,
+        };
+        const sourceTraces = direct
+          ? []
+          : [
+              store(`/original/${runId}-${phase}-production.json`, {
+                ...identity,
+                ...productionMetadata,
+                correctness: { pass: true, steps: [{ name: 'crud', pass: true }] },
+                qualityFailures: [],
+                metrics: { shellArrivalMs: 800, errorRate: 0 },
+              }).path,
+              store(`/original/${runId}-${phase}-development.json`, {
+                ...identity,
+                ...developmentMetadata,
+                correctness: { pass: true, steps: [{ name: 'dev-ready', pass: true }] },
+                qualityFailures: [],
+                metrics: { devReadyMs: 900 },
+              }).path,
+            ];
+        const metrics = { shellArrivalMs: 800, errorRate: 0, devReadyMs: 900 };
+        const trace = store(`/original/${runId}-${phase}-combined.json`, {
+          ...identity,
+          ...(phase === 'development' ? developmentMetadata : productionMetadata),
+          ...(direct
+            ? { correctness: { pass: true, steps: [{ name: 'crud', pass: true }] } }
+            : {
+                ...productionMetadata,
+                sourceTraces,
+                sourceMethodBindings: [methodBinding, developmentMethodBinding],
+                sourceEnvironmentBindings: [environmentBinding, developmentEnvironmentBinding],
+                sourceEnvironmentPairRelations: [
+                  environmentPairRelation ?? null,
+                  developmentEnvironmentPairRelation ?? null,
+                ],
+                correctness: { production: 'pass', development: 'pass' },
+              }),
+          metrics,
+        }).path;
+        return {
+          ...identity,
+          warmupRuns: configuration.warmupRuns,
+          correctness: 'pass',
+          qualityFailures: [],
+          metrics,
+          trace,
+        };
+      };
+      const plan = planMeasurements(configuration);
+      return {
+        profile,
+        mode,
+        methodVersion: 'FA-V3',
+        measurementPurpose: 'integrated',
+        isolatedRepresentative: true,
+        provenance,
+        methodBinding,
+        environmentBinding,
+        environmentPairRelation,
+        runs: plan.filter((item) => !item.warmup).map((item) => sample(item)),
+        warmups: plan.filter((item) => item.warmup).map((item) => sample(item)),
+        ...(!direct || development
+          ? {
+              developmentMethodBinding,
+              developmentEnvironmentBinding,
+              developmentEnvironmentPairRelation,
+              developmentWarmups: plan.filter((item) => item.warmup).map((item) => sample(item, 'development')),
+            }
+          : {}),
+      };
+    },
+  );
   return { value: { provenance, receipts }, rawFiles };
 }
 
@@ -1713,28 +2242,45 @@ for (const direct of [true, false]) {
         if (defect === 'order') [samples[0], samples[1]] = [samples[1], samples[0]];
         else samples[0][defect] = defect === 'warmup' ? !samples[0].warmup : 99;
 
-        assert.throws(() => validateMeasurementInventory(value, rawFiles), /Frozen (measured|warmup|development warmup) inventory mismatch/u);
+        assert.throws(
+          () => validateMeasurementInventory(value, rawFiles),
+          /Frozen (measured|warmup|development warmup) inventory mismatch/u,
+        );
       });
     }
 
     for (const target of direct ? ['direct'] : ['composite', 'production', 'development']) {
-      for (const field of ['warmup', 'cycle', 'slot', 'provenance',
-        ...(target === 'composite' ? [] : ['device', 'url'])]) {
+      for (const field of [
+        'warmup',
+        'cycle',
+        'slot',
+        'provenance',
+        ...(target === 'composite' ? [] : ['device', 'url']),
+      ]) {
         for (const defect of ['missing', 'wrong']) {
           test(`measurement frozen authentication: ${inventory} ${target} ${defect} ${field} -> rejects rehashed original raw mismatch`, () => {
             const { value, rawFiles } = measurementFixture(direct, true, true);
             const run = value.receipts[0][inventory][0];
             const composite = JSON.parse(rawFiles.get(run.trace).bytes);
-            const path = target === 'production' || target === 'development'
-              ? composite.sourceTraces[target === 'production' ? 0 : 1] : run.trace;
+            const path =
+              target === 'production' || target === 'development'
+                ? composite.sourceTraces[target === 'production' ? 0 : 1]
+                : run.trace;
             const raw = JSON.parse(rawFiles.get(path).bytes);
             if (defect === 'missing') delete raw[field];
-            else raw[field] = field === 'provenance' ? { ...raw.provenance, commit: '0'.repeat(40) }
-              : field === 'warmup' ? !raw.warmup : 99;
+            else
+              raw[field] =
+                field === 'provenance'
+                  ? { ...raw.provenance, commit: '0'.repeat(40) }
+                  : field === 'warmup'
+                    ? !raw.warmup
+                    : 99;
             replaceMeasurementRaw(rawFiles, path, raw);
 
-            assert.throws(() => validateMeasurementInventory(value, rawFiles),
-              field === 'provenance' ? /Original raw source provenance mismatch/u : /Frozen raw inventory mismatch/u);
+            assert.throws(
+              () => validateMeasurementInventory(value, rawFiles),
+              field === 'provenance' ? /Original raw source provenance mismatch/u : /Frozen raw inventory mismatch/u,
+            );
           });
         }
       }
@@ -1743,15 +2289,25 @@ for (const direct of [true, false]) {
 
   for (const phase of ['production', 'development']) {
     for (const target of ['method', 'environment']) {
-      for (const defect of ['missing-configuration', 'wrong-configuration', 'missing-provenance', 'wrong-provenance',
+      for (const defect of [
+        'missing-configuration',
+        'wrong-configuration',
+        'missing-provenance',
+        'wrong-provenance',
         ...(target === 'method' && phase === 'production' ? ['wrong-python'] : []),
-        ...(target === 'environment' ? ['rebound-configuration'] : [])]) {
+        ...(target === 'environment' ? ['rebound-configuration'] : []),
+      ]) {
         test(`measurement frozen authentication: ${direct ? 'direct' : 'composite'} ${phase} ${target} ${defect} -> rejects rehashed artifact content`, () => {
           const { value, rawFiles } = measurementFixture(direct, true, true);
           const receipt = value.receipts[0];
-          const binding = target === 'method'
-            ? phase === 'production' ? receipt.methodBinding : receipt.developmentMethodBinding
-            : phase === 'production' ? receipt.environmentBinding : receipt.developmentEnvironmentBinding;
+          const binding =
+            target === 'method'
+              ? phase === 'production'
+                ? receipt.methodBinding
+                : receipt.developmentMethodBinding
+              : phase === 'production'
+                ? receipt.environmentBinding
+                : receipt.developmentEnvironmentBinding;
           const raw = JSON.parse(rawFiles.get(binding.path).bytes);
           const config = target === 'method' ? raw.configuration : raw;
           if (defect === 'missing-configuration') delete raw.configuration;
@@ -1771,25 +2327,32 @@ for (const direct of [true, false]) {
             const trace = JSON.parse(entry.bytes);
             if (trace.methodBinding?.path === binding.path) trace.methodBinding = binding;
             if (trace.environmentBinding?.path === binding.path) trace.environmentBinding = binding;
-            if (trace.environmentPairRelation?.after?.path === binding.path) trace.environmentPairRelation.after = binding;
+            if (trace.environmentPairRelation?.after?.path === binding.path)
+              trace.environmentPairRelation.after = binding;
             for (const relation of trace.sourceEnvironmentPairRelations ?? []) {
               if (relation?.after?.path === binding.path) relation.after = binding;
             }
             for (const bindings of [trace.sourceMethodBindings, trace.sourceEnvironmentBindings]) {
-              if (bindings) bindings.forEach((entry, index) => { if (entry.path === binding.path) bindings[index] = binding; });
+              if (bindings)
+                bindings.forEach((entry, index) => {
+                  if (entry.path === binding.path) bindings[index] = binding;
+                });
             }
             replaceMeasurementRaw(rawFiles, path, trace);
           }
 
-          assert.throws(() => validateMeasurementInventory(value, rawFiles),
-            target === 'method' ? /Original method configuration/u : /Original environment (configuration|provenance)/u);
+          assert.throws(
+            () => validateMeasurementInventory(value, rawFiles),
+            target === 'method' ? /Original method configuration/u : /Original environment (configuration|provenance)/u,
+          );
         });
       }
     }
     for (const field of ['configSha256', 'stimuliSha256', 'baselineSha256', 'productionDescriptorSha256']) {
       test(`measurement frozen authentication: ${direct ? 'direct' : 'composite'} ${phase} rebound ${field} -> rejects original method header mismatch`, () => {
         const { value, rawFiles } = measurementFixture(direct, true, true);
-        const binding = phase === 'production' ? value.receipts[0].methodBinding : value.receipts[0].developmentMethodBinding;
+        const binding =
+          phase === 'production' ? value.receipts[0].methodBinding : value.receipts[0].developmentMethodBinding;
         binding[field] = '0'.repeat(64);
         for (const [path, entry] of rawFiles) {
           const trace = JSON.parse(entry.bytes);
@@ -1800,15 +2363,25 @@ for (const direct of [true, false]) {
           replaceMeasurementRaw(rawFiles, path, trace);
         }
 
-        assert.throws(() => validateMeasurementInventory(value, rawFiles), /Original method configuration\/product identity mismatch/u);
+        assert.throws(
+          () => validateMeasurementInventory(value, rawFiles),
+          /Original method configuration\/product identity mismatch/u,
+        );
       });
     }
   }
 }
 
 for (const inventory of ['runs', 'warmups', 'developmentWarmups']) {
-  for (const field of ['methodVersion', 'measurementPurpose', 'measurementKind', 'methodBinding',
-    'environmentBinding', 'isolatedRepresentative', 'environmentPairRelation']) {
+  for (const field of [
+    'methodVersion',
+    'measurementPurpose',
+    'measurementKind',
+    'methodBinding',
+    'environmentBinding',
+    'isolatedRepresentative',
+    'environmentPairRelation',
+  ]) {
     for (const defect of ['missing', 'wrong']) {
       test(`measurement direct phase binding: ${inventory} ${defect} ${field} -> rejects authenticated receipt mismatch`, () => {
         const { value, rawFiles } = measurementFixture(true, true, true);
@@ -1824,8 +2397,13 @@ for (const inventory of ['runs', 'warmups', 'developmentWarmups']) {
     }
   }
 
-  for (const field of ['measurementPurpose', 'measurementKind', 'methodBinding', 'environmentBinding',
-    'environmentPairRelation']) {
+  for (const field of [
+    'measurementPurpose',
+    'measurementKind',
+    'methodBinding',
+    'environmentBinding',
+    'environmentPairRelation',
+  ]) {
     test(`measurement direct phase binding: ${inventory} borrowed counterpart ${field} -> rejects wrong execution phase`, () => {
       const { value, rawFiles } = measurementFixture(true, true, true);
       const receipt = value.receipts[0];
@@ -1848,8 +2426,15 @@ for (const direct of [true, false]) {
     assert.doesNotThrow(() => validateMeasurementInventory(value, rawFiles));
   });
 
-  for (const field of ['methodVersion', 'measurementPurpose', 'measurementKind', 'pairId', 'pairPhase',
-    'productSha256', 'executionId']) {
+  for (const field of [
+    'methodVersion',
+    'measurementPurpose',
+    'measurementKind',
+    'pairId',
+    'pairPhase',
+    'productSha256',
+    'executionId',
+  ]) {
     test(`measurement phase binding: ${direct ? 'direct' : 'composite'} development method wrong ${field} -> rejects internally matching raw binding`, () => {
       const { value, rawFiles } = measurementFixture(direct, true, true);
       const method = value.receipts[0].developmentMethodBinding;
@@ -1862,16 +2447,25 @@ for (const direct of [true, false]) {
         rawFiles.set(path, { bytes, sha256: digest(bytes) });
       }
 
-      assert.throws(() => validateMeasurementInventory(value, rawFiles),
-        direct ? /Direct source phase binding mismatch/u : /Composite source phase binding/u);
+      assert.throws(
+        () => validateMeasurementInventory(value, rawFiles),
+        direct ? /Direct source phase binding mismatch/u : /Composite source phase binding/u,
+      );
     });
   }
 }
 
 for (const inventory of ['warmups', 'developmentWarmups']) {
   for (const target of ['composite', 'production', 'development']) {
-    for (const field of ['methodVersion', 'measurementPurpose', 'measurementKind', 'methodBinding',
-      'environmentBinding', 'isolatedRepresentative', 'environmentPairRelation']) {
+    for (const field of [
+      'methodVersion',
+      'measurementPurpose',
+      'measurementKind',
+      'methodBinding',
+      'environmentBinding',
+      'isolatedRepresentative',
+      'environmentPairRelation',
+    ]) {
       for (const defect of ['missing', 'wrong']) {
         test(`measurement composite phase binding: ${inventory} ${target} ${defect} ${field} -> rejects phase mismatch`, () => {
           const { value, rawFiles } = measurementFixture(false, true, true);
@@ -1911,8 +2505,15 @@ for (const defect of ['missing-production', 'missing-development', 'empty', 'ext
 }
 
 for (const target of ['composite', 'production', 'development']) {
-  for (const field of ['methodVersion', 'measurementPurpose', 'measurementKind', 'methodBinding',
-    'environmentBinding', 'isolatedRepresentative', 'environmentPairRelation']) {
+  for (const field of [
+    'methodVersion',
+    'measurementPurpose',
+    'measurementKind',
+    'methodBinding',
+    'environmentBinding',
+    'isolatedRepresentative',
+    'environmentPairRelation',
+  ]) {
     for (const defect of ['missing', 'wrong']) {
       test(`measurement phase binding: ${target} ${defect} ${field} -> rejects authoritative phase mismatch`, () => {
         const { value, rawFiles } = measurementFixture(false, true);
@@ -1953,7 +2554,8 @@ for (const field of ['sourceMethodBindings', 'sourceEnvironmentBindings', 'sourc
       const { value, rawFiles } = measurementFixture(false, true);
       const run = value.receipts[0].runs[0];
       const trace = JSON.parse(rawFiles.get(run.trace).bytes);
-      if (field === 'sourceEnvironmentPairRelations') trace[field] = [{ phase: 'production' }, { phase: 'development' }];
+      if (field === 'sourceEnvironmentPairRelations')
+        trace[field] = [{ phase: 'production' }, { phase: 'development' }];
       if (defect === 'missing') delete trace[field];
       if (defect === 'incomplete') trace[field].pop();
       if (defect === 'extra') trace[field].push(trace[field][0]);
@@ -1971,9 +2573,15 @@ test('measurement inventory: complete original four-profile composite sources ->
 
   assert.doesNotThrow(() => validateMeasurementInventory(value, rawFiles));
   for (const verdict of ['fail', 'inconclusive']) {
-    assert.equal(validateMeasurementDiagnostics({ ...value, methodVersion: 'FA-V3', verdict,
-      checks: [{ metric: 'shellArrivalMs', reason: 'absolute-budget', verdict, range: [800, 900] }],
-    }).originalVerdict, verdict);
+    assert.equal(
+      validateMeasurementDiagnostics({
+        ...value,
+        methodVersion: 'FA-V3',
+        verdict,
+        checks: [{ metric: 'shellArrivalMs', reason: 'absolute-budget', verdict, range: [800, 900] }],
+      }).originalVerdict,
+      verdict,
+    );
   }
 });
 
@@ -1996,8 +2604,10 @@ for (const direct of [true, false]) {
         if (defect === 'identity') second.runId = first.runId;
         if (defect === 'trace') second.trace = first.trace;
 
-        assert.throws(() => validateMeasurementInventory(value, rawFiles),
-          defect === 'trace' ? /Reused measurement trace locator/u : /Duplicate measurement sample identity/u);
+        assert.throws(
+          () => validateMeasurementInventory(value, rawFiles),
+          defect === 'trace' ? /Reused measurement trace locator/u : /Duplicate measurement sample identity/u,
+        );
       });
     }
   }
@@ -2097,8 +2707,19 @@ for (const inventory of ['runs', 'warmups']) {
 }
 
 for (const sourceIndex of [0, 1]) {
-  for (const defect of ['correctness-fail', 'correctness-inconclusive', 'object-fail', 'step-fail',
-    'quality-fail', 'profile', 'mode', 'framework', 'runId', 'missing-identity', 'metrics']) {
+  for (const defect of [
+    'correctness-fail',
+    'correctness-inconclusive',
+    'object-fail',
+    'step-fail',
+    'quality-fail',
+    'profile',
+    'mode',
+    'framework',
+    'runId',
+    'missing-identity',
+    'metrics',
+  ]) {
     test(`measurement source: source ${sourceIndex} ${defect} -> composite success cannot hide original failure`, () => {
       const { value, rawFiles } = measurementFixture();
       const run = value.receipts[0].runs[0];

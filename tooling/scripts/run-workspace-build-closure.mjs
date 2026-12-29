@@ -31,7 +31,12 @@ export function createWorkspaceArtifactWriter(artifact, rootDirectory, options =
       throw new Error(result.stderr || 'Artifact writer FIFO creation failed.');
     }
   }
-  const child = spawn(process.execPath, ['--input-type=module', '--eval', `
+  const child = spawn(
+    process.execPath,
+    [
+      '--input-type=module',
+      '--eval',
+      `
     import fs from 'node:fs';
     import { syncBuiltinESMExports } from 'node:module';
     const phase = ${JSON.stringify(options.pauseAfterPublication ?? null)};
@@ -79,7 +84,10 @@ export function createWorkspaceArtifactWriter(artifact, rootDirectory, options =
       }
     });
     send('ready');
-  `], { stdio: ['ignore', 'pipe', 'pipe', 'ipc'] });
+  `,
+    ],
+    { stdio: ['ignore', 'pipe', 'pipe', 'ipc'] },
+  );
   const events = [];
   child.on('message', (message) => events.push(message));
   const signal = AbortSignal.timeout(lifetimeMs);
@@ -92,14 +100,26 @@ export function createWorkspaceArtifactWriter(artifact, rootDirectory, options =
   void ready.catch(() => {});
   void exited.catch(() => {});
   return {
-    child, ready, exited, events,
+    child,
+    ready,
+    exited,
+    events,
     attempt: () => {
       child.send('attempt-clean');
-      const result = spawnSync(process.execPath, ['--input-type=module', '--eval', `
+      const result = spawnSync(
+        process.execPath,
+        [
+          '--input-type=module',
+          '--eval',
+          `
         import { readFileSync } from 'node:fs';
         process.stdout.write(readFileSync(${JSON.stringify(handshake)}));
-      `], { encoding: 'utf8', timeout: 10_000 });
-      if (result.status !== 0) throw new Error(result.stderr || result.error?.message || 'Artifact writer handshake failed.');
+      `,
+        ],
+        { encoding: 'utf8', timeout: 10_000 },
+      );
+      if (result.status !== 0)
+        throw new Error(result.stderr || result.error?.message || 'Artifact writer handshake failed.');
       const observed = JSON.parse(result.stdout);
       if (observed.pid !== child.pid || observed.event !== (options.pauseAfterPublication ? 'published' : 'blocked')) {
         throw new Error(`Unexpected artifact writer handshake: ${result.stdout}`);
@@ -246,9 +266,11 @@ function collectWorkspaceManifests(rootDirectory) {
 }
 
 function isWorkspaceDependency(dependencyName, dependencyVersion, manifestByName) {
-  return manifestByName.has(dependencyName)
-    && typeof dependencyVersion === 'string'
-    && (dependencyVersion.startsWith('workspace:') || dependencyVersion === 'catalog:');
+  return (
+    manifestByName.has(dependencyName) &&
+    typeof dependencyVersion === 'string' &&
+    (dependencyVersion.startsWith('workspace:') || dependencyVersion === 'catalog:')
+  );
 }
 
 function collectLocalDependencies(manifest, manifestByName, includeDeclarationDevDependencies) {
@@ -269,13 +291,15 @@ function collectLocalDependencies(manifest, manifestByName, includeDeclarationDe
 
   if (includeDeclarationDevDependencies) {
     const declarationBuildDevDependencies = manifest.fluo?.declarationBuildDevDependencies;
-    for (const dependencyName of Array.isArray(declarationBuildDevDependencies) ? declarationBuildDevDependencies : []) {
+    for (const dependencyName of Array.isArray(declarationBuildDevDependencies)
+      ? declarationBuildDevDependencies
+      : []) {
       const dependencyVersion = manifest.devDependencies?.[dependencyName];
       const dependency = manifestByName.get(dependencyName);
       if (
-        dependency
-        && typeof dependency.manifest.types === 'string'
-        && isWorkspaceDependency(dependencyName, dependencyVersion, manifestByName)
+        dependency &&
+        typeof dependency.manifest.types === 'string' &&
+        isWorkspaceDependency(dependencyName, dependencyVersion, manifestByName)
       ) {
         dependencies.add(dependencyName);
       }
@@ -312,7 +336,11 @@ export function resolveWorkspaceBuildOrder(targetPackageName, rootDirectory) {
     }
 
     visiting.add(packageName);
-    for (const dependencyName of collectLocalDependencies(entry.manifest, manifestByName, includeDeclarationDevDependencies)) {
+    for (const dependencyName of collectLocalDependencies(
+      entry.manifest,
+      manifestByName,
+      includeDeclarationDevDependencies,
+    )) {
       visit(dependencyName);
     }
     visiting.delete(packageName);
@@ -340,7 +368,9 @@ export function runWorkspaceBuildClosure(targetPackageName, rootDirectory, optio
   // Reserve only overlapping builders in a stable artifact order. Reader leases
   // remain compatible until each package actually starts emitting its output.
   const buildLease = acquireWorkspaceArtifactLeases(
-    order.map((name) => join(manifestByName.get(name).directory, 'dist')), 'builder', deadline,
+    order.map((name) => join(manifestByName.get(name).directory, 'dist')),
+    'builder',
+    deadline,
   );
   const leases = [buildLease];
 
@@ -414,11 +444,15 @@ export function runWorkspaceBuildClosure(targetPackageName, rootDirectory, optio
     const snapshotPackages = new Set(
       (options.snapshotPackages ?? []).flatMap((name) => resolveWorkspaceBuildOrder(name, rootDirectory)),
     );
-    leases.push(acquireWorkspaceArtifactLeases(
-      [...snapshotPackages].filter((name) => !order.includes(name))
-        .map((name) => join(manifestByName.get(name).directory, 'dist')),
-      'reader', deadline,
-    ));
+    leases.push(
+      acquireWorkspaceArtifactLeases(
+        [...snapshotPackages]
+          .filter((name) => !order.includes(name))
+          .map((name) => join(manifestByName.get(name).directory, 'dist')),
+        'reader',
+        deadline,
+      ),
+    );
     const result = {
       order,
       packageManager,

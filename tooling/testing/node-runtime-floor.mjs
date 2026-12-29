@@ -87,10 +87,11 @@ function distAliases() {
 
 async function bundle(outputDirectory, useDist) {
   const current = process.versions.node;
-  const compilerCapable = isNodeVersionAtLeast(current, '24.11.0')
-    && parseNodeVersion(current).major < 27;
+  const compilerCapable = isNodeVersionAtLeast(current, '24.11.0') && parseNodeVersion(current).major < 27;
   if (!compilerCapable) {
-    fail(`Bundling the runtime floor exercise requires ${parseCompilerFloorRequirement()}; current Node is ${current}.`);
+    fail(
+      `Bundling the runtime floor exercise requires ${parseCompilerFloorRequirement()}; current Node is ${current}.`,
+    );
   }
 
   const [{ build }, babel] = await Promise.all([import('vite'), import('@babel/core')]);
@@ -154,12 +155,16 @@ async function bundle(outputDirectory, useDist) {
 
   writeFileSync(
     join(outputDirectory, 'manifest.json'),
-    `${JSON.stringify({
-      plan: RUNTIME_FLOOR_PLAN,
-      distMode: useDist,
-      bundledWithNode: process.versions.node,
-      exerciseEntry: 'tooling/testing/runtime-floor/exercise.ts',
-    }, null, 2)}\n`,
+    `${JSON.stringify(
+      {
+        plan: RUNTIME_FLOOR_PLAN,
+        distMode: useDist,
+        bundledWithNode: process.versions.node,
+        exerciseEntry: 'tooling/testing/runtime-floor/exercise.ts',
+      },
+      null,
+      2,
+    )}\n`,
   );
   process.stdout.write(`${bundlePath}\n`);
 }
@@ -196,21 +201,23 @@ async function execute(bundlePath, selfTest) {
   }
 
   const behaviors = await exercise.runRuntimeFloorExercises();
-  const passed = behaviors.length === RUNTIME_FLOOR_PLAN.behaviors.length
-    && RUNTIME_FLOOR_PLAN.behaviors.every((name) =>
-      behaviors.some((behavior) => behavior.name === name && behavior.passed === true));
+  const passed =
+    behaviors.length === RUNTIME_FLOOR_PLAN.behaviors.length &&
+    RUNTIME_FLOOR_PLAN.behaviors.every((name) =>
+      behaviors.some((behavior) => behavior.name === name && behavior.passed === true),
+    );
   process.stdout.write(`${JSON.stringify({ nodeVersion: current, passed, behaviors })}\n`);
   process.exit(passed ? 0 : 1);
 }
 
 const arguments_ = process.argv.slice(2);
-const invokedDirectly = Boolean(process.argv[1])
-  && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
+const invokedDirectly = Boolean(process.argv[1]) && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
 
 if (invokedDirectly && arguments_[0] === '--bundle') {
   const useDist = arguments_.includes('--dist');
   const outputIndex = arguments_.indexOf('--output');
-  const outputDirectory = outputIndex >= 0 ? arguments_[outputIndex + 1] : mkdtempSync(join(REPO_ROOT, '.omo/tmp/runtime-floor-'));
+  const outputDirectory =
+    outputIndex >= 0 ? arguments_[outputIndex + 1] : mkdtempSync(join(REPO_ROOT, '.omo/tmp/runtime-floor-'));
   if (!outputDirectory) {
     fail('--bundle requires --output <directory>.');
   }

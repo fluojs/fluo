@@ -9,44 +9,85 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 process.chdir(root);
 const fixture = 'tooling/testing/fixtures/messaging-native';
 const args = process.argv.slice(2);
-const requested = args.find(arg => arg.startsWith('--case='))?.slice(7)?.split(',')
-  ?? ['redis', 'streams', 'event-bus', 'nats', 'rabbitmq', 'kafka', 'mqtt', 'grpc'];
-const grpcCases = ['unary', 'server-end', 'server-error', 'client-end', 'client-error',
-  'bidi-end', 'bidi-error', 'client-writer-error', 'bidi-writer-error'].map(mode => `grpc-${mode}`);
+const requested = args
+  .find((arg) => arg.startsWith('--case='))
+  ?.slice(7)
+  ?.split(',') ?? ['redis', 'streams', 'event-bus', 'nats', 'rabbitmq', 'kafka', 'mqtt', 'grpc'];
+const grpcCases = [
+  'unary',
+  'server-end',
+  'server-error',
+  'client-end',
+  'client-error',
+  'bidi-end',
+  'bidi-error',
+  'client-writer-error',
+  'bidi-writer-error',
+].map((mode) => `grpc-${mode}`);
 const allowed = ['redis', 'streams', 'event-bus', 'nats', 'rabbitmq', 'kafka', 'mqtt', ...grpcCases];
-const selected = requested.flatMap(name => name === 'grpc' ? grpcCases : [name]);
-if (new Set(selected).size !== selected.length || selected.some(name => !allowed.includes(name)) || args.some(arg => !arg.startsWith('--case=') && !['--prepared', '--prepare-only', '--build'].includes(arg))) {
-  throw new Error('Usage: node tooling/testing/messaging-native.mjs [--case=redis,streams,event-bus,nats,rabbitmq,kafka,mqtt,grpc] [--prepared|--prepare-only] [--build]');
+const selected = requested.flatMap((name) => (name === 'grpc' ? grpcCases : [name]));
+if (
+  new Set(selected).size !== selected.length ||
+  selected.some((name) => !allowed.includes(name)) ||
+  args.some((arg) => !arg.startsWith('--case=') && !['--prepared', '--prepare-only', '--build'].includes(arg))
+) {
+  throw new Error(
+    'Usage: node tooling/testing/messaging-native.mjs [--case=redis,streams,event-bus,nats,rabbitmq,kafka,mqtt,grpc] [--prepared|--prepare-only] [--build]',
+  );
 }
 const directory = resolve('.omo/messaging-native', `${new Date().toISOString().replaceAll(':', '-')}-${randomUUID()}`);
 mkdirSync(directory, { recursive: true });
 const receipt = {
-  version: 1, purpose: '#4557 manual native integration (not a CI/lane gate)',
+  version: 1,
+  purpose: '#4557 manual native integration (not a CI/lane gate)',
   mode: args.includes('--prepare-only') ? 'prepare' : 'native',
-  directory, started: new Date().toISOString(), platform: process.platform, arch: process.arch,
-  node: process.version, argv: process.argv, selected, commands: [], scenarios: [], cleanup: [],
+  directory,
+  started: new Date().toISOString(),
+  platform: process.platform,
+  arch: process.arch,
+  node: process.version,
+  argv: process.argv,
+  selected,
+  commands: [],
+  scenarios: [],
+  cleanup: [],
 };
 const save = () => writeFileSync(resolve(directory, 'receipt.json'), `${JSON.stringify(receipt, null, 2)}\n`);
 
 async function execute(command, argv, options = {}) {
   const index = receipt.commands.length;
   const record = {
-    command, argv, started: new Date().toISOString(), timeout: options.timeout ?? 120_000,
-    endpoints: Object.fromEntries(Object.entries(options.env ?? {}).filter(([name]) =>
-      ['REDIS_PORT', 'NATS_PORT', 'RABBITMQ_PORT', 'KAFKA_PORT', 'MQTT_PORT'].includes(name))),
+    command,
+    argv,
+    started: new Date().toISOString(),
+    timeout: options.timeout ?? 120_000,
+    endpoints: Object.fromEntries(
+      Object.entries(options.env ?? {}).filter(([name]) =>
+        ['REDIS_PORT', 'NATS_PORT', 'RABBITMQ_PORT', 'KAFKA_PORT', 'MQTT_PORT'].includes(name),
+      ),
+    ),
   };
   receipt.commands.push(record);
   save();
   return await new Promise((resolvePromise, reject) => {
     const child = spawn(command, argv, {
-      cwd: root, env: options.env ?? process.env, stdio: ['ignore', 'pipe', 'pipe'],
-      timeout: options.timeout ?? 120_000, killSignal: 'SIGKILL',
+      cwd: root,
+      env: options.env ?? process.env,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: options.timeout ?? 120_000,
+      killSignal: 'SIGKILL',
     });
     let stdout = '';
     let stderr = '';
-    child.stdout.on('data', chunk => { stdout += chunk; process.stdout.write(chunk); });
-    child.stderr.on('data', chunk => { stderr += chunk; process.stderr.write(chunk); });
-    child.once('error', error => {
+    child.stdout.on('data', (chunk) => {
+      stdout += chunk;
+      process.stdout.write(chunk);
+    });
+    child.stderr.on('data', (chunk) => {
+      stderr += chunk;
+      process.stderr.write(chunk);
+    });
+    child.once('error', (error) => {
       record.spawnError = String(error);
       save();
       reject(error);
@@ -63,13 +104,17 @@ async function execute(command, argv, options = {}) {
 }
 
 function hashes(path) {
-  return readdirSync(path, { withFileTypes: true }).flatMap(entry => {
+  return readdirSync(path, { withFileTypes: true }).flatMap((entry) => {
     if (['node_modules', '.generated'].includes(entry.name)) return [];
     const file = resolve(path, entry.name);
-    return entry.isDirectory() ? hashes(file) : [{
-      path: relative(root, file),
-      sha256: createHash('sha256').update(readFileSync(file)).digest('hex'),
-    }];
+    return entry.isDirectory()
+      ? hashes(file)
+      : [
+          {
+            path: relative(root, file),
+            sha256: createHash('sha256').update(readFileSync(file)).digest('hex'),
+          },
+        ];
   });
 }
 
@@ -78,20 +123,46 @@ try {
   receipt.head = (await execute('git', ['rev-parse', 'HEAD'])).stdout.trim();
   receipt.worktree = (await execute('git', ['status', '--short'])).stdout;
   receipt.fixture = hashes(resolve(fixture));
-  receipt.runner = ['tooling/testing/messaging-native.mjs', 'tooling/testing/messaging-native-brokers.mjs'].map(path => ({
-    path, sha256: createHash('sha256').update(readFileSync(path)).digest('hex'),
-  }));
+  receipt.runner = ['tooling/testing/messaging-native.mjs', 'tooling/testing/messaging-native-brokers.mjs'].map(
+    (path) => ({
+      path,
+      sha256: createHash('sha256').update(readFileSync(path)).digest('hex'),
+    }),
+  );
   if (args.includes('--build')) {
-    await execute('pnpm', ['--filter', '@fluojs/microservices...', '--filter', '@fluojs/event-bus...', '--filter', '@fluojs/runtime...', 'build']);
+    await execute('pnpm', [
+      '--filter',
+      '@fluojs/microservices...',
+      '--filter',
+      '@fluojs/event-bus...',
+      '--filter',
+      '@fluojs/runtime...',
+      'build',
+    ]);
   }
   if (!args.includes('--prepared')) {
     await execute('pnpm', ['exec', 'tsc', '-p', `${fixture}/tsconfig.json`, '--noEmit']);
-    const sources = readdirSync(fixture).filter(name => name.endsWith('.mts')).map(name => `${fixture}/${name}`);
+    const sources = readdirSync(fixture)
+      .filter((name) => name.endsWith('.mts'))
+      .map((name) => `${fixture}/${name}`);
     rmSync(resolve(fixture, '.generated'), { recursive: true, force: true });
-    await execute('pnpm', ['exec', 'babel', ...sources, '--extensions', '.mts', '--out-file-extension', '.mjs',
-      '--out-dir', `${fixture}/.generated`, '--config-file', './tooling/babel/babel.config.cjs']);
+    await execute('pnpm', [
+      'exec',
+      'babel',
+      ...sources,
+      '--extensions',
+      '.mts',
+      '--out-file-extension',
+      '.mjs',
+      '--out-dir',
+      `${fixture}/.generated`,
+      '--config-file',
+      './tooling/babel/babel.config.cjs',
+    ]);
   }
-  receipt.runtime = ['microservices', 'event-bus', 'runtime'].flatMap(name => hashes(resolve(`packages/${name}/dist`)));
+  receipt.runtime = ['microservices', 'event-bus', 'runtime'].flatMap((name) =>
+    hashes(resolve(`packages/${name}/dist`)),
+  );
   receipt.compiled = hashes(resolve(`${fixture}/.generated`));
   if (!args.includes('--prepare-only')) {
     for (const name of selected) {

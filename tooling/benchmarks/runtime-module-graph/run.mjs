@@ -2,7 +2,11 @@ import { performance } from 'node:perf_hooks';
 import { writeFile } from 'node:fs/promises';
 
 import { defineClassDiMetadata, defineModuleMetadata } from '../../../packages/core/dist/internal.js';
-import { compileModuleGraph, clearModuleGraphCompileCacheForTesting, getModuleGraphCompileCacheSizeForTesting } from '../../../packages/runtime/dist/module-graph.js';
+import {
+  compileModuleGraph,
+  clearModuleGraphCompileCacheForTesting,
+  getModuleGraphCompileCacheSizeForTesting,
+} from '../../../packages/runtime/dist/module-graph.js';
 
 const DEFAULT_ITERATIONS = 2_000;
 const SMOKE_ITERATIONS = 100;
@@ -159,7 +163,9 @@ function printResults(results) {
   console.log('');
   for (const result of results) {
     const label = `${result.name} ${result.mode}`.padEnd(maxNameLength);
-    console.log(`${label}  ${formatNumber(result.usPerIteration)} us/op  ${formatNumber(result.hz)} ops/sec  cacheSize=${result.cacheSize}`);
+    console.log(
+      `${label}  ${formatNumber(result.usPerIteration)} us/op  ${formatNumber(result.hz)} ops/sec  cacheSize=${result.cacheSize}`,
+    );
   }
 }
 
@@ -175,41 +181,47 @@ async function main() {
     const graph = createScenarioGraph(name);
 
     clearModuleGraphCompileCacheForTesting();
-    results.push(await runBenchmark({
-      name,
-      mode: 'cache-off',
-      iterations,
-      run: () => compileModuleGraph(graph.rootModule, graph.options),
-    }));
+    results.push(
+      await runBenchmark({
+        name,
+        mode: 'cache-off',
+        iterations,
+        run: () => compileModuleGraph(graph.rootModule, graph.options),
+      }),
+    );
 
     clearModuleGraphCompileCacheForTesting();
-    results.push(await runBenchmark({
-      name,
-      mode: 'cache-on',
-      iterations,
-      run: () => compileModuleGraph(graph.rootModule, { ...graph.options, moduleGraphCache: true }),
-    }));
+    results.push(
+      await runBenchmark({
+        name,
+        mode: 'cache-on',
+        iterations,
+        run: () => compileModuleGraph(graph.rootModule, { ...graph.options, moduleGraphCache: true }),
+      }),
+    );
   }
 
   const invalidationGraph = createScenarioGraph('validation-tokens');
   clearModuleGraphCompileCacheForTesting();
-  results.push(await runBenchmark({
-    name: 'metadata-invalidation',
-    mode: 'cache-on-changing-metadata',
-    iterations,
-    run: (index) => {
-      if (index % 25 === 0) {
-        mutateMetadataForInvalidation(invalidationGraph.rootProviders[0]);
-      }
-      try {
-        compileModuleGraph(invalidationGraph.rootModule, { ...invalidationGraph.options, moduleGraphCache: true });
-      } catch (error) {
-        if (!(error instanceof Error) || !error.message.includes('cannot access token')) {
-          throw error;
+  results.push(
+    await runBenchmark({
+      name: 'metadata-invalidation',
+      mode: 'cache-on-changing-metadata',
+      iterations,
+      run: (index) => {
+        if (index % 25 === 0) {
+          mutateMetadataForInvalidation(invalidationGraph.rootProviders[0]);
         }
-      }
-    },
-  }));
+        try {
+          compileModuleGraph(invalidationGraph.rootModule, { ...invalidationGraph.options, moduleGraphCache: true });
+        } catch (error) {
+          if (!(error instanceof Error) || !error.message.includes('cannot access token')) {
+            throw error;
+          }
+        }
+      },
+    }),
+  );
 
   printResults(results);
 

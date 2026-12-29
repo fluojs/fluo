@@ -11,16 +11,27 @@ function fixture() {
   const file = join(root, 'consumer.mts');
   const entry = join(root, 'entry.mts');
   const options: ts.CompilerOptions = {
-    strict: true, noEmit: true, module: ts.ModuleKind.NodeNext, moduleResolution: ts.ModuleResolutionKind.NodeNext,
-    types: [], lib: ['lib.es5.d.ts'], paths: { owner: [entry] },
+    strict: true,
+    noEmit: true,
+    module: ts.ModuleKind.NodeNext,
+    moduleResolution: ts.ModuleResolutionKind.NodeNext,
+    types: [],
+    lib: ['lib.es5.d.ts'],
+    paths: { owner: [entry] },
   };
   const source = 'import { value } from "owner"; const n: number = value;';
-  const describe = (diagnostics: readonly ts.Diagnostic[]) => diagnostics.map((d) => ({
-    file: d.file?.fileName, start: d.start, length: d.length, code: d.code, category: d.category,
-    message: ts.flattenDiagnosticMessageText(d.messageText, '\n'),
-  }));
+  const describe = (diagnostics: readonly ts.Diagnostic[]) =>
+    diagnostics.map((d) => ({
+      file: d.file?.fileName,
+      start: d.start,
+      length: d.length,
+      code: d.code,
+      category: d.category,
+      message: ts.flattenDiagnosticMessageText(d.messageText, '\n'),
+    }));
   return {
-    root, entry,
+    root,
+    entry,
     start() {
       writeFileSync(file, source);
       const check = createConsumerCompiler(file, options);
@@ -38,9 +49,15 @@ it('re-resolves a transitive package export even when both declarations are unch
   onTestFinished(() => rmSync(root, { recursive: true, force: true }));
   const dep = join(root, 'node_modules/dep');
   mkdirSync(dep, { recursive: true });
-  const redirect = (first: string, second: string) => writeFileSync(join(dep, 'package.json'), JSON.stringify({
-    name: 'dep', type: 'module', exports: { '.': { types: first }, './other': { types: second } },
-  }));
+  const redirect = (first: string, second: string) =>
+    writeFileSync(
+      join(dep, 'package.json'),
+      JSON.stringify({
+        name: 'dep',
+        type: 'module',
+        exports: { '.': { types: first }, './other': { types: second } },
+      }),
+    );
   // The set of referenced files stays identical. Both the importing module
   // and its consumer must report the changed type.
   writeFileSync(entry, 'import { value } from "dep"; import "dep/other"; const n: number = value; export { value };');
@@ -59,8 +76,12 @@ it('re-resolves a transitive package export even when both declarations are unch
 it('reports the nested dependency type when identical package IDs stop redirecting', ({ onTestFinished }) => {
   const { root, entry, start } = fixture();
   onTestFinished(() => rmSync(root, { recursive: true, force: true }));
-  const manifest = (types: string) => JSON.stringify({ name: 'dep', version: '1.0.0', type: 'module', exports: { types } });
-  for (const [base, type] of [[root, 'number'], [join(root, 'nested'), 'string']] as const) {
+  const manifest = (types: string) =>
+    JSON.stringify({ name: 'dep', version: '1.0.0', type: 'module', exports: { types } });
+  for (const [base, type] of [
+    [root, 'number'],
+    [join(root, 'nested'), 'string'],
+  ] as const) {
     const dep = join(base, 'node_modules/dep');
     mkdirSync(dep, { recursive: true });
     writeFileSync(join(dep, 'package.json'), manifest('./index.d.ts'));
