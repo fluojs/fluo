@@ -4,7 +4,8 @@ const pageRecords = (text, key) => {
   const lines = text.trim().split('\n').filter(Boolean);
   const records = lines.flatMap((line) => {
     const page = JSON.parse(line);
-    if (page?.total_count >= 1000) throw new RangeError(`GitHub ${key} response reached the 1000-record completeness limit`);
+    if (page?.total_count >= 1000)
+      throw new RangeError(`GitHub ${key} response reached the 1000-record completeness limit`);
     if (!Array.isArray(page?.[key])) throw new TypeError(`GitHub ${key} response is malformed`);
     return page[key];
   });
@@ -25,7 +26,9 @@ function request(endpoint, key, execute) {
   try {
     return pageRecords(execute('gh', ['api', '--method', 'GET', '--paginate', endpoint], { encoding: 'utf8' }), key);
   } catch (error) {
-    throw new Error(`GitHub API request failed for ${endpoint}: ${error instanceof Error ? error.message : String(error)}`);
+    throw new Error(
+      `GitHub API request failed for ${endpoint}: ${error instanceof Error ? error.message : String(error)}`,
+    );
   }
 }
 
@@ -35,14 +38,28 @@ function requestRecord(endpoint, execute) {
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw new TypeError('response is malformed');
     return value;
   } catch (error) {
-    throw new Error(`GitHub API request failed for ${endpoint}: ${error instanceof Error ? error.message : String(error)}`);
+    throw new Error(
+      `GitHub API request failed for ${endpoint}: ${error instanceof Error ? error.message : String(error)}`,
+    );
   }
 }
 
-export function collectGithubActionsCensus({ owner, repo, workflow, since, until, execFileSync: execute = execFileSync, observedAt = () => new Date().toISOString() }) {
+export function collectGithubActionsCensus({
+  owner,
+  repo,
+  workflow,
+  since,
+  until,
+  execFileSync: execute = execFileSync,
+  observedAt = () => new Date().toISOString(),
+}) {
   const prefix = `repos/${owner}/${repo}/actions`;
   const created = encodeURIComponent(`${since}..${until}`);
-  const runResult = request(`${prefix}/workflows/${workflow}/runs?per_page=100&created=${created}`, 'workflow_runs', execute);
+  const runResult = request(
+    `${prefix}/workflows/${workflow}/runs?per_page=100&created=${created}`,
+    'workflow_runs',
+    execute,
+  );
   const runs = runResult.records;
   const attempts = [];
   let jobsPages = 0;

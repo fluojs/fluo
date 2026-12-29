@@ -8,13 +8,17 @@ import { fileURLToPath } from 'node:url';
 
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
 const hash = (value) => createHash('sha256').update(value).digest('hex');
-const defaultScope = JSON.parse(readFileSync(new URL('./local-verification-manifest.json', import.meta.url), 'utf8')).scope;
+const defaultScope = JSON.parse(
+  readFileSync(new URL('./local-verification-manifest.json', import.meta.url), 'utf8'),
+).scope;
 
 export function isProsePath(path) {
   // MDX, fixtures, generated source and enforcement scripts are executable.
-  return /(?:^|\/)(?:README(?:\.ko)?|CONTRIBUTING(?:\.ko)?)\.md$/u.test(path)
-    || /^docs\/.*\.(?:md|png|jpg|svg|webp)$/u.test(path)
-    || /^\.changeset\/[^/]+\.md$/u.test(path);
+  return (
+    /(?:^|\/)(?:README(?:\.ko)?|CONTRIBUTING(?:\.ko)?)\.md$/u.test(path) ||
+    /^docs\/.*\.(?:md|png|jpg|svg|webp)$/u.test(path) ||
+    /^\.changeset\/[^/]+\.md$/u.test(path)
+  );
 }
 
 export function shouldForceFullVerificationByPath(changedFiles, scope = defaultScope) {
@@ -22,9 +26,12 @@ export function shouldForceFullVerificationByPath(changedFiles, scope = defaultS
     // Exact inputs can be executable Markdown; only prefix rules defer to prose.
     if (scope.fullPaths.includes(path)) return `changed graph or global verification input ${path}`;
     if (isProsePath(path)) continue;
-    if (path === 'package.json' || path.endsWith('/package.json')
-      || /(?:global[-_]?setup|(?:^|\/)(?:tsconfig|vitest\.config|vite\.config))/u.test(path)
-      || scope.fullPrefixes.some((prefix) => path.startsWith(prefix))) {
+    if (
+      path === 'package.json' ||
+      path.endsWith('/package.json') ||
+      /(?:global[-_]?setup|(?:^|\/)(?:tsconfig|vitest\.config|vite\.config))/u.test(path) ||
+      scope.fullPrefixes.some((prefix) => path.startsWith(prefix))
+    ) {
       return `changed graph or global verification input ${path}`;
     }
   }
@@ -35,14 +42,22 @@ export function readWorkspaceGraph(root = repoRoot) {
   const yaml = readFileSync(join(root, 'pnpm-workspace.yaml'), 'utf8');
   const block = yaml.match(/^packages:\s*\n((?:[ \t]+.*\n?)*)/mu)?.[1];
   if (!block) throw new TypeError('workspace packages are missing');
-  const globs = block.split('\n').filter((line) => line.trim() && !line.trim().startsWith('#')).map((line) => {
-    const match = line.match(/^\s+-\s+['"]?([^'"#]+?)['"]?\s*$/u);
-    if (!match || match[1].includes('..') || match[1].startsWith('/')) throw new TypeError('unknown workspace glob');
-    return match[1];
-  });
+  const globs = block
+    .split('\n')
+    .filter((line) => line.trim() && !line.trim().startsWith('#'))
+    .map((line) => {
+      const match = line.match(/^\s+-\s+['"]?([^'"#]+?)['"]?\s*$/u);
+      if (!match || match[1].includes('..') || match[1].startsWith('/')) throw new TypeError('unknown workspace glob');
+      return match[1];
+    });
   const excluded = globs.filter((glob) => glob.startsWith('!')).map((glob) => glob.slice(1));
-  const paths = new Set(globs.filter((glob) => !glob.startsWith('!')).flatMap((glob) =>
-    globSync(`${glob}/package.json`, { cwd: root, exclude: excluded.map((glob) => `${glob}/**`) })));
+  const paths = new Set(
+    globs
+      .filter((glob) => !glob.startsWith('!'))
+      .flatMap((glob) =>
+        globSync(`${glob}/package.json`, { cwd: root, exclude: excluded.map((glob) => `${glob}/**`) }),
+      ),
+  );
   if (!paths.size) throw new TypeError('workspace inventory is empty');
   const entries = [...paths].sort().map((path) => {
     const manifest = JSON.parse(readFileSync(join(root, path), 'utf8'));
@@ -76,21 +91,39 @@ export function readWorkspaceGraph(root = repoRoot) {
   return { entries, digest: hash(JSON.stringify(entries)) };
 }
 
-export function resolveVerificationScope(changedFiles, { root = repoRoot, scope = defaultScope, forceFull = false } = {}) {
-  const full = (reason) => ({ mode: 'full', reason, filters: [], buildFilters: [], packageNames: [],
-    packageDirectories: [], buildDirectories: [], graphDigest: null, tasks: [], toolingPaths: [], typecheckNames: [] });
+export function resolveVerificationScope(
+  changedFiles,
+  { root = repoRoot, scope = defaultScope, forceFull = false } = {},
+) {
+  const full = (reason) => ({
+    mode: 'full',
+    reason,
+    filters: [],
+    buildFilters: [],
+    packageNames: [],
+    packageDirectories: [],
+    buildDirectories: [],
+    graphDigest: null,
+    tasks: [],
+    toolingPaths: [],
+    typecheckNames: [],
+  });
   if (forceFull) return full('explicit full verification request');
   if (!changedFiles.length) return full('no changed paths');
   const global = shouldForceFullVerificationByPath(changedFiles, scope);
   if (global) return full(global);
   if (changedFiles.every(isProsePath)) return { ...full('prose/documentation changes'), mode: 'docs' };
   let graph;
-  try { graph = readWorkspaceGraph(root); }
-  catch (error) { return full(`unknown workspace graph: ${error.message}`); }
+  try {
+    graph = readWorkspaceGraph(root);
+  } catch (error) {
+    return full(`unknown workspace graph: ${error.message}`);
+  }
   const byName = new Map(graph.entries.map((entry) => [entry.name, entry]));
   const affected = new Set();
   for (const path of changedFiles.filter((file) => !isProsePath(file))) {
-    const owner = graph.entries.filter((entry) => path.startsWith(`${entry.directory}/`))
+    const owner = graph.entries
+      .filter((entry) => path.startsWith(`${entry.directory}/`))
       .sort((a, b) => b.directory.length - a.directory.length)[0];
     if (!owner) return full(`unknown workspace owner: ${path}`);
     affected.add(owner.name);
@@ -127,9 +160,14 @@ export function resolveVerificationScope(changedFiles, { root = repoRoot, scope 
     expandReverse();
   } while (previous !== affected.size);
   // The packed inventory authenticates every published package, not only seeds.
-  if (tasks.has('packed') || tasks.has('starters') || toolingPaths.size
-    || [...affected].some((name) => byName.get(name).directory.startsWith('tooling/'))) {
-    for (const entry of graph.entries.filter((entry) => entry.directory.startsWith('packages/'))) extraBuilds.add(entry.name);
+  if (
+    tasks.has('packed') ||
+    tasks.has('starters') ||
+    toolingPaths.size ||
+    [...affected].some((name) => byName.get(name).directory.startsWith('tooling/'))
+  ) {
+    for (const entry of graph.entries.filter((entry) => entry.directory.startsWith('packages/')))
+      extraBuilds.add(entry.name);
   }
   const builds = new Set([...affected, ...extraBuilds]);
   // Selecting any example runs integration-apps/tsconfig.json over every example.
@@ -145,21 +183,39 @@ export function resolveVerificationScope(changedFiles, { root = repoRoot, scope 
   const packageDirectories = packageNames.map((name) => byName.get(name).directory).sort();
   const typecheckNames = packageNames.filter((name) => {
     const entry = byName.get(name);
-    return entry.manifest.scripts?.typecheck && (!entry.directory.startsWith('integration-apps/') || entry.directory === 'integration-apps/react-vite-ssr');
+    return (
+      entry.manifest.scripts?.typecheck &&
+      (!entry.directory.startsWith('integration-apps/') || entry.directory === 'integration-apps/react-vite-ssr')
+    );
   });
-  const buildDirectories = [...builds].map((name) => byName.get(name))
+  const buildDirectories = [...builds]
+    .map((name) => byName.get(name))
     .filter((entry) => entry.manifest.scripts?.build && entry.directory.startsWith('packages/'))
-    .map((entry) => entry.directory).sort();
-  return { mode: 'scoped', reason: 'workspace reverse dependents and explicit companion closure',
+    .map((entry) => entry.directory)
+    .sort();
+  return {
+    mode: 'scoped',
+    reason: 'workspace reverse dependents and explicit companion closure',
     filters: packageNames.map((name) => `--filter=${name}`),
-    buildFilters: buildDirectories.map((directory) => `--filter=${graph.entries.find((entry) => entry.directory === directory).name}`),
-    packageNames, packageDirectories, buildDirectories, graphDigest: graph.digest, typecheckNames,
-    tasks: [...tasks].sort(), toolingPaths: [...toolingPaths].sort() };
+    buildFilters: buildDirectories.map(
+      (directory) => `--filter=${graph.entries.find((entry) => entry.directory === directory).name}`,
+    ),
+    packageNames,
+    packageDirectories,
+    buildDirectories,
+    graphDigest: graph.digest,
+    typecheckNames,
+    tasks: [...tasks].sort(),
+    toolingPaths: [...toolingPaths].sort(),
+  };
 }
 
-export const shouldVerifyIsolatedHttpBenchmark = (files) => files.some((path) => path.startsWith('tooling/benchmarks/http-comparison/'));
-export const shouldVerifyReactAppBenchmark = (files) => files.some((path) => path.startsWith('tooling/benchmarks/react-app-comparison/'));
-export const resolveChangedPackageDirectories = (files) => new Set(files.filter((path) => path.startsWith('packages/')).map((path) => path.split('/').slice(0, 2).join('/')));
+export const shouldVerifyIsolatedHttpBenchmark = (files) =>
+  files.some((path) => path.startsWith('tooling/benchmarks/http-comparison/'));
+export const shouldVerifyReactAppBenchmark = (files) =>
+  files.some((path) => path.startsWith('tooling/benchmarks/react-app-comparison/'));
+export const resolveChangedPackageDirectories = (files) =>
+  new Set(files.filter((path) => path.startsWith('packages/')).map((path) => path.split('/').slice(0, 2).join('/')));
 
 export function fullVerificationRequested(env = process.env) {
   if (env.CI_FORCE_FULL_VERIFY === '1') return true;
@@ -175,14 +231,24 @@ export function collectResult() {
     return result.stdout.trim();
   };
   const base = run(['merge-base', 'HEAD', `origin/${process.env.GITHUB_BASE_REF || 'main'}`]);
-  const files = run(['diff', '--name-only', '--no-renames', `${base}...HEAD`]).split('\n').filter(Boolean);
-  return { ...resolveVerificationScope(files, { forceFull: fullVerificationRequested() || process.env.GITHUB_EVENT_NAME !== 'pull_request' }),
-    verifyIsolatedHttpBenchmark: shouldVerifyIsolatedHttpBenchmark(files), verifyReactAppBenchmark: shouldVerifyReactAppBenchmark(files) };
+  const files = run(['diff', '--name-only', '--no-renames', `${base}...HEAD`])
+    .split('\n')
+    .filter(Boolean);
+  return {
+    ...resolveVerificationScope(files, {
+      forceFull: fullVerificationRequested() || process.env.GITHUB_EVENT_NAME !== 'pull_request',
+    }),
+    verifyIsolatedHttpBenchmark: shouldVerifyIsolatedHttpBenchmark(files),
+    verifyReactAppBenchmark: shouldVerifyReactAppBenchmark(files),
+  };
 }
 
 export function writeGithubOutput(result) {
   if (!process.env.GITHUB_OUTPUT) return;
-  appendFileSync(process.env.GITHUB_OUTPUT, `mode=${result.mode}\nreason=${result.reason}\nfilter_args=${result.filters.join(' ')}\nbuild_filter_args=${result.buildFilters.join(' ')}\n`);
+  appendFileSync(
+    process.env.GITHUB_OUTPUT,
+    `mode=${result.mode}\nreason=${result.reason}\nfilter_args=${result.filters.join(' ')}\nbuild_filter_args=${result.buildFilters.join(' ')}\n`,
+  );
 }
 
 export function main() {

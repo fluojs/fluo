@@ -5,19 +5,30 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { buildOutputs, checkInstalledOutputs, recordPreparedBuild, verifyBuildInventory, verifyPreparedBuild } from './prepared-build.mjs';
+import {
+  buildOutputs,
+  checkInstalledOutputs,
+  recordPreparedBuild,
+  verifyBuildInventory,
+  verifyPreparedBuild,
+} from './prepared-build.mjs';
 
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), 'fluo-prepared-build-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   mkdirSync(join(root, 'packages/sample/dist'), { recursive: true });
   writeFileSync(join(root, '.gitignore'), 'dist/\n.omo/\n');
-  writeFileSync(join(root, 'packages/sample/package.json'),
-    JSON.stringify({ name: '@fluojs/sample', scripts: { build: 'build-sample' } }));
+  writeFileSync(
+    join(root, 'packages/sample/package.json'),
+    JSON.stringify({ name: '@fluojs/sample', scripts: { build: 'build-sample' } }),
+  );
   writeFileSync(join(root, 'packages/sample/source.ts'), 'export const value = 1;\n');
   writeFileSync(join(root, 'packages/sample/dist/index.js'), 'export const value = 1;\n');
-  for (const args of [['init', '-q'], ['add', '.'],
-    ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', 'commit', '-qm', 'fixture']]) {
+  for (const args of [
+    ['init', '-q'],
+    ['add', '.'],
+    ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', 'commit', '-qm', 'fixture'],
+  ]) {
     execFileSync('git', args, { cwd: root, stdio: 'pipe' });
   }
   return root;
@@ -71,38 +82,72 @@ test('prepared build: receipt and matching ambient values alone cannot authorize
   const root = fixture(t);
   const planDigest = 'a'.repeat(64);
   const path = recordPreparedBuild(root, 'sha256:fixture-image', null, planDigest);
-  const args = ['--input-type=module', '-e',
+  const args = [
+    '--input-type=module',
+    '-e',
     `import { verifyPreparedBuild } from ${JSON.stringify(new URL('./prepared-build.mjs', import.meta.url).href)};
-    verifyPreparedBuild(process.cwd(), process.env.FLUO_VERIFIED_BUILD);`];
+    verifyPreparedBuild(process.cwd(), process.env.FLUO_VERIFIED_BUILD);`,
+  ];
 
-  assert.throws(() => execFileSync(process.execPath, args, {
-    cwd: root, stdio: 'pipe', env: { ...process.env, FLUO_VERIFIED_BUILD: path,
-      FLUO_VERIFIED_BUILD_PLAN: planDigest, FLUO_VERIFIED_BUILD_DIRECTORIES: 'null' },
-  }), /read-only/u);
+  assert.throws(
+    () =>
+      execFileSync(process.execPath, args, {
+        cwd: root,
+        stdio: 'pipe',
+        env: {
+          ...process.env,
+          FLUO_VERIFIED_BUILD: path,
+          FLUO_VERIFIED_BUILD_PLAN: planDigest,
+          FLUO_VERIFIED_BUILD_DIRECTORIES: 'null',
+        },
+      }),
+    /read-only/u,
+  );
 });
 
 test('prepared build: scoped producer -> binds exact selected inventory and plan', (t) => {
   const root = fixture(t);
   mkdirSync(join(root, 'packages/unselected'), { recursive: true });
-  writeFileSync(join(root, 'packages/unselected/package.json'),
-    JSON.stringify({ name: '@fixture/unselected', scripts: { build: 'build-unselected' } }));
+  writeFileSync(
+    join(root, 'packages/unselected/package.json'),
+    JSON.stringify({ name: '@fixture/unselected', scripts: { build: 'build-unselected' } }),
+  );
   execFileSync('git', ['add', '.'], { cwd: root });
-  execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', 'commit', '-qm', 'unselected'], { cwd: root });
+  execFileSync(
+    'git',
+    ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', 'commit', '-qm', 'unselected'],
+    { cwd: root },
+  );
   const directories = ['packages/sample'];
   const planDigest = 'a'.repeat(64);
 
   const path = recordPreparedBuild(root, 'sha256:fixture-image', directories, planDigest);
 
   assert.equal(verifyBuildInventory(root, path, directories, planDigest), true);
-  const args = ['--input-type=module', '-e',
-    `import { verifyBuildInventory } from ${JSON.stringify(new URL('./prepared-build.mjs', import.meta.url).href)}; verifyBuildInventory(process.cwd(), ${JSON.stringify(path)});`];
-  const env = { ...process.env, FLUO_VERIFIED_BUILD_DIRECTORIES: JSON.stringify(directories),
-    FLUO_VERIFIED_BUILD_PLAN: planDigest };
+  const args = [
+    '--input-type=module',
+    '-e',
+    `import { verifyBuildInventory } from ${JSON.stringify(new URL('./prepared-build.mjs', import.meta.url).href)}; verifyBuildInventory(process.cwd(), ${JSON.stringify(path)});`,
+  ];
+  const env = {
+    ...process.env,
+    FLUO_VERIFIED_BUILD_DIRECTORIES: JSON.stringify(directories),
+    FLUO_VERIFIED_BUILD_PLAN: planDigest,
+  };
   execFileSync(process.execPath, args, { cwd: root, env });
-  assert.throws(() => execFileSync(process.execPath, args, {
-    cwd: root, env: { ...env, FLUO_VERIFIED_BUILD_PLAN: 'b'.repeat(64) }, stdio: 'pipe',
-  }), /inventory/u);
-  assert.throws(() => verifyBuildInventory(root, path, ['packages/sample', 'packages/unselected'], planDigest), /inventory/u);
+  assert.throws(
+    () =>
+      execFileSync(process.execPath, args, {
+        cwd: root,
+        env: { ...env, FLUO_VERIFIED_BUILD_PLAN: 'b'.repeat(64) },
+        stdio: 'pipe',
+      }),
+    /inventory/u,
+  );
+  assert.throws(
+    () => verifyBuildInventory(root, path, ['packages/sample', 'packages/unselected'], planDigest),
+    /inventory/u,
+  );
   assert.throws(() => verifyBuildInventory(root, path, directories, 'b'.repeat(64)), /inventory/u);
   assert.throws(() => recordPreparedBuild(root, 'sha256:fixture-image'), /output missing/u);
 });
@@ -112,26 +157,38 @@ test('real global setup preserves standalone builds and rejects stale reused art
   const root = fixture(t);
   mkdirSync(join(root, 'tooling/vitest/src'), { recursive: true });
   mkdirSync(join(root, 'tooling/ci'), { recursive: true });
-  copyFileSync(new URL('../vitest/src/packages-global-setup.ts', import.meta.url),
-    join(root, 'tooling/vitest/src/setup.mjs'));
+  copyFileSync(
+    new URL('../vitest/src/packages-global-setup.ts', import.meta.url),
+    join(root, 'tooling/vitest/src/setup.mjs'),
+  );
   copyFileSync(new URL('./prepared-build.mjs', import.meta.url), join(root, 'tooling/ci/prepared-build.mjs'));
   copyFileSync(new URL('../../package.json', import.meta.url), join(root, 'package.json'));
   copyFileSync(new URL('../../pnpm-workspace.yaml', import.meta.url), join(root, 'pnpm-workspace.yaml'));
   for (const name of ['sample', 'terminus', 'prisma']) {
     const directory = join(root, 'packages', name);
     mkdirSync(directory, { recursive: true });
-    writeFileSync(join(directory, 'package.json'), JSON.stringify({
-      name: `@fluojs/${name}`, main: './dist/index.js', scripts: { build: 'node ../../build.mjs' },
-    }));
+    writeFileSync(
+      join(directory, 'package.json'),
+      JSON.stringify({
+        name: `@fluojs/${name}`,
+        main: './dist/index.js',
+        scripts: { build: 'node ../../build.mjs' },
+      }),
+    );
   }
-  writeFileSync(join(root, 'build.mjs'), `
+  writeFileSync(
+    join(root, 'build.mjs'),
+    `
     import { appendFileSync, copyFileSync, mkdirSync } from 'node:fs';
     mkdirSync('dist', { recursive: true });
     copyFileSync('../sample/source.ts', 'dist/index.js');
     appendFileSync('dist/builds', 'built\\n');
-  `);
+  `,
+  );
   execFileSync('git', ['add', '.'], { cwd: root });
-  execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', 'commit', '-qm', 'setup'], { cwd: root });
+  execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', 'commit', '-qm', 'setup'], {
+    cwd: root,
+  });
   const args = ['--input-type=module', '-e', 'import setup from "./tooling/vitest/src/setup.mjs"; setup();'];
   const env = { ...process.env };
   delete env.FLUO_VERIFIED_BUILD_DIRECTORIES;
@@ -144,18 +201,30 @@ test('real global setup preserves standalone builds and rejects stale reused art
   const path = recordPreparedBuild(root, 'sha256:fixture-image');
 
   // A genuine read-only handoff exercises the positive skip in the Docker test.
-  assert.throws(() => execFileSync(process.execPath, args, {
-    cwd: root, env: { ...env, FLUO_VERIFIED_BUILD: path }, stdio: 'pipe',
-  }), /read-only/u);
+  assert.throws(
+    () =>
+      execFileSync(process.execPath, args, {
+        cwd: root,
+        env: { ...env, FLUO_VERIFIED_BUILD: path },
+        stdio: 'pipe',
+      }),
+    /read-only/u,
+  );
 
   // Then: Preparation is not repeated, but missing emitted bytes fail rather than silently skip.
   for (const name of ['terminus', 'prisma']) {
     assert.equal(readFileSync(join(root, 'packages', name, 'dist/builds'), 'utf8'), 'built\n');
   }
   rmSync(join(root, 'packages/sample/dist/index.js'));
-  assert.throws(() => execFileSync(process.execPath, args, {
-    cwd: root, env: { ...env, FLUO_VERIFIED_BUILD: path }, stdio: 'pipe',
-  }), /read-only/u);
+  assert.throws(
+    () =>
+      execFileSync(process.execPath, args, {
+        cwd: root,
+        env: { ...env, FLUO_VERIFIED_BUILD: path },
+        stdio: 'pipe',
+      }),
+    /read-only/u,
+  );
   assert.throws(() => verifyBuildInventory(root, path, null, null), /prepared build output/u);
 
   writeFileSync(join(root, 'packages/sample/source.ts'), 'export const value = 2;\n');
@@ -173,9 +242,14 @@ test('install: only declared bin execution bits may differ from the producer', (
   const directory = join(root, 'packages/sample');
   const bin = join(directory, 'dist/index.js');
   const declaration = join(directory, 'dist/index.d.ts');
-  writeFileSync(join(directory, 'package.json'), JSON.stringify({
-    scripts: { build: 'fixture' }, bin: { sample: 'dist/index.js' }, types: './dist/index.d.ts',
-  }));
+  writeFileSync(
+    join(directory, 'package.json'),
+    JSON.stringify({
+      scripts: { build: 'fixture' },
+      bin: { sample: 'dist/index.js' },
+      types: './dist/index.d.ts',
+    }),
+  );
   writeFileSync(declaration, 'export declare const value: number;');
   const expected = buildOutputs(root);
 

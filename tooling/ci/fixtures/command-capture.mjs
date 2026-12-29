@@ -7,14 +7,16 @@ export function fixtureMarker(report, cases = report.cases) {
 }
 
 export function nestedMarkers(records, id) {
-  return records.map(record => {
-    if (record.scope === 'product' || record.scope.startsWith('packed:')) {
-      const cases = record.cases.filter(item => item.surface === id);
-      return cases.length ? fixtureMarker(record, cases) : '';
-    }
-    const owner = { workspace: 'source-http', typegen: 'typegen-tests', packed: 'starter-tests' }[record.scope];
-    return (owner ?? 'packed-cold-dev') === id ? fixtureMarker(record) : '';
-  }).join('');
+  return records
+    .map((record) => {
+      if (record.scope === 'product' || record.scope.startsWith('packed:')) {
+        const cases = record.cases.filter((item) => item.surface === id);
+        return cases.length ? fixtureMarker(record, cases) : '';
+      }
+      const owner = { workspace: 'source-http', typegen: 'typegen-tests', packed: 'starter-tests' }[record.scope];
+      return (owner ?? 'packed-cold-dev') === id ? fixtureMarker(record) : '';
+    })
+    .join('');
 }
 
 export function captureFixture(output, save) {
@@ -32,16 +34,36 @@ export function captureFixture(output, save) {
       log: record(`${name}.log`, stdout + stderr),
     };
     const time = interval(name);
-    const receipt = record(`${name}.command-receipt.json`, JSON.stringify({
-      version: 1, complete: true, executable: command.executable, args: command.args,
-      cwd, env: command.env, exit_code: exit, signal: null, closed: true, cancelled: false, forced: false,
-      ...time, ...streams,
-    }));
+    const receipt = record(
+      `${name}.command-receipt.json`,
+      JSON.stringify({
+        version: 1,
+        complete: true,
+        executable: command.executable,
+        args: command.args,
+        cwd,
+        env: command.env,
+        exit_code: exit,
+        signal: null,
+        closed: true,
+        cancelled: false,
+        forced: false,
+        ...time,
+        ...streams,
+      }),
+    );
     return { receipt, ...streams, duration: time.duration_ms };
   };
 }
 
 export function notice(evidence, exit = 0) {
-  return `${JSON.stringify({ kind: 'command-evidence', receipt: evidence.receipt, exit_code: exit,
-    signal: null, closed: true, cancelled: false, duration_ms: evidence.duration })}\n`;
+  return `${JSON.stringify({
+    kind: 'command-evidence',
+    receipt: evidence.receipt,
+    exit_code: exit,
+    signal: null,
+    closed: true,
+    cancelled: false,
+    duration_ms: evidence.duration,
+  })}\n`;
 }

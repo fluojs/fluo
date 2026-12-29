@@ -8,9 +8,7 @@ import config from '../../vitest.config.js';
 describe('root Vitest project boundaries', () => {
   it('keeps the packages project on the shared global setup', () => {
     const packagesProject = config.test?.projects?.[0];
-    const expectedGlobalSetup = fileURLToPath(
-      new URL('../vitest/src/packages-global-setup.ts', import.meta.url),
-    );
+    const expectedGlobalSetup = fileURLToPath(new URL('../vitest/src/packages-global-setup.ts', import.meta.url));
 
     expect(packagesProject?.test?.name).toBe('packages');
     expect(packagesProject?.test?.globalSetup).toBe(expectedGlobalSetup);

@@ -1,6 +1,6 @@
 // Synthetic milliseconds within one task. The packed server owns production,
 // and the whole packed chain runs inside the outer packed-product interval.
-export const instant = offset => new Date(Date.UTC(2026, 8, 14) + offset).toISOString();
+export const instant = (offset) => new Date(Date.UTC(2026, 8, 14) + offset).toISOString();
 
 const windows = {
   'ordinary-browser': [100, 110],
@@ -25,7 +25,7 @@ export function browserTime(surface) {
 export function captureClock() {
   let outer = 50;
   let inner = 210;
-  return name => {
+  return (name) => {
     const nested = name.startsWith('packed-product/');
     const label = nested ? name.slice('packed-product/'.length, -'-fixture'.length) : name;
     const cursor = nested ? inner : outer;

@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -33,14 +43,23 @@ function fixture(t) {
   put(`${consumer}/src/app.ts`, application);
   put(`${consumer}/src/input-a.ts`, 'export const first = 1;\n');
   put(`${consumer}/src/input-b.ts`, 'export type Second = { value: string };\n');
-  put(`${consumer}/tsconfig.json`, JSON.stringify({
-    extends: join(repository, 'integration-apps/react-vite-ssr/tsconfig.json'),
-    include: ['src/*.ts'], exclude: ['node_modules'],
-  }));
+  put(
+    `${consumer}/tsconfig.json`,
+    JSON.stringify({
+      extends: join(repository, 'integration-apps/react-vite-ssr/tsconfig.json'),
+      include: ['src/*.ts'],
+      exclude: ['node_modules'],
+    }),
+  );
   put(`${consumer}/tests/typegen-fixture/app.module.ts`, application);
-  put(`${consumer}/tests/typegen-fixture/tsconfig.json`, JSON.stringify({
-    extends: '../../tsconfig.json', include: ['*.ts', '../../src/input-*.ts'], exclude: ['node_modules'],
-  }));
+  put(
+    `${consumer}/tests/typegen-fixture/tsconfig.json`,
+    JSON.stringify({
+      extends: '../../tsconfig.json',
+      include: ['*.ts', '../../src/input-*.ts'],
+      exclude: ['node_modules'],
+    }),
+  );
   symlinkSync(join(repository, 'integration-apps/react-vite-ssr/node_modules'), join(cwd, 'node_modules'), 'dir');
   mkdirSync(join(root, 'packages'), { recursive: true });
   symlinkSync(join(repository, 'packages/cli'), join(root, 'packages/cli'), 'dir');
@@ -49,10 +68,18 @@ function fixture(t) {
   git('config', 'user.name', 'Fixture');
   git('config', 'user.email', 'fixture@example.test');
   const typegen = (index, check = false) => {
-    const args = ['typegen', index === 0 ? 'src/app.ts' : 'tests/typegen-fixture/app.module.ts',
-      '--export', 'AppModule', ...(index === 0 ? ['--options', 'applicationOptions'] : []),
-      '--tsconfig', index === 0 ? 'tsconfig.json' : 'tests/typegen-fixture/tsconfig.json',
-      '--output', outputs[index], ...(check ? ['--check'] : [])];
+    const args = [
+      'typegen',
+      index === 0 ? 'src/app.ts' : 'tests/typegen-fixture/app.module.ts',
+      '--export',
+      'AppModule',
+      ...(index === 0 ? ['--options', 'applicationOptions'] : []),
+      '--tsconfig',
+      index === 0 ? 'tsconfig.json' : 'tests/typegen-fixture/tsconfig.json',
+      '--output',
+      outputs[index],
+      ...(check ? ['--check'] : []),
+    ];
     return spawnSync(process.execPath, [cli, ...args], { cwd, encoding: 'utf8' });
   };
   const generate = (check = false) => {
@@ -61,10 +88,21 @@ function fixture(t) {
       assert.equal(result.status, 0, result.stdout + result.stderr);
     }
   };
-  const prepare = () => spawnSync(process.execPath, ['--input-type=module', '-e',
-    `import { prepareReactTypegen } from ${JSON.stringify(new URL('./prepare-react-typegen.mjs', import.meta.url).href)};
-process.exitCode = prepareReactTypegen(${JSON.stringify(root)});`], { cwd: root, encoding: 'utf8' });
-  const commit = (message) => { git('add', '.'); git('commit', '-qm', message); };
+  const prepare = () =>
+    spawnSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        `import { prepareReactTypegen } from ${JSON.stringify(new URL('./prepare-react-typegen.mjs', import.meta.url).href)};
+process.exitCode = prepareReactTypegen(${JSON.stringify(root)});`,
+      ],
+      { cwd: root, encoding: 'utf8' },
+    );
+  const commit = (message) => {
+    git('add', '.');
+    git('commit', '-qm', message);
+  };
   return { root, cwd, put, git, generate, typegen, prepare, commit };
 }
 
@@ -84,8 +122,10 @@ test('typegen: independent compiler input branches -> merge without generated co
   f.git('switch', '-q', 'main');
   f.git('merge', '--no-ff', '-qm', 'merge first', 'first');
 
-  const merge = spawnSync('git', ['merge', '--no-ff', '-m', 'merge second', 'second'],
-    { cwd: f.root, encoding: 'utf8' });
+  const merge = spawnSync('git', ['merge', '--no-ff', '-m', 'merge second', 'second'], {
+    cwd: f.root,
+    encoding: 'utf8',
+  });
 
   assert.equal(merge.status, 0, merge.stdout + merge.stderr);
   assert.equal(f.git('ls-files', '--', ...outputs.map((path) => `${consumer}/${path}`)), '');
@@ -109,7 +149,10 @@ test('prepare: clean checkout without artifacts -> generates both real targets w
   assert.equal(f.git('status', '--porcelain'), '');
   const again = f.prepare();
   assert.equal(again.status, 0, again.stdout + again.stderr);
-  assert.deepEqual(outputs.map((path) => readFileSync(join(f.cwd, path), 'utf8')), bytes);
+  assert.deepEqual(
+    outputs.map((path) => readFileSync(join(f.cwd, path), 'utf8')),
+    bytes,
+  );
 });
 
 for (const [name, path, replacement] of [
@@ -132,7 +175,10 @@ for (const [name, path, replacement] of [
 
     assert.equal(result.status, 3, result.stdout + result.stderr);
     for (const index of outputs.keys()) assert.equal(f.typegen(index, true).status, 3);
-    assert.deepEqual(outputs.map((output) => readFileSync(join(f.cwd, output), 'utf8')), before);
+    assert.deepEqual(
+      outputs.map((output) => readFileSync(join(f.cwd, output), 'utf8')),
+      before,
+    );
     assert.equal(f.git('status', '--porcelain'), status);
     f.generate();
     f.generate(true);
@@ -141,13 +187,17 @@ for (const [name, path, replacement] of [
 }
 
 for (const index of outputs.keys()) {
-  for (const [status, defect] of [[4, 'malformed'], [5, 'unsupported']]) {
+  for (const [status, defect] of [
+    [4, 'malformed'],
+    [5, 'unsupported'],
+  ]) {
     test(`prepare: ${defect} target ${index} -> preserves artifact and exit ${status}`, (t) => {
       const f = fixture(t);
       f.generate();
       const path = outputs[index];
       const original = readFileSync(join(f.cwd, path), 'utf8');
-      const invalid = status === 4 ? 'not an artifact\n' : original.replace('Artifact version: 2.', 'Artifact version: 99.');
+      const invalid =
+        status === 4 ? 'not an artifact\n' : original.replace('Artifact version: 2.', 'Artifact version: 99.');
       f.put(`${consumer}/${path}`, invalid);
 
       const result = f.prepare();
@@ -183,7 +233,9 @@ for (const failure of ['exit', 'signal']) {
   test(`prepare: second generator ${failure} -> retains cause and removes only new artifacts`, (t) => {
     const f = fixture(t);
     unlinkSync(join(f.root, 'packages/cli'));
-    f.put('packages/cli/bin/fluo.mjs', `
+    f.put(
+      'packages/cli/bin/fluo.mjs',
+      `
       import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
       import { dirname } from 'node:path';
       const output = process.argv[process.argv.indexOf('--output') + 1];
@@ -194,7 +246,8 @@ for (const failure of ['exit', 'signal']) {
         mkdirSync(dirname(output), { recursive: true });
         writeFileSync(output, 'new');
       }
-    `);
+    `,
+    );
 
     const result = f.prepare();
 
