@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -24,19 +25,15 @@ function createFileResult(code: string): FileResult {
   };
 }
 
-const babelCoreMockState = vi.hoisted(() => ({
-  loadCount: 0,
-  transformAsyncMock: vi.fn<BabelTransformAsync>(),
-}));
+const transformAsyncMock = vi.hoisted(() => vi.fn<BabelTransformAsync>());
 
 vi.mock('@babel/core', async (importOriginal) => {
-  babelCoreMockState.loadCount += 1;
   const babelCore = await importOriginal<typeof import('@babel/core')>();
-  babelCoreMockState.transformAsyncMock.mockImplementation(babelCore.transformAsync);
+  transformAsyncMock.mockImplementation(babelCore.transformAsync);
 
   return {
     ...babelCore,
-    transformAsync: babelCoreMockState.transformAsyncMock,
+    transformAsync: transformAsyncMock,
   };
 });
 
@@ -52,7 +49,6 @@ function createMissingPeerError(dependencyName: string, code: string): Error & {
   return Object.assign(new Error(`Cannot find package '${dependencyName}' imported from vite.config.ts`), { code });
 }
 
-const transformAsyncMock = babelCoreMockState.transformAsyncMock;
 // An encoded slash is invalid under both Windows and POSIX file URL rules.
 const invalidBabelConfigFile = 'file:///C:/bad%2Fbabel.config.cjs';
 
@@ -61,56 +57,95 @@ describe('fluoDecoratorsPlugin', () => {
     transformAsyncMock.mockClear();
   });
 
-  it('loads Babel lazily only after an eligible source transform', async () => {
-    const initialBabelLoadCount = babelCoreMockState.loadCount;
-    const plugin = fluoDecoratorsPlugin();
+  it('defers direct dependency requests from the package root to the transform that needs them', () => {
+    const output = execFileSync(process.execPath, ['--input-type=module', '--eval', `
+      import { registerHooks } from 'node:module';
+      import { fileURLToPath } from 'node:url';
 
-    expect(babelCoreMockState.loadCount).toBe(initialBabelLoadCount);
-    await expect(runTransform(plugin, 'export const value: number = 1;', '/app/src/app.test.ts')).resolves.toBeNull();
-    expect(babelCoreMockState.loadCount).toBe(initialBabelLoadCount);
+      const [root, pluginSource, configUrl] = process.argv.slice(1);
+      const watched = new Set([
+        'path', 'url', 'node:path', 'node:url', '@babel/core',
+        '@babel/plugin-proposal-decorators', '@babel/preset-typescript',
+      ]);
+      const requests = [];
+      registerHooks({
+        resolve(specifier, context, nextResolve) {
+          const { parentURL } = context;
+          if ((parentURL === root || parentURL === pluginSource) && watched.has(specifier)) {
+            requests.push(specifier);
+          }
+          // Match the source checkout's .js specifier to the .ts module under test.
+          if (parentURL === root && specifier === './decorators-plugin.js') {
+            return nextResolve(pluginSource, context);
+          }
+          return nextResolve(specifier, context);
+        },
+      });
 
-    await expect(runTransform(plugin, 'export const value: number = 1;', '/app/src/component.ts')).resolves.toEqual(
-      expect.objectContaining({ code: expect.any(String) }),
-    );
-    expect(babelCoreMockState.loadCount).toBe(initialBabelLoadCount + 1);
-  });
+      const { fluoDecoratorsPlugin } = await import(root);
+      const rootImport = requests.splice(0);
+      const plugin = fluoDecoratorsPlugin();
+      const urlPlugin = fluoDecoratorsPlugin({ babelConfigFile: configUrl });
+      const creation = requests.splice(0);
 
-  it('does not load Babel for bare plugin import or creation', () => {
-    const initialBabelLoadCount = babelCoreMockState.loadCount;
-    const plugin = fluoDecoratorsPlugin();
+      const source = 'export const value: number = 1;';
+      const skipped = await urlPlugin.transform(source, '/app/src/app.test.ts');
+      const skip = requests.splice(0);
+      const transformed = await plugin.transform(source, '/app/src/component.ts');
+      const eligible = requests.splice(0);
+      await plugin.transform(source, '/app/src/second.ts');
+      const reuse = requests.splice(0);
 
-    expect(plugin.name).toBe('fluo-babel-decorators');
-    expect(babelCoreMockState.loadCount).toBe(initialBabelLoadCount);
+      const pathPlugin = fluoDecoratorsPlugin({ babelConfigFile: fileURLToPath(configUrl) });
+      await pathPlugin.transform(source, '/app/src/component.ts');
+      const filesystemConfig = requests.splice(0);
+      await urlPlugin.transform(source, '/app/src/component.ts');
+      const urlConfig = requests.splice(0);
 
-    let testImporterCallCount = 0;
-    createFluoDecoratorsPluginForTesting(async () => {
-      testImporterCallCount += 1;
-
-      return { transformAsync: transformAsyncMock, version: '7.29.7' };
+      process.stdout.write(JSON.stringify({
+        rootImport, creation, skip, skipped, eligible, transformed, reuse, filesystemConfig, urlConfig,
+      }));
+    `,
+      new URL('./index.ts', import.meta.url).href,
+      new URL('./decorators-plugin.ts', import.meta.url).href,
+      new URL('../../../tooling/babel/babel.config.cjs', import.meta.url).href,
+    ], {
+      cwd: fileURLToPath(new URL('..', import.meta.url)),
+      encoding: 'utf8',
     });
-
-    expect(testImporterCallCount).toBe(0);
+    expect(JSON.parse(output)).toEqual({
+      rootImport: [],
+      creation: [],
+      skip: [],
+      skipped: null,
+      eligible: ['@babel/core'],
+      transformed: { code: 'export const value = 1;', map: null },
+      reuse: [],
+      filesystemConfig: ['@babel/core'],
+      urlConfig: ['node:url', '@babel/core'],
+    });
   });
 
-  it('reuses a successfully loaded Babel module after the first eligible transform', async () => {
+  it('calls the instance importer only on the first eligible transform and reuses its result', async () => {
     const transformAsync = vi.fn<BabelTransformAsync>().mockResolvedValue(createFileResult('export const transformed = true;'));
-    let importerCallCount = 0;
-    const plugin = createFluoDecoratorsPluginForTesting(async () => {
-      importerCallCount += 1;
+    const importer = vi.fn(async () => ({ transformAsync, version: '7.29.7' }));
+    const plugin = createFluoDecoratorsPluginForTesting(importer);
 
-      return { transformAsync, version: '7.29.7' };
-    });
+    expect(importer).not.toHaveBeenCalled();
+    await expect(runTransform(plugin, 'export const ignored: number = 0;', '/app/src/app.test.ts')).resolves.toBeNull();
+    expect(importer).not.toHaveBeenCalled();
 
     await expect(runTransform(plugin, 'export const first: number = 1;', '/app/src/first.ts')).resolves.toEqual({
       code: 'export const transformed = true;',
       map: null,
     });
+    expect(importer).toHaveBeenCalledTimes(1);
     await expect(runTransform(plugin, 'export const second: number = 2;', '/app/src/second.ts')).resolves.toEqual({
       code: 'export const transformed = true;',
       map: null,
     });
 
-    expect(importerCallCount).toBe(1);
+    expect(importer).toHaveBeenCalledTimes(1);
     expect(transformAsync).toHaveBeenCalledTimes(2);
   });
 
