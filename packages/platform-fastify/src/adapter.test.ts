@@ -398,6 +398,14 @@ describe('@fluojs/platform-fastify', () => {
       await fastifyPortabilityHarness.assertPreservesMalformedCookieValues();
     });
 
+    it('preserves ordered response cookie fields through the real listener', async () => {
+      await fastifyPortabilityHarness.assertSupportsPortableResponseCookies();
+    });
+
+    it('delivers JSON bodies for custom HTTP methods through the real listener', async () => {
+      await fastifyPortabilityHarness.assertSupportsCustomHttpRouteMethods();
+    });
+
     it('preserves raw body for JSON and text requests when enabled', async () => {
       await fastifyPortabilityHarness.assertPreservesRawBodyForJsonAndText();
     });
