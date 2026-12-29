@@ -13,8 +13,11 @@ Before **each** OMO assignment (including preflight and retrospective) or
 `pnpm test:node`, [reserve shared capacity](references/ownership.md#shared-capacity)
 from the trusted checkout. No reservation means no launch. Finish the group
 only after all workers and commands stop. Apply the shared cooldown on the
-first 429. Count failures across sessions: stop at three for the same cause
-or ten total for the issue. Elapsed retry time is for reporting only.
+first 429. Count failures across sessions. Stop at the current issue limits
+(default: three for one cause or ten total). Explain the counts, failures
+and what would change on the next try. Only an explicit user decision may
+[raise the specified limits](references/ownership.md#extend-an-exhausted-budget).
+Without it the issue stays stopped. Elapsed retry time is for reporting only.
 
 ## Start with the issue
 
