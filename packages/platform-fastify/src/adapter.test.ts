@@ -656,7 +656,7 @@ describe('@fluojs/platform-fastify', () => {
 
       const nativeClose = vi.spyOn(fastify, 'close');
       try {
-        vi.useFakeTimers();
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
         const callerSettled = vi.fn();
         void adapter.close().then(
           () => callerSettled('resolved'),
@@ -670,7 +670,8 @@ describe('@fluojs/platform-fastify', () => {
         const underlyingCompleted = vi.fn();
         void underlyingClose?.then(underlyingCompleted, underlyingCompleted);
 
-        await Promise.resolve();
+        // Drain promise reactions without advancing the shutdown timer.
+        await new Promise<void>((resolve) => setImmediate(resolve));
         expect(callerSettled).not.toHaveBeenCalled();
         await vi.advanceTimersByTimeAsync(0);
 
@@ -1989,7 +1990,7 @@ describe('@fluojs/platform-fastify', () => {
         () => settled('resolved'),
         (error: unknown) => settled('rejected', error),
       );
-      await Promise.resolve();
+      await new Promise<void>((resolve) => setImmediate(resolve));
       expect(settled).not.toHaveBeenCalled();
 
       const addedListeners = events.map((name, index) => {
