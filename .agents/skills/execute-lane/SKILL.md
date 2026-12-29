@@ -13,7 +13,8 @@ Before **each** OMO assignment (including preflight and retrospective) or
 `pnpm test:node`, [reserve shared capacity](references/ownership.md#shared-capacity)
 from the trusted checkout. No reservation means no launch. Finish the group
 only after all workers and commands stop. Apply the shared cooldown on the
-first 429 and the cumulative retry deadline even after a session change.
+first 429. Count failures across sessions: stop at three for the same cause
+or ten total for the issue. Elapsed retry time is for reporting only.
 
 ## Start with the issue
 

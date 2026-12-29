@@ -62,18 +62,20 @@ Record a failure with `node "$cli" fail "$repo" "$issue" "$attempt" "$cause" "$s
 Use a stable lowercase cause key, not a session, timestamp or HEAD. Retain the
 diagnostic for retrospective; supply only its digest. Before retry, independently
 verify materially new evidence and use `node "$cli" retry "$repo" "$issue" "$attempt" "$cause" "$new_sha256"`.
-One correction applies only to this attempt. Three failures of one cause or
-five total stop the issue across sessions. Neither a claim nor a retry grants
-dispatch, review credit, push, merge or deletion. Recheck current issue and HEAD.
+One correction applies only to this attempt. Count preflight and writer
+failures together across sessions. **Three failures of one cause or ten
+total per issue** block new attempts, retries, dispatch and publication.
+Still close reservations and release the writer. Never reset the database.
+Neither a claim nor a retry grants dispatch, review credit, push, merge or
+deletion. Recheck the current issue and HEAD.
 
-`retry` starts the retry interval and returns its `deadline` (Unix ms).
-Start only when ready to do the corrective work. Stop it at the deadline.
-After verified success of that operation, run `node "$cli" recovered "$repo"
+Run `retry` when ready to do the corrective work. After verifying that
+the correction succeeded, run `node "$cli" recovered "$repo"
 "$issue" "$attempt" --workers-closed` before unrelated work or CI waits.
 `fail` or `release` also closes the interval. A lost session does not stop
-the clock. `status.retryMs` includes any open interval. **20 cumulative
-minutes per issue** blocks new attempts, retries, dispatch and publication;
-still close reservations and release the writer. Never reset the database.
+the clock. `status.retryMs` includes any open interval and is for
+retrospective reporting only. Neither `retry` nor `reserve` returns a
+`deadline`. Command timeouts and the shared 429 cooldown still apply.
 
 ## Shared capacity
 
@@ -115,10 +117,9 @@ node "$cli" finish "$repo" "$issue" "$new_reservation" --workers-closed --comple
 ```
 
 Use the failed cause and independently verified new evidence only for a
-pending retry. The new reservation starts its clock and returns the same
-issue's remaining `deadline`. The three-per-cause, five-total and 20-minute
-limits include both preflight and writer retries. A pending gap blocks
-writer claims. After releasing a writer, investigate new gaps even if a
+pending retry. The new reservation starts a measured retry interval.
+A pending gap blocks writer claims. After releasing a writer, investigate
+new gaps even if a
 writer failure is pending. The investigation cannot consume its correction:
 once the gap closes, the writer still needs fresh evidence for `retry`.
 A reservation never grants writer authority.

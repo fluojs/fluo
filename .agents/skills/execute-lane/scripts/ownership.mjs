@@ -5,7 +5,7 @@ import { dirname, isAbsolute, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { reviewerTargets, stageTargets } from './dispatch-targets.mjs';
 
-const retryLimit = 20 * 60_000;
+const maxIssueFailures = 10;
 const requestLocal = Symbol('request local verification');
 const inspect = Symbol('retain review floor');
 
@@ -96,11 +96,10 @@ function recordFailure(db, key, args, sendToken, stage) {
     .run(key, cause, digest, sendToken, stage);
 }
 
-function startRetry(db, last, failures, retries, id, [cause, digest], now, retryMs) {
+function startRetry(db, last, failures, retries, id, [cause, digest], now) {
   requireThat(last.cause === cause && /^[0-9a-f]{64}$/u.test(digest)
     && ![...failures, ...retries].some(entry => entry.evidence === digest), 'New evidence and available budget required');
   db.prepare('INSERT INTO retries(failure,token,evidence,started) VALUES(?,?,?,?)').run(last.rowid, id, digest, now);
-  return now + retryLimit - retryMs;
 }
 
 function updateSlots(db, key, checkout, action, id, args, now) {
@@ -215,8 +214,7 @@ function ownership(root, repository, issue, action, token, ...args) {
   const retries = db.prepare('SELECT r.* FROM retries r JOIN failures f ON f.rowid=r.failure WHERE f.subject=?').all(key);
   const active = retries.find(r => r.finished === null);
   requireThat(!active || now >= active.started, 'Retry clock moved backwards');
-  const retryMs = retries.reduce((ms, r) => ms + (r.finished ?? now) - r.started, 0);
-  const exhausted = retryMs >= retryLimit || failures.length >= 5 ||
+  const exhausted = failures.length >= maxIssueFailures ||
     failures.some(f => failures.filter(g => f.cause === g.cause).length >= 3);
   // A read-only investigation neither consumes nor replaces the writer's correction.
   const investigation = failures.findLast(f => f.stage === 'preflight');
@@ -226,6 +224,7 @@ function ownership(root, repository, issue, action, token, ...args) {
   const floor = owner?.review_floor && JSON.parse(owner.review_floor);
   if (action === 'status') {
     requireThat(token === undefined, 'Unexpected status arguments');
+    const retryMs = retries.reduce((ms, r) => ms + (r.finished ?? now) - r.started, 0);
     return { owned: !!owner, attempts: history.length, pushAttempted, failures: failures.length,
       pending: pending ? last.cause : null, exhausted, ...capacity, reservations, retryMs, localRequired };
   }
@@ -244,7 +243,7 @@ function ownership(root, repository, issue, action, token, ...args) {
     const proof = retryGap ? args.splice(1, 2) : [];
     const result = reserve(db, key, checkout, args, capacity);
     if (retryGap) {
-      result.deadline = startRetry(db, last, failures, retries, result.reservation, proof, now, retryMs);
+      startRetry(db, last, failures, retries, result.reservation, proof, now);
     }
     db.exec('COMMIT');
     return result;
@@ -257,13 +256,12 @@ function ownership(root, repository, issue, action, token, ...args) {
   // future attempt on this issue. Recording the next intent consumes it.
   const retryPush = sends.length === 1 && last?.cause === 'push-not-sent' && !pending && send.closed === 1
     && last.send_token === send.token && send.branch === branch && send.push_head === git(root, 'rev-parse', 'HEAD');
-  let deadline;
   if (action === 'fail') {
     requireThat(!pending && !exhausted, 'Unresolved failure or exhausted budget');
     recordFailure(db, key, args, send?.token ?? null, 'writer');
   } else if (action === 'retry') {
     requireThat(!exhausted && pending && !gap, 'New evidence and available budget required');
-    deadline = startRetry(db, last, failures, retries, token, args.splice(0, 2), now, retryMs);
+    startRetry(db, last, failures, retries, token, args.splice(0, 2), now);
   } else if (action === 'recovered') {
     requireThat(active && !exhausted, 'No active retry or exhausted budget');
   } else if (action === 'release') {
@@ -299,7 +297,6 @@ function ownership(root, repository, issue, action, token, ...args) {
   requireThat(!args.length, 'Unexpected arguments');
   db.exec('COMMIT');
   return { pushAttempted: pushAttempted || action === 'push-intent', attempts: history.length + Number(action === 'claim'),
-    ...(action === 'retry' && { deadline }),
     ...(action === 'guard' && floor && { floor }),
     ...(action === 'guard' && localRequired && { localRequest: owner.local_request ?? 'required' }),
     ...(action === 'guard' && retryPush && { retryPush: true }) };

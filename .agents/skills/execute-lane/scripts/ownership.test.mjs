@@ -184,19 +184,30 @@ test('retry: same cause cannot reuse evidence across releases and stops at three
   assert.throws(() => run(first, 'claim', randomUUID(), closed), /exhausted/);
 });
 
-test('budget: five distinct failures stop work even with fresh evidence', t => {
-  const { first, token, run } = fixture(t);
+test('budget: nine distinct failures allow work, the tenth blocks it across attempts', t => {
+  const { root, first, second, token, run } = fixture(t);
   run(first, 'claim', token, closed);
-  for (let i = 1; i <= 5; i++) {
+  for (let i = 1; i <= 9; i++) {
     run(first, 'fail', token, `cause-${i}`, digest(i));
-    if (i !== 5) { run(first, 'retry', token, `cause-${i}`, digest(i + 10)); }
+    run(first, 'retry', token, `cause-${i}`, digest(i + 10));
   }
+  run(first, 'guard', token);
+
+  run(first, 'fail', token, 'cause-10', digest(10));
 
   const status = run(first, 'status');
-
-  assert.equal(status.failures, 5);
+  assert.equal(status.failures, 10);
   assert.equal(status.exhausted, true);
+  assert.throws(() => run(first, 'retry', token, 'cause-10', digest(20)), /budget/);
+  assert.throws(() => run(first, 'guard', token), /exhausted/);
+  assert.throws(() => run(first, 'reserve', token, 'implement'), /exhausted/);
   assert.throws(() => run(first, 'push-intent', token), /exhausted/);
+  run(first, 'release', token, closed);
+  assert.throws(() => run(second, 'claim', randomUUID(), closed), /exhausted/);
+  assert.throws(() => run(root, 'reserve', '-', 'preflight'), /exhausted/);
+  const retro = run(root, 'reserve', '-', 'retro');
+  run(root, 'finish', retro.reservation, closed);
+  assert.equal(run(root, 'status').exhausted, true);
 });
 
 test('capacity: competing three-axis reviews reserve as a group across linked worktrees', async t => {
@@ -278,7 +289,7 @@ test('preflight: closure records failures without a writer and repeated failures
   assert.throws(() => reserve('provider', digest(1)), /evidence/);
   assert.throws(() => reserve('other', digest(2)), /evidence/);
   const retry = reserve('provider', digest(2));
-  assert.ok(retry.deadline > Date.now());
+  assert.equal(Object.hasOwn(retry, 'deadline'), false);
   assert.throws(() => run(root, 'guard', retry.reservation), /Not current owner/);
   fail(retry.reservation, 3);
   assert.throws(() => reserve('provider', digest(2)), /evidence/);
@@ -292,7 +303,7 @@ test('preflight: closure records failures without a writer and repeated failures
   assert.throws(() => run(first, 'claim', token, closed), /exhausted/);
 });
 
-test('preflight: interruption preserves debt and retry time shares the writer budget', t => {
+test('preflight: interruption preserves debt and combined retry time is only reported', t => {
   const { root, first, token, run } = fixture(t);
   const gap = run(root, 'reserve', '-', 'preflight');
   run(root, 'finish', gap.reservation, closed, '--failed', 'dispatch', digest(1));
@@ -317,8 +328,11 @@ test('preflight: interruption preserves debt and retry time shares the writer bu
   run(first, 'retry', token, 'build', digest(5));
   assert.equal(elapse.run(500000).changes, 1);
   run(first, 'release', token, closed);
-  assert.equal(run(root, 'status').exhausted, true);
-  assert.throws(() => run(root, 'reserve', '-', 'preflight'), /exhausted/);
+  assert.ok(run(root, 'status').retryMs >= 1_200_000);
+  assert.equal(run(root, 'status').exhausted, false);
+  const inspection = run(root, 'reserve', '-', 'preflight');
+  run(root, 'finish', inspection.reservation, closed, '--completed');
+  assert.equal(run(root, 'status').pending, 'build');
 });
 
 test('preflight: a new gap can be investigated without consuming a pending writer correction', t => {
@@ -345,10 +359,15 @@ test('preflight: a new gap can be investigated without consuming a pending write
   run(root, 'finish', inspect(), closed, '--failed', 'dispatch', digest(6));
   run(root, 'finish', inspect('dispatch', digest(7)), closed, '--failed', 'other', digest(8));
   assert.equal(run(root, 'status').failures, 5);
-  assert.throws(() => inspect('other', digest(9)), /exhausted/);
+  for (let i = 5; i < 10; i++) {
+    const retry = inspect(i === 5 ? 'other' : `gap-${i}`, digest(i * 2));
+    run(root, 'finish', retry, closed, '--failed', `gap-${i + 1}`, digest(i * 2 + 1));
+  }
+  assert.equal(run(root, 'status').failures, 10);
+  assert.throws(() => inspect('gap-10', digest(21)), /exhausted/);
 });
 
-test('preflight: expired retry can release its slot without restoring the budget', t => {
+test('preflight: a long retry releases its slot and retains the failure and cooldown', t => {
   const { root, first, token, run } = fixture(t);
   const gap = run(root, 'reserve', '-', 'preflight');
   run(root, 'finish', gap.reservation, closed, '--failed', 'dispatch', digest(1));
@@ -358,22 +377,23 @@ test('preflight: expired retry can release its slot without restoring the budget
   assert.equal(shift.run(600000, retry.reservation).changes, 1);
   assert.throws(() => run(root, 'finish', retry.reservation, closed, '--completed'), /CHECK/);
   shift.run(-1800000, retry.reservation);
-  assert.equal(run(root, 'status').exhausted, true);
+  assert.equal(run(root, 'status').exhausted, false);
   run(root, 'finish', retry.reservation, closed, '--failed', 'dispatch', digest(3), '60000');
   const status = run(root, 'status');
   assert.equal(status.agents, 0);
   assert.equal(status.failures, 2);
+  assert.ok(status.retryMs >= 1_200_000);
   assert.ok(status.retryAfterMs > 0);
-  assert.throws(() => run(root, 'reserve', '-', 'preflight', 'dispatch', digest(4)), /exhausted/);
-  assert.throws(() => run(first, 'claim', token, closed), /exhausted/);
+  assert.throws(() => run(root, 'reserve', '-', 'preflight', 'dispatch', digest(4)), /cooldown/);
+  assert.throws(() => run(first, 'claim', token, closed), /preflight/);
 });
 
-test('budget: only retry intervals accumulate; crossing 20 minutes persists after worker closure', t => {
+test('budget: writer retry time survives a restart without limiting recovery or publication', t => {
   const { root, first, second, run, token } = fixture(t);
   run(first, 'claim', token, closed);
   run(first, 'fail', token, 'build', digest(1));
   assert.equal(run(first, 'status').retryMs, 0);
-  assert.ok(run(first, 'retry', token, 'build', digest(2)).deadline > Date.now());
+  assert.equal(Object.hasOwn(run(first, 'retry', token, 'build', digest(2)), 'deadline'), false);
   using db = new DatabaseSync(join(root, '.omo/issue-ownership.sqlite'));
   // Advance only the active retry's elapsed time, without sleeping or changing the system clock.
   const elapse = db.prepare('UPDATE retries SET started=started-? WHERE finished IS NULL');
@@ -388,16 +408,17 @@ test('budget: only retry intervals accumulate; crossing 20 minutes persists afte
   assert.equal(run(second, 'status').retryMs, spent);
   run(second, 'retry', attempt, 'test', digest(4));
   assert.equal(elapse.run(500000).changes, 1);
-  assert.throws(() => run(second, 'guard', attempt), /exhausted/);
-  assert.throws(() => run(second, 'reserve', attempt, 'implement'), /exhausted/);
+  run(second, 'guard', attempt);
+  const writer = run(second, 'reserve', attempt, 'implement');
+  run(second, 'finish', writer.reservation, closed);
+  run(second, 'recovered', attempt, closed);
+  run(second, 'push-intent', attempt);
   run(second, 'release', attempt, closed);
-  assert.equal(run(first, 'status').exhausted, true);
-  assert.equal(run(first, 'status').failures, 2);
-  assert.throws(() => run(first, 'claim', randomUUID(), closed, checked), /exhausted/);
-  assert.throws(() => run(root, 'reserve', '-', 'preflight'), /exhausted/);
-  const retro = run(root, 'reserve', '-', 'retro');
-  run(root, 'finish', retro.reservation, closed);
-  assert.equal(run(root, 'status').exhausted, true);
+  const status = run(root, 'status');
+  assert.equal(status.exhausted, false);
+  assert.equal(status.failures, 2);
+  assert.equal(status.pushAttempted, true);
+  assert.ok(status.retryMs >= spent + 500000);
 });
 
 test('guard: GitHub aliases agree but origin, push destination or branch drift blocks', t => {
