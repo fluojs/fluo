@@ -6,11 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
-import {
-  imageKeyFor,
-  loadEnvironmentLock,
-  validateVerificationEnvironment,
-} from './verification-environment.mjs';
+import { imageKeyFor, loadEnvironmentLock, validateVerificationEnvironment } from './verification-environment.mjs';
 
 const lockPath = fileURLToPath(new URL('./environment.lock.json', import.meta.url));
 const dockerfilePath = fileURLToPath(new URL('./Dockerfile', import.meta.url));
@@ -25,20 +21,33 @@ test('image preparation: manifest drift -> rejected before reusing or building a
   }
   const lock = loadEnvironmentLock(lockPath);
   const imageKey = imageKeyFor(lock, readFileSync(dockerfilePath));
-  const image = [{ Id: 'fixture-image', Architecture: 'arm64', Os: 'linux',
-    Config: { Labels: { 'org.fluo.verification.image-key': imageKey } } }];
+  const image = [
+    {
+      Id: 'fixture-image',
+      Architecture: 'arm64',
+      Os: 'linux',
+      Config: { Labels: { 'org.fluo.verification.image-key': imageKey } },
+    },
+  ];
   const calls = join(root, 'docker-calls');
-  writeFileSync(join(root, 'docker'), `#!/bin/sh
+  writeFileSync(
+    join(root, 'docker'),
+    `#!/bin/sh
 printf '%s %s\\n' "$1" "$2" >> "$DOCKER_CALLS"
 case "$1 $2" in
   'image ls') printf 'cached\\n' ;;
   'image inspect') printf '%s\\n' '${JSON.stringify(image)}' ;;
   *) exit 93 ;;
 esac
-`, { mode: 0o755 });
-  const prepare = () => spawnSync(process.execPath, [join(directory, 'verification-environment.mjs'), 'prepare'], {
-    cwd: directory, encoding: 'utf8', env: { ...process.env, PATH: `${root}:${process.env.PATH}`, DOCKER_CALLS: calls },
-  });
+`,
+    { mode: 0o755 },
+  );
+  const prepare = () =>
+    spawnSync(process.execPath, [join(directory, 'verification-environment.mjs'), 'prepare'], {
+      cwd: directory,
+      encoding: 'utf8',
+      env: { ...process.env, PATH: `${root}:${process.env.PATH}`, DOCKER_CALLS: calls },
+    });
   const manifest = join(root, 'package.json');
   writeFileSync(manifest, JSON.stringify({ packageManager: `pnpm@${lock.pnpm.version}` }));
   const reused = prepare();
@@ -86,16 +95,66 @@ test('environment lock: malformed versions, unsupported majors, checksums or URL
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const path = join(directory, 'environment.lock.json');
   for (const [change, reason] of [
-    [(lock) => { delete lock.node.primary; }, /missing Node primary version/u],
-    [(lock) => { lock.node.primary.version = '24.01.2'; }, /Node primary.*exact major.minor.patch/u],
-    [(lock) => { lock.node.primary.version = '26.31.2'; }, /Node primary.*major 24/u],
-    [(lock) => { lock.node.primary.url = 'https://nodejs.org/dist/v24.0.0/node-v24.0.0-linux-arm64.tar.xz'; }, /Node primary.*URL/u],
-    [(lock) => { lock.node.extra = { version: '24.31.2' }; }, /unexpected Node download/u],
-    [(lock) => { lock.pnpm.version = '10.31.2-beta'; }, /lock pnpm.*exact major.minor.patch/u],
-    [(lock) => { lock.pnpm.version = '11.31.2'; }, /lock pnpm.*major 10/u],
-    [(lock) => { lock.pnpm.url = 'https://registry.npmjs.org/pnpm/-/pnpm-10.0.0.tgz'; }, /pnpm.*URL/u],
-    [(lock) => { lock.pnpm.sha512 = '0'.repeat(64); }, /pnpm sha512/u],
-    [(lock) => { lock.bun.extra = { version: '2.0.0' }; }, /unexpected Bun download/u],
+    [
+      (lock) => {
+        delete lock.node.primary;
+      },
+      /missing Node primary version/u,
+    ],
+    [
+      (lock) => {
+        lock.node.primary.version = '24.01.2';
+      },
+      /Node primary.*exact major.minor.patch/u,
+    ],
+    [
+      (lock) => {
+        lock.node.primary.version = '26.31.2';
+      },
+      /Node primary.*major 24/u,
+    ],
+    [
+      (lock) => {
+        lock.node.primary.url = 'https://nodejs.org/dist/v24.0.0/node-v24.0.0-linux-arm64.tar.xz';
+      },
+      /Node primary.*URL/u,
+    ],
+    [
+      (lock) => {
+        lock.node.extra = { version: '24.31.2' };
+      },
+      /unexpected Node download/u,
+    ],
+    [
+      (lock) => {
+        lock.pnpm.version = '10.31.2-beta';
+      },
+      /lock pnpm.*exact major.minor.patch/u,
+    ],
+    [
+      (lock) => {
+        lock.pnpm.version = '11.31.2';
+      },
+      /lock pnpm.*major 10/u,
+    ],
+    [
+      (lock) => {
+        lock.pnpm.url = 'https://registry.npmjs.org/pnpm/-/pnpm-10.0.0.tgz';
+      },
+      /pnpm.*URL/u,
+    ],
+    [
+      (lock) => {
+        lock.pnpm.sha512 = '0'.repeat(64);
+      },
+      /pnpm sha512/u,
+    ],
+    [
+      (lock) => {
+        lock.bun.extra = { version: '2.0.0' };
+      },
+      /unexpected Bun download/u,
+    ],
   ]) {
     const lock = loadEnvironmentLock(lockPath);
     change(lock);
@@ -116,7 +175,8 @@ test('image probe: a different PATH Node version or a same-version substitute is
   ]) {
     writeFileSync(join(bin, 'node'), `#!/bin/sh\nprintf '%s\\n' '${version}'\n`, { mode: 0o755 });
     const observed = spawnSync(process.execPath, [probe, '--inside'], {
-      encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+      encoding: 'utf8',
+      env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
     });
 
     assert.equal(observed.status, 1, observed.stdout);
@@ -139,7 +199,10 @@ test('rejects wrong platform and architecture instead of accepting native execut
     watch: { event: 'change', linuxVolume: true },
   };
 
-  assert.throws(() => validateVerificationEnvironment({ lock, actual: { ...actual, os: 'darwin' }, imageKey }), /linux/);
+  assert.throws(
+    () => validateVerificationEnvironment({ lock, actual: { ...actual, os: 'darwin' }, imageKey }),
+    /linux/,
+  );
   assert.equal(lock.platform.arch, 'arm64');
   assert.throws(() => validateVerificationEnvironment({ lock, actual: { ...actual, arch: 'x64' }, imageKey }), /arm64/);
   assert.deepEqual(validateVerificationEnvironment({ lock, actual, imageKey }).node, actual.node);
@@ -160,48 +223,125 @@ test('rejects runtime drift, missing browser, fixture and watch signals', () => 
     watch: { event: 'change', linuxVolume: true },
   };
 
-  assert.throws(() => validateVerificationEnvironment({
-    lock, actual: { ...actual, node: { ...actual.node, floor: '24.1.0' } }, imageKey,
-  }), /floor/);
-  assert.throws(() => validateVerificationEnvironment({
-    lock, actual: { ...actual, browser: null }, imageKey,
-  }), /browser/);
-  assert.throws(() => validateVerificationEnvironment({
-    lock, actual: { ...actual, browser: { ...actual.browser, launched: false } }, imageKey,
-  }), /browser/);
-  assert.throws(() => validateVerificationEnvironment({
-    lock, actual: { ...actual, docker: { reachable: false, version: null } }, imageKey,
-  }), /Docker/);
-  assert.throws(() => validateVerificationEnvironment({
-    lock, actual: { ...actual, docker: { ...actual.docker, cliVersion: '28.0.0' } }, imageKey,
-  }), /Docker/);
-  assert.throws(() => validateVerificationEnvironment({
-    lock, actual: { ...actual, redis: { ping: 'PONG', image: 'redis:latest' } }, imageKey,
-  }), /Redis/);
-  assert.throws(() => validateVerificationEnvironment({
-    lock, actual: { ...actual, redis: { ping: 'FAILED' } }, imageKey,
-  }), /Redis/);
-  assert.throws(() => validateVerificationEnvironment({
-    lock, actual: { ...actual, watch: { event: null, linuxVolume: true } }, imageKey,
-  }), /watch/);
+  assert.throws(
+    () =>
+      validateVerificationEnvironment({
+        lock,
+        actual: { ...actual, node: { ...actual.node, floor: '24.1.0' } },
+        imageKey,
+      }),
+    /floor/,
+  );
+  assert.throws(
+    () =>
+      validateVerificationEnvironment({
+        lock,
+        actual: { ...actual, browser: null },
+        imageKey,
+      }),
+    /browser/,
+  );
+  assert.throws(
+    () =>
+      validateVerificationEnvironment({
+        lock,
+        actual: { ...actual, browser: { ...actual.browser, launched: false } },
+        imageKey,
+      }),
+    /browser/,
+  );
+  assert.throws(
+    () =>
+      validateVerificationEnvironment({
+        lock,
+        actual: { ...actual, docker: { reachable: false, version: null } },
+        imageKey,
+      }),
+    /Docker/,
+  );
+  assert.throws(
+    () =>
+      validateVerificationEnvironment({
+        lock,
+        actual: { ...actual, docker: { ...actual.docker, cliVersion: '28.0.0' } },
+        imageKey,
+      }),
+    /Docker/,
+  );
+  assert.throws(
+    () =>
+      validateVerificationEnvironment({
+        lock,
+        actual: { ...actual, redis: { ping: 'PONG', image: 'redis:latest' } },
+        imageKey,
+      }),
+    /Redis/,
+  );
+  assert.throws(
+    () =>
+      validateVerificationEnvironment({
+        lock,
+        actual: { ...actual, redis: { ping: 'FAILED' } },
+        imageKey,
+      }),
+    /Redis/,
+  );
+  assert.throws(
+    () =>
+      validateVerificationEnvironment({
+        lock,
+        actual: { ...actual, watch: { event: null, linuxVolume: true } },
+        imageKey,
+      }),
+    /watch/,
+  );
   assert.throws(() => validateVerificationEnvironment({ lock, actual, imageKey: 'sha256:wrong' }), /image/);
-  assert.throws(() => validateVerificationEnvironment({
-    lock: { ...lock, browser: { ...lock.browser, version: '153.0.0.0' } }, actual, imageKey,
-  }), /image/);
+  assert.throws(
+    () =>
+      validateVerificationEnvironment({
+        lock: { ...lock, browser: { ...lock.browser, version: '153.0.0.0' } },
+        actual,
+        imageKey,
+      }),
+    /image/,
+  );
 });
 
 test('rejects a lock with tampered download hashes', () => {
   const lock = loadEnvironmentLock(lockPath);
   const recipe = readFileSync(dockerfilePath);
-  assert.throws(() => imageKeyFor({
-    ...lock, node: { ...lock.node, primary: { ...lock.node.primary, sha256: '' } },
-  }, recipe), /sha256/);
-  assert.throws(() => imageKeyFor({
-    ...lock, platform: { ...lock.platform, arch: 'amd64' },
-  }, recipe), /arm64/);
-  assert.notEqual(imageKeyFor(lock, recipe), imageKeyFor({
-    ...lock, bun: { ...lock.bun, '1.4.0': { ...lock.bun['1.4.0'], sha256: '0'.repeat(64) } },
-  }, recipe));
+  assert.throws(
+    () =>
+      imageKeyFor(
+        {
+          ...lock,
+          node: { ...lock.node, primary: { ...lock.node.primary, sha256: '' } },
+        },
+        recipe,
+      ),
+    /sha256/,
+  );
+  assert.throws(
+    () =>
+      imageKeyFor(
+        {
+          ...lock,
+          platform: { ...lock.platform, arch: 'amd64' },
+        },
+        recipe,
+      ),
+    /arm64/,
+  );
+  assert.notEqual(
+    imageKeyFor(lock, recipe),
+    imageKeyFor(
+      {
+        ...lock,
+        bun: { ...lock.bun, '1.4.0': { ...lock.bun['1.4.0'], sha256: '0'.repeat(64) } },
+      },
+      recipe,
+    ),
+  );
   assert.match(lock.browser.url, /\/linux-arm64\/chrome-linux-arm64\.zip$/);
   assert.match(lock.docker.url, /\/aarch64\/docker-28\.3\.3\.tgz$/);
 });

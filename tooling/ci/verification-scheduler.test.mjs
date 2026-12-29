@@ -5,7 +5,10 @@ import { executeVerificationTasks, verificationConcurrency } from './verificatio
 function deferred() {
   let resolve;
   let reject;
-  const promise = new Promise((yes, no) => { resolve = yes; reject = no; });
+  const promise = new Promise((yes, no) => {
+    resolve = yes;
+    reject = no;
+  });
   return { promise, resolve, reject };
 }
 
@@ -15,17 +18,21 @@ test('independent tasks overlap and downstream starts only after successful evid
   const started = deferred();
   const downstream = deferred();
   const seen = [];
-  const execution = executeVerificationTasks([
-    { id: 'first', dependencies: [] },
-    { id: 'second', dependencies: [] },
-    { id: 'dependent', dependencies: ['first'] },
-  ], 2, (task) => {
-    seen.push(task.id);
-    if (seen.length === 2) started.resolve();
-    if (task.id === 'first') return first.promise;
-    if (task.id === 'second') return second.promise;
-    downstream.resolve();
-  });
+  const execution = executeVerificationTasks(
+    [
+      { id: 'first', dependencies: [] },
+      { id: 'second', dependencies: [] },
+      { id: 'dependent', dependencies: ['first'] },
+    ],
+    2,
+    (task) => {
+      seen.push(task.id);
+      if (seen.length === 2) started.resolve();
+      if (task.id === 'first') return first.promise;
+      if (task.id === 'second') return second.promise;
+      downstream.resolve();
+    },
+  );
   await started.promise;
   assert.deepEqual(seen, ['first', 'second']);
   second.resolve();
@@ -43,20 +50,29 @@ test('failure stops admission and waits for every in-flight task before rejectin
   const inFlight = deferred();
   const started = deferred();
   const seen = [];
-  const execution = executeVerificationTasks([
-    { id: 'failed', dependencies: [] },
-    { id: 'in-flight', dependencies: [] },
-    { id: 'downstream', dependencies: ['failed'] },
-    { id: 'other', dependencies: [] },
-  ], 2, (task) => {
-    seen.push(task.id);
-    if (seen.length === 2) started.resolve();
-    return task.id === 'failed' ? failed.promise : inFlight.promise;
-  });
+  const execution = executeVerificationTasks(
+    [
+      { id: 'failed', dependencies: [] },
+      { id: 'in-flight', dependencies: [] },
+      { id: 'downstream', dependencies: ['failed'] },
+      { id: 'other', dependencies: [] },
+    ],
+    2,
+    (task) => {
+      seen.push(task.id);
+      if (seen.length === 2) started.resolve();
+      return task.id === 'failed' ? failed.promise : inFlight.promise;
+    },
+  );
   let settled = false;
   const outcome = execution.then(
-    () => { settled = true; },
-    (error) => { settled = true; return error; },
+    () => {
+      settled = true;
+    },
+    (error) => {
+      settled = true;
+      return error;
+    },
   );
   await started.promise;
   failed.reject(new Error('task log says broken'));
@@ -75,9 +91,14 @@ test('rejects invalid concurrency and unresolved dependencies', async () => {
     assert.throws(() => verificationConcurrency(value, 16), /positive integer/u);
   }
   assert.equal(verificationConcurrency('8', 3), 3);
-  await assert.rejects(executeVerificationTasks([{ id: 'orphan', dependencies: ['missing'] }], 2, () => {}),
-    /unresolved dependencies/u);
-  await assert.rejects(executeVerificationTasks([], 0, () => {}), /positive integer/u);
+  await assert.rejects(
+    executeVerificationTasks([{ id: 'orphan', dependencies: ['missing'] }], 2, () => {}),
+    /unresolved dependencies/u,
+  );
+  await assert.rejects(
+    executeVerificationTasks([], 0, () => {}),
+    /positive integer/u,
+  );
 });
 
 test('default concurrency respects the Docker backend memory rather than host memory', () => {

@@ -24,7 +24,13 @@ type Observations = {
     readonly groups?: {
       readonly count: number;
       readonly declared: readonly string[];
-      readonly results: readonly { readonly file: string; readonly id: string; readonly name: string; readonly status: string; readonly reason?: string }[];
+      readonly results: readonly {
+        readonly file: string;
+        readonly id: string;
+        readonly name: string;
+        readonly status: string;
+        readonly reason?: string;
+      }[];
     };
     readonly selection?: readonly (readonly [string, string, string])[];
     readonly optionsMatch?: boolean;
@@ -87,9 +93,18 @@ export type VerificationTaskResult = Observations & {
     readonly signal: string | null;
     readonly spawnError: string | null;
     readonly identityBefore: { readonly headSha: string; readonly treeSha: string; readonly statusDigest: string };
-    readonly identityAfter: { readonly headSha: string; readonly treeSha: string; readonly statusDigest: string } | null;
+    readonly identityAfter: {
+      readonly headSha: string;
+      readonly treeSha: string;
+      readonly statusDigest: string;
+    } | null;
   }[];
-  readonly logs: readonly { readonly commandIndex: number; readonly path: string; readonly digest: string; readonly origin: string }[];
+  readonly logs: readonly {
+    readonly commandIndex: number;
+    readonly path: string;
+    readonly digest: string;
+    readonly origin: string;
+  }[];
   readonly artifacts: readonly { readonly path: string; readonly digest: string; readonly size: number }[];
   readonly startedAt: string;
   readonly completedAt: string;
@@ -97,24 +112,40 @@ export type VerificationTaskResult = Observations & {
 
 export function validatePlan(plan: VerificationPlan, catalogRoot?: string): VerificationPlan;
 export function validateTaskResult(
-  plan: VerificationPlan, task: VerificationPlan['tasks'][number],
-  result: VerificationTaskResult, output: string, artifacts: string,
+  plan: VerificationPlan,
+  task: VerificationPlan['tasks'][number],
+  result: VerificationTaskResult,
+  output: string,
+  artifacts: string,
 ): VerificationTaskResult;
 export function aggregateResults(
-  plan: VerificationPlan, output: string, artifacts: string,
+  plan: VerificationPlan,
+  output: string,
+  artifacts: string,
   jobResults?: Readonly<Record<string, { readonly result: string }>> | null,
   catalogRoot?: string,
 ): VerificationTaskResult[];
 export function restoreBuildInputs(
-  plan: VerificationPlan, task: VerificationPlan['tasks'][number], artifacts: string, root: string, metadataDigest: string,
+  plan: VerificationPlan,
+  task: VerificationPlan['tasks'][number],
+  artifacts: string,
+  root: string,
+  metadataDigest: string,
 ): { outputs: ReturnType<typeof buildOutputs>; installationDigest: string } | undefined;
 export function installationDigest(root: string): string;
 export function inspectTaskTools(
-  lock: VerificationPlan['environment']['lock'], task: VerificationPlan['tasks'][number], cwd: string, env: NodeJS.ProcessEnv,
+  lock: VerificationPlan['environment']['lock'],
+  task: VerificationPlan['tasks'][number],
+  cwd: string,
+  env: NodeJS.ProcessEnv,
 ): { node: string; pnpm?: string; npm?: string };
 export function runTask(
-  plan: VerificationPlan, taskId: string, output: string,
-  artifacts: string, planPath: string, sourceRoot?: string,
+  plan: VerificationPlan,
+  taskId: string,
+  output: string,
+  artifacts: string,
+  planPath: string,
+  sourceRoot?: string,
 ): VerificationTaskResult;
 export function main(argv?: readonly string[]): void;
 
@@ -127,27 +158,39 @@ type HostLaunch = {
   readonly planDigest: string;
 };
 
-export type VerificationHostResult = Observations & HostLaunch & {
-  readonly driver: { readonly node: string; readonly platform: string; readonly arch: string };
-  readonly checkout: string;
-  readonly root: string;
-  readonly reports: readonly { readonly path: string; readonly digest: string }[];
-  readonly status: 'passed' | 'failed';
-  readonly commands: readonly {
-    readonly command: VerificationPlan['hostChecks'][number];
-    readonly startedAt: string;
-    readonly finishedAt: string;
-    readonly stdoutBytes: number;
-    readonly stderrBytes: number;
-    readonly exitCode: number | null;
-    readonly signal: string | null;
-    readonly spawnError: string | null;
-  }[];
-  readonly logs: readonly { readonly path: string; readonly digest: string; readonly origin: string }[];
-};
-export function recordHostLaunch(plan: VerificationPlan, output: string, startedAt: string, laneReview?: LaneReview): HostLaunch;
+export type VerificationHostResult = Observations &
+  HostLaunch & {
+    readonly driver: { readonly node: string; readonly platform: string; readonly arch: string };
+    readonly checkout: string;
+    readonly root: string;
+    readonly reports: readonly { readonly path: string; readonly digest: string }[];
+    readonly status: 'passed' | 'failed';
+    readonly commands: readonly {
+      readonly command: VerificationPlan['hostChecks'][number];
+      readonly startedAt: string;
+      readonly finishedAt: string;
+      readonly stdoutBytes: number;
+      readonly stderrBytes: number;
+      readonly exitCode: number | null;
+      readonly signal: string | null;
+      readonly spawnError: string | null;
+    }[];
+    readonly logs: readonly { readonly path: string; readonly digest: string; readonly origin: string }[];
+  };
+export function recordHostLaunch(
+  plan: VerificationPlan,
+  output: string,
+  startedAt: string,
+  laneReview?: LaneReview,
+): HostLaunch;
 export function runLaunchedHostChecks(
-  plan: VerificationPlan, launch: HostLaunch, paths: { readonly output: string; readonly sourceRoot: string },
+  plan: VerificationPlan,
+  launch: HostLaunch,
+  paths: { readonly output: string; readonly sourceRoot: string },
 ): VerificationHostResult;
 export function runHostChecks(plan: VerificationPlan, output: string, sourceRoot?: string): VerificationHostResult;
-export function validateHostChecks(plan: VerificationPlan, result: VerificationHostResult, output: string): VerificationHostResult;
+export function validateHostChecks(
+  plan: VerificationPlan,
+  result: VerificationHostResult,
+  output: string,
+): VerificationHostResult;

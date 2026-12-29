@@ -7,9 +7,9 @@ import { digest } from './local-verification.mjs';
 import { acquiredZip } from './verification-outputs.mjs';
 
 for (const name of ['build.json', 'build.tar', 'runtime-floor.tar']) {
-  test(`receipt: duplicate ${name} reference with exact bytes -> reject without requiring a disk change`, t => {
+  test(`receipt: duplicate ${name} reference with exact bytes -> reject without requiring a disk change`, (t) => {
     const fixture = evidence(t);
-    const ref = fixture.receipt.artifacts.find(item => item.path.endsWith(`/${name}`));
+    const ref = fixture.receipt.artifacts.find((item) => item.path.endsWith(`/${name}`));
     fixture.receipt.artifacts.push({ ...ref });
 
     const checked = fixture.inspect(fixture.task('build'));
@@ -21,15 +21,22 @@ for (const name of ['build.json', 'build.tar', 'runtime-floor.tar']) {
   });
 }
 
-for (const [name, registered] of [['build.json', true], ['build.tar', false], ['runtime-floor.tar', true]]) {
-  test(`artifact directory: extra ${name}, registered=${registered} -> reject at both consumers`, t => {
+for (const [name, registered] of [
+  ['build.json', true],
+  ['build.tar', false],
+  ['runtime-floor.tar', true],
+]) {
+  test(`artifact directory: extra ${name}, registered=${registered} -> reject at both consumers`, (t) => {
     const fixture = evidence(t);
     const root = join(dirname(fixture.output), 'artifacts');
     const bytes = readFileSync(join(root, name));
     mkdirSync(join(root, 'earlier'));
     writeFileSync(join(root, 'earlier', name), bytes);
     if (registered) {
-      fixture.receipt.artifacts.push({ path: `${dirname(fixture.receipt.artifacts[0].path)}/earlier/${name}`, digest: digest(bytes) });
+      fixture.receipt.artifacts.push({
+        path: `${dirname(fixture.receipt.artifacts[0].path)}/earlier/${name}`,
+        digest: digest(bytes),
+      });
     }
 
     const checked = fixture.inspect(fixture.task('build'));
@@ -40,8 +47,11 @@ for (const [name, registered] of [['build.json', true], ['build.tar', false], ['
   });
 }
 
-for (const [alias, link] of [['hardlink', linkSync], ['symlink', symlinkSync]]) {
-  test(`artifact: ${alias} to a matching external archive -> reject`, t => {
+for (const [alias, link] of [
+  ['hardlink', linkSync],
+  ['symlink', symlinkSync],
+]) {
+  test(`artifact: ${alias} to a matching external archive -> reject`, (t) => {
     const fixture = evidence(t);
     const root = dirname(fixture.output);
     const path = join(root, 'artifacts/build.tar');
@@ -56,7 +66,7 @@ for (const [alias, link] of [['hardlink', linkSync], ['symlink', symlinkSync]]) 
   });
 }
 
-test('artifact: unrelated task cannot co-own a required producer file', t => {
+test('artifact: unrelated task cannot co-own a required producer file', (t) => {
   const fixture = evidence(t);
   const task = fixture.task('static');
   task.artifacts.push(fixture.task('build').artifacts[0]);
@@ -68,15 +78,18 @@ test('artifact: unrelated task cannot co-own a required producer file', t => {
   assert.throws(checked.native, /artifact owner/u);
 });
 
-test('artifact: rehashing bundle and metadata references does not replace the independent output record', t => {
+test('artifact: rehashing bundle and metadata references does not replace the independent output record', (t) => {
   const fixture = evidence(t);
   const build = fixture.task('build');
   const root = join(dirname(fixture.output), 'artifacts');
   const replace = (name, bytes) => {
     const hash = digest(bytes);
     writeFileSync(join(root, name), bytes);
-    Object.assign(build.artifacts.find(item => item.path === name), { digest: hash, size: Buffer.byteLength(bytes) });
-    fixture.receipt.artifacts.find(item => item.path.endsWith(`/${name}`)).digest = hash;
+    Object.assign(
+      build.artifacts.find((item) => item.path === name),
+      { digest: hash, size: Buffer.byteLength(bytes) },
+    );
+    fixture.receipt.artifacts.find((item) => item.path.endsWith(`/${name}`)).digest = hash;
     return hash;
   };
   build.buildMetadata.files['runtime-floor.tar'] = replace('runtime-floor.tar', 'other run');
@@ -94,7 +107,7 @@ test('artifact: rehashing bundle and metadata references does not replace the in
   assert.throws(checked.native, /build metadata source/u);
 });
 
-test('CI ZIP: one authenticated sibling, never a prior run or an alias', t => {
+test('CI ZIP: one authenticated sibling, never a prior run or an alias', (t) => {
   const fixture = evidence(t);
   const root = dirname(fixture.output);
   const artifacts = join(root, 'artifacts');
@@ -108,8 +121,12 @@ test('CI ZIP: one authenticated sibling, never a prior run or an alias', t => {
   assert.throws(() => acquiredZip(artifacts), /ZIP inventory/u);
 });
 
-for (const [id, defect] of [['runtime-floor', 'self-test'], ['build', 'runtime-only'], ['runtime-floor', 'failed behavior']]) {
-  test(`runtime-floor: ${defect} log despite current digest and owner -> reject`, t => {
+for (const [id, defect] of [
+  ['runtime-floor', 'self-test'],
+  ['build', 'runtime-only'],
+  ['runtime-floor', 'failed behavior'],
+]) {
+  test(`runtime-floor: ${defect} log despite current digest and owner -> reject`, (t) => {
     const fixture = evidence(t);
     const task = fixture.task(id);
     const donor = fixture.task(defect === 'self-test' ? 'build' : 'runtime-floor');

@@ -5,13 +5,20 @@ export function verificationConcurrency(value, taskCount, resources) {
     }
     return Math.min(Number(value), taskCount);
   }
-  if (!Number.isSafeInteger(resources?.cpus) || resources.cpus < 1
-    || !Number.isSafeInteger(resources?.memoryBytes) || resources.memoryBytes < 1) {
+  if (
+    !Number.isSafeInteger(resources?.cpus) ||
+    resources.cpus < 1 ||
+    !Number.isSafeInteger(resources?.memoryBytes) ||
+    resources.memoryBytes < 1
+  ) {
     throw new TypeError('verification requires Docker CPU and memory capacity');
   }
   // Each task has an isolated Docker workspace and may run its own test worker.
-  return Math.min(taskCount, Math.max(1, Math.floor(resources.cpus / 2)),
-    Math.max(1, Math.floor(resources.memoryBytes / (2 * 1024 ** 3))));
+  return Math.min(
+    taskCount,
+    Math.max(1, Math.floor(resources.cpus / 2)),
+    Math.max(1, Math.floor(resources.memoryBytes / (2 * 1024 ** 3))),
+  );
 }
 
 export async function executeVerificationTasks(tasks, concurrency, execute) {
@@ -26,8 +33,8 @@ export async function executeVerificationTasks(tasks, concurrency, execute) {
   while (completed.size < tasks.length && !failure) {
     for (const task of tasks) {
       if (running.size >= concurrency) break;
-      if (completed.has(task.id) || running.has(task.id)
-        || !task.dependencies.every((id) => completed.has(id))) continue;
+      if (completed.has(task.id) || running.has(task.id) || !task.dependencies.every((id) => completed.has(id)))
+        continue;
       // Defer the execution to the next microtask so a synchronous throw is
       // handled exactly like a rejected child process.
       const pending = Promise.resolve().then(() => execute(task));
@@ -45,12 +52,17 @@ export async function executeVerificationTasks(tasks, concurrency, execute) {
       failure = new Error('verification tasks have unresolved dependencies');
       break;
     }
-    if (!finished.length) await new Promise((resolve) => { notify = resolve; });
+    if (!finished.length)
+      await new Promise((resolve) => {
+        notify = resolve;
+      });
     notify = null;
     for (const settled of finished.splice(0)) {
       running.delete(settled.taskId);
       if (settled.error !== undefined) {
-        failure ??= new Error(`${settled.taskId}: ${settled.error instanceof Error ? settled.error.message : String(settled.error)}`);
+        failure ??= new Error(
+          `${settled.taskId}: ${settled.error instanceof Error ? settled.error.message : String(settled.error)}`,
+        );
       } else {
         completed.add(settled.taskId);
       }
@@ -60,7 +72,9 @@ export async function executeVerificationTasks(tasks, concurrency, execute) {
   const remaining = await Promise.all(running.values());
   for (const settled of remaining) {
     if (settled.error !== undefined) {
-      failure ??= new Error(`${settled.taskId}: ${settled.error instanceof Error ? settled.error.message : String(settled.error)}`);
+      failure ??= new Error(
+        `${settled.taskId}: ${settled.error instanceof Error ? settled.error.message : String(settled.error)}`,
+      );
     }
   }
   if (failure) throw failure;

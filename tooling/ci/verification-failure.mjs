@@ -1,6 +1,6 @@
 // Preserve occurrence order in the CLI message as well as the exception:
 // JSON and stderr do not serialize Error.cause or AggregateError.errors.
-export const message = error => error instanceof Error ? error.message : String(error);
+export const message = (error) => (error instanceof Error ? error.message : String(error));
 
 export async function runStage(stages, id, execute) {
   const stage = { id, status: 'running' };
@@ -20,8 +20,9 @@ export async function runStage(stages, id, execute) {
 // A failed worker can retain complete, successful commands (e.g. volume
 // cleanup). Neither a changed status nor a new digest clears that failure.
 export function hasFailure(record) {
-  return ['reason', 'unreadableProgress', 'failureId', 'recordedAt', 'step', 'evidence']
-    .some(key => record[key] !== undefined && record[key] !== null);
+  return ['reason', 'unreadableProgress', 'failureId', 'recordedAt', 'step', 'evidence'].some(
+    (key) => record[key] !== undefined && record[key] !== null,
+  );
 }
 
 export function passed(record) {
@@ -29,8 +30,12 @@ export function passed(record) {
 }
 
 export function passedResult(result, owner) {
-  return passed(result) && result.stage === (owner === 'host-checks' ? undefined : 'execution')
-    && Array.isArray(result.observations) && result.observations.every(passed);
+  return (
+    passed(result) &&
+    result.stage === (owner === 'host-checks' ? undefined : 'execution') &&
+    Array.isArray(result.observations) &&
+    result.observations.every(passed)
+  );
 }
 
 export function passedCommand(command) {
@@ -39,7 +44,9 @@ export function passedCommand(command) {
 
 export function subsequent(primary, secondary) {
   if (primary === undefined) return secondary;
-  return new AggregateError([primary, secondary], `${message(primary)}\nSecondary: ${message(secondary)}`, { cause: primary });
+  return new AggregateError([primary, secondary], `${message(primary)}\nSecondary: ${message(secondary)}`, {
+    cause: primary,
+  });
 }
 
 export function withCleanup(operation, ...cleanups) {
@@ -51,8 +58,11 @@ export function withCleanup(operation, ...cleanups) {
     errors.push(error);
   }
   for (const cleanup of cleanups) {
-    try { cleanup(); }
-    catch (error) { errors.push(error); }
+    try {
+      cleanup();
+    } catch (error) {
+      errors.push(error);
+    }
   }
   if (errors.length) throw errors.reduce(subsequent);
   return value;

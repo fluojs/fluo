@@ -1,33 +1,72 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  copyFileSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readlinkSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 
 import { buildVerificationPlan, digest, semanticPlanDigest } from './local-verification.mjs';
 import { buildOutputs } from './prepared-build.mjs';
-import { bindFixtureLogs, executionFixture, fixtureBuild, fixtureInterval, fixtureLog, fixtureTap } from './fixtures/execution.mjs';
+import {
+  bindFixtureLogs,
+  executionFixture,
+  fixtureBuild,
+  fixtureInterval,
+  fixtureLog,
+  fixtureTap,
+} from './fixtures/execution.mjs';
 import { fixtureMarker } from './fixtures/command-capture.mjs';
 import { executionReports, observeCommand } from './verification-observer.mjs';
 import { taskNetwork } from './verification-loopback.mjs';
-import { aggregateResults, installationDigest, restoreBuildInputs, runHostChecks, validateHostChecks, validatePlan, validateTaskResult } from './verification-runner.mjs';
+import {
+  aggregateResults,
+  installationDigest,
+  restoreBuildInputs,
+  runHostChecks,
+  validateHostChecks,
+  validatePlan,
+  validateTaskResult,
+} from './verification-runner.mjs';
 import { collectIdentity } from './verify-local.mjs';
 
 const script = new URL('./verification-runner.mjs', import.meta.url).pathname;
 const run = (name, args, cwd) => {
-  const result = spawnSync(name, args, { cwd, encoding: 'utf8', timeout: 180_000,
-    env: { ...process.env, COPYFILE_DISABLE: '1' } });
+  const result = spawnSync(name, args, {
+    cwd,
+    encoding: 'utf8',
+    timeout: 180_000,
+    env: { ...process.env, COPYFILE_DISABLE: '1' },
+  });
   assert.equal(result.status, 0, `${name} ${args.join(' ')}: ${result.stderr}`);
   return result.stdout.trim();
 };
 const fixtureIdentity = {
-  baseRef: 'a'.repeat(40), baseSha: 'a'.repeat(40), changedFilesDigest: digest(''), clean: true,
-  diffDigest: 'c'.repeat(64), headSha: 'a'.repeat(40), mergeBase: 'a'.repeat(40),
-  root: '/fixture', treeSha: 'd'.repeat(40), worktreeStatusDigest: 'e'.repeat(64),
+  baseRef: 'a'.repeat(40),
+  baseSha: 'a'.repeat(40),
+  changedFilesDigest: digest(''),
+  clean: true,
+  diffDigest: 'c'.repeat(64),
+  headSha: 'a'.repeat(40),
+  mergeBase: 'a'.repeat(40),
+  root: '/fixture',
+  treeSha: 'd'.repeat(40),
+  worktreeStatusDigest: 'e'.repeat(64),
 };
 
-test('Node execution: NODE_OPTIONS filters a real run without changing argv -> rejects the partial result', t => {
+test('Node execution: NODE_OPTIONS filters a real run without changing argv -> rejects the partial result', (t) => {
   const directory = mkdtempSync(join(tmpdir(), 'fluo-filtered-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const root = realpathSync(directory);
@@ -35,23 +74,58 @@ test('Node execution: NODE_OPTIONS filters a real run without changing argv -> r
   const command = { executable: 'node', argv: ['--test', 'sample.mjs'] };
   const task = { id: 'host', commands: [command] };
   const startedAt = new Date().toISOString();
-  const binding = { taskId: 'host', index: 0, attempt: 'current', launchStartedAt: startedAt, commandStartedAt: new Date().toISOString() };
+  const binding = {
+    taskId: 'host',
+    index: 0,
+    attempt: 'current',
+    launchStartedAt: startedAt,
+    commandStartedAt: new Date().toISOString(),
+  };
   for (const filtered of [false, true]) {
     const output = join(root, filtered ? 'filtered' : 'complete');
     mkdirSync(output);
-    const { result, observations } = observeCommand({ root, output, binding, suites: [{ runner: 'node', scope: 'host' }] },
-      command, observer => spawnSync(process.execPath, command.argv, { cwd: root, encoding: 'utf8',
-        env: { ...process.env, ...observer, NODE_TEST_CONTEXT: undefined,
-          NODE_OPTIONS: observer.NODE_OPTIONS + (filtered ? ' --test-name-pattern=^one' : '') } }));
+    const { result, observations } = observeCommand(
+      { root, output, binding, suites: [{ runner: 'node', scope: 'host' }] },
+      command,
+      (observer) =>
+        spawnSync(process.execPath, command.argv, {
+          cwd: root,
+          encoding: 'utf8',
+          env: {
+            ...process.env,
+            ...observer,
+            NODE_TEST_CONTEXT: undefined,
+            NODE_OPTIONS: observer.NODE_OPTIONS + (filtered ? ' --test-name-pattern=^one' : ''),
+          },
+        }),
+    );
     assert.equal(result.status, 0, result.stderr);
     assert.equal(observations[0].count, filtered ? 1 : 2);
     assert.deepEqual(observations[0].argv, command.argv);
     writeFileSync(join(output, 'host-check-0.log'), result.stdout + result.stderr);
 
-    const capture = bindFixtureLogs({ attempt: binding.attempt, startedAt, root, observations, driver: { node: process.version }, reports: [],
-      commands: [{ command, startedAt: binding.commandStartedAt, finishedAt: new Date().toISOString(),
-        exitCode: result.status, signal: result.signal, spawnError: null }],
-      logs: [{ path: 'host-check-0.log', digest: digest(result.stdout + result.stderr) }] }, output);
+    const capture = bindFixtureLogs(
+      {
+        attempt: binding.attempt,
+        startedAt,
+        root,
+        observations,
+        driver: { node: process.version },
+        reports: [],
+        commands: [
+          {
+            command,
+            startedAt: binding.commandStartedAt,
+            finishedAt: new Date().toISOString(),
+            exitCode: result.status,
+            signal: result.signal,
+            spawnError: null,
+          },
+        ],
+        logs: [{ path: 'host-check-0.log', digest: digest(result.stdout + result.stderr) }],
+      },
+      output,
+    );
     const verify = () => executionReports(task, capture, output);
 
     if (filtered) assert.throws(verify, /invocation host/u);
@@ -59,25 +133,34 @@ test('Node execution: NODE_OPTIONS filters a real run without changing argv -> r
   }
 });
 
-test('Vitest: failed suite setup with skipped children -> retains failed module, not an intentional skip', t => {
+test('Vitest: failed suite setup with skipped children -> retains failed module, not an intentional skip', (t) => {
   const root = mkdtempSync(join(tmpdir(), 'fluo-suite-setup-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const modules = new URL('../../node_modules', import.meta.url).pathname;
   symlinkSync(modules, join(root, 'node_modules'));
-  writeFileSync(join(root, 'setup.test.mjs'), `
+  writeFileSync(
+    join(root, 'setup.test.mjs'),
+    `
     import { beforeAll, describe, test } from 'vitest';
     test('control', () => {});
     describe('initialization', () => {
       beforeAll(() => { throw new Error('setup failed before assertion'); });
       test('never entered', () => {});
     });
-  `);
+  `,
+  );
   const command = { executable: 'node', argv: [join(modules, 'vitest/vitest.mjs'), 'run'] };
 
-  const { result, observations } = observeCommand({ root, binding: { index: 0 },
-    suites: [{ runner: 'vitest' }] }, command, observer => spawnSync(process.execPath, command.argv, {
-    cwd: root, encoding: 'utf8', env: { ...process.env, NODE_TEST_CONTEXT: undefined, ...observer },
-  }));
+  const { result, observations } = observeCommand(
+    { root, binding: { index: 0 }, suites: [{ runner: 'vitest' }] },
+    command,
+    (observer) =>
+      spawnSync(process.execPath, command.argv, {
+        cwd: root,
+        encoding: 'utf8',
+        env: { ...process.env, NODE_TEST_CONTEXT: undefined, ...observer },
+      }),
+  );
 
   assert.equal(result.status, 1, result.stderr);
   assert.match(result.stderr, /setup failed before assertion/u);
@@ -86,7 +169,7 @@ test('Vitest: failed suite setup with skipped children -> retains failed module,
   assert.deepEqual(observations[0].modules, [
     { file: 'setup.test.mjs', status: 'failed', failedSuites: ['initialization'] },
   ]);
-  assert.equal(observations[0].cases.find(item => item.name.endsWith('never entered')).status, 'skipped');
+  assert.equal(observations[0].cases.find((item) => item.name.endsWith('never entered')).status, 'skipped');
 });
 
 test('prepared Linux networking: package shards get separate loopbacks but native portability keeps host access', () => {
@@ -104,8 +187,10 @@ test('prepared Linux networking: package shards get separate loopbacks but nativ
 test('rejects missing task, cycles and unprovided capabilities in the frozen DAG', () => {
   // Given: A real catalog is resolved into the same plan consumed by CLI and workflow.
   const changedFiles = ['tooling/ci/verification-runner.mjs'];
-  const plan = buildVerificationPlan({ changedFiles,
-    identity: { ...fixtureIdentity, changedFilesDigest: digest(changedFiles.join('\n')) } });
+  const plan = buildVerificationPlan({
+    changedFiles,
+    identity: { ...fixtureIdentity, changedFilesDigest: digest(changedFiles.join('\n')) },
+  });
   // When / Then: No silent reduction of required work is accepted.
   assert.equal(validatePlan(plan), plan);
   assert.throws(() => validatePlan({ ...plan, tasks: plan.tasks.slice(1) }), /stale|malformed/u);
@@ -138,20 +223,39 @@ test('build archive restoration keeps executable, symlink and generated CLI meta
   writeFileSync(join(build, 'packages/cli/dist/cli.js'), '#!/usr/bin/env node\n');
   chmodSync(join(build, 'packages/cli/dist/cli.js'), 0o755);
   symlinkSync('cli.js', join(build, 'packages/cli/dist/fluo'));
-  writeFileSync(join(build, 'packages/cli/src/new/published-internal-dependencies.ts'), 'export const generated = true;\n');
+  writeFileSync(
+    join(build, 'packages/cli/src/new/published-internal-dependencies.ts'),
+    'export const generated = true;\n',
+  );
   for (const directory of [build, target]) {
     mkdirSync(join(directory, 'packages/cli/src/new'), { recursive: true });
     writeFileSync(join(directory, 'packages/cli/package.json'), '{"scripts":{"build":"fixture"}}');
   }
-  writeFileSync(join(target, 'packages/cli/src/new/published-internal-dependencies.ts'), 'export const generated = true;\n');
-  run('tar', ['-cf', join(artifacts, 'build.tar'), 'packages/cli/dist',
-    'packages/cli/src/new/published-internal-dependencies.ts'], build);
+  writeFileSync(
+    join(target, 'packages/cli/src/new/published-internal-dependencies.ts'),
+    'export const generated = true;\n',
+  );
+  run(
+    'tar',
+    [
+      '-cf',
+      join(artifacts, 'build.tar'),
+      'packages/cli/dist',
+      'packages/cli/src/new/published-internal-dependencies.ts',
+    ],
+    build,
+  );
   const plan = buildVerificationPlan({ changedFiles: [], identity: fixtureIdentity });
   const task = { runtime: 'primary', inputs: ['build.tar'] };
   const metadata = {
-    headSha: plan.source.headSha, treeSha: plan.source.treeSha, imageKey: plan.environment.imageKey,
-    planDigest: plan.semanticDigest, buildDirectories: [], runtime: plan.environment.lock.node.primary.version,
-    outputDigest: digest(JSON.stringify(buildOutputs(build))), installationDigest: installationDigest(build),
+    headSha: plan.source.headSha,
+    treeSha: plan.source.treeSha,
+    imageKey: plan.environment.imageKey,
+    planDigest: plan.semanticDigest,
+    buildDirectories: [],
+    runtime: plan.environment.lock.node.primary.version,
+    outputDigest: digest(JSON.stringify(buildOutputs(build))),
+    installationDigest: installationDigest(build),
     files: { 'build.tar': digest(readFileSync(join(artifacts, 'build.tar'))) },
   };
   writeFileSync(join(artifacts, 'build.json'), JSON.stringify(metadata));
@@ -162,7 +266,10 @@ test('build archive restoration keeps executable, symlink and generated CLI meta
   // Then: The real filesystem semantics and generated metadata survive.
   assert.ok(lstatSync(join(target, 'packages/cli/dist/cli.js')).mode & 0o111);
   assert.equal(readlinkSync(join(target, 'packages/cli/dist/fluo')), 'cli.js');
-  assert.match(readFileSync(join(target, 'packages/cli/src/new/published-internal-dependencies.ts'), 'utf8'), /generated = true/u);
+  assert.match(
+    readFileSync(join(target, 'packages/cli/src/new/published-internal-dependencies.ts'), 'utf8'),
+    /generated = true/u,
+  );
   const archive = join(artifacts, 'build.tar');
   writeFileSync(archive, 'tampered');
   assert.throws(() => restoreBuildInputs(plan, task, artifacts, target, pinned), /tampered/u);
@@ -183,21 +290,44 @@ test('aggregate CLI rejects missing, failed, cancelled and skipped required work
   mkdirSync(join(root, 'artifacts'));
   for (const result of ['success', 'failure', 'cancelled', 'skipped']) {
     // When / Then: Workflow status alone never certifies missing task evidence.
-    const process = spawnSync(processExec(), [script, '--plan', path, '--aggregate',
-      '--output', join(root, 'results'), '--artifacts', join(root, 'artifacts')], {
-      env: { ...globalThis.process.env, VERIFICATION_RESULTS: JSON.stringify({
-        plan: { result: 'success' }, build: { result }, verification: { result: 'success' },
-        compatibility: { result: 'success' }, host: { result: 'success' },
-      }) },
-      encoding: 'utf8',
-    });
+    const process = spawnSync(
+      processExec(),
+      [
+        script,
+        '--plan',
+        path,
+        '--aggregate',
+        '--output',
+        join(root, 'results'),
+        '--artifacts',
+        join(root, 'artifacts'),
+      ],
+      {
+        env: {
+          ...globalThis.process.env,
+          VERIFICATION_RESULTS: JSON.stringify({
+            plan: { result: 'success' },
+            build: { result },
+            verification: { result: 'success' },
+            compatibility: { result: 'success' },
+            host: { result: 'success' },
+          }),
+        },
+        encoding: 'utf8',
+      },
+    );
     assert.notEqual(process.status, 0, result);
     assert.match(process.stderr, result === 'success' ? /missing task/u : /job failed/u);
   }
   assert.throws(() => aggregateResults(plan, join(root, 'results'), join(root, 'artifacts')), /missing task/u);
-  assert.throws(() => aggregateResults(plan, join(root, 'results'), join(root, 'artifacts'), {
-    plan: { result: 'success' }, build: { result: 'success' },
-  }), /job failed/u);
+  assert.throws(
+    () =>
+      aggregateResults(plan, join(root, 'results'), join(root, 'artifacts'), {
+        plan: { result: 'success' },
+        build: { result: 'success' },
+      }),
+    /job failed/u,
+  );
 });
 
 test('restoreBuildInputs: full archive from another plan -> no extracted files', (t) => {
@@ -208,11 +338,18 @@ test('restoreBuildInputs: full archive from another plan -> no extracted files',
   const plan = buildVerificationPlan({ changedFiles: [], identity: fixtureIdentity });
   writeFileSync(join(root, 'payload'), 'foreign output');
   run('tar', ['-cf', 'build.tar', 'payload'], root);
-  writeFileSync(join(root, 'build.json'), JSON.stringify({
-    headSha: plan.source.headSha, treeSha: plan.source.treeSha, imageKey: plan.environment.imageKey,
-    planDigest: 'b'.repeat(64), buildDirectories: [], runtime: plan.environment.lock.node.primary.version,
-    files: { 'build.tar': digest(readFileSync(join(root, 'build.tar'))) },
-  }));
+  writeFileSync(
+    join(root, 'build.json'),
+    JSON.stringify({
+      headSha: plan.source.headSha,
+      treeSha: plan.source.treeSha,
+      imageKey: plan.environment.imageKey,
+      planDigest: 'b'.repeat(64),
+      buildDirectories: [],
+      runtime: plan.environment.lock.node.primary.version,
+      files: { 'build.tar': digest(readFileSync(join(root, 'build.tar'))) },
+    }),
+  );
 
   assert.throws(() => restoreBuildInputs(plan, { inputs: ['build.tar'] }, root, target), /inventory mismatch/u);
   assert.throws(() => readFileSync(join(target, 'payload')), { code: 'ENOENT' });
@@ -251,14 +388,19 @@ test('restoreBuildInputs: unrelated command-like archive entry -> rejects data w
   run('tar', ['-cf', 'build.tar', entry], root);
   const plan = buildVerificationPlan({ changedFiles: [], identity: fixtureIdentity });
   const metadata = JSON.stringify({
-    ...plan.source, imageKey: plan.environment.imageKey, planDigest: plan.semanticDigest,
-    buildDirectories: [], runtime: plan.environment.lock.node.primary.version,
+    ...plan.source,
+    imageKey: plan.environment.imageKey,
+    planDigest: plan.semanticDigest,
+    buildDirectories: [],
+    runtime: plan.environment.lock.node.primary.version,
     files: { 'build.tar': digest(readFileSync(join(root, 'build.tar'))) },
   });
   writeFileSync(join(root, 'build.json'), metadata);
 
-  assert.throws(() => restoreBuildInputs(plan, { runtime: 'primary', inputs: ['build.tar'] }, root, target,
-    digest(metadata)), /archive entry/u);
+  assert.throws(
+    () => restoreBuildInputs(plan, { runtime: 'primary', inputs: ['build.tar'] }, root, target, digest(metadata)),
+    /archive entry/u,
+  );
   for (const path of [join(target, entry), join(target, 'DO_NOT_RUN'), join(root, 'DO_NOT_RUN')]) {
     assert.throws(() => lstatSync(path), { code: 'ENOENT' });
   }
@@ -275,9 +417,13 @@ test('restoreBuildInputs: scoped archive -> authentic selected plan and output p
   mkdirSync(artifacts);
   writeFileSync(join(source, 'packages/email/dist/index.d.ts'), 'export declare const value: number;\n');
   const changedFiles = ['packages/email/src/index.ts'];
-  const plan = buildVerificationPlan({ changedFiles, identity: {
-    ...fixtureIdentity, changedFilesDigest: digest(changedFiles.join('\n')),
-  } });
+  const plan = buildVerificationPlan({
+    changedFiles,
+    identity: {
+      ...fixtureIdentity,
+      changedFilesDigest: digest(changedFiles.join('\n')),
+    },
+  });
   for (const path of plan.selection.buildDirectories) {
     mkdirSync(join(source, path, 'dist'), { recursive: true });
     mkdirSync(join(target, path), { recursive: true });
@@ -286,23 +432,40 @@ test('restoreBuildInputs: scoped archive -> authentic selected plan and output p
     }
     writeFileSync(join(source, path, 'dist/index.js'), 'export const value = 1;\n');
   }
-  run('tar', ['-cf', join(artifacts, 'build.tar'), ...plan.selection.buildDirectories.map((path) => `${path}/dist`)], source);
+  run(
+    'tar',
+    ['-cf', join(artifacts, 'build.tar'), ...plan.selection.buildDirectories.map((path) => `${path}/dist`)],
+    source,
+  );
   const metadata = {
-    headSha: plan.source.headSha, treeSha: plan.source.treeSha, imageKey: plan.environment.imageKey,
-    planDigest: plan.semanticDigest, buildDirectories: plan.selection.buildDirectories,
-    runtime: plan.environment.lock.node.primary.version, outputDigest: digest(JSON.stringify(buildOutputs(source))),
+    headSha: plan.source.headSha,
+    treeSha: plan.source.treeSha,
+    imageKey: plan.environment.imageKey,
+    planDigest: plan.semanticDigest,
+    buildDirectories: plan.selection.buildDirectories,
+    runtime: plan.environment.lock.node.primary.version,
+    outputDigest: digest(JSON.stringify(buildOutputs(source))),
     installationDigest: installationDigest(source),
     files: { 'build.tar': digest(readFileSync(join(artifacts, 'build.tar'))) },
   };
   writeFileSync(join(artifacts, 'build.json'), JSON.stringify(metadata));
 
-  const restore = (runtime = 'primary') => restoreBuildInputs(plan, { runtime, inputs: ['build.tar'] }, artifacts, target,
-    digest(readFileSync(join(artifacts, 'build.json'))));
+  const restore = (runtime = 'primary') =>
+    restoreBuildInputs(
+      plan,
+      { runtime, inputs: ['build.tar'] },
+      artifacts,
+      target,
+      digest(readFileSync(join(artifacts, 'build.json'))),
+    );
   assert.throws(() => restore('compat24'), /runtime mismatch/u);
   assert.throws(() => restore('compat26'), /runtime mismatch/u);
   restore();
 
-  assert.equal(readFileSync(join(target, 'packages/email/dist/index.d.ts'), 'utf8'), 'export declare const value: number;\n');
+  assert.equal(
+    readFileSync(join(target, 'packages/email/dist/index.d.ts'), 'utf8'),
+    'export declare const value: number;\n',
+  );
   writeFileSync(join(artifacts, 'build.json'), JSON.stringify({ ...metadata, buildDirectories: [] }));
   assert.throws(() => restore(), /inventory mismatch/u);
   writeFileSync(join(artifacts, 'build.json'), JSON.stringify({ ...metadata, planDigest: 'f'.repeat(64) }));
@@ -313,7 +476,8 @@ const processExec = () => globalThis.process.execPath;
 
 function syntheticEnvironment(lock) {
   return {
-    os: 'linux', arch: 'arm64',
+    os: 'linux',
+    arch: 'arm64',
     node: Object.fromEntries(Object.entries(lock.node).map(([name, value]) => [name, value.version])),
     bun: Object.fromEntries(Object.entries(lock.bun).map(([name, value]) => [name, value.version])),
     pnpm: lock.pnpm.version,
@@ -339,18 +503,31 @@ test('aggregate requires every full PR shard result and rejects cancelled jobs d
   const identityBoundary = { headSha: plan.source.headSha, treeSha: plan.source.treeSha, statusDigest: digest('') };
   for (const task of plan.tasks) {
     const environment = syntheticEnvironment(plan.environment.lock);
-    environment.selected = task.runtime === 'runtimeFloor' ? { node: `v${environment.node.floor}` }
-      : { node: `v${environment.node[task.runtime]}`, pnpm: environment.pnpm, npm: '11.19.0' };
+    environment.selected =
+      task.runtime === 'runtimeFloor'
+        ? { node: `v${environment.node.floor}` }
+        : { node: `v${environment.node[task.runtime]}`, pnpm: environment.pnpm, npm: '11.19.0' };
     const execution = executionFixture(plan, task.id, task.inputs.length ? digest(build.bytes) : undefined, output);
     const logs = [];
     const commands = [];
     for (const [index, command] of task.commands.entries()) {
       const path = `${task.id}-${index}.log`;
-      const text = fixtureLog(plan, task.id, { index, output, text: command.argv.includes('--test-reporter=tap') ? fixtureTap : 'synthetic success' });
+      const text = fixtureLog(plan, task.id, {
+        index,
+        output,
+        text: command.argv.includes('--test-reporter=tap') ? fixtureTap : 'synthetic success',
+      });
       writeFileSync(join(output, path), text);
       logs.push({ commandIndex: index, path, digest: digest(text) });
-      commands.push({ command, ...fixtureInterval(task, index), exitCode: 0, signal: null, spawnError: null,
-        identityBefore: identityBoundary, identityAfter: identityBoundary });
+      commands.push({
+        command,
+        ...fixtureInterval(task, index),
+        exitCode: 0,
+        signal: null,
+        spawnError: null,
+        identityBefore: identityBoundary,
+        identityAfter: identityBoundary,
+      });
     }
     const files = [];
     for (const path of task.outputs) {
@@ -359,25 +536,63 @@ test('aggregate requires every full PR shard result and rejects cancelled jobs d
       const bytes = readFileSync(join(artifacts, path));
       files.push({ path, digest: digest(bytes), size: bytes.length });
     }
-    writeFileSync(join(output, `${task.id}.json`), `${JSON.stringify(bindFixtureLogs({
-      version: 2, status: 'passed', taskId: task.id, imageKey: plan.environment.imageKey,
-      imageId: `sha256:${'1'.repeat(64)}`, headSha: plan.source.headSha, treeSha: plan.source.treeSha,
-      planDigest: plan.semanticDigest, environment, commands, logs, artifacts: files,
-      ...(task.id === 'build' ? { buildMetadata: build.buildMetadata } : {}),
-      ...execution,
-    }, output))}\n`);
+    writeFileSync(
+      join(output, `${task.id}.json`),
+      `${JSON.stringify(
+        bindFixtureLogs(
+          {
+            version: 2,
+            status: 'passed',
+            taskId: task.id,
+            imageKey: plan.environment.imageKey,
+            imageId: `sha256:${'1'.repeat(64)}`,
+            headSha: plan.source.headSha,
+            treeSha: plan.source.treeSha,
+            planDigest: plan.semanticDigest,
+            environment,
+            commands,
+            logs,
+            artifacts: files,
+            ...(task.id === 'build' ? { buildMetadata: build.buildMetadata } : {}),
+            ...execution,
+          },
+          output,
+        ),
+      )}\n`,
+    );
   }
   const hostLog = fixtureLog(plan, 'host', { index: 0, text: 'host fixture' });
   writeFileSync(join(output, 'host-check-0.log'), hostLog);
-  writeFileSync(join(output, 'host-checks.json'), `${JSON.stringify(bindFixtureLogs({
-    ...executionFixture(plan, 'host', undefined, output),
-    status: 'passed', planDigest: plan.semanticDigest, headSha: plan.source.headSha, treeSha: plan.source.treeSha,
-    commands: plan.hostChecks.map((command, index) => ({ command, ...fixtureInterval(plan, index),
-      exitCode: 0, signal: null, spawnError: null })),
-    logs: [{ path: 'host-check-0.log', digest: digest(hostLog) }],
-  }, output))}\n`);
-  const jobs = { plan: { result: 'success' }, host: { result: 'success' }, build: { result: 'success' },
-    compatibility: { result: 'success' }, verification: { result: 'success' } };
+  writeFileSync(
+    join(output, 'host-checks.json'),
+    `${JSON.stringify(
+      bindFixtureLogs(
+        {
+          ...executionFixture(plan, 'host', undefined, output),
+          status: 'passed',
+          planDigest: plan.semanticDigest,
+          headSha: plan.source.headSha,
+          treeSha: plan.source.treeSha,
+          commands: plan.hostChecks.map((command, index) => ({
+            command,
+            ...fixtureInterval(plan, index),
+            exitCode: 0,
+            signal: null,
+            spawnError: null,
+          })),
+          logs: [{ path: 'host-check-0.log', digest: digest(hostLog) }],
+        },
+        output,
+      ),
+    )}\n`,
+  );
+  const jobs = {
+    plan: { result: 'success' },
+    host: { result: 'success' },
+    build: { result: 'success' },
+    compatibility: { result: 'success' },
+    verification: { result: 'success' },
+  };
 
   // When: every selected result exists.
   const results = aggregateResults(plan, output, artifacts, jobs);
@@ -387,11 +602,7 @@ test('aggregate requires every full PR shard result and rejects cancelled jobs d
   assert.ok(results.some(({ taskId }) => taskId === 'compatibility-floor-smoke'));
   const shard = join(output, 'packages-2.json');
   const originalShard = readFileSync(shard);
-  for (const mutation of [
-    { observations: [] },
-    { attempt: 'previous-run' },
-    { imageId: `sha256:${'2'.repeat(64)}` },
-  ]) {
+  for (const mutation of [{ observations: [] }, { attempt: 'previous-run' }, { imageId: `sha256:${'2'.repeat(64)}` }]) {
     writeFileSync(shard, JSON.stringify({ ...JSON.parse(originalShard), ...mutation }));
     assert.throws(() => aggregateResults(plan, output, artifacts, jobs), /execution|attempt|image/u);
   }
@@ -399,8 +610,10 @@ test('aggregate requires every full PR shard result and rejects cancelled jobs d
   const tap = join(output, 'tooling-2.json');
   const complete = readFileSync(tap);
   for (const mutate of [
-    report => { report.root = '/foreign'; },
-    report => {
+    (report) => {
+      report.root = '/foreign';
+    },
+    (report) => {
       report.cases[0].id = 'substituted';
       report.declared[0] = JSON.stringify([report.cases[0].file, 'substituted']);
     },
@@ -412,12 +625,18 @@ test('aggregate requires every full PR shard result and rejects cancelled jobs d
   }
   writeFileSync(tap, complete);
   // Keep each referenced digest current so failures must come from cross-source comparison.
-  const validateChanged = (result) => validateTaskResult(plan, plan.tasks.find(task => task.id === result.taskId),
-    result, output, artifacts);
+  const validateChanged = (result) =>
+    validateTaskResult(
+      plan,
+      plan.tasks.find((task) => task.id === result.taskId),
+      result,
+      output,
+      artifacts,
+    );
   const replaceFile = (result, path, bytes, expected) => {
     const file = join(output, path);
     const original = readFileSync(file);
-    const reference = [...result.reports, ...result.logs].find(item => item.path === path);
+    const reference = [...result.reports, ...result.logs].find((item) => item.path === path);
     const previous = reference.digest;
     try {
       writeFileSync(file, bytes);
@@ -432,7 +651,12 @@ test('aggregate requires every full PR shard result and rejects cancelled jobs d
   };
   const replaceObservation = (result, report, expected) => {
     const path = `${result.taskId}-${report.index}-events.json`;
-    replaceFile(result, path, JSON.stringify(result.observations.filter(item => item.index === report.index)), expected);
+    replaceFile(
+      result,
+      path,
+      JSON.stringify(result.observations.filter((item) => item.index === report.index)),
+      expected,
+    );
   };
   const filtered = JSON.parse(originalShard);
   const [suite] = filtered.observations;
@@ -440,18 +664,25 @@ test('aggregate requires every full PR shard result and rejects cancelled jobs d
   replaceObservation(filtered, suite, () => assert.throws(() => validateChanged(filtered), /Vitest invocation/u));
 
   const direct = JSON.parse(complete);
-  const node = direct.observations.find(item => item.runner === 'node');
+  const node = direct.observations.find((item) => item.runner === 'node');
   const log = direct.logs[node.index];
-  replaceFile(direct, log.path, readFileSync(join(output, log.path), 'utf8').replace('ok 1 - fixture', 'ok 1 - other'),
-    () => assert.throws(() => validateChanged(direct), /TAP execution report mismatch/u));
+  replaceFile(
+    direct,
+    log.path,
+    readFileSync(join(output, log.path), 'utf8').replace('ok 1 - fixture', 'ok 1 - other'),
+    () => assert.throws(() => validateChanged(direct), /TAP execution report mismatch/u),
+  );
   node.cases[0].id = JSON.stringify([2, 7, node.cases[0].name]);
   node.declared[0] = JSON.stringify([node.cases[0].file, node.cases[0].id]);
   replaceObservation(direct, node, () => assert.throws(() => validateChanged(direct), /Node inventory/u));
 
-  for (const [id, message] of [['packages-2', /Vitest inventory/u], ['native-bun', /Bun inventory/u],
-    ['react-product', /browser execution inventory/u]]) {
-    const changed = structuredClone(results.find(result => result.taskId === id));
-    const observed = changed.observations.find(item => id !== 'react-product' || item.scope === 'product');
+  for (const [id, message] of [
+    ['packages-2', /Vitest inventory/u],
+    ['native-bun', /Bun inventory/u],
+    ['react-product', /browser execution inventory/u],
+  ]) {
+    const changed = structuredClone(results.find((result) => result.taskId === id));
+    const observed = changed.observations.find((item) => id !== 'react-product' || item.scope === 'product');
     const first = observed.cases[0];
     if (id === 'react-product') first.name = 'unrelated';
     else first.id = 'unrelated';
@@ -460,8 +691,8 @@ test('aggregate requires every full PR shard result and rejects cancelled jobs d
     replaceObservation(changed, observed, () => assert.throws(() => validateChanged(changed), message));
   }
 
-  const buildResult = structuredClone(results.find(item => item.taskId === 'build'));
-  const archive = buildResult.artifacts.find(item => item.path === 'build.tar');
+  const buildResult = structuredClone(results.find((item) => item.taskId === 'build'));
+  const archive = buildResult.artifacts.find((item) => item.path === 'build.tar');
   const archivePath = join(artifacts, archive.path);
   const archiveBytes = readFileSync(archivePath);
   const altered = Buffer.from(archiveBytes);
@@ -471,34 +702,54 @@ test('aggregate requires every full PR shard result and rejects cancelled jobs d
   assert.throws(() => validateChanged(buildResult), /build metadata/u);
   writeFileSync(archivePath, archiveBytes);
 
-  const product = structuredClone(results.find(item => item.taskId === 'react-product'));
+  const product = structuredClone(results.find((item) => item.taskId === 'react-product'));
   const domain = 'react-product/tooling';
   const receiptPath = `${domain}/tooling-receipt.json`;
   for (const [name, change, expected] of [
-    ['ordinary-build-identity.json', identity => { identity.head = '0'.repeat(40); }, /build source/u],
-    ['ordinary-browser-report.json', report => { report.errors = [{ message: 'interrupted' }]; }, /Invalid browser report/u],
+    [
+      'ordinary-build-identity.json',
+      (identity) => {
+        identity.head = '0'.repeat(40);
+      },
+      /build source/u,
+    ],
+    [
+      'ordinary-browser-report.json',
+      (report) => {
+        report.errors = [{ message: 'interrupted' }];
+      },
+      /Invalid browser report/u,
+    ],
   ]) {
     const receipt = JSON.parse(readFileSync(join(output, receiptPath)));
     const path = `${domain}/${name}`;
     const report = JSON.parse(readFileSync(join(output, path)));
     change(report);
     const bytes = JSON.stringify(report);
-    for (const reference of [...receipt.artifacts, ...[...receipt.commands, ...receipt.checks]
-      .flatMap(item => item.artifacts ?? [item.browserReport])]) {
+    for (const reference of [
+      ...receipt.artifacts,
+      ...[...receipt.commands, ...receipt.checks].flatMap((item) => item.artifacts ?? [item.browserReport]),
+    ]) {
       if (reference?.path === name) reference.sha256 = digest(bytes);
     }
-    replaceFile(product, path, bytes, () => replaceFile(product, receiptPath, JSON.stringify(receipt),
-      () => assert.throws(() => validateChanged(product), expected)));
+    replaceFile(product, path, bytes, () =>
+      replaceFile(product, receiptPath, JSON.stringify(receipt), () =>
+        assert.throws(() => validateChanged(product), expected),
+      ),
+    );
   }
   const sidecar = join(output, 'compatibility-floor-1-vitest.json');
   const reportBytes = readFileSync(sidecar);
   const prior = JSON.parse(reportBytes);
   prior.startTime -= 60_000;
-  const compatibility = structuredClone(results.find(item => item.taskId === 'compatibility-floor-1'));
-  const vitest = compatibility.observations.find(item => item.runner === 'vitest');
+  const compatibility = structuredClone(results.find((item) => item.taskId === 'compatibility-floor-1'));
+  const vitest = compatibility.observations.find((item) => item.runner === 'vitest');
   vitest.nativeDigest = digest(JSON.stringify(prior));
-  replaceObservation(compatibility, vitest, () => replaceFile(compatibility, 'compatibility-floor-1-vitest.json',
-    JSON.stringify(prior), () => assert.throws(() => validateChanged(compatibility), /Vitest execution report mismatch/u)));
+  replaceObservation(compatibility, vitest, () =>
+    replaceFile(compatibility, 'compatibility-floor-1-vitest.json', JSON.stringify(prior), () =>
+      assert.throws(() => validateChanged(compatibility), /Vitest execution report mismatch/u),
+    ),
+  );
   const setupFailed = JSON.parse(reportBytes);
   setupFailed.testResults[0].status = 'failed';
   setupFailed.testResults[0].message = '';
@@ -506,50 +757,97 @@ test('aggregate requires every full PR shard result and rejects cancelled jobs d
   assert.throws(() => aggregateResults(plan, output, artifacts, jobs), /Vitest execution report mismatch/u);
   writeFileSync(sidecar, reportBytes);
   for (const [id, file, mutations] of [
-    ['compatibility-floor-1', 'compatibility-floor-1-vitest.json', [
-      report => { report.numFailedTests = 1; },
-      report => { report.testResults[0].assertionResults[0].status = 'failed'; },
-      report => { report.testResults[0].assertionResults[0].title = 'replacement'; },
-    ]],
-    ['react-product', 'react-product/tooling/tooling-receipt.json', [
-      receipt => { receipt.cancellation = 'SIGTERM'; },
-      receipt => {
-        for (const item of [...receipt.commands, ...receipt.checks]) {
-          if (item.id === 'ordinary-build') item.artifacts = [item.log];
-        }
-      },
-      receipt => { receipt.restoration.status = 'failed'; },
-      receipt => { receipt.commands.find(item => item.id === 'ordinary-build').status = 'failed'; },
-      receipt => { receipt.commands.shift(); },
-      receipt => { receipt.checks.pop(); },
-    ]],
-    ['starters', 'react-product/starters/starters-receipt.json', [
-      receipt => { receipt.checks = receipt.checks.filter(item => item.id !== 'packed-production'); },
-    ]],
+    [
+      'compatibility-floor-1',
+      'compatibility-floor-1-vitest.json',
+      [
+        (report) => {
+          report.numFailedTests = 1;
+        },
+        (report) => {
+          report.testResults[0].assertionResults[0].status = 'failed';
+        },
+        (report) => {
+          report.testResults[0].assertionResults[0].title = 'replacement';
+        },
+      ],
+    ],
+    [
+      'react-product',
+      'react-product/tooling/tooling-receipt.json',
+      [
+        (receipt) => {
+          receipt.cancellation = 'SIGTERM';
+        },
+        (receipt) => {
+          for (const item of [...receipt.commands, ...receipt.checks]) {
+            if (item.id === 'ordinary-build') item.artifacts = [item.log];
+          }
+        },
+        (receipt) => {
+          receipt.restoration.status = 'failed';
+        },
+        (receipt) => {
+          receipt.commands.find((item) => item.id === 'ordinary-build').status = 'failed';
+        },
+        (receipt) => {
+          receipt.commands.shift();
+        },
+        (receipt) => {
+          receipt.checks.pop();
+        },
+      ],
+    ],
+    [
+      'starters',
+      'react-product/starters/starters-receipt.json',
+      [
+        (receipt) => {
+          receipt.checks = receipt.checks.filter((item) => item.id !== 'packed-production');
+        },
+      ],
+    ],
   ]) {
     const path = join(output, file);
     const bytes = readFileSync(path);
-    const result = results.find(item => item.taskId === id);
-    const task = plan.tasks.find(item => item.id === id);
+    const result = results.find((item) => item.taskId === id);
+    const task = plan.tasks.find((item) => item.id === id);
     for (const mutate of mutations) {
       const report = JSON.parse(bytes);
       mutate(report);
       const changed = structuredClone(result);
       writeFileSync(path, JSON.stringify(report));
-      changed.reports.find(item => item.path === file).digest = digest(readFileSync(path));
+      changed.reports.find((item) => item.path === file).digest = digest(readFileSync(path));
       assert.throws(() => validateTaskResult(plan, task, changed, output, artifacts), /execution report mismatch/u);
     }
     writeFileSync(path, bytes);
   }
   for (const mutate of [
-    report => { report.count = 0; report.cases = []; report.declared = []; report.modules = []; },
-    report => { report.cases[0].id = 'not collected'; },
-    report => { report.cases[0].status = 'skipped'; },
-    report => { report.modules[0].status = 'failed'; },
-    report => { report.modules[0].failedSuites = ['setup']; },
-    report => { report.shard = '1/4'; },
-    report => { report.attempt = 'previous'; },
-    report => {
+    (report) => {
+      report.count = 0;
+      report.cases = [];
+      report.declared = [];
+      report.modules = [];
+    },
+    (report) => {
+      report.cases[0].id = 'not collected';
+    },
+    (report) => {
+      report.cases[0].status = 'skipped';
+    },
+    (report) => {
+      report.modules[0].status = 'failed';
+    },
+    (report) => {
+      report.modules[0].failedSuites = ['setup'];
+    },
+    (report) => {
+      report.shard = '1/4';
+    },
+    (report) => {
+      report.attempt = 'previous';
+    },
+    (report) => {
       report.modules.pop();
       report.cases.pop();
       report.declared.pop();
@@ -568,8 +866,10 @@ test('aggregate requires every full PR shard result and rejects cancelled jobs d
   }
   writeFileSync(shard, originalShard);
   for (const [id, runtime] of [
-    ['build', 'compat24'], ['compatibility-floor-1', 'primary'],
-    ['compatibility-next-smoke', 'compat24'], ['runtime-floor', 'primary'],
+    ['build', 'compat24'],
+    ['compatibility-floor-1', 'primary'],
+    ['compatibility-next-smoke', 'compat24'],
+    ['runtime-floor', 'primary'],
   ]) {
     const task = plan.tasks.find((item) => item.id === id);
     const original = results.find((item) => item.taskId === id);
@@ -605,9 +905,13 @@ test('aggregate requires every full PR shard result and rejects cancelled jobs d
   writeFileSync(hostPath, JSON.stringify({ ...JSON.parse(hostBytes), planDigest: '0'.repeat(64) }));
   assert.throws(() => aggregateResults(plan, output, artifacts, jobs), /host integration evidence/u);
   for (const mutate of [
-    host => { host.observations = []; },
-    host => { host.observations[0].attempt = 'stale'; },
-    host => {
+    (host) => {
+      host.observations = [];
+    },
+    (host) => {
+      host.observations[0].attempt = 'stale';
+    },
+    (host) => {
       const [report] = host.observations;
       const [item] = report.cases;
       item.file = `../other/${item.file}`;
@@ -623,10 +927,14 @@ test('aggregate requires every full PR shard result and rejects cancelled jobs d
 
   // When: one machine-consumed field is mutated on the otherwise intact fixture.
   // Then: workflow job state alone never certifies complete artifacts.
-  assert.throws(() => aggregateResults(plan, output, artifacts, { ...jobs, compatibility: { result: 'cancelled' } }),
-    /job failed|cancelled/u);
-  assert.throws(() => aggregateResults(plan, output, artifacts, { ...jobs, build: { result: 'skipped' } }),
-    /job failed|skipped/u);
+  assert.throws(
+    () => aggregateResults(plan, output, artifacts, { ...jobs, compatibility: { result: 'cancelled' } }),
+    /job failed|cancelled/u,
+  );
+  assert.throws(
+    () => aggregateResults(plan, output, artifacts, { ...jobs, build: { result: 'skipped' } }),
+    /job failed|skipped/u,
+  );
   for (const argv of [
     '--filter @fluojs/platform-nextjs test:e2e',
     '--test packages/email/tests/queue-binary-attachments.node.test.mjs',
@@ -640,17 +948,33 @@ test('aggregate requires every full PR shard result and rejects cancelled jobs d
     const original = readFileSync(path, 'utf8');
     const index = task.commands.findIndex((command) => command.argv.join(' ') === argv);
     for (const mutate of [
-      (result) => { result.commands.splice(index, 1); },
-      (result) => { result.commands[index].exitCode = 1; },
-      (result) => { result.commands[index].signal = 'SIGTERM'; },
-      (result) => { result.commands[index].spawnError = 'spawn failed'; },
-      (result) => { result.commands[index].identityAfter.treeSha = '9'.repeat(40); },
-      (result) => { result.commands[index].command.argv = ['test:babel']; },
+      (result) => {
+        result.commands.splice(index, 1);
+      },
+      (result) => {
+        result.commands[index].exitCode = 1;
+      },
+      (result) => {
+        result.commands[index].signal = 'SIGTERM';
+      },
+      (result) => {
+        result.commands[index].spawnError = 'spawn failed';
+      },
+      (result) => {
+        result.commands[index].identityAfter.treeSha = '9'.repeat(40);
+      },
+      (result) => {
+        result.commands[index].command.argv = ['test:babel'];
+      },
     ]) {
       const changed = JSON.parse(original);
       mutate(changed);
       writeFileSync(path, JSON.stringify(changed));
-      assert.throws(() => aggregateResults(plan, output, artifacts, jobs), /invalid task result|task command failed/u, argv);
+      assert.throws(
+        () => aggregateResults(plan, output, artifacts, jobs),
+        /invalid task result|task command failed/u,
+        argv,
+      );
       writeFileSync(path, original);
     }
     const result = JSON.parse(original);
@@ -664,7 +988,8 @@ test('aggregate requires every full PR shard result and rejects cancelled jobs d
   const originalStaticResult = readFileSync(staticResultPath, 'utf8');
   const failedPreparation = JSON.parse(originalStaticResult);
   const preparation = failedPreparation.commands.find(({ command }) =>
-    command.argv.includes('tooling/ci/prepare-react-typegen.mjs'));
+    command.argv.includes('tooling/ci/prepare-react-typegen.mjs'),
+  );
   assert.ok(preparation);
   preparation.exitCode = 3;
   writeFileSync(staticResultPath, JSON.stringify(failedPreparation));
@@ -674,7 +999,7 @@ test('aggregate requires every full PR shard result and rejects cancelled jobs d
   assert.throws(() => aggregateResults(plan, output, artifacts, jobs), /missing task/u);
 });
 
-test('host integration: alias of the planned checkout -> exact relative file, no foreign checkout or escaping test', t => {
+test('host integration: alias of the planned checkout -> exact relative file, no foreign checkout or escaping test', (t) => {
   const directory = mkdtempSync(join(tmpdir(), 'fluo-host-alias-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const root = join(directory, 'repo');
@@ -700,7 +1025,10 @@ test('host integration: alias of the planned checkout -> exact relative file, no
 
   const result = runHostChecks(plan, join(directory, 'results'), alias);
 
-  assert.deepEqual(result.observations.flatMap(report => report.cases.map(item => item.file)), [file]);
+  assert.deepEqual(
+    result.observations.flatMap((report) => report.cases.map((item) => item.file)),
+    [file],
+  );
   assert.throws(() => runHostChecks(plan, join(directory, 'foreign'), other), /host checkout/u);
   unlinkSync(join(root, file));
   symlinkSync(join(other, file), join(root, file));
@@ -718,9 +1046,17 @@ test('host integration evidence rejects missing commands and tampered logs', (t)
   writeFileSync(join(output, 'host-check-0.log'), log);
   const result = {
     ...executionFixture(plan, 'host', undefined, output),
-    status: 'passed', planDigest: plan.semanticDigest, headSha: plan.source.headSha, treeSha: plan.source.treeSha,
-    commands: plan.hostChecks.map((command, index) => ({ command, ...fixtureInterval(plan, index),
-      exitCode: 0, signal: null, spawnError: null })),
+    status: 'passed',
+    planDigest: plan.semanticDigest,
+    headSha: plan.source.headSha,
+    treeSha: plan.source.treeSha,
+    commands: plan.hostChecks.map((command, index) => ({
+      command,
+      ...fixtureInterval(plan, index),
+      exitCode: 0,
+      signal: null,
+      spawnError: null,
+    })),
     logs: [{ path: 'host-check-0.log', digest: digest(log) }],
   };
 
