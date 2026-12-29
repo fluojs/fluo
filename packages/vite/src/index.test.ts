@@ -53,6 +53,8 @@ function createMissingPeerError(dependencyName: string, code: string): Error & {
 }
 
 const transformAsyncMock = babelCoreMockState.transformAsyncMock;
+// An encoded slash is invalid under both Windows and POSIX file URL rules.
+const invalidBabelConfigFile = 'file:///C:/bad%2Fbabel.config.cjs';
 
 describe('fluoDecoratorsPlugin', () => {
   afterEach(() => {
@@ -218,14 +220,27 @@ export class Example {
 
   it('reports an invalid file URL as a config resolution failure with its cause', async () => {
     // Given
-    const babelConfigFile = 'file://example.invalid/babel.config.cjs';
-    const plugin = fluoDecoratorsPlugin({ babelConfigFile });
+    expect(() => fileURLToPath(invalidBabelConfigFile, { windows: true })).toThrow();
+    expect(() => fileURLToPath(invalidBabelConfigFile, { windows: false })).toThrow();
+
+    let conversionError: unknown;
+    try {
+      fileURLToPath(invalidBabelConfigFile);
+    } catch (error) {
+      conversionError = error;
+    }
+    if (!(conversionError instanceof Error) || !('code' in conversionError)) {
+      throw new Error('Expected fileURLToPath to throw a Node URL conversion error.');
+    }
+
+    const plugin = fluoDecoratorsPlugin({ babelConfigFile: invalidBabelConfigFile });
 
     // When / Then
     await expect(runTransform(plugin, 'export const value: number = 1;', '/app/src/example.ts')).rejects.toMatchObject({
-      message: expect.stringContaining(`Failed to resolve babelConfigFile ${babelConfigFile} while transforming /app/src/example.ts`),
-      cause: expect.objectContaining({ code: 'ERR_INVALID_FILE_URL_HOST' }),
+      message: expect.stringContaining(`Failed to resolve babelConfigFile ${invalidBabelConfigFile} while transforming /app/src/example.ts`),
+      cause: expect.objectContaining({ code: conversionError.code, message: conversionError.message }),
     });
+    expect(transformAsyncMock).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -288,7 +303,7 @@ export class Example {
 
   it('skips ineligible files without resolving a custom Babel config', async () => {
     // Given
-    const plugin = fluoDecoratorsPlugin({ babelConfigFile: 'file://example.invalid/babel.config.cjs' });
+    const plugin = fluoDecoratorsPlugin({ babelConfigFile: invalidBabelConfigFile });
 
     // When / Then
     await expect(runTransform(plugin, 'export const value: number = 1;', '/app/src/example.test.ts')).resolves.toBeNull();
