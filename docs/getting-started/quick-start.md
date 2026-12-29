@@ -184,5 +184,5 @@ Expected output:
 - Generated Bun and Cloudflare Workers applications keep the `fluo dev` command abstraction, default to runtime-owned watch/reload behavior, and expose `fluo dev --runner fluo` for the fluo-owned restart-on-watch contract.
 - Generated Bun application production scripts are runtime-native after build, and generated Cloudflare Workers applications use Wrangler `preview`/`deploy` scripts instead of `start`. Deno generation is removed; explicit Deno requests fail with migration guidance (see the [Deno migration guide](./migrate-from-deno.md)).
 - The default generated application exposes runtime `/health` plus starter-owned `/greeting`.
-- `fluo new` starter variants map to the maintained starter matrix documented in the CLI README and the support matrix.
+- `fluo new` starter variants map to the maintained starter matrix documented in the [CLI starter guide](../../packages/cli/docs/guides/scaffolding.md) and the support matrix.
 - `fluo new --dry-run` is a read-only preview path. It resolves the starter plan and dependency sets without writing project files, running dependency installation, initializing git, or checking for CLI updates.

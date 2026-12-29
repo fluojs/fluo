@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { readGovernanceText } from './package-documentation.mjs';
 import { verifiedSourceFixture } from './verified-source-fixture.js';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -63,7 +64,7 @@ describe('Express middleware documentation semantics', () => {
   const documents = ['packages/platform-express/README', 'docs/reference/package-surface',
     'docs/getting-started/migrate-from-nestjs'].flatMap((base) =>
     ['.md', '.ko.md'].map((suffix) => `${base}${suffix}`));
-  const readText = (path: string): string => readFileSync(join(repoRoot, path), 'utf8');
+  const readText = (path: string): string => readGovernanceText(path);
 
   it.each([
     ['.md', 'Do not pass an Express/Connect function', 'Pass an Express/Connect function'],
@@ -306,7 +307,7 @@ describe('HTTP byte-range contract governance', () => {
   ])('rejects byte-range contract drift in %s', (_label, path, original, replacement, expectedError) => {
     // Given: a runtime source that regresses one corrected byte-range guarantee.
     const readText = (relativePath: string): string => {
-      const content = readFileSync(join(repoRoot, relativePath), 'utf8');
+      const content = readGovernanceText(relativePath);
       return relativePath === path ? content.replace(original, replacement) : content;
     };
 
@@ -324,8 +325,8 @@ describe('cache-manager direct Redis client documentation guard', () => {
   });
 
   const contractSections = [
-    ['packages/cache-manager/README.md', '### Redis Storage'],
-    ['packages/cache-manager/README.ko.md', '### Redis 저장소 사용'],
+    ['packages/cache-manager/README.md', '# Redis Storage'],
+    ['packages/cache-manager/README.ko.md', '# Redis 저장소 사용'],
     [
       'docs/getting-started/migrate-from-nestjs.md',
       '### Cache-Manager TTL, Key, Visibility, and Store Ownership Migration',
@@ -347,7 +348,7 @@ describe('cache-manager direct Redis client documentation guard', () => {
 
   it.each(documents)('rejects an inverted compatibility guarantee in %s', (document) => {
     const readText = (path: string): string => {
-      const content = readFileSync(join(repoRoot, path), 'utf8');
+      const content = readGovernanceText(path);
       return path === document
         ? content.replace('instance satisfies the public', 'instance does not satisfy the public')
           .replace('계약을 직접 만족합니다.', '계약을 직접 만족하지 않습니다.')
@@ -361,7 +362,7 @@ describe('cache-manager direct Redis client documentation guard', () => {
 
   it.each(documents)('rejects an HTML-commented compatibility paragraph in %s', (document) => {
     const readText = (path: string): string => {
-      const content = readFileSync(join(repoRoot, path), 'utf8');
+      const content = readGovernanceText(path);
       return path === document
         ? content.replace(/^(?:An )?ioredis `Redis`[^\n]+$/gmu, (paragraph) => `<!--\n${paragraph}\n-->`)
         : content;
@@ -374,7 +375,7 @@ describe('cache-manager direct Redis client documentation guard', () => {
 
   it.each(contractSections)('rejects a duplicated contract section in %s', (document, heading) => {
     const readText = (path: string): string => {
-      const content = readFileSync(join(repoRoot, path), 'utf8');
+      const content = readGovernanceText(path);
       return path === document ? `${content}\n${heading}\n` : content;
     };
 
@@ -385,7 +386,7 @@ describe('cache-manager direct Redis client documentation guard', () => {
 
   it.each(contractSections)('rejects a missing line-anchored contract section in %s', (document, heading) => {
     const readText = (path: string): string => {
-      const content = readFileSync(join(repoRoot, path), 'utf8');
+      const content = readGovernanceText(path);
       return path === document ? content.replace(heading, `Quoted heading: ${heading}`) : content;
     };
 
@@ -396,7 +397,7 @@ describe('cache-manager direct Redis client documentation guard', () => {
 
   it.each(contractSections)('rejects an HTML-commented contract heading in %s', (document, heading) => {
     const readText = (path: string): string => {
-      const content = readFileSync(join(repoRoot, path), 'utf8');
+      const content = readGovernanceText(path);
       return path === document ? content.replace(heading, `<!--\n${heading}\n-->`) : content;
     };
 
@@ -407,7 +408,7 @@ describe('cache-manager direct Redis client documentation guard', () => {
 
   it.each(documents)('rejects a compatibility guarantee moved outside its section in %s', (document) => {
     const readText = (path: string): string => {
-      const content = readFileSync(join(repoRoot, path), 'utf8');
+      const content = readGovernanceText(path);
       if (path !== document) {
         return content;
       }
@@ -423,7 +424,7 @@ describe('cache-manager direct Redis client documentation guard', () => {
 
   it.each(contractSections)('accepts reflow and unrelated prose changes in %s', (document, heading) => {
     const readText = (path: string): string => {
-      const content = readFileSync(join(repoRoot, path), 'utf8');
+      const content = readGovernanceText(path);
       return path === document
         ? content.replace(heading, `${heading}\n\nAdditional guidance.\n<!-- ${heading} -->`)
           .replace('instance satisfies', 'instance\nsatisfies')
@@ -436,7 +437,7 @@ describe('cache-manager direct Redis client documentation guard', () => {
 
   it.each(documents)('rejects a removed assertion-free compatibility guarantee in %s', (document) => {
     const readText = (path: string): string => {
-      const content = readFileSync(join(repoRoot, path), 'utf8');
+      const content = readGovernanceText(path);
       return path === document
         ? content.replace(/without an adapter or type assertion|adapter나 type assertion 없이/gu, '')
         : content;
@@ -449,7 +450,7 @@ describe('cache-manager direct Redis client documentation guard', () => {
 
   it.each(documents)('rejects replacing the direct-client example with DI in %s', (document) => {
     const readText = (path: string): string => {
-      const content = readFileSync(join(repoRoot, path), 'utf8');
+      const content = readGovernanceText(path);
       return path === document
         ? content.replace('redis: { client: cacheClient }', "redis: { clientName: 'cache' }")
         : content;
@@ -462,7 +463,7 @@ describe('cache-manager direct Redis client documentation guard', () => {
 
   it.each(['docs/CONTEXT.md', 'docs/CONTEXT.ko.md'])('rejects missing consumer evidence in %s', (document) => {
     const readText = (path: string): string => {
-      const content = readFileSync(join(repoRoot, path), 'utf8');
+      const content = readGovernanceText(path);
       return path === document ? content.replace('../packages/cache-manager/src/redis-client.consumer.test.ts', '') : content;
     };
 
@@ -476,7 +477,7 @@ describe('cache-manager direct Redis client documentation guard', () => {
     ['packages/cache-manager/README.ko.md', 'raw ioredis 인스턴스 전체가 기존 RedisCompatibleClient 타입에 할당 가능하다는 뜻은 아닙니다'],
   ])('rejects the obsolete compatibility denial in %s', (document, denial) => {
     const readText = (path: string): string => {
-      const content = readFileSync(join(repoRoot, path), 'utf8');
+      const content = readGovernanceText(path);
       return path === document ? `${content}\n${denial}` : content;
     };
 
@@ -489,7 +490,7 @@ describe('cache-manager direct Redis client documentation guard', () => {
 describe('OpenAPI documentation migration guard', () => {
   it('rejects a positional ApiResponse signature', () => {
     const readText = (relativePath: string): string => {
-      const content = readFileSync(join(repoRoot, relativePath), 'utf8');
+      const content = readGovernanceText(relativePath);
       return relativePath === 'packages/openapi/README.md'
         ? content.replace('@ApiResponse({ status, type: ResponseDto })', '@ApiResponse(200, { type: ResponseDto })')
         : content;
@@ -512,7 +513,7 @@ describe('canonical Vite decorator runtime matrix', () => {
   it('rejects a missing canonical metadata preload import', () => {
     // Given: the English docs hub without the public metadata-preload subpath.
     const readText = (relativePath: string): string => {
-      const content = readFileSync(join(repoRoot, relativePath), 'utf8');
+      const content = readGovernanceText(relativePath);
       return relativePath === 'docs/CONTEXT.md'
         ? content.replace('@fluojs/core/metadata-preload', '')
         : content;
@@ -528,7 +529,7 @@ describe('canonical Vite decorator runtime matrix', () => {
   it('rejects the removed testing Vitest subpath', () => {
     // Given: the English docs hub reintroduces the retired testing subpath.
     const readText = (relativePath: string): string => {
-      const content = readFileSync(join(repoRoot, relativePath), 'utf8');
+      const content = readGovernanceText(relativePath);
       return relativePath === 'docs/CONTEXT.md'
         ? `${content}\n@fluojs/testing/vitest`
         : content;
@@ -576,12 +577,12 @@ const fastifyRawContextCompanions = [
 ];
 const unchangedEmailMigrationGuideSnapshots = {
   'packages/email/README.md': {
-    base: readFileSync(join(repoRoot, 'packages/email/README.md'), 'utf8'),
-    head: readFileSync(join(repoRoot, 'packages/email/README.md'), 'utf8'),
+    base: readGovernanceText('packages/email/README.md'),
+    head: readGovernanceText('packages/email/README.md'),
   },
   'packages/email/README.ko.md': {
-    base: readFileSync(join(repoRoot, 'packages/email/README.ko.md'), 'utf8'),
-    head: readFileSync(join(repoRoot, 'packages/email/README.ko.md'), 'utf8'),
+    base: readGovernanceText('packages/email/README.ko.md'),
+    head: readGovernanceText('packages/email/README.ko.md'),
   },
   'docs/getting-started/migrate-from-nestjs.md': {
     base: readFileSync(join(repoRoot, 'docs/getting-started/migrate-from-nestjs.md'), 'utf8'),
@@ -945,7 +946,18 @@ describe('Fastify raw-context README companion classification', () => {
     )).not.toThrow();
   });
 
+  const promoted = readme.replace('### Raw context', '## Raw context');
+  const relocated = promoted.replace('### Next', '## Next');
+  it.each(readmePaths)('allows a heading-level move with identical raw-context scope in %s', (path) => {
+    const snapshots = { ...unrelatedSnapshots(), [path]: { base: readme, head: relocated } };
+
+    expect(() => enforceContractCompanionUpdatesFromSources(changedFiles, snapshots)).not.toThrow();
+  });
+
   const relevantHeads = [
+    ['expanded scope after promotion', promoted],
+    ['renamed heading after promotion', relocated.replace('Raw context', 'Optional raw context')],
+    ['changed guidance after promotion', relocated.replace('native-accessor=unsupported', 'native-accessor=supported')],
     ['request type', bootstrapHead.replace('`IncomingMessage`', '`FastifyRequest`')],
     ['reply type', bootstrapHead.replace('`FastifyReply`', '`ServerResponse`')],
     ['token-free contract line', bootstrapHead.replace('native-accessor=unsupported', 'native-accessor=supported')],
@@ -1124,7 +1136,7 @@ describe('Fastify raw-context README companion classification', () => {
       expect(calls).toContainEqual(['show', `base-sha:${path}`]);
       expect(snapshots?.[path]).toEqual({
         base: `base:base-sha:${path}`,
-        head: readFileSync(join(repoRoot, path), 'utf8'),
+        head: readGovernanceText(path),
       });
     }
   });
@@ -1386,7 +1398,7 @@ describe('enforceCliMigrationTransformDocs', () => {
 
   it('rejects a documented transform that the CLI does not support', () => {
     const readText = (relativePath: string): string => {
-      const content = readFileSync(join(repoRoot, relativePath), 'utf8');
+      const content = readGovernanceText(relativePath);
       return relativePath === 'docs/getting-started/migrate-from-nestjs.md'
         ? content.replace('--only imports,injectable', '--only imports,unsupported')
         : content;
@@ -1538,7 +1550,7 @@ describe('enforcePersistenceTransactionInterceptorCompatibility', () => {
     mutate: (source: string) => string,
   ): (relativePath: string) => string {
     return (relativePath) => {
-      const source = readFileSync(join(repoRoot, relativePath), 'utf8');
+      const source = readGovernanceText(relativePath);
 
       return relativePath === path ? mutate(source) : source;
     };
@@ -2396,7 +2408,7 @@ describe('enforceReactPageCatalogContract', () => {
     'params: params === undefined ? []',
   ])('rejects a removed canonical route validation marker: %s', (marker) => {
     const path = 'packages/diagnostics/src/studio-contracts.ts';
-    const readText = (relativePath: string) => readFileSync(join(repoRoot, relativePath), 'utf8');
+    const readText = (relativePath: string) => readGovernanceText(relativePath);
     const original = readText(path);
     const variant = original.replace(marker, '');
     expect(variant).not.toBe(original);
@@ -2469,7 +2481,7 @@ describe('enforceSocketIoNodeEngineAlignment', () => {
         return JSON.stringify({ engines: { node: nodeRange } });
       }
 
-      return readFileSync(join(repoRoot, relativePath), 'utf8');
+      return readGovernanceText(relativePath);
     };
     const governanceSource = readFileSync(
       join(repoRoot, 'tooling/governance/verify-platform-consistency-governance.mjs'),
@@ -2516,7 +2528,7 @@ describe('enforceMandatoryFirstPartyDependencyEngineAlignment', () => {
         return lockfileOnlyMutation;
       }
 
-      const content = readFileSync(join(repoRoot, relativePath), 'utf8');
+      const content = readGovernanceText(relativePath);
       if (relativePath !== 'packages/cli/package.json') {
         return content;
       }
@@ -2565,7 +2577,7 @@ describe('enforceMandatoryFirstPartyDependencyEngineAlignment', () => {
         ].join('\n');
       }
 
-      const content = readFileSync(join(repoRoot, relativePath), 'utf8');
+      const content = readGovernanceText(relativePath);
       if (relativePath !== 'packages/cli/package.json') {
         return content;
       }
@@ -2585,7 +2597,7 @@ describe('enforceMandatoryFirstPartyDependencyEngineAlignment', () => {
 
   function readTextWithEngineRanges(packageRange: string, dependencyRange: string): (relativePath: string) => string {
     return (relativePath) => {
-      const content = readFileSync(join(repoRoot, relativePath), 'utf8');
+      const content = readGovernanceText(relativePath);
 
       if (relativePath === 'packages/prisma/package.json') {
         const manifest = JSON.parse(content) as Record<string, unknown>;
@@ -2839,7 +2851,7 @@ describe('enforceHttpAdapterPortabilityDocumentationContract', () => {
 
   it('rejects a discoverability document missing a required suite identifier', () => {
     const readText = (relativePath: string) => {
-      const content = readFileSync(join(repoRoot, relativePath), 'utf8');
+      const content = readGovernanceText(relativePath);
       return relativePath === 'docs/CONTEXT.md'
         ? content.replace('assertReportsHttpsStartupUrl(...)', '')
         : content;
@@ -2852,7 +2864,7 @@ describe('enforceHttpAdapterPortabilityDocumentationContract', () => {
 
   it('rejects a companion checklist missing portable response cookie coverage', () => {
     const readText = (relativePath: string) => {
-      const content = readFileSync(join(repoRoot, relativePath), 'utf8');
+      const content = readGovernanceText(relativePath);
       return relativePath === 'docs/contracts/platform-conformance-authoring-checklist.md'
         ? content.replace('assertSupportsPortableResponseCookies()', '')
         : content;
@@ -2865,7 +2877,7 @@ describe('enforceHttpAdapterPortabilityDocumentationContract', () => {
 
   it('rejects removal of the canonical single-byte-range assertion', () => {
     const readText = (relativePath: string) => {
-      const content = readFileSync(join(repoRoot, relativePath), 'utf8');
+      const content = readGovernanceText(relativePath);
       return relativePath === 'docs/CONTEXT.md'
         ? content.replace('assertSupportsSingleByteRanges()', '')
         : content;
@@ -2982,7 +2994,7 @@ describe('enforceHttpRequestGuideContracts', () => {
     const { enforceHttpRequestGuideContracts } = await loadGovernanceInternals();
 
     expect(() => enforceHttpRequestGuideContracts((relativePath) => {
-      const content = readFileSync(join(repoRoot, relativePath), 'utf8');
+      const content = readGovernanceText(relativePath);
       return relativePath === targetPath
         ? `${content}\n\n\`\`\`typescript\ncanActivate(input, ctx) {\n  return ctx.requestContext.request.headers['x-role'];\n}\n\`\`\`\n`
         : content;
@@ -2995,7 +3007,7 @@ describe('enforceHttpRequestGuideContracts', () => {
       const { enforceHttpRequestGuideContracts } = await loadGovernanceInternals();
 
       expect(() => enforceHttpRequestGuideContracts((relativePath) => {
-        const content = readFileSync(join(repoRoot, relativePath), 'utf8');
+        const content = readGovernanceText(relativePath);
         return relativePath === targetPath
           ? content.split(/\n\s*\n/gu).map((paragraph) =>
             paragraph.includes('`@RequestDto(...)`') &&
@@ -3057,7 +3069,7 @@ describe('enforceCloudflareWorkersLifecycleDocsSync', () => {
 
   it('rejects bootstrap-provider guidance for request-bound Worker env', () => {
     const readText = (relativePath: string): string => {
-      const content = readFileSync(join(repoRoot, relativePath), 'utf8');
+      const content = readGovernanceText(relativePath);
 
       if (relativePath !== 'packages/platform-cloudflare-workers/README.md') {
         return content;
@@ -3080,7 +3092,7 @@ describe('enforceCloudflareWorkersLifecycleDocsSync', () => {
     'rejects additive contradictory Worker env guidance in %s',
     (targetPath, contradictoryClaim) => {
       const readText = (relativePath: string): string => {
-        const content = readFileSync(join(repoRoot, relativePath), 'utf8');
+        const content = readGovernanceText(relativePath);
         return relativePath === targetPath ? `${content}\n${contradictoryClaim}\n` : content;
       };
 
@@ -3088,13 +3100,27 @@ describe('enforceCloudflareWorkersLifecycleDocsSync', () => {
     },
   );
 
+  it.each(['.md', '.ko.md'])('rejects an inactive Workers environment guide link in CONTEXT%s', (suffix) => {
+    const target = `docs/CONTEXT${suffix}`;
+    const guide = `../packages/platform-cloudflare-workers/docs/guides/environment${suffix}`;
+    const context = readGovernanceText(target);
+    const stale = context.replaceAll(guide, `../packages/platform-cloudflare-workers/README${suffix}`);
+    expect(stale).not.toBe(context);
+
+    const readWithStaleLink = (path: string) => path === target
+      ? `${stale}\n<!-- [Environment](${guide}) -->\n`
+      : readGovernanceText(path);
+
+    expect(() => enforceCloudflareWorkersLifecycleDocsSync(readWithStaleLink)).toThrowError(guide);
+  });
+
   it('accepts synchronized fetch-time Worker env guidance', () => {
     expect(() => enforceCloudflareWorkersLifecycleDocsSync()).not.toThrow();
   });
 
   it('accepts equivalent soft wrapping of the Worker binding contract', () => {
     const readText = (relativePath: string): string => {
-      const content = readFileSync(join(repoRoot, relativePath), 'utf8');
+      const content = readGovernanceText(relativePath);
       if (relativePath !== 'packages/platform-cloudflare-workers/README.md') return content;
       const wrapped = content.replace(
         /cannot\s+supply `ConfigModule\.forRoot\(\.\.\.\)` or singleton bootstrap providers/u,
@@ -3115,7 +3141,7 @@ describe('enforceExpressRuntimeMigrationDocsSync', () => {
 
   it('rejects drift between the Express factory public type and concrete adapter construction', () => {
     const readText = (relativePath: string): string => {
-      const content = readFileSync(join(repoRoot, relativePath), 'utf8');
+      const content = readGovernanceText(relativePath);
 
       if (relativePath !== 'packages/platform-express/src/adapter.ts') {
         return content;
@@ -3134,7 +3160,7 @@ describe('enforceExpressRuntimeMigrationDocsSync', () => {
 
   it('rejects getListenTarget examples without concrete static creation', () => {
     const readText = (relativePath: string): string => {
-      const content = readFileSync(join(repoRoot, relativePath), 'utf8');
+      const content = readGovernanceText(relativePath);
 
       if (relativePath !== 'docs/guides/express-listener.md') {
         return content;
@@ -3229,7 +3255,7 @@ describe('enforceCoreReferenceBoundaryCompanions', () => {
   ])('rejects a missing boundary in %s without a chapter change', async (owner, token) => {
     const { enforceCoreReferenceBoundaryCompanions } = await loadGovernanceInternals();
     expect(() => enforceCoreReferenceBoundaryCompanions([], (path: string) => {
-      const content = readFileSync(join(repoRoot, path), 'utf8');
+      const content = readGovernanceText(path);
       return path === owner ? content.replaceAll(token, '') : content;
     })).toThrow(`${owner} must keep ${token}`);
   });
@@ -3820,7 +3846,7 @@ describe('enforceContractCompanionUpdates', () => {
     // Then: governance rejects the duplicate heading before it can render twice.
     expect(() => enforceOpenApiMigrationDocumentStructure()).not.toThrow();
     expect(() => enforceOpenApiMigrationDocumentStructure((relativePath) => {
-      const content = readFileSync(join(repoRoot, relativePath), 'utf8');
+      const content = readGovernanceText(relativePath);
 
       return relativePath === 'docs/getting-started/migrate-from-nestjs.md'
         ? content.replace(
@@ -3830,7 +3856,7 @@ describe('enforceContractCompanionUpdates', () => {
         : content;
     })).toThrow(/migrate-from-nestjs\.md must contain exactly one OpenAPI Contract Differences heading/u);
     expect(() => enforceOpenApiMigrationDocumentStructure((relativePath) => {
-      const content = readFileSync(join(repoRoot, relativePath), 'utf8');
+      const content = readGovernanceText(relativePath);
 
       return relativePath === 'docs/architecture/openapi-migration.ko.md'
         ? content.replace(
@@ -3852,7 +3878,7 @@ describe('enforceContractCompanionUpdates', () => {
     // When: a migration difference marker is removed.
     // Then: governance rejects the incomplete contract.
     expect(() => enforceOpenApiMigrationDocumentStructure((relativePath) => {
-      const content = readFileSync(join(repoRoot, relativePath), 'utf8');
+      const content = readGovernanceText(relativePath);
 
       return relativePath === 'docs/getting-started/migrate-from-nestjs.md'
         ? content.replace(marker, '')
@@ -4149,7 +4175,7 @@ describe('enforceContractCompanionUpdates', () => {
 
   it('rejects reversed Email transport ownership semantics', () => {
     const readText = (relativePath: string) => {
-      const source = readFileSync(join(repoRoot, relativePath), 'utf8');
+      const source = readGovernanceText(relativePath);
       return relativePath === 'packages/email/README.md'
         ? source.replace(
             'ownership=portable->application,node-factory->email-module,nodemailer->caller',
@@ -4163,7 +4189,7 @@ describe('enforceContractCompanionUpdates', () => {
 
   it('rejects Email async-factory guidance that denies the supported form', () => {
     const readText = (relativePath: string) => {
-      const source = readFileSync(join(repoRoot, relativePath), 'utf8');
+      const source = readGovernanceText(relativePath);
       return relativePath === 'packages/email/README.md'
         ? source.replace('async=injected-factory->supported', 'async=injected-factory->unsupported')
         : source;
@@ -4174,7 +4200,7 @@ describe('enforceContractCompanionUpdates', () => {
 
   it('rejects Email migration guidance with an incomplete delivery marker', () => {
     const readText = (relativePath: string) => {
-      const source = readFileSync(join(repoRoot, relativePath), 'utf8');
+      const source = readGovernanceText(relativePath);
       return relativePath === 'packages/email/README.md'
         ? source.replace(
             'delivery=direct->pre-rendered,template->rendered',
@@ -4188,7 +4214,7 @@ describe('enforceContractCompanionUpdates', () => {
 
   it('rejects Email migration guidance with incomplete delivery precedence', () => {
     const readText = (relativePath: string) => {
-      const source = readFileSync(join(repoRoot, relativePath), 'utf8');
+      const source = readGovernanceText(relativePath);
       return relativePath === 'packages/email/README.md'
         ? source.replace(
             'precedence=notification.subject->rendered.subject,payload.text->rendered.text,payload.html->rendered.html,payload.to->notification.recipients',
@@ -4202,7 +4228,7 @@ describe('enforceContractCompanionUpdates', () => {
 
   it('rejects an Email API identifier that appears only in its marker', () => {
     const readText = (relativePath: string) => {
-      const source = readFileSync(join(repoRoot, relativePath), 'utf8');
+      const source = readGovernanceText(relativePath);
       return relativePath === 'docs/getting-started/migrate-from-nestjs.md'
         ? source.replace(
             '`EmailService.send(...)` replaces a direct `MailerService.sendMail(...)` call',
@@ -4461,8 +4487,8 @@ describe('enforceContractCompanionUpdates', () => {
   });
 
   it('keeps Slack injected-factory migration limits discoverable across package, migration, context, and guides', () => {
-    const slackReadme = readFileSync(join(repoRoot, 'packages/slack/README.md'), 'utf8');
-    const slackReadmeKo = readFileSync(join(repoRoot, 'packages/slack/README.ko.md'), 'utf8');
+    const slackReadme = readGovernanceText('packages/slack/README.md');
+    const slackReadmeKo = readGovernanceText('packages/slack/README.ko.md');
     const nestjsMigration = readFileSync(join(repoRoot, 'docs/getting-started/migrate-from-nestjs.md'), 'utf8');
     const nestjsMigrationKo = readFileSync(join(repoRoot, 'docs/getting-started/migrate-from-nestjs.ko.md'), 'utf8');
     const docsContext = readFileSync(join(repoRoot, 'docs/CONTEXT.md'), 'utf8');
@@ -4740,8 +4766,8 @@ describe('repository governance contracts', () => {
     const customAdapter = readFileSync(resolve(repoRoot, 'docs/guides/custom-http-adapter.md'), 'utf8');
     const customAdapterKo = readFileSync(resolve(repoRoot, 'docs/guides/custom-http-adapter.ko.md'), 'utf8');
     const fastifyAdapterSource = readFileSync(resolve(repoRoot, 'packages/platform-fastify/src/adapter.ts'), 'utf8');
-    const fastifyReadme = readFileSync(resolve(repoRoot, 'packages/platform-fastify/README.md'), 'utf8');
-    const fastifyReadmeKo = readFileSync(resolve(repoRoot, 'packages/platform-fastify/README.ko.md'), 'utf8');
+    const fastifyReadme = readGovernanceText('packages/platform-fastify/README.md');
+    const fastifyReadmeKo = readGovernanceText('packages/platform-fastify/README.ko.md');
 
     for (const source of [docsContext, packageSurface, packageChooser, beginnerIntro, beginnerCliSetup, beginnerProduction, fastifyReadme]) {
       expect(source).toContain(nodeListenerEngineRange);
@@ -4796,8 +4822,8 @@ describe('repository governance contracts', () => {
     const docsContextKo = readFileSync(resolve(repoRoot, 'docs/CONTEXT.ko.md'), 'utf8');
     const packageSurface = readFileSync(resolve(repoRoot, 'docs/reference/package-surface.md'), 'utf8');
     const packageSurfaceKo = readFileSync(resolve(repoRoot, 'docs/reference/package-surface.ko.md'), 'utf8');
-    const throttlerReadme = readFileSync(resolve(repoRoot, 'packages/throttler/README.md'), 'utf8');
-    const throttlerReadmeKo = readFileSync(resolve(repoRoot, 'packages/throttler/README.ko.md'), 'utf8');
+    const throttlerReadme = readGovernanceText('packages/throttler/README.md');
+    const throttlerReadmeKo = readGovernanceText('packages/throttler/README.ko.md');
 
     for (const source of [docsContext, packageSurface]) {
       expect(source).toContain('explicit `ThrottlerGuard` activation');
@@ -4841,8 +4867,8 @@ describe('repository governance contracts', () => {
     const packageSurfaceKo = readFileSync(resolve(repoRoot, 'docs/reference/package-surface.ko.md'), 'utf8');
     const packageChooser = readFileSync(resolve(repoRoot, 'docs/reference/package-chooser.md'), 'utf8');
     const packageChooserKo = readFileSync(resolve(repoRoot, 'docs/reference/package-chooser.ko.md'), 'utf8');
-    const drizzleReadme = readFileSync(resolve(repoRoot, 'packages/drizzle/README.md'), 'utf8');
-    const drizzleReadmeKo = readFileSync(resolve(repoRoot, 'packages/drizzle/README.ko.md'), 'utf8');
+    const drizzleReadme = readGovernanceText('packages/drizzle/README.md');
+    const drizzleReadmeKo = readGovernanceText('packages/drizzle/README.ko.md');
 
     for (const source of [docsContext, packageSurface, packageChooser, drizzleReadme]) {
       expect(source).toContain('>=24.0.0 <27');
@@ -4928,7 +4954,7 @@ describe('repository governance contracts', () => {
     ['docs/reference/package-surface.ko.md', 'DrizzleDatabase.requestTransaction(...)'],
   ])('rejects missing Drizzle contract identifier %s: %s', (path, identifier) => {
     const readText = (relativePath: string): string => {
-      const content = readFileSync(join(repoRoot, relativePath), 'utf8');
+      const content = readGovernanceText(relativePath);
       return relativePath === path ? content.replaceAll(identifier, '') : content;
     };
 
@@ -4967,8 +4993,8 @@ describe('repository governance contracts', () => {
     const mongooseGuideKo = readFileSync(resolve(repoRoot, 'docs/getting-started/migrate-persistence-contracts.ko.md'), 'utf8');
     const packageSurface = readFileSync(resolve(repoRoot, 'docs/reference/package-surface.md'), 'utf8');
     const packageSurfaceKo = readFileSync(resolve(repoRoot, 'docs/reference/package-surface.ko.md'), 'utf8');
-    const mongooseReadme = readFileSync(resolve(repoRoot, 'packages/mongoose/README.md'), 'utf8');
-    const mongooseReadmeKo = readFileSync(resolve(repoRoot, 'packages/mongoose/README.ko.md'), 'utf8');
+    const mongooseReadme = readGovernanceText('packages/mongoose/README.md');
+    const mongooseReadmeKo = readGovernanceText('packages/mongoose/README.ko.md');
 
     for (const source of [docsContext, transactionsDoc, nestMigrationDoc, mongooseGuide, packageSurface, mongooseReadme]) {
       expect(source).toContain('create`');
@@ -5015,8 +5041,8 @@ describe('repository governance contracts', () => {
     const docsContextKo = readFileSync(resolve(repoRoot, 'docs/CONTEXT.ko.md'), 'utf8');
     const packageSurface = readFileSync(resolve(repoRoot, 'docs/reference/package-surface.md'), 'utf8');
     const packageSurfaceKo = readFileSync(resolve(repoRoot, 'docs/reference/package-surface.ko.md'), 'utf8');
-    const queueReadme = readFileSync(resolve(repoRoot, 'packages/queue/README.md'), 'utf8');
-    const queueReadmeKo = readFileSync(resolve(repoRoot, 'packages/queue/README.ko.md'), 'utf8');
+    const queueReadme = readGovernanceText('packages/queue/README.md');
+    const queueReadmeKo = readGovernanceText('packages/queue/README.ko.md');
 
     expect(packageSurface).toContain('platform health/readiness status snapshot helpers');
     expect(packageSurfaceKo).toContain('platform health/readiness status snapshot helper');
@@ -5030,8 +5056,8 @@ describe('repository governance contracts', () => {
   });
 
   it('keeps the websockets README shutdown contract scoped to fetch-style runtimes with linked regression evidence', () => {
-    const websocketsReadme = readFileSync(resolve(repoRoot, 'packages/websockets/README.md'), 'utf8');
-    const websocketsReadmeKo = readFileSync(resolve(repoRoot, 'packages/websockets/README.ko.md'), 'utf8');
+    const websocketsReadme = readGovernanceText('packages/websockets/README.md');
+    const websocketsReadmeKo = readGovernanceText('packages/websockets/README.ko.md');
 
     expect(websocketsReadme).toContain('@fluojs/websockets/bun');
     expect(websocketsReadme).toContain('@fluojs/websockets/cloudflare-workers');
@@ -5240,8 +5266,8 @@ describe('package surface throttler responsibility discoverability', () => {
     const koreanContext = readFileSync(join(repoRoot, 'docs/CONTEXT.ko.md'), 'utf8');
     const englishSurface = readFileSync(join(repoRoot, 'docs/reference/package-surface.md'), 'utf8');
     const koreanSurface = readFileSync(join(repoRoot, 'docs/reference/package-surface.ko.md'), 'utf8');
-    const englishReadme = readFileSync(join(repoRoot, 'packages/throttler/README.md'), 'utf8');
-    const koreanReadme = readFileSync(join(repoRoot, 'packages/throttler/README.ko.md'), 'utf8');
+    const englishReadme = readGovernanceText('packages/throttler/README.md');
+    const koreanReadme = readGovernanceText('packages/throttler/README.ko.md');
 
     for (const markdown of [englishContext, koreanContext, englishSurface, koreanSurface]) {
       expect(markdown).toContain('@fluojs/throttler');
@@ -5259,8 +5285,8 @@ describe('package surface throttler responsibility discoverability', () => {
 
 describe('package surface microservices transport discoverability', () => {
   it('keeps standard handler discovery and explicit registration guidance aligned across bilingual contract surfaces', () => {
-    const englishReadme = readFileSync(join(repoRoot, 'packages/microservices/README.md'), 'utf8');
-    const koreanReadme = readFileSync(join(repoRoot, 'packages/microservices/README.ko.md'), 'utf8');
+    const englishReadme = readGovernanceText('packages/microservices/README.md');
+    const koreanReadme = readGovernanceText('packages/microservices/README.ko.md');
     const englishMigration = readFileSync(join(repoRoot, 'docs/getting-started/migrate-from-nestjs.md'), 'utf8');
     const koreanMigration = readFileSync(join(repoRoot, 'docs/getting-started/migrate-from-nestjs.ko.md'), 'utf8');
     const englishContext = readFileSync(join(repoRoot, 'docs/CONTEXT.md'), 'utf8');
@@ -5316,8 +5342,8 @@ describe('package surface microservices transport discoverability', () => {
     const koreanContext = readFileSync(join(repoRoot, 'docs/CONTEXT.ko.md'), 'utf8');
     const englishSurface = readFileSync(join(repoRoot, 'docs/reference/package-surface.md'), 'utf8');
     const koreanSurface = readFileSync(join(repoRoot, 'docs/reference/package-surface.ko.md'), 'utf8');
-    const englishReadme = readFileSync(join(repoRoot, 'packages/microservices/README.md'), 'utf8');
-    const koreanReadme = readFileSync(join(repoRoot, 'packages/microservices/README.ko.md'), 'utf8');
+    const englishReadme = readGovernanceText('packages/microservices/README.md');
+    const koreanReadme = readGovernanceText('packages/microservices/README.ko.md');
     const englishMigration = readFileSync(join(repoRoot, 'docs/getting-started/migrate-from-nestjs.md'), 'utf8');
     const koreanMigration = readFileSync(join(repoRoot, 'docs/getting-started/migrate-from-nestjs.ko.md'), 'utf8');
     const transportChapters = [
@@ -5373,8 +5399,8 @@ describe('package surface microservices transport discoverability', () => {
     const koreanContext = readFileSync(join(repoRoot, 'docs/CONTEXT.ko.md'), 'utf8');
     const englishSurface = readFileSync(join(repoRoot, 'docs/reference/package-surface.md'), 'utf8');
     const koreanSurface = readFileSync(join(repoRoot, 'docs/reference/package-surface.ko.md'), 'utf8');
-    const englishReadme = readFileSync(join(repoRoot, 'packages/microservices/README.md'), 'utf8');
-    const koreanReadme = readFileSync(join(repoRoot, 'packages/microservices/README.ko.md'), 'utf8');
+    const englishReadme = readGovernanceText('packages/microservices/README.md');
+    const koreanReadme = readGovernanceText('packages/microservices/README.ko.md');
     const englishChapter = readFileSync(join(repoRoot, 'docs/guides/microservice-ingress.md'), 'utf8');
     const koreanChapter = readFileSync(join(repoRoot, 'docs/guides/microservice-ingress.ko.md'), 'utf8');
     const regression = readFileSync(
@@ -5411,8 +5437,8 @@ describe('package surface CQRS responsibility discoverability', () => {
     const koreanSurface = readFileSync(join(repoRoot, 'docs/reference/package-surface.ko.md'), 'utf8');
     const englishArchitecture = readFileSync(join(repoRoot, 'docs/architecture/cqrs.md'), 'utf8');
     const koreanArchitecture = readFileSync(join(repoRoot, 'docs/architecture/cqrs.ko.md'), 'utf8');
-    const englishReadme = readFileSync(join(repoRoot, 'packages/cqrs/README.md'), 'utf8');
-    const koreanReadme = readFileSync(join(repoRoot, 'packages/cqrs/README.ko.md'), 'utf8');
+    const englishReadme = readGovernanceText('packages/cqrs/README.md');
+    const koreanReadme = readGovernanceText('packages/cqrs/README.ko.md');
 
     for (const markdown of [englishContext, koreanContext, englishSurface, koreanSurface]) {
       expect(markdown).toContain('@fluojs/cqrs');
@@ -5446,8 +5472,8 @@ describe('package surface event-bus responsibility discoverability', () => {
     const koreanContext = readFileSync(join(repoRoot, 'docs/CONTEXT.ko.md'), 'utf8');
     const englishSurface = readFileSync(join(repoRoot, 'docs/reference/package-surface.md'), 'utf8');
     const koreanSurface = readFileSync(join(repoRoot, 'docs/reference/package-surface.ko.md'), 'utf8');
-    const englishReadme = readFileSync(join(repoRoot, 'packages/event-bus/README.md'), 'utf8');
-    const koreanReadme = readFileSync(join(repoRoot, 'packages/event-bus/README.ko.md'), 'utf8');
+    const englishReadme = readGovernanceText('packages/event-bus/README.md');
+    const koreanReadme = readGovernanceText('packages/event-bus/README.ko.md');
 
     for (const markdown of [englishContext, koreanContext, englishSurface, koreanSurface, englishReadme, koreanReadme]) {
       expect(markdown).toContain('@fluojs/event-bus');
@@ -5482,11 +5508,11 @@ describe('Vite decorator tooling discoverability', () => {
     const englishContext = readFileSync(join(repoRoot, 'docs/CONTEXT.md'), 'utf8');
     const englishChooser = readFileSync(join(repoRoot, 'docs/reference/package-chooser.md'), 'utf8');
     const englishToolchainMatrix = readFileSync(join(repoRoot, 'docs/reference/toolchain-contract-matrix.md'), 'utf8');
-    const englishViteReadme = readFileSync(join(repoRoot, 'packages/vite/README.md'), 'utf8');
+    const englishViteReadme = readGovernanceText('packages/vite/README.md');
     const koreanContext = readFileSync(join(repoRoot, 'docs/CONTEXT.ko.md'), 'utf8');
     const koreanChooser = readFileSync(join(repoRoot, 'docs/reference/package-chooser.ko.md'), 'utf8');
     const koreanToolchainMatrix = readFileSync(join(repoRoot, 'docs/reference/toolchain-contract-matrix.ko.md'), 'utf8');
-    const koreanViteReadme = readFileSync(join(repoRoot, 'packages/vite/README.ko.md'), 'utf8');
+    const koreanViteReadme = readGovernanceText('packages/vite/README.ko.md');
     const englishDocs = [
       englishContext,
       englishChooser,
@@ -5593,8 +5619,8 @@ describe('i18n subpath discoverability', () => {
     const koreanContext = readFileSync(join(repoRoot, 'docs/CONTEXT.ko.md'), 'utf8');
     const englishSurface = readFileSync(join(repoRoot, 'docs/reference/package-surface.md'), 'utf8');
     const koreanSurface = readFileSync(join(repoRoot, 'docs/reference/package-surface.ko.md'), 'utf8');
-    const englishReadme = readFileSync(join(repoRoot, 'packages/i18n/README.md'), 'utf8');
-    const koreanReadme = readFileSync(join(repoRoot, 'packages/i18n/README.ko.md'), 'utf8');
+    const englishReadme = readGovernanceText('packages/i18n/README.md');
+    const koreanReadme = readGovernanceText('packages/i18n/README.ko.md');
 
     expect(englishReadme).toContain('does not declare a Node.js engine floor');
     expect(englishReadme).toContain('global provider by default');
@@ -5650,8 +5676,8 @@ describe('GraphQL runtime boundary discoverability', () => {
   });
 
   it('keeps unsupported non-Node GraphQL targets explicit across bilingual contract surfaces', () => {
-    const englishReadme = readFileSync(join(repoRoot, 'packages/graphql/README.md'), 'utf8');
-    const koreanReadme = readFileSync(join(repoRoot, 'packages/graphql/README.ko.md'), 'utf8');
+    const englishReadme = readGovernanceText('packages/graphql/README.md');
+    const koreanReadme = readGovernanceText('packages/graphql/README.ko.md');
     const englishContext = readFileSync(join(repoRoot, 'docs/CONTEXT.md'), 'utf8');
     const koreanContext = readFileSync(join(repoRoot, 'docs/CONTEXT.ko.md'), 'utf8');
     const englishChapter = readFileSync(join(repoRoot, 'docs/guides/graphql-registration.md'), 'utf8');
@@ -5719,8 +5745,8 @@ describe('Queue lifecycle and migration discoverability', () => {
   const koreanContext = readFileSync(join(repoRoot, 'docs/CONTEXT.ko.md'), 'utf8');
   const englishSurface = readFileSync(join(repoRoot, 'docs/reference/package-surface.md'), 'utf8');
   const koreanSurface = readFileSync(join(repoRoot, 'docs/reference/package-surface.ko.md'), 'utf8');
-  const englishReadme = readFileSync(join(repoRoot, 'packages/queue/README.md'), 'utf8');
-  const koreanReadme = readFileSync(join(repoRoot, 'packages/queue/README.ko.md'), 'utf8');
+  const englishReadme = readGovernanceText('packages/queue/README.md');
+  const koreanReadme = readGovernanceText('packages/queue/README.ko.md');
   const englishChapter = readFileSync(join(repoRoot, 'docs/guides/scheduling.md'), 'utf8');
   const koreanChapter = readFileSync(join(repoRoot, 'docs/guides/scheduling.ko.md'), 'utf8');
   const englishMigration = readFileSync(join(repoRoot, 'docs/getting-started/migrate-from-nestjs.md'), 'utf8');
@@ -5975,13 +6001,13 @@ describe('Queue lifecycle and migration discoverability', () => {
   it('keeps explicit NestJS worker migration and persisted-job cutover limits in Queue-specific regions', () => {
     const englishQueueMigrationRegions = [
       extractMarkdownLine(englishContext, 'Queue lifecycle'),
-      extractMarkdownSection(englishReadme, '## Migrating from NestJS Queue Workers'),
+      extractMarkdownSection(englishReadme, '# Migrating from NestJS Queue Workers'),
       extractMarkdownSection(englishChapter, '## Migrating queue workers'),
       extractMarkdownLines(englishMigration, ['| `@nestjs/bull`', '- Queue migration', '- Queue owns processor lifecycle']),
     ];
     const koreanQueueMigrationRegions = [
       extractMarkdownLine(koreanContext, 'Queue lifecycle'),
-      extractMarkdownSection(koreanReadme, '## NestJS Queue Worker에서 마이그레이션'),
+      extractMarkdownSection(koreanReadme, '# NestJS Queue Worker에서 마이그레이션'),
       extractMarkdownSection(koreanChapter, '## Queue worker 이전'),
       extractMarkdownLines(koreanMigration, ['| `@Processor(...)`', '- Queue migration', '- Queue는 processor lifecycle']),
     ];
@@ -6022,8 +6048,8 @@ describe('Queue lifecycle and migration discoverability', () => {
 describe('Notifications discoverability', () => {
   const englishContext = readFileSync(join(repoRoot, 'docs/CONTEXT.md'), 'utf8');
   const koreanContext = readFileSync(join(repoRoot, 'docs/CONTEXT.ko.md'), 'utf8');
-  const englishReadme = readFileSync(join(repoRoot, 'packages/notifications/README.md'), 'utf8');
-  const koreanReadme = readFileSync(join(repoRoot, 'packages/notifications/README.ko.md'), 'utf8');
+  const englishReadme = readGovernanceText('packages/notifications/README.md');
+  const koreanReadme = readGovernanceText('packages/notifications/README.ko.md');
   const englishSurface = readFileSync(join(repoRoot, 'docs/reference/package-surface.md'), 'utf8');
   const koreanSurface = readFileSync(join(repoRoot, 'docs/reference/package-surface.ko.md'), 'utf8');
   const englishChapter = readFileSync(join(repoRoot, 'docs/guides/email-delivery.md'), 'utf8');
@@ -6101,8 +6127,8 @@ describe('Cron scheduling discoverability', () => {
   const koreanContext = readFileSync(join(repoRoot, 'docs/CONTEXT.ko.md'), 'utf8');
   const englishPackageSurface = readFileSync(join(repoRoot, 'docs/reference/package-surface.md'), 'utf8');
   const koreanPackageSurface = readFileSync(join(repoRoot, 'docs/reference/package-surface.ko.md'), 'utf8');
-  const englishReadme = readFileSync(join(repoRoot, 'packages/cron/README.md'), 'utf8');
-  const koreanReadme = readFileSync(join(repoRoot, 'packages/cron/README.ko.md'), 'utf8');
+  const englishReadme = readGovernanceText('packages/cron/README.md');
+  const koreanReadme = readGovernanceText('packages/cron/README.ko.md');
   const englishMigration = readFileSync(join(repoRoot, 'docs/getting-started/migrate-from-nestjs.md'), 'utf8');
   const koreanMigration = readFileSync(join(repoRoot, 'docs/getting-started/migrate-from-nestjs.ko.md'), 'utf8');
   const englishChapter = readFileSync(join(repoRoot, 'docs/guides/scheduling.md'), 'utf8');
@@ -6174,8 +6200,8 @@ describe('Cron scheduling discoverability', () => {
     const englishCronRegions = [
       extractMarkdownSection(englishContext, '## Cron Migration Option Boundary'),
       [
-        extractMarkdownSection(englishReadme, '### Migrating NestJS Cron Options'),
-        extractMarkdownSection(englishReadme, '### Distributed Locking'),
+        extractMarkdownSection(englishReadme, '# Migrating NestJS Cron Options'),
+        extractMarkdownSection(englishReadme, '# Distributed Locking'),
       ].join('\n'),
       extractMarkdownLines(englishMigration, ['| `@nestjs/schedule`', '- NestJS cron options']),
       [
@@ -6186,8 +6212,8 @@ describe('Cron scheduling discoverability', () => {
     const koreanCronRegions = [
       extractMarkdownSection(koreanContext, '## Cron Migration Option Boundary'),
       [
-        extractMarkdownSection(koreanReadme, '### NestJS Cron 옵션 마이그레이션'),
-        extractMarkdownSection(koreanReadme, '### 분산 락 사용하기'),
+        extractMarkdownSection(koreanReadme, '# NestJS Cron 옵션 마이그레이션'),
+        extractMarkdownSection(koreanReadme, '# 분산 락 사용하기'),
       ].join('\n'),
       extractMarkdownLines(koreanMigration, ['| `@nestjs/schedule`', '- NestJS cron option']),
       [
@@ -6223,8 +6249,8 @@ describe('Cron scheduling discoverability', () => {
 describe('HTTP adapter raw-body portability discoverability', () => {
   const englishContext = readFileSync(join(repoRoot, 'docs/CONTEXT.md'), 'utf8');
   const koreanContext = readFileSync(join(repoRoot, 'docs/CONTEXT.ko.md'), 'utf8');
-  const englishReadme = readFileSync(join(repoRoot, 'packages/testing/README.md'), 'utf8');
-  const koreanReadme = readFileSync(join(repoRoot, 'packages/testing/README.ko.md'), 'utf8');
+  const englishReadme = readGovernanceText('packages/testing/README.md');
+  const koreanReadme = readGovernanceText('packages/testing/README.ko.md');
 
   it('keeps byte-sensitive raw-body portability docs discoverable from the context hub', () => {
     for (const content of [englishContext, koreanContext, englishReadme, koreanReadme]) {
@@ -6238,8 +6264,8 @@ describe('HTTP adapter raw-body portability discoverability', () => {
 describe('Testing request-scope and surface discoverability', () => {
   const englishContext = readFileSync(join(repoRoot, 'docs/CONTEXT.md'), 'utf8');
   const koreanContext = readFileSync(join(repoRoot, 'docs/CONTEXT.ko.md'), 'utf8');
-  const englishReadme = readFileSync(join(repoRoot, 'packages/testing/README.md'), 'utf8');
-  const koreanReadme = readFileSync(join(repoRoot, 'packages/testing/README.ko.md'), 'utf8');
+  const englishReadme = readGovernanceText('packages/testing/README.md');
+  const koreanReadme = readGovernanceText('packages/testing/README.ko.md');
   const englishSurface = readFileSync(join(repoRoot, 'docs/reference/package-surface.md'), 'utf8');
   const koreanSurface = readFileSync(join(repoRoot, 'docs/reference/package-surface.ko.md'), 'utf8');
 
@@ -6261,8 +6287,8 @@ describe('Testing request-scope and surface discoverability', () => {
 describe('Socket.IO runtime limitation discoverability', () => {
   const englishContext = readFileSync(join(repoRoot, 'docs/CONTEXT.md'), 'utf8');
   const koreanContext = readFileSync(join(repoRoot, 'docs/CONTEXT.ko.md'), 'utf8');
-  const englishReadme = readFileSync(join(repoRoot, 'packages/socket.io/README.md'), 'utf8');
-  const koreanReadme = readFileSync(join(repoRoot, 'packages/socket.io/README.ko.md'), 'utf8');
+  const englishReadme = readGovernanceText('packages/socket.io/README.md');
+  const koreanReadme = readGovernanceText('packages/socket.io/README.ko.md');
   const englishSurface = readFileSync(join(repoRoot, 'docs/reference/package-surface.md'), 'utf8');
   const koreanSurface = readFileSync(join(repoRoot, 'docs/reference/package-surface.ko.md'), 'utf8');
 
@@ -6284,8 +6310,8 @@ describe('Socket.IO runtime limitation discoverability', () => {
 describe('WebSockets runtime subpath discoverability', () => {
   const englishContext = readFileSync(join(repoRoot, 'docs/CONTEXT.md'), 'utf8');
   const koreanContext = readFileSync(join(repoRoot, 'docs/CONTEXT.ko.md'), 'utf8');
-  const englishReadme = readFileSync(join(repoRoot, 'packages/websockets/README.md'), 'utf8');
-  const koreanReadme = readFileSync(join(repoRoot, 'packages/websockets/README.ko.md'), 'utf8');
+  const englishReadme = readGovernanceText('packages/websockets/README.md');
+  const koreanReadme = readGovernanceText('packages/websockets/README.ko.md');
   const englishSurface = readFileSync(join(repoRoot, 'docs/reference/package-surface.md'), 'utf8');
   const koreanSurface = readFileSync(join(repoRoot, 'docs/reference/package-surface.ko.md'), 'utf8');
   const englishChooser = readFileSync(join(repoRoot, 'docs/reference/package-chooser.md'), 'utf8');
@@ -6316,7 +6342,7 @@ describe('WebSockets runtime subpath discoverability', () => {
   function readWithMutation(path: string, content: string): (relativePath: string) => string {
     return (relativePath) => relativePath === path
       ? content
-      : readFileSync(join(repoRoot, relativePath), 'utf8');
+      : readGovernanceText(relativePath);
   }
 
   it('enforces the current bilingual WebSocket contract through the real guard', () => {
@@ -6402,8 +6428,8 @@ describe('WebSockets runtime subpath discoverability', () => {
 describe('Passport auth discoverability', () => {
   const englishContext = readFileSync(join(repoRoot, 'docs/CONTEXT.md'), 'utf8');
   const koreanContext = readFileSync(join(repoRoot, 'docs/CONTEXT.ko.md'), 'utf8');
-  const englishReadme = readFileSync(join(repoRoot, 'packages/passport/README.md'), 'utf8');
-  const koreanReadme = readFileSync(join(repoRoot, 'packages/passport/README.ko.md'), 'utf8');
+  const englishReadme = readGovernanceText('packages/passport/README.md');
+  const koreanReadme = readGovernanceText('packages/passport/README.ko.md');
   const englishSurface = readFileSync(join(repoRoot, 'docs/reference/package-surface.md'), 'utf8');
   const koreanSurface = readFileSync(join(repoRoot, 'docs/reference/package-surface.ko.md'), 'utf8');
 
@@ -6428,8 +6454,8 @@ describe('Passport auth discoverability', () => {
 describe('Slack delivery discoverability', () => {
   const englishContext = readFileSync(join(repoRoot, 'docs/CONTEXT.md'), 'utf8');
   const koreanContext = readFileSync(join(repoRoot, 'docs/CONTEXT.ko.md'), 'utf8');
-  const englishReadme = readFileSync(join(repoRoot, 'packages/slack/README.md'), 'utf8');
-  const koreanReadme = readFileSync(join(repoRoot, 'packages/slack/README.ko.md'), 'utf8');
+  const englishReadme = readGovernanceText('packages/slack/README.md');
+  const koreanReadme = readGovernanceText('packages/slack/README.ko.md');
   const englishSurface = readFileSync(join(repoRoot, 'docs/reference/package-surface.md'), 'utf8');
   const koreanSurface = readFileSync(join(repoRoot, 'docs/reference/package-surface.ko.md'), 'utf8');
   const englishGuide = readFileSync(join(repoRoot, 'docs/guides/chat-delivery.md'), 'utf8');
@@ -6479,8 +6505,8 @@ describe('Slack delivery discoverability', () => {
 describe('Discord delivery discoverability', () => {
   const englishContext = readFileSync(join(repoRoot, 'docs/CONTEXT.md'), 'utf8');
   const koreanContext = readFileSync(join(repoRoot, 'docs/CONTEXT.ko.md'), 'utf8');
-  const englishReadme = readFileSync(join(repoRoot, 'packages/discord/README.md'), 'utf8');
-  const koreanReadme = readFileSync(join(repoRoot, 'packages/discord/README.ko.md'), 'utf8');
+  const englishReadme = readGovernanceText('packages/discord/README.md');
+  const koreanReadme = readGovernanceText('packages/discord/README.ko.md');
   const englishSurface = readFileSync(join(repoRoot, 'docs/reference/package-surface.md'), 'utf8');
   const koreanSurface = readFileSync(join(repoRoot, 'docs/reference/package-surface.ko.md'), 'utf8');
   const englishGuide = readFileSync(join(repoRoot, 'docs/guides/chat-delivery.md'), 'utf8');
@@ -6553,8 +6579,8 @@ describe('CLI inspect artifact discoverability', () => {
 describe('Studio public docs and migration expectations', () => {
   const englishContext = readFileSync(join(repoRoot, 'docs/CONTEXT.md'), 'utf8');
   const koreanContext = readFileSync(join(repoRoot, 'docs/CONTEXT.ko.md'), 'utf8');
-  const englishReadme = readFileSync(join(repoRoot, 'packages/studio/README.md'), 'utf8');
-  const koreanReadme = readFileSync(join(repoRoot, 'packages/studio/README.ko.md'), 'utf8');
+  const englishReadme = readGovernanceText('packages/studio/README.md');
+  const koreanReadme = readGovernanceText('packages/studio/README.ko.md');
   const englishSurface = readFileSync(join(repoRoot, 'docs/reference/package-surface.md'), 'utf8');
   const koreanSurface = readFileSync(join(repoRoot, 'docs/reference/package-surface.ko.md'), 'utf8');
   const staticLiveSentinel = '<!-- studio-static-live-contract: static=inspect-successful-bootstrap-no-compiled-di-graph; live=node-compiled-di-graph -->';
@@ -6618,7 +6644,7 @@ describe('Studio public docs and migration expectations', () => {
       ScriptKind.JS,
     );
     const readText = (relativePath: string): string => {
-      const content = readFileSync(join(repoRoot, relativePath), 'utf8');
+      const content = readGovernanceText(relativePath);
       return relativePath === 'docs/CONTEXT.ko.md'
         ? content.replace('@fluojs/runtime/devtools', '')
         : content;
@@ -6654,7 +6680,7 @@ describe('Studio public docs and migration expectations', () => {
 
   it('requires diagnostics runtime declarations and rejects Studio imports', () => {
     // Given: the real governed source reader.
-    const readText = (relativePath: string) => readFileSync(join(repoRoot, relativePath), 'utf8');
+    const readText = (relativePath: string) => readGovernanceText(relativePath);
 
     // When / Then: the portable declaration seam is accepted.
     expect(() => enforceStudioPublicContractOwnership(readText)).not.toThrow();
@@ -6686,12 +6712,12 @@ describe('Studio public docs and migration expectations', () => {
     'rejects missing English and swapped Korean static/live contract sentinels in %s and %s',
     (englishPath, koreanPath) => {
       expect(() => enforceStudioStaticGraphLimitsContract((relativePath) => {
-        const content = readFileSync(join(repoRoot, relativePath), 'utf8');
+        const content = readGovernanceText(relativePath);
         return relativePath === englishPath ? content.replace(staticLiveSentinel, '') : content;
       })).toThrowError(englishPath);
 
       expect(() => enforceStudioStaticGraphLimitsContract((relativePath) => {
-        const content = readFileSync(join(repoRoot, relativePath), 'utf8');
+        const content = readGovernanceText(relativePath);
         return relativePath === koreanPath
           ? content.replace(staticLiveSentinel, swappedStaticLiveSentinel)
           : content;
@@ -6771,7 +6797,7 @@ describe('Notifications configured-disabled status contract', () => {
 
     for (const targetPath of documentationPaths) {
       const readText = (relativePath: string): string => {
-        const content = readFileSync(join(repoRoot, relativePath), 'utf8');
+        const content = readGovernanceText(relativePath);
         return relativePath === targetPath
           ? content.replace(
             'configured-but-disabled-no-channels=degraded',
@@ -6827,7 +6853,7 @@ describe('mandatory first-party dependency Node engine alignment', () => {
   it('rejects a public package that advertises Node versions its required dependency excludes', () => {
     // Given: Prisma's Node 24 contract and a required Node platform fixture with a higher floor.
     const readText = (relativePath: string): string => {
-      const content = readFileSync(join(repoRoot, relativePath), 'utf8');
+      const content = readGovernanceText(relativePath);
 
       if (relativePath === 'packages/platform-nodejs/package.json') {
         return JSON.stringify({ ...JSON.parse(content), engines: { node: '>=26.0.0 <27' } });
@@ -6862,7 +6888,7 @@ describe('mandatory first-party dependency Node engine alignment', () => {
     // Then: every advertised Node version is executable through the required first-party packages.
     expect(() =>
       enforceMandatoryFirstPartyDependencyEngineAlignment(
-        (relativePath) => readFileSync(join(repoRoot, relativePath), 'utf8'),
+        (relativePath) => readGovernanceText(relativePath),
         new Set(['@fluojs/prisma']),
       )).not.toThrow();
   });
@@ -6873,7 +6899,7 @@ describe('mandatory first-party dependency Node engine alignment', () => {
     // Then: every selected package advertises only executable Node versions.
     expect(() =>
       enforceMandatoryFirstPartyDependencyEngineAlignment(
-        (relativePath) => readFileSync(join(repoRoot, relativePath), 'utf8'),
+        (relativePath) => readGovernanceText(relativePath),
         new Set(['@fluojs/runtime']),
       )).not.toThrow();
   });
@@ -6884,14 +6910,14 @@ describe('mandatory first-party dependency Node engine alignment', () => {
     // Then: CLI's independently declared Node contract remains valid.
     expect(() =>
       enforceMandatoryFirstPartyDependencyEngineAlignment(
-        (relativePath) => readFileSync(join(repoRoot, relativePath), 'utf8'),
+        (relativePath) => readGovernanceText(relativePath),
         new Set(['@fluojs/runtime']),
       )).not.toThrow();
   });
 
   it('rejects a transitive runtime reverse dependent that over-advertises Node support', () => {
     const readText = (relativePath: string): string => {
-      const content = readFileSync(join(repoRoot, relativePath), 'utf8');
+      const content = readGovernanceText(relativePath);
 
       if (relativePath !== 'packages/queue/package.json') {
         return content;
@@ -6915,14 +6941,14 @@ describe('mandatory first-party dependency Node engine alignment', () => {
     // Then: its mandatory dependencies still support the runtime window.
     expect(() =>
       enforceMandatoryFirstPartyDependencyEngineAlignment(
-        (relativePath) => readFileSync(join(repoRoot, relativePath), 'utf8'),
+        (relativePath) => readGovernanceText(relativePath),
         new Set(['@fluojs/i18n']),
       )).not.toThrow();
   });
 
   it('checks mandatory dependency floors even without a package-wide engine', () => {
     const readText = (relativePath: string): string => {
-      const content = readFileSync(join(repoRoot, relativePath), 'utf8');
+      const content = readGovernanceText(relativePath);
       return relativePath === 'packages/di/package.json'
         ? JSON.stringify({ ...JSON.parse(content), engines: { node: '>=26.0.0 <27' } })
         : content;
@@ -6935,7 +6961,7 @@ describe('mandatory first-party dependency Node engine alignment', () => {
   it('rejects an unchanged public dependent after its mandatory dependency narrows Node support', () => {
     // Given: core narrows its advertised Node floor while only core's manifest is selected.
     const readText = (relativePath: string): string => {
-      const content = readFileSync(join(repoRoot, relativePath), 'utf8');
+      const content = readGovernanceText(relativePath);
 
       if (relativePath !== 'packages/core/package.json') {
         return content;

@@ -12,21 +12,9 @@ pnpm add @fluojs/diagnostics
 
 Type-only applications may use a development dependency. Deployed code executing JSON readers should declare a regular dependency. No module registration or service configuration is required.
 
-## Public API and ownership
+<a id="usage"></a>
 
-| Import | Responsibility |
-| --- | --- |
-| `@fluojs/diagnostics` | All data types below plus `parseStudioPayload`, `parseStudioLiveEvent`, `validateStudioLiveEvent`, `isStudioLiveEvent` |
-| `@fluojs/diagnostics/platform-contract` | State, checks, health/readiness reports, resource ownership, snapshots, diagnostic issues, validation results and `PlatformStatusSnapshot<TDetails>` |
-| `@fluojs/diagnostics/studio-contracts` | Static/report/live wire and parsed types, graphs, routes, request traces, timing and readers; also re-exports platform types |
-
-`RuntimeDiagnosticsGraph` and its module/provider/relationship types are available from the root. This is a serialized DI graph, not DI execution. `RuntimeDiagnosticsScope` is `singleton | request | transient`.
-
-Diagnostics owns shared declarations and wire discrimination/validation. Runtime owns actual snapshot/timing production, bootstrap, PlatformShell start/stop, probes and resource management. Studio owns public reader facades, filters, Mermaid and the viewer. CLI owns inspect bootstrap/close, artifact writing and sidecar transport. Prometheus, counter/histogram backends and general logging execution are excluded.
-
-Each feature continues to own its lifecycle union, health/readiness decisions, critical/reason/code, dependency metadata and details. `PlatformStatusSnapshot<TDetails>` retains narrow details types, including Notifications' concrete members and readonly dependencies. Resource ownership flags describe actual connect/disconnect responsibility; diagnostic severity is not health/readiness or traffic admission. Follow the [Health and Readiness Contract](https://github.com/fluojs/fluo/blob/main/docs/contracts/health-and-readiness.md).
-
-## Usage
+## Quick Start
 
 ```ts
 import { parseStudioPayload, type StudioInspectionSnapshot } from '@fluojs/diagnostics';
@@ -44,6 +32,22 @@ const route = payload.snapshot?.routes?.[0];
 // route: graphNodeId = 'route:GET__posts', kind = 'http', params = []
 ```
 
+<a id="public-api-and-ownership"></a>
+
+## Core APIs
+
+| Import | Responsibility |
+| --- | --- |
+| `@fluojs/diagnostics` | All data types below plus `parseStudioPayload`, `parseStudioLiveEvent`, `validateStudioLiveEvent`, `isStudioLiveEvent` |
+| `@fluojs/diagnostics/platform-contract` | State, checks, health/readiness reports, resource ownership, snapshots, diagnostic issues, validation results and `PlatformStatusSnapshot<TDetails>` |
+| `@fluojs/diagnostics/studio-contracts` | Static/report/live wire and parsed types, graphs, routes, request traces, timing and readers; also re-exports platform types |
+
+`RuntimeDiagnosticsGraph` and its module/provider/relationship types are available from the root. This is a serialized DI graph, not DI execution. `RuntimeDiagnosticsScope` is `singleton | request | transient`.
+
+Diagnostics owns shared declarations and wire discrimination/validation. Runtime owns actual snapshot/timing production, bootstrap, PlatformShell start/stop, probes and resource management. Studio owns public reader facades, filters, Mermaid and the viewer. CLI owns inspect bootstrap/close, artifact writing and sidecar transport. Prometheus, counter/histogram backends and general logging execution are excluded.
+
+Each feature continues to own its lifecycle union, health/readiness decisions, critical/reason/code, dependency metadata and details. `PlatformStatusSnapshot<TDetails>` retains narrow details types, including Notifications' concrete members and readonly dependencies. Resource ownership flags describe actual connect/disconnect responsibility; diagnostic severity is not health/readiness or traffic admission. Follow the [Health and Readiness Contract](https://github.com/fluojs/fluo/blob/main/docs/contracts/health-and-readiness.md).
+
 ## Wire and parsed contracts
 
 - Reads raw platform snapshots, standalone timing, snapshot-plus-timing envelopes and version-1 reports. `parseStudioPayload(rawJson)` returns typed `payload` and the original `rawJson`; malformed JSON or unsupported formats throw. Static inspect is a successful-bootstrap platform/route artifact, not a compiled DI graph.
@@ -60,3 +64,9 @@ Existing loose static acceptance is not replaced with a stricter schema. This pa
 Existing runtime root/devtools, core/internal, Studio root and feature status imports remain available, referring to the shared declarations. The removed `@fluojs/studio/contracts` is not restored. See the [optional import migration](https://github.com/fluojs/fluo/blob/main/docs/getting-started/migrate-diagnostics.md). Studio's Node `>=24.0.0 <27` and CLI's Node `>=24.11.0 <27` policies remain unchanged.
 
 See [verification evidence and commands](https://github.com/fluojs/fluo/blob/main/packages/diagnostics/docs/verification.md) for detailed execution evidence.
+
+## Documentation
+
+[All topics](./docs/README.md)
+
+- [Diagnostics verification](./docs/verification.md)

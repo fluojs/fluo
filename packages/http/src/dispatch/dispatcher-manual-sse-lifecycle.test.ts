@@ -39,6 +39,7 @@ interface Deferred<T> {
 }
 
 interface CloseCase {
+  readonly accessOutcome: 'success' | 'aborted';
   readonly close: (fixture: ManualSseFixture) => Promise<void>;
   readonly events: readonly string[];
   readonly label: string;
@@ -102,6 +103,7 @@ function createDispatcherSseResponse(owner: SseResponse, onAwait: () => void): o
 
 const CLOSE_CASES = [
   {
+    accessOutcome: 'success',
     async close(fixture: ManualSseFixture): Promise<void> {
       (await fixture.sse).close();
     },
@@ -109,6 +111,7 @@ const CLOSE_CASES = [
     label: 'the controller closes it normally',
   },
   {
+    accessOutcome: 'aborted',
     async close(fixture: ManualSseFixture): Promise<void> {
       fixture.abortController.abort(new Error('client disconnected'));
     },
@@ -116,6 +119,7 @@ const CLOSE_CASES = [
     label: 'the request aborts',
   },
   {
+    accessOutcome: 'aborted',
     async close(fixture: ManualSseFixture): Promise<void> {
       fixture.stream.close();
     },
@@ -315,32 +319,19 @@ describe('manual SSE lifecycle', () => {
     expect(fixture.stream.removeCloseListenerCalls).toBe(1);
   });
 
-  it.each([
-    {
-      close(fixture: ManualSseFixture): void {
-        fixture.abortController.abort(new Error('client disconnected'));
-      },
-      label: 'the request signal aborts',
-    },
-    {
-      close(fixture: ManualSseFixture): void {
-        fixture.stream.close();
-      },
-      label: 'the raw response stream closes',
-    },
-  ])('emits one aborted access-log terminal record when $label', async ({ close }) => {
+  it.each(CLOSE_CASES)('emits one $accessOutcome access-log terminal record when $label', async ({ accessOutcome, close }) => {
     // Given
     const fixture = createFixture();
 
     // When
     await fixture.sse;
     await fixture.dispatcherWaiting;
-    close(fixture);
+    await close(fixture);
     await fixture.dispatch;
 
     // Then
     expect(fixture.accessRecords.filter((record) => record.event === 'http.access.finish')).toEqual([
-      expect.objectContaining({ outcome: 'aborted', status: 200 }),
+      expect.objectContaining({ outcome: accessOutcome, status: 200 }),
     ]);
   });
 

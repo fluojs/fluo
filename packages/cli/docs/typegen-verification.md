@@ -1,6 +1,6 @@
 # Typegen verification
 
-[Package README](../README.md#react-page-type-generation) · [한국어](./typegen-verification.ko.md)
+[All topics](./README.md) · [Related section](./guides/react-typegen.md#react-page-type-generation) · [한국어](./typegen-verification.ko.md)
 
 ## Watch setup and publication
 

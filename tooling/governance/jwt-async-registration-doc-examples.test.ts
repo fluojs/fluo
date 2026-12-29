@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -15,6 +14,7 @@ import {
   type CompilerOptions,
 } from 'typescript';
 import { describe, expect, it } from 'vitest';
+import { readGovernanceText as read } from './package-documentation.mjs';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const examplePath = join(repoRoot, 'tooling', 'governance', 'jwt-async-registration-doc-example.ts');
@@ -24,10 +24,6 @@ const governedDocuments = [
   'docs/guides/jwt-module.md',
   'docs/guides/jwt-module.ko.md',
 ] as const;
-
-function read(relativePath: string): string {
-  return readFileSync(join(repoRoot, relativePath), 'utf8');
-}
 
 function requireAsyncRegistrationExample(markdown: string): string {
   const example = Array.from(

@@ -9,7 +9,7 @@ Use this map to find APIs, support boundaries, and behavioral contracts for your
 | Write or review code with AI | [AI context](./CONTEXT.md) | Constraints -> [contract reference index](./knowledge-index.json) and the ownership table/package chooser below -> owning contract -> implementation, tests, and execution evidence. |
 | Check the first HTTP feature quickly | [FluoBlog exercise](https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/tutorial/index.mdx) | An executable companion for initial routing, DI, and validation. |
 | Add a feature to an existing app | [Task guides](https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/guides/index.mdx) | Focused instructions and capability choices; not a second beginner course. |
-| Check an API or supported behavior | [Package chooser](./reference/package-chooser.md) | Owning package READMEs and shared behavioral contracts. |
+| Check an API or supported behavior | [Package chooser](./reference/package-chooser.md) | Package READMEs, linked topics and shared behavioral contracts. |
 | Run or compare working code | [Examples](../examples/README.md) | Executable applications, including the tutorial checkpoints. |
 
 The index is a small pilot reference index linking documentation authority, bootstrap, and lifecycle topics to their owning EN/KO documents and source/test paths. It does not replace contract text or establish full 43-package coverage or semantic/behavioral correctness. For contracts not yet indexed, use the ownership table and package chooser below.
@@ -20,14 +20,14 @@ Deno support is Removed (every published `@fluojs/platform-deno` version is depr
 
 This directory contains governed repository documentation for fluo. The English-only website source lives in [fluo-docs](https://github.com/fluojs/fluo-docs).
 
-Docs is the normative framework contract layer for AI. The [documentation authority policy](./contracts/documentation-authority.md) defines ownership, concise Markdown contract fields, conflict resolution, and change order. Package READMEs are delegated package API owners within this layer. They retain installation, public imports, essential usage, defaults, and guarantee summaries and link shared contracts without duplicating API bodies into `docs/`.
+Docs is the normative framework contract layer for AI. The [documentation authority policy](./contracts/documentation-authority.md) defines ownership, concise Markdown contract fields, conflict resolution, and change order. Start with the package README for installation, public imports, a quick start, core APIs, essential defaults and limitations. When it links to `./docs/README.md`, use that index to open the topic that owns the details.
 
 | Subject | Maintained source | Other surfaces |
 | --- | --- | --- |
 | Initial HTTP exercise instructions | [Tutorial source](https://github.com/fluojs/fluo-docs/tree/main/apps/docs/content/docs/tutorial) | A companion for checking the first routing, DI, and validation path. |
 | Tutorial checkpoint behavior | `examples/fluo-blog/` source and tests | Lessons explain the same files and observable results in EN/KO. |
-| Package API and package-specific limitations | The owning `packages/*/README.md` and its Korean companion | Guides give a selected use case and link to the full contract. |
-| Persistence after-commit work | [Transaction Context Contract](./architecture/transactions.md#after-commit-work); APIs in [Prisma](../packages/prisma/README.md), [Drizzle](../packages/drizzle/README.md), and [Mongoose](../packages/mongoose/README.md) | The website explains cache invalidation and failure recovery without adding Redis commit tracking, DB+Redis atomicity, or durable delivery guarantees. |
+| Package API and package-specific limitations | The relevant topic under `packages/*/docs/` or `packages/*/README.md` for inline contracts, with its Korean companion | Indexes and summaries link to the owner rather than duplicating the contract. |
+| Persistence after-commit work | [Transaction Context Contract](./architecture/transactions.md#after-commit-work); APIs in [Prisma](../packages/prisma/docs/guides/after-commit.md), [Drizzle](../packages/drizzle/docs/guides/after-commit.md), and [Mongoose](../packages/mongoose/docs/guides/after-commit.md) | The website explains cache invalidation and failure recovery without adding Redis commit tracking, DB+Redis atomicity, or durable delivery guarantees. |
 | Cross-package runtime and architecture promises | The relevant `docs/contracts/` or `docs/architecture/` pair | Package READMEs explain their application without redefining them. |
 | Runtime coverage and toolchain support | `docs/reference/package-surface.md` and `toolchain-contract-matrix.md` | Summaries link to the tables rather than maintaining separate inventories. |
 | AI navigation | `docs/CONTEXT.md` and its Korean companion | A route to the owning documents, not a second tutorial. |
@@ -46,6 +46,7 @@ Determine whether a discrepancy is a documentation error or an implementation re
 - AI context: [`CONTEXT.md`](./CONTEXT.md)
 - Pilot contract reference index: [`knowledge-index.json`](./knowledge-index.json)
 - Documentation authority and authoring format: [`contracts/documentation-authority.md`](./contracts/documentation-authority.md)
+- [Package README, index and topic templates](./reference/package-documentation.md)
 - Package surface: [`reference/package-surface.md`](./reference/package-surface.md)
 - Package chooser: [`reference/package-chooser.md`](./reference/package-chooser.md)
 - Behavioral contracts: [`contracts/behavioral-contract-policy.md`](./contracts/behavioral-contract-policy.md)
@@ -54,7 +55,7 @@ Determine whether a discrepancy is a documentation error or an implementation re
 - React page metadata/error/not-found policy decision: [`architecture/react-page-render-policies.md`](./architecture/react-page-render-policies.md)
 - React RSC graduation policy: [`contracts/react-rsc-graduation.md`](./contracts/react-rsc-graduation.md)
 - Testing guide: [`contracts/testing-guide.md`](./contracts/testing-guide.md)
-- Testing package contract: [`../packages/testing/README.md`](../packages/testing/README.md)
+- Testing package: [README](../packages/testing/README.md) · [API and guides](../packages/testing/docs/README.md)
 - Testing learning path: [FluoBlog request tests](https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/tutorial/testing.mdx)
 
 The website should link to these canonical files when a page summarizes governed package or runtime facts instead of duplicating the source of truth.
@@ -67,6 +68,6 @@ Start with the root [`CONTRIBUTING.md`](../CONTRIBUTING.md) for local setup, ver
 - Run `pnpm verify:docs` for changes to root documentation and evidence. The website repository checks for translated website files; neither check replaces bilingual review.
 - For tutorial changes, run the checkpoint tests and follow the changed lesson against its starting state. A passing final example alone does not prove that intermediate instructions work.
 - Review EN/KO commands, file paths, defaults, limitations, and expected responses together. The separate platform governance gate checks selected contract structures; neither structural check replaces this review.
-- If a document describes package behavior, verify the affected package README and [`contracts/behavioral-contract-policy.md`](./contracts/behavioral-contract-policy.md) still agree.
+- If a document describes package behavior, check the affected README, owning topic and [`contracts/behavioral-contract-policy.md`](./contracts/behavioral-contract-policy.md) together.
 - If a public-package behavior or API change requires release notes, record release intent with a `.changeset/*.md` file instead of editing generated changelog artifacts by hand.
 - A pre-existing issue is helpful but not mandatory for focused documentation PRs. If there is no issue, use the PR summary to explain the problem, source context, and intended outcome.

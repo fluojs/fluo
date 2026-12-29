@@ -55,5 +55,5 @@ examples/graphql/
 ## related docs
 
 - `../README.md` — official examples catalog
-- `../../packages/graphql/README.md` — `@fluojs/graphql` contracts and API
+- [README](../../packages/graphql/README.md) · [Docs](../../packages/graphql/docs/README.md) — `@fluojs/graphql` contracts and API
 - `../../docs/CONTEXT.md` — package-surface discoverability

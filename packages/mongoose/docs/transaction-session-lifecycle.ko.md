@@ -1,6 +1,6 @@
 # 트랜잭션 세션 수명 주기
 
-[패키지 README](../README.ko.md#라이프사이클과-종료) · [English](./transaction-session-lifecycle.md)
+[전체 주제](./README.ko.md) · [관련 항목](../README.ko.md#라이프사이클과-종료) · [English](./transaction-session-lifecycle.md)
 
 ## 세션 cleanup과 shutdown
 
@@ -12,4 +12,4 @@ Request cancellation 또는 shutdown이 callback 시작 후 boundary를 abort하
 
 rollback은 모든 hook을 버립니다. 단순히 잡힌 중첩 예외는 rollback-only를 만들지 않아 최종 commit 시 write와 hook이 유지됩니다. native callback retry는 attempt마다 새 owner와 queue를 만들어 이전 실패값·rollback-only를 넘기지 않으며 commit-only retry는 callback을 다시 실행하지 않습니다. 외부 raw transaction과 Redis `MULTI/EXEC`는 지원하지 않고 savepoint·durability 보장을 추가하지 않습니다. 전체 규칙은 [공유 owner 계약](../../../docs/architecture/transactions.ko.md#반환값-기반-롤백)을 따릅니다.
 
-[Rollback과 cleanup 오류 계약](../README.ko.md#반환값으로-롤백-선택)을 참고하세요.
+[Rollback과 cleanup 오류 계약](./guides/rollback.ko.md#반환값으로-롤백-선택)을 참고하세요.

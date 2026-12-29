@@ -46,11 +46,11 @@ Do not import internal `TERMINUS_OPTIONS`, `createTerminusProviders`, or `create
 | Indicator `key?: string` | Uses an explicit nonblank key, otherwise a class-derived key, otherwise `indicator-N`. Supply unique keys to avoid collisions. |
 | Indicator `readiness?: boolean` | Omitted or `true` participates in both `/health` and `/ready`. Only exactly `false` excludes it from the `/ready` indicator set. Every built-in option type accepts this setting. |
 
-Expose DI-backed dependency modules directly through `TerminusModule.forRoot({ imports: [ownerModule], indicatorProviders: [...] })` or an appropriate global export. Named Redis modules are scoped and require Terminus `imports`. Omitting Redis provider `clientName` selects the default client; supplying it selects a named client. Prisma provider `name` likewise selects default/named registration, while `serviceToken`/`clientToken` select explicit tokens. Follow the [README DI composition examples](../../packages/terminus/README.md#composing-di-backed-indicators-with-dependency-modules) for concrete configurations.
+Expose DI-backed dependency modules directly through `TerminusModule.forRoot({ imports: [ownerModule], indicatorProviders: [...] })` or an appropriate global export. Named Redis modules are scoped and require Terminus `imports`. Omitting Redis provider `clientName` selects the default client; supplying it selects a named client. Prisma provider `name` likewise selects default/named registration, while `serviceToken`/`clientToken` select explicit tokens. Follow the [Terminus Built-in Indicators](../../packages/terminus/docs/guides/indicators.md#composing-di-backed-indicators-with-dependency-modules) for concrete configurations.
 
 ### Optional probes
 
-None of these probes is registered automatically. Create a standalone probe with `XHealthIndicator.create(options)`, or select a retained DI provider factory only when its dependency must resolve through Terminus. All option types and DI examples connect to the [package API](../../packages/terminus/README.md#public-api-overview); this table fixes the default behavior relevant to probe selection.
+None of these probes is registered automatically. Create a standalone probe with `XHealthIndicator.create(options)`, or select a retained DI provider factory only when its dependency must resolve through Terminus. All option types and DI examples connect to the [package API](../../packages/terminus/docs/reference/api.md#public-api-overview); this table fixes the default behavior relevant to probe selection.
 
 | Probe | Inputs, defaults, and results |
 | --- | --- |

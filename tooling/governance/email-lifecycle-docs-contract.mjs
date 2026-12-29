@@ -1,10 +1,5 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-
 import ts from 'typescript';
-
-const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+import { readGovernanceText } from './package-documentation.mjs';
 
 const emailLifecycleRequirements = [
   [
@@ -138,7 +133,7 @@ function enforceSlackStatusRecipe(path, markdown) {
 }
 
 export function enforceSlackDocsContract(
-  readText = (relativePath) => readFileSync(join(repoRoot, relativePath), 'utf8'),
+  readText = readGovernanceText,
 ) {
   for (const suffix of ['.md', '.ko.md']) {
     const path = `packages/slack/README${suffix}`;
@@ -173,7 +168,7 @@ export function enforceSlackDocsContract(
 }
 
 export function enforceEmailLifecycleDocsContract(
-  readText = (relativePath) => readFileSync(join(repoRoot, relativePath), 'utf8'),
+  readText = readGovernanceText,
 ) {
   for (const [relativePath, requiredMarkers] of emailLifecycleRequirements) {
     const content = readText(relativePath);

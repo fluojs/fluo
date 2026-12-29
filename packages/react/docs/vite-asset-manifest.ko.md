@@ -1,6 +1,6 @@
 # Vite asset manifest
 
-[패키지 README](../README.ko.md#vite-asset-manifest-integration) · [English](./vite-asset-manifest.md)
+[전체 주제](./README.ko.md) · [관련 항목](./guides/vite-integration.ko.md#vite-asset-manifest-integration) · [English](./vite-asset-manifest.md)
 
 ## Manifest schema
 
@@ -35,4 +35,4 @@
 - `react-vite-manifest-malformed`
 - `react-vite-manifest-unsupported-output-shape`
 
-[README의 통합 예제와 asset-serving 경계](../README.ko.md#vite-asset-manifest-integration)를 참고하세요.
+[관련 문서의 통합 예제와 asset-serving 경계](./guides/vite-integration.ko.md#vite-asset-manifest-integration)를 참고하세요.

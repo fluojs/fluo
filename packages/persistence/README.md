@@ -15,7 +15,30 @@ pnpm add @fluojs/persistence
 There are no core, runtime, HTTP, diagnostics, ORM, or driver dependencies or eager Node builtins.
 These portable primitives declare no package-wide `engines.node` and do not broaden concrete ORM host or driver support.
 
-## Public API
+<a id="usage-example"></a>
+
+## Quick Start
+
+This service fragment assumes an existing Prisma wrapper. Follow the
+[Prisma API](../prisma/docs/guides/rollback.md#choosing-rollback-from-a-result) for concrete client and rollback observer registration.
+
+```ts
+import type { TransactionBoundaryOptions } from '@fluojs/persistence';
+
+type PublishResult = { readonly ok: boolean };
+const boundary: TransactionBoundaryOptions<PublishResult> = {
+  requireAfterCommit: true,
+  shouldRollback: (result) => !result.ok,
+};
+```
+
+This boundary is the last Prisma/Drizzle argument. Mongoose accepts
+`transaction(fn, boundary)` or `requestTransaction(fn, signal, boundary)` without a native-options argument.
+Callback/return typing and native option positions do not change.
+
+<a id="public-api"></a>
+
+## Core APIs
 
 | Export | Contract |
 | --- | --- |
@@ -37,25 +60,6 @@ stopping event propagation, and later cancellation never replaces the first reas
 Local cancellation through the returned controller never aborts the caller signal; omitting the input creates an independent context.
 `cleanup()` removes the forwarding listener and is safe to repeat. Cleanup itself aborts neither signal,
 and subsequent caller cancellation is not forwarded to a returned signal that is still active.
-
-## Usage example
-
-This service fragment assumes an existing Prisma wrapper. Follow the
-[Prisma API](../prisma/README.md#choosing-rollback-from-a-result) for concrete client and rollback observer registration.
-
-```ts
-import type { TransactionBoundaryOptions } from '@fluojs/persistence';
-
-type PublishResult = { readonly ok: boolean };
-const boundary: TransactionBoundaryOptions<PublishResult> = {
-  requireAfterCommit: true,
-  shouldRollback: (result) => !result.ok,
-};
-```
-
-This boundary is the last Prisma/Drizzle argument. Mongoose accepts
-`transaction(fn, boundary)` or `requestTransaction(fn, signal, boundary)` without a native-options argument.
-Callback/return typing and native option positions do not change.
 
 ## Defaults and ownership
 

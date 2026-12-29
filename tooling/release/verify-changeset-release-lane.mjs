@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readGovernanceText } from '../governance/package-documentation.mjs';
 import { narrowsStableNodeEngineRange, nodeEngineRangesIntersect } from './node-engine-range.mjs';
 
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
@@ -586,7 +587,7 @@ function readDocumentedCliReadme(dependencies = {}) {
     return dependencies.readCliReadme(cliReadmePath);
   }
 
-  return readFileSync(cliReadmePath, 'utf8');
+  return readGovernanceText('packages/cli/README.md');
 }
 
 function collectDocumentedCliSurfaceTerms(readme) {

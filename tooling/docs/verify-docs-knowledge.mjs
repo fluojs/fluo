@@ -1,6 +1,8 @@
 import { readFileSync, realpathSync, statSync } from 'node:fs';
-import { basename, join, resolve } from 'node:path';
+import { basename, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+import { activeLinks } from './verify-guide-links.mjs';
 
 const indexPath = 'docs/knowledge-index.json';
 const kinds = new Set(['contract', 'recipe', 'package', 'reference', 'migration']);
@@ -55,20 +57,36 @@ export function verifyDocsKnowledge(repoRoot) {
       return false;
     }
   };
-  const readJson = (path) => {
+  const readText = (path) => {
     if (!checkFile(path)) return undefined;
     try {
-      return JSON.parse(readFileSync(join(root, path), 'utf8'));
+      return readFileSync(join(root, path), 'utf8');
     } catch (error) {
-      if (error instanceof SyntaxError) {
-        issues.push({ code: 'invalid-json', path });
-      } else if (error instanceof Error && 'code' in error) {
-        issues.push({ code: 'file-access', path });
-      } else {
-        throw error;
-      }
+      if (!(error instanceof Error) || !('code' in error)) throw error;
+      issues.push({ code: 'file-access', path });
       return undefined;
     }
+  };
+  const readJson = (path) => {
+    const source = readText(path);
+    if (source === undefined) return undefined;
+    try {
+      return JSON.parse(source);
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
+      issues.push({ code: 'invalid-json', path });
+      return undefined;
+    }
+  };
+  const checkOwnerLink = (path, target) => {
+    const markdown = readText(path);
+    if (markdown === undefined) return;
+    const expected = posix.relative(posix.dirname(path), target);
+    for (const link of activeLinks(markdown)) {
+      const href = link.split(/[?#]/u)[0];
+      if (href === expected || href === `./${expected}`) return;
+    }
+    issues.push({ code: 'owner-link', path, target });
   };
 
   const index = readJson(indexPath);
@@ -137,9 +155,10 @@ export function verifyDocsKnowledge(repoRoot) {
       }
       continue;
     }
-    const packageOwner = /^packages\/([a-z0-9][a-z0-9.-]*)\/README\.md$/u.exec(owner.en);
-    const docsOwner = owner.en.startsWith('docs/') && owner.en.endsWith('.md')
-      && !/^(?:README|CONTEXT)(?:\.|$)/iu.test(basename(owner.en));
+    const isTopic = !/^(?:README|CONTEXT)(?:\.|$)/iu.test(basename(owner.en));
+    const packageOwner = /^packages\/([a-z0-9][a-z0-9.-]*)\/README\.md$/u.exec(owner.en)
+      ?? (isTopic && /^packages\/([a-z0-9][a-z0-9.-]*)\/docs\/(?:(?:guides|reference|concepts|experimental)\/)?[^/]+\.md$/u.exec(owner.en));
+    const docsOwner = owner.en.startsWith('docs/') && owner.en.endsWith('.md') && isTopic;
     if (!docsOwner && !packageOwner) {
       issues.push({ code: 'owner-path', path: indexPath, target: owner.en });
       continue;
@@ -153,6 +172,13 @@ export function verifyDocsKnowledge(repoRoot) {
       const name = `@fluojs/${packageOwner[1]}`;
       if (!document.packages.includes(name) || !checkPackage(name)) {
         issues.push({ code: 'owner-package', path: indexPath, target: name });
+      } else if (isTopic) {
+        const base = `packages/${packageOwner[1]}`;
+        for (const [suffix, topic] of [['.md', owner.en], ['.ko.md', owner.ko]]) {
+          const hub = `${base}/docs/README${suffix}`;
+          checkOwnerLink(`${base}/README${suffix}`, hub);
+          checkOwnerLink(hub, topic);
+        }
       }
     }
     checkFile(owner.en);

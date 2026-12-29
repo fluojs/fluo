@@ -1,6 +1,6 @@
 # 네이티브 Fastify 통합
 
-[패키지 README](../README.ko.md#네이티브-fastify-설정) · [English](./native-integration.md)
+[전체 주제](./README.ko.md) · [관련 항목](./guides/native.ko.md#네이티브-fastify-설정) · [English](./native-integration.md)
 
 ## 설정 소유권
 
@@ -14,4 +14,4 @@
 
 어댑터는 매칭되지 않은 경로와 이식성에 민감한 경우, 그리고 공유 body/materialization 경로를 보존해야 하는 multipart request를 위해 와일드카드 fallback 라우트를 계속 유지하며, Fastify의 trailing slash / duplicate slash 정규화를 켜서 네이티브 선택 경로도 fluo의 문서화된 route path 계약과 맞추어 동작하도록 합니다. CORS 처리는 Fastify 플러그인이 아니라 fluo의 공유 middleware 경로가 계속 소유하고, `OPTIONS` 같은 미지원 메서드는 fluo route가 명시적으로 소유하지 않는 한 fallback dispatcher 경로로 흐릅니다.
 
-[README의 안전한 폴백 계약](../README.ko.md#네이티브-라우트-등록과-안전한-폴백)을 참고하세요.
+[관련 문서의 안전한 폴백 계약](./guides/native.ko.md#네이티브-라우트-등록과-안전한-폴백)을 참고하세요.

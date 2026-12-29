@@ -2,13 +2,13 @@
 
 <p><a href="./behavioral-contract-policy.md"><kbd>English</kbd></a> <strong><kbd>한국어</kbd></strong></p>
 
-Behavioral contract는 패키지 `README.md`, contract 문서, 패키지 단위 테스트 기대치에 기록된 구속력 있는 런타임 약속입니다. 타입은 형태를 설명합니다. Behavioral contract는 실행 순서, 부수 효과, 실패 방식, 생명주기 보장, 종료 동작을 설명합니다.
+Behavioral contract는 패키지 README, 여기서 연결한 패키지 주제 문서, 공통 계약, 패키지 단위 테스트 기대치에 기록된 구속력 있는 런타임 약속입니다. 타입은 형태를 설명합니다. Behavioral contract는 실행 순서, 부수 효과, 실패 방식, 생명주기 보장, 종료 동작을 설명합니다.
 
 ## Rule 1: Contract Preservation
 
 - 문서에 기록된 모든 런타임 보장은 유지 대상 contract로 취급해야 합니다.
 - contract 동작이 바뀌면 구현, 문서, 테스트를 함께 갱신해야 합니다.
-- 패키지 `README.md`와 한국어 미러에는 지원 작업, 생명주기 보장, 런타임 invariant, 의도된 제한을 계속 맞춰 유지해야 합니다.
+- [담당 문서](./documentation-authority.ko.md)와 README 요약은 양쪽 언어에서 지원 작업, 생명주기 보장, 런타임 invariant, 의도된 제한을 일치시켜야 합니다. 패키지 주제 문서로 계약을 옮겨도 보장은 약해지지 않습니다.
 - 문서화된 실행 순서, 발생 오류, 정리 의미론, adapter 동작, readiness 동작을 조용히 바꾸는 변경은 병합하면 안 됩니다.
 - 공개 런타임 surface를 가진 패키지는 문서화된 동작을 실행하는 테스트를 최소 하나 이상 유지해야 합니다.
 

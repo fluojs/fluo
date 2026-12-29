@@ -1,8 +1,8 @@
 # Reload and watch details
 
-[한국어](./reload-and-watch.ko.md) · [Package README](../README.md)
+[All topics](./README.md) · [한국어](./reload-and-watch.ko.md) · [Package README](../README.md)
 
-This guide supplements the package README's reload contract.
+This guide supplements the package guide’s reload contract.
 
 ## Reload serialization and deferred errors
 

@@ -1,13 +1,5 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-
-const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
-
-function readDocument(path: string): string {
-  return readFileSync(join(repoRoot, path), 'utf8');
-}
+import { readGovernanceText as readDocument } from './package-documentation.mjs';
 
 function requireMarkdownSection(path: string, markdown: string, heading: string): string {
   const lines = markdown.split('\n');
@@ -138,8 +130,8 @@ ioredis publishClient subscribeClient
 
   it('keeps installation and client ownership guidance in package and Redis guide sections', () => {
     const guides = [
-      ['packages/event-bus/README.md', '## Installation', '### Distributed Fan-out (Redis)'],
-      ['packages/event-bus/README.ko.md', '## 설치', '### 분산 팬아웃 (Redis)'],
+      ['packages/event-bus/README.md', '## Installation', '# Distributed Fan-out (Redis)'],
+      ['packages/event-bus/README.ko.md', '## 설치', '# 분산 팬아웃 (Redis)'],
       ['docs/guides/redis-pubsub.md', '## Event Bus fan-out', undefined],
       ['docs/guides/redis-pubsub.ko.md', '## Event Bus fan-out', undefined],
     ] as const;

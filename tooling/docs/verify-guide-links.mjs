@@ -37,6 +37,7 @@ function* markdownLinkTokens(markdown) {
       );
       close.lastIndex = token.lastIndex;
       token.lastIndex = close.test(markdown) ? close.lastIndex : markdown.length;
+      yield { kind: 'literal', start: match.index, end: token.lastIndex, text: '\n' };
     } else if (definition !== undefined) {
       yield { kind: 'definition', label: definition, value: definedAngled ?? definedDestination };
     } else if (angled || destination) {
@@ -47,18 +48,52 @@ function* markdownLinkTokens(markdown) {
       // Leave the second label in the stream until a definition proves it belongs to this use.
       const end = reference === undefined ? token.lastIndex : match.indices.groups.reference[1] + 1;
       yield { kind: 'reference', label: reference || label, image: image === '!', useStart: match.index, end };
+    } else {
+      // Inline code contributes visible heading text, never HTML anchors or Markdown syntax.
+      const text = match.groups.ticks ? match[0].replace(/[^\p{L}\p{M}\p{N}_ -]/gu, '') : '';
+      yield { kind: 'literal', start: match.index, end: token.lastIndex, text };
     }
   }
+}
+
+export function markdownAnchors(markdown) {
+  let prose = '';
+  let offset = 0;
+  for (const token of markdownLinkTokens(markdown)) {
+    if (token.kind !== 'literal') continue;
+    prose += markdown.slice(offset, token.start) + token.text;
+    offset = token.end;
+  }
+  prose += markdown.slice(offset);
+  const anchors = new Set();
+  const headings = /^(?: {0,3}>[ \t]?)* {0,3}(?:#{1,6}[ \t]+(.+)|(\S.*)\r?\n {0,3}(?:=+|-+)[ \t]*)$/gmu;
+  for (const [, atx, setext] of prose.matchAll(headings)) {
+    const heading = atx?.replace(/[ \t]+#+[ \t]*$/u, '') ?? setext;
+    const base = heading.trim()
+      .replace(/<[^>]+>/gu, '').replace(/\[([^\]]+)\]\([^)]*\)/gu, '$1')
+      .toLowerCase().replace(/[^\p{L}\p{M}\p{N}_ -]/gu, '').replaceAll(' ', '-');
+    let id = base;
+    for (let suffix = 1; anchors.has(id); suffix++) {
+      id = `${base}-${suffix}`;
+    }
+    anchors.add(id);
+  }
+  // Hand-authored aliases do not participate in GitHub's duplicate heading numbering.
+  for (const [, , alias] of prose.matchAll(/<a\b[^>]*?\s(?:id|name)\s*=\s*(["'])([^"']+)\1/giu)) {
+    anchors.add(alias);
+  }
+  return anchors;
 }
 
 function referenceKey(label) {
   return label.trim().replace(/[ \t\r\n]+/gu, ' ').toLowerCase();
 }
 
-function* activeLinks(markdown) {
+export function* activeLinks(markdown) {
   const definitions = new Map();
   const links = [];
   for (const token of markdownLinkTokens(markdown)) {
+    if (token.kind === 'literal') continue;
     if (token.kind === 'definition') {
       const key = referenceKey(token.label);
       if (key && !definitions.has(key)) {

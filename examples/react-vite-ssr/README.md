@@ -156,7 +156,7 @@ through actual Node HTTP sockets. The standard
 `build`/`start` path does not register that endpoint unless the flag is set. The
 browser's first paint is not the socket's first shell byte. A page handler
 that awaits required data cannot stream before that await resolves. The
-[Fastify streaming recipe](../../packages/platform-fastify/README.md#streaming-responses)
+[Fastify streaming recipe](../../packages/platform-fastify/docs/guides/native.md#streaming-responses)
 defines the tested compression boundary; untested cloud proxies are not implied.
 
 ## Long-session source and verification
@@ -370,7 +370,7 @@ examples/react-vite-ssr/
 ## related docs
 
 - `../react-stable-ssr/README.md` — the explicit-asset `0.1.0` SSR baseline
-- `../../packages/react/README.md` — React package and Vite manifest contracts
+- [React](../../packages/react/README.md) — [Vite manifest contract](../../packages/react/docs/vite-asset-manifest.md)
 - `../../packages/vite/README.md` — TC39 decorator transform boundary for Vite builds
 - `../../docs/contracts/behavioral-contract-policy.md` — behavior/docs/test alignment rules
 

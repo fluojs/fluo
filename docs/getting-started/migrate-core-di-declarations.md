@@ -3,8 +3,8 @@
 <p><strong><kbd>English</kbd></strong> <a href="./migrate-core-di-declarations.ko.md"><kbd>한국어</kbd></a></p>
 
 This guide covers the breaking declaration consolidation in #3738. The API owners
-are the [Core README](../../packages/core/README.md) and
-[DI README](../../packages/di/README.md); shared guarantees remain in
+are the [Core API](../../packages/core/docs/reference/api.md) and
+[DI API](../../packages/di/docs/reference/api.md); shared guarantees remain in
 [DI Resolution Rules](../architecture/di-and-modules.md) and the
 [TC39 Decorator Contract](../architecture/decorators-and-metadata.md).
 Upgrade Core and DI together with their first-party consumers in this release.

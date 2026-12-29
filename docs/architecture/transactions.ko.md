@@ -88,9 +88,9 @@ fluo 에코시스템에 추가되는 모든 새로운 ORM 연동 패키지는 �
 | 경계 | 현재 동작 | 소스 기준 |
 | --- | --- | --- |
 | Explicit-target `@Transaction(...)` 경계 | 패키지 wrapper를 선택하고 메서드를 해당 transaction runner로 감싸며 결과 client/session을 ALS에 바인딩합니다. | `packages/prisma/src/service.ts`, `packages/drizzle/src/database.ts`, `packages/mongoose/src/connection.ts` |
-| 수동 Prisma 경계 | `PrismaService.transaction(...)`은 `fn`을 `$transaction(...)` 내부에서 실행하고 트랜잭션 클라이언트를 ALS에 바인딩합니다. 인자와 반환값은 [Prisma API](../../packages/prisma/README.ko.md#공개-api-개요)가 소유합니다. | `packages/prisma/src/service.ts` |
-| 수동 Drizzle 경계 | `DrizzleDatabase.transaction(...)`은 `fn`을 `database.transaction(...)` 내부에서 실행하고 트랜잭션 데이터베이스를 ALS에 바인딩합니다. 인자와 반환값은 [Drizzle API](../../packages/drizzle/README.ko.md#공개-api-개요)가 소유합니다. | `packages/drizzle/src/database.ts` |
-| 수동 Mongoose 경계 | `MongooseConnection.transaction(...)`은 `connection.transaction(...)`에 위임하거나 수동 `startTransaction()` 사이클을 관리합니다. 인자와 반환값은 [Mongoose API](../../packages/mongoose/README.ko.md#공개-api)가 소유합니다. | `packages/mongoose/src/connection.ts` |
+| 수동 Prisma 경계 | `PrismaService.transaction(...)`은 `fn`을 `$transaction(...)` 내부에서 실행하고 트랜잭션 클라이언트를 ALS에 바인딩합니다. 인자와 반환값은 [Prisma API](../../packages/prisma/docs/reference/api.ko.md#공개-api-개요)가 소유합니다. | `packages/prisma/src/service.ts` |
+| 수동 Drizzle 경계 | `DrizzleDatabase.transaction(...)`은 `fn`을 `database.transaction(...)` 내부에서 실행하고 트랜잭션 데이터베이스를 ALS에 바인딩합니다. 인자와 반환값은 [Drizzle API](../../packages/drizzle/docs/reference/api.ko.md#공개-api-개요)가 소유합니다. | `packages/drizzle/src/database.ts` |
+| 수동 Mongoose 경계 | `MongooseConnection.transaction(...)`은 `connection.transaction(...)`에 위임하거나 수동 `startTransaction()` 사이클을 관리합니다. 인자와 반환값은 [Mongoose API](../../packages/mongoose/docs/reference/api.ko.md#공개-api)가 소유합니다. | `packages/mongoose/src/connection.ts` |
 
 Drizzle fail-open fallback은 등록된 database handle이 `database.transaction(...)`을 노출하지 않고 `strictTransactions`가 `false`일 때만 적용됩니다. 이 모드에서 `transaction(...)`과 `requestTransaction(...)`은 callback을 root handle에서 직접 실행하므로 local fake나 점진적 migration 경로는 계속 사용할 수 있지만 rollback 원자성은 없습니다. Fallback callback에서도 root handle은 ALS에 바인딩됩니다. 따라서 중첩 boundary는 이 비원자적 context를 재사용하고, 중첩 request 작업은 ambient request abort signal을 관찰하며, 중첩 직접 callback은 `dispose(database)` 전에 소유 shutdown drain에 남습니다. 누락된 `database.transaction(...)` method를 거부하려면 `strictTransactions: true`를 설정하세요. Method가 없을 때 readiness는 `not-ready`가 되고 helper는 예외를 던집니다. 기존 드라이버가 callback을 await하는지는 검증하지 않습니다.
 
@@ -104,7 +104,7 @@ Mongoose connection ownership은 애플리케이션에 남아 있습니다. `Mon
 
 ## 반환값 기반 롤백
 
-이 절은 세 wrapper의 opt-in `shouldRollback`과 공유 transaction owner의 rollback-only 계약을 소유합니다. 공개 import, 정확한 인자 위치와 타입이 지정된 소비자 예제는 [Prisma](../../packages/prisma/README.ko.md#반환값으로-롤백-선택), [Drizzle](../../packages/drizzle/README.ko.md#반환값으로-롤백-선택), [Mongoose](../../packages/mongoose/README.ko.md#반환값으로-롤백-선택) README가 소유합니다.
+이 절은 세 wrapper의 opt-in `shouldRollback`과 공유 transaction owner의 rollback-only 계약을 소유합니다. 공개 import, 정확한 인자 위치와 타입이 지정된 소비자 예제는 [Prisma](../../packages/prisma/docs/guides/rollback.ko.md#반환값으로-롤백-선택), [Drizzle](../../packages/drizzle/docs/guides/rollback.ko.md#반환값으로-롤백-선택), [Mongoose](../../packages/mongoose/docs/guides/rollback.ko.md#반환값으로-롤백-선택) 롤백 가이드가 소유합니다.
 
 | 계약 필드 | 동작 |
 | --- | --- |
@@ -118,7 +118,7 @@ Mongoose connection ownership은 애플리케이션에 남아 있습니다. `Mon
 | Hook과 재시도 | rollback은 owner의 모든 hook을 폐기합니다. native runner가 callback을 재시도하면 attempt마다 새 owner와 queue를 사용하므로 폐기된 attempt의 실패값·rollback-only·hook이 다음 attempt로 넘어가지 않습니다. Fluo가 별도 재시도 정책을 추가하지 않으며 commit-only retry는 callback을 다시 실행하지 않습니다. |
 | 제한과 대안 | raw client가 외부에서 연 transaction, 다른 wrapper·connection, Redis `MULTI/EXEC`는 지원하지 않습니다. savepoint, DB+Redis 원자성, durability, durable outbox, crash recovery 또는 network exactly-once 보장을 추가하지 않습니다. 영속 전달은 애플리케이션 Outbox 등 별도 설계가 필요합니다. |
 
-**엄격한 native 확인:** `rollbackObserver`를 Fluo module/service 런타임 옵션에 등록해야 Result rollback을 선택할 수 있습니다. Native 옵션이나 `TransactionBoundaryOptions<T>`에 넣지 않습니다. Prisma 7.5는 rollback rejection을 숨기므로 `createPrismaRollbackObserver(new PrismaPg(...))`의 반환 adapter로 client를 생성하고 짝이 맞는 observer를 등록합니다. 이 helper는 public adapter factory를 감싸 attempt마다 SQL `ROLLBACK` 실행 성공과 adapter cleanup 성공을 **모두** 확인합니다. 이미 생성된 opaque client를 소급 지원하지 않습니다. `createDrizzleRollbackObserver(poolOrClient)`는 반환 proxy로 node-postgres Drizzle을 생성하고 SQL rollback 및 pool client release를 확인합니다. 다른 driver는 검증된 별도 public observation capability가 없으면 지원하지 않습니다. `createMongooseRollbackObserver(connection.getClient())`는 connection 생성 시 `monitorCommands: true`가 필요하며 session, transaction number, request와 connection/service ID로 attempt의 command 시작과 완료를 연관시킵니다. MongoDB 7.2의 숨겨진 abort 오류도 관찰하고 `writeConcernError`가 있는 성공 이벤트, 누락된 이벤트, 미완료 요청, local `TRANSACTION_ABORTED` 상태를 성공으로 해석하지 않습니다. Capability 부재/불일치는 사용자 callback 전에 `TransactionRollbackCapabilityError`로 거부합니다. 확인 가능한 오류는 전파하고 양의 확인을 얻지 못하면 `TransactionRollbackUnconfirmedError`를 던지며, 원래 실패 Result나 성공값을 정상 반환하지 않습니다. SQL rollback 없이 cleanup만 성공한 경우도 확인 실패입니다. Mongo에서 실제 transaction command가 없었던 경계도 abort 이벤트 부재를 성공으로 간주하지 않으므로 확인 불가 오류가 날 수 있습니다. 수동 Mongoose에서 callback과 abort/cleanup이 함께 실패하면 `AggregateError.errors`에 원래 오류를 보존하고 `cause`는 앞선 실패입니다. 기본 예외 기반 호출은 observer 없이 기존대로 동작합니다. 공개 helper의 타입과 완전한 등록 예제는 package README가 소유하며 [native fixture](../../packages/prisma/fixtures/after-commit/README.ko.md#수용-검증-항목)가 실제 SQL/cleanup 및 Mongo command 관찰을 검증합니다. Private driver 메서드는 패치하지 않습니다.
+**엄격한 native 확인:** `rollbackObserver`를 Fluo module/service 런타임 옵션에 등록해야 Result rollback을 선택할 수 있습니다. Native 옵션이나 `TransactionBoundaryOptions<T>`에 넣지 않습니다. Prisma 7.5는 rollback rejection을 숨기므로 `createPrismaRollbackObserver(new PrismaPg(...))`의 반환 adapter로 client를 생성하고 짝이 맞는 observer를 등록합니다. 이 helper는 public adapter factory를 감싸 attempt마다 SQL `ROLLBACK` 실행 성공과 adapter cleanup 성공을 **모두** 확인합니다. 이미 생성된 opaque client를 소급 지원하지 않습니다. `createDrizzleRollbackObserver(poolOrClient)`는 반환 proxy로 node-postgres Drizzle을 생성하고 SQL rollback 및 pool client release를 확인합니다. 다른 driver는 검증된 별도 public observation capability가 없으면 지원하지 않습니다. `createMongooseRollbackObserver(connection.getClient())`는 connection 생성 시 `monitorCommands: true`가 필요하며 session, transaction number, request와 connection/service ID로 attempt의 command 시작과 완료를 연관시킵니다. MongoDB 7.2의 숨겨진 abort 오류도 관찰하고 `writeConcernError`가 있는 성공 이벤트, 누락된 이벤트, 미완료 요청, local `TRANSACTION_ABORTED` 상태를 성공으로 해석하지 않습니다. Capability 부재/불일치는 사용자 callback 전에 `TransactionRollbackCapabilityError`로 거부합니다. 확인 가능한 오류는 전파하고 양의 확인을 얻지 못하면 `TransactionRollbackUnconfirmedError`를 던지며, 원래 실패 Result나 성공값을 정상 반환하지 않습니다. SQL rollback 없이 cleanup만 성공한 경우도 확인 실패입니다. Mongo에서 실제 transaction command가 없었던 경계도 abort 이벤트 부재를 성공으로 간주하지 않으므로 확인 불가 오류가 날 수 있습니다. 수동 Mongoose에서 callback과 abort/cleanup이 함께 실패하면 `AggregateError.errors`에 원래 오류를 보존하고 `cause`는 앞선 실패입니다. 기본 예외 기반 호출은 observer 없이 기존대로 동작합니다. 공개 helper의 타입과 완전한 등록 예제는 위 롤백 가이드가 소유하며 [native fixture](../../packages/prisma/fixtures/after-commit/README.ko.md#수용-검증-항목)가 실제 SQL/cleanup 및 Mongo command 관찰을 검증합니다. Private driver 메서드는 패치하지 않습니다.
 
 **기존 예외와의 차이:** `shouldRollback`이 표시한 중첩 실패와 달리, 평범한 중첩 callback 예외를 outer callback이 잡았다는 사실만으로 rollback-only가 되지는 않습니다. opt-in 실패가 없는 owner가 최종 commit하면 그 중첩 호출의 write와 등록 hook도 기존대로 유지됩니다. 반대로 중첩 predicate가 실패값을 이미 표시했다면 호출자가 그 값을 무시하고 성공을 반환해도 commit할 수 없습니다.
 
@@ -126,7 +126,7 @@ Mongoose connection ownership은 애플리케이션에 남아 있습니다. `Mon
 
 ## 커밋 후 작업
 
-이 절은 세 wrapper의 `afterCommit` 실행 순서·실패·수명 계약의 규범 원본입니다. 각 패키지 README는 공개 import, 호출 인자, decorator overload와 캐시 무효화 예제를 소유하며, 웹사이트는 이 계약에서 파생됩니다.
+이 절은 세 wrapper의 `afterCommit` 실행 순서·실패·수명 계약의 규범 원본입니다. [Prisma](../../packages/prisma/docs/guides/after-commit.ko.md), [Drizzle](../../packages/drizzle/docs/guides/after-commit.ko.md), [Mongoose](../../packages/mongoose/docs/guides/after-commit.ko.md)의 커밋 후 작업 가이드는 공개 import, 호출 인자, decorator overload와 캐시 무효화 예제를 소유하며, 웹사이트는 이 계약에서 파생됩니다.
 
 | 계약 필드 | 동작 |
 | --- | --- |

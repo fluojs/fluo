@@ -10,7 +10,9 @@ HTTP authentication adapter for `@fluojs/auth`. Node.js support is `>=24.0.0 <27
 pnpm add @fluojs/auth-http @fluojs/jwt
 ```
 
-## Public imports and registration
+<a id="public-imports-and-registration"></a>
+
+## Quick Start
 
 This registration fragment extends an existing Fluo HTTP app. Declare the directly imported `@fluojs/core` as a dependency and provide a real signing secret. Follow [Application Bootstrap Protocol](../../docs/getting-started/bootstrap-paths.md) for application startup and decorator configuration.
 

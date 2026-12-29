@@ -1,8 +1,4 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-
-const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+import { readGovernanceText } from './package-documentation.mjs';
 const emailMigrationMarkerName = 'fluo-email-nestjs-migration';
 const emailMigrationMarkerPrefix = `<!-- ${emailMigrationMarkerName}:`;
 const emailMigrationMarkerPattern = new RegExp(
@@ -124,7 +120,7 @@ function emailDiscoverabilityRow(markdown, relativePath) {
 }
 
 export function enforceEmailNestjsMigrationDocs(
-  readText = (relativePath) => readFileSync(join(repoRoot, relativePath), 'utf8'),
+  readText = readGovernanceText,
 ) {
   for (const relativePath of migrationDocuments) {
     const section = headingBoundedSection(

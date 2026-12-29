@@ -1,6 +1,6 @@
 # 트랜잭션 수명 주기
 
-[패키지 README](../README.ko.md#종료와-status-계약) · [English](./transaction-lifecycle.md)
+[전체 주제](./README.ko.md) · [관련 항목](./concepts/shutdown.ko.md#종료와-status-계약) · [English](./transaction-lifecycle.md)
 
 ## 연결과 shutdown drain
 
@@ -12,4 +12,4 @@
 
 `details.activeTransactionBoundaries`는 shutdown이 `$disconnect()` 전에 drain하는 현재 열린 바깥 `transaction(...)` 및 service `@Transaction()` boundary 수를 나타냅니다. 요청 전용 `requestTransaction(...)` activity는 포함하지 않으며, 해당 activity는 `details.activeRequestTransactions`에서 별도로 확인할 수 있습니다.
 
-[README의 반환값 롤백 계약](../README.ko.md#반환값으로-롤백-선택)을 참고하세요.
+[관련 문서의 반환값 롤백 계약](./guides/rollback.ko.md#반환값으로-롤백-선택)을 참고하세요.

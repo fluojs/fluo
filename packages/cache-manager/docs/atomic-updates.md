@@ -1,6 +1,6 @@
 # Atomic updates
 
-[Package README](../README.md#atomic-updates) · [한국어](./atomic-updates.ko.md)
+[All topics](./README.md) · [Related section](./guides/atomic-operations.md#atomic-updates) · [한국어](./atomic-updates.ko.md)
 
 ## TTL and retry details
 
@@ -12,7 +12,7 @@ Every participant in a namespace must opt in for invalidation-identity guarantee
 
 ## Native verification
 
-Follow the build and test commands in the [README](../README.md#atomic-updates). The native suite needs Docker and `redis:7.4-alpine`; it creates an isolated container with an ephemeral local port and fails rather than skipping when the fixture is unavailable.
+Follow the build and test commands in the [atomic updates guide](./guides/atomic-operations.md#atomic-updates). The native suite needs Docker and `redis:7.4-alpine`; it creates an isolated container with an ephemeral local port and fails rather than skipping when the fixture is unavailable.
 
 - [Update types and TTL logic](../src/atomic-update.ts)
 - [Queue-free application consumer](../src/cache-update.consumer.test.ts)

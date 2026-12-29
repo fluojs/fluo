@@ -74,8 +74,8 @@ describe('Redis client consumer compatibility', () => {
     const packageRoot = fileURLToPath(new URL('..', import.meta.url));
     const repoRoot = fileURLToPath(new URL('../../..', import.meta.url));
     const documents = [
-      'packages/cache-manager/README.md',
-      'packages/cache-manager/README.ko.md',
+      'packages/cache-manager/docs/guides/redis-storage.md',
+      'packages/cache-manager/docs/guides/redis-storage.ko.md',
       'docs/getting-started/migrate-from-nestjs.md',
       'docs/getting-started/migrate-from-nestjs.ko.md',
       'docs/architecture/caching.md',

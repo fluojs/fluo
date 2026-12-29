@@ -76,9 +76,9 @@ The examples also anchor the canonical fluo TDD ladder from `../docs/contracts/t
 
 The [bootstrap owner](../docs/getting-started/bootstrap-paths.md) defines Factory creation/startup cleanup and explicit host signal ownership. FluoBlog uses the same static adapter, Factory, and listen path while retaining workspace package builds and numbered checkpoint scripts; it does not supply the generated app's config/greeting registrations. Preserve those registrations and tests when extending a generated app rather than copying a repository root module over it.
 
-For the other v2 starter contracts, see the CLI README for commands and the contract matrix for the full specification:
+For the other v2 starter contracts, see the CLI starter guide for commands and the contract matrix for the full specification:
 
-- `../packages/cli/README.md` — command examples for HTTP, microservice, mixed, and interactive wizard flows
+- [CLI](../packages/cli/README.md) · [`fluo new`](../packages/cli/docs/guides/scaffolding.md) — command examples for HTTP, microservice, mixed, and interactive wizard flows
 - `../docs/reference/toolchain-contract-matrix.md` — published starter contract matrix
 
 These examples are intentionally small enough to read in one sitting. They are not meant to replace package READMEs.

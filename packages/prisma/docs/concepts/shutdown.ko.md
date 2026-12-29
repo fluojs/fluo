@@ -1,0 +1,18 @@
+# 종료와 status 계약
+
+[패키지](../../README.ko.md) · [문서 목록](../README.ko.md) · [English](./shutdown.md)
+
+같은 `PrismaService`를 동시에 초기화하면 진행 중인 `$connect()`의 성공 또는 실패를 함께 받습니다. 초기화에 성공한 뒤에는 다시 연결하지 않으며, shutdown이 시작된 뒤에는 종료가 완료되지 않았거나 실패했더라도 새 `$connect()`를 시작하지 않습니다.
+
+`PrismaService.requestTransaction(...)`은 정상 serving 전과 중에 사용할 수 있습니다. Shutdown은 새 요청, outer 수동 `transaction(...)`, 서비스 `@Transaction()` boundary를 거부하고 열린 요청을 abort하며 기존 boundary와 진행 중인 `$connect()`를 drain한 뒤 `$disconnect()`를 실행합니다. 늦게 완료된 connect는 ready 상태를 복원하거나 새 작업을 허용하지 않습니다. 중첩 요청은 ambient transaction client를 재사용하며 바깥 boundary가 settle될 때까지 `details.activeRequestTransactions`에 표시됩니다. `strictTransactions: false`의 runner 없는 fallback에서는 취소 시 호출자에게 즉시 오류를 반환하지만 실제 callback이 settle될 때까지 shutdown drain과 activity tracking을 유지합니다. Rollback 원자성, 강제 중단, timeout 또는 호스트 지원을 추가하지는 않습니다. Shutdown timing과 status activity는 [트랜잭션 수명 주기 상세 가이드](https://github.com/fluojs/fluo/blob/main/packages/prisma/docs/transaction-lifecycle.ko.md)를 참고하세요.
+
+`createPrismaPlatformStatusSnapshot(...)`와 `PrismaService.createPlatformStatusSnapshot()`은 같은 라이프사이클 계약을 진단 surface에 노출합니다.
+
+- `readiness.status`는 `onModuleInit()`이 클라이언트를 연결하기 전, Prisma가 종료 중이거나 stopped 상태일 때, `strictTransactions`가 켜져 있는데 `$transaction(...)`을 지원하지 않을 때, 그리고 클라이언트가 interactive transaction을 지원하지만 호스트 런타임이 `AsyncLocalStorage`를 제공하지 않을 때 `not-ready`입니다. ALS 미지원 상태의 readiness reason은 `Prisma transaction context requires AsyncLocalStorage support from the host runtime.`이며 `details.transactionContext`가 `unavailable`로 보고됩니다. 이 상태는 Prisma 클라이언트 자체는 연결되어 있고 기능적으로 정상일 수 있으므로 일반 database readiness 실패와 구분됩니다.
+- `health.status`는 종료 중 열린 요청, 수동 또는 서비스 트랜잭션 경계를 drain하는 동안 `degraded`, disconnect 이후 `unhealthy`입니다.
+- `details.activeRequestTransactions`, `details.activeTransactionBoundaries`, `details.lifecycleState`, `details.strictTransactions`, `details.supportsTransaction`, `details.transactionAbortSignalSupport`는 현재 트랜잭션과 트랜잭션 capability 상태를 설명합니다.
+- `details.activeTransactionBoundaries`는 shutdown이 `$disconnect()` 전에 drain하는 현재 열린 바깥 `transaction(...)` 및 service `@Transaction()` boundary 수를 나타냅니다. 요청 전용 `requestTransaction(...)` activity는 포함하지 않으며, 해당 activity는 `details.activeRequestTransactions`에서 별도로 확인할 수 있습니다.
+- `details.transactionContext: 'als'`는 요청 및 서비스 트랜잭션 경계가 사용하는 async-local transaction context를 식별합니다. `details.transactionContext: 'unavailable'`은 호스트 런타임이 사용 가능한 `AsyncLocalStorage`를 노출하지 않았음을 나타냅니다. 클라이언트가 interactive `$transaction`을 지원하면 `transaction()`과 `requestTransaction()`은 Prisma 트랜잭션을 열기 전에 예외를 던집니다. native runner가 없고 `strictTransactions`가 `false`(기본값)이며 `shouldRollback`과 `requireAfterCommit`을 요구하지 않으면, ALS가 없어도 두 API는 트랜잭션을 열지 않고 callback을 직접 실행합니다. 초기화 후 readiness는 `ready`이며 `details.transactionContext`는 `unavailable`로 유지됩니다.
+- `ownership.externallyManaged: false`와 `ownership.ownsResources: true`는 패키지가 fluo 애플리케이션 라이프사이클 안에서 등록된 클라이언트의 `$connect()` / `$disconnect()` lifecycle hook을 소유한다는 의미입니다.
+
+`details.transactionContext`가 `unavailable`이면 패키지는 동기 stack 기반 컨텍스트로 fallback하지 않습니다. async boundary 사이에서 `current()`를 잃기 때문입니다. fallback boundary는 애플리케이션이 소유합니다. interactive transaction을 지원하는 클라이언트를 사용하면서 트랜잭션 컨텍스트 없이도 데이터베이스 접근이 필요한 호출자는 (예: `PRISMA_CLIENT` 토큰을 통해) 원시 `PrismaClient`를 직접 호출하고 자체 일관성 semantics를 관리하거나, `AsyncLocalStorage`를 제공하는 호스트 런타임(Node.js `>=24.0.0 <27`가 문서화된 경로)에서 실행해야 합니다. [비엄격·runner 없는 직접 실행 경로](../guides/registration.ko.md)도 트랜잭션이나 원자성을 보장하지 않으며, 일관성 semantics는 애플리케이션이 소유합니다. ALS가 없고 클라이언트가 interactive transaction을 지원할 때는 `not-ready`를 운영적으로 실행 가능한 신호로 취급하세요. health check에 노출하고, 호스트가 ALS를 제공하거나 애플리케이션이 비트랜잭션 접근 경로로 전환할 때까지 트랜잭션 의존 handler로 트래픽을 라우팅하지 마세요.

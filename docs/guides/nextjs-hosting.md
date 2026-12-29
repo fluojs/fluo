@@ -23,4 +23,4 @@ export const { GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS } =
   createNextAppRouterHandler(() => import('../../../src/backend').then(({ nextAdapter }) => nextAdapter));
 ```
 
-See the [adapter README](../../packages/platform-nextjs/README.md) for Pages Router, supported runtimes, and compiler configuration.
+See the [adapter documentation](../../packages/platform-nextjs/docs/README.md) for Pages Router, supported runtimes, and compiler configuration.

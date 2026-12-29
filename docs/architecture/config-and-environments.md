@@ -20,7 +20,7 @@ Current merge behavior:
 | Case | Rule | Source anchor |
 | --- | --- | --- |
 | Plain objects in multiple sources | Deep-merged by key. | `packages/config/src/load.ts` |
-| Arrays and primitives | Higher-precedence value replaces the lower-precedence value. | `packages/config/src/load.ts`, `packages/config/README.md` |
+| Arrays and primitives | Higher-precedence value replaces the lower-precedence value. | `packages/config/src/load.ts`, [Deep Merging](../../packages/config/docs/guides/merging.md), `packages/config/README.md` |
 | Missing env file | Load continues with `{}` for that source. | `packages/config/src/load.ts` |
 | Removed single-path inputs | `envFile` and `envFilePath` are not public options; migrate either to a one-entry `envFilePaths` list. | `packages/config/src/types.ts`, `packages/config/src/public-api.test.ts` |
 | `envFilePaths` list order | Files merge from lowest to highest precedence, so later entries win. | `packages/config/src/load.ts`, `packages/config/src/load-env-file-paths.test.ts` |
@@ -34,7 +34,7 @@ Current merge behavior:
 
 | Rule | Statement | Source anchor |
 | --- | --- | --- |
-| Merge before schema validation | The `schema` validator runs after all configured sources are merged. | `packages/config/src/load.ts`, `packages/config/README.md` |
+| Merge before schema validation | The `schema` validator runs after all configured sources are merged. | `packages/config/src/load.ts`, [Deep Merging](../../packages/config/docs/guides/merging.md), `packages/config/README.md` |
 | Fail-fast startup | If `schema` reports issues during initial load, config loading throws `FluoError` with code `INVALID_CONFIG`. | `packages/config/src/load.ts` |
 | No partial snapshot | Invalid configuration is rejected as a whole. The load path returns no partial merged result. | `packages/config/src/load.ts` |
 | Reload keeps previous snapshot on listener failure | During reload, listener failure restores the previous snapshot. | `packages/config/src/module.ts` |
@@ -87,7 +87,7 @@ The package performs no automatic profile discovery. Callers own the exact list 
 | --- | --- | --- |
 | No direct environment reads in packages | Packages MUST NOT read `process.env` directly. | `docs/contracts/behavioral-contract-policy.md`, `docs/CONTEXT.md` |
 | Config entry boundary | Configuration must flow through `@fluojs/config` at the application boundary, then enter package code as explicit parameters or injected services. | `docs/contracts/behavioral-contract-policy.md`, `packages/config/README.md` |
-| No ambient process scan | `@fluojs/config` does not scan live `process.env` unless the caller passes an explicit `processEnv` snapshot. | `packages/config/src/load.ts`, `packages/config/src/load.test.ts`, `packages/config/README.md` |
+| No ambient process scan | `@fluojs/config` does not scan live `process.env` unless the caller passes an explicit `processEnv` snapshot. | `packages/config/src/load.ts`, `packages/config/src/load.test.ts`, [Source Precedence](../../packages/config/docs/guides/environment.md), `packages/config/README.md` |
 | Package consumption path | Runtime code should consume configuration through injected `ConfigService` or explicit options, not by calling `process.env` from package internals. | `packages/config/src/module.ts`, `packages/config/src/service.ts` |
 | Reload activation | In-process config reload is explicit. Watch mode activates only when the caller enables `watch: true`. | `packages/config/src/load.ts`, `docs/architecture/dev-reload-architecture.md` |
 

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { readGovernanceText } from './package-documentation.mjs';
 
 type TerminusContractGuard = {
   enforceTerminusRuntimeHealthContract: (readText?: (path: string) => string) => void;
@@ -38,7 +39,7 @@ describe('Terminus runtime health contract governance', () => {
     const readText = (path: string): string => {
       if (path === owner) return '';
       if (contractOwners.some((candidate) => candidate === path)) return contractSentinel;
-      return readFileSync(join(repoRoot, path), 'utf8');
+      return readGovernanceText(path);
     };
 
     expect(() => enforceTerminusRuntimeHealthContract(readText)).toThrow(
@@ -74,7 +75,7 @@ describe('Terminus runtime health contract governance', () => {
 
   it.each(governedSurfaces)('rejects a removed contract sentinel in %s', (path) => {
     const readText = (relativePath: string): string => {
-      const content = readFileSync(join(repoRoot, relativePath), 'utf8');
+      const content = readGovernanceText(relativePath);
 
       return relativePath === path ? content.replace(contractSentinel, '') : content;
     };
@@ -102,7 +103,7 @@ describe('Terminus runtime health contract governance', () => {
     ],
   ])('rejects changed Terminus runtime %s', (source, replacement, expectedMessage) => {
     const readText = (relativePath: string): string => {
-      const content = readFileSync(join(repoRoot, relativePath), 'utf8');
+      const content = readGovernanceText(relativePath);
 
       return relativePath === 'packages/terminus/src/module.ts' ? content.replace(source, replacement) : content;
     };
@@ -112,7 +113,7 @@ describe('Terminus runtime health contract governance', () => {
 
   it('rejects comment and dead-code decoys for the unhealthy status contract', () => {
     const readText = (relativePath: string): string => {
-      const content = readFileSync(join(repoRoot, relativePath), 'utf8');
+      const content = readGovernanceText(relativePath);
       if (relativePath !== 'packages/terminus/src/module.ts') {
         return content;
       }
@@ -141,7 +142,7 @@ function unusedHealthResponse(reportWithPlatform: { status: string }) {
 
   it('accepts an equivalent unhealthy status conditional', () => {
     const readText = (relativePath: string): string => {
-      const content = readFileSync(join(repoRoot, relativePath), 'utf8');
+      const content = readGovernanceText(relativePath);
 
       return relativePath === 'packages/terminus/src/module.ts'
         ? content.replace(

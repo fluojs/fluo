@@ -6,17 +6,13 @@ fluo 프로젝트를 위한 Vite 플러그인과 빌드 유틸리티입니다.
 
 Coordinated Node 24 릴리스를 준비한다면 패키지 업그레이드 전에 [소비자 마이그레이션 가이드](../../docs/getting-started/migrate-node24.ko.md)를 따르세요.
 
-## 목차
+<a id="사용-시점"></a>
 
-- [설치](#설치)
-- [사용 시점](#사용-시점)
-- [런타임 및 peer 계약](#런타임-및-peer-계약)
-- [지원 Vite 매트릭스](#지원-vite-매트릭스)
-- [빠른 시작](#빠른-시작)
-- [데코레이터 변환 경계](#데코레이터-변환-경계)
-- [공개 API](#공개-api)
-- [관련 패키지](#관련-패키지)
-- [예제 소스](#예제-소스)
+## 개요
+
+- fluo 애플리케이션이 TC39 표준 데코레이터가 포함된 TypeScript를 Vite로 빌드할 때
+- starter 프로젝트가 Babel 설정을 inline으로 복사하지 않고 유지보수되는 decorator transform을 import해야 할 때
+- 향후 Vite 대상 fluo 빌드 유틸리티에 독립적인 public package 경계가 필요할 때
 
 ## 설치
 
@@ -25,12 +21,6 @@ npm install --save-dev @fluojs/vite vite @babel/core @babel/plugin-proposal-deco
 ```
 
 `@babel/core` `>=8.0.0`, `@babel/plugin-proposal-decorators` `>=8.0.0`, `@babel/preset-typescript` `>=8.0.0`, `vite` `>=6.2.0`은 peer dependency입니다. `fluoDecoratorsPlugin()`이 Vite transform 시점에 Babel을 로드하고 Babel decorator plugin과 TypeScript preset을 해석하며, 누락된 peer dependency를 Vite `transform` hook의 진단으로 보고하기 때문입니다.
-
-## 사용 시점
-
-- fluo 애플리케이션이 TC39 표준 데코레이터가 포함된 TypeScript를 Vite로 빌드할 때
-- starter 프로젝트가 Babel 설정을 inline으로 복사하지 않고 유지보수되는 decorator transform을 import해야 할 때
-- 향후 Vite 대상 fluo 빌드 유틸리티에 독립적인 public package 경계가 필요할 때
 
 ## 런타임 및 peer 계약
 
@@ -63,6 +53,12 @@ export default defineConfig({
 
 Workspace와 배포되는 Babel peer 기준선은 Babel 8입니다(`@babel/core` `>=8.0.0`, `@babel/plugin-proposal-decorators` `>=8.0.0`, `@babel/preset-typescript` `>=8.0.0`). 제거된 `allowDeclareFields` 옵션은 전달하지 않으며, declaration-only field와 decorated TypeScript field는 이 옵션 없이 동작합니다. Babel 8은 `.tsx` 파일에 JSX 파싱을 더 이상 암시적으로 활성화하지 않으므로 `fluoDecoratorsPlugin()`이 eligible `.tsx` 모듈에 이를 활성화하며, custom `babelConfigFile`을 전달한 경우에도 적용됩니다.
 
+<a id="공개-api"></a>
+
+## 핵심 API
+
+- `fluoDecoratorsPlugin(options?)` — canonical application 또는 Vitest decorator transform을 만듭니다.
+
 ## 데코레이터 변환 경계
 
 `@fluojs/vite`는 application과 Vitest module graph의 단일 decorator transform을 소유합니다. 생성된 non-Deno starter는 파일 경계를 명시적으로 유지합니다:
@@ -78,16 +74,22 @@ React SSR + Vite starter는 데코레이터가 있는 애플리케이션 선언�
 
 `experimentalDecorators`를 다시 활성화하거나 direct esbuild decorator handling에 의존하는 방식은 문서화된 fluo 지원 계약 밖에 있습니다.
 
-## 공개 API
+<a id="목차"></a>
 
-- `fluoDecoratorsPlugin(options?)` — canonical application 또는 Vitest decorator transform을 만듭니다.
+## 문서
+
+[전체 주제](./docs/README.ko.md)
+
+- [Babel 설정 및 진단](./docs/babel-configuration.ko.md)
 
 ## 관련 패키지
 
 - [`@fluojs/cli`](../cli/README.ko.md): 이 Vite 플러그인을 import하는 starter 프로젝트를 생성합니다.
 - [`@fluojs/testing`](../testing/README.ko.md): application testing helper를 제공합니다.
 
-## 예제 소스
+<a id="예제-소스"></a>
+
+## 예제
 
 - `packages/vite/src/index.ts`
 - `packages/vite/src/decorators-plugin.ts`

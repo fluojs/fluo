@@ -1,0 +1,23 @@
+# Rate limiting behind proxies
+
+[Package](../../README.md) · [Documentation](../README.md) · [한국어](./proxies.ko.md)
+
+`createRateLimitMiddleware({ limit, windowMs })` owns a separate process-local memory store by default. Its optional `RateLimitStore.consume(key, { now, windowMs })` capability atomically initializes, resets, and increments one window, returning an independent `{ count, resetAt }` snapshot that includes the current request. `now` and `resetAt` are epoch milliseconds; `windowMs` is a duration in milliseconds. The first request starts the window at `now + windowMs`; requests at `now >= resetAt` start a new window. Every request counts, including rejected requests, without extending an active deadline. Counts above `limit` produce 429 with `Retry-After` rounded up to seconds and the standard `TOO_MANY_REQUESTS` body.
+
+The built-in store performs consumption synchronously within one process, so concurrent requests cannot lose initialization or increments. Separate stores, processes, and restarts do not share budgets. Custom stores may return a snapshot directly or through a promise. To migrate an existing store, retain `get`, `set`, `increment(key)`, and `evict(now)` and add `consume`; middleware prefers it after eviction. A distributed implementation must make initialization/reset/increment atomic in the backend, for example in one transaction or script, and return a coherent count and deadline in the caller's time domain. A sequence of separately awaited reads and writes is not atomic.
+
+Existing stores without `consume` remain supported through the original `evict` then `get` and `set`/`increment` fallback. That fallback does not serialize concurrent requests: even in one process, concurrent initialization can overwrite counts, and separate backend calls cannot guarantee cross-process atomicity. Add `consume` before relying on concurrent quota enforcement. Store failures propagate normally rather than becoming 429 or silently switching to memory.
+
+The default memory store bounds live keys with `maxKeys`, which defaults to 5,000. Configure it with `createRateLimitMiddleware({ limit, windowMs, maxKeys })` or `createMemoryRateLimitStore({ maxKeys })`; it must be a positive safe integer, or `Number.POSITIVE_INFINITY` to opt out of the bound, and invalid values throw a `RangeError`. Combining `maxKeys` with a custom `store` throws a `TypeError` instead of being ignored. Expired entries are swept first, so capacity frees as windows end. While the store is full, a request for a new key is rejected with the same 429 `TOO_MANY_REQUESTS` response and a `Retry-After` that counts down to the earliest live deadline; it creates no entry and is not counted. Active counters are never evicted to give a new key a fresh budget, and keys already tracked keep counting normally. `consume` reports such a rejection as `{ count: Number.POSITIVE_INFINITY, resetAt }`, while the legacy `set` of a new key at capacity throws a `RangeError` that propagates as a store failure. This changes the default for existing configurations: more than 5,000 distinct live keys in one window previously each received a budget. Custom stores are not bounded by this option.
+
+`createRateLimitMiddleware(...)` resolves client identity from the adapter-snapshotted direct transport address by default. To trust `Forwarded`, `X-Forwarded-For`, or `X-Real-IP`, configure `trustProxy` with an explicit hop count, address/CIDR list, or predicate. Forwarded data is ignored unless the direct peer satisfies that policy; malformed `Forwarded` data fails closed to the direct transport identity.
+
+```ts
+import { resolveHttpConnection } from '@fluojs/http';
+
+const connection = resolveHttpConnection(context.request, {
+  trustProxy: ['10.0.0.0/8', '2001:db8:feed::/48'],
+});
+```
+
+`connection` is immutable and exposes the selected `clientAddress`, direct `remoteAddress`, trusted `proxyChain`, `protocol`, `secure`, `host`, `hostname`, and `port`. Fetch-only adapters may leave the direct address undefined because the Web `Request` contract does not expose it. A fetch-style HTTPS `Request` without an adapter-provided `connection` snapshot or explicit headers has no peer, host, or port, and `resolveHttpConnection(...)` does not infer HTTPS, `secure`, host, or port from its URL. The legacy `trustProxyHeaders: true` setting is broad compatibility only and is not recommended for new deployments; use `trustProxy` to describe the deployment boundary precisely. Only use either setting when you control the proxy that rewrites those headers. If an adapter provides neither a trusted proxy chain nor a raw socket identity, provide an explicit `keyResolver`.

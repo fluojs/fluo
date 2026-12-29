@@ -1,9 +1,9 @@
 # Internal cloning details
 
-[한국어](./internal-cloning.ko.md) · [Package README](../README.md)
+[All topics](./README.md) · [한국어](./internal-cloning.ko.md) · [Package README](../README.md)
 
 The `cloneWithFallback` and `fallbackClone` utilities from `@fluojs/core/internal` share one
-prototype-preserving deep-clone contract. This guide supplements the package README.
+prototype-preserving deep-clone contract. This guide supplements the cloning guide.
 
 Date, RegExp (including `lastIndex`), Map, Set, ArrayBuffer, typed array, and DataView values are
 copied with detached contents. ArrayBuffer, typed array, and DataView subclasses, including Node

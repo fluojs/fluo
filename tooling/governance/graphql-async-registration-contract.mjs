@@ -1,14 +1,11 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 
+import { readGovernanceText as read } from './package-documentation.mjs';
 import {
   hasSynchronousOnlyClaim,
   readGraphqlMigrationTableRow,
 } from './graphql-async-registration-doc-claims.mjs';
 
-const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const modulePath = 'packages/graphql/src/module.ts';
 const typesPath = 'packages/graphql/src/types.ts';
 const documentationPaths = [
@@ -38,14 +35,12 @@ const localizedDocumentationMarkers = [
 ];
 const localizedAsyncRegistrationSections = [
   {
-    end: '## Related Packages',
     path: 'packages/graphql/README.md',
-    start: '## Public API',
+    start: '# Public API',
   },
   {
-    end: '## 관련 패키지',
     path: 'packages/graphql/README.ko.md',
-    start: '## 공개 API',
+    start: '# 공개 API',
   },
   {
     end: '## Response cookie migration',
@@ -125,11 +120,12 @@ function propertyInitializer(object, name) {
   return ts.isPropertyAssignment(property) ? property.initializer : property.name;
 }
 
-function read(relativePath) {
-  return readFileSync(join(repoRoot, relativePath), 'utf8');
-}
-
 function readDocumentationSection(documentation, section) {
+  if (!section.end) {
+    const pages = documentation.split(/(?=^# )/mu).filter((page) => page.startsWith(`${section.start}\n`));
+    assert(pages.length === 1, section.path, 'must retain one public API page');
+    return pages[0];
+  }
   const start = documentation.indexOf(section.start);
   const end = documentation.indexOf(section.end, start + section.start.length);
   assert(start !== -1 && end !== -1, section.path, 'must retain its async registration section boundaries');

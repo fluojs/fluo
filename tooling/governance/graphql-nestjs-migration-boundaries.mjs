@@ -1,8 +1,7 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readGovernanceText, readRepositoryText } from './package-documentation.mjs';
 
-const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const migrationMarkerPrefix = '<!-- fluo:graphql-nestjs-migration: ';
 const requiredMigrationFacts = {
   'arg-nullability': 'nullable',
@@ -41,11 +40,11 @@ const migrationDocumentationRequirements = [
     path: 'docs/getting-started/migrate-from-nestjs.ko.md',
   },
   {
-    heading: '## Resolver Lifecycle Contracts',
+    heading: '# Resolver Lifecycle Contracts',
     path: 'packages/graphql/README.md',
   },
   {
-    heading: '## Resolver Lifecycle 계약',
+    heading: '# Resolver Lifecycle 계약',
     path: 'packages/graphql/README.ko.md',
   },
   {
@@ -218,7 +217,7 @@ function enforceDiscoverabilityLink(content, requirement) {
 }
 
 export function enforceGraphqlNestjsMigrationBoundaries(
-  readText = (relativePath) => readFileSync(join(repoRoot, relativePath), 'utf8'),
+  readText = readGovernanceText,
 ) {
   for (const requirement of migrationDocumentationRequirements) {
     const content = readText(requirement.path);
@@ -231,7 +230,8 @@ export function enforceGraphqlNestjsMigrationBoundaries(
   }
 
   for (const requirement of discoverabilityRequirements) {
-    enforceDiscoverabilityLink(readText(requirement.path), requirement);
+    const readLinkSource = readText === readGovernanceText ? readRepositoryText : readText;
+    enforceDiscoverabilityLink(readLinkSource(requirement.path), requirement);
   }
 }
 

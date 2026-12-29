@@ -14,4 +14,4 @@ Use `EmailService.send(...)` for an already rendered message. Use `sendNotificat
 
 Pass application-owned `NotificationChannel` instances in `channels` to `NotificationsModule.forRoot(...)` or resolve them with `forRootAsync`; there is no automatic provider discovery. Set `global: false` for module-local visibility. `dispatchMany(...)` returns a `NotificationDispatchBatchResult`; event sinks receive separate immutable event snapshots. A queue operation without a configured queue fails with `NotificationQueueNotConfiguredError`. Use `NotificationsService.createPlatformStatusSnapshot()` or `createNotificationsPlatformStatusSnapshot(...)` to inspect queue and event-bus integration status, not as proof of message delivery.
 
-See the [Email README](../../packages/email/README.md) for registration options and renderer examples.
+See the [Email README](../../packages/email/README.md) for setup. Guides: [registration](../../packages/email/docs/guides/registration.md) · [renderer examples](../../packages/email/docs/guides/templates.md).

@@ -4,11 +4,11 @@
 
 이 문서는 `@fluojs/cache-manager`, `@fluojs/http`, 그리고 선택적인 Redis 저장소 경로 전반의 현재 캐시 계약을 정의합니다.
 
-패키지 API 시그니처, 필수 예제, 기본값, 오류 코드는 [cache-manager README](../../packages/cache-manager/README.ko.md)가 소유하며 [원자 갱신](../../packages/cache-manager/README.ko.md#원자-갱신)도 포함합니다. 이 아키텍처 문서는 별도 API 권위가 아니라 그 조합을 설명합니다.
+패키지 API 시그니처, 필수 예제, 기본값, 오류 코드는 [cache-manager 문서](../../packages/cache-manager/docs/README.ko.md)가 소유하며 [원자 갱신](../../packages/cache-manager/docs/guides/atomic-operations.ko.md#원자-갱신)도 포함합니다. 이 아키텍처 문서는 별도 API 권위가 아니라 그 조합을 설명합니다.
 
 ## 모듈 및 저장소 모델
 
-`rememberCacheErrors`의 API 소유자는 [remember 저장소 오류 정책](../../packages/cache-manager/README.ko.md#remember-저장소-오류-정책)입니다. `'throw'`가 기본이며 생략/`undefined`도 같은 의미입니다. `'bypass'`는 `remember` 내부 store 읽기·쓰기 실패만 격리합니다. 다른 untyped 값은 구성 오류이며 `forRoot`는 등록 시, 동기·비동기 `forRootAsync` factory는 결과 resolve 시 검증합니다.
+`rememberCacheErrors`의 API 소유자는 [remember 저장소 오류 정책](../../packages/cache-manager/docs/guides/store-errors.ko.md#remember-저장소-오류-정책)입니다. `'throw'`가 기본이며 생략/`undefined`도 같은 의미입니다. `'bypass'`는 `remember` 내부 store 읽기·쓰기 실패만 격리합니다. 다른 untyped 값은 구성 오류이며 `forRoot`는 등록 시, 동기·비동기 `forRootAsync` factory는 결과 resolve 시 검증합니다.
 
 | 표면 | 현재 계약 | 소스 기준 |
 | --- | --- | --- |
@@ -45,7 +45,7 @@ export class AppModule {}
 | --- | --- | --- |
 | 기본 키 소스 | `@CacheKey(...)`가 없으면 `CacheInterceptor`가 `httpKeyStrategy`에서 키를 계산합니다. | `packages/cache-manager/src/interceptor.ts`, `packages/cache-manager/src/types.ts` |
 | 내장 전략 | 지원되는 전략 값은 `'route'`, `'route+query'`, 사용자 정의 함수입니다. 기본값인 `'route+query'`는 path와 정렬된 query string을 사용하며, query-insensitive 응답에만 `'route'`를 설정합니다. | `packages/cache-manager/src/module.ts`, `packages/cache-manager/src/types.ts`, `packages/cache-manager/src/interceptor.ts` |
-| 확장 경로 | 애플리케이션은 function-based `httpKeyStrategy` 설정 또는 handler-local `@CacheKey(...)` factory로 key 생성을 커스터마이즈합니다. key 생성만 바꾸기 위해 `CacheInterceptor`를 subclass하는 것은 문서화된 확장 경로가 아닙니다. | `packages/cache-manager/src/types.ts`, `packages/cache-manager/src/decorators.ts`, `packages/cache-manager/README.md` |
+| 확장 경로 | 애플리케이션은 function-based `httpKeyStrategy` 설정 또는 handler-local `@CacheKey(...)` factory로 key 생성을 커스터마이즈합니다. key 생성만 바꾸기 위해 `CacheInterceptor`를 subclass하는 것은 문서화된 확장 경로가 아닙니다. | `packages/cache-manager/src/types.ts`, `packages/cache-manager/src/decorators.ts`, [쿼리 매개변수 기반 캐싱](../../packages/cache-manager/docs/guides/http-caching.ko.md), `packages/cache-manager/README.md` |
 | query 정규화 | query를 포함하는 키에서는 디코딩된 매개변수 이름과 각 매개변수의 반복 문자열 값을 프로세스 로케일이나 collation 설정과 무관한 결정적 UTF-16 코드 유닛 순서로 정렬한 뒤 URI 인코딩합니다. 순서만 다른 query string은 동일한 키로 매핑되며, 대소문자, Unicode 정규화 형태, 반복 값의 중복 개수는 구분됩니다. | `packages/cache-manager/src/interceptor.ts` |
 | principal 격리 | 내장 키 전략은 요청 path와 resolver scope의 `%`를 `%25`로, `\|`를 `%7C`로 escape하고, path에서는 추가로 `?`를 `%3F`로 escape합니다. Query 구성 요소는 기존 URI 인코딩을 유지합니다. `principalScopeResolver`가 정의된 값을 반환하면 `\|principal:<escaped scope>`를 추가합니다. 사용자 정의 resolver가 없으면 issuer가 있는 인증된 요청은 `\|principal:<URI-encoded issuer>:<URI-encoded subject>`를 추가하고, issuer가 생략되면 `\|principal:<URI-encoded subject>`를 사용하여 빈 문자열을 포함한 모든 명시적 issuer와 구분합니다. Issuer가 없는 principal을 제외하면 `%`, `\|`, `?`가 없는 path와 `%`, `\|`가 없는 scope의 기존 키는 유지됩니다. | `packages/cache-manager/src/interceptor.ts` |
 | 명시적 override | `@CacheKey(...)`는 빈 문자열을 포함한 정적 문자열 또는 resolver 함수를 저장할 수 있으며, 해당 핸들러의 계산된 GET 키를 덮어씁니다. Metadata가 없을 때만 설정된 fallback strategy를 선택합니다. | `packages/cache-manager/src/decorators.ts`, `packages/cache-manager/src/interceptor.ts` |
@@ -76,9 +76,9 @@ API 원본에 NUL로 시작하는 예약 metadata key와 persistent 비용이 �
 
 Service는 삭제, reset, close 경계에 걸쳐 수용된 reducer와 queued update를 추적합니다. Reset/close는 작업 전체와 격리 연결 정리를 drain하며, 취소를 무시하는 reducer는 이 drain을 무기한 붙잡을 수 있습니다. Reducer 안에서 중첩 same-key update나 reset/close를 await하지 마세요. Reset과 경합하는 update는 `invalidated`로 거부될 수 있으므로 reset을 await한 뒤 새로 시작하세요. Dispatch 전 abort는 commit을 막지만 Redis EXEC dispatch 후 취소는 커밋된 트랜잭션을 되돌릴 수 없습니다. 완료를 기다려야 하며 `del`은 이때도 무효화 순서를 안전하게 유지합니다.
 
-Custom capability는 무효화를 동기적으로 등록하고 I/O/reducer 작업 전에 선택적 `CacheStoreUpdateOptions.admission`을 await합니다. Cache-manager는 격리 트랜잭션 client를 소유하고 disconnect하며, 공유 raw ioredis client는 [`@fluojs/redis`](../../packages/redis/README.ko.md#원시-클라이언트-접근-raw-client-access) 또는 앱 소유로 남습니다. `remember` loader 합치기 범위나 Redis 패키지 runtime API를 변경하는 것은 아닙니다.
+Custom capability는 무효화를 동기적으로 등록하고 I/O/reducer 작업 전에 선택적 `CacheStoreUpdateOptions.admission`을 await합니다. Cache-manager는 격리 트랜잭션 client를 소유하고 disconnect하며, 공유 raw ioredis client는 [`@fluojs/redis`](../../packages/redis/docs/guides/clients.ko.md#원시-클라이언트-접근-raw-client-access) 또는 앱 소유로 남습니다. `remember` loader 합치기 범위나 Redis 패키지 runtime API를 변경하는 것은 아닙니다.
 
-근거: [update 타입](../../packages/cache-manager/src/atomic-update.ts), [service lifecycle](../../packages/cache-manager/src/service.ts), [memory](../../packages/cache-manager/src/stores/memory-store.ts), [Redis](../../packages/cache-manager/src/stores/redis-store.ts), [단위/lifecycle 테스트](../../packages/cache-manager/src/cache-update.test.ts), [앱 consumer](../../packages/cache-manager/src/cache-update.consumer.test.ts), [native Redis 테스트](../../packages/cache-manager/test/redis-update.native.test.ts). [API 원본의 명령](../../packages/cache-manager/README.ko.md#원자-갱신)은 workspace 테스트와 Docker `redis:7.4-alpine` suite를 구분하며 링크가 실행 기록을 뜻하지는 않습니다.
+근거: [update 타입](../../packages/cache-manager/src/atomic-update.ts), [service lifecycle](../../packages/cache-manager/src/service.ts), [memory](../../packages/cache-manager/src/stores/memory-store.ts), [Redis](../../packages/cache-manager/src/stores/redis-store.ts), [단위/lifecycle 테스트](../../packages/cache-manager/src/cache-update.test.ts), [앱 consumer](../../packages/cache-manager/src/cache-update.consumer.test.ts), [native Redis 테스트](../../packages/cache-manager/test/redis-update.native.test.ts). [API 원본의 명령](../../packages/cache-manager/docs/guides/atomic-operations.ko.md#원자-갱신)은 workspace 테스트와 Docker `redis:7.4-alpine` suite를 구분하며 링크가 실행 기록을 뜻하지는 않습니다.
 
 ## 무효화 규칙
 
@@ -108,7 +108,7 @@ Bypass에서도 pending read, loader, write와 겹친 같은 generation의 `del`
 | timing | `durationMs`는 런타임의 monotonic `performance.now()` clock으로 store queue 직렬화를 포함한 전체 `CacheService` 작업을 측정합니다. | `packages/cache-manager/src/service.ts` |
 | 실패 격리 | observer 오류는 삼켜집니다. throw된 error나 rejected promise는 캐시 결과를 바꾸지 않고 unhandled rejection으로도 노출되지 않으며, cache 작업은 observer 작업을 await하지 않습니다. | `packages/cache-manager/src/service.ts` |
 | HTTP fail-soft 상호작용 | `CacheInterceptor`는 여전히 store 실패를 삼켜서 캐시 오류가 정상 핸들러를 실패시키지 않도록 하며, 그 실패는 `error` observation으로 운영자에게 노출됩니다. | `packages/cache-manager/src/interceptor.ts`, `packages/cache-manager/src/service.ts` |
-| metrics 독립성 | observer는 `@fluojs/metrics`와 독립적입니다. 애플리케이션은 이미 운영 중인 metrics backend에 observation을 연결합니다. | `packages/cache-manager/README.md` |
+| metrics 독립성 | observer는 `@fluojs/metrics`와 독립적입니다. 애플리케이션은 이미 운영 중인 metrics backend에 observation을 연결합니다. | [캐시 작업 관찰](../../packages/cache-manager/docs/guides/observability.ko.md), `packages/cache-manager/README.md` |
 
 ## 제약 사항
 

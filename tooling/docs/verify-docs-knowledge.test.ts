@@ -44,6 +44,17 @@ afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
+function topicFixture(topic: string) {
+  const base = `packages/core/docs/${topic}`;
+  const root = fixture([{ ...document(), owner: { en: `${base}.md`, ko: `${base}.ko.md` } }]);
+  for (const suffix of ['.md', '.ko.md']) {
+    put(root, `packages/core/README${suffix}`, `[Index](./docs/README${suffix})`);
+    put(root, `packages/core/docs/README${suffix}`, `[Topic](./${topic}${suffix}#usage)`);
+    put(root, `${base}${suffix}`, '');
+  }
+  return root;
+}
+
 describe('Docs knowledge verification', () => {
   it('accepts a small index without requiring global package coverage', () => {
     const root = fixture();
@@ -76,6 +87,37 @@ describe('Docs knowledge verification', () => {
       owner: { en: 'packages/core/README.md', ko: 'packages/core/README.ko.md' },
     }]);
     expect(verifyDocsKnowledge(root).issues).toEqual([]);
+  });
+
+  it.each(['start', 'guides/start', 'reference/api', 'concepts/state', 'experimental/preview'])(
+    'accepts a bilingual owner linked from both package indexes: %s', (topic) => {
+      const root = topicFixture(topic);
+
+      expect(verifyDocsKnowledge(root).issues).toEqual([]);
+    },
+  );
+
+  it.each([
+    ['README.ko.md', '[Index](./docs/README.md)', 'docs/README.ko.md'],
+    ['docs/README.md', '[Other](./concepts/api.md) `[](./reference/api.md)`', 'docs/reference/api.md'],
+    ['docs/README.ko.md', '[API](./reference/api.md)', 'docs/reference/api.ko.md'],
+  ])('rejects a broken owner route at %s', (file, content, target) => {
+    const root = topicFixture('reference/api');
+    put(root, `packages/core/${file}`, content);
+
+    expect(verifyDocsKnowledge(root).issues).toContainEqual({
+      code: 'owner-link', path: `packages/core/${file}`, target: `packages/core/${target}`,
+    });
+  });
+
+  it('rejects a symlinked package docs index even with the correct link', () => {
+    const root = topicFixture('start');
+    const path = 'packages/core/docs/README.md';
+    put(root, 'examples/index.md', '[Topic](./start.md)');
+    rmSync(join(root, path));
+    symlinkSync(join(root, 'examples/index.md'), join(root, path));
+
+    expect(verifyDocsKnowledge(root).issues).toContainEqual({ code: 'unsafe-path', path });
   });
 
   it.each(['reference', 'migration'])('allows empty evidence for %s', (kind) => {
@@ -121,6 +163,8 @@ describe('Docs knowledge verification', () => {
     'examples/start.md', 'apps/docs/content/docs/start.md', 'README.md', 'docs/README.md', 'docs/CONTEXT.md',
     'docs/contracts/README.md', 'docs/contracts/CONTEXT.md', 'docs/contracts/start.mdx',
     'packages/core/start.md', 'examples/start.md',
+    'packages/core/docs/README.md', 'packages/core/docs/guides/README.md',
+    'packages/core/docs/other/start.md', 'packages/core/docs/guides/deep/start.md',
   ])('rejects an existing noncanonical owner: %s', (en) => {
     const ko = en.replace(/\.mdx?$/u, '.ko.md');
     const root = fixture([{ ...document(), owner: { en, ko } }]);

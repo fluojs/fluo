@@ -1,6 +1,6 @@
 # Transaction session lifecycle
 
-[Package README](../README.md#lifecycle-and-shutdown) · [한국어](./transaction-session-lifecycle.ko.md)
+[All topics](./README.md) · [Related section](../README.md#lifecycle-and-shutdown) · [한국어](./transaction-session-lifecycle.ko.md)
 
 ## Session cleanup and shutdown
 
@@ -12,4 +12,4 @@ Nested `requestTransaction(...)` calls reuse the ambient session in both manual 
 
 Rollback discards all hooks. Ordinary caught nested exceptions do not mark rollback-only, so a final commit retains writes and hooks. Native callback retries create a fresh owner and queue per attempt without carrying earlier failure values or rollback-only state; commit-only retries do not rerun the callback. External raw transactions and Redis `MULTI/EXEC` are unsupported; this adds no savepoint or durability guarantee. Follow the [shared-owner contract](../../../docs/architecture/transactions.md#result-based-rollback) for the complete rules.
 
-See the [rollback and cleanup error contract](../README.md#choosing-rollback-from-a-result).
+See the [rollback and cleanup error contract](./guides/rollback.md#choosing-rollback-from-a-result).

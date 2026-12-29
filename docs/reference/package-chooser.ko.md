@@ -4,6 +4,8 @@
 
 <p><a href="./package-chooser.md"><kbd>English</kbd></a> <strong><kbd>한국어</kbd></strong></p>
 
+패키지를 고른 뒤 `packages/<name>/README.ko.md`에서 설치·핵심 API·기본값·제약을 확인하세요. `./docs/README.ko.md` 링크가 있으면 이 색인에서 해당 주제 문서를 찾으세요. 여러 패키지에 걸친 보장은 [원본 책임 표](../README.ko.md#원본-책임)를 참고하세요.
+
 > **Deno: 제거됨.** `@fluojs/platform-deno`, `@fluojs/websockets/deno`, CLI Deno 대상을 활성 워크스페이스에서 제거했습니다([#3938](https://github.com/fluojs/fluo/issues/3938)). 공개된 `@fluojs/platform-deno` 18개 버전 전체(최종 `2.0.2`)가 deprecated입니다(2026-11-03 관측). 아래 Deno 자료는 아카이브 기록이며 유지보수되는 API가 아닙니다. [Deno 이전 가이드](../getting-started/migrate-from-deno.ko.md)를 따르세요.
 
 > 현재 `fluo new`가 실제로 무엇을 스캐폴딩하는지 찾고 있다면 [fluo new 지원 매트릭스](./fluo-new-support-matrix.ko.md)를 확인하세요. 이 chooser는 현재 스타터 프리셋만이 아니라 더 넓은 패키지 생태계를 다룹니다.

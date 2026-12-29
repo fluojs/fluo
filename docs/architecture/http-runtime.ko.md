@@ -27,8 +27,8 @@ dispatch lifecycle에 진입합니다. 없는 route와 handler가 반환한 404�
 다른 결과로 유지됩니다. Middleware와 guard도 HEAD를 관찰하므로 conditional
 request 및 byte-range metadata의 기존 정책을 보존합니다.
 
-[HTTP README](../../packages/http/README.ko.md#opt-in-head-selection)가 matching
-seam을 소유하고 [Next README](../../packages/platform-nextjs/README.ko.md#head-routing)가
+[HTTP Opt-in HEAD Selection](../../packages/http/docs/guides/head-requests.ko.md#opt-in-head-selection)가 matching
+seam을 소유하고 [Next.js HEAD Routing](../../packages/platform-nextjs/docs/reference/head.ko.md#head-routing)가
 opt-in transport API, body suppression, stream cleanup, wrapper migration을
 소유합니다. Path wildcard는 계속 보류 상태입니다. 검증 근거:
 `packages/http/src/head-routing.test.ts`,
@@ -44,8 +44,8 @@ materialization을 구현하며 adapter가 지원 option을 노출합니다. Mat
 JSON 해석보다 먼저 인증할 수 있지만 사용자 parser callback 자체는 여전히
 middleware/guard보다 먼저 실행합니다. 이미 파싱된 host body는 기존 adapter가
 소유하며 이 Web 경로가 다시 소비하지 않습니다.
-[HTTP README](../../packages/http/README.ko.md#bounded-body-parser-policy)가 정책과
-adapter matrix를, [Next README](../../packages/platform-nextjs/README.ko.md#bounded-body-parsing)가
+[HTTP Bounded Body Parser Policy](../../packages/http/docs/reference/body-parser.ko.md#bounded-body-parser-policy)가 정책과
+adapter matrix를, [Next.js Bounded Body Parsing](../../packages/platform-nextjs/docs/reference/body-parser.ko.md#bounded-body-parsing)가
 설정과 wrapper migration을 소유합니다. 회귀 근거는
 `packages/runtime/src/web-body-parser.test.ts`,
 `packages/platform-nextjs/src/body-parser.test.ts`, 실제 Next production E2E입니다.

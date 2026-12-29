@@ -60,7 +60,7 @@ pnpm test
 pnpm build
 ```
 
-The starter includes a Fastify app, `/greeting`, `/health`, `/ready`, tests, and build configuration. Add authentication, persistent storage, and deployment configuration in your application. See the [CLI guide](./packages/cli/README.md) for other starters and runner options, and the [toolchain contract](./docs/reference/toolchain-contract-matrix.md) for supported transforms.
+The starter includes a Fastify app, `/greeting`, `/health`, `/ready`, tests, and build configuration. Add authentication, persistent storage, and deployment configuration in your application. See the [CLI guide](./packages/cli/docs/guides/scaffolding.md) for other starters and runner options, and the [toolchain contract](./docs/reference/toolchain-contract-matrix.md) for supported transforms.
 
 ## The Developer Experience
 
@@ -116,7 +116,7 @@ The generated app separates these roles into files and includes a repository, he
 | --- | --- |
 | HTTP API server | Extend the Node.js + Fastify app from the quick start above. |
 | React full-stack app | Use the official `react-vite-ssr` starter in [React first page](./packages/react/README.md#zero-to-first-page-workflow). Compose SSR, hydration, navigation, and forms on the same HTTP routes and DI. |
-| Another host or a message-based service | Choose a supported starter in the [CLI guide](./packages/cli/README.md), then check the packages you need in the [runtime support matrix](./docs/reference/package-surface.md). |
+| Another host or a message-based service | Choose a supported starter in the [CLI guide](./packages/cli/docs/guides/scaffolding.md), then check the packages you need in the [runtime support matrix](./docs/reference/package-surface.md). |
 
 ## Why fluo?
 
@@ -144,7 +144,7 @@ Find packages by what you want to add to your app. The [package chooser](./docs/
 | **Operations and observability** | Check health, collect metrics, and read shared diagnostics data | [`terminus`](./packages/terminus/README.md), [`metrics`](./packages/metrics/README.md), [`diagnostics`](./packages/diagnostics/README.md) |
 | **Development, build, and test tools** | Scaffold, build, test, and inspect apps | [`cli`](./packages/cli/README.md), [`vite`](./packages/vite/README.md), [`testing`](./packages/testing/README.md), [`studio`](./packages/studio/README.md) |
 
-**Runtime support is package-specific.** Having an adapter does not make every package portable to that host. Check host support and driver limitations in the [Canonical Runtime Package Matrix](./docs/reference/package-surface.md), and installation, startup, and shutdown requirements in the owning package README.
+**Runtime support is package-specific.** Having an adapter does not make every package portable to that host. Check host support and driver limitations in the [Canonical Runtime Package Matrix](./docs/reference/package-surface.md), and installation, startup, and shutdown requirements in the package README and its linked guides.
 
 ## Where to Go Next?
 
@@ -177,6 +177,6 @@ Archived Deno API usage remains available through the [Deno adapter README](./pa
 
 ## Our Philosophy
 
-Explicit composition needs explicit boundaries. Package defaults, failure behavior, resource ownership, and support limits follow the [behavioral contracts](./docs/contracts/behavioral-contract-policy.md) and the owning package README. Installing packages does not complete an application's authentication policies, data consistency, or external delivery guarantees.
+Explicit composition needs explicit boundaries. Package defaults, failure behavior, resource ownership, and support limits follow the [behavioral contracts](./docs/contracts/behavioral-contract-policy.md) and the package README or the topic that owns the details. Installing packages does not complete an application's authentication policies, data consistency, or external delivery guarantees.
 
 This README is an entry point. The [documentation authority policy](./docs/contracts/documentation-authority.md) defines ownership of detailed contracts; [release governance](./docs/contracts/release-governance.md) defines how versions and changelogs are managed.

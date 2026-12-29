@@ -76,9 +76,9 @@ pnpm vitest run examples/react-vite-ssr
 
 [Bootstrap 담당 문서](../docs/getting-started/bootstrap-paths.ko.md)는 Factory 생성·시작 정리와 명시적 host signal 소유권을 정의합니다. FluoBlog는 같은 static adapter, Factory, listen 경로를 사용하면서 workspace 패키지 빌드와 번호별 checkpoint script를 유지하며 생성 앱의 config/greeting 등록을 제공하지 않습니다. 생성 앱을 확장할 때는 저장소 루트 모듈을 덮어쓰지 말고 그 등록과 테스트를 보존합니다.
 
-다른 v2 스타터 계약은 CLI README에서 명령을 확인하고, 전체 계약 명세는 매트릭스 문서를 참고하세요.
+다른 v2 스타터 계약은 CLI 스타터 가이드에서 명령을 확인하고, 전체 계약 명세는 매트릭스 문서를 참고하세요.
 
-- `../packages/cli/README.ko.md` — HTTP, microservice, mixed, interactive wizard 흐름의 명령 예시
+- [CLI](../packages/cli/README.ko.md) · [`fluo new`](../packages/cli/docs/guides/scaffolding.ko.md) — HTTP, microservice, mixed, interactive wizard 흐름의 명령 예시
 - `../docs/reference/toolchain-contract-matrix.ko.md` — 공개 스타터 계약 매트릭스
 
 이 예제들은 한 번에 읽을 수 있을 정도로 작게 유지하는 것이 목적이며, 패키지 README를 대체하지는 않습니다.

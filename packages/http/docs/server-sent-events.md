@@ -1,8 +1,8 @@
 # Server-sent events
 
-[Package README](../README.md#server-sent-events) · [한국어](./server-sent-events.ko.md)
+[All topics](./README.md) · [Related section](./guides/streaming.md#server-sent-events) · [한국어](./server-sent-events.ko.md)
 
-This guide supplements the HTTP README's SSE contract and server example.
+This guide supplements the HTTP guide’s SSE contract and server example.
 
 ## Managed streaming and cleanup
 

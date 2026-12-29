@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { readGovernanceText } from '../../../tooling/governance/package-documentation.mjs';
 import {
   createServer as createHttpServer,
   request as httpRequest,
@@ -521,7 +522,7 @@ describe('@fluojs/platform-express', () => {
     expect(() => enforceExpressMiddlewareDocs()).not.toThrow();
   });
 
-  it('separates Factory, adapter and host options in both package README examples', () => {
+  it('separates Factory, adapter and host options in both README and linked package examples', () => {
     const applicationOptions = new Set(['cors', 'globalPrefix', 'globalPrefixExclude', 'middleware', 'securityHeaders', 'logger', 'forceExitTimeoutMs', 'shutdownRegistration', 'shutdownSignals']);
     const transportOptions = new Set(['port', 'host', 'https', 'rawBody', 'maxBodySize', 'multipart', 'nativeMiddleware', 'shutdownTimeoutMs', 'retryDelayMs', 'retryLimit', 'shutdownSignals']);
     const inspectOptions = (readme: string) => {
@@ -559,6 +560,7 @@ describe('@fluojs/platform-express', () => {
     for (const locale of ['README.md', 'README.ko.md']) {
       const readme = readFileSync(new URL(`../${locale}`, import.meta.url), 'utf8');
       const valid = inspectOptions(readme);
+      expect(inspectOptions(readGovernanceText(`packages/platform-express/${locale}`)).violations).toEqual([]);
       expect(valid.adapterCalls).toBeGreaterThan(0);
       expect(valid.factoryCalls).toBeGreaterThan(0);
       expect(valid.violations).toEqual([]);

@@ -1,11 +1,8 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-
 import { describe, expect, it } from 'vitest';
 
+import { readGovernanceText as read } from './package-documentation.mjs';
 import { enforceGraphqlNestjsMigrationBoundaries } from './graphql-nestjs-migration-boundaries.mjs';
 
-const repoRoot = join(import.meta.dirname, '..', '..');
 const migrationMarker =
   '<!-- fluo:graphql-nestjs-migration: principal=before-graphql; connection-params=untrusted-record; endpoint=fixed-/graphql; nest-path-option=unsupported; root-signature=input-context; decorator-targets=public-instance; private-static-targets=rejected; output-nullability=explicit; root-default=nullable; root-required=nullable-false; arg-nullability=nullable; resolver-scope=request; operation-disposal=completion-or-disconnect; async-iterable-cleanup=application-owned; field-resolver=code-first; schema-first-field-resolver=unsupported; nest-dynamic-module=unsupported; parameter-decorators=unsupported -->';
 const resolverMigrationFacts = [
@@ -29,10 +26,6 @@ const canonicalMigrationLinks = [
   ['packages/graphql/README.md', '../../docs/getting-started/migrate-from-nestjs.md#graphql-migration-boundaries'],
   ['packages/graphql/README.ko.md', '../../docs/getting-started/migrate-from-nestjs.ko.md#graphql-마이그레이션-경계'],
 ] as const;
-
-function read(relativePath: string): string {
-  return readFileSync(join(repoRoot, relativePath), 'utf8');
-}
 
 function replaceResolverMigrationMarker(
   document: string,

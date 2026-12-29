@@ -19,7 +19,7 @@ request lifecycle ownership in `@fluojs/http` while using React for page-shaped 
 - Explicit hydration asset options from the stable root: `bootstrapModules`, trusted
   `bootstrapScriptContent`, `nonce`, `identifierPrefix`, and a trusted `assetMap` snapshot.
 - Stable SSR diagnostics for HTTP-pipeline, pre-commit shell, request-abort, and post-shell
-  recoverable phases are documented in the package README.
+  recoverable phases are documented in [SSR Diagnostic Phases](../../packages/react/docs/concepts/diagnostics.md).
 
 ## stable boundaries
 
@@ -59,7 +59,7 @@ examples/react-stable-ssr/
 
 ## related docs
 
-- `../../packages/react/README.md` — stable React SSR package contract
+- [README](../../packages/react/README.md) · [Docs](../../packages/react/docs/README.md) — stable React SSR package contract
 - `../../docs/reference/package-surface.md` — canonical package surface
 - `../../docs/reference/package-chooser.md` — package selection by task
 - `../../docs/contracts/behavioral-contract-policy.md` — behavior/docs/test alignment rules

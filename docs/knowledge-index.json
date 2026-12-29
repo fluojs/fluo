@@ -49,6 +49,17 @@
       ]
     },
     {
+      "id": "documentation.package-templates",
+      "kind": "reference",
+      "owner": {
+        "en": "docs/reference/package-documentation.md",
+        "ko": "docs/reference/package-documentation.ko.md"
+      },
+      "packages": [],
+      "sourcePaths": [],
+      "testPaths": []
+    },
+    {
       "id": "bootstrap.node-fastify.run",
       "kind": "recipe",
       "owner": {
@@ -244,6 +255,25 @@
         "packages/terminus/src/health-check.test.ts",
         "packages/runtime/src/health/health.test.ts",
         "tooling/governance/terminus-runtime-health-contract.test.ts"
+      ]
+    },
+    {
+      "id": "platform.bun-adapter-lifecycle",
+      "kind": "package",
+      "owner": {
+        "en": "packages/platform-bun/docs/concepts/lifecycle.md",
+        "ko": "packages/platform-bun/docs/concepts/lifecycle.ko.md"
+      },
+      "packages": [
+        "@fluojs/platform-bun"
+      ],
+      "sourcePaths": [
+        "packages/platform-bun/src/adapter.ts",
+        "packages/platform-bun/src/shutdown.ts"
+      ],
+      "testPaths": [
+        "packages/platform-bun/src/adapter.test.ts",
+        "packages/platform-bun/src/bounded-drain-docs-contract.test.ts"
       ]
     }
   ]

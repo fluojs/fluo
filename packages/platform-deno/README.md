@@ -10,17 +10,17 @@ Everything below is historical documentation for the retired `2.x` adapter, not 
 
 The [Deno announcement](https://deno.com/blog/cloudflare) says the team will end runtime development after one year of monthly bug/security fixes; the runtime remains open source. Deno Deploy shuts down after six months. Fluo's support decision is separate from those upstream timelines.
 
-## Table of Contents
+<a id="when-to-use"></a>
 
-- [Installation](#installation)
-- [When to Use](#when-to-use)
-- [Quick Start](#quick-start)
-- [Common Patterns](#common-patterns)
-- [HTTPS and Runtime Portability](#https-and-runtime-portability)
-- [Conformance Coverage](#conformance-coverage)
-- [Public API Overview](#public-api-overview)
-- [Related Packages](#related-packages)
-- [Example Sources](#example-sources)
+<a id="table-of-contents"></a>
+
+## Overview
+
+Keep this package only for existing applications on the [Deno](https://deno.com/) runtime while migrating. It uses Deno's native `fetch`-standard `Request` and `Response` objects; it is no longer recommended for new applications.
+
+During application shutdown, the adapter stops new ingress and gives active HTTP handlers a bounded drain window before the Deno server lifecycle completes.
+
+Factory registers `createDenoShutdownSignalRegistration()` after listen when supplied as `shutdownRegistration`, and removes those SIGINT/SIGTERM listeners when close begins.
 
 ## Installation
 
@@ -29,14 +29,6 @@ deno add npm:@fluojs/platform-deno npm:@fluojs/runtime npm:@fluojs/http
 ```
 
 This package is intended to run on Deno. The published manifest intentionally does not declare `engines.node`, so npm metadata stays aligned with the Deno runtime contract; the repository's Node.js `>=24.11.0 <27` requirement only applies to the maintainer build/test toolchain.
-
-## When to Use
-
-Keep this package only for existing applications on the [Deno](https://deno.com/) runtime while migrating. It uses Deno's native `fetch`-standard `Request` and `Response` objects; it is no longer recommended for new applications.
-
-During application shutdown, the adapter stops new ingress and gives active HTTP handlers a bounded drain window before the Deno server lifecycle completes.
-
-Factory registers `createDenoShutdownSignalRegistration()` after listen when supplied as `shutdownRegistration`, and removes those SIGINT/SIGTERM listeners when close begins.
 
 ## Quick Start
 
@@ -64,6 +56,25 @@ deno run --allow-net main.ts
 ```
 
 Signal listener registration does not require a separate Deno permission. The adapter does not read environment variables. Add a scoped grant such as `--allow-env=PORT,DATABASE_URL` only when application code reads those keys. Hosts coordinate signal callback failure status and forced termination themselves.
+
+<a id="public-api-overview"></a>
+
+## Core APIs
+
+- `DenoHttpApplicationAdapter.create(options)`: Factory for the Deno HTTP adapter; it shares validation and normalization with direct construction.
+- `createDenoFetchHandler(options)`: Synchronously creates a `Request` handler from an already bootstrapped `app.dispatcher` without starting or owning `Deno.serve(...)`.
+- `DenoHttpApplicationAdapter(options?)`: Core adapter implementation. Direct `new DenoHttpApplicationAdapter()` or `new DenoHttpApplicationAdapter(options)` applies the same default port, `host` alias handling, `hostname` precedence, and numeric option validation as `DenoHttpApplicationAdapter.create(options)`.
+- `createDenoShutdownSignalRegistration(signals?)`: Host signal callback supplied to Factory; rolls back partial registration and attempts every listener removal on close.
+- `listen(dispatcher)`: Binds the fluo HTTP dispatcher and starts `Deno.serve`; duplicate calls are no-ops while preserving the original dispatcher.
+- `close()`: Stops ingress, drains active requests for up to 10 seconds, and aborts the Deno serve signal if shutdown does not settle. A rejected graceful shutdown retains `getServer()` ownership until `server.finished` settles, then releases the managed lifecycle and rethrows the original shutdown error.
+- `handle(request)`: Manual `Request` to `Response` dispatcher. It succeeds after `listen(dispatcher)` binds the runtime dispatcher, returns JSON `500` before binding, and returns JSON `503` while shutdown is in progress.
+- `getListenTarget()`: Reports the bind target and public URL using Deno `hostname` or the portable `host` alias.
+- `getRealtimeCapability()`: Reports the fetch-style Deno websocket upgrade capability for runtime integration.
+- `getServer()`: Returns the active `Deno.serve` controller while the adapter is listening.
+- Deno realtime modules install their binding through the version-1 capability during module registration, before `listen(dispatcher)` starts the server; direct configure/setter APIs are removed.
+- `DenoWebSocketMessage`: The full inbound websocket payload union: `ArrayBuffer | ArrayBufferView | Blob | string`.
+- `https: { cert, key }`: HTTPS startup options forwarded to `Deno.serve` and reflected in the reported listen URL.
+- Option and seam types: `CreateDenoFetchHandlerOptions`, `DenoServeOptions`, `DenoServeController`, `DenoServerWebSocket`, websocket binding interfaces, `DenoAdapterOptions`, `DenoShutdownSignal`, and `DenoServeOnListenInfo`.
 
 ## Common Patterns
 
@@ -177,30 +188,15 @@ The shared edge portability suite in `packages/testing/src/portability/web-runti
 
 The Deno 2 smoke lane checks the public `npm:@fluojs/platform-deno` root import and executes the built adapter closure natively. It dispatches a host-owned `createDenoFetchHandler(...)` request without a listener, then creates a static Deno adapter on port `0`, calls `FluoFactory.create(...)` without a shutdown callback and awaits `app.listen()`, fetches a real route, and closes the application. Signal ownership remains disabled for that managed-listener test; signal registration is covered separately by the package-local contract suite.
 
-## Public API Overview
-
-- `DenoHttpApplicationAdapter.create(options)`: Factory for the Deno HTTP adapter; it shares validation and normalization with direct construction.
-- `createDenoFetchHandler(options)`: Synchronously creates a `Request` handler from an already bootstrapped `app.dispatcher` without starting or owning `Deno.serve(...)`.
-- `DenoHttpApplicationAdapter(options?)`: Core adapter implementation. Direct `new DenoHttpApplicationAdapter()` or `new DenoHttpApplicationAdapter(options)` applies the same default port, `host` alias handling, `hostname` precedence, and numeric option validation as `DenoHttpApplicationAdapter.create(options)`.
-- `createDenoShutdownSignalRegistration(signals?)`: Host signal callback supplied to Factory; rolls back partial registration and attempts every listener removal on close.
-- `listen(dispatcher)`: Binds the fluo HTTP dispatcher and starts `Deno.serve`; duplicate calls are no-ops while preserving the original dispatcher.
-- `close()`: Stops ingress, drains active requests for up to 10 seconds, and aborts the Deno serve signal if shutdown does not settle. A rejected graceful shutdown retains `getServer()` ownership until `server.finished` settles, then releases the managed lifecycle and rethrows the original shutdown error.
-- `handle(request)`: Manual `Request` to `Response` dispatcher. It succeeds after `listen(dispatcher)` binds the runtime dispatcher, returns JSON `500` before binding, and returns JSON `503` while shutdown is in progress.
-- `getListenTarget()`: Reports the bind target and public URL using Deno `hostname` or the portable `host` alias.
-- `getRealtimeCapability()`: Reports the fetch-style Deno websocket upgrade capability for runtime integration.
-- `getServer()`: Returns the active `Deno.serve` controller while the adapter is listening.
-- Deno realtime modules install their binding through the version-1 capability during module registration, before `listen(dispatcher)` starts the server; direct configure/setter APIs are removed.
-- `DenoWebSocketMessage`: The full inbound websocket payload union: `ArrayBuffer | ArrayBufferView | Blob | string`.
-- `https: { cert, key }`: HTTPS startup options forwarded to `Deno.serve` and reflected in the reported listen URL.
-- Option and seam types: `CreateDenoFetchHandlerOptions`, `DenoServeOptions`, `DenoServeController`, `DenoServerWebSocket`, websocket binding interfaces, `DenoAdapterOptions`, `DenoShutdownSignal`, and `DenoServeOnListenInfo`.
-
 ## Related Packages
 
 - `@fluojs/runtime`: Core framework runtime.
 - `@fluojs/websockets`: Includes specific subpath `@fluojs/websockets/deno`.
 - `@fluojs/http`: HTTP decorators and abstractions.
 
-## Example Sources
+<a id="example-sources"></a>
+
+## Examples
 
 - `packages/platform-deno/src/adapter.test.ts`
 - `packages/platform-deno/src/fetch-handler.test.ts`

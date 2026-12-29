@@ -1,8 +1,8 @@
 # @fluojs/auth
 
-This shared runtime package omits `engines.node` to avoid imposing a Node installation gate on Bun/Workers consumers. Feature and Node version support remain governed by the [runtime policy](../../docs/reference/node-support.md#portable-package-boundaries).
-
 <p><strong><kbd>English</kbd></strong> <a href="./README.ko.md"><kbd>한국어</kbd></a></p>
+
+This shared runtime package omits `engines.node` to avoid imposing a Node installation gate on Bun/Workers consumers. Feature and Node version support remain governed by the [runtime policy](../../docs/reference/node-support.md#portable-package-boundaries).
 
 Transport-neutral identity, authentication results, strategy contracts and account-linking policy. Node.js support is `>=24.0.0 <27`; the root depends only on `@fluojs/core` and does not load HTTP, JWT, Passport.js or runtime orchestration.
 
@@ -12,7 +12,9 @@ Transport-neutral identity, authentication results, strategy contracts and accou
 pnpm add @fluojs/auth
 ```
 
-## Public imports and usage
+<a id="public-imports-and-usage"></a>
+
+## Quick Start
 
 ```ts
 import { type AuthStrategy, type Principal } from '@fluojs/auth';

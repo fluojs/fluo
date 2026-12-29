@@ -199,10 +199,10 @@ Applications may build policies above the shipped seams, but those policies are 
 
 ## Related documentation
 
-- [`@fluojs/react` package contract](../../packages/react/README.md)
+- [`@fluojs/react` package contract](../../packages/react/docs/README.md)
 - [Stable SSR runnable example](../../examples/react-stable-ssr/README.md)
 - [Vite SSR, hydration, navigation, and native form runnable example](../../examples/react-vite-ssr/README.md)
-- [`@fluojs/http` package contract](../../packages/http/README.md)
+- [`@fluojs/http` package contract](../../packages/http/docs/README.md)
 - [React render policy decision](../architecture/react-render-policy-decorators.md)
 - [React RSC graduation policy](../contracts/react-rsc-graduation.md)
 

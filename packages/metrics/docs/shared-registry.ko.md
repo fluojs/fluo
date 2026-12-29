@@ -1,6 +1,6 @@
 # 공유 registry
 
-[패키지 README](../README.ko.md#framework-metric과-app-metric이-하나의-registry를-공유하기) · [English](./shared-registry.md)
+[전체 주제](./README.ko.md) · [관련 항목](./guides/registry.ko.md#framework-metric과-app-metric이-하나의-registry를-공유하기) · [English](./shared-registry.md)
 
 ## Collector 호환성과 소유권
 
@@ -12,4 +12,4 @@
 
 플랫폼 텔레메트리 상태는 재사용된 Registry별로 추적되므로, 이후 스크레이프는 이전 module instance가 남긴 stale component readiness/health series를 제거한 뒤 메트릭을 반환합니다. Registry scrape wrapper는 최신 active module registration을 사용하며 마지막 registration이 종료되면 Registry의 원래 `metrics()` 함수를 복원합니다. 애플리케이션이 직접 등록한 중복 메트릭 이름은 Prometheus Registry 규칙대로 계속 빠르게 실패합니다.
 
-[README의 스크레이프 계약](../README.ko.md#런타임-플랫폼-텔레메트리-스크레이프-계약)을 참고하세요.
+[관련 문서의 스크레이프 계약](./guides/telemetry.ko.md#런타임-플랫폼-텔레메트리-스크레이프-계약)을 참고하세요.

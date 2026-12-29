@@ -1,6 +1,6 @@
 # Shared registry
 
-[Package README](../README.md#share-one-registry-for-framework-and-app-metrics) · [한국어](./shared-registry.ko.md)
+[All topics](./README.md) · [Related section](./guides/registry.md#share-one-registry-for-framework-and-app-metrics) · [한국어](./shared-registry.ko.md)
 
 ## Collector compatibility and ownership
 
@@ -12,4 +12,4 @@ Built-in platform telemetry gauges follow the same ownership rule: module-create
 
 Platform telemetry state is tracked per reused registry, so a later scrape replaces stale module-owned component readiness and health series from an earlier module instance before metrics are returned. The registry scrape wrapper keeps using the latest active module registration and restores the Registry's original `metrics()` function after the last registration closes. Application-defined duplicate names still fail fast.
 
-See the [README scrape contract](../README.md#runtime-platform-telemetry-scrape-contract).
+See the [Telemetry scrape contract](./guides/telemetry.md#runtime-platform-telemetry-scrape-contract).

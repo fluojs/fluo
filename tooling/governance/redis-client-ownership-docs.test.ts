@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
@@ -20,16 +19,14 @@ import {
 import { describe, expect, it } from 'vitest';
 
 import { collectWorkspaceAliases } from '../vitest/src/index.js';
+import { activeLinks } from '../docs/verify-guide-links.mjs';
+import { readGovernanceText as read, readRepositoryText } from './package-documentation.mjs';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const documentPairs = [
   ['packages/redis/README.md', 'packages/redis/README.ko.md'],
   ['docs/guides/redis-pubsub.md', 'docs/guides/redis-pubsub.ko.md'],
 ] as const;
-
-function read(relativePath: string): string {
-  return readFileSync(join(repoRoot, relativePath), 'utf8');
-}
 
 function codeFences(markdown: string): string[] {
   return Array.from(markdown.matchAll(/^```[^\n]*\n[\s\S]*?^```/gmu), (match) => match[0]);
@@ -61,16 +58,24 @@ function assertTableOfContents(markdown: string, tocHeading: string): void {
   ).toHaveLength(1);
   const tocIndex = documentHeadings.indexOf(tocHeadings[0]);
   const toc = markdown.slice(tocHeadings[0].end, documentHeadings[tocIndex + 1]?.start);
-  const fragments = Array.from(toc.matchAll(/\]\(#([^)]+)\)/gu), (match) => match[1]);
-  const anchors = documentHeadings.map(({ text }) =>
-    text.toLowerCase().replace(/[^\p{L}\p{N}_ -]/gu, '').replaceAll(' ', '-'),
-  );
-
-  expect(fragments.length).toBeGreaterThan(0);
-  expect(
-    fragments.filter((fragment) => !anchors.includes(fragment)),
-    'must resolve every table-of-contents fragment to a heading',
-  ).toEqual([]);
+  const links = [...activeLinks(toc)];
+  const suffix = tocTitle === '문서' ? '.ko.md' : '.md';
+  expect(links).toContain(`./docs/README${suffix}`);
+  for (const link of links) {
+    const [target, fragment] = link.split('#');
+    if (target) {
+      expect(target).toMatch(/^\.\/docs\/(?:[\w-]+\/)*[\w-]+(?:\.ko)?\.md$/u);
+      expect(target.endsWith('.ko.md')).toBe(suffix === '.ko.md');
+    }
+    const destinations = target ? headings(readRepositoryText(`packages/redis/${target}`)) : documentHeadings;
+    if (fragment !== undefined) {
+      const anchors = destinations.map(({ text }) =>
+        text.toLowerCase().replace(/[^\p{L}\p{N}_ -]/gu, '').replaceAll(' ', '-'),
+      );
+      expect(anchors, 'must resolve every table-of-contents fragment to a heading').toContain(fragment);
+    }
+  }
+  expect(links).toContain(`./docs/reference/api${suffix}`);
 }
 
 function compileExamples(sources: ReadonlyMap<string, string>) {
@@ -264,22 +269,22 @@ describe('Redis client ownership documentation', () => {
   });
 
   describe.each([
-    [documentPairs[0][0], '## Table of Contents', '#installation', '#public-api-overview'],
-    [documentPairs[0][1], '## 목차', '#설치', '#공개-api-개요'],
-  ])('%s table of contents', (relativePath, tocHeading, installationFragment, publicApiFragment) => {
+    [documentPairs[0][0], '## Documentation', '#installation', './docs/reference/api.md'],
+    [documentPairs[0][1], '## 문서', '#설치', './docs/reference/api.ko.md'],
+  ])('%s table of contents', (relativePath, tocHeading, installationFragment, publicApiLink) => {
     it('resolves every fragment to a heading', () => {
-      assertTableOfContents(read(relativePath), tocHeading);
+      assertTableOfContents(readRepositoryText(relativePath), tocHeading);
     });
 
     it('rejects a broken anchor', () => {
-      const markdown = read(relativePath).replace(`](${publicApiFragment})`, '](#public-api)');
+      const markdown = readRepositoryText(relativePath).replaceAll(`](${publicApiLink})`, '](#public-api)');
 
       expect(() => assertTableOfContents(markdown, tocHeading))
         .toThrow('must resolve every table-of-contents fragment to a heading');
     });
 
     it('rejects a duplicate table of contents shadowing a broken later anchor', () => {
-      const markdown = read(relativePath).replace(`](${publicApiFragment})`, '](#public-api)');
+      const markdown = readRepositoryText(relativePath).replaceAll(`](${publicApiLink})`, '](#public-api)');
       const duplicateToc = markdown.replace(
         `${tocHeading}\n`,
         `${tocHeading}\n\n- [Installation](${installationFragment})\n\n${tocHeading}\n`,
@@ -300,7 +305,7 @@ describe('Redis client ownership documentation', () => {
         tocHeading.replace(/^##/u, '#'.repeat(level)),
       ]),
     ])('rejects a %s normalized duplicate table of contents shadowing a broken later anchor', (_, duplicateHeading) => {
-      const markdown = read(relativePath).replace(`](${publicApiFragment})`, '](#public-api)');
+      const markdown = readRepositoryText(relativePath).replaceAll(`](${publicApiLink})`, '](#public-api)');
       const duplicateToc = markdown.replace(
         `${tocHeading}\n`,
         `${tocHeading}\n\n- [Installation](${installationFragment})\n\n${duplicateHeading}\n`,
@@ -311,7 +316,7 @@ describe('Redis client ownership documentation', () => {
     });
 
     it.each([1, 2, 3, 4, 5, 6])('resolves normalized ATX headings at level %i within the TOC body only', (level) => {
-      const markdown = read(relativePath).replace(/^## (.+)$/gmu, (_, title: string) =>
+      const markdown = readRepositoryText(relativePath).replace(/^## (.+)$/gmu, (_, title: string) =>
         `   ${'#'.repeat(level)} \t${title} ## \t`
         + (title === tocHeading.slice(3) ? '' : '\n\n[Outside the TOC](#public-api)'));
 
@@ -325,13 +330,13 @@ describe('Redis client ownership documentation', () => {
       ['missing closing separator', `${tocHeading}##`],
       ['escaped closing hashes', `${tocHeading} \\##`],
     ])('does not count %s as the same ATX heading', (_, otherHeading) => {
-      const markdown = `${read(relativePath)}\n\n${otherHeading}\n`;
+      const markdown = `${readRepositoryText(relativePath)}\n\n${otherHeading}\n`;
 
       expect(() => assertTableOfContents(markdown, tocHeading)).not.toThrow();
     });
 
     it('rejects an empty duplicate table of contents at the end of the document', () => {
-      const duplicateToc = `${read(relativePath)}\n${tocHeading}\n`;
+      const duplicateToc = `${readRepositoryText(relativePath)}\n${tocHeading}\n`;
 
       expect(() => assertTableOfContents(duplicateToc, tocHeading))
         .toThrow('must contain exactly one table-of-contents heading');
@@ -339,9 +344,9 @@ describe('Redis client ownership documentation', () => {
   });
 
   it('compares normalized table-of-contents titles case-sensitively', () => {
-    const markdown = `${read(documentPairs[0][0])}\n\n   ## table of contents ## \t\n`;
+    const markdown = `${readRepositoryText(documentPairs[0][0])}\n\n   ## documentation ## \t\n`;
 
-    expect(() => assertTableOfContents(markdown, '## Table of Contents')).not.toThrow();
+    expect(() => assertTableOfContents(markdown, '## Documentation')).not.toThrow();
   });
 
   it.each(documentPairs)('%s and %s retain matching fences and heading structure', (englishPath, koreanPath) => {

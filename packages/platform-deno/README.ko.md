@@ -10,17 +10,17 @@
 
 [Deno 공식 발표](https://deno.com/blog/cloudflare)는 1년간 월별 버그·보안 수정 후 팀의 runtime 개발을 종료한다는 내용이며 오픈소스는 남습니다. Deno Deploy는 6개월 후 종료합니다. Fluo의 지원 중단은 upstream의 일정과 별개인 결정입니다.
 
-## 목차
+<a id="사용-시점"></a>
 
-- [설치](#설치)
-- [사용 시점](#사용-시점)
-- [빠른 시작](#빠른-시작)
-- [주요 패턴](#주요-패턴)
-- [HTTPS와 런타임 이식성](#https와-런타임-이식성)
-- [Conformance 커버리지](#conformance-커버리지)
-- [공개 API 개요](#공개-api-개요)
-- [관련 패키지](#관련-패키지)
-- [예제 소스](#예제-소스)
+<a id="목차"></a>
+
+## 개요
+
+이전 중인 기존 [Deno](https://deno.com/) 애플리케이션에서만 이 패키지를 유지하세요. Deno의 네이티브 `fetch` 표준 `Request` 및 `Response` 객체를 사용하며, 새 애플리케이션에는 더 이상 권장하지 않습니다.
+
+애플리케이션 종료 중에는 새 유입을 중단하고, Deno 서버 수명주기가 종료되기 전에 활성 HTTP 핸들러가 bounded drain window 안에서 마무리될 수 있도록 동작합니다.
+
+Factory에 `shutdownRegistration: createDenoShutdownSignalRegistration()`을 전달하면 listen 후 SIGINT/SIGTERM listener를 등록하고 close 진입 시 제거합니다.
 
 ## 설치
 
@@ -29,14 +29,6 @@ deno add npm:@fluojs/platform-deno npm:@fluojs/runtime npm:@fluojs/http
 ```
 
 이 패키지는 Deno에서 실행하는 것을 전제로 합니다. 배포 manifest는 npm 메타데이터가 Deno 런타임 계약과 어긋나지 않도록 의도적으로 `engines.node`를 선언하지 않으며, 저장소의 Node.js `>=24.11.0 <27` 요구사항은 메인테이너용 빌드/테스트 툴체인에만 적용됩니다.
-
-## 사용 시점
-
-이전 중인 기존 [Deno](https://deno.com/) 애플리케이션에서만 이 패키지를 유지하세요. Deno의 네이티브 `fetch` 표준 `Request` 및 `Response` 객체를 사용하며, 새 애플리케이션에는 더 이상 권장하지 않습니다.
-
-애플리케이션 종료 중에는 새 유입을 중단하고, Deno 서버 수명주기가 종료되기 전에 활성 HTTP 핸들러가 bounded drain window 안에서 마무리될 수 있도록 동작합니다.
-
-Factory에 `shutdownRegistration: createDenoShutdownSignalRegistration()`을 전달하면 listen 후 SIGINT/SIGTERM listener를 등록하고 close 진입 시 제거합니다.
 
 ## 빠른 시작
 
@@ -63,6 +55,25 @@ deno run --allow-net main.ts
 ```
 
 Signal listener 등록에는 별도의 Deno permission이 필요하지 않습니다. Adapter 자체는 environment variable을 읽지 않습니다. 애플리케이션 코드가 해당 key를 읽을 때만 `--allow-env=PORT,DATABASE_URL`처럼 범위를 제한한 권한을 추가하세요. Signal로 트리거된 애플리케이션 close 실패는 helper가 log한 뒤 swallow하며 exit status를 설정하지 않습니다. Failure-status propagation 또는 forced termination이 필요한 host는 Factory의 `shutdownRegistration`을 생략하고 signal과 shutdown을 직접 조율해야 합니다.
+
+<a id="공개-api-개요"></a>
+
+## 핵심 API
+
+- `DenoHttpApplicationAdapter.create(options)`: Deno HTTP 어댑터를 위한 팩토리이며, 직접 생성과 같은 validation 및 normalization을 공유합니다.
+- `createDenoFetchHandler(options)`: 이미 bootstrap된 `app.dispatcher`에서 `Deno.serve(...)`를 시작하거나 소유하지 않는 `Request` handler를 동기적으로 생성합니다.
+- `DenoHttpApplicationAdapter(options?)`: 핵심 adapter 구현체입니다. Direct `new DenoHttpApplicationAdapter()` 또는 `new DenoHttpApplicationAdapter(options)`는 `DenoHttpApplicationAdapter.create(options)`와 같은 기본 port, `host` alias 처리, `hostname` 우선순위, 숫자 option validation을 적용합니다.
+- `createDenoShutdownSignalRegistration(signals?)`: Factory에 전달하는 host signal callback이며 실패한 부분 등록을 rollback하고 close에서 모든 listener 해제를 시도합니다.
+- `listen(dispatcher)`: fluo HTTP dispatcher를 bind하고 `Deno.serve`를 시작합니다. 중복 호출은 원래 dispatcher를 보존하는 no-op입니다.
+- `close()`: 새 유입을 중단하고 active request를 최대 10초 drain한 뒤, shutdown이 끝나지 않으면 Deno serve signal을 abort합니다. Graceful shutdown이 reject되면 `server.finished`가 settle될 때까지 `getServer()` ownership을 유지하고, 이후 managed lifecycle을 해제한 다음 원래 shutdown error를 다시 throw합니다.
+- `handle(request)`: 수동 `Request` to `Response` 디스패처입니다. `listen(dispatcher)`가 runtime dispatcher를 bind한 뒤에는 성공 경로를 실행하고, bind 전에는 JSON `500`, shutdown 중에는 JSON `503`을 반환합니다.
+- `getListenTarget()`: Deno `hostname` 또는 portable `host` alias를 사용해 bind target과 public URL을 보고합니다.
+- `getRealtimeCapability()`: runtime integration을 위한 fetch-style Deno websocket upgrade capability를 보고합니다.
+- `getServer()`: adapter가 listen 중일 때 active `Deno.serve` controller를 반환합니다.
+- Deno realtime module은 `listen(dispatcher)`가 server를 시작하기 전에 module registration 중 version-1 capability로 binding을 설치하며 direct configure/setter API는 제거됩니다.
+- `DenoWebSocketMessage`: 전체 수신 websocket payload union인 `ArrayBuffer | ArrayBufferView | Blob | string`입니다.
+- `https: { cert, key }`: `Deno.serve`로 전달되고 보고되는 listen URL에 반영되는 HTTPS 시작 옵션입니다.
+- Option 및 seam type: `CreateDenoFetchHandlerOptions`, `DenoServeOptions`, `DenoServeController`, `DenoServerWebSocket`, websocket binding interface, `DenoAdapterOptions`, `DenoShutdownSignal`, `DenoServeOnListenInfo`.
 
 ## 주요 패턴
 
@@ -176,30 +187,15 @@ Advanced option에는 test 또는 non-hosted runtime을 위한 injectable `serve
 
 Deno 2 smoke lane은 public `npm:@fluojs/platform-deno` root import를 검사하고 built adapter closure를 네이티브로 실행합니다. Listener 없이 host-owned `createDenoFetchHandler(...)` request를 dispatch한 뒤, port `0`의 static Deno adapter와 shutdown callback 없는 `FluoFactory.create(...)`로 앱을 생성해 `app.listen()`을 호출하고 실제 route를 fetch한 다음 애플리케이션을 닫습니다. 이 managed-listener test에서는 signal ownership을 의도적으로 비활성화하며, signal registration은 별도의 package-local contract suite에서 다룹니다.
 
-## 공개 API 개요
-
-- `DenoHttpApplicationAdapter.create(options)`: Deno HTTP 어댑터를 위한 팩토리이며, 직접 생성과 같은 validation 및 normalization을 공유합니다.
-- `createDenoFetchHandler(options)`: 이미 bootstrap된 `app.dispatcher`에서 `Deno.serve(...)`를 시작하거나 소유하지 않는 `Request` handler를 동기적으로 생성합니다.
-- `DenoHttpApplicationAdapter(options?)`: 핵심 adapter 구현체입니다. Direct `new DenoHttpApplicationAdapter()` 또는 `new DenoHttpApplicationAdapter(options)`는 `DenoHttpApplicationAdapter.create(options)`와 같은 기본 port, `host` alias 처리, `hostname` 우선순위, 숫자 option validation을 적용합니다.
-- `createDenoShutdownSignalRegistration(signals?)`: Factory에 전달하는 host signal callback이며 실패한 부분 등록을 rollback하고 close에서 모든 listener 해제를 시도합니다.
-- `listen(dispatcher)`: fluo HTTP dispatcher를 bind하고 `Deno.serve`를 시작합니다. 중복 호출은 원래 dispatcher를 보존하는 no-op입니다.
-- `close()`: 새 유입을 중단하고 active request를 최대 10초 drain한 뒤, shutdown이 끝나지 않으면 Deno serve signal을 abort합니다. Graceful shutdown이 reject되면 `server.finished`가 settle될 때까지 `getServer()` ownership을 유지하고, 이후 managed lifecycle을 해제한 다음 원래 shutdown error를 다시 throw합니다.
-- `handle(request)`: 수동 `Request` to `Response` 디스패처입니다. `listen(dispatcher)`가 runtime dispatcher를 bind한 뒤에는 성공 경로를 실행하고, bind 전에는 JSON `500`, shutdown 중에는 JSON `503`을 반환합니다.
-- `getListenTarget()`: Deno `hostname` 또는 portable `host` alias를 사용해 bind target과 public URL을 보고합니다.
-- `getRealtimeCapability()`: runtime integration을 위한 fetch-style Deno websocket upgrade capability를 보고합니다.
-- `getServer()`: adapter가 listen 중일 때 active `Deno.serve` controller를 반환합니다.
-- Deno realtime module은 `listen(dispatcher)`가 server를 시작하기 전에 module registration 중 version-1 capability로 binding을 설치하며 direct configure/setter API는 제거됩니다.
-- `DenoWebSocketMessage`: 전체 수신 websocket payload union인 `ArrayBuffer | ArrayBufferView | Blob | string`입니다.
-- `https: { cert, key }`: `Deno.serve`로 전달되고 보고되는 listen URL에 반영되는 HTTPS 시작 옵션입니다.
-- Option 및 seam type: `CreateDenoFetchHandlerOptions`, `DenoServeOptions`, `DenoServeController`, `DenoServerWebSocket`, websocket binding interface, `DenoAdapterOptions`, `DenoShutdownSignal`, `DenoServeOnListenInfo`.
-
 ## 관련 패키지
 
 - `@fluojs/runtime`: 핵심 런타임입니다.
 - `@fluojs/websockets`: 전용 서브패스 `@fluojs/websockets/deno`를 포함합니다.
 - `@fluojs/http`: HTTP 데코레이터 및 추상화 계층입니다.
 
-## 예제 소스
+<a id="예제-소스"></a>
+
+## 예제
 
 - `packages/platform-deno/src/adapter.test.ts`
 - `packages/platform-deno/src/fetch-handler.test.ts`

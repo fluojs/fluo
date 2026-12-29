@@ -1042,6 +1042,8 @@ describe('parseStudioPayload', () => {
     };
     const readme = readFileSync(resolve(packageDir, 'README.md'), 'utf8');
     const readmeKo = readFileSync(resolve(packageDir, 'README.ko.md'), 'utf8');
+    const reports = readFileSync(resolve(packageDir, 'docs/guides/reports.md'), 'utf8');
+    const reportsKo = readFileSync(resolve(packageDir, 'docs/guides/reports.ko.md'), 'utf8');
     const releaseGovernance = readFileSync(resolve(packageDir, '../../docs/contracts/release-governance.md'), 'utf8');
 
     expect(packageManifest.name).toBe('@fluojs/studio');
@@ -1063,9 +1065,9 @@ describe('parseStudioPayload', () => {
     expect(readme).toContain('`fluo-studio-viewer` is the public launch path');
     expect(readme).toContain('only the integration asset-resolution contract');
     expect(readme).toContain('report artifacts');
-    expect(readme).toContain('node -p "require.resolve(\'@fluojs/studio/viewer\')"');
+    expect(reports).toContain('node -p "require.resolve(\'@fluojs/studio/viewer\')"');
     expect(readme).toContain('pnpm --dir packages/studio dev');
-    expect(readme).toContain('preserve focus');
+    expect(reports).toContain('preserve focus');
     expect(readme).toContain('intended public publish surface');
     expect(readme).toContain('body-like payload fields');
     expect(readme).toContain('`body`, `headers`, `payload`, `rawBody`, `requestBody`, and `responseBody`');
@@ -1074,9 +1076,9 @@ describe('parseStudioPayload', () => {
     expect(readmeKo).toContain('`fluo-studio-viewer`가 공개 실행 경로');
     expect(readmeKo).toContain('통합용 asset-resolution 계약으로만');
     expect(readmeKo).toContain('report artifact');
-    expect(readmeKo).toContain('node -p "require.resolve(\'@fluojs/studio/viewer\')"');
+    expect(reportsKo).toContain('node -p "require.resolve(\'@fluojs/studio/viewer\')"');
     expect(readmeKo).toContain('pnpm --dir packages/studio dev');
-    expect(readmeKo).toContain('focus를 유지');
+    expect(reportsKo).toContain('focus를 유지');
     expect(readmeKo).toContain('공개 배포 패키지');
     expect(readmeKo).toContain('body-like payload field');
     expect(readmeKo).toContain('`body`, `headers`, `payload`, `rawBody`, `requestBody`, `responseBody`');

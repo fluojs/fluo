@@ -47,5 +47,5 @@ examples/openapi-multiple-documents/
 ## related docs
 
 - `../README.md` — official examples index
-- `../../packages/openapi/README.md` — `@fluojs/openapi` contract and options
+- [README](../../packages/openapi/README.md) · [Docs](../../packages/openapi/docs/README.md) — `@fluojs/openapi` contract and options
 - `../../docs/architecture/openapi.md` — OpenAPI runtime architecture and collision behavior

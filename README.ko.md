@@ -60,7 +60,7 @@ pnpm test
 pnpm build
 ```
 
-스타터에는 Fastify 앱, `/greeting`, `/health`, `/ready`, 테스트와 빌드 설정이 포함됩니다. 인증, 영속 저장소, 배포 설정은 애플리케이션에서 추가해야 합니다. 다른 스타터와 실행 옵션은 [CLI 가이드](./packages/cli/README.ko.md), 지원하는 변환 도구는 [도구 체인 계약](./docs/reference/toolchain-contract-matrix.ko.md)을 참고하세요.
+스타터에는 Fastify 앱, `/greeting`, `/health`, `/ready`, 테스트와 빌드 설정이 포함됩니다. 인증, 영속 저장소, 배포 설정은 애플리케이션에서 추가해야 합니다. 다른 스타터와 실행 옵션은 [CLI 가이드](./packages/cli/docs/guides/scaffolding.ko.md), 지원하는 변환 도구는 [도구 체인 계약](./docs/reference/toolchain-contract-matrix.ko.md)을 참고하세요.
 
 ## 개발자 경험
 
@@ -116,7 +116,7 @@ await app.listen();
 | --- | --- |
 | HTTP API 서버 | 위 빠른 시작의 Node.js + Fastify 앱을 확장하세요. |
 | React 풀스택 앱 | [React 첫 페이지](./packages/react/README.ko.md#zero-to-first-page-workflow)에서 공식 `react-vite-ssr` 스타터로 시작하세요. 같은 HTTP 라우트·DI 위에서 SSR, hydration, navigation과 form을 구성합니다. |
-| 다른 호스트 또는 메시지 기반 서비스 | [CLI 가이드](./packages/cli/README.ko.md)에서 지원하는 starter를 고르고 [런타임 지원 표](./docs/reference/package-surface.ko.md)로 필요한 패키지를 확인하세요. |
+| 다른 호스트 또는 메시지 기반 서비스 | [CLI 가이드](./packages/cli/docs/guides/scaffolding.ko.md)에서 지원하는 starter를 고르고 [런타임 지원 표](./docs/reference/package-surface.ko.md)로 필요한 패키지를 확인하세요. |
 
 ## 왜 fluo인가요?
 
@@ -144,7 +144,7 @@ await app.listen();
 | **운영·관측성** | 상태 확인, 메트릭, 공유 진단 데이터 | [`terminus`](./packages/terminus/README.ko.md), [`metrics`](./packages/metrics/README.ko.md), [`diagnostics`](./packages/diagnostics/README.ko.md) |
 | **개발·빌드·테스트 도구** | 프로젝트 생성, 빌드, 테스트, 앱 구조 탐색 | [`cli`](./packages/cli/README.ko.md), [`vite`](./packages/vite/README.ko.md), [`testing`](./packages/testing/README.ko.md), [`studio`](./packages/studio/README.ko.md) |
 
-**런타임 지원은 패키지별입니다.** 어댑터가 있다고 모든 패키지가 해당 호스트에서 실행되는 것은 아닙니다. 호스트별 지원 상태·드라이버 제약은 [Canonical Runtime Package Matrix](./docs/reference/package-surface.ko.md), 설치·시작·종료 조건은 담당 패키지 README를 확인하세요.
+**런타임 지원은 패키지별입니다.** 어댑터가 있다고 모든 패키지가 해당 호스트에서 실행되는 것은 아닙니다. 호스트별 지원 상태·드라이버 제약은 [Canonical Runtime Package Matrix](./docs/reference/package-surface.ko.md), 설치·시작·종료 조건은 패키지 README와 거기서 연결한 가이드를 확인하세요.
 
 ## 이어서 읽기
 
@@ -177,6 +177,6 @@ HTTP 실습은 CLI로 생성한 앱을 이어서 수정하는 대신 저장소�
 
 ## 우리의 철학
 
-명시적인 구성에는 명시적인 경계가 따라야 합니다. 패키지의 기본값, 실패 동작, 자원 소유권과 지원 제한은 [동작 계약](./docs/contracts/behavioral-contract-policy.ko.md) 및 해당 패키지 README를 기준으로 설명합니다. 애플리케이션의 인증 정책, 데이터 정합성, 외부 시스템의 전달 보장은 패키지를 설치하는 것만으로 완성되지 않습니다.
+명시적인 구성에는 명시적인 경계가 따라야 합니다. 패키지의 기본값, 실패 동작, 자원 소유권과 지원 제한은 [동작 계약](./docs/contracts/behavioral-contract-policy.ko.md) 및 해당 패키지 README나 세부 계약을 담당하는 주제 문서를 기준으로 설명합니다. 애플리케이션의 인증 정책, 데이터 정합성, 외부 시스템의 전달 보장은 패키지를 설치하는 것만으로 완성되지 않습니다.
 
 이 README는 프로젝트의 입구입니다. 상세 계약의 소유 관계는 [문서 권한 정책](./docs/contracts/documentation-authority.ko.md), 버전과 변경 이력의 관리 방식은 [릴리스 거버넌스](./docs/contracts/release-governance.ko.md)를 따릅니다.

@@ -1,6 +1,6 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
+import { readGovernanceText as read } from './package-documentation.mjs';
 import { enforceNextjsPublicImports, nextjsRecipePaths } from './nextjs-public-imports.mjs';
 import { enforceContractCompanionUpdates } from './verify-platform-consistency-governance.mjs';
 
@@ -36,8 +36,6 @@ describe('Next.js public import contract companions', () => {
 });
 
 describe('Next.js executable recipe import ownership', () => {
-  const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
-
   it.each(['docs/guides/nextjs-hosting.md', 'docs/guides/nextjs-hosting.ko.md'])(
     'rejects a removed App Router recipe in %s', (path) => {
       expect(() => enforceNextjsPublicImports((requested) =>

@@ -6,12 +6,14 @@ Docs is the normative framework contract layer for AI writing and reviewing Fluo
 
 ## Scope and ownership
 
-This policy defines authority and authoring format across repository Docs, delegated package READMEs, the website, and their summaries. It does not introduce runtime guarantees or change public APIs. Apply the existing [Behavioral Contract Rules](./behavioral-contract-policy.md) alongside it.
+This policy defines authority and authoring format across repository Docs, delegated package documentation, the website, and their summaries. It does not introduce runtime guarantees or change public APIs. Apply the existing [Behavioral Contract Rules](./behavioral-contract-policy.md) alongside it.
 
 | Surface | Owned responsibility | Boundary |
 | --- | --- | --- |
 | `docs/contracts/`, `docs/architecture/`, and related Docs task guides | Shared framework contracts, architecture promises, and scoped execution recipes | Do not combine unrelated contracts or add guarantees without actual evidence. |
-| `packages/*/README.md` and Korean companions | Package-specific public APIs and limitations delegated within the Docs layer | Keep installation, exact public imports, essential usage, defaults, and guarantee summaries, and link shared contracts. Do not replace essential content with links alone or duplicate API bodies into `docs/`. |
+| `packages/*/README.md` and Korean companions | Package entry point and any package contracts kept inline | Retain installation, exact public imports, essential usage, brief core APIs, essential defaults, limitations and guarantee summaries. Link shared contracts; links alone are not a quick start. |
+| `packages/*/docs/README.md` and Korean companions | Local navigation only | Link directly to every local topic in the same language. Do not maintain a second API reference here. |
+| Topic pairs under `packages/*/docs/` | Detailed package contracts and instructions delegated to each topic | Keep each detail in one place. Link to it from summaries instead of copying the API body into the package README or root `docs/`. |
 | `docs/CONTEXT.md` and its Korean companion, the Docs hub | Navigation to owners for AI tasks | Routing and summaries are not independent contract sources. |
 | Website, root README, and other summaries | Contract explanations and discovery | Do not maintain independent API authorities or duplicate support matrices. |
 | Implementation, tests, and executable examples | Evidence for comparing and verifying existing contracts | A differing implementation or passing test alone does not override an existing promise. |
@@ -22,12 +24,12 @@ Assign one EN/KO owner document pair to each distinct contract. A document may o
 
 1. Read [CONTEXT](../CONTEXT.md) for project constraints and task scope.
 2. Use the [contract reference index](../knowledge-index.json) to follow a contract ID's `owner.en`/`owner.ko` and `sourcePaths`/`testPaths`. For contracts not yet indexed, use the [Docs hub ownership table](../README.md#source-ownership) and [package chooser](../reference/package-chooser.md) to find the owning Docs or delegated package README.
-3. Read the owner's scope, defaults, failures, and ownership, following related contracts where needed.
+3. For a package, follow the README's `./docs/README.md` link to the relevant topic when present. A short package can keep its contracts in the README without a local index. Read the owner's scope, defaults, failures, and ownership, following related contracts where needed.
 4. Compare the claims with linked implementation, tests, and executable examples, and record the actual verification scope. Do not describe current-checkout verification as verification of the latest published packages.
 
 This is a small pilot reference index connecting documentation authority, bootstrap, and lifecycle documents with evidence paths. It neither duplicates contract text nor declares full 43-package coverage. An index entry or passing `pnpm docs:knowledge-check` does not prove semantic/behavioral correctness; continue comparing owning contracts with execution evidence.
 
-
+Use the [package documentation templates](../reference/package-documentation.md) to structure the README, local index and topics, including existing flat files.
 
 ## Markdown contract fields
 
@@ -61,7 +63,7 @@ Resolve conflicts in the owning document before updating summaries. If public be
 Website language exception: [the website content in fluo-docs](https://github.com/fluojs/fluo-docs/tree/main/apps/docs/content/docs) is English-only.
 Previous localized website URLs redirect to `/docs`; translated website files
 are removed. The bilingual sequence
-below still governs repository contracts and package READMEs; an
+below still governs repository contracts and package documentation; an
 English-only website explanation does not waive those source-owner obligations.
 
 1. **Establish the Docs contract:** Identify the owner pair and affected contracts, then resolve conflicts with existing promises.

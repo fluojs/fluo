@@ -1,8 +1,4 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-
-const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+import { readGovernanceText, readRepositoryText } from './package-documentation.mjs';
 const HTTP_KEY_STRATEGY_CONTRACT =
   '<!-- fluo:cache-http-key-strategy: default=route+query;route=query-insensitive-opt-in;full=removed -->';
 const OBSOLETE_ROUTE_DEFAULT_CLAIMS = [
@@ -39,7 +35,7 @@ const requirements = [
     'dispose?(): Awaitable<void>;',
   ]],
   ['packages/cache-manager/README.md', [
-    '### NestJS Cache Migration',
+    '# NestJS Cache Migration',
     '`@CacheTTL(ttlSeconds: number)`',
     "`httpKeyStrategy: 'route'`",
     '`isGlobal: true`',
@@ -49,7 +45,7 @@ const requirements = [
     HTTP_KEY_STRATEGY_CONTRACT,
   ]],
   ['packages/cache-manager/README.ko.md', [
-    '### NestJS 캐시 마이그레이션',
+    '# NestJS 캐시 마이그레이션',
     '`@CacheTTL(ttlSeconds: number)`',
     "`httpKeyStrategy: 'route'`",
     '`isGlobal: true`',
@@ -97,11 +93,15 @@ const requirements = [
 ];
 
 export function enforceCacheManagerNestjsMigrationDocs(
-  readText = (relativePath) => readFileSync(join(repoRoot, relativePath), 'utf8'),
+  readText = readGovernanceText,
 ) {
   for (const [relativePath, requiredMarkers] of requirements) {
     const content = readText(relativePath);
-    const missingMarkers = requiredMarkers.filter((marker) => !content.includes(marker));
+    const missingMarkers = requiredMarkers.filter((marker) => {
+      const owner = marker.startsWith('../../') && readText === readGovernanceText
+        ? readRepositoryText(relativePath) : content;
+      return !owner.includes(marker);
+    });
 
     if (missingMarkers.length > 0) {
       throw new Error(

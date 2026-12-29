@@ -1,6 +1,6 @@
 # 큐 첨부
 
-[패키지 README](../README.ko.md#큐-기반-대량-전달) · [English](./queue-attachments.md)
+[전체 주제](./README.ko.md) · [관련 항목](./guides/bulk-delivery.ko.md#큐-기반-대량-전달) · [English](./queue-attachments.md)
 
 ## JSON projection과 바이너리 인코딩
 

@@ -1,6 +1,6 @@
 # Native Fastify integration
 
-[Package README](../README.md#native-fastify-configuration) · [한국어](./native-integration.ko.md)
+[All topics](./README.md) · [Related section](./guides/native.md#native-fastify-configuration) · [한국어](./native-integration.ko.md)
 
 ## Configuration ownership
 
@@ -14,4 +14,4 @@ When multiple routes share the same method and normalized param shape (for examp
 
 The adapter keeps a wildcard fallback route for unmatched paths and portability-sensitive cases, including multipart requests that must preserve the shared body/materialization path, and enables Fastify trailing-slash / duplicate-slash normalization so native selection stays aligned with fluo's documented route path contract. CORS handling remains owned by fluo's shared middleware path rather than Fastify plugins, and unsupported methods such as `OPTIONS` continue through the fallback dispatcher path unless a fluo route explicitly owns them.
 
-See the [README's safe fallback contract](../README.md#native-route-registration-with-safe-fallback).
+See the [guide’s safe fallback contract](./guides/native.md#native-route-registration-with-safe-fallback).

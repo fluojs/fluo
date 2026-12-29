@@ -6,19 +6,6 @@
 
 CLI sidecar and React viewer workflow for fluo diagnostics, with a Node dev-runner live MVP and backward-compatible static/report artifact loading.
 
-## Table of Contents
-
-- [Installation](#installation)
-- [Release Policy](#release-policy)
-- [Quick Start: Live Devtool](#quick-start-live-devtool)
-- [Static/Report Compatibility](#staticreport-compatibility)
-- [Local Security Model](#local-security-model)
-- [Runtime Support Matrix](#runtime-support-matrix)
-- [Public API](#public-api)
-- [Future Direction](#future-direction)
-- [Related Packages](#related-packages)
-- [Example Sources](#example-sources)
-
 ## Installation
 
 Most application projects install Studio as a development-only dependency. The CLI resolves it for `fluo dev --studio`, `fluo inspect --mermaid`, and packaged viewer access, while the application runtime itself does not import Studio.
@@ -42,12 +29,6 @@ The published package serves these caller-facing entrypoints:
 - `@fluojs/studio` for canonical snapshot parsing, filtering, Mermaid graph rendering helpers, and runtime-connected Studio live event contracts.
 - `fluo-studio-viewer` is the public launch path for the packaged React browser viewer.
 - `@fluojs/studio/viewer` is only the integration asset-resolution contract for callers that need the packaged HTML entry file.
-
-## Release Policy
-
-- `@fluojs/studio` is part of the intended public publish surface for fluo.
-- The app-side CLI/viewer contract is development-only installation (`pnpm add -D @fluojs/studio`); runtime tooling that imports Studio helpers should declare a normal dependency (`pnpm add @fluojs/studio`). Local repo development still uses `pnpm --dir packages/studio dev`.
-- The public package surface includes a breaking import migration: `@fluojs/studio/contracts` is removed, so migrate imports to `@fluojs/studio`. Live devtool contracts, file-first parsing, filtering, graph rendering, and report artifact readers remain supported.
 
 ## Quick Start: Live Devtool
 
@@ -80,29 +61,19 @@ Runtime inspection integrations may retain arbitrary string route `kind` markers
 
 MVP request flow intentionally means route/handler and dependency-graph correlation, not full method-level service call-chain tracing.
 
-## Static/Report Compatibility
+## Core APIs
 
-Studio still accepts JSON exports from the fluo CLI. Runtime produces snapshots, the CLI owns artifact export/write/delegation, and Studio owns the public helpers and viewer surface that parse, filter, inspect, and render those snapshots for people and automation callers. Use the versioned report artifact from `fluo inspect --report` as the default recipe for newly stored artifacts. Raw snapshots, snapshot-plus-timing envelopes, and legacy standalone timing diagnostics remain supported readers for compatibility. New snapshots may include compiled `routes`; Studio validates string `kind` values and parameter-name-only `params`, displays `react-page` as **React page**, preserves arbitrary route kind strings, and keeps artifacts without `routes` or older route entries without those fields backward compatible as ordinary HTTP diagnostics. Parsed route results normalize omitted legacy `kind` to `http`, `params` to `[]`, and `graphNodeId` to the previous route-node ID convention, while invalid supplied values are rejected and the exported wire-input fields remain optional for persisted artifact compatibility.
+`parseStudioPayload` · `parseStudioLiveEvent` · [API reference](./docs/reference/api.md)
 
-This file-first path is the compatibility and migration fallback for CI, support handoffs, architecture reviews, and non-Node runtime targets. After a successful bootstrap, `fluo inspect` reads `PlatformShell.snapshot()` and routes to produce a `PlatformShellSnapshot` with reported platform components and their dependencies; it does not contain the compiled module/provider graph or provider scope metadata that Node live Studio derives at runtime. The live path publishes compiled module, provider, controller, and route graph data (including provider scope metadata), separate bootstrap timing events, and request trace events. Bun, Deno, and Cloudflare Workers projects should generate inspect/static artifacts and launch them with the packaged `fluo-studio-viewer` instead of expecting live sidecar events in the MVP. Workflows that need that compiled DI graph must stay on the supported Node live path with `fluo dev --studio`. Integrations that need the HTML asset path resolve the Node-based package entrypoint (`node -p "require.resolve('@fluojs/studio/viewer')"`) even when the inspected artifact came from a non-Node runtime fallback workflow.
+## Defaults and Limitations
 
-1. **Export a versioned report artifact**:
-   ```bash
-   fluo inspect ./src/app.module.ts --report --output inspect-report.json
-   ```
+The sidecar binds to `127.0.0.1` by default. Runtime instrumentation requires explicit configuration.
 
-2. **Open the packaged Studio viewer**:
-   ```bash
-   pnpm add -D @fluojs/studio
-   pnpm exec fluo-studio-viewer
-   ```
+## Release Policy
 
-   The `fluo-studio-viewer` command serves the packaged viewer from `127.0.0.1` and prints its HTTP URL. Open that URL in a browser instead of opening `dist/index.html` directly. `@fluojs/studio/viewer` remains only the integration asset-resolution contract for callers that resolve the packaged HTML entry. For repo-local Studio development, use:
-   ```bash
-   pnpm --dir packages/studio dev
-   ```
-
-3. **Load the file**: Drag and drop `inspect-report.json` into the Studio web interface. Search and filter controls preserve focus while the graph, connection explorer, diagnostics, and summary update.
+- `@fluojs/studio` is part of the intended public publish surface for fluo.
+- The app-side CLI/viewer contract is development-only installation (`pnpm add -D @fluojs/studio`); runtime tooling that imports Studio helpers should declare a normal dependency (`pnpm add @fluojs/studio`). Local repo development still uses `pnpm --dir packages/studio dev`.
+- The public package surface includes a breaking import migration: `@fluojs/studio/contracts` is removed, so migrate imports to `@fluojs/studio`. Live devtool contracts, file-first parsing, filtering, graph rendering, and report artifact readers remain supported.
 
 ## Local Security Model
 
@@ -122,62 +93,24 @@ This file-first path is the compatibility and migration fallback for CI, support
 | Deno | Live sidecar events are not enabled for this MVP; `fluo dev --studio` rejects Deno projects until a dedicated bridge is implemented and verified. Use `fluo inspect` JSON/report artifacts, Mermaid output, and the packaged viewer as the migration fallback. |
 | Cloudflare Workers | Live sidecar events are unsupported for this MVP unless a dedicated worker bridge is implemented and tested. Use static inspect/report artifacts and the packaged viewer as the migration fallback. |
 
-## Public API
+<a id="table-of-contents"></a>
 
-Studio is primarily a CLI-launched sidecar and browser viewer, but the published package also exposes documented contracts used by tooling and automation. Treat `@fluojs/studio` as the canonical owner of snapshot parsing, filtering, Mermaid graph rendering, and live Studio event validation semantics. The root export directly owns every public helper and type.
+## Documentation
 
-Bootstrap timing phase names accept only `bootstrap_module`, `register_runtime_tokens`, `resolve_lifecycle_instances`, `run_bootstrap_lifecycle`, and `create_dispatcher`; all other values are rejected in static payloads and live timing events.
+[All topics](./docs/README.md)
 
-| Contract | Description |
-|---|---|
-| `parseStudioPayload(rawJson)` | Accepts raw snapshot JSON, standalone timing JSON, snapshot+timing envelopes, and `fluo inspect --report` artifacts; returns the parsed payload plus the original JSON string. |
-| `applyFilters(snapshot, filter)` | Applies readiness/severity/query filters without mutating the source snapshot. |
-| `renderMermaid(snapshot)` | Produces Mermaid graph text from the loaded platform graph, including internal component dependency edges and external dependency nodes. Filtered snapshots render deterministically, producing identical Mermaid text before and after JSON serialization. |
-| `parseStudioLiveEvent(rawJson)` / `validateStudioLiveEvent(value)` | Validate runtime-connected sidecar/SSE envelopes and return normalized route entries before UI state consumes them. |
-| `isStudioLiveEvent(value)` | Runtime-safe type guard for checking sidecar/SSE envelopes before parsing or dispatch. |
-| `StudioLiveSnapshot` | Live graph/routes/requests/timing/diagnostics snapshot consumed by the React UI. |
-| `StudioLiveEvent` | Versioned live event envelope for `snapshot`, `request`, `timing`, `diagnostic`, `restart`, `disconnect`, and `heartbeat`. |
-| `StudioPayload` / `StudioInspectionSnapshot` / `StudioReportArtifact` / `StudioReportSummary` | Static/report compatibility contracts, including optional compiled route diagnostics; Studio renders report artifacts with their canonical seven-field summary and derives the same view from raw snapshots or snapshot-plus-timing envelopes, marking unavailable raw-snapshot timing explicitly. |
-
-### Root type exports
-
-Import public types from `@fluojs/studio`. Representative static/report types include
-`FilterState`, `ParsedPayload`, `BootstrapTimingDiagnostics`, `PlatformDiagnosticIssue`,
-`PlatformShellSnapshot`, `StudioInspectionSnapshot`, `StudioPayload`, `StudioReportArtifact`,
-and `StudioReportSummary`. Live types include `StudioConnectionState`, `StudioGraphNode`,
-`StudioGraphEdge`, `StudioLiveDiagnostic`, `StudioLiveEvent`, `StudioLiveSnapshot`,
-and `StudioRequestTrace` (metadata only, without request or response bodies).
-
-`StudioRouteDescriptor` is the live/static wire input; `StudioRouteKind` preserves arbitrary string
-markers, defaults omitted input to `http`, and rejects non-string input.
-`StudioNormalizedRouteDescriptor` requires `graphNodeId` and materializes legacy `kind` and `params`
-defaults. `StudioParsedInspectionSnapshot`, `StudioParsedLiveSnapshot`, `StudioParsedPayload`,
-and `StudioParsedLiveEvent` expose normalized route entries while retaining legacy wire compatibility.
-See the [public type detail guide](https://github.com/fluojs/fluo/blob/main/packages/studio/docs/public-types.md)
-for the full root type table.
-
-### Published package entrypoints
-
-- `@fluojs/studio`: root helper barrel for snapshot parsing/filtering/rendering and live contracts.
-- `fluo-studio-viewer`: public CLI launch path for the packaged React browser viewer bundle.
-- `@fluojs/studio/viewer`: integration asset-resolution subpath for the packaged `dist/index.html` file.
-
-`@fluojs/studio/viewer` is only the integration asset-resolution contract: callers resolve the packaged HTML file path, not a JavaScript module or TypeScript declaration entrypoint.
-
-### Migration from the removed contracts subpath
-
-`@fluojs/studio/contracts` is no longer exported. Replace every helper and type import with `@fluojs/studio`; the helper behavior and the wire-input optional fields versus normalized parsed-output required fields are unchanged. For newly persisted inspect artifacts, write a versioned report with `fluo inspect <module-path> --report --output <path>`; existing raw snapshot and timing artifact readers remain supported.
-
-## Future Direction
-
-The MVP is local and runtime-connected. Future releases should consider, but do not yet ship, cloud-hosted Studio, accounts/auth, team sharing, production monitoring dashboards, richer bidirectional commands, and a possible VS Code extension.
+- <a id="staticreport-compatibility"></a><a id="future-direction"></a>[Static/Report Compatibility · Future Direction](./docs/guides/reports.md)
+- <a id="public-api"></a><a id="root-type-exports"></a><a id="published-package-entrypoints"></a><a id="migration-from-the-removed-contracts-subpath"></a>[Public API](./docs/reference/api.md)
+- [Public types](./docs/public-types.md)
 
 ## Related Packages
 
 - **[@fluojs/cli](../cli/README.md)**: Provides `fluo dev --studio` and inspect/export commands.
 - **[@fluojs/runtime](../runtime/README.md)**: Produces live snapshots, request traces, timing, and diagnostics.
 
-## Example Sources
+<a id="example-sources"></a>
+
+## Examples
 
 - [main.tsx](./src/main.tsx) - React browser viewer entry point.
 - [contracts.ts](./src/contracts.ts) - Static and live Studio contract definitions.

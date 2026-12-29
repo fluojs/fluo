@@ -1,11 +1,7 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-
 import { findExportedApplicationOptions } from './express-application-ownership-exports.mjs';
 import { enforceAdapterOwnedApplicationSource } from './express-application-ownership-source.mjs';
+import { readGovernanceText } from './package-documentation.mjs';
 
-const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const adapterSourcePath = 'packages/platform-express/src/adapter.ts';
 const governedDocuments = [
   ['packages/platform-express/README.md', 'en'],
@@ -132,7 +128,7 @@ function contradictionMessage(content, locale) {
 }
 
 export function enforceExpressApplicationOwnershipDocs(
-  readText = (relativePath) => readFileSync(join(repoRoot, relativePath), 'utf8'),
+  readText = readGovernanceText,
 ) {
   const adapterSource = readText(adapterSourcePath);
   const exposedOptions = findExportedApplicationOptions({
@@ -164,7 +160,7 @@ export function enforceExpressApplicationOwnershipDocs(
 }
 
 export function enforceExpressMiddlewareDocs(
-  readText = (relativePath) => readFileSync(join(repoRoot, relativePath), 'utf8'),
+  readText = readGovernanceText,
 ) {
   for (const base of ['packages/platform-express/README', 'docs/reference/package-surface',
     'docs/getting-started/migrate-from-nestjs']) {

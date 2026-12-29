@@ -351,9 +351,9 @@ describe('CLI command runner', () => {
     });
     expect(manifest.files).toEqual(['dist', 'bin']);
     expect(readFileSync(join(packageRoot, 'README.md'), 'utf8')).toContain('The canonical CLI for fluo');
-    expect(readFileSync(join(packageRoot, 'README.md'), 'utf8')).toContain('dist-built CLI entrypoint');
-    expect(readFileSync(join(packageRoot, 'README.ko.md'), 'utf8')).toContain('dist 빌드 CLI 엔트리포인트');
-    expect(readFileSync(join(packageRoot, 'README.ko.md'), 'utf8')).toContain('# @fluojs/studio용 snapshot 내보내기');
+    expect(readFileSync(join(packageRoot, 'docs/reference/releases.md'), 'utf8')).toContain('dist-built CLI entrypoint');
+    expect(readFileSync(join(packageRoot, 'docs/reference/releases.ko.md'), 'utf8')).toContain('dist 빌드 CLI 엔트리포인트');
+    expect(readFileSync(join(packageRoot, 'docs/guides/inspection.ko.md'), 'utf8')).toContain('# @fluojs/studio용 snapshot 내보내기');
   });
 
   it('keeps process ownership isolated to the binary entrypoint', () => {

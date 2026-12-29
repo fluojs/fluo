@@ -27,9 +27,9 @@ import { describe, expect, it, vi } from 'vitest';
 import * as prisma from './index.js';
 
 const repoRoot = resolve(import.meta.dirname, '..', '..', '..');
-const readmes = [
-  { file: 'README.md', locale: 'English' },
-  { file: 'README.ko.md', locale: 'Korean' },
+const guides = [
+  { service: 'docs/guides/transactions.md', request: 'docs/guides/request-transactions.md', locale: 'English' },
+  { service: 'docs/guides/transactions.ko.md', request: 'docs/guides/request-transactions.ko.md', locale: 'Korean' },
 ] as const;
 const userRepositorySource = `
 type CreateUserInput = { readonly email: string };
@@ -50,12 +50,12 @@ function codeFences(markdown: string): string[] {
     .flatMap((match) => match[1] === undefined ? [] : [match[1]]);
 }
 
-function readmeSnippet(file: string, fragments: readonly string[]): string {
+function guideSnippet(file: string, fragments: readonly string[]): string {
   const snippets = codeFences(readFileSync(join(repoRoot, 'packages/prisma', file), 'utf8'))
     .filter((snippet) => fragments.every((fragment) => snippet.includes(fragment)));
 
   if (snippets.length !== 1 || snippets[0] === undefined) {
-    throw new TypeError(`Expected one README snippet in ${file} containing ${fragments.join(', ')}.`);
+    throw new TypeError(`Expected one guide snippet in ${file} containing ${fragments.join(', ')}.`);
   }
 
   return snippets[0];
@@ -187,10 +187,10 @@ function expectInjectedConstructorDependency(
   }
 }
 
-describe('@fluojs/prisma README DI snippets', () => {
-  for (const { file, locale } of readmes) {
+describe('@fluojs/prisma transaction guide DI snippets', () => {
+  for (const { service, request, locale } of guides) {
     it(`compiles the ${locale} explicit-target @Transaction service example against public package types`, () => {
-      const snippet = readmeSnippet(file, [
+      const snippet = guideSnippet(service, [
         'class UserService',
         "from './user.repository'",
         '@Transaction((self) => self.prisma)',
@@ -202,7 +202,7 @@ describe('@fluojs/prisma README DI snippets', () => {
       for (const malformed of [false, true]) {
         const source = malformed ? snippet.replace('const user =', 'const regression: number = "invalid";\n    const user =') : snippet;
         expect(readmeSnippetDiagnostics(
-          `${file}-transaction`,
+          `${service}-transaction`,
           `${source}\n\ntype CreateUserDto = { readonly email: string };`,
           new Map([['user.repository.ts', userRepositorySource]]),
         )).toEqual(malformed ? [expect.stringContaining("Type 'string' is not assignable to type 'number'.")] : []);
@@ -210,7 +210,7 @@ describe('@fluojs/prisma README DI snippets', () => {
     });
 
     it(`rejects the ${locale} explicit-target @Transaction service example with the wrong injected token`, () => {
-      const snippet = readmeSnippet(file, [
+      const snippet = guideSnippet(service, [
         'class UserService',
         "from './user.repository'",
         '@Transaction((self) => self.prisma)',
@@ -227,7 +227,7 @@ describe('@fluojs/prisma README DI snippets', () => {
     });
 
     it(`compiles the ${locale} explicit request transaction example against public package types`, () => {
-      const snippet = readmeSnippet(file, ['class OrdersController', 'requestTransaction(']);
+      const snippet = guideSnippet(request, ['class OrdersController', 'requestTransaction(']);
 
       const expectedInjectTokens = ['PrismaService', 'OrdersService'];
       expectInjectedConstructorDependency(snippet, 'OrdersController', 'orders', 'OrdersService', expectedInjectTokens);
@@ -235,7 +235,7 @@ describe('@fluojs/prisma README DI snippets', () => {
       for (const malformed of [false, true]) {
         const source = malformed ? snippet.replace('const { request }', 'const regression: number = "invalid";\n    const { request }') : snippet;
         expect(readmeSnippetDiagnostics(
-          `${file}-interceptor`,
+          `${request}-interceptor`,
           source,
           new Map([
             ['orders.service.ts', 'export class OrdersService { async checkout(input: { readonly orderId: string }) { return { id: input.orderId }; } }'],
@@ -245,7 +245,7 @@ describe('@fluojs/prisma README DI snippets', () => {
     });
 
     it(`dispatches the ${locale} checkout example with the body DTO and identical request signal`, async () => {
-      const snippet = readmeSnippet(file, ['class OrdersController', 'requestTransaction(']);
+      const snippet = guideSnippet(request, ['class OrdersController', 'requestTransaction(']);
       class OrdersService {
         checkout = vi.fn(async (input: { readonly orderId: string }) => ({ id: input.orderId }));
       }

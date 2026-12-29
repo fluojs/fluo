@@ -1,20 +1,11 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-
 import { describe, expect, it } from 'vitest';
 
+import { readGovernanceText as read } from './package-documentation.mjs';
 import { enforceGraphqlAsyncRegistrationContract } from './graphql-async-registration-contract.mjs';
 
-const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
-
-function read(relativePath: string): string {
-  return readFileSync(join(repoRoot, relativePath), 'utf8');
-}
-
 const localizedAsyncRegistrationSections = [
-  ['packages/graphql/README.md', '## Public API', 'synchronous-only registration'],
-  ['packages/graphql/README.ko.md', '## 공개 API', '동기 전용 등록'],
+  ['packages/graphql/README.md', '# Public API', 'synchronous-only registration'],
+  ['packages/graphql/README.ko.md', '# 공개 API', '동기 전용 등록'],
   ['docs/getting-started/migrate-from-nestjs.md', '## GraphQL async registration migration', 'synchronous-only registration'],
   ['docs/getting-started/migrate-from-nestjs.ko.md', '## GraphQL 비동기 등록 마이그레이션', '동기 전용 등록'],
   ['docs/guides/graphql-registration.md', '### Resolving Module Options Asynchronously', 'synchronous-only registration'],

@@ -1,6 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   createSourceFile,
@@ -15,6 +14,7 @@ import {
   SyntaxKind,
 } from 'typescript';
 
+import { readGovernanceText as read, packageDocumentationOwner } from './package-documentation.mjs';
 import { enforceTerminusRuntimeSourceContract } from './terminus-runtime-health-source-contract.mjs';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -78,10 +78,6 @@ function assertContract(condition, message) {
   if (!condition) {
     throw new Error(`Platform consistency governance check failed: ${message}`);
   }
-}
-
-function read(relativePath) {
-  return readFileSync(join(repoRoot, relativePath), 'utf8');
 }
 
 function sourceFile(relativePath, source) {
@@ -213,7 +209,7 @@ export function enforceTerminusRuntimeHealthContractCompanions(
   changedFiles,
   readChangedPatch = changedFilePatchFromGit,
 ) {
-  const touchedAuthoritativePath = changedFiles.some((path) => authoritativePaths.has(path));
+  const touchedAuthoritativePath = changedFiles.some((path) => authoritativePaths.has(packageDocumentationOwner(path)));
   const touchedSharedContractSection = !touchedAuthoritativePath && changedFiles.some((path) =>
     sharedPaths.has(path) && sharedTerminusContractChanged(readChangedPatch(path)));
 

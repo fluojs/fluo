@@ -4,6 +4,8 @@ Neutral identity/results/account-linking belong to `@fluojs/auth`; HTTP guards/s
 
 <p><strong><kbd>English</kbd></strong> <a href="./package-chooser.ko.md"><kbd>한국어</kbd></a></p>
 
+After choosing a package, start at `packages/<name>/README.md` for installation, core APIs, defaults and limitations. If it links to `./docs/README.md`, use that index to find the relevant topic. For cross-package guarantees, use the [ownership table](../README.md#source-ownership).
+
 > **Deno: Removed.** `@fluojs/platform-deno`, `@fluojs/websockets/deno`, and the CLI Deno targets are removed from the active workspace ([#3938](https://github.com/fluojs/fluo/issues/3938)). Every published `@fluojs/platform-deno` version (all 18, final `2.0.2`) is deprecated on npm (observed 2026-11-03). Deno material below is archived history, not maintained API; follow the [Deno migration guide](../getting-started/migrate-from-deno.md).
 
 > Looking for what `fluo new` actually scaffolds today? See the [fluo new support matrix](./fluo-new-support-matrix.md). This chooser covers the broader package ecosystem, not just current starter presets.

@@ -196,10 +196,10 @@ pending/result와 latest-wins 취소를 소유합니다. navigation만으로 살
 
 ## 관련 문서
 
-- [`@fluojs/react` package contract](../../packages/react/README.ko.md)
+- [`@fluojs/react` package contract](../../packages/react/docs/README.ko.md)
 - [Stable SSR 실행 가능 예제](../../examples/react-stable-ssr/README.ko.md)
 - [Vite SSR, hydration, navigation, native form 실행 가능 예제](../../examples/react-vite-ssr/README.ko.md)
-- [`@fluojs/http` package contract](../../packages/http/README.ko.md)
+- [`@fluojs/http` package contract](../../packages/http/docs/README.ko.md)
 - [React render policy 결정](../architecture/react-render-policy-decorators.ko.md)
 - [React RSC graduation policy](../contracts/react-rsc-graduation.ko.md)
 

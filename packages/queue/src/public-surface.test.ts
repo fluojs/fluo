@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import type { Token } from '@fluojs/core';
 import { describe, expect, it } from 'vitest';
 
+import { readGovernanceText } from '../../../tooling/governance/package-documentation.mjs';
 import * as queue from './index.js';
 
 function getSymbolKey(token: Token): string | undefined {
@@ -46,11 +47,12 @@ describe('@fluojs/queue root barrel public surface', () => {
     expect(Object.keys(queue).sort()).toMatchSnapshot();
   });
 
-  it('keeps the README worker options aligned with the supported public contract', () => {
-    const readme = readFileSync(resolve(import.meta.dirname, '../README.md'), 'utf8');
+  it('keeps documented worker options aligned with the supported public contract', () => {
+    const reference = readFileSync(resolve(import.meta.dirname, '../docs/reference/api.md'), 'utf8');
+    const documentation = readGovernanceText('packages/queue/README.md');
 
-    expect(readme).toContain('QueueWorkerOptions`: Per-job settings (attempts, backoff, concurrency, jobName, rate limiting).');
-    expect(readme).toContain('defaultDeadLetterMaxEntries');
-    expect(readme).not.toContain('QueueWorkerOptions`: Per-job settings (attempts, backoff, concurrency, priority).');
+    expect(reference).toContain('QueueWorkerOptions`: Per-job settings (attempts, backoff, concurrency, jobName, rate limiting).');
+    expect(reference).toContain('defaultDeadLetterMaxEntries');
+    expect(documentation).not.toContain('QueueWorkerOptions`: Per-job settings (attempts, backoff, concurrency, priority).');
   });
 });

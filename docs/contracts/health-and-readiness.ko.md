@@ -46,11 +46,11 @@ Terminus는 dependency 진단과 readiness 조건을 구성합니다. Socket lis
 | Indicator의 `key?: string` | 명시한 비어 있지 않은 key, 없으면 class 이름에서 유도한 key, 그것도 없으면 `indicator-N`을 사용합니다. 충돌을 피하려면 고유 key를 지정합니다. |
 | Indicator의 `readiness?: boolean` | 생략 또는 `true`면 `/health`와 `/ready` 모두에 참여합니다. 정확히 `false`일 때만 `/ready`의 indicator 집합에서 제외합니다. 모든 built-in option도 이 설정을 받습니다. |
 
-DI-backed dependency module은 `TerminusModule.forRoot({ imports: [ownerModule], indicatorProviders: [...] })`에 직접 넣거나 적절한 global export로 노출해야 합니다. Named Redis module은 scoped이므로 Terminus `imports`가 필요합니다. Redis provider의 `clientName` 생략은 default client, 지정은 named client를 뜻합니다. Prisma provider의 `name`도 default/named 등록을 선택하고, `serviceToken`/`clientToken`은 명시적 token 선택에 사용합니다. 구체적인 조합 예제는 [README의 DI 구성](../../packages/terminus/README.ko.md#의존성-모듈과-di-기반-인디케이터-조합하기)을 따릅니다.
+DI-backed dependency module은 `TerminusModule.forRoot({ imports: [ownerModule], indicatorProviders: [...] })`에 직접 넣거나 적절한 global export로 노출해야 합니다. Named Redis module은 scoped이므로 Terminus `imports`가 필요합니다. Redis provider의 `clientName` 생략은 default client, 지정은 named client를 뜻합니다. Prisma provider의 `name`도 default/named 등록을 선택하고, `serviceToken`/`clientToken`은 명시적 token 선택에 사용합니다. 구체적인 조합 예제는 [Terminus 내장 인디케이터](../../packages/terminus/docs/guides/indicators.ko.md#의존성-모듈과-di-기반-인디케이터-조합하기)을 따릅니다.
 
 ### 선택적 probe
 
-다음 probe는 자동 등록되지 않습니다. Standalone probe는 `XHealthIndicator.create(options)`로 만들고, 의존성을 Terminus에서 resolve해야 할 때만 유지되는 DI provider factory를 선택합니다. 모든 option 타입과 DI 예제는 [패키지 API](../../packages/terminus/README.ko.md#공개-api-개요)에 연결되며, 여기서는 probe 선택에 필요한 기본 동작을 고정합니다.
+다음 probe는 자동 등록되지 않습니다. Standalone probe는 `XHealthIndicator.create(options)`로 만들고, 의존성을 Terminus에서 resolve해야 할 때만 유지되는 DI provider factory를 선택합니다. 모든 option 타입과 DI 예제는 [패키지 API](../../packages/terminus/docs/reference/api.ko.md#공개-api-개요)에 연결되며, 여기서는 probe 선택에 필요한 기본 동작을 고정합니다.
 
 | Probe | 입력·기본값·결과 |
 | --- | --- |

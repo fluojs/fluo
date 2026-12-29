@@ -1,6 +1,6 @@
 # 공개 타입
 
-[패키지 README](../README.ko.md#root-type-export) · [English](./public-types.md)
+[전체 주제](./README.ko.md) · [관련 항목](./reference/api.ko.md#root-type-export) · [English](./public-types.md)
 
 ## Root type export
 
@@ -42,4 +42,4 @@
 | `StudioNormalizedRouteDescriptor` | 필수 `graphNodeId` correlation과 legacy `kind`, `params` default가 materialize된 parsed route descriptor입니다. |
 | `StudioParsedInspectionSnapshot` / `StudioParsedLiveSnapshot` / `StudioParsedPayload` / `StudioParsedLiveEvent` | Legacy optional wire-input contract을 보존하면서 normalized route entry를 노출하는 parsed output입니다. |
 
-[README의 정적/리포트 호환성 계약](../README.ko.md#정적리포트-호환성)을 참고하세요.
+[관련 문서의 정적/리포트 호환성 계약](./guides/reports.ko.md#정적리포트-호환성)을 참고하세요.

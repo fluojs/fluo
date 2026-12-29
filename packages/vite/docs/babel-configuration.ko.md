@@ -1,5 +1,7 @@
 # Babel 설정 및 진단
 
+[전체 주제](./README.ko.md)
+
 <p><a href="./babel-configuration.md"><kbd>English</kbd></a> <strong><kbd>한국어</kbd></strong></p>
 
 [패키지 README](../README.ko.md#데코레이터-변환-경계)가 공개 transform 계약, 선행 조건 및 제한을 소유합니다. 이 가이드는 명시적인 Babel 설정이 필요한 workspace를 위해 `babelConfigFile` 사용법을 상세히 설명합니다.

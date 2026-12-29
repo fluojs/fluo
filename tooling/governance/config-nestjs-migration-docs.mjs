@@ -1,8 +1,8 @@
-import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import ts from 'typescript';
+import { readGovernanceText, readRepositoryText } from './package-documentation.mjs';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const configServiceSourcePath = 'packages/config/src/service.ts';
@@ -47,7 +47,7 @@ const requirements = [
     'global?: boolean',
   ]],
   ['packages/config/README.md', [
-    '### NestJS Registration Migration',
+    '# NestJS Registration Migration',
     'ConfigModule.forRootAsync(...)',
     'ConfigModule.forRoot({ watch: true })',
     'NestJS `load` factories',
@@ -57,7 +57,7 @@ const requirements = [
     '../../docs/getting-started/migrate-from-nestjs.md',
   ]],
   ['packages/config/README.ko.md', [
-    '### NestJS 등록 마이그레이션',
+    '# NestJS 등록 마이그레이션',
     'ConfigModule.forRootAsync(...)',
     'ConfigModule.forRoot({ watch: true })',
     'NestJS `load` factory',
@@ -620,13 +620,17 @@ function enforceMigrationSemantics(relativePath, markdown) {
 }
 
 export function enforceConfigNestjsMigrationDocs(
-  readText = (relativePath) => readFileSync(join(repoRoot, relativePath), 'utf8'),
+  readText = readGovernanceText,
 ) {
   enforceConfigServiceSingleKeyCallShape(readText(configServiceSourcePath));
 
   for (const [relativePath, requiredMarkers] of requirements) {
     const content = readText(relativePath);
-    const missingMarkers = requiredMarkers.filter((marker) => !content.includes(marker));
+    const missingMarkers = requiredMarkers.filter((marker) => {
+      const owner = marker.startsWith('../../') && readText === readGovernanceText
+        ? readRepositoryText(relativePath) : content;
+      return !owner.includes(marker);
+    });
 
     if (missingMarkers.length > 0) {
       throw new Error(

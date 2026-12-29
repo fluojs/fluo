@@ -1,6 +1,6 @@
 # Catalog type generation
 
-[패키지 README](../README.ko.md#catalog-type-generation) · [English](./catalog-typegen.md)
+[전체 주제](./README.ko.md) · [관련 항목](./guides/type-generation.ko.md#catalog-type-generation) · [English](./catalog-typegen.md)
 
 ## Namespace declaration
 

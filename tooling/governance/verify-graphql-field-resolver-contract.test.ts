@@ -1,13 +1,5 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-
 import { describe, expect, it } from 'vitest';
-
-const repoRoot = join(import.meta.dirname, '..', '..');
-
-function read(relativePath: string): string {
-  return readFileSync(join(repoRoot, relativePath), 'utf8');
-}
+import { readGovernanceText as read } from './package-documentation.mjs';
 
 function graphqlMigrationSection(content: string): string {
   const heading = '## GraphQL Field Resolver DTO Arguments';
