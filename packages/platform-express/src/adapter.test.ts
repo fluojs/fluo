@@ -51,6 +51,7 @@ import type {
   Request as ExpressRequest,
   Response as ExpressResponse,
   RequestHandler,
+  Router,
 } from 'express';
 import ts from 'typescript';
 import { describe, expect, it, vi } from 'vitest';
@@ -2600,6 +2601,11 @@ describe('@fluojs/platform-express', () => {
       getFirst(_input: undefined, context: RequestContext) {
         return { id: context.request.params.id, route: 'first' };
       }
+
+      @Get('/removed/:id')
+      getRemoved(_input: undefined, context: RequestContext) {
+        return { id: context.request.params.id, route: 'removed' };
+      }
     }
 
     @Controller('/reuse')
@@ -2622,12 +2628,20 @@ describe('@fluojs/platform-express', () => {
       handlerMapping: secondMapping,
       rootContainer: secondRoot,
     });
+    const firstDispatch = vi.spyOn(firstDispatcher, 'dispatch');
+    const firstNativeDispatch = vi.spyOn(firstDispatcher, 'dispatchNativeRoute');
+    const secondDispatch = vi.spyOn(secondDispatcher, 'dispatch');
+    const secondNativeDispatch = vi.spyOn(secondDispatcher, 'dispatchNativeRoute');
+    const secondDescribeRoutes = vi.spyOn(secondDispatcher, 'describeRoutes');
     const adapter = createExpressAdapter({ host: '127.0.0.1', port: 0 }) as ExpressHttpApplicationAdapter;
 
-    await adapter.listen(firstDispatcher);
-    const firstPort = getBoundPort(adapter.getServer());
-
     try {
+      await adapter.listen(firstDispatcher);
+      const firstPort = getBoundPort(adapter.getServer());
+      const router = Reflect.get(adapter, 'router') as Router;
+      const [sharedLayer, removedLayer] = router.stack;
+      expect(router.stack).toHaveLength(2);
+
       const firstResponse = await requestHttp({
         method: 'GET',
         path: '/reuse/one',
@@ -2636,14 +2650,30 @@ describe('@fluojs/platform-express', () => {
 
       expect(firstResponse.statusCode).toBe(200);
       expect(JSON.parse(firstResponse.body)).toEqual({ id: 'one', route: 'first' });
-    } finally {
+
+      const firstRemovedResponse = await requestHttp({
+        method: 'GET',
+        path: '/reuse/removed/one',
+        port: firstPort,
+      });
+      expect(firstRemovedResponse.statusCode).toBe(200);
+      expect(JSON.parse(firstRemovedResponse.body)).toEqual({ id: 'one', route: 'removed' });
+
       await adapter.close();
-    }
+      expect(Reflect.get(adapter, 'nativeRouteDescriptors')).toStrictEqual(new Map());
+      expect(Reflect.get(router, '__fluoNativeRoutes')).toStrictEqual([
+        { methods: ['GET'], path: '/reuse/:id' },
+        { methods: ['GET'], path: '/reuse/removed/:id' },
+      ]);
+      firstDispatch.mockClear();
+      firstNativeDispatch.mockClear();
 
-    await adapter.listen(secondDispatcher);
-    const secondPort = getBoundPort(adapter.getServer());
-
-    try {
+      await adapter.listen(secondDispatcher);
+      const secondPort = getBoundPort(adapter.getServer());
+      expect(Reflect.get(adapter, 'router')).toBe(router);
+      expect(router.stack).toHaveLength(2);
+      expect(router.stack[0]).toBe(sharedLayer);
+      expect(router.stack[1]).toBe(removedLayer);
       const secondResponse = await requestHttp({
         method: 'GET',
         path: '/reuse/two',
@@ -2652,6 +2682,24 @@ describe('@fluojs/platform-express', () => {
 
       expect(secondResponse.statusCode).toBe(200);
       expect(JSON.parse(secondResponse.body)).toEqual({ id: 'two', route: 'second' });
+      expect(secondNativeDispatch).toHaveBeenCalledTimes(1);
+      expect(secondNativeDispatch.mock.calls[0]?.[0].descriptor)
+        .toBe(secondDescribeRoutes.mock.results[0]?.value?.[0]);
+      expect(secondDispatch).not.toHaveBeenCalled();
+
+      const removedResponse = await requestHttp({
+        method: 'GET',
+        path: '/reuse/removed/two',
+        port: secondPort,
+      });
+      expect(removedResponse.statusCode).toBe(404);
+      expect(secondDispatch).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ method: 'GET', path: '/reuse/removed/two' }),
+        expect.any(Object),
+      );
+      expect(secondNativeDispatch).toHaveBeenCalledTimes(1);
+      expect(firstDispatch).not.toHaveBeenCalled();
+      expect(firstNativeDispatch).not.toHaveBeenCalled();
     } finally {
       await adapter.close();
     }
