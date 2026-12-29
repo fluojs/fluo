@@ -5,7 +5,7 @@ import {
 } from './test-support/application.js';
 import { readFileSync } from 'node:fs';
 import { IncomingMessage, request as httpRequest } from 'node:http';
-import type { IncomingHttpHeaders, InformationEvent } from 'node:http';
+import type { IncomingHttpHeaders, InformationEvent, RequestOptions } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { type AddressInfo, createServer, Server } from 'node:net';
 import { Container } from '@fluojs/di';
@@ -37,6 +37,7 @@ import {
   Version,
   VersioningType,
 } from '@fluojs/http';
+import { createNodeShutdownSignalRegistration } from '@fluojs/platform-nodejs';
 import {
   type Application,
   defineModule,
@@ -68,6 +69,51 @@ function createDeferred<T>(): {
   });
 
   return { promise, reject, resolve };
+}
+
+async function withinTestDeadline<T>(operation: Promise<T>, description: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      operation,
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => reject(new Error(`Timed out waiting for ${description}.`)), 1_000);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function openTestRequest(options: RequestOptions) {
+  const clientFailure = createDeferred<Error>();
+  let disconnecting = false;
+  const onError = (error: NodeJS.ErrnoException) => {
+    if (!disconnecting || error.code !== 'ECONNRESET') {
+      clientFailure.resolve(error);
+    }
+  };
+  const request = httpRequest({ ...options, host: '127.0.0.1' }, (response) => {
+    response.on('error', onError);
+    response.once('close', () => response.off('error', onError));
+    response.resume();
+  });
+  request.on('error', onError);
+  request.once('close', () => request.off('error', onError));
+
+  return {
+    request,
+    disconnect() {
+      disconnecting = true;
+      request.destroy();
+    },
+    waitFor<T>(operation: Promise<T>, description: string) {
+      return withinTestDeadline(Promise.race([
+        operation,
+        clientFailure.promise.then((error) => { throw error; }),
+      ]), description);
+    },
+  };
 }
 
 function getBoundPort(server: unknown): number {
@@ -535,7 +581,7 @@ describe('@fluojs/platform-fastify', () => {
     }
   });
 
-  it('honors zero-valued body and shutdown limits as explicit boundaries', async () => {
+  it('allows an empty body but rejects non-empty bodies with a zero body limit', async () => {
     @Controller('/zero')
     class ZeroController {
       @Post('/body')
@@ -551,12 +597,10 @@ describe('@fluojs/platform-fastify', () => {
       cors: false,
       maxBodySize: 0,
       port: 0,
-      shutdownTimeoutMs: 0,
     });
 
-    const port = await listenOnEphemeralPort(app);
-
     try {
+      const port = await listenOnEphemeralPort(app);
       const emptyResponse = await requestHttp({
         body: '',
         method: 'POST',
@@ -585,6 +629,68 @@ describe('@fluojs/platform-fastify', () => {
     } finally {
       await app.close();
     }
+  });
+
+  it('times out only the close caller at 0ms while the underlying Fastify close continues', async () => {
+    const releaseClose = createDeferred<void>();
+    const onClose = vi.fn(async () => {
+      await releaseClose.promise;
+    });
+    let fastify: FastifyInstance | undefined;
+    const adapter = createFastifyAdapter({
+      configureFastify(app) {
+        fastify = app;
+        app.addHook('onClose', onClose);
+      },
+      host: '127.0.0.1',
+      port: 0,
+      shutdownTimeoutMs: 0,
+    });
+
+    let underlyingClose: Promise<unknown> | undefined;
+    try {
+      await withinTestDeadline(adapter.listen({ async dispatch() {} }), 'Fastify to listen');
+      if (!fastify) {
+        throw new Error('Expected Fastify to be configured before listen completed.');
+      }
+
+      const nativeClose = vi.spyOn(fastify, 'close');
+      try {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        const callerSettled = vi.fn();
+        void adapter.close().then(
+          () => callerSettled('resolved'),
+          (error: unknown) => callerSettled('rejected', error),
+        );
+        const result: unknown = nativeClose.mock.results[0]?.value;
+        expect(result).toBeInstanceOf(Promise);
+        if (result instanceof Promise) {
+          underlyingClose = result;
+        }
+        const underlyingCompleted = vi.fn();
+        void underlyingClose?.then(underlyingCompleted, underlyingCompleted);
+
+        // Drain promise reactions without advancing the shutdown timer.
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        expect(callerSettled).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(callerSettled).toHaveBeenCalledExactlyOnceWith(
+          'rejected', new Error('Fastify adapter shutdown timeout exceeded 0ms.'),
+        );
+        expect(nativeClose).toHaveBeenCalledOnce();
+        expect(underlyingCompleted).not.toHaveBeenCalled();
+      } finally {
+        nativeClose.mockRestore();
+        vi.useRealTimers();
+      }
+    } finally {
+      releaseClose.resolve();
+      await withinTestDeadline(underlyingClose ?? fastify?.close() ?? adapter.close(), 'underlying Fastify close');
+    }
+
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(fastify.server.listening).toBe(false);
   });
 
   it('exposes a server-backed realtime capability on the Fastify adapter', async () => {
@@ -1560,6 +1666,7 @@ describe('@fluojs/platform-fastify', () => {
       expect(lifecycle).toContain('interceptor:before:/users/:id');
       expect(lifecycle).toContain('interceptor:after:/users/:id');
       expect(lifecycle).toContain('observer:success:user');
+      expect(lifecycle.filter((event) => event === 'observer:start:GET')).toHaveLength(1);
       expect(lifecycle.indexOf('observer:start:GET')).toBeLessThan(lifecycle.indexOf('middleware:before:GET'));
       expect(lifecycle.indexOf('middleware:before:GET')).toBeLessThan(lifecycle.indexOf('observer:matched:GET:/users/:id'));
       expect(lifecycle.indexOf('observer:matched:GET:/users/:id')).toBeLessThan(lifecycle.indexOf('guard:/users/:id:123'));
@@ -1851,25 +1958,87 @@ describe('@fluojs/platform-fastify', () => {
     }
   });
 
-  it('cancels the active multipart file stream when the Fastify client disconnects', async () => {
-    const fileStreamCancelled = createDeferred<void>();
-    const parserReady = createDeferred<void>();
-    const originalParseMultipartStream = runtimeWeb.parseMultipartStream;
-    let frameworkSignal: AbortSignal | undefined;
-    let parserSignal: AbortSignal | undefined;
-    const parseMultipartStream = vi.spyOn(runtimeWeb, 'parseMultipartStream').mockImplementation((request, options) => {
-      if (!(request instanceof Request)) {
-        parserSignal = request.signal;
+  it.each(['drain', 'close', 'error'] as const)('settles an open Fastify reply drain wait on %s and removes its listeners', async (event) => {
+    const replyReady = createDeferred<FrameworkResponse>();
+    const finishDispatch = createDeferred<void>();
+    const adapter = createFastifyAdapter({ host: '127.0.0.1', port: 0 });
+    let client: ReturnType<typeof openTestRequest> | undefined;
+
+    try {
+      await withinTestDeadline(adapter.listen({
+        async dispatch(_request, response) {
+          replyReady.resolve(response);
+          await finishDispatch.promise;
+        },
+      }), 'Fastify to listen');
+      client = openTestRequest({ path: '/events', port: getBoundPort(adapter.getServer()) });
+      client.request.end();
+
+      const response = await client.waitFor(replyReady.promise, 'the Fastify reply');
+      const stream = response.stream;
+      if (!stream?.waitForDrain) {
+        throw new Error('Expected the Fastify reply to expose waitForDrain.');
+      }
+      const raw = (response.raw as FastifyReply).raw;
+      const events = ['drain', 'close', 'error'] as const;
+      const listenersBefore = events.map((name) => raw.rawListeners(name));
+      expect(raw.writableEnded).toBe(false);
+      expect(raw.destroyed).toBe(false);
+
+      const settled = vi.fn();
+      const wait = stream.waitForDrain().then(
+        () => settled('resolved'),
+        (error: unknown) => settled('rejected', error),
+      );
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(settled).not.toHaveBeenCalled();
+
+      const addedListeners = events.map((name, index) => {
+        const added = raw.rawListeners(name).filter((listener) => !listenersBefore[index]?.includes(listener));
+        expect(added).toHaveLength(1);
+        return added;
+      });
+      const writeError = new Error('controlled Fastify reply error');
+      if (event === 'error') {
+        raw.emit(event, writeError);
+      } else {
+        raw.emit(event);
       }
 
-      return originalParseMultipartStream(request, options);
-    });
+      await client.waitFor(wait, `the drain wait to settle on ${event}`);
+      if (event === 'error') {
+        expect(settled).toHaveBeenCalledOnce();
+        expect(settled.mock.calls[0]?.[0]).toBe('rejected');
+        expect(settled.mock.calls[0]?.[1]).toBe(writeError);
+      } else {
+        expect(settled).toHaveBeenCalledExactlyOnceWith('resolved');
+      }
+      for (const [index, name] of events.entries()) {
+        expect(raw.rawListeners(name)).not.toContain(addedListeners[index]?.[0]);
+      }
+    } finally {
+      client?.disconnect();
+      finishDispatch.resolve();
+      await withinTestDeadline(adapter.close(), 'Fastify to close after the drain wait');
+    }
+  });
+
+  it('cancels the active multipart file stream when the Fastify client disconnects', async () => {
+    const fileRead = createDeferred<'fulfilled' | 'rejected'>();
+    const finishUpload = createDeferred<void>();
+    const parserReady = createDeferred<void>();
+    let frameworkSignal: AbortSignal | undefined;
+    let parserSignal: AbortSignal | undefined;
 
     @Controller('/streaming-abort')
     class StreamingAbortController {
       @Post('/')
       async upload(_input: undefined, context: RequestContext) {
-        frameworkSignal = context.request.signal;
+        const signal = context.request.signal;
+        if (!signal) {
+          throw new Error('Expected the Fastify request to expose an abort signal.');
+        }
+        frameworkSignal = signal;
         const parts = context.request.body as AsyncIterable<{
           kind: string;
           stream?: ReadableStream<Uint8Array>;
@@ -1881,14 +2050,20 @@ describe('@fluojs/platform-fastify', () => {
         }
 
         const reader = first.value.stream.getReader();
-        context.request.signal?.addEventListener('abort', () => {
+        const onAbort = () => {
           void reader.read().then(
-            () => fileStreamCancelled.reject(new Error('Expected the active file stream to reject after disconnect.')),
-            () => fileStreamCancelled.resolve(),
+            () => fileRead.resolve('fulfilled'),
+            () => fileRead.resolve('rejected'),
           );
-        }, { once: true });
-        parserReady.resolve();
-        await fileStreamCancelled.promise;
+        };
+        signal.addEventListener('abort', onAbort, { once: true });
+        try {
+          parserReady.resolve();
+          await finishUpload.promise;
+        } finally {
+          signal.removeEventListener('abort', onAbort);
+          reader.releaseLock();
+        }
 
         return { ok: true };
       }
@@ -1902,34 +2077,46 @@ describe('@fluojs/platform-fastify', () => {
       multipart: { strategy: 'stream' },
       port: 0,
     });
-    const port = await listenOnEphemeralPort(app);
-    const request = httpRequest({
-      headers: {
-        'content-type': 'multipart/form-data; boundary=fluo-fastify-disconnect',
-        'transfer-encoding': 'chunked',
-      },
-      host: '127.0.0.1',
-      method: 'POST',
-      path: '/streaming-abort',
-      port,
-    });
 
     try {
-      request.on('error', () => {});
-      request.write('--fluo-fastify-disconnect\r\ncontent-disposition: form-data; name="file"; filename="file.txt"\r\n\r\n');
-      await parserReady.promise;
-      request.destroy();
-
-      await expect(fileStreamCancelled.promise).resolves.toBeUndefined();
-      expect(parserSignal).toBe(frameworkSignal);
-      expect(parserSignal?.aborted).toBe(true);
-    } finally {
-      request.destroy();
+      const port = await withinTestDeadline(listenOnEphemeralPort(app), 'Fastify to listen');
+      const originalParseMultipartStream = runtimeWeb.parseMultipartStream;
+      const parseMultipartStream = vi.spyOn(runtimeWeb, 'parseMultipartStream');
       try {
-        await app.close();
+        parseMultipartStream.mockImplementation((request, options) => {
+          if (!(request instanceof Request)) {
+            parserSignal = request.signal;
+          }
+          return originalParseMultipartStream(request, options);
+        });
+        const client = openTestRequest({
+          headers: {
+            'content-type': 'multipart/form-data; boundary=fluo-fastify-disconnect',
+            'transfer-encoding': 'chunked',
+          },
+          method: 'POST',
+          path: '/streaming-abort',
+          port,
+        });
+        try {
+          client.request.write('--fluo-fastify-disconnect\r\ncontent-disposition: form-data; name="file"; filename="file.txt"\r\n\r\n');
+          await client.waitFor(parserReady.promise, 'the multipart parser to expose an active file');
+          expect(frameworkSignal?.aborted).toBe(false);
+
+          client.disconnect();
+
+          await expect(client.waitFor(fileRead.promise, 'the active multipart file read to settle')).resolves.toBe('rejected');
+          expect(parserSignal).toBe(frameworkSignal);
+          expect(parserSignal?.aborted).toBe(true);
+        } finally {
+          client.disconnect();
+          finishUpload.resolve();
+        }
       } finally {
         parseMultipartStream.mockRestore();
       }
+    } finally {
+      await withinTestDeadline(app.close(), 'Fastify to close after the multipart request');
     }
   });
 
@@ -3414,10 +3601,6 @@ describe('@fluojs/platform-fastify', () => {
   });
 
   it('marks shutdown timeout via exitCode without forcing process termination', async () => {
-    vi.useFakeTimers();
-
-    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-
     @Controller('/health')
     class HealthController {
       @Get('/')
@@ -3431,32 +3614,73 @@ describe('@fluojs/platform-fastify', () => {
       controllers: [HealthController],
     });
 
-    const originalExitCode = process.exitCode;
-    const exitSpy = vi.spyOn(process, 'exit').mockImplementation(((_code?: number | string | null) => undefined as never) as typeof process.exit);
-    const app = await runFastifyApplication(AppModule, {
+    const signal = 'SIGTERM' as const;
+    const registerShutdown = createNodeShutdownSignalRegistration([signal]);
+    let registeredListeners: ReturnType<typeof process.rawListeners> = [];
+    const app = await bootstrapFastifyApplication(AppModule, {
       cors: false,
       forceExitTimeoutMs: 25,
       port: 0,
-      shutdownSignals: ['SIGTERM'],
+      shutdownRegistration(...args) {
+        const before = new Set(process.rawListeners(signal));
+        const unregister = registerShutdown(...args);
+        registeredListeners = process.rawListeners(signal).filter((listener) => !before.has(listener));
+        return unregister;
+      },
     });
 
-    const originalClose = app.close.bind(app);
-    app.close = () => new Promise<void>(() => {});
-
     try {
-      process.emit('SIGTERM', 'SIGTERM');
-      await vi.advanceTimersByTimeAsync(26);
+      await withinTestDeadline(app.listen(), 'Fastify to listen and register SIGTERM');
+      expect(registeredListeners).toHaveLength(1);
+      const [listener] = registeredListeners;
+      if (!listener) {
+        throw new Error('Expected the Fastify application to register a SIGTERM listener.');
+      }
 
-      expect(exitSpy).not.toHaveBeenCalled();
-      expect(process.exitCode).toBe(1);
-      expect(errorLog.mock.calls.some(([message]) => String(message).includes('Shutdown timeout exceeded after 25ms; leaving process termination to the host.'))).toBe(true);
+      const originalExitCode = process.exitCode;
+      const releaseSignalClose = createDeferred<void>();
+      const closeSpy = vi.spyOn(app, 'close');
+      try {
+        const exitSpy = vi.spyOn(process, 'exit');
+        try {
+          const errorLog = vi.spyOn(console, 'error');
+          try {
+            vi.useFakeTimers();
+            closeSpy.mockImplementationOnce(() => releaseSignalClose.promise);
+            exitSpy.mockImplementation(() => { throw new Error('Unexpected process.exit during SIGTERM shutdown.'); });
+            errorLog.mockImplementation(() => undefined);
+
+            // Invoke the real Node once wrapper without broadcasting to unrelated handlers.
+            listener.call(process, signal);
+            expect(closeSpy).toHaveBeenCalledExactlyOnceWith(signal);
+            expect(process.rawListeners(signal)).not.toContain(listener);
+            await vi.advanceTimersByTimeAsync(24);
+            expect(process.exitCode).toBe(originalExitCode);
+            expect(errorLog).not.toHaveBeenCalled();
+
+            await vi.advanceTimersByTimeAsync(1);
+            expect(exitSpy).not.toHaveBeenCalled();
+            expect(process.exitCode).toBe(1);
+            expect(errorLog.mock.calls.some(([message]) => String(message).includes('Shutdown timeout exceeded after 25ms; leaving process termination to the host.'))).toBe(true);
+          } finally {
+            releaseSignalClose.resolve();
+            // Let closeFromSignal finish before restoring process.exitCode and the clock.
+            await Promise.resolve();
+            errorLog.mockRestore();
+          }
+        } finally {
+          exitSpy.mockRestore();
+        }
+      } finally {
+        try {
+          closeSpy.mockRestore();
+        } finally {
+          process.exitCode = originalExitCode;
+          vi.useRealTimers();
+        }
+      }
     } finally {
-      app.close = originalClose;
-      await app.close();
-      exitSpy.mockRestore();
-      errorLog.mockRestore();
-      process.exitCode = originalExitCode;
-      vi.useRealTimers();
+      await withinTestDeadline(app.close(), 'Fastify to close after the SIGTERM timeout test');
     }
   });
 
