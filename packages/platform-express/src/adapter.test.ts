@@ -48,7 +48,6 @@ import * as runtimeWeb from '@fluojs/runtime/web';
 import { HttpAdapterPortabilityHarness } from '@fluojs/testing/http-adapter-portability';
 import type {
   ErrorRequestHandler,
-  Request as ExpressRequest,
   Response as ExpressResponse,
   RequestHandler,
   Router,
@@ -1295,16 +1294,44 @@ describe('@fluojs/platform-express', () => {
     }
   });
 
-  it('falls back to raw URL parsing when Express host query values are unsafe or non-simple', async () => {
+  it.each([
+    {
+      name: 'falls back to the URL for an undefined value',
+      path: '/query-fallback/undefined?flag',
+      key: 'flag',
+      hostValue: undefined,
+      expected: { flag: '' },
+    },
+    {
+      name: 'falls back to the URL for a nested object',
+      path: '/query-fallback/object?nested=1',
+      key: 'nested',
+      hostValue: { unsafe: 'true' },
+      expected: { nested: '1' },
+    },
+    {
+      name: 'reuses a simple string instead of parsing the URL',
+      path: '/query-fallback/string?nested=1',
+      key: 'nested',
+      hostValue: 'host',
+      expected: { nested: 'host' },
+    },
+  ])('Express host query: $name', async ({ expected, hostValue, key, path }) => {
+    const readHostValue = vi.fn(() => hostValue);
+    const nativeMiddleware: RequestHandler = (request, _response, next) => {
+      const hostQuery = {
+        get [key]() {
+          return readHostValue();
+        },
+      };
+      Object.defineProperty(request, 'query', { get: () => hostQuery });
+      next();
+    };
+
     @Controller('/query-fallback')
     class QueryFallbackController {
-      @Get('/undefined')
-      readUndefined(_input: undefined, context: RequestContext) {
-        return context.request.query;
-      }
-
-      @Get('/object')
-      readObject(_input: undefined, context: RequestContext) {
+      @Get('/:kind')
+      readQuery(_input: undefined, context: RequestContext) {
         return context.request.query;
       }
     }
@@ -1312,47 +1339,24 @@ describe('@fluojs/platform-express', () => {
     class AppModule {}
     defineModule(AppModule, { controllers: [QueryFallbackController] });
 
-    const adapter = createExpressAdapter({ host: '127.0.0.1', port: 0 }) as ExpressHttpApplicationAdapter;
-    const router = (adapter as unknown as {
-      router: {
-        use: (handler: (request: ExpressRequest, response: ExpressResponse, next: () => void) => void) => void;
-      };
-    }).router;
-
-    router.use((request, _response, next) => {
-      const mutableQuery = request.query as Record<string, unknown>;
-
-      if (request.originalUrl.startsWith('/query-fallback/undefined')) {
-        mutableQuery.flag = undefined;
-      } else if (request.originalUrl.startsWith('/query-fallback/object')) {
-        mutableQuery.nested = { unsafe: 'true' };
-      }
-
-      next();
+    const adapter = createExpressAdapter({
+      host: '127.0.0.1',
+      nativeMiddleware: [nativeMiddleware],
+      port: 0,
     });
-
     const app = await FluoFactory.create(AppModule, { adapter });
 
     try {
       await app.listen();
-      const port = getBoundPort(adapter.getServer());
-      const undefinedResponse = await requestHttp({
+      const response = await requestHttp({
         method: 'GET',
-        path: '/query-fallback/undefined?flag',
-        port,
+        path,
+        port: getBoundPort(adapter.getServer()),
       });
 
-      expect(undefinedResponse.statusCode).toBe(200);
-      expect(JSON.parse(undefinedResponse.body)).toEqual({ flag: '' });
-
-      const objectResponse = await requestHttp({
-        method: 'GET',
-        path: '/query-fallback/object?nested=1',
-        port,
-      });
-
-      expect(objectResponse.statusCode).toBe(200);
-      expect(JSON.parse(objectResponse.body)).toEqual({ nested: '1' });
+      expect(response.statusCode).toBe(200);
+      expect(readHostValue).toHaveBeenCalled();
+      expect(JSON.parse(response.body)).toEqual(expected);
     } finally {
       await app.close();
     }
