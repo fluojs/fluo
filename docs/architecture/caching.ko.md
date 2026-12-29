@@ -4,11 +4,11 @@
 
 이 문서는 `@fluojs/cache-manager`, `@fluojs/http`, 그리고 선택적인 Redis 저장소 경로 전반의 현재 캐시 계약을 정의합니다.
 
-패키지 API 시그니처, 필수 예제, 기본값, 오류 코드는 [cache-manager README](../../packages/cache-manager/README.ko.md)가 소유하며 [원자 갱신](../../packages/cache-manager/README.ko.md#원자-갱신)도 포함합니다. 이 아키텍처 문서는 별도 API 권위가 아니라 그 조합을 설명합니다.
+패키지 API 시그니처, 필수 예제, 기본값, 오류 코드는 [cache-manager README](../../packages/cache-manager/README.ko.md)가 소유하며 [원자 갱신](../../packages/cache-manager/docs/guides/atomic-operations.ko.md#원자-갱신)도 포함합니다. 이 아키텍처 문서는 별도 API 권위가 아니라 그 조합을 설명합니다.
 
 ## 모듈 및 저장소 모델
 
-`rememberCacheErrors`의 API 소유자는 [remember 저장소 오류 정책](../../packages/cache-manager/README.ko.md#remember-저장소-오류-정책)입니다. `'throw'`가 기본이며 생략/`undefined`도 같은 의미입니다. `'bypass'`는 `remember` 내부 store 읽기·쓰기 실패만 격리합니다. 다른 untyped 값은 구성 오류이며 `forRoot`는 등록 시, 동기·비동기 `forRootAsync` factory는 결과 resolve 시 검증합니다.
+`rememberCacheErrors`의 API 소유자는 [remember 저장소 오류 정책](../../packages/cache-manager/docs/guides/store-errors.ko.md#remember-저장소-오류-정책)입니다. `'throw'`가 기본이며 생략/`undefined`도 같은 의미입니다. `'bypass'`는 `remember` 내부 store 읽기·쓰기 실패만 격리합니다. 다른 untyped 값은 구성 오류이며 `forRoot`는 등록 시, 동기·비동기 `forRootAsync` factory는 결과 resolve 시 검증합니다.
 
 | 표면 | 현재 계약 | 소스 기준 |
 | --- | --- | --- |
@@ -76,9 +76,9 @@ API 원본에 NUL로 시작하는 예약 metadata key와 persistent 비용이 �
 
 Service는 삭제, reset, close 경계에 걸쳐 수용된 reducer와 queued update를 추적합니다. Reset/close는 작업 전체와 격리 연결 정리를 drain하며, 취소를 무시하는 reducer는 이 drain을 무기한 붙잡을 수 있습니다. Reducer 안에서 중첩 same-key update나 reset/close를 await하지 마세요. Reset과 경합하는 update는 `invalidated`로 거부될 수 있으므로 reset을 await한 뒤 새로 시작하세요. Dispatch 전 abort는 commit을 막지만 Redis EXEC dispatch 후 취소는 커밋된 트랜잭션을 되돌릴 수 없습니다. 완료를 기다려야 하며 `del`은 이때도 무효화 순서를 안전하게 유지합니다.
 
-Custom capability는 무효화를 동기적으로 등록하고 I/O/reducer 작업 전에 선택적 `CacheStoreUpdateOptions.admission`을 await합니다. Cache-manager는 격리 트랜잭션 client를 소유하고 disconnect하며, 공유 raw ioredis client는 [`@fluojs/redis`](../../packages/redis/README.ko.md#원시-클라이언트-접근-raw-client-access) 또는 앱 소유로 남습니다. `remember` loader 합치기 범위나 Redis 패키지 runtime API를 변경하는 것은 아닙니다.
+Custom capability는 무효화를 동기적으로 등록하고 I/O/reducer 작업 전에 선택적 `CacheStoreUpdateOptions.admission`을 await합니다. Cache-manager는 격리 트랜잭션 client를 소유하고 disconnect하며, 공유 raw ioredis client는 [`@fluojs/redis`](../../packages/redis/docs/guides/clients.ko.md#원시-클라이언트-접근-raw-client-access) 또는 앱 소유로 남습니다. `remember` loader 합치기 범위나 Redis 패키지 runtime API를 변경하는 것은 아닙니다.
 
-근거: [update 타입](../../packages/cache-manager/src/atomic-update.ts), [service lifecycle](../../packages/cache-manager/src/service.ts), [memory](../../packages/cache-manager/src/stores/memory-store.ts), [Redis](../../packages/cache-manager/src/stores/redis-store.ts), [단위/lifecycle 테스트](../../packages/cache-manager/src/cache-update.test.ts), [앱 consumer](../../packages/cache-manager/src/cache-update.consumer.test.ts), [native Redis 테스트](../../packages/cache-manager/test/redis-update.native.test.ts). [API 원본의 명령](../../packages/cache-manager/README.ko.md#원자-갱신)은 workspace 테스트와 Docker `redis:7.4-alpine` suite를 구분하며 링크가 실행 기록을 뜻하지는 않습니다.
+근거: [update 타입](../../packages/cache-manager/src/atomic-update.ts), [service lifecycle](../../packages/cache-manager/src/service.ts), [memory](../../packages/cache-manager/src/stores/memory-store.ts), [Redis](../../packages/cache-manager/src/stores/redis-store.ts), [단위/lifecycle 테스트](../../packages/cache-manager/src/cache-update.test.ts), [앱 consumer](../../packages/cache-manager/src/cache-update.consumer.test.ts), [native Redis 테스트](../../packages/cache-manager/test/redis-update.native.test.ts). [API 원본의 명령](../../packages/cache-manager/docs/guides/atomic-operations.ko.md#원자-갱신)은 workspace 테스트와 Docker `redis:7.4-alpine` suite를 구분하며 링크가 실행 기록을 뜻하지는 않습니다.
 
 ## 무효화 규칙
 

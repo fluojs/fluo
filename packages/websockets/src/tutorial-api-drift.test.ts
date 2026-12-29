@@ -87,11 +87,11 @@ describe('@fluojs/websockets tutorial API alignment', () => {
     expect(chapterKo).toContain("request.headers.get('authorization')");
   });
 
-  it('keeps the README public API overview aligned with the room service export', () => {
-    const readme = readTutorial('../README.md');
-    const readmeKo = readTutorial('../README.ko.md');
+  it('keeps the API reference aligned with the room service export', () => {
+    const reference = readTutorial('../docs/reference/api.md');
+    const referenceKo = readTutorial('../docs/reference/api.ko.md');
 
-    expect(readme).toContain('`WebSocketRoomService`: Room management contract');
-    expect(readmeKo).toContain('`WebSocketRoomService`: websocket room join');
+    expect(reference).toContain('`WebSocketRoomService`: Room management contract');
+    expect(referenceKo).toContain('`WebSocketRoomService`: websocket room join');
   });
 });

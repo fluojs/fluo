@@ -1,9 +1,6 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
+import { readGovernanceText as defaultReadText } from './package-documentation.mjs';
 
-const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const validationRootSpecifier = '@fluojs/validation';
 const validationMappedTypesSpecifier = '@fluojs/validation/mapped-types';
 const mappedTypeHelpers = new Set(['IntersectionType', 'OmitType', 'PartialType', 'PickType']);
@@ -30,7 +27,7 @@ const guidanceOwners = [
   {
     sourcePath: 'packages/validation/README.md',
     preloadHeading: '## Quick Start',
-    mappedHeading: '### Mapped DTO helpers',
+    mappedHeading: '## Mapped DTO helpers',
     preloadExamples: 2,
     defaultClass: 'EmailOnlyDto',
     defaultField: 'email',
@@ -38,7 +35,7 @@ const guidanceOwners = [
   {
     sourcePath: 'packages/validation/README.ko.md',
     preloadHeading: '## 빠른 시작',
-    mappedHeading: '### Mapped DTO 헬퍼',
+    mappedHeading: '## Mapped DTO 헬퍼',
     preloadExamples: 2,
     defaultClass: 'EmailOnlyDto',
     defaultField: 'email',
@@ -60,11 +57,6 @@ const guidanceOwners = [
     defaultField: 'address',
   },
 ];
-
-/** @param {string} relativePath */
-function defaultReadText(relativePath) {
-  return readFileSync(join(repoRoot, relativePath), 'utf8');
-}
 
 /** @param {string} source */
 function collectRootMappedTypeImports(source) {

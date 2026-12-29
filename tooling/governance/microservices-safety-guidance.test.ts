@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
+import { readGovernanceText } from './package-documentation.mjs';
 import {
   enforceMicroservicesSafetyGuidanceParity,
   enforceMicroservicesSafetyRuntimeEvidence,
@@ -87,7 +88,7 @@ describe('Microservices safety guidance governance', () => {
 
     // When / Then
     for (const relativePath of [...englishPaths, ...koreanPaths]) {
-      const companion = readFileSync(resolve(repoRoot, relativePath), 'utf8');
+      const companion = readGovernanceText(relativePath);
       expect(companion).toContain('malformed');
       expect(companion).toContain('`respond()`');
       expect(companion).toContain('transport logger');
@@ -240,7 +241,7 @@ describe('Microservices safety guidance governance', () => {
 
     for (const [requiredClaim, relativePaths] of localizedClaims) {
       for (const relativePath of relativePaths) {
-        expect(readFileSync(resolve(repoRoot, relativePath), 'utf8')).toContain(requiredClaim);
+        expect(readGovernanceText(relativePath)).toContain(requiredClaim);
       }
     }
   });

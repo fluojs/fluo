@@ -1,8 +1,8 @@
 # 리로드와 watch 상세
 
-[English](./reload-and-watch.md) · [패키지 README](../README.ko.md)
+[전체 주제](./README.ko.md) · [English](./reload-and-watch.md) · [패키지 README](../README.ko.md)
 
-이 가이드는 패키지 README의 reload 계약을 보완합니다.
+이 가이드는 패키지 관련 문서의 reload 계약을 보완합니다.
 
 ## 리로드 직렬화와 지연된 오류
 

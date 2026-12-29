@@ -1,12 +1,12 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { runCli } from '../../packages/cli/src/cli.js';
+import { readGovernanceText } from './package-documentation.mjs';
 
-const repoRoot = resolve(import.meta.dirname, '..', '..');
 const temporaryDirectories: string[] = [];
 
 afterEach(() => {
@@ -119,7 +119,7 @@ describe('CLI vocabulary governance contract', () => {
       'packages/cli/README.ko.md',
       'docs/CONTEXT.md',
       'docs/CONTEXT.ko.md',
-    ].map((path) => readFileSync(join(repoRoot, path), 'utf8'));
+    ].map((path) => readGovernanceText(path));
 
     for (const document of documents) {
       expect(document).toContain('--dry-run');

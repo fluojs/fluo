@@ -1,7 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-
 import type {
   CallExpression,
   ClassDeclaration,
@@ -34,8 +30,8 @@ import {
   transpileModule,
 } from 'typescript';
 import { describe, expect, it } from 'vitest';
+import { readGovernanceText as read } from './package-documentation.mjs';
 
-const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const passportReadmes = [
   'packages/passport/README.md',
   'packages/passport/README.ko.md',
@@ -44,10 +40,6 @@ const passportChapters = [
   'docs/architecture/auth-and-jwt.md',
   'docs/architecture/auth-and-jwt.ko.md',
 ] as const;
-
-function read(relativePath: string): string {
-  return readFileSync(resolve(repoRoot, relativePath), 'utf8');
-}
 
 function requireTypeScriptFence(markdown: string, governedIdentifier: string): string {
   const fences = Array.from(

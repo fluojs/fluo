@@ -1,14 +1,5 @@
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-
 import { describe, expect, it } from 'vitest';
-
-const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
-
-function read(relativePath: string): string {
-  return readFileSync(resolve(repoRoot, relativePath), 'utf8');
-}
+import { readGovernanceText as read } from './package-documentation.mjs';
 
 function expectIdentifiers(document: string, identifiers: readonly string[]): void {
   for (const identifier of identifiers) {

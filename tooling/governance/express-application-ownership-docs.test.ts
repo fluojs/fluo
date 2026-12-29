@@ -1,11 +1,8 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
+import { readGovernanceText as read } from './package-documentation.mjs';
 import { enforceExpressApplicationOwnershipDocs } from './express-application-ownership-docs.mjs';
 
-const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const governedDocuments = [
   ['packages/platform-express/README.md', 'You can adopt an existing Express application and pass it to the adapter.'],
   ['packages/platform-express/README.ko.md', '기존 Express application을 adapter에 전달해 채택할 수 있습니다.'],
@@ -55,10 +52,6 @@ const negativeOnlyGuidance = [
   ['packages/platform-express/README.md', 'Calling `use(...)` after bootstrap is unsupported.'],
   ['packages/platform-express/README.ko.md', 'bootstrap 이후 `use(...)`를 호출하는 방식은 지원하지 않습니다.'],
 ] as const;
-
-function read(relativePath: string): string {
-  return readFileSync(join(repoRoot, relativePath), 'utf8');
-}
 
 describe('Express application ownership migration documentation', () => {
   it('keeps source-backed ownership guidance synchronized across governed surfaces', () => {

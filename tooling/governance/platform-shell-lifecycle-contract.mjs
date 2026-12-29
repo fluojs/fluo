@@ -1,9 +1,4 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-
-const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
-
+import { readGovernanceText } from './package-documentation.mjs';
 const lifecycleContractRequirements = [
   ['packages/runtime/README.md', ['PlatformLifecycleConflictError', 'PLATFORM_LIFECYCLE_CONFLICT', 'strictly exclusive']],
   ['packages/runtime/README.ko.md', ['PlatformLifecycleConflictError', 'PLATFORM_LIFECYCLE_CONFLICT', '엄격한 exclusive']],
@@ -38,7 +33,7 @@ function assert(condition, message) {
 }
 
 export function enforcePlatformShellLifecycleContract(
-  readText = (relativePath) => readFileSync(join(repoRoot, relativePath), 'utf8'),
+  readText = readGovernanceText,
 ) {
   for (const [relativePath, requiredMarkers] of lifecycleContractRequirements) {
     const content = readText(relativePath);
@@ -52,7 +47,7 @@ export function enforcePlatformShellLifecycleContract(
 
 // Adapter observation deadlines are separate from PlatformShell overlap exclusivity above.
 export function enforceFastifyBoundedCloseDocs(
-  readText = (relativePath) => readFileSync(join(repoRoot, relativePath), 'utf8'),
+  readText = readGovernanceText,
 ) {
   for (const suffix of ['.md', '.ko.md']) {
     const path = `docs/getting-started/bootstrap-paths${suffix}`;
@@ -85,14 +80,14 @@ export function enforceFastifyBoundedCloseDocs(
 }
 
 export function enforceBunBoundedDrainDocs(
-  readText = (relativePath) => readFileSync(join(repoRoot, relativePath), 'utf8'),
+  readText = readGovernanceText,
 ) {
   for (const suffix of ['.md', '.ko.md']) {
     const path = `packages/platform-bun/README${suffix}`;
     const markdown = readText(path).replace(/<!--[\s\S]*?-->/gu, '').replace(/^```[\s\S]*?^```\s*$/gmu, '');
     const ko = suffix === '.ko.md';
-    for (const heading of ko ? ['사용 시점', '어댑터 계약'] : ['When to Use', 'Adapter Contract']) {
-      const section = markdown.match(new RegExp(`^## ${heading}\\s*\\n([\\s\\S]*?)(?=^## |(?![\\s\\S]))`, 'mu'))?.[1] ?? '';
+    for (const heading of ko ? ['개요', '어댑터 계약'] : ['Overview', 'Adapter Contract']) {
+      const section = markdown.match(new RegExp(`^## ${heading}\\s*\\n([\\s\\S]*?)(?=^#{1,2} |(?![\\s\\S]))`, 'mu'))?.[1] ?? '';
       const prose = section.replace(/`|\*\*|__/gu, '').replace(/\s+/gu, ' ');
       assert((ko ? /(?:timeout|제한 시간).*(?:caller-facing|호출자).*close\(\).*만.*(?:reject|거부)/u
         : /(?:timeout|deadline).*(?:only rejects?|rejects? only).*caller-facing.*close\(\)/iu).test(prose),

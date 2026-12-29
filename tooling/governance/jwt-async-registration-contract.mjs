@@ -1,10 +1,6 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-
 import { enforceJwtAsyncRegistrationSourceContract } from './jwt-async-registration-source-contract.mjs';
+import { readGovernanceText } from './package-documentation.mjs';
 
-const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const governedDocuments = [
   ['packages/jwt/README.md', 'en'],
   ['packages/jwt/README.ko.md', 'ko'],
@@ -218,7 +214,7 @@ function contradictionMessage(content, locale) {
 }
 
 export function enforceJwtAsyncRegistrationContract(
-  readText = (relativePath) => readFileSync(join(repoRoot, relativePath), 'utf8'),
+  readText = readGovernanceText,
 ) {
   enforceJwtAsyncRegistrationSourceContract(readText);
 

@@ -1,8 +1,8 @@
 # 원격 JWKS 검증
 
-[패키지 README](../README.ko.md#원격-jwks-검증) · [English](./remote-jwks.md)
+[전체 주제](./README.ko.md) · [관련 항목](./guides/signing.ko.md#원격-jwks-검증) · [English](./remote-jwks.md)
 
-이 가이드는 README의 원격 JWKS 설정과 검증 정책을 보완합니다.
+이 가이드는 관련 문서의 원격 JWKS 설정과 검증 정책을 보완합니다.
 
 ## Fetch budget, cache와 cleanup
 

@@ -1,6 +1,6 @@
 # Transaction lifecycle
 
-[Package README](../README.md#shutdown-and-status-contracts) · [한국어](./transaction-lifecycle.ko.md)
+[All topics](./README.md) · [Related section](./concepts/shutdown.md#shutdown-and-status-contracts) · [한국어](./transaction-lifecycle.ko.md)
 
 ## Connection and shutdown drain
 
@@ -12,4 +12,4 @@ Concurrent initialization calls on the same `PrismaService` share the outcome of
 
 `details.activeTransactionBoundaries` counts currently open outer `transaction(...)` and service `@Transaction()` boundaries that shutdown drains before `$disconnect()`. It excludes request-only `requestTransaction(...)` activity, which remains visible separately through `details.activeRequestTransactions`.
 
-See the [README's result rollback contract](../README.md#choosing-rollback-from-a-result).
+See the [guide’s result rollback contract](./guides/rollback.md#choosing-rollback-from-a-result).

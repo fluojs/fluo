@@ -6,15 +6,18 @@ compatibility: omo
 
 # Fluo contract governance
 
-Treat `docs/contracts/` and package READMEs as binding behavior before changing
+Treat `docs/contracts/`, package READMEs and their delegated topics as binding before changing
 code. Prefer standards-first, explicit, runtime-consistent behavior.
 
 Apply `docs/contracts/documentation-authority.md`: Docs is the normative framework
-contract layer for AI, and package READMEs remain its delegated package API owners.
-Keep installation, exact public imports, essential usage, defaults, and guarantee
-summaries in those READMEs and link shared contracts without duplicating API bodies
-into `docs/`. Application policies do not become framework guarantees. Route AI from CONTEXT through the
-Docs ownership table/package chooser to the owner and its execution evidence.
+contract layer for AI. Route AI from CONTEXT through the Docs ownership table/package
+chooser to the shared contract or package README. Keep installation, exact public
+imports, essential usage, brief core APIs, essential defaults, limitations and
+guarantee summaries there. For details, follow the package's local docs index
+when present to the owning topic, otherwise read the inline contract. Check its
+execution evidence. Indexes navigate; they do not own contracts. See
+`docs/reference/package-documentation.md` for templates. Application policies do
+not become framework guarantees.
 
 For each distinct contract, identify one EN/KO owner pair and expose scope,
 prerequisites, public imports, inputs, defaults, outputs, order, failures, resource

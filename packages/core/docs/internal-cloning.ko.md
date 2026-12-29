@@ -1,9 +1,9 @@
 # 내부 복제 상세
 
-[English](./internal-cloning.md) · [패키지 README](../README.ko.md)
+[전체 주제](./README.ko.md) · [English](./internal-cloning.md) · [패키지 README](../README.ko.md)
 
 `@fluojs/core/internal`의 `cloneWithFallback`과 `fallbackClone`은 prototype을 보존하는
-동일한 deep-clone 계약을 사용합니다. 이 가이드는 패키지 README를 보완합니다.
+동일한 deep-clone 계약을 사용합니다. 이 가이드는 복제 가이드를 보완합니다.
 
 Date, RegExp (`lastIndex` 포함), Map, Set, ArrayBuffer, typed array, DataView는
 내용을 복사하고 원본과 분리합니다. Node `Buffer`를 포함한 ArrayBuffer, typed array, DataView

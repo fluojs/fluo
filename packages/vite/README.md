@@ -6,17 +6,13 @@ Vite plugin and build utilities for fluo projects.
 
 Preparing for the coordinated Node 24 release? Follow the [consumer migration guide](../../docs/getting-started/migrate-node24.md) before upgrading packages.
 
-## Table of Contents
+<a id="when-to-use"></a>
 
-- [Installation](#installation)
-- [When to Use](#when-to-use)
-- [Runtime and Peer Contract](#runtime-and-peer-contract)
-- [Supported Vite Matrix](#supported-vite-matrix)
-- [Quick Start](#quick-start)
-- [Decorator Transform Boundary](#decorator-transform-boundary)
-- [Public API](#public-api)
-- [Related Packages](#related-packages)
-- [Example Sources](#example-sources)
+## Overview
+
+- when a fluo application uses Vite to build TypeScript that contains TC39 standard decorators
+- when starter projects should import the maintained decorator transform instead of copying Babel configuration inline
+- when future Vite-facing fluo build utilities need a dedicated public package boundary
 
 ## Installation
 
@@ -25,12 +21,6 @@ npm install --save-dev @fluojs/vite vite @babel/core @babel/plugin-proposal-deco
 ```
 
 `@babel/core` `>=8.0.0`, `@babel/plugin-proposal-decorators` `>=8.0.0`, `@babel/preset-typescript` `>=8.0.0`, and `vite` `>=6.2.0` are peer dependencies because `fluoDecoratorsPlugin()` loads Babel, resolves the Babel decorator plugin and TypeScript preset, and reports missing peer dependencies from the Vite `transform` hook when Vite transforms source files.
-
-## When to Use
-
-- when a fluo application uses Vite to build TypeScript that contains TC39 standard decorators
-- when starter projects should import the maintained decorator transform instead of copying Babel configuration inline
-- when future Vite-facing fluo build utilities need a dedicated public package boundary
 
 ## Runtime and Peer Contract
 
@@ -63,6 +53,12 @@ The plugin transforms `.ts`, `.tsx`, `.mts`, and `.cts` files with Babel using t
 
 The workspace and the published Babel peer baseline are on Babel 8 (`@babel/core` `>=8.0.0`, `@babel/plugin-proposal-decorators` `>=8.0.0`, `@babel/preset-typescript` `>=8.0.0`). The removed `allowDeclareFields` preset option is never passed: declaration-only and decorated TypeScript fields work without it. Babel 8 no longer enables JSX parsing implicitly for `.tsx` files, so `fluoDecoratorsPlugin()` enables it for eligible `.tsx` modules, including when a custom `babelConfigFile` is supplied.
 
+<a id="public-api"></a>
+
+## Core APIs
+
+- `fluoDecoratorsPlugin(options?)` — creates the canonical application or Vitest decorator transform.
+
 ## Decorator Transform Boundary
 
 `@fluojs/vite` owns the one decorator transform for application and Vitest module graphs. Generated non-Deno starters keep the boundary explicit:
@@ -78,16 +74,22 @@ JSX rendering remains in `.tsx` modules such as `src/page.tsx`.
 
 Re-enabling `experimentalDecorators` or relying on direct esbuild decorator handling is outside the documented fluo support contract.
 
-## Public API
+<a id="table-of-contents"></a>
 
-- `fluoDecoratorsPlugin(options?)` — creates the canonical application or Vitest decorator transform.
+## Documentation
+
+[All topics](./docs/README.md)
+
+- [Babel configuration and diagnostics](./docs/babel-configuration.md)
 
 ## Related Packages
 
 - [`@fluojs/cli`](../cli/README.md): generates starter projects that import this Vite plugin.
 - [`@fluojs/testing`](../testing/README.md): provides application testing helpers.
 
-## Example Sources
+<a id="example-sources"></a>
+
+## Examples
 
 - `packages/vite/src/index.ts`
 - `packages/vite/src/decorators-plugin.ts`

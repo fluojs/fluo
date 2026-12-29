@@ -1,10 +1,6 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-
 import { describe, expect, it } from 'vitest';
+import { readGovernanceText as read, readRepositoryText } from './package-documentation.mjs';
 
-const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const drizzleRuntimeDocumentationPaths = [
   'packages/drizzle/README.md',
   'packages/drizzle/README.ko.md',
@@ -13,10 +9,6 @@ const drizzleRuntimeDocumentationPaths = [
   'docs/reference/package-surface.md',
   'docs/reference/package-surface.ko.md',
 ] as const;
-
-function read(relativePath: string) {
-  return readFileSync(join(repoRoot, relativePath), 'utf8');
-}
 
 function expectAll(document: string, snippets: string[]) {
   for (const snippet of snippets) {
@@ -57,8 +49,8 @@ describe('runtime matrix docs contract', () => {
     expect(read('docs/CONTEXT.ko.md')).toContain('docs/reference/package-surface.md');
     expect(read('README.md')).toContain('docs/reference/package-surface.md');
     expect(read('README.ko.md')).toContain('docs/reference/package-surface.ko.md');
-    expect(read('packages/cli/README.md')).toContain('../../docs/reference/package-surface.md');
-    expect(read('packages/cli/README.ko.md')).toContain('../../docs/reference/package-surface.ko.md');
+    expect(readRepositoryText('packages/cli/README.md')).toContain('../../docs/reference/package-surface.md');
+    expect(readRepositoryText('packages/cli/README.ko.md')).toContain('../../docs/reference/package-surface.ko.md');
   });
 
   it('publishes a clear fluo new support matrix and keeps linked docs aligned to it', () => {
@@ -102,8 +94,8 @@ describe('runtime matrix docs contract', () => {
     expect(read('docs/getting-started/bootstrap-paths.ko.md')).toContain('../reference/fluo-new-support-matrix.ko.md');
     expect(read('docs/getting-started/migrate-from-nestjs.md')).toContain('../reference/fluo-new-support-matrix.md');
     expect(read('docs/getting-started/migrate-from-nestjs.ko.md')).toContain('../reference/fluo-new-support-matrix.ko.md');
-    expect(read('packages/cli/README.md')).toContain('../../docs/reference/fluo-new-support-matrix.md');
-    expect(read('packages/cli/README.ko.md')).toContain('../../docs/reference/fluo-new-support-matrix.ko.md');
+    expect(readRepositoryText('packages/cli/README.md')).toContain('../../docs/reference/fluo-new-support-matrix.md');
+    expect(readRepositoryText('packages/cli/README.ko.md')).toContain('../../docs/reference/fluo-new-support-matrix.ko.md');
   });
 
   it('keeps toolchain docs delegating runtime matrix ownership', () => {

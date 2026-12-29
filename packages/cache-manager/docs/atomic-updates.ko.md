@@ -1,6 +1,6 @@
 # 원자 갱신
 
-[패키지 README](../README.ko.md#원자-갱신) · [English](./atomic-updates.md)
+[전체 주제](./README.ko.md) · [관련 항목](./guides/atomic-operations.ko.md#원자-갱신) · [English](./atomic-updates.md)
 
 ## TTL과 retry 상세
 
@@ -12,7 +12,7 @@
 
 ## Native 검증
 
-[README](../README.ko.md#원자-갱신)의 build 및 test 명령을 따르세요. Native suite에는 Docker와 `redis:7.4-alpine`이 필요합니다. 임시 로컬 port를 쓰는 격리 container를 만들며 fixture를 사용할 수 없으면 skip하지 않고 실패합니다.
+[원자적 갱신 가이드](./guides/atomic-operations.ko.md#원자-갱신)의 build 및 test 명령을 따르세요. Native suite에는 Docker와 `redis:7.4-alpine`이 필요합니다. 임시 로컬 port를 쓰는 격리 container를 만들며 fixture를 사용할 수 없으면 skip하지 않고 실패합니다.
 
 - [Update 타입과 TTL 로직](../src/atomic-update.ts)
 - [Queue 없는 앱 consumer](../src/cache-update.consumer.test.ts)

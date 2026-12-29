@@ -4,11 +4,11 @@
 
 This document defines the current cache contract across `@fluojs/cache-manager`, `@fluojs/http`, and the optional Redis store path.
 
-Package API signatures, essential examples, defaults, and failure codes are owned by the [cache-manager README](../../packages/cache-manager/README.md), including [Atomic Updates](../../packages/cache-manager/README.md#atomic-updates). This architecture document describes their composition rather than a second API authority.
+Package API signatures, essential examples, defaults, and failure codes are owned by the [cache-manager README](../../packages/cache-manager/README.md), including [Atomic Updates](../../packages/cache-manager/docs/guides/atomic-operations.md#atomic-updates). This architecture document describes their composition rather than a second API authority.
 
 ## Module and Store Model
 
-The API owner for `rememberCacheErrors` is [remember Store Error Policy](../../packages/cache-manager/README.md#remember-store-error-policy). The default is `'throw'`, including omission/`undefined`. `'bypass'` isolates only store read/write failures inside `remember`. Other untyped values are configuration errors, validated at `forRoot` registration or when a synchronous/asynchronous `forRootAsync` factory result resolves.
+The API owner for `rememberCacheErrors` is [remember Store Error Policy](../../packages/cache-manager/docs/guides/store-errors.md#remember-store-error-policy). The default is `'throw'`, including omission/`undefined`. `'bypass'` isolates only store read/write failures inside `remember`. Other untyped values are configuration errors, validated at `forRoot` registration or when a synchronous/asynchronous `forRootAsync` factory result resolves.
 
 | Surface | Current contract | Source anchor |
 | --- | --- | --- |
@@ -76,9 +76,9 @@ The API owner lists reserved NUL-prefixed metadata keys and their persistent cos
 
 The service tracks admitted reducers and queued updates across deletion, reset, and close. Reset/close drain the whole operation and isolated connection cleanup; reducers that ignore cancellation can hold that drain indefinitely. Never await nested same-key updates or reset/close inside a reducer. Updates racing reset can reject as `invalidated`; start fresh after awaiting reset. Pre-dispatch abort blocks a commit, but cancellation after Redis EXEC dispatch cannot undo a committed transaction. Await completion; `del` still orders invalidation safely.
 
-Custom capability implementations register invalidation synchronously and await optional `CacheStoreUpdateOptions.admission` before I/O/reducer work. Cache-manager owns and disconnects isolated transaction clients; the shared raw ioredis client remains owned by [`@fluojs/redis`](../../packages/redis/README.md#raw-client-access) or the application. This does not change `remember` loader-coalescing scope or the Redis package's runtime API.
+Custom capability implementations register invalidation synchronously and await optional `CacheStoreUpdateOptions.admission` before I/O/reducer work. Cache-manager owns and disconnects isolated transaction clients; the shared raw ioredis client remains owned by [`@fluojs/redis`](../../packages/redis/docs/guides/clients.md#raw-client-access) or the application. This does not change `remember` loader-coalescing scope or the Redis package's runtime API.
 
-Evidence: [update types](../../packages/cache-manager/src/atomic-update.ts), [service lifecycle](../../packages/cache-manager/src/service.ts), [memory](../../packages/cache-manager/src/stores/memory-store.ts), [Redis](../../packages/cache-manager/src/stores/redis-store.ts), [unit/lifecycle tests](../../packages/cache-manager/src/cache-update.test.ts), [application consumer](../../packages/cache-manager/src/cache-update.consumer.test.ts), and [native Redis tests](../../packages/cache-manager/test/redis-update.native.test.ts). The [API owner's commands](../../packages/cache-manager/README.md#atomic-updates) distinguish workspace tests from the Docker `redis:7.4-alpine` suite; links are not execution receipts.
+Evidence: [update types](../../packages/cache-manager/src/atomic-update.ts), [service lifecycle](../../packages/cache-manager/src/service.ts), [memory](../../packages/cache-manager/src/stores/memory-store.ts), [Redis](../../packages/cache-manager/src/stores/redis-store.ts), [unit/lifecycle tests](../../packages/cache-manager/src/cache-update.test.ts), [application consumer](../../packages/cache-manager/src/cache-update.consumer.test.ts), and [native Redis tests](../../packages/cache-manager/test/redis-update.native.test.ts). The [API owner's commands](../../packages/cache-manager/docs/guides/atomic-operations.md#atomic-updates) distinguish workspace tests from the Docker `redis:7.4-alpine` suite; links are not execution receipts.
 
 ## Invalidation Rules
 

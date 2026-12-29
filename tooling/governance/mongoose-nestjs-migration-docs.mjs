@@ -1,8 +1,7 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readGovernanceText } from './package-documentation.mjs';
 
-const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const contractFields = [
   'application-owned-connection',
   'ambient-session-merge',
@@ -242,7 +241,7 @@ function enforceMongooseModuleRemovalSourceStructure(readText) {
 }
 
 export function enforceMongooseNestjsMigrationDocs(
-  readText = (relativePath) => readFileSync(join(repoRoot, relativePath), 'utf8'),
+  readText = readGovernanceText,
 ) {
   for (const requirement of documentationRequirements) {
     const content = readText(requirement.path);

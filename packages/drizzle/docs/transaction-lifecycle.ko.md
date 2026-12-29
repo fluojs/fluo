@@ -1,6 +1,6 @@
 # 트랜잭션 수명 주기
 
-[패키지 README](../README.ko.md#종료와-상태-계약) · [English](./transaction-lifecycle.md)
+[전체 주제](./README.ko.md) · [관련 항목](./concepts/shutdown.ko.md#종료와-상태-계약) · [English](./transaction-lifecycle.md)
 
 ## 상속된 continuation과 shutdown
 

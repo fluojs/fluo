@@ -1,6 +1,6 @@
 # Public types
 
-[Package README](../README.md#root-type-exports) · [한국어](./public-types.ko.md)
+[All topics](./README.md) · [Related section](./reference/api.md#root-type-exports) · [한국어](./public-types.ko.md)
 
 ## Root type exports
 
@@ -42,4 +42,4 @@
 | `StudioNormalizedRouteDescriptor` | Parsed route descriptor with required `graphNodeId` correlation and legacy `kind` and `params` defaults materialized. |
 | `StudioParsedInspectionSnapshot` / `StudioParsedLiveSnapshot` / `StudioParsedPayload` / `StudioParsedLiveEvent` | Parsed outputs that expose normalized route entries while preserving the legacy optional wire-input contract. |
 
-See the [README static/report compatibility contract](../README.md#staticreport-compatibility).
+See the [Static/report compatibility contract](./guides/reports.md#staticreport-compatibility).

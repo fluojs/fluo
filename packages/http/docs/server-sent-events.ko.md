@@ -1,8 +1,8 @@
 # 서버 전송 이벤트
 
-[패키지 README](../README.ko.md#서버-전송-이벤트) · [English](./server-sent-events.md)
+[전체 주제](./README.ko.md) · [관련 항목](./guides/streaming.ko.md#서버-전송-이벤트) · [English](./server-sent-events.md)
 
-이 가이드는 HTTP README의 SSE 계약과 서버 예제를 보완합니다.
+이 가이드는 HTTP 관련 문서의 SSE 계약과 서버 예제를 보완합니다.
 
 ## Managed streaming과 cleanup
 

@@ -2,13 +2,13 @@
 
 <p><strong><kbd>English</kbd></strong> <a href="./behavioral-contract-policy.ko.md"><kbd>한국어</kbd></a></p>
 
-Behavioral contracts are binding runtime promises documented in package `README.md` files, contract docs, and package level test expectations. Types describe shape. Behavioral contracts describe ordering, side effects, failure modes, lifecycle guarantees, and shutdown behavior.
+Behavioral contracts are binding runtime promises documented in package READMEs, their linked package topics, shared contracts, and package-level test expectations. Types describe shape. Behavioral contracts describe ordering, side effects, failure modes, lifecycle guarantees, and shutdown behavior.
 
 ## Rule 1: Contract Preservation
 
 - Treat every documented runtime guarantee as a maintained contract.
 - Update the implementation, documentation, and tests together when contract behavior changes.
-- Keep package `README.md` files and Korean mirrors aligned for supported operations, lifecycle guarantees, runtime invariants, and intentional limitations.
+- Keep both languages of the [owning document](./documentation-authority.md) and README summary aligned on supported operations, lifecycle guarantees, runtime invariants, and intentional limitations. Moving a contract to a package topic does not weaken it.
 - Do not merge changes that silently alter documented ordering, thrown errors, cleanup semantics, adapter behavior, or readiness behavior.
 - If a package exposes a public runtime surface, keep at least one executable test that exercises the documented behavior.
 

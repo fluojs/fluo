@@ -1,15 +1,7 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
+import { readGovernanceText as read } from './package-documentation.mjs';
 import { enforceRuntimeLifecycleNestjsMigrationDocs } from './runtime-lifecycle-nestjs-migration-docs.mjs';
-
-const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
-
-function read(relativePath: string): string {
-  return readFileSync(join(repoRoot, relativePath), 'utf8');
-}
 
 describe('NestJS runtime lifecycle migration documentation', () => {
   it('keeps the four-hook runtime contract and migration guidance synchronized', () => {

@@ -1,8 +1,8 @@
 # Passport.js 브릿지
 
-[패키지 README](../README.ko.md#passportjs-브릿지-bridge) · [English](./passport-js-bridge.md)
+[전체 주제](./README.ko.md) · [관련 항목](./guides/bridge.ko.md#passportjs-브릿지-bridge) · [English](./passport-js-bridge.md)
 
-이 가이드는 README의 bridge 등록 예제와 호환성 계약을 보완합니다.
+이 가이드는 관련 문서의 bridge 등록 예제와 호환성 계약을 보완합니다.
 
 ## Settlement와 delegation
 

@@ -1,5 +1,7 @@
 # Babel configuration and diagnostics
 
+[All topics](./README.md)
+
 <p><strong><kbd>English</kbd></strong> <a href="./babel-configuration.ko.md"><kbd>한국어</kbd></a></p>
 
 The [package README](../README.md#decorator-transform-boundary) owns the public transform contract, prerequisites and limitations. This guide expands its `babelConfigFile` usage for workspaces that need an explicit Babel configuration.

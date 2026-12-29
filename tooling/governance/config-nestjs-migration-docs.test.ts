@@ -1,20 +1,12 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
+import { readGovernanceText as read, readRepositoryText } from './package-documentation.mjs';
 import { enforceConfigNestjsMigrationDocs } from './config-nestjs-migration-docs.mjs';
-
-const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 const servicePath = 'packages/config/src/service.ts';
 
 type SingleKeyMethod = 'get' | 'getOrThrow';
-
-function read(relativePath: string): string {
-  return readFileSync(join(repoRoot, relativePath), 'utf8');
-}
 
 /**
  * Rewrites the single-key implementation line of `ConfigService.<methodName>` so a fixture can
@@ -325,20 +317,20 @@ describe('NestJS config migration documentation', () => {
     expect(typesSource).toContain('processEnv?: ConfigProcessEnv');
     expect(typesSource).toContain('schema?: ConfigSchema');
     expect(typesSource).toContain('global?: boolean');
-    expect(englishReadme).toContain('### NestJS Registration Migration');
+    expect(englishReadme).toContain('# NestJS Registration Migration');
     expect(englishReadme).toContain('ConfigModule.forRootAsync(...)');
     expect(englishReadme).toContain('NestJS `load` factories');
     expect(englishReadme).toContain('explicit `processEnv` snapshot');
     expect(englishReadme).toContain('synchronous Standard Schema');
     expect(englishReadme).toContain('`global`, not NestJS `isGlobal`');
-    expect(englishReadme).toContain('../../docs/getting-started/migrate-from-nestjs.md');
-    expect(koreanReadme).toContain('### NestJS 등록 마이그레이션');
+    expect(readRepositoryText('packages/config/README.md')).toContain('../../docs/getting-started/migrate-from-nestjs.md');
+    expect(koreanReadme).toContain('# NestJS 등록 마이그레이션');
     expect(koreanReadme).toContain('ConfigModule.forRootAsync(...)');
     expect(koreanReadme).toContain('NestJS `load` factory');
     expect(koreanReadme).toContain('명시적 `processEnv` snapshot');
     expect(koreanReadme).toContain('동기 Standard Schema');
     expect(koreanReadme).toContain('NestJS `isGlobal`이 아니라 `global`');
-    expect(koreanReadme).toContain('../../docs/getting-started/migrate-from-nestjs.ko.md');
+    expect(readRepositoryText('packages/config/README.ko.md')).toContain('../../docs/getting-started/migrate-from-nestjs.ko.md');
     expect(runtimeSource).toContain('const hasHttpAdapter = effectiveOptions.adapter !== undefined;');
     expect(runtimeSource).toContain('Application cannot listen without an HTTP adapter.');
 

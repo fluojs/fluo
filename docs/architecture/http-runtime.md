@@ -27,8 +27,8 @@ not a response-based retry. Missing routes and handler-produced 404s remain
 distinct outcomes. Middleware and guards still observe HEAD, so conditional
 requests and byte-range metadata retain their current policy.
 
-The [HTTP README](../../packages/http/README.md#opt-in-head-selection) owns the
-matching seam; the [Next README](../../packages/platform-nextjs/README.md#head-routing)
+The [HTTP Opt-in HEAD Selection](../../packages/http/docs/guides/head-requests.md#opt-in-head-selection) owns the
+matching seam; the [Next.js HEAD Routing](../../packages/platform-nextjs/docs/reference/head.md#head-routing)
 owns its opt-in transport API, body suppression, stream cleanup, and wrapper
 migration. Path wildcards remain deferred. Evidence:
 `packages/http/src/head-routing.test.ts`,
@@ -44,9 +44,9 @@ original headers and does not move authentication ahead of reading or byte limit
 An application can authenticate before its own later JSON interpretation; custom
 parser callbacks themselves still run before middleware/guards. Host-parsed
 bodies remain with their existing adapter and are not consumed by this Web path.
-The [HTTP README](../../packages/http/README.md#bounded-body-parser-policy) owns
+The [HTTP Bounded Body Parser Policy](../../packages/http/docs/reference/body-parser.md#bounded-body-parser-policy) owns
 the policy and adapter matrix; the
-[Next README](../../packages/platform-nextjs/README.md#bounded-body-parsing) owns
+[Next.js Bounded Body Parsing](../../packages/platform-nextjs/docs/reference/body-parser.md#bounded-body-parsing) owns
 configuration and wrapper migration. Regression evidence is in
 `packages/runtime/src/web-body-parser.test.ts`,
 `packages/platform-nextjs/src/body-parser.test.ts`, and the real Next production E2E.

@@ -148,7 +148,7 @@ release endpoint로 recommendations descendant를 제어합니다. 빌드된 rou
 경로에서는 이 flag를 설정하지 않으면 endpoint를 등록하지 않습니다. Browser 첫 paint는 socket의 첫 shell byte가
 아닙니다. Page handler가 필수 데이터를 `await`한다면 해당 `await`이 끝나기 전에는
 stream을 시작할 수 없습니다. 테스트한 압축 경계는
-[Fastify streaming 레시피](../../packages/platform-fastify/README.ko.md#스트리밍-응답)에 있으며
+[Fastify streaming 레시피](../../packages/platform-fastify/docs/guides/native.ko.md#스트리밍-응답)에 있으며
 테스트하지 않은 cloud proxy에 대한 보장은 아닙니다.
 
 ## Long-session source and verification

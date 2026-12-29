@@ -88,9 +88,9 @@ fluo 에코시스템에 추가되는 모든 새로운 ORM 연동 패키지는 �
 | 경계 | 현재 동작 | 소스 기준 |
 | --- | --- | --- |
 | Explicit-target `@Transaction(...)` 경계 | 패키지 wrapper를 선택하고 메서드를 해당 transaction runner로 감싸며 결과 client/session을 ALS에 바인딩합니다. | `packages/prisma/src/service.ts`, `packages/drizzle/src/database.ts`, `packages/mongoose/src/connection.ts` |
-| 수동 Prisma 경계 | `PrismaService.transaction(...)`은 `fn`을 `$transaction(...)` 내부에서 실행하고 트랜잭션 클라이언트를 ALS에 바인딩합니다. 인자와 반환값은 [Prisma API](../../packages/prisma/README.ko.md#공개-api-개요)가 소유합니다. | `packages/prisma/src/service.ts` |
-| 수동 Drizzle 경계 | `DrizzleDatabase.transaction(...)`은 `fn`을 `database.transaction(...)` 내부에서 실행하고 트랜잭션 데이터베이스를 ALS에 바인딩합니다. 인자와 반환값은 [Drizzle API](../../packages/drizzle/README.ko.md#공개-api-개요)가 소유합니다. | `packages/drizzle/src/database.ts` |
-| 수동 Mongoose 경계 | `MongooseConnection.transaction(...)`은 `connection.transaction(...)`에 위임하거나 수동 `startTransaction()` 사이클을 관리합니다. 인자와 반환값은 [Mongoose API](../../packages/mongoose/README.ko.md#공개-api)가 소유합니다. | `packages/mongoose/src/connection.ts` |
+| 수동 Prisma 경계 | `PrismaService.transaction(...)`은 `fn`을 `$transaction(...)` 내부에서 실행하고 트랜잭션 클라이언트를 ALS에 바인딩합니다. 인자와 반환값은 [Prisma API](../../packages/prisma/docs/reference/api.ko.md#공개-api-개요)가 소유합니다. | `packages/prisma/src/service.ts` |
+| 수동 Drizzle 경계 | `DrizzleDatabase.transaction(...)`은 `fn`을 `database.transaction(...)` 내부에서 실행하고 트랜잭션 데이터베이스를 ALS에 바인딩합니다. 인자와 반환값은 [Drizzle API](../../packages/drizzle/docs/reference/api.ko.md#공개-api-개요)가 소유합니다. | `packages/drizzle/src/database.ts` |
+| 수동 Mongoose 경계 | `MongooseConnection.transaction(...)`은 `connection.transaction(...)`에 위임하거나 수동 `startTransaction()` 사이클을 관리합니다. 인자와 반환값은 [Mongoose API](../../packages/mongoose/docs/reference/api.ko.md#공개-api)가 소유합니다. | `packages/mongoose/src/connection.ts` |
 
 Drizzle fail-open fallback은 등록된 database handle이 `database.transaction(...)`을 노출하지 않고 `strictTransactions`가 `false`일 때만 적용됩니다. 이 모드에서 `transaction(...)`과 `requestTransaction(...)`은 callback을 root handle에서 직접 실행하므로 local fake나 점진적 migration 경로는 계속 사용할 수 있지만 rollback 원자성은 없습니다. Fallback callback에서도 root handle은 ALS에 바인딩됩니다. 따라서 중첩 boundary는 이 비원자적 context를 재사용하고, 중첩 request 작업은 ambient request abort signal을 관찰하며, 중첩 직접 callback은 `dispose(database)` 전에 소유 shutdown drain에 남습니다. 누락된 `database.transaction(...)` method를 거부하려면 `strictTransactions: true`를 설정하세요. Method가 없을 때 readiness는 `not-ready`가 되고 helper는 예외를 던집니다. 기존 드라이버가 callback을 await하는지는 검증하지 않습니다.
 
@@ -104,7 +104,7 @@ Mongoose connection ownership은 애플리케이션에 남아 있습니다. `Mon
 
 ## 반환값 기반 롤백
 
-이 절은 세 wrapper의 opt-in `shouldRollback`과 공유 transaction owner의 rollback-only 계약을 소유합니다. 공개 import, 정확한 인자 위치와 타입이 지정된 소비자 예제는 [Prisma](../../packages/prisma/README.ko.md#반환값으로-롤백-선택), [Drizzle](../../packages/drizzle/README.ko.md#반환값으로-롤백-선택), [Mongoose](../../packages/mongoose/README.ko.md#반환값으로-롤백-선택) README가 소유합니다.
+이 절은 세 wrapper의 opt-in `shouldRollback`과 공유 transaction owner의 rollback-only 계약을 소유합니다. 공개 import, 정확한 인자 위치와 타입이 지정된 소비자 예제는 [Prisma](../../packages/prisma/docs/guides/rollback.ko.md#반환값으로-롤백-선택), [Drizzle](../../packages/drizzle/docs/guides/rollback.ko.md#반환값으로-롤백-선택), [Mongoose](../../packages/mongoose/docs/guides/rollback.ko.md#반환값으로-롤백-선택) README가 소유합니다.
 
 | 계약 필드 | 동작 |
 | --- | --- |

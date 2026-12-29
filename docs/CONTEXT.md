@@ -2,7 +2,7 @@
 
 <!-- fluo:cache-http-key-strategy: default=route+query;route=query-insensitive-opt-in;full=removed -->
 
-Framework guarantees remain in the contracts and package READMEs indexed below.
+Framework guarantees remain in the shared contracts, package READMEs and linked package topics.
 
 Framework recipes: [one-pass configuration](./guides/config-bootstrap.md), [Next.js hosting](./guides/nextjs-hosting.md), [core metadata](./reference/core-metadata.md).
 
@@ -14,9 +14,9 @@ For dedicated subscriber connections and shutdown, see [Redis Pub/Sub](./guides/
 
 For Slack and Discord registration and readiness, see [chat delivery](./guides/chat-delivery.md).
 
-For `rememberCacheErrors: 'throw' | 'bypass'` (default `'throw'`), follow the [cache-manager API owner](../packages/cache-manager/README.md#remember-store-error-policy) and [caching architecture](./architecture/caching.md). Bypass contains only `remember` store reads/writes while preserving loader failure identity, same-instance coalescing/invalidation, and once-per-caller privacy-safe error observations.
+For `rememberCacheErrors: 'throw' | 'bypass'` (default `'throw'`), follow the [cache-manager API owner](../packages/cache-manager/docs/guides/store-errors.md#remember-store-error-policy) and [caching architecture](./architecture/caching.md). Bypass contains only `remember` store reads/writes while preserving loader failure identity, same-instance coalescing/invalidation, and once-per-caller privacy-safe error observations.
 
-Direct ioredis cache clients satisfy `RedisCompatibleClient` without adapters or type assertions; the application owns their connection lifecycle. The [Redis client API contract](../packages/cache-manager/README.md#redis-storage) and [NestJS migration example](./getting-started/migrate-from-nestjs.md#cache-manager-ttl-key-visibility-and-store-ownership-migration) are checked with the actual installed ioredis types and all six EN/KO snippets by [consumer regression tests](../packages/cache-manager/src/redis-client.consumer.test.ts). The public scan seam follows reset's MATCH/COUNT call while preserving legacy custom clients.
+Direct ioredis cache clients satisfy `RedisCompatibleClient` without adapters or type assertions; the application owns their connection lifecycle. The [Redis client API contract](../packages/cache-manager/docs/guides/redis-storage.md#redis-storage) and [NestJS migration example](./getting-started/migrate-from-nestjs.md#cache-manager-ttl-key-visibility-and-store-ownership-migration) are checked with the actual installed ioredis types and all six EN/KO snippets by [consumer regression tests](../packages/cache-manager/src/redis-client.consumer.test.ts). The public scan seam follows reset's MATCH/COUNT call while preserving legacy custom clients.
 
 > **Deno: Removed.** `@fluojs/platform-deno`, `@fluojs/websockets/deno`, and the CLI Deno targets are removed from the active workspace ([#3938](https://github.com/fluojs/fluo/issues/3938)). Every published `@fluojs/platform-deno` version (all 18, final `2.0.2`) is deprecated on npm (observed 2026-11-03). Deno material below is archived history, not maintained API; follow the [Deno migration guide](./getting-started/migrate-from-deno.md).
 
@@ -91,7 +91,7 @@ Use the [knowledge index](./knowledge-index.json) to resolve a contract ID to it
 
 The [Health and Readiness Contract](./contracts/health-and-readiness.md) owns the normative health contract below; [Lifecycle & Shutdown Guarantees](./architecture/lifecycle-and-shutdown.md) owns startup, terminal admission, cleanup, and host shutdown boundaries. This index summarizes those contracts without redefining them.
 
-Docs is the normative framework contract layer for AI. Read constraints in this CONTEXT, use the [documentation map](./README.md#source-ownership) and [package chooser](./reference/package-chooser.md) to find the owning Docs or delegated package README, then read its contract and implementation, test, and execution evidence. Package READMEs remain owners of installation, public APIs, defaults, and limitations without duplication into `docs/`. The [documentation authority policy](./contracts/documentation-authority.md) defines concise Markdown fields for scope, inputs, outputs, defaults, order, failures, resource ownership, limitations, public imports, prerequisites, and evidence.
+Docs is the normative framework contract layer for AI. Read constraints in this CONTEXT, then use the [documentation map](./README.md#source-ownership) and [package chooser](./reference/package-chooser.md) to find the shared contract or package README. For package details, follow `./docs/README.md` when linked and open the owning topic. Otherwise read the inline contract. Compare the owner with implementation, tests, and execution evidence. The [documentation authority policy](./contracts/documentation-authority.md) defines concise Markdown fields for scope, inputs, outputs, defaults, order, failures, resource ownership, limitations, public imports, prerequisites, and evidence.
 
 The [short HTTP exercise](https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/tutorial/index.mdx) and [initial executable checkpoints](../examples/fluo-blog/README.md) cover routing, DI and validation. Website guide paths in this index are relative to [fluo-docs](https://github.com/fluojs/fluo-docs), not this repository.
 
@@ -99,7 +99,7 @@ Check the owning contract against implementation and tests, then update both loc
 
 <!-- fluo:docs-navigation:end -->
 
-For unsupported NestJS cache patterns, follow the [cache-manager migration table](../packages/cache-manager/README.md#nestjs-cache-migration) and [migration guide](./getting-started/migrate-from-nestjs.md#cache-manager-ttl-key-visibility-and-store-ownership-migration). These owners cover method-only `@CacheTTL`/`@CacheKey`, the single-store-per-registration boundary for `stores`/Keyv, manual cache code conversion after `fluo migrate`, and HTTP-only automatic interception with explicit `CacheService` calls for WebSocket/microservice handlers.
+For unsupported NestJS cache patterns, follow the [cache-manager migration table](../packages/cache-manager/docs/guides/nestjs-migration.md#nestjs-cache-migration) and [migration guide](./getting-started/migrate-from-nestjs.md#cache-manager-ttl-key-visibility-and-store-ownership-migration). These owners cover method-only `@CacheTTL`/`@CacheKey`, the single-store-per-registration boundary for `stores`/Keyv, manual cache code conversion after `fluo migrate`, and HTTP-only automatic interception with explicit `CacheService` calls for WebSocket/microservice handlers.
 
 For validation DTO `Symbol.metadata` preload and mapped DTO source constructor
 and default boundaries, follow the [validation README](../packages/validation/README.md#quick-start)
@@ -145,7 +145,7 @@ App resources use their existing React subtree/effect cleanup; see
 Ordinary credentialed navigation and back/forward
 still require HTTP approval. The linked contract owns eligibility, freshness, and fallback.
 
-For atomic cache mutation, start at the [cache-manager API owner](../packages/cache-manager/README.md#atomic-updates), then [caching architecture](./architecture/caching.md#atomic-update-coordination), [update types](../packages/cache-manager/src/atomic-update.ts), and [service admission/drain](../packages/cache-manager/src/service.ts). `update` is a pure single-key reducer with fixed-expiry preservation, not `remember` loader coalescing or application domain policy. Memory coordinates one shared store instance; Redis requires explicit cache-side opt-in and isolated WATCH transactions via the existing [raw client seam](../packages/redis/README.md#raw-client-access). The README owns TTL/error/metadata/cancellation limits and test commands, including the Docker native suite; source links do not imply executed verification.
+For atomic cache mutation, start at the [cache-manager API owner](../packages/cache-manager/docs/guides/atomic-operations.md#atomic-updates), then [caching architecture](./architecture/caching.md#atomic-update-coordination), [update types](../packages/cache-manager/src/atomic-update.ts), and [service admission/drain](../packages/cache-manager/src/service.ts). `update` is a pure single-key reducer with fixed-expiry preservation, not `remember` loader coalescing or application domain policy. Memory coordinates one shared store instance; Redis requires explicit cache-side opt-in and isolated WATCH transactions via the existing [raw client seam](../packages/redis/docs/guides/clients.md#raw-client-access). The README owns TTL/error/metadata/cancellation limits and test commands, including the Docker native suite; source links do not imply executed verification.
 
 The [HTTP dependency security update](./reference/dependency-security-update.md) distinguishes root and isolated benchmark resolution from the published Fastify/Express consumer graph, records the nine upstream advisories, and explains application-owned transitive lockfile updates.
 
@@ -171,7 +171,7 @@ application and integration boundaries. `decode` remains unverified inspection.
 
 For result-based rollback, first read the [shared transaction owner contract](./architecture/transactions.md#result-based-rollback). The separate `TransactionBoundaryOptions<T = unknown>.shouldRollback` in Prisma, Drizzle, and Mongoose is a consumer-defined synchronous predicate, not a global `Result` shape. An explicit root failure returns the same value after native rollback and cleanup succeed. A nested opted-in failure returns its original value while marking the owner sticky rollback-only; unless the root also rejects its own result, `TransactionRollbackOnlyError` carries the first nested failure as `result: unknown`. Unsupported fallback/legacy targets reject with `TransactionRollbackCapabilityError` before the callback, and native errors are not hidden. Rollback discards hooks; native callback retries use fresh owners. Ordinary caught nested exceptions retain existing commit/hook behavior. External raw transactions, Redis `MULTI/EXEC`, savepoints, and added durability guarantees are unsupported. Each package README owns exact argument positions and consumer examples.
 
-Prisma, Drizzle, and Mongoose `afterCommit` ordering, native capability, nesting/retries, post-commit failures, and shutdown are owned by the [Transaction Context Contract](./architecture/transactions.md#after-commit-work). Read the [Prisma](../packages/prisma/README.md#cache-invalidation-after-commit), [Drizzle](../packages/drizzle/README.md#cache-invalidation-after-commit), and [Mongoose](../packages/mongoose/README.md#cache-invalidation-after-commit) READMEs for public arguments and cache invalidation usage. Verification targets are each package's `packages/*/src/after-commit.test.ts`, `tooling/governance/after-commit-contract.test.ts`, and native `packages/prisma/fixtures/after-commit/`; actual execution results require a separate receipt. Redis commit tracking, DB+Redis atomicity, and crash/network exactly-once guarantees are excluded.
+Prisma, Drizzle, and Mongoose `afterCommit` ordering, native capability, nesting/retries, post-commit failures, and shutdown are owned by the [Transaction Context Contract](./architecture/transactions.md#after-commit-work). Read the [Prisma](../packages/prisma/docs/guides/after-commit.md#cache-invalidation-after-commit), [Drizzle](../packages/drizzle/docs/guides/after-commit.md#cache-invalidation-after-commit), and [Mongoose](../packages/mongoose/docs/guides/after-commit.md#cache-invalidation-after-commit) READMEs for public arguments and cache invalidation usage. Verification targets are each package's `packages/*/src/after-commit.test.ts`, `tooling/governance/after-commit-contract.test.ts`, and native `packages/prisma/fixtures/after-commit/`; actual execution results require a separate receipt. Redis commit tracking, DB+Redis atomicity, and crash/network exactly-once guarantees are excluded.
 
 ## Decorator Default Audit
 
@@ -257,7 +257,7 @@ Full PR retains full locked-primary Node 24 verification, exact `24.11.0` and lo
 
 ## Next.js Hosting
 
-For canonical imports, start at the [Next public API and migration owner](../packages/platform-nextjs/README.md#api-migration):
+For canonical imports, start at the [Next public API and migration owner](../packages/platform-nextjs/docs/guides/migration.md#api-migration):
 root `NextHttpApplicationAdapter.create(options)` and `defineNextApplication`,
 App/Pages lazy bridges on `/app-router` and `/pages-router`, compiler on
 `/next-config`. Adapter method aliases are removed; Next route exports remain.
@@ -275,14 +275,14 @@ The [package surface](./reference/package-surface.md) and
 [release publish list](./contracts/release-governance.md#intended-publish-surface)
 include this adapter.
 
-The [Next README Options section](../packages/platform-nextjs/README.md#options)
+The [Next.js Options](../packages/platform-nextjs/docs/reference/options.md#options)
 owns the public adapter option contract. The constructor and
 `NextHttpApplicationAdapter.create()` accept only `undefined` or
 `'explicit-or-get'` for `headRouting` and only `undefined` or a primitive boolean
 for `rawBody`. Invalid values synchronously throw the root-exported
 `InvalidNextAdapterOptionError`.
 
-For methods that allow a body, the [Pages Router body rules](../packages/platform-nextjs/README.md#pages-router)
+For methods that allow a body, the [Pages Router body rules](../packages/platform-nextjs/docs/guides/pages-router.md#pages-router)
 distinguish an absent body (neither `Content-Length` nor `Transfer-Encoding`)
 from an explicit zero-byte stream (`Content-Length: 0` or chunked framing with
 only the final chunk). The bridge reads the body on demand and drains any
@@ -292,10 +292,10 @@ for real HTTP coverage.
 
 For `text/event-stream` responses with a body, Pages Router sends the committed
 response headers before the first SSE frame, without an initial event or
-heartbeat. See the [Pages Router contract](../packages/platform-nextjs/README.md#pages-router)
+heartbeat. See the [Pages Router contract](../packages/platform-nextjs/docs/guides/pages-router.md#pages-router)
 and its [native transport regression](../packages/platform-nextjs/src/pages-bridge.test.ts).
 
-The [Pages response transfer contract](../packages/platform-nextjs/README.md#pages-router)
+The [Pages response transfer contract](../packages/platform-nextjs/docs/guides/pages-router.md#pages-router)
 covers Web body cancellation and preservation of the original transfer error.
 [`pages-bridge.test.ts`](../packages/platform-nextjs/src/pages-bridge.test.ts)
 exercises header and write failures, including rejection during cancellation.
@@ -311,7 +311,7 @@ The Next README above owns the API; executable evidence is
 `packages/platform-nextjs/e2e/next.test.mjs`.
 
 For GET-only Fluo routes, explicitly select
-[`headRouting: 'explicit-or-get'`](../packages/platform-nextjs/README.md#head-routing)
+[`headRouting: 'explicit-or-get'`](../packages/platform-nextjs/docs/reference/head.md#head-routing)
 to support Next auto-HEAD and direct HEAD without an application wrapper.
 The [shared HTTP matching contract](./architecture/http-runtime.md#opt-in-head-route-selection)
 keeps HEAD visible and never retries a handler-produced 404.
@@ -323,7 +323,7 @@ Evidence lives in `packages/http/src/head-routing.test.ts`,
 `packages/platform-nextjs/e2e/next.test.mjs`.
 
 The opt-in compiler scope and SSR module path preservation contract belongs to
-the [Next package README](../packages/platform-nextjs/README.md#decorator-compiler-wiring).
+the [Next.js Decorator Compiler Wiring](../packages/platform-nextjs/docs/guides/decorators.md#decorator-compiler-wiring).
 `withFluoNextBackend` options `include`/`exclude` and `preserveModulePaths`
 do not change existing defaults. Execution evidence is linked from the
 [helper regressions](../packages/platform-nextjs/src/next-config.test.ts) and
@@ -332,10 +332,10 @@ do not change existing defaults. Execution evidence is linked from the
 ## Bounded Body Parser Policy
 
 For text/custom parsing without Content-Type changes, start at the
-[HTTP policy and adapter matrix](../packages/http/README.md#bounded-body-parser-policy)
+[HTTP policy and adapter matrix](../packages/http/docs/reference/body-parser.md#bounded-body-parser-policy)
 and [HTTP materialization boundary](./architecture/http-runtime.md#body-parser-boundary).
 Runtime Web helpers implement the policy; Next and the Workers adapter expose it.
-The [Next usage guide](../packages/platform-nextjs/README.md#bounded-body-parsing)
+The [Next usage guide](../packages/platform-nextjs/docs/reference/body-parser.md#bounded-body-parsing)
 explains path-specific default delegation and removal of Request reconstruction.
 Reading and byte limits still precede middleware/guards; authenticate explicitly
 before later application-owned JSON interpretation. Evidence is in the runtime,
@@ -362,7 +362,7 @@ For a NestJS migration, start with the [NestJS migration map](./getting-started/
 
 To migrate NestJS `app.enableShutdownHooks()` for Node SIGINT/SIGTERM shutdown, explicitly pass `createNodeShutdownSignalRegistration()` from `@fluojs/platform-nodejs` as Factory `shutdownRegistration`. `FluoFactory.create(...)` never selects Node signals implicitly. Bun uses its own host callback; hosts such as Cloudflare Workers call `app.close(signal?)` from their own shutdown events. Do not add Node process-signal wiring to the portable runtime. Fluo lifecycle hooks complete before `adapter.close(signal?)`, so completed listener-close or drain work belongs at the adapter or host shutdown boundary.
 
-Queue producer idempotency is documented in `packages/queue/README.md` and `packages/queue/README.ko.md`: the public Queue facade accepts a caller-owned `deduplicationKey` and deterministically maps it to a BullMQ-safe job id, so notification identities containing colons or numeric-only values remain deduplicable.
+See the [Queue dispatch contract](../packages/queue/docs/reference/dispatch.md) for producer idempotency: the public Queue facade accepts a caller-owned `deduplicationKey` and deterministically maps it to a BullMQ-safe job id, so notification identities containing colons or numeric-only values remain deduplicable.
 
 For NestJS HTTP pipeline migration, portable bootstrap `middleware` implements `handle(MiddlewareContext, next)`; keep Express `(req, res, next)` handlers at the Express adapter boundary with `ExpressHttpApplicationAdapter.create({ nativeMiddleware: [...] })`.
 
@@ -509,7 +509,7 @@ Fastify adapter discoverability is split across `packages/platform-fastify/READM
 
 Realtime Socket.IO discoverability is split across `packages/socket.io/README.md`, [`docs/reference/package-chooser.md`](./reference/package-chooser.md), NestJS migration docs: the package README documents `SocketIoModule.forRoot(...)`, the runtime-neutral `SocketIoHandshakeRequest` root type, guard acceptance for `true` / `undefined` / no return and rejection for `false` / `SocketIoGuardRejection`, deny-by-default CORS, positive-integer numeric option validation, consistent configured-transport enforcement on Node-backed and Bun engine paths, the Node.js `>=24.0.0 <27` server-backed and official Bun engine runtime limits, Bun static CORS plus all-runtime no-`serverBacked` gateway caveats, namespace-versus-Engine.IO-path mapping and singleton-only gateway discovery, unsupported Deno/Workers status, adapter-owned/shared HTTP listener ownership during shutdown, bounded accepted-work drain plus force-disconnect/retry semantics, explicit ACK callback handling because Socket.IO gateway return values are ignored, raw `SOCKETIO_SERVER` migration seams for native multi-room/volatile emits, and the `@fluojs/websockets` companion decorator requirement; [`docs/reference/package-surface.md`](./reference/package-surface.md) carries the canonical `@fluojs/socket.io` runtime limitation summary.
 
-For room helper namespace selection, follow the owning [Room Management contract](../packages/socket.io/README.md#room-management): `broadcastToRoom` needs an explicit or handler namespace; `joinRoom` and `leaveRoom` can find the socket by ID when both are absent; `getRooms(socketId)` takes no namespace argument and returns a registry snapshot or an empty set for an unregistered ID.
+For room helper namespace selection, follow the owning [Room Management contract](../packages/socket.io/docs/guides/rooms.md#room-management): `broadcastToRoom` needs an explicit or handler namespace; `joinRoom` and `leaveRoom` can find the socket by ID when both are absent; `getRooms(socketId)` takes no namespace argument and returns a registry snapshot or an empty set for an unregistered ID.
 
 Realtime WebSockets discoverability is split across `packages/websockets/README.md`, [`docs/reference/package-surface.md`](./reference/package-surface.md), and [`docs/reference/package-chooser.md`](./reference/package-chooser.md): the package README documents the runtime-neutral root `@fluojs/websockets` authoring surface and Node registration through `NodeWebSocketModule.forRoot(...)` with the token-only `NodeWebSocketGatewayLifecycleService` from `@fluojs/websockets/node`, runtime-specific subpaths `@fluojs/websockets/node`, `@fluojs/websockets/bun`, `@fluojs/websockets/cloudflare-workers` (the removed `@fluojs/websockets/deno` subpath existed through WebSockets 2.x), the shared gateway decorator and metadata authoring primitives owned only by the root while runtime subpaths own registration and runtime-specific projections, room management through `WebSocketRoomService` as a type-only contract implemented by the runtime lifecycle service and injected via `@Inject(...)` with `NodeWebSocketGatewayLifecycleService` from `@fluojs/websockets/node`, or the matching `*WebSocketGatewayLifecycleService` token on another runtime subpath, room broadcast backpressure applied only by the Node.js-backed adapter while fetch-style runtimes do not apply a backpressure policy to room broadcasts, normalized text/binary payload dispatch with positional `(payload, socket, request, socketId)` message inputs, typed runtime seams for upgrade context/guard/rejection and gateway descriptors, native host/socket/binding types owned by platform packages, Node `IncomingMessage` versus fetch-style `Request` upgrade guard typing, rejected pre-upgrade guard outcomes through booleans, structured rejection objects, or thrown HTTP exceptions, ignored raw WebSocket handler return values with explicit socket-send replies by default and opt-in `{ event, data? }` replies through `replies: { mode: 'event-envelope' }`, terminal Node shutdown admission rechecked immediately before upgrade acceptance, and retained per-connection lifecycle state that keeps disconnect cleanup queued before or during shutdown inside the bounded drain.
 
@@ -809,4 +809,4 @@ existing explicit `useRouter().refresh()` still resets page state after approval
 
 The canonical dirty/pending entry is `useNavigationGuard({ when })` in the existing provider. GET/prefetch adoption/form cancellation follow permission; only the current token can stay/proceed. Guard-only providers recover tagged history, while untagged/cross-document remains native. Session revocation supersedes decision UI; drafts are not persisted. Distinguish explicit refresh page-local reset from form-refresh preservation.
 
-Follow the [owning navigation contract](./contracts/react-navigation-payload.md#navigation-permission) → [React API owner](../packages/react/README.md#navigation-permission) → [migration](./getting-started/migrate-react-navigation-guards.md) → example and packaged-starter guard browsers.
+Follow the [owning navigation contract](./contracts/react-navigation-payload.md#navigation-permission) → [React API owner](../packages/react/docs/concepts/navigation-protocol.md#navigation-permission) → [migration](./getting-started/migrate-react-navigation-guards.md) → example and packaged-starter guard browsers.

@@ -1,6 +1,6 @@
 # Typegen 검증
 
-[패키지 README](../README.ko.md#react-page-type-generation) · [English](./typegen-verification.md)
+[전체 주제](./README.ko.md) · [관련 항목](./guides/react-typegen.ko.md#react-page-type-generation) · [English](./typegen-verification.md)
 
 ## Watch 설정과 publication
 

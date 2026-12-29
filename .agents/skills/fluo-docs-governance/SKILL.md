@@ -7,7 +7,7 @@ compatibility: omo
 # Fluo docs governance
 
 Maintain parity across root READMEs, `docs/`, example READMEs, and package
-READMEs.
+READMEs, local indexes and topic pages.
 The official website in [fluo-docs](https://github.com/fluojs/fluo-docs) is English-only.
 Do not add localized website files or locale selection. Old `/en/docs` and
 `/ko/docs` URLs redirect to the canonical `/docs` pages.
@@ -20,12 +20,16 @@ evidence and passing docs CI. Keep raw commands, identifiers, paths, URLs, and
 logs untranslated.
 
 Follow `docs/contracts/documentation-authority.md` and the source ownership table
-in `docs/README.md`. Docs is the normative framework contract layer for AI,
-including delegated package API owners in package READMEs. Keep their installation,
-public imports, essential usage, defaults, and guarantee summaries; link shared
-contracts instead of duplicating API bodies into `docs/` or leaving only links.
-AI reads CONTEXT, the ownership table/package chooser, the owning contract, then
-implementation, tests, and execution evidence. Application policies are not framework guarantees.
+in `docs/README.md`. Docs is the normative framework contract layer for AI.
+Use `docs/reference/package-documentation.md` for package templates. Keep installation,
+public imports, essential usage, brief core APIs, essential defaults, limitations and
+guarantee summaries in the README. A short package may keep all contracts inline.
+Otherwise link the same-language `docs/README.md` or `docs/README.ko.md` from the
+package README. Each index links directly to every local topic, including flat
+files, without copying contract text. Link shared contracts instead of duplicating them.
+AI reads CONTEXT, the ownership table/package chooser, the owning contract (following
+the package index where relevant), then implementation, tests, and execution evidence.
+Application policies are not framework guarantees.
 
 Use the authority policy's concise Markdown fields for scope, prerequisites,
 public imports, inputs, defaults, outputs, order, failures, resource ownership,

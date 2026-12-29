@@ -1,15 +1,10 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
+import { readGovernanceText as readSource } from './package-documentation.mjs';
 import {
   enforceNoRootMappedTypeImports,
   enforceValidationMappedTypesImportBoundary,
 } from './validation-mapped-types-import-boundary.mjs';
-
-function readSource(sourcePath: string) {
-  return readFileSync(join(import.meta.dirname, '../..', sourcePath), 'utf8');
-}
 
 function fixtureReader(sourcePath: string, mutate: (source: string) => string) {
   return (relativePath: string) => {
@@ -59,7 +54,7 @@ describe('validation mapped-type import boundary governance', () => {
         ? korean ? '## 빠른 시작' : '## Quick Start'
         : korean ? '## Decorator metadata 사전 로드 순서' : '## Decorator metadata preload ordering',
       readme
-        ? korean ? '### Mapped DTO 헬퍼' : '### Mapped DTO helpers'
+        ? korean ? '## Mapped DTO 헬퍼' : '## Mapped DTO helpers'
         : '### Nested DTO and Mapped Type Rewrites',
     ];
 

@@ -10,7 +10,7 @@ import { MongooseConnection } from '@fluojs/mongoose';
 const packageRoot = resolve(import.meta.dirname, '..');
 const require = createRequire(import.meta.url);
 
-function readmeExample(file: string): string {
+function manualSessionExample(file: string): string {
   const markdown = readFileSync(resolve(packageRoot, file), 'utf8');
   const examples = [...markdown.matchAll(/```ts\n([\s\S]*?)```/gu)]
     .flatMap((match) => match[1]?.includes('export class AdvancedRepository') ? [match[1]] : []);
@@ -67,9 +67,9 @@ export function run(conn: ConstructorParameters<typeof AdvancedRepository>[0]) {
   return run;
 }
 
-describe.each(['README.md', 'README.ko.md'])('%s manual session consumer', (file) => {
+describe.each(['docs/guides/manual-transactions.md', 'docs/guides/manual-transactions.ko.md'])('%s manual session consumer', (file) => {
   it('AdvancedRepository: real public Mongoose types compile in strict mode', () => {
-    const source = readmeExample(file);
+    const source = manualSessionExample(file);
 
     const errors = diagnostics(source);
 
@@ -77,7 +77,7 @@ describe.each(['README.md', 'README.ko.md'])('%s manual session consumer', (file
   });
 
   it.each(['native', 'absent'] as const)('customOperation: %s session preserves native query options', async (mode) => {
-    const run = executableExample(readmeExample(file));
+    const run = executableExample(manualSessionExample(file));
     const client = new mongoose.mongo.MongoClient('mongodb://127.0.0.1:27017');
     const session = client.startSession();
     const connection = mongoose.createConnection();
@@ -110,7 +110,7 @@ describe.each(['README.md', 'README.ko.md'])('%s manual session consumer', (file
   });
 
   it('customOperation: non-native ambient session rejects before executing a query', async () => {
-    const run = executableExample(readmeExample(file));
+    const run = executableExample(manualSessionExample(file));
     const connection = mongoose.createConnection();
     const User = connection.model('User', new mongoose.Schema({ status: String }));
     const query = User.find({ status: 'active' });

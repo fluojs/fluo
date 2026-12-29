@@ -1,15 +1,7 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
+import { readGovernanceText as read } from './package-documentation.mjs';
 import { enforceEmailLifecycleDocsContract, enforceSlackDocsContract } from './email-lifecycle-docs-contract.mjs';
-
-const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
-
-function read(relativePath: string): string {
-  return readFileSync(join(repoRoot, relativePath), 'utf8');
-}
 
 it('rejects a Korean claim that delivery cannot proceed without startup verification', () => {
   const path = 'docs/reference/package-surface.ko.md';
@@ -151,7 +143,7 @@ describe('Email lifecycle documentation contract', () => {
         return '- **`@fluojs/email`**: `stopping`, `stopped`, and `failed` reject with `EmailLifecycleError`.';
       }
 
-      return readFileSync(join(repoRoot, relativePath), 'utf8');
+      return read(relativePath);
     };
 
     expect(() => enforceEmailLifecycleDocsContract(readText)).toThrowError(/docs\/reference\/package-surface\.md/);

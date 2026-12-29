@@ -152,6 +152,24 @@ describe('HTTP runtime isolation governance', () => {
   ].join('\n\n');
   const portabilityDocumentation = lifecycleDocumentation.replace('Bun, Deno, Workers', 'Bun, Workers');
 
+  it('requires isolation evidence even when package docs move and lifecycle sections stay unchanged', () => {
+    const isolation = 'tooling/governance/http-runtime-isolation.test.ts';
+    const snapshots = Object.fromEntries(portabilityContractPaths.slice(0, 2).map((path) => [
+      path,
+      { base: lifecycleDocumentation, head: portabilityDocumentation },
+    ]));
+    const changes = [
+      ...portabilityContractPaths.filter((path) => path !== isolation),
+      'packages/http/docs/README.md',
+      'packages/http/docs/README.ko.md',
+      'packages/http/docs/guides/request-context.md',
+      'packages/http/docs/guides/request-context.ko.md',
+    ];
+
+    expect(() => enforceContractCompanionUpdates(changes, snapshots)).toThrow(isolation);
+    expect(() => enforceContractCompanionUpdates([...changes, isolation], snapshots)).not.toThrow();
+  });
+
   it('accepts adapter inventory updates with portability evidence and unchanged lifecycle contracts', () => {
     const snapshots = Object.fromEntries(portabilityContractPaths.slice(0, 2).map((path) => [
       path,

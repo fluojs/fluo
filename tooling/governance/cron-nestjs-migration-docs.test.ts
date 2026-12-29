@@ -1,15 +1,12 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
+import { readGovernanceText as read } from './package-documentation.mjs';
 import {
   cronNestjsMigrationOverlapProseClauses,
   cronNestjsMigrationOverlapProseSurfaces,
   enforceCronNestjsMigrationDocs,
 } from './cron-nestjs-migration-docs.mjs';
 
-const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const migrationPropositions = [
   'timezone-mapping',
   'wait-for-completion',
@@ -70,10 +67,6 @@ const visibleGuidance = {
     'category-switches': '`cronJobs`, `intervals`, `timeouts` category switch는 지원되지 않습니다.',
   },
 } as const;
-
-function read(relativePath: string): string {
-  return readFileSync(join(repoRoot, relativePath), 'utf8');
-}
 
 describe('NestJS schedule migration documentation', () => {
   it('keeps the source-backed migration identifiers synchronized', () => {

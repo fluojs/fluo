@@ -1,5 +1,7 @@
 # Diagnostics 검증
 
+[전체 주제](./README.ko.md)
+
 <p><a href="./verification.md"><kbd>English</kbd></a> <strong><kbd>한국어</kbd></strong></p>
 
 [패키지 README](../README.ko.md)가 공개 API와 호환성 계약을 소유합니다. [선택적 import 마이그레이션](../../../docs/getting-started/migrate-diagnostics.ko.md)도 참조하세요.

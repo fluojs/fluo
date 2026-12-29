@@ -1,10 +1,6 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-
 import ts from 'typescript';
+import { readGovernanceText } from './package-documentation.mjs';
 
-const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const lifecycleInterfaceNames = new Set([
   'OnModuleInit',
   'OnApplicationBootstrap',
@@ -239,7 +235,7 @@ function enforceLifecycleBootstrapAllowlist(sources) {
 }
 
 export function enforceRuntimeLifecycleNestjsMigrationDocs(
-  readText = (relativePath) => readFileSync(join(repoRoot, relativePath), 'utf8'),
+  readText = readGovernanceText,
 ) {
   for (const [relativePath, requiredMarkers] of runtimeRequirements) {
     const content = readText(relativePath);

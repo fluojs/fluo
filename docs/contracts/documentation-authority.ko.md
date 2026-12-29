@@ -6,12 +6,14 @@ Docs는 AI가 Fluo 코드를 작성하고 검토할 때 사용하는 프레임�
 
 ## Scope and ownership
 
-이 정책은 저장소 Docs, 위임된 패키지 README, 웹사이트와 그 요약 문서의 권위 관계와 작성 형식을 정의한다. 런타임 동작을 새로 보장하거나 공개 API를 바꾸지는 않는다. 기존 [Behavioral Contract Rules](./behavioral-contract-policy.ko.md)를 함께 적용한다.
+이 정책은 저장소 Docs, 위임된 패키지 문서, 웹사이트와 그 요약 문서의 권위 관계와 작성 형식을 정의한다. 런타임 동작을 새로 보장하거나 공개 API를 바꾸지는 않는다. 기존 [Behavioral Contract Rules](./behavioral-contract-policy.ko.md)를 함께 적용한다.
 
 | 문서 표면 | 소유하는 책임 | 경계 |
 | --- | --- | --- |
 | `docs/contracts/`, `docs/architecture/`와 관련 Docs 작업 지침 | 공통 프레임워크 계약, 아키텍처 약속, 범위가 명시된 실행 recipe | 서로 다른 계약을 하나로 합치거나 실제 근거 없이 보장을 추가하지 않는다. |
-| `packages/*/README.md`와 한국어 대응 문서 | Docs 계층에서 위임받은 패키지별 공개 API와 제약 | 설치, 정확한 공개 import, 필수 사용법, 기본값, 보장 요약을 유지하고 공통 계약으로 연결한다. 단순 링크만 남기거나 API 본문을 `docs/`에 복제하지 않는다. |
+| `packages/*/README.md`와 한국어 대응 문서 | 패키지 진입점과 별도로 분리하지 않은 패키지 계약 | 설치, 정확한 공개 import, 필수 사용법, 핵심 API 개요, 필수 기본값·제약과 보장 요약을 유지한다. 공통 계약은 링크하되 빠른 시작을 링크만으로 대체하지 않는다. |
+| `packages/*/docs/README.md`와 한국어 대응 문서 | 패키지 내 문서 탐색 전용 | 패키지의 모든 주제 문서를 같은 언어로 직접 연결한다. 별도 API 참조를 여기에 작성하지 않는다. |
+| `packages/*/docs/` 아래의 주제별 문서 쌍 | 각 주제에 위임된 패키지 세부 계약과 사용법 | 세부 내용은 한 곳에서 관리한다. 패키지 README나 루트 `docs/`에 API 본문을 복제하지 않고 요약에서 원본을 연결한다. |
 | `docs/CONTEXT.md`와 한국어 대응 문서, Docs 허브 | AI 작업별 담당 문서 탐색 | 안내와 요약은 별도의 계약 원본이 아니다. |
 | 웹사이트, 루트 README, 다른 요약 | 계약의 설명과 발견 경로 | 독립 API 원본이나 중복 지원 매트릭스를 유지하지 않는다. |
 | 구현, 테스트, 실행 예제 | 기존 계약을 대조하고 검증하는 근거 | 구현이 다르거나 테스트가 통과한다는 사실만으로 기존 약속을 덮어쓰지 않는다. |
@@ -22,12 +24,12 @@ Docs는 AI가 Fluo 코드를 작성하고 검토할 때 사용하는 프레임�
 
 1. [CONTEXT](../CONTEXT.ko.md)에서 프로젝트 제약과 작업 범위를 확인한다.
 2. [계약 참조 색인](../knowledge-index.json)에서 계약 ID의 `owner.en`/`owner.ko`와 `sourcePaths`/`testPaths`를 따라간다. 아직 색인에 없는 계약은 [문서 허브의 원본 책임](../README.ko.md#원본-책임)과 [패키지 선택기](../reference/package-chooser.ko.md)에서 담당 Docs 또는 위임된 패키지 README를 찾는다.
-3. 담당 문서에서 적용 범위, 기본값, 실패와 소유권까지 읽고 필요한 관련 계약을 따라간다.
+3. 패키지 README에 `./docs/README.ko.md` 링크가 있으면 이 색인에서 해당 주제 문서로 이동한다. 짧은 패키지는 색인 없이 README에서 계약을 관리할 수 있다. 담당 문서에서 적용 범위, 기본값, 실패와 소유권까지 읽고 필요한 관련 계약을 따라간다.
 4. 연결된 구현, 테스트, 실행 예제로 주장을 대조하고 실제 검증 범위를 기록한다. 현재 checkout에서의 검증을 배포된 최신 패키지 검증으로 표현하지 않는다.
 
 이 색인은 문서 권위·부트스트랩·라이프사이클의 문서와 근거 경로를 연결하는 작은 pilot 참조 색인이다. 계약 본문을 복제하거나 43개 패키지 전체 coverage를 선언하지 않는다. 색인 항목의 존재나 `pnpm docs:knowledge-check` 통과는 문서 의미·동작 정확성의 증명이 아니며, 담당 계약과 실행 근거를 계속 대조해야 한다.
 
-
+README, 패키지 문서 색인과 기존 단일 파일을 포함한 주제 문서의 구성은 [패키지 문서 작성 템플릿](../reference/package-documentation.ko.md)을 따른다.
 
 ## Markdown contract fields
 
@@ -59,7 +61,7 @@ Docs는 AI가 Fluo 코드를 작성하고 검토할 때 사용하는 프레임�
 ## Change sequence and bilingual increments
 
 웹사이트 언어 예외: [fluo-docs의 웹 콘텐츠](https://github.com/fluojs/fluo-docs/tree/main/apps/docs/content/docs)는 영문 전용이다. 한국어 웹 파일은
-제거하고 기존 언어별 URL은 `/docs`로 이동한다. 아래 양언어 순서는 저장소 계약과 패키지 README에
+제거하고 기존 언어별 URL은 `/docs`로 이동한다. 아래 양언어 순서는 저장소 계약과 패키지 문서에
 계속 적용한다. 영문 전용 웹 설명이 원본 문서의 양언어 의무를 면제하지는 않는다.
 
 1. **Docs 기준 확정:** 담당 문서 쌍과 영향받는 계약을 식별하고 기존 약속과 충돌을 해결한다.

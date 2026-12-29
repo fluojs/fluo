@@ -1,10 +1,6 @@
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { readGovernanceText as read } from './package-documentation.mjs';
 import { verifiedSourceFixture } from './verified-source-fixture.js';
-
-const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 type SourceExcerptGuardReason =
   | 'duplicate-anchor'
@@ -21,10 +17,6 @@ class SourceExcerptGuardError extends Error {
     super(`Source excerpt guard failed (${reason}): ${citation}`);
     this.name = 'SourceExcerptGuardError';
   }
-}
-
-function read(relativePath: string): string {
-  return readFileSync(resolve(repoRoot, relativePath), 'utf8');
 }
 
 function sourceRange(source: string, start: number, end: number): string {

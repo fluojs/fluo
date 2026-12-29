@@ -1,6 +1,6 @@
 # Lifecycle snapshots
 
-[Package README](../README.md#lifecycle-built-in-representations) · [한국어](./lifecycle-snapshots.ko.md)
+[All topics](./README.md) · [Related section](./concepts/lifecycle.md#lifecycle-built-in-representations) · [한국어](./lifecycle-snapshots.ko.md)
 
 ## Admission and observation
 

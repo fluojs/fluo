@@ -1,9 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-
-const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+import { readGovernanceText as read } from './package-documentation.mjs';
 
 const safetyGuidancePaths = [
   'packages/microservices/README.md',
@@ -375,10 +371,6 @@ const runtimeEvidence = [
     ],
   ],
 ];
-
-function read(relativePath) {
-  return readFileSync(resolve(repoRoot, relativePath), 'utf8');
-}
 
 export function enforceMicroservicesSafetyGuidanceParity() {
   for (const relativePath of safetyGuidancePaths) {

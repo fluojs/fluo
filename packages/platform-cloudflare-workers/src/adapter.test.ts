@@ -55,6 +55,7 @@ type DocumentedWorkerLifecycleContract = {
 };
 
 const REALTIME_CAPABILITY_DOCUMENTATION_ANCHOR = '<!-- fluo-contract: realtime-capability -->';
+const lifecycleDocs = ['docs/concepts/lifecycle.md', 'docs/concepts/lifecycle.ko.md'] as const;
 
 function isDocumentedRealtimeCapability(value: unknown): value is DocumentedRealtimeCapability {
   if (value === null || typeof value !== 'object') {
@@ -88,7 +89,7 @@ function readDocumentedWorkerLifecycleContract(readme: string, locale: string): 
 
   if (anchorOffset === -1) {
     throw new Error(
-      `${locale} README is missing the ${REALTIME_CAPABILITY_DOCUMENTATION_ANCHOR} documentation contract anchor.`,
+      `${locale} is missing the ${REALTIME_CAPABILITY_DOCUMENTATION_ANCHOR} documentation contract anchor.`,
     );
   }
 
@@ -96,7 +97,7 @@ function readDocumentedWorkerLifecycleContract(readme: string, locale: string): 
   const payloadEnd = payloadStart === -1 ? -1 : readme.indexOf('\n```', payloadStart);
 
   if (payloadStart === -1 || payloadEnd === -1) {
-    throw new Error(`${locale} README realtime capability documentation contract must contain a JSON code block.`);
+    throw new Error(`${locale} realtime capability documentation contract must contain a JSON code block.`);
   }
 
   let parsed: unknown;
@@ -104,7 +105,7 @@ function readDocumentedWorkerLifecycleContract(readme: string, locale: string): 
   try {
     parsed = JSON.parse(readme.slice(payloadStart + '```json\n'.length, payloadEnd));
   } catch {
-    throw new Error(`${locale} README realtime capability documentation contract must contain valid JSON.`);
+    throw new Error(`${locale} realtime capability documentation contract must contain valid JSON.`);
   }
 
   if (
@@ -115,7 +116,7 @@ function readDocumentedWorkerLifecycleContract(readme: string, locale: string): 
     || !isDocumentedWorkerCloseOwnership(parsed.closeOwnership)
     || !isDocumentedRealtimeCapability(parsed.realtimeCapability)
   ) {
-    throw new Error(`${locale} README realtime capability documentation contract has an invalid shape.`);
+    throw new Error(`${locale} realtime capability documentation contract has an invalid shape.`);
   }
 
   return {
@@ -221,16 +222,16 @@ describe('@fluojs/platform-cloudflare-workers', () => {
     expect(() => CloudflareWorkerHttpApplicationAdapter.create({ maxBodySize: 1.5 })).toThrow(/maxBodySize/i);
   });
 
-  it('keeps the machine-consumed realtime capability contract synchronized with both READMEs', () => {
-    const englishReadme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
-    const koreanReadme = readFileSync(new URL('../README.ko.md', import.meta.url), 'utf8');
+  it('keeps the machine-consumed realtime capability contract synchronized with both lifecycle documents', () => {
     const expectedDocumentationContract = runtimeWorkerLifecycleContract();
 
-    expect(readDocumentedWorkerLifecycleContract(englishReadme, 'English')).toEqual(expectedDocumentationContract);
-    expect(readDocumentedWorkerLifecycleContract(koreanReadme, 'Korean')).toEqual(expectedDocumentationContract);
+    for (const file of lifecycleDocs) {
+      const markdown = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
+      expect(readDocumentedWorkerLifecycleContract(markdown, file)).toEqual(expectedDocumentationContract);
+    }
   });
 
-  it.each(['README.md', 'README.ko.md'])('allows JSON formatting changes in %s while comparing the real capability', (locale) => {
+  it.each(lifecycleDocs)('allows JSON formatting changes in %s while comparing the real capability', (locale) => {
     const original = readFileSync(new URL(`../${locale}`, import.meta.url), 'utf8');
     const contract = readDocumentedWorkerLifecycleContract(original, locale);
     const reformatted = original.replace(/```json\n[\s\S]*?\n```/u, `\`\`\`json\n${JSON.stringify(contract)}\n\`\`\``);
@@ -239,7 +240,7 @@ describe('@fluojs/platform-cloudflare-workers', () => {
     expect(readDocumentedWorkerLifecycleContract(reformatted, locale)).toEqual(runtimeWorkerLifecycleContract());
   });
 
-  it.each(['README.md', 'README.ko.md'].flatMap((locale) => ([
+  it.each(lifecycleDocs.flatMap((locale) => ([
     ['realtimeCapability', 'bindingInstallationVersion', 2],
     ['realtimeCapability', 'contract', 'socket-io'],
     ['realtimeCapability', 'kind', 'server-backed'],

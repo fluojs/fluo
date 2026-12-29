@@ -2,7 +2,7 @@
 
 <!-- fluo:cache-http-key-strategy: default=route+query;route=query-insensitive-opt-in;full=removed -->
 
-프레임워크의 보장은 아래에 색인된 계약과 패키지 README에서 정의합니다.
+프레임워크의 보장은 공통 계약, 패키지 README와 연결된 패키지 주제 문서에서 정의합니다.
 
 프레임워크 예제: [한 번만 검증하는 설정](./guides/config-bootstrap.ko.md), [Next.js 호스팅](./guides/nextjs-hosting.ko.md), [core metadata](./reference/core-metadata.ko.md).
 
@@ -14,9 +14,9 @@ Guard 입력, 응답 소유권과 취소는 [HTTP 요청](./guides/http-request.
 
 Slack 및 Discord 등록과 readiness는 [채팅 알림 전송](./guides/chat-delivery.ko.md)을 참고하세요.
 
-`rememberCacheErrors: 'throw' | 'bypass'`(기본 `'throw'`)는 [cache-manager API 원본](../packages/cache-manager/README.ko.md#remember-저장소-오류-정책)과 [캐시 아키텍처](./architecture/caching.ko.md)를 따릅니다. Bypass는 `remember`의 store 읽기·쓰기만 격리하며 loader 오류 identity, 같은 인스턴스의 병합·무효화, 호출당 한 번의 privacy-safe error 관측을 보존합니다.
+`rememberCacheErrors: 'throw' | 'bypass'`(기본 `'throw'`)는 [cache-manager API 원본](../packages/cache-manager/docs/guides/store-errors.ko.md#remember-저장소-오류-정책)과 [캐시 아키텍처](./architecture/caching.ko.md)를 따릅니다. Bypass는 `remember`의 store 읽기·쓰기만 격리하며 loader 오류 identity, 같은 인스턴스의 병합·무효화, 호출당 한 번의 privacy-safe error 관측을 보존합니다.
 
-직접 전달한 ioredis cache client는 adapter나 type assertion 없이 `RedisCompatibleClient`를 만족하며 연결 lifecycle은 애플리케이션이 소유합니다. [Redis client API 계약](../packages/cache-manager/README.ko.md#redis-저장소-사용)과 [NestJS 마이그레이션 예제](./getting-started/migrate-from-nestjs.ko.md#cache-manager-ttl-key-visibility-store-ownership-마이그레이션)는 [consumer 회귀 테스트](../packages/cache-manager/src/redis-client.consumer.test.ts)가 실제 설치된 ioredis 타입 및 여섯 EN/KO snippet으로 검증합니다. 공개 scan seam은 reset의 MATCH/COUNT 호출을 따르며 기존 custom client 호환성을 유지합니다.
+직접 전달한 ioredis cache client는 adapter나 type assertion 없이 `RedisCompatibleClient`를 만족하며 연결 lifecycle은 애플리케이션이 소유합니다. [Redis client API 계약](../packages/cache-manager/docs/guides/redis-storage.ko.md#redis-저장소-사용)과 [NestJS 마이그레이션 예제](./getting-started/migrate-from-nestjs.ko.md#cache-manager-ttl-key-visibility-store-ownership-마이그레이션)는 [consumer 회귀 테스트](../packages/cache-manager/src/redis-client.consumer.test.ts)가 실제 설치된 ioredis 타입 및 여섯 EN/KO snippet으로 검증합니다. 공개 scan seam은 reset의 MATCH/COUNT 호출을 따르며 기존 custom client 호환성을 유지합니다.
 
 > **Deno: 제거됨.** `@fluojs/platform-deno`, `@fluojs/websockets/deno`, CLI Deno 대상을 활성 워크스페이스에서 제거했습니다([#3938](https://github.com/fluojs/fluo/issues/3938)). 공개된 `@fluojs/platform-deno` 18개 버전 전체(최종 `2.0.2`)가 deprecated입니다(2026-11-03 관측). 아래 Deno 자료는 아카이브 기록이며 유지보수되는 API가 아닙니다. [Deno 이전 가이드](./getting-started/migrate-from-deno.ko.md)를 따르세요.
 
@@ -92,7 +92,7 @@ OpenAPI 애플리케이션 등록은 `OpenApiModule.forRoot(...)` 또는 `OpenAp
 
 [Health and Readiness Contract](./contracts/health-and-readiness.ko.md)가 아래 health 규범 계약을 소유하며, [라이프사이클 및 종료 보장](./architecture/lifecycle-and-shutdown.ko.md)이 시작, terminal admission, cleanup, host 종료 경계를 소유합니다. 이 CONTEXT는 요약이며 독립적인 권위 문서가 아닙니다.
 
-Docs는 AI가 사용하는 프레임워크의 규범적 계약 계층입니다. 이 CONTEXT에서 제약을 확인한 다음 [문서 지도](./README.ko.md#원본-책임)와 [패키지 선택기](./reference/package-chooser.ko.md)로 담당 Docs 또는 위임된 패키지 README를 찾고, 그 계약과 구현·테스트·실행 근거를 읽으세요. 패키지 README는 설치·공개 API·기본값·제약의 원본으로 유지하며 `docs/`에 복제하지 않습니다. [문서 권위 정책](./contracts/documentation-authority.ko.md)은 적용 범위, 입력·출력·기본값, 순서·실패·자원 소유권, 제약·공개 import·전제·근거를 간결한 Markdown으로 기록하는 형식을 정의합니다.
+Docs는 AI가 사용하는 프레임워크의 규범적 계약 계층입니다. 이 CONTEXT에서 제약을 확인한 다음 [문서 지도](./README.ko.md#원본-책임)와 [패키지 선택기](./reference/package-chooser.ko.md)로 공통 계약 또는 패키지 README를 찾으세요. 패키지 세부 내용은 `./docs/README.ko.md` 링크가 있으면 색인에서 담당 주제 문서를 열고, 없으면 README의 계약을 읽으세요. 담당 문서와 구현·테스트·실행 근거를 대조하세요. [문서 권위 정책](./contracts/documentation-authority.ko.md)은 적용 범위, 입력·출력·기본값, 순서·실패·자원 소유권, 제약·공개 import·전제·근거를 간결한 Markdown으로 기록하는 형식을 정의합니다.
 
 [짧은 HTTP 실습](https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/tutorial/index.mdx)과 [초기 실행 체크포인트](../examples/fluo-blog/README.ko.md)는 라우팅, DI, 검증을 다룹니다. 이 색인의 웹 가이드 경로는 이 저장소가 아닌 [fluo-docs](https://github.com/fluojs/fluo-docs)를 기준으로 합니다.
 
@@ -100,7 +100,7 @@ Docs는 AI가 사용하는 프레임워크의 규범적 계약 계층입니다. 
 
 <!-- fluo:docs-navigation:end -->
 
-NestJS 캐시의 미지원 패턴은 [cache-manager 마이그레이션 표](../packages/cache-manager/README.ko.md#nestjs-캐시-마이그레이션)와 [마이그레이션 가이드](./getting-started/migrate-from-nestjs.ko.md#cache-manager-ttl-key-visibility-store-ownership-마이그레이션)를 따른다. 두 문서는 method 전용 `@CacheTTL`/`@CacheKey`, 등록마다 단일 store를 선택하는 `stores`/Keyv 경계, `fluo migrate` 이후에도 필요한 수동 cache 코드 변환, HTTP 전용 자동 interception과 WebSocket/microservice의 명시적 `CacheService` 호출을 소유한다.
+NestJS 캐시의 미지원 패턴은 [cache-manager 마이그레이션 표](../packages/cache-manager/docs/guides/nestjs-migration.ko.md#nestjs-캐시-마이그레이션)와 [마이그레이션 가이드](./getting-started/migrate-from-nestjs.ko.md#cache-manager-ttl-key-visibility-store-ownership-마이그레이션)를 따른다. 두 문서는 method 전용 `@CacheTTL`/`@CacheKey`, 등록마다 단일 store를 선택하는 `stores`/Keyv 경계, `fluo migrate` 이후에도 필요한 수동 cache 코드 변환, HTTP 전용 자동 interception과 WebSocket/microservice의 명시적 `CacheService` 호출을 소유한다.
 
 Validation DTO의 `Symbol.metadata` 사전 로드와 mapped DTO의 source 생성자·기본값
 경계는 [validation README](../packages/validation/README.ko.md#빠른-시작)와
@@ -145,7 +145,7 @@ fresh GET을 실행합니다. Saved form session 결과도 같은 barrier를 사
 포함 navigation과 back/forward는 계속 HTTP 승인을 요청합니다. Eligibility, freshness,
 fallback의 원본은 위 계약입니다.
 
-원자 캐시 갱신은 [cache-manager API 원본](../packages/cache-manager/README.ko.md#원자-갱신)에서 시작해 [캐시 아키텍처](./architecture/caching.ko.md#원자-갱신-조정), [update 타입](../packages/cache-manager/src/atomic-update.ts), [service admission/drain](../packages/cache-manager/src/service.ts)을 읽으세요. `update`는 고정 만료를 보존하는 순수 단일 key reducer이며 `remember` loader 합치기나 앱 도메인 정책이 아닙니다. Memory는 공유 store 인스턴스 하나를 조정하고 Redis는 cache 측 명시적 opt-in과 기존 [raw client seam](../packages/redis/README.ko.md#원시-클라이언트-접근-raw-client-access)을 통한 격리 WATCH 트랜잭션이 필요합니다. TTL/오류/metadata/취소 한계와 Docker native suite를 포함한 테스트 명령은 README가 소유하며 소스 링크는 실행 검증을 뜻하지 않습니다.
+원자 캐시 갱신은 [cache-manager API 원본](../packages/cache-manager/docs/guides/atomic-operations.ko.md#원자-갱신)에서 시작해 [캐시 아키텍처](./architecture/caching.ko.md#원자-갱신-조정), [update 타입](../packages/cache-manager/src/atomic-update.ts), [service admission/drain](../packages/cache-manager/src/service.ts)을 읽으세요. `update`는 고정 만료를 보존하는 순수 단일 key reducer이며 `remember` loader 합치기나 앱 도메인 정책이 아닙니다. Memory는 공유 store 인스턴스 하나를 조정하고 Redis는 cache 측 명시적 opt-in과 기존 [raw client seam](../packages/redis/docs/guides/clients.ko.md#원시-클라이언트-접근-raw-client-access)을 통한 격리 WATCH 트랜잭션이 필요합니다. TTL/오류/metadata/취소 한계와 Docker native suite를 포함한 테스트 명령은 README가 소유하며 소스 링크는 실행 검증을 뜻하지 않습니다.
 
 [HTTP 의존성 보안 업데이트](./reference/dependency-security-update.ko.md)는 root 및 isolated benchmark resolution과 published Fastify/Express consumer graph를 구분하고, upstream advisory 9개와 application-owned 전이 lockfile 갱신 방법을 기록합니다.
 
@@ -170,7 +170,7 @@ Registry 공유는 `FluoFactory.create(...)`의 `METRICS_REGISTRY` provider로�
 
 반환값 기반 rollback은 [공유 transaction owner 계약](./architecture/transactions.ko.md#반환값-기반-롤백)을 먼저 읽으세요. Prisma·Drizzle·Mongoose의 별도 `TransactionBoundaryOptions<T = unknown>.shouldRollback`은 소비자가 정의한 동기 predicate이며 전역 `Result` 형태를 만들지 않습니다. 명시적 루트 실패는 native rollback·cleanup 성공 뒤 같은 값을 반환합니다. 중첩 opt-in 실패는 원래 값을 반환하되 owner를 sticky rollback-only로 만들며, 루트도 자기 결과를 거부하지 않으면 첫 중첩 실패값을 `result: unknown`에 담은 `TransactionRollbackOnlyError`가 발생합니다. 미지원 fallback/legacy target은 callback 전에 `TransactionRollbackCapabilityError`로 거부하고 native 오류는 가리지 않습니다. rollback은 hook을 폐기하고 native callback retry는 새 owner를 사용합니다. 일반적인 잡힌 중첩 예외는 기존 commit/hook 동작을 유지하며 raw 외부 transaction·Redis `MULTI/EXEC`·savepoint·durability 확장은 지원하지 않습니다. 정확한 인자 위치와 소비자 예제는 각 패키지 README가 소유합니다.
 
-Prisma·Drizzle·Mongoose의 `afterCommit`은 [트랜잭션 문맥 계약](./architecture/transactions.ko.md#커밋-후-작업)이 실행 순서·native capability·중첩/재시도·post-commit 실패·shutdown을 소유합니다. 공개 인자와 cache invalidation 사용법은 [Prisma](../packages/prisma/README.ko.md#커밋-후-캐시-무효화), [Drizzle](../packages/drizzle/README.ko.md#커밋-후-캐시-무효화), [Mongoose](../packages/mongoose/README.ko.md#커밋-후-캐시-무효화) README를 읽으세요. 검증 대상은 각 `packages/*/src/after-commit.test.ts`, `tooling/governance/after-commit-contract.test.ts`, native `packages/prisma/fixtures/after-commit/`이며 실제 실행 결과는 별도 receipt로 확인합니다. Redis의 commit tracking이나 DB+Redis 원자성, crash/network exactly-once 보장은 포함하지 않습니다.
+Prisma·Drizzle·Mongoose의 `afterCommit`은 [트랜잭션 문맥 계약](./architecture/transactions.ko.md#커밋-후-작업)이 실행 순서·native capability·중첩/재시도·post-commit 실패·shutdown을 소유합니다. 공개 인자와 cache invalidation 사용법은 [Prisma](../packages/prisma/docs/guides/after-commit.ko.md#커밋-후-캐시-무효화), [Drizzle](../packages/drizzle/docs/guides/after-commit.ko.md#커밋-후-캐시-무효화), [Mongoose](../packages/mongoose/docs/guides/after-commit.ko.md#커밋-후-캐시-무효화) README를 읽으세요. 검증 대상은 각 `packages/*/src/after-commit.test.ts`, `tooling/governance/after-commit-contract.test.ts`, native `packages/prisma/fixtures/after-commit/`이며 실제 실행 결과는 별도 receipt로 확인합니다. Redis의 commit tracking이나 DB+Redis 원자성, crash/network exactly-once 보장은 포함하지 않습니다.
 
 ## Decorator Default Audit
 
@@ -255,7 +255,7 @@ Full PR은 고정 primary Node 24 전체 검증, exact `24.11.0` 및 고정 Node
 
 ## Next.js 호스팅
 
-Canonical import는 [Next 공개 API와 migration 소유 문서](../packages/platform-nextjs/README.ko.md#api-migration)에서 시작하세요.
+Canonical import는 [Next 공개 API와 migration 소유 문서](../packages/platform-nextjs/docs/guides/migration.ko.md#api-migration)에서 시작하세요.
 Root의 `NextHttpApplicationAdapter.create(options)`와 `defineNextApplication`,
 `/app-router`와 `/pages-router`의 lazy bridge, `/next-config`의 compiler로 나뉩니다.
 Adapter method 별칭은 제거하지만 Next route export는 유지합니다.
@@ -273,13 +273,13 @@ Node.js `>=24.11.0 <27`의 Next.js 16.x App Router와 Pages Router에서 Fluo를
 [릴리스 배포 목록](./contracts/release-governance.ko.md#intended-publish-surface)에
 이 어댑터가 포함됩니다.
 
-[Next README의 Options 절](../packages/platform-nextjs/README.ko.md#options)이
+[Next.js Options](../packages/platform-nextjs/docs/reference/options.ko.md#options)이
 공개 어댑터 옵션 계약을 소유합니다. 생성자와 `NextHttpApplicationAdapter.create()`는
 `headRouting`에 `undefined` 또는 `'explicit-or-get'`만, `rawBody`에
 `undefined` 또는 원시 boolean만 허용합니다. 잘못된 값은 root에서 export하는
 `InvalidNextAdapterOptionError`로 동기 실패합니다.
 
-[Pages Router 본문 규칙](../packages/platform-nextjs/README.ko.md#pages-router)은
+[Pages Router 본문 규칙](../packages/platform-nextjs/docs/guides/pages-router.ko.md#pages-router)은
 본문을 허용하는 메서드에서 `Content-Length`와 `Transfer-Encoding`이 모두 없는
 본문 부재를 `Content-Length: 0` 또는 종료 chunk만 있는 명시적 0바이트
 스트림과 구분합니다.
@@ -289,10 +289,10 @@ Node.js `>=24.11.0 <27`의 Next.js 16.x App Router와 Pages Router에서 Fluo를
 
 본문이 있는 `text/event-stream` 응답에서 Pages Router는 초기 이벤트나
 heartbeat 없이 첫 SSE 프레임 전에 확정된 응답 헤더를 전송합니다.
-[Pages Router 계약](../packages/platform-nextjs/README.ko.md#pages-router)과
+[Pages Router 계약](../packages/platform-nextjs/docs/guides/pages-router.ko.md#pages-router)과
 [네이티브 transport 회귀 테스트](../packages/platform-nextjs/src/pages-bridge.test.ts)를 참조하세요.
 
-[Pages 응답 전달 계약](../packages/platform-nextjs/README.ko.md#pages-router)은
+[Pages 응답 전달 계약](../packages/platform-nextjs/docs/guides/pages-router.ko.md#pages-router)은
 Web 본문 취소와 원래 전달 오류 보존을 다룹니다.
 [`pages-bridge.test.ts`](../packages/platform-nextjs/src/pages-bridge.test.ts)는
 헤더 복사와 본문 쓰기 실패, 그리고 본문 취소까지 실패하는 경우를 검증합니다.
@@ -308,7 +308,7 @@ cache에 넣지 않습니다. [`publicToken<T>`](../packages/core/README.ko.md)�
 `packages/platform-nextjs/e2e/next.test.mjs`입니다.
 
 GET-only Fluo route에서 application wrapper 없이 Next auto-HEAD와 직접 HEAD를
-지원하려면 [`headRouting: 'explicit-or-get'`](../packages/platform-nextjs/README.ko.md#head-routing)을
+지원하려면 [`headRouting: 'explicit-or-get'`](../packages/platform-nextjs/docs/reference/head.ko.md#head-routing)을
 명시적으로 선택합니다.
 [공통 HTTP 매칭 계약](./architecture/http-runtime.ko.md#opt-in-head-route-selection)은
 HEAD method를 유지하며 handler가 반환한 404를 재시도하지 않습니다.
@@ -320,7 +320,7 @@ iterator `return()`을 완료해야 합니다.
 `packages/platform-nextjs/e2e/next.test.mjs`에 있습니다.
 
 Compiler scope와 SSR module path 보존의 opt-in 계약은
-[Next package README](../packages/platform-nextjs/README.ko.md#decorator-compiler-연결)가
+[Next.js Decorator compiler 연결](../packages/platform-nextjs/docs/guides/decorators.ko.md#decorator-compiler-연결)가
 소유합니다. `withFluoNextBackend`의 `include`/`exclude`와
 `preserveModulePaths`는 기존 기본 동작을 바꾸지 않습니다. 실행 근거는
 [helper 회귀](../packages/platform-nextjs/src/next-config.test.ts)와
@@ -329,10 +329,10 @@ Compiler scope와 SSR module path 보존의 opt-in 계약은
 ## Bounded Body Parser Policy
 
 Content-Type 변경 없는 text/custom 파싱은
-[HTTP 정책과 adapter matrix](../packages/http/README.ko.md#bounded-body-parser-policy) 및
+[HTTP 정책과 adapter matrix](../packages/http/docs/reference/body-parser.ko.md#bounded-body-parser-policy) 및
 [HTTP materialization 경계](./architecture/http-runtime.ko.md#body-parser-boundary)에서 시작하세요.
 Runtime Web helper가 정책을 구현하고 Next와 Workers adapter가 노출합니다.
-[Next 사용 안내](../packages/platform-nextjs/README.ko.md#bounded-body-parsing)는 경로별
+[Next 사용 안내](../packages/platform-nextjs/docs/reference/body-parser.ko.md#bounded-body-parsing)는 경로별
 default 위임과 Request 재구성 제거를 설명합니다. 읽기와 byte limit은 여전히
 middleware/guard보다 먼저이며 이후 앱의 JSON 해석보다 인증을 우선하려면 명시적으로
 구성해야 합니다. 근거는 runtime, Next, Workers의 `body-parser.test.ts`
@@ -358,7 +358,7 @@ NestJS 마이그레이션은 [NestJS migration map](./getting-started/migrate-fr
 
 NestJS `app.enableShutdownHooks()`를 Node의 `SIGINT`/`SIGTERM` 종료로 이전하려면 `@fluojs/platform-nodejs`의 `createNodeShutdownSignalRegistration()`을 Factory의 `shutdownRegistration`으로 명시적으로 전달하세요. `FluoFactory.create(...)`는 Node signal을 암묵적으로 선택하지 않습니다. Bun은 자체 host callback을 사용하고, Cloudflare Workers 같은 host는 자체 shutdown event에서 `app.close(signal?)`를 호출합니다. Portable runtime에 Node process-signal wiring을 넣지 않습니다. Fluo lifecycle hook은 `adapter.close(signal?)`보다 먼저 완료되므로 listener close 또는 완료된 drain이 필요한 작업은 adapter나 host shutdown boundary에 둡니다.
 
-Queue producer idempotency는 `packages/queue/README.md`와 `packages/queue/README.ko.md`에 문서화되어 있다. 공개 Queue facade는 호출자 소유 `deduplicationKey`를 받고 이를 BullMQ에 유효한 job id로 결정적으로 매핑하므로, 콜론을 포함하거나 숫자만으로 이루어진 notification identity도 deduplicate할 수 있다.
+Queue producer idempotency는 [Queue 발송 계약](../packages/queue/docs/reference/dispatch.ko.md)에 문서화되어 있다. 공개 Queue facade는 호출자 소유 `deduplicationKey`를 받고 이를 BullMQ에 유효한 job id로 결정적으로 매핑하므로, 콜론을 포함하거나 숫자만으로 이루어진 notification identity도 deduplicate할 수 있다.
 
 NestJS HTTP pipeline migration에서 portable bootstrap `middleware`는 `handle(MiddlewareContext, next)`를 구현하며, Express `(req, res, next)` handler는 `ExpressHttpApplicationAdapter.create({ nativeMiddleware: [...] })`를 사용하는 Express adapter boundary에 둔다.
 
@@ -505,7 +505,7 @@ Fastify adapter discoverability는 `packages/platform-fastify/README.ko.md`, [`d
 
 Realtime Socket.IO discoverability는 `packages/socket.io/README.ko.md`, [`docs/reference/package-chooser.ko.md`](./reference/package-chooser.ko.md), NestJS migration docs로 나뉜다. 패키지 README는 `SocketIoModule.forRoot(...)`, runtime-neutral `SocketIoHandshakeRequest` root type, `true` / `undefined` / return 없음은 허용하고 `false` / `SocketIoGuardRejection`은 거부하는 guard 계약, deny-by-default CORS, positive-integer numeric option validation, Node-backed path와 Bun engine path의 일관된 configured-transport enforcement, Node.js `>=24.0.0 <27` server-backed 및 공식 Bun engine runtime limit, Bun static CORS와 모든 runtime의 no-`serverBacked` gateway caveat, namespace와 Engine.IO path mapping 및 singleton-only gateway discovery, Deno/Workers unsupported status, shutdown 중 adapter-owned/shared HTTP listener ownership, bounded accepted-work drain과 force-disconnect/retry semantic, Socket.IO gateway return value가 무시되므로 필요한 명시적 ACK callback 처리, native multi-room/volatile emit을 위한 raw `SOCKETIO_SERVER` migration seam, `@fluojs/websockets` companion decorator 요구사항을 문서화한다. [`docs/reference/package-surface.ko.md`](./reference/package-surface.ko.md)는 정식 `@fluojs/socket.io` runtime limitation 요약을 담는다.
 
-Room helper의 namespace 선택은 소유 문서의 [Room 관리 계약](../packages/socket.io/README.ko.md#room-관리)을 따른다. `broadcastToRoom`에는 명시 경로나 handler namespace가 필요하고, `joinRoom`과 `leaveRoom`은 둘 다 없으면 ID로 소켓을 찾을 수 있다. `getRooms(socketId)`는 namespace 인자 없이 registry snapshot을 반환하며 미등록 ID에는 빈 집합을 반환한다.
+Room helper의 namespace 선택은 소유 문서의 [Room 관리 계약](../packages/socket.io/docs/guides/rooms.ko.md#room-관리)을 따른다. `broadcastToRoom`에는 명시 경로나 handler namespace가 필요하고, `joinRoom`과 `leaveRoom`은 둘 다 없으면 ID로 소켓을 찾을 수 있다. `getRooms(socketId)`는 namespace 인자 없이 registry snapshot을 반환하며 미등록 ID에는 빈 집합을 반환한다.
 
 Realtime WebSockets discoverability는 `packages/websockets/README.ko.md`, [`docs/reference/package-surface.ko.md`](./reference/package-surface.ko.md), [`docs/reference/package-chooser.ko.md`](./reference/package-chooser.ko.md)로 나뉜다. 패키지 README는 runtime-neutral 루트 `@fluojs/websockets` authoring surface와 `@fluojs/websockets/node`의 `NodeWebSocketModule.forRoot(...)` 및 token-only `NodeWebSocketGatewayLifecycleService`를 사용하는 Node registration, 런타임별 서브패스 `@fluojs/websockets/node`, `@fluojs/websockets/bun`, `@fluojs/websockets/cloudflare-workers`(제거된 `@fluojs/websockets/deno` 서브패스는 WebSockets 2.x까지 존재), 루트만 소유하는 공유 gateway decorator와 metadata authoring primitive 및 runtime subpath가 소유하는 registration과 runtime-specific projection, runtime lifecycle service가 구현하고 `@Inject(...)`로 `@fluojs/websockets/node`의 `NodeWebSocketGatewayLifecycleService`, 또는 다른 runtime subpath의 해당 `*WebSocketGatewayLifecycleService` token을 주입하는 type-only contract `WebSocketRoomService` 기반 room 관리, Node.js 기반 adapter만 적용하고 fetch-style runtime은 room broadcast에 backpressure policy를 적용하지 않는 room broadcast backpressure, positional `(payload, socket, request, socketId)` message input을 포함한 text/binary payload normalization, upgrade context/guard/rejection 및 gateway descriptor typed runtime seam, platform package가 소유하는 native host/socket/binding type, Node `IncomingMessage`와 fetch-style `Request` upgrade guard typing 차이, boolean, structured rejection object 또는 throw된 HTTP exception을 통한 rejected pre-upgrade guard outcome, raw WebSocket handler return value가 기본적으로 무시되며 reply는 socket send로 명시하거나 `replies: { mode: 'event-envelope' }`를 통해 `{ event, data? }` reply를 opt-in할 수 있다는 점, upgrade accept 직전에 다시 확인하는 terminal Node shutdown admission, shutdown 전후에 queue된 disconnect cleanup을 bounded drain 안에 유지하는 connection별 lifecycle state retention을 문서화한다.
 
@@ -804,4 +804,4 @@ request scope, status/error는 HTTP가 계속 소유하며 native POST/303/GET�
 
 Dirty/pending 보호의 canonical 진입은 기존 provider의 `useNavigationGuard({ when })`입니다. 승인 전 GET/prefetch adoption/form 취소가 없고 현재 token만 stay/proceed합니다. Guard-only provider도 tagged history를 복원하지만 untagged/cross-document는 native 경계입니다. Session 철회가 decision UI보다 우선하며 draft 영속 저장을 하지 않습니다. Explicit refresh의 page-local reset과 form refresh 보존을 구별하세요.
 
-[Owning navigation 계약](./contracts/react-navigation-payload.ko.md#navigation-permission) → [React API owner](../packages/react/README.ko.md#navigation-permission) → [migration](./getting-started/migrate-react-navigation-guards.ko.md) → example 및 packaged starter의 guard browser 경로를 확인하세요.
+[Owning navigation 계약](./contracts/react-navigation-payload.ko.md#navigation-permission) → [React API owner](../packages/react/docs/concepts/navigation-protocol.ko.md#navigation-permission) → [migration](./getting-started/migrate-react-navigation-guards.ko.md) → example 및 packaged starter의 guard browser 경로를 확인하세요.

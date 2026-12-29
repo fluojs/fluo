@@ -1,8 +1,8 @@
 # Passport.js bridge
 
-[Package README](../README.md#passportjs-bridge) · [한국어](./passport-js-bridge.ko.md)
+[All topics](./README.md) · [Related section](./guides/bridge.md#passportjs-bridge) · [한국어](./passport-js-bridge.ko.md)
 
-This guide supplements the README's canonical bridge registration example and compatibility contract.
+This guide supplements the guide’s canonical bridge registration example and compatibility contract.
 
 ## Settlement and delegation
 

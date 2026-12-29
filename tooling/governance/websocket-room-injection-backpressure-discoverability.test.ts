@@ -1,13 +1,5 @@
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-
-const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
-
-function read(relativePath: string): string {
-  return readFileSync(resolve(repoRoot, relativePath), 'utf8');
-}
+import { readGovernanceText as read } from './package-documentation.mjs';
 
 describe('WebSocket room injection token and backpressure runtime limit discoverability', () => {
   it('documents the supported lifecycle service injection token instead of injecting the type-only WebSocketRoomService contract', () => {

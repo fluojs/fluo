@@ -88,9 +88,9 @@ Any new ORM integration package added to the fluo ecosystem must export an expli
 | Boundary | Current behavior | Source anchor |
 | --- | --- | --- |
 | Explicit-target `@Transaction(...)` boundary | Selects the package wrapper, wraps the method in its transaction runner, and binds the resulting client/session to ALS. | `packages/prisma/src/service.ts`, `packages/drizzle/src/database.ts`, `packages/mongoose/src/connection.ts` |
-| Manual Prisma boundary | `PrismaService.transaction(...)` runs `fn` inside `$transaction(...)` and binds the transaction client into ALS. The [Prisma API](../../packages/prisma/README.md#public-api-overview) owns arguments and return values. | `packages/prisma/src/service.ts` |
-| Manual Drizzle boundary | `DrizzleDatabase.transaction(...)` runs `fn` inside `database.transaction(...)` and binds the transaction database into ALS. The [Drizzle API](../../packages/drizzle/README.md#public-api-overview) owns arguments and return values. | `packages/drizzle/src/database.ts` |
-| Manual Mongoose boundary | `MongooseConnection.transaction(...)` delegates to `connection.transaction(...)` or manages a manual `startTransaction()` cycle. The [Mongoose API](../../packages/mongoose/README.md#public-api) owns arguments and return values. | `packages/mongoose/src/connection.ts` |
+| Manual Prisma boundary | `PrismaService.transaction(...)` runs `fn` inside `$transaction(...)` and binds the transaction client into ALS. The [Prisma API](../../packages/prisma/docs/reference/api.md#public-api-overview) owns arguments and return values. | `packages/prisma/src/service.ts` |
+| Manual Drizzle boundary | `DrizzleDatabase.transaction(...)` runs `fn` inside `database.transaction(...)` and binds the transaction database into ALS. The [Drizzle API](../../packages/drizzle/docs/reference/api.md#public-api-overview) owns arguments and return values. | `packages/drizzle/src/database.ts` |
+| Manual Mongoose boundary | `MongooseConnection.transaction(...)` delegates to `connection.transaction(...)` or manages a manual `startTransaction()` cycle. The [Mongoose API](../../packages/mongoose/docs/reference/api.md#public-api) owns arguments and return values. | `packages/mongoose/src/connection.ts` |
 
 Drizzle fail-open fallback applies only when the registered database handle does not expose `database.transaction(...)` and `strictTransactions` is `false`. In that mode, `transaction(...)` and `requestTransaction(...)` run the callback directly against the root handle, so the code path stays usable for local fakes or gradual migrations but has no rollback atomicity. The root handle is still bound into ALS for the fallback callback: nested boundaries reuse that non-atomic context, nested request work observes the ambient request abort signal, and nested direct callbacks remain in the owning shutdown drain before `dispose(database)`. Set `strictTransactions: true` to reject a missing `database.transaction(...)` method: readiness becomes `not-ready` and helpers throw when that method is unavailable. It does not validate whether an existing driver awaits its callback.
 
@@ -104,7 +104,7 @@ This Bun evidence concerns exception-based transactions and lifecycle only. The 
 
 ## Result-Based Rollback
 
-This section owns the opt-in `shouldRollback` and shared transaction owner's rollback-only contract across the three wrappers. The [Prisma](../../packages/prisma/README.md#choosing-rollback-from-a-result), [Drizzle](../../packages/drizzle/README.md#choosing-rollback-from-a-result), and [Mongoose](../../packages/mongoose/README.md#choosing-rollback-from-a-result) READMEs own public imports, exact argument positions, and typed consumer examples.
+This section owns the opt-in `shouldRollback` and shared transaction owner's rollback-only contract across the three wrappers. The [Prisma](../../packages/prisma/docs/guides/rollback.md#choosing-rollback-from-a-result), [Drizzle](../../packages/drizzle/docs/guides/rollback.md#choosing-rollback-from-a-result), and [Mongoose](../../packages/mongoose/docs/guides/rollback.md#choosing-rollback-from-a-result) READMEs own public imports, exact argument positions, and typed consumer examples.
 
 | Contract field | Behavior |
 | --- | --- |

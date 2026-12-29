@@ -1,8 +1,8 @@
 # Remote JWKS verification
 
-[Package README](../README.md#remote-jwks-verification) · [한국어](./remote-jwks.ko.md)
+[All topics](./README.md) · [Related section](./guides/signing.md#remote-jwks-verification) · [한국어](./remote-jwks.ko.md)
 
-This guide supplements the README's remote JWKS configuration and verification policy.
+This guide supplements the guide’s remote JWKS configuration and verification policy.
 
 ## Fetch budget, cache and cleanup
 

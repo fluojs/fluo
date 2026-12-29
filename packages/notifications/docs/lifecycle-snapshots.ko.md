@@ -1,6 +1,6 @@
 # Lifecycle snapshot
 
-[패키지 README](../README.ko.md#lifecycle-내장-표현) · [English](./lifecycle-snapshots.md)
+[전체 주제](./README.ko.md) · [관련 항목](./concepts/lifecycle.ko.md#lifecycle-내장-표현) · [English](./lifecycle-snapshots.md)
 
 ## 접수와 관찰
 

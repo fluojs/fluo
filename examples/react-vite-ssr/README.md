@@ -156,7 +156,7 @@ through actual Node HTTP sockets. The standard
 `build`/`start` path does not register that endpoint unless the flag is set. The
 browser's first paint is not the socket's first shell byte. A page handler
 that awaits required data cannot stream before that await resolves. The
-[Fastify streaming recipe](../../packages/platform-fastify/README.md#streaming-responses)
+[Fastify streaming recipe](../../packages/platform-fastify/docs/guides/native.md#streaming-responses)
 defines the tested compression boundary; untested cloud proxies are not implied.
 
 ## Long-session source and verification

@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import * as graduationPolicy from './react-rsc-graduation-policy.mjs';
+import { readGovernanceText } from './package-documentation.mjs';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -46,12 +47,12 @@ function oppositeLocaleTarget(target: string): string {
 describe('experimental React RSC discoverability', () => {
   it('keeps the unstable version, manifest, HTTP dispatch, and root-isolation contracts aligned', () => {
     const englishDocs = [
-      read('packages/react/README.md'),
+      readGovernanceText('packages/react/README.md'),
       read('docs/reference/package-surface.md'),
       read('docs/CONTEXT.md'),
     ];
     const koreanDocs = [
-      read('packages/react/README.ko.md'),
+      readGovernanceText('packages/react/README.ko.md'),
       read('docs/reference/package-surface.ko.md'),
       read('docs/CONTEXT.ko.md'),
     ];

@@ -4,6 +4,7 @@ import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 
+import { readGovernanceText as read, packageDocumentationOwner, readPackageDocumentation, readRepositoryText } from './package-documentation.mjs';
 import { enforceCoreReferenceBoundaryCompanions } from './core-reference-boundary.mjs';
 import { enforceCacheManagerNestjsMigrationDocs as enforceCacheManagerNestjsMigrationSourceDocs } from './cache-manager-nestjs-migration-docs.mjs';
 import { enforceConfigNestjsMigrationDocs } from './config-nestjs-migration-docs.mjs';
@@ -637,12 +638,12 @@ function enforcePackageEngineSection(readText, directory, sections, rangeMarker)
   }
 }
 
-export function enforcePlatformFastifyEngineDocumentation(readText = read) {
+export function enforcePlatformFastifyEngineDocumentation(readText = readRepositoryText) {
   enforcePackageEngineSection(readText, 'platform-fastify',
     [['', '## Runtime Requirements'], ['.ko', '## 런타임 요구 사항']], range => `\`engines.node ${range}\``);
 }
 
-export function enforcePlatformNodejsEngineDocumentation(readText = read) {
+export function enforcePlatformNodejsEngineDocumentation(readText = readRepositoryText) {
   enforcePackageEngineSection(readText, 'platform-nodejs',
     [['', '## Installation'], ['.ko', '## 설치']], range => `\`${range}\``);
 }
@@ -989,10 +990,6 @@ function assert(condition, message) {
   }
 }
 
-function read(relativePath) {
-  return readFileSync(join(repoRoot, relativePath), 'utf8');
-}
-
 export function enforceCacheManagerNestjsMigrationDocs(readText = read) {
   enforceCacheManagerNestjsMigrationSourceDocs(readText);
   for (const locale of ['', '.ko']) {
@@ -1000,7 +997,7 @@ export function enforceCacheManagerNestjsMigrationDocs(readText = read) {
       ? 'An ioredis `Redis` instance satisfies the public `RedisCompatibleClient` contract directly, without an adapter or type assertion.'
       : 'ioredis `Redis` 인스턴스는 adapter나 type assertion 없이 공개 `RedisCompatibleClient` 계약을 직접 만족합니다.';
     for (const [document, heading] of [
-      [`packages/cache-manager/README${locale}.md`, locale === '' ? '### Redis Storage' : '### Redis 저장소 사용'],
+      [`packages/cache-manager/README${locale}.md`, locale === '' ? '# Redis Storage' : '# Redis 저장소 사용'],
       [
         `docs/getting-started/migrate-from-nestjs${locale}.md`,
         locale === ''
@@ -1039,7 +1036,7 @@ export function enforceCacheManagerNestjsMigrationDocs(readText = read) {
     const contextPath = `docs/CONTEXT${locale}.md`;
     const context = readText(contextPath);
     for (const target of [
-      `../packages/cache-manager/README${locale}.md#`,
+      `../packages/cache-manager/docs/guides/redis-storage${locale}.md#${locale === '' ? 'redis-storage' : 'redis-저장소-사용'}`,
       `./getting-started/migrate-from-nestjs${locale}.md#cache-manager-`,
       '../packages/cache-manager/src/redis-client.consumer.test.ts',
     ]) {
@@ -1048,8 +1045,8 @@ export function enforceCacheManagerNestjsMigrationDocs(readText = read) {
   }
 
   const documents = [
-    ['packages/cache-manager/README.md', '### NestJS Cache Migration'],
-    ['packages/cache-manager/README.ko.md', '### NestJS 캐시 마이그레이션'],
+    ['packages/cache-manager/README.md', '# NestJS Cache Migration'],
+    ['packages/cache-manager/README.ko.md', '# NestJS 캐시 마이그레이션'],
     ['docs/getting-started/migrate-from-nestjs.md', '### Cache-Manager TTL, Key, Visibility, and Store Ownership Migration'],
     ['docs/getting-started/migrate-from-nestjs.ko.md', '### Cache-Manager TTL, Key, Visibility, Store Ownership 마이그레이션'],
   ];
@@ -1644,7 +1641,8 @@ function hasFastifyRawContextReadmeUpdate(changedFiles, documentSnapshots) {
       const start = sections.indexOf(rawSections[0]);
       const end = sections.findIndex((section, index) =>
         index > start && /^(#{1,6})\s/u.exec(section)[1].length <= level);
-      return sections.slice(start, end === -1 ? sections.length : end).join('');
+      // Bound each snapshot at its own depth before ignoring only the opening heading marks.
+      return sections.slice(start, end === -1 ? sections.length : end).join('').slice(level);
     });
 
     return baseSection === undefined || headSection === undefined || baseSection !== headSection;
@@ -1667,7 +1665,12 @@ function documentSnapshotsFromGit(paths, runCommand = run, env = process.env, re
     }
 
     snapshots[path] = {
-      base: baseResult.stdout,
+      base: readPackageDocumentation(path, (owner) => {
+        if (owner === path) return baseResult.stdout;
+        const result = runCommand('git', ['show', `${mergeBase}:${owner}`], { allowFailure: true });
+        assert(result.status === 0, `Unable to read package documentation at ${mergeBase}:${owner}.`);
+        return result.stdout;
+      }),
       head: readHead(path, mergeBase),
     };
   }
@@ -1794,6 +1797,7 @@ function emailMigrationEnforcementChanged(changedFiles, migrationGuideSnapshots)
 }
 
 export function enforceContractCompanionUpdates(changedFiles, migrationGuideSnapshots) {
+  const documentChanges = changedFiles.map(packageDocumentationOwner);
   const navigationContractPaths = [
     'docs/contracts/react-navigation-payload.md',
     'docs/contracts/react-navigation-payload.ko.md',
@@ -1846,13 +1850,13 @@ export function enforceContractCompanionUpdates(changedFiles, migrationGuideSnap
     }
   }
   const touchedEmailMigrationDocumentation =
-    emailMigrationSectionChanged(changedFiles, migrationGuideSnapshots) ||
+    emailMigrationSectionChanged(documentChanges, migrationGuideSnapshots) ||
     emailMigrationEnforcementChanged(changedFiles, migrationGuideSnapshots);
   const bootstrapOnlyMigrationGuideUpdate = isBootstrapOnlyMigrationGuideUpdate(changedFiles, migrationGuideSnapshots);
-  const touchedContractGate = changedFiles.some(
+  const touchedContractGate = documentChanges.some(
     (path) => contractGateTriggers.has(path) && (!nestMigrationGuidePaths.includes(path) || !bootstrapOnlyMigrationGuideUpdate),
   );
-  const touchedQueueProducerDocumentation = changedFiles.some(
+  const touchedQueueProducerDocumentation = documentChanges.some(
     (path) => path === 'packages/queue/README.md' || path === 'packages/queue/README.ko.md',
   );
   const touchedHttpLifecycleContract = changedFiles.some((path) => httpLifecycleContractDocs.has(path));
@@ -1861,7 +1865,7 @@ export function enforceContractCompanionUpdates(changedFiles, migrationGuideSnap
     ...fastifyReadmePaths,
   ];
   const touchedFastifyRawContextDocumentation =
-    hasFastifyRawContextReadmeUpdate(changedFiles, migrationGuideSnapshots)
+    hasFastifyRawContextReadmeUpdate(documentChanges, migrationGuideSnapshots)
     || hasFastifyRawContextMigrationGuideUpdate(migrationGuideSnapshots);
 
   if (touchedEmailMigrationDocumentation) {
@@ -2165,7 +2169,7 @@ export function enforceStudioReportBootstrapFailureCompanions(changedFiles, docu
 }
 
 function enforceAlignmentClaimsBackedByHarness(changedFiles) {
-  const changedReadmes = changedFiles.filter((path) => /^packages\/[^/]+\/README(\.ko)?\.md$/.test(path));
+  const changedReadmes = changedFiles.map(packageDocumentationOwner).filter((path) => /^packages\/[^/]+\/README(\.ko)?\.md$/.test(path));
 
   if (changedReadmes.length === 0) {
     return;
@@ -2178,7 +2182,7 @@ function enforceAlignmentClaimsBackedByHarness(changedFiles) {
       continue;
     }
 
-    const markdown = readFileSync(join(repoRoot, readmePath), 'utf8').toLowerCase();
+    const markdown = read(readmePath).toLowerCase();
     const claimsAlignment =
       markdown.includes('platform consistency alignment') ||
       markdown.includes('platform-facing package') ||
@@ -2416,7 +2420,7 @@ const serializerResponseOwnershipBroadChainClaims = [
 ];
 
 export function enforceSerializerResponseOwnershipDocsSync(
-  readText = (relativePath) => readFileSync(join(repoRoot, relativePath), 'utf8'),
+  readText = read,
 ) {
   for (const [relativePath, requiredMarkers] of serializerResponseOwnershipDocRequirements) {
     const content = readText(relativePath);
@@ -2435,7 +2439,7 @@ export function enforceSerializerResponseOwnershipDocsSync(
 }
 
 export function enforceCloudflareWorkersLifecycleDocsSync(
-  readText = (relativePath) => readFileSync(join(repoRoot, relativePath), 'utf8'),
+  readText = read,
 ) {
   for (const [relativePath, requiredMarkers] of cloudflareWorkersLifecycleDocRequirements) {
     const content = readText(relativePath);
@@ -2570,7 +2574,7 @@ function includesTypeCorrectExpressListenTargetExample(content) {
 }
 
 export function enforceExpressRuntimeMigrationDocsSync(
-  readText = (relativePath) => readFileSync(join(repoRoot, relativePath), 'utf8'),
+  readText = read,
 ) {
   for (const [relativePath, requiredMarkers] of expressRuntimeMigrationDocRequirements) {
     const content = readText(relativePath);
@@ -2619,39 +2623,39 @@ export function enforceCanonicalRuntimeMatrixReferences(readText = read) {
   const docsContextKo = readText('docs/CONTEXT.ko.md');
   const rootReadme = readFileSync(join(repoRoot, 'README.md'), 'utf8');
   const rootReadmeKo = readFileSync(join(repoRoot, 'README.ko.md'), 'utf8');
-  const coreReadme = readFileSync(join(repoRoot, 'packages/core/README.md'), 'utf8');
-  const coreReadmeKo = readFileSync(join(repoRoot, 'packages/core/README.ko.md'), 'utf8');
-  const i18nReadme = readFileSync(join(repoRoot, 'packages/i18n/README.md'), 'utf8');
-  const i18nReadmeKo = readFileSync(join(repoRoot, 'packages/i18n/README.ko.md'), 'utf8');
+  const coreReadme = read('packages/core/README.md');
+  const coreReadmeKo = read('packages/core/README.ko.md');
+  const i18nReadme = read('packages/i18n/README.md');
+  const i18nReadmeKo = read('packages/i18n/README.ko.md');
   const drizzleReadme = readText('packages/drizzle/README.md');
   const drizzleReadmeKo = readText('packages/drizzle/README.ko.md');
   const fastifyAdapterSource = readFileSync(join(repoRoot, 'packages/platform-fastify/src/adapter.ts'), 'utf8');
-  const fastifyReadme = readFileSync(join(repoRoot, 'packages/platform-fastify/README.md'), 'utf8');
-  const fastifyReadmeKo = readFileSync(join(repoRoot, 'packages/platform-fastify/README.ko.md'), 'utf8');
-  const platformBunReadme = readFileSync(join(repoRoot, 'packages/platform-bun/README.md'), 'utf8');
-  const platformBunReadmeKo = readFileSync(join(repoRoot, 'packages/platform-bun/README.ko.md'), 'utf8');
-  const terminusReadme = readFileSync(join(repoRoot, 'packages/terminus/README.md'), 'utf8');
-  const terminusReadmeKo = readFileSync(join(repoRoot, 'packages/terminus/README.ko.md'), 'utf8');
-  const cacheManagerReadme = readFileSync(join(repoRoot, 'packages/cache-manager/README.md'), 'utf8');
-  const cacheManagerReadmeKo = readFileSync(join(repoRoot, 'packages/cache-manager/README.ko.md'), 'utf8');
-  const testingReadme = readFileSync(join(repoRoot, 'packages/testing/README.md'), 'utf8');
-  const testingReadmeKo = readFileSync(join(repoRoot, 'packages/testing/README.ko.md'), 'utf8');
+  const fastifyReadme = read('packages/platform-fastify/README.md');
+  const fastifyReadmeKo = read('packages/platform-fastify/README.ko.md');
+  const platformBunReadme = read('packages/platform-bun/README.md');
+  const platformBunReadmeKo = read('packages/platform-bun/README.ko.md');
+  const terminusReadme = read('packages/terminus/README.md');
+  const terminusReadmeKo = read('packages/terminus/README.ko.md');
+  const cacheManagerReadme = read('packages/cache-manager/README.md');
+  const cacheManagerReadmeKo = read('packages/cache-manager/README.ko.md');
+  const testingReadme = read('packages/testing/README.md');
+  const testingReadmeKo = read('packages/testing/README.ko.md');
   const healthChapter = readFileSync(join(repoRoot, 'docs/contracts/deployment.md'), 'utf8');
   const healthChapterKo = readFileSync(join(repoRoot, 'docs/contracts/deployment.ko.md'), 'utf8');
-  const notificationsReadme = readFileSync(join(repoRoot, 'packages/notifications/README.md'), 'utf8');
-  const notificationsReadmeKo = readFileSync(join(repoRoot, 'packages/notifications/README.ko.md'), 'utf8');
+  const notificationsReadme = read('packages/notifications/README.md');
+  const notificationsReadmeKo = read('packages/notifications/README.ko.md');
   const notificationsChapter = read('docs/guides/email-delivery.md');
   const notificationsChapterKo = read('docs/guides/email-delivery.ko.md');
-  const cronReadme = readFileSync(join(repoRoot, 'packages/cron/README.md'), 'utf8');
-  const cronReadmeKo = readFileSync(join(repoRoot, 'packages/cron/README.ko.md'), 'utf8');
+  const cronReadme = read('packages/cron/README.md');
+  const cronReadmeKo = read('packages/cron/README.ko.md');
   const cronChapter = readFileSync(join(repoRoot, 'docs/guides/scheduling.md'), 'utf8');
   const cronChapterKo = readFileSync(join(repoRoot, 'docs/guides/scheduling.ko.md'), 'utf8');
   const lifecycleAndShutdown = readFileSync(join(repoRoot, 'docs/architecture/lifecycle-and-shutdown.md'), 'utf8');
   const lifecycleAndShutdownKo = readFileSync(join(repoRoot, 'docs/architecture/lifecycle-and-shutdown.ko.md'), 'utf8');
   const cliReadme = readFileSync(join(repoRoot, 'packages/cli/README.md'), 'utf8');
   const cliReadmeKo = readFileSync(join(repoRoot, 'packages/cli/README.ko.md'), 'utf8');
-  const studioReadme = readFileSync(join(repoRoot, 'packages/studio/README.md'), 'utf8');
-  const studioReadmeKo = readFileSync(join(repoRoot, 'packages/studio/README.ko.md'), 'utf8');
+  const studioReadme = read('packages/studio/README.md');
+  const studioReadmeKo = read('packages/studio/README.ko.md');
   const beginnerIntro = read('docs/reference/node-support.md');
   const beginnerIntroKo = read('docs/reference/node-support.ko.md');
   const beginnerCliSetup = read('docs/getting-started/quick-start.md');
@@ -2662,8 +2666,8 @@ export function enforceCanonicalRuntimeMatrixReferences(readText = read) {
   const customAdapterKo = read('docs/guides/custom-http-adapter.ko.md');
   const bunChapter = readFileSync(join(repoRoot, 'docs/guides/bun-host.md'), 'utf8');
   const bunChapterKo = readFileSync(join(repoRoot, 'docs/guides/bun-host.ko.md'), 'utf8');
-  const viteReadme = readFileSync(join(repoRoot, 'packages/vite/README.md'), 'utf8');
-  const viteReadmeKo = readFileSync(join(repoRoot, 'packages/vite/README.ko.md'), 'utf8');
+  const viteReadme = read('packages/vite/README.md');
+  const viteReadmeKo = read('packages/vite/README.ko.md');
   const quickStart = readFileSync(join(repoRoot, 'docs/getting-started/quick-start.md'), 'utf8');
   const quickStartKo = readFileSync(join(repoRoot, 'docs/getting-started/quick-start.ko.md'), 'utf8');
   const migrateFromNestjs = readFileSync(join(repoRoot, 'docs/getting-started/migrate-from-nestjs.md'), 'utf8');
@@ -3421,8 +3425,8 @@ export function enforceReactClientSubpathContract() {
   }
 
   assert(
-    englishReadme.includes('../../docs/contracts/react-navigation-payload.md') &&
-      koreanReadme.includes('../../docs/contracts/react-navigation-payload.ko.md'),
+    readRepositoryText('packages/react/README.md').includes('../../docs/contracts/react-navigation-payload.md') &&
+      readRepositoryText('packages/react/README.ko.md').includes('../../docs/contracts/react-navigation-payload.ko.md'),
     'React package READMEs must link their locale-specific HTTP navigation contract.',
   );
 }

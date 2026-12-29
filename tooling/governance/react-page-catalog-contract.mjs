@@ -1,9 +1,5 @@
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
-
-const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+import { readGovernanceText } from './package-documentation.mjs';
 
 const sourceRequirements = [
   ['packages/runtime/src/route-inspection.ts', ['createRuntimeRouteCatalog', 'createRuntimeInspectionSnapshot', 'pathParams']],
@@ -50,7 +46,7 @@ function assertRequiredMarkers(readText, requirements) {
 }
 
 export function enforceReactPageCatalogContract(
-  readText = (relativePath) => readFileSync(resolve(repoRoot, relativePath), 'utf8'),
+  readText = readGovernanceText,
 ) {
   assertRequiredMarkers(readText, sourceRequirements);
   assertRequiredMarkers(readText, documentationRequirements);

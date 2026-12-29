@@ -1,11 +1,8 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
+import { readGovernanceText as read } from './package-documentation.mjs';
 import { enforceMongooseNestjsMigrationDocs } from './mongoose-nestjs-migration-docs.mjs';
 
-const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const mongooseContract =
   'fluo-mongoose-contract: application-owned-connection, ambient-session-merge, preserves-operation-options, strict-fail-open, explicit-target';
 const governedDocumentationPaths = [
@@ -57,10 +54,6 @@ const saveDocumentMigrationRequirements = [
     injection: '@Inject(MongooseConnection)\nclass ProfileService',
   },
 ] as const;
-
-function read(relativePath: string): string {
-  return readFileSync(join(repoRoot, relativePath), 'utf8');
-}
 
 function mongooseContractMarkerFor(relativePath: string): string {
   return relativePath.endsWith('.mdx')

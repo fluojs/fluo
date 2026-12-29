@@ -1,6 +1,6 @@
 # Queue attachments
 
-[Package README](../README.md#queue-backed-bulk-delivery) · [한국어](./queue-attachments.ko.md)
+[All topics](./README.md) · [Related section](./guides/bulk-delivery.md#queue-backed-bulk-delivery) · [한국어](./queue-attachments.ko.md)
 
 ## JSON projection and binary encoding
 

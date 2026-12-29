@@ -1,10 +1,5 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-
 import ts from 'typescript';
-
-const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+import { readGovernanceText } from './package-documentation.mjs';
 
 export const cronNestjsMigrationPropositions = [
   'timezone-mapping',
@@ -423,7 +418,7 @@ function assertDocumentationContracts(readText) {
 }
 
 export function enforceCronNestjsMigrationDocs(
-  readText = (relativePath) => readFileSync(join(repoRoot, relativePath), 'utf8'),
+  readText = readGovernanceText,
 ) {
   assertSourceContracts(readText);
   assertDocumentationContracts(readText);

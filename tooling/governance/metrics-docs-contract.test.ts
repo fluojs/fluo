@@ -1,5 +1,5 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { readGovernanceText as read } from './package-documentation.mjs';
 
 const files = {
   architectureEn: 'docs/architecture/observability.md',
@@ -7,10 +7,6 @@ const files = {
   readmeEn: 'packages/metrics/README.md',
   readmeKo: 'packages/metrics/README.ko.md',
 } as const;
-
-function read(path: string): string {
-  return readFileSync(path, 'utf8');
-}
 
 describe('metrics documentation contract', () => {
   it('documents Prometheus content type and isolated registry ownership', () => {

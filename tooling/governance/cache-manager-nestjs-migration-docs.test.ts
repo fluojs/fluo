@@ -1,21 +1,14 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
+import { readGovernanceText as read } from './package-documentation.mjs';
 import { enforceCacheManagerNestjsMigrationDocs } from './verify-platform-consistency-governance.mjs';
 
-const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const HTTP_KEY_STRATEGY_CONTRACT =
   '<!-- fluo:cache-http-key-strategy: default=route+query;route=query-insensitive-opt-in;full=removed -->';
 const OBSOLETE_ROUTE_DEFAULT_CLAIMS = [
   "httpKeyStrategy defaults to 'route'",
   "`httpKeyStrategy`의 기본값이 `'route'`",
 ] as const;
-
-function read(relativePath: string): string {
-  return readFileSync(join(repoRoot, relativePath), 'utf8');
-}
 
 describe('NestJS cache-manager migration documentation', () => {
   it('keeps the source-backed migration identifiers synchronized', () => {
@@ -27,8 +20,8 @@ describe('NestJS cache-manager migration documentation', () => {
   });
 
   describe.each([
-    ['packages/cache-manager/README.md', '### NestJS Cache Migration'],
-    ['packages/cache-manager/README.ko.md', '### NestJS 캐시 마이그레이션'],
+    ['packages/cache-manager/README.md', '# NestJS Cache Migration'],
+    ['packages/cache-manager/README.ko.md', '# NestJS 캐시 마이그레이션'],
     ['docs/getting-started/migrate-from-nestjs.md', '### Cache-Manager TTL, Key, Visibility, and Store Ownership Migration'],
     ['docs/getting-started/migrate-from-nestjs.ko.md', '### Cache-Manager TTL, Key, Visibility, Store Ownership 마이그레이션'],
   ])('unsupported migration boundaries in %s', (driftedPath, heading) => {

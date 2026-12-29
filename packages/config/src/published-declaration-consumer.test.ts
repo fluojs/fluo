@@ -137,11 +137,11 @@ describe('@fluojs/config published declaration consumer surface', () => {
   }, 60_000);
 
   it.each([
-    ['README.md', 'Upgrading: Keeping Env Files Disabled'],
-    ['README.ko.md', '업그레이드: Env 파일 로드 해제 유지'],
+    ['docs/guides/environment.md', 'Upgrading: Keeping Env Files Disabled'],
+    ['docs/guides/environment.ko.md', '업그레이드: Env 파일 로드 해제 유지'],
   ])('typechecks the %s env-file opt-out migration example against published declarations', (filename, heading) => {
     const markdown = readFileSync(resolve(packageRootPath, filename), 'utf8');
-    const section = markdown.split(`### ${heading}\n`)[1]?.split('\n### ')[0];
+    const section = markdown.split(`\n## ${heading}\n`)[1]?.split('\n## ')[0];
     const example = section?.match(/```(?:typescript|ts)\n([\s\S]+?)\n```/)?.[1];
     expect(example).toBeDefined();
     expect(formatDiagnostics(collectCleanConsumerDiagnostics(example))).toBe('');

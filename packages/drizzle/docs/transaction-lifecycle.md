@@ -1,6 +1,6 @@
 # Transaction lifecycle
 
-[Package README](../README.md#shutdown-and-status-contracts) · [한국어](./transaction-lifecycle.ko.md)
+[All topics](./README.md) · [Related section](./concepts/shutdown.md#shutdown-and-status-contracts) · [한국어](./transaction-lifecycle.ko.md)
 
 ## Inherited continuations and shutdown
 

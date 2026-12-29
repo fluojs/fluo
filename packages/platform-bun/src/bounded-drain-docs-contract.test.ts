@@ -1,12 +1,7 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-
 import { describe, expect, it } from 'vitest';
 
+import { readGovernanceText } from '../../../tooling/governance/package-documentation.mjs';
 import { enforceBunBoundedDrainDocs as enforceBoundedDrainDocumentation } from '../../../tooling/governance/platform-shell-lifecycle-contract.mjs';
-
-const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 
 const docs = [
   {
@@ -25,16 +20,12 @@ const docs = [
   },
 ] as const;
 
-function read(relativePath: string): string {
-  return readFileSync(join(repoRoot, relativePath), 'utf8');
-}
-
 function overrideFile(
   relativePath: string,
   transform: (content: string) => string,
 ): (requestedPath: string) => string {
   return (requestedPath) => {
-    const original = read(requestedPath);
+    const original = readGovernanceText(requestedPath);
 
     if (requestedPath !== relativePath) {
       return original;
@@ -59,7 +50,7 @@ describe('Bun bounded-drain documentation contract', () => {
   });
 
   it.each(docs.flatMap((document) => (document.language === 'English'
-    ? ['When to Use', 'Adapter Contract'] : ['사용 시점', '어댑터 계약'])
+    ? ['Overview', 'Adapter Contract'] : ['개요', '어댑터 계약'])
     .flatMap((heading) => [
       [document, heading, 'timeout', document.language === 'English'
         ? /The bounded timeout only rejects the caller-facing `close\(\)` promise/u

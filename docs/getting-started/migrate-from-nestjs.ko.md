@@ -202,7 +202,7 @@ EmailModule.forRoot({
 
 호출자가 수신자, subject, body, 선택적 attachment 또는 header를 포함한 완전한 pre-rendered `EmailMessage`를 이미 가지고 있다면 `EmailService.send(...)`로 직접 `MailerService.sendMail(...)` 호출을 대체합니다. `EmailMessage`에 template field를 추가하지 마세요.
 
-Template-backed delivery에는 `EmailService.sendNotification(...)`을 사용합니다. Notification에 template key를 넣고 renderer 전용 값은 `payload.templateData`에 두며, `EmailModule`에 `EmailTemplateRenderer`를 등록합니다. Template과 renderer가 모두 있을 때만 rendering이 실행됩니다. Rendering 결과의 `subject`, `text`, `html`은 fallback입니다. 명시적 notification `subject`는 rendered subject보다 우선하고, `payload.text`와 `payload.html`은 rendered body보다 우선합니다. `payload.to`는 notification `recipients`보다 우선합니다. 등록과 렌더러 예제는 [Email README](../../packages/email/README.ko.md)를 참고하세요.
+Template-backed delivery에는 `EmailService.sendNotification(...)`을 사용합니다. Notification에 template key를 넣고 renderer 전용 값은 `payload.templateData`에 두며, `EmailModule`에 `EmailTemplateRenderer`를 등록합니다. Template과 renderer가 모두 있을 때만 rendering이 실행됩니다. Rendering 결과의 `subject`, `text`, `html`은 fallback입니다. 명시적 notification `subject`는 rendered subject보다 우선하고, `payload.text`와 `payload.html`은 rendered body보다 우선합니다. `payload.to`는 notification `recipients`보다 우선합니다. [Email README](../../packages/email/README.ko.md)에서 시작하세요. 상세 가이드: [등록](../../packages/email/docs/guides/registration.ko.md) · [렌더러 예제](../../packages/email/docs/guides/templates.ko.md).
 
 이 경계에 NestJS `imports`, `useClass`, `useExisting`, `MailerService` 호환, implicit transport discovery, implicit template field를 가져오지 마세요.
 

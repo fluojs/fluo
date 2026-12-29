@@ -1,6 +1,6 @@
 # Vite asset manifest
 
-[Package README](../README.md#vite-asset-manifest-integration) · [한국어](./vite-asset-manifest.ko.md)
+[All topics](./README.md) · [Related section](./guides/vite-integration.md#vite-asset-manifest-integration) · [한국어](./vite-asset-manifest.ko.md)
 
 ## Manifest schema
 
@@ -36,4 +36,4 @@ Expected manifest failures return diagnostics instead of throwing. Stable diagno
 - `react-vite-manifest-malformed`
 - `react-vite-manifest-unsupported-output-shape`
 
-See the [README's integration example and asset-serving boundary](../README.md#vite-asset-manifest-integration).
+See the [guide’s integration example and asset-serving boundary](./guides/vite-integration.md#vite-asset-manifest-integration).
