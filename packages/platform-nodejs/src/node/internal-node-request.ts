@@ -429,10 +429,20 @@ export function snapshotSimpleQueryRecord(
 
     let value = record[key];
     if (typeof value !== 'string') {
-      if (!Array.isArray(value) || !value.every((item) => typeof item === 'string')) {
+      if (!Array.isArray(value)) {
         return undefined;
       }
-      value = [...value];
+
+      const copy: string[] = [];
+      const length = value.length;
+      for (let index = 0; index < length; index++) {
+        const item: unknown = value[index];
+        if (typeof item !== 'string') {
+          return undefined;
+        }
+        copy.push(item);
+      }
+      value = copy;
     }
 
     Object.defineProperty(snapshot, key, { configurable: true, enumerable: true, value, writable: true });

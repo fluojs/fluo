@@ -1031,6 +1031,18 @@ describe('@fluojs/platform-fastify', () => {
     },
   ])('native Fastify query: $name', async ({ expected, hasLaterGetter, hostQuery, search }) => {
     const query: Record<string, unknown> | undefined = hostQuery;
+    const hostTag = query?.tag;
+    if (Array.isArray(hostTag)) {
+      Object.defineProperty(hostTag, Symbol.iterator, {
+        configurable: true,
+        value: function* () {
+          for (let index = hostTag.length - 1; index >= 0; index--) {
+            yield hostTag[index];
+          }
+        },
+      });
+    }
+
     const readLaterValue = vi.fn(() => {
       throw new Error('Query snapshot read past the first unsupported value.');
     });
