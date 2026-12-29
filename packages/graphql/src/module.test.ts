@@ -17,6 +17,7 @@ import { discoverResolverDescriptors } from './discovery.js';
 import { GraphqlModule } from './module.js';
 import { closeSocket, createGraphqlNetworkFixture, createNetworkResources, onceGraphqlWebSocketMessage, onceWebSocketClosed, onceWebSocketCloseEvent, readGraphqlWebSocketMessages, withSseCleanup } from './network.test-fixture.js';
 import { GraphqlLifecycleService } from './service.js';
+import { readSsePayload } from './sse.test-fixture.js';
 import { GRAPHQL_OPERATION_CONTAINER, GRAPHQL_REQUEST_SCOPED_LOADER_CACHE, type GraphQLContext, listOf } from './types.js';
 
 type GraphqlInstanceOf = (value: unknown, constructor: { prototype?: { [Symbol.toStringTag]?: string } }) => boolean;
@@ -1143,40 +1144,9 @@ describe('@fluojs/graphql', () => {
         throw new Error('Expected SSE response body reader.');
       }
 
-      const decoder = new TextDecoder();
-      const eventBoundary = /\r?\n\r?\n/;
-      let buffer = '';
-      let dataFrame: string | undefined;
-
-      while (!dataFrame) {
-        const chunk = await reader.read();
-
-        if (chunk.done) {
-          throw new Error('Expected a GraphQL SSE data frame before the response stream closed.');
-        }
-
-        buffer += decoder.decode(chunk.value, { stream: true });
-
-        if (buffer.length > 64 * 1024) {
-          throw new Error('Expected buffered GraphQL SSE frames to fit within 64 KiB.');
-        }
-
-        let boundary = eventBoundary.exec(buffer);
-
-        while (boundary) {
-          const frame = buffer.slice(0, boundary.index);
-          buffer = buffer.slice(boundary.index + boundary[0].length);
-
-          if (frame.split(/\r?\n/).some((line) => line.startsWith('data:'))) {
-            dataFrame = frame;
-            break;
-          }
-
-          boundary = eventBoundary.exec(buffer);
-        }
-      }
-
-      expect(dataFrame).toContain('pingStream');
+      await expect(readSsePayload(reader, 3_000)).resolves.toEqual({
+        data: { pingStream: 'ping' },
+      });
     });
   });
 
