@@ -1,0 +1,33 @@
+{
+  "printWidth": 120,
+  "singleQuote": true,
+  "sortImports": false,
+  "sortPackageJson": false,
+  "embeddedLanguageFormatting": "off",
+  "ignorePatterns": [
+    "**/dist/**",
+    "**/.next/**",
+    "**/.sandbox/**",
+    "**/generated/**",
+    "**/*.gen.*",
+    "**/*.generated.*",
+    "**/next-env.d.ts",
+    "**/__snapshots__/**",
+    "packages/cli/src/new/published-internal-dependencies.ts",
+    "packages/cli/src/new/templates/**",
+    "packages/cli/src/generators/templates/**",
+    "packages/core/src/metadata/{injection,shared}.ts",
+    "packages/di/src/container.ts",
+    "packages/platform-nodejs/src/index.ts",
+    "packages/platform-nodejs/src/node/{internal-node,internal-node-listen,internal-node-shutdown,node.test}.ts",
+    "packages/queue/src/worker-ownership.ts",
+    "packages/runtime/package.json",
+    "packages/runtime/src/{bootstrap,exports.test,index}.ts",
+    "packages/runtime/src/internal/{application,application-context,context-resolution,lifecycle,provider-policy,runtime-resources}.ts",
+    "tooling/benchmarks/{http-comparison,react-app-comparison}/**",
+    "tooling/docs/fixtures/**",
+    "tooling/governance/email-nestjs-migration-docs.mjs",
+    "tooling/testing/fixtures/**",
+    "tooling/testing/with-cleanup.ts"
+  ]
+}
