@@ -1,5 +1,12 @@
 const frameBoundary = /\r?\n\r?\n/u;
 
+/**
+ * Reads the first complete GraphQL SSE frame containing data.
+ *
+ * @param reader Reader for the SSE response body.
+ * @param timeoutMs Maximum wait for a complete data frame, in milliseconds.
+ * @returns The parsed JSON payload of the frame.
+ */
 export async function readSsePayload(
   reader: ReadableStreamDefaultReader<Uint8Array>,
   timeoutMs: number,
