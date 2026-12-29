@@ -1074,8 +1074,8 @@
         "pnpm-workspace.yaml": "a44e3958e76af9992aa0f1c26b7effd93c720a610e11f8408e5a83e06526e037",
         "tsconfig.base.json": "2e2f8ef6cef1847ef65e9c8abc363b5e9c08ea2f5830226601fd5cfacdbf1e25",
         "tooling/tsconfig/base.json": "801559e01d22e54dd9c5daa2570777ecf37677638923cae145b8be361679fe54",
-        "tooling/babel/babel.config.cjs": "eadcaf8a4b9a2842457a11f79157f32f64c051f0c6d34300ffe38d44f7516bff",
-        "tooling/scripts/clean-dist.mjs": "394a336bd3febe48368807e08da49aa97653fa622e14400f3ca05949f274375e",
+        "tooling/babel/babel.config.cjs": "cdf27c14213c64ca33a10ab242f567b6c211ca241256c7aa741a6e12365ff291",
+        "tooling/scripts/clean-dist.mjs": "dd6764bd3bbdd786277b1d1e634e43dd95a2003d5ce90394f83071984639bb80",
         "packages/auth/tsconfig.json": "1a3ae27a2d98d063d5ed52cb1dee3f70d90ab3c4f5fa55f8b9b73ca3001bfccc",
         "packages/auth/tsconfig.build.json": "63767b4c5a201c2ad796f3a7940775ae57eeca4874fb1713e7550c8dc0496eaa",
         "packages/auth-http/tsconfig.json": "1a3ae27a2d98d063d5ed52cb1dee3f70d90ab3c4f5fa55f8b9b73ca3001bfccc",
@@ -1178,8 +1178,8 @@
         "tooling/ci/acquire-build-artifact.mjs": "a5108853da2c69c1e28bde6da0f029d9bfee2de25819360fe16c8c5729fd447c",
         "tooling/release/release-build.mjs": "6e40fd8300d7fd2a6e63e4b0c2a27d06a63bd66f3d03276fc1dcb88d8935a23c",
         "tooling/release/release-intents.mjs": "70747d03b5f46392ccd8e816aa886d2b575fc304c86a306f184c16769366d978",
-        "tooling/scripts/run-workspace-build-closure.mjs": "29637d790c3c01605f9ccf643e283cf731c218aae32399a2657429a300dd38b3",
-        "tooling/scripts/run-workspace-script.mjs": "121d25a0c63e185aed3bddf0bff820b6af63e1bc5eaceb918cce89c8c2b9b890"
+        "tooling/scripts/run-workspace-build-closure.mjs": "1a6d5cd833f45a3df7f22a23e047362c435053bc43d3326bf4c86fb24e48de90",
+        "tooling/scripts/run-workspace-script.mjs": "b477d1fa59b94eaf5de3dcb618fcba7c0122e8a704542814556dc1081e694738"
       },
       "definitionScopes": [
         ".github/workflows/"

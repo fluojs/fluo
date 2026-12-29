@@ -16,11 +16,13 @@ function hasKeys(value, keys) {
 }
 
 function isRelativePath(path) {
-  return typeof path === 'string'
-    && path.trim() === path
-    && [...path].every((character) => character >= ' ' && character !== '\u007f')
-    && !/[\\:#?%]/u.test(path)
-    && path.split('/').every((part) => part !== '' && part !== '.' && part !== '..');
+  return (
+    typeof path === 'string' &&
+    path.trim() === path &&
+    [...path].every((character) => character >= ' ' && character !== '\u007f') &&
+    !/[\\:#?%]/u.test(path) &&
+    path.split('/').every((part) => part !== '' && part !== '.' && part !== '..')
+  );
 }
 
 export function verifyDocsKnowledge(repoRoot) {
@@ -104,8 +106,11 @@ export function verifyDocsKnowledge(repoRoot) {
       const path = `packages/${name.slice('@fluojs/'.length)}/package.json`;
       const manifest = readJson(path);
       if (manifest !== undefined) {
-        if (!isObject(manifest) || typeof manifest.name !== 'string'
-          || (Object.hasOwn(manifest, 'private') && typeof manifest.private !== 'boolean')) {
+        if (
+          !isObject(manifest) ||
+          typeof manifest.name !== 'string' ||
+          (Object.hasOwn(manifest, 'private') && typeof manifest.private !== 'boolean')
+        ) {
           issues.push({ code: 'package-shape', path });
         } else {
           valid = manifest.name === name && manifest.private !== true;
@@ -120,11 +125,14 @@ export function verifyDocsKnowledge(repoRoot) {
   const ids = new Set();
   for (const [position, document] of index.documents.entries()) {
     const target = `documents[${position}]`;
-    if (!hasKeys(document, ['id', 'kind', 'owner', 'packages', 'sourcePaths', 'testPaths'])
-      || typeof document.id !== 'string'
-      || !kinds.has(document.kind)
-      || !['packages', 'sourcePaths', 'testPaths'].every((field) =>
-        Array.isArray(document[field]) && document[field].every((value) => typeof value === 'string'))) {
+    if (
+      !hasKeys(document, ['id', 'kind', 'owner', 'packages', 'sourcePaths', 'testPaths']) ||
+      typeof document.id !== 'string' ||
+      !kinds.has(document.kind) ||
+      !['packages', 'sourcePaths', 'testPaths'].every(
+        (field) => Array.isArray(document[field]) && document[field].every((value) => typeof value === 'string'),
+      )
+    ) {
       issues.push({ code: 'document-shape', path: indexPath, target });
       continue;
     }
@@ -156,8 +164,12 @@ export function verifyDocsKnowledge(repoRoot) {
       continue;
     }
     const isTopic = !/^(?:README|CONTEXT)(?:\.|$)/iu.test(basename(owner.en));
-    const packageOwner = /^packages\/([a-z0-9][a-z0-9.-]*)\/README\.md$/u.exec(owner.en)
-      ?? (isTopic && /^packages\/([a-z0-9][a-z0-9.-]*)\/docs\/(?:(?:guides|reference|concepts|experimental)\/)?[^/]+\.md$/u.exec(owner.en));
+    const packageOwner =
+      /^packages\/([a-z0-9][a-z0-9.-]*)\/README\.md$/u.exec(owner.en) ??
+      (isTopic &&
+        /^packages\/([a-z0-9][a-z0-9.-]*)\/docs\/(?:(?:guides|reference|concepts|experimental)\/)?[^/]+\.md$/u.exec(
+          owner.en,
+        ));
     const docsOwner = owner.en.startsWith('docs/') && owner.en.endsWith('.md') && isTopic;
     if (!docsOwner && !packageOwner) {
       issues.push({ code: 'owner-path', path: indexPath, target: owner.en });
@@ -174,7 +186,10 @@ export function verifyDocsKnowledge(repoRoot) {
         issues.push({ code: 'owner-package', path: indexPath, target: name });
       } else if (isTopic) {
         const base = `packages/${packageOwner[1]}`;
-        for (const [suffix, topic] of [['.md', owner.en], ['.ko.md', owner.ko]]) {
+        for (const [suffix, topic] of [
+          ['.md', owner.en],
+          ['.ko.md', owner.ko],
+        ]) {
           const hub = `${base}/docs/README${suffix}`;
           checkOwnerLink(`${base}/README${suffix}`, hub);
           checkOwnerLink(hub, topic);

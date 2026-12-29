@@ -26,10 +26,16 @@ export function createConsumerCompiler(file, options) {
       if (collect && parsed) dependencies.set(path, parsed);
       return parsed;
     };
-    return ts.createProgram(inputs.map((input) => input.file), options, host);
+    return ts.createProgram(
+      inputs.map((input) => input.file),
+      options,
+      host,
+    );
   }
 
-  const imports = Object.keys(options.paths ?? {}).map((name) => `import ${JSON.stringify(name)};`).join('\n');
+  const imports = Object.keys(options.paths ?? {})
+    .map((name) => `import ${JSON.stringify(name)};`)
+    .join('\n');
   build([{ file, source: imports }], true);
   return (source, unrelated) => {
     const inputs = [{ file, source }];

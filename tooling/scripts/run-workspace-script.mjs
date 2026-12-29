@@ -105,7 +105,9 @@ function main() {
   const [scriptName, ...optionArgs] = process.argv.slice(2);
 
   if (!scriptName) {
-    throw new Error('Usage: node ./tooling/scripts/run-workspace-script.mjs <script> [--scope=apps|packages|tooling|all] [--first]');
+    throw new Error(
+      'Usage: node ./tooling/scripts/run-workspace-script.mjs <script> [--scope=apps|packages|tooling|all] [--first]',
+    );
   }
 
   const scopeArg = optionArgs.find((arg) => arg.startsWith('--scope='));
@@ -114,7 +116,9 @@ function main() {
   const rootDirectory = resolve(process.cwd());
   const packageManager = detectPackageManager();
 
-  const workspaces = listWorkspaceDirectories(rootDirectory, scope).filter((directory) => hasScript(directory, scriptName));
+  const workspaces = listWorkspaceDirectories(rootDirectory, scope).filter((directory) =>
+    hasScript(directory, scriptName),
+  );
 
   if (firstOnly) {
     const firstWorkspace = workspaces[0];

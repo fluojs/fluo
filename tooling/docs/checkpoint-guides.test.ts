@@ -10,7 +10,7 @@ const manifest = `${root}/package.json`;
 const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
 
 function change(target: string, edit: (source: string) => string) {
-  return () => verifyGuideLinks((path) => path === target ? edit(read(path)) : read(path));
+  return () => verifyGuideLinks((path) => (path === target ? edit(read(path)) : read(path)));
 }
 
 describe('executable checkpoint documentation', () => {
@@ -24,7 +24,11 @@ describe('executable checkpoint documentation', () => {
   });
 
   it.each([manifest, en, ko, `${root}/02-dependency-injection/src/main.ts`])('reports a missing input: %s', (path) => {
-    expect(change(path, () => { throw new Error(path); })).toThrow(path);
+    expect(
+      change(path, () => {
+        throw new Error(path);
+      }),
+    ).toThrow(path);
   });
 
   it('rejects a build key that disagrees with its checkpoint', () => {
@@ -43,9 +47,12 @@ describe('executable checkpoint documentation', () => {
     expect(change(en, (s) => s.replace('```bash\n', '```bash\nexit 1\n'))).toThrow('inconsistent executable examples');
   });
 
-  it.each(['./missing.md', './README.missing.ko.md', '/docs/tutorial/index', '/ko/docs/tutorial/index'])('rejects a missing local target: %s', (url) => {
-    expect(change(ko, (s) => `${s}\n[Guide](${url})\n`)).toThrow(/ENOENT|invalid local link/u);
-  });
+  it.each(['./missing.md', './README.missing.ko.md', '/docs/tutorial/index', '/ko/docs/tutorial/index'])(
+    'rejects a missing local target: %s',
+    (url) => {
+      expect(change(ko, (s) => `${s}\n[Guide](${url})\n`)).toThrow(/ENOENT|invalid local link/u);
+    },
+  );
 
   it('ignores links in fenced code and does not request remote tutorials', () => {
     const sample = '\n```text\n[Example](./missing.md)\n```\n[Website](https://example.invalid)\n';

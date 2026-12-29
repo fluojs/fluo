@@ -28,21 +28,21 @@ async function runFixture(t, source) {
 }
 
 test('rejects a runtime exercise that provides no behavioral evidence', async (t) => {
-  await assert.rejects(
-    runFixture(t, 'export async function runRuntimeFloorExercises() { return []; }'),
-    (error) => {
-      assert.equal(error.code, 1);
-      assert.equal(JSON.parse(error.stdout).passed, false);
-      return true;
-    },
-  );
+  await assert.rejects(runFixture(t, 'export async function runRuntimeFloorExercises() { return []; }'), (error) => {
+    assert.equal(error.code, 1);
+    assert.equal(JSON.parse(error.stdout).passed, false);
+    return true;
+  });
 });
 
 test('rejects compiler imports while executing the runtime exercise', async (t) => {
   const babelUrl = pathToFileURL(createRequire(import.meta.url).resolve('@babel/core')).href;
   const results = RUNTIME_FLOOR_PLAN.behaviors.map((name) => ({ name, passed: true }));
   await assert.rejects(
-    runFixture(t, `import ${JSON.stringify(babelUrl)};\nexport async function runRuntimeFloorExercises() { return ${JSON.stringify(results)}; }`),
+    runFixture(
+      t,
+      `import ${JSON.stringify(babelUrl)};\nexport async function runRuntimeFloorExercises() { return ${JSON.stringify(results)}; }`,
+    ),
     (error) => {
       assert.equal(error.code, 1);
       assert.match(error.stderr, /ERR_RUNTIME_FLOOR_COMPILER_IMPORT/u);
@@ -71,7 +71,10 @@ test('declares the exact runtime floor plan for the runtime-only lane', () => {
 test('refuses the exact-version gate on a Node version other than 24.0.0', async (t) => {
   const currentVersion = process.versions.node;
   const behaviors = RUNTIME_FLOOR_PLAN.behaviors.map((name) => ({ name, passed: true }));
-  const fixture = await createFixture(t, `export async function runRuntimeFloorExercises() { return ${JSON.stringify(behaviors)}; }`);
+  const fixture = await createFixture(
+    t,
+    `export async function runRuntimeFloorExercises() { return ${JSON.stringify(behaviors)}; }`,
+  );
   const expectedEvidence = { nodeVersion: currentVersion, passed: true, behaviors };
   const accepted = await execFileAsync(process.execPath, [runnerPath, fixture, '--self-test'], { encoding: 'utf8' });
   assert.deepEqual(JSON.parse(accepted.stdout), expectedEvidence);
@@ -85,13 +88,13 @@ test('refuses the exact-version gate on a Node version other than 24.0.0', async
     return;
   }
 
-  await assert.rejects(
-    execFileAsync(process.execPath, [runnerPath, fixture], { encoding: 'utf8' }),
-    (error) => {
-      assert.equal(error.code, 1);
-      assert.equal(error.stdout, '');
-      assert.equal(error.stderr, `The runtime-only floor lane requires exactly Node 24.0.0; current Node is ${currentVersion}. Build the exercise under a supported compiler Node, then execute it on 24.0.0.\n`);
-      return true;
-    },
-  );
+  await assert.rejects(execFileAsync(process.execPath, [runnerPath, fixture], { encoding: 'utf8' }), (error) => {
+    assert.equal(error.code, 1);
+    assert.equal(error.stdout, '');
+    assert.equal(
+      error.stderr,
+      `The runtime-only floor lane requires exactly Node 24.0.0; current Node is ${currentVersion}. Build the exercise under a supported compiler Node, then execute it on 24.0.0.\n`,
+    );
+    return true;
+  });
 });

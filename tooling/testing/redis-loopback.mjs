@@ -5,8 +5,8 @@ import { createConnection, createServer } from 'node:net';
 const host = '127.0.0.1';
 
 export async function reserveRedisPort(timeout) {
-  const server = createServer(socket => socket.destroy());
-  const lock = createServer(socket => socket.destroy());
+  const server = createServer((socket) => socket.destroy());
+  const lock = createServer((socket) => socket.destroy());
   const signal = AbortSignal.timeout(timeout);
   try {
     server.listen({ host, port: 0, exclusive: true, signal });

@@ -19,8 +19,12 @@ it.each([
     await app.listen();
     const adapter = await app.get(HTTP_APPLICATION_ADAPTER);
     const server = adapter.getServer?.();
-    if (typeof server !== 'object' || server === null || !('address' in server)
-      || typeof server.address !== 'function') {
+    if (
+      typeof server !== 'object' ||
+      server === null ||
+      !('address' in server) ||
+      typeof server.address !== 'function'
+    ) {
       throw new TypeError('Expected a bound test server.');
     }
     expect(server.address()).toMatchObject({

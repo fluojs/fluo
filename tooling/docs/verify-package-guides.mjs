@@ -10,7 +10,7 @@ async function filesUnder(directory) {
   const files = [];
   for (const entry of await readdir(directory, { withFileTypes: true })) {
     const target = path.join(directory, entry.name);
-    if (entry.isDirectory()) files.push(...await filesUnder(target));
+    if (entry.isDirectory()) files.push(...(await filesUnder(target)));
     else files.push(target);
   }
   return files;
@@ -146,14 +146,21 @@ export async function verifyPackageGuides(repoRoot, { changedFiles = [] } = {}) 
       continue;
     }
     const slug = path.posix.basename(prefix);
-    const route = name === '@fluojs/di' ? 'fundamentals/dependency-injection'
-      : `packages/${name === '@fluojs/socket.io' ? 'socket-io' : slug}`;
+    const route =
+      name === '@fluojs/di'
+        ? 'fundamentals/dependency-injection'
+        : `packages/${name === '@fluojs/socket.io' ? 'socket-io' : slug}`;
     if (page !== `apps/docs/content/docs/${route}.mdx`) issues.push({ code: 'evidence-page-mismatch', package: name });
     const fields = ['sources', 'tests', 'compositions', 'verifiedCommands'];
-    if (!item || fields.some((field) =>
-      !Array.isArray(item[field]) || item[field].length === 0 ||
-      item[field].some((value) => typeof value !== 'string' || value.trim() === ''),
-    )) {
+    if (
+      !item ||
+      fields.some(
+        (field) =>
+          !Array.isArray(item[field]) ||
+          item[field].length === 0 ||
+          item[field].some((value) => typeof value !== 'string' || value.trim() === ''),
+      )
+    ) {
       issues.push({ code: 'incomplete-evidence', package: name });
     } else {
       for (const source of [...item.sources, ...item.tests]) {

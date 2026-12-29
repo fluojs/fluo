@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict';
 import childProcess from 'node:child_process';
 import { once } from 'node:events';
-import fs, { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import fs, {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
@@ -27,7 +36,10 @@ test('coverage manifest exactly tracks the current public workspace package surf
   const coverage = loadCoverageManifest(root);
   const expected = publicPackageNames(root);
 
-  assert.deepEqual(coverage.packages.map((entry) => entry.package), expected);
+  assert.deepEqual(
+    coverage.packages.map((entry) => entry.package),
+    expected,
+  );
   assert.deepEqual(validateCoverageManifest(coverage, { root }), []);
 });
 
@@ -46,11 +58,17 @@ test('coverage validation rejects stale, duplicate, unsupported, and invented ev
 
   const missing = structuredClone(coverage);
   missing.packages.pop();
-  assert.ok(validateCoverageManifest(missing, { root }).some((failure) => failure.includes('derived public package inventory')));
+  assert.ok(
+    validateCoverageManifest(missing, { root }).some((failure) => failure.includes('derived public package inventory')),
+  );
 
   const overClaim = structuredClone(coverage);
   overClaim.packages.find((entry) => entry.package === '@fluojs/di').topologies.push('incompatible-major-strict-peer');
-  assert.ok(validateCoverageManifest(overClaim, { root }).some((failure) => failure.includes('only demonstrated for @fluojs/core')));
+  assert.ok(
+    validateCoverageManifest(overClaim, { root }).some((failure) =>
+      failure.includes('only demonstrated for @fluojs/core'),
+    ),
+  );
 });
 
 test('coverage inventory rejects independent membership mutations and tracks workspace growth', (t) => {
@@ -110,8 +128,20 @@ test('coverage inventory rejects independent membership mutations and tracks wor
 test('packed closure includes every internal dependency of applied packages', () => {
   const closure = workspaceDependencyClosure(root);
 
-  for (const packageName of ['@fluojs/diagnostics', '@fluojs/persistence', '@fluojs/auth', '@fluojs/auth-http', '@fluojs/core', '@fluojs/di', '@fluojs/http', '@fluojs/runtime', '@fluojs/react',
-    '@fluojs/platform-nodejs', '@fluojs/platform-fastify', '@fluojs/platform-express']) {
+  for (const packageName of [
+    '@fluojs/diagnostics',
+    '@fluojs/persistence',
+    '@fluojs/auth',
+    '@fluojs/auth-http',
+    '@fluojs/core',
+    '@fluojs/di',
+    '@fluojs/http',
+    '@fluojs/runtime',
+    '@fluojs/react',
+    '@fluojs/platform-nodejs',
+    '@fluojs/platform-fastify',
+    '@fluojs/platform-express',
+  ]) {
     assert.ok(closure.includes(packageName));
   }
   assert.ok(closure.indexOf('@fluojs/diagnostics') < closure.indexOf('@fluojs/core'));
@@ -126,8 +156,14 @@ test('packed closure includes every internal dependency of applied packages', ()
 
 test('coverage file remains checked JSON rather than generated runtime state', () => {
   const source = readFileSync(coverageManifestPath(root), 'utf8');
-  assert.deepEqual(JSON.parse(source).packages.map((entry) => entry.package), publicPackageNames(root));
-  assert.deepEqual(loadCoverageManifest(root).packages.map((entry) => entry.package), publicPackageNames(root));
+  assert.deepEqual(
+    JSON.parse(source).packages.map((entry) => entry.package),
+    publicPackageNames(root),
+  );
+  assert.deepEqual(
+    loadCoverageManifest(root).packages.map((entry) => entry.package),
+    publicPackageNames(root),
+  );
 });
 
 test('packed runner: ambient build path -> rejects before reading manifests or running installation', async (t) => {
@@ -147,7 +183,11 @@ test('non-packed hosts cite their own executable checks without claiming Node ex
   const coverage = loadCoverageManifest(root);
   for (const [packageName, platform, check] of [
     ['@fluojs/platform-bun', 'bun', 'tooling/native-runtime/platform-bun-native-conformance.test.mjs'],
-    ['@fluojs/platform-cloudflare-workers', 'workers', 'tooling/native-runtime/cloudflare-workers-response-cookie-conformance.test.mjs'],
+    [
+      '@fluojs/platform-cloudflare-workers',
+      'workers',
+      'tooling/native-runtime/cloudflare-workers-response-cookie-conformance.test.mjs',
+    ],
     ['@fluojs/platform-nextjs', 'next', 'packages/platform-nextjs/e2e/next.test.mjs'],
   ]) {
     const entry = coverage.packages.find((row) => row.package === packageName);
@@ -219,21 +259,23 @@ test('timeout oracle rejects missing stdout and stderr from independent real chi
     ["console.error('diagnostic');", { stdout: '', stderr: 'diagnostic' }, 'started\n'],
     ["console.log('started');", { stdout: 'started', stderr: '' }, 'diagnostic\n'],
   ]) {
-    await assert.rejects(
-      assertReadyTimeout(`${source} ${childWatchdog}`, ready),
-      (error) => {
-        assert.equal(error.actual, '');
-        assert.equal(error.expected, expected);
-        return true;
-      },
-    );
+    await assert.rejects(assertReadyTimeout(`${source} ${childWatchdog}`, ready), (error) => {
+      assert.equal(error.actual, '');
+      assert.equal(error.expected, expected);
+      return true;
+    });
   }
 });
 
 test('command records retain nonzero exit, signal, stdout, and stderr evidence', async () => {
   await assert.rejects(
     commandRecord(
-      [process.execPath, '--input-type=module', '--eval', "console.log('stdout evidence'); console.error('stderr evidence'); process.exit(7);"],
+      [
+        process.execPath,
+        '--input-type=module',
+        '--eval',
+        "console.log('stdout evidence'); console.error('stderr evidence'); process.exit(7);",
+      ],
       root,
       1_000,
     ),
@@ -275,7 +317,9 @@ async function createPackedWorkspace(t) {
   await commandRecord(['pnpm', 'install', '--offline', '--lockfile-only'], directory, 15_000);
   const fixtures = join(directory, 'tooling/testing/fixtures/duplicate-module-safety');
   mkdirSync(fixtures, { recursive: true });
-  writeFileSync(join(fixtures, 'consumer-a.mjs'), `
+  writeFileSync(
+    join(fixtures, 'consumer-a.mjs'),
+    `
     import { readFileSync } from 'node:fs';
     import { once } from 'node:events';
     process.stderr.write('ready');
@@ -285,7 +329,8 @@ async function createPackedWorkspace(t) {
     const gzip = readFileSync(tarball).subarray(0, 2).toString('hex');
     console.log(JSON.stringify({ installed, gzip }));
     process.exitCode = Number(code);
-  `);
+  `,
+  );
   return directory;
 }
 
@@ -313,18 +358,27 @@ for (const [first, sibling, exitCode, failCleanup] of [
     t.mock.method(childProcess, 'spawn', (file, args, options) => {
       if (args[2] === 'install' && args[1].endsWith(`/consumer-${first}`)) {
         sandbox = dirname(args[1]);
-        failedInstall = spawn(process.execPath, ['-e', `
+        failedInstall = spawn(
+          process.execPath,
+          [
+            '-e',
+            `
           process.stdin.once('data', () => {
             console.log('install ${first}');
             console.error('failed');
             process.exitCode = 7;
           });
-        `], { ...options, stdio: 'pipe' });
+        `,
+          ],
+          { ...options, stdio: 'pipe' },
+        );
         return failedInstall;
       }
       if (args[0] === 'consumer.mjs' && options.cwd.endsWith(`/consumer-${sibling}`)) {
         const child = spawn(file, args, { ...options, stdio: 'pipe' });
-        child.stdout.on('data', (chunk) => { output += chunk; });
+        child.stdout.on('data', (chunk) => {
+          output += chunk;
+        });
         child.stderr.once('data', () => {
           events.push(`${sibling} ready`);
           failedInstall.stdin.end('fail');
@@ -349,13 +403,19 @@ for (const [first, sibling, exitCode, failCleanup] of [
     syncBuiltinESMExports();
 
     const failure = await runDuplicateModuleSafety({
-      root: directory, packageNames: ['@fluojs/core', '@fluojs/react'], timeoutMs: 15_000,
+      root: directory,
+      packageNames: ['@fluojs/core', '@fluojs/react'],
+      timeoutMs: 15_000,
     }).catch((error) => error);
 
     events.push('returned');
     await siblingClosed;
     t.diagnostic(JSON.stringify({ sandbox, events, output }));
-    assert.deepEqual(events, [`${sibling} ready`, `${first} closed`, `${sibling} closed ${exitCode}`, 'cleanup', 'returned'], String(failure));
+    assert.deepEqual(
+      events,
+      [`${sibling} ready`, `${first} closed`, `${sibling} closed ${exitCode}`, 'cleanup', 'returned'],
+      String(failure),
+    );
     assert.deepEqual(JSON.parse(output), { installed: "export default 'core';", gzip: '1f8b' });
     assert.equal(existsSync(sandbox), failCleanup);
     const errors = exitCode === 0 ? [failure] : failure.errors;
@@ -376,124 +436,161 @@ for (const [first, sibling, exitCode, failCleanup] of [
   });
 }
 
-test('packed runner records distinct artifact paths, topology evidence, and teardown', { skip: !process.env.FLUO_RUN_PACKED_DUPLICATE_MODULE_SAFETY }, async () => {
-  const result = await runDuplicateModuleSafety({
-    root,
-    timeoutMs: 120_000,
-  });
+test(
+  'packed runner records distinct artifact paths, topology evidence, and teardown',
+  { skip: !process.env.FLUO_RUN_PACKED_DUPLICATE_MODULE_SAFETY },
+  async () => {
+    const result = await runDuplicateModuleSafety({
+      root,
+      timeoutMs: 120_000,
+    });
 
-  assert.equal(result.status, 'passed');
-  assert.equal(result.network, 'disabled');
-  assert.equal(result.runs.length, 2);
-  for (const run of result.runs) {
-    assert.notEqual(run.consumers.a.realPath, run.consumers.b.realPath);
-    assert.equal(run.consumers.a.artifact, 'A');
-    assert.equal(run.consumers.b.artifact, 'B');
-    assert.equal(run.consumers.a.integrity, run.consumers.b.integrity);
-    assert.notEqual(run.consumers.a.marker, run.consumers.b.marker);
-    assert.notEqual(run.rootConsumer.a.realPath, run.rootConsumer.b.realPath);
-    for (const packageName of run.closure) {
-      const first = run.consumers.a.packages[packageName];
-      const second = run.consumers.b.packages[packageName];
-      assert.notEqual(first.realPath, second.realPath);
-      assert.notEqual(first.marker, second.marker);
-      for (const [consumer, side] of [[run.consumers.a, 'A'], [run.consumers.b, 'B'],
-        [run.rootConsumer.a, 'A'], [run.rootConsumer.b, 'B']]) {
-        const installed = consumer.packages[packageName];
-        assert.equal(installed.package, packageName);
-        assert.equal(installed.artifact, side);
-        assert.equal(installed.installedSha256, installed.entrySha256);
+    assert.equal(result.status, 'passed');
+    assert.equal(result.network, 'disabled');
+    assert.equal(result.runs.length, 2);
+    for (const run of result.runs) {
+      assert.notEqual(run.consumers.a.realPath, run.consumers.b.realPath);
+      assert.equal(run.consumers.a.artifact, 'A');
+      assert.equal(run.consumers.b.artifact, 'B');
+      assert.equal(run.consumers.a.integrity, run.consumers.b.integrity);
+      assert.notEqual(run.consumers.a.marker, run.consumers.b.marker);
+      assert.notEqual(run.rootConsumer.a.realPath, run.rootConsumer.b.realPath);
+      for (const packageName of run.closure) {
+        const first = run.consumers.a.packages[packageName];
+        const second = run.consumers.b.packages[packageName];
+        assert.notEqual(first.realPath, second.realPath);
+        assert.notEqual(first.marker, second.marker);
+        for (const [consumer, side] of [
+          [run.consumers.a, 'A'],
+          [run.consumers.b, 'B'],
+          [run.rootConsumer.a, 'A'],
+          [run.rootConsumer.b, 'B'],
+        ]) {
+          const installed = consumer.packages[packageName];
+          assert.equal(installed.package, packageName);
+          assert.equal(installed.artifact, side);
+          assert.equal(installed.installedSha256, installed.entrySha256);
+        }
       }
-    }
-    assert.notEqual(run.rootConsumer.a.realPath, run.rootConsumer.c.realPath);
-    assert.notEqual(run.rootConsumer.a.version, run.rootConsumer.c.version);
-    for (const [cross, side] of [
-      [run.rootConsumer.cross.aToB, 'A'],
-      [run.rootConsumer.cross.bToA, 'B'],
-      [run.rootConsumer.cross.aToC, 'A'],
-      [run.rootConsumer.cross.cToA, 'B'],
-    ]) {
-      assert.equal(cross.error, true);
-      assert.equal(cross.singleton, 'singleton');
-      assert.equal(cross.request, 'request');
-      assert.deepEqual(cross.context, { requestId: `fixture-${side}`, principal: `fixture-${side}` });
-      assert.equal(cross.metadata, true);
-      assert.equal(cross.sse.compatible, true);
-      assert.equal(cross.sse.accepted, true);
-      assert.match(cross.sse.frame, new RegExp(`event: fixture\\nid: 1\\ndata: \\{"artifact":"${side}"\\}`, 'u'));
-      assert.deepEqual(cross.jwt, { status: 200, subject: `fixture-${side}` });
-      assert.deepEqual(cross.rollback, {
-        cleanupPreserved: true,
-        events: ['start', 'abort', 'end'],
-        originalPreserved: true,
-      });
-      assert.equal(cross.react.status, 200);
-      assert.match(cross.react.body, new RegExp(`data-artifact="${side}"`, 'u'));
-    }
-    for (const packageName of ['@fluojs/diagnostics', '@fluojs/auth', '@fluojs/auth-http', '@fluojs/core', '@fluojs/di', '@fluojs/http', '@fluojs/jwt', '@fluojs/passport',
-      '@fluojs/mongoose', '@fluojs/react', '@fluojs/runtime', '@fluojs/platform-nodejs', '@fluojs/platform-fastify', '@fluojs/platform-express']) {
-      assert.ok(run.closure.includes(packageName));
-    }
-    for (const consumer of [run.rootConsumer.a, run.rootConsumer.b]) {
-      assert.deepEqual(consumer.surfaces.error, {
-        code: 'DUPLICATE_MODULE_SAFETY',
-        meta: { artifact: consumer.artifact },
-        recognized: true,
-      });
-      assert.equal(consumer.surfaces.metadata, true);
-      assert.equal(consumer.surfaces.requestContext.current, `fixture-${consumer.artifact}`);
-      assert.equal(consumer.surfaces.requestContext.principal, `fixture-${consumer.artifact}`);
-      assert.equal(consumer.surfaces.sse.accepted, true);
-      assert.equal(consumer.surfaces.sse.compatible, true);
-      assert.equal(consumer.surfaces.sse.closed, true);
-      assert.match(consumer.surfaces.sse.frame, /event: fixture/u);
-      assert.equal(consumer.surfaces.sse.status, 200);
-      assert.ok(consumer.surfaces.jwtPassport.port > 0);
-      assert.deepEqual(consumer.surfaces.jwtPassport.missing, { status: 401, wwwAuthenticate: 'Bearer' });
-      assert.deepEqual(consumer.surfaces.jwtPassport.invalid, { status: 401, wwwAuthenticate: 'Bearer error="invalid_token"' });
-      assert.deepEqual(consumer.surfaces.jwtPassport.valid, {
-        body: {
-          artifact: consumer.artifact,
-          principal: { scopes: ['fixture:read'], subject: `fixture-${consumer.artifact}` },
-          protected: true,
-        },
-        status: 200,
-      });
-      assert.deepEqual(consumer.surfaces.rollback, {
-        cleanupPreserved: true,
-        events: ['start', 'abort', 'end'],
-        originalPreserved: true,
-      });
-      assert.equal(consumer.surfaces.react.status, 200);
-      assert.equal(consumer.surfaces.react.contentType, 'text/html; charset=utf-8');
-      assert.match(consumer.surfaces.react.body, new RegExp(`data-artifact="${consumer.artifact}"`, 'u'));
-      assert.deepEqual(consumer.surfaces.transports.map((transport) => transport.kind).sort(), ['express', 'fastify', 'node']);
-      for (const transport of consumer.surfaces.transports) {
-        assert.ok(transport.port > 0);
-        assert.equal(transport.status, 200);
-        assert.deepEqual(transport.body, {
-          artifact: consumer.artifact,
-          kind: transport.kind,
-          request: 'served-by-packed-adapter',
+      assert.notEqual(run.rootConsumer.a.realPath, run.rootConsumer.c.realPath);
+      assert.notEqual(run.rootConsumer.a.version, run.rootConsumer.c.version);
+      for (const [cross, side] of [
+        [run.rootConsumer.cross.aToB, 'A'],
+        [run.rootConsumer.cross.bToA, 'B'],
+        [run.rootConsumer.cross.aToC, 'A'],
+        [run.rootConsumer.cross.cToA, 'B'],
+      ]) {
+        assert.equal(cross.error, true);
+        assert.equal(cross.singleton, 'singleton');
+        assert.equal(cross.request, 'request');
+        assert.deepEqual(cross.context, { requestId: `fixture-${side}`, principal: `fixture-${side}` });
+        assert.equal(cross.metadata, true);
+        assert.equal(cross.sse.compatible, true);
+        assert.equal(cross.sse.accepted, true);
+        assert.match(cross.sse.frame, new RegExp(`event: fixture\\nid: 1\\ndata: \\{"artifact":"${side}"\\}`, 'u'));
+        assert.deepEqual(cross.jwt, { status: 200, subject: `fixture-${side}` });
+        assert.deepEqual(cross.rollback, {
+          cleanupPreserved: true,
+          events: ['start', 'abort', 'end'],
+          originalPreserved: true,
         });
+        assert.equal(cross.react.status, 200);
+        assert.match(cross.react.body, new RegExp(`data-artifact="${side}"`, 'u'));
       }
+      for (const packageName of [
+        '@fluojs/diagnostics',
+        '@fluojs/auth',
+        '@fluojs/auth-http',
+        '@fluojs/core',
+        '@fluojs/di',
+        '@fluojs/http',
+        '@fluojs/jwt',
+        '@fluojs/passport',
+        '@fluojs/mongoose',
+        '@fluojs/react',
+        '@fluojs/runtime',
+        '@fluojs/platform-nodejs',
+        '@fluojs/platform-fastify',
+        '@fluojs/platform-express',
+      ]) {
+        assert.ok(run.closure.includes(packageName));
+      }
+      for (const consumer of [run.rootConsumer.a, run.rootConsumer.b]) {
+        assert.deepEqual(consumer.surfaces.error, {
+          code: 'DUPLICATE_MODULE_SAFETY',
+          meta: { artifact: consumer.artifact },
+          recognized: true,
+        });
+        assert.equal(consumer.surfaces.metadata, true);
+        assert.equal(consumer.surfaces.requestContext.current, `fixture-${consumer.artifact}`);
+        assert.equal(consumer.surfaces.requestContext.principal, `fixture-${consumer.artifact}`);
+        assert.equal(consumer.surfaces.sse.accepted, true);
+        assert.equal(consumer.surfaces.sse.compatible, true);
+        assert.equal(consumer.surfaces.sse.closed, true);
+        assert.match(consumer.surfaces.sse.frame, /event: fixture/u);
+        assert.equal(consumer.surfaces.sse.status, 200);
+        assert.ok(consumer.surfaces.jwtPassport.port > 0);
+        assert.deepEqual(consumer.surfaces.jwtPassport.missing, { status: 401, wwwAuthenticate: 'Bearer' });
+        assert.deepEqual(consumer.surfaces.jwtPassport.invalid, {
+          status: 401,
+          wwwAuthenticate: 'Bearer error="invalid_token"',
+        });
+        assert.deepEqual(consumer.surfaces.jwtPassport.valid, {
+          body: {
+            artifact: consumer.artifact,
+            principal: { scopes: ['fixture:read'], subject: `fixture-${consumer.artifact}` },
+            protected: true,
+          },
+          status: 200,
+        });
+        assert.deepEqual(consumer.surfaces.rollback, {
+          cleanupPreserved: true,
+          events: ['start', 'abort', 'end'],
+          originalPreserved: true,
+        });
+        assert.equal(consumer.surfaces.react.status, 200);
+        assert.equal(consumer.surfaces.react.contentType, 'text/html; charset=utf-8');
+        assert.match(consumer.surfaces.react.body, new RegExp(`data-artifact="${consumer.artifact}"`, 'u'));
+        assert.deepEqual(consumer.surfaces.transports.map((transport) => transport.kind).sort(), [
+          'express',
+          'fastify',
+          'node',
+        ]);
+        for (const transport of consumer.surfaces.transports) {
+          assert.ok(transport.port > 0);
+          assert.equal(transport.status, 200);
+          assert.deepEqual(transport.body, {
+            artifact: consumer.artifact,
+            kind: transport.kind,
+            request: 'served-by-packed-adapter',
+          });
+        }
+      }
+      assert.ok(run.commands.every((command) => command.argv.length > 0 && command.elapsedMs >= 0));
+      const installs = run.commands.filter(
+        (command) =>
+          command.argv[0] === 'pnpm' &&
+          command.argv.includes('install') &&
+          command.argv.includes('--offline') &&
+          command.argv.includes('--ignore-workspace'),
+      );
+      assert.equal(installs.length, 4);
+      for (const install of installs) {
+        assert.equal(dirname(dirname(install.argv[2])), realpathSync(tmpdir()));
+        assert.equal(install.cacheHome, join(dirname(install.argv[2]), 'empty-pnpm-cache'));
+        assert.ok(install.argv.includes('--ignore-scripts'));
+        assert.ok(install.argv.includes('--lockfile=false'));
+      }
+      assert.ok(
+        run.commands.some(
+          (command) =>
+            command.argv[0] === 'tar' && command.argv[1] === '-czf' && command.argv[2].includes('/artifacts/external/'),
+        ),
+      );
+      assert.ok(run.topologies.some((topology) => topology.kind === 'same-version-different-path'));
+      assert.ok(run.topologies.some((topology) => topology.kind === 'compatible-patch-skew'));
+      assert.ok(run.topologies.some((topology) => topology.kind === 'incompatible-major-strict-peer'));
+      assert.equal(run.sandboxRemoved, true);
     }
-    assert.ok(run.commands.every((command) => command.argv.length > 0 && command.elapsedMs >= 0));
-    const installs = run.commands.filter((command) => command.argv[0] === 'pnpm'
-      && command.argv.includes('install') && command.argv.includes('--offline')
-      && command.argv.includes('--ignore-workspace'));
-    assert.equal(installs.length, 4);
-    for (const install of installs) {
-      assert.equal(dirname(dirname(install.argv[2])), realpathSync(tmpdir()));
-      assert.equal(install.cacheHome, join(dirname(install.argv[2]), 'empty-pnpm-cache'));
-      assert.ok(install.argv.includes('--ignore-scripts'));
-      assert.ok(install.argv.includes('--lockfile=false'));
-    }
-    assert.ok(run.commands.some((command) => command.argv[0] === 'tar'
-      && command.argv[1] === '-czf' && command.argv[2].includes('/artifacts/external/')));
-    assert.ok(run.topologies.some((topology) => topology.kind === 'same-version-different-path'));
-    assert.ok(run.topologies.some((topology) => topology.kind === 'compatible-patch-skew'));
-    assert.ok(run.topologies.some((topology) => topology.kind === 'incompatible-major-strict-peer'));
-    assert.equal(run.sandboxRemoved, true);
-  }
-});
+  },
+);

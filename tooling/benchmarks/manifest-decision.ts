@@ -140,11 +140,17 @@ async function main() {
     results.push(await measureScenario(name, rootModule));
   }
 
-  process.stdout.write(`${JSON.stringify({
-    decision: 'defer-compile-time-manifest',
-    note: 'Current artifact measures the runtime bootstrap baseline only. Adopt a manifest path only after a prototype shows a meaningful startup gain against these scenarios.',
-    results,
-  }, null, 2)}\n`);
+  process.stdout.write(
+    `${JSON.stringify(
+      {
+        decision: 'defer-compile-time-manifest',
+        note: 'Current artifact measures the runtime bootstrap baseline only. Adopt a manifest path only after a prototype shows a meaningful startup gain against these scenarios.',
+        results,
+      },
+      null,
+      2,
+    )}\n`,
+  );
 }
 
 void main();

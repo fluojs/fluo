@@ -190,11 +190,17 @@ async function main() {
     results.push(await measureScenario(scenario));
   }
 
-  process.stdout.write(`${JSON.stringify({
-    benchmark: 'http-dto-binding-plan',
-    note: 'DTO binding hot-path scenarios measured against built dist artifacts on the current branch.',
-    results,
-  }, null, 2)}\n`);
+  process.stdout.write(
+    `${JSON.stringify(
+      {
+        benchmark: 'http-dto-binding-plan',
+        note: 'DTO binding hot-path scenarios measured against built dist artifacts on the current branch.',
+        results,
+      },
+      null,
+      2,
+    )}\n`,
+  );
 }
 
 void main();

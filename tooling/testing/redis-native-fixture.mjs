@@ -75,7 +75,14 @@ export async function startRedisFixture({
     const phaseStarted = now();
     try {
       const value = await operation();
-      diagnostics.phases.push({ argv, command, elapsedMs: now() - phaseStarted, ...evidence(value), name, status: 'passed' });
+      diagnostics.phases.push({
+        argv,
+        command,
+        elapsedMs: now() - phaseStarted,
+        ...evidence(value),
+        name,
+        status: 'passed',
+      });
       return value;
     } catch (error) {
       diagnostics.phases.push({
@@ -95,8 +102,7 @@ export async function startRedisFixture({
     if (timeout <= 0) throw new Error(`Redis fixture ${name} exceeded total ${budgetMs}ms ${boundary} budget`);
     return timeout;
   };
-  const exec = (name, argv) => phase(name, 'docker', argv, () =>
-    execFile('docker', argv, { timeout: bounded(name) }));
+  const exec = (name, argv) => phase(name, 'docker', argv, () => execFile('docker', argv, { timeout: bounded(name) }));
   let child;
   let cidDirectory;
   let containerId;
@@ -127,14 +133,16 @@ export async function startRedisFixture({
       if (child) {
         const timeout = bounded('cleanup', deadline, 'cleanup');
         const expired = new Promise((_, reject) => {
-          cleanupTimer = setTimeout(() => reject(
-            new Error(`Redis fixture cleanup exceeded total ${budgetMs}ms cleanup budget`),
-          ), timeout);
+          cleanupTimer = setTimeout(
+            () => reject(new Error(`Redis fixture cleanup exceeded total ${budgetMs}ms cleanup budget`)),
+            timeout,
+          );
         });
-        const waitForClose = () => phase('cleanup-close', 'docker', ['run', containerName], () => {
-          bounded('cleanup-close', deadline, 'cleanup');
-          return Promise.race([closedSignal, expired]);
-        });
+        const waitForClose = () =>
+          phase('cleanup-close', 'docker', ['run', containerName], () => {
+            bounded('cleanup-close', deadline, 'cleanup');
+            return Promise.race([closedSignal, expired]);
+          });
         let id = containerId ?? acquiredId();
         const shouldCloseFirst = !id && !closed;
         if (shouldCloseFirst) {
@@ -159,12 +167,14 @@ export async function startRedisFixture({
         }
         if (present) {
           const stop = ['stop', '--time', '1', id];
-          await phase('cleanup', 'docker', stop, () => Promise.race([
-            execFile('docker', stop, {
-              timeout: bounded('cleanup', deadline, 'cleanup'),
-            }),
-            expired,
-          ]));
+          await phase('cleanup', 'docker', stop, () =>
+            Promise.race([
+              execFile('docker', stop, {
+                timeout: bounded('cleanup', deadline, 'cleanup'),
+              }),
+              expired,
+            ]),
+          );
         }
         if (!shouldCloseFirst) {
           await waitForClose();
@@ -183,12 +193,17 @@ export async function startRedisFixture({
       releasePromise ??= release();
       await releasePromise;
     } catch (cleanupError) {
-      failure = primaryError === undefined ? cleanupError
-        : new AggregateError([primaryError, cleanupError], 'Redis fixture startup and cleanup failed');
+      failure =
+        primaryError === undefined
+          ? cleanupError
+          : new AggregateError([primaryError, cleanupError], 'Redis fixture startup and cleanup failed');
     }
     if (failure || primaryError !== undefined) {
-      try { writeDiagnostics(); }
-      catch (error) { throw subsequent(failure ?? primaryError, error); }
+      try {
+        writeDiagnostics();
+      } catch (error) {
+        throw subsequent(failure ?? primaryError, error);
+      }
     }
     if (failure) throw failure;
   };
@@ -197,13 +212,30 @@ export async function startRedisFixture({
     await exec('image-pull', ['pull', REDIS_NATIVE_FIXTURE_IMAGE]);
     cidDirectory = mkdtempSync(resolve(tmpdir(), 'fluo-redis-'));
     if (namespace) {
-      reservation = await phase('port-reservation', 'tcp', ['127.0.0.1'], () => reserveRedisPort(bounded('port-reservation')));
+      reservation = await phase('port-reservation', 'tcp', ['127.0.0.1'], () =>
+        reserveRedisPort(bounded('port-reservation')),
+      );
     }
-    const runArgs = ['run', '--pull', 'never', '--rm', '--name', containerName,
-      '--cidfile', resolve(cidDirectory, 'id'),
+    const runArgs = [
+      'run',
+      '--pull',
+      'never',
+      '--rm',
+      '--name',
+      containerName,
+      '--cidfile',
+      resolve(cidDirectory, 'id'),
       ...(namespace ? ['--network', `container:${namespace}`] : ['-p', '127.0.0.1::6379']),
-      REDIS_NATIVE_FIXTURE_IMAGE, 'redis-server', '--save', '', '--appendonly', 'no',
-      ...(reservation ? ['--bind', '127.0.0.1', '--port', String(reservation.port), '--dbfilename', reservation.filename] : [])];
+      REDIS_NATIVE_FIXTURE_IMAGE,
+      'redis-server',
+      '--save',
+      '',
+      '--appendonly',
+      'no',
+      ...(reservation
+        ? ['--bind', '127.0.0.1', '--port', String(reservation.port), '--dbfilename', reservation.filename]
+        : []),
+    ];
     await phase('container-start', 'docker', runArgs, () => {
       bounded('container-start');
       child = spawn('docker', runArgs);
@@ -217,17 +249,23 @@ export async function startRedisFixture({
       readinessSignal = new Promise((resolve, reject) => {
         const observe = (target) => (chunk) => {
           target.push(chunk.toString());
-          if (redisReady(target)) resolve({
-            stderr: stderrChunks.join(''),
-            stdout: stdoutChunks.join(''),
-          });
+          if (redisReady(target))
+            resolve({
+              stderr: stderrChunks.join(''),
+              stdout: stdoutChunks.join(''),
+            });
         };
         const onStdout = observe(stdoutChunks);
         const onStderr = observe(stderrChunks);
-        const onExit = (code, signal) => reject(Object.assign(
-          new Error(`Redis fixture exited code=${code} signal=${signal}`),
-          { code, signal, stderr: stderrChunks.join(''), stdout: stdoutChunks.join('') },
-        ));
+        const onExit = (code, signal) =>
+          reject(
+            Object.assign(new Error(`Redis fixture exited code=${code} signal=${signal}`), {
+              code,
+              signal,
+              stderr: stderrChunks.join(''),
+              stdout: stdoutChunks.join(''),
+            }),
+          );
         child.stdout.on('data', onStdout);
         child.stderr.on('data', onStderr);
         child.once('error', reject);
@@ -240,21 +278,28 @@ export async function startRedisFixture({
         };
       });
     });
-    await phase('readiness-signal', 'docker', runArgs, () => Promise.race([
-      readinessSignal,
-      new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new Error(`Redis fixture readiness exceeded total ${budgetMs}ms startup budget`)), bounded('readiness-signal'));
-      }),
-    ])).finally(() => {
+    await phase('readiness-signal', 'docker', runArgs, () =>
+      Promise.race([
+        readinessSignal,
+        new Promise((_, reject) => {
+          timer = setTimeout(
+            () => reject(new Error(`Redis fixture readiness exceeded total ${budgetMs}ms startup budget`)),
+            bounded('readiness-signal'),
+          );
+        }),
+      ]),
+    ).finally(() => {
       clearTimeout(timer);
       removeReadinessListeners();
     });
     containerId = acquiredId();
     if (!containerId) throw new Error('Redis fixture missing container ID after readiness');
-    const port = reservation?.port ?? parseRedisPort((await exec('port-discovery', ['port', containerId, '6379/tcp'])).stdout);
+    const port =
+      reservation?.port ?? parseRedisPort((await exec('port-discovery', ['port', containerId, '6379/tcp'])).stdout);
     const readiness = reservation ? 'loopback-tcp-readiness' : 'host-tcp-readiness';
     await phase(readiness, 'tcp', ['127.0.0.1', String(port)], () =>
-      reservation ? checkRedisOwner(reservation, bounded(readiness)) : waitForTcp(port, bounded(readiness)));
+      reservation ? checkRedisOwner(reservation, bounded(readiness)) : waitForTcp(port, bounded(readiness)),
+    );
     bounded(readiness);
     // A failure to release startup resources must still stop the acquired ID.
     discardCid();
@@ -264,8 +309,13 @@ export async function startRedisFixture({
       cleanup,
     };
   } catch (error) {
-    const failure = await cleanup(error).then(() => error, combined => combined);
-    return withCleanup(() => { throw failure; }, discardCid);
+    const failure = await cleanup(error).then(
+      () => error,
+      (combined) => combined,
+    );
+    return withCleanup(() => {
+      throw failure;
+    }, discardCid);
   } finally {
     clearTimeout(timer);
     reservation?.release();

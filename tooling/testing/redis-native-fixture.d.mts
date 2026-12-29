@@ -23,7 +23,12 @@ export function startRedisFixture(input: {
     command: string,
     args: readonly string[],
     options: { readonly timeout: number },
-  ) => Promise<{ readonly code?: number; readonly signal?: string | null; readonly stderr?: string; readonly stdout: string }>;
+  ) => Promise<{
+    readonly code?: number;
+    readonly signal?: string | null;
+    readonly stderr?: string;
+    readonly stdout: string;
+  }>;
   readonly now?: () => number;
   readonly spawn: (command: string, args: readonly string[]) => import('node:child_process').ChildProcess;
   readonly waitForTcp?: (port: number, budgetMs: number) => Promise<void>;

@@ -68,15 +68,27 @@ export async function runRuntimeFloorExercises(): Promise<RuntimeFloorBehavior[]
       `GET /health -> ${health.status} ${JSON.stringify(healthBody)}`,
     );
   } catch (error) {
-    record('http-listener-greeting-dispatch', behaviors.some((entry) => entry.name === 'http-listener-greeting-dispatch' && entry.passed), String(error));
-    record('http-listener-health-readiness', behaviors.some((entry) => entry.name === 'http-listener-health-readiness' && entry.passed), String(error));
+    record(
+      'http-listener-greeting-dispatch',
+      behaviors.some((entry) => entry.name === 'http-listener-greeting-dispatch' && entry.passed),
+      String(error),
+    );
+    record(
+      'http-listener-health-readiness',
+      behaviors.some((entry) => entry.name === 'http-listener-health-readiness' && entry.passed),
+      String(error),
+    );
   }
 
   try {
     if (app) {
       await app.close();
       const closed = !adapter.getServer().listening;
-      record('graceful-application-close', closed, closed ? 'listener stopped accepting connections' : 'listener still accepted a connection after close()');
+      record(
+        'graceful-application-close',
+        closed,
+        closed ? 'listener stopped accepting connections' : 'listener still accepted a connection after close()',
+      );
     } else {
       record('graceful-application-close', false, 'the application never booted');
     }
