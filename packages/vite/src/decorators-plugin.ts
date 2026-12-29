@@ -280,7 +280,7 @@ function createFluoDecoratorsPlugin(
           throw createBabelTransformDiagnostic(error, filePath, babelConfigFile);
         });
 
-      if (!result?.code) {
+      if (typeof result?.code !== 'string') {
         return null;
       }
 

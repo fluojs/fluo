@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { FileResult } from '@babel/core';
-import type { Plugin } from 'vite';
+import { build, normalizePath, type Plugin } from 'vite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createFluoDecoratorsPluginForTesting } from './decorators-plugin.js';
@@ -366,5 +366,68 @@ export class Example {
     await expect(runTransform(plugin, 'export const value: number = 1;', '/app/src/second.ts')).rejects.toThrow(
       `[fluo-babel-decorators] Failed to resolve a Babel peer dependency while transforming /app/src/second.ts. Install @babel/core, @babel/plugin-proposal-decorators, and @babel/preset-typescript in the Vite project. Original error: Cannot find package '@babel/core' imported from vite.config.ts`,
     );
+  });
+
+  it('returns null when Babel returns a result without generated code', async () => {
+    const plugin = createFluoDecoratorsPluginForTesting(async () => {
+      const babelCore = await vi.importActual<typeof import('@babel/core')>('@babel/core');
+      return {
+        version: babelCore.version,
+        transformAsync: (code, options) => babelCore.transformAsync(code, { ...options, code: false }),
+      };
+    });
+
+    await expect(runTransform(plugin, 'globalThis.console.log("no generated code");', '/app/src/entry.ts')).resolves.toBeNull();
+  });
+
+  it('passes intentional empty Babel output and its source map through the Vite transform pipeline', async () => {
+    const directory = mkdtempSync(join(process.cwd(), 'fluo-4393-'));
+    const babelConfigFile = join(directory, 'babel.config.cjs');
+    const entryPath = join(directory, 'entry.ts');
+    const source = 'globalThis.console.log("removed by Babel");';
+    const plugin = fluoDecoratorsPlugin({ babelConfigFile, sourceMaps: true });
+    const downstreamCode: string[] = [];
+    const downstreamProbe: Plugin = {
+      name: 'empty-babel-output-probe',
+      transform(code, id) {
+        if (id === normalizePath(entryPath)) {
+          downstreamCode.push(code);
+        }
+        return null;
+      },
+    };
+
+    try {
+      writeFileSync(entryPath, source);
+      writeFileSync(babelConfigFile, `
+        module.exports = {
+          ignore: [/ignored\\.ts$/],
+          plugins: [() => ({
+            visitor: { ExpressionStatement(path) { path.remove(); } },
+          })],
+        };
+      `);
+
+      await expect(runTransform(plugin, source, join(directory, 'ignored.ts'))).resolves.toBeNull();
+      const result = await runTransform(plugin, source, entryPath);
+      await build({
+        root: directory,
+        configFile: false,
+        logLevel: 'silent',
+        plugins: [downstreamProbe, plugin],
+        build: { ssr: entryPath, write: false },
+      });
+
+      const map: unknown = typeof result === 'object' && result !== null && 'map' in result && typeof result.map === 'string'
+        ? JSON.parse(result.map)
+        : null;
+      expect({ result, map, downstreamCode }).toMatchObject({
+        result: { code: '' },
+        map: { version: 3, sources: ['entry.ts'], sourcesContent: [source], mappings: '' },
+        downstreamCode: [''],
+      });
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
   });
 });
