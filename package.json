@@ -39,7 +39,7 @@
     "verify:docs": "pnpm docs:knowledge-check && pnpm docs:coverage-check",
     "bench:di-container": "node tooling/benchmarks/di-container/run.mjs",
     "bench:runtime-module-graph": "node tooling/benchmarks/runtime-module-graph/run.mjs",
-    "lint": "node tooling/ci/lint.mjs && pnpm verify:public-export-tsdoc",
+    "lint": "oxlint && pnpm verify:public-export-tsdoc",
     "verify": "pnpm build && pnpm typecheck && pnpm lint && pnpm test:verify",
     "verify:local": "node tooling/ci/verify-local.mjs",
     "changeset": "changeset",

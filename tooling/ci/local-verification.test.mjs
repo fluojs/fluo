@@ -329,7 +329,7 @@ test('scoped static lint tolerates changed directories outside the lint policy a
   const index = commands.findIndex(({ argv }) => argv.includes('integration-apps/minimal'));
   assert.ok(index !== -1, 'static task lints the scoped directory');
   assert.deepEqual(commands.slice(index, index + 2), [
-    { executable: 'node', argv: ['tooling/ci/lint.mjs', '--no-error-on-unmatched-pattern', 'integration-apps/minimal'], cwd: '.' },
+    { executable: 'pnpm', argv: ['exec', 'oxlint', '--no-error-on-unmatched-pattern', 'integration-apps/minimal'], cwd: '.' },
     { executable: 'pnpm', argv: ['verify:public-export-tsdoc'], cwd: '.' },
   ]);
 });
@@ -342,8 +342,6 @@ test('full and scoped Oxlint share file exclusions, tolerate an empty scope and 
     copyFileSync(new URL(`../../${name}`, import.meta.url), join(root, name));
   }
   writeFileSync(join(root, 'package.json'), '{}');
-  mkdirSync(join(root, 'tooling/ci'), { recursive: true });
-  copyFileSync(new URL('./lint.mjs', import.meta.url), join(root, 'tooling/ci/lint.mjs'));
   const writeSource = (name, source) => {
     const path = join(root, name);
     mkdirSync(dirname(path), { recursive: true });
@@ -355,7 +353,7 @@ test('full and scoped Oxlint share file exclusions, tolerate an empty scope and 
   const scopeWithoutTargets = 'integration-apps/minimal/src/lint-probe.ts';
   const included = [
     cron, hooks, nonReact, 'integration-apps/react-vite-ssr/tests/lint-probe.ts',
-    'tooling/ci/lint.mjs', 'tooling/lint-probe.mjs', 'tooling/lint-probe.ts',
+    'tooling/lint-probe.mjs', 'tooling/lint-probe.ts',
   ];
   const excluded = [
     scopeWithoutTargets,
@@ -366,7 +364,7 @@ test('full and scoped Oxlint share file exclusions, tolerate an empty scope and 
     'tooling/benchmarks/http-comparison/src/nestjs-express/lint-probe.ts',
     'tooling/benchmarks/http-comparison/results/issue3941/collector.ts',
   ];
-  for (const path of included.filter(path => path !== 'tooling/ci/lint.mjs')) writeSource(path, 'export const ready = true;\n');
+  for (const path of included) writeSource(path, 'export const ready = true;\n');
   for (const path of excluded) writeSource(path, 'debugger;\n');
   mkdirSync(join(root, 'packages/react'), { recursive: true });
   copyFileSync(new URL('../../packages/react/package.json', import.meta.url), join(root, 'packages/react/package.json'));
@@ -377,7 +375,7 @@ test('full and scoped Oxlint share file exclusions, tolerate an empty scope and 
     cwd: root, encoding: 'utf8', env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}` },
   });
   const selectedCommand = (path) => buildVerificationPlan({ changedFiles: [path], identity }).tasks
-    .find(({ id }) => id === 'static').commands.find(({ argv }) => argv[0] === 'tooling/ci/lint.mjs');
+    .find(({ id }) => id === 'static').commands.find(({ argv }) => argv[0] === 'exec' && argv[1] === 'oxlint');
   const full = run('pnpm', 'exec', 'oxlint', '--debug=files');
   assert.equal(full.status, 0, full.stderr || full.stdout);
   assert.deepEqual(full.stdout.trim().split(/\r?\n/u).sort(), [...included].sort());
@@ -394,36 +392,14 @@ test('full and scoped Oxlint share file exclusions, tolerate an empty scope and 
     '  useEffect(() => { console.warn(enabled); }, []);',
     '}',
   ].join('\n'));
-  const fullLint = ['node', 'tooling/ci/lint.mjs'];
-  const hookLints = [fullLint, [scopedHooks.executable, ...scopedHooks.argv]];
-  for (const command of [
-    ...hookLints,
-    ['pnpm', 'exec', 'oxlint'],
-    ['pnpm', 'exec', 'oxlint', '--no-error-on-unmatched-pattern', 'packages/react'],
-  ]) {
+  const fullLint = ['pnpm', 'exec', 'oxlint'];
+  for (const command of [fullLint, [scopedHooks.executable, ...scopedHooks.argv]]) {
     const failure = run(...command, '--format=json');
     assert.equal(failure.status, 1, failure.stderr || failure.stdout);
     assert.deepEqual(JSON.parse(failure.stdout).diagnostics.map(({ code, severity, filename }) => [code, severity, filename]).sort(),
       [['react-hooks(exhaustive-deps)', 'error', hooks], ['react-hooks(rules-of-hooks)', 'error', hooks]]);
   }
   writeSource(hooks, 'export const ready = true;\n');
-
-  const link = 'packages/react/src/client/link.ts';
-  const linkSource = readFileSync(new URL(`../../${link}`, import.meta.url), 'utf8');
-  writeSource(link, linkSource);
-  for (const command of hookLints) {
-    const stableOwner = run(...command, '--format=json');
-    assert.equal(stableOwner.status, 0, stableOwner.stderr || stableOwner.stdout);
-    assert.deepEqual(JSON.parse(stableOwner.stdout).diagnostics, []);
-  }
-  writeSource(link, linkSource.replace('[href, prefetch, store, target, anchorProps.download]', '[prefetch, store, target, anchorProps.download]'));
-  for (const command of hookLints) {
-    const missingHref = run(...command, '--format=json');
-    assert.equal(missingHref.status, 1, missingHref.stderr || missingHref.stdout);
-    assert.ok(JSON.parse(missingHref.stdout).diagnostics.some(({ code, message, filename }) =>
-      code === 'react-hooks(exhaustive-deps)' && filename === link && message.includes('href')), missingHref.stdout);
-  }
-  writeSource(link, linkSource);
 
   writeSource(cron, "import { Stats, readFileSync } from 'node:fs';\nexport type FileInfo = Stats;\n");
   const cronLint = [scoped.executable, ...scoped.argv];
@@ -442,7 +418,7 @@ test('full and scoped Oxlint share file exclusions, tolerate an empty scope and 
 
   const emptyResult = run(empty.executable, ...empty.argv);
   assert.equal(emptyResult.status, 0, emptyResult.stderr || emptyResult.stdout);
-  const explicitlyExcluded = run('node', 'tooling/ci/lint.mjs', '--no-error-on-unmatched-pattern', ...excluded, 'packages/cron/src/removed.ts');
+  const explicitlyExcluded = run(...fullLint, '--no-error-on-unmatched-pattern', ...excluded, 'packages/cron/src/removed.ts');
   assert.equal(explicitlyExcluded.status, 0, explicitlyExcluded.stderr || explicitlyExcluded.stdout);
 });
 

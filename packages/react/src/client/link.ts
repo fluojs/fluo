@@ -54,21 +54,22 @@ export function Link({
       return undefined;
     }
     const element = anchor.current;
+    const owner = viewportOwner.current;
     let observer: IntersectionObserver | undefined;
     const updateConnection = () => {
       if (!store.isConnected() || !store.canHandleLink(href)) {
         observer?.disconnect();
         observer = undefined;
-        store.cancelPrefetch(href, viewportOwner.current);
+        store.cancelPrefetch(href, owner);
         return;
       }
       if (observer !== undefined) return;
       observer = new IntersectionObserver((entries) => {
         for (const entry of entries) {
           if (entry.isIntersecting) {
-            store.prefetch(href, viewportOwner.current);
+            store.prefetch(href, owner);
           } else {
-            store.cancelPrefetch(href, viewportOwner.current);
+            store.cancelPrefetch(href, owner);
           }
         }
       });
@@ -79,7 +80,7 @@ export function Link({
     return () => {
       unsubscribe();
       observer?.disconnect();
-      store.cancelPrefetch(href, viewportOwner.current);
+      store.cancelPrefetch(href, owner);
     };
   }, [href, prefetch, store, target, anchorProps.download]);
 

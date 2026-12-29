@@ -96,10 +96,7 @@ Oxlint의 기본 규칙 그룹과 기존 Biome 권장 규칙 그룹은 다릅니
 
 - 이미 린트 대상인 React 프로젝트 파일에서 Hook 호출 순서와 의존성 위반을
   오류로 처리합니다. Oxlint는 이름으로 Hook을 식별하므로 GraphQL transport의
-  `useServer` 같은 비 React 코드에는 이 규칙을 적용하지 않습니다. 공통 린트
-  실행기는 `Link`가 DOM ref 대신 안정적인 viewport 소유권 토큰을 정리하는 기존
-  진단 한 건만 예외로 취급합니다. 해당 소스가 바뀌면 진단을 다시 표시하며,
-  누락된 의존성은 여전히 실패합니다.
+  `useServer` 같은 비 React 코드에는 이 규칙을 적용하지 않습니다.
 - `no-inner-declarations` 대응 규칙은 ES module의 유효한 블록 스코프 함수도
   거부했습니다. `no-var`는 이런 함수를 허용하면서 블록 밖으로 새는 변수를
   방지하며, 최상위 `var`도 금지합니다.

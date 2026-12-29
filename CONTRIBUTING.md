@@ -101,9 +101,6 @@ unrestricted. Notes for rules without exact parity:
 - Hook order and dependency checks are errors within already linted files of
   React projects. Oxlint identifies hooks by name, so the rules are not
   applied to non-React projects such as the GraphQL transport's `useServer`.
-  The shared lint runner accepts only the existing cleanup diagnostic on
-  `Link`'s stable viewport owner token, not on a DOM ref. It reports the
-  diagnostic again if that source changes; missing dependencies still fail.
 - The `no-inner-declarations` replacement also rejected valid block-scoped
   ES-module functions. `no-var` protects against leaking block variables
   without rejecting those functions; it also rejects top-level `var`.
