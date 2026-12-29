@@ -5,7 +5,12 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 
 import { activeLinks } from '../docs/verify-guide-links.mjs';
-import { readGovernanceText as read, packageDocumentationOwner, readPackageDocumentation, readRepositoryText } from './package-documentation.mjs';
+import {
+  readGovernanceText as read,
+  packageDocumentationOwner,
+  readPackageDocumentation,
+  readRepositoryText,
+} from './package-documentation.mjs';
 import { enforceCoreReferenceBoundaryCompanions } from './core-reference-boundary.mjs';
 import { enforceCacheManagerNestjsMigrationDocs as enforceCacheManagerNestjsMigrationSourceDocs } from './cache-manager-nestjs-migration-docs.mjs';
 import { enforceConfigNestjsMigrationDocs } from './config-nestjs-migration-docs.mjs';
@@ -19,7 +24,10 @@ import {
   enforceEmailNestjsMigrationDocs,
   headingBoundedSection,
 } from './email-nestjs-migration-docs.mjs';
-import { enforceExpressApplicationOwnershipDocs, enforceExpressMiddlewareDocs } from './express-application-ownership-docs.mjs';
+import {
+  enforceExpressApplicationOwnershipDocs,
+  enforceExpressMiddlewareDocs,
+} from './express-application-ownership-docs.mjs';
 import { enforceGraphqlAsyncRegistrationContract } from './graphql-async-registration-contract.mjs';
 import { enforceGraphqlNestjsMigrationBoundaries } from './graphql-nestjs-migration-boundaries.mjs';
 import { enforceJwtAsyncRegistrationContract } from './jwt-async-registration-contract.mjs';
@@ -58,13 +66,10 @@ const httpLifecycleContractDocs = new Set([
   'docs/architecture/http-runtime.md',
   'docs/architecture/http-runtime.ko.md',
 ]);
-const httpRuntimeGovernanceImplementation =
-  'tooling/governance/verify-platform-consistency-governance.mjs';
-const httpRuntimeChangedPathRegression =
-  'tooling/governance/verify-platform-consistency-governance.test.ts';
+const httpRuntimeGovernanceImplementation = 'tooling/governance/verify-platform-consistency-governance.mjs';
+const httpRuntimeChangedPathRegression = 'tooling/governance/verify-platform-consistency-governance.test.ts';
 const httpRuntimeIsolationRegressionTest = 'tooling/governance/http-runtime-isolation.test.ts';
-const manualSseLifecycleRegressionTest =
-  'packages/http/src/dispatch/dispatcher-manual-sse-lifecycle.test.ts';
+const manualSseLifecycleRegressionTest = 'packages/http/src/dispatch/dispatcher-manual-sse-lifecycle.test.ts';
 const httpConnectionIdentityRegressionTest = 'packages/http/src/connection.test.ts';
 const accessLogObserverLifecycleRegressionTest = 'packages/http/src/access-log-observer.test.ts';
 const bodyParserRuntimeSourcePaths = [
@@ -156,12 +161,12 @@ const scriptDirectory = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(scriptDirectory, '..', '..');
 const directProcessEnvPattern = /\bprocess\s*(?:\?\.|\.)\s*env\b/g;
 const nodeGlobalBufferPattern = /\bBuffer\b/g;
-const nodeListenerEngineWindows = [
-  { maximumMajorExclusive: 27, minimumMajor: 24, minimumMinor: 0, minimumPatch: 0 },
-];
+const nodeListenerEngineWindows = [{ maximumMajorExclusive: 27, minimumMajor: 24, minimumMinor: 0, minimumPatch: 0 }];
 const nodeListenerEngineRange = nodeListenerEngineWindows
-  .map(({ maximumMajorExclusive, minimumMajor, minimumMinor, minimumPatch }) =>
-    `>=${minimumMajor}.${minimumMinor}.${minimumPatch} <${maximumMajorExclusive}`)
+  .map(
+    ({ maximumMajorExclusive, minimumMajor, minimumMinor, minimumPatch }) =>
+      `>=${minimumMajor}.${minimumMinor}.${minimumPatch} <${maximumMajorExclusive}`,
+  )
   .join(' || ');
 const nodeListenerEngineMarker = `engines.node ${nodeListenerEngineRange}`;
 const compilerToolchainEngineRange = '>=24.11.0 <27';
@@ -197,11 +202,12 @@ function parseNodeEngineComparator(value) {
     : { major: version.major + 1, minor: 0, patch: 0 };
 
   if (match[1] === '^') {
-    const exclusiveUpperVersion = version.major > 0
-      ? { major: version.major + 1, minor: 0, patch: 0 }
-      : version.minor > 0
-        ? { major: 0, minor: version.minor + 1, patch: 0 }
-        : { major: 0, minor: 0, patch: version.patch + 1 };
+    const exclusiveUpperVersion =
+      version.major > 0
+        ? { major: version.major + 1, minor: 0, patch: 0 }
+        : version.minor > 0
+          ? { major: 0, minor: version.minor + 1, patch: 0 }
+          : { major: 0, minor: 0, patch: version.patch + 1 };
     return [
       { operator: '>=', version },
       { operator: '<', version: exclusiveUpperVersion },
@@ -241,11 +247,14 @@ function parseNodeEngineComparator(value) {
 function parseNodeEngineRange(range) {
   assert(typeof range === 'string' && range.trim().length > 0, 'engines.node must be a non-empty string.');
 
-  return range.replace(/(\^|~|>=|>|<=|<|=)\s+/gu, '$1').split('||').map((group) => {
-    const comparators = group.trim().split(/\s+/u).filter(Boolean);
-    assert(comparators.length > 0, `Unsupported empty Node engine range "${range}".`);
-    return comparators.flatMap(parseNodeEngineComparator);
-  });
+  return range
+    .replace(/(\^|~|>=|>|<=|<|=)\s+/gu, '$1')
+    .split('||')
+    .map((group) => {
+      const comparators = group.trim().split(/\s+/u).filter(Boolean);
+      assert(comparators.length > 0, `Unsupported empty Node engine range "${range}".`);
+      return comparators.flatMap(parseNodeEngineComparator);
+    });
 }
 
 function nodeEngineRangeIncludes(range, version) {
@@ -267,7 +276,8 @@ function nodeEngineRangeIncludes(range, version) {
         default:
           return false;
       }
-    }));
+    }),
+  );
 }
 
 function previousNodeEngineVersion({ major, minor, patch }) {
@@ -377,11 +387,15 @@ function lockedDependencyNodeEngineRange(
 
   const packagesStart = lockfileText.indexOf('\npackages:\n');
   const snapshotsStart = lockfileText.indexOf('\nsnapshots:\n', packagesStart);
-  assert(packagesStart >= 0 && snapshotsStart > packagesStart, 'pnpm-lock.yaml must include packages and snapshots sections.');
+  assert(
+    packagesStart >= 0 && snapshotsStart > packagesStart,
+    'pnpm-lock.yaml must include packages and snapshots sections.',
+  );
 
   const packageKey = `${resolvedPackageName}@${version}`.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
-  const packageMatch = new RegExp(`^  ['"]?${packageKey}['"]?:$`, 'mu')
-    .exec(lockfileText.slice(packagesStart, snapshotsStart));
+  const packageMatch = new RegExp(`^  ['"]?${packageKey}['"]?:$`, 'mu').exec(
+    lockfileText.slice(packagesStart, snapshotsStart),
+  );
   const packageStart = packageMatch === null ? -1 : packagesStart + packageMatch.index;
   assert(packageStart >= 0, `pnpm-lock.yaml must resolve ${resolvedPackageName}@${version}.`);
 
@@ -393,10 +407,12 @@ function lockedDependencyNodeEngineRange(
 }
 
 function changedPackageNames(changedFiles) {
-  return new Set(changedFiles.flatMap((relativePath) => {
-    const match = /^packages\/([^/]+)\//u.exec(relativePath);
-    return match === null ? [] : [`@fluojs/${match[1]}`];
-  }));
+  return new Set(
+    changedFiles.flatMap((relativePath) => {
+      const match = /^packages\/([^/]+)\//u.exec(relativePath);
+      return match === null ? [] : [`@fluojs/${match[1]}`];
+    }),
+  );
 }
 
 function mandatoryProductionImporterSections(lockfileText) {
@@ -478,8 +494,9 @@ export function enforceMandatoryProductionDependencyEngineAlignment(
   const lockfileText = readText('pnpm-lock.yaml');
   const packageManifests = new Map();
 
-  for (const entry of readdirSync(join(repoRoot, 'packages'), { withFileTypes: true })
-    .sort((left, right) => left.name.localeCompare(right.name))) {
+  for (const entry of readdirSync(join(repoRoot, 'packages'), { withFileTypes: true }).sort((left, right) =>
+    left.name.localeCompare(right.name),
+  )) {
     if (!entry.isDirectory()) {
       continue;
     }
@@ -503,8 +520,7 @@ export function enforceMandatoryProductionDependencyEngineAlignment(
       if (
         manifest.private ||
         selectedPackageNames.has(packageName) ||
-        !Object.keys(manifest.dependencies ?? {}).some((dependencyName) =>
-          selectedPackageNames.has(dependencyName))
+        !Object.keys(manifest.dependencies ?? {}).some((dependencyName) => selectedPackageNames.has(dependencyName))
       ) {
         continue;
       }
@@ -535,9 +551,10 @@ export function enforceMandatoryProductionDependencyEngineAlignment(
 
     for (const dependencyName of Object.keys(packageManifest.dependencies ?? {})) {
       const dependency = packageManifests.get(dependencyName);
-      const dependencyRange = dependency === undefined
-        ? lockedDependencyNodeEngineRange(lockfileText, relativePath.replace(/\/package\.json$/u, ''), dependencyName)
-        : dependency.manifest.engines?.node ?? nodeListenerEngineRange;
+      const dependencyRange =
+        dependency === undefined
+          ? lockedDependencyNodeEngineRange(lockfileText, relativePath.replace(/\/package\.json$/u, ''), dependencyName)
+          : (dependency.manifest.engines?.node ?? nodeListenerEngineRange);
       if (dependencyRange === undefined) {
         continue;
       }
@@ -549,13 +566,18 @@ export function enforceMandatoryProductionDependencyEngineAlignment(
           : `${dependencyName} (${dependency.relativePath}) engines.node must be a non-empty string.`,
       );
 
-      const incompatibleVersion = nodeEngineCandidates(packageRange, dependencyRange).find((version) =>
-        nodeEngineRangeIncludes(packageRange, version) &&
-        !nodeEngineRangeIncludes(dependencyRange, version));
+      const incompatibleVersion = nodeEngineCandidates(packageRange, dependencyRange).find(
+        (version) =>
+          nodeEngineRangeIncludes(packageRange, version) && !nodeEngineRangeIncludes(dependencyRange, version),
+      );
 
       if (incompatibleVersion !== undefined) {
-        const source = dependency === undefined ? 'locked engines.node' :
-          dependency.manifest.engines?.node === undefined ? 'Node support' : 'engines.node';
+        const source =
+          dependency === undefined
+            ? 'locked engines.node'
+            : dependency.manifest.engines?.node === undefined
+              ? 'Node support'
+              : 'engines.node';
         violations.push(
           `${packageManifest.name} ${declaredRange === undefined ? 'Node support' : 'engines.node'} ${packageRange} permits Node ${formatNodeEngineVersion(incompatibleVersion)} ` +
             `but mandatory ${dependencyName} ${source} is ${dependencyRange}.`,
@@ -568,19 +590,12 @@ export function enforceMandatoryProductionDependencyEngineAlignment(
   }
 }
 
-export const enforceMandatoryFirstPartyDependencyEngineAlignment =
-  enforceMandatoryProductionDependencyEngineAlignment;
+export const enforceMandatoryFirstPartyDependencyEngineAlignment = enforceMandatoryProductionDependencyEngineAlignment;
 
 export function enforcePrivateRootToolchainNodeEngineAlignment(readText = read) {
   const rootManifest = JSON.parse(readText('package.json'));
   const rootRange = rootManifest.engines?.node;
-  const viteRange = lockedDependencyNodeEngineRange(
-    readText('pnpm-lock.yaml'),
-    '.',
-    'vite',
-    'devDependencies',
-    'vite',
-  );
+  const viteRange = lockedDependencyNodeEngineRange(readText('pnpm-lock.yaml'), '.', 'vite', 'devDependencies', 'vite');
 
   assert(rootManifest.private === true, 'The root workspace must remain private.');
   assert(
@@ -592,8 +607,9 @@ export function enforcePrivateRootToolchainNodeEngineAlignment(readText = read) 
     'The private root workspace must lock vite with engines.node metadata.',
   );
 
-  const incompatibleVersion = nodeEngineCandidates(rootRange, viteRange).find((version) =>
-    nodeEngineRangeIncludes(rootRange, version) && !nodeEngineRangeIncludes(viteRange, version));
+  const incompatibleVersion = nodeEngineCandidates(rootRange, viteRange).find(
+    (version) => nodeEngineRangeIncludes(rootRange, version) && !nodeEngineRangeIncludes(viteRange, version),
+  );
 
   if (incompatibleVersion !== undefined) {
     throw new Error(
@@ -612,9 +628,7 @@ export function enforceSocketIoNodeEngineAlignment(readText = read) {
     '@fluojs/platform-nodejs must declare the canonical Node listener engines.node range.',
   );
 
-  for (const [manifestPath, packageName] of [
-    ['packages/socket.io/package.json', '@fluojs/socket.io'],
-  ]) {
+  for (const [manifestPath, packageName] of [['packages/socket.io/package.json', '@fluojs/socket.io']]) {
     const manifest = JSON.parse(readText(manifestPath));
     assert(
       manifest.engines?.node === undefined,
@@ -630,23 +644,45 @@ function enforcePackageEngineSection(readText, directory, sections, rangeMarker)
   for (const [suffix, heading] of sections) {
     const relativePath = `packages/${directory}/README${suffix}.md`;
     const lines = readText(relativePath).split('\n');
-    const headings = lines.filter(line => line === heading);
-    assert(headings.length === 1, `${relativePath} must include exactly one ${heading} heading; found ${headings.length}.`);
+    const headings = lines.filter((line) => line === heading);
+    assert(
+      headings.length === 1,
+      `${relativePath} must include exactly one ${heading} heading; found ${headings.length}.`,
+    );
     const section = lines.slice(lines.indexOf(heading) + 1);
-    const end = section.findIndex(line => line.startsWith('## '));
-    assert(section.slice(0, end < 0 ? undefined : end).join('\n').includes(rangeMarker(engineRange)),
-      `${relativePath} ${heading} section must state @fluojs/${directory} engines.node ${engineRange}.`);
+    const end = section.findIndex((line) => line.startsWith('## '));
+    assert(
+      section
+        .slice(0, end < 0 ? undefined : end)
+        .join('\n')
+        .includes(rangeMarker(engineRange)),
+      `${relativePath} ${heading} section must state @fluojs/${directory} engines.node ${engineRange}.`,
+    );
   }
 }
 
 export function enforcePlatformFastifyEngineDocumentation(readText = readRepositoryText) {
-  enforcePackageEngineSection(readText, 'platform-fastify',
-    [['', '## Runtime Requirements'], ['.ko', '## 런타임 요구 사항']], range => `\`engines.node ${range}\``);
+  enforcePackageEngineSection(
+    readText,
+    'platform-fastify',
+    [
+      ['', '## Runtime Requirements'],
+      ['.ko', '## 런타임 요구 사항'],
+    ],
+    (range) => `\`engines.node ${range}\``,
+  );
 }
 
 export function enforcePlatformNodejsEngineDocumentation(readText = readRepositoryText) {
-  enforcePackageEngineSection(readText, 'platform-nodejs',
-    [['', '## Installation'], ['.ko', '## 설치']], range => `\`${range}\``);
+  enforcePackageEngineSection(
+    readText,
+    'platform-nodejs',
+    [
+      ['', '## Installation'],
+      ['.ko', '## 설치'],
+    ],
+    (range) => `\`${range}\``,
+  );
 }
 
 export function isSupportedNodeListenerVersion(version) {
@@ -658,15 +694,18 @@ export function isSupportedNodeListenerVersion(version) {
   const major = Number.parseInt(match[1], 10);
   const minor = Number.parseInt(match[2], 10);
   const patch = Number.parseInt(match[3], 10);
-  const window = nodeListenerEngineWindows.find((candidate) =>
-    major >= candidate.minimumMajor && major < candidate.maximumMajorExclusive);
+  const window = nodeListenerEngineWindows.find(
+    (candidate) => major >= candidate.minimumMajor && major < candidate.maximumMajorExclusive,
+  );
   if (window === undefined) {
     return false;
   }
 
-  return major > window.minimumMajor ||
+  return (
+    major > window.minimumMajor ||
     minor > window.minimumMinor ||
-    (minor === window.minimumMinor && patch >= window.minimumPatch);
+    (minor === window.minimumMinor && patch >= window.minimumPatch)
+  );
 }
 
 const ssotPairs = [
@@ -676,19 +715,16 @@ const ssotPairs = [
   ['docs/architecture/di-and-modules.md', 'docs/architecture/di-and-modules.ko.md'],
   ['docs/architecture/http-catch-all-route-grammar.md', 'docs/architecture/http-catch-all-route-grammar.ko.md'],
   ['docs/architecture/platform-consistency-design.md', 'docs/architecture/platform-consistency-design.ko.md'],
-  [
-    'docs/architecture/react-render-policy-decorators.md',
-    'docs/architecture/react-render-policy-decorators.ko.md',
-  ],
-  [
-    'docs/architecture/react-page-render-policies.md',
-    'docs/architecture/react-page-render-policies.ko.md',
-  ],
+  ['docs/architecture/react-render-policy-decorators.md', 'docs/architecture/react-render-policy-decorators.ko.md'],
+  ['docs/architecture/react-page-render-policies.md', 'docs/architecture/react-page-render-policies.ko.md'],
   ['docs/contracts/behavioral-contract-policy.md', 'docs/contracts/behavioral-contract-policy.ko.md'],
   ['docs/contracts/public-export-tsdoc-baseline.md', 'docs/contracts/public-export-tsdoc-baseline.ko.md'],
   ['docs/contracts/react-rsc-graduation.md', 'docs/contracts/react-rsc-graduation.ko.md'],
   ['docs/contracts/release-governance.md', 'docs/contracts/release-governance.ko.md'],
-  ['docs/contracts/platform-conformance-authoring-checklist.md', 'docs/contracts/platform-conformance-authoring-checklist.ko.md'],
+  [
+    'docs/contracts/platform-conformance-authoring-checklist.md',
+    'docs/contracts/platform-conformance-authoring-checklist.ko.md',
+  ],
   ['docs/getting-started/migrate-from-nestjs.md', 'docs/getting-started/migrate-from-nestjs.ko.md'],
   ['docs/reference/package-folder-structure.md', 'docs/reference/package-folder-structure.ko.md'],
   ['docs/reference/package-surface.md', 'docs/reference/package-surface.ko.md'],
@@ -768,10 +804,8 @@ const studioReportBootstrapFailureContractPaths = [
   'docs/getting-started/migrate-from-nestjs.md',
   'docs/getting-started/migrate-from-nestjs.ko.md',
 ];
-const studioReportBootstrapFailureContractBegin =
-  '<!-- fluo-studio-report-bootstrap-failure-contract: begin -->';
-const studioReportBootstrapFailureContractEnd =
-  '<!-- fluo-studio-report-bootstrap-failure-contract: end -->';
+const studioReportBootstrapFailureContractBegin = '<!-- fluo-studio-report-bootstrap-failure-contract: begin -->';
+const studioReportBootstrapFailureContractEnd = '<!-- fluo-studio-report-bootstrap-failure-contract: end -->';
 
 const removedRuntimeModuleFactoryNames = [
   'createMicroservicesModule',
@@ -994,9 +1028,10 @@ function assert(condition, message) {
 export function enforceCacheManagerNestjsMigrationDocs(readText = read) {
   enforceCacheManagerNestjsMigrationSourceDocs(readText);
   for (const locale of ['', '.ko']) {
-    const compatibilityGuarantee = locale === ''
-      ? 'An ioredis `Redis` instance satisfies the public `RedisCompatibleClient` contract directly, without an adapter or type assertion.'
-      : 'ioredis `Redis` 인스턴스는 adapter나 type assertion 없이 공개 `RedisCompatibleClient` 계약을 직접 만족합니다.';
+    const compatibilityGuarantee =
+      locale === ''
+        ? 'An ioredis `Redis` instance satisfies the public `RedisCompatibleClient` contract directly, without an adapter or type assertion.'
+        : 'ioredis `Redis` 인스턴스는 adapter나 type assertion 없이 공개 `RedisCompatibleClient` 계약을 직접 만족합니다.';
     for (const [document, heading] of [
       [`packages/cache-manager/README${locale}.md`, locale === '' ? '# Redis Storage' : '# Redis 저장소 사용'],
       [
@@ -1019,9 +1054,13 @@ export function enforceCacheManagerNestjsMigrationDocs(readText = read) {
       const remainder = lines.slice(lines.indexOf(heading) + 1);
       const nextHeading = remainder.findIndex((line) => /^#{1,3}\s/u.test(line));
       const section = (nextHeading === -1 ? remainder : remainder.slice(0, nextHeading)).join('\n');
-      const directClientParagraph = section.split(/\n\s*\n/u).find((paragraph) =>
-        paragraph.replace(/\s+/gu, ' ').trim().startsWith(compatibilityGuarantee));
-      assert(directClientParagraph, `${document} must describe direct ioredis RedisCompatibleClient compatibility without assertions.`);
+      const directClientParagraph = section
+        .split(/\n\s*\n/u)
+        .find((paragraph) => paragraph.replace(/\s+/gu, ' ').trim().startsWith(compatibilityGuarantee));
+      assert(
+        directClientParagraph,
+        `${document} must describe direct ioredis RedisCompatibleClient compatibility without assertions.`,
+      );
       const examples = [...section.matchAll(/```(?:typescript|ts)\n([\s\S]*?)```/gu)]
         .map((match) => match[1])
         .filter((source) => source.includes("import Redis from 'ioredis'"));
@@ -1041,45 +1080,84 @@ export function enforceCacheManagerNestjsMigrationDocs(readText = read) {
       `./getting-started/migrate-from-nestjs${locale}.md#cache-manager-`,
       '../packages/cache-manager/src/redis-client.consumer.test.ts',
     ]) {
-      assert(context.includes(target), `${contextPath} must link the direct Redis client contract and evidence: ${target}.`);
+      assert(
+        context.includes(target),
+        `${contextPath} must link the direct Redis client contract and evidence: ${target}.`,
+      );
     }
   }
 
   const documents = [
     ['packages/cache-manager/README.md', '# NestJS Cache Migration'],
     ['packages/cache-manager/README.ko.md', '# NestJS 캐시 마이그레이션'],
-    ['docs/getting-started/migrate-from-nestjs.md', '### Cache-Manager TTL, Key, Visibility, and Store Ownership Migration'],
-    ['docs/getting-started/migrate-from-nestjs.ko.md', '### Cache-Manager TTL, Key, Visibility, Store Ownership 마이그레이션'],
+    [
+      'docs/getting-started/migrate-from-nestjs.md',
+      '### Cache-Manager TTL, Key, Visibility, and Store Ownership Migration',
+    ],
+    [
+      'docs/getting-started/migrate-from-nestjs.ko.md',
+      '### Cache-Manager TTL, Key, Visibility, Store Ownership 마이그레이션',
+    ],
   ];
   // Check boundary terms together in their owning statement, not elsewhere in
   // the document. EN/KO semantic review remains necessary beyond this guard.
   const boundaries = [
-    ['decorator-placement', [
-      /`@CacheTTL\(\.\.\.\)`/u, /`@CacheKey\(\.\.\.\)`/u,
-      /method-only|apply only to methods|method 전용|method에만/iu,
-      /repeat|반복/iu, /module\s+`ttl`/iu,
-      /does not add controller-level|controller 수준 (?:metadata|decorator) 지원을 추가하지 않습니다/iu,
-    ]],
-    ['store-configuration', [
-      /`stores`/u, /Keyv/u, /`CacheModule`/u, /registration|등록마다/iu,
-      /one\s+`store`|하나의\s+`store`/iu,
-      /no direct configuration equivalent|직접 대응하는 설정(?:은)? 없/iu,
-      /multi-tier|다계층/iu, /fallback/iu,
-      /application-owned|애플리케이션 소유/iu, /`CacheStore`/u, /unadapted|변환하지 않은/iu,
-    ]],
-    ['codemod', [
-      /`fluo migrate`/u, /`@nestjs\/cache-manager`/u,
-      /does not rewrite|재작성하지 않습니다/iu,
-      /No manual follow-ups detected/u,
-      /imports?|import/iu, /configuration|설정/iu, /decorators?/iu, /manually|수동으로/iu,
-    ]],
-    ['transport', [
-      /`CacheInterceptor`/u, /cache decorator/iu,
-      /belongs to the HTTP pipeline|HTTP pipeline 전용/iu,
-      /\bGET\b/u, /non-GET/u, /`@CacheEvict\(\.\.\.\)`/u,
-      /WebSocket/u, /microservice/iu, /`CacheService`/u,
-      /call.*directly|직접 호출/iu, /no automatic cache interception|자동 interception 없이/iu,
-    ]],
+    [
+      'decorator-placement',
+      [
+        /`@CacheTTL\(\.\.\.\)`/u,
+        /`@CacheKey\(\.\.\.\)`/u,
+        /method-only|apply only to methods|method 전용|method에만/iu,
+        /repeat|반복/iu,
+        /module\s+`ttl`/iu,
+        /does not add controller-level|controller 수준 (?:metadata|decorator) 지원을 추가하지 않습니다/iu,
+      ],
+    ],
+    [
+      'store-configuration',
+      [
+        /`stores`/u,
+        /Keyv/u,
+        /`CacheModule`/u,
+        /registration|등록마다/iu,
+        /one\s+`store`|하나의\s+`store`/iu,
+        /no direct configuration equivalent|직접 대응하는 설정(?:은)? 없/iu,
+        /multi-tier|다계층/iu,
+        /fallback/iu,
+        /application-owned|애플리케이션 소유/iu,
+        /`CacheStore`/u,
+        /unadapted|변환하지 않은/iu,
+      ],
+    ],
+    [
+      'codemod',
+      [
+        /`fluo migrate`/u,
+        /`@nestjs\/cache-manager`/u,
+        /does not rewrite|재작성하지 않습니다/iu,
+        /No manual follow-ups detected/u,
+        /imports?|import/iu,
+        /configuration|설정/iu,
+        /decorators?/iu,
+        /manually|수동으로/iu,
+      ],
+    ],
+    [
+      'transport',
+      [
+        /`CacheInterceptor`/u,
+        /cache decorator/iu,
+        /belongs to the HTTP pipeline|HTTP pipeline 전용/iu,
+        /\bGET\b/u,
+        /non-GET/u,
+        /`@CacheEvict\(\.\.\.\)`/u,
+        /WebSocket/u,
+        /microservice/iu,
+        /`CacheService`/u,
+        /call.*directly|직접 호출/iu,
+        /no automatic cache interception|자동 interception 없이/iu,
+      ],
+    ],
   ];
 
   for (const [relativePath, heading] of documents) {
@@ -1088,7 +1166,10 @@ export function enforceCacheManagerNestjsMigrationDocs(readText = read) {
       lines.filter((line) => line === heading).length === 1,
       `${relativePath} must contain exactly one migration heading on its own line: ${heading}.`,
     );
-    const section = lines.slice(lines.indexOf(heading) + 1).join('\n').split(/\n#{1,3} /u)[0];
+    const section = lines
+      .slice(lines.indexOf(heading) + 1)
+      .join('\n')
+      .split(/\n#{1,3} /u)[0];
     const statements = section.split('\n').filter((line) => line.startsWith('|') || line.startsWith('- '));
     for (const [boundary, terms] of boundaries) {
       assert(
@@ -1133,34 +1214,39 @@ function hasOneArgumentGuardContextContract(markdown) {
     .map((match) => match[1] ?? '')
     .filter((code) => /\bcanActivate\s*\(/u.test(code));
 
-  return guardCodeBlocks.length > 0 && guardCodeBlocks.every((code) => {
-    const signatures = [...code.matchAll(/\bcanActivate\s*\(([^)]*)\)/gu)];
-    return code.includes('type GuardContext') && signatures.length > 0 && signatures.every((signature) => {
-      const parameter = /^\s*([A-Za-z_$][\w$]*)\s*:\s*GuardContext\s*$/u.exec(signature[1] ?? '');
-      return parameter !== null && code.includes(`${parameter[1]}.requestContext.request`);
-    });
-  });
+  return (
+    guardCodeBlocks.length > 0 &&
+    guardCodeBlocks.every((code) => {
+      const signatures = [...code.matchAll(/\bcanActivate\s*\(([^)]*)\)/gu)];
+      return (
+        code.includes('type GuardContext') &&
+        signatures.length > 0 &&
+        signatures.every((signature) => {
+          const parameter = /^\s*([A-Za-z_$][\w$]*)\s*:\s*GuardContext\s*$/u.exec(signature[1] ?? '');
+          return parameter !== null && code.includes(`${parameter[1]}.requestContext.request`);
+        })
+      );
+    })
+  );
 }
 
 function hasRequestContextSecondArgumentGuidance(markdown) {
-  return markdown.split(/\n\s*\n/gu).some((paragraph) =>
-    paragraph.includes('`@RequestDto(...)`') &&
-    paragraph.includes('`@FromBody(...)`') &&
-    paragraph.includes('`@FromHeader(...)`') &&
-    paragraph.includes('`RequestContext`') &&
-    /controller/iu.test(paragraph) &&
-    /(?:second\s+(?:controller\s+)?argument|두 번째\s+인자)/iu.test(paragraph));
+  return markdown
+    .split(/\n\s*\n/gu)
+    .some(
+      (paragraph) =>
+        paragraph.includes('`@RequestDto(...)`') &&
+        paragraph.includes('`@FromBody(...)`') &&
+        paragraph.includes('`@FromHeader(...)`') &&
+        paragraph.includes('`RequestContext`') &&
+        /controller/iu.test(paragraph) &&
+        /(?:second\s+(?:controller\s+)?argument|두 번째\s+인자)/iu.test(paragraph),
+    );
 }
 
 export function enforceHttpRequestGuideContracts(readText = read) {
-  const guardChapterPaths = [
-    'docs/guides/http-request.md',
-    'docs/guides/http-request.ko.md',
-  ];
-  const bunChapterPaths = [
-    'docs/guides/bun-host.md',
-    'docs/guides/bun-host.ko.md',
-  ];
+  const guardChapterPaths = ['docs/guides/http-request.md', 'docs/guides/http-request.ko.md'];
+  const bunChapterPaths = ['docs/guides/bun-host.md', 'docs/guides/bun-host.ko.md'];
 
   for (const chapterPath of guardChapterPaths) {
     assert(
@@ -1223,9 +1309,10 @@ function enforcePackageDirectoriesHaveManifests() {
 
     const manifestPath = join(packagesRoot, entry.name, 'package.json');
     assert(
-      existsSync(manifestPath) || (existsSync(join(packagesRoot, entry.name, 'README.md'))
-        && existsSync(join(packagesRoot, entry.name, 'README.ko.md'))
-        && isDocumentationOnlyArchiveDirectory(join(packagesRoot, entry.name))),
+      existsSync(manifestPath) ||
+        (existsSync(join(packagesRoot, entry.name, 'README.md')) &&
+          existsSync(join(packagesRoot, entry.name, 'README.ko.md')) &&
+          isDocumentationOnlyArchiveDirectory(join(packagesRoot, entry.name))),
       `packages/${entry.name} must contain package.json so packages/* does not admit ghost workspace members. Retired platform directories may keep only README/CHANGELOG archive files.`,
     );
   }
@@ -1501,8 +1588,7 @@ const emailMigrationDocumentPaths = [
   'docs/getting-started/migrate-from-nestjs.md',
   'docs/getting-started/migrate-from-nestjs.ko.md',
 ];
-const emailMigrationEnforcementTool =
-  'tooling/governance/email-nestjs-migration-docs.mjs';
+const emailMigrationEnforcementTool = 'tooling/governance/email-nestjs-migration-docs.mjs';
 const bootstrapMigrationImplementationEvidence = [
   'packages/cli/src/transforms/nestjs-migrate.ts',
   'packages/cli/src/transforms/nestjs-migrate.test.ts',
@@ -1511,10 +1597,7 @@ const bootstrapMigrationImplementationEvidence = [
 ];
 const bootstrapMigrationBoundaryMarker =
   '<!-- fluo-cli-bootstrap-automation-boundary: explicit-platform-express, numeric-literal-single-argument-listen, manual-host-callback-string-env-multiple-listen -->';
-const fastifyReadmePaths = [
-  'packages/platform-fastify/README.md',
-  'packages/platform-fastify/README.ko.md',
-];
+const fastifyReadmePaths = ['packages/platform-fastify/README.md', 'packages/platform-fastify/README.ko.md'];
 const fastifyRawContextTokens = [
   'context.request.raw',
   'context.response.raw',
@@ -1525,18 +1608,16 @@ const fastifyRawContextTokens = [
 ];
 
 function nestFactoryCreateRow(documentation) {
-  const rows = documentation
-    .split('\n')
-    .filter((line) => line.startsWith('| `NestFactory.create(AppModule)` |'));
+  const rows = documentation.split('\n').filter((line) => line.startsWith('| `NestFactory.create(AppModule)` |'));
 
   return rows.length === 1 ? rows[0] : undefined;
 }
 
 function isBootstrapOnlyMigrationGuideUpdate(changedFiles, migrationGuideSnapshots) {
   if (
-    !migrationGuideSnapshots
-    || !nestMigrationGuidePaths.every((path) => hasChanged(changedFiles, path))
-    || !bootstrapMigrationImplementationEvidence.every((path) => hasChanged(changedFiles, path))
+    !migrationGuideSnapshots ||
+    !nestMigrationGuidePaths.every((path) => hasChanged(changedFiles, path)) ||
+    !bootstrapMigrationImplementationEvidence.every((path) => hasChanged(changedFiles, path))
   ) {
     return false;
   }
@@ -1554,11 +1635,12 @@ function isBootstrapOnlyMigrationGuideUpdate(changedFiles, migrationGuideSnapsho
     }
 
     return (
-      snapshot.base.replace(baseRow, '') === snapshot.head.replace(headRow, '').replace(`${bootstrapMigrationBoundaryMarker}\n`, '')
-      && snapshot.head.includes(bootstrapMigrationBoundaryMarker)
-      && headRow.includes('FluoFactory.create(AppModule, { adapter })')
-      && headRow.includes('listen()')
-      && headRow.includes('--platform express')
+      snapshot.base.replace(baseRow, '') ===
+        snapshot.head.replace(headRow, '').replace(`${bootstrapMigrationBoundaryMarker}\n`, '') &&
+      snapshot.head.includes(bootstrapMigrationBoundaryMarker) &&
+      headRow.includes('FluoFactory.create(AppModule, { adapter })') &&
+      headRow.includes('listen()') &&
+      headRow.includes('--platform express')
     );
   });
 }
@@ -1581,11 +1663,13 @@ function hasFastifyRawContextMigrationGuideUpdate(migrationGuideSnapshots) {
       ...snapshot.head.split('\n').filter((line) => !baseLines.has(line)),
     ];
 
-    return changedLines.some((line) => fastifyRawContextTokens.some((token) =>
-      line.includes(token)
-      && !(line.startsWith('- WebSocket migration')
-        && (token === 'IncomingMessage' || token === 'ServerResponse')),
-    ));
+    return changedLines.some((line) =>
+      fastifyRawContextTokens.some(
+        (token) =>
+          line.includes(token) &&
+          !(line.startsWith('- WebSocket migration') && (token === 'IncomingMessage' || token === 'ServerResponse')),
+      ),
+    );
   });
 }
 
@@ -1614,11 +1698,7 @@ function hasFastifyRawContextReadmeUpdate(changedFiles, documentSnapshots) {
         if (marker) {
           if (!fence) {
             fence = marker[1];
-          } else if (
-            marker[1][0] === fence[0]
-            && marker[1].length >= fence.length
-            && marker[2].trim() === ''
-          ) {
+          } else if (marker[1][0] === fence[0] && marker[1].length >= fence.length && marker[2].trim() === '') {
             fence = undefined;
           }
         }
@@ -1629,21 +1709,26 @@ function hasFastifyRawContextReadmeUpdate(changedFiles, documentSnapshots) {
 
       const sections = documentation.split(/(?=^#{1,6}\s)/mu);
       const rawSections = sections.filter((section) =>
-        fastifyRawContextTokens.some((token) => section.includes(token)));
+        fastifyRawContextTokens.some((token) => section.includes(token)),
+      );
       const level = /^(#{1,6})\s/u.exec(rawSections[0] ?? '')?.[1].length;
       if (
-        rawSections.length !== 1
-        || !level
-        || !fastifyRawContextTokens.every((token) => rawSections[0].includes(token))
+        rawSections.length !== 1 ||
+        !level ||
+        !fastifyRawContextTokens.every((token) => rawSections[0].includes(token))
       ) {
         return undefined;
       }
 
       const start = sections.indexOf(rawSections[0]);
-      const end = sections.findIndex((section, index) =>
-        index > start && /^(#{1,6})\s/u.exec(section)[1].length <= level);
+      const end = sections.findIndex(
+        (section, index) => index > start && /^(#{1,6})\s/u.exec(section)[1].length <= level,
+      );
       // Bound each snapshot at its own depth before ignoring only the opening heading marks.
-      return sections.slice(start, end === -1 ? sections.length : end).join('').slice(level);
+      return sections
+        .slice(start, end === -1 ? sections.length : end)
+        .join('')
+        .slice(level);
     });
 
     return baseSection === undefined || headSection === undefined || baseSection !== headSection;
@@ -1695,10 +1780,11 @@ export function navigationSnapshotsFromGit(paths, runCommand = run, env = proces
       } catch (statError) {
         if (statError === error || statError.code !== 'ENOENT') throw statError;
       }
-      const deletion = runCommand('git', [
-        '--literal-pathspecs', 'diff', '--no-renames', '--diff-filter=D', '--name-only', '-z',
-        mergeBase, '--', path,
-      ], { allowFailure: true });
+      const deletion = runCommand(
+        'git',
+        ['--literal-pathspecs', 'diff', '--no-renames', '--diff-filter=D', '--name-only', '-z', mergeBase, '--', path],
+        { allowFailure: true },
+      );
       if (deletion.status !== 0 || deletion.stdout !== `${path}\0`) throw error;
       return undefined;
     }
@@ -1707,8 +1793,14 @@ export function navigationSnapshotsFromGit(paths, runCommand = run, env = proces
 
 export function migrationGuideSnapshotsFromGit(runCommand = run, env = process.env) {
   return documentSnapshotsFromGit(
-    [...nestMigrationGuidePaths, ...emailMigrationDocumentPaths, ...httpLifecycleContractDocs, emailMigrationEnforcementTool,
-      ...fastifyReadmePaths, 'packages/http/src/dispatch/dispatch-response-policy.ts'],
+    [
+      ...nestMigrationGuidePaths,
+      ...emailMigrationDocumentPaths,
+      ...httpLifecycleContractDocs,
+      emailMigrationEnforcementTool,
+      ...fastifyReadmePaths,
+      'packages/http/src/dispatch/dispatch-response-policy.ts',
+    ],
     runCommand,
     env,
   );
@@ -1736,9 +1828,7 @@ const emailMigrationCompanions = [
   'tooling/governance/verify-platform-consistency-governance.mjs',
   'tooling/governance/verify-platform-consistency-governance.test.ts',
 ];
-const governedEmailMigrationDocuments = new Set([
-  ...emailMigrationDocumentPaths,
-]);
+const governedEmailMigrationDocuments = new Set([...emailMigrationDocumentPaths]);
 
 export function enforceEmailMigrationCompanions(changedFiles) {
   // Public Email contracts stay migration-safe only when every companion changes together.
@@ -1793,8 +1883,10 @@ function emailMigrationEnforcementChanged(changedFiles, migrationGuideSnapshots)
     return true;
   }
 
-  return sourceWithoutSharedEmailMigrationParserExports(snapshot.base) !==
-    sourceWithoutSharedEmailMigrationParserExports(snapshot.head);
+  return (
+    sourceWithoutSharedEmailMigrationParserExports(snapshot.base) !==
+    sourceWithoutSharedEmailMigrationParserExports(snapshot.head)
+  );
 }
 
 export function enforceContractCompanionUpdates(changedFiles, migrationGuideSnapshots) {
@@ -1820,15 +1912,17 @@ export function enforceContractCompanionUpdates(changedFiles, migrationGuideSnap
       `React navigation payload contract updates must include ${required.filter((path) => !hasChanged(changedFiles, path)).join(', ')}.`,
     );
     const httpPolicy = migrationGuideSnapshots?.['packages/http/src/dispatch/dispatch-response-policy.ts'];
-    const versionOnlyHttpChange = typeof httpPolicy?.base === 'string'
-      && typeof httpPolicy.head === 'string'
-      && httpPolicy.base.replace(
+    const versionOnlyHttpChange =
+      typeof httpPolicy?.base === 'string' &&
+      typeof httpPolicy.head === 'string' &&
+      httpPolicy.base.replace(
         "const NAVIGATION_CONTENT_TYPE = 'application/vnd.fluo.react-navigation+json;v=1';",
         "const NAVIGATION_CONTENT_TYPE = 'application/vnd.fluo.react-navigation+json;v=2';",
       ) === httpPolicy.head;
-    if ((hasChanged(changedFiles, 'packages/http/src/dispatch/dispatch-response-policy.ts')
-      && !versionOnlyHttpChange)
-      || hasChanged(changedFiles, 'packages/http/src/dispatch/response-integration.ts')) {
+    if (
+      (hasChanged(changedFiles, 'packages/http/src/dispatch/dispatch-response-policy.ts') && !versionOnlyHttpChange) ||
+      hasChanged(changedFiles, 'packages/http/src/dispatch/response-integration.ts')
+    ) {
       const prefetchCompanions = [
         'docs/guides/react-user-concepts.md',
         'docs/guides/react-user-concepts.ko.md',
@@ -1855,19 +1949,17 @@ export function enforceContractCompanionUpdates(changedFiles, migrationGuideSnap
     emailMigrationEnforcementChanged(changedFiles, migrationGuideSnapshots);
   const bootstrapOnlyMigrationGuideUpdate = isBootstrapOnlyMigrationGuideUpdate(changedFiles, migrationGuideSnapshots);
   const touchedContractGate = documentChanges.some(
-    (path) => contractGateTriggers.has(path) && (!nestMigrationGuidePaths.includes(path) || !bootstrapOnlyMigrationGuideUpdate),
+    (path) =>
+      contractGateTriggers.has(path) && (!nestMigrationGuidePaths.includes(path) || !bootstrapOnlyMigrationGuideUpdate),
   );
   const touchedQueueProducerDocumentation = documentChanges.some(
     (path) => path === 'packages/queue/README.md' || path === 'packages/queue/README.ko.md',
   );
   const touchedHttpLifecycleContract = changedFiles.some((path) => httpLifecycleContractDocs.has(path));
-  const fastifyRawContextDocumentation = [
-    ...nestMigrationGuidePaths,
-    ...fastifyReadmePaths,
-  ];
+  const fastifyRawContextDocumentation = [...nestMigrationGuidePaths, ...fastifyReadmePaths];
   const touchedFastifyRawContextDocumentation =
-    hasFastifyRawContextReadmeUpdate(documentChanges, migrationGuideSnapshots)
-    || hasFastifyRawContextMigrationGuideUpdate(migrationGuideSnapshots);
+    hasFastifyRawContextReadmeUpdate(documentChanges, migrationGuideSnapshots) ||
+    hasFastifyRawContextMigrationGuideUpdate(migrationGuideSnapshots);
 
   if (touchedEmailMigrationDocumentation) {
     enforceEmailMigrationCompanions(changedFiles);
@@ -1920,8 +2012,8 @@ export function enforceContractCompanionUpdates(changedFiles, migrationGuideSnap
       return;
     }
     if (
-      hasChanged(changedFiles, 'packages/http/src/mapping.ts')
-      && hasChanged(changedFiles, 'packages/platform-nextjs/src/adapter.ts')
+      hasChanged(changedFiles, 'packages/http/src/mapping.ts') &&
+      hasChanged(changedFiles, 'packages/platform-nextjs/src/adapter.ts')
     ) {
       assert(
         nextHeadRoutingRegressionEvidence.every((path) => hasChanged(changedFiles, path)),
@@ -1930,8 +2022,8 @@ export function enforceContractCompanionUpdates(changedFiles, migrationGuideSnap
       return;
     }
     if (
-      hasChanged(changedFiles, httpConnectionIdentityRegressionTest)
-      || hasChanged(changedFiles, accessLogObserverLifecycleRegressionTest)
+      hasChanged(changedFiles, httpConnectionIdentityRegressionTest) ||
+      hasChanged(changedFiles, accessLogObserverLifecycleRegressionTest)
     ) {
       return;
     }
@@ -1948,28 +2040,31 @@ export function enforceContractCompanionUpdates(changedFiles, migrationGuideSnap
     );
     // Adapter inventory edits use portability evidence only when the core
     // implementation and every documented lifecycle boundary remain intact.
-    const portabilityOnlyUpdate = hasChanged(
-      changedFiles, 'packages/testing/src/portability/web-runtime-adapter-portability.test.ts',
-    ) && !changedFiles.some((path) => (
-      path.startsWith('packages/http/src/') || path.startsWith('packages/runtime/src/')
-    ) && !path.endsWith('.test.ts')) && [...httpLifecycleContractDocs].every((path) => {
-      const snapshot = migrationGuideSnapshots?.[path];
-      if (typeof snapshot?.base !== 'string' || typeof snapshot.head !== 'string') return false;
-      return [
-        'Request Lifecycle',
-        'Request Context Isolation',
-        'Managed SSE Backpressure Cancellation',
-        'Connection Identity',
-      ].every((heading) => {
-        const marker = `\n## ${heading}\n`;
-        const baseParts = snapshot.base.split(marker);
-        const headParts = snapshot.head.split(marker);
-        if (baseParts.length !== 2 || headParts.length !== 2) return false;
-        const baseSection = baseParts[1].split('\n## ')[0];
-        const headSection = headParts[1].split('\n## ')[0];
-        return baseSection.trim().length > 0 && baseSection === headSection;
+    const portabilityOnlyUpdate =
+      hasChanged(changedFiles, 'packages/testing/src/portability/web-runtime-adapter-portability.test.ts') &&
+      !changedFiles.some(
+        (path) =>
+          (path.startsWith('packages/http/src/') || path.startsWith('packages/runtime/src/')) &&
+          !path.endsWith('.test.ts'),
+      ) &&
+      [...httpLifecycleContractDocs].every((path) => {
+        const snapshot = migrationGuideSnapshots?.[path];
+        if (typeof snapshot?.base !== 'string' || typeof snapshot.head !== 'string') return false;
+        return [
+          'Request Lifecycle',
+          'Request Context Isolation',
+          'Managed SSE Backpressure Cancellation',
+          'Connection Identity',
+        ].every((heading) => {
+          const marker = `\n## ${heading}\n`;
+          const baseParts = snapshot.base.split(marker);
+          const headParts = snapshot.head.split(marker);
+          if (baseParts.length !== 2 || headParts.length !== 2) return false;
+          const baseSection = baseParts[1].split('\n## ')[0];
+          const headSection = headParts[1].split('\n## ')[0];
+          return baseSection.trim().length > 0 && baseSection === headSection;
+        });
       });
-    });
     if (portabilityOnlyUpdate) return;
     assert(
       hasChanged(changedFiles, manualSseLifecycleRegressionTest),
@@ -2125,10 +2220,7 @@ function studioReportBootstrapFailureContractRegion(documentation) {
   );
   const begin = documentation.indexOf(studioReportBootstrapFailureContractBegin);
   const end = documentation.indexOf(studioReportBootstrapFailureContractEnd);
-  assert(
-    begin < end,
-    'Studio bootstrap-failure guidance contract markers must be ordered begin then end.',
-  );
+  assert(begin < end, 'Studio bootstrap-failure guidance contract markers must be ordered begin then end.');
   return documentation.slice(begin, end + studioReportBootstrapFailureContractEnd.length);
 }
 
@@ -2138,8 +2230,10 @@ export function enforceStudioReportBootstrapFailureCompanions(changedFiles, docu
   for (const path of studioReportBootstrapFailureContractPaths) {
     if (!hasChanged(changedFiles, path)) continue;
     const snapshot = documentSnapshots?.[path];
-    assert(snapshot && typeof snapshot.base === 'string' && typeof snapshot.head === 'string',
-      `Studio bootstrap-failure guidance cannot verify ${path} without valid base and head snapshots.`);
+    assert(
+      snapshot && typeof snapshot.base === 'string' && typeof snapshot.head === 'string',
+      `Studio bootstrap-failure guidance cannot verify ${path} without valid base and head snapshots.`,
+    );
     const headRegion = studioReportBootstrapFailureContractRegion(snapshot.head);
     const legacy = '<!-- fluo-studio-report-bootstrap-failure-contract -->';
     const baseBeginCount = snapshot.base.split(studioReportBootstrapFailureContractBegin).length - 1;
@@ -2151,11 +2245,12 @@ export function enforceStudioReportBootstrapFailureCompanions(changedFiles, docu
         (baseBeginCount === 0 && baseEndCount === 0 && legacyCount === 1),
       `Studio bootstrap-failure guidance BASE markers must be canonical, one legacy marker, or empty; observed begin=${baseBeginCount}, end=${baseEndCount}, legacy=${legacyCount}.`,
     );
-    const baseRegion = baseBeginCount === 0 && baseEndCount === 0 && legacyCount === 0
-      ? ''
-      : baseBeginCount === 0 && baseEndCount === 0 && legacyCount === 1
-        ? legacy
-        : studioReportBootstrapFailureContractRegion(snapshot.base);
+    const baseRegion =
+      baseBeginCount === 0 && baseEndCount === 0 && legacyCount === 0
+        ? ''
+        : baseBeginCount === 0 && baseEndCount === 0 && legacyCount === 1
+          ? legacy
+          : studioReportBootstrapFailureContractRegion(snapshot.base);
     contractChanged ||= baseRegion !== headRegion;
   }
 
@@ -2170,7 +2265,9 @@ export function enforceStudioReportBootstrapFailureCompanions(changedFiles, docu
 }
 
 function enforceAlignmentClaimsBackedByHarness(changedFiles) {
-  const changedReadmes = changedFiles.map(packageDocumentationOwner).filter((path) => /^packages\/[^/]+\/README(\.ko)?\.md$/.test(path));
+  const changedReadmes = changedFiles
+    .map(packageDocumentationOwner)
+    .filter((path) => /^packages\/[^/]+\/README(\.ko)?\.md$/.test(path));
 
   if (changedReadmes.length === 0) {
     return;
@@ -2225,8 +2322,14 @@ function enforceCanonicalPackageSurfaceSync() {
   const koreanPackageSurface = parsePackageNamesFromFamilyTable(packageSurfaceKo, '공개 패키지 패밀리');
 
   assert(intendedPublishSurface.length > 0, 'release-governance.md must define an intended publish surface list.');
-  assert(englishPackageSurface.length > 0, 'package-surface.md must enumerate public @fluojs packages in its family table.');
-  assert(koreanPackageSurface.length > 0, 'package-surface.ko.md must enumerate public @fluojs packages in its family table.');
+  assert(
+    englishPackageSurface.length > 0,
+    'package-surface.md must enumerate public @fluojs packages in its family table.',
+  );
+  assert(
+    koreanPackageSurface.length > 0,
+    'package-surface.ko.md must enumerate public @fluojs packages in its family table.',
+  );
   assert(
     areSameStringArrays(intendedPublishSurface, englishPackageSurface),
     'docs/reference/package-surface.md must stay synchronized with docs/contracts/release-governance.md intended publish surface.',
@@ -2259,10 +2362,7 @@ function enforceDocsHubOfficialTransportLinks() {
 }
 
 const cloudflareWorkerFetchEnvMarkers = {
-  english: [
-    'cannot supply `ConfigModule.forRoot(...)` or singleton bootstrap providers',
-    'application-shaped values',
-  ],
+  english: ['cannot supply `ConfigModule.forRoot(...)` or singleton bootstrap providers', 'application-shaped values'],
   korean: [
     '`ConfigModule.forRoot(...)` 또는 singleton bootstrap provider를 구성할 수 없습니다',
     'application-shaped 값',
@@ -2292,16 +2392,128 @@ const cloudflareWorkerFetchEnvGovernedDocs = [
 ];
 
 const cloudflareWorkersLifecycleDocRequirements = [
-  ['packages/platform-cloudflare-workers/README.md', ['CloudflareWorkersWebSocketModule.forRoot()', 'app.listen()', 'timed-out close', 'host-invoked shutdown callback', 'successful `worker.close()` is intentionally restartable', ...cloudflareWorkerFetchEnvMarkers.english]],
-  ['packages/platform-cloudflare-workers/README.ko.md', ['CloudflareWorkersWebSocketModule.forRoot()', 'app.listen()', 'timed-out close', 'host가 호출하는 shutdown callback', '성공한 `worker.close()`는 의도적으로 재시작 가능', ...cloudflareWorkerFetchEnvMarkers.korean]],
-  ['docs/reference/package-surface.md', ['executionContext.waitUntil(...)', 'underlying drain', 'bootstrap a fresh application', 'Cloudflare Worker close ownership', 'host-invoked shutdown callback', 'successful host close is restartable']],
-  ['docs/reference/package-surface.ko.md', ['executionContext.waitUntil(...)', 'underlying drain', '새 application을 bootstrap', 'Cloudflare Worker close 소유권', 'host가 호출하는 shutdown callback', '성공한 host close는 재시작 가능']],
-  ['docs/guides/worker-host.md', ['CloudflareWorkersWebSocketModule.forRoot()', 'ctx.waitUntil()', 'underlying drain', 'does not invoke `worker.close()`', 'successful host close is restartable', ...cloudflareWorkerFetchEnvMarkers.english, 'Partial<WorkerEnv>', 'export class WorkerBindingsModule', 'export class DatabaseModule']],
-  ['docs/guides/worker-host.ko.md', ['CloudflareWorkersWebSocketModule.forRoot()', 'ctx.waitUntil()', 'underlying drain', 'host는 exported `fetch` handler에 대해 `worker.close()`를 호출하지 않으며', '성공한 host close는 terminal이 아니라 재시작 가능', ...cloudflareWorkerFetchEnvMarkers.korean, 'Partial<WorkerEnv>', 'export class WorkerBindingsModule', 'export class DatabaseModule']],
-  ['docs/getting-started/migrate-from-nestjs.md', ['fetch(request, env, ctx)', 'CloudflareWorkersWebSocketModule.forRoot()', 'ctx.waitUntil(...)', '@fluojs/config', 'no host-invoked shutdown callback', 'successful host `close()` is restartable', ...cloudflareWorkerFetchEnvMarkers.english]],
-  ['docs/getting-started/migrate-from-nestjs.ko.md', ['fetch(request, env, ctx)', 'CloudflareWorkersWebSocketModule.forRoot()', 'ctx.waitUntil(...)', '@fluojs/config', 'host가 호출하는 shutdown callback이 없으므로', '성공한 host `close()`는 재시작 가능', ...cloudflareWorkerFetchEnvMarkers.korean]],
-  ['docs/CONTEXT.md', ['packages/platform-cloudflare-workers/README.md', 'docs/getting-started/migrate-from-nestjs.md', 'website runtime/realtime guides', 'fetch-time `env` boundary', '{ fromEnv }', 'request-bound bindings are validated and narrowed', 'A Worker `fetch` handler has no host-invoked shutdown callback', 'successful host close is restartable']],
-  ['docs/CONTEXT.ko.md', ['packages/platform-cloudflare-workers/README.ko.md', 'docs/getting-started/migrate-from-nestjs.ko.md', 'website runtime/realtime guide', 'Fetch-time `env` boundary', '{ fromEnv }', 'request-bound binding은 application-shaped 값이 provider method에 전달되기 전에 검증하고 좁혀야 합니다', 'Worker `fetch` handler에는 host가 호출하는 shutdown callback이 없으므로', '성공한 host close는 재시작 가능']],
+  [
+    'packages/platform-cloudflare-workers/README.md',
+    [
+      'CloudflareWorkersWebSocketModule.forRoot()',
+      'app.listen()',
+      'timed-out close',
+      'host-invoked shutdown callback',
+      'successful `worker.close()` is intentionally restartable',
+      ...cloudflareWorkerFetchEnvMarkers.english,
+    ],
+  ],
+  [
+    'packages/platform-cloudflare-workers/README.ko.md',
+    [
+      'CloudflareWorkersWebSocketModule.forRoot()',
+      'app.listen()',
+      'timed-out close',
+      'host가 호출하는 shutdown callback',
+      '성공한 `worker.close()`는 의도적으로 재시작 가능',
+      ...cloudflareWorkerFetchEnvMarkers.korean,
+    ],
+  ],
+  [
+    'docs/reference/package-surface.md',
+    [
+      'executionContext.waitUntil(...)',
+      'underlying drain',
+      'bootstrap a fresh application',
+      'Cloudflare Worker close ownership',
+      'host-invoked shutdown callback',
+      'successful host close is restartable',
+    ],
+  ],
+  [
+    'docs/reference/package-surface.ko.md',
+    [
+      'executionContext.waitUntil(...)',
+      'underlying drain',
+      '새 application을 bootstrap',
+      'Cloudflare Worker close 소유권',
+      'host가 호출하는 shutdown callback',
+      '성공한 host close는 재시작 가능',
+    ],
+  ],
+  [
+    'docs/guides/worker-host.md',
+    [
+      'CloudflareWorkersWebSocketModule.forRoot()',
+      'ctx.waitUntil()',
+      'underlying drain',
+      'does not invoke `worker.close()`',
+      'successful host close is restartable',
+      ...cloudflareWorkerFetchEnvMarkers.english,
+      'Partial<WorkerEnv>',
+      'export class WorkerBindingsModule',
+      'export class DatabaseModule',
+    ],
+  ],
+  [
+    'docs/guides/worker-host.ko.md',
+    [
+      'CloudflareWorkersWebSocketModule.forRoot()',
+      'ctx.waitUntil()',
+      'underlying drain',
+      'host는 exported `fetch` handler에 대해 `worker.close()`를 호출하지 않으며',
+      '성공한 host close는 terminal이 아니라 재시작 가능',
+      ...cloudflareWorkerFetchEnvMarkers.korean,
+      'Partial<WorkerEnv>',
+      'export class WorkerBindingsModule',
+      'export class DatabaseModule',
+    ],
+  ],
+  [
+    'docs/getting-started/migrate-from-nestjs.md',
+    [
+      'fetch(request, env, ctx)',
+      'CloudflareWorkersWebSocketModule.forRoot()',
+      'ctx.waitUntil(...)',
+      '@fluojs/config',
+      'no host-invoked shutdown callback',
+      'successful host `close()` is restartable',
+      ...cloudflareWorkerFetchEnvMarkers.english,
+    ],
+  ],
+  [
+    'docs/getting-started/migrate-from-nestjs.ko.md',
+    [
+      'fetch(request, env, ctx)',
+      'CloudflareWorkersWebSocketModule.forRoot()',
+      'ctx.waitUntil(...)',
+      '@fluojs/config',
+      'host가 호출하는 shutdown callback이 없으므로',
+      '성공한 host `close()`는 재시작 가능',
+      ...cloudflareWorkerFetchEnvMarkers.korean,
+    ],
+  ],
+  [
+    'docs/CONTEXT.md',
+    [
+      'packages/platform-cloudflare-workers/README.md',
+      'docs/getting-started/migrate-from-nestjs.md',
+      'website runtime/realtime guides',
+      'fetch-time `env` boundary',
+      '{ fromEnv }',
+      'request-bound bindings are validated and narrowed',
+      'A Worker `fetch` handler has no host-invoked shutdown callback',
+      'successful host close is restartable',
+    ],
+  ],
+  [
+    'docs/CONTEXT.ko.md',
+    [
+      'packages/platform-cloudflare-workers/README.ko.md',
+      'docs/getting-started/migrate-from-nestjs.ko.md',
+      'website runtime/realtime guide',
+      'Fetch-time `env` boundary',
+      '{ fromEnv }',
+      'request-bound binding은 application-shaped 값이 provider method에 전달되기 전에 검증하고 좁혀야 합니다',
+      'Worker `fetch` handler에는 host가 호출하는 shutdown callback이 없으므로',
+      '성공한 host close는 재시작 가능',
+    ],
+  ],
 ];
 
 const serializerResponseOwnershipDocRequirements = [
@@ -2420,9 +2632,7 @@ const serializerResponseOwnershipBroadChainClaims = [
   /interceptor chain[^.\n]*handler(?:-owned)? 반환값[^.\n]*(?:변경하지 않고 보존|그대로 보존)/u,
 ];
 
-export function enforceSerializerResponseOwnershipDocsSync(
-  readText = read,
-) {
+export function enforceSerializerResponseOwnershipDocsSync(readText = read) {
   for (const [relativePath, requiredMarkers] of serializerResponseOwnershipDocRequirements) {
     const content = readText(relativePath);
     const missingMarkers = requiredMarkers.filter((marker) => !content.includes(marker));
@@ -2439,9 +2649,7 @@ export function enforceSerializerResponseOwnershipDocsSync(
   }
 }
 
-export function enforceCloudflareWorkersLifecycleDocsSync(
-  readText = read,
-) {
+export function enforceCloudflareWorkersLifecycleDocsSync(readText = read) {
   for (const [relativePath, requiredMarkers] of cloudflareWorkersLifecycleDocRequirements) {
     const content = readText(relativePath);
     if (isNavigationDocument(relativePath)) {
@@ -2500,11 +2708,21 @@ const expressRuntimeMigrationDocRequirements = [
   ],
   [
     'docs/getting-started/migrate-from-nestjs.md',
-    [nodeListenerEngineRange, 'TC39 standard decorators', 'class-level `@Inject(...)`', 'explicit module/provider registration'],
+    [
+      nodeListenerEngineRange,
+      'TC39 standard decorators',
+      'class-level `@Inject(...)`',
+      'explicit module/provider registration',
+    ],
   ],
   [
     'docs/getting-started/migrate-from-nestjs.ko.md',
-    [nodeListenerEngineRange, 'TC39 표준 데코레이터', 'class-level `@Inject(...)`', '명시적 module/provider registration'],
+    [
+      nodeListenerEngineRange,
+      'TC39 표준 데코레이터',
+      'class-level `@Inject(...)`',
+      '명시적 module/provider registration',
+    ],
   ],
   [
     'docs/guides/express-listener.md',
@@ -2514,20 +2732,11 @@ const expressRuntimeMigrationDocRequirements = [
     'docs/guides/express-listener.ko.md',
     [nodeListenerEngineRange, 'engines.node', 'getListenTarget()', '명시적 DI/module wiring'],
   ],
-  [
-    'docs/CONTEXT.md',
-    [nodeListenerEngineRange, 'engines.node', 'getListenTarget()', 'explicit DI/module wiring'],
-  ],
-  [
-    'docs/CONTEXT.ko.md',
-    [nodeListenerEngineRange, 'engines.node', 'getListenTarget()', '명시적 DI/module wiring'],
-  ],
+  ['docs/CONTEXT.md', [nodeListenerEngineRange, 'engines.node', 'getListenTarget()', 'explicit DI/module wiring']],
+  ['docs/CONTEXT.ko.md', [nodeListenerEngineRange, 'engines.node', 'getListenTarget()', '명시적 DI/module wiring']],
 ];
 
-const expressListenTargetExamplePaths = [
-  'docs/guides/express-listener.md',
-  'docs/guides/express-listener.ko.md',
-];
+const expressListenTargetExamplePaths = ['docs/guides/express-listener.md', 'docs/guides/express-listener.ko.md'];
 
 function includesMarkersInOrder(content, markers) {
   let offset = 0;
@@ -2550,10 +2759,13 @@ function includesTypeCorrectExpressListenTargetExample(content) {
     const source = ts.createSourceFile('example.ts', code, ts.ScriptTarget.Latest, true);
     const imports = new Set();
     for (const statement of source.statements) {
-      if (!ts.isImportDeclaration(statement) ||
-          statement.moduleSpecifier.text !== '@fluojs/platform-express' ||
-          !statement.importClause?.namedBindings ||
-          !ts.isNamedImports(statement.importClause.namedBindings)) continue;
+      if (
+        !ts.isImportDeclaration(statement) ||
+        statement.moduleSpecifier.text !== '@fluojs/platform-express' ||
+        !statement.importClause?.namedBindings ||
+        !ts.isNamedImports(statement.importClause.namedBindings)
+      )
+        continue;
       for (const specifier of statement.importClause.namedBindings.elements) {
         if ((specifier.propertyName ?? specifier.name).text === 'ExpressHttpApplicationAdapter') {
           imports.add(specifier.name.text);
@@ -2563,18 +2775,30 @@ function includesTypeCorrectExpressListenTargetExample(content) {
     const adapters = new Set();
     let hasTarget = false;
     const visit = (node) => {
-      if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) &&
-          node.initializer && ts.isCallExpression(node.initializer)) {
+      if (
+        ts.isVariableDeclaration(node) &&
+        ts.isIdentifier(node.name) &&
+        node.initializer &&
+        ts.isCallExpression(node.initializer)
+      ) {
         const callee = node.initializer.expression;
-        if (ts.isPropertyAccessExpression(callee) && ts.isIdentifier(callee.expression) &&
-            imports.has(callee.expression.text) && callee.name.text === 'create') {
+        if (
+          ts.isPropertyAccessExpression(callee) &&
+          ts.isIdentifier(callee.expression) &&
+          imports.has(callee.expression.text) &&
+          callee.name.text === 'create'
+        ) {
           adapters.add(node.name.text);
         }
       }
-      if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) &&
-          ts.isIdentifier(node.expression.expression) &&
-          adapters.has(node.expression.expression.text) &&
-          node.expression.name.text === 'getListenTarget') hasTarget = true;
+      if (
+        ts.isCallExpression(node) &&
+        ts.isPropertyAccessExpression(node.expression) &&
+        ts.isIdentifier(node.expression.expression) &&
+        adapters.has(node.expression.expression.text) &&
+        node.expression.name.text === 'getListenTarget'
+      )
+        hasTarget = true;
       ts.forEachChild(node, visit);
     };
     visit(source);
@@ -2582,9 +2806,7 @@ function includesTypeCorrectExpressListenTargetExample(content) {
   });
 }
 
-export function enforceExpressRuntimeMigrationDocsSync(
-  readText = read,
-) {
+export function enforceExpressRuntimeMigrationDocsSync(readText = read) {
   for (const [relativePath, requiredMarkers] of expressRuntimeMigrationDocRequirements) {
     const content = readText(relativePath);
     const missingMarkers = requiredMarkers.filter((marker) => !content.includes(marker));
@@ -2602,14 +2824,20 @@ export function enforceExpressRuntimeMigrationDocsSync(
     (node) => ts.isClassDeclaration(node) && node.name?.text === 'ExpressHttpApplicationAdapter',
   );
   const factory = adapterClass?.members.find(
-    (node) => ts.isMethodDeclaration(node) && node.name.getText(source) === 'create' &&
+    (node) =>
+      ts.isMethodDeclaration(node) &&
+      node.name.getText(source) === 'create' &&
       node.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.StaticKeyword),
   );
   assert(
     factory?.type?.getText(source) === 'ExpressHttpApplicationAdapter' &&
-      factory.body?.statements.some((node) => ts.isReturnStatement(node) &&
-        node.expression && ts.isNewExpression(node.expression) &&
-        node.expression.expression.getText(source) === 'ExpressHttpApplicationAdapter'),
+      factory.body?.statements.some(
+        (node) =>
+          ts.isReturnStatement(node) &&
+          node.expression &&
+          ts.isNewExpression(node.expression) &&
+          node.expression.expression.getText(source) === 'ExpressHttpApplicationAdapter',
+      ),
     `${adapterSourcePath} must return the concrete ExpressHttpApplicationAdapter from static create().`,
   );
 
@@ -2710,7 +2938,8 @@ export function enforceCanonicalRuntimeMatrixReferences(readText = read) {
     'docs/reference package-surface and package-chooser must keep @fluojs/i18n/adapters discoverable for non-HTTP locale resolution.',
   );
   assert(
-    packageSurface.includes('typed translation helper declaration') && packageChooser.includes('typed translation helper declaration'),
+    packageSurface.includes('typed translation helper declaration') &&
+      packageChooser.includes('typed translation helper declaration'),
     'docs/reference package-surface and package-chooser must keep @fluojs/i18n/typegen typed helper declarations discoverable.',
   );
   assert(
@@ -2731,7 +2960,8 @@ export function enforceCanonicalRuntimeMatrixReferences(readText = read) {
     'docs/reference package-surface.ko.md and package-chooser.ko.md must keep @fluojs/i18n/adapters discoverable for non-HTTP locale resolution.',
   );
   assert(
-    packageSurfaceKo.includes('typed translation helper declaration') && packageChooserKo.includes('typed translation helper declaration'),
+    packageSurfaceKo.includes('typed translation helper declaration') &&
+      packageChooserKo.includes('typed translation helper declaration'),
     'docs/reference package-surface.ko.md and package-chooser.ko.md must keep @fluojs/i18n/typegen typed helper declarations discoverable.',
   );
   assert(
@@ -2763,7 +2993,14 @@ export function enforceCanonicalRuntimeMatrixReferences(readText = read) {
     );
   }
 
-  for (const markdown of [packageChooserKo, toolchainMatrixKo, docsContextKo, viteReadmeKo, quickStartKo, migrateFromNestjsKo]) {
+  for (const markdown of [
+    packageChooserKo,
+    toolchainMatrixKo,
+    docsContextKo,
+    viteReadmeKo,
+    quickStartKo,
+    migrateFromNestjsKo,
+  ]) {
     assert(
       canonicalViteDecoratorRecipeMarkers.every((marker) => markdown.includes(marker)),
       'Korean Vite decorator tooling docs must keep @fluojs/vite, @fluojs/core/metadata-preload, vite.config.ts, and vitest.config.ts discoverable together.',
@@ -2863,7 +3100,9 @@ export function enforceCanonicalRuntimeMatrixReferences(readText = read) {
       packageChooser.includes('Need Fastify-owned HTTPS/TLS startup') &&
       packageChooser.includes('plain HTTP behind that boundary') &&
       docsContext.includes('Fastify adapter discoverability') &&
-      docsContext.includes('https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/guides/runtime-adapters.mdx') &&
+      docsContext.includes(
+        'https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/guides/runtime-adapters.mdx',
+      ) &&
       docsContext.includes(nodeListenerEngineMarker) &&
       beginnerIntro.includes(nodeListenerEngineRange) &&
       beginnerCliSetup.includes('plain HTTP for local development') &&
@@ -2882,7 +3121,9 @@ export function enforceCanonicalRuntimeMatrixReferences(readText = read) {
       packageChooserKo.includes('Fastify가 HTTPS/TLS 시작을 직접 소유해야 함') &&
       packageChooserKo.includes('일반 HTTP로 유지하세요') &&
       docsContextKo.includes('Fastify adapter discoverability') &&
-      docsContextKo.includes('https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/guides/runtime-adapters.mdx') &&
+      docsContextKo.includes(
+        'https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/guides/runtime-adapters.mdx',
+      ) &&
       docsContextKo.includes(nodeListenerEngineMarker) &&
       beginnerIntroKo.includes(nodeListenerEngineRange) &&
       beginnerCliSetupKo.includes('일반 HTTP로 실행') &&
@@ -2929,7 +3170,9 @@ export function enforceCanonicalRuntimeMatrixReferences(readText = read) {
       bunChapterKo.includes('BunHttpApplicationAdapter.create({') &&
       bunChapterKo.includes('shutdownRegistration: createBunShutdownSignalRegistration(),') &&
       bunChapterKo.includes('await app.listen();') &&
-      migrateFromNestjsKo.includes('manual host는 shutdown, websocket upgrade, native `routes` acceleration을 직접 소유') &&
+      migrateFromNestjsKo.includes(
+        'manual host는 shutdown, websocket upgrade, native `routes` acceleration을 직접 소유',
+      ) &&
       docsContextKo.includes('동기 `createBunFetchHandler(...)` 사용법'),
     'Korean Bun adapter docs must keep synchronous manual fetch hosting, pre-listen realtime binding, and signal-driven shutdown ownership discoverable together.',
   );
@@ -3040,12 +3283,14 @@ export function enforceCanonicalRuntimeMatrixReferences(readText = read) {
       docsContext.includes('raw Drizzle provider guidance') &&
       drizzleReadme.includes('raw Drizzle handle') &&
       drizzleReadme.includes('{ provide, useFactory }') &&
-      [drizzleReadme, packageSurface, packageChooser, docsContext].every((source) =>
-        source.includes('>=24.0.0 <27') &&
-        source.includes('Bun 1.4') &&
-        source.includes('drizzle-orm/libsql') &&
-        source.includes('drizzle-orm/bun-sqlite') &&
-        source.includes('strictTransactions')),
+      [drizzleReadme, packageSurface, packageChooser, docsContext].every(
+        (source) =>
+          source.includes('>=24.0.0 <27') &&
+          source.includes('Bun 1.4') &&
+          source.includes('drizzle-orm/libsql') &&
+          source.includes('drizzle-orm/bun-sqlite') &&
+          source.includes('strictTransactions'),
+      ),
     'Drizzle README, package-surface, package-chooser, and docs/CONTEXT.md must preserve the conditional Bun async-driver boundary, unsupported sync driver, and raw-provider fallback together.',
   );
   assert(
@@ -3056,24 +3301,32 @@ export function enforceCanonicalRuntimeMatrixReferences(readText = read) {
       docsContextKo.includes('raw Drizzle provider guidance') &&
       drizzleReadmeKo.includes('raw Drizzle handle') &&
       drizzleReadmeKo.includes('{ provide, useFactory }') &&
-      [drizzleReadmeKo, packageSurfaceKo, packageChooserKo, docsContextKo].every((source) =>
-        source.includes('>=24.0.0 <27') &&
-        source.includes('Bun 1.4') &&
-        source.includes('drizzle-orm/libsql') &&
-        source.includes('drizzle-orm/bun-sqlite') &&
-        source.includes('strictTransactions')),
+      [drizzleReadmeKo, packageSurfaceKo, packageChooserKo, docsContextKo].every(
+        (source) =>
+          source.includes('>=24.0.0 <27') &&
+          source.includes('Bun 1.4') &&
+          source.includes('drizzle-orm/libsql') &&
+          source.includes('drizzle-orm/bun-sqlite') &&
+          source.includes('strictTransactions'),
+      ),
     'Drizzle README.ko, package-surface.ko, package-chooser.ko, and docs/CONTEXT.ko.md must preserve the conditional Bun async-driver boundary, unsupported sync driver, and raw-provider fallback together.',
   );
   assert(
-    packageSurface.includes('CacheModule.forRoot(options)') && packageSurface.includes('CacheModule.forRootAsync') &&
-      docsContext.includes('CacheModule.forRoot(options)') && docsContext.includes('CacheModule.forRootAsync') &&
-      cacheManagerReadme.includes('CacheModule.forRoot(options)') && cacheManagerReadme.includes('CacheModule.forRootAsync'),
+    packageSurface.includes('CacheModule.forRoot(options)') &&
+      packageSurface.includes('CacheModule.forRootAsync') &&
+      docsContext.includes('CacheModule.forRoot(options)') &&
+      docsContext.includes('CacheModule.forRootAsync') &&
+      cacheManagerReadme.includes('CacheModule.forRoot(options)') &&
+      cacheManagerReadme.includes('CacheModule.forRootAsync'),
     'cache-manager package-surface, docs/CONTEXT.md, and README.md must keep canonical synchronous and async registration discoverable together.',
   );
   assert(
-    packageSurfaceKo.includes('CacheModule.forRoot(options)') && packageSurfaceKo.includes('CacheModule.forRootAsync') &&
-      docsContextKo.includes('CacheModule.forRoot(options)') && docsContextKo.includes('CacheModule.forRootAsync') &&
-      cacheManagerReadmeKo.includes('CacheModule.forRoot(options)') && cacheManagerReadmeKo.includes('CacheModule.forRootAsync'),
+    packageSurfaceKo.includes('CacheModule.forRoot(options)') &&
+      packageSurfaceKo.includes('CacheModule.forRootAsync') &&
+      docsContextKo.includes('CacheModule.forRoot(options)') &&
+      docsContextKo.includes('CacheModule.forRootAsync') &&
+      cacheManagerReadmeKo.includes('CacheModule.forRoot(options)') &&
+      cacheManagerReadmeKo.includes('CacheModule.forRootAsync'),
     'cache-manager package-surface.ko.md, docs/CONTEXT.ko.md, and README.ko.md must keep canonical synchronous and async registration discoverable together.',
   );
   assert(
@@ -3272,7 +3525,10 @@ export function enforceCanonicalRuntimeMatrixReferences(readText = read) {
       studioReadmeKo.includes('Node 기반 package entrypoint'),
     'Studio package-surface.ko.md, docs/CONTEXT.ko.md, and README.ko.md must keep timing diagnostics, request privacy, and packaged viewer fallback guidance discoverable together.',
   );
-  assert(rootReadme.includes('docs/reference/package-surface.md'), 'README.md must point to the canonical runtime package matrix page.');
+  assert(
+    rootReadme.includes('docs/reference/package-surface.md'),
+    'README.md must point to the canonical runtime package matrix page.',
+  );
   assert(
     rootReadmeKo.includes('docs/reference/package-surface.ko.md'),
     'README.ko.md must point to the canonical runtime package matrix page.',
@@ -3523,7 +3779,9 @@ export function enforceReactServerFunctionContract() {
     assert(serverSource.includes(contract), `Server Function server transport must enforce ${contract}.`);
   }
   assert(
-    referenceSource.includes('HMAC') && referenceSource.includes('SHA-256') && referenceSource.includes('secret.byteLength < 32'),
+    referenceSource.includes('HMAC') &&
+      referenceSource.includes('SHA-256') &&
+      referenceSource.includes('secret.byteLength < 32'),
     'Server Function references must keep HMAC-SHA-256 integrity and the 32-byte secret floor enforced.',
   );
 
@@ -3574,9 +3832,7 @@ export function enforceHttpRuntimeCancellationAndContextIsolation(readText = rea
   const byteRangeSource = readText('packages/http/src/byte-range-response.ts');
   const responsePolicySource = readText('packages/http/src/dispatch/dispatch-response-policy.ts');
   const byteRangeRegression = readText('packages/http/src/dispatch/byte-range-response.test.ts');
-  const httpAdapterPortabilityHarness = readText(
-    'packages/testing/src/portability/http-adapter-portability.ts',
-  );
+  const httpAdapterPortabilityHarness = readText('packages/testing/src/portability/http-adapter-portability.ts');
   const httpAdapterPortabilityRegression = readText(
     'packages/testing/src/portability/http-adapter-portability.test.ts',
   );
@@ -3705,9 +3961,7 @@ export function enforceHttpRuntimeCancellationAndContextIsolation(readText = rea
   ]) {
     const documentation = readText(documentationPath).toLowerCase();
     assert(
-      documentation.includes('fast') &&
-        documentation.includes('controller') &&
-        documentation.includes('transient'),
+      documentation.includes('fast') && documentation.includes('controller') && documentation.includes('transient'),
       `${documentationPath} must document fast-path transient controller identity preservation.`,
     );
   }
@@ -3724,9 +3978,7 @@ export function enforceHttpRuntimeCancellationAndContextIsolation(readText = rea
   ]) {
     const documentation = readText(documentationPath).toLowerCase();
     assert(
-      documentation.includes('waitfordrain()') &&
-        documentation.includes('iterator') &&
-        documentation.includes('scope'),
+      documentation.includes('waitfordrain()') && documentation.includes('iterator') && documentation.includes('scope'),
       `${documentationPath} must document managed SSE backpressure cancellation through iterator cleanup and request-scope disposal.`,
     );
   }
@@ -3912,19 +4164,13 @@ export function enforceHttpAdapterPortabilityDocumentationContract(readText = re
       ? '## HTTP Portability Harness Contract'
       : "describe('MyCustomAdapter Portability', () => {";
     const suiteStart = documentation.indexOf(suiteStartMarker);
-    assert(
-      suiteStart >= 0,
-      `${documentationPath} must keep the complete HTTP portability suite section discoverable.`,
-    );
+    assert(suiteStart >= 0, `${documentationPath} must keep the complete HTTP portability suite section discoverable.`);
     const suite = documentation.slice(suiteStart);
     let previousPosition = -1;
 
     for (const assertion of assertionOrder) {
       const position = suite.indexOf(assertion);
-      assert(
-        position >= 0,
-        `${documentationPath} must keep ${assertion} discoverable.`,
-      );
+      assert(position >= 0, `${documentationPath} must keep ${assertion} discoverable.`);
       assert(
         position > previousPosition,
         `${documentationPath} must keep the complete HTTP portability suite in canonical assertion order.`,
@@ -4013,10 +4259,9 @@ export function enforceOpenApiNullableNormalizationContract(readText = read) {
       `${documentationPath} must not claim that legacy OpenAPI schema forms are accepted.`,
     );
     assert(
-      ![
-        /@ApiResponse\s*\(\s*(?:status|\.\.\.)\s*,\s*options?\s*\)/u,
-        /@ApiResponse\s*\(\s*(?!\{)[^)]*,\s*\{/u,
-      ].some((removedSignature) => removedSignature.test(documentation)),
+      ![/@ApiResponse\s*\(\s*(?:status|\.\.\.)\s*,\s*options?\s*\)/u, /@ApiResponse\s*\(\s*(?!\{)[^)]*,\s*\{/u].some(
+        (removedSignature) => removedSignature.test(documentation),
+      ),
       `${documentationPath} must not use the removed positional ApiResponse signature.`,
     );
   }
@@ -4031,7 +4276,9 @@ export function enforceOpenApiNullableNormalizationContract(readText = read) {
     'OpenAPI schema normalization must reject legacy nullable input after untyped transforms.',
   );
   assert(
-    ['nullable: true', "type: ['string', 'null']", 'anyOf:', 'legacy nullable'].every((marker) => regression.includes(marker)),
+    ['nullable: true', "type: ['string', 'null']", 'anyOf:', 'legacy nullable'].every((marker) =>
+      regression.includes(marker),
+    ),
     'OpenAPI nullable regression coverage must include a legacy rejection and OpenAPI 3.1 null unions.',
   );
 }
@@ -4039,12 +4286,26 @@ export function enforceOpenApiNullableNormalizationContract(readText = read) {
 const openApiMigrationDocumentRequirements = [
   {
     heading: '## OpenAPI Contract Differences',
-    markers: ["defaultErrorResponsesPolicy: 'omit'", 'operationId', 'documentTransform', 'documentPath', 'uiPath', 'useFactory(...)'],
+    markers: [
+      "defaultErrorResponsesPolicy: 'omit'",
+      'operationId',
+      'documentTransform',
+      'documentPath',
+      'uiPath',
+      'useFactory(...)',
+    ],
     path: 'docs/getting-started/migrate-from-nestjs.md',
   },
   {
     heading: '## OpenAPI 계약 차이',
-    markers: ["defaultErrorResponsesPolicy: 'omit'", 'operationId', 'documentTransform', 'documentPath', 'uiPath', 'useFactory(...)'],
+    markers: [
+      "defaultErrorResponsesPolicy: 'omit'",
+      'operationId',
+      'documentTransform',
+      'documentPath',
+      'uiPath',
+      'useFactory(...)',
+    ],
     path: 'docs/getting-started/migrate-from-nestjs.ko.md',
   },
   {
@@ -4069,10 +4330,7 @@ export function enforceOpenApiMigrationDocumentStructure(readText = read) {
       headingCount === 1,
       `${path} must contain exactly one ${heading.slice('#'.repeat(heading.match(/^#+/)?.[0].length ?? 0).length + 1)} heading; found ${headingCount}.`,
     );
-    assert(
-      missingMarkers.length === 0,
-      `${path} must retain migration marker(s): ${missingMarkers.join(', ')}.`,
-    );
+    assert(missingMarkers.length === 0, `${path} must retain migration marker(s): ${missingMarkers.join(', ')}.`);
   }
 }
 
@@ -4184,16 +4442,12 @@ export function enforcePersistenceTransactionInterceptorCompatibility(readText =
     const contract = readText(contractPath);
 
     assert(
-      contract.includes('requestTransaction') &&
-        !contract.includes('DrizzleTransactionInterceptor'),
+      contract.includes('requestTransaction') && !contract.includes('DrizzleTransactionInterceptor'),
       `${contractPath} must document only the canonical Drizzle request and registration paths.`,
     );
   }
 
-  for (const packageReadmePath of [
-    'packages/drizzle/README.md',
-    'packages/drizzle/README.ko.md',
-  ]) {
+  for (const packageReadmePath of ['packages/drizzle/README.md', 'packages/drizzle/README.ko.md']) {
     assert(
       !readText(packageReadmePath).includes('DrizzleDatabase.createFacade'),
       `${packageReadmePath} must keep facade construction internal to DrizzleModule registration.`,
@@ -4271,10 +4525,7 @@ function enforceDrizzleNamedClientContract() {
     'packages/drizzle/src/named-registration.ts must isolate named client options and reject named global registrations.',
   );
 
-  for (const contractPath of [
-    'packages/drizzle/README.md',
-    'packages/drizzle/README.ko.md',
-  ]) {
+  for (const contractPath of ['packages/drizzle/README.md', 'packages/drizzle/README.ko.md']) {
     const contract = read(contractPath);
 
     assert(
@@ -4283,10 +4534,7 @@ function enforceDrizzleNamedClientContract() {
     );
   }
 
-  for (const contractPath of [
-    'docs/architecture/transactions.md',
-    'docs/architecture/transactions.ko.md',
-  ]) {
+  for (const contractPath of ['docs/architecture/transactions.md', 'docs/architecture/transactions.ko.md']) {
     const contract = read(contractPath);
 
     assert(
@@ -4418,12 +4666,8 @@ export function enforceQueueWorkerOwnershipContractFromSources(sources) {
     'Queue ownership validation must prefer a compatible owner that enforces rejection before falling back to the first compatible owner.',
   );
   assert(
-    moduleSource.includes(
-      'assertUniqueQueueWorkerOwnership(typedDeps[3], typedDeps[4], typedDeps[6].moduleType)',
-    ) &&
-      moduleSource.indexOf(
-        'assertUniqueQueueWorkerOwnership(typedDeps[3], typedDeps[4], typedDeps[6].moduleType)',
-      ) <
+    moduleSource.includes('assertUniqueQueueWorkerOwnership(typedDeps[3], typedDeps[4], typedDeps[6].moduleType)') &&
+      moduleSource.indexOf('assertUniqueQueueWorkerOwnership(typedDeps[3], typedDeps[4], typedDeps[6].moduleType)') <
         moduleSource.indexOf('new QueueLifecycleService(...typedDeps)'),
     'Queue lifecycle provider creation must reject ownership collisions before BullMQ bootstrap creates worker resources.',
   );
@@ -4435,13 +4679,9 @@ export function enforceQueueWorkerOwnershipContractFromSources(sources) {
       regressionSource.includes(
         'rejects a mixed configured and unconfigured ownership namespace collision before creating resources',
       ) &&
-      regressionSource.includes(
-        'rejects when an unconfigured registration collides with a later reject owner',
-      ) &&
+      regressionSource.includes('rejects when an unconfigured registration collides with a later reject owner') &&
       regressionSource.includes('warns once for a lone unconfigured ownership namespace') &&
-      regressionSource.includes(
-        'rejects the same jobName for different Redis clients with one ownership namespace',
-      ) &&
+      regressionSource.includes('rejects the same jobName for different Redis clients with one ownership namespace') &&
       regressionSource.includes('allows the same jobName across explicitly distinct ownership namespaces'),
     'Queue ownership regressions must cover unconfigured diagnostics, mixed namespace compatibility, rejection before resource creation, later-owner rejection, DI-independent ownership, and explicitly distinct namespace allowance.',
   );
@@ -4452,9 +4692,7 @@ export function enforceQueueWorkerOwnershipContractFromSources(sources) {
     'rejects the same jobName for different Redis clients with one ownership namespace',
   ]) {
     const testDeclaration = `  it('${regressionTitle}',`;
-    const matchingDeclarations = regressionSource
-      .split('\n')
-      .filter((line) => line.startsWith(testDeclaration));
+    const matchingDeclarations = regressionSource.split('\n').filter((line) => line.startsWith(testDeclaration));
 
     assert(
       matchingDeclarations.length === 1,
@@ -4474,12 +4712,7 @@ export function enforceQueueWorkerOwnershipContractFromSources(sources) {
 
 export function enforceQueueWorkerOwnershipContract() {
   return enforceQueueWorkerOwnershipContractFromSources(
-    Object.fromEntries(
-      queueWorkerOwnershipSourcePaths.map((path) => [
-        path,
-        read(path),
-      ]),
-    ),
+    Object.fromEntries(queueWorkerOwnershipSourcePaths.map((path) => [path, read(path)])),
   );
 }
 
@@ -4488,8 +4721,7 @@ export function enforceFastifyNativeConfigurationDocsSync() {
   const regressionSource = read('packages/platform-fastify/src/adapter.test.ts');
 
   assert(
-    adapterSource.includes('configureFastify?:') &&
-      adapterSource.includes('await this.configureFastifyInstance()'),
+    adapterSource.includes('configureFastify?:') && adapterSource.includes('await this.configureFastifyInstance()'),
     'Fastify adapter configuration must remain an awaited typed construction-time seam.',
   );
   assert(
@@ -4553,7 +4785,8 @@ export function enforceNotificationsStatusDocumentationContract(readText = read)
 }
 
 export function enforceStudioStaticGraphLimitsContract(readText = read) {
-  const staticLiveContractSentinel = '<!-- studio-static-live-contract: static=inspect-successful-bootstrap-no-compiled-di-graph; live=node-compiled-di-graph -->';
+  const staticLiveContractSentinel =
+    '<!-- studio-static-live-contract: static=inspect-successful-bootstrap-no-compiled-di-graph; live=node-compiled-di-graph -->';
   const documentationCompanions = [
     ['docs/CONTEXT.md', 'docs/CONTEXT.ko.md'],
     ['packages/studio/README.md', 'packages/studio/README.ko.md'],
@@ -4584,8 +4817,7 @@ export function enforceStudioPublicContractOwnership(readText = read) {
     'Studio public ownership must not expose the removed contracts subpath.',
   );
   assert(
-    runtimeContracts.includes("from '@fluojs/diagnostics';") &&
-      !runtimeContracts.includes('@fluojs/studio'),
+    runtimeContracts.includes("from '@fluojs/diagnostics';") && !runtimeContracts.includes('@fluojs/studio'),
     'Runtime Studio contract declarations must use @fluojs/diagnostics and must not import @fluojs/studio.',
   );
   assert(

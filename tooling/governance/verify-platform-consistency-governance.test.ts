@@ -1,7 +1,16 @@
 import { spawnSync } from 'node:child_process';
 import { readGovernanceText } from './package-documentation.mjs';
 import { verifiedSourceFixture } from './verified-source-fixture.js';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -61,9 +70,11 @@ import {
 } from './verify-platform-consistency-governance.mjs';
 
 describe('Express middleware documentation semantics', () => {
-  const documents = ['packages/platform-express/README', 'docs/reference/package-surface',
-    'docs/getting-started/migrate-from-nestjs'].flatMap((base) =>
-    ['.md', '.ko.md'].map((suffix) => `${base}${suffix}`));
+  const documents = [
+    'packages/platform-express/README',
+    'docs/reference/package-surface',
+    'docs/getting-started/migrate-from-nestjs',
+  ].flatMap((base) => ['.md', '.ko.md'].map((suffix) => `${base}${suffix}`));
   const readText = (path: string): string => readGovernanceText(path);
 
   it.each([
@@ -74,8 +85,9 @@ describe('Express middleware documentation semantics', () => {
     const original = readText(relativePath);
     const mutated = original.replace(denial, instruction);
     expect(mutated).not.toBe(original);
-    expect(() => enforceExpressApplicationOwnershipDocs((path) => path === relativePath ? mutated : readText(path)))
-      .toThrow(/EXPRESS_NATIVE_COMPATIBILITY/u);
+    expect(() =>
+      enforceExpressApplicationOwnershipDocs((path) => (path === relativePath ? mutated : readText(path))),
+    ).toThrow(/EXPRESS_NATIVE_COMPATIBILITY/u);
   });
 
   it.each(documents)('rejects direct native compatibility beside healthy clauses in %s', (relativePath) => {
@@ -84,8 +96,9 @@ describe('Express middleware documentation semantics', () => {
       : 'Native Express/Connect middleware can be passed directly as fluo middleware.';
     const mutated = `${readText(relativePath)}\n${contradiction}\n`;
 
-    expect(() => enforceExpressApplicationOwnershipDocs((path) => path === relativePath ? mutated : readText(path)))
-      .toThrow(/EXPRESS_NATIVE_COMPATIBILITY/u);
+    expect(() =>
+      enforceExpressApplicationOwnershipDocs((path) => (path === relativePath ? mutated : readText(path))),
+    ).toThrow(/EXPRESS_NATIVE_COMPATIBILITY/u);
   });
 
   it.each(documents)('rejects reversed native router ordering in %s', (relativePath) => {
@@ -94,25 +107,32 @@ describe('Express middleware documentation semantics', () => {
       : 'The nativeMiddleware option runs after Express routing.';
     const mutated = `${readText(relativePath)}\n${contradictory}\n`;
 
-    expect(() => enforceExpressApplicationOwnershipDocs((path) => path === relativePath ? mutated : readText(path)))
-      .toThrow(/EXPRESS_NATIVE_ORDER/u);
+    expect(() =>
+      enforceExpressApplicationOwnershipDocs((path) => (path === relativePath ? mutated : readText(path))),
+    ).toThrow(/EXPRESS_NATIVE_ORDER/u);
   });
 
   it.each(documents)('accepts whitespace and emphasis changes in %s', (relativePath) => {
-    const mutated = readText(relativePath).replaceAll('`nativeMiddleware`', '**nativeMiddleware**')
-      .replaceAll('construction-time', 'construction-time\n').replaceAll('at construction time', 'during adapter construction');
+    const mutated = readText(relativePath)
+      .replaceAll('`nativeMiddleware`', '**nativeMiddleware**')
+      .replaceAll('construction-time', 'construction-time\n')
+      .replaceAll('at construction time', 'during adapter construction');
 
-    expect(() => enforceExpressApplicationOwnershipDocs((path) => path === relativePath ? mutated : readText(path)))
-      .not.toThrow();
+    expect(() =>
+      enforceExpressApplicationOwnershipDocs((path) => (path === relativePath ? mutated : readText(path))),
+    ).not.toThrow();
   });
 
   it.each(documents)('requires construction-time registration in %s itself', (relativePath) => {
     const original = readText(relativePath);
-    const mutated = original.replaceAll('construction-time', 'anytime').replaceAll('at construction time', 'at any time');
+    const mutated = original
+      .replaceAll('construction-time', 'anytime')
+      .replaceAll('at construction time', 'at any time');
     expect(mutated).not.toBe(original);
 
-    expect(() => enforceExpressApplicationOwnershipDocs((path) => path === relativePath ? mutated : readText(path)))
-      .toThrow(/EXPRESS_NATIVE_CONSTRUCTION/u);
+    expect(() =>
+      enforceExpressApplicationOwnershipDocs((path) => (path === relativePath ? mutated : readText(path))),
+    ).toThrow(/EXPRESS_NATIVE_CONSTRUCTION/u);
   });
 
   it.each(documents.filter((path) => !path.startsWith('docs/reference')))(
@@ -122,48 +142,62 @@ describe('Express middleware documentation semantics', () => {
       const mutated = original.replaceAll('array order', 'some order').replaceAll('배열 순서', '임의 순서');
       expect(mutated).not.toBe(original);
 
-      expect(() => enforceExpressApplicationOwnershipDocs((path) => path === relativePath ? mutated : readText(path)))
-        .toThrow(/EXPRESS_NATIVE_ORDER/u);
+      expect(() =>
+        enforceExpressApplicationOwnershipDocs((path) => (path === relativePath ? mutated : readText(path))),
+      ).toThrow(/EXPRESS_NATIVE_ORDER/u);
     },
   );
 
   it.each(['.md', '.ko.md'])('rejects getServer ownership drift in %s beside the healthy API description', (suffix) => {
     const relativePath = `packages/platform-express/README${suffix}`;
-    const contradiction = suffix === '.ko.md'
-      ? 'getServer()는 Express application을 반환합니다.'
-      : 'getServer() returns an Express application.';
+    const contradiction =
+      suffix === '.ko.md'
+        ? 'getServer()는 Express application을 반환합니다.'
+        : 'getServer() returns an Express application.';
     const mutated = `${readText(relativePath)}\n${contradiction}\n`;
 
-    expect(() => enforceExpressApplicationOwnershipDocs((path) => path === relativePath ? mutated : readText(path)))
-      .toThrow(/EXPRESS_SERVER_BOUNDARY/u);
+    expect(() =>
+      enforceExpressApplicationOwnershipDocs((path) => (path === relativePath ? mutated : readText(path))),
+    ).toThrow(/EXPRESS_SERVER_BOUNDARY/u);
   });
 
   it.each(documents)('requires direct-compatibility denial in the owned region of %s', (relativePath) => {
     const original = readText(relativePath);
     const mutated = original
-      .replace(/^(?:Express compatibility|Express 호환성|Do not pass an Express\/Connect|`compression\(\)` 같은 Express\/Connect)[^\n]+\n/gmu, '')
-      .replaceAll('fluo does not reinterpret native Express/Connect middleware as fluo middleware', 'native handlers have their own contract')
-      .replaceAll('fluo는 native Express/Connect middleware를 fluo middleware로 재해석하지 않습니다', 'native handler는 별도 계약을 사용합니다')
+      .replace(
+        /^(?:Express compatibility|Express 호환성|Do not pass an Express\/Connect|`compression\(\)` 같은 Express\/Connect)[^\n]+\n/gmu,
+        '',
+      )
+      .replaceAll(
+        'fluo does not reinterpret native Express/Connect middleware as fluo middleware',
+        'native handlers have their own contract',
+      )
+      .replaceAll(
+        'fluo는 native Express/Connect middleware를 fluo middleware로 재해석하지 않습니다',
+        'native handler는 별도 계약을 사용합니다',
+      )
       .replaceAll('functions are not portable fluo middleware', 'functions have a native contract')
       .replaceAll('function은 portable fluo middleware가 아닙니다', 'function은 별도 계약을 사용합니다')
       .replaceAll('is not an implicit middleware translation layer', 'hosts the request pipeline')
       .replaceAll('implicit middleware translation layer로 동작하지 않는다', 'request pipeline을 호스팅한다');
     expect(mutated).not.toBe(original);
 
-    expect(() => enforceExpressApplicationOwnershipDocs((path) => path === relativePath ? mutated : readText(path)))
-      .toThrow(/EXPRESS_NATIVE_COMPATIBILITY/u);
+    expect(() =>
+      enforceExpressApplicationOwnershipDocs((path) => (path === relativePath ? mutated : readText(path))),
+    ).toThrow(/EXPRESS_NATIVE_COMPATIBILITY/u);
   });
 
   it.each(documents.filter((path) => path.startsWith('docs/')))(
     'rejects %s missing construction guidance despite a healthy unrelated paragraph',
     (relativePath) => {
       const original = readText(relativePath);
-      const mutated = original.replaceAll('construction-time', 'anytime')
-        .replaceAll('at construction time', 'at any time') +
+      const mutated =
+        original.replaceAll('construction-time', 'anytime').replaceAll('at construction time', 'at any time') +
         '\nUnrelated example: nativeMiddleware is supplied at construction time.\n';
 
-      expect(() => enforceExpressApplicationOwnershipDocs((path) => path === relativePath ? mutated : readText(path)))
-        .toThrow(/EXPRESS_NATIVE_CONSTRUCTION/u);
+      expect(() =>
+        enforceExpressApplicationOwnershipDocs((path) => (path === relativePath ? mutated : readText(path))),
+      ).toThrow(/EXPRESS_NATIVE_CONSTRUCTION/u);
     },
   );
 });
@@ -202,24 +236,32 @@ describe('navigation snapshots for retired example guides', () => {
       rmSync(join(root, chapter));
       if (mode !== 'unstaged') expect(git('git', ['add', '-u']).status).toBe(0);
       if (mode === 'committed') {
-        expect(git('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
-          'commit', '-qm', 'retire']).status).toBe(0);
+        expect(
+          git('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'retire'])
+            .status,
+        ).toBe(0);
       }
       const snapshots = navigationSnapshotsFromGit([chapter], git, env, root);
       expect(snapshots?.[chapter]).toEqual({ base: '# Original\n', head: undefined });
       expect(behavioralChangedFiles([chapter], snapshots)).toEqual([chapter]);
       const ownerChanges = behavioralChangedFiles([chapter, context], snapshots);
-      expect(() => enforceTerminusRuntimeHealthContractCompanions(ownerChanges,
-        () => '- <!-- fluo-terminus-contract: unhealthy-status=503 -->\n+ <!-- fluo-terminus-contract: unhealthy-status=200 -->'))
-        .toThrow('docs/contracts/health-and-readiness.md');
+      expect(() =>
+        enforceTerminusRuntimeHealthContractCompanions(
+          ownerChanges,
+          () =>
+            '- <!-- fluo-terminus-contract: unhealthy-status=503 -->\n+ <!-- fluo-terminus-contract: unhealthy-status=200 -->',
+        ),
+      ).toThrow('docs/contracts/health-and-readiness.md');
     });
   });
 
   it('uses the actual retained page and rejects missing required Docs', () => {
     fixture((root, git) => {
       writeFileSync(join(root, chapter), '# Compatibility\n');
-      expect(navigationSnapshotsFromGit([chapter], git, env, root)?.[chapter])
-        .toEqual({ base: '# Original\n', head: '# Compatibility\n' });
+      expect(navigationSnapshotsFromGit([chapter], git, env, root)?.[chapter]).toEqual({
+        base: '# Original\n',
+        head: '# Compatibility\n',
+      });
       rmSync(join(root, context));
       expect(() => navigationSnapshotsFromGit([context], git, env, root)).toThrow('ENOENT');
     });
@@ -228,8 +270,12 @@ describe('navigation snapshots for retired example guides', () => {
   it('does not trust failed or unrelated Git deletion evidence', () => {
     fixture((root, git) => {
       rmSync(join(root, chapter));
-      for (const result of [{ status: 1, stdout: `${chapter}\0` }, { status: 0, stdout: `${context}\0` }]) {
-        const untrusted: RunCommand = (command, args) => args.includes('--diff-filter=D') ? result : git(command, args);
+      for (const result of [
+        { status: 1, stdout: `${chapter}\0` },
+        { status: 0, stdout: `${context}\0` },
+      ]) {
+        const untrusted: RunCommand = (command, args) =>
+          args.includes('--diff-filter=D') ? result : git(command, args);
         expect(() => navigationSnapshotsFromGit([chapter], untrusted, env, root)).toThrow('ENOENT');
       }
       expect(navigationSnapshotsFromGit([chapter], git, { GITHUB_BASE_REF: 'missing' }, root)).toBeUndefined();
@@ -270,7 +316,10 @@ await import(pathToFileURL(process.argv[1]).href);
 `;
 
     const result = spawnSync(process.execPath, ['--input-type=module', '-e', driver], {
-      cwd: repoRoot, env: process.env, encoding: 'utf8', timeout: 30_000,
+      cwd: repoRoot,
+      env: process.env,
+      encoding: 'utf8',
+      timeout: 30_000,
     });
 
     expect(result.error).toBeUndefined();
@@ -335,14 +384,8 @@ describe('cache-manager direct Redis client documentation guard', () => {
       'docs/getting-started/migrate-from-nestjs.ko.md',
       '### Cache-Manager TTL, Key, Visibility, Store Ownership 마이그레이션',
     ],
-    [
-      'docs/architecture/caching.md',
-      '### Application-owned Redis client',
-    ],
-    [
-      'docs/architecture/caching.ko.md',
-      '### 앱 소유 Redis 클라이언트',
-    ],
+    ['docs/architecture/caching.md', '### Application-owned Redis client'],
+    ['docs/architecture/caching.ko.md', '### 앱 소유 Redis 클라이언트'],
   ];
   const documents = contractSections.map(([document]) => document);
 
@@ -350,8 +393,9 @@ describe('cache-manager direct Redis client documentation guard', () => {
     const readText = (path: string): string => {
       const content = readGovernanceText(path);
       return path === document
-        ? content.replace('instance satisfies the public', 'instance does not satisfy the public')
-          .replace('계약을 직접 만족합니다.', '계약을 직접 만족하지 않습니다.')
+        ? content
+            .replace('instance satisfies the public', 'instance does not satisfy the public')
+            .replace('계약을 직접 만족합니다.', '계약을 직접 만족하지 않습니다.')
         : content;
     };
 
@@ -426,9 +470,10 @@ describe('cache-manager direct Redis client documentation guard', () => {
     const readText = (path: string): string => {
       const content = readGovernanceText(path);
       return path === document
-        ? content.replace(heading, `${heading}\n\nAdditional guidance.\n<!-- ${heading} -->`)
-          .replace('instance satisfies', 'instance\nsatisfies')
-          .replace('계약을 직접', '계약을\n직접')
+        ? content
+            .replace(heading, `${heading}\n\nAdditional guidance.\n<!-- ${heading} -->`)
+            .replace('instance satisfies', 'instance\nsatisfies')
+            .replace('계약을 직접', '계약을\n직접')
         : content;
     };
 
@@ -464,7 +509,9 @@ describe('cache-manager direct Redis client documentation guard', () => {
   it.each(['docs/CONTEXT.md', 'docs/CONTEXT.ko.md'])('rejects missing consumer evidence in %s', (document) => {
     const readText = (path: string): string => {
       const content = readGovernanceText(path);
-      return path === document ? content.replace('../packages/cache-manager/src/redis-client.consumer.test.ts', '') : content;
+      return path === document
+        ? content.replace('../packages/cache-manager/src/redis-client.consumer.test.ts', '')
+        : content;
     };
 
     expect(() => enforceCacheManagerNestjsMigrationDocs(readText)).toThrow(
@@ -474,7 +521,10 @@ describe('cache-manager direct Redis client documentation guard', () => {
 
   it.each([
     ['packages/cache-manager/README.md', 'not a claim that a raw ioredis instance is structurally assignable'],
-    ['packages/cache-manager/README.ko.md', 'raw ioredis 인스턴스 전체가 기존 RedisCompatibleClient 타입에 할당 가능하다는 뜻은 아닙니다'],
+    [
+      'packages/cache-manager/README.ko.md',
+      'raw ioredis 인스턴스 전체가 기존 RedisCompatibleClient 타입에 할당 가능하다는 뜻은 아닙니다',
+    ],
   ])('rejects the obsolete compatibility denial in %s', (document, denial) => {
     const readText = (path: string): string => {
       const content = readGovernanceText(path);
@@ -514,32 +564,24 @@ describe('canonical Vite decorator runtime matrix', () => {
     // Given: the English docs hub without the public metadata-preload subpath.
     const readText = (relativePath: string): string => {
       const content = readGovernanceText(relativePath);
-      return relativePath === 'docs/CONTEXT.md'
-        ? content.replace('@fluojs/core/metadata-preload', '')
-        : content;
+      return relativePath === 'docs/CONTEXT.md' ? content.replace('@fluojs/core/metadata-preload', '') : content;
     };
 
     // When: the runtime matrix guard evaluates the missing public import.
     // Then: the canonical recipe is rejected.
-    expect(() => enforceCanonicalRuntimeMatrixReferences(readText)).toThrow(
-      /@fluojs\/core\/metadata-preload/u,
-    );
+    expect(() => enforceCanonicalRuntimeMatrixReferences(readText)).toThrow(/@fluojs\/core\/metadata-preload/u);
   });
 
   it('rejects the removed testing Vitest subpath', () => {
     // Given: the English docs hub reintroduces the retired testing subpath.
     const readText = (relativePath: string): string => {
       const content = readGovernanceText(relativePath);
-      return relativePath === 'docs/CONTEXT.md'
-        ? `${content}\n@fluojs/testing/vitest`
-        : content;
+      return relativePath === 'docs/CONTEXT.md' ? `${content}\n@fluojs/testing/vitest` : content;
     };
 
     // When: the runtime matrix guard evaluates the retired public import.
     // Then: it rejects the unsupported subpath.
-    expect(() => enforceCanonicalRuntimeMatrixReferences(readText)).toThrow(
-      /@fluojs\/testing\/vitest/u,
-    );
+    expect(() => enforceCanonicalRuntimeMatrixReferences(readText)).toThrow(/@fluojs\/testing\/vitest/u);
   });
 });
 
@@ -615,10 +657,10 @@ function withUnchangedEmailMigrationSections(
   ]) {
     const snapshot = snapshots[path];
     if (
-      typeof snapshot.base === 'string'
-      && typeof snapshot.head === 'string'
-      && !snapshot.base.includes('fluo-email-nestjs-migration:')
-      && !snapshot.head.includes('fluo-email-nestjs-migration:')
+      typeof snapshot.base === 'string' &&
+      typeof snapshot.head === 'string' &&
+      !snapshot.base.includes('fluo-email-nestjs-migration:') &&
+      !snapshot.head.includes('fluo-email-nestjs-migration:')
     ) {
       snapshots[path] = {
         base: `${snapshot.base}\n${emailMigrationSectionFixture}`,
@@ -632,8 +674,9 @@ function withUnchangedEmailMigrationSections(
 
 function enforceContractCompanionUpdates(
   changedFiles: string[],
-  migrationGuideSnapshots: Readonly<Record<string, { base: string; head: string }>> =
-    unchangedEmailMigrationGuideSnapshots,
+  migrationGuideSnapshots: Readonly<
+    Record<string, { base: string; head: string }>
+  > = unchangedEmailMigrationGuideSnapshots,
 ): void {
   enforceContractCompanionUpdatesFromSources(
     changedFiles,
@@ -699,8 +742,9 @@ describe('Next adapter option and lifecycle contract companions (#4426)', () => 
   });
 
   it('rejects missing CI/tooling enforcement with both CONTEXT files and product regressions', () => {
-    expect(() => enforceContractCompanionUpdates([...contract, ...regression, ...discoverability]))
-      .toThrow(/CI\/tooling enforcement updates/u);
+    expect(() => enforceContractCompanionUpdates([...contract, ...regression, ...discoverability])).toThrow(
+      /CI\/tooling enforcement updates/u,
+    );
   });
 
   it('rejects missing regressions when discoverability and non-test tooling enforcement are present', () => {
@@ -756,44 +800,48 @@ describe('Next HEAD routing contract companions', () => {
   it.each([
     ['comparison', 'nextHeadRoutingRegressionEvidence.every((path) => hasChanged(changedFiles, path))', 'true'],
     ['branch', "hasChanged(changedFiles, 'packages/platform-nextjs/src/adapter.ts')", 'false'],
-  ])('rejects a disabled HEAD %s even with generic lifecycle enforcement intact', async (label, target, replacement) => {
-    // Given the real verifier with only the HEAD comparison or branch disabled.
-    const sourceUrl = new URL('./verify-platform-consistency-governance.mjs', import.meta.url);
-    const source = readFileSync(sourceUrl, 'utf8');
-    expect(source.split(target)).toHaveLength(2);
-    const mutated = source.replace(target, replacement)
-      .replace("import ts from 'typescript';", `import ts from '${import.meta.resolve('typescript')}';`)
-      .replace(/from '(\.[^']+)'/gu, (_match, specifier: string) =>
-        `from '${new URL(specifier, sourceUrl).href}'`)
-      .replaceAll('import.meta.url', JSON.stringify(sourceUrl.href));
-    const governance: Pick<typeof import('./verify-platform-consistency-governance.mjs'), 'enforceContractCompanionUpdates'> =
-      await import(`data:text/javascript;base64,${Buffer.from(mutated).toString('base64')}`);
+  ])(
+    'rejects a disabled HEAD %s even with generic lifecycle enforcement intact',
+    async (label, target, replacement) => {
+      // Given the real verifier with only the HEAD comparison or branch disabled.
+      const sourceUrl = new URL('./verify-platform-consistency-governance.mjs', import.meta.url);
+      const source = readFileSync(sourceUrl, 'utf8');
+      expect(source.split(target)).toHaveLength(2);
+      const mutated = source
+        .replace(target, replacement)
+        .replace("import ts from 'typescript';", `import ts from '${import.meta.resolve('typescript')}';`)
+        .replace(/from '(\.[^']+)'/gu, (_match, specifier: string) => `from '${new URL(specifier, sourceUrl).href}'`)
+        .replaceAll('import.meta.url', JSON.stringify(sourceUrl.href));
+      const governance: Pick<
+        typeof import('./verify-platform-consistency-governance.mjs'),
+        'enforceContractCompanionUpdates'
+      > = await import(`data:text/javascript;base64,${Buffer.from(mutated).toString('base64')}`);
 
-    // When each missing-companion regression evaluates the mutated verifier.
-    // Then the same negative assertion must fail, not accept another guard's error.
-    for (const missing of companions.slice(8)) {
-      const incomplete = companions.filter((path) => path !== missing);
-      const run = () => governance.enforceContractCompanionUpdates(
-        incomplete,
-        withUnchangedEmailMigrationSections(unchangedEmailMigrationGuideSnapshots),
-      );
-      if (label === 'branch') {
-        expect(run).toThrow(/http-runtime-isolation\.test\.ts/u);
-      } else {
-        expect(run).not.toThrow();
+      // When each missing-companion regression evaluates the mutated verifier.
+      // Then the same negative assertion must fail, not accept another guard's error.
+      for (const missing of companions.slice(8)) {
+        const incomplete = companions.filter((path) => path !== missing);
+        const run = () =>
+          governance.enforceContractCompanionUpdates(
+            incomplete,
+            withUnchangedEmailMigrationSections(unchangedEmailMigrationGuideSnapshots),
+          );
+        if (label === 'branch') {
+          expect(run).toThrow(/http-runtime-isolation\.test\.ts/u);
+        } else {
+          expect(run).not.toThrow();
+        }
+        expect(() => expectHeadFailure(run)).toThrowError(expect.objectContaining({ name: 'AssertionError' }));
       }
-      expect(() => expectHeadFailure(run)).toThrowError(expect.objectContaining({ name: 'AssertionError' }));
-    }
-  });
+    },
+  );
 
   it('does not replace generic HTTP lifecycle evidence without both HEAD source seams', () => {
     // Given HEAD evidence without the Next adapter change.
     const incomplete = companions.filter((path) => path !== 'packages/platform-nextjs/src/adapter.ts');
     // When classifying an ordinary HTTP contract change.
     // Then the existing lifecycle companion requirement still applies.
-    expect(() => enforceContractCompanionUpdates(incomplete)).toThrow(
-      /http-runtime-isolation\.test\.ts/,
-    );
+    expect(() => enforceContractCompanionUpdates(incomplete)).toThrow(/http-runtime-isolation\.test\.ts/);
   });
 });
 
@@ -845,9 +893,7 @@ describe('Bounded body parser contract companions', () => {
 
   it.each(sources)('retains generic lifecycle enforcement without source seam %s', (missing) => {
     const incomplete = companions.filter((path) => path !== missing);
-    expect(() => enforceContractCompanionUpdates(incomplete)).toThrow(
-      /http-runtime-isolation\.test\.ts/u,
-    );
+    expect(() => enforceContractCompanionUpdates(incomplete)).toThrow(/http-runtime-isolation\.test\.ts/u);
   });
 
   it.each([
@@ -857,20 +903,23 @@ describe('Bounded body parser contract companions', () => {
     const sourceUrl = new URL('./verify-platform-consistency-governance.mjs', import.meta.url);
     const source = readFileSync(sourceUrl, 'utf8');
     expect(source.split(target)).toHaveLength(2);
-    const mutated = source.replace(target, replacement)
+    const mutated = source
+      .replace(target, replacement)
       .replace("import ts from 'typescript';", `import ts from '${import.meta.resolve('typescript')}';`)
-      .replace(/from '(\.[^']+)'/gu, (_match, specifier: string) =>
-        `from '${new URL(specifier, sourceUrl).href}'`)
+      .replace(/from '(\.[^']+)'/gu, (_match, specifier: string) => `from '${new URL(specifier, sourceUrl).href}'`)
       .replaceAll('import.meta.url', JSON.stringify(sourceUrl.href));
-    const governance: Pick<typeof import('./verify-platform-consistency-governance.mjs'), 'enforceContractCompanionUpdates'> =
-      await import(`data:text/javascript;base64,${Buffer.from(mutated).toString('base64')}`);
+    const governance: Pick<
+      typeof import('./verify-platform-consistency-governance.mjs'),
+      'enforceContractCompanionUpdates'
+    > = await import(`data:text/javascript;base64,${Buffer.from(mutated).toString('base64')}`);
 
     for (const missing of evidence) {
       const incomplete = companions.filter((path) => path !== missing);
-      const run = () => governance.enforceContractCompanionUpdates(
-        incomplete,
-        withUnchangedEmailMigrationSections(unchangedEmailMigrationGuideSnapshots),
-      );
+      const run = () =>
+        governance.enforceContractCompanionUpdates(
+          incomplete,
+          withUnchangedEmailMigrationSections(unchangedEmailMigrationGuideSnapshots),
+        );
       if (label === 'branch') {
         expect(run).toThrow(/http-runtime-isolation\.test\.ts/u);
       } else {
@@ -882,10 +931,7 @@ describe('Bounded body parser contract companions', () => {
 });
 
 describe('Fastify raw-context README companion classification', () => {
-  const readmePaths = [
-    'packages/platform-fastify/README.md',
-    'packages/platform-fastify/README.ko.md',
-  ];
+  const readmePaths = ['packages/platform-fastify/README.md', 'packages/platform-fastify/README.ko.md'];
   const migrationPaths = [
     'docs/getting-started/migrate-from-nestjs.md',
     'docs/getting-started/migrate-from-nestjs.ko.md',
@@ -904,27 +950,21 @@ describe('Fastify raw-context README companion classification', () => {
     '`context.response.raw`: `FastifyReply`; excluded=`ServerResponse`',
     'native-accessor=unsupported',
   ].join('\n');
-  const readme = [
-    '## Bootstrap',
-    '`createFastifyAdapter`',
-    rawContextSection,
-    '### Next',
-    'next=unchanged',
-  ].join('\n');
+  const readme = ['## Bootstrap', '`createFastifyAdapter`', rawContextSection, '### Next', 'next=unchanged'].join('\n');
   const bootstrapHead = readme.replace('`createFastifyAdapter`', '`runFastifyApplication`');
 
   function unrelatedSnapshots() {
     return withUnchangedEmailMigrationSections({
-      ...Object.fromEntries(readmePaths.map((path) => [
-        path, { base: readme, head: bootstrapHead },
-      ])),
-      ...Object.fromEntries(migrationPaths.map((path) => [
-        path,
-        {
-          base: `${rawContextSection}\n## Terminus\n[owner](../../packages/terminus/README.md)`,
-          head: `${rawContextSection}\n## Terminus\n[owner](../contracts/health-and-readiness.md)`,
-        },
-      ])),
+      ...Object.fromEntries(readmePaths.map((path) => [path, { base: readme, head: bootstrapHead }])),
+      ...Object.fromEntries(
+        migrationPaths.map((path) => [
+          path,
+          {
+            base: `${rawContextSection}\n## Terminus\n[owner](../../packages/terminus/README.md)`,
+            head: `${rawContextSection}\n## Terminus\n[owner](../contracts/health-and-readiness.md)`,
+          },
+        ]),
+      ),
     });
   }
 
@@ -941,9 +981,7 @@ describe('Fastify raw-context README companion classification', () => {
     const snapshots = unrelatedSnapshots();
 
     // When / Then: fresh unchanged raw-context evidence suffices for the touched README.
-    expect(() => enforceContractCompanionUpdatesFromSources(
-      [path, ...genericCompanions], snapshots,
-    )).not.toThrow();
+    expect(() => enforceContractCompanionUpdatesFromSources([path, ...genericCompanions], snapshots)).not.toThrow();
   });
 
   const promoted = readme.replace('### Raw context', '## Raw context');
@@ -964,12 +1002,14 @@ describe('Fastify raw-context README companion classification', () => {
     ['section deletion', bootstrapHead.replace(rawContextSection, '')],
     ['section duplication', `${bootstrapHead}\n${rawContextSection}`],
     ['new external raw claim', `${bootstrapHead}\n## Additional\n\`context.response.raw\`: \`ServerResponse\``],
-    ['new token-free subsection', bootstrapHead.replace(
-      '### Next', '#### Native accessor\nnative-accessor=supported\n### Next',
-    )],
-    ['contract line order', bootstrapHead.replace(
-      rawContextSection, rawContextSection.split('\n').reverse().join('\n'),
-    )],
+    [
+      'new token-free subsection',
+      bootstrapHead.replace('### Next', '#### Native accessor\nnative-accessor=supported\n### Next'),
+    ],
+    [
+      'contract line order',
+      bootstrapHead.replace(rawContextSection, rawContextSection.split('\n').reverse().join('\n')),
+    ],
   ];
 
   for (const path of readmePaths) {
@@ -988,16 +1028,14 @@ describe('Fastify raw-context README companion classification', () => {
       const snapshots = { ...unrelatedSnapshots(), [path]: { base: readme, head } };
 
       // When / Then: all four docs and the adapter regression satisfy that gate.
-      expect(() => enforceContractCompanionUpdatesFromSources(
-        [...changedFiles, adapterRegression], snapshots,
-      )).not.toThrow();
+      expect(() =>
+        enforceContractCompanionUpdatesFromSources([...changedFiles, adapterRegression], snapshots),
+      ).not.toThrow();
     });
   }
 
   for (const path of readmePaths) {
-    const nestedReadme = readme.replace(
-      '### Next', '#### Native accessor\naccessor-ownership=adapter\n### Next',
-    );
+    const nestedReadme = readme.replace('### Next', '#### Native accessor\naccessor-ownership=adapter\n### Next');
 
     it(`requires the adapter for token-free guidance drift below a subordinate heading in ${path}`, () => {
       // Given: all six raw tokens stay unchanged above an existing child heading.
@@ -1031,14 +1069,12 @@ describe('Fastify raw-context README companion classification', () => {
 
     it.each(['```', '~~~'])(`requires the adapter past a heading-shaped line inside a %s fence in ${path}`, (fence) => {
       // Given: a code example contains a peer-shaped heading before token-free contract guidance.
-      const base = readme.replace('### Next', [
-        `${fence}text`,
-        '### Example',
-        'example=unchanged',
-        fence,
-        'accessor-ownership=adapter',
+      const base = readme.replace(
         '### Next',
-      ].join('\n'));
+        [`${fence}text`, '### Example', 'example=unchanged', fence, 'accessor-ownership=adapter', '### Next'].join(
+          '\n',
+        ),
+      );
       const snapshots = {
         ...unrelatedSnapshots(),
         [path]: {
@@ -1058,15 +1094,21 @@ describe('Fastify raw-context README companion classification', () => {
     // Given: both README contracts change, but one of the four governed docs is absent.
     const snapshots = {
       ...unrelatedSnapshots(),
-      ...Object.fromEntries(readmePaths.map((path) => [
-        path, { base: readme, head: bootstrapHead.replace('native-accessor=unsupported', 'native-accessor=supported') },
-      ])),
+      ...Object.fromEntries(
+        readmePaths.map((path) => [
+          path,
+          { base: readme, head: bootstrapHead.replace('native-accessor=unsupported', 'native-accessor=supported') },
+        ]),
+      ),
     };
 
     // When / Then: the adapter alone cannot replace the missing bilingual document.
-    expect(() => enforceContractCompanionUpdatesFromSources(
-      [...changedFiles.filter((path) => path !== missingPath), adapterRegression], snapshots,
-    )).toThrow(/all governed Fastify documentation/u);
+    expect(() =>
+      enforceContractCompanionUpdatesFromSources(
+        [...changedFiles.filter((path) => path !== missingPath), adapterRegression],
+        snapshots,
+      ),
+    ).toThrow(/all governed Fastify documentation/u);
   });
 
   const invalidSnapshots = [
@@ -1076,10 +1118,13 @@ describe('Fastify raw-context README companion classification', () => {
     ['non-string head', { base: readme, head: {} }],
     ['empty documents', { base: '', head: '' }],
     ['missing contract anchor', { base: '## Bootstrap', head: '## Bootstrap\n`runFastifyApplication`' }],
-    ['ambiguous contract sections', {
-      base: `${readme}\n${rawContextSection}`,
-      head: `${bootstrapHead}\n${rawContextSection}`,
-    }],
+    [
+      'ambiguous contract sections',
+      {
+        base: `${readme}\n${rawContextSection}`,
+        head: `${bootstrapHead}\n${rawContextSection}`,
+      },
+    ],
   ] as const;
 
   for (const path of readmePaths) {
@@ -1095,9 +1140,7 @@ describe('Fastify raw-context README companion classification', () => {
 
     it(`fails closed when the snapshot entry is missing for ${path}`, () => {
       // Given: one touched README lacks a snapshot, despite valid evidence for its peer.
-      const snapshots = Object.fromEntries(
-        Object.entries(unrelatedSnapshots()).filter(([key]) => key !== path),
-      );
+      const snapshots = Object.fromEntries(Object.entries(unrelatedSnapshots()).filter(([key]) => key !== path));
 
       // When / Then: the missing snapshot preserves the adapter requirement.
       expect(() => enforceContractCompanionUpdatesFromSources(changedFiles, snapshots)).toThrow(
@@ -1114,9 +1157,9 @@ describe('Fastify raw-context README companion classification', () => {
     };
 
     // When / Then: narrowing the README trigger must not narrow migration-guide enforcement.
-    expect(() => enforceContractCompanionUpdates(
-      changedFiles, snapshots,
-    )).toThrow(/packages\/platform-fastify\/src\/adapter\.test\.ts/u);
+    expect(() => enforceContractCompanionUpdates(changedFiles, snapshots)).toThrow(
+      /packages\/platform-fastify\/src\/adapter\.test\.ts/u,
+    );
   });
 
   it('collects both README bases from git and heads from the current worktree', () => {
@@ -1158,10 +1201,12 @@ describe('static asset contract companions', () => {
     expect(() => enforceContractCompanionUpdates(staticAssetContractCompanions)).toThrow(
       'HTTP static asset contract changes must include',
     );
-    expect(() => enforceContractCompanionUpdates([
-      ...staticAssetContractCompanions,
-      'packages/testing/src/static-assets-portability.test.ts',
-    ])).not.toThrow();
+    expect(() =>
+      enforceContractCompanionUpdates([
+        ...staticAssetContractCompanions,
+        'packages/testing/src/static-assets-portability.test.ts',
+      ]),
+    ).not.toThrow();
   });
 });
 
@@ -1274,7 +1319,10 @@ describe('advanced runtime branching source excerpts', () => {
     const blockMarker = `${marker}\n\`\`\`${excerpt.fenceLanguage}\n`;
     const markerIndex = markdown.indexOf(blockMarker);
     expect(markerIndex, `missing source block marker ${marker}`).toBeGreaterThanOrEqual(0);
-    expect(markdown.indexOf(blockMarker, markerIndex + blockMarker.length), `duplicate source block marker ${marker}`).toBe(-1);
+    expect(
+      markdown.indexOf(blockMarker, markerIndex + blockMarker.length),
+      `duplicate source block marker ${marker}`,
+    ).toBe(-1);
 
     const codeStart = markerIndex + blockMarker.length;
     const closingFenceIndex = markdown.indexOf('\n```', codeStart);
@@ -1293,7 +1341,10 @@ describe('advanced runtime branching source excerpts', () => {
   }
 
   function assertExcerptCompleteness(markdown: string, documentationPath: string): void {
-    expect(sourceBlockReferences(markdown), `${documentationPath} source blocks must match the complete excerpt list`).toEqual(
+    expect(
+      sourceBlockReferences(markdown),
+      `${documentationPath} source blocks must match the complete excerpt list`,
+    ).toEqual(
       excerpts.map((excerpt) => ({
         reference: sourceReference(excerpt),
         fenceLanguage: excerpt.fenceLanguage,
@@ -1301,11 +1352,7 @@ describe('advanced runtime branching source excerpts', () => {
     );
   }
 
-  function assertExcerptMatchesSource(
-    excerpt: RuntimeSourceExcerpt,
-    markdown: string,
-    sourceText: string,
-  ): void {
+  function assertExcerptMatchesSource(excerpt: RuntimeSourceExcerpt, markdown: string, sourceText: string): void {
     const source = sourceText
       .split('\n')
       .slice(excerpt.startLine - 1, excerpt.endLine)
@@ -1328,9 +1375,7 @@ describe('advanced runtime branching source excerpts', () => {
         assertExcerptMatchesSource(excerpt, document.markdown, source);
       }
 
-      expect(extractCodeBlock(documents[1].markdown, excerpt)).toBe(
-        extractCodeBlock(documents[0].markdown, excerpt),
-      );
+      expect(extractCodeBlock(documents[1].markdown, excerpt)).toBe(extractCodeBlock(documents[0].markdown, excerpt));
     }
   });
 
@@ -1349,7 +1394,10 @@ describe('advanced runtime branching source excerpts', () => {
     expect(() =>
       assertExcerptMatchesSource(
         bootstrapExcerpt,
-        markdown.replace('const logger = effectiveOptions.logger ?? createDefaultApplicationLogger();', 'const logger = undefined;'),
+        markdown.replace(
+          'const logger = effectiveOptions.logger ?? createDefaultApplicationLogger();',
+          'const logger = undefined;',
+        ),
         bootstrapSource,
       ),
     ).toThrow();
@@ -1473,8 +1521,9 @@ async function loadGovernanceInternals() {
     ...governance,
     enforceContractCompanionUpdates(
       changedFiles: string[],
-      migrationGuideSnapshots: Readonly<Record<string, { base: string; head: string }>> =
-        unchangedEmailMigrationGuideSnapshots,
+      migrationGuideSnapshots: Readonly<
+        Record<string, { base: string; head: string }>
+      > = unchangedEmailMigrationGuideSnapshots,
     ): void {
       governance.enforceContractCompanionUpdates(
         changedFiles,
@@ -1493,18 +1542,20 @@ function hasDirectMainCall(sourceText: string, calleeName: string): boolean {
     ScriptKind.JS,
   );
 
-  return source.statements.some((statement) =>
-    isFunctionDeclaration(statement) &&
-    statement.name?.text === 'main' &&
-    statement.body?.statements.some((mainStatement, index, mainStatements) =>
-      !mainStatements.slice(0, index).some(
-        (previousStatement) => isReturnStatement(previousStatement) || isThrowStatement(previousStatement),
-      ) &&
-      isExpressionStatement(mainStatement) &&
-      isCallExpression(mainStatement.expression) &&
-      isIdentifier(mainStatement.expression.expression) &&
-      mainStatement.expression.expression.text === calleeName,
-    ),
+  return source.statements.some(
+    (statement) =>
+      isFunctionDeclaration(statement) &&
+      statement.name?.text === 'main' &&
+      statement.body?.statements.some(
+        (mainStatement, index, mainStatements) =>
+          !mainStatements
+            .slice(0, index)
+            .some((previousStatement) => isReturnStatement(previousStatement) || isThrowStatement(previousStatement)) &&
+          isExpressionStatement(mainStatement) &&
+          isCallExpression(mainStatement.expression) &&
+          isIdentifier(mainStatement.expression.expression) &&
+          mainStatement.expression.expression.text === calleeName,
+      ),
   );
 }
 
@@ -1545,10 +1596,7 @@ describe('isGovernedPackageSourcePath', () => {
 });
 
 describe('enforcePersistenceTransactionInterceptorCompatibility', () => {
-  function readWithMutation(
-    path: string,
-    mutate: (source: string) => string,
-  ): (relativePath: string) => string {
+  function readWithMutation(path: string, mutate: (source: string) => string): (relativePath: string) => string {
     return (relativePath) => {
       const source = readGovernanceText(relativePath);
 
@@ -1560,34 +1608,38 @@ describe('enforcePersistenceTransactionInterceptorCompatibility', () => {
     [
       'English Nest migration table claim that Drizzle retains an interceptor export',
       'docs/getting-started/migrate-from-nestjs.md',
-      (source: string) => source.replace(
-        'Drizzle has no compatibility interceptor export.',
-        '`DrizzleTransactionInterceptor` remains a deprecated 1.x compatibility bridge for existing imports.',
-      ),
+      (source: string) =>
+        source.replace(
+          'Drizzle has no compatibility interceptor export.',
+          '`DrizzleTransactionInterceptor` remains a deprecated 1.x compatibility bridge for existing imports.',
+        ),
     ],
     [
       'Korean Nest migration table claim that Drizzle retains an interceptor export',
       'docs/getting-started/migrate-from-nestjs.ko.md',
-      (source: string) => source.replace(
-        'Drizzle은 호환성 interceptor export를 제공하지 않는다.',
-        '`DrizzleTransactionInterceptor`는 기존 import를 위한 deprecated 1.x 호환성 bridge로 유지된다.',
-      ),
+      (source: string) =>
+        source.replace(
+          'Drizzle은 호환성 interceptor export를 제공하지 않는다.',
+          '`DrizzleTransactionInterceptor`는 기존 import를 위한 deprecated 1.x 호환성 bridge로 유지된다.',
+        ),
     ],
     [
       'English Mongoose package-surface removal claim',
       'docs/reference/package-surface.md',
-      (source: string) => source.replace(
-        '`@fluojs/mongoose` exports neither `createMongooseProviders(...)` nor\n`MongooseTransactionInterceptor`.',
-        '`@fluojs/mongoose` exports `createMongooseProviders(...)` and\n`MongooseTransactionInterceptor`.',
-      ),
+      (source: string) =>
+        source.replace(
+          '`@fluojs/mongoose` exports neither `createMongooseProviders(...)` nor\n`MongooseTransactionInterceptor`.',
+          '`@fluojs/mongoose` exports `createMongooseProviders(...)` and\n`MongooseTransactionInterceptor`.',
+        ),
     ],
     [
       'Korean Mongoose package-surface removal claim',
       'docs/reference/package-surface.ko.md',
-      (source: string) => source.replace(
-        '`@fluojs/mongoose`는 `createMongooseProviders(...)`와\n`MongooseTransactionInterceptor`를 export하지 않습니다.',
-        '`@fluojs/mongoose`는 `createMongooseProviders(...)`와\n`MongooseTransactionInterceptor`를 export합니다.',
-      ),
+      (source: string) =>
+        source.replace(
+          '`@fluojs/mongoose`는 `createMongooseProviders(...)`와\n`MongooseTransactionInterceptor`를 export하지 않습니다.',
+          '`@fluojs/mongoose`는 `createMongooseProviders(...)`와\n`MongooseTransactionInterceptor`를 export합니다.',
+        ),
     ],
     [
       'removed Drizzle interceptor reference',
@@ -1627,21 +1679,23 @@ describe('enforceContractCompanionUpdates', () => {
     // When / Then: each contract change needs the complete specific companion set.
     expect(() => enforceContractCompanionUpdates(complete)).not.toThrow();
     for (const missing of complete.slice(1)) {
-      expect(() => enforceContractCompanionUpdates(complete.filter((path) => path !== missing)))
-        .toThrow(/React navigation payload contract updates must include/u);
+      expect(() => enforceContractCompanionUpdates(complete.filter((path) => path !== missing))).toThrow(
+        /React navigation payload contract updates must include/u,
+      );
     }
-    expect(() => enforceContractCompanionUpdates(complete.filter((path) =>
-      path !== 'docs/contracts/react-navigation-payload.md')))
-      .toThrow(/React navigation payload contract updates must include/u);
-    expect(() => enforceContractCompanionUpdates([
-      ...complete,
-      'packages/react/src/page-result.ts',
-    ])).toThrow(/packages\/react\/src\/navigation-payload\.test\.ts/u);
-    expect(() => enforceContractCompanionUpdates([
-      ...complete,
-      'packages/react/src/page-result.ts',
-      'packages/react/src/navigation-payload.test.ts',
-    ])).not.toThrow();
+    expect(() =>
+      enforceContractCompanionUpdates(complete.filter((path) => path !== 'docs/contracts/react-navigation-payload.md')),
+    ).toThrow(/React navigation payload contract updates must include/u);
+    expect(() => enforceContractCompanionUpdates([...complete, 'packages/react/src/page-result.ts'])).toThrow(
+      /packages\/react\/src\/navigation-payload\.test\.ts/u,
+    );
+    expect(() =>
+      enforceContractCompanionUpdates([
+        ...complete,
+        'packages/react/src/page-result.ts',
+        'packages/react/src/navigation-payload.test.ts',
+      ]),
+    ).not.toThrow();
   });
 
   it('requires final HTTP prefetch grant coverage and both package owners when the server seam changes', async () => {
@@ -1694,12 +1748,15 @@ describe('enforceContractCompanionUpdates', () => {
       'tooling/governance/verify-platform-consistency-governance.test.ts',
       '.changeset/react-safe-prefetch-navigation-cache.md',
     ]) {
-      expect(() => enforceContractCompanionUpdates(complete.filter((path) => path !== missing)))
-        .toThrow(/React navigation prefetch contract updates must include/u);
+      expect(() => enforceContractCompanionUpdates(complete.filter((path) => path !== missing))).toThrow(
+        /React navigation prefetch contract updates must include/u,
+      );
     }
-    expect(() => enforceContractCompanionUpdates(complete.filter((path) =>
-      path !== 'tooling/governance/react-navigation-payload-contract.d.mts')))
-      .toThrow(/React navigation payload contract updates must include/u);
+    expect(() =>
+      enforceContractCompanionUpdates(
+        complete.filter((path) => path !== 'tooling/governance/react-navigation-payload-contract.d.mts'),
+      ),
+    ).toThrow(/React navigation payload contract updates must include/u);
   });
 
   it('does not confuse a v2-only media type update with a changed HTTP prefetch grant', async () => {
@@ -1719,15 +1776,19 @@ describe('enforceContractCompanionUpdates', () => {
       'packages/http/src/dispatch/dispatch-response-policy.ts',
     ];
     const httpPath = 'packages/http/src/dispatch/dispatch-response-policy.ts';
-    const snapshots = { [httpPath]: {
-      base: protocol,
-      head: protocol.replace('v=1', 'v=2'),
-    } };
+    const snapshots = {
+      [httpPath]: {
+        base: protocol,
+        head: protocol.replace('v=1', 'v=2'),
+      },
+    };
 
     expect(() => enforceContractCompanionUpdates(changedFiles, snapshots)).not.toThrow();
-    expect(() => enforceContractCompanionUpdates(changedFiles, {
-      [httpPath]: { ...snapshots[httpPath], head: `${snapshots[httpPath].head}\n// prefetch policy changed` },
-    })).toThrow(/React navigation prefetch contract updates must include/u);
+    expect(() =>
+      enforceContractCompanionUpdates(changedFiles, {
+        [httpPath]: { ...snapshots[httpPath], head: `${snapshots[httpPath].head}\n// prefetch policy changed` },
+      }),
+    ).toThrow(/React navigation prefetch contract updates must include/u);
   });
 
   it('requires bilingual context discoverability companions for release-contract changes', async () => {
@@ -1743,11 +1804,7 @@ describe('enforceContractCompanionUpdates', () => {
     // Then: platform governance requires them for discoverability.
     expect(() => enforceContractCompanionUpdates(changedFiles)).toThrow(/docs\/CONTEXT\.md/u);
     expect(() =>
-      enforceContractCompanionUpdates([
-        ...changedFiles,
-        'docs/CONTEXT.md',
-        'docs/CONTEXT.ko.md',
-      ]),
+      enforceContractCompanionUpdates([...changedFiles, 'docs/CONTEXT.md', 'docs/CONTEXT.ko.md']),
     ).not.toThrow();
   });
 
@@ -1762,16 +1819,10 @@ describe('enforceContractCompanionUpdates', () => {
 
     // When: required discoverability and tooling companions are added incrementally.
     // Then: governance accepts only the complete contract change.
-    expect(() => enforceContractCompanionUpdates(changedFiles)).toThrow(
-      /docs\/CONTEXT\.md and docs\/CONTEXT\.ko\.md/u,
+    expect(() => enforceContractCompanionUpdates(changedFiles)).toThrow(/docs\/CONTEXT\.md and docs\/CONTEXT\.ko\.md/u);
+    expect(() => enforceContractCompanionUpdates([...changedFiles, 'docs/CONTEXT.md', 'docs/CONTEXT.ko.md'])).toThrow(
+      /CI\/tooling enforcement updates/u,
     );
-    expect(() =>
-      enforceContractCompanionUpdates([
-        ...changedFiles,
-        'docs/CONTEXT.md',
-        'docs/CONTEXT.ko.md',
-      ]),
-    ).toThrow(/CI\/tooling enforcement updates/u);
     expect(() =>
       enforceContractCompanionUpdates([
         ...changedFiles,
@@ -1796,10 +1847,7 @@ describe('enforceContractCompanionUpdates', () => {
       'packages/platform-nextjs/src/pages-router.test.ts',
     ];
     const withContext = [...changedFiles, 'docs/CONTEXT.md', 'docs/CONTEXT.ko.md'];
-    const complete = [
-      ...withContext,
-      'tooling/governance/verify-platform-consistency-governance.test.ts',
-    ];
+    const complete = [...withContext, 'tooling/governance/verify-platform-consistency-governance.test.ts'];
     const discoverabilityError = /docs\/CONTEXT\.md and docs\/CONTEXT\.ko\.md discoverability updates/u;
 
     expect(() => enforceContractCompanionUpdates(changedFiles)).toThrow(discoverabilityError);
@@ -1824,16 +1872,10 @@ describe('enforceContractCompanionUpdates', () => {
 
     // When: discoverability and governance companions are added.
     // Then: platform governance accepts only the complete change.
-    expect(() => enforceContractCompanionUpdates(changedFiles)).toThrow(
-      /docs\/CONTEXT\.md and docs\/CONTEXT\.ko\.md/u,
+    expect(() => enforceContractCompanionUpdates(changedFiles)).toThrow(/docs\/CONTEXT\.md and docs\/CONTEXT\.ko\.md/u);
+    expect(() => enforceContractCompanionUpdates([...changedFiles, 'docs/CONTEXT.md', 'docs/CONTEXT.ko.md'])).toThrow(
+      /CI\/tooling enforcement updates/u,
     );
-    expect(() =>
-      enforceContractCompanionUpdates([
-        ...changedFiles,
-        'docs/CONTEXT.md',
-        'docs/CONTEXT.ko.md',
-      ]),
-    ).toThrow(/CI\/tooling enforcement updates/u);
     expect(() =>
       enforceContractCompanionUpdates([
         ...changedFiles,
@@ -1866,22 +1908,15 @@ describe('enforceContractCompanionUpdates', () => {
   it('requires generic contract companions for Queue producer idempotency documentation', async () => {
     // Given: paired Queue producer documentation that exposes a public deduplication contract.
     const { enforceContractCompanionUpdates } = await loadGovernanceInternals();
-    const changedFiles = [
-      'packages/queue/README.md',
-      'packages/queue/README.ko.md',
-    ];
+    const changedFiles = ['packages/queue/README.md', 'packages/queue/README.ko.md'];
 
     // When / Then: discoverability and tooling evidence remain mandatory.
     expect(() => enforceContractCompanionUpdates(changedFiles)).toThrow(
       /contract-governing doc updates must include docs\/CONTEXT\.md and docs\/CONTEXT\.ko\.md/u,
     );
-    expect(() =>
-      enforceContractCompanionUpdates([
-        ...changedFiles,
-        'docs/CONTEXT.md',
-        'docs/CONTEXT.ko.md',
-      ]),
-    ).toThrow(/CI\/tooling enforcement updates/u);
+    expect(() => enforceContractCompanionUpdates([...changedFiles, 'docs/CONTEXT.md', 'docs/CONTEXT.ko.md'])).toThrow(
+      /CI\/tooling enforcement updates/u,
+    );
     expect(() =>
       enforceContractCompanionUpdates([
         ...changedFiles,
@@ -1895,10 +1930,7 @@ describe('enforceContractCompanionUpdates', () => {
 
   it('does not classify a WebSocket IncomingMessage migration as a Fastify raw-context change', async () => {
     const { enforceContractCompanionUpdates } = await loadGovernanceInternals();
-    const guides = [
-      'docs/getting-started/migrate-from-nestjs.md',
-      'docs/getting-started/migrate-from-nestjs.ko.md',
-    ];
+    const guides = ['docs/getting-started/migrate-from-nestjs.md', 'docs/getting-started/migrate-from-nestjs.ko.md'];
     const changedFiles = [
       ...guides,
       'docs/CONTEXT.md',
@@ -1906,19 +1938,30 @@ describe('enforceContractCompanionUpdates', () => {
       'tooling/governance/verify-platform-consistency-governance.mjs',
       'tooling/governance/verify-platform-consistency-governance.test.ts',
     ];
-    const snapshots = Object.fromEntries(guides.map((path) => [path, {
-      base: '- WebSocket migration: WebSocketModule uses IncomingMessage.',
-      head: '- WebSocket migration: NodeWebSocketModule uses IncomingMessage.',
-    }]));
+    const snapshots = Object.fromEntries(
+      guides.map((path) => [
+        path,
+        {
+          base: '- WebSocket migration: WebSocketModule uses IncomingMessage.',
+          head: '- WebSocket migration: NodeWebSocketModule uses IncomingMessage.',
+        },
+      ]),
+    );
     expect(() => enforceContractCompanionUpdates(changedFiles, snapshots)).not.toThrow();
 
     for (const token of ['context.request.raw', 'context.response.raw', 'FastifyRequest', 'FastifyReply']) {
-      const explicitFastify = Object.fromEntries(guides.map((path) => [path, {
-        ...snapshots[path],
-        head: `${snapshots[path].head} ${token}`,
-      }]));
-      expect(() => enforceContractCompanionUpdates(changedFiles, explicitFastify))
-        .toThrow(/Fastify raw request and response migration docs/u);
+      const explicitFastify = Object.fromEntries(
+        guides.map((path) => [
+          path,
+          {
+            ...snapshots[path],
+            head: `${snapshots[path].head} ${token}`,
+          },
+        ]),
+      );
+      expect(() => enforceContractCompanionUpdates(changedFiles, explicitFastify)).toThrow(
+        /Fastify raw request and response migration docs/u,
+      );
     }
   });
 
@@ -1942,33 +1985,33 @@ describe('enforceContractCompanionUpdates', () => {
       /packages\/platform-fastify\/src\/adapter\.test\.ts/u,
     );
     expect(() =>
-      enforceContractCompanionUpdates([
-        ...changedFiles,
-        'packages/platform-fastify/src/adapter.test.ts',
-      ]),
+      enforceContractCompanionUpdates([...changedFiles, 'packages/platform-fastify/src/adapter.test.ts']),
     ).not.toThrow();
   });
 
   it.each([
     ['Fastify package README', 'packages/platform-fastify/README.md'],
     ['Korean Fastify package README', 'packages/platform-fastify/README.ko.md'],
-  ])('rejects partial Fastify raw-object documentation updates for the %s', async (_label, partialDocumentationPath) => {
-    // Given: one governed Fastify raw-object document and the ordinary contract companions.
-    const { enforceContractCompanionUpdates } = await loadGovernanceInternals();
-    const changedFiles = [
-      partialDocumentationPath,
-      'docs/CONTEXT.md',
-      'docs/CONTEXT.ko.md',
-      'tooling/governance/verify-platform-consistency-governance.mjs',
-      'tooling/governance/verify-platform-consistency-governance.test.ts',
-    ];
+  ])(
+    'rejects partial Fastify raw-object documentation updates for the %s',
+    async (_label, partialDocumentationPath) => {
+      // Given: one governed Fastify raw-object document and the ordinary contract companions.
+      const { enforceContractCompanionUpdates } = await loadGovernanceInternals();
+      const changedFiles = [
+        partialDocumentationPath,
+        'docs/CONTEXT.md',
+        'docs/CONTEXT.ko.md',
+        'tooling/governance/verify-platform-consistency-governance.mjs',
+        'tooling/governance/verify-platform-consistency-governance.test.ts',
+      ];
 
-    // When: the other governed Fastify raw-object documents are absent.
-    // Then: no individual document can bypass the complete bilingual documentation contract.
-    expect(() => enforceContractCompanionUpdates(changedFiles)).toThrow(
-      /Fastify raw request and response migration docs must include all governed Fastify documentation/u,
-    );
-  });
+      // When: the other governed Fastify raw-object documents are absent.
+      // Then: no individual document can bypass the complete bilingual documentation contract.
+      expect(() => enforceContractCompanionUpdates(changedFiles)).toThrow(
+        /Fastify raw request and response migration docs must include all governed Fastify documentation/u,
+      );
+    },
+  );
 
   it('fails closed when Nest bootstrap migration evidence lacks content snapshots', async () => {
     // Given: a Nest bootstrap migration update with its focused CLI regression.
@@ -2201,15 +2244,9 @@ describe('enforceContractCompanionUpdates', () => {
 
     it('rejects a Queue producer migration with regression evidence but no tooling companion', async () => {
       const { enforceContractCompanionUpdates } = await loadGovernanceInternals();
-      const changedFiles = [
-        ...queueProducerMigrationChangedFiles,
-        ...contextCompanions,
-        regressionCompanion,
-      ];
+      const changedFiles = [...queueProducerMigrationChangedFiles, ...contextCompanions, regressionCompanion];
 
-      expect(() => enforceContractCompanionUpdates(changedFiles)).toThrow(
-        /CI\/tooling enforcement updates/u,
-      );
+      expect(() => enforceContractCompanionUpdates(changedFiles)).toThrow(/CI\/tooling enforcement updates/u);
     });
 
     it('accepts independent tooling and regression companions for a Queue producer migration', async () => {
@@ -2240,21 +2277,10 @@ describe('enforceContractCompanionUpdates', () => {
 
     it('requires CI tooling enforcement for lifecycle multi-provider contract updates', async () => {
       const { enforceContractCompanionUpdates } = await loadGovernanceInternals();
-      const changedFiles = [
-        ...lifecycleChangedFiles,
-        ...contextCompanions,
-        regressionCompanion,
-      ];
+      const changedFiles = [...lifecycleChangedFiles, ...contextCompanions, regressionCompanion];
 
-      expect(() => enforceContractCompanionUpdates(changedFiles)).toThrow(
-        /CI\/tooling enforcement updates/u,
-      );
-      expect(() =>
-        enforceContractCompanionUpdates([
-          ...changedFiles,
-          toolingCompanion,
-        ])
-      ).not.toThrow();
+      expect(() => enforceContractCompanionUpdates(changedFiles)).toThrow(/CI\/tooling enforcement updates/u);
+      expect(() => enforceContractCompanionUpdates([...changedFiles, toolingCompanion])).not.toThrow();
     });
   });
 
@@ -2268,34 +2294,19 @@ describe('enforceContractCompanionUpdates', () => {
       'packages/runtime/README.ko.md',
     ];
     const contextCompanions = ['docs/CONTEXT.md', 'docs/CONTEXT.ko.md'];
-    const regressionCompanions = [
-      'packages/runtime/src/application.test.ts',
-      'packages/runtime/src/bootstrap.test.ts',
-    ];
+    const regressionCompanions = ['packages/runtime/src/application.test.ts', 'packages/runtime/src/bootstrap.test.ts'];
     const toolingCompanion = 'tooling/governance/verify-platform-consistency-governance.test.ts';
 
     it('requires context, regression, and tooling companions for shutdown contract updates', async () => {
       const { enforceContractCompanionUpdates } = await loadGovernanceInternals();
-      const changedFiles = [
-        ...lifecycleChangedFiles,
-        ...regressionCompanions,
-      ];
+      const changedFiles = [...lifecycleChangedFiles, ...regressionCompanions];
 
-      expect(() => enforceContractCompanionUpdates(changedFiles)).toThrow(
-        /docs\/CONTEXT\.md/u,
+      expect(() => enforceContractCompanionUpdates(changedFiles)).toThrow(/docs\/CONTEXT\.md/u);
+      expect(() => enforceContractCompanionUpdates([...changedFiles, ...contextCompanions])).toThrow(
+        /CI\/tooling enforcement updates/u,
       );
       expect(() =>
-        enforceContractCompanionUpdates([
-          ...changedFiles,
-          ...contextCompanions,
-        ])
-      ).toThrow(/CI\/tooling enforcement updates/u);
-      expect(() =>
-        enforceContractCompanionUpdates([
-          ...changedFiles,
-          ...contextCompanions,
-          toolingCompanion,
-        ])
+        enforceContractCompanionUpdates([...changedFiles, ...contextCompanions, toolingCompanion]),
       ).not.toThrow();
     });
   });
@@ -2314,15 +2325,9 @@ describe('enforceContractCompanionUpdates', () => {
 
     // When: bilingual documentation-hub companions are absent or present.
     // Then: either Queue contract surface requires both discoverability updates.
-    expect(() => enforceContractCompanionUpdates(changedFiles)).toThrow(
-      /docs\/CONTEXT\.md and docs\/CONTEXT\.ko\.md/u,
-    );
+    expect(() => enforceContractCompanionUpdates(changedFiles)).toThrow(/docs\/CONTEXT\.md and docs\/CONTEXT\.ko\.md/u);
     expect(() =>
-      enforceContractCompanionUpdates([
-        ...changedFiles,
-        'docs/CONTEXT.md',
-        'docs/CONTEXT.ko.md',
-      ]),
+      enforceContractCompanionUpdates([...changedFiles, 'docs/CONTEXT.md', 'docs/CONTEXT.ko.md']),
     ).not.toThrow();
   });
 
@@ -2413,8 +2418,10 @@ describe('enforceReactPageCatalogContract', () => {
     const variant = original.replace(marker, '');
     expect(variant).not.toBe(original);
 
-    const enforce = () => enforceReactPageCatalogContract((relativePath: string) =>
-      relativePath === path ? variant : readText(relativePath));
+    const enforce = () =>
+      enforceReactPageCatalogContract((relativePath: string) =>
+        relativePath === path ? variant : readText(relativePath),
+      );
 
     expect(enforce).toThrow(/packages\/diagnostics\/src\/studio-contracts\.ts/u);
   });
@@ -2454,8 +2461,11 @@ describe('enforcePassportJsBridgeNestjsMigration', () => {
         continue;
       }
       forEachChild(statement.body, function visit(node): void {
-        if (isCallExpression(node) && isIdentifier(node.expression)
-          && node.expression.text === 'enforcePassportJsBridgeNestjsMigration') {
+        if (
+          isCallExpression(node) &&
+          isIdentifier(node.expression) &&
+          node.expression.text === 'enforcePassportJsBridgeNestjsMigration'
+        ) {
           mainCallsPassportGuard = true;
         }
         forEachChild(node, visit);
@@ -2474,23 +2484,28 @@ describe('enforceSocketIoNodeEngineAlignment', () => {
     expect(() => enforceSocketIoNodeEngineAlignment()).not.toThrow();
   });
 
-  it.each(['>=22.0.0', '>=24.0.0 <27'])('rejects a Socket.IO Node installation gate %s and remains wired into central governance', async (nodeRange) => {
-    const { enforceSocketIoNodeEngineAlignment } = await loadGovernanceInternals();
-    const readText = (relativePath: string) => {
-      if (relativePath === 'packages/socket.io/package.json') {
-        return JSON.stringify({ engines: { node: nodeRange } });
-      }
+  it.each(['>=22.0.0', '>=24.0.0 <27'])(
+    'rejects a Socket.IO Node installation gate %s and remains wired into central governance',
+    async (nodeRange) => {
+      const { enforceSocketIoNodeEngineAlignment } = await loadGovernanceInternals();
+      const readText = (relativePath: string) => {
+        if (relativePath === 'packages/socket.io/package.json') {
+          return JSON.stringify({ engines: { node: nodeRange } });
+        }
 
-      return readGovernanceText(relativePath);
-    };
-    const governanceSource = readFileSync(
-      join(repoRoot, 'tooling/governance/verify-platform-consistency-governance.mjs'),
-      'utf8',
-    );
+        return readGovernanceText(relativePath);
+      };
+      const governanceSource = readFileSync(
+        join(repoRoot, 'tooling/governance/verify-platform-consistency-governance.mjs'),
+        'utf8',
+      );
 
-    expect(() => enforceSocketIoNodeEngineAlignment(readText)).toThrow(/@fluojs\/socket\.io must omit engines\.node/u);
-    expect(governanceSource).toContain('enforceSocketIoNodeEngineAlignment();');
-  });
+      expect(() => enforceSocketIoNodeEngineAlignment(readText)).toThrow(
+        /@fluojs\/socket\.io must omit engines\.node/u,
+      );
+      expect(governanceSource).toContain('enforceSocketIoNodeEngineAlignment();');
+    },
+  );
 });
 
 describe('enforceMandatoryFirstPartyDependencyEngineAlignment', () => {
@@ -2547,10 +2562,12 @@ describe('enforceMandatoryFirstPartyDependencyEngineAlignment', () => {
     );
 
     expect(affectedPackageNames).toEqual(new Set(['@fluojs/cli']));
-    expect(mandatoryProductionImporterPackageNamesForLockfileChange(previousLockfile, devDependencyOnlyMutation))
-      .toEqual(new Set());
-    expect(() => enforceMandatoryFirstPartyDependencyEngineAlignment(readText, affectedPackageNames))
-      .toThrow(/@fluojs\/cli engines\.node >=20\.0\.0 permits Node 20\.0\.0.*@clack\/prompts locked/u);
+    expect(
+      mandatoryProductionImporterPackageNamesForLockfileChange(previousLockfile, devDependencyOnlyMutation),
+    ).toEqual(new Set());
+    expect(() => enforceMandatoryFirstPartyDependencyEngineAlignment(readText, affectedPackageNames)).toThrow(
+      /@fluojs\/cli engines\.node >=20\.0\.0 permits Node 20\.0\.0.*@clack\/prompts locked/u,
+    );
   });
 
   it('rejects a direct third-party production dependency that excludes an advertised Node version', () => {
@@ -2590,9 +2607,9 @@ describe('enforceMandatoryFirstPartyDependencyEngineAlignment', () => {
       });
     };
 
-    expect(() =>
-      enforceMandatoryFirstPartyDependencyEngineAlignment(readText, new Set(['@fluojs/cli'])))
-      .toThrow(/@fluojs\/cli engines\.node >=20\.0\.0 permits Node 20\.0\.0.*@clack\/prompts/u);
+    expect(() => enforceMandatoryFirstPartyDependencyEngineAlignment(readText, new Set(['@fluojs/cli']))).toThrow(
+      /@fluojs\/cli engines\.node >=20\.0\.0 permits Node 20\.0\.0.*@clack\/prompts/u,
+    );
   });
 
   function readTextWithEngineRanges(packageRange: string, dependencyRange: string): (relativePath: string) => string {
@@ -2627,7 +2644,8 @@ describe('enforceMandatoryFirstPartyDependencyEngineAlignment', () => {
       enforceMandatoryFirstPartyDependencyEngineAlignment(
         readTextWithEngineRanges('20', '<=20.0.0'),
         new Set(['@fluojs/prisma']),
-      )).toThrow(/permits Node 20\.0\.1/u);
+      ),
+    ).toThrow(/permits Node 20\.0\.1/u);
   });
 
   it('accepts compatible bare-major package and dependency ranges', () => {
@@ -2635,7 +2653,8 @@ describe('enforceMandatoryFirstPartyDependencyEngineAlignment', () => {
       enforceMandatoryFirstPartyDependencyEngineAlignment(
         readTextWithEngineRanges('20', '20'),
         new Set(['@fluojs/prisma']),
-      )).not.toThrow();
+      ),
+    ).not.toThrow();
   });
 
   it('rejects an explicit partial equality package range that exceeds a full-version dependency', () => {
@@ -2643,7 +2662,8 @@ describe('enforceMandatoryFirstPartyDependencyEngineAlignment', () => {
       enforceMandatoryFirstPartyDependencyEngineAlignment(
         readTextWithEngineRanges('=20', '20.0.0'),
         new Set(['@fluojs/prisma']),
-      )).toThrow(/permits Node 20\.0\.1/u);
+      ),
+    ).toThrow(/permits Node 20\.0\.1/u);
   });
 
   it.each([
@@ -2656,7 +2676,8 @@ describe('enforceMandatoryFirstPartyDependencyEngineAlignment', () => {
       enforceMandatoryFirstPartyDependencyEngineAlignment(
         readTextWithEngineRanges(packageRange, dependencyRange),
         new Set(['@fluojs/prisma']),
-      )).not.toThrow();
+      ),
+    ).not.toThrow();
   });
 
   it('rejects a partial less-than-or-equal package range that exceeds a full-version dependency', () => {
@@ -2664,14 +2685,13 @@ describe('enforceMandatoryFirstPartyDependencyEngineAlignment', () => {
       enforceMandatoryFirstPartyDependencyEngineAlignment(
         readTextWithEngineRanges('<=20', '<=20.0.0'),
         new Set(['@fluojs/prisma']),
-      )).toThrow(/permits Node 20\.999\.999/u);
+      ),
+    ).toThrow(/permits Node 20\.999\.999/u);
   });
 });
 
 describe('enforcePlatformFastifyEngineDocumentation', () => {
-  const fastifyGuidePaths = [
-    'packages/platform-fastify/README.md',
-  ] as const;
+  const fastifyGuidePaths = ['packages/platform-fastify/README.md'] as const;
 
   it('pins the Fastify guide engine range to the platform manifest', async () => {
     const { enforcePlatformFastifyEngineDocumentation } = await loadGovernanceInternals();
@@ -2693,43 +2713,42 @@ describe('enforcePlatformFastifyEngineDocumentation', () => {
       'utf8',
     );
 
-    expect(() => enforcePlatformFastifyEngineDocumentation(readText))
-      .toThrow(/README\.md ## Runtime Requirements section/u);
+    expect(() => enforcePlatformFastifyEngineDocumentation(readText)).toThrow(
+      /README\.md ## Runtime Requirements section/u,
+    );
     expect(governanceSource).toContain('enforcePlatformFastifyEngineDocumentation();');
   });
 
-  it.each(fastifyGuidePaths)(
-    'rejects a level-three Fastify heading in %s',
-    async (targetPath) => {
-      const { enforcePlatformFastifyEngineDocumentation } = await loadGovernanceInternals();
+  it.each(fastifyGuidePaths)('rejects a level-three Fastify heading in %s', async (targetPath) => {
+    const { enforcePlatformFastifyEngineDocumentation } = await loadGovernanceInternals();
 
-      expect(() => enforcePlatformFastifyEngineDocumentation()).not.toThrow();
-      expect(() => enforcePlatformFastifyEngineDocumentation((relativePath) => {
+    expect(() => enforcePlatformFastifyEngineDocumentation()).not.toThrow();
+    expect(() =>
+      enforcePlatformFastifyEngineDocumentation((relativePath) => {
         const content = readFileSync(join(repoRoot, relativePath), 'utf8');
         return relativePath === targetPath
           ? content.replace('## Runtime Requirements', '### Runtime Requirements')
           : content;
-      })).toThrowError(/exactly one ## Runtime Requirements heading; found 0/u);
-    },
-  );
+      }),
+    ).toThrowError(/exactly one ## Runtime Requirements heading; found 0/u);
+  });
 
-  it.each(fastifyGuidePaths)(
-    'rejects an earlier duplicate Fastify heading in %s',
-    async (targetPath) => {
-      const { enforcePlatformFastifyEngineDocumentation } = await loadGovernanceInternals();
+  it.each(fastifyGuidePaths)('rejects an earlier duplicate Fastify heading in %s', async (targetPath) => {
+    const { enforcePlatformFastifyEngineDocumentation } = await loadGovernanceInternals();
 
-      expect(() => enforcePlatformFastifyEngineDocumentation()).not.toThrow();
-      expect(() => enforcePlatformFastifyEngineDocumentation((relativePath) => {
+    expect(() => enforcePlatformFastifyEngineDocumentation()).not.toThrow();
+    expect(() =>
+      enforcePlatformFastifyEngineDocumentation((relativePath) => {
         const content = readFileSync(join(repoRoot, relativePath), 'utf8');
         return relativePath === targetPath
           ? content.replace(
-            '## Runtime Requirements',
-            '## Runtime Requirements\n\n`engines.node >=24.0.0 <27`\n\n## Runtime Requirements',
-          )
+              '## Runtime Requirements',
+              '## Runtime Requirements\n\n`engines.node >=24.0.0 <27`\n\n## Runtime Requirements',
+            )
           : content;
-      })).toThrowError(/exactly one ## Runtime Requirements heading; found 2/u);
-    },
-  );
+      }),
+    ).toThrowError(/exactly one ## Runtime Requirements heading; found 2/u);
+  });
 
   it('rejects Fastify manifest engine drift from the guide section', async () => {
     const { enforcePlatformFastifyEngineDocumentation } = await loadGovernanceInternals();
@@ -2741,8 +2760,9 @@ describe('enforcePlatformFastifyEngineDocumentation', () => {
         : content;
     };
 
-    expect(() => enforcePlatformFastifyEngineDocumentation(readText))
-      .toThrow(/README\.md ## Runtime Requirements section/u);
+    expect(() => enforcePlatformFastifyEngineDocumentation(readText)).toThrow(
+      /README\.md ## Runtime Requirements section/u,
+    );
   });
 });
 
@@ -2759,10 +2779,7 @@ describe('enforcePlatformNodejsEngineDocumentation', () => {
       const content = readFileSync(join(repoRoot, relativePath), 'utf8');
 
       return relativePath === 'packages/platform-nodejs/README.md'
-        ? content.replace(
-          /(## Installation[\s\S]*?)>=24\.0\.0 <27/u,
-          '$1>=24.0.0 <28',
-        )
+        ? content.replace(/(## Installation[\s\S]*?)>=24\.0\.0 <27/u, '$1>=24.0.0 <28')
         : content;
     };
     const governanceSource = readFileSync(
@@ -2770,8 +2787,7 @@ describe('enforcePlatformNodejsEngineDocumentation', () => {
       'utf8',
     );
 
-    expect(() => enforcePlatformNodejsEngineDocumentation(readText))
-      .toThrow(/README\.md ## Installation section/u);
+    expect(() => enforcePlatformNodejsEngineDocumentation(readText)).toThrow(/README\.md ## Installation section/u);
     expect(governanceSource).toContain('enforcePlatformNodejsEngineDocumentation();');
   });
 
@@ -2785,47 +2801,47 @@ describe('enforcePlatformNodejsEngineDocumentation', () => {
         : content;
     };
 
-    expect(() => enforcePlatformNodejsEngineDocumentation(readText))
-      .toThrow(/README\.md ## Installation section must state @fluojs\/platform-nodejs engines\.node >=24\.0\.0 <28\./u);
+    expect(() => enforcePlatformNodejsEngineDocumentation(readText)).toThrow(
+      /README\.md ## Installation section must state @fluojs\/platform-nodejs engines\.node >=24\.0\.0 <28\./u,
+    );
     expect(() => enforcePlatformNodejsEngineDocumentation()).not.toThrow();
   });
 
-  it.each([
-    'packages/platform-nodejs/README.md',
-  ])('rejects a level-three installation heading in %s', async (targetPath) => {
-    const { enforcePlatformNodejsEngineDocumentation } = await loadGovernanceInternals();
-    const readText = (relativePath: string) => {
-      const content = readFileSync(join(repoRoot, relativePath), 'utf8');
+  it.each(['packages/platform-nodejs/README.md'])(
+    'rejects a level-three installation heading in %s',
+    async (targetPath) => {
+      const { enforcePlatformNodejsEngineDocumentation } = await loadGovernanceInternals();
+      const readText = (relativePath: string) => {
+        const content = readFileSync(join(repoRoot, relativePath), 'utf8');
 
-      return relativePath === targetPath
-        ? content.replace('## Installation', '### Installation')
-        : content;
-    };
+        return relativePath === targetPath ? content.replace('## Installation', '### Installation') : content;
+      };
 
-    expect(() => enforcePlatformNodejsEngineDocumentation(readText))
-      .toThrowError(/must include exactly one ## Installation heading; found 0\./u);
-    expect(() => enforcePlatformNodejsEngineDocumentation()).not.toThrow();
-  });
+      expect(() => enforcePlatformNodejsEngineDocumentation(readText)).toThrowError(
+        /must include exactly one ## Installation heading; found 0\./u,
+      );
+      expect(() => enforcePlatformNodejsEngineDocumentation()).not.toThrow();
+    },
+  );
 
-  it.each([
-    'packages/platform-nodejs/README.md',
-  ])('rejects a duplicate installation heading in %s', async (targetPath) => {
-    const { enforcePlatformNodejsEngineDocumentation } = await loadGovernanceInternals();
-    const readText = (relativePath: string) => {
-      const content = readFileSync(join(repoRoot, relativePath), 'utf8');
+  it.each(['packages/platform-nodejs/README.md'])(
+    'rejects a duplicate installation heading in %s',
+    async (targetPath) => {
+      const { enforcePlatformNodejsEngineDocumentation } = await loadGovernanceInternals();
+      const readText = (relativePath: string) => {
+        const content = readFileSync(join(repoRoot, relativePath), 'utf8');
 
-      return relativePath === targetPath
-        ? content.replace(
-          '## Installation',
-          '## Installation\n\n`>=24.0.0 <27`\n\n## Installation',
-        )
-        : content;
-    };
+        return relativePath === targetPath
+          ? content.replace('## Installation', '## Installation\n\n`>=24.0.0 <27`\n\n## Installation')
+          : content;
+      };
 
-    expect(() => enforcePlatformNodejsEngineDocumentation(readText))
-      .toThrowError(/must include exactly one ## Installation heading; found 2\./u);
-    expect(() => enforcePlatformNodejsEngineDocumentation()).not.toThrow();
-  });
+      expect(() => enforcePlatformNodejsEngineDocumentation(readText)).toThrowError(
+        /must include exactly one ## Installation heading; found 2\./u,
+      );
+      expect(() => enforcePlatformNodejsEngineDocumentation()).not.toThrow();
+    },
+  );
 });
 
 describe('enforceHttpCustomMethodContract', () => {
@@ -2838,7 +2854,18 @@ describe('enforceHttpCustomMethodContract', () => {
       expect(isSupportedNodeListenerVersion(version)).toBe(true);
     }
 
-    for (const version of ['20.19.2', '20.19.3', '20.20.0', '21.7.3', '22.0.0', '22.1.0', '22.2.0', '22.21.0', '23.0.0', '27.0.0']) {
+    for (const version of [
+      '20.19.2',
+      '20.19.3',
+      '20.20.0',
+      '21.7.3',
+      '22.0.0',
+      '22.1.0',
+      '22.2.0',
+      '22.21.0',
+      '23.0.0',
+      '27.0.0',
+    ]) {
       expect(isSupportedNodeListenerVersion(version)).toBe(false);
     }
   });
@@ -2852,9 +2879,7 @@ describe('enforceHttpAdapterPortabilityDocumentationContract', () => {
   it('rejects a discoverability document missing a required suite identifier', () => {
     const readText = (relativePath: string) => {
       const content = readGovernanceText(relativePath);
-      return relativePath === 'docs/CONTEXT.md'
-        ? content.replace('assertReportsHttpsStartupUrl(...)', '')
-        : content;
+      return relativePath === 'docs/CONTEXT.md' ? content.replace('assertReportsHttpsStartupUrl(...)', '') : content;
     };
 
     expect(() => enforceHttpAdapterPortabilityDocumentationContract(readText)).toThrow(
@@ -2878,9 +2903,7 @@ describe('enforceHttpAdapterPortabilityDocumentationContract', () => {
   it('rejects removal of the canonical single-byte-range assertion', () => {
     const readText = (relativePath: string) => {
       const content = readGovernanceText(relativePath);
-      return relativePath === 'docs/CONTEXT.md'
-        ? content.replace('assertSupportsSingleByteRanges()', '')
-        : content;
+      return relativePath === 'docs/CONTEXT.md' ? content.replace('assertSupportsSingleByteRanges()', '') : content;
     };
 
     expect(() => enforceHttpAdapterPortabilityDocumentationContract(readText)).toThrow(
@@ -2908,11 +2931,7 @@ describe('enforceNoDirectProcessEnvInOrdinaryPackageSource', () => {
   it('passes when only approved exceptions and tests use process.env', () => {
     expect(() =>
       enforceNoDirectProcessEnvInOrdinaryPackageSource(
-        [
-          'packages/cli/src/cli.ts',
-          'packages/cli/src/new/scaffold.ts',
-          'packages/runtime/src/node.test.ts',
-        ],
+        ['packages/cli/src/cli.ts', 'packages/cli/src/new/scaffold.ts', 'packages/runtime/src/node.test.ts'],
         (path: string) => {
           if (path === 'packages/cli/src/cli.ts') {
             return 'process.env.npm_config_user_agent;\n';
@@ -2975,14 +2994,8 @@ describe('enforceNoNodeGlobalBufferInCloudflareWorkerServices', () => {
 });
 
 describe('enforceHttpRequestGuideContracts', () => {
-  const guardRegressionCases = [
-    'docs/guides/http-request.md',
-    'docs/guides/http-request.ko.md',
-  ] as const;
-  const bunRegressionCases = [
-    'docs/guides/bun-host.md',
-    'docs/guides/bun-host.ko.md',
-  ] as const;
+  const guardRegressionCases = ['docs/guides/http-request.md', 'docs/guides/http-request.ko.md'] as const;
+  const bunRegressionCases = ['docs/guides/bun-host.md', 'docs/guides/bun-host.ko.md'] as const;
 
   it('accepts the current bilingual Guard and Bun request-binding examples', async () => {
     const { enforceHttpRequestGuideContracts } = await loadGovernanceInternals();
@@ -2993,12 +3006,14 @@ describe('enforceHttpRequestGuideContracts', () => {
   it.each(guardRegressionCases)('rejects an additional two-argument Guard signature in %s', async (targetPath) => {
     const { enforceHttpRequestGuideContracts } = await loadGovernanceInternals();
 
-    expect(() => enforceHttpRequestGuideContracts((relativePath) => {
-      const content = readGovernanceText(relativePath);
-      return relativePath === targetPath
-        ? `${content}\n\n\`\`\`typescript\ncanActivate(input, ctx) {\n  return ctx.requestContext.request.headers['x-role'];\n}\n\`\`\`\n`
-        : content;
-    })).toThrowError(/one-argument GuardContext signature/u);
+    expect(() =>
+      enforceHttpRequestGuideContracts((relativePath) => {
+        const content = readGovernanceText(relativePath);
+        return relativePath === targetPath
+          ? `${content}\n\n\`\`\`typescript\ncanActivate(input, ctx) {\n  return ctx.requestContext.request.headers['x-role'];\n}\n\`\`\`\n`
+          : content;
+      }),
+    ).toThrowError(/one-argument GuardContext signature/u);
   });
 
   it.each(bunRegressionCases)(
@@ -3006,17 +3021,23 @@ describe('enforceHttpRequestGuideContracts', () => {
     async (targetPath) => {
       const { enforceHttpRequestGuideContracts } = await loadGovernanceInternals();
 
-      expect(() => enforceHttpRequestGuideContracts((relativePath) => {
-        const content = readGovernanceText(relativePath);
-        return relativePath === targetPath
-          ? content.split(/\n\s*\n/gu).map((paragraph) =>
-            paragraph.includes('`@RequestDto(...)`') &&
-              paragraph.includes('`@FromBody(...)`') &&
-              paragraph.includes('`@FromHeader(...)`')
-              ? '`@RequestDto(...)`, `@FromBody(...)`, and `@FromHeader(...)` stay portable. `RequestContext` is public.'
-              : paragraph).join('\n\n')
-          : content;
-      })).toThrowError(/second controller argument/u);
+      expect(() =>
+        enforceHttpRequestGuideContracts((relativePath) => {
+          const content = readGovernanceText(relativePath);
+          return relativePath === targetPath
+            ? content
+                .split(/\n\s*\n/gu)
+                .map((paragraph) =>
+                  paragraph.includes('`@RequestDto(...)`') &&
+                  paragraph.includes('`@FromBody(...)`') &&
+                  paragraph.includes('`@FromHeader(...)`')
+                    ? '`@RequestDto(...)`, `@FromBody(...)`, and `@FromHeader(...)` stay portable. `RequestContext` is public.'
+                    : paragraph,
+                )
+                .join('\n\n')
+            : content;
+        }),
+      ).toThrowError(/second controller argument/u);
     },
   );
 });
@@ -3031,10 +3052,7 @@ describe('enforceCloudflareWorkersLifecycleDocsSync', () => {
       'packages/platform-cloudflare-workers/README.ko.md',
       'Fetch-time Worker env binding은 bootstrap 중 `ConfigModule.forRoot(...)`로 매핑할 수 있습니다.',
     ],
-    [
-      'docs/guides/worker-host.md',
-      'Map request-bound Worker env into `@fluojs/config` during bootstrap.',
-    ],
+    ['docs/guides/worker-host.md', 'Map request-bound Worker env into `@fluojs/config` during bootstrap.'],
     [
       'docs/guides/worker-host.ko.md',
       'Worker env binding은 매핑해야 하며 `ConfigModule.forRoot(...)` bootstrap provider에서 사용합니다.',
@@ -3051,10 +3069,7 @@ describe('enforceCloudflareWorkersLifecycleDocsSync', () => {
       'packages/platform-cloudflare-workers/README.md',
       'Map request-bound Worker env into `@fluojs/config` during bootstrap.',
     ],
-    [
-      'docs/CONTEXT.md',
-      'Fetch-time Worker env can be mapped into `ConfigModule.forRoot(...)` during bootstrap.',
-    ],
+    ['docs/CONTEXT.md', 'Fetch-time Worker env can be mapped into `ConfigModule.forRoot(...)` during bootstrap.'],
     [
       'docs/CONTEXT.ko.md',
       'Fetch-time Worker env binding은 bootstrap 중 `ConfigModule.forRoot(...)`로 매핑할 수 있습니다.',
@@ -3107,9 +3122,8 @@ describe('enforceCloudflareWorkersLifecycleDocsSync', () => {
     const stale = context.replaceAll(guide, `../packages/platform-cloudflare-workers/README${suffix}`);
     expect(stale).not.toBe(context);
 
-    const readWithStaleLink = (path: string) => path === target
-      ? `${stale}\n<!-- [Environment](${guide}) -->\n`
-      : readGovernanceText(path);
+    const readWithStaleLink = (path: string) =>
+      path === target ? `${stale}\n<!-- [Environment](${guide}) -->\n` : readGovernanceText(path);
 
     expect(() => enforceCloudflareWorkersLifecycleDocsSync(readWithStaleLink)).toThrowError(guide);
   });
@@ -3122,10 +3136,12 @@ describe('enforceCloudflareWorkersLifecycleDocsSync', () => {
     const readText = (relativePath: string): string => {
       const content = readGovernanceText(relativePath);
       if (relativePath !== 'packages/platform-cloudflare-workers/README.md') return content;
-      const wrapped = content.replace(
-        /cannot\s+supply `ConfigModule\.forRoot\(\.\.\.\)` or singleton bootstrap providers/u,
-        'cannot\nsupply `ConfigModule.forRoot(...)` or singleton bootstrap providers',
-      ).replace(/application-shaped\s+values/u, 'application-shaped\nvalues');
+      const wrapped = content
+        .replace(
+          /cannot\s+supply `ConfigModule\.forRoot\(\.\.\.\)` or singleton bootstrap providers/u,
+          'cannot\nsupply `ConfigModule.forRoot(...)` or singleton bootstrap providers',
+        )
+        .replace(/application-shaped\s+values/u, 'application-shaped\nvalues');
       return wrapped;
     };
     expect(() => enforceCloudflareWorkersLifecycleDocsSync(readText)).not.toThrow();
@@ -3147,10 +3163,7 @@ describe('enforceExpressRuntimeMigrationDocsSync', () => {
         return content;
       }
 
-      return content.replace(
-        '): ExpressHttpApplicationAdapter {',
-        '): HttpApplicationAdapter {',
-      );
+      return content.replace('): ExpressHttpApplicationAdapter {', '): HttpApplicationAdapter {');
     };
 
     expect(() => enforceExpressRuntimeMigrationDocsSync(readText)).toThrowError(
@@ -3166,14 +3179,15 @@ describe('enforceExpressRuntimeMigrationDocsSync', () => {
         return content;
       }
 
-      const invalidExample = content.replaceAll('const adapter = ExpressHttpApplicationAdapter.create(', 'const adapter = unknownAdapter(');
+      const invalidExample = content.replaceAll(
+        'const adapter = ExpressHttpApplicationAdapter.create(',
+        'const adapter = unknownAdapter(',
+      );
 
       return `${invalidExample}\n<!-- ExpressHttpApplicationAdapter.create(); adapter.getListenTarget() -->\n`;
     };
 
-    expect(() => enforceExpressRuntimeMigrationDocsSync(readText)).toThrowError(
-      /docs\/guides\/express-listener\.md/,
-    );
+    expect(() => enforceExpressRuntimeMigrationDocsSync(readText)).toThrowError(/docs\/guides\/express-listener\.md/);
   });
 
   it('accepts the synchronized Express runtime and migration guidance', () => {
@@ -3254,44 +3268,51 @@ describe('enforceCoreReferenceBoundaryCompanions', () => {
     ['docs/reference/decorator-defaults.ko.md', 'context.metadata'],
   ])('rejects a missing boundary in %s without a chapter change', async (owner, token) => {
     const { enforceCoreReferenceBoundaryCompanions } = await loadGovernanceInternals();
-    expect(() => enforceCoreReferenceBoundaryCompanions([], (path: string) => {
-      const content = readGovernanceText(path);
-      return path === owner ? content.replaceAll(token, '') : content;
-    })).toThrow(`${owner} must keep ${token}`);
+    expect(() =>
+      enforceCoreReferenceBoundaryCompanions([], (path: string) => {
+        const content = readGovernanceText(path);
+        return path === owner ? content.replaceAll(token, '') : content;
+      }),
+    ).toThrow(`${owner} must keep ${token}`);
   });
   it.each([
     ['docs/reference/core-metadata.md', 'getInjectionSchema', 2],
     ['docs/reference/core-metadata.ko.md', 'getInjectionSchema', 2],
     ['docs/reference/decorator-defaults.md', 'defineInjectionMetadata', 1],
     ['docs/reference/decorator-defaults.ko.md', 'defineInjectionMetadata', 1],
-  ] as const)('resolves injection source citations to the complete declaration in %s', (chapterPath, declarationName, citationCount) => {
-    // Given: the real injection declarations and the chapter's path:line references.
-    const source = createSourceFile(
-      'injection.ts',
-      readFileSync(join(repoRoot, 'packages/core/src/metadata/injection.ts'), 'utf8'),
-      ScriptTarget.Latest,
-      true,
-    );
-    const declaration = source.statements.filter(isFunctionDeclaration)
-      .find((statement) => statement.name?.text === declarationName);
-    if (declaration === undefined) {
-      throw new TypeError(`Expected injection declaration ${declarationName}.`);
-    }
-    const chapter = readFileSync(join(repoRoot, chapterPath), 'utf8');
+  ] as const)(
+    'resolves injection source citations to the complete declaration in %s',
+    (chapterPath, declarationName, citationCount) => {
+      // Given: the real injection declarations and the chapter's path:line references.
+      const source = createSourceFile(
+        'injection.ts',
+        readFileSync(join(repoRoot, 'packages/core/src/metadata/injection.ts'), 'utf8'),
+        ScriptTarget.Latest,
+        true,
+      );
+      const declaration = source.statements
+        .filter(isFunctionDeclaration)
+        .find((statement) => statement.name?.text === declarationName);
+      if (declaration === undefined) {
+        throw new TypeError(`Expected injection declaration ${declarationName}.`);
+      }
+      const chapter = readFileSync(join(repoRoot, chapterPath), 'utf8');
 
-    // When: every citation is resolved to its inclusive source range.
-    const ranges = [...chapter.matchAll(/`path:packages\/core\/src\/metadata\/injection\.ts:(\d+)-(\d+)`/gu)]
-      .map((match) => [Number(match[1]), Number(match[2])]);
+      // When: every citation is resolved to its inclusive source range.
+      const ranges = [...chapter.matchAll(/`path:packages\/core\/src\/metadata\/injection\.ts:(\d+)-(\d+)`/gu)].map(
+        (match) => [Number(match[1]), Number(match[2])],
+      );
 
-    // Then: citations start at the export and end at the declaration's closing brace.
-    expect(ranges).toHaveLength(citationCount);
-    for (const range of ranges) {
-      expect(range).toEqual([
-        source.getLineAndCharacterOfPosition(declaration.getStart(source)).line + 1,
-        source.getLineAndCharacterOfPosition(declaration.getEnd() - 1).line + 1,
-      ]);
-    }
-  });
+      // Then: citations start at the export and end at the declaration's closing brace.
+      expect(ranges).toHaveLength(citationCount);
+      for (const range of ranges) {
+        expect(range).toEqual([
+          source.getLineAndCharacterOfPosition(declaration.getStart(source)).line + 1,
+          source.getLineAndCharacterOfPosition(declaration.getEnd() - 1).line + 1,
+        ]);
+      }
+    },
+  );
 
   it('keeps the advanced metadata key-merge examples synchronized with core source', () => {
     // Given: the authoritative core implementation and both localized chapter mirrors.
@@ -3301,7 +3322,8 @@ describe('enforceCoreReferenceBoundaryCompanions', () => {
 
     // When: the implementation and path-anchored documentation examples are extracted.
     const implementationMatch = /export function mergeMetadataPropertyKeys[\s\S]*?\n\}\n/u.exec(source);
-    const documentedExamplePattern = /`path:packages\/core\/src\/metadata\/shared\.ts:396-417`\n```typescript\n([\s\S]*?)\n```/u;
+    const documentedExamplePattern =
+      /`path:packages\/core\/src\/metadata\/shared\.ts:396-417`\n```typescript\n([\s\S]*?)\n```/u;
     const englishMatch = documentedExamplePattern.exec(english);
     const koreanMatch = documentedExamplePattern.exec(korean);
 
@@ -3365,14 +3387,38 @@ describe('enforceContractCompanionUpdates', () => {
   ] as const;
 
   it.each([
-    ['English architecture contract', 'docs/architecture/http-runtime.md', /http-runtime\.md and docs\/architecture\/http-runtime\.ko\.md/u],
-    ['Korean architecture contract', 'docs/architecture/http-runtime.ko.md', /http-runtime\.md and docs\/architecture\/http-runtime\.ko\.md/u],
+    [
+      'English architecture contract',
+      'docs/architecture/http-runtime.md',
+      /http-runtime\.md and docs\/architecture\/http-runtime\.ko\.md/u,
+    ],
+    [
+      'Korean architecture contract',
+      'docs/architecture/http-runtime.ko.md',
+      /http-runtime\.md and docs\/architecture\/http-runtime\.ko\.md/u,
+    ],
     ['English context companion', 'docs/CONTEXT.md', /docs\/CONTEXT\.md and docs\/CONTEXT\.ko\.md/u],
     ['Korean context companion', 'docs/CONTEXT.ko.md', /docs\/CONTEXT\.md and docs\/CONTEXT\.ko\.md/u],
-    ['governance implementation', 'tooling/governance/verify-platform-consistency-governance.mjs', /verify-platform-consistency-governance\.mjs/u],
-    ['changed-path regression', 'tooling/governance/verify-platform-consistency-governance.test.ts', /verify-platform-consistency-governance\.test\.ts/u],
-    ['canonical HTTP isolation regression', 'tooling/governance/http-runtime-isolation.test.ts', /http-runtime-isolation\.test\.ts/u],
-    ['manual SSE lifecycle regression', 'packages/http/src/dispatch/dispatcher-manual-sse-lifecycle.test.ts', /dispatcher-manual-sse-lifecycle\.test\.ts/u],
+    [
+      'governance implementation',
+      'tooling/governance/verify-platform-consistency-governance.mjs',
+      /verify-platform-consistency-governance\.mjs/u,
+    ],
+    [
+      'changed-path regression',
+      'tooling/governance/verify-platform-consistency-governance.test.ts',
+      /verify-platform-consistency-governance\.test\.ts/u,
+    ],
+    [
+      'canonical HTTP isolation regression',
+      'tooling/governance/http-runtime-isolation.test.ts',
+      /http-runtime-isolation\.test\.ts/u,
+    ],
+    [
+      'manual SSE lifecycle regression',
+      'packages/http/src/dispatch/dispatcher-manual-sse-lifecycle.test.ts',
+      /dispatcher-manual-sse-lifecycle\.test\.ts/u,
+    ],
   ] as const)(
     'rejects removal of the required %s from an HTTP runtime contract change',
     async (_companion, removedPath, expectedError) => {
@@ -3403,19 +3449,20 @@ describe('enforceContractCompanionUpdates', () => {
       'packages/http/src/byte-range-response.ts',
       'packages/http/src/dispatch/byte-range-response.ts',
     ]) {
-      expect(() => enforceContractCompanionUpdates([
-        ...byteRangeRuntimeChange,
-        runtimeSourcePath,
-      ])).toThrow(/byte-range runtime contract changes/u);
+      expect(() => enforceContractCompanionUpdates([...byteRangeRuntimeChange, runtimeSourcePath])).toThrow(
+        /byte-range runtime contract changes/u,
+      );
     }
-    expect(() => enforceContractCompanionUpdates([
-      ...byteRangeRuntimeChange,
-      'packages/http/src/byte-range-response.ts',
-      'packages/http/src/dispatch/conditional-request-policy.test.ts',
-      'packages/http/src/dispatch/byte-range-response.test.ts',
-      'packages/testing/src/portability/http-adapter-portability.ts',
-      'packages/testing/src/portability/http-adapter-portability.test.ts',
-    ])).not.toThrow();
+    expect(() =>
+      enforceContractCompanionUpdates([
+        ...byteRangeRuntimeChange,
+        'packages/http/src/byte-range-response.ts',
+        'packages/http/src/dispatch/conditional-request-policy.test.ts',
+        'packages/http/src/dispatch/byte-range-response.test.ts',
+        'packages/testing/src/portability/http-adapter-portability.ts',
+        'packages/testing/src/portability/http-adapter-portability.test.ts',
+      ]),
+    ).not.toThrow();
   });
 
   it('invokes HTTP lifecycle routing and content enforcement from central governance', () => {
@@ -3443,10 +3490,9 @@ describe('enforceContractCompanionUpdates', () => {
     }
 
     // Then
-    expect([...mainGateCalls]).toEqual(expect.arrayContaining([
-      'enforceContractCompanionUpdates',
-      'enforceHttpRuntimeCancellationAndContextIsolation',
-    ]));
+    expect([...mainGateCalls]).toEqual(
+      expect.arrayContaining(['enforceContractCompanionUpdates', 'enforceHttpRuntimeCancellationAndContextIsolation']),
+    );
   });
 
   it('accepts generic companions for validation migration prose without topic-specific guide coupling', async () => {
@@ -3532,8 +3578,10 @@ describe('enforceContractCompanionUpdates', () => {
   it('requires companions for additive edits inside the bounded #3338 contract region', async () => {
     const { enforceStudioReportBootstrapFailureCompanions } = await loadGovernanceInternals();
     const path = 'docs/reference/toolchain-contract-matrix.md';
-    const region = '<!-- fluo-studio-report-bootstrap-failure-contract: begin -->\\ncontract section\\n<!-- fluo-studio-report-bootstrap-failure-contract: end -->';
-    const changedRegion = '<!-- fluo-studio-report-bootstrap-failure-contract: begin -->\\ncontract section\\nadjacent addition\\n<!-- fluo-studio-report-bootstrap-failure-contract: end -->';
+    const region =
+      '<!-- fluo-studio-report-bootstrap-failure-contract: begin -->\\ncontract section\\n<!-- fluo-studio-report-bootstrap-failure-contract: end -->';
+    const changedRegion =
+      '<!-- fluo-studio-report-bootstrap-failure-contract: begin -->\\ncontract section\\nadjacent addition\\n<!-- fluo-studio-report-bootstrap-failure-contract: end -->';
 
     expect(() =>
       enforceStudioReportBootstrapFailureCompanions([path], {
@@ -3558,9 +3606,7 @@ describe('enforceContractCompanionUpdates', () => {
       ]),
     );
 
-    expect(() =>
-      enforceStudioReportBootstrapFailureCompanions(migrationPaths, snapshots),
-    ).not.toThrow();
+    expect(() => enforceStudioReportBootstrapFailureCompanions(migrationPaths, snapshots)).not.toThrow();
   });
 
   it('requires exact #3338 companions when the sentinel is introduced', async () => {
@@ -3578,7 +3624,10 @@ describe('enforceContractCompanionUpdates', () => {
       exactCompanions.slice(0, 4).map((path) => [
         path,
         {
-          base: path === 'docs/reference/toolchain-contract-matrix.md' ? '' : '<!-- fluo-studio-report-bootstrap-failure-contract: begin -->\n<!-- fluo-studio-report-bootstrap-failure-contract: end -->',
+          base:
+            path === 'docs/reference/toolchain-contract-matrix.md'
+              ? ''
+              : '<!-- fluo-studio-report-bootstrap-failure-contract: begin -->\n<!-- fluo-studio-report-bootstrap-failure-contract: end -->',
           head: '<!-- fluo-studio-report-bootstrap-failure-contract: begin -->\n<!-- fluo-studio-report-bootstrap-failure-contract: end -->',
         },
       ]),
@@ -3590,9 +3639,7 @@ describe('enforceContractCompanionUpdates', () => {
         snapshots,
       ),
     ).toThrowError(/Studio bootstrap-failure guidance/u);
-    expect(() =>
-      enforceStudioReportBootstrapFailureCompanions(exactCompanions, snapshots),
-    ).not.toThrow();
+    expect(() => enforceStudioReportBootstrapFailureCompanions(exactCompanions, snapshots)).not.toThrow();
   });
 
   it('fails closed when a changed #3338 contract path removes the sentinel', async () => {
@@ -3612,7 +3659,8 @@ describe('enforceContractCompanionUpdates', () => {
   it('fails closed when HEAD mixes a canonical pair with a legacy sentinel', async () => {
     const { enforceStudioReportBootstrapFailureCompanions } = await loadGovernanceInternals();
     const path = 'docs/reference/toolchain-contract-matrix.md';
-    const canonicalPair = '<!-- fluo-studio-report-bootstrap-failure-contract: begin -->\n<!-- fluo-studio-report-bootstrap-failure-contract: end -->';
+    const canonicalPair =
+      '<!-- fluo-studio-report-bootstrap-failure-contract: begin -->\n<!-- fluo-studio-report-bootstrap-failure-contract: end -->';
 
     expect(() =>
       enforceStudioReportBootstrapFailureCompanions([path], {
@@ -3627,7 +3675,8 @@ describe('enforceContractCompanionUpdates', () => {
   it('fails closed when BASE mixes a canonical pair with legacy sentinels', async () => {
     const { enforceStudioReportBootstrapFailureCompanions } = await loadGovernanceInternals();
     const path = 'docs/reference/toolchain-contract-matrix.md';
-    const canonicalPair = '<!-- fluo-studio-report-bootstrap-failure-contract: begin -->\n<!-- fluo-studio-report-bootstrap-failure-contract: end -->';
+    const canonicalPair =
+      '<!-- fluo-studio-report-bootstrap-failure-contract: begin -->\n<!-- fluo-studio-report-bootstrap-failure-contract: end -->';
 
     expect(() =>
       enforceStudioReportBootstrapFailureCompanions([path], {
@@ -3669,9 +3718,9 @@ describe('enforceContractCompanionUpdates', () => {
         },
       },
     ]) {
-      expect(() =>
-        enforceStudioReportBootstrapFailureCompanions([path], snapshots),
-      ).toThrowError(/Studio bootstrap-failure guidance/u);
+      expect(() => enforceStudioReportBootstrapFailureCompanions([path], snapshots)).toThrowError(
+        /Studio bootstrap-failure guidance/u,
+      );
     }
   });
 
@@ -3710,9 +3759,9 @@ describe('enforceContractCompanionUpdates', () => {
       ]),
     );
 
-    expect(() =>
-      enforceStudioReportBootstrapFailureCompanions(exactCompanions, snapshots),
-    ).toThrowError(/Studio bootstrap-failure guidance/u);
+    expect(() => enforceStudioReportBootstrapFailureCompanions(exactCompanions, snapshots)).toThrowError(
+      /Studio bootstrap-failure guidance/u,
+    );
   });
 
   it.each([
@@ -3744,9 +3793,9 @@ describe('enforceContractCompanionUpdates', () => {
       ]),
     );
 
-    expect(() =>
-      enforceStudioReportBootstrapFailureCompanions([triggerPath], snapshots),
-    ).toThrowError(/Studio bootstrap-failure guidance/);
+    expect(() => enforceStudioReportBootstrapFailureCompanions([triggerPath], snapshots)).toThrowError(
+      /Studio bootstrap-failure guidance/,
+    );
     for (const missingCompanion of exactCompanions) {
       if (missingCompanion === triggerPath) {
         continue;
@@ -3759,9 +3808,7 @@ describe('enforceContractCompanionUpdates', () => {
         ),
       ).toThrowError(/Studio bootstrap-failure guidance/);
     }
-    expect(() =>
-      enforceStudioReportBootstrapFailureCompanions(exactCompanions, snapshots),
-    ).not.toThrow();
+    expect(() => enforceStudioReportBootstrapFailureCompanions(exactCompanions, snapshots)).not.toThrow();
   });
 
   it('registers the #3338 companion gate in the central governance path', () => {
@@ -3845,26 +3892,27 @@ describe('enforceContractCompanionUpdates', () => {
     // When: either contract section is repeated consecutively.
     // Then: governance rejects the duplicate heading before it can render twice.
     expect(() => enforceOpenApiMigrationDocumentStructure()).not.toThrow();
-    expect(() => enforceOpenApiMigrationDocumentStructure((relativePath) => {
-      const content = readGovernanceText(relativePath);
+    expect(() =>
+      enforceOpenApiMigrationDocumentStructure((relativePath) => {
+        const content = readGovernanceText(relativePath);
 
-      return relativePath === 'docs/getting-started/migrate-from-nestjs.md'
-        ? content.replace(
-          '## OpenAPI Contract Differences',
-          '## OpenAPI Contract Differences\n\n## OpenAPI Contract Differences',
-        )
-        : content;
-    })).toThrow(/migrate-from-nestjs\.md must contain exactly one OpenAPI Contract Differences heading/u);
-    expect(() => enforceOpenApiMigrationDocumentStructure((relativePath) => {
-      const content = readGovernanceText(relativePath);
+        return relativePath === 'docs/getting-started/migrate-from-nestjs.md'
+          ? content.replace(
+              '## OpenAPI Contract Differences',
+              '## OpenAPI Contract Differences\n\n## OpenAPI Contract Differences',
+            )
+          : content;
+      }),
+    ).toThrow(/migrate-from-nestjs\.md must contain exactly one OpenAPI Contract Differences heading/u);
+    expect(() =>
+      enforceOpenApiMigrationDocumentStructure((relativePath) => {
+        const content = readGovernanceText(relativePath);
 
-      return relativePath === 'docs/architecture/openapi-migration.ko.md'
-        ? content.replace(
-          '### 기본 오류 계약',
-          '### 기본 오류 계약\n\n### 기본 오류 계약',
-        )
-        : content;
-    })).toThrow(/openapi-migration\.ko\.md must contain exactly one 기본 오류 계약 heading/u);
+        return relativePath === 'docs/architecture/openapi-migration.ko.md'
+          ? content.replace('### 기본 오류 계약', '### 기본 오류 계약\n\n### 기본 오류 계약')
+          : content;
+      }),
+    ).toThrow(/openapi-migration\.ko\.md must contain exactly one 기본 오류 계약 heading/u);
   });
 
   it.each([
@@ -3877,13 +3925,13 @@ describe('enforceContractCompanionUpdates', () => {
 
     // When: a migration difference marker is removed.
     // Then: governance rejects the incomplete contract.
-    expect(() => enforceOpenApiMigrationDocumentStructure((relativePath) => {
-      const content = readGovernanceText(relativePath);
+    expect(() =>
+      enforceOpenApiMigrationDocumentStructure((relativePath) => {
+        const content = readGovernanceText(relativePath);
 
-      return relativePath === 'docs/getting-started/migrate-from-nestjs.md'
-        ? content.replace(marker, '')
-        : content;
-    })).toThrow(/must retain migration marker/u);
+        return relativePath === 'docs/getting-started/migrate-from-nestjs.md' ? content.replace(marker, '') : content;
+      }),
+    ).toThrow(/must retain migration marker/u);
   });
 
   it('accepts GraphQL contract guidance when bilingual surfaces and regression enforcement change together', async () => {
@@ -4202,10 +4250,7 @@ describe('enforceContractCompanionUpdates', () => {
     const readText = (relativePath: string) => {
       const source = readGovernanceText(relativePath);
       return relativePath === 'packages/email/README.md'
-        ? source.replace(
-            'delivery=direct->pre-rendered,template->rendered',
-            'delivery=direct->pre-rendered',
-          )
+        ? source.replace('delivery=direct->pre-rendered,template->rendered', 'delivery=direct->pre-rendered')
         : source;
     };
 
@@ -4289,9 +4334,7 @@ describe('enforceContractCompanionUpdates', () => {
     'docs/getting-started/migrate-from-nestjs.md',
     'docs/getting-started/migrate-from-nestjs.ko.md',
   ];
-  const emailMigrationSnapshots = (
-    heads: Readonly<Partial<Record<EmailMigrationDocumentPath, string>>> = {},
-  ) => ({
+  const emailMigrationSnapshots = (heads: Readonly<Partial<Record<EmailMigrationDocumentPath, string>>> = {}) => ({
     'packages/email/README.md': {
       base: emailReadmeWithMigrationSection,
       head: heads['packages/email/README.md'] ?? emailReadmeWithMigrationSection,
@@ -4302,15 +4345,11 @@ describe('enforceContractCompanionUpdates', () => {
     },
     'docs/getting-started/migrate-from-nestjs.md': {
       base: emailMigrationGuideWithMigrationSection,
-      head:
-        heads['docs/getting-started/migrate-from-nestjs.md'] ??
-        emailMigrationGuideWithMigrationSection,
+      head: heads['docs/getting-started/migrate-from-nestjs.md'] ?? emailMigrationGuideWithMigrationSection,
     },
     'docs/getting-started/migrate-from-nestjs.ko.md': {
       base: emailMigrationGuideWithMigrationSection,
-      head:
-        heads['docs/getting-started/migrate-from-nestjs.ko.md'] ??
-        emailMigrationGuideWithMigrationSection,
+      head: heads['docs/getting-started/migrate-from-nestjs.ko.md'] ?? emailMigrationGuideWithMigrationSection,
     },
   });
   const completeEmailMigrationCompanions = [
@@ -4340,60 +4379,56 @@ describe('enforceContractCompanionUpdates', () => {
   it.each(emailMigrationDocumentPaths)(
     'does not require Email migration companions for an unrelated %s section edit',
     async (path) => {
-    // Given: only an unrelated section in one governed Email document changes.
-    const { enforceContractCompanionUpdates } = await loadGovernanceInternals();
-    const snapshots = emailMigrationSnapshots({
-      [path]: emailMigrationDocuments[path].replace(
-        'Unrelated prose.',
-        'Install Nodemailer before configuring the Email module.',
-      ),
-    });
+      // Given: only an unrelated section in one governed Email document changes.
+      const { enforceContractCompanionUpdates } = await loadGovernanceInternals();
+      const snapshots = emailMigrationSnapshots({
+        [path]: emailMigrationDocuments[path].replace(
+          'Unrelated prose.',
+          'Install Nodemailer before configuring the Email module.',
+        ),
+      });
 
-    // When / Then: the unchanged marker-bounded migration section does not trigger migration companions.
-    expect(() =>
-      enforceContractCompanionUpdates(changedFilesForUnrelatedEmailDocumentEdit(path), snapshots),
-    ).not.toThrow();
+      // When / Then: the unchanged marker-bounded migration section does not trigger migration companions.
+      expect(() =>
+        enforceContractCompanionUpdates(changedFilesForUnrelatedEmailDocumentEdit(path), snapshots),
+      ).not.toThrow();
     },
   );
 
   it.each(emailMigrationDocumentPaths)(
     'requires all Email migration companions when the %s marker section changes',
     async (path) => {
-    // Given: a marker-bounded migration section mutation with only one document declared.
-    const { enforceContractCompanionUpdates } = await loadGovernanceInternals();
-    const snapshots = emailMigrationSnapshots({
-      [path]: emailMigrationDocuments[path].replace(
-        'delivery=direct->pre-rendered,template->rendered',
-        'delivery=direct->pre-rendered',
-      ),
-    });
+      // Given: a marker-bounded migration section mutation with only one document declared.
+      const { enforceContractCompanionUpdates } = await loadGovernanceInternals();
+      const snapshots = emailMigrationSnapshots({
+        [path]: emailMigrationDocuments[path].replace(
+          'delivery=direct->pre-rendered,template->rendered',
+          'delivery=direct->pre-rendered',
+        ),
+      });
 
-    // When / Then: every migration companion remains mandatory, and the complete set is accepted.
-    expect(() =>
-      enforceContractCompanionUpdates([path], snapshots),
-    ).toThrow(/Email NestJS migration documentation/u);
-    expect(() =>
-      enforceContractCompanionUpdates(completeEmailMigrationCompanions, snapshots),
-    ).not.toThrow();
+      // When / Then: every migration companion remains mandatory, and the complete set is accepted.
+      expect(() => enforceContractCompanionUpdates([path], snapshots)).toThrow(/Email NestJS migration documentation/u);
+      expect(() => enforceContractCompanionUpdates(completeEmailMigrationCompanions, snapshots)).not.toThrow();
     },
   );
 
   it.each(emailMigrationDocumentPaths)('requires Email companions even for a link-only edit in %s', (path) => {
     const base = emailMigrationDocuments[path];
     const head = base.replace('Use `EmailService.send(...)`', 'Use [the delivery API](../guides/email-delivery.md)');
-    expect(() => enforceContractCompanionUpdatesFromSources(
-      changedFilesForUnrelatedEmailDocumentEdit(path),
-      { ...emailMigrationSnapshots(), [path]: { base, head } },
-    )).toThrow('Email NestJS migration documentation');
+    expect(() =>
+      enforceContractCompanionUpdatesFromSources(changedFilesForUnrelatedEmailDocumentEdit(path), {
+        ...emailMigrationSnapshots(),
+        [path]: { base, head },
+      }),
+    ).toThrow('Email NestJS migration documentation');
   });
 
   it.each(emailMigrationDocumentPaths)('fails closed for a governed %s edit without snapshots', async (path) => {
     // Given: a governed Email document path without Git content snapshots.
 
     // When / Then: governance cannot prove the migration section is unchanged.
-    expect(() =>
-      enforceContractCompanionUpdatesFromSources([path]),
-    ).toThrow(/Email NestJS migration documentation/u);
+    expect(() => enforceContractCompanionUpdatesFromSources([path])).toThrow(/Email NestJS migration documentation/u);
   });
 
   it.each(emailMigrationDocumentPaths)('fails closed for malformed %s snapshots', async (path) => {
@@ -4403,9 +4438,7 @@ describe('enforceContractCompanionUpdates', () => {
     Reflect.deleteProperty(snapshots[path], 'head');
 
     // When / Then: governance cannot infer a section-safe edit from malformed evidence.
-    expect(() =>
-      enforceContractCompanionUpdates([path], snapshots),
-    ).toThrow(/Email NestJS migration documentation/u);
+    expect(() => enforceContractCompanionUpdates([path], snapshots)).toThrow(/Email NestJS migration documentation/u);
   });
 
   it('requires all Email migration companions when the enforcement tool changes', async () => {
@@ -4445,10 +4478,7 @@ describe('enforceContractCompanionUpdates', () => {
 
     // When / Then: sharing the parser cannot impose documentation companions by itself.
     expect(() =>
-      enforceContractCompanionUpdates(
-        ['tooling/governance/email-nestjs-migration-docs.mjs'],
-        snapshots,
-      ),
+      enforceContractCompanionUpdates(['tooling/governance/email-nestjs-migration-docs.mjs'], snapshots),
     ).not.toThrow();
   });
 
@@ -4481,9 +4511,9 @@ describe('enforceContractCompanionUpdates', () => {
       'tooling/governance/verify-platform-consistency-governance.test.ts',
     ];
 
-    expect(() => enforceEmailMigrationCompanions(completeCompanions.filter((path) => path !== missingCompanion))).toThrow(
-      /Email NestJS migration documentation/u,
-    );
+    expect(() =>
+      enforceEmailMigrationCompanions(completeCompanions.filter((path) => path !== missingCompanion)),
+    ).toThrow(/Email NestJS migration documentation/u);
   });
 
   it('keeps Slack injected-factory migration limits discoverable across package, migration, context, and guides', () => {
@@ -4769,25 +4799,62 @@ describe('repository governance contracts', () => {
     const fastifyReadme = readGovernanceText('packages/platform-fastify/README.md');
     const fastifyReadmeKo = readGovernanceText('packages/platform-fastify/README.ko.md');
 
-    for (const source of [docsContext, packageSurface, packageChooser, beginnerIntro, beginnerCliSetup, beginnerProduction, fastifyReadme]) {
+    for (const source of [
+      docsContext,
+      packageSurface,
+      packageChooser,
+      beginnerIntro,
+      beginnerCliSetup,
+      beginnerProduction,
+      fastifyReadme,
+    ]) {
       expect(source).toContain(nodeListenerEngineRange);
     }
 
-    for (const source of [docsContextKo, packageSurfaceKo, packageChooserKo, beginnerIntroKo, beginnerCliSetupKo, beginnerProductionKo, fastifyReadmeKo]) {
+    for (const source of [
+      docsContextKo,
+      packageSurfaceKo,
+      packageChooserKo,
+      beginnerIntroKo,
+      beginnerCliSetupKo,
+      beginnerProductionKo,
+      fastifyReadmeKo,
+    ]) {
       expect(source).toContain(nodeListenerEngineRange);
     }
 
-    for (const source of [docsContext, packageSurface, packageChooser, beginnerCliSetup, beginnerProduction, fastifyReadme]) {
+    for (const source of [
+      docsContext,
+      packageSurface,
+      packageChooser,
+      beginnerCliSetup,
+      beginnerProduction,
+      fastifyReadme,
+    ]) {
       expect(source).toContain('https');
       expect(source).toMatch(/TLS|plain HTTP/u);
     }
 
-    for (const source of [docsContextKo, packageSurfaceKo, packageChooserKo, beginnerCliSetupKo, beginnerProductionKo, fastifyReadmeKo]) {
+    for (const source of [
+      docsContextKo,
+      packageSurfaceKo,
+      packageChooserKo,
+      beginnerCliSetupKo,
+      beginnerProductionKo,
+      fastifyReadmeKo,
+    ]) {
       expect(source).toContain('https');
       expect(source).toMatch(/TLS|일반 HTTP/u);
     }
 
-    for (const source of [docsContext, beginnerProduction, fastifyReadme, docsContextKo, beginnerProductionKo, fastifyReadmeKo]) {
+    for (const source of [
+      docsContext,
+      beginnerProduction,
+      fastifyReadme,
+      docsContextKo,
+      beginnerProductionKo,
+      fastifyReadmeKo,
+    ]) {
       expect(source).toContain('FastifyHttpApplicationAdapter.create');
       expect(source).not.toContain('bootstrapFastifyApplication(...)');
       expect(source).not.toContain('runFastifyApplication(...)');
@@ -4797,8 +4864,12 @@ describe('repository governance contracts', () => {
       expect(source).toMatch(/^<!-- packages: .*@fluojs\/platform-fastify.* -->/u);
     }
 
-    expect(docsContext).toContain('https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/guides/runtime-adapters.mdx');
-    expect(docsContextKo).toContain('https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/guides/runtime-adapters.mdx');
+    expect(docsContext).toContain(
+      'https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/guides/runtime-adapters.mdx',
+    );
+    expect(docsContextKo).toContain(
+      'https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/guides/runtime-adapters.mdx',
+    );
 
     expect(fastifyReadme).toContain('`shutdownTimeoutMs: 0` starts Fastify close immediately');
     expect(fastifyReadme).toContain('the wait may time out on the next timer turn');
@@ -4860,9 +4931,18 @@ describe('repository governance contracts', () => {
     const transactionsDoc = readFileSync(resolve(repoRoot, 'docs/architecture/transactions.md'), 'utf8');
     const transactionsDocKo = readFileSync(resolve(repoRoot, 'docs/architecture/transactions.ko.md'), 'utf8');
     const nestMigrationDoc = readFileSync(resolve(repoRoot, 'docs/getting-started/migrate-from-nestjs.md'), 'utf8');
-    const nestMigrationDocKo = readFileSync(resolve(repoRoot, 'docs/getting-started/migrate-from-nestjs.ko.md'), 'utf8');
-    const drizzleGuide = readFileSync(resolve(repoRoot, 'docs/getting-started/migrate-persistence-contracts.md'), 'utf8');
-    const drizzleGuideKo = readFileSync(resolve(repoRoot, 'docs/getting-started/migrate-persistence-contracts.ko.md'), 'utf8');
+    const nestMigrationDocKo = readFileSync(
+      resolve(repoRoot, 'docs/getting-started/migrate-from-nestjs.ko.md'),
+      'utf8',
+    );
+    const drizzleGuide = readFileSync(
+      resolve(repoRoot, 'docs/getting-started/migrate-persistence-contracts.md'),
+      'utf8',
+    );
+    const drizzleGuideKo = readFileSync(
+      resolve(repoRoot, 'docs/getting-started/migrate-persistence-contracts.ko.md'),
+      'utf8',
+    );
     const packageSurface = readFileSync(resolve(repoRoot, 'docs/reference/package-surface.md'), 'utf8');
     const packageSurfaceKo = readFileSync(resolve(repoRoot, 'docs/reference/package-surface.ko.md'), 'utf8');
     const packageChooser = readFileSync(resolve(repoRoot, 'docs/reference/package-chooser.md'), 'utf8');
@@ -4958,9 +5038,7 @@ describe('repository governance contracts', () => {
       return relativePath === path ? content.replaceAll(identifier, '') : content;
     };
 
-    expect(() => enforceCanonicalRuntimeMatrixReferences(readText)).toThrow(
-      /conditional Bun async-driver boundary/u,
-    );
+    expect(() => enforceCanonicalRuntimeMatrixReferences(readText)).toThrow(/conditional Bun async-driver boundary/u);
   });
 
   it('keeps compatible-copy transaction capability provenance synchronized across transaction docs', () => {
@@ -4988,22 +5066,45 @@ describe('repository governance contracts', () => {
     const transactionsDoc = readFileSync(resolve(repoRoot, 'docs/architecture/transactions.md'), 'utf8');
     const transactionsDocKo = readFileSync(resolve(repoRoot, 'docs/architecture/transactions.ko.md'), 'utf8');
     const nestMigrationDoc = readFileSync(resolve(repoRoot, 'docs/getting-started/migrate-from-nestjs.md'), 'utf8');
-    const nestMigrationDocKo = readFileSync(resolve(repoRoot, 'docs/getting-started/migrate-from-nestjs.ko.md'), 'utf8');
-    const mongooseGuide = readFileSync(resolve(repoRoot, 'docs/getting-started/migrate-persistence-contracts.md'), 'utf8');
-    const mongooseGuideKo = readFileSync(resolve(repoRoot, 'docs/getting-started/migrate-persistence-contracts.ko.md'), 'utf8');
+    const nestMigrationDocKo = readFileSync(
+      resolve(repoRoot, 'docs/getting-started/migrate-from-nestjs.ko.md'),
+      'utf8',
+    );
+    const mongooseGuide = readFileSync(
+      resolve(repoRoot, 'docs/getting-started/migrate-persistence-contracts.md'),
+      'utf8',
+    );
+    const mongooseGuideKo = readFileSync(
+      resolve(repoRoot, 'docs/getting-started/migrate-persistence-contracts.ko.md'),
+      'utf8',
+    );
     const packageSurface = readFileSync(resolve(repoRoot, 'docs/reference/package-surface.md'), 'utf8');
     const packageSurfaceKo = readFileSync(resolve(repoRoot, 'docs/reference/package-surface.ko.md'), 'utf8');
     const mongooseReadme = readGovernanceText('packages/mongoose/README.md');
     const mongooseReadmeKo = readGovernanceText('packages/mongoose/README.ko.md');
 
-    for (const source of [docsContext, transactionsDoc, nestMigrationDoc, mongooseGuide, packageSurface, mongooseReadme]) {
+    for (const source of [
+      docsContext,
+      transactionsDoc,
+      nestMigrationDoc,
+      mongooseGuide,
+      packageSurface,
+      mongooseReadme,
+    ]) {
       expect(source).toContain('create`');
       expect(source).toContain('findOne`');
       expect(source).toContain('aggregate`');
       expect(source).toContain('bulkWrite`');
     }
 
-    for (const source of [docsContextKo, transactionsDocKo, nestMigrationDocKo, mongooseGuideKo, packageSurfaceKo, mongooseReadmeKo]) {
+    for (const source of [
+      docsContextKo,
+      transactionsDocKo,
+      nestMigrationDocKo,
+      mongooseGuideKo,
+      packageSurfaceKo,
+      mongooseReadmeKo,
+    ]) {
       expect(source).toContain('create`');
       expect(source).toContain('findOne`');
       expect(source).toContain('aggregate`');
@@ -5012,14 +5113,30 @@ describe('repository governance contracts', () => {
 
     expect(transactionsDoc).toContain('Unsupported model methods, `doc.save()`');
     expect(transactionsDocKo).toContain('지원되지 않는 model 메서드, `doc.save()`');
-    expect(nestMigrationDoc).toContain('Mongoose transaction migration is not an interceptor-for-interceptor replacement');
+    expect(nestMigrationDoc).toContain(
+      'Mongoose transaction migration is not an interceptor-for-interceptor replacement',
+    );
     expect(nestMigrationDocKo).toContain('Mongoose transaction migration은 interceptor-for-interceptor 치환이 아니다');
-    for (const source of [docsContext, transactionsDoc, nestMigrationDoc, mongooseGuide, packageSurface, mongooseReadme]) {
+    for (const source of [
+      docsContext,
+      transactionsDoc,
+      nestMigrationDoc,
+      mongooseGuide,
+      packageSurface,
+      mongooseReadme,
+    ]) {
       expect(source).toMatch(/concrete (?:Mongoose )?connection/u);
       expect(source).toContain('fail-open');
       expect(source).toContain('strictTransactions');
     }
-    for (const source of [docsContextKo, transactionsDocKo, nestMigrationDocKo, mongooseGuideKo, packageSurfaceKo, mongooseReadmeKo]) {
+    for (const source of [
+      docsContextKo,
+      transactionsDocKo,
+      nestMigrationDocKo,
+      mongooseGuideKo,
+      packageSurfaceKo,
+      mongooseReadmeKo,
+    ]) {
       expect(source).toMatch(/concrete (?:Mongoose )?connection/u);
       expect(source).toContain('fail-open');
       expect(source).toContain('strictTransactions');
@@ -5093,11 +5210,21 @@ describe('repository governance contracts', () => {
     expect(ciWorkflow).toContain('--aggregate');
     expect(nodeWorkflow).toContain('verification-runner.mjs --plan');
     expect(nodeWorkflow).toContain('fetch-depth: 0');
-    expect(capabilities).toEqual(expect.arrayContaining([
-      'platform-governance', 'studio-browser',
-      'packages-1', 'packages-2', 'packages-3', 'packages-4',
-      'tooling-1', 'tooling-2', 'apps', 'examples', 'runtime-floor',
-    ]));
+    expect(capabilities).toEqual(
+      expect.arrayContaining([
+        'platform-governance',
+        'studio-browser',
+        'packages-1',
+        'packages-2',
+        'packages-3',
+        'packages-4',
+        'tooling-1',
+        'tooling-2',
+        'apps',
+        'examples',
+        'runtime-floor',
+      ]),
+    );
     expect(args).toContain('verify:platform-consistency-governance');
     expect(args).toContain('typecheck');
     expect(args).toContain('lint');
@@ -5115,7 +5242,8 @@ describe('repository governance contracts', () => {
 
     // When
     const docsTasks = catalog.tasks.filter(({ commands }) =>
-      commands.some(({ executable, argv }) => executable === 'pnpm' && argv.join(' ') === 'verify:docs'));
+      commands.some(({ executable, argv }) => executable === 'pnpm' && argv.join(' ') === 'verify:docs'),
+    );
 
     // Then
     expect(docsTasks.map(({ id }) => id)).toEqual(['static']);
@@ -5167,7 +5295,10 @@ describe('repository governance contracts', () => {
   });
 
   it('keeps the legacy single-package workflow disabled for publish authority', () => {
-    const legacyReleaseWorkflow = readFileSync(resolve(repoRoot, '.github/workflows/release-single-package.yml'), 'utf8');
+    const legacyReleaseWorkflow = readFileSync(
+      resolve(repoRoot, '.github/workflows/release-single-package.yml'),
+      'utf8',
+    );
 
     expect(legacyReleaseWorkflow).toContain('name: Deprecated single-package release');
     expect(legacyReleaseWorkflow).toContain('This workflow is deprecated and cannot publish packages');
@@ -5447,7 +5578,16 @@ describe('package surface CQRS responsibility discoverability', () => {
       expect(markdown).toContain('event-bus');
     }
 
-    for (const markdown of [englishContext, koreanContext, englishSurface, koreanSurface, englishArchitecture, koreanArchitecture, englishReadme, koreanReadme]) {
+    for (const markdown of [
+      englishContext,
+      koreanContext,
+      englishSurface,
+      koreanSurface,
+      englishArchitecture,
+      koreanArchitecture,
+      englishReadme,
+      koreanReadme,
+    ]) {
       expect(markdown).toContain('CqrsDispatchContext');
       expect(markdown).toContain('opaque');
       expect(markdown).toContain('CqrsModule.forRoot(...)');
@@ -5475,7 +5615,14 @@ describe('package surface event-bus responsibility discoverability', () => {
     const englishReadme = readGovernanceText('packages/event-bus/README.md');
     const koreanReadme = readGovernanceText('packages/event-bus/README.ko.md');
 
-    for (const markdown of [englishContext, koreanContext, englishSurface, koreanSurface, englishReadme, koreanReadme]) {
+    for (const markdown of [
+      englishContext,
+      koreanContext,
+      englishSurface,
+      koreanSurface,
+      englishReadme,
+      koreanReadme,
+    ]) {
       expect(markdown).toContain('@fluojs/event-bus');
       expect(markdown).toContain('EventBusModule.forRoot({ global?');
       expect(markdown).toContain('@fluojs/event-bus/redis');
@@ -5511,7 +5658,10 @@ describe('Vite decorator tooling discoverability', () => {
     const englishViteReadme = readGovernanceText('packages/vite/README.md');
     const koreanContext = readFileSync(join(repoRoot, 'docs/CONTEXT.ko.md'), 'utf8');
     const koreanChooser = readFileSync(join(repoRoot, 'docs/reference/package-chooser.ko.md'), 'utf8');
-    const koreanToolchainMatrix = readFileSync(join(repoRoot, 'docs/reference/toolchain-contract-matrix.ko.md'), 'utf8');
+    const koreanToolchainMatrix = readFileSync(
+      join(repoRoot, 'docs/reference/toolchain-contract-matrix.ko.md'),
+      'utf8',
+    );
     const koreanViteReadme = readGovernanceText('packages/vite/README.ko.md');
     const englishDocs = [
       englishContext,
@@ -5593,7 +5743,14 @@ describe('i18n subpath discoverability', () => {
     const englishChooser = readFileSync(join(repoRoot, 'docs/reference/package-chooser.md'), 'utf8');
     const koreanChooser = readFileSync(join(repoRoot, 'docs/reference/package-chooser.ko.md'), 'utf8');
 
-    for (const markdown of [englishContext, koreanContext, englishSurface, koreanSurface, englishChooser, koreanChooser]) {
+    for (const markdown of [
+      englishContext,
+      koreanContext,
+      englishSurface,
+      koreanSurface,
+      englishChooser,
+      koreanChooser,
+    ]) {
       expect(markdown).toContain('@fluojs/i18n/icu');
       expect(markdown).toContain('@fluojs/i18n/http');
       expect(markdown).toContain('@fluojs/i18n/adapters');
@@ -5647,7 +5804,14 @@ describe('serialization package discoverability', () => {
     const englishChooser = readFileSync(join(repoRoot, 'docs/reference/package-chooser.md'), 'utf8');
     const koreanChooser = readFileSync(join(repoRoot, 'docs/reference/package-chooser.ko.md'), 'utf8');
 
-    for (const markdown of [englishContext, koreanContext, englishSurface, koreanSurface, englishChooser, koreanChooser]) {
+    for (const markdown of [
+      englishContext,
+      koreanContext,
+      englishSurface,
+      koreanSurface,
+      englishChooser,
+      koreanChooser,
+    ]) {
       expect(markdown).toContain('@fluojs/serialization');
       expect(markdown).toContain('response');
       expect(markdown).toContain('DTO');
@@ -5819,17 +5983,15 @@ describe('Queue lifecycle and migration discoverability', () => {
   });
 
   it('rejects a source mutation that stops preferring compatible reject owners', () => {
-    const sources = withQueueWorkerOwnershipSourceMutation(
-      'packages/queue/src/worker-ownership.ts',
-      (source) =>
-        source.replace(
-          [
-            'const existingOwner =',
-            "        compatibleOwners.find((owner) => owner.ownershipEnforcement === 'reject') ??",
-            '        compatibleOwners[0];',
-          ].join('\n'),
-          'const existingOwner = compatibleOwners[0];',
-        ),
+    const sources = withQueueWorkerOwnershipSourceMutation('packages/queue/src/worker-ownership.ts', (source) =>
+      source.replace(
+        [
+          'const existingOwner =',
+          "        compatibleOwners.find((owner) => owner.ownershipEnforcement === 'reject') ??",
+          '        compatibleOwners[0];',
+        ].join('\n'),
+        'const existingOwner = compatibleOwners[0];',
+      ),
     );
 
     expect(() => enforceQueueWorkerOwnershipContractFromSources(sources)).toThrow(
@@ -5838,21 +6000,19 @@ describe('Queue lifecycle and migration discoverability', () => {
   });
 
   it('rejects a source mutation that removes the missing-namespace logger warning', () => {
-    const sources = withQueueWorkerOwnershipSourceMutation(
-      'packages/queue/src/worker-ownership.ts',
-      (source) =>
-        source.replace(
-          [
-            '    if (ownershipNamespace === undefined) {',
-            '      logger.warn(',
-            '        `Queue ownership namespace is unconfigured for scope "${moduleContext.scope}". Set QueueModule.forRoot({ ownershipNamespace }) to a stable identity shared only by registrations that use the same BullMQ backend.`,',
-            "        'QueueLifecycleService',",
-            '      );',
-            '    }',
-            '',
-          ].join('\n'),
+    const sources = withQueueWorkerOwnershipSourceMutation('packages/queue/src/worker-ownership.ts', (source) =>
+      source.replace(
+        [
+          '    if (ownershipNamespace === undefined) {',
+          '      logger.warn(',
+          '        `Queue ownership namespace is unconfigured for scope "${moduleContext.scope}". Set QueueModule.forRoot({ ownershipNamespace }) to a stable identity shared only by registrations that use the same BullMQ backend.`,',
+          "        'QueueLifecycleService',",
+          '      );',
+          '    }',
           '',
-        ),
+        ].join('\n'),
+        '',
+      ),
     );
 
     expect(() => enforceQueueWorkerOwnershipContractFromSources(sources)).toThrow(
@@ -5869,15 +6029,13 @@ describe('Queue lifecycle and migration discoverability', () => {
       '      );',
       '    }',
     ].join('\n');
-    const sources = withQueueWorkerOwnershipSourceMutation(
-      'packages/queue/src/worker-ownership.ts',
-      (source) =>
-        source
-          .replace(`${diagnosticBlock}\n\n`, '')
-          .replace(
-            '    for (const descriptor of descriptors.values()) {\n',
-            `    for (const descriptor of descriptors.values()) {\n${diagnosticBlock}\n`,
-          ),
+    const sources = withQueueWorkerOwnershipSourceMutation('packages/queue/src/worker-ownership.ts', (source) =>
+      source
+        .replace(`${diagnosticBlock}\n\n`, '')
+        .replace(
+          '    for (const descriptor of descriptors.values()) {\n',
+          `    for (const descriptor of descriptors.values()) {\n${diagnosticBlock}\n`,
+        ),
     );
 
     expect(() => enforceQueueWorkerOwnershipContractFromSources(sources)).toThrow(
@@ -5886,13 +6044,11 @@ describe('Queue lifecycle and migration discoverability', () => {
   });
 
   it('rejects a source mutation that derives ownership identity from DI clientName', () => {
-    const sources = withQueueWorkerOwnershipSourceMutation(
-      'packages/queue/src/worker-ownership.ts',
-      (source) =>
-        source.replace(
-          'const ownershipNamespace = moduleContext.options.ownershipNamespace;',
-          'const ownershipNamespace = moduleContext.options.clientName;',
-        ),
+    const sources = withQueueWorkerOwnershipSourceMutation('packages/queue/src/worker-ownership.ts', (source) =>
+      source.replace(
+        'const ownershipNamespace = moduleContext.options.ownershipNamespace;',
+        'const ownershipNamespace = moduleContext.options.clientName;',
+      ),
     );
 
     expect(() => enforceQueueWorkerOwnershipContractFromSources(sources)).toThrow(
@@ -5902,19 +6058,16 @@ describe('Queue lifecycle and migration discoverability', () => {
 
   it('rejects a source mutation that removes the later-owner pre-resource assertion', () => {
     const laterOwnerTitle = 'rejects when an unconfigured registration collides with a later reject owner';
-    const sources = withQueueWorkerOwnershipSourceMutation(
-      'packages/queue/src/worker-ownership.test.ts',
-      (source) => {
-        const testStart = source.indexOf(`it('${laterOwnerTitle}',`);
-        const nextTestStart = source.indexOf("\n  it('", testStart + 1);
-        const testSource = source.slice(testStart, nextTestStart === -1 ? undefined : nextTestStart);
+    const sources = withQueueWorkerOwnershipSourceMutation('packages/queue/src/worker-ownership.test.ts', (source) => {
+      const testStart = source.indexOf(`it('${laterOwnerTitle}',`);
+      const nextTestStart = source.indexOf("\n  it('", testStart + 1);
+      const testSource = source.slice(testStart, nextTestStart === -1 ? undefined : nextTestStart);
 
-        return `${source.slice(0, testStart)}${testSource.replace(
-          '      expect(bullmqState.queueNames).toEqual([]);\n',
-          '',
-        )}${source.slice(nextTestStart === -1 ? source.length : nextTestStart)}`;
-      },
-    );
+      return `${source.slice(0, testStart)}${testSource.replace(
+        '      expect(bullmqState.queueNames).toEqual([]);\n',
+        '',
+      )}${source.slice(nextTestStart === -1 ? source.length : nextTestStart)}`;
+    });
 
     expect(() => enforceQueueWorkerOwnershipContractFromSources(sources)).toThrow(
       'Queue ownership regression "rejects when an unconfigured registration collides with a later reject owner" must assert no BullMQ queues are created before rejection.',
@@ -5922,9 +6075,8 @@ describe('Queue lifecycle and migration discoverability', () => {
   });
 
   it('rejects a source mutation that strips Queue ownership meaning from the English package-surface bullet', () => {
-    const sources = withQueueWorkerOwnershipSourceMutation(
-      'docs/reference/package-surface.md',
-      (source) => source.replace('2.x compatibility diagnostics by default, ', ''),
+    const sources = withQueueWorkerOwnershipSourceMutation('docs/reference/package-surface.md', (source) =>
+      source.replace('2.x compatibility diagnostics by default, ', ''),
     );
 
     expect(() => enforceQueueWorkerOwnershipContractFromSources(sources)).toThrow(
@@ -5934,20 +6086,17 @@ describe('Queue lifecycle and migration discoverability', () => {
 
   it('rejects a duplicate English Queue package-surface bullet even when the first decoy is compliant', () => {
     const anchor = '- **`@fluojs/queue`**:';
-    const sources = withQueueWorkerOwnershipSourceMutation(
-      'docs/reference/package-surface.md',
-      (source) => {
-        const queueBullet = source.split('\n').find((line) => line.startsWith(anchor));
-        if (queueBullet === undefined) {
-          throw new TypeError('Expected the English Queue package-surface bullet.');
-        }
+    const sources = withQueueWorkerOwnershipSourceMutation('docs/reference/package-surface.md', (source) => {
+      const queueBullet = source.split('\n').find((line) => line.startsWith(anchor));
+      if (queueBullet === undefined) {
+        throw new TypeError('Expected the English Queue package-surface bullet.');
+      }
 
-        return source.replace(
-          queueBullet,
-          `${queueBullet}\n${queueBullet.replace('2.x compatibility diagnostics by default, ', '')}`,
-        );
-      },
-    );
+      return source.replace(
+        queueBullet,
+        `${queueBullet}\n${queueBullet.replace('2.x compatibility diagnostics by default, ', '')}`,
+      );
+    });
 
     expect(() => enforceQueueWorkerOwnershipContractFromSources(sources)).toThrow(
       'docs/reference/package-surface.md Queue package-surface bullet anchor must occur exactly once; observed 2.',
@@ -5956,20 +6105,17 @@ describe('Queue lifecycle and migration discoverability', () => {
 
   it('rejects a duplicate Korean Queue package-surface bullet even when the first decoy is compliant', () => {
     const anchor = '- **`@fluojs/queue`**:';
-    const sources = withQueueWorkerOwnershipSourceMutation(
-      'docs/reference/package-surface.ko.md',
-      (source) => {
-        const queueBullet = source.split('\n').find((line) => line.startsWith(anchor));
-        if (queueBullet === undefined) {
-          throw new TypeError('Expected the Korean Queue package-surface bullet.');
-        }
+    const sources = withQueueWorkerOwnershipSourceMutation('docs/reference/package-surface.ko.md', (source) => {
+      const queueBullet = source.split('\n').find((line) => line.startsWith(anchor));
+      if (queueBullet === undefined) {
+        throw new TypeError('Expected the Korean Queue package-surface bullet.');
+      }
 
-        return source.replace(
-          queueBullet,
-          `${queueBullet}\n${queueBullet.replace('기본 2.x compatibility diagnostic, ', '')}`,
-        );
-      },
-    );
+      return source.replace(
+        queueBullet,
+        `${queueBullet}\n${queueBullet.replace('기본 2.x compatibility diagnostic, ', '')}`,
+      );
+    });
 
     expect(() => enforceQueueWorkerOwnershipContractFromSources(sources)).toThrow(
       'docs/reference/package-surface.ko.md Queue package-surface bullet anchor must occur exactly once; observed 2.',
@@ -5977,21 +6123,17 @@ describe('Queue lifecycle and migration discoverability', () => {
   });
 
   it('rejects a duplicate regression declaration even when the first decoy keeps the pre-resource assertion', () => {
-    const regressionTitle =
-      'rejects when an unconfigured registration collides with a later reject owner';
-    const sources = withQueueWorkerOwnershipSourceMutation(
-      'packages/queue/src/worker-ownership.test.ts',
-      (source) => {
-        const testStart = source.indexOf(`it('${regressionTitle}',`);
-        const nextTestStart = source.indexOf("\n  it('", testStart + 1);
-        const testSource = source.slice(testStart, nextTestStart === -1 ? undefined : nextTestStart);
+    const regressionTitle = 'rejects when an unconfigured registration collides with a later reject owner';
+    const sources = withQueueWorkerOwnershipSourceMutation('packages/queue/src/worker-ownership.test.ts', (source) => {
+      const testStart = source.indexOf(`it('${regressionTitle}',`);
+      const nextTestStart = source.indexOf("\n  it('", testStart + 1);
+      const testSource = source.slice(testStart, nextTestStart === -1 ? undefined : nextTestStart);
 
-        return `${source.slice(0, testStart)}${testSource}\n  ${testSource.replace(
-          '      expect(bullmqState.queueNames).toEqual([]);\n',
-          '',
-        )}${source.slice(nextTestStart === -1 ? source.length : nextTestStart)}`;
-      },
-    );
+      return `${source.slice(0, testStart)}${testSource}\n  ${testSource.replace(
+        '      expect(bullmqState.queueNames).toEqual([]);\n',
+        '',
+      )}${source.slice(nextTestStart === -1 ? source.length : nextTestStart)}`;
+    });
 
     expect(() => enforceQueueWorkerOwnershipContractFromSources(sources)).toThrow(
       'Queue ownership regression "rejects when an unconfigured registration collides with a later reject owner" test declaration must occur exactly once; observed 2.',
@@ -6003,13 +6145,21 @@ describe('Queue lifecycle and migration discoverability', () => {
       extractMarkdownLine(englishContext, 'Queue lifecycle'),
       extractMarkdownSection(englishReadme, '# Migrating from NestJS Queue Workers'),
       extractMarkdownSection(englishChapter, '## Migrating queue workers'),
-      extractMarkdownLines(englishMigration, ['| `@nestjs/bull`', '- Queue migration', '- Queue owns processor lifecycle']),
+      extractMarkdownLines(englishMigration, [
+        '| `@nestjs/bull`',
+        '- Queue migration',
+        '- Queue owns processor lifecycle',
+      ]),
     ];
     const koreanQueueMigrationRegions = [
       extractMarkdownLine(koreanContext, 'Queue lifecycle'),
       extractMarkdownSection(koreanReadme, '# NestJS Queue Worker에서 마이그레이션'),
       extractMarkdownSection(koreanChapter, '## Queue worker 이전'),
-      extractMarkdownLines(koreanMigration, ['| `@Processor(...)`', '- Queue migration', '- Queue는 processor lifecycle']),
+      extractMarkdownLines(koreanMigration, [
+        '| `@Processor(...)`',
+        '- Queue migration',
+        '- Queue는 processor lifecycle',
+      ]),
     ];
 
     for (const queueRegion of [...englishQueueMigrationRegions, ...koreanQueueMigrationRegions]) {
@@ -6032,7 +6182,9 @@ describe('Queue lifecycle and migration discoverability', () => {
     for (const queueRegion of englishQueueMigrationRegions) {
       expect(queueRegion).toMatch(/reachab/u);
       expect(queueRegion).toContain('Redis');
-      expect(queueRegion).toMatch(/does not (?:read|consume|interpret)[^.]*NestJS[^.]*metadata|cannot[^.]*metadata compatible/u);
+      expect(queueRegion).toMatch(
+        /does not (?:read|consume|interpret)[^.]*NestJS[^.]*metadata|cannot[^.]*metadata compatible/u,
+      );
     }
 
     for (const queueRegion of koreanQueueMigrationRegions) {
@@ -6058,7 +6210,16 @@ describe('Notifications discoverability', () => {
   const koreanMigration = readFileSync(join(repoRoot, 'docs/getting-started/migrate-from-nestjs.ko.md'), 'utf8');
 
   it('keeps async registration, batch dispatch, queue, lifecycle, and status APIs discoverable across governed docs', () => {
-    for (const content of [englishSurface, koreanSurface, englishContext, koreanContext, englishReadme, koreanReadme, englishChapter, koreanChapter]) {
+    for (const content of [
+      englishSurface,
+      koreanSurface,
+      englishContext,
+      koreanContext,
+      englishReadme,
+      koreanReadme,
+      englishChapter,
+      koreanChapter,
+    ]) {
       expect(content).toContain('NotificationsModule.forRoot');
       expect(content).toContain('forRootAsync');
       expect(content).toContain('global: false');
@@ -6066,7 +6227,14 @@ describe('Notifications discoverability', () => {
       expect(content).toContain('createNotificationsPlatformStatusSnapshot(...)');
     }
 
-    for (const content of [englishSurface, koreanSurface, englishContext, koreanContext, englishChapter, koreanChapter]) {
+    for (const content of [
+      englishSurface,
+      koreanSurface,
+      englishContext,
+      koreanContext,
+      englishChapter,
+      koreanChapter,
+    ]) {
       expect(content).toContain('NotificationsService.createPlatformStatusSnapshot()');
       expect(content).toMatch(/queue.*event-bus|event-bus.*queue/u);
     }
@@ -6082,7 +6250,9 @@ describe('Notifications discoverability', () => {
       expect(content).toContain('NotificationChannel');
       expect(content).toContain('channels');
       expect(content).toContain('global: false');
-      expect(content).toMatch(/provider[- ]discovery|provider metadata|decorator[- ]metadata|emitted metadata|emitDecoratorMetadata/u);
+      expect(content).toMatch(
+        /provider[- ]discovery|provider metadata|decorator[- ]metadata|emitted metadata|emitDecoratorMetadata/u,
+      );
       expect(content).toMatch(/application-owned|externally managed|outside the foundation package/u);
     }
 
@@ -6113,14 +6283,16 @@ describe('Cron scheduling discoverability', () => {
   }
 
   function extractMarkdownLines(markdown: string, markers: readonly string[]): string {
-    return markers.map((marker) => {
-      const line = markdown.split('\n').find((candidate) => candidate.includes(marker));
-      if (line === undefined) {
-        throw new TypeError(`Expected Cron documentation line containing "${marker}".`);
-      }
+    return markers
+      .map((marker) => {
+        const line = markdown.split('\n').find((candidate) => candidate.includes(marker));
+        if (line === undefined) {
+          throw new TypeError(`Expected Cron documentation line containing "${marker}".`);
+        }
 
-      return line;
-    }).join('\n');
+        return line;
+      })
+      .join('\n');
   }
 
   const englishContext = readFileSync(join(repoRoot, 'docs/CONTEXT.md'), 'utf8');
@@ -6340,9 +6512,7 @@ describe('WebSockets runtime subpath discoverability', () => {
   });
 
   function readWithMutation(path: string, content: string): (relativePath: string) => string {
-    return (relativePath) => relativePath === path
-      ? content
-      : readGovernanceText(relativePath);
+    return (relativePath) => (relativePath === path ? content : readGovernanceText(relativePath));
   }
 
   it('enforces the current bilingual WebSocket contract through the real guard', () => {
@@ -6356,45 +6526,61 @@ describe('WebSockets runtime subpath discoverability', () => {
     ])(`rejects a mutated %s contract in ${region.path}`, (_name, from, to) => {
       expect(region.paragraph).toContain(from);
       const content = region.content.replace(region.paragraph, region.paragraph.replace(from, to));
-      expect(() => enforceCanonicalRuntimeMatrixReferences(readWithMutation(region.path, content)))
-        .toThrowError(region.failure);
+      expect(() => enforceCanonicalRuntimeMatrixReferences(readWithMutation(region.path, content))).toThrowError(
+        region.failure,
+      );
     });
 
     it(`rejects duplicate WebSocket contract anchors in ${region.path}`, () => {
       const content = `${region.content}\n${region.paragraph}\n`;
-      expect(() => enforceCanonicalRuntimeMatrixReferences(readWithMutation(region.path, content)))
-        .toThrowError(`Platform consistency governance check failed: ${region.path} must contain exactly one WebSocket contract paragraph; found 2.`);
+      expect(() => enforceCanonicalRuntimeMatrixReferences(readWithMutation(region.path, content))).toThrowError(
+        `Platform consistency governance check failed: ${region.path} must contain exactly one WebSocket contract paragraph; found 2.`,
+      );
     });
 
     it(`rejects a missing WebSocket contract anchor in ${region.path}`, () => {
       const content = region.content.replace(region.paragraph, `> ${region.paragraph}`);
-      expect(() => enforceCanonicalRuntimeMatrixReferences(readWithMutation(region.path, content)))
-        .toThrowError(`Platform consistency governance check failed: ${region.path} must contain exactly one WebSocket contract paragraph; found 0.`);
+      expect(() => enforceCanonicalRuntimeMatrixReferences(readWithMutation(region.path, content))).toThrowError(
+        `Platform consistency governance check failed: ${region.path} must contain exactly one WebSocket contract paragraph; found 0.`,
+      );
     });
 
     it(`does not accept a quoted decoy token outside the contract in ${region.path}`, () => {
       const content = `${region.content.replace(
         region.paragraph,
-        region.paragraph.replace('token-only `NodeWebSocketGatewayLifecycleService`', 'token-only `WebSocketGatewayLifecycleService`'),
+        region.paragraph.replace(
+          'token-only `NodeWebSocketGatewayLifecycleService`',
+          'token-only `WebSocketGatewayLifecycleService`',
+        ),
       )}\n> token-only \`NodeWebSocketGatewayLifecycleService\`\n`;
-      expect(() => enforceCanonicalRuntimeMatrixReferences(readWithMutation(region.path, content)))
-        .toThrowError(region.failure);
+      expect(() => enforceCanonicalRuntimeMatrixReferences(readWithMutation(region.path, content))).toThrowError(
+        region.failure,
+      );
     });
   }
 
   function hasDirectMatrixRegistration(text: string): boolean {
     const source = createSourceFile('governance.mjs', text, ScriptTarget.Latest, true, ScriptKind.JS);
-    const mains = source.statements.filter(isFunctionDeclaration)
+    const mains = source.statements
+      .filter(isFunctionDeclaration)
       .filter((statement) => statement.name?.text === 'main');
     if (mains.length !== 1 || !mains[0].body) return false;
-    return mains[0].body.statements.filter((statement) =>
-      isExpressionStatement(statement) && isCallExpression(statement.expression)
-      && isIdentifier(statement.expression.expression)
-      && statement.expression.expression.text === 'enforceCanonicalRuntimeMatrixReferences').length === 1;
+    return (
+      mains[0].body.statements.filter(
+        (statement) =>
+          isExpressionStatement(statement) &&
+          isCallExpression(statement.expression) &&
+          isIdentifier(statement.expression.expression) &&
+          statement.expression.expression.text === 'enforceCanonicalRuntimeMatrixReferences',
+      ).length === 1
+    );
   }
 
   it('registers the matrix guard directly and exactly once in main', () => {
-    const source = readFileSync(join(repoRoot, 'tooling/governance/verify-platform-consistency-governance.mjs'), 'utf8');
+    const source = readFileSync(
+      join(repoRoot, 'tooling/governance/verify-platform-consistency-governance.mjs'),
+      'utf8',
+    );
     expect(hasDirectMatrixRegistration(source)).toBe(true);
   });
 
@@ -6404,7 +6590,10 @@ describe('WebSockets runtime subpath discoverability', () => {
     'if (false) { enforceCanonicalRuntimeMatrixReferences(); }',
     'enforceCanonicalRuntimeMatrixReferences(); enforceCanonicalRuntimeMatrixReferences();',
   ])('rejects inactive or duplicate registration: %s', (replacement) => {
-    const source = readFileSync(join(repoRoot, 'tooling/governance/verify-platform-consistency-governance.mjs'), 'utf8');
+    const source = readFileSync(
+      join(repoRoot, 'tooling/governance/verify-platform-consistency-governance.mjs'),
+      'utf8',
+    );
     const changed = source.replace('  enforceCanonicalRuntimeMatrixReferences();', `  ${replacement}`);
     expect(changed).not.toBe(source);
     expect(hasDirectMatrixRegistration(changed)).toBe(false);
@@ -6448,7 +6637,6 @@ describe('Passport auth discoverability', () => {
       expect(content).toContain('platform status/diagnostic');
     }
   });
-
 });
 
 describe('Slack delivery discoverability', () => {
@@ -6583,8 +6771,10 @@ describe('Studio public docs and migration expectations', () => {
   const koreanReadme = readGovernanceText('packages/studio/README.ko.md');
   const englishSurface = readFileSync(join(repoRoot, 'docs/reference/package-surface.md'), 'utf8');
   const koreanSurface = readFileSync(join(repoRoot, 'docs/reference/package-surface.ko.md'), 'utf8');
-  const staticLiveSentinel = '<!-- studio-static-live-contract: static=inspect-successful-bootstrap-no-compiled-di-graph; live=node-compiled-di-graph -->';
-  const swappedStaticLiveSentinel = '<!-- studio-static-live-contract: static=node-compiled-di-graph; live=inspect-successful-bootstrap-no-compiled-di-graph -->';
+  const staticLiveSentinel =
+    '<!-- studio-static-live-contract: static=inspect-successful-bootstrap-no-compiled-di-graph; live=node-compiled-di-graph -->';
+  const swappedStaticLiveSentinel =
+    '<!-- studio-static-live-contract: static=node-compiled-di-graph; live=inspect-successful-bootstrap-no-compiled-di-graph -->';
   const staticLiveCompanionPairs = [
     ['docs/CONTEXT.md', 'docs/CONTEXT.ko.md'],
     ['packages/studio/README.md', 'packages/studio/README.ko.md'],
@@ -6598,11 +6788,13 @@ describe('Studio public docs and migration expectations', () => {
         continue;
       }
 
-      return statement.body.statements.some((bodyStatement) =>
-        isExpressionStatement(bodyStatement) &&
-        isCallExpression(bodyStatement.expression) &&
-        isIdentifier(bodyStatement.expression.expression) &&
-        bodyStatement.expression.expression.text === 'enforceStudioStaticGraphLimitsContract');
+      return statement.body.statements.some(
+        (bodyStatement) =>
+          isExpressionStatement(bodyStatement) &&
+          isCallExpression(bodyStatement.expression) &&
+          isIdentifier(bodyStatement.expression.expression) &&
+          bodyStatement.expression.expression.text === 'enforceStudioStaticGraphLimitsContract',
+      );
     }
 
     return false;
@@ -6645,9 +6837,7 @@ describe('Studio public docs and migration expectations', () => {
     );
     const readText = (relativePath: string): string => {
       const content = readGovernanceText(relativePath);
-      return relativePath === 'docs/CONTEXT.ko.md'
-        ? content.replace('@fluojs/runtime/devtools', '')
-        : content;
+      return relativePath === 'docs/CONTEXT.ko.md' ? content.replace('@fluojs/runtime/devtools', '') : content;
     };
     let mainCallsStudioBridgeGuard = false;
 
@@ -6657,8 +6847,11 @@ describe('Studio public docs and migration expectations', () => {
         continue;
       }
       forEachChild(statement.body, function visit(node): void {
-        if (isCallExpression(node) && isIdentifier(node.expression)
-          && node.expression.text === 'enforceStudioRuntimeBridgeDiscoverability') {
+        if (
+          isCallExpression(node) &&
+          isIdentifier(node.expression) &&
+          node.expression.text === 'enforceStudioRuntimeBridgeDiscoverability'
+        ) {
           mainCallsStudioBridgeGuard = true;
         }
         forEachChild(node, visit);
@@ -6684,44 +6877,55 @@ describe('Studio public docs and migration expectations', () => {
 
     // When / Then: the portable declaration seam is accepted.
     expect(() => enforceStudioPublicContractOwnership(readText)).not.toThrow();
-    expect(() => enforceStudioPublicContractOwnership((relativePath) => {
-      const content = readText(relativePath);
-      return relativePath === 'packages/studio/package.json'
-        ? content.replace('"./viewer": "./dist/index.html"', '"./contracts": "./dist/contracts.js",\n    "./viewer": "./dist/index.html"')
-        : content;
-    })).toThrow(/contracts subpath/u);
+    expect(() =>
+      enforceStudioPublicContractOwnership((relativePath) => {
+        const content = readText(relativePath);
+        return relativePath === 'packages/studio/package.json'
+          ? content.replace(
+              '"./viewer": "./dist/index.html"',
+              '"./contracts": "./dist/contracts.js",\n    "./viewer": "./dist/index.html"',
+            )
+          : content;
+      }),
+    ).toThrow(/contracts subpath/u);
 
     // When / Then: a Studio root import is rejected from Runtime declarations.
-    expect(() => enforceStudioPublicContractOwnership((relativePath) => {
-      const content = readText(relativePath);
-      return relativePath === 'packages/runtime/src/devtools/contracts.ts'
-        ? content.replace("from '@fluojs/diagnostics';", "from '@fluojs/studio';")
-        : content;
-    })).toThrow(/@fluojs\/studio/u);
+    expect(() =>
+      enforceStudioPublicContractOwnership((relativePath) => {
+        const content = readText(relativePath);
+        return relativePath === 'packages/runtime/src/devtools/contracts.ts'
+          ? content.replace("from '@fluojs/diagnostics';", "from '@fluojs/studio';")
+          : content;
+      }),
+    ).toThrow(/@fluojs\/studio/u);
 
     // When / Then: removing the diagnostics ownership seam is rejected.
-    expect(() => enforceStudioPublicContractOwnership((relativePath) => {
-      const content = readText(relativePath);
-      return relativePath === 'packages/runtime/src/devtools/contracts.ts'
-        ? content.replace("from '@fluojs/diagnostics';", "from '@fluojs/core';")
-        : content;
-    })).toThrow(/@fluojs\/diagnostics/u);
+    expect(() =>
+      enforceStudioPublicContractOwnership((relativePath) => {
+        const content = readText(relativePath);
+        return relativePath === 'packages/runtime/src/devtools/contracts.ts'
+          ? content.replace("from '@fluojs/diagnostics';", "from '@fluojs/core';")
+          : content;
+      }),
+    ).toThrow(/@fluojs\/diagnostics/u);
   });
 
   it.each(staticLiveCompanionPairs)(
     'rejects missing English and swapped Korean static/live contract sentinels in %s and %s',
     (englishPath, koreanPath) => {
-      expect(() => enforceStudioStaticGraphLimitsContract((relativePath) => {
-        const content = readGovernanceText(relativePath);
-        return relativePath === englishPath ? content.replace(staticLiveSentinel, '') : content;
-      })).toThrowError(englishPath);
+      expect(() =>
+        enforceStudioStaticGraphLimitsContract((relativePath) => {
+          const content = readGovernanceText(relativePath);
+          return relativePath === englishPath ? content.replace(staticLiveSentinel, '') : content;
+        }),
+      ).toThrowError(englishPath);
 
-      expect(() => enforceStudioStaticGraphLimitsContract((relativePath) => {
-        const content = readGovernanceText(relativePath);
-        return relativePath === koreanPath
-          ? content.replace(staticLiveSentinel, swappedStaticLiveSentinel)
-          : content;
-      })).toThrowError(koreanPath);
+      expect(() =>
+        enforceStudioStaticGraphLimitsContract((relativePath) => {
+          const content = readGovernanceText(relativePath);
+          return relativePath === koreanPath ? content.replace(staticLiveSentinel, swappedStaticLiveSentinel) : content;
+        }),
+      ).toThrowError(koreanPath);
     },
   );
 
@@ -6742,18 +6946,12 @@ describe('Studio public docs and migration expectations', () => {
   });
 
   it.each([
-    [
-      'a comment',
-      '// enforceStudioStaticGraphLimitsContract();',
-    ],
+    ['a comment', '// enforceStudioStaticGraphLimitsContract();'],
     [
       'an uncalled nested closure',
       'const registerStudioContract = () => {\n    enforceStudioStaticGraphLimitsContract();\n  };',
     ],
-    [
-      'an unreachable branch',
-      'if (false) {\n    enforceStudioStaticGraphLimitsContract();\n  }',
-    ],
+    ['an unreachable branch', 'if (false) {\n    enforceStudioStaticGraphLimitsContract();\n  }'],
     [
       'an uncalled nested function',
       'function registerStudioContract() {\n    enforceStudioStaticGraphLimitsContract();\n  }',
@@ -6762,8 +6960,10 @@ describe('Studio public docs and migration expectations', () => {
     // Given
     const source = createSourceFile(
       'verify-platform-consistency-governance.mjs',
-      readFileSync(join(repoRoot, 'tooling/governance/verify-platform-consistency-governance.mjs'), 'utf8')
-        .replace('  enforceStudioStaticGraphLimitsContract();', `  ${replacement}`),
+      readFileSync(join(repoRoot, 'tooling/governance/verify-platform-consistency-governance.mjs'), 'utf8').replace(
+        '  enforceStudioStaticGraphLimitsContract();',
+        `  ${replacement}`,
+      ),
       ScriptTarget.Latest,
       true,
       ScriptKind.JS,
@@ -6800,9 +7000,9 @@ describe('Notifications configured-disabled status contract', () => {
         const content = readGovernanceText(relativePath);
         return relativePath === targetPath
           ? content.replace(
-            'configured-but-disabled-no-channels=degraded',
-            'configured-but-disabled-no-channels=unhealthy',
-          )
+              'configured-but-disabled-no-channels=degraded',
+              'configured-but-disabled-no-channels=unhealthy',
+            )
           : content;
       };
 
@@ -6821,31 +7021,31 @@ describe('Notifications configured-disabled status contract', () => {
 });
 
 describe('Auth & JWT contract gate triggers', () => {
-  it.each([
-    'docs/architecture/auth-and-jwt.md',
-    'docs/architecture/auth-and-jwt.ko.md',
-  ])('requires context companions when %s changes', async (changedPath) => {
-    const { enforceContractCompanionUpdates } = await loadGovernanceInternals();
+  it.each(['docs/architecture/auth-and-jwt.md', 'docs/architecture/auth-and-jwt.ko.md'])(
+    'requires context companions when %s changes',
+    async (changedPath) => {
+      const { enforceContractCompanionUpdates } = await loadGovernanceInternals();
 
-    expect(() => enforceContractCompanionUpdates([changedPath])).toThrow(
-      'contract-governing doc updates must include docs/CONTEXT.md and docs/CONTEXT.ko.md discoverability updates.',
-    );
-  });
+      expect(() => enforceContractCompanionUpdates([changedPath])).toThrow(
+        'contract-governing doc updates must include docs/CONTEXT.md and docs/CONTEXT.ko.md discoverability updates.',
+      );
+    },
+  );
 });
 
 describe('Queue producer documentation companion gate', () => {
   it('requires Queue public-surface coverage when Queue README contracts change', async () => {
     const { enforceContractCompanionUpdates } = await loadGovernanceInternals();
 
-    expect(() => enforceContractCompanionUpdates([
-      'packages/queue/README.md',
-      'packages/queue/README.ko.md',
-      'docs/CONTEXT.md',
-      'docs/CONTEXT.ko.md',
-      'tooling/governance/verify-platform-consistency-governance.test.ts',
-    ])).toThrow(
-      'Queue producer documentation updates must include packages/queue/src/public-surface.test.ts.',
-    );
+    expect(() =>
+      enforceContractCompanionUpdates([
+        'packages/queue/README.md',
+        'packages/queue/README.ko.md',
+        'docs/CONTEXT.md',
+        'docs/CONTEXT.ko.md',
+        'tooling/governance/verify-platform-consistency-governance.test.ts',
+      ]),
+    ).toThrow('Queue producer documentation updates must include packages/queue/src/public-surface.test.ts.');
   });
 });
 
@@ -6890,7 +7090,8 @@ describe('mandatory first-party dependency Node engine alignment', () => {
       enforceMandatoryFirstPartyDependencyEngineAlignment(
         (relativePath) => readGovernanceText(relativePath),
         new Set(['@fluojs/prisma']),
-      )).not.toThrow();
+      ),
+    ).not.toThrow();
   });
 
   it('accepts the checked-in runtime reverse-dependent Node engine closure', () => {
@@ -6901,7 +7102,8 @@ describe('mandatory first-party dependency Node engine alignment', () => {
       enforceMandatoryFirstPartyDependencyEngineAlignment(
         (relativePath) => readGovernanceText(relativePath),
         new Set(['@fluojs/runtime']),
-      )).not.toThrow();
+      ),
+    ).not.toThrow();
   });
 
   it('accepts the CLI Node contract when runtime remains an optional peer', () => {
@@ -6912,7 +7114,8 @@ describe('mandatory first-party dependency Node engine alignment', () => {
       enforceMandatoryFirstPartyDependencyEngineAlignment(
         (relativePath) => readGovernanceText(relativePath),
         new Set(['@fluojs/runtime']),
-      )).not.toThrow();
+      ),
+    ).not.toThrow();
   });
 
   it('rejects a transitive runtime reverse dependent that over-advertises Node support', () => {
@@ -6930,9 +7133,9 @@ describe('mandatory first-party dependency Node engine alignment', () => {
       });
     };
 
-    expect(() =>
-      enforceMandatoryFirstPartyDependencyEngineAlignment(readText, new Set(['@fluojs/runtime'])))
-      .toThrow(/@fluojs\/queue engines\.node >=20\.0\.0 permits Node 20\.0\.0/u);
+    expect(() => enforceMandatoryFirstPartyDependencyEngineAlignment(readText, new Set(['@fluojs/runtime']))).toThrow(
+      /@fluojs\/queue engines\.node >=20\.0\.0 permits Node 20\.0\.0/u,
+    );
   });
 
   it('accepts a selected public package without an advertised Node engine floor', () => {
@@ -6943,7 +7146,8 @@ describe('mandatory first-party dependency Node engine alignment', () => {
       enforceMandatoryFirstPartyDependencyEngineAlignment(
         (relativePath) => readGovernanceText(relativePath),
         new Set(['@fluojs/i18n']),
-      )).not.toThrow();
+      ),
+    ).not.toThrow();
   });
 
   it('checks mandatory dependency floors even without a package-wide engine', () => {
@@ -6954,8 +7158,9 @@ describe('mandatory first-party dependency Node engine alignment', () => {
         : content;
     };
 
-    expect(() => enforceMandatoryFirstPartyDependencyEngineAlignment(readText, new Set(['@fluojs/testing'])))
-      .toThrow(/@fluojs\/testing Node support >=24\.0\.0 <27 permits Node 24\.0\.0.*@fluojs\/di/u);
+    expect(() => enforceMandatoryFirstPartyDependencyEngineAlignment(readText, new Set(['@fluojs/testing']))).toThrow(
+      /@fluojs\/testing Node support >=24\.0\.0 <27 permits Node 24\.0\.0.*@fluojs\/di/u,
+    );
   });
 
   it('rejects an unchanged public dependent after its mandatory dependency narrows Node support', () => {
@@ -6976,8 +7181,8 @@ describe('mandatory first-party dependency Node engine alignment', () => {
 
     // When: release governance evaluates the changed package's public reverse dependencies.
     // Then: an unchanged public dependent's Node 24 advertisement is rejected.
-    expect(() =>
-      enforceMandatoryFirstPartyDependencyEngineAlignment(readText, new Set(['@fluojs/core'])))
-      .toThrow(/@fluojs\/auth-http engines\.node .*permits Node 24\.0\.0.*@fluojs\/core/u);
+    expect(() => enforceMandatoryFirstPartyDependencyEngineAlignment(readText, new Set(['@fluojs/core']))).toThrow(
+      /@fluojs\/auth-http engines\.node .*permits Node 24\.0\.0.*@fluojs\/core/u,
+    );
   });
 });

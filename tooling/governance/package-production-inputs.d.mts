@@ -48,11 +48,20 @@ export function validatePackageProductionInputs(source: {
   readonly preload?: (paths: readonly string[]) => void;
   readonly validation?: 'current' | 'historical';
 }): ProductionInputSnapshot;
-export function assertProductionInputsPreserved(previous: ProductionInputSnapshot, current: ProductionInputSnapshot): void;
+export function assertProductionInputsPreserved(
+  previous: ProductionInputSnapshot,
+  current: ProductionInputSnapshot,
+): void;
 export function consumerVisibleFromInputs(file: string, snapshot: ProductionInputSnapshot): boolean;
 export function productionOwners(
-  file: string, snapshot: ProductionInputSnapshot, includeProducer?: (producer: DeclaredProducer) => boolean,
+  file: string,
+  snapshot: ProductionInputSnapshot,
+  includeProducer?: (producer: DeclaredProducer) => boolean,
 ): ReadonlySet<string>;
-export function readPackageProductionInputs(root?: string, ref?: string, validation?: 'current' | 'historical'): ProductionInputSnapshot;
+export function readPackageProductionInputs(
+  root?: string,
+  ref?: string,
+  validation?: 'current' | 'historical',
+): ProductionInputSnapshot;
 export function productionInputClassifier(root?: string, head?: string, base?: string): (file: string) => boolean;
 export function enforcePackageProductionInputs(root?: string, ref?: string): ProductionInputSnapshot;
