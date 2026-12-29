@@ -146,7 +146,7 @@ Inside `packages/cli/`:
 
 ### example verification
 
-[Standalone examples](https://github.com/fluojs/examples) use published packages. Regression fixtures in `integration-apps/` are first-class workspace members and verification targets. They participate in the monorepo dependency graph, TypeScript type-checking, and Vitest test runs.
+[Standalone examples](https://github.com/fluojs/fluo-examples) use published packages. Regression fixtures in `integration-apps/` are first-class workspace members and verification targets. They participate in the monorepo dependency graph, TypeScript type-checking, and Vitest test runs.
 
 After building packages, run `pnpm prepare:react-typegen` before directly invoking
 Vitest or the examples compiler. It generates missing React example artifacts

@@ -16,4 +16,4 @@
 "@fluojs/validation": patch
 ---
 
-Update documentation references after moving standalone examples to fluojs/examples. Local integration tests now live in integration-apps/. No runtime or API changes.
+Update documentation references after moving standalone examples to fluojs/fluo-examples. Local integration tests now live in integration-apps/. No runtime or API changes.

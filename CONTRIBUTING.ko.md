@@ -141,7 +141,7 @@ fluo는 릴리스를 위해 `supervised-auto` 정책을 사용합니다.
 
 ### 예제 검증
 
-[독립 예제](https://github.com/fluojs/examples/blob/main/README.ko.md)는 배포 패키지를 사용합니다. `integration-apps/`의 회귀 테스트 앱들은 워크스페이스의 최우선 구성원이자 검증 대상입니다. 이들은 모노레포 의존성 그래프, TypeScript 타입 체크, 그리고 Vitest 테스트 실행에 참여합니다.
+[독립 예제](https://github.com/fluojs/fluo-examples/blob/main/README.ko.md)는 배포 패키지를 사용합니다. `integration-apps/`의 회귀 테스트 앱들은 워크스페이스의 최우선 구성원이자 검증 대상입니다. 이들은 모노레포 의존성 그래프, TypeScript 타입 체크, 그리고 Vitest 테스트 실행에 참여합니다.
 
 패키지를 빌드한 뒤 Vitest나 examples compiler를 직접 실행하기 전에
 `pnpm prepare:react-typegen`을 실행하세요. 누락된 React 예제 artifact

@@ -2,7 +2,7 @@
 
 <p><a href="./README.md"><kbd>English</kbd></a> <strong><kbd>한국어</kbd></strong></p>
 
-[공식 예제](https://github.com/fluojs/examples/blob/main/README.ko.md)는 npm 배포본을 사용합니다. 이 디렉터리는 배포 전 변경을 검증하는 내부 테스트 앱입니다. 새 앱을 만들려면 [루트 빠른 시작](../README.ko.md#빠른-시작)을 사용하세요. [짧은 FluoBlog 실습(영문)](https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/tutorial/index.mdx)과 [단계별 완성 코드](./fluo-blog/README.ko.md)는 초기 HTTP·DI 경로의 보조 자료입니다. 다른 예제는 기능별로 독립적으로 실행할 수 있습니다. AI 도구이거나 계약 레퍼런스가 필요하다면 `../docs/CONTEXT.ko.md`를 출발점으로 삼으세요.
+[공식 예제](https://github.com/fluojs/fluo-examples/blob/main/README.ko.md)는 npm 배포본을 사용합니다. 이 디렉터리는 배포 전 변경을 검증하는 내부 테스트 앱입니다. 새 앱을 만들려면 [루트 빠른 시작](../README.ko.md#빠른-시작)을 사용하세요. [짧은 FluoBlog 실습(영문)](https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/tutorial/index.mdx)과 [단계별 완성 코드](./fluo-blog/README.ko.md)는 초기 HTTP·DI 경로의 보조 자료입니다. 다른 예제는 기능별로 독립적으로 실행할 수 있습니다. AI 도구이거나 계약 레퍼런스가 필요하다면 `../docs/CONTEXT.ko.md`를 출발점으로 삼으세요.
 
 이 예제들은 공개된 `fluo new` v2 매트릭스의 HTTP 쪽 경로를 공통 공개 프레임워크 API로 보여주지만 동일한 scaffold나 bootstrap 정책을 사용하지는 않습니다. 예제는 `repository-example` workspace이며 생성 애플리케이션은 registry 의존성과 자신의 CLI lifecycle script를 사용합니다. 다른 first-class 스타터 계약은 Express, raw Node.js HTTP, Bun, Cloudflare Workers용 runnable 애플리케이션 스타터 변형, 실행 가능한 microservice starter 경로들(TCP 기본값, 그리고 Redis Streams, NATS, Kafka, RabbitMQ, MQTT, gRPC), 그리고 mixed single-package 경로(Fastify HTTP 앱 + attached TCP microservice)입니다.
 
