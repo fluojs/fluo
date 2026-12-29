@@ -211,7 +211,7 @@ describe('documentation navigation changed-file classification', () => {
 
   it.each([
     'examples/health/README.md',
-    'examples/README.md',
+    'integration-apps/README.md',
     'docs/architecture/toc.md',
     'packages/terminus/README.md',
     'docs/contracts/behavioral-contract-policy.md',

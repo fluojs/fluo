@@ -224,7 +224,7 @@ test('Studio patch version bump preserves frozen happy-dom resolution', (t) => {
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const readManifest = (path) => JSON.parse(readFileSync(path, 'utf8'));
   const studioPath = 'packages/studio/package.json';
-  const manifests = globSync(['apps/*/package.json', 'examples/*/package.json',
+  const manifests = globSync(['apps/*/package.json', 'integration-apps/*/package.json',
     'packages/*/package.json', 'tooling/*/package.json'], { cwd: repositoryRoot });
 
   // Keep the real root settings and peer graph; only dependency-install inputs are needed.

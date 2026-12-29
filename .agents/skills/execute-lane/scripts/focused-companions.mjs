@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 const discovery = 'tooling/release/security-dependency-consumers.test.ts';
 const babel = 'tooling/babel/babel8-baseline.test.ts';
 const vite = 'tooling/governance/vite-compatibility-contract.test.ts';
-const owner = /^(?:packages|tooling|examples)(?:\/(?:[^/]+\/package\.json|[^/.]+))?$/u;
+const owner = /^(?:packages|tooling|integration-apps)(?:\/(?:[^/]+\/package\.json|[^/.]+))?$/u;
 const discoveryInputs = new Set(['package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml', '.npmrc']);
 const sharedDeclarations = new Set([
   'package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml', '.npmrc',
@@ -13,7 +13,7 @@ const sharedDeclarations = new Set([
 ]);
 const babelManifests = new Set([
   'packages/vite/package.json', 'packages/platform-nextjs/package.json',
-  'examples/fluo-blog/package.json', 'examples/react-vite-ssr/package.json',
+  'integration-apps/fluo-blog/package.json', 'integration-apps/react-vite-ssr/package.json',
 ]);
 
 const productBoundaries = [
@@ -65,7 +65,7 @@ export function selectFocusedCompanions(paths) {
       add(babel, path, 'shared Babel or Node toolchain declaration');
     }
     if (sharedDeclarations.has(path) || /^packages\/[^/]+\/package\.json$/u.test(path)
-      || path === 'examples/react-vite-ssr/package.json' || path === 'vite.config.ts' || path === 'vitest.config.ts') {
+      || path === 'integration-apps/react-vite-ssr/package.json' || path === 'vite.config.ts' || path === 'vitest.config.ts') {
       add(vite, path, 'workspace Vite/Vitest or Node toolchain declaration');
     }
     if (/^tooling\/benchmarks\/.+\.(?:test|spec)\.(?:ts|mjs)$/u.test(path)

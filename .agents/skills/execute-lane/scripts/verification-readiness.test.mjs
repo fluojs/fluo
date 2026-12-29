@@ -37,7 +37,7 @@ test('readiness refuses a different checkout revision before probing tools', t =
 
 test('post-integration checks report stale catalogs and missing declarations without regenerating', t => {
   const { root, head } = fixture(t);
-  const app = join(root, 'examples/react-vite-ssr');
+  const app = join(root, 'integration-apps/react-vite-ssr');
   mkdirSync(app, { recursive: true });
   mkdirSync(join(root, 'packages/cli/bin'), { recursive: true });
   writeFileSync(join(root, 'packages/cli/package.json'), JSON.stringify({ types: './dist/index.d.ts' }));
@@ -55,7 +55,7 @@ test('post-integration checks report stale catalogs and missing declarations wit
 
 test('Node suite readiness: HTTP-only change still checks both indirect React consumers', t => {
   const { root, head } = fixture(t);
-  mkdirSync(join(root, 'examples/react-vite-ssr'), { recursive: true });
+  mkdirSync(join(root, 'integration-apps/react-vite-ssr'), { recursive: true });
   mkdirSync(join(root, 'packages/cli/bin'), { recursive: true });
   writeFileSync(join(root, 'packages/cli/bin/fluo.mjs'), `
     process.exitCode = process.argv.includes('--check') ? 3 : 1;

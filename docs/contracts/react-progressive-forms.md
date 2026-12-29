@@ -212,7 +212,7 @@ Ordinary mutations continue preserving unrelated inputs/errors/focus.
 [HTTP error representations](../architecture/http-error-representations.md)
 remain governing companions. See the [usage guide](../guides/react-user-concepts.md),
 [consumer migration](../getting-started/migrate-react-progressive-forms.md), and
-[runnable example](../../examples/react-vite-ssr/README.md).
+[runnable example](../../integration-apps/react-vite-ssr/README.md).
 
 The typed names/outcomes consume the same #3880 projection; background work uses this
 same interaction and #3882 consumes dirty/pending state

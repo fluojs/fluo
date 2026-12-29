@@ -59,7 +59,7 @@ test('impact: explicit concurrency requirement survives an isolated diff', () =>
 });
 
 test('workspace discovery inputs include removed owners and manifests without filesystem lookup', () => {
-  for (const path of ['packages/retired/package.json', 'tooling/retired', 'examples', 'pnpm-workspace.yaml']) {
+  for (const path of ['packages/retired/package.json', 'tooling/retired', 'integration-apps', 'pnpm-workspace.yaml']) {
     assert.ok(files([path]).includes(discovery), path);
   }
 });
@@ -81,7 +81,7 @@ test('benchmark test lint follows the existing Biome includes and exclusions', (
 });
 
 test('unrelated source and documentation select no companions', () => {
-  assert.deepEqual(files(['docs/guide.md', 'examples/README.md', 'packages/auth/README.md', 'packages/auth/src/index.ts',
+  assert.deepEqual(files(['docs/guide.md', 'integration-apps/README.md', 'packages/auth/README.md', 'packages/auth/src/index.ts',
     'tooling/benchmarks/react-app-comparison/README.md', 'packages/auth/fixtures/package.json']), []);
 });
 

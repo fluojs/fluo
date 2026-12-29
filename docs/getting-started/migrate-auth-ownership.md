@@ -37,4 +37,4 @@ Neutral strategies do not automatically support new protocols. HTTP custom strat
 
 JWT still owns crypto, keys, claims and refresh store/rotation/replay. `RefreshTokenModule.forRoot()` aliases its existing service. Custom refresh ports still require JWT access-token verification. Passport.js actions, raw request delegation, timeout and shutdown cancellation remain bridge-owned; middleware/session augmentation is not added.
 
-See [auth](../../packages/auth/README.md), [auth-http](../../packages/auth-http/README.md), [Auth & JWT Contract](../architecture/auth-and-jwt.md) and the canonical [example](../../examples/auth-jwt-passport).
+See [auth](../../packages/auth/README.md), [auth-http](../../packages/auth-http/README.md), [Auth & JWT Contract](../architecture/auth-and-jwt.md) and the canonical [example](../../integration-apps/auth-jwt-passport).

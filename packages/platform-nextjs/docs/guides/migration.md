@@ -26,7 +26,7 @@ across consumers in the same JS global. Do not attribute one cache's guarantees
 to the other. Neither automatically retries failure or reopens a closed application.
 
 The consumer audit includes package tests/public declarations, the real Next
-fixture, and Docs runtime-adapters/http-platform pages. Current CLI generators and `examples/` have no consumers
+fixture, and Docs runtime-adapters/http-platform pages. Current CLI generators and `integration-apps/` have no consumers
 of this Next API. The executable example is the [package fixture](../../e2e/README.md).
 Historical changelogs retain the API that existed at the time. New source and
 distributed JavaScript/`.d.ts` do not retain the removed exports.

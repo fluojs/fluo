@@ -167,7 +167,7 @@ pnpm exec vitest run packages/terminus/src packages/runtime/src/health/health.te
 ```
 
 - [NestJS Migration Map](../getting-started/migrate-from-nestjs.ko.md): controller-owned health check에서 module 구성으로 전환하는 경계.
-- [Ops Metrics/Terminus 예제](../../examples/ops-metrics-terminus/src/app.ts): 실제 module 등록과 endpoint middleware 구성.
+- [Ops Metrics/Terminus 예제](../../integration-apps/ops-metrics-terminus/src/app.ts): 실제 module 등록과 endpoint middleware 구성.
 
 ## 호환되는 Terminus 서비스 사본
 

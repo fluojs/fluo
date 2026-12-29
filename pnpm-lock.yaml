@@ -75,7 +75,7 @@ importers:
         specifier: 4.1.12
         version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@22.19.15)(happy-dom@21.0.4)(vite@8.2.4(@types/node@22.19.15)(esbuild@0.28.1)(tsx@4.23.1))
 
-  examples/auth-jwt-passport:
+  integration-apps/auth-jwt-passport:
     dependencies:
       '@fluojs/auth-http':
         specifier: workspace:*
@@ -106,7 +106,7 @@ importers:
         specifier: workspace:*
         version: link:../../packages/testing
 
-  examples/fluo-blog:
+  integration-apps/fluo-blog:
     dependencies:
       '@fluojs/core':
         specifier: workspace:*
@@ -155,7 +155,7 @@ importers:
         specifier: 4.1.12
         version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@22.19.15)(happy-dom@21.0.4)(vite@8.2.4(@types/node@22.19.15)(esbuild@0.28.1)(tsx@4.23.1))
 
-  examples/graphql:
+  integration-apps/graphql:
     dependencies:
       '@fluojs/core':
         specifier: workspace:*
@@ -180,7 +180,7 @@ importers:
         specifier: ^4.23.1
         version: 4.23.1
 
-  examples/minimal:
+  integration-apps/minimal:
     dependencies:
       '@fluojs/core':
         specifier: workspace:*
@@ -199,7 +199,7 @@ importers:
         specifier: workspace:*
         version: link:../../packages/testing
 
-  examples/openapi-multiple-documents:
+  integration-apps/openapi-multiple-documents:
     dependencies:
       '@fluojs/core':
         specifier: workspace:*
@@ -218,7 +218,7 @@ importers:
         specifier: workspace:*
         version: link:../../packages/testing
 
-  examples/ops-metrics-terminus:
+  integration-apps/ops-metrics-terminus:
     dependencies:
       '@fluojs/core':
         specifier: workspace:*
@@ -243,7 +243,7 @@ importers:
         specifier: workspace:*
         version: link:../../packages/testing
 
-  examples/react-stable-ssr:
+  integration-apps/react-stable-ssr:
     dependencies:
       '@fluojs/core':
         specifier: workspace:*
@@ -277,7 +277,7 @@ importers:
         specifier: ^19.2.3
         version: 19.2.3(@types/react@19.2.14)
 
-  examples/react-vite-ssr:
+  integration-apps/react-vite-ssr:
     dependencies:
       '@fluojs/core':
         specifier: workspace:*
@@ -338,7 +338,7 @@ importers:
         specifier: 4.1.12
         version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@22.19.15)(happy-dom@21.0.4)(vite@8.2.4(@types/node@22.19.15)(esbuild@0.28.1)(tsx@4.23.1))
 
-  examples/realworld-api:
+  integration-apps/realworld-api:
     dependencies:
       '@fluojs/config':
         specifier: workspace:*

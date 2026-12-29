@@ -315,7 +315,7 @@ it('keeps the separate two-hour soak out of normal PR job expansion', () => {
   expect(soakWorkflow).toMatch(/^ {2}workflow_dispatch:/mu);
   expect(soakWorkflow).toMatch(/^ {2}schedule:/mu);
   expect(soakWorkflow).toContain("FLUO_RELIABILITY_SOAK_MS: '7200000'");
-  expect(buildVerificationPlan({ changedFiles: ['examples/react-vite-ssr/tests/long-session.spec.ts'], identity, forceFull: true }).tasks)
+  expect(buildVerificationPlan({ changedFiles: ['integration-apps/react-vite-ssr/tests/long-session.spec.ts'], identity, forceFull: true }).tasks)
     .toHaveLength(25);
 });
 

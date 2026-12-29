@@ -2,7 +2,7 @@
 
 ## 0. Research Log
 
-The canonical `examples/react-vite-ssr` pattern supplies the runtime and markup reference. External visual research and image drafts are intentionally excluded from this matched-workload benchmark: different assets would invalidate the cross-framework comparison.
+The canonical `integration-apps/react-vite-ssr` pattern supplies the runtime and markup reference. External visual research and image drafts are intentionally excluded from this matched-workload benchmark: different assets would invalidate the cross-framework comparison.
 
 ## 1. Atmosphere & Identity
 

@@ -577,7 +577,7 @@ test('the canonical PR plan covers all required groups within twenty-eight expan
 
 test('nonroot reliability task downloads all browsers without requesting OS installation', () => {
   // Given / When: resolve the product task run under the caller's nonroot UID.
-  const plan = buildVerificationPlan({ changedFiles: ['examples/react-vite-ssr/tests/long-session.spec.ts'], identity });
+  const plan = buildVerificationPlan({ changedFiles: ['integration-apps/react-vite-ssr/tests/long-session.spec.ts'], identity });
   const install = plan.tasks.find(({ id }) => id === 'react-product').commands
     .find(({ argv }) => argv.includes('playwright') && argv.includes('install'));
   // Then: OS dependencies belong to the locked image, not a task-side su prompt.
@@ -604,16 +604,16 @@ test('all companion requirements resolve to executable tasks rather than duplica
 
 test('the PR catalog executes reliability receipt regressions from the dedicated product owner', () => {
   // Given: the affected receipt consumer belongs to the existing tooling task.
-  const changedFiles = ['examples/react-vite-ssr/tests/reliability-handoff.mjs'];
+  const changedFiles = ['integration-apps/react-vite-ssr/tests/reliability-handoff.mjs'];
   // When: the canonical runner resolves its executable PR tasks.
   const plan = buildVerificationPlan({ changedFiles, identity });
   // Then: the regression is executed in the selected tooling task.
   const commands = plan.tasks.find(({ id }) => id === 'tooling-1').commands;
   assert.ok(commands.some(({ executable, argv }) => executable === 'node'
-    && argv[0] === '--test' && argv.includes('examples/react-vite-ssr/tests/reliability-handoff.test.mjs')));
+    && argv[0] === '--test' && argv.includes('integration-apps/react-vite-ssr/tests/reliability-handoff.test.mjs')));
   const packedRunner = commands.find(({ executable, argv }) => executable === 'node'
     && argv.length === 2 && argv[0] === '--test'
-    && argv[1] === 'examples/react-vite-ssr/tests/verify-background-starter.test.mjs');
+    && argv[1] === 'integration-apps/react-vite-ssr/tests/verify-background-starter.test.mjs');
   assert.ok(packedRunner);
   assert.equal(packedRunner.cwd, '.');
   assert.equal(packedRunner.env.FLUO_BACKGROUND_EVIDENCE, '/evidence/react-product/runner-regressions');
@@ -822,7 +822,7 @@ test('typegen preparation: synthetic commands with a stale preparation entry -> 
 
 test('typegen preparation: example selected elsewhere -> preserves non-consuming scoped package commands', () => {
   const plan = buildVerificationPlan({
-    changedFiles: ['examples/react-vite-ssr/src/app.ts', 'packages/email/src/index.ts'], identity,
+    changedFiles: ['integration-apps/react-vite-ssr/src/app.ts', 'packages/email/src/index.ts'], identity,
   });
 
   for (const task of plan.tasks.filter(({ id }) => id.startsWith('packages-') || id.startsWith('compatibility-'))) {
@@ -857,8 +857,8 @@ test('typegen preparation: final example project in secondary package commands -
 
 for (const [name, command] of [
   ['example build', { executable: 'pnpm', argv: ['--filter', '@fluojs/example-react-vite-ssr', 'run', 'build'], cwd: '.' }],
-  ['example Node test', { executable: 'node', argv: ['--test', 'examples/react-vite-ssr/tests/reliability-handoff.test.mjs'], cwd: '.' }],
-  ['example compiler', { executable: 'pnpm', argv: ['exec', 'tsc', '-p', 'examples/tsconfig.json', '--noEmit'], cwd: '.' }],
+  ['example Node test', { executable: 'node', argv: ['--test', 'integration-apps/react-vite-ssr/tests/reliability-handoff.test.mjs'], cwd: '.' }],
+  ['example compiler', { executable: 'pnpm', argv: ['exec', 'tsc', '-p', 'integration-apps/tsconfig.json', '--noEmit'], cwd: '.' }],
 ]) {
   test(`typegen preparation: ${name} in an unrelated task id -> prepares before the first consumer`, () => {
     const manifest = readVerificationManifest();
@@ -874,14 +874,14 @@ for (const [name, command] of [
 }
 
 for (const [name, changedFiles, options, consumerIds] of [
-  ['direct example', ['examples/react-vite-ssr/src/app.ts'], {}, ['static', 'tooling-1', 'react-product', 'starters']],
+  ['direct example', ['integration-apps/react-vite-ssr/src/app.ts'], {}, ['static', 'tooling-1', 'react-product', 'starters']],
   ['transitive HTTP', ['packages/http/src/index.ts'], {}, ['static', 'tooling-1', 'react-product', 'starters']],
   ['CLI', ['packages/cli/src/commands/typegen.ts'], {}, ['static', 'tooling-1', 'react-product', 'starters']],
   ['full PR', ['package.json'], {}, ['static', 'tooling-1', 'react-product', 'starters']],
   ['extended', ['packages/email/src/index.ts'], { profile: 'extended' },
     ['static', 'tooling-1', 'react-product', 'starters', 'compatibility-floor', 'compatibility-next']],
-  ['other example compiler', ['examples/minimal/src/app.ts'], {}, ['static']],
-  ['SSR example compiler', ['examples/react-stable-ssr/src/app.ts'], {}, ['static']],
+  ['other example compiler', ['integration-apps/minimal/src/app.ts'], {}, ['static']],
+  ['SSR example compiler', ['integration-apps/react-stable-ssr/src/app.ts'], {}, ['static']],
 ]) {
   test(`typegen preparation: ${name} -> visible once after bootstrap and before every consumer`, () => {
     const manifest = structuredClone(readVerificationManifest());
@@ -958,18 +958,18 @@ test('scoped product selection owns browser capture exactly once with retained r
     ['packages/react/src/index.ts', true, [
       'install --frozen-lockfile',
       'tooling/ci/prepare-react-typegen.mjs',
-      'vitest run --project examples examples/react-stable-ssr/ examples/react-vite-ssr/ --maxWorkers=1',
+      'vitest run --project examples integration-apps/react-stable-ssr/ integration-apps/react-vite-ssr/ --maxWorkers=1',
       'vitest run --project tooling tooling/docs/fixtures/ tooling/governance/ tooling/scripts/ --maxWorkers=1',
       '--test packages/cli/scripts/*.test.mjs tooling/ci/react-product-acceptance.test.mjs',
-      '--test examples/react-vite-ssr/tests/reliability-handoff.test.mjs',
-      '--test examples/react-vite-ssr/tests/verify-background-starter.test.mjs',
+      '--test integration-apps/react-vite-ssr/tests/reliability-handoff.test.mjs',
+      '--test integration-apps/react-vite-ssr/tests/verify-background-starter.test.mjs',
     ], ['examples', 'tooling-1']],
-    ['examples/react-vite-ssr/tests/long-session.spec.ts', true, [
+    ['integration-apps/react-vite-ssr/tests/long-session.spec.ts', true, [
       'install --frozen-lockfile',
       'tooling/ci/prepare-react-typegen.mjs',
-      'vitest run --project examples examples/react-vite-ssr/ --maxWorkers=1',
-      '--test examples/react-vite-ssr/tests/reliability-handoff.test.mjs',
-      '--test examples/react-vite-ssr/tests/verify-background-starter.test.mjs',
+      'vitest run --project examples integration-apps/react-vite-ssr/ --maxWorkers=1',
+      '--test integration-apps/react-vite-ssr/tests/reliability-handoff.test.mjs',
+      '--test integration-apps/react-vite-ssr/tests/verify-background-starter.test.mjs',
     ], ['examples']],
     ['packages/email/src/index.ts', false, [], []],
     ['docs/reference/node-support.md', false, [], []],
@@ -1011,8 +1011,8 @@ test('scoped product selection owns browser capture exactly once with retained r
     if (selectsProduct) {
       assert.equal(capture[0], productTasks[0].commands.at(-1));
       assert.ok(plan.tasks.some(({ id }) => id === 'build'), `${file} needs the build closure`);
-      assert.ok(tooling.commands.some(({ argv }) => argv.includes('examples/react-vite-ssr/tests/reliability-handoff.test.mjs')));
-      assert.ok(tooling.commands.some(({ argv }) => argv.includes('examples/react-vite-ssr/tests/verify-background-starter.test.mjs')));
+      assert.ok(tooling.commands.some(({ argv }) => argv.includes('integration-apps/react-vite-ssr/tests/reliability-handoff.test.mjs')));
+      assert.ok(tooling.commands.some(({ argv }) => argv.includes('integration-apps/react-vite-ssr/tests/verify-background-starter.test.mjs')));
       assert.ok(!tooling.commands.some(({ argv }) => argv.includes('playwright') || argv.includes('capture')));
     }
   }
@@ -1030,11 +1030,11 @@ test('transitive React package change -> complete scoped tooling and product com
   assert.deepEqual(tooling.commands.map(({ argv }) => argv.join(' ')), [
     'install --frozen-lockfile',
     'tooling/ci/prepare-react-typegen.mjs',
-    'vitest run --project examples examples/react-stable-ssr/ examples/react-vite-ssr/ --maxWorkers=1',
+    'vitest run --project examples integration-apps/react-stable-ssr/ integration-apps/react-vite-ssr/ --maxWorkers=1',
     'vitest run --project tooling tooling/docs/fixtures/ tooling/governance/ tooling/scripts/ --maxWorkers=1',
     '--test packages/cli/scripts/*.test.mjs tooling/ci/react-product-acceptance.test.mjs',
-    '--test examples/react-vite-ssr/tests/reliability-handoff.test.mjs',
-    '--test examples/react-vite-ssr/tests/verify-background-starter.test.mjs',
+    '--test integration-apps/react-vite-ssr/tests/reliability-handoff.test.mjs',
+    '--test integration-apps/react-vite-ssr/tests/verify-background-starter.test.mjs',
   ]);
   assert.deepEqual(tooling.capabilities, ['examples', 'tooling-1']);
   assert.deepEqual(product.commands.map(({ argv }) => argv.join(' ')), [

@@ -91,4 +91,4 @@ JWT 오류가 패키지 경계를 넘으면 안정적인 `code`와 함께 `isJwt
 
 - `packages/jwt/src/module.test.ts`: 모듈 등록 및 DI 패턴 예제.
 - `packages/jwt/src/signing/signer.test.ts`: 토큰 서명 예제.
-- `examples/auth-jwt-passport/src/auth/auth.service.ts`: 실제 토큰 발행 구현 예제.
+- `integration-apps/auth-jwt-passport/src/auth/auth.service.ts`: 실제 토큰 발행 구현 예제.

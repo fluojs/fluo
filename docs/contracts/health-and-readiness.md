@@ -167,7 +167,7 @@ pnpm exec vitest run packages/terminus/src packages/runtime/src/health/health.te
 ```
 
 - [NestJS Migration Map](../getting-started/migrate-from-nestjs.md): the boundary from controller-owned health checks to module composition.
-- [Ops Metrics/Terminus example](../../examples/ops-metrics-terminus/src/app.ts): actual module registration and endpoint middleware composition.
+- [Ops Metrics/Terminus example](../../integration-apps/ops-metrics-terminus/src/app.ts): actual module registration and endpoint middleware composition.
 
 ## Compatible Terminus service copies
 

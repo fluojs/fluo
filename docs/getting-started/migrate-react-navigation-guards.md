@@ -45,4 +45,4 @@ The decision UI cannot block logout. Keep configured signed-out/forbidden and
 legacy ordinary-document defaults; auth refresh never replays POST.
 See the [owning navigation contract](../contracts/react-navigation-payload.md#navigation-permission),
 [forms contract](../contracts/react-progressive-forms.md#navigation-permission),
-and [runnable example](../../examples/react-vite-ssr/README.md#navigation-permission).
+and [runnable example](../../integration-apps/react-vite-ssr/README.md#navigation-permission).

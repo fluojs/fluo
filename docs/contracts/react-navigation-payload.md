@@ -310,8 +310,8 @@ requests, rejection, non-reuse, and cancellation.
 router store.
 `packages/http/src/dispatch/dispatch-response-policy.test.ts` and
 `packages/http/src/dispatch/dispatcher.test.ts` cover final response grant eligibility and denial.
-`examples/react-vite-ssr/src/app.test.ts` covers DTO validation, and it and
-`examples/react-vite-ssr/tests/production-hydration.spec.ts` exercise the manifest-bound
+`integration-apps/react-vite-ssr/src/app.test.ts` covers DTO validation, and it and
+`integration-apps/react-vite-ssr/tests/production-hydration.spec.ts` exercise the manifest-bound
 destination, browser rendering, ordinary HTML, and no-JavaScript document behavior.
 This stable SSR/Vite representation is JSON plus a built client component, not experimental
 Flight, a generic React tree serializer, or a file-routing contract.
@@ -361,7 +361,7 @@ app notification or a fresh credentialed HTTP rejection. There is no cross-tab
 cookie detection guarantee. The internal provider session lease is available to
 later independent interactions; it is not another public notification path.
 See [migration](../getting-started/migrate-react-session-composition.md) and
-`examples/react-vite-ssr/tests/session-transition.spec.ts` for the real-surface
+`integration-apps/react-vite-ssr/tests/session-transition.spec.ts` for the real-surface
 acceptance fixture. Full product/soak acceptance remains owned by #3879/#3886.
 
 ## Progressive native HTTP forms

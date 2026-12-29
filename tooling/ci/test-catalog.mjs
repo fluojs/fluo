@@ -19,7 +19,7 @@ function inventory(root, manifest, catalog) {
   const candidates = existsSync(join(root, '.git'))
     ? execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'],
       { cwd: root, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 }).split('\0')
-    : globSync(['packages/**', 'apps/**', 'examples/**', 'tooling/**', '.agents/**'], { cwd: root, exclude: ['**/node_modules/**'] });
+    : globSync(['packages/**', 'apps/**', 'integration-apps/**', 'tooling/**', '.agents/**'], { cwd: root, exclude: ['**/node_modules/**'] });
   const files = candidates.filter(path => testFile.test(path) && !path.split('/').includes('node_modules')
     && !/^apps\/.*\/\.next\//u.test(path)
     && existsSync(join(root, path))).sort();

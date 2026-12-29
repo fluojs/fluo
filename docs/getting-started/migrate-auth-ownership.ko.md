@@ -37,4 +37,4 @@ neutral strategy가 새 protocol을 자동 지원하지는 않습니다. HTTP cu
 
 JWT는 계속 crypto, key, claim, refresh store/rotation/replay를 소유합니다. `RefreshTokenModule.forRoot()`는 기존 service를 alias합니다. custom refresh port도 JWT access-token 검증이 필요합니다. Passport.js action, raw request delegation, timeout, shutdown cancellation은 bridge 소유이며 middleware/session augmentation은 추가하지 않습니다.
 
-[auth](../../packages/auth/README.ko.md), [auth-http](../../packages/auth-http/README.ko.md), [Auth & JWT Contract](../architecture/auth-and-jwt.ko.md), canonical [예제](../../examples/auth-jwt-passport)를 참고하세요.
+[auth](../../packages/auth/README.ko.md), [auth-http](../../packages/auth-http/README.ko.md), [Auth & JWT Contract](../architecture/auth-and-jwt.ko.md), canonical [예제](../../integration-apps/auth-jwt-passport)를 참고하세요.

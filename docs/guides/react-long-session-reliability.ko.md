@@ -42,7 +42,7 @@ pnpm --filter @fluojs/example-react-vite-ssr exec playwright install --with-deps
 REACT_VITE_FORM_TEST_SERVER=1 pnpm --filter @fluojs/example-react-vite-ssr build:reliability
 pnpm --filter @fluojs/example-react-vite-ssr typecheck
 FLUO_RELIABILITY_SEED=3886 pnpm --filter @fluojs/example-react-vite-ssr test:reliability
-node --test examples/react-vite-ssr/tests/reliability-handoff.test.mjs
+node --test integration-apps/react-vite-ssr/tests/reliability-handoff.test.mjs
 ```
 
 Chrome channel override나 retry 없이 engine마다 실행합니다. 일곱 warmup cycle
@@ -100,7 +100,7 @@ owner 진단, 검증한 수정 및 같은 workload 재실행이 필요합니다.
 FLUO_RELIABILITY_SOAK=1 FLUO_RELIABILITY_SOAK_MS=7200000 FLUO_RELIABILITY_SEED=3886 \
   pnpm --filter @fluojs/example-react-vite-ssr test:reliability --project chromium
 FLUO_RELIABILITY_STARTER=1 FLUO_BACKGROUND_EVIDENCE="$PWD/.omo/verification/issue-3886/packaged-<unique-run>" \
-  node examples/react-vite-ssr/tests/verify-background-starter.mjs
+  node integration-apps/react-vite-ssr/tests/verify-background-starter.mjs
 ```
 
 고유한 packaged output directory를 먼저 만듭니다. Driver는 실제 packed starter를
@@ -148,7 +148,7 @@ exact `head`, `model`, `os`, `browser`, `version`, `operator`, `artifact`,
 대체 근거가 아니며 장치 미확보는 명시적인 external verification 요구로 남습니다.
 
 ```sh
-node examples/react-vite-ssr/tests/reliability-handoff.mjs <handoff.json> <artifact-root>
+node integration-apps/react-vite-ssr/tests/reliability-handoff.mjs <handoff.json> <artifact-root>
 ```
 
 출력은 #3879가 검토할 수집 근거의 완결성을 뜻하며 자동 제품 PASS, MusicKit 수용,

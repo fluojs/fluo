@@ -95,9 +95,9 @@ describe('frozen compiler object association', () => {
     const cwd = await realpath(await mkdtemp(join(tmpdir(), 'fluo-cjs-identity-')));
     const modulePath = join(cwd, 'app.ts');
     const config = join(cwd, 'tsconfig.json');
-    const parentURL = new URL('../../../../examples/react-vite-ssr/package.json', import.meta.url).href;
+    const parentURL = new URL('../../../../integration-apps/react-vite-ssr/package.json', import.meta.url).href;
     try {
-      await symlink(fileURLToPath(new URL('../../../../examples/react-vite-ssr/node_modules', import.meta.url)),
+      await symlink(fileURLToPath(new URL('../../../../integration-apps/react-vite-ssr/node_modules', import.meta.url)),
         join(cwd, 'node_modules'), 'dir');
       await writeFile(modulePath, 'import React from "react"; export { React }; export class AppModule {}\n');
       await writeFile(config, JSON.stringify({
@@ -156,7 +156,7 @@ describe('frozen compiler object association', () => {
   it('generates optional converted query and body wire inputs and preserves real omission', async () => {
     // Given: HTTP supports optional HttpWire fields for both query and body.
     const cwd = await mkdtemp(join(tmpdir(), 'fluo-optional-wire-'));
-    const application = fileURLToPath(new URL('../../../../examples/react-vite-ssr/tests/typegen-fixture/app.module.ts', import.meta.url));
+    const application = fileURLToPath(new URL('../../../../integration-apps/react-vite-ssr/tests/typegen-fixture/app.module.ts', import.meta.url));
     const output = join(cwd, 'react-pages.ts');
     const errors: string[] = [];
     const options = { parentURL: import.meta.url, tsconfig: tsconfigPath };
@@ -207,7 +207,7 @@ describe('frozen compiler object association', () => {
   }, 30_000);
 
   describe('authoritative URI version dispatch', () => {
-    const application = fileURLToPath(new URL('../../../../examples/react-vite-ssr/tests/typegen-fixture/versioned-app.module.ts', import.meta.url));
+    const application = fileURLToPath(new URL('../../../../integration-apps/react-vite-ssr/tests/typegen-fixture/versioned-app.module.ts', import.meta.url));
     const options = { parentURL: import.meta.url, tsconfig: tsconfigPath };
     let href: string;
 
@@ -260,7 +260,7 @@ describe('frozen compiler object association', () => {
   it.each(['headerOptions', 'mediaOptions', 'customOptions'])('rejects form href generation for $0 selection', async (optionsExport) => {
     // Given: a versioned ordinary POST uses the application's actual non-URI strategy.
     const cwd = await mkdtemp(join(tmpdir(), 'fluo-form-version-'));
-    const application = fileURLToPath(new URL('../../../../examples/react-vite-ssr/tests/typegen-fixture/versioned-app.module.ts', import.meta.url));
+    const application = fileURLToPath(new URL('../../../../integration-apps/react-vite-ssr/tests/typegen-fixture/versioned-app.module.ts', import.meta.url));
     const errors: string[] = [];
     try {
       // When: the same typegen command bootstraps the actual shared options export.
@@ -293,11 +293,11 @@ describe('frozen compiler object association', () => {
     const cwd = await mkdtemp(join(tmpdir(), 'fluo-catalog-projection-'));
     const consumer = join(cwd, 'consumer.ts');
     try {
-      await symlink(fileURLToPath(new URL('../../../../examples/react-vite-ssr/node_modules', import.meta.url)),
+      await symlink(fileURLToPath(new URL('../../../../integration-apps/react-vite-ssr/node_modules', import.meta.url)),
         join(cwd, 'node_modules'), 'dir');
       await writeFile(join(cwd, 'package.json'), '{"type":"module"}\n');
-      const application = fileURLToPath(new URL('../../../../examples/react-vite-ssr/src/app.ts', import.meta.url));
-      const config = fileURLToPath(new URL('../../../../examples/react-vite-ssr/tsconfig.json', import.meta.url));
+      const application = fileURLToPath(new URL('../../../../integration-apps/react-vite-ssr/src/app.ts', import.meta.url));
+      const config = fileURLToPath(new URL('../../../../integration-apps/react-vite-ssr/tsconfig.json', import.meta.url));
       const output = join(cwd, 'react-pages.ts');
       const errors: string[] = [];
       const exit = await runTypegenCommand([
@@ -318,9 +318,9 @@ describe('frozen compiler object association', () => {
       });
       expect({ exit, errors }).toEqual({ exit: 0, errors: [] });
       const generatedSource = await readFile(output, 'utf8');
-      const generatedPath = fileURLToPath(new URL('../../../../examples/react-vite-ssr/src/generated/react-pages.ts', import.meta.url));
+      const generatedPath = fileURLToPath(new URL('../../../../integration-apps/react-vite-ssr/src/generated/react-pages.ts', import.meta.url));
       const generatedDirectory = dirname(generatedPath);
-      const catalog = fileURLToPath(new URL('../../../../examples/react-vite-ssr/src/catalog.js', import.meta.url));
+      const catalog = fileURLToPath(new URL('../../../../integration-apps/react-vite-ssr/src/catalog.js', import.meta.url));
       await writeFile(consumer, [
         `import { createCatalogRouter } from ${JSON.stringify(catalog)};`,
         "import { ReactNavigationPage } from '@fluojs/react';",
@@ -371,7 +371,7 @@ describe('frozen compiler object association', () => {
     // Given: real generation, two strict compiler programs and HTTP share a bounded integration budget.
     const cwd = await mkdtemp(join(tmpdir(), 'fluo-projected-consumer-'));
     const outputPath = join(cwd, 'react-pages.ts');
-    const modulePath = fileURLToPath(new URL('../../../../examples/react-vite-ssr/tests/typegen-fixture/app.module.ts', import.meta.url));
+    const modulePath = fileURLToPath(new URL('../../../../integration-apps/react-vite-ssr/tests/typegen-fixture/app.module.ts', import.meta.url));
     const errors: string[] = [];
     try {
       const exit = await runTypegenCommand([modulePath, '--output', outputPath], {
@@ -392,7 +392,7 @@ describe('frozen compiler object association', () => {
       const generated = await tsImport(pathToFileURL(outputPath).href, import.meta.url);
       // When: a strict consumer uses only generated route inference.
       await writeFile(join(cwd, 'package.json'), '{"type":"module"}\n');
-      await symlink(fileURLToPath(new URL('../../../../examples/react-vite-ssr/node_modules', import.meta.url)), join(cwd, 'node_modules'), 'dir');
+      await symlink(fileURLToPath(new URL('../../../../integration-apps/react-vite-ssr/node_modules', import.meta.url)), join(cwd, 'node_modules'), 'dir');
       const consumer = join(cwd, 'consumer.ts');
       await writeFile(consumer, [
         "import { reactPageRoutes, reactFormRoutes } from './react-pages.js';",

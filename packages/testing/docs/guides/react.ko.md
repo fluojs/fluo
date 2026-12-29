@@ -17,6 +17,6 @@ build/browser evidence를 추가합니다.
    form scenario를 반복해 일반 `POST` → `303` → `GET` fallback을 executable 상태로 유지합니다.
 
 Runnable map은 [`@fluojs/react`](../../../react/docs/guides/testing.ko.md#consumer-testing-loop)와
-[`examples/react-vite-ssr`](../../../../examples/react-vite-ssr/README.ko.md#canonical-consumer-test-map)에
+[`integration-apps/react-vite-ssr`](../../../../integration-apps/react-vite-ssr/README.ko.md#canonical-consumer-test-map)에
 문서화되어 있습니다. 이 layer들은 이미 real HTTP dispatcher와 application page renderer를 compose하므로
 synthetic React test runtime은 필요한 setup을 줄이기보다 coverage를 약화시킵니다.

@@ -56,5 +56,5 @@ Manifest integration은 CSS/JS와 icon asset URL을 매핑하지만 해당 byte�
 `createStaticAssetsMiddleware({ prefix: '/assets', source: createBunFileSystemAssetSource({ root: './dist/client' }) })`
 로 제공하고 Factory `middleware`에 등록하세요(각각 `@fluojs/http`, `@fluojs/platform-bun`에서 import).
 URL prefix는 manifest `base`와 일치해야 하며 public icon도 해당 output 경로 아래에 배치해야 합니다.
-실행 가능한 `examples/react-vite-ssr/` 애플리케이션은 생성된 asset, streamed Suspense content,
+실행 가능한 `integration-apps/react-vite-ssr/` 애플리케이션은 생성된 asset, streamed Suspense content,
 직접적인 React DOM hydration, client navigation subpath를 통해 이 경계를 보여줍니다.

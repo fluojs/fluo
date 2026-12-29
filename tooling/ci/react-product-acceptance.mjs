@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { contractDigest } from '../../.agents/skills/issue-preflight/scripts/contracts.mjs';
 import { validateReviewFact } from '../../.agents/skills/review-head/scripts/contracts.mjs';
-import { authoringRejections } from '../../examples/react-vite-ssr/tests/verify-background-starter.mjs';
+import { authoringRejections } from '../../integration-apps/react-vite-ssr/tests/verify-background-starter.mjs';
 import { assertMethodConfig, hashObject } from '../benchmarks/react-app-comparison/src/fa-v2.mjs';
 import { environmentConfigIdentity, planMeasurements } from '../benchmarks/react-app-comparison/src/measure.mjs';
 import { browserObservationPolicy, prepareBrowserCommand, runBrowserOwnedCommand } from './browser-preparation.mjs';
@@ -355,7 +355,7 @@ export function productDomainPlan(domain, output) {
   });
   if (domain === 'tooling') return [
     prepare,
-    { id: 'source-http', executable: 'pnpm', args: ['vitest', 'run', 'examples/react-vite-ssr'],
+    { id: 'source-http', executable: 'pnpm', args: ['vitest', 'run', 'integration-apps/react-vite-ssr'],
       env: { FLUO_BACKGROUND_EVIDENCE: resolve(output, 'source-http-background') } },
     { id: 'example-types', executable: 'pnpm', args: [...exampleFilter, 'typecheck'], env: {} },
     build('ordinary-build'),
@@ -375,7 +375,7 @@ export function productDomainPlan(domain, output) {
       env: { FLUO_CLI_SANDBOX_PROFILE: 'full', FLUO_CLI_SANDBOX_DEPENDENCIES: 'locked' } },
     { id: 'typegen-tests', executable: 'pnpm', args: ['--filter', '@fluojs/cli', 'exec', 'vitest', 'run', '-c', 'vitest.config.ts',
       'src/commands/typegen-projection.test.ts', 'src/commands/typegen-watch.test.ts', 'src/new/react-vite-ssr-scaffold.test.ts'], env: {} },
-    { id: 'packed-product', executable: process.execPath, args: ['examples/react-vite-ssr/tests/verify-background-starter.mjs'],
+    { id: 'packed-product', executable: process.execPath, args: ['integration-apps/react-vite-ssr/tests/verify-background-starter.mjs'],
       env: { FLUO_PRODUCT_ACCEPTANCE: '1', FLUO_BACKGROUND_EVIDENCE: resolve(output, 'packed-product') } },
   ];
   if (domain === 'soak') return [
@@ -409,9 +409,9 @@ export async function captureDomain(domain, outputDirectory) {
     const bytes = readFileSync(path);
     return { path: relative(output, path), sha256: sha(bytes), bytes: bytes.length };
   };
-  const inputPaths = ['pnpm-lock.yaml', 'examples/react-vite-ssr/package.json',
-    'examples/react-vite-ssr/vite.client.config.ts', 'examples/react-vite-ssr/vite.server.config.ts',
-    'examples/react-vite-ssr/playwright.config.ts', 'examples/react-vite-ssr/playwright.reliability.config.ts',
+  const inputPaths = ['pnpm-lock.yaml', 'integration-apps/react-vite-ssr/package.json',
+    'integration-apps/react-vite-ssr/vite.client.config.ts', 'integration-apps/react-vite-ssr/vite.server.config.ts',
+    'integration-apps/react-vite-ssr/playwright.config.ts', 'integration-apps/react-vite-ssr/playwright.reliability.config.ts',
     'tooling/ci/react-product-acceptance.mjs'];
   const inputDigests = Object.fromEntries(inputPaths.map((path) => [path, sha(readFileSync(resolve(sourceRoot, path)))]));
   const receipt = { version: 1, issue: 3879, domain, head: source.head, source, inputDigests,
@@ -475,7 +475,7 @@ export async function captureDomain(domain, outputDirectory) {
       if (command.id.endsWith('-build')) {
         const identity = {};
         for (const path of ['dist/client/.vite/manifest.json', 'dist/server/main.js']) {
-          identity[path] = sha(readFileSync(resolve(sourceRoot, 'examples/react-vite-ssr', path)));
+          identity[path] = sha(readFileSync(resolve(sourceRoot, 'integration-apps/react-vite-ssr', path)));
         }
         const identityPath = resolve(output, `${command.id}-identity.json`);
         writeFileSync(identityPath, `${JSON.stringify({ head: source.head, command: observed.command,
@@ -785,9 +785,9 @@ export function domainEvidence(root, domain, head, tree) {
       && domain.restoration.signal === null && domain.restoration.preparation?.suite === 'ordinary',
   'Missing successful normal deployment restoration');
   if (domain.restoration?.status === 'passed') artifact(root, domain.restoration.log);
-  const inputPaths = ['pnpm-lock.yaml', 'examples/react-vite-ssr/package.json',
-    'examples/react-vite-ssr/vite.client.config.ts', 'examples/react-vite-ssr/vite.server.config.ts',
-    'examples/react-vite-ssr/playwright.config.ts', 'examples/react-vite-ssr/playwright.reliability.config.ts',
+  const inputPaths = ['pnpm-lock.yaml', 'integration-apps/react-vite-ssr/package.json',
+    'integration-apps/react-vite-ssr/vite.client.config.ts', 'integration-apps/react-vite-ssr/vite.server.config.ts',
+    'integration-apps/react-vite-ssr/playwright.config.ts', 'integration-apps/react-vite-ssr/playwright.reliability.config.ts',
     'tooling/ci/react-product-acceptance.mjs'];
   requireValue(isDeepStrictEqual(domain.inputDigests, Object.fromEntries(inputPaths.map((path) =>
     [path, sha(readFileSync(resolve(sourceRoot, path)))]))), 'CI domain reviewed input digest mismatch');
@@ -1312,7 +1312,7 @@ export async function consumeProduct(matrix, receipt, outputRoot, expectedHead, 
   requireValue(matrix.numericPolicy === 'disclosed-nonblocking-numeric-diagnostics'
     && matrix.soakProfile === 'lane-3886-one-hour' && matrix.scheduledSoakMs === 7200000
     && matrix.physicalDevices === 'deferred-to-3906', 'Product policy mismatch');
-  const canonical = JSON.parse(readFileSync(resolve(sourceRoot, 'examples/react-vite-ssr/tests/product-acceptance-matrix.json')));
+  const canonical = JSON.parse(readFileSync(resolve(sourceRoot, 'integration-apps/react-vite-ssr/tests/product-acceptance-matrix.json')));
   const configuration = (value) => value.rows.map((row) => Object.fromEntries(
     ['id', 'implementation', 'source', 'tests', 'prerequisites', 'surfaces', 'checks', 'receipt']
       .filter((key) => row[key] !== undefined).map((key) => [key, row[key]])));

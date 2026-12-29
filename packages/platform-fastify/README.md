@@ -96,5 +96,5 @@ The default port is `3000`. Pass the port explicitly rather than relying on `pro
 ## Examples
 
 - `packages/platform-fastify/src/adapter.test.ts`
-- `examples/minimal/src/main.ts`
-- `examples/realworld-api/src/main.ts`
+- `integration-apps/minimal/src/main.ts`
+- `integration-apps/realworld-api/src/main.ts`

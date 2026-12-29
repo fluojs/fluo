@@ -83,5 +83,5 @@ Scrape endpoint는 active `prom-client` Registry output을 해당 Registry의 Pr
 
 ## 예제
 
-- `examples/ops-metrics-terminus/src/app.ts`: Metrics 및 Terminus 모듈 구성 예제.
+- `integration-apps/ops-metrics-terminus/src/app.ts`: Metrics 및 Terminus 모듈 구성 예제.
 - `packages/metrics/src/metrics-module.test.ts`: 다양한 레지스트리 모드 및 HTTP 정규화 테스트.

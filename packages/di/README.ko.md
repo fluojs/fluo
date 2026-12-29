@@ -99,4 +99,4 @@ try {
 
 - `packages/di/src/container.ts`
 - `packages/di/src/container.test.ts`
-- `examples/minimal/src/app.ts`
+- `integration-apps/minimal/src/app.ts`

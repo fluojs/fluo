@@ -22,7 +22,7 @@ JavaScript alone is not a whole-page equivalent.
 Correctness must pass against the actual production HTTP and browser surfaces before
 timing. Failure, sign-out, and navigation must remain observable in the same app. An
 unimplemented product journey or an unavailable metric is not a passing measurement.
-The existing [Vite SSR example](../../examples/react-vite-ssr/README.md) covers a smaller
+The existing [Vite SSR example](../../integration-apps/react-vite-ssr/README.md) covers a smaller
 baseline and is not, by itself, proof of full CRUD or long-session jukebox behavior.
 
 ## Measurements and decisions
@@ -516,7 +516,7 @@ node tooling/benchmarks/react-app-comparison/src/client-delivery.mjs \
   --build-root tooling/benchmarks/react-app-comparison/apps/fluo \
   --output-dir tooling/benchmarks/react-app-comparison/results/issue-3884/<fresh-invocation>/fluo
 node tooling/benchmarks/react-app-comparison/src/client-delivery.mjs \
-  --build-root examples/react-vite-ssr --lockfile pnpm-lock.yaml \
+  --build-root integration-apps/react-vite-ssr --lockfile pnpm-lock.yaml \
   --output-dir tooling/benchmarks/react-app-comparison/results/issue-3884/<fresh-invocation>/example
 ```
 

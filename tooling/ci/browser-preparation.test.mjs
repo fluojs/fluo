@@ -10,11 +10,11 @@ import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { assertBrowserObservation, browserObservationPolicy, prepareBrowserCommand, runBrowserOwnedCommand } from './browser-preparation.mjs';
 import { productDomainPlan } from './react-product-acceptance.mjs';
-import { createCommandRunner } from '../../examples/react-vite-ssr/tests/verify-background-starter.mjs';
+import { createCommandRunner } from '../../integration-apps/react-vite-ssr/tests/verify-background-starter.mjs';
 
 test('browser config: port zero uses bound readiness and fixed overrides retain their URLs', (t) => {
   const root = fileURLToPath(new URL('../../', import.meta.url));
-  const example = join(root, 'examples/react-vite-ssr');
+  const example = join(root, 'integration-apps/react-vite-ssr');
   const cache = join(example, 'node_modules/.cache');
   mkdirSync(cache, { recursive: true });
   const directory = mkdtempSync(join(cache, 'browser-config-'));
@@ -288,7 +288,7 @@ for (const mode of ['success', 'failure', 'cancellation']) {
 function preparedFixture(t, id = 'fault-browser') {
   const root = mkdtempSync(join(tmpdir(), 'fluo-browser-preparation-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const example = join(root, 'examples/react-vite-ssr');
+  const example = join(root, 'integration-apps/react-vite-ssr');
   const write = (path, value) => {
     const target = join(example, path);
     mkdirSync(dirname(target), { recursive: true });
@@ -296,7 +296,7 @@ function preparedFixture(t, id = 'fault-browser') {
   };
   const repo = fileURLToPath(new URL('../..', import.meta.url));
   for (const path of ['package.json', 'playwright.config.ts', 'playwright.reliability.config.ts']) {
-    write(path, readFileSync(join(repo, 'examples/react-vite-ssr', path), 'utf8'));
+    write(path, readFileSync(join(repo, 'integration-apps/react-vite-ssr', path), 'utf8'));
   }
   mkdirSync(join(root, 'tooling/ci'), { recursive: true });
   writeFileSync(join(root, 'tooling/ci/browser-playwright.config.mjs'),
@@ -320,7 +320,7 @@ function preparedFixture(t, id = 'fault-browser') {
 for (const module of ['src/navigation-product.ts', 'src/navigation-admin.ts']) {
   test(`browser preparation: missing ${module} -> input error before spawn`, (t) => {
     const value = preparedFixture(t);
-    const manifest = JSON.parse(readFileSync(join(value.root, 'examples/react-vite-ssr/dist/client/.vite/manifest.json')));
+    const manifest = JSON.parse(readFileSync(join(value.root, 'integration-apps/react-vite-ssr/dist/client/.vite/manifest.json')));
     delete manifest[module];
     value.write('dist/client/.vite/manifest.json', manifest);
 
@@ -346,7 +346,7 @@ test('browser preparation: two server entries -> retains normal subprocess and f
 for (const key of ['src/entry-client.ts', 'src/entry-server.ts', 'client-dependency', 'client-through-server']) {
   test(`browser preparation: unsupported JavaScript output ${key} -> input error before spawn`, (t) => {
     const value = preparedFixture(t);
-    const manifest = JSON.parse(readFileSync(join(value.root, 'examples/react-vite-ssr/dist/client/.vite/manifest.json')));
+    const manifest = JSON.parse(readFileSync(join(value.root, 'integration-apps/react-vite-ssr/dist/client/.vite/manifest.json')));
     if (key === 'client-dependency' || key === 'client-through-server') {
       manifest[key] = { file: 'unsupported.css' };
       manifest['src/entry-client.ts'].imports = [key === 'client-through-server' ? 'src/entry-server.ts' : key];
@@ -369,7 +369,7 @@ for (const key of ['src/entry-client.ts', 'src/entry-server.ts', 'client-depende
 for (const extension of ['js', 'mjs', 'cjs']) {
   test(`browser preparation: supported ${extension} graph and unrelated CSS entry -> accepts runtime contract`, (t) => {
     const value = preparedFixture(t);
-    const manifest = JSON.parse(readFileSync(join(value.root, 'examples/react-vite-ssr/dist/client/.vite/manifest.json')));
+    const manifest = JSON.parse(readFileSync(join(value.root, 'integration-apps/react-vite-ssr/dist/client/.vite/manifest.json')));
     manifest['src/entry-client.ts'].file = `client.${extension}`;
     manifest['src/entry-client.ts'].imports = ['dependency'];
     manifest.dependency = { file: `dependency.${extension}`, imports: ['src/entry-client.ts'] };
@@ -400,12 +400,12 @@ for (const env of ['FLUO_BACKGROUND_EVIDENCE', 'FLUO_RELIABILITY_OUTPUT', 'FLUO_
 for (const [name, mutate, expected] of [
   ['normal-entry-replaced', (v) => v.write('dist/server/main.js', 'new FormControl();\n'), /normal production entry replaced/u],
   ['form-entry-replaced', (v) => v.write('dist/form-server/main.js', 'REACT_SSR_DELIVERY_PROBE;\n'), /invalid form-server entry/u],
-  ['form-entry-absent', (v) => rmSync(join(v.root, 'examples/react-vite-ssr/dist/form-server/main.js')), /missing artifact dist\/form-server/u],
+  ['form-entry-absent', (v) => rmSync(join(v.root, 'integration-apps/react-vite-ssr/dist/form-server/main.js')), /missing artifact dist\/form-server/u],
   ['manifest-entry-absent', (v) => v.write('dist/client/.vite/manifest.json', {}), /missing client manifest entries/u],
   ['manifest-truncated', (v) => v.write('dist/client/.vite/manifest.json', '{'), /invalid client manifest/u],
   ['manifest-null', (v) => v.write('dist/client/.vite/manifest.json', 'null'), /invalid client manifest object/u],
   ['manifest-array', (v) => v.write('dist/client/.vite/manifest.json', []), /invalid client manifest object/u],
-  ['manifest-asset-absent', (v) => rmSync(join(v.root, 'examples/react-vite-ssr/dist/client/client.js')), /missing artifact dist\/client\/client.js/u],
+  ['manifest-asset-absent', (v) => rmSync(join(v.root, 'integration-apps/react-vite-ssr/dist/client/client.js')), /missing artifact dist\/client\/client.js/u],
   ['runner-absent', (v) => v.write('package.json', { scripts: {} }), /package-local runner changed/u],
   ['report-mismatch', (v) => { v.command.env.PLAYWRIGHT_JSON_OUTPUT_NAME = '/other/report.json'; }, /report path mismatch/u],
   ['config-absent', (v) => { v.command.args = v.command.args.filter((arg) => !arg.endsWith('browser-playwright.config.mjs')); }, /missing prepared package-local config/u],
@@ -422,7 +422,7 @@ for (const [field, invalid] of [['src', 1], ['name', false], ['imports', 'chunk.
   ['css', [1]], ['assets', null], ['isDynamicEntry', 'true']]) {
   test(`browser preparation: malformed manifest ${field} -> input error`, (t) => {
     const value = preparedFixture(t);
-    const manifest = JSON.parse(readFileSync(join(value.root, 'examples/react-vite-ssr/dist/client/.vite/manifest.json')));
+    const manifest = JSON.parse(readFileSync(join(value.root, 'integration-apps/react-vite-ssr/dist/client/.vite/manifest.json')));
     manifest['src/navigation-product.ts'][field] = invalid;
     value.write('dist/client/.vite/manifest.json', manifest);
 
@@ -436,7 +436,7 @@ for (const [field, invalid] of [['src', 1], ['name', false], ['imports', 'chunk.
 
 test('browser preparation: navigation source aliases -> accepted runtime mappings', (t) => {
   const value = preparedFixture(t);
-  const manifest = JSON.parse(readFileSync(join(value.root, 'examples/react-vite-ssr/dist/client/.vite/manifest.json')));
+  const manifest = JSON.parse(readFileSync(join(value.root, 'integration-apps/react-vite-ssr/dist/client/.vite/manifest.json')));
   for (const [key, module] of [['product', 'src/navigation-product.ts'], ['admin', 'src/navigation-admin.ts']]) {
     manifest[key] = { ...manifest[module], src: module };
     delete manifest[module];

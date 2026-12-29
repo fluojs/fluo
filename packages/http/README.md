@@ -119,6 +119,6 @@ Errors use JSON by default. HTML error documents require an application-supplied
 
 ## Examples
 
-- `examples/realworld-api/src/users/create-user.dto.ts`
-- `examples/auth-jwt-passport/src/auth/auth.controller.ts`
+- `integration-apps/realworld-api/src/users/create-user.dto.ts`
+- `integration-apps/auth-jwt-passport/src/auth/auth.controller.ts`
 - `packages/http/src/dispatch/dispatcher.test.ts`

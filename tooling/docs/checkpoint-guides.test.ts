@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { verifyGuideLinks } from './verify-guide-links.mjs';
 
-const root = 'examples/fluo-blog';
+const root = 'integration-apps/fluo-blog';
 const en = `${root}/README.md`;
 const ko = `${root}/README.ko.md`;
 const manifest = `${root}/package.json`;

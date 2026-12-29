@@ -10,7 +10,7 @@ Use this map to find APIs, support boundaries, and behavioral contracts for your
 | Check the first HTTP feature quickly | [FluoBlog exercise](https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/tutorial/index.mdx) | An executable companion for initial routing, DI, and validation. |
 | Add a feature to an existing app | [Task guides](https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/guides/index.mdx) | Focused instructions and capability choices; not a second beginner course. |
 | Check an API or supported behavior | [Package chooser](./reference/package-chooser.md) | Package READMEs, linked topics and shared behavioral contracts. |
-| Run or compare working code | [Examples](../examples/README.md) | Executable applications, including the tutorial checkpoints. |
+| Run or compare working code | [Examples](../integration-apps/README.md) | Executable applications, including the tutorial checkpoints. |
 
 The index is a small pilot reference index linking documentation authority, bootstrap, and lifecycle topics to their owning EN/KO documents and source/test paths. It does not replace contract text or establish full 43-package coverage or semantic/behavioral correctness. For contracts not yet indexed, use the ownership table and package chooser below.
 
@@ -25,7 +25,7 @@ Docs is the normative framework contract layer for AI. The [documentation author
 | Subject | Maintained source | Other surfaces |
 | --- | --- | --- |
 | Initial HTTP exercise instructions | [Tutorial source](https://github.com/fluojs/fluo-docs/tree/main/apps/docs/content/docs/tutorial) | A companion for checking the first routing, DI, and validation path. |
-| Tutorial checkpoint behavior | `examples/fluo-blog/` source and tests | Lessons explain the same files and observable results in EN/KO. |
+| Tutorial checkpoint behavior | `integration-apps/fluo-blog/` source and tests | Lessons explain the same files and observable results in EN/KO. |
 | Package API and package-specific limitations | The relevant topic under `packages/*/docs/` or `packages/*/README.md` for inline contracts, with its Korean companion | Indexes and summaries link to the owner rather than duplicating the contract. |
 | Persistence after-commit work | [Transaction Context Contract](./architecture/transactions.md#after-commit-work); APIs in [Prisma](../packages/prisma/docs/guides/after-commit.md), [Drizzle](../packages/drizzle/docs/guides/after-commit.md), and [Mongoose](../packages/mongoose/docs/guides/after-commit.md) | The website explains cache invalidation and failure recovery without adding Redis commit tracking, DB+Redis atomicity, or durable delivery guarantees. |
 | Cross-package runtime and architecture promises | The relevant `docs/contracts/` or `docs/architecture/` pair | Package READMEs explain their application without redefining them. |

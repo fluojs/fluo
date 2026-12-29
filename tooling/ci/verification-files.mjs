@@ -34,7 +34,7 @@ export function receiptFiles(root, { directory, expected, partial }, onError) {
 
 export function ownsTraces(command) {
   return command.env?.FLUO_BACKGROUND_EVIDENCE === `/evidence/${traceRoot}`
-    && command.argv.includes('examples/react-vite-ssr/tests/verify-background-starter.test.mjs');
+    && command.argv.includes('integration-apps/react-vite-ssr/tests/verify-background-starter.test.mjs');
 }
 
 export function traceDigest(files) {

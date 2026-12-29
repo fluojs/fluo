@@ -82,7 +82,7 @@ post-mutation action이 아닙니다.
 | `@fluojs/react/experimental/rsc` | Compatibility diagnostic, application-supplied RSC manifest seam, Flight response, 명시적 HTTP endpoint에 mount하는 signed Server Function transport. | **Experimental.** 모든 stable entrypoint와 격리되며 stable RSC 또는 action promise가 아닙니다. |
 
 명시적 destination load의 자세한 동작은 [navigation payload contract](../contracts/react-navigation-payload.ko.md)와
-[build된 Vite 예제](../../examples/react-vite-ssr/README.ko.md)를 참고하세요. Direct HTML request,
+[build된 Vite 예제](../../integration-apps/react-vite-ssr/README.ko.md)를 참고하세요. Direct HTML request,
 JavaScript-disabled anchor와 HTTP redirect/error는 server-owned로 유지됩니다. 기존 `Link`와 router
 method는 승인된 destination을 document 교체 없이 렌더링합니다.
 Opt-in Link는 server grant가 있는 identity-independent 결과를 한 번 재사용할 수 있지만
@@ -142,9 +142,9 @@ update를 제공합니다. [프로덕션 배포 recipe](./react-production-deplo
 기존 해시 asset을 정한 기간 동안 보존하는 책임은 host에 있으며 framework는 CDN을
 프로비저닝하지 않습니다.
 
-실행 가능한 [`examples/react-vite-ssr`](../../examples/react-vite-ssr/README.ko.md)는 complete native-form
+실행 가능한 [`integration-apps/react-vite-ssr`](../../integration-apps/react-vite-ssr/README.ko.md)는 complete native-form
 및 policy example로 남습니다. Generated client asset이나 hydration이 필요 없는 SSR에는
-[`examples/react-stable-ssr`](../../examples/react-stable-ssr/README.ko.md)를 사용하세요.
+[`integration-apps/react-stable-ssr`](../../integration-apps/react-stable-ssr/README.ko.md)를 사용하세요.
 
 ## Session approval belongs to the existing router
 
@@ -197,8 +197,8 @@ pending/result와 latest-wins 취소를 소유합니다. navigation만으로 살
 ## 관련 문서
 
 - [`@fluojs/react` package contract](../../packages/react/docs/README.ko.md)
-- [Stable SSR 실행 가능 예제](../../examples/react-stable-ssr/README.ko.md)
-- [Vite SSR, hydration, navigation, native form 실행 가능 예제](../../examples/react-vite-ssr/README.ko.md)
+- [Stable SSR 실행 가능 예제](../../integration-apps/react-stable-ssr/README.ko.md)
+- [Vite SSR, hydration, navigation, native form 실행 가능 예제](../../integration-apps/react-vite-ssr/README.ko.md)
 - [`@fluojs/http` package contract](../../packages/http/docs/README.ko.md)
 - [React render policy 결정](../architecture/react-render-policy-decorators.ko.md)
 - [React RSC graduation policy](../contracts/react-rsc-graduation.ko.md)

@@ -96,5 +96,5 @@ await app.listen();
 ## 예제
 
 - `packages/platform-fastify/src/adapter.test.ts`
-- `examples/minimal/src/main.ts`
-- `examples/realworld-api/src/main.ts`
+- `integration-apps/minimal/src/main.ts`
+- `integration-apps/realworld-api/src/main.ts`

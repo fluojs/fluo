@@ -2,11 +2,11 @@
 
 <p><strong><kbd>English</kbd></strong> <a href="./first-feature-path.ko.md"><kbd>한국어</kbd></a></p>
 
-This document defines the minimal feature-slice structure used in fluo applications. The canonical examples in this repository are `examples/minimal/src/hello.*` and `examples/realworld-api/src/users/*`.
+This document defines the minimal feature-slice structure used in fluo applications. The canonical examples in this repository are `integration-apps/minimal/src/hello.*` and `integration-apps/realworld-api/src/users/*`.
 
 For step-by-step instructions, use the [FluoBlog tutorial](https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/tutorial/index.mdx). This page remains the structural reference for an existing application.
 
-The snippets below show feature wiring, not a replacement starter or a complete second application. In a CLI-generated app, retain the existing config, greeting, and health registrations and tests, and keep its `FluoFactory.create(...)` + `app.listen()` entrypoint. The isolated `AppModule` fragment illustrates adding `UsersModule` to those existing imports. `examples/minimal` uses the same Factory and static adapter path; see [bootstrap paths](./bootstrap-paths.md) for its ownership and metadata-before-decorated-evaluation prerequisites.
+The snippets below show feature wiring, not a replacement starter or a complete second application. In a CLI-generated app, retain the existing config, greeting, and health registrations and tests, and keep its `FluoFactory.create(...)` + `app.listen()` entrypoint. The isolated `AppModule` fragment illustrates adding `UsersModule` to those existing imports. `integration-apps/minimal` uses the same Factory and static adapter path; see [bootstrap paths](./bootstrap-paths.md) for its ownership and metadata-before-decorated-evaluation prerequisites.
 
 ## Required Files
 
@@ -17,11 +17,11 @@ The smallest HTTP feature slice usually contains these files under a dedicated d
 | `*.module.ts` | Module boundary for the slice | Yes | Declares `controllers`, `providers`, `imports`, and `exports` metadata with `@Module(...)`. |
 | `*.service.ts` | Business logic provider | Yes | Registered in the module `providers` list. Add `@Inject(...)` when the constructor depends on other tokens or classes. |
 | `*.controller.ts` | HTTP route surface | Yes for HTTP features | Uses `@Controller(...)` and route decorators from `@fluojs/http`. |
-| `*.repo.ts` or equivalent | Persistence or data-access provider | No | Common once the service stops being self-contained. `examples/realworld-api/src/users/users.repo.ts` is the current repo pattern. |
+| `*.repo.ts` or equivalent | Persistence or data-access provider | No | Common once the service stops being self-contained. `integration-apps/realworld-api/src/users/users.repo.ts` is the current repo pattern. |
 | `*.dto.ts` | Request validation boundary | No | Add when request payload validation or coercion is required, for example `create-user.dto.ts`. |
 | `*.response.dto.ts` or equivalent | Response contract type | No | Used when the feature publishes a stable response shape. |
 
-`examples/minimal/src/hello.service.ts` shows the smallest service file, while `examples/realworld-api/src/users/` shows the expanded slice with repository and DTO support.
+`integration-apps/minimal/src/hello.service.ts` shows the smallest service file, while `integration-apps/realworld-api/src/users/` shows the expanded slice with repository and DTO support.
 
 ## Module Registration
 

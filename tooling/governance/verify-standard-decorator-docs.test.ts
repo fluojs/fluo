@@ -141,7 +141,7 @@ class Service {
   });
 
   it('keeps executable example guides free of parameter and property injection examples', () => {
-    expect(collectParameterInjectExamples(collectMarkdownFiles(join(process.cwd(), 'examples')))).toEqual([]);
+    expect(collectParameterInjectExamples(collectMarkdownFiles(join(process.cwd(), 'integration-apps')))).toEqual([]);
   });
 
   it('keeps constructor injection and forwardRef migration boundaries explicit in both locales', () => {

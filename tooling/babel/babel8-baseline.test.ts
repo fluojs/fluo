@@ -57,8 +57,8 @@ describe('Babel 8 toolchain baseline', () => {
   it('raises the Babel-using examples to Babel 8 dependencies and the compiler toolchain floor', () => {
     // Given: both Babel-using examples stay private workspace members.
     const manifestPaths = [
-      '../../examples/fluo-blog/package.json',
-      '../../examples/react-vite-ssr/package.json',
+      '../../integration-apps/fluo-blog/package.json',
+      '../../integration-apps/react-vite-ssr/package.json',
     ];
 
     // When: the example manifests are evaluated.

@@ -42,8 +42,8 @@ export function checkInputs(cwd, paths, head, { nodeSuite = false } = {}) {
     const types = resolve(dir, manifest.types);
     checks.push({ label: 'declaration', cwd: dir, path: types, status: lstatSync(types, { throwIfNoEntry: false })?.isFile() ? 0 : 1 });
   }
-  if (nodeSuite || paths.some(path => /^(?:examples\/react-vite-ssr\/|packages\/(?:cli|react|vite)\/|pnpm-lock\.yaml$)/u.test(path))) {
-    const example = join(cwd, 'examples/react-vite-ssr');
+  if (nodeSuite || paths.some(path => /^(?:integration-apps\/react-vite-ssr\/|packages\/(?:cli|react|vite)\/|pnpm-lock\.yaml$)/u.test(path))) {
+    const example = join(cwd, 'integration-apps/react-vite-ssr');
     for (const args of reactTypegenCommands(cwd)) {
       probe('generated catalog', [process.execPath, ...args, '--check'], example);
     }

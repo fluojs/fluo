@@ -118,6 +118,6 @@ prefix를 무시하지 않고 `/cats`를 제공합니다. 빈 `@Module()`도 pro
 
 ## 예제
 
-- [examples/minimal](../../examples/minimal): 최소한의 부트스트랩 예제.
-- [examples/realworld-api](../../examples/realworld-api): 복잡한 모듈 연결이 포함된 전체 애플리케이션 예제.
+- [integration-apps/minimal](../../integration-apps/minimal): 최소한의 부트스트랩 예제.
+- [integration-apps/realworld-api](../../integration-apps/realworld-api): 복잡한 모듈 연결이 포함된 전체 애플리케이션 예제.
 - [packages/runtime/src/bootstrap.test.ts](./src/bootstrap.test.ts): 부트스트랩 단계별 동작 테스트.

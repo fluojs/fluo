@@ -6,7 +6,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const repository = fileURLToPath(new URL('../../', import.meta.url));
-const consumer = 'examples/react-vite-ssr';
+const consumer = 'integration-apps/react-vite-ssr';
 const outputs = ['src/generated/react-pages.ts', 'tests/typegen-fixture/generated/react-pages.ts'];
 const cli = join(repository, 'packages/cli/bin/fluo.mjs');
 
@@ -34,14 +34,14 @@ function fixture(t) {
   put(`${consumer}/src/input-a.ts`, 'export const first = 1;\n');
   put(`${consumer}/src/input-b.ts`, 'export type Second = { value: string };\n');
   put(`${consumer}/tsconfig.json`, JSON.stringify({
-    extends: join(repository, 'examples/react-vite-ssr/tsconfig.json'),
+    extends: join(repository, 'integration-apps/react-vite-ssr/tsconfig.json'),
     include: ['src/*.ts'], exclude: ['node_modules'],
   }));
   put(`${consumer}/tests/typegen-fixture/app.module.ts`, application);
   put(`${consumer}/tests/typegen-fixture/tsconfig.json`, JSON.stringify({
     extends: '../../tsconfig.json', include: ['*.ts', '../../src/input-*.ts'], exclude: ['node_modules'],
   }));
-  symlinkSync(join(repository, 'examples/react-vite-ssr/node_modules'), join(cwd, 'node_modules'), 'dir');
+  symlinkSync(join(repository, 'integration-apps/react-vite-ssr/node_modules'), join(cwd, 'node_modules'), 'dir');
   mkdirSync(join(root, 'packages'), { recursive: true });
   symlinkSync(join(repository, 'packages/cli'), join(root, 'packages/cli'), 'dir');
   const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();

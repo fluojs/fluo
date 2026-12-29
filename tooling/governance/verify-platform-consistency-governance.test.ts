@@ -169,7 +169,7 @@ describe('Express middleware documentation semantics', () => {
 });
 
 describe('navigation snapshots for retired example guides', () => {
-  const chapter = 'examples/retired/README.md';
+  const chapter = 'integration-apps/retired/README.md';
   const context = 'docs/CONTEXT.md';
   const env = { GITHUB_BASE_REF: 'main' };
 
@@ -1540,7 +1540,7 @@ describe('isGovernedPackageSourcePath', () => {
     expect(isGovernedPackageSourcePath('packages/core/src/module.test.ts')).toBe(false);
     expect(isGovernedPackageSourcePath('packages/core/src/module.spec.ts')).toBe(false);
     expect(isGovernedPackageSourcePath('packages/cli/scripts/local-test-env.mjs')).toBe(false);
-    expect(isGovernedPackageSourcePath('examples/realworld-api/src/app.ts')).toBe(false);
+    expect(isGovernedPackageSourcePath('integration-apps/realworld-api/src/app.ts')).toBe(false);
   });
 });
 
@@ -5180,7 +5180,7 @@ describe('repository governance contracts', () => {
     const markdownFiles = [
       ...collectMarkdownFiles('docs'),
       ...collectMarkdownFiles('packages'),
-      ...collectMarkdownFiles('examples'),
+      ...collectMarkdownFiles('integration-apps'),
     ];
 
     for (const markdownFile of markdownFiles) {

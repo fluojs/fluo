@@ -128,7 +128,7 @@ NestJS에서 이전하나요? Resolver authorization, schema nullability, scope,
 
 ## 예제
 
-- `../../examples/graphql/README.ko.md`: module registration, resolver discovery, operation 범위 DataLoader 사용, SSE subscription을 다루는 공식 실행 가능 애플리케이션입니다.
+- `../../integration-apps/graphql/README.ko.md`: module registration, resolver discovery, operation 범위 DataLoader 사용, SSE subscription을 다루는 공식 실행 가능 애플리케이션입니다.
 - `packages/graphql/src/module.test.ts`: 모듈 등록, resolver 실행, request-scoped container, subscription, guardrail 기본값을 다루는 통합 테스트 및 사용 예제.
 - `packages/graphql/src/field-resolver-input.test.ts`: Object field DTO input의 HTTP, request scope, validation, scalar/list argument, subscription, binding collision을 실행 가능한 형태로 검증하는 테스트.
 - `packages/graphql/src/runtime-support.test.ts`: 패키지가 `engines.node`를 선언하지 않으며 필수 의존성이 지원하는 Node.js 범위를 제한하지 않는지 검증합니다.

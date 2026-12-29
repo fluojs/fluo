@@ -19,7 +19,7 @@ import { browserReport, consumeProduct, externalEvidence, productDomainPlan, rel
 
 const head = '1'.repeat(40);
 const tree = '2'.repeat(40);
-const matrix = JSON.parse(readFileSync(new URL('../../examples/react-vite-ssr/tests/product-acceptance-matrix.json', import.meta.url)));
+const matrix = JSON.parse(readFileSync(new URL('../../integration-apps/react-vite-ssr/tests/product-acceptance-matrix.json', import.meta.url)));
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
 import { browserFiles, reportFixture } from './fixtures/browser-reports.mjs';
@@ -936,7 +936,7 @@ async function descendantLifecycle(t, signal, mode) {
       };
       process.on('SIGTERM', () => { for (const message of pending.splice(0)) send(message); });
     }
-    import { createCommandRunner } from ${JSON.stringify(process.env.FLUO_BACKGROUND_TEST_IMPLEMENTATION ?? fileURLToPath(new URL('../../examples/react-vite-ssr/tests/verify-background-starter.mjs', import.meta.url)))};
+    import { createCommandRunner } from ${JSON.stringify(process.env.FLUO_BACKGROUND_TEST_IMPLEMENTATION ?? fileURLToPath(new URL('../../integration-apps/react-vite-ssr/tests/verify-background-starter.mjs', import.meta.url)))};
     const commands = [];
     const { run, dispose } = createCommandRunner(${JSON.stringify(join(output, 'inner'))}, commands);
     const results = await Promise.allSettled(${JSON.stringify(scripts)}.map((script, i) =>
@@ -962,7 +962,7 @@ async function descendantLifecycle(t, signal, mode) {
     import { pathToFileURL } from 'node:url';
     const originalSpawn = cp.spawn;
     const target = pathToFileURL(${JSON.stringify(targetPath)}).href;
-    const runnerTarget = new URL('../../examples/react-vite-ssr/tests/verify-background-starter.mjs', target).href;
+    const runnerTarget = new URL('../../integration-apps/react-vite-ssr/tests/verify-background-starter.mjs', target).href;
     const preparationTarget = new URL('./browser-preparation.mjs', target).href;
     registerHooks({ resolve(specifier, context, next) {
       if (specifier.endsWith('/command-evidence.mjs')) return { url: ${JSON.stringify(new URL('./command-evidence.mjs', import.meta.url).href)}, shortCircuit: true };
@@ -976,7 +976,7 @@ async function descendantLifecycle(t, signal, mode) {
         fileURLToPath(new URL('./browser-preparation.mjs', import.meta.url)))}, 'utf8'), shortCircuit: true };
       if (url === runnerTarget) return { format: 'module', source: fs.readFileSync(${JSON.stringify(
         process.env.FLUO_BACKGROUND_TEST_IMPLEMENTATION
-          ?? fileURLToPath(new URL('../../examples/react-vite-ssr/tests/verify-background-starter.mjs', import.meta.url)))}, 'utf8'), shortCircuit: true };
+          ?? fileURLToPath(new URL('../../integration-apps/react-vite-ssr/tests/verify-background-starter.mjs', import.meta.url)))}, 'utf8'), shortCircuit: true };
       return next(url, context);
     } });
     let starts = 0;
@@ -1186,7 +1186,7 @@ async function captureDeploymentRestoration(t, mode, restoreSignal = null) {
         builds++;
         restoring = builds === (['failure', 'cancellation'].includes(mode) ? 3 : 5);
         const form = options.env.REACT_VITE_FORM_TEST_SERVER === '1';
-        const example = ${JSON.stringify(join(captureCheckout, 'examples/react-vite-ssr'))};
+        const example = ${JSON.stringify(join(captureCheckout, 'integration-apps/react-vite-ssr'))};
         script = \`
           const fs = require('node:fs'), path = require('node:path');
           const write = (p, b) => { const f=path.join(\${JSON.stringify(example)}, p); fs.mkdirSync(path.dirname(f),{recursive:true}); fs.writeFileSync(f,b); };
@@ -1340,11 +1340,11 @@ async function captureCancellation(t, signal, phase) {
   }
   // Restoration fixtures build only disposable artifacts in this shared clone.
   // Cancellation fixtures deliberately start cold, independent of test order.
-  rmSync(join(captureCheckout, 'examples/react-vite-ssr/dist'), { recursive: true, force: true });
+  rmSync(join(captureCheckout, 'integration-apps/react-vite-ssr/dist'), { recursive: true, force: true });
   // The disposable checkout really is clean. Load the assigned implementation
   // in memory; never override git status or label the shared dirty tree clean.
   assert.equal(execFileSync('git', ['status', '--porcelain'], { cwd: captureCheckout, encoding: 'utf8' }), '');
-  rmSync(join(captureCheckout, 'examples/react-vite-ssr/dist'), { recursive: true, force: true });
+  rmSync(join(captureCheckout, 'integration-apps/react-vite-ssr/dist'), { recursive: true, force: true });
   const evidenceRoot = join(captureCheckout, '.omo/verification/issue-3879');
   mkdirSync(evidenceRoot, { recursive: true });
   const output = mkdtempSync(join(evidenceRoot, 'cancellation-'));
@@ -1359,7 +1359,7 @@ async function captureCancellation(t, signal, phase) {
     const phase = ${JSON.stringify(phase)};
     process.channel.ref();
     const target = pathToFileURL(${JSON.stringify(modulePath)}).href;
-    const runnerTarget = new URL('../../examples/react-vite-ssr/tests/verify-background-starter.mjs', target).href;
+    const runnerTarget = new URL('../../integration-apps/react-vite-ssr/tests/verify-background-starter.mjs', target).href;
     const preparationTarget = new URL('./browser-preparation.mjs', target).href;
     registerHooks({ resolve(specifier, context, next) {
       if (specifier.endsWith('/command-evidence.mjs')) return { url: ${JSON.stringify(new URL('./command-evidence.mjs', import.meta.url).href)}, shortCircuit: true };
@@ -1378,7 +1378,7 @@ async function captureCancellation(t, signal, phase) {
       }
       if (url === runnerTarget) return { format: 'module', source: fs.readFileSync(${JSON.stringify(
         process.env.FLUO_BACKGROUND_TEST_IMPLEMENTATION
-          ?? fileURLToPath(new URL('../../examples/react-vite-ssr/tests/verify-background-starter.mjs', import.meta.url)))}, 'utf8'), shortCircuit: true };
+          ?? fileURLToPath(new URL('../../integration-apps/react-vite-ssr/tests/verify-background-starter.mjs', import.meta.url)))}, 'utf8'), shortCircuit: true };
       return next(url, context);
     } });
     const originalSpawn = cp.spawn;
@@ -1493,7 +1493,7 @@ test('final external evidence: relocated producer checkout -> preserves canonica
   const repo = fileURLToPath(new URL('../..', import.meta.url));
   const producerRoot = join(value.root, 'producer-checkout');
   mkdirSync(join(producerRoot, 'tooling/ci'), { recursive: true });
-  for (const path of ['.agents', 'examples']) {
+  for (const path of ['.agents', 'integration-apps']) {
     symlinkSync(join(repo, path), join(producerRoot, path), 'dir');
   }
   symlinkSync(join(repo, 'tooling/benchmarks'), join(producerRoot, 'tooling/benchmarks'), 'dir');

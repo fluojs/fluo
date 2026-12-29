@@ -107,7 +107,7 @@ policy는 이와 달리 **매핑된** importer 로드 실패를 일시적 transp
 둘 다 승인된 component의 local render reset을 사용하지 않습니다. 자세한 내용은
 [EN](../../../../docs/contracts/react-navigation-payload.md) /
 [KO](../../../../docs/contracts/react-navigation-payload.ko.md) contract와
-[`react-vite-ssr`](../../../../examples/react-vite-ssr/README.ko.md)를 참고하세요.
+[`react-vite-ssr`](../../../../integration-apps/react-vite-ssr/README.ko.md)를 참고하세요.
 
 같은 `buildId`는 `createReactViteAssetManifest({ manifest, base: '/assets/', entries })`가
 lazy chunk를 포함한 **전체** 선택 manifest에서 도출합니다. Server의

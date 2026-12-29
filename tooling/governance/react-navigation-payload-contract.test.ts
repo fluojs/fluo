@@ -20,6 +20,7 @@ const historyPath = 'packages/react/src/client/history.ts';
 const providerPath = 'packages/react/src/client/provider.ts';
 const guardPath = 'packages/react/src/client/navigation-guard.ts';
 const dispatchPath = 'packages/http/src/dispatch/dispatch-response-policy.ts';
+const applicationPath = 'integration-apps/react-vite-ssr/src/app.test.ts';
 const sources = new Map([
   [clientPath, readFileSync(resolve(repoRoot, clientPath), 'utf8')],
   [serverPath, readFileSync(resolve(repoRoot, serverPath), 'utf8')],
@@ -35,7 +36,16 @@ const sources = new Map([
   [providerPath, readFileSync(resolve(repoRoot, providerPath), 'utf8')],
   [guardPath, readFileSync(resolve(repoRoot, guardPath), 'utf8')],
   [dispatchPath, readFileSync(resolve(repoRoot, dispatchPath), 'utf8')],
+  [applicationPath, readFileSync(resolve(repoRoot, applicationPath), 'utf8')],
 ]);
+
+it('rejects an integration app that only requests the retired navigation protocol', () => {
+  const stale = readFileSync(resolve(repoRoot, applicationPath), 'utf8').replaceAll(
+    'application/vnd.fluo.react-navigation+json;v=2', 'application/vnd.fluo.react-navigation+json;v=1',
+  );
+  expect(() => enforceReactNavigationPayloadContract(path => path === applicationPath ? stale : sources.get(path) ?? ''))
+    .toThrow(/React navigation integration requests/u);
+});
 
 it('accepts the current matching HTTP and browser navigation machine contract', () => {
   expect(() => enforceReactNavigationPayloadContract((path: string) => sources.get(path) ?? '')).not.toThrow();

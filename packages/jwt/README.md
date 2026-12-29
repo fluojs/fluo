@@ -91,4 +91,4 @@ Use `isJwtError(...)` plus the stable `code` when JWT errors cross package bound
 
 - `packages/jwt/src/module.test.ts`: Module registration and DI patterns.
 - `packages/jwt/src/signing/signer.test.ts`: Token signing examples.
-- `examples/auth-jwt-passport/src/auth/auth.service.ts`: Real-world token issuance.
+- `integration-apps/auth-jwt-passport/src/auth/auth.service.ts`: Real-world token issuance.

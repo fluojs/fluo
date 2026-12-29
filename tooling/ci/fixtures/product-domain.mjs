@@ -20,9 +20,9 @@ export function domainFixture(root, domain, { head, tree, output = root, executa
     artifacts.push(reference);
     return reference;
   };
-  const inputPaths = ['pnpm-lock.yaml', 'examples/react-vite-ssr/package.json',
-    'examples/react-vite-ssr/vite.client.config.ts', 'examples/react-vite-ssr/vite.server.config.ts',
-    'examples/react-vite-ssr/playwright.config.ts', 'examples/react-vite-ssr/playwright.reliability.config.ts',
+  const inputPaths = ['pnpm-lock.yaml', 'integration-apps/react-vite-ssr/package.json',
+    'integration-apps/react-vite-ssr/vite.client.config.ts', 'integration-apps/react-vite-ssr/vite.server.config.ts',
+    'integration-apps/react-vite-ssr/playwright.config.ts', 'integration-apps/react-vite-ssr/playwright.reliability.config.ts',
     'tooling/ci/react-product-acceptance.mjs'];
   const repo = fileURLToPath(new URL('../../..', import.meta.url));
   const inputDigests = Object.fromEntries(inputPaths.map((path) => [path, digest(readFileSync(join(repo, path)))]));
@@ -39,7 +39,7 @@ export function domainFixture(root, domain, { head, tree, output = root, executa
     const observation = observations.find(item => item.cases.some(test => test.surface === id));
     observation?.browserRuns.push({ argv, cwd, configFile, projects: projects.map(item => item.name), shard: null,
       selection: data.suites[0].suites.flatMap(suite => suite.specs.flatMap(spec => spec.tests.map(({ projectName }) => [
-        `${id.startsWith('packed-') ? '' : 'examples/react-vite-ssr/'}tests/${spec.file}`,
+        `${id.startsWith('packed-') ? '' : 'integration-apps/react-vite-ssr/'}tests/${spec.file}`,
         `${id.startsWith('packed-') ? '' : `${output}/${id}-report.json`}:${JSON.stringify([spec.file, spec.title, projectName])}`,
         spec.title, projectName,
       ]))),
@@ -178,7 +178,7 @@ export function domainFixture(root, domain, { head, tree, output = root, executa
       log: { path: `${id}.log`, sha256: evidence.log.sha256 } };
   };
   for (const command of planned) {
-    const data = command.browserReport && browser(command.id, command.args, '/workspace/examples/react-vite-ssr');
+    const data = command.browserReport && browser(command.id, command.args, '/workspace/integration-apps/react-vite-ssr');
     const observed = record(command.id, command);
     if (data) observed.browserReport = save(command.browserReport, data);
     if (command.id.endsWith('-build')) observed.artifacts = [save(`${command.id}-identity.json`, {

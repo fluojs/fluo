@@ -39,7 +39,7 @@ erased DTO를 복원하는 것은 아닙니다.
 
 React page mutation이 hydration 전이나 client JavaScript disabled 환경에서도 동작해야 한다면 native HTML
 form을 사용하세요. React-owned action transport를 만들지 말고 일반 `@Post(...)` route로 제출합니다. 실행 가능한
-`examples/react-vite-ssr/` slice는 `multipart/form-data`를 사용합니다. Browser가 multipart boundary를
+`integration-apps/react-vite-ssr/` slice는 `multipart/form-data`를 사용합니다. Browser가 multipart boundary를
 제공하면 기존 adapter와 `@RequestDto(...)` body-binding path가 field를 materialize합니다.
 
 ```tsx

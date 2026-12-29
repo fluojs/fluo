@@ -29,7 +29,7 @@ const plan = {
   confirmed_issues: [42, 43], suggested_but_excluded: [], backlog_candidates: [], release_handoffs: [],
   lanes: [{ name: 'first', queue: [42] }, { name: 'second', queue: [43] }], dependency_graph: {},
 };
-const hint = { surface: 'examples/react-vite-ssr/src/generated/react-pages.ts', issues: [42, 43] };
+const hint = { surface: 'integration-apps/react-vite-ssr/src/generated/react-pages.ts', issues: [42, 43] };
 const withHint = { ...plan, predicted_conflicts: [hint] };
 const ledger = () => readyLedger(withHint, artifact, '.omo/search-issue/artifacts/generated-fixture.json');
 
@@ -158,7 +158,7 @@ describe('create-ledger generated conflicts', () => {
     expect(planIsCanonical(plan, artifact)).toBe(true);
   });
 
-  it.each(['../escape.ts', '/absolute.ts', 'examples/../escape.ts', 'examples\\escape.ts', 'examples/**', ''])(
+  it.each(['../escape.ts', '/absolute.ts', 'integration-apps/../escape.ts', 'examples\\escape.ts', 'integration-apps/**', ''])(
     'validators: malformed surface %s -> both boundaries reject',
     (surface) => {
       const value = { ...ledger(), predicted_conflicts: [{ ...hint, surface }] };
@@ -234,7 +234,7 @@ describe('create-ledger generated conflicts', () => {
     const { ledger: published, intake } = publishAndRead(produced, artifact, 42);
 
     expect(graph.inputs.map((input: { path: string }) => input.path)).toEqual(expect.arrayContaining([
-      'examples/react-vite-ssr/tsconfig.json', 'examples/tsconfig.json', 'tsconfig.base.json',
+      'integration-apps/react-vite-ssr/tsconfig.json', 'integration-apps/tsconfig.json', 'tsconfig.base.json',
       'packages/cli/src/commands/typegen-compiler.ts', 'packages/react/src/typegen.ts',
     ]));
     expect(published.dependency_graph).toEqual({});
@@ -262,13 +262,13 @@ describe('create-ledger generated conflicts', () => {
     }));
     const git = (...args: string[]) => execFileSync('git', args, { cwd: temporary, encoding: 'utf8' }).trim();
     try {
-      put('examples/react-vite-ssr/package.json', JSON.stringify({
+      put('integration-apps/react-vite-ssr/package.json', JSON.stringify({
         name: 'tracked-fixture', scripts: {
           typegen: 'node cli.mjs typegen src/app.ts --tsconfig tsconfig.json --output src/generated/react-pages.ts',
         },
       }));
-      put('examples/react-vite-ssr/tsconfig.json', '{"include":["src/*.ts"]}');
-      put('examples/react-vite-ssr/src/app.ts', 'export class AppModule {}');
+      put('integration-apps/react-vite-ssr/tsconfig.json', '{"include":["src/*.ts"]}');
+      put('integration-apps/react-vite-ssr/src/app.ts', 'export class AppModule {}');
       put(hint.surface, '// generated fixture');
       put('pnpm-lock.yaml', 'lockfileVersion: 9');
       put('packages/react/src/typegen.ts', 'export const version = 2;');

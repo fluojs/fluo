@@ -106,7 +106,7 @@ importer key (`unsupported-module`) still takes the document path. Neither case 
 approved-component local render reset.
 See the [EN](../../../../docs/contracts/react-navigation-payload.md) and
 [KO](../../../../docs/contracts/react-navigation-payload.ko.md) contract and
-[`react-vite-ssr`](../../../../examples/react-vite-ssr/README.md) for the built example.
+[`react-vite-ssr`](../../../../integration-apps/react-vite-ssr/README.md) for the built example.
 
 The same `buildId` is produced by `createReactViteAssetManifest({ manifest, base: '/assets/',
 entries })` from the **complete** selected manifest, including lazy chunks. Supply it through

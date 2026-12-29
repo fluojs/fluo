@@ -2,11 +2,11 @@
 
 <p><strong><kbd>한국어</kbd></strong> <a href="./first-feature-path.md"><kbd>English</kbd></a></p>
 
-이 문서는 fluo 애플리케이션에서 사용하는 최소 기능 슬라이스 구조를 정의한다. 이 저장소의 기준 예시는 `examples/minimal/src/hello.*` 및 `examples/realworld-api/src/users/*`이다.
+이 문서는 fluo 애플리케이션에서 사용하는 최소 기능 슬라이스 구조를 정의한다. 이 저장소의 기준 예시는 `integration-apps/minimal/src/hello.*` 및 `integration-apps/realworld-api/src/users/*`이다.
 
 단계별 실습은 [FluoBlog 튜토리얼](https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/tutorial/index.mdx)을 이용하세요. 이 페이지는 기존 애플리케이션을 위한 구조 레퍼런스로 유지합니다.
 
-아래 snippet은 기능 연결 예시이며 스타터 교체 파일이나 두 번째 완성 애플리케이션이 아닙니다. CLI 생성 앱에서는 기존 config, greeting, health 등록과 테스트를 유지하고 `FluoFactory.create(...)` + `app.listen()` 진입점을 보존합니다. 분리된 `AppModule` 부분 코드는 기존 import 목록에 `UsersModule`을 추가하는 구조를 보여줍니다. `examples/minimal`도 같은 Factory와 static adapter 경로를 사용합니다. 이 소유권과 decorated declaration 평가 전 metadata 준비 조건은 [bootstrap 경로](./bootstrap-paths.ko.md)를 참고하세요.
+아래 snippet은 기능 연결 예시이며 스타터 교체 파일이나 두 번째 완성 애플리케이션이 아닙니다. CLI 생성 앱에서는 기존 config, greeting, health 등록과 테스트를 유지하고 `FluoFactory.create(...)` + `app.listen()` 진입점을 보존합니다. 분리된 `AppModule` 부분 코드는 기존 import 목록에 `UsersModule`을 추가하는 구조를 보여줍니다. `integration-apps/minimal`도 같은 Factory와 static adapter 경로를 사용합니다. 이 소유권과 decorated declaration 평가 전 metadata 준비 조건은 [bootstrap 경로](./bootstrap-paths.ko.md)를 참고하세요.
 
 ## Required Files
 
@@ -17,11 +17,11 @@
 | `*.module.ts` | 슬라이스의 모듈 경계 | Yes | `@Module(...)`로 `controllers`, `providers`, `imports`, `exports` 메타데이터를 선언한다. |
 | `*.service.ts` | 비즈니스 로직 프로바이더 | Yes | 모듈의 `providers` 목록에 등록한다. 생성자가 다른 토큰이나 클래스를 의존하면 `@Inject(...)`를 추가한다. |
 | `*.controller.ts` | HTTP 라우트 표면 | HTTP 기능에서는 Yes | `@fluojs/http`의 `@Controller(...)`와 라우트 데코레이터를 사용한다. |
-| `*.repo.ts` 또는 동등 파일 | 영속성 또는 데이터 액세스 프로바이더 | No | 서비스가 단일 파일 범위를 넘기 시작하면 흔해진다. 현재 저장소 패턴은 `examples/realworld-api/src/users/users.repo.ts`이다. |
+| `*.repo.ts` 또는 동등 파일 | 영속성 또는 데이터 액세스 프로바이더 | No | 서비스가 단일 파일 범위를 넘기 시작하면 흔해진다. 현재 저장소 패턴은 `integration-apps/realworld-api/src/users/users.repo.ts`이다. |
 | `*.dto.ts` | 요청 검증 경계 | No | 요청 본문 검증이나 변환이 필요할 때 추가한다. 예시는 `create-user.dto.ts`이다. |
 | `*.response.dto.ts` 또는 동등 파일 | 응답 계약 타입 | No | 기능이 안정적인 응답 형태를 노출할 때 사용한다. |
 
-`examples/minimal/src/hello.service.ts`는 가장 작은 서비스 파일을 보여 주고, `examples/realworld-api/src/users/`는 저장소와 DTO를 포함한 확장 슬라이스를 보여 준다.
+`integration-apps/minimal/src/hello.service.ts`는 가장 작은 서비스 파일을 보여 주고, `integration-apps/realworld-api/src/users/`는 저장소와 DTO를 포함한 확장 슬라이스를 보여 준다.
 
 ## Module Registration
 

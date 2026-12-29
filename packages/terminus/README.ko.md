@@ -95,5 +95,5 @@ Runtime-specific indicator는 subpath별로 분리되어 있습니다. Node.js m
 
 ## 예제
 
-- `examples/ops-metrics-terminus/src/app.ts`: 헬스 체크와 메트릭의 엔드투엔드 통합 예제.
+- `integration-apps/ops-metrics-terminus/src/app.ts`: 헬스 체크와 메트릭의 엔드투엔드 통합 예제.
 - `packages/terminus/src/health-check.test.ts`: 집계 및 단언(assertion) 흐름 예제.

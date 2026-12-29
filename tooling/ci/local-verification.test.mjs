@@ -314,15 +314,15 @@ test('the extended profile executes full secondary verification exactly once per
 });
 
 test('scoped static lint tolerates changed directories that biome.json does not include', () => {
-  const plan = buildVerificationPlan({ changedFiles: ['examples/minimal/src/main.ts'], identity });
+  const plan = buildVerificationPlan({ changedFiles: ['integration-apps/minimal/src/main.ts'], identity });
   const lint = plan.tasks.find((task) => task.id === 'static')?.commands.find(({ argv }) =>
     argv[0] === 'exec' && argv[1] === 'biome' && argv[2] === 'lint');
   assert.ok(lint, 'static task lints the scoped directory');
-  assert.deepEqual(lint.argv, ['exec', 'biome', 'lint', '--no-errors-on-unmatched', 'examples/minimal']);
+  assert.deepEqual(lint.argv, ['exec', 'biome', 'lint', '--no-errors-on-unmatched', 'integration-apps/minimal']);
 });
 
 test('receipt: required typegen preparation omitted or failed -> cannot certify the canonical plan', () => {
-  const plan = buildVerificationPlan({ changedFiles: ['examples/react-vite-ssr/src/app.ts'], identity });
+  const plan = buildVerificationPlan({ changedFiles: ['integration-apps/react-vite-ssr/src/app.ts'], identity });
   const receipt = receiptFor(plan);
   assert.equal(receiptMatchesPlan(receipt, identity, plan), true);
   const task = receipt.taskResults.find(({ taskId }) => taskId === 'tooling-1');

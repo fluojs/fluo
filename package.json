@@ -21,7 +21,7 @@
   },
   "scripts": {
     "build": "pnpm -r --filter './packages/*' --if-present run build",
-    "typecheck": "pnpm prepare:react-typegen && tsc -p tsconfig.tools.json --noEmit && tsc -p examples/tsconfig.json --noEmit && pnpm -r --filter './packages/*' --if-present run typecheck",
+    "typecheck": "pnpm prepare:react-typegen && tsc -p tsconfig.tools.json --noEmit && tsc -p integration-apps/tsconfig.json --noEmit && pnpm -r --filter './packages/*' --if-present run typecheck",
     "prepare:react-typegen": "node tooling/ci/prepare-react-typegen.mjs",
     "pretest": "pnpm --filter '@fluojs/react...' --filter '@fluojs/cli...' build && pnpm prepare:react-typegen",
     "test": "vitest run",
