@@ -999,6 +999,12 @@ describe('@fluojs/platform-fastify', () => {
       expected: { encoded: 'host value', tag: ['one', 'two'] },
     },
     {
+      name: 'default parser leaves missing keys undefined',
+      hostQuery: undefined,
+      search: 'tag=one&tag=two',
+      expected: { query: { tag: ['one', 'two'] }, missingToString: 'undefined' },
+    },
+    {
       name: '__proto__ string stays an own key',
       hostQuery: { ['__proto__']: 'one' },
       search: 'source=url',
@@ -1017,28 +1023,36 @@ describe('@fluojs/platform-fastify', () => {
       expected: { flag: '' },
     },
     {
-      name: 'falls back to the URL for an object host value',
+      name: 'falls back before reading the next getter',
       hostQuery: { nested: { unsafe: true } },
       search: 'nested=1',
       expected: { nested: '1' },
+      hasLaterGetter: true,
     },
-  ])('native Fastify query: $name', async ({ expected, hostQuery, search }) => {
-    const query: Record<string, unknown> = hostQuery;
+  ])('native Fastify query: $name', async ({ expected, hasLaterGetter, hostQuery, search }) => {
+    const query: Record<string, unknown> | undefined = hostQuery;
+    const readLaterValue = vi.fn(() => {
+      throw new Error('Query snapshot read past the first unsupported value.');
+    });
+    if (query && hasLaterGetter) {
+      Object.defineProperty(query, 'later', { configurable: true, enumerable: true, get: readLaterValue });
+    }
 
     @Controller('/native-query')
     class NativeQueryController {
       @Get('')
       readQuery(_input: undefined, context: RequestContext) {
-        const tag = query.tag;
-        if (Array.isArray(tag)) {
+        const tag = query?.tag;
+        if (query && Array.isArray(tag)) {
           tag.splice(0, 1, 'mutated');
           query.encoded = 'mutated';
         }
-        const ownProtoValue = Object.getOwnPropertyDescriptor(query, '__proto__')?.value;
+        const ownProtoValue = query && Object.getOwnPropertyDescriptor(query, '__proto__')?.value;
         if (Array.isArray(ownProtoValue)) {
           ownProtoValue.splice(0, 1, 'mutated');
         }
-        return context.request.query;
+        const requestQuery = context.request.query;
+        return query ? requestQuery : { query: requestQuery, missingToString: typeof requestQuery.toString };
       }
     }
 
@@ -1051,6 +1065,9 @@ describe('@fluojs/platform-fastify', () => {
     const fallbackDispatch = vi.spyOn(dispatcher, 'dispatch');
     const adapter = createFastifyAdapter({
       configureFastify(fastify) {
+        if (!query) {
+          return;
+        }
         fastify.addHook('preHandler', async (request) => {
           request.query = query;
         });
@@ -1066,6 +1083,9 @@ describe('@fluojs/platform-fastify', () => {
         port: getBoundPort(adapter.getServer()),
       });
 
+      if (hasLaterGetter) {
+        expect(readLaterValue).not.toHaveBeenCalled();
+      }
       expect(nativeDispatch).toHaveBeenCalledOnce();
       expect(fallbackDispatch).not.toHaveBeenCalled();
       expect(response.statusCode).toBe(200);

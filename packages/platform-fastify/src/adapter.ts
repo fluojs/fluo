@@ -541,7 +541,7 @@ function createNativeFastFrameworkRequest(
     headersFactory: () => normalizeHeaders(headerSnapshot),
     method: request.method,
     path: urlParts.path,
-    query: snapshotSimpleQueryRecord(request.query),
+    query: snapshotSimpleQueryRecord(request.query, 'preserve-null-root'),
     queryFactory: () => parseQueryParamsFromSearch(urlParts.search),
     raw: request.raw,
     requestId: resolveRequestIdFromHeaders(request.raw.headers),

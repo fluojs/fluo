@@ -406,30 +406,39 @@ function parseQueryParams(searchParams: URLSearchParams): Record<string, string 
  * Snapshots host-parsed query values when they already match framework semantics.
  *
  * @param query - Host query object exposed by a Node-backed adapter.
+ * @param prototype - Preserve the absence of `Object.prototype` for null-rooted host records without copying their prototype.
  * @returns A cloned query record when all values are strings or string arrays; otherwise `undefined` for raw URL fallback.
  */
-export function snapshotSimpleQueryRecord(query: unknown): QueryRecord | undefined {
+export function snapshotSimpleQueryRecord(
+  query: unknown,
+  prototype: 'plain' | 'preserve-null-root' = 'plain',
+): QueryRecord | undefined {
   if (typeof query !== 'object' || query === null) {
     return undefined;
   }
 
-  const entries: [string, string | string[]][] = [];
+  const record = query as Record<string, unknown>;
+  const snapshot: QueryRecord = prototype === 'preserve-null-root' && !(record instanceof Object)
+    ? Object.create(null)
+    : {};
 
-  for (const [key, value] of Object.entries(query)) {
-    if (typeof value === 'string') {
-      entries.push([key, value]);
+  for (const key of Object.keys(record)) {
+    if (!Object.hasOwn(record, key)) {
       continue;
     }
 
-    if (Array.isArray(value) && value.every((item) => typeof item === 'string')) {
-      entries.push([key, [...value]]);
-      continue;
+    let value = record[key];
+    if (typeof value !== 'string') {
+      if (!Array.isArray(value) || !value.every((item) => typeof item === 'string')) {
+        return undefined;
+      }
+      value = [...value];
     }
 
-    return undefined;
+    Object.defineProperty(snapshot, key, { configurable: true, enumerable: true, value, writable: true });
   }
 
-  return Object.fromEntries(entries);
+  return snapshot;
 }
 
 /**
