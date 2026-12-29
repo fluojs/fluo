@@ -196,7 +196,7 @@ fluo는 엄격한 동작 계약을 유지합니다. PR을 열기 전에 다음 �
 - 모든 PR은 `main` 브랜치를 대상으로 해야 합니다.
 - `.github/PULL_REQUEST_TEMPLATE.md`의 구조를 따르세요.
 - 관련 이슈나 discussion이 있으면 연결하세요. 이슈가 없다면 PR 설명에 문제와 의도한 결과를 요약하세요.
-- 공개 `@fluojs/*` 패키지에 소비자에게 보이는 release impact가 있을 때만 `.changeset/*.md` 파일을 포함하세요.
+- 영향받은 공개 패키지마다 새 `.changeset/*.md`에 버전 변경을 선언하세요. [내부 전용 변경](./docs/contracts/release-governance.ko.md#release-metadata-contract)은 생략하거나 `pnpm changeset --empty`를 사용하세요. 검사를 통과하려고 무관한 패키지 버전을 올리지 마세요.
 - 푸시 전에 변경에 필요한 집중 검사와 선택된 리뷰를 완료하세요.
   전체 로컬 재현·진단이 명시적으로 요청된 경우에만 리뷰 후 `pnpm verify:local`을
   실행하고 인증된 exact-head receipt 또는 실패 근거를 첨부하세요.

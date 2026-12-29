@@ -49,7 +49,17 @@ Canonical release workflow는 Node `24.x`에서 publish하며 Node 26은 사용�
 
 Changesets(`.changeset/*.md`)는 canonical release metadata 도구입니다. 기여자는 PR 시점에 committed changeset 파일에 semver intent와 changelog text를 기록하고, Changesets GitHub Action은 이 파일들을 소비해 패키지 버전을 올리고, changelog를 생성하며, npm에 publish합니다. 패키지별 changelog는 자동으로 생성되고, 루트 `CHANGELOG.md`는 repo-wide narrative로 남습니다. GitHub Releases는 Changesets action이 자동으로 생성합니다.
 
-각 changeset은 다음을 포함해야 합니다.
+저장소 내부만 바뀌면 Changeset을 생략하거나 `pnpm changeset --empty`로 릴리스가 필요 없다는 판단을 기록합니다. 생성된 Markdown에는 `---` 구분자 두 개만 있고 패키지와 요약이 없습니다. 0바이트 파일, 패키지 없는 설명, 중복 키, 잘못된 버전 선언은 빈 Changeset이 아닙니다. 빈 선언은 실제 릴리스와 함께 있어도 버전이나 변경 이력을 추가하지 않습니다.
+
+비교 기준이 있으면 lane 가드와 릴리스 CLI가 공통 조상부터 현재 커밋까지의 변경을 검사합니다. 영향받은 공개 패키지마다 **이번 변경에서 새로 추가한** Changeset에 버전 선언이 있어야 합니다. 한 파일에 여러 패키지를 기록해도 됩니다. 대기 중인 기존 선언, 기존 파일 수정·이름 변경·복사·삭제, 다른 패키지 선언이나 빈 선언으로는 새 공개 변경을 충족하지 못합니다. 공유 배포 입력은 선언된 소비 패키지까지 검사합니다. 기존 선언을 소비하는 자동 버전 변경은 비교 기준의 Changesets 계획에 따라 하위 의존 패키지까지 확인하되, 함께 바뀐 소스에는 새 선언이 필요합니다.
+
+패키지별 TypeScript 빌드 설정은 별도 producer가 추가 소비 패키지를 선언하지 않는 한 그 패키지가 소유합니다. CLI 생성기는 manifest에서 패키지 이름과 버전만 읽으므로 다른 manifest 필드 변경만으로는 CLI 릴리스가 필요하지 않습니다.
+
+배포되지 않는 테스트·저장소 문서는 배포되는 fixture·템플릿·패키지 README와 구별합니다. 비공개 루트의 린트·포맷 명령과 배포 입력에서 독립된 린트·포맷·릴리스 검증 도구는 릴리스 없이 변경할 수 있습니다. lockfile이나 `devDependencies` 변경이 무조건 내부 변경인 것은 아닙니다. 미분류 입력은 영향받는 패키지나 비배포 근거를 선언해야 하며, 무관한 버전 변경으로 검사를 통과할 수 없습니다. 커밋 후 `pnpm verify:changeset-release-lane -- --lane=stable --base-ref=origin/main`으로 확인합니다. 비교 기준이 없으면 변경 범위가 아닌 대기 중인 메타데이터만 검사합니다.
+
+비공개 workspace manifest에서 `description`만 바꿀 때는 두 리비전 모두 해당 경로를 비배포로 선언하고 명령·런타임 정의가 그대로여야 내부 변경으로 봅니다. 명시적인 배포 입력은 여전히 우선합니다. 패키지 이름에 별도 선택 조건이 없고 정확한 버전을 지정하는 pnpm override는 두 리비전에서 각각 루트 manifest와 lockfile이 일치해야 합니다. 검사는 변경 전후 lockfile의 실제 해석을 따라 직접·전이 소비자를 찾습니다. 소유자를 확인할 수 없는 소비자, 지원하지 않는 선택자, 별개의 미분류 lockfile 설정이 있으면 여전히 실패합니다.
+
+비어 있지 않은 각 changeset은 다음을 포함해야 합니다.
 
 1. 영향받는 패키지 이름, published `@fluojs/*` package name을 사용합니다.
 2. 패키지별 semver intent, `major`, `minor`, `patch` 중 하나입니다.
@@ -59,7 +69,7 @@ Release reviewer는 semver metadata를 승인하기 전에 `.changeset/*.md`, ge
 
 changeset에 없는 패키지는 해당 릴리스에서 version이 올라가거나 publish되지 않습니다. Downstream dependent 패키지는 Changesets의 내부 dependency graph를 통해 평가되며, dependent 버전 bump는 versioning 단계에서 자동으로 계산됩니다.
 
-`.github/workflows/release.yml`의 릴리스 workflow는 `main`에 push될 때 자동으로 트리거됩니다. pending changeset이 있으면 Changesets action이 "Version Packages" PR을 열어 버전을 올리고, changelog를 업데이트하며, 소비된 changeset을 제거합니다. 이 PR을 merge하면 publish 단계가 트리거되어 npm token 기반 인증과 provenance로 영향받는 패키지를 npm에 publish하고, scoped git tag와 GitHub Release를 생성합니다. publish step은 같은 `secrets.NPM_TOKEN` 값을 Changesets action용 `NPM_TOKEN`과 `actions/setup-node`가 생성한 npm user config path용 `NODE_AUTH_TOKEN`으로 모두 전달합니다.
+`.github/workflows/release.yml`의 릴리스 workflow는 `main`에 push될 때 자동으로 트리거됩니다. 비어 있지 않은 대기 Changeset이 있으면 Changesets action이 "Version Packages" PR을 열어 버전을 올리고, changelog를 업데이트하며, 소비된 Changeset을 제거합니다. 빈 선언만 대기 중이면 고정된 action은 버전 PR을 열거나 publish하지 않고 선언을 남깁니다. 반면 로컬 `pnpm changeset version`은 패키지 버전을 변경하지 않고 빈 선언을 소비합니다. Version Packages PR을 merge하면 publish 단계가 트리거되어 npm token 기반 인증과 provenance로 영향받는 패키지를 npm에 publish하고, scoped git tag와 GitHub Release를 생성합니다. publish step은 같은 `secrets.NPM_TOKEN` 값을 Changesets action용 `NPM_TOKEN`과 `actions/setup-node`가 생성한 npm user config path용 `NODE_AUTH_TOKEN`으로 모두 전달합니다.
 
 `main`은 단일 stable release lane입니다. `main` 대상 pull request와 release workflow는 모두 changeset lane gate를 실행합니다. `.github/workflows/release.yml`은 Changesets action이 Version Packages PR을 만들거나 publish하기 전에 checkout된 `main` commit에서 `pnpm verify:release-readiness`를 실행한 다음 `pnpm verify:changeset-release-lane -- --lane=stable --base-ref=${{ github.event.before }}`를 실행합니다. Stable gate는 `patch`, `minor`, `major` changeset과 generated package version delta를 모두 허용하되 release metadata 형태를 계속 검증합니다. 변경된 각 manifest의 `engines.node`는 패키지의 이전 published tag와 비교하며, Official package narrowing에는 `major` metadata 및 `Migration:` 안내가 필요합니다. Stable patch, minor, major release는 모두 canonical `main` Changesets GitHub Actions workflow를 통해 stable dist-tag policy로 publish합니다.
 

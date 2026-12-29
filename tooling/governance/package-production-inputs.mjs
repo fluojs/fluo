@@ -190,15 +190,22 @@ export function assertProductionInputsPreserved(previous, current) {
   }
 }
 
+export function productionOwners(file, { declaration }, includeProducer = () => true) {
+  const consumes = entry => entry.inputs.some(input => covers(input.path, file) && (!input.excludeTests || !testModule.test(file)) &&
+      (!input.excludeTestFixtures || !fixtureModule.test(file)) &&
+      !(input.excludeDirectories ?? []).some(directory => covers(directory, file)));
+  return new Set([
+    ...declaration.packages.filter(consumes).map(entry => entry.name),
+    ...declaration.producers.filter(entry => includeProducer(entry) &&
+      (consumes(entry) || Object.hasOwn(entry.definitions, file)))
+      .flatMap(entry => entry.consumers),
+  ]);
+}
+
 export function consumerVisibleFromInputs(file, snapshot) {
   const { declaration, manifests } = snapshot;
   if (!declaration.packages.length) return file.startsWith('packages/');
-  const production = [...declaration.packages, ...declaration.producers].some(entry =>
-    entry.inputs.some(input => covers(input.path, file) && (!input.excludeTests || !testModule.test(file)) &&
-      (!input.excludeTestFixtures || !fixtureModule.test(file)) &&
-      !(input.excludeDirectories ?? []).some(directory => covers(directory, file))));
-  if (production || Object.hasOwn(declaration.manifests, file) ||
-    declaration.producers.some(producer => Object.hasOwn(producer.definitions, file))) return true;
+  if (productionOwners(file, snapshot).size || Object.hasOwn(declaration.manifests, file)) return true;
   const owner = manifests.find(item => file.startsWith(item.packageJsonPath.slice(0, -'package.json'.length)));
   if (owner) {
     const relative = file.slice(owner.packageJsonPath.length - 'package.json'.length);
@@ -206,7 +213,7 @@ export function consumerVisibleFromInputs(file, snapshot) {
     if (/^(?:dist|bin)\//u.test(relative) ||
       (!relative.includes('/') && /^(?:README|LICENSE|LICENCE)/iu.test(relative)) ||
       relative.includes('/templates/') ||
-      files.some(path => covers(path.replace(/^\.\//u, '').replace(/\/$/u, '') + '/', relative) ||
+      files.some(path => covers(`${path.replace(/^\.\//u, '').replace(/\/$/u, '')}/`, relative) ||
         relative === path.replace(/^\.\//u, '').replace(/\/$/u, ''))) return true;
   }
   const nonProduction = [...declaration.nonProduction, ...declaration.packages.flatMap(entry => entry.nonProduction)];
@@ -215,7 +222,9 @@ export function consumerVisibleFromInputs(file, snapshot) {
 }
 
 export function readPackageProductionInputs(root = repoRoot, ref = 'HEAD', validation = 'current') {
-  const git = args => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
+  const git = args => execFileSync('git', ['--no-replace-objects', ...args],
+    { cwd: root, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   const records = git(['ls-tree', '-r', '-z', ref]).split('\0').filter(Boolean);
   const entries = new Map(records.map(record => {
     const tab = record.indexOf('\t');
@@ -230,8 +239,8 @@ export function readPackageProductionInputs(root = repoRoot, ref = 'HEAD', valid
     cached.clear();
     const ids = [...new Set(paths.map(path => entries.get(path)).filter(regular).map(entry => entry.oid))];
     if (!ids.length) return;
-    const batch = execFileSync('git', ['cat-file', '--batch'], {
-      cwd: root, input: `${ids.join('\n')}\n`, maxBuffer: 64 * 1024 * 1024,
+    const batch = execFileSync('git', ['--no-replace-objects', 'cat-file', '--batch'], {
+      cwd: root, env, input: `${ids.join('\n')}\n`, maxBuffer: 64 * 1024 * 1024,
     });
     let start = 0;
     for (const oid of ids) {

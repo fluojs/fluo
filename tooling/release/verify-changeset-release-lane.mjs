@@ -1,8 +1,10 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readGovernanceText } from '../governance/package-documentation.mjs';
+import { releaseGit, releaseRevision, verifyChangesetCoverage } from './changeset-coverage.mjs';
+import { collectChangesetReleaseIntents } from './changeset-intents.mjs';
 import { narrowsStableNodeEngineRange, nodeEngineRangesIntersect } from './node-engine-range.mjs';
 
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
@@ -84,10 +86,11 @@ function parseCliOptions(argv = process.argv.slice(2)) {
 }
 
 function runGit(args) {
-  const result = spawnSync('git', args, {
+  const result = spawnSync('git', ['--no-replace-objects', ...args], {
     cwd: repoRoot,
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
+    env: Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_'))),
   });
 
   if (result.status !== 0) {
@@ -97,73 +100,6 @@ function runGit(args) {
   }
 
   return result.stdout;
-}
-
-function changesetFilesInDirectory(changesetDirectory, dependencies = {}) {
-  const { existsSync: pathExists = existsSync, readdirSync: readDirectory = readdirSync } = dependencies;
-
-  if (!pathExists(changesetDirectory)) {
-    return [];
-  }
-
-  return readDirectory(changesetDirectory)
-    .filter((entry) => entry.endsWith('.md') && entry !== 'README.md')
-    .sort()
-    .map((entry) => join(changesetDirectory, entry));
-}
-
-function frontmatterBlock(contents, filePath) {
-  const normalized = contents.replace(/^\uFEFF/, '');
-  const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(normalized);
-
-  if (!match) {
-    throw new Error(`Changeset release lane check failed: ${filePath} is missing YAML frontmatter.`);
-  }
-
-  return match[1];
-}
-
-function changesetBody(contents) {
-  const normalized = contents.replace(/^\uFEFF/, '');
-  const match = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)([\s\S]*)$/u.exec(normalized);
-
-  return match ? match[1].trim() : '';
-}
-
-function parseChangesetReleaseIntents(contents, filePath) {
-  const block = frontmatterBlock(contents, filePath);
-  const body = changesetBody(contents);
-  const intents = [];
-
-  for (const rawLine of block.split(/\r?\n/)) {
-    const line = rawLine.trim();
-
-    if (line.length === 0 || line.startsWith('#')) {
-      continue;
-    }
-
-    const match = /^['"]?([^'"]+)['"]?\s*:\s*['"]?(patch|minor|major)['"]?\s*(?:#.*)?$/.exec(line);
-
-    if (!match) {
-      throw new Error(`Changeset release lane check failed: ${filePath} has unsupported frontmatter line: ${rawLine}`);
-    }
-
-    intents.push({ body, bump: match[2], packageName: match[1].trim() });
-  }
-
-  if (intents.length === 0) {
-    throw new Error(`Changeset release lane check failed: ${filePath} does not declare any package bump intent.`);
-  }
-
-  return intents;
-}
-
-function collectChangesetReleaseIntents(changesetDirectory, dependencies = {}) {
-  const { readFileSync: readFile = readFileSync } = dependencies;
-
-  return changesetFilesInDirectory(changesetDirectory, dependencies).flatMap((filePath) =>
-    parseChangesetReleaseIntents(readFile(filePath, 'utf8'), filePath).map((intent) => ({ ...intent, filePath })),
-  );
 }
 
 function isAllZeroGitSha(value) {
@@ -236,7 +172,8 @@ function collectPackageVersionDeltas(baseRef, dependencies = {}) {
   }
 
   const { readFileSync: readFile = readFileSync, runGit: git = runGit } = dependencies;
-  const diffOutput = git(['diff', '--name-only', '--diff-filter=d', baseRef, '--', 'packages/*/package.json']);
+  const head = dependencies.head ? [dependencies.head] : [];
+  const diffOutput = git(['diff', '--name-only', '--diff-filter=d', baseRef, ...head, '--', 'packages/*/package.json']);
   const packageJsonPaths = diffOutput
     .split(/\r?\n/)
     .map((line) => line.trim())
@@ -318,7 +255,7 @@ function publishedManifestTag(packageName, currentVersion, dependencies = {}) {
 
   const { runGit: git = runGit } = dependencies;
   const prefix = `${packageName}@`;
-  const candidates = git(['tag', '--merged', 'HEAD', '--list', `${packageName}@*`])
+  const candidates = git(['tag', '--merged', dependencies.head ?? 'HEAD', '--list', `${packageName}@*`])
     .split(/\r?\n/)
     .map((tag) => tag.trim())
     .filter((tag) => tag.startsWith(prefix))
@@ -335,7 +272,8 @@ function collectStableNodeEngineRangeNarrowings(baseRef, dependencies = {}) {
   }
 
   const { readFileSync: readFile = readFileSync, runGit: git = runGit } = dependencies;
-  const packageJsonPaths = git(['diff', '--name-only', '--diff-filter=d', baseRef, '--', 'packages/*/package.json'])
+  const head = dependencies.head ? [dependencies.head] : [];
+  const packageJsonPaths = git(['diff', '--name-only', '--diff-filter=d', baseRef, ...head, '--', 'packages/*/package.json'])
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter((line) => line.length > 0)
@@ -789,7 +727,7 @@ export function verifyChangesetReleaseLane(options = {}, dependencies = {}) {
     throw new Error(`Changeset release lane check failed: unknown lane "${lane}". Use "stable" or "prerelease".`);
   }
 
-  const intents = collectChangesetReleaseIntents(changesetDirectory, dependencies);
+  const intents = collectChangesetReleaseIntents(changesetDirectory, dependencies.changesets ?? dependencies);
   const versionDeltas = typeof dependencies.collectPackageVersionDeltas === 'function'
     ? dependencies.collectPackageVersionDeltas(baseRef)
     : collectPackageVersionDeltas(baseRef, dependencies);
@@ -946,7 +884,29 @@ export function verifyChangesetReleaseLane(options = {}, dependencies = {}) {
 
 export function main(argv = process.argv.slice(2)) {
   const options = parseCliOptions(argv);
-  const result = verifyChangesetReleaseLane(options);
+  let result;
+  if (options.baseRef && !isAllZeroGitSha(options.baseRef)) {
+    const git = releaseGit(repoRoot);
+    const head = git('rev-parse', '--verify', 'HEAD').trim();
+    const base = git('merge-base', '--', options.baseRef, head).trim();
+    const revision = releaseRevision(git, head);
+    const scopedRead = path => revision.read(relative(repoRoot, path));
+    const changesets = options.changesetDirectory === defaultChangesetDirectory ? {
+      existsSync: () => true,
+      readFileSync: scopedRead,
+      readdirSync: () => revision.changesetPaths.map(path => path.slice('.changeset/'.length)),
+    } : {};
+    result = verifyChangesetReleaseLane({ ...options, baseRef: base }, {
+      changesets,
+      head,
+      existsSync: path => revision.files.has(relative(repoRoot, path)),
+      readFileSync: scopedRead,
+      readCliReadme: scopedRead,
+    });
+    verifyChangesetCoverage(repoRoot, { base, head });
+  } else {
+    result = verifyChangesetReleaseLane(options);
+  }
 
   console.log(
     `Changeset release lane check passed for ${result.lane}: ${String(result.checkedIntents.length)} pending package bump intent(s), ${String(result.checkedVersionDeltas.length)} package version delta(s).`,

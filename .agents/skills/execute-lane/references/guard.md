@@ -97,6 +97,11 @@ matching successful receipt before any push, PR creation or merge.
 
 ## Check one specific operation
 
+The guard and release CLI compare committed Changesets against the merge
+base using `tooling/release/changeset-coverage.mjs`. Check each affected
+public package against newly added entries. Internal-only changes may use
+`pnpm changeset --empty`; never add an unrelated package bump to pass.
+
 Repeat the live inputs. Supply `remote: {repository,issue,branch,tip,prs}`
 where `issue` is the issue number, `tip` is the current remote branch SHA
 or confirmed absence (`null`), and `prs` contains all matching PRs, including

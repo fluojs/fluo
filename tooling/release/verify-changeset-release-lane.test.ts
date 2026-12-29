@@ -47,6 +47,16 @@ afterEach(() => {
 });
 
 describe('verifyChangesetReleaseLane', () => {
+  it.each(['stable', 'prerelease'] as const)('keeps the CLI empty marker out of the %s version plan', lane => {
+    const directory = createChangesetDirectory();
+    writeFileSync(join(directory, 'empty.md'), '---\n---\n');
+
+    const result = verifyChangesetReleaseLane({ changesetDirectory: directory, lane });
+
+    expect(result.checkedIntents).toEqual([]);
+    expect(result.checkedVersionDeltas).toEqual([]);
+  });
+
   it('allows patch, minor, and major changesets on the stable lane', () => {
     const directory = createChangesetDirectory();
     writeChangeset(directory, 'fix-runtime.md', '"@fluojs/runtime": patch');

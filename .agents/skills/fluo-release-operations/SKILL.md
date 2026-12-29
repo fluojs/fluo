@@ -14,6 +14,11 @@ Every public-package change needs an appropriate patch, minor, or major
 changeset. Major changes require maintainer approval and consumer-facing
 migration notes.
 
+Use a new entry for each affected package, including consumers of shared
+production inputs. Internal-only changes may omit metadata or record
+`pnpm changeset --empty`. An empty note, an existing pending note, or a
+bump for another package cannot cover a public change.
+
 Verify release intent with:
 
 ```text

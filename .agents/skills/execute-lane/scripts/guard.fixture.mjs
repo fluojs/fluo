@@ -11,6 +11,7 @@ import { searchArtifactDigest } from '../../../workflow-contracts/contracts.mjs'
 import { prepareRun } from '../../search-issue/scripts/contracts.mjs';
 import { buildLedger } from '../../search-issue/scripts/ledger.mjs';
 import { applyTriage, renderIssue } from '../../search-issue/scripts/registration.mjs';
+import { productionInputsPath, productionManifestDigest } from '../../../../tooling/governance/package-production-inputs.mjs';
 
 const source = resolve(import.meta.dirname, '../../../..');
 const repository = 'example/fluo';
@@ -87,8 +88,21 @@ export function fixture(t, registered, retryPolicy, prerequisite = 4101) {
   git(root, 'config', 'user.name', 'Fixture');
   git(root, 'remote', 'add', 'origin', `https://github.com/${repository}.git`);
   writeFileSync(resolve(root, '.gitignore'), '.omo/\n.worktrees/\n*.log\ninput.json\n');
-  writeFileSync(resolve(root, 'package.json'), JSON.stringify({
-    name: 'fixture', private: true, scripts: { 'test:node': 'node fixture.mjs' },
+  const workspace = { name: 'fixture', private: true, scripts: { 'test:node': 'node fixture.mjs' } };
+  const manifest = { name: '@fluojs/fixture', version: '1.0.0', files: ['dist'], publishConfig: { access: 'public' } };
+  mkdirSync(resolve(root, 'packages/fixture'), { recursive: true });
+  mkdirSync(dirname(resolve(root, productionInputsPath)), { recursive: true });
+  writeFileSync(resolve(root, 'package.json'), JSON.stringify(workspace));
+  writeFileSync(resolve(root, 'packages/fixture/package.json'), JSON.stringify(manifest));
+  writeFileSync(resolve(root, 'fixture.mjs'), "import assert from 'node:assert/strict';\nassert.equal(JSON.parse('42'), Number('42'));\n");
+  writeFileSync(resolve(root, 'README.md'), '# Fixture\n');
+  writeFileSync(resolve(root, productionInputsPath), JSON.stringify({
+    version: 1, owner: 'fixture',
+    packages: [{ name: manifest.name, owner: 'fixture', inputs: [], nonProduction: [] }],
+    manifests: { 'package.json': productionManifestDigest(workspace), 'packages/fixture/package.json': productionManifestDigest(manifest) },
+    nonProduction: [{ path: 'README.md', testsOnly: false }],
+    producers: [{ id: 'fixture', owner: 'fixture', consumers: [manifest.name],
+      inputs: [{ path: 'fixture.mjs', excludeTests: false }], definitions: {} }],
   }));
   git(root, 'add', '.');
   git(root, 'commit', '-m', 'base');

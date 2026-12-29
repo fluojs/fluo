@@ -56,15 +56,24 @@ importers:
       '@biomejs/biome':
         specifier: ^2.4.10
         version: 2.4.10
+      '@changesets/assemble-release-plan':
+        specifier: 6.0.10
+        version: 6.0.10
       '@changesets/changelog-github':
         specifier: ^0.6.0
         version: 0.6.0
       '@changesets/cli':
         specifier: ^2.31.0
         version: 2.31.0(@types/node@22.19.15)
+      '@changesets/config':
+        specifier: 3.1.4
+        version: 3.1.4
       '@types/node':
         specifier: ^22.13.10
         version: 22.19.15
+      js-yaml:
+        specifier: 4.3.2
+        version: 4.3.2
       typescript:
         specifier: ^6.0.2
         version: 6.0.2

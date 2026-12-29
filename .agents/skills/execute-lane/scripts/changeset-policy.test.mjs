@@ -1,0 +1,560 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, join } from 'node:path';
+import test from 'node:test';
+import { verifyChangesetReleaseLane } from '../../../../tooling/release/verify-changeset-release-lane.mjs';
+import { productionManifestDigest, productionInputsPath } from '../../../../tooling/governance/package-production-inputs.mjs';
+import { verifyChangesetCoverage } from '../../../../tooling/release/changeset-coverage.mjs';
+import { fixture, git } from './guard.fixture.mjs';
+
+const empty = '---\n\n---\n';
+
+function verifyFiles(t, files) {
+  const changesetDirectory = mkdtempSync(join(tmpdir(), 'fluo-empty-'));
+  t.after(() => rmSync(changesetDirectory, { recursive: true, force: true }));
+  for (const [name, text] of Object.entries(files)) {
+    writeFileSync(join(changesetDirectory, name), text);
+  }
+  return verifyChangesetReleaseLane({ changesetDirectory }).checkedIntents;
+}
+
+test('release lane: empty marker beside a patch contributes no release', t => {
+  const intents = verifyFiles(t, { 'empty.md': empty, 'fix.md': '---\n"@fluojs/core": patch\n---\n\nFix metadata.\n' });
+
+  assert.deepEqual(intents.map(({ packageName, bump }) => [packageName, bump]), [['@fluojs/core', 'patch']]);
+});
+
+test('release lane: pending enumeration ignores hidden files and mixed-case README', t => {
+  const patch = '---\n"@fluojs/core": patch\n---\n\nFix metadata.\n';
+
+  const intents = verifyFiles(t, { '.hidden.md': patch, 'ReadMe.md': patch, 'fix.md': patch });
+
+  assert.deepEqual(intents.map(({ filePath }) => basename(filePath)), ['fix.md']);
+});
+
+for (const [label, contents] of [
+  ['missing frontmatter', ''],
+  ['unassigned release note', `${empty}Fix an API.`],
+  ['package-looking text after the first closing delimiter', '---\n---\n"@fluojs/core": patch\n---\nNote'],
+  ['missing release summary', '---\n"@fluojs/core": patch\n---\n'],
+  ['invalid bump', '---\n"@fluojs/core": none\n---\n'],
+  ['duplicate bump', '---\n"@fluojs/core": patch\n"@fluojs/core": minor\n---\n\nNote\n'],
+  ['mismatched quotes', '---\n"@fluojs/core\': patch\n---\n\nNote\n'],
+]) {
+  test(`release lane: ${label} is not an empty marker`, t => {
+    assert.throws(() => verifyFiles(t, { 'probe.md': contents }), /Changeset release lane check failed/);
+  });
+}
+
+test('lane push: an empty file cannot cover a declared production change', t => {
+  const { cwd, input, allow, deny, collect } = fixture(t);
+  writeFileSync(join(cwd, '.changeset/fixture.md'), empty);
+  git(cwd, 'commit', '-am', 'replace release with empty marker');
+  input.proof = collect(allow('inspect').binding);
+
+  deny('push', /missing changeset/, input);
+});
+
+test('lane push and base-ref CLI reject Markdown-named Changeset directories', t => {
+  const { cwd, input, allow, deny, collect } = fixture(t);
+  mkdirSync(join(cwd, '.changeset/broken.md'));
+  writeFileSync(join(cwd, '.changeset/broken.md/content.txt'), 'Not a Changeset.');
+  git(cwd, 'add', '.changeset/broken.md');
+  git(cwd, 'commit', '-m', 'add invalid Changeset directory');
+  input.proof = collect(allow('inspect').binding);
+  deny('push', /Expected regular Changeset: \.changeset\/broken\.md/u, input);
+
+  const release = new URL('../../../../tooling/release/', import.meta.url);
+  symlinkSync(release, join(cwd, 'tooling/release'), 'dir');
+  symlinkSync(new URL('../governance/package-documentation.mjs', release), join(cwd, 'tooling/governance/package-documentation.mjs'));
+  const cli = spawnSync(process.execPath, [
+    '--preserve-symlinks-main', 'tooling/release/verify-changeset-release-lane.mjs',
+    '--lane=stable', `--base-ref=${input.base}`,
+  ], { cwd, encoding: 'utf8' });
+
+  assert.match(cli.stderr, /Expected regular Changeset: \.changeset\/broken\.md/u);
+  assert.equal(cli.status, 1);
+});
+
+function workspace(t, lockfile) {
+  const root = mkdtempSync(join(tmpdir(), 'fluo-release-policy-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const write = (path, value) => writeFileSync(join(root, path), typeof value === 'string' ? value : JSON.stringify(value));
+  const commit = () => {
+    git(root, 'add', '.');
+    git(root, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', 'commit', '-m', 'fixture');
+    return git(root, 'rev-parse', 'HEAD');
+  };
+  git(root, 'init', '-q');
+  for (const dir of ['.changeset', 'tooling/governance', 'packages/core/src', 'packages/cli/src']) {
+    mkdirSync(join(root, dir), { recursive: true });
+  }
+  const packages = [];
+  const manifests = {};
+  const manifest = (path, value) => {
+    write(path, value);
+    manifests[path] = productionManifestDigest(value);
+  };
+  const note = name => `---\n"@fluojs/${name}": patch\n---\n\nFix ${name}.\n`;
+  const pkg = { name: '@fluojs/core', version: '1.0.0', files: ['dist'], publishConfig: { access: 'public' } };
+  for (const id of ['core', 'cli']) {
+    const name = `@fluojs/${id}`;
+    manifest(`packages/${id}/package.json`, { ...pkg, name });
+    write(`packages/${id}/src/index.ts`, 'export const version = 1;');
+    packages.push({ name, owner: 'test', inputs: [{ path: `packages/${id}/src/`, excludeTests: true }],
+      nonProduction: [{ path: `packages/${id}/`, testsOnly: true }] });
+  }
+  const workspaceManifest = { private: true, name: 'test', scripts: { lint: 'biome lint' } };
+  manifest('package.json', workspaceManifest);
+  write('shared.mjs', 'export const value = 1;');
+  write('.changeset/README.md', '# Changesets\n');
+  write('.changeset/pending.md', '---\n"@fluojs/core": patch\n---\n\nPrevious core fix.\n');
+  const producers = [];
+  const declare = (nonProduction = []) => write(productionInputsPath, {
+    version: 1, owner: 'test', packages, manifests,
+    nonProduction: [{ path: '.changeset/', testsOnly: false }, { path: 'tooling/governance/', testsOnly: false }, ...nonProduction],
+    producers: [{ id: 'shared', owner: 'test', consumers: packages.map(item => item.name),
+      inputs: [{ path: 'shared.mjs', excludeTests: false }], definitions: {} }, ...producers],
+  });
+  declare();
+  if (lockfile) write('pnpm-lock.yaml', lockfile);
+  let base = commit();
+  return { write, note, root, pkg, declare, manifest, workspaceManifest, packages, producers, checkpoint() {
+    base = commit();
+  }, check() {
+    verifyChangesetCoverage(root, { base, head: commit() });
+  } };
+}
+
+for (const name of ['.hidden.md', 'ReadMe.md']) {
+  test(`coverage: ${name} cannot satisfy a public package bump`, t => {
+    const { write, note, check } = workspace(t);
+    write('packages/core/src/index.ts', 'export const version = 2;');
+    write(`.changeset/${name}`, note('core'));
+
+    assert.throws(check, { message: 'missing changeset: @fluojs/core' });
+  });
+}
+
+for (const markEmpty of [false, true]) {
+  test(`coverage: lint-only scripts, settings and tests pass (empty marker: ${markEmpty})`, t => {
+    const { manifest, workspaceManifest, write, declare, check } = workspace(t);
+    manifest('package.json', { ...workspaceManifest, scripts: { lint: 'oxlint' }, devDependencies: { oxlint: '1.100.0' } });
+    declare();
+    write('.oxlintrc.json', '{}');
+    write('packages/core/src/example.test.ts', 'export {};');
+    if (markEmpty) write('.changeset/internal.md', empty);
+
+    check();
+  });
+}
+
+for (const [label, files] of [
+  ['no new note', []],
+  ['empty marker', ['empty']],
+  ['unrelated patch', ['cli']],
+  ['empty and unrelated', ['empty', 'cli']],
+]) {
+  test(`coverage: ${label} cannot reuse the pending core patch`, t => {
+    const { write, note, check } = workspace(t);
+    write('packages/core/src/index.ts', 'export const version = 2;');
+    for (const name of files) write(`.changeset/${name}.md`, name === 'empty' ? empty : note(name));
+
+    assert.throws(() => check(), /missing changeset: @fluojs\/core/);
+  });
+}
+
+test('coverage: shared producer requires every declared consumer', t => {
+  const { write, note, check } = workspace(t);
+  write('shared.mjs', 'export const value = 2;');
+  write('.changeset/fix.md', note('core'));
+
+  assert.throws(() => check(), /missing changeset: @fluojs\/cli/);
+});
+
+test('coverage: a package-local workspace build configuration needs only its owner bump', t => {
+  const { write, note, declare, check, producers } = workspace(t);
+  const file = 'packages/core/tsconfig.build.json';
+  const text = '{"compilerOptions":{"declaration":true}}';
+  write(file, text);
+  producers.push({ id: 'workspace-build', owner: 'test', consumers: ['@fluojs/core', '@fluojs/cli'],
+    inputs: [], definitions: { [file]: createHash('sha256').update(text).digest('hex') } });
+  declare();
+  write('.changeset/fix.md', note('core'));
+
+  check();
+});
+
+test('coverage: editing an existing note does not cover a fresh public change', t => {
+  const { write, note, check } = workspace(t);
+  write('packages/core/src/index.ts', 'export const version = 2;');
+  write('.changeset/pending.md', `${note('core')}More context.\n`);
+
+  assert.throws(() => check(), /missing changeset: @fluojs\/core/);
+});
+
+test('coverage: editing an existing note used as production input needs a fresh note', t => {
+  const { write, note, check, producers, declare, checkpoint } = workspace(t);
+  producers.push({ id: 'shipped-note', owner: 'test', consumers: ['@fluojs/core'],
+    inputs: [{ path: '.changeset/pending.md', excludeTests: false }], definitions: {} });
+  declare();
+  checkpoint();
+  write('.changeset/pending.md', '---\n"@fluojs/core": patch\n---\n\nPrevious core fix. Update the shipped summary.\n');
+
+  assert.throws(check, { message: 'missing changeset: @fluojs/core' });
+  write('.changeset/fix.md', note('core'));
+  check();
+});
+
+for (const operation of ['rename', 'copy']) {
+  test(`coverage: ${operation} of a pending note does not cover fresh source`, t => {
+    const { root, write, check } = workspace(t);
+    const old = join(root, '.changeset/pending.md');
+    write('packages/core/src/index.ts', 'export const version = 2;');
+    if (operation === 'rename') {
+      renameSync(old, join(root, '.changeset/fix.md'));
+      write('.changeset/fix.md', '---\n"@fluojs/core": patch\n---\n\nPrevious core fix, revised.\n');
+    } else {
+      write('.changeset/fix.md', readFileSync(old, 'utf8'));
+    }
+
+    assert.throws(check, /missing changeset: @fluojs\/core/);
+  });
+}
+
+for (const [label, bump, body] of [
+  ['appended text', 'patch', 'Previous  core\nfix.\n\nMore context.'],
+  ['different bump', 'minor', 'Previous core fix.'],
+  ['a Markdown heading', 'patch', '### Summary\n\nPrevious core fix.'],
+  ['Markdown emphasis', 'patch', '**Previous core fix.**'],
+]) {
+  test(`coverage: changing ${label} cannot launder a copied summary`, t => {
+    const { write, note, check } = workspace(t);
+    write('packages/core/src/index.ts', 'export const version = 2;');
+    write('.changeset/fix.md', `---\n"@fluojs/core": ${bump}\n---\n\n${body}\n`);
+
+    assert.throws(check, { message: 'missing changeset: @fluojs/core' });
+    write('.changeset/fix.md', note('core').replace(': patch', `: ${bump}`));
+    check();
+  });
+}
+
+test('coverage: an unclassified input is not authorized by an unrelated patch', t => {
+  const { write, note, check } = workspace(t);
+  write('unknown-input.mjs', 'export const duration = 42;');
+  write('.changeset/fix.md', note('core'));
+
+  assert.throws(check, /missing changeset: unknown-input\.mjs/);
+});
+
+test('coverage: a build change alongside a lint command cannot use an empty marker', t => {
+  const { manifest, workspaceManifest, write, declare, check } = workspace(t);
+  manifest('package.json', { ...workspaceManifest, scripts: { lint: 'oxlint', build: 'node build.mjs' } });
+  declare();
+  write('.changeset/internal.md', empty);
+
+  assert.throws(() => check(), /missing changeset: package\.json/);
+});
+
+for (const marker of [false, true]) {
+  test(`coverage: an explicitly nonshipping private description needs no bump (empty marker: ${marker})`, t => {
+    const { root, write, manifest, declare, check, checkpoint, producers } = workspace(t);
+    const path = 'integration-apps/graphql/package.json';
+    const app = { name: 'internal-graphql', private: true, description: 'Old description.', scripts: { test: 'node test.mjs' } };
+    mkdirSync(join(root, 'integration-apps/graphql'), { recursive: true });
+    manifest(path, app);
+    declare([{ path: 'integration-apps/', testsOnly: false }]);
+    checkpoint();
+
+    write(path, { ...app, description: 'New description.' });
+    if (marker) write('.changeset/internal.md', empty);
+    check();
+
+    manifest(path, { ...app, description: 'New description.', scripts: { test: 'node new-test.mjs' } });
+    declare([{ path: 'integration-apps/', testsOnly: false }]);
+    assert.throws(check, /missing changeset: integration-apps\/graphql\/package\.json/u);
+
+    manifest(path, { ...app, description: 'New description.', private: false });
+    declare([{ path: 'integration-apps/', testsOnly: false }]);
+    assert.throws(check, /missing changeset: integration-apps\/graphql\/package\.json/u);
+
+    manifest(path, { ...app, description: 'New description.' });
+    declare();
+    assert.throws(check, /missing changeset: integration-apps\/graphql\/package\.json/u);
+
+    producers.push({ id: 'private-app-metadata', owner: 'test', consumers: ['@fluojs/core'],
+      inputs: [{ path, excludeTests: false }], definitions: {} });
+    declare([{ path: 'integration-apps/', testsOnly: false }]);
+    assert.throws(check, { message: 'missing changeset: @fluojs/core' });
+  });
+}
+
+test('coverage: matching manifest and lockfile pins require base and head override consumers', t => {
+  const dependency = '@vendor/dependency';
+  const lock = (version, owner, settings = {}) => ({
+    lockfileVersion: '9.0', overrides: { [dependency]: version }, settings,
+    importers: { '.': {}, [`packages/${owner}`]: { dependencies: { wrapper: { version: '1.0.0' } } } },
+    packages: { 'wrapper@1.0.0': {}, [`${dependency}@${version}`]: {} },
+    snapshots: { 'wrapper@1.0.0': { optionalDependencies: { [dependency]: version } }, [`${dependency}@${version}`]: {} },
+  });
+  const { write, note, check, checkpoint, manifest, workspaceManifest, declare } = workspace(t, lock('1.0.0', 'core'));
+  const root = version => ({ ...workspaceManifest, pnpm: { overrides: { [dependency]: version } } });
+  manifest('package.json', root('1.0.0'));
+  declare();
+  checkpoint();
+
+  manifest('package.json', root('1.0.1'));
+  write('pnpm-lock.yaml', lock('1.0.1', 'cli'));
+  write('.changeset/cli.md', note('cli'));
+  assert.throws(check, { message: 'missing changeset: @fluojs/core' });
+  write('.changeset/core.md', note('core'));
+  check();
+
+  write('pnpm-lock.yaml', lock('1.0.1', 'cli', { excludeLinksFromLockfile: true }));
+  assert.throws(check, /missing changeset: pnpm-lock\.yaml/u);
+  write('pnpm-lock.yaml', lock('1.0.1', 'cli'));
+  manifest('package.json', { ...root('1.0.1'), pnpm: { ...root('1.0.1').pnpm, onlyBuiltDependencies: ['wrapper'] } });
+  assert.throws(check, /missing changeset: package\.json/u);
+});
+
+test('coverage: a pin correction requires the matching and reachable lock resolution', t => {
+  const lock = (pin, version = pin, importer = 'packages/core') => ({
+    lockfileVersion: '9.0', overrides: { direct: pin },
+    importers: { '.': {}, [importer]: { dependencies: { direct: { specifier: pin, version } } } },
+    packages: { [`direct@${version}`]: {} }, snapshots: { [`direct@${version}`]: {} },
+  });
+  const { write, note, check, checkpoint, manifest, workspaceManifest, declare } = workspace(t, lock('1.0.0'));
+  const root = version => ({ ...workspaceManifest, pnpm: { overrides: { direct: version } } });
+  manifest('package.json', root('1.0.0'));
+  declare();
+  checkpoint();
+  write('.changeset/core.md', note('core'));
+
+  manifest('package.json', root('1.0.1'));
+  assert.throws(check, /missing changeset: package\.json/u);
+  write('pnpm-lock.yaml', lock('1.0.1', '1.0.0'));
+  assert.throws(check, /missing changeset: .*pnpm-lock\.yaml/u);
+  write('pnpm-lock.yaml', lock('1.0.1', '1.0.1', 'unmapped'));
+  assert.throws(check, /missing changeset: .*pnpm-lock\.yaml/u);
+
+  manifest('package.json', root('1.0.0'));
+  write('pnpm-lock.yaml', lock('1.0.1'));
+  assert.throws(check, /missing changeset: pnpm-lock\.yaml/u);
+  manifest('package.json', root('1.0.1'));
+  check();
+});
+
+for (const [target, importer, expected] of [
+  ['direct', 'packages/core', 'missing changeset: @fluojs/core'],
+  ['direct', 'unmapped', 'missing changeset: package.json, pnpm-lock.yaml'],
+  ['direct@^1', 'packages/core', 'missing changeset: package.json, pnpm-lock.yaml'],
+]) {
+  test(`coverage: adding an override is checked even when resolutions stay unchanged (${target}, ${importer})`, t => {
+    const lock = {
+      lockfileVersion: '9.0', importers: { '.': {}, [importer]: { dependencies: { direct: { version: '1.0.0' } } } },
+      packages: { 'direct@1.0.0': {} }, snapshots: { 'direct@1.0.0': {} },
+    };
+    const { write, note, check, manifest, workspaceManifest } = workspace(t, lock);
+    const overrides = { [target]: '1.0.0' };
+    manifest('package.json', { ...workspaceManifest, pnpm: { overrides } });
+    write('pnpm-lock.yaml', { ...lock, overrides });
+    assert.throws(check, error => error.message.startsWith(expected));
+    write('.changeset/core.md', note('core'));
+    if (importer === 'packages/core' && target === 'direct') check();
+  });
+}
+
+test('coverage: a public importer needs its own release even beside a different package patch', t => {
+  const lock = version => ({ lockfileVersion: '9.0', packages: {}, snapshots: {},
+    importers: { '.': {}, 'packages/core': { dependencies: { shared: { version } } } } });
+  const { write, note, check } = workspace(t, lock('1.0.0'));
+  write('pnpm-lock.yaml', lock('1.0.1'));
+  write('.changeset/internal.md', empty);
+  write('.changeset/other.md', note('cli'));
+
+  assert.throws(() => check(), /missing changeset: @fluojs\/core/);
+});
+
+for (const unowned of [false, true]) {
+  test(`coverage: changed public resolution does not mask unowned lock entries (mixed: ${unowned})`, t => {
+    const lock = (integrity, extra) => ({ lockfileVersion: '9.0',
+      importers: { '.': {}, 'packages/core': { dependencies: { direct: { version: '1.0.0' } } } },
+      packages: { 'direct@1.0.0': {}, 'indirect@1.0.0': { resolution: { integrity } }, ...(extra ? { 'unrelated@2.0.0': {} } : {}) },
+      snapshots: { 'direct@1.0.0': { dependencies: { indirect: '1.0.0' } }, 'indirect@1.0.0': {} },
+    });
+    const { write, note, check } = workspace(t, lock('before', false));
+    write('pnpm-lock.yaml', lock('after', unowned));
+    write('.changeset/core.md', note('core'));
+
+    if (unowned) assert.throws(check, /missing changeset: pnpm-lock\.yaml/);
+    else check();
+  });
+}
+
+test('coverage: shared compiler resolution includes build consumers and rejects unmapped importers', t => {
+  const lock = (version, extra) => ({
+    lockfileVersion: '9.0',
+    importers: {
+      '.': { devDependencies: { '@babel/core': { version: '8.0.0' } } },
+      'packages/cli': { dependencies: { '@babel/core': { version: '8.0.0' } } },
+      ...(extra ? { 'tooling/unknown': { dependencies: { '@babel/core': { version: '8.0.0' } } } } : {}),
+    },
+    packages: { '@babel/core@8.0.0': {}, 'helper@1.0.0': {}, 'helper@1.0.1': {} },
+    snapshots: { '@babel/core@8.0.0': { dependencies: { helper: version } }, 'helper@1.0.0': {}, 'helper@1.0.1': {} },
+  });
+  for (const extra of [false, true]) {
+    const { write, note, check, producers, declare, checkpoint } = workspace(t, lock('1.0.0', extra));
+    producers.push({ id: 'workspace-build', owner: 'test', consumers: ['@fluojs/core'], inputs: [], definitions: {} });
+    declare();
+    checkpoint();
+    write('pnpm-lock.yaml', lock('1.0.1', extra));
+    write('.changeset/cli.md', note('cli'));
+
+    if (!extra) assert.throws(check, { message: 'missing changeset: @fluojs/core' });
+    write('.changeset/core.md', note('core'));
+    if (extra) assert.throws(check, /missing changeset: pnpm-lock\.yaml/u);
+    else check();
+  }
+});
+
+test('coverage: root Babel manifest and lockfile changes require the same build consumers', t => {
+  const lock = (specifier, version) => ({
+    lockfileVersion: '9.0',
+    importers: { '.': { devDependencies: { '@babel/core': { specifier, version } } } },
+    packages: { [`@babel/core@${version}`]: {} },
+    snapshots: { [`@babel/core@${version}`]: {} },
+  });
+  const { write, note, check, producers, declare, checkpoint, manifest, workspaceManifest } = workspace(t, lock('^8.0.0', '8.0.0'));
+  const before = { ...workspaceManifest, devDependencies: { '@babel/core': '^8.0.0' } };
+  const after = { ...workspaceManifest, devDependencies: { '@babel/core': '^8.1.0' } };
+  producers.push({ id: 'workspace-build', owner: 'test', consumers: ['@fluojs/core', '@fluojs/cli'], inputs: [], definitions: {} });
+  manifest('package.json', before);
+  declare();
+  checkpoint();
+
+  manifest('package.json', after);
+  declare();
+  write('.changeset/core.md', note('core'));
+  assert.throws(check, { message: 'missing changeset: @fluojs/cli' });
+  write('pnpm-lock.yaml', lock('^8.1.0', '8.1.0'));
+  assert.throws(check, { message: 'missing changeset: @fluojs/cli' });
+  write('.changeset/cli.md', note('cli'));
+  check();
+
+  manifest('package.json', { ...after, scripts: { ...after.scripts, build: 'node build.mjs' } });
+  declare();
+  assert.throws(check, /missing changeset: package\.json/u);
+});
+
+test('coverage: root Babel declarations fail closed without a build consumer mapping', t => {
+  const { write, note, check, declare, manifest, workspaceManifest } = workspace(t);
+  manifest('package.json', { ...workspaceManifest, devDependencies: { '@babel/core': '^8.0.0' } });
+  declare();
+  for (const name of ['core', 'cli']) write(`.changeset/${name}.md`, note(name));
+
+  assert.throws(check, /missing changeset: package\.json/u);
+});
+
+test('coverage: pinning root TypeScript in manifest and lockfile requires every build consumer', t => {
+  const lock = specifier => ({
+    lockfileVersion: '9.0',
+    importers: { '.': { devDependencies: { typescript: { specifier, version: '6.0.2' } } } },
+    packages: { 'typescript@6.0.2': {} },
+    snapshots: { 'typescript@6.0.2': {} },
+  });
+  const { write, note, check, producers, declare, checkpoint, manifest, workspaceManifest } = workspace(t, lock('^6.0.2'));
+  producers.push({ id: 'workspace-build', owner: 'test', consumers: ['@fluojs/core', '@fluojs/cli'], inputs: [], definitions: {} });
+  manifest('package.json', { ...workspaceManifest, devDependencies: { typescript: '^6.0.2' } });
+  declare();
+  checkpoint();
+
+  manifest('package.json', { ...workspaceManifest, devDependencies: { typescript: '6.0.2' } });
+  declare();
+  write('pnpm-lock.yaml', lock('6.0.2'));
+  write('.changeset/core.md', note('core'));
+  assert.throws(check, { message: 'missing changeset: @fluojs/cli' });
+  write('.changeset/cli.md', note('cli'));
+  check();
+});
+
+for (const covered of [false, true]) {
+  test(`coverage: a newly declared public package needs its own note (covered: ${covered})`, t => {
+    const { root, pkg, packages, write, note, manifest, declare, check } = workspace(t);
+    mkdirSync(join(root, 'packages/new/src'), { recursive: true });
+    manifest('packages/new/package.json', { ...pkg, name: '@fluojs/new' });
+    write('packages/new/src/index.ts', 'export const version = 1;');
+    packages.push({ name: '@fluojs/new', owner: 'test',
+      inputs: [{ path: 'packages/new/src/', excludeTests: true }], nonProduction: [] });
+    declare();
+    write('.changeset/fix.md', note(covered ? 'new' : 'core'));
+
+    if (covered) check();
+    else assert.throws(check, /missing changeset: @fluojs\/new/);
+  });
+}
+
+test('coverage: actual core patch and an empty companion cover a core change', t => {
+  const { write, note, check } = workspace(t);
+  write('packages/core/src/index.ts', 'export const version = 2;');
+  write('.changeset/fix.md', note('core'));
+  write('.changeset/internal.md', empty);
+
+  check();
+});
+
+for (const mixed of [false, true]) {
+  test(`coverage: consuming a release note covers version metadata only (source change: ${mixed})`, t => {
+    const { root, pkg, write, check } = workspace(t);
+    const filePath = 'packages/core/package.json';
+    rmSync(join(root, '.changeset/pending.md'));
+    write(filePath, { ...pkg, version: '1.0.1' });
+    if (mixed) write('packages/core/src/index.ts', 'export const version = 2;');
+    if (mixed) assert.throws(check, /missing changeset: @fluojs\/core/);
+    else check();
+  });
+}
+
+test('coverage: a consumed patch does not authorize an arbitrary version increase', t => {
+  const { root, pkg, write, check } = workspace(t);
+  rmSync(join(root, '.changeset/pending.md'));
+  write('packages/core/package.json', { ...pkg, version: '1.1.0' });
+
+  assert.throws(check, /missing changeset: @fluojs\/core/);
+});
+
+test('coverage: a generated CLI range does not exempt accompanying public manifest edits', t => {
+  const { root, pkg, write, note, check, producers, declare, checkpoint } = workspace(t);
+  const ranges = 'packages/cli/src/new/published-internal-dependencies.ts';
+  mkdirSync(join(root, 'packages/cli/src/new'));
+  write(ranges, 'export const ranges = { "@fluojs/core": "^1.0.0" };\n');
+  producers.push({ id: 'cli-published-dependencies', owner: 'test', consumers: ['@fluojs/cli'],
+    inputs: [{ path: 'packages/core/package.json', excludeTests: false }], definitions: {} });
+  declare();
+  checkpoint();
+  rmSync(join(root, '.changeset/pending.md'));
+  write('packages/core/package.json', { ...pkg, version: '1.0.1', description: 'New public description.' });
+  write(ranges, 'export const ranges = { "@fluojs/core": "^1.0.1" };\n');
+
+  assert.throws(check, { message: 'missing changeset: @fluojs/core' });
+  write('.changeset/fix.md', note('core'));
+  check();
+  write(ranges, 'export const ranges = { "@fluojs/core": "^1.0.2" };\n');
+  assert.throws(check, { message: 'missing changeset: @fluojs/cli' });
+});
+
+for (const extra of ['', '\n- Unrelated changelog change.\n']) {
+  test(`coverage: initial generated public changelog must match the consumed note (extra entry: ${Boolean(extra)})`, t => {
+    const { root, pkg, write, check } = workspace(t);
+    rmSync(join(root, '.changeset/pending.md'));
+    write('packages/core/package.json', { ...pkg, version: '1.0.1' });
+    write('packages/core/CHANGELOG.md', '# @fluojs/core\n\n## [Unreleased]\n\n## 1.0.1\n\n### Patch Changes\n\n'
+      + '- [#42](https://github.com/example/fluo/pull/42) [`abcdef0`](https://github.com/example/fluo/commit/abcdef0)'
+      + ' Thanks [@contributor](https://github.com/contributor)! - Previous core fix.\n' + extra);
+
+    if (extra) assert.throws(check, /missing changeset: @fluojs\/core/);
+    else check();
+  });
+}
