@@ -43,10 +43,18 @@ function observedVersions(lock) {
   }
   const chrome = exec('google-chrome', ['--version']);
   versions.browser = { channel: 'chrome', version: chrome.match(/\d+\.\d+\.\d+\.\d+/)?.[0] };
-  const launched = spawnSync('google-chrome', [
-    '--headless', '--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu',
-    '--dump-dom', 'data:text/html,%3Cp%20id%3D%22probe%22%3Echrome-launched%3C%2Fp%3E',
-  ], { encoding: 'utf8', timeout: 30_000 });
+  const launched = spawnSync(
+    'google-chrome',
+    [
+      '--headless',
+      '--no-sandbox',
+      '--disable-dev-shm-usage',
+      '--disable-gpu',
+      '--dump-dom',
+      'data:text/html,%3Cp%20id%3D%22probe%22%3Echrome-launched%3C%2Fp%3E',
+    ],
+    { encoding: 'utf8', timeout: 30_000 },
+  );
   if (launched.status !== 0 || !launched.stdout.includes('chrome-launched')) {
     throw new Error(`Chrome launch failed: ${launched.error?.message ?? launched.stderr?.slice(-1000)}`);
   }
@@ -133,8 +141,21 @@ async function pingRedis(port) {
 
 export async function redisProbe(lock) {
   const name = `fluo-env-probe-${randomUUID().slice(0, 12)}`;
-  const args = ['run', '-d', '--rm', '--name', name, '-p', '127.0.0.1::6379',
-    lock.redis.image, 'redis-server', '--save', '', '--appendonly', 'no'];
+  const args = [
+    'run',
+    '-d',
+    '--rm',
+    '--name',
+    name,
+    '-p',
+    '127.0.0.1::6379',
+    lock.redis.image,
+    'redis-server',
+    '--save',
+    '',
+    '--appendonly',
+    'no',
+  ];
   const serverVersion = exec('docker', ['version', '--format', '{{.Server.Version}}']);
   const id = exec('docker', args);
   if (!/^[a-f0-9]{64}$/u.test(id)) throw new Error('Redis container ID invalid');
@@ -180,12 +201,28 @@ function outside() {
   exec('docker', ['volume', 'create', volume]);
   let outcome;
   try {
-    const result = spawnSync('docker', ['run', '--rm', '--platform', 'linux/arm64', '--network', 'host',
-      '--mount', `type=bind,source=${host.slice(7)},target=/var/run/docker.sock`,
-      '--mount', `type=volume,source=${volume},target=/workspace-watch`,
-      '--mount', `type=bind,source=${fileURLToPath(import.meta.url)},target=/opt/verification/probe-verification-environment.mjs,readonly`,
-      tag, 'node', '/opt/verification/probe-verification-environment.mjs', '--inside',
-    ], { encoding: 'utf8', timeout: 180_000, maxBuffer: 10 * 1024 * 1024 });
+    const result = spawnSync(
+      'docker',
+      [
+        'run',
+        '--rm',
+        '--platform',
+        'linux/arm64',
+        '--network',
+        'host',
+        '--mount',
+        `type=bind,source=${host.slice(7)},target=/var/run/docker.sock`,
+        '--mount',
+        `type=volume,source=${volume},target=/workspace-watch`,
+        '--mount',
+        `type=bind,source=${fileURLToPath(import.meta.url)},target=/opt/verification/probe-verification-environment.mjs,readonly`,
+        tag,
+        'node',
+        '/opt/verification/probe-verification-environment.mjs',
+        '--inside',
+      ],
+      { encoding: 'utf8', timeout: 180_000, maxBuffer: 10 * 1024 * 1024 },
+    );
     if (result.status !== 0) throw new Error(`linux/arm64 probe failed (${result.status}): ${result.stderr}`);
     const { actual, elapsedMs } = JSON.parse(result.stdout.trim());
     validateVerificationEnvironment({ lock, actual, imageKey });
@@ -199,8 +236,15 @@ function outside() {
 }
 
 if (import.meta.main && process.argv[2] === '--inside') {
-  inside().catch((error) => { console.error(error); process.exitCode = 1; });
+  inside().catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  });
 } else if (import.meta.main) {
-  try { outside(); }
-  catch (error) { console.error(error); process.exitCode = 1; }
+  try {
+    outside();
+  } catch (error) {
+    console.error(error);
+    process.exitCode = 1;
+  }
 }

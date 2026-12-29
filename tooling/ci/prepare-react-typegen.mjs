@@ -8,11 +8,25 @@ const repository = fileURLToPath(new URL('../../', import.meta.url));
 export function* reactTypegenCommands(root = repository) {
   for (const [module, tsconfig, output, options] of [
     ['src/app.ts', 'tsconfig.json', 'src/generated/react-pages.ts', ['--options', 'applicationOptions']],
-    ['tests/typegen-fixture/app.module.ts', 'tests/typegen-fixture/tsconfig.json',
-      'tests/typegen-fixture/generated/react-pages.ts', []],
+    [
+      'tests/typegen-fixture/app.module.ts',
+      'tests/typegen-fixture/tsconfig.json',
+      'tests/typegen-fixture/generated/react-pages.ts',
+      [],
+    ],
   ]) {
-    yield [resolve(root, 'packages/cli/bin/fluo.mjs'), 'typegen', module,
-      '--export', 'AppModule', ...options, '--tsconfig', tsconfig, '--output', output];
+    yield [
+      resolve(root, 'packages/cli/bin/fluo.mjs'),
+      'typegen',
+      module,
+      '--export',
+      'AppModule',
+      ...options,
+      '--tsconfig',
+      tsconfig,
+      '--output',
+      output,
+    ];
   }
 }
 

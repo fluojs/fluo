@@ -21,8 +21,13 @@ test('ordinary React browser collection: mixed suites -> lists only ordinary bro
   const cli = createRequire(join(example, 'package.json')).resolve('@playwright/test/cli');
 
   const output = execFileSync(process.execPath, [cli, 'test', '--list', '--reporter=json'], {
-    cwd: fixture, encoding: 'utf8', timeout: 30_000,
+    cwd: fixture,
+    encoding: 'utf8',
+    timeout: 30_000,
   });
 
-  assert.deepEqual(JSON.parse(output).suites.map((suite) => suite.file), ['ordinary.spec.ts']);
+  assert.deepEqual(
+    JSON.parse(output).suites.map((suite) => suite.file),
+    ['ordinary.spec.ts'],
+  );
 });

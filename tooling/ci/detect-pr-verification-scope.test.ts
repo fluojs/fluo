@@ -12,17 +12,50 @@ import {
 
 it('resolveVerificationScope: mixed local dependency protocols -> recursive reverse and build closure', () => {
   const root = mkdtempSync(join(tmpdir(), 'fluo-scope-graph-'));
-  writeFileSync(join(root, 'pnpm-workspace.yaml'), "packages:\n  - packages/*\n  - integration-apps/*\n  - '!packages/excluded'\n");
+  writeFileSync(
+    join(root, 'pnpm-workspace.yaml'),
+    "packages:\n  - packages/*\n  - integration-apps/*\n  - '!packages/excluded'\n",
+  );
   const manifests = [
     { directory: 'packages/base', manifest: { name: '@fixture/base', scripts: { build: 'build' } } },
-    { directory: 'packages/peer', manifest: { name: '@fixture/peer', peerDependencies: { alias: 'workspace:@fixture/base@*' }, scripts: { build: 'build' } } },
-    { directory: 'packages/optional', manifest: { name: '@fixture/optional', optionalDependencies: { '@fixture/peer': '^1.0.0' }, scripts: { build: 'build' } } },
-    { directory: 'integration-apps/consumer', manifest: { name: '@fixture/consumer', devDependencies: { linked: 'file:../../packages/optional' } } },
-    { directory: 'integration-apps/sibling', manifest: { name: '@fixture/sibling', devDependencies: { '@fixture/provider': 'workspace:*' } } },
-    { directory: 'packages/provider', manifest: { name: '@fixture/provider', dependencies: { '@fixture/nested': 'workspace:*' }, scripts: { build: 'build' } } },
+    {
+      directory: 'packages/peer',
+      manifest: {
+        name: '@fixture/peer',
+        peerDependencies: { alias: 'workspace:@fixture/base@*' },
+        scripts: { build: 'build' },
+      },
+    },
+    {
+      directory: 'packages/optional',
+      manifest: {
+        name: '@fixture/optional',
+        optionalDependencies: { '@fixture/peer': '^1.0.0' },
+        scripts: { build: 'build' },
+      },
+    },
+    {
+      directory: 'integration-apps/consumer',
+      manifest: { name: '@fixture/consumer', devDependencies: { linked: 'file:../../packages/optional' } },
+    },
+    {
+      directory: 'integration-apps/sibling',
+      manifest: { name: '@fixture/sibling', devDependencies: { '@fixture/provider': 'workspace:*' } },
+    },
+    {
+      directory: 'packages/provider',
+      manifest: {
+        name: '@fixture/provider',
+        dependencies: { '@fixture/nested': 'workspace:*' },
+        scripts: { build: 'build' },
+      },
+    },
     { directory: 'packages/nested', manifest: { name: '@fixture/nested', scripts: { build: 'build' } } },
     { directory: 'packages/unrelated', manifest: { name: '@fixture/unrelated', scripts: { build: 'build' } } },
-    { directory: 'packages/excluded', manifest: { name: '@fixture/excluded', dependencies: { invalid: 'workspace:*' } } },
+    {
+      directory: 'packages/excluded',
+      manifest: { name: '@fixture/excluded', dependencies: { invalid: 'workspace:*' } },
+    },
   ];
   for (const { directory, manifest } of manifests) {
     mkdirSync(join(root, directory), { recursive: true });
@@ -33,8 +66,16 @@ it('resolveVerificationScope: mixed local dependency protocols -> recursive reve
 
     expect(result.mode).toBe('scoped');
     expect(result.packageNames).toEqual(['@fixture/base', '@fixture/consumer', '@fixture/optional', '@fixture/peer']);
-    expect(result.buildDirectories).toEqual(['packages/base', 'packages/nested', 'packages/optional', 'packages/peer', 'packages/provider']);
-    expect(resolveVerificationScope(['packages/unrelated/src/index.ts'], { root }).buildDirectories).toEqual(['packages/unrelated']);
+    expect(result.buildDirectories).toEqual([
+      'packages/base',
+      'packages/nested',
+      'packages/optional',
+      'packages/peer',
+      'packages/provider',
+    ]);
+    expect(resolveVerificationScope(['packages/unrelated/src/index.ts'], { root }).buildDirectories).toEqual([
+      'packages/unrelated',
+    ]);
     expect(resolveVerificationScope(['packages/removed/src/index.ts'], { root }).mode).toBe('full');
     expect(resolveVerificationScope(['packages/base/package.json'], { root }).mode).toBe('full');
   } finally {
@@ -53,7 +94,9 @@ it('resolveVerificationScope: leaf and foundation changes -> real companion cons
   expect(broad.tasks).toEqual(expect.arrayContaining(['starters', 'packed']));
   expect(broad.packageDirectories).toContain('integration-apps/react-vite-ssr');
   expect(core.mode).toBe('scoped');
-  expect(core.tasks).toEqual(expect.arrayContaining(['native-bun', 'native-web', 'runtime-floor', 'starters', 'packed']));
+  expect(core.tasks).toEqual(
+    expect.arrayContaining(['native-bun', 'native-web', 'runtime-floor', 'starters', 'packed']),
+  );
 });
 
 describe('shouldForceFullVerificationByPath', () => {

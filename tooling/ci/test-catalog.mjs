@@ -11,27 +11,45 @@ function inventory(root, manifest, catalog) {
   const owners = { ...manifest.testOwners };
   for (const task of manifest.tasks ?? []) {
     for (const { executable, argv } of task.commands) {
-      if (executable === 'node' && argv.includes('--test') || executable === 'bun' && argv[0] === 'test') {
-        (owners[executable === 'node' ? 'standalone' : 'bun'] ??= []).push(...argv.filter(arg => testFile.test(arg)));
+      if ((executable === 'node' && argv.includes('--test')) || (executable === 'bun' && argv[0] === 'test')) {
+        (owners[executable === 'node' ? 'standalone' : 'bun'] ??= []).push(...argv.filter((arg) => testFile.test(arg)));
       }
     }
   }
   const candidates = existsSync(join(root, '.git'))
-    ? execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'],
-      { cwd: root, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 }).split('\0')
-    : globSync(['packages/**', 'apps/**', 'integration-apps/**', 'tooling/**', '.agents/**'], { cwd: root, exclude: ['**/node_modules/**'] });
-  const files = candidates.filter(path => testFile.test(path) && !path.split('/').includes('node_modules')
-    && !/^apps\/.*\/\.next\//u.test(path)
-    && existsSync(join(root, path))).sort();
+    ? execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
+        cwd: root,
+        encoding: 'utf8',
+        maxBuffer: 32 * 1024 * 1024,
+      }).split('\0')
+    : globSync(['packages/**', 'apps/**', 'integration-apps/**', 'tooling/**', '.agents/**'], {
+        cwd: root,
+        exclude: ['**/node_modules/**'],
+      });
+  const files = candidates
+    .filter(
+      (path) =>
+        testFile.test(path) &&
+        !path.split('/').includes('node_modules') &&
+        !/^apps\/.*\/\.next\//u.test(path) &&
+        existsSync(join(root, path)),
+    )
+    .sort();
   const claimed = new Set(Object.values(catalog).flat());
   for (const file of claimed) {
-    if (/^import\s+.*\sfrom\s+['"](?:node:test|bun:test|@playwright\/test)['"]/mu.test(readFileSync(join(root, file), 'utf8'))) {
+    if (
+      /^import\s+.*\sfrom\s+['"](?:node:test|bun:test|@playwright\/test)['"]/mu.test(
+        readFileSync(join(root, file), 'utf8'),
+      )
+    ) {
       throw new TypeError(`unowned non-Vitest test in Vitest project: ${file}`);
     }
   }
   for (const [name, patterns] of Object.entries(owners)) {
-    const selected = files.filter(file => !Object.hasOwn(manifest.separateTests ?? {}, file)
-      && patterns.some(pattern => matchesGlob(file, pattern)));
+    const selected = files.filter(
+      (file) =>
+        !Object.hasOwn(manifest.separateTests ?? {}, file) && patterns.some((pattern) => matchesGlob(file, pattern)),
+    );
     for (const file of selected) {
       if (claimed.has(file) && !manifest.intentionalOverlap?.[file]) {
         throw new TypeError(`duplicate test ownership: ${file}`);
@@ -48,32 +66,44 @@ function inventory(root, manifest, catalog) {
   }
   const template = join(root, 'packages/cli/src/new/templates/react-vite-ssr');
   catalog.generated = globSync(join(template, '**/*.{test,spec}.{ts,tsx}.ejs'))
-    .map(path => relative(template, path).slice(0, -4)).sort();
+    .map((path) => relative(template, path).slice(0, -4))
+    .sort();
   catalog.starters = globSync('tooling/cli/verification-locks/*.json', { cwd: root })
-    .map(path => JSON.parse(readFileSync(join(root, path), 'utf8')).manifest.name).sort();
+    .map((path) => JSON.parse(readFileSync(join(root, path), 'utf8')).manifest.name)
+    .sort();
 }
 
 // Release readiness selects only Vitest projects. Verification also requires
 // an owner for candidates outside those projects (including unclaimed specs).
 export function readTestCatalog(root, changedFiles, identity, manifest = readManifest(root)) {
   const { testProjects } = manifest;
-  const matches = (file, project) => project.include.some((pattern) => matchesGlob(file, pattern))
-    && !project.exclude.some((pattern) => matchesGlob(file, pattern));
-  const catalog = Object.fromEntries(Object.entries(testProjects).map(([name, project]) =>
-    [name, globSync(project.include, { cwd: root, exclude: project.exclude }).sort()]));
+  const matches = (file, project) =>
+    project.include.some((pattern) => matchesGlob(file, pattern)) &&
+    !project.exclude.some((pattern) => matchesGlob(file, pattern));
+  const catalog = Object.fromEntries(
+    Object.entries(testProjects).map(([name, project]) => [
+      name,
+      globSync(project.include, { cwd: root, exclude: project.exclude }).sort(),
+    ]),
+  );
   const retiredOwners = new Map();
   for (const [name, project] of Object.entries(testProjects)) {
     for (const file of changedFiles.filter((path) => matches(path, project))) {
       const owner = file.split('/').slice(0, 2).join('/');
       if (!retiredOwners.has(owner)) {
-        const removedManifest = owner.startsWith('packages/')
-          && !existsSync(join(root, owner, 'package.json'))
-          && spawnSync('git', ['cat-file', '-e', `${identity.baseSha}:${owner}/package.json`], { cwd: root }).status === 0;
+        const removedManifest =
+          owner.startsWith('packages/') &&
+          !existsSync(join(root, owner, 'package.json')) &&
+          spawnSync('git', ['cat-file', '-e', `${identity.baseSha}:${owner}/package.json`], { cwd: root }).status === 0;
         // Only an authenticated retirement with no remaining active files can
         // retire its tests. Unknown owners and partial removals stay fail-closed.
-        retiredOwners.set(owner, removedManifest && globSync(`${owner}/**`, { cwd: root })
-          .filter((path) => statSync(join(root, path)).isFile())
-          .every((path) => path.endsWith('.md')));
+        retiredOwners.set(
+          owner,
+          removedManifest &&
+            globSync(`${owner}/**`, { cwd: root })
+              .filter((path) => statSync(join(root, path)).isFile())
+              .every((path) => path.endsWith('.md')),
+        );
       }
       if (retiredOwners.get(owner)) continue;
       if (!catalog[name].some((path) => path.startsWith(`${owner}/`))) {
@@ -82,14 +112,26 @@ export function readTestCatalog(root, changedFiles, identity, manifest = readMan
     }
   }
   if (!catalog.apps.length) {
-    const previous = spawnSync('git', ['ls-tree', '-r', '--name-only', '-z', identity.baseSha, '--', 'apps/'],
-      { cwd: root, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
+    const previous = spawnSync('git', ['ls-tree', '-r', '--name-only', '-z', identity.baseSha, '--', 'apps/'], {
+      cwd: root,
+      encoding: 'utf8',
+      maxBuffer: 32 * 1024 * 1024,
+    });
     if (previous.status === 0) {
-      const original = spawnSync('git', ['show', `${identity.baseSha}:tooling/ci/local-verification-manifest.json`],
-        { cwd: root, encoding: 'utf8' });
-      const previousProject = original.status === 0
-        ? JSON.parse(original.stdout).testProjects?.apps ?? testProjects.apps : testProjects.apps;
-      if (previous.stdout.split('\0').filter(Boolean).some((path) => matches(path, previousProject))) {
+      const original = spawnSync('git', ['show', `${identity.baseSha}:tooling/ci/local-verification-manifest.json`], {
+        cwd: root,
+        encoding: 'utf8',
+      });
+      const previousProject =
+        original.status === 0
+          ? (JSON.parse(original.stdout).testProjects?.apps ?? testProjects.apps)
+          : testProjects.apps;
+      if (
+        previous.stdout
+          .split('\0')
+          .filter(Boolean)
+          .some((path) => matches(path, previousProject))
+      ) {
         throw new TypeError('coverage-loss: apps suite existed at the base source but is empty in target checkout');
       }
     }

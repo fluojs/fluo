@@ -4,12 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it, vi } from 'vitest';
 
-import {
-  buildCensus,
-  classifyAttempt,
-  parseBounds,
-  parseCensusArgs,
-} from './github-actions-census.mjs';
+import { buildCensus, classifyAttempt, parseBounds, parseCensusArgs } from './github-actions-census.mjs';
 import { collectGithubActionsCensus } from './github-actions-census-github.mjs';
 
 const fixturePath = fileURLToPath(new URL('./fixtures/github-actions-census-replay.json', import.meta.url));
@@ -78,17 +73,21 @@ describe('GitHub Actions census', () => {
   it('uses numeric half-open timestamps and rejects malformed scopes', () => {
     // Given
     const fixture = {
-      attempts: [{
-        created_at: '2026-09-14T00:00:00Z',
-        jobs: [],
-        run_attempt: 1,
-        run_id: 1,
-      }],
-      workflow_runs: [{
-        created_at: '2026-09-14T00:00:00Z',
-        id: 1,
-        run_attempt: 1,
-      }],
+      attempts: [
+        {
+          created_at: '2026-09-14T00:00:00Z',
+          jobs: [],
+          run_attempt: 1,
+          run_id: 1,
+        },
+      ],
+      workflow_runs: [
+        {
+          created_at: '2026-09-14T00:00:00Z',
+          id: 1,
+          run_attempt: 1,
+        },
+      ],
     };
 
     // When
@@ -103,12 +102,35 @@ describe('GitHub Actions census', () => {
 
     // Then
     expect(census.attempts).toHaveLength(1);
-    expect(parseBounds('2026-09-14T00:00:00Z', '2026-09-15T00:00:00Z').since)
-      .toBe('2026-09-14T00:00:00.000Z');
-    expect(() => parseCensusArgs(['--owner', 'fluojs', '--repo', 'fluo', '--workflow', 'CI', '--since', 'bad', '--until', '2026-09-15T00:00:00Z']))
-      .toThrow(/UTC/u);
-    expect(() => parseCensusArgs(['--owner', '../fluo', '--repo', 'fluo', '--workflow', 'CI', '--since', '2026-09-14T00:00:00Z', '--until', '2026-09-15T00:00:00Z']))
-      .toThrow(/owner/u);
+    expect(parseBounds('2026-09-14T00:00:00Z', '2026-09-15T00:00:00Z').since).toBe('2026-09-14T00:00:00.000Z');
+    expect(() =>
+      parseCensusArgs([
+        '--owner',
+        'fluojs',
+        '--repo',
+        'fluo',
+        '--workflow',
+        'CI',
+        '--since',
+        'bad',
+        '--until',
+        '2026-09-15T00:00:00Z',
+      ]),
+    ).toThrow(/UTC/u);
+    expect(() =>
+      parseCensusArgs([
+        '--owner',
+        '../fluo',
+        '--repo',
+        'fluo',
+        '--workflow',
+        'CI',
+        '--since',
+        '2026-09-14T00:00:00Z',
+        '--until',
+        '2026-09-15T00:00:00Z',
+      ]),
+    ).toThrow(/owner/u);
   });
 
   it('does not acquire GitHub data while replaying a fixture through the CLI', () => {
@@ -116,15 +138,25 @@ describe('GitHub Actions census', () => {
     const execute = vi.fn();
 
     // When
-    const result = spawnSync(process.execPath, [
-      cliPath,
-      '--owner', 'fluojs',
-      '--repo', 'fluo',
-      '--workflow', 'CI',
-      '--input', fixturePath,
-      '--since', '2026-09-14T00:00:00Z',
-      '--until', '2026-09-15T00:00:00Z',
-    ], { encoding: 'utf8' });
+    const result = spawnSync(
+      process.execPath,
+      [
+        cliPath,
+        '--owner',
+        'fluojs',
+        '--repo',
+        'fluo',
+        '--workflow',
+        'CI',
+        '--input',
+        fixturePath,
+        '--since',
+        '2026-09-14T00:00:00Z',
+        '--until',
+        '2026-09-15T00:00:00Z',
+      ],
+      { encoding: 'utf8' },
+    );
 
     // Then
     expect(result.status, result.stderr).toBe(0);
@@ -151,7 +183,10 @@ describe('GitHub Actions census', () => {
     [{ conclusion: 'failure', jobs: [] }, 'zero-job-failure'],
     [{ conclusion: 'timed_out', jobs: [] }, 'zero-job-timed-out'],
     [{ conclusion: 'unknown_vendor_state', jobs: [] }, 'zero-job-unknown'],
-    [{ conclusion: 'success', jobs: [{ completed_at: '2026-09-14T00:00:01Z', conclusion: 'unknown_vendor_state' }] }, 'unknown'],
+    [
+      { conclusion: 'success', jobs: [{ completed_at: '2026-09-14T00:00:01Z', conclusion: 'unknown_vendor_state' }] },
+      'unknown',
+    ],
   ])('does not silently classify incomplete attempt state as non-failure', (attempt, kind) => {
     expect(classifyAttempt(attempt).kind).toBe(kind);
   });
@@ -215,8 +250,20 @@ describe('GitHub Actions census', () => {
       ['runs', { total_count: 1, workflow_runs: [run] }],
       ['attempt-1', { ...run, conclusion: 'failure', run_attempt: 1 }],
       ['attempt-2', { ...run, conclusion: 'success', run_attempt: 2 }],
-      ['jobs-1', { total_count: 1, jobs: [{ completed_at: '2026-09-14T00:01:00Z', conclusion: 'failure', id: 11, name: 'Test' }] }],
-      ['jobs-2', { total_count: 1, jobs: [{ completed_at: '2026-09-14T00:02:00Z', conclusion: 'success', id: 12, name: 'Test' }] }],
+      [
+        'jobs-1',
+        {
+          total_count: 1,
+          jobs: [{ completed_at: '2026-09-14T00:01:00Z', conclusion: 'failure', id: 11, name: 'Test' }],
+        },
+      ],
+      [
+        'jobs-2',
+        {
+          total_count: 1,
+          jobs: [{ completed_at: '2026-09-14T00:02:00Z', conclusion: 'success', id: 12, name: 'Test' }],
+        },
+      ],
     ]);
     const execute = (_command: string, args: readonly string[]) => {
       calls.push([...args]);
@@ -278,14 +325,16 @@ describe('GitHub Actions census', () => {
     fixture.attempts.push({
       conclusion: 'failure',
       created_at: '2026-09-14T12:20:00.000Z',
-      jobs: [{
-        completed_at: '2026-09-14T12:21:00.000Z',
-        conclusion: 'failure',
-        html_url: 'https://github.com/fluojs/fluo/actions/runs/105/job/206',
-        id: 206,
-        name: 'Node support (24.0.0) / Test (tooling-2)',
-        steps: [{ conclusion: 'failure', name: 'Run test', number: 1 }],
-      }],
+      jobs: [
+        {
+          completed_at: '2026-09-14T12:21:00.000Z',
+          conclusion: 'failure',
+          html_url: 'https://github.com/fluojs/fluo/actions/runs/105/job/206',
+          id: 206,
+          name: 'Node support (24.0.0) / Test (tooling-2)',
+          steps: [{ conclusion: 'failure', name: 'Run test', number: 1 }],
+        },
+      ],
       run_attempt: 1,
       run_id: 105,
     });
@@ -307,13 +356,15 @@ describe('GitHub Actions census', () => {
     const fixture = JSON.parse(readFileSync(fixturePath, 'utf8'));
     fixture.attempts.push({ ...fixture.attempts[0], conclusion: 'success' });
 
-    expect(() => buildCensus({
-      input: fixture,
-      owner: 'fluojs',
-      repo: 'fluo',
-      since: '2026-09-14T00:00:00Z',
-      until: '2026-09-15T00:00:00Z',
-      workflow: 'CI',
-    })).toThrow(/conflicting attempt/u);
+    expect(() =>
+      buildCensus({
+        input: fixture,
+        owner: 'fluojs',
+        repo: 'fluo',
+        since: '2026-09-14T00:00:00Z',
+        until: '2026-09-15T00:00:00Z',
+        workflow: 'CI',
+      }),
+    ).toThrow(/conflicting attempt/u);
   });
 });

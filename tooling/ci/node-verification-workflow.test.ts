@@ -9,11 +9,21 @@ import { buildVerificationPlan, semanticPlanDigest } from './local-verification.
 const workflow = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8');
 const taskWorkflow = readFileSync(new URL('../../.github/workflows/node-verification.yml', import.meta.url), 'utf8');
 const releaseWorkflow = readFileSync(new URL('../../.github/workflows/release.yml', import.meta.url), 'utf8');
-const extendedWorkflow = readFileSync(new URL('../../.github/workflows/extended-verification.yml', import.meta.url), 'utf8');
+const extendedWorkflow = readFileSync(
+  new URL('../../.github/workflows/extended-verification.yml', import.meta.url),
+  'utf8',
+);
 const identity = {
-  baseRef: 'origin/main', baseSha: 'b'.repeat(40), changedFilesDigest: 'c'.repeat(64),
-  clean: true, diffDigest: 'd'.repeat(64), headSha: 'a'.repeat(40), mergeBase: 'e'.repeat(40),
-  root: '/repo', treeSha: 'f'.repeat(40), worktreeStatusDigest: '0'.repeat(64),
+  baseRef: 'origin/main',
+  baseSha: 'b'.repeat(40),
+  changedFilesDigest: 'c'.repeat(64),
+  clean: true,
+  diffDigest: 'd'.repeat(64),
+  headSha: 'a'.repeat(40),
+  mergeBase: 'e'.repeat(40),
+  root: '/repo',
+  treeSha: 'f'.repeat(40),
+  worktreeStatusDigest: '0'.repeat(64),
 };
 
 it('image cache: plan only looks up the key, archives misses and leaves downloads to consumers', () => {
@@ -51,66 +61,98 @@ for (const [mode, profile, changedFiles, floorNode] of [
   ['full', 'extended', ['.agents/skills/execute-lane/scripts/guard.test.mjs'], false],
   ['full', 'pr', ['tooling/ci/local-verification.mjs'], true],
   ['full', 'pr', ['tooling/ci/local-verification.mjs', 'packages/cli/src/index.ts'], true],
-] as const) it(`workflow matrix resolver: ${profile}/${mode} ${changedFiles.join(', ')} -> exact selected groups`, () => {
-  // Given
-  const plan = buildVerificationPlan({ changedFiles: [...changedFiles], identity, profile });
-  expect(plan.mode).toBe(mode);
-  const nodeSuites = plan.tasks.filter(({ runtime }) => runtime === 'compat24').flatMap(({ commands }) =>
-    commands.filter(({ argv }) => argv.join(' ') === 'test:node'));
-  expect(nodeSuites).toHaveLength(floorNode ? 1 : 0);
-  const script = job(workflow, 'plan').match(/node --input-type=module <<'EOF'\n([\s\S]+?)\n {10}EOF/u)?.[1];
-  if (!script) throw new Error('Missing executable workflow matrix resolver');
-  const root = mkdtempSync(join(tmpdir(), 'fluo-ci-plan-'));
-  const output = join(root, 'output');
-  mkdirSync(join(root, '.omo/ci-plan'), { recursive: true });
-  writeFileSync(join(root, '.omo/ci-plan/plan.json'), JSON.stringify(plan));
+] as const)
+  it(`workflow matrix resolver: ${profile}/${mode} ${changedFiles.join(', ')} -> exact selected groups`, () => {
+    // Given
+    const plan = buildVerificationPlan({ changedFiles: [...changedFiles], identity, profile });
+    expect(plan.mode).toBe(mode);
+    const nodeSuites = plan.tasks
+      .filter(({ runtime }) => runtime === 'compat24')
+      .flatMap(({ commands }) => commands.filter(({ argv }) => argv.join(' ') === 'test:node'));
+    expect(nodeSuites).toHaveLength(floorNode ? 1 : 0);
+    const script = job(workflow, 'plan').match(/node --input-type=module <<'EOF'\n([\s\S]+?)\n {10}EOF/u)?.[1];
+    if (!script) throw new Error('Missing executable workflow matrix resolver');
+    const root = mkdtempSync(join(tmpdir(), 'fluo-ci-plan-'));
+    const output = join(root, 'output');
+    mkdirSync(join(root, '.omo/ci-plan'), { recursive: true });
+    writeFileSync(join(root, '.omo/ci-plan/plan.json'), JSON.stringify(plan));
 
-  try {
-    // When
-    const result = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
-      cwd: root, env: { ...process.env, PROFILE: profile, GITHUB_OUTPUT: output }, encoding: 'utf8',
-    });
+    try {
+      // When
+      const result = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
+        cwd: root,
+        env: { ...process.env, PROFILE: profile, GITHUB_OUTPUT: output },
+        encoding: 'utf8',
+      });
 
-    // Then
-    expect(result.status, result.stderr).toBe(0);
-    const fields = Object.fromEntries(readFileSync(output, 'utf8').trim().split('\n').map((line) => {
-      const separator = line.indexOf('=');
-      return [line.slice(0, separator), line.slice(separator + 1)];
-    }));
-    expect(fields.source_sha).toBe(identity.headSha);
-    const tasks: unknown = JSON.parse(fields.tasks ?? 'null');
-    const postBuild = plan.tasks.map(({ id }) => id).filter((id) => id !== 'build' && !id.startsWith('compatibility-'));
-    expect(tasks).toEqual([
-      ...postBuild.filter((id) => id === 'react-product'),
-      ...postBuild.filter((id) => id !== 'react-product'),
-    ]);
-    expect(tasks).toHaveLength(plan.tasks.length - (mode === 'full' && profile === 'pr' ? 11 : mode !== 'docs' ? 3 : 0));
-    expect(fields.has_build).toBe(String(plan.tasks.some(({ id }) => id === 'build')));
-    expect(fields.has_docs).toBeUndefined();
-    expect(JSON.parse(fields.compatibility ?? 'null')).toEqual(plan.tasks.map(({ id }) => id).filter((id) => id.startsWith('compatibility-')));
-    const jobs = workflow.slice(workflow.indexOf('\njobs:\n'));
-    expect([...jobs.matchAll(/^ {2}([a-zA-Z_][\w-]*):\n/gm)].map((match) => match[1]))
-      .toEqual(['plan', 'host', 'build', 'verification', 'compatibility', 'verify']);
-    expect(job(workflow, 'verification')).toContain(`task: \${{ fromJSON(needs.plan.outputs.tasks) }}`);
-    expect(job(workflow, 'compatibility')).toContain(`task: \${{ fromJSON(needs.plan.outputs.compatibility) }}`);
-    const reusableJobs = taskWorkflow.slice(taskWorkflow.indexOf('\njobs:\n'));
-    expect([...reusableJobs.matchAll(/^ {2}([a-zA-Z_][\w-]*):\n/gm)].map((match) => match[1])).toEqual(['task']);
-    if (mode === 'full') {
-      expect(plan.tasks.length + 3).toBe(profile === 'pr' ? 28 : 20);
-      expect(tasks).toContain('react-product');
-      expect(JSON.parse(fields.compatibility)).toEqual(profile === 'extended' ? ['compatibility-floor', 'compatibility-next'] : [
-        'compatibility-floor-1', 'compatibility-floor-2', 'compatibility-floor-3', 'compatibility-floor-4',
-        'compatibility-floor-smoke', 'compatibility-next-1', 'compatibility-next-2', 'compatibility-next-3',
-        'compatibility-next-4', 'compatibility-next-smoke',
+      // Then
+      expect(result.status, result.stderr).toBe(0);
+      const fields = Object.fromEntries(
+        readFileSync(output, 'utf8')
+          .trim()
+          .split('\n')
+          .map((line) => {
+            const separator = line.indexOf('=');
+            return [line.slice(0, separator), line.slice(separator + 1)];
+          }),
+      );
+      expect(fields.source_sha).toBe(identity.headSha);
+      const tasks: unknown = JSON.parse(fields.tasks ?? 'null');
+      const postBuild = plan.tasks
+        .map(({ id }) => id)
+        .filter((id) => id !== 'build' && !id.startsWith('compatibility-'));
+      expect(tasks).toEqual([
+        ...postBuild.filter((id) => id === 'react-product'),
+        ...postBuild.filter((id) => id !== 'react-product'),
       ]);
+      expect(tasks).toHaveLength(
+        plan.tasks.length - (mode === 'full' && profile === 'pr' ? 11 : mode !== 'docs' ? 3 : 0),
+      );
+      expect(fields.has_build).toBe(String(plan.tasks.some(({ id }) => id === 'build')));
+      expect(fields.has_docs).toBeUndefined();
+      expect(JSON.parse(fields.compatibility ?? 'null')).toEqual(
+        plan.tasks.map(({ id }) => id).filter((id) => id.startsWith('compatibility-')),
+      );
+      const jobs = workflow.slice(workflow.indexOf('\njobs:\n'));
+      expect([...jobs.matchAll(/^ {2}([a-zA-Z_][\w-]*):\n/gm)].map((match) => match[1])).toEqual([
+        'plan',
+        'host',
+        'build',
+        'verification',
+        'compatibility',
+        'verify',
+      ]);
+      expect(job(workflow, 'verification')).toContain(`task: \${{ fromJSON(needs.plan.outputs.tasks) }}`);
+      expect(job(workflow, 'compatibility')).toContain(`task: \${{ fromJSON(needs.plan.outputs.compatibility) }}`);
+      const reusableJobs = taskWorkflow.slice(taskWorkflow.indexOf('\njobs:\n'));
+      expect([...reusableJobs.matchAll(/^ {2}([a-zA-Z_][\w-]*):\n/gm)].map((match) => match[1])).toEqual(['task']);
+      if (mode === 'full') {
+        expect(plan.tasks.length + 3).toBe(profile === 'pr' ? 28 : 20);
+        expect(tasks).toContain('react-product');
+        expect(JSON.parse(fields.compatibility)).toEqual(
+          profile === 'extended'
+            ? ['compatibility-floor', 'compatibility-next']
+            : [
+                'compatibility-floor-1',
+                'compatibility-floor-2',
+                'compatibility-floor-3',
+                'compatibility-floor-4',
+                'compatibility-floor-smoke',
+                'compatibility-next-1',
+                'compatibility-next-2',
+                'compatibility-next-3',
+                'compatibility-next-4',
+                'compatibility-next-smoke',
+              ],
+        );
+      }
+      expect(job(workflow, 'verification')).toContain('always()');
+      expect(job(workflow, 'verification')).toContain("needs.build.result == 'skipped'");
+      expect(job(workflow, 'verify')).toContain(`if: \${{ always() }}`);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
     }
-    expect(job(workflow, 'verification')).toContain('always()');
-    expect(job(workflow, 'verification')).toContain("needs.build.result == 'skipped'");
-    expect(job(workflow, 'verify')).toContain(`if: \${{ always() }}`);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
+  });
 
 it('workflow matrix resolver rejects a plan that removes or duplicates one compatibility shard', () => {
   // Given: the full PR resolver script embedded in ci.yml and a valid canonical plan.
@@ -122,7 +164,7 @@ it('workflow matrix resolver rejects a plan that removes or duplicates one compa
   for (const defect of [
     (tasks: typeof canonical.tasks) => tasks.filter(({ id }) => id !== 'compatibility-floor-3'),
     (tasks: typeof canonical.tasks) => {
-      return tasks.flatMap((task) => task.id === 'compatibility-next-2' ? [task, task] : [task]);
+      return tasks.flatMap((task) => (task.id === 'compatibility-next-2' ? [task, task] : [task]));
     },
   ]) {
     const root = mkdtempSync(join(tmpdir(), 'fluo-ci-plan-defect-'));
@@ -136,7 +178,9 @@ it('workflow matrix resolver rejects a plan that removes or duplicates one compa
 
       // When
       const result = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
-        cwd: root, env: { ...process.env, PROFILE: 'pr', GITHUB_OUTPUT: output }, encoding: 'utf8',
+        cwd: root,
+        env: { ...process.env, PROFILE: 'pr', GITHUB_OUTPUT: output },
+        encoding: 'utf8',
       });
 
       // Then: a missing or duplicated shard is never a passing partition.
@@ -177,14 +221,17 @@ it('retains all primary shards and examples while explicitly excluding absent ap
   }
   expect(commands.filter(({ argv }) => argv.includes('--project') && argv.includes('examples'))).toHaveLength(1);
   expect(commands.filter(({ argv }) => argv.includes('--project') && argv.includes('apps'))).toHaveLength(0);
-  const captures = commands.filter(({ executable, argv }) => executable === 'node'
-    && argv.includes('tooling/ci/react-product-acceptance.mjs') && argv[2] === 'tooling');
+  const captures = commands.filter(
+    ({ executable, argv }) =>
+      executable === 'node' && argv.includes('tooling/ci/react-product-acceptance.mjs') && argv[2] === 'tooling',
+  );
   expect(captures).toHaveLength(1);
   expect(plan.tasks.find(({ id }) => id === 'react-product')?.commands).toContain(captures[0]);
   for (const base of ['compatibility-floor', 'compatibility-next']) {
     for (let shard = 1; shard <= 4; shard += 1) {
-      const shardCommand = plan.tasks.find(({ id }) => id === `${base}-${shard}`)?.commands
-        .find(({ argv }) => argv.includes('vitest') && argv.includes('packages'));
+      const shardCommand = plan.tasks
+        .find(({ id }) => id === `${base}-${shard}`)
+        ?.commands.find(({ argv }) => argv.includes('vitest') && argv.includes('packages'));
       expect(shardCommand?.argv).toContain(`--shard=${shard}/4`);
       expect(shardCommand?.argv).toContain(`--outputFile=/evidence/${base}-${shard}-vitest.json`);
     }
@@ -210,9 +257,14 @@ it('preserves all native runtime and packed-consumer verification capabilities',
     'tooling/native-runtime/cloudflare-workers-response-cookie-conformance.test.mjs',
     'packages/testing/src/portability/web-runtime-adapter-portability.test.ts',
   ]) {
-    expect(args.some((value) => value.includes(path)), path).toBe(true);
+    expect(
+      args.some((value) => value.includes(path)),
+      path,
+    ).toBe(true);
   }
-  expect(args.filter((value) => value.includes('tooling/native-runtime/response-cookie-conformance.test.mjs'))).toHaveLength(1);
+  expect(
+    args.filter((value) => value.includes('tooling/native-runtime/response-cookie-conformance.test.mjs')),
+  ).toHaveLength(1);
   expect(args.some((value) => value.includes('duplicate-module-safety'))).toBe(true);
   expect(args.some((value) => value.includes('@fluojs/studio') && value.includes('test:browser'))).toBe(true);
 });
@@ -238,7 +290,9 @@ it('retains failed task evidence without expecting a website artifact', () => {
   // When / Then
   expect(task).not.toContain('docs-site');
   expect(job(workflow, 'verify')).not.toContain('docs-site');
-  expect(task).toMatch(/name: Upload task evidence including failures\n\s+if: \$\{\{ always\(\) && steps\.task-history\.outcome == 'success' \}\}/u);
+  expect(task).toMatch(
+    /name: Upload task evidence including failures\n\s+if: \$\{\{ always\(\) && steps\.task-history\.outcome == 'success' \}\}/u,
+  );
   expect(task).toContain(`name: ci-result-\${{ inputs.task-id }}`);
   expect(job(workflow, 'verify')).toContain('needs: [plan, host, build, verification, compatibility]');
   expect(job(workflow, 'verify')).toContain(`VERIFICATION_RESULTS: \${{ toJSON(needs) }}`);
@@ -254,11 +308,15 @@ it('keeps retry-safe canonical artifacts without discarding historical task evid
 
   // When / Then
   for (const [steps, name] of [
-    [taskSteps, 'ci-build-'], [taskSteps, 'ci-result-'],
-    [planSteps, 'ci-plan'], [hostSteps, 'ci-result-host-checks'],
+    [taskSteps, 'ci-build-'],
+    [taskSteps, 'ci-result-'],
+    [planSteps, 'ci-plan'],
+    [hostSteps, 'ci-result-host-checks'],
   ] as const) {
-    const uploads = steps.filter((step) => /uses: actions\/upload-artifact@(?:v6|[\da-f]{40} # v6)$/mu.test(step)
-      && step.includes(`name: ${name}`));
+    const uploads = steps.filter(
+      (step) =>
+        /uses: actions\/upload-artifact@(?:v6|[\da-f]{40} # v6)$/mu.test(step) && step.includes(`name: ${name}`),
+    );
     expect(uploads).toHaveLength(1);
     expect(uploads[0]).toContain('overwrite: true');
   }
@@ -309,14 +367,22 @@ it('gates publishing on the extended profile of the exact release source', () =>
 
 it('keeps the separate two-hour soak out of normal PR job expansion', () => {
   // Given: extended reliability work has its own scheduled/manual workflow.
-  const soakWorkflow = readFileSync(new URL('../../.github/workflows/react-reliability-soak.yml', import.meta.url), 'utf8');
+  const soakWorkflow = readFileSync(
+    new URL('../../.github/workflows/react-reliability-soak.yml', import.meta.url),
+    'utf8',
+  );
   // When / Then: no PR event or extra matrix expands the normal eighteen-job run.
   expect(soakWorkflow).not.toMatch(/^ {2}pull_request:/mu);
   expect(soakWorkflow).toMatch(/^ {2}workflow_dispatch:/mu);
   expect(soakWorkflow).toMatch(/^ {2}schedule:/mu);
   expect(soakWorkflow).toContain("FLUO_RELIABILITY_SOAK_MS: '7200000'");
-  expect(buildVerificationPlan({ changedFiles: ['integration-apps/react-vite-ssr/tests/long-session.spec.ts'], identity, forceFull: true }).tasks)
-    .toHaveLength(25);
+  expect(
+    buildVerificationPlan({
+      changedFiles: ['integration-apps/react-vite-ssr/tests/long-session.spec.ts'],
+      identity,
+      forceFull: true,
+    }).tasks,
+  ).toHaveLength(25);
 });
 
 it('registers the new Node regression suites without recursively executing them from tooling tests', () => {

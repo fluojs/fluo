@@ -38,15 +38,36 @@ describe('build artifact acquisition', () => {
       const name = `ci-build-${expected.sha}`;
       const workflowEnv = join(directory, 'workflow-env');
       const output = join(directory, 'artifacts/build.tar');
-      const fetch = async (url: string) => url === 'metadata'
-        ? new Response(JSON.stringify({ ...metadata, name, digest: hash(zip) }))
-        : new Response(new Uint8Array(zip));
+      const fetch = async (url: string) =>
+        url === 'metadata'
+          ? new Response(JSON.stringify({ ...metadata, name, digest: hash(zip) }))
+          : new Response(new Uint8Array(zip));
 
-      await main(['--id', '1', '--digest', hash(zip), '--sha', expected.sha, '--name', name,
-        '--run-id', '2', '--output', output], {
-        workflowEnv, fetch, metadataUrl: 'metadata', downloadUrl: 'download', repository: 'fluojs/fluo',
-        summaryPath: join(directory, 'summary'), writeOutput: () => {},
-      });
+      await main(
+        [
+          '--id',
+          '1',
+          '--digest',
+          hash(zip),
+          '--sha',
+          expected.sha,
+          '--name',
+          name,
+          '--run-id',
+          '2',
+          '--output',
+          output,
+        ],
+        {
+          workflowEnv,
+          fetch,
+          metadataUrl: 'metadata',
+          downloadUrl: 'download',
+          repository: 'fluojs/fluo',
+          summaryPath: join(directory, 'summary'),
+          writeOutput: () => {},
+        },
+      );
 
       expect(readFileSync(output)).toEqual(bytes);
       expect(readFileSync(join(directory, 'artifacts/build.json'), 'utf8')).toBe(manifest);
@@ -59,7 +80,9 @@ describe('build artifact acquisition', () => {
   });
 
   it('retries only intermediary 403 and explicit acquisition 5xx statuses', () => {
-    expect(classifyAcquisitionFailure({ status: 403, text: 'upstream request timeout through intermediary' }).retry).toBe(true);
+    expect(
+      classifyAcquisitionFailure({ status: 403, text: 'upstream request timeout through intermediary' }).retry,
+    ).toBe(true);
     expect(classifyAcquisitionFailure({ status: 503, text: 'service unavailable' }).retry).toBe(true);
     expect(classifyAcquisitionFailure({ status: 403, text: 'forbidden' }).retry).toBe(false);
     expect(classifyAcquisitionFailure({ status: 401, text: 'bad credentials' }).retry).toBe(false);
@@ -138,19 +161,38 @@ describe('build artifact acquisition', () => {
 
     // When
     try {
-      await main([
-        '--id', '1', '--digest', expected.digest, '--sha', expected.sha, '--name', expected.name, '--run-id', '2', '--output', join(directory, 'node-build.tar'),
-    ], {
-      extract: () => {},
-      fetch,
-      metadataUrl: 'metadata',
-      downloadUrl: 'download',
-      repository: 'fluojs/fluo',
-      writeOutput: (value: string) => output.push(value),
-    });
+      await main(
+        [
+          '--id',
+          '1',
+          '--digest',
+          expected.digest,
+          '--sha',
+          expected.sha,
+          '--name',
+          expected.name,
+          '--run-id',
+          '2',
+          '--output',
+          join(directory, 'node-build.tar'),
+        ],
+        {
+          extract: () => {},
+          fetch,
+          metadataUrl: 'metadata',
+          downloadUrl: 'download',
+          repository: 'fluojs/fluo',
+          writeOutput: (value: string) => output.push(value),
+        },
+      );
 
       // Then
-      expect(JSON.parse(output.join(''))).toMatchObject({ artifactId: 1, digest: expected.digest, name: expected.name, sha: expected.sha });
+      expect(JSON.parse(output.join(''))).toMatchObject({
+        artifactId: 1,
+        digest: expected.digest,
+        name: expected.name,
+        sha: expected.sha,
+      });
     } finally {
       rmSync(directory, { force: true, recursive: true });
     }
@@ -168,15 +210,33 @@ describe('build artifact acquisition', () => {
 
     // When
     try {
-      await expect(main([
-        '--id', '1', '--digest', expected.digest, '--sha', expected.sha, '--name', expected.name, '--run-id', '2', '--output', outputPath,
-      ], {
-        extract: () => { throw extractionError; },
-        fetch,
-        metadataUrl: 'metadata',
-        downloadUrl: 'download',
-        repository: 'fluojs/fluo',
-      })).rejects.toBe(extractionError);
+      await expect(
+        main(
+          [
+            '--id',
+            '1',
+            '--digest',
+            expected.digest,
+            '--sha',
+            expected.sha,
+            '--name',
+            expected.name,
+            '--run-id',
+            '2',
+            '--output',
+            outputPath,
+          ],
+          {
+            extract: () => {
+              throw extractionError;
+            },
+            fetch,
+            metadataUrl: 'metadata',
+            downloadUrl: 'download',
+            repository: 'fluojs/fluo',
+          },
+        ),
+      ).rejects.toBe(extractionError);
 
       // Then
       expect(existsSync(`${outputPath}.zip`)).toBe(false);
@@ -187,12 +247,28 @@ describe('build artifact acquisition', () => {
   });
 
   it('requires a token for the real GitHub adapter', async () => {
-    await expect(main([
-      '--id', '1', '--digest', expected.digest, '--sha', expected.sha, '--name', expected.name, '--run-id', '2', '--output', '/tmp/no-token-artifact',
-    ], {
-      repository: 'fluojs/fluo',
-      token: '',
-    })).rejects.toThrow(/GH_TOKEN or GITHUB_TOKEN/u);
+    await expect(
+      main(
+        [
+          '--id',
+          '1',
+          '--digest',
+          expected.digest,
+          '--sha',
+          expected.sha,
+          '--name',
+          expected.name,
+          '--run-id',
+          '2',
+          '--output',
+          '/tmp/no-token-artifact',
+        ],
+        {
+          repository: 'fluojs/fluo',
+          token: '',
+        },
+      ),
+    ).rejects.toThrow(/GH_TOKEN or GITHUB_TOKEN/u);
   });
 
   it('writes redacted attempt evidence for an exhausted acquisition', async () => {
@@ -202,15 +278,31 @@ describe('build artifact acquisition', () => {
 
     // When
     try {
-      await expect(main([
-        '--id', '1', '--digest', expected.digest, '--sha', expected.sha, '--name', expected.name, '--run-id', '2', '--output', join(directory, 'node-build.tar'),
-      ], {
-        fetch: async () => new Response('upstream intermediary timeout', { status: 503 }),
-        metadataUrl: 'https://api.github.test/metadata?signed=secret',
-        downloadUrl: 'https://objects.test/download?signed=secret',
-        repository: 'fluojs/fluo',
-        summaryPath,
-      })).rejects.toThrow(/metadata request failed/u);
+      await expect(
+        main(
+          [
+            '--id',
+            '1',
+            '--digest',
+            expected.digest,
+            '--sha',
+            expected.sha,
+            '--name',
+            expected.name,
+            '--run-id',
+            '2',
+            '--output',
+            join(directory, 'node-build.tar'),
+          ],
+          {
+            fetch: async () => new Response('upstream intermediary timeout', { status: 503 }),
+            metadataUrl: 'https://api.github.test/metadata?signed=secret',
+            downloadUrl: 'https://objects.test/download?signed=secret',
+            repository: 'fluojs/fluo',
+            summaryPath,
+          },
+        ),
+      ).rejects.toThrow(/metadata request failed/u);
 
       // Then
       const summary = readFileSync(summaryPath, 'utf8');

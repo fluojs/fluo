@@ -25,7 +25,8 @@ const safeRecord = (value, label) => {
 };
 
 export function parseBounds(since, until) {
-  if (!validTimestamp(since) || !validTimestamp(until)) throw new TypeError('--since and --until must be UTC ISO timestamps');
+  if (!validTimestamp(since) || !validTimestamp(until))
+    throw new TypeError('--since and --until must be UTC ISO timestamps');
   const start = new Date(since);
   const end = new Date(until);
   if (start >= end) throw new TypeError('UTC bounds must be valid and half-open');
@@ -45,7 +46,8 @@ export function parseCensusArgs(argv) {
     options[flag.slice(2)] = value;
   }
   for (const key of ['owner', 'repo', 'workflow']) {
-    if (typeof options[key] !== 'string' || !NAME.test(options[key])) throw new TypeError(`--${key} must be a GitHub identifier`);
+    if (typeof options[key] !== 'string' || !NAME.test(options[key]))
+      throw new TypeError(`--${key} must be a GitHub identifier`);
   }
   return { ...options, ...parseBounds(options.since, options.until) };
 }
@@ -99,15 +101,13 @@ function collectFailureSummary(attempts) {
     for (const job of attempt.classification.failedJobs) {
       const failedStepEvidence = Array.isArray(job.steps)
         ? job.steps
-          .filter((step) => ['failure', 'timed_out'].includes(step?.conclusion))
-          .map((step) => [String(step.name ?? 'unknown'), String(step.conclusion)])
-          .sort(([left], [right]) => left.localeCompare(right))
+            .filter((step) => ['failure', 'timed_out'].includes(step?.conclusion))
+            .map((step) => [String(step.name ?? 'unknown'), String(step.conclusion)])
+            .sort(([left], [right]) => left.localeCompare(right))
         : [];
-      const jobFingerprint = fingerprint(JSON.stringify([
-        normalizeJobName(job.name),
-        String(job.conclusion ?? 'unknown'),
-        failedStepEvidence,
-      ]));
+      const jobFingerprint = fingerprint(
+        JSON.stringify([normalizeJobName(job.name), String(job.conclusion ?? 'unknown'), failedStepEvidence]),
+      );
       const occurrence = {
         fingerprints: { job: jobFingerprint, steps: fingerprint(JSON.stringify(failedStepEvidence)) },
         job: { conclusion: job.conclusion, id: job.id, name: job.name },
@@ -131,8 +131,10 @@ function collectFailureSummary(attempts) {
     classificationCounts: collectClassificationCounts(attempts),
     derivedAggregateOccurrences: derivedAggregateOccurrences.sort((left, right) => left.run.id - right.run.id),
     failureBearingAttempts: attempts.filter((attempt) => attempt.classification.kind === 'failure-bearing').length,
-    signatures: [...byFingerprint.values()].sort((left, right) =>
-      right.occurrences.length - left.occurrences.length || left.fingerprint.localeCompare(right.fingerprint)),
+    signatures: [...byFingerprint.values()].sort(
+      (left, right) =>
+        right.occurrences.length - left.occurrences.length || left.fingerprint.localeCompare(right.fingerprint),
+    ),
   };
 }
 
@@ -142,14 +144,20 @@ function selectedRuns(input, bounds) {
   }
   const selected = input.workflow_runs.filter((run) => {
     safeRecord(run, 'workflow run');
-    if (!Number.isSafeInteger(run.id) || !validTimestamp(run.created_at)) throw new TypeError('workflow run id and created_at are required');
+    if (!Number.isSafeInteger(run.id) || !validTimestamp(run.created_at))
+      throw new TypeError('workflow run id and created_at are required');
     const createdAt = Date.parse(run.created_at);
     return createdAt >= Date.parse(bounds.since) && createdAt < Date.parse(bounds.until);
   });
   const attemptsByRun = new Map();
   for (const attempt of input.attempts) {
     safeRecord(attempt, 'attempt');
-    if (!Number.isSafeInteger(attempt.run_id) || !Number.isSafeInteger(attempt.run_attempt) || !validTimestamp(attempt.created_at) || !Array.isArray(attempt.jobs)) {
+    if (
+      !Number.isSafeInteger(attempt.run_id) ||
+      !Number.isSafeInteger(attempt.run_attempt) ||
+      !validTimestamp(attempt.created_at) ||
+      !Array.isArray(attempt.jobs)
+    ) {
       throw new TypeError('attempt run_id, run_attempt, created_at, and jobs are required');
     }
     const key = `${attempt.run_id}:${attempt.run_attempt}`;
@@ -160,7 +168,8 @@ function selectedRuns(input, bounds) {
     attemptsByRun.set(key, attempt);
   }
   return selected.flatMap((run) => {
-    if (!Number.isSafeInteger(run.run_attempt) || run.run_attempt < 1) throw new TypeError('workflow run run_attempt is required');
+    if (!Number.isSafeInteger(run.run_attempt) || run.run_attempt < 1)
+      throw new TypeError('workflow run run_attempt is required');
     return Array.from({ length: run.run_attempt }, (_, index) => {
       const attempt = attemptsByRun.get(`${run.id}:${index + 1}`);
       if (!attempt) throw new TypeError(`workflow run ${run.id} is incomplete at attempt ${index + 1}`);
@@ -199,5 +208,10 @@ export function main(argv = process.argv.slice(2)) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  try { main(); } catch (error) { process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`); process.exitCode = 1; }
+  try {
+    main();
+  } catch (error) {
+    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+    process.exitCode = 1;
+  }
 }

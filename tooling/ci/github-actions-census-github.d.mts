@@ -18,11 +18,7 @@ export type GithubCensusAttempt = {
 };
 
 export function collectGithubActionsCensus(input: {
-  readonly execFileSync?: (
-    command: string,
-    args: readonly string[],
-    options: { readonly encoding: 'utf8' },
-  ) => string;
+  readonly execFileSync?: (command: string, args: readonly string[], options: { readonly encoding: 'utf8' }) => string;
   readonly observedAt?: () => string;
   readonly owner: string;
   readonly repo: string;

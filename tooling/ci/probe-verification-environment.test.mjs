@@ -20,16 +20,19 @@ function docker(t, { logs, reply, failStop = false }) {
   });
   t.mock.method(childProcess, 'execFileSync', (_, args) => {
     switch (args[0]) {
-      case 'version': return '29.0.0';
+      case 'version':
+        return '29.0.0';
       case 'run':
         if (!logs) throw startError;
         return id;
-      case 'port': return '127.0.0.1:31234';
+      case 'port':
+        return '127.0.0.1:31234';
       case 'stop':
         stopped.push(args.at(-1));
         if (failStop) throw stopError;
         return id;
-      default: assert.fail('unexpected Docker command');
+      default:
+        assert.fail('unexpected Docker command');
     }
   });
   t.mock.method(childProcess, 'spawn', () => {
