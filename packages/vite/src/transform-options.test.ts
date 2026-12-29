@@ -218,20 +218,49 @@ export class Example {
     expect(code).not.toContain('name!: string');
   });
 
-  it('preserves JSX when an explicit Babel config is supplied', async () => {
-    // Given: the shared config supplies TypeScript and decorators without a JSX syntax plugin.
-    const babelConfigFile = fileURLToPath(new URL('../../../tooling/babel/babel.config.cjs', import.meta.url));
-    const plugin = fluoDecoratorsPlugin({ babelConfigFile });
+  it.each([
+    ['the built-in preset', {}],
+    ['the explicit Babel config', {
+      babelConfigFile: fileURLToPath(new URL('../../../tooling/babel/babel.config.cjs', import.meta.url)),
+    }],
+  ] as const)('preserves JSX and strips TypeScript annotations with %s', async (_configuration, options) => {
+    const plugin = fluoDecoratorsPlugin(options);
 
-    // When: an eligible TSX module crosses the same custom-config transform path.
     const result = await runTransform(plugin, 'export const view: unknown = <div />;', '/app/src/view.tsx');
 
-    // Then: TypeScript is removed while JSX remains available to Vite's next transform.
-    if (!result || typeof result !== 'object' || !('code' in result)) {
+    if (!result || typeof result !== 'object' || !('code' in result) || typeof result.code !== 'string') {
       throw new TypeError('Expected transformed TSX code.');
     }
-    expect(result.code).toContain('<div />');
-    expect(result.code).not.toContain(': unknown');
+    expect(result.code).toMatch(/<div\s*\/>/u);
+    expect(result.code).not.toMatch(/:\s*unknown\b/u);
+  });
+
+  it.each([
+    '/app/src/example.ts',
+    '/app/src/example.test.ts',
+    '/app/src/example.spec.ts',
+  ])('transforms %s with the test boundary', async (id) => {
+    const plugin = fluoDecoratorsPlugin({ transformBoundary: 'test' });
+
+    const result = await runTransform(plugin, 'export const value: number = 1;', id);
+
+    expect(result).toEqual(expect.objectContaining({
+      code: expect.stringMatching(/^export\s+const\s+value\s*=\s*1;?\s*$/u),
+    }));
+  });
+
+  it.each([
+    ['/app/src/types.d.ts', 'export declare const value: number;'],
+    ['/app/src/types.d.mts', 'export declare const value: number;'],
+    ['/app/src/types.d.cts', 'export declare const value: number;'],
+    ['/app/node_modules/dependency/index.ts', 'export const value: number = 1;'],
+  ] as const)('skips %s without calling Babel with the test boundary', async (id, code) => {
+    const plugin = fluoDecoratorsPlugin({ transformBoundary: 'test' });
+
+    const result = await runTransform(plugin, code, id);
+
+    expect(result).toBeNull();
+    expect(transformAsyncMock).not.toHaveBeenCalled();
   });
 
   it('uses explicit test-boundary Babel and sourcemap options', async () => {
