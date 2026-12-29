@@ -78,9 +78,39 @@ Docker fixture를 지원해야 합니다. Apple Silicon과 GitHub `ubuntu-24.04-
 ```sh
 pnpm build
 pnpm typecheck
-pnpm lint          # Biome — biome.json 참고
+pnpm lint          # Oxlint와 공개 API TSDoc 검증
 pnpm test
 ```
+
+전체·부분 린트는 [`.oxlintrc.json`](./.oxlintrc.json)을 공유합니다.
+`packages/*/src/**/*.ts`, `integration-apps/react-vite-ssr/tests/**/*.ts`,
+`tooling/**/*.{ts,mjs}`를 검사합니다. NestJS 벤치마크 소스, React 테스트의
+typegen 생성 파일, `issue3941`에 보관된 TypeScript 증거는 계속 제외합니다.
+디렉터리 검사에는 Git ignore 규칙도 적용됩니다. 부분 린트는 일치하는 파일이
+없으면 성공하지만, 검사 대상 파일에 오류가 있으면 실패합니다.
+
+Oxlint의 기본 규칙 그룹과 기존 Biome 권장 규칙 그룹은 다릅니다. 대응하는
+규칙만 명시적으로 켰고, 미사용 코드와 타입 전용 import는 경고로 유지했으며,
+기존에 명시적으로 비활성화한 제약은 추가하지 않았습니다. 동작이 정확히
+일치하지 않는 규칙은 다음처럼 보완합니다.
+
+- 이미 린트 대상인 React 프로젝트 파일에서 Hook 호출 순서와 의존성 위반을
+  오류로 처리합니다. Oxlint는 이름으로 Hook을 식별하므로 GraphQL transport의
+  `useServer` 같은 비 React 코드에는 이 규칙을 적용하지 않습니다. 공통 린트
+  실행기는 `Link`가 DOM ref 대신 안정적인 viewport 소유권 토큰을 정리하는 기존
+  진단 한 건만 예외로 취급합니다. 해당 소스가 바뀌면 진단을 다시 표시하며,
+  누락된 의존성은 여전히 실패합니다.
+- `no-inner-declarations` 대응 규칙은 ES module의 유효한 블록 스코프 함수도
+  거부했습니다. `no-var`는 이런 함수를 허용하면서 블록 밖으로 새는 변수를
+  방지하며, 최상위 `var`도 금지합니다.
+- 선언 순서, 중복 매개변수, 명시적 `void` 반환 타입은 기존 TypeScript 검사를
+  유지합니다. 콜백 반환값을 의도적으로 버리는 경우처럼 컴파일러가 허용하는
+  코드는 리뷰에서 확인합니다.
+- 대응 규칙이 잡지 못하는 타입 전용 export, optional chaining 제안, 불필요한
+  `"use strict"`, 의심스러운 생성자 시그니처, prototype 내장 메서드 직접 호출은
+  리뷰에서 확인합니다. 리터럴 키와 템플릿 문자열 같은 Biome 정보 수준
+  스타일 진단은 경고로 높이지 않았습니다. CSS, GraphQL, Biome 설정 진단은
+  현재 소스 검사 대상에 해당하지 않습니다.
 
 Receipt는 clean source identity, profile, environment lock, 실측 runtime/browser
 버전, task 결과와 evidence hash를 묶습니다. 이전 host-native receipt는 이 profile에

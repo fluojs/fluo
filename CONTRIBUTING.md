@@ -82,9 +82,39 @@ You can also run individual development checks:
 ```sh
 pnpm build
 pnpm typecheck
-pnpm lint          # Biome — see biome.json
+pnpm lint          # Oxlint and public export TSDoc
 pnpm test
 ```
+
+Full and scoped lint share [`.oxlintrc.json`](./.oxlintrc.json). They cover
+`packages/*/src/**/*.ts`, `integration-apps/react-vite-ssr/tests/**/*.ts`, and
+`tooling/**/*.{ts,mjs}`. The NestJS benchmark sources, generated React test
+typegen file, and archived `issue3941` TypeScript evidence remain excluded.
+Directory scans also honor Git ignore files. Scoped lint accepts no matches,
+but failures in matched files still block the gate.
+
+Oxlint's default rule group is not the old Biome recommended set. The config
+opts into mapped rules explicitly, keeps unused code and type-only import
+diagnostics at warning level, and leaves the previous explicit opt-outs
+unrestricted. Notes for rules without exact parity:
+
+- Hook order and dependency checks are errors within already linted files of
+  React projects. Oxlint identifies hooks by name, so the rules are not
+  applied to non-React projects such as the GraphQL transport's `useServer`.
+  The shared lint runner accepts only the existing cleanup diagnostic on
+  `Link`'s stable viewport owner token, not on a DOM ref. It reports the
+  diagnostic again if that source changes; missing dependencies still fail.
+- The `no-inner-declarations` replacement also rejected valid block-scoped
+  ES-module functions. `no-var` protects against leaking block variables
+  without rejecting those functions; it also rejects top-level `var`.
+- Keep the normal TypeScript checks for declaration order, duplicate
+  parameters, and explicit `void` return types. Review cases the compiler
+  permits, such as intentionally discarded callback return values.
+- Review type-only exports, optional-chain suggestions, redundant `"use strict"`,
+  suspicious constructor signatures, and direct calls of prototype built-ins
+  that the mapped rules do not cover. Biome's info-only style diagnostics
+  (such as literal keys and template syntax) were not promoted to warnings.
+  CSS, GraphQL and Biome configuration diagnostics have no source target here.
 
 The receipt binds clean source identity, profile, environment lock, measured
 runtime/browser versions, task results and evidence hashes. Old host-native

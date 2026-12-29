@@ -74,7 +74,7 @@ test('shared toolchain declarations select their existing consumers', () => {
   assert.ok(files(['packages/auth/package.json']).includes(vite));
 });
 
-test('benchmark test lint follows the existing Biome includes and exclusions', () => {
+test('benchmark test lint follows the existing benchmark includes and exclusions', () => {
   assert.deepEqual(files([benchmark]), [benchmark]);
   assert.deepEqual(files(['tooling/benchmarks/http-comparison/src/nestjs/example.test.ts']), []);
   assert.deepEqual(files(['tooling/benchmarks/http-comparison/src/nestjs-express/example.test.ts']), []);
@@ -94,7 +94,7 @@ test('compound inputs select a stable union with observable reasons and runnable
     assert.ok(reasons.length > 0);
     assert.ok(argv.includes(file));
     assert.deepEqual(argv, file === benchmark
-      ? ['pnpm', 'exec', 'biome', 'lint', file]
+      ? ['pnpm', 'exec', 'oxlint', '--no-error-on-unmatched-pattern', file]
       : ['pnpm', 'vitest', 'run', '--project', 'tooling', file, '--maxWorkers=1']);
   }
 });

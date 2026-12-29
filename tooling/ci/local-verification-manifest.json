@@ -124,7 +124,7 @@
   "scope": {
     "fullPrefixes": [".github/", ".agents/", "docs/", "tooling/ci/", "tooling/babel/", "tooling/scripts/", "tooling/testing/", "tooling/native-runtime/", "tooling/governance/", "tooling/release/", "tooling/docs/", "tooling/benchmarks/", "tooling/vitest/"],
     "fullPaths": [
-      "biome.json", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "tsconfig.base.json", "tsconfig.tools.json", "vitest.config.ts", "vite.config.ts",
+      ".oxlintrc.json", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "tsconfig.base.json", "tsconfig.tools.json", "vitest.config.ts", "vite.config.ts",
       "docs/architecture/auth-and-jwt.md", "docs/architecture/auth-and-jwt.ko.md",
       "docs/architecture/caching.md", "docs/architecture/caching.ko.md",
       "docs/architecture/cqrs.md", "docs/architecture/cqrs.ko.md",

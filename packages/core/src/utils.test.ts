@@ -247,7 +247,7 @@ describe('fallbackClone', () => {
   it('returns private-stamped objects whose own accessors or function properties read private fields by reference', () => {
     class Base {
       constructor(value: object) {
-        // biome-ignore lint/correctness/noConstructorReturn: the fixture stamps private fields onto an arbitrary object.
+        // oxlint-disable-next-line eslint/no-constructor-return -- The fixture stamps private fields onto an arbitrary object.
         return value
       }
     }
@@ -335,7 +335,7 @@ describe('fallbackClone', () => {
   it('returns private-stamped objects whose own getter reads private state through a helper by reference', () => {
     class Base {
       constructor(value: object) {
-        // biome-ignore lint/correctness/noConstructorReturn: the fixture stamps private fields onto an arbitrary object.
+        // oxlint-disable-next-line eslint/no-constructor-return -- The fixture stamps private fields onto an arbitrary object.
         return value
       }
     }

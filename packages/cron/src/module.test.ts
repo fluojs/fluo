@@ -407,7 +407,7 @@ describe('@fluojs/cron', () => {
     expect(() => {
       class InvalidIntervalTask {
         @Interval(1_000)
-        // biome-ignore lint/correctness/noUnusedPrivateClassMembers: private decorator targets are the validation fixture under test.
+        // oxlint-disable-next-line eslint/no-unused-private-class-members -- The private decorator target is the validation fixture under test.
         #run() {}
       }
 
@@ -417,7 +417,7 @@ describe('@fluojs/cron', () => {
     expect(() => {
       class InvalidTimeoutTask {
         @Timeout(1_000)
-        // biome-ignore lint/correctness/noUnusedPrivateClassMembers: private decorator targets are the validation fixture under test.
+        // oxlint-disable-next-line eslint/no-unused-private-class-members -- The private decorator target is the validation fixture under test.
         #run() {}
       }
 
@@ -429,7 +429,7 @@ describe('@fluojs/cron', () => {
     expect(() => {
       class InvalidPrivateCronTask {
         @Cron(CronExpression.EVERY_SECOND)
-        // biome-ignore lint/correctness/noUnusedPrivateClassMembers: private decorator targets are the validation fixture under test.
+        // oxlint-disable-next-line eslint/no-unused-private-class-members -- The private decorator target is the validation fixture under test.
         #run() {}
       }
 

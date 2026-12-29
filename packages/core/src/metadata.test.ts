@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { assert, describe, expect, it, vi } from 'vitest';
 import { InvariantError, isFluoError } from './errors.js';
 import {
   getOwnStandardConstructorMetadataBag,
@@ -184,7 +184,7 @@ describe('metadata helpers', () => {
     expect(Object.isFrozen(metadata)).toBe(true);
     expect(Object.isFrozen(metadata?.imports)).toBe(true);
     expect(getModuleMetadata(ExampleModule)).toBe(metadata);
-    expect(() => (metadata?.imports as unknown as unknown[]).push('MutatedModule')).toThrow(TypeError);
+    expect(() => (metadata?.imports as unknown as unknown[] | undefined)?.push('MutatedModule')).toThrow(TypeError);
 
     expect(getModuleMetadata(ExampleModule)).toEqual({
       controllers: undefined,
@@ -776,7 +776,9 @@ describe('metadata helpers', () => {
       },
     ]);
 
-    (schema[0]?.rules as unknown as Array<{ kind: string }>).push({ kind: 'mutated' });
+    const rules = schema[0]?.rules;
+    assert(rules, 'expected a mutable rule snapshot');
+    (rules as unknown as Array<{ kind: string }>).push({ kind: 'mutated' });
 
     expect(getDtoValidationSchema(ExampleDto)).toEqual([
       {
@@ -911,7 +913,7 @@ describe('metadata helpers', () => {
     expect(Object.isFrozen(metadata)).toBe(true);
     expect(Object.isFrozen(metadata?.inject)).toBe(true);
     expect(getOwnClassDiMetadata(ExampleService)).toBe(metadata);
-    expect(() => (metadata?.inject as unknown as unknown[]).push('MUTATED')).toThrow(TypeError);
+    expect(() => (metadata?.inject as unknown as unknown[] | undefined)?.push('MUTATED')).toThrow(TypeError);
   });
 
   it('does not retain caller-owned inject arrays across partial class DI writes', () => {
@@ -1037,7 +1039,7 @@ describe('metadata helpers', () => {
     expect(Object.isFrozen(metadata?.inject)).toBe(true);
     expect(getInheritedClassDiMetadata(ChildService)).toBe(metadata);
 
-    expect(() => (metadata?.inject as unknown as unknown[]).push('MUTATED')).toThrow(TypeError);
+    expect(() => (metadata?.inject as unknown as unknown[] | undefined)?.push('MUTATED')).toThrow(TypeError);
 
     expect(getInheritedClassDiMetadata(ChildService)).toEqual({
       inject: ['CACHE'],
