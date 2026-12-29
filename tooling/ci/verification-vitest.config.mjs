@@ -6,10 +6,14 @@ import { createFluoVitestWorkspaceConfig } from '../vitest/src/index.ts';
 export default createFluoVitestWorkspaceConfig(new URL('../../', import.meta.url), {
   resolve: {
     alias: [
-      { find: '@fluojs/testing/http-adapter-portability',
-        replacement: join(process.cwd(), 'packages/testing/src/portability/http-adapter-portability.ts') },
-      { find: '@fluojs/testing/fetch-style-websocket-conformance',
-        replacement: join(process.cwd(), 'packages/testing/src/conformance/fetch-style-websocket-conformance.ts') },
+      {
+        find: '@fluojs/testing/http-adapter-portability',
+        replacement: join(process.cwd(), 'packages/testing/src/portability/http-adapter-portability.ts'),
+      },
+      {
+        find: '@fluojs/testing/fetch-style-websocket-conformance',
+        replacement: join(process.cwd(), 'packages/testing/src/conformance/fetch-style-websocket-conformance.ts'),
+      },
     ],
   },
 });

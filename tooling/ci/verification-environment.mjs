@@ -26,23 +26,35 @@ export function loadEnvironmentLock(path = defaultLockPath) {
 }
 
 function requireVersion(version, major, label) {
-  if (version === undefined) { throw new TypeError(`missing ${label} version`); }
+  if (version === undefined) {
+    throw new TypeError(`missing ${label} version`);
+  }
   const match = typeof version === 'string' ? exactVersion.exec(version) : null;
-  if (!match) { throw new TypeError(`${label} version must be an exact major.minor.patch`); }
-  if (match[1] !== major) { throw new TypeError(`${label} version must use major ${major}`); }
+  if (!match) {
+    throw new TypeError(`${label} version must be an exact major.minor.patch`);
+  }
+  if (match[1] !== major) {
+    throw new TypeError(`${label} version must use major ${major}`);
+  }
 }
 
 export function validateEnvironmentLock(lock) {
-  if (lock?.schemaVersion !== 1 || lock.platform?.os !== 'linux' || lock.platform?.arch !== 'arm64'
-    || lock.platform.distribution !== 'debian-bookworm'
-    || !/^\d{8}T\d{6}Z$/.test(lock.platform.aptSnapshot ?? '')
-    || !/^node:24-bookworm@sha256:[a-f0-9]{64}$/.test(lock.image?.base ?? '')) {
+  if (
+    lock?.schemaVersion !== 1 ||
+    lock.platform?.os !== 'linux' ||
+    lock.platform?.arch !== 'arm64' ||
+    lock.platform.distribution !== 'debian-bookworm' ||
+    !/^\d{8}T\d{6}Z$/.test(lock.platform.aptSnapshot ?? '') ||
+    !/^node:24-bookworm@sha256:[a-f0-9]{64}$/.test(lock.image?.base ?? '')
+  ) {
     throw new TypeError('environment lock requires the immutable Debian linux/arm64 base');
   }
   for (const [name, major] of Object.entries(nodeMajors)) {
     const item = lock.node?.[name];
     requireVersion(item?.version, major, `Node ${name}`);
-    if (!hex(64, item.sha256)) { throw new TypeError(`invalid Node ${name} sha256`); }
+    if (!hex(64, item.sha256)) {
+      throw new TypeError(`invalid Node ${name} sha256`);
+    }
     if (Object.hasOwn(item, 'url') && item.url !== nodeDownloadUrl(item.version)) {
       throw new TypeError(`Node ${name} download URL does not match version ${item.version}`);
     }
@@ -62,14 +74,19 @@ export function validateEnvironmentLock(lock) {
     throw new TypeError('unexpected Bun download in environment lock');
   }
   requireVersion(lock.pnpm?.version, '10', 'lock pnpm');
-  if (!hex(128, lock.pnpm.sha512)) { throw new TypeError('invalid pnpm sha512'); }
+  if (!hex(128, lock.pnpm.sha512)) {
+    throw new TypeError('invalid pnpm sha512');
+  }
   if (lock.pnpm.url !== `https://registry.npmjs.org/pnpm/-/pnpm-${lock.pnpm.version}.tgz`) {
     throw new TypeError(`pnpm tarball URL does not match version ${lock.pnpm.version}`);
   }
-  if (lock.browser?.channel !== 'chrome' || !hex(64, lock.browser.sha256)
-    || !/^\d+\.\d+\.\d+\.\d+$/.test(lock.browser.version ?? '')
-    || !hex(64, lock.docker?.sha256)
-    || !/^redis:7\.4-alpine@sha256:[a-f0-9]{64}$/.test(lock.redis?.image ?? '')) {
+  if (
+    lock.browser?.channel !== 'chrome' ||
+    !hex(64, lock.browser.sha256) ||
+    !/^\d+\.\d+\.\d+\.\d+$/.test(lock.browser.version ?? '') ||
+    !hex(64, lock.docker?.sha256) ||
+    !/^redis:7\.4-alpine@sha256:[a-f0-9]{64}$/.test(lock.redis?.image ?? '')
+  ) {
     throw new TypeError('invalid environment download or service lock');
   }
   return lock;
@@ -77,14 +94,18 @@ export function validateEnvironmentLock(lock) {
 
 export function assertWorkspacePackageManager(lock, manifest) {
   const { packageManager } = manifest ?? {};
-  if (packageManager === undefined) { throw new TypeError('missing root package.json packageManager'); }
+  if (packageManager === undefined) {
+    throw new TypeError('missing root package.json packageManager');
+  }
   if (typeof packageManager !== 'string' || !packageManager.startsWith('pnpm@')) {
     throw new TypeError('root package.json packageManager must be pnpm@<major.minor.patch>');
   }
   const version = packageManager.slice('pnpm@'.length);
   requireVersion(version, '10', 'root package.json packageManager pnpm');
   if (version !== lock.pnpm.version) {
-    throw new TypeError(`root package.json packageManager ${packageManager} does not match environment lock pnpm@${lock.pnpm.version}`);
+    throw new TypeError(
+      `root package.json packageManager ${packageManager} does not match environment lock pnpm@${lock.pnpm.version}`,
+    );
   }
 }
 
@@ -94,18 +115,24 @@ export function loadWorkspaceEnvironmentLock(root = workspaceRoot) {
   return lock;
 }
 
-export function imageKeyFor(lock, dockerfileBytes = readFileSync(defaultDockerfilePath),
-  installerBytes = readFileSync(fileURLToPath(import.meta.url))) {
+export function imageKeyFor(
+  lock,
+  dockerfileBytes = readFileSync(defaultDockerfilePath),
+  installerBytes = readFileSync(fileURLToPath(import.meta.url)),
+) {
   validateEnvironmentLock(lock);
   const recipe = String(dockerfileBytes);
-  if (!recipe.includes(`FROM ${lock.image.base}`)
-    || !recipe.includes(`/archive/debian/${lock.platform.aptSnapshot}`)
-    || !recipe.includes(`/archive/debian-security/${lock.platform.aptSnapshot}`)) {
+  if (
+    !recipe.includes(`FROM ${lock.image.base}`) ||
+    !recipe.includes(`/archive/debian/${lock.platform.aptSnapshot}`) ||
+    !recipe.includes(`/archive/debian-security/${lock.platform.aptSnapshot}`)
+  ) {
     throw new TypeError('image recipe and immutable lock mismatch');
   }
-  return `sha256:${hash('sha256', Buffer.concat([
-    Buffer.from(JSON.stringify(lock)), Buffer.from(dockerfileBytes), Buffer.from(installerBytes),
-  ]))}`;
+  return `sha256:${hash(
+    'sha256',
+    Buffer.concat([Buffer.from(JSON.stringify(lock)), Buffer.from(dockerfileBytes), Buffer.from(installerBytes)]),
+  )}`;
 }
 
 export function prepareVerificationEnvironment() {
@@ -114,12 +141,29 @@ export function prepareVerificationEnvironment() {
   const tag = `fluo-verification:sha256-${imageKey.slice(7)}`;
   const existing = command('docker', ['image', 'ls', '--quiet', '--filter', `reference=${tag}`]);
   if (!existing) {
-    command('docker', ['build', '--platform', 'linux/arm64', '--build-arg', `VERIFICATION_RECIPE_ID=${imageKey}`,
-      '--tag', tag, '--file', defaultDockerfilePath, here], { stdio: 'inherit' });
+    command(
+      'docker',
+      [
+        'build',
+        '--platform',
+        'linux/arm64',
+        '--build-arg',
+        `VERIFICATION_RECIPE_ID=${imageKey}`,
+        '--tag',
+        tag,
+        '--file',
+        defaultDockerfilePath,
+        here,
+      ],
+      { stdio: 'inherit' },
+    );
   }
   const image = JSON.parse(command('docker', ['image', 'inspect', tag]))[0];
-  if (image.Architecture !== 'arm64' || image.Os !== 'linux'
-    || image.Config.Labels['org.fluo.verification.image-key'] !== imageKey) {
+  if (
+    image.Architecture !== 'arm64' ||
+    image.Os !== 'linux' ||
+    image.Config.Labels['org.fluo.verification.image-key'] !== imageKey
+  ) {
     throw new Error('built image platform or image key mismatch');
   }
   return { lock, imageKey, imageId: image.Id, tag };
@@ -136,12 +180,15 @@ export function validateVerificationEnvironment({ lock, actual, imageKey }, reci
   for (const [name, item] of Object.entries(lock.bun)) {
     if (actual.bun?.[name] !== item.version) throw new Error(`bun ${name} version mismatch`);
   }
-  if (actual.browser?.channel !== lock.browser.channel || actual.browser.version !== lock.browser.version
-    || actual.browser.launched !== true) {
+  if (
+    actual.browser?.channel !== lock.browser.channel ||
+    actual.browser.version !== lock.browser.version ||
+    actual.browser.launched !== true
+  ) {
     throw new Error('browser version or channel mismatch');
   }
-  if (actual.docker?.reachable !== true || !actual.docker.version
-    || actual.docker.cliVersion !== lock.docker.version) throw new Error('Docker CLI or daemon unavailable');
+  if (actual.docker?.reachable !== true || !actual.docker.version || actual.docker.cliVersion !== lock.docker.version)
+    throw new Error('Docker CLI or daemon unavailable');
   if (actual.redis?.ping !== 'PONG' || actual.redis.image !== lock.redis.image) {
     throw new Error('Docker Redis fixture unavailable');
   }
@@ -181,7 +228,12 @@ function install() {
   rmSync(pnpm);
   for (const { version, sha256 } of Object.values(lock.bun)) {
     const archive = `/tmp/bun-${version}.zip`;
-    download(`https://github.com/oven-sh/bun/releases/download/bun-v${version}/bun-linux-aarch64.zip`, archive, 'sha256', sha256);
+    download(
+      `https://github.com/oven-sh/bun/releases/download/bun-v${version}/bun-linux-aarch64.zip`,
+      archive,
+      'sha256',
+      sha256,
+    );
     mkdirSync(`/opt/bun/${version}`, { recursive: true });
     command('unzip', ['-q', archive, '-d', `/opt/bun/${version}`]);
     renameSync(`/opt/bun/${version}/bun-linux-aarch64/bun`, `/opt/bun/${version}/bun`);
