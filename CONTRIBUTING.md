@@ -200,7 +200,7 @@ Describe one independently verifiable change. Include **Problem** (what happens 
 - All PRs should target the `main` branch.
 - Follow the structure in `.github/PULL_REQUEST_TEMPLATE.md`.
 - Link related issues or discussions when they exist. If there is no issue, summarize the problem and intended outcome in the PR description.
-- Include a `.changeset/*.md` file only when the PR has consumer-visible release impact for public `@fluojs/*` packages.
+- Add a new `.changeset/*.md` entry for each affected public package. For [internal-only work](./docs/contracts/release-governance.md#release-metadata-contract), omit it or use `pnpm changeset --empty`. Never bump an unrelated package to satisfy a check.
 - Before pushing, run the focused checks and selected reviews required for the
   change. Only for explicitly requested full local reproduction or diagnosis,
   run `pnpm verify:local` after review and attach its authenticated exact-head

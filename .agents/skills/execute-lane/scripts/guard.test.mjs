@@ -7,7 +7,6 @@ import test from 'node:test';
 import { fixture, git, registration } from './guard.fixture.mjs';
 import { contractDigest, issueDigest } from '../../issue-preflight/scripts/contracts.mjs';
 import { searchArtifact } from '../../search-issue/scripts/publication.mjs';
-import { productionManifestDigest } from '../../../../tooling/governance/package-production-inputs.mjs';
 import { materializeReceipt } from '../../../../tooling/ci/fixtures/receipt.mjs';
 import { buildVerificationPlan, digest, laneReviewKey, semanticPlanDigest } from '../../../../tooling/ci/local-verification.mjs';
 import { imageKeyFor } from '../../../../tooling/ci/verification-environment.mjs';
@@ -46,14 +45,6 @@ test('external prerequisite: require its merge on base without granting work on 
 });
 
 function documentationChange({ root, cwd, input }) {
-  mkdirSync(resolve(cwd, 'tooling/governance'), { recursive: true });
-  const manifest = JSON.parse(readFileSync(resolve(cwd, 'package.json')));
-  writeFileSync(resolve(cwd, 'tooling/governance/package-production-inputs.json'), JSON.stringify({
-    version: 1, owner: '@ayden94', packages: [], producers: [], nonProduction: [],
-    manifests: { 'package.json': productionManifestDigest(manifest) },
-  }));
-  git(cwd, 'add', '.');
-  git(cwd, 'commit', '-m', 'private base');
   input.base = git(cwd, 'rev-parse', 'HEAD');
   git(root, 'update-ref', 'refs/remotes/origin/main', input.base);
   writeFileSync(resolve(cwd, 'README.md'), 'Example: 42\n');
@@ -142,6 +133,8 @@ test('merge: same HEAD reclaimed after push -> reject rewrapped local CI from th
   const { packageManager } = JSON.parse(readFileSync(new URL('../../../../package.json', import.meta.url)));
   const manifest = resolve(cwd, 'package.json');
   writeFileSync(manifest, JSON.stringify({ ...JSON.parse(readFileSync(manifest)), packageManager }));
+  git(cwd, 'add', 'package.json', 'tooling/ci');
+  git(cwd, 'commit', '-m', 'configure local verification fixture');
   documentationChange(context);
   input.axes = ['contract', 'code', 'verification'];
   input.proof = collect(allow('inspect').binding);

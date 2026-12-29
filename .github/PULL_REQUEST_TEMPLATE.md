@@ -17,7 +17,7 @@ Linked context: <!-- Link an issue/discussion if one exists. If not, summarize t
 <!-- Add a .changeset/*.md file when this PR changes public @fluojs/* package behavior, API surface, package contents, or release metadata. Docs-only, test-only, and internal-only changes usually do not need one. -->
 
 - [ ] This PR has consumer-visible release impact and includes a changeset.
-- [ ] This PR has no consumer-visible release impact.
+- [ ] This PR has no consumer-visible release impact (omit the Changeset or use `pnpm changeset --empty`).
 
 ## Public export documentation
 

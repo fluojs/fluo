@@ -11,7 +11,7 @@ import {
 } from '../../../../tooling/ci/local-verification.mjs';
 import { loadWorkspaceEnvironmentLock } from '../../../../tooling/ci/verification-environment.mjs';
 import { collectIdentity } from '../../../../tooling/ci/verify-local.mjs';
-import { productionInputClassifier } from '../../../../tooling/governance/package-production-inputs.mjs';
+import { verifyChangesetCoverage } from '../../../../tooling/release/changeset-coverage.mjs';
 import { classifyReviewAxes, contractDigest, issueDigest, REVIEW_AXES } from '../../issue-preflight/scripts/contracts.mjs';
 import { aggregateReviewerGate } from '../../review-head/scripts/contracts.mjs';
 import { hasRegistrationMarker } from '../../search-issue/scripts/issue-text.mjs';
@@ -187,9 +187,7 @@ export function guard(root, action, input) {
   }
   if (action !== 'cleanup') {
     checkReviewFloor(subject.owner.floor, selection);
-    requireMatch(!paths.some(productionInputClassifier(root, binding.head, binding.mergeBase))
-      || paths.some(file => /^\.changeset\/(?!README\.md$)[\w-]+\.md$/u.test(file)
-        && git(cwd, 'ls-tree', binding.head, '--', file).startsWith('100644 ')), 'missing changeset');
+    verifyChangesetCoverage(root, { base: binding.mergeBase, head: binding.head });
     const accepted = verifyWork(subject, input.proof);
     if (action === 'accept-local') {
       requireMatch(issue.state === 'OPEN', 'not open');
