@@ -1,5 +1,5 @@
 import type { Constructor, MetadataPropertyKey } from '@fluojs/core';
-import { getDtoValidationSchema, type DtoFieldValidationRule } from '@fluojs/core/request-pipeline';
+import { type DtoFieldValidationRule, getDtoValidationSchema } from '@fluojs/core/request-pipeline';
 import { DefaultValidator } from '@fluojs/validation';
 
 import { isGraphqlListTypeRef } from '../types.js';
@@ -8,8 +8,8 @@ import type { GraphqlArgType, GraphqlRootOutputType, GraphqlScalarTypeName, Reso
 const defaultValidator = new DefaultValidator();
 const blockedGraphqlInputKeys = new Set(['__proto__', 'constructor', 'prototype']);
 
-function isSafeGraphqlInputKey(fieldName: string): boolean {
-  return !blockedGraphqlInputKeys.has(fieldName);
+function isSafeGraphqlInputKey(propertyKey: MetadataPropertyKey): boolean {
+  return typeof propertyKey === 'symbol' || !blockedGraphqlInputKeys.has(propertyKey);
 }
 
 function hasRule(rules: readonly DtoFieldValidationRule[], kind: DtoFieldValidationRule['kind']): boolean {
@@ -52,10 +52,6 @@ function inferScalarFromDefaultValue(value: unknown): GraphqlScalarTypeName | un
   return undefined;
 }
 
-function toPropertyKey(fieldName: string): MetadataPropertyKey {
-  return fieldName;
-}
-
 /**
  * Infers the scalar GraphQL type for one resolver argument from explicit metadata or DTO validation rules.
  *
@@ -74,15 +70,15 @@ export function resolveArgScalarType(handler: ResolverHandlerDescriptor, argName
     return 'string';
   }
 
-  const mappedFieldName = handler.argFields.find((field) => field.argName === argName)?.fieldName;
+  const argField = handler.argFields.find((field) => field.argName === argName);
+  const propertyKey = argField?.propertyKey ?? argField?.fieldName;
 
-  if (!mappedFieldName) {
+  if (!propertyKey) {
     return 'string';
   }
 
   const validationEntry = getDtoValidationSchema(handler.inputClass as Constructor).find(
-    (entry: { propertyKey: MetadataPropertyKey; rules: readonly DtoFieldValidationRule[] }) =>
-      entry.propertyKey === toPropertyKey(mappedFieldName),
+    (entry) => entry.propertyKey === propertyKey,
   );
   const inferredFromRules = validationEntry ? inferScalarFromValidationRules(validationEntry.rules) : undefined;
 
@@ -91,8 +87,8 @@ export function resolveArgScalarType(handler: ResolverHandlerDescriptor, argName
   }
 
   try {
-    const seed = new (handler.inputClass as Constructor)() as Record<string, unknown>;
-    return inferScalarFromDefaultValue(seed[mappedFieldName]) ?? 'string';
+    const seed = new (handler.inputClass as Constructor)() as Record<MetadataPropertyKey, unknown>;
+    return inferScalarFromDefaultValue(seed[propertyKey]) ?? 'string';
   } catch {
     return 'string';
   }
@@ -129,7 +125,7 @@ export function resolveOutputType(handler: ResolverHandlerDescriptor): GraphqlRo
  *
  * @param inputClass Optional DTO constructor used for instantiation and validation.
  * @param args GraphQL argument payload received for the resolver call.
- * @param argFieldDescriptors Mapping between GraphQL argument names and DTO field names.
+ * @param argFieldDescriptors Mapping between GraphQL argument names and DTO property keys.
  * @returns The validated DTO instance, raw argument record, or `undefined` when no input was provided.
  */
 export async function createGraphqlInput(
@@ -141,7 +137,7 @@ export async function createGraphqlInput(
     return Object.keys(args).length === 0 ? undefined : args;
   }
 
-  const instance = new (inputClass as Constructor)() as Record<string, unknown>;
+  const instance = new (inputClass as Constructor)() as Record<MetadataPropertyKey, unknown>;
 
   if (argFieldDescriptors.length === 0) {
     for (const [fieldName, value] of Object.entries(args)) {
@@ -153,8 +149,9 @@ export async function createGraphqlInput(
     }
   } else {
     for (const descriptor of argFieldDescriptors) {
-      if (isSafeGraphqlInputKey(descriptor.fieldName) && Object.hasOwn(args, descriptor.argName)) {
-        instance[descriptor.fieldName] = args[descriptor.argName];
+      const propertyKey = descriptor.propertyKey ?? descriptor.fieldName;
+      if (isSafeGraphqlInputKey(propertyKey) && Object.hasOwn(args, descriptor.argName)) {
+        instance[propertyKey] = args[descriptor.argName];
       }
     }
   }

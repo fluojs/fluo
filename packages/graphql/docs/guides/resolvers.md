@@ -5,6 +5,8 @@
 <a id="core-capabilities"></a>
 fluo uses standard decorators to define your GraphQL schema. Use `@Resolver`, `@Query`, `@Mutation`, and `@Subscription` to map class methods to GraphQL operations. GraphQL arguments are declared on input DTO fields with `@Arg(...)`, then passed to the resolver method through the operation `input` option. Object field resolvers use `@Resolver('TypeName')` plus `@FieldResolver(...)` and explicit `@Parent()` / `@Context()` method bindings.
 
+For a DTO field keyed by a symbol, pass an explicit GraphQL argument name, such as `@Arg('count')`. The schema exposes only that name; type inference, value assignment, and validation use the original DTO key.
+
 Resolver return types are not inferred from TypeScript metadata. An operation without `outputType` uses GraphQL `String`; object results must provide a GraphQL output type, and array results must wrap their item type with `listOf(...)`. Root `@Query`, `@Mutation`, and `@Subscription` returns (including the default `String`) are nullable when `nullable` is omitted or `true`. Set `nullable: false` to require the whole root return, for example `[User]!` for `listOf(UserType)`; its items remain nullable (`User`, not `User!`). Return a value or throw from a required resolver: returning `null` causes a GraphQL error and null top-level data. Object field types and `@FieldResolver` nullability are separate, and `@Arg(...)` arguments remain nullable.
 
 ```typescript

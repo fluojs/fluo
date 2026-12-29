@@ -150,7 +150,11 @@ export function discoverResolverDescriptors(
     descriptors.push({
       handlers: getResolverHandlerMetadataEntries(candidate.targetType.prototype).map((entry) => {
         const inputClass = entry.metadata.inputClass;
-        const argFields = inputClass !== undefined ? getArgFieldMetadataEntries(inputClass.prototype).map((argField) => argField.metadata) : [];
+        const argFields = inputClass === undefined
+          ? []
+          : getArgFieldMetadataEntries(inputClass.prototype).map(({ metadata, propertyKey }) =>
+              typeof propertyKey === 'symbol' ? { ...metadata, propertyKey } : metadata,
+            );
         const parameterBindings = getFieldResolverParameterMetadataEntries(candidate.targetType.prototype, entry.propertyKey);
 
         if (entry.metadata.type !== 'field' && parameterBindings.length > 0) {

@@ -348,10 +348,10 @@ export function Args(parameterIndex = 0): MethodDecoratorLike {
 }
 
 /**
- * Arg.
+ * Maps a DTO field to a GraphQL argument. Symbol fields require an explicit argument name.
  *
- * @param argName The arg name.
- * @returns The arg result.
+ * @param argName The GraphQL argument name, defaulting to the DTO field name for string keys.
+ * @returns A TC39 standard field decorator.
  */
 export function Arg(argName?: string): FieldDecoratorLike {
   const decorator = <This, Value>(_value: undefined, context: ClassFieldDecoratorContext<This, Value>) => {
@@ -363,10 +363,15 @@ export function Arg(argName?: string): FieldDecoratorLike {
       throw new Error('@Arg() cannot be used on static fields.');
     }
 
-    const fieldName = typeof context.name === 'symbol' ? context.name.toString() : context.name;
+    const name = argName?.trim();
+    if (typeof context.name === 'symbol' && !name) {
+      throw new Error('@Arg() requires an explicit GraphQL argument name for symbol fields.');
+    }
+
+    const fieldName = String(context.name);
 
     defineStandardArgFieldMetadata(context.metadata, context.name, {
-      argName: argName?.trim() || fieldName,
+      argName: name || fieldName,
       fieldName,
     });
   };
