@@ -1,7 +1,7 @@
-import { defineDtoFieldBindingMetadata } from '@fluojs/core/request-pipeline';
+import { type CustomFieldValidator, defineDtoFieldBindingMetadata } from '@fluojs/core/request-pipeline';
 import { type } from 'arktype';
 import { email, object, pipe, string } from 'valibot';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 import { ArrayContains, ArrayMaxSize, ArrayMinSize, ArrayNotContains, ArrayNotEmpty, ArrayUnique, Contains, Equals, IsAlpha, IsAlphanumeric, IsArray, IsAscii, IsBase64, IsBoolean, IsBooleanString, IsCurrency, IsDataURI, IsDate, IsDateString, IsDecimal, IsDefined, IsDivisibleBy, IsEmail, IsEmpty, IsEnum, IsFQDN, IsHexadecimal, IsHexColor, IsIn, IsInt, IsIP, IsISBN, IsISO8601, IsISSN, IsJSON, IsJWT, IsLatitude, IsLatLong, IsLocale, IsLongitude, IsLowercase, IsMagnetURI, IsMimeType, IsMobilePhone, IsMongoId, IsNegative, IsNotEmpty, IsNotIn, IsNumber, IsNumberString, IsObject, IsOptional, IsPort, IsPositive, IsPostalCode, IsRFC3339, IsRgbColor, IsSemVer, IsString, IsUppercase, IsUrl, IsUUID, Length, Matches, Max, MaxDate, MaxLength, Min, MinDate, MinLength, NotContains, NotEquals, Validate, ValidateClass, ValidateIf, ValidateNested } from './decorators.js';
@@ -1415,6 +1415,51 @@ describe('DefaultValidator', () => {
     ).rejects.toMatchObject({
       issues: [{ code: 'CUSTOM_TOKEN', field: 'token', message: 'token must use the token_ prefix' }],
     });
+  });
+
+  it('passes the original DTO and field key to custom scalar and each callbacks', async () => {
+    const tokenKey = Symbol('token');
+    const validateToken = vi.fn<CustomFieldValidator>(() => true);
+    const validateTags = vi.fn<CustomFieldValidator>(() => true);
+    const validateEntries = vi.fn<CustomFieldValidator>(() => true);
+    const validateCounts = vi.fn<CustomFieldValidator>((value) => typeof value === 'number' && value > 0);
+
+    class CustomContextDto {
+      @Validate(validateToken)
+      [tokenKey] = 'token_123';
+
+      @Validate(validateTags, { each: true })
+      tags = ['tag-a', 'tag-b'];
+
+      @Validate(validateEntries, { each: true })
+      entries = new Set(['ok-a', 'ok-b']);
+
+      @Validate(validateCounts, { code: 'CUSTOM_POSITIVE', each: true, message: 'count must be positive' })
+      counts = new Map([
+        ['first', 1],
+        ['second', 0],
+      ]);
+    }
+
+    const dto = new CustomContextDto();
+    const validator = new DefaultValidator();
+
+    await expect(validator.validate(dto, CustomContextDto)).rejects.toMatchObject({
+      issues: [{ code: 'CUSTOM_POSITIVE', field: 'counts[1]', message: 'count must be positive' }],
+    });
+
+    for (const [callback, propertyKey, values] of [
+      [validateToken, tokenKey, ['token_123']],
+      [validateTags, 'tags', ['tag-a', 'tag-b']],
+      [validateEntries, 'entries', ['ok-a', 'ok-b']],
+      [validateCounts, 'counts', [1, 0]],
+    ] as const) {
+      expect(callback.mock.calls.map(([value]) => value)).toEqual(values);
+      for (const [, context] of callback.mock.calls) {
+        expect(context.dto).toBe(dto);
+        expect(context.propertyKey).toBe(propertyKey);
+      }
+    }
   });
 
   it('supports class-level custom validators', async () => {
