@@ -162,12 +162,15 @@ function createMetadataPreloadPlugin(): PluginObject {
           },
         });
 
-        const hasPreloadImport = path.node.body.some(
+        // Babel's TypeScript preset erases `import type`, but keeps an import with only inline type specifiers for evaluation.
+        const hasRuntimePreloadImport = path.node.body.some(
           (statement) =>
-            statement.type === 'ImportDeclaration' && statement.source.value === METADATA_PRELOAD_SOURCE,
+            statement.type === 'ImportDeclaration'
+            && statement.importKind !== 'type'
+            && statement.source.value === METADATA_PRELOAD_SOURCE,
         );
 
-        if (!hasDecorator || hasPreloadImport) {
+        if (!hasDecorator || hasRuntimePreloadImport) {
           return;
         }
 
