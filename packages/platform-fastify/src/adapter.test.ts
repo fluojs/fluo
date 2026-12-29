@@ -991,71 +991,72 @@ describe('@fluojs/platform-fastify', () => {
     }
   });
 
-  it('falls back to raw URL parsing when Fastify host query values are unsafe or non-simple', async () => {
-    @Controller('/query-fallback')
-    class QueryFallbackController {
-      @Get('/undefined')
-      readUndefined(_input: undefined, context: RequestContext) {
-        return context.request.query;
-      }
+  it.each([
+    {
+      name: 'retains the original host strings and array order after mutation',
+      hostQuery: { encoded: 'host value', tag: ['one', 'two'] },
+      search: 'encoded=url+value&tag=url-one&tag=url-two',
+      expected: { encoded: 'host value', tag: ['one', 'two'] },
+    },
+    {
+      name: 'falls back to the URL for an undefined host value',
+      hostQuery: { flag: undefined },
+      search: 'flag',
+      expected: { flag: '' },
+    },
+    {
+      name: 'falls back to the URL for an object host value',
+      hostQuery: { nested: { unsafe: true } },
+      search: 'nested=1',
+      expected: { nested: '1' },
+    },
+  ])('native Fastify query: $name', async ({ expected, hostQuery, search }) => {
+    const query: Record<string, unknown> = hostQuery;
 
-      @Get('/object')
-      readObject(_input: undefined, context: RequestContext) {
+    @Controller('/native-query')
+    class NativeQueryController {
+      @Get('')
+      readQuery(_input: undefined, context: RequestContext) {
+        const tag = query.tag;
+        if (Array.isArray(tag)) {
+          tag.splice(0, 1, 'mutated');
+          query.encoded = 'mutated';
+        }
         return context.request.query;
       }
     }
 
-    class AppModule {}
-    defineModule(AppModule, { controllers: [QueryFallbackController] });
-
-    const adapter = createFastifyAdapter({ host: '127.0.0.1', port: 0 }) as FastifyHttpApplicationAdapter;
-    const fastifyApp = (adapter as unknown as {
-      app: {
-        addHook: (
-          name: 'preHandler',
-          hook: (
-            request: FastifyRequest & { query: Record<string, unknown> },
-            reply: FastifyReply,
-          ) => Promise<void>,
-        ) => void;
-      };
-    }).app;
-
-    fastifyApp.addHook('preHandler', async (request, _reply) => {
-      if (request.raw.url?.startsWith('/query-fallback/undefined')) {
-        request.query = { flag: undefined };
-        return;
-      }
-
-      if (request.raw.url?.startsWith('/query-fallback/object')) {
-        request.query = { nested: { unsafe: true } };
-      }
+    const root = new Container().register(NativeQueryController);
+    const dispatcher = createDispatcher({
+      handlerMapping: createHandlerMapping([{ controllerToken: NativeQueryController }]),
+      rootContainer: root,
+    });
+    const nativeDispatch = vi.spyOn(dispatcher, 'dispatchNativeRoute');
+    const fallbackDispatch = vi.spyOn(dispatcher, 'dispatch');
+    const adapter = createFastifyAdapter({
+      configureFastify(fastify) {
+        fastify.addHook('preHandler', async (request) => {
+          request.query = query;
+        });
+      },
+      host: '127.0.0.1',
+      port: 0,
     });
 
-    const app = await FluoFactory.create(AppModule, { adapter });
-
-    const port = await listenOnEphemeralPort(app);
-
     try {
-      const undefinedResponse = await requestHttp({
-        method: 'GET',
-        path: '/query-fallback/undefined?flag',
-        port,
+      await adapter.listen(dispatcher);
+      const response = await requestHttp({
+        path: `/native-query?${search}`,
+        port: getBoundPort(adapter.getServer()),
       });
 
-      expect(undefinedResponse.statusCode).toBe(200);
-      expect(JSON.parse(undefinedResponse.body)).toEqual({ flag: '' });
-
-      const objectResponse = await requestHttp({
-        method: 'GET',
-        path: '/query-fallback/object?nested=1',
-        port,
-      });
-
-      expect(objectResponse.statusCode).toBe(200);
-      expect(JSON.parse(objectResponse.body)).toEqual({ nested: '1' });
+      expect(nativeDispatch).toHaveBeenCalledOnce();
+      expect(fallbackDispatch).not.toHaveBeenCalled();
+      expect(response.statusCode).toBe(200);
+      expect(JSON.parse(response.body)).toEqual(expected);
     } finally {
-      await app.close();
+      await adapter.close();
+      await root.dispose();
     }
   });
 

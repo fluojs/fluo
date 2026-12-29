@@ -541,7 +541,7 @@ function createNativeFastFrameworkRequest(
     headersFactory: () => normalizeHeaders(headerSnapshot),
     method: request.method,
     path: urlParts.path,
-    query: readSimpleQueryRecord(request.query),
+    query: snapshotSimpleQueryRecord(request.query),
     queryFactory: () => parseQueryParamsFromSearch(urlParts.search),
     raw: request.raw,
     requestId: resolveRequestIdFromHeaders(request.raw.headers),
@@ -604,34 +604,6 @@ function isNativeFastFrameworkRequest(request: FrameworkRequest): boolean {
 function isFastifyMultipartRequest(request: FastifyRequest): boolean {
   const probe = (request as FastifyRequestWithMultipartProbe).isMultipart;
   return typeof probe === 'function' && probe.call(request) === true;
-}
-
-function readSimpleQueryRecord(query: unknown): Record<string, string | string[] | undefined> | undefined {
-  if (typeof query !== 'object' || query === null) {
-    return undefined;
-  }
-
-  const record = query as Record<string, unknown>;
-
-  for (const key in record) {
-    if (!Object.hasOwn(record, key)) {
-      continue;
-    }
-
-    const value = record[key];
-
-    if (typeof value === 'string') {
-      continue;
-    }
-
-    if (Array.isArray(value) && value.every((item) => typeof item === 'string')) {
-      continue;
-    }
-
-    return undefined;
-  }
-
-  return record as Record<string, string | string[] | undefined>;
 }
 
 function createFastifyRequestResponseFactory(
