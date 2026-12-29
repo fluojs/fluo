@@ -19,6 +19,6 @@ boundaries instead of introducing a React-specific testing helper:
 
 The runnable map is documented in
 [`@fluojs/react`](../../../react/docs/guides/testing.md#consumer-testing-loop) and
-[`examples/react-vite-ssr`](../../../../examples/react-vite-ssr/README.md#canonical-consumer-test-map).
+[`integration-apps/react-vite-ssr`](../../../../integration-apps/react-vite-ssr/README.md#canonical-consumer-test-map).
 These layers already compose the real HTTP dispatcher and application page renderer, so a synthetic
 React test runtime would reduce coverage rather than remove necessary setup.

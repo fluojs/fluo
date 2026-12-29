@@ -56,5 +56,5 @@ application serves its existing Vite client output directory with
 `createStaticAssetsMiddleware({ prefix: '/assets', source: createBunFileSystemAssetSource({ root: './dist/client' }) })`
 registered in Factory `middleware` (imports from `@fluojs/http` and `@fluojs/platform-bun` respectively).
 The URL prefix must match the manifest `base`; mount public icons under the corresponding output path.
-The runnable `examples/react-vite-ssr/` application shows this boundary with generated assets,
+The runnable `integration-apps/react-vite-ssr/` application shows this boundary with generated assets,
 streamed Suspense content, direct React DOM hydration, and the client navigation subpath.

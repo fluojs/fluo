@@ -38,9 +38,9 @@
 - `packages/react/src/module.test.ts`
 - `packages/react/src/decorators.test.ts`
 - `packages/react/src/index.test.ts`
-- `examples/react-stable-ssr/README.md`
-- `examples/react-stable-ssr/src/app.test.ts`
-- `examples/react-vite-ssr/README.md`
-- `examples/react-vite-ssr/src/app.test.ts`
-- `examples/react-vite-ssr/src/hydration.test.ts`
-- `examples/react-vite-ssr/tests/production-hydration.spec.ts`
+- `integration-apps/react-stable-ssr/README.md`
+- `integration-apps/react-stable-ssr/src/app.test.ts`
+- `integration-apps/react-vite-ssr/README.md`
+- `integration-apps/react-vite-ssr/src/app.test.ts`
+- `integration-apps/react-vite-ssr/src/hydration.test.ts`
+- `integration-apps/react-vite-ssr/tests/production-hydration.spec.ts`

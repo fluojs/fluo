@@ -249,7 +249,7 @@ describe('runtime matrix docs contract', () => {
     const nodeListenerEngine = '>=24.0.0 <27';
 
     expect(JSON.parse(read('packages/openapi/package.json')).engines?.node).toBeUndefined();
-    expect(JSON.parse(read('examples/openapi-multiple-documents/package.json'))).toMatchObject({
+    expect(JSON.parse(read('integration-apps/openapi-multiple-documents/package.json'))).toMatchObject({
       engines: { node: nodeListenerEngine },
     });
 
@@ -301,31 +301,31 @@ describe('runtime matrix docs contract', () => {
       '프로젝트 생성 (mixed)',
       'Interactive wizard',
     ]);
-    expectAll(read('examples/README.md'), [
+    expectAll(read('integration-apps/README.md'), [
       'HTTP side of the published `fluo new` v2 matrix',
       'Express, raw Node.js HTTP, Bun, Deno, and Cloudflare Workers',
       'plus Redis Streams, NATS, Kafka, RabbitMQ, MQTT, and gRPC',
       'mixed single-package path',
     ]);
-    expectAll(read('examples/README.ko.md'), [
+    expectAll(read('integration-apps/README.ko.md'), [
       '공개된 `fluo new` v2 매트릭스의 HTTP 쪽 경로',
       'Express, raw Node.js HTTP, Bun, Deno, Cloudflare Workers',
       'Redis Streams, NATS, Kafka, RabbitMQ, MQTT, gRPC',
       'mixed single-package 경로',
     ]);
-    expectAll(read('examples/minimal/README.md'), [
+    expectAll(read('integration-apps/minimal/README.md'), [
       'default and explicit HTTP v2 starter',
       '--shape application --transport http --runtime node --platform fastify',
     ]);
-    expectAll(read('examples/minimal/README.ko.md'), [
+    expectAll(read('integration-apps/minimal/README.ko.md'), [
       '기본/명시적 HTTP v2 스타터',
       '--shape application --transport http --runtime node --platform fastify',
     ]);
-    expectAll(read('examples/realworld-api/README.md'), [
+    expectAll(read('integration-apps/realworld-api/README.md'), [
       'HTTP v2 starter-aligned',
       'not a microservice or mixed-topology example',
     ]);
-    expectAll(read('examples/realworld-api/README.ko.md'), [
+    expectAll(read('integration-apps/realworld-api/README.ko.md'), [
       'HTTP v2 스타터 정렬',
       'microservice 또는 mixed-topology 예제는 아닙니다',
     ]);

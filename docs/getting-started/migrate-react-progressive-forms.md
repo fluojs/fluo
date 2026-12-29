@@ -79,7 +79,7 @@ after approval. Do not replace it with an optimistic cache write.
 
 ## Executable reference and evidence
 
-Use the [official example](../../examples/react-vite-ssr/README.md) or a clean
+Use the [official example](../../integration-apps/react-vite-ssr/README.md) or a clean
 React Vite starter. Their production browser journey exercises native
 POST/303/GET, correction, pending, authorization/CSRF, duplicate activation,
 uncertain completion and read-only recovery. The example's explicit fault

@@ -40,7 +40,7 @@ require separate approval and the corresponding contract/test/release work.
 
 Verify the owning Docs contract and source evidence, then align both locales.
 
-[The website tutorial](https://github.com/fluojs/fluo-docs/tree/main/apps/docs/content/docs/tutorial) and `examples/fluo-blog/` provide a short,
+[The website tutorial](https://github.com/fluojs/fluo-docs/tree/main/apps/docs/content/docs/tutorial) and `integration-apps/fluo-blog/` provide a short,
 executable HTTP/DI companion.
 Preserve existing headings/anchors, links, machine sentinels, and checker consumers
 until their owners, triggers, assertions, and negative regressions migrate together

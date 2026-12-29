@@ -47,7 +47,9 @@ it('does not dispatch credentialed destination GET before the current dirty deci
   store.getNavigationDecision()?.proceed();
   await approved;
   expect(fetch).toHaveBeenCalledOnce();
-  expect(fetch.mock.calls[0]?.[1]).toMatchObject({ credentials: 'same-origin', cache: 'no-store', redirect: 'manual' });
+  expect(fetch.mock.calls[0]?.[1]).toMatchObject({
+    credentials: 'same-origin', cache: 'no-store', redirect: 'manual', headers: { Accept: MEDIA_TYPE },
+  });
   expect(store.getSnapshot().params).toEqual(payload.params);
 });
 

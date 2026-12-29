@@ -12,13 +12,13 @@ import {
 
 it('resolveVerificationScope: mixed local dependency protocols -> recursive reverse and build closure', () => {
   const root = mkdtempSync(join(tmpdir(), 'fluo-scope-graph-'));
-  writeFileSync(join(root, 'pnpm-workspace.yaml'), "packages:\n  - packages/*\n  - examples/*\n  - '!packages/excluded'\n");
+  writeFileSync(join(root, 'pnpm-workspace.yaml'), "packages:\n  - packages/*\n  - integration-apps/*\n  - '!packages/excluded'\n");
   const manifests = [
     { directory: 'packages/base', manifest: { name: '@fixture/base', scripts: { build: 'build' } } },
     { directory: 'packages/peer', manifest: { name: '@fixture/peer', peerDependencies: { alias: 'workspace:@fixture/base@*' }, scripts: { build: 'build' } } },
     { directory: 'packages/optional', manifest: { name: '@fixture/optional', optionalDependencies: { '@fixture/peer': '^1.0.0' }, scripts: { build: 'build' } } },
-    { directory: 'examples/consumer', manifest: { name: '@fixture/consumer', devDependencies: { linked: 'file:../../packages/optional' } } },
-    { directory: 'examples/sibling', manifest: { name: '@fixture/sibling', devDependencies: { '@fixture/provider': 'workspace:*' } } },
+    { directory: 'integration-apps/consumer', manifest: { name: '@fixture/consumer', devDependencies: { linked: 'file:../../packages/optional' } } },
+    { directory: 'integration-apps/sibling', manifest: { name: '@fixture/sibling', devDependencies: { '@fixture/provider': 'workspace:*' } } },
     { directory: 'packages/provider', manifest: { name: '@fixture/provider', dependencies: { '@fixture/nested': 'workspace:*' }, scripts: { build: 'build' } } },
     { directory: 'packages/nested', manifest: { name: '@fixture/nested', scripts: { build: 'build' } } },
     { directory: 'packages/unrelated', manifest: { name: '@fixture/unrelated', scripts: { build: 'build' } } },
@@ -51,7 +51,7 @@ it('resolveVerificationScope: leaf and foundation changes -> real companion cons
   expect(leaf.tasks).toEqual([]);
   expect(broad.mode).toBe('scoped');
   expect(broad.tasks).toEqual(expect.arrayContaining(['starters', 'packed']));
-  expect(broad.packageDirectories).toContain('examples/react-vite-ssr');
+  expect(broad.packageDirectories).toContain('integration-apps/react-vite-ssr');
   expect(core.mode).toBe('scoped');
   expect(core.tasks).toEqual(expect.arrayContaining(['native-bun', 'native-web', 'runtime-floor', 'starters', 'packed']));
 });

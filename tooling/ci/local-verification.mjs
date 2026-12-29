@@ -110,17 +110,17 @@ const isCompatibilityBootstrap = ({ executable, argv }) => executable === 'pnpm'
 function consumesReactTypegen({ executable, argv }) {
   if (argv.includes('tooling/ci/prepare-react-typegen.mjs') || argv.includes('install')) return false;
   if (executable === 'node') {
-    return argv.some((arg) => arg.startsWith('examples/react-vite-ssr/'))
+    return argv.some((arg) => arg.startsWith('integration-apps/react-vite-ssr/'))
       || argv[0] === 'tooling/ci/react-product-acceptance.mjs' && argv[1] === 'capture';
   }
   if (executable !== 'pnpm') return false;
   const examplePackage = argv.some((arg) => arg === '@fluojs/example-react-vite-ssr'
     || arg === '--filter=@fluojs/example-react-vite-ssr');
-  return argv.includes('examples/tsconfig.json')
-    || argv.some((arg) => /^examples\/react-vite-ssr(?:\/|$)/u.test(arg))
+  return argv.includes('integration-apps/tsconfig.json')
+    || argv.some((arg) => /^integration-apps\/react-vite-ssr(?:\/|$)/u.test(arg))
     || examplePackage && argv.some((arg) => ['build', 'typecheck', 'typegen:check', 'test', 'test:browser'].includes(arg))
     || argv.includes('vitest') && argv.some((arg, index) => arg === '--project' && argv[index + 1] === 'examples')
-      && !argv.some((arg) => arg.startsWith('examples/'))
+      && !argv.some((arg) => arg.startsWith('integration-apps/'))
     || ['typecheck', 'test', 'test:verify'].includes(argv[0]) && argv.length === 1;
 }
 
@@ -230,7 +230,7 @@ export function buildVerificationPlan({ changedFiles, identity, manifest = readV
     const task = (id) => tasks.find((item) => item.id === id);
     const selected = new Set(['static', ...selection.tasks]);
     const packagePaths = selection.packageDirectories.filter((path) => path.startsWith('packages/')).map((path) => `${path}/`);
-    const examplePaths = selection.packageDirectories.filter((path) => path.startsWith('examples/')).map((path) => `${path}/`);
+    const examplePaths = selection.packageDirectories.filter((path) => path.startsWith('integration-apps/')).map((path) => `${path}/`);
     const appPaths = selection.packageDirectories.filter((path) => path.startsWith('apps/')).map((path) => `${path}/`);
     const toolingPaths = [...new Set([...selection.toolingPaths.filter((path) => !path.endsWith('.mjs')),
       ...selection.packageDirectories.filter((path) => path.startsWith('tooling/')).map((path) => `${path}/`)])].sort();
@@ -255,7 +255,7 @@ export function buildVerificationPlan({ changedFiles, identity, manifest = readV
       staticTask.capabilities.push('typecheck');
     }
     if (examplePaths.length) {
-      staticTask.commands.push(command('pnpm', ['exec', 'tsc', '-p', 'examples/tsconfig.json', '--noEmit']));
+      staticTask.commands.push(command('pnpm', ['exec', 'tsc', '-p', 'integration-apps/tsconfig.json', '--noEmit']));
       if (!staticTask.capabilities.includes('typecheck')) staticTask.capabilities.push('typecheck');
     }
     if (toolingPaths.length) {
@@ -295,7 +295,7 @@ export function buildVerificationPlan({ changedFiles, identity, manifest = readV
     if (examplePaths.length || appPaths.length || toolingPaths.length || selection.toolingPaths.some((path) => path.endsWith('.mjs'))) {
       selected.add('tooling-1');
       const tooling = task('tooling-1');
-      const product = examplePaths.includes('examples/react-vite-ssr/');
+      const product = examplePaths.includes('integration-apps/react-vite-ssr/');
       tooling.commands = [install];
       tooling.capabilities = [];
       for (const [project, paths] of [['apps', appPaths], ['examples', examplePaths], ['tooling', toolingPaths]]) {
@@ -316,7 +316,7 @@ export function buildVerificationPlan({ changedFiles, identity, manifest = readV
       if (product) {
         const original = manifest.tasks.find((item) => item.id === 'tooling-1');
         tooling.commands.push(...original.commands.filter((item) =>
-          item.argv.some((arg) => arg.startsWith('examples/react-vite-ssr/tests/'))));
+          item.argv.some((arg) => arg.startsWith('integration-apps/react-vite-ssr/tests/'))));
         selected.add('react-product');
       }
     }

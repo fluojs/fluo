@@ -55,7 +55,7 @@ describe('buildPublicPackageDependencyGraph', () => {
       }),
       packageManifest('@fluojs/example-runtime-consumer', {
         dependencies: { '@fluojs/runtime': 'workspace:^' },
-        directory: 'examples/runtime-consumer',
+        directory: 'integration-apps/runtime-consumer',
       }),
       packageManifest('@fluojs/restricted-runtime-consumer', {
         dependencies: { '@fluojs/runtime': 'workspace:^' },

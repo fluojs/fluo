@@ -10,7 +10,7 @@
 | 첫 HTTP 기능을 짧게 확인하기 | [FluoBlog 실습](https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/tutorial/index.mdx) | 초기 라우트·DI·검증 경로의 실행 가능한 보조 과정. |
 | 기존 앱에 기능 추가하기 | [작업별 가이드](https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/guides/index.mdx) | 특정 작업의 방법과 기능 선택 기준이며 별도의 입문 과정은 아닙니다. |
 | API나 지원 동작 확인하기 | [패키지 선택기](./reference/package-chooser.ko.md) | 패키지 README와 연결된 주제 문서, 공통 동작 계약. |
-| 실행하거나 내 코드와 비교하기 | [예제](../examples/README.ko.md) | 튜토리얼 단계별 코드를 포함한 실행 가능한 애플리케이션. |
+| 실행하거나 내 코드와 비교하기 | [예제](../integration-apps/README.ko.md) | 튜토리얼 단계별 코드를 포함한 실행 가능한 애플리케이션. |
 
 색인은 문서 권위·부트스트랩·라이프사이클의 담당 EN/KO 문서와 소스·테스트 경로를 연결하는 작은 pilot 참조 색인입니다. 계약 본문을 대체하지 않으며 43개 패키지 전체 coverage나 문서 의미·동작 정확성의 증명이 아닙니다. 아직 색인에 없는 계약은 아래 원본 책임 표와 패키지 선택기로 찾으세요.
 
@@ -25,7 +25,7 @@ Docs는 AI가 사용하는 프레임워크의 규범적 계약 계층입니다. 
 | 주제 | 관리하는 원본 | 다른 문서의 역할 |
 | --- | --- | --- |
 | 초기 HTTP 실습 지침 | [튜토리얼 소스](https://github.com/fluojs/fluo-docs/tree/main/apps/docs/content/docs/tutorial) | 첫 라우트·DI·검증을 직접 확인하는 실습입니다. |
-| 튜토리얼 단계별 동작 | `examples/fluo-blog/` 소스와 테스트 | 같은 파일과 관찰 가능한 결과를 EN/KO 실습에서 설명합니다. |
+| 튜토리얼 단계별 동작 | `integration-apps/fluo-blog/` 소스와 테스트 | 같은 파일과 관찰 가능한 결과를 EN/KO 실습에서 설명합니다. |
 | 패키지 API와 패키지별 제약 | `packages/*/docs/`의 해당 주제 문서 또는 분리하지 않은 계약의 `packages/*/README.md`와 각각의 한국어 문서 | 색인과 요약은 계약을 복제하지 않고 원본으로 연결합니다. |
 | Persistence 커밋 후 작업 | [트랜잭션 문맥 계약](./architecture/transactions.ko.md#커밋-후-작업); API는 [Prisma](../packages/prisma/docs/guides/after-commit.ko.md), [Drizzle](../packages/drizzle/docs/guides/after-commit.ko.md), [Mongoose](../packages/mongoose/docs/guides/after-commit.ko.md) | 웹사이트는 cache invalidation과 실패 복구를 설명합니다. Redis commit tracking·DB+Redis 원자성·durable delivery를 추가 보장하지 않습니다. |
 | 패키지를 아우르는 런타임·아키텍처 약속 | 해당 `docs/contracts/` 또는 `docs/architecture/` 문서 쌍 | 패키지 README는 적용 방법을 설명하며 계약을 다시 정의하지 않습니다. |

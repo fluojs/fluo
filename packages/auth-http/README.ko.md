@@ -67,4 +67,4 @@ optional route는 required scopes가 없을 때 명시적인 `{ authenticated: f
 
 ## 검증 근거
 
-[Auth & JWT Contract](../../docs/architecture/auth-and-jwt.ko.md), [실행 예제](../../examples/auth-jwt-passport), [`auth-http.compatibility.test.ts`](../passport/src/auth-http.compatibility.test.ts), 기존 [Passport 회귀 suite](../passport/src)가 canonical과 compatibility 동작을 검증합니다.
+[Auth & JWT Contract](../../docs/architecture/auth-and-jwt.ko.md), [실행 예제](../../integration-apps/auth-jwt-passport), [`auth-http.compatibility.test.ts`](../passport/src/auth-http.compatibility.test.ts), 기존 [Passport 회귀 suite](../passport/src)가 canonical과 compatibility 동작을 검증합니다.

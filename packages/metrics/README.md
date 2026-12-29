@@ -83,5 +83,5 @@ The scrape endpoint returns the active `prom-client` registry output with that r
 
 ## Examples
 
-- `examples/ops-metrics-terminus/src/app.ts`
+- `integration-apps/ops-metrics-terminus/src/app.ts`
 - `packages/metrics/src/metrics-module.test.ts`

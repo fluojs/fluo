@@ -132,8 +132,8 @@ export function resolveVerificationScope(changedFiles, { root = repoRoot, scope 
     for (const entry of graph.entries.filter((entry) => entry.directory.startsWith('packages/'))) extraBuilds.add(entry.name);
   }
   const builds = new Set([...affected, ...extraBuilds]);
-  // Selecting any example runs examples/tsconfig.json over every example.
-  const examples = graph.entries.filter((entry) => entry.directory.startsWith('examples/'));
+  // Selecting any example runs integration-apps/tsconfig.json over every example.
+  const examples = graph.entries.filter((entry) => entry.directory.startsWith('integration-apps/'));
   if (examples.some((entry) => affected.has(entry.name))) {
     for (const entry of examples) builds.add(entry.name);
   }
@@ -145,7 +145,7 @@ export function resolveVerificationScope(changedFiles, { root = repoRoot, scope 
   const packageDirectories = packageNames.map((name) => byName.get(name).directory).sort();
   const typecheckNames = packageNames.filter((name) => {
     const entry = byName.get(name);
-    return entry.manifest.scripts?.typecheck && (!entry.directory.startsWith('examples/') || entry.directory === 'examples/react-vite-ssr');
+    return entry.manifest.scripts?.typecheck && (!entry.directory.startsWith('integration-apps/') || entry.directory === 'integration-apps/react-vite-ssr');
   });
   const buildDirectories = [...builds].map((name) => byName.get(name))
     .filter((entry) => entry.manifest.scripts?.build && entry.directory.startsWith('packages/'))

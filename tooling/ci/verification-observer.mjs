@@ -11,7 +11,7 @@ import { subsequent, termination, withCleanup } from './verification-failure.mjs
 
 // A reduced runner checkout can execute non-product commands without the
 // example. Captures always require the product owner's executable plan.
-const product = existsSync(new URL('../../examples/react-vite-ssr/tests/verify-background-starter.mjs', import.meta.url))
+const product = existsSync(new URL('../../integration-apps/react-vite-ssr/tests/verify-background-starter.mjs', import.meta.url))
   ? await import('./verification-product.mjs') : undefined;
 
 function matchesVitest(report, observed, command) {

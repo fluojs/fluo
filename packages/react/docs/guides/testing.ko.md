@@ -24,6 +24,6 @@ helper를 추가할 필요가 없습니다.
    `POST` → `303` → `GET` flow로 submit합니다.
 
 Executable reference는 [`src/render-policy.test.ts`](../../src/render-policy.test.ts), [`src/direct-page-return.test.ts`](../../src/direct-page-return.test.ts),
-[`packages/cli/src/commands/typegen-navigation.test.ts`](../../../cli/src/commands/typegen-navigation.test.ts), [`examples/react-vite-ssr/src/app.test.ts`](../../../../examples/react-vite-ssr/src/app.test.ts),
-[`examples/react-vite-ssr/src/hydration.test.ts`](../../../../examples/react-vite-ssr/src/hydration.test.ts),
-[`examples/react-vite-ssr/tests/production-hydration.spec.ts`](../../../../examples/react-vite-ssr/tests/production-hydration.spec.ts)입니다.
+[`packages/cli/src/commands/typegen-navigation.test.ts`](../../../cli/src/commands/typegen-navigation.test.ts), [`integration-apps/react-vite-ssr/src/app.test.ts`](../../../../integration-apps/react-vite-ssr/src/app.test.ts),
+[`integration-apps/react-vite-ssr/src/hydration.test.ts`](../../../../integration-apps/react-vite-ssr/src/hydration.test.ts),
+[`integration-apps/react-vite-ssr/tests/production-hydration.spec.ts`](../../../../integration-apps/react-vite-ssr/tests/production-hydration.spec.ts)입니다.

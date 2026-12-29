@@ -18,6 +18,7 @@ const historyPath = 'packages/react/src/client/history.ts';
 const providerPath = 'packages/react/src/client/provider.ts';
 const guardPath = 'packages/react/src/client/navigation-guard.ts';
 const dispatchPath = 'packages/http/src/dispatch/dispatch-response-policy.ts';
+const applicationPath = 'integration-apps/react-vite-ssr/src/app.test.ts';
 const mediaType = 'application/vnd.fluo.react-navigation+json;v=2';
 
 function property(object, name) {
@@ -47,6 +48,14 @@ function findNodes(root, predicate) {
 export function enforceReactNavigationPayloadContract(
   readText = (path) => readFileSync(resolve(repoRoot, path), 'utf8'),
 ) {
+  const application = ts.createSourceFile(applicationPath, readText(applicationPath), ts.ScriptTarget.Latest, true);
+  const navigationRequest = findNode(application, node => ts.isCallExpression(node)
+    && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === 'header'
+    && node.arguments.length === 2 && ts.isStringLiteral(node.arguments[0]) && node.arguments[0].text === 'Accept'
+    && ts.isStringLiteral(node.arguments[1]) && node.arguments[1].text === mediaType);
+  if (!navigationRequest) {
+    throw new Error(`React navigation integration requests must exercise ${mediaType} in ${applicationPath}.`);
+  }
   const client = ts.createSourceFile(clientPath, readText(clientPath), ts.ScriptTarget.Latest, true);
   const server = ts.createSourceFile(serverPath, readText(serverPath), ts.ScriptTarget.Latest, true);
   const transfer = ts.createSourceFile(transferPath, readText(transferPath), ts.ScriptTarget.Latest, true);

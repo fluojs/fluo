@@ -109,5 +109,5 @@ Use a real Node.js listener for the custom HTTP method portability check. Virtua
 
 - `packages/testing/src/module.test.ts`
 - `packages/testing/src/portability/error-representation-portability.ts`
-- `examples/minimal/src/app.test.ts`
-- `examples/auth-jwt-passport/src/app.test.ts`
+- `integration-apps/minimal/src/app.test.ts`
+- `integration-apps/auth-jwt-passport/src/app.test.ts`

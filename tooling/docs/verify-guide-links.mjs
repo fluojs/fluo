@@ -145,7 +145,7 @@ export function verifyGuideLinks(readText) {
 }
 
 function verifyCheckpoints(readText) {
-  const root = 'examples/fluo-blog';
+  const root = 'integration-apps/fluo-blog';
   const { scripts } = JSON.parse(readText(`${root}/package.json`));
   const steps = Object.entries(scripts).filter(([name]) => /^build:\d{2}$/u.test(name)).sort()
     .map(([name, script]) => {
@@ -158,7 +158,7 @@ function verifyCheckpoints(readText) {
   if (!steps.length) throw new Error('Missing checkpoint scripts');
 
   let reference;
-  for (const path of ['examples/fluo-blog/README.ko.md', 'examples/fluo-blog/README.md']) {
+  for (const path of ['integration-apps/fluo-blog/README.ko.md', 'integration-apps/fluo-blog/README.md']) {
     const markdown = readText(path);
     const blocks = [...markdown.matchAll(/^```(\w*)\n([\s\S]*?)^```[ \t]*$/gmu)];
     const outline = blocks.find(([, type]) => type === 'text')?.[2] ?? '';

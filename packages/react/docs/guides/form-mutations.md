@@ -40,7 +40,7 @@ This shared runtime seam does not itself generate contracts or recover erased DT
 
 Use a native HTML form when a React page needs a mutation that remains functional before hydration or
 with client JavaScript disabled. Submit to an ordinary `@Post(...)` route rather than creating a
-React-owned action transport. The runnable `examples/react-vite-ssr/` slice uses
+React-owned action transport. The runnable `integration-apps/react-vite-ssr/` slice uses
 `multipart/form-data`, which lets the browser provide the multipart boundary while the existing
 adapter and `@RequestDto(...)` body-binding path materialize the fields.
 

@@ -18,7 +18,7 @@ export function* reactTypegenCommands(root = repository) {
 
 /** Generate missing example artifacts; preserve every existing artifact and its check result. */
 export function prepareReactTypegen(root = repository) {
-  const cwd = resolve(root, 'examples/react-vite-ssr');
+  const cwd = resolve(root, 'integration-apps/react-vite-ssr');
   const run = (args) => spawnSync(process.execPath, args, { cwd, stdio: 'inherit' });
   const missing = [];
   const created = [];

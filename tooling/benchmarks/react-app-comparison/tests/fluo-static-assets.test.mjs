@@ -134,7 +134,7 @@ async function exercise() {
     assert.equal(compressions, 2, 'instances own independent encodings');
     delete process.env.NODE_ENV;
     const { createReactViteExampleModule } = await vite.ssrLoadModule(
-      fileURLToPath(new URL('../../../examples/react-vite-ssr/src/app.ts', suite)),
+      fileURLToPath(new URL('../../../integration-apps/react-vite-ssr/src/app.ts', suite)),
     );
     const ExampleModule = createReactViteExampleModule({ manifest, clientDirectory: client });
     const example = await start(ExampleModule);

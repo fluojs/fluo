@@ -32,7 +32,7 @@ explicit lifetime boundaries.
 
 ## Matrix and execution are separate
 
-[`product-acceptance-matrix.json`](../../examples/react-vite-ssr/tests/product-acceptance-matrix.json)
+[`product-acceptance-matrix.json`](../../integration-apps/react-vite-ssr/tests/product-acceptance-matrix.json)
 contains 20 mandatory journey rows. Each records success/failure/cancellation,
 framework/application owner, source/test paths, prerequisites, implementation
 classification and actual surfaces. Shipped source classification is not an
@@ -57,7 +57,7 @@ absolute directory; retain failed/partial attempts.
 
 ```sh
 node --test tooling/ci/react-product-acceptance.test.mjs
-node --test examples/react-vite-ssr/tests/reliability-handoff.test.mjs
+node --test integration-apps/react-vite-ssr/tests/reliability-handoff.test.mjs
 node tooling/ci/react-product-acceptance.mjs capture tooling "$TOOLING_OUTPUT"
 node tooling/ci/react-product-acceptance.mjs capture starters "$STARTER_OUTPUT"
 node tooling/ci/react-product-acceptance.mjs capture soak "$SOAK_OUTPUT"
@@ -74,7 +74,7 @@ driver entry is:
 
 ```sh
 FLUO_PRODUCT_ACCEPTANCE=1 FLUO_BACKGROUND_EVIDENCE="$PACKED_OUTPUT" \
-  node examples/react-vite-ssr/tests/verify-background-starter.mjs
+  node integration-apps/react-vite-ssr/tests/verify-background-starter.mjs
 ```
 
 It does not replace full canonical CI or authorize remote operations. The
@@ -87,7 +87,7 @@ The executable consumer interface is:
 
 ```sh
 node tooling/ci/react-product-acceptance.mjs \
-  examples/react-vite-ssr/tests/product-acceptance-matrix.json \
+  integration-apps/react-vite-ssr/tests/product-acceptance-matrix.json \
   "$PRODUCT_RECEIPT" "$ARTIFACT_ROOT"
 ```
 

@@ -57,4 +57,4 @@ Existing `@fluojs/passport` imports remain aliases of these classes, decorators 
 
 ## Evidence
 
-[Auth & JWT Contract](../../docs/architecture/auth-and-jwt.md), [runnable example](../../examples/auth-jwt-passport), [`auth-http.compatibility.test.ts`](../passport/src/auth-http.compatibility.test.ts), and the retained [Passport regression suite](../passport/src) cover canonical and compatibility behavior.
+[Auth & JWT Contract](../../docs/architecture/auth-and-jwt.md), [runnable example](../../integration-apps/auth-jwt-passport), [`auth-http.compatibility.test.ts`](../passport/src/auth-http.compatibility.test.ts), and the retained [Passport regression suite](../passport/src) cover canonical and compatibility behavior.

@@ -20,7 +20,7 @@ function parseConfig(relativeConfigPath: string): ts.ParsedCommandLine {
 }
 
 describe('repository source aliases', () => {
-  it.each(['examples/tsconfig.json', 'tooling/benchmarks/http-comparison/tsconfig.json'])(
+  it.each(['integration-apps/tsconfig.json', 'tooling/benchmarks/http-comparison/tsconfig.json'])(
     'resolves moved Node platform entrypoints from source with cold dist for %s',
     (relativeConfigPath) => {
       const parsedConfig = parseConfig(relativeConfigPath);

@@ -51,12 +51,12 @@ function invocation({ scope, root }, { argv, cwd, surface }) {
     return { cwd, args: ['test', '--config', 'playwright.config.ts'] };
   }
   if (scope === 'product' && argv[2] === 'test:reliability') {
-    return { cwd: join(root, 'examples/react-vite-ssr'),
+    return { cwd: join(root, 'integration-apps/react-vite-ssr'),
       args: ['test', '--config', 'playwright.reliability.config.ts', ...argv.slice(3)] };
   }
   if (argv.includes('playwright') && surface) {
     const args = argv.slice(argv.indexOf('playwright') + 1);
-    if (scope === 'product') return { cwd: join(root, 'examples/react-vite-ssr'), args };
+    if (scope === 'product') return { cwd: join(root, 'integration-apps/react-vite-ssr'), args };
     if (scope.startsWith('packed:')) return { cwd, args };
   }
   throw new TypeError(`Playwright invocation owner: ${scope}`);
@@ -135,7 +135,7 @@ export function verifyBrowserResults(root, receipt, observations) {
       for (const spec of suite.specs ?? []) {
         for (const [index, test] of spec.tests.entries()) {
           const result = test.results[0];
-          const file = (prefix ? 'examples/react-vite-ssr/tests/' : 'tests/') + (spec.file ?? suite.file);
+          const file = (prefix ? 'integration-apps/react-vite-ssr/tests/' : 'tests/') + (spec.file ?? suite.file);
           const identity = key(check.id, { file, name: spec.title, project: test.projectName, status: result.status });
           const observed = cases.get(identity);
           if (!cases.delete(identity)) throw new TypeError('browser execution inventory');

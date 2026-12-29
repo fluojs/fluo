@@ -302,8 +302,8 @@ guard, interceptor, middleware, scope, redirect, error, cancellation, header 경
 `packages/react/src/client-navigation-payload.test.ts`는 browser parsing, cookie-bearing request,
 rejection, non-reuse, cancellation을 실행합니다. `packages/react/src/client.test.ts`는
 public router store의 history, stale result, fallback을
-검증합니다. `examples/react-vite-ssr/src/app.test.ts`는 DTO validation을 검증하고 이 테스트와
-`examples/react-vite-ssr/tests/production-hydration.spec.ts`는 manifest-bound destination,
+검증합니다. `integration-apps/react-vite-ssr/src/app.test.ts`는 DTO validation을 검증하고 이 테스트와
+`integration-apps/react-vite-ssr/tests/production-hydration.spec.ts`는 manifest-bound destination,
 browser rendering, 일반 HTML 및 JavaScript-disabled document 동작을 실행합니다.
 `packages/http/src/dispatch/dispatch-response-policy.test.ts`와
 `packages/http/src/dispatch/dispatcher.test.ts`는 final response grant의 허용·거부를 검증합니다.
@@ -352,7 +352,7 @@ settlement이지 paint나 SDK disposal receipt가 아닙니다. Auth 철회는 �
 이미 승인된 화면을 남길 수 있습니다. Cross-tab cookie 감지를 보장하지 않습니다.
 내부 provider session lease는 후속 independent interaction을 위한 경계이며 별도
 public notification 경로가 아닙니다. [Migration](../getting-started/migrate-react-session-composition.ko.md)과
-`examples/react-vite-ssr/tests/session-transition.spec.ts`의 real-surface acceptance fixture를
+`integration-apps/react-vite-ssr/tests/session-transition.spec.ts`의 real-surface acceptance fixture를
 참고하세요. 전체 제품·soak acceptance는 #3879/#3886이 계속 소유합니다.
 
 ## Progressive native HTTP forms

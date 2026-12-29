@@ -118,6 +118,6 @@ Module exports remain authoritative when a designated service class comes from a
 
 ## Examples
 
-- [examples/minimal](../../examples/minimal): Smallest possible bootstrap.
-- [examples/realworld-api](../../examples/realworld-api): Full application with complex module wiring.
+- [integration-apps/minimal](../../integration-apps/minimal): Smallest possible bootstrap.
+- [integration-apps/realworld-api](../../integration-apps/realworld-api): Full application with complex module wiring.
 - [packages/runtime/src/bootstrap.test.ts](./src/bootstrap.test.ts): Behavioral tests for bootstrap phases.

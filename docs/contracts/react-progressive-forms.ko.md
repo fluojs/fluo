@@ -200,7 +200,7 @@ Fresh POST/follow-up 401·403은 이전 화면을 무조건 보존하지 않고 
 [HTTP error representation](../architecture/http-error-representations.ko.md)이
 계속 governing companion입니다. [사용 guide](../guides/react-user-concepts.ko.md),
 [consumer migration](../getting-started/migrate-react-progressive-forms.ko.md),
-[실행 가능한 example](../../examples/react-vite-ssr/README.ko.md)을 함께 보세요.
+[실행 가능한 example](../../integration-apps/react-vite-ssr/README.ko.md)을 함께 보세요.
 
 typed name/outcome은 같은 #3880 projection을 소비하며 background 작업도 같은 interaction을
 사용하고 #3882는 dirty/pending state로 opt-in navigation guard를

@@ -13,7 +13,7 @@ const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
  * output and installed dependencies. Generator sources are separate inputs.
  * No tracked artifact is regenerated during planning.
  */
-export const generatedConsumerGraph = (root, consumer = 'examples/react-vite-ssr') => {
+export const generatedConsumerGraph = (root, consumer = 'integration-apps/react-vite-ssr') => {
   const cwd = resolve(root, consumer);
   const manifestPath = resolve(cwd, 'package.json');
   const command = JSON.parse(readFileSync(manifestPath, 'utf8')).scripts.typegen;
@@ -68,7 +68,7 @@ export const deriveGeneratedConflicts = (observations, graph) => {
     }
     const text = `${title}\n${body}`;
     const references = [
-      ...(text.match(/(?:\.agents|packages|examples|tooling|docs)\/[A-Za-z0-9_./*-]+/gu) ?? []),
+      ...(text.match(/(?:\.agents|packages|integration-apps|tooling|docs)\/[A-Za-z0-9_./*-]+/gu) ?? []),
       ...(text.match(/\b[A-Za-z0-9_.-]+\.(?:json|yaml|yml)\b/gu) ?? []),
     ];
     return { issue, issue_digest: issueDigest({ title, body }), paths: paths.filter((path) => references.some((reference) => {

@@ -81,7 +81,7 @@ journey's separate success, failure, cancellation and verification surface.
 | `@fluojs/react/experimental/rsc` | Compatibility diagnostics, application-supplied RSC manifest seams, Flight responses, and signed Server Function transport mounted on explicit HTTP endpoints. | **Experimental.** It is isolated from every stable entrypoint and is not a stable RSC or action promise. |
 
 For explicit destination loading, see the [navigation payload contract](../contracts/react-navigation-payload.md)
-and the [built Vite example](../../examples/react-vite-ssr/README.md). It leaves direct HTML
+and the [built Vite example](../../integration-apps/react-vite-ssr/README.md). It leaves direct HTML
 requests, JavaScript-disabled anchors, and HTTP redirects/errors server-owned; `Link` and existing
 router methods now render approved destinations without replacing the document.
 An opted-in link may reuse a server-granted identity-independent result once; ordinary navigation,
@@ -141,9 +141,9 @@ offers explicit document update. See the [production deployment recipe](./react-
 and [v1 migration](../getting-started/migrate-react-production-assets.md). Hosting retains
 old hashed assets for its chosen window; the framework does not provision a CDN.
 
-The runnable [`examples/react-vite-ssr`](../../examples/react-vite-ssr/README.md) remains the complete
+The runnable [`integration-apps/react-vite-ssr`](../../integration-apps/react-vite-ssr/README.md) remains the complete
 native-form and policy example. For SSR without generated client assets or hydration, use
-[`examples/react-stable-ssr`](../../examples/react-stable-ssr/README.md).
+[`integration-apps/react-stable-ssr`](../../integration-apps/react-stable-ssr/README.md).
 
 ## Session approval belongs to the existing router
 
@@ -200,8 +200,8 @@ Applications may build policies above the shipped seams, but those policies are 
 ## Related documentation
 
 - [`@fluojs/react` package contract](../../packages/react/docs/README.md)
-- [Stable SSR runnable example](../../examples/react-stable-ssr/README.md)
-- [Vite SSR, hydration, navigation, and native form runnable example](../../examples/react-vite-ssr/README.md)
+- [Stable SSR runnable example](../../integration-apps/react-stable-ssr/README.md)
+- [Vite SSR, hydration, navigation, and native form runnable example](../../integration-apps/react-vite-ssr/README.md)
 - [`@fluojs/http` package contract](../../packages/http/docs/README.md)
 - [React render policy decision](../architecture/react-render-policy-decorators.md)
 - [React RSC graduation policy](../contracts/react-rsc-graduation.md)

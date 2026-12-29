@@ -41,4 +41,4 @@ content, 입력, head, SSR fallback과 결정 권한을 철회합니다. 결정 
 Configured signed-out/forbidden과 legacy ordinary-document 기본값을 유지하며 auth refresh는
 POST를 replay하지 않습니다. [Owning navigation 계약](../contracts/react-navigation-payload.ko.md#navigation-permission),
 [forms 계약](../contracts/react-progressive-forms.ko.md#navigation-permission),
-[실행 example](../../examples/react-vite-ssr/README.ko.md#navigation-permission)을 참고하세요.
+[실행 example](../../integration-apps/react-vite-ssr/README.ko.md#navigation-permission)을 참고하세요.

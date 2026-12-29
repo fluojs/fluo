@@ -169,7 +169,7 @@ function fixtureReport(plan, taskId, { index, runner, scope, files, shard }) {
     const outer = command.argv;
     const argv = outer[0] === 'vitest' ? outer.slice(1)
       : outer[0] === 'test:verify' ? ['run', '--no-file-parallelism']
-      : scope === 'workspace' ? ['run', 'examples/react-vite-ssr']
+      : scope === 'workspace' ? ['run', 'integration-apps/react-vite-ssr']
       : scope === 'typegen' ? ['run', '-c', 'vitest.config.ts', ...files] : ['run'];
     const cwd = scope === 'workspace' ? root : scope === 'typegen' ? `${root}/packages/cli`
       : scope === 'packed' ? '/consumer' : `/tmp/fluo-${taskId}`;

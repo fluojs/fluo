@@ -21,7 +21,7 @@ validation 범위, 인증 판단, status와 응답 의미, 정적 asset, 사용�
 측정 전에 실제 production HTTP 및 browser에서 correctness를 통과해야 합니다.
 실패, sign-out, navigation도 같은 앱에서 관찰합니다. 아직 구현하지 않은 제품
 여정이나 측정할 수 없는 metric은 통과한 측정이 아닙니다. 기존
-[Vite SSR 예제](../../examples/react-vite-ssr/README.ko.md)는 더 작은
+[Vite SSR 예제](../../integration-apps/react-vite-ssr/README.ko.md)는 더 작은
 baseline이며 완전한 CRUD나 장시간 jukebox 동작의 독립적인 증거가 아닙니다.
 
 ## 측정과 판정
@@ -499,7 +499,7 @@ node tooling/benchmarks/react-app-comparison/src/client-delivery.mjs \
   --build-root tooling/benchmarks/react-app-comparison/apps/fluo \
   --output-dir tooling/benchmarks/react-app-comparison/results/issue-3884/<fresh-invocation>/fluo
 node tooling/benchmarks/react-app-comparison/src/client-delivery.mjs \
-  --build-root examples/react-vite-ssr --lockfile pnpm-lock.yaml \
+  --build-root integration-apps/react-vite-ssr --lockfile pnpm-lock.yaml \
   --output-dir tooling/benchmarks/react-app-comparison/results/issue-3884/<fresh-invocation>/example
 ```
 

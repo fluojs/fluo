@@ -39,7 +39,7 @@ describe('@fluojs/vite compatibility contract', () => {
         readManifest(new URL(`../../packages/${directory}/package.json`, import.meta.url)),
       ),
     );
-    const exampleManifest = await readManifest(new URL('../../examples/react-vite-ssr/package.json', import.meta.url));
+    const exampleManifest = await readManifest(new URL('../../integration-apps/react-vite-ssr/package.json', import.meta.url));
     const testingManifest = await readManifest(new URL('../../packages/testing/package.json', import.meta.url));
 
     expect(manifests.map((manifest) => manifest.devDependencies?.vitest)).toEqual(

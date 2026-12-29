@@ -95,5 +95,5 @@ Runtime-specific indicators are split by subpath. Use `@fluojs/terminus/node` fo
 
 ## Examples
 
-- `examples/ops-metrics-terminus/src/app.ts`: End-to-end integration of health and metrics.
+- `integration-apps/ops-metrics-terminus/src/app.ts`: End-to-end integration of health and metrics.
 - `packages/terminus/src/health-check.test.ts`: Demonstrates aggregation and assertion flow.

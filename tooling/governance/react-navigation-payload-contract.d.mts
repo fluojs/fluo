@@ -1,4 +1,6 @@
 export type ReactNavigationPayloadContractSource =
+  | 'integration-apps/react-vite-ssr/src/app.test.ts'
+  | 'packages/react/src/client/prefetch.ts'
   | 'packages/react/src/client/navigation-payload.ts'
   | 'packages/react/src/page-result.ts'
   | 'packages/react/src/navigation-payload.ts'

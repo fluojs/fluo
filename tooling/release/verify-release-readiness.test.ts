@@ -25,7 +25,7 @@ function releaseCheckout(baseApps = false) {
   };
   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
   put('tooling/ci/local-verification-manifest.json', readFileSync(new URL('../ci/local-verification-manifest.json', import.meta.url), 'utf8'));
-  for (const path of ['packages/core/value.test.ts', 'examples/minimal/value.test.ts', 'tooling/release/value.test.ts']) put(path);
+  for (const path of ['packages/core/value.test.ts', 'integration-apps/minimal/value.test.ts', 'tooling/release/value.test.ts']) put(path);
   if (baseApps) put('apps/docs/value.test.ts');
   git('init', '-q');
   git('add', '.');

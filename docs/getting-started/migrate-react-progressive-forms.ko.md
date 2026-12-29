@@ -74,7 +74,7 @@ cache write로 대체하지 마세요.
 
 ## Executable reference and evidence
 
-[공식 example](../../examples/react-vite-ssr/README.ko.md) 또는 clean React Vite starter를
+[공식 example](../../integration-apps/react-vite-ssr/README.ko.md) 또는 clean React Vite starter를
 사용합니다. production browser journey는 native POST/303/GET, correction, pending,
 authorization/CSRF, duplicate activation, uncertain completion, read-only recovery를
 검증합니다. example의 명시적 fault entry는 deterministic verification 전용이며 일반

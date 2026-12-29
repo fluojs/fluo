@@ -1685,7 +1685,7 @@ export function navigationSnapshotsFromGit(paths, runCommand = run, env = proces
     try {
       return readFileSync(absolutePath, 'utf8');
     } catch (error) {
-      if (error.code !== 'ENOENT' || !/^examples\/[^/]+\/README(?:\.ko)?\.md$/u.test(path)) {
+      if (error.code !== 'ENOENT' || !/^integration-apps\/[^/]+\/README(?:\.ko)?\.md$/u.test(path)) {
         throw error;
       }
       // A dangling symlink is not a deleted document.
@@ -3299,7 +3299,7 @@ function enforceRemovedRuntimeFactoryNamesNotUsedInDocs() {
   const markdownFiles = [
     ...collectMarkdownFiles('docs'),
     ...collectMarkdownFiles('packages'),
-    ...collectMarkdownFiles('examples'),
+    ...collectMarkdownFiles('integration-apps'),
   ];
 
   const violations = [];

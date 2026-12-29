@@ -135,7 +135,7 @@ optionalDependencies. Prerequisite builds include emitted declarations and
 explicit native/starter/browser/packed-consumer edges absent from package
 manifests. Packed/starter inventories and tooling declaration checks can require
 all package builds without selecting unrelated package tests. Selected examples
-retain the shared `examples/tsconfig.json` typecheck; filtering a workspace does
+retain the shared `integration-apps/tsconfig.json` typecheck; filtering a workspace does
 not narrow that shared compiler contract. The planner therefore builds the
 transitive package dependencies of every example without selecting additional tests.
 

@@ -8,7 +8,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 test('ordinary React browser collection: mixed suites -> lists only ordinary browser specs', (t) => {
-  const example = fileURLToPath(new URL('../../examples/react-vite-ssr/', import.meta.url));
+  const example = fileURLToPath(new URL('../../integration-apps/react-vite-ssr/', import.meta.url));
   const fixture = mkdtempSync(join(tmpdir(), 'react-browser-collection-'));
   t.after(() => rmSync(fixture, { recursive: true, force: true }));
   copyFileSync(join(example, 'playwright.config.ts'), join(fixture, 'playwright.config.ts'));

@@ -45,7 +45,7 @@ describe('@fluojs/openapi runtime support metadata', () => {
     // When: its declared Node.js engine range is read.
     // Then: it advertises the same support boundary rather than a broader one.
     const manifest = readFileSync(
-      new URL('../../../examples/openapi-multiple-documents/package.json', import.meta.url),
+      new URL('../../../integration-apps/openapi-multiple-documents/package.json', import.meta.url),
       'utf8',
     );
 

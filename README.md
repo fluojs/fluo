@@ -25,7 +25,7 @@
 
 **fluo** is a TypeScript backend framework built on TC39 standard decorators and explicit dependency injection. Build API servers with controllers, services, and modules, or connect React pages to the same HTTP pipeline for a full-stack application. Add database, authentication, and messaging packages as needed.
 
-[Quick Start](#quick-start) · [Choose Your Application](#choose-your-application) · [Documentation](./docs/README.md) · [Examples](./examples/README.md)
+[Quick Start](#quick-start) · [Choose Your Application](#choose-your-application) · [Documentation](./docs/README.md) · [Examples](https://github.com/fluojs/examples)
 
 ## Quick Start
 
@@ -154,7 +154,7 @@ Find packages by what you want to add to your app. The [package chooser](./docs/
 | Add a capability to an existing app | [Task guides](https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/guides/index.mdx) and the [package chooser](./docs/reference/package-chooser.md). |
 | Check APIs, defaults, and support | Use the [documentation map](./docs/README.md) to find the owning contract and package README. |
 | Implement or review with AI | Read [AI Context](./docs/CONTEXT.md), then the documentation map/package chooser, the owning contract, and implementation, test, and execution evidence. |
-| Compare runnable code | Check each app's environment and verification scope in the [examples catalog](./examples/README.md). |
+| Compare runnable code | Check each app's environment and verification scope in the [examples catalog](https://github.com/fluojs/examples). |
 
 The HTTP exercise starts from the repository checkpoints, not a CLI-generated app.
 

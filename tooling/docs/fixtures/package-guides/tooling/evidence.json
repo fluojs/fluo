@@ -24,7 +24,7 @@
       "npx biome check tooling/docs/fixtures/package-guides/tooling -> clean"
     ],
     "unexecuted": [
-      "Direct SSR rendering through the dispatcher (Test.createApp with renderPage) is not executed in this fixture because the react/react-dom peers are not resolvable from tooling/**; upstream executed evidence: packages/react/src/dispatcher-ssr.test.ts and examples/react-stable-ssr/src/app.test.ts",
+      "Direct SSR rendering through the dispatcher (Test.createApp with renderPage) is not executed in this fixture because the react/react-dom peers are not resolvable from tooling/**; upstream executed evidence: packages/react/src/dispatcher-ssr.test.ts and integration-apps/react-stable-ssr/src/app.test.ts",
       "@fluojs/react/client browser navigation, @fluojs/react/vite manifest parsing, and @fluojs/react/experimental/rsc surfaces (covered upstream by packages/react/src/client-destination-rejection.test.ts, packages/react/src/vite.test.ts, packages/react/src/experimental/*)"
     ]
   },

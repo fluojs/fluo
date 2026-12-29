@@ -13,7 +13,7 @@ The react fixture deliberately does **not** import `react` directly: the
 inside `packages/react` and `packages/studio` dependency contexts), so the
 react fixture covers the runtime-neutral seams (metadata, module registration,
 page catalog, typegen) and leaves direct SSR execution to `packages/react`'s
-own suite (`src/dispatcher-ssr.test.ts`) and `examples/react-stable-ssr`.
+own suite (`src/dispatcher-ssr.test.ts`) and `integration-apps/react-stable-ssr`.
 
 ## File manifest
 
@@ -109,8 +109,8 @@ Commands run from the worktree root (`docs-foundation` @ `e0c73126e`):
   resolvable from `tooling/**`; no Vite build assets; browser surfaces).
   Upstream executed evidence: `packages/react/src/dispatcher-ssr.test.ts`,
   `packages/react/src/render-policy.test.ts`,
-  `packages/react/src/experimental/*`, `examples/react-stable-ssr/`,
-  `examples/react-vite-ssr/`.
+  `packages/react/src/experimental/*`, `integration-apps/react-stable-ssr/`,
+  `integration-apps/react-vite-ssr/`.
 - **CLI end-to-end commands** (`runCli`, `runNewCommand`,
   `runInspectCommand`, `runTypegenCommand`, `fluo dev --studio`, `fluo
   migrate`): not executed here because their module loading resolves

@@ -372,6 +372,35 @@ describe('declared package production inputs', () => {
     expect(() => assertProductionInputsPreserved(previous, fixture.load())).toThrow(/removed command\/runtime definition/u);
   });
 
+  it('accepts a private example move only with its original command definition and no old files', () => {
+    const fixture = declaredFixture();
+    const original = 'examples/sample/package.json';
+    const destination = 'integration-apps/sample/package.json';
+    const manifest = { name: 'sample', private: true, scripts: { test: 'vitest run' } };
+    fixture.files.set(original, JSON.stringify(manifest));
+    fixture.data.manifests[original] = productionManifestDigest(manifest);
+    const previous = fixture.load();
+    fixture.files.delete(original);
+    delete fixture.data.manifests[original];
+    const verify = () => assertProductionInputsPreserved(previous, fixture.load());
+
+    expect(verify).toThrow(/removed command/u);
+    const changed = { ...manifest, scripts: {} };
+    fixture.files.set(destination, JSON.stringify(changed));
+    fixture.data.manifests[destination] = productionManifestDigest(changed);
+    expect(verify).toThrow(/removed command/u);
+    fixture.files.set(destination, JSON.stringify(manifest));
+    fixture.data.manifests[destination] = productionManifestDigest(manifest);
+    fixture.files.set('examples/sample/src/main.ts', 'export {};');
+    expect(verify).toThrow(/removed command/u);
+    fixture.files.delete('examples/sample/src/main.ts');
+    expect(verify).not.toThrow();
+    const moved = fixture.load();
+    fixture.files.delete(destination);
+    delete fixture.data.manifests[destination];
+    expect(() => assertProductionInputsPreserved(moved, fixture.load())).toThrow(/removed command/u);
+  });
+
   it('allows a retired private app only after its entire tracked directory is removed', () => {
     const fixture = declaredFixture();
     const path = 'apps/site/package.json';

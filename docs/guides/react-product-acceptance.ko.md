@@ -30,7 +30,7 @@ OS discard는 명시적인 lifetime boundary입니다.
 
 ## Matrix와 실행은 별개
 
-[`product-acceptance-matrix.json`](../../examples/react-vite-ssr/tests/product-acceptance-matrix.json)은
+[`product-acceptance-matrix.json`](../../integration-apps/react-vite-ssr/tests/product-acceptance-matrix.json)은
 필수 journey 20행을 포함합니다. 각 행에 success/failure/cancellation,
 framework/application owner, source/test 경로, prerequisite, 구현 분류와 실제
 surface를 기록합니다. Shipped source 분류는 실행 PASS가 아닙니다. Consumer는
@@ -54,7 +54,7 @@ source dist를 차용하지 않습니다. 아래 output은 매번 새 absolute d
 
 ```sh
 node --test tooling/ci/react-product-acceptance.test.mjs
-node --test examples/react-vite-ssr/tests/reliability-handoff.test.mjs
+node --test integration-apps/react-vite-ssr/tests/reliability-handoff.test.mjs
 node tooling/ci/react-product-acceptance.mjs capture tooling "$TOOLING_OUTPUT"
 node tooling/ci/react-product-acceptance.mjs capture starters "$STARTER_OUTPUT"
 node tooling/ci/react-product-acceptance.mjs capture soak "$SOAK_OUTPUT"
@@ -70,7 +70,7 @@ journey 및 독립 production A/B deployment를 실행합니다. 명시적 drive
 
 ```sh
 FLUO_PRODUCT_ACCEPTANCE=1 FLUO_BACKGROUND_EVIDENCE="$PACKED_OUTPUT" \
-  node examples/react-vite-ssr/tests/verify-background-starter.mjs
+  node integration-apps/react-vite-ssr/tests/verify-background-starter.mjs
 ```
 
 이 명령은 full canonical CI를 대체하거나 remote operation을 승인하지 않습니다.
@@ -83,7 +83,7 @@ historical benchmark를 수집하거나 Frida를 활성화하지 않습니다.
 
 ```sh
 node tooling/ci/react-product-acceptance.mjs \
-  examples/react-vite-ssr/tests/product-acceptance-matrix.json \
+  integration-apps/react-vite-ssr/tests/product-acceptance-matrix.json \
   "$PRODUCT_RECEIPT" "$ARTIFACT_ROOT"
 ```
 

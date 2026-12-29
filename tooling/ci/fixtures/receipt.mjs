@@ -10,9 +10,9 @@ export function verificationInputs(root) {
   const inputs = [
     ...manifest.tasks.flatMap(task => task.commands.flatMap(command => command.argv.filter(arg => arg.includes('.test.')))),
     ...manifest.testOwners.next, 'packages/leaf/src/index.test.ts', 'packages/leaf/src/other.test.ts',
-    'packages/studio/tests/viewer.spec.ts', 'examples/react-vite-ssr/src/app.test.ts',
+    'packages/studio/tests/viewer.spec.ts', 'integration-apps/react-vite-ssr/src/app.test.ts',
     ...Object.entries(browserFiles).filter(([id]) => id.endsWith('-browser') && id !== 'soak-browser')
-      .flatMap(([, files]) => files.map(file => `examples/react-vite-ssr/tests/${file}`)), 'tooling/ci/first.test.ts', 'tooling/ci/second.test.ts',
+      .flatMap(([, files]) => files.map(file => `integration-apps/react-vite-ssr/tests/${file}`)), 'tooling/ci/first.test.ts', 'tooling/ci/second.test.ts',
     'tooling/ci/prepared-build.test.mjs', '.agents/skills/execute-lane/scripts/guard.test.mjs',
     'packages/cli/src/new/templates/react-vite-ssr/src/app.test.ts.ejs',
     ...[...browserFiles['packed-dev'], ...browserFiles['packed-deployment']]

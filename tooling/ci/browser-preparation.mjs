@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
-import { spawnOwnedCommand } from '../../examples/react-vite-ssr/tests/verify-background-starter.mjs';
+import { spawnOwnedCommand } from '../../integration-apps/react-vite-ssr/tests/verify-background-starter.mjs';
 import { claimEvidenceRoot, createCommandEvidence } from './command-evidence.mjs';
 
 export class BrowserPreparationError extends TypeError {
@@ -35,7 +35,7 @@ export function prepareBrowserCommand(root, command) {
   requireInput(env && ['ordinary', 'form', 'reliability', 'soak'].includes(env.FLUO_BROWSER_SUITE),
     `${command.id}: missing/invalid FLUO_BROWSER_SUITE`);
   let example;
-  try { example = realpathSync(resolve(root, 'examples/react-vite-ssr')); }
+  try { example = realpathSync(resolve(root, 'integration-apps/react-vite-ssr')); }
   catch (error) { throw new BrowserPreparationError(`${command.id}: example checkout unavailable: ${error.message}`); }
   const read = (path) => {
     try {
@@ -59,7 +59,7 @@ export function prepareBrowserCommand(root, command) {
   requireInput(report === resolve(env.FLUO_BROWSER_OUTPUT, command.browserReport),
     `${command.id}: report path mismatch`);
   const wrapper = resolve(root, 'tooling/ci/browser-playwright.config.mjs');
-  requireInput(Array.isArray(command.args) && command.args.includes(relative(resolve(root, 'examples/react-vite-ssr'), wrapper)),
+  requireInput(Array.isArray(command.args) && command.args.includes(relative(resolve(root, 'integration-apps/react-vite-ssr'), wrapper)),
     `${command.id}: missing prepared package-local config`);
   let wrapperDigest;
   try { wrapperDigest = digest(readFileSync(wrapper)); }

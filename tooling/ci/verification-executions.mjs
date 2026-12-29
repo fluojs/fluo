@@ -50,7 +50,7 @@ function suitesFor({ executable, argv, env }, catalog, projects) {
     if (argv[2] === 'starters') return generatedSuites(catalog, true, true);
     // The domain owner checks exact case × engine contracts. Its normal and
     // reliability deployments deliberately exercise some of the same files.
-    return [['vitest', 'workspace', catalog.examples.filter(file => file.startsWith('examples/react-vite-ssr/'))],
+    return [['vitest', 'workspace', catalog.examples.filter(file => file.startsWith('integration-apps/react-vite-ssr/'))],
       ['playwright', 'product', catalog.react]];
   }
   if (executable !== 'pnpm') return [];

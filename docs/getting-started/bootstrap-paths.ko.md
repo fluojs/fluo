@@ -45,7 +45,7 @@ Factory는 설정된 CORS, global prefix(`globalPrefixExclude` 포함), security
 Factory 생성 실패는 확보한 runtime 자원, lifecycle instance, 전달된 adapter, container를 정리합니다. Readiness, listen, startup logging, shutdown registration 실패 시 `app.close('bootstrap-failed')`를 호출하며 cleanup이나 logger가 실패해도 원래 오류를 보존합니다. Node registration은 부분 설치된 handler를 rollback합니다. Custom host registration은 unregister callback을 반환하기 전의 rollback을 직접 소유합니다. Signal 기반 timeout/실패는 로그와 `process.exitCode`로 보고하며 최종 프로세스 종료는 호스트가 소유합니다. [Lifecycle 계약](../architecture/lifecycle-and-shutdown.ko.md)을 참고하세요.
 
 - `generated-app`: 생성 프로젝트 안에서 registry 의존성과 `fluo dev`/`fluo build`/`fluo start` script를 사용해 [설정 명령](./quick-start.ko.md)을 실행합니다. 기능 추가 시 `ConfigModule`, `GreetingModule`, `HealthModule.forRoot()`와 테스트를 보존합니다.
-- `repository-example`: `examples/fluo-blog/00-start`는 workspace 의존성, 저장소 패키지 빌드, 번호별 checkpoint script를 사용합니다. `examples/minimal`은 별도의 명시적 조립 예제입니다. 어느 쪽도 생성 스타터를 통째로 교체하는 파일이 아닙니다.
+- `repository-example`: `integration-apps/fluo-blog/00-start`는 workspace 의존성, 저장소 패키지 빌드, 번호별 checkpoint script를 사용합니다. `integration-apps/minimal`은 별도의 명시적 조립 예제입니다. 어느 쪽도 생성 스타터를 통째로 교체하는 파일이 아닙니다.
 - 표준 decorator transform을 유지하고 `experimentalDecorators`/`emitDecoratorMetadata`는 비활성화합니다. Metadata는 decorated declaration 평가 전에 존재해야 합니다. 호스트/transform이 `Symbol.metadata`를 제공하지 않으면 해당 선언 평가 전에 `@fluojs/core`의 공개 `ensureMetadataSymbol()`을 호출합니다. 진입점 본문의 호출은 static import보다 먼저 실행될 수 없으므로 이 준비가 필요한 custom bootstrap은 decorated module을 로드하기 전에 준비해야 합니다. [Decorator 계약](../architecture/decorators-and-metadata.ko.md)을 참고하고, 동작 중인 스타터의 import나 도구 설정을 일괄 교체하지 않습니다.
 - `ConfigModule.forRoot(...)`는 동기적으로 config provider를 등록합니다. Config 로딩과 전달된 동기 schema 검증은 bootstrap 중 `ConfigService`를 resolve할 때 listen 전에 수행됩니다. 명시적 `ConfigModule.load(...)`는 호출 시 실행됩니다. Adapter 입력이 config에 의존하면 adapter 생성 전에 preload와 검증을 마치고 같은 snapshot을 `envFilePaths: []`로 등록합니다. `ConfigService`와 `CONFIG_RELOADER`는 하나의 `ConfigModule.forRoot(...)` 등록을 공유하며, `ConfigReloadManager.create(...)`는 standalone 대안입니다. 명시적인 `envFilePaths` 목록이 우선하며 낮은 우선순위에서 높은 우선순위 순으로 적용됩니다. `[]`는 항상 파일 로드를 해제합니다. 목록을 생략하면 `cwd`를 명시했거나, `watch: true`이거나, `defaults`, `processEnv`, `runtimeOverrides`를 모두 전달하지 않았을 때만 `<cwd>/.env`를 읽습니다. Schema 실패는 `INVALID_CONFIG`로 load를 거절하며, 생성 스타터에는 엄격한 port schema가 없습니다. [설정 규칙](../architecture/config-and-environments.ko.md)을 참고하세요.
 - Port 파싱은 애플리케이션 정책입니다. CLI는 `Number.parseInt(..., 10)`를 사용하고 결과가 유한하지 않으면 `3000`으로 fallback합니다(`3000oops`는 `3000`). FluoBlog checkpoint는 이 fallback 없이 `Number(process.env.PORT ?? '3000')`를 사용합니다(`3000oops`는 `NaN`). Fastify는 변환된 숫자 option을 `0..65535` 범위의 정수로 검증하며 `0`은 OS가 선택하는 port를 허용합니다. Fastify 자체는 `PORT`를 읽지 않습니다.
@@ -68,7 +68,7 @@ Factory 생성 실패는 확보한 runtime 자원, lifecycle instance, 전달된
 | Path | Role |
 | --- | --- |
 | `packages/cli/src/new/scaffold.ts` | Node logger/signal 의존성을 명시한 Node HTTP Factory 진입점과 config/greeting/health 등록을 생성합니다. |
-| `examples/minimal/src/main.ts` | Fastify adapter를 전달한 `FluoFactory.create(...)` 이후 `app.listen()`을 호출하는 명시적 저수준 조립입니다. 생성 스타터가 아닙니다. |
+| `integration-apps/minimal/src/main.ts` | Fastify adapter를 전달한 `FluoFactory.create(...)` 이후 `app.listen()`을 호출하는 명시적 저수준 조립입니다. 생성 스타터가 아닙니다. |
 | `packages/runtime/src/bootstrap.ts` | `FluoFactory.create(...)`, `FluoFactory.createApplicationContext(...)`, `FluoFactory.createMicroservice(...)`의 실제 구현입니다. |
 | `packages/platform-nodejs/src/index.ts` | 플랫폼이 소유하는 raw Node adapter, logging, filesystem, shutdown signal helper의 구현 소스입니다. |
 | `packages/platform-fastify/src/adapter.ts` | Fastify 경로의 `FastifyHttpApplicationAdapter.create(...)`를 노출합니다. |
@@ -108,6 +108,6 @@ Factory 생성 실패는 확보한 runtime 자원, lifecycle instance, 전달된
 - [Fastify 구현](../../packages/platform-fastify/src/adapter.ts)과 [테스트](../../packages/platform-fastify/src/adapter.test.ts): 숫자 검증, logging, listen, Node signal 연결.
 - [Runtime bootstrap](../../packages/runtime/src/bootstrap.ts)과 [테스트](../../packages/runtime/src/bootstrap.test.ts): 공통 초기화와 실패 정리.
 - [CLI scaffold](../../packages/cli/src/new/scaffold.ts)와 [테스트](../../packages/cli/src/new/scaffold.test.ts): 생성 import, 등록, script, port parser.
-- [명시적 minimal 진입점](../../examples/minimal/src/main.ts), [FluoBlog checkpoint 진입점](../../examples/fluo-blog/00-start/src/main.ts): 서로 다른 환경과 애플리케이션 정책.
+- [명시적 minimal 진입점](../../integration-apps/minimal/src/main.ts), [FluoBlog checkpoint 진입점](../../integration-apps/fluo-blog/00-start/src/main.ts): 서로 다른 환경과 애플리케이션 정책.
 
 지원되는 Node에서 의존성을 설치한 저장소 checkout을 기준으로 `pnpm exec vitest run --project tooling tooling/governance/verify-standard-decorator-docs.test.ts`는 저장소 decorator 문서를 검사합니다. 영문 전용 웹사이트는 `fluo-docs`에서 `pnpm verify`로 검사합니다. 이 검사는 locale 의미, 네트워크 동작, 최신 배포 패키지 내용을 증명하지 않으며 실제 범위별 실행과 한계는 별도로 기록합니다.

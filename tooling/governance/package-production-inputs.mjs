@@ -12,7 +12,7 @@ const fixtureModule = /\.test-fixture\.(?:mjs|cjs|js|jsx|ts|cts|mts|tsx)$/u;
 const hash = text => createHash('sha256').update(text).digest('hex');
 const definitionBatchSize = 32;
 const isWorkspaceManifest = file => file === 'package.json' ||
-  /^(?:packages|apps|examples|tooling)\/[^/]+\/package\.json$/u.test(file);
+  /^(?:packages|apps|examples|integration-apps|tooling)\/[^/]+\/package\.json$/u.test(file);
 const fail = message => { throw new TypeError(`${productionInputsPath}: ${message}`); };
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const covers = (scope, path) => scope.endsWith('/') ? path.startsWith(scope) : path === scope;
@@ -150,7 +150,7 @@ export function validatePackageProductionInputs({
   }
   rules(declaration.nonProduction, 'testsOnly');
   const privateAppManifests = manifests.filter(({ packageJsonPath, manifest }) =>
-    packageJsonPath.startsWith('apps/') && manifest.private === true
+    /^(?:apps|examples|integration-apps)\//u.test(packageJsonPath) && manifest.private === true
     && declaration.manifests[packageJsonPath] === productionManifestDigest(manifest)).map(item => item.packageJsonPath);
   return { declaration, manifests: publicManifests.filter(item => publicNames.includes(item.manifest.name)), privateAppManifests, files };
 }
@@ -159,7 +159,12 @@ export function assertProductionInputsPreserved(previous, current) {
   for (const path of Object.keys(previous.declaration.manifests)) {
     if (Object.hasOwn(current.declaration.manifests, path)) continue;
     const directory = path.slice(0, -'package.json'.length);
-    if (!previous.privateAppManifests.includes(path) || current.files.some(file => file.startsWith(directory))) {
+    const destination = path.replace(/^examples\//u, 'integration-apps/');
+    const movedExample = destination !== path && !Object.hasOwn(previous.declaration.manifests, destination)
+      && current.privateAppManifests.includes(destination)
+      && previous.declaration.manifests[path] === current.declaration.manifests[destination];
+    if ((!path.startsWith('apps/') && !movedExample) || !previous.privateAppManifests.includes(path)
+      || current.files.some(file => file.startsWith(directory))) {
       fail(`removed command/runtime definition ${path}`);
     }
   }

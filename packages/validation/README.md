@@ -112,5 +112,5 @@ Scalar values are not implicitly coerced. Safe extra enumerable own properties a
 
 - `packages/validation/src/validation.test.ts`
 - `packages/validation/src/mapped-types.test.ts`
-- `examples/realworld-api/src/users/create-user.dto.ts`
-- `examples/auth-jwt-passport/src/auth/login.dto.ts`
+- `integration-apps/realworld-api/src/users/create-user.dto.ts`
+- `integration-apps/auth-jwt-passport/src/auth/login.dto.ts`

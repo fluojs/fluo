@@ -43,7 +43,7 @@ pnpm --filter @fluojs/example-react-vite-ssr exec playwright install --with-deps
 REACT_VITE_FORM_TEST_SERVER=1 pnpm --filter @fluojs/example-react-vite-ssr build:reliability
 pnpm --filter @fluojs/example-react-vite-ssr typecheck
 FLUO_RELIABILITY_SEED=3886 pnpm --filter @fluojs/example-react-vite-ssr test:reliability
-node --test examples/react-vite-ssr/tests/reliability-handoff.test.mjs
+node --test integration-apps/react-vite-ssr/tests/reliability-handoff.test.mjs
 ```
 
 The config runs each engine without a Chrome channel override or retry. Seven
@@ -105,7 +105,7 @@ workload after a verified correction.
 FLUO_RELIABILITY_SOAK=1 FLUO_RELIABILITY_SOAK_MS=7200000 FLUO_RELIABILITY_SEED=3886 \
   pnpm --filter @fluojs/example-react-vite-ssr test:reliability --project chromium
 FLUO_RELIABILITY_STARTER=1 FLUO_BACKGROUND_EVIDENCE="$PWD/.omo/verification/issue-3886/packaged-<unique-run>" \
-  node examples/react-vite-ssr/tests/verify-background-starter.mjs
+  node integration-apps/react-vite-ssr/tests/verify-background-starter.mjs
 ```
 
 Create the unique packaged output directory before running. The driver installs
@@ -158,7 +158,7 @@ viewport screenshots are not substitutes. Unavailable hardware remains an
 explicit external verification requirement.
 
 ```sh
-node examples/react-vite-ssr/tests/reliability-handoff.mjs <handoff.json> <artifact-root>
+node integration-apps/react-vite-ssr/tests/reliability-handoff.mjs <handoff.json> <artifact-root>
 ```
 
 The output means collected evidence is complete for #3879 to review, not automatic
