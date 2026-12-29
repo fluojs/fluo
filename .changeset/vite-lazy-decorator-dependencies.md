@@ -1,5 +1,6 @@
 ---
+"@fluojs/studio": patch
 "@fluojs/vite": patch
 ---
 
-Keep the Vite package root and decorator plugin creation free of Node path and URL imports until a custom Babel config needs them.
+Defer Node built-in imports in the Vite decorator plugin used by Studio's build: load `node:url` only to convert custom Babel config file URLs and `node:path` only for path-based config error diagnostics.
