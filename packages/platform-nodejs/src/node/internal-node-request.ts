@@ -413,23 +413,23 @@ export function snapshotSimpleQueryRecord(query: unknown): QueryRecord | undefin
     return undefined;
   }
 
-  const snapshot: QueryRecord = {};
+  const entries: [string, string | string[]][] = [];
 
   for (const [key, value] of Object.entries(query)) {
     if (typeof value === 'string') {
-      snapshot[key] = value;
+      entries.push([key, value]);
       continue;
     }
 
     if (Array.isArray(value) && value.every((item) => typeof item === 'string')) {
-      snapshot[key] = [...value];
+      entries.push([key, [...value]]);
       continue;
     }
 
     return undefined;
   }
 
-  return snapshot;
+  return Object.fromEntries(entries);
 }
 
 /**

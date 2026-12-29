@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { createDeferredFrameworkRequestShell } from './internal-node-request.js';
+import {
+  createDeferredFrameworkRequestShell,
+  snapshotSimpleQueryRecord,
+} from './internal-node-request.js';
 
 describe('createDeferredFrameworkRequestShell', () => {
   it('snapshots Node transport metadata for every Node-backed adapter', () => {
@@ -168,5 +171,29 @@ describe('createDeferredFrameworkRequestShell', () => {
     expect(query).toEqual({});
     expect(request.cookies).toBe(cookies);
     expect(request.query).toBe(query);
+  });
+});
+
+describe('snapshotSimpleQueryRecord', () => {
+  it.each([
+    { name: 'a string', value: 'one', expected: 'one' },
+    { name: 'an array', value: ['one', 'two'], expected: ['one', 'two'] },
+  ])('snapshots an enumerable own __proto__ key containing $name', ({ value, expected }) => {
+    const snapshot = snapshotSimpleQueryRecord({ ['__proto__']: value });
+    if (!snapshot) {
+      throw new Error('Expected a simple query snapshot.');
+    }
+
+    if (Array.isArray(value)) {
+      value.splice(0, 1, 'mutated');
+    }
+
+    expect(Object.getOwnPropertyDescriptor(snapshot, '__proto__')).toEqual({
+      configurable: true,
+      enumerable: true,
+      value: expected,
+      writable: true,
+    });
+    expect(Object.getPrototypeOf(snapshot)).toBe(Object.prototype);
   });
 });

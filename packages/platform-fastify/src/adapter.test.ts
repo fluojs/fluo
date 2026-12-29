@@ -999,6 +999,18 @@ describe('@fluojs/platform-fastify', () => {
       expected: { encoded: 'host value', tag: ['one', 'two'] },
     },
     {
+      name: '__proto__ string stays an own key',
+      hostQuery: { ['__proto__']: 'one' },
+      search: 'source=url',
+      expected: { ['__proto__']: 'one' },
+    },
+    {
+      name: '__proto__ array order survives mutation',
+      hostQuery: { ['__proto__']: ['one', 'two'] },
+      search: 'source=url',
+      expected: { ['__proto__']: ['one', 'two'] },
+    },
+    {
       name: 'falls back to the URL for an undefined host value',
       hostQuery: { flag: undefined },
       search: 'flag',
@@ -1021,6 +1033,10 @@ describe('@fluojs/platform-fastify', () => {
         if (Array.isArray(tag)) {
           tag.splice(0, 1, 'mutated');
           query.encoded = 'mutated';
+        }
+        const ownProtoValue = Object.getOwnPropertyDescriptor(query, '__proto__')?.value;
+        if (Array.isArray(ownProtoValue)) {
+          ownProtoValue.splice(0, 1, 'mutated');
         }
         return context.request.query;
       }
@@ -1053,7 +1069,11 @@ describe('@fluojs/platform-fastify', () => {
       expect(nativeDispatch).toHaveBeenCalledOnce();
       expect(fallbackDispatch).not.toHaveBeenCalled();
       expect(response.statusCode).toBe(200);
-      expect(JSON.parse(response.body)).toEqual(expected);
+      const body = JSON.parse(response.body);
+      if (Object.hasOwn(expected, '__proto__')) {
+        expect(Object.hasOwn(body, '__proto__')).toBe(true);
+      }
+      expect(body).toEqual(expected);
     } finally {
       await adapter.close();
       await root.dispose();
