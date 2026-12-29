@@ -12,6 +12,7 @@ import {
   GraphQLSchema,
   GraphQLString,
   GraphQLUnionType,
+  graphql,
   isListType,
   isNonNullType,
   isObjectType,
@@ -85,6 +86,32 @@ function makeFieldDescriptor(
 }
 
 describe('GraphQL object field resolver reachability', () => {
+  it('rejects an unreachable field resolver target during schema creation and binds a reachable target', async () => {
+    // Given
+    const fields = { label: { type: GraphQLString } };
+    const reachableType = new GraphQLObjectType({ fields, name: 'ReachableLabelTarget' });
+    const unreachableType = new GraphQLObjectType({ fields, name: 'UnreachableLabelTarget' });
+    const rootDescriptor = makeRootDescriptor(reachableType);
+    const fieldDescriptor = makeFieldDescriptor(reachableType.name, 'label');
+    const container = new Container()
+      .register({ provide: rootDescriptor.token, useValue: { root: () => ({ label: 'default label' }) } })
+      .register({ provide: fieldDescriptor.token, useValue: { label: () => 'resolved label' } });
+
+    // When / Then: schema creation fails before any GraphQL operation runs.
+    expect(() =>
+      createCodeFirstSchema(deps, container, [
+        rootDescriptor,
+        { ...fieldDescriptor, typeName: unreachableType.name },
+      ]),
+    ).toThrow(/"UnreachableLabelTarget" is not reachable/);
+
+    // When / Then: changing only the target binds the registered resolver.
+    const schema = createCodeFirstSchema(deps, container, [rootDescriptor, fieldDescriptor]);
+    await expect(graphql({ schema, source: '{ root { label } }' })).resolves.toEqual({
+      data: { root: { label: 'resolved label' } },
+    });
+  });
+
   it('attaches a field resolver to an object type reachable through an existing object field', () => {
     // Given
     const nestedType = new GraphQLObjectType({
