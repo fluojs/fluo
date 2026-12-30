@@ -27,12 +27,15 @@ const transportState = vi.hoisted(() => ({
 
 const bullmqState = vi.hoisted(() => {
   const queues = new Map<string, { jobs: MockQueueJob[]; name: string }>();
-  const workers = new Map<string, {
-    active: Set<Promise<void>>;
-    closed: boolean;
-    failedListeners: FailedListener[];
-    processor: (job: MockQueueJob) => Promise<unknown>;
-  }>();
+  const workers = new Map<
+    string,
+    {
+      active: Set<Promise<void>>;
+      closed: boolean;
+      failedListeners: FailedListener[];
+      processor: (job: MockQueueJob) => Promise<unknown>;
+    }
+  >();
   let sequence = 0;
 
   async function dispatch(name: string, job: MockQueueJob): Promise<void> {
@@ -104,7 +107,11 @@ vi.mock('bullmq', () => ({
 
     async waitUntilReady(): Promise<void> {}
 
-    async add(_jobName: string, data: Record<string, unknown>, opts: MockQueueJob['opts'] = {}): Promise<{ id: string }> {
+    async add(
+      _jobName: string,
+      data: Record<string, unknown>,
+      opts: MockQueueJob['opts'] = {},
+    ): Promise<{ id: string }> {
       const job: MockQueueJob = {
         attemptsMade: 0,
         data,
@@ -148,7 +155,11 @@ vi.mock('bullmq', () => ({
 
 import { EmailChannel } from './channel.js';
 import { DEFAULT_EMAIL_QUEUE_WORKER_OPTIONS } from './constants.js';
-import { EmailNotificationQueueJob, EmailNotificationsQueueWorker, createEmailNotificationsQueueAdapter } from './queue.js';
+import {
+  EmailNotificationQueueJob,
+  EmailNotificationsQueueWorker,
+  createEmailNotificationsQueueAdapter,
+} from './queue.js';
 import { EmailModule } from './module.js';
 import { EmailService } from './service.js';
 import { EMAIL_OPTIONS } from './tokens.js';
@@ -254,7 +265,9 @@ class FailingLifecycleTransport implements EmailTransport {
 class SelectiveFailureEmailTransport implements EmailTransport {
   readonly sent: string[] = [];
 
-  async send(message: NormalizedEmailMessage): Promise<{ accepted: string[]; messageId: string; pending: []; rejected: [] }> {
+  async send(
+    message: NormalizedEmailMessage,
+  ): Promise<{ accepted: string[]; messageId: string; pending: []; rejected: [] }> {
     const subject = message.subject ?? '';
     this.sent.push(subject);
 
@@ -517,10 +530,14 @@ describe('EmailModule', () => {
     const firstService = await firstContainer.resolve(EmailService);
     const secondService = await secondContainer.resolve(EmailService);
 
-    await expect(firstService.send({ subject: 'First', text: 'first', to: ['recipient@example.com'] })).resolves.toMatchObject({
+    await expect(
+      firstService.send({ subject: 'First', text: 'first', to: ['recipient@example.com'] }),
+    ).resolves.toMatchObject({
       messageId: 'first@example.com-1',
     });
-    await expect(secondService.send({ subject: 'Second', text: 'second', to: ['recipient@example.com'] })).resolves.toMatchObject({
+    await expect(
+      secondService.send({ subject: 'Second', text: 'second', to: ['recipient@example.com'] }),
+    ).resolves.toMatchObject({
       messageId: 'second@example.com-2',
     });
     expect(factoryCalls).toEqual(['first@example.com', 'second@example.com']);
@@ -844,9 +861,7 @@ describe('EmailModule', () => {
     const standardMetadata = (EmailNotificationsQueueWorker as unknown as Record<symbol, Record<PropertyKey, unknown>>)[
       ensureMetadataSymbol()
     ];
-    const workerMetadata = standardMetadata?.[
-      Symbol.for('fluo.queue.standard.worker')
-    ];
+    const workerMetadata = standardMetadata?.[Symbol.for('fluo.queue.standard.worker')];
 
     expect(DEFAULT_EMAIL_QUEUE_WORKER_OPTIONS).toEqual({
       attempts: 3,
@@ -1621,7 +1636,9 @@ describe('EmailModule', () => {
         recipients: ['user@example.com'],
         subject: 'After lazy failure',
       }),
-    ).rejects.toThrowError(new EmailLifecycleError('Email delivery cannot start while the service lifecycle is stopped.'));
+    ).rejects.toThrowError(
+      new EmailLifecycleError('Email delivery cannot start while the service lifecycle is stopped.'),
+    );
     expect(create).toHaveBeenCalledTimes(1);
   });
 
@@ -1685,15 +1702,20 @@ describe('EmailModule', () => {
     const controller = new AbortController();
     const transport = new DelayedLifecycleTransport();
     const container = new Container();
-    container.register(...moduleProviders(EmailModule.forRoot({
-      defaultFrom: 'noreply@example.com',
-      transport,
-      verifyOnModuleInit: true,
-    })));
+    container.register(
+      ...moduleProviders(
+        EmailModule.forRoot({
+          defaultFrom: 'noreply@example.com',
+          transport,
+          verifyOnModuleInit: true,
+        }),
+      ),
+    );
     const service = await container.resolve(EmailService);
     await service.onModuleInit();
     // Queue cancellation at the post-acquisition signal check, before the final readiness await resumes.
-    const aborted = vi.spyOn(controller.signal, 'aborted', 'get')
+    const aborted = vi
+      .spyOn(controller.signal, 'aborted', 'get')
       .mockReturnValueOnce(false)
       .mockImplementationOnce(() => {
         queueMicrotask(() => controller.abort());
@@ -1715,15 +1737,20 @@ describe('EmailModule', () => {
     const controller = new AbortController();
     const transport = new DelayedLifecycleTransport();
     const container = new Container();
-    container.register(...moduleProviders(EmailModule.forRoot({
-      defaultFrom: 'noreply@example.com',
-      transport: { create: async () => transport, ownsResources: true },
-      verifyOnModuleInit: true,
-    })));
+    container.register(
+      ...moduleProviders(
+        EmailModule.forRoot({
+          defaultFrom: 'noreply@example.com',
+          transport: { create: async () => transport, ownsResources: true },
+          verifyOnModuleInit: true,
+        }),
+      ),
+    );
     const service = await container.resolve(EmailService);
     await service.onModuleInit();
     let shutdown: Promise<void> | undefined;
-    const aborted = vi.spyOn(controller.signal, 'aborted', 'get')
+    const aborted = vi
+      .spyOn(controller.signal, 'aborted', 'get')
       .mockReturnValueOnce(false)
       .mockImplementationOnce(() => {
         queueMicrotask(() => {
@@ -1783,20 +1810,24 @@ describe('EmailModule', () => {
           ...(operation === 'verify' ? { verify: () => provider().then(() => undefined) } : {}),
         };
         const container = new Container();
-        container.register(...moduleProviders(EmailModule.forRoot({
-          defaultFrom: 'noreply@example.com',
-          transport: { create: async () => transport, ownsResources: true },
-          verifyOnModuleInit: operation === 'verify',
-        })));
+        container.register(
+          ...moduleProviders(
+            EmailModule.forRoot({
+              defaultFrom: 'noreply@example.com',
+              transport: { create: async () => transport, ownsResources: true },
+              verifyOnModuleInit: operation === 'verify',
+            }),
+          ),
+        );
         const service = await container.resolve(EmailService);
 
-        const outcome = operation === 'send'
-          ? service.send({ text: 'hello', to: ['user@example.com'] })
-          : service.onModuleInit();
+        const outcome =
+          operation === 'send' ? service.send({ text: 'hello', to: ['user@example.com'] }) : service.onModuleInit();
         const result = Promise.allSettled([outcome]);
         await providerStarted;
-        await expect(service.send({ text: 'late', to: ['user@example.com'] }))
-          .rejects.toBeInstanceOf(EmailLifecycleError);
+        await expect(service.send({ text: 'late', to: ['user@example.com'] })).rejects.toBeInstanceOf(
+          EmailLifecycleError,
+        );
         releaseProvider();
         const [settled] = await result;
         await shutdown;
@@ -1852,7 +1883,9 @@ describe('EmailModule', () => {
     await shutdown;
     await expect(
       service.send({ subject: 'After shutdown', text: 'hello', to: ['user@example.com'] }),
-    ).rejects.toThrowError(new EmailLifecycleError('Email delivery cannot start while the service lifecycle is stopped.'));
+    ).rejects.toThrowError(
+      new EmailLifecycleError('Email delivery cannot start while the service lifecycle is stopped.'),
+    );
     expect(create).toHaveBeenCalledTimes(1);
     expect(createdTransport.closeCalls).toBe(1);
     expect(createdTransport.sendCalls).toBe(0);
@@ -1867,9 +1900,7 @@ describe('EmailModule', () => {
     const verifyStarted = new Promise<void>((resolve) => {
       resolveVerifyStarted = resolve;
     });
-    const createdTransport = new DelayedLifecycleTransport(
-      verifyDelay.then(() => undefined),
-    );
+    const createdTransport = new DelayedLifecycleTransport(verifyDelay.then(() => undefined));
     const verify = vi.spyOn(createdTransport, 'verify').mockImplementation(async () => {
       createdTransport.verifyCalls += 1;
       resolveVerifyStarted();
@@ -1911,7 +1942,9 @@ describe('EmailModule', () => {
         recipients: ['user@example.com'],
         subject: 'After interrupted bootstrap',
       }),
-    ).rejects.toThrowError(new EmailLifecycleError('Email delivery cannot start while the service lifecycle is stopped.'));
+    ).rejects.toThrowError(
+      new EmailLifecycleError('Email delivery cannot start while the service lifecycle is stopped.'),
+    );
     expect(createdTransport.closeCalls).toBe(1);
     expect(createdTransport.verifyCalls).toBe(1);
     expect(verify).toHaveBeenCalledOnce();
@@ -2021,7 +2054,9 @@ describe('EmailModule', () => {
         recipients: ['user@example.com'],
         template: 'shutdown-template',
       }),
-    ).rejects.toThrowError(new EmailLifecycleError('Email delivery cannot start while the service lifecycle is stopped.'));
+    ).rejects.toThrowError(
+      new EmailLifecycleError('Email delivery cannot start while the service lifecycle is stopped.'),
+    );
     expect(render).not.toHaveBeenCalled();
     expect(transportState.sent).toHaveLength(0);
   });

@@ -63,7 +63,11 @@ function createHealth(input: SlackStatusAdapterInput): PlatformHealthReport {
     };
   }
 
-  if (input.lifecycleState === 'created' || input.lifecycleState === 'starting' || input.lifecycleState === 'stopping') {
+  if (
+    input.lifecycleState === 'created' ||
+    input.lifecycleState === 'starting' ||
+    input.lifecycleState === 'stopping'
+  ) {
     return {
       reason: 'Slack transport is transitioning lifecycle state.',
       status: 'degraded',

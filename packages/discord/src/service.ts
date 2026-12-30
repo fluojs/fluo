@@ -289,7 +289,10 @@ export class DiscordService implements OnModuleInit, OnApplicationShutdown {
    * console.log(result.succeeded, result.failed);
    * ```
    */
-  async sendMany(messages: readonly DiscordMessage[], options: DiscordSendManyOptions = {}): Promise<DiscordSendBatchResult> {
+  async sendMany(
+    messages: readonly DiscordMessage[],
+    options: DiscordSendManyOptions = {},
+  ): Promise<DiscordSendBatchResult> {
     const results: DiscordSendResult[] = [];
     const failures: DiscordSendFailure[] = [];
 
@@ -497,7 +500,7 @@ export class DiscordService implements OnModuleInit, OnApplicationShutdown {
 
     if (recipients.length > 1) {
       throw new DiscordMessageValidationError(
-      'Discord notifications accept exactly one target thread per dispatch. Use `sendMany(...)` for fan-out delivery.',
+        'Discord notifications accept exactly one target thread per dispatch. Use `sendMany(...)` for fan-out delivery.',
       );
     }
 

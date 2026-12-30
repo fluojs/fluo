@@ -372,10 +372,7 @@ describe('DiscordService lifecycle regressions', () => {
     const abortReason = new DOMException('Caller cancelled Discord delivery.', 'AbortError');
     await service.onModuleInit();
 
-    const pending = service.send(
-      { content: 'In-flight cancellation' },
-      { signal: controller.signal },
-    );
+    const pending = service.send({ content: 'In-flight cancellation' }, { signal: controller.signal });
 
     await expect(transportSignal).resolves.toBe(controller.signal);
 

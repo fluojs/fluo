@@ -15,10 +15,12 @@ async function createSmtpBoundary(greeting = '220 fluo SMTP ready') {
   const closed: Promise<{ error: unknown } | undefined>[] = [];
   const server = createServer((socket) => {
     sockets.add(socket);
-    closed.push(once(socket, 'close', { signal: AbortSignal.timeout(5000) }).then(
-      () => undefined,
-      (error: unknown) => ({ error }),
-    ));
+    closed.push(
+      once(socket, 'close', { signal: AbortSignal.timeout(5000) }).then(
+        () => undefined,
+        (error: unknown) => ({ error }),
+      ),
+    );
     socket.setEncoding('utf8');
     socket.write(`${greeting}\r\n`);
     let input = '';
@@ -81,7 +83,9 @@ async function createSmtpBoundary(greeting = '220 fluo SMTP ready') {
     server,
     smtp: { host: '127.0.0.1', port: address.port, secure: false, ignoreTLS: true },
     async cleanup() {
-      const serverClosed = new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+      const serverClosed = new Promise<void>((resolve, reject) =>
+        server.close((error) => (error ? reject(error) : resolve())),
+      );
       for (const socket of sockets) socket.destroy();
       await serverClosed;
       for (const result of await Promise.all(closed)) {
@@ -112,67 +116,84 @@ function createMessage(): NormalizedEmailMessage {
     replyTo: [],
     subject: 'SMTP boundary',
     text: 'Hello from fluo',
-    attachments: [{ filename: 'payload.txt', content: new Uint8Array([1, 2, 3]), contentType: 'application/octet-stream' }],
+    attachments: [
+      { filename: 'payload.txt', content: new Uint8Array([1, 2, 3]), contentType: 'application/octet-stream' },
+    ],
   };
 }
 
 describe('Nodemailer real SMTP boundary', () => {
-  it.each(['body', 'transport close', 'close watch'])('cleans up after %s failure and preserves the first error', async (failure) => {
-    const boundary = await createSmtpBoundary();
-    const accepted = once(boundary.server, 'connection', { signal: AbortSignal.timeout(5000) });
-    const client = createConnection(boundary.smtp);
-    const [socket] = await accepted;
-    const watchError = new Error('close watch failed');
-    const firstError = failure === 'close watch' ? watchError : new Error(`${failure} failed`);
+  it.each(['body', 'transport close', 'close watch'])(
+    'cleans up after %s failure and preserves the first error',
+    async (failure) => {
+      const boundary = await createSmtpBoundary();
+      const accepted = once(boundary.server, 'connection', { signal: AbortSignal.timeout(5000) });
+      const client = createConnection(boundary.smtp);
+      const [socket] = await accepted;
+      const watchError = new Error('close watch failed');
+      const firstError = failure === 'close watch' ? watchError : new Error(`${failure} failed`);
 
-    try {
-      const closeWatch = boundary.closed[0];
-      if (!closeWatch) {
-        throw new Error('SMTP connection close watch was not registered.');
+      try {
+        const closeWatch = boundary.closed[0];
+        if (!closeWatch) {
+          throw new Error('SMTP connection close watch was not registered.');
+        }
+        socket.emit('error', watchError);
+        await expect(closeWatch).resolves.toEqual({ error: watchError });
+        await expect(
+          runSmtpTest(
+            async () => {
+              if (failure === 'body') throw firstError;
+            },
+            () => {
+              if (failure !== 'close watch') throw failure === 'body' ? new Error('later close failure') : firstError;
+            },
+            () => boundary.cleanup(),
+          ),
+        ).rejects.toBe(firstError);
+        expect(socket.destroyed).toBe(true);
+        expect(boundary.server.listening).toBe(false);
+      } finally {
+        client.destroy();
+        for (const connection of boundary.sockets) connection.destroy();
+        if (boundary.server.listening) {
+          await new Promise<void>((resolve, reject) =>
+            boundary.server.close((error) => (error ? reject(error) : resolve())),
+          );
+        }
       }
-      socket.emit('error', watchError);
-      await expect(closeWatch).resolves.toEqual({ error: watchError });
-      await expect(runSmtpTest(
-        async () => { if (failure === 'body') throw firstError; },
-        () => { if (failure !== 'close watch') throw failure === 'body' ? new Error('later close failure') : firstError; },
-        () => boundary.cleanup(),
-      )).rejects.toBe(firstError);
-      expect(socket.destroyed).toBe(true);
-      expect(boundary.server.listening).toBe(false);
-    } finally {
-      client.destroy();
-      for (const connection of boundary.sockets) connection.destroy();
-      if (boundary.server.listening) {
-        await new Promise<void>((resolve, reject) => boundary.server.close((error) => error ? reject(error) : resolve()));
-      }
-    }
-  });
+    },
+  );
 
   it('verifies and sends structured addresses and attachments through a caller-owned transporter', async () => {
     const boundary = await createSmtpBoundary();
     const transporter = nodemailer.createTransport(boundary.smtp);
     const transport = NodemailerEmailTransport.create({ transporter });
 
-    await runSmtpTest(async () => {
-      await transport.verify();
-      const receipt = await transport.send(createMessage(), {});
+    await runSmtpTest(
+      async () => {
+        await transport.verify();
+        const receipt = await transport.send(createMessage(), {});
 
-      expect(receipt).toMatchObject({
-        accepted: ['to@example.com'],
-        rejected: [],
-        pending: [],
-        response: '250 queued fluo-message',
-        metadata: { envelope: { from: 'from@example.com', to: ['to@example.com'] } },
-      });
-      expect(receipt.messageId).toMatch(/^<.+@.+>$/);
-      expect(boundary.messages).toHaveLength(1);
-      expect(boundary.messages[0]).toContain('From: "Sender, Support" <from@example.com>');
-      expect(boundary.messages[0]).toContain('To: "Recipient, Team" <to@example.com>');
-      expect(boundary.messages[0]).toContain('Hello from fluo');
-      expect(boundary.messages[0]).toContain('filename=payload.txt');
-      expect(boundary.messages[0]).toContain('AQID');
-      expect(boundary.commands.filter((command) => command.startsWith('EHLO'))).toHaveLength(2);
-    }, () => transporter.close(), () => boundary.cleanup());
+        expect(receipt).toMatchObject({
+          accepted: ['to@example.com'],
+          rejected: [],
+          pending: [],
+          response: '250 queued fluo-message',
+          metadata: { envelope: { from: 'from@example.com', to: ['to@example.com'] } },
+        });
+        expect(receipt.messageId).toMatch(/^<.+@.+>$/);
+        expect(boundary.messages).toHaveLength(1);
+        expect(boundary.messages[0]).toContain('From: "Sender, Support" <from@example.com>');
+        expect(boundary.messages[0]).toContain('To: "Recipient, Team" <to@example.com>');
+        expect(boundary.messages[0]).toContain('Hello from fluo');
+        expect(boundary.messages[0]).toContain('filename=payload.txt');
+        expect(boundary.messages[0]).toContain('AQID');
+        expect(boundary.commands.filter((command) => command.startsWith('EHLO'))).toHaveLength(2);
+      },
+      () => transporter.close(),
+      () => boundary.cleanup(),
+    );
   });
 
   it('keeps rejected recipients separate from accepted recipients at the real SMTP seam', async () => {
@@ -180,11 +201,18 @@ describe('Nodemailer real SMTP boundary', () => {
     const transporter = nodemailer.createTransport(boundary.smtp);
     const transport = NodemailerEmailTransport.create({ transporter });
 
-    await runSmtpTest(async () => {
-      const receipt = await transport.send({ ...createMessage(), to: [{ address: 'to@example.com' }, { address: 'reject@example.com' }] }, {});
+    await runSmtpTest(
+      async () => {
+        const receipt = await transport.send(
+          { ...createMessage(), to: [{ address: 'to@example.com' }, { address: 'reject@example.com' }] },
+          {},
+        );
 
-      expect(receipt).toMatchObject({ accepted: ['to@example.com'], pending: [], rejected: ['reject@example.com'] });
-    }, () => transporter.close(), () => boundary.cleanup());
+        expect(receipt).toMatchObject({ accepted: ['to@example.com'], pending: [], rejected: ['reject@example.com'] });
+      },
+      () => transporter.close(),
+      () => boundary.cleanup(),
+    );
   });
 
   it('preserves provider errors when every SMTP recipient is rejected', async () => {
@@ -192,11 +220,16 @@ describe('Nodemailer real SMTP boundary', () => {
     const transporter = nodemailer.createTransport(boundary.smtp);
     const transport = NodemailerEmailTransport.create({ transporter });
 
-    await runSmtpTest(async () => {
-      await expect(transport.send({ ...createMessage(), to: [{ address: 'reject@example.com' }] }, {}))
-        .rejects.toMatchObject({ code: 'EENVELOPE', responseCode: 550, command: 'RCPT TO' });
-      expect(boundary.messages).toEqual([]);
-    }, () => transporter.close(), () => boundary.cleanup());
+    await runSmtpTest(
+      async () => {
+        await expect(
+          transport.send({ ...createMessage(), to: [{ address: 'reject@example.com' }] }, {}),
+        ).rejects.toMatchObject({ code: 'EENVELOPE', responseCode: 550, command: 'RCPT TO' });
+        expect(boundary.messages).toEqual([]);
+      },
+      () => transporter.close(),
+      () => boundary.cleanup(),
+    );
   });
 
   it.each([
@@ -207,10 +240,16 @@ describe('Nodemailer real SMTP boundary', () => {
     const transporter = nodemailer.createTransport(boundary.smtp);
     const transport = NodemailerEmailTransport.create({ transporter });
 
-    await runSmtpTest(async () => {
-      await expect(transport.send({ ...createMessage(), from }, {})).rejects.toBeInstanceOf(EmailMessageValidationError);
-      expect(boundary.sockets.size).toBe(0);
-    }, () => transporter.close(), () => boundary.cleanup());
+    await runSmtpTest(
+      async () => {
+        await expect(transport.send({ ...createMessage(), from }, {})).rejects.toBeInstanceOf(
+          EmailMessageValidationError,
+        );
+        expect(boundary.sockets.size).toBe(0);
+      },
+      () => transporter.close(),
+      () => boundary.cleanup(),
+    );
   });
 
   it('forwards verify errors from the real SMTP provider', async () => {
@@ -218,9 +257,13 @@ describe('Nodemailer real SMTP boundary', () => {
     const transporter = nodemailer.createTransport(boundary.smtp);
     const transport = NodemailerEmailTransport.create({ transporter });
 
-    await runSmtpTest(async () => {
-      await expect(transport.verify()).rejects.toMatchObject({ responseCode: 421, command: 'CONN' });
-    }, () => transporter.close(), () => boundary.cleanup());
+    await runSmtpTest(
+      async () => {
+        await expect(transport.verify()).rejects.toMatchObject({ responseCode: 421, command: 'CONN' });
+      },
+      () => transporter.close(),
+      () => boundary.cleanup(),
+    );
   });
 
   it('closes factory-owned pooled SMTP connections through the adapter close boundary', async () => {
@@ -228,14 +271,20 @@ describe('Nodemailer real SMTP boundary', () => {
     const factory = NodemailerEmailTransport.createFactory({ smtp: { ...boundary.smtp, pool: true } });
     const transport = await factory.create();
 
-    await runSmtpTest(async () => {
-      await transport.send(createMessage(), {});
-      expect(factory.ownsResources).toBe(true);
-      expect(boundary.sockets.size).toBe(1);
+    await runSmtpTest(
+      async () => {
+        await transport.send(createMessage(), {});
+        expect(factory.ownsResources).toBe(true);
+        expect(boundary.sockets.size).toBe(1);
 
-      await transport.close?.();
-      expect(await Promise.all(boundary.closed)).toEqual([undefined]);
-      expect([...boundary.sockets].every((socket) => socket.destroyed)).toBe(true);
-    }, async () => { await transport.close?.(); }, () => boundary.cleanup());
+        await transport.close?.();
+        expect(await Promise.all(boundary.closed)).toEqual([undefined]);
+        expect([...boundary.sockets].every((socket) => socket.destroyed)).toBe(true);
+      },
+      async () => {
+        await transport.close?.();
+      },
+      () => boundary.cleanup(),
+    );
   });
 });

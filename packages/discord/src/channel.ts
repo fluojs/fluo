@@ -1,6 +1,10 @@
 import { Inject } from '@fluojs/core';
 import { FrameworkService } from '@fluojs/core/internal';
-import type { NotificationChannel, NotificationChannelContext, NotificationChannelDelivery } from '@fluojs/notifications';
+import type {
+  NotificationChannel,
+  NotificationChannelContext,
+  NotificationChannelDelivery,
+} from '@fluojs/notifications';
 
 import { DiscordTransportError } from './errors.js';
 import { DiscordService } from './service.js';

@@ -31,8 +31,8 @@ function normalizeDiscordModuleOptions(options: DiscordModuleOptions): Normalize
   const transport = options.transport;
   const transportIsFactory = isTransportFactory(transport);
   const createTransport = transportIsFactory
-    ? (async (): Promise<DiscordTransport> => transport.create())
-    : (async (): Promise<DiscordTransport> => transport as DiscordTransport);
+    ? async (): Promise<DiscordTransport> => transport.create()
+    : async (): Promise<DiscordTransport> => transport as DiscordTransport;
 
   return {
     defaultThreadId: normalizeOptionalString(options.defaultThreadId),
@@ -42,8 +42,8 @@ function normalizeDiscordModuleOptions(options: DiscordModuleOptions): Normalize
     renderer: options.renderer,
     transport: {
       create: createTransport,
-      kind: transportIsFactory ? normalizeOptionalString(transport.kind) ?? 'custom-factory' : 'custom-instance',
-      ownsResources: transportIsFactory ? transport.ownsResources ?? true : false,
+      kind: transportIsFactory ? (normalizeOptionalString(transport.kind) ?? 'custom-factory') : 'custom-instance',
+      ownsResources: transportIsFactory ? (transport.ownsResources ?? true) : false,
     },
     verifyOnModuleInit: options.verifyOnModuleInit ?? false,
   };

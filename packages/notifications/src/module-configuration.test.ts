@@ -22,9 +22,7 @@ describe('NotificationsModule configuration', () => {
           },
         }),
       ).toThrowError(
-        new NotificationsConfigurationError(
-          'Notifications queue bulkThreshold must be a finite positive integer.',
-        ),
+        new NotificationsConfigurationError('Notifications queue bulkThreshold must be a finite positive integer.'),
       );
     },
   );
@@ -59,9 +57,7 @@ describe('NotificationsModule configuration', () => {
     class AppModule {}
 
     await expect(Test.createTestingModule({ rootModule: AppModule }).compile()).rejects.toThrowError(
-      new NotificationsConfigurationError(
-        'Notifications queue bulkThreshold must be a finite positive integer.',
-      ),
+      new NotificationsConfigurationError('Notifications queue bulkThreshold must be a finite positive integer.'),
     );
     expect(dependentProviderConstructions).toBe(0);
   });

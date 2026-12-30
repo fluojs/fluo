@@ -1,6 +1,10 @@
 import { Inject } from '@fluojs/core';
 import { FrameworkService } from '@fluojs/core/internal';
-import type { NotificationChannel, NotificationChannelDelivery, NotificationChannelContext } from '@fluojs/notifications';
+import type {
+  NotificationChannel,
+  NotificationChannelDelivery,
+  NotificationChannelContext,
+} from '@fluojs/notifications';
 
 import { EmailService } from './service.js';
 import { EMAIL_OPTIONS } from './tokens.js';

@@ -31,8 +31,8 @@ function normalizeSlackModuleOptions(options: SlackModuleOptions): NormalizedSla
   const transport = options.transport;
   const factory = isTransportFactory(transport);
   const createTransport = factory
-    ? (async (): Promise<SlackTransport> => transport.create())
-    : (async (): Promise<SlackTransport> => transport as SlackTransport);
+    ? async (): Promise<SlackTransport> => transport.create()
+    : async (): Promise<SlackTransport> => transport as SlackTransport;
 
   return {
     defaultChannel: normalizeOptionalString(options.defaultChannel),
@@ -42,8 +42,8 @@ function normalizeSlackModuleOptions(options: SlackModuleOptions): NormalizedSla
     renderer: options.renderer,
     transport: {
       create: createTransport,
-      kind: factory ? normalizeOptionalString(transport.kind) ?? 'custom-factory' : 'custom-instance',
-      ownsResources: factory ? transport.ownsResources ?? true : false,
+      kind: factory ? (normalizeOptionalString(transport.kind) ?? 'custom-factory') : 'custom-instance',
+      ownsResources: factory ? (transport.ownsResources ?? true) : false,
     },
     verifyOnModuleInit: options.verifyOnModuleInit ?? false,
   };

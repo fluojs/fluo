@@ -236,17 +236,19 @@ describe('NotificationsService lifecycle snapshots', () => {
 
           return `queue:${jobs.length}`;
         },
-        ...(mode === 'native batch' ? {
-          async enqueueMany(batch: readonly NotificationsQueueJob[]) {
-            handoffs.push('enqueueMany');
-            jobs.push(...batch);
-            return batch.map((job, index) => {
-              mutateNotificationBytes(job.notification);
+        ...(mode === 'native batch'
+          ? {
+              async enqueueMany(batch: readonly NotificationsQueueJob[]) {
+                handoffs.push('enqueueMany');
+                jobs.push(...batch);
+                return batch.map((job, index) => {
+                  mutateNotificationBytes(job.notification);
 
-              return `queue:${index + 1}`;
-            });
-          },
-        } : {}),
+                  return `queue:${index + 1}`;
+                });
+              },
+            }
+          : {}),
       };
       const channel: NotificationChannel = {
         channel: 'email',
@@ -271,9 +273,10 @@ describe('NotificationsService lifecycle snapshots', () => {
       );
       const notifications = [createByteNotification(), createByteNotification()] as const;
 
-      const results = mode === 'single'
-        ? [await service.dispatch(notifications[0], { queue: true })]
-        : (await service.dispatchMany(notifications)).results;
+      const results =
+        mode === 'single'
+          ? [await service.dispatch(notifications[0], { queue: true })]
+          : (await service.dispatchMany(notifications)).results;
 
       const count = mode === 'single' ? 1 : 2;
       expect(results.map((result) => result.deliveryId)).toEqual(
@@ -1036,9 +1039,13 @@ describe('NotificationsService lifecycle snapshots', () => {
     const prototypeAccessorDispatch = service.dispatch({ channel: 'email', payload: prototypeAccessorPayload });
 
     await expect(ownAccessorDispatch).rejects.toThrow(TypeError);
-    await expect(ownAccessorDispatch).rejects.toThrow('Notification snapshots only support data properties on plain objects.');
+    await expect(ownAccessorDispatch).rejects.toThrow(
+      'Notification snapshots only support data properties on plain objects.',
+    );
     await expect(prototypeAccessorDispatch).rejects.toThrow(TypeError);
-    await expect(prototypeAccessorDispatch).rejects.toThrow('Notification snapshots only support data properties on plain objects.');
+    await expect(prototypeAccessorDispatch).rejects.toThrow(
+      'Notification snapshots only support data properties on plain objects.',
+    );
 
     expect(ownAccessorReads).toBe(0);
     expect(prototypeAccessorReads).toBe(0);

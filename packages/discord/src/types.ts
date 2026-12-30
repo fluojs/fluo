@@ -132,12 +132,15 @@ export interface DiscordFetchResponse {
 }
 
 /** Minimal fetch-compatible function signature used by the built-in webhook transport helper. */
-export type DiscordFetchLike = (input: string, init?: {
-  body?: string;
-  headers?: Readonly<Record<string, string>>;
-  method?: string;
-  signal?: AbortSignal;
-}) => MaybePromise<DiscordFetchResponse>;
+export type DiscordFetchLike = (
+  input: string,
+  init?: {
+    body?: string;
+    headers?: Readonly<Record<string, string>>;
+    method?: string;
+    signal?: AbortSignal;
+  },
+) => MaybePromise<DiscordFetchResponse>;
 
 /** Bounded retry policy accepted by {@link createDiscordWebhookTransport}. */
 export interface DiscordWebhookRetryOptions {
@@ -158,7 +161,8 @@ export interface DiscordWebhookTransportOptions {
 
 /** Template render input used for `NotificationDispatchRequest.template` integration. */
 export interface DiscordTemplateRenderInput<
-  TPayload extends DiscordNotificationPayload & Record<string, unknown> = DiscordNotificationPayload & Record<string, unknown>,
+  TPayload extends DiscordNotificationPayload & Record<string, unknown> = DiscordNotificationPayload &
+    Record<string, unknown>,
 > {
   locale?: string;
   metadata?: Record<string, unknown>;
@@ -185,7 +189,10 @@ export interface DiscordTemplateRenderer {
    * @param input Template render input including the template key, opaque payload, and caller cancellation signal.
    * @returns Rendered content or embed fragments that are merged with explicit payload overrides.
    */
-  render<TPayload extends DiscordNotificationPayload & Record<string, unknown> = DiscordNotificationPayload & Record<string, unknown>>(
+  render<
+    TPayload extends DiscordNotificationPayload & Record<string, unknown> = DiscordNotificationPayload &
+      Record<string, unknown>,
+  >(
     input: DiscordTemplateRenderInput<TPayload>,
   ): MaybePromise<DiscordTemplateRenderResult>;
 }
@@ -207,8 +214,9 @@ export interface DiscordNotificationPayload {
 }
 
 /** Shared notification request subtype consumed by the Discord channel implementation. */
-export interface DiscordNotificationDispatchRequest
-  extends NotificationDispatchRequest<DiscordNotificationPayload & Record<string, unknown>> {
+export interface DiscordNotificationDispatchRequest extends NotificationDispatchRequest<
+  DiscordNotificationPayload & Record<string, unknown>
+> {
   channel: string;
 }
 
@@ -256,7 +264,8 @@ export interface DiscordModuleOptions {
 }
 
 /** Async registration options for Discord modules that derive config through DI. */
-export type DiscordAsyncModuleOptions = AsyncModuleOptions<Omit<DiscordModuleOptions, 'global'>> & Pick<DiscordModuleOptions, 'global'>;
+export type DiscordAsyncModuleOptions = AsyncModuleOptions<Omit<DiscordModuleOptions, 'global'>> &
+  Pick<DiscordModuleOptions, 'global'>;
 
 /** Normalized module options resolved once during module registration. */
 export interface NormalizedDiscordModuleOptions {

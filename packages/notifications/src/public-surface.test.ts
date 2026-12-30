@@ -78,9 +78,7 @@ describe('@fluojs/notifications public API surface', () => {
     expectTypeOf<NotificationSnapshot<ArrayBuffer>>().toEqualTypeOf<NotificationSnapshotArrayBuffer>();
     expectTypeOf<NotificationSnapshot<DataView>>().toEqualTypeOf<NotificationSnapshotArrayBufferView>();
     expectTypeOf<NotificationSnapshot<Uint8Array>>().toEqualTypeOf<NotificationSnapshotArrayBufferView>();
-    expectTypeOf<NotificationSnapshot<Map<string, number>>>().toEqualTypeOf<
-      NotificationSnapshotMap<string, number>
-    >();
+    expectTypeOf<NotificationSnapshot<Map<string, number>>>().toEqualTypeOf<NotificationSnapshotMap<string, number>>();
     expectTypeOf<NotificationSnapshot<ReadonlyMap<string, number>>>().toEqualTypeOf<
       NotificationSnapshotMap<string, number>
     >();
@@ -88,9 +86,7 @@ describe('@fluojs/notifications public API surface', () => {
     expectTypeOf<NotificationSnapshot<Set<string>>>().toEqualTypeOf<NotificationSnapshotSet<string>>();
     expectTypeOf<NotificationSnapshot<ReadonlySet<string>>>().toEqualTypeOf<NotificationSnapshotSet<string>>();
     expectTypeOf<NotificationSnapshot<URL>>().toEqualTypeOf<NotificationSnapshotUrl>();
-    expectTypeOf<NotificationSnapshot<URLSearchParams>>().toEqualTypeOf<
-      NotificationSnapshotUrlSearchParams
-    >();
+    expectTypeOf<NotificationSnapshot<URLSearchParams>>().toEqualTypeOf<NotificationSnapshotUrlSearchParams>();
     expectTypeOf<NotificationDispatchBatchResult>().toMatchTypeOf<{
       failed: number;
       queued: number;

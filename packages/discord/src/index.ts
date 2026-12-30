@@ -1,8 +1,4 @@
-export {
-  DiscordConfigurationError,
-  DiscordMessageValidationError,
-  DiscordTransportError,
-} from './errors.js';
+export { DiscordConfigurationError, DiscordMessageValidationError, DiscordTransportError } from './errors.js';
 export { DiscordChannel } from './channel.js';
 export { DiscordModule } from './module.js';
 export { DiscordService } from './service.js';

@@ -6,7 +6,12 @@ import { FluoFactory, defineModule } from '@fluojs/runtime';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SlackChannel } from './channel.js';
-import { SlackConfigurationError, SlackLifecycleError, SlackMessageValidationError, SlackTransportError } from './errors.js';
+import {
+  SlackConfigurationError,
+  SlackLifecycleError,
+  SlackMessageValidationError,
+  SlackTransportError,
+} from './errors.js';
 import { SlackModule } from './module.js';
 import { SlackService } from './service.js';
 import { SLACK_CHANNEL } from './tokens.js';
@@ -657,7 +662,9 @@ describe('SlackModule', () => {
     const service = await container.resolve(SlackService);
     controller.abort();
 
-    await expect(service.sendMany([{ text: 'Already aborted batch item' }], { signal: controller.signal })).rejects.toMatchObject({
+    await expect(
+      service.sendMany([{ text: 'Already aborted batch item' }], { signal: controller.signal }),
+    ).rejects.toMatchObject({
       name: 'AbortError',
     });
     expect(create).not.toHaveBeenCalled();
@@ -686,7 +693,10 @@ describe('SlackModule', () => {
       },
     });
 
-    container.register({ provide: SLACK_CONFIG as Token<string>, useValue: '#release' }, ...moduleProviders(moduleType));
+    container.register(
+      { provide: SLACK_CONFIG as Token<string>, useValue: '#release' },
+      ...moduleProviders(moduleType),
+    );
 
     await initializeSlackService(container);
     const service = await container.resolve(SlackService);
@@ -1002,7 +1012,10 @@ describe('SlackModule', () => {
       async render(input) {
         renderInputs.push(input);
 
-        if (input.template === 'deploy.subject-fallback' || input.template === 'deploy.blank-payload-subject-fallback') {
+        if (
+          input.template === 'deploy.subject-fallback' ||
+          input.template === 'deploy.blank-payload-subject-fallback'
+        ) {
           return {};
         }
 
@@ -1396,10 +1409,14 @@ describe('SlackModule', () => {
 
   it('returns an unsuccessful receipt from send without rejecting', async () => {
     const container = new Container();
-    container.register(...moduleProviders(SlackModule.forRoot({
-      defaultChannel: '#ops',
-      transport: new UnsuccessfulTransport(),
-    })));
+    container.register(
+      ...moduleProviders(
+        SlackModule.forRoot({
+          defaultChannel: '#ops',
+          transport: new UnsuccessfulTransport(),
+        }),
+      ),
+    );
     const service = await initializeSlackService(container);
 
     const receipt = await service.send({ text: 'Denied' });
@@ -1421,7 +1438,9 @@ describe('SlackModule', () => {
     container.register(...moduleProviders(SlackModule.forRoot({ transport: { send } })));
     const service = await initializeSlackService(container);
 
-    await expect(service.sendMany([{ text: 'Denied' }, { text: 'Unsent' }])).rejects.toBeInstanceOf(SlackTransportError);
+    await expect(service.sendMany([{ text: 'Denied' }, { text: 'Unsent' }])).rejects.toBeInstanceOf(
+      SlackTransportError,
+    );
     expect(send).toHaveBeenCalledTimes(1);
   });
 
@@ -1431,18 +1450,22 @@ describe('SlackModule', () => {
     const denied = { text: 'denied' };
     const thrown = { text: 'thrown' };
     const container = new Container();
-    container.register(...moduleProviders(SlackModule.forRoot({
-      transport: {
-        async send(message) {
-          const text = message.text ?? '';
-          sent.push(text);
-          if (text === 'thrown') {
-            throw providerError;
-          }
-          return { ok: text !== 'denied', messageTs: text };
-        },
-      },
-    })));
+    container.register(
+      ...moduleProviders(
+        SlackModule.forRoot({
+          transport: {
+            async send(message) {
+              const text = message.text ?? '';
+              sent.push(text);
+              if (text === 'thrown') {
+                throw providerError;
+              }
+              return { ok: text !== 'denied', messageTs: text };
+            },
+          },
+        }),
+      ),
+    );
     const service = await initializeSlackService(container);
 
     const result = await service.sendMany([{ text: 'first' }, denied, thrown, { text: 'last' }], {
@@ -1459,22 +1482,27 @@ describe('SlackModule', () => {
     expect(sent).toEqual(['first', 'denied', 'thrown', 'last']);
   });
 
-  it.each([false, true])('rejects sendMany when the final delivery aborts with continueOnError=%s', async (continueOnError) => {
-    const controller = new AbortController();
-    const send = vi.fn<SlackTransport['send']>(async () => {
-      controller.abort();
-      return { ok: true };
-    });
-    const container = new Container();
-    container.register(...moduleProviders(SlackModule.forRoot({ transport: { send } })));
-    const service = await initializeSlackService(container);
+  it.each([false, true])(
+    'rejects sendMany when the final delivery aborts with continueOnError=%s',
+    async (continueOnError) => {
+      const controller = new AbortController();
+      const send = vi.fn<SlackTransport['send']>(async () => {
+        controller.abort();
+        return { ok: true };
+      });
+      const container = new Container();
+      container.register(...moduleProviders(SlackModule.forRoot({ transport: { send } })));
+      const service = await initializeSlackService(container);
 
-    await expect(service.sendMany([{ text: 'last' }], {
-      continueOnError,
-      signal: controller.signal,
-    })).rejects.toMatchObject({ name: 'AbortError' });
-    expect(send).toHaveBeenCalledTimes(1);
-  });
+      await expect(
+        service.sendMany([{ text: 'last' }], {
+          continueOnError,
+          signal: controller.signal,
+        }),
+      ).rejects.toMatchObject({ name: 'AbortError' });
+      expect(send).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it('rejects sendMany validation errors without provider handoff even with continueOnError', async () => {
     const send = vi.fn(new UnsuccessfulTransport().send);
@@ -1482,9 +1510,11 @@ describe('SlackModule', () => {
     container.register(...moduleProviders(SlackModule.forRoot({ transport: { send } })));
     const service = await initializeSlackService(container);
 
-    await expect(service.sendMany([{}, { text: 'Unsent' }], {
-      continueOnError: true,
-    })).rejects.toBeInstanceOf(SlackMessageValidationError);
+    await expect(
+      service.sendMany([{}, { text: 'Unsent' }], {
+        continueOnError: true,
+      }),
+    ).rejects.toBeInstanceOf(SlackMessageValidationError);
     expect(send).not.toHaveBeenCalled();
   });
 
@@ -1496,15 +1526,21 @@ describe('SlackModule', () => {
     });
     const close = vi.fn(async () => undefined);
     const container = new Container();
-    container.register(...moduleProviders(SlackModule.forRoot({
-      transport: { create: () => ({ send, close }), kind: 'batch-shutdown', ownsResources: true },
-    })));
+    container.register(
+      ...moduleProviders(
+        SlackModule.forRoot({
+          transport: { create: () => ({ send, close }), kind: 'batch-shutdown', ownsResources: true },
+        }),
+      ),
+    );
     const service = await initializeSlackService(container);
 
     try {
-      await expect(service.sendMany([{ text: 'first' }, { text: 'Unsent' }], {
-        continueOnError: true,
-      })).rejects.toBeInstanceOf(SlackLifecycleError);
+      await expect(
+        service.sendMany([{ text: 'first' }, { text: 'Unsent' }], {
+          continueOnError: true,
+        }),
+      ).rejects.toBeInstanceOf(SlackLifecycleError);
     } finally {
       await shutdown;
     }
@@ -1602,9 +1638,9 @@ describe('SlackModule', () => {
     container.register(...moduleProviders(moduleType));
     const service = await initializeSlackService(container);
 
-    await expect(
-      service.sendMany([{ text: 'first' }, { text: 'second' }], { continueOnError: true }),
-    ).rejects.toBe(abortError);
+    await expect(service.sendMany([{ text: 'first' }, { text: 'second' }], { continueOnError: true })).rejects.toBe(
+      abortError,
+    );
     expect(sent).toEqual(['first']);
   });
 
@@ -1640,7 +1676,10 @@ describe('SlackModule', () => {
         webhookUrl: 'https://hooks.slack.test/services/T000/B000/XXXX',
       });
 
-      pending = transport.send({ attachments: [], blocks: [], channel: '#ops', text: 'Retry path' }, { signal: controller.signal });
+      pending = transport.send(
+        { attachments: [], blocks: [], channel: '#ops', text: 'Retry path' },
+        { signal: controller.signal },
+      );
       await vi.advanceTimersByTimeAsync(249);
       expect(fetchLike).toHaveBeenCalledTimes(1);
       expect(rateLimitedText).toHaveBeenCalledOnce();
@@ -1692,7 +1731,10 @@ describe('SlackModule', () => {
         webhookUrl: 'https://hooks.slack.test/services/T000/B000/XXXX',
       });
 
-      const pending = transport.send({ attachments: [], blocks: [], channel: '#ops', text: 'Request timeout retry path' }, {});
+      const pending = transport.send(
+        { attachments: [], blocks: [], channel: '#ops', text: 'Request timeout retry path' },
+        {},
+      );
       await vi.runAllTimersAsync();
 
       await expect(pending).resolves.toMatchObject({ ok: true, response: 'ok', statusCode: 200 });
@@ -1730,7 +1772,10 @@ describe('SlackModule', () => {
         webhookUrl: 'https://hooks.slack.test/services/T000/B000/XXXX',
       });
 
-      const pending = transport.send({ attachments: [], blocks: [], channel: '#ops', text: 'Response read retry path' }, {});
+      const pending = transport.send(
+        { attachments: [], blocks: [], channel: '#ops', text: 'Response read retry path' },
+        {},
+      );
       await vi.runAllTimersAsync();
 
       await expect(pending).resolves.toMatchObject({ ok: true, response: 'ok', statusCode: 200 });
@@ -1761,7 +1806,10 @@ describe('SlackModule', () => {
       });
 
       await expect(
-        transport.send({ attachments: [], blocks: [], channel: '#ops', text: 'Body cancel path' }, { signal: controller.signal }),
+        transport.send(
+          { attachments: [], blocks: [], channel: '#ops', text: 'Body cancel path' },
+          { signal: controller.signal },
+        ),
       ).rejects.toBe(abortError);
       expect(fetchLike).toHaveBeenCalledTimes(1);
       expect(vi.getTimerCount()).toBe(0);
@@ -1825,7 +1873,10 @@ describe('SlackModule', () => {
     });
 
     await expect(
-      transport.send({ attachments: [], blocks: [], channel: '#ops', text: 'Abort path' }, { signal: controller.signal }),
+      transport.send(
+        { attachments: [], blocks: [], channel: '#ops', text: 'Abort path' },
+        { signal: controller.signal },
+      ),
     ).rejects.toBe(abortError);
     expect(fetchLike).toHaveBeenCalledTimes(1);
     expect(fetchLike.mock.calls[0]?.[1]?.signal).toBe(controller.signal);
@@ -1849,9 +1900,12 @@ describe('SlackModule', () => {
         webhookUrl: 'https://hooks.slack.test/services/T000/B000/XXXX',
       });
 
-      const pending = transport.send({ attachments: [], blocks: [], channel: '#ops', text: 'Retry abort path' }, {
-        signal: controller.signal,
-      });
+      const pending = transport.send(
+        { attachments: [], blocks: [], channel: '#ops', text: 'Retry abort path' },
+        {
+          signal: controller.signal,
+        },
+      );
       const expectation = expect(pending).rejects.toBe(reason);
       await vi.advanceTimersByTimeAsync(0);
       expect(vi.getTimerCount()).toBe(1);
@@ -1914,7 +1968,10 @@ describe('SlackModule', () => {
       webhookUrl: 'https://hooks.slack.test/services/T000/B000/XXXX',
     });
 
-    const pending = transport.send({ attachments: [], blocks: [], channel: '#ops', text: 'Permanent failure path' }, {});
+    const pending = transport.send(
+      { attachments: [], blocks: [], channel: '#ops', text: 'Permanent failure path' },
+      {},
+    );
     await expect(pending).rejects.toThrowError(
       new SlackTransportError(
         'Slack webhook delivery failed with status 403 Forbidden after 1 attempt(s). Upstream response body was omitted from the caller-visible error.',
@@ -1937,7 +1994,10 @@ describe('SlackModule', () => {
       webhookUrl: 'https://hooks.slack.test/services/T000/B000/XXXX',
     });
 
-    const pending = transport.send({ attachments: [], blocks: [], channel: '#ops', text: 'Permanent failure path' }, {});
+    const pending = transport.send(
+      { attachments: [], blocks: [], channel: '#ops', text: 'Permanent failure path' },
+      {},
+    );
     await expect(pending).rejects.toThrowError(
       new SlackTransportError(
         'Slack webhook delivery failed with status 404 Not Found after 1 attempt(s). Upstream response body was omitted from the caller-visible error.',
@@ -1968,7 +2028,9 @@ describe('SlackModule', () => {
         payload: { text: 'Before readiness' },
         recipients: ['#ops'],
       }),
-    ).rejects.toThrowError(new SlackLifecycleError('Slack delivery cannot start while the service lifecycle is created.'));
+    ).rejects.toThrowError(
+      new SlackLifecycleError('Slack delivery cannot start while the service lifecycle is created.'),
+    );
     expect(create).not.toHaveBeenCalled();
   });
 
@@ -2469,7 +2531,9 @@ describe('SlackModule', () => {
         payload: { text: 'After interrupted bootstrap' },
         recipients: ['#ops'],
       }),
-    ).rejects.toThrowError(new SlackLifecycleError('Slack delivery cannot start while the service lifecycle is stopped.'));
+    ).rejects.toThrowError(
+      new SlackLifecycleError('Slack delivery cannot start while the service lifecycle is stopped.'),
+    );
     expect(createdTransport.closeCalls).toBe(1);
     expect(createdTransport.verifyCalls).toBe(1);
     expect(verify).toHaveBeenCalledOnce();
@@ -2645,7 +2709,9 @@ describe('SlackModule', () => {
         recipients: ['#eng', '#ops'],
         template: 'shutdown-template',
       }),
-    ).rejects.toThrowError(new SlackLifecycleError('Slack delivery cannot start while the service lifecycle is stopped.'));
+    ).rejects.toThrowError(
+      new SlackLifecycleError('Slack delivery cannot start while the service lifecycle is stopped.'),
+    );
     expect(render).not.toHaveBeenCalled();
     expect(transportState.sent).toHaveLength(0);
   });

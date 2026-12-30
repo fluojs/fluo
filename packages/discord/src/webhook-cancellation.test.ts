@@ -7,9 +7,10 @@ function createForeignAbortError(): unknown {
   return runInNewContext('Object.assign(new Error("reader cancelled"), { name: "AbortError" })');
 }
 
-const vitest = process.env.NODE_TEST_CONTEXT === undefined
-  ? { ...await import('vitest'), ...await import('./webhook.js') }
-  : undefined;
+const vitest =
+  process.env.NODE_TEST_CONTEXT === undefined
+    ? { ...(await import('vitest')), ...(await import('./webhook.js')) }
+    : undefined;
 
 if (!vitest) {
   const { test } = await import('node:test');
@@ -77,39 +78,45 @@ vitest?.describe('Discord webhook retry cancellation', () => {
     [503, 'same-realm', () => new DOMException('reader cancelled', 'AbortError')],
     [200, 'cross-realm', createForeignAbortError],
     [503, 'cross-realm', createForeignAbortError],
-  ] as const)('preserves the HTTP %s %s body AbortError without a caller signal', async (status, _realm, createAbortError) => {
-    vi.useFakeTimers();
+  ] as const)(
+    'preserves the HTTP %s %s body AbortError without a caller signal',
+    async (status, _realm, createAbortError) => {
+      vi.useFakeTimers();
 
-    try {
-      const abortError = createAbortError();
-      const fetchLike = vi.fn<DiscordFetchLike>().mockResolvedValue({
-        ok: status === 200,
-        status,
-        async text() {
-          throw abortError;
-        },
-      });
-      const transport = createDiscordWebhookTransport({
-        fetch: fetchLike,
-        webhookUrl: 'https://discord.com/api/webhooks/123/abc',
-      });
+      try {
+        const abortError = createAbortError();
+        const fetchLike = vi.fn<DiscordFetchLike>().mockResolvedValue({
+          ok: status === 200,
+          status,
+          async text() {
+            throw abortError;
+          },
+        });
+        const transport = createDiscordWebhookTransport({
+          fetch: fetchLike,
+          webhookUrl: 'https://discord.com/api/webhooks/123/abc',
+        });
 
-      const pending = transport.send({ attachments: [], components: [], content: 'Cancel body read', embeds: [] }, {});
-      const outcome = pending.then(
-        (receipt) => receipt,
-        (error: unknown) => error,
-      );
-      await vi.advanceTimersByTimeAsync(0);
-      const backoffs = vi.getTimerCount();
-      await vi.runAllTimersAsync();
+        const pending = transport.send(
+          { attachments: [], components: [], content: 'Cancel body read', embeds: [] },
+          {},
+        );
+        const outcome = pending.then(
+          (receipt) => receipt,
+          (error: unknown) => error,
+        );
+        await vi.advanceTimersByTimeAsync(0);
+        const backoffs = vi.getTimerCount();
+        await vi.runAllTimersAsync();
 
-      expect(await outcome).toBe(abortError);
-      expect(fetchLike).toHaveBeenCalledOnce();
-      expect(backoffs).toBe(0);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
+        expect(await outcome).toBe(abortError);
+        expect(fetchLike).toHaveBeenCalledOnce();
+        expect(backoffs).toBe(0);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
 
   it('does not make a zero-delay retry request after cancellation when fetch ignores the signal', async () => {
     const controller = new AbortController();

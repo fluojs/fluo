@@ -58,7 +58,8 @@ function createEmailQueueJsonValue(value: unknown, slot: EmailQueueJsonSlot): ob
         Object.defineProperty(result, property, {
           enumerable: true,
           get: () => {
-            if (slot === 'attachment' && property !== 'content' && !selectedKeys.has(property) && !nativeContent) return undefined;
+            if (slot === 'attachment' && property !== 'content' && !selectedKeys.has(property) && !nativeContent)
+              return undefined;
             const child: unknown = Reflect.get(object, property, object);
             if (slot === 'attachment' && property === 'content') {
               if (isNativeUint8Array(child)) {
@@ -71,7 +72,8 @@ function createEmailQueueJsonValue(value: unknown, slot: EmailQueueJsonSlot): ob
               return selectedKeys.has(property) ? child : undefined;
             }
             if (slot === 'notification' && property === 'payload') return createEmailQueueJsonValue(child, 'payload');
-            if (slot === 'payload' && property === 'attachments') return createEmailQueueJsonValue(child, 'attachments');
+            if (slot === 'payload' && property === 'attachments')
+              return createEmailQueueJsonValue(child, 'attachments');
             return child;
           },
         });
@@ -181,9 +183,13 @@ export class EmailNotificationsQueueWorker {
           continue;
         }
         if (
-          typeof content !== 'object' || content === null || Array.isArray(content)
-          || !('bytes' in content) || !Object.hasOwn(content, 'bytes')
-          || Object.keys(content).length !== 1 || !Array.isArray(content.bytes)
+          typeof content !== 'object' ||
+          content === null ||
+          Array.isArray(content) ||
+          !('bytes' in content) ||
+          !Object.hasOwn(content, 'bytes') ||
+          Object.keys(content).length !== 1 ||
+          !Array.isArray(content.bytes)
         ) {
           throw new EmailMessageValidationError('Queued email attachment content is not a supported byte payload.');
         }

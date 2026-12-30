@@ -56,8 +56,7 @@ function resolveStatusInput(input: NotificationsStatusAdapterInput): ResolvedNot
   return {
     bulkQueueThreshold: input.bulkQueueThreshold,
     channelsRegistered: input.channelsRegistered,
-    eventPublicationEnabled:
-      input.eventPublisherConfigured && (input.eventPublicationEnabled ?? true),
+    eventPublicationEnabled: input.eventPublisherConfigured && (input.eventPublicationEnabled ?? true),
     eventPublisherConfigured: input.eventPublisherConfigured,
     queueConfigured: input.queueConfigured,
   };

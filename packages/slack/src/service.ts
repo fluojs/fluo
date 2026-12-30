@@ -65,9 +65,7 @@ function normalizeOptionalString(value: string | undefined): string | undefined 
 
 function assertMessageContent(message: NormalizedSlackMessage): void {
   if (!message.text && message.blocks.length === 0 && message.attachments.length === 0) {
-    throw new SlackMessageValidationError(
-      'Slack messages require `text`, `blocks`, or `attachments` content.',
-    );
+    throw new SlackMessageValidationError('Slack messages require `text`, `blocks`, or `attachments` content.');
   }
 }
 
@@ -303,11 +301,11 @@ export class SlackService implements OnModuleInit, OnApplicationShutdown {
         };
 
         if (
-          options.signal?.aborted
-          || isAbortError(failure.error)
-          || failure.error instanceof SlackMessageValidationError
-          || failure.error instanceof SlackLifecycleError
-          || !(options.continueOnError ?? false)
+          options.signal?.aborted ||
+          isAbortError(failure.error) ||
+          failure.error instanceof SlackMessageValidationError ||
+          failure.error instanceof SlackLifecycleError ||
+          !(options.continueOnError ?? false)
         ) {
           throw failure.error;
         }
@@ -369,7 +367,10 @@ export class SlackService implements OnModuleInit, OnApplicationShutdown {
         },
         mrkdwn: payload.mrkdwn,
         replyBroadcast: payload.replyBroadcast,
-        text: normalizeOptionalString(payload.text) ?? normalizeOptionalString(rendered?.text) ?? normalizeOptionalString(notification.subject),
+        text:
+          normalizeOptionalString(payload.text) ??
+          normalizeOptionalString(rendered?.text) ??
+          normalizeOptionalString(notification.subject),
         threadTs: payload.threadTs,
         unfurlLinks: payload.unfurlLinks,
         unfurlMedia: payload.unfurlMedia,
