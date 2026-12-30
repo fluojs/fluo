@@ -57,6 +57,7 @@ export function isClassProvider(
  * Collect discovery candidates.
  *
  * @param compiledModules The compiled modules.
+ * @param moduleFilter Selects which compiled modules participate in discovery; defaults to including all modules.
  * @returns The collect discovery candidates result.
  */
 export function collectDiscoveryCandidates(
