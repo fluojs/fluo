@@ -29,9 +29,8 @@ describe('validation requiredness documentation governance', () => {
       ])(`${path}: %s section heading rejects the documentation`, (_, replacement) => {
         const changed = readText(path).replace(heading, replacement);
 
-        const enforce = () => enforceValidationRequirednessDocs(
-          (candidate) => candidate === path ? changed : readText(candidate),
-        );
+        const enforce = () =>
+          enforceValidationRequirednessDocs((candidate) => (candidate === path ? changed : readText(candidate)));
 
         expect(enforce).toThrow(`${heading} must appear exactly once`);
       });
@@ -61,35 +60,35 @@ describe('validation requiredness documentation governance', () => {
         syncBuiltinESMExports();
       `;
 
-      const result = spawnSync(process.execPath, [
-        '--import',
-        `data:text/javascript,${encodeURIComponent(preload)}`,
-        fileURLToPath(new URL('./verify-platform-consistency-governance.mjs', import.meta.url)),
-      ], {
-        cwd: fileURLToPath(new URL('../../', import.meta.url)),
-        encoding: 'utf8',
-        timeout: 30_000,
-      });
+      const result = spawnSync(
+        process.execPath,
+        [
+          '--import',
+          `data:text/javascript,${encodeURIComponent(preload)}`,
+          fileURLToPath(new URL('./verify-platform-consistency-governance.mjs', import.meta.url)),
+        ],
+        {
+          cwd: fileURLToPath(new URL('../../', import.meta.url)),
+          encoding: 'utf8',
+          timeout: 30_000,
+        },
+      );
 
       expect(result.stderr).toContain(message);
       expect(result.status).toBe(1);
     });
 
-    it.each(['title', 'body'])(
-      `${chapterPath}: removing IsDefined from %s rejects the example`,
-      (field) => {
-        const chapter = readText(chapterPath).replace(
-          new RegExp(String.raw`@IsDefined\(\)\n(\s*@IsString\(\)\n\s*@MinLength\(\d+\)\n\s*${field})`, 'u'),
-          '$1',
-        );
+    it.each(['title', 'body'])(`${chapterPath}: removing IsDefined from %s rejects the example`, (field) => {
+      const chapter = readText(chapterPath).replace(
+        new RegExp(String.raw`@IsDefined\(\)\n(\s*@IsString\(\)\n\s*@MinLength\(\d+\)\n\s*${field})`, 'u'),
+        '$1',
+      );
 
-        const enforce = () => enforceValidationRequirednessDocs(
-          (path) => path === chapterPath ? chapter : readText(path),
-        );
+      const enforce = () =>
+        enforceValidationRequirednessDocs((path) => (path === chapterPath ? chapter : readText(path)));
 
-        expect(enforce).toThrow(`CreatePostDto.${field} must use @IsDefined()`);
-      },
-    );
+      expect(enforce).toThrow(`CreatePostDto.${field} must use @IsDefined()`);
+    });
 
     for (const field of ['title', 'body']) {
       it.each([
@@ -104,9 +103,8 @@ describe('validation requiredness documentation governance', () => {
           `${replacement}$1`,
         );
 
-        const enforce = () => enforceValidationRequirednessDocs(
-          (path) => path === chapterPath ? chapter : readText(path),
-        );
+        const enforce = () =>
+          enforceValidationRequirednessDocs((path) => (path === chapterPath ? chapter : readText(path)));
 
         expect(enforce).toThrow(`CreatePostDto.${field} must use @IsDefined()`);
       });
@@ -115,9 +113,8 @@ describe('validation requiredness documentation governance', () => {
     it(`${chapterPath}: removing the IsDefined import rejects the example`, () => {
       const chapter = readText(chapterPath).replace('IsBoolean, IsDefined,', 'IsBoolean,');
 
-      const enforce = () => enforceValidationRequirednessDocs(
-        (path) => path === chapterPath ? chapter : readText(path),
-      );
+      const enforce = () =>
+        enforceValidationRequirednessDocs((path) => (path === chapterPath ? chapter : readText(path)));
 
       expect(enforce).toThrow('CreatePostDto must import IsDefined');
     });
@@ -127,12 +124,14 @@ describe('validation requiredness documentation governance', () => {
     if (!stabilityRow) {
       throw new Error(`${parityPath}: stability fixture is missing`);
     }
-    const stabilitySentence = locale === ''
-      ? '`@fluojs/validation` follows that Official-tier stability contract.'
-      : '`@fluojs/validation`은 이 Official tier 안정성 계약을 따릅니다.';
-    const reordered = locale === ''
-      ? 'The current stable `1.x` package, `@fluojs/validation`, follows that stability contract.'
-      : '현재 stable `1.x` 패키지인 `@fluojs/validation`은 이 안정성 계약을 따릅니다.';
+    const stabilitySentence =
+      locale === ''
+        ? '`@fluojs/validation` follows that Official-tier stability contract.'
+        : '`@fluojs/validation`은 이 Official tier 안정성 계약을 따릅니다.';
+    const reordered =
+      locale === ''
+        ? 'The current stable `1.x` package, `@fluojs/validation`, follows that stability contract.'
+        : '현재 stable `1.x` 패키지인 `@fluojs/validation`은 이 안정성 계약을 따릅니다.';
 
     it.each([
       ['missing', ''],
@@ -146,9 +145,8 @@ describe('validation requiredness documentation governance', () => {
     ])(`${parityPath}: %s stability claim rejects the documentation`, (_, replacement) => {
       const changed = parity.replace(stabilityRow, replacement);
 
-      const enforce = () => enforceValidationRequirednessDocs(
-        (path) => path === parityPath ? changed : readText(path),
-      );
+      const enforce = () =>
+        enforceValidationRequirednessDocs((path) => (path === parityPath ? changed : readText(path)));
 
       expect(enforce).toThrow('stability row must match the canonical line exactly once');
     });

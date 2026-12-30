@@ -1,14 +1,6 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 
@@ -20,10 +12,7 @@ const skillRoot = resolve(repositoryRoot, '.agents/skills/search-issue');
 const scenarioRunner = resolve(skillRoot, 'scripts/run-scenario.mjs');
 const intakeScript = resolve(skillRoot, 'scripts/intake.mjs');
 const artifactPublisher = resolve(skillRoot, 'scripts/publish-search-artifact.mjs');
-const fixtureRoot = resolve(
-  repositoryRoot,
-  'tooling/governance/fixtures/search-issue-native',
-);
+const fixtureRoot = resolve(repositoryRoot, 'tooling/governance/fixtures/search-issue-native');
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -36,8 +25,7 @@ const parseRecord = (value: string): Record<string, unknown> => {
   return parsed;
 };
 
-const parseJsonFile = (path: string): Record<string, unknown> =>
-  parseRecord(readFileSync(path, 'utf8'));
+const parseJsonFile = (path: string): Record<string, unknown> => parseRecord(readFileSync(path, 'utf8'));
 
 const parseJsonArrayFile = (path: string): readonly unknown[] => {
   const parsed: unknown = JSON.parse(readFileSync(path, 'utf8'));
@@ -57,14 +45,7 @@ const runScenario = (fixtureName: string): ScenarioRun => {
   try {
     const stdout = execFileSync(
       process.execPath,
-      [
-        scenarioRunner,
-        '--fixture-only',
-        '--scenario',
-        resolve(fixtureRoot, fixtureName),
-        '--out',
-        outputDirectory,
-      ],
+      [scenarioRunner, '--fixture-only', '--scenario', resolve(fixtureRoot, fixtureName), '--out', outputDirectory],
       { encoding: 'utf8' },
     );
     return { outputDirectory, result: parseRecord(stdout) };
@@ -104,24 +85,14 @@ describe('$search-issue native registration workflow', () => {
     try {
       const result = spawnSync(
         process.execPath,
-        [
-          scenarioRunner,
-          '--scenario',
-          resolve(fixtureRoot, 'full-registration.json'),
-          '--out',
-          outputDirectory,
-        ],
+        [scenarioRunner, '--scenario', resolve(fixtureRoot, 'full-registration.json'), '--out', outputDirectory],
         { encoding: 'utf8' },
       );
 
       expect(result.status).not.toBe(0);
-      expect(result.stderr).toContain(
-        'Synthetic scenarios require --fixture-only.',
-      );
+      expect(result.stderr).toContain('Synthetic scenarios require --fixture-only.');
       expect(existsSync(resolve(outputDirectory, 'ledger.json'))).toBe(false);
-      expect(
-        existsSync(resolve(outputDirectory, '.omo/search-issue/artifacts')),
-      ).toBe(false);
+      expect(existsSync(resolve(outputDirectory, '.omo/search-issue/artifacts'))).toBe(false);
     } finally {
       rmSync(outputDirectory, { recursive: true, force: true });
     }
@@ -136,8 +107,11 @@ describe('$search-issue native registration workflow', () => {
       const out = resolve(root, '.omo/search-issue/registrations/invalid-repository');
       writeFileSync(input, JSON.stringify({ run_id: 'invalid-repository', repository: alias, intake, authority }));
 
-      const result = spawnSync(process.execPath, [resolve(skillRoot, 'scripts/run.mjs'), 'init',
-        '--input', input, '--root', root, '--out', out], { encoding: 'utf8' });
+      const result = spawnSync(
+        process.execPath,
+        [resolve(skillRoot, 'scripts/run.mjs'), 'init', '--input', input, '--root', root, '--out', out],
+        { encoding: 'utf8' },
+      );
 
       expect(result.status).not.toBe(0);
       expect(result.stderr).toContain('ledger.repository');
@@ -197,9 +171,7 @@ describe('$search-issue native registration workflow', () => {
         repository,
         selected_issues: issueNumbers,
       });
-      expect(
-        existsSync(resolve(temporaryRoot, '.opencode', 'search-issue')),
-      ).toBe(false);
+      expect(existsSync(resolve(temporaryRoot, '.opencode', 'search-issue'))).toBe(false);
     } finally {
       rmSync(temporaryRoot, { recursive: true, force: true });
     }
@@ -213,8 +185,7 @@ describe('$search-issue native registration workflow', () => {
       // Then
       const ledger = parseJsonFile(resolve(run.outputDirectory, 'ledger.json'));
       const ghCalls = parseJsonArrayFile(resolve(run.outputDirectory, 'gh-calls.json'));
-      const artifactPath =
-        '.omo/search-issue/artifacts/search-native-full-registration.json';
+      const artifactPath = '.omo/search-issue/artifacts/search-native-full-registration.json';
       const artifact = parseJsonFile(resolve(run.outputDirectory, artifactPath));
       expect(run.result).toEqual({
         status: 'completed',
@@ -257,10 +228,12 @@ describe('$search-issue native registration workflow', () => {
       const path = resolve(directory, 'ledger.json');
       writeFileSync(path, JSON.stringify(ledger));
       const artifactPath = '.omo/search-issue/artifacts/search-native-full-registration.json';
-      const resume = () => spawnSync(process.execPath, [
-        resolve(skillRoot, 'scripts/run.mjs'), 'resume', '--root', run.outputDirectory,
-        '--out', directory,
-      ], { encoding: 'utf8' });
+      const resume = () =>
+        spawnSync(
+          process.execPath,
+          [resolve(skillRoot, 'scripts/run.mjs'), 'resume', '--root', run.outputDirectory, '--out', directory],
+          { encoding: 'utf8' },
+        );
 
       const result = resume();
 
@@ -308,11 +281,9 @@ describe('$search-issue native intake resolution', () => {
   it('resolves purpose numbers, visible names, and slugs to canonical slugs', () => {
     // Given / When
     const result = parseRecord(
-      execFileSync(
-        process.execPath,
-        [intakeScript, 'resolve-purposes', '1', '버그 찾기', 'bug-finding'],
-        { encoding: 'utf8' },
-      ),
+      execFileSync(process.execPath, [intakeScript, 'resolve-purposes', '1', '버그 찾기', 'bug-finding'], {
+        encoding: 'utf8',
+      }),
     );
 
     // Then

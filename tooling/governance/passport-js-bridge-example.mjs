@@ -30,16 +30,19 @@ function callName(node) {
 }
 
 function propertyInitializer(object, name) {
-  const property = object.properties.find((candidate) =>
-    ts.isPropertyAssignment(candidate) && candidate.name.getText() === name);
+  const property = object.properties.find(
+    (candidate) => ts.isPropertyAssignment(candidate) && candidate.name.getText() === name,
+  );
   return property && ts.isPropertyAssignment(property) ? property.initializer : undefined;
 }
 
 function isNamedPropertyAccess(node, receiver, name) {
-  return ts.isPropertyAccessExpression(node) &&
+  return (
+    ts.isPropertyAccessExpression(node) &&
     ts.isIdentifier(node.expression) &&
     node.expression.text === receiver &&
-    node.name.text === name;
+    node.name.text === name
+  );
 }
 
 function referencesBridgeFactory(source) {
@@ -55,8 +58,7 @@ function referencesBridgeFactory(source) {
 }
 
 function extractUniqueBridgeFence(relativePath, markdown) {
-  const sources = [...markdown.matchAll(/```(?:ts|typescript)\r?\n([\s\S]*?)```/gu)]
-    .map((match) => match[1] ?? '');
+  const sources = [...markdown.matchAll(/```(?:ts|typescript)\r?\n([\s\S]*?)```/gu)].map((match) => match[1] ?? '');
   const candidates = sources
     .map((sourceText) => ({ source: parseSource(relativePath, sourceText), sourceText }))
     .filter(({ source }) => referencesBridgeFactory(source));
@@ -82,15 +84,20 @@ function requireBridgeCall(relativePath, source) {
   if (!tokenArgument || !ts.isIdentifier(tokenArgument) || tokenArgument.text !== 'GoogleStrategy') {
     fail(relativePath, 'must pass GoogleStrategy as the bridge provider token');
   }
-  if (!optionsArgument || !ts.isObjectLiteralExpression(optionsArgument) || !propertyInitializer(optionsArgument, 'mapPrincipal')) {
+  if (
+    !optionsArgument ||
+    !ts.isObjectLiteralExpression(optionsArgument) ||
+    !propertyInitializer(optionsArgument, 'mapPrincipal')
+  ) {
     fail(relativePath, 'must define mapPrincipal(...) in the bridge options');
   }
 }
 
 function requireAuthModuleMetadata(relativePath, source) {
-  const authModule = source.statements.find((statement) =>
-    ts.isClassDeclaration(statement) && statement.name?.text === 'AuthModule');
-  const decorators = authModule && ts.canHaveDecorators(authModule) ? ts.getDecorators(authModule) ?? [] : [];
+  const authModule = source.statements.find(
+    (statement) => ts.isClassDeclaration(statement) && statement.name?.text === 'AuthModule',
+  );
+  const decorators = authModule && ts.canHaveDecorators(authModule) ? (ts.getDecorators(authModule) ?? []) : [];
   const moduleDecorator = decorators
     .map((decorator) => decorator.expression)
     .find((expression) => callName(expression) === 'Module');
@@ -106,10 +113,12 @@ function enforceProviders(relativePath, metadata) {
   if (!providers || !ts.isArrayLiteralExpression(providers)) {
     fail(relativePath, 'must define the AuthModule providers list');
   }
-  const hasGoogleStrategy = providers.elements.some((element) =>
-    ts.isIdentifier(element) && element.text === 'GoogleStrategy');
-  const hasBridgeProviders = providers.elements.some((element) =>
-    ts.isSpreadElement(element) && isNamedPropertyAccess(element.expression, 'googleBridge', 'providers'));
+  const hasGoogleStrategy = providers.elements.some(
+    (element) => ts.isIdentifier(element) && element.text === 'GoogleStrategy',
+  );
+  const hasBridgeProviders = providers.elements.some(
+    (element) => ts.isSpreadElement(element) && isNamedPropertyAccess(element.expression, 'googleBridge', 'providers'),
+  );
   if (!hasGoogleStrategy || !hasBridgeProviders) {
     fail(relativePath, 'must register GoogleStrategy and ...googleBridge.providers together');
   }
@@ -117,12 +126,16 @@ function enforceProviders(relativePath, metadata) {
 
 function enforceRegistration(relativePath, metadata) {
   const imports = propertyInitializer(metadata, 'imports');
-  const passportCall = imports && ts.isArrayLiteralExpression(imports)
-    ? imports.elements.find((element) => callName(element) === 'PassportModule.forRoot')
-    : undefined;
+  const passportCall =
+    imports && ts.isArrayLiteralExpression(imports)
+      ? imports.elements.find((element) => callName(element) === 'PassportModule.forRoot')
+      : undefined;
   const registrations = passportCall && ts.isCallExpression(passportCall) ? passportCall.arguments[1] : undefined;
-  if (!registrations || !ts.isArrayLiteralExpression(registrations) ||
-    !registrations.elements.some((element) => isNamedPropertyAccess(element, 'googleBridge', 'strategy'))) {
+  if (
+    !registrations ||
+    !ts.isArrayLiteralExpression(registrations) ||
+    !registrations.elements.some((element) => isNamedPropertyAccess(element, 'googleBridge', 'strategy'))
+  ) {
     fail(relativePath, 'must register googleBridge.strategy inside AuthModule imports');
   }
 }

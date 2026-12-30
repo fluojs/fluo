@@ -3,11 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import type { LaneLedgerFixture } from './verify-lane-ledger.test-support';
-import {
-  fixtureDir,
-  runMutatedReadyLedger,
-  runValidatorPath,
-} from './verify-lane-ledger.test-support';
+import { fixtureDir, runMutatedReadyLedger, runValidatorPath } from './verify-lane-ledger.test-support';
 
 function readFixture(name: string): unknown {
   return JSON.parse(readFileSync(`${fixtureDir}/${name}`, 'utf8'));
@@ -33,7 +29,6 @@ function structuralDiff(left: unknown, right: unknown, path = ''): string[] {
 function setReadyIssues(ledger: LaneLedgerFixture, issues: number[]): void {
   ledger.confirmed_issues = issues;
   ledger.lanes[0].queue = issues;
-
 }
 
 describe('lane ledger invalid fixture isolation', () => {
@@ -50,9 +45,22 @@ describe('lane ledger invalid fixture isolation', () => {
 
 describe('planning ledger schema', () => {
   it.each([
-    'lane_id', 'run_id', 'base_branch', 'created_by', 'status', 'source', 'confirmed_issues', 'lanes',
-    'preflight_overlap', 'dependency_graph', 'dependency_reasons', 'merge_policy', 'retry_policy',
-    'pr_merge_method', 'authority_scope', 'release_handoffs',
+    'lane_id',
+    'run_id',
+    'base_branch',
+    'created_by',
+    'status',
+    'source',
+    'confirmed_issues',
+    'lanes',
+    'preflight_overlap',
+    'dependency_graph',
+    'dependency_reasons',
+    'merge_policy',
+    'retry_policy',
+    'pr_merge_method',
+    'authority_scope',
+    'release_handoffs',
   ])('rejects a missing root key %s', (key) => {
     expect(runMutatedReadyLedger((ledger) => Reflect.deleteProperty(ledger, key))).toContain(key);
   });
@@ -62,21 +70,37 @@ describe('planning ledger schema', () => {
   });
 
   it.each([
-    ['preflight_overlap', 2], ['release_handoffs', {}], ['merge_policy', 'automatic'],
-    ['confirmed_issues', []], ['confirmed_issues', [1, 1]], ['confirmed_issues', [Number.MAX_SAFE_INTEGER + 1]],
-    ['lanes', []], ['lanes', [{ name: '', queue: [1] }]], ['lanes', [{ name: 'a', queue: [] }]],
-    ['lanes', [{ name: 'a', queue: [1, 1] }]], ['lanes', [{ name: 'a', queue: [2] }]],
-    ['lanes', [{ name: 'a', queue: [1] }, { name: 'b', queue: [1] }]],
+    ['preflight_overlap', 2],
+    ['release_handoffs', {}],
+    ['merge_policy', 'automatic'],
+    ['confirmed_issues', []],
+    ['confirmed_issues', [1, 1]],
+    ['confirmed_issues', [Number.MAX_SAFE_INTEGER + 1]],
+    ['lanes', []],
+    ['lanes', [{ name: '', queue: [1] }]],
+    ['lanes', [{ name: 'a', queue: [] }]],
+    ['lanes', [{ name: 'a', queue: [1, 1] }]],
+    ['lanes', [{ name: 'a', queue: [2] }]],
+    [
+      'lanes',
+      [
+        { name: 'a', queue: [1] },
+        { name: 'b', queue: [1] },
+      ],
+    ],
   ] as const)('rejects invalid %s: %j', (key, value) => {
     expect(runMutatedReadyLedger((ledger) => Object.assign(ledger, { [key]: value }))).toContain(key);
   });
 
   it('accepts a strict ready ledger from an arbitrary filesystem path', () => {
-    expect(runMutatedReadyLedger(() => undefined, runValidatorPath)).toContain('Lane ledger check passed for 1 file(s).');
+    expect(runMutatedReadyLedger(() => undefined, runValidatorPath)).toContain(
+      'Lane ledger check passed for 1 file(s).',
+    );
   });
 
   it.each(['search-2026-08-18', '20260805T193026+0900-persistence-comprehensive'])(
-    'accepts a canonical search source for %s', (id) => {
+    'accepts a canonical search source for %s',
+    (id) => {
       const output = runMutatedReadyLedger((ledger) => {
         ledger.source.search_run_id = id;
         ledger.source.artifact_id = `search:${id}`;
@@ -92,7 +116,10 @@ describe('planning ledger schema', () => {
   });
 
   it.each([
-    ['artifact', null], ['type', 'existing-issues'], ['artifact_id', 'search:other'], ['sha256', 'A'.repeat(64)],
+    ['artifact', null],
+    ['type', 'existing-issues'],
+    ['artifact_id', 'search:other'],
+    ['sha256', 'A'.repeat(64)],
     ['search_ledger', '.omo/search-issue/artifacts/other.json'],
     ['search_ledger', '.omo/search-issue/artifacts/legacy/search-runtime.json'],
     ['search_ledger', '.opencode/search-issue/search-runtime.json'],
@@ -102,7 +129,8 @@ describe('planning ledger schema', () => {
   });
 
   it.each(['+leading', 'nested/source', 'nested\\source', 'source value', 'source%2Fvalue', '검색', 'id.lock', 'id.'])(
-    'rejects unsafe search source ID %s', (id) => {
+    'rejects unsafe search source ID %s',
+    (id) => {
       const error = runMutatedReadyLedger((ledger) => {
         ledger.source.search_run_id = id;
         ledger.source.artifact_id = `search:${id}`;
@@ -154,7 +182,9 @@ describe('planning ledger dependencies', () => {
   });
 
   it.each([
-    [[1], 'self dependencies'], [[1, 2], 'cycles'], [[1, 2, 3], 'cycles'],
+    [[1], 'self dependencies'],
+    [[1, 2], 'cycles'],
+    [[1, 2, 3], 'cycles'],
   ] as const)('rejects cycles with complete reasons for %j', (issues, expected) => {
     const error = runMutatedReadyLedger((ledger) => {
       setReadyIssues(ledger, [...issues]);
@@ -170,7 +200,9 @@ describe('planning ledger dependencies', () => {
 
   const reason = { issue: 2, depends_on: 1, reason: 'requires API' };
   it.each([
-    { reasons: [] }, { reasons: [reason, reason] }, { reasons: [{ ...reason, reason: ' ' }] },
+    { reasons: [] },
+    { reasons: [reason, reason] },
+    { reasons: [{ ...reason, reason: ' ' }] },
     { reasons: [{ ...reason, depends_on: 3 }] },
   ])('rejects missing, duplicate or substituted reasons: $reasons', ({ reasons }) => {
     const error = runMutatedReadyLedger((ledger) => {

@@ -118,7 +118,8 @@ describe('lifecycle Docs contract ownership', () => {
 
   it.each([
     ...Object.keys(expectedContract).map((key) =>
-      Object.fromEntries(Object.entries(expectedContract).filter(([field]) => field !== key))),
+      Object.fromEntries(Object.entries(expectedContract).filter(([field]) => field !== key)),
+    ),
     { ...expectedContract, states: ['bootstrapped', 'ready', 'closing', 'closed'] },
     { ...expectedContract, admissionCloses: 'container-disposal' },
     ...expectedContract.blockedOperations.map((operation) => ({
@@ -146,83 +147,86 @@ describe('lifecycle Docs contract ownership', () => {
     expect(() => expectLifecycleContract(contractDocument(contract))).toThrow();
   });
 
-  it.each(lifecycleOwners)('compares %s states with real terminal shutdown and failed DI retry', async (relativePath) => {
-    // Given: a real runtime/DI application with a controlled adapter-close boundary.
-    const releaseClose = createDeferred();
-    const closeStarted = createDeferred();
-    const failure = new Error('owned disposal failed');
-    let adapterCloses = 0;
-    let failingDisposals = 0;
-    let successfulDisposals = 0;
-    let shutdownHooks = 0;
-    class FailingResource {
-      onDestroy() {
-        failingDisposals += 1;
-        if (failingDisposals === 1) {
-          throw failure;
+  it.each(lifecycleOwners)(
+    'compares %s states with real terminal shutdown and failed DI retry',
+    async (relativePath) => {
+      // Given: a real runtime/DI application with a controlled adapter-close boundary.
+      const releaseClose = createDeferred();
+      const closeStarted = createDeferred();
+      const failure = new Error('owned disposal failed');
+      let adapterCloses = 0;
+      let failingDisposals = 0;
+      let successfulDisposals = 0;
+      let shutdownHooks = 0;
+      class FailingResource {
+        onDestroy() {
+          failingDisposals += 1;
+          if (failingDisposals === 1) {
+            throw failure;
+          }
+        }
+        onApplicationShutdown() {
+          shutdownHooks += 1;
         }
       }
-      onApplicationShutdown() {
-        shutdownHooks += 1;
+      class SuccessfulResource {
+        onDestroy() {
+          successfulDisposals += 1;
+        }
       }
-    }
-    class SuccessfulResource {
-      onDestroy() {
-        successfulDisposals += 1;
-      }
-    }
-    class RootModule {}
-    defineModule(RootModule, { providers: [FailingResource, SuccessfulResource] });
-    const app = await FluoFactory.create(RootModule, {
-      adapter: {
-        async listen() {},
-        async close() {
-          adapterCloses += 1;
-          closeStarted.resolve();
-          await releaseClose.promise;
+      class RootModule {}
+      defineModule(RootModule, { providers: [FailingResource, SuccessfulResource] });
+      const app = await FluoFactory.create(RootModule, {
+        adapter: {
+          async listen() {},
+          async close() {
+            adapterCloses += 1;
+            closeStarted.resolve();
+            await releaseClose.promise;
+          },
         },
-      },
-    });
-    const states = [app.state];
+      });
+      const states = [app.state];
 
-    // When: shutdown is pending and then fails in container-owned disposal.
-    await app.listen();
-    states.push(app.state);
-    const closing = app.close('SIGTERM');
-    const concurrent = app.close('SIGTERM');
-    const results = Promise.allSettled([closing, concurrent]);
-    try {
-      await closeStarted.promise;
+      // When: shutdown is pending and then fails in container-owned disposal.
+      await app.listen();
+      states.push(app.state);
+      const closing = app.close('SIGTERM');
+      const concurrent = app.close('SIGTERM');
+      const results = Promise.allSettled([closing, concurrent]);
+      try {
+        await closeStarted.promise;
+        expect(app.state).toBe('ready');
+        await expect(app.get(FailingResource)).rejects.toBeInstanceOf(InvariantError);
+        await expect(app.listen()).rejects.toBeInstanceOf(InvariantError);
+        await expect(app.connectMicroservice()).rejects.toBeInstanceOf(InvariantError);
+        await expect(app.startAllMicroservices()).rejects.toBeInstanceOf(InvariantError);
+      } finally {
+        releaseClose.resolve();
+        await results;
+      }
+
+      // Then: failure is shared, use stays terminal, and retry owns failed disposal only.
+      expect(await results).toEqual([
+        { status: 'rejected', reason: failure },
+        { status: 'rejected', reason: failure },
+      ]);
       expect(app.state).toBe('ready');
       await expect(app.get(FailingResource)).rejects.toBeInstanceOf(InvariantError);
       await expect(app.listen()).rejects.toBeInstanceOf(InvariantError);
-      await expect(app.connectMicroservice()).rejects.toBeInstanceOf(InvariantError);
-      await expect(app.startAllMicroservices()).rejects.toBeInstanceOf(InvariantError);
-    } finally {
-      releaseClose.resolve();
-      await results;
-    }
-
-    // Then: failure is shared, use stays terminal, and retry owns failed disposal only.
-    expect(await results).toEqual([
-      { status: 'rejected', reason: failure },
-      { status: 'rejected', reason: failure },
-    ]);
-    expect(app.state).toBe('ready');
-    await expect(app.get(FailingResource)).rejects.toBeInstanceOf(InvariantError);
-    await expect(app.listen()).rejects.toBeInstanceOf(InvariantError);
-    await app.close();
-    states.push(app.state);
-    await app.close();
-    await expect(app.get(FailingResource)).rejects.toThrow();
-    expect({ adapterCloses, failingDisposals, successfulDisposals, shutdownHooks }).toEqual({
-      adapterCloses: 1,
-      failingDisposals: 2,
-      successfulDisposals: 1,
-      shutdownHooks: 1,
-    });
-    expect(readLifecycleContract(read(relativePath))).toMatchObject({ states });
-  });
+      await app.close();
+      states.push(app.state);
+      await app.close();
+      await expect(app.get(FailingResource)).rejects.toThrow();
+      expect({ adapterCloses, failingDisposals, successfulDisposals, shutdownHooks }).toEqual({
+        adapterCloses: 1,
+        failingDisposals: 2,
+        successfulDisposals: 1,
+        shutdownHooks: 1,
+      });
+      expect(readLifecycleContract(read(relativePath))).toMatchObject({ states });
+    },
+  );
 
   it('continues microservice cleanup after notification failure and caches the ordered terminal result', async () => {
     // Given: notification and both cleanup stages fail during an active listen.
@@ -289,7 +293,9 @@ describe('lifecycle Docs contract ownership', () => {
     const failure = new Error('context shutdown failed');
     let attempts = 0;
     class Resource {
-      onModuleDestroy() { events.push('module:destroy'); }
+      onModuleDestroy() {
+        events.push('module:destroy');
+      }
       onApplicationShutdown() {
         events.push('application:shutdown');
         attempts += 1;
@@ -297,7 +303,9 @@ describe('lifecycle Docs contract ownership', () => {
           throw failure;
         }
       }
-      onDestroy() { events.push('container:dispose'); }
+      onDestroy() {
+        events.push('container:dispose');
+      }
     }
     class RootModule {}
     defineModule(RootModule, { providers: [Resource] });
@@ -311,8 +319,11 @@ describe('lifecycle Docs contract ownership', () => {
     await context.close();
     await context.close();
     expect(events).toEqual([
-      'module:destroy', 'application:shutdown', 'container:dispose',
-      'module:destroy', 'application:shutdown',
+      'module:destroy',
+      'application:shutdown',
+      'container:dispose',
+      'module:destroy',
+      'application:shutdown',
     ]);
   });
 });
@@ -341,77 +352,103 @@ function sourceRange(sourceMarker: string): [number, number] {
   return [Number(match[1]), Number(match[2])];
 }
 
-function expectSourceExampleToMatchRuntime(
-  content: string,
-  runtimeSource: string,
-  sourceMarker: string,
-): void {
+function expectSourceExampleToMatchRuntime(content: string, runtimeSource: string, sourceMarker: string): void {
   const [start, end] = sourceRange(sourceMarker);
-  const expected = runtimeSource.split('\n').slice(start - 1, end).join('\n');
+  const expected = runtimeSource
+    .split('\n')
+    .slice(start - 1, end)
+    .join('\n');
 
   expect(sourceExample(content, sourceMarker)).toBe(expected);
 }
 
 describe('framework shutdown source fixtures', () => {
-  it.each([
-    'docs/architecture/lifecycle-and-shutdown.md',
-    'docs/architecture/lifecycle-and-shutdown.ko.md',
-  ])('keeps Chapter 9 runtime source excerpts byte-aligned with their owners in %s', (relativePath) => {
-    const content = verifiedSourceFixture(relativePath, 'shutdown');
-    const contextMarker = 'path:packages/runtime/src/internal/application-context.ts:14-54';
-    const listenMarker = 'path:packages/runtime/src/internal/application.ts:175-251';
-    const contextGet = sourceExample(content, contextMarker);
-    const applicationListen = sourceExample(content, listenMarker);
+  it.each(['docs/architecture/lifecycle-and-shutdown.md', 'docs/architecture/lifecycle-and-shutdown.ko.md'])(
+    'keeps Chapter 9 runtime source excerpts byte-aligned with their owners in %s',
+    (relativePath) => {
+      const content = verifiedSourceFixture(relativePath, 'shutdown');
+      const contextMarker = 'path:packages/runtime/src/internal/application-context.ts:14-54';
+      const listenMarker = 'path:packages/runtime/src/internal/application.ts:175-251';
+      const contextGet = sourceExample(content, contextMarker);
+      const applicationListen = sourceExample(content, listenMarker);
 
-    for (const [sourcePath, sourceMarker] of [
-      ['packages/runtime/src/bootstrap.ts', 'path:packages/runtime/src/bootstrap.ts:637-661'],
-      ['packages/runtime/src/bootstrap.ts', 'path:packages/runtime/src/bootstrap.ts:778-792'],
-      ['packages/runtime/src/bootstrap.ts', 'path:packages/runtime/src/bootstrap.ts:827-838'],
-      ['packages/runtime/src/internal/application-context.ts', 'path:packages/runtime/src/internal/application-context.ts:14-54'],
-      ['packages/runtime/src/internal/context-resolution.ts', 'path:packages/runtime/src/internal/context-resolution.ts:30-53'],
-      ['packages/runtime/src/internal/provider-policy.ts', 'path:packages/runtime/src/internal/provider-policy.ts:84-98'],
-      ['packages/runtime/src/internal/context-resolution.ts', 'path:packages/runtime/src/internal/context-resolution.ts:63-87'],
-      ['packages/runtime/src/internal/context-resolution.ts', 'path:packages/runtime/src/internal/context-resolution.ts:99-122'],
-      ['packages/runtime/src/bootstrap.ts', 'path:packages/runtime/src/bootstrap.ts:376-396'],
-      ['packages/runtime/src/bootstrap.ts', 'path:packages/runtime/src/bootstrap.ts:398-428'],
-      ['packages/runtime/src/internal/lifecycle.ts', 'path:packages/runtime/src/internal/lifecycle.ts:280-290'],
-      ['packages/runtime/src/internal/lifecycle.ts', 'path:packages/runtime/src/internal/lifecycle.ts:257-270'],
-      ['packages/runtime/src/internal/application.ts', 'path:packages/runtime/src/internal/application.ts:23-60'],
-      ['packages/runtime/src/internal/application.ts', 'path:packages/runtime/src/internal/application.ts:88-94'],
-      ['packages/runtime/src/internal/application.ts', 'path:packages/runtime/src/internal/application.ts:175-251'],
-      ['packages/runtime/src/bootstrap.ts', 'path:packages/runtime/src/bootstrap.ts:498-518'],
-      ['packages/runtime/src/internal/runtime-resources.ts', 'path:packages/runtime/src/internal/runtime-resources.ts:158-185'],
-      ['packages/runtime/src/internal/runtime-resources.ts', 'path:packages/runtime/src/internal/runtime-resources.ts:187-202'],
-      ['packages/runtime/src/internal/lifecycle.ts', 'path:packages/runtime/src/internal/lifecycle.ts:218-244'],
-    ] as const) {
-      expectSourceExampleToMatchRuntime(content, read(sourcePath), sourceMarker);
-    }
+      for (const [sourcePath, sourceMarker] of [
+        ['packages/runtime/src/bootstrap.ts', 'path:packages/runtime/src/bootstrap.ts:637-661'],
+        ['packages/runtime/src/bootstrap.ts', 'path:packages/runtime/src/bootstrap.ts:778-792'],
+        ['packages/runtime/src/bootstrap.ts', 'path:packages/runtime/src/bootstrap.ts:827-838'],
+        [
+          'packages/runtime/src/internal/application-context.ts',
+          'path:packages/runtime/src/internal/application-context.ts:14-54',
+        ],
+        [
+          'packages/runtime/src/internal/context-resolution.ts',
+          'path:packages/runtime/src/internal/context-resolution.ts:30-53',
+        ],
+        [
+          'packages/runtime/src/internal/provider-policy.ts',
+          'path:packages/runtime/src/internal/provider-policy.ts:84-98',
+        ],
+        [
+          'packages/runtime/src/internal/context-resolution.ts',
+          'path:packages/runtime/src/internal/context-resolution.ts:63-87',
+        ],
+        [
+          'packages/runtime/src/internal/context-resolution.ts',
+          'path:packages/runtime/src/internal/context-resolution.ts:99-122',
+        ],
+        ['packages/runtime/src/bootstrap.ts', 'path:packages/runtime/src/bootstrap.ts:376-396'],
+        ['packages/runtime/src/bootstrap.ts', 'path:packages/runtime/src/bootstrap.ts:398-428'],
+        ['packages/runtime/src/internal/lifecycle.ts', 'path:packages/runtime/src/internal/lifecycle.ts:280-290'],
+        ['packages/runtime/src/internal/lifecycle.ts', 'path:packages/runtime/src/internal/lifecycle.ts:257-270'],
+        ['packages/runtime/src/internal/application.ts', 'path:packages/runtime/src/internal/application.ts:23-60'],
+        ['packages/runtime/src/internal/application.ts', 'path:packages/runtime/src/internal/application.ts:88-94'],
+        ['packages/runtime/src/internal/application.ts', 'path:packages/runtime/src/internal/application.ts:175-251'],
+        ['packages/runtime/src/bootstrap.ts', 'path:packages/runtime/src/bootstrap.ts:498-518'],
+        [
+          'packages/runtime/src/internal/runtime-resources.ts',
+          'path:packages/runtime/src/internal/runtime-resources.ts:158-185',
+        ],
+        [
+          'packages/runtime/src/internal/runtime-resources.ts',
+          'path:packages/runtime/src/internal/runtime-resources.ts:187-202',
+        ],
+        ['packages/runtime/src/internal/lifecycle.ts', 'path:packages/runtime/src/internal/lifecycle.ts:218-244'],
+      ] as const) {
+        expectSourceExampleToMatchRuntime(content, read(sourcePath), sourceMarker);
+      }
 
-    expect(contextGet).toContain('private closeStarted = false;');
-    expect(contextGet).toContain(
-      'private readonly runtimeShutdownState = createRetryableShutdownState<RuntimeShutdownPhase>();',
-    );
-    expect(contextGet.match(/this\.assertProviderResolutionAllowed\(\);/gu)).toHaveLength(2);
-    expect(contextGet).not.toContain('return resolveContextToken(');
-    expect(applicationListen).toContain('if (this.closeStarted)');
-    expect(applicationListen).toContain('this.listenPromise = Promise.resolve().then(() => this.startListening()).finally(() => {');
-    expect(applicationListen).toContain('this.listenPromise = undefined;');
-    expect(applicationListen).toContain('Application startup was interrupted by shutdown.');
-    expect(applicationListen).not.toContain("if (this.applicationState === 'closed')");
-  });
+      expect(contextGet).toContain('private closeStarted = false;');
+      expect(contextGet).toContain(
+        'private readonly runtimeShutdownState = createRetryableShutdownState<RuntimeShutdownPhase>();',
+      );
+      expect(contextGet.match(/this\.assertProviderResolutionAllowed\(\);/gu)).toHaveLength(2);
+      expect(contextGet).not.toContain('return resolveContextToken(');
+      expect(applicationListen).toContain('if (this.closeStarted)');
+      expect(applicationListen).toContain(
+        'this.listenPromise = Promise.resolve().then(() => this.startListening()).finally(() => {',
+      );
+      expect(applicationListen).toContain('this.listenPromise = undefined;');
+      expect(applicationListen).toContain('Application startup was interrupted by shutdown.');
+      expect(applicationListen).not.toContain("if (this.applicationState === 'closed')");
+    },
+  );
 
-  it.each([
-    'docs/architecture/lifecycle-and-shutdown.md',
-    'docs/architecture/lifecycle-and-shutdown.ko.md',
-  ])('rejects a changed source excerpt without governing narrative in %s', (relativePath) => {
-    const content = verifiedSourceFixture(relativePath, 'shutdown');
-    const marker = 'path:packages/runtime/src/internal/application-context.ts:14-54';
-    const excerpt = sourceExample(content, marker);
-    const changed = content.replace(excerpt, `${excerpt}\n// source drift`);
+  it.each(['docs/architecture/lifecycle-and-shutdown.md', 'docs/architecture/lifecycle-and-shutdown.ko.md'])(
+    'rejects a changed source excerpt without governing narrative in %s',
+    (relativePath) => {
+      const content = verifiedSourceFixture(relativePath, 'shutdown');
+      const marker = 'path:packages/runtime/src/internal/application-context.ts:14-54';
+      const excerpt = sourceExample(content, marker);
+      const changed = content.replace(excerpt, `${excerpt}\n// source drift`);
 
-    expect(changed).not.toBe(content);
-    expect(() => expectSourceExampleToMatchRuntime(
-      changed, read('packages/runtime/src/internal/application-context.ts'), marker,
-    )).toThrow();
-  });
+      expect(changed).not.toBe(content);
+      expect(() =>
+        expectSourceExampleToMatchRuntime(
+          changed,
+          read('packages/runtime/src/internal/application-context.ts'),
+          marker,
+        ),
+      ).toThrow();
+    },
+  );
 });

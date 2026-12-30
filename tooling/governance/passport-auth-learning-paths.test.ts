@@ -32,20 +32,13 @@ import {
 import { describe, expect, it } from 'vitest';
 import { readGovernanceText as read } from './package-documentation.mjs';
 
-const passportReadmes = [
-  'packages/passport/README.md',
-  'packages/passport/README.ko.md',
-] as const;
-const passportChapters = [
-  'docs/architecture/auth-and-jwt.md',
-  'docs/architecture/auth-and-jwt.ko.md',
-] as const;
+const passportReadmes = ['packages/passport/README.md', 'packages/passport/README.ko.md'] as const;
+const passportChapters = ['docs/architecture/auth-and-jwt.md', 'docs/architecture/auth-and-jwt.ko.md'] as const;
 
 function requireTypeScriptFence(markdown: string, governedIdentifier: string): string {
-  const fences = Array.from(
-    markdown.matchAll(/```(?:ts|typescript)\n([\s\S]*?)```/g),
-    (match) => match[1],
-  ).filter((fence): fence is string => fence !== undefined);
+  const fences = Array.from(markdown.matchAll(/```(?:ts|typescript)\n([\s\S]*?)```/g), (match) => match[1]).filter(
+    (fence): fence is string => fence !== undefined,
+  );
   const fence = fences.find((candidate) => candidate.includes(governedIdentifier));
 
   if (fence === undefined) {
@@ -56,14 +49,15 @@ function requireTypeScriptFence(markdown: string, governedIdentifier: string): s
 }
 
 function parseFence(fence: string): SourceFile {
-  const diagnostics = transpileModule(fence, {
-    compilerOptions: {
-      module: ModuleKind.ESNext,
-      target: ScriptTarget.Latest,
-    },
-    fileName: 'passport-learning-path.ts',
-    reportDiagnostics: true,
-  }).diagnostics?.filter((diagnostic) => diagnostic.category === DiagnosticCategory.Error) ?? [];
+  const diagnostics =
+    transpileModule(fence, {
+      compilerOptions: {
+        module: ModuleKind.ESNext,
+        target: ScriptTarget.Latest,
+      },
+      fileName: 'passport-learning-path.ts',
+      reportDiagnostics: true,
+    }).diagnostics?.filter((diagnostic) => diagnostic.category === DiagnosticCategory.Error) ?? [];
 
   if (diagnostics.length > 0) {
     throw new TypeError(
@@ -77,10 +71,12 @@ function parseFence(fence: string): SourceFile {
 }
 
 function isNamedPropertyAccess(node: Node, receiver: string, name: string): boolean {
-  return isPropertyAccessExpression(node)
-    && isIdentifier(node.expression)
-    && node.expression.text === receiver
-    && node.name.text === name;
+  return (
+    isPropertyAccessExpression(node) &&
+    isIdentifier(node.expression) &&
+    node.expression.text === receiver &&
+    node.name.text === name
+  );
 }
 
 function getCallName(node: Node): string | undefined {
@@ -153,8 +149,7 @@ function getPropertyInitializer(object: ObjectLiteralExpression, name: string): 
 
 function requireClass(source: SourceFile, name: string): ClassDeclaration {
   const declaration = source.statements.find(
-    (statement): statement is ClassDeclaration =>
-      isClassDeclaration(statement) && statement.name?.text === name,
+    (statement): statement is ClassDeclaration => isClassDeclaration(statement) && statement.name?.text === name,
   );
 
   if (declaration === undefined) {
@@ -183,9 +178,7 @@ function getDecoratorNames(node: Node): readonly string[] {
 
   return (getDecorators(node) ?? []).flatMap((decorator) => {
     const expression = decorator.expression;
-    return isCallExpression(expression) && isIdentifier(expression.expression)
-      ? [expression.expression.text]
-      : [];
+    return isCallExpression(expression) && isIdentifier(expression.expression) ? [expression.expression.text] : [];
   });
 }
 
@@ -213,9 +206,9 @@ describe('Passport authentication learning paths', () => {
 
     // Then
     expect(
-      controllers !== undefined
-        && isArrayLiteralExpression(controllers)
-        && controllers.elements.some((element) => isIdentifier(element) && element.text === 'AuthController'),
+      controllers !== undefined &&
+        isArrayLiteralExpression(controllers) &&
+        controllers.elements.some((element) => isIdentifier(element) && element.text === 'AuthController'),
     ).toBe(true);
   });
 
@@ -250,26 +243,23 @@ describe('Passport authentication learning paths', () => {
     expect(isStringLiteral(bridgeCall.arguments[0]) && bridgeCall.arguments[0].text).toBe('google');
     expect(isIdentifier(bridgeCall.arguments[1]) && bridgeCall.arguments[1].text).toBe('GoogleStrategy');
     expect(
-      bridgeOptions !== undefined
-        && isObjectLiteralExpression(bridgeOptions)
-        && getPropertyInitializer(bridgeOptions, 'mapPrincipal') !== undefined,
+      bridgeOptions !== undefined &&
+        isObjectLiteralExpression(bridgeOptions) &&
+        getPropertyInitializer(bridgeOptions, 'mapPrincipal') !== undefined,
     ).toBe(true);
     expect(
-      providers !== undefined
-        && isArrayLiteralExpression(providers)
-        && providers.elements.some(
-          (element) => isIdentifier(element) && element.text === 'GoogleStrategy',
-        )
-        && providers.elements.some(
-          (element) => isSpreadElement(element)
-            && isNamedPropertyAccess(element.expression, 'googleBridge', 'providers'),
+      providers !== undefined &&
+        isArrayLiteralExpression(providers) &&
+        providers.elements.some((element) => isIdentifier(element) && element.text === 'GoogleStrategy') &&
+        providers.elements.some(
+          (element) =>
+            isSpreadElement(element) && isNamedPropertyAccess(element.expression, 'googleBridge', 'providers'),
         ),
     ).toBe(true);
     expect(
-      registrations !== undefined
-        && isArrayLiteralExpression(registrations)
-        && registrations.elements.some((element) =>
-          isNamedPropertyAccess(element, 'googleBridge', 'strategy')),
+      registrations !== undefined &&
+        isArrayLiteralExpression(registrations) &&
+        registrations.elements.some((element) => isNamedPropertyAccess(element, 'googleBridge', 'strategy')),
     ).toBe(true);
   });
 

@@ -61,13 +61,22 @@ const guidanceOwners = [
 /** @param {string} source */
 function collectRootMappedTypeImports(source) {
   const imports = [];
-  const pattern = new RegExp(String.raw`import\s+(?:type\s+)?\{([^}]*)\}\s+from\s+['"]${validationRootSpecifier}['"]`, 'gu');
+  const pattern = new RegExp(
+    String.raw`import\s+(?:type\s+)?\{([^}]*)\}\s+from\s+['"]${validationRootSpecifier}['"]`,
+    'gu',
+  );
   let match = pattern.exec(source);
 
   while (match) {
     const helpers = match[1]
       .split(',')
-      .map((entry) => entry.trim().replace(/^type\s+/u, '').split(/\s+as\s+/u)[0].trim())
+      .map((entry) =>
+        entry
+          .trim()
+          .replace(/^type\s+/u, '')
+          .split(/\s+as\s+/u)[0]
+          .trim(),
+      )
       .filter((entry) => mappedTypeHelpers.has(entry));
 
     if (helpers.length > 0) {
@@ -87,7 +96,7 @@ function collectRootMappedTypeImports(source) {
  */
 function contentAfterUniqueHeading(source, heading, sourcePath) {
   const lines = source.split(/\r?\n/u);
-  const matches = lines.flatMap((line, index) => line === heading ? [index] : []);
+  const matches = lines.flatMap((line, index) => (line === heading ? [index] : []));
   if (matches.length !== 1) {
     throw new Error(`${sourcePath} must contain exactly one line-exact heading: ${heading}`);
   }
@@ -106,20 +115,18 @@ function contentAfterUniqueHeading(source, heading, sourcePath) {
  */
 function contractExamples(source, section, contract, diagnostic) {
   const sentinel = `<!-- fluo-contract: validation.${contract} -->`;
-  if (source.split(sentinel).length !== 2
-    || section.split(/\r?\n/u).filter((line) => line === sentinel).length !== 1) {
+  if (source.split(sentinel).length !== 2 || section.split(/\r?\n/u).filter((line) => line === sentinel).length !== 1) {
     throw new Error(`${diagnostic} Expected exactly one ${sentinel} inside its section.`);
   }
   // Commented-out examples are not executable evidence.
   const activeSection = section.replace(/<!--[\s\S]*?-->/gu, '');
-  const examples = [...activeSection.matchAll(/^```(?:ts|typescript)\r?\n([\s\S]*?)^```[ \t]*$/gmu)]
-    .map((match) => {
-      const result = ts.transpileModule(match[1], { reportDiagnostics: true });
-      if (result.diagnostics?.some((entry) => entry.category === ts.DiagnosticCategory.Error)) {
-        throw new Error(`${diagnostic} Expected parseable fenced TypeScript examples.`);
-      }
-      return ts.createSourceFile('example.ts', match[1], ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
-    });
+  const examples = [...activeSection.matchAll(/^```(?:ts|typescript)\r?\n([\s\S]*?)^```[ \t]*$/gmu)].map((match) => {
+    const result = ts.transpileModule(match[1], { reportDiagnostics: true });
+    if (result.diagnostics?.some((entry) => entry.category === ts.DiagnosticCategory.Error)) {
+      throw new Error(`${diagnostic} Expected parseable fenced TypeScript examples.`);
+    }
+    return ts.createSourceFile('example.ts', match[1], ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  });
   if (examples.length === 0) {
     throw new Error(`${diagnostic} Expected parseable fenced TypeScript examples.`);
   }
@@ -134,8 +141,12 @@ function contractExamples(source, section, contract, diagnostic) {
 function importedNames(example, specifier, exportedNames) {
   const names = new Set();
   for (const statement of example.statements) {
-    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)
-      || statement.moduleSpecifier.text !== specifier || statement.importClause?.isTypeOnly) {
+    if (
+      !ts.isImportDeclaration(statement) ||
+      !ts.isStringLiteral(statement.moduleSpecifier) ||
+      statement.moduleSpecifier.text !== specifier ||
+      statement.importClause?.isTypeOnly
+    ) {
       continue;
     }
     const bindings = statement.importClause?.namedBindings;
@@ -156,25 +167,32 @@ function importedNames(example, specifier, exportedNames) {
  */
 function enforcePreloadExample(example, diagnostic) {
   const names = importedNames(example, '@fluojs/core', new Set(['ensureMetadataSymbol']));
-  const call = example.statements.find((statement) => ts.isExpressionStatement(statement)
-    && ts.isCallExpression(statement.expression)
-    && ts.isIdentifier(statement.expression.expression)
-    && names.has(statement.expression.expression.text)
-    && statement.expression.arguments.length === 0);
+  const call = example.statements.find(
+    (statement) =>
+      ts.isExpressionStatement(statement) &&
+      ts.isCallExpression(statement.expression) &&
+      ts.isIdentifier(statement.expression.expression) &&
+      names.has(statement.expression.expression.text) &&
+      statement.expression.arguments.length === 0,
+  );
   /** @type {number[]} */
   const boundaries = [];
   let staticGraphImport = false;
   /** @param {ts.Node} node */
   function visit(node) {
-    if (ts.isClassDeclaration(node)
-      && ((ts.getDecorators(node)?.length ?? 0) > 0
-        || node.members.some((member) => ts.canHaveDecorators(member)
-          && (ts.getDecorators(member)?.length ?? 0) > 0))) {
+    if (
+      ts.isClassDeclaration(node) &&
+      ((ts.getDecorators(node)?.length ?? 0) > 0 ||
+        node.members.some((member) => ts.canHaveDecorators(member) && (ts.getDecorators(member)?.length ?? 0) > 0))
+    ) {
       boundaries.push(node.getStart(example));
     }
-    if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)
-      && !['@fluojs/core', validationRootSpecifier].includes(node.moduleSpecifier.text)
-      && !node.importClause?.isTypeOnly) {
+    if (
+      ts.isImportDeclaration(node) &&
+      ts.isStringLiteral(node.moduleSpecifier) &&
+      !['@fluojs/core', validationRootSpecifier].includes(node.moduleSpecifier.text) &&
+      !node.importClause?.isTypeOnly
+    ) {
       // ESM dependencies evaluate before every body statement, regardless of position.
       staticGraphImport = true;
     }
@@ -184,9 +202,10 @@ function enforcePreloadExample(example, diagnostic) {
     ts.forEachChild(node, visit);
   }
   visit(example);
-  if (!call || staticGraphImport || boundaries.length === 0
-    || call.getStart(example) >= Math.min(...boundaries)) {
-    throw new Error(`${diagnostic} Import and call ensureMetadataSymbol from @fluojs/core before decorated DTOs or dynamic graph imports; static graph imports are too early.`);
+  if (!call || staticGraphImport || boundaries.length === 0 || call.getStart(example) >= Math.min(...boundaries)) {
+    throw new Error(
+      `${diagnostic} Import and call ensureMetadataSymbol from @fluojs/core before decorated DTOs or dynamic graph imports; static graph imports are too early.`,
+    );
   }
 }
 
@@ -202,7 +221,8 @@ function enforceMappedDefault(examples, owner, diagnostic) {
       validationMappedTypesSpecifier,
       new Set(['PickType', 'OmitType', 'IntersectionType']),
     );
-    return example.statements.filter(ts.isClassDeclaration)
+    return example.statements
+      .filter(ts.isClassDeclaration)
       .filter((statement) => statement.name?.text === owner.defaultClass)
       .map((declaration) => ({ declaration, helpers }));
   });
@@ -210,15 +230,27 @@ function enforceMappedDefault(examples, owner, diagnostic) {
     throw new Error(`${diagnostic} Expected one ${owner.defaultClass} subclass example.`);
   }
   const { declaration, helpers } = candidates[0];
-  const mappedBase = declaration.heritageClauses?.some((clause) => clause.token === ts.SyntaxKind.ExtendsKeyword
-    && clause.types.some((base) => ts.isCallExpression(base.expression)
-      && ts.isIdentifier(base.expression.expression)
-      && helpers.has(base.expression.expression.text)));
-  const defaultField = declaration.members.filter(ts.isPropertyDeclaration)
+  const mappedBase = declaration.heritageClauses?.some(
+    (clause) =>
+      clause.token === ts.SyntaxKind.ExtendsKeyword &&
+      clause.types.some(
+        (base) =>
+          ts.isCallExpression(base.expression) &&
+          ts.isIdentifier(base.expression.expression) &&
+          helpers.has(base.expression.expression.text),
+      ),
+  );
+  const defaultField = declaration.members
+    .filter(ts.isPropertyDeclaration)
     .find((member) => ts.isIdentifier(member.name) && member.name.text === owner.defaultField);
-  if (!mappedBase || !defaultField?.initializer
-    || (ts.isIdentifier(defaultField.initializer) && defaultField.initializer.text === 'undefined')) {
-    throw new Error(`${diagnostic} ${owner.defaultClass} must extend PickType/OmitType/IntersectionType and re-declare ${owner.defaultField} with an initializer.`);
+  if (
+    !mappedBase ||
+    !defaultField?.initializer ||
+    (ts.isIdentifier(defaultField.initializer) && defaultField.initializer.text === 'undefined')
+  ) {
+    throw new Error(
+      `${diagnostic} ${owner.defaultClass} must extend PickType/OmitType/IntersectionType and re-declare ${owner.defaultField} with an initializer.`,
+    );
   }
 }
 
@@ -266,6 +298,10 @@ export function enforceValidationMappedTypesImportBoundary(readText = defaultRea
       enforcePreloadExample(example, preloadDiagnostic);
     }
     const mappedDiagnostic = `${relativePath} must document validation mapped DTO constructor/default boundaries.`;
-    enforceMappedDefault(contractExamples(source, mapped, 'mapped-defaults', mappedDiagnostic), owner, mappedDiagnostic);
+    enforceMappedDefault(
+      contractExamples(source, mapped, 'mapped-defaults', mappedDiagnostic),
+      owner,
+      mappedDiagnostic,
+    );
   }
 }

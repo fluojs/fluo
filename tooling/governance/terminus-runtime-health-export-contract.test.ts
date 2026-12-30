@@ -12,10 +12,7 @@ const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const { enforceTerminusRuntimeHealthContract } =
   (await import('./verify-platform-consistency-governance.mjs')) as unknown as TerminusContractGuard;
 
-function readWithMutation(
-  targetPath: string,
-  mutate: (source: string) => string,
-): (relativePath: string) => string {
+function readWithMutation(targetPath: string, mutate: (source: string) => string): (relativePath: string) => string {
   return (relativePath: string): string => {
     const source = readFileSync(join(repoRoot, relativePath), 'utf8');
 
@@ -25,16 +22,8 @@ function readWithMutation(
 
 describe('Terminus runtime health export contract governance', () => {
   it.each([
-    [
-      'restored root MemoryHealthIndicator export',
-      './indicators/memory.js',
-      'MemoryHealthIndicator',
-    ],
-    [
-      'restored root DiskHealthIndicator export',
-      './indicators/disk.js',
-      'DiskHealthIndicator',
-    ],
+    ['restored root MemoryHealthIndicator export', './indicators/memory.js', 'MemoryHealthIndicator'],
+    ['restored root DiskHealthIndicator export', './indicators/disk.js', 'DiskHealthIndicator'],
   ])('rejects %s', (_scenario, moduleSpecifier, symbol) => {
     const readText = readWithMutation(
       'packages/terminus/src/index.ts',
@@ -50,12 +39,8 @@ describe('Terminus runtime health export contract governance', () => {
     ['MemoryHealthIndicator', './indicators/memory.js'],
     ['DiskHealthIndicator', './indicators/disk.js'],
   ])('rejects removal of the node %s export', (symbol, moduleSpecifier) => {
-    const readText = readWithMutation(
-      'packages/terminus/src/node.ts',
-      (source) => source.replace(
-        `export * from '${moduleSpecifier}';`,
-        `// export * from '${moduleSpecifier}';`,
-      ),
+    const readText = readWithMutation('packages/terminus/src/node.ts', (source) =>
+      source.replace(`export * from '${moduleSpecifier}';`, `// export * from '${moduleSpecifier}';`),
     );
 
     expect(() => enforceTerminusRuntimeHealthContract(readText)).toThrow(

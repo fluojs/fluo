@@ -20,10 +20,7 @@ import { enforceTerminusRuntimeSourceContract } from './terminus-runtime-health-
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const contractSentinel =
   'fluo-terminus-contract: registration=application-owned-TerminusModule.forRoot;health=aggregated-diagnostics;ready-admission=binary;ready-body=ready|starting|unavailable;default-liveness=absent;unhealthy-status=503;route-protection=path-scoped-external-boundary;indicator-readiness=opt-out;readiness-checks=additive';
-const contractOwners = [
-  'docs/contracts/health-and-readiness.md',
-  'docs/contracts/health-and-readiness.ko.md',
-];
+const contractOwners = ['docs/contracts/health-and-readiness.md', 'docs/contracts/health-and-readiness.ko.md'];
 const contractDocuments = [
   ...contractOwners,
   'packages/terminus/README.md',
@@ -57,21 +54,20 @@ function sharedTerminusContractFragments(patch, prefix) {
     }
 
     // Node support policy is checked by manifest/release gates, not health semantics.
-    const content = line.slice(1).replace(
-      /\bNode\.js (?:\d+\+|`>=\d+\.\d+\.\d+ <\d+`)/gu,
-      'Node.js <engine-policy>',
-    ).replace(
-      /\bengines\.node >=\d+\.\d+\.\d+(?: <\d+)?/gu,
-      'engines.node <engine-policy>',
-    );
+    const content = line
+      .slice(1)
+      .replace(/\bNode\.js (?:\d+\+|`>=\d+\.\d+\.\d+ <\d+`)/gu, 'Node.js <engine-policy>')
+      .replace(/\bengines\.node >=\d+\.\d+\.\d+(?: <\d+)?/gu, 'engines.node <engine-policy>');
     // Prose has no safe distance cutoff: govern the complete marked line.
     return sharedContractMarkerPattern.test(content) ? [content] : [];
   });
 }
 
 function sharedTerminusContractChanged(patch) {
-  return JSON.stringify(sharedTerminusContractFragments(patch, '-')) !==
-    JSON.stringify(sharedTerminusContractFragments(patch, '+'));
+  return (
+    JSON.stringify(sharedTerminusContractFragments(patch, '-')) !==
+    JSON.stringify(sharedTerminusContractFragments(patch, '+'))
+  );
 }
 
 function assertContract(condition, message) {
@@ -86,9 +82,11 @@ function sourceFile(relativePath, source) {
 
 function isReexportFrom(source, moduleSpecifier, symbol) {
   return source.statements.some((statement) => {
-    if (!isExportDeclaration(statement)
-      || !isStringLiteral(statement.moduleSpecifier)
-      || statement.moduleSpecifier.text !== moduleSpecifier) {
+    if (
+      !isExportDeclaration(statement) ||
+      !isStringLiteral(statement.moduleSpecifier) ||
+      statement.moduleSpecifier.text !== moduleSpecifier
+    ) {
       return false;
     }
 
@@ -96,8 +94,10 @@ function isReexportFrom(source, moduleSpecifier, symbol) {
       return true;
     }
 
-    return isNamedExports(statement.exportClause)
-      && statement.exportClause.elements.some((element) => element.name.text === symbol);
+    return (
+      isNamedExports(statement.exportClause) &&
+      statement.exportClause.elements.some((element) => element.name.text === symbol)
+    );
   });
 }
 
@@ -108,8 +108,10 @@ function hasExportModifier(statement) {
 function exportsNamedDeclaration(source, symbol) {
   return source.statements.some((statement) => {
     if (isExportDeclaration(statement)) {
-      return isNamedExports(statement.exportClause)
-        && statement.exportClause.elements.some((element) => element.name.text === symbol);
+      return (
+        isNamedExports(statement.exportClause) &&
+        statement.exportClause.elements.some((element) => element.name.text === symbol)
+      );
     }
 
     if (!hasExportModifier(statement)) {
@@ -120,10 +122,12 @@ function exportsNamedDeclaration(source, symbol) {
       return statement.name.text === symbol;
     }
 
-    return isVariableStatement(statement)
-      && statement.declarationList.declarations.some(
+    return (
+      isVariableStatement(statement) &&
+      statement.declarationList.declarations.some(
         (declaration) => isIdentifier(declaration.name) && declaration.name.text === symbol,
-      );
+      )
+    );
   });
 }
 
@@ -173,11 +177,11 @@ export function enforceTerminusRuntimeHealthContract(readText = read) {
     'runtime health registration must remain owned by HealthModule.forRoot without a createHealthModule compatibility export.',
   );
   assertContract(
-    !isReexportFrom(sourceFile('packages/terminus/src/index.ts', rootEntrySource), './node.js')
-      && !isReexportFrom(sourceFile('packages/terminus/src/index.ts', rootEntrySource), './indicators/memory.js')
-      && !isReexportFrom(sourceFile('packages/terminus/src/index.ts', rootEntrySource), './indicators/disk.js')
-      && !isReexportFrom(sourceFile('packages/terminus/src/indicators/index.ts', rootIndicatorsSource), './memory.js')
-      && !isReexportFrom(sourceFile('packages/terminus/src/indicators/index.ts', rootIndicatorsSource), './disk.js'),
+    !isReexportFrom(sourceFile('packages/terminus/src/index.ts', rootEntrySource), './node.js') &&
+      !isReexportFrom(sourceFile('packages/terminus/src/index.ts', rootEntrySource), './indicators/memory.js') &&
+      !isReexportFrom(sourceFile('packages/terminus/src/index.ts', rootEntrySource), './indicators/disk.js') &&
+      !isReexportFrom(sourceFile('packages/terminus/src/indicators/index.ts', rootIndicatorsSource), './memory.js') &&
+      !isReexportFrom(sourceFile('packages/terminus/src/indicators/index.ts', rootIndicatorsSource), './disk.js'),
     'memory and disk indicators must remain outside the Terminus root export boundary.',
   );
   assertContract(
@@ -210,8 +214,9 @@ export function enforceTerminusRuntimeHealthContractCompanions(
   readChangedPatch = changedFilePatchFromGit,
 ) {
   const touchedAuthoritativePath = changedFiles.some((path) => authoritativePaths.has(packageDocumentationOwner(path)));
-  const touchedSharedContractSection = !touchedAuthoritativePath && changedFiles.some((path) =>
-    sharedPaths.has(path) && sharedTerminusContractChanged(readChangedPatch(path)));
+  const touchedSharedContractSection =
+    !touchedAuthoritativePath &&
+    changedFiles.some((path) => sharedPaths.has(path) && sharedTerminusContractChanged(readChangedPatch(path)));
 
   if (!touchedAuthoritativePath && !touchedSharedContractSection) {
     return;

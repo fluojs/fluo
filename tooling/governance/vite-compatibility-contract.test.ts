@@ -32,14 +32,19 @@ describe('@fluojs/vite compatibility contract', () => {
     // manifest; enumerate the actual active workspace manifests, mirroring
     // verify-platform-consistency-governance.mjs.
     const packageDirectories = readdirSync(new URL('../../packages', import.meta.url), { withFileTypes: true })
-      .filter((entry) => entry.isDirectory() && existsSync(new URL(`../../packages/${entry.name}/package.json`, import.meta.url)))
+      .filter(
+        (entry) =>
+          entry.isDirectory() && existsSync(new URL(`../../packages/${entry.name}/package.json`, import.meta.url)),
+      )
       .map((entry) => entry.name);
     const manifests = await Promise.all(
       packageDirectories.map((directory) =>
         readManifest(new URL(`../../packages/${directory}/package.json`, import.meta.url)),
       ),
     );
-    const exampleManifest = await readManifest(new URL('../../integration-apps/react-vite-ssr/package.json', import.meta.url));
+    const exampleManifest = await readManifest(
+      new URL('../../integration-apps/react-vite-ssr/package.json', import.meta.url),
+    );
     const testingManifest = await readManifest(new URL('../../packages/testing/package.json', import.meta.url));
 
     expect(manifests.map((manifest) => manifest.devDependencies?.vitest)).toEqual(
@@ -51,11 +56,10 @@ describe('@fluojs/vite compatibility contract', () => {
   });
 
   it('rejects a private root Node policy that permits versions unsupported by locked Vite 8', async () => {
-    const { enforcePrivateRootToolchainNodeEngineAlignment } = await import(
-      './verify-platform-consistency-governance.mjs'
-    ) as unknown as {
-      enforcePrivateRootToolchainNodeEngineAlignment(readText?: (relativePath: string) => string): void;
-    };
+    const { enforcePrivateRootToolchainNodeEngineAlignment } =
+      (await import('./verify-platform-consistency-governance.mjs')) as unknown as {
+        enforcePrivateRootToolchainNodeEngineAlignment(readText?: (relativePath: string) => string): void;
+      };
     const readText = (relativePath: string) => {
       const content = readFileSync(new URL(`../../${relativePath}`, import.meta.url), 'utf8');
       if (relativePath !== 'package.json') {

@@ -176,7 +176,13 @@ export function enforceReactPackageRootIsolation(packageManifest, readText) {
       `React package root export target ${target} at ${conditions.join('.')} must use canonical ${expectedTarget}.`,
     );
   }
-  assert(packageManifest.main === canonicalRootRuntimeTarget, `React package main must remain ${canonicalRootRuntimeTarget}.`);
-  assert(packageManifest.types === canonicalRootTypesTarget, `React package types must remain ${canonicalRootTypesTarget}.`);
+  assert(
+    packageManifest.main === canonicalRootRuntimeTarget,
+    `React package main must remain ${canonicalRootRuntimeTarget}.`,
+  );
+  assert(
+    packageManifest.types === canonicalRootTypesTarget,
+    `React package types must remain ${canonicalRootTypesTarget}.`,
+  );
   enforceReactRscStableSurfaceIsolation(readText);
 }

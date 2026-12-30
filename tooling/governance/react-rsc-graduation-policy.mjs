@@ -11,9 +11,7 @@ import {
   readReactRscGraduationRecord,
   repositoryGitProbe,
 } from './react-rsc-graduation-metadata.mjs';
-import {
-  enforceReactPackageRootIsolation,
-} from './react-rsc-graduation-source-analysis.mjs';
+import { enforceReactPackageRootIsolation } from './react-rsc-graduation-source-analysis.mjs';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const reactPackageManifestPath = 'packages/react/package.json';
@@ -141,11 +139,7 @@ function enforceGovernedPolicyLinks(readText) {
   }
 }
 
-export function enforceReactRscGraduationEvidenceUpdates(
-  changedFiles,
-  readText = read,
-  gitProbe = repositoryGitProbe,
-) {
+export function enforceReactRscGraduationEvidenceUpdates(changedFiles, readText = read, gitProbe = repositoryGitProbe) {
   if (!changedFiles.includes(reactPackageManifestPath)) {
     return;
   }
@@ -203,11 +197,7 @@ export function enforceReactRscGraduationPolicy(readText = read) {
   enforceGovernedPolicyLinks(readText);
 }
 
-export function enforceReactRscGraduationGovernance(
-  changedFiles,
-  readText = read,
-  gitProbe = repositoryGitProbe,
-) {
+export function enforceReactRscGraduationGovernance(changedFiles, readText = read, gitProbe = repositoryGitProbe) {
   const approvalRecord = readReactRscGraduationRecord(readText);
 
   if (approvalRecord.status === 'approved') {

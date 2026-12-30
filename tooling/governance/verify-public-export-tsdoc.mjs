@@ -216,9 +216,7 @@ function getParameterNames(node) {
     return [];
   }
 
-  return node.parameters
-    .filter((parameter) => ts.isIdentifier(parameter.name))
-    .map((parameter) => parameter.name.text);
+  return node.parameters.filter((parameter) => ts.isIdentifier(parameter.name)).map((parameter) => parameter.name.text);
 }
 
 function requiresReturnsTag(node) {
@@ -419,7 +417,13 @@ export function collectPublicExportTSDocViolations(relativePaths, readSource = r
     }
 
     const source = readSource(relativePath);
-    const sourceFile = ts.createSourceFile(relativePath, source, ts.ScriptTarget.Latest, true, scriptKindForPath(relativePath));
+    const sourceFile = ts.createSourceFile(
+      relativePath,
+      source,
+      ts.ScriptTarget.Latest,
+      true,
+      scriptKindForPath(relativePath),
+    );
 
     for (const { declaration, jsDocNode } of collectExportedDeclarations(sourceFile)) {
       const violation = collectDeclarationViolations(sourceFile, declaration, jsDocNode);
@@ -446,7 +450,8 @@ export function enforcePublicExportTSDocBaseline(
       `${scopeDescription} must include a TSDoc summary and matching @param/@returns tags when applicable.`,
       'Use docs/contracts/public-export-tsdoc-baseline.md for the authoring checklist and golden examples.',
       ...violations.map(
-        (violation) => `${violation.path}:${violation.line} ${violation.kind} ${violation.name} is missing ${violation.reason}`,
+        (violation) =>
+          `${violation.path}:${violation.line} ${violation.kind} ${violation.name} is missing ${violation.reason}`,
       ),
     ].join('\n'),
   );

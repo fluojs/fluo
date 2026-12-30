@@ -27,7 +27,9 @@ describe('serializer response ownership governance', () => {
           ? `${content}\nThe interceptor chain preserves the handler-owned return value unchanged.`
           : content;
       }),
-    ).toThrowError(/packages\/runtime\/README\.md must not claim that the interceptor chain preserves handler return values/);
+    ).toThrowError(
+      /packages\/runtime\/README\.md must not claim that the interceptor chain preserves handler return values/,
+    );
   });
 
   it('rejects broad Korean interceptor-chain return-value preservation claims', () => {
@@ -38,6 +40,8 @@ describe('serializer response ownership governance', () => {
           ? `${content}\ninterceptor chain은 handler-owned 반환값을 변경하지 않고 보존합니다.`
           : content;
       }),
-    ).toThrowError(/packages\/runtime\/README\.ko\.md must not claim that the interceptor chain preserves handler return values/);
+    ).toThrowError(
+      /packages\/runtime\/README\.ko\.md must not claim that the interceptor chain preserves handler return values/,
+    );
   });
 });

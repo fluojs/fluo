@@ -33,13 +33,31 @@ describe('Passport.js bridge unsupported propositions', () => {
 
   it.each([
     ['middleware-installation', 'The bridge does not install Passport middleware by default, but can when enabled.'],
-    ['session-ownership', 'The bridge does not own sessions normally; however, session support becomes available after configuration.'],
-    ['serializer-ownership', 'Serializer registration is not automatic, but the bridge can register serializers on request.'],
-    ['automatic-discovery', 'Automatic strategy discovery is disabled by default; enable the bridge to discover strategies.'],
-    ['middleware-installation-ko', 'bridge는 기본적으로 Passport middleware를 설치하지 않지만 옵션을 켜면 설치할 수 있습니다.'],
+    [
+      'session-ownership',
+      'The bridge does not own sessions normally; however, session support becomes available after configuration.',
+    ],
+    [
+      'serializer-ownership',
+      'Serializer registration is not automatic, but the bridge can register serializers on request.',
+    ],
+    [
+      'automatic-discovery',
+      'Automatic strategy discovery is disabled by default; enable the bridge to discover strategies.',
+    ],
+    [
+      'middleware-installation-ko',
+      'bridge는 기본적으로 Passport middleware를 설치하지 않지만 옵션을 켜면 설치할 수 있습니다.',
+    ],
     ['session-ownership-ko', 'bridge는 평소 session을 관리하지 않지만 설정하면 session 지원이 활성화됩니다.'],
-    ['serializer-ownership-ko', 'serializer 등록은 자동이 아니지만 bridge가 필요할 때 serializer를 등록할 수 있습니다.'],
-    ['automatic-discovery-ko', '기본값에서는 automatic strategy discovery가 꺼져 있지만 bridge를 활성화하면 strategy를 자동 발견합니다.'],
+    [
+      'serializer-ownership-ko',
+      'serializer 등록은 자동이 아니지만 bridge가 필요할 때 serializer를 등록할 수 있습니다.',
+    ],
+    [
+      'automatic-discovery-ko',
+      '기본값에서는 automatic strategy discovery가 꺼져 있지만 bridge를 활성화하면 strategy를 자동 발견합니다.',
+    ],
   ] as const)('rejects the compound or paraphrased %s proposition', (claimName, claim) => {
     // Given / When
     const detectedClaims = collectUnsupportedPassportBridgeClaims(claim);
@@ -49,14 +67,8 @@ describe('Passport.js bridge unsupported propositions', () => {
   });
 
   it.each([
-    [
-      'host-middleware-ownership',
-      'The bridge does not install middleware and owns host middleware.',
-    ],
-    [
-      'host-middleware-ownership-ko',
-      '브리지는 Passport 미들웨어를 설치하지 않고 호스트 미들웨어를 소유합니다.',
-    ],
+    ['host-middleware-ownership', 'The bridge does not install middleware and owns host middleware.'],
+    ['host-middleware-ownership-ko', '브리지는 Passport 미들웨어를 설치하지 않고 호스트 미들웨어를 소유합니다.'],
   ] as const)('inherits the bridge actor across the compound %s proposition', (claimName, claim) => {
     // Given / When
     const detectedClaims = collectUnsupportedPassportBridgeClaims(claim);

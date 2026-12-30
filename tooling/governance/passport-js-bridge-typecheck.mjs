@@ -2,7 +2,9 @@ import ts from 'typescript';
 
 const examplePath = '/passport-bridge/example.ts';
 const virtualSources = new Map([
-  ['/passport-bridge/core.d.ts', `
+  [
+    '/passport-bridge/core.d.ts',
+    `
     export interface ModuleMetadata {
       imports?: readonly unknown[];
       providers?: readonly Provider[];
@@ -15,8 +17,11 @@ const virtualSources = new Map([
     };
     export function Module(metadata: ModuleMetadata):
       (value: Function, context: ClassDecoratorContext) => void;
-  `],
-  ['/passport-bridge/http.d.ts', `
+  `,
+  ],
+  [
+    '/passport-bridge/http.d.ts',
+    `
     export interface GuardContext {
       requestContext: {
         request: {
@@ -32,8 +37,11 @@ const virtualSources = new Map([
       scopes?: string[];
       claims: Record<string, unknown>;
     }
-  `],
-  ['/passport-bridge/passport.d.ts', `
+  `,
+  ],
+  [
+    '/passport-bridge/passport.d.ts',
+    `
     import type { GuardContext, Principal } from '@fluojs/http';
     export interface PassportJsStrategyLike {
       authenticate(request: unknown, options?: unknown): unknown;
@@ -64,12 +72,16 @@ const virtualSources = new Map([
         strategies?: readonly AuthStrategyRegistration[],
       ): unknown;
     };
-  `],
-  ['/passport-bridge/google.strategy.d.ts', `
+  `,
+  ],
+  [
+    '/passport-bridge/google.strategy.d.ts',
+    `
     export class GoogleStrategy {
       authenticate(request: unknown, options?: unknown): unknown;
     }
-  `],
+  `,
+  ],
 ]);
 const modulePaths = new Map([
   ['@fluojs/core', '/passport-bridge/core.d.ts'],
@@ -80,14 +92,17 @@ const modulePaths = new Map([
 const successfullyTypeCheckedSources = new Set();
 
 function formatDiagnostics(diagnostics) {
-  return diagnostics.slice(0, 8).map((diagnostic) => {
-    const message = ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n');
-    if (!diagnostic.file || diagnostic.start === undefined) {
-      return message;
-    }
-    const position = diagnostic.file.getLineAndCharacterOfPosition(diagnostic.start);
-    return `${position.line + 1}:${position.character + 1} ${message}`;
-  }).join('; ');
+  return diagnostics
+    .slice(0, 8)
+    .map((diagnostic) => {
+      const message = ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n');
+      if (!diagnostic.file || diagnostic.start === undefined) {
+        return message;
+      }
+      const position = diagnostic.file.getLineAndCharacterOfPosition(diagnostic.start);
+      return `${position.line + 1}:${position.character + 1} ${message}`;
+    })
+    .join('; ');
 }
 
 export function enforcePassportBridgeExampleTypes(relativePath, sourceText) {
@@ -117,18 +132,23 @@ export function enforcePassportBridgeExampleTypes(relativePath, sourceText) {
       ? defaultGetSourceFile(fileName, languageVersion, onError, shouldCreateNewSourceFile)
       : ts.createSourceFile(fileName, source, languageVersion, true, ts.ScriptKind.TS);
   };
-  host.resolveModuleNameLiterals = (moduleLiterals) => moduleLiterals.map(({ text: moduleName }) => {
-    const resolvedFileName = modulePaths.get(moduleName);
-    return {
-      resolvedModule: resolvedFileName === undefined
-        ? undefined
-        : { extension: ts.Extension.Dts, isExternalLibraryImport: true, resolvedFileName },
-    };
-  });
+  host.resolveModuleNameLiterals = (moduleLiterals) =>
+    moduleLiterals.map(({ text: moduleName }) => {
+      const resolvedFileName = modulePaths.get(moduleName);
+      return {
+        resolvedModule:
+          resolvedFileName === undefined
+            ? undefined
+            : { extension: ts.Extension.Dts, isExternalLibraryImport: true, resolvedFileName },
+      };
+    });
 
   const program = ts.createProgram([examplePath], options, host);
-  const diagnostics = ts.getPreEmitDiagnostics(program).filter((diagnostic) =>
-    diagnostic.category === ts.DiagnosticCategory.Error && diagnostic.file?.fileName === examplePath);
+  const diagnostics = ts
+    .getPreEmitDiagnostics(program)
+    .filter(
+      (diagnostic) => diagnostic.category === ts.DiagnosticCategory.Error && diagnostic.file?.fileName === examplePath,
+    );
   if (diagnostics.length > 0) {
     throw new Error(
       `Passport.js bridge migration contract check failed: ${relativePath} example must type-check (${formatDiagnostics(diagnostics)}).`,

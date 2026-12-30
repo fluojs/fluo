@@ -16,15 +16,23 @@ const review = (
   blockers: readonly Record<string, unknown>[] = [],
   reviewedHeadSha = headSha,
 ) => ({
-  reviewer, agent: `fluo-${reviewer}-reviewer`, reviewed_head_sha: reviewedHeadSha, preflight_sha256: policy.sha256,
-  verdict_signal: verdictSignal, blockers,
-  evidence: [{ acceptance: 'Preserve route precedence', locations: ['src/router.ts:42'] }], observations: [],
+  reviewer,
+  agent: `fluo-${reviewer}-reviewer`,
+  reviewed_head_sha: reviewedHeadSha,
+  preflight_sha256: policy.sha256,
+  verdict_signal: verdictSignal,
+  blockers,
+  evidence: [{ acceptance: 'Preserve route precedence', locations: ['src/router.ts:42'] }],
+  observations: [],
 });
 const gate = (
   reviews: readonly Record<string, unknown>[] = policy.active_axes.map((axis) => review(axis)),
   axes = policy.active_axes,
 ) => ({
-  head_sha: headSha, preflight_sha256: policy.sha256, active_axes: axes, reviews,
+  head_sha: headSha,
+  preflight_sha256: policy.sha256,
+  active_axes: axes,
+  reviews,
 });
 const blocker = {
   reviewer: 'code',
@@ -40,16 +48,26 @@ describe('$review-head native exact-head selective gate', () => {
     const valid = gate();
     expect(aggregateReviewerGate(valid, policy)).toEqual({ verdict: 'pass', blockers: [] });
     for (const patch of [
-      { evidence: [] }, { evidence: undefined }, { observations: undefined },
+      { evidence: [] },
+      { evidence: undefined },
+      { observations: undefined },
       { evidence: [{ acceptance: '', locations: ['src/router.ts:42'] }] },
       { evidence: [{ acceptance: 'precedence', locations: [] }] },
       { evidence: [{ acceptance: 'precedence', locations: ['../router.ts:42'] }] },
-      { observations: [''] }, { observations: [false] },
-    ]) expect(() => aggregateReviewerGate(gate([
-      { ...review('contract'), ...patch }, review('code'), review('verification'),
-    ]), policy)).toThrow(TypeError);
-    const observed = gate([{ ...review('contract'), observations: ['Optional improvement'] },
-      review('code'), review('verification')]);
+      { observations: [''] },
+      { observations: [false] },
+    ])
+      expect(() =>
+        aggregateReviewerGate(
+          gate([{ ...review('contract'), ...patch }, review('code'), review('verification')]),
+          policy,
+        ),
+      ).toThrow(TypeError);
+    const observed = gate([
+      { ...review('contract'), observations: ['Optional improvement'] },
+      review('code'),
+      review('verification'),
+    ]);
     expect(aggregateReviewerGate(observed, policy)).toEqual({ verdict: 'pass', blockers: [] });
     const fact = buildReviewFact(observed, headSha, policy);
     expect(validateReviewFact(fact, headSha, policy)).toEqual(fact);
@@ -76,8 +94,9 @@ describe('$review-head native exact-head selective gate', () => {
     expect(() => buildReviewFact(input, headSha, policy, retention)).toThrow(/retention/u);
     expect(() => buildReviewFact({ ...input, retention }, headSha, policy)).toThrow(/exactly/u);
     expect(() => validateReviewFact({ ...fact, retention }, headSha, policy)).toThrow(/exactly/u);
-    expect(() => aggregateReviewerGate(input, { ...policy, contract_sha256: 'd'.repeat(64), omitted_axes: {} }))
-      .toThrow(/current preflight/u);
+    expect(() =>
+      aggregateReviewerGate(input, { ...policy, contract_sha256: 'd'.repeat(64), omitted_axes: {} }),
+    ).toThrow(/current preflight/u);
   });
 
   it('#4099 contract-only policy: no retained axes are fabricated', async () => {
@@ -99,26 +118,41 @@ describe('$review-head native exact-head selective gate', () => {
 
   it.each([['contract'], ['code', 'verification']])('accepts exactly selected axes: %s', async (...axes) => {
     const { aggregateReviewerGate } = await loadContracts();
-    expect(aggregateReviewerGate(gate(axes.map((a) => review(a)), axes), { ...policy, active_axes: axes }))
-      .toEqual({ verdict: 'pass', blockers: [] });
+    expect(
+      aggregateReviewerGate(
+        gate(
+          axes.map((a) => review(a)),
+          axes,
+        ),
+        { ...policy, active_axes: axes },
+      ),
+    ).toEqual({ verdict: 'pass', blockers: [] });
   });
 
   it('returns block and preserves exactly the canonical blocker fields', async () => {
     const { aggregateReviewerGate } = await loadContracts();
-    const result = aggregateReviewerGate(gate([
-      review('contract'), review('code', 'BLOCK', [blocker]), review('verification'),
-    ]), policy);
+    const result = aggregateReviewerGate(
+      gate([review('contract'), review('code', 'BLOCK', [blocker]), review('verification')]),
+      policy,
+    );
     expect(result).toEqual({ verdict: 'block', blockers: [blocker] });
     expect(Object.keys(result.blockers[0]).sort()).toEqual([
-      'evidence', 'fix_back_eligible', 'reviewer', 'signature', 'status',
+      'evidence',
+      'fix_back_eligible',
+      'reviewer',
+      'signature',
+      'status',
     ]);
   });
 
   it('returns needs-human-check only from a selected same-head reviewer', async () => {
     const { aggregateReviewerGate } = await loadContracts();
-    expect(aggregateReviewerGate(gate([
-      review('contract', 'NEEDS-HUMAN-CHECK'), review('code'), review('verification'),
-    ]), policy)).toEqual({ verdict: 'needs-human-check', blockers: [] });
+    expect(
+      aggregateReviewerGate(
+        gate([review('contract', 'NEEDS-HUMAN-CHECK'), review('code'), review('verification')]),
+        policy,
+      ),
+    ).toEqual({ verdict: 'needs-human-check', blockers: [] });
   });
 
   it('rejects missing agent identity on new reviewer input', async () => {
@@ -133,9 +167,7 @@ describe('$review-head native exact-head selective gate', () => {
     'rejects substituted reviewer agent: %s',
     async (agent) => {
       const { aggregateReviewerGate } = await loadContracts();
-      const input = gate([
-        { ...review('contract'), agent }, review('code'), review('verification'),
-      ]);
+      const input = gate([{ ...review('contract'), agent }, review('code'), review('verification')]);
 
       expect(() => aggregateReviewerGate(input, policy)).toThrow(TypeError);
     },
@@ -146,11 +178,17 @@ describe('$review-head native exact-head selective gate', () => {
     ['duplicate', [review('contract'), review('code'), review('code')]],
     ['extra', [...policy.active_axes.map((a) => review(a)), review('contract')]],
     ['wrong head', [review('contract'), review('code', 'PASS', [], otherHeadSha), review('verification')]],
-    ['wrong policy', [review('contract'), { ...review('code'), preflight_sha256: 'd'.repeat(64) }, review('verification')]],
+    [
+      'wrong policy',
+      [review('contract'), { ...review('code'), preflight_sha256: 'd'.repeat(64) }, review('verification')],
+    ],
     ['malformed', [review('contract'), { ...review('code'), verdict_signal: 'merge' }, review('verification')]],
     ['empty blocker', [review('contract'), review('code', 'BLOCK'), review('verification')]],
     ['unexpected blocker', [review('contract'), review('code', 'PASS', [blocker]), review('verification')]],
-    ['malformed blocker', [review('contract'), review('code', 'BLOCK', [{ ...blocker, status: 'unknown' }]), review('verification')]],
+    [
+      'malformed blocker',
+      [review('contract'), review('code', 'BLOCK', [{ ...blocker, status: 'unknown' }]), review('verification')],
+    ],
   ])('rejects %s reviewer evidence', async (_name, reviews) => {
     const { aggregateReviewerGate } = await loadContracts();
     expect(() => aggregateReviewerGate(gate(reviews), policy)).toThrow();
@@ -167,8 +205,8 @@ describe('$review-head native exact-head selective gate', () => {
   it('rejects non-canonical input and additional reviewer fields', async () => {
     const { aggregateReviewerGate } = await loadContracts();
     expect(() => aggregateReviewerGate({ ...gate(), verdict: 'pass' }, policy)).toThrow();
-    expect(() => aggregateReviewerGate(gate([
-      { ...review('contract'), pr: 1 }, review('code'), review('verification'),
-    ]), policy)).toThrow();
+    expect(() =>
+      aggregateReviewerGate(gate([{ ...review('contract'), pr: 1 }, review('code'), review('verification')]), policy),
+    ).toThrow();
   });
 });
