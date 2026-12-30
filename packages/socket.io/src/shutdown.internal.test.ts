@@ -23,32 +23,35 @@ describe('Socket.IO shutdown timeout cleanup', () => {
     expect(events).toEqual(['detached']);
   });
 
-  it.each(['throw', 'reject'] as const)('rejects close %s failures before timeout and ignores a late callback', async (mode) => {
-    vi.useFakeTimers();
-    const failure = new Error('close failed');
-    let lateCallback: (() => void) | undefined;
-    const disconnectSockets = vi.fn();
-    const target: SocketIoCloseTarget = {
-      close(callback) {
-        lateCallback = callback;
-        if (mode === 'throw') {
-          throw failure;
-        }
-        return Promise.reject(failure);
-      },
-      disconnectSockets,
-    };
+  it.each(['throw', 'reject'] as const)(
+    'rejects close %s failures before timeout and ignores a late callback',
+    async (mode) => {
+      vi.useFakeTimers();
+      const failure = new Error('close failed');
+      let lateCallback: (() => void) | undefined;
+      const disconnectSockets = vi.fn();
+      const target: SocketIoCloseTarget = {
+        close(callback) {
+          lateCallback = callback;
+          if (mode === 'throw') {
+            throw failure;
+          }
+          return Promise.reject(failure);
+        },
+        disconnectSockets,
+      };
 
-    const result = closeSocketIoServerWithTimeout(target, 25);
-    const assertion = expect(result).rejects.toBe(failure);
-    await vi.advanceTimersByTimeAsync(0);
+      const result = closeSocketIoServerWithTimeout(target, 25);
+      const assertion = expect(result).rejects.toBe(failure);
+      await vi.advanceTimersByTimeAsync(0);
 
-    expect(vi.getTimerCount()).toBe(0);
-    await assertion;
-    lateCallback?.();
-    await vi.advanceTimersByTimeAsync(25);
-    expect(disconnectSockets).not.toHaveBeenCalled();
-  });
+      expect(vi.getTimerCount()).toBe(0);
+      await assertion;
+      lateCallback?.();
+      await vi.advanceTimersByTimeAsync(25);
+      expect(disconnectSockets).not.toHaveBeenCalled();
+    },
+  );
 
   it('observes a late close rejection after callback completion without repeating cleanup', async () => {
     vi.useFakeTimers();

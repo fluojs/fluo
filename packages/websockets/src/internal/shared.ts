@@ -112,11 +112,7 @@ export type ParsedWebSocketMessage = {
 /**
  * Defines the shared web socket incoming message type.
  */
-export type SharedWebSocketIncomingMessage =
-  | ArrayBuffer
-  | ArrayBufferView
-  | Uint8Array[]
-  | string;
+export type SharedWebSocketIncomingMessage = ArrayBuffer | ArrayBufferView | Uint8Array[] | string;
 
 /** Runtime metadata used to validate fetch-style websocket adapter boundaries. */
 export interface FetchStyleRealtimeBoundaryOptions {
@@ -406,10 +402,7 @@ function sendHandlerReply(
 }
 
 function isWebSocketEventEnvelope(value: unknown): value is WebSocketEventEnvelope {
-  return typeof value === 'object'
-    && value !== null
-    && 'event' in value
-    && typeof value.event === 'string';
+  return typeof value === 'object' && value !== null && 'event' in value && typeof value.event === 'string';
 }
 
 /**
@@ -434,7 +427,14 @@ export async function dispatchGatewayDisconnect<TSocket>(
   loggerContext: string,
 ): Promise<void> {
   for (const { descriptor, instance } of resolved) {
-    await runGatewayHandlers(instance, descriptor, 'disconnect', [socket, code, reason, socketId], logger, loggerContext);
+    await runGatewayHandlers(
+      instance,
+      descriptor,
+      'disconnect',
+      [socket, code, reason, socketId],
+      logger,
+      loggerContext,
+    );
   }
 }
 
@@ -483,7 +483,9 @@ async function invokeGatewayMethod(
   }
 
   try {
-    return await Promise.resolve((value as (this: unknown, ...handlerArgs: unknown[]) => unknown).call(instance, ...args));
+    return await Promise.resolve(
+      (value as (this: unknown, ...handlerArgs: unknown[]) => unknown).call(instance, ...args),
+    );
   } catch (error) {
     logger.error(
       `WebSocket gateway handler ${descriptor.targetName}.${handler.methodName} failed.`,
@@ -615,7 +617,7 @@ function scopeFromProvider(provider: Provider): 'request' | 'singleton' | 'trans
     return classProvider.scope ?? getClassDiMetadata(classProvider.useClass)?.scope ?? 'singleton';
   }
 
-  return 'scope' in provider ? provider.scope ?? 'singleton' : 'singleton';
+  return 'scope' in provider ? (provider.scope ?? 'singleton') : 'singleton';
 }
 
 function methodKeyToName(methodKey: MetadataPropertyKey): string {

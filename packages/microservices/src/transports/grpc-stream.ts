@@ -63,8 +63,7 @@ export function grpcReadableToAsyncIterable(
   };
 
   const fail = (err: Error) => {
-    const streamError = options.localFailure?.error
-      ?? (signal?.aborted ? new Error(abortErrorMessage) : err);
+    const streamError = options.localFailure?.error ?? (signal?.aborted ? new Error(abortErrorMessage) : err);
     if (!finish()) {
       return;
     }

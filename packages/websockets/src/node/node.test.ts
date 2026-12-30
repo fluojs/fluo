@@ -34,19 +34,18 @@ function getAdapterPort(adapter: { getServer?: () => unknown }): number {
 function hasUpgradeEventListener(server: unknown): server is {
   once(event: 'upgrade', listener: () => void): unknown;
 } {
-  return typeof server === 'object'
-    && server !== null
-    && 'once' in server
-    && typeof server.once === 'function';
+  return typeof server === 'object' && server !== null && 'once' in server && typeof server.once === 'function';
 }
 
 function hasApplicationShutdown(service: unknown): service is {
   onApplicationShutdown(): Promise<void>;
 } {
-  return typeof service === 'object'
-    && service !== null
-    && 'onApplicationShutdown' in service
-    && typeof service.onApplicationShutdown === 'function';
+  return (
+    typeof service === 'object' &&
+    service !== null &&
+    'onApplicationShutdown' in service &&
+    typeof service.onApplicationShutdown === 'function'
+  );
 }
 
 function onceOpen(socket: WebSocket): Promise<void> {
@@ -130,10 +129,10 @@ describe('@fluojs/websockets/node', () => {
     );
     const lifecycleProvider = providers.find(
       (provider: unknown) =>
-        typeof provider === 'object'
-        && provider !== null
-        && 'provide' in provider
-        && provider.provide === NodeWebSocketGatewayLifecycleService,
+        typeof provider === 'object' &&
+        provider !== null &&
+        'provide' in provider &&
+        provider.provide === NodeWebSocketGatewayLifecycleService,
     );
 
     expect(lifecycleProvider).toBeDefined();
@@ -364,9 +363,7 @@ describe('@fluojs/websockets/node', () => {
         socket.close();
         await disconnectStarted.promise;
 
-        const shutdownEntered = observeShutdownEntry(
-          await app.container.resolve(NodeWebSocketGatewayLifecycleService),
-        );
+        const shutdownEntered = observeShutdownEntry(await app.container.resolve(NodeWebSocketGatewayLifecycleService));
         let appCloseSettled = false;
         const appClose = app.close().then(() => {
           appCloseSettled = true;
@@ -410,9 +407,7 @@ describe('@fluojs/websockets/node', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      imports: [
-        NodeWebSocketModule.forRoot({ shutdown: { timeoutMs: 2_000 } }),
-      ],
+      imports: [NodeWebSocketModule.forRoot({ shutdown: { timeoutMs: 2_000 } })],
       providers: [FirstGateway, SecondGateway],
     });
 
@@ -420,29 +415,21 @@ describe('@fluojs/websockets/node', () => {
     const listen = Server.prototype.listen;
     let firstServer: Server | undefined;
     let secondServer: Server | undefined;
-    const listenSpy = vi.spyOn(Server.prototype, 'listen')
-      .mockImplementation(function (this: Server, ...args) {
-        if (!firstServer) {
-          firstServer = this;
-          return Reflect.apply(listen, this, args);
-        }
+    const listenSpy = vi.spyOn(Server.prototype, 'listen').mockImplementation(function (this: Server, ...args) {
+      if (!firstServer) {
+        firstServer = this;
+        return Reflect.apply(listen, this, args);
+      }
 
-        secondServer = this;
-        secondListen.resolve(this);
-        return this;
-      });
+      secondServer = this;
+      secondListen.resolve(this);
+      return this;
+    });
     let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
     const deadline = new Promise<never>((_resolve, reject) => {
-      deadlineTimer = setTimeout(
-        () =>
-          reject(
-            new Error('Partial startup cleanup did not complete'),
-          ),
-        4_000,
-      );
+      deadlineTimer = setTimeout(() => reject(new Error('Partial startup cleanup did not complete')), 4_000);
     });
-    const bounded = <T>(promise: Promise<T>): Promise<T> =>
-      Promise.race([promise, deadline]);
+    const bounded = <T>(promise: Promise<T>): Promise<T> => Promise.race([promise, deadline]);
     let bootstrapSettled = false;
     const bootstrap = FluoFactory.create(AppModule, { adapter }).then(
       async (app) => {
@@ -467,10 +454,12 @@ describe('@fluojs/websockets/node', () => {
 
       failingServer.emit('error', listenError);
 
-      const outcome = await bounded(Promise.race([
-        closed.then(([code]) => ({ code, event: 'close' })),
-        bootstrap.then(() => ({ event: 'bootstrap-settled' })),
-      ]));
+      const outcome = await bounded(
+        Promise.race([
+          closed.then(([code]) => ({ code, event: 'close' })),
+          bootstrap.then(() => ({ event: 'bootstrap-settled' })),
+        ]),
+      );
       expect(outcome).toEqual({ code: 1001, event: 'close' });
       await bounded(disconnectStarted.promise);
       expect(disconnectCount).toBe(1);
@@ -497,14 +486,15 @@ describe('@fluojs/websockets/node', () => {
       }
       await bootstrap;
       await Promise.all(
-        [firstServer, secondServer, rebound].map((server) =>
-          new Promise<void>((resolve) => {
-            if (server) {
-              server.close(() => resolve());
-            } else {
-              resolve();
-            }
-          })
+        [firstServer, secondServer, rebound].map(
+          (server) =>
+            new Promise<void>((resolve) => {
+              if (server) {
+                server.close(() => resolve());
+              } else {
+                resolve();
+              }
+            }),
         ),
       );
       listenSpy.mockRestore();

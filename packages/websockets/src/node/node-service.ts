@@ -9,7 +9,12 @@ import type { Container } from '@fluojs/di';
 import type { HttpApplicationAdapter } from '@fluojs/http';
 import type { OnApplicationBootstrap, OnApplicationShutdown, OnModuleDestroy } from '@fluojs/core';
 import type { ApplicationLogger, CompiledModule } from '@fluojs/runtime';
-import { APPLICATION_LOGGER, COMPILED_MODULES, HTTP_APPLICATION_ADAPTER, RUNTIME_CONTAINER } from '@fluojs/runtime/internal';
+import {
+  APPLICATION_LOGGER,
+  COMPILED_MODULES,
+  HTTP_APPLICATION_ADAPTER,
+  RUNTIME_CONTAINER,
+} from '@fluojs/runtime/internal';
 import { type RawData, WebSocket, WebSocketServer } from 'ws';
 
 import {
@@ -202,9 +207,7 @@ function resolveServerBackedRealtimeCapability(
   const capability = adapter.getRealtimeCapability();
 
   if (capability.kind !== 'server-backed') {
-    throw new Error(
-      `WebSocket gateway bootstrap requires a server-backed realtime capability. ${capability.reason}`,
-    );
+    throw new Error(`WebSocket gateway bootstrap requires a server-backed realtime capability. ${capability.reason}`);
   }
 
   return capability;
@@ -300,7 +303,11 @@ export class NodeWebSocketGatewayLifecycleServiceImplementation
       return;
     }
 
-    const descriptors = discoverGatewayDescriptors(this.compiledModules, this.logger, 'WebSocketGatewayLifecycleService');
+    const descriptors = discoverGatewayDescriptors(
+      this.compiledModules,
+      this.logger,
+      'WebSocketGatewayLifecycleService',
+    );
 
     if (descriptors.length === 0) {
       return;
@@ -324,22 +331,20 @@ export class NodeWebSocketGatewayLifecycleServiceImplementation
     await this.shutdown();
   }
 
-  private async prepareGatewayAttachments(
-    descriptors: WebSocketGatewayDescriptor[],
-  ): Promise<void> {
+  private async prepareGatewayAttachments(descriptors: WebSocketGatewayDescriptor[]): Promise<void> {
     const attachmentGroups = this.buildGatewayAttachmentGroups(descriptors);
 
     for (const group of attachmentGroups.values()) {
       this.attachConnectionHandlersToServers(group.attachmentsByPath);
     }
 
-    this.attachments = Array.from(attachmentGroups.values()).flatMap((group) => Array.from(group.attachmentsByPath.values()));
+    this.attachments = Array.from(attachmentGroups.values()).flatMap((group) =>
+      Array.from(group.attachmentsByPath.values()),
+    );
     await this.attachGatewayServers(attachmentGroups);
   }
 
-  private async attachGatewayServers(
-    attachmentGroups: Map<string, GatewayAttachmentGroup>,
-  ): Promise<void> {
+  private async attachGatewayServers(attachmentGroups: Map<string, GatewayAttachmentGroup>): Promise<void> {
     for (const group of attachmentGroups.values()) {
       if (group.target.kind === 'application-server') {
         this.attachUpgradeServerListener(group.attachmentsByPath);
@@ -388,9 +393,7 @@ export class NodeWebSocketGatewayLifecycleServiceImplementation
     this.startHeartbeat(intervalMs, timeoutMs);
   }
 
-  private buildGatewayAttachmentGroups(
-    descriptors: WebSocketGatewayDescriptor[],
-  ): Map<string, GatewayAttachmentGroup> {
+  private buildGatewayAttachmentGroups(descriptors: WebSocketGatewayDescriptor[]): Map<string, GatewayAttachmentGroup> {
     const attachmentGroups = new Map<string, GatewayAttachmentGroup>();
 
     for (const descriptor of descriptors) {
@@ -437,9 +440,7 @@ export class NodeWebSocketGatewayLifecycleServiceImplementation
     }
 
     const port = this.resolveServerBackedPort(descriptor.path, serverBacked);
-    const key = port === 0
-      ? `owned-server:ephemeral:${descriptor.path}`
-      : `owned-server:${String(port)}`;
+    const key = port === 0 ? `owned-server:ephemeral:${descriptor.path}` : `owned-server:${String(port)}`;
 
     return {
       key,
@@ -448,14 +449,9 @@ export class NodeWebSocketGatewayLifecycleServiceImplementation
     };
   }
 
-  private resolveServerBackedPort(
-    path: string,
-    options: WebSocketGatewayServerBackedOptions,
-  ): number {
+  private resolveServerBackedPort(path: string, options: WebSocketGatewayServerBackedOptions): number {
     if (options.port !== 0 && !isFinitePositiveInteger(options.port)) {
-      throw new Error(
-        `WebSocket gateway serverBacked.port for path ${path} must be 0 or a finite positive integer.`,
-      );
+      throw new Error(`WebSocket gateway serverBacked.port for path ${path} must be 0 or a finite positive integer.`);
     }
 
     return options.port;
@@ -476,7 +472,9 @@ export class NodeWebSocketGatewayLifecycleServiceImplementation
     return (request, socket, head) => {
       socket.pause();
 
-      void this.trackPendingUpgradeOperation(this.handleUpgradeRequest(upgradeServer, attachmentsByPath, request, socket, head))
+      void this.trackPendingUpgradeOperation(
+        this.handleUpgradeRequest(upgradeServer, attachmentsByPath, request, socket, head),
+      )
         .catch((error) => {
           this.logger.error('WebSocket upgrade admission failed.', error, 'WebSocketGatewayLifecycleService');
           rejectUpgradeRequestWithStatus(socket, {
@@ -585,10 +583,7 @@ export class NodeWebSocketGatewayLifecycleServiceImplementation
     }
   }
 
-  private registerSocketConnection(
-    state: ConnectionHandlerState,
-    socket: WebSocket,
-  ): void {
+  private registerSocketConnection(state: ConnectionHandlerState, socket: WebSocket): void {
     this.releaseUpgradeReservation();
     this.socketRegistry.set(state.socketId, socket);
     this.socketStates.set(state.socketId, state);
@@ -760,13 +755,7 @@ export class NodeWebSocketGatewayLifecycleServiceImplementation
         continue;
       }
 
-      await this.handleMessage(
-        state.resolved,
-        socket,
-        request,
-        nextMessage,
-        state.socketId,
-      );
+      await this.handleMessage(state.resolved, socket, request, nextMessage, state.socketId);
     }
 
     this.clearQueuedMessages(state);
@@ -818,11 +807,7 @@ export class NodeWebSocketGatewayLifecycleServiceImplementation
       });
   }
 
-  private attachConnectionListeners(
-    state: ConnectionHandlerState,
-    socket: WebSocket,
-    request: IncomingMessage,
-  ): void {
+  private attachConnectionListeners(state: ConnectionHandlerState, socket: WebSocket, request: IncomingMessage): void {
     socket.on('message', (data: RawData) => {
       if (this.closeOversizedPayload(state.socketId, socket, data)) {
         return;
@@ -863,11 +848,7 @@ export class NodeWebSocketGatewayLifecycleServiceImplementation
     });
   }
 
-  private bufferIncomingMessage(
-    state: ConnectionHandlerState,
-    socket: WebSocket,
-    data: RawData,
-  ): void {
+  private bufferIncomingMessage(state: ConnectionHandlerState, socket: WebSocket, data: RawData): void {
     const limit = isFinitePositiveInteger(this.moduleOptions.buffer?.maxPendingMessagesPerSocket)
       ? this.moduleOptions.buffer.maxPendingMessagesPerSocket
       : DEFAULT_MAX_PENDING_MESSAGES_PER_SOCKET;
@@ -1177,7 +1158,10 @@ export class NodeWebSocketGatewayLifecycleServiceImplementation
     let trackedOperation: Promise<void> | undefined;
 
     trackedOperation = operation
-      .then(() => undefined, () => undefined)
+      .then(
+        () => undefined,
+        () => undefined,
+      )
       .finally(() => {
         if (trackedOperation) {
           this.pendingUpgradeOperations.delete(trackedOperation);
@@ -1201,7 +1185,9 @@ export class NodeWebSocketGatewayLifecycleServiceImplementation
         }
 
         settled = true;
-        reject(new Error(`Timed out while waiting for in-flight Node websocket upgrades after ${String(timeoutMs)}ms.`));
+        reject(
+          new Error(`Timed out while waiting for in-flight Node websocket upgrades after ${String(timeoutMs)}ms.`),
+        );
       }, timeoutMs);
 
       Promise.all([...this.pendingUpgradeOperations])
@@ -1285,7 +1271,11 @@ export class NodeWebSocketGatewayLifecycleServiceImplementation
         }
 
         settled = true;
-        reject(new Error(`Timed out while closing owned websocket listener on port ${String(registration.port)} after ${String(timeoutMs)}ms.`));
+        reject(
+          new Error(
+            `Timed out while closing owned websocket listener on port ${String(registration.port)} after ${String(timeoutMs)}ms.`,
+          ),
+        );
       }, timeoutMs);
 
       registration.server.close((error?: Error) => {
@@ -1351,10 +1341,7 @@ export class NodeWebSocketGatewayLifecycleServiceImplementation
     }
   }
 
-  private async awaitHandlerQueueDrain(
-    states: readonly ConnectionHandlerState[],
-    timeoutMs: number,
-  ): Promise<void> {
+  private async awaitHandlerQueueDrain(states: readonly ConnectionHandlerState[], timeoutMs: number): Promise<void> {
     if (states.length === 0) {
       return;
     }
@@ -1370,10 +1357,12 @@ export class NodeWebSocketGatewayLifecycleServiceImplementation
         reject(new Error(`Timed out while closing Node websocket connections after ${String(timeoutMs)}ms.`));
       }, timeoutMs);
 
-      Promise.all(states.map(async (state) => {
-        await state.connectLifecyclePromise;
-        await state.disconnectLifecyclePromise;
-      }))
+      Promise.all(
+        states.map(async (state) => {
+          await state.connectLifecyclePromise;
+          await state.disconnectLifecyclePromise;
+        }),
+      )
         .then(() => {
           if (settled) {
             return;
@@ -1412,10 +1401,7 @@ export class NodeWebSocketGatewayLifecycleServiceImplementation
     });
   }
 
-  private async closeGatewayAttachment(
-    attachment: GatewayAttachment,
-    shutdownTimeoutMs: number,
-  ): Promise<void> {
+  private async closeGatewayAttachment(attachment: GatewayAttachment, shutdownTimeoutMs: number): Promise<void> {
     try {
       await this.closeServerWithTimeout(attachment, shutdownTimeoutMs);
     } catch (error) {

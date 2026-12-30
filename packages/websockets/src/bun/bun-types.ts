@@ -1,6 +1,4 @@
-import type {
-  BunServerWebSocket,
-} from '@fluojs/platform-bun';
+import type { BunServerWebSocket } from '@fluojs/platform-bun';
 
 import type {
   WebSocketModuleOptions as SharedWebSocketModuleOptions,
@@ -10,12 +8,10 @@ import type {
 /**
  * Defines the typed Bun gateway message handler signature.
  */
-export type TypedOnMessageHandler<TEvents extends Record<string, unknown>, K extends keyof TEvents> = import('../types.js').TypedOnMessageHandler<
-  TEvents,
-  K,
-  BunServerWebSocket,
-  Request
->;
+export type TypedOnMessageHandler<
+  TEvents extends Record<string, unknown>,
+  K extends keyof TEvents,
+> = import('../types.js').TypedOnMessageHandler<TEvents, K, BunServerWebSocket, Request>;
 
 /**
  * Describes the Bun request and socket context passed to gateway handlers.

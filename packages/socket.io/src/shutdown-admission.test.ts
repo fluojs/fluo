@@ -62,10 +62,7 @@ describe('SocketIoLifecycleService shutdown admission', () => {
       path: '/guard-shutdown',
     });
     Reflect.set(service, 'io', io);
-    connectionMiddleware?.(
-      { id: 'socket-1', request: {} },
-      (error) => nextErrors.push(error),
-    );
+    connectionMiddleware?.({ id: 'socket-1', request: {} }, (error) => nextErrors.push(error));
     await guardStarted.promise;
 
     expect((Reflect.get(service, 'inFlightGatewayWork') as Set<Promise<void>>).size).toBe(1);

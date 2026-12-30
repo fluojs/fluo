@@ -28,14 +28,25 @@ describe('@fluojs/websockets tutorial API alignment', () => {
 
   it('keeps fetch-style runtime tutorials wired to their runtime modules', () => {
     const cases = [
-      { chapter: 'bun-host', module: 'BunWebSocketModule', subpath: 'bun', decorators: ['OnConnect', 'WebSocketGateway'] },
-      { chapter: 'worker-host', module: 'CloudflareWorkersWebSocketModule', subpath: 'cloudflare-workers', decorators: ['WebSocketGateway'] },
+      {
+        chapter: 'bun-host',
+        module: 'BunWebSocketModule',
+        subpath: 'bun',
+        decorators: ['OnConnect', 'WebSocketGateway'],
+      },
+      {
+        chapter: 'worker-host',
+        module: 'CloudflareWorkersWebSocketModule',
+        subpath: 'cloudflare-workers',
+        decorators: ['WebSocketGateway'],
+      },
     ];
     for (const testCase of cases) {
       for (const locale of ['', '.ko']) {
         const content = readTutorial(`../../../docs/guides/${testCase.chapter}${locale}.md`);
         const code = [...content.matchAll(/^```(?:ts|typescript)[^\n]*\n([\s\S]*?)^```/gm)]
-          .map((match) => match[1]).join('\n');
+          .map((match) => match[1])
+          .join('\n');
         const source = ts.createSourceFile('tutorial.ts', code, ts.ScriptTarget.Latest, true);
         const imports: { name: string; local: string; source: string }[] = [];
         const registrations: string[] = [];
@@ -52,8 +63,12 @@ describe('@fluojs/websockets tutorial API alignment', () => {
               }
             }
           }
-          if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)
-            && node.expression.name.text === 'forRoot' && ts.isIdentifier(node.expression.expression)) {
+          if (
+            ts.isCallExpression(node) &&
+            ts.isPropertyAccessExpression(node.expression) &&
+            node.expression.name.text === 'forRoot' &&
+            ts.isIdentifier(node.expression.expression)
+          ) {
             registrations.push(node.expression.expression.text);
           }
           ts.forEachChild(node, visit);

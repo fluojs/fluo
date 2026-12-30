@@ -54,17 +54,25 @@ class InMemoryMqttClient {
   subscribeCalls = 0;
   readonly unsubscribedTopics: string[] = [];
 
-  private readonly listeners = new Set<(topic: string, payload: Buffer, packet: { qos?: number; retain?: boolean }) => void>();
+  private readonly listeners = new Set<
+    (topic: string, payload: Buffer, packet: { qos?: number; retain?: boolean }) => void
+  >();
 
   constructor(private readonly broker: InMemoryMqttBroker) {}
 
-  on(event: 'message', listener: (topic: string, payload: Buffer, packet: { qos?: number; retain?: boolean }) => void): void {
+  on(
+    event: 'message',
+    listener: (topic: string, payload: Buffer, packet: { qos?: number; retain?: boolean }) => void,
+  ): void {
     if (event === 'message') {
       this.listeners.add(listener);
     }
   }
 
-  off(event: 'message', listener: (topic: string, payload: Buffer, packet: { qos?: number; retain?: boolean }) => void): void {
+  off(
+    event: 'message',
+    listener: (topic: string, payload: Buffer, packet: { qos?: number; retain?: boolean }) => void,
+  ): void {
     if (event === 'message') {
       this.listeners.delete(listener);
     }
@@ -95,7 +103,12 @@ class InMemoryMqttClient {
     callback?.();
   }
 
-  publish(topic: string, payload: string, options: { qos?: number; retain?: boolean }, callback?: (error?: Error) => void): void {
+  publish(
+    topic: string,
+    payload: string,
+    options: { qos?: number; retain?: boolean },
+    callback?: (error?: Error) => void,
+  ): void {
     this.published.push({ topic, message: payload, options: { ...options } });
 
     if (this.failPublish) {
@@ -172,7 +185,9 @@ describe('MqttMicroserviceTransport', () => {
     const eventPublish = client.published.find((entry) => JSON.parse(entry.message).kind === 'event');
     const responsePublish = client.published.find((entry) => JSON.parse(entry.message).kind === 'response');
 
-    expect((JSON.parse(messagePublish?.message ?? '{}') as { replyTopic?: string }).replyTopic).toMatch(/^fluo\.microservices\.responses\./);
+    expect((JSON.parse(messagePublish?.message ?? '{}') as { replyTopic?: string }).replyTopic).toMatch(
+      /^fluo\.microservices\.responses\./,
+    );
     expect(messagePublish?.options).toEqual({ qos: 1, retain: false });
     expect(eventPublish?.options).toEqual({ qos: 0, retain: false });
     expect(responsePublish?.options).toEqual({ qos: 1, retain: false });
@@ -289,10 +304,12 @@ describe('MqttMicroserviceTransport', () => {
       return input.value;
     });
 
-    await expect(Promise.all([
-      transport.send('calc.delay', { delayMs: 80, value: 1 }),
-      transport.send('calc.delay', { delayMs: 5, value: 2 }),
-    ])).resolves.toEqual([1, 2]);
+    await expect(
+      Promise.all([
+        transport.send('calc.delay', { delayMs: 80, value: 1 }),
+        transport.send('calc.delay', { delayMs: 5, value: 2 }),
+      ]),
+    ).resolves.toEqual([1, 2]);
 
     await transport.close();
   });

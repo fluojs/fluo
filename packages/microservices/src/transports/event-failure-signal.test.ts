@@ -85,11 +85,7 @@ describe('Kafka and RabbitMQ event handler failure signals', () => {
     await expect(transport.emit('audit.value', { value: 9 })).rejects.toBe(handlerError);
 
     expect(logger.error).toHaveBeenCalledTimes(1);
-    expect(logger.error).toHaveBeenCalledWith(
-      'Event handler failed.',
-      handlerError,
-      'KafkaMicroserviceTransport',
-    );
+    expect(logger.error).toHaveBeenCalledWith('Event handler failed.', handlerError, 'KafkaMicroserviceTransport');
 
     await transport.close();
   });
@@ -113,11 +109,7 @@ describe('Kafka and RabbitMQ event handler failure signals', () => {
     await expect(transport.emit('audit.value', { value: 9 })).rejects.toBe(handlerError);
 
     expect(logger.error).toHaveBeenCalledTimes(1);
-    expect(logger.error).toHaveBeenCalledWith(
-      'Event handler failed.',
-      handlerError,
-      'RabbitMqMicroserviceTransport',
-    );
+    expect(logger.error).toHaveBeenCalledWith('Event handler failed.', handlerError, 'RabbitMqMicroserviceTransport');
 
     await transport.close();
   });
@@ -223,11 +215,7 @@ describe('Kafka and RabbitMQ event handler failure signals', () => {
 
     await expect(transport.emit('audit.value', { value: 9 })).rejects.toBe(handlerError);
     expect(logger.error).toHaveBeenCalledTimes(1);
-    expect(logger.error).toHaveBeenCalledWith(
-      'Event handler failed.',
-      handlerError,
-      'KafkaMicroserviceTransport',
-    );
+    expect(logger.error).toHaveBeenCalledWith('Event handler failed.', handlerError, 'KafkaMicroserviceTransport');
 
     await transport.close();
   });
@@ -255,11 +243,7 @@ describe('Kafka and RabbitMQ event handler failure signals', () => {
 
     await expect(transport.emit('audit.value', { value: 9 })).rejects.toBe(handlerError);
     expect(logger.error).toHaveBeenCalledTimes(1);
-    expect(logger.error).toHaveBeenCalledWith(
-      'Event handler failed.',
-      handlerError,
-      'RabbitMqMicroserviceTransport',
-    );
+    expect(logger.error).toHaveBeenCalledWith('Event handler failed.', handlerError, 'RabbitMqMicroserviceTransport');
 
     await transport.close();
   });

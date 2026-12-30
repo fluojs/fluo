@@ -4,9 +4,7 @@ import { FluoFactory, defineModule } from '@fluojs/runtime';
 import { describe, expect, it } from 'vitest';
 
 import { OnMessage, WebSocketGateway } from '../decorators.js';
-import {
-  BunWebSocketModule,
-} from './bun.js';
+import { BunWebSocketModule } from './bun.js';
 
 const BUN_WEBSOCKET_CAPABILITY_REASON =
   'Bun exposes Bun.serve() + server.upgrade() request-upgrade hosting. Use @fluojs/websockets/bun for the official raw websocket binding.';
@@ -15,8 +13,8 @@ class TestBunBindingAdapter implements HttpApplicationAdapter {
   nativeBackpressureConfigured = false;
 
   private installRealtimeBinding<TData>(binding: BunWebSocketBinding<TData> | undefined): void {
-    this.nativeBackpressureConfigured = binding?.websocket.backpressureLimit !== undefined
-      || binding?.websocket.closeOnBackpressureLimit !== undefined;
+    this.nativeBackpressureConfigured =
+      binding?.websocket.backpressureLimit !== undefined || binding?.websocket.closeOnBackpressureLimit !== undefined;
   }
 
   getRealtimeCapability() {
@@ -28,7 +26,8 @@ class TestBunBindingAdapter implements HttpApplicationAdapter {
       support: 'supported' as const,
       version: 1 as const,
       bindingInstallation: {
-        install: (binding: unknown | undefined) => this.installRealtimeBinding(binding as BunWebSocketBinding | undefined),
+        install: (binding: unknown | undefined) =>
+          this.installRealtimeBinding(binding as BunWebSocketBinding | undefined),
         version: 1 as const,
       },
     };
@@ -56,12 +55,14 @@ describe('@fluojs/websockets/bun backpressure boundary', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      imports: [BunWebSocketModule.forRoot({
-        backpressure: {
-          maxBufferedAmountBytes: 1,
-          policy: 'close',
-        },
-      })],
+      imports: [
+        BunWebSocketModule.forRoot({
+          backpressure: {
+            maxBufferedAmountBytes: 1,
+            policy: 'close',
+          },
+        }),
+      ],
       providers: [RoomGateway],
     });
 

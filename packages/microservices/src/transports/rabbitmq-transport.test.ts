@@ -96,22 +96,23 @@ describe('RabbitMqMicroserviceTransport', () => {
 
   it('uses instance-scoped default response queues so concurrent instances do not steal replies', async () => {
     const bus = new InMemoryQueueBus();
-    const createTransport = () => new RabbitMqMicroserviceTransport({
-      consumer: {
-        async cancel(queue) {
-          await bus.unsubscribe(queue);
+    const createTransport = () =>
+      new RabbitMqMicroserviceTransport({
+        consumer: {
+          async cancel(queue) {
+            await bus.unsubscribe(queue);
+          },
+          async consume(queue, handler) {
+            await bus.subscribe(queue, handler);
+          },
         },
-        async consume(queue, handler) {
-          await bus.subscribe(queue, handler);
+        publisher: {
+          async publish(queue, message) {
+            await bus.publish(queue, message);
+          },
         },
-      },
-      publisher: {
-        async publish(queue, message) {
-          await bus.publish(queue, message);
-        },
-      },
-      requestTimeoutMs: 200,
-    });
+        requestTimeoutMs: 200,
+      });
 
     const firstTransport = createTransport();
     const secondTransport = createTransport();
@@ -427,12 +428,7 @@ describe('RabbitMqMicroserviceTransport', () => {
     );
 
     await expect(transport.close()).resolves.toBeUndefined();
-    expect(cancelledQueues).toEqual([
-      'test.events',
-      'test.messages',
-      'test.responses',
-      'test.messages',
-    ]);
+    expect(cancelledQueues).toEqual(['test.events', 'test.messages', 'test.responses', 'test.messages']);
   });
 
   it('documents startup/reconnect/shutdown queue lifecycle behavior', async () => {
@@ -567,7 +563,9 @@ describe('RabbitMqMicroserviceTransport', () => {
     controller.abort();
 
     await expect(pending).rejects.toThrow('RabbitMQ request aborted.');
-    expect(published.filter((message) => (JSON.parse(message) as { kind?: string }).kind === 'message')).toHaveLength(0);
+    expect(published.filter((message) => (JSON.parse(message) as { kind?: string }).kind === 'message')).toHaveLength(
+      0,
+    );
 
     await transport.close();
   });
@@ -630,7 +628,9 @@ describe('RabbitMqMicroserviceTransport', () => {
     await transport.close();
 
     await expect(pending).rejects.toThrow(/closed before/);
-    expect(published.filter((message) => (JSON.parse(message) as { kind?: string }).kind === 'message')).toHaveLength(0);
+    expect(published.filter((message) => (JSON.parse(message) as { kind?: string }).kind === 'message')).toHaveLength(
+      0,
+    );
   });
 
   it('rejects listen() during close() without reopening the shutdown state', async () => {
@@ -770,13 +770,15 @@ describe('RabbitMqMicroserviceTransport', () => {
       throw new Error('Expected RabbitMQ request callback to be registered.');
     }
 
-    const delivery = requestCallback(JSON.stringify({
-      kind: 'message',
-      pattern: 'audit.logout',
-      payload: { value: 'bye' },
-      replyTo: 'test.responses',
-      requestId: 'request-1',
-    }));
+    const delivery = requestCallback(
+      JSON.stringify({
+        kind: 'message',
+        pattern: 'audit.logout',
+        payload: { value: 'bye' },
+        replyTo: 'test.responses',
+        requestId: 'request-1',
+      }),
+    );
 
     await expect(Promise.resolve(delivery)).rejects.toBe(responsePublishError);
     expect(responsePublishAttempts).toBe(1);

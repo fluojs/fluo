@@ -14,9 +14,7 @@ import * as websockets from './index.js';
 import type { WebSocketUpgradeGuard as NodeWebSocketUpgradeGuard } from './node.js';
 import * as node from './node.js';
 
-type UpgradeGuardRequest<TGuard> = TGuard extends (...args: infer TArguments) => unknown
-  ? TArguments[0]
-  : never;
+type UpgradeGuardRequest<TGuard> = TGuard extends (...args: infer TArguments) => unknown ? TArguments[0] : never;
 
 describe('@fluojs/websockets public surface', () => {
   it('rejects resolution of the removed Deno subpath through the package export map', () => {
@@ -26,16 +24,19 @@ describe('@fluojs/websockets public surface', () => {
       "assert.throws(() => import.meta.resolve('@fluojs/websockets/deno'), { code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' });",
     ].join('\n');
 
-    expect(() => execFileSync(process.execPath, ['--input-type=module', '--eval', script], {
-      cwd,
-      timeout: 10_000,
-      stdio: 'pipe',
-    })).not.toThrow();
+    expect(() =>
+      execFileSync(process.execPath, ['--input-type=module', '--eval', script], {
+        cwd,
+        timeout: 10_000,
+        stdio: 'pipe',
+      }),
+    ).not.toThrow();
   });
 
   it('owns shared upgrade and reply contracts only at the root, not runtime subpaths', () => {
-    const paths = ['index', 'node', 'bun', 'cloudflare-workers']
-      .map((name) => fileURLToPath(new URL(`./${name}.ts`, import.meta.url)));
+    const paths = ['index', 'node', 'bun', 'cloudflare-workers'].map((name) =>
+      fileURLToPath(new URL(`./${name}.ts`, import.meta.url)),
+    );
     const program = ts.createProgram(paths, {
       module: ts.ModuleKind.NodeNext,
       moduleResolution: ts.ModuleResolutionKind.NodeNext,
@@ -49,7 +50,10 @@ describe('@fluojs/websockets public surface', () => {
       if (!symbol) throw new Error(`Missing public module symbol ${path}.`);
       const names = checker.getExportsOfModule(symbol).map((entry) => entry.name);
       for (const shared of [
-        'WebSocketUpgradeContext', 'WebSocketUpgradeRejection', 'WebSocketEventEnvelope', 'WebSocketReplyMode',
+        'WebSocketUpgradeContext',
+        'WebSocketUpgradeRejection',
+        'WebSocketEventEnvelope',
+        'WebSocketReplyMode',
       ]) {
         if (index === 0) expect(names).toContain(shared);
         else expect(names).not.toContain(shared);

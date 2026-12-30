@@ -38,7 +38,6 @@ describe('TcpMicroserviceTransport', () => {
     await expectSocketTermination(socket, 'oversized TCP frame');
 
     expect(handler).not.toHaveBeenCalled();
-
   });
 
   it('routes outbound send and emit through the OS-assigned port when configured with port 0', async () => {
@@ -73,7 +72,6 @@ describe('TcpMicroserviceTransport', () => {
     await expect(transport.send('success.pattern', {}, controller.signal)).resolves.toBe('ok');
 
     expect(removeEventListenerSpy).toHaveBeenCalledWith('abort', expect.any(Function));
-
   });
 
   it('rejects send when AbortSignal is already aborted', async () => {

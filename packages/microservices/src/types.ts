@@ -47,10 +47,7 @@ export interface ServerStreamWriter {
 }
 
 /** Handler signature for server-streaming routes. */
-export type ServerStreamHandler = (
-  payload: unknown,
-  writer: ServerStreamWriter,
-) => void | Promise<void>;
+export type ServerStreamHandler = (payload: unknown, writer: ServerStreamWriter) => void | Promise<void>;
 
 /** Transport callback signature for server-streaming listeners. */
 export type TransportServerStreamHandler = (
@@ -60,21 +57,13 @@ export type TransportServerStreamHandler = (
 ) => void | Promise<void>;
 
 /** Handler signature for client-streaming routes. */
-export type ClientStreamHandler = (
-  reader: AsyncIterable<unknown>,
-) => Promise<unknown>;
+export type ClientStreamHandler = (reader: AsyncIterable<unknown>) => Promise<unknown>;
 
 /** Transport callback signature for client-streaming listeners. */
-export type TransportClientStreamHandler = (
-  pattern: string,
-  reader: AsyncIterable<unknown>,
-) => Promise<unknown>;
+export type TransportClientStreamHandler = (pattern: string, reader: AsyncIterable<unknown>) => Promise<unknown>;
 
 /** Handler signature for bidirectional streaming routes. */
-export type BidiStreamHandler = (
-  reader: AsyncIterable<unknown>,
-  writer: ServerStreamWriter,
-) => void | Promise<void>;
+export type BidiStreamHandler = (reader: AsyncIterable<unknown>, writer: ServerStreamWriter) => void | Promise<void>;
 
 /** Transport callback signature for bidirectional streaming listeners. */
 export type TransportBidiStreamHandler = (

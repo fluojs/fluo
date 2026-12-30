@@ -21,15 +21,17 @@ describe('SocketIoLifecycleService official Bun shutdown', () => {
       providers: [FailingBootstrapHook],
     });
 
-    await expect(FluoFactory.create(AppModule, {
-      adapter,
-      logger: {
-        debug() {},
-        error() {},
-        log() {},
-        warn() {},
-      },
-    })).rejects.toThrow('later bootstrap hook failed');
+    await expect(
+      FluoFactory.create(AppModule, {
+        adapter,
+        logger: {
+          debug() {},
+          error() {},
+          log() {},
+          warn() {},
+        },
+      }),
+    ).rejects.toThrow('later bootstrap hook failed');
 
     expect(adapter.getServer()).toBeUndefined();
     expect(Reflect.get(adapter, 'realtimeBinding')).toBeUndefined();

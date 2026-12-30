@@ -65,7 +65,7 @@ class InMemoryStreamBus implements RedisStreamClientLike {
 
       const streamEntries = this.streams.get(stream) ?? [];
       const startIndex = this.groupStartIndices.get(groupKey) ?? 0;
-      const previousIndex = consumerPositions.get(consumer) ?? (startIndex - 1);
+      const previousIndex = consumerPositions.get(consumer) ?? startIndex - 1;
       const nextIndex = previousIndex + 1;
       let lastVisitedIndex = previousIndex;
 
@@ -311,7 +311,9 @@ class PendingEntriesListBus implements RedisStreamClientLike {
     const startSequence = Number.parseInt(startId.split('-')[1] ?? '0', 10);
     let nextStartId = '0-0';
 
-    for (const record of [...pending.values()].sort((left, right) => left.id.localeCompare(right.id, undefined, { numeric: true }))) {
+    for (const record of [...pending.values()].sort((left, right) =>
+      left.id.localeCompare(right.id, undefined, { numeric: true }),
+    )) {
       if (claimed.length >= count) {
         nextStartId = record.id;
         break;
@@ -521,28 +523,33 @@ function createSignal() {
 function createTransport(
   bus: InMemoryStreamBus,
   options: Partial<RedisStreamsMicroserviceTransportOptions> = {},
-): { published: Array<{ fields: Record<string, string>; options?: RedisStreamWriteOptions; stream: string }>; transport: RedisStreamsMicroserviceTransport } {
+): {
+  published: Array<{ fields: Record<string, string>; options?: RedisStreamWriteOptions; stream: string }>;
+  transport: RedisStreamsMicroserviceTransport;
+} {
   const published: Array<{ fields: Record<string, string>; options?: RedisStreamWriteOptions; stream: string }> = [];
 
   const readerClient = options.readerClient ?? bus;
-  const writerClient = options.writerClient ?? {
-    xadd: async (stream: string, fields: Record<string, string>, writeOptions?: RedisStreamWriteOptions) => {
-      published.push({ stream, fields: { ...fields }, options: writeOptions });
-      return await bus.xadd(stream, fields, writeOptions);
-    },
-    xreadgroup: async (group, consumer, streams, readOptions) => {
-      return await bus.xreadgroup(group, consumer, streams, readOptions);
-    },
-    xack: async (stream, group, id) => {
-      await bus.xack(stream, group, id);
-    },
-    xgroupCreate: async (stream, group, startId, mkstream) => {
-      await bus.xgroupCreate(stream, group, startId, mkstream);
-    },
-    xgroupDestroy: async (stream, group) => {
-      await bus.xgroupDestroy(stream, group);
-    },
-  } satisfies RedisStreamClientLike;
+  const writerClient =
+    options.writerClient ??
+    ({
+      xadd: async (stream: string, fields: Record<string, string>, writeOptions?: RedisStreamWriteOptions) => {
+        published.push({ stream, fields: { ...fields }, options: writeOptions });
+        return await bus.xadd(stream, fields, writeOptions);
+      },
+      xreadgroup: async (group, consumer, streams, readOptions) => {
+        return await bus.xreadgroup(group, consumer, streams, readOptions);
+      },
+      xack: async (stream, group, id) => {
+        await bus.xack(stream, group, id);
+      },
+      xgroupCreate: async (stream, group, startId, mkstream) => {
+        await bus.xgroupCreate(stream, group, startId, mkstream);
+      },
+      xgroupDestroy: async (stream, group) => {
+        await bus.xgroupDestroy(stream, group);
+      },
+    } satisfies RedisStreamClientLike);
 
   const transport = new RedisStreamsMicroserviceTransport({
     consumerGroup: options.consumerGroup,
@@ -1542,9 +1549,9 @@ describe('RedisStreamsMicroserviceTransport', () => {
     expect(values.get(`${namespace}:groups:fluo-handlers:listeners`)).toBeUndefined();
     expect(destroyedGroups.some((entry) => entry.startsWith(`${namespace}:events::fluo-handlers:events:`))).toBe(true);
     expect(
-      destroyedGroups.some((entry) => (
-        entry.startsWith(`${namespace}:responses:`) && entry.includes('::fluo-handlers:responses:')
-      )),
+      destroyedGroups.some(
+        (entry) => entry.startsWith(`${namespace}:responses:`) && entry.includes('::fluo-handlers:responses:'),
+      ),
     ).toBe(true);
     expect(deletedKeys.some((key) => key.startsWith(`${namespace}:responses:`))).toBe(true);
   });
@@ -1764,7 +1771,12 @@ describe('RedisStreamsMicroserviceTransport', () => {
       xadd: async (stream: string, fields: Record<string, string>, options?: RedisStreamWriteOptions) => {
         return await bus.xadd(stream, fields, options);
       },
-      xreadgroup: async (group: string, consumer: string, streams: readonly string[], options?: { blockMs?: number; count?: number }) => {
+      xreadgroup: async (
+        group: string,
+        consumer: string,
+        streams: readonly string[],
+        options?: { blockMs?: number; count?: number },
+      ) => {
         if (streams.includes('fluo:streams:messages')) {
           operationTrace.push('xreadgroup:messages');
         }

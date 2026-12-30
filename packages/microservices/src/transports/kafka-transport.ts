@@ -204,7 +204,11 @@ export class KafkaMicroserviceTransport implements MicroserviceTransport {
       this.pending.set(requestId, entry);
 
       timeout = setTimeout(() => {
-        entry.reject(new Error(`Kafka request timed out after ${String(this.requestTimeoutMs)}ms waiting for pattern "${pattern}".`));
+        entry.reject(
+          new Error(
+            `Kafka request timed out after ${String(this.requestTimeoutMs)}ms waiting for pattern "${pattern}".`,
+          ),
+        );
       }, this.requestTimeoutMs);
 
       if (signal) {
@@ -220,25 +224,27 @@ export class KafkaMicroserviceTransport implements MicroserviceTransport {
         signal.addEventListener('abort', abortHandler, { once: true });
       }
 
-      void Promise.resolve().then(async () => {
-        if (!this.pending.has(requestId)) {
-          return;
-        }
+      void Promise.resolve()
+        .then(async () => {
+          if (!this.pending.has(requestId)) {
+            return;
+          }
 
-        if (signal?.aborted) {
-          entry.reject(new Error('Kafka request aborted before publish.'));
-          return;
-        }
+          if (signal?.aborted) {
+            entry.reject(new Error('Kafka request aborted before publish.'));
+            return;
+          }
 
-        if (this.closing) {
-          entry.reject(new Error('Kafka microservice transport closed before request dispatch.'));
-          return;
-        }
+          if (this.closing) {
+            entry.reject(new Error('Kafka microservice transport closed before request dispatch.'));
+            return;
+          }
 
-        await this.options.producer.publish(this.messageTopic, JSON.stringify(requestMessage));
-      }).catch((error: unknown) => {
-        entry.reject(error instanceof Error ? error : new Error('Failed to publish Kafka request.'));
-      });
+          await this.options.producer.publish(this.messageTopic, JSON.stringify(requestMessage));
+        })
+        .catch((error: unknown) => {
+          entry.reject(error instanceof Error ? error : new Error('Failed to publish Kafka request.'));
+        });
     });
   }
 
@@ -347,9 +353,7 @@ export class KafkaMicroserviceTransport implements MicroserviceTransport {
       return;
     }
 
-    const replyTopic = message.replyTopic && message.replyTopic.length > 0
-      ? message.replyTopic
-      : this.responseTopic;
+    const replyTopic = message.replyTopic && message.replyTopic.length > 0 ? message.replyTopic : this.responseTopic;
 
     let payload: unknown;
 
@@ -362,21 +366,27 @@ export class KafkaMicroserviceTransport implements MicroserviceTransport {
       });
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Unhandled microservice error';
-      await this.options.producer.publish(replyTopic, JSON.stringify({
-        error: errorMessage,
-        kind: 'response',
-        pattern: message.pattern,
-        requestId: message.requestId,
-      } satisfies KafkaTransportMessage));
+      await this.options.producer.publish(
+        replyTopic,
+        JSON.stringify({
+          error: errorMessage,
+          kind: 'response',
+          pattern: message.pattern,
+          requestId: message.requestId,
+        } satisfies KafkaTransportMessage),
+      );
       return;
     }
 
-    await this.options.producer.publish(replyTopic, JSON.stringify({
-      kind: 'response',
-      pattern: message.pattern,
-      payload,
-      requestId: message.requestId,
-    } satisfies KafkaTransportMessage));
+    await this.options.producer.publish(
+      replyTopic,
+      JSON.stringify({
+        kind: 'response',
+        pattern: message.pattern,
+        payload,
+        requestId: message.requestId,
+      } satisfies KafkaTransportMessage),
+    );
   }
 
   private async handleInboundResponse(rawMessage: string): Promise<void> {

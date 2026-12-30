@@ -9,13 +9,13 @@ interface RedisPubSubMessage {
 
 function isRedisPubSubMessage(value: unknown): value is RedisPubSubMessage {
   return (
-    typeof value === 'object'
-    && value !== null
-    && !Array.isArray(value)
-    && 'kind' in value
-    && value.kind === 'event'
-    && 'pattern' in value
-    && typeof value.pattern === 'string'
+    typeof value === 'object' &&
+    value !== null &&
+    !Array.isArray(value) &&
+    'kind' in value &&
+    value.kind === 'event' &&
+    'pattern' in value &&
+    typeof value.pattern === 'string'
   );
 }
 
@@ -172,7 +172,9 @@ export class RedisPubSubMicroserviceTransport implements MicroserviceTransport {
     void pattern;
     void payload;
     void signal;
-    throw new Error('RedisPubSubMicroserviceTransport does not support request/reply send(). Use emit() or a transport with durable request/reply semantics.');
+    throw new Error(
+      'RedisPubSubMicroserviceTransport does not support request/reply send(). Use emit() or a transport with durable request/reply semantics.',
+    );
   }
 
   /**

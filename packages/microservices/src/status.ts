@@ -127,9 +127,8 @@ export function createMicroservicePlatformStatusSnapshot(
   const transportResourceOwnership = input.transportResourceOwnership;
   const resourceOwners = transportResourceOwnership ? Object.values(transportResourceOwnership) : [];
   const transportOwnsResources = input.transportOwnsResources ?? resourceOwners.includes('framework');
-  const hasExternallyManagedResources = resourceOwners.length > 0
-    ? resourceOwners.includes('caller')
-    : !transportOwnsResources;
+  const hasExternallyManagedResources =
+    resourceOwners.length > 0 ? resourceOwners.includes('caller') : !transportOwnsResources;
 
   return {
     details: {

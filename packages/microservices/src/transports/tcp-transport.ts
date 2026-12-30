@@ -1,6 +1,11 @@
 import type { Server, Socket } from 'node:net';
 
-import type { MicroserviceTransport, MicroserviceTransportLogger, TransportHandler, TransportPacket } from '../types.js';
+import type {
+  MicroserviceTransport,
+  MicroserviceTransportLogger,
+  TransportHandler,
+  TransportPacket,
+} from '../types.js';
 import { logTransportEventHandlerFailure } from './event-handler-logger.js';
 
 interface WireResponse {

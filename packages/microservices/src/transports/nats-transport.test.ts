@@ -5,7 +5,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NatsMicroserviceTransport } from './nats-transport.js';
 
 class InMemoryNatsClient {
-  private readonly subscriptions = new Map<string, Set<(message: { data: Uint8Array; respond(data: Uint8Array): void }) => void>>();
+  private readonly subscriptions = new Map<
+    string,
+    Set<(message: { data: Uint8Array; respond(data: Uint8Array): void }) => void>
+  >();
   closeCalled = false;
   closeError: Error | undefined;
 
@@ -204,11 +207,7 @@ describe('NatsMicroserviceTransport', () => {
     nats.publish('fluo.microservices.events', new TextEncoder().encode('{not-json'));
     await new Promise((resolve) => setTimeout(resolve, 0));
 
-    expect(logger.error).toHaveBeenCalledWith(
-      'Event handler failed.',
-      expect.any(Error),
-      'NatsMicroserviceTransport',
-    );
+    expect(logger.error).toHaveBeenCalledWith('Event handler failed.', expect.any(Error), 'NatsMicroserviceTransport');
 
     await transport.close();
   });

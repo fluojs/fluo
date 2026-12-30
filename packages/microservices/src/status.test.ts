@@ -6,9 +6,7 @@ import {
   type MicroserviceStatusAdapterInput,
 } from './status.js';
 
-function createStatusInput(
-  overrides: Partial<MicroserviceStatusAdapterInput> = {},
-): MicroserviceStatusAdapterInput {
+function createStatusInput(overrides: Partial<MicroserviceStatusAdapterInput> = {}): MicroserviceStatusAdapterInput {
   return {
     handlerCounts: {
       'bidi-stream': 0,
@@ -59,10 +57,12 @@ describe('createMicroservicePlatformStatusSnapshot', () => {
   });
 
   it('reports framework-owned transport resources when the transport owns its listener resources', () => {
-    const snapshot = createMicroservicePlatformStatusSnapshot(createStatusInput({
-      lifecycleState: 'ready',
-      transportOwnsResources: true,
-    }));
+    const snapshot = createMicroservicePlatformStatusSnapshot(
+      createStatusInput({
+        lifecycleState: 'ready',
+        transportOwnsResources: true,
+      }),
+    );
 
     expect(snapshot.ownership).toEqual({
       externallyManaged: false,
@@ -72,14 +72,16 @@ describe('createMicroservicePlatformStatusSnapshot', () => {
   });
 
   it('reports caller-owned server and framework-owned outbound clients separately', () => {
-    const snapshot = createMicroservicePlatformStatusSnapshot(createStatusInput({
-      lifecycleState: 'ready',
-      transportOwnsResources: true,
-      transportResourceOwnership: {
-        outboundClients: 'framework',
-        server: 'caller',
-      },
-    }));
+    const snapshot = createMicroservicePlatformStatusSnapshot(
+      createStatusInput({
+        lifecycleState: 'ready',
+        transportOwnsResources: true,
+        transportResourceOwnership: {
+          outboundClients: 'framework',
+          server: 'caller',
+        },
+      }),
+    );
 
     expect(snapshot.ownership).toEqual({
       externallyManaged: true,
@@ -92,10 +94,12 @@ describe('createMicroservicePlatformStatusSnapshot', () => {
   });
 
   it('marks failed listener state as not-ready/unhealthy', () => {
-    const snapshot = createMicroservicePlatformStatusSnapshot(createStatusInput({
-      lastListenError: 'bind EADDRINUSE',
-      lifecycleState: 'failed',
-    }));
+    const snapshot = createMicroservicePlatformStatusSnapshot(
+      createStatusInput({
+        lastListenError: 'bind EADDRINUSE',
+        lifecycleState: 'failed',
+      }),
+    );
 
     expect(snapshot.readiness.status).toBe('not-ready');
     expect(snapshot.health.status).toBe('unhealthy');
@@ -137,28 +141,25 @@ describe('createMicroservicePlatformStatusSnapshot', () => {
       readinessReason: 'Microservice transport listener is stopped.',
       readinessStatus: 'not-ready',
     },
-  ])('reports $lifecycleState lifecycle readiness and health', ({
-    healthReason,
-    healthStatus,
-    lifecycleState,
-    readinessReason,
-    readinessStatus,
-  }) => {
-    const snapshot = createMicroservicePlatformStatusSnapshot(createStatusInput({ lifecycleState }));
+  ])(
+    'reports $lifecycleState lifecycle readiness and health',
+    ({ healthReason, healthStatus, lifecycleState, readinessReason, readinessStatus }) => {
+      const snapshot = createMicroservicePlatformStatusSnapshot(createStatusInput({ lifecycleState }));
 
-    expect(snapshot.readiness).toEqual({
-      critical: true,
-      reason: readinessReason,
-      status: readinessStatus,
-    });
-    expect(snapshot.health).toEqual(
-      healthReason ? { reason: healthReason, status: healthStatus } : { status: healthStatus },
-    );
-    expect(snapshot.details.lifecycleState).toBe(lifecycleState);
-    expect(snapshot.details.transportOwnsResources).toBe(false);
-    expect(snapshot.ownership).toEqual({
-      externallyManaged: true,
-      ownsResources: false,
-    });
-  });
+      expect(snapshot.readiness).toEqual({
+        critical: true,
+        reason: readinessReason,
+        status: readinessStatus,
+      });
+      expect(snapshot.health).toEqual(
+        healthReason ? { reason: healthReason, status: healthStatus } : { status: healthStatus },
+      );
+      expect(snapshot.details.lifecycleState).toBe(lifecycleState);
+      expect(snapshot.details.transportOwnsResources).toBe(false);
+      expect(snapshot.ownership).toEqual({
+        externallyManaged: true,
+        ownsResources: false,
+      });
+    },
+  );
 });

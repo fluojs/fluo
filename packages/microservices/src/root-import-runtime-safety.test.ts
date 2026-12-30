@@ -34,7 +34,12 @@ describe('@fluojs/microservices root import runtime safety', () => {
       for (const dependency of ['core', 'di', 'diagnostics', 'runtime']) {
         symlinkSync(resolve(packageRoot, '..', dependency), join(scope, dependency), 'dir');
       }
-      execFileSync(process.execPath, ['--input-type=module', '--eval', `
+      execFileSync(
+        process.execPath,
+        [
+          '--input-type=module',
+          '--eval',
+          `
         import assert from 'node:assert/strict';
         import { createRequire } from 'node:module';
         import { pathToFileURL } from 'node:url';
@@ -47,7 +52,10 @@ describe('@fluojs/microservices root import runtime safety', () => {
         const api = await import(specifier);
         assert.equal(typeof api.MicroservicesModule, 'function');
         assert.equal('TcpMicroserviceTransport' in api, false);
-      `], { cwd: sandbox, encoding: 'utf8', env: { ...process.env, NODE_PATH: '', NODE_OPTIONS: '' } });
+      `,
+        ],
+        { cwd: sandbox, encoding: 'utf8', env: { ...process.env, NODE_PATH: '', NODE_OPTIONS: '' } },
+      );
     } finally {
       rmSync(sandbox, { recursive: true, force: true });
     }

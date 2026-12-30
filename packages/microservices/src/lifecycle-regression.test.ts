@@ -238,7 +238,7 @@ it('keeps facade send and emit rejected after a failed close attempt', async () 
   } catch {}
 });
 
-  it('shares a failed close result without retrying transport teardown', async () => {
+it('shares a failed close result without retrying transport teardown', async () => {
   // Given
   const closeError = new Error('transport close failed');
   let closeCalls = 0;
@@ -280,7 +280,7 @@ it('keeps facade send and emit rejected after a failed close attempt', async () 
       await app.close();
     } catch {}
   }
-  });
+});
 
 it('shares one close promise when transport close synchronously reenters', async () => {
   // Given
@@ -324,62 +324,62 @@ it('shares one close promise when transport close synchronously reenters', async
   }
 });
 
-  it('rejects resolved lifecycle facade send and emit while shell listen is still pending', async () => {
-    // Given
-    const events: string[] = [];
-    const listenStarted = createDeferred();
-    const listenCanFinish = createDeferred();
-    const closeCanFinish = createDeferred();
-    const transport: MicroserviceTransport = {
-      async close() {
-        events.push('transport:close:start');
-        await closeCanFinish.promise;
-        events.push('transport:close:end');
-      },
-      async emit() {
-        events.push('transport:emit');
-      },
-      async listen() {
-        events.push('transport:listen:start');
-        listenStarted.resolve();
-        await listenCanFinish.promise;
-        events.push('transport:listen:end');
-      },
-      async send() {
-        events.push('transport:send');
-        return 'sent';
-      },
-    };
+it('rejects resolved lifecycle facade send and emit while shell listen is still pending', async () => {
+  // Given
+  const events: string[] = [];
+  const listenStarted = createDeferred();
+  const listenCanFinish = createDeferred();
+  const closeCanFinish = createDeferred();
+  const transport: MicroserviceTransport = {
+    async close() {
+      events.push('transport:close:start');
+      await closeCanFinish.promise;
+      events.push('transport:close:end');
+    },
+    async emit() {
+      events.push('transport:emit');
+    },
+    async listen() {
+      events.push('transport:listen:start');
+      listenStarted.resolve();
+      await listenCanFinish.promise;
+      events.push('transport:listen:end');
+    },
+    async send() {
+      events.push('transport:send');
+      return 'sent';
+    },
+  };
 
-    class AppModule {}
-    defineModuleMetadata(AppModule, {
-      imports: [MicroservicesModule.forRoot({ transport })],
-    });
-
-    const shell = await FluoFactory.createMicroservice(AppModule);
-    const lifecycle = await shell.container.resolve(MicroserviceLifecycleService);
-    const listenPromise = shell.listen();
-    await listenStarted.promise;
-
-    // When
-    const closePromise = shell.close();
-
-    // Then
-    try {
-      await expect(lifecycle.send('orders.create', { id: 'order-1' })).rejects.toThrow(
-        'Microservice cannot send after shutdown has started.',
-      );
-      await expect(lifecycle.emit('orders.created', { id: 'order-1' })).rejects.toThrow(
-        'Microservice cannot emit after shutdown has started.',
-      );
-      expect(events).toEqual(['transport:listen:start']);
-    } finally {
-      listenCanFinish.resolve();
-      closeCanFinish.resolve();
-      await expect(listenPromise).rejects.toThrow('Microservice startup was interrupted by shutdown.');
-      await closePromise;
-    }
+  class AppModule {}
+  defineModuleMetadata(AppModule, {
+    imports: [MicroservicesModule.forRoot({ transport })],
   });
+
+  const shell = await FluoFactory.createMicroservice(AppModule);
+  const lifecycle = await shell.container.resolve(MicroserviceLifecycleService);
+  const listenPromise = shell.listen();
+  await listenStarted.promise;
+
+  // When
+  const closePromise = shell.close();
+
+  // Then
+  try {
+    await expect(lifecycle.send('orders.create', { id: 'order-1' })).rejects.toThrow(
+      'Microservice cannot send after shutdown has started.',
+    );
+    await expect(lifecycle.emit('orders.created', { id: 'order-1' })).rejects.toThrow(
+      'Microservice cannot emit after shutdown has started.',
+    );
+    expect(events).toEqual(['transport:listen:start']);
+  } finally {
+    listenCanFinish.resolve();
+    closeCanFinish.resolve();
+    await expect(listenPromise).rejects.toThrow('Microservice startup was interrupted by shutdown.');
+    await closePromise;
+  }
+});
 
 it('shares close and drains admitted inbound work before transport teardown', async () => {
   // Given
@@ -510,8 +510,12 @@ it('drains a rejected admitted handler before transport teardown', async () => {
   const closePromise = microservice.close();
   let closeSettled = false;
   void closePromise.then(
-    () => { closeSettled = true; },
-    () => { closeSettled = true; },
+    () => {
+      closeSettled = true;
+    },
+    () => {
+      closeSettled = true;
+    },
   );
 
   // Then

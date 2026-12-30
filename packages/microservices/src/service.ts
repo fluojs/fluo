@@ -38,7 +38,7 @@ function scopeFromProvider(provider: Provider): 'request' | 'singleton' | 'trans
     return provider.scope ?? getClassDiMetadata(provider.useClass)?.scope ?? 'singleton';
   }
 
-  return 'scope' in provider ? provider.scope ?? 'singleton' : 'singleton';
+  return 'scope' in provider ? (provider.scope ?? 'singleton') : 'singleton';
 }
 
 function isClassProvider(provider: Provider): provider is Extract<Provider, { provide: Token; useClass: Function }> {
@@ -112,19 +112,15 @@ export class MicroserviceLifecycleService implements Microservice, MicroserviceR
     transport.setLogger?.(this.logger);
 
     if (transport.listenServerStreaming) {
-      transport.listenServerStreaming(
-        async (pattern: string, payload: unknown, writer: ServerStreamWriter) => {
-          await this.trackInboundWork(() => this.dispatchServerStream(pattern, cloneWithFallback(payload), writer));
-        },
-      );
+      transport.listenServerStreaming(async (pattern: string, payload: unknown, writer: ServerStreamWriter) => {
+        await this.trackInboundWork(() => this.dispatchServerStream(pattern, cloneWithFallback(payload), writer));
+      });
     }
 
     if (transport.listenClientStreaming) {
-      transport.listenClientStreaming(
-        async (pattern: string, reader: AsyncIterable<unknown>) => {
-          return await this.trackInboundWork(() => this.dispatchClientStream(pattern, reader));
-        },
-      );
+      transport.listenClientStreaming(async (pattern: string, reader: AsyncIterable<unknown>) => {
+        return await this.trackInboundWork(() => this.dispatchClientStream(pattern, reader));
+      });
     }
 
     if (transport.listenBidiStreaming) {
@@ -306,7 +302,9 @@ export class MicroserviceLifecycleService implements Microservice, MicroserviceR
     const transport = this.moduleOptions.transport;
 
     if (!transport.serverStream) {
-      throw new Error('The configured transport does not support server streaming. Use a transport that implements serverStream().');
+      throw new Error(
+        'The configured transport does not support server streaming. Use a transport that implements serverStream().',
+      );
     }
 
     return transport.serverStream(pattern, cloneWithFallback(payload), signal);
@@ -326,7 +324,9 @@ export class MicroserviceLifecycleService implements Microservice, MicroserviceR
     const transport = this.moduleOptions.transport;
 
     if (!transport.clientStream) {
-      throw new Error('The configured transport does not support client streaming. Use a transport that implements clientStream().');
+      throw new Error(
+        'The configured transport does not support client streaming. Use a transport that implements clientStream().',
+      );
     }
 
     return transport.clientStream(pattern, signal);
@@ -346,15 +346,18 @@ export class MicroserviceLifecycleService implements Microservice, MicroserviceR
     const transport = this.moduleOptions.transport;
 
     if (!transport.bidiStream) {
-      throw new Error('The configured transport does not support bidirectional streaming. Use a transport that implements bidiStream().');
+      throw new Error(
+        'The configured transport does not support bidirectional streaming. Use a transport that implements bidiStream().',
+      );
     }
 
     return transport.bidiStream(pattern, signal);
   }
 
   private async dispatchPacket(packet: TransportPacket): Promise<unknown> {
-    const matches = this.descriptors.filter((descriptor) =>
-      descriptor.kind === packet.kind && this.matchesPattern(descriptor.pattern, packet.pattern));
+    const matches = this.descriptors.filter(
+      (descriptor) => descriptor.kind === packet.kind && this.matchesPattern(descriptor.pattern, packet.pattern),
+    );
 
     if (packet.kind === 'message') {
       if (matches.length > 1) {
@@ -371,15 +374,16 @@ export class MicroserviceLifecycleService implements Microservice, MicroserviceR
         throw new Error(`No message handler registered for pattern "${packet.pattern}".`);
       }
 
-    return await this.invokeHandler(first, cloneWithFallback(packet.payload));
+      return await this.invokeHandler(first, cloneWithFallback(packet.payload));
     }
 
     return await this.dispatchEventHandlers(matches, cloneWithFallback(packet.payload));
   }
 
   private async dispatchServerStream(pattern: string, payload: unknown, writer: ServerStreamWriter): Promise<void> {
-    const matches = this.descriptors.filter((descriptor) =>
-      descriptor.kind === 'server-stream' && this.matchesPattern(descriptor.pattern, pattern));
+    const matches = this.descriptors.filter(
+      (descriptor) => descriptor.kind === 'server-stream' && this.matchesPattern(descriptor.pattern, pattern),
+    );
 
     if (matches.length > 1) {
       const errorMsg = `Multiple server-stream handlers matched pattern "${pattern}": ${matches
@@ -461,17 +465,22 @@ export class MicroserviceLifecycleService implements Microservice, MicroserviceR
       );
     }
 
-    await Promise.resolve((value as (input: unknown, w: ServerStreamWriter) => unknown).call(instance, payload, writer));
+    await Promise.resolve(
+      (value as (input: unknown, w: ServerStreamWriter) => unknown).call(instance, payload, writer),
+    );
   }
 
   private async dispatchClientStream(pattern: string, reader: AsyncIterable<unknown>): Promise<unknown> {
-    const matches = this.descriptors.filter((descriptor) =>
-      descriptor.kind === 'client-stream' && this.matchesPattern(descriptor.pattern, pattern));
+    const matches = this.descriptors.filter(
+      (descriptor) => descriptor.kind === 'client-stream' && this.matchesPattern(descriptor.pattern, pattern),
+    );
 
     if (matches.length > 1) {
-      throw new Error(`Multiple client-stream handlers matched pattern "${pattern}": ${matches
-        .map((descriptor) => `${descriptor.targetName}.${descriptor.methodName}`)
-        .join(', ')}.`);
+      throw new Error(
+        `Multiple client-stream handlers matched pattern "${pattern}": ${matches
+          .map((descriptor) => `${descriptor.targetName}.${descriptor.methodName}`)
+          .join(', ')}.`,
+      );
     }
 
     const first = matches[0];
@@ -545,9 +554,14 @@ export class MicroserviceLifecycleService implements Microservice, MicroserviceR
     return await Promise.resolve((value as (r: AsyncIterable<unknown>) => unknown).call(instance, reader));
   }
 
-  private async dispatchBidiStream(pattern: string, reader: AsyncIterable<unknown>, writer: ServerStreamWriter): Promise<void> {
-    const matches = this.descriptors.filter((descriptor) =>
-      descriptor.kind === 'bidi-stream' && this.matchesPattern(descriptor.pattern, pattern));
+  private async dispatchBidiStream(
+    pattern: string,
+    reader: AsyncIterable<unknown>,
+    writer: ServerStreamWriter,
+  ): Promise<void> {
+    const matches = this.descriptors.filter(
+      (descriptor) => descriptor.kind === 'bidi-stream' && this.matchesPattern(descriptor.pattern, pattern),
+    );
 
     if (matches.length > 1) {
       const errorMsg = `Multiple bidi-stream handlers matched pattern "${pattern}": ${matches
@@ -629,7 +643,9 @@ export class MicroserviceLifecycleService implements Microservice, MicroserviceR
       );
     }
 
-    await Promise.resolve((value as (r: AsyncIterable<unknown>, w: ServerStreamWriter) => unknown).call(instance, reader, writer));
+    await Promise.resolve(
+      (value as (r: AsyncIterable<unknown>, w: ServerStreamWriter) => unknown).call(instance, reader, writer),
+    );
   }
 
   private async dispatchEventHandlers(descriptors: HandlerDescriptor[], payload: unknown): Promise<undefined> {
@@ -673,22 +689,14 @@ export class MicroserviceLifecycleService implements Microservice, MicroserviceR
         try {
           await perEventScope.dispose();
         } catch (disposeError) {
-          this.logger.error(
-            'Failed to dispose per-event scope.',
-            disposeError,
-            'MicroserviceLifecycleService',
-          );
+          this.logger.error('Failed to dispose per-event scope.', disposeError, 'MicroserviceLifecycleService');
         }
       }
 
       if (scopeErrors.length > 0) {
         for (const error of scopeErrors) {
           failures.push(error);
-          this.logger.error(
-            'Scoped event handler failed.',
-            error,
-            'MicroserviceLifecycleService',
-          );
+          this.logger.error('Scoped event handler failed.', error, 'MicroserviceLifecycleService');
         }
       }
     }
@@ -709,7 +717,11 @@ export class MicroserviceLifecycleService implements Microservice, MicroserviceR
     return undefined;
   }
 
-  private async invokeResolvedHandlerInScope(scope: Container, descriptor: HandlerDescriptor, payload: unknown): Promise<unknown> {
+  private async invokeResolvedHandlerInScope(
+    scope: Container,
+    descriptor: HandlerDescriptor,
+    payload: unknown,
+  ): Promise<unknown> {
     const instance = await scope.resolve(descriptor.token);
     return await this.invokeResolvedHandler(instance, descriptor, payload);
   }
@@ -841,7 +853,11 @@ export class MicroserviceLifecycleService implements Microservice, MicroserviceR
 
   private async invokeHandler(descriptor: HandlerDescriptor, payload: unknown): Promise<unknown> {
     if (descriptor.scope === 'singleton') {
-      return await this.invokeResolvedHandler(await this.resolveSingletonHandlerInstance(descriptor), descriptor, payload);
+      return await this.invokeResolvedHandler(
+        await this.resolveSingletonHandlerInstance(descriptor),
+        descriptor,
+        payload,
+      );
     }
 
     const messageScope = this.runtimeContainer.createRequestScope();
@@ -862,7 +878,11 @@ export class MicroserviceLifecycleService implements Microservice, MicroserviceR
     }
   }
 
-  private async invokeResolvedHandler(instance: unknown | undefined, descriptor: HandlerDescriptor, payload: unknown): Promise<unknown> {
+  private async invokeResolvedHandler(
+    instance: unknown | undefined,
+    descriptor: HandlerDescriptor,
+    payload: unknown,
+  ): Promise<unknown> {
     if (!instance) {
       throw new Error(
         `Failed to resolve microservice target ${descriptor.targetName} from module ${descriptor.moduleName}.`,

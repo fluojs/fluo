@@ -3,10 +3,7 @@ import { defineModule, type ModuleType } from '@fluojs/runtime';
 import { assertValidSocketIoModuleOptions } from './config.internal.js';
 import { SOCKETIO_OPTIONS_INTERNAL } from './options-token.internal.js';
 import { SocketIoLifecycleService } from './adapter.js';
-import {
-  SOCKETIO_ROOM_SERVICE,
-  SOCKETIO_SERVER,
-} from './tokens.js';
+import { SOCKETIO_ROOM_SERVICE, SOCKETIO_SERVER } from './tokens.js';
 import type { SocketIoModuleOptions } from './types.js';
 
 function createSocketIoProviderSet(options: SocketIoModuleOptions = {}) {

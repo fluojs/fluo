@@ -57,9 +57,10 @@ class MockWorkerSocket implements CloudflareWorkerWebSocket {
       return;
     }
 
-    const callback: (event: Event) => void = typeof listener === 'function'
-      ? (event: Event) => listener(event)
-      : (event: Event) => listener.handleEvent(event);
+    const callback: (event: Event) => void =
+      typeof listener === 'function'
+        ? (event: Event) => listener(event)
+        : (event: Event) => listener.handleEvent(event);
 
     if (type === 'close') {
       this.#listeners.close.push(callback);
@@ -122,9 +123,10 @@ class MockWorkerSocket implements CloudflareWorkerWebSocket {
       return;
     }
 
-    const callback: (event: Event) => void = typeof listener === 'function'
-      ? (event: Event) => listener(event)
-      : (event: Event) => listener.handleEvent(event);
+    const callback: (event: Event) => void =
+      typeof listener === 'function'
+        ? (event: Event) => listener(event)
+        : (event: Event) => listener.handleEvent(event);
 
     if (type === 'close') {
       this.removeCloseListener(callback);
@@ -370,9 +372,11 @@ describe('@fluojs/websockets/cloudflare-workers', () => {
       await app.listen();
 
       const server = adapter.getServer();
-      const upgradeResponse = await server?.fetch(new Request('https://worker.test/chat', {
-        headers: { upgrade: 'websocket' },
-      }));
+      const upgradeResponse = await server?.fetch(
+        new Request('https://worker.test/chat', {
+          headers: { upgrade: 'websocket' },
+        }),
+      );
 
       const socket = server?.lastSocket;
       expect(upgradeResponse?.status).toBe(200);
@@ -412,7 +416,9 @@ describe('@fluojs/websockets/cloudflare-workers', () => {
     @WebSocketGateway({ path: '/upgrade-retry' })
     class Gateway {
       @OnConnect()
-      onConnect(): void { connected.resolve(); }
+      onConnect(): void {
+        connected.resolve();
+      }
     }
 
     class AppModule {}
@@ -453,11 +459,15 @@ describe('@fluojs/websockets/cloudflare-workers', () => {
     @WebSocketGateway({ path: '/rooms' })
     class RoomGateway {
       @OnConnect()
-      onConnect(): void { connected.resolve(); }
+      onConnect(): void {
+        connected.resolve();
+      }
       @OnMessage('ping')
       onPing() {}
       @OnDisconnect()
-      onDisconnect(): void { disconnected.resolve(); }
+      onDisconnect(): void {
+        disconnected.resolve();
+      }
     }
 
     class AppModule {}
@@ -476,9 +486,11 @@ describe('@fluojs/websockets/cloudflare-workers', () => {
     try {
       await app.listen();
       const server = adapter.getServer();
-      const upgradeResponse = await server?.fetch(new Request('https://worker.test/rooms', {
-        headers: { upgrade: 'websocket' },
-      }));
+      const upgradeResponse = await server?.fetch(
+        new Request('https://worker.test/rooms', {
+          headers: { upgrade: 'websocket' },
+        }),
+      );
 
       const socket = server?.lastSocket;
       const socketRegistry = Reflect.get(service, 'socketRegistry') as Map<string, CloudflareWorkerWebSocket>;
@@ -529,36 +541,41 @@ describe('@fluojs/websockets/cloudflare-workers', () => {
     ['undefined', (): undefined => undefined, 200],
     ['no return value', (): void => {}, 200],
     ['false', (): false => false, 403],
-  ] as const)('maps a Worker guard %s outcome to the documented upgrade decision', async (_outcome, guard, expectedStatus) => {
-    const adapter = new TestWorkerAdapter();
+  ] as const)(
+    'maps a Worker guard %s outcome to the documented upgrade decision',
+    async (_outcome, guard, expectedStatus) => {
+      const adapter = new TestWorkerAdapter();
 
-    @WebSocketGateway({ path: '/guard-outcome' })
-    class GuardedGateway {
-      @OnMessage('ping')
-      onPing() {}
-    }
+      @WebSocketGateway({ path: '/guard-outcome' })
+      class GuardedGateway {
+        @OnMessage('ping')
+        onPing() {}
+      }
 
-    class AppModule {}
-    defineModule(AppModule, {
-      imports: [CloudflareWorkersWebSocketModule.forRoot({ upgrade: { guard } })],
-      providers: [GuardedGateway],
-    });
+      class AppModule {}
+      defineModule(AppModule, {
+        imports: [CloudflareWorkersWebSocketModule.forRoot({ upgrade: { guard } })],
+        providers: [GuardedGateway],
+      });
 
-    const app = await FluoFactory.create(AppModule, { adapter });
-    try {
-      await app.listen();
+      const app = await FluoFactory.create(AppModule, { adapter });
+      try {
+        await app.listen();
 
-      const server = adapter.getServer();
-      const response = await server?.fetch(new Request('https://worker.test/guard-outcome', {
-        headers: { upgrade: 'websocket' },
-      }));
+        const server = adapter.getServer();
+        const response = await server?.fetch(
+          new Request('https://worker.test/guard-outcome', {
+            headers: { upgrade: 'websocket' },
+          }),
+        );
 
-      expect(response?.status).toBe(expectedStatus);
-      expect(server?.lastSocket !== undefined).toBe(expectedStatus === 200);
-    } finally {
-      await app.close();
-    }
-  });
+        expect(response?.status).toBe(expectedStatus);
+        expect(server?.lastSocket !== undefined).toBe(expectedStatus === 200);
+      } finally {
+        await app.close();
+      }
+    },
+  );
 
   it('rejects anonymous upgrade requests before the Worker websocket upgrade completes', async () => {
     const adapter = new TestWorkerAdapter();
@@ -571,15 +588,17 @@ describe('@fluojs/websockets/cloudflare-workers', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      imports: [CloudflareWorkersWebSocketModule.forRoot({
-        upgrade: {
-          guard(request) {
-            return request instanceof Request && request.headers.get('authorization') === 'Bearer workers'
-              ? true
-              : { body: 'Authentication required.', status: 401 };
+      imports: [
+        CloudflareWorkersWebSocketModule.forRoot({
+          upgrade: {
+            guard(request) {
+              return request instanceof Request && request.headers.get('authorization') === 'Bearer workers'
+                ? true
+                : { body: 'Authentication required.', status: 401 };
+            },
           },
-        },
-      })],
+        }),
+      ],
       providers: [GuardedGateway],
     });
 
@@ -587,9 +606,11 @@ describe('@fluojs/websockets/cloudflare-workers', () => {
     try {
       await app.listen();
 
-      const response = await adapter.getServer()?.fetch(new Request('https://worker.test/guarded', {
-        headers: { upgrade: 'websocket' },
-      }));
+      const response = await adapter.getServer()?.fetch(
+        new Request('https://worker.test/guarded', {
+          headers: { upgrade: 'websocket' },
+        }),
+      );
 
       expect(response?.status).toBe(401);
       expect(await response?.text()).toBe('Authentication required.');
@@ -609,13 +630,15 @@ describe('@fluojs/websockets/cloudflare-workers', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      imports: [CloudflareWorkersWebSocketModule.forRoot({
-        upgrade: {
-          guard() {
-            throw new UnauthorizedException('Authentication required.');
+      imports: [
+        CloudflareWorkersWebSocketModule.forRoot({
+          upgrade: {
+            guard() {
+              throw new UnauthorizedException('Authentication required.');
+            },
           },
-        },
-      })],
+        }),
+      ],
       providers: [GuardedGateway],
     });
 
@@ -623,9 +646,11 @@ describe('@fluojs/websockets/cloudflare-workers', () => {
     try {
       await app.listen();
 
-      const response = await adapter.getServer()?.fetch(new Request('https://worker.test/thrown-guard', {
-        headers: { upgrade: 'websocket' },
-      }));
+      const response = await adapter.getServer()?.fetch(
+        new Request('https://worker.test/thrown-guard', {
+          headers: { upgrade: 'websocket' },
+        }),
+      );
 
       expect(response?.status).toBe(401);
       expect(await response?.text()).toBe('Authentication required.');
@@ -651,7 +676,9 @@ describe('@fluojs/websockets/cloudflare-workers', () => {
       constructor(private readonly state: GatewayState) {}
 
       @OnConnect()
-      onConnect(): void { connected.resolve(); }
+      onConnect(): void {
+        connected.resolve();
+      }
 
       @OnMessage('first')
       async onFirst(payload: unknown) {
@@ -681,9 +708,11 @@ describe('@fluojs/websockets/cloudflare-workers', () => {
       await app.listen();
 
       const server = adapter.getServer();
-      const upgradeResponse = await server?.fetch(new Request('https://worker.test/ignored-return', {
-        headers: { upgrade: 'websocket' },
-      }));
+      const upgradeResponse = await server?.fetch(
+        new Request('https://worker.test/ignored-return', {
+          headers: { upgrade: 'websocket' },
+        }),
+      );
 
       const socket = server?.lastSocket;
       expect(upgradeResponse?.status).toBe(200);
@@ -723,11 +752,13 @@ describe('@fluojs/websockets/cloudflare-workers', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      imports: [CloudflareWorkersWebSocketModule.forRoot({
-        limits: {
-          maxConnections: 1,
-        },
-      })],
+      imports: [
+        CloudflareWorkersWebSocketModule.forRoot({
+          limits: {
+            maxConnections: 1,
+          },
+        }),
+      ],
       providers: [LimitedGateway],
     });
 
@@ -736,12 +767,16 @@ describe('@fluojs/websockets/cloudflare-workers', () => {
       await app.listen();
 
       const server = adapter.getServer();
-      const firstUpgrade = await server?.fetch(new Request('https://worker.test/limited', {
-        headers: { upgrade: 'websocket' },
-      }));
-      const secondUpgrade = await server?.fetch(new Request('https://worker.test/limited', {
-        headers: { upgrade: 'websocket' },
-      }));
+      const firstUpgrade = await server?.fetch(
+        new Request('https://worker.test/limited', {
+          headers: { upgrade: 'websocket' },
+        }),
+      );
+      const secondUpgrade = await server?.fetch(
+        new Request('https://worker.test/limited', {
+          headers: { upgrade: 'websocket' },
+        }),
+      );
 
       expect(firstUpgrade?.status).toBe(200);
       expect(secondUpgrade?.status).toBe(429);
@@ -762,17 +797,19 @@ describe('@fluojs/websockets/cloudflare-workers', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      imports: [CloudflareWorkersWebSocketModule.forRoot({
-        limits: {
-          maxConnections: 1,
-        },
-        upgrade: {
-          async guard() {
-            await guardGate.promise;
-            return true;
+      imports: [
+        CloudflareWorkersWebSocketModule.forRoot({
+          limits: {
+            maxConnections: 1,
           },
-        },
-      })],
+          upgrade: {
+            async guard() {
+              await guardGate.promise;
+              return true;
+            },
+          },
+        }),
+      ],
       providers: [LimitedGateway],
     });
 
@@ -780,13 +817,17 @@ describe('@fluojs/websockets/cloudflare-workers', () => {
     await app.listen();
 
     const server = adapter.getServer();
-    const firstUpgradePromise = server?.fetch(new Request('https://worker.test/limited-race', {
-      headers: { upgrade: 'websocket' },
-    }));
+    const firstUpgradePromise = server?.fetch(
+      new Request('https://worker.test/limited-race', {
+        headers: { upgrade: 'websocket' },
+      }),
+    );
 
-    const secondUpgrade = await server?.fetch(new Request('https://worker.test/limited-race', {
-      headers: { upgrade: 'websocket' },
-    }));
+    const secondUpgrade = await server?.fetch(
+      new Request('https://worker.test/limited-race', {
+        headers: { upgrade: 'websocket' },
+      }),
+    );
 
     expect(secondUpgrade?.status).toBe(429);
 
@@ -809,14 +850,16 @@ describe('@fluojs/websockets/cloudflare-workers', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      imports: [CloudflareWorkersWebSocketModule.forRoot({
-        upgrade: {
-          async guard() {
-            await guardGate.promise;
-            return true;
+      imports: [
+        CloudflareWorkersWebSocketModule.forRoot({
+          upgrade: {
+            async guard() {
+              await guardGate.promise;
+              return true;
+            },
           },
-        },
-      })],
+        }),
+      ],
       providers: [GuardedGateway],
     });
 
@@ -824,9 +867,11 @@ describe('@fluojs/websockets/cloudflare-workers', () => {
     await app.listen();
 
     const server = adapter.getServer();
-    const upgradePromise = server?.fetch(new Request('https://worker.test/shutdown-guard-race', {
-      headers: { upgrade: 'websocket' },
-    }));
+    const upgradePromise = server?.fetch(
+      new Request('https://worker.test/shutdown-guard-race', {
+        headers: { upgrade: 'websocket' },
+      }),
+    );
 
     const closePromise = app.close();
 
@@ -953,9 +998,11 @@ describe('@fluojs/websockets/cloudflare-workers', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      imports: [CloudflareWorkersWebSocketModule.forRoot({
-        shutdown: { timeoutMs: 200 },
-      })],
+      imports: [
+        CloudflareWorkersWebSocketModule.forRoot({
+          shutdown: { timeoutMs: 200 },
+        }),
+      ],
       providers: [GatewayState, ShutdownGateway],
     });
 
@@ -965,9 +1012,11 @@ describe('@fluojs/websockets/cloudflare-workers', () => {
     await app.listen();
 
     const server = adapter.getServer();
-    const upgradeResponse = await server?.fetch(new Request('https://worker.test/shutdown', {
-      headers: { upgrade: 'websocket' },
-    }));
+    const upgradeResponse = await server?.fetch(
+      new Request('https://worker.test/shutdown', {
+        headers: { upgrade: 'websocket' },
+      }),
+    );
 
     const socket = server?.lastSocket;
     expect(upgradeResponse?.status).toBe(200);
@@ -1021,9 +1070,11 @@ describe('@fluojs/websockets/cloudflare-workers', () => {
     await app.listen();
 
     const server = adapter.getServer();
-    await server?.fetch(new Request('https://worker.test/shutdown-async-close', {
-      headers: { upgrade: 'websocket' },
-    }));
+    await server?.fetch(
+      new Request('https://worker.test/shutdown-async-close', {
+        headers: { upgrade: 'websocket' },
+      }),
+    );
 
     const socket = server?.lastSocket;
 
@@ -1034,7 +1085,9 @@ describe('@fluojs/websockets/cloudflare-workers', () => {
     await connected.promise;
     socket.delayCloseUntil(closeGate.promise);
 
-    const shutdownEntered = observeShutdownEntry(await app.container.resolve(CloudflareWorkersWebSocketGatewayLifecycleService));
+    const shutdownEntered = observeShutdownEntry(
+      await app.container.resolve(CloudflareWorkersWebSocketGatewayLifecycleService),
+    );
     let closed = false;
     const closePromise = app.close().then(() => {
       closed = true;
@@ -1089,13 +1142,17 @@ describe('@fluojs/websockets/cloudflare-workers', () => {
     await app.listen();
 
     const server = adapter.getServer();
-    await server?.fetch(new Request('https://worker.test/shutdown-async-disconnect', {
-      headers: { upgrade: 'websocket' },
-    }));
+    await server?.fetch(
+      new Request('https://worker.test/shutdown-async-disconnect', {
+        headers: { upgrade: 'websocket' },
+      }),
+    );
 
     await connected.promise;
 
-    const shutdownEntered = observeShutdownEntry(await app.container.resolve(CloudflareWorkersWebSocketGatewayLifecycleService));
+    const shutdownEntered = observeShutdownEntry(
+      await app.container.resolve(CloudflareWorkersWebSocketGatewayLifecycleService),
+    );
     let closed = false;
     const closePromise = app.close().then(() => {
       closed = true;
@@ -1144,9 +1201,11 @@ describe('@fluojs/websockets/cloudflare-workers', () => {
       await app.listen();
       const server = adapter.getServer();
 
-      await server?.fetch(new Request('https://worker.test/shutdown-queued-disconnect', {
-        headers: { upgrade: 'websocket' },
-      }));
+      await server?.fetch(
+        new Request('https://worker.test/shutdown-queued-disconnect', {
+          headers: { upgrade: 'websocket' },
+        }),
+      );
       await connected.promise;
 
       const socket = server?.lastSocket;
@@ -1158,7 +1217,9 @@ describe('@fluojs/websockets/cloudflare-workers', () => {
       socket.close(1000, 'Client closed');
       await disconnectStarted.promise;
 
-      const shutdownEntered = observeShutdownEntry(await app.container.resolve(CloudflareWorkersWebSocketGatewayLifecycleService));
+      const shutdownEntered = observeShutdownEntry(
+        await app.container.resolve(CloudflareWorkersWebSocketGatewayLifecycleService),
+      );
       let closed = false;
       const closePromise = app.close().then(() => {
         closed = true;
@@ -1211,9 +1272,11 @@ describe('@fluojs/websockets/cloudflare-workers', () => {
       await app.listen();
       const server = adapter.getServer();
 
-      await server?.fetch(new Request('https://worker.test/shutdown-broadcast-failure', {
-        headers: { upgrade: 'websocket' },
-      }));
+      await server?.fetch(
+        new Request('https://worker.test/shutdown-broadcast-failure', {
+          headers: { upgrade: 'websocket' },
+        }),
+      );
       await connected.promise;
 
       const socket = server?.lastSocket;
@@ -1236,7 +1299,9 @@ describe('@fluojs/websockets/cloudflare-workers', () => {
       expect(socket.closeCalls).toEqual([{ code: 1011, reason: 'Send failed' }]);
       await disconnectStarted.promise;
 
-      const shutdownEntered = observeShutdownEntry(await app.container.resolve(CloudflareWorkersWebSocketGatewayLifecycleService));
+      const shutdownEntered = observeShutdownEntry(
+        await app.container.resolve(CloudflareWorkersWebSocketGatewayLifecycleService),
+      );
       let closed = false;
       closePromise = app.close().then(() => {
         closed = true;
@@ -1291,9 +1356,11 @@ describe('@fluojs/websockets/cloudflare-workers', () => {
     await app.listen();
 
     const server = adapter.getServer();
-    await server?.fetch(new Request('https://worker.test/shutdown-disconnect-timeout', {
-      headers: { upgrade: 'websocket' },
-    }));
+    await server?.fetch(
+      new Request('https://worker.test/shutdown-disconnect-timeout', {
+        headers: { upgrade: 'websocket' },
+      }),
+    );
 
     await connected.promise;
 
@@ -1347,12 +1414,16 @@ describe('@fluojs/websockets/cloudflare-workers', () => {
     await app.listen();
 
     const server = adapter.getServer();
-    await server?.fetch(new Request('https://worker.test/shutdown-connect-in-flight', {
-      headers: { upgrade: 'websocket' },
-    }));
+    await server?.fetch(
+      new Request('https://worker.test/shutdown-connect-in-flight', {
+        headers: { upgrade: 'websocket' },
+      }),
+    );
     await connectStarted.promise;
 
-    const shutdownEntered = observeShutdownEntry(await app.container.resolve(CloudflareWorkersWebSocketGatewayLifecycleService));
+    const shutdownEntered = observeShutdownEntry(
+      await app.container.resolve(CloudflareWorkersWebSocketGatewayLifecycleService),
+    );
     let closed = false;
     const closePromise = app.close().then(() => {
       closed = true;
@@ -1390,11 +1461,13 @@ describe('@fluojs/websockets/cloudflare-workers', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      imports: [CloudflareWorkersWebSocketModule.forRoot({
-        limits: {
-          maxPayloadBytes: 4,
-        },
-      })],
+      imports: [
+        CloudflareWorkersWebSocketModule.forRoot({
+          limits: {
+            maxPayloadBytes: 4,
+          },
+        }),
+      ],
       providers: [GatewayState, PayloadGateway],
     });
 
@@ -1405,9 +1478,11 @@ describe('@fluojs/websockets/cloudflare-workers', () => {
       await app.listen();
 
       const server = adapter.getServer();
-      await server?.fetch(new Request('https://worker.test/payload', {
-        headers: { upgrade: 'websocket' },
-      }));
+      await server?.fetch(
+        new Request('https://worker.test/payload', {
+          headers: { upgrade: 'websocket' },
+        }),
+      );
 
       const socket = server?.lastSocket;
 
@@ -1445,11 +1520,13 @@ describe('@fluojs/websockets/cloudflare-workers', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      imports: [CloudflareWorkersWebSocketModule.forRoot({
-        limits: {
-          maxPayloadBytes: 4,
-        },
-      })],
+      imports: [
+        CloudflareWorkersWebSocketModule.forRoot({
+          limits: {
+            maxPayloadBytes: 4,
+          },
+        }),
+      ],
       providers: [GatewayState, BinaryPayloadGateway],
     });
 
@@ -1460,9 +1537,11 @@ describe('@fluojs/websockets/cloudflare-workers', () => {
       await app.listen();
 
       const server = adapter.getServer();
-      await server?.fetch(new Request('https://worker.test/binary-payload', {
-        headers: { upgrade: 'websocket' },
-      }));
+      await server?.fetch(
+        new Request('https://worker.test/binary-payload', {
+          headers: { upgrade: 'websocket' },
+        }),
+      );
 
       const socket = server?.lastSocket;
 
@@ -1502,11 +1581,13 @@ describe('@fluojs/websockets/cloudflare-workers', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      imports: [CloudflareWorkersWebSocketModule.forRoot({
-        limits: {
-          maxPayloadBytes: 10,
-        },
-      })],
+      imports: [
+        CloudflareWorkersWebSocketModule.forRoot({
+          limits: {
+            maxPayloadBytes: 10,
+          },
+        }),
+      ],
       providers: [GatewayState, BinaryPayloadGateway],
     });
 
@@ -1517,9 +1598,11 @@ describe('@fluojs/websockets/cloudflare-workers', () => {
       await app.listen();
 
       const server = adapter.getServer();
-      await server?.fetch(new Request('https://worker.test/binary-ok', {
-        headers: { upgrade: 'websocket' },
-      }));
+      await server?.fetch(
+        new Request('https://worker.test/binary-ok', {
+          headers: { upgrade: 'websocket' },
+        }),
+      );
 
       const socket = server?.lastSocket;
 
@@ -1559,11 +1642,13 @@ describe('@fluojs/websockets/cloudflare-workers', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      imports: [CloudflareWorkersWebSocketModule.forRoot({
-        limits: {
-          maxPayloadBytes: 128,
-        },
-      })],
+      imports: [
+        CloudflareWorkersWebSocketModule.forRoot({
+          limits: {
+            maxPayloadBytes: 128,
+          },
+        }),
+      ],
       providers: [GatewayState, BinaryEventGateway],
     });
 
@@ -1574,9 +1659,11 @@ describe('@fluojs/websockets/cloudflare-workers', () => {
       await app.listen();
 
       const server = adapter.getServer();
-      await server?.fetch(new Request('https://worker.test/binary-event-ok', {
-        headers: { upgrade: 'websocket' },
-      }));
+      await server?.fetch(
+        new Request('https://worker.test/binary-event-ok', {
+          headers: { upgrade: 'websocket' },
+        }),
+      );
 
       const socket = server?.lastSocket;
 
@@ -1584,7 +1671,9 @@ describe('@fluojs/websockets/cloudflare-workers', () => {
         throw new Error('Expected Worker test socket to be available after websocket upgrade.');
       }
 
-      socket.emitMessage(new TextEncoder().encode(JSON.stringify({ event: 'ping', data: { value: 'arraybuffer' } })).buffer);
+      socket.emitMessage(
+        new TextEncoder().encode(JSON.stringify({ event: 'ping', data: { value: 'arraybuffer' } })).buffer,
+      );
       socket.emitMessage(new Blob([JSON.stringify({ event: 'ping', data: { value: 'blob' } })]));
       await handled.promise;
 
@@ -1615,11 +1704,13 @@ describe('@fluojs/websockets/cloudflare-workers', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      imports: [CloudflareWorkersWebSocketModule.forRoot({
-        limits: {
-          maxPayloadBytes: 4,
-        },
-      })],
+      imports: [
+        CloudflareWorkersWebSocketModule.forRoot({
+          limits: {
+            maxPayloadBytes: 4,
+          },
+        }),
+      ],
       providers: [GatewayState, BlobPayloadGateway],
     });
 
@@ -1630,9 +1721,11 @@ describe('@fluojs/websockets/cloudflare-workers', () => {
       await app.listen();
 
       const server = adapter.getServer();
-      await server?.fetch(new Request('https://worker.test/blob-payload', {
-        headers: { upgrade: 'websocket' },
-      }));
+      await server?.fetch(
+        new Request('https://worker.test/blob-payload', {
+          headers: { upgrade: 'websocket' },
+        }),
+      );
 
       const socket = server?.lastSocket;
 
@@ -1658,9 +1751,13 @@ describe('@fluojs/websockets/cloudflare-workers', () => {
     @WebSocketGateway({ path: '/terminal-error' })
     class TerminalGateway {
       @OnConnect()
-      onConnect(): void { connected.resolve(); }
+      onConnect(): void {
+        connected.resolve();
+      }
       @OnDisconnect()
-      onDisconnect(): void { disconnected.resolve(); }
+      onDisconnect(): void {
+        disconnected.resolve();
+      }
     }
     class AppModule {}
     defineModule(AppModule, { imports: [CloudflareWorkersWebSocketModule.forRoot()], providers: [TerminalGateway] });
@@ -1690,7 +1787,9 @@ describe('@fluojs/websockets/cloudflare-workers', () => {
     @WebSocketGateway({ path: '/replies' })
     class ReplyGateway {
       @OnConnect()
-      onConnect(): void { connected.resolve(); }
+      onConnect(): void {
+        connected.resolve();
+      }
       @OnMessage('ping')
       onPing(payload: unknown, _socket: CloudflareWorkerWebSocket, _request: Request, socketId: string) {
         socketIds.push(socketId);
@@ -1734,7 +1833,9 @@ describe('@fluojs/websockets/cloudflare-workers', () => {
     @WebSocketGateway({ path: '/reply-failure' })
     class ReplyGateway {
       @OnConnect()
-      onConnect(): void { connected.resolve(); }
+      onConnect(): void {
+        connected.resolve();
+      }
       @OnMessage('ping')
       async onPing(payload: unknown) {
         handledPayloads.push(payload);
@@ -1762,13 +1863,22 @@ describe('@fluojs/websockets/cloudflare-workers', () => {
     await server?.fetch(new Request('https://worker.test/reply-failure', { headers: { upgrade: 'websocket' } }));
     await connected.promise;
     const socket = server?.lastSocket;
-    const state = [...(Reflect.get(service, 'socketStates') as Map<string, {
-      connectLifecyclePromise: Promise<void>;
-      handlerQueue: Promise<void>;
-    }>).values()][0];
+    const state = [
+      ...(
+        Reflect.get(service, 'socketStates') as Map<
+          string,
+          {
+            connectLifecyclePromise: Promise<void>;
+            handlerQueue: Promise<void>;
+          }
+        >
+      ).values(),
+    ][0];
     if (!socket || !state) throw new Error('Expected an open Worker reply-failure socket.');
     await state.connectLifecyclePromise;
-    socket.send = () => { throw new Error('Reply failed.'); };
+    socket.send = () => {
+      throw new Error('Reply failed.');
+    };
 
     // When
     socket.emitMessage(JSON.stringify({ data: 'first', event: 'ping' }));
@@ -1801,7 +1911,9 @@ describe('@fluojs/websockets/cloudflare-workers', () => {
     @WebSocketGateway({ path: '/buffer' })
     class BufferGateway {
       @OnConnect()
-      onConnect(): void { connected.resolve(); }
+      onConnect(): void {
+        connected.resolve();
+      }
       @OnMessage()
       async onMessage(payload: unknown): Promise<void> {
         messages.push(String(payload));
@@ -1813,7 +1925,9 @@ describe('@fluojs/websockets/cloudflare-workers', () => {
     }
     class AppModule {}
     defineModule(AppModule, {
-      imports: [CloudflareWorkersWebSocketModule.forRoot({ buffer: { maxPendingMessagesPerSocket: 1, overflowPolicy } })],
+      imports: [
+        CloudflareWorkersWebSocketModule.forRoot({ buffer: { maxPendingMessagesPerSocket: 1, overflowPolicy } }),
+      ],
       providers: [BufferGateway],
     });
     const app = await FluoFactory.create(AppModule, { adapter });
@@ -1834,8 +1948,8 @@ describe('@fluojs/websockets/cloudflare-workers', () => {
 
     // Then
     expect(messages).toEqual(expected);
-    expect(socket.closeCalls).toEqual(closeCalls.length === 0
-      ? [{ code: 1001, reason: 'Server shutting down' }]
-      : closeCalls);
+    expect(socket.closeCalls).toEqual(
+      closeCalls.length === 0 ? [{ code: 1001, reason: 'Server shutting down' }] : closeCalls,
+    );
   });
 });

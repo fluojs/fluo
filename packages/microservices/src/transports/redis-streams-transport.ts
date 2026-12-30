@@ -250,7 +250,11 @@ export class RedisStreamsMicroserviceTransport implements MicroserviceTransport 
       this.pending.set(requestId, entry);
 
       timeout = setTimeout(() => {
-        entry.reject(new Error(`Redis Streams request timed out after ${String(this.requestTimeoutMs)}ms waiting for pattern "${pattern}".`));
+        entry.reject(
+          new Error(
+            `Redis Streams request timed out after ${String(this.requestTimeoutMs)}ms waiting for pattern "${pattern}".`,
+          ),
+        );
       }, this.requestTimeoutMs);
 
       if (signal) {
@@ -266,39 +270,45 @@ export class RedisStreamsMicroserviceTransport implements MicroserviceTransport 
         signal.addEventListener('abort', abortHandler, { once: true });
       }
 
-      void Promise.resolve().then(async () => {
-        if (!this.pending.has(requestId)) {
-          return;
-        }
+      void Promise.resolve()
+        .then(async () => {
+          if (!this.pending.has(requestId)) {
+            return;
+          }
 
-        if (signal?.aborted) {
-          entry.reject(new Error('Redis Streams request aborted before publish.'));
-          return;
-        }
+          if (signal?.aborted) {
+            entry.reject(new Error('Redis Streams request aborted before publish.'));
+            return;
+          }
 
-        if (this.closing) {
-          entry.reject(new Error('Redis Streams microservice transport closed before request dispatch.'));
-          return;
-        }
+          if (this.closing) {
+            entry.reject(new Error('Redis Streams microservice transport closed before request dispatch.'));
+            return;
+          }
 
-        const frame = {
-          kind: 'message',
-          pattern,
-          payload,
-          replyStream: this.responseStream,
-          requestId,
-        } satisfies RedisStreamTransportMessage;
+          const frame = {
+            kind: 'message',
+            pattern,
+            payload,
+            replyStream: this.responseStream,
+            requestId,
+          } satisfies RedisStreamTransportMessage;
 
-        await this.publishFrame(this.messageStream, {
-          kind: frame.kind,
-          pattern: frame.pattern,
-          payload: JSON.stringify(frame.payload),
-          replyStream: frame.replyStream,
-          requestId: frame.requestId,
-        }, this.messageRetentionMaxLen);
-      }).catch((error: unknown) => {
-        entry.reject(error instanceof Error ? error : new Error('Failed to publish Redis Streams request.'));
-      });
+          await this.publishFrame(
+            this.messageStream,
+            {
+              kind: frame.kind,
+              pattern: frame.pattern,
+              payload: JSON.stringify(frame.payload),
+              replyStream: frame.replyStream,
+              requestId: frame.requestId,
+            },
+            this.messageRetentionMaxLen,
+          );
+        })
+        .catch((error: unknown) => {
+          entry.reject(error instanceof Error ? error : new Error('Failed to publish Redis Streams request.'));
+        });
     });
   }
 
@@ -320,11 +330,15 @@ export class RedisStreamsMicroserviceTransport implements MicroserviceTransport 
       payload,
     } satisfies RedisStreamTransportMessage;
 
-    await this.publishFrame(this.eventStream, {
-      kind: frame.kind,
-      pattern: frame.pattern,
-      payload: JSON.stringify(frame.payload),
-    }, this.eventRetentionMaxLen);
+    await this.publishFrame(
+      this.eventStream,
+      {
+        kind: frame.kind,
+        pattern: frame.pattern,
+        payload: JSON.stringify(frame.payload),
+      },
+      this.eventRetentionMaxLen,
+    );
   }
 
   /**
@@ -494,12 +508,13 @@ export class RedisStreamsMicroserviceTransport implements MicroserviceTransport 
     while (!this.closing) {
       try {
         const reclaimedEntries = await this.reclaimPendingEntries(stream, group);
-        const entries = reclaimedEntries.length > 0
-          ? reclaimedEntries
-          : await this.options.readerClient.xreadgroup(group, this.consumerId, [stream], {
-              blockMs: this.pollBlockMs,
-              count: 10,
-            });
+        const entries =
+          reclaimedEntries.length > 0
+            ? reclaimedEntries
+            : await this.options.readerClient.xreadgroup(group, this.consumerId, [stream], {
+                blockMs: this.pollBlockMs,
+                count: 10,
+              });
 
         if (!entries || entries.length === 0) {
           await delay(this.pollBlockMs);
@@ -589,9 +604,8 @@ export class RedisStreamsMicroserviceTransport implements MicroserviceTransport 
     }
 
     const requestId = message.requestId;
-    const replyStream = message.replyStream && message.replyStream.length > 0
-      ? message.replyStream
-      : this.responseStream;
+    const replyStream =
+      message.replyStream && message.replyStream.length > 0 ? message.replyStream : this.responseStream;
 
     if (!this.handler) {
       return;
@@ -605,21 +619,29 @@ export class RedisStreamsMicroserviceTransport implements MicroserviceTransport 
         requestId: message.requestId,
       });
 
-      await this.publishFrame(replyStream, {
-        kind: 'response',
-        pattern: message.pattern,
-        payload: JSON.stringify(payload),
-        requestId,
-      }, this.responseRetentionMaxLen);
+      await this.publishFrame(
+        replyStream,
+        {
+          kind: 'response',
+          pattern: message.pattern,
+          payload: JSON.stringify(payload),
+          requestId,
+        },
+        this.responseRetentionMaxLen,
+      );
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Unhandled microservice error';
 
-      await this.publishFrame(replyStream, {
-        error: errorMessage,
-        kind: 'response',
-        pattern: message.pattern,
-        requestId,
-      }, this.responseRetentionMaxLen);
+      await this.publishFrame(
+        replyStream,
+        {
+          error: errorMessage,
+          kind: 'response',
+          pattern: message.pattern,
+          requestId,
+        },
+        this.responseRetentionMaxLen,
+      );
     }
   }
 
