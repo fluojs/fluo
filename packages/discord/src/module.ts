@@ -30,9 +30,9 @@ function normalizeDiscordModuleOptions(options: DiscordModuleOptions): Normalize
 
   const transport = options.transport;
   const transportIsFactory = isTransportFactory(transport);
-  const createTransport = transportIsFactory
-    ? async (): Promise<DiscordTransport> => transport.create()
-    : async (): Promise<DiscordTransport> => transport as DiscordTransport;
+  const createTransport: NormalizedDiscordModuleOptions['transport']['create'] = transportIsFactory
+    ? async () => transport.create()
+    : async () => transport as DiscordTransport;
 
   return {
     defaultThreadId: normalizeOptionalString(options.defaultThreadId),

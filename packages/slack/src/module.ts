@@ -30,9 +30,9 @@ function normalizeSlackModuleOptions(options: SlackModuleOptions): NormalizedSla
 
   const transport = options.transport;
   const factory = isTransportFactory(transport);
-  const createTransport = factory
-    ? async (): Promise<SlackTransport> => transport.create()
-    : async (): Promise<SlackTransport> => transport as SlackTransport;
+  const createTransport: NormalizedSlackModuleOptions['transport']['create'] = factory
+    ? async () => transport.create()
+    : async () => transport as SlackTransport;
 
   return {
     defaultChannel: normalizeOptionalString(options.defaultChannel),
