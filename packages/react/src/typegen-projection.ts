@@ -35,8 +35,12 @@ export function renderReactJsonType(shape: ReactJsonShape): string {
     case 'union':
       return shape.members.map(renderReactJsonType).join(' | ');
     case 'object':
-      return `{ ${Object.entries(shape.fields).map(([key, field]) =>
-        `readonly ${JSON.stringify(key)}${field.optional ? '?' : ''}: ${renderReactJsonType(field.shape)};`).join(' ')} }`;
+      return `{ ${Object.entries(shape.fields)
+        .map(
+          ([key, field]) =>
+            `readonly ${JSON.stringify(key)}${field.optional ? '?' : ''}: ${renderReactJsonType(field.shape)};`,
+        )
+        .join(' ')} }`;
     default: {
       const unreachable: never = shape;
       throw new TypeError(`Unsupported JSON shape ${String(unreachable)}.`);
@@ -60,8 +64,12 @@ export function parseReactJsonShape(value: unknown): ReactJsonShape | undefined 
     case 'json':
       return { kind: value.kind };
     case 'literal':
-      if ('value' in value && (typeof value.value === 'string' || typeof value.value === 'boolean'
-        || (typeof value.value === 'number' && Number.isFinite(value.value)))) {
+      if (
+        'value' in value &&
+        (typeof value.value === 'string' ||
+          typeof value.value === 'boolean' ||
+          (typeof value.value === 'number' && Number.isFinite(value.value)))
+      ) {
         return { kind: 'literal', value: value.value };
       }
       return undefined;
@@ -80,11 +88,23 @@ export function parseReactJsonShape(value: unknown): ReactJsonShape | undefined 
       return { kind: 'union', members };
     }
     case 'object': {
-      if (!('fields' in value) || typeof value.fields !== 'object' || value.fields === null || Array.isArray(value.fields)) return undefined;
+      if (
+        !('fields' in value) ||
+        typeof value.fields !== 'object' ||
+        value.fields === null ||
+        Array.isArray(value.fields)
+      )
+        return undefined;
       const fields: Record<string, ReactJsonField> = {};
       for (const [key, field] of Object.entries(value.fields)) {
-        if (typeof field !== 'object' || field === null || !('optional' in field)
-          || typeof field.optional !== 'boolean' || !('shape' in field)) return undefined;
+        if (
+          typeof field !== 'object' ||
+          field === null ||
+          !('optional' in field) ||
+          typeof field.optional !== 'boolean' ||
+          !('shape' in field)
+        )
+          return undefined;
         const shape = parseReactJsonShape(field.shape);
         if (shape === undefined) return undefined;
         Object.defineProperty(fields, key, { enumerable: true, value: { optional: field.optional, shape } });

@@ -66,8 +66,10 @@ export function createReactNavigationPayload(
  * @throws RangeError when escaped UTF-8 data exceeds 64 KiB.
  */
 export function createReactInitialNavigationPage(payload: ReactNavigationPayload): ReactInitialNavigationPage {
-  const json = JSON.stringify(payload).replace(/[<>&\u2028\u2029]/gu, (character) =>
-    `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`);
+  const json = JSON.stringify(payload).replace(
+    /[<>&\u2028\u2029]/gu,
+    (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`,
+  );
   if (new TextEncoder().encode(json).byteLength > 64 * 1024) {
     throw new RangeError('The initial React navigation page exceeds 64 KiB.');
   }
@@ -75,20 +77,30 @@ export function createReactInitialNavigationPage(payload: ReactNavigationPayload
 }
 
 /** A React page that can also describe a build-mapped browser destination. */
-export type ReactNavigationPageResult<Destination extends ReactNavigationDestination<object> = ReactNavigationDestination> = {
+export type ReactNavigationPageResult<
+  Destination extends ReactNavigationDestination<object> = ReactNavigationDestination,
+> = {
   readonly node: ReactElement;
   readonly destination: Destination;
   readonly prefetch?: 'public';
 };
 
 type ExactProps<Actual, Expected> = Expected extends object
-  ? Actual extends Expected ? Actual & Record<Exclude<keyof Actual, keyof Expected>, never> : never : never;
+  ? Actual extends Expected
+    ? Actual & Record<Exclude<keyof Actual, keyof Expected>, never>
+    : never
+  : never;
 
-type RegisteredDestination<Destination extends ReactNavigationDestination<object>> =
-  [keyof ReactPagePropsRegistry] extends [never] ? Destination
-    : Destination['module'] extends keyof ReactPagePropsRegistry
-      ? { readonly module: Destination['module']; readonly props: ExactProps<Destination['props'], ReactPagePropsRegistry[Destination['module']]> }
-      : never;
+type RegisteredDestination<Destination extends ReactNavigationDestination<object>> = [
+  keyof ReactPagePropsRegistry,
+] extends [never]
+  ? Destination
+  : Destination['module'] extends keyof ReactPagePropsRegistry
+    ? {
+        readonly module: Destination['module'];
+        readonly props: ExactProps<Destination['props'], ReactPagePropsRegistry[Destination['module']]>;
+      }
+    : never;
 
 /** Explicit opt-in to client navigation without changing ordinary React page returns. */
 export class ReactNavigationPage {
@@ -122,7 +134,5 @@ export class ReactNavigationPage {
  * @returns Whether the value is a React navigation page result.
  */
 export function isReactNavigationPage(value: unknown): value is ReactNavigationPageResult {
-  return typeof value === 'object'
-    && value !== null
-    && Reflect.get(value, navigationPageKey) === true;
+  return typeof value === 'object' && value !== null && Reflect.get(value, navigationPageKey) === true;
 }

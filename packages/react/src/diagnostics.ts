@@ -20,12 +20,10 @@ export const REACT_SSR_DIAGNOSTIC_CODES = {
 } as const;
 
 /** Machine-readable React SSR lifecycle phase. */
-export type ReactSsrDiagnosticPhase =
-  (typeof REACT_SSR_DIAGNOSTIC_PHASES)[keyof typeof REACT_SSR_DIAGNOSTIC_PHASES];
+export type ReactSsrDiagnosticPhase = (typeof REACT_SSR_DIAGNOSTIC_PHASES)[keyof typeof REACT_SSR_DIAGNOSTIC_PHASES];
 
 /** Machine-readable React SSR diagnostic code. */
-export type ReactSsrDiagnosticCode =
-  (typeof REACT_SSR_DIAGNOSTIC_CODES)[keyof typeof REACT_SSR_DIAGNOSTIC_CODES];
+export type ReactSsrDiagnosticCode = (typeof REACT_SSR_DIAGNOSTIC_CODES)[keyof typeof REACT_SSR_DIAGNOSTIC_CODES];
 
 /** Structured diagnostic emitted while a React page request is processed. */
 export type ReactSsrDiagnostic = {
@@ -67,10 +65,7 @@ export class ReactSsrDiagnosticError extends FluoError {
    * @param message Actionable human-readable failure description.
    * @param options Stable code, phase, and optional original failure.
    */
-  constructor(
-    message: string,
-    options: ReactSsrDiagnosticErrorOptions,
-  ) {
+  constructor(message: string, options: ReactSsrDiagnosticErrorOptions) {
     super(message, {
       code: options.code,
       ...(options.cause === undefined ? {} : { cause: options.cause }),
@@ -90,9 +85,11 @@ export class ReactSsrDiagnosticError extends FluoError {
 export function isReactSsrDiagnosticError(value: unknown): value is ReactSsrDiagnosticError {
   if (!isFluoError(value, '@fluojs/react')) return false;
   const error = value as ReactSsrDiagnosticError;
-  return Object.values(REACT_SSR_DIAGNOSTIC_CODES).includes(error.code)
-    && Object.values(REACT_SSR_DIAGNOSTIC_PHASES).includes(error.phase)
-    && error.meta?.phase === error.phase;
+  return (
+    Object.values(REACT_SSR_DIAGNOSTIC_CODES).includes(error.code) &&
+    Object.values(REACT_SSR_DIAGNOSTIC_PHASES).includes(error.phase) &&
+    error.meta?.phase === error.phase
+  );
 }
 
 type ReactSsrDiagnosticMarker = {
@@ -141,9 +138,7 @@ export function bindReactSsrDiagnosticHandler(
  * @param context Render context that may carry request metadata.
  * @returns The request-local diagnostic handler, when one exists.
  */
-export function readReactSsrDiagnosticHandler(
-  context: object,
-): ReactSsrDiagnosticHandler | undefined {
+export function readReactSsrDiagnosticHandler(context: object): ReactSsrDiagnosticHandler | undefined {
   const metadata = readReactSsrDiagnosticMetadata(context);
   if (metadata === undefined) {
     return undefined;
@@ -164,11 +159,7 @@ export function readReactSsrDiagnosticHandler(
  * @param error Original lifecycle failure.
  * @param marker Stable code and phase retained for the request error boundary.
  */
-export function markReactSsrDiagnostic(
-  context: object,
-  error: unknown,
-  marker: ReactSsrDiagnosticMarker,
-): void {
+export function markReactSsrDiagnostic(context: object, error: unknown, marker: ReactSsrDiagnosticMarker): void {
   const metadata = readReactSsrDiagnosticMetadata(context);
   if (metadata !== undefined && isDiagnosticMarkerKey(error)) {
     let store = diagnosticMarkerStores.get(metadata);
@@ -188,10 +179,7 @@ export function markReactSsrDiagnostic(
  * @param error Original lifecycle failure.
  * @returns The retained classification, when one exists.
  */
-export function readReactSsrDiagnosticMarker(
-  context: object,
-  error: unknown,
-): ReactSsrDiagnosticMarker | undefined {
+export function readReactSsrDiagnosticMarker(context: object, error: unknown): ReactSsrDiagnosticMarker | undefined {
   const metadata = readReactSsrDiagnosticMetadata(context);
   if (metadata === undefined || !isDiagnosticMarkerKey(error)) {
     return undefined;
@@ -212,9 +200,7 @@ export function readReactSsrDiagnosticMarker(
  * @param diagnostic Diagnostic values observed at the active request boundary.
  * @returns A request-safe diagnostic object.
  */
-export function createReactSsrDiagnostic(
-  diagnostic: ReactSsrDiagnostic,
-): ReactSsrDiagnostic {
+export function createReactSsrDiagnostic(diagnostic: ReactSsrDiagnostic): ReactSsrDiagnostic {
   return {
     code: diagnostic.code,
     error: diagnostic.error,

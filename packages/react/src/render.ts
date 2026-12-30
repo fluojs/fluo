@@ -71,10 +71,7 @@ export type RenderReactResponseOptions = {
 };
 
 /** Request-scoped fluo context available to page renderers and render policy components. */
-export type ReactRenderContext = Pick<
-  RequestContext,
-  'container' | 'request' | 'requestId' | 'response'
->;
+export type ReactRenderContext = Pick<RequestContext, 'container' | 'request' | 'requestId' | 'response'>;
 
 function applyEntryHeaders(entry: ReactServerEntry, requestContext: ReactRenderContext): void {
   for (const [name, value] of Object.entries(entry.headers)) {
@@ -107,7 +104,9 @@ function cloneBootstrapAsset(asset: ReactBootstrapAsset): MutableReactBootstrapA
   return typeof asset === 'string' ? asset : cloneBootstrapDescriptor(asset);
 }
 
-function cloneBootstrapAssets(assets: readonly ReactBootstrapAsset[] | undefined): MutableReactBootstrapAsset[] | undefined {
+function cloneBootstrapAssets(
+  assets: readonly ReactBootstrapAsset[] | undefined,
+): MutableReactBootstrapAsset[] | undefined {
   return assets && assets.length > 0 ? assets.map(cloneBootstrapAsset) : undefined;
 }
 

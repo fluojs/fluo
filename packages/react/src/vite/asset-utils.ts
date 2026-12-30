@@ -15,10 +15,7 @@ function readOwnEntry(manifest: ParsedManifest, entryId: string): ParsedManifest
  * @param rootEntry Browser hydration entry.
  * @returns Ordered graph entries and missing-import diagnostics.
  */
-export function collectDependencyGraph(
-  manifest: ParsedManifest,
-  rootEntry: ParsedManifestEntry,
-): DependencyGraph {
+export function collectDependencyGraph(manifest: ParsedManifest, rootEntry: ParsedManifestEntry): DependencyGraph {
   const diagnostics: DependencyGraph['diagnostics'][number][] = [];
   const entries: ParsedManifestEntry[] = [];
   const visited = new Set<string>();
@@ -127,9 +124,7 @@ function cloneBootstrapAsset(asset: ReactBootstrapAsset): ReactBootstrapAsset {
  * @param assets Bootstrap assets to clone and deduplicate.
  * @returns Defensive bootstrap asset snapshot.
  */
-export function cloneUniqueBootstrapAssets(
-  assets: readonly ReactBootstrapAsset[],
-): readonly ReactBootstrapAsset[] {
+export function cloneUniqueBootstrapAssets(assets: readonly ReactBootstrapAsset[]): readonly ReactBootstrapAsset[] {
   const cloned: ReactBootstrapAsset[] = [];
   const seenSources = new Set<string>();
 
@@ -165,10 +160,7 @@ function appendUniqueUrls(target: string[], seen: Set<string>, urls: readonly st
  * @param base Optional Vite base path.
  * @returns Stylesheet URLs ordered before hydration scripts.
  */
-export function collectCssUrls(
-  entries: readonly ParsedManifestEntry[],
-  base: string | undefined,
-): readonly string[] {
+export function collectCssUrls(entries: readonly ParsedManifestEntry[], base: string | undefined): readonly string[] {
   const css: string[] = [];
   const seen = new Set<string>();
 

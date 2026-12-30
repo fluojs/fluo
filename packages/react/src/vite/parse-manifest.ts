@@ -87,9 +87,7 @@ function readOptionalStringArray(reader: ManifestEntryReader, field: string): re
 function parseManifestEntry(entryId: string, rawEntry: unknown): ManifestEntryParseResult {
   if (!isUnknownRecord(rawEntry)) {
     return {
-      diagnostics: [
-        createMalformedDiagnostic(`React Vite manifest entry "${entryId}" must be an object.`, entryId),
-      ],
+      diagnostics: [createMalformedDiagnostic(`React Vite manifest entry "${entryId}" must be an object.`, entryId)],
     };
   }
 
@@ -177,11 +175,7 @@ export function parseReactViteBuildManifest(value: unknown): ManifestParseResult
  * @param entryId Requested manifest key, `src`, or `name`.
  * @returns The resolved manifest entry or role-specific diagnostics.
  */
-export function resolveManifestEntry(
-  manifest: ParsedManifest,
-  role: EntryRole,
-  entryId: string,
-): EntryResolveResult {
+export function resolveManifestEntry(manifest: ParsedManifest, role: EntryRole, entryId: string): EntryResolveResult {
   const exactEntry = readOwnValue(manifest, entryId);
 
   if (exactEntry !== undefined) {

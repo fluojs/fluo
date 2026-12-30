@@ -27,8 +27,12 @@ export function parseReactSessionChange(value: unknown): ReactSessionChange | un
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
   const epoch: unknown = Reflect.get(value, 'epoch');
   const reason: unknown = Reflect.get(value, 'reason');
-  if (typeof epoch !== 'string' || epoch.trim().length === 0
-    || reason !== 'login' && reason !== 'logout' && reason !== 'permissions') return undefined;
+  if (
+    typeof epoch !== 'string' ||
+    epoch.trim().length === 0 ||
+    (reason !== 'login' && reason !== 'logout' && reason !== 'permissions')
+  )
+    return undefined;
   return { epoch, reason };
 }
 
@@ -49,8 +53,11 @@ export function copyReactFormData(value: unknown): unknown {
     }
     const array = Array.isArray(item);
     const prototype: unknown = Object.getPrototypeOf(item);
-    if (array && prototype !== Array.prototype || !array && prototype !== Object.prototype && prototype !== null
-      || Object.getOwnPropertySymbols(item).length !== 0) {
+    if (
+      (array && prototype !== Array.prototype) ||
+      (!array && prototype !== Object.prototype && prototype !== null) ||
+      Object.getOwnPropertySymbols(item).length !== 0
+    ) {
       throw new TypeError('Saved form data must use plain JSON objects and arrays.');
     }
     ancestors.add(item);

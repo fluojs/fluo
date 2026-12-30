@@ -18,8 +18,7 @@ export const REACT_RSC_DIAGNOSTIC_CODES = {
 } as const;
 
 /** Machine-readable diagnostic code produced by the experimental RSC contract. */
-export type ReactRscDiagnosticCode =
-  (typeof REACT_RSC_DIAGNOSTIC_CODES)[keyof typeof REACT_RSC_DIAGNOSTIC_CODES];
+export type ReactRscDiagnosticCode = (typeof REACT_RSC_DIAGNOSTIC_CODES)[keyof typeof REACT_RSC_DIAGNOSTIC_CODES];
 
 /** Actionable compatibility or build diagnostic produced instead of an expected configuration throw. */
 export type ReactRscDiagnostic = {

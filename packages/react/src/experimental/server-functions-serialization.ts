@@ -14,9 +14,7 @@ type SerializationSuccess<T> = {
 };
 
 /** Result of parsing an untrusted value into the Server Function serialization subset. */
-export type ReactServerFunctionSerializationResult<T> =
-  | SerializationSuccess<T>
-  | SerializationFailure;
+export type ReactServerFunctionSerializationResult<T> = SerializationSuccess<T> | SerializationFailure;
 
 type ParseContext = {
   readonly ancestors: Set<object>;
@@ -37,7 +35,10 @@ function failure(path: string, reason: string): SerializationFailure {
   return { ok: false, path, reason };
 }
 
-function parseArray(value: readonly unknown[], context: ParseContext): ReactServerFunctionSerializationResult<ReactServerFunctionValue> {
+function parseArray(
+  value: readonly unknown[],
+  context: ParseContext,
+): ReactServerFunctionSerializationResult<ReactServerFunctionValue> {
   if (context.ancestors.has(value)) {
     return failure(context.path, 'Circular arrays are not serializable.');
   }

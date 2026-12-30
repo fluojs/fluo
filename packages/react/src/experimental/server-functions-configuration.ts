@@ -1,9 +1,6 @@
 import { ReactServerFunctionConfigurationError } from './server-functions-errors.js';
 import { isReactServerFunctionActionId } from './server-functions-reference.js';
-import type {
-  ReactServerFunctionHandler,
-  ReactServerFunctionRegistryOptions,
-} from './server-functions-types.js';
+import type { ReactServerFunctionHandler, ReactServerFunctionRegistryOptions } from './server-functions-types.js';
 
 const DEFAULT_MAX_BODY_BYTES = 64 * 1024;
 const DEFAULT_MAX_RESULT_BYTES = 1024 * 1024;
@@ -31,9 +28,7 @@ function parsePositiveInteger(value: number | undefined, fallback: number, name:
 
 function parseSerializationDepth(value: number | undefined): number {
   const parsed = parsePositiveInteger(value, DEFAULT_MAX_SERIALIZATION_DEPTH, 'maxSerializationDepth');
-  return parsed <= 128
-    ? parsed
-    : configurationError('maxSerializationDepth must not exceed 128.');
+  return parsed <= 128 ? parsed : configurationError('maxSerializationDepth must not exceed 128.');
 }
 
 function normalizeOrigin(origin: string): string {

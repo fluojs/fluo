@@ -113,15 +113,29 @@ export function parseGeneratedReactPageCatalog(source: string): readonly ReactPa
     if (params === undefined) {
       return undefined;
     }
-    catalog.push({ handler: '', id, kind: 'react-page', method: 'GET', params, path, router: '', ...projection.get(id) });
+    catalog.push({
+      handler: '',
+      id,
+      kind: 'react-page',
+      method: 'GET',
+      params,
+      path,
+      router: '',
+      ...projection.get(id),
+    });
   }
   return catalog;
 }
 
-function parseProjection(lines: readonly string[]): ReadonlyMap<string, {
-  readonly query?: readonly ReactQueryField[];
-  readonly sourceFingerprint?: string;
-}> | undefined {
+function parseProjection(lines: readonly string[]):
+  | ReadonlyMap<
+      string,
+      {
+        readonly query?: readonly ReactQueryField[];
+        readonly sourceFingerprint?: string;
+      }
+    >
+  | undefined {
   const prefix = '// fluo-type-projection ';
   const line = lines.find((entry) => entry.startsWith(prefix));
   const map = new Map<string, { readonly query?: readonly ReactQueryField[]; readonly sourceFingerprint?: string }>();
@@ -135,16 +149,36 @@ function parseProjection(lines: readonly string[]): ReadonlyMap<string, {
   }
   if (!Array.isArray(entries)) return undefined;
   for (const entry of entries) {
-    if (typeof entry !== 'object' || entry === null || !('id' in entry) || typeof entry.id !== 'string' || map.has(entry.id)) return undefined;
+    if (
+      typeof entry !== 'object' ||
+      entry === null ||
+      !('id' in entry) ||
+      typeof entry.id !== 'string' ||
+      map.has(entry.id)
+    )
+      return undefined;
     const sourceFingerprint = 'sourceFingerprint' in entry ? entry.sourceFingerprint : undefined;
-    if (sourceFingerprint !== undefined && (typeof sourceFingerprint !== 'string' || !/^[a-f0-9]{64}$/u.test(sourceFingerprint))) return undefined;
+    if (
+      sourceFingerprint !== undefined &&
+      (typeof sourceFingerprint !== 'string' || !/^[a-f0-9]{64}$/u.test(sourceFingerprint))
+    )
+      return undefined;
     const query: ReactQueryField[] = [];
     if ('query' in entry) {
       if (!Array.isArray(entry.query)) return undefined;
       for (const field of entry.query) {
-        if (typeof field !== 'object' || field === null || !('property' in field) || typeof field.property !== 'string'
-          || !('wire' in field) || typeof field.wire !== 'string' || !('optional' in field) || typeof field.optional !== 'boolean'
-          || !('shape' in field)) return undefined;
+        if (
+          typeof field !== 'object' ||
+          field === null ||
+          !('property' in field) ||
+          typeof field.property !== 'string' ||
+          !('wire' in field) ||
+          typeof field.wire !== 'string' ||
+          !('optional' in field) ||
+          typeof field.optional !== 'boolean' ||
+          !('shape' in field)
+        )
+          return undefined;
         const shape = parseReactJsonShape(field.shape);
         if (shape === undefined) return undefined;
         query.push({ property: field.property, wire: field.wire, optional: field.optional, shape });

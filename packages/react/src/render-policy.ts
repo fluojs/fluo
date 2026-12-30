@@ -23,9 +23,8 @@ export const REACT_RENDER_POLICY_DIAGNOSTIC_CODES = {
 } as const;
 
 /** Stable code attached to a React render policy bootstrap diagnostic. */
-export type ReactRenderPolicyDiagnosticCode = (
-  typeof REACT_RENDER_POLICY_DIAGNOSTIC_CODES
-)[keyof typeof REACT_RENDER_POLICY_DIAGNOSTIC_CODES];
+export type ReactRenderPolicyDiagnosticCode =
+  (typeof REACT_RENDER_POLICY_DIAGNOSTIC_CODES)[keyof typeof REACT_RENDER_POLICY_DIAGNOSTIC_CODES];
 
 /** Props supplied to a page layout component by an application page renderer. */
 export type ReactPageLayoutProps = {
@@ -128,9 +127,7 @@ function readPageLayout(site: ReactRenderPolicySite): ReactPageLayout | undefine
   return reference;
 }
 
-function readPageMetadataFactory(
-  site: ReactRenderPolicySite,
-): ReactPageMetadataFactory | undefined {
+function readPageMetadataFactory(site: ReactRenderPolicySite): ReactPageMetadataFactory | undefined {
   const records = recordsForKind(site.records, 'page-metadata');
   if (records.length > 1) {
     throw new ReactRenderPolicyConfigurationError(
@@ -179,15 +176,13 @@ function readSuspenseFallback(site: ReactRenderPolicySite): ReactSuspenseFallbac
 }
 
 function assertValidPolicyTarget(site: ReactRenderPolicySite): void {
-  const valid = site.kind === 'class'
-    ? getReactRouterMetadata(site.owner) !== undefined
-    : getReactPathMetadata(site.owner, site.propertyKey) !== undefined;
+  const valid =
+    site.kind === 'class'
+      ? getReactRouterMetadata(site.owner) !== undefined
+      : getReactPathMetadata(site.owner, site.propertyKey) !== undefined;
 
   if (!valid) {
-    throw new ReactRenderPolicyConfigurationError(
-      REACT_RENDER_POLICY_DIAGNOSTIC_CODES.invalidTarget,
-      siteTarget(site),
-    );
+    throw new ReactRenderPolicyConfigurationError(REACT_RENDER_POLICY_DIAGNOSTIC_CODES.invalidTarget, siteTarget(site));
   }
 }
 
@@ -218,10 +213,7 @@ export function SuspenseFallback(fallback: ReactSuspenseFallback): ReactRenderPo
  * @param propertyKey Matched `@Path(...)` method property key.
  * @returns A defensive renderer-facing policy snapshot in outer-to-inner composition order.
  */
-export function getReactRenderPolicies(
-  routerToken: Function,
-  propertyKey: MetadataPropertyKey,
-): ReactRenderPolicies {
+export function getReactRenderPolicies(routerToken: Function, propertyKey: MetadataPropertyKey): ReactRenderPolicies {
   const sites = getReactRenderPolicySites(routerToken);
   const relevantSites = sites.filter((site) => site.kind === 'class' || site.propertyKey === propertyKey);
   const layouts: ReactPageLayout[] = [];

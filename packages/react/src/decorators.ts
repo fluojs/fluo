@@ -9,7 +9,11 @@ import {
 type StandardClassDecoratorFn = (value: Function, context: ClassDecoratorContext) => void;
 type StandardMethodDecoratorFn = (value: Function, context: ClassMethodDecoratorContext) => void;
 type LegacyClassDecoratorFn = (target: Function) => void;
-type LegacyMethodDecoratorFn = (target: object, propertyKey: MetadataPropertyKey, descriptor?: PropertyDescriptor) => void;
+type LegacyMethodDecoratorFn = (
+  target: object,
+  propertyKey: MetadataPropertyKey,
+  descriptor?: PropertyDescriptor,
+) => void;
 type ClassDecoratorLike = StandardClassDecoratorFn & LegacyClassDecoratorFn;
 type MethodDecoratorLike = StandardMethodDecoratorFn & LegacyMethodDecoratorFn;
 
@@ -20,10 +24,9 @@ const reactPageInspectionMetadata = Object.freeze({ kind: 'react-page' });
 const legacyRouterMetadataStoreKey = Symbol.for('fluo.react.router.legacy-metadata-store');
 const legacyPathMetadataStoreKey = Symbol.for('fluo.react.path.legacy-metadata-store');
 const legacyRouterMetadataStore = getGlobalMetadataWeakMap<Function, ReactRouterMetadata>(legacyRouterMetadataStoreKey);
-const legacyPathMetadataStore = getGlobalMetadataWeakMap<
-  object,
-  Map<MetadataPropertyKey, ReactPathMetadata>
->(legacyPathMetadataStoreKey);
+const legacyPathMetadataStore = getGlobalMetadataWeakMap<object, Map<MetadataPropertyKey, ReactPathMetadata>>(
+  legacyPathMetadataStoreKey,
+);
 
 /**
  * Additional render-facing metadata stored by `@Path(...)` for the future React renderer.
@@ -154,10 +157,12 @@ function defineLegacyReactPathMetadata(
 }
 
 function isReactRouterMetadata(value: unknown): value is ReactRouterMetadata {
-  return typeof value === 'object'
-    && value !== null
-    && Reflect.get(value, 'kind') === 'router'
-    && typeof Reflect.get(value, 'basePath') === 'string';
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    Reflect.get(value, 'kind') === 'router' &&
+    typeof Reflect.get(value, 'basePath') === 'string'
+  );
 }
 
 function isReactPathOptions(value: unknown): value is ReactPathOptions {
@@ -167,11 +172,13 @@ function isReactPathOptions(value: unknown): value is ReactPathOptions {
 function isReactPathMetadata(value: unknown): value is ReactPathMetadata {
   const options = typeof value === 'object' && value !== null ? Reflect.get(value, 'options') : undefined;
 
-  return typeof value === 'object'
-    && value !== null
-    && Reflect.get(value, 'kind') === 'path'
-    && typeof Reflect.get(value, 'path') === 'string'
-    && (options === undefined || isReactPathOptions(options));
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    Reflect.get(value, 'kind') === 'path' &&
+    typeof Reflect.get(value, 'path') === 'string' &&
+    (options === undefined || isReactPathOptions(options))
+  );
 }
 
 function getStandardReactRouterMetadata(routerToken: Function): ReactRouterMetadata | undefined {
@@ -261,11 +268,7 @@ export function Path(path = '', options?: ReactPathOptions): MethodDecoratorLike
 
     if (isMetadataPropertyKey(contextOrPropertyKey)) {
       defineLegacyReactPathMetadata(valueOrTarget, contextOrPropertyKey, metadata);
-      defineLegacyRuntimeRouteInspectionMetadata(
-        valueOrTarget,
-        contextOrPropertyKey,
-        reactPageInspectionMetadata,
-      );
+      defineLegacyRuntimeRouteInspectionMetadata(valueOrTarget, contextOrPropertyKey, reactPageInspectionMetadata);
     }
   };
 
@@ -295,8 +298,9 @@ export function getReactPathMetadata(
   routerToken: Function,
   propertyKey: MetadataPropertyKey,
 ): ReactPathMetadata | undefined {
-  const metadata = legacyPathMetadataStore.get(routerToken.prototype)?.get(propertyKey)
-    ?? getStandardReactPathMetadata(routerToken, propertyKey);
+  const metadata =
+    legacyPathMetadataStore.get(routerToken.prototype)?.get(propertyKey) ??
+    getStandardReactPathMetadata(routerToken, propertyKey);
 
   return metadata ? cloneReactPathMetadata(metadata) : undefined;
 }

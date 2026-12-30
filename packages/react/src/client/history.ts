@@ -1,8 +1,4 @@
-import {
-  createNavigationSnapshot,
-  createSnapshotWithNavigation,
-  toSnapshotUrl,
-} from './snapshot.js';
+import { createNavigationSnapshot, createSnapshotWithNavigation, toSnapshotUrl } from './snapshot.js';
 import type { ClientNavigationEnvironment } from './store.js';
 import type { ReactNavigationSnapshot, ReactRouteSnapshot } from './types.js';
 
@@ -36,28 +32,33 @@ export function connectClientNavigationHistory(
     const currentUrl = toSnapshotUrl(href);
     const snapshot = handlers.getSnapshot();
     const activated = new URL(href);
-    if (eventType === 'hashchange' &&
-      (activated.pathname !== snapshot.pathname
-        || activated.search !== new URL(snapshot.url, href).search)) {
+    if (
+      eventType === 'hashchange' &&
+      (activated.pathname !== snapshot.pathname || activated.search !== new URL(snapshot.url, href).search)
+    ) {
       return;
     }
-    if (activated.pathname === snapshot.pathname
-      && activated.search === new URL(snapshot.url, href).search) {
+    if (activated.pathname === snapshot.pathname && activated.search === new URL(snapshot.url, href).search) {
       if (eventType === 'hashchange' && snapshot.navigation.status === 'refreshing') {
         handlers.publish(handlers.createSnapshotForHref(href, snapshot.navigation));
         return;
       }
       handlers.cancelPending();
       const navigating = snapshot.navigation;
-      const type = eventType === 'hashchange' && navigating.destination === currentUrl
-        && (navigating.type === 'push' || navigating.type === 'replace')
-          ? navigating.type : 'back';
-      handlers.publish(handlers.createSnapshotForHref(
-        href,
-        type === 'back'
-          ? createNavigationSnapshot('complete', 'back')
-          : createNavigationSnapshot('complete', type, currentUrl),
-      ));
+      const type =
+        eventType === 'hashchange' &&
+        navigating.destination === currentUrl &&
+        (navigating.type === 'push' || navigating.type === 'replace')
+          ? navigating.type
+          : 'back';
+      handlers.publish(
+        handlers.createSnapshotForHref(
+          href,
+          type === 'back'
+            ? createNavigationSnapshot('complete', 'back')
+            : createNavigationSnapshot('complete', type, currentUrl),
+        ),
+      );
       return;
     }
     if (handlers.permission(activated)) return;
@@ -66,18 +67,19 @@ export function connectClientNavigationHistory(
       browser.assign(href);
       return;
     }
-    handlers.publish(createSnapshotWithNavigation(
-      snapshot,
-      createNavigationSnapshot('navigating', 'back', currentUrl),
-    ));
+    handlers.publish(
+      createSnapshotWithNavigation(snapshot, createNavigationSnapshot('navigating', 'back', currentUrl)),
+    );
     handlers.loadAndCommit(browser, activated, 'back');
   });
 
   const currentHref = browser.currentHref();
   const snapshot = handlers.getSnapshot();
   if (toSnapshotUrl(currentHref) !== snapshot.url && !handlers.isRestoring()) {
-    if (new URL(currentHref).pathname === snapshot.pathname
-      && new URL(currentHref).search === new URL(snapshot.url, currentHref).search) {
+    if (
+      new URL(currentHref).pathname === snapshot.pathname &&
+      new URL(currentHref).search === new URL(snapshot.url, currentHref).search
+    ) {
       handlers.publish(handlers.createSnapshotForHref(currentHref, snapshot.navigation));
     } else {
       browser.assign(currentHref);

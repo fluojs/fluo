@@ -2,10 +2,7 @@ import { createElement, type ReactElement } from 'react';
 
 import type { ReactRenderContext } from './render.js';
 import type { ReactRenderPolicies } from './render-policy.js';
-import {
-  createReactRenderPolicyDecorator,
-  type ReactRenderPolicyDecorator,
-} from './render-policy-metadata.js';
+import { createReactRenderPolicyDecorator, type ReactRenderPolicyDecorator } from './render-policy-metadata.js';
 
 /** Request-scoped, response-free context supplied to page metadata factories. */
 export type ReactPageMetadataContext = {
@@ -43,9 +40,7 @@ export type ReactPageMetadata = {
 };
 
 /** Synchronous request-aware factory for one React page metadata declaration. */
-export type ReactPageMetadataFactory = (
-  context: ReactPageMetadataContext,
-) => ReactPageMetadata;
+export type ReactPageMetadataFactory = (context: ReactPageMetadataContext) => ReactPageMetadata;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -65,10 +60,13 @@ function isPageLinkHref(href: string): boolean {
  * @returns A bounded head snapshot, or undefined for malformed or oversized descriptors.
  */
 export function parseReactPageMetadata(value: unknown): ReactPageMetadata | undefined {
-  if (!isRecord(value) || Object.keys(value).some((key) => !['title', 'meta', 'links'].includes(key))
-    || value.title !== undefined && (typeof value.title !== 'string' || value.title.length > 512)
-    || value.meta !== undefined && (!Array.isArray(value.meta) || value.meta.length > 32)
-    || value.links !== undefined && (!Array.isArray(value.links) || value.links.length > 32)) {
+  if (
+    !isRecord(value) ||
+    Object.keys(value).some((key) => !['title', 'meta', 'links'].includes(key)) ||
+    (value.title !== undefined && (typeof value.title !== 'string' || value.title.length > 512)) ||
+    (value.meta !== undefined && (!Array.isArray(value.meta) || value.meta.length > 32)) ||
+    (value.links !== undefined && (!Array.isArray(value.links) || value.links.length > 32))
+  ) {
     return undefined;
   }
   const meta: ReactPageMeta[] = [];
@@ -76,14 +74,19 @@ export function parseReactPageMetadata(value: unknown): ReactPageMetadata | unde
   const metaKeys = new Set<string>();
   const linkKeys = new Set<string>();
   for (const entry of value.meta ?? []) {
-    if (!isRecord(entry) || typeof entry.content !== 'string' || entry.content.length > 2048
-      || (typeof entry.name === 'string') === (typeof entry.property === 'string')
-      || Object.keys(entry).some((key) => !['name', 'property', 'content'].includes(key))) {
+    if (
+      !isRecord(entry) ||
+      typeof entry.content !== 'string' ||
+      entry.content.length > 2048 ||
+      (typeof entry.name === 'string') === (typeof entry.property === 'string') ||
+      Object.keys(entry).some((key) => !['name', 'property', 'content'].includes(key))
+    ) {
       return undefined;
     }
-    const descriptor: ReactPageMeta = typeof entry.name === 'string'
-      ? { name: entry.name, content: entry.content }
-      : { property: String(entry.property), content: entry.content };
+    const descriptor: ReactPageMeta =
+      typeof entry.name === 'string'
+        ? { name: entry.name, content: entry.content }
+        : { property: String(entry.property), content: entry.content };
     const identity = metaIdentity(descriptor);
     if (metaKeys.has(identity) || (descriptor.name ?? descriptor.property).length > 128) {
       return undefined;
@@ -92,12 +95,17 @@ export function parseReactPageMetadata(value: unknown): ReactPageMetadata | unde
     meta.push(descriptor);
   }
   for (const entry of value.links ?? []) {
-    if (!isRecord(entry) || typeof entry.rel !== 'string' || entry.rel.length > 128
-      || typeof entry.href !== 'string' || entry.href.length > 2048
-      || !isPageLinkHref(entry.href)
-      || entry.media !== undefined && (typeof entry.media !== 'string' || entry.media.length > 128)
-      || entry.type !== undefined && (typeof entry.type !== 'string' || entry.type.length > 128)
-      || Object.keys(entry).some((key) => !['rel', 'href', 'media', 'type'].includes(key))) {
+    if (
+      !isRecord(entry) ||
+      typeof entry.rel !== 'string' ||
+      entry.rel.length > 128 ||
+      typeof entry.href !== 'string' ||
+      entry.href.length > 2048 ||
+      !isPageLinkHref(entry.href) ||
+      (entry.media !== undefined && (typeof entry.media !== 'string' || entry.media.length > 128)) ||
+      (entry.type !== undefined && (typeof entry.type !== 'string' || entry.type.length > 128)) ||
+      Object.keys(entry).some((key) => !['rel', 'href', 'media', 'type'].includes(key))
+    ) {
       return undefined;
     }
     const descriptor: ReactPageLink = {
@@ -126,9 +134,7 @@ function replaceEntry<Value>(entries: Map<string, Value>, key: string, value: Va
 }
 
 function metaIdentity(meta: ReactPageMeta): string {
-  return meta.name !== undefined
-    ? JSON.stringify(['name', meta.name])
-    : JSON.stringify(['property', meta.property]);
+  return meta.name !== undefined ? JSON.stringify(['name', meta.name]) : JSON.stringify(['property', meta.property]);
 }
 
 function linkIdentity(link: ReactPageLink): string {
@@ -208,9 +214,7 @@ export function resolveReactPageMetadata(
  * @param metadata Resolved metadata snapshot for one matched page request.
  * @returns Frozen title, meta, and link elements in deterministic composition order.
  */
-export function createReactPageMetadataElements(
-  metadata: ReactPageMetadata,
-): readonly ReactElement[] {
+export function createReactPageMetadataElements(metadata: ReactPageMetadata): readonly ReactElement[] {
   const elements: ReactElement[] = [];
 
   if (metadata.title !== undefined) {
@@ -232,13 +236,15 @@ export function createReactPageMetadataElements(
     );
   }
   for (const link of metadata.links ?? []) {
-    elements.push(createElement('link', {
-      href: link.href,
-      key: `link:${linkIdentity(link)}`,
-      ...(link.media === undefined ? {} : { media: link.media }),
-      rel: link.rel,
-      ...(link.type === undefined ? {} : { type: link.type }),
-    }));
+    elements.push(
+      createElement('link', {
+        href: link.href,
+        key: `link:${linkIdentity(link)}`,
+        ...(link.media === undefined ? {} : { media: link.media }),
+        rel: link.rel,
+        ...(link.type === undefined ? {} : { type: link.type }),
+      }),
+    );
   }
 
   return Object.freeze(elements);

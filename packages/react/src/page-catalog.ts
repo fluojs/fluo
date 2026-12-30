@@ -37,9 +37,7 @@ export interface ReactPageCatalogEntry {
  * @param descriptors Authoritative descriptors produced by `createHandlerMapping(...)`.
  * @returns Frozen React page entries in descriptor registration order; ordinary HTTP handlers are omitted.
  */
-export function createReactPageCatalog(
-  descriptors: readonly HandlerDescriptor[],
-): readonly ReactPageCatalogEntry[] {
+export function createReactPageCatalog(descriptors: readonly HandlerDescriptor[]): readonly ReactPageCatalogEntry[] {
   const pages: ReactPageCatalogEntry[] = [];
 
   for (const descriptor of descriptors) {
@@ -51,19 +49,22 @@ export function createReactPageCatalog(
     }
 
     const route = createRuntimeRouteInspection(descriptor);
-    pages.push(Object.freeze({
-      handler: route.handler,
-      id: route.id,
-      kind: 'react-page',
-      method: route.method,
-      ...(route.module ? { module: route.module } : {}),
-      params: route.params,
-      path: route.path,
-      router: route.controller,
-      ...(route.version ? { version: route.version } : {}),
-      ...(descriptor.metadata.versionSelection === undefined
-        ? {} : { versionSelection: descriptor.metadata.versionSelection }),
-    }));
+    pages.push(
+      Object.freeze({
+        handler: route.handler,
+        id: route.id,
+        kind: 'react-page',
+        method: route.method,
+        ...(route.module ? { module: route.module } : {}),
+        params: route.params,
+        path: route.path,
+        router: route.controller,
+        ...(route.version ? { version: route.version } : {}),
+        ...(descriptor.metadata.versionSelection === undefined
+          ? {}
+          : { versionSelection: descriptor.metadata.versionSelection }),
+      }),
+    );
   }
 
   return Object.freeze(pages);

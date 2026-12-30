@@ -44,9 +44,7 @@ function createResolvedEntry(entry: ParsedManifestEntry, base: string | undefine
 
 function createBootstrapData(input: BootstrapDataInput): ReactViteBootstrapData {
   return {
-    ...(input.bootstrapScriptContent !== undefined
-      ? { bootstrapScriptContent: input.bootstrapScriptContent }
-      : {}),
+    ...(input.bootstrapScriptContent !== undefined ? { bootstrapScriptContent: input.bootstrapScriptContent } : {}),
     ...(input.identifierPrefix !== undefined ? { identifierPrefix: input.identifierPrefix } : {}),
     ...(input.nonce !== undefined ? { nonce: input.nonce } : {}),
   };
@@ -67,23 +65,28 @@ function createHydrationOptions(input: HydrationOptionsInput): ReactViteHydratio
 
 function createSuccessManifest(input: SuccessManifestInput): ReactViteAssetManifestResult {
   const { clientGraph, manifest, options, serverEntry } = input;
-  const buildId = createHash('sha256').update(JSON.stringify({
-    base: options.base ?? '/',
-    manifest: options.manifest,
-  }, (_key, value: unknown) => {
-    if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-      return value;
-    }
-    return Object.fromEntries(Object.entries(value).sort(([left], [right]) =>
-      left < right ? -1 : left > right ? 1 : 0));
-  })).digest('hex');
+  const buildId = createHash('sha256')
+    .update(
+      JSON.stringify(
+        {
+          base: options.base ?? '/',
+          manifest: options.manifest,
+        },
+        (_key, value: unknown) => {
+          if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+            return value;
+          }
+          return Object.fromEntries(
+            Object.entries(value).sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)),
+          );
+        },
+      ),
+    )
+    .digest('hex');
   const assetMap = createAssetMap(manifest, options.base);
   const css = collectCssUrls(clientGraph.entries, options.base);
   const manifestModuleUrls = collectModuleUrls(clientGraph.entries, options.base);
-  const modules = cloneUniqueBootstrapAssets([
-    ...manifestModuleUrls,
-    ...(options.bootstrapModules ?? []),
-  ]);
+  const modules = cloneUniqueBootstrapAssets([...manifestModuleUrls, ...(options.bootstrapModules ?? [])]);
   const scripts = cloneUniqueBootstrapAssets(options.bootstrapScripts ?? []);
   const bootstrap = createBootstrapData(options);
   const hydrationOptions = createHydrationOptions({ assetMap, bootstrap, modules, scripts });
@@ -117,9 +120,7 @@ function createSuccessManifest(input: SuccessManifestInput): ReactViteAssetManif
  * @param options Manifest input, explicit React entry selectors, public base path, and trusted bootstrap metadata.
  * @returns A typed asset manifest on success, or diagnostics for expected manifest and output-shape failures.
  */
-export function createReactViteAssetManifest(
-  options: ReactViteManifestOptions,
-): ReactViteAssetManifestResult {
+export function createReactViteAssetManifest(options: ReactViteManifestOptions): ReactViteAssetManifestResult {
   const parsed = parseReactViteBuildManifest(options.manifest);
 
   if (!parsed.ok) {

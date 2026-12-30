@@ -61,7 +61,5 @@ export function inspectReactRscEnvironment(options: ReactRscEnvironmentOptions):
     });
   }
 
-  return diagnostics.length === 0
-    ? { diagnostics: [], ok: true }
-    : { diagnostics, ok: false };
+  return diagnostics.length === 0 ? { diagnostics: [], ok: true } : { diagnostics, ok: false };
 }
