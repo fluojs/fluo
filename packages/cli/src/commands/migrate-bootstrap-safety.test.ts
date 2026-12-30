@@ -62,7 +62,7 @@ void bootstrapCallback();
     };
     const transformed = readFileSync(sourceFilePath, 'utf8');
     expect(exitCode).toBe(0);
-    expect(transformed).toContain('import { NestFactory } from \'@nestjs/core\';');
+    expect(transformed).toContain("import { NestFactory } from '@nestjs/core';");
     expect(transformed).toMatch(
       /async function bootstrapCallback\(\) \{\s+const callbackApp = await NestFactory\.create\(CallbackModule\);\s+await callbackApp\.listen\(4000, \(\) => \{\s+console\.log\('listening'\);\s+\}\);\s+\}/,
     );
@@ -147,11 +147,14 @@ async function unrelatedServer(app: { listen(port: number): Promise<void> }) {
 
     // When
     const stdoutBuffer: string[] = [];
-    const exitCode = await runMigrateCommand(['./src', '--apply', '--platform', 'express', '--only', 'bootstrap', '--json'], {
-      cwd: workspaceDirectory,
-      stderr: { write: () => undefined },
-      stdout: { write: (message) => stdoutBuffer.push(message) },
-    });
+    const exitCode = await runMigrateCommand(
+      ['./src', '--apply', '--platform', 'express', '--only', 'bootstrap', '--json'],
+      {
+        cwd: workspaceDirectory,
+        stderr: { write: () => undefined },
+        stdout: { write: (message) => stdoutBuffer.push(message) },
+      },
+    );
 
     // Then
     const report = JSON.parse(stdoutBuffer.join('')) as {
@@ -166,15 +169,18 @@ async function unrelatedServer(app: { listen(port: number): Promise<void> }) {
     expect(transformed).not.toContain('FluoFactory');
     expect(report.changedFiles).toBe(0);
     expect(report.warningCount).toBe(1);
-    expect(report.files).toContainEqual(expect.objectContaining({
-      filePath: sourceFilePath,
-      warnings: [
-        expect.objectContaining({
-          category: 'bootstrap-unsupported',
-          message: 'Unable to find an app.listen(...) call for this NestFactory.create result. Keep this Nest bootstrap path and migrate manually.',
-        }),
-      ],
-    }));
+    expect(report.files).toContainEqual(
+      expect.objectContaining({
+        filePath: sourceFilePath,
+        warnings: [
+          expect.objectContaining({
+            category: 'bootstrap-unsupported',
+            message:
+              'Unable to find an app.listen(...) call for this NestFactory.create result. Keep this Nest bootstrap path and migrate manually.',
+          }),
+        ],
+      }),
+    );
   });
 
   it('preserves reassigned and escaped bootstrap bindings', async () => {
@@ -202,11 +208,14 @@ async function escaped() {
 
     // When
     const stdoutBuffer: string[] = [];
-    const exitCode = await runMigrateCommand(['./src', '--apply', '--platform', 'express', '--only', 'bootstrap', '--json'], {
-      cwd: workspaceDirectory,
-      stderr: { write: () => undefined },
-      stdout: { write: (message) => stdoutBuffer.push(message) },
-    });
+    const exitCode = await runMigrateCommand(
+      ['./src', '--apply', '--platform', 'express', '--only', 'bootstrap', '--json'],
+      {
+        cwd: workspaceDirectory,
+        stderr: { write: () => undefined },
+        stdout: { write: (message) => stdoutBuffer.push(message) },
+      },
+    );
 
     // Then
     const report = JSON.parse(stdoutBuffer.join('')) as { changedFiles: number; warningCount: number };
@@ -254,11 +263,14 @@ async function functionShadow() {
 
     // When
     const stdoutBuffer: string[] = [];
-    const exitCode = await runMigrateCommand(['./src', '--apply', '--platform', 'express', '--only', 'bootstrap', '--json'], {
-      cwd: workspaceDirectory,
-      stderr: { write: () => undefined },
-      stdout: { write: (message) => stdoutBuffer.push(message) },
-    });
+    const exitCode = await runMigrateCommand(
+      ['./src', '--apply', '--platform', 'express', '--only', 'bootstrap', '--json'],
+      {
+        cwd: workspaceDirectory,
+        stderr: { write: () => undefined },
+        stdout: { write: (message) => stdoutBuffer.push(message) },
+      },
+    );
 
     // Then
     const report = JSON.parse(stdoutBuffer.join('')) as { warningCount: number };
@@ -267,7 +279,9 @@ async function functionShadow() {
     expect(transformed).toContain('FluoFactory.create(AppModule');
     expect(transformed).toMatch(/port:\s*3000/);
     expect(transformed).toContain("import type { NestFactory } from '@nestjs/core';");
-    expect(transformed).toContain('const NestFactory = { create: async () => ({ listen: async (_port: number) => undefined }) };');
+    expect(transformed).toContain(
+      'const NestFactory = { create: async () => ({ listen: async (_port: number) => undefined }) };',
+    );
     expect(transformed).toContain('async function parameterShadow(NestFactory: {');
     expect(transformed).toContain('create(): Promise<{');
     expect(transformed).toContain('function NestFactory() { }');
@@ -311,11 +325,14 @@ async function nestedShadowBootstrap() {
 
     // When
     const stdoutBuffer: string[] = [];
-    const exitCode = await runMigrateCommand(['./src', '--apply', '--platform', 'express', '--only', 'bootstrap', '--json'], {
-      cwd: workspaceDirectory,
-      stderr: { write: () => undefined },
-      stdout: { write: (message) => stdoutBuffer.push(message) },
-    });
+    const exitCode = await runMigrateCommand(
+      ['./src', '--apply', '--platform', 'express', '--only', 'bootstrap', '--json'],
+      {
+        cwd: workspaceDirectory,
+        stderr: { write: () => undefined },
+        stdout: { write: (message) => stdoutBuffer.push(message) },
+      },
+    );
 
     // Then
     const report = JSON.parse(stdoutBuffer.join('')) as { warningCount: number };
@@ -351,11 +368,14 @@ async function bootstrap() {
 
     // When
     const stdoutBuffer: string[] = [];
-    const exitCode = await runMigrateCommand(['./src', '--apply', '--platform', 'express', '--only', 'bootstrap', '--json'], {
-      cwd: workspaceDirectory,
-      stderr: { write: () => undefined },
-      stdout: { write: (message) => stdoutBuffer.push(message) },
-    });
+    const exitCode = await runMigrateCommand(
+      ['./src', '--apply', '--platform', 'express', '--only', 'bootstrap', '--json'],
+      {
+        cwd: workspaceDirectory,
+        stderr: { write: () => undefined },
+        stdout: { write: (message) => stdoutBuffer.push(message) },
+      },
+    );
 
     // Then
     const report = JSON.parse(stdoutBuffer.join('')) as { warningCount: number };
@@ -393,11 +413,14 @@ void factoryReference;
 
     // When
     const stdoutBuffer: string[] = [];
-    const exitCode = await runMigrateCommand(['./src', '--apply', '--platform', 'express', '--only', 'bootstrap', '--json'], {
-      cwd: workspaceDirectory,
-      stderr: { write: () => undefined },
-      stdout: { write: (message) => stdoutBuffer.push(message) },
-    });
+    const exitCode = await runMigrateCommand(
+      ['./src', '--apply', '--platform', 'express', '--only', 'bootstrap', '--json'],
+      {
+        cwd: workspaceDirectory,
+        stderr: { write: () => undefined },
+        stdout: { write: (message) => stdoutBuffer.push(message) },
+      },
+    );
 
     // Then
     const report = JSON.parse(stdoutBuffer.join('')) as { warningCount: number };
@@ -435,11 +458,14 @@ async function parameterShadow(NestFactoryType: { create(): Promise<{ listen(por
 
     // When
     const stdoutBuffer: string[] = [];
-    const exitCode = await runMigrateCommand(['./src', '--apply', '--platform', 'express', '--only', 'bootstrap', '--json'], {
-      cwd: workspaceDirectory,
-      stderr: { write: () => undefined },
-      stdout: { write: (message) => stdoutBuffer.push(message) },
-    });
+    const exitCode = await runMigrateCommand(
+      ['./src', '--apply', '--platform', 'express', '--only', 'bootstrap', '--json'],
+      {
+        cwd: workspaceDirectory,
+        stderr: { write: () => undefined },
+        stdout: { write: (message) => stdoutBuffer.push(message) },
+      },
+    );
 
     // Then
     const report = JSON.parse(stdoutBuffer.join('')) as { changedFiles: number; warningCount: number };

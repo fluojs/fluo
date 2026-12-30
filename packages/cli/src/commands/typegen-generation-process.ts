@@ -34,16 +34,28 @@ function createGenerationChild(request: TypegenGenerationRequest): TypegenGenera
   const currentPath = fileURLToPath(import.meta.url);
   const extension = extname(currentPath);
   const childPath = join(dirname(currentPath), `typegen-generation-child${extension}`);
-  const execArgv = extension === '.ts'
-    ? ['--experimental-import-meta-resolve', '--import', createRequire(import.meta.url).resolve('tsx')]
-    : ['--experimental-import-meta-resolve'];
-  const child = fork(childPath, [request.cwd, request.modulePath, request.exportName, JSON.stringify({
-    outputPath: request.outputPath, optionsExport: request.optionsExport, tsconfigPath: request.tsconfigPath,
-  })], {
-    cwd: request.cwd,
-    execArgv,
-    stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
-  });
+  const execArgv =
+    extension === '.ts'
+      ? ['--experimental-import-meta-resolve', '--import', createRequire(import.meta.url).resolve('tsx')]
+      : ['--experimental-import-meta-resolve'];
+  const child = fork(
+    childPath,
+    [
+      request.cwd,
+      request.modulePath,
+      request.exportName,
+      JSON.stringify({
+        outputPath: request.outputPath,
+        optionsExport: request.optionsExport,
+        tsconfigPath: request.tsconfigPath,
+      }),
+    ],
+    {
+      cwd: request.cwd,
+      execArgv,
+      stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+    },
+  );
   return {
     kill: (signal) => child.kill(signal),
     offError: (listener) => child.off('error', listener),
@@ -106,7 +118,11 @@ export function waitForTypegenGenerationChild(child: TypegenGenerationChild): Pr
         resolve(message.source);
         return;
       }
-      reject(new TypegenCommandError(`Typegen generation process exited ${describeExit(code, signal)} before returning source.`));
+      reject(
+        new TypegenCommandError(
+          `Typegen generation process exited ${describeExit(code, signal)} before returning source.`,
+        ),
+      );
     };
     child.onError(onError);
     child.onExit(onExit);

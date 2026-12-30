@@ -11,7 +11,7 @@ export const MIGRATION_TRANSFORMS = ['imports', 'injectable', 'scope', 'bootstra
 /**
  * Defines the migration transform kind type.
  */
-export type MigrationTransformKind = typeof MIGRATION_TRANSFORMS[number];
+export type MigrationTransformKind = (typeof MIGRATION_TRANSFORMS)[number];
 
 type BootstrapPlatform = 'express';
 
@@ -40,7 +40,7 @@ export const WARNING_CATEGORIES = [
 /**
  * Defines the warning category type.
  */
-export type WarningCategory = typeof WARNING_CATEGORIES[number];
+export type WarningCategory = (typeof WARNING_CATEGORIES)[number];
 
 /**
  * Defines the migration warning type.
@@ -172,7 +172,13 @@ function parseSource(source: string, filePath: string): ts.SourceFile {
   return ts.createSourceFile(filePath, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
 }
 
-function buildWarning(filePath: string, sourceFile: ts.SourceFile, node: ts.Node, category: WarningCategory, message: string): MigrationWarning {
+function buildWarning(
+  filePath: string,
+  sourceFile: ts.SourceFile,
+  node: ts.Node,
+  category: WarningCategory,
+  message: string,
+): MigrationWarning {
   const line = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1;
   return { category, filePath, line, message };
 }
@@ -206,7 +212,10 @@ function toBindingKey(binding: ImportBinding): string {
   return `${binding.imported}::${binding.local}`;
 }
 
-function updateNamedImports(importDeclaration: ts.ImportDeclaration, bindings: ImportBinding[]): ts.ImportDeclaration | undefined {
+function updateNamedImports(
+  importDeclaration: ts.ImportDeclaration,
+  bindings: ImportBinding[],
+): ts.ImportDeclaration | undefined {
   const importClause = importDeclaration.importClause;
   if (!importClause?.namedBindings || !ts.isNamedImports(importClause.namedBindings)) {
     return importDeclaration;
@@ -222,7 +231,11 @@ function updateNamedImports(importDeclaration: ts.ImportDeclaration, bindings: I
     isTypeOnlyClause,
     importClause.name,
     bindings.length > 0
-      ? ts.factory.createNamedImports(bindings.map((binding) => createImportSpecifier({ ...binding, isTypeOnly: isTypeOnlyClause ? false : binding.isTypeOnly })))
+      ? ts.factory.createNamedImports(
+          bindings.map((binding) =>
+            createImportSpecifier({ ...binding, isTypeOnly: isTypeOnlyClause ? false : binding.isTypeOnly }),
+          ),
+        )
       : undefined,
   );
 
@@ -248,11 +261,11 @@ function mergeNamedImport(
   let merged = false;
   const updated = statements.map((statement) => {
     if (
-      merged
-      || !ts.isImportDeclaration(statement)
-      || !ts.isStringLiteral(statement.moduleSpecifier)
-      || statement.moduleSpecifier.text !== moduleSpecifier
-      || (preserveTypeOnlyImport && statement.importClause?.isTypeOnly)
+      merged ||
+      !ts.isImportDeclaration(statement) ||
+      !ts.isStringLiteral(statement.moduleSpecifier) ||
+      statement.moduleSpecifier.text !== moduleSpecifier ||
+      (preserveTypeOnlyImport && statement.importClause?.isTypeOnly)
     ) {
       return statement;
     }
@@ -289,7 +302,11 @@ function mergeNamedImport(
     ts.factory.createImportClause(
       isTypeOnlyClause,
       undefined,
-      ts.factory.createNamedImports(bindings.map((binding) => createImportSpecifier({ ...binding, isTypeOnly: isTypeOnlyClause ? false : binding.isTypeOnly }))),
+      ts.factory.createNamedImports(
+        bindings.map((binding) =>
+          createImportSpecifier({ ...binding, isTypeOnly: isTypeOnlyClause ? false : binding.isTypeOnly }),
+        ),
+      ),
     ),
     ts.factory.createStringLiteral(moduleSpecifier),
   );
@@ -323,7 +340,11 @@ function removeImportBinding(
   const statements: ts.Statement[] = [];
 
   for (const statement of sourceFile.statements) {
-    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier) || statement.moduleSpecifier.text !== moduleSpecifier) {
+    if (
+      !ts.isImportDeclaration(statement) ||
+      !ts.isStringLiteral(statement.moduleSpecifier) ||
+      statement.moduleSpecifier.text !== moduleSpecifier
+    ) {
       statements.push(statement);
       continue;
     }
@@ -355,16 +376,17 @@ function removeImportBinding(
   };
 }
 
-function removeNestFactoryValueImports(
-  source: string,
-  sourceFilePath: string,
-): { changed: boolean; source: string } {
+function removeNestFactoryValueImports(source: string, sourceFilePath: string): { changed: boolean; source: string } {
   const sourceFile = parseSource(source, sourceFilePath);
   let changed = false;
   const statements: ts.Statement[] = [];
 
   for (const statement of sourceFile.statements) {
-    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier) || statement.moduleSpecifier.text !== '@nestjs/core') {
+    if (
+      !ts.isImportDeclaration(statement) ||
+      !ts.isStringLiteral(statement.moduleSpecifier) ||
+      statement.moduleSpecifier.text !== '@nestjs/core'
+    ) {
       statements.push(statement);
       continue;
     }
@@ -421,7 +443,15 @@ function rewriteImports(
 
     const importClause = statement.importClause;
     if (!importClause?.namedBindings || !ts.isNamedImports(importClause.namedBindings)) {
-      warnings.push(buildWarning(filePath, sourceFile, statement, 'import-unsupported', 'Unsupported Nest import form detected. Review this import manually.'));
+      warnings.push(
+        buildWarning(
+          filePath,
+          sourceFile,
+          statement,
+          'import-unsupported',
+          'Unsupported Nest import form detected. Review this import manually.',
+        ),
+      );
       statements.push(statement);
       continue;
     }
@@ -530,12 +560,12 @@ function getNestInjectLocalNames(sourceFile: ts.SourceFile): ReadonlySet<string>
 
   for (const statement of sourceFile.statements) {
     if (
-      !ts.isImportDeclaration(statement)
-      || !ts.isStringLiteral(statement.moduleSpecifier)
-      || statement.moduleSpecifier.text !== '@nestjs/common'
-      || statement.importClause?.isTypeOnly
-      || !statement.importClause?.namedBindings
-      || !ts.isNamedImports(statement.importClause.namedBindings)
+      !ts.isImportDeclaration(statement) ||
+      !ts.isStringLiteral(statement.moduleSpecifier) ||
+      statement.moduleSpecifier.text !== '@nestjs/common' ||
+      statement.importClause?.isTypeOnly ||
+      !statement.importClause?.namedBindings ||
+      !ts.isNamedImports(statement.importClause.namedBindings)
     ) {
       continue;
     }
@@ -555,12 +585,12 @@ function getFluoInjectLocalNames(sourceFile: ts.SourceFile): ReadonlySet<string>
 
   for (const statement of sourceFile.statements) {
     if (
-      !ts.isImportDeclaration(statement)
-      || !ts.isStringLiteral(statement.moduleSpecifier)
-      || statement.moduleSpecifier.text !== '@fluojs/core'
-      || statement.importClause?.isTypeOnly
-      || !statement.importClause?.namedBindings
-      || !ts.isNamedImports(statement.importClause.namedBindings)
+      !ts.isImportDeclaration(statement) ||
+      !ts.isStringLiteral(statement.moduleSpecifier) ||
+      statement.moduleSpecifier.text !== '@fluojs/core' ||
+      statement.importClause?.isTypeOnly ||
+      !statement.importClause?.namedBindings ||
+      !ts.isNamedImports(statement.importClause.namedBindings)
     ) {
       continue;
     }
@@ -580,12 +610,12 @@ function getFluoInjectNamespaceLocalNames(sourceFile: ts.SourceFile): ReadonlySe
 
   for (const statement of sourceFile.statements) {
     if (
-      !ts.isImportDeclaration(statement)
-      || !ts.isStringLiteral(statement.moduleSpecifier)
-      || statement.moduleSpecifier.text !== '@fluojs/core'
-      || statement.importClause?.isTypeOnly
-      || !statement.importClause?.namedBindings
-      || !ts.isNamespaceImport(statement.importClause.namedBindings)
+      !ts.isImportDeclaration(statement) ||
+      !ts.isStringLiteral(statement.moduleSpecifier) ||
+      statement.moduleSpecifier.text !== '@fluojs/core' ||
+      statement.importClause?.isTypeOnly ||
+      !statement.importClause?.namedBindings ||
+      !ts.isNamespaceImport(statement.importClause.namedBindings)
     ) {
       continue;
     }
@@ -605,12 +635,17 @@ function getNestInjectDecoratorLocalName(decorator: ts.Decorator, localNames: Re
   return localNames.has(localName) ? localName : undefined;
 }
 
-function hasNestInjectDecorator(modifiers: readonly ts.ModifierLike[] | undefined, localNames: ReadonlySet<string>): boolean {
+function hasNestInjectDecorator(
+  modifiers: readonly ts.ModifierLike[] | undefined,
+  localNames: ReadonlySet<string>,
+): boolean {
   if (!modifiers) {
     return false;
   }
 
-  return modifiers.some((modifier) => ts.isDecorator(modifier) && !!getNestInjectDecoratorLocalName(modifier, localNames));
+  return modifiers.some(
+    (modifier) => ts.isDecorator(modifier) && !!getNestInjectDecoratorLocalName(modifier, localNames),
+  );
 }
 
 function getFluoInjectClassDecorator(
@@ -629,13 +664,11 @@ function getFluoInjectClassDecorator(
 
     const decoratorTarget = modifier.expression.expression;
     if (
-      (ts.isIdentifier(decoratorTarget) && localNames.has(decoratorTarget.text))
-      || (
-        ts.isPropertyAccessExpression(decoratorTarget)
-        && ts.isIdentifier(decoratorTarget.expression)
-        && namespaceLocalNames.has(decoratorTarget.expression.text)
-        && decoratorTarget.name.text === 'Inject'
-      )
+      (ts.isIdentifier(decoratorTarget) && localNames.has(decoratorTarget.text)) ||
+      (ts.isPropertyAccessExpression(decoratorTarget) &&
+        ts.isIdentifier(decoratorTarget.expression) &&
+        namespaceLocalNames.has(decoratorTarget.expression.text) &&
+        decoratorTarget.name.text === 'Inject')
     ) {
       return { decorator: modifier, expression: modifier.expression };
     }
@@ -669,8 +702,8 @@ function getRuntimeValueNames(sourceFile: ts.SourceFile): ReadonlySet<string> {
 
   for (const statement of sourceFile.statements) {
     if (
-      (ts.isClassDeclaration(statement) || ts.isEnumDeclaration(statement) || ts.isFunctionDeclaration(statement))
-      && statement.name
+      (ts.isClassDeclaration(statement) || ts.isEnumDeclaration(statement) || ts.isFunctionDeclaration(statement)) &&
+      statement.name
     ) {
       names.add(statement.name.text);
       continue;
@@ -688,13 +721,16 @@ function getRuntimeValueNames(sourceFile: ts.SourceFile): ReadonlySet<string> {
   return names;
 }
 
-function getCollidingTypeValueNames(sourceFile: ts.SourceFile, runtimeValueNames: ReadonlySet<string>): ReadonlySet<string> {
+function getCollidingTypeValueNames(
+  sourceFile: ts.SourceFile,
+  runtimeValueNames: ReadonlySet<string>,
+): ReadonlySet<string> {
   const names = new Set<string>();
 
   for (const statement of sourceFile.statements) {
     if (
-      (ts.isInterfaceDeclaration(statement) || ts.isTypeAliasDeclaration(statement))
-      && runtimeValueNames.has(statement.name.text)
+      (ts.isInterfaceDeclaration(statement) || ts.isTypeAliasDeclaration(statement)) &&
+      runtimeValueNames.has(statement.name.text)
     ) {
       names.add(statement.name.text);
     }
@@ -753,13 +789,13 @@ function createInjectionTokenFromType(
   inScopeTypeParameterNames: ReadonlySet<string>,
 ): ts.Expression | undefined {
   if (
-    !type
-    || !ts.isTypeReferenceNode(type)
-    || !ts.isIdentifier(type.typeName)
-    || !runtimeValueNames.has(type.typeName.text)
-    || collidingTypeValueNames.has(type.typeName.text)
-    || typeOnlyImportNames.has(type.typeName.text)
-    || inScopeTypeParameterNames.has(type.typeName.text)
+    !type ||
+    !ts.isTypeReferenceNode(type) ||
+    !ts.isIdentifier(type.typeName) ||
+    !runtimeValueNames.has(type.typeName.text) ||
+    collidingTypeValueNames.has(type.typeName.text) ||
+    typeOnlyImportNames.has(type.typeName.text) ||
+    inScopeTypeParameterNames.has(type.typeName.text)
   ) {
     return undefined;
   }
@@ -787,7 +823,10 @@ function getConstructorInjectionTokens(
   typeOnlyImportNames: ReadonlySet<string>,
   existingInjectTokens: readonly ts.Expression[] | undefined,
   hasExistingInjectDecorator: boolean,
-): { kind: 'none' } | { decoratorLocalName: string; kind: 'safe'; tokens: readonly ts.Expression[] } | { kind: 'unsafe'; node: ts.Node } {
+):
+  | { kind: 'none' }
+  | { decoratorLocalName: string; kind: 'safe'; tokens: readonly ts.Expression[] }
+  | { kind: 'unsafe'; node: ts.Node } {
   const constructorDeclaration = classDeclaration.members.find(
     (member): member is ts.ConstructorDeclaration => ts.isConstructorDeclaration(member) && member.body !== undefined,
   );
@@ -796,7 +835,9 @@ function getConstructorInjectionTokens(
   }
 
   const parameters = constructorDeclaration.parameters;
-  const hasInjectParameter = parameters.some((parameter) => hasNestInjectDecorator(parameter.modifiers, nestInjectLocalNames));
+  const hasInjectParameter = parameters.some((parameter) =>
+    hasNestInjectDecorator(parameter.modifiers, nestInjectLocalNames),
+  );
   if (!hasInjectParameter) {
     return { kind: 'none' };
   }
@@ -813,7 +854,12 @@ function getConstructorInjectionTokens(
   const inScopeTypeParameterNames = getInScopeTypeParameterNames(classDeclaration);
   let decoratorLocalName: string | undefined;
   for (const [index, parameter] of parameters.entries()) {
-    if (parameter.dotDotDotToken || parameter.questionToken || parameter.initializer || !ts.isIdentifier(parameter.name)) {
+    if (
+      parameter.dotDotDotToken ||
+      parameter.questionToken ||
+      parameter.initializer ||
+      !ts.isIdentifier(parameter.name)
+    ) {
       return { kind: 'unsafe', node: parameter };
     }
 
@@ -869,7 +915,10 @@ function getConstructorInjectionTokens(
   return { decoratorLocalName, kind: 'safe', tokens };
 }
 
-function rewriteConstructorInjectTokens(source: string, filePath: string): { changed: boolean; source: string; warnings: MigrationWarning[] } {
+function rewriteConstructorInjectTokens(
+  source: string,
+  filePath: string,
+): { changed: boolean; source: string; warnings: MigrationWarning[] } {
   const sourceFile = parseSource(source, filePath);
   const warnings: MigrationWarning[] = [];
   const nestInjectLocalNames = getNestInjectLocalNames(sourceFile);
@@ -926,7 +975,9 @@ function rewriteConstructorInjectTokens(source: string, filePath: string): { cha
     return { changed: false, source, warnings };
   }
 
-  const generatedFluoInjectLocalName = hasUnsafeConstructor ? [...fluoInjectLocalNames][0] ?? 'FluoInject' : undefined;
+  const generatedFluoInjectLocalName = hasUnsafeConstructor
+    ? ([...fluoInjectLocalNames][0] ?? 'FluoInject')
+    : undefined;
   const transformer = <T extends ts.Node>(context: ts.TransformationContext) => {
     const visit = (node: ts.Node): ts.Node => {
       if (ts.isClassDeclaration(node)) {
@@ -938,7 +989,10 @@ function rewriteConstructorInjectTokens(source: string, filePath: string): { cha
             }
 
             const parameters = member.parameters.map((parameter) => {
-              const modifiers = parameter.modifiers?.filter((modifier) => !ts.isDecorator(modifier) || !getNestInjectDecoratorLocalName(modifier, nestInjectLocalNames));
+              const modifiers = parameter.modifiers?.filter(
+                (modifier) =>
+                  !ts.isDecorator(modifier) || !getNestInjectDecoratorLocalName(modifier, nestInjectLocalNames),
+              );
               return ts.factory.updateParameterDeclaration(
                 parameter,
                 modifiers,
@@ -1004,9 +1058,12 @@ function rewriteConstructorInjectTokens(source: string, filePath: string): { cha
     const nextSourceFile = parseSource(nextSource, filePath);
     nextSource = printSourceFile(
       nextSourceFile,
-      mergeNamedImport([...nextSourceFile.statements], '@fluojs/core', [
-        { imported: 'Inject', isTypeOnly: false, local: generatedFluoInjectLocalName },
-      ], true),
+      mergeNamedImport(
+        [...nextSourceFile.statements],
+        '@fluojs/core',
+        [{ imported: 'Inject', isTypeOnly: false, local: generatedFluoInjectLocalName }],
+        true,
+      ),
     );
   }
 
@@ -1019,7 +1076,11 @@ function rewriteConstructorInjectTokens(source: string, filePath: string): { cha
 
 function hasConflictingScopeImport(sourceFile: ts.SourceFile): boolean {
   for (const statement of sourceFile.statements) {
-    if (!ts.isImportDeclaration(statement) || !statement.importClause?.namedBindings || !ts.isNamedImports(statement.importClause.namedBindings)) {
+    if (
+      !ts.isImportDeclaration(statement) ||
+      !statement.importClause?.namedBindings ||
+      !ts.isNamedImports(statement.importClause.namedBindings)
+    ) {
       continue;
     }
 
@@ -1123,7 +1184,10 @@ function rewriteInjectableAndScope(
         hasStructuralChange = true;
 
         if (firstArgument && ts.isObjectLiteralExpression(firstArgument)) {
-          const unsupportedProperties = firstArgument.properties.filter((property) => !ts.isPropertyAssignment(property) || !ts.isIdentifier(property.name) || property.name.text !== 'scope');
+          const unsupportedProperties = firstArgument.properties.filter(
+            (property) =>
+              !ts.isPropertyAssignment(property) || !ts.isIdentifier(property.name) || property.name.text !== 'scope',
+          );
           if (unsupportedProperties.length > 0) {
             warnings.push(
               buildWarning(
@@ -1142,13 +1206,20 @@ function rewriteInjectableAndScope(
         return ts.visitEachChild(node, visit, context);
       }
 
-      if (options.rewriteScope && mappedScope && !hasScopeDecorator(nextModifiers) && !hasDecoratorNamed(nextModifiers, scopeDecoratorName)) {
+      if (
+        options.rewriteScope &&
+        mappedScope &&
+        !hasScopeDecorator(nextModifiers) &&
+        !hasDecoratorNamed(nextModifiers, scopeDecoratorName)
+      ) {
         classUpdated = true;
         hasStructuralChange = true;
         addedScopeDecorator = true;
         nextModifiers.unshift(
           ts.factory.createDecorator(
-            ts.factory.createCallExpression(ts.factory.createIdentifier(scopeDecoratorName), undefined, [ts.factory.createStringLiteral(mappedScope)]),
+            ts.factory.createCallExpression(ts.factory.createIdentifier(scopeDecoratorName), undefined, [
+              ts.factory.createStringLiteral(mappedScope),
+            ]),
           ),
         );
       }
@@ -1185,7 +1256,9 @@ function rewriteInjectableAndScope(
     const nextSourceFile = parseSource(nextSource, filePath);
     nextSource = printSourceFile(
       nextSourceFile,
-      mergeNamedImport([...nextSourceFile.statements], '@fluojs/core', [{ imported: 'Scope', isTypeOnly: false, local: scopeDecoratorName }]),
+      mergeNamedImport([...nextSourceFile.statements], '@fluojs/core', [
+        { imported: 'Scope', isTypeOnly: false, local: scopeDecoratorName },
+      ]),
     );
   }
 
@@ -1222,13 +1295,16 @@ function rewriteBootstrap(
   const sourceFile = program.getSourceFile(filePath) ?? parseSource(source, filePath);
   const checker = program.getTypeChecker();
   const warnings: MigrationWarning[] = [];
-  const bootstrapBindings = new Map<string, {
-    declaration: ts.VariableDeclaration;
-    functionOwner: ts.SignatureDeclaration;
-    listenCalls: ts.CallExpression[];
-    name: string;
-    symbol: ts.Symbol;
-  }>();
+  const bootstrapBindings = new Map<
+    string,
+    {
+      declaration: ts.VariableDeclaration;
+      functionOwner: ts.SignatureDeclaration;
+      listenCalls: ts.CallExpression[];
+      name: string;
+      symbol: ts.Symbol;
+    }
+  >();
   const portFoldedListenCallKeys = new Set<string>();
   const rewrittenCreateCallKeys = new Set<string>();
   const warnedCreateCallKeys = new Set<string>();
@@ -1245,7 +1321,15 @@ function rewriteBootstrap(
     }
 
     warnedCreateCallKeys.add(key);
-    warnings.push(buildWarning(filePath, sourceFile, callExpression, 'bootstrap-unsupported', `${reason} Keep this Nest bootstrap path and migrate manually.`));
+    warnings.push(
+      buildWarning(
+        filePath,
+        sourceFile,
+        callExpression,
+        'bootstrap-unsupported',
+        `${reason} Keep this Nest bootstrap path and migrate manually.`,
+      ),
+    );
   }
 
   function getSupportedListenCall(
@@ -1257,7 +1341,9 @@ function rewriteBootstrap(
       symbol: ts.Symbol;
     },
     createCall: ts.CallExpression,
-  ): { listenCall: ts.CallExpression; portExpression: ts.NumericLiteral } | { category: 'bootstrap-port' | 'bootstrap-unsupported'; node: ts.Node; reason: string } {
+  ):
+    | { listenCall: ts.CallExpression; portExpression: ts.NumericLiteral }
+    | { category: 'bootstrap-port' | 'bootstrap-unsupported'; node: ts.Node; reason: string } {
     const appListenCalls = binding.listenCalls;
     if (appListenCalls.length === 0) {
       return {
@@ -1331,10 +1417,10 @@ function rewriteBootstrap(
 
     const inspectBindingUse = (node: ts.Node): void => {
       if (
-        ts.isIdentifier(node)
-        && checker.getSymbolAtLocation(node) === binding.symbol
-        && node !== binding.declaration.name
-        && node !== listenReceiver
+        ts.isIdentifier(node) &&
+        checker.getSymbolAtLocation(node) === binding.symbol &&
+        node !== binding.declaration.name &&
+        node !== listenReceiver
       ) {
         escaped = true;
         return;
@@ -1347,11 +1433,25 @@ function rewriteBootstrap(
     return escaped;
   }
 
-  function warnUnsupportedListen(node: ts.Node, category: 'bootstrap-port' | 'bootstrap-unsupported', reason: string): void {
-    warnings.push(buildWarning(filePath, sourceFile, node, category, `${reason} Keep this Nest bootstrap path and migrate manually.`));
+  function warnUnsupportedListen(
+    node: ts.Node,
+    category: 'bootstrap-port' | 'bootstrap-unsupported',
+    reason: string,
+  ): void {
+    warnings.push(
+      buildWarning(
+        filePath,
+        sourceFile,
+        node,
+        category,
+        `${reason} Keep this Nest bootstrap path and migrate manually.`,
+      ),
+    );
   }
 
-  function isSupportedCreateCall(callExpression: ts.CallExpression): { supported: true } | { supported: false; reason: string } {
+  function isSupportedCreateCall(
+    callExpression: ts.CallExpression,
+  ): { supported: true } | { supported: false; reason: string } {
     if (callExpression.typeArguments && callExpression.typeArguments.length > 0) {
       return {
         reason: 'Unsupported NestFactory.create type-argument usage.',
@@ -1375,14 +1475,16 @@ function rewriteBootstrap(
       }
 
       return {
-        reason: 'NestFactory.create uses an adapter-specific startup form. Run adapter-independent transforms with --skip bootstrap, then replace the NestJS adapter with a Fluo platform adapter passed to FluoFactory.create(..., { adapter }) before calling listen().',
+        reason:
+          'NestFactory.create uses an adapter-specific startup form. Run adapter-independent transforms with --skip bootstrap, then replace the NestJS adapter with a Fluo platform adapter passed to FluoFactory.create(..., { adapter }) before calling listen().',
         supported: false,
       };
     }
 
     if (bootstrapPlatform !== 'express') {
       return {
-        reason: 'Select a Fluo platform adapter before rewriting this bootstrap. For Express, rerun with --platform express.',
+        reason:
+          'Select a Fluo platform adapter before rewriting this bootstrap. For Express, rerun with --platform express.',
         supported: false,
       };
     }
@@ -1393,10 +1495,7 @@ function rewriteBootstrap(
   function createExpressAdapterExpression(options?: ts.ObjectLiteralExpression): ts.CallExpression {
     usesExpressAdapter = true;
     return ts.factory.createCallExpression(
-      ts.factory.createPropertyAccessExpression(
-        ts.factory.createIdentifier('ExpressHttpApplicationAdapter'),
-        'create',
-      ),
+      ts.factory.createPropertyAccessExpression(ts.factory.createIdentifier('ExpressHttpApplicationAdapter'), 'create'),
       undefined,
       options ? [options] : [],
     );
@@ -1404,29 +1503,31 @@ function rewriteBootstrap(
 
   function isNestFactoryValueImportReference(identifier: ts.Identifier): boolean {
     const symbol = checker.getSymbolAtLocation(identifier);
-    return Boolean(symbol?.declarations?.some((declaration) => {
-      if (!ts.isImportSpecifier(declaration) || declaration.isTypeOnly) {
-        return false;
-      }
+    return Boolean(
+      symbol?.declarations?.some((declaration) => {
+        if (!ts.isImportSpecifier(declaration) || declaration.isTypeOnly) {
+          return false;
+        }
 
-      const importClause = declaration.parent.parent;
-      const importDeclaration = importClause.parent;
-      return (
-        !importClause.isTypeOnly
-        && ts.isImportDeclaration(importDeclaration)
-        && ts.isStringLiteral(importDeclaration.moduleSpecifier)
-        && importDeclaration.moduleSpecifier.text === '@nestjs/core'
-        && (declaration.propertyName ?? declaration.name).text === 'NestFactory'
-      );
-    }));
+        const importClause = declaration.parent.parent;
+        const importDeclaration = importClause.parent;
+        return (
+          !importClause.isTypeOnly &&
+          ts.isImportDeclaration(importDeclaration) &&
+          ts.isStringLiteral(importDeclaration.moduleSpecifier) &&
+          importDeclaration.moduleSpecifier.text === '@nestjs/core' &&
+          (declaration.propertyName ?? declaration.name).text === 'NestFactory'
+        );
+      }),
+    );
   }
 
   function nestFactoryCreateCall(node: ts.Node): { call: ts.CallExpression; receiver: ts.Identifier } | undefined {
     if (
-      !ts.isCallExpression(node)
-      || !ts.isPropertyAccessExpression(node.expression)
-      || !ts.isIdentifier(node.expression.expression)
-      || node.expression.name.text !== 'create'
+      !ts.isCallExpression(node) ||
+      !ts.isPropertyAccessExpression(node.expression) ||
+      !ts.isIdentifier(node.expression.expression) ||
+      node.expression.name.text !== 'create'
     ) {
       return undefined;
     }
@@ -1444,9 +1545,7 @@ function rewriteBootstrap(
       if (ts.isIdentifier(node) && isNestFactoryValueImportReference(node) && !ts.isImportSpecifier(node.parent)) {
         const createCall = nestFactoryCreateCall(node.parent.parent);
         const isRewrittenCreateReceiver =
-          createCall
-          && createCall.receiver === node
-          && rewrittenCreateCallKeys.has(toCallKey(createCall.call));
+          createCall && createCall.receiver === node && rewrittenCreateCallKeys.has(toCallKey(createCall.call));
         if (!isRewrittenCreateReceiver) {
           found = true;
           return;
@@ -1465,11 +1564,11 @@ function rewriteBootstrap(
       const initializer = ts.isAwaitExpression(node.initializer) ? node.initializer.expression : node.initializer;
       const createCall = nestFactoryCreateCall(initializer);
       if (
-        ts.isIdentifier(node.name)
-        && createCall
-        && isNestFactoryValueImportReference(createCall.receiver)
-        && ts.isVariableDeclarationList(node.parent)
-        && (node.parent.flags & ts.NodeFlags.Const) !== 0
+        ts.isIdentifier(node.name) &&
+        createCall &&
+        isNestFactoryValueImportReference(createCall.receiver) &&
+        ts.isVariableDeclarationList(node.parent) &&
+        (node.parent.flags & ts.NodeFlags.Const) !== 0
       ) {
         const functionOwner = enclosingFunction(node);
         const symbol = checker.getSymbolAtLocation(node.name);
@@ -1490,10 +1589,10 @@ function rewriteBootstrap(
 
   const inspectListens = (node: ts.Node): void => {
     if (
-      ts.isCallExpression(node)
-      && ts.isPropertyAccessExpression(node.expression)
-      && ts.isIdentifier(node.expression.expression)
-      && node.expression.name.text === 'listen'
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      ts.isIdentifier(node.expression.expression) &&
+      node.expression.name.text === 'listen'
     ) {
       const functionOwner = enclosingFunction(node);
       const symbol = checker.getSymbolAtLocation(node.expression.expression);
@@ -1527,7 +1626,10 @@ function rewriteBootstrap(
 
           const binding = bootstrapBindings.get(toCallKey(node));
           if (!binding) {
-            warnUnsupportedCreate(node, 'Unable to associate this NestFactory.create call with a named application variable and app.listen(...) call.');
+            warnUnsupportedCreate(
+              node,
+              'Unable to associate this NestFactory.create call with a named application variable and app.listen(...) call.',
+            );
             return node;
           }
 
@@ -1543,22 +1645,32 @@ function rewriteBootstrap(
             return node;
           }
 
-          const nextArgs = [rootModule, ts.factory.createObjectLiteralExpression([
-            ts.factory.createPropertyAssignment(
-              'adapter',
-              createExpressAdapterExpression(
-                ts.factory.createObjectLiteralExpression([
-                  ts.factory.createPropertyAssignment('port', supportedListenCall.portExpression),
-                ], true),
-              ),
+          const nextArgs = [
+            rootModule,
+            ts.factory.createObjectLiteralExpression(
+              [
+                ts.factory.createPropertyAssignment(
+                  'adapter',
+                  createExpressAdapterExpression(
+                    ts.factory.createObjectLiteralExpression(
+                      [ts.factory.createPropertyAssignment('port', supportedListenCall.portExpression)],
+                      true,
+                    ),
+                  ),
+                ),
+              ],
+              true,
             ),
-          ], true)];
+          ];
           portFoldedListenCallKeys.add(toCallKey(supportedListenCall.listenCall));
           rewrittenCreateCallKeys.add(toCallKey(node));
 
           return ts.factory.updateCallExpression(
             node,
-            ts.factory.createPropertyAccessExpression(ts.factory.createIdentifier('FluoFactory'), ts.factory.createIdentifier('create')),
+            ts.factory.createPropertyAccessExpression(
+              ts.factory.createIdentifier('FluoFactory'),
+              ts.factory.createIdentifier('create'),
+            ),
             undefined,
             nextArgs,
           );
@@ -1597,17 +1709,17 @@ function rewriteBootstrap(
   const nextSourceFile = parseSource(nextSource, filePath);
   const withRuntimeImport = printSourceFile(
     nextSourceFile,
-    mergeNamedImport([...nextSourceFile.statements], '@fluojs/runtime', [{ imported: 'FluoFactory', isTypeOnly: false, local: 'FluoFactory' }]),
+    mergeNamedImport([...nextSourceFile.statements], '@fluojs/runtime', [
+      { imported: 'FluoFactory', isTypeOnly: false, local: 'FluoFactory' },
+    ]),
   );
   const withPlatformImport = usesExpressAdapter
     ? printSourceFile(
-      parseSource(withRuntimeImport, filePath),
-      mergeNamedImport(
-        [...parseSource(withRuntimeImport, filePath).statements],
-        '@fluojs/platform-express',
-        [{ imported: 'ExpressHttpApplicationAdapter', isTypeOnly: false, local: 'ExpressHttpApplicationAdapter' }],
-      ),
-    )
+        parseSource(withRuntimeImport, filePath),
+        mergeNamedImport([...parseSource(withRuntimeImport, filePath).statements], '@fluojs/platform-express', [
+          { imported: 'ExpressHttpApplicationAdapter', isTypeOnly: false, local: 'ExpressHttpApplicationAdapter' },
+        ]),
+      )
     : withRuntimeImport;
 
   return {
@@ -1617,7 +1729,10 @@ function rewriteBootstrap(
   };
 }
 
-function rewriteTesting(source: string, filePath: string): { changed: boolean; source: string; warnings: MigrationWarning[] } {
+function rewriteTesting(
+  source: string,
+  filePath: string,
+): { changed: boolean; source: string; warnings: MigrationWarning[] } {
   const compilerOptions: ts.CompilerOptions = {
     module: ts.ModuleKind.ESNext,
     noLib: true,
@@ -1646,20 +1761,21 @@ function rewriteTesting(source: string, filePath: string): { changed: boolean; s
     'useFactory',
     'useExisting',
   ]);
-  const specializedBuilderMethods = new Set([
-    'overrideGuard',
-    'overrideInterceptor',
-    'overrideFilter',
-  ]);
+  const specializedBuilderMethods = new Set(['overrideGuard', 'overrideInterceptor', 'overrideFilter']);
 
   const isTransparentExpression = (
     expression: ts.Node,
-  ): expression is ts.ParenthesizedExpression | ts.NonNullExpression | ts.AsExpression | ts.TypeAssertion | ts.SatisfiesExpression =>
-    ts.isParenthesizedExpression(expression)
-    || ts.isNonNullExpression(expression)
-    || ts.isAsExpression(expression)
-    || ts.isTypeAssertionExpression(expression)
-    || ts.isSatisfiesExpression(expression);
+  ): expression is
+    | ts.ParenthesizedExpression
+    | ts.NonNullExpression
+    | ts.AsExpression
+    | ts.TypeAssertion
+    | ts.SatisfiesExpression =>
+    ts.isParenthesizedExpression(expression) ||
+    ts.isNonNullExpression(expression) ||
+    ts.isAsExpression(expression) ||
+    ts.isTypeAssertionExpression(expression) ||
+    ts.isSatisfiesExpression(expression);
 
   const unwrapTransparentExpression = (expression: ts.Expression): ts.Expression => {
     let current = expression;
@@ -1681,23 +1797,41 @@ function rewriteTesting(source: string, filePath: string): { changed: boolean; s
 
   const replaceTransparentExpression = (expression: ts.Expression, replacement: ts.Expression): ts.Expression => {
     if (ts.isParenthesizedExpression(expression)) {
-      return ts.factory.updateParenthesizedExpression(expression, replaceTransparentExpression(expression.expression, replacement));
+      return ts.factory.updateParenthesizedExpression(
+        expression,
+        replaceTransparentExpression(expression.expression, replacement),
+      );
     }
 
     if (ts.isNonNullExpression(expression)) {
-      return ts.factory.updateNonNullExpression(expression, replaceTransparentExpression(expression.expression, replacement));
+      return ts.factory.updateNonNullExpression(
+        expression,
+        replaceTransparentExpression(expression.expression, replacement),
+      );
     }
 
     if (ts.isAsExpression(expression)) {
-      return ts.factory.updateAsExpression(expression, replaceTransparentExpression(expression.expression, replacement), expression.type);
+      return ts.factory.updateAsExpression(
+        expression,
+        replaceTransparentExpression(expression.expression, replacement),
+        expression.type,
+      );
     }
 
     if (ts.isTypeAssertionExpression(expression)) {
-      return ts.factory.updateTypeAssertion(expression, expression.type, replaceTransparentExpression(expression.expression, replacement));
+      return ts.factory.updateTypeAssertion(
+        expression,
+        expression.type,
+        replaceTransparentExpression(expression.expression, replacement),
+      );
     }
 
     if (ts.isSatisfiesExpression(expression)) {
-      return ts.factory.updateSatisfiesExpression(expression, replaceTransparentExpression(expression.expression, replacement), expression.type);
+      return ts.factory.updateSatisfiesExpression(
+        expression,
+        replaceTransparentExpression(expression.expression, replacement),
+        expression.type,
+      );
     }
 
     return replacement;
@@ -1711,11 +1845,11 @@ function rewriteTesting(source: string, filePath: string): { changed: boolean; s
     const importClause = declaration.parent.parent;
     const importDeclaration = importClause.parent;
     return (
-      !importClause.isTypeOnly
-      && ts.isImportDeclaration(importDeclaration)
-      && ts.isStringLiteral(importDeclaration.moduleSpecifier)
-      && importDeclaration.moduleSpecifier.text === '@nestjs/testing'
-      && (declaration.propertyName ?? declaration.name).text === 'Test'
+      !importClause.isTypeOnly &&
+      ts.isImportDeclaration(importDeclaration) &&
+      ts.isStringLiteral(importDeclaration.moduleSpecifier) &&
+      importDeclaration.moduleSpecifier.text === '@nestjs/testing' &&
+      (declaration.propertyName ?? declaration.name).text === 'Test'
     );
   };
 
@@ -1744,7 +1878,11 @@ function rewriteTesting(source: string, filePath: string): { changed: boolean; s
     }
 
     const callee = unwrapTransparentExpression(callExpression.expression);
-    if (!ts.isPropertyAccessExpression(callee) || callee.questionDotToken || callee.name.text !== 'createTestingModule') {
+    if (
+      !ts.isPropertyAccessExpression(callee) ||
+      callee.questionDotToken ||
+      callee.name.text !== 'createTestingModule'
+    ) {
       return undefined;
     }
 
@@ -1809,9 +1947,15 @@ function rewriteTesting(source: string, filePath: string): { changed: boolean; s
     }
 
     const importsProperty = getProperty('imports');
-    if (!importsProperty || propertyAssignments.length !== 1 || !ts.isArrayLiteralExpression(importsProperty.initializer) || importsProperty.initializer.elements.length !== 1) {
+    if (
+      !importsProperty ||
+      propertyAssignments.length !== 1 ||
+      !ts.isArrayLiteralExpression(importsProperty.initializer) ||
+      importsProperty.initializer.elements.length !== 1
+    ) {
       return {
-        warning: 'Unsupported Test.createTestingModule metadata shape. Expected { imports: [RootModule] } or { rootModule: RootModule }.',
+        warning:
+          'Unsupported Test.createTestingModule metadata shape. Expected { imports: [RootModule] } or { rootModule: RootModule }.',
       };
     }
 
@@ -1850,7 +1994,8 @@ function rewriteTesting(source: string, filePath: string): { changed: boolean; s
         ? { kind: 'canonical' }
         : {
             kind: 'unsupported',
-            warning: 'Unsupported useFactory call shape. Expected one factory argument and an optional inject argument.',
+            warning:
+              'Unsupported useFactory call shape. Expected one factory argument and an optional inject argument.',
           };
     }
 
@@ -1867,13 +2012,14 @@ function rewriteTesting(source: string, filePath: string): { changed: boolean; s
     let injectIndex = -1;
     for (const [index, property] of options.properties.entries()) {
       if (
-        !ts.isPropertyAssignment(property)
-        || ts.isComputedPropertyName(property.name)
-        || (!ts.isIdentifier(property.name) && !ts.isStringLiteral(property.name))
+        !ts.isPropertyAssignment(property) ||
+        ts.isComputedPropertyName(property.name) ||
+        (!ts.isIdentifier(property.name) && !ts.isStringLiteral(property.name))
       ) {
         return {
           kind: 'unsupported',
-          warning: 'Unsupported Nest useFactory options shape. Use only static factory and inject property assignments.',
+          warning:
+            'Unsupported Nest useFactory options shape. Use only static factory and inject property assignments.',
         };
       }
 
@@ -1930,13 +2076,18 @@ function rewriteTesting(source: string, filePath: string): { changed: boolean; s
     };
   };
 
-  const convertedCalls = new Map<ts.CallExpression, { metadata: ts.ObjectLiteralExpression; receiver: ts.Identifier; symbol: ts.Symbol }>();
+  const convertedCalls = new Map<
+    ts.CallExpression,
+    { metadata: ts.ObjectLiteralExpression; receiver: ts.Identifier; symbol: ts.Symbol }
+  >();
   const specializedCalls = new Set<ts.CallExpression>();
   const factoryCalls = new Map<ts.CallExpression, readonly ts.Expression[]>();
 
   const inspectBuilderChain = (
     root: ts.CallExpression,
-  ): { factoryCalls: Map<ts.CallExpression, readonly ts.Expression[]>; specializedCalls: Set<ts.CallExpression> } | { node: ts.Node; warning: string } => {
+  ):
+    | { factoryCalls: Map<ts.CallExpression, readonly ts.Expression[]>; specializedCalls: Set<ts.CallExpression> }
+    | { node: ts.Node; warning: string } => {
     const chainFactoryCalls = new Map<ts.CallExpression, readonly ts.Expression[]>();
     const chainSpecializedCalls = new Set<ts.CallExpression>();
     let cursor: ts.Expression = root;
@@ -1957,7 +2108,8 @@ function rewriteTesting(source: string, filePath: string): { changed: boolean; s
           ? { factoryCalls: chainFactoryCalls, specializedCalls: chainSpecializedCalls }
           : {
               node: root,
-              warning: 'Unsupported testing builder ownership. Automatic migration requires a directly inspectable builder chain ending in .compile(). Keep Nest testing chain and migrate manually.',
+              warning:
+                'Unsupported testing builder ownership. Automatic migration requires a directly inspectable builder chain ending in .compile(). Keep Nest testing chain and migrate manually.',
             };
       }
 
@@ -2011,7 +2163,8 @@ function rewriteTesting(source: string, filePath: string): { changed: boolean; s
         if ((call.typeArguments?.length ?? 0) > 0 || call.arguments.length > 0) {
           return {
             node: call,
-            warning: 'Unsupported testing compile call. Fluo compile() accepts no type arguments or runtime arguments. Keep Nest testing chain and migrate manually.',
+            warning:
+              'Unsupported testing compile call. Fluo compile() accepts no type arguments or runtime arguments. Keep Nest testing chain and migrate manually.',
           };
         }
 
@@ -2066,9 +2219,7 @@ function rewriteTesting(source: string, filePath: string): { changed: boolean; s
     };
   }
 
-  const convertedReceivers = new Set<ts.Identifier>(
-    [...convertedCalls.values()].map(({ receiver }) => receiver),
-  );
+  const convertedReceivers = new Set<ts.Identifier>([...convertedCalls.values()].map(({ receiver }) => receiver));
   const retainedNestTestSymbols = new Set<ts.Symbol>();
   const inspectNestTestReferences = (node: ts.Node): void => {
     if (ts.isImportDeclaration(node)) {
@@ -2107,66 +2258,68 @@ function rewriteTesting(source: string, filePath: string): { changed: boolean; s
     }
   }
 
-  const rewritten = ts.transform(sourceFile, [(context) => {
-    const visit = (node: ts.Node): ts.Node => {
-      const convertedCall = ts.isCallExpression(node) ? convertedCalls.get(node) : undefined;
-      if (convertedCall && ts.isCallExpression(node)) {
-        const originalCallee = unwrapTransparentExpression(node.expression);
-        if (!ts.isPropertyAccessExpression(originalCallee)) {
-          return node;
-        }
+  const rewritten = ts.transform(sourceFile, [
+    (context) => {
+      const visit = (node: ts.Node): ts.Node => {
+        const convertedCall = ts.isCallExpression(node) ? convertedCalls.get(node) : undefined;
+        if (convertedCall && ts.isCallExpression(node)) {
+          const originalCallee = unwrapTransparentExpression(node.expression);
+          if (!ts.isPropertyAccessExpression(originalCallee)) {
+            return node;
+          }
 
-        const rewrittenCallee = ts.factory.updatePropertyAccessExpression(
-          originalCallee,
-          replaceTransparentExpression(originalCallee.expression, ts.factory.createIdentifier(fluoTestName)),
-          originalCallee.name,
-        );
-        return ts.visitEachChild(
-          ts.factory.updateCallExpression(
-            node,
-            replaceTransparentExpression(node.expression, rewrittenCallee),
-            node.typeArguments,
-            [convertedCall.metadata],
-          ),
-          visit,
-          context,
-        );
-      }
-
-      if (ts.isCallExpression(node) && specializedCalls.has(node)) {
-        const expression = unwrapTransparentExpression(node.expression);
-        if (ts.isPropertyAccessExpression(expression)) {
-          const rewrittenExpression = ts.factory.updatePropertyAccessExpression(
-            expression,
-            expression.expression,
-            ts.factory.createIdentifier('overrideProvider'),
+          const rewrittenCallee = ts.factory.updatePropertyAccessExpression(
+            originalCallee,
+            replaceTransparentExpression(originalCallee.expression, ts.factory.createIdentifier(fluoTestName)),
+            originalCallee.name,
           );
           return ts.visitEachChild(
             ts.factory.updateCallExpression(
               node,
-              replaceTransparentExpression(node.expression, rewrittenExpression),
+              replaceTransparentExpression(node.expression, rewrittenCallee),
               node.typeArguments,
-              node.arguments,
+              [convertedCall.metadata],
             ),
             visit,
             context,
           );
         }
-      }
 
-      const factoryArguments = ts.isCallExpression(node) ? factoryCalls.get(node) : undefined;
-      if (factoryArguments && ts.isCallExpression(node)) {
-        return ts.visitEachChild(
-          ts.factory.updateCallExpression(node, node.expression, node.typeArguments, factoryArguments),
-          visit,
-          context,
-        );
-      }
+        if (ts.isCallExpression(node) && specializedCalls.has(node)) {
+          const expression = unwrapTransparentExpression(node.expression);
+          if (ts.isPropertyAccessExpression(expression)) {
+            const rewrittenExpression = ts.factory.updatePropertyAccessExpression(
+              expression,
+              expression.expression,
+              ts.factory.createIdentifier('overrideProvider'),
+            );
+            return ts.visitEachChild(
+              ts.factory.updateCallExpression(
+                node,
+                replaceTransparentExpression(node.expression, rewrittenExpression),
+                node.typeArguments,
+                node.arguments,
+              ),
+              visit,
+              context,
+            );
+          }
+        }
 
-      return ts.visitEachChild(node, visit, context);
-    };
-    return (node) => ts.visitNode(node, visit) as ts.SourceFile;
-  }]);
+        const factoryArguments = ts.isCallExpression(node) ? factoryCalls.get(node) : undefined;
+        if (factoryArguments && ts.isCallExpression(node)) {
+          return ts.visitEachChild(
+            ts.factory.updateCallExpression(node, node.expression, node.typeArguments, factoryArguments),
+            visit,
+            context,
+          );
+        }
+
+        return ts.visitEachChild(node, visit, context);
+      };
+      return (node) => ts.visitNode(node, visit) as ts.SourceFile;
+    },
+  ]);
   let nextSource = printer.printFile(rewritten.transformed[0] as ts.SourceFile);
   rewritten.dispose();
 
@@ -2182,9 +2335,9 @@ function rewriteTesting(source: string, filePath: string): { changed: boolean; s
     const nextStatements: ts.Statement[] = [];
     for (const statement of nextSourceFile.statements) {
       if (
-        !ts.isImportDeclaration(statement)
-        || !ts.isStringLiteral(statement.moduleSpecifier)
-        || statement.moduleSpecifier.text !== '@nestjs/testing'
+        !ts.isImportDeclaration(statement) ||
+        !ts.isStringLiteral(statement.moduleSpecifier) ||
+        statement.moduleSpecifier.text !== '@nestjs/testing'
       ) {
         nextStatements.push(statement);
         continue;
@@ -2204,7 +2357,9 @@ function rewriteTesting(source: string, filePath: string): { changed: boolean; s
   const nextSourceFile = parseSource(nextSource, filePath);
   nextSource = printSourceFile(
     nextSourceFile,
-    mergeNamedImport([...nextSourceFile.statements], '@fluojs/testing', [{ imported: 'Test', isTypeOnly: false, local: fluoTestName }]),
+    mergeNamedImport([...nextSourceFile.statements], '@fluojs/testing', [
+      { imported: 'Test', isTypeOnly: false, local: fluoTestName },
+    ]),
   );
 
   return {
@@ -2214,7 +2369,10 @@ function rewriteTesting(source: string, filePath: string): { changed: boolean; s
   };
 }
 
-function rewriteTsconfig(source: string, filePath: string): { changed: boolean; source: string; warnings: MigrationWarning[] } {
+function rewriteTsconfig(
+  source: string,
+  filePath: string,
+): { changed: boolean; source: string; warnings: MigrationWarning[] } {
   try {
     const parsed = JSON.parse(source) as { compilerOptions?: Record<string, unknown> };
 
@@ -2254,7 +2412,14 @@ function rewriteTsconfig(source: string, filePath: string): { changed: boolean; 
     return {
       changed: false,
       source,
-      warnings: [{ category: 'tsconfig-parse' as const, filePath, line: 1, message: 'Failed to parse tsconfig.json. Rewrite it manually.' }],
+      warnings: [
+        {
+          category: 'tsconfig-parse' as const,
+          filePath,
+          line: 1,
+          message: 'Failed to parse tsconfig.json. Rewrite it manually.',
+        },
+      ],
     };
   }
 }
@@ -2297,7 +2462,11 @@ function rewriteBaseUrlPaths(paths: unknown, baseUrl: string | undefined): Recor
   return Object.fromEntries(rewrittenEntries);
 }
 
-function detectManualFollowUps(source: string, filePath: string, includeInjectTokenWarning: boolean): MigrationWarning[] {
+function detectManualFollowUps(
+  source: string,
+  filePath: string,
+  includeInjectTokenWarning: boolean,
+): MigrationWarning[] {
   const sourceFile = parseSource(source, filePath);
   const nestInjectLocalNames = getNestInjectLocalNames(sourceFile);
   const warnings: MigrationWarning[] = [];
@@ -2308,7 +2477,11 @@ function detectManualFollowUps(source: string, filePath: string, includeInjectTo
   const visit = (node: ts.Node): void => {
     if (ts.isParameter(node) && node.modifiers) {
       for (const modifier of node.modifiers) {
-        if (!ts.isDecorator(modifier) || !ts.isCallExpression(modifier.expression) || !ts.isIdentifier(modifier.expression.expression)) {
+        if (
+          !ts.isDecorator(modifier) ||
+          !ts.isCallExpression(modifier.expression) ||
+          !ts.isIdentifier(modifier.expression.expression)
+        ) {
           continue;
         }
 
@@ -2316,21 +2489,39 @@ function detectManualFollowUps(source: string, filePath: string, includeInjectTo
         if (includeInjectTokenWarning && !hasInjectParameterWarning && nestInjectLocalNames.has(decoratorName)) {
           hasInjectParameterWarning = true;
           warnings.push(
-            buildWarning(filePath, sourceFile, modifier, 'inject-token', 'Constructor @Inject(TOKEN) parameter decorators need manual migration to class-level @Inject(TOKEN, ...) syntax.'),
+            buildWarning(
+              filePath,
+              sourceFile,
+              modifier,
+              'inject-token',
+              'Constructor @Inject(TOKEN) parameter decorators need manual migration to class-level @Inject(TOKEN, ...) syntax.',
+            ),
           );
         }
 
         if (!hasRequestDecoratorWarning && REQUEST_DTO_DECORATORS.has(decoratorName)) {
           hasRequestDecoratorWarning = true;
           warnings.push(
-            buildWarning(filePath, sourceFile, modifier, 'request-dto', 'Handler parameter decorators should be reviewed for RequestDto + DTO field decorator migration.'),
+            buildWarning(
+              filePath,
+              sourceFile,
+              modifier,
+              'request-dto',
+              'Handler parameter decorators should be reviewed for RequestDto + DTO field decorator migration.',
+            ),
           );
         }
 
         if (!hasPipesWarning && decoratorName === 'UsePipes') {
           hasPipesWarning = true;
           warnings.push(
-            buildWarning(filePath, sourceFile, modifier, 'pipe-converter', 'Detected @UsePipes usage. Migrate transform/pipe logic to converters + RequestDto validation.'),
+            buildWarning(
+              filePath,
+              sourceFile,
+              modifier,
+              'pipe-converter',
+              'Detected @UsePipes usage. Migrate transform/pipe logic to converters + RequestDto validation.',
+            ),
           );
         }
       }
@@ -2339,7 +2530,13 @@ function detectManualFollowUps(source: string, filePath: string, includeInjectTo
     if (!hasPipesWarning && ts.isIdentifier(node) && /(?:ValidationPipe|Parse\w*Pipe)$/.test(node.text)) {
       hasPipesWarning = true;
       warnings.push(
-        buildWarning(filePath, sourceFile, node, 'pipe-converter', 'Detected Nest pipe usage. Review converter migration manually.'),
+        buildWarning(
+          filePath,
+          sourceFile,
+          node,
+          'pipe-converter',
+          'Detected Nest pipe usage. Review converter migration manually.',
+        ),
       );
     }
 
@@ -2377,7 +2574,12 @@ function gatherTargetFiles(targetPath: string, includeTsconfig: boolean): string
     }
 
     for (const entry of readdirSync(current, { withFileTypes: true })) {
-      if (entry.name === '.git' || entry.name === 'node_modules' || entry.name === 'dist' || entry.name === 'coverage') {
+      if (
+        entry.name === '.git' ||
+        entry.name === 'node_modules' ||
+        entry.name === 'dist' ||
+        entry.name === 'coverage'
+      ) {
         continue;
       }
 

@@ -35,10 +35,10 @@ describe('Studio sidecar shutdown admission', () => {
         socket.once('error', onError);
         socket.write(
           `GET /api/state?token=${encodeURIComponent(sidecar.token)} HTTP/1.1\r\n` +
-          `Host: 127.0.0.1:${String(sidecar.port)}\r\n` +
-          `Connection: keep-alive\r\n` +
-          `Content-Length: 1\r\n` +
-          `\r\n`,
+            `Host: 127.0.0.1:${String(sidecar.port)}\r\n` +
+            `Connection: keep-alive\r\n` +
+            `Content-Length: 1\r\n` +
+            `\r\n`,
         );
       });
 
@@ -48,12 +48,12 @@ describe('Studio sidecar shutdown admission', () => {
       socket.write('x');
       socket.write(
         `POST /api/runtime/events HTTP/1.1\r\n` +
-        `Host: 127.0.0.1:${String(sidecar.port)}\r\n` +
-        `Authorization: Bearer ${sidecar.token}\r\n` +
-        `Content-Type: application/json\r\n` +
-        `Content-Length: 1000\r\n` +
-        `\r\n` +
-        `{"payload":{"phase":"scheduled"},"source":`,
+          `Host: 127.0.0.1:${String(sidecar.port)}\r\n` +
+          `Authorization: Bearer ${sidecar.token}\r\n` +
+          `Content-Type: application/json\r\n` +
+          `Content-Length: 1000\r\n` +
+          `\r\n` +
+          `{"payload":{"phase":"scheduled"},"source":`,
       );
 
       let timeout: NodeJS.Timeout | undefined;

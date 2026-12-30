@@ -91,37 +91,53 @@ describe('fluo typegen navigation authoring', () => {
   it('compiles the single guard hook with typed token controls and bounded confirm options', async () => {
     const fixture = await createConsumerFixture();
     const consumerPath = join(fixture.cwd, 'guard-consumer.ts');
-    await writeFile(consumerPath, [
-      `import { useNavigationGuard, type ReactNavigationDecision, type ReactNavigationGuardOptions } from ${JSON.stringify(reactClientModulePath)};`,
-      'const options: ReactNavigationGuardOptions = { when: true, beforeUnload: true, confirm: (intent, signal) => Promise.resolve(!signal.aborted && intent.type === "push") };',
-      'const decision: ReactNavigationDecision | null = useNavigationGuard(options);',
-      'decision?.proceed(); decision?.stay();',
-      'const signal: AbortSignal | undefined = decision?.signal;',
-      'void signal;',
-    ].join('\n'), 'utf8');
+    await writeFile(
+      consumerPath,
+      [
+        `import { useNavigationGuard, type ReactNavigationDecision, type ReactNavigationGuardOptions } from ${JSON.stringify(reactClientModulePath)};`,
+        'const options: ReactNavigationGuardOptions = { when: true, beforeUnload: true, confirm: (intent, signal) => Promise.resolve(!signal.aborted && intent.type === "push") };',
+        'const decision: ReactNavigationDecision | null = useNavigationGuard(options);',
+        'decision?.proceed(); decision?.stay();',
+        'const signal: AbortSignal | undefined = decision?.signal;',
+        'void signal;',
+      ].join('\n'),
+      'utf8',
+    );
     expect(compile(consumerPath).map((diagnostic) => diagnostic.code)).toEqual([]);
   });
 
   it('rejects wrong guard conditions and attempts to redirect captured controls', async () => {
     const fixture = await createConsumerFixture();
     const consumerPath = join(fixture.cwd, 'invalid-guard-consumer.ts');
-    await writeFile(consumerPath, [
-      `import { useNavigationGuard } from ${JSON.stringify(reactClientModulePath)};`,
-      'const decision = useNavigationGuard({ when: "dirty" });',
-      'decision?.proceed("/different-intent");',
-    ].join('\n'), 'utf8');
-    expect(compile(consumerPath).map((diagnostic) => diagnostic.code).sort()).toEqual([2322, 2554]);
+    await writeFile(
+      consumerPath,
+      [
+        `import { useNavigationGuard } from ${JSON.stringify(reactClientModulePath)};`,
+        'const decision = useNavigationGuard({ when: "dirty" });',
+        'decision?.proceed("/different-intent");',
+      ].join('\n'),
+      'utf8',
+    );
+    expect(
+      compile(consumerPath)
+        .map((diagnostic) => diagnostic.code)
+        .sort(),
+    ).toEqual([2322, 2554]);
   });
 
   it('rejects a void refresh implementation in the typed consumer interface', async () => {
     // Given: the consumer implements the obsolete document-reload return type.
     const fixture = await createConsumerFixture();
     const consumerPath = join(fixture.cwd, 'legacy-refresh-consumer.ts');
-    await writeFile(consumerPath, [
-      `import type { ReactRouter } from ${JSON.stringify(reactClientModulePath)};`,
-      'const legacyRefresh: ReactRouter["refresh"] = () => undefined;',
-      'void legacyRefresh;',
-    ].join('\n'), 'utf8');
+    await writeFile(
+      consumerPath,
+      [
+        `import type { ReactRouter } from ${JSON.stringify(reactClientModulePath)};`,
+        'const legacyRefresh: ReactRouter["refresh"] = () => undefined;',
+        'void legacyRefresh;',
+      ].join('\n'),
+      'utf8',
+    );
 
     // When: TypeScript checks that consumer against the public router interface.
     const diagnostics = compile(consumerPath);
@@ -163,7 +179,12 @@ describe('fluo typegen navigation authoring with generated routes', () => {
     }
     const staticRoute = Reflect.get(routes, staticRouteId);
     const dynamicRoute = Reflect.get(routes, dynamicRouteId);
-    if (typeof staticRoute !== 'object' || staticRoute === null || typeof dynamicRoute !== 'object' || dynamicRoute === null) {
+    if (
+      typeof staticRoute !== 'object' ||
+      staticRoute === null ||
+      typeof dynamicRoute !== 'object' ||
+      dynamicRoute === null
+    ) {
       throw new TypeError('Expected generated static and parameterized route objects.');
     }
     const pushed: string[] = [];
@@ -190,29 +211,33 @@ describe('fluo typegen navigation authoring with generated routes', () => {
     // Given: a consumer using only route identities inferred from its generated artifact.
     const fixture = await createGeneratedArtifact();
     const consumerPath = join(fixture.cwd, 'valid-navigation-consumer.ts');
-    await writeFile(consumerPath, [
-      "import { reactPageRoutes, type ReactPageLinkProps } from './generated/react-pages.js';",
-      `import { Link, type ReactRevalidationResult, type ReactRouter } from ${JSON.stringify(reactClientModulePath)};`,
-      "const refreshResult: ReactRevalidationResult = { status: 'complete' };",
-      'const navigator: ReactRouter = { sessionChanged: () => Promise.resolve(refreshResult), back: () => undefined, invalidate: () => undefined, openDocument: () => undefined, push: () => undefined, refresh: () => Promise.resolve(refreshResult), replace: () => undefined, retry: () => undefined };',
-      "type ValidUnionParams = { readonly productId: 'sku-42' } | { readonly productId: 'sku-84' };",
-      'declare const unionParams: ValidUnionParams;',
-      "const params = { productId: 'sku-42' };",
-      `const productHref: string = reactPageRoutes[${JSON.stringify(dynamicRouteId)}].href(params);`,
-      `const unionHref: string = reactPageRoutes[${JSON.stringify(dynamicRouteId)}].href(unionParams);`,
-      `const staticLinkProps: ReactPageLinkProps = reactPageRoutes[${JSON.stringify(staticRouteId)}].link();`,
-      "Link({ ...staticLinkProps, children: 'Products' });",
-      `Link({ ...reactPageRoutes[${JSON.stringify(dynamicRouteId)}].link(params), children: 'Product' });`,
-      `Link({ ...reactPageRoutes[${JSON.stringify(dynamicRouteId)}].link(unionParams), children: 'Union product' });`,
-      `reactPageRoutes[${JSON.stringify(staticRouteId)}].push(navigator);`,
-      `reactPageRoutes[${JSON.stringify(staticRouteId)}].replace(navigator);`,
-      `reactPageRoutes[${JSON.stringify(dynamicRouteId)}].push(navigator, params);`,
-      `reactPageRoutes[${JSON.stringify(dynamicRouteId)}].replace(navigator, { productId: 'sku-84' });`,
-      `reactPageRoutes[${JSON.stringify(dynamicRouteId)}].push(navigator, unionParams);`,
-      `reactPageRoutes[${JSON.stringify(dynamicRouteId)}].replace(navigator, unionParams);`,
-      'void productHref;',
-      'void unionHref;',
-    ].join('\n'), 'utf8');
+    await writeFile(
+      consumerPath,
+      [
+        "import { reactPageRoutes, type ReactPageLinkProps } from './generated/react-pages.js';",
+        `import { Link, type ReactRevalidationResult, type ReactRouter } from ${JSON.stringify(reactClientModulePath)};`,
+        "const refreshResult: ReactRevalidationResult = { status: 'complete' };",
+        'const navigator: ReactRouter = { sessionChanged: () => Promise.resolve(refreshResult), back: () => undefined, invalidate: () => undefined, openDocument: () => undefined, push: () => undefined, refresh: () => Promise.resolve(refreshResult), replace: () => undefined, retry: () => undefined };',
+        "type ValidUnionParams = { readonly productId: 'sku-42' } | { readonly productId: 'sku-84' };",
+        'declare const unionParams: ValidUnionParams;',
+        "const params = { productId: 'sku-42' };",
+        `const productHref: string = reactPageRoutes[${JSON.stringify(dynamicRouteId)}].href(params);`,
+        `const unionHref: string = reactPageRoutes[${JSON.stringify(dynamicRouteId)}].href(unionParams);`,
+        `const staticLinkProps: ReactPageLinkProps = reactPageRoutes[${JSON.stringify(staticRouteId)}].link();`,
+        "Link({ ...staticLinkProps, children: 'Products' });",
+        `Link({ ...reactPageRoutes[${JSON.stringify(dynamicRouteId)}].link(params), children: 'Product' });`,
+        `Link({ ...reactPageRoutes[${JSON.stringify(dynamicRouteId)}].link(unionParams), children: 'Union product' });`,
+        `reactPageRoutes[${JSON.stringify(staticRouteId)}].push(navigator);`,
+        `reactPageRoutes[${JSON.stringify(staticRouteId)}].replace(navigator);`,
+        `reactPageRoutes[${JSON.stringify(dynamicRouteId)}].push(navigator, params);`,
+        `reactPageRoutes[${JSON.stringify(dynamicRouteId)}].replace(navigator, { productId: 'sku-84' });`,
+        `reactPageRoutes[${JSON.stringify(dynamicRouteId)}].push(navigator, unionParams);`,
+        `reactPageRoutes[${JSON.stringify(dynamicRouteId)}].replace(navigator, unionParams);`,
+        'void productHref;',
+        'void unionHref;',
+      ].join('\n'),
+      'utf8',
+    );
 
     // When: TypeScript checks the complete declarative and programmatic authoring flow.
     const diagnostics = compile(consumerPath);
@@ -225,10 +250,14 @@ describe('fluo typegen navigation authoring with generated routes', () => {
     // Given: a consumer indexing the application-owned artifact with an unknown catalog id.
     const fixture = await createGeneratedArtifact();
     const consumerPath = join(fixture.cwd, 'unknown-route-consumer.ts');
-    await writeFile(consumerPath, [
-      "import { reactPageRoutes } from './generated/react-pages.js';",
-      'reactPageRoutes["GET /missing MissingRouter missing"].link();',
-    ].join('\n'), 'utf8');
+    await writeFile(
+      consumerPath,
+      [
+        "import { reactPageRoutes } from './generated/react-pages.js';",
+        'reactPageRoutes["GET /missing MissingRouter missing"].link();',
+      ].join('\n'),
+      'utf8',
+    );
 
     // When: TypeScript checks the unknown route callsite.
     const diagnostics = compile(consumerPath);
@@ -241,14 +270,18 @@ describe('fluo typegen navigation authoring with generated routes', () => {
     // Given: a parameterized generated route and a structurally compatible HTTP-first navigator.
     const fixture = await createGeneratedArtifact();
     const consumerPath = join(fixture.cwd, 'missing-navigation-params-consumer.ts');
-    await writeFile(consumerPath, [
-      "import { reactPageRoutes, type ReactPageNavigator } from './generated/react-pages.js';",
-      'const navigator: ReactPageNavigator = { push: () => undefined, replace: () => undefined };',
-      `reactPageRoutes[${JSON.stringify(dynamicRouteId)}].href({});`,
-      `reactPageRoutes[${JSON.stringify(dynamicRouteId)}].link();`,
-      `reactPageRoutes[${JSON.stringify(dynamicRouteId)}].push(navigator);`,
-      `reactPageRoutes[${JSON.stringify(dynamicRouteId)}].replace(navigator);`,
-    ].join('\n'), 'utf8');
+    await writeFile(
+      consumerPath,
+      [
+        "import { reactPageRoutes, type ReactPageNavigator } from './generated/react-pages.js';",
+        'const navigator: ReactPageNavigator = { push: () => undefined, replace: () => undefined };',
+        `reactPageRoutes[${JSON.stringify(dynamicRouteId)}].href({});`,
+        `reactPageRoutes[${JSON.stringify(dynamicRouteId)}].link();`,
+        `reactPageRoutes[${JSON.stringify(dynamicRouteId)}].push(navigator);`,
+        `reactPageRoutes[${JSON.stringify(dynamicRouteId)}].replace(navigator);`,
+      ].join('\n'),
+      'utf8',
+    );
 
     // When: TypeScript checks calls that omit every required path param.
     const diagnostics = compile(consumerPath);
@@ -261,16 +294,20 @@ describe('fluo typegen navigation authoring with generated routes', () => {
     // Given: generated static and parameterized routes plus calls containing unsupported params.
     const fixture = await createGeneratedArtifact();
     const consumerPath = join(fixture.cwd, 'extra-navigation-params-consumer.ts');
-    await writeFile(consumerPath, [
-      "import { reactPageRoutes, type ReactPageNavigator } from './generated/react-pages.js';",
-      'const navigator: ReactPageNavigator = { push: () => undefined, replace: () => undefined };',
-      `reactPageRoutes[${JSON.stringify(staticRouteId)}].link({});`,
-      `reactPageRoutes[${JSON.stringify(staticRouteId)}].push(navigator, {});`,
-      `reactPageRoutes[${JSON.stringify(staticRouteId)}].replace(navigator, {});`,
-      `reactPageRoutes[${JSON.stringify(dynamicRouteId)}].link({ productId: 'sku-42', extra: 'value' });`,
-      `reactPageRoutes[${JSON.stringify(dynamicRouteId)}].push(navigator, { productId: 'sku-42', extra: 'value' });`,
-      `reactPageRoutes[${JSON.stringify(dynamicRouteId)}].replace(navigator, { productId: 'sku-42', extra: 'value' });`,
-    ].join('\n'), 'utf8');
+    await writeFile(
+      consumerPath,
+      [
+        "import { reactPageRoutes, type ReactPageNavigator } from './generated/react-pages.js';",
+        'const navigator: ReactPageNavigator = { push: () => undefined, replace: () => undefined };',
+        `reactPageRoutes[${JSON.stringify(staticRouteId)}].link({});`,
+        `reactPageRoutes[${JSON.stringify(staticRouteId)}].push(navigator, {});`,
+        `reactPageRoutes[${JSON.stringify(staticRouteId)}].replace(navigator, {});`,
+        `reactPageRoutes[${JSON.stringify(dynamicRouteId)}].link({ productId: 'sku-42', extra: 'value' });`,
+        `reactPageRoutes[${JSON.stringify(dynamicRouteId)}].push(navigator, { productId: 'sku-42', extra: 'value' });`,
+        `reactPageRoutes[${JSON.stringify(dynamicRouteId)}].replace(navigator, { productId: 'sku-42', extra: 'value' });`,
+      ].join('\n'),
+      'utf8',
+    );
 
     // When: TypeScript checks static params and excess dynamic param keys.
     const diagnostics = compile(consumerPath);
@@ -283,15 +320,19 @@ describe('fluo typegen navigation authoring with generated routes', () => {
     // Given: an aliased params object whose required key is accompanied by one unsupported key.
     const fixture = await createGeneratedArtifact();
     const consumerPath = join(fixture.cwd, 'aliased-extra-navigation-params-consumer.ts');
-    await writeFile(consumerPath, [
-      "import { reactPageRoutes, type ReactPageNavigator } from './generated/react-pages.js';",
-      'const navigator: ReactPageNavigator = { push: () => undefined, replace: () => undefined };',
-      "const params = { productId: 'sku-42', extra: 'value' };",
-      `reactPageRoutes[${JSON.stringify(dynamicRouteId)}].href(params);`,
-      `reactPageRoutes[${JSON.stringify(dynamicRouteId)}].link(params);`,
-      `reactPageRoutes[${JSON.stringify(dynamicRouteId)}].push(navigator, params);`,
-      `reactPageRoutes[${JSON.stringify(dynamicRouteId)}].replace(navigator, params);`,
-    ].join('\n'), 'utf8');
+    await writeFile(
+      consumerPath,
+      [
+        "import { reactPageRoutes, type ReactPageNavigator } from './generated/react-pages.js';",
+        'const navigator: ReactPageNavigator = { push: () => undefined, replace: () => undefined };',
+        "const params = { productId: 'sku-42', extra: 'value' };",
+        `reactPageRoutes[${JSON.stringify(dynamicRouteId)}].href(params);`,
+        `reactPageRoutes[${JSON.stringify(dynamicRouteId)}].link(params);`,
+        `reactPageRoutes[${JSON.stringify(dynamicRouteId)}].push(navigator, params);`,
+        `reactPageRoutes[${JSON.stringify(dynamicRouteId)}].replace(navigator, params);`,
+      ].join('\n'),
+      'utf8',
+    );
 
     // When: TypeScript checks calls that cannot rely on fresh-object excess-property checks.
     const diagnostics = compile(consumerPath);
@@ -304,30 +345,31 @@ describe('fluo typegen navigation authoring with generated routes', () => {
     // Given: one union with a valid branch and one with a different unsupported key in every branch.
     const fixture = await createGeneratedArtifact();
     const consumerPath = join(fixture.cwd, 'union-extra-navigation-params-consumer.ts');
-    await writeFile(consumerPath, [
-      "import { reactPageRoutes, type ReactPageNavigator } from './generated/react-pages.js';",
-      'const navigator: ReactPageNavigator = { push: () => undefined, replace: () => undefined };',
-      'type SometimesExtraParams = { readonly productId: string } | { readonly productId: string; readonly extra: string };',
-      'type DistinctExtraParams = { readonly productId: string; readonly first: string } | { readonly productId: string; readonly second: string };',
-      'declare const sometimesExtraParams: SometimesExtraParams;',
-      'declare const distinctExtraParams: DistinctExtraParams;',
-      `reactPageRoutes[${JSON.stringify(dynamicRouteId)}].href(sometimesExtraParams);`,
-      `reactPageRoutes[${JSON.stringify(dynamicRouteId)}].link(sometimesExtraParams);`,
-      `reactPageRoutes[${JSON.stringify(dynamicRouteId)}].push(navigator, sometimesExtraParams);`,
-      `reactPageRoutes[${JSON.stringify(dynamicRouteId)}].replace(navigator, sometimesExtraParams);`,
-      `reactPageRoutes[${JSON.stringify(dynamicRouteId)}].href(distinctExtraParams);`,
-      `reactPageRoutes[${JSON.stringify(dynamicRouteId)}].link(distinctExtraParams);`,
-      `reactPageRoutes[${JSON.stringify(dynamicRouteId)}].push(navigator, distinctExtraParams);`,
-      `reactPageRoutes[${JSON.stringify(dynamicRouteId)}].replace(navigator, distinctExtraParams);`,
-    ].join('\n'), 'utf8');
+    await writeFile(
+      consumerPath,
+      [
+        "import { reactPageRoutes, type ReactPageNavigator } from './generated/react-pages.js';",
+        'const navigator: ReactPageNavigator = { push: () => undefined, replace: () => undefined };',
+        'type SometimesExtraParams = { readonly productId: string } | { readonly productId: string; readonly extra: string };',
+        'type DistinctExtraParams = { readonly productId: string; readonly first: string } | { readonly productId: string; readonly second: string };',
+        'declare const sometimesExtraParams: SometimesExtraParams;',
+        'declare const distinctExtraParams: DistinctExtraParams;',
+        `reactPageRoutes[${JSON.stringify(dynamicRouteId)}].href(sometimesExtraParams);`,
+        `reactPageRoutes[${JSON.stringify(dynamicRouteId)}].link(sometimesExtraParams);`,
+        `reactPageRoutes[${JSON.stringify(dynamicRouteId)}].push(navigator, sometimesExtraParams);`,
+        `reactPageRoutes[${JSON.stringify(dynamicRouteId)}].replace(navigator, sometimesExtraParams);`,
+        `reactPageRoutes[${JSON.stringify(dynamicRouteId)}].href(distinctExtraParams);`,
+        `reactPageRoutes[${JSON.stringify(dynamicRouteId)}].link(distinctExtraParams);`,
+        `reactPageRoutes[${JSON.stringify(dynamicRouteId)}].push(navigator, distinctExtraParams);`,
+        `reactPageRoutes[${JSON.stringify(dynamicRouteId)}].replace(navigator, distinctExtraParams);`,
+      ].join('\n'),
+      'utf8',
+    );
 
     // When: TypeScript checks union aliases whose non-common keys would disappear from keyof.
     const diagnostics = compile(consumerPath);
 
     // Then: every generated parameterized method rejects both invalid union shapes.
-    expect(diagnostics.map((diagnostic) => diagnostic.code)).toEqual([
-      2345, 2345, 2345, 2345,
-      2345, 2345, 2345, 2345,
-    ]);
+    expect(diagnostics.map((diagnostic) => diagnostic.code)).toEqual([2345, 2345, 2345, 2345, 2345, 2345, 2345, 2345]);
   });
 });

@@ -19,10 +19,14 @@ function ownChild(child: ChildProcess) {
   pendingChildren.add(child);
   let closed = false;
   let spawnError: Error | undefined;
-  const onError = (error: Error) => { spawnError ??= error; };
+  const onError = (error: Error) => {
+    spawnError ??= error;
+  };
   child.on('error', onError);
   let exited = false;
-  const onExit = () => { exited = true; };
+  const onExit = () => {
+    exited = true;
+  };
   child.once('exit', onExit);
   const completion = new Promise<{ exitCode: number | null; signal: NodeJS.Signals | null }>((resolve) => {
     child.once('close', (exitCode, signal) => {
@@ -35,8 +39,12 @@ function ownChild(child: ChildProcess) {
     });
   });
   return {
-    get failure() { return spawnError; },
-    get closed() { return closed; },
+    get failure() {
+      return spawnError;
+    },
+    get closed() {
+      return closed;
+    },
     async wait(timeoutMs = 15_000) {
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {
@@ -74,7 +82,10 @@ function ownChild(child: ChildProcess) {
   };
 }
 
-async function runTypegenProcess(argv: readonly string[], tsconfigPath: string): Promise<{
+async function runTypegenProcess(
+  argv: readonly string[],
+  tsconfigPath: string,
+): Promise<{
   readonly exitCode: number | null;
   readonly stderr: string;
   readonly stdout: string;
@@ -159,7 +170,13 @@ function routerSource(basePath: string): string {
   ].join('\n');
 }
 
-function waitForOutput(child: ChildProcess, owner: ReturnType<typeof ownChild>, output: string[], expected: string, timeoutMs = 15_000): Promise<void> {
+function waitForOutput(
+  child: ChildProcess,
+  owner: ReturnType<typeof ownChild>,
+  output: string[],
+  expected: string,
+  timeoutMs = 15_000,
+): Promise<void> {
   return new Promise((resolve, reject) => {
     const timeout = setTimeout(() => {
       cleanup();
@@ -173,7 +190,10 @@ function waitForOutput(child: ChildProcess, owner: ReturnType<typeof ownChild>, 
     };
     const onExit = (code: number | null) => {
       cleanup();
-      reject(owner.failure ?? new Error(`Typegen process exited with ${String(code)} before ${expected}. Output:\n${output.join('')}`));
+      reject(
+        owner.failure ??
+          new Error(`Typegen process exited with ${String(code)} before ${expected}. Output:\n${output.join('')}`),
+      );
     };
     const onError = (error: Error) => {
       cleanup();
@@ -233,14 +253,23 @@ it('settles a pending child and its output before removing a failed watch scratc
   for (const assertionFailure of [true, false]) {
     const cwd = await mkdtemp(join(fixturesDirectory, 'typegen-watch-settlement-'));
     tempDirectories.push(cwd);
-    const child = spawn(process.execPath, ['-e', `
+    const child = spawn(
+      process.execPath,
+      [
+        '-e',
+        `
       process.stderr.write('diagnostic');
       process.stdout.write('ready');
       setInterval(() => {}, 1000);
-    `], { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
+    `,
+      ],
+      { cwd, stdio: ['ignore', 'pipe', 'pipe'] },
+    );
     const owner = ownChild(child);
     let closed = false;
-    child.once('close', () => { closed = true; });
+    child.once('close', () => {
+      closed = true;
+    });
     const output: string[] = [];
     const diagnostics: string[] = [];
     const onStdout = (chunk: Buffer) => output.push(chunk.toString());
@@ -288,13 +317,20 @@ it('settles a completed child only after inherited stdout and stderr have draine
   `;
   // The direct child exits while its owned descendant retains both output pipes.
   // The fourth pipe lets this test release the descendant after observing exit.
-  const child = spawn(process.execPath, ['-e', `
+  const child = spawn(
+    process.execPath,
+    [
+      '-e',
+      `
     const { spawn } = require('node:child_process');
     const descendant = spawn(process.execPath, ['-e', ${JSON.stringify(descendantSource)}], {
       stdio: [3, 1, 2],
     });
     descendant.unref();
-  `], { stdio: ['ignore', 'pipe', 'pipe', 'pipe'] });
+  `,
+    ],
+    { stdio: ['ignore', 'pipe', 'pipe', 'pipe'] },
+  );
   const owner = ownChild(child);
   const exited = once(child, 'exit', { signal: AbortSignal.timeout(10_000) });
   const closed = once(child, 'close', { signal: AbortSignal.timeout(15_000) });
@@ -308,10 +344,12 @@ it('settles a completed child only after inherited stdout and stderr have draine
   let failed = false;
   try {
     expect(await exited).toEqual([0, null]);
-    expect(await Promise.race([
-      result.then(() => 'returned'),
-      new Promise((resolve) => setImmediate(() => resolve('pending'))),
-    ])).toBe('pending');
+    expect(
+      await Promise.race([
+        result.then(() => 'returned'),
+        new Promise((resolve) => setImmediate(() => resolve('pending'))),
+      ]),
+    ).toBe('pending');
     release.end('release');
     expect(await result).toEqual({ exitCode: 0, signal: null });
     expect(Buffer.concat(output).toString()).toBe('late stdout');
@@ -337,7 +375,9 @@ describe('fluo typegen process lifecycle', () => {
     });
     const result = collectOutput(child);
     let settled = false;
-    void result.then(() => { settled = true; });
+    void result.then(() => {
+      settled = true;
+    });
     try {
       child.emit('exit', 3, null);
       await new Promise<void>(queueMicrotask);
@@ -368,22 +408,26 @@ describe('fluo typegen process lifecycle', () => {
     await writeFile(modulePath, applicationSource('/products'), 'utf8');
     const fixtureTsconfig = await readFile(join(fixturesDirectory, 'tsconfig.json'), 'utf8');
     await writeFile(tsconfigPath, fixtureTsconfig.replaceAll('../../../../', '../../../../../'), 'utf8');
-    const generated = await runTypegenProcess([
-      'typegen', modulePath, '--output', outputPath, '--no-update-check',
-    ], tsconfigPath);
+    const generated = await runTypegenProcess(
+      ['typegen', modulePath, '--output', outputPath, '--no-update-check'],
+      tsconfigPath,
+    );
     expect(generated.exitCode).toBe(0);
     const stale = (await readFile(outputPath, 'utf8')).replaceAll('/products', '/stale-products');
     await writeFile(outputPath, stale, 'utf8');
 
     // When: CI invokes the binary-facing check mode.
-    const checked = await runTypegenProcess([
-      'typegen', modulePath, '--output', outputPath, '--check', '--no-update-check',
-    ], tsconfigPath);
+    const checked = await runTypegenProcess(
+      ['typegen', modulePath, '--output', outputPath, '--check', '--no-update-check'],
+      tsconfigPath,
+    );
 
     // Then: the process exits with STALE=3, writes only an actionable error, and preserves the target.
     expect(checked.exitCode).toBe(3);
     expect(checked.stdout).toBe('');
-    expect(checked.stderr).toBe(`STALE ${outputPath}: generated React page types differ from the authoritative compiled catalog.\n`);
+    expect(checked.stderr).toBe(
+      `STALE ${outputPath}: generated React page types differ from the authoritative compiled catalog.\n`,
+    );
     expect(await readFile(outputPath, 'utf8')).toBe(stale);
   }, 45_000);
 
@@ -397,27 +441,17 @@ describe('fluo typegen process lifecycle', () => {
     await writeFile(modulePath, importedApplicationSource(), 'utf8');
     await writeFile(routerPath, routerSource('/products'), 'utf8');
     const fixtureTsconfig = await readFile(join(fixturesDirectory, 'tsconfig.json'), 'utf8');
-    await writeFile(
-      join(cwd, 'tsconfig.json'),
-      fixtureTsconfig.replaceAll('../../../../', '../../../../../'),
-      'utf8',
-    );
+    await writeFile(join(cwd, 'tsconfig.json'), fixtureTsconfig.replaceAll('../../../../', '../../../../../'), 'utf8');
     const output: string[] = [];
-    const child = spawn(process.execPath, [
-      '--import',
-      tsxImport,
-      cliPath,
-      'typegen',
-      modulePath,
-      '--output',
-      outputPath,
-      '--watch',
-      '--no-update-check',
-    ], {
-      cwd: join(fixturesDirectory, '../../../..'),
-      env: { ...process.env, TSX_TSCONFIG_PATH: join(cwd, 'tsconfig.json') },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
+    const child = spawn(
+      process.execPath,
+      ['--import', tsxImport, cliPath, 'typegen', modulePath, '--output', outputPath, '--watch', '--no-update-check'],
+      {
+        cwd: join(fixturesDirectory, '../../../..'),
+        env: { ...process.env, TSX_TSCONFIG_PATH: join(cwd, 'tsconfig.json') },
+        stdio: ['ignore', 'pipe', 'pipe'],
+      },
+    );
     const owner = ownChild(child);
     const collect = (chunk: Buffer) => output.push(chunk.toString());
     child.stdout?.on('data', collect);

@@ -48,15 +48,27 @@ describe('Studio sidecar', () => {
     await expect(unauthorizedEvents.json()).resolves.toMatchObject({ error: 'Unauthorized Studio sidecar request.' });
 
     const unauthorizedRuntimeEvents = await fetch(`${sidecar.url}/api/runtime/events`, {
-      body: JSON.stringify({ payload: { ok: true }, source: { appId: 'test-app', runtime: 'node' }, type: 'snapshot', version: 1 }),
+      body: JSON.stringify({
+        payload: { ok: true },
+        source: { appId: 'test-app', runtime: 'node' },
+        type: 'snapshot',
+        version: 1,
+      }),
       headers: { 'content-type': 'application/json' },
       method: 'POST',
     });
     expect(unauthorizedRuntimeEvents.status).toBe(401);
-    await expect(unauthorizedRuntimeEvents.json()).resolves.toMatchObject({ error: 'Unauthorized Studio sidecar request.' });
+    await expect(unauthorizedRuntimeEvents.json()).resolves.toMatchObject({
+      error: 'Unauthorized Studio sidecar request.',
+    });
 
     const accepted = await fetch(`${sidecar.url}/api/runtime/events`, {
-      body: JSON.stringify({ payload: { ok: true }, source: { appId: 'test-app', runtime: 'node' }, type: 'snapshot', version: 1 }),
+      body: JSON.stringify({
+        payload: { ok: true },
+        source: { appId: 'test-app', runtime: 'node' },
+        type: 'snapshot',
+        version: 1,
+      }),
       headers: {
         authorization: `Bearer ${sidecar.token}`,
         'content-type': 'application/json',
@@ -98,7 +110,12 @@ describe('Studio sidecar', () => {
   it('rejects body-like runtime event payload fields before state or SSE replay can retain them', async () => {
     const sidecar = await startTestSidecar();
     const safe = await fetch(`${sidecar.url}/api/runtime/events`, {
-      body: JSON.stringify({ payload: { graph: { nodes: [] } }, source: { appId: 'test-app', runtime: 'node' }, type: 'snapshot', version: 1 }),
+      body: JSON.stringify({
+        payload: { graph: { nodes: [] } },
+        source: { appId: 'test-app', runtime: 'node' },
+        type: 'snapshot',
+        version: 1,
+      }),
       headers: {
         authorization: `Bearer ${sidecar.token}`,
         'content-type': 'application/json',
@@ -125,7 +142,9 @@ describe('Studio sidecar', () => {
       method: 'POST',
     });
     expect(rejected.status).toBe(400);
-    await expect(rejected.json()).resolves.toMatchObject({ error: 'Studio runtime event payload must not include body-like field payload.requestBody.' });
+    await expect(rejected.json()).resolves.toMatchObject({
+      error: 'Studio runtime event payload must not include body-like field payload.requestBody.',
+    });
 
     const state = await fetch(`${sidecar.url}/api/state?token=${encodeURIComponent(sidecar.token)}`);
     const stateText = JSON.stringify(await state.json());
@@ -146,7 +165,12 @@ describe('Studio sidecar', () => {
   it('replays accepted events over SSE with epoch and sequence ids', async () => {
     const sidecar = await startTestSidecar();
     await fetch(`${sidecar.url}/api/runtime/events`, {
-      body: JSON.stringify({ payload: { graph: { nodes: [] } }, source: { appId: 'test-app', runtime: 'node' }, type: 'snapshot', version: 1 }),
+      body: JSON.stringify({
+        payload: { graph: { nodes: [] } },
+        source: { appId: 'test-app', runtime: 'node' },
+        type: 'snapshot',
+        version: 1,
+      }),
       headers: {
         authorization: `Bearer ${sidecar.token}`,
         'content-type': 'application/json',
@@ -238,17 +262,23 @@ describe('Studio sidecar', () => {
     });
     const address = occupiedServer.address();
     if (!address || typeof address === 'string') {
-      await new Promise<void>((resolve, reject) => occupiedServer.close((error) => error ? reject(error) : resolve()));
+      await new Promise<void>((resolve, reject) =>
+        occupiedServer.close((error) => (error ? reject(error) : resolve())),
+      );
       throw new Error('Failed to allocate occupied test port.');
     }
     const setIntervalSpy = vi.spyOn(globalThis, 'setInterval');
 
     try {
-      await expect(startStudioSidecar({ appId: 'test-app', heartbeatMs: 1, port: address.port, runtime: 'node' })).rejects.toMatchObject({ code: 'EADDRINUSE' });
+      await expect(
+        startStudioSidecar({ appId: 'test-app', heartbeatMs: 1, port: address.port, runtime: 'node' }),
+      ).rejects.toMatchObject({ code: 'EADDRINUSE' });
       expect(setIntervalSpy).not.toHaveBeenCalled();
     } finally {
       setIntervalSpy.mockRestore();
-      await new Promise<void>((resolve, reject) => occupiedServer.close((error) => error ? reject(error) : resolve()));
+      await new Promise<void>((resolve, reject) =>
+        occupiedServer.close((error) => (error ? reject(error) : resolve())),
+      );
     }
   });
 
@@ -257,7 +287,12 @@ describe('Studio sidecar', () => {
     const initialEpoch = sidecar.epoch;
 
     const accepted = await fetch(`${sidecar.url}/api/runtime/events`, {
-      body: JSON.stringify({ payload: { phase: 'scheduled', reason: 'content changed' }, source: { appId: 'test-app', runtime: 'node' }, type: 'restart', version: 1 }),
+      body: JSON.stringify({
+        payload: { phase: 'scheduled', reason: 'content changed' },
+        source: { appId: 'test-app', runtime: 'node' },
+        type: 'restart',
+        version: 1,
+      }),
       headers: {
         authorization: `Bearer ${sidecar.token}`,
         'content-type': 'application/json',
@@ -280,7 +315,12 @@ describe('Studio sidecar', () => {
     const nextEpoch = 'cli-restart-epoch';
 
     const accepted = await fetch(`${sidecar.url}/api/runtime/events`, {
-      body: JSON.stringify({ payload: { epoch: nextEpoch, phase: 'scheduled', reason: 'content changed' }, source: { appId: 'test-app', runtime: 'node' }, type: 'restart', version: 1 }),
+      body: JSON.stringify({
+        payload: { epoch: nextEpoch, phase: 'scheduled', reason: 'content changed' },
+        source: { appId: 'test-app', runtime: 'node' },
+        type: 'restart',
+        version: 1,
+      }),
       headers: {
         authorization: `Bearer ${sidecar.token}`,
         'content-type': 'application/json',
@@ -305,18 +345,18 @@ describe('Studio sidecar', () => {
     const partialBody = '{"payload":{"phase":"scheduled"},"source":';
     socket.write(
       `POST /api/runtime/events HTTP/1.1\r\n` +
-      `Host: 127.0.0.1:${port}\r\n` +
-      `Authorization: Bearer ${token}\r\n` +
-      `Content-Type: application/json\r\n` +
-      `Content-Length: 1000\r\n` +
-      `\r\n` +
-      partialBody,
+        `Host: 127.0.0.1:${port}\r\n` +
+        `Authorization: Bearer ${token}\r\n` +
+        `Content-Type: application/json\r\n` +
+        `Content-Length: 1000\r\n` +
+        `\r\n` +
+        partialBody,
     );
 
     await new Promise<void>((resolve) => socket.end(() => resolve()));
 
     const state = await fetch(`${sidecar.url}/api/state?token=${encodeURIComponent(token)}`);
-    const stateJson = await state.json() as { events: Array<{ type: string }> };
+    const stateJson = (await state.json()) as { events: Array<{ type: string }> };
     expect(stateJson.events.some((event) => event.type === 'restart')).toBe(false);
   });
 
@@ -330,17 +370,17 @@ describe('Studio sidecar', () => {
 
     socket.write(
       `POST /api/runtime/events HTTP/1.1\r\n` +
-      `Host: 127.0.0.1:${port}\r\n` +
-      `Authorization: Bearer ${token}\r\n` +
-      `Content-Type: application/json\r\n` +
-      `Content-Length: 1000\r\n` +
-      `\r\n`,
+        `Host: 127.0.0.1:${port}\r\n` +
+        `Authorization: Bearer ${token}\r\n` +
+        `Content-Type: application/json\r\n` +
+        `Content-Length: 1000\r\n` +
+        `\r\n`,
     );
 
     await new Promise<void>((resolve) => socket.end(() => resolve()));
 
     const state = await fetch(`${sidecar.url}/api/state?token=${encodeURIComponent(token)}`);
-    const stateJson = await state.json() as { events: Array<{ type: string }> };
+    const stateJson = (await state.json()) as { events: Array<{ type: string }> };
     expect(stateJson.events).toHaveLength(0);
   });
 
@@ -352,25 +392,30 @@ describe('Studio sidecar', () => {
     const socketClosed = new Promise<void>((resolve) => socket.once('close', () => resolve()));
 
     try {
-      const completeBody = JSON.stringify({ payload: { ok: true }, source: { appId: 'test-app', runtime: 'node' }, type: 'snapshot', version: 1 });
+      const completeBody = JSON.stringify({
+        payload: { ok: true },
+        source: { appId: 'test-app', runtime: 'node' },
+        type: 'snapshot',
+        version: 1,
+      });
       const partialBody = '{"payload":{"phase":"scheduled"},"source":';
       await new Promise<void>((resolve, reject) => {
         socket.write(
           `POST /api/runtime/events HTTP/1.1\r\n` +
-          `Host: 127.0.0.1:${String(sidecar.port)}\r\n` +
-          `Authorization: Bearer ${sidecar.token}\r\n` +
-          `Content-Type: application/json\r\n` +
-          `Content-Length: ${String(completeBody.length)}\r\n` +
-          `\r\n` +
-          completeBody +
-          `POST /api/runtime/events HTTP/1.1\r\n` +
-          `Host: 127.0.0.1:${String(sidecar.port)}\r\n` +
-          `Authorization: Bearer ${sidecar.token}\r\n` +
-          `Content-Type: application/json\r\n` +
-          `Content-Length: 1000\r\n` +
-          `\r\n` +
-          partialBody,
-          (error) => error ? reject(error) : resolve(),
+            `Host: 127.0.0.1:${String(sidecar.port)}\r\n` +
+            `Authorization: Bearer ${sidecar.token}\r\n` +
+            `Content-Type: application/json\r\n` +
+            `Content-Length: ${String(completeBody.length)}\r\n` +
+            `\r\n` +
+            completeBody +
+            `POST /api/runtime/events HTTP/1.1\r\n` +
+            `Host: 127.0.0.1:${String(sidecar.port)}\r\n` +
+            `Authorization: Bearer ${sidecar.token}\r\n` +
+            `Content-Type: application/json\r\n` +
+            `Content-Length: 1000\r\n` +
+            `\r\n` +
+            partialBody,
+          (error) => (error ? reject(error) : resolve()),
         );
       });
       const state = await fetch(`${sidecar.url}/api/state?token=${encodeURIComponent(sidecar.token)}`);

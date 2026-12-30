@@ -55,7 +55,9 @@ void [firstModule, createSecondModule];
 
     // Then
     expect(firstReport.warningCount).toBe(0);
-    expect(migratedSource).toMatch(/import \{ Test as ExistingFluoTest, Test as FluoTest \} from ['"]@fluojs\/testing['"];/);
+    expect(migratedSource).toMatch(
+      /import \{ Test as ExistingFluoTest, Test as FluoTest \} from ['"]@fluojs\/testing['"];/,
+    );
     expect(migratedSource).not.toContain('@nestjs/testing');
     expect(migratedSource).toContain('FluoTest.createTestingModule({');
     expect(migratedSource).toContain('rootModule: UsersModule');
@@ -66,7 +68,8 @@ void [firstModule, createSecondModule];
 
   it('retains the exact Nest alias with an unsupported chain while converting other aliases', () => {
     // Given
-    const sourceFilePath = createFixture(`import { Test as SupportedTest, Test as UnsupportedTest } from '@nestjs/testing';
+    const sourceFilePath =
+      createFixture(`import { Test as SupportedTest, Test as UnsupportedTest } from '@nestjs/testing';
 import { Test as ExistingFluoTest } from '@fluojs/testing';
 import { UsersModule } from './users.module';
 
@@ -97,7 +100,9 @@ void [unsupportedModule, createSupportedModule];
     // Then
     expect(firstReport.warningCount).toBe(1);
     expect(migratedSource).toMatch(/import \{ Test as UnsupportedTest \} from ['"]@nestjs\/testing['"];/);
-    expect(migratedSource).toMatch(/import \{ Test as ExistingFluoTest, Test as FluoTest2 \} from ['"]@fluojs\/testing['"];/);
+    expect(migratedSource).toMatch(
+      /import \{ Test as ExistingFluoTest, Test as FluoTest2 \} from ['"]@fluojs\/testing['"];/,
+    );
     expect(migratedSource).toContain('FluoTest2.createTestingModule({');
     expect(migratedSource).toContain('UnsupportedTest.createTestingModule({ providers: [] }).compile()');
     expect(secondReport.changedFiles).toBe(0);

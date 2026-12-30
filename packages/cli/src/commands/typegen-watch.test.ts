@@ -18,7 +18,10 @@ function createDeferred<T>(): { readonly promise: Promise<T>; readonly resolve: 
   let resolveResult: (value: T) => void = () => undefined;
   const promise = new Promise<T>((resolve, reject) => {
     const timeout = setTimeout(() => reject(new Error('Timed out awaiting exact watch signal.')), 2500);
-    resolveResult = (value) => { clearTimeout(timeout); resolve(value); };
+    resolveResult = (value) => {
+      clearTimeout(timeout);
+      resolve(value);
+    };
   });
   return { promise, resolve: resolveResult };
 }
@@ -272,7 +275,9 @@ describe('fluo typegen watch lifecycle', () => {
       return `source ${String(generationCount)}`;
     });
     const runPromise = runTypegenWatch({
-      commit: async (source) => { if (source === 'source 3') thirdPublished.resolve(); },
+      commit: async (source) => {
+        if (source === 'source 3') thirdPublished.resolve();
+      },
       modulePath: '/project/src/app.ts',
       onReady,
       outputPath: '/project/src/generated/react-pages.ts',
@@ -413,5 +418,4 @@ describe('fluo typegen watch lifecycle', () => {
     await expect(runPromise).resolves.toBe(0);
     expect((await stat(outputPath)).mtimeMs).toBe(oldTimestamp.getTime());
   });
-
 });

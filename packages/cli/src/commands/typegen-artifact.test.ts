@@ -1,9 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import {
-  type TypegenArtifactFileSystem,
-  writeTypegenArtifact,
-} from './typegen-artifact.js';
+import { type TypegenArtifactFileSystem, writeTypegenArtifact } from './typegen-artifact.js';
 
 const publication = vi.hoisted(() => {
   const files = new Map<string, string>();

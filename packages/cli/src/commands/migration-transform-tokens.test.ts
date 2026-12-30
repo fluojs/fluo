@@ -42,7 +42,9 @@ describe('documented migration transform tokens', () => {
 
   it('trims whitespace and round-trips the full independent canonical list', () => {
     const canonical = ['imports', 'injectable', 'scope', 'bootstrap', 'testing', 'tsconfig'];
-    expect(parseMigrationTransformList(' imports, injectable ,scope, bootstrap , testing,tsconfig ', '--only')).toEqual(canonical);
+    expect(parseMigrationTransformList(' imports, injectable ,scope, bootstrap , testing,tsconfig ', '--only')).toEqual(
+      canonical,
+    );
     expect(parseMigrationTransformList(canonical.join(','), '--skip')).toEqual(canonical);
   });
 
@@ -158,18 +160,24 @@ void Test;
   it('keeps unselected import and bootstrap bytes intact when only injectable is applied', async () => {
     const cwd = mkdtempSync(join(tmpdir(), 'fluo-only-consumer-'));
     temporaryDirectories.push(cwd);
-    const service = "import { Controller, Injectable } from '@nestjs/common';\n@Injectable()\n@Controller('users')\nexport class Users {}\n";
-    const bootstrap = "import { NestFactory } from '@nestjs/core';\nclass AppModule {}\nasync function main() { const app = await NestFactory.create(AppModule); await app.listen(3000); }\n";
+    const service =
+      "import { Controller, Injectable } from '@nestjs/common';\n@Injectable()\n@Controller('users')\nexport class Users {}\n";
+    const bootstrap =
+      "import { NestFactory } from '@nestjs/core';\nclass AppModule {}\nasync function main() { const app = await NestFactory.create(AppModule); await app.listen(3000); }\n";
     writeFileSync(join(cwd, 'service.ts'), service);
     writeFileSync(join(cwd, 'main.ts'), bootstrap);
 
     const exit = await runMigrateCommand(['.', '--apply', '--platform', 'express', '--only', ' injectable '], {
-      cwd, stdout: { write() {} }, stderr: { write() {} },
+      cwd,
+      stdout: { write() {} },
+      stderr: { write() {} },
     });
 
     expect(exit).toBe(0);
     expect(readFileSync(join(cwd, 'main.ts'))).toEqual(Buffer.from(bootstrap));
-    expect(readFileSync(join(cwd, 'service.ts'), 'utf8')).toMatch(/import \{ Controller \} from ['"]@nestjs\/common['"]/u);
+    expect(readFileSync(join(cwd, 'service.ts'), 'utf8')).toMatch(
+      /import \{ Controller \} from ['"]@nestjs\/common['"]/u,
+    );
     expect(readFileSync(join(cwd, 'service.ts'), 'utf8')).not.toContain('@Injectable');
   });
 
@@ -190,27 +198,31 @@ void Test;
     // Then
     expect(exitCode).toBe(0);
     expect(JSON.parse(stdoutBuffer.join(''))).toMatchObject({
-      schemaVersion: 1, transforms: ['imports', 'injectable', 'scope', 'bootstrap', 'testing', 'tsconfig'],
+      schemaVersion: 1,
+      transforms: ['imports', 'injectable', 'scope', 'bootstrap', 'testing', 'tsconfig'],
     });
   });
 
-  it.each(['constructor', '__proto__', 'toString'])('rejects inherited alias token "%s" at the CLI boundary', async (token) => {
-    // Given
-    const stderrBuffer: string[] = [];
-    const stdoutBuffer: string[] = [];
+  it.each(['constructor', '__proto__', 'toString'])(
+    'rejects inherited alias token "%s" at the CLI boundary',
+    async (token) => {
+      // Given
+      const stderrBuffer: string[] = [];
+      const stdoutBuffer: string[] = [];
 
-    // When
-    const exitCode = await runMigrateCommand(['./src', '--json', '--only', token], {
-      cwd: process.cwd(),
-      stderr: { write: (message) => stderrBuffer.push(message) },
-      stdout: { write: (message) => stdoutBuffer.push(message) },
-    });
+      // When
+      const exitCode = await runMigrateCommand(['./src', '--json', '--only', token], {
+        cwd: process.cwd(),
+        stderr: { write: (message) => stderrBuffer.push(message) },
+        stdout: { write: (message) => stdoutBuffer.push(message) },
+      });
 
-    // Then
-    expect(exitCode).toBe(1);
-    expect(stdoutBuffer.join('')).toBe('');
-    expect(stderrBuffer.join('')).toContain(`Unknown transform(s): ${token}`);
-  });
+      // Then
+      expect(exitCode).toBe(1);
+      expect(stdoutBuffer.join('')).toBe('');
+      expect(stderrBuffer.join('')).toContain(`Unknown transform(s): ${token}`);
+    },
+  );
 
   it('accepts the injectable alias at the CLI boundary', async () => {
     // Given

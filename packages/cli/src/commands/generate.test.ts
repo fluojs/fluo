@@ -26,7 +26,9 @@ describe('runGenerateCommand', () => {
     const workspaceDirectory = mkdtempSync(join(tmpdir(), 'fluo-generate-'));
     tempDirectories.push(workspaceDirectory);
 
-    expect(() => runGenerateCommand('service', '../User', workspaceDirectory)).toThrow('path separators or traversal sequences');
+    expect(() => runGenerateCommand('service', '../User', workspaceDirectory)).toThrow(
+      'path separators or traversal sequences',
+    );
   });
 
   it('updates existing module metadata and imports without duplication', () => {
@@ -38,7 +40,10 @@ describe('runGenerateCommand', () => {
     const modulePath = join(domainDirectory, 'post.module.ts');
     mkdirSync(domainDirectory, { recursive: true });
 
-    writeFileSync(modulePath, `import { Module } from '@fluojs/core';\nimport { ExistingService } from './existing.service';\n\n@Module({ providers:[ExistingService], controllers:[] })\nclass PostModule {}\n\nexport { PostModule };\n`);
+    writeFileSync(
+      modulePath,
+      `import { Module } from '@fluojs/core';\nimport { ExistingService } from './existing.service';\n\n@Module({ providers:[ExistingService], controllers:[] })\nclass PostModule {}\n\nexport { PostModule };\n`,
+    );
 
     runGenerateCommand('service', 'Post', sourceDirectory);
     runGenerateCommand('service', 'Post', sourceDirectory);
@@ -113,8 +118,16 @@ export { PostModule };
     mkdirSync(postDirectory, { recursive: true });
     mkdirSync(auditDirectory, { recursive: true });
 
-    writeFileSync(join(postDirectory, 'post.service.ts'), 'export class PostService { async listPosts() { return []; } }', 'utf8');
-    writeFileSync(join(auditDirectory, 'audit.repo.ts'), 'export class AuditRepo { listAudits() { return []; } }', 'utf8');
+    writeFileSync(
+      join(postDirectory, 'post.service.ts'),
+      'export class PostService { async listPosts() { return []; } }',
+      'utf8',
+    );
+    writeFileSync(
+      join(auditDirectory, 'audit.repo.ts'),
+      'export class AuditRepo { listAudits() { return []; } }',
+      'utf8',
+    );
 
     runGenerateCommand('controller', 'Post', sourceDirectory, { force: true });
     runGenerateCommand('service', 'Audit', sourceDirectory, { force: true });
@@ -235,10 +248,15 @@ export { PostModule };
     tempDirectories.push(workspaceDirectory);
 
     const sourceDirectory = join(workspaceDirectory, 'src');
-    const result = runGenerateCommand('request-dto', 'CreateUser', sourceDirectory, { dryRun: true, targetFeature: 'users' });
+    const result = runGenerateCommand('request-dto', 'CreateUser', sourceDirectory, {
+      dryRun: true,
+      targetFeature: 'users',
+    });
 
     expect(result.generatedFiles).toEqual([]);
-    expect(result.plannedFiles).toEqual([{ action: 'create', path: join(sourceDirectory, 'users', 'create-user.request.dto.ts') }]);
+    expect(result.plannedFiles).toEqual([
+      { action: 'create', path: join(sourceDirectory, 'users', 'create-user.request.dto.ts') },
+    ]);
     expect(result.wiringBehavior).toBe('files-only');
     expect(result.moduleRegistered).toBe(false);
     expect(existsSync(join(sourceDirectory, 'users'))).toBe(false);
@@ -296,12 +314,12 @@ export { PostModule };
 
     const sourceDirectory = join(workspaceDirectory, 'src');
 
-    expect(() => runGenerateCommand('request-dto', 'CreateUser', sourceDirectory, { targetFeature: '../users' })).toThrow(
-      'path separators or traversal sequences',
-    );
-    expect(() => runGenerateCommand('request-dto', 'CreateUser', sourceDirectory, { targetFeature: '..\\users' })).toThrow(
-      'path separators or traversal sequences',
-    );
+    expect(() =>
+      runGenerateCommand('request-dto', 'CreateUser', sourceDirectory, { targetFeature: '../users' }),
+    ).toThrow('path separators or traversal sequences');
+    expect(() =>
+      runGenerateCommand('request-dto', 'CreateUser', sourceDirectory, { targetFeature: '..\\users' }),
+    ).toThrow('path separators or traversal sequences');
     expect(existsSync(join(sourceDirectory, 'create-users', 'create-user.request.dto.ts'))).toBe(false);
   });
 

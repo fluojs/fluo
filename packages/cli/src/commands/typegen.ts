@@ -3,16 +3,9 @@ import { dirname, resolve } from 'node:path';
 import { TYPEGEN_EXIT_CODES } from '../typegen-contract.js';
 import { typegenUsage } from '../usage.js';
 import { assertOutputDoesNotAliasModule } from './output-path-safety.js';
-import {
-  checkTypegenArtifact,
-  type TypegenArtifactCheck,
-  writeTypegenArtifact,
-} from './typegen-artifact.js';
+import { checkTypegenArtifact, type TypegenArtifactCheck, writeTypegenArtifact } from './typegen-artifact.js';
 import { TypegenCompiler } from './typegen-compiler.js';
-import {
-  runTypegenGenerationProcess,
-  startTypegenGenerationProcess,
-} from './typegen-generation-process.js';
+import { runTypegenGenerationProcess, startTypegenGenerationProcess } from './typegen-generation-process.js';
 import { parseTypegenArgs, TypegenCommandError } from './typegen-options.js';
 import {
   createTypegenSource,
@@ -63,7 +56,9 @@ function reportCheckResult(
       stderr.write(`MALFORMED ${outputPath}: the target is not a complete React page typegen artifact.\n`);
       return TYPEGEN_EXIT_CODES.MALFORMED;
     case 'UNSUPPORTED_VERSION':
-      stderr.write(`UNSUPPORTED_VERSION ${outputPath}: artifact version ${String(check.version)} is not supported by this CLI.\n`);
+      stderr.write(
+        `UNSUPPORTED_VERSION ${outputPath}: artifact version ${String(check.version)} is not supported by this CLI.\n`,
+      );
       return TYPEGEN_EXIT_CODES.UNSUPPORTED_VERSION;
     default: {
       const unreachable: never = check;
@@ -98,17 +93,28 @@ export async function runTypegenCommand(
     const outputPath = resolve(cwd, parsed.outputPath);
     await assertOutputDoesNotAliasModule(modulePath, outputPath);
     const customModules = runtime.loadReactTypegenModules?.(cwd);
-    const generateSource = async () => customModules === undefined
-      ? runTypegenGenerationProcess({ cwd, exportName: parsed.exportName, modulePath: parsed.modulePath,
-        outputPath: parsed.outputPath, optionsExport: parsed.optionsExport, tsconfigPath: parsed.tsconfigPath })
-      : createTypegenSource({ cwd, modules: await customModules, parsed });
+    const generateSource = async () =>
+      customModules === undefined
+        ? runTypegenGenerationProcess({
+            cwd,
+            exportName: parsed.exportName,
+            modulePath: parsed.modulePath,
+            outputPath: parsed.outputPath,
+            optionsExport: parsed.optionsExport,
+            tsconfigPath: parsed.tsconfigPath,
+          })
+        : createTypegenSource({ cwd, modules: await customModules, parsed });
     if (parsed.watch) {
       const modulePath = resolve(cwd, parsed.modulePath);
-      const projectTypes = customModules === undefined
-        || typeof Reflect.get((await customModules).typegen, 'createHttpTypeProjection') === 'function';
-      const tsconfigPath = !projectTypes || !/\.(?:ts|tsx|mts|cts)$/u.test(modulePath)
-        ? undefined
-        : parsed.tsconfigPath === undefined ? findTypegenTsconfig(modulePath) : resolve(cwd, parsed.tsconfigPath);
+      const projectTypes =
+        customModules === undefined ||
+        typeof Reflect.get((await customModules).typegen, 'createHttpTypeProjection') === 'function';
+      const tsconfigPath =
+        !projectTypes || !/\.(?:ts|tsx|mts|cts)$/u.test(modulePath)
+          ? undefined
+          : parsed.tsconfigPath === undefined
+            ? findTypegenTsconfig(modulePath)
+            : resolve(cwd, parsed.tsconfigPath);
       return await runTypegenWatch({
         async commit(source, signal) {
           const action = await writeTypegenArtifact(outputPath, source, undefined, signal);
@@ -123,43 +129,50 @@ export async function runTypegenCommand(
         },
         outputPath,
         watchRoot: tsconfigPath === undefined ? undefined : dirname(tsconfigPath),
-        refreshWatchInputs: tsconfigPath === undefined ? undefined : () => {
-          const snapshot = TypegenCompiler.create({ cwd, modulePath, tsconfigPath, artifactPath: outputPath });
-          return [...snapshot.configurationFiles.keys(), ...snapshot.sources.keys()];
-        },
-        startGeneration: customModules === undefined
-          ? () => startTypegenGenerationProcess({ cwd, exportName: parsed.exportName, modulePath: parsed.modulePath,
-            outputPath: parsed.outputPath, optionsExport: parsed.optionsExport, tsconfigPath: parsed.tsconfigPath })
-          : () => {
-            let cancelled = false;
-            const result = generateSource().then((source) => {
-              if (cancelled) {
-                throw new TypegenCommandError('Typegen generation was cancelled.');
-              }
-              return source;
-            });
-            return {
-              cancel() {
-                if (cancelled) {
-                  return;
-                }
-                cancelled = true;
+        refreshWatchInputs:
+          tsconfigPath === undefined
+            ? undefined
+            : () => {
+                const snapshot = TypegenCompiler.create({ cwd, modulePath, tsconfigPath, artifactPath: outputPath });
+                return [...snapshot.configurationFiles.keys(), ...snapshot.sources.keys()];
               },
-              result,
-            };
-          },
+        startGeneration:
+          customModules === undefined
+            ? () =>
+                startTypegenGenerationProcess({
+                  cwd,
+                  exportName: parsed.exportName,
+                  modulePath: parsed.modulePath,
+                  outputPath: parsed.outputPath,
+                  optionsExport: parsed.optionsExport,
+                  tsconfigPath: parsed.tsconfigPath,
+                })
+            : () => {
+                let cancelled = false;
+                const result = generateSource().then((source) => {
+                  if (cancelled) {
+                    throw new TypegenCommandError('Typegen generation was cancelled.');
+                  }
+                  return source;
+                });
+                return {
+                  cancel() {
+                    if (cancelled) {
+                      return;
+                    }
+                    cancelled = true;
+                  },
+                  result,
+                };
+              },
       });
     }
 
     const source = await generateSource();
     if (parsed.check) {
-      const modules = customModules === undefined
-        ? await loadReactTypegenModules(cwd)
-        : await customModules;
-      const check = await checkTypegenArtifact(
-        outputPath,
-        source,
-        (existingSource) => inspectReactTypegenArtifact(modules, existingSource),
+      const modules = customModules === undefined ? await loadReactTypegenModules(cwd) : await customModules;
+      const check = await checkTypegenArtifact(outputPath, source, (existingSource) =>
+        inspectReactTypegenArtifact(modules, existingSource),
       );
       return reportCheckResult(check, outputPath, stdout, stderr);
     }

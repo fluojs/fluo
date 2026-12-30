@@ -56,7 +56,9 @@ async function createFixture(): Promise<{ directory: string; state: FixtureState
   writeFileSync(join(directory, 'package.json'), '{"type":"module"}');
   writeFileSync(join(viteDirectory, 'package.json'), '{"name":"vite","type":"module","exports":"./index.mjs"}');
   const modulePath = join(viteDirectory, 'index.mjs');
-  writeFileSync(modulePath, `
+  writeFileSync(
+    modulePath,
+    `
     import { EventEmitter } from 'node:events';
     import { createServer as createHttpServer } from 'node:http';
     export const state = {
@@ -165,7 +167,8 @@ async function createFixture(): Promise<{ directory: string; state: FixtureState
         },
       };
     }
-  `);
+  `,
+  );
   const fixture: { state: FixtureState } = await import(pathToFileURL(modulePath).href);
   return { directory, state: fixture.state };
 }
@@ -223,7 +226,9 @@ async function startHttpGateway(handler: NonNullable<FixtureState['httpHandler']
   state.httpHandler = handler;
   const signals = new EventEmitter();
   const stdout = new PassThrough();
-  const ready = new Promise<void>((resolve) => { stdout.once('data', () => resolve()); });
+  const ready = new Promise<void>((resolve) => {
+    stdout.once('data', () => resolve());
+  });
   const running = runReactViteDevApp(directory, { port: 0, signalTarget: signals, stdout });
   state.createGate.resolve();
   state.appGate.resolve();
@@ -243,7 +248,9 @@ it('transforms declared development pages before publishing readiness', async ()
   const { directory, state } = await createFixture();
   const signals = new EventEmitter();
   const stdout = new PassThrough();
-  const ready = new Promise<void>((resolve) => { stdout.once('data', () => resolve()); });
+  const ready = new Promise<void>((resolve) => {
+    stdout.once('data', () => resolve());
+  });
   const running = runReactViteDevApp(directory, { port: 0, signalTarget: signals, stdout });
   state.createGate.resolve();
   state.appGate.resolve();
@@ -257,18 +264,24 @@ it('transforms declared development pages before publishing readiness', async ()
 });
 
 function requestGateway(url: string, headers: OutgoingHttpHeaders = {}, method = 'GET') {
-  return new Promise<{ body: Buffer; headers: IncomingMessage['headers']; status: number | undefined }>((resolve, reject) => {
-    const client = request(url, { headers, method, agent: false }, (response) => {
-      const chunks: Buffer[] = [];
-      response.on('data', (chunk: Buffer) => chunks.push(chunk));
-      response.once('error', reject);
-      response.once('end', () => resolve({
-        body: Buffer.concat(chunks), headers: response.headers, status: response.statusCode,
-      }));
-    });
-    client.once('error', reject);
-    client.end();
-  });
+  return new Promise<{ body: Buffer; headers: IncomingMessage['headers']; status: number | undefined }>(
+    (resolve, reject) => {
+      const client = request(url, { headers, method, agent: false }, (response) => {
+        const chunks: Buffer[] = [];
+        response.on('data', (chunk: Buffer) => chunks.push(chunk));
+        response.once('error', reject);
+        response.once('end', () =>
+          resolve({
+            body: Buffer.concat(chunks),
+            headers: response.headers,
+            status: response.statusCode,
+          }),
+        );
+      });
+      client.once('error', reject);
+      client.end();
+    },
+  );
 }
 
 function deferred<T>() {
@@ -281,25 +294,34 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-it.each(['text/javascript', 'application/javascript', 'text/css'])('compresses negotiated %s over real HTTP without changing decoded bytes', async (contentType) => {
-  const body = Buffer.from('export const greeting = "hello";\n'.repeat(8_192));
-  const gateway = await startHttpGateway((_incoming, response) => {
-    response.writeHead(200, { 'content-type': contentType, 'content-length': body.length, vary: 'Origin', etag: '"source-bytes"' });
-    response.end(body);
-  });
-  try {
-    const result = await requestGateway(gateway.url, { 'accept-encoding': 'gzip' });
-    expect(result.status).toBe(200);
-    expect(result.headers['content-encoding']).toBe('gzip');
-    expect(result.headers['content-length']).toBeUndefined();
-    expect(result.headers.vary).toBe('Origin, Accept-Encoding');
-    expect(result.headers.etag).toBe('W/"source-bytes"');
-    expect(gunzipSync(result.body)).toEqual(body);
-    expect(result.body.length).toBeLessThan(body.length / 10);
-  } finally {
-    await gateway.close();
-  }
-}, 10_000);
+it.each(['text/javascript', 'application/javascript', 'text/css'])(
+  'compresses negotiated %s over real HTTP without changing decoded bytes',
+  async (contentType) => {
+    const body = Buffer.from('export const greeting = "hello";\n'.repeat(8_192));
+    const gateway = await startHttpGateway((_incoming, response) => {
+      response.writeHead(200, {
+        'content-type': contentType,
+        'content-length': body.length,
+        vary: 'Origin',
+        etag: '"source-bytes"',
+      });
+      response.end(body);
+    });
+    try {
+      const result = await requestGateway(gateway.url, { 'accept-encoding': 'gzip' });
+      expect(result.status).toBe(200);
+      expect(result.headers['content-encoding']).toBe('gzip');
+      expect(result.headers['content-length']).toBeUndefined();
+      expect(result.headers.vary).toBe('Origin, Accept-Encoding');
+      expect(result.headers.etag).toBe('W/"source-bytes"');
+      expect(gunzipSync(result.body)).toEqual(body);
+      expect(result.body.length).toBeLessThan(body.length / 10);
+    } finally {
+      await gateway.close();
+    }
+  },
+  10_000,
+);
 
 it.each([
   [undefined, undefined, 200],
@@ -312,24 +334,32 @@ it.each([
   ['GZIP; Q=1', 'gzip', 200],
   ['gzip;q=banana', undefined, 200],
   ['gzip;q=0, identity;q=0', undefined, 406],
-])('negotiates encoding %s without sending an excluded identity representation', async (accepted, encoding, status) => {
-  const body = Buffer.from('body { color: blue; }\n'.repeat(128));
-  const gateway = await startHttpGateway((_incoming, response) => {
-    response.writeHead(200, { 'content-type': 'text/css', 'content-length': body.length, vary: 'accept-encoding, Origin' });
-    response.end(body);
-  });
-  try {
-    const result = await requestGateway(gateway.url, accepted === undefined ? {} : { 'accept-encoding': accepted });
-    expect(result.status).toBe(status);
-    expect(result.headers['content-encoding']).toBe(encoding);
-    expect(result.headers.vary).toBe('accept-encoding, Origin');
-    if (status === 406) expect(result.body.length).toBe(0);
-    else expect(encoding === 'gzip' ? gunzipSync(result.body) : result.body).toEqual(body);
-    if (encoding === undefined && status === 200) expect(result.headers['content-length']).toBe(String(body.length));
-  } finally {
-    await gateway.close();
-  }
-}, 10_000);
+])(
+  'negotiates encoding %s without sending an excluded identity representation',
+  async (accepted, encoding, status) => {
+    const body = Buffer.from('body { color: blue; }\n'.repeat(128));
+    const gateway = await startHttpGateway((_incoming, response) => {
+      response.writeHead(200, {
+        'content-type': 'text/css',
+        'content-length': body.length,
+        vary: 'accept-encoding, Origin',
+      });
+      response.end(body);
+    });
+    try {
+      const result = await requestGateway(gateway.url, accepted === undefined ? {} : { 'accept-encoding': accepted });
+      expect(result.status).toBe(status);
+      expect(result.headers['content-encoding']).toBe(encoding);
+      expect(result.headers.vary).toBe('accept-encoding, Origin');
+      if (status === 406) expect(result.body.length).toBe(0);
+      else expect(encoding === 'gzip' ? gunzipSync(result.body) : result.body).toEqual(body);
+      if (encoding === undefined && status === 200) expect(result.headers['content-length']).toBe(String(body.length));
+    } finally {
+      await gateway.close();
+    }
+  },
+  10_000,
+);
 
 it.each([
   { headers: { 'cache-control': 'public, no-transform' } },
@@ -343,29 +373,37 @@ it.each([
   { status: 304 },
   { method: 'HEAD' },
   { headers: { 'content-type': 'text/html' } },
-])('preserves responses excluded from gateway transformation: %j', async (scenario) => {
-  const original = Buffer.from('export const value = 42;\n'.repeat(128));
-  const body = scenario.encoded ? gzipSync(original) : original;
-  const status = scenario.status ?? 200;
-  const bodyless = [204, 205, 304].includes(status) || scenario.method === 'HEAD';
-  const gateway = await startHttpGateway((_incoming, response) => {
-    response.writeHead(status, {
-      'content-type': 'text/javascript',
-      ...(bodyless && scenario.method !== 'HEAD' ? {} : { 'content-length': body.length }),
-      ...scenario.headers,
+])(
+  'preserves responses excluded from gateway transformation: %j',
+  async (scenario) => {
+    const original = Buffer.from('export const value = 42;\n'.repeat(128));
+    const body = scenario.encoded ? gzipSync(original) : original;
+    const status = scenario.status ?? 200;
+    const bodyless = [204, 205, 304].includes(status) || scenario.method === 'HEAD';
+    const gateway = await startHttpGateway((_incoming, response) => {
+      response.writeHead(status, {
+        'content-type': 'text/javascript',
+        ...(bodyless && scenario.method !== 'HEAD' ? {} : { 'content-length': body.length }),
+        ...scenario.headers,
+      });
+      response.end(bodyless ? undefined : body);
     });
-    response.end(bodyless ? undefined : body);
-  });
-  try {
-    const result = await requestGateway(gateway.url, { 'accept-encoding': 'gzip', ...scenario.requestHeaders }, scenario.method);
-    expect(result.status).toBe(status);
-    expect(result.headers['content-encoding']).toBe(scenario.encoded ? 'gzip' : undefined);
-    expect(result.body).toEqual(bodyless ? Buffer.alloc(0) : body);
-    if (scenario.method === 'HEAD') expect(result.headers['content-length']).toBe(String(body.length));
-  } finally {
-    await gateway.close();
-  }
-}, 10_000);
+    try {
+      const result = await requestGateway(
+        gateway.url,
+        { 'accept-encoding': 'gzip', ...scenario.requestHeaders },
+        scenario.method,
+      );
+      expect(result.status).toBe(status);
+      expect(result.headers['content-encoding']).toBe(scenario.encoded ? 'gzip' : undefined);
+      expect(result.body).toEqual(bodyless ? Buffer.alloc(0) : body);
+      if (scenario.method === 'HEAD') expect(result.headers['content-length']).toBe(String(body.length));
+    } finally {
+      await gateway.close();
+    }
+  },
+  10_000,
+);
 
 it('streams compressed bytes before upstream completion and releases the upstream on client disconnect', async () => {
   const upstreamClosed = deferred<void>();
@@ -436,7 +474,9 @@ it('binds the Vite HMR channel to an application-owned upgrade source', async ()
   const signals = new EventEmitter();
   const stdout = new PassThrough();
   const messageListeners = process.listenerCount('message');
-  const ready = new Promise<void>((resolve) => { stdout.once('data', () => resolve()); });
+  const ready = new Promise<void>((resolve) => {
+    stdout.once('data', () => resolve());
+  });
   const running = runReactViteDevApp(directory, { port: 0, signalTarget: signals, stdout });
   state.createGate.resolve();
   state.appGate.resolve();
@@ -501,7 +541,9 @@ it('retains terminal signal protection until application and Vite teardown settl
     stdout.once('data', () => resolve());
   });
   let releaseClose: () => void = () => undefined;
-  const closePromise = new Promise<void>((resolve) => { releaseClose = resolve; });
+  const closePromise = new Promise<void>((resolve) => {
+    releaseClose = resolve;
+  });
   state.closeGate = { promise: closePromise, resolve: () => releaseClose() };
   const running = runReactViteDevApp(directory, { port: 0, signalTarget: signals, stdout });
 
@@ -586,11 +628,15 @@ it('serializes edits during drain without publishing stale readiness', async () 
   const { directory, state } = await createFixture();
   const signals = new EventEmitter();
   const stdout = new PassThrough();
-  const initialReady = new Promise<void>((resolve) => { stdout.once('data', () => resolve()); });
+  const initialReady = new Promise<void>((resolve) => {
+    stdout.once('data', () => resolve());
+  });
   const messageListeners = process.listenerCount('message');
   const epochs: string[] = [];
   const running = runReactViteDevApp(directory, {
-    onEpochChange: (epoch: string) => { epochs.push(epoch); },
+    onEpochChange: (epoch: string) => {
+      epochs.push(epoch);
+    },
     port: 0,
     signalTarget: signals,
     stdout,
@@ -601,22 +647,52 @@ it('serializes edits during drain without publishing stale readiness', async () 
 
   let entered: () => void = () => undefined;
   let releaseClose: () => void = () => undefined;
-  state.closeEntered = { promise: new Promise<void>((resolve) => { entered = resolve; }), resolve: () => entered() };
-  state.closeGate = { promise: new Promise<void>((resolve) => { releaseClose = resolve; }), resolve: () => releaseClose() };
+  state.closeEntered = {
+    promise: new Promise<void>((resolve) => {
+      entered = resolve;
+    }),
+    resolve: () => entered(),
+  };
+  state.closeGate = {
+    promise: new Promise<void>((resolve) => {
+      releaseClose = resolve;
+    }),
+    resolve: () => releaseClose(),
+  };
   const restart = process.listeners('message')[messageListeners];
   if (!restart) throw new Error('Expected the development restart listener.');
-  const ready = new Promise<void>((resolve) => { stdout.once('data', () => resolve()); });
-  restart({ type: 'fluo:react-vite-server-restart', files: [join(directory, 'src', 'main.ts')], reload: false, epoch: 'first' }, undefined);
+  const ready = new Promise<void>((resolve) => {
+    stdout.once('data', () => resolve());
+  });
+  restart(
+    {
+      type: 'fluo:react-vite-server-restart',
+      files: [join(directory, 'src', 'main.ts')],
+      reload: false,
+      epoch: 'first',
+    },
+    undefined,
+  );
   expect(state.sent.at(-1)?.data?.status).toBe('restarting');
   await state.closeEntered.promise;
-  restart({ type: 'fluo:react-vite-server-restart', files: [join(directory, 'src', 'app.ts')], reload: false, epoch: 'second' }, undefined);
+  restart(
+    {
+      type: 'fluo:react-vite-server-restart',
+      files: [join(directory, 'src', 'app.ts')],
+      reload: false,
+      epoch: 'second',
+    },
+    undefined,
+  );
   state.closeGate.resolve();
   await ready;
 
   expect(state.appCloseCalls).toBe(1);
   expect(state.appStartCalls).toBe(2);
   expect(state.viteCloseCalls).toBe(0);
-  expect(state.sent.filter((event) => event.data?.status === 'ready').map((event) => event.data?.generation)).toEqual([0, 2]);
+  expect(state.sent.filter((event) => event.data?.status === 'ready').map((event) => event.data?.generation)).toEqual([
+    0, 2,
+  ]);
   signals.emit('SIGTERM');
   await expect(running).resolves.toBe(0);
   expect(state.appCloseCalls).toBe(2);
@@ -630,7 +706,9 @@ it('retries a failed server bootstrap after the next corrective edit', async () 
   const signals = new EventEmitter();
   const stdout = new PassThrough();
   const stderr = new PassThrough();
-  const initialReady = new Promise<void>((resolve) => { stdout.once('data', () => resolve()); });
+  const initialReady = new Promise<void>((resolve) => {
+    stdout.once('data', () => resolve());
+  });
   const messageListeners = process.listenerCount('message');
   const running = runReactViteDevApp(directory, { port: 0, signalTarget: signals, stdout, stderr });
   state.createGate.resolve();
@@ -640,16 +718,28 @@ it('retries a failed server bootstrap after the next corrective edit', async () 
   if (!restart) throw new Error('Expected the development restart listener.');
 
   state.failLoad = true;
-  const failed = new Promise<string>((resolve) => { stderr.once('data', (chunk) => resolve(String(chunk))); });
-  restart({ type: 'fluo:react-vite-server-restart', files: [join(directory, 'src', 'main.ts')], reload: false }, undefined);
+  const failed = new Promise<string>((resolve) => {
+    stderr.once('data', (chunk) => resolve(String(chunk)));
+  });
+  restart(
+    { type: 'fluo:react-vite-server-restart', files: [join(directory, 'src', 'main.ts')], reload: false },
+    undefined,
+  );
   expect(state.sent.at(-1)?.data?.status).toBe('restarting');
   expect(await failed).toContain('not ready');
   expect(state.viteCloseCalls).toBe(0);
   state.failLoad = false;
-  const recovered = new Promise<void>((resolve) => { stdout.once('data', () => resolve()); });
-  restart({ type: 'fluo:react-vite-server-restart', files: [join(directory, 'src', 'main.ts')], reload: false }, undefined);
+  const recovered = new Promise<void>((resolve) => {
+    stdout.once('data', () => resolve());
+  });
+  restart(
+    { type: 'fluo:react-vite-server-restart', files: [join(directory, 'src', 'main.ts')], reload: false },
+    undefined,
+  );
   await recovered;
-  expect(state.sent.filter((event) => event.data?.status === 'ready').map((event) => event.data?.generation)).toEqual([0, 2]);
+  expect(state.sent.filter((event) => event.data?.status === 'ready').map((event) => event.data?.generation)).toEqual([
+    0, 2,
+  ]);
   signals.emit('SIGTERM');
   await expect(running).resolves.toBe(0);
 }, 10_000);
@@ -659,7 +749,9 @@ it('drains an admitted HTTP request and closes its provider before exposing new 
   state.realHttp = true;
   const signals = new EventEmitter();
   const stdout = new PassThrough();
-  const initialReady = new Promise<void>((resolve) => { stdout.once('data', () => resolve()); });
+  const initialReady = new Promise<void>((resolve) => {
+    stdout.once('data', () => resolve());
+  });
   const messageListeners = process.listenerCount('message');
   const running = runReactViteDevApp(directory, { port: 0, signalTarget: signals, stdout });
   state.createGate.resolve();
@@ -674,8 +766,13 @@ it('drains an admitted HTTP request and closes its provider before exposing new 
   const restart = process.listeners('message')[messageListeners];
   if (!restart) throw new Error('Expected the development restart listener.');
   const closeEntered = state.closeEntered.promise;
-  const nextReady = new Promise<void>((resolve) => { stdout.once('data', () => resolve()); });
-  restart({ type: 'fluo:react-vite-server-restart', files: [join(directory, 'src', 'main.ts')], reload: false }, undefined);
+  const nextReady = new Promise<void>((resolve) => {
+    stdout.once('data', () => resolve());
+  });
+  restart(
+    { type: 'fluo:react-vite-server-restart', files: [join(directory, 'src', 'main.ts')], reload: false },
+    undefined,
+  );
   await closeEntered;
   expect((await fetch(url)).status).toBe(503);
   expect(state.providerCloseCalls).toBe(0);
@@ -687,8 +784,18 @@ it('drains an admitted HTTP request and closes its provider before exposing new 
 
   let entered: () => void = () => undefined;
   let release: () => void = () => undefined;
-  state.closeEntered = { promise: new Promise<void>((resolve) => { entered = resolve; }), resolve: () => entered() };
-  state.closeGate = { promise: new Promise<void>((resolve) => { release = resolve; }), resolve: () => release() };
+  state.closeEntered = {
+    promise: new Promise<void>((resolve) => {
+      entered = resolve;
+    }),
+    resolve: () => entered(),
+  };
+  state.closeGate = {
+    promise: new Promise<void>((resolve) => {
+      release = resolve;
+    }),
+    resolve: () => release(),
+  };
   signals.emit('SIGTERM');
   await state.closeEntered.promise;
   expect((await fetch(url)).status).toBe(503);
@@ -702,7 +809,9 @@ it('aborts an admitted upstream request and releases its scope when the downstre
   state.realHttp = true;
   const signals = new EventEmitter();
   const stdout = new PassThrough();
-  const initialReady = new Promise<void>((resolve) => { stdout.once('data', () => resolve()); });
+  const initialReady = new Promise<void>((resolve) => {
+    stdout.once('data', () => resolve());
+  });
   const messageListeners = process.listenerCount('message');
   const running = runReactViteDevApp(directory, { port: 0, signalTarget: signals, stdout });
   state.createGate.resolve();
@@ -717,26 +826,43 @@ it('aborts an admitted upstream request and releases its scope when the downstre
     await state.requestEntered.promise;
     const restart = process.listeners('message')[messageListeners];
     if (!restart) throw new Error('Expected the development restart listener.');
-    const nextReady = new Promise<void>((resolve) => { stdout.once('data', () => resolve()); });
-    restart({ type: 'fluo:react-vite-server-restart', files: [join(directory, 'src', 'main.ts')], reload: false }, undefined);
+    const nextReady = new Promise<void>((resolve) => {
+      stdout.once('data', () => resolve());
+    });
+    restart(
+      { type: 'fluo:react-vite-server-restart', files: [join(directory, 'src', 'main.ts')], reload: false },
+      undefined,
+    );
     await state.closeEntered.promise;
     expect((await fetch(url)).status).toBe(503);
     expect(state.providerCloseCalls).toBe(0);
     controller.abort();
     await expect(admitted).rejects.toThrow();
-    await expect(Promise.race([
-      state.requestAborted.promise.then(() => true),
-      new Promise<boolean>((_, reject) => {
-        AbortSignal.timeout(1_000).addEventListener('abort', () => reject(new Error('Upstream request was not aborted.')), { once: true });
-      }),
-    ])).resolves.toBe(true);
+    await expect(
+      Promise.race([
+        state.requestAborted.promise.then(() => true),
+        new Promise<boolean>((_, reject) => {
+          AbortSignal.timeout(1_000).addEventListener(
+            'abort',
+            () => reject(new Error('Upstream request was not aborted.')),
+            { once: true },
+          );
+        }),
+      ]),
+    ).resolves.toBe(true);
     expect(state.requestSignal?.aborted).toBe(true);
-    await expect(Promise.race([
-      state.scopeClosed.promise.then(() => true),
-      new Promise<boolean>((_, reject) => {
-        AbortSignal.timeout(1_000).addEventListener('abort', () => reject(new Error('Request scope was not closed.')), { once: true });
-      }),
-    ])).resolves.toBe(true);
+    await expect(
+      Promise.race([
+        state.scopeClosed.promise.then(() => true),
+        new Promise<boolean>((_, reject) => {
+          AbortSignal.timeout(1_000).addEventListener(
+            'abort',
+            () => reject(new Error('Request scope was not closed.')),
+            { once: true },
+          );
+        }),
+      ]),
+    ).resolves.toBe(true);
     expect(state.scopeCloseCalls).toBe(1);
     await nextReady;
     expect(state.providerCloseCalls).toBe(1);
@@ -752,7 +878,9 @@ it('does not publish readiness from a superseded bootstrap generation', async ()
   const { directory, state } = await createFixture();
   const signals = new EventEmitter();
   const stdout = new PassThrough();
-  const initialReady = new Promise<void>((resolve) => { stdout.once('data', () => resolve()); });
+  const initialReady = new Promise<void>((resolve) => {
+    stdout.once('data', () => resolve());
+  });
   const messageListeners = process.listenerCount('message');
   const running = runReactViteDevApp(directory, { port: 0, signalTarget: signals, stdout });
   state.createGate.resolve();
@@ -760,18 +888,38 @@ it('does not publish readiness from a superseded bootstrap generation', async ()
   await initialReady;
   let entered: () => void = () => undefined;
   let release: () => void = () => undefined;
-  state.appEntered = { promise: new Promise<void>((resolve) => { entered = resolve; }), resolve: () => entered() };
-  state.appGate = { promise: new Promise<void>((resolve) => { release = resolve; }), resolve: () => release() };
+  state.appEntered = {
+    promise: new Promise<void>((resolve) => {
+      entered = resolve;
+    }),
+    resolve: () => entered(),
+  };
+  state.appGate = {
+    promise: new Promise<void>((resolve) => {
+      release = resolve;
+    }),
+    resolve: () => release(),
+  };
   const restart = process.listeners('message')[messageListeners];
   if (!restart) throw new Error('Expected the development restart listener.');
-  const ready = new Promise<void>((resolve) => { stdout.once('data', () => resolve()); });
-  restart({ type: 'fluo:react-vite-server-restart', files: [join(directory, 'src', 'main.ts')], reload: false }, undefined);
+  const ready = new Promise<void>((resolve) => {
+    stdout.once('data', () => resolve());
+  });
+  restart(
+    { type: 'fluo:react-vite-server-restart', files: [join(directory, 'src', 'main.ts')], reload: false },
+    undefined,
+  );
   await state.appEntered.promise;
-  restart({ type: 'fluo:react-vite-server-restart', files: [join(directory, 'src', 'app.ts')], reload: false }, undefined);
+  restart(
+    { type: 'fluo:react-vite-server-restart', files: [join(directory, 'src', 'app.ts')], reload: false },
+    undefined,
+  );
   state.appGate.resolve();
   await ready;
 
-  expect(state.sent.filter((event) => event.data?.status === 'ready').map((event) => event.data?.generation)).toEqual([0, 2]);
+  expect(state.sent.filter((event) => event.data?.status === 'ready').map((event) => event.data?.generation)).toEqual([
+    0, 2,
+  ]);
   expect(state.appStartCalls).toBe(3);
   expect(state.appCloseCalls).toBe(2);
   signals.emit('SIGTERM');
@@ -782,7 +930,9 @@ it('rejects stale readiness while the SSR graph ownership lookup is pending', as
   const { directory, state } = await createFixture();
   const signals = new EventEmitter();
   const stdout = new PassThrough();
-  const initialReady = new Promise<void>((resolve) => { stdout.once('data', () => resolve()); });
+  const initialReady = new Promise<void>((resolve) => {
+    stdout.once('data', () => resolve());
+  });
   const messageListeners = process.listenerCount('message');
   const running = runReactViteDevApp(directory, { port: 0, signalTarget: signals, stdout });
   state.createGate.resolve();
@@ -791,17 +941,37 @@ it('rejects stale readiness while the SSR graph ownership lookup is pending', as
 
   let entered: () => void = () => undefined;
   let release: () => void = () => undefined;
-  state.graphEntered = { promise: new Promise<void>((resolve) => { entered = resolve; }), resolve: () => entered() };
-  state.graphGate = { promise: new Promise<void>((resolve) => { release = resolve; }), resolve: () => release() };
+  state.graphEntered = {
+    promise: new Promise<void>((resolve) => {
+      entered = resolve;
+    }),
+    resolve: () => entered(),
+  };
+  state.graphGate = {
+    promise: new Promise<void>((resolve) => {
+      release = resolve;
+    }),
+    resolve: () => release(),
+  };
   const restart = process.listeners('message')[messageListeners];
   if (!restart) throw new Error('Expected the development restart listener.');
-  const ready = new Promise<void>((resolve) => { stdout.once('data', () => resolve()); });
-  restart({ type: 'fluo:react-vite-server-restart', files: [join(directory, 'src', 'main.ts')], reload: false }, undefined);
+  const ready = new Promise<void>((resolve) => {
+    stdout.once('data', () => resolve());
+  });
+  restart(
+    { type: 'fluo:react-vite-server-restart', files: [join(directory, 'src', 'main.ts')], reload: false },
+    undefined,
+  );
   await state.graphEntered.promise;
-  restart({ type: 'fluo:react-vite-server-restart', files: [join(directory, 'src', 'app.ts')], reload: false }, undefined);
+  restart(
+    { type: 'fluo:react-vite-server-restart', files: [join(directory, 'src', 'app.ts')], reload: false },
+    undefined,
+  );
   state.graphGate.resolve();
   await ready;
-  expect(state.sent.filter((event) => event.data?.status === 'ready').map((event) => event.data?.generation)).toEqual([0, 2]);
+  expect(state.sent.filter((event) => event.data?.status === 'ready').map((event) => event.data?.generation)).toEqual([
+    0, 2,
+  ]);
   signals.emit('SIGTERM');
   await expect(running).resolves.toBe(0);
 }, 10_000);

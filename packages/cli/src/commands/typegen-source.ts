@@ -45,10 +45,12 @@ const SILENT_APPLICATION_LOGGER = Object.freeze({
 let applicationImportSequence = 0;
 
 function isModuleNotFoundError(error: unknown): boolean {
-  return typeof error === 'object'
-    && error !== null
-    && 'code' in error
-    && (error.code === 'MODULE_NOT_FOUND' || error.code === 'ERR_MODULE_NOT_FOUND');
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    (error.code === 'MODULE_NOT_FOUND' || error.code === 'ERR_MODULE_NOT_FOUND')
+  );
 }
 
 async function importProjectModule(moduleId: string, cwd: string, tsconfig: string | false): Promise<object> {
@@ -103,7 +105,10 @@ function requireFunction(owner: object, name: string): (...args: readonly unknow
  * @param tsconfig TypeScript configuration path, or `false` for native package resolution.
  * @returns React, React typegen, and runtime module namespaces.
  */
-export async function loadReactTypegenModules(cwd: string, tsconfig: string | false = false): Promise<ReactTypegenModules> {
+export async function loadReactTypegenModules(
+  cwd: string,
+  tsconfig: string | false = false,
+): Promise<ReactTypegenModules> {
   const [react, typegen, runtime] = await Promise.all(
     TYPEGEN_MODULE_IDS.map((moduleId) => importProjectModule(moduleId, cwd, tsconfig)),
   );
@@ -120,22 +125,36 @@ export async function createTypegenSource(options: CreateTypegenSourceOptions): 
   const modulePath = resolve(options.cwd, options.parsed.modulePath);
   const typeScript = TYPESCRIPT_MODULE_EXTENSIONS.has(extname(modulePath));
   if (typeScript && typeof Reflect.get(options.modules.typegen, 'createHttpTypeProjection') === 'function') {
-    const tsconfigPath = options.parsed.tsconfigPath === undefined ? findTypegenTsconfig(modulePath)
-      : resolve(options.cwd, options.parsed.tsconfigPath);
-    if (tsconfigPath === undefined) throw new TypegenCommandError(`${modulePath}: type projection requires the application's tsconfig.json.`);
-    const snapshot = TypegenCompiler.create({ cwd: options.cwd, modulePath, tsconfigPath,
-      artifactPath: resolve(options.cwd, options.parsed.outputPath) });
-    return consumeTypegenSource({ modulePath, snapshot }, (application) => generateTypegenSource({
-      application, modules: options.modules, parsed: options.parsed, snapshot,
-    }));
+    const tsconfigPath =
+      options.parsed.tsconfigPath === undefined
+        ? findTypegenTsconfig(modulePath)
+        : resolve(options.cwd, options.parsed.tsconfigPath);
+    if (tsconfigPath === undefined)
+      throw new TypegenCommandError(`${modulePath}: type projection requires the application's tsconfig.json.`);
+    const snapshot = TypegenCompiler.create({
+      cwd: options.cwd,
+      modulePath,
+      tsconfigPath,
+      artifactPath: resolve(options.cwd, options.parsed.outputPath),
+    });
+    return consumeTypegenSource({ modulePath, snapshot }, (application) =>
+      generateTypegenSource({
+        application,
+        modules: options.modules,
+        parsed: options.parsed,
+        snapshot,
+      }),
+    );
   }
   const importedApplication = typeScript
     ? await tsImport(pathToFileURL(modulePath).href, {
-      parentURL: import.meta.url,
-      ...(options.parsed.tsconfigPath === undefined ? {} : {
-        tsconfig: resolve(options.cwd, options.parsed.tsconfigPath),
-      }),
-    })
+        parentURL: import.meta.url,
+        ...(options.parsed.tsconfigPath === undefined
+          ? {}
+          : {
+              tsconfig: resolve(options.cwd, options.parsed.tsconfigPath),
+            }),
+      })
     : await importNativeApplicationModule(modulePath);
   return generateTypegenSource({
     application: importedApplication,
@@ -160,8 +179,8 @@ export async function generateTypegenSource(options: GenerateTypegenSourceOption
   if (typeof factory !== 'function') {
     throw new TypegenCommandError('Required runtime FluoFactory is unavailable.');
   }
-  const bootstrap: unknown = options.parsed.optionsExport === undefined
-    ? {} : Reflect.get(options.application, options.parsed.optionsExport);
+  const bootstrap: unknown =
+    options.parsed.optionsExport === undefined ? {} : Reflect.get(options.application, options.parsed.optionsExport);
   if (typeof bootstrap !== 'object' || bootstrap === null || Array.isArray(bootstrap)) {
     throw new TypegenCommandError('Selected bootstrap options export must be the actual application options object.');
   }
@@ -186,46 +205,83 @@ export async function generateTypegenSource(options: GenerateTypegenSourceOption
     const createCatalog = requireFunction(options.modules.react, 'createReactPageCatalog');
     const baseCatalog: unknown = Reflect.apply(createCatalog, undefined, [descriptors]);
     const snapshot = options.snapshot;
-    const contracts: { modules: Record<string, ReactJsonShape>; forms: ReactFormTypeProjection[]; sourceFingerprint?: string } = {
-      modules: {}, forms: [], ...(snapshot === undefined ? {} : { sourceFingerprint: snapshot.fingerprint }),
+    const contracts: {
+      modules: Record<string, ReactJsonShape>;
+      forms: ReactFormTypeProjection[];
+      sourceFingerprint?: string;
+    } = {
+      modules: {},
+      forms: [],
+      ...(snapshot === undefined ? {} : { sourceFingerprint: snapshot.fingerprint }),
     };
-    const catalog = snapshot === undefined
-      ? baseCatalog
-      : descriptors.flatMap((descriptor) => {
-        const entries: unknown = Reflect.apply(createCatalog, undefined, [[descriptor]]);
-        if (!Array.isArray(entries)) throw new TypegenCommandError('React catalog projection returned an invalid value.');
-        const projection: unknown = Reflect.apply(requireFunction(options.modules.typegen, 'createHttpTypeProjection'), undefined, [descriptor]);
-        const result = projectHandlerResult(snapshot, descriptor, entries.length > 0);
-        for (const [module, shape] of Object.entries(result.modules)) {
-          if (contracts.modules[module] !== undefined && JSON.stringify(contracts.modules[module]) !== JSON.stringify(shape)) {
-            throw new TypegenCommandError(`Ambiguous compiler props contract for ${module}.`);
-          }
-          contracts.modules[module] = shape;
-        }
-        if (result.form !== undefined) {
-          const routes: unknown = Reflect.apply(requireFunction(options.modules.runtime, 'createRuntimeRouteCatalog'), undefined, [[descriptor]]);
-          const route: unknown = Array.isArray(routes) ? routes[0] : undefined;
-          if (typeof route !== 'object' || route === null || !('id' in route) || typeof route.id !== 'string'
-            || !('path' in route) || typeof route.path !== 'string' || !('params' in route) || !Array.isArray(route.params)) {
-            throw new TypegenCommandError('Runtime HTTP form route projection is malformed.');
-          }
-          const metadata: unknown = typeof descriptor === 'object' && descriptor !== null
-            ? Reflect.get(descriptor, 'metadata') : undefined;
-          const versionSelection: unknown = typeof metadata === 'object' && metadata !== null
-            ? Reflect.get(metadata, 'versionSelection') : undefined;
-          if ('version' in route && route.version !== undefined && versionSelection !== 'URI') {
-            throw new TypegenCommandError(`Versioned HTTP form route "${route.id}" requires authoritative URI selection for an action href.`);
-          }
-          contracts.forms.push({ id: route.id, path: route.path, params: route.params,
-            input: projectHttpQuery(snapshot, projection, 'body'), ...result.form });
-        }
-        if (entries.length === 0) return [];
-        const query = projectHttpQuery(snapshot, projection);
-        return entries.map((entry: unknown) => {
-          if (typeof entry !== 'object' || entry === null) throw new TypegenCommandError('React catalog entry is malformed.');
-          return { ...entry, query, sourceFingerprint: snapshot.fingerprint };
-        });
-      });
+    const catalog =
+      snapshot === undefined
+        ? baseCatalog
+        : descriptors.flatMap((descriptor) => {
+            const entries: unknown = Reflect.apply(createCatalog, undefined, [[descriptor]]);
+            if (!Array.isArray(entries))
+              throw new TypegenCommandError('React catalog projection returned an invalid value.');
+            const projection: unknown = Reflect.apply(
+              requireFunction(options.modules.typegen, 'createHttpTypeProjection'),
+              undefined,
+              [descriptor],
+            );
+            const result = projectHandlerResult(snapshot, descriptor, entries.length > 0);
+            for (const [module, shape] of Object.entries(result.modules)) {
+              if (
+                contracts.modules[module] !== undefined &&
+                JSON.stringify(contracts.modules[module]) !== JSON.stringify(shape)
+              ) {
+                throw new TypegenCommandError(`Ambiguous compiler props contract for ${module}.`);
+              }
+              contracts.modules[module] = shape;
+            }
+            if (result.form !== undefined) {
+              const routes: unknown = Reflect.apply(
+                requireFunction(options.modules.runtime, 'createRuntimeRouteCatalog'),
+                undefined,
+                [[descriptor]],
+              );
+              const route: unknown = Array.isArray(routes) ? routes[0] : undefined;
+              if (
+                typeof route !== 'object' ||
+                route === null ||
+                !('id' in route) ||
+                typeof route.id !== 'string' ||
+                !('path' in route) ||
+                typeof route.path !== 'string' ||
+                !('params' in route) ||
+                !Array.isArray(route.params)
+              ) {
+                throw new TypegenCommandError('Runtime HTTP form route projection is malformed.');
+              }
+              const metadata: unknown =
+                typeof descriptor === 'object' && descriptor !== null ? Reflect.get(descriptor, 'metadata') : undefined;
+              const versionSelection: unknown =
+                typeof metadata === 'object' && metadata !== null
+                  ? Reflect.get(metadata, 'versionSelection')
+                  : undefined;
+              if ('version' in route && route.version !== undefined && versionSelection !== 'URI') {
+                throw new TypegenCommandError(
+                  `Versioned HTTP form route "${route.id}" requires authoritative URI selection for an action href.`,
+                );
+              }
+              contracts.forms.push({
+                id: route.id,
+                path: route.path,
+                params: route.params,
+                input: projectHttpQuery(snapshot, projection, 'body'),
+                ...result.form,
+              });
+            }
+            if (entries.length === 0) return [];
+            const query = projectHttpQuery(snapshot, projection);
+            return entries.map((entry: unknown) => {
+              if (typeof entry !== 'object' || entry === null)
+                throw new TypegenCommandError('React catalog entry is malformed.');
+              return { ...entry, query, sourceFingerprint: snapshot.fingerprint };
+            });
+          });
     const source = Reflect.apply(requireFunction(options.modules.typegen, 'generateReactPageTypes'), undefined, [
       catalog,
       ...(Object.keys(contracts.modules).length === 0 && contracts.forms.length === 0 ? [] : [contracts]),
@@ -250,7 +306,9 @@ export function inspectReactTypegenArtifact(
   modules: ReactTypegenModules,
   source: string,
 ): ReactTypegenArtifactInspection {
-  const inspection = Reflect.apply(requireFunction(modules.typegen, 'inspectReactPageTypeArtifact'), undefined, [source]);
+  const inspection = Reflect.apply(requireFunction(modules.typegen, 'inspectReactPageTypeArtifact'), undefined, [
+    source,
+  ]);
   if (typeof inspection !== 'object' || inspection === null || !('status' in inspection)) {
     throw new TypegenCommandError('React page typegen artifact inspection returned an invalid result.');
   }
@@ -258,9 +316,9 @@ export function inspectReactTypegenArtifact(
     return { status: 'malformed' };
   }
   if (
-    inspection.status === 'unsupported-version'
-    && 'version' in inspection
-    && typeof inspection.version === 'number'
+    inspection.status === 'unsupported-version' &&
+    'version' in inspection &&
+    typeof inspection.version === 'number'
   ) {
     return { status: 'unsupported-version', version: inspection.version };
   }

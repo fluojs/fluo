@@ -115,7 +115,13 @@ function resolveRestartEpoch(incoming: { payload?: unknown; type?: unknown }): s
   return typeof requestedEpoch === 'string' && requestedEpoch.length > 0 ? requestedEpoch : createEpoch();
 }
 
-function createStudioSidecarEnv(options: { appId: string; epoch: string; runtime: StudioSidecarRuntime; token: string; url: string }): NodeJS.ProcessEnv {
+function createStudioSidecarEnv(options: {
+  appId: string;
+  epoch: string;
+  runtime: StudioSidecarRuntime;
+  token: string;
+  url: string;
+}): NodeJS.ProcessEnv {
   return {
     FLUO_STUDIO: '1',
     FLUO_STUDIO_APP_ID: options.appId,
@@ -198,7 +204,12 @@ function writeJson(response: ServerResponse, statusCode: number, payload: unknow
   response.end(JSON.stringify(payload));
 }
 
-function writeText(response: ServerResponse, statusCode: number, body: string, contentType = 'text/plain; charset=utf-8'): void {
+function writeText(
+  response: ServerResponse,
+  statusCode: number,
+  body: string,
+  contentType = 'text/plain; charset=utf-8',
+): void {
   response.writeHead(statusCode, {
     'cache-control': 'no-store',
     'content-type': contentType,
@@ -437,10 +448,15 @@ export async function startStudioSidecar(options: StudioSidecarOptions = {}): Pr
 
     if (request.method === 'GET' && requestUrl.pathname === '/') {
       const tokenQuery = encodeURIComponent(token);
-      writeText(response, 200, renderStudioShell({
-        eventsUrl: `/api/events?token=${tokenQuery}`,
-        stateUrl: `/api/state?token=${tokenQuery}`,
-      }), 'text/html; charset=utf-8');
+      writeText(
+        response,
+        200,
+        renderStudioShell({
+          eventsUrl: `/api/events?token=${tokenQuery}`,
+          stateUrl: `/api/state?token=${tokenQuery}`,
+        }),
+        'text/html; charset=utf-8',
+      );
       return;
     }
 
@@ -464,7 +480,8 @@ export async function startStudioSidecar(options: StudioSidecarOptions = {}): Pr
       });
       response.write(': fluo studio stream ready\n\n');
 
-      const afterSequence = requestUrl.searchParams.get('replay') === '0' ? sequence : parseAfterSequence(requestUrl, request, epoch);
+      const afterSequence =
+        requestUrl.searchParams.get('replay') === '0' ? sequence : parseAfterSequence(requestUrl, request, epoch);
       for (const event of events) {
         if (event.sequence > afterSequence) {
           writeSseEvent(response, event);
@@ -487,7 +504,7 @@ export async function startStudioSidecar(options: StudioSidecarOptions = {}): Pr
       ingestionRequests.add(request);
       try {
         const body = await readBody(request);
-        const parsed = body ? JSON.parse(body) as unknown : {};
+        const parsed = body ? (JSON.parse(body) as unknown) : {};
         if (!isRecord(parsed)) {
           writeJson(response, 400, { error: 'Studio runtime event must be a JSON object.' });
           return;
@@ -495,7 +512,9 @@ export async function startStudioSidecar(options: StudioSidecarOptions = {}): Pr
 
         const bodyLikeField = findBodyLikePayloadField(parsed.payload);
         if (bodyLikeField) {
-          writeJson(response, 400, { error: `Studio runtime event payload must not include body-like field ${bodyLikeField}.` });
+          writeJson(response, 400, {
+            error: `Studio runtime event payload must not include body-like field ${bodyLikeField}.`,
+          });
           return;
         }
 
@@ -532,15 +551,16 @@ export async function startStudioSidecar(options: StudioSidecarOptions = {}): Pr
 
   const url = `http://${host}:${String(address.port)}`;
 
-  const heartbeat = options.heartbeatMs === 0
-    ? undefined
-    : setInterval(() => {
-        publish({
-          payload: { uptimeMs: Number((performance.now() - startedAt).toFixed(3)) },
-          source: { appId, runtime },
-          type: 'heartbeat',
-        });
-      }, options.heartbeatMs ?? DEFAULT_HEARTBEAT_MS);
+  const heartbeat =
+    options.heartbeatMs === 0
+      ? undefined
+      : setInterval(() => {
+          publish({
+            payload: { uptimeMs: Number((performance.now() - startedAt).toFixed(3)) },
+            source: { appId, runtime },
+            type: 'heartbeat',
+          });
+        }, options.heartbeatMs ?? DEFAULT_HEARTBEAT_MS);
   heartbeat?.unref();
 
   let closePromise: Promise<void> | undefined;

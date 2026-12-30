@@ -10,7 +10,11 @@ type RestartRunnerStream = {
   write(message: string): unknown;
 };
 
-type RestartChildSpawner = (command: string, args: string[], options: { cwd: string; detached: boolean; env: NodeJS.ProcessEnv; stdio: 'inherit' }) => ChildProcess;
+type RestartChildSpawner = (
+  command: string,
+  args: string[],
+  options: { cwd: string; detached: boolean; env: NodeJS.ProcessEnv; stdio: 'inherit' },
+) => ChildProcess;
 /** Runtime target handled by the fluo-owned development restart runner. */
 export type DevRunnerRuntime = 'bun' | 'cloudflare-workers' | 'node';
 
@@ -21,7 +25,11 @@ type RestartSignalTarget = {
   on(signal: RestartSignal, listener: () => void): unknown;
 };
 
-type RestartWatcherFactory = (target: string, optionsOrListener: { recursive: boolean } | ((event: string, filename: string | Buffer | null) => void), listener?: (event: string, filename: string | Buffer | null) => void) => FSWatcher;
+type RestartWatcherFactory = (
+  target: string,
+  optionsOrListener: { recursive: boolean } | ((event: string, filename: string | Buffer | null) => void),
+  listener?: (event: string, filename: string | Buffer | null) => void,
+) => FSWatcher;
 
 type RestartSchedulerHandle = ReturnType<typeof setTimeout> | number;
 
@@ -67,7 +75,14 @@ const DEFAULT_IGNORES = [
   '*~',
   '.#*',
 ];
-const WATCH_FILES = ['.env', 'package.json', 'tsconfig.json', 'tsconfig.build.json', 'vite.client.config.ts', 'vite.server.config.ts'];
+const WATCH_FILES = [
+  '.env',
+  'package.json',
+  'tsconfig.json',
+  'tsconfig.build.json',
+  'vite.client.config.ts',
+  'vite.server.config.ts',
+];
 const SHOW_NODE_RESTART_NOTICE_ENV = 'FLUO_DEV_SHOW_RESTART_NOTICE';
 const CLEAR_SCREEN = '\u001B[2J\u001B[3J\u001B[H';
 const STUDIO_EPOCH_ENV = 'FLUO_STUDIO_EPOCH';
@@ -150,22 +165,24 @@ function publishStudioLifecycleEvent(
     return;
   }
 
-  void globalThis.fetch(endpoint, {
-    body: JSON.stringify({
-      payload: withStudioEpoch(env, payload),
-      source: {
-        appId: env.FLUO_STUDIO_APP_ID ?? basename(process.cwd()),
-        runtime: studioRuntimeName(runtime),
+  void globalThis
+    .fetch(endpoint, {
+      body: JSON.stringify({
+        payload: withStudioEpoch(env, payload),
+        source: {
+          appId: env.FLUO_STUDIO_APP_ID ?? basename(process.cwd()),
+          runtime: studioRuntimeName(runtime),
+        },
+        type,
+        version: 1,
+      }),
+      headers: {
+        authorization: `Bearer ${env.FLUO_STUDIO_TOKEN}`,
+        'content-type': 'application/json',
       },
-      type,
-      version: 1,
-    }),
-    headers: {
-      authorization: `Bearer ${env.FLUO_STUDIO_TOKEN}`,
-      'content-type': 'application/json',
-    },
-    method: 'POST',
-  }).catch(() => undefined);
+      method: 'POST',
+    })
+    .catch(() => undefined);
 }
 
 function normalizeIgnorePatterns(patterns: string[]): string[] {
@@ -212,7 +229,12 @@ function hashFileContent(filePath: string): string | undefined {
   }
 }
 
-function collectContentPaths(filePath: string, projectDirectory: string, ignorePatterns: string[], paths: Set<string>): void {
+function collectContentPaths(
+  filePath: string,
+  projectDirectory: string,
+  ignorePatterns: string[],
+  paths: Set<string>,
+): void {
   if (shouldIgnorePath(filePath, projectDirectory, ignorePatterns)) {
     return;
   }
@@ -234,7 +256,11 @@ function collectContentPaths(filePath: string, projectDirectory: string, ignoreP
   }
 }
 
-function collectWatchedContentPaths(paths: Iterable<string>, projectDirectory: string, ignorePatterns: string[]): Set<string> {
+function collectWatchedContentPaths(
+  paths: Iterable<string>,
+  projectDirectory: string,
+  ignorePatterns: string[],
+): Set<string> {
   const collected = new Set<string>();
   for (const filePath of paths) {
     collectContentPaths(filePath, projectDirectory, ignorePatterns, collected);
@@ -243,7 +269,12 @@ function collectWatchedContentPaths(paths: Iterable<string>, projectDirectory: s
   return collected;
 }
 
-function collectWatchDirectories(directoryPath: string, projectDirectory: string, ignorePatterns: string[], directories: Set<string>): void {
+function collectWatchDirectories(
+  directoryPath: string,
+  projectDirectory: string,
+  ignorePatterns: string[],
+  directories: Set<string>,
+): void {
   if (shouldIgnorePath(directoryPath, projectDirectory, ignorePatterns)) {
     return;
   }
@@ -263,7 +294,11 @@ function collectWatchDirectories(directoryPath: string, projectDirectory: string
   }
 }
 
-function getFallbackWatchDirectories(directoryPath: string, projectDirectory: string, ignorePatterns: string[]): string[] {
+function getFallbackWatchDirectories(
+  directoryPath: string,
+  projectDirectory: string,
+  ignorePatterns: string[],
+): string[] {
   const directories = new Set<string>();
   collectWatchDirectories(directoryPath, projectDirectory, ignorePatterns, directories);
 
@@ -277,7 +312,10 @@ function getFallbackWatchDirectories(directoryPath: string, projectDirectory: st
  * @param ignorePatterns Additional or default ignore patterns to apply before hashing.
  * @returns A gate that reports whether watched paths changed by content rather than by filesystem event alone.
  */
-export function createContentChangeGate(projectDirectory: string, ignorePatterns: string[] = DEFAULT_IGNORES): ContentChangeGate {
+export function createContentChangeGate(
+  projectDirectory: string,
+  ignorePatterns: string[] = DEFAULT_IGNORES,
+): ContentChangeGate {
   const normalizedIgnores = normalizeIgnorePatterns(ignorePatterns);
   const hashes = new Map<string, string | undefined>();
 
@@ -286,7 +324,10 @@ export function createContentChangeGate(projectDirectory: string, ignorePatterns
       const changedPaths = [...paths];
       const collected = collectWatchedContentPaths(changedPaths, projectDirectory, normalizedIgnores);
       for (const filePath of [...hashes.keys()]) {
-        if (changedPaths.some((path) => filePath === path || filePath.startsWith(`${path}${sep}`)) && !collected.has(filePath)) {
+        if (
+          changedPaths.some((path) => filePath === path || filePath.startsWith(`${path}${sep}`)) &&
+          !collected.has(filePath)
+        ) {
           hashes.delete(filePath);
         }
       }
@@ -297,8 +338,13 @@ export function createContentChangeGate(projectDirectory: string, ignorePatterns
     hasMeaningfulChange(paths) {
       const changedPaths = [...paths];
       const collected = collectWatchedContentPaths(changedPaths, projectDirectory, normalizedIgnores);
-      if ([...hashes.keys()].some((filePath) =>
-        changedPaths.some((path) => filePath === path || filePath.startsWith(`${path}${sep}`)) && !collected.has(filePath))) {
+      if (
+        [...hashes.keys()].some(
+          (filePath) =>
+            changedPaths.some((path) => filePath === path || filePath.startsWith(`${path}${sep}`)) &&
+            !collected.has(filePath),
+        )
+      ) {
         return true;
       }
       for (const filePath of collected) {
@@ -316,7 +362,10 @@ export function createContentChangeGate(projectDirectory: string, ignorePatterns
 }
 
 function getWatchTargets(projectDirectory: string): string[] {
-  return [join(projectDirectory, 'src'), ...WATCH_FILES.map((fileName) => join(projectDirectory, fileName)).filter((target) => existsSync(target))];
+  return [
+    join(projectDirectory, 'src'),
+    ...WATCH_FILES.map((fileName) => join(projectDirectory, fileName)).filter((target) => existsSync(target)),
+  ];
 }
 
 function stopChild(child: ChildProcess | undefined, shutdownTimeoutMs = DEFAULT_CHILD_SHUTDOWN_TIMEOUT_MS): void {
@@ -345,9 +394,17 @@ function buildNodeAppArgs(env: NodeJS.ProcessEnv, appArgs: string[], reactVite: 
   const colorTtyImport = env[PRETTY_TTY_COLOR_ENV] === '1' ? ['--import', getPreserveColorTtyImport()] : [];
   const studioDevtoolsImport = createStudioDevtoolsNodeImport(env);
 
-  return ['--env-file=.env', ...colorTtyImport, ...studioDevtoolsImport, '--import', 'tsx',
-    ...(reactVite ? [join(dirname(dirname(fileURLToPath(import.meta.url))), 'cli.js'), '__react-vite-app'] : ['src/main.ts']),
-    ...appArgs];
+  return [
+    '--env-file=.env',
+    ...colorTtyImport,
+    ...studioDevtoolsImport,
+    '--import',
+    'tsx',
+    ...(reactVite
+      ? [join(dirname(dirname(fileURLToPath(import.meta.url))), 'cli.js'), '__react-vite-app']
+      : ['src/main.ts']),
+    ...appArgs,
+  ];
 }
 
 function buildBunAppArgs(env: NodeJS.ProcessEnv, appArgs: string[]): string[] {
@@ -356,7 +413,12 @@ function buildBunAppArgs(env: NodeJS.ProcessEnv, appArgs: string[]): string[] {
   return [...colorTtyPreload, 'src/main.ts', ...appArgs];
 }
 
-function buildAppCommand(runtime: DevRunnerRuntime, env: NodeJS.ProcessEnv, appArgs: string[], reactVite: boolean): { args: string[]; command: string } {
+function buildAppCommand(
+  runtime: DevRunnerRuntime,
+  env: NodeJS.ProcessEnv,
+  appArgs: string[],
+  reactVite: boolean,
+): { args: string[]; command: string } {
   switch (runtime) {
     case 'bun':
       return { command: 'bun', args: buildBunAppArgs(env, appArgs) };
@@ -378,7 +440,8 @@ function readDevScriptHeader(projectDirectory: string): string {
     };
     const name = typeof manifest.name === 'string' && manifest.name.length > 0 ? manifest.name : fallbackName;
     const version = typeof manifest.version === 'string' && manifest.version.length > 0 ? `@${manifest.version}` : '';
-    const devScript = typeof manifest.scripts?.dev === 'string' && manifest.scripts.dev.length > 0 ? manifest.scripts.dev : 'fluo dev';
+    const devScript =
+      typeof manifest.scripts?.dev === 'string' && manifest.scripts.dev.length > 0 ? manifest.scripts.dev : 'fluo dev';
 
     return `> ${name}${version} dev ${projectDirectory}\n> ${devScript}\n\n`;
   } catch (_error: unknown) {
@@ -413,8 +476,9 @@ export async function runNodeRestartRunner(options: NodeRestartRunnerOptions): P
   const watchTarget = options.watchTarget ?? watch;
   const appArgs = options.appArgs ?? [];
   const debounceMs = options.debounceMs ?? Number(env.FLUO_DEV_RELOAD_DEBOUNCE_MS ?? DEFAULT_DEBOUNCE_MS);
-  const childShutdownTimeoutMs = Number(env.FLUO_DEV_CHILD_SHUTDOWN_TIMEOUT_MS
-    ?? (options.reactVite ? 12_000 : DEFAULT_CHILD_SHUTDOWN_TIMEOUT_MS));
+  const childShutdownTimeoutMs = Number(
+    env.FLUO_DEV_CHILD_SHUTDOWN_TIMEOUT_MS ?? (options.reactVite ? 12_000 : DEFAULT_CHILD_SHUTDOWN_TIMEOUT_MS),
+  );
   const ignorePatterns = parseIgnorePatterns(env);
   const gate = createContentChangeGate(projectDirectory, ignorePatterns);
   const sourceDirectory = join(projectDirectory, 'src');
@@ -449,12 +513,13 @@ export async function runNodeRestartRunner(options: NodeRestartRunnerOptions): P
       env,
       stdio: 'inherit' as const,
     };
-    child = options.reactVite && runnerRuntime === 'node' && !options.spawnChild
-      ? spawn(appCommand.command, appCommand.args, {
-        ...spawnOptions,
-        stdio: ['inherit', 'inherit', 'inherit', 'ipc'],
-      })
-      : spawnChild(appCommand.command, appCommand.args, spawnOptions);
+    child =
+      options.reactVite && runnerRuntime === 'node' && !options.spawnChild
+        ? spawn(appCommand.command, appCommand.args, {
+            ...spawnOptions,
+            stdio: ['inherit', 'inherit', 'inherit', 'ipc'],
+          })
+        : spawnChild(appCommand.command, appCommand.args, spawnOptions);
     if (options.reactVite && runnerRuntime === 'node') {
       child.on('message', (message: unknown) => {
         if (typeof message !== 'object' || message === null || !('type' in message)) {
@@ -462,18 +527,31 @@ export async function runNodeRestartRunner(options: NodeRestartRunnerOptions): P
         }
         if (message.type === 'fluo:react-vite-host-ready') {
           booted = true;
-        } else if (message.type === 'fluo:react-vite-app-ready'
-          && 'generation' in message && typeof message.generation === 'number' && message.generation > 0) {
+        } else if (
+          message.type === 'fluo:react-vite-app-ready' &&
+          'generation' in message &&
+          typeof message.generation === 'number' &&
+          message.generation > 0
+        ) {
           publishStudioLifecycleEvent(env, runnerRuntime, 'restart', {
             phase: 'started',
             reason: 'React dev app generation ready',
           });
-        } else if (message.type === 'fluo:react-vite-hmr-file' && 'file' in message
-          && typeof message.file === 'string' && message.file.startsWith(sourcePrefix)) {
+        } else if (
+          message.type === 'fluo:react-vite-hmr-file' &&
+          'file' in message &&
+          typeof message.file === 'string' &&
+          message.file.startsWith(sourcePrefix)
+        ) {
           viteOwnedFiles.add(message.file);
-        } else if (message.type === 'fluo:react-vite-hmr-observed'
-          && 'file' in message && typeof message.file === 'string' && message.file.startsWith(sourcePrefix)
-          && 'digest' in message && typeof message.digest === 'string') {
+        } else if (
+          message.type === 'fluo:react-vite-hmr-observed' &&
+          'file' in message &&
+          typeof message.file === 'string' &&
+          message.file.startsWith(sourcePrefix) &&
+          'digest' in message &&
+          typeof message.digest === 'string'
+        ) {
           viteObservedHashes.set(message.file, message.digest);
         } else if (message.type === 'fluo:react-vite-hmr-files' && 'files' in message && Array.isArray(message.files)) {
           for (const file of message.files) {
@@ -481,9 +559,14 @@ export async function runNodeRestartRunner(options: NodeRestartRunnerOptions): P
               viteOwnedFiles.add(file);
             }
           }
-        } else if (message.type === 'fluo:react-vite-server-files' && 'files' in message && Array.isArray(message.files)) {
-          serverOwnedFiles = new Set(message.files.filter((file): file is string =>
-            typeof file === 'string' && file.startsWith(sourcePrefix)));
+        } else if (
+          message.type === 'fluo:react-vite-server-files' &&
+          'files' in message &&
+          Array.isArray(message.files)
+        ) {
+          serverOwnedFiles = new Set(
+            message.files.filter((file): file is string => typeof file === 'string' && file.startsWith(sourcePrefix)),
+          );
         }
       });
     }
@@ -548,9 +631,13 @@ export async function runNodeRestartRunner(options: NodeRestartRunnerOptions): P
         return;
       }
 
-      const viteOnly = options.reactVite && runnerRuntime === 'node' && child !== undefined
-        && restartPaths.every((path) => viteOwnedFiles.has(path.split(sep).join('/'))
-          && !serverOwnedFiles.has(path.split(sep).join('/')));
+      const viteOnly =
+        options.reactVite &&
+        runnerRuntime === 'node' &&
+        child !== undefined &&
+        restartPaths.every(
+          (path) => viteOwnedFiles.has(path.split(sep).join('/')) && !serverOwnedFiles.has(path.split(sep).join('/')),
+        );
       if (viteOnly) {
         for (const path of restartPaths) {
           const file = path.split(sep).join('/');
@@ -562,9 +649,16 @@ export async function runNodeRestartRunner(options: NodeRestartRunnerOptions): P
         gate.commitBaseline(restartPaths);
         return;
       }
-      const serverOnly = options.reactVite && runnerRuntime === 'node' && child && booted
-        && restartPaths.every((path) => path.startsWith(sourceDirectory + sep)
-          && (serverOwnedFiles.has(path.split(sep).join('/')) || !viteOwnedFiles.has(path.split(sep).join('/'))));
+      const serverOnly =
+        options.reactVite &&
+        runnerRuntime === 'node' &&
+        child &&
+        booted &&
+        restartPaths.every(
+          (path) =>
+            path.startsWith(sourceDirectory + sep) &&
+            (serverOwnedFiles.has(path.split(sep).join('/')) || !viteOwnedFiles.has(path.split(sep).join('/'))),
+        );
       if (serverOnly) {
         const epoch = advanceStudioEpoch(env);
         publishStudioLifecycleEvent(env, runnerRuntime, 'restart', {
@@ -582,7 +676,9 @@ export async function runNodeRestartRunner(options: NodeRestartRunnerOptions): P
       }
 
       if (env[SHOW_NODE_RESTART_NOTICE_ENV] === '1') {
-        stdout.write(`[fluo] restarting after content change: ${relative(projectDirectory, restartPaths[restartPaths.length - 1] ?? projectDirectory)}\n`);
+        stdout.write(
+          `[fluo] restarting after content change: ${relative(projectDirectory, restartPaths[restartPaths.length - 1] ?? projectDirectory)}\n`,
+        );
       }
       advanceStudioEpoch(env);
       publishStudioLifecycleEvent(env, runnerRuntime, 'restart', {
@@ -716,7 +812,10 @@ export async function runNodeRestartRunner(options: NodeRestartRunnerOptions): P
     const watchedFallbackDirectories = new Set<string>();
 
     const watchFallbackDirectory = (directoryPath: string): boolean => {
-      if (watchedFallbackDirectories.has(directoryPath) || shouldIgnorePath(directoryPath, projectDirectory, ignorePatterns)) {
+      if (
+        watchedFallbackDirectories.has(directoryPath) ||
+        shouldIgnorePath(directoryPath, projectDirectory, ignorePatterns)
+      ) {
         return false;
       }
 
@@ -727,7 +826,10 @@ export async function runNodeRestartRunner(options: NodeRestartRunnerOptions): P
         scheduleRestart(changedPath, resolveOnce, cleanup);
 
         for (const nextDirectoryPath of getFallbackWatchDirectories(changedPath, projectDirectory, ignorePatterns)) {
-          if (watchedFallbackDirectories.has(nextDirectoryPath) || shouldIgnorePath(nextDirectoryPath, projectDirectory, ignorePatterns)) {
+          if (
+            watchedFallbackDirectories.has(nextDirectoryPath) ||
+            shouldIgnorePath(nextDirectoryPath, projectDirectory, ignorePatterns)
+          ) {
             continue;
           }
           if (!watchFallbackDirectory(nextDirectoryPath)) {
@@ -742,7 +844,9 @@ export async function runNodeRestartRunner(options: NodeRestartRunnerOptions): P
         return true;
       } catch (error: unknown) {
         watchedFallbackDirectories.delete(directoryPath);
-        stderr.write(`[fluo] unable to watch ${directoryPath}: ${error instanceof Error ? error.message : String(error)}\n`);
+        stderr.write(
+          `[fluo] unable to watch ${directoryPath}: ${error instanceof Error ? error.message : String(error)}\n`,
+        );
         return false;
       }
     };

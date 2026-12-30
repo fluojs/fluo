@@ -53,7 +53,11 @@ function waitForAnyOutput(child: ChildProcess, output: string[], expected: reado
     };
     const onExit = (code: number | null) => {
       cleanup();
-      reject(new Error(`Typegen process exited with ${String(code)} before ${expected.join(' or ')}. Output:\n${output.join('')}`));
+      reject(
+        new Error(
+          `Typegen process exited with ${String(code)} before ${expected.join(' or ')}. Output:\n${output.join('')}`,
+        ),
+      );
     };
     const onError = (error: Error) => {
       cleanup();
@@ -148,21 +152,15 @@ describe('fluo typegen native module process lifecycle', () => {
     await writeFile(modulePath, nativeApplicationSource(), 'utf8');
     await writeFile(routerPath, nativeRouterSource('/products'), 'utf8');
     const output: string[] = [];
-    const child = spawn(process.execPath, [
-      '--import',
-      tsxImport,
-      cliPath,
-      'typegen',
-      modulePath,
-      '--output',
-      outputPath,
-      '--watch',
-      '--no-update-check',
-    ], {
-      cwd: join(fixturesDirectory, '../../../..'),
-      env: { ...process.env, TSX_TSCONFIG_PATH: join(fixturesDirectory, 'tsconfig.json') },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
+    const child = spawn(
+      process.execPath,
+      ['--import', tsxImport, cliPath, 'typegen', modulePath, '--output', outputPath, '--watch', '--no-update-check'],
+      {
+        cwd: join(fixturesDirectory, '../../../..'),
+        env: { ...process.env, TSX_TSCONFIG_PATH: join(fixturesDirectory, 'tsconfig.json') },
+        stdio: ['ignore', 'pipe', 'pipe'],
+      },
+    );
     const onOutput = (chunk: Buffer) => output.push(chunk.toString());
     child.stdout?.on('data', onOutput);
     child.stderr?.on('data', onOutput);

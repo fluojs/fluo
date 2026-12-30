@@ -15,10 +15,12 @@ const TYPESCRIPT_MODULE_EXTENSIONS = new Set(['.ts', '.tsx', '.mts', '.cts']);
 const TYPEGEN_MODULE_IDS = ['@fluojs/react', '@fluojs/react/typegen', '@fluojs/runtime'] as const;
 
 function isModuleNotFoundError(error: unknown): boolean {
-  return typeof error === 'object'
-    && error !== null
-    && 'code' in error
-    && (error.code === 'MODULE_NOT_FOUND' || error.code === 'ERR_MODULE_NOT_FOUND');
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    (error.code === 'MODULE_NOT_FOUND' || error.code === 'ERR_MODULE_NOT_FOUND')
+  );
 }
 
 function resolveProjectModuleUrl(moduleId: string, cwd: string): string {
@@ -43,7 +45,10 @@ function requireNamespace(owner: object, name: string): object {
   return value;
 }
 
-async function importNativeTypegenGraph(modulePath: string, cwd: string): Promise<{
+async function importNativeTypegenGraph(
+  modulePath: string,
+  cwd: string,
+): Promise<{
   readonly application: object;
   readonly modules: ReactTypegenModules;
 }> {
@@ -75,13 +80,11 @@ async function importNativeTypegenGraph(modulePath: string, cwd: string): Promis
  * @param cwd Consumer project directory.
  * @returns Complete deterministic generated source.
  */
-export async function createProcessIsolatedTypegenSource(
-  parsed: ParsedTypegenArgs,
-  cwd: string,
-): Promise<string> {
+export async function createProcessIsolatedTypegenSource(parsed: ParsedTypegenArgs, cwd: string): Promise<string> {
   const modulePath = resolve(cwd, parsed.modulePath);
   if (TYPESCRIPT_MODULE_EXTENSIONS.has(extname(modulePath))) {
-    const tsconfigPath = parsed.tsconfigPath === undefined ? findTypegenTsconfig(modulePath) : resolve(cwd, parsed.tsconfigPath);
+    const tsconfigPath =
+      parsed.tsconfigPath === undefined ? findTypegenTsconfig(modulePath) : resolve(cwd, parsed.tsconfigPath);
     const modules = await loadReactTypegenModules(cwd, tsconfigPath ?? false);
     return createTypegenSource({ cwd, modules, parsed });
   }

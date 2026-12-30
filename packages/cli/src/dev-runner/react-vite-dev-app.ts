@@ -31,7 +31,9 @@ export async function runReactViteDevApp(
   const stderr = options.stderr ?? process.stderr;
   const stdout = options.stdout ?? process.stdout;
   let interrupt: () => void = () => undefined;
-  const interrupted = new Promise<void>((resolve) => { interrupt = resolve; });
+  const interrupted = new Promise<void>((resolve) => {
+    interrupt = resolve;
+  });
   let stopping = false;
   let appUrl: URL | undefined;
   const onSignal = () => {
@@ -56,57 +58,73 @@ export async function runReactViteDevApp(
       outgoing.end('React dev server is restarting. Retry after readiness.\n');
       return;
     }
-    const upstream = request({
-      agent: false,
-      hostname: target.hostname,
-      headers: { ...incoming.headers, connection: 'close' },
-      method: incoming.method,
-      path: incoming.url ?? '/',
-      port: target.port,
-    }, (response) => {
-      const status = response.statusCode ?? 502;
-      const headers = { ...response.headers };
-      const contentType = headers['content-type']?.split(';')[0]?.trim().toLowerCase();
-      const noTransform = [incoming.headers['cache-control'], headers['cache-control']]
-        .some((value) => value?.split(',').some((directive) => directive.trim().toLowerCase() === 'no-transform'));
-      const eligible = incoming.method !== 'HEAD' && status >= 200 && ![204, 205, 206, 304].includes(status)
-        && !incoming.headers.range && !headers['content-range'] && !headers['content-encoding'] && !noTransform
-        && (contentType === 'text/javascript' || contentType === 'application/javascript'
-          || contentType === 'text/css' || contentType === 'application/ecmascript' || contentType === 'text/ecmascript');
-      if (eligible) {
-        const vary = headers.vary?.split(',').map((field) => field.trim()) ?? [];
-        if (!vary.some((field) => field === '*' || field.toLowerCase() === 'accept-encoding')) {
-          headers.vary = [...vary, 'Accept-Encoding'].join(', ');
-        }
-        const qualities = new Map<string, number>();
-        for (const candidate of incoming.headers['accept-encoding']?.split(',') ?? []) {
-          const [name, ...parameters] = candidate.trim().toLowerCase().split(';');
-          const quality = parameters.find((parameter) => parameter.trim().startsWith('q='))?.trim().slice(2);
-          if (name && (quality === undefined || /^(?:0(?:\.\d{0,3})?|1(?:\.0{0,3})?)$/u.test(quality))) {
-            qualities.set(name, quality === undefined ? 1 : Number(quality));
+    const upstream = request(
+      {
+        agent: false,
+        hostname: target.hostname,
+        headers: { ...incoming.headers, connection: 'close' },
+        method: incoming.method,
+        path: incoming.url ?? '/',
+        port: target.port,
+      },
+      (response) => {
+        const status = response.statusCode ?? 502;
+        const headers = { ...response.headers };
+        const contentType = headers['content-type']?.split(';')[0]?.trim().toLowerCase();
+        const noTransform = [incoming.headers['cache-control'], headers['cache-control']].some((value) =>
+          value?.split(',').some((directive) => directive.trim().toLowerCase() === 'no-transform'),
+        );
+        const eligible =
+          incoming.method !== 'HEAD' &&
+          status >= 200 &&
+          ![204, 205, 206, 304].includes(status) &&
+          !incoming.headers.range &&
+          !headers['content-range'] &&
+          !headers['content-encoding'] &&
+          !noTransform &&
+          (contentType === 'text/javascript' ||
+            contentType === 'application/javascript' ||
+            contentType === 'text/css' ||
+            contentType === 'application/ecmascript' ||
+            contentType === 'text/ecmascript');
+        if (eligible) {
+          const vary = headers.vary?.split(',').map((field) => field.trim()) ?? [];
+          if (!vary.some((field) => field === '*' || field.toLowerCase() === 'accept-encoding')) {
+            headers.vary = [...vary, 'Accept-Encoding'].join(', ');
+          }
+          const qualities = new Map<string, number>();
+          for (const candidate of incoming.headers['accept-encoding']?.split(',') ?? []) {
+            const [name, ...parameters] = candidate.trim().toLowerCase().split(';');
+            const quality = parameters
+              .find((parameter) => parameter.trim().startsWith('q='))
+              ?.trim()
+              .slice(2);
+            if (name && (quality === undefined || /^(?:0(?:\.\d{0,3})?|1(?:\.0{0,3})?)$/u.test(quality))) {
+              qualities.set(name, quality === undefined ? 1 : Number(quality));
+            }
+          }
+          const gzipQuality = qualities.get('gzip') ?? qualities.get('*') ?? 0;
+          const identityQuality = qualities.get('identity') ?? (qualities.get('*') === 0 ? 0 : 1);
+          if (gzipQuality > 0 && gzipQuality >= identityQuality) {
+            headers['content-encoding'] = 'gzip';
+            delete headers['content-length'];
+            if (headers.etag && !headers.etag.startsWith('W/')) headers.etag = `W/${headers.etag}`;
+            outgoing.writeHead(status, headers);
+            pipeline(response, createGzip({ flush: constants.Z_SYNC_FLUSH }), outgoing, () => undefined);
+            return;
+          }
+          if (identityQuality === 0) {
+            response.destroy();
+            upstream.destroy();
+            outgoing.writeHead(406, { vary: headers.vary });
+            outgoing.end();
+            return;
           }
         }
-        const gzipQuality = qualities.get('gzip') ?? qualities.get('*') ?? 0;
-        const identityQuality = qualities.get('identity') ?? (qualities.get('*') === 0 ? 0 : 1);
-        if (gzipQuality > 0 && gzipQuality >= identityQuality) {
-          headers['content-encoding'] = 'gzip';
-          delete headers['content-length'];
-          if (headers.etag && !headers.etag.startsWith('W/')) headers.etag = `W/${headers.etag}`;
-          outgoing.writeHead(status, headers);
-          pipeline(response, createGzip({ flush: constants.Z_SYNC_FLUSH }), outgoing, () => undefined);
-          return;
-        }
-        if (identityQuality === 0) {
-          response.destroy();
-          upstream.destroy();
-          outgoing.writeHead(406, { vary: headers.vary });
-          outgoing.end();
-          return;
-        }
-      }
-      outgoing.writeHead(status, headers);
-      pipeline(response, outgoing, () => undefined);
-    });
+        outgoing.writeHead(status, headers);
+        pipeline(response, outgoing, () => undefined);
+      },
+    );
     outgoing.once('close', () => {
       if (!outgoing.writableEnded) upstream.destroy();
     });
@@ -151,22 +169,38 @@ export async function runReactViteDevApp(
     try {
       const entry: unknown = await vite.ssrLoadModule('/src/main.ts');
       if (stopping || generation !== desiredGeneration) return;
-      if (typeof entry !== 'object' || entry === null || !('startReactViteApp' in entry) || typeof entry.startReactViteApp !== 'function') {
+      if (
+        typeof entry !== 'object' ||
+        entry === null ||
+        !('startReactViteApp' in entry) ||
+        typeof entry.startReactViteApp !== 'function'
+      ) {
         throw new Error('The generated React entry must export startReactViteApp for fluo dev.');
       }
       const app: unknown = await entry.startReactViteApp(vite, gateway);
-      if (typeof app !== 'object' || app === null || !('close' in app) || typeof app.close !== 'function'
-        || !('url' in app) || typeof app.url !== 'string') {
+      if (
+        typeof app !== 'object' ||
+        app === null ||
+        !('close' in app) ||
+        typeof app.close !== 'function' ||
+        !('url' in app) ||
+        typeof app.url !== 'string'
+      ) {
         throw new Error('The generated React application must expose its shutdown lifecycle and listener URL.');
       }
       const close = app.close;
-      closeApp = async () => { await close.call(app); };
+      closeApp = async () => {
+        await close.call(app);
+      };
       if (stopping || generation !== desiredGeneration) return;
-      const pageModules = 'developmentPageModules' in entry && Array.isArray(entry.developmentPageModules)
-        ? new Set(entry.developmentPageModules
-          .filter((module): module is string => typeof module === 'string' && /^\.\//u.test(module))
-          .map((module) => join(projectDirectory, 'src', module.slice(2))))
-        : new Set<string>();
+      const pageModules =
+        'developmentPageModules' in entry && Array.isArray(entry.developmentPageModules)
+          ? new Set(
+              entry.developmentPageModules
+                .filter((module): module is string => typeof module === 'string' && /^\.\//u.test(module))
+                .map((module) => join(projectDirectory, 'src', module.slice(2))),
+            )
+          : new Set<string>();
       for (const file of pageModules) {
         await vite.transformRequest(`/${relative(projectDirectory, file).split(sep).join('/')}`);
       }
@@ -222,12 +256,19 @@ export async function runReactViteDevApp(
   };
   const onMessage = (message: unknown) => {
     if (!vite || stopping || typeof message !== 'object' || message === null || !('type' in message)) return;
-    if (message.type === 'fluo:react-vite-hmr-reconcile'
-      && 'file' in message && typeof message.file === 'string' && message.file.startsWith(sourcePrefix)) {
+    if (
+      message.type === 'fluo:react-vite-hmr-reconcile' &&
+      'file' in message &&
+      typeof message.file === 'string' &&
+      message.file.startsWith(sourcePrefix)
+    ) {
       vite.watcher.emit('change', message.file.split('/').join(sep));
-    } else if (message.type === 'fluo:react-vite-server-restart'
-      && 'files' in message && Array.isArray(message.files)
-      && message.files.every((file) => typeof file === 'string' && file.startsWith(sourcePrefix))) {
+    } else if (
+      message.type === 'fluo:react-vite-server-restart' &&
+      'files' in message &&
+      Array.isArray(message.files) &&
+      message.files.every((file) => typeof file === 'string' && file.startsWith(sourcePrefix))
+    ) {
       for (const file of message.files) {
         const modules = vite.moduleGraph.getModulesByFile(file);
         if (modules) for (const module of modules) vite.moduleGraph.invalidateModule(module);
@@ -247,7 +288,9 @@ export async function runReactViteDevApp(
         data: {
           status: 'restarting',
           generation: desiredGeneration,
-          reason: reloadDocument ? 'Shared server/client graph changed; reloading after readiness.' : 'Server graph changed; retaining document.',
+          reason: reloadDocument
+            ? 'Shared server/client graph changed; reloading after readiness.'
+            : 'Server graph changed; retaining document.',
         },
       });
       restartInFlight = restartInFlight.then(processRestarts);
@@ -314,7 +357,7 @@ export async function runReactViteDevApp(
     }
     try {
       if (gateway.listening) {
-        await new Promise<void>((resolve, reject) => gateway.close((error) => error ? reject(error) : resolve()));
+        await new Promise<void>((resolve, reject) => gateway.close((error) => (error ? reject(error) : resolve())));
       }
     } catch (error) {
       stderr.write(`[fluo] React dev HTTP shutdown failed: ${String(error)}\n`);

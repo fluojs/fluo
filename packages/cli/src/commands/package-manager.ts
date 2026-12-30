@@ -56,7 +56,12 @@ export function detectPackageManager(options: { cwd: string; env: NodeJS.Process
 
   while (true) {
     const manifestPath = join(current, 'package.json');
-    const manifest = current === startDirectory && options.manifest ? options.manifest : existsSync(manifestPath) ? readJsonFile(manifestPath) : undefined;
+    const manifest =
+      current === startDirectory && options.manifest
+        ? options.manifest
+        : existsSync(manifestPath)
+          ? readJsonFile(manifestPath)
+          : undefined;
     const manifestManager = manifest ? packageManagerFromManifest(manifest) : undefined;
     if (manifestManager) {
       return manifestManager;

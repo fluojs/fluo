@@ -83,47 +83,43 @@ afterEach(async () => {
 });
 
 describe('fluo typegen', () => {
-  it.each(['direct path', 'symlink'] as const)('rejects a %s output alias to the application module', async (aliasKind) => {
-    // Given
-    const fixture = await createFixture();
-    const sourceDirectory = await mkdtemp(join(dirname(fixtureModulePath), 'typegen-output-alias-'));
-    tempDirectories.push(sourceDirectory);
-    const modulePath = join(sourceDirectory, 'app.module.ts');
-    const source = await readFile(fixtureModulePath, 'utf8');
-    await writeFile(modulePath, source, 'utf8');
-    const outputPath = aliasKind === 'direct path'
-      ? modulePath
-      : join(sourceDirectory, 'react-pages.ts');
-    if (aliasKind === 'symlink') {
-      await symlink(modulePath, outputPath);
-    }
-    const loadReactTypegenModules = vi.fn(fixture.runtime.loadReactTypegenModules);
+  it.each(['direct path', 'symlink'] as const)(
+    'rejects a %s output alias to the application module',
+    async (aliasKind) => {
+      // Given
+      const fixture = await createFixture();
+      const sourceDirectory = await mkdtemp(join(dirname(fixtureModulePath), 'typegen-output-alias-'));
+      tempDirectories.push(sourceDirectory);
+      const modulePath = join(sourceDirectory, 'app.module.ts');
+      const source = await readFile(fixtureModulePath, 'utf8');
+      await writeFile(modulePath, source, 'utf8');
+      const outputPath = aliasKind === 'direct path' ? modulePath : join(sourceDirectory, 'react-pages.ts');
+      if (aliasKind === 'symlink') {
+        await symlink(modulePath, outputPath);
+      }
+      const loadReactTypegenModules = vi.fn(fixture.runtime.loadReactTypegenModules);
 
-    // When
-    const exitCode = await runTypegenCommand([
-      modulePath,
-      '--output',
-      outputPath,
-    ], { ...fixture.runtime, loadReactTypegenModules });
+      // When
+      const exitCode = await runTypegenCommand([modulePath, '--output', outputPath], {
+        ...fixture.runtime,
+        loadReactTypegenModules,
+      });
 
-    // Then
-    expect(exitCode).toBe(1);
-    expect(fixture.stdout).toEqual([]);
-    expect(fixture.stderr).toHaveLength(1);
-    expect(loadReactTypegenModules).not.toHaveBeenCalled();
-    expect(await readFile(modulePath, 'utf8')).toBe(source);
-  });
+      // Then
+      expect(exitCode).toBe(1);
+      expect(fixture.stdout).toEqual([]);
+      expect(fixture.stderr).toHaveLength(1);
+      expect(loadReactTypegenModules).not.toHaveBeenCalled();
+      expect(await readFile(modulePath, 'utf8')).toBe(source);
+    },
+  );
 
   it('creates a deterministic artifact from the compiled React page catalog', async () => {
     // Given
     const fixture = await createFixture();
 
     // When
-    const exitCode = await runTypegenCommand([
-      fixtureModulePath,
-      '--output',
-      fixture.outputPath,
-    ], fixture.runtime);
+    const exitCode = await runTypegenCommand([fixtureModulePath, '--output', fixture.outputPath], fixture.runtime);
 
     // Then
     expect(fixture.stderr).toEqual([]);
@@ -166,13 +162,17 @@ describe('fluo typegen', () => {
     const fixture = await createFixture();
     await generateFixture(fixture);
     const consumerPath = join(fixture.cwd, 'valid-consumer.ts');
-    await writeFile(consumerPath, [
-      "import { reactPageRoutes, type ReactPageParams, type ReactPageRouteId } from './generated/react-pages.js';",
-      `const routeId: ReactPageRouteId = ${JSON.stringify(dynamicRouteId)};`,
-      `const params: ReactPageParams<typeof routeId> = { productId: 'sku-42' };`,
-      `reactPageRoutes[${JSON.stringify(staticRouteId)}].href();`,
-      'reactPageRoutes[routeId].href(params);',
-    ].join('\n'), 'utf8');
+    await writeFile(
+      consumerPath,
+      [
+        "import { reactPageRoutes, type ReactPageParams, type ReactPageRouteId } from './generated/react-pages.js';",
+        `const routeId: ReactPageRouteId = ${JSON.stringify(dynamicRouteId)};`,
+        `const params: ReactPageParams<typeof routeId> = { productId: 'sku-42' };`,
+        `reactPageRoutes[${JSON.stringify(staticRouteId)}].href();`,
+        'reactPageRoutes[routeId].href(params);',
+      ].join('\n'),
+      'utf8',
+    );
 
     // When
     const diagnostics = compile(consumerPath);
@@ -186,12 +186,16 @@ describe('fluo typegen', () => {
     const fixture = await createFixture();
     await generateFixture(fixture);
     const consumerPath = join(fixture.cwd, 'invalid-consumer.ts');
-    await writeFile(consumerPath, [
-      "import { reactPageRoutes } from './generated/react-pages.js';",
-      `reactPageRoutes[${JSON.stringify(dynamicRouteId)}].href();`,
-      `reactPageRoutes[${JSON.stringify(staticRouteId)}].href({});`,
-      'reactPageRoutes["GET /missing MissingRouter missing"];',
-    ].join('\n'), 'utf8');
+    await writeFile(
+      consumerPath,
+      [
+        "import { reactPageRoutes } from './generated/react-pages.js';",
+        `reactPageRoutes[${JSON.stringify(dynamicRouteId)}].href();`,
+        `reactPageRoutes[${JSON.stringify(staticRouteId)}].href({});`,
+        'reactPageRoutes["GET /missing MissingRouter missing"];',
+      ].join('\n'),
+      'utf8',
+    );
 
     // When
     const diagnostics = compile(consumerPath);
@@ -208,11 +212,17 @@ describe('fluo typegen', () => {
     fixture.stdout.splice(0);
 
     // When
-    const updateExitCode = await runTypegenCommand([fixtureModulePath, '--output', fixture.outputPath], fixture.runtime);
+    const updateExitCode = await runTypegenCommand(
+      [fixtureModulePath, '--output', fixture.outputPath],
+      fixture.runtime,
+    );
     const updated = await readFile(fixture.outputPath, 'utf8');
     const updateOutput = fixture.stdout.join('');
     fixture.stdout.splice(0);
-    const unchangedExitCode = await runTypegenCommand([fixtureModulePath, '--output', fixture.outputPath], fixture.runtime);
+    const unchangedExitCode = await runTypegenCommand(
+      [fixtureModulePath, '--output', fixture.outputPath],
+      fixture.runtime,
+    );
 
     // Then
     expect(updateExitCode).toBe(0);
@@ -231,12 +241,10 @@ describe('fluo typegen', () => {
     fixture.stdout.splice(0);
 
     // When: CI runs non-mutating check mode.
-    const exitCode = await runTypegenCommand([
-      fixtureModulePath,
-      '--output',
-      fixture.outputPath,
-      '--check',
-    ], fixture.runtime);
+    const exitCode = await runTypegenCommand(
+      [fixtureModulePath, '--output', fixture.outputPath, '--check'],
+      fixture.runtime,
+    );
 
     // Then: the check succeeds, reports UNCHANGED, and preserves the file timestamp.
     expect(exitCode).toBe(0);
@@ -250,12 +258,10 @@ describe('fluo typegen', () => {
     const fixture = await createFixture();
 
     // When: CI checks the missing target.
-    const exitCode = await runTypegenCommand([
-      fixtureModulePath,
-      '--output',
-      fixture.outputPath,
-      '--check',
-    ], fixture.runtime);
+    const exitCode = await runTypegenCommand(
+      [fixtureModulePath, '--output', fixture.outputPath, '--check'],
+      fixture.runtime,
+    );
 
     // Then: the missing status has its stable exit code and no target is written.
     expect(exitCode).toBe(2);
@@ -273,12 +279,10 @@ describe('fluo typegen', () => {
     fixture.stdout.splice(0);
 
     // When: CI checks the stale artifact.
-    const exitCode = await runTypegenCommand([
-      fixtureModulePath,
-      '--output',
-      fixture.outputPath,
-      '--check',
-    ], fixture.runtime);
+    const exitCode = await runTypegenCommand(
+      [fixtureModulePath, '--output', fixture.outputPath, '--check'],
+      fixture.runtime,
+    );
 
     // Then: stale output is actionable and remains untouched.
     expect(exitCode).toBe(3);
@@ -295,12 +299,10 @@ describe('fluo typegen', () => {
     fixture.stdout.splice(0);
 
     // When: CI checks the malformed target.
-    const exitCode = await runTypegenCommand([
-      fixtureModulePath,
-      '--output',
-      fixture.outputPath,
-      '--check',
-    ], fixture.runtime);
+    const exitCode = await runTypegenCommand(
+      [fixtureModulePath, '--output', fixture.outputPath, '--check'],
+      fixture.runtime,
+    );
 
     // Then: malformed output has a dedicated diagnostic and exit code.
     expect(exitCode).toBe(4);
@@ -313,17 +315,18 @@ describe('fluo typegen', () => {
     // Given: the target was generated by a newer artifact schema.
     const fixture = await createFixture();
     await generateFixture(fixture);
-    const unsupported = (await readFile(fixture.outputPath, 'utf8')).replace(/Artifact version: \d+\./u, 'Artifact version: 99.');
+    const unsupported = (await readFile(fixture.outputPath, 'utf8')).replace(
+      /Artifact version: \d+\./u,
+      'Artifact version: 99.',
+    );
     await writeFile(fixture.outputPath, unsupported, 'utf8');
     fixture.stdout.splice(0);
 
     // When: CI checks the newer artifact.
-    const exitCode = await runTypegenCommand([
-      fixtureModulePath,
-      '--output',
-      fixture.outputPath,
-      '--check',
-    ], fixture.runtime);
+    const exitCode = await runTypegenCommand(
+      [fixtureModulePath, '--output', fixture.outputPath, '--check'],
+      fixture.runtime,
+    );
 
     // Then: the unsupported version remains distinguishable and untouched.
     expect(exitCode).toBe(5);
@@ -339,13 +342,10 @@ describe('fluo typegen', () => {
     const loadReactTypegenModules = vi.fn(fixture.runtime.loadReactTypegenModules);
 
     // When: argument parsing resolves the conflicting flags.
-    const exitCode = await runTypegenCommand([
-      fixtureModulePath,
-      '--output',
-      fixture.outputPath,
-      '--check',
-      '--watch',
-    ], { ...fixture.runtime, loadReactTypegenModules });
+    const exitCode = await runTypegenCommand(
+      [fixtureModulePath, '--output', fixture.outputPath, '--check', '--watch'],
+      { ...fixture.runtime, loadReactTypegenModules },
+    );
 
     // Then: the command fails before loading or bootstrapping application code.
     expect(exitCode).toBe(1);
@@ -418,5 +418,4 @@ describe('fluo typegen', () => {
     expect(fixture.stdout).toEqual([]);
     await expect(readFile(fixture.outputPath, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
   });
-
 });

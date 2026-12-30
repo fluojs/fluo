@@ -36,10 +36,14 @@ async function runProcess(
   child.stdout.on('data', collectStdout);
   child.stderr.on('data', collectStderr);
   let processError: Error | undefined;
-  const onError = (error: Error) => { processError ??= error; };
+  const onError = (error: Error) => {
+    processError ??= error;
+  };
   child.on('error', onError);
   let exited = false;
-  const onExit = () => { exited = true; };
+  const onExit = () => {
+    exited = true;
+  };
   child.once('exit', onExit);
   let closed = false;
   const completion = new Promise<{ exitCode: number | null; signal: NodeJS.Signals | null }>((resolve) => {
@@ -55,7 +59,14 @@ async function runProcess(
     const result = await Promise.race([
       Promise.all([completion, exercise?.(child)]).then(([result]) => result),
       new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(processError ?? new Error(`Process timed out after ${timeoutMs}ms\n${Buffer.concat(stdout)}\n${Buffer.concat(stderr)}`)), timeoutMs);
+        timer = setTimeout(
+          () =>
+            reject(
+              processError ??
+                new Error(`Process timed out after ${timeoutMs}ms\n${Buffer.concat(stdout)}\n${Buffer.concat(stderr)}`),
+            ),
+          timeoutMs,
+        );
       }),
     ]);
     if (processError) throw processError;
@@ -70,7 +81,10 @@ async function runProcess(
         await Promise.race([
           completion,
           new Promise<never>((_, reject) => {
-            settlementTimer = setTimeout(() => reject(new Error('Inspect child did not close after termination')), 5_000);
+            settlementTimer = setTimeout(
+              () => reject(new Error('Inspect child did not close after termination')),
+              5_000,
+            );
           }),
         ]);
       } catch (error) {
@@ -89,7 +103,10 @@ async function runProcess(
   }
 }
 
-async function runInspectProcess(argv: readonly string[], injectRenderer = true): Promise<{
+async function runInspectProcess(
+  argv: readonly string[],
+  injectRenderer = true,
+): Promise<{
   readonly exitCode: number | null;
   readonly stderr: string;
   readonly stdout: string;
@@ -107,14 +124,23 @@ async function runInspectProcess(argv: readonly string[], injectRenderer = true)
 
 it('settles a real process with both streams drained, including nonzero and signal exits', async () => {
   let closed = false;
-  const result = await runProcess(process.execPath, ['-e', 'process.stdout.write("out"); process.stderr.write("err"); process.exitCode = 7'], 15_000, async (child) => {
-    child.once('close', () => { closed = true; });
-  });
+  const result = await runProcess(
+    process.execPath,
+    ['-e', 'process.stdout.write("out"); process.stderr.write("err"); process.exitCode = 7'],
+    15_000,
+    async (child) => {
+      child.once('close', () => {
+        closed = true;
+      });
+    },
+  );
   expect(closed).toBe(true);
   expect(result).toEqual({ exitCode: 7, signal: null, stdout: 'out', stderr: 'err' });
   const signaled = await runProcess(process.execPath, ['-e', 'process.kill(process.pid, "SIGTERM")']);
   expect(signaled).toEqual({ exitCode: null, signal: 'SIGTERM', stdout: '', stderr: '' });
-  await expect(runProcess(join(packageDirectory, 'nonexistent-inspect-executable'), [])).rejects.toMatchObject({ code: 'ENOENT' });
+  await expect(runProcess(join(packageDirectory, 'nonexistent-inspect-executable'), [])).rejects.toMatchObject({
+    code: 'ENOENT',
+  });
 }, 65_000);
 
 it('settles an inspect child only after inherited stdout and stderr have drained', async () => {
@@ -124,20 +150,32 @@ it('settles an inspect child only after inherited stdout and stderr have drained
     process.stdin.pause();
   });`;
   let child!: ChildProcessWithoutNullStreams;
-  const result = runProcess(process.execPath, ['-e', `
+  const result = runProcess(
+    process.execPath,
+    [
+      '-e',
+      `
     const { spawn } = require('node:child_process');
     spawn(process.execPath, ['-e', ${JSON.stringify(descendantSource)}], { stdio: [3, 1, 2] }).unref();
-  `], 15_000, async (owned) => { child = owned; });
+  `,
+    ],
+    15_000,
+    async (owned) => {
+      child = owned;
+    },
+  );
   const exited = once(child, 'exit', { signal: AbortSignal.timeout(10_000) });
   const closed = once(child, 'close', { signal: AbortSignal.timeout(15_000) });
   const release = child.stdio[3];
   if (!release || !('end' in release)) throw new Error('Expected the owned release pipe');
   try {
     expect(await exited).toEqual([0, null]);
-    expect(await Promise.race([
-      result.then(() => 'returned'),
-      new Promise((resolve) => setImmediate(() => resolve('pending'))),
-    ])).toBe('pending');
+    expect(
+      await Promise.race([
+        result.then(() => 'returned'),
+        new Promise((resolve) => setImmediate(() => resolve('pending'))),
+      ]),
+    ).toBe('pending');
     release.end('release');
     expect(await result).toEqual({ exitCode: 0, signal: null, stdout: 'late stdout', stderr: 'late stderr' });
   } finally {
@@ -153,19 +191,29 @@ it('settles a pending real child before reporting an assertion failure or timeou
   for (const assertionFailure of [true, false]) {
     let child!: ChildProcessWithoutNullStreams;
     let closed = false;
-    const result = runProcess(process.execPath, ['-e', `
+    const result = runProcess(
+      process.execPath,
+      [
+        '-e',
+        `
       process.on('SIGTERM', () => {});
       process.stdout.write('ready');
       process.stderr.write('diagnostic');
       setInterval(() => {}, 1000);
-    `], 2_000, async (owned) => {
-      child = owned;
-      child.once('close', () => { closed = true; });
-      if (assertionFailure) {
-        await new Promise<void>((resolve) => owned.stdout.once('data', () => resolve()));
-        throw primary;
-      }
-    });
+    `,
+      ],
+      2_000,
+      async (owned) => {
+        child = owned;
+        child.once('close', () => {
+          closed = true;
+        });
+        if (assertionFailure) {
+          await new Promise<void>((resolve) => owned.stdout.once('data', () => resolve()));
+          throw primary;
+        }
+      },
+    );
     if (assertionFailure) await expect(result).rejects.toBe(primary);
     else await expect(result).rejects.toThrow('Process timed out after 2000ms\nready\ndiagnostic');
     expect(closed).toBe(true);
