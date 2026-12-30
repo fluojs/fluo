@@ -19,8 +19,11 @@ function declaredFixture() {
   const producerPath = 'tooling/build.mjs';
   const input = 'packages/unit/scripts/check.test.mjs';
   const manifest = {
-    name: '@fluojs/unit', publishConfig: { access: 'public' }, files: ['dist'],
-    version: '1.0.0', scripts: { build: 'node ../../tooling/build.mjs' },
+    name: '@fluojs/unit',
+    publishConfig: { access: 'public' },
+    files: ['dist'],
+    version: '1.0.0',
+    scripts: { build: 'node ../../tooling/build.mjs' },
   };
   const files = new Map([
     [manifestPath, JSON.stringify(manifest)],
@@ -32,24 +35,34 @@ function declaredFixture() {
     ['docs/guide.md', 'guide'],
   ]);
   const definitions: Record<string, string> = {
-    [producerPath]: createHash('sha256').update(files.get(producerPath) ?? '').digest('hex'),
+    [producerPath]: createHash('sha256')
+      .update(files.get(producerPath) ?? '')
+      .digest('hex'),
   };
   const manifests: Record<string, string> = { [manifestPath]: productionManifestDigest(manifest) };
   const data = {
-    version: 1, owner: 'fixture-maintainer',
-    packages: [{
-      name: '@fluojs/unit', owner: 'fixture-maintainer',
-      inputs: [{ path: 'packages/unit/src/', excludeTests: true }],
-      nonProduction: [
-        { path: 'packages/unit/', testsOnly: true },
-        { path: 'packages/unit/fixtures/', testsOnly: false },
-      ],
-    }],
-    producers: [{
-      id: 'unit-build', owner: 'fixture-maintainer', consumers: ['@fluojs/unit'],
-      inputs: [{ path: input, excludeTests: false }],
-      definitions,
-    }],
+    version: 1,
+    owner: 'fixture-maintainer',
+    packages: [
+      {
+        name: '@fluojs/unit',
+        owner: 'fixture-maintainer',
+        inputs: [{ path: 'packages/unit/src/', excludeTests: true }],
+        nonProduction: [
+          { path: 'packages/unit/', testsOnly: true },
+          { path: 'packages/unit/fixtures/', testsOnly: false },
+        ],
+      },
+    ],
+    producers: [
+      {
+        id: 'unit-build',
+        owner: 'fixture-maintainer',
+        consumers: ['@fluojs/unit'],
+        inputs: [{ path: input, excludeTests: false }],
+        definitions,
+      },
+    ],
     manifests,
     nonProduction: [{ path: 'docs/', testsOnly: false }],
   };
@@ -62,7 +75,10 @@ function declaredFixture() {
       return value;
     },
   });
-  const load = () => { save(); return validatePackageProductionInputs(source()); };
+  const load = () => {
+    save();
+    return validatePackageProductionInputs(source());
+  };
   return { data, files, manifest, manifestPath, producerPath, input, save, source, load };
 }
 
@@ -74,9 +90,15 @@ afterEach(() => {
 function gitFixture(fixture: ReturnType<typeof declaredFixture>) {
   const root = mkdtempSync(join(tmpdir(), 'fluo-production-inputs-'));
   temporaryRoots.push(root);
-  const env = { ...process.env, GIT_AUTHOR_NAME: 'fixture', GIT_COMMITTER_NAME: 'fixture',
-    GIT_AUTHOR_EMAIL: 'fixture@example.test', GIT_COMMITTER_EMAIL: 'fixture@example.test' };
-  const git = (...args: string[]) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  const env = {
+    ...process.env,
+    GIT_AUTHOR_NAME: 'fixture',
+    GIT_COMMITTER_NAME: 'fixture',
+    GIT_AUTHOR_EMAIL: 'fixture@example.test',
+    GIT_COMMITTER_EMAIL: 'fixture@example.test',
+  };
+  const git = (...args: string[]) =>
+    execFileSync('git', args, { cwd: root, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
   const write = (path: string, content: string) => {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), content);
@@ -91,15 +113,28 @@ function gitFixture(fixture: ReturnType<typeof declaredFixture>) {
 
 describe('declared package production inputs', () => {
   it.each([
-    'scripts/check.test.mjs', 'scripts/check.test.cjs', 'scripts/check.test.js',
-    'src/check.test.ts', 'src/check.test.cts', 'src/check.test.mts',
-    'src/check.test-fixture.ts', 'test/data.json', 'test-types/helper.d.ts',
-    '__tests__/helper.js', 'fixtures/data.json', 'CHANGELOG.md',
-    '../../ROOT.test.js', '../../tooling/data.test.js', '../sibling/input.test.mjs',
-  ])('retains production precedence for %s', relative => {
+    'scripts/check.test.mjs',
+    'scripts/check.test.cjs',
+    'scripts/check.test.js',
+    'src/check.test.ts',
+    'src/check.test.cts',
+    'src/check.test.mts',
+    'src/check.test-fixture.ts',
+    'test/data.json',
+    'test-types/helper.d.ts',
+    '__tests__/helper.js',
+    'fixtures/data.json',
+    'CHANGELOG.md',
+    '../../ROOT.test.js',
+    '../../tooling/data.test.js',
+    '../sibling/input.test.mjs',
+  ])('retains production precedence for %s', (relative) => {
     const fixture = declaredFixture();
-    const path = relative.startsWith('../../') ? relative.slice(6)
-      : relative.startsWith('../') ? `packages/${relative.slice(3)}` : `packages/unit/${relative}`;
+    const path = relative.startsWith('../../')
+      ? relative.slice(6)
+      : relative.startsWith('../')
+        ? `packages/${relative.slice(3)}`
+        : `packages/unit/${relative}`;
     fixture.files.set(path, 'consumed payload');
     fixture.data.producers[0].inputs = [{ path, excludeTests: false }];
 
@@ -133,15 +168,18 @@ describe('declared package production inputs', () => {
     else expect(consumerVisibleFromInputs('packages/unit/check.test.cjs', fixture.load())).toBe(true);
   });
 
-  it.each(['test/', 'test-types/', 'test-fixtures/', '__tests__/', 'fixtures/'])('excludes a genuinely declared %s support scope', directory => {
-    const fixture = declaredFixture();
-    const path = `packages/unit/${directory}helper.ts`;
-    fixture.files.set(path, 'test support');
-    if (!fixture.data.packages[0].nonProduction.some(rule => rule.path === `packages/unit/${directory}`)) {
-      fixture.data.packages[0].nonProduction.push({ path: `packages/unit/${directory}`, testsOnly: false });
-    }
-    expect(consumerVisibleFromInputs(path, fixture.load())).toBe(false);
-  });
+  it.each(['test/', 'test-types/', 'test-fixtures/', '__tests__/', 'fixtures/'])(
+    'excludes a genuinely declared %s support scope',
+    (directory) => {
+      const fixture = declaredFixture();
+      const path = `packages/unit/${directory}helper.ts`;
+      fixture.files.set(path, 'test support');
+      if (!fixture.data.packages[0].nonProduction.some((rule) => rule.path === `packages/unit/${directory}`)) {
+        fixture.data.packages[0].nonProduction.push({ path: `packages/unit/${directory}`, testsOnly: false });
+      }
+      expect(consumerVisibleFromInputs(path, fixture.load())).toBe(false);
+    },
+  );
 
   it('bounds directory exclusions and lets an explicit producer input override them', () => {
     const fixture = declaredFixture();
@@ -149,20 +187,39 @@ describe('declared package production inputs', () => {
     fixture.files.set(helper, 'support helper');
     const data = {
       ...fixture.data,
-      packages: [{
-        ...fixture.data.packages[0],
-        inputs: [{ path: 'packages/unit/src/', excludeTests: true, excludeDirectories: ['packages/unit/src/test-support/'] }],
-        nonProduction: [...fixture.data.packages[0].nonProduction, { path: 'packages/unit/src/test-support/', testsOnly: false }],
-      }],
+      packages: [
+        {
+          ...fixture.data.packages[0],
+          inputs: [
+            { path: 'packages/unit/src/', excludeTests: true, excludeDirectories: ['packages/unit/src/test-support/'] },
+          ],
+          nonProduction: [
+            ...fixture.data.packages[0].nonProduction,
+            { path: 'packages/unit/src/test-support/', testsOnly: false },
+          ],
+        },
+      ],
     };
     fixture.save(data);
     expect(consumerVisibleFromInputs(helper, validatePackageProductionInputs(fixture.source()))).toBe(false);
     data.producers[0].inputs.push({ path: helper, excludeTests: false });
     fixture.save(data);
     expect(consumerVisibleFromInputs(helper, validatePackageProductionInputs(fixture.source()))).toBe(true);
-    fixture.save({ ...data, packages: [{ ...data.packages[0], inputs: [{
-      path: 'packages/unit/src/', excludeTests: true, excludeDirectories: ['docs/'],
-    }] }] });
+    fixture.save({
+      ...data,
+      packages: [
+        {
+          ...data.packages[0],
+          inputs: [
+            {
+              path: 'packages/unit/src/',
+              excludeTests: true,
+              excludeDirectories: ['docs/'],
+            },
+          ],
+        },
+      ],
+    });
     expect(() => validatePackageProductionInputs(fixture.source())).toThrow(/invalid excluded directory/u);
   });
 
@@ -171,26 +228,86 @@ describe('declared package production inputs', () => {
     change: (fixture: ReturnType<typeof declaredFixture>) => unknown;
     error: RegExp;
   }[] = [
-    { label: 'version', change: f => ({ ...f.data, version: 2 }), error: /unsupported version/u },
-    { label: 'owner', change: f => ({ ...f.data, owner: '' }), error: /owner/u },
-    { label: 'extra fields', change: f => ({ ...f.data, arbitrary: true }), error: /fields/u },
-    { label: 'missing public package', change: f => ({ ...f.data, packages: [] }), error: /public package inventory/u },
-    { label: 'duplicate package', change: f => ({ ...f.data, packages: [...f.data.packages, ...f.data.packages] }), error: /inventory|duplicate/u },
-    { label: 'missing producer', change: f => ({ ...f.data, producers: [] }), error: /missing producer/u },
-    { label: 'unknown consumer', change: f => ({ ...f.data, producers: [{ ...f.data.producers[0], consumers: ['@fluojs/absent'] }] }), error: /consumers/u },
-    { label: 'duplicate producer', change: f => ({ ...f.data, producers: [...f.data.producers, ...f.data.producers] }), error: /duplicate producer/u },
-    { label: 'parent traversal', change: f => ({ ...f.data, nonProduction: [{ path: '../data', testsOnly: false }] }), error: /unsupported path/u },
-    { label: 'absolute path', change: f => ({ ...f.data, nonProduction: [{ path: '/data', testsOnly: false }] }), error: /unsupported path/u },
-    { label: 'glob', change: f => ({ ...f.data, nonProduction: [{ path: 'packages/**', testsOnly: false }] }), error: /unsupported path/u },
-    { label: 'missing path', change: f => ({ ...f.data, nonProduction: [{ path: 'packages/absent/', testsOnly: false }] }), error: /missing path/u },
-    { label: 'duplicate path', change: f => ({ ...f.data, nonProduction: [...f.data.nonProduction, ...f.data.nonProduction] }), error: /duplicate input path/u },
-    { label: 'wrong flag', change: f => ({ ...f.data, nonProduction: [{ path: 'docs/', testsOnly: 'yes' }] }), error: /testsOnly/u },
-    { label: 'package exclusion ownership', change: f => ({ ...f.data, packages: [{
-      ...f.data.packages[0], nonProduction: [{ path: 'docs/', testsOnly: false }],
-    }] }), error: /nonProduction outside package/u },
-    { label: 'exact production input exclusion', change: f => ({ ...f.data, producers: [{
-      ...f.data.producers[0], inputs: [{ path: f.input, excludeTests: true }],
-    }] }), error: /exclusions require a directory input/u },
+    { label: 'version', change: (f) => ({ ...f.data, version: 2 }), error: /unsupported version/u },
+    { label: 'owner', change: (f) => ({ ...f.data, owner: '' }), error: /owner/u },
+    { label: 'extra fields', change: (f) => ({ ...f.data, arbitrary: true }), error: /fields/u },
+    {
+      label: 'missing public package',
+      change: (f) => ({ ...f.data, packages: [] }),
+      error: /public package inventory/u,
+    },
+    {
+      label: 'duplicate package',
+      change: (f) => ({ ...f.data, packages: [...f.data.packages, ...f.data.packages] }),
+      error: /inventory|duplicate/u,
+    },
+    { label: 'missing producer', change: (f) => ({ ...f.data, producers: [] }), error: /missing producer/u },
+    {
+      label: 'unknown consumer',
+      change: (f) => ({ ...f.data, producers: [{ ...f.data.producers[0], consumers: ['@fluojs/absent'] }] }),
+      error: /consumers/u,
+    },
+    {
+      label: 'duplicate producer',
+      change: (f) => ({ ...f.data, producers: [...f.data.producers, ...f.data.producers] }),
+      error: /duplicate producer/u,
+    },
+    {
+      label: 'parent traversal',
+      change: (f) => ({ ...f.data, nonProduction: [{ path: '../data', testsOnly: false }] }),
+      error: /unsupported path/u,
+    },
+    {
+      label: 'absolute path',
+      change: (f) => ({ ...f.data, nonProduction: [{ path: '/data', testsOnly: false }] }),
+      error: /unsupported path/u,
+    },
+    {
+      label: 'glob',
+      change: (f) => ({ ...f.data, nonProduction: [{ path: 'packages/**', testsOnly: false }] }),
+      error: /unsupported path/u,
+    },
+    {
+      label: 'missing path',
+      change: (f) => ({ ...f.data, nonProduction: [{ path: 'packages/absent/', testsOnly: false }] }),
+      error: /missing path/u,
+    },
+    {
+      label: 'duplicate path',
+      change: (f) => ({ ...f.data, nonProduction: [...f.data.nonProduction, ...f.data.nonProduction] }),
+      error: /duplicate input path/u,
+    },
+    {
+      label: 'wrong flag',
+      change: (f) => ({ ...f.data, nonProduction: [{ path: 'docs/', testsOnly: 'yes' }] }),
+      error: /testsOnly/u,
+    },
+    {
+      label: 'package exclusion ownership',
+      change: (f) => ({
+        ...f.data,
+        packages: [
+          {
+            ...f.data.packages[0],
+            nonProduction: [{ path: 'docs/', testsOnly: false }],
+          },
+        ],
+      }),
+      error: /nonProduction outside package/u,
+    },
+    {
+      label: 'exact production input exclusion',
+      change: (f) => ({
+        ...f.data,
+        producers: [
+          {
+            ...f.data.producers[0],
+            inputs: [{ path: f.input, excludeTests: true }],
+          },
+        ],
+      }),
+      error: /exclusions require a directory input/u,
+    },
   ];
   it.each(invalidDeclarations)('rejects $label with a concrete diagnosis', ({ change, error }) => {
     const fixture = declaredFixture();
@@ -200,27 +317,38 @@ describe('declared package production inputs', () => {
 
   it('rejects newly connected workspace commands and new workspace inventory', () => {
     const fixture = declaredFixture();
-    fixture.files.set(fixture.manifestPath, JSON.stringify({
-      ...fixture.manifest, scripts: { ...fixture.manifest.scripts, prepack: 'node external.mjs' },
-    }));
+    fixture.files.set(
+      fixture.manifestPath,
+      JSON.stringify({
+        ...fixture.manifest,
+        scripts: { ...fixture.manifest.scripts, prepack: 'node external.mjs' },
+      }),
+    );
     expect(() => fixture.load()).toThrow(/stale command\/runtime definition/u);
     expect(() => validatePackageProductionInputs({ ...fixture.source(), validation: 'historical' })).not.toThrow();
     fixture.data.manifests[fixture.manifestPath] = 'malformed';
     fixture.save();
-    expect(() => validatePackageProductionInputs({ ...fixture.source(), validation: 'historical' }))
-      .toThrow(/stale command\/runtime definition/u);
+    expect(() => validatePackageProductionInputs({ ...fixture.source(), validation: 'historical' })).toThrow(
+      /stale command\/runtime definition/u,
+    );
     fixture.files.set('packages/private/package.json', '{"name":"private","private":true}');
     expect(() => fixture.load()).toThrow(/workspace manifest inventory/u);
-    expect(() => validatePackageProductionInputs({ ...fixture.source(), validation: 'historical' }))
-      .toThrow(/workspace manifest inventory/u);
+    expect(() => validatePackageProductionInputs({ ...fixture.source(), validation: 'historical' })).toThrow(
+      /workspace manifest inventory/u,
+    );
   });
 
   it('does not stale producer definitions for payload, package-version or dependency-version updates', () => {
     const fixture = declaredFixture();
     fixture.files.set(fixture.input, 'updated payload');
-    fixture.files.set(fixture.manifestPath, JSON.stringify({
-      ...fixture.manifest, version: '2.0.0', dependencies: { dependency: '^2.0.0' },
-    }));
+    fixture.files.set(
+      fixture.manifestPath,
+      JSON.stringify({
+        ...fixture.manifest,
+        version: '2.0.0',
+        dependencies: { dependency: '^2.0.0' },
+      }),
+    );
     expect(consumerVisibleFromInputs(fixture.input, fixture.load())).toBe(true);
   });
 
@@ -231,9 +359,18 @@ describe('declared package production inputs', () => {
     expect(consumerVisibleFromInputs(path, fixture.load())).toBe(true);
     fixture.save({
       ...fixture.data,
-      packages: [{ ...fixture.data.packages[0], inputs: [{
-        path: 'packages/unit/src/', excludeTests: true, excludeTestFixtures: true,
-      }] }],
+      packages: [
+        {
+          ...fixture.data.packages[0],
+          inputs: [
+            {
+              path: 'packages/unit/src/',
+              excludeTests: true,
+              excludeTestFixtures: true,
+            },
+          ],
+        },
+      ],
     });
     expect(consumerVisibleFromInputs(path, validatePackageProductionInputs(fixture.source()))).toBe(false);
   });
@@ -246,8 +383,8 @@ describe('declared package production inputs', () => {
     const source = fixture.source();
     const snapshot = validatePackageProductionInputs({
       ...source,
-      readText: path => path === fixture.producerPath ? Buffer.from(bytes).toString('utf8') : source.readText(path),
-      readBytes: path => path === fixture.producerPath ? bytes : Buffer.from(source.readText(path), 'utf8'),
+      readText: (path) => (path === fixture.producerPath ? Buffer.from(bytes).toString('utf8') : source.readText(path)),
+      readBytes: (path) => (path === fixture.producerPath ? bytes : Buffer.from(source.readText(path), 'utf8')),
     });
     expect(consumerVisibleFromInputs(fixture.producerPath, snapshot)).toBe(true);
   });
@@ -278,7 +415,9 @@ describe('declared package production inputs', () => {
     const snapshot = enforcePackageProductionInputs(git.root, valid);
 
     expect(consumerVisibleFromInputs(alias, snapshot)).toBe(true);
-    expect(() => enforcePackageProductionInputs(git.root, stale)).toThrow(/stale producer definition tooling\/copy\.mjs/u);
+    expect(() => enforcePackageProductionInputs(git.root, stale)).toThrow(
+      /stale producer definition tooling\/copy\.mjs/u,
+    );
     expect(productionInputClassifier(git.root, stale, valid)('docs/guide.md')).toBe(true);
     expect(productionInputClassifier(git.root, valid, stale)('docs/guide.md')).toBe(false);
   });
@@ -289,10 +428,16 @@ describe('declared package production inputs', () => {
     fixture.files.set(config, '{}');
     const data = {
       ...fixture.data,
-      producers: [{
-        ...fixture.data.producers[0], definitionScopes: ['tooling/reader-defs/'],
-        definitions: { ...fixture.data.producers[0].definitions, [config]: createHash('sha256').update('{}').digest('hex') },
-      }],
+      producers: [
+        {
+          ...fixture.data.producers[0],
+          definitionScopes: ['tooling/reader-defs/'],
+          definitions: {
+            ...fixture.data.producers[0].definitions,
+            [config]: createHash('sha256').update('{}').digest('hex'),
+          },
+        },
+      ],
     };
     fixture.save(data);
     const previous = validatePackageProductionInputs(fixture.source());
@@ -301,8 +446,9 @@ describe('declared package production inputs', () => {
     fixture.files.delete('tooling/reader-defs/new-build.mjs');
     data.producers[0].definitionScopes = [];
     fixture.save(data);
-    expect(() => assertProductionInputsPreserved(previous, validatePackageProductionInputs(fixture.source())))
-      .toThrow(/removed producer\/consumer\/definition/u);
+    expect(() => assertProductionInputsPreserved(previous, validatePackageProductionInputs(fixture.source()))).toThrow(
+      /removed producer\/consumer\/definition/u,
+    );
   });
 
   it('rejects stale or deleted executable definitions without turning observation failure into an empty inventory', () => {
@@ -312,27 +458,45 @@ describe('declared package production inputs', () => {
     expect(() => validatePackageProductionInputs({ ...fixture.source(), validation: 'historical' })).not.toThrow();
     fixture.data.producers[0].definitions[fixture.producerPath] = 'malformed';
     fixture.save(fixture.data);
-    expect(() => validatePackageProductionInputs({ ...fixture.source(), validation: 'historical' }))
-      .toThrow(/stale producer definition/u);
+    expect(() => validatePackageProductionInputs({ ...fixture.source(), validation: 'historical' })).toThrow(
+      /stale producer definition/u,
+    );
     fixture.files.delete(fixture.producerPath);
     expect(() => fixture.load()).toThrow(/missing path/u);
     const source = fixture.source();
-    expect(() => validatePackageProductionInputs({ ...source, readText: () => { throw new Error('Git read failed'); } }))
-      .toThrow('Git read failed');
+    expect(() =>
+      validatePackageProductionInputs({
+        ...source,
+        readText: () => {
+          throw new Error('Git read failed');
+        },
+      }),
+    ).toThrow('Git read failed');
   });
 
-  it.each(['input', 'test exclusion', 'definition', 'producer'] as const)('retains previous production evidence after a %s shrink', kind => {
-    const fixture = declaredFixture();
-    const previous = fixture.load();
-    switch (kind) {
-      case 'input': fixture.data.producers[0].inputs = []; break;
-      case 'test exclusion': fixture.data.producers[0].inputs[0].excludeTests = true; break;
-      case 'definition': fixture.data.producers[0].definitions = {}; break;
-      case 'producer': fixture.data.producers = []; break;
-    }
-    const validate = () => assertProductionInputsPreserved(previous, fixture.load());
-    expect(validate).toThrow(/removed|narrowed|missing producer|exclusions require a directory input/u);
-  });
+  it.each(['input', 'test exclusion', 'definition', 'producer'] as const)(
+    'retains previous production evidence after a %s shrink',
+    (kind) => {
+      const fixture = declaredFixture();
+      const previous = fixture.load();
+      switch (kind) {
+        case 'input':
+          fixture.data.producers[0].inputs = [];
+          break;
+        case 'test exclusion':
+          fixture.data.producers[0].inputs[0].excludeTests = true;
+          break;
+        case 'definition':
+          fixture.data.producers[0].definitions = {};
+          break;
+        case 'producer':
+          fixture.data.producers = [];
+          break;
+      }
+      const validate = () => assertProductionInputsPreserved(previous, fixture.load());
+      expect(validate).toThrow(/removed|narrowed|missing producer|exclusions require a directory input/u);
+    },
+  );
 
   it('reads the selected Git objects, ignores dirty declarations and keeps deleted inputs consumer-visible', () => {
     const fixture = declaredFixture();
@@ -356,7 +520,9 @@ describe('declared package production inputs', () => {
     git.write(productionInputsPath, JSON.stringify(fixture.data));
     git.git('add', productionInputsPath);
     git.git('-c', 'commit.gpgsign=false', 'commit', '-m', 'introduce declaration');
-    expect(productionInputClassifier(git.root, 'HEAD', oldBase)('packages/unit/scripts/unconsumed.test.mjs')).toBe(true);
+    expect(productionInputClassifier(git.root, 'HEAD', oldBase)('packages/unit/scripts/unconsumed.test.mjs')).toBe(
+      true,
+    );
     expect(productionInputClassifier(git.root)('packages/unit/scripts/unconsumed.test.mjs')).toBe(false);
   });
 
@@ -369,7 +535,9 @@ describe('declared package production inputs', () => {
     const previous = fixture.load();
     fixture.files.delete(path);
     delete fixture.data.manifests[path];
-    expect(() => assertProductionInputsPreserved(previous, fixture.load())).toThrow(/removed command\/runtime definition/u);
+    expect(() => assertProductionInputsPreserved(previous, fixture.load())).toThrow(
+      /removed command\/runtime definition/u,
+    );
   });
 
   it('accepts a private example move only with its original command definition and no old files', () => {
@@ -411,7 +579,9 @@ describe('declared package production inputs', () => {
     const previous = fixture.load();
     fixture.files.delete(path);
     delete fixture.data.manifests[path];
-    expect(() => assertProductionInputsPreserved(previous, fixture.load())).toThrow(/removed command\/runtime definition/u);
+    expect(() => assertProductionInputsPreserved(previous, fixture.load())).toThrow(
+      /removed command\/runtime definition/u,
+    );
     fixture.files.delete('apps/site/page.ts');
     expect(() => assertProductionInputsPreserved(previous, fixture.load())).not.toThrow();
   });
