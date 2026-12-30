@@ -717,7 +717,7 @@ test('buildVerificationPlan: representative affected inputs -> full coverage and
     }
     for (const id of ['compatibility-floor', 'compatibility-next']) {
       const task = extended.tasks.find((task) => task.id === id);
-      for (const argv of ['build', 'typecheck', 'lint', 'test:verify']) {
+      for (const argv of ['build', 'typecheck', 'exec oxlint', 'verify:public-export-tsdoc', 'test:verify']) {
         assert.ok(task.commands.some((command) => command.argv.join(' ') === argv));
       }
       assert.ok(task.commands.some(({ env }) => env?.FLUO_CLI_SANDBOX_PROFILE === 'full'));
@@ -934,7 +934,7 @@ test('small scoped and extended profiles keep composite secondary coverage witho
       if (isExtended) {
         // The packages command is replaced by complete secondary verification, never sharded.
         assert.equal(packagesCommands.length, 0);
-        for (const argv of ['typecheck', 'lint', 'test:verify']) {
+        for (const argv of ['typecheck', 'exec oxlint', 'verify:public-export-tsdoc', 'test:verify']) {
           assert.equal(task.commands.filter(({ argv: candidate }) => candidate.join(' ') === argv).length, 1);
         }
         assert.equal(task.commands.filter(({ env }) => env?.FLUO_CLI_SANDBOX_PROFILE === 'full').length, 1);
@@ -1517,10 +1517,12 @@ test('the extended profile restores complete secondary verification', () => {
       task.commands.some(({ argv }) => argv.join(' ') === 'typecheck'),
       id,
     );
-    assert.ok(
-      task.commands.some(({ argv }) => argv.join(' ') === 'lint'),
-      id,
-    );
+    for (const command of ['exec oxlint', 'verify:public-export-tsdoc']) {
+      assert.ok(
+        task.commands.some(({ argv }) => argv.join(' ') === command),
+        id,
+      );
+    }
     assert.ok(
       task.commands.some(({ argv }) => argv.includes('test:verify')),
       id,

@@ -42,14 +42,18 @@ test('full, scoped and documentation plans require one read-only format check', 
     assert.equal(plan.mode, mode);
     const checks = plan.tasks.flatMap(({ id, commands }) =>
       commands.flatMap((command, index) =>
-        command.executable === 'pnpm' && ['format', 'format:check'].includes(command.argv[0])
+        command.executable === 'pnpm' && ['lint', 'format', 'format:check'].includes(command.argv[0])
           ? [{ id, command, prior: commands.slice(0, index) }]
           : [],
       ),
     );
     assert.equal(checks.length, 1, `${mode}/${profile}`);
     assert.equal(checks[0].id, 'static');
-    assert.deepEqual(checks[0].command, { executable: 'pnpm', argv: ['format:check'], cwd: '.' });
+    assert.deepEqual(checks[0].command, {
+      executable: 'pnpm',
+      argv: [mode === 'full' ? 'lint' : 'format:check'],
+      cwd: '.',
+    });
     assert.deepEqual(checks[0].prior[0], { executable: 'pnpm', argv: ['install', '--frozen-lockfile'], cwd: '.' });
     assert.deepEqual(plan.capabilityTasks.format, ['static']);
   }
@@ -418,7 +422,15 @@ test('the extended profile executes full secondary verification exactly once per
     const task = plan.tasks.find((candidate) => candidate.id === id);
     const count = (argv) => task.commands.filter(({ argv: candidate }) => candidate.join(' ') === argv).length;
     assert.equal(count('typecheck'), 1, id);
-    assert.equal(count('lint'), 1, id);
+    const lint = task.commands.findIndex(({ argv }) => argv.join(' ') === 'exec oxlint');
+    assert.ok(lint > 0, id);
+    assert.deepEqual(
+      task.commands.slice(lint - 1, lint + 3).map(({ argv }) => argv.join(' ')),
+      ['typecheck', 'exec oxlint', 'verify:public-export-tsdoc', 'test:verify'],
+      id,
+    );
+    assert.equal(count('exec oxlint'), 1, id);
+    assert.equal(count('verify:public-export-tsdoc'), 1, id);
     assert.equal(count('test:verify'), 1, id);
     assert.equal(task.commands.filter(({ env }) => env?.FLUO_CLI_SANDBOX_PROFILE === 'full').length, 1, id);
     assert.equal(task.commands.filter(({ argv }) => argv.some((arg) => arg.startsWith('--shard='))).length, 0, id);

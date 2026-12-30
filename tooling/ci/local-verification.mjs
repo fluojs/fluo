@@ -324,7 +324,11 @@ export function buildVerificationPlan({
       if (packages === -1) throw new TypeError(`compatibility task ${definition.id} omits package tests`);
       commands.splice(packages, 1);
       commands.push(
-        ...[['typecheck'], ['lint'], ['test:verify']].map((argv) => ({ executable: 'pnpm', argv, cwd: '.' })),
+        ...[['typecheck'], ['exec', 'oxlint'], ['verify:public-export-tsdoc'], ['test:verify']].map((argv) => ({
+          executable: 'pnpm',
+          argv,
+          cwd: '.',
+        })),
       );
       const starter = commands.find((item) => item.env?.FLUO_CLI_SANDBOX_PROFILE);
       if (!starter) throw new TypeError(`compatibility task ${definition.id} omits starter coverage`);

@@ -152,28 +152,6 @@ for (const markEmpty of [false, true]) {
   });
 }
 
-test('coverage: the format check in verify is internal without exempting other verify changes', t => {
-  const { manifest, workspaceManifest, declare, checkpoint, check } = workspace(t);
-  const verify = 'pnpm build && pnpm typecheck && pnpm lint && pnpm test:verify';
-  manifest('package.json', { ...workspaceManifest, scripts: { ...workspaceManifest.scripts, verify } });
-  declare();
-  checkpoint();
-
-  const scripts = {
-    ...workspaceManifest.scripts,
-    format: 'node tooling/ci/format.mjs --write',
-    'format:check': 'node tooling/ci/format.mjs --check',
-    verify: `pnpm format:check && ${verify}`,
-  };
-  manifest('package.json', { ...workspaceManifest, scripts });
-  declare();
-  check();
-
-  manifest('package.json', { ...workspaceManifest, scripts: { ...scripts, verify: `${scripts.verify} && pnpm other` } });
-  declare();
-  assert.throws(check, /missing changeset: package\.json/u);
-});
-
 for (const [label, files] of [
   ['no new note', []],
   ['empty marker', ['empty']],

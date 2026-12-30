@@ -83,13 +83,16 @@ You can also run individual development checks:
 pnpm build
 pnpm typecheck
 pnpm format:check  # Check formatting without rewriting files
-pnpm lint          # Oxlint and public export TSDoc
+pnpm lint          # Format check, Oxlint, and public export TSDoc
 pnpm test
 ```
 
-Run `pnpm format` to apply the pinned Oxfmt style. `pnpm verify` and full,
-scoped, and documentation-only CI plans run `pnpm format:check` over the same
-repository-wide format scope and fail on drift without rewriting files.
+Run `pnpm format` to apply the pinned Oxfmt style. `pnpm verify` and the full
+CI plan check formatting through `pnpm lint`; scoped and documentation-only
+CI plans run `pnpm format:check` directly. Each uses the same repository-wide
+format scope and fails on drift without rewriting files. Extended CI runs
+Oxlint and public export TSDoc directly on secondary runtimes so the format
+check only runs on the primary runtime.
 The scope covers JS/TS (including declarations and JSX/TSX), CSS, and
 `package.json` under `packages/`, `integration-apps/`, and `tooling/{babel,benchmarks,ci,docs,governance,testing}/`,
 plus the three shared build scripts in `tooling/scripts/`, the root `package.json`,

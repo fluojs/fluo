@@ -24,7 +24,7 @@ for (const git of [true, false]) {
     const manifest = {
       private: true,
       packageManager,
-      scripts: { format: scripts.format, 'format:check': scripts['format:check'] },
+      scripts: { format: scripts.format, 'format:check': scripts['format:check'], lint: scripts.lint },
     };
     put('package.json', `${JSON.stringify(manifest, null, 2)}\n`);
     put('.gitignore', 'node_modules/\nignored.ts\n');
@@ -77,6 +77,12 @@ for (const git of [true, false]) {
     for (const path of Object.keys(eligible)) assert.ok(check.stdout.includes(path), check.stdout);
     const all = { ...eligible, ...excluded };
     assert.deepEqual(snapshot(Object.keys(all)), Object.values(all), 'failed check must not write');
+    if (git) {
+      const lint = pnpm('lint');
+      assert.equal(lint.status, 1, `${lint.stdout}\n${lint.stderr}`);
+      assert.ok(lint.stdout.includes(tracked), lint.stdout);
+      assert.deepEqual(snapshot(Object.keys(all)), Object.values(all), 'lint must not fix formatting drift');
+    }
 
     const write = pnpm('format');
     assert.equal(write.status, 0, `${write.stdout}\n${write.stderr}`);

@@ -44,9 +44,6 @@ function splitRootManifest(text) {
   const rest = JSON.parse(text);
   if (rest.private !== true) throw new Error('Expected a private workspace root');
   for (const key of ['lint', 'lint:fix', 'format', 'format:check']) delete rest.scripts?.[key];
-  // The local format gate is nonshipping, but the remaining verify pipeline still needs attribution.
-  const formatCheck = 'pnpm format:check && ';
-  if (rest.scripts?.verify?.startsWith(formatCheck)) rest.scripts.verify = rest.scripts.verify.slice(formatCheck.length);
   for (const name of localTools) delete rest.devDependencies?.[name];
   const build = takeRootBuildTools(rest.devDependencies);
   if (!Object.keys(rest.devDependencies ?? {}).length) delete rest.devDependencies;
