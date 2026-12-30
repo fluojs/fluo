@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { selectFocusedCompanions, selectNodeImpact } from './focused-companions.mjs';
+import { baseSource } from './git-source.mjs';
 import { git } from './guard.fixture.mjs';
 
 const discovery = 'tooling/release/security-dependency-consumers.test.ts';
@@ -14,8 +15,12 @@ const vite = 'tooling/governance/vite-compatibility-contract.test.ts';
 const benchmark = 'tooling/benchmarks/react-app-comparison/tests/initial-readiness.test.mjs';
 const files = (paths) => selectFocusedCompanions(paths).map(({ file }) => file);
 const isolated = 'packages/discord/src/status.test.ts';
+// These cases examine the checkout's own source, not a moving upstream.
+// The isolated Git fixture below exercises the default remote and missing base.
+const baseline = git(process.cwd(), 'rev-parse', 'HEAD');
+const checkoutImpact = paths => selectNodeImpact(paths, false, process.cwd(), baseSource(process.cwd(), baseline));
 const impactReport = (paths, ...flags) => JSON.parse(execFileSync(process.execPath,
-  [fileURLToPath(new URL('./focused-companions.mjs', import.meta.url)), '--node-impact', ...flags],
+  [fileURLToPath(new URL('./focused-companions.mjs', import.meta.url)), '--node-impact', `--base=${baseline}`, ...flags],
   { input: `${paths.join('\0')}\0`, encoding: 'utf8' }));
 
 test('impact CLI: isolated product and package tests retain companions without the full local suite', () => {
@@ -47,7 +52,7 @@ test('impact: actual risky or unknown paths require the concurrent suite', () =>
     'packages/i18n/src/watch.test.ts', 'packages/core/src/index.ts', 'package.json', 'unknown'];
 
   for (const paths of [[], ...triggers.map(path => [isolated, path])]) {
-    const result = selectNodeImpact(paths);
+    const result = checkoutImpact(paths);
 
     assert.equal(result.impacted, true, paths.join());
     assert.ok(result.reason);
@@ -86,7 +91,7 @@ test('impact: package guides retain documentation coverage without exempting fix
 
   assert.equal(report.nodeImpact.impacted, false);
   assert.deepEqual(report.companions.map(c => c.argv), [['pnpm', 'verify:docs']]);
-  assert.equal(selectNodeImpact([guide, 'packages/graphql/docs/fixtures/input.md']).impacted, true);
+  assert.equal(checkoutImpact([guide, 'packages/graphql/docs/fixtures/input.md']).impacted, true);
 });
 
 test('impact: a resource removed from a previously shared file still requires Node', () => {
@@ -106,9 +111,10 @@ test('impact CLI: compare both commits, including indirect access to process sta
     writeFileSync(join(cwd, file), text);
   };
   const path = 'packages/example/src/example.test.ts';
-  const report = (...flags) => JSON.parse(execFileSync(process.execPath,
+  const inspect = (target, ...flags) => JSON.parse(execFileSync(process.execPath,
     [fileURLToPath(new URL('./focused-companions.mjs', import.meta.url)), '--node-impact', ...flags],
-    { cwd, encoding: 'utf8', input: `${path}\0` })).nodeImpact;
+    { cwd, encoding: 'utf8', input: `${target}\0` })).nodeImpact;
+  const report = (...flags) => inspect(path, ...flags);
   const commit = () => {
     git(cwd, 'add', '.');
     git(cwd, 'commit', '-m', 'change test resource use');
@@ -162,6 +168,24 @@ test('impact CLI: compare both commits, including indirect access to process sta
     commit();
     assert.equal(report(`--base=${link}`).impacted, true, 'previous link');
   });
+
+  await t.test('document names cannot hide links on either side of a change', () => {
+    put('README.md', 'Guide');
+    const regular = commit();
+    assert.equal(inspect('README.md', `--base=${ordinary}`).impacted, false);
+    unlinkSync(join(cwd, 'README.md'));
+    symlinkSync('tooling/ci/one.test.mjs', join(cwd, 'README.md'));
+    const link = commit();
+    const currentLink = inspect('README.md', `--base=${regular}`);
+    unlinkSync(join(cwd, 'README.md'));
+    put('README.md', 'Updated guide');
+    commit();
+    const previousLink = inspect('README.md', `--base=${link}`);
+
+    assert.deepEqual([currentLink.impacted, previousLink.impacted], [true, true]);
+    assert.equal(inspect('README.md', `--base=${regular}`).impacted, false);
+    assert.equal(inspect('README.md').impacted, true, 'missing default base');
+  });
 });
 
 test('impact: prose skips Node, but not required docs checks or stricter mixed changes', () => {
@@ -174,7 +198,7 @@ test('impact: prose skips Node, but not required docs checks or stricter mixed c
   for (const extra of ['docs/contracts/testing-guide.md', 'docs/example.mdx', '.github/README.md',
     'tooling/ci/README.md', 'pnpm-lock.yaml', 'packages/graphql/src/missing.ts', 'packages/unknown/src/test.ts',
     'packages/graphql/src/node/graphql-websocket-transport.ts', 'packages/graphql/src/../src/schema/schema.ts']) {
-    assert.equal(selectNodeImpact([...paths, extra]).impacted, true, extra);
+    assert.equal(checkoutImpact([...paths, extra]).impacted, true, extra);
   }
   assert.equal(selectNodeImpact(paths, true).impacted, true);
 });

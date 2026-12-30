@@ -176,16 +176,23 @@ export function selectNodeImpact(changedPaths, resourceImpact = false, root = pr
       if (!path || path.includes('\\') || path.split('/').some(part => !part || part === '.' || part === '..')) {
         return full('Unknown or non-canonical path.');
       }
-      if ((prose.test(path) || packageGuide.test(path)) && !/(?:^|\/)(?:fixtures?|generated|__fixtures__)\//u.test(path)) {
-        continue;
-      }
+      const document = (prose.test(path) || packageGuide.test(path))
+        && !/(?:^|\/)(?:fixtures?|generated|__fixtures__)\//u.test(path);
       const source = /^packages\/([\w.-]+)\/src\/(.+\.(?:tsx?|css))$/u.exec(path);
-      if (!source || source[1] === 'cli' || resourcePath.test(path)) {
+      if (!document && (!source || source[1] === 'cli' || resourcePath.test(path))) {
         return full(`Shared, resource-sensitive or unknown input: ${path}`);
       }
+      const previous = previousSource(path, !document);
       const file = join(root, path);
-      if (!lstatSync(file).isFile() || realpathSync(file) !== file || usesResources(path, readFileSync(file, 'utf8'))
-        || usesResources(path, previousSource(path))) {
+      const current = lstatSync(file, { throwIfNoEntry: false });
+      if (!current) {
+        // Preflight can name a planned Changeset before it exists.
+        if (document && (previous !== undefined || path.startsWith('.changeset/'))) { continue; }
+        return full(`Missing source: ${path}`);
+      }
+      if (!current.isFile() || realpathSync(file) !== file) { return full(`Non-regular input: ${path}`); }
+      if (document) { continue; }
+      if (usesResources(path, readFileSync(file, 'utf8')) || usesResources(path, previous ?? '')) {
         return full(`Resource isolation not established: ${path}`);
       }
       // Test-only and Studio presentation edits do not change the shipped Node entry.

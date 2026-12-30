@@ -9,15 +9,19 @@ export function gitBytes(cwd, ...args) {
 
 export const git = (cwd, ...args) => gitBytes(cwd, ...args).toString('utf8').replace(/\n$/u, '');
 
-// Resolve once, on the first source path. A missing base is not a new file:
+// Resolve once, on the first candidate path. A missing base is not a new file:
 // propagate Git errors so the selector requires the full suite.
 export function baseSource(cwd, base = 'refs/remotes/origin/main') {
   let mergeBase;
-  return path => {
+  return (path, readContent = true) => {
     mergeBase ??= git(cwd, 'merge-base', base, 'HEAD');
-    const entry = git(cwd, 'ls-tree', '-z', mergeBase, '--', `:(literal)${path}`);
-    if (!entry) { return ''; }
-    if (!/^100(?:644|755) blob /u.test(entry)) { throw new TypeError('Expected regular base source'); }
-    return git(cwd, 'cat-file', 'blob', `${mergeBase}:${path}`);
+    const regular = ref => {
+      const entry = git(cwd, 'ls-tree', '-z', ref, '--', `:(literal)${path}`);
+      if (entry && !/^100(?:644|755) blob /u.test(entry)) { throw new TypeError('Expected a regular file'); }
+      return Boolean(entry);
+    };
+    regular('HEAD');
+    if (!regular(mergeBase)) { return undefined; }
+    return readContent ? git(cwd, 'cat-file', 'blob', `${mergeBase}:${path}`) : '';
   };
 }
