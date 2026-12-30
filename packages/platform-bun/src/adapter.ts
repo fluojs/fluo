@@ -6,11 +6,7 @@ import {
 } from '@fluojs/http/internal';
 import type { MultipartOptions } from '@fluojs/runtime';
 import type { HttpAdapterListenTarget } from '@fluojs/runtime/internal/http-adapter';
-import {
-  createWebRequestResponseFactory,
-  dispatchWebRequest,
-  startWebRequestDispatch,
-} from '@fluojs/runtime/web';
+import { createWebRequestResponseFactory, dispatchWebRequest, startWebRequestDispatch } from '@fluojs/runtime/web';
 
 type BunGlobal = {
   serve(options: BunServeOptions): BunServerLike;
@@ -65,8 +61,32 @@ export interface BunWebSocketHandler<TData = unknown> {
   perMessageDeflate?:
     | boolean
     | {
-        compress?: boolean | '128KB' | '16KB' | '256KB' | '32KB' | '3KB' | '4KB' | '64KB' | '8KB' | 'dedicated' | 'disable' | 'shared';
-        decompress?: boolean | '128KB' | '16KB' | '256KB' | '32KB' | '3KB' | '4KB' | '64KB' | '8KB' | 'dedicated' | 'disable' | 'shared';
+        compress?:
+          | boolean
+          | '128KB'
+          | '16KB'
+          | '256KB'
+          | '32KB'
+          | '3KB'
+          | '4KB'
+          | '64KB'
+          | '8KB'
+          | 'dedicated'
+          | 'disable'
+          | 'shared';
+        decompress?:
+          | boolean
+          | '128KB'
+          | '16KB'
+          | '256KB'
+          | '32KB'
+          | '3KB'
+          | '4KB'
+          | '64KB'
+          | '8KB'
+          | 'dedicated'
+          | 'disable'
+          | 'shared';
       };
   publishToSelf?: boolean;
   sendPings?: boolean;
@@ -74,7 +94,10 @@ export interface BunWebSocketHandler<TData = unknown> {
 
 /** Fetch-style websocket binding consumed before normal HTTP dispatch. */
 export interface BunWebSocketBinding<TData = unknown> {
-  fetch(request: Request, server: BunWebSocketUpgradeHost): Response | Promise<Response> | undefined | Promise<Response | undefined>;
+  fetch(
+    request: Request,
+    server: BunWebSocketUpgradeHost,
+  ): Response | Promise<Response> | undefined | Promise<Response | undefined>;
   idleTimeout?: number;
   maxRequestBodySize?: number;
   websocket: BunWebSocketHandler<TData>;
@@ -95,7 +118,10 @@ export interface BunWebSocketUpgradeHost {
 export interface BunServeOptions {
   development?: boolean;
   error?: (error: Error) => Response | Promise<Response>;
-  fetch(request: Request, server: BunServerLike): Response | Promise<Response> | undefined | Promise<Response | undefined>;
+  fetch(
+    request: Request,
+    server: BunServerLike,
+  ): Response | Promise<Response> | undefined | Promise<Response | undefined>;
   hostname?: BunHostname;
   idleTimeout?: number;
   maxRequestBodySize?: number;
@@ -176,12 +202,9 @@ const BUN_ADAPTER_DIAGNOSTIC_CODES = {
 const BUN_WEBSOCKET_SUPPORT_REASON =
   'Bun exposes Bun.serve() + server.upgrade() request-upgrade hosting. Use @fluojs/websockets/bun for the official raw websocket binding.';
 
-type BunAdapterDiagnosticCode = typeof BUN_ADAPTER_DIAGNOSTIC_CODES[keyof typeof BUN_ADAPTER_DIAGNOSTIC_CODES];
+type BunAdapterDiagnosticCode = (typeof BUN_ADAPTER_DIAGNOSTIC_CODES)[keyof typeof BUN_ADAPTER_DIAGNOSTIC_CODES];
 
-function attachBunAdapterDiagnosticCode<TError extends Error>(
-  error: TError,
-  code: BunAdapterDiagnosticCode,
-): TError {
+function attachBunAdapterDiagnosticCode<TError extends Error>(error: TError, code: BunAdapterDiagnosticCode): TError {
   Object.defineProperty(error, 'code', {
     enumerable: true,
     value: code,
@@ -191,11 +214,13 @@ function attachBunAdapterDiagnosticCode<TError extends Error>(
 }
 
 function isBunWebSocketBinding(value: unknown): value is BunWebSocketBinding<unknown> {
-  return typeof value === 'object'
-    && value !== null
-    && typeof Reflect.get(value, 'fetch') === 'function'
-    && typeof Reflect.get(value, 'websocket') === 'object'
-    && Reflect.get(value, 'websocket') !== null;
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    typeof Reflect.get(value, 'fetch') === 'function' &&
+    typeof Reflect.get(value, 'websocket') === 'object' &&
+    Reflect.get(value, 'websocket') !== null
+  );
 }
 
 /** HTTP application adapter backed by native `Bun.serve()`. */
@@ -256,15 +281,12 @@ export class BunHttpApplicationAdapter implements HttpApplicationAdapter {
 
   /** Reports Bun's fetch-style websocket capability for realtime package integration. */
   getRealtimeCapability() {
-    return createFetchStyleHttpAdapterRealtimeCapability(
-      BUN_WEBSOCKET_SUPPORT_REASON,
-      {
-        bindingInstallation: {
-          install: (binding) => this.installRealtimeBinding(binding),
-        },
-        support: 'supported',
+    return createFetchStyleHttpAdapterRealtimeCapability(BUN_WEBSOCKET_SUPPORT_REASON, {
+      bindingInstallation: {
+        install: (binding) => this.installRealtimeBinding(binding),
       },
-    );
+      support: 'supported',
+    });
   }
 
   private installRealtimeBinding(binding: unknown | undefined): void {
@@ -369,10 +391,8 @@ export class BunHttpApplicationAdapter implements HttpApplicationAdapter {
     }
 
     const server = this.server;
-    const closePromise = closeBunServerWithDrain(
-      server,
-      this.options.stopActiveConnections,
-      () => this.waitForInFlightRequests(),
+    const closePromise = closeBunServerWithDrain(server, this.options.stopActiveConnections, () =>
+      this.waitForInFlightRequests(),
     );
     const closeInFlight = closePromise.finally(() => {
       if (this.server === server) {
@@ -457,7 +477,9 @@ function requireBunGlobal(): BunGlobal {
 
   if (!bun || typeof bun.serve !== 'function') {
     throw attachBunAdapterDiagnosticCode(
-      new Error('Bun adapter requires globalThis.Bun.serve(). Run this package inside Bun or provide a Bun-compatible test double.'),
+      new Error(
+        'Bun adapter requires globalThis.Bun.serve(). Run this package inside Bun or provide a Bun-compatible test double.',
+      ),
       BUN_ADAPTER_DIAGNOSTIC_CODES.runtimeUnavailable,
     );
   }
@@ -536,9 +558,11 @@ function createBunNativeRoutes(
   for (const descriptor of descriptors) {
     const method = toBunRouteMethod(descriptor.route.method);
 
-    if (!method
-      || !isSafeBunNativeRouteDescriptor(descriptor, method)
-      || versionSensitiveRouteKeys.has(`${method}:${descriptor.route.path}`)) {
+    if (
+      !method ||
+      !isSafeBunNativeRouteDescriptor(descriptor, method) ||
+      versionSensitiveRouteKeys.has(`${method}:${descriptor.route.path}`)
+    ) {
       continue;
     }
 
@@ -560,10 +584,7 @@ function createBunNativeRoutes(
   return routes.size > 0 ? Object.fromEntries(routes) : undefined;
 }
 
-function isSafeBunNativeRouteDescriptor(
-  descriptor: HandlerDescriptor,
-  method: BunRouteMethod,
-): boolean {
+function isSafeBunNativeRouteDescriptor(descriptor: HandlerDescriptor, method: BunRouteMethod): boolean {
   return method !== 'OPTIONS' && descriptor.route.version === undefined;
 }
 
@@ -653,10 +674,12 @@ function createBunRouteShapeKey(path: string): string {
     return '/';
   }
 
-  return `/${segments.map((segment) => segment.startsWith(':') ? ':' : segment).join('/')}`;
+  return `/${segments.map((segment) => (segment.startsWith(':') ? ':' : segment)).join('/')}`;
 }
 
-function normalizeNativeRouteParams(params: Readonly<Record<string, string>> | undefined): Readonly<Record<string, string>> {
+function normalizeNativeRouteParams(
+  params: Readonly<Record<string, string>> | undefined,
+): Readonly<Record<string, string>> {
   if (!params || Object.keys(params).length === 0) {
     return EMPTY_NATIVE_ROUTE_PARAMS;
   }
@@ -713,11 +736,8 @@ function closeBunServerWithDrain(
   waitForDrain: () => Promise<void>,
 ): Promise<void> {
   return (async () => {
-    const results = await Promise.allSettled([
-      (async () => server.stop(stopActiveConnections))(),
-      waitForDrain(),
-    ]);
-    const rejections = results.flatMap((result) => result.status === 'rejected' ? [result.reason] : []);
+    const results = await Promise.allSettled([(async () => server.stop(stopActiveConnections))(), waitForDrain()]);
+    const rejections = results.flatMap((result) => (result.status === 'rejected' ? [result.reason] : []));
 
     if (rejections.length === 1) {
       throw rejections[0];
@@ -741,27 +761,32 @@ function createDeferred<T>(): Deferred<T> {
 }
 
 function createShutdownResponse(): Response {
-  return new Response(JSON.stringify({
-    error: {
-      code: 'SERVICE_UNAVAILABLE',
-      message: 'Server is shutting down.',
+  return new Response(
+    JSON.stringify({
+      error: {
+        code: 'SERVICE_UNAVAILABLE',
+        message: 'Server is shutting down.',
+        status: 503,
+      },
+    }),
+    {
+      headers: {
+        'content-type': 'application/json',
+      },
       status: 503,
     },
-  }), {
-    headers: {
-      'content-type': 'application/json',
-    },
-    status: 503,
-  });
+  );
 }
 
 function waitForCloseWithTimeout(closePromise: Promise<void>, timeoutMs: number): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     const timeoutHandle = setTimeout(() => {
-      reject(attachBunAdapterDiagnosticCode(
-        new Error(`Bun adapter shutdown timeout exceeded ${String(timeoutMs)}ms.`),
-        BUN_ADAPTER_DIAGNOSTIC_CODES.shutdownTimeout,
-      ));
+      reject(
+        attachBunAdapterDiagnosticCode(
+          new Error(`Bun adapter shutdown timeout exceeded ${String(timeoutMs)}ms.`),
+          BUN_ADAPTER_DIAGNOSTIC_CODES.shutdownTimeout,
+        ),
+      );
     }, timeoutMs);
 
     void closePromise.then(

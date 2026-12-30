@@ -4,9 +4,10 @@ import { BunHttpApplicationAdapter, type BunAdapterOptions } from '../adapter.js
 import { createBunShutdownSignalRegistration, type BunShutdownSignal } from '../shutdown.js';
 
 /** Application and transport options used only by package-local tests. */
-export type BunTestApplicationOptions = Omit<CreateApplicationOptions, 'adapter'> & BunAdapterOptions & {
-  shutdownSignals?: false | readonly BunShutdownSignal[];
-};
+export type BunTestApplicationOptions = Omit<CreateApplicationOptions, 'adapter'> &
+  BunAdapterOptions & {
+    shutdownSignals?: false | readonly BunShutdownSignal[];
+  };
 
 /**
  * Creates a test application through the canonical Factory and concrete adapter.
@@ -14,10 +15,7 @@ export type BunTestApplicationOptions = Omit<CreateApplicationOptions, 'adapter'
  * @param options Application and transport configuration.
  * @returns The initialized application without implicit listening.
  */
-export function createBunTestApplication(
-  rootModule: ModuleType,
-  options: BunTestApplicationOptions = {},
-) {
+export function createBunTestApplication(rootModule: ModuleType, options: BunTestApplicationOptions = {}) {
   return FluoFactory.create(rootModule, {
     ...options,
     adapter: BunHttpApplicationAdapter.create(options),
@@ -30,16 +28,12 @@ export function createBunTestApplication(
  * @param options Application, transport, and host signal configuration.
  * @returns The application after listening and host registration complete.
  */
-export async function startBunTestApplication(
-  rootModule: ModuleType,
-  options: BunTestApplicationOptions = {},
-) {
+export async function startBunTestApplication(rootModule: ModuleType, options: BunTestApplicationOptions = {}) {
   const app = await createBunTestApplication(rootModule, {
     ...options,
     shutdownTimeoutMs: options.shutdownTimeoutMs ?? options.forceExitTimeoutMs ?? 30_000,
-    shutdownRegistration: options.shutdownSignals === false
-      ? undefined
-      : createBunShutdownSignalRegistration(options.shutdownSignals),
+    shutdownRegistration:
+      options.shutdownSignals === false ? undefined : createBunShutdownSignalRegistration(options.shutdownSignals),
   });
   await app.listen();
   return app;

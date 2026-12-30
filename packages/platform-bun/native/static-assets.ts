@@ -72,13 +72,15 @@ try {
   const adapter = BunHttpApplicationAdapter.create({ hostname: '127.0.0.1', port: 0 });
   app = await FluoFactory.create(AppModule, {
     adapter,
-    middleware: [createStaticAssetsMiddleware({
-      cacheControl: 'public, max-age=120',
-      dotfiles: 'deny',
-      index: 'index.html',
-      prefix: '/assets',
-      source,
-    })],
+    middleware: [
+      createStaticAssetsMiddleware({
+        cacheControl: 'public, max-age=120',
+        dotfiles: 'deny',
+        index: 'index.html',
+        prefix: '/assets',
+        source,
+      }),
+    ],
   });
   await app.listen();
 
@@ -131,7 +133,9 @@ try {
   assert.equal(encoded.headers.get('content-encoding'), 'br');
   assert.equal(encoded.headers.get('vary'), 'Accept-Encoding');
   await encoded.arrayBuffer();
-  const unacceptable = await get('/assets/app.js', { headers: { 'accept-encoding': 'identity;q=0, br;q=0, gzip;q=0' } });
+  const unacceptable = await get('/assets/app.js', {
+    headers: { 'accept-encoding': 'identity;q=0, br;q=0, gzip;q=0' },
+  });
   assert.equal(unacceptable.status, 406);
 
   const controller = new AbortController();
@@ -142,7 +146,9 @@ try {
   await bounded(aborted.promise, 'source cancellation notification');
   await bounded(cleaned.promise, 'source cleanup');
   await rejected;
-  console.log('Bun native static assets: GET/HEAD, MIME, containment, validators, ranges, encoding, cancellation passed');
+  console.log(
+    'Bun native static assets: GET/HEAD, MIME, containment, validators, ranges, encoding, cancellation passed',
+  );
 } finally {
   await app?.close();
   await Promise.all([root, outside].map((directory) => rm(directory, { force: true, recursive: true })));

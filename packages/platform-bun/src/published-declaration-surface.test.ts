@@ -9,17 +9,9 @@ const { directory: packageRootPath, root: repoRootPath } = builtPackage(import.m
 const buildTsconfigPath = resolve(packageRootPath, 'tsconfig.build.json');
 
 function normalizeAst(sourceText: string, filePath: string): string {
-  const sourceFile = ts.createSourceFile(
-    filePath,
-    sourceText,
-    ts.ScriptTarget.Latest,
-    true,
-    ts.ScriptKind.TS,
-  );
+  const sourceFile = ts.createSourceFile(filePath, sourceText, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
 
-  return ts
-    .createPrinter({ newLine: ts.NewLineKind.LineFeed, removeComments: true })
-    .printFile(sourceFile);
+  return ts.createPrinter({ newLine: ts.NewLineKind.LineFeed, removeComments: true }).printFile(sourceFile);
 }
 
 function emitSourceDeclarations(): string {
@@ -52,11 +44,13 @@ function emitSourceDeclarations(): string {
   const diagnostics = [...ts.getPreEmitDiagnostics(program), ...emitResult.diagnostics];
 
   if (diagnostics.length > 0) {
-    throw new TypeError(ts.formatDiagnosticsWithColorAndContext(diagnostics, {
-      getCanonicalFileName: (filePath) => filePath,
-      getCurrentDirectory: () => repoRootPath,
-      getNewLine: () => '\n',
-    }));
+    throw new TypeError(
+      ts.formatDiagnosticsWithColorAndContext(diagnostics, {
+        getCanonicalFileName: (filePath) => filePath,
+        getCurrentDirectory: () => repoRootPath,
+        getNewLine: () => '\n',
+      }),
+    );
   }
 
   if (adapterDeclaration === undefined) {
@@ -67,12 +61,7 @@ function emitSourceDeclarations(): string {
 }
 
 function readExportAllTargets(filePath: string): readonly string[] {
-  const sourceFile = ts.createSourceFile(
-    filePath,
-    readFileSync(filePath, 'utf8'),
-    ts.ScriptTarget.Latest,
-    true,
-  );
+  const sourceFile = ts.createSourceFile(filePath, readFileSync(filePath, 'utf8'), ts.ScriptTarget.Latest, true);
 
   return sourceFile.statements
     .filter(ts.isExportDeclaration)
@@ -107,10 +96,9 @@ describe('@fluojs/platform-bun published declarations', () => {
     const emittedSourceDeclaration = emitSourceDeclarations();
 
     // Then: every declaration member/signature and the manifest-root export graph match source.
-    expect(normalizeAst(
-      readFileSync(declarationAdapterPath, 'utf8'),
-      declarationAdapterPath,
-    )).toEqual(normalizeAst(emittedSourceDeclaration, sourceAdapterPath));
+    expect(normalizeAst(readFileSync(declarationAdapterPath, 'utf8'), declarationAdapterPath)).toEqual(
+      normalizeAst(emittedSourceDeclaration, sourceAdapterPath),
+    );
     expect(readExportAllTargets(declarationRootPath)).toEqual(readExportAllTargets(sourceRootPath));
   }, 30_000);
 });

@@ -3,11 +3,7 @@ import { constants, realpathSync, statSync } from 'node:fs';
 import { type FileHandle, open, realpath, statfs } from 'node:fs/promises';
 import { extname, isAbsolute, relative, resolve, sep } from 'node:path';
 
-import type {
-  StaticAssetAcceptedEncoding,
-  StaticAssetResolution,
-  StaticAssetSource,
-} from '@fluojs/http';
+import type { StaticAssetAcceptedEncoding, StaticAssetResolution, StaticAssetSource } from '@fluojs/http';
 
 const mimeTypes: Readonly<Record<string, string>> = {
   '.avif': 'image/avif',
@@ -34,12 +30,14 @@ const mimeTypes: Readonly<Record<string, string>> = {
 };
 
 /** Precompressed sibling selection for a Bun filesystem source. */
-export type BunFileSystemAssetPrecompression = boolean | {
-  /** Whether `.br` siblings are eligible; defaults to `true`. */
-  readonly brotli?: boolean;
-  /** Whether `.gz` siblings are eligible; defaults to `true`. */
-  readonly gzip?: boolean;
-};
+export type BunFileSystemAssetPrecompression =
+  | boolean
+  | {
+      /** Whether `.br` siblings are eligible; defaults to `true`. */
+      readonly brotli?: boolean;
+      /** Whether `.gz` siblings are eligible; defaults to `true`. */
+      readonly gzip?: boolean;
+    };
 
 /** Existing filesystem directory and optional precompressed representations. */
 export interface BunFileSystemAssetSourceOptions {
@@ -64,9 +62,7 @@ export interface BunFileSystemAssetSourceOptions {
  * });
  * ```
  */
-export function createBunFileSystemAssetSource(
-  options: BunFileSystemAssetSourceOptions,
-): StaticAssetSource {
+export function createBunFileSystemAssetSource(options: BunFileSystemAssetSourceOptions): StaticAssetSource {
   if (!options || typeof options.root !== 'string' || options.root.trim() === '') {
     throw new TypeError('Bun filesystem static asset root must be a non-empty string.');
   }
@@ -83,12 +79,14 @@ export function createBunFileSystemAssetSource(
   }
 
   const precompressed = options.precompressed;
-  if (precompressed !== undefined && typeof precompressed !== 'boolean' && (
-    !precompressed
-    || typeof precompressed !== 'object'
-    || (precompressed.brotli !== undefined && typeof precompressed.brotli !== 'boolean')
-    || (precompressed.gzip !== undefined && typeof precompressed.gzip !== 'boolean')
-  )) {
+  if (
+    precompressed !== undefined &&
+    typeof precompressed !== 'boolean' &&
+    (!precompressed ||
+      typeof precompressed !== 'object' ||
+      (precompressed.brotli !== undefined && typeof precompressed.brotli !== 'boolean') ||
+      (precompressed.gzip !== undefined && typeof precompressed.gzip !== 'boolean'))
+  ) {
     throw new TypeError('Bun filesystem static asset precompressed must be a boolean or an object of booleans.');
   }
 
@@ -98,12 +96,13 @@ export function createBunFileSystemAssetSource(
   return {
     async resolve(path, context): Promise<StaticAssetResolution> {
       if (
-        typeof path !== 'string'
-        || path === ''
-        || path.includes('\0')
-        || isAbsolute(path)
-        || path.split('/').some((segment) =>
-          segment === '' || segment === '.' || segment === '..' || segment.includes('\\'))
+        typeof path !== 'string' ||
+        path === '' ||
+        path.includes('\0') ||
+        isAbsolute(path) ||
+        path
+          .split('/')
+          .some((segment) => segment === '' || segment === '.' || segment === '..' || segment.includes('\\'))
       ) {
         return undefined;
       }
@@ -137,14 +136,13 @@ export function createBunFileSystemAssetSource(
         return undefined;
       }
 
-      const variesByEncoding = selectedEncoding !== 'identity'
-        || (brotli && !!await openContainedAsset(root, `${path}.br`))
-        || (gzip && !!await openContainedAsset(root, `${path}.gz`));
+      const variesByEncoding =
+        selectedEncoding !== 'identity' ||
+        (brotli && !!(await openContainedAsset(root, `${path}.br`))) ||
+        (gzip && !!(await openContainedAsset(root, `${path}.gz`)));
 
       return {
-        contentEncoding: selectedEncoding === 'br' || selectedEncoding === 'gzip'
-          ? selectedEncoding
-          : undefined,
+        contentEncoding: selectedEncoding === 'br' || selectedEncoding === 'gzip' ? selectedEncoding : undefined,
         contentType: mimeTypes[extname(path)] ?? 'application/octet-stream',
         size: selected.bytes.byteLength,
         source: selected.bytes,
@@ -185,8 +183,11 @@ async function openContainedAsset(
       await handle.close();
     }
   } catch (error) {
-    if (error instanceof Error && 'code' in error
-      && (error.code === 'ENOENT' || error.code === 'ENOTDIR' || error.code === 'ELOOP')) {
+    if (
+      error instanceof Error &&
+      'code' in error &&
+      (error.code === 'ENOENT' || error.code === 'ENOTDIR' || error.code === 'ELOOP')
+    ) {
       return undefined;
     }
     throw error;

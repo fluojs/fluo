@@ -1,4 +1,1 @@
-export {
-  compressNodeResponse,
-  createNodeResponseCompression,
-} from './internal-node-compression.js';
+export { compressNodeResponse, createNodeResponseCompression } from './internal-node-compression.js';

@@ -1,5 +1,10 @@
 declare module '@fluojs/testing/http-adapter-portability' {
-  import type { ConditionalRequestOptions, HttpErrorRepresentationOptions, Middleware, RequestObserver } from '@fluojs/http';
+  import type {
+    ConditionalRequestOptions,
+    HttpErrorRepresentationOptions,
+    Middleware,
+    RequestObserver,
+  } from '@fluojs/http';
   import type { ModuleType } from '@fluojs/runtime';
 
   type AppLike = {
@@ -36,11 +41,7 @@ declare module '@fluojs/testing/http-adapter-portability' {
     TRunOptions extends object,
     TApp extends AppLike = AppLike,
   > {
-    static create<
-      TBootstrapOptions extends object,
-      TRunOptions extends object,
-      TApp extends AppLike = AppLike,
-    >(
+    static create<TBootstrapOptions extends object, TRunOptions extends object, TApp extends AppLike = AppLike>(
       options: HttpAdapterPortabilityHarnessOptions<TBootstrapOptions, TRunOptions, TApp>,
     ): HttpAdapterPortabilityHarness<TBootstrapOptions, TRunOptions, TApp>;
     constructor(options: HttpAdapterPortabilityHarnessOptions<TBootstrapOptions, TRunOptions, TApp>);

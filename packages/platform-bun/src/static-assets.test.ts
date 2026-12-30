@@ -46,7 +46,11 @@ async function assetRoot(): Promise<string> {
   return root;
 }
 
-async function selected(source: ReturnType<typeof createBunFileSystemAssetSource>, path: string, acceptedEncodings: ('br' | 'gzip' | 'identity')[] = ['identity']) {
+async function selected(
+  source: ReturnType<typeof createBunFileSystemAssetSource>,
+  path: string,
+  acceptedEncodings: ('br' | 'gzip' | 'identity')[] = ['identity'],
+) {
   const asset = await source.resolve(path, { acceptedEncodings });
   if (!asset || 'notAcceptable' in asset) {
     throw new Error('Expected an asset.');
@@ -130,9 +134,10 @@ describe('Bun filesystem static asset source', () => {
     await writeFile(join(outside, 'app.js'), 'outside');
     let swapped = false;
     fileProbe.onOpen = async (path) => {
-      const acquiringAssets = process.platform === 'linux'
-        ? path.startsWith('/proc/self/fd/') && path.endsWith('/assets')
-        : path.endsWith('/assets/app.js');
+      const acquiringAssets =
+        process.platform === 'linux'
+          ? path.startsWith('/proc/self/fd/') && path.endsWith('/assets')
+          : path.endsWith('/assets/app.js');
       if (acquiringAssets && !swapped) {
         swapped = true;
         await rename(join(root, 'assets'), join(root, 'original'));
@@ -140,9 +145,11 @@ describe('Bun filesystem static asset source', () => {
       }
     };
 
-    await expect(createBunFileSystemAssetSource({ root }).resolve('assets/app.js', {
-      acceptedEncodings: ['identity'],
-    })).resolves.toBeUndefined();
+    await expect(
+      createBunFileSystemAssetSource({ root }).resolve('assets/app.js', {
+        acceptedEncodings: ['identity'],
+      }),
+    ).resolves.toBeUndefined();
     expect(swapped).toBe(true);
   });
 
@@ -154,10 +161,10 @@ describe('Bun filesystem static asset source', () => {
     await writeFile(join(outside, 'app.js'), 'outside');
     let swapped = false;
     fileProbe.onOpen = async (path) => {
-      const openingLeaf = process.platform === 'linux'
-        ? (path.startsWith('/proc/self/fd/') && path.endsWith('/app.js'))
-          || path.endsWith('/assets/app.js')
-        : path.endsWith('/assets/app.js');
+      const openingLeaf =
+        process.platform === 'linux'
+          ? (path.startsWith('/proc/self/fd/') && path.endsWith('/app.js')) || path.endsWith('/assets/app.js')
+          : path.endsWith('/assets/app.js');
       if (openingLeaf && !swapped) {
         swapped = true;
         await rename(join(root, 'assets'), join(root, 'original'));
@@ -169,9 +176,11 @@ describe('Bun filesystem static asset source', () => {
     if (process.platform === 'linux') {
       expect(new TextDecoder().decode(await bytes(await selected(source, 'assets/app.js')))).toBe('inside');
     } else {
-      await expect(source.resolve('assets/app.js', {
-        acceptedEncodings: ['identity'],
-      })).resolves.toBeUndefined();
+      await expect(
+        source.resolve('assets/app.js', {
+          acceptedEncodings: ['identity'],
+        }),
+      ).resolves.toBeUndefined();
     }
     expect(swapped).toBe(true);
   });
@@ -190,9 +199,11 @@ describe('Bun filesystem static asset source', () => {
       }
     };
 
-    await expect(createBunFileSystemAssetSource({ root }).resolve('assets/app.js', {
-      acceptedEncodings: ['identity'],
-    })).resolves.toBeUndefined();
+    await expect(
+      createBunFileSystemAssetSource({ root }).resolve('assets/app.js', {
+        acceptedEncodings: ['identity'],
+      }),
+    ).resolves.toBeUndefined();
   });
 
   it('never serves outside bytes when an intermediate directory is swapped ABA', async () => {
@@ -212,9 +223,10 @@ describe('Bun filesystem static asset source', () => {
       transitions.push('outside');
     };
     fileProbe.onOpen = async (path) => {
-      const acquiringAssets = process.platform === 'linux'
-        ? path.startsWith('/proc/self/fd/') && path.endsWith('/assets')
-        : path.endsWith('/assets/app.js');
+      const acquiringAssets =
+        process.platform === 'linux'
+          ? path.startsWith('/proc/self/fd/') && path.endsWith('/assets')
+          : path.endsWith('/assets/app.js');
       if (!acquiringAssets || transitions.length !== 1) {
         return;
       }
@@ -239,9 +251,11 @@ describe('Bun filesystem static asset source', () => {
       await symlink(join(outside, 'secret.js'), join(root, 'app.js'));
     };
 
-    await expect(createBunFileSystemAssetSource({ root }).resolve('app.js', {
-      acceptedEncodings: ['identity'],
-    })).resolves.toBeUndefined();
+    await expect(
+      createBunFileSystemAssetSource({ root }).resolve('app.js', {
+        acceptedEncodings: ['identity'],
+      }),
+    ).resolves.toBeUndefined();
   });
 
   it('keeps bytes and validators coherent after the pathname is replaced or rewritten', async () => {
@@ -272,13 +286,18 @@ describe('Bun filesystem static asset source', () => {
     const source = createBunFileSystemAssetSource({ root, precompressed: true });
 
     expect(await selected(source, 'app.js', ['br', 'gzip', 'identity'])).toMatchObject({
-      contentEncoding: 'br', size: 2, variesByEncoding: true,
+      contentEncoding: 'br',
+      size: 2,
+      variesByEncoding: true,
     });
     expect(await selected(source, 'app.js', ['gzip', 'identity'])).toMatchObject({
-      contentEncoding: 'gzip', size: 1, variesByEncoding: true,
+      contentEncoding: 'gzip',
+      size: 1,
+      variesByEncoding: true,
     });
     expect(await selected(source, 'app.js')).toMatchObject({
-      contentEncoding: undefined, variesByEncoding: true,
+      contentEncoding: undefined,
+      variesByEncoding: true,
     });
     await expect(source.resolve('app.js', { acceptedEncodings: [] })).resolves.toEqual({ notAcceptable: true });
   });

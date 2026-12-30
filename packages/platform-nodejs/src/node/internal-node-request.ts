@@ -1,8 +1,4 @@
-import type {
-  IncomingHttpHeaders,
-  IncomingMessage,
-  ServerResponse,
-} from 'node:http';
+import type { IncomingHttpHeaders, IncomingMessage, ServerResponse } from 'node:http';
 import { URL } from 'node:url';
 
 import {
@@ -30,12 +26,14 @@ function snapshotNodeConnection(raw: unknown): FrameworkRequestConnection | unde
     return undefined;
   }
 
-  const socket = (raw as {
-    socket?: {
-      encrypted?: unknown;
-      remoteAddress?: unknown;
-    };
-  }).socket;
+  const socket = (
+    raw as {
+      socket?: {
+        encrypted?: unknown;
+        remoteAddress?: unknown;
+      };
+    }
+  ).socket;
 
   if (typeof socket?.remoteAddress !== 'string' || !socket.remoteAddress.trim()) {
     return undefined;
@@ -149,13 +147,16 @@ export function createDeferredFrameworkRequest(
       };
 
       if (multipartOptions?.strategy === 'stream') {
-        frameworkRequest.body = parseMultipartStream({
-          body: request,
-          headers,
-          method: request.method,
-          signal,
-          url: rawUrl,
-        }, resolvedMultipartOptions);
+        frameworkRequest.body = parseMultipartStream(
+          {
+            body: request,
+            headers,
+            method: request.method,
+            signal,
+            url: rawUrl,
+          },
+          resolvedMultipartOptions,
+        );
         return;
       }
 
@@ -418,9 +419,8 @@ export function snapshotSimpleQueryRecord(
   }
 
   const record = query as Record<string, unknown>;
-  const snapshot: QueryRecord = prototype === 'preserve-null-root' && !(record instanceof Object)
-    ? Object.create(null)
-    : {};
+  const snapshot: QueryRecord =
+    prototype === 'preserve-null-root' && !(record instanceof Object) ? Object.create(null) : {};
 
   for (const key of Object.keys(record)) {
     if (!Object.hasOwn(record, key)) {

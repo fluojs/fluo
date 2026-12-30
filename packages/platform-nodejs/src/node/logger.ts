@@ -48,7 +48,12 @@ function colorize(value: string, color: string, enabled: boolean): string {
   return enabled ? `${color}${value}${RESET}` : value;
 }
 
-function formatLog(level: 'DEBUG' | 'ERROR' | 'LOG' | 'WARN', context: string, message: string, color: boolean): string {
+function formatLog(
+  level: 'DEBUG' | 'ERROR' | 'LOG' | 'WARN',
+  context: string,
+  message: string,
+  color: boolean,
+): string {
   const prefix = colorize('[fluo]', BRIGHT_GREEN, color);
   const pid = colorize(String(process.pid), BRIGHT_YELLOW, color);
   const timestamp = colorize(new Date().toLocaleString('en-US'), DIM, color);
@@ -59,7 +64,12 @@ function formatLog(level: 'DEBUG' | 'ERROR' | 'LOG' | 'WARN', context: string, m
   return `${prefix} ${pid} - ${timestamp} ${levelLabel} ${contextLabel} ${message}`;
 }
 
-function formatMinimalLog(level: 'DEBUG' | 'ERROR' | 'LOG' | 'WARN', context: string, message: string, color: boolean): string {
+function formatMinimalLog(
+  level: 'DEBUG' | 'ERROR' | 'LOG' | 'WARN',
+  context: string,
+  message: string,
+  color: boolean,
+): string {
   const prefix = colorize('[fluo]', BRIGHT_GREEN, color);
   const levelColor = level === 'ERROR' || level === 'WARN' ? BRIGHT_RED : BRIGHT_GREEN;
   const levelLabel = colorize(level, levelColor, color);
@@ -68,7 +78,10 @@ function formatMinimalLog(level: 'DEBUG' | 'ERROR' | 'LOG' | 'WARN', context: st
   return `${prefix} ${levelLabel} ${contextLabel} ${message}`;
 }
 
-function shouldLog(currentLevel: ConsoleApplicationLoggerLevel, configuredLevel: ConsoleApplicationLoggerLevel): boolean {
+function shouldLog(
+  currentLevel: ConsoleApplicationLoggerLevel,
+  configuredLevel: ConsoleApplicationLoggerLevel,
+): boolean {
   return LEVEL_PRIORITY[currentLevel] >= LEVEL_PRIORITY[configuredLevel];
 }
 

@@ -20,10 +20,20 @@ const manifest: { exports: Record<string, { types: string; import: string }> } =
   readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
 );
 const removedNames = [
-  'createNodejsAdapter', 'createNodeHttpAdapter', 'NodejsAdapterOptions', 'NodejsHttpApplicationAdapter',
-  'bootstrapNodeApplication', 'bootstrapNodejsApplication', 'runNodeApplication', 'runNodejsApplication',
-  'BootstrapNodeApplicationOptions', 'BootstrapNodejsApplicationOptions',
-  'RunNodeApplicationOptions', 'RunNodejsApplicationOptions', 'NodeApplicationSignal', 'NodejsApplicationSignal',
+  'createNodejsAdapter',
+  'createNodeHttpAdapter',
+  'NodejsAdapterOptions',
+  'NodejsHttpApplicationAdapter',
+  'bootstrapNodeApplication',
+  'bootstrapNodejsApplication',
+  'runNodeApplication',
+  'runNodejsApplication',
+  'BootstrapNodeApplicationOptions',
+  'BootstrapNodejsApplicationOptions',
+  'RunNodeApplicationOptions',
+  'RunNodejsApplicationOptions',
+  'NodeApplicationSignal',
+  'NodejsApplicationSignal',
 ];
 
 describe('@fluojs/platform-nodejs published declarations and exports', () => {
@@ -36,9 +46,14 @@ describe('@fluojs/platform-nodejs published declarations and exports', () => {
     packageRootPath = join(fixtureRootPath, 'packages/platform-nodejs');
     const packages = resolveWorkspaceBuildOrder('@fluojs/platform-nodejs', repoRootPath);
     for (const entry of [
-      'package.json', 'pnpm-workspace.yaml', 'tsconfig.base.json',
-      'tooling/babel', 'tooling/tsconfig', 'tooling/vite',
-      'tooling/scripts/clean-dist.mjs', buildClosureScript,
+      'package.json',
+      'pnpm-workspace.yaml',
+      'tsconfig.base.json',
+      'tooling/babel',
+      'tooling/tsconfig',
+      'tooling/vite',
+      'tooling/scripts/clean-dist.mjs',
+      buildClosureScript,
       'packages/vite',
       ...packages.map((name) => `packages/${name.slice('@fluojs/'.length)}`),
     ]) {
@@ -58,38 +73,41 @@ describe('@fluojs/platform-nodejs published declarations and exports', () => {
     });
   }, 300_000);
 
-  it.each([
-    'node-static-assets-consumer.test-fixture.ts',
-    'node-adapter-consumer.test-fixture.ts',
-  ])('type-checks %s against the manifest-published Node declarations', (fixture) => {
-    const consumerFixturePath = resolve(packageRootPath, 'src', fixture);
-    const program = ts.createProgram([consumerFixturePath], {
-      baseUrl: packageRootPath,
-      ignoreDeprecations: '6.0',
-      module: ts.ModuleKind.NodeNext,
-      moduleResolution: ts.ModuleResolutionKind.NodeNext,
-      noEmit: true,
-      paths: {
-        '@fluojs/platform-nodejs': ['dist/index.d.ts'],
-        '@fluojs/platform-nodejs/internal': ['dist/internal.d.ts'],
-      },
-      strict: true,
-      target: ts.ScriptTarget.ESNext,
-      types: ['node'],
-    });
-    const diagnostics = ts.getPreEmitDiagnostics(program);
-    const workspaceDeclarations = program.getSourceFiles().filter((file) =>
-      file.fileName.includes('/packages/') && file.fileName !== consumerFixturePath,
-    );
-    expect(workspaceDeclarations.length).toBeGreaterThan(0);
-    expect(workspaceDeclarations.every((file) =>
-      file.isDeclarationFile && file.fileName.startsWith(join(fixtureRootPath, 'packages/')),
-    )).toBe(true);
+  it.each(['node-static-assets-consumer.test-fixture.ts', 'node-adapter-consumer.test-fixture.ts'])(
+    'type-checks %s against the manifest-published Node declarations',
+    (fixture) => {
+      const consumerFixturePath = resolve(packageRootPath, 'src', fixture);
+      const program = ts.createProgram([consumerFixturePath], {
+        baseUrl: packageRootPath,
+        ignoreDeprecations: '6.0',
+        module: ts.ModuleKind.NodeNext,
+        moduleResolution: ts.ModuleResolutionKind.NodeNext,
+        noEmit: true,
+        paths: {
+          '@fluojs/platform-nodejs': ['dist/index.d.ts'],
+          '@fluojs/platform-nodejs/internal': ['dist/internal.d.ts'],
+        },
+        strict: true,
+        target: ts.ScriptTarget.ESNext,
+        types: ['node'],
+      });
+      const diagnostics = ts.getPreEmitDiagnostics(program);
+      const workspaceDeclarations = program
+        .getSourceFiles()
+        .filter((file) => file.fileName.includes('/packages/') && file.fileName !== consumerFixturePath);
+      expect(workspaceDeclarations.length).toBeGreaterThan(0);
+      expect(
+        workspaceDeclarations.every(
+          (file) => file.isDeclarationFile && file.fileName.startsWith(join(fixtureRootPath, 'packages/')),
+        ),
+      ).toBe(true);
 
-    expect(diagnostics.map((diagnostic) =>
-      ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'),
-    )).toEqual([]);
-  }, 30_000);
+      expect(diagnostics.map((diagnostic) => ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'))).toEqual(
+        [],
+      );
+    },
+    30_000,
+  );
 
   it('removes duplicate names from every manifest-published declaration entrypoint', () => {
     const entrypoints = Object.values(manifest.exports).map(({ types }) => resolve(packageRootPath, types));
@@ -117,7 +135,12 @@ describe('@fluojs/platform-nodejs published declarations and exports', () => {
   });
 
   it('loads built JavaScript entrypoints without duplicate factories or replacement classes', async () => {
-    const { stdout } = await execFileAsync(process.execPath, ['--input-type=module', '-e', `
+    const { stdout } = await execFileAsync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        `
       import assert from 'node:assert/strict';
       const root = await import('@fluojs/platform-nodejs');
       const manifest = ${JSON.stringify(manifest)};
@@ -132,7 +155,10 @@ describe('@fluojs/platform-nodejs published declarations and exports', () => {
       assert.ok(adapter instanceof root.NodeHttpApplicationAdapter);
       await adapter.close();
       console.log('NODE_ADAPTER_PUBLIC_EXPORTS_OK');
-    `], { cwd: packageRootPath });
+    `,
+      ],
+      { cwd: packageRootPath },
+    );
     expect(stdout.trim()).toBe('NODE_ADAPTER_PUBLIC_EXPORTS_OK');
   });
 });

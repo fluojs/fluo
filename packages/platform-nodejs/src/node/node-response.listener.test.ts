@@ -41,22 +41,25 @@ describe('createFrameworkResponse with a real Node listener', () => {
         readonly statusCode: number | undefined;
       }>((resolve, reject) => {
         const informationalStatuses: number[] = [];
-        const clientRequest = request({
-          host: address.address,
-          port: address.port,
-        }, (response) => {
-          const chunks: Buffer[] = [];
-          response.on('data', (chunk: Buffer) => {
-            chunks.push(chunk);
-          });
-          response.once('end', () => {
-            resolve({
-              body: Buffer.concat(chunks).toString('utf8'),
-              informationalStatuses,
-              statusCode: response.statusCode,
+        const clientRequest = request(
+          {
+            host: address.address,
+            port: address.port,
+          },
+          (response) => {
+            const chunks: Buffer[] = [];
+            response.on('data', (chunk: Buffer) => {
+              chunks.push(chunk);
             });
-          });
-        });
+            response.once('end', () => {
+              resolve({
+                body: Buffer.concat(chunks).toString('utf8'),
+                informationalStatuses,
+                statusCode: response.statusCode,
+              });
+            });
+          },
+        );
         clientRequest.on('information', ({ statusCode }) => {
           informationalStatuses.push(statusCode);
         });

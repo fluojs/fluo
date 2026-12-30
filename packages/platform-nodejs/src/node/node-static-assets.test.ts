@@ -1,14 +1,4 @@
-import {
-  type FileHandle,
-  mkdir,
-  mkdtemp,
-  rename,
-  rm,
-  stat,
-  symlink,
-  utimes,
-  writeFile,
-} from 'node:fs/promises';
+import { type FileHandle, mkdir, mkdtemp, rename, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -106,9 +96,11 @@ afterEach(async () => {
   containmentTestState.openedPaths.splice(0);
   containmentTestState.onHandle = undefined;
   containmentTestState.onOpen = undefined;
-  await Promise.all(temporaryDirectories.splice(0).map(async (directory) => {
-    await rm(directory, { force: true, recursive: true });
-  }));
+  await Promise.all(
+    temporaryDirectories.splice(0).map(async (directory) => {
+      await rm(directory, { force: true, recursive: true });
+    }),
+  );
 });
 
 describe('Node filesystem static asset source', () => {
@@ -166,9 +158,11 @@ describe('Node filesystem static asset source', () => {
     await writeFile(path, Uint8Array.of(1));
     const source = createNodeFileSystemAssetSource({ root });
 
-    await expect(source.resolve('app.js', {
-      acceptedEncodings: ['identity'],
-    })).resolves.toBeDefined();
+    await expect(
+      source.resolve('app.js', {
+        acceptedEncodings: ['identity'],
+      }),
+    ).resolves.toBeDefined();
 
     expect(containmentTestState.closedPaths).toEqual(containmentTestState.openedPaths);
   });
@@ -189,9 +183,11 @@ describe('Node filesystem static asset source', () => {
     };
     const source = createNodeFileSystemAssetSource({ root });
 
-    await expect(source.resolve('app.js', {
-      acceptedEncodings: ['identity'],
-    })).resolves.toBeUndefined();
+    await expect(
+      source.resolve('app.js', {
+        acceptedEncodings: ['identity'],
+      }),
+    ).resolves.toBeUndefined();
 
     expect(containmentTestState.closedPaths).toEqual(containmentTestState.openedPaths);
   });
@@ -199,33 +195,32 @@ describe('Node filesystem static asset source', () => {
   it.each([
     ['metadata probe', 'stat'],
     ['snapshot read', 'readFile'],
-  ] as const)(
-    'closes the opened FileHandle when the %s fails',
-    async (_operation, method) => {
-      const root = await createAssetDirectory();
-      const path = join(root, 'app.js');
-      await writeFile(path, Uint8Array.of(1));
-      const failure = new Error(`${method} failed`);
-      containmentTestState.onHandle = (_openedPath, handle) => {
-        if (method === 'stat') {
-          handle.stat = (async () => {
-            throw failure;
-          }) as typeof handle.stat;
-        } else {
-          handle.readFile = (async () => {
-            throw failure;
-          }) as typeof handle.readFile;
-        }
-      };
-      const source = createNodeFileSystemAssetSource({ root });
+  ] as const)('closes the opened FileHandle when the %s fails', async (_operation, method) => {
+    const root = await createAssetDirectory();
+    const path = join(root, 'app.js');
+    await writeFile(path, Uint8Array.of(1));
+    const failure = new Error(`${method} failed`);
+    containmentTestState.onHandle = (_openedPath, handle) => {
+      if (method === 'stat') {
+        handle.stat = (async () => {
+          throw failure;
+        }) as typeof handle.stat;
+      } else {
+        handle.readFile = (async () => {
+          throw failure;
+        }) as typeof handle.readFile;
+      }
+    };
+    const source = createNodeFileSystemAssetSource({ root });
 
-      await expect(source.resolve('app.js', {
+    await expect(
+      source.resolve('app.js', {
         acceptedEncodings: ['identity'],
-      })).rejects.toBe(failure);
+      }),
+    ).rejects.toBe(failure);
 
-      expect(containmentTestState.closedPaths).toEqual(containmentTestState.openedPaths);
-    },
-  );
+    expect(containmentTestState.closedPaths).toEqual(containmentTestState.openedPaths);
+  });
 
   it('closes the opened FileHandle while determining a 406 response', async () => {
     const root = await createAssetDirectory();
@@ -233,9 +228,11 @@ describe('Node filesystem static asset source', () => {
     await writeFile(path, Uint8Array.of(1));
     const source = createNodeFileSystemAssetSource({ root });
 
-    await expect(source.resolve('app.js', {
-      acceptedEncodings: [],
-    })).resolves.toEqual({ notAcceptable: true });
+    await expect(
+      source.resolve('app.js', {
+        acceptedEncodings: [],
+      }),
+    ).resolves.toEqual({ notAcceptable: true });
 
     expect(containmentTestState.closedPaths).toEqual(containmentTestState.openedPaths);
   });
@@ -304,16 +301,20 @@ describe('Node filesystem static asset source', () => {
     await writeFile(path, originalBytes);
     const timestamps = await stat(path);
     const source = createNodeFileSystemAssetSource({ root });
-    const original = requireStaticAsset(await source.resolve('app.js', {
-      acceptedEncodings: ['identity'],
-    }));
+    const original = requireStaticAsset(
+      await source.resolve('app.js', {
+        acceptedEncodings: ['identity'],
+      }),
+    );
 
     await writeFile(path, replacementBytes);
     await utimes(path, timestamps.atime, timestamps.mtime);
 
-    const replacement = requireStaticAsset(await source.resolve('app.js', {
-      acceptedEncodings: ['identity'],
-    }));
+    const replacement = requireStaticAsset(
+      await source.resolve('app.js', {
+        acceptedEncodings: ['identity'],
+      }),
+    );
 
     expect(replacement.validators?.etag?.opaqueValue).not.toBe(original.validators?.etag?.opaqueValue);
     expect(await readBytes(openAssetSource(original))).toEqual(originalBytes);
@@ -326,15 +327,19 @@ describe('Node filesystem static asset source', () => {
     const root = await createAssetDirectory();
     await writeFile(join(root, 'app.js'), Uint8Array.from([1, 2, 3]));
     const source = createNodeFileSystemAssetSource({ root });
-    const original = requireStaticAsset(await source.resolve('app.js', {
-      acceptedEncodings: ['identity'],
-    }));
+    const original = requireStaticAsset(
+      await source.resolve('app.js', {
+        acceptedEncodings: ['identity'],
+      }),
+    );
 
     await rm(join(root, 'app.js'));
     await writeFile(join(root, 'app.js'), Uint8Array.from([4, 5, 6]));
-    const replacement = requireStaticAsset(await source.resolve('app.js', {
-      acceptedEncodings: ['identity'],
-    }));
+    const replacement = requireStaticAsset(
+      await source.resolve('app.js', {
+        acceptedEncodings: ['identity'],
+      }),
+    );
 
     expect(replacement.validators?.etag?.opaqueValue).not.toBe(original.validators?.etag?.opaqueValue);
 
@@ -369,10 +374,12 @@ describe('Node filesystem static asset source', () => {
     expect(identity).toMatchObject({ contentEncoding: undefined, variesByEncoding: true });
     expect(none).toEqual({ notAcceptable: true });
 
-    await Promise.all([brotli, gzip, identity].map(async (asset) => {
-      if (asset && !('notAcceptable' in asset)) {
-        await asset.dispose?.();
-      }
-    }));
+    await Promise.all(
+      [brotli, gzip, identity].map(async (asset) => {
+        if (asset && !('notAcceptable' in asset)) {
+          await asset.dispose?.();
+        }
+      }),
+    );
   });
 });

@@ -6,9 +6,10 @@ import { createConsoleApplicationLogger, createNodeShutdownSignalRegistration } 
 type NodeShutdownSignal = 'SIGINT' | 'SIGTERM';
 
 /** Application and transport options used only by package-local tests. */
-export type ExpressTestApplicationOptions = Omit<CreateApplicationOptions, 'adapter'> & ExpressAdapterOptions & {
-  shutdownSignals?: false | readonly NodeShutdownSignal[];
-};
+export type ExpressTestApplicationOptions = Omit<CreateApplicationOptions, 'adapter'> &
+  ExpressAdapterOptions & {
+    shutdownSignals?: false | readonly NodeShutdownSignal[];
+  };
 
 /**
  * Creates a test application through the canonical Factory and concrete adapter.
@@ -16,10 +17,7 @@ export type ExpressTestApplicationOptions = Omit<CreateApplicationOptions, 'adap
  * @param options Application and transport configuration.
  * @returns The initialized application without implicit listening.
  */
-export function createExpressTestApplication(
-  rootModule: ModuleType,
-  options: ExpressTestApplicationOptions = {},
-) {
+export function createExpressTestApplication(rootModule: ModuleType, options: ExpressTestApplicationOptions = {}) {
   return FluoFactory.create(rootModule, {
     ...options,
     adapter: ExpressHttpApplicationAdapter.create({
@@ -36,15 +34,11 @@ export function createExpressTestApplication(
  * @param options Application, transport, and host signal configuration.
  * @returns The application after listening and host registration complete.
  */
-export async function startExpressTestApplication(
-  rootModule: ModuleType,
-  options: ExpressTestApplicationOptions = {},
-) {
+export async function startExpressTestApplication(rootModule: ModuleType, options: ExpressTestApplicationOptions = {}) {
   const app = await createExpressTestApplication(rootModule, {
     ...options,
-    shutdownRegistration: options.shutdownSignals === false
-      ? undefined
-      : createNodeShutdownSignalRegistration(options.shutdownSignals),
+    shutdownRegistration:
+      options.shutdownSignals === false ? undefined : createNodeShutdownSignalRegistration(options.shutdownSignals),
   });
   await app.listen();
   return app;

@@ -63,12 +63,12 @@ function isDocumentedRealtimeCapability(value: unknown): value is DocumentedReal
   }
 
   return (
-    typeof Reflect.get(value, 'bindingInstallationVersion') === 'number'
-    && typeof Reflect.get(value, 'contract') === 'string'
-    && typeof Reflect.get(value, 'kind') === 'string'
-    && typeof Reflect.get(value, 'mode') === 'string'
-    && typeof Reflect.get(value, 'support') === 'string'
-    && typeof Reflect.get(value, 'version') === 'number'
+    typeof Reflect.get(value, 'bindingInstallationVersion') === 'number' &&
+    typeof Reflect.get(value, 'contract') === 'string' &&
+    typeof Reflect.get(value, 'kind') === 'string' &&
+    typeof Reflect.get(value, 'mode') === 'string' &&
+    typeof Reflect.get(value, 'support') === 'string' &&
+    typeof Reflect.get(value, 'version') === 'number'
   );
 }
 
@@ -78,9 +78,9 @@ function isDocumentedWorkerCloseOwnership(value: unknown): value is DocumentedWo
   }
 
   return (
-    typeof Reflect.get(value, 'inFetchManagement') === 'string'
-    && typeof Reflect.get(value, 'outOfBand') === 'string'
-    && typeof Reflect.get(value, 'restart') === 'string'
+    typeof Reflect.get(value, 'inFetchManagement') === 'string' &&
+    typeof Reflect.get(value, 'outOfBand') === 'string' &&
+    typeof Reflect.get(value, 'restart') === 'string'
   );
 }
 
@@ -109,12 +109,12 @@ function readDocumentedWorkerLifecycleContract(readme: string, locale: string): 
   }
 
   if (
-    !parsed
-    || typeof parsed !== 'object'
-    || !('closeOwnership' in parsed)
-    || !('realtimeCapability' in parsed)
-    || !isDocumentedWorkerCloseOwnership(parsed.closeOwnership)
-    || !isDocumentedRealtimeCapability(parsed.realtimeCapability)
+    !parsed ||
+    typeof parsed !== 'object' ||
+    !('closeOwnership' in parsed) ||
+    !('realtimeCapability' in parsed) ||
+    !isDocumentedWorkerCloseOwnership(parsed.closeOwnership) ||
+    !isDocumentedRealtimeCapability(parsed.realtimeCapability)
   ) {
     throw new Error(`${locale} realtime capability documentation contract has an invalid shape.`);
   }
@@ -162,9 +162,10 @@ function createMockWorkerWebSocket(): CloudflareWorkerWebSocket {
         return;
       }
 
-      const callback: (event: Event) => void = typeof listener === 'function'
-        ? (event: Event) => listener(event)
-        : (event: Event) => listener.handleEvent(event);
+      const callback: (event: Event) => void =
+        typeof listener === 'function'
+          ? (event: Event) => listener(event)
+          : (event: Event) => listener.handleEvent(event);
 
       if (type === 'close') {
         listeners.close.push(callback);
@@ -240,27 +241,32 @@ describe('@fluojs/platform-cloudflare-workers', () => {
     expect(readDocumentedWorkerLifecycleContract(reformatted, locale)).toEqual(runtimeWorkerLifecycleContract());
   });
 
-  it.each(lifecycleDocs.flatMap((locale) => ([
-    ['realtimeCapability', 'bindingInstallationVersion', 2],
-    ['realtimeCapability', 'contract', 'socket-io'],
-    ['realtimeCapability', 'kind', 'server-backed'],
-    ['realtimeCapability', 'mode', 'server-upgrade'],
-    ['realtimeCapability', 'support', 'unsupported'],
-    ['realtimeCapability', 'version', 2],
-    ['closeOwnership', 'inFetchManagement', 'await'],
-    ['closeOwnership', 'outOfBand', 'fire-and-forget'],
-    ['closeOwnership', 'restart', 'terminal'],
-  ] as const).map(([group, field, value]) => [locale, group, field, value] as const)))(
-    'detects independent %s %s.%s drift against the real capability',
-    (locale, _group, field, value) => {
-      const original = readFileSync(new URL(`../${locale}`, import.meta.url), 'utf8');
-      const pattern = new RegExp(`"${field}"\\s*:\\s*(?:\\d+|"[^"]*")`, 'u');
-      const mutated = original.replace(pattern, `"${field}": ${JSON.stringify(value)}`);
-      expect(mutated).not.toBe(original);
+  it.each(
+    lifecycleDocs.flatMap((locale) =>
+      (
+        [
+          ['realtimeCapability', 'bindingInstallationVersion', 2],
+          ['realtimeCapability', 'contract', 'socket-io'],
+          ['realtimeCapability', 'kind', 'server-backed'],
+          ['realtimeCapability', 'mode', 'server-upgrade'],
+          ['realtimeCapability', 'support', 'unsupported'],
+          ['realtimeCapability', 'version', 2],
+          ['closeOwnership', 'inFetchManagement', 'await'],
+          ['closeOwnership', 'outOfBand', 'fire-and-forget'],
+          ['closeOwnership', 'restart', 'terminal'],
+        ] as const
+      ).map(([group, field, value]) => [locale, group, field, value] as const),
+    ),
+  )('detects independent %s %s.%s drift against the real capability', (locale, _group, field, value) => {
+    const original = readFileSync(new URL(`../${locale}`, import.meta.url), 'utf8');
+    const pattern = new RegExp(`"${field}"\\s*:\\s*(?:\\d+|"[^"]*")`, 'u');
+    const mutated = original.replace(pattern, `"${field}": ${JSON.stringify(value)}`);
+    expect(mutated).not.toBe(original);
 
-      expect(readDocumentedWorkerLifecycleContract(mutated, String(locale))).not.toEqual(runtimeWorkerLifecycleContract());
-    },
-  );
+    expect(readDocumentedWorkerLifecycleContract(mutated, String(locale))).not.toEqual(
+      runtimeWorkerLifecycleContract(),
+    );
+  });
 
   it('keeps the Worker adapter runtime import path free of the HTTP root barrel', () => {
     const source = readFileSync(new URL('./adapter.ts', import.meta.url), 'utf8');
@@ -281,9 +287,7 @@ describe('@fluojs/platform-cloudflare-workers', () => {
     try {
       await worker.ready();
       expect(log).toHaveBeenCalledWith('[fluo] LOG [FluoFactory] Starting fluo application...');
-      expect(log).not.toHaveBeenCalledWith(
-        expect.stringContaining(`[fluo] ${String(process.pid)} -`),
-      );
+      expect(log).not.toHaveBeenCalledWith(expect.stringContaining(`[fluo] ${String(process.pid)} -`));
     } finally {
       await worker.close();
     }
@@ -297,12 +301,10 @@ describe('@fluojs/platform-cloudflare-workers', () => {
       },
     };
     const sharedResponse = new Response(null, { status: 202 });
-    const dispatchSpy = vi
-      .spyOn(runtimeWeb, 'startWebRequestDispatch')
-      .mockReturnValue({
-        completion: Promise.resolve(),
-        response: Promise.resolve(sharedResponse),
-      });
+    const dispatchSpy = vi.spyOn(runtimeWeb, 'startWebRequestDispatch').mockReturnValue({
+      completion: Promise.resolve(),
+      response: Promise.resolve(sharedResponse),
+    });
 
     await adapter.listen(dispatcher);
 
@@ -443,11 +445,7 @@ describe('@fluojs/platform-cloudflare-workers', () => {
     });
 
     try {
-      const response = await adapter.fetch(
-        new Request('https://worker.test/guarded'),
-        {},
-        createExecutionContext(),
-      );
+      const response = await adapter.fetch(new Request('https://worker.test/guarded'), {}, createExecutionContext());
 
       expect(response.status).toBe(500);
       await expect(response.json()).resolves.toMatchObject({
@@ -606,11 +604,7 @@ describe('@fluojs/platform-cloudflare-workers', () => {
       },
     });
 
-    const fetchPromise = adapter.fetch(
-      new Request('https://worker.test/lifecycle'),
-      {},
-      { waitUntil },
-    );
+    const fetchPromise = adapter.fetch(new Request('https://worker.test/lifecycle'), {}, { waitUntil });
 
     expect(waitUntil).toHaveBeenCalledTimes(1);
 
@@ -632,11 +626,7 @@ describe('@fluojs/platform-cloudflare-workers', () => {
       },
     });
 
-    const response = await adapter.fetch(
-      new Request('https://worker.test/env'),
-      env,
-      executionContext,
-    );
+    const response = await adapter.fetch(new Request('https://worker.test/env'), env, executionContext);
 
     expect(response.status).toBe(200);
     await adapter.close();
@@ -649,7 +639,9 @@ describe('@fluojs/platform-cloudflare-workers', () => {
     const environments = [{ key: 'first' }, { key: 'second' }];
     const lifecycles: Array<Promise<unknown>> = [];
     const contexts = environments.map(() => ({
-      waitUntil: (promise: Promise<unknown>) => { lifecycles.push(promise); },
+      waitUntil: (promise: Promise<unknown>) => {
+        lifecycles.push(promise);
+      },
     }));
     const aborts = [new AbortController(), new AbortController()];
     const bodies = ['{"value":"first"}', '{"value":"second"}'];
@@ -664,13 +656,18 @@ describe('@fluojs/platform-cloudflare-workers', () => {
       },
     });
 
-    const responses = bodies.map((body, index) => adapter.fetch(new Request(
-      `https://worker.test/${environments[index].key}?owner=${environments[index].key}`,
-      {
-        body, method: 'POST', signal: aborts[index].signal,
-        headers: { 'content-type': 'application/json', 'x-owner': environments[index].key },
-      },
-    ), environments[index], contexts[index]));
+    const responses = bodies.map((body, index) =>
+      adapter.fetch(
+        new Request(`https://worker.test/${environments[index].key}?owner=${environments[index].key}`, {
+          body,
+          method: 'POST',
+          signal: aborts[index].signal,
+          headers: { 'content-type': 'application/json', 'x-owner': environments[index].key },
+        }),
+        environments[index],
+        contexts[index],
+      ),
+    );
     try {
       const requests = await Promise.all(entered.map((event) => event.promise));
       for (const [index, request] of requests.entries()) {
@@ -698,7 +695,9 @@ describe('@fluojs/platform-cloudflare-workers', () => {
       await responses[0];
       await Promise.all(lifecycles);
     } finally {
-      release.forEach((event) => { event.resolve(); });
+      release.forEach((event) => {
+        event.resolve();
+      });
       await Promise.allSettled(responses);
       await adapter.close();
     }
@@ -709,20 +708,21 @@ describe('@fluojs/platform-cloudflare-workers', () => {
     const waitUntilPromises: Array<Promise<unknown>> = [];
     let streamController: ReadableStreamDefaultController<Uint8Array> | undefined;
     let closeSettled = false;
-    const streamingResponse = new Response(new ReadableStream<Uint8Array>({
-      start(controller) {
-        streamController = controller;
-        controller.enqueue(new Uint8Array([1]));
+    const streamingResponse = new Response(
+      new ReadableStream<Uint8Array>({
+        start(controller) {
+          streamController = controller;
+          controller.enqueue(new Uint8Array([1]));
+        },
+      }),
+      {
+        headers: { 'content-type': 'text/event-stream' },
       },
-    }), {
-      headers: { 'content-type': 'text/event-stream' },
+    );
+    const dispatchSpy = vi.spyOn(runtimeWeb, 'startWebRequestDispatch').mockReturnValue({
+      completion: Promise.resolve(),
+      response: Promise.resolve(streamingResponse),
     });
-    const dispatchSpy = vi
-      .spyOn(runtimeWeb, 'startWebRequestDispatch')
-      .mockReturnValue({
-        completion: Promise.resolve(),
-        response: Promise.resolve(streamingResponse),
-      });
 
     await adapter.listen({
       async dispatch(_request: FrameworkRequest, response: FrameworkResponse) {
@@ -733,7 +733,11 @@ describe('@fluojs/platform-cloudflare-workers', () => {
     const response = await adapter.fetch(
       new Request('https://worker.test/stream'),
       {},
-      { waitUntil: (promise) => { waitUntilPromises.push(promise); } },
+      {
+        waitUntil: (promise) => {
+          waitUntilPromises.push(promise);
+        },
+      },
     );
     const closePromise = adapter.close().then(() => {
       closeSettled = true;
@@ -797,7 +801,11 @@ describe('@fluojs/platform-cloudflare-workers', () => {
     expect(closeSettled).toBe(false);
     expect(Reflect.get(adapter, 'dispatcher')).toBe(dispatcher);
 
-    const shutdownResponse = await adapter.fetch(new Request('https://worker.test/closing'), {}, createExecutionContext());
+    const shutdownResponse = await adapter.fetch(
+      new Request('https://worker.test/closing'),
+      {},
+      createExecutionContext(),
+    );
 
     expect(shutdownResponse.status).toBe(503);
     await expect(shutdownResponse.json()).resolves.toMatchObject({
@@ -848,7 +856,11 @@ describe('@fluojs/platform-cloudflare-workers', () => {
     );
     expect(Reflect.get(adapter, 'dispatcher')).toBe(originalDispatcher);
 
-    const closingHttpResponse = await adapter.fetch(new Request('https://worker.test/closing'), {}, createExecutionContext());
+    const closingHttpResponse = await adapter.fetch(
+      new Request('https://worker.test/closing'),
+      {},
+      createExecutionContext(),
+    );
 
     expect(closingHttpResponse.status).toBe(503);
     await expect(closingHttpResponse.json()).resolves.toMatchObject({
@@ -862,14 +874,22 @@ describe('@fluojs/platform-cloudflare-workers', () => {
     await inFlightResponse;
     await closePromise;
 
-    const closedHttpResponse = await adapter.fetch(new Request('https://worker.test/closed'), {}, createExecutionContext());
+    const closedHttpResponse = await adapter.fetch(
+      new Request('https://worker.test/closed'),
+      {},
+      createExecutionContext(),
+    );
 
     expect(closedHttpResponse.status).toBe(503);
     expect(Reflect.get(adapter, 'dispatcher')).toBeUndefined();
 
     await adapter.listen(replacementDispatcher);
 
-    const reopenedResponse = await adapter.fetch(new Request('https://worker.test/reopened'), {}, createExecutionContext());
+    const reopenedResponse = await adapter.fetch(
+      new Request('https://worker.test/reopened'),
+      {},
+      createExecutionContext(),
+    );
 
     expect(reopenedResponse.status).toBe(204);
   });
@@ -980,8 +1000,12 @@ describe('@fluojs/platform-cloudflare-workers', () => {
     let inFlightResponse: Promise<Response> | undefined;
     const observeClose = () => {
       const close = adapter.close().then(
-        () => { outcomes.push(undefined); },
-        (error: unknown) => { outcomes.push(error); },
+        () => {
+          outcomes.push(undefined);
+        },
+        (error: unknown) => {
+          outcomes.push(error);
+        },
       );
       closes.push(close);
       return close;
@@ -997,9 +1021,13 @@ describe('@fluojs/platform-cloudflare-workers', () => {
         },
       });
 
-      inFlightResponse = adapter.fetch(new Request('https://worker.test/slow'), {}, createExecutionContext(
-        (promise) => { lifecycles.push(promise); },
-      ));
+      inFlightResponse = adapter.fetch(
+        new Request('https://worker.test/slow'),
+        {},
+        createExecutionContext((promise) => {
+          lifecycles.push(promise);
+        }),
+      );
       await entered.promise;
 
       const firstClose = observeClose();
@@ -1023,7 +1051,11 @@ describe('@fluojs/platform-cloudflare-workers', () => {
       );
 
       for (const headers of [new Headers(), new Headers({ upgrade: 'websocket' })]) {
-        const response = await adapter.fetch(new Request('https://worker.test/closing', { headers }), {}, createExecutionContext());
+        const response = await adapter.fetch(
+          new Request('https://worker.test/closing', { headers }),
+          {},
+          createExecutionContext(),
+        );
         expect(response.status).toBe(503);
         await expect(response.json()).resolves.toEqual({
           error: {
@@ -1447,16 +1479,24 @@ describe('@fluojs/platform-cloudflare-workers', () => {
 
       await entrypoint.ready();
 
-      firstFetch = entrypoint.fetch(new Request('https://worker.test/slow'), {}, createExecutionContext(
-        (promise) => { lifecycles.push(promise); },
-      ));
+      firstFetch = entrypoint.fetch(
+        new Request('https://worker.test/slow'),
+        {},
+        createExecutionContext((promise) => {
+          lifecycles.push(promise);
+        }),
+      );
       await entered.promise;
 
       const host = entrypoint;
       const observeClose = () => {
         const close = host.close().then(
-          () => { outcomes.push(undefined); },
-          (error: unknown) => { outcomes.push(error); },
+          () => {
+            outcomes.push(undefined);
+          },
+          (error: unknown) => {
+            outcomes.push(error);
+          },
         );
         closes.push(close);
         return close;

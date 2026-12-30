@@ -1,9 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import {
-  createDeferredFrameworkRequestShell,
-  snapshotSimpleQueryRecord,
-} from './internal-node-request.js';
+import { createDeferredFrameworkRequestShell, snapshotSimpleQueryRecord } from './internal-node-request.js';
 
 describe('createDeferredFrameworkRequestShell', () => {
   it('snapshots Node transport metadata for every Node-backed adapter', () => {
@@ -43,7 +40,12 @@ describe('createDeferredFrameworkRequestShell', () => {
     const signal = vi.fn(() => new AbortController().signal);
 
     createDeferredFrameworkRequestShell({
-      headersFactory, queryFactory, signal, path: '/', raw: {}, url: '/',
+      headersFactory,
+      queryFactory,
+      signal,
+      path: '/',
+      raw: {},
+      url: '/',
     });
 
     expect(headersFactory).not.toHaveBeenCalled();
@@ -57,8 +59,12 @@ describe('createDeferredFrameworkRequestShell', () => {
     const headersFactory = vi.fn(() => headers);
     const queryFactory = vi.fn(() => query);
     const request = createDeferredFrameworkRequestShell({
-      headersFactory, queryFactory, signal: new AbortController().signal,
-      path: '/', raw: {}, url: '/',
+      headersFactory,
+      queryFactory,
+      signal: new AbortController().signal,
+      path: '/',
+      raw: {},
+      url: '/',
     });
 
     const cookies = request.cookies;
@@ -86,8 +92,14 @@ describe('createDeferredFrameworkRequestShell', () => {
     const queryFactory = vi.fn(() => ({ ignored: 'value' }));
     const headersFactory = vi.fn(() => ({ cookie: 'ignored=value' }));
     const request = createDeferredFrameworkRequestShell({
-      cookieHeader: 'mode=snapshot', headersFactory, query, queryFactory,
-      signal: new AbortController().signal, path: '/', raw: {}, url: '/',
+      cookieHeader: 'mode=snapshot',
+      headersFactory,
+      query,
+      queryFactory,
+      signal: new AbortController().signal,
+      path: '/',
+      raw: {},
+      url: '/',
     });
 
     const cookies = request.cookies;
@@ -102,9 +114,17 @@ describe('createDeferredFrameworkRequestShell', () => {
   it('createDeferredFrameworkRequestShell: query factory throws once -> retries then caches success', () => {
     const failure = new Error('query failure');
     const query = { mode: 'recovered' };
-    const queryFactory = vi.fn(() => query).mockImplementationOnce(() => { throw failure; });
+    const queryFactory = vi
+      .fn(() => query)
+      .mockImplementationOnce(() => {
+        throw failure;
+      });
     const request = createDeferredFrameworkRequestShell({
-      queryFactory, signal: new AbortController().signal, path: '/', raw: {}, url: '/',
+      queryFactory,
+      signal: new AbortController().signal,
+      path: '/',
+      raw: {},
+      url: '/',
     });
 
     expect(() => request.query).toThrow(failure);
@@ -116,10 +136,17 @@ describe('createDeferredFrameworkRequestShell', () => {
 
   it('createDeferredFrameworkRequestShell: cookie header factory throws once -> retries then caches success', () => {
     const failure = new Error('header failure');
-    const headersFactory = vi.fn(() => ({ cookie: 'mode=recovered' }))
-      .mockImplementationOnce(() => { throw failure; });
+    const headersFactory = vi
+      .fn(() => ({ cookie: 'mode=recovered' }))
+      .mockImplementationOnce(() => {
+        throw failure;
+      });
     const request = createDeferredFrameworkRequestShell({
-      headersFactory, signal: new AbortController().signal, path: '/', raw: {}, url: '/',
+      headersFactory,
+      signal: new AbortController().signal,
+      path: '/',
+      raw: {},
+      url: '/',
     });
 
     expect(() => request.cookies).toThrow(failure);
@@ -144,10 +171,15 @@ describe('createDeferredFrameworkRequestShell', () => {
   });
 
   it('createDeferredFrameworkRequestShell: separate requests -> isolates cached metadata', () => {
-    const make = (value: string) => createDeferredFrameworkRequestShell({
-      headers: { cookie: `mode=${value}` }, queryFactory: () => ({ mode: value }),
-      signal: new AbortController().signal, path: '/', raw: {}, url: '/',
-    });
+    const make = (value: string) =>
+      createDeferredFrameworkRequestShell({
+        headers: { cookie: `mode=${value}` },
+        queryFactory: () => ({ mode: value }),
+        signal: new AbortController().signal,
+        path: '/',
+        raw: {},
+        url: '/',
+      });
 
     const first = make('first');
     const second = make('second');
@@ -161,7 +193,10 @@ describe('createDeferredFrameworkRequestShell', () => {
 
   it('createDeferredFrameworkRequestShell: absent metadata factories -> caches empty cookie and query records', () => {
     const request = createDeferredFrameworkRequestShell({
-      signal: new AbortController().signal, path: '/', raw: {}, url: '/',
+      signal: new AbortController().signal,
+      path: '/',
+      raw: {},
+      url: '/',
     });
 
     const cookies = request.cookies;

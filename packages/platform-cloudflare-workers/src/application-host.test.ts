@@ -72,11 +72,7 @@ describe('CloudflareWorkerApplicationHost', () => {
 
     try {
       const generation = await host.ready();
-      const response = await host.fetch(
-        new Request('https://worker.test/health'),
-        {},
-        createExecutionContext(),
-      );
+      const response = await host.fetch(new Request('https://worker.test/health'), {}, createExecutionContext());
 
       expect(generation.adapter).toBeInstanceOf(CloudflareWorkerHttpApplicationAdapter);
       expect(response.status).toBe(200);
@@ -338,35 +334,37 @@ describe('CloudflareWorkerApplicationHost', () => {
     class AppModule {}
     defineModule(AppModule, {
       controllers: [TrafficController],
-      providers: [{
-        provide: 'worker lifecycle probe',
-        inject: [HTTP_APPLICATION_ADAPTER],
-        useFactory: (adapter: unknown) => {
-          if (!(adapter instanceof CloudflareWorkerHttpApplicationAdapter)) {
-            throw new Error('Expected the host-owned Workers adapter.');
-          }
-          return {
-            async onApplicationBootstrap() {
-              adapter.getRealtimeCapability().bindingInstallation?.install({ fetch: upgrade });
-              bootstraps += 1;
-              if (bootstraps === 2) {
-                nextBootstrapEntered.resolve();
-                await nextBootstrapRelease.promise;
-              }
-            },
-            async onApplicationShutdown(signal?: string) {
-              signals.push(signal);
-              if (signals.length === 1) {
-                firstHookEntered.resolve();
-                await firstHookRelease.promise;
-              } else {
-                nextHookEntered.resolve();
-                await nextHookRelease.promise;
-              }
-            },
-          };
+      providers: [
+        {
+          provide: 'worker lifecycle probe',
+          inject: [HTTP_APPLICATION_ADAPTER],
+          useFactory: (adapter: unknown) => {
+            if (!(adapter instanceof CloudflareWorkerHttpApplicationAdapter)) {
+              throw new Error('Expected the host-owned Workers adapter.');
+            }
+            return {
+              async onApplicationBootstrap() {
+                adapter.getRealtimeCapability().bindingInstallation?.install({ fetch: upgrade });
+                bootstraps += 1;
+                if (bootstraps === 2) {
+                  nextBootstrapEntered.resolve();
+                  await nextBootstrapRelease.promise;
+                }
+              },
+              async onApplicationShutdown(signal?: string) {
+                signals.push(signal);
+                if (signals.length === 1) {
+                  firstHookEntered.resolve();
+                  await firstHookRelease.promise;
+                } else {
+                  nextHookEntered.resolve();
+                  await nextHookRelease.promise;
+                }
+              },
+            };
+          },
         },
-      }],
+      ],
     });
 
     const config = vi.fn((env: { prefix: string }) => ({
@@ -430,8 +428,9 @@ describe('CloudflareWorkerApplicationHost', () => {
       await expectStaleClose('stale while active');
       expect(await host.ready(laterEnv)).toBe(next);
       await expectShutdown(await oldFetch(request, laterEnv, rejectedContext));
-      await expect((await next.fetch(request, laterEnv, createExecutionContext())).json())
-        .resolves.toEqual({ ok: true });
+      await expect((await next.fetch(request, laterEnv, createExecutionContext())).json()).resolves.toEqual({
+        ok: true,
+      });
       expect(config.mock.calls).toEqual([[firstEnv]]);
 
       const nextClose = host.close('next');
@@ -570,19 +569,23 @@ describe('CloudflareWorkerApplicationHost', () => {
     class AppModule {}
     defineModule(AppModule, {
       controllers: [SlowController],
-      providers: [{
-        provide: 'cleanup probe',
-        inject: [RUNTIME_CLEANUP_REGISTRATION],
-        useFactory: (register: unknown) => ({
-          onModuleInit() {
-            if (typeof register !== 'function') {
-              throw new TypeError('Expected a runtime cleanup registration function.');
-            }
-            register(cleanup);
-          },
-          onApplicationShutdown(signal?: string) { shutdown(signal); },
-        }),
-      }],
+      providers: [
+        {
+          provide: 'cleanup probe',
+          inject: [RUNTIME_CLEANUP_REGISTRATION],
+          useFactory: (register: unknown) => ({
+            onModuleInit() {
+              if (typeof register !== 'function') {
+                throw new TypeError('Expected a runtime cleanup registration function.');
+              }
+              register(cleanup);
+            },
+            onApplicationShutdown(signal?: string) {
+              shutdown(signal);
+            },
+          }),
+        },
+      ],
     });
     const host = CloudflareWorkerApplicationHost.create(AppModule);
     const first = await host.ready();
@@ -632,131 +635,146 @@ describe('CloudflareWorkerApplicationHost', () => {
     }
   });
 
-  it.each([false, true])('finishes the same runtime after the drain deadline (recovery fails: %s)', async (recoveryFails) => {
-    const requestEntered = createDeferred();
-    const requestRelease = createDeferred();
-    const recoveryRelease = createDeferred();
-    const lifecycle: Promise<unknown>[] = [];
-    const pending: Promise<unknown>[] = [];
-    const results: unknown[] = [];
-    const bootstrapped = vi.fn();
-    const shutdown = vi.fn();
-    const recoveryFailure = new Error('runtime recovery failed');
-    const request = new Request('https://worker.test/slow');
+  it.each([false, true])(
+    'finishes the same runtime after the drain deadline (recovery fails: %s)',
+    async (recoveryFails) => {
+      const requestEntered = createDeferred();
+      const requestRelease = createDeferred();
+      const recoveryRelease = createDeferred();
+      const lifecycle: Promise<unknown>[] = [];
+      const pending: Promise<unknown>[] = [];
+      const results: unknown[] = [];
+      const bootstrapped = vi.fn();
+      const shutdown = vi.fn();
+      const recoveryFailure = new Error('runtime recovery failed');
+      const request = new Request('https://worker.test/slow');
 
-    class LifecycleProbe {
-      onApplicationBootstrap() {
-        bootstrapped();
-      }
-      onApplicationShutdown(signal?: string) {
-        shutdown(signal);
-      }
-    }
-
-    @Controller('/slow')
-    class SlowController {
-      @Get('/')
-      async getSlow() {
-        requestEntered.resolve();
-        await requestRelease.promise;
-        return { ok: true };
-      }
-    }
-
-    class AppModule {}
-    defineModule(AppModule, { controllers: [SlowController], providers: [LifecycleProbe] });
-    const host = CloudflareWorkerApplicationHost.create(AppModule);
-    const generation = await host.ready();
-    const { fetch: oldFetch } = generation;
-    const appClose = vi.spyOn(generation.app, 'close');
-    const closeAdapter = generation.adapter.close.bind(generation.adapter);
-    const adapterClose = vi.spyOn(generation.adapter, 'close');
-
-    const observeClose = (close: Promise<void>) => {
-      const observed = close.then(
-        () => { results.push(undefined); },
-        (error: unknown) => { results.push(error); },
-      );
-      pending.push(observed);
-      return observed;
-    };
-
-    vi.useFakeTimers();
-    try {
-      const active = host.fetch(request, {}, { waitUntil: (work) => { lifecycle.push(work); } });
-      pending.push(active);
-      await requestEntered.promise;
-      observeClose(host.close('initial signal'));
-      await vi.advanceTimersByTimeAsync(0);
-      await vi.advanceTimersByTimeAsync(9_999);
-      observeClose(generation.close('ignored signal'));
-      expect(results).toEqual([]);
-      expect(adapterClose).toHaveBeenCalledTimes(1);
-
-      await vi.advanceTimersByTimeAsync(1);
-      expect(results, `close at 10000ms (recovery fails: ${String(recoveryFails)})`).toHaveLength(2);
-      expect(results[0]).toEqual(new Error('Cloudflare Workers adapter shutdown timeout exceeded 10000ms.'));
-      expect(results[1]).toBe(results[0]);
-      observeClose(generation.close('ignored after timeout'));
-      observeClose(host.close('also ignored after timeout'));
-      await vi.advanceTimersByTimeAsync(0);
-      expect(results, `repeated close before drain (recovery fails: ${String(recoveryFails)})`).toHaveLength(4);
-      expect(results[2]).toBe(results[0]);
-      expect(results[3]).toBe(results[0]);
-      expect(generation.app.state).toBe('ready');
-
-      const readyOutcome = vi.fn();
-      const ready = host.ready();
-      pending.push(ready.then(readyOutcome, readyOutcome));
-      await expectShutdown(await host.fetch(request, {}, createExecutionContext()));
-      await expectShutdown(await oldFetch(request, {}, createExecutionContext()));
-      expect(readyOutcome).not.toHaveBeenCalled();
-
-      expect(adapterClose).toHaveBeenCalledTimes(1);
-      // Hold the runtime's retry open after the original adapter drain finishes.
-      adapterClose.mockImplementationOnce(async () => {
-        await recoveryRelease.promise;
-        if (recoveryFails) {
-          throw recoveryFailure;
+      class LifecycleProbe {
+        onApplicationBootstrap() {
+          bootstrapped();
         }
-        await closeAdapter();
-      });
-      requestRelease.resolve();
-      await expect((await active).json()).resolves.toEqual({ ok: true });
-      await Promise.all(lifecycle);
-      await vi.advanceTimersByTimeAsync(0);
-      expect(appClose.mock.calls).toEqual([['initial signal'], ['initial signal']]);
-      expect(adapterClose).toHaveBeenCalledTimes(2);
-      expect(shutdown.mock.calls).toEqual([['initial signal']]);
-      expect(bootstrapped).toHaveBeenCalledTimes(1);
-      expect(readyOutcome).not.toHaveBeenCalled();
-      expect(vi.getTimerCount()).toBe(0);
-      await expectShutdown(await host.fetch(request, {}, createExecutionContext()));
-      await expectShutdown(await oldFetch(request, {}, createExecutionContext()));
-
-      recoveryRelease.resolve();
-      if (recoveryFails) {
-        await expect(ready).rejects.toBe(recoveryFailure);
-        await expect(host.ready()).rejects.toBe(recoveryFailure);
-        await expect(host.close()).rejects.toBe(recoveryFailure);
-        await expectShutdown(await host.fetch(request, {}, createExecutionContext()));
-        expect(bootstrapped).toHaveBeenCalledTimes(1);
-      } else {
-        const next = await ready;
-        expect(generation.app.state).toBe('closed');
-        expect(next.app).not.toBe(generation.app);
-        expect(next.adapter).not.toBe(generation.adapter);
-        expect((await next.fetch(request, {}, createExecutionContext())).status).toBe(200);
-        await expectShutdown(await oldFetch(request, {}, createExecutionContext()));
-        expect(bootstrapped).toHaveBeenCalledTimes(2);
+        onApplicationShutdown(signal?: string) {
+          shutdown(signal);
+        }
       }
-    } finally {
-      requestRelease.resolve();
-      recoveryRelease.resolve();
-      await Promise.allSettled(pending);
-      await Promise.all(lifecycle);
-      await host.close().catch(() => undefined);
-      vi.useRealTimers();
-    }
-  });
+
+      @Controller('/slow')
+      class SlowController {
+        @Get('/')
+        async getSlow() {
+          requestEntered.resolve();
+          await requestRelease.promise;
+          return { ok: true };
+        }
+      }
+
+      class AppModule {}
+      defineModule(AppModule, { controllers: [SlowController], providers: [LifecycleProbe] });
+      const host = CloudflareWorkerApplicationHost.create(AppModule);
+      const generation = await host.ready();
+      const { fetch: oldFetch } = generation;
+      const appClose = vi.spyOn(generation.app, 'close');
+      const closeAdapter = generation.adapter.close.bind(generation.adapter);
+      const adapterClose = vi.spyOn(generation.adapter, 'close');
+
+      const observeClose = (close: Promise<void>) => {
+        const observed = close.then(
+          () => {
+            results.push(undefined);
+          },
+          (error: unknown) => {
+            results.push(error);
+          },
+        );
+        pending.push(observed);
+        return observed;
+      };
+
+      vi.useFakeTimers();
+      try {
+        const active = host.fetch(
+          request,
+          {},
+          {
+            waitUntil: (work) => {
+              lifecycle.push(work);
+            },
+          },
+        );
+        pending.push(active);
+        await requestEntered.promise;
+        observeClose(host.close('initial signal'));
+        await vi.advanceTimersByTimeAsync(0);
+        await vi.advanceTimersByTimeAsync(9_999);
+        observeClose(generation.close('ignored signal'));
+        expect(results).toEqual([]);
+        expect(adapterClose).toHaveBeenCalledTimes(1);
+
+        await vi.advanceTimersByTimeAsync(1);
+        expect(results, `close at 10000ms (recovery fails: ${String(recoveryFails)})`).toHaveLength(2);
+        expect(results[0]).toEqual(new Error('Cloudflare Workers adapter shutdown timeout exceeded 10000ms.'));
+        expect(results[1]).toBe(results[0]);
+        observeClose(generation.close('ignored after timeout'));
+        observeClose(host.close('also ignored after timeout'));
+        await vi.advanceTimersByTimeAsync(0);
+        expect(results, `repeated close before drain (recovery fails: ${String(recoveryFails)})`).toHaveLength(4);
+        expect(results[2]).toBe(results[0]);
+        expect(results[3]).toBe(results[0]);
+        expect(generation.app.state).toBe('ready');
+
+        const readyOutcome = vi.fn();
+        const ready = host.ready();
+        pending.push(ready.then(readyOutcome, readyOutcome));
+        await expectShutdown(await host.fetch(request, {}, createExecutionContext()));
+        await expectShutdown(await oldFetch(request, {}, createExecutionContext()));
+        expect(readyOutcome).not.toHaveBeenCalled();
+
+        expect(adapterClose).toHaveBeenCalledTimes(1);
+        // Hold the runtime's retry open after the original adapter drain finishes.
+        adapterClose.mockImplementationOnce(async () => {
+          await recoveryRelease.promise;
+          if (recoveryFails) {
+            throw recoveryFailure;
+          }
+          await closeAdapter();
+        });
+        requestRelease.resolve();
+        await expect((await active).json()).resolves.toEqual({ ok: true });
+        await Promise.all(lifecycle);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(appClose.mock.calls).toEqual([['initial signal'], ['initial signal']]);
+        expect(adapterClose).toHaveBeenCalledTimes(2);
+        expect(shutdown.mock.calls).toEqual([['initial signal']]);
+        expect(bootstrapped).toHaveBeenCalledTimes(1);
+        expect(readyOutcome).not.toHaveBeenCalled();
+        expect(vi.getTimerCount()).toBe(0);
+        await expectShutdown(await host.fetch(request, {}, createExecutionContext()));
+        await expectShutdown(await oldFetch(request, {}, createExecutionContext()));
+
+        recoveryRelease.resolve();
+        if (recoveryFails) {
+          await expect(ready).rejects.toBe(recoveryFailure);
+          await expect(host.ready()).rejects.toBe(recoveryFailure);
+          await expect(host.close()).rejects.toBe(recoveryFailure);
+          await expectShutdown(await host.fetch(request, {}, createExecutionContext()));
+          expect(bootstrapped).toHaveBeenCalledTimes(1);
+        } else {
+          const next = await ready;
+          expect(generation.app.state).toBe('closed');
+          expect(next.app).not.toBe(generation.app);
+          expect(next.adapter).not.toBe(generation.adapter);
+          expect((await next.fetch(request, {}, createExecutionContext())).status).toBe(200);
+          await expectShutdown(await oldFetch(request, {}, createExecutionContext()));
+          expect(bootstrapped).toHaveBeenCalledTimes(2);
+        }
+      } finally {
+        requestRelease.resolve();
+        recoveryRelease.resolve();
+        await Promise.allSettled(pending);
+        await Promise.all(lifecycle);
+        await host.close().catch(() => undefined);
+        vi.useRealTimers();
+      }
+    },
+  );
 });

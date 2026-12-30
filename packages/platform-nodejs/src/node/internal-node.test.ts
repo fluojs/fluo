@@ -17,7 +17,9 @@ function createTextDispatcher(body: string): Dispatcher {
 describe('runtime internal node seam', () => {
   it('keeps the public runtime/node path focused on supported node helpers', () => {
     expect(publicNodeApi.NodeHttpApplicationAdapter.create).toBe(internalNodeApi.NodeHttpApplicationAdapter.create);
-    expect(publicNodeApi.createNodeShutdownSignalRegistration).toBe(internalNodeApi.createNodeShutdownSignalRegistration);
+    expect(publicNodeApi.createNodeShutdownSignalRegistration).toBe(
+      internalNodeApi.createNodeShutdownSignalRegistration,
+    );
     expect(publicNodeApi).not.toHaveProperty('bootstrapNodeApplication');
     expect(publicNodeApi).not.toHaveProperty('runNodeApplication');
     expect(publicNodeApi).not.toHaveProperty('compressNodeResponse');

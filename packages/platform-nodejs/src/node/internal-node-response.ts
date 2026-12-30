@@ -33,9 +33,8 @@ export function createFrameworkResponse(
 ): MutableFrameworkResponse {
   let activeStream: FrameworkResponseStream | undefined;
   const resolveCompression = (() => {
-    const factory = typeof compression === 'function'
-      ? compression as FrameworkResponseCompressionFactory
-      : () => compression;
+    const factory =
+      typeof compression === 'function' ? (compression as FrameworkResponseCompressionFactory) : () => compression;
     let resolved = false;
     let value: FrameworkResponseCompression | undefined;
 
@@ -96,25 +95,17 @@ export function createFrameworkResponse(
         body,
         typeof existingContentType === 'string' ? existingContentType : undefined,
       );
-      const adapterDefaultContentType = hasContentType
-        ? undefined
-        : serialized.defaultContentType;
+      const adapterDefaultContentType = hasContentType ? undefined : serialized.defaultContentType;
 
       if (adapterDefaultContentType) {
         response.setHeader('Content-Type', adapterDefaultContentType);
       }
 
       const contentType = response.getHeader('Content-Type') as string | undefined;
-      const payload = typeof serialized.payload === 'string'
-        ? Buffer.from(serialized.payload, 'utf8')
-        : serialized.payload;
+      const payload =
+        typeof serialized.payload === 'string' ? Buffer.from(serialized.payload, 'utf8') : serialized.payload;
 
-      if (
-        options?.compression !== false
-        &&
-        response.statusCode !== 206
-        && !response.hasHeader('Content-Range')
-      ) {
+      if (options?.compression !== false && response.statusCode !== 206 && !response.hasHeader('Content-Range')) {
         const activeCompression = resolveCompression();
 
         if (activeCompression) {

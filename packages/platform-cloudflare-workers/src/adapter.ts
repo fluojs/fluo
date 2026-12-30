@@ -5,14 +5,8 @@ import type {
   MiddlewareLike,
   SecurityHeadersOptions,
 } from '@fluojs/http';
-import {
-  createFetchStyleHttpAdapterRealtimeCapability,
-} from '@fluojs/http/internal';
-import type {
-  Application,
-  CreateApplicationOptions,
-  ModuleType,
-} from '@fluojs/runtime';
+import { createFetchStyleHttpAdapterRealtimeCapability } from '@fluojs/http/internal';
+import type { Application, CreateApplicationOptions, ModuleType } from '@fluojs/runtime';
 import { FluoFactory } from '@fluojs/runtime';
 import {
   type CreateWebRequestResponseFactoryOptions,
@@ -63,8 +57,10 @@ export interface CloudflareWorkerRequestContext<Env = unknown> {
 export type CloudflareWorkerWebSocketMessage = ArrayBuffer | ArrayBufferView | Blob | string;
 
 /** Server-side Cloudflare Worker websocket shape used by the raw binding seam. */
-export interface CloudflareWorkerWebSocket
-  extends Pick<WebSocket, 'addEventListener' | 'close' | 'removeEventListener' | 'send'> {
+export interface CloudflareWorkerWebSocket extends Pick<
+  WebSocket,
+  'addEventListener' | 'close' | 'removeEventListener' | 'send'
+> {
   readonly readyState: number;
   accept(): void;
 }
@@ -101,22 +97,18 @@ export interface CloudflareWorkerAdapterOptions extends CreateWebRequestResponse
 
 /** Options used to construct each Cloudflare Worker application host generation. */
 export interface CloudflareWorkerApplicationHostOptions
-  extends Omit<CreateApplicationOptions, 'adapter' | 'middleware'>,
+  extends
+    Omit<CreateApplicationOptions, 'adapter' | 'middleware'>,
     CloudflareWorkerMiddlewareOptions,
     CloudflareWorkerAdapterOptions {}
 
 /** Fetch handler shape exposed by Worker-backed application entrypoints. */
 export interface CloudflareWorkerHandler<Env = unknown> {
-  fetch(
-    request: Request,
-    env: Env,
-    executionContext: CloudflareWorkerExecutionContext,
-  ): Promise<Response>;
+  fetch(request: Request, env: Env, executionContext: CloudflareWorkerExecutionContext): Promise<Response>;
 }
 
 /** A fetch-capable application generation whose admission and shutdown are owned by its Worker host. */
-export interface CloudflareWorkerApplicationGeneration<Env = unknown>
-  extends CloudflareWorkerHandler<Env> {
+export interface CloudflareWorkerApplicationGeneration<Env = unknown> extends CloudflareWorkerHandler<Env> {
   readonly adapter: CloudflareWorkerHttpApplicationAdapter;
   readonly app: Application;
 
@@ -140,15 +132,12 @@ export interface CloudflareWorkerHostConfiguration {
  *
  * Each application generation uses the returned configuration, including a generation restarted after a successful close.
  */
-export type CloudflareWorkerHostFactory<Env = unknown> = (
-  env: Env,
-) => CloudflareWorkerHostConfiguration;
+export type CloudflareWorkerHostFactory<Env = unknown> = (env: Env) => CloudflareWorkerHostConfiguration;
 
 /**
  * Cloudflare Workers HTTP adapter with waitUntil-aware request tracking and graceful close behavior.
  */
-export class CloudflareWorkerHttpApplicationAdapter
-  implements HttpApplicationAdapter {
+export class CloudflareWorkerHttpApplicationAdapter implements HttpApplicationAdapter {
   private closeInFlight?: Promise<void>;
   private closeResult?: Promise<void>;
   private closeTimeout?: { readonly error: WorkerShutdownTimeoutError; readonly drain: Promise<void> };
@@ -173,9 +162,7 @@ export class CloudflareWorkerHttpApplicationAdapter
    * @param options Parsing, raw-body, and websocket-pair options for Worker requests.
    * @returns A Cloudflare Worker HTTP adapter.
    */
-  static create(
-    options: CloudflareWorkerAdapterOptions = {},
-  ): CloudflareWorkerHttpApplicationAdapter {
+  static create(options: CloudflareWorkerAdapterOptions = {}): CloudflareWorkerHttpApplicationAdapter {
     return new CloudflareWorkerHttpApplicationAdapter(options);
   }
 
@@ -292,7 +279,9 @@ export class CloudflareWorkerHttpApplicationAdapter
     const lifecycle = Promise.allSettled([
       dispatch.completion,
       trackedResponsePromise.then(({ lifecycle: responseLifecycle }) => responseLifecycle),
-    ]).then(() => undefined).finally(release);
+    ])
+      .then(() => undefined)
+      .finally(release);
 
     executionContext.waitUntil(lifecycle);
 
@@ -410,23 +399,21 @@ export class CloudflareWorkerApplicationHost<
    * @param configuration A first-environment factory for the isolate-lifetime configuration.
    * @returns A host whose `ready(env)` requires the first Worker environment.
    */
-  static create<Env>(
-    configuration: { readonly fromEnv: CloudflareWorkerHostFactory<Env> },
-  ): CloudflareWorkerApplicationHost<Env, 'environment'>;
+  static create<Env>(configuration: {
+    readonly fromEnv: CloudflareWorkerHostFactory<Env>;
+  }): CloudflareWorkerApplicationHost<Env, 'environment'>;
   static create<Env>(
     rootModuleOrConfiguration: ModuleType | { readonly fromEnv: CloudflareWorkerHostFactory<Env> },
     options: CloudflareWorkerApplicationHostOptions = {},
   ): CloudflareWorkerApplicationHost<Env, CloudflareWorkerHostMode> {
     if (typeof rootModuleOrConfiguration === 'object' && 'fromEnv' in rootModuleOrConfiguration) {
-      return new CloudflareWorkerApplicationHost<Env, 'environment'>(
-        (env) => {
-          if (env === undefined) {
-            throw new Error('Cloudflare Worker environment configuration requires an environment.');
-          }
+      return new CloudflareWorkerApplicationHost<Env, 'environment'>((env) => {
+        if (env === undefined) {
+          throw new Error('Cloudflare Worker environment configuration requires an environment.');
+        }
 
-          return rootModuleOrConfiguration.fromEnv(env);
-        },
-      );
+        return rootModuleOrConfiguration.fromEnv(env);
+      });
     }
 
     return new CloudflareWorkerApplicationHost<Env, 'fixed'>(() => ({
@@ -604,15 +591,19 @@ function resolveWebSocketPairFactory(
     return createWebSocketPair;
   }
 
-  const pair = (globalThis as typeof globalThis & {
-    WebSocketPair?: new () => CloudflareWorkerWebSocketPair;
-  }).WebSocketPair;
+  const pair = (
+    globalThis as typeof globalThis & {
+      WebSocketPair?: new () => CloudflareWorkerWebSocketPair;
+    }
+  ).WebSocketPair;
 
   if (typeof pair === 'function') {
     return () => new pair();
   }
 
-  throw new Error('Cloudflare Workers websocket support requires globalThis.WebSocketPair or options.createWebSocketPair().');
+  throw new Error(
+    'Cloudflare Workers websocket support requires globalThis.WebSocketPair or options.createWebSocketPair().',
+  );
 }
 
 function validateNonNegativeIntegerOption(name: string, value: number | undefined): void {
@@ -630,10 +621,7 @@ function isWebSocketUpgradeRequest(request: Request): boolean {
 }
 
 function isCloudflareWorkerWebSocketBinding(binding: unknown): binding is CloudflareWorkerWebSocketBinding {
-  return typeof binding === 'object'
-    && binding !== null
-    && 'fetch' in binding
-    && typeof binding.fetch === 'function';
+  return typeof binding === 'object' && binding !== null && 'fetch' in binding && typeof binding.fetch === 'function';
 }
 
 function createWebSocketCloseLifecycle(socket: CloudflareWorkerWebSocket): Promise<void> {
@@ -689,27 +677,30 @@ function containsCloseError(closeError: unknown, target: WorkerShutdownTimeoutEr
 }
 
 function createShutdownResponse(): Response {
-  return new Response(JSON.stringify({
-    error: {
-      code: 'SERVICE_UNAVAILABLE',
-      message: 'Server is shutting down.',
+  return new Response(
+    JSON.stringify({
+      error: {
+        code: 'SERVICE_UNAVAILABLE',
+        message: 'Server is shutting down.',
+        status: 503,
+      },
+    }),
+    {
+      headers: {
+        'content-type': 'application/json',
+      },
       status: 503,
     },
-  }), {
-    headers: {
-      'content-type': 'application/json',
-    },
-    status: 503,
-  });
+  );
 }
 
-function createLifecycleTrackedResponse(
-  response: Response,
-): { lifecycle: Promise<void>; response: Response } {
+function createLifecycleTrackedResponse(response: Response): { lifecycle: Promise<void>; response: Response } {
   const responseBody = response.body;
 
-  if (!responseBody
-    || response.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase() !== 'text/event-stream') {
+  if (
+    !responseBody ||
+    response.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase() !== 'text/event-stream'
+  ) {
     return { lifecycle: Promise.resolve(), response };
   }
 

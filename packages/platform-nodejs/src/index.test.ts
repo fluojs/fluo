@@ -1,4 +1,8 @@
-import { type NodeTestApplicationOptions, createNodeTestApplication, startNodeTestApplication } from './test-support/application.js';
+import {
+  type NodeTestApplicationOptions,
+  createNodeTestApplication,
+  startNodeTestApplication,
+} from './test-support/application.js';
 import type { NodeShutdownSignal } from './node/internal-node-shutdown.js';
 import { readFileSync } from 'node:fs';
 import { type ServerOptions as HttpServerOptions, type IncomingHttpHeaders, request as requestHttp } from 'node:http';
@@ -22,9 +26,7 @@ import * as platformNodejsApi from './index.js';
 import * as platformNodejsInternalApi from './internal.js';
 import { type NodeHttpAdapterOptions, NodeHttpApplicationAdapter } from './index.js';
 
-type NodeHttpApplicationAdapterConstructorParameters = ConstructorParameters<
-  typeof NodeHttpApplicationAdapter
->;
+type NodeHttpApplicationAdapterConstructorParameters = ConstructorParameters<typeof NodeHttpApplicationAdapter>;
 
 function getBoundPort(server: { address(): AddressInfo | string | null }): number {
   const address = server.address();
@@ -146,9 +148,9 @@ const nodejsPortabilityHarness = HttpAdapterPortabilityHarness.create<
 
 describe('@fluojs/platform-nodejs', () => {
   it('owns the former runtime Node entrypoints and internal integration seam', () => {
-    const manifest = JSON.parse(
-      readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
-    ) as { exports: Record<string, unknown> };
+    const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
+      exports: Record<string, unknown>;
+    };
 
     expect(NodeHttpApplicationAdapter.create).toBeTypeOf('function');
     expect(platformNodejsApi).toHaveProperty('createNodeFileSystemAssetSource');
@@ -274,7 +276,9 @@ describe('@fluojs/platform-nodejs', () => {
   });
 
   it('keeps static adapter creation concrete and accepts only adapter options', () => {
-    expectTypeOf<Parameters<typeof NodeHttpApplicationAdapter.create>[0]>().toEqualTypeOf<NodeHttpAdapterOptions | undefined>();
+    expectTypeOf<Parameters<typeof NodeHttpApplicationAdapter.create>[0]>().toEqualTypeOf<
+      NodeHttpAdapterOptions | undefined
+    >();
     expectTypeOf<NodeShutdownSignal>().toEqualTypeOf<NodeShutdownSignal>();
     expectTypeOf<ReturnType<typeof NodeHttpApplicationAdapter.create>>().toEqualTypeOf<NodeHttpApplicationAdapter>();
   });
@@ -342,19 +346,9 @@ describe('@fluojs/platform-nodejs', () => {
     }
 
     let observedRawBody: Uint8Array | undefined;
-    const adapter = new NodeHttpApplicationAdapter(
-      0,
-      '127.0.0.1',
-      1,
-      2,
-      true,
-      undefined,
-      undefined,
-      32,
-      false,
-      61,
-      { maxHeaderSize: 32_768 },
-    );
+    const adapter = new NodeHttpApplicationAdapter(0, '127.0.0.1', 1, 2, true, undefined, undefined, 32, false, 61, {
+      maxHeaderSize: 32_768,
+    });
 
     try {
       await adapter.listen({
@@ -493,10 +487,22 @@ describe('@fluojs/platform-nodejs', () => {
   );
 
   it.each([
-    { options: { maxBodySize: -1, retryDelayMs: -1 }, message: 'Invalid maxBodySize value: -1. Expected a non-negative integer number of bytes.' },
-    { options: { retryDelayMs: -1, retryLimit: -1 }, message: 'Invalid retryDelayMs value: -1. Expected a non-negative integer.' },
-    { options: { retryLimit: -1, shutdownTimeoutMs: -1 }, message: 'Invalid retryLimit value: -1. Expected a non-negative integer.' },
-    { options: { shutdownTimeoutMs: -1 }, message: 'Invalid shutdownTimeoutMs value: -1. Expected a non-negative integer.' },
+    {
+      options: { maxBodySize: -1, retryDelayMs: -1 },
+      message: 'Invalid maxBodySize value: -1. Expected a non-negative integer number of bytes.',
+    },
+    {
+      options: { retryDelayMs: -1, retryLimit: -1 },
+      message: 'Invalid retryDelayMs value: -1. Expected a non-negative integer.',
+    },
+    {
+      options: { retryLimit: -1, shutdownTimeoutMs: -1 },
+      message: 'Invalid retryLimit value: -1. Expected a non-negative integer.',
+    },
+    {
+      options: { shutdownTimeoutMs: -1 },
+      message: 'Invalid shutdownTimeoutMs value: -1. Expected a non-negative integer.',
+    },
   ])('Node create preserves the first failure: $message', ({ options, message }) => {
     const conflictingOptions = { ...options, http: {}, https: {} };
 
@@ -510,7 +516,9 @@ describe('@fluojs/platform-nodejs', () => {
   ])('Node creation boundaries reject explicit null $name without applying defaults', ({ name, args }) => {
     const expected = new Error(`Invalid ${name} value: null. Expected a non-negative integer.`);
 
-    expect(() => Reflect.apply(NodeHttpApplicationAdapter.create, NodeHttpApplicationAdapter, [{ [name]: null }])).toThrowError(expected);
+    expect(() =>
+      Reflect.apply(NodeHttpApplicationAdapter.create, NodeHttpApplicationAdapter, [{ [name]: null }]),
+    ).toThrowError(expected);
     expect(() => Reflect.construct(NodeHttpApplicationAdapter, args)).toThrowError(expected);
   });
 
@@ -525,17 +533,24 @@ describe('@fluojs/platform-nodejs', () => {
     }
   });
 
-  it.each([0, 65535])('Node create retains port %s with zero lifecycle options and an unsafe integer retry limit', async (port) => {
-    const adapter = NodeHttpApplicationAdapter.create({
-      port, maxBodySize: 0, retryDelayMs: 0, retryLimit: 2 ** 53, shutdownTimeoutMs: 0,
-    });
+  it.each([0, 65535])(
+    'Node create retains port %s with zero lifecycle options and an unsafe integer retry limit',
+    async (port) => {
+      const adapter = NodeHttpApplicationAdapter.create({
+        port,
+        maxBodySize: 0,
+        retryDelayMs: 0,
+        retryLimit: 2 ** 53,
+        shutdownTimeoutMs: 0,
+      });
 
-    try {
-      expect(adapter.getListenTarget().url).toBe(`http://localhost:${String(port)}`);
-    } finally {
-      await adapter.close();
-    }
-  });
+      try {
+        expect(adapter.getListenTarget().url).toBe(`http://localhost:${String(port)}`);
+      } finally {
+        await adapter.close();
+      }
+    },
+  );
 
   it('passes plain HTTP construction options and rejects HTTPS pairing through the platform adapter', async () => {
     const adapter = NodeHttpApplicationAdapter.create({
@@ -548,10 +563,12 @@ describe('@fluojs/platform-nodejs', () => {
       await adapter.close();
     }
 
-    expect(() => NodeHttpApplicationAdapter.create({
-      http: { maxHeaderSize: 32_768 },
-      https: {},
-    })).toThrow('Plain HTTP and HTTPS server options cannot be used together.');
+    expect(() =>
+      NodeHttpApplicationAdapter.create({
+        http: { maxHeaderSize: 32_768 },
+        https: {},
+      }),
+    ).toThrow('Plain HTTP and HTTPS server options cannot be used together.');
   });
 
   it('rejects listen through the package adapter after retryLimit is exhausted', async () => {
@@ -821,7 +838,9 @@ describe('@fluojs/platform-nodejs', () => {
       await app.listen();
       const port = getBoundPort(adapter.getServer());
 
-      const queryResponse = await fetch(`http://127.0.0.1:${String(port)}/query-one?tag=one&tag=two&encoded=hello+world`);
+      const queryResponse = await fetch(
+        `http://127.0.0.1:${String(port)}/query-one?tag=one&tag=two&encoded=hello+world`,
+      );
 
       expect(queryResponse.status).toBe(200);
       await expect(queryResponse.json()).resolves.toEqual({
@@ -1027,11 +1046,12 @@ describe('@fluojs/platform-nodejs', () => {
 
         return {
           body: ctx.request.body,
-          files: request.files?.map((file: NonNullable<MultipartRequestWithFiles['files']>[number]) => ({
-            fieldname: file.fieldname,
-            originalname: file.originalname,
-            size: file.size,
-          })) ?? [],
+          files:
+            request.files?.map((file: NonNullable<MultipartRequestWithFiles['files']>[number]) => ({
+              fieldname: file.fieldname,
+              originalname: file.originalname,
+              size: file.size,
+            })) ?? [],
         };
       }
     }
@@ -1039,11 +1059,11 @@ describe('@fluojs/platform-nodejs', () => {
     class AppModule {}
     defineModule(AppModule, { controllers: [UploadController] });
 
-    const app = await createNodeTestApplication(AppModule, {
+    const app = (await createNodeTestApplication(AppModule, {
       maxBodySize: 8,
       multipart: { maxTotalSize: 1024 },
       port: 0,
-    }) as AppWithAdapter;
+    })) as AppWithAdapter;
 
     try {
       await app.listen();
@@ -1136,21 +1156,23 @@ describe('@fluojs/platform-nodejs', () => {
         }>;
         const first = await parts[Symbol.asyncIterator]().next();
 
-        return first.done ? { streamed: false } : {
-          name: first.value.name,
-          streamed: first.value.kind === 'field',
-          value: first.value.value,
-        };
+        return first.done
+          ? { streamed: false }
+          : {
+              name: first.value.name,
+              streamed: first.value.kind === 'field',
+              value: first.value.value,
+            };
       }
     }
 
     class AppModule {}
     defineModule(AppModule, { controllers: [StreamingUploadController] });
 
-    const app = await createNodeTestApplication(AppModule, {
+    const app = (await createNodeTestApplication(AppModule, {
       multipart: { strategy: 'stream' },
       port: 0,
-    }) as AppWithAdapter;
+    })) as AppWithAdapter;
 
     try {
       await app.listen();
@@ -1228,12 +1250,13 @@ describe('@fluojs/platform-nodejs', () => {
 
         return {
           body: ctx.request.body,
-          files: request.files?.map((file: NonNullable<MultipartRequestWithFiles['files']>[number]) => ({
-            fieldname: file.fieldname,
-            mimetype: file.mimetype,
-            originalname: file.originalname,
-            size: file.size,
-          })) ?? [],
+          files:
+            request.files?.map((file: NonNullable<MultipartRequestWithFiles['files']>[number]) => ({
+              fieldname: file.fieldname,
+              mimetype: file.mimetype,
+              originalname: file.originalname,
+              size: file.size,
+            })) ?? [],
         };
       }
     }
@@ -1261,9 +1284,8 @@ describe('@fluojs/platform-nodejs', () => {
       const response = await fetch(request.url, {
         body: await request.arrayBuffer(),
         headers: {
-          'content-type': request.headers
-            .get('content-type')
-            ?.replace('multipart/form-data', 'Multipart/Form-Data') ?? '',
+          'content-type':
+            request.headers.get('content-type')?.replace('multipart/form-data', 'Multipart/Form-Data') ?? '',
         },
         method: request.method,
       });

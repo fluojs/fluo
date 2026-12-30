@@ -38,21 +38,13 @@ import {
   VersioningType,
 } from '@fluojs/http';
 import { createNodeShutdownSignalRegistration } from '@fluojs/platform-nodejs';
-import {
-  type Application,
-  defineModule,
-  FluoFactory,
-  HealthModule,
-} from '@fluojs/runtime';
+import { type Application, defineModule, FluoFactory, HealthModule } from '@fluojs/runtime';
 import * as runtimeWeb from '@fluojs/runtime/web';
 import { HttpAdapterPortabilityHarness } from '@fluojs/testing/http-adapter-portability';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
-import {
-  FastifyHttpApplicationAdapter,
-  isFastifyMultipartTooLargeError,
-} from './adapter.js';
+import { FastifyHttpApplicationAdapter, isFastifyMultipartTooLargeError } from './adapter.js';
 
 const createFastifyAdapter = FastifyHttpApplicationAdapter.create;
 
@@ -108,10 +100,15 @@ function openTestRequest(options: RequestOptions) {
       request.destroy();
     },
     waitFor<T>(operation: Promise<T>, description: string) {
-      return withinTestDeadline(Promise.race([
-        operation,
-        clientFailure.promise.then((error) => { throw error; }),
-      ]), description);
+      return withinTestDeadline(
+        Promise.race([
+          operation,
+          clientFailure.promise.then((error) => {
+            throw error;
+          }),
+        ]),
+        description,
+      );
     },
   };
 }
@@ -183,28 +180,31 @@ async function requestHttp(options: {
   return await new Promise((resolve, reject) => {
     const informational: InformationEvent[] = [];
     const target = options.target === undefined ? undefined : new URL(options.target);
-    const request = httpRequest({
-      headers: options.headers,
-      host: target?.hostname ?? '127.0.0.1',
-      method: options.method,
-      path: options.path,
-      port: target?.port ?? options.port,
-    }, (response) => {
-      const chunks: Buffer[] = [];
+    const request = httpRequest(
+      {
+        headers: options.headers,
+        host: target?.hostname ?? '127.0.0.1',
+        method: options.method,
+        path: options.path,
+        port: target?.port ?? options.port,
+      },
+      (response) => {
+        const chunks: Buffer[] = [];
 
-      response.on('data', (chunk) => {
-        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-      });
-      response.on('end', () => {
-        resolve({
-          body: Buffer.concat(chunks).toString('utf8'),
-          headers: response.headers,
-          informational,
-          statusCode: response.statusCode ?? 0,
+        response.on('data', (chunk) => {
+          chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
         });
-      });
-      response.on('error', reject);
-    });
+        response.on('end', () => {
+          resolve({
+            body: Buffer.concat(chunks).toString('utf8'),
+            headers: response.headers,
+            informational,
+            statusCode: response.statusCode ?? 0,
+          });
+        });
+        response.on('error', reject);
+      },
+    );
 
     request.on('error', reject);
     request.on('information', (information) => {
@@ -300,7 +300,9 @@ describe('@fluojs/platform-fastify', () => {
 
     try {
       await app.listen();
-      const response = await fetch(`http://127.0.0.1:${String(getBoundPort((adapter as { getServer(): unknown }).getServer()))}/connection`);
+      const response = await fetch(
+        `http://127.0.0.1:${String(getBoundPort((adapter as { getServer(): unknown }).getServer()))}/connection`,
+      );
 
       expect(response.status).toBe(200);
       await expect(response.json()).resolves.toEqual({
@@ -344,7 +346,9 @@ describe('@fluojs/platform-fastify', () => {
 
     try {
       await app.listen();
-      const response = await fetch(`http://127.0.0.1:${String(getBoundPort((adapter as { getServer(): unknown }).getServer()))}/raw-objects`);
+      const response = await fetch(
+        `http://127.0.0.1:${String(getBoundPort((adapter as { getServer(): unknown }).getServer()))}/raw-objects`,
+      );
 
       expect(response.status).toBe(200);
       await expect(response.json()).resolves.toEqual({ ok: true });
@@ -399,11 +403,13 @@ describe('@fluojs/platform-fastify', () => {
         port: getBoundPort(adapter.getServer()),
       });
 
-      expect(response.informational.map(({ headers, statusCode }) => ({
-        link: headers.link,
-        statusCode,
-        trace: headers['x-early-trace'],
-      }))).toEqual([
+      expect(
+        response.informational.map(({ headers, statusCode }) => ({
+          link: headers.link,
+          statusCode,
+          trace: headers['x-early-trace'],
+        })),
+      ).toEqual([
         {
           link: '</styles.css>; rel=preload; as=style',
           statusCode: 103,
@@ -540,8 +546,12 @@ describe('@fluojs/platform-fastify', () => {
     expect(() => new FastifyHttpApplicationAdapter(-1, undefined, 150, 20, undefined)).toThrow(/PORT/i);
     expect(() => new FastifyHttpApplicationAdapter(3000, undefined, -1, 20, undefined)).toThrow(/retryDelayMs/i);
     expect(() => new FastifyHttpApplicationAdapter(3000, undefined, 150, 1.5, undefined)).toThrow(/retryLimit/i);
-    expect(() => new FastifyHttpApplicationAdapter(3000, undefined, 150, 20, undefined, undefined, -1)).toThrow(/maxBodySize/i);
-    expect(() => new FastifyHttpApplicationAdapter(3000, undefined, 150, 20, undefined, undefined, 1024, false, Number.NaN)).toThrow(/shutdownTimeoutMs/i);
+    expect(() => new FastifyHttpApplicationAdapter(3000, undefined, 150, 20, undefined, undefined, -1)).toThrow(
+      /maxBodySize/i,
+    );
+    expect(
+      () => new FastifyHttpApplicationAdapter(3000, undefined, 150, 20, undefined, undefined, 1024, false, Number.NaN),
+    ).toThrow(/shutdownTimeoutMs/i);
   });
 
   it.each([-1, 65536, 1.5, Number.NaN, Number.POSITIVE_INFINITY])(
@@ -549,7 +559,9 @@ describe('@fluojs/platform-fastify', () => {
     (port) => {
       const expected = new Error(`Invalid PORT value: ${String(port)}.`);
 
-      expect(() => FastifyHttpApplicationAdapter.create({ port, retryDelayMs: -1, maxBodySize: -1 })).toThrowError(expected);
+      expect(() => FastifyHttpApplicationAdapter.create({ port, retryDelayMs: -1, maxBodySize: -1 })).toThrowError(
+        expected,
+      );
       expect(() => new FastifyHttpApplicationAdapter(port, undefined, -1, 20, undefined)).toThrowError(expected);
     },
   );
@@ -563,23 +575,40 @@ describe('@fluojs/platform-fastify', () => {
     const expected = new Error(`Invalid ${first} value: -1. Expected a non-negative integer.`);
 
     expect(() => FastifyHttpApplicationAdapter.create(options)).toThrowError(expected);
-    expect(() => new FastifyHttpApplicationAdapter(
-      3000, undefined, options.retryDelayMs, options.retryLimit, undefined, undefined,
-      options.maxBodySize, false, options.shutdownTimeoutMs,
-    )).toThrowError(expected);
+    expect(
+      () =>
+        new FastifyHttpApplicationAdapter(
+          3000,
+          undefined,
+          options.retryDelayMs,
+          options.retryLimit,
+          undefined,
+          undefined,
+          options.maxBodySize,
+          false,
+          options.shutdownTimeoutMs,
+        ),
+    ).toThrowError(expected);
   });
 
-  it.each([0, 65535])('Fastify create retains port %s with zero limits and an unsafe integer retry limit', async (port) => {
-    const adapter = FastifyHttpApplicationAdapter.create({
-      port, maxBodySize: 0, retryDelayMs: 0, retryLimit: 2 ** 53, shutdownTimeoutMs: 0,
-    });
+  it.each([0, 65535])(
+    'Fastify create retains port %s with zero limits and an unsafe integer retry limit',
+    async (port) => {
+      const adapter = FastifyHttpApplicationAdapter.create({
+        port,
+        maxBodySize: 0,
+        retryDelayMs: 0,
+        retryLimit: 2 ** 53,
+        shutdownTimeoutMs: 0,
+      });
 
-    try {
-      expect(adapter.getListenTarget().url).toBe(`http://localhost:${String(port)}`);
-    } finally {
-      await adapter.close();
-    }
-  });
+      try {
+        expect(adapter.getListenTarget().url).toBe(`http://localhost:${String(port)}`);
+      } finally {
+        await adapter.close();
+      }
+    },
+  );
 
   it('allows an empty body but rejects non-empty bodies with a zero body limit', async () => {
     @Controller('/zero')
@@ -676,7 +705,8 @@ describe('@fluojs/platform-fastify', () => {
         await vi.advanceTimersByTimeAsync(0);
 
         expect(callerSettled).toHaveBeenCalledExactlyOnceWith(
-          'rejected', new Error('Fastify adapter shutdown timeout exceeded 0ms.'),
+          'rejected',
+          new Error('Fastify adapter shutdown timeout exceeded 0ms.'),
         );
         expect(nativeClose).toHaveBeenCalledOnce();
         expect(underlyingCompleted).not.toHaveBeenCalled();
@@ -831,12 +861,7 @@ describe('@fluojs/platform-fastify', () => {
       expect(secondResponse.headers['x-native-config']).toBe('active');
       expect(JSON.parse(secondResponse.body)).toEqual({ ok: true });
       expect(configuredInstances.size).toBe(2);
-      expect(configurationOrder).toEqual([
-        'configure',
-        'internal-route',
-        'configure',
-        'internal-route',
-      ]);
+      expect(configurationOrder).toEqual(['configure', 'internal-route', 'configure', 'internal-route']);
     } finally {
       await adapter.close();
     }
@@ -970,7 +995,10 @@ describe('@fluojs/platform-fastify', () => {
       const arrayResponse = await requestHttp({ path: '/responses/array', port });
       const stringResponse = await requestHttp({ path: '/responses/string', port });
       const stringWithJsonProfileResponse = await requestHttp({ path: '/responses/string-with-json-profile', port });
-      const jsonStringWithParametersResponse = await requestHttp({ path: '/responses/json-string-with-parameters', port });
+      const jsonStringWithParametersResponse = await requestHttp({
+        path: '/responses/json-string-with-parameters',
+        port,
+      });
       const bytesResponse = await requestHttp({ path: '/responses/bytes', port });
       const bufferResponse = await requestHttp({ path: '/responses/buffer', port });
       const headerResponse = await requestHttp({ path: '/responses/headers', port });
@@ -1300,16 +1328,16 @@ describe('@fluojs/platform-fastify', () => {
   });
 
   it('preserves raw body as exact bytes for byte-sensitive payloads when enabled', async () => {
-    const adapter = createFastifyAdapter({ host: '127.0.0.1', port: 0, rawBody: true }) as FastifyHttpApplicationAdapter;
+    const adapter = createFastifyAdapter({
+      host: '127.0.0.1',
+      port: 0,
+      rawBody: true,
+    }) as FastifyHttpApplicationAdapter;
     const app = Reflect.get(adapter, 'app') as {
       addContentTypeParser: (
         contentType: string,
         options: { parseAs: 'buffer' },
-        parser: (
-          request: unknown,
-          body: Buffer,
-          done: (error: Error | null, body: Buffer) => void,
-        ) => void,
+        parser: (request: unknown, body: Buffer, done: (error: Error | null, body: Buffer) => void) => void,
       ) => void;
     };
 
@@ -1367,7 +1395,10 @@ describe('@fluojs/platform-fastify', () => {
     });
     const adapter = Reflect.get(app, 'adapter') as FastifyHttpApplicationAdapter;
     const fastifyApp = Reflect.get(adapter, 'app') as {
-      addHook: (name: 'preHandler', hook: (request: { rawBody?: Buffer; headers: Record<string, string | string[] | undefined> }) => void) => void;
+      addHook: (
+        name: 'preHandler',
+        hook: (request: { rawBody?: Buffer; headers: Record<string, string | string[] | undefined> }) => void,
+      ) => void;
     };
     const observedMultipartRawBodyStates: boolean[] = [];
     const observedMultipartRequest = createDeferred<void>();
@@ -1422,7 +1453,10 @@ describe('@fluojs/platform-fastify', () => {
     });
     const adapter = Reflect.get(app, 'adapter') as FastifyHttpApplicationAdapter;
     const fastifyApp = Reflect.get(adapter, 'app') as {
-      addHook: (name: 'preHandler', hook: (request: { rawBody?: Buffer; headers: Record<string, string | string[] | undefined> }) => void) => void;
+      addHook: (
+        name: 'preHandler',
+        hook: (request: { rawBody?: Buffer; headers: Record<string, string | string[] | undefined> }) => void,
+      ) => void;
     };
     const observedMultipartRawBodyStates: boolean[] = [];
     const observedMultipartRequest = createDeferred<void>();
@@ -1553,7 +1587,9 @@ describe('@fluojs/platform-fastify', () => {
         lifecycle.push(`observer:start:${context.requestContext.request.method}`);
       },
       onRequestSuccess(_context: RequestObservationContext, value: unknown) {
-        lifecycle.push(`observer:success:${typeof value === 'object' && value && 'route' in value ? String((value as { route: string }).route) : typeof value}`);
+        lifecycle.push(
+          `observer:success:${typeof value === 'object' && value && 'route' in value ? String((value as { route: string }).route) : typeof value}`,
+        );
       },
     };
 
@@ -1618,7 +1654,13 @@ describe('@fluojs/platform-fastify', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      controllers: [UsersController, VersionedController, ErrorsController, FallbackController, CustomFallbackController],
+      controllers: [
+        UsersController,
+        VersionedController,
+        ErrorsController,
+        FallbackController,
+        CustomFallbackController,
+      ],
     });
 
     const adapter = createFastifyAdapter({ host: '127.0.0.1', port: 0 }) as FastifyHttpApplicationAdapter;
@@ -1636,10 +1678,15 @@ describe('@fluojs/platform-fastify', () => {
     const target = adapter.getListenTarget().url;
 
     try {
-      const fastifyApp = (adapter as unknown as Record<'app', {
-        hasRoute: (options: { method: string; url: string }) => boolean;
-        printRoutes: () => string;
-      }>).app;
+      const fastifyApp = (
+        adapter as unknown as Record<
+          'app',
+          {
+            hasRoute: (options: { method: string; url: string }) => boolean;
+            printRoutes: () => string;
+          }
+        >
+      ).app;
 
       expect(fastifyApp.hasRoute({ method: 'GET', url: '/users/:id' })).toBe(true);
       expect(fastifyApp.hasRoute({ method: 'PATCH', url: '/fallback' })).toBe(false);
@@ -1668,10 +1715,18 @@ describe('@fluojs/platform-fastify', () => {
       expect(lifecycle).toContain('observer:success:user');
       expect(lifecycle.filter((event) => event === 'observer:start:GET')).toHaveLength(1);
       expect(lifecycle.indexOf('observer:start:GET')).toBeLessThan(lifecycle.indexOf('middleware:before:GET'));
-      expect(lifecycle.indexOf('middleware:before:GET')).toBeLessThan(lifecycle.indexOf('observer:matched:GET:/users/:id'));
-      expect(lifecycle.indexOf('observer:matched:GET:/users/:id')).toBeLessThan(lifecycle.indexOf('guard:/users/:id:123'));
-      expect(lifecycle.indexOf('guard:/users/:id:123')).toBeLessThan(lifecycle.indexOf('interceptor:before:/users/:id'));
-      expect(lifecycle.indexOf('interceptor:before:/users/:id')).toBeLessThan(lifecycle.indexOf('interceptor:after:/users/:id'));
+      expect(lifecycle.indexOf('middleware:before:GET')).toBeLessThan(
+        lifecycle.indexOf('observer:matched:GET:/users/:id'),
+      );
+      expect(lifecycle.indexOf('observer:matched:GET:/users/:id')).toBeLessThan(
+        lifecycle.indexOf('guard:/users/:id:123'),
+      );
+      expect(lifecycle.indexOf('guard:/users/:id:123')).toBeLessThan(
+        lifecycle.indexOf('interceptor:before:/users/:id'),
+      );
+      expect(lifecycle.indexOf('interceptor:before:/users/:id')).toBeLessThan(
+        lifecycle.indexOf('interceptor:after:/users/:id'),
+      );
       expect(lifecycle.indexOf('interceptor:after:/users/:id')).toBeLessThan(lifecycle.indexOf('middleware:after:GET'));
       expect(lifecycle.indexOf('middleware:after:GET')).toBeLessThan(lifecycle.indexOf('observer:success:user'));
       expect(lifecycle.indexOf('observer:success:user')).toBeLessThan(lifecycle.indexOf('observer:finish:GET'));
@@ -1786,9 +1841,14 @@ describe('@fluojs/platform-fastify', () => {
     const port = await listenOnEphemeralPort(app);
 
     try {
-      const fastifyApp = (adapter as unknown as Record<'app', {
-        hasRoute: (options: { method: string; url: string }) => boolean;
-      }>).app;
+      const fastifyApp = (
+        adapter as unknown as Record<
+          'app',
+          {
+            hasRoute: (options: { method: string; url: string }) => boolean;
+          }
+        >
+      ).app;
 
       expect(fastifyApp.hasRoute({ method: 'GET', url: '/matches/:id' })).toBe(false);
       expect(fastifyApp.hasRoute({ method: 'GET', url: '/matches/:slug' })).toBe(false);
@@ -1922,11 +1982,13 @@ describe('@fluojs/platform-fastify', () => {
         }>;
         const first = await parts[Symbol.asyncIterator]().next();
 
-        return first.done ? { streamed: false } : {
-          name: first.value.name,
-          streamed: first.value.kind === 'field',
-          value: first.value.value,
-        };
+        return first.done
+          ? { streamed: false }
+          : {
+              name: first.value.name,
+              streamed: first.value.kind === 'field',
+              value: first.value.value,
+            };
       }
     }
 
@@ -1958,70 +2020,76 @@ describe('@fluojs/platform-fastify', () => {
     }
   });
 
-  it.each(['drain', 'close', 'error'] as const)('settles an open Fastify reply drain wait on %s and removes its listeners', async (event) => {
-    const replyReady = createDeferred<FrameworkResponse>();
-    const finishDispatch = createDeferred<void>();
-    const adapter = createFastifyAdapter({ host: '127.0.0.1', port: 0 });
-    let client: ReturnType<typeof openTestRequest> | undefined;
+  it.each(['drain', 'close', 'error'] as const)(
+    'settles an open Fastify reply drain wait on %s and removes its listeners',
+    async (event) => {
+      const replyReady = createDeferred<FrameworkResponse>();
+      const finishDispatch = createDeferred<void>();
+      const adapter = createFastifyAdapter({ host: '127.0.0.1', port: 0 });
+      let client: ReturnType<typeof openTestRequest> | undefined;
 
-    try {
-      await withinTestDeadline(adapter.listen({
-        async dispatch(_request, response) {
-          replyReady.resolve(response);
-          await finishDispatch.promise;
-        },
-      }), 'Fastify to listen');
-      client = openTestRequest({ path: '/events', port: getBoundPort(adapter.getServer()) });
-      client.request.end();
+      try {
+        await withinTestDeadline(
+          adapter.listen({
+            async dispatch(_request, response) {
+              replyReady.resolve(response);
+              await finishDispatch.promise;
+            },
+          }),
+          'Fastify to listen',
+        );
+        client = openTestRequest({ path: '/events', port: getBoundPort(adapter.getServer()) });
+        client.request.end();
 
-      const response = await client.waitFor(replyReady.promise, 'the Fastify reply');
-      const stream = response.stream;
-      if (!stream?.waitForDrain) {
-        throw new Error('Expected the Fastify reply to expose waitForDrain.');
+        const response = await client.waitFor(replyReady.promise, 'the Fastify reply');
+        const stream = response.stream;
+        if (!stream?.waitForDrain) {
+          throw new Error('Expected the Fastify reply to expose waitForDrain.');
+        }
+        const raw = (response.raw as FastifyReply).raw;
+        const events = ['drain', 'close', 'error'] as const;
+        const listenersBefore = events.map((name) => raw.rawListeners(name));
+        expect(raw.writableEnded).toBe(false);
+        expect(raw.destroyed).toBe(false);
+
+        const settled = vi.fn();
+        const wait = stream.waitForDrain().then(
+          () => settled('resolved'),
+          (error: unknown) => settled('rejected', error),
+        );
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        expect(settled).not.toHaveBeenCalled();
+
+        const addedListeners = events.map((name, index) => {
+          const added = raw.rawListeners(name).filter((listener) => !listenersBefore[index]?.includes(listener));
+          expect(added).toHaveLength(1);
+          return added;
+        });
+        const writeError = new Error('controlled Fastify reply error');
+        if (event === 'error') {
+          raw.emit(event, writeError);
+        } else {
+          raw.emit(event);
+        }
+
+        await client.waitFor(wait, `the drain wait to settle on ${event}`);
+        if (event === 'error') {
+          expect(settled).toHaveBeenCalledOnce();
+          expect(settled.mock.calls[0]?.[0]).toBe('rejected');
+          expect(settled.mock.calls[0]?.[1]).toBe(writeError);
+        } else {
+          expect(settled).toHaveBeenCalledExactlyOnceWith('resolved');
+        }
+        for (const [index, name] of events.entries()) {
+          expect(raw.rawListeners(name)).not.toContain(addedListeners[index]?.[0]);
+        }
+      } finally {
+        client?.disconnect();
+        finishDispatch.resolve();
+        await withinTestDeadline(adapter.close(), 'Fastify to close after the drain wait');
       }
-      const raw = (response.raw as FastifyReply).raw;
-      const events = ['drain', 'close', 'error'] as const;
-      const listenersBefore = events.map((name) => raw.rawListeners(name));
-      expect(raw.writableEnded).toBe(false);
-      expect(raw.destroyed).toBe(false);
-
-      const settled = vi.fn();
-      const wait = stream.waitForDrain().then(
-        () => settled('resolved'),
-        (error: unknown) => settled('rejected', error),
-      );
-      await new Promise<void>((resolve) => setImmediate(resolve));
-      expect(settled).not.toHaveBeenCalled();
-
-      const addedListeners = events.map((name, index) => {
-        const added = raw.rawListeners(name).filter((listener) => !listenersBefore[index]?.includes(listener));
-        expect(added).toHaveLength(1);
-        return added;
-      });
-      const writeError = new Error('controlled Fastify reply error');
-      if (event === 'error') {
-        raw.emit(event, writeError);
-      } else {
-        raw.emit(event);
-      }
-
-      await client.waitFor(wait, `the drain wait to settle on ${event}`);
-      if (event === 'error') {
-        expect(settled).toHaveBeenCalledOnce();
-        expect(settled.mock.calls[0]?.[0]).toBe('rejected');
-        expect(settled.mock.calls[0]?.[1]).toBe(writeError);
-      } else {
-        expect(settled).toHaveBeenCalledExactlyOnceWith('resolved');
-      }
-      for (const [index, name] of events.entries()) {
-        expect(raw.rawListeners(name)).not.toContain(addedListeners[index]?.[0]);
-      }
-    } finally {
-      client?.disconnect();
-      finishDispatch.resolve();
-      await withinTestDeadline(adapter.close(), 'Fastify to close after the drain wait');
-    }
-  });
+    },
+  );
 
   it('cancels the active multipart file stream when the Fastify client disconnects', async () => {
     const fileRead = createDeferred<'fulfilled' | 'rejected'>();
@@ -2099,13 +2167,17 @@ describe('@fluojs/platform-fastify', () => {
           port,
         });
         try {
-          client.request.write('--fluo-fastify-disconnect\r\ncontent-disposition: form-data; name="file"; filename="file.txt"\r\n\r\n');
+          client.request.write(
+            '--fluo-fastify-disconnect\r\ncontent-disposition: form-data; name="file"; filename="file.txt"\r\n\r\n',
+          );
           await client.waitFor(parserReady.promise, 'the multipart parser to expose an active file');
           expect(frameworkSignal?.aborted).toBe(false);
 
           client.disconnect();
 
-          await expect(client.waitFor(fileRead.promise, 'the active multipart file read to settle')).resolves.toBe('rejected');
+          await expect(client.waitFor(fileRead.promise, 'the active multipart file read to settle')).resolves.toBe(
+            'rejected',
+          );
           expect(parserSignal).toBe(frameworkSignal);
           expect(parserSignal?.aborted).toBe(true);
         } finally {
@@ -2311,7 +2383,9 @@ describe('@fluojs/platform-fastify', () => {
 
       expect(response.status).toBe(200);
       await expect(response.json()).resolves.toEqual({ ok: true });
-      expect(log.mock.calls.some(([message]) => String(message).includes(`Listening on http://127.0.0.1:${String(port)}`))).toBe(true);
+      expect(
+        log.mock.calls.some(([message]) => String(message).includes(`Listening on http://127.0.0.1:${String(port)}`)),
+      ).toBe(true);
       expect(log.mock.calls.some(([message]) => String(message).includes('\u001b['))).toBe(true);
     } finally {
       await app.close();
@@ -2736,7 +2810,9 @@ describe('@fluojs/platform-fastify', () => {
 
       const firstResult = await firstListenResult;
       expect(firstResult).toBeInstanceOf(Error);
-      expect(String(firstResult instanceof Error ? firstResult.message : firstResult)).toContain('startup was cancelled');
+      expect(String(firstResult instanceof Error ? firstResult.message : firstResult)).toContain(
+        'startup was cancelled',
+      );
 
       const secondResponse = await requestHttp({ method: 'GET', path: '/', port });
       expect(secondResponse.statusCode).toBe(200);
@@ -2870,10 +2946,7 @@ describe('@fluojs/platform-fastify', () => {
         path: '/rewrite-target/42',
         route: 'target',
       });
-      expect(lifecycle).toEqual([
-        'middleware:/rewrite-source/42',
-        'target:42',
-      ]);
+      expect(lifecycle).toEqual(['middleware:/rewrite-source/42', 'target:42']);
     } finally {
       await app.close();
     }
@@ -3067,7 +3140,9 @@ describe('@fluojs/platform-fastify', () => {
 
       expect(response.statusCode).toBe(200);
       expect(JSON.parse(response.body)).toEqual({ ok: true });
-      expect(log.mock.calls.some(([message]) => String(message).includes(`Listening on https://127.0.0.1:${String(port)}`))).toBe(true);
+      expect(
+        log.mock.calls.some(([message]) => String(message).includes(`Listening on https://127.0.0.1:${String(port)}`)),
+      ).toBe(true);
     } finally {
       try {
         if (app) {
@@ -3208,7 +3283,17 @@ describe('@fluojs/platform-fastify', () => {
         resolve();
       });
     });
-    const adapter = new FastifyHttpApplicationAdapter(getBoundPort(blocker), '127.0.0.1', 25, 20, undefined, undefined, 1024, false, 500);
+    const adapter = new FastifyHttpApplicationAdapter(
+      getBoundPort(blocker),
+      '127.0.0.1',
+      25,
+      20,
+      undefined,
+      undefined,
+      1024,
+      false,
+      500,
+    );
     const fastifyApp: FastifyInstance = Reflect.get(adapter, 'app');
     const originalListen = fastifyApp.listen.bind(fastifyApp);
     const retryObserved = createDeferred<void>();
@@ -3294,9 +3379,13 @@ describe('@fluojs/platform-fastify', () => {
         throw new Error('Expected an active Fastify startup abort controller.');
       }
 
-      abortController.signal.addEventListener('abort', () => {
-        fastifyApp.server.close();
-      }, { once: true });
+      abortController.signal.addEventListener(
+        'abort',
+        () => {
+          fastifyApp.server.close();
+        },
+        { once: true },
+      );
 
       const closeResult = adapter.close();
       expect((adapter.getServer() as { listening?: boolean }).listening).toBe(false);
@@ -3305,9 +3394,13 @@ describe('@fluojs/platform-fastify', () => {
       const onCloseResult = await Promise.race([
         onCloseObserved.promise.then((): 'closed' => 'closed'),
         new Promise<'timed-out'>((resolve) => {
-          AbortSignal.timeout(1_000).addEventListener('abort', () => {
-            resolve('timed-out');
-          }, { once: true });
+          AbortSignal.timeout(1_000).addEventListener(
+            'abort',
+            () => {
+              resolve('timed-out');
+            },
+            { once: true },
+          );
         }),
       ]);
       expect(onCloseResult).toBe('closed');
@@ -3352,9 +3445,13 @@ describe('@fluojs/platform-fastify', () => {
       const onCloseResult = await Promise.race([
         onCloseObserved.promise.then((): 'closed' => 'closed'),
         new Promise<'timed-out'>((resolve) => {
-          AbortSignal.timeout(1_000).addEventListener('abort', () => {
-            resolve('timed-out');
-          }, { once: true });
+          AbortSignal.timeout(1_000).addEventListener(
+            'abort',
+            () => {
+              resolve('timed-out');
+            },
+            { once: true },
+          );
         }),
       ]);
       expect(onCloseResult).toBe('closed');
@@ -3575,7 +3672,17 @@ describe('@fluojs/platform-fastify', () => {
     vi.useFakeTimers();
 
     try {
-      const adapter = new FastifyHttpApplicationAdapter(3000, undefined, 150, 20, undefined, undefined, 1024, false, 20);
+      const adapter = new FastifyHttpApplicationAdapter(
+        3000,
+        undefined,
+        150,
+        20,
+        undefined,
+        undefined,
+        1024,
+        false,
+        20,
+      );
       const deferred = createDeferred<void>();
       const app = {
         close: () => deferred.promise,
@@ -3647,7 +3754,9 @@ describe('@fluojs/platform-fastify', () => {
           try {
             vi.useFakeTimers();
             closeSpy.mockImplementationOnce(() => releaseSignalClose.promise);
-            exitSpy.mockImplementation(() => { throw new Error('Unexpected process.exit during SIGTERM shutdown.'); });
+            exitSpy.mockImplementation(() => {
+              throw new Error('Unexpected process.exit during SIGTERM shutdown.');
+            });
             errorLog.mockImplementation(() => undefined);
 
             // Invoke the real Node once wrapper without broadcasting to unrelated handlers.
@@ -3661,7 +3770,13 @@ describe('@fluojs/platform-fastify', () => {
             await vi.advanceTimersByTimeAsync(1);
             expect(exitSpy).not.toHaveBeenCalled();
             expect(process.exitCode).toBe(1);
-            expect(errorLog.mock.calls.some(([message]) => String(message).includes('Shutdown timeout exceeded after 25ms; leaving process termination to the host.'))).toBe(true);
+            expect(
+              errorLog.mock.calls.some(([message]) =>
+                String(message).includes(
+                  'Shutdown timeout exceeded after 25ms; leaving process termination to the host.',
+                ),
+              ),
+            ).toBe(true);
           } finally {
             releaseSignalClose.resolve();
             // Let closeFromSignal finish before restoring process.exitCode and the clock.
@@ -3724,11 +3839,15 @@ describe('@fluojs/platform-fastify', () => {
 
   it('classifies only explicit multipart limit errors as payload-too-large', () => {
     expect(isFastifyMultipartTooLargeError(Object.assign(new Error('File too large'), { statusCode: 413 }))).toBe(true);
-    expect(isFastifyMultipartTooLargeError(Object.assign(new Error('Multipart boundary is invalid'), {
-      code: 'FST_INVALID_MULTIPART_CONTENT_TYPE',
-      name: 'FastifyError',
-      statusCode: 400,
-    }))).toBe(false);
+    expect(
+      isFastifyMultipartTooLargeError(
+        Object.assign(new Error('Multipart boundary is invalid'), {
+          code: 'FST_INVALID_MULTIPART_CONTENT_TYPE',
+          name: 'FastifyError',
+          statusCode: 400,
+        }),
+      ),
+    ).toBe(false);
   });
 
   it('propagates abort signal when the client disconnects', async () => {
@@ -3746,10 +3865,14 @@ describe('@fluojs/platform-fastify', () => {
         }
 
         await new Promise<void>((resolve) => {
-          signal.addEventListener('abort', () => {
-            aborted.resolve();
-            resolve();
-          }, { once: true });
+          signal.addEventListener(
+            'abort',
+            () => {
+              aborted.resolve();
+              resolve();
+            },
+            { once: true },
+          );
           abortListenerReady.resolve();
         });
 
@@ -3785,9 +3908,13 @@ describe('@fluojs/platform-fastify', () => {
       const abortResult = await Promise.race([
         aborted.promise.then(() => 'aborted' as const),
         new Promise<'timed-out'>((resolve) => {
-          AbortSignal.timeout(2_000).addEventListener('abort', () => {
-            resolve('timed-out');
-          }, { once: true });
+          AbortSignal.timeout(2_000).addEventListener(
+            'abort',
+            () => {
+              resolve('timed-out');
+            },
+            { once: true },
+          );
         }),
       ]);
       expect(abortResult).toBe('aborted');

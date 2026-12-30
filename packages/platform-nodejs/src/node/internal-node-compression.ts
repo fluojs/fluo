@@ -1,10 +1,7 @@
 import type { ServerResponse } from 'node:http';
 import { type BrotliCompress, createBrotliCompress, createGzip, type Gzip } from 'node:zlib';
 
-import type {
-  FrameworkResponseCompression,
-  FrameworkResponseCompressionWriteOptions,
-} from '@fluojs/http';
+import type { FrameworkResponseCompression, FrameworkResponseCompressionWriteOptions } from '@fluojs/http';
 
 const COMPRESS_THRESHOLD = 1024;
 

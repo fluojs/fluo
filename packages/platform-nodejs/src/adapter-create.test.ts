@@ -72,13 +72,43 @@ describe('NodeHttpApplicationAdapter.create', () => {
     readonly content: string;
     readonly status: number;
   }[] = [
-    { name: 'omitted total inherits the explicit body cap', options: { maxBodySize: 128 }, content: 'hello', status: 413 },
-    { name: 'explicit total may exceed the non-multipart body cap', options: { maxBodySize: 8, multipart: { maxTotalSize: 1024 } }, content: 'hello', status: 200 },
-    { name: 'explicit total may be lower than the body cap', options: { maxBodySize: 1024, multipart: { maxTotalSize: 128 } }, content: 'hello', status: 413 },
-    { name: 'zero total is not replaced with a default', options: { multipart: { maxTotalSize: 0 } }, content: 'hello', status: 413 },
-    { name: 'file limits survive options consolidation', options: { multipart: { maxFileSize: 3 } }, content: 'hello', status: 413 },
+    {
+      name: 'omitted total inherits the explicit body cap',
+      options: { maxBodySize: 128 },
+      content: 'hello',
+      status: 413,
+    },
+    {
+      name: 'explicit total may exceed the non-multipart body cap',
+      options: { maxBodySize: 8, multipart: { maxTotalSize: 1024 } },
+      content: 'hello',
+      status: 200,
+    },
+    {
+      name: 'explicit total may be lower than the body cap',
+      options: { maxBodySize: 1024, multipart: { maxTotalSize: 128 } },
+      content: 'hello',
+      status: 413,
+    },
+    {
+      name: 'zero total is not replaced with a default',
+      options: { multipart: { maxTotalSize: 0 } },
+      content: 'hello',
+      status: 413,
+    },
+    {
+      name: 'file limits survive options consolidation',
+      options: { multipart: { maxFileSize: 3 } },
+      content: 'hello',
+      status: 413,
+    },
     { name: 'omitted body and total retain the 1 MiB cap', options: {}, content: 'x'.repeat(1_048_577), status: 413 },
-    { name: 'omitted total inherits an increased body cap', options: { maxBodySize: 2_097_152 }, content: 'x'.repeat(1_048_577), status: 200 },
+    {
+      name: 'omitted total inherits an increased body cap',
+      options: { maxBodySize: 2_097_152 },
+      content: 'x'.repeat(1_048_577),
+      status: 200,
+    },
   ];
 
   it.each(multipartCases)('$name through a real Node listener', async ({ options, content, status }) => {

@@ -16,8 +16,18 @@ describe('createJsonApplicationLogger', () => {
     logger.log('Application started', 'Bootstrap');
     logger.error('Application failed', error, 'Bootstrap');
 
-    const logEntry = JSON.parse(String(stdout.mock.calls[0]?.[0])) as { context: string; level: string; message: string; timestamp: string };
-    const errorEntry = JSON.parse(String(stderr.mock.calls[0]?.[0])) as { context: string; error: { message: string; name: string }; level: string; message: string };
+    const logEntry = JSON.parse(String(stdout.mock.calls[0]?.[0])) as {
+      context: string;
+      level: string;
+      message: string;
+      timestamp: string;
+    };
+    const errorEntry = JSON.parse(String(stderr.mock.calls[0]?.[0])) as {
+      context: string;
+      error: { message: string; name: string };
+      level: string;
+      message: string;
+    };
 
     expect(logEntry).toMatchObject({ context: 'Bootstrap', level: 'log', message: 'Application started' });
     expect(logEntry.timestamp).toEqual(expect.any(String));

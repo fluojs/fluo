@@ -124,9 +124,7 @@ export class FastifyHttpApplicationAdapter implements HttpApplicationAdapter {
    * @param options Transport-level Fastify settings such as host, port, retries, and raw-body preservation.
    * @returns A concrete Fastify-backed HTTP application adapter.
    */
-  static create(
-    options: FastifyAdapterOptions = {},
-  ): FastifyHttpApplicationAdapter {
+  static create(options: FastifyAdapterOptions = {}): FastifyHttpApplicationAdapter {
     return new FastifyHttpApplicationAdapter(
       NodeHttpAdapterOptionPolicy.resolvePort(options.port),
       options.host,
@@ -173,7 +171,11 @@ export class FastifyHttpApplicationAdapter implements HttpApplicationAdapter {
     NodeHttpAdapterOptionPolicy.resolveNonNegativeIntegerOption('retryDelayMs', this.retryDelayMs, 150);
     NodeHttpAdapterOptionPolicy.resolveNonNegativeIntegerOption('retryLimit', this.retryLimit, 20);
     NodeHttpAdapterOptionPolicy.resolveNonNegativeIntegerOption('maxBodySize', this.maxBodySize, DEFAULT_MAX_BODY_SIZE);
-    NodeHttpAdapterOptionPolicy.resolveNonNegativeIntegerOption('shutdownTimeoutMs', this.shutdownTimeoutMs, DEFAULT_SHUTDOWN_TIMEOUT_MS);
+    NodeHttpAdapterOptionPolicy.resolveNonNegativeIntegerOption(
+      'shutdownTimeoutMs',
+      this.shutdownTimeoutMs,
+      DEFAULT_SHUTDOWN_TIMEOUT_MS,
+    );
     this.app = createFastifyApp(this.httpsOptions, this.maxBodySize);
     this.requestResponseFactory = createFastifyRequestResponseFactory(
       this.multipartOptions,
@@ -192,7 +194,12 @@ export class FastifyHttpApplicationAdapter implements HttpApplicationAdapter {
   }
 
   getListenTarget(): FastifyListenTarget {
-    return resolveListenTarget(this.app.server.address() ?? null, this.port, this.host, this.httpsOptions !== undefined);
+    return resolveListenTarget(
+      this.app.server.address() ?? null,
+      this.port,
+      this.host,
+      this.httpsOptions !== undefined,
+    );
   }
 
   listen(dispatcher: Dispatcher): Promise<void> {
@@ -297,20 +304,14 @@ export class FastifyHttpApplicationAdapter implements HttpApplicationAdapter {
 
     if (startupFailed) {
       if (closeFailed) {
-        if (
-          (typeof startupError === 'object' && startupError !== null) ||
-          typeof startupError === 'function'
-        ) {
+        if ((typeof startupError === 'object' && startupError !== null) || typeof startupError === 'function') {
           try {
             const existingCause = Reflect.get(startupError, 'cause');
-            const closeFailure = existingCause === undefined
-              ? closeError
-              : new AggregateError([existingCause, closeError], 'Fastify startup and shutdown both failed.');
-            const causeAttached = Reflect.set(
-              startupError,
-              'cause',
-              closeFailure,
-            );
+            const closeFailure =
+              existingCause === undefined
+                ? closeError
+                : new AggregateError([existingCause, closeError], 'Fastify startup and shutdown both failed.');
+            const causeAttached = Reflect.set(startupError, 'cause', closeFailure);
 
             if (!causeAttached || Reflect.get(startupError, 'cause') !== closeFailure) {
               startupError = new AggregateError(
@@ -321,16 +322,10 @@ export class FastifyHttpApplicationAdapter implements HttpApplicationAdapter {
           } catch {
             // Mutable rejection objects preserve identity only when cause can be read, written, and
             // read back. Every other rejection value uses startup-first errors to expose both failures.
-            startupError = new AggregateError(
-              [startupError, closeError],
-              'Fastify startup and shutdown both failed.',
-            );
+            startupError = new AggregateError([startupError, closeError], 'Fastify startup and shutdown both failed.');
           }
         } else {
-          startupError = new AggregateError(
-            [startupError, closeError],
-            'Fastify startup and shutdown both failed.',
-          );
+          startupError = new AggregateError([startupError, closeError], 'Fastify startup and shutdown both failed.');
         }
       }
 
@@ -390,7 +385,11 @@ export class FastifyHttpApplicationAdapter implements HttpApplicationAdapter {
           const params = normalizeNativeRouteParams(request.params);
           const descriptor = this.nativeRouteDescriptors.get(route.routeKey);
 
-          if (descriptor && !isRoutePathNormalizationSensitive(urlParts.path) && !hasNativeRouteParamSeparators(params)) {
+          if (
+            descriptor &&
+            !isRoutePathNormalizationSensitive(urlParts.path) &&
+            !hasNativeRouteParamSeparators(params)
+          ) {
             await this.handleNativeRouteRequest(descriptor, params, urlParts, request, reply);
             return;
           }
@@ -477,8 +476,9 @@ export class FastifyHttpApplicationAdapter implements HttpApplicationAdapter {
     const lazySignal = createLazyFastifyRequestSignal(reply, factory.createRequestSignal);
 
     try {
-      const frameworkRequest = createNativeFastFrameworkRequest(request, lazySignal, urlParts, this.maxBodySize, this.preserveRawBody)
-        ?? await factory.createRequest(request, lazySignal.signal());
+      const frameworkRequest =
+        createNativeFastFrameworkRequest(request, lazySignal, urlParts, this.maxBodySize, this.preserveRawBody) ??
+        (await factory.createRequest(request, lazySignal.signal()));
 
       if (!isNativeFastFrameworkRequest(frameworkRequest)) {
         await factory.materializeRequest?.(frameworkRequest);
@@ -661,8 +661,10 @@ function createFastifyNativeRoutes(descriptors: readonly HandlerDescriptor[]): F
   const versionSensitiveRouteKeys = collectVersionSensitiveRouteKeys(descriptors);
 
   for (const descriptor of descriptors) {
-    if (!isFastifyNativeRouteDescriptor(descriptor)
-      || versionSensitiveRouteKeys.has(`${descriptor.route.method}:${descriptor.route.path}`)) {
+    if (
+      !isFastifyNativeRouteDescriptor(descriptor) ||
+      versionSensitiveRouteKeys.has(`${descriptor.route.method}:${descriptor.route.path}`)
+    ) {
       continue;
     }
 
@@ -677,9 +679,11 @@ function createFastifyNativeRoutes(descriptors: readonly HandlerDescriptor[]): F
 function isFastifyNativeRouteDescriptor(descriptor: HandlerDescriptor): descriptor is HandlerDescriptor & {
   route: HandlerDescriptor['route'] & { method: FastifyNativeRouteMethod };
 } {
-  return descriptor.route.method !== 'ALL'
-    && FASTIFY_NATIVE_ROUTE_METHODS.includes(descriptor.route.method as FastifyNativeRouteMethod)
-    && descriptor.route.version === undefined;
+  return (
+    descriptor.route.method !== 'ALL' &&
+    FASTIFY_NATIVE_ROUTE_METHODS.includes(descriptor.route.method as FastifyNativeRouteMethod) &&
+    descriptor.route.version === undefined
+  );
 }
 
 function registerFastifyNativeRouteCandidate(
@@ -718,7 +722,7 @@ function canonicalizeFastifyRouteShape(path: string): string {
   const segments = path
     .split('/')
     .filter(Boolean)
-    .map((segment) => segment.startsWith(':') ? ':' : segment);
+    .map((segment) => (segment.startsWith(':') ? ':' : segment));
 
   return segments.length === 0 ? '/' : `/${segments.join('/')}`;
 }
@@ -735,10 +739,7 @@ class MutableFastifyFrameworkResponse implements FastifyFrameworkResponse {
 
   constructor(private readonly reply: FastifyReply) {
     this.committed = reply.sent;
-    this.earlyHints = createNodeEarlyHintsCapability(
-      reply.raw,
-      () => this.committed,
-    );
+    this.earlyHints = createNodeEarlyHintsCapability(reply.raw, () => this.committed);
     this.raw = reply;
   }
 
@@ -765,7 +766,10 @@ class MutableFastifyFrameworkResponse implements FastifyFrameworkResponse {
     }
 
     const existingContentType = this.reply.getHeader('content-type');
-    const serialized = serializeResponseBody(body, typeof existingContentType === 'string' ? existingContentType : undefined);
+    const serialized = serializeResponseBody(
+      body,
+      typeof existingContentType === 'string' ? existingContentType : undefined,
+    );
 
     if (!this.reply.hasHeader('content-type') && serialized.defaultContentType) {
       this.reply.header('content-type', serialized.defaultContentType);
@@ -929,46 +933,51 @@ function createDeferredFrameworkRequest(
   const isMultipart = isMultipartRequestContentType(headerSnapshot['content-type']);
   let frameworkRequest!: FastifyFrameworkRequest;
   const needsDeferredBodyMaterialization = isMultipart || preserveRawBody;
-  const materializeBody = needsDeferredBodyMaterialization ? createMemoizedAsyncValue(async () => {
-    let body = request.body;
-    let files: UploadedFile[] | undefined;
+  const materializeBody = needsDeferredBodyMaterialization
+    ? createMemoizedAsyncValue(async () => {
+        let body = request.body;
+        let files: UploadedFile[] | undefined;
 
-    if (isMultipart) {
-      const resolvedMultipartOptions = {
-        ...multipartOptions,
-        maxTotalSize: multipartOptions?.maxTotalSize ?? maxBodySize,
-      };
+        if (isMultipart) {
+          const resolvedMultipartOptions = {
+            ...multipartOptions,
+            maxTotalSize: multipartOptions?.maxTotalSize ?? maxBodySize,
+          };
 
-      if ((multipartOptions as StreamingMultipartOptions | undefined)?.strategy === 'stream') {
-        body = parseMultipartStream({
-          body: request.raw,
-          headers: headerSnapshot,
-          method: request.method,
-          signal,
-          url: rawUrl,
-        }, resolvedMultipartOptions);
-      } else {
-        const parsed = await parseMultipartRequest(request, resolvedMultipartOptions);
-        body = parsed.fields;
-        files = parsed.files;
-      }
-    }
+          if ((multipartOptions as StreamingMultipartOptions | undefined)?.strategy === 'stream') {
+            body = parseMultipartStream(
+              {
+                body: request.raw,
+                headers: headerSnapshot,
+                method: request.method,
+                signal,
+                url: rawUrl,
+              },
+              resolvedMultipartOptions,
+            );
+          } else {
+            const parsed = await parseMultipartRequest(request, resolvedMultipartOptions);
+            body = parsed.fields;
+            files = parsed.files;
+          }
+        }
 
-    frameworkRequest.body = body;
+        frameworkRequest.body = body;
 
-    if (files) {
-      frameworkRequest.files = files;
-    }
+        if (files) {
+          frameworkRequest.files = files;
+        }
 
-    if (preserveRawBody && !isMultipart) {
-      const rawBodyValue = (request as FastifyRequest & { rawBody?: Buffer }).rawBody;
+        if (preserveRawBody && !isMultipart) {
+          const rawBodyValue = (request as FastifyRequest & { rawBody?: Buffer }).rawBody;
 
-      if (rawBodyValue !== undefined) {
-        assertBodyWithinMaxBodySize(rawBodyValue, maxBodySize);
-        frameworkRequest.rawBody = rawBodyValue;
-      }
-    }
-  }) : undefined;
+          if (rawBodyValue !== undefined) {
+            assertBodyWithinMaxBodySize(rawBodyValue, maxBodySize);
+            frameworkRequest.rawBody = rawBodyValue;
+          }
+        }
+      })
+    : undefined;
 
   frameworkRequest = createDeferredFrameworkRequestShell({
     cookieHeader: cloneHeaderValue(headerSnapshot.cookie),
@@ -1141,9 +1150,7 @@ function normalizeHeaders(headers: IncomingHttpHeaders): Record<string, string |
 }
 
 function cloneRequestHeaders(headers: FastifyRequest['headers']): IncomingHttpHeaders {
-  return Object.fromEntries(
-    Object.entries(headers).map(([name, value]) => [name, cloneHeaderValue(value)]),
-  );
+  return Object.fromEntries(Object.entries(headers).map(([name, value]) => [name, cloneHeaderValue(value)]));
 }
 
 function createRequestSignal(response: import('node:http').ServerResponse): AbortSignal {
@@ -1278,7 +1285,7 @@ function resolveListenTarget(
 ): FastifyListenTarget {
   const protocol = useHttps ? 'https' : 'http';
   const resolvedPort = typeof address === 'object' && address !== null ? address.port : port;
-  const bindHost = typeof address === 'object' && address !== null ? address.address : host ?? '0.0.0.0';
+  const bindHost = typeof address === 'object' && address !== null ? address.address : (host ?? '0.0.0.0');
   const publicHost = resolvePublicHost(host ?? bindHost);
   const bindTarget = `${formatHostForAuthority(bindHost)}:${String(resolvedPort)}`;
   const url = `${protocol}://${formatHostForAuthority(publicHost)}:${String(resolvedPort)}`;

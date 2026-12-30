@@ -1,12 +1,47 @@
 import { readFileSync } from 'node:fs';
-import { All, Controller, createAccessLogObserver, createCorrelationMiddleware, createDispatcher, createHandlerMapping, type FrameworkRequest, type FrameworkRequestFile, type FrameworkResponse, Get, Header, HttpCode, type Middleware, type MiddlewareContext, type Next, Post, Query, Redirect, type RequestContext, Route, SseResponse, Version, VersioningType } from '@fluojs/http';
+import {
+  All,
+  Controller,
+  createAccessLogObserver,
+  createCorrelationMiddleware,
+  createDispatcher,
+  createHandlerMapping,
+  type FrameworkRequest,
+  type FrameworkRequestFile,
+  type FrameworkResponse,
+  Get,
+  Header,
+  HttpCode,
+  type Middleware,
+  type MiddlewareContext,
+  type Next,
+  Post,
+  Query,
+  Redirect,
+  type RequestContext,
+  Route,
+  SseResponse,
+  Version,
+  VersioningType,
+} from '@fluojs/http';
 import { defineModule, type ModuleType } from '@fluojs/runtime';
 import { FetchStyleWebSocketConformanceHarness } from '@fluojs/testing/fetch-style-websocket-conformance';
 import { WebRuntimeHttpAdapterPortabilityHarness } from '@fluojs/testing/web-runtime-adapter-portability';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BunHttpApplicationAdapter, type BunServeOptions, type BunServerLike, type BunServerWebSocket, type BunWebSocketBinding, createBunFetchHandler } from './adapter.js';
+import {
+  BunHttpApplicationAdapter,
+  type BunServeOptions,
+  type BunServerLike,
+  type BunServerWebSocket,
+  type BunWebSocketBinding,
+  createBunFetchHandler,
+} from './adapter.js';
 import { createBunShutdownSignalRegistration } from './shutdown.js';
-import { type BunTestApplicationOptions, createBunTestApplication, startBunTestApplication } from './test-support/application.js';
+import {
+  type BunTestApplicationOptions,
+  createBunTestApplication,
+  startBunTestApplication,
+} from './test-support/application.js';
 
 type MockBunServer = BunServerLike & {
   fetch(request: Request): Promise<Response | undefined>;
@@ -58,10 +93,7 @@ function captureError(operation: () => unknown): Error {
   throw new TypeError('Expected the operation to throw.');
 }
 
-function installRealtimeBinding(
-  adapter: BunHttpApplicationAdapter,
-  binding: BunWebSocketBinding | undefined,
-): void {
+function installRealtimeBinding(adapter: BunHttpApplicationAdapter, binding: BunWebSocketBinding | undefined): void {
   const capability = adapter.getRealtimeCapability();
   capability.bindingInstallation?.install(binding);
 }
@@ -173,14 +205,20 @@ function createMockServerWebSocket(data: unknown): BunServerWebSocket<unknown> {
   };
 }
 
-function createMockDispatcherRoute(path: string, method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'OPTIONS' | 'HEAD' = 'GET') {
+function createMockDispatcherRoute(
+  path: string,
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'OPTIONS' | 'HEAD' = 'GET',
+) {
   return {
     controllerToken: class TestController {},
     metadata: {
       controllerPath: '',
       effectivePath: path,
       moduleMiddleware: [],
-      pathParams: path.split('/').filter((segment) => segment.startsWith(':')).map((segment) => segment.slice(1)),
+      pathParams: path
+        .split('/')
+        .filter((segment) => segment.startsWith(':'))
+        .map((segment) => segment.slice(1)),
     },
     methodName: 'handle',
     route: {
@@ -400,7 +438,10 @@ function registerBunWebRuntimePortabilitySuite(): void {
   });
 }
 
-async function bootstrapAndListenBunApplication(rootModule: Parameters<typeof createBunTestApplication>[0], options: BunTestApplicationOptions) {
+async function bootstrapAndListenBunApplication(
+  rootModule: Parameters<typeof createBunTestApplication>[0],
+  options: BunTestApplicationOptions,
+) {
   const app = await createBunTestApplication(rootModule, options);
 
   await app.listen();
@@ -408,7 +449,7 @@ async function bootstrapAndListenBunApplication(rootModule: Parameters<typeof cr
 }
 
 async function dispatchMockBunRequest(mockBun: MockBun, request: Request): Promise<Response> {
-  return await mockBun.lastServer!.fetch(request) ?? new Response(null, { status: 404 });
+  return (await mockBun.lastServer!.fetch(request)) ?? new Response(null, { status: 404 });
 }
 
 describe('@fluojs/platform-bun', () => {
@@ -419,10 +460,12 @@ describe('@fluojs/platform-bun', () => {
       captureError(() => BunHttpApplicationAdapter.create({ idleTimeout: -1 })),
       captureError(() => BunHttpApplicationAdapter.create({ maxBodySize: 1.5 })),
       captureError(() => BunHttpApplicationAdapter.create({ port: 65_536 })),
-      captureError(() => createBunFetchHandler({
-      dispatcher: { async dispatch() {} },
-      maxBodySize: Number.NaN,
-      })),
+      captureError(() =>
+        createBunFetchHandler({
+          dispatcher: { async dispatch() {} },
+          maxBodySize: Number.NaN,
+        }),
+      ),
     ];
 
     expect(failures.map((error) => error.message)).toEqual([
@@ -448,11 +491,9 @@ describe('@fluojs/platform-bun', () => {
 
     const app = await createBunTestApplication(AppModule, { port: 0 });
     try {
-      expect(() => createBunShutdownSignalRegistration(false)(
-        app,
-        { debug() {}, error() {}, log() {}, warn() {} },
-        Number.NaN,
-      )).toThrow('Invalid forceExitTimeoutMs value: NaN. Expected a non-negative integer.');
+      expect(() =>
+        createBunShutdownSignalRegistration(false)(app, { debug() {}, error() {}, log() {}, warn() {} }, Number.NaN),
+      ).toThrow('Invalid forceExitTimeoutMs value: NaN. Expected a non-negative integer.');
     } finally {
       await app.close();
     }
@@ -479,12 +520,8 @@ describe('@fluojs/platform-bun', () => {
     });
 
     try {
-      expect(log).toHaveBeenCalledWith(
-        '[fluo] LOG [FluoFactory] Listening on http://127.0.0.1:0',
-      );
-      expect(log).not.toHaveBeenCalledWith(
-        expect.stringContaining(`[fluo] ${String(process.pid)} -`),
-      );
+      expect(log).toHaveBeenCalledWith('[fluo] LOG [FluoFactory] Listening on http://127.0.0.1:0');
+      expect(log).not.toHaveBeenCalledWith(expect.stringContaining(`[fluo] ${String(process.pid)} -`));
     } finally {
       await app.close();
     }
@@ -509,14 +546,16 @@ describe('@fluojs/platform-bun', () => {
       rawBody: true,
     });
 
-    const response = await fetch(new Request('https://runtime.test/hooks/stripe?tag=one&tag=two', {
-      body: JSON.stringify({ provider: 'stripe' }),
-      headers: {
-        cookie: 'session=abc%20123; bad=%E0%A4%A',
-        'content-type': 'application/json',
-      },
-      method: 'POST',
-    }));
+    const response = await fetch(
+      new Request('https://runtime.test/hooks/stripe?tag=one&tag=two', {
+        body: JSON.stringify({ provider: 'stripe' }),
+        headers: {
+          cookie: 'session=abc%20123; bad=%E0%A4%A',
+          'content-type': 'application/json',
+        },
+        method: 'POST',
+      }),
+    );
 
     expect(response.status).toBe(202);
     expect(response.headers.get('x-runtime')).toBe('bun');
@@ -560,24 +599,36 @@ describe('@fluojs/platform-bun', () => {
     });
 
     const [bounded, unsatisfiable, etagMatch, etagMismatch, dateMatch, dateMismatch] = await Promise.all([
-      fetch(new Request('https://runtime.test/assets/logo', {
-        headers: { range: 'bytes=2-4' },
-      })),
-      fetch(new Request('https://runtime.test/assets/logo', {
-        headers: { range: 'bytes=9-' },
-      })),
-      fetch(new Request('https://runtime.test/assets/logo', {
-        headers: { 'if-range': '"logo-v1"', range: 'bytes=2-4' },
-      })),
-      fetch(new Request('https://runtime.test/assets/logo', {
-        headers: { 'if-range': '"logo-v2"', range: 'bytes=2-4' },
-      })),
-      fetch(new Request('https://runtime.test/assets/logo', {
-        headers: { 'if-range': 'Fri, 02 Jan 2026 00:00:00 GMT', range: 'bytes=2-4' },
-      })),
-      fetch(new Request('https://runtime.test/assets/logo', {
-        headers: { 'if-range': 'Thu, 01 Jan 2026 00:00:00 GMT', range: 'bytes=2-4' },
-      })),
+      fetch(
+        new Request('https://runtime.test/assets/logo', {
+          headers: { range: 'bytes=2-4' },
+        }),
+      ),
+      fetch(
+        new Request('https://runtime.test/assets/logo', {
+          headers: { range: 'bytes=9-' },
+        }),
+      ),
+      fetch(
+        new Request('https://runtime.test/assets/logo', {
+          headers: { 'if-range': '"logo-v1"', range: 'bytes=2-4' },
+        }),
+      ),
+      fetch(
+        new Request('https://runtime.test/assets/logo', {
+          headers: { 'if-range': '"logo-v2"', range: 'bytes=2-4' },
+        }),
+      ),
+      fetch(
+        new Request('https://runtime.test/assets/logo', {
+          headers: { 'if-range': 'Fri, 02 Jan 2026 00:00:00 GMT', range: 'bytes=2-4' },
+        }),
+      ),
+      fetch(
+        new Request('https://runtime.test/assets/logo', {
+          headers: { 'if-range': 'Thu, 01 Jan 2026 00:00:00 GMT', range: 'bytes=2-4' },
+        }),
+      ),
     ]);
 
     expect(bounded.status).toBe(206);
@@ -613,11 +664,13 @@ describe('@fluojs/platform-bun', () => {
       rawBody: true,
     });
 
-    const response = await fetch(new Request('https://runtime.test/hooks/binary', {
-      body: bytes,
-      headers: { 'content-type': 'text/plain; charset=utf-8' },
-      method: 'POST',
-    }));
+    const response = await fetch(
+      new Request('https://runtime.test/hooks/binary', {
+        body: bytes,
+        headers: { 'content-type': 'text/plain; charset=utf-8' },
+        method: 'POST',
+      }),
+    );
 
     expect(response.status).toBe(204);
   });
@@ -628,12 +681,14 @@ describe('@fluojs/platform-bun', () => {
         async dispatch(request: FrameworkRequest, response: FrameworkResponse) {
           expect(request.body).toEqual({ name: 'Ada' });
           expect(request.rawBody).toBeUndefined();
-          expect(request.files?.map((file: FrameworkRequestFile) => ({
-            fieldname: file.fieldname,
-            mimetype: file.mimetype,
-            originalname: file.originalname,
-            size: file.size,
-          }))).toEqual([
+          expect(
+            request.files?.map((file: FrameworkRequestFile) => ({
+              fieldname: file.fieldname,
+              mimetype: file.mimetype,
+              originalname: file.originalname,
+              size: file.size,
+            })),
+          ).toEqual([
             {
               fieldname: 'payload',
               mimetype: 'text/plain',
@@ -651,10 +706,12 @@ describe('@fluojs/platform-bun', () => {
     form.set('name', 'Ada');
     form.set('payload', new Blob(['hello'], { type: 'text/plain' }), 'payload.txt');
 
-    const response = await fetch(new Request('https://runtime.test/hooks/upload', {
-      body: form,
-      method: 'POST',
-    }));
+    const response = await fetch(
+      new Request('https://runtime.test/hooks/upload', {
+        body: form,
+        method: 'POST',
+      }),
+    );
 
     expect(response.status).toBe(204);
   });
@@ -680,10 +737,12 @@ describe('@fluojs/platform-bun', () => {
     const form = new FormData();
     form.set('title', 'Ada');
 
-    const response = await fetch(new Request('https://runtime.test/hooks/stream', {
-      body: form,
-      method: 'POST',
-    }));
+    const response = await fetch(
+      new Request('https://runtime.test/hooks/stream', {
+        body: form,
+        method: 'POST',
+      }),
+    );
 
     expect(response.status).toBe(204);
   });
@@ -714,10 +773,12 @@ describe('@fluojs/platform-bun', () => {
     try {
       const form = new FormData();
       form.set('title', 'Ada');
-      const response = await mockBun.lastServer?.fetch(new Request('http://127.0.0.1:4313/streaming-upload', {
-        body: form,
-        method: 'POST',
-      }));
+      const response = await mockBun.lastServer?.fetch(
+        new Request('http://127.0.0.1:4313/streaming-upload', {
+          body: form,
+          method: 'POST',
+        }),
+      );
 
       expect(response?.status).toBe(201);
       await expect(response?.json()).resolves.toMatchObject({
@@ -908,11 +969,13 @@ describe('@fluojs/platform-bun', () => {
         },
       });
 
-      const response = await mockBun.lastServer?.fetch(new Request('http://127.0.0.1:4310/webhooks/json', {
-        body: JSON.stringify({ provider: 'stripe' }),
-        headers: { 'content-type': 'application/json' },
-        method: 'POST',
-      }));
+      const response = await mockBun.lastServer?.fetch(
+        new Request('http://127.0.0.1:4310/webhooks/json', {
+          body: JSON.stringify({ provider: 'stripe' }),
+          headers: { 'content-type': 'application/json' },
+          method: 'POST',
+        }),
+      );
 
       expect(response?.status).toBe(201);
       await expect(response?.json()).resolves.toEqual({
@@ -976,36 +1039,48 @@ describe('@fluojs/platform-bun', () => {
     defineModule(AppModule, { controllers: [NativeAccessLogController] });
     const app = await startBunTestApplication(AppModule, {
       hostname: '127.0.0.1',
-      observers: [createAccessLogObserver({
-        sink: {
-          emit(record) {
-            records.push(record);
+      observers: [
+        createAccessLogObserver({
+          sink: {
+            emit(record) {
+              records.push(record);
+            },
           },
-        },
-      })],
+        }),
+      ],
       port: 4315,
     });
 
     // When
     try {
       const nativeRoutes = mockBun.lastOptions?.routes;
-      const nativeRoute = nativeRoutes?.['/native-access-log/:id'] as {
-        GET?: (request: Request & { params: { id: string } }, server: never) => Response | Promise<Response | undefined> | undefined;
-      } | undefined;
+      const nativeRoute = nativeRoutes?.['/native-access-log/:id'] as
+        | {
+            GET?: (
+              request: Request & { params: { id: string } },
+              server: never,
+            ) => Response | Promise<Response | undefined> | undefined;
+          }
+        | undefined;
       expect(nativeRoute).toMatchObject({ GET: expect.any(Function) });
-      const nativeRequest = Object.assign(new Request('http://127.0.0.1:4315/native-access-log/42', {
-        headers: { 'x-correlation-id': 'bun-correlation-42' },
-      }), { params: { id: '42' } });
+      const nativeRequest = Object.assign(
+        new Request('http://127.0.0.1:4315/native-access-log/42', {
+          headers: { 'x-correlation-id': 'bun-correlation-42' },
+        }),
+        { params: { id: '42' } },
+      );
       const response = await nativeRoute?.GET?.(nativeRequest, mockBun.lastServer as never);
 
       // Then
       expect(response?.status).toBe(200);
       await expect(response?.json()).resolves.toEqual({ id: '42' });
-      expect(records).toContainEqual(expect.objectContaining({
-        event: 'http.access.finish',
-        outcome: 'success',
-        requestId: 'bun-correlation-42',
-      }));
+      expect(records).toContainEqual(
+        expect.objectContaining({
+          event: 'http.access.finish',
+          outcome: 'success',
+          requestId: 'bun-correlation-42',
+        }),
+      );
     } finally {
       await app.close();
     }
@@ -1038,12 +1113,16 @@ describe('@fluojs/platform-bun', () => {
       });
 
       const [bounded, unsatisfiable] = await Promise.all([
-        mockBun.lastServer?.fetch(new Request('http://127.0.0.1:4330/assets/logo', {
-          headers: { range: 'bytes=2-4' },
-        })),
-        mockBun.lastServer?.fetch(new Request('http://127.0.0.1:4330/assets/logo', {
-          headers: { range: 'bytes=9-' },
-        })),
+        mockBun.lastServer?.fetch(
+          new Request('http://127.0.0.1:4330/assets/logo', {
+            headers: { range: 'bytes=2-4' },
+          }),
+        ),
+        mockBun.lastServer?.fetch(
+          new Request('http://127.0.0.1:4330/assets/logo', {
+            headers: { range: 'bytes=9-' },
+          }),
+        ),
       ]);
 
       expect(bounded?.status).toBe(206);
@@ -1084,10 +1163,12 @@ describe('@fluojs/platform-bun', () => {
         },
       });
 
-      const response = await mockBun.lastServer?.fetch(new Request('http://127.0.0.1:4319/users/123', {
-        headers: { 'x-request-id': 'req-bun-method-miss' },
-        method: 'POST',
-      }));
+      const response = await mockBun.lastServer?.fetch(
+        new Request('http://127.0.0.1:4319/users/123', {
+          headers: { 'x-request-id': 'req-bun-method-miss' },
+          method: 'POST',
+        }),
+      );
 
       expect(response?.status).toBe(404);
       await expect(response?.json()).resolves.toMatchObject({
@@ -1255,9 +1336,11 @@ describe('@fluojs/platform-bun', () => {
 
       const [getResponse, postResponse] = await Promise.all([
         mockBun.lastServer?.fetch(new Request('http://127.0.0.1:4322/native-multi/read')),
-        mockBun.lastServer?.fetch(new Request('http://127.0.0.1:4322/native-multi/write', {
-          method: 'POST',
-        })),
+        mockBun.lastServer?.fetch(
+          new Request('http://127.0.0.1:4322/native-multi/write', {
+            method: 'POST',
+          }),
+        ),
       ]);
 
       expect(getResponse?.status).toBe(200);
@@ -1501,9 +1584,11 @@ describe('@fluojs/platform-bun', () => {
     try {
       expect(mockBun.lastOptions?.routes).toBeUndefined();
 
-      const response = await mockBun.lastServer?.fetch(new Request('http://127.0.0.1:4316/catch-all/fallback-check', {
-        method: 'POST',
-      }));
+      const response = await mockBun.lastServer?.fetch(
+        new Request('http://127.0.0.1:4316/catch-all/fallback-check', {
+          method: 'POST',
+        }),
+      );
 
       expect(response?.status).toBe(200);
       await expect(response?.json()).resolves.toEqual({
@@ -1548,9 +1633,11 @@ describe('@fluojs/platform-bun', () => {
       expect(mockBun.lastOptions?.routes).toBeUndefined();
 
       const [versionedResponse, latestResponse] = await Promise.all([
-        mockBun.lastServer?.fetch(new Request('http://127.0.0.1:4323/versions', {
-          headers: { 'x-api-version': '1' },
-        })),
+        mockBun.lastServer?.fetch(
+          new Request('http://127.0.0.1:4323/versions', {
+            headers: { 'x-api-version': '1' },
+          }),
+        ),
         mockBun.lastServer?.fetch(new Request('http://127.0.0.1:4323/versions')),
       ]);
 
@@ -1626,13 +1713,15 @@ describe('@fluojs/platform-bun', () => {
         },
       });
 
-      const response = await mockBun.lastServer?.fetch(new Request('http://127.0.0.1:4325/cors', {
-        headers: {
-          'access-control-request-method': 'GET',
-          origin: 'https://client.test',
-        },
-        method: 'OPTIONS',
-      }));
+      const response = await mockBun.lastServer?.fetch(
+        new Request('http://127.0.0.1:4325/cors', {
+          headers: {
+            'access-control-request-method': 'GET',
+            origin: 'https://client.test',
+          },
+          method: 'OPTIONS',
+        }),
+      );
 
       expect(response?.status).toBe(204);
       expect(response?.headers.get('access-control-allow-origin')).toBe('https://client.test');
@@ -1665,7 +1754,9 @@ describe('@fluojs/platform-bun', () => {
       expect(mockBun.lastOptions?.routes).toBeUndefined();
       expect(Object.hasOwn(mockBun.lastOptions ?? {}, 'routes')).toBe(false);
 
-      const response = await mockBun.lastServer?.fetch(new Request('http://127.0.0.1:4317/version-gate/legacy-runtime'));
+      const response = await mockBun.lastServer?.fetch(
+        new Request('http://127.0.0.1:4317/version-gate/legacy-runtime'),
+      );
 
       expect(response?.status).toBe(200);
       await expect(response?.json()).resolves.toEqual({ itemId: 'legacy-runtime' });
@@ -1707,13 +1798,17 @@ describe('@fluojs/platform-bun', () => {
       expect(mockBun.lastOptions?.routes?.['/errors/fallback']).toBeUndefined();
 
       const [nativeResponse, fallbackResponse] = await Promise.all([
-        mockBun.lastServer?.fetch(new Request('http://127.0.0.1:4318/errors/native', {
-          headers: { 'x-request-id': 'req-bun-native-error' },
-        })),
-        mockBun.lastServer?.fetch(new Request('http://127.0.0.1:4318/errors/fallback', {
-          headers: { 'x-request-id': 'req-bun-fallback-error' },
-          method: 'POST',
-        })),
+        mockBun.lastServer?.fetch(
+          new Request('http://127.0.0.1:4318/errors/native', {
+            headers: { 'x-request-id': 'req-bun-native-error' },
+          }),
+        ),
+        mockBun.lastServer?.fetch(
+          new Request('http://127.0.0.1:4318/errors/fallback', {
+            headers: { 'x-request-id': 'req-bun-fallback-error' },
+            method: 'POST',
+          }),
+        ),
       ]);
 
       expect(nativeResponse?.status).toBe(500);
@@ -1765,9 +1860,11 @@ describe('@fluojs/platform-bun', () => {
     });
 
     try {
-      const response = await mockBun.lastServer?.fetch(new Request('http://127.0.0.1:4311/events', {
-        headers: { accept: 'text/event-stream' },
-      }));
+      const response = await mockBun.lastServer?.fetch(
+        new Request('http://127.0.0.1:4311/events', {
+          headers: { accept: 'text/event-stream' },
+        }),
+      );
       const body = await response?.text();
 
       expect(response?.status).toBe(200);
@@ -1808,10 +1905,12 @@ describe('@fluojs/platform-bun', () => {
     });
 
     try {
-      const response = await mockBun.lastServer?.fetch(new Request('http://127.0.0.1:4329/events', {
-        headers: { accept: 'text/event-stream' },
-        signal: requestAbort.signal,
-      }));
+      const response = await mockBun.lastServer?.fetch(
+        new Request('http://127.0.0.1:4329/events', {
+          headers: { accept: 'text/event-stream' },
+          signal: requestAbort.signal,
+        }),
+      );
 
       if (!response?.body) {
         throw new TypeError('Expected the accepted SSE response body to be available.');
@@ -1827,13 +1926,10 @@ describe('@fluojs/platform-bun', () => {
       expect(response.status).toBe(200);
       expect(new TextDecoder().decode(firstFrame.value)).toContain('event: ready');
 
-      void reader.closed.then(
-        () => {
-          order.push('stream-closed');
-          streamClosed.resolve();
-        },
-        streamClosed.reject,
-      );
+      void reader.closed.then(() => {
+        order.push('stream-closed');
+        streamClosed.resolve();
+      }, streamClosed.reject);
 
       const server = mockBun.lastServer;
 
@@ -1921,7 +2017,9 @@ describe('@fluojs/platform-bun', () => {
 
       expect(response?.status).toBe(200);
       await expect(response?.json()).resolves.toEqual({ ok: true });
-      expect(log.mock.calls.some(([message]) => String(message).includes('Listening on http://127.0.0.1:4312'))).toBe(true);
+      expect(log.mock.calls.some(([message]) => String(message).includes('Listening on http://127.0.0.1:4312'))).toBe(
+        true,
+      );
       expect(process.listeners(signal).length).toBe(listenersBefore + 1);
     } finally {
       await app.close();
@@ -1956,7 +2054,9 @@ describe('@fluojs/platform-bun', () => {
     try {
       expect(mockBun.lastOptions?.tls).toBe(tls);
       expect(mockBun.lastServer?.url?.origin).toBe('https://127.0.0.1:4314');
-      expect(log.mock.calls.some(([message]) => String(message).includes('Listening on https://127.0.0.1:4314'))).toBe(true);
+      expect(log.mock.calls.some(([message]) => String(message).includes('Listening on https://127.0.0.1:4314'))).toBe(
+        true,
+      );
     } finally {
       await app.close();
       log.mockRestore();
@@ -2000,7 +2100,11 @@ describe('@fluojs/platform-bun', () => {
 
       expect(exitSpy).not.toHaveBeenCalled();
       expect(process.exitCode).toBe(1);
-      expect(errorLog.mock.calls.some(([message]) => String(message).includes('Shutdown timeout exceeded after 25ms; leaving process termination to the host.'))).toBe(true);
+      expect(
+        errorLog.mock.calls.some(([message]) =>
+          String(message).includes('Shutdown timeout exceeded after 25ms; leaving process termination to the host.'),
+        ),
+      ).toBe(true);
     } finally {
       app.close = originalClose;
       await app.close();
@@ -2041,7 +2145,11 @@ describe('@fluojs/platform-bun', () => {
       expect(exitSpy).not.toHaveBeenCalled();
       expect(process.exitCode).toBe(1);
       expect(process.listeners(signal).length).toBe(listenersBefore);
-      expect(errorLog.mock.calls.some(([message]) => String(message).includes('Failed to shut down the application cleanly.'))).toBe(true);
+      expect(
+        errorLog.mock.calls.some(([message]) =>
+          String(message).includes('Failed to shut down the application cleanly.'),
+        ),
+      ).toBe(true);
     } finally {
       app.close = originalClose;
       await app.close();
@@ -2092,8 +2200,14 @@ describe('@fluojs/platform-bun', () => {
 
       expect(process.exitCode).toBe(originalExitCode);
       expect(process.listeners(signal).length).toBe(listenersBefore);
-      expect(errorLog.mock.calls.some(([message]) => String(message).includes('Failed to shut down the application cleanly.'))).toBe(false);
-      expect(errorLog.mock.calls.some(([message]) => String(message).includes('Shutdown timeout exceeded after 20000ms'))).toBe(false);
+      expect(
+        errorLog.mock.calls.some(([message]) =>
+          String(message).includes('Failed to shut down the application cleanly.'),
+        ),
+      ).toBe(false);
+      expect(
+        errorLog.mock.calls.some(([message]) => String(message).includes('Shutdown timeout exceeded after 20000ms')),
+      ).toBe(false);
 
       deferred.resolve();
       const response = await responsePromise;
@@ -2189,82 +2303,87 @@ describe('@fluojs/platform-bun', () => {
     expect(Reflect.get(adapter, 'closeInFlight')).toBeUndefined();
   });
 
-  it.each(['throws synchronously', 'rejects asynchronously'])('retains close state until request drain settles when Bun stop %s', async (failureMode) => {
-    const mockBun = installMockBun();
-    const adapter = BunHttpApplicationAdapter.create() as BunHttpApplicationAdapter;
-    const requestAccepted = createDeferred<void>();
-    const requestDrain = createDeferred<void>();
-    const serverTermination = createDeferred<void>();
-    const stopError = new Error('Bun server stop failed.');
-    const order: string[] = [];
-    const binding: BunWebSocketBinding = {
-      fetch: vi.fn(() => undefined),
-      websocket: {},
-    };
-    installRealtimeBinding(adapter, binding);
+  it.each(['throws synchronously', 'rejects asynchronously'])(
+    'retains close state until request drain settles when Bun stop %s',
+    async (failureMode) => {
+      const mockBun = installMockBun();
+      const adapter = BunHttpApplicationAdapter.create() as BunHttpApplicationAdapter;
+      const requestAccepted = createDeferred<void>();
+      const requestDrain = createDeferred<void>();
+      const serverTermination = createDeferred<void>();
+      const stopError = new Error('Bun server stop failed.');
+      const order: string[] = [];
+      const binding: BunWebSocketBinding = {
+        fetch: vi.fn(() => undefined),
+        websocket: {},
+      };
+      installRealtimeBinding(adapter, binding);
 
-    const dispatcher = {
-      async dispatch(_request: FrameworkRequest, response: FrameworkResponse) {
-        requestAccepted.resolve();
-        await requestDrain.promise;
-        response.setStatus(200);
-        await response.send({ ok: true });
-      },
-    };
-    await adapter.listen(dispatcher);
+      const dispatcher = {
+        async dispatch(_request: FrameworkRequest, response: FrameworkResponse) {
+          requestAccepted.resolve();
+          await requestDrain.promise;
+          response.setStatus(200);
+          await response.send({ ok: true });
+        },
+      };
+      await adapter.listen(dispatcher);
 
-    const server = mockBun.lastServer!;
-    server.stop.mockImplementation(() => {
-      if (failureMode === 'throws synchronously') {
-        throw stopError;
+      const server = mockBun.lastServer!;
+      server.stop.mockImplementation(() => {
+        if (failureMode === 'throws synchronously') {
+          throw stopError;
+        }
+        return serverTermination.promise;
+      });
+      const responsePromise = Promise.resolve(server.fetch(new Request('http://127.0.0.1:3000/drain')));
+      await waitForSettlement(requestAccepted.promise);
+      const closePromise = adapter.close();
+      const stopRejected = serverTermination.promise.catch(() => undefined);
+      void closePromise.then(
+        () => order.push('close-settled'),
+        () => order.push('close-settled'),
+      );
+
+      try {
+        serverTermination.reject(stopError);
+        await waitForSettlement(stopRejected);
+
+        expect(server.stop).toHaveBeenCalledTimes(1);
+        expect(order).not.toContain('close-settled');
+        expect(adapter.getServer()).toBe(server);
+        expect(Reflect.get(adapter, 'closeInFlight')).toBeDefined();
+        expect(Reflect.get(adapter, 'dispatcher')).toBe(dispatcher);
+        expect(Reflect.get(adapter, 'realtimeBinding')).toBe(binding);
+
+        for (const headers of [new Headers(), new Headers({ upgrade: 'websocket' })]) {
+          const shutdownResponse = await waitForSettlement(
+            Promise.resolve(server.fetch(new Request('http://127.0.0.1:3000/new', { headers }))),
+          );
+          expect(shutdownResponse?.status).toBe(503);
+        }
+        expect(binding.fetch).toHaveBeenCalledTimes(1);
+
+        order.push('drain-released');
+        requestDrain.resolve();
+
+        const response = await waitForSettlement(responsePromise);
+        expect(response?.status).toBe(200);
+        await expect(response?.json()).resolves.toEqual({ ok: true });
+        await expect(waitForSettlement(closePromise)).rejects.toBe(stopError);
+
+        expect(order).toEqual(['drain-released', 'close-settled']);
+        expect(adapter.getServer()).toBeUndefined();
+        expect(Reflect.get(adapter, 'closeInFlight')).toBeUndefined();
+        expect(Reflect.get(adapter, 'dispatcher')).toBeUndefined();
+        expect(Reflect.get(adapter, 'realtimeBinding')).toBeUndefined();
+      } finally {
+        requestDrain.resolve();
+        await waitForSettlement(responsePromise);
+        await Promise.allSettled([closePromise, adapter.close()]);
       }
-      return serverTermination.promise;
-    });
-    const responsePromise = Promise.resolve(server.fetch(new Request('http://127.0.0.1:3000/drain')));
-    await waitForSettlement(requestAccepted.promise);
-    const closePromise = adapter.close();
-    const stopRejected = serverTermination.promise.catch(() => undefined);
-    void closePromise.then(
-      () => order.push('close-settled'),
-      () => order.push('close-settled'),
-    );
-
-    try {
-      serverTermination.reject(stopError);
-      await waitForSettlement(stopRejected);
-
-      expect(server.stop).toHaveBeenCalledTimes(1);
-      expect(order).not.toContain('close-settled');
-      expect(adapter.getServer()).toBe(server);
-      expect(Reflect.get(adapter, 'closeInFlight')).toBeDefined();
-      expect(Reflect.get(adapter, 'dispatcher')).toBe(dispatcher);
-      expect(Reflect.get(adapter, 'realtimeBinding')).toBe(binding);
-
-      for (const headers of [new Headers(), new Headers({ upgrade: 'websocket' })]) {
-        const shutdownResponse = await waitForSettlement(Promise.resolve(server.fetch(new Request('http://127.0.0.1:3000/new', { headers }))));
-        expect(shutdownResponse?.status).toBe(503);
-      }
-      expect(binding.fetch).toHaveBeenCalledTimes(1);
-
-      order.push('drain-released');
-      requestDrain.resolve();
-
-      const response = await waitForSettlement(responsePromise);
-      expect(response?.status).toBe(200);
-      await expect(response?.json()).resolves.toEqual({ ok: true });
-      await expect(waitForSettlement(closePromise)).rejects.toBe(stopError);
-
-      expect(order).toEqual(['drain-released', 'close-settled']);
-      expect(adapter.getServer()).toBeUndefined();
-      expect(Reflect.get(adapter, 'closeInFlight')).toBeUndefined();
-      expect(Reflect.get(adapter, 'dispatcher')).toBeUndefined();
-      expect(Reflect.get(adapter, 'realtimeBinding')).toBeUndefined();
-    } finally {
-      requestDrain.resolve();
-      await waitForSettlement(responsePromise);
-      await Promise.allSettled([closePromise, adapter.close()]);
-    }
-  });
+    },
+  );
 
   it('coalesces duplicate close() calls while an active Bun server drains', async () => {
     const mockBun = installMockBun();
@@ -2277,10 +2396,7 @@ describe('@fluojs/platform-bun', () => {
         response.setStatus(204);
       },
     });
-    const responsePromise = dispatchMockBunRequest(
-      mockBun,
-      new Request('http://127.0.0.1:3000/drain'),
-    );
+    const responsePromise = dispatchMockBunRequest(mockBun, new Request('http://127.0.0.1:3000/drain'));
 
     try {
       await Promise.resolve();
@@ -2324,10 +2440,12 @@ describe('@fluojs/platform-bun', () => {
     await waitForSettlement(requestAccepted.promise);
 
     const closes = [adapter.close(), adapter.close()];
-    const failures = closes.map((close, index) => captureRejectedError(close).then((error) => {
-      settled.push(index);
-      return error;
-    }));
+    const failures = closes.map((close, index) =>
+      captureRejectedError(close).then((error) => {
+        settled.push(index);
+        return error;
+      }),
+    );
 
     try {
       serverTermination.reject(stopError);
@@ -2433,10 +2551,12 @@ describe('@fluojs/platform-bun', () => {
 
     try {
       const realtimeFailure = captureError(() => installRealtimeBinding(adapter, undefined));
-      const websocketFailure = captureError(() => installRealtimeBinding(adapter, {
-        fetch: async () => undefined,
-        websocket: {},
-      }));
+      const websocketFailure = captureError(() =>
+        installRealtimeBinding(adapter, {
+          fetch: async () => undefined,
+          websocket: {},
+        }),
+      );
 
       expect(realtimeFailure.constructor).toBe(Error);
       expect(websocketFailure.constructor).toBe(Error);
@@ -2573,9 +2693,11 @@ describe('@fluojs/platform-bun', () => {
     await Promise.resolve();
 
     const closePromise = adapter.close();
-    const upgradeResponse = await mockBun.lastServer?.fetch(new Request('http://127.0.0.1:3000/chat', {
-      headers: { upgrade: 'websocket' },
-    }));
+    const upgradeResponse = await mockBun.lastServer?.fetch(
+      new Request('http://127.0.0.1:3000/chat', {
+        headers: { upgrade: 'websocket' },
+      }),
+    );
 
     expect(upgradeResponse?.status).toBe(503);
     await expect(upgradeResponse?.json()).resolves.toMatchObject({
@@ -2701,10 +2823,7 @@ describe('@fluojs/platform-bun', () => {
       if (closePromise === undefined) {
         await adapter.close();
       } else if (closeSettled) {
-        await waitForSettlement(Promise.allSettled([
-          responsePromise ?? Promise.resolve(undefined),
-          closePromise,
-        ]));
+        await waitForSettlement(Promise.allSettled([responsePromise ?? Promise.resolve(undefined), closePromise]));
       }
     }
   });
@@ -2744,9 +2863,13 @@ describe('@fluojs/platform-bun', () => {
         throw new TypeError('Expected the Bun adapter test server to be available after listen().');
       }
 
-      const acceptedResponsePromise = Promise.resolve(server.fetch(new Request('http://127.0.0.1:3000/chat', {
-        headers: { upgrade: 'websocket' },
-      })));
+      const acceptedResponsePromise = Promise.resolve(
+        server.fetch(
+          new Request('http://127.0.0.1:3000/chat', {
+            headers: { upgrade: 'websocket' },
+          }),
+        ),
+      );
       responsePromise = acceptedResponsePromise;
       await waitForSettlement(bindingStarted.promise);
 
@@ -2780,10 +2903,9 @@ describe('@fluojs/platform-bun', () => {
       expect(dispatcher.dispatch).not.toHaveBeenCalled();
     } finally {
       bindingRelease.resolve();
-      await waitForSettlement(Promise.allSettled([
-        responsePromise ?? Promise.resolve(undefined),
-        closePromise ?? adapter.close(),
-      ]));
+      await waitForSettlement(
+        Promise.allSettled([responsePromise ?? Promise.resolve(undefined), closePromise ?? adapter.close()]),
+      );
     }
   });
 
@@ -2864,9 +2986,11 @@ describe('@fluojs/platform-bun', () => {
     await adapter.listen(dispatcher);
 
     try {
-      const response = await mockBun.lastServer?.fetch(new Request('http://127.0.0.1:3000/chat', {
-        headers: { upgrade: 'websocket' },
-      }));
+      const response = await mockBun.lastServer?.fetch(
+        new Request('http://127.0.0.1:3000/chat', {
+          headers: { upgrade: 'websocket' },
+        }),
+      );
 
       expect(response?.status).toBe(200);
       await expect(response?.json()).resolves.toEqual({ fallback: 'http' });
@@ -2901,9 +3025,11 @@ describe('@fluojs/platform-bun', () => {
     await adapter.listen(dispatcher);
 
     try {
-      const response = await mockBun.lastServer?.fetch(new Request('http://127.0.0.1:3000/chat', {
-        headers: { upgrade: 'websocket' },
-      }));
+      const response = await mockBun.lastServer?.fetch(
+        new Request('http://127.0.0.1:3000/chat', {
+          headers: { upgrade: 'websocket' },
+        }),
+      );
 
       expect(response?.status).toBe(418);
       await expect(response?.text()).resolves.toBe('handled by websocket binding');
@@ -2920,9 +3046,7 @@ describe('@fluojs/platform-bun', () => {
 
     const adapter = BunHttpApplicationAdapter.create();
 
-    const failure = await captureRejectedError(Promise.resolve(
-      adapter.listen({ dispatch: async () => undefined }),
-    ));
+    const failure = await captureRejectedError(Promise.resolve(adapter.listen({ dispatch: async () => undefined })));
 
     expect(failure.constructor).toBe(Error);
     expect(failure).toMatchObject({
@@ -2978,9 +3102,7 @@ describe('@fluojs/platform-bun', () => {
     expect(thrown).toMatchObject({
       code: 'BUN_ADAPTER_REALTIME_BINDING_INVALID',
     });
-    expect(thrown.message).toBe(
-      'Bun realtime binding installation requires fetch and websocket host contracts.',
-    );
+    expect(thrown.message).toBe('Bun realtime binding installation requires fetch and websocket host contracts.');
   });
 
   it('delegates websocket upgrade requests through a configured Bun websocket binding before HTTP dispatch', async () => {
@@ -3016,9 +3138,11 @@ describe('@fluojs/platform-bun', () => {
         },
       });
 
-      const upgradeResponse = await mockBun.lastServer?.fetch(new Request('http://127.0.0.1:3000/chat', {
-        headers: { upgrade: 'websocket' },
-      }));
+      const upgradeResponse = await mockBun.lastServer?.fetch(
+        new Request('http://127.0.0.1:3000/chat', {
+          headers: { upgrade: 'websocket' },
+        }),
+      );
       const httpResponse = await mockBun.lastServer?.fetch(new Request('http://127.0.0.1:3000/chat'));
 
       expect(mockBun.lastOptions?.websocket).toBeDefined();

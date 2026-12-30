@@ -1,10 +1,4 @@
-import {
-  Controller,
-  Get,
-  Post,
-  type RequestContext,
-  SseResponse,
-} from '@fluojs/http';
+import { Controller, Get, Post, type RequestContext, SseResponse } from '@fluojs/http';
 import { defineModule } from '@fluojs/runtime';
 import { describe, expect, it } from 'vitest';
 

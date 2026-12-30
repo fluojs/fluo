@@ -49,13 +49,21 @@ describe('createFrameworkResponse', () => {
     });
     frameworkResponse.setHeader('link', '</final.css>; rel=stylesheet');
 
-    expect(writeEarlyHints).toHaveBeenNthCalledWith(1, {
-      link: ['</styles.css>; rel=preload; as=style'],
-      'x-trace-id': 'trace-1',
-    }, expect.any(Function));
-    expect(writeEarlyHints).toHaveBeenNthCalledWith(2, {
-      link: '</app.js>; rel=modulepreload',
-    }, expect.any(Function));
+    expect(writeEarlyHints).toHaveBeenNthCalledWith(
+      1,
+      {
+        link: ['</styles.css>; rel=preload; as=style'],
+        'x-trace-id': 'trace-1',
+      },
+      expect.any(Function),
+    );
+    expect(writeEarlyHints).toHaveBeenNthCalledWith(
+      2,
+      {
+        link: '</app.js>; rel=modulepreload',
+      },
+      expect.any(Function),
+    );
     expect(frameworkResponse.committed).toBe(false);
     expect(frameworkResponse.statusCode).toBeUndefined();
     expect(frameworkResponse.headers).toEqual({
@@ -71,9 +79,11 @@ describe('createFrameworkResponse', () => {
 
     frameworkResponse.committed = true;
 
-    await expect(frameworkResponse.earlyHints?.write({
-      link: '</late.css>; rel=preload; as=style',
-    })).rejects.toMatchObject({
+    await expect(
+      frameworkResponse.earlyHints?.write({
+        link: '</late.css>; rel=preload; as=style',
+      }),
+    ).rejects.toMatchObject({
       code: 'EARLY_HINTS_WRITE_FAILED',
     });
   });
@@ -83,16 +93,20 @@ describe('createFrameworkResponse', () => {
     const writeEarlyHints = vi.spyOn(rawResponse, 'writeEarlyHints');
     const frameworkResponse = createFrameworkResponse(rawResponse);
 
-    await expect(frameworkResponse.earlyHints?.write({
-      link: '</styles.css>; rel=preload; as=style',
-      'x-trace': 'ok\r\nset-cookie: injected=1',
-    })).rejects.toMatchObject({
+    await expect(
+      frameworkResponse.earlyHints?.write({
+        link: '</styles.css>; rel=preload; as=style',
+        'x-trace': 'ok\r\nset-cookie: injected=1',
+      }),
+    ).rejects.toMatchObject({
       code: 'EARLY_HINTS_WRITE_FAILED',
     });
-    await expect(frameworkResponse.earlyHints?.write({
-      link: '</styles.css>; rel=preload; as=style',
-      Link: '</override.css>; rel=preload; as=style',
-    })).rejects.toMatchObject({
+    await expect(
+      frameworkResponse.earlyHints?.write({
+        link: '</styles.css>; rel=preload; as=style',
+        Link: '</override.css>; rel=preload; as=style',
+      }),
+    ).rejects.toMatchObject({
       code: 'EARLY_HINTS_WRITE_FAILED',
     });
 
@@ -106,10 +120,12 @@ describe('createFrameworkResponse', () => {
       const writeEarlyHints = vi.spyOn(rawResponse, 'writeEarlyHints');
       const frameworkResponse = createFrameworkResponse(rawResponse);
 
-      await expect(frameworkResponse.earlyHints?.write({
-        link: '</styles.css>; rel=preload; as=style',
-        [headerName]: '1',
-      })).rejects.toBeInstanceOf(EarlyHintsWriteError);
+      await expect(
+        frameworkResponse.earlyHints?.write({
+          link: '</styles.css>; rel=preload; as=style',
+          [headerName]: '1',
+        }),
+      ).rejects.toBeInstanceOf(EarlyHintsWriteError);
 
       expect(writeEarlyHints).not.toHaveBeenCalled();
     },
@@ -122,9 +138,11 @@ describe('createFrameworkResponse', () => {
 
     let write: Promise<void> | undefined;
     expect(() => {
-      write = frameworkResponse.earlyHints?.write(null as unknown as {
-        readonly link: string;
-      });
+      write = frameworkResponse.earlyHints?.write(
+        null as unknown as {
+          readonly link: string;
+        },
+      );
     }).not.toThrow();
 
     await expect(write).rejects.toMatchObject({
@@ -142,11 +160,7 @@ describe('createFrameworkResponse', () => {
     ],
     [
       'a non-enumerable',
-      Object.defineProperty(
-        { link: '</hidden.css>; rel=preload; as=style' },
-        'link',
-        { enumerable: false },
-      ),
+      Object.defineProperty({ link: '</hidden.css>; rel=preload; as=style' }, 'link', { enumerable: false }),
     ],
   ])('rejects %s link before the native Early Hints write', async (_kind, headers) => {
     const rawResponse = createMockServerResponse();
@@ -170,9 +184,11 @@ describe('createFrameworkResponse', () => {
     });
     const frameworkResponse = createFrameworkResponse(rawResponse);
 
-    await expect(frameworkResponse.earlyHints?.write({
-      link: '</styles.css>; rel=preload; as=style',
-    })).rejects.toMatchObject({
+    await expect(
+      frameworkResponse.earlyHints?.write({
+        link: '</styles.css>; rel=preload; as=style',
+      }),
+    ).rejects.toMatchObject({
       cause: nativeError,
       code: 'EARLY_HINTS_WRITE_FAILED',
     });
