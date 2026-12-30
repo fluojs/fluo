@@ -14,34 +14,49 @@ import { passed, passedCommand, passedResult } from './verification-failure.mjs'
 import { orderedWithin, validTaskTimeline } from './verification-timing.mjs';
 import { checkResultFiles } from './verification-files.mjs';
 import { checkArtifactDirectory, checkTaskOutputs } from './verification-outputs.mjs';
-import { imageKeyFor, loadWorkspaceEnvironmentLock, validateVerificationEnvironment } from './verification-environment.mjs';
+import {
+  imageKeyFor,
+  loadWorkspaceEnvironmentLock,
+  validateVerificationEnvironment,
+} from './verification-environment.mjs';
 
 const SHA = /^[0-9a-f]{40}$/;
 const DIGEST = /^[0-9a-f]{64}$/;
 const WIDE_PACKAGE_SELECTION = 500;
-const receiptSchema = JSON.parse(readFileSync(new URL('./local-verification-receipt.schema.json', import.meta.url), 'utf8'));
+const receiptSchema = JSON.parse(
+  readFileSync(new URL('./local-verification-receipt.schema.json', import.meta.url), 'utf8'),
+);
 
 export const digest = (value) => createHash('sha256').update(value).digest('hex');
 
 export function semanticPlanDigest(plan) {
   const { semanticDigest: _discard, attempt: _attempt, launchDigest: _launch, identity, ...rest } = plan;
-  return digest(JSON.stringify({
-    ...rest,
-    identity: { ...identity, root: '<checkout>', baseRef: identity.baseSha },
-  }));
+  return digest(
+    JSON.stringify({
+      ...rest,
+      identity: { ...identity, root: '<checkout>', baseRef: identity.baseSha },
+    }),
+  );
 }
 
 const nestedPath = (root, candidate) => candidate === root || candidate.startsWith(`${root}${sep}`);
-const isoTimestamp = (value) => typeof value === 'string'
-  && Number.isFinite(Date.parse(value))
-  && new Date(value).toISOString() === value;
+const isoTimestamp = (value) =>
+  typeof value === 'string' && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value;
 
 export function readVerificationManifest(path = new URL('./local-verification-manifest.json', import.meta.url)) {
   const value = JSON.parse(readFileSync(path, 'utf8'));
-  if (!value || typeof value !== 'object' || value.version !== 2 || !Array.isArray(value.tasks)
-    || !Array.isArray(value.hostChecks)
-    || !Array.isArray(value.rules) || !Array.isArray(value.companions)
-    || !value.scope || !Array.isArray(value.scope.fullPrefixes) || !Array.isArray(value.scope.fullPaths)) {
+  if (
+    !value ||
+    typeof value !== 'object' ||
+    value.version !== 2 ||
+    !Array.isArray(value.tasks) ||
+    !Array.isArray(value.hostChecks) ||
+    !Array.isArray(value.rules) ||
+    !Array.isArray(value.companions) ||
+    !value.scope ||
+    !Array.isArray(value.scope.fullPrefixes) ||
+    !Array.isArray(value.scope.fullPaths)
+  ) {
     throw new TypeError('local verification manifest must have version 2, tasks and rules.');
   }
   return value;
@@ -56,8 +71,12 @@ function isCleanDistChange(path) {
 }
 
 function isDocsChange(path) {
-  return path.startsWith('docs/') || /(^|\/)README(?:\.ko)?\.md$/u.test(path)
-    || /^packages\/[^/]+\/.+\.md$/u.test(path) || path.startsWith('tooling/governance/');
+  return (
+    path.startsWith('docs/') ||
+    /(^|\/)README(?:\.ko)?\.md$/u.test(path) ||
+    /^packages\/[^/]+\/.+\.md$/u.test(path) ||
+    path.startsWith('tooling/governance/')
+  );
 }
 
 export function verificationModeForChanges(changedFiles, manifest = readVerificationManifest()) {
@@ -75,7 +94,12 @@ const COMPANION_TRIGGERS = {
 function companionDefinitions(manifest) {
   const definitions = new Map();
   for (const definition of manifest.companions) {
-    if (!definition || typeof definition !== 'object' || typeof definition.id !== 'string' || definition.id.length === 0) {
+    if (
+      !definition ||
+      typeof definition !== 'object' ||
+      typeof definition.id !== 'string' ||
+      definition.id.length === 0
+    ) {
       throw new TypeError('local verification companion trigger is malformed.');
     }
     if (definitions.has(definition.id)) {
@@ -103,25 +127,34 @@ function companionChecks(changedFiles, manifest) {
     .sort();
 }
 
-const isCompatibilityBootstrap = ({ executable, argv }) => executable === 'pnpm'
-  && (argv.join(' ') === 'install --frozen-lockfile' || argv[0] === 'build'
-    || argv.includes('run') && argv.includes('build'));
+const isCompatibilityBootstrap = ({ executable, argv }) =>
+  executable === 'pnpm' &&
+  (argv.join(' ') === 'install --frozen-lockfile' ||
+    argv[0] === 'build' ||
+    (argv.includes('run') && argv.includes('build')));
 
 function consumesReactTypegen({ executable, argv }) {
   if (argv.includes('tooling/ci/prepare-react-typegen.mjs') || argv.includes('install')) return false;
   if (executable === 'node') {
-    return argv.some((arg) => arg.startsWith('integration-apps/react-vite-ssr/'))
-      || argv[0] === 'tooling/ci/react-product-acceptance.mjs' && argv[1] === 'capture';
+    return (
+      argv.some((arg) => arg.startsWith('integration-apps/react-vite-ssr/')) ||
+      (argv[0] === 'tooling/ci/react-product-acceptance.mjs' && argv[1] === 'capture')
+    );
   }
   if (executable !== 'pnpm') return false;
-  const examplePackage = argv.some((arg) => arg === '@fluojs/example-react-vite-ssr'
-    || arg === '--filter=@fluojs/example-react-vite-ssr');
-  return argv.includes('integration-apps/tsconfig.json')
-    || argv.some((arg) => /^integration-apps\/react-vite-ssr(?:\/|$)/u.test(arg))
-    || examplePackage && argv.some((arg) => ['build', 'typecheck', 'typegen:check', 'test', 'test:browser'].includes(arg))
-    || argv.includes('vitest') && argv.some((arg, index) => arg === '--project' && argv[index + 1] === 'examples')
-      && !argv.some((arg) => arg.startsWith('integration-apps/'))
-    || ['typecheck', 'test', 'test:verify'].includes(argv[0]) && argv.length === 1;
+  const examplePackage = argv.some(
+    (arg) => arg === '@fluojs/example-react-vite-ssr' || arg === '--filter=@fluojs/example-react-vite-ssr',
+  );
+  return (
+    argv.includes('integration-apps/tsconfig.json') ||
+    argv.some((arg) => /^integration-apps\/react-vite-ssr(?:\/|$)/u.test(arg)) ||
+    (examplePackage &&
+      argv.some((arg) => ['build', 'typecheck', 'typegen:check', 'test', 'test:browser'].includes(arg))) ||
+    (argv.includes('vitest') &&
+      argv.some((arg, index) => arg === '--project' && argv[index + 1] === 'examples') &&
+      !argv.some((arg) => arg.startsWith('integration-apps/'))) ||
+    (['typecheck', 'test', 'test:verify'].includes(argv[0]) && argv.length === 1)
+  );
 }
 
 // Keep standalone consumers and smoke commands on the original task. Only the
@@ -131,75 +164,157 @@ function splitScopedPackages(task) {
   if (!primary && task.id !== 'compatibility-floor' && task.id !== 'compatibility-next') return [task];
   const suite = task.commands.find(({ argv }) => argv[0] === 'vitest' && argv[3] === 'packages');
   if (!suite) throw new TypeError(`missing scoped package suite: ${task.id}`);
-  const shard = index => ({ ...suite, argv: [...suite.argv, `--shard=${index}/2`] });
+  const shard = (index) => ({ ...suite, argv: [...suite.argv, `--shard=${index}/2`] });
   return [
-    { ...task, commands: task.commands.map(command => command === suite ? shard(1) : command) },
-    { ...task, id: primary ? 'packages-2' : `${task.id}-2`,
+    { ...task, commands: task.commands.map((command) => (command === suite ? shard(1) : command)) },
+    {
+      ...task,
+      id: primary ? 'packages-2' : `${task.id}-2`,
       capabilities: primary ? ['packages-2'] : task.capabilities,
-      commands: [...task.commands.filter(isCompatibilityBootstrap), shard(2)] },
+      commands: [...task.commands.filter(isCompatibilityBootstrap), shard(2)],
+    },
   ];
 }
 
 /** Full-PR only: split one composite secondary definition into four package shards plus one smoke task. */
 function expandCompatibilityTask(task) {
   const bootstrap = task.commands.filter(isCompatibilityBootstrap);
-  const packagesIndex = task.commands.findIndex(({ executable, argv }) =>
-    executable === 'pnpm' && argv.includes('vitest') && argv.includes('--project') && argv.includes('packages'));
+  const packagesIndex = task.commands.findIndex(
+    ({ executable, argv }) =>
+      executable === 'pnpm' && argv.includes('vitest') && argv.includes('--project') && argv.includes('packages'),
+  );
   if (packagesIndex === -1) throw new TypeError(`compatibility task ${task.id} omits package tests`);
   const packagesCommand = task.commands[packagesIndex];
-  const smoke = task.commands.filter((_, index) => index !== packagesIndex && !isCompatibilityBootstrap(task.commands[index]));
+  const smoke = task.commands.filter(
+    (_, index) => index !== packagesIndex && !isCompatibilityBootstrap(task.commands[index]),
+  );
   if (!smoke.length) throw new TypeError(`compatibility task ${task.id} omits smoke/locked coverage`);
-  return [1, 2, 3, 4].map((shard) => {
-    const id = `${task.id}-${shard}`;
-    return { ...task, id, dependencies: [], inputs: [], outputs: [],
-      commands: [...bootstrap, { ...packagesCommand, argv: [...packagesCommand.argv,
-        `--shard=${shard}/4`, '--reporter=json', '--reporter=default', `--outputFile=/evidence/${id}-vitest.json`] }] };
-  }).concat([{ ...task, id: `${task.id}-smoke`, dependencies: [], inputs: [], outputs: [],
-    commands: [...bootstrap, ...smoke] }]);
+  return [1, 2, 3, 4]
+    .map((shard) => {
+      const id = `${task.id}-${shard}`;
+      return {
+        ...task,
+        id,
+        dependencies: [],
+        inputs: [],
+        outputs: [],
+        commands: [
+          ...bootstrap,
+          {
+            ...packagesCommand,
+            argv: [
+              ...packagesCommand.argv,
+              `--shard=${shard}/4`,
+              '--reporter=json',
+              '--reporter=default',
+              `--outputFile=/evidence/${id}-vitest.json`,
+            ],
+          },
+        ],
+      };
+    })
+    .concat([
+      {
+        ...task,
+        id: `${task.id}-smoke`,
+        dependencies: [],
+        inputs: [],
+        outputs: [],
+        commands: [...bootstrap, ...smoke],
+      },
+    ]);
 }
 
-export function buildVerificationPlan({ changedFiles, identity, manifest = readVerificationManifest(), profile = 'pr', recipe,
-  lock = loadWorkspaceEnvironmentLock(), root = fileURLToPath(new URL('../../', import.meta.url)), forceFull = false }) {
+export function buildVerificationPlan({
+  changedFiles,
+  identity,
+  manifest = readVerificationManifest(),
+  profile = 'pr',
+  recipe,
+  lock = loadWorkspaceEnvironmentLock(),
+  root = fileURLToPath(new URL('../../', import.meta.url)),
+  forceFull = false,
+}) {
   if (!Array.isArray(changedFiles) || changedFiles.some((file) => typeof file !== 'string')) {
     throw new TypeError('changedFiles must be an array of paths.');
   }
   if (!['pr', 'extended'].includes(profile)) throw new TypeError(`unknown verification profile: ${profile}`);
   if (typeof forceFull !== 'boolean') throw new TypeError('forceFull must be a boolean');
-  if (!hasExactIdentity(identity) || !identity.clean) throw new TypeError('plan requires an exact clean source identity');
-  if (manifest.hostChecks?.length !== 1 || manifest.hostChecks[0].id !== 'runner-integration'
-    || manifest.hostChecks[0].executable !== 'node' || manifest.hostChecks[0].cwd !== '.'
-    || JSON.stringify(manifest.hostChecks[0].argv) !== JSON.stringify(['--test', 'tooling/ci/verification-runner.docker-test.mjs'])) {
+  if (!hasExactIdentity(identity) || !identity.clean)
+    throw new TypeError('plan requires an exact clean source identity');
+  if (
+    manifest.hostChecks?.length !== 1 ||
+    manifest.hostChecks[0].id !== 'runner-integration' ||
+    manifest.hostChecks[0].executable !== 'node' ||
+    manifest.hostChecks[0].cwd !== '.' ||
+    JSON.stringify(manifest.hostChecks[0].argv) !==
+      JSON.stringify(['--test', 'tooling/ci/verification-runner.docker-test.mjs'])
+  ) {
     throw new TypeError('missing required host Docker integration check');
   }
   const definitions = companionDefinitions(manifest);
   const testCatalog = readVerificationCatalog(root, changedFiles, identity);
   const notApplicableCommands = [];
   const companionIds = companionChecks(changedFiles, manifest);
-  const selection = resolveVerificationScope(changedFiles, { root, scope: manifest.scope, forceFull: forceFull || profile === 'extended' });
+  const selection = resolveVerificationScope(changedFiles, {
+    root,
+    scope: manifest.scope,
+    forceFull: forceFull || profile === 'extended',
+  });
   const mode = selection.mode;
   const cleanDist = changedFiles.some(isCleanDistChange);
   const taskIds = new Set(manifest.tasks.map((task) => task.id));
-  if (taskIds.size !== 17 || manifest.tasks.length !== 17) throw new TypeError('missing or duplicate required verification task');
-  const required = ['build', 'static', ...Array.from({ length: 4 }, (_, i) => `packages-${i + 1}`),
-    'tooling-1', 'tooling-2', 'react-product', 'starters', 'studio', 'compatibility-floor', 'compatibility-next',
-    'runtime-floor', 'native-bun', 'native-web', 'packed'];
+  if (taskIds.size !== 17 || manifest.tasks.length !== 17)
+    throw new TypeError('missing or duplicate required verification task');
+  const required = [
+    'build',
+    'static',
+    ...Array.from({ length: 4 }, (_, i) => `packages-${i + 1}`),
+    'tooling-1',
+    'tooling-2',
+    'react-product',
+    'starters',
+    'studio',
+    'compatibility-floor',
+    'compatibility-next',
+    'runtime-floor',
+    'native-bun',
+    'native-web',
+    'packed',
+  ];
   if (required.some((id) => !taskIds.has(id))) throw new TypeError('missing required capability task');
   const applicableBenchmark = changedFiles.some((file) => file.startsWith('tooling/benchmarks/http-comparison/'));
-  const applicableReactBenchmark = changedFiles.some((file) => file.startsWith('tooling/benchmarks/react-app-comparison/'));
+  const applicableReactBenchmark = changedFiles.some((file) =>
+    file.startsWith('tooling/benchmarks/react-app-comparison/'),
+  );
   let tasks = manifest.tasks.map((definition) => {
-    if (!['primary', 'compat24', 'compat26', 'runtimeFloor'].includes(definition.runtime)
-      || !Array.isArray(definition.dependencies) || !Array.isArray(definition.capabilities)
-      || !Array.isArray(definition.inputs) || !Array.isArray(definition.outputs)
-      || !Array.isArray(definition.commands) || definition.commands.length === 0) {
+    if (
+      !['primary', 'compat24', 'compat26', 'runtimeFloor'].includes(definition.runtime) ||
+      !Array.isArray(definition.dependencies) ||
+      !Array.isArray(definition.capabilities) ||
+      !Array.isArray(definition.inputs) ||
+      !Array.isArray(definition.outputs) ||
+      !Array.isArray(definition.commands) ||
+      definition.commands.length === 0
+    ) {
       throw new TypeError(`malformed verification task: ${definition.id}`);
     }
-    const commands = definition.commands.filter((item) => !item.when
-      || item.when === 'isolated-benchmark' && applicableBenchmark
-      || item.when === 'react-app-benchmark' && applicableReactBenchmark
-      || item.when.startsWith('package:') && (mode === 'full' || selection.packageNames.includes(item.when.slice(8))))
+    const commands = definition.commands
+      .filter(
+        (item) =>
+          !item.when ||
+          (item.when === 'isolated-benchmark' && applicableBenchmark) ||
+          (item.when === 'react-app-benchmark' && applicableReactBenchmark) ||
+          (item.when.startsWith('package:') &&
+            (mode === 'full' || selection.packageNames.includes(item.when.slice(8)))),
+      )
       .map((item) => {
-        if (!['pnpm', 'node', 'bun'].includes(item.executable)
-          || !Array.isArray(item.argv) || item.argv.some((arg) => typeof arg !== 'string') || item.cwd !== '.') {
+        if (
+          !['pnpm', 'node', 'bun'].includes(item.executable) ||
+          !Array.isArray(item.argv) ||
+          item.argv.some((arg) => typeof arg !== 'string') ||
+          item.cwd !== '.'
+        ) {
           throw new TypeError(`malformed command in ${definition.id}`);
         }
         return { ...item, argv: item.argv.map((arg) => arg.replaceAll('{baseSha}', identity.baseSha)) };
@@ -208,40 +323,62 @@ export function buildVerificationPlan({ changedFiles, identity, manifest = readV
       const packages = commands.findIndex(({ argv }) => argv.includes('--project') && argv.includes('packages'));
       if (packages === -1) throw new TypeError(`compatibility task ${definition.id} omits package tests`);
       commands.splice(packages, 1);
-      commands.push(...[
-        ['typecheck'], ['lint'], ['test:verify'],
-      ].map((argv) => ({ executable: 'pnpm', argv, cwd: '.' })));
+      commands.push(
+        ...[['typecheck'], ['lint'], ['test:verify']].map((argv) => ({ executable: 'pnpm', argv, cwd: '.' })),
+      );
       const starter = commands.find((item) => item.env?.FLUO_CLI_SANDBOX_PROFILE);
       if (!starter) throw new TypeError(`compatibility task ${definition.id} omits starter coverage`);
       starter.env = { ...starter.env, FLUO_CLI_SANDBOX_PROFILE: 'full' };
     }
     if (profile === 'extended' && definition.id === 'starters') {
-      commands.push({ executable: 'pnpm', argv: ['--dir', 'packages/cli', 'sandbox:matrix'], cwd: '.',
-        env: { FLUO_CLI_SANDBOX_PROFILE: 'full', FLUO_CLI_SANDBOX_DEPENDENCIES: 'fresh' } });
+      commands.push({
+        executable: 'pnpm',
+        argv: ['--dir', 'packages/cli', 'sandbox:matrix'],
+        cwd: '.',
+        env: { FLUO_CLI_SANDBOX_PROFILE: 'full', FLUO_CLI_SANDBOX_DEPENDENCIES: 'fresh' },
+      });
     }
-    return { ...definition, commands,
-      capabilities: definition.capabilities.filter((capability) =>
-        (capability !== 'isolated-benchmark' || applicableBenchmark)
-        && (capability !== 'react-app-benchmark' || applicableReactBenchmark)) };
+    return {
+      ...definition,
+      commands,
+      capabilities: definition.capabilities.filter(
+        (capability) =>
+          (capability !== 'isolated-benchmark' || applicableBenchmark) &&
+          (capability !== 'react-app-benchmark' || applicableReactBenchmark),
+      ),
+    };
   });
   if (mode !== 'full') {
     const command = (executable, argv, env) => ({ executable, argv, cwd: '.', ...(env ? { env } : {}) });
     const install = command('pnpm', ['install', '--frozen-lockfile']);
     const task = (id) => tasks.find((item) => item.id === id);
     const selected = new Set(['static', ...selection.tasks]);
-    const packagePaths = selection.packageDirectories.filter((path) => path.startsWith('packages/')).map((path) => `${path}/`);
-    const examplePaths = selection.packageDirectories.filter((path) => path.startsWith('integration-apps/')).map((path) => `${path}/`);
+    const packagePaths = selection.packageDirectories
+      .filter((path) => path.startsWith('packages/'))
+      .map((path) => `${path}/`);
+    const examplePaths = selection.packageDirectories
+      .filter((path) => path.startsWith('integration-apps/'))
+      .map((path) => `${path}/`);
     const appPaths = selection.packageDirectories.filter((path) => path.startsWith('apps/')).map((path) => `${path}/`);
-    const toolingPaths = [...new Set([...selection.toolingPaths.filter((path) => !path.endsWith('.mjs')),
-      ...selection.packageDirectories.filter((path) => path.startsWith('tooling/')).map((path) => `${path}/`)])].sort();
-    const docs = companionIds.includes('documentation-governance')
-      || changedFiles.some((path) => isProsePath(path) && !path.startsWith('.changeset/'));
+    const toolingPaths = [
+      ...new Set([
+        ...selection.toolingPaths.filter((path) => !path.endsWith('.mjs')),
+        ...selection.packageDirectories.filter((path) => path.startsWith('tooling/')).map((path) => `${path}/`),
+      ]),
+    ].sort();
+    const docs =
+      companionIds.includes('documentation-governance') ||
+      changedFiles.some((path) => isProsePath(path) && !path.startsWith('.changeset/'));
     const needsBuild = mode === 'scoped' && selection.buildDirectories.length > 0;
     if (needsBuild) selected.add('build');
     const buildCommands = [install, command('pnpm', ['-r', ...selection.buildFilters, '--if-present', 'run', 'build'])];
     if (selected.has('runtime-floor')) buildCommands.push(...task('build').commands.slice(2));
     task('build').commands = buildCommands;
-    task('build').outputs = ['build.tar', 'build.json', ...(selected.has('runtime-floor') ? ['runtime-floor.tar'] : [])];
+    task('build').outputs = [
+      'build.tar',
+      'build.json',
+      ...(selected.has('runtime-floor') ? ['runtime-floor.tar'] : []),
+    ];
     task('build').capabilities = ['install', 'build', ...(selected.has('runtime-floor') ? ['runtime-bundle'] : [])];
     const staticTask = task('static');
     staticTask.dependencies = needsBuild ? ['build'] : [];
@@ -251,7 +388,15 @@ export function buildVerificationPlan({ changedFiles, identity, manifest = readV
     staticTask.capabilities = ['changeset', 'platform-governance'];
     const typecheckNames = selection.typecheckNames;
     if (typecheckNames.length) {
-      staticTask.commands.push(command('pnpm', ['-r', ...typecheckNames.map((name) => `--filter=${name}`), '--if-present', 'run', 'typecheck']));
+      staticTask.commands.push(
+        command('pnpm', [
+          '-r',
+          ...typecheckNames.map((name) => `--filter=${name}`),
+          '--if-present',
+          'run',
+          'typecheck',
+        ]),
+      );
       staticTask.capabilities.push('typecheck');
     }
     if (examplePaths.length) {
@@ -261,15 +406,24 @@ export function buildVerificationPlan({ changedFiles, identity, manifest = readV
     if (toolingPaths.length) {
       staticTask.commands.push(command('pnpm', ['exec', 'tsc', '-p', 'tsconfig.tools.json', '--noEmit']));
     }
-    const lintPaths = selection.packageDirectories.length ? selection.packageDirectories
+    const lintPaths = selection.packageDirectories.length
+      ? selection.packageDirectories
       : changedFiles.filter((path) => /\.(?:[cm]?[jt]sx?|json)$/u.test(path));
     if (lintPaths.length) {
-      staticTask.commands.push(command('pnpm', ['exec', 'oxlint', '--no-error-on-unmatched-pattern', ...lintPaths]),
-        command('pnpm', ['verify:public-export-tsdoc']));
+      staticTask.commands.push(
+        command('pnpm', ['exec', 'oxlint', '--no-error-on-unmatched-pattern', ...lintPaths]),
+        command('pnpm', ['verify:public-export-tsdoc']),
+      );
       staticTask.capabilities.push('lint', 'declaration-importers');
     }
-    staticTask.commands.push(command('pnpm', ['verify:platform-consistency-governance']),
-      command('node', ['tooling/release/verify-changeset-release-lane.mjs', '--lane=stable', `--base-ref=${identity.baseSha}`]));
+    staticTask.commands.push(
+      command('pnpm', ['verify:platform-consistency-governance']),
+      command('node', [
+        'tooling/release/verify-changeset-release-lane.mjs',
+        '--lane=stable',
+        `--base-ref=${identity.baseSha}`,
+      ]),
+    );
     if (docs) {
       staticTask.commands.push(command('pnpm', ['verify:docs']));
       staticTask.capabilities.push('docs', 'documentation-governance');
@@ -281,24 +435,43 @@ export function buildVerificationPlan({ changedFiles, identity, manifest = readV
     if (packagePaths.length) {
       selected.add('packages-1');
       // Consume restored dist before package tests exercise destructive writers.
-      task('packages-1').commands = [install,
+      task('packages-1').commands = [
+        install,
         ...task('packages-1').commands.filter(({ when }) => when?.startsWith('package:')),
-        command('pnpm', ['vitest', 'run', '--project', 'packages', ...packagePaths, '--maxWorkers=1'])];
+        command('pnpm', ['vitest', 'run', '--project', 'packages', ...packagePaths, '--maxWorkers=1']),
+      ];
       for (const id of ['compatibility-floor', 'compatibility-next']) {
         selected.add(id);
-        task(id).commands = [install, buildCommands[1],
-          command('pnpm', ['vitest', 'run', '--project', 'packages', ...packagePaths, '--maxWorkers=1'])];
-        if (selected.has('starters')) task(id).commands.push(command('pnpm', ['--dir', 'packages/cli', 'sandbox:matrix'],
-          { FLUO_CLI_SANDBOX_PROFILE: 'smoke', FLUO_CLI_SANDBOX_DEPENDENCIES: 'locked' }));
+        task(id).commands = [
+          install,
+          buildCommands[1],
+          command('pnpm', ['vitest', 'run', '--project', 'packages', ...packagePaths, '--maxWorkers=1']),
+        ];
+        if (selected.has('starters'))
+          task(id).commands.push(
+            command('pnpm', ['--dir', 'packages/cli', 'sandbox:matrix'], {
+              FLUO_CLI_SANDBOX_PROFILE: 'smoke',
+              FLUO_CLI_SANDBOX_DEPENDENCIES: 'locked',
+            }),
+          );
       }
     }
-    if (examplePaths.length || appPaths.length || toolingPaths.length || selection.toolingPaths.some((path) => path.endsWith('.mjs'))) {
+    if (
+      examplePaths.length ||
+      appPaths.length ||
+      toolingPaths.length ||
+      selection.toolingPaths.some((path) => path.endsWith('.mjs'))
+    ) {
       selected.add('tooling-1');
       const tooling = task('tooling-1');
       const product = examplePaths.includes('integration-apps/react-vite-ssr/');
       tooling.commands = [install];
       tooling.capabilities = [];
-      for (const [project, paths] of [['apps', appPaths], ['examples', examplePaths], ['tooling', toolingPaths]]) {
+      for (const [project, paths] of [
+        ['apps', appPaths],
+        ['examples', examplePaths],
+        ['tooling', toolingPaths],
+      ]) {
         if (!paths.length) continue;
         tooling.commands.push(command('pnpm', ['vitest', 'run', '--project', project, ...paths, '--maxWorkers=1']));
         tooling.capabilities.push(project === 'tooling' ? 'tooling-1' : project);
@@ -315,13 +488,20 @@ export function buildVerificationPlan({ changedFiles, identity, manifest = readV
       }
       if (product) {
         const original = manifest.tasks.find((item) => item.id === 'tooling-1');
-        tooling.commands.push(...original.commands.filter((item) =>
-          item.argv.some((arg) => arg.startsWith('integration-apps/react-vite-ssr/tests/'))));
+        tooling.commands.push(
+          ...original.commands.filter((item) =>
+            item.argv.some((arg) => arg.startsWith('integration-apps/react-vite-ssr/tests/')),
+          ),
+        );
         selected.add('react-product');
       }
     }
     tasks = tasks.filter(({ id }) => selected.has(id));
-    if (packagePaths.length && testCatalog.packages.filter(file => packagePaths.some(path => file.startsWith(path))).length >= WIDE_PACKAGE_SELECTION) {
+    if (
+      packagePaths.length &&
+      testCatalog.packages.filter((file) => packagePaths.some((path) => file.startsWith(path))).length >=
+        WIDE_PACKAGE_SELECTION
+    ) {
       tasks = tasks.flatMap(splitScopedPackages);
     }
     for (const item of tasks) {
@@ -332,26 +512,37 @@ export function buildVerificationPlan({ changedFiles, identity, manifest = readV
     }
   }
   if (profile === 'pr' && mode === 'full') {
-    if (changedFiles.some((path) => (path.startsWith('.agents/') || path.startsWith('tooling/'))
-      && /\.(?:[cm]?[jt]s)$/u.test(path))) {
-      tasks.find(({ id }) => id === 'compatibility-floor').commands
-        .push({ executable: 'pnpm', argv: ['test:node'], cwd: '.' });
+    if (
+      changedFiles.some(
+        (path) => (path.startsWith('.agents/') || path.startsWith('tooling/')) && /\.(?:[cm]?[jt]s)$/u.test(path),
+      )
+    ) {
+      tasks
+        .find(({ id }) => id === 'compatibility-floor')
+        .commands.push({ executable: 'pnpm', argv: ['test:node'], cwd: '.' });
     }
-    tasks = tasks.flatMap((task) => task.id.startsWith('compatibility-') ? expandCompatibilityTask(task) : [task]);
+    tasks = tasks.flatMap((task) => (task.id.startsWith('compatibility-') ? expandCompatibilityTask(task) : [task]));
   }
   if (!testCatalog.apps.length) {
     const reason = 'no-suite: apps has no matching test files in target checkout';
     for (const task of tasks) {
       task.commands = task.commands.filter((command) => {
-        if (command.executable !== 'pnpm' || !command.argv.includes('vitest')
-          || command.argv[command.argv.indexOf('--project') + 1] !== 'apps') return true;
+        if (
+          command.executable !== 'pnpm' ||
+          !command.argv.includes('vitest') ||
+          command.argv[command.argv.indexOf('--project') + 1] !== 'apps'
+        )
+          return true;
         notApplicableCommands.push({ taskId: task.id, command, reason });
         return false;
       });
       task.capabilities = task.capabilities.filter((capability) => capability !== 'apps');
     }
-    if (mode !== 'full') tasks = tasks.filter((task) => task.id !== 'tooling-1'
-      || task.commands.some(({ argv }) => argv.join(' ') !== 'install --frozen-lockfile'));
+    if (mode !== 'full')
+      tasks = tasks.filter(
+        (task) =>
+          task.id !== 'tooling-1' || task.commands.some(({ argv }) => argv.join(' ') !== 'install --frozen-lockfile'),
+      );
   }
   // Resolve preparation after all scoped reconstruction, compatibility expansion
   // and no-suite filtering. Each consumer restores only package dist, not artifacts.
@@ -362,19 +553,33 @@ export function buildVerificationPlan({ changedFiles, identity, manifest = readV
     if (consumer === -1) continue;
     const prefix = commands.slice(0, consumer);
     let bootstrap = prefix.findLastIndex(isCompatibilityBootstrap);
-    if (!task.inputs.includes('build.tar') && !prefix.some((command) =>
-      isCompatibilityBootstrap(command) && command.argv.includes('build'))
-      || mode !== 'full' && ['packages/cli', 'packages/react', 'packages/platform-fastify',
-        'packages/validation', 'packages/vite'].some((directory) => !selection.buildDirectories.includes(directory))) {
+    if (
+      (!task.inputs.includes('build.tar') &&
+        !prefix.some((command) => isCompatibilityBootstrap(command) && command.argv.includes('build'))) ||
+      (mode !== 'full' &&
+        ['packages/cli', 'packages/react', 'packages/platform-fastify', 'packages/validation', 'packages/vite'].some(
+          (directory) => !selection.buildDirectories.includes(directory),
+        ))
+    ) {
       // The all-examples compiler also reads React when only another example changed.
       commands.splice(bootstrap + 1, 0, {
-        executable: 'pnpm', argv: ['-r', '--filter=@fluojs/cli...',
-          '--filter=@fluojs/example-react-vite-ssr^...', '--if-present', 'run', 'build'], cwd: '.',
+        executable: 'pnpm',
+        argv: [
+          '-r',
+          '--filter=@fluojs/cli...',
+          '--filter=@fluojs/example-react-vite-ssr^...',
+          '--if-present',
+          'run',
+          'build',
+        ],
+        cwd: '.',
       });
       bootstrap += 1;
     }
     commands.splice(bootstrap + 1, 0, {
-      executable: 'node', argv: ['tooling/ci/prepare-react-typegen.mjs'], cwd: '.',
+      executable: 'node',
+      argv: ['tooling/ci/prepare-react-typegen.mjs'],
+      cwd: '.',
     });
   }
   const taskById = new Map(tasks.map((task) => [task.id, task]));
@@ -401,10 +606,12 @@ export function buildVerificationPlan({ changedFiles, identity, manifest = readV
     }
   }
   for (const id of companionIds) {
-    if (!definitions.has(id) || !capabilityTasks[id]?.length) throw new TypeError(`missing companion capability: ${id}`);
+    if (!definitions.has(id) || !capabilityTasks[id]?.length)
+      throw new TypeError(`missing companion capability: ${id}`);
   }
   for (const rule of manifest.rules) {
-    if (!rule || typeof rule.prefix !== 'string' || !Array.isArray(rule.commands)) throw new TypeError('malformed manifest rule');
+    if (!rule || typeof rule.prefix !== 'string' || !Array.isArray(rule.commands))
+      throw new TypeError('malformed manifest rule');
   }
   const environmentLockDigest = digest(JSON.stringify(lock));
   const imageKey = imageKeyFor(lock, recipe?.dockerfile, recipe?.installer);
@@ -421,9 +628,12 @@ export function buildVerificationPlan({ changedFiles, identity, manifest = readV
     manifestDigest: digest(JSON.stringify(manifest)),
     mode,
     notApplicableCapabilities: {
-      ...Object.fromEntries(manifest.tasks.flatMap((task) => task.capabilities)
-        .filter((capability) => !capabilityTasks[capability])
-        .map((capability) => [capability, 'outside changed workspace and explicit companion closure'])),
+      ...Object.fromEntries(
+        manifest.tasks
+          .flatMap((task) => task.capabilities)
+          .filter((capability) => !capabilityTasks[capability])
+          .map((capability) => [capability, 'outside changed workspace and explicit companion closure']),
+      ),
       ...(applicableBenchmark ? {} : { 'isolated-benchmark': 'no isolated benchmark changes' }),
       ...(applicableReactBenchmark ? {} : { 'react-app-benchmark': 'no React comparison changes' }),
       ...(testCatalog.apps.length ? {} : { apps: 'no-suite: apps has no matching test files in target checkout' }),
@@ -442,11 +652,15 @@ export function buildVerificationPlan({ changedFiles, identity, manifest = readV
 
 function hasExactIdentity(identity) {
   return Boolean(
-    identity && typeof identity.root === 'string' && identity.root.length > 0
-    && typeof identity.baseRef === 'string' && identity.baseRef.length > 0
-    && typeof identity.clean === 'boolean' && DIGEST.test(identity.worktreeStatusDigest)
-    && [identity.headSha, identity.treeSha, identity.baseSha, identity.mergeBase].every((value) => SHA.test(value))
-    && [identity.changedFilesDigest, identity.diffDigest].every((value) => DIGEST.test(value)),
+    identity &&
+    typeof identity.root === 'string' &&
+    identity.root.length > 0 &&
+    typeof identity.baseRef === 'string' &&
+    identity.baseRef.length > 0 &&
+    typeof identity.clean === 'boolean' &&
+    DIGEST.test(identity.worktreeStatusDigest) &&
+    [identity.headSha, identity.treeSha, identity.baseSha, identity.mergeBase].every((value) => SHA.test(value)) &&
+    [identity.changedFilesDigest, identity.diffDigest].every((value) => DIGEST.test(value)),
   );
 }
 
@@ -455,16 +669,26 @@ function commandRequiresNpm({ executable, argv }) {
     return argv[0] === 'tooling/ci/react-product-acceptance.mjs' && argv[1] === 'capture' && argv[2] === 'starters';
   }
   if (executable !== 'pnpm') return false;
-  if (argv[0] === 'test:verify' || argv.includes('sandbox:matrix') || argv.includes('test:browser')
-    || argv[0] === 'exec' && argv[1] === 'npm') return true;
+  if (
+    argv[0] === 'test:verify' ||
+    argv.includes('sandbox:matrix') ||
+    argv.includes('test:browser') ||
+    (argv[0] === 'exec' && argv[1] === 'npm')
+  )
+    return true;
   if (argv[0] !== 'vitest' || argv[1] !== 'run') return false;
   if (argv.includes('--project') && !argv.includes('packages')) return false;
   // The local scaffold packs with npm; the packed declaration test installs
   // with npm. Match their test inputs, not the (larger) build closure.
   const filters = argv.filter((arg) => arg.startsWith('packages/'));
-  return !filters.length || filters.some((filter) =>
-    'packages/cli/src/new/scaffold.test.ts'.startsWith(filter)
-    || 'packages/email/src/node/packed-consumer-typecheck.test.ts'.startsWith(filter));
+  return (
+    !filters.length ||
+    filters.some(
+      (filter) =>
+        'packages/cli/src/new/scaffold.test.ts'.startsWith(filter) ||
+        'packages/email/src/node/packed-consumer-typecheck.test.ts'.startsWith(filter),
+    )
+  );
 }
 
 export function taskToolPolicy(lock, task) {
@@ -489,9 +713,13 @@ export function laneReviewKey({ work_sha256, reviews_sha256, headSha, baseSha, r
 }
 
 export function matchesLaneReview(review, source, startedAt) {
-  return schemaFailure(receiptSchema.properties.laneReview, review, 'laneReview') === null
-    && review.headSha === source.headSha && review.baseSha === source.baseSha
-    && isoTimestamp(review.reviewAcceptedAt) && Date.parse(review.reviewAcceptedAt) < Date.parse(startedAt);
+  return (
+    schemaFailure(receiptSchema.properties.laneReview, review, 'laneReview') === null &&
+    review.headSha === source.headSha &&
+    review.baseSha === source.baseSha &&
+    isoTimestamp(review.reviewAcceptedAt) &&
+    Date.parse(review.reviewAcceptedAt) < Date.parse(startedAt)
+  );
 }
 
 export function validateReceipt(receipt, recipe) {
@@ -512,88 +740,151 @@ function validateEnvelope(receipt, recipe) {
   if (receipt.version !== 2 || !passed(receipt)) {
     return { valid: false, reason: 'receipt is not a passed v2 receipt' };
   }
-  if (!hasExactIdentity(receipt.identity) || !receipt.identity.clean || !DIGEST.test(receipt.manifestDigest)
-    || !DIGEST.test(receipt.planDigest) || !DIGEST.test(receipt.environmentLockDigest)
-    || receipt.source.headSha !== receipt.identity.headSha || receipt.source.treeSha !== receipt.identity.treeSha
-    || receipt.source.baseSha !== receipt.identity.baseSha || receipt.imageIdentity.key !== receipt.environment.imageKey
-    || !/^sha256:[0-9a-f]{64}$/u.test(receipt.imageIdentity.id ?? '')) {
+  if (
+    !hasExactIdentity(receipt.identity) ||
+    !receipt.identity.clean ||
+    !DIGEST.test(receipt.manifestDigest) ||
+    !DIGEST.test(receipt.planDigest) ||
+    !DIGEST.test(receipt.environmentLockDigest) ||
+    receipt.source.headSha !== receipt.identity.headSha ||
+    receipt.source.treeSha !== receipt.identity.treeSha ||
+    receipt.source.baseSha !== receipt.identity.baseSha ||
+    receipt.imageIdentity.key !== receipt.environment.imageKey ||
+    !/^sha256:[0-9a-f]{64}$/u.test(receipt.imageIdentity.id ?? '')
+  ) {
     return { valid: false, reason: 'receipt identity or digest is malformed' };
   }
-  if (!isoTimestamp(receipt.startedAt) || !isoTimestamp(receipt.completedAt)
-    || Date.parse(receipt.completedAt) < Date.parse(receipt.startedAt)) {
+  if (
+    !isoTimestamp(receipt.startedAt) ||
+    !isoTimestamp(receipt.completedAt) ||
+    Date.parse(receipt.completedAt) < Date.parse(receipt.startedAt)
+  ) {
     return { valid: false, reason: 'receipt timestamps are malformed' };
   }
-  if (!receipt.environment.lock || !Array.isArray(receipt.taskResults) || receipt.taskResults.length === 0
-    || !Array.isArray(receipt.logs) || !Array.isArray(receipt.artifacts)
-    || digest(JSON.stringify(receipt.environment.lock)) !== receipt.environmentLockDigest) {
+  if (
+    !receipt.environment.lock ||
+    !Array.isArray(receipt.taskResults) ||
+    receipt.taskResults.length === 0 ||
+    !Array.isArray(receipt.logs) ||
+    !Array.isArray(receipt.artifacts) ||
+    digest(JSON.stringify(receipt.environment.lock)) !== receipt.environmentLockDigest
+  ) {
     return { valid: false, reason: 'receipt is missing environment or task evidence' };
   }
   const host = receipt.hostChecks;
-  if (!isDeepStrictEqual(receipt.laneReview, host?.laneReview)
-    || (receipt.laneReview !== undefined && !matchesLaneReview(receipt.laneReview, receipt.source, receipt.startedAt))) {
+  if (
+    !isDeepStrictEqual(receipt.laneReview, host?.laneReview) ||
+    (receipt.laneReview !== undefined && !matchesLaneReview(receipt.laneReview, receipt.source, receipt.startedAt))
+  ) {
     return { valid: false, reason: 'receipt lane review mismatch' };
   }
-  const stages = receipt.stages.map(stage => stage.id);
-  const expected = ['host', 'environment', ...receipt.taskResults.map(task => task.taskId), 'aggregate'];
-  if (!receipt.stages.every(passed) || stages.length !== expected.length
-    || stages[0] !== 'host' || stages[1] !== 'environment' || stages.at(-1) !== 'aggregate'
-    || !expected.every(id => stages.includes(id))
-    || [host, ...receipt.taskResults].some(result => result?.attempt !== receipt.attempt
-      || result.observations.some(report => report.attempt !== receipt.attempt))) {
+  const stages = receipt.stages.map((stage) => stage.id);
+  const expected = ['host', 'environment', ...receipt.taskResults.map((task) => task.taskId), 'aggregate'];
+  if (
+    !receipt.stages.every(passed) ||
+    stages.length !== expected.length ||
+    stages[0] !== 'host' ||
+    stages[1] !== 'environment' ||
+    stages.at(-1) !== 'aggregate' ||
+    !expected.every((id) => stages.includes(id)) ||
+    [host, ...receipt.taskResults].some(
+      (result) =>
+        result?.attempt !== receipt.attempt || result.observations.some((report) => report.attempt !== receipt.attempt),
+    )
+  ) {
     return { valid: false, reason: 'receipt execution attempt or stage is incomplete' };
   }
-  if (!passedResult(host, 'host-checks') || host.planDigest !== receipt.planDigest
-    || host.headSha !== receipt.source.headSha || host.treeSha !== receipt.source.treeSha
-    || !Array.isArray(host.commands) || host.commands.length === 0
-    || !host.commands.every(passedCommand)
-    || !Array.isArray(host.logs) || host.logs.length !== host.commands.length) {
+  if (
+    !passedResult(host, 'host-checks') ||
+    host.planDigest !== receipt.planDigest ||
+    host.headSha !== receipt.source.headSha ||
+    host.treeSha !== receipt.source.treeSha ||
+    !Array.isArray(host.commands) ||
+    host.commands.length === 0 ||
+    !host.commands.every(passedCommand) ||
+    !Array.isArray(host.logs) ||
+    host.logs.length !== host.commands.length
+  ) {
     return { valid: false, reason: 'receipt is missing successful host integration evidence' };
   }
   // Only the local host commands share the receipt writer's clock.
-  if (host.taskId !== undefined || host.startedAt !== receipt.startedAt
-    || !orderedWithin(receipt.startedAt, receipt.completedAt, host.commands)) {
+  if (
+    host.taskId !== undefined ||
+    host.startedAt !== receipt.startedAt ||
+    !orderedWithin(receipt.startedAt, receipt.completedAt, host.commands)
+  ) {
     return { valid: false, reason: 'receipt host timeline mismatch' };
   }
   if (!receipt.taskResults.every(validTaskTimeline)) return { valid: false, reason: 'receipt task timeline mismatch' };
-  if (receipt.taskResults.some((result) => !passedResult(result, result.taskId)
-    || result.headSha !== receipt.source.headSha || result.treeSha !== receipt.source.treeSha
-    || result.planDigest !== receipt.planDigest || result.imageKey !== receipt.imageIdentity.key
-    || result.imageId !== receipt.imageIdentity.id
-    || !Array.isArray(result.commands) || result.commands.length === 0
-    || result.commands.some((item) => !passedCommand(item)
-      || [item.identityBefore, item.identityAfter].some((boundary) =>
-        boundary?.headSha !== receipt.source.headSha || boundary?.treeSha !== receipt.source.treeSha
-        || boundary?.statusDigest !== digest(''))))) {
+  if (
+    receipt.taskResults.some(
+      (result) =>
+        !passedResult(result, result.taskId) ||
+        result.headSha !== receipt.source.headSha ||
+        result.treeSha !== receipt.source.treeSha ||
+        result.planDigest !== receipt.planDigest ||
+        result.imageKey !== receipt.imageIdentity.key ||
+        result.imageId !== receipt.imageIdentity.id ||
+        !Array.isArray(result.commands) ||
+        result.commands.length === 0 ||
+        result.commands.some(
+          (item) =>
+            !passedCommand(item) ||
+            [item.identityBefore, item.identityAfter].some(
+              (boundary) =>
+                boundary?.headSha !== receipt.source.headSha ||
+                boundary?.treeSha !== receipt.source.treeSha ||
+                boundary?.statusDigest !== digest(''),
+            ),
+        ),
+    )
+  ) {
     return { valid: false, reason: 'receipt task is failed, incomplete or stale' };
   }
   try {
     for (const result of receipt.taskResults) {
-      validateVerificationEnvironment({ lock: receipt.environment.lock, actual: result.environment,
-        imageKey: receipt.imageIdentity.key }, recipe);
+      validateVerificationEnvironment(
+        { lock: receipt.environment.lock, actual: result.environment, imageKey: receipt.imageIdentity.key },
+        recipe,
+      );
     }
   } catch (error) {
     return { valid: false, reason: `receipt environment mismatch: ${error.message}` };
   }
-  if (new Set(receipt.taskResults.map((item) => item.taskId)).size !== receipt.taskResults.length
-    || !receipt.logs.every((item) => typeof item.path === 'string' && DIGEST.test(item.digest))
-    || !receipt.artifacts.every((item) => typeof item.path === 'string' && DIGEST.test(item.digest))) {
+  if (
+    new Set(receipt.taskResults.map((item) => item.taskId)).size !== receipt.taskResults.length ||
+    !receipt.logs.every((item) => typeof item.path === 'string' && DIGEST.test(item.digest)) ||
+    !receipt.artifacts.every((item) => typeof item.path === 'string' && DIGEST.test(item.digest))
+  ) {
     return { valid: false, reason: 'receipt task/log/artifact evidence is malformed' };
   }
-  const inventory = new Map(receipt.logs.map(file => [file.path, file.digest]));
-  const outputs = new Map(receipt.artifacts.map(file => [file.path, file.digest]));
-  const hostFile = receipt.logs.find(file => file.path.endsWith('/results/host-checks.json'));
-  if (!hostFile || inventory.size !== receipt.logs.length || outputs.size !== receipt.artifacts.length
-    || isAbsolute(hostFile.path) || normalize(hostFile.path) !== hostFile.path || hostFile.path.startsWith('../')) {
+  const inventory = new Map(receipt.logs.map((file) => [file.path, file.digest]));
+  const outputs = new Map(receipt.artifacts.map((file) => [file.path, file.digest]));
+  const hostFile = receipt.logs.find((file) => file.path.endsWith('/results/host-checks.json'));
+  if (
+    !hostFile ||
+    inventory.size !== receipt.logs.length ||
+    outputs.size !== receipt.artifacts.length ||
+    isAbsolute(hostFile.path) ||
+    normalize(hostFile.path) !== hostFile.path ||
+    hostFile.path.startsWith('../')
+  ) {
     return { valid: false, reason: 'receipt has missing or duplicate evidence paths' };
   }
   const directory = dirname(hostFile.path);
   for (const result of [host, ...receipt.taskResults]) {
     const id = result === host ? 'host' : result.taskId;
-    try { checkTaskOutputs(result); }
-    catch (error) { return { valid: false, reason: error.message }; }
-    if (!Array.isArray(result.logs) || result.logs.length !== result.commands.length
-      || !result.logs.every((log, index) => ownsCommandLog(id, index, log))
-      || !inventory.delete(`${directory}/${result === host ? 'host-checks' : id}.json`)) {
+    try {
+      checkTaskOutputs(result);
+    } catch (error) {
+      return { valid: false, reason: error.message };
+    }
+    if (
+      !Array.isArray(result.logs) ||
+      result.logs.length !== result.commands.length ||
+      !result.logs.every((log, index) => ownsCommandLog(id, index, log)) ||
+      !inventory.delete(`${directory}/${result === host ? 'host-checks' : id}.json`)
+    ) {
       return { valid: false, reason: `receipt command log ownership mismatch: ${id}` };
     }
     for (const file of [...result.logs, ...result.reports]) {
@@ -614,38 +905,65 @@ function validateEnvelope(receipt, recipe) {
 }
 
 export function receiptIsCurrent(receipt, identity, recipe) {
-  return validateReceipt(receipt, recipe).valid && hasExactIdentity(identity) && receipt.identity.clean && identity.clean
-    && ['root', 'baseRef', 'headSha', 'treeSha', 'baseSha', 'mergeBase', 'changedFilesDigest', 'diffDigest', 'worktreeStatusDigest']
-      .every((key) => receipt.identity[key] === identity[key]);
+  return (
+    validateReceipt(receipt, recipe).valid &&
+    hasExactIdentity(identity) &&
+    receipt.identity.clean &&
+    identity.clean &&
+    [
+      'root',
+      'baseRef',
+      'headSha',
+      'treeSha',
+      'baseSha',
+      'mergeBase',
+      'changedFilesDigest',
+      'diffDigest',
+      'worktreeStatusDigest',
+    ].every((key) => receipt.identity[key] === identity[key])
+  );
 }
 
 export function receiptMatchesPlan(receipt, identity, plan, recipe) {
-  if (!receiptIsCurrent(receipt, identity, recipe)
-    || !plan || typeof plan !== 'object'
-    || plan.version !== 2 || receipt.profile !== plan.profile
-    || (receipt.forceFull ?? false) !== plan.forceFull
-    || JSON.stringify(receipt.source) !== JSON.stringify(plan.source)
-    || receipt.manifestDigest !== plan.manifestDigest
-    || receipt.planDigest !== semanticPlanDigest(plan)
-    || receipt.environmentLockDigest !== plan.environment.lockDigest
-    || receipt.imageIdentity.key !== plan.environment.imageKey
-    || JSON.stringify(receipt.capabilityTasks) !== JSON.stringify(plan.capabilityTasks)
-    || JSON.stringify(receipt.hostChecks.commands.map(({ command }) => command)) !== JSON.stringify(plan.hostChecks)
-    || !Array.isArray(plan.tasks) || receipt.taskResults.length !== plan.tasks.length) {
+  if (
+    !receiptIsCurrent(receipt, identity, recipe) ||
+    !plan ||
+    typeof plan !== 'object' ||
+    plan.version !== 2 ||
+    receipt.profile !== plan.profile ||
+    (receipt.forceFull ?? false) !== plan.forceFull ||
+    JSON.stringify(receipt.source) !== JSON.stringify(plan.source) ||
+    receipt.manifestDigest !== plan.manifestDigest ||
+    receipt.planDigest !== semanticPlanDigest(plan) ||
+    receipt.environmentLockDigest !== plan.environment.lockDigest ||
+    receipt.imageIdentity.key !== plan.environment.imageKey ||
+    JSON.stringify(receipt.capabilityTasks) !== JSON.stringify(plan.capabilityTasks) ||
+    JSON.stringify(receipt.hostChecks.commands.map(({ command }) => command)) !== JSON.stringify(plan.hostChecks) ||
+    !Array.isArray(plan.tasks) ||
+    receipt.taskResults.length !== plan.tasks.length
+  ) {
     return false;
   }
   try {
-    compareExecutions(plan, receipt.taskResults, { host: receipt.hostChecks, attempt: plan.attempt ?? receipt.attempt });
+    compareExecutions(plan, receipt.taskResults, {
+      host: receipt.hostChecks,
+      attempt: plan.attempt ?? receipt.attempt,
+    });
   } catch (error) {
     if (error instanceof TypeError) return false;
     throw error;
   }
   return plan.tasks.every((expected) => {
     const result = receipt.taskResults.find((item) => item.taskId === expected.id);
-    return result && result.commands.length === expected.commands.length
-      && selectedToolsMatch(taskToolPolicy(plan.environment.lock, expected), result.environment.selected)
-      && expected.outputs.every((name) => result.artifacts.some((file) => file.path === name || file.path.startsWith(`${name}/`)))
-      && result.commands.every((item, index) => JSON.stringify(item.command) === JSON.stringify(expected.commands[index]));
+    return (
+      result &&
+      result.commands.length === expected.commands.length &&
+      selectedToolsMatch(taskToolPolicy(plan.environment.lock, expected), result.environment.selected) &&
+      expected.outputs.every((name) =>
+        result.artifacts.some((file) => file.path === name || file.path.startsWith(`${name}/`)),
+      ) &&
+      result.commands.every((item, index) => JSON.stringify(item.command) === JSON.stringify(expected.commands[index]))
+    );
   });
 }
 
@@ -673,7 +991,10 @@ export function validateReceiptEvidence(receipt, { worktree, receiptPath, receip
   } catch {
     return { valid: false, reason: 'receipt evidence path is unresolved' };
   }
-  if (realEvidenceRoot !== resolve(realWorktree, '.omo', 'verification') || !nestedPath(realEvidenceRoot, realReceipt)) {
+  if (
+    realEvidenceRoot !== resolve(realWorktree, '.omo', 'verification') ||
+    !nestedPath(realEvidenceRoot, realReceipt)
+  ) {
     return { valid: false, reason: 'receipt evidence path escapes' };
   }
   const receiptBytes = readFileSync(realReceipt);
@@ -702,8 +1023,11 @@ export function validateReceiptOriginals(receipt, root) {
     }
     try {
       const actual = realpathSync(candidate);
-      if (!nestedPath(realEvidenceRoot, actual) || actual !== resolve(realWorktree, file.path)
-        || digest(readFileSync(actual)) !== file.digest) {
+      if (
+        !nestedPath(realEvidenceRoot, actual) ||
+        actual !== resolve(realWorktree, file.path) ||
+        digest(readFileSync(actual)) !== file.digest
+      ) {
         return { valid: false, reason: 'receipt log or artifact digest is stale' };
       }
     } catch {
@@ -714,22 +1038,25 @@ export function validateReceiptOriginals(receipt, root) {
     for (const result of [...receipt.taskResults, receipt.hostChecks]) {
       const host = result === receipt.hostChecks;
       const name = host ? 'host-checks' : result.taskId;
-      const file = receipt.logs.find(log => log.path.endsWith(`/results/${name}.json`));
+      const file = receipt.logs.find((log) => log.path.endsWith(`/results/${name}.json`));
       const path = resolve(root, file.path);
       const bytes = readFileSync(path);
       if (digest(bytes) !== file.digest || JSON.stringify(JSON.parse(bytes)) !== JSON.stringify(result)) {
         return { valid: false, reason: `receipt ${host ? 'host integration' : `task result ${name}`} is stale` };
       }
       if (name === 'build') checkBuildMetadata(result);
-      const task = { id: host ? 'host' : name, commands: result.commands.map(item => item.command) };
+      const task = { id: host ? 'host' : name, commands: result.commands.map((item) => item.command) };
       if (JSON.stringify(executionReports(task, result, dirname(path))) !== JSON.stringify(result.reports)) {
         return { valid: false, reason: `receipt execution report changed: ${name}` };
       }
     }
     checkLocalLaunch(receipt.hostChecks, receipt.taskResults);
-    const directory = dirname(receipt.logs.find(file => file.path.endsWith('/results/host-checks.json')).path);
+    const directory = dirname(receipt.logs.find((file) => file.path.endsWith('/results/host-checks.json')).path);
     checkResultFiles(resolve(root, directory), [...receipt.taskResults, receipt.hostChecks]);
-    checkArtifactDirectory(resolve(root, directory, '..', 'artifacts'), receipt.taskResults.flatMap(task => task.artifacts.map(file => file.path)));
+    checkArtifactDirectory(
+      resolve(root, directory, '..', 'artifacts'),
+      receipt.taskResults.flatMap((task) => task.artifacts.map((file) => file.path)),
+    );
   } catch (error) {
     return { valid: false, reason: `receipt execution evidence invalid: ${error.message}` };
   }
