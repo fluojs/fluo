@@ -56,10 +56,22 @@ it('accepts the current matching HTTP and browser navigation machine contract', 
 it.each([
   [storePath, 'expectedBackgroundRevision !== backgroundRevision', 'false'],
   [storePath, 'expectedSession !== sessionGeneration', 'false'],
-  [storePath, 'true, undefined, revision, origins);', 'true, undefined, undefined, origins);'],
-  [storePath, 'true, undefined, revision, origins);', 'true, undefined, revision);'],
+  [
+    storePath,
+    'true,\n          undefined,\n          revision,\n          origins,',
+    'true,\n          undefined,\n          undefined,\n          origins,',
+  ],
+  [
+    storePath,
+    'true,\n          undefined,\n          revision,\n          origins,',
+    'true,\n          undefined,\n          revision,',
+  ],
   [storePath, 'sessionPolicyOrigins = new Set(savedOrigins);', 'sessionPolicyOrigins = new Set();'],
-  [storePath, '}, formOrigin, destination.href, backgroundOrigins);', '}, formOrigin, destination.href);'],
+  [
+    storePath,
+    'formOrigin,\n            destination.href,\n            backgroundOrigins,',
+    'formOrigin,\n            destination.href,',
+  ],
   [storePath, 'pending?.backgroundOrigins === origins', 'false'],
   [formPath, 'lease: navigation.sessionLease,', 'lease: undefined,'],
   [formStorePath, 'lease === undefined || lease.current()', 'true'],
@@ -83,11 +95,15 @@ it.each([
   [clientPath, 'decodeDestination(payload, contracts)', 'payload'],
   [clientPath, 'decodeDestination(payload, options.contracts)', 'payload'],
   [clientPath, 'props: contract.decodeProps(payload.destination.props)', 'props: payload.destination.props'],
-  [providerPath, 'signal, buildId, ...(contracts === undefined ? {} : { contracts })', 'signal, buildId'],
   [
     providerPath,
-    'signal, prefetch: true, buildId, ...(contracts === undefined ? {} : { contracts })',
-    'signal, prefetch: true, buildId',
+    'signal,\n              buildId,\n              ...(contracts === undefined ? {} : { contracts }),',
+    'signal,\n              buildId,',
+  ],
+  [
+    providerPath,
+    'signal,\n                    prefetch: true,\n                    buildId,\n                    ...(contracts === undefined ? {} : { contracts }),',
+    'signal,\n                    prefetch: true,\n                    buildId,',
   ],
 ])('rejects a generated props decoder bypass in %s', (path, original, changed) => {
   const source = sources.get(path);
@@ -103,8 +119,8 @@ it.each([
 it.each([
   [
     storePath,
-    'requestPermission(\n      { destination: destinationUrl, type }',
-    'Boolean(\n      { destination: destinationUrl, type }',
+    'requestPermission({ destination: destinationUrl, type }',
+    'Boolean({ destination: destinationUrl, type }',
   ],
   [historyPath, 'handlers.permission(activated)', 'false'],
   [storePath, 'expectedSession === sessionGeneration', 'true'],
@@ -112,8 +128,8 @@ it.each([
   [storePath, 'prefetches.adopt(key)', 'undefined'],
   [
     storePath,
-    'createClientPrefetchStore(() => environment, () => sessionGeneration)',
-    'createClientPrefetchStore(() => environment, () => 0)',
+    'createClientPrefetchStore(\n    () => environment,\n    () => sessionGeneration,',
+    'createClientPrefetchStore(\n    () => environment,\n    () => 0,',
   ],
   [prefetchPath, '  return {\n    keyFor,', '  const inert = {\n    keyFor,'],
   [guardPath, 'store.registerNavigationGuard(() => current.current)', 'store.subscribe(() => {})'],
@@ -156,7 +172,11 @@ it.each([
     '      controllers.forEach((controller) => controller.abort());\n      prefetched.clear();',
   ],
   [formStorePath, 'environment.sessionChanged(mutation.session)', 'Promise.resolve(true)'],
-  [experiencePath, "revoked ? createElement('section'", "false ? createElement('section'"],
+  [
+    experiencePath,
+    "revoked\n        ? createElement(\n            'section'",
+    "false\n        ? createElement(\n            'section'",
+  ],
 ])('rejects a bypass of session ownership and revoked initial-page fallback in %s', (path, original, changed) => {
   // Given: an isolated negative mutation of a machine-consumed session invariant.
   const source = sources.get(path);
@@ -252,24 +272,28 @@ it.each([
   [transferPath, '64 * 1024', 'Infinity'],
   [transferPath, '[<>&\\u2028\\u2029]', '[>]'],
   [transferPath, '(character) =>', '(character) => character ||'],
-  [serverPath, 'createReactInitialNavigationPage(createReactNavigationPayload(', 'createReactNavigationPayload('],
+  [
+    serverPath,
+    /createReactInitialNavigationPage\(\n {14}(createReactNavigationPayload\(\n[\s\S]*?\n {14}\)),\n {12}\)/u,
+    '$1',
+  ],
   [storePath, 'if (!result.ok)', 'if (false)'],
   [historyPath, "loadAndCommit(browser, activated, 'back')", "loadAndCommit(browser, activated, 'push')"],
   [storePath, 'load(destination.href, controller.signal)', 'load(destination.href)'],
   [
     providerPath,
-    'loadReactNavigationDestination(href, modules, {\n            signal, prefetch: true, buildId, ...(contracts === undefined ? {} : { contracts }),\n          })',
+    'loadReactNavigationDestination(href, modules, {\n                    signal,\n                    prefetch: true,\n                    buildId,\n                    ...(contracts === undefined ? {} : { contracts }),\n                  })',
     'loadReactNavigationDestination(href, modules, { signal })',
   ],
   [
     providerPath,
-    'loadReactNavigationDestination(href, modules, {\n        signal, buildId, ...(contracts === undefined ? {} : { contracts }),\n      })',
+    'loadReactNavigationDestination(href, modules, {\n              signal,\n              buildId,\n              ...(contracts === undefined ? {} : { contracts }),\n            })',
     'loadReactNavigationDestination(href, modules, { signal, prefetch: true })',
   ],
   [
     storePath,
-    'prefetchedResult.ok && prefetchedResult.prefetchExpiresAt !== undefined',
-    'true && prefetchedResult.prefetchExpiresAt !== undefined',
+    'prefetchedResult.ok &&\n            prefetchedResult.prefetchExpiresAt !== undefined',
+    'true &&\n            prefetchedResult.prefetchExpiresAt !== undefined',
   ],
   [storePath, 'Date.now() < prefetchedResult.prefetchExpiresAt', 'true'],
   [storePath, '      if (!result.ok) {', '      browser.pushState?.(destination.href);\n      if (!result.ok) {'],
@@ -288,8 +312,8 @@ it.each([
   [storePath, 'browser.go?.(approvedIndex - restoreFrom);', 'browser.replace(browser.currentHref());'],
   [
     storePath,
-    '|| restoringIndex !== null) && toSnapshotUrl(browser.currentHref()) !== snapshot.url;',
-    '|| restoringIndex !== null) && toSnapshotUrl(browser.currentHref()) === snapshot.url;',
+    '|| restoringIndex !== null) &&\n        toSnapshotUrl(browser.currentHref()) !== snapshot.url;',
+    '|| restoringIndex !== null) &&\n        toSnapshotUrl(browser.currentHref()) === snapshot.url;',
   ],
   [storePath, "new URL(browser.currentHref()), 'refresh'", "new URL('https://example.test/stale'), 'refresh'"],
   [
