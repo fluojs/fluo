@@ -3,24 +3,25 @@ import { isCompatibleDrizzleDatabaseHandle } from './database-brand.js';
 import { TransactionRollbackCapabilityError } from './result-rollback.js';
 
 type TransactionCapableDrizzle<TTransactionOptions = unknown> = {
-  transaction<T>(fn: () => Promise<T>, options?: TTransactionOptions, boundary?: TransactionBoundaryOptions<T>): Promise<T>;
+  transaction<T>(
+    fn: () => Promise<T>,
+    options?: TTransactionOptions,
+    boundary?: TransactionBoundaryOptions<T>,
+  ): Promise<T>;
 };
 
-type TransactionAccessor<THost, TTransactionOptions> = (
-  self: THost,
-) => TransactionCapableDrizzle<TTransactionOptions>;
+type TransactionAccessor<THost, TTransactionOptions> = (self: THost) => TransactionCapableDrizzle<TTransactionOptions>;
 
-type TransactionMethod<THost, TArgs extends unknown[], TResult> = (
-  this: THost,
-  ...args: TArgs
-) => Promise<TResult>;
+type TransactionMethod<THost, TArgs extends unknown[], TResult> = (this: THost, ...args: TArgs) => Promise<TResult>;
 
 function isTransactionCapableDrizzle<TTransactionOptions>(
   value: unknown,
 ): value is TransactionCapableDrizzle<TTransactionOptions> {
   return typeof (value as { transaction?: unknown } | null)?.transaction === 'function';
 }
-function findNestedTransactionTarget<TTransactionOptions>(value: unknown): TransactionCapableDrizzle<TTransactionOptions> | undefined {
+function findNestedTransactionTarget<TTransactionOptions>(
+  value: unknown,
+): TransactionCapableDrizzle<TTransactionOptions> | undefined {
   if (!value || (typeof value !== 'object' && typeof value !== 'function')) {
     return undefined;
   }
@@ -73,10 +74,11 @@ export function Transaction<THost, TTransactionOptions = unknown, TResult = unkn
   options?: TTransactionOptions,
   boundary?: TransactionBoundaryOptions<TResult>,
 ) {
-  const accessor = typeof accessorOrOptions === 'function'
-    ? accessorOrOptions as TransactionAccessor<THost, TTransactionOptions>
-    : undefined;
-  const transactionOptions = accessor ? options : accessorOrOptions as TTransactionOptions | undefined;
+  const accessor =
+    typeof accessorOrOptions === 'function'
+      ? (accessorOrOptions as TransactionAccessor<THost, TTransactionOptions>)
+      : undefined;
+  const transactionOptions = accessor ? options : (accessorOrOptions as TTransactionOptions | undefined);
 
   return <TArgs extends unknown[], TMethodResult extends TResult>(
     value: TransactionMethod<THost, TArgs, TMethodResult>,
@@ -87,7 +89,9 @@ export function Transaction<THost, TTransactionOptions = unknown, TResult = unkn
     }
 
     return async function transactionMethod(this: THost, ...args: TArgs): Promise<TMethodResult> {
-      const drizzleDatabase = accessor ? accessor(this) : resolveDefaultTransactionTarget<THost, TTransactionOptions>(this);
+      const drizzleDatabase = accessor
+        ? accessor(this)
+        : resolveDefaultTransactionTarget<THost, TTransactionOptions>(this);
 
       if (boundary?.shouldRollback && !isCompatibleDrizzleDatabaseHandle(drizzleDatabase)) {
         throw new TransactionRollbackCapabilityError();
@@ -97,11 +101,7 @@ export function Transaction<THost, TTransactionOptions = unknown, TResult = unkn
         throw new AfterCommitCapabilityError();
       }
 
-      return drizzleDatabase.transaction(
-        () => value.apply(this, args),
-        transactionOptions,
-        boundary,
-      );
+      return drizzleDatabase.transaction(() => value.apply(this, args), transactionOptions, boundary);
     };
   };
 }

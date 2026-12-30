@@ -40,8 +40,7 @@ describe('Drizzle concurrent transaction boundaries', () => {
     const database = {
       async transaction<T>(callback: (value: TransactionDatabase) => Promise<T>): Promise<T> {
         transactionCalls += 1;
-        const transactionDatabase =
-          transactionCalls === 1 ? firstTransactionDatabase : secondTransactionDatabase;
+        const transactionDatabase = transactionCalls === 1 ? firstTransactionDatabase : secondTransactionDatabase;
         events.push(`${transactionDatabase.id}:start`);
 
         try {
@@ -61,15 +60,12 @@ describe('Drizzle concurrent transaction boundaries', () => {
         }
       },
     };
-    const drizzle = new DrizzleDatabase<typeof database, TransactionDatabase>(
-      database,
-      async () => {
-        events.push('dispose:start');
-        disposeStarted.resolve();
-        await disposeRelease.promise;
-        events.push('dispose:done');
-      },
-    );
+    const drizzle = new DrizzleDatabase<typeof database, TransactionDatabase>(database, async () => {
+      events.push('dispose:start');
+      disposeStarted.resolve();
+      await disposeRelease.promise;
+      events.push('dispose:done');
+    });
 
     // When two request transactions overlap, the first settles, and shutdown aborts the second.
     const firstTransaction = drizzle.requestTransaction(async () => {
@@ -114,9 +110,7 @@ describe('Drizzle concurrent transaction boundaries', () => {
       expect(events).not.toContain('dispose:start');
 
       rollbackRelease.resolve();
-      await expect(secondTransaction).rejects.toThrow(
-        'Application shutdown interrupted an open request transaction.',
-      );
+      await expect(secondTransaction).rejects.toThrow('Application shutdown interrupted an open request transaction.');
       await disposeStarted.promise;
 
       // And the final status is 0 only after rollback settles, before disposal completes.
@@ -146,11 +140,7 @@ describe('Drizzle concurrent transaction boundaries', () => {
       secondRelease.resolve();
       rollbackRelease.resolve();
       disposeRelease.resolve();
-      await Promise.allSettled([
-        firstTransaction,
-        secondTransaction,
-        shutdown ?? drizzle.onApplicationShutdown(),
-      ]);
+      await Promise.allSettled([firstTransaction, secondTransaction, shutdown ?? drizzle.onApplicationShutdown()]);
     }
   });
 });

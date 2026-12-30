@@ -1,7 +1,8 @@
-type NativeTransactionParameters<TDatabase> =
-  TDatabase extends { transaction?: (...args: infer TParameters) => Promise<unknown> }
-    ? TParameters
-    : [];
+type NativeTransactionParameters<TDatabase> = TDatabase extends {
+  transaction?: (...args: infer TParameters) => Promise<unknown>;
+}
+  ? TParameters
+  : [];
 
 /**
  * Resolves the native callback handle, falling back to the root handle when there is no runner.
@@ -18,7 +19,6 @@ export type DefaultTransactionDatabase<TDatabase> =
  *
  * @internal
  */
-export type DefaultTransactionOptions<TDatabase> =
-  '1' extends keyof NativeTransactionParameters<TDatabase>
-    ? NativeTransactionParameters<TDatabase>[1]
-    : unknown;
+export type DefaultTransactionOptions<TDatabase> = '1' extends keyof NativeTransactionParameters<TDatabase>
+  ? NativeTransactionParameters<TDatabase>[1]
+  : unknown;

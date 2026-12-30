@@ -48,7 +48,10 @@ export type PrismaTransactionClient<TClient> = InferPrismaTransactionClient<TCli
 export interface PrismaClientLike<TTransactionClient = unknown, TTransactionOptions = unknown> {
   $connect?(): MaybePromise<void>;
   $disconnect?(): MaybePromise<void>;
-  $transaction?<T>(callback: PrismaTransactionCallback<TTransactionClient, T>, options?: TTransactionOptions): Promise<T>;
+  $transaction?<T>(
+    callback: PrismaTransactionCallback<TTransactionClient, T>,
+    options?: TTransactionOptions,
+  ): Promise<T>;
 }
 
 /**
@@ -109,7 +112,12 @@ export interface PrismaHandleProvider<
    * @param boundary Optional Fluo capability requirement and typed Result rollback predicate.
    * @returns The callback result after the request transaction finishes or the direct-execution fallback completes.
    */
-  requestTransaction<T>(fn: () => Promise<T>, signal?: AbortSignal, options?: TTransactionOptions, boundary?: TransactionBoundaryOptions<T>): Promise<T>;
+  requestTransaction<T>(
+    fn: () => Promise<T>,
+    signal?: AbortSignal,
+    options?: TTransactionOptions,
+    boundary?: TransactionBoundaryOptions<T>,
+  ): Promise<T>;
   /**
    * Opens an interactive transaction boundary around `fn`.
    *
@@ -118,5 +126,9 @@ export interface PrismaHandleProvider<
    * @param boundary Optional Fluo capability requirement and typed Result rollback predicate.
    * @returns The callback result after the transaction finishes or the direct-execution fallback completes.
    */
-  transaction<T>(fn: () => Promise<T>, options?: TTransactionOptions, boundary?: TransactionBoundaryOptions<T>): Promise<T>;
+  transaction<T>(
+    fn: () => Promise<T>,
+    options?: TTransactionOptions,
+    boundary?: TransactionBoundaryOptions<T>,
+  ): Promise<T>;
 }

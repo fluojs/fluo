@@ -365,12 +365,20 @@ describe('@fluojs/prisma', () => {
     const usersClient = {
       async $connect() {},
       async $disconnect() {},
-      user: { async findUnique() { return { id: 'user-1' }; } },
+      user: {
+        async findUnique() {
+          return { id: 'user-1' };
+        },
+      },
     };
     const analyticsClient = {
       async $connect() {},
       async $disconnect() {},
-      report: { async findUnique() { return { id: 'report-1' }; } },
+      report: {
+        async findUnique() {
+          return { id: 'report-1' };
+        },
+      },
     };
 
     @Inject(getPrismaServiceToken('users'), getPrismaServiceToken('analytics'))
@@ -437,9 +445,9 @@ describe('@fluojs/prisma', () => {
     expect(() => PrismaModule.forRoot({ name: '   ', client })).toThrow(
       'PrismaModule name must be a non-empty string when provided.',
     );
-    expect(() =>
-      PrismaModule.forRoot({ client: null as unknown as typeof client }),
-    ).toThrow('PrismaModule requires a client option.');
+    expect(() => PrismaModule.forRoot({ client: null as unknown as typeof client })).toThrow(
+      'PrismaModule requires a client option.',
+    );
   });
 
   it('keeps named client lifecycle hooks isolated per registration', async () => {
@@ -764,20 +772,12 @@ describe('@fluojs/prisma', () => {
     const app = await FluoFactory.create(AppModule);
     const prisma = await app.container.resolve(PrismaService<typeof client, typeof transactionClient>);
 
-    const openTransaction = prisma.requestTransaction(
-      async () => new Promise<never>(() => undefined),
-    );
+    const openTransaction = prisma.requestTransaction(async () => new Promise<never>(() => undefined));
 
     await app.close();
 
     await expect(openTransaction).rejects.toThrow('Application shutdown interrupted an open request transaction.');
-    expect(events).toEqual([
-      'connect',
-      'transaction:start',
-      'transaction:rollback',
-      'transaction:end',
-      'disconnect',
-    ]);
+    expect(events).toEqual(['connect', 'transaction:start', 'transaction:rollback', 'transaction:end', 'disconnect']);
   });
 
   it('waits for delayed request transaction settlement before disconnecting on shutdown', async () => {
@@ -869,68 +869,69 @@ describe('@fluojs/prisma', () => {
     }
   });
 
-  it.each([true, false])('settles the runner callback before its commit branch (caller cancelled: %s)', async (cancel) => {
-    const events: string[] = [];
-    const transactionClient = {};
-    let notifyCallbackEntered = () => {};
-    const callbackEntered = new Promise<void>((resolve) => {
-      notifyCallbackEntered = resolve;
-    });
-    let releaseCallback = () => {};
-    const callbackBarrier = new Promise<void>((resolve) => {
-      releaseCallback = resolve;
-    });
-    const client = {
-      async $connect() {},
-      async $disconnect() {},
-      async $transaction<T>(callback: (value: typeof transactionClient) => Promise<T>): Promise<T> {
-        try {
-          const value = await callback(transactionClient);
-          events.push('runner:commit');
-          return value;
-        } catch (error) {
-          events.push('runner:rejected');
-          throw error;
-        } finally {
-          events.push('runner:settled');
-        }
-      },
-    };
-    const prisma = new PrismaService<typeof client, typeof transactionClient>(client);
-    const caller = new AbortController();
-    caller.signal.addEventListener('abort', (event) => event.stopImmediatePropagation(), { once: true });
-    const pending = prisma.requestTransaction(async () => {
-      notifyCallbackEntered();
-      await callbackBarrier;
-      return 'completed';
-    }, caller.signal);
-    const outcome = cancel
-      ? expect(pending).rejects.toMatchObject({ name: 'AbortError' })
-      : expect(pending).resolves.toBe('completed');
-    let timeout: ReturnType<typeof setTimeout> | undefined;
-
-    try {
-      const deadline = new Promise<never>((_resolve, reject) => {
-        timeout = setTimeout(() => reject(new Error('Request callback did not settle before the deadline.')), 2_000);
+  it.each([true, false])(
+    'settles the runner callback before its commit branch (caller cancelled: %s)',
+    async (cancel) => {
+      const events: string[] = [];
+      const transactionClient = {};
+      let notifyCallbackEntered = () => {};
+      const callbackEntered = new Promise<void>((resolve) => {
+        notifyCallbackEntered = resolve;
       });
-      await Promise.race([callbackEntered, deadline]);
-      expect(events).toEqual([]);
-      if (cancel) {
-        caller.abort({});
-      } else {
-        releaseCallback();
-      }
-      await Promise.race([outcome, deadline]);
+      let releaseCallback = () => {};
+      const callbackBarrier = new Promise<void>((resolve) => {
+        releaseCallback = resolve;
+      });
+      const client = {
+        async $connect() {},
+        async $disconnect() {},
+        async $transaction<T>(callback: (value: typeof transactionClient) => Promise<T>): Promise<T> {
+          try {
+            const value = await callback(transactionClient);
+            events.push('runner:commit');
+            return value;
+          } catch (error) {
+            events.push('runner:rejected');
+            throw error;
+          } finally {
+            events.push('runner:settled');
+          }
+        },
+      };
+      const prisma = new PrismaService<typeof client, typeof transactionClient>(client);
+      const caller = new AbortController();
+      caller.signal.addEventListener('abort', (event) => event.stopImmediatePropagation(), { once: true });
+      const pending = prisma.requestTransaction(async () => {
+        notifyCallbackEntered();
+        await callbackBarrier;
+        return 'completed';
+      }, caller.signal);
+      const outcome = cancel
+        ? expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+        : expect(pending).resolves.toBe('completed');
+      let timeout: ReturnType<typeof setTimeout> | undefined;
 
-      expect(events).toEqual(cancel
-        ? ['runner:rejected', 'runner:settled']
-        : ['runner:commit', 'runner:settled']);
-    } finally {
-      clearTimeout(timeout);
-      releaseCallback();
-      await Promise.allSettled([pending, outcome]);
-    }
-  });
+      try {
+        const deadline = new Promise<never>((_resolve, reject) => {
+          timeout = setTimeout(() => reject(new Error('Request callback did not settle before the deadline.')), 2_000);
+        });
+        await Promise.race([callbackEntered, deadline]);
+        expect(events).toEqual([]);
+        if (cancel) {
+          caller.abort({});
+        } else {
+          releaseCallback();
+        }
+        await Promise.race([outcome, deadline]);
+
+        expect(events).toEqual(cancel ? ['runner:rejected', 'runner:settled'] : ['runner:commit', 'runner:settled']);
+      } finally {
+        clearTimeout(timeout);
+        releaseCallback();
+        await Promise.allSettled([pending, outcome]);
+      }
+    },
+  );
 
   it('runs nested request and service transactions through a single transaction boundary', async () => {
     let transactionCalls = 0;
@@ -957,9 +958,7 @@ describe('@fluojs/prisma', () => {
     const app = await FluoFactory.create(AppModule);
     const prisma = await app.container.resolve(PrismaService<typeof client, typeof transactionClient>);
 
-    await expect(
-      prisma.requestTransaction(async () => prisma.transaction(async () => 'ok')),
-    ).resolves.toBe('ok');
+    await expect(prisma.requestTransaction(async () => prisma.transaction(async () => 'ok'))).resolves.toBe('ok');
     expect(transactionCalls).toBe(1);
 
     await app.close();
@@ -1063,9 +1062,9 @@ describe('@fluojs/prisma', () => {
     const prisma = new PrismaService<typeof client, typeof transactionClient, { signal?: AbortSignal }>(client);
     const requestAbortController = new AbortController();
 
-    await expect(
-      prisma.requestTransaction(async () => prisma.current(), requestAbortController.signal),
-    ).resolves.toBe(transactionClient);
+    await expect(prisma.requestTransaction(async () => prisma.current(), requestAbortController.signal)).resolves.toBe(
+      transactionClient,
+    );
 
     expect(optionsCalls[0]?.signal).toBeDefined();
   });
@@ -1119,9 +1118,7 @@ describe('@fluojs/prisma', () => {
     const prisma = new PrismaService<typeof client, typeof transactionClient, { isolationLevel: string }>(client);
 
     await expect(
-      prisma.transaction(
-        async () => prisma.transaction(async () => 'never', { isolationLevel: 'serializable' }),
-      ),
+      prisma.transaction(async () => prisma.transaction(async () => 'never', { isolationLevel: 'serializable' })),
     ).rejects.toThrow(
       'Nested Prisma transaction options are not supported because the active transaction context is reused.',
     );
@@ -1144,9 +1141,10 @@ describe('@fluojs/prisma', () => {
 
     await expect(
       prisma.requestTransaction(
-        async () => prisma.requestTransaction(async () => 'never', requestAbortController.signal, {
-          isolationLevel: 'serializable',
-        }),
+        async () =>
+          prisma.requestTransaction(async () => 'never', requestAbortController.signal, {
+            isolationLevel: 'serializable',
+          }),
         requestAbortController.signal,
       ),
     ).rejects.toThrow(
@@ -1315,7 +1313,9 @@ describe('@fluojs/prisma', () => {
         notifyShutdownStarted();
         return originalShutdown();
       });
-      restoreShutdownHook = () => { shutdownHook.mockRestore(); };
+      restoreShutdownHook = () => {
+        shutdownHook.mockRestore();
+      };
       let transactionStarted!: () => void;
       const transactionReady = new Promise<void>((resolve) => {
         transactionStarted = resolve;
@@ -1388,18 +1388,21 @@ describe('@fluojs/prisma', () => {
       await callbackStarted;
       drainObserver = observeActiveTransactionBoundaryDrain(prisma);
       shutdown = app.close();
-      await expect(Promise.race([
-        drainObserver.drainStarted.then(() => 'drain'),
-        shutdown.then(() => 'shutdown'),
-      ])).resolves.toBe('drain');
+      await expect(
+        Promise.race([drainObserver.drainStarted.then(() => 'drain'), shutdown.then(() => 'shutdown')]),
+      ).resolves.toBe('drain');
       expect(events).toEqual(['connect', 'manual:callback-start']);
       expect(prisma.createPlatformStatusSnapshot().details).toMatchObject({
         activeTransactionBoundaries: 1,
         lifecycleState: 'shutting-down',
       });
       const late = vi.fn(async () => 'late');
-      await expect(prisma.transaction(late)).rejects.toThrow('Prisma transaction boundaries are not available during shutdown.');
-      await expect(prisma.requestTransaction(late)).rejects.toThrow('Prisma request transactions are not available during shutdown.');
+      await expect(prisma.transaction(late)).rejects.toThrow(
+        'Prisma transaction boundaries are not available during shutdown.',
+      );
+      await expect(prisma.requestTransaction(late)).rejects.toThrow(
+        'Prisma request transactions are not available during shutdown.',
+      );
       expect(late).not.toHaveBeenCalled();
 
       releaseCallback();
@@ -1469,18 +1472,21 @@ describe('@fluojs/prisma', () => {
       const prisma = await app.container.resolve(PrismaService<typeof client>);
       drainObserver = observeActiveTransactionBoundaryDrain(prisma);
       shutdown = app.close();
-      await expect(Promise.race([
-        drainObserver.drainStarted.then(() => 'drain'),
-        shutdown.then(() => 'shutdown'),
-      ])).resolves.toBe('drain');
+      await expect(
+        Promise.race([drainObserver.drainStarted.then(() => 'drain'), shutdown.then(() => 'shutdown')]),
+      ).resolves.toBe('drain');
       expect(events).toEqual(['connect', 'service:callback-start']);
       expect(prisma.createPlatformStatusSnapshot().details).toMatchObject({
         activeTransactionBoundaries: 1,
         lifecycleState: 'shutting-down',
       });
       const late = vi.fn(async () => 'late');
-      await expect(prisma.transaction(late)).rejects.toThrow('Prisma transaction boundaries are not available during shutdown.');
-      await expect(prisma.requestTransaction(late)).rejects.toThrow('Prisma request transactions are not available during shutdown.');
+      await expect(prisma.transaction(late)).rejects.toThrow(
+        'Prisma transaction boundaries are not available during shutdown.',
+      );
+      await expect(prisma.requestTransaction(late)).rejects.toThrow(
+        'Prisma request transactions are not available during shutdown.',
+      );
       expect(late).not.toHaveBeenCalled();
 
       releaseCallback();
@@ -1911,12 +1917,48 @@ describe('@fluojs/prisma', () => {
 
 describe('PrismaModule registration ownership', () => {
   it.each([
-    { entry: 'app', policy: undefined, kinds: ['static', 'static'], names: [undefined, undefined], label: 'unnamed default' },
-    { entry: 'context', policy: 'warn', kinds: ['static', 'static'], names: [' analytics ', 'analytics'], label: '"analytics"' },
-    { entry: 'app', policy: 'ignore', kinds: ['static', 'async'], names: [' analytics ', 'analytics'], label: '"analytics"' },
-    { entry: 'context', policy: undefined, kinds: ['async', 'static'], names: ['analytics', ' analytics '], label: '"analytics"' },
-    { entry: 'context', policy: 'ignore', kinds: ['async', 'async'], names: [' analytics ', 'analytics'], label: '"analytics"' },
-    { entry: 'app', policy: 'throw', kinds: ['async', 'async'], names: [' analytics ', 'analytics'], label: '"analytics"' },
+    {
+      entry: 'app',
+      policy: undefined,
+      kinds: ['static', 'static'],
+      names: [undefined, undefined],
+      label: 'unnamed default',
+    },
+    {
+      entry: 'context',
+      policy: 'warn',
+      kinds: ['static', 'static'],
+      names: [' analytics ', 'analytics'],
+      label: '"analytics"',
+    },
+    {
+      entry: 'app',
+      policy: 'ignore',
+      kinds: ['static', 'async'],
+      names: [' analytics ', 'analytics'],
+      label: '"analytics"',
+    },
+    {
+      entry: 'context',
+      policy: undefined,
+      kinds: ['async', 'static'],
+      names: ['analytics', ' analytics '],
+      label: '"analytics"',
+    },
+    {
+      entry: 'context',
+      policy: 'ignore',
+      kinds: ['async', 'async'],
+      names: [' analytics ', 'analytics'],
+      label: '"analytics"',
+    },
+    {
+      entry: 'app',
+      policy: 'throw',
+      kinds: ['async', 'async'],
+      names: [' analytics ', 'analytics'],
+      label: '"analytics"',
+    },
   ] as const)(
     'rejects $kinds collisions for $label in $entry ($policy) without running Prisma resources',
     async ({ entry, policy, kinds, names, label }) => {
@@ -1933,9 +1975,11 @@ describe('PrismaModule registration ownership', () => {
         events.push('factory');
         return { client };
       };
-      const [first, second] = kinds.map((kind, index) => kind === 'static'
-        ? PrismaModule.forRoot({ client, name: names[index] })
-        : PrismaModule.forRootAsync({ name: names[index], useFactory }));
+      const [first, second] = kinds.map((kind, index) =>
+        kind === 'static'
+          ? PrismaModule.forRoot({ client, name: names[index] })
+          : PrismaModule.forRootAsync({ name: names[index], useFactory }),
+      );
 
       class FirstFeature {}
       class SecondFeature {}
@@ -1947,13 +1991,16 @@ describe('PrismaModule registration ownership', () => {
       });
 
       const options = policy === undefined ? {} : { duplicateProviderPolicy: policy };
-      const boot = entry === 'app'
-        ? FluoFactory.create(AppModule, options)
-        : FluoFactory.createApplicationContext(AppModule, options);
+      const boot =
+        entry === 'app'
+          ? FluoFactory.create(AppModule, options)
+          : FluoFactory.createApplicationContext(AppModule, options);
 
-      await expect(boot.then((app) => app.close())).rejects.toThrow(policy === 'throw'
-        ? /Duplicate provider token/
-        : `Duplicate Prisma registration for ${label}. Remove the duplicate registration or use a unique name.`);
+      await expect(boot.then((app) => app.close())).rejects.toThrow(
+        policy === 'throw'
+          ? /Duplicate provider token/
+          : `Duplicate Prisma registration for ${label}. Remove the duplicate registration or use a unique name.`,
+      );
       expect(events).toEqual([]);
     },
   );
@@ -2019,7 +2066,8 @@ describe('PrismaModule registration ownership', () => {
   it('isolates a failed app from independent apps sharing the same named async registration', async () => {
     const firstClient = { $connect: vi.fn(async () => {}), $disconnect: vi.fn(async () => {}) };
     const secondClient = { $connect: vi.fn(async () => {}), $disconnect: vi.fn(async () => {}) };
-    const useFactory = vi.fn(() => ({ client: firstClient }))
+    const useFactory = vi
+      .fn(() => ({ client: firstClient }))
       .mockReturnValueOnce({ client: firstClient })
       .mockReturnValueOnce({ client: secondClient });
     const registration = PrismaModule.forRootAsync({ name: 'analytics', useFactory });
@@ -2033,8 +2081,9 @@ describe('PrismaModule registration ownership', () => {
 
     const firstApp = await FluoFactory.createApplicationContext(ValidApp);
     try {
-      await expect(FluoFactory.createApplicationContext(InvalidApp).then((app) => app.close()))
-        .rejects.toThrow('Duplicate Prisma registration for "analytics"');
+      await expect(FluoFactory.createApplicationContext(InvalidApp).then((app) => app.close())).rejects.toThrow(
+        'Duplicate Prisma registration for "analytics"',
+      );
       expect(firstClient.$disconnect).not.toHaveBeenCalled();
       expect(secondClient.$connect).not.toHaveBeenCalled();
       expect(secondClient.$disconnect).not.toHaveBeenCalled();
@@ -2390,8 +2439,6 @@ describe('PrismaModule.forRootAsync', () => {
 
     defineModule(AppModule, { imports: [prismaModule] });
 
-    await expect(FluoFactory.create(AppModule)).rejects.toThrow(
-      'PrismaModule requires a client option.',
-    );
+    await expect(FluoFactory.create(AppModule)).rejects.toThrow('PrismaModule requires a client option.');
   });
 });

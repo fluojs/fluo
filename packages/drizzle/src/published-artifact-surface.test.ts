@@ -72,7 +72,9 @@ function createDeclarationConsumerProgram(
   sources: Readonly<Record<string, string>>,
   options: { readonly skipLibCheck?: boolean; readonly createProgram?: DeclarationProgramFactory } = {},
 ): ts.Program {
-  const entries = new Map(Object.entries(sources).map(([name, source]) => [resolve(packageRootPath, 'dist', name), source]));
+  const entries = new Map(
+    Object.entries(sources).map(([name, source]) => [resolve(packageRootPath, 'dist', name), source]),
+  );
   const compilerOptions: ts.CompilerOptions = {
     declaration: false,
     module: ts.ModuleKind.ESNext,
@@ -98,12 +100,17 @@ function createDeclarationConsumerProgram(
   return (options.createProgram ?? ts.createProgram)([...entries.keys()], compilerOptions, host);
 }
 
-function collectRemovedDeclarationImportDiagnostics(createProgram?: DeclarationProgramFactory): readonly ts.Diagnostic[] {
-  const program = createDeclarationConsumerProgram({
-    '__fluo-removed-public-consumer__.ts': removedPublicSurfaces
-      .map((surface) => `import { ${surface} } from './index.js';`)
-      .join('\n'),
-  }, { createProgram });
+function collectRemovedDeclarationImportDiagnostics(
+  createProgram?: DeclarationProgramFactory,
+): readonly ts.Diagnostic[] {
+  const program = createDeclarationConsumerProgram(
+    {
+      '__fluo-removed-public-consumer__.ts': removedPublicSurfaces
+        .map((surface) => `import { ${surface} } from './index.js';`)
+        .join('\n'),
+    },
+    { createProgram },
+  );
 
   return ts.getPreEmitDiagnostics(program);
 }
@@ -179,15 +186,16 @@ describe('@fluojs/drizzle published artifact surface', () => {
   });
 
   it('publishes a facade that rejects libSQL batch but preserves select, raw batch, and wrapper types', () => {
-    const program = createDeclarationConsumerProgram({
-      'facade-invalid.ts': `${libsqlConsumer}
+    const program = createDeclarationConsumerProgram(
+      {
+        'facade-invalid.ts': `${libsqlConsumer}
 facade.batch([facade.select().from(entries)]);
 `,
-      'delegates-invalid.ts': `${delegatesConsumer}
+        'delegates-invalid.ts': `${delegatesConsumer}
 facade.lookup('root-only');
 facade.rollback();
 `,
-      'facade-valid.ts': `${libsqlConsumer}
+        'facade-valid.ts': `${libsqlConsumer}
 type Equal<A, B> =
   (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false;
 declare function exact<T extends true>(): void;
@@ -206,21 +214,25 @@ exact<Equal<ReturnType<typeof facade.current>, Root | NativeTransaction>>();
 exact<Equal<typeof transaction, Promise<number>>>();
 exact<Equal<typeof request, Promise<string>>>();
 `,
-      'delegates-valid.ts': `${delegatesConsumer}
+        'delegates-valid.ts': `${delegatesConsumer}
 const result: number | string = facade.lookup('shared');
 declare const fake: DrizzleDatabaseFacade<{ ping(): 'ready' }>;
 const status: 'ready' = fake.ping();
 `,
-    // Match the workspace consumer policy: Drizzle ORM also loads declarations for optional dialects.
-    }, { skipLibCheck: true });
+        // Match the workspace consumer policy: Drizzle ORM also loads declarations for optional dialects.
+      },
+      { skipLibCheck: true },
+    );
 
     const diagnostics = ts.getPreEmitDiagnostics(program);
-    expect(diagnostics.map(({ code, file, start, length, messageText }) => ({
-      code,
-      file: file && resolve(file.fileName),
-      token: file && start !== undefined && length !== undefined ? file.text.slice(start, start + length) : undefined,
-      message: ts.flattenDiagnosticMessageText(messageText, '\n'),
-    }))).toEqual([
+    expect(
+      diagnostics.map(({ code, file, start, length, messageText }) => ({
+        code,
+        file: file && resolve(file.fileName),
+        token: file && start !== undefined && length !== undefined ? file.text.slice(start, start + length) : undefined,
+        message: ts.flattenDiagnosticMessageText(messageText, '\n'),
+      })),
+    ).toEqual([
       {
         code: 2345,
         file: resolve(packageRootPath, 'dist/delegates-invalid.ts'),

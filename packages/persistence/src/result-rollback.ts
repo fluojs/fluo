@@ -1,7 +1,4 @@
-import {
-  TransactionRollbackOnlyError,
-  TransactionRollbackUnconfirmedError,
-} from './transaction.js';
+import { TransactionRollbackOnlyError, TransactionRollbackUnconfirmedError } from './transaction.js';
 
 export {
   TransactionRollbackCapabilityError,
@@ -29,7 +26,10 @@ export interface TransactionRollbackObserver {
  * @param callback Native invocation, including callback attempts and native settlement.
  * @returns The original native invocation outcome after observation scope settlement.
  */
-export function observeRollback<T>(observer: TransactionRollbackObserver | undefined, callback: () => Promise<T>): Promise<T> {
+export function observeRollback<T>(
+  observer: TransactionRollbackObserver | undefined,
+  callback: () => Promise<T>,
+): Promise<T> {
   return observer ? observer.run(callback) : callback();
 }
 
@@ -57,7 +57,10 @@ export function evaluateResult<T>(owner: RollbackOwner, value: T, shouldRollback
 export class ResultBoundary<T> {
   private failure?: { readonly value: T; readonly error: TransactionRollbackOnlyError };
 
-  constructor(private readonly owner: RollbackOwner, private readonly shouldRollback?: (value: T) => boolean) {}
+  constructor(
+    private readonly owner: RollbackOwner,
+    private readonly shouldRollback?: (value: T) => boolean,
+  ) {}
 
   evaluate(value: T): T {
     const { shouldRollback } = this;
@@ -75,7 +78,8 @@ export class ResultBoundary<T> {
   async recover(error: unknown): Promise<T> {
     if (!this.owner.rollbackOnly || error !== this.owner.rollbackOnly) throw error;
     if (!this.owner.observation) throw new TransactionRollbackUnconfirmedError({ cause: error });
-    if (await this.owner.observation.confirmRollback() !== true) throw new TransactionRollbackUnconfirmedError({ cause: error });
+    if ((await this.owner.observation.confirmRollback()) !== true)
+      throw new TransactionRollbackUnconfirmedError({ cause: error });
     if (this.failure && error === this.failure.error) return this.failure.value;
     throw error;
   }

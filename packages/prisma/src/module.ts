@@ -4,11 +4,7 @@ import type { FactoryProvider, Provider, ValueProvider } from '@fluojs/di';
 
 import { definePrismaModule, type PrismaModuleType } from './integration.js';
 import { createPrismaServiceFacade, PrismaService } from './service.js';
-import {
-  getPrismaClientToken,
-  getPrismaOptionsToken,
-  getPrismaServiceToken,
-} from './tokens.js';
+import { getPrismaClientToken, getPrismaOptionsToken, getPrismaServiceToken } from './tokens.js';
 import type {
   InferPrismaTransactionClient,
   InferPrismaTransactionOptions,
@@ -39,7 +35,9 @@ export type PrismaAsyncModuleOptions<
   TClient extends PrismaClientLike<TTransactionClient, TTransactionOptions>,
   TTransactionClient,
   TTransactionOptions,
-> = AsyncModuleOptions<Omit<PrismaModuleOptions<TClient, TTransactionClient, TTransactionOptions>, 'global' | 'name'>> & {
+> = AsyncModuleOptions<
+  Omit<PrismaModuleOptions<TClient, TTransactionClient, TTransactionOptions>, 'global' | 'name'>
+> & {
   global?: boolean;
   name?: string;
 };
@@ -122,10 +120,7 @@ function createPrismaRuntimeProviders<
   TClient extends PrismaClientLike<TTransactionClient, TTransactionOptions>,
   TTransactionClient,
   TTransactionOptions,
->(
-  normalizedOptionsProvider: FactoryProvider | ValueProvider,
-  name?: string,
-): Provider[] {
+>(normalizedOptionsProvider: FactoryProvider | ValueProvider, name?: string): Provider[] {
   const normalizedOptionsToken = getPrismaNormalizedOptionsToken(name);
   const clientToken = getPrismaClientToken(name);
   const optionsToken = getPrismaOptionsToken(name);
@@ -152,10 +147,10 @@ function createPrismaRuntimeProviders<
     },
     'useFactory' in normalizedOptionsProvider
       ? {
-        ...normalizedOptionsProvider,
-        inject: [guardToken, ...normalizedOptionsProvider.inject ?? []],
-        useFactory: (_guard: unknown, ...deps: unknown[]) => normalizedOptionsProvider.useFactory(...deps),
-      }
+          ...normalizedOptionsProvider,
+          inject: [guardToken, ...(normalizedOptionsProvider.inject ?? [])],
+          useFactory: (_guard: unknown, ...deps: unknown[]) => normalizedOptionsProvider.useFactory(...deps),
+        }
       : normalizedOptionsProvider,
     {
       inject: [guardToken, normalizedOptionsToken],
@@ -167,28 +162,32 @@ function createPrismaRuntimeProviders<
       inject: [normalizedOptionsToken],
       provide: optionsToken,
       useFactory: (options: unknown) => ({
-        ...((options as PrismaRuntimeOptions).rollbackObserver && { rollbackObserver: (options as PrismaRuntimeOptions).rollbackObserver }),
-        strictTransactions:
-          (options as NormalizedPrismaModuleOptions<TClient, TTransactionClient, TTransactionOptions>).strictTransactions,
+        ...((options as PrismaRuntimeOptions).rollbackObserver && {
+          rollbackObserver: (options as PrismaRuntimeOptions).rollbackObserver,
+        }),
+        strictTransactions: (options as NormalizedPrismaModuleOptions<TClient, TTransactionClient, TTransactionOptions>)
+          .strictTransactions,
       }),
     },
     ...(name === undefined
       ? [
-        createPrismaServiceProvider<TClient, TTransactionClient, TTransactionOptions>(
-          PrismaService,
-          [guardToken, clientToken, optionsToken],
-        ),
-        {
-          provide: getPrismaServiceToken(),
-          useExisting: PrismaService,
-        },
-      ]
+          createPrismaServiceProvider<TClient, TTransactionClient, TTransactionOptions>(PrismaService, [
+            guardToken,
+            clientToken,
+            optionsToken,
+          ]),
+          {
+            provide: getPrismaServiceToken(),
+            useExisting: PrismaService,
+          },
+        ]
       : [
-        createPrismaServiceProvider<TClient, TTransactionClient, TTransactionOptions>(
-          getPrismaServiceToken(name),
-          [guardToken, clientToken, optionsToken],
-        ),
-      ]),
+          createPrismaServiceProvider<TClient, TTransactionClient, TTransactionOptions>(getPrismaServiceToken(name), [
+            guardToken,
+            clientToken,
+            optionsToken,
+          ]),
+        ]),
   ];
 }
 
@@ -207,34 +206,34 @@ export class PrismaModule {
     TClient extends PrismaClientLike<TTransactionClient, TTransactionOptions>,
     TTransactionClient = InferPrismaTransactionClient<TClient>,
     TTransactionOptions = InferPrismaTransactionOptions<TClient>,
-  >(
-    options: PrismaModuleOptions<TClient, TTransactionClient, TTransactionOptions>,
-  ): PrismaModuleType {
+  >(options: PrismaModuleOptions<TClient, TTransactionClient, TTransactionOptions>): PrismaModuleType {
     const normalizedOptions = normalizePrismaModuleOptions(options);
 
     if (normalizedOptions.name !== undefined && normalizedOptions.global) {
       throw new Error('Named Prisma registrations are scoped and cannot be registered globally.');
     }
 
-    return definePrismaModule({
-      exports: normalizedOptions.name === undefined
-        ? [
-          PrismaService,
-          getPrismaServiceToken(),
-          getPrismaClientToken(),
-          getPrismaOptionsToken(),
-        ]
-        : [
-          getPrismaServiceToken(normalizedOptions.name),
-          getPrismaClientToken(normalizedOptions.name),
-          getPrismaOptionsToken(normalizedOptions.name),
-        ],
-      global: normalizedOptions.name === undefined ? normalizedOptions.global : false,
-      providers: createPrismaRuntimeProviders<TClient, TTransactionClient, TTransactionOptions>({
-        provide: getPrismaNormalizedOptionsToken(normalizedOptions.name),
-        useValue: normalizedOptions,
-      }, normalizedOptions.name),
-    }, 'PrismaRootModuleDefinition');
+    return definePrismaModule(
+      {
+        exports:
+          normalizedOptions.name === undefined
+            ? [PrismaService, getPrismaServiceToken(), getPrismaClientToken(), getPrismaOptionsToken()]
+            : [
+                getPrismaServiceToken(normalizedOptions.name),
+                getPrismaClientToken(normalizedOptions.name),
+                getPrismaOptionsToken(normalizedOptions.name),
+              ],
+        global: normalizedOptions.name === undefined ? normalizedOptions.global : false,
+        providers: createPrismaRuntimeProviders<TClient, TTransactionClient, TTransactionOptions>(
+          {
+            provide: getPrismaNormalizedOptionsToken(normalizedOptions.name),
+            useValue: normalizedOptions,
+          },
+          normalizedOptions.name,
+        ),
+      },
+      'PrismaRootModuleDefinition',
+    );
   }
 
   /**
@@ -248,9 +247,7 @@ export class PrismaModule {
     TClient extends PrismaClientLike<TTransactionClient, TTransactionOptions>,
     TTransactionClient = InferPrismaTransactionClient<TClient>,
     TTransactionOptions = InferPrismaTransactionOptions<TClient>,
-  >(
-    options: PrismaAsyncModuleOptions<TClient, TTransactionClient, TTransactionOptions>,
-  ): PrismaModuleType {
+  >(options: PrismaAsyncModuleOptions<TClient, TTransactionClient, TTransactionOptions>): PrismaModuleType {
     const factory = options.useFactory;
     const normalizedName = normalizePrismaRegistrationName(options.name);
 
@@ -273,17 +270,23 @@ export class PrismaModule {
       },
     };
 
-    return definePrismaModule({
-      exports: normalizedName === undefined
-        ? [
-          PrismaService,
-          getPrismaServiceToken(),
-          getPrismaClientToken(),
-          getPrismaOptionsToken(),
-        ]
-        : [getPrismaServiceToken(normalizedName), getPrismaClientToken(normalizedName), getPrismaOptionsToken(normalizedName)],
-      global: normalizedName === undefined ? options.global ?? false : false,
-      providers: createPrismaRuntimeProviders<TClient, TTransactionClient, TTransactionOptions>(normalizedOptionsProvider, normalizedName),
-    }, 'PrismaAsyncModuleDefinition');
+    return definePrismaModule(
+      {
+        exports:
+          normalizedName === undefined
+            ? [PrismaService, getPrismaServiceToken(), getPrismaClientToken(), getPrismaOptionsToken()]
+            : [
+                getPrismaServiceToken(normalizedName),
+                getPrismaClientToken(normalizedName),
+                getPrismaOptionsToken(normalizedName),
+              ],
+        global: normalizedName === undefined ? (options.global ?? false) : false,
+        providers: createPrismaRuntimeProviders<TClient, TTransactionClient, TTransactionOptions>(
+          normalizedOptionsProvider,
+          normalizedName,
+        ),
+      },
+      'PrismaAsyncModuleDefinition',
+    );
   }
 }

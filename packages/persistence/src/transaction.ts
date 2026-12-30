@@ -38,7 +38,7 @@ export class AfterCommitError extends AggregateError {
   constructor(results: readonly PromiseSettledResult<void>[]) {
     const snapshot = results.map((result) => ({ ...result }));
     super(
-      snapshot.flatMap((result) => result.status === 'rejected' ? [result.reason] : []),
+      snapshot.flatMap((result) => (result.status === 'rejected' ? [result.reason] : [])),
       'Transaction committed, but one or more afterCommit hooks failed.',
     );
     this.results = snapshot;

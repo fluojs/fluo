@@ -8,19 +8,36 @@ describe('drizzle rollback observation module registration', () => {
     const marker = new Error('configured observer reached');
     const events: string[] = [];
     const rollbackObserver: TransactionRollbackObserver = {
-      run: <T>(callback: () => Promise<T>): Promise<T> => { events.push('observe'); return callback(); },
-      beginAttempt() { events.push('attempt'); throw marker; },
+      run: <T>(callback: () => Promise<T>): Promise<T> => {
+        events.push('observe');
+        return callback();
+      },
+      beginAttempt() {
+        events.push('attempt');
+        throw marker;
+      },
     };
     const options = { database: native, rollbackObserver };
-    const registration = mode === 'sync' ? DrizzleModule.forRoot<typeof native, object>(options) : DrizzleModule.forRootAsync<typeof native, object, unknown>({ useFactory: async () => options });
+    const registration =
+      mode === 'sync'
+        ? DrizzleModule.forRoot<typeof native, object>(options)
+        : DrizzleModule.forRootAsync<typeof native, object, unknown>({ useFactory: async () => options });
     class AppModule {}
     defineModule(AppModule, { imports: [registration] });
     const app = await FluoFactory.create(AppModule);
     try {
       const wrapper = await app.container.resolve(DrizzleDatabase);
       let callbacks = 0;
-      await expect(wrapper.transaction(async () => { callbacks++; return false; }, undefined, { shouldRollback: () => true }))
-        .rejects.toBe(marker);
+      await expect(
+        wrapper.transaction(
+          async () => {
+            callbacks++;
+            return false;
+          },
+          undefined,
+          { shouldRollback: () => true },
+        ),
+      ).rejects.toBe(marker);
       expect(callbacks).toBe(0);
       expect(events).toEqual(['observe', 'attempt']);
     } finally {

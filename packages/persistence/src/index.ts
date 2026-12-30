@@ -7,10 +7,7 @@ export {
   TransactionRollbackOnlyError,
   TransactionRollbackUnconfirmedError,
 } from './transaction.js';
-export type {
-  TransactionRollbackObservation,
-  TransactionRollbackObserver,
-} from './result-rollback.js';
+export type { TransactionRollbackObservation, TransactionRollbackObserver } from './result-rollback.js';
 export {
   type ActiveRequestTransaction,
   type ActiveRequestTransactionHandle,

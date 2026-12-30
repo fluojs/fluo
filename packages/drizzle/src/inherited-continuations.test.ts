@@ -73,12 +73,7 @@ describe('Drizzle inherited transaction continuations', () => {
 
       // Then: the continuation owns a fresh transaction and disposal waits for it.
       expect(transactionCalls).toBe(2);
-      expect(events).toEqual([
-        'outer:start',
-        'outer:end',
-        'continuation:start',
-        'continuation:current:true',
-      ]);
+      expect(events).toEqual(['outer:start', 'outer:end', 'continuation:start', 'continuation:current:true']);
 
       continuationRelease.resolve();
       await observedContinuation;
@@ -94,11 +89,7 @@ describe('Drizzle inherited transaction continuations', () => {
       ]);
     } finally {
       continuationRelease.resolve();
-      await Promise.allSettled([
-        outer,
-        continuation ?? Promise.resolve(),
-        shutdown ?? drizzle.onApplicationShutdown(),
-      ]);
+      await Promise.allSettled([outer, continuation ?? Promise.resolve(), shutdown ?? drizzle.onApplicationShutdown()]);
     }
   });
 
@@ -155,12 +146,7 @@ describe('Drizzle inherited transaction continuations', () => {
 
       // Then: stale request context is not reused and disposal remains ordered after the fresh root.
       expect(transactionCalls).toBe(2);
-      expect(events).toEqual([
-        'request:start',
-        'request:end',
-        'continuation:start',
-        'continuation:current:true',
-      ]);
+      expect(events).toEqual(['request:start', 'request:end', 'continuation:start', 'continuation:current:true']);
 
       continuationRelease.resolve();
       await observedContinuation;
@@ -279,11 +265,7 @@ describe('Drizzle inherited transaction continuations', () => {
       expect(events).toEqual(['outer:end', 'continuation:start', 'continuation:end', 'dispose']);
     } finally {
       continuationRelease.resolve();
-      await Promise.allSettled([
-        outer,
-        continuation ?? Promise.resolve(),
-        shutdown ?? drizzle.onApplicationShutdown(),
-      ]);
+      await Promise.allSettled([outer, continuation ?? Promise.resolve(), shutdown ?? drizzle.onApplicationShutdown()]);
     }
   });
 
@@ -325,11 +307,7 @@ describe('Drizzle inherited transaction continuations', () => {
       expect(events).toEqual(['outer:callback:end', 'continuation:start', 'continuation:end', 'dispose']);
     } finally {
       continuationRelease.resolve();
-      await Promise.allSettled([
-        outer,
-        continuation ?? Promise.resolve(),
-        shutdown ?? drizzle.onApplicationShutdown(),
-      ]);
+      await Promise.allSettled([outer, continuation ?? Promise.resolve(), shutdown ?? drizzle.onApplicationShutdown()]);
     }
   });
 
@@ -392,11 +370,7 @@ describe('Drizzle inherited transaction continuations', () => {
       ]);
     } finally {
       continuationRelease.resolve();
-      await Promise.allSettled([
-        outer,
-        continuation ?? Promise.resolve(),
-        shutdown ?? drizzle.onApplicationShutdown(),
-      ]);
+      await Promise.allSettled([outer, continuation ?? Promise.resolve(), shutdown ?? drizzle.onApplicationShutdown()]);
     }
   });
 
@@ -468,11 +442,7 @@ describe('Drizzle inherited transaction continuations', () => {
       ]);
     } finally {
       nestedRelease.resolve();
-      await Promise.allSettled([
-        outer,
-        nested ?? Promise.resolve(),
-        shutdown ?? drizzle.onApplicationShutdown(),
-      ]);
+      await Promise.allSettled([outer, nested ?? Promise.resolve(), shutdown ?? drizzle.onApplicationShutdown()]);
     }
   });
 
@@ -544,12 +514,7 @@ describe('Drizzle inherited transaction continuations', () => {
       ]);
     } finally {
       nestedRelease.resolve();
-      await Promise.allSettled([
-        outer,
-        nested ?? Promise.resolve(),
-        shutdown ?? drizzle.onApplicationShutdown(),
-      ]);
+      await Promise.allSettled([outer, nested ?? Promise.resolve(), shutdown ?? drizzle.onApplicationShutdown()]);
     }
   });
-
 });

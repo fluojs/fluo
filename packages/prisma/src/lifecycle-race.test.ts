@@ -23,11 +23,13 @@ describe('Prisma lifecycle transition races', () => {
     });
     const transactionClient = {};
     const client = {
-      $connect: vi.fn(async () => {}).mockImplementationOnce(async () => {
-        events.push('connect:start');
-        await connectReleased;
-        events.push('connect:end');
-      }),
+      $connect: vi
+        .fn(async () => {})
+        .mockImplementationOnce(async () => {
+          events.push('connect:start');
+          await connectReleased;
+          events.push('connect:end');
+        }),
       async $disconnect() {
         events.push('disconnect:start');
         notifyDisconnectStarted();
@@ -129,7 +131,11 @@ describe('Prisma lifecycle transition races', () => {
   it('can retry an initialization failure before shutdown', async () => {
     const connectFailure = new Error('connect failed');
     const client = {
-      $connect: vi.fn(() => {}).mockImplementationOnce(() => { throw connectFailure; }),
+      $connect: vi
+        .fn(() => {})
+        .mockImplementationOnce(() => {
+          throw connectFailure;
+        }),
     };
     const prisma = new PrismaService(client);
     await expect(prisma.onModuleInit()).rejects.toBe(connectFailure);
@@ -174,10 +180,7 @@ describe('Prisma lifecycle transition races', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      imports: [
-        LaterShutdownModule,
-        PrismaModule.forRoot({ client }),
-      ],
+      imports: [LaterShutdownModule, PrismaModule.forRoot({ client })],
     });
 
     const app = await FluoFactory.create(AppModule);
@@ -190,12 +193,7 @@ describe('Prisma lifecycle transition races', () => {
       expect(disconnectCalls).toBe(1);
       await expect(app.close()).resolves.toBeUndefined();
       expect(disconnectCalls).toBe(1);
-      expect(events).toEqual([
-        'connect',
-        'disconnect',
-        'later:shutdown',
-        'later:shutdown',
-      ]);
+      expect(events).toEqual(['connect', 'disconnect', 'later:shutdown', 'later:shutdown']);
     } finally {
       await app.close();
     }

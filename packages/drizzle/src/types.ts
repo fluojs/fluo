@@ -90,7 +90,12 @@ export interface DrizzleHandleProvider<
    * @param boundary Optional Fluo capability requirements checked before user work.
    * @returns The callback result after the request transaction finishes or the direct-execution fallback completes.
    */
-  requestTransaction<T>(fn: () => Promise<T>, signal?: AbortSignal, options?: TTransactionOptions, boundary?: TransactionBoundaryOptions<T>): Promise<T>;
+  requestTransaction<T>(
+    fn: () => Promise<T>,
+    signal?: AbortSignal,
+    options?: TTransactionOptions,
+    boundary?: TransactionBoundaryOptions<T>,
+  ): Promise<T>;
   /**
    * Opens a Drizzle transaction boundary around `fn`.
    *
@@ -99,5 +104,9 @@ export interface DrizzleHandleProvider<
    * @param boundary Optional Fluo capability requirements checked before user work.
    * @returns The callback result after the transaction finishes or the direct-execution fallback completes.
    */
-  transaction<T>(fn: () => Promise<T>, options?: TTransactionOptions, boundary?: TransactionBoundaryOptions<T>): Promise<T>;
+  transaction<T>(
+    fn: () => Promise<T>,
+    options?: TTransactionOptions,
+    boundary?: TransactionBoundaryOptions<T>,
+  ): Promise<T>;
 }

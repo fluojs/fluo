@@ -93,11 +93,11 @@ function getDrizzleModuleExports(name: string | undefined) {
   return name === undefined
     ? DRIZZLE_MODULE_EXPORTS
     : [
-      getDrizzleDatabaseToken(name),
-      getDrizzleDisposeToken(name),
-      getDrizzleHandleProviderToken(name),
-      getDrizzleOptionsToken(name),
-    ];
+        getDrizzleDatabaseToken(name),
+        getDrizzleDisposeToken(name),
+        getDrizzleHandleProviderToken(name),
+        getDrizzleOptionsToken(name),
+      ];
 }
 
 /**
@@ -119,10 +119,13 @@ export function buildDrizzleModule<
   return defineModule(DrizzleRootModuleDefinition, {
     exports: getDrizzleModuleExports(name),
     global: normalizedOptions.global ?? false,
-    providers: createDrizzleRuntimeProviders<TDatabase, TTransactionDatabase, TTransactionOptions>({
-      provide: getNormalizedOptionsToken(name),
-      useValue: normalizedOptions,
-    }, name),
+    providers: createDrizzleRuntimeProviders<TDatabase, TTransactionDatabase, TTransactionOptions>(
+      {
+        provide: getNormalizedOptionsToken(name),
+        useValue: normalizedOptions,
+      },
+      name,
+    ),
   });
 }
 
@@ -144,7 +147,7 @@ export function buildDrizzleModuleAsync<
 
   return defineModule(DrizzleAsyncModuleDefinition, {
     exports: getDrizzleModuleExports(name),
-    global: name === undefined ? options.global ?? false : false,
+    global: name === undefined ? (options.global ?? false) : false,
     providers: createDrizzleProvidersAsync(options, name),
   });
 }

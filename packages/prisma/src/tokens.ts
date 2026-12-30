@@ -28,9 +28,7 @@ function normalizePrismaRegistrationName(name?: string): string | undefined {
 export function getPrismaClientToken(name?: string): Token {
   const normalizedName = normalizePrismaRegistrationName(name);
 
-  return normalizedName === undefined
-    ? PRISMA_CLIENT
-    : Symbol.for(`fluo.prisma.client:${normalizedName}`);
+  return normalizedName === undefined ? PRISMA_CLIENT : Symbol.for(`fluo.prisma.client:${normalizedName}`);
 }
 
 /**
@@ -45,9 +43,7 @@ export function getPrismaClientToken(name?: string): Token {
 export function getPrismaOptionsToken(name?: string): Token {
   const normalizedName = normalizePrismaRegistrationName(name);
 
-  return normalizedName === undefined
-    ? PRISMA_OPTIONS
-    : Symbol.for(`fluo.prisma.options:${normalizedName}`);
+  return normalizedName === undefined ? PRISMA_OPTIONS : Symbol.for(`fluo.prisma.options:${normalizedName}`);
 }
 
 /**

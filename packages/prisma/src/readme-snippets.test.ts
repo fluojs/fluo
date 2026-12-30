@@ -46,13 +46,15 @@ export class UserRepository {
 `;
 
 function codeFences(markdown: string): string[] {
-  return [...markdown.matchAll(/```typescript\n([\s\S]*?)```/gu)]
-    .flatMap((match) => match[1] === undefined ? [] : [match[1]]);
+  return [...markdown.matchAll(/```typescript\n([\s\S]*?)```/gu)].flatMap((match) =>
+    match[1] === undefined ? [] : [match[1]],
+  );
 }
 
 function guideSnippet(file: string, fragments: readonly string[]): string {
-  const snippets = codeFences(readFileSync(join(repoRoot, 'packages/prisma', file), 'utf8'))
-    .filter((snippet) => fragments.every((fragment) => snippet.includes(fragment)));
+  const snippets = codeFences(readFileSync(join(repoRoot, 'packages/prisma', file), 'utf8')).filter((snippet) =>
+    fragments.every((fragment) => snippet.includes(fragment)),
+  );
 
   if (snippets.length !== 1 || snippets[0] === undefined) {
     throw new TypeError(`Expected one guide snippet in ${file} containing ${fragments.join(', ')}.`);
@@ -101,7 +103,8 @@ function readmeSnippetDiagnostics(
   const defaultReadFile = host.readFile.bind(host);
   const virtualDirectories = new Set([...virtualFiles.keys()].map((fileName) => dirname(fileName)));
 
-  host.directoryExists = (directoryName) => virtualDirectories.has(directoryName) || defaultDirectoryExists?.(directoryName) === true;
+  host.directoryExists = (directoryName) =>
+    virtualDirectories.has(directoryName) || defaultDirectoryExists?.(directoryName) === true;
   host.fileExists = (fileName) => virtualFiles.has(fileName) || defaultFileExists(fileName);
   host.readFile = (fileName) => virtualFiles.get(fileName) ?? defaultReadFile(fileName);
   host.getSourceFile = (fileName, languageVersion, onError, shouldCreateNewSourceFile) => {
@@ -117,14 +120,17 @@ function readmeSnippetDiagnostics(
   const diagnostics = [
     ...program.getOptionsDiagnostics(),
     ...program.getGlobalDiagnostics(),
-    ...program.getSourceFiles().filter((file) => virtualFiles.has(file.fileName)).flatMap((file) => [
-      ...program.getSyntacticDiagnostics(file),
-      ...program.getSemanticDiagnostics(file),
-    ]),
+    ...program
+      .getSourceFiles()
+      .filter((file) => virtualFiles.has(file.fileName))
+      .flatMap((file) => [...program.getSyntacticDiagnostics(file), ...program.getSemanticDiagnostics(file)]),
   ];
   return diagnostics
-    .filter((diagnostic) => diagnostic.category === DiagnosticCategory.Error
-      && (diagnostic.file === undefined || virtualFiles.has(diagnostic.file.fileName)))
+    .filter(
+      (diagnostic) =>
+        diagnostic.category === DiagnosticCategory.Error &&
+        (diagnostic.file === undefined || virtualFiles.has(diagnostic.file.fileName)),
+    )
     .map((diagnostic) => {
       const message = flattenDiagnosticMessageText(diagnostic.messageText, '\n');
 
@@ -153,10 +159,12 @@ function expectInjectedConstructorDependency(
     throw new TypeError(`Missing ${className} declaration.`);
   }
 
-  const injectDecorator = (canHaveDecorators(declaration) ? getDecorators(declaration) ?? [] : [])
-    .find((decorator) => isCallExpression(decorator.expression)
-      && isIdentifier(decorator.expression.expression)
-      && decorator.expression.expression.text === 'Inject');
+  const injectDecorator = (canHaveDecorators(declaration) ? (getDecorators(declaration) ?? []) : []).find(
+    (decorator) =>
+      isCallExpression(decorator.expression) &&
+      isIdentifier(decorator.expression.expression) &&
+      decorator.expression.expression.text === 'Inject',
+  );
 
   if (injectDecorator === undefined || !isCallExpression(injectDecorator.expression)) {
     throw new TypeError(`Missing @Inject(...) on ${className}.`);
@@ -164,8 +172,8 @@ function expectInjectedConstructorDependency(
 
   const injectedTokens = injectDecorator.expression.arguments.map((argument) => argument.getText(sourceFile));
   if (
-    injectedTokens.length !== expectedInjectTokens.length
-    || injectedTokens.some((injectedToken, index) => injectedToken !== expectedInjectTokens[index])
+    injectedTokens.length !== expectedInjectTokens.length ||
+    injectedTokens.some((injectedToken, index) => injectedToken !== expectedInjectTokens[index])
   ) {
     throw new TypeError(
       `Expected @Inject(${expectedInjectTokens.join(', ')}) on ${className}; received @Inject(${injectedTokens.join(', ')}).`,
@@ -183,7 +191,9 @@ function expectInjectedConstructorDependency(
 
   const parameterType = parameter.type.typeName.getText(sourceFile);
   if (parameterType !== token) {
-    throw new TypeError(`Expected ${parameterName}: ${token} constructor dependency on ${className}; received ${parameterType}.`);
+    throw new TypeError(
+      `Expected ${parameterName}: ${token} constructor dependency on ${className}; received ${parameterType}.`,
+    );
   }
 }
 
@@ -200,12 +210,16 @@ describe('@fluojs/prisma transaction guide DI snippets', () => {
       expectInjectedConstructorDependency(snippet, 'UserService', 'prisma', 'PrismaService', expectedInjectTokens);
       expectInjectedConstructorDependency(snippet, 'UserService', 'repo', 'UserRepository', expectedInjectTokens);
       for (const malformed of [false, true]) {
-        const source = malformed ? snippet.replace('const user =', 'const regression: number = "invalid";\n    const user =') : snippet;
-        expect(readmeSnippetDiagnostics(
-          `${service}-transaction`,
-          `${source}\n\ntype CreateUserDto = { readonly email: string };`,
-          new Map([['user.repository.ts', userRepositorySource]]),
-        )).toEqual(malformed ? [expect.stringContaining("Type 'string' is not assignable to type 'number'.")] : []);
+        const source = malformed
+          ? snippet.replace('const user =', 'const regression: number = "invalid";\n    const user =')
+          : snippet;
+        expect(
+          readmeSnippetDiagnostics(
+            `${service}-transaction`,
+            `${source}\n\ntype CreateUserDto = { readonly email: string };`,
+            new Map([['user.repository.ts', userRepositorySource]]),
+          ),
+        ).toEqual(malformed ? [expect.stringContaining("Type 'string' is not assignable to type 'number'.")] : []);
       }
     });
 
@@ -217,13 +231,14 @@ describe('@fluojs/prisma transaction guide DI snippets', () => {
       ]);
       const malformedSnippet = snippet.replace('@Inject(PrismaService, UserRepository)', '@Inject(UserRepository)');
 
-      expect(() => expectInjectedConstructorDependency(
-        malformedSnippet,
-        'UserService',
-        'prisma',
-        'PrismaService',
-        ['PrismaService', 'UserRepository'],
-      )).toThrowError('Expected @Inject(PrismaService, UserRepository) on UserService; received @Inject(UserRepository).');
+      expect(() =>
+        expectInjectedConstructorDependency(malformedSnippet, 'UserService', 'prisma', 'PrismaService', [
+          'PrismaService',
+          'UserRepository',
+        ]),
+      ).toThrowError(
+        'Expected @Inject(PrismaService, UserRepository) on UserService; received @Inject(UserRepository).',
+      );
     });
 
     it(`compiles the ${locale} explicit request transaction example against public package types`, () => {
@@ -233,14 +248,21 @@ describe('@fluojs/prisma transaction guide DI snippets', () => {
       expectInjectedConstructorDependency(snippet, 'OrdersController', 'orders', 'OrdersService', expectedInjectTokens);
       expectInjectedConstructorDependency(snippet, 'OrdersController', 'prisma', 'PrismaService', expectedInjectTokens);
       for (const malformed of [false, true]) {
-        const source = malformed ? snippet.replace('const { request }', 'const regression: number = "invalid";\n    const { request }') : snippet;
-        expect(readmeSnippetDiagnostics(
-          `${request}-interceptor`,
-          source,
-          new Map([
-            ['orders.service.ts', 'export class OrdersService { async checkout(input: { readonly orderId: string }) { return { id: input.orderId }; } }'],
-          ]),
-        )).toEqual(malformed ? [expect.stringContaining("Type 'string' is not assignable to type 'number'.")] : []);
+        const source = malformed
+          ? snippet.replace('const { request }', 'const regression: number = "invalid";\n    const { request }')
+          : snippet;
+        expect(
+          readmeSnippetDiagnostics(
+            `${request}-interceptor`,
+            source,
+            new Map([
+              [
+                'orders.service.ts',
+                'export class OrdersService { async checkout(input: { readonly orderId: string }) { return { id: input.orderId }; } }',
+              ],
+            ]),
+          ),
+        ).toEqual(malformed ? [expect.stringContaining("Type 'string' is not assignable to type 'number'.")] : []);
       }
     });
 
@@ -251,7 +273,9 @@ describe('@fluojs/prisma transaction guide DI snippets', () => {
       }
       const exports: { OrdersController?: core.Constructor<object> } = {};
       const modules = new Map<string, unknown>([
-        ['@fluojs/core', core], ['@fluojs/http', http], ['@fluojs/prisma', prisma],
+        ['@fluojs/core', core],
+        ['@fluojs/http', http],
+        ['@fluojs/prisma', prisma],
         ['./orders.service', { OrdersService }],
       ]);
       const { outputText } = transpileModule(snippet, {
@@ -263,21 +287,47 @@ describe('@fluojs/prisma transaction guide DI snippets', () => {
       const orders = new OrdersService();
       const service = new prisma.PrismaService({});
       const transaction = vi.spyOn(service, 'requestTransaction');
-      const root = new Container().register(controller, { provide: OrdersService, useValue: orders }, { provide: prisma.PrismaService, useValue: service });
-      const dispatcher = http.createDispatcher({ rootContainer: root, handlerMapping: http.createHandlerMapping([{ controllerToken: controller }]) });
+      const root = new Container().register(
+        controller,
+        { provide: OrdersService, useValue: orders },
+        { provide: prisma.PrismaService, useValue: service },
+      );
+      const dispatcher = http.createDispatcher({
+        rootContainer: root,
+        handlerMapping: http.createHandlerMapping([{ controllerToken: controller }]),
+      });
       const signal = new AbortController().signal;
       const response: http.FrameworkResponse = {
-        committed: false, headers: {},
-        redirect() { throw new TypeError('Unexpected redirect.'); },
-        send: vi.fn(), setHeader(name, value) { this.headers[name] = value; },
-        setStatus(code) { this.statusCode = code; },
+        committed: false,
+        headers: {},
+        redirect() {
+          throw new TypeError('Unexpected redirect.');
+        },
+        send: vi.fn(),
+        setHeader(name, value) {
+          this.headers[name] = value;
+        },
+        setStatus(code) {
+          this.statusCode = code;
+        },
       };
 
       try {
-        await dispatcher.dispatch({
-          method: 'POST', path: '/orders/checkout', url: '/orders/checkout',
-          body: { orderId: 'order-4168' }, cookies: {}, headers: {}, params: {}, query: {}, raw: {}, signal,
-        }, response);
+        await dispatcher.dispatch(
+          {
+            method: 'POST',
+            path: '/orders/checkout',
+            url: '/orders/checkout',
+            body: { orderId: 'order-4168' },
+            cookies: {},
+            headers: {},
+            params: {},
+            query: {},
+            raw: {},
+            signal,
+          },
+          response,
+        );
 
         expect(orders.checkout).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ orderId: 'order-4168' }));
         expect(transaction).toHaveBeenCalledExactlyOnceWith(expect.any(Function), signal);

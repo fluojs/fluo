@@ -46,10 +46,12 @@ export function isPrismaServiceHandle(value: unknown): value is object {
  * @internal
  */
 export function isCompatiblePrismaServiceHandle(value: unknown): value is object {
-  return isPrismaServiceHandle(value)
-    && hasMethod(value, 'createPlatformStatusSnapshot')
-    && hasMethod(value, 'current')
-    && hasMethod(value, 'requestTransaction')
-    && hasMethod(value, 'transaction')
-    && hasMethod(value, 'afterCommit');
+  return (
+    isPrismaServiceHandle(value) &&
+    hasMethod(value, 'createPlatformStatusSnapshot') &&
+    hasMethod(value, 'current') &&
+    hasMethod(value, 'requestTransaction') &&
+    hasMethod(value, 'transaction') &&
+    hasMethod(value, 'afterCommit')
+  );
 }
