@@ -10,12 +10,15 @@ import { fileURLToPath } from 'node:url';
 
 const root = process.env.FLUO_BACKGROUND_EVIDENCE;
 if (!root) throw new Error('FLUO_BACKGROUND_EVIDENCE is required for subprocess regression evidence.');
-const harness = process.env.FLUO_BACKGROUND_TEST_IMPLEMENTATION
-  ?? fileURLToPath(new URL('./verify-background-starter.mjs', import.meta.url));
+const harness =
+  process.env.FLUO_BACKGROUND_TEST_IMPLEMENTATION ??
+  fileURLToPath(new URL('./verify-background-starter.mjs', import.meta.url));
 const diagnostics = {
-  'missing-module': '/consumer/src/app.ts:126:5: Browser module ./absent-page.tsx is not in the frozen tsconfig graph; use its build-mapped module literal.',
+  'missing-module':
+    '/consumer/src/app.ts:126:5: Browser module ./absent-page.tsx is not in the frozen tsconfig graph; use its build-mapped module literal.',
   'duplicate-route': 'Duplicate route registration detected for GET:/products/third:<none>.',
-  'invalid-route': '@GET() path "/third/:" is invalid at segment ":": Parameter names must match /[a-zA-Z_][a-zA-Z0-9_]*/. Only literal segments and full-segment ":param" placeholders are supported.',
+  'invalid-route':
+    '@GET() path "/third/:" is invalid at segment ":": Parameter names must match /[a-zA-Z_][a-zA-Z0-9_]*/. Only literal segments and full-segment ":param" placeholders are supported.',
   'negative-types': 'src/acceptance-negative.ts(12,17): error TS2345: Argument is not assignable.',
 };
 
@@ -24,16 +27,22 @@ async function productionLifecycle(t, mode) {
   const output = mkdtempSync(join(root, 'production-'));
   const directory = join(output, 'consumer');
   mkdirSync(join(directory, 'dist/server'), { recursive: true });
-  writeFileSync(join(directory, 'package.json'), JSON.stringify({
-    type: 'module', scripts: { start: 'node dist/server/main.js' },
-  }));
+  writeFileSync(
+    join(directory, 'package.json'),
+    JSON.stringify({
+      type: 'module',
+      scripts: { start: 'node dist/server/main.js' },
+    }),
+  );
   writeFileSync(join(directory, 'playwright.config.ts'), 'export default {};\n');
   const events = [];
   let foreign;
   let foreignRequests = 0;
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(new Error('Production lifecycle did not settle')),
-    mode === 'malformed-readiness' ? 5_000 : 30_000);
+  const timeout = setTimeout(
+    () => controller.abort(new Error('Production lifecycle did not settle')),
+    mode === 'malformed-readiness' ? 5_000 : 30_000,
+  );
   let child;
   let terminalClosed;
   let raw;
@@ -41,7 +50,10 @@ async function productionLifecycle(t, mode) {
     clearTimeout(timeout);
     child?.kill('SIGTERM');
     if (terminalClosed) await terminalClosed;
-    if (raw) { raw.end(); await finished(raw); }
+    if (raw) {
+      raw.end();
+      await finished(raw);
+    }
     if (foreign?.listening) {
       const closed = once(foreign, 'close');
       foreign.close();
@@ -60,9 +72,12 @@ async function productionLifecycle(t, mode) {
     await listening;
     events.push({ state: 'foreign-listening', port: foreign.address().port });
   }
-  const source = mode === 'early-close' ? 'process.exit(0);\n'
-    : mode === 'early-error' ? 'throw new Error("startup failure");\n'
-    : `
+  const source =
+    mode === 'early-close'
+      ? 'process.exit(0);\n'
+      : mode === 'early-error'
+        ? 'throw new Error("startup failure");\n'
+        : `
       import { createServer } from 'node:http';
       const server = createServer((request, response) => {
         response.end('owned');
@@ -127,8 +142,7 @@ async function productionLifecycle(t, mode) {
     process.send({ consumed, failure, binding, commands });
     process.disconnect();
   `;
-  child = spawn(process.execPath, ['--input-type=module', '-e', driver],
-    { stdio: ['ignore', 'pipe', 'pipe', 'ipc'] });
+  child = spawn(process.execPath, ['--input-type=module', '-e', driver], { stdio: ['ignore', 'pipe', 'pipe', 'ipc'] });
   terminalClosed = new Promise((done) => child.once('close', done));
   const closed = once(child, 'close', { signal: controller.signal });
   const observed = new Promise((done, reject) => {
@@ -150,8 +164,7 @@ async function productionLifecycle(t, mode) {
   assert.equal(result.binding.active, false);
   const success = mode === 'occupied' || mode === 'split';
   assert.equal(Boolean(result.failure), !success);
-  assert.equal(result.consumed,
-    !['early-close', 'early-error', 'spawn-error', 'malformed-readiness'].includes(mode));
+  assert.equal(result.consumed, !['early-close', 'early-error', 'spawn-error', 'malformed-readiness'].includes(mode));
   if (mode === 'malformed-readiness') {
     assert.equal(result.binding.ready, undefined);
     assert.equal(result.binding.config, undefined);
@@ -175,19 +188,34 @@ async function productionLifecycle(t, mode) {
   }
 }
 
-for (const mode of ['occupied', 'split', 'early-close', 'early-error', 'spawn-error', 'malformed-readiness',
-  'close-after-ready', 'SIGINT', 'SIGTERM']) {
-  test(`withProductionServer: ${mode} -> authenticates readiness and closes only the owned direct listener`,
-    (t) => productionLifecycle(t, mode));
+for (const mode of [
+  'occupied',
+  'split',
+  'early-close',
+  'early-error',
+  'spawn-error',
+  'malformed-readiness',
+  'close-after-ready',
+  'SIGINT',
+  'SIGTERM',
+]) {
+  test(`withProductionServer: ${mode} -> authenticates readiness and closes only the owned direct listener`, (t) =>
+    productionLifecycle(t, mode));
 }
 
 async function descendantLifecycle(t, signal, mode, afterSettlement = false) {
   mkdirSync(root, { recursive: true });
   const output = mkdtempSync(join(root, 'descendants-'));
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(new assert.AssertionError({
-    message: 'Owned grandchildren must release inherited pipes and sockets before command settlement',
-  })), 15_000);
+  const timeout = setTimeout(
+    () =>
+      controller.abort(
+        new assert.AssertionError({
+          message: 'Owned grandchildren must release inherited pipes and sockets before command settlement',
+        }),
+      ),
+    15_000,
+  );
   const pids = new Set();
   const sockets = [];
   const socketClosures = [];
@@ -208,10 +236,15 @@ async function descendantLifecycle(t, signal, mode, afterSettlement = false) {
     if ((mode === 'parent-exit' || mode === 'forced-exit') && exited.size !== count) return;
     if (mode === 'nested-forced') {
       if (registered.size !== count) return;
-      if (!leaderKilled) { leaderKilled = true; process.kill(leader, 'SIGKILL'); return; }
+      if (!leaderKilled) {
+        leaderKilled = true;
+        process.kill(leader, 'SIGKILL');
+        return;
+      }
       if (!exited.has(0) || (afterSettlement && !settled)) return;
     }
-    triggered = true; child.kill(signal);
+    triggered = true;
+    child.kill(signal);
   };
   const server = createServer((socket) => {
     sockets.push(socket);
@@ -225,12 +258,15 @@ async function descendantLifecycle(t, signal, mode, afterSettlement = false) {
     let pending = '';
     socket.on('data', (chunk) => {
       pending += chunk;
-      const lines = pending.split('\n'); pending = lines.pop();
+      const lines = pending.split('\n');
+      pending = lines.pop();
       for (const line of lines) {
         const event = JSON.parse(line);
         events.push(event);
         if (event.state === 'ready') {
-          pids.add(event.pid); pids.add(event.parent); ready.add(event.id);
+          pids.add(event.pid);
+          pids.add(event.parent);
+          ready.add(event.id);
         }
         if (mode === 'normal' && event.state === 'stopped') socket.write('release\n');
       }
@@ -330,15 +366,23 @@ async function descendantLifecycle(t, signal, mode, afterSettlement = false) {
   const closed = once(child, 'close', { signal: controller.signal });
   const observed = new Promise((resolveResult, rejectResult) => {
     child.on('message', (message) => {
-      if (message.ownedLeader !== undefined) { leader = message.ownedLeader; pids.add(leader); trigger(); }
-      else if (message.registered !== undefined) { registered.add(message.registered); trigger(); }
-      else if (message.leaderExit !== undefined) { exited.add(message.leaderExit); trigger(); }
-      else if (message.settled) { settled = true; trigger(); }
-      else if (message.cancellation === 1) child.kill(signal);
+      if (message.ownedLeader !== undefined) {
+        leader = message.ownedLeader;
+        pids.add(leader);
+        trigger();
+      } else if (message.registered !== undefined) {
+        registered.add(message.registered);
+        trigger();
+      } else if (message.leaderExit !== undefined) {
+        exited.add(message.leaderExit);
+        trigger();
+      } else if (message.settled) {
+        settled = true;
+        trigger();
+      } else if (message.cancellation === 1) child.kill(signal);
       else if (message.cancellation === 2 && mode !== 'nested-forced') {
         for (const socket of sockets) socket.write('release\n');
-      }
-      else if (message.result) resolveResult(message.result);
+      } else if (message.result) resolveResult(message.result);
     });
     controller.signal.addEventListener('abort', () => rejectResult(controller.signal.reason), { once: true });
   });
@@ -346,14 +390,26 @@ async function descendantLifecycle(t, signal, mode, afterSettlement = false) {
   t.after(async () => {
     clearTimeout(timeout);
     for (const pid of pids) {
-      try { process.kill(pid, 'SIGKILL'); } catch (error) { if (error.code !== 'ESRCH') throw error; }
+      try {
+        process.kill(pid, 'SIGKILL');
+      } catch (error) {
+        if (error.code !== 'ESRCH') throw error;
+      }
     }
     child.kill('SIGKILL');
     await terminalClosed;
     for (const socket of sockets) socket.destroy();
     server.close();
-    raw.end(); await finished(raw);
-    writeFileSync(join(output, 'socket-events.json'), JSON.stringify({ signal, mode, ready: [...ready], exited: [...exited], registered: [...registered], events }, null, 2));
+    raw.end();
+    await finished(raw);
+    writeFileSync(
+      join(output, 'socket-events.json'),
+      JSON.stringify(
+        { signal, mode, ready: [...ready], exited: [...exited], registered: [...registered], events },
+        null,
+        2,
+      ),
+    );
   });
 
   const [result, [exit, exitSignal]] = await Promise.all([observed, closed]);
@@ -364,23 +420,38 @@ async function descendantLifecycle(t, signal, mode, afterSettlement = false) {
   assert.equal(result.cancellations, mode === 'normal' ? 0 : 2);
   assert.equal(ready.size, count);
   assert.equal(sockets.length, count);
-  assert.deepEqual(socketErrors.filter((code) => mode !== 'nested-forced' || code !== 'ECONNRESET'), []);
+  assert.deepEqual(
+    socketErrors.filter((code) => mode !== 'nested-forced' || code !== 'ECONNRESET'),
+    [],
+  );
   assert.equal(result.listenersRestored, true);
   if (mode === 'nested-late' || mode === 'nested-forced') assert.equal(registered.size, 2);
   if (mode === 'nested-forced') assert.equal(result.commands[0].signal, 'SIGKILL');
   assert.equal(result.commands.length, mode === 'normal' ? 2 : nested ? 1 : scripts.length);
-  assert.deepEqual(result.results, Array.from({ length: nested ? 1 : scripts.length },
-    () => mode === 'normal' ? 'fulfilled' : 'rejected'));
+  assert.deepEqual(
+    result.results,
+    Array.from({ length: nested ? 1 : scripts.length }, () => (mode === 'normal' ? 'fulfilled' : 'rejected')),
+  );
   if (mode === 'normal') assert.equal(result.laterFailure, undefined);
   else assert.match(result.laterFailure, /no command started/u);
 }
 
 for (const signal of ['SIGINT', 'SIGTERM']) {
-  test(`run descendants: ${signal} after nested group settlement -> acknowledges both signals before disposal`,
-    (t) => descendantLifecycle(t, signal, 'nested-forced', true));
-  for (const mode of ['active-sync', 'parallel', 'parent-exit', 'forced-exit', 'stubborn', 'nested', 'nested-forced', 'nested-late', 'normal']) {
-    test(`run descendants: ${signal} ${mode} -> settles real inherited pipes and owned sockets`,
-      (t) => descendantLifecycle(t, signal, mode));
+  test(`run descendants: ${signal} after nested group settlement -> acknowledges both signals before disposal`, (t) =>
+    descendantLifecycle(t, signal, 'nested-forced', true));
+  for (const mode of [
+    'active-sync',
+    'parallel',
+    'parent-exit',
+    'forced-exit',
+    'stubborn',
+    'nested',
+    'nested-forced',
+    'nested-late',
+    'normal',
+  ]) {
+    test(`run descendants: ${signal} ${mode} -> settles real inherited pipes and owned sockets`, (t) =>
+      descendantLifecycle(t, signal, mode));
   }
 }
 
@@ -435,7 +506,10 @@ async function exercise(t, options) {
   });
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 10_000);
-  t.after(() => { clearTimeout(timeout); child.kill('SIGKILL'); });
+  t.after(() => {
+    clearTimeout(timeout);
+    child.kill('SIGKILL');
+  });
   const closed = once(child, 'close', { signal: controller.signal });
   const result = new Promise((resolve, reject) => {
     child.on('message', (message) => {
@@ -445,7 +519,9 @@ async function exercise(t, options) {
     controller.signal.addEventListener('abort', () => reject(new Error('Process result timeout')), { once: true });
   });
   let stderr = '';
-  child.stderr.on('data', (chunk) => { stderr += chunk; });
+  child.stderr.on('data', (chunk) => {
+    stderr += chunk;
+  });
   child.stdout.resume();
 
   const observed = await result;
@@ -457,8 +533,10 @@ async function exercise(t, options) {
 
 for (const signal of ['SIGTERM', 'SIGINT']) {
   test(`run: child ${signal} with null exit -> rejects and cancels later commands`, async (t) => {
-    const result = await exercise(t, { kind: 'duplicate-route',
-      script: `process.kill(process.pid, ${JSON.stringify(signal)})` });
+    const result = await exercise(t, {
+      kind: 'duplicate-route',
+      script: `process.kill(process.pid, ${JSON.stringify(signal)})`,
+    });
 
     assert.equal(result.commands[0].exit, null);
     assert.equal(result.commands[0].signal, signal);
@@ -467,9 +545,12 @@ for (const signal of ['SIGTERM', 'SIGINT']) {
   });
 
   test(`run: parent ${signal} during child -> rejects even intended diagnostic and exit one`, async (t) => {
-    const result = await exercise(t, { kind: 'duplicate-route', cancel: signal,
+    const result = await exercise(t, {
+      kind: 'duplicate-route',
+      cancel: signal,
       script: `require('node:net').createServer().listen(0, () => console.log('READY'));
-        process.on('SIGTERM', () => { console.error(${JSON.stringify(diagnostics['duplicate-route'])}); process.exit(1); });` });
+        process.on('SIGTERM', () => { console.error(${JSON.stringify(diagnostics['duplicate-route'])}); process.exit(1); });`,
+    });
 
     assert.equal(result.commands[0].exit, 1);
     assert.equal(result.failures.length, 2);
@@ -492,8 +573,16 @@ for (const [kind, diagnostic] of Object.entries(diagnostics)) {
     ['intended diagnostic', `console.error(${JSON.stringify(diagnostic)}); process.exit(${validationExit})`, false],
     ['unrelated failure', `console.error("unrelated tool failure"); process.exit(${validationExit})`, true],
     ['missing diagnostic', `process.exit(${validationExit})`, true],
-    ['wrong exit code', `console.error(${JSON.stringify(diagnostic)}); process.exit(${validationExit === 1 ? 2 : 1})`, true],
-    ['wrong identity', `console.error(${JSON.stringify(diagnostic.replaceAll('third', 'other').replaceAll('absent-page', 'other-page').replaceAll('(12,17)', '(11,17)'))}); process.exit(${validationExit})`, true],
+    [
+      'wrong exit code',
+      `console.error(${JSON.stringify(diagnostic)}); process.exit(${validationExit === 1 ? 2 : 1})`,
+      true,
+    ],
+    [
+      'wrong identity',
+      `console.error(${JSON.stringify(diagnostic.replaceAll('third', 'other').replaceAll('absent-page', 'other-page').replaceAll('(12,17)', '(11,17)'))}); process.exit(${validationExit})`,
+      true,
+    ],
     ['unexpected success', `console.error(${JSON.stringify(diagnostic)}); process.exit(0)`, true],
   ]) {
     test(`run: ${kind} ${scenario} -> ${rejected ? 'rejects' : 'accepts normal validation failure'}`, async (t) => {
@@ -593,20 +682,30 @@ for (const signal of ['SIGTERM', 'SIGINT']) {
             if (firstExit !== null) child.kill(signal);
           } else resolve(message);
         });
-        controller.signal.addEventListener('abort', () => {
-          reject(new assert.AssertionError({ message: 'Every owned child must close after parent cancellation' }));
-        }, { once: true });
+        controller.signal.addEventListener(
+          'abort',
+          () => {
+            reject(new assert.AssertionError({ message: 'Every owned child must close after parent cancellation' }));
+          },
+          { once: true },
+        );
       });
       const outcome = Promise.all([observed, closed]);
       t.after(() => {
         clearTimeout(timeout);
         for (const pid of pids.values()) {
-          try { process.kill(pid, 'SIGKILL'); } catch (error) { if (error.code !== 'ESRCH') throw error; }
+          try {
+            process.kill(pid, 'SIGKILL');
+          } catch (error) {
+            if (error.code !== 'ESRCH') throw error;
+          }
         }
         child.kill('SIGKILL');
       });
       let stderr = '';
-      child.stderr.on('data', (chunk) => { stderr += chunk; });
+      child.stderr.on('data', (chunk) => {
+        stderr += chunk;
+      });
       child.stdout.resume();
 
       const [result, [exit, exitSignal]] = await outcome;
@@ -617,8 +716,13 @@ for (const signal of ['SIGTERM', 'SIGINT']) {
       assert.match(result.laterFailure, /no command started/u);
       assert.equal(result.results[1], 'rejected');
       assert.equal(result.results[0], firstExit === 'success' || firstExit === 'validation' ? 'fulfilled' : 'rejected');
-      assert.deepEqual(events.filter(({ state }) => state === 'stopped').map(({ id }) => id).sort(),
-        firstExit === null ? ['first', 'second'] : ['second']);
+      assert.deepEqual(
+        events
+          .filter(({ state }) => state === 'stopped')
+          .map(({ id }) => id)
+          .sort(),
+        firstExit === null ? ['first', 'second'] : ['second'],
+      );
       for (const pid of pids.values()) {
         assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
       }

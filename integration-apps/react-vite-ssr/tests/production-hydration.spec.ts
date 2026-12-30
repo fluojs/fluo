@@ -8,42 +8,49 @@ declare global {
 
 async function waitForHydration(page: Page): Promise<void> {
   // The existing form state changes only after the navigation provider connects.
-  await page.locator('form[data-enhanced]').first().evaluate((form) => {
-    if (form.getAttribute('data-enhanced') === 'true') return;
-    return new Promise<void>((resolve, reject) => {
-      const observer = new MutationObserver(() => {
-        if (form.getAttribute('data-enhanced') !== 'true') return;
-        observer.disconnect();
-        window.clearTimeout(deadline);
-        resolve();
+  await page
+    .locator('form[data-enhanced]')
+    .first()
+    .evaluate((form) => {
+      if (form.getAttribute('data-enhanced') === 'true') return;
+      return new Promise<void>((resolve, reject) => {
+        const observer = new MutationObserver(() => {
+          if (form.getAttribute('data-enhanced') !== 'true') return;
+          observer.disconnect();
+          window.clearTimeout(deadline);
+          resolve();
+        });
+        const deadline = window.setTimeout(() => {
+          observer.disconnect();
+          reject(new Error('The navigation provider did not connect.'));
+        }, 10_000);
+        observer.observe(form, { attributes: true, attributeFilter: ['data-enhanced'] });
       });
-      const deadline = window.setTimeout(() => {
-        observer.disconnect();
-        reject(new Error('The navigation provider did not connect.'));
-      }, 10_000);
-      observer.observe(form, { attributes: true, attributeFilter: ['data-enhanced'] });
     });
-  });
 }
 
 async function subscribeToResourceAck(page: Page, sequence: number): Promise<void> {
   await page.evaluate((expectedSequence) => {
     const output = document.querySelector('output[aria-label="Resource acknowledgement"]');
     if (output === null) throw new Error('The resource acknowledgement output is missing.');
-    Reflect.set(window, '__resourceAck', new Promise<string>((resolve, reject) => {
-      const observer = new MutationObserver(() => {
-        if (output.textContent?.includes(`:${expectedSequence}:ack`)) {
+    Reflect.set(
+      window,
+      '__resourceAck',
+      new Promise<string>((resolve, reject) => {
+        const observer = new MutationObserver(() => {
+          if (output.textContent?.includes(`:${expectedSequence}:ack`)) {
+            observer.disconnect();
+            window.clearTimeout(deadline);
+            resolve(output.textContent);
+          }
+        });
+        const deadline = window.setTimeout(() => {
           observer.disconnect();
-          window.clearTimeout(deadline);
-          resolve(output.textContent);
-        }
-      });
-      const deadline = window.setTimeout(() => {
-        observer.disconnect();
-        reject(new Error(`Resource acknowledgement ${expectedSequence} did not arrive.`));
-      }, 10_000);
-      observer.observe(output, { characterData: true, childList: true, subtree: true });
-    }));
+          reject(new Error(`Resource acknowledgement ${expectedSequence} did not arrive.`));
+        }, 10_000);
+        observer.observe(output, { characterData: true, childList: true, subtree: true });
+      }),
+    );
   }, sequence);
 }
 
@@ -73,12 +80,14 @@ test('hydrates streamed production HTML with generated Vite assets', async ({ pa
   await waitForHydration(page);
 
   const html = await response.text();
-  const bootstrapPaths = await page.locator('script[type="module"][src]').evaluateAll((scripts) =>
-    scripts.map((script) => new URL(script.getAttribute('src') ?? '', document.baseURI).pathname),
-  );
-  const stylesheetPaths = await page.locator('link[data-vite-style][href]').evaluateAll((links) =>
-    links.map((link) => new URL(link.getAttribute('href') ?? '', document.baseURI).pathname),
-  );
+  const bootstrapPaths = await page
+    .locator('script[type="module"][src]')
+    .evaluateAll((scripts) =>
+      scripts.map((script) => new URL(script.getAttribute('src') ?? '', document.baseURI).pathname),
+    );
+  const stylesheetPaths = await page
+    .locator('link[data-vite-style][href]')
+    .evaluateAll((links) => links.map((link) => new URL(link.getAttribute('href') ?? '', document.baseURI).pathname));
 
   expect(response.status()).toBe(200);
   expect(response.headers()['content-type']).toContain('text/html');
@@ -87,7 +96,9 @@ test('hydrates streamed production HTML with generated Vite assets', async ({ pa
   expect(html).toContain('Current URL: /products/sku-42?preview=true');
   expect(html).toContain('property="og:title"');
   expect(html).not.toContain('Current URL: /products/sku-42?preview=true#details');
-  expect(bootstrapPaths).toEqual(expect.arrayContaining([expect.stringMatching(/^\/assets\/entry-client-[a-zA-Z0-9_-]+\.js$/u)]));
+  expect(bootstrapPaths).toEqual(
+    expect.arrayContaining([expect.stringMatching(/^\/assets\/entry-client-[a-zA-Z0-9_-]+\.js$/u)]),
+  );
   expect(stylesheetPaths).toHaveLength(1);
 
   for (const pathname of [...bootstrapPaths, ...stylesheetPaths]) {
@@ -103,7 +114,9 @@ test('hydrates streamed production HTML with generated Vite assets', async ({ pa
   await expect(page.locator('[data-react-identifier]')).toHaveAttribute('id', /fluo-react-vite-/u);
   await page.getByRole('button', { name: 'Count: 0', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Count: 1', exact: true })).toBeVisible();
-  await page.evaluate(() => { window.__softNavigationDocument = 'original'; });
+  await page.evaluate(() => {
+    window.__softNavigationDocument = 'original';
+  });
 
   await page.getByRole('link', { name: 'Open sku-84' }).click();
   await expect(page).toHaveURL(/\/products\/sku-84\?preview=false$/u);
@@ -140,10 +153,13 @@ test('traverses admin QR and songs with a preserved shell, reset page state and 
   await page.getByRole('button', { name: 'Page count: 0' }).click();
   await expect(page.getByRole('button', { name: 'Count: 1', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Page count: 1' })).toBeVisible();
-  await page.evaluate(() => { window.__softNavigationDocument = 'admin-shell'; });
-  const navigationResponse = page.waitForResponse((response) =>
-    new URL(response.url()).pathname === '/admin/songs'
-    && response.request().headers().accept === 'application/vnd.fluo.react-navigation+json;v=2',
+  await page.evaluate(() => {
+    window.__softNavigationDocument = 'admin-shell';
+  });
+  const navigationResponse = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === '/admin/songs' &&
+      response.request().headers().accept === 'application/vnd.fluo.react-navigation+json;v=2',
   );
 
   // When: the ordinary Link moves to songs, then browser history visits QR and forward again.
@@ -152,7 +168,9 @@ test('traverses admin QR and songs with a preserved shell, reset page state and 
 
   // Then: every view is HTTP-confirmed while shell identity and focus policy remain observable.
   expect(response.status()).toBe(200);
-  expect(response.headers()['content-type']).toMatch(/^application\/vnd\.fluo\.react-navigation\+json;\s*v="2"; charset=utf-8$/u);
+  expect(response.headers()['content-type']).toMatch(
+    /^application\/vnd\.fluo\.react-navigation\+json;\s*v="2"; charset=utf-8$/u,
+  );
   expect(response.headers()['cache-control']).toContain('no-store');
   expect(await response.json()).toMatchObject({
     version: 2,
@@ -199,17 +217,21 @@ test('keeps the approved page and head while a later HTTP destination is pending
   await waitForHydration(page);
   const initialTitle = await page.title();
   let release = () => {};
-  const deferred = new Promise<void>((resolve) => { release = resolve; });
+  const deferred = new Promise<void>((resolve) => {
+    release = resolve;
+  });
   await page.route('**/products/sku-84?preview=false', async (route) => {
     if (route.request().headers().accept === 'application/vnd.fluo.react-navigation+json;v=2') {
       await deferred;
     }
     await route.continue();
   });
-  const requestStarted = page.waitForRequest((request) =>
-    new URL(request.url()).pathname === '/products/sku-84'
-    && request.headers().accept === 'application/vnd.fluo.react-navigation+json;v=2',
-  { timeout: 10_000 });
+  const requestStarted = page.waitForRequest(
+    (request) =>
+      new URL(request.url()).pathname === '/products/sku-84' &&
+      request.headers().accept === 'application/vnd.fluo.react-navigation+json;v=2',
+    { timeout: 10_000 },
+  );
   const click = page.getByRole('link', { name: 'Open sku-84' }).click();
   try {
     await requestStarted;
@@ -237,7 +259,8 @@ test('keeps the approved page and head while a later HTTP destination is pending
 test('removes an approved page stylesheet without removing the global stylesheet', async ({ page }) => {
   // Given: the approved songs payload adds a page-owned stylesheet alongside the global Vite CSS.
   await page.route('**/assets/route-only.css', (route) =>
-    route.fulfill({ body: 'body { color: #123456; }', contentType: 'text/css' }));
+    route.fulfill({ body: 'body { color: #123456; }', contentType: 'text/css' }),
+  );
   await page.route('**/admin/songs', async (route) => {
     if (route.request().headers().accept !== 'application/vnd.fluo.react-navigation+json;v=2') {
       await route.continue();
@@ -245,18 +268,29 @@ test('removes an approved page stylesheet without removing the global stylesheet
     }
     const response = await route.fetch();
     const payload: unknown = await response.json();
-    if (typeof payload !== 'object' || payload === null || !('metadata' in payload)
-      || typeof payload.metadata !== 'object' || payload.metadata === null) {
+    if (
+      typeof payload !== 'object' ||
+      payload === null ||
+      !('metadata' in payload) ||
+      typeof payload.metadata !== 'object' ||
+      payload.metadata === null
+    ) {
       throw new Error('The HTTP-approved page has no metadata.');
     }
-    await route.fulfill({ response, contentType: 'application/vnd.fluo.react-navigation+json;v=2', body: JSON.stringify({
-      ...payload,
-      metadata: { ...payload.metadata, links: [{ rel: 'stylesheet', href: '/assets/route-only.css' }] },
-    }) });
+    await route.fulfill({
+      response,
+      contentType: 'application/vnd.fluo.react-navigation+json;v=2',
+      body: JSON.stringify({
+        ...payload,
+        metadata: { ...payload.metadata, links: [{ rel: 'stylesheet', href: '/assets/route-only.css' }] },
+      }),
+    });
   });
   await page.goto('/admin/qr');
   await waitForHydration(page);
-  await page.evaluate(() => { document.documentElement.dataset.stylingIdentity = 'retained'; });
+  await page.evaluate(() => {
+    document.documentElement.dataset.stylingIdentity = 'retained';
+  });
 
   // When: a page-owned stylesheet is approved and the next destination no longer owns it.
   await page.getByRole('link', { name: 'Open admin songs' }).click();
@@ -276,7 +310,9 @@ test('ignores a superseded approval without replacing the newer route or head', 
   await page.goto('/admin/qr');
   await waitForHydration(page);
   let release = () => {};
-  const deferred = new Promise<void>((resolve) => { release = resolve; });
+  const deferred = new Promise<void>((resolve) => {
+    release = resolve;
+  });
   await page.route('**/products/sku-84?preview=false', async (route) => {
     if (route.request().headers().accept === 'application/vnd.fluo.react-navigation+json;v=2') {
       await deferred;
@@ -287,16 +323,20 @@ test('ignores a superseded approval without replacing the newer route or head', 
       if (!(error instanceof Error) || !error.message.includes('intercepted request')) throw error;
     }
   });
-  const oldRequest = page.waitForRequest((request) =>
-    new URL(request.url()).pathname === '/products/sku-84'
-    && request.headers().accept === 'application/vnd.fluo.react-navigation+json;v=2',
-  { timeout: 10_000 });
+  const oldRequest = page.waitForRequest(
+    (request) =>
+      new URL(request.url()).pathname === '/products/sku-84' &&
+      request.headers().accept === 'application/vnd.fluo.react-navigation+json;v=2',
+    { timeout: 10_000 },
+  );
   const firstClick = page.getByRole('link', { name: 'Open sku-84' }).click();
   try {
     await oldRequest;
-    const newerApproval = page.waitForResponse((response) =>
-      new URL(response.url()).pathname === '/admin/songs'
-      && response.request().headers().accept === 'application/vnd.fluo.react-navigation+json;v=2');
+    const newerApproval = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === '/admin/songs' &&
+        response.request().headers().accept === 'application/vnd.fluo.react-navigation+json;v=2',
+    );
 
     // When: another destination is approved before the earlier network result is released.
     await page.getByRole('link', { name: 'Open admin songs' }).click();
@@ -332,17 +372,23 @@ test('resets an approved render failure without reloading the document or the sh
   await page.evaluate(() => Reflect.get(window, '__resourceAck'));
   const initialIdentity = await page.locator('[data-resource-id]').getAttribute('data-resource-id');
   const firstAck = await acknowledgement.textContent();
-  await page.evaluate(() => { window.__softNavigationDocument = 'retained'; });
+  await page.evaluate(() => {
+    window.__softNavigationDocument = 'retained';
+  });
   let approvalCount = 0;
   page.on('response', (response) => {
-    if (new URL(response.url()).pathname === '/products/render-error'
-      && response.request().headers().accept === 'application/vnd.fluo.react-navigation+json;v=2') {
+    if (
+      new URL(response.url()).pathname === '/products/render-error' &&
+      response.request().headers().accept === 'application/vnd.fluo.react-navigation+json;v=2'
+    ) {
       approvalCount++;
     }
   });
-  const approved = page.waitForResponse((response) =>
-    new URL(response.url()).pathname === '/products/render-error'
-    && response.request().headers().accept === 'application/vnd.fluo.react-navigation+json;v=2');
+  const approved = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === '/products/render-error' &&
+      response.request().headers().accept === 'application/vnd.fluo.react-navigation+json;v=2',
+  );
 
   // When: the HTTP-approved component fails to render, then the user resets that page boundary.
   await page.getByRole('link', { name: 'Open throwing destination' }).click();
@@ -350,7 +396,9 @@ test('resets an approved render failure without reloading the document or the sh
   await expect(page.getByRole('alert', { name: 'Page rendering failed' })).toBeVisible();
   await expect(page).toHaveURL(/\/products\/render-error$/u);
   await expect(page).toHaveTitle('Catalog item render-error');
-  await page.evaluate(() => { Reflect.set(window, '__allowRenderRetry', true); });
+  await page.evaluate(() => {
+    Reflect.set(window, '__allowRenderRetry', true);
+  });
   await page.getByRole('button', { name: 'Try rendering this page again' }).focus();
   await page.keyboard.press('Enter');
 
@@ -375,9 +423,11 @@ test('shows a separate usable view if the application error view throws', async 
   });
   await page.goto('/admin/qr');
   await waitForHydration(page);
-  const approved = page.waitForResponse((response) =>
-    new URL(response.url()).pathname === '/products/render-error'
-    && response.request().headers().accept === 'application/vnd.fluo.react-navigation+json;v=2');
+  const approved = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === '/products/render-error' &&
+      response.request().headers().accept === 'application/vnd.fluo.react-navigation+json;v=2',
+  );
 
   // When: the destination is approved with the throwing error-view fixture.
   await page.getByRole('link', { name: 'Open throwing error view' }).click();
@@ -386,7 +436,8 @@ test('shows a separate usable view if the application error view throws', async 
   // Then: the outer diagnostic surface offers a native exit while shell controls still operate.
   await expect(page.getByRole('alert', { name: 'Page error view failed' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Open this page as a document' })).toHaveAttribute(
-    'href', /\/products\/render-error\?throwFallback=true$/u,
+    'href',
+    /\/products\/render-error\?throwFallback=true$/u,
   );
   await page.getByRole('button', { name: 'Count: 0' }).click();
   await expect(page.getByRole('button', { name: 'Count: 1' })).toBeVisible();
@@ -396,9 +447,12 @@ test('shows a separate usable view if the application error view throws', async 
 test('applies pathname, query, fragment and traversal focus and scroll defaults', async ({ page }) => {
   // Given: an approved document with enough height for distinct scroll positions.
   let releaseBootstrap = () => {};
-  const bootstrapGate = new Promise<void>((resolve) => { releaseBootstrap = resolve; });
+  const bootstrapGate = new Promise<void>((resolve) => {
+    releaseBootstrap = resolve;
+  });
   const bootstrapRequested = page.waitForRequest((request) =>
-    /\/assets\/entry-client-[^/]+\.js$/u.test(new URL(request.url()).pathname));
+    /\/assets\/entry-client-[^/]+\.js$/u.test(new URL(request.url()).pathname),
+  );
   await page.route('**/assets/entry-client-*.js', async (route) => {
     await bootstrapGate;
     await route.continue();
@@ -413,13 +467,17 @@ test('applies pathname, query, fragment and traversal focus and scroll defaults'
     window.scrollTo(0, 400);
   });
   expect(await page.evaluate(() => window.scrollY)).toBe(400);
-  const queryApproval = page.waitForResponse((response) =>
-    new URL(response.url()).pathname === '/products/sku-42'
-    && new URL(response.url()).search === '?preview=false'
-    && response.request().headers().accept === 'application/vnd.fluo.react-navigation+json;v=2');
+  const queryApproval = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === '/products/sku-42' &&
+      new URL(response.url()).search === '?preview=false' &&
+      response.request().headers().accept === 'application/vnd.fluo.react-navigation+json;v=2',
+  );
 
   // When: query-only approval completes without an automatic click-induced scroll.
-  await page.evaluate(() => document.querySelector<HTMLAnchorElement>('a[href="/products/sku-42?preview=false"]')?.click());
+  await page.evaluate(() =>
+    document.querySelector<HTMLAnchorElement>('a[href="/products/sku-42?preview=false"]')?.click(),
+  );
   expect((await queryApproval).status()).toBe(200);
   await expect(page).toHaveURL(/\/products\/sku-42\?preview=false$/u);
   expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('MAIN');
@@ -440,9 +498,11 @@ test('applies pathname, query, fragment and traversal focus and scroll defaults'
   await expect(page.getByText('Current hash: unset')).toBeVisible();
   expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('MAIN');
   expect(await page.evaluate(() => window.scrollY)).toBe(400);
-  const pathnameApproval = page.waitForResponse((response) =>
-    new URL(response.url()).pathname === '/admin/songs'
-    && response.request().headers().accept === 'application/vnd.fluo.react-navigation+json;v=2');
+  const pathnameApproval = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === '/admin/songs' &&
+      response.request().headers().accept === 'application/vnd.fluo.react-navigation+json;v=2',
+  );
   await page.evaluate(() => document.querySelector<HTMLAnchorElement>('a[href="/admin/songs"]')?.click());
   expect((await pathnameApproval).status()).toBe(200);
   await expect(page).toHaveURL(/\/admin\/songs$/u);
@@ -456,7 +516,9 @@ test('preserves page-local state when a fragment focuses a target inside the app
   await waitForHydration(page);
   await page.getByRole('button', { name: 'Page count: 0' }).click();
   await expect(page.getByRole('button', { name: 'Page count: 1' })).toBeVisible();
-  await page.evaluate(() => { window.__softNavigationDocument = 'fragment-document'; });
+  await page.evaluate(() => {
+    window.__softNavigationDocument = 'fragment-document';
+  });
 
   // When: same-document fragment navigation focuses the page-local target.
   await page.getByRole('link', { name: 'Jump to admin details' }).click();
@@ -482,7 +544,9 @@ test('keeps the shell resource operational after a malformed fragment', async ({
   expect(identity).toBeTruthy();
   expect(initialAck).toBe(`${identity}:1:ack`);
   await page.getByRole('button', { name: 'Page count: 0' }).click();
-  await page.evaluate(() => { window.__softNavigationDocument = 'malformed-document'; });
+  await page.evaluate(() => {
+    window.__softNavigationDocument = 'malformed-document';
+  });
 
   // When: the hydrated same-document Link activates an invalid percent escape.
   await page.getByRole('link', { name: 'Open malformed fragment' }).click();
@@ -533,10 +597,14 @@ test('keeps native new tabs and full-document fallback on server rejection', asy
   await expect(page.getByRole('heading', { name: 'Admin QR' })).toBeVisible();
   await tab.close();
   await originalDocument.dispose();
-  await page.evaluate(() => { window.__softNavigationDocument = 'before-fallback'; });
-  const rejected = page.waitForResponse((response) =>
-    new URL(response.url()).pathname === '/products/x'
-    && response.request().headers().accept === 'application/vnd.fluo.react-navigation+json;v=2');
+  await page.evaluate(() => {
+    window.__softNavigationDocument = 'before-fallback';
+  });
+  const rejected = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === '/products/x' &&
+      response.request().headers().accept === 'application/vnd.fluo.react-navigation+json;v=2',
+  );
 
   // When: the regular Link requests a DTO-invalid destination.
   await page.getByRole('link', { name: 'Open invalid product' }).click();
@@ -570,8 +638,7 @@ test('submits the native mutation form without client JavaScript', async ({ base
     expect(initial?.headers()['content-type']).toContain('text/html');
     await page.getByLabel('Product name').fill('No-script catalog item');
     const mutationResponsePromise = page.waitForResponse(
-      (response) =>
-        response.request().method() === 'POST' && new URL(response.url()).pathname === '/products/sku-42',
+      (response) => response.request().method() === 'POST' && new URL(response.url()).pathname === '/products/sku-42',
     );
 
     // When: the browser submits the rendered HTML form.

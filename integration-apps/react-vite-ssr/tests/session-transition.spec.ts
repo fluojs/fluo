@@ -3,46 +3,74 @@ import { expect, test, type Page } from '@playwright/test';
 test('legacy plain children leave through a real unauthorized document after revocation', async ({ page }) => {
   await page.goto('/catalog/session');
   const origin = new URL(page.url()).origin;
-  expect((await page.request.post('/catalog/session/login', {
-    form: { identity: 'a', csrf: 'catalog-demo-token' }, headers: { Origin: origin }, maxRedirects: 0,
-  })).status()).toBe(303);
+  expect(
+    (
+      await page.request.post('/catalog/session/login', {
+        form: { identity: 'a', csrf: 'catalog-demo-token' },
+        headers: { Origin: origin },
+        maxRedirects: 0,
+      })
+    ).status(),
+  ).toBe(303);
   await page.goto('/catalog/session/protected?legacySession=1');
   await connected(page);
   expect(await page.locator('[data-legacy-protected]').textContent()).toBe('Legacy protected a');
-  expect((await page.request.post('/catalog/session/logout', {
-    form: { csrf: 'catalog-demo-token' }, headers: { Origin: origin }, maxRedirects: 0,
-  })).status()).toBe(303);
-  const read = page.waitForResponse((response) => response.status() === 401
-    && response.request().headers().accept?.includes('react-navigation') === true);
-  const document = page.waitForResponse((response) => response.status() === 401
-    && response.request().resourceType() === 'document');
+  expect(
+    (
+      await page.request.post('/catalog/session/logout', {
+        form: { csrf: 'catalog-demo-token' },
+        headers: { Origin: origin },
+        maxRedirects: 0,
+      })
+    ).status(),
+  ).toBe(303);
+  const read = page.waitForResponse(
+    (response) =>
+      response.status() === 401 && response.request().headers().accept?.includes('react-navigation') === true,
+  );
+  const document = page.waitForResponse(
+    (response) => response.status() === 401 && response.request().resourceType() === 'document',
+  );
   const rendered = page.waitForEvent('domcontentloaded');
   await page.getByRole('button', { name: 'Session refresh', exact: true }).click();
   await read;
   await document;
   await rendered;
   expect(await page.locator('[data-legacy-protected]').count()).toBe(0);
-  console.log(JSON.stringify({ observation: 'legacy-auth-document-exit', read: 401, document: 401, protectedChildren: 0 }));
+  console.log(
+    JSON.stringify({ observation: 'legacy-auth-document-exit', read: 401, document: 401, protectedChildren: 0 }),
+  );
 });
 
 test('configured POST auth policy refresh performs one fresh GET and never replays POST', async ({ page }) => {
   await page.goto('/catalog/session');
   const origin = new URL(page.url()).origin;
-  expect((await page.request.post('/catalog/session/login', {
-    form: { identity: 'a', csrf: 'catalog-demo-token' }, headers: { Origin: origin }, maxRedirects: 0,
-  })).status()).toBe(303);
+  expect(
+    (
+      await page.request.post('/catalog/session/login', {
+        form: { identity: 'a', csrf: 'catalog-demo-token' },
+        headers: { Origin: origin },
+        maxRedirects: 0,
+      })
+    ).status(),
+  ).toBe(303);
   await page.goto('/catalog/session/protected?authRefresh=1');
   await connected(page);
   const posts: string[] = [];
-  page.on('request', (request) => { if (request.method() === 'POST') posts.push(request.url()); });
+  page.on('request', (request) => {
+    if (request.method() === 'POST') posts.push(request.url());
+  });
   await page.locator('form[aria-label="Session login"] input[name="csrf"]').evaluate((input) => {
     if (!(input instanceof HTMLInputElement)) throw new Error('Missing csrf control');
     input.value = 'invalid-token';
   });
   await watch(page, '[data-session-state]', 'approved');
   const post = page.waitForResponse((response) => response.request().method() === 'POST');
-  const read = page.waitForResponse((response) => response.request().method() === 'GET'
-    && response.request().headers().accept?.includes('react-navigation') === true);
+  const read = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'GET' &&
+      response.request().headers().accept?.includes('react-navigation') === true,
+  );
   await page.getByRole('button', { name: 'Login B', exact: true }).click();
   expect((await post).status()).toBe(403);
   expect((await read).status()).toBe(200);
@@ -60,7 +88,8 @@ test('configured GET auth refresh dispatches a fresh read then settles signed ou
   await watch(page, '[data-session-state]', ':2:signed-out');
   const denied: number[] = [];
   const settledRead = page.waitForResponse((response) => {
-    if (response.status() !== 401 || response.request().headers().accept?.includes('react-navigation') !== true) return false;
+    if (response.status() !== 401 || response.request().headers().accept?.includes('react-navigation') !== true)
+      return false;
     denied.push(response.status());
     return denied.length === 2;
   });
@@ -73,45 +102,69 @@ test('configured GET auth refresh dispatches a fresh read then settles signed ou
   console.log(JSON.stringify({ observation: 'configured-get-auth-refresh', reads: denied, protectedContent: 0 }));
 });
 async function watch(page: Page, selector: string, text: string, key = '__sessionSignal') {
-  await page.evaluate(({ selector, text, key }) => {
-    const element = document.querySelector(selector);
-    if (element === null) throw new Error(`Missing ${selector}`);
-    const signal = new Promise<void>((resolve, reject) => {
-      const observer = new MutationObserver(() => {
-        if (!element.textContent?.includes(text)) return;
-        observer.disconnect(); clearTimeout(timeout); resolve();
+  await page.evaluate(
+    ({ selector, text, key }) => {
+      const element = document.querySelector(selector);
+      if (element === null) throw new Error(`Missing ${selector}`);
+      const signal = new Promise<void>((resolve, reject) => {
+        const observer = new MutationObserver(() => {
+          if (!element.textContent?.includes(text)) return;
+          observer.disconnect();
+          clearTimeout(timeout);
+          resolve();
+        });
+        const timeout = setTimeout(() => {
+          observer.disconnect();
+          reject(new Error(`Missing state ${text}`));
+        }, 10_000);
+        observer.observe(element, { subtree: true, characterData: true, childList: true });
       });
-      const timeout = setTimeout(() => { observer.disconnect(); reject(new Error(`Missing state ${text}`)); }, 10_000);
-      observer.observe(element, { subtree: true, characterData: true, childList: true });
-    });
-    Reflect.set(window, key, signal);
-  }, { selector, text, key });
+      Reflect.set(window, key, signal);
+    },
+    { selector, text, key },
+  );
 }
 async function settled(page: Page, key = '__sessionSignal') {
   await page.evaluate((key) => Reflect.get(window, key), key);
 }
 async function connected(page: Page) {
   // Hydration can replace the SSR node. Re-resolve the login form on every check.
-  await expect(page.getByRole('form', { name: 'Session login', exact: true }))
-    .toHaveAttribute('data-enhanced', 'true', { timeout: 10_000 });
+  await expect(page.getByRole('form', { name: 'Session login', exact: true })).toHaveAttribute(
+    'data-enhanced',
+    'true',
+    { timeout: 10_000 },
+  );
 }
 async function login(page: Page, identity: 'a' | 'b') {
   await watch(page, '[data-session-state]', `demo:${identity}`);
-  const read = page.waitForResponse((response) => response.request().method() === 'GET'
-    && response.request().headers().accept?.includes('react-navigation') === true
-    && new URL(response.url()).pathname === '/catalog/session/protected');
-  const post = page.waitForResponse((response) => response.request().method() === 'POST'
-    && new URL(response.url()).pathname === '/catalog/session/login');
+  const read = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'GET' &&
+      response.request().headers().accept?.includes('react-navigation') === true &&
+      new URL(response.url()).pathname === '/catalog/session/protected',
+  );
+  const post = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' && new URL(response.url()).pathname === '/catalog/session/login',
+  );
   await page.getByRole('button', { name: `Login ${identity.toUpperCase()}`, exact: true }).click();
   const acknowledgement = await post;
-  console.log(JSON.stringify({ observation: 'session-login-ack', status: acknowledgement.status(), body: await acknowledgement.text() }));
+  console.log(
+    JSON.stringify({
+      observation: 'session-login-ack',
+      status: acknowledgement.status(),
+      body: await acknowledgement.text(),
+    }),
+  );
   expect(acknowledgement.status()).toBe(200);
   expect((await read).status()).toBe(200);
   await settled(page);
   await expect(page.locator(`[data-product="private-${identity}"]`)).toHaveText(`Protected content ${identity}`);
 }
 
-test('revokes initial and soft protected pages, closes owned ports, and cancels held HTTP before release', async ({ page }) => {
+test('revokes initial and soft protected pages, closes owned ports, and cancels held HTTP before release', async ({
+  page,
+}) => {
   // Given: real two-session HTTP and an operational app-owned MessageChannel.
   const failures: string[] = [];
   const requests: { method: string; path: string }[] = [];
@@ -163,26 +216,47 @@ test('revokes initial and soft protected pages, closes owned ports, and cancels 
   const started = page.request.get('/__forms/started');
   const cleaned = page.request.get('/__forms/cleaned');
   await page.evaluate(() => {
-    Reflect.set(window, '__resourceCleanup', new Promise<void>((resolve, reject) => {
-      const handler = (event: Event) => {
-        if (!(event instanceof CustomEvent) || event.detail?.phase !== 'cleanup') return;
-        document.removeEventListener('fluo-resource', handler); clearTimeout(timeout); resolve();
-      };
-      const timeout = setTimeout(() => {
-        document.removeEventListener('fluo-resource', handler); reject(new Error('Owned resource did not close'));
-      }, 10_000);
-      document.addEventListener('fluo-resource', handler);
-    }));
+    Reflect.set(
+      window,
+      '__resourceCleanup',
+      new Promise<void>((resolve, reject) => {
+        const handler = (event: Event) => {
+          if (!(event instanceof CustomEvent) || event.detail?.phase !== 'cleanup') return;
+          document.removeEventListener('fluo-resource', handler);
+          clearTimeout(timeout);
+          resolve();
+        };
+        const timeout = setTimeout(() => {
+          document.removeEventListener('fluo-resource', handler);
+          reject(new Error('Owned resource did not close'));
+        }, 10_000);
+        document.addEventListener('fluo-resource', handler);
+      }),
+    );
   });
   await page.evaluate(() => {
-    Reflect.set(window, '__refreshCancelled', new Promise<void>((resolve, reject) => {
-      const handler = (event: Event) => {
-        if (!(event instanceof CustomEvent) || event.detail?.operation !== 'refresh' || event.detail.status !== 'cancelled') return;
-        document.removeEventListener('session-operation', handler); clearTimeout(timeout); resolve();
-      };
-      const timeout = setTimeout(() => { document.removeEventListener('session-operation', handler); reject(new Error('Old refresh did not cancel')); }, 10_000);
-      document.addEventListener('session-operation', handler);
-    }));
+    Reflect.set(
+      window,
+      '__refreshCancelled',
+      new Promise<void>((resolve, reject) => {
+        const handler = (event: Event) => {
+          if (
+            !(event instanceof CustomEvent) ||
+            event.detail?.operation !== 'refresh' ||
+            event.detail.status !== 'cancelled'
+          )
+            return;
+          document.removeEventListener('session-operation', handler);
+          clearTimeout(timeout);
+          resolve();
+        };
+        const timeout = setTimeout(() => {
+          document.removeEventListener('session-operation', handler);
+          reject(new Error('Old refresh did not cancel'));
+        }, 10_000);
+        document.addEventListener('session-operation', handler);
+      }),
+    );
   });
   await page.getByRole('button', { name: 'Session refresh', exact: true }).click();
   await started;
@@ -210,23 +284,40 @@ test('revokes initial and soft protected pages, closes owned ports, and cancels 
   await settled(page, '__resourceNewAck');
   expect(await page.locator('[aria-label="Resource acknowledgement"]').textContent()).toContain(recoveredIdentity);
   expect(await page.locator('[data-session-url]').textContent()).toContain('/catalog/session/protected');
-  expect(requests.filter((request) => request.method === 'POST' && request.path === '/catalog/session/login')).toHaveLength(1);
+  expect(
+    requests.filter((request) => request.method === 'POST' && request.path === '/catalog/session/login'),
+  ).toHaveLength(1);
   expect(failures).toEqual([]);
-  console.log(JSON.stringify({ observation: 'session-held-http-revocation', resources, requests, staleProtectedContent: false }));
+  console.log(
+    JSON.stringify({ observation: 'session-held-http-revocation', resources, requests, staleProtectedContent: false }),
+  );
   expect(await page.locator('[aria-label="Session controls"]').count()).toBe(1);
   await page.screenshot({ path: test.info().outputPath('session-desktop.png') });
   await page.setViewportSize({ width: 390, height: 844 });
-  console.log(JSON.stringify({ observation: 'session-mobile-layout', metrics: await page.evaluate(() => ({
-    width: window.innerWidth, scroll: document.documentElement.scrollWidth,
-    overflow: [...document.querySelectorAll('body *')].filter((element) =>
-      element.getBoundingClientRect().right > window.innerWidth + 1).slice(0, 8)
-      .map((element) => ({ html: element.outerHTML.slice(0, 240),
-        style: { width: getComputedStyle(element).width, minWidth: getComputedStyle(element).minWidth,
-          padding: getComputedStyle(element).padding, margin: getComputedStyle(element).margin,
-          display: getComputedStyle(element).display, position: getComputedStyle(element).position },
-        parent: element.parentElement?.outerHTML.slice(0, 120),
+  console.log(
+    JSON.stringify({
+      observation: 'session-mobile-layout',
+      metrics: await page.evaluate(() => ({
+        width: window.innerWidth,
+        scroll: document.documentElement.scrollWidth,
+        overflow: [...document.querySelectorAll('body *')]
+          .filter((element) => element.getBoundingClientRect().right > window.innerWidth + 1)
+          .slice(0, 8)
+          .map((element) => ({
+            html: element.outerHTML.slice(0, 240),
+            style: {
+              width: getComputedStyle(element).width,
+              minWidth: getComputedStyle(element).minWidth,
+              padding: getComputedStyle(element).padding,
+              margin: getComputedStyle(element).margin,
+              display: getComputedStyle(element).display,
+              position: getComputedStyle(element).position,
+            },
+            parent: element.parentElement?.outerHTML.slice(0, 120),
+          })),
       })),
-  })) }));
+    }),
+  );
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.screenshot({ path: test.info().outputPath('session-mobile.png') });
 });
@@ -237,10 +328,15 @@ test('403 stays forbidden and a confirmed permissions save is separate from its 
   await connected(page);
   await login(page, 'a');
   const posts: string[] = [];
-  page.on('request', (request) => { if (request.method() === 'POST') posts.push(request.url()); });
+  page.on('request', (request) => {
+    if (request.method() === 'POST') posts.push(request.url());
+  });
   await watch(page, '[data-session-state]', 'forbidden');
-  const rejected = page.waitForResponse((response) => response.request().method() === 'GET'
-    && response.request().headers().accept?.includes('react-navigation') === true);
+  const rejected = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'GET' &&
+      response.request().headers().accept?.includes('react-navigation') === true,
+  );
   // When: HTTP confirms permissions changed, then refuses the fresh protected GET.
   await page.getByRole('button', { name: 'Revoke permissions', exact: true }).click();
   expect((await rejected).status()).toBe(403);
@@ -250,16 +346,21 @@ test('403 stays forbidden and a confirmed permissions save is separate from its 
   await expect(page.locator('[data-permission-result]')).toHaveText('saved:error');
   expect(await page.locator('[data-product="private-a"]').count()).toBe(0);
   expect(posts).toHaveLength(1);
-  console.log(JSON.stringify({ observation: 'session-permission-denial', posts: posts.length, identityRetained: true }));
+  console.log(
+    JSON.stringify({ observation: 'session-permission-denial', posts: posts.length, identityRetained: true }),
+  );
 });
 
-test('anonymous 401 keeps approval and external HttpOnly logout is applied only on a fresh credentialed 401', async ({ page }) => {
+test('anonymous 401 keeps approval and external HttpOnly logout is applied only on a fresh credentialed 401', async ({
+  page,
+}) => {
   // Given: approved session A and a credential-omitted speculative request.
   await page.goto('/catalog/session');
   await connected(page);
   await login(page, 'a');
-  const speculative = page.waitForResponse((response) =>
-    new URL(response.url()).searchParams.get('speculative') === '1');
+  const speculative = page.waitForResponse(
+    (response) => new URL(response.url()).searchParams.get('speculative') === '1',
+  );
   await page.getByRole('link', { name: 'Speculate protected', exact: true }).hover();
   const anonymous = await speculative;
   expect(anonymous.status()).toBe(401);
@@ -276,9 +377,12 @@ test('anonymous 401 keeps approval and external HttpOnly logout is applied only 
   expect(logout.status()).toBe(303);
   expect(await page.locator('[data-product="private-a"]').count()).toBe(1);
   await watch(page, '[data-session-state]', 'signed-out');
-  const fresh = page.waitForResponse((response) => response.request().method() === 'GET'
-    && response.request().headers().accept?.includes('react-navigation') === true
-    && new URL(response.url()).search === '');
+  const fresh = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'GET' &&
+      response.request().headers().accept?.includes('react-navigation') === true &&
+      new URL(response.url()).search === '',
+  );
   await page.getByRole('button', { name: 'Session refresh', exact: true }).click();
   expect((await fresh).status()).toBe(401);
   await settled(page);
@@ -288,8 +392,13 @@ test('anonymous 401 keeps approval and external HttpOnly logout is applied only 
   expect(await page.locator('head title').allTextContents()).not.toContain('Protected a');
   await login(page, 'b');
   expect(await page.locator('[data-product="private-a"]').count()).toBe(0);
-  console.log(JSON.stringify({
-    observation: 'session-external-cookie-and-speculation',
-    anonymous: 401, beforeFreshRead: 'approved-a', fresh: 401, recovered: 'b',
-  }));
+  console.log(
+    JSON.stringify({
+      observation: 'session-external-cookie-and-speculation',
+      anonymous: 401,
+      beforeFreshRead: 'approved-a',
+      fresh: 401,
+      recovered: 'b',
+    }),
+  );
 });

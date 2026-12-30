@@ -1,11 +1,17 @@
 import type { CatalogObservation } from '../src/catalog';
 import type { FastifyHttpApplicationAdapter } from '@fluojs/platform-fastify';
 
-type Server = Parameters<NonNullable<NonNullable<Parameters<typeof FastifyHttpApplicationAdapter.create>[0]>['configureFastify']>>[0];
+type Server = Parameters<
+  NonNullable<NonNullable<Parameters<typeof FastifyHttpApplicationAdapter.create>[0]>['configureFastify']>
+>[0];
 
 function signal() {
-  let resolve: () => void = () => { throw new Error('Missing payload barrier'); };
-  const promise = new Promise<void>((complete) => { resolve = complete; });
+  let resolve: () => void = () => {
+    throw new Error('Missing payload barrier');
+  };
+  const promise = new Promise<void>((complete) => {
+    resolve = complete;
+  });
   return { promise, resolve };
 }
 
@@ -17,8 +23,15 @@ export class ReliabilityControl {
   private cleanups = 0;
   private deployment = false;
   private oversized = false;
-  private payload: { scope?: string; used: boolean; started: ReturnType<typeof signal>;
-    release: ReturnType<typeof signal>; cleaned: ReturnType<typeof signal> } | undefined;
+  private payload:
+    | {
+        scope?: string;
+        used: boolean;
+        started: ReturnType<typeof signal>;
+        release: ReturnType<typeof signal>;
+        cleaned: ReturnType<typeof signal>;
+      }
+    | undefined;
 
   observe(event: CatalogObservation): void {
     if (event.phase === 'middleware') this.scopes.add(event.scope);
@@ -59,13 +72,14 @@ export class ReliabilityControl {
     });
     server.addHook('onSend', async (request, reply, body) => {
       if (request.url.startsWith('/prefetch/public-bound-')) {
-        reply.header('X-Reliability-Session-Cookie',
-          request.headers.cookie?.includes('session=cache-test') ? 'present' : 'absent');
+        reply.header(
+          'X-Reliability-Session-Cookie',
+          request.headers.cookie?.includes('session=cache-test') ? 'present' : 'absent',
+        );
       }
       const deployment = this.deployment && request.url === '/admin/qr';
       const oversized = this.oversized && request.url === '/prefetch/public-cache-1';
-      if ((deployment || oversized)
-        && request.headers.accept === 'application/vnd.fluo.react-navigation+json;v=2') {
+      if ((deployment || oversized) && request.headers.accept === 'application/vnd.fluo.react-navigation+json;v=2') {
         if (typeof body !== 'string') throw new TypeError('Expected serialized navigation payload');
         const value: unknown = JSON.parse(body);
         if (typeof value !== 'object' || value === null) throw new TypeError('Expected navigation payload');
@@ -75,8 +89,8 @@ export class ReliabilityControl {
         } else {
           this.oversized = false;
           const destination: unknown = Reflect.get(value, 'destination');
-          const props: unknown = typeof destination === 'object' && destination !== null
-            ? Reflect.get(destination, 'props') : undefined;
+          const props: unknown =
+            typeof destination === 'object' && destination !== null ? Reflect.get(destination, 'props') : undefined;
           if (typeof props !== 'object' || props === null) throw new TypeError('Expected destination props');
           Reflect.set(props, 'productName', 'x'.repeat(64 * 1024 + 1));
         }
@@ -84,13 +98,22 @@ export class ReliabilityControl {
         return JSON.stringify(value);
       }
       const entry = this.payload;
-      if (entry === undefined || entry.used || request.url !== '/admin/qr'
-        || request.headers.accept !== 'application/vnd.fluo.react-navigation+json;v=2') return body;
+      if (
+        entry === undefined ||
+        entry.used ||
+        request.url !== '/admin/qr' ||
+        request.headers.accept !== 'application/vnd.fluo.react-navigation+json;v=2'
+      )
+        return body;
       entry.used = true;
       entry.scope = String(reply.getHeader('X-Catalog-Scope'));
       const headers = Object.entries(reply.getHeaders()).flatMap(([name, value]) =>
-        name === 'content-length' || value === undefined ? [] : Array.isArray(value)
-          ? value.flatMap((item) => [name, item]) : [name, String(value)]);
+        name === 'content-length' || value === undefined
+          ? []
+          : Array.isArray(value)
+            ? value.flatMap((item) => [name, item])
+            : [name, String(value)],
+      );
       reply.hijack();
       reply.raw.writeHead(reply.statusCode, [...headers, 'Transfer-Encoding', 'chunked']);
       // Actual invalid wire bytes are sent before cancellation, not a skipped mock reply.
@@ -103,7 +126,11 @@ export class ReliabilityControl {
     server.get('/__reliability/checkpoint', async () => {
       if (this.scopes.size !== 0) {
         await new Promise<void>((resolve, reject) => {
-          const finish = () => { clearTimeout(deadline); this.idle.delete(finish); resolve(); };
+          const finish = () => {
+            clearTimeout(deadline);
+            this.idle.delete(finish);
+            resolve();
+          };
           const deadline = setTimeout(() => {
             this.idle.delete(finish);
             reject(new Error('Real request scopes did not clean up'));
@@ -114,8 +141,11 @@ export class ReliabilityControl {
       const harnessEntriesDrained = drainHarness();
       this.payload = undefined;
       return {
-        requestScopes: this.scopes.size, cleanupSubscriptions: this.idle.size,
-        commits: this.commits, cleanups: this.cleanups, harnessEntriesDrained,
+        requestScopes: this.scopes.size,
+        cleanupSubscriptions: this.idle.size,
+        commits: this.commits,
+        cleanups: this.cleanups,
+        harnessEntriesDrained,
         server: { pid: process.pid, ...process.memoryUsage(), gc: 'not-forced' },
       };
     });

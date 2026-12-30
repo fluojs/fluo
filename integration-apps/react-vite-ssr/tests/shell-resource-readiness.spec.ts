@@ -1,10 +1,14 @@
 import { expect, test } from '@playwright/test';
 
-test('shell resource: delayed initial module keeps the button disabled until it can acknowledge clicks', async ({ page }) => {
+test('shell resource: delayed initial module keeps the button disabled until it can acknowledge clicks', async ({
+  page,
+}) => {
   const button = page.getByRole('button', { name: 'Use shell resource', exact: true });
   const ack = page.getByTestId('resource-ack');
   let release = () => {};
-  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
   let isModuleHeld = false;
   await page.route('**/assets/navigation-admin-*.js', async (route) => {
     isModuleHeld = true;

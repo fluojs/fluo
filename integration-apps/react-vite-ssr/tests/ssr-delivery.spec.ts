@@ -30,7 +30,9 @@ test('built Fastify product route sends a socket shell before the gated descenda
     const match = /Listening on http:\/\/127\.0\.0\.1:(\d+)/u.exec(output);
     if (match) ready(Number(match[1]));
   });
-  server.stderr.on('data', (chunk: Buffer) => { output += chunk.toString('utf8'); });
+  server.stderr.on('data', (chunk: Buffer) => {
+    output += chunk.toString('utf8');
+  });
   server.once('exit', (code) => rejectReady(new Error(`Built Fastify exited ${code}: ${output}`)));
   let client: ReturnType<typeof requestHttp> | undefined;
   let response: IncomingMessage | undefined;
@@ -40,8 +42,11 @@ test('built Fastify product route sends a socket shell before the gated descenda
     const port = await Promise.race([
       portReady,
       new Promise<never>((_, reject) => {
-        AbortSignal.timeout(10_000).addEventListener('abort', () =>
-          reject(new Error(`Built Fastify readiness timed out: ${output}`)), { once: true });
+        AbortSignal.timeout(10_000).addEventListener(
+          'abort',
+          () => reject(new Error(`Built Fastify readiness timed out: ${output}`)),
+          { once: true },
+        );
       }),
     ]);
     let firstShell: (value: { readonly response: IncomingMessage; readonly html: string }) => void = () => {};
@@ -68,8 +73,11 @@ test('built Fastify product route sends a socket shell before the gated descenda
     const early = await Promise.race([
       shellReceived,
       new Promise<never>((_, reject) => {
-        AbortSignal.timeout(10_000).addEventListener('abort', () =>
-          reject(new Error('The built production socket did not deliver a pre-gate shell.')), { once: true });
+        AbortSignal.timeout(10_000).addEventListener(
+          'abort',
+          () => reject(new Error('The built production socket did not deliver a pre-gate shell.')),
+          { once: true },
+        );
       }),
     ]);
 
@@ -81,9 +89,9 @@ test('built Fastify product route sends a socket shell before the gated descenda
     expect(early.html).toContain('Catalog item sku-42');
     expect(early.html).toContain('Loading recommendations');
     expect(early.html).not.toContain('Recommended for sku-42');
-    const manifest: unknown = JSON.parse(await readFile(
-      new URL('../dist/client/.vite/manifest.json', import.meta.url), 'utf8',
-    ));
+    const manifest: unknown = JSON.parse(
+      await readFile(new URL('../dist/client/.vite/manifest.json', import.meta.url), 'utf8'),
+    );
     const assets = createReactViteAssetManifest({
       base: '/assets/',
       entries: { client: 'src/entry-client.ts', server: 'src/entry-server.ts' },
@@ -99,46 +107,62 @@ test('built Fastify product route sends a socket shell before the gated descenda
     // The same built route now travels through both documented gzip proxy modes.
     let streamingUpstream: () => void = () => {};
     let bufferedUpstream: () => void = () => {};
-    const streamingUpstreamReceived = new Promise<void>((resolve) => { streamingUpstream = resolve; });
-    const bufferedUpstreamReceived = new Promise<void>((resolve) => { bufferedUpstream = resolve; });
-    const createProxy = (buffered: boolean) => createServer((_request, downstream) => {
-      const upstream = requestHttp({ host: '127.0.0.1', port, path: '/products/sku-42?preview=true' });
-      upstream.on('response', (incoming) => {
-        const headers = {
-          'content-encoding': 'gzip',
-          'content-type': incoming.headers['content-type'] ?? 'text/html',
-          vary: 'Accept-Encoding',
-        };
-        incoming.once('data', buffered ? bufferedUpstream : streamingUpstream);
-        if (buffered) {
-          const chunks: Buffer[] = [];
-          incoming.on('data', (chunk: Buffer) => chunks.push(chunk));
-          incoming.once('end', () => {
-            downstream.writeHead(incoming.statusCode ?? 502, headers);
-            downstream.end(gzipSync(Buffer.concat(chunks)));
-          });
-        } else {
-          downstream.writeHead(incoming.statusCode ?? 502, headers);
-          incoming.pipe(createGzip({ flush: zlibConstants.Z_SYNC_FLUSH })).pipe(downstream);
-        }
-      });
-      upstream.end();
+    const streamingUpstreamReceived = new Promise<void>((resolve) => {
+      streamingUpstream = resolve;
     });
+    const bufferedUpstreamReceived = new Promise<void>((resolve) => {
+      bufferedUpstream = resolve;
+    });
+    const createProxy = (buffered: boolean) =>
+      createServer((_request, downstream) => {
+        const upstream = requestHttp({ host: '127.0.0.1', port, path: '/products/sku-42?preview=true' });
+        upstream.on('response', (incoming) => {
+          const headers = {
+            'content-encoding': 'gzip',
+            'content-type': incoming.headers['content-type'] ?? 'text/html',
+            vary: 'Accept-Encoding',
+          };
+          incoming.once('data', buffered ? bufferedUpstream : streamingUpstream);
+          if (buffered) {
+            const chunks: Buffer[] = [];
+            incoming.on('data', (chunk: Buffer) => chunks.push(chunk));
+            incoming.once('end', () => {
+              downstream.writeHead(incoming.statusCode ?? 502, headers);
+              downstream.end(gzipSync(Buffer.concat(chunks)));
+            });
+          } else {
+            downstream.writeHead(incoming.statusCode ?? 502, headers);
+            incoming.pipe(createGzip({ flush: zlibConstants.Z_SYNC_FLUSH })).pipe(downstream);
+          }
+        });
+        upstream.end();
+      });
     const streamingProxy = createProxy(false);
     const bufferedProxy = createProxy(true);
     proxies.push(streamingProxy, bufferedProxy);
-    await Promise.all(proxies.map((proxy) => new Promise<void>((resolve, reject) => {
-      proxy.once('error', reject);
-      proxy.listen(0, '127.0.0.1', resolve);
-    })));
+    await Promise.all(
+      proxies.map(
+        (proxy) =>
+          new Promise<void>((resolve, reject) => {
+            proxy.once('error', reject);
+            proxy.listen(0, '127.0.0.1', resolve);
+          }),
+      ),
+    );
     const streamingAddress = streamingProxy.address() as AddressInfo;
     const bufferedAddress = bufferedProxy.address() as AddressInfo;
     let receiveStreamedShell: (html: string) => void = () => {};
     let finishStreamed: (html: string) => void = () => {};
     let finishBuffered: (html: string) => void = () => {};
-    const streamedShell = new Promise<string>((resolve) => { receiveStreamedShell = resolve; });
-    const streamedDone = new Promise<string>((resolve) => { finishStreamed = resolve; });
-    const bufferedDone = new Promise<string>((resolve) => { finishBuffered = resolve; });
+    const streamedShell = new Promise<string>((resolve) => {
+      receiveStreamedShell = resolve;
+    });
+    const streamedDone = new Promise<string>((resolve) => {
+      finishStreamed = resolve;
+    });
+    const bufferedDone = new Promise<string>((resolve) => {
+      finishBuffered = resolve;
+    });
     let released = false;
     let bufferedArrivedBeforeRelease = false;
     const streamedClient = requestHttp({ host: '127.0.0.1', port: streamingAddress.port, path: '/' });
@@ -162,7 +186,9 @@ test('built Fastify product route sends a socket shell before the gated descenda
       const decoded = createGunzip();
       let html = '';
       incoming.pipe(decoded);
-      decoded.on('data', (chunk: Buffer) => { html += chunk.toString('utf8'); });
+      decoded.on('data', (chunk: Buffer) => {
+        html += chunk.toString('utf8');
+      });
       decoded.once('end', () => finishBuffered(html));
     });
     streamedClient.end();
@@ -170,15 +196,21 @@ test('built Fastify product route sends a socket shell before the gated descenda
     const earlyCompressed = await Promise.race([
       streamedShell,
       new Promise<never>((_, reject) => {
-        AbortSignal.timeout(10_000).addEventListener('abort', () =>
-          reject(new Error('Flushed gzip proxy did not deliver a pre-gate shell.')), { once: true });
+        AbortSignal.timeout(10_000).addEventListener(
+          'abort',
+          () => reject(new Error('Flushed gzip proxy did not deliver a pre-gate shell.')),
+          { once: true },
+        );
       }),
     ]);
     await Promise.race([
       Promise.all([streamingUpstreamReceived, bufferedUpstreamReceived]),
       new Promise<never>((_, reject) => {
-        AbortSignal.timeout(10_000).addEventListener('abort', () =>
-          reject(new Error('Compressed production upstream sources did not produce bytes.')), { once: true });
+        AbortSignal.timeout(10_000).addEventListener(
+          'abort',
+          () => reject(new Error('Compressed production upstream sources did not produce bytes.')),
+          { once: true },
+        );
       }),
     ]);
     expect(earlyCompressed).toContain('Catalog item sku-42');
@@ -190,8 +222,11 @@ test('built Fastify product route sends a socket shell before the gated descenda
     const finalHtml = await Promise.race([
       completed,
       new Promise<never>((_, reject) => {
-        AbortSignal.timeout(10_000).addEventListener('abort', () =>
-          reject(new Error('The released production response did not finish.')), { once: true });
+        AbortSignal.timeout(10_000).addEventListener(
+          'abort',
+          () => reject(new Error('The released production response did not finish.')),
+          { once: true },
+        );
       }),
     ]);
     expect(finalHtml).toContain('Recommended for sku-42');
@@ -199,34 +234,47 @@ test('built Fastify product route sends a socket shell before the gated descenda
     const [streamedHtml, bufferedHtml] = await Promise.race([
       Promise.all([streamedDone, bufferedDone]),
       new Promise<never>((_, reject) => {
-        AbortSignal.timeout(10_000).addEventListener('abort', () =>
-          reject(new Error('The compressed production responses did not finish.')), { once: true });
+        AbortSignal.timeout(10_000).addEventListener(
+          'abort',
+          () => reject(new Error('The compressed production responses did not finish.')),
+          { once: true },
+        );
       }),
     ]);
     expect(streamedHtml).toContain('Recommended for sku-42');
     expect(bufferedHtml).toContain('Recommended for sku-42');
     expect(bufferedArrivedBeforeRelease).toBe(false);
-    console.info(`BUILT_PROXY_EVIDENCE ${JSON.stringify({
-      route: '/products/sku-42?preview=true',
-      flushedGzipShellBeforeRelease: true,
-      wholeBodyGzipBeforeRelease: bufferedArrivedBeforeRelease,
-      middleware: early.response.headers['x-example-middleware'],
-      assetStatus: asset.status,
-    })}`);
+    console.info(
+      `BUILT_PROXY_EVIDENCE ${JSON.stringify({
+        route: '/products/sku-42?preview=true',
+        flushedGzipShellBeforeRelease: true,
+        wholeBodyGzipBeforeRelease: bufferedArrivedBeforeRelease,
+        middleware: early.response.headers['x-example-middleware'],
+        assetStatus: asset.status,
+      })}`,
+    );
   } finally {
     response?.destroy();
     client?.destroy();
     for (const proxyClient of proxyClients) proxyClient.destroy();
-    await Promise.all(proxies.map((proxy) => new Promise<void>((resolve) => {
-      proxy.closeAllConnections();
-      proxy.close(() => resolve());
-    })));
+    await Promise.all(
+      proxies.map(
+        (proxy) =>
+          new Promise<void>((resolve) => {
+            proxy.closeAllConnections();
+            proxy.close(() => resolve());
+          }),
+      ),
+    );
     server.kill('SIGTERM');
     await Promise.race([
       serverExited,
       new Promise<never>((_, reject) => {
-        AbortSignal.timeout(10_000).addEventListener('abort', () =>
-          reject(new Error('The built Fastify probe server did not exit.')), { once: true });
+        AbortSignal.timeout(10_000).addEventListener(
+          'abort',
+          () => reject(new Error('The built Fastify probe server did not exit.')),
+          { once: true },
+        );
       }),
     ]);
   }

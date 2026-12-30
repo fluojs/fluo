@@ -18,12 +18,16 @@ test('consumes an anonymous hover-prefetched public destination once', async ({ 
   const requestHeaders = await response.request().allHeaders();
   expect(requestHeaders.cookie).toBeUndefined();
   expect(requestHeaders.authorization).toBeUndefined();
-  await page.evaluate(() => { window.__softNavigationDocument = 'prefetched-shell'; });
+  await page.evaluate(() => {
+    window.__softNavigationDocument = 'prefetched-shell';
+  });
   await page.getByRole('link', { name: 'Prefetch public sku-84' }).click();
 
   // Then: one real GET supplied the approved result and the document remains mounted.
   await expect(page).toHaveURL(/\/prefetch\/public-84$/u);
-  await expect(page.getByRole('heading', { name: /Browser destination: Prefetch public-84 visit \d+$/u })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: /Browser destination: Prefetch public-84 visit \d+$/u }),
+  ).toBeVisible();
   await expect(page.getByText('Current route scenario: public-84')).toBeVisible();
   expect(await page.evaluate(() => window.__softNavigationDocument)).toBe('prefetched-shell');
   expect(requests).toHaveLength(1);
@@ -38,7 +42,9 @@ test('refreshes a consumed public entry on revisit and history traversal', async
   await prefetch;
   await page.getByRole('link', { name: 'Prefetch public sku-84' }).click();
   await expect(page.getByRole('heading', { name: /Browser destination: Prefetch public-84 visit/u })).toBeVisible();
-  const original = await page.getByRole('heading', { name: /Browser destination: Prefetch public-84 visit/u }).textContent();
+  const original = await page
+    .getByRole('heading', { name: /Browser destination: Prefetch public-84 visit/u })
+    .textContent();
 
   // When: the browser traverses away and back without a cached entry.
   // Keep the pointer off remounted links so history traversal cannot start a new hover prefetch.
@@ -55,9 +61,12 @@ test('refreshes a consumed public entry on revisit and history traversal', async
 
   // Then: HTTP approves the revisit rather than replaying the first rendering.
   await expect(page.getByRole('heading', { name: /Browser destination: Prefetch public-84 visit/u })).toBeVisible();
-  await expect(page.getByRole('heading', { name: /Browser destination: Prefetch public-84 visit/u }))
-    .not.toHaveText(original ?? '');
-  const revisited = await page.getByRole('heading', { name: /Browser destination: Prefetch public-84 visit/u }).textContent();
+  await expect(page.getByRole('heading', { name: /Browser destination: Prefetch public-84 visit/u })).not.toHaveText(
+    original ?? '',
+  );
+  const revisited = await page
+    .getByRole('heading', { name: /Browser destination: Prefetch public-84 visit/u })
+    .textContent();
   expect(requests).toHaveLength(2);
 
   const backAgain = nextNavigation(page, '/admin/qr');
@@ -69,8 +78,9 @@ test('refreshes a consumed public entry on revisit and history traversal', async
   await page.goForward();
   await forward;
   await expect(page.getByRole('heading', { name: /Browser destination: Prefetch public-84 visit/u })).toBeVisible();
-  await expect(page.getByRole('heading', { name: /Browser destination: Prefetch public-84 visit/u }))
-    .not.toHaveText(revisited ?? '');
+  await expect(page.getByRole('heading', { name: /Browser destination: Prefetch public-84 visit/u })).not.toHaveText(
+    revisited ?? '',
+  );
   expect(requests).toHaveLength(3);
 });
 
@@ -118,7 +128,9 @@ test('deduplicates a completed viewport prefetch and a later hover', async ({ pa
 
   // Then: both opportunities and activation share one approved HTTP GET.
   await expect(page).toHaveURL(/\/prefetch\/public-viewport$/u);
-  await expect(page.getByRole('heading', { name: /Browser destination: Prefetch public-viewport visit/u })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: /Browser destination: Prefetch public-viewport visit/u }),
+  ).toBeVisible();
   expect(requests).toHaveLength(1);
 });
 
@@ -131,18 +143,25 @@ test('adopts an in-flight hover request when the anchor is clicked', async ({ pa
     await release.promise;
     await route.continue();
   });
-  const prefetch = page.waitForRequest((request) =>
-    request.method() === 'GET'
-    && new URL(request.url()).pathname === '/prefetch/public-race'
-    && request.headers().accept === NAVIGATION_ACCEPT);
+  const prefetch = page.waitForRequest(
+    (request) =>
+      request.method() === 'GET' &&
+      new URL(request.url()).pathname === '/prefetch/public-race' &&
+      request.headers().accept === NAVIGATION_ACCEPT,
+  );
 
   try {
     // When: the visitor activates the link while the prefetched GET is still pending.
     await page.getByRole('link', { name: 'Prefetch public race' }).hover();
     await prefetch;
-    const activated = page.evaluate(() => new Promise<void>((resolve) => {
-      document.querySelector('a[href="/prefetch/public-race"]')?.addEventListener('click', () => resolve(), { once: true });
-    }));
+    const activated = page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          document
+            .querySelector('a[href="/prefetch/public-race"]')
+            ?.addEventListener('click', () => resolve(), { once: true });
+        }),
+    );
     const click = page.getByRole('link', { name: 'Prefetch public race' }).click();
     await activated;
     release.resolve();

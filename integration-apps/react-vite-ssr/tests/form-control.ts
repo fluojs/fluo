@@ -3,10 +3,16 @@ import type { FastifyHttpApplicationAdapter } from '@fluojs/platform-fastify';
 import type { CatalogControl, CatalogObservation } from '../src/catalog';
 import { ReliabilityControl } from './reliability-control';
 
-type Server = Parameters<NonNullable<NonNullable<Parameters<typeof FastifyHttpApplicationAdapter.create>[0]>['configureFastify']>>[0];
+type Server = Parameters<
+  NonNullable<NonNullable<Parameters<typeof FastifyHttpApplicationAdapter.create>[0]>['configureFastify']>
+>[0];
 function gate<T>() {
-  let resolve: (value: T) => void = () => { throw new Error('Uninitialized gate'); };
-  const promise = new Promise<T>((complete) => { resolve = complete; });
+  let resolve: (value: T) => void = () => {
+    throw new Error('Uninitialized gate');
+  };
+  const promise = new Promise<T>((complete) => {
+    resolve = complete;
+  });
   return { promise, resolve };
 }
 
@@ -23,14 +29,17 @@ export class FormControl {
   private release = gate<void>();
   private cleaned = gate<void>();
   private consumed = false;
-  private readonly background = new Map<string, {
-    readonly started: ReturnType<typeof gate<unknown>>;
-    readonly release: ReturnType<typeof gate<void>>;
-    readonly cleaned: ReturnType<typeof gate<void>>;
-    readonly phase: 'handler' | 'commit';
-    readonly fail: boolean;
-    scope?: string;
-  }>();
+  private readonly background = new Map<
+    string,
+    {
+      readonly started: ReturnType<typeof gate<unknown>>;
+      readonly release: ReturnType<typeof gate<void>>;
+      readonly cleaned: ReturnType<typeof gate<void>>;
+      readonly phase: 'handler' | 'commit';
+      readonly fail: boolean;
+      scope?: string;
+    }
+  >();
 
   readonly observe: CatalogControl = async (event, context) => {
     this.reliability.observe(event);
@@ -49,14 +58,19 @@ export class FormControl {
     if (event.phase === 'guard') {
       const body = context.request.body;
       this.bodies.push({
-        scope: event.scope, accept: context.request.headers.accept,
+        scope: event.scope,
+        accept: context.request.headers.accept,
         contentType: context.request.headers['content-type'],
         cookiePresent: typeof context.request.headers.cookie === 'string',
         bodyKeys: typeof body === 'object' && body !== null ? Object.keys(body) : [],
-        ...(typeof body !== 'object' || body === null ? {} : {
-          name: Reflect.get(body, 'display_name'), tag: Reflect.get(body, 'tag'),
-          intent: Reflect.get(body, 'intent'), csrfPresent: typeof Reflect.get(body, 'csrf') === 'string',
-        }),
+        ...(typeof body !== 'object' || body === null
+          ? {}
+          : {
+              name: Reflect.get(body, 'display_name'),
+              tag: Reflect.get(body, 'tag'),
+              intent: Reflect.get(body, 'intent'),
+              csrfPresent: typeof Reflect.get(body, 'csrf') === 'string',
+            }),
       });
     }
     if (event.phase === 'cleanup' && event.scope === this.scope) this.cleaned.resolve();
@@ -69,8 +83,10 @@ export class FormControl {
       this.consumed = true;
       throw new InternalServerErrorException('Injected failure after persistence.');
     }
-    if (this.mode === 'hold-before' && event.phase === 'handler'
-      || this.mode === 'hold-after' && event.phase === 'commit') {
+    if (
+      (this.mode === 'hold-before' && event.phase === 'handler') ||
+      (this.mode === 'hold-after' && event.phase === 'commit')
+    ) {
       this.consumed = true;
       this.scope = event.scope;
       this.started.resolve(event);
@@ -92,9 +108,15 @@ export class FormControl {
       if (typeof body !== 'object' || body === null) throw new TypeError('Missing barrier');
       const key: unknown = Reflect.get(body, 'key');
       const phase: unknown = Reflect.get(body, 'phase');
-      if (typeof key !== 'string' || phase !== 'handler' && phase !== 'commit') throw new TypeError('Invalid barrier');
-      this.background.set(key, { started: gate<unknown>(), release: gate<void>(), cleaned: gate<void>(),
-        phase, fail: Reflect.get(body, 'fail') === true });
+      if (typeof key !== 'string' || (phase !== 'handler' && phase !== 'commit'))
+        throw new TypeError('Invalid barrier');
+      this.background.set(key, {
+        started: gate<unknown>(),
+        release: gate<void>(),
+        cleaned: gate<void>(),
+        phase,
+        fail: Reflect.get(body, 'fail') === true,
+      });
       return { key };
     });
     server.get<{ Querystring: { key: string } }>('/__background/started', async (request) => {
@@ -110,7 +132,8 @@ export class FormControl {
     server.post('/__background/release', async (request) => {
       const body: unknown = request.body;
       const keys: unknown = typeof body === 'object' && body !== null ? Reflect.get(body, 'keys') : undefined;
-      if (!Array.isArray(keys) || !keys.every((key: unknown) => typeof key === 'string')) throw new TypeError('Invalid release keys');
+      if (!Array.isArray(keys) || !keys.every((key: unknown) => typeof key === 'string'))
+        throw new TypeError('Invalid release keys');
       for (const key of keys) this.background.get(key)?.release.resolve();
       return { released: keys };
     });
@@ -133,8 +156,11 @@ export class FormControl {
       return { released: true };
     });
     server.get('/__forms/state', async () => ({
-      requests: this.requests, commits: this.events.filter((event) => event.phase === 'commit').length,
-      events: this.events, bodies: this.bodies, uploads: this.uploads,
+      requests: this.requests,
+      commits: this.events.filter((event) => event.phase === 'commit').length,
+      events: this.events,
+      bodies: this.bodies,
+      uploads: this.uploads,
     }));
     server.addHook('onRequest', async (request) => {
       if (request.method === 'POST' && request.url.startsWith('/catalog/')) this.requests++;
@@ -143,9 +169,12 @@ export class FormControl {
         const chunks: Buffer[] = [];
         request.raw.on('data', (chunk: Buffer) => chunks.push(Buffer.from(chunk)));
         request.raw.pause();
-        request.raw.once('end', () => this.uploads.push({
-          contentType, bytes: Buffer.concat(chunks).toString('utf8'),
-        }));
+        request.raw.once('end', () =>
+          this.uploads.push({
+            contentType,
+            bytes: Buffer.concat(chunks).toString('utf8'),
+          }),
+        );
       }
     });
     server.addHook('preHandler', async (request, reply) => {
@@ -157,7 +186,10 @@ export class FormControl {
       if (this.mode === 'before-drop' && !this.consumed) {
         this.consumed = true;
         reply.hijack();
-        reply.raw.writeHead(200, { 'Content-Type': 'application/vnd.fluo.form+json;v=1', 'Transfer-Encoding': 'chunked' });
+        reply.raw.writeHead(200, {
+          'Content-Type': 'application/vnd.fluo.form+json;v=1',
+          'Transfer-Encoding': 'chunked',
+        });
         await new Promise<void>((resolve) => reply.raw.write('{"version":1', () => resolve()));
         this.started.resolve({ phase: 'before-handler' });
         await this.release.promise;
@@ -167,9 +199,11 @@ export class FormControl {
     });
     server.addHook('onSend', async (request, reply, payload) => {
       const post = request.method === 'POST' && request.url.startsWith('/catalog/');
-      const navigation = request.method === 'GET' && request.url.startsWith('/catalog/')
-        && String(reply.getHeader('Content-Type')).includes('react-navigation');
-      if (this.consumed || !post && !navigation) return payload;
+      const navigation =
+        request.method === 'GET' &&
+        request.url.startsWith('/catalog/') &&
+        String(reply.getHeader('Content-Type')).includes('react-navigation');
+      if (this.consumed || (!post && !navigation)) return payload;
       if (post && (this.mode === 'redirect303' || this.mode === 'redirect307')) {
         this.consumed = true;
         reply.code(this.mode === 'redirect303' ? 303 : 307).header('Location', '/catalog/login');
@@ -189,8 +223,11 @@ export class FormControl {
         this.consumed = true;
         const value: unknown = JSON.parse(payload);
         if (typeof value !== 'object' || value === null) throw new TypeError('Expected form protocol.');
-        Reflect.set(value, this.mode === 'unsafe' ? 'destination' : 'version',
-          this.mode === 'unsafe' ? 'https://outside.invalid/catalog' : 99);
+        Reflect.set(
+          value,
+          this.mode === 'unsafe' ? 'destination' : 'version',
+          this.mode === 'unsafe' ? 'https://outside.invalid/catalog' : 99,
+        );
         return JSON.stringify(value);
       }
       if (navigation && (this.mode === 'incompatible' || this.mode === 'import')) {
@@ -205,12 +242,19 @@ export class FormControl {
         }
         return JSON.stringify(value);
       }
-      if (post && (this.mode === 'body-late' || this.mode === 'drop-after') || navigation && this.mode === 'hold-read') {
+      if (
+        (post && (this.mode === 'body-late' || this.mode === 'drop-after')) ||
+        (navigation && this.mode === 'hold-read')
+      ) {
         this.consumed = true;
         this.scope = String(reply.getHeader('X-Catalog-Scope'));
         const headers = Object.entries(reply.getHeaders()).flatMap(([name, value]) =>
-          name === 'content-length' || value === undefined ? []
-            : Array.isArray(value) ? value.flatMap((entry) => [name, entry]) : [name, String(value)]);
+          name === 'content-length' || value === undefined
+            ? []
+            : Array.isArray(value)
+              ? value.flatMap((entry) => [name, entry])
+              : [name, String(value)],
+        );
         reply.hijack();
         reply.raw.writeHead(reply.statusCode, [...headers, 'Transfer-Encoding', 'chunked']);
         await new Promise<void>((resolve) => reply.raw.write(payload.slice(0, 12), () => resolve()));
