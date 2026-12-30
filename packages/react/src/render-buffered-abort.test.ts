@@ -96,18 +96,21 @@ describe('renderReactResponse buffered abort handling', () => {
     const abortController = new AbortController();
     const response = createBufferedResponse();
     const context = createTestContext(response, { signal: abortController.signal });
-    const renderToReadableStream = vi.fn<ReactReadableStreamRenderer>(async () => new ReadableStream<Uint8Array>({
-      pull(controller) {
-        controller.enqueue(TEXT_ENCODER.encode('<main>partial</main>'));
-        abortController.abort();
-      },
-    }));
+    const renderToReadableStream = vi.fn<ReactReadableStreamRenderer>(
+      async () =>
+        new ReadableStream<Uint8Array>({
+          pull(controller) {
+            controller.enqueue(TEXT_ENCODER.encode('<main>partial</main>'));
+            abortController.abort();
+          },
+        }),
+    );
 
-    await expect(renderReactResponse(
-      createReactServerEntry(createElement('main', null, 'Dashboard')),
-      context,
-      { renderToReadableStream },
-    )).rejects.toBeInstanceOf(RequestAbortedError);
+    await expect(
+      renderReactResponse(createReactServerEntry(createElement('main', null, 'Dashboard')), context, {
+        renderToReadableStream,
+      }),
+    ).rejects.toBeInstanceOf(RequestAbortedError);
 
     expect(response.committed).toBe(false);
     expect(response.statusCode).toBeUndefined();
@@ -119,19 +122,22 @@ describe('renderReactResponse buffered abort handling', () => {
     let aborted = false;
     const response = createBufferedResponse();
     const context = createTestContext(response, { isAborted: () => aborted });
-    const renderToReadableStream = vi.fn<ReactReadableStreamRenderer>(async () => new ReadableStream<Uint8Array>({
-      start(controller) {
-        controller.enqueue(TEXT_ENCODER.encode('<main>partial</main>'));
-        aborted = true;
-        controller.close();
-      },
-    }));
+    const renderToReadableStream = vi.fn<ReactReadableStreamRenderer>(
+      async () =>
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(TEXT_ENCODER.encode('<main>partial</main>'));
+            aborted = true;
+            controller.close();
+          },
+        }),
+    );
 
-    await expect(renderReactResponse(
-      createReactServerEntry(createElement('main', null, 'Dashboard')),
-      context,
-      { renderToReadableStream },
-    )).rejects.toBeInstanceOf(RequestAbortedError);
+    await expect(
+      renderReactResponse(createReactServerEntry(createElement('main', null, 'Dashboard')), context, {
+        renderToReadableStream,
+      }),
+    ).rejects.toBeInstanceOf(RequestAbortedError);
 
     expect(response.committed).toBe(false);
     expect(response.statusCode).toBeUndefined();

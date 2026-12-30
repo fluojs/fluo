@@ -75,20 +75,30 @@ it('keeps a legacy v1 request on the document path without approving a v2 payloa
       });
     }
   }
-  @Module({ imports: [ReactModule.forRoot({
-    controllers: [DestinationRouter],
-    navigationBuildId: 'build-a',
-    renderPage: (page) => createReactServerEntry(page),
-  })] })
+  @Module({
+    imports: [
+      ReactModule.forRoot({
+        controllers: [DestinationRouter],
+        navigationBuildId: 'build-a',
+        renderPage: (page) => createReactServerEntry(page),
+      }),
+    ],
+  })
   class AppModule {}
   const app = await FluoFactory.create(AppModule);
   try {
     // When: an old tab requests v1 and a direct browser requests HTML.
     const legacy = response();
     const direct = response();
-    await app.dispatch({ ...request(), headers: {
-      accept: 'application/vnd.fluo.react-navigation+json;v=1',
-    } }, legacy);
+    await app.dispatch(
+      {
+        ...request(),
+        headers: {
+          accept: 'application/vnd.fluo.react-navigation+json;v=1',
+        },
+      },
+      legacy,
+    );
     await app.dispatch({ ...request(), headers: { accept: 'text/html' } }, direct);
 
     // Then: neither response is v2 JSON and HTTP keeps ordinary document status/content.
@@ -112,10 +122,14 @@ it('does not silently negotiate a page without a configured build identity', asy
       });
     }
   }
-  @Module({ imports: [ReactModule.forRoot({
-    controllers: [DestinationRouter],
-    renderPage: (page) => createReactServerEntry(page),
-  })] })
+  @Module({
+    imports: [
+      ReactModule.forRoot({
+        controllers: [DestinationRouter],
+        renderPage: (page) => createReactServerEntry(page),
+      }),
+    ],
+  })
   class AppModule {}
   const app = await FluoFactory.create(AppModule);
   try {
@@ -133,11 +147,13 @@ it('does not silently negotiate a page without a configured build identity', asy
 });
 
 it('rejects an empty navigation build identity at configuration time', () => {
-  expect(() => ReactModule.forRoot({
-    controllers: [],
-    navigationBuildId: ' ',
-    renderPage: (page) => createReactServerEntry(page),
-  })).toThrow('React navigation build identity cannot be empty.');
+  expect(() =>
+    ReactModule.forRoot({
+      controllers: [],
+      navigationBuildId: ' ',
+      renderPage: (page) => createReactServerEntry(page),
+    }),
+  ).toThrow('React navigation build identity cannot be empty.');
 });
 
 it('grants reuse only for an explicitly public navigation page', async () => {
@@ -146,18 +162,24 @@ it('grants reuse only for an explicitly public navigation page', async () => {
   class DestinationRouter {
     @Path('/')
     show() {
-      return ReactNavigationPage.create(createElement('main', null, 'Public'), {
-        module: './destination.ts',
-        props: {},
-      }, { prefetch: 'public' });
+      return ReactNavigationPage.create(
+        createElement('main', null, 'Public'),
+        {
+          module: './destination.ts',
+          props: {},
+        },
+        { prefetch: 'public' },
+      );
     }
   }
   @Module({
-    imports: [ReactModule.forRoot({
-      navigationBuildId: 'test-build',
-      controllers: [DestinationRouter],
-      renderPage: (page) => createReactServerEntry(page),
-    })],
+    imports: [
+      ReactModule.forRoot({
+        navigationBuildId: 'test-build',
+        controllers: [DestinationRouter],
+        renderPage: (page) => createReactServerEntry(page),
+      }),
+    ],
   })
   class AppModule {}
   const app = await FluoFactory.create(AppModule);
@@ -191,18 +213,24 @@ it.each([
   class DestinationRouter {
     @Path('/')
     show() {
-      return ReactNavigationPage.create(createElement('main', null, 'Public'), {
-        module: './destination.ts',
-        props: {},
-      }, { prefetch: 'public' });
+      return ReactNavigationPage.create(
+        createElement('main', null, 'Public'),
+        {
+          module: './destination.ts',
+          props: {},
+        },
+        { prefetch: 'public' },
+      );
     }
   }
   @Module({
-    imports: [ReactModule.forRoot({
-      navigationBuildId: 'test-build',
-      controllers: [DestinationRouter],
-      renderPage: (page) => createReactServerEntry(page, { headers: rendererHeaders }),
-    })],
+    imports: [
+      ReactModule.forRoot({
+        navigationBuildId: 'test-build',
+        controllers: [DestinationRouter],
+        renderPage: (page) => createReactServerEntry(page, { headers: rendererHeaders }),
+      }),
+    ],
   })
   class AppModule {}
   const app = await FluoFactory.create(AppModule);
@@ -237,14 +265,16 @@ it('does not start an HTML stream for a negotiated destination', async () => {
     }
   }
   @Module({
-    imports: [ReactModule.forRoot({
-      navigationBuildId: 'test-build',
-      controllers: [DestinationRouter],
-      renderPage(page) {
-        renderCalls++;
-        return createReactServerEntry(page);
-      },
-    })],
+    imports: [
+      ReactModule.forRoot({
+        navigationBuildId: 'test-build',
+        controllers: [DestinationRouter],
+        renderPage(page) {
+          renderCalls++;
+          return createReactServerEntry(page);
+        },
+      }),
+    ],
   })
   class AppModule {}
   const app = await FluoFactory.create(AppModule);
@@ -255,7 +285,11 @@ it('does not start an HTML stream for a negotiated destination', async () => {
 
     // Then: JSON is committed without opening a React stream or rendering HTML.
     expect(result.statusCode).toBe(200);
-    expect(result.body).toMatchObject({ version: 2, buildId: 'test-build', destination: { module: './destination.ts' } });
+    expect(result.body).toMatchObject({
+      version: 2,
+      buildId: 'test-build',
+      destination: { module: './destination.ts' },
+    });
     expect(renderCalls).toBe(1);
   } finally {
     await app.close();
@@ -275,14 +309,17 @@ it('preserves renderer-owned status and headers for document and negotiated page
     }
   }
   @Module({
-    imports: [ReactModule.forRoot({
-      navigationBuildId: 'test-build',
-      controllers: [DestinationRouter],
-      renderPage: (page) => createReactServerEntry(page, {
-        status: 404,
-        headers: { 'Set-Cookie': 'session=renewed; HttpOnly', 'X-Page': 'unavailable' },
+    imports: [
+      ReactModule.forRoot({
+        navigationBuildId: 'test-build',
+        controllers: [DestinationRouter],
+        renderPage: (page) =>
+          createReactServerEntry(page, {
+            status: 404,
+            headers: { 'Set-Cookie': 'session=renewed; HttpOnly', 'X-Page': 'unavailable' },
+          }),
       }),
-    })],
+    ],
   })
   class AppModule {}
   const app = await FluoFactory.create(AppModule);
@@ -302,7 +339,11 @@ it('preserves renderer-owned status and headers for document and negotiated page
     }
     expect(document.headers['Content-Type']).toBe('text/html; charset=utf-8');
     expect(navigation.headers['Content-Type']).toBe('application/vnd.fluo.react-navigation+json;v=2');
-    expect(navigation.body).toMatchObject({ version: 2, buildId: 'test-build', destination: { module: './destination.ts' } });
+    expect(navigation.body).toMatchObject({
+      version: 2,
+      buildId: 'test-build',
+      destination: { module: './destination.ts' },
+    });
   } finally {
     await app.close();
   }
@@ -323,11 +364,13 @@ it('does not commit a navigation result after request cancellation', async () =>
     }
   }
   @Module({
-    imports: [ReactModule.forRoot({
-      navigationBuildId: 'test-build',
-      controllers: [DestinationRouter],
-      renderPage: (page) => createReactServerEntry(page),
-    })],
+    imports: [
+      ReactModule.forRoot({
+        navigationBuildId: 'test-build',
+        controllers: [DestinationRouter],
+        renderPage: (page) => createReactServerEntry(page),
+      }),
+    ],
   })
   class AppModule {}
   const app = await FluoFactory.create(AppModule);
@@ -400,13 +443,15 @@ it('uses URI version matching and the complete HTTP pipeline for navigation resp
     }
   }
   @Module({
-    imports: [ReactModule.forRoot({
-      navigationBuildId: 'test-build',
-      controllers: [ProductRouter],
-      middleware: [PageMiddleware],
-      providers: [RequestMarker, PageGuard, PageInterceptor],
-      renderPage: (page) => createReactServerEntry(page),
-    })],
+    imports: [
+      ReactModule.forRoot({
+        navigationBuildId: 'test-build',
+        controllers: [ProductRouter],
+        middleware: [PageMiddleware],
+        providers: [RequestMarker, PageGuard, PageInterceptor],
+        renderPage: (page) => createReactServerEntry(page),
+      }),
+    ],
   })
   class AppModule {}
   const app = await FluoFactory.create(AppModule);
@@ -442,8 +487,11 @@ it('uses URI version matching and the complete HTTP pipeline for navigation resp
     expect(events.slice(0, 4)).toEqual(['middleware', 'guard', 'interceptor', 'handler']);
     expect(denied.statusCode).toBe(403);
     expect(missing.statusCode).toBe(404);
-    expect([denied, missing].every((result) => result.headers['Content-Type'] !==
-      'application/vnd.fluo.react-navigation+json;v=2')).toBe(true);
+    expect(
+      [denied, missing].every(
+        (result) => result.headers['Content-Type'] !== 'application/vnd.fluo.react-navigation+json;v=2',
+      ),
+    ).toBe(true);
   } finally {
     await app.close();
   }
@@ -464,11 +512,13 @@ it('preserves HTTP redirects and non-page values under navigation negotiation', 
     }
   }
   @Module({
-    imports: [ReactModule.forRoot({
-      navigationBuildId: 'test-build',
-      controllers: [DestinationRouter],
-      renderPage: (page) => createReactServerEntry(page),
-    })],
+    imports: [
+      ReactModule.forRoot({
+        navigationBuildId: 'test-build',
+        controllers: [DestinationRouter],
+        renderPage: (page) => createReactServerEntry(page),
+      }),
+    ],
   })
   class AppModule {}
   const app = await FluoFactory.create(AppModule);
@@ -504,11 +554,13 @@ it('keeps an unserializable destination on the HTTP pre-commit error path', asyn
     }
   }
   @Module({
-    imports: [ReactModule.forRoot({
-      navigationBuildId: 'test-build',
-      controllers: [BrokenRouter],
-      renderPage: (page) => createReactServerEntry(page),
-    })],
+    imports: [
+      ReactModule.forRoot({
+        navigationBuildId: 'test-build',
+        controllers: [BrokenRouter],
+        renderPage: (page) => createReactServerEntry(page),
+      }),
+    ],
   })
   class AppModule {}
   const app = await FluoFactory.create(AppModule);
@@ -540,19 +592,31 @@ it('passes one bounded escaped HTTP-approved destination to the document rendere
     }
   }
   @Module({
-    imports: [ReactModule.forRoot({
-      navigationBuildId: 'test-build',
-      controllers: [DestinationRouter],
-      renderPage: (_page, _context, _policies, initialPage) =>
-        createReactServerEntry(createElement('html', null,
-          createElement('body', null,
-            createElement('script', {
-              id: 'fluo-initial-page',
-              type: 'application/json',
-            }, initialPage?.json ?? ''),
+    imports: [
+      ReactModule.forRoot({
+        navigationBuildId: 'test-build',
+        controllers: [DestinationRouter],
+        renderPage: (_page, _context, _policies, initialPage) =>
+          createReactServerEntry(
+            createElement(
+              'html',
+              null,
+              createElement(
+                'body',
+                null,
+                createElement(
+                  'script',
+                  {
+                    id: 'fluo-initial-page',
+                    type: 'application/json',
+                  },
+                  initialPage?.json ?? '',
+                ),
+              ),
+            ),
           ),
-        )),
-    })],
+      }),
+    ],
   })
   class AppModule {}
   const app = await FluoFactory.create(AppModule);
@@ -587,22 +651,25 @@ it('carries the matched page metadata in both HTTP-approved representations', as
     @Path('/')
     show() {
       return ReactNavigationPage.create(createElement('main', null, 'Destination'), {
-        module: './page.tsx', props: {},
+        module: './page.tsx',
+        props: {},
       });
     }
   }
   let initialMetadata: unknown;
   @Module({
-    imports: [ReactModule.forRoot({
-      controllers: [DestinationRouter],
-      navigationBuildId: 'metadata-build',
-      renderPage: (page, _context, _policies, initialPage) => {
-        if (initialPage !== undefined) {
-          initialMetadata = initialPage.payload.metadata;
-        }
-        return createReactServerEntry(page);
-      },
-    })],
+    imports: [
+      ReactModule.forRoot({
+        controllers: [DestinationRouter],
+        navigationBuildId: 'metadata-build',
+        renderPage: (page, _context, _policies, initialPage) => {
+          if (initialPage !== undefined) {
+            initialMetadata = initialPage.payload.metadata;
+          }
+          return createReactServerEntry(page);
+        },
+      }),
+    ],
   })
   class AppModule {}
   const app = await FluoFactory.create(AppModule);
@@ -636,16 +703,19 @@ it('rejects unbounded matched page metadata before either HTTP representation co
     @Path('/')
     show() {
       return ReactNavigationPage.create(createElement('main', null, 'Destination'), {
-        module: './page.tsx', props: {},
+        module: './page.tsx',
+        props: {},
       });
     }
   }
   @Module({
-    imports: [ReactModule.forRoot({
-      controllers: [DestinationRouter],
-      navigationBuildId: 'metadata-build',
-      renderPage: (page) => createReactServerEntry(page),
-    })],
+    imports: [
+      ReactModule.forRoot({
+        controllers: [DestinationRouter],
+        navigationBuildId: 'metadata-build',
+        renderPage: (page) => createReactServerEntry(page),
+      }),
+    ],
   })
   class AppModule {}
   const app = await FluoFactory.create(AppModule);
@@ -680,11 +750,13 @@ it('rejects oversized initial page props before committing HTML', async () => {
     }
   }
   @Module({
-    imports: [ReactModule.forRoot({
-      navigationBuildId: 'test-build',
-      controllers: [DestinationRouter],
-      renderPage: (page) => createReactServerEntry(page),
-    })],
+    imports: [
+      ReactModule.forRoot({
+        navigationBuildId: 'test-build',
+        controllers: [DestinationRouter],
+        renderPage: (page) => createReactServerEntry(page),
+      }),
+    ],
   })
   class AppModule {}
   const app = await FluoFactory.create(AppModule);

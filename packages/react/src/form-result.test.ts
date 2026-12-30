@@ -22,16 +22,25 @@ it.each([
   ['NaN', { revision: Number.NaN }],
   ['function', { revision: () => 2 }],
   ['toJSON', { toJSON: () => ({ revision: 2 }) }],
-  ['class', new class Saved { revision = 2; }()],
-  ['array class', new class SavedArray extends Array<string> {}()],
+  [
+    'class',
+    new (class Saved {
+      revision = 2;
+    })(),
+  ],
+  ['array class', new (class SavedArray extends Array<string> {})()],
   ['undefined member', { revision: undefined }],
   ['sparse array', Array(1)],
 ])('rejects unsupported saved JSON data %s without silently normalizing it', (_name, data) => {
   // Given: a claimed saved value outside the shared limited JSON grammar.
   // When/Then: root creation rejects it rather than shipping a different value.
-  expect(() => ReactRoot.ReactModule.formResult({
-    destination: '/products/one', followUp: 'refresh', data,
-  })).toThrow(TypeError);
+  expect(() =>
+    ReactRoot.ReactModule.formResult({
+      destination: '/products/one',
+      followUp: 'refresh',
+      data,
+    }),
+  ).toThrow(TypeError);
 });
 
 it('rejects cycles without invoking application serialization code', () => {
@@ -39,12 +48,21 @@ it('rejects cycles without invoking application serialization code', () => {
   const cycle: { self?: object } = {};
   cycle.self = cycle;
   let invoked = false;
-  const hooked = { toJSON() { invoked = true; return {}; } };
+  const hooked = {
+    toJSON() {
+      invoked = true;
+      return {};
+    },
+  };
   // When/Then: both values are rejected at the root form boundary.
   for (const data of [cycle, hooked]) {
-    expect(() => ReactRoot.ReactModule.formResult({
-      destination: '/products/one', followUp: 'refresh', data,
-    })).toThrow(TypeError);
+    expect(() =>
+      ReactRoot.ReactModule.formResult({
+        destination: '/products/one',
+        followUp: 'refresh',
+        data,
+      }),
+    ).toThrow(TypeError);
   }
   expect(invoked).toBe(false);
 });
@@ -54,7 +72,7 @@ it('approves an enhanced save while preserving the native 303 destination', asyn
   const factory: unknown = Reflect.get(ReactRoot, 'ReactModule');
   expect(typeof factory).toBe('function');
   if (typeof factory !== 'function') throw new TypeError('Missing form result');
-    const create: unknown = Reflect.get(factory, 'formResult');
+  const create: unknown = Reflect.get(factory, 'formResult');
   expect(typeof create).toBe('function');
   if (typeof create !== 'function') throw new TypeError('Missing form result creation');
   @Controller('/save')
@@ -63,7 +81,8 @@ it('approves an enhanced save while preserving the native 303 destination', asyn
     @Header('Vary', 'Cookie')
     save() {
       return ReactRoot.ReactModule.formResult({
-        destination: '/products/one', followUp: 'navigate',
+        destination: '/products/one',
+        followUp: 'navigate',
         data: { revision: 2 },
         session: { epoch: 'session-b', reason: 'login' },
       });
@@ -78,17 +97,35 @@ it('approves an enhanced save while preserving the native 303 destination', asyn
   class AppModule {}
   const app = await FluoFactory.create(AppModule);
   const request = (accept: string): FrameworkRequest => ({
-    body: {}, cookies: {}, headers: { accept }, method: 'POST',
-    params: {}, path: '/save', query: {}, raw: {}, url: '/save',
+    body: {},
+    cookies: {},
+    headers: { accept },
+    method: 'POST',
+    params: {},
+    path: '/save',
+    query: {},
+    raw: {},
+    url: '/save',
   });
   const response = (): FrameworkResponse & { body?: unknown } => ({
-    committed: false, headers: {},
+    committed: false,
+    headers: {},
     redirect(status, location) {
-      this.setStatus(status); this.setHeader('Location', location); this.committed = true;
+      this.setStatus(status);
+      this.setHeader('Location', location);
+      this.committed = true;
     },
-    send(body) { this.body = body; this.committed = true; },
-    setHeader(name, value) { this.headers[name] = value; },
-    setStatus(status) { this.statusCode = status; this.statusSet = true; },
+    send(body) {
+      this.body = body;
+      this.committed = true;
+    },
+    setHeader(name, value) {
+      this.headers[name] = value;
+    },
+    setStatus(status) {
+      this.statusCode = status;
+      this.statusSet = true;
+    },
   });
   try {
     // When: the same handler is requested natively and with explicit form negotiation.
@@ -101,14 +138,24 @@ it('approves an enhanced save while preserving the native 303 destination', asyn
     expect(native.headers.Location).toBe('/products/one');
     expect(enhanced.statusCode).toBe(200);
     expect(enhanced.body).toEqual({
-      version: 1, outcome: 'saved', destination: '/products/one', followUp: 'navigate',
+      version: 1,
+      outcome: 'saved',
+      destination: '/products/one',
+      followUp: 'navigate',
       data: { revision: 2 },
       session: { epoch: 'session-b', reason: 'login' },
     });
     expect(enhanced.headers['Cache-Control']).toContain('no-store');
-    expect(String(enhanced.headers.Vary).split(',').map((part) => part.trim())).toEqual(expect.arrayContaining(['Cookie', 'Accept']));
+    expect(
+      String(enhanced.headers.Vary)
+        .split(',')
+        .map((part) => part.trim()),
+    ).toEqual(expect.arrayContaining(['Cookie', 'Accept']));
     const refused = response();
-    await app.dispatch({ ...request('application/vnd.fluo.form+json;v=1'), path: '/save/refused', url: '/save/refused' }, refused);
+    await app.dispatch(
+      { ...request('application/vnd.fluo.form+json;v=1'), path: '/save/refused', url: '/save/refused' },
+      refused,
+    );
     expect(refused.statusCode).toBe(403);
     expect(refused.body).toEqual({ version: 1, outcome: 'rejected' });
     expect(refused.headers.Location).toBeUndefined();

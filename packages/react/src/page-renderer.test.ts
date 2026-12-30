@@ -9,12 +9,7 @@ import { Path, Router } from './decorators.js';
 import { ReactModule } from './module.js';
 import { REACT_PAGE_RENDERER, type ReactPageRenderer } from './page-renderer.js';
 import type { ReactRenderContext } from './render.js';
-import {
-  PageLayout,
-  type ReactPageLayout,
-  type ReactSuspenseFallback,
-  SuspenseFallback,
-} from './render-policy.js';
+import { PageLayout, type ReactPageLayout, type ReactSuspenseFallback, SuspenseFallback } from './render-policy.js';
 import { createReactServerEntry } from './server-entry.js';
 
 type TestResponse = FrameworkResponse & { body?: unknown };
@@ -71,10 +66,9 @@ describe('ReactPageRenderer', () => {
     }> = [];
     const applicationRenderPage: ReactPageRenderer = (page, context) => {
       renderedRequests.push({ params: context.request.params, url: context.request.url });
-      return createReactServerEntry(
-        createElement('html', null, createElement('body', null, page)),
-        { headers: { 'x-react-page-renderer': 'application' } },
-      );
+      return createReactServerEntry(createElement('html', null, createElement('body', null, page)), {
+        headers: { 'x-react-page-renderer': 'application' },
+      });
     };
 
     @Inject(REACT_PAGE_RENDERER)
@@ -136,10 +130,12 @@ describe('ReactPageRenderer', () => {
     }
 
     @Module({
-      imports: [ReactModule.forRoot({
-        controllers: [ExplicitEntryRouter],
-        renderPage: applicationRenderPage,
-      })],
+      imports: [
+        ReactModule.forRoot({
+          controllers: [ExplicitEntryRouter],
+          renderPage: applicationRenderPage,
+        }),
+      ],
     })
     class AppModule {}
 

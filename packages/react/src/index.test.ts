@@ -6,7 +6,8 @@ import { builtPackage } from '../../../tooling/testing/emitted-package.mjs';
 
 import { FluoError, setFluoErrorContract } from '@fluojs/core';
 
-const runtimeStaticModuleSpecifierPattern = /(?:^|\n)\s*(?:import|export)\s+(?!type\b)(?:[^'"]*?\s+from\s+)?['"]([^'"]+)['"]/g;
+const runtimeStaticModuleSpecifierPattern =
+  /(?:^|\n)\s*(?:import|export)\s+(?!type\b)(?:[^'"]*?\s+from\s+)?['"]([^'"]+)['"]/g;
 
 const forbiddenRootImports = [
   ['node:fs/promises', 'Node filesystem'],
@@ -60,12 +61,11 @@ function resolveWorkspaceBuildUrl(specifier: string): URL | undefined {
 
   const packageRoot = new URL(`../${packageName}/`, packageUrl);
   const manifest: unknown = JSON.parse(readFileSync(new URL('package.json', packageRoot), 'utf8'));
-  const exports = typeof manifest === 'object' && manifest !== null
-    ? Reflect.get(manifest, 'exports')
-    : undefined;
-  const exportDefinition = typeof exports === 'object' && exports !== null
-    ? Reflect.get(exports, match?.[2] === undefined ? '.' : `./${match[2]}`)
-    : undefined;
+  const exports = typeof manifest === 'object' && manifest !== null ? Reflect.get(manifest, 'exports') : undefined;
+  const exportDefinition =
+    typeof exports === 'object' && exports !== null
+      ? Reflect.get(exports, match?.[2] === undefined ? '.' : `./${match[2]}`)
+      : undefined;
   const target = resolveNodeEsmExportTarget(exportDefinition);
 
   if (typeof target !== 'string' || !target.startsWith('./dist/') || !target.endsWith('.js')) {
@@ -80,9 +80,7 @@ function resolveBuiltModuleUrl(specifier: string, importer: URL): URL | undefine
     return new URL(specifier, importer);
   }
 
-  return specifier.startsWith('@fluojs/')
-    ? resolveWorkspaceBuildUrl(specifier)
-    : undefined;
+  return specifier.startsWith('@fluojs/') ? resolveWorkspaceBuildUrl(specifier) : undefined;
 }
 
 function collectBuiltNodeDependencyGraph(entrypoint: URL): string[] {
@@ -118,18 +116,24 @@ function collectBuiltNodeDependencyGraph(entrypoint: URL): string[] {
 
 describe('@fluojs/react root package scaffold', () => {
   it('resolves Node ESM export conditions in declaration order', () => {
-    expect(resolveNodeEsmExportTarget({
-      import: './dist/portable.js',
-      node: './dist/node.js',
-    })).toBe('./dist/portable.js');
-    expect(resolveNodeEsmExportTarget({
-      'node-addons': './dist/addons.js',
-      import: './dist/portable.js',
-    })).toBe('./dist/addons.js');
-    expect(resolveNodeEsmExportTarget({
-      'module-sync': './dist/synchronous.js',
-      import: './dist/portable.js',
-    })).toBe('./dist/synchronous.js');
+    expect(
+      resolveNodeEsmExportTarget({
+        import: './dist/portable.js',
+        node: './dist/node.js',
+      }),
+    ).toBe('./dist/portable.js');
+    expect(
+      resolveNodeEsmExportTarget({
+        'node-addons': './dist/addons.js',
+        import: './dist/portable.js',
+      }),
+    ).toBe('./dist/addons.js');
+    expect(
+      resolveNodeEsmExportTarget({
+        'module-sync': './dist/synchronous.js',
+        import: './dist/portable.js',
+      }),
+    ).toBe('./dist/synchronous.js');
   });
 
   it('exposes the implemented runtime React package exports from the root import', async () => {

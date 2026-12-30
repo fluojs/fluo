@@ -32,11 +32,12 @@ const viteManifest = {
 describe('@fluojs/react/vite asset manifest integration', () => {
   it('derives one identity from the entire manifest and same-origin base', () => {
     // Given: two independent outputs differ only in a lazy chunk.
-    const build = (manifest: unknown, base = '/assets/') => createReactViteAssetManifest({
-      base,
-      entries: { client: 'src/entry-client.tsx', server: 'src/entry-server.tsx' },
-      manifest,
-    });
+    const build = (manifest: unknown, base = '/assets/') =>
+      createReactViteAssetManifest({
+        base,
+        entries: { client: 'src/entry-client.tsx', server: 'src/entry-server.tsx' },
+        manifest,
+      });
     const first = build(viteManifest);
     const changed = build({
       ...viteManifest,
@@ -57,11 +58,12 @@ describe('@fluojs/react/vite asset manifest integration', () => {
   });
 
   it('includes the complete Vite manifest without depending on key order', () => {
-    const build = (manifest: unknown) => createReactViteAssetManifest({
-      base: '/assets/',
-      entries: { client: 'src/entry-client.tsx', server: 'src/entry-server.tsx' },
-      manifest,
-    });
+    const build = (manifest: unknown) =>
+      createReactViteAssetManifest({
+        base: '/assets/',
+        entries: { client: 'src/entry-client.tsx', server: 'src/entry-server.tsx' },
+        manifest,
+      });
     const original = build(viteManifest);
     const reordered = build(Object.fromEntries(Object.entries(viteManifest).reverse()));
     const changedDynamicImports = build({
@@ -110,9 +112,7 @@ describe('@fluojs/react/vite asset manifest integration', () => {
       '/static/assets/theme.123.js',
       '/static/assets/client.123.js',
     ]);
-    expect(result.manifest.js.scripts).toEqual([
-      { integrity: 'sha384-classic', src: '/classic-runtime.js' },
-    ]);
+    expect(result.manifest.js.scripts).toEqual([{ integrity: 'sha384-classic', src: '/classic-runtime.js' }]);
     expect(result.manifest.hydrationOptions).toEqual({
       assetMap: {
         '_theme.js': '/static/assets/theme.123.js',
@@ -128,11 +128,7 @@ describe('@fluojs/react/vite asset manifest integration', () => {
         'src/entry-client.tsx': '/static/assets/client.123.js',
         'src/entry-server.tsx': '/static/assets/server.123.js',
       },
-      bootstrapModules: [
-        '/static/assets/vendor.123.js',
-        '/static/assets/theme.123.js',
-        '/static/assets/client.123.js',
-      ],
+      bootstrapModules: ['/static/assets/vendor.123.js', '/static/assets/theme.123.js', '/static/assets/client.123.js'],
       bootstrapScriptContent: 'window.__FLUO_BOOTSTRAP__ = {"route":"dashboard"};',
       bootstrapScripts: [{ integrity: 'sha384-classic', src: '/classic-runtime.js' }],
       identifierPrefix: 'fluo-',
@@ -187,16 +183,8 @@ describe('@fluojs/react/vite asset manifest integration', () => {
     }
 
     // Then: explicit empty base keeps relative files relative instead of root-relative.
-    expect(result.manifest.css).toEqual([
-      'assets/vendor.123.css',
-      'assets/theme.123.css',
-      'assets/client.123.css',
-    ]);
-    expect(result.manifest.js.modules).toEqual([
-      'assets/vendor.123.js',
-      'assets/theme.123.js',
-      'assets/client.123.js',
-    ]);
+    expect(result.manifest.css).toEqual(['assets/vendor.123.css', 'assets/theme.123.css', 'assets/client.123.css']);
+    expect(result.manifest.js.modules).toEqual(['assets/vendor.123.js', 'assets/theme.123.js', 'assets/client.123.js']);
     expect(result.manifest.assetMap['src/entry-client.tsx']).toBe('assets/client.123.js');
     expect(result.manifest.hydrationOptions.bootstrapModules).toEqual([
       'assets/vendor.123.js',
@@ -253,7 +241,8 @@ describe('@fluojs/react/vite asset manifest integration', () => {
         {
           code: 'react-vite-manifest-unsupported-output-shape',
           entry: 'src/entry-client.tsx',
-          message: 'React Vite client entry "src/entry-client.tsx" must resolve to a JavaScript output file, received "assets/client.css".',
+          message:
+            'React Vite client entry "src/entry-client.tsx" must resolve to a JavaScript output file, received "assets/client.css".',
         },
       ],
       ok: false,

@@ -74,12 +74,13 @@ describe('React SSR response-writer diagnostics', () => {
   it('classifies an uncommitted response send failure as an HTTP pipeline failure', async () => {
     const diagnostics: Array<{ readonly code: string; readonly phase: string }> = [];
     const sendFailure = new Error('Buffered response send failed.');
-    const renderToReadableStream: ReactReadableStreamRenderer = async () => new ReadableStream<Uint8Array>({
-      start(controller) {
-        controller.enqueue(new TextEncoder().encode('<main>Ready</main>'));
-        controller.close();
-      },
-    });
+    const renderToReadableStream: ReactReadableStreamRenderer = async () =>
+      new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('<main>Ready</main>'));
+          controller.close();
+        },
+      });
     const entry: ReactServerEntry = {
       assetMap: {},
       bootstrapModules: [],
@@ -108,12 +109,14 @@ describe('React SSR response-writer diagnostics', () => {
     }
 
     @Module({
-      imports: [ReactModule.forRoot({
-        controllers: [SendFailureRouter],
-        onDiagnostic(diagnostic) {
-          diagnostics.push({ code: diagnostic.code, phase: diagnostic.phase });
-        },
-      })],
+      imports: [
+        ReactModule.forRoot({
+          controllers: [SendFailureRouter],
+          onDiagnostic(diagnostic) {
+            diagnostics.push({ code: diagnostic.code, phase: diagnostic.phase });
+          },
+        }),
+      ],
     })
     class AppModule {}
 
@@ -129,10 +132,12 @@ describe('React SSR response-writer diagnostics', () => {
       // Then: diagnostics identify the HTTP pipeline rather than the React shell phase.
       expect(response.committed).toBe(true);
       expect(response.sendAttempts).toBe(2);
-      expect(diagnostics).toEqual([{
-        code: 'react-ssr-http-pipeline-failure',
-        phase: 'http-pipeline',
-      }]);
+      expect(diagnostics).toEqual([
+        {
+          code: 'react-ssr-http-pipeline-failure',
+          phase: 'http-pipeline',
+        },
+      ]);
     } finally {
       await app.close();
     }

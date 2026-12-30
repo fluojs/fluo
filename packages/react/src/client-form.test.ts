@@ -12,14 +12,24 @@ import type { ReactNavigationLoadResult } from './client/navigation-payload.js';
 
 const media = 'application/vnd.fluo.form+json;v=1';
 function deferred<T>() {
-  let resolve: (value: T) => void = () => { throw new Error('Deferred not initialized'); };
-  const promise = new Promise<T>((complete) => { resolve = complete; });
+  let resolve: (value: T) => void = () => {
+    throw new Error('Deferred not initialized');
+  };
+  const promise = new Promise<T>((complete) => {
+    resolve = complete;
+  });
   return { promise, resolve };
 }
 function saved() {
-  return new Response(JSON.stringify({
-    version: 1, outcome: 'saved', destination: '/products/one', followUp: 'refresh',
-  }), { headers: { 'Content-Type': media } });
+  return new Response(
+    JSON.stringify({
+      version: 1,
+      outcome: 'saved',
+      destination: '/products/one',
+      followUp: 'refresh',
+    }),
+    { headers: { 'Content-Type': media } },
+  );
 }
 function environment(): FormEnvironment {
   return {
@@ -38,19 +48,28 @@ afterEach(() => {
 it('keeps a held POST owned during dirty stay and cancels it only after approved leave', async () => {
   const post = deferred<Response>();
   const started = deferred<AbortSignal>();
-  vi.stubGlobal('fetch', vi.fn((_url: string, init: RequestInit) => {
-    if (!init.signal) throw new Error('POST requires an abort signal');
-    started.resolve(init.signal);
-    return post.promise;
-  }));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((_url: string, init: RequestInit) => {
+      if (!init.signal) throw new Error('POST requires an abort signal');
+      started.resolve(init.signal);
+      return post.promise;
+    }),
+  );
   const navigation = createClientNavigationStore(createReactRouteSnapshot({ url: '/products/one' }));
   const form = createClientFormStore();
   navigation.forms.set('pending-form', form);
   form.changed();
   navigation.connect({
-    assign: vi.fn(), back: vi.fn(), currentHref: () => 'http://localhost:3000/products/one',
-    reload: vi.fn(), replace: vi.fn(), pushState: vi.fn(), replaceState: vi.fn(),
-    load: async () => ({ ok: false, reason: 'cancelled' }), subscribe: () => () => {},
+    assign: vi.fn(),
+    back: vi.fn(),
+    currentHref: () => 'http://localhost:3000/products/one',
+    reload: vi.fn(),
+    replace: vi.fn(),
+    pushState: vi.fn(),
+    replaceState: vi.fn(),
+    load: async () => ({ ok: false, reason: 'cancelled' }),
+    subscribe: () => () => {},
   });
   // Connection owns a clean lifecycle; register and dispatch after it is established.
   navigation.forms.set('pending-form', form);
@@ -74,16 +93,32 @@ it('keeps a held POST owned during dirty stay and cancels it only after approved
 
 it('retains explicit saved JSON data and session identity from the negotiated acknowledgement', async () => {
   // Given: HTTP explicitly confirms both persistence and a new application session.
-  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
-    version: 1, outcome: 'saved', destination: '/products/one', followUp: 'refresh',
-    data: { revision: 2 }, session: { epoch: 'session-b', reason: 'login' },
-  }), { headers: { 'Content-Type': media } })));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            version: 1,
+            outcome: 'saved',
+            destination: '/products/one',
+            followUp: 'refresh',
+            data: { revision: 2 },
+            session: { epoch: 'session-b', reason: 'login' },
+          }),
+          { headers: { 'Content-Type': media } },
+        ),
+    ),
+  );
   // When: the existing transport consumes that acknowledgement.
   const result = await submitHttpForm(submission, new AbortController().signal);
   // Then: data and the explicit notification survive without deriving identity from cookies.
   expect(result).toEqual({
-    status: 'saved', destination: 'http://localhost:3000/products/one', followUp: 'refresh',
-    data: { revision: 2 }, session: { epoch: 'session-b', reason: 'login' },
+    status: 'saved',
+    destination: 'http://localhost:3000/products/one',
+    followUp: 'refresh',
+    data: { revision: 2 },
+    session: { epoch: 'session-b', reason: 'login' },
   });
 });
 
@@ -93,12 +128,26 @@ it.each([
   { epoch: 2, reason: 'logout' },
 ])('treats malformed explicit session %j as protocol uncertainty', async (session) => {
   // Given: a purported success has an invalid explicit session outcome.
-  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
-    version: 1, outcome: 'saved', destination: '/products/one', followUp: 'refresh', session,
-  }), { headers: { 'Content-Type': media } })));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            version: 1,
+            outcome: 'saved',
+            destination: '/products/one',
+            followUp: 'refresh',
+            session,
+          }),
+          { headers: { 'Content-Type': media } },
+        ),
+    ),
+  );
   // When/Then: it cannot authorize a session transition or a post-save destination.
   expect(await submitHttpForm(submission, new AbortController().signal)).toEqual({
-    status: 'uncertain', reason: 'protocol',
+    status: 'uncertain',
+    reason: 'protocol',
   });
 });
 
@@ -109,31 +158,53 @@ it('does not start an obsolete POST when an abort listener reenters its old form
   const target = document.createElement('div');
   document.body.append(target);
   let store: ReturnType<typeof createClientNavigationStore> | undefined;
-  let complete: (response: Response) => void = () => { throw new Error('Missing held POST'); };
+  let complete: (response: Response) => void = () => {
+    throw new Error('Missing held POST');
+  };
   const started = deferred<void>();
   const fetch = vi.fn((_url: string, init: RequestInit) => {
-    init.signal?.addEventListener('abort', () => {
-      const form = target.querySelector('form');
-      form?.requestSubmit(form.querySelector('button'));
-    }, { once: true });
+    init.signal?.addEventListener(
+      'abort',
+      () => {
+        const form = target.querySelector('form');
+        form?.requestSubmit(form.querySelector('button'));
+      },
+      { once: true },
+    );
     started.resolve();
-    return new Promise<Response>((resolve) => { complete = resolve; });
+    return new Promise<Response>((resolve) => {
+      complete = resolve;
+    });
   });
   vi.stubGlobal('fetch', fetch);
   function Probe() {
     store = useClientNavigationStore();
     const binding = Client.useForm<{ name: string }>({
-      id: 'old-binding', action: '/save', fields: { name: 'name' }, allowDestination: () => false,
+      id: 'old-binding',
+      action: '/save',
+      fields: { name: 'name' },
+      allowDestination: () => false,
     });
-    return createElement('form', binding.formProps,
+    return createElement(
+      'form',
+      binding.formProps,
       createElement('input', { name: 'name', defaultValue: 'old identity' }),
-      createElement('button', { type: 'submit' }, 'Submit'));
+      createElement('button', { type: 'submit' }, 'Submit'),
+    );
   }
   const root = createRoot(target);
   try {
-    await act(async () => root.render(createElement(Client.ReactClientRouterProvider, {
-      initialSnapshot: createReactRouteSnapshot({ params: {}, url: '/page' }),
-    }, createElement(Probe))));
+    await act(async () =>
+      root.render(
+        createElement(
+          Client.ReactClientRouterProvider,
+          {
+            initialSnapshot: createReactRouteSnapshot({ params: {}, url: '/page' }),
+          },
+          createElement(Probe),
+        ),
+      ),
+    );
     expect(store?.isConnected()).toBe(true);
     await act(async () => {
       const form = target.querySelector('form');
@@ -143,7 +214,9 @@ it('does not start an obsolete POST when an abort listener reenters its old form
     await started.promise;
     // When: explicit logout revokes ownership before firing the POST's abort listener.
     if (store === undefined) throw new Error('Missing actual provider store');
-    await act(async () => { await store?.router.sessionChanged({ epoch: 'b', reason: 'logout' }); });
+    await act(async () => {
+      await store?.router.sessionChanged({ epoch: 'b', reason: 'logout' });
+    });
     // Then: the old handler cannot send a second POST from obsolete controls.
     expect(fetch).toHaveBeenCalledOnce();
     complete(saved());
@@ -158,14 +231,31 @@ it('uses a compatible copy through the same provider and isolates separate provi
   window.history.replaceState(null, '', '/forms');
   vi.resetModules();
   const compatible = await import('./client.js');
-  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
-    version: 1, outcome: 'validation', fieldErrors: { name: ['Safe'] }, formErrors: [],
-  }), { status: 400, headers: { 'Content-Type': media } })));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            version: 1,
+            outcome: 'validation',
+            fieldErrors: { name: ['Safe'] },
+            formErrors: [],
+          }),
+          { status: 400, headers: { 'Content-Type': media } },
+        ),
+    ),
+  );
   function Form({ id }: { id: string }) {
     const binding = compatible.useForm<{ name: string }>({
-      id, action: '/save', fields: { name: 'name' }, allowDestination: () => true,
+      id,
+      action: '/save',
+      fields: { name: 'name' },
+      allowDestination: () => true,
     });
-    return createElement('form', binding.formProps,
+    return createElement(
+      'form',
+      binding.formProps,
       createElement('input', { ...binding.fieldProps('name'), defaultValue: id }),
       createElement('button', { type: 'submit' }, id),
       createElement('output', { 'data-outcome': id }, binding.state.mutation?.status ?? 'idle'),
@@ -176,10 +266,24 @@ it('uses a compatible copy through the same provider and isolates separate provi
   const root = createRoot(container);
   const initialSnapshot = createReactRouteSnapshot({ url: '/forms', params: {} });
   try {
-    await act(async () => root.render(createElement('div', null,
-      createElement(Client.ReactClientRouterProvider, { initialSnapshot }, createElement(Form, { id: 'first-copy' })),
-      createElement(Client.ReactClientRouterProvider, { initialSnapshot }, createElement(Form, { id: 'second-provider' })),
-    )));
+    await act(async () =>
+      root.render(
+        createElement(
+          'div',
+          null,
+          createElement(
+            Client.ReactClientRouterProvider,
+            { initialSnapshot },
+            createElement(Form, { id: 'first-copy' }),
+          ),
+          createElement(
+            Client.ReactClientRouterProvider,
+            { initialSnapshot },
+            createElement(Form, { id: 'second-provider' }),
+          ),
+        ),
+      ),
+    );
     const first = container.querySelector('form');
     if (!(first instanceof HTMLFormElement)) throw new Error('Missing form');
     let release = () => {};
@@ -210,7 +314,10 @@ it('skips busy activation without queuing while a second form remains independen
   // Given: the first POST is held at a response barrier.
   const response = deferred<Response>();
   const started = deferred<void>();
-  const send = vi.fn(async () => { started.resolve(); return response.promise; });
+  const send = vi.fn(async () => {
+    started.resolve();
+    return response.promise;
+  });
   vi.stubGlobal('fetch', send);
   const first = createClientFormStore();
   const second = createClientFormStore();
@@ -220,9 +327,18 @@ it('skips busy activation without queuing while a second form remains independen
   // When: duplicate explicit activations occur before settlement and another form submits.
   await first.submit(submission, env);
   await first.submit(submission, env);
-  send.mockImplementationOnce(async () => new Response(JSON.stringify({
-    version: 1, outcome: 'validation', fieldErrors: { name: ['Correct the name.'] }, formErrors: [],
-  }), { status: 400, headers: { 'Content-Type': media } }));
+  send.mockImplementationOnce(
+    async () =>
+      new Response(
+        JSON.stringify({
+          version: 1,
+          outcome: 'validation',
+          fieldErrors: { name: ['Correct the name.'] },
+          formErrors: [],
+        }),
+        { status: 400, headers: { 'Content-Type': media } },
+      ),
+  );
   await second.submit(submission, env);
   response.resolve(saved());
   await outstanding;
@@ -238,8 +354,12 @@ it('keeps a confirmed save when its read fails and retries only GET approval', a
   const send = vi.fn(async () => saved());
   vi.stubGlobal('fetch', send);
   const store = createClientFormStore();
-  const read = vi.fn<FormEnvironment['approve']>()
-    .mockResolvedValueOnce({ status: 'error', failure: { reason: 'server-error', destination: '/products/one', type: 'refresh' } })
+  const read = vi
+    .fn<FormEnvironment['approve']>()
+    .mockResolvedValueOnce({
+      status: 'error',
+      failure: { reason: 'server-error', destination: '/products/one', type: 'refresh' },
+    })
     .mockResolvedValueOnce({ status: 'complete' });
   const env = { ...environment(), approve: read };
   await store.submit(submission, env);
@@ -253,10 +373,18 @@ it('keeps a confirmed save when its read fails and retries only GET approval', a
 
 it('rejects malformed generated saved data before destination policy or approval', async () => {
   // Given: HTTP claims success but does not satisfy the generated saved-data contract.
-  vi.stubGlobal('fetch', vi.fn(async () => saved()));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => saved()),
+  );
   const store = createClientFormStore();
-  const env = { ...environment(), decodeSaved: () => { throw new TypeError('Missing revision'); },
-    allowDestination: vi.fn(() => true) };
+  const env = {
+    ...environment(),
+    decodeSaved: () => {
+      throw new TypeError('Missing revision');
+    },
+    allowDestination: vi.fn(() => true),
+  };
   // When: the existing form consumes this acknowledgement.
   await store.submit(submission, env);
   // Then: protocol uncertainty never becomes a typed cast or starts a destination read.
@@ -269,14 +397,16 @@ it('keeps confirmed persistence when the application rejects a destination and r
   const send = vi.fn(async () => saved());
   vi.stubGlobal('fetch', send);
   const store = createClientFormStore();
-  const allowDestination = vi.fn<FormEnvironment['allowDestination']>()
+  const allowDestination = vi
+    .fn<FormEnvironment['allowDestination']>()
     .mockResolvedValueOnce(false)
     .mockResolvedValueOnce(true);
   const env = { ...environment(), allowDestination };
   await store.submit(submission, env);
   expect(store.getSnapshot().mutation?.status).toBe('saved');
   expect(store.getSnapshot().followUp).toEqual({
-    status: 'rejected', reason: 'unsupported-destination',
+    status: 'rejected',
+    reason: 'unsupported-destination',
   });
   expect(env.approve).not.toHaveBeenCalled();
   await store.retryRead();
@@ -290,7 +420,10 @@ it('settles cancellation before an uncooperative late body and preserves a newer
   const body = deferred<string>();
   const reading = deferred<void>();
   const response = saved();
-  vi.spyOn(response, 'text').mockImplementation(() => { reading.resolve(); return body.promise; });
+  vi.spyOn(response, 'text').mockImplementation(() => {
+    reading.resolve();
+    return body.promise;
+  });
   const send = vi.fn().mockResolvedValueOnce(response).mockResolvedValueOnce(saved());
   vi.stubGlobal('fetch', send);
   const store = createClientFormStore();
@@ -309,10 +442,19 @@ it('settles cancellation before an uncooperative late body and preserves a newer
 });
 
 it('cancels a late asynchronous destination policy without initiating stale reads', async () => {
-  vi.stubGlobal('fetch', vi.fn(async () => saved()));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => saved()),
+  );
   const decision = deferred<boolean>();
   const policyEntered = deferred<void>();
-  const env = { ...environment(), allowDestination: () => { policyEntered.resolve(); return decision.promise; } };
+  const env = {
+    ...environment(),
+    allowDestination: () => {
+      policyEntered.resolve();
+      return decision.promise;
+    },
+  };
   const store = createClientFormStore();
   const work = store.submit(submission, env);
   await policyEntered.promise;
@@ -325,32 +467,54 @@ it('cancels a late asynchronous destination policy without initiating stale read
 });
 
 it.each([
-  [401, 'auth'], [403, 'auth'], [500, 'uncertain'], [400, 'rejected'], [422, 'rejected'],
+  [401, 'auth'],
+  [403, 'auth'],
+  [500, 'uncertain'],
+  [400, 'rejected'],
+  [422, 'rejected'],
 ])('classifies status %s without parsing authentication from body prose', async (status, outcome) => {
   const send = vi.fn(async () => new Response('not a negotiated outcome', { status }));
   vi.stubGlobal('fetch', send);
   expect((await submitHttpForm(submission, new AbortController().signal)).status).toBe(outcome);
   expect(send).toHaveBeenCalledOnce();
-  expect(send).toHaveBeenCalledWith(submission.action, expect.objectContaining({
-    credentials: 'same-origin', cache: 'no-store', redirect: 'manual', method: 'POST',
-  }));
+  expect(send).toHaveBeenCalledWith(
+    submission.action,
+    expect.objectContaining({
+      credentials: 'same-origin',
+      cache: 'no-store',
+      redirect: 'manual',
+      method: 'POST',
+    }),
+  );
 });
 
 it('does not infer save success from opaque redirects or malformed negotiated responses', async () => {
   const opaque = new Response();
   Object.defineProperty(opaque, 'type', { value: 'opaqueredirect' });
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(opaque).mockResolvedValueOnce(
-    new Response('{', { headers: { 'Content-Type': media } }),
-  ));
-  expect(await submitHttpForm(submission, new AbortController().signal)).toEqual({ status: 'uncertain', reason: 'redirect' });
-  expect(await submitHttpForm(submission, new AbortController().signal)).toEqual({ status: 'uncertain', reason: 'protocol' });
+  vi.stubGlobal(
+    'fetch',
+    vi
+      .fn()
+      .mockResolvedValueOnce(opaque)
+      .mockResolvedValueOnce(new Response('{', { headers: { 'Content-Type': media } })),
+  );
+  expect(await submitHttpForm(submission, new AbortController().signal)).toEqual({
+    status: 'uncertain',
+    reason: 'redirect',
+  });
+  expect(await submitHttpForm(submission, new AbortController().signal)).toEqual({
+    status: 'uncertain',
+    reason: 'protocol',
+  });
 });
 
 it('captures native successful controls and submitter overrides before intercepting', () => {
   window.history.replaceState(null, '', '/products/one');
   const form = document.createElement('form');
-  form.action = '/products/one'; form.method = 'post';
-  form.innerHTML = '<input name="name" value="One"><input name="tag" value="a"><input name="tag" value="b"><input name="csrf" type="hidden" value="token"><input name="ignored" disabled value="secret"><button name="intent" value="save" formaction="/products/two">Save</button>';
+  form.action = '/products/one';
+  form.method = 'post';
+  form.innerHTML =
+    '<input name="name" value="One"><input name="tag" value="a"><input name="tag" value="b"><input name="csrf" type="hidden" value="token"><input name="ignored" disabled value="secret"><button name="intent" value="save" formaction="/products/two">Save</button>';
   document.body.append(form);
   const button = form.querySelector('button');
   const result = captureFormSubmission(form, button, ['/products/one', '/products/two']);
@@ -377,12 +541,28 @@ it('preserves a transferred form lease and cancels only the actual final owner',
   const newOwner = {};
   const store = createClientFormStore();
   store.attach(form, oldOwner);
-  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
-    version: 1, outcome: 'validation', fieldErrors: { name: ['Safe error'] }, formErrors: [],
-  }), { status: 400, headers: { 'Content-Type': media } })));
-  await store.submit({
-    ...submission, body: new URLSearchParams({ display_name: 'x' }),
-  }, environment());
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            version: 1,
+            outcome: 'validation',
+            fieldErrors: { name: ['Safe error'] },
+            formErrors: [],
+          }),
+          { status: 400, headers: { 'Content-Type': media } },
+        ),
+    ),
+  );
+  await store.submit(
+    {
+      ...submission,
+      body: new URLSearchParams({ display_name: 'x' }),
+    },
+    environment(),
+  );
   const replacement = document.createElement('form');
   replacement.innerHTML = '<input name="display_name" value="server default">';
   document.body.append(replacement);
@@ -395,46 +575,54 @@ it('preserves a transferred form lease and cancels only the actual final owner',
   expect(store.release(newOwner)).toBe(true);
 });
 
-it.each([
-  { selected: [] },
-  { selected: [''] },
-  { selected: ['a', 'b'] },
-  { selected: ['a', 'a', 'b'] },
-])('retains every selected value when an unrelated form is replaced: $selected', ({ selected }) => {
-  // Given: a supported multiple select has two successful values.
-  const store = createClientFormStore();
-  const original = document.createElement('form');
-  const options = '<option value="">Empty</option><option value="a">A</option><option value="a">Another A</option><option value="b">B</option><option value="c" selected>C</option>';
-  original.innerHTML = `<select name="tag" multiple>${options}</select>`;
-  const remaining = [...selected];
-  for (const option of original.querySelectorAll('option')) {
-    const index = remaining.indexOf(option.value);
-    option.selected = index !== -1;
-    if (index !== -1) remaining.splice(index, 1);
-  }
-  document.body.append(original);
-  store.attach(original);
-  store.remember();
-  const replacement = document.createElement('form');
-  replacement.innerHTML = `<select name="tag" multiple>${options}</select>`;
-  document.body.append(replacement);
+it.each([{ selected: [] }, { selected: [''] }, { selected: ['a', 'b'] }, { selected: ['a', 'a', 'b'] }])(
+  'retains every selected value when an unrelated form is replaced: $selected',
+  ({ selected }) => {
+    // Given: a supported multiple select has two successful values.
+    const store = createClientFormStore();
+    const original = document.createElement('form');
+    const options =
+      '<option value="">Empty</option><option value="a">A</option><option value="a">Another A</option><option value="b">B</option><option value="c" selected>C</option>';
+    original.innerHTML = `<select name="tag" multiple>${options}</select>`;
+    const remaining = [...selected];
+    for (const option of original.querySelectorAll('option')) {
+      const index = remaining.indexOf(option.value);
+      option.selected = index !== -1;
+      if (index !== -1) remaining.splice(index, 1);
+    }
+    document.body.append(original);
+    store.attach(original);
+    store.remember();
+    const replacement = document.createElement('form');
+    replacement.innerHTML = `<select name="tag" multiple>${options}</select>`;
+    document.body.append(replacement);
 
-  // When: the provider transfers retained input to the replacement form.
-  store.attach(replacement);
+    // When: the provider transfers retained input to the replacement form.
+    store.attach(replacement);
 
-  // Then: both selections and their submitted values survive.
-  expect(Array.from(replacement.querySelectorAll('option'))
-    .filter((option) => option.selected).map((option) => option.value)).toEqual(selected);
-  // Native successful-control serialization is asserted unchanged in form-retention.spec.ts;
-  // happy-dom's FormData SELECT branch only appends control.value.
-});
+    // Then: both selections and their submitted values survive.
+    expect(
+      Array.from(replacement.querySelectorAll('option'))
+        .filter((option) => option.selected)
+        .map((option) => option.value),
+    ).toEqual(selected);
+    // Native successful-control serialization is asserted unchanged in form-retention.spec.ts;
+    // happy-dom's FormData SELECT branch only appends control.value.
+  },
+);
 
 it('keeps a newer form navigation authoritative over an older outstanding POST', async () => {
   // Given: two actual form stores share the real navigation store.
   const oldResponse = deferred<Response>();
-  const oldAcknowledgement = new Response(JSON.stringify({
-    version: 1, outcome: 'saved', destination: '/forms', followUp: 'refresh',
-  }), { headers: { 'Content-Type': media } });
+  const oldAcknowledgement = new Response(
+    JSON.stringify({
+      version: 1,
+      outcome: 'saved',
+      destination: '/forms',
+      followUp: 'refresh',
+    }),
+    { headers: { 'Content-Type': media } },
+  );
   const oldStarted = deferred<void>();
   const newRead = deferred<ReactNavigationLoadResult>();
   const newReadStarted = deferred<void>();
@@ -449,7 +637,10 @@ it('keeps a newer form navigation authoritative over an older outstanding POST',
     ok: true,
     component: () => createElement('h1', null, 'Approved'),
     payload: {
-      version: 2, buildId: 'form-test', url, params: {},
+      version: 2,
+      buildId: 'form-test',
+      url,
+      params: {},
       destination: { module: './page.ts', props: {} },
     },
   });
@@ -462,24 +653,43 @@ it('keeps a newer form navigation authoritative over an older outstanding POST',
     return approved('/forms');
   });
   const disconnect = navigation.connect({
-    currentHref: () => href, load,
-    assign: vi.fn(), back: vi.fn(), reload: vi.fn(), replace: vi.fn(),
-    pushState: (url) => { href = url; },
-    replaceState: (url) => { href = url; },
+    currentHref: () => href,
+    load,
+    assign: vi.fn(),
+    back: vi.fn(),
+    reload: vi.fn(),
+    replace: vi.fn(),
+    pushState: (url) => {
+      href = url;
+    },
+    replaceState: (url) => {
+      href = url;
+    },
     subscribe: () => () => {},
   });
   const forForm = (origin: ReturnType<typeof createClientFormStore>): FormEnvironment => ({
-    approve: (destination, followUp, signal) =>
-      navigation.approveForm(destination, followUp, signal, origin),
+    approve: (destination, followUp, signal) => navigation.approveForm(destination, followUp, signal, origin),
     invalidate: navigation.router.invalidate,
     allowDestination: () => true,
     rememberForms: () => {},
   });
-  const send = vi.fn()
-    .mockImplementationOnce(() => { oldStarted.resolve(); return oldResponse.promise; })
-    .mockResolvedValueOnce(new Response(JSON.stringify({
-      version: 1, outcome: 'saved', destination: '/new-target', followUp: 'navigate',
-    }), { headers: { 'Content-Type': media } }));
+  const send = vi
+    .fn()
+    .mockImplementationOnce(() => {
+      oldStarted.resolve();
+      return oldResponse.promise;
+    })
+    .mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          version: 1,
+          outcome: 'saved',
+          destination: '/new-target',
+          followUp: 'navigate',
+        }),
+        { headers: { 'Content-Type': media } },
+      ),
+    );
   vi.stubGlobal('fetch', send);
   const oldWork = first.submit(submission, forForm(first));
   let newWork: Promise<void> | undefined;
@@ -513,7 +723,13 @@ it('keeps a newer form navigation authoritative over an older outstanding POST',
 it('keeps later edits dirty and does not refocus errors for an earlier input revision', async () => {
   const response = deferred<Response>();
   const started = deferred<void>();
-  vi.stubGlobal('fetch', vi.fn(async () => { started.resolve(); return response.promise; }));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => {
+      started.resolve();
+      return response.promise;
+    }),
+  );
   const store = createClientFormStore();
   const form = document.createElement('form');
   form.innerHTML = '<input name="name" value="Submitted">';
@@ -525,9 +741,17 @@ it('keeps later edits dirty and does not refocus errors for an earlier input rev
   if (control === null) throw new Error('Missing input');
   control.value = 'Later edit';
   store.changed();
-  response.resolve(new Response(JSON.stringify({
-    version: 1, outcome: 'validation', fieldErrors: { name: ['Earlier input error'] }, formErrors: [],
-  }), { status: 400, headers: { 'Content-Type': media } }));
+  response.resolve(
+    new Response(
+      JSON.stringify({
+        version: 1,
+        outcome: 'validation',
+        fieldErrors: { name: ['Earlier input error'] },
+        formErrors: [],
+      }),
+      { status: 400, headers: { 'Content-Type': media } },
+    ),
+  );
   await operation;
   expect(store.canFocus()).toBe(false);
   expect(store.unchanged('name')).toBe(false);

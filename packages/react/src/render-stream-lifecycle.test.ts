@@ -27,10 +27,7 @@ function createRequest(): FrameworkRequest {
   };
 }
 
-function createResponse(
-  onWrite: () => void,
-  streamOverride?: FrameworkResponseStream,
-): FrameworkResponse {
+function createResponse(onWrite: () => void, streamOverride?: FrameworkResponseStream): FrameworkResponse {
   let closed = false;
   const stream: FrameworkResponseStream = {
     close() {
@@ -98,11 +95,9 @@ describe('renderReactResponse stream lifecycle', () => {
     const renderToReadableStream = vi.fn<ReactReadableStreamRenderer>(async () => source);
 
     // When: rendering observes that the committed response sink closed before the source completed.
-    await renderReactResponse(
-      createReactServerEntry(createElement('main', null, 'Dashboard')),
-      context,
-      { renderToReadableStream },
-    );
+    await renderReactResponse(createReactServerEntry(createElement('main', null, 'Dashboard')), context, {
+      renderToReadableStream,
+    });
 
     // Then: source work is cancelled exactly once and no reader lock remains held.
     expect(cancel).toHaveBeenCalledTimes(1);
@@ -117,19 +112,22 @@ describe('renderReactResponse stream lifecycle', () => {
     let hostClosed = false;
     let pullCount = 0;
     let readAfterClose = false;
-    const source = new ReadableStream<Uint8Array>({
-      cancel,
-      pull(controller) {
-        pullCount += 1;
-        if (pullCount === 1) {
-          controller.enqueue(TEXT_ENCODER.encode('<main>partial</main>'));
-          return;
-        }
+    const source = new ReadableStream<Uint8Array>(
+      {
+        cancel,
+        pull(controller) {
+          pullCount += 1;
+          if (pullCount === 1) {
+            controller.enqueue(TEXT_ENCODER.encode('<main>partial</main>'));
+            return;
+          }
 
-        readAfterClose = hostClosed;
-        controller.close();
+          readAfterClose = hostClosed;
+          controller.close();
+        },
       },
-    }, { highWaterMark: 0 });
+      { highWaterMark: 0 },
+    );
     const stream: FrameworkResponseStream = {
       close() {},
       get closed() {
@@ -167,11 +165,9 @@ describe('renderReactResponse stream lifecycle', () => {
     const renderToReadableStream = vi.fn<ReactReadableStreamRenderer>(async () => source);
 
     // When: the host emits close while the renderer is waiting for drain.
-    await renderReactResponse(
-      createReactServerEntry(createElement('main', null, 'Dashboard')),
-      context,
-      { renderToReadableStream },
-    );
+    await renderReactResponse(createReactServerEntry(createElement('main', null, 'Dashboard')), context, {
+      renderToReadableStream,
+    });
 
     // Then: the close is retained across backpressure and cleanup is exactly once.
     expect(readAfterClose).toBe(false);
@@ -198,11 +194,9 @@ describe('renderReactResponse stream lifecycle', () => {
     const renderToReadableStream = vi.fn<ReactReadableStreamRenderer>(async () => source);
 
     // When: rendering writes the first source chunk to the failed sink.
-    const render = renderReactResponse(
-      createReactServerEntry(createElement('main', null, 'Dashboard')),
-      context,
-      { renderToReadableStream },
-    );
+    const render = renderReactResponse(createReactServerEntry(createElement('main', null, 'Dashboard')), context, {
+      renderToReadableStream,
+    });
 
     // Then: the original sink failure remains observable after exactly-once reader cleanup.
     await expect(render).rejects.toBe(writeFailure);

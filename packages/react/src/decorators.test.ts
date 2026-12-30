@@ -12,12 +12,7 @@ import {
 } from '@fluojs/http';
 import { getControllerMetadata, getRouteMetadata } from '@fluojs/core/internal';
 
-import {
-  Path,
-  Router,
-  getReactPathMetadata,
-  getReactRouterMetadata,
-} from './decorators.js';
+import { Path, Router, getReactPathMetadata, getReactRouterMetadata } from './decorators.js';
 
 class DashboardAuthGuard {
   canActivate() {

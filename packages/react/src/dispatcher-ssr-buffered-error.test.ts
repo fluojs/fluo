@@ -79,11 +79,12 @@ describe('React SSR buffered error handling', () => {
     }
 
     const streamError = new BufferedReactStreamError();
-    const renderToReadableStream: ReactReadableStreamRenderer = async () => new ReadableStream<Uint8Array>({
-      pull() {
-        throw streamError;
-      },
-    });
+    const renderToReadableStream: ReactReadableStreamRenderer = async () =>
+      new ReadableStream<Uint8Array>({
+        pull() {
+          throw streamError;
+        },
+      });
     const entry: ReactServerEntry = {
       assetMap: {},
       bootstrapModules: [],
@@ -178,12 +179,14 @@ describe('React SSR buffered error handling', () => {
     }
 
     @Module({
-      imports: [ReactModule.forRoot({
-        controllers: [RecoverableRouter],
-        onDiagnostic(diagnostic) {
-          diagnostics.push({ code: diagnostic.code, phase: diagnostic.phase });
-        },
-      })],
+      imports: [
+        ReactModule.forRoot({
+          controllers: [RecoverableRouter],
+          onDiagnostic(diagnostic) {
+            diagnostics.push({ code: diagnostic.code, phase: diagnostic.phase });
+          },
+        }),
+      ],
     })
     class AppModule {}
 
@@ -199,10 +202,12 @@ describe('React SSR buffered error handling', () => {
       // Then: the response succeeds and diagnostics identify the post-shell recoverable phase.
       expect(response.statusCode).toBe(200);
       expect(response.chunks.join('')).toBe('<main>Fallback</main>');
-      expect(diagnostics).toEqual([{
-        code: 'react-ssr-post-shell-recoverable-error',
-        phase: 'post-shell-recoverable',
-      }]);
+      expect(diagnostics).toEqual([
+        {
+          code: 'react-ssr-post-shell-recoverable-error',
+          phase: 'post-shell-recoverable',
+        },
+      ]);
     } finally {
       await app.close();
     }

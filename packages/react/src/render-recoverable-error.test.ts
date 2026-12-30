@@ -1,5 +1,10 @@
 import { Container } from '@fluojs/di';
-import { createRequestContext, type FrameworkRequest, type FrameworkResponse, type FrameworkResponseStream } from '@fluojs/http';
+import {
+  createRequestContext,
+  type FrameworkRequest,
+  type FrameworkResponse,
+  type FrameworkResponseStream,
+} from '@fluojs/http';
 import { createElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -125,11 +130,13 @@ describe('renderReactResponse recoverable error hook isolation', () => {
       throw hookError;
     });
 
-    await expect(renderReactResponse(
-      createReactServerEntry(createElement('main', null, 'fallback'), { onRecoverableError }),
-      context,
-      { renderToReadableStream: createRecoverableRenderer() },
-    )).resolves.toBeUndefined();
+    await expect(
+      renderReactResponse(
+        createReactServerEntry(createElement('main', null, 'fallback'), { onRecoverableError }),
+        context,
+        { renderToReadableStream: createRecoverableRenderer() },
+      ),
+    ).resolves.toBeUndefined();
 
     expect(onRecoverableError).toHaveBeenCalledOnce();
     expect(response.statusCode).toBe(200);
@@ -145,11 +152,13 @@ describe('renderReactResponse recoverable error hook isolation', () => {
       throw new Error('hook failed');
     });
 
-    await expect(renderReactResponse(
-      createReactServerEntry(createElement('main', null, 'fallback'), { onRecoverableError }),
-      context,
-      { renderToReadableStream: createRecoverableRenderer() },
-    )).resolves.toBeUndefined();
+    await expect(
+      renderReactResponse(
+        createReactServerEntry(createElement('main', null, 'fallback'), { onRecoverableError }),
+        context,
+        { renderToReadableStream: createRecoverableRenderer() },
+      ),
+    ).resolves.toBeUndefined();
 
     expect(onRecoverableError).toHaveBeenCalledOnce();
     expect(response.committed).toBe(true);

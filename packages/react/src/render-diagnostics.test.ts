@@ -23,7 +23,8 @@ describe('React render diagnostics', () => {
     });
     vi.resetModules();
     const { createReactRenderDiagnostics } = await import('./render-diagnostics.js');
-    const { ReactSsrDiagnosticError: currentDiagnosticError, readReactSsrDiagnosticMarker } = await import('./diagnostics.js');
+    const { ReactSsrDiagnosticError: currentDiagnosticError, readReactSsrDiagnosticMarker } =
+      await import('./diagnostics.js');
     const diagnostics = createReactRenderDiagnostics({} as ReactServerEntry, requestContext);
 
     expect(duplicateDiagnosticError).not.toBeInstanceOf(currentDiagnosticError);

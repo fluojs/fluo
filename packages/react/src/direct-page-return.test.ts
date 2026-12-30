@@ -1,10 +1,5 @@
 import { Module } from '@fluojs/core';
-import {
-  type FrameworkRequest,
-  type FrameworkResponse,
-  Header,
-  HttpCode,
-} from '@fluojs/http';
+import { type FrameworkRequest, type FrameworkResponse, Header, HttpCode } from '@fluojs/http';
 import { FluoFactory } from '@fluojs/runtime';
 import { createElement } from 'react';
 import { describe, expect, it } from 'vitest';
@@ -70,10 +65,9 @@ describe('direct React page returns', () => {
     const renderedPages: string[] = [];
     const renderPage: ReactPageRenderer = (page, context) => {
       renderedPages.push(context.request.url);
-      return createReactServerEntry(
-        createElement('html', null, createElement('body', null, page)),
-        { headers: { 'x-react-renderer': 'application' } },
-      );
+      return createReactServerEntry(createElement('html', null, createElement('body', null, page)), {
+        headers: { 'x-react-renderer': 'application' },
+      });
     };
 
     @Router('/products')
@@ -186,12 +180,14 @@ describe('direct React page returns', () => {
     }
 
     @Module({
-      imports: [ReactModule.forRoot({
-        controllers: [MissingRendererRouter],
-        onDiagnostic(diagnostic) {
-          diagnostics.push({ code: diagnostic.code, phase: diagnostic.phase });
-        },
-      })],
+      imports: [
+        ReactModule.forRoot({
+          controllers: [MissingRendererRouter],
+          onDiagnostic(diagnostic) {
+            diagnostics.push({ code: diagnostic.code, phase: diagnostic.phase });
+          },
+        }),
+      ],
     })
     class AppModule {}
 
@@ -207,10 +203,12 @@ describe('direct React page returns', () => {
       // Then: the HTTP error path commits once and diagnostics identify the missing configuration.
       expect(response.statusCode).toBe(500);
       expect(response.headers['Content-Type']).toBeUndefined();
-      expect(diagnostics).toEqual([{
-        code: 'react-ssr-missing-page-renderer',
-        phase: 'http-pipeline',
-      }]);
+      expect(diagnostics).toEqual([
+        {
+          code: 'react-ssr-missing-page-renderer',
+          phase: 'http-pipeline',
+        },
+      ]);
     } finally {
       await app.close();
     }

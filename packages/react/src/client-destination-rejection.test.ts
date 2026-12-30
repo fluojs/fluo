@@ -1,9 +1,6 @@
 import { expect, it, vi } from 'vitest';
 
-import {
-  type ClientNavigationEnvironment,
-  createClientNavigationStore,
-} from './client/store.js';
+import { type ClientNavigationEnvironment, createClientNavigationStore } from './client/store.js';
 import { createReactRouteSnapshot, ReactClientNavigationError } from './client.js';
 
 type RejectedNavigationCase = {
@@ -35,36 +32,37 @@ const rejectedNavigationCases = [
   },
 ] satisfies readonly RejectedNavigationCase[];
 
-it.each(rejectedNavigationCases)('rejects a $kind $method without invoking browser navigation', ({ destination, method }) => {
-  // Given: a connected client store and observable browser navigation APIs.
-  const assign = vi.fn();
-  const replace = vi.fn();
-  const store = createClientNavigationStore(
-    createReactRouteSnapshot({ url: '/products/sku-42' }),
-  );
-  const environment = {
-    assign,
-    back: vi.fn(),
-    currentHref: () => 'https://example.test/products/sku-42',
-    reload: vi.fn(),
-    replace,
-    subscribe: () => () => undefined,
-  } satisfies ClientNavigationEnvironment;
-  store.connect(environment);
+it.each(rejectedNavigationCases)(
+  'rejects a $kind $method without invoking browser navigation',
+  ({ destination, method }) => {
+    // Given: a connected client store and observable browser navigation APIs.
+    const assign = vi.fn();
+    const replace = vi.fn();
+    const store = createClientNavigationStore(createReactRouteSnapshot({ url: '/products/sku-42' }));
+    const environment = {
+      assign,
+      back: vi.fn(),
+      currentHref: () => 'https://example.test/products/sku-42',
+      reload: vi.fn(),
+      replace,
+      subscribe: () => () => undefined,
+    } satisfies ClientNavigationEnvironment;
+    store.connect(environment);
 
-  // When: the router targets an unsupported destination.
-  let thrown: ReactClientNavigationError | undefined;
-  try {
-    store.router[method](destination);
-  } catch (error) {
-    if (!(error instanceof ReactClientNavigationError)) {
-      throw error;
+    // When: the router targets an unsupported destination.
+    let thrown: ReactClientNavigationError | undefined;
+    try {
+      store.router[method](destination);
+    } catch (error) {
+      if (!(error instanceof ReactClientNavigationError)) {
+        throw error;
+      }
+      thrown = error;
     }
-    thrown = error;
-  }
 
-  // Then: the stable error is observable before either browser API runs.
-  expect(thrown).toMatchObject({ code: 'unsupported-destination' });
-  expect(assign).not.toHaveBeenCalled();
-  expect(replace).not.toHaveBeenCalled();
-});
+    // Then: the stable error is observable before either browser API runs.
+    expect(thrown).toMatchObject({ code: 'unsupported-destination' });
+    expect(assign).not.toHaveBeenCalled();
+    expect(replace).not.toHaveBeenCalled();
+  },
+);

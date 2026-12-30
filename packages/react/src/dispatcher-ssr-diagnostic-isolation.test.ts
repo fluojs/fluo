@@ -74,11 +74,7 @@ function createSharedEntry(renderToReadableStream: ReactReadableStreamRenderer):
   return entry;
 }
 
-function createAppModule(
-  path: string,
-  entry: ReactServerEntry,
-  onDiagnostic?: ReactSsrDiagnosticHandler,
-) {
+function createAppModule(path: string, entry: ReactServerEntry, onDiagnostic?: ReactSsrDiagnosticHandler) {
   @Router(path)
   class SharedEntryRouter {
     @Path('/')
@@ -88,10 +84,12 @@ function createAppModule(
   }
 
   @Module({
-    imports: [ReactModule.forRoot({
-      controllers: [SharedEntryRouter],
-      ...(onDiagnostic === undefined ? {} : { onDiagnostic }),
-    })],
+    imports: [
+      ReactModule.forRoot({
+        controllers: [SharedEntryRouter],
+        ...(onDiagnostic === undefined ? {} : { onDiagnostic }),
+      }),
+    ],
   })
   class AppModule {}
 
@@ -111,9 +109,11 @@ describe('React SSR diagnostic request isolation', () => {
       });
     };
     const entry = createSharedEntry(renderToReadableStream);
-    const firstApp = await FluoFactory.create(createAppModule('/first', entry, (diagnostic) => {
+    const firstApp = await FluoFactory.create(
+      createAppModule('/first', entry, (diagnostic) => {
         firstDiagnostics.push(diagnostic.request.url);
-      }));
+      }),
+    );
     const secondApp = await FluoFactory.create(createAppModule('/second', entry));
 
     try {
@@ -161,12 +161,16 @@ describe('React SSR diagnostic request isolation', () => {
       });
     };
     const entry = createSharedEntry(renderToReadableStream);
-    const firstApp = await FluoFactory.create(createAppModule('/first', entry, (diagnostic) => {
+    const firstApp = await FluoFactory.create(
+      createAppModule('/first', entry, (diagnostic) => {
         firstDiagnostics.push(diagnostic.request.url);
-      }));
-    const secondApp = await FluoFactory.create(createAppModule('/second', entry, (diagnostic) => {
+      }),
+    );
+    const secondApp = await FluoFactory.create(
+      createAppModule('/second', entry, (diagnostic) => {
         secondDiagnostics.push(diagnostic.request.url);
-      }));
+      }),
+    );
 
     try {
       // Given: the first shared-entry render is paused after its request-local handler is selected.

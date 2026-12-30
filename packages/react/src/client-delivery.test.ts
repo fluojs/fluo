@@ -22,7 +22,9 @@ import {
 
 const roots: Root[] = [];
 afterEach(async () => {
-  await act(async () => { for (const root of roots.splice(0)) root.unmount(); });
+  await act(async () => {
+    for (const root of roots.splice(0)) root.unmount();
+  });
   document.body.replaceChildren();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -37,15 +39,27 @@ it('connects an ordinary Link without rendering its unchanged anchor again', asy
   const renderer = createRoot(container);
   roots.push(renderer);
   const phases: string[] = [];
-  const view = createElement(ReactClientRouterProvider, {
-    initialSnapshot: createReactRouteSnapshot({ url: '/products' }),
-  }, createElement(Profiler, {
-    id: 'ordinary-link',
-    onRender: (_id, phase) => { phases.push(phase); },
-  }, createElement(Link, { href: '/products/sku-42' }, 'Product')));
+  const view = createElement(
+    ReactClientRouterProvider,
+    {
+      initialSnapshot: createReactRouteSnapshot({ url: '/products' }),
+    },
+    createElement(
+      Profiler,
+      {
+        id: 'ordinary-link',
+        onRender: (_id, phase) => {
+          phases.push(phase);
+        },
+      },
+      createElement(Link, { href: '/products/sku-42' }, 'Product'),
+    ),
+  );
 
   // When: mounting also connects the provider to the browser.
-  await act(async () => { renderer.render(view); });
+  await act(async () => {
+    renderer.render(view);
+  });
 
   // Then: connection changes no anchor output and requires no second render.
   expect(container.querySelector('a')?.getAttribute('href')).toBe('/products/sku-42');
@@ -53,19 +67,26 @@ it('connects an ordinary Link without rendering its unchanged anchor again', asy
 });
 
 function deferred<T>() {
-  let resolve: (value: T) => void = () => { throw new Error('Deferred value is not initialized.'); };
-  const promise = new Promise<T>((settle) => { resolve = settle; });
+  let resolve: (value: T) => void = () => {
+    throw new Error('Deferred value is not initialized.');
+  };
+  const promise = new Promise<T>((settle) => {
+    resolve = settle;
+  });
   return { promise, resolve };
 }
 
 function approved(url: string) {
-  return new Response(JSON.stringify({
-    version: 2,
-    buildId: 'delivery-build',
-    url,
-    params: { sku: url.includes('84') ? 'sku-84' : 'sku-42' },
-    destination: { module: './page.ts', props: { url } },
-  }), { headers: { 'content-type': 'application/vnd.fluo.react-navigation+json;v=2' } });
+  return new Response(
+    JSON.stringify({
+      version: 2,
+      buildId: 'delivery-build',
+      url,
+      params: { sku: url.includes('84') ? 'sku-84' : 'sku-42' },
+      destination: { module: './page.ts', props: { url } },
+    }),
+    { headers: { 'content-type': 'application/vnd.fluo.react-navigation+json;v=2' } },
+  );
 }
 
 function fixture() {
@@ -89,8 +110,11 @@ function fixture() {
       stop = store.subscribe(() => notifications.push(store.getSnapshot().navigation.status));
       return stop;
     }, [store]);
-    return createElement('output', null,
-      `${pathname}|${params.sku}|${search.get('q')}|${navigation.status}|${state.hash}`);
+    return createElement(
+      'output',
+      null,
+      `${pathname}|${params.sku}|${search.get('q')}|${navigation.status}|${state.hash}`,
+    );
   }
   const snapshot = createReactRouteSnapshot({ url: '/products/sku-42?q=initial', params: { sku: 'sku-42' } });
   const modules = { './page.ts': async () => ({ default: () => createElement('h1', null, 'Approved') }) };
@@ -101,15 +125,23 @@ function fixture() {
     failurePolicy: (): 'preserve' => 'preserve',
     children: () => {
       shellRenders++;
-      return createElement(Profiler, {
-        id: 'delivery-hooks',
-        onRender: (_id, _phase, duration) => durations.push(duration),
-      }, createElement(Hooks));
+      return createElement(
+        Profiler,
+        {
+          id: 'delivery-hooks',
+          onRender: (_id, _phase, duration) => durations.push(duration),
+        },
+        createElement(Hooks),
+      );
     },
   };
   const app = createElement(ReactClientRouterProvider, props);
   return {
-    app, snapshot, snapshots, notifications, durations,
+    app,
+    snapshot,
+    snapshots,
+    notifications,
+    durations,
     router: () => {
       if (!router) throw new Error('Provider hooks have not rendered.');
       return router;
@@ -131,7 +163,9 @@ it('keeps the immutable HTTP snapshot through real provider hydration without an
   document.body.append(container);
 
   // When: the real provider hydrates that document.
-  await act(async () => { roots.push(hydrateRoot(container, view.app)); });
+  await act(async () => {
+    roots.push(hydrateRoot(container, view.app));
+  });
 
   // Then: every public hook agrees with HTTP, snapshots are stable/frozen and hydration adds no GET.
   expect(container.textContent).toBe('/products/sku-42|sku-42|initial|idle|');
@@ -171,7 +205,9 @@ it('observes pending, cancellation, fresh approval and refresh without mutating 
   await act(async () => router.push('/products/sku-84?q=next'));
   const historyLength = window.history.length;
   request.mockImplementationOnce(async () => approved('/products/sku-84?q=next'));
-  await act(async () => { expect(await router.refresh()).toEqual({ status: 'complete' }); });
+  await act(async () => {
+    expect(await router.refresh()).toEqual({ status: 'complete' });
+  });
 
   // Then: hooks change together, old snapshots stay immutable and shell/router identity survives.
   expect(container.textContent).toBe('/products/sku-84|sku-84|next|complete|');
@@ -182,14 +218,16 @@ it('observes pending, cancellation, fresh approval and refresh without mutating 
   expect(request).toHaveBeenCalledTimes(3);
   expect(view.notifications).toEqual(expect.arrayContaining(['navigating', 'idle', 'complete', 'refreshing']));
   expect(view.durations.every((duration) => Number.isFinite(duration) && duration >= 0)).toBe(true);
-  console.log(JSON.stringify({
-    observation: 'real-provider-hooks',
-    renders: view.snapshots.length,
-    shellRenders: view.shellRenders(),
-    notifications: view.notifications,
-    commitDurationsMs: view.durations,
-    limit: 'correctness profiling, not representative performance evidence',
-  }));
+  console.log(
+    JSON.stringify({
+      observation: 'real-provider-hooks',
+      renders: view.snapshots.length,
+      shellRenders: view.shellRenders(),
+      notifications: view.notifications,
+      commitDurationsMs: view.durations,
+      limit: 'correctness profiling, not representative performance evidence',
+    }),
+  );
   view.stop();
 });
 

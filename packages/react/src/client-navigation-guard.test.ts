@@ -4,7 +4,9 @@ import { createClientNavigationStore } from './client/store.js';
 import { createClientFormStore } from './client/form-store.js';
 import type { ReactNavigationLoadResult } from './client/navigation-payload.js';
 
-afterEach(() => { vi.unstubAllGlobals(); });
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 function fixture() {
   let href = 'https://example.test/edit';
@@ -12,17 +14,27 @@ function fixture() {
   const entries = new Map<number, string>([[0, href]]);
   let listener = (_type: 'hashchange' | 'popstate'): void => {};
   const store = createClientNavigationStore(createReactRouteSnapshot({ url: '/edit', params: { page: 'edit' } }));
-  const load = vi.fn(async (target: string, _signal: AbortSignal): Promise<ReactNavigationLoadResult> => ({
-    ok: true, component: () => null,
-    payload: { version: 2, buildId: 'guard-test', url: new URL(target).pathname,
-      params: { page: new URL(target).pathname.slice(1) }, destination: { module: './page', props: {} } },
-  }));
+  const load = vi.fn(
+    async (target: string, _signal: AbortSignal): Promise<ReactNavigationLoadResult> => ({
+      ok: true,
+      component: () => null,
+      payload: {
+        version: 2,
+        buildId: 'guard-test',
+        url: new URL(target).pathname,
+        params: { page: new URL(target).pathname.slice(1) },
+        destination: { module: './page', props: {} },
+      },
+    }),
+  );
   const replaceState = vi.fn((target: string, position?: number) => {
-    href = target; index = position ?? null;
+    href = target;
+    index = position ?? null;
     if (position !== undefined) entries.set(position, target);
   });
   const pushState = vi.fn((target: string, position?: number) => {
-    href = target; index = position ?? null;
+    href = target;
+    index = position ?? null;
     if (position !== undefined) entries.set(position, target);
   });
   const go = vi.fn((delta: number) => {
@@ -35,19 +47,47 @@ function fixture() {
   const assign = vi.fn();
   const replace = vi.fn();
   const disconnect = store.connect({
-    assign, replace, reload: vi.fn(), back: () => go(-1), go, historyIndex: () => index,
-    currentHref: () => href, load, pushState, replaceState,
-    subscribe(next) { listener = next; return () => {}; },
+    assign,
+    replace,
+    reload: vi.fn(),
+    back: () => go(-1),
+    go,
+    historyIndex: () => index,
+    currentHref: () => href,
+    load,
+    pushState,
+    replaceState,
+    subscribe(next) {
+      listener = next;
+      return () => {};
+    },
   });
-  const committed = (url: string) => new Promise<void>((resolve) => {
-    const unsubscribe = store.subscribe(() => {
-      if (store.getSnapshot().url !== url || store.getSnapshot().navigation.status !== 'complete') return;
-      unsubscribe(); resolve();
+  const committed = (url: string) =>
+    new Promise<void>((resolve) => {
+      const unsubscribe = store.subscribe(() => {
+        if (store.getSnapshot().url !== url || store.getSnapshot().navigation.status !== 'complete') return;
+        unsubscribe();
+        resolve();
+      });
     });
-  });
-  return { store, load, pushState, replaceState, go, assign, replace, committed, disconnect,
-    href: () => href, index: () => index,
-    untagged(target: string) { href = target; index = null; listener('popstate'); } };
+  return {
+    store,
+    load,
+    pushState,
+    replaceState,
+    go,
+    assign,
+    replace,
+    committed,
+    disconnect,
+    href: () => href,
+    index: () => index,
+    untagged(target: string) {
+      href = target;
+      index = null;
+      listener('popstate');
+    },
+  };
 }
 
 it('allows explicit saved session navigation when the old guard unmounts during revocation', async () => {
@@ -60,22 +100,39 @@ it('allows explicit saved session navigation when the old guard unmounts during 
     unsubscribe();
     unregister();
   });
-  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
-    version: 1, outcome: 'saved', destination: '/signed-in', followUp: 'navigate',
-    session: { epoch: 'signed-in', reason: 'login' },
-  }), { headers: { 'Content-Type': 'application/vnd.fluo.form+json;v=1' } })));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            version: 1,
+            outcome: 'saved',
+            destination: '/signed-in',
+            followUp: 'navigate',
+            session: { epoch: 'signed-in', reason: 'login' },
+          }),
+          { headers: { 'Content-Type': 'application/vnd.fluo.form+json;v=1' } },
+        ),
+    ),
+  );
 
-  await form.submit({
-    action: 'https://example.test/login', method: 'post', body: new URLSearchParams(),
-  }, {
-    lease: app.store.sessionLease,
-    invalidate: app.store.router.invalidate,
-    allowDestination: () => true,
-    approve: (href, followUp, signal) => app.store.approveForm(href, followUp, signal, form),
-    sessionChanged: (change) => app.store.applyFormSession(change, form),
-    releaseSession: () => app.store.releaseFormSession(form),
-    rememberForms: () => {},
-  });
+  await form.submit(
+    {
+      action: 'https://example.test/login',
+      method: 'post',
+      body: new URLSearchParams(),
+    },
+    {
+      lease: app.store.sessionLease,
+      invalidate: app.store.router.invalidate,
+      allowDestination: () => true,
+      approve: (href, followUp, signal) => app.store.approveForm(href, followUp, signal, form),
+      sessionChanged: (change) => app.store.applyFormSession(change, form),
+      releaseSession: () => app.store.releaseFormSession(form),
+      rememberForms: () => {},
+    },
+  );
 
   expect(form.getSnapshot().mutation?.status).toBe('saved');
   expect(form.getSnapshot().followUp).toEqual({ status: 'complete' });
@@ -142,7 +199,8 @@ it('deduplicates an intent and allows only the final captured decision to load',
   app.store.router.replace('/c');
   expect(a?.signal.aborted).toBe(true);
   expect(b?.signal.aborted).toBe(true);
-  a?.proceed(); b?.stay();
+  a?.proceed();
+  b?.stay();
   expect(app.load).not.toHaveBeenCalled();
   const committed = app.committed('/c');
   app.store.getNavigationDecision()?.proceed();
@@ -188,9 +246,15 @@ it('does not grant a late asynchronous confirm authority after explicit logout',
   let dirty = true;
   let complete: (result: boolean) => void = () => {};
   const entered = new Promise<void>((resolve) => {
-    app.store.registerNavigationGuard(() => ({ when: dirty, confirm: () => {
-      resolve(); return new Promise<boolean>((done) => { complete = done; });
-    } }));
+    app.store.registerNavigationGuard(() => ({
+      when: dirty,
+      confirm: () => {
+        resolve();
+        return new Promise<boolean>((done) => {
+          complete = done;
+        });
+      },
+    }));
   });
   app.store.router.push('/private');
   await entered;
@@ -200,7 +264,9 @@ it('does not grant a late asynchronous confirm authority after explicit logout',
     stale?.proceed();
   });
   stale?.signal.addEventListener('abort', abortObserved);
-  expect(await app.store.router.sessionChanged({ epoch: 'signed-out', reason: 'logout' })).toEqual({ status: 'complete' });
+  expect(await app.store.router.sessionChanged({ epoch: 'signed-out', reason: 'logout' })).toEqual({
+    status: 'complete',
+  });
   expect(abortObserved).toHaveBeenCalledOnce();
   expect(app.load).not.toHaveBeenCalled();
   expect(app.store.getSnapshot().session?.status).toBe('signed-out');
@@ -262,30 +328,53 @@ it.each(['acknowledgement', 'destination-policy'] as const)(
     app.store.registerNavigationGuard(() => ({ when: true }));
     const cancel = vi.spyOn(form, 'cancel');
     let acknowledge = (_response: Response) => {};
-    const response = new Promise<Response>((resolve) => { acknowledge = resolve; });
-    let allow = (_allowed: boolean) => {};
-    const policy = new Promise<boolean>((resolve) => { allow = resolve; });
-    let started = () => {};
-    const entered = new Promise<void>((resolve) => { started = resolve; });
-    const saved = new Response(JSON.stringify({
-      version: 1, outcome: 'saved', destination: '/saved', followUp: 'navigate',
-    }), { headers: { 'Content-Type': 'application/vnd.fluo.form+json;v=1' } });
-    vi.stubGlobal('fetch', vi.fn(() => {
-      if (stage === 'acknowledgement') started();
-      return stage === 'acknowledgement' ? response : Promise.resolve(saved);
-    }));
-    const submission = form.submit({
-      action: 'https://example.test/edit', method: 'post', body: new URLSearchParams({ name: 'Saved' }),
-    }, {
-      lease: app.store.sessionLease,
-      invalidate: app.store.router.invalidate,
-      allowDestination: () => {
-        if (stage === 'destination-policy') { started(); return policy; }
-        return true;
-      },
-      approve: (href, followUp, signal) => app.store.approveForm(href, followUp, signal, form),
-      rememberForms: () => {},
+    const response = new Promise<Response>((resolve) => {
+      acknowledge = resolve;
     });
+    let allow = (_allowed: boolean) => {};
+    const policy = new Promise<boolean>((resolve) => {
+      allow = resolve;
+    });
+    let started = () => {};
+    const entered = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    const saved = new Response(
+      JSON.stringify({
+        version: 1,
+        outcome: 'saved',
+        destination: '/saved',
+        followUp: 'navigate',
+      }),
+      { headers: { 'Content-Type': 'application/vnd.fluo.form+json;v=1' } },
+    );
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => {
+        if (stage === 'acknowledgement') started();
+        return stage === 'acknowledgement' ? response : Promise.resolve(saved);
+      }),
+    );
+    const submission = form.submit(
+      {
+        action: 'https://example.test/edit',
+        method: 'post',
+        body: new URLSearchParams({ name: 'Saved' }),
+      },
+      {
+        lease: app.store.sessionLease,
+        invalidate: app.store.router.invalidate,
+        allowDestination: () => {
+          if (stage === 'destination-policy') {
+            started();
+            return policy;
+          }
+          return true;
+        },
+        approve: (href, followUp, signal) => app.store.approveForm(href, followUp, signal, form),
+        rememberForms: () => {},
+      },
+    );
     await entered;
 
     // When: a newer user intent is cancelled before the older continuation settles.
@@ -314,9 +403,14 @@ it('detaches an older destination load before a newer dirty decision can stay', 
   let dirty = false;
   app.store.registerNavigationGuard(() => ({ when: dirty }));
   let finish = (_result: ReactNavigationLoadResult) => {};
-  const oldResult = new Promise<ReactNavigationLoadResult>((resolve) => { finish = resolve; });
+  const oldResult = new Promise<ReactNavigationLoadResult>((resolve) => {
+    finish = resolve;
+  });
   let oldSignal: AbortSignal | undefined;
-  app.load.mockImplementationOnce((_href, signal: AbortSignal) => { oldSignal = signal; return oldResult; });
+  app.load.mockImplementationOnce((_href, signal: AbortSignal) => {
+    oldSignal = signal;
+    return oldResult;
+  });
   app.store.router.push('/old');
   if (oldSignal === undefined) throw new Error('The older loader did not start');
   const signal = oldSignal;
@@ -332,10 +426,17 @@ it('detaches an older destination load before a newer dirty decision can stay', 
 
   // Then: late completion cannot commit before or over the next explicit permission.
   const committed = app.committed('/final');
-  finish({ ok: true, component: () => null, payload: {
-    version: 2, buildId: 'guard-test', url: '/old', params: {},
-    destination: { module: './page', props: {} },
-  } });
+  finish({
+    ok: true,
+    component: () => null,
+    payload: {
+      version: 2,
+      buildId: 'guard-test',
+      url: '/old',
+      params: {},
+      destination: { module: './page', props: {} },
+    },
+  });
   app.store.router.push('/final');
   app.store.getNavigationDecision()?.proceed();
   await committed;

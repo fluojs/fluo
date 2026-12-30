@@ -72,7 +72,8 @@ describe('experimental RSC manifest seam', () => {
       diagnostics: [
         {
           code: REACT_RSC_DIAGNOSTIC_CODES.unknownClientReference,
-          message: 'Server module "server:dashboard" export "Counter" maps to unknown client reference "MissingCounter".',
+          message:
+            'Server module "server:dashboard" export "Counter" maps to unknown client reference "MissingCounter".',
           path: 'serverClientModuleMap.server:dashboard.Counter',
         },
       ],

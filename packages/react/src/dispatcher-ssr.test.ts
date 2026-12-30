@@ -128,7 +128,10 @@ describe('React SSR dispatcher integration', () => {
 
     class AllowGuard {
       canActivate(context: GuardContext) {
-        context.requestContext.response.setHeader('x-react-guard', context.requestContext.request.params.id ?? 'missing');
+        context.requestContext.response.setHeader(
+          'x-react-guard',
+          context.requestContext.request.params.id ?? 'missing',
+        );
         return true;
       }
     }
@@ -247,10 +250,12 @@ describe('React SSR dispatcher integration', () => {
       expect(response.statusCode).toBe(500);
       expect(response.headers['x-react-route']).toBeUndefined();
       expect(response.chunks.join('')).toContain('INTERNAL_SERVER_ERROR');
-      expect(diagnostics).toEqual([{
-        code: 'react-ssr-pre-commit-shell-failure',
-        phase: 'pre-commit-shell',
-      }]);
+      expect(diagnostics).toEqual([
+        {
+          code: 'react-ssr-pre-commit-shell-failure',
+          phase: 'pre-commit-shell',
+        },
+      ]);
     } finally {
       await app.close();
     }

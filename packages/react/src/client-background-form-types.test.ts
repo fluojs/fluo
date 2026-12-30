@@ -9,18 +9,28 @@ const unrelatedFile = fileURLToPath(new URL('./unrelated-background-fixture.ts',
 let check: ReturnType<typeof createConsumerCompiler>;
 beforeAll(() => {
   check = createConsumerCompiler(file, {
-    strict: true, exactOptionalPropertyTypes: true, noUncheckedIndexedAccess: true,
-    noEmit: true, target: ts.ScriptTarget.ES2022,
-    module: ts.ModuleKind.NodeNext, moduleResolution: ts.ModuleResolutionKind.NodeNext,
-    lib: ['lib.es2022.d.ts', 'lib.dom.d.ts', 'lib.dom.iterable.d.ts'], types: ['node'],
+    strict: true,
+    exactOptionalPropertyTypes: true,
+    noUncheckedIndexedAccess: true,
+    noEmit: true,
+    target: ts.ScriptTarget.ES2022,
+    module: ts.ModuleKind.NodeNext,
+    moduleResolution: ts.ModuleResolutionKind.NodeNext,
+    lib: ['lib.es2022.d.ts', 'lib.dom.d.ts', 'lib.dom.iterable.d.ts'],
+    types: ['node'],
     paths: { '@fluojs/react/client': [fileURLToPath(new URL('./client.ts', import.meta.url))] },
   });
 });
 
 function expectRejection(diagnostics: readonly ts.Diagnostic[], expression: string): void {
   const start = consumer.length + 1;
-  const target = diagnostics.filter((entry) => entry.file?.fileName === file
-    && entry.start !== undefined && entry.start >= start && entry.start < start + expression.length);
+  const target = diagnostics.filter(
+    (entry) =>
+      entry.file?.fileName === file &&
+      entry.start !== undefined &&
+      entry.start >= start &&
+      entry.start < start + expression.length,
+  );
   expect(target.map((entry) => entry.code)).toEqual(expect.arrayContaining([expect.any(Number)]));
   expect(target.every((entry) => [2322, 2345, 2769, 18046].includes(entry.code))).toBe(true);
   expect(diagnostics.filter((entry) => !target.includes(entry))).toEqual([]);
@@ -73,7 +83,10 @@ it.each([
 
 it('rejects unrelated-source diagnostics as evidence for a background consumer expression', () => {
   const expression = 'generated.values("q");';
-  const diagnostics = check(`${consumer}\n${expression}`, { file: unrelatedFile, source: 'const unrelated: number = "wrong";' });
+  const diagnostics = check(`${consumer}\n${expression}`, {
+    file: unrelatedFile,
+    source: 'const unrelated: number = "wrong";',
+  });
 
   expect(diagnostics.map((entry) => entry.file?.fileName)).toEqual([unrelatedFile]);
   expect(() => expectRejection(diagnostics, expression)).toThrow();
