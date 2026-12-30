@@ -61,7 +61,9 @@ function isPathInsideDirectory(parentDirectory, candidatePath) {
   const resolvedParentDirectory = resolve(parentDirectory);
   const resolvedCandidatePath = resolve(candidatePath);
 
-  return resolvedCandidatePath === resolvedParentDirectory || resolvedCandidatePath.startsWith(resolvedParentDirectory + sep);
+  return (
+    resolvedCandidatePath === resolvedParentDirectory || resolvedCandidatePath.startsWith(resolvedParentDirectory + sep)
+  );
 }
 
 function resolveSandboxRoot(env) {
@@ -84,12 +86,18 @@ const defaultProjectName = 'starter-app';
 
 function resolveStarterArgsFromEnv(env) {
   return [
-    '--starter', env.FLUO_CLI_SANDBOX_STARTER ?? 'standard',
-    '--shape', env.FLUO_CLI_SANDBOX_SHAPE ?? 'application',
-    '--transport', env.FLUO_CLI_SANDBOX_TRANSPORT ?? 'http',
-    '--runtime', env.FLUO_CLI_SANDBOX_RUNTIME ?? 'node',
-    '--platform', env.FLUO_CLI_SANDBOX_PLATFORM ?? 'fastify',
-    '--tooling', 'standard',
+    '--starter',
+    env.FLUO_CLI_SANDBOX_STARTER ?? 'standard',
+    '--shape',
+    env.FLUO_CLI_SANDBOX_SHAPE ?? 'application',
+    '--transport',
+    env.FLUO_CLI_SANDBOX_TRANSPORT ?? 'http',
+    '--runtime',
+    env.FLUO_CLI_SANDBOX_RUNTIME ?? 'node',
+    '--platform',
+    env.FLUO_CLI_SANDBOX_PLATFORM ?? 'fastify',
+    '--tooling',
+    'standard',
   ];
 }
 
@@ -157,8 +165,7 @@ function isGeneratedSandboxDirectory(projectDirectory) {
 function isTransientSandboxDirectory(projectDirectory) {
   const entries = readdirSync(projectDirectory, { withFileTypes: true });
 
-  return entries.length > 0
-    && entries.every((entry) => entry.isDirectory() && entry.name === 'node_modules');
+  return entries.length > 0 && entries.every((entry) => entry.isDirectory() && entry.name === 'node_modules');
 }
 
 function assertSafeToResetSandbox(projectDirectory) {
@@ -169,10 +176,10 @@ function assertSafeToResetSandbox(projectDirectory) {
   }
 
   if (
-    isManagedSandboxDirectory(resolvedProjectDirectory)
-    || isLegacySandboxDirectory(resolvedProjectDirectory)
-    || isGeneratedSandboxDirectory(resolvedProjectDirectory)
-    || isTransientSandboxDirectory(resolvedProjectDirectory)
+    isManagedSandboxDirectory(resolvedProjectDirectory) ||
+    isLegacySandboxDirectory(resolvedProjectDirectory) ||
+    isGeneratedSandboxDirectory(resolvedProjectDirectory) ||
+    isTransientSandboxDirectory(resolvedProjectDirectory)
   ) {
     return;
   }
@@ -333,9 +340,12 @@ async function createSandboxProject(projectName) {
   }
 
   const dependencyMode = process.env.FLUO_CLI_SANDBOX_DEPENDENCIES ?? 'fresh';
-  if (!['fresh', 'locked'].includes(dependencyMode)) throw new TypeError(`Unknown starter dependency mode: ${dependencyMode}`);
-  const dependencyEvidence = prepareStarterDependencies(projectDirectory, dependencyMode === 'locked'
-    ? join(repoRoot, 'tooling/cli/verification-locks', `${projectName}.json`) : undefined);
+  if (!['fresh', 'locked'].includes(dependencyMode))
+    throw new TypeError(`Unknown starter dependency mode: ${dependencyMode}`);
+  const dependencyEvidence = prepareStarterDependencies(
+    projectDirectory,
+    dependencyMode === 'locked' ? join(repoRoot, 'tooling/cli/verification-locks', `${projectName}.json`) : undefined,
+  );
   run('pnpm', ['install', ...(dependencyMode === 'locked' ? ['--frozen-lockfile'] : [])], projectDirectory);
   process.stdout.write(`${JSON.stringify({ starter: projectName, dependencyEvidence })}\n`);
   writeSandboxMetadata(projectDirectory, projectName);
@@ -346,7 +356,10 @@ async function createSandboxProject(projectName) {
 function waitForDevReady(child, marker) {
   return new Promise((resolve, reject) => {
     let output = '';
-    const timeout = setTimeout(() => finish(new Error(`fluo dev did not report "${marker}" within 60 seconds.`)), 60_000);
+    const timeout = setTimeout(
+      () => finish(new Error(`fluo dev did not report "${marker}" within 60 seconds.`)),
+      60_000,
+    );
     const onData = (chunk) => {
       output = (output + String(chunk)).slice(-4096);
       if (output.includes(marker)) {
@@ -396,7 +409,9 @@ function requestTcpSum(port) {
     signal.addEventListener('abort', onTimeout, { once: true });
     socket.once('error', finish);
     socket.once('connect', () => {
-      socket.write(`${JSON.stringify({ kind: 'message', pattern: 'math.sum', payload: { a: 3, b: 5 }, requestId: 'sandbox-dev' })}\n`);
+      socket.write(
+        `${JSON.stringify({ kind: 'message', pattern: 'math.sum', payload: { a: 3, b: 5 }, requestId: 'sandbox-dev' })}\n`,
+      );
     });
     socket.on('data', (chunk) => {
       response += String(chunk);
@@ -410,7 +425,11 @@ function requestTcpSum(port) {
 }
 
 async function verifyStandardColdDev(projectDirectory, starterContract) {
-  assert.equal(existsSync(join(projectDirectory, 'dist')), false, `${starterContract} dev must start without application dist.`);
+  assert.equal(
+    existsSync(join(projectDirectory, 'dist')),
+    false,
+    `${starterContract} dev must start without application dist.`,
+  );
   const port = await availablePort();
   const microservicePort = await availablePort();
   const child = spawn(join(projectDirectory, 'node_modules', '.bin', 'fluo'), ['dev', '--reporter', 'pretty'], {
@@ -439,7 +458,11 @@ async function verifyStandardColdDev(projectDirectory, starterContract) {
     if (starterContract !== 'application') {
       assert.equal(await requestTcpSum(microservicePort), 8, `${starterContract} TCP math.sum response`);
     }
-    assert.equal(existsSync(join(projectDirectory, 'dist')), false, `${starterContract} dev must not build production output.`);
+    assert.equal(
+      existsSync(join(projectDirectory, 'dist')),
+      false,
+      `${starterContract} dev must not build production output.`,
+    );
     log(`Installed ${starterContract} fluo dev: cold response passed`);
   } finally {
     const closed = once(child, 'close', { signal: AbortSignal.timeout(10_000) });
@@ -479,7 +502,11 @@ export async function verifyReactColdDev(projectDirectory, profile = resolveSand
 
   try {
     await waitForDevReady(child, 'React dev app ready');
-    assert.equal(existsSync(join(projectDirectory, 'dist')), false, 'React dev must not generate the production application dist.');
+    assert.equal(
+      existsSync(join(projectDirectory, 'dist')),
+      false,
+      'React dev must not generate the production application dist.',
+    );
     const initial = await fetch(`${origin}/products/sku-42?preview=true`);
     assert.equal(initial.status, 200);
     const html = await initial.text();
@@ -503,7 +530,11 @@ export async function verifyReactColdDev(projectDirectory, profile = resolveSand
       await counter.click();
       await page.getByRole('button', { name: 'Count: 1' }).waitFor();
     }
-    assert.equal(existsSync(join(projectDirectory, 'dist')), false, 'React edits must stay on the Vite development path.');
+    assert.equal(
+      existsSync(join(projectDirectory, 'dist')),
+      false,
+      'React edits must stay on the Vite development path.',
+    );
 
     if (page) {
       await page.close();
@@ -535,25 +566,26 @@ export async function verifyReactColdDev(projectDirectory, profile = resolveSand
     }
     const clientUpdate = socket
       ? socket.waitForEvent('framereceived', {
-        predicate: ({ payload }) => String(payload).includes('"type":"update"'),
-        timeout: 15_000,
-      })
+          predicate: ({ payload }) => String(payload).includes('"type":"update"'),
+          timeout: 15_000,
+        })
       : new Promise((resolve, reject) => {
-        const signal = AbortSignal.timeout(15_000);
-        const finish = (error) => {
-          signal.removeEventListener('abort', onTimeout);
-          smokeSocket.removeEventListener('message', onMessage);
-          if (error) reject(error);
-          else resolve();
-        };
-        const onTimeout = () => finish(new Error('React client update did not arrive over the app WebSocket.'));
-        const onMessage = (event) => {
-          const message = JSON.parse(String(event.data));
-          if (message.type === 'update' && message.updates?.some((update) => update.path === '/src/page.tsx')) finish();
-        };
-        signal.addEventListener('abort', onTimeout, { once: true });
-        smokeSocket.addEventListener('message', onMessage);
-      });
+          const signal = AbortSignal.timeout(15_000);
+          const finish = (error) => {
+            signal.removeEventListener('abort', onTimeout);
+            smokeSocket.removeEventListener('message', onMessage);
+            if (error) reject(error);
+            else resolve();
+          };
+          const onTimeout = () => finish(new Error('React client update did not arrive over the app WebSocket.'));
+          const onMessage = (event) => {
+            const message = JSON.parse(String(event.data));
+            if (message.type === 'update' && message.updates?.some((update) => update.path === '/src/page.tsx'))
+              finish();
+          };
+          signal.addEventListener('abort', onTimeout, { once: true });
+          smokeSocket.addEventListener('message', onMessage);
+        });
     writeFileSync(pagePath, originalPage.replace('Catalog item', 'Updated item'));
     await clientUpdate;
     const transformed = await fetch(`${origin}/src/page.tsx`, { headers: { accept: 'text/javascript' } });
@@ -594,10 +626,10 @@ async function verifySandboxProject(projectName) {
   const starterContract = hasReactViteSsrStarter
     ? 'react-vite-ssr'
     : hasHttpStarter && hasMicroserviceStarter
-    ? 'mixed'
-    : hasMicroserviceStarter
-      ? 'microservice'
-      : 'application';
+      ? 'mixed'
+      : hasMicroserviceStarter
+        ? 'microservice'
+        : 'application';
 
   if (starterContract === 'microservice' || starterContract === 'mixed') {
     if (!existsSync(join(projectDirectory, 'src', 'math', 'math.handler.test.ts'))) {
@@ -609,7 +641,10 @@ async function verifySandboxProject(projectName) {
     throw new Error('Expected the starter scaffold to include test/app.e2e.test.ts.');
   }
 
-  if (starterContract === 'react-vite-ssr' && !existsSync(join(projectDirectory, 'tests', 'production-hydration.spec.ts'))) {
+  if (
+    starterContract === 'react-vite-ssr' &&
+    !existsSync(join(projectDirectory, 'tests', 'production-hydration.spec.ts'))
+  ) {
     throw new Error('Expected the React SSR + Vite starter to include its production hydration browser test.');
   }
 
@@ -625,17 +660,20 @@ async function verifySandboxProject(projectName) {
     }
 
     if (
-      starterContract === 'mixed'
-      && (!mainFile.includes('await app.connectMicroservice();') || !mainFile.includes('await app.startAllMicroservices();'))
+      starterContract === 'mixed' &&
+      (!mainFile.includes('await app.connectMicroservice();') ||
+        !mainFile.includes('await app.startAllMicroservices();'))
     ) {
-      throw new Error('Expected the mixed starter main.ts to attach and start the TCP microservice from the HTTP app bootstrap.');
+      throw new Error(
+        'Expected the mixed starter main.ts to attach and start the TCP microservice from the HTTP app bootstrap.',
+      );
     }
-
   }
 
-  const configPaths = starterContract === 'react-vite-ssr'
-    ? ['tsconfig.json', 'vite.client.config.ts', 'vite.server.config.ts', 'vitest.config.ts']
-    : ['tsconfig.json', 'tsconfig.build.json', 'vite.config.ts', 'vitest.config.ts'];
+  const configPaths =
+    starterContract === 'react-vite-ssr'
+      ? ['tsconfig.json', 'vite.client.config.ts', 'vite.server.config.ts', 'vitest.config.ts']
+      : ['tsconfig.json', 'tsconfig.build.json', 'vite.config.ts', 'vitest.config.ts'];
 
   for (const configPath of configPaths) {
     const content = readFileSync(join(projectDirectory, configPath), 'utf8');
@@ -665,8 +703,8 @@ async function verifySandboxProject(projectName) {
       }
     }
   } else if (
-    !packageJson.dependencies?.['@fluojs/platform-bun']
-    && !packageJson.dependencies?.['@fluojs/platform-cloudflare-workers']
+    !packageJson.dependencies?.['@fluojs/platform-bun'] &&
+    !packageJson.dependencies?.['@fluojs/platform-cloudflare-workers']
   ) {
     log(`Checking cold installed ${starterContract} dev before any application build`);
     await verifyStandardColdDev(projectDirectory, starterContract);
@@ -675,8 +713,14 @@ async function verifySandboxProject(projectName) {
   log('Running generated project checks');
   if (hasHttpStarter) {
     const fixtureDirectory = join(repoRoot, 'tooling', 'cli', 'fixtures');
-    cpSync(join(fixtureDirectory, 'generated-request-dto.ts.fixture'), join(projectDirectory, 'src', 'toolchain.dto.ts'));
-    cpSync(join(fixtureDirectory, 'generated-request-dto.test.ts.fixture'), join(projectDirectory, 'src', 'toolchain.dto.test.ts'));
+    cpSync(
+      join(fixtureDirectory, 'generated-request-dto.ts.fixture'),
+      join(projectDirectory, 'src', 'toolchain.dto.ts'),
+    );
+    cpSync(
+      join(fixtureDirectory, 'generated-request-dto.test.ts.fixture'),
+      join(projectDirectory, 'src', 'toolchain.dto.test.ts'),
+    );
   }
   if (starterContract === 'react-vite-ssr') {
     // The harness deliberately added source files; regenerate explicitly, not inside --check.
@@ -687,17 +731,30 @@ async function verifySandboxProject(projectName) {
   run('pnpm', ['test'], projectDirectory);
   if (hasHttpStarter) {
     log('Building and executing decorated DTO field bindings through the generated Vite config');
-    run('pnpm', [
-      'exec', 'vite', 'build',
-      '--config', hasReactViteSsrStarter ? 'vite.server.config.ts' : 'vite.config.ts',
-      '--ssr', 'src/toolchain.dto.ts',
-      '--outDir', '.fluo/toolchain',
-    ], projectDirectory);
-    run('node', [
-      '--input-type=module',
-      '-e',
-      "const { verifyGeneratedDtoBinding } = await import('./.fluo/toolchain/main.js'); await verifyGeneratedDtoBinding(); console.log('Generated Vite DTO field binding passed');",
-    ], projectDirectory);
+    run(
+      'pnpm',
+      [
+        'exec',
+        'vite',
+        'build',
+        '--config',
+        hasReactViteSsrStarter ? 'vite.server.config.ts' : 'vite.config.ts',
+        '--ssr',
+        'src/toolchain.dto.ts',
+        '--outDir',
+        '.fluo/toolchain',
+      ],
+      projectDirectory,
+    );
+    run(
+      'node',
+      [
+        '--input-type=module',
+        '-e',
+        "const { verifyGeneratedDtoBinding } = await import('./.fluo/toolchain/main.js'); await verifyGeneratedDtoBinding(); console.log('Generated Vite DTO field binding passed');",
+      ],
+      projectDirectory,
+    );
   }
   if (starterContract === 'react-vite-ssr' && resolveSandboxProfile() === 'full') {
     run('pnpm', ['test:browser'], projectDirectory);

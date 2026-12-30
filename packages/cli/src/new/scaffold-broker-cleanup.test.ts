@@ -25,14 +25,15 @@ function writeStubPackage(projectDirectory: string, packageName: string, source:
   writeFileSync(
     join(packageDirectory, 'package.json'),
     `${JSON.stringify({
-      exports: packageName === '@fluojs/microservices'
-        ? {
-            '.': './index.js',
-            './kafka': './index.js',
-            './nats': './index.js',
-            './rabbitmq': './index.js',
-          }
-        : './index.js',
+      exports:
+        packageName === '@fluojs/microservices'
+          ? {
+              '.': './index.js',
+              './kafka': './index.js',
+              './nats': './index.js',
+              './rabbitmq': './index.js',
+            }
+          : './index.js',
       name: packageName,
       type: 'module',
       version: '0.0.0-test',
@@ -210,10 +211,18 @@ async function generateBrokerStarter(transport: BrokerTransport): Promise<string
   return targetDirectory;
 }
 
-function runAssertionScript(projectDirectory: string, source: string, options: { env?: NodeJS.ProcessEnv; timeout?: number } = {}): void {
+function runAssertionScript(
+  projectDirectory: string,
+  source: string,
+  options: { env?: NodeJS.ProcessEnv; timeout?: number } = {},
+): void {
   const scriptPath = join(projectDirectory, 'assert-cleanup.mjs');
   const moduleUrl = pathToFileURL(join(projectDirectory, 'src', 'app.ts')).href;
-  writeFileSync(scriptPath, `import assert from 'node:assert/strict';\nglobalThis.__events = [];\n${source.replace('__MODULE_URL__', JSON.stringify(moduleUrl))}`, 'utf8');
+  writeFileSync(
+    scriptPath,
+    `import assert from 'node:assert/strict';\nglobalThis.__events = [];\n${source.replace('__MODULE_URL__', JSON.stringify(moduleUrl))}`,
+    'utf8',
+  );
   const env = { ...process.env };
   delete env.KAFKA_RESPONSE_TOPIC;
   delete env.RABBITMQ_RESPONSE_QUEUE;
@@ -249,9 +258,14 @@ for (const event of ${JSON.stringify(expectedEvents)}) {
   if (!globalThis.__events.includes(event)) throw new Error('Missing cleanup event: ' + event);
 }
 assert.deepEqual(globalThis.__events, ${JSON.stringify([
-  ...(transport === 'kafka' ? ['kafka.producer.connect', 'kafka.consumer.connect'] : transport === 'rabbitmq' ? ['rabbitmq.channel.create'] : []),
-  'transport.close', ...expectedEvents,
-])});
+        ...(transport === 'kafka'
+          ? ['kafka.producer.connect', 'kafka.consumer.connect']
+          : transport === 'rabbitmq'
+            ? ['rabbitmq.channel.create']
+            : []),
+        'transport.close',
+        ...expectedEvents,
+      ])});
 `,
     );
   });
@@ -392,18 +406,18 @@ assert.deepEqual(globalThis.__events, ['rabbitmq.channel.create', 'rabbitmq.conn
     );
   });
 
-  it.each([
-    ['kafka'],
-    ['rabbitmq'],
-  ] as const)('retries %s initialization after a failed owned-resource cleanup', async (transportName) => {
-    const projectDirectory = await generateBrokerStarter(transportName);
-    const failureSetup = transportName === 'kafka'
-      ? 'globalThis.__consumerConnectFails = true; globalThis.__cleanupFails = true;'
-      : 'globalThis.__channelCreateFails = true; globalThis.__cleanupFails = true;';
+  it.each([['kafka'], ['rabbitmq']] as const)(
+    'retries %s initialization after a failed owned-resource cleanup',
+    async (transportName) => {
+      const projectDirectory = await generateBrokerStarter(transportName);
+      const failureSetup =
+        transportName === 'kafka'
+          ? 'globalThis.__consumerConnectFails = true; globalThis.__cleanupFails = true;'
+          : 'globalThis.__channelCreateFails = true; globalThis.__cleanupFails = true;';
 
-    runAssertionScript(
-      projectDirectory,
-      `${failureSetup}
+      runAssertionScript(
+        projectDirectory,
+        `${failureSetup}
 await import(__MODULE_URL__);
 const transport = globalThis.__fluoGeneratedTransport;
 await transport.listen(() => undefined).then(
@@ -415,25 +429,41 @@ globalThis.__channelCreateFails = false;
 globalThis.__cleanupFails = false;
 await transport.listen(() => undefined);
 await transport.close();
-assert.deepEqual(globalThis.__events, ${JSON.stringify(transportName === 'kafka'
-  ? ['kafka.producer.connect', 'kafka.consumer.connect', 'kafka.consumer.disconnect', 'kafka.producer.disconnect',
-      'kafka.producer.connect', 'kafka.consumer.connect', 'transport.close', 'kafka.consumer.disconnect', 'kafka.producer.disconnect']
-  : ['rabbitmq.channel.create', 'rabbitmq.connection.close', 'rabbitmq.channel.create',
-      'transport.close', 'rabbitmq.channel.close', 'rabbitmq.connection.close'])});
+assert.deepEqual(globalThis.__events, ${JSON.stringify(
+          transportName === 'kafka'
+            ? [
+                'kafka.producer.connect',
+                'kafka.consumer.connect',
+                'kafka.consumer.disconnect',
+                'kafka.producer.disconnect',
+                'kafka.producer.connect',
+                'kafka.consumer.connect',
+                'transport.close',
+                'kafka.consumer.disconnect',
+                'kafka.producer.disconnect',
+              ]
+            : [
+                'rabbitmq.channel.create',
+                'rabbitmq.connection.close',
+                'rabbitmq.channel.create',
+                'transport.close',
+                'rabbitmq.channel.close',
+                'rabbitmq.connection.close',
+              ],
+        )});
 `,
-    );
-  });
+      );
+    },
+  );
 
-  it.each([
-    ['nats'],
-    ['kafka'],
-    ['rabbitmq'],
-  ] as const)('exposes ownsResources and granular resourceOwnership on %s wrapper', async (transportName) => {
-    const projectDirectory = await generateBrokerStarter(transportName);
+  it.each([['nats'], ['kafka'], ['rabbitmq']] as const)(
+    'exposes ownsResources and granular resourceOwnership on %s wrapper',
+    async (transportName) => {
+      const projectDirectory = await generateBrokerStarter(transportName);
 
-    runAssertionScript(
-      projectDirectory,
-      `await import(__MODULE_URL__);
+      runAssertionScript(
+        projectDirectory,
+        `await import(__MODULE_URL__);
 const transport = globalThis.__fluoGeneratedTransport;
 if (transport.ownsResources !== true) {
   throw new Error('Expected transport.ownsResources to be true, got: ' + transport.ownsResources);
@@ -442,19 +472,18 @@ if (!transport.resourceOwnership || transport.resourceOwnership.outboundClients 
   throw new Error('Expected framework resourceOwnership, got: ' + JSON.stringify(transport.resourceOwnership));
 }
 `,
-    );
-  });
+      );
+    },
+  );
 
-  it.each([
-    ['nats'],
-    ['kafka'],
-    ['rabbitmq'],
-  ] as const)('forwards setLogger to concrete %s transport before and after creation', async (transportName) => {
-    const projectDirectory = await generateBrokerStarter(transportName);
+  it.each([['nats'], ['kafka'], ['rabbitmq']] as const)(
+    'forwards setLogger to concrete %s transport before and after creation',
+    async (transportName) => {
+      const projectDirectory = await generateBrokerStarter(transportName);
 
-    runAssertionScript(
-      projectDirectory,
-      `await import(__MODULE_URL__);
+      runAssertionScript(
+        projectDirectory,
+        `await import(__MODULE_URL__);
 const transport = globalThis.__fluoGeneratedTransport;
 const loggerA = { tag: 'logger-A' };
 transport.setLogger(loggerA);
@@ -469,19 +498,22 @@ if (globalThis.__lastLogger !== loggerB) {
 }
 await transport.close();
 `,
-    );
-  });
+      );
+    },
+  );
 
   it.each([
     ['nats', 'nats cleanup failed'],
     ['kafka', 'cleanup failed'],
     ['rabbitmq', 'connection cleanup failed'],
-  ] as const)('surfaces broker cleanup failure on %s wrapper when delegated close succeeds', async (transportName, expectedMessage) => {
-    const projectDirectory = await generateBrokerStarter(transportName);
+  ] as const)(
+    'surfaces broker cleanup failure on %s wrapper when delegated close succeeds',
+    async (transportName, expectedMessage) => {
+      const projectDirectory = await generateBrokerStarter(transportName);
 
-    runAssertionScript(
-      projectDirectory,
-      `await import(__MODULE_URL__);
+      runAssertionScript(
+        projectDirectory,
+        `await import(__MODULE_URL__);
 const transport = globalThis.__fluoGeneratedTransport;
 await transport.listen(() => undefined);
 globalThis.__cleanupFails = true;
@@ -501,52 +533,63 @@ if (!matches) {
   throw new Error('Expected error message or causes to contain "${expectedMessage}", got: ' + msg + '; causes: ' + causes.join(', '));
 }
 `,
-    );
-  });
+      );
+    },
+  );
 
-  it.each([undefined, 'consumer-explicit-response'])('Kafka starter forwards response topic %s from the child environment', async (destination) => {
-    const projectDirectory = await generateBrokerStarter('kafka');
+  it.each([undefined, 'consumer-explicit-response'])(
+    'Kafka starter forwards response topic %s from the child environment',
+    async (destination) => {
+      const projectDirectory = await generateBrokerStarter('kafka');
 
-    runAssertionScript(
-      projectDirectory,
-      `await import(__MODULE_URL__);
+      runAssertionScript(
+        projectDirectory,
+        `await import(__MODULE_URL__);
 const transport = globalThis.__fluoGeneratedTransport;
 await transport.listen(() => undefined);
 assert.equal(globalThis.__lastCreatedOptions.responseTopic, ${JSON.stringify(destination) ?? 'undefined'});
 await transport.close();
 `,
-      { env: destination === undefined ? {} : { KAFKA_RESPONSE_TOPIC: destination } },
-    );
-  });
+        { env: destination === undefined ? {} : { KAFKA_RESPONSE_TOPIC: destination } },
+      );
+    },
+  );
 
-  it.each([undefined, 'consumer-explicit-response'])('RabbitMQ starter forwards response queue %s from the child environment', async (destination) => {
-    const projectDirectory = await generateBrokerStarter('rabbitmq');
+  it.each([undefined, 'consumer-explicit-response'])(
+    'RabbitMQ starter forwards response queue %s from the child environment',
+    async (destination) => {
+      const projectDirectory = await generateBrokerStarter('rabbitmq');
 
-    runAssertionScript(
-      projectDirectory,
-      `await import(__MODULE_URL__);
+      runAssertionScript(
+        projectDirectory,
+        `await import(__MODULE_URL__);
 const transport = globalThis.__fluoGeneratedTransport;
 await transport.listen(() => undefined);
 assert.equal(globalThis.__lastCreatedOptions.responseQueue, ${JSON.stringify(destination) ?? 'undefined'});
 await transport.close();
 `,
-      { env: destination === undefined ? {} : { RABBITMQ_RESPONSE_QUEUE: destination } },
-    );
-  });
+        { env: destination === undefined ? {} : { RABBITMQ_RESPONSE_QUEUE: destination } },
+      );
+    },
+  );
 
   it('terminates a timed-out generated child and removes its fixture while retaining stderr', async () => {
     const projectDirectory = await generateBrokerStarter('kafka');
     const pidPath = join(projectDirectory, 'child.pid');
     let failure: unknown;
     try {
-      runAssertionScript(projectDirectory, `
+      runAssertionScript(
+        projectDirectory,
+        `
 import { writeFileSync } from 'node:fs';
 await import(__MODULE_URL__);
 await globalThis.__fluoGeneratedTransport.listen(() => undefined);
 writeFileSync(${JSON.stringify(pidPath)}, String(process.pid));
 process.stderr.write('held generated child diagnostic\\n');
 setInterval(() => {}, 60_000);
-`, { timeout: 3_000 });
+`,
+        { timeout: 3_000 },
+      );
     } catch (error) {
       failure = error;
     } finally {
@@ -562,18 +605,21 @@ setInterval(() => {}, 60_000);
   it.each([
     ['kafka', 'KAFKA_RESPONSE_TOPIC', 'responseTopic', 'explicit-native-fixture-response-topic'],
     ['rabbitmq', 'RABBITMQ_RESPONSE_QUEUE', 'responseQueue', 'explicit-native-fixture-response-queue'],
-  ] as const)('generated %s starter forwards the explicit %s value to its transport option', async (transportName, variable, option, value) => {
-    const projectDirectory = await generateBrokerStarter(transportName);
+  ] as const)(
+    'generated %s starter forwards the explicit %s value to its transport option',
+    async (transportName, variable, option, value) => {
+      const projectDirectory = await generateBrokerStarter(transportName);
 
-    runAssertionScript(
-      projectDirectory,
-      `await import(__MODULE_URL__);
+      runAssertionScript(
+        projectDirectory,
+        `await import(__MODULE_URL__);
 const transport = globalThis.__fluoGeneratedTransport;
 await transport.listen(() => undefined);
 assert.equal(globalThis.__lastCreatedOptions[${JSON.stringify(option)}], ${JSON.stringify(value)});
 await transport.close();
 `,
-      { env: { [variable]: value } },
-    );
-  });
+        { env: { [variable]: value } },
+      );
+    },
+  );
 });

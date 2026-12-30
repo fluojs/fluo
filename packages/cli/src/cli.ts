@@ -9,7 +9,12 @@ import type { DevRunnerRuntime } from './dev-runner/node-restart-runner.js';
 import { renderAliasList, renderHelpTable } from './help.js';
 import type { startStudioSidecar } from './studio/sidecar.js';
 import type { GenerateOptions, GeneratorKind } from './types.js';
-import { type CliUpdateCheckRuntimeOptions, REMOVED_UPDATE_CHECK_FLAGS, removeUpdateCheckFlags, runCliUpdateCheck } from './update-check.js';
+import {
+  type CliUpdateCheckRuntimeOptions,
+  REMOVED_UPDATE_CHECK_FLAGS,
+  removeUpdateCheckFlags,
+  runCliUpdateCheck,
+} from './update-check.js';
 import { inspectUsage, newUsage, typegenUsage } from './usage.js';
 
 type CliStream = {
@@ -29,7 +34,11 @@ export interface CliRuntimeOptions {
   cwd?: string;
   env?: NodeJS.ProcessEnv;
   fetchDistTags?: (packageName: string) => Promise<Record<string, string> | undefined>;
-  spawnCommand?: (command: string, args: string[], options: { cwd: string; env: NodeJS.ProcessEnv; stderr?: CliStream; stdio: 'inherit' | 'pipe'; stdout?: CliStream }) => Promise<number>;
+  spawnCommand?: (
+    command: string,
+    args: string[],
+    options: { cwd: string; env: NodeJS.ProcessEnv; stderr?: CliStream; stdio: 'inherit' | 'pipe'; stdout?: CliStream },
+  ) => Promise<number>;
   startStudioSidecar?: typeof startStudioSidecar;
   stderr?: CliStream;
   stdin?: CliReadableStream;
@@ -114,14 +123,26 @@ type TopLevelCommandHelpEntry = {
 const TOP_LEVEL_COMMAND_HELP: TopLevelCommandHelpEntry[] = [
   { aliases: ['create'], command: 'new', description: 'Scaffold a new fluo application and install dependencies.' },
   { aliases: ['g'], command: 'generate', description: 'Generate a schematic inside an existing fluo application.' },
-  { aliases: ['info'], command: 'doctor', description: 'Print CLI, registry, update-cache, runtime, and project diagnostics.' },
-  { aliases: [], command: 'analyze', description: 'Summarize project diagnostics and point to deeper inspection flows.' },
+  {
+    aliases: ['info'],
+    command: 'doctor',
+    description: 'Print CLI, registry, update-cache, runtime, and project diagnostics.',
+  },
+  {
+    aliases: [],
+    command: 'analyze',
+    description: 'Summarize project diagnostics and point to deeper inspection flows.',
+  },
   { aliases: [], command: 'dev', description: 'Run the generated project development lifecycle.' },
   { aliases: [], command: 'start', description: 'Run the generated project production lifecycle.' },
   { aliases: [], command: 'build', description: 'Run the generated project build lifecycle.' },
   { aliases: [], command: 'add', description: 'Install @fluojs packages with the detected package manager.' },
   { aliases: [], command: 'upgrade', description: 'Report latest CLI state and migration workflow guidance.' },
-  { aliases: [], command: 'inspect', description: 'Inspect runtime platform snapshot/diagnostics and emit timing optionally.' },
+  {
+    aliases: [],
+    command: 'inspect',
+    description: 'Inspect runtime platform snapshot/diagnostics and emit timing optionally.',
+  },
   { aliases: [], command: 'typegen', description: 'Generate, check, or watch path-only React page route types.' },
   { aliases: [], command: 'migrate', description: 'Run NestJS-to-fluo codemods (dry-run by default).' },
   { aliases: ['--version', '-v'], command: 'version', description: 'Print the installed fluo CLI version.' },
@@ -139,10 +160,18 @@ function parseDevRunnerRuntime(value: string | undefined): DevRunnerRuntime {
   throw new Error(`Invalid dev runner runtime "${value ?? ''}".`);
 }
 
-function parseDevRunnerInvocation(argv: string[]): { appArgs: string[]; reactVite: boolean; runtime: DevRunnerRuntime } {
+function parseDevRunnerInvocation(argv: string[]): {
+  appArgs: string[];
+  reactVite: boolean;
+  runtime: DevRunnerRuntime;
+} {
   if (argv[0] === NODE_DEV_RUNNER_COMMAND) {
     const separatorIndex = argv.indexOf('--');
-    return { appArgs: separatorIndex >= 0 ? argv.slice(separatorIndex + 1) : argv.slice(1), reactVite: false, runtime: 'node' };
+    return {
+      appArgs: separatorIndex >= 0 ? argv.slice(separatorIndex + 1) : argv.slice(1),
+      reactVite: false,
+      runtime: 'node',
+    };
   }
 
   const runtimeFlagIndex = argv.indexOf('--runtime');
@@ -170,11 +199,13 @@ function isVersionCommand(value: string | undefined): boolean {
 }
 
 function isPreviewInvocation(argv: readonly string[]): boolean {
-  return argv.includes('--dry-run')
-    || (argv[0] === 'migrate' && !argv.includes('--apply'))
-    || argv[0] === 'doctor'
-    || argv[0] === 'info'
-    || argv[0] === 'analyze';
+  return (
+    argv.includes('--dry-run') ||
+    (argv[0] === 'migrate' && !argv.includes('--apply')) ||
+    argv[0] === 'doctor' ||
+    argv[0] === 'info' ||
+    argv[0] === 'analyze'
+  );
 }
 
 function isCreationCommand(value: string | undefined): boolean {
@@ -189,7 +220,12 @@ function readCliVersion(): string {
   const packageJsonPath = fileURLToPath(new URL('../package.json', import.meta.url));
   const manifest: unknown = JSON.parse(readFileSync(packageJsonPath, 'utf8'));
 
-  if (typeof manifest !== 'object' || manifest === null || !('version' in manifest) || typeof manifest.version !== 'string') {
+  if (
+    typeof manifest !== 'object' ||
+    manifest === null ||
+    !('version' in manifest) ||
+    typeof manifest.version !== 'string'
+  ) {
     throw new Error('Unable to determine the installed fluo CLI version.');
   }
 
@@ -197,7 +233,8 @@ function readCliVersion(): string {
 }
 
 async function generateUsage(): Promise<string> {
-  const { builtInGeneratorCollection, generatorManifest, generatorOptionSchemas } = await import('./generators/manifest.js');
+  const { builtInGeneratorCollection, generatorManifest, generatorOptionSchemas } =
+    await import('./generators/manifest.js');
   const generateKindHelp: GenerateKindHelpEntry[] = generatorManifest.map((entry) => ({
     aliases: [...entry.aliases],
     description: entry.description,
@@ -239,8 +276,8 @@ async function generateUsage(): Promise<string> {
     ]),
     '',
     'Next steps:',
-    '  Run \'pnpm typecheck\' to verify the generated module wiring.',
-    '  Run \'pnpm test\' to execute the generated test templates.',
+    "  Run 'pnpm typecheck' to verify the generated module wiring.",
+    "  Run 'pnpm test' to execute the generated test templates.",
     '',
     'Docs: https://github.com/fluojs/fluo/tree/main/docs/getting-started/generator-workflow.md',
   ].join('\n');
@@ -283,7 +320,9 @@ function resolveDefaultTargetDirectory(startDirectory: string): string {
     }
 
     if (appDirectories.length > 1) {
-      throw new Error('Multiple app targets were found under apps/. Use --target-directory to choose the app src directory explicitly.');
+      throw new Error(
+        'Multiple app targets were found under apps/. Use --target-directory to choose the app src directory explicitly.',
+      );
     }
   }
 
@@ -472,7 +511,10 @@ async function parseCommand(argv: string[]): Promise<ParsedCommand> {
  */
 export async function runCli(
   argv = process.argv.slice(2),
-  runtime: CliRuntimeOptions & NewCommandRuntimeOptions & InspectCommandRuntimeOptions & TypegenCommandRuntimeOptions = {},
+  runtime: CliRuntimeOptions &
+    NewCommandRuntimeOptions &
+    InspectCommandRuntimeOptions &
+    TypegenCommandRuntimeOptions = {},
 ): Promise<number> {
   const cwd = runtime.cwd ? resolve(runtime.cwd) : process.cwd();
   const stdout = runtime.stdout ?? process.stdout;
@@ -494,13 +536,22 @@ export async function runCli(
     if (commandArgv[0] === NODE_DEV_RUNNER_COMMAND || commandArgv[0] === DEV_RUNNER_COMMAND) {
       const runnerInvocation = parseDevRunnerInvocation(commandArgv);
       const { runNodeRestartRunner } = await import('./dev-runner/node-restart-runner.js');
-      return runNodeRestartRunner({ appArgs: runnerInvocation.appArgs, env, reactVite: runnerInvocation.reactVite, runtime: runnerInvocation.runtime, stderr, stdout });
+      return runNodeRestartRunner({
+        appArgs: runnerInvocation.appArgs,
+        env,
+        reactVite: runnerInvocation.reactVite,
+        runtime: runnerInvocation.runtime,
+        stderr,
+        stdout,
+      });
     }
 
     if (commandArgv[0] === '__react-vite-app') {
       const { runReactViteDevApp } = await import('./dev-runner/react-vite-dev-app.js');
       return runReactViteDevApp(cwd, {
-        onEpochChange: (epoch) => { process.env.FLUO_STUDIO_EPOCH = epoch; },
+        onEpochChange: (epoch) => {
+          process.env.FLUO_STUDIO_EPOCH = epoch;
+        },
         port: Number(env.PORT ?? '3000'),
         testReady: env.FLUO_REACT_TEST_READY === '1',
       });
@@ -619,7 +670,10 @@ export async function runCli(
       return 0;
     }
 
-    if ((helpArgv[0] === 'build' || helpArgv[0] === 'dev' || helpArgv[0] === 'start') && helpArgv.slice(1).some(isHelpFlag)) {
+    if (
+      (helpArgv[0] === 'build' || helpArgv[0] === 'dev' || helpArgv[0] === 'start') &&
+      helpArgv.slice(1).some(isHelpFlag)
+    ) {
       const { scriptUsage } = await import('./commands/scripts.js');
       stdout.write(`${scriptUsage(helpArgv[0])}\n`);
       return 0;
@@ -712,7 +766,12 @@ export async function runCli(
     const targetDirectory = resolve(cwd, parsedCommand.parsed.targetDirectory ?? resolveDefaultTargetDirectory(cwd));
 
     const { runGenerateCommand } = await import('./commands/generate.js');
-    const result = runGenerateCommand(parsedCommand.parsed.kind, parsedCommand.parsed.name, targetDirectory, parsedCommand.parsed.options);
+    const result = runGenerateCommand(
+      parsedCommand.parsed.kind,
+      parsedCommand.parsed.name,
+      targetDirectory,
+      parsedCommand.parsed.options,
+    );
 
     if (parsedCommand.parsed.options.dryRun) {
       stdout.write('Dry run: no files were written.\n');

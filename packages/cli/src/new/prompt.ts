@@ -3,10 +3,7 @@ import { dirname, join, resolve } from 'node:path';
 
 import { CliPromptCancelledError } from '../prompt-cancel.js';
 import { resolveBootstrapSchema } from './resolver.js';
-import {
-  DOCUMENTED_MICROSERVICE_TRANSPORTS,
-  getApplicationStarterProfiles,
-} from './starter-profiles.js';
+import { DOCUMENTED_MICROSERVICE_TRANSPORTS, getApplicationStarterProfiles } from './starter-profiles.js';
 import type { BootstrapAnswers, PackageManager } from './types.js';
 
 /** Default package manager used when detection has no signal. */
@@ -107,11 +104,14 @@ async function createBootstrapPrompter(clack: typeof import('@clack/prompts')): 
       return result;
     },
     async select<T extends string>(message: string, choices: readonly PromptChoice<T>[], defaultValue?: T): Promise<T> {
-      const result = await clack.select({
+      const result = (await clack.select({
         message,
-        options: choices.map((choice) => ({ label: choice.label, value: choice.value })) as import('@clack/prompts').Option<T>[],
+        options: choices.map((choice) => ({
+          label: choice.label,
+          value: choice.value,
+        })) as import('@clack/prompts').Option<T>[],
         initialValue: defaultValue,
-      }) as T | symbol;
+      })) as T | symbol;
 
       if (clack.isCancel(result)) {
         clack.cancel('Operation cancelled.');
@@ -140,27 +140,26 @@ async function createBootstrapPrompter(clack: typeof import('@clack/prompts')): 
   };
 }
 
-function shouldPromptForAnswers(
-  partial: Partial<BootstrapAnswers>,
-  interactive: boolean,
-): boolean {
+function shouldPromptForAnswers(partial: Partial<BootstrapAnswers>, interactive: boolean): boolean {
   const selectedRuntime = partial.runtime;
-  const needsStarterSelection = !hasOwnValue(partial, 'starter')
-    && !hasOwnValue(partial, 'shape')
-    && !hasOwnValue(partial, 'runtime')
-    && !hasOwnValue(partial, 'platform')
-    && !hasOwnValue(partial, 'transport');
-  return interactive && (
-    !hasOwnValue(partial, 'projectName')
-    || needsStarterSelection
-    || !hasOwnValue(partial, 'shape')
-    || !hasOwnValue(partial, 'tooling')
-    || !hasOwnValue(partial, 'packageManager')
-    || !hasOwnValue(partial, 'installDependencies')
-    || !hasOwnValue(partial, 'initializeGit')
-    || (partial.shape === 'application' && !hasOwnValue(partial, 'runtime'))
-    || (partial.shape === 'application' && selectedRuntime === 'node' && !hasOwnValue(partial, 'platform'))
-    || (partial.shape === 'microservice' && !hasOwnValue(partial, 'transport'))
+  const needsStarterSelection =
+    !hasOwnValue(partial, 'starter') &&
+    !hasOwnValue(partial, 'shape') &&
+    !hasOwnValue(partial, 'runtime') &&
+    !hasOwnValue(partial, 'platform') &&
+    !hasOwnValue(partial, 'transport');
+  return (
+    interactive &&
+    (!hasOwnValue(partial, 'projectName') ||
+      needsStarterSelection ||
+      !hasOwnValue(partial, 'shape') ||
+      !hasOwnValue(partial, 'tooling') ||
+      !hasOwnValue(partial, 'packageManager') ||
+      !hasOwnValue(partial, 'installDependencies') ||
+      !hasOwnValue(partial, 'initializeGit') ||
+      (partial.shape === 'application' && !hasOwnValue(partial, 'runtime')) ||
+      (partial.shape === 'application' && selectedRuntime === 'node' && !hasOwnValue(partial, 'platform')) ||
+      (partial.shape === 'microservice' && !hasOwnValue(partial, 'transport')))
   );
 }
 
@@ -178,13 +177,12 @@ async function resolveInteractiveBootstrapAnswers(
   }
 
   if (!answers.starter) {
-    const hasSchemaSelection = answers.shape !== undefined
-      || answers.runtime !== undefined
-      || answers.platform !== undefined
-      || answers.transport !== undefined;
-    answers.starter = hasSchemaSelection
-      ? 'standard'
-      : await prompt.select('Starter', STARTER_CHOICES, 'standard');
+    const hasSchemaSelection =
+      answers.shape !== undefined ||
+      answers.runtime !== undefined ||
+      answers.platform !== undefined ||
+      answers.transport !== undefined;
+    answers.starter = hasSchemaSelection ? 'standard' : await prompt.select('Starter', STARTER_CHOICES, 'standard');
   }
 
   if (answers.starter === 'react-vite-ssr') {
@@ -196,46 +194,60 @@ async function resolveInteractiveBootstrapAnswers(
   }
 
   if (answers.starter === 'standard' && answers.shape === 'application' && !answers.runtime) {
-    answers.runtime = await prompt.select('Runtime', [
-      { label: 'Bun', value: 'bun' },
-      { label: 'Cloudflare Workers', value: 'cloudflare-workers' },
-      { label: 'Node.js', value: 'node' },
-    ] as const, 'node');
+    answers.runtime = await prompt.select(
+      'Runtime',
+      [
+        { label: 'Bun', value: 'bun' },
+        { label: 'Cloudflare Workers', value: 'cloudflare-workers' },
+        { label: 'Node.js', value: 'node' },
+      ] as const,
+      'node',
+    );
   }
 
   if (answers.starter === 'standard' && answers.shape === 'application' && !answers.platform) {
     if (answers.runtime === 'node') {
       const applicationProfiles = getApplicationStarterProfiles('node');
-      answers.platform = await prompt.select('HTTP platform', applicationProfiles.map((profile) => ({
-        label: profile.platformPromptLabel ?? profile.schema.platform,
-        value: profile.schema.platform,
-      })), 'fastify');
+      answers.platform = await prompt.select(
+        'HTTP platform',
+        applicationProfiles.map((profile) => ({
+          label: profile.platformPromptLabel ?? profile.schema.platform,
+          value: profile.schema.platform,
+        })),
+        'fastify',
+      );
     } else if (answers.runtime === 'bun' || answers.runtime === 'cloudflare-workers') {
       answers.platform = answers.runtime;
     }
   }
 
   if (answers.starter === 'standard' && answers.shape === 'microservice' && !answers.transport) {
-    answers.transport = await prompt.select(
+    answers.transport = (await prompt.select(
       'Microservice transport',
       DOCUMENTED_MICROSERVICE_TRANSPORTS.map((transport) => ({ label: transport, value: transport })),
       'tcp',
-    ) as BootstrapAnswers['transport'];
+    )) as BootstrapAnswers['transport'];
   }
 
   if (!answers.tooling) {
-    answers.tooling = await prompt.select('Tooling preset', [
-      { label: 'standard', value: 'standard' },
-    ] as const, 'standard');
+    answers.tooling = await prompt.select(
+      'Tooling preset',
+      [{ label: 'standard', value: 'standard' }] as const,
+      'standard',
+    );
   }
 
   if (!answers.packageManager) {
-    answers.packageManager = await prompt.select('Package manager', [
-      { label: 'pnpm', value: 'pnpm' },
-      { label: 'npm', value: 'npm' },
-      { label: 'yarn', value: 'yarn' },
-      { label: 'bun', value: 'bun' },
-    ] as const, detectedPackageManager);
+    answers.packageManager = await prompt.select(
+      'Package manager',
+      [
+        { label: 'pnpm', value: 'pnpm' },
+        { label: 'npm', value: 'npm' },
+        { label: 'yarn', value: 'yarn' },
+        { label: 'bun', value: 'bun' },
+      ] as const,
+      detectedPackageManager,
+    );
   }
 
   if (!hasOwnValue(answers, 'installDependencies')) {
@@ -345,13 +357,8 @@ function detectFromDirectory(startDirectory: string): PackageManager | undefined
  * @param userAgent Optional package-manager user agent from the caller.
  * @returns The detected package manager, or the repo default when no signal exists.
  */
-export function detectPackageManager(
-  startDirectory: string,
-  userAgent?: string,
-): PackageManager {
-  return detectFromUserAgent(userAgent)
-    ?? detectFromDirectory(startDirectory)
-    ?? DEFAULT_PACKAGE_MANAGER;
+export function detectPackageManager(startDirectory: string, userAgent?: string): PackageManager {
+  return detectFromUserAgent(userAgent) ?? detectFromDirectory(startDirectory) ?? DEFAULT_PACKAGE_MANAGER;
 }
 
 /**
@@ -400,8 +407,8 @@ export async function collectBootstrapAnswers(
   userAgent?: string,
   options: ResolveBootstrapAnswersOptions = {},
 ): Promise<BootstrapAnswers> {
-  const interactive = options.interactive
-    ?? (options.prompt !== undefined || Boolean(options.stdin?.isTTY ?? process.stdin.isTTY));
+  const interactive =
+    options.interactive ?? (options.prompt !== undefined || Boolean(options.stdin?.isTTY ?? process.stdin.isTTY));
 
   if (!shouldPromptForAnswers(partial, interactive)) {
     return resolveBootstrapAnswers(partial, cwd, userAgent);
@@ -410,7 +417,7 @@ export async function collectBootstrapAnswers(
   const isInteractiveShell = options.prompt === undefined;
   options.onInteractivePrompt?.();
   const clack = isInteractiveShell ? await loadClackPrompts() : undefined;
-  const prompt = options.prompt ?? await createBootstrapPrompter(clack ?? await loadClackPrompts());
+  const prompt = options.prompt ?? (await createBootstrapPrompter(clack ?? (await loadClackPrompts())));
 
   try {
     if (isInteractiveShell) {

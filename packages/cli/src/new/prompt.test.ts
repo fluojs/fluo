@@ -4,7 +4,12 @@ import { join } from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 import { CliPromptCancelledError } from '../index.js';
-import { type BootstrapPrompter, collectBootstrapAnswers, detectPackageManager, resolveBootstrapAnswers } from './prompt.js';
+import {
+  type BootstrapPrompter,
+  collectBootstrapAnswers,
+  detectPackageManager,
+  resolveBootstrapAnswers,
+} from './prompt.js';
 import { DEFAULT_BOOTSTRAP_SCHEMA } from './resolver.js';
 
 const createdDirectories: string[] = [];
@@ -57,7 +62,11 @@ describe('collectBootstrapAnswers', () => {
   function createPrompt(overrides: Partial<BootstrapPrompter>): BootstrapPrompter {
     return {
       confirm: async () => false,
-      select: async <T extends string>(_message: string, _choices: readonly { label: string; value: T }[], defaultValue?: T) => {
+      select: async <T extends string>(
+        _message: string,
+        _choices: readonly { label: string; value: T }[],
+        defaultValue?: T,
+      ) => {
         if (!defaultValue) {
           throw new Error('Expected default value.');
         }
@@ -74,7 +83,11 @@ describe('collectBootstrapAnswers', () => {
 
     const prompt = createPrompt({
       confirm: async (_message, defaultValue) => defaultValue,
-      select: async <T extends string>(message: string, choices: readonly { label: string; value: T }[], defaultValue?: T) => {
+      select: async <T extends string>(
+        message: string,
+        choices: readonly { label: string; value: T }[],
+        defaultValue?: T,
+      ) => {
         if (message === 'Starter shape') {
           starterShapeChoices = choices;
           return 'application' as T;
@@ -96,7 +109,11 @@ describe('collectBootstrapAnswers', () => {
   it('collects the application wizard path without terminal emulation', async () => {
     const prompt = createPrompt({
       confirm: async (_message, defaultValue) => defaultValue,
-      select: async <T extends string>(message: string, _choices: readonly { label: string; value: T }[], defaultValue?: T) => {
+      select: async <T extends string>(
+        message: string,
+        _choices: readonly { label: string; value: T }[],
+        defaultValue?: T,
+      ) => {
         if (message === 'Starter shape') {
           return 'application' as T;
         }
@@ -105,22 +122,28 @@ describe('collectBootstrapAnswers', () => {
       },
     });
 
-    await expect(collectBootstrapAnswers({}, process.cwd(), undefined, { interactive: true, prompt })).resolves.toEqual({
-      initializeGit: false,
-      installDependencies: true,
-      packageManager: 'pnpm',
-      ...DEFAULT_BOOTSTRAP_SCHEMA,
-      projectName: 'starter-app',
-      starter: 'standard',
-      targetDirectory: './starter-app',
-    });
+    await expect(collectBootstrapAnswers({}, process.cwd(), undefined, { interactive: true, prompt })).resolves.toEqual(
+      {
+        initializeGit: false,
+        installDependencies: true,
+        packageManager: 'pnpm',
+        ...DEFAULT_BOOTSTRAP_SCHEMA,
+        projectName: 'starter-app',
+        starter: 'standard',
+        targetDirectory: './starter-app',
+      },
+    );
   });
 
   it('collects the React SSR + Vite starter without opening unrelated schema branches', async () => {
     const messages: string[] = [];
     const prompt = createPrompt({
       confirm: async (_message, defaultValue) => defaultValue,
-      select: async <T extends string>(message: string, _choices: readonly { label: string; value: T }[], defaultValue?: T) => {
+      select: async <T extends string>(
+        message: string,
+        _choices: readonly { label: string; value: T }[],
+        defaultValue?: T,
+      ) => {
         messages.push(message);
         if (message === 'Starter') {
           return 'react-vite-ssr' as T;
@@ -130,15 +153,17 @@ describe('collectBootstrapAnswers', () => {
       },
     });
 
-    await expect(collectBootstrapAnswers({}, process.cwd(), undefined, { interactive: true, prompt })).resolves.toEqual({
-      initializeGit: false,
-      installDependencies: true,
-      packageManager: 'pnpm',
-      ...DEFAULT_BOOTSTRAP_SCHEMA,
-      projectName: 'starter-app',
-      starter: 'react-vite-ssr',
-      targetDirectory: './starter-app',
-    });
+    await expect(collectBootstrapAnswers({}, process.cwd(), undefined, { interactive: true, prompt })).resolves.toEqual(
+      {
+        initializeGit: false,
+        installDependencies: true,
+        packageManager: 'pnpm',
+        ...DEFAULT_BOOTSTRAP_SCHEMA,
+        projectName: 'starter-app',
+        starter: 'react-vite-ssr',
+        targetDirectory: './starter-app',
+      },
+    );
     expect(messages).not.toContain('Starter shape');
     expect(messages).not.toContain('Runtime');
     expect(messages).not.toContain('HTTP platform');
@@ -147,7 +172,11 @@ describe('collectBootstrapAnswers', () => {
   it('lets the application wizard choose Express explicitly while preserving Node defaults', async () => {
     const prompt = createPrompt({
       confirm: async (_message, defaultValue) => defaultValue,
-      select: async <T extends string>(message: string, _choices: readonly { label: string; value: T }[], defaultValue?: T) => {
+      select: async <T extends string>(
+        message: string,
+        _choices: readonly { label: string; value: T }[],
+        defaultValue?: T,
+      ) => {
         if (message === 'Starter shape') {
           return 'application' as T;
         }
@@ -160,29 +189,35 @@ describe('collectBootstrapAnswers', () => {
       },
     });
 
-    await expect(collectBootstrapAnswers({}, process.cwd(), undefined, { interactive: true, prompt })).resolves.toEqual({
-      initializeGit: false,
-      installDependencies: true,
-      packageManager: 'pnpm',
-      platform: 'express',
-      runtime: 'node',
-      shape: 'application',
-      tooling: 'standard',
-      topology: {
-        deferred: true,
-        mode: 'single-package',
+    await expect(collectBootstrapAnswers({}, process.cwd(), undefined, { interactive: true, prompt })).resolves.toEqual(
+      {
+        initializeGit: false,
+        installDependencies: true,
+        packageManager: 'pnpm',
+        platform: 'express',
+        runtime: 'node',
+        shape: 'application',
+        tooling: 'standard',
+        topology: {
+          deferred: true,
+          mode: 'single-package',
+        },
+        transport: 'http',
+        projectName: 'starter-app',
+        starter: 'standard',
+        targetDirectory: './starter-app',
       },
-      transport: 'http',
-      projectName: 'starter-app',
-      starter: 'standard',
-      targetDirectory: './starter-app',
-    });
+    );
   });
 
   it('maps non-node application runtimes to their native platform branches automatically', async () => {
     const prompt = createPrompt({
       confirm: async (_message, defaultValue) => defaultValue,
-      select: async <T extends string>(message: string, _choices: readonly { label: string; value: T }[], defaultValue?: T) => {
+      select: async <T extends string>(
+        message: string,
+        _choices: readonly { label: string; value: T }[],
+        defaultValue?: T,
+      ) => {
         if (message === 'Starter shape') {
           return 'application' as T;
         }
@@ -195,29 +230,35 @@ describe('collectBootstrapAnswers', () => {
       },
     });
 
-    await expect(collectBootstrapAnswers({}, process.cwd(), undefined, { interactive: true, prompt })).resolves.toEqual({
-      initializeGit: false,
-      installDependencies: true,
-      packageManager: 'pnpm',
-      platform: 'cloudflare-workers',
-      runtime: 'cloudflare-workers',
-      shape: 'application',
-      tooling: 'standard',
-      topology: {
-        deferred: true,
-        mode: 'single-package',
+    await expect(collectBootstrapAnswers({}, process.cwd(), undefined, { interactive: true, prompt })).resolves.toEqual(
+      {
+        initializeGit: false,
+        installDependencies: true,
+        packageManager: 'pnpm',
+        platform: 'cloudflare-workers',
+        runtime: 'cloudflare-workers',
+        shape: 'application',
+        tooling: 'standard',
+        topology: {
+          deferred: true,
+          mode: 'single-package',
+        },
+        transport: 'http',
+        projectName: 'starter-app',
+        starter: 'standard',
+        targetDirectory: './starter-app',
       },
-      transport: 'http',
-      projectName: 'starter-app',
-      starter: 'standard',
-      targetDirectory: './starter-app',
-    });
+    );
   });
 
   it('omits the retired Deno runtime from the interactive runtime choices', async () => {
     const runtimeChoices: string[][] = [];
     const prompt = createPrompt({
-      select: async <T extends string>(message: string, choices: readonly { label: string; value: T }[], defaultValue?: T) => {
+      select: async <T extends string>(
+        message: string,
+        choices: readonly { label: string; value: T }[],
+        defaultValue?: T,
+      ) => {
         if (message === 'Starter shape') {
           return 'application' as T;
         }
@@ -230,7 +271,10 @@ describe('collectBootstrapAnswers', () => {
       },
     });
 
-    await collectBootstrapAnswers({ projectName: 'starter-app' }, process.cwd(), undefined, { interactive: true, prompt });
+    await collectBootstrapAnswers({ projectName: 'starter-app' }, process.cwd(), undefined, {
+      interactive: true,
+      prompt,
+    });
 
     expect(runtimeChoices).toEqual([['bun', 'cloudflare-workers', 'node']]);
   });
@@ -238,7 +282,11 @@ describe('collectBootstrapAnswers', () => {
   it('branches through the microservice transport wizard path', async () => {
     const prompt = createPrompt({
       confirm: async (_message, defaultValue) => defaultValue,
-      select: async <T extends string>(message: string, _choices: readonly { label: string; value: T }[], defaultValue?: T) => {
+      select: async <T extends string>(
+        message: string,
+        _choices: readonly { label: string; value: T }[],
+        defaultValue?: T,
+      ) => {
         if (message === 'Starter shape') {
           return 'microservice' as T;
         }
@@ -251,29 +299,35 @@ describe('collectBootstrapAnswers', () => {
       },
     });
 
-    await expect(collectBootstrapAnswers({}, process.cwd(), undefined, { interactive: true, prompt })).resolves.toEqual({
-      initializeGit: false,
-      installDependencies: true,
-      packageManager: 'pnpm',
-      platform: 'none',
-      runtime: 'node',
-      shape: 'microservice',
-      tooling: 'standard',
-      topology: {
-        deferred: true,
-        mode: 'single-package',
+    await expect(collectBootstrapAnswers({}, process.cwd(), undefined, { interactive: true, prompt })).resolves.toEqual(
+      {
+        initializeGit: false,
+        installDependencies: true,
+        packageManager: 'pnpm',
+        platform: 'none',
+        runtime: 'node',
+        shape: 'microservice',
+        tooling: 'standard',
+        topology: {
+          deferred: true,
+          mode: 'single-package',
+        },
+        transport: 'kafka',
+        projectName: 'starter-app',
+        starter: 'standard',
+        targetDirectory: './starter-app',
       },
-      transport: 'kafka',
-      projectName: 'starter-app',
-      starter: 'standard',
-      targetDirectory: './starter-app',
-    });
+    );
   });
 
   it('resolves the mixed wizard path onto the fixed mixed starter contract', async () => {
     const prompt = createPrompt({
       confirm: async (_message, defaultValue) => defaultValue,
-      select: async <T extends string>(message: string, _choices: readonly { label: string; value: T }[], defaultValue?: T) => {
+      select: async <T extends string>(
+        message: string,
+        _choices: readonly { label: string; value: T }[],
+        defaultValue?: T,
+      ) => {
         if (message === 'Starter shape') {
           return 'mixed' as T;
         }
@@ -282,23 +336,25 @@ describe('collectBootstrapAnswers', () => {
       },
     });
 
-    await expect(collectBootstrapAnswers({}, process.cwd(), undefined, { interactive: true, prompt })).resolves.toEqual({
-      initializeGit: false,
-      installDependencies: true,
-      packageManager: 'pnpm',
-      platform: 'fastify',
-      runtime: 'node',
-      shape: 'mixed',
-      tooling: 'standard',
-      topology: {
-        deferred: true,
-        mode: 'single-package',
+    await expect(collectBootstrapAnswers({}, process.cwd(), undefined, { interactive: true, prompt })).resolves.toEqual(
+      {
+        initializeGit: false,
+        installDependencies: true,
+        packageManager: 'pnpm',
+        platform: 'fastify',
+        runtime: 'node',
+        shape: 'mixed',
+        tooling: 'standard',
+        topology: {
+          deferred: true,
+          mode: 'single-package',
+        },
+        transport: 'tcp',
+        projectName: 'starter-app',
+        starter: 'standard',
+        targetDirectory: './starter-app',
       },
-      transport: 'tcp',
-      projectName: 'starter-app',
-      starter: 'standard',
-      targetDirectory: './starter-app',
-    });
+    );
   });
 
   it('surfaces wizard cancellation as an embeddable error instead of exiting the process', async () => {
@@ -308,6 +364,8 @@ describe('collectBootstrapAnswers', () => {
       },
     });
 
-    await expect(collectBootstrapAnswers({}, process.cwd(), undefined, { interactive: true, prompt })).rejects.toBeInstanceOf(CliPromptCancelledError);
+    await expect(
+      collectBootstrapAnswers({}, process.cwd(), undefined, { interactive: true, prompt }),
+    ).rejects.toBeInstanceOf(CliPromptCancelledError);
   });
 });

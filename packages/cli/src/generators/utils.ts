@@ -33,7 +33,13 @@ export function toPascalCase(value: string): string {
  * @returns The to plural result.
  */
 export function toPlural(value: string): string {
-  if (value.endsWith('s') || value.endsWith('x') || value.endsWith('z') || value.endsWith('ch') || value.endsWith('sh')) {
+  if (
+    value.endsWith('s') ||
+    value.endsWith('x') ||
+    value.endsWith('z') ||
+    value.endsWith('ch') ||
+    value.endsWith('sh')
+  ) {
     return `${value}es`;
   }
 

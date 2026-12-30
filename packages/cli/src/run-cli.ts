@@ -17,7 +17,10 @@ export type { CliRuntimeOptions } from './cli.js';
  */
 export async function runCli(
   argv?: string[],
-  runtime: CliRuntimeOptions & NewCommandRuntimeOptions & InspectCommandRuntimeOptions & TypegenCommandRuntimeOptions = {},
+  runtime: CliRuntimeOptions &
+    NewCommandRuntimeOptions &
+    InspectCommandRuntimeOptions &
+    TypegenCommandRuntimeOptions = {},
 ): Promise<number> {
   const { runCli: runCliImplementation } = await import('./cli.js');
   return runCliImplementation(argv, runtime);

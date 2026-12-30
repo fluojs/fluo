@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, globSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  globSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
@@ -15,14 +24,14 @@ const repositoryRoot = new URL('../../../', import.meta.url);
 
 test('refreshStarterSnapshotVersions: release mutation -> preserves reviewed external locks and validates packed graphs', (t) => {
   // Given: the real reviewed React starter contains importer, override and peer-context references.
-  const snapshot = JSON.parse(readFileSync(new URL(
-    'tooling/cli/verification-locks/starter-react-vite-ssr.json', repositoryRoot,
-  ), 'utf8'));
+  const snapshot = JSON.parse(
+    readFileSync(new URL('tooling/cli/verification-locks/starter-react-vite-ssr.json', repositoryRoot), 'utf8'),
+  );
   const manifests = workspacePackageManifests(repositoryRoot.pathname).map(({ manifest }) => manifest);
   const released = manifests.map((manifest) => ({
     ...manifest,
-    version: manifest.name === '@fluojs/react' ? '0.3.99'
-      : manifest.name === '@fluojs/cli' ? '4.0.99' : manifest.version,
+    version:
+      manifest.name === '@fluojs/react' ? '0.3.99' : manifest.name === '@fluojs/cli' ? '4.0.99' : manifest.version,
   }));
   const original = structuredClone(snapshot);
   const root = mkdtempSync(join(tmpdir(), 'fluo-release-snapshot-'));
@@ -37,8 +46,8 @@ test('refreshStarterSnapshotVersions: release mutation -> preserves reviewed ext
   assert.equal(updated.manifest.dependencies['@fluojs/react'], 'file:.fluo-ci/packages/fluojs-react-0.3.99.tgz');
   assert.equal(updated.manifest.devDependencies['@fluojs/cli'], 'file:.fluo-ci/packages/fluojs-cli-4.0.99.tgz');
   for (const section of ['packages', 'snapshots']) {
-    const external = (lock) => Object.fromEntries(Object.entries(lock[section])
-      .filter(([key]) => !key.includes('file:.fluo-ci/packages/')));
+    const external = (lock) =>
+      Object.fromEntries(Object.entries(lock[section]).filter(([key]) => !key.includes('file:.fluo-ci/packages/')));
     assert.deepEqual(external(updated.lockfile), external(original.lockfile));
   }
   const project = join(root, 'project');
@@ -53,8 +62,8 @@ test('refreshStarterSnapshotVersions: release mutation -> preserves reviewed ext
         const version = released.find((manifest) => manifest.name === name)?.version;
         assert.ok(version);
         const suffix = range.slice(10);
-        packed[section][name] = suffix === '^' || suffix === '~' ? `${suffix}${version}`
-          : suffix === '*' || suffix === '' ? version : suffix;
+        packed[section][name] =
+          suffix === '^' || suffix === '~' ? `${suffix}${version}` : suffix === '*' || suffix === '' ? version : suffix;
       }
     }
     mkdirSync(join(archive, 'package'), { recursive: true });
@@ -69,8 +78,11 @@ test('refreshStarterSnapshotVersions: release mutation -> preserves reviewed ext
   assert.equal(prepareStarterDependencies(project, snapshotPath).mode, 'locked');
   const frozen = JSON.parse(readFileSync(join(project, 'pnpm-lock.yaml'), 'utf8'));
   assert.equal(frozen.packages['@fluojs/react@file:.fluo-ci/packages/fluojs-react-0.3.99.tgz'].version, '0.3.99');
-  assert.ok(Object.keys(frozen.snapshots).some((key) =>
-    key.startsWith('@fluojs/cli@file:.fluo-ci/packages/fluojs-cli-4.0.99.tgz(')));
+  assert.ok(
+    Object.keys(frozen.snapshots).some((key) =>
+      key.startsWith('@fluojs/cli@file:.fluo-ci/packages/fluojs-cli-4.0.99.tgz('),
+    ),
+  );
   assert.equal(JSON.stringify(frozen).includes('fluojs-cli-3.0.3.tgz'), false);
   assert.equal(JSON.stringify(frozen).includes('fluojs-react-0.2.2.tgz'), false);
 });
@@ -78,13 +90,14 @@ test('refreshStarterSnapshotVersions: release mutation -> preserves reviewed ext
 for (const section of ['dependencies', 'devDependencies', 'peerDependencies']) {
   test(`refreshStarterSnapshotVersions: ${section} external spec mutation -> rejects stale resolution`, () => {
     // Given
-    const snapshot = JSON.parse(readFileSync(new URL(
-      'tooling/cli/verification-locks/starter-react-vite-ssr.json', repositoryRoot,
-    ), 'utf8'));
+    const snapshot = JSON.parse(
+      readFileSync(new URL('tooling/cli/verification-locks/starter-react-vite-ssr.json', repositoryRoot), 'utf8'),
+    );
     const manifests = workspacePackageManifests(repositoryRoot.pathname).map(({ manifest }) =>
       manifest.name === '@fluojs/react'
         ? { ...manifest, version: '0.3.99', [section]: { ...manifest[section], external: '^20.0.0' } }
-        : manifest);
+        : manifest,
+    );
 
     // When / Then
     assert.throws(() => starterLockfile.refreshStarterSnapshotVersions(snapshot, manifests), /dependency graph/u);
@@ -95,15 +108,19 @@ test('generateStarterSnapshots: later graph change -> writes no version correcti
   // Given
   const root = mkdtempSync(join(tmpdir(), 'fluo-release-atomic-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const snapshot = JSON.parse(readFileSync(new URL(
-    'tooling/cli/verification-locks/starter-react-vite-ssr.json', repositoryRoot,
-  ), 'utf8'));
+  const snapshot = JSON.parse(
+    readFileSync(new URL('tooling/cli/verification-locks/starter-react-vite-ssr.json', repositoryRoot), 'utf8'),
+  );
   for (const { manifest } of workspacePackageManifests(repositoryRoot.pathname)) {
     const directory = join(root, 'packages', manifest.name.slice('@fluojs/'.length));
     mkdirSync(directory, { recursive: true });
-    writeFileSync(join(directory, 'package.json'), JSON.stringify({
-      ...manifest, version: manifest.name === '@fluojs/cli' ? '9.0.0' : manifest.version,
-    }));
+    writeFileSync(
+      join(directory, 'package.json'),
+      JSON.stringify({
+        ...manifest,
+        version: manifest.name === '@fluojs/cli' ? '9.0.0' : manifest.version,
+      }),
+    );
   }
   const directory = join(root, 'tooling/cli/verification-locks');
   mkdirSync(directory, { recursive: true });
@@ -134,12 +151,16 @@ function fixture(t) {
   pack();
   const project = join(root, 'project');
   mkdirSync(project);
-  writeFileSync(join(project, 'package.json'), JSON.stringify({
-    name: 'starter', dependencies: { '@fluojs/core': `file:${tarball}`, external: '^1.0.0' },
-    overrides: { '@fluojs/core': `file:${tarball}` },
-    resolutions: { '@fluojs/core': `file:${tarball}` },
-    pnpm: { overrides: { '@fluojs/core': `file:${tarball}` } },
-  }));
+  writeFileSync(
+    join(project, 'package.json'),
+    JSON.stringify({
+      name: 'starter',
+      dependencies: { '@fluojs/core': `file:${tarball}`, external: '^1.0.0' },
+      overrides: { '@fluojs/core': `file:${tarball}` },
+      resolutions: { '@fluojs/core': `file:${tarball}` },
+      pnpm: { overrides: { '@fluojs/core': `file:${tarball}` } },
+    }),
+  );
   return { root, project, internal, tarball, pack };
 }
 
@@ -162,10 +183,13 @@ test('freezes external resolutions while rebinding only freshly packed internal 
   const f = fixture(t);
   prepareStarterDependencies(f.project);
   const reference = 'file:.fluo-ci/packages/fluojs-core-1.0.0.tgz';
-  const lock = { lockfileVersion: '9.0', packages: {
-    [`@fluojs/core@${reference}`]: { resolution: { tarball: reference, integrity: 'old-internal-integrity' } },
-    'external@1.0.2': { resolution: { integrity: 'locked-external-integrity' } },
-  } };
+  const lock = {
+    lockfileVersion: '9.0',
+    packages: {
+      [`@fluojs/core@${reference}`]: { resolution: { tarball: reference, integrity: 'old-internal-integrity' } },
+      'external@1.0.2': { resolution: { integrity: 'locked-external-integrity' } },
+    },
+  };
   const snapshot = captureStarterSnapshot(f.project, lock);
   const path = join(f.root, 'snapshot.json');
   writeFileSync(path, JSON.stringify(snapshot));
@@ -179,8 +203,10 @@ test('freezes external resolutions while rebinding only freshly packed internal 
   // Then
   const frozen = JSON.parse(readFileSync(join(f.project, 'pnpm-lock.yaml'), 'utf8'));
   assert.deepEqual(frozen.packages['external@1.0.2'], lock.packages['external@1.0.2']);
-  assert.equal(frozen.packages[`@fluojs/core@${reference}`].resolution.integrity,
-    `sha512-${createHash('sha512').update(readFileSync(f.tarball)).digest('base64')}`);
+  assert.equal(
+    frozen.packages[`@fluojs/core@${reference}`].resolution.integrity,
+    `sha512-${createHash('sha512').update(readFileSync(f.tarball)).digest('base64')}`,
+  );
 });
 
 test('rejects changed internal dependency graphs rather than reusing stale external resolutions', (t) => {
@@ -190,9 +216,13 @@ test('rejects changed internal dependency graphs rather than reusing stale exter
   const snapshot = captureStarterSnapshot(f.project, { lockfileVersion: '9.0', packages: {} });
   const path = join(f.root, 'snapshot.json');
   writeFileSync(path, JSON.stringify(snapshot));
-  writeFileSync(join(f.root, 'archive/package/package.json'), JSON.stringify({
-    ...f.internal, dependencies: { external: '^2.0.0' },
-  }));
+  writeFileSync(
+    join(f.root, 'archive/package/package.json'),
+    JSON.stringify({
+      ...f.internal,
+      dependencies: { external: '^2.0.0' },
+    }),
+  );
   f.pack();
   writeFileSync(join(f.project, '.fluo-ci/packages/fluojs-core-1.0.0.tgz'), readFileSync(f.tarball));
 
@@ -205,14 +235,20 @@ test('pnpm consumes JSON-form YAML lockfiles in frozen mode', (t) => {
   const root = mkdtempSync(join(tmpdir(), 'fluo-json-lock-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   writeFileSync(join(root, 'package.json'), '{"name":"frozen-lock-proof","version":"1.0.0","private":true}');
-  writeFileSync(join(root, 'pnpm-lock.yaml'), JSON.stringify({
-    lockfileVersion: '9.0', settings: { autoInstallPeers: true, excludeLinksFromLockfile: false },
-    importers: { '.': {} },
-  }));
+  writeFileSync(
+    join(root, 'pnpm-lock.yaml'),
+    JSON.stringify({
+      lockfileVersion: '9.0',
+      settings: { autoInstallPeers: true, excludeLinksFromLockfile: false },
+      importers: { '.': {} },
+    }),
+  );
 
   // When
   const result = spawnSync('pnpm', ['install', '--frozen-lockfile', '--ignore-scripts'], {
-    cwd: root, encoding: 'utf8', timeout: 30_000,
+    cwd: root,
+    encoding: 'utf8',
+    timeout: 30_000,
   });
 
   // Then
@@ -224,8 +260,10 @@ test('Studio patch version bump preserves frozen happy-dom resolution', (t) => {
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const readManifest = (path) => JSON.parse(readFileSync(path, 'utf8'));
   const studioPath = 'packages/studio/package.json';
-  const manifests = globSync(['apps/*/package.json', 'integration-apps/*/package.json',
-    'packages/*/package.json', 'tooling/*/package.json'], { cwd: repositoryRoot });
+  const manifests = globSync(
+    ['apps/*/package.json', 'integration-apps/*/package.json', 'packages/*/package.json', 'tooling/*/package.json'],
+    { cwd: repositoryRoot },
+  );
 
   // Keep the real root settings and peer graph; only dependency-install inputs are needed.
   for (const path of ['package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml', ...manifests]) {
@@ -269,8 +307,10 @@ test('Studio patch version bump preserves frozen happy-dom resolution', (t) => {
   }
   const install = run(['install', '--frozen-lockfile', '--offline', '--ignore-scripts'], 120_000);
   const output = install.stdout + install.stderr;
-  if (install.status !== 0 && !(output.includes('ERR_PNPM_OUTDATED_LOCKFILE')
-    && output.includes(studioPath) && output.includes('"happy-dom"'))) {
+  if (
+    install.status !== 0 &&
+    !(output.includes('ERR_PNPM_OUTDATED_LOCKFILE') && output.includes(studioPath) && output.includes('"happy-dom"'))
+  ) {
     throw new Error(`Frozen install could not verify Studio resolution:\n${output}`);
   }
   assert.equal(install.status, 0, output);

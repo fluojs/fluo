@@ -64,10 +64,9 @@ function collectRequiredLocalPackages(
   localPackages: LocalPackagesByName,
   bootstrapPlan: ResolvedBootstrapPlan,
 ): readonly string[] {
-  const pending = [
-    ...bootstrapPlan.dependencies.dependencies,
-    ...bootstrapPlan.dependencies.devDependencies,
-  ].filter((packageName) => localPackages.has(packageName));
+  const pending = [...bootstrapPlan.dependencies.dependencies, ...bootstrapPlan.dependencies.devDependencies].filter(
+    (packageName) => localPackages.has(packageName),
+  );
   const selected = new Set<string>();
 
   while (pending.length > 0) {
@@ -103,10 +102,7 @@ function collectLocalPackageVersions(
   return new Map(packageNames.map((packageName) => [packageName, localPackages.get(packageName)!.manifest.version]));
 }
 
-function getPackageVersionOrThrow(
-  packageVersions: ReadonlyMap<string, string>,
-  packageName: string,
-): string {
+function getPackageVersionOrThrow(packageVersions: ReadonlyMap<string, string>, packageName: string): string {
   const packageVersion = packageVersions.get(packageName);
 
   if (!packageVersion) {
@@ -116,9 +112,7 @@ function getPackageVersionOrThrow(
   return packageVersion;
 }
 
-function toPackageVersionRecord(
-  packageVersions: ReadonlyMap<string, string>,
-): Record<string, string> {
+function toPackageVersionRecord(packageVersions: ReadonlyMap<string, string>): Record<string, string> {
   const packageVersionRecord: Record<string, string> = {};
 
   for (const [packageName, packageVersion] of packageVersions.entries()) {
@@ -140,10 +134,7 @@ function runGitCommand(repoRoot: string, args: string[]): string | undefined {
   }
 }
 
-function createPackagePathArguments(
-  localPackages: LocalPackagesByName,
-  packageNames: readonly string[],
-): string[] {
+function createPackagePathArguments(localPackages: LocalPackagesByName, packageNames: readonly string[]): string[] {
   const packagePaths = new Set<string>();
 
   for (const packageName of packageNames) {
@@ -454,7 +445,13 @@ async function packLocalPackages(
     const packageVersion = getPackageVersionOrThrow(packageVersions, packageName);
     const tarballName = expectedTarballName(packageName, packageVersion);
 
-    const stageDirectory = stagePackageForPacking(repoRoot, localPackages, packageName, packageVersions, outputDirectory);
+    const stageDirectory = stagePackageForPacking(
+      repoRoot,
+      localPackages,
+      packageName,
+      packageVersions,
+      outputDirectory,
+    );
 
     try {
       await runPackCommand(stageDirectory, outputDirectory);
@@ -565,8 +562,8 @@ export async function resolvePackageSpecs(
   const expectedCacheStamp = computeLocalPackageCacheStamp(repoRoot, localPackages, packageNames, packageVersions);
   const currentCacheStamp = readLocalPackageCacheStamp(cacheStampPath);
   const canReuseCachedTarballs = expectedCacheStamp
-    ? cacheStampMatches(expectedCacheStamp, currentCacheStamp)
-      && cacheContainsTarballs(outputDirectory, packageNames, packageVersions)
+    ? cacheStampMatches(expectedCacheStamp, currentCacheStamp) &&
+      cacheContainsTarballs(outputDirectory, packageNames, packageVersions)
     : false;
 
   if (!canReuseCachedTarballs) {

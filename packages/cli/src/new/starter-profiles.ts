@@ -106,11 +106,7 @@ export const STARTER_PROFILE_REGISTRY: readonly StarterProfile[] = [
         '@fluojs/platform-bun',
         '@fluojs/runtime',
       ],
-      devDependencies: [
-        '@fluojs/cli',
-        '@fluojs/testing',
-        '@fluojs/vite',
-      ],
+      devDependencies: ['@fluojs/cli', '@fluojs/testing', '@fluojs/vite'],
     },
     emitter: {
       platform: 'bun',
@@ -135,11 +131,7 @@ export const STARTER_PROFILE_REGISTRY: readonly StarterProfile[] = [
         '@fluojs/platform-cloudflare-workers',
         '@fluojs/runtime',
       ],
-      devDependencies: [
-        '@fluojs/cli',
-        '@fluojs/testing',
-        '@fluojs/vite',
-      ],
+      devDependencies: ['@fluojs/cli', '@fluojs/testing', '@fluojs/vite'],
     },
     emitter: {
       platform: 'cloudflare-workers',
@@ -166,11 +158,7 @@ export const STARTER_PROFILE_REGISTRY: readonly StarterProfile[] = [
         '@fluojs/platform-nodejs',
         '@fluojs/runtime',
       ],
-      devDependencies: [
-        '@fluojs/cli',
-        '@fluojs/testing',
-        '@fluojs/vite',
-      ],
+      devDependencies: ['@fluojs/cli', '@fluojs/testing', '@fluojs/vite'],
     },
     emitter: {
       platform: 'fastify',
@@ -232,11 +220,7 @@ export const STARTER_PROFILE_REGISTRY: readonly StarterProfile[] = [
         '@fluojs/platform-nodejs',
         '@fluojs/runtime',
       ],
-      devDependencies: [
-        '@fluojs/cli',
-        '@fluojs/testing',
-        '@fluojs/vite',
-      ],
+      devDependencies: ['@fluojs/cli', '@fluojs/testing', '@fluojs/vite'],
     },
     emitter: {
       platform: 'express',
@@ -262,11 +246,7 @@ export const STARTER_PROFILE_REGISTRY: readonly StarterProfile[] = [
         '@fluojs/platform-nodejs',
         '@fluojs/runtime',
       ],
-      devDependencies: [
-        '@fluojs/cli',
-        '@fluojs/testing',
-        '@fluojs/vite',
-      ],
+      devDependencies: ['@fluojs/cli', '@fluojs/testing', '@fluojs/vite'],
     },
     emitter: {
       platform: 'nodejs',
@@ -283,18 +263,8 @@ export const STARTER_PROFILE_REGISTRY: readonly StarterProfile[] = [
   },
   {
     dependencies: {
-      dependencies: [
-        '@fluojs/config',
-        '@fluojs/core',
-        '@fluojs/di',
-        '@fluojs/microservices',
-        '@fluojs/runtime',
-      ],
-      devDependencies: [
-        '@fluojs/cli',
-        '@fluojs/testing',
-        '@fluojs/vite',
-      ],
+      dependencies: ['@fluojs/config', '@fluojs/core', '@fluojs/di', '@fluojs/microservices', '@fluojs/runtime'],
+      devDependencies: ['@fluojs/cli', '@fluojs/testing', '@fluojs/vite'],
     },
     emitter: {
       platform: 'none',
@@ -318,11 +288,7 @@ export const STARTER_PROFILE_REGISTRY: readonly StarterProfile[] = [
         '@fluojs/runtime',
         'ioredis',
       ],
-      devDependencies: [
-        '@fluojs/cli',
-        '@fluojs/testing',
-        '@fluojs/vite',
-      ],
+      devDependencies: ['@fluojs/cli', '@fluojs/testing', '@fluojs/vite'],
     },
     emitter: {
       platform: 'none',
@@ -346,11 +312,7 @@ export const STARTER_PROFILE_REGISTRY: readonly StarterProfile[] = [
         '@fluojs/runtime',
         'mqtt',
       ],
-      devDependencies: [
-        '@fluojs/cli',
-        '@fluojs/testing',
-        '@fluojs/vite',
-      ],
+      devDependencies: ['@fluojs/cli', '@fluojs/testing', '@fluojs/vite'],
     },
     emitter: {
       platform: 'none',
@@ -375,11 +337,7 @@ export const STARTER_PROFILE_REGISTRY: readonly StarterProfile[] = [
         '@grpc/grpc-js',
         '@grpc/proto-loader',
       ],
-      devDependencies: [
-        '@fluojs/cli',
-        '@fluojs/testing',
-        '@fluojs/vite',
-      ],
+      devDependencies: ['@fluojs/cli', '@fluojs/testing', '@fluojs/vite'],
     },
     emitter: {
       platform: 'none',
@@ -403,11 +361,7 @@ export const STARTER_PROFILE_REGISTRY: readonly StarterProfile[] = [
         '@fluojs/runtime',
         'nats',
       ],
-      devDependencies: [
-        '@fluojs/cli',
-        '@fluojs/testing',
-        '@fluojs/vite',
-      ],
+      devDependencies: ['@fluojs/cli', '@fluojs/testing', '@fluojs/vite'],
     },
     emitter: {
       platform: 'none',
@@ -431,11 +385,7 @@ export const STARTER_PROFILE_REGISTRY: readonly StarterProfile[] = [
         '@fluojs/runtime',
         'kafkajs',
       ],
-      devDependencies: [
-        '@fluojs/cli',
-        '@fluojs/testing',
-        '@fluojs/vite',
-      ],
+      devDependencies: ['@fluojs/cli', '@fluojs/testing', '@fluojs/vite'],
     },
     emitter: {
       platform: 'none',
@@ -459,12 +409,7 @@ export const STARTER_PROFILE_REGISTRY: readonly StarterProfile[] = [
         '@fluojs/runtime',
         'amqplib',
       ],
-      devDependencies: [
-        '@fluojs/cli',
-        '@fluojs/testing',
-        '@fluojs/vite',
-        '@types/amqplib',
-      ],
+      devDependencies: ['@fluojs/cli', '@fluojs/testing', '@fluojs/vite', '@types/amqplib'],
     },
     emitter: {
       platform: 'none',
@@ -491,11 +436,7 @@ export const STARTER_PROFILE_REGISTRY: readonly StarterProfile[] = [
         '@fluojs/platform-nodejs',
         '@fluojs/runtime',
       ],
-      devDependencies: [
-        '@fluojs/cli',
-        '@fluojs/testing',
-        '@fluojs/vite',
-      ],
+      devDependencies: ['@fluojs/cli', '@fluojs/testing', '@fluojs/vite'],
     },
     emitter: {
       platform: 'fastify',
@@ -512,7 +453,9 @@ export const STARTER_PROFILE_REGISTRY: readonly StarterProfile[] = [
 ] as const;
 
 /** Supported scaffold shapes accepted by the current starter matrix. */
-export const SUPPORTED_BOOTSTRAP_SHAPES: readonly BootstrapShape[] = STARTER_PROFILE_REGISTRY.map((profile) => profile.schema.shape);
+export const SUPPORTED_BOOTSTRAP_SHAPES: readonly BootstrapShape[] = STARTER_PROFILE_REGISTRY.map(
+  (profile) => profile.schema.shape,
+);
 /** Supported runtime families accepted by the current starter matrix. */
 export const SUPPORTED_BOOTSTRAP_RUNTIMES: readonly BootstrapRuntime[] = ['bun', 'cloudflare-workers', 'node'];
 /** Supported platform adapters accepted by the current starter matrix. */
@@ -525,7 +468,10 @@ export const SUPPORTED_BOOTSTRAP_PLATFORMS: readonly BootstrapPlatform[] = [
   'none',
 ];
 /** Supported transports accepted by the current starter matrix. */
-export const SUPPORTED_BOOTSTRAP_TRANSPORTS: readonly BootstrapTransport[] = ['http', ...SUPPORTED_MICROSERVICE_STARTER_TRANSPORTS];
+export const SUPPORTED_BOOTSTRAP_TRANSPORTS: readonly BootstrapTransport[] = [
+  'http',
+  ...SUPPORTED_MICROSERVICE_STARTER_TRANSPORTS,
+];
 /** Supported tooling presets accepted by the current starter matrix. */
 export const SUPPORTED_BOOTSTRAP_TOOLING_PRESETS: readonly BootstrapToolingPreset[] = ['standard'];
 /** Supported topology modes accepted by the current starter matrix. */
@@ -534,7 +480,9 @@ export const SUPPORTED_BOOTSTRAP_TOPOLOGY_MODES: readonly BootstrapTopology['mod
 export const SUPPORTED_BOOTSTRAP_STARTERS: readonly BootstrapStarter[] = ['standard', 'react-vite-ssr'];
 
 /** Default starter profile used for shape-less `fluo new` invocations. */
-export const DEFAULT_BOOTSTRAP_PROFILE = STARTER_PROFILE_REGISTRY.find((profile) => profile.id === 'application-node-fastify-http')!;
+export const DEFAULT_BOOTSTRAP_PROFILE = STARTER_PROFILE_REGISTRY.find(
+  (profile) => profile.id === 'application-node-fastify-http',
+)!;
 
 /**
  * Resolves the default starter profile for one shape/runtime branch.
@@ -545,9 +493,12 @@ export const DEFAULT_BOOTSTRAP_PROFILE = STARTER_PROFILE_REGISTRY.find((profile)
  */
 export function getStarterProfileForShape(shape: BootstrapShape, runtime?: BootstrapRuntime): StarterProfile {
   if (runtime !== undefined) {
-    return STARTER_PROFILE_REGISTRY.find((profile) => (
-      profile.starter === 'standard' && profile.schema.shape === shape && profile.schema.runtime === runtime
-    )) ?? DEFAULT_BOOTSTRAP_PROFILE;
+    return (
+      STARTER_PROFILE_REGISTRY.find(
+        (profile) =>
+          profile.starter === 'standard' && profile.schema.shape === shape && profile.schema.runtime === runtime,
+      ) ?? DEFAULT_BOOTSTRAP_PROFILE
+    );
   }
 
   if (shape === 'application') {
@@ -555,11 +506,16 @@ export function getStarterProfileForShape(shape: BootstrapShape, runtime?: Boots
   }
 
   if (shape === 'microservice') {
-    return STARTER_PROFILE_REGISTRY.find((profile) => profile.id === 'microservice-node-none-tcp') ?? DEFAULT_BOOTSTRAP_PROFILE;
+    return (
+      STARTER_PROFILE_REGISTRY.find((profile) => profile.id === 'microservice-node-none-tcp') ??
+      DEFAULT_BOOTSTRAP_PROFILE
+    );
   }
 
   if (shape === 'mixed') {
-    return STARTER_PROFILE_REGISTRY.find((profile) => profile.id === 'mixed-node-fastify-tcp') ?? DEFAULT_BOOTSTRAP_PROFILE;
+    return (
+      STARTER_PROFILE_REGISTRY.find((profile) => profile.id === 'mixed-node-fastify-tcp') ?? DEFAULT_BOOTSTRAP_PROFILE
+    );
   }
 
   return DEFAULT_BOOTSTRAP_PROFILE;
@@ -572,11 +528,12 @@ export function getStarterProfileForShape(shape: BootstrapShape, runtime?: Boots
  * @returns Application starter profiles for the selected runtime, or all application starters when omitted.
  */
 export function getApplicationStarterProfiles(runtime?: BootstrapRuntime): readonly StarterProfile[] {
-  return STARTER_PROFILE_REGISTRY.filter((profile) => (
-    profile.starter === 'standard'
-    && profile.schema.shape === 'application'
-    && (runtime === undefined || profile.schema.runtime === runtime)
-  ));
+  return STARTER_PROFILE_REGISTRY.filter(
+    (profile) =>
+      profile.starter === 'standard' &&
+      profile.schema.shape === 'application' &&
+      (runtime === undefined || profile.schema.runtime === runtime),
+  );
 }
 
 /**
@@ -610,16 +567,17 @@ export function getStarterProfileFromSchema(
   schema: BootstrapSchema,
   starter: BootstrapStarter = 'standard',
 ): StarterProfile | undefined {
-  return STARTER_PROFILE_REGISTRY.find((profile) => (
-    profile.starter === starter
-    && profile.schema.shape === schema.shape
-    && profile.schema.runtime === schema.runtime
-    && profile.schema.platform === schema.platform
-    && profile.schema.transport === schema.transport
-    && profile.schema.tooling === schema.tooling
-    && profile.schema.topology.deferred === schema.topology.deferred
-    && profile.schema.topology.mode === schema.topology.mode
-  ));
+  return STARTER_PROFILE_REGISTRY.find(
+    (profile) =>
+      profile.starter === starter &&
+      profile.schema.shape === schema.shape &&
+      profile.schema.runtime === schema.runtime &&
+      profile.schema.platform === schema.platform &&
+      profile.schema.transport === schema.transport &&
+      profile.schema.tooling === schema.tooling &&
+      profile.schema.topology.deferred === schema.topology.deferred &&
+      profile.schema.topology.mode === schema.topology.mode,
+  );
 }
 
 /**

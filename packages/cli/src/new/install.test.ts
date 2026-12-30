@@ -34,7 +34,8 @@ vi.mock('node:child_process', async (importOriginal) => {
 });
 
 afterEach(async () => {
-  spawnControl.observer = undefined; spawnControl.override = undefined;
+  spawnControl.observer = undefined;
+  spawnControl.override = undefined;
 
   for (const socket of openSockets.splice(0)) {
     socket.destroy();
@@ -42,9 +43,10 @@ afterEach(async () => {
 
   await Promise.all(
     openServers.splice(0).map(
-      (server) => new Promise<void>((resolve) => {
-        server.close(() => resolve());
-      }),
+      (server) =>
+        new Promise<void>((resolve) => {
+          server.close(() => resolve());
+        }),
     ),
   );
 

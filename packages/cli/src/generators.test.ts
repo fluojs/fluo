@@ -90,10 +90,12 @@ describe('CLI generators', () => {
     expect(content).toContain('defer(() => app.close());');
   });
 
-  it.each((['module', 'repo', 'resource', 'e2e'] as const).flatMap((kind) => [
-    { kind, cleanupFails: false },
-    { kind, cleanupFails: true },
-  ]))('preserves generated $kind assertion failures (cleanup fails: $cleanupFails)', async ({ kind, cleanupFails }) => {
+  it.each(
+    (['module', 'repo', 'resource', 'e2e'] as const).flatMap((kind) => [
+      { kind, cleanupFails: false },
+      { kind, cleanupFails: true },
+    ]),
+  )('preserves generated $kind assertion failures (cleanup fails: $cleanupFails)', async ({ kind, cleanupFails }) => {
     const files = {
       module: generateModuleFiles('User', { withSliceTest: true }),
       repo: generateRepoFiles('User'),
@@ -126,13 +128,19 @@ describe('CLI generators', () => {
     const callbacks: Array<() => Promise<void>> = [];
     const modules: Record<string, unknown> = {
       '@fluojs/testing': { Test },
-      vitest: { describe: (_name: string, callback: () => void) => callback(), expect, it: (_name: string, callback: () => Promise<void>) => callbacks.push(callback) },
+      vitest: {
+        describe: (_name: string, callback: () => void) => callback(),
+        expect,
+        it: (_name: string, callback: () => Promise<void>) => callbacks.push(callback),
+      },
       './user.module': { UserModule: class UserModule {} },
       './user.repo': { UserRepo: class UserRepo {} },
       './user.service': { UserService: class UserService {} },
       '../src/app': { AppModule: class AppModule {} },
     };
-    const compiled = ts.transpileModule(content, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } });
+    const compiled = ts.transpileModule(content, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    });
     new Function('require', 'exports', compiled.outputText)((specifier: string) => {
       if (!(specifier in modules)) throw new Error(`Unexpected generated import: ${specifier}`);
       return modules[specifier];
@@ -143,7 +151,9 @@ describe('CLI generators', () => {
       const outcome = callback();
       if (cleanupFails) {
         await expect(outcome).rejects.toBeInstanceOf(AggregateError);
-        await expect(outcome).rejects.toMatchObject({ errors: [expect.objectContaining({ name: 'AssertionError' }), cleanupError] });
+        await expect(outcome).rejects.toMatchObject({
+          errors: [expect.objectContaining({ name: 'AssertionError' }), cleanupError],
+        });
       } else {
         await expect(outcome).rejects.toMatchObject({ name: 'AssertionError' });
       }
@@ -167,7 +177,7 @@ describe('CLI generators', () => {
     expect(dto).toContain('ensureMetadataSymbol();');
     expect(dto).toContain("from '@fluojs/http'");
     expect(dto).toContain("from '@fluojs/validation'");
-    expect(dto).toContain('@FromBody(\'user\')');
+    expect(dto).toContain("@FromBody('user')");
     expect(dto).toContain('@MinLength(1');
   });
 
@@ -300,7 +310,7 @@ describe('CLI generators', () => {
     it('registers middleware into an existing middleware array', () => {
       const withMiddlewareArray = baseModule.replace(
         '@Module({\n  controllers: [],\n  providers: [],\n})',
-        '@Module({\n  controllers: [],\n  providers: [],\n  middleware: [],\n})'
+        '@Module({\n  controllers: [],\n  providers: [],\n  middleware: [],\n})',
       );
       const result = registerInModule(withMiddlewareArray, 'middleware', 'AuthMiddleware');
       expect(result).toMatch(/middleware:\s*\[[\s\S]*AuthMiddleware/);
@@ -318,8 +328,12 @@ describe('CLI generators', () => {
       const result = ensureModuleImport(source, 'UserService', 'user.service');
 
       expect(result).toContain('import { UserService } from "./user.service";');
-      expect(result.indexOf('import { UserService } from "./user.service";')).toBeGreaterThan(result.indexOf("import { Module } from '@fluojs/core';"));
-      expect(result.indexOf('@Module({')).toBeGreaterThan(result.indexOf('import { UserService } from "./user.service";'));
+      expect(result.indexOf('import { UserService } from "./user.service";')).toBeGreaterThan(
+        result.indexOf("import { Module } from '@fluojs/core';"),
+      );
+      expect(result.indexOf('@Module({')).toBeGreaterThan(
+        result.indexOf('import { UserService } from "./user.service";'),
+      );
     });
 
     it('appends a class to an existing import from the same module path', () => {

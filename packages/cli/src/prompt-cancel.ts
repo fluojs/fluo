@@ -55,9 +55,11 @@ export function isCliPromptCancelledError(error: unknown): error is CliPromptCan
   if (!(error instanceof Error)) return false;
   const candidate = error as Error & { code?: unknown; [cliErrorContractKey]?: unknown };
   const contract = candidate[cliErrorContractKey];
-  return typeof contract === 'object'
-    && contract !== null
-    && (contract as { owner?: unknown }).owner === '@fluojs/cli'
-    && (contract as { version?: unknown }).version === 1
-    && candidate.code === 'CLI_PROMPT_CANCELLED';
+  return (
+    typeof contract === 'object' &&
+    contract !== null &&
+    (contract as { owner?: unknown }).owner === '@fluojs/cli' &&
+    (contract as { version?: unknown }).version === 1 &&
+    candidate.code === 'CLI_PROMPT_CANCELLED'
+  );
 }

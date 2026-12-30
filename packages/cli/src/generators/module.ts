@@ -147,10 +147,19 @@ export function ensureModuleImport(source: string, className: string, importPath
       statement.attributes,
     );
 
-    return replaceNodeText(source, sourceFile, statement, printer.printNode(ts.EmitHint.Unspecified, updatedImport, sourceFile));
+    return replaceNodeText(
+      source,
+      sourceFile,
+      statement,
+      printer.printNode(ts.EmitHint.Unspecified, updatedImport, sourceFile),
+    );
   }
 
-  const newImportLine = printer.printNode(ts.EmitHint.Unspecified, buildImportDeclaration(className, importPath), sourceFile);
+  const newImportLine = printer.printNode(
+    ts.EmitHint.Unspecified,
+    buildImportDeclaration(className, importPath),
+    sourceFile,
+  );
   const imports = sourceFile.statements.filter(ts.isImportDeclaration);
 
   if (imports.length > 0) {
@@ -189,7 +198,11 @@ export function generateModuleFiles(name: string, options: GenerateOptions = {})
   return files;
 }
 
-function insertIntoModuleArray(source: string, arrayKey: 'controllers' | 'providers' | 'middleware', className: string): string {
+function insertIntoModuleArray(
+  source: string,
+  arrayKey: 'controllers' | 'providers' | 'middleware',
+  className: string,
+): string {
   const sourceFile = parseSource(source);
   const moduleMetadata = findModuleDecoratorObject(sourceFile);
 
@@ -240,7 +253,12 @@ function insertIntoModuleArray(source: string, arrayKey: 'controllers' | 'provid
   }
 
   const updatedModuleMetadata = ts.factory.updateObjectLiteralExpression(moduleMetadata, updatedProperties);
-  return replaceNodeText(source, sourceFile, moduleMetadata, printer.printNode(ts.EmitHint.Unspecified, updatedModuleMetadata, sourceFile));
+  return replaceNodeText(
+    source,
+    sourceFile,
+    moduleMetadata,
+    printer.printNode(ts.EmitHint.Unspecified, updatedModuleMetadata, sourceFile),
+  );
 }
 
 /**

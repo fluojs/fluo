@@ -24,10 +24,12 @@ it.each(['application', 'microservice', 'mixed'] as const)(
         ts.ScriptTarget.Latest,
         true,
       );
-      const coreImport = source.statements.find((statement) =>
-        ts.isImportDeclaration(statement)
-        && ts.isStringLiteral(statement.moduleSpecifier)
-        && statement.moduleSpecifier.text === '@fluojs/core');
+      const coreImport = source.statements.find(
+        (statement) =>
+          ts.isImportDeclaration(statement) &&
+          ts.isStringLiteral(statement.moduleSpecifier) &&
+          statement.moduleSpecifier.text === '@fluojs/core',
+      );
       expect(coreImport && ts.isImportDeclaration(coreImport)).toBe(true);
       if (!coreImport || !ts.isImportDeclaration(coreImport)) throw new Error('Missing core import');
       const bindings = coreImport.importClause?.namedBindings;
@@ -36,8 +38,9 @@ it.each(['application', 'microservice', 'mixed'] as const)(
       expect(names).toContain('Module');
       expect(names).not.toContain('Global');
 
-      const module = source.statements.find((statement) =>
-        ts.isClassDeclaration(statement) && statement.name?.text === 'AppModule');
+      const module = source.statements.find(
+        (statement) => ts.isClassDeclaration(statement) && statement.name?.text === 'AppModule',
+      );
       if (!module || !ts.isClassDeclaration(module)) throw new Error('Missing AppModule');
       const decorators = ts.getDecorators(module) ?? [];
       expect(decorators).toHaveLength(1);
@@ -46,8 +49,9 @@ it.each(['application', 'microservice', 'mixed'] as const)(
       expect(call.expression.getText(source)).toBe('Module');
       const definition = call.arguments[0];
       if (!definition || !ts.isObjectLiteralExpression(definition)) throw new Error('Missing module definition');
-      const global = definition.properties.find((property) =>
-        ts.isPropertyAssignment(property) && property.name.getText(source) === 'global');
+      const global = definition.properties.find(
+        (property) => ts.isPropertyAssignment(property) && property.name.getText(source) === 'global',
+      );
       if (shape === 'microservice') {
         expect(global).toBeUndefined();
       } else {

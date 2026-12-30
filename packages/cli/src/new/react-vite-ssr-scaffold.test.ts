@@ -47,10 +47,10 @@ function readWorkspaceReactVersion(): string {
   );
 
   if (
-    typeof packageJson !== 'object'
-    || packageJson === null
-    || !('version' in packageJson)
-    || typeof packageJson.version !== 'string'
+    typeof packageJson !== 'object' ||
+    packageJson === null ||
+    !('version' in packageJson) ||
+    typeof packageJson.version !== 'string'
   ) {
     throw new Error('Expected packages/react/package.json to declare a string version.');
   }
@@ -79,39 +79,46 @@ describe('React SSR + Vite scaffold', () => {
     const snapshot = readDirectorySnapshot(targetDirectory);
     const packageJson: unknown = JSON.parse(snapshot['package.json'] ?? '{}');
 
-    expect(snapshot['src/catalog.ts']).toBe(readFileSync(
-      new URL('./templates/react-vite-ssr/src/catalog.ts.ejs', import.meta.url), 'utf8',
-    ));
-    expect(packageJson).toEqual(expect.objectContaining({
-      dependencies: expect.objectContaining({
-        // This deterministically proves the emitted range resolves the workspace React release version.
-        // A real registry install remains a release-time manual smoke because the local sandbox uses tarballs.
-        '@fluojs/react': `^${workspaceReactVersion}`,
-        react: '^19.2.6',
-        'react-dom': '^19.2.6',
+    expect(snapshot['src/catalog.ts']).toBe(
+      readFileSync(new URL('./templates/react-vite-ssr/src/catalog.ts.ejs', import.meta.url), 'utf8'),
+    );
+    expect(packageJson).toEqual(
+      expect.objectContaining({
+        dependencies: expect.objectContaining({
+          // This deterministically proves the emitted range resolves the workspace React release version.
+          // A real registry install remains a release-time manual smoke because the local sandbox uses tarballs.
+          '@fluojs/react': `^${workspaceReactVersion}`,
+          react: '^19.2.6',
+          'react-dom': '^19.2.6',
+        }),
+        devDependencies: expect.objectContaining({
+          '@playwright/test': '^1.51.1',
+          '@vitejs/plugin-react': '^6.1.1',
+          '@types/react': '^19.2.14',
+          '@types/react-dom': '^19.2.3',
+          '@vitest/coverage-v8': '^4.1.11',
+          'happy-dom': '^20.9.0',
+          vite: '^8.2.2',
+          vitest: '^4.1.11',
+        }),
+        scripts: expect.objectContaining({
+          typegen:
+            'fluo typegen src/app.ts --export AppModule --options applicationOptions --tsconfig tsconfig.json --output src/generated/react-pages.ts',
+          'typegen:check':
+            'fluo typegen src/app.ts --export AppModule --options applicationOptions --tsconfig tsconfig.json --output src/generated/react-pages.ts --check',
+          'typegen:watch':
+            'fluo typegen src/app.ts --export AppModule --options applicationOptions --tsconfig tsconfig.json --output src/generated/react-pages.ts --watch',
+          build:
+            'fluo typegen src/app.ts --export AppModule --options applicationOptions --tsconfig tsconfig.json --output src/generated/react-pages.ts --check && vite build --config vite.client.config.ts && vite build --config vite.server.config.ts',
+          dev: 'fluo dev',
+          start: 'node dist/server/main.js',
+          test: 'vitest run',
+          'test:browser': 'playwright test --config playwright.config.ts',
+          typecheck:
+            'fluo typegen src/app.ts --export AppModule --options applicationOptions --tsconfig tsconfig.json --output src/generated/react-pages.ts --check && tsc -p tsconfig.json --noEmit',
+        }),
       }),
-      devDependencies: expect.objectContaining({
-        '@playwright/test': '^1.51.1',
-        '@vitejs/plugin-react': '^6.1.1',
-        '@types/react': '^19.2.14',
-        '@types/react-dom': '^19.2.3',
-        '@vitest/coverage-v8': '^4.1.11',
-        'happy-dom': '^20.9.0',
-        vite: '^8.2.2',
-        vitest: '^4.1.11',
-      }),
-      scripts: expect.objectContaining({
-        typegen: 'fluo typegen src/app.ts --export AppModule --options applicationOptions --tsconfig tsconfig.json --output src/generated/react-pages.ts',
-        'typegen:check': 'fluo typegen src/app.ts --export AppModule --options applicationOptions --tsconfig tsconfig.json --output src/generated/react-pages.ts --check',
-        'typegen:watch': 'fluo typegen src/app.ts --export AppModule --options applicationOptions --tsconfig tsconfig.json --output src/generated/react-pages.ts --watch',
-        build: 'fluo typegen src/app.ts --export AppModule --options applicationOptions --tsconfig tsconfig.json --output src/generated/react-pages.ts --check && vite build --config vite.client.config.ts && vite build --config vite.server.config.ts',
-        dev: 'fluo dev',
-        start: 'node dist/server/main.js',
-        test: 'vitest run',
-        'test:browser': 'playwright test --config playwright.config.ts',
-        typecheck: 'fluo typegen src/app.ts --export AppModule --options applicationOptions --tsconfig tsconfig.json --output src/generated/react-pages.ts --check && tsc -p tsconfig.json --noEmit',
-      }),
-    }));
+    );
     expect(Object.keys(snapshot).sort()).toEqual([
       '.env',
       '.gitignore',
@@ -165,21 +172,24 @@ describe('React SSR + Vite scaffold', () => {
     expect(snapshot['src/app.ts']).toContain("module: './page-search.tsx'");
     expect(snapshot['src/app.ts']).toContain('await options.loadPage');
     expect(snapshot['src/page.tsx']).toContain('return (');
-    expect(snapshot['tests/navigation-guard.spec.ts']).toBe(readFileSync(
-      new URL('./templates/react-vite-ssr/tests/navigation-guard.spec.ts.ejs', import.meta.url), 'utf8',
-    ));
+    expect(snapshot['tests/navigation-guard.spec.ts']).toBe(
+      readFileSync(new URL('./templates/react-vite-ssr/tests/navigation-guard.spec.ts.ejs', import.meta.url), 'utf8'),
+    );
     for (const file of [
-      'reliability-control.ts', 'long-session.spec.ts',
-      'long-session-run.ts', 'long-session-observer.ts', 'long-session-helpers.ts',
+      'reliability-control.ts',
+      'long-session.spec.ts',
+      'long-session-run.ts',
+      'long-session-observer.ts',
+      'long-session-helpers.ts',
       'long-session-metrics.ts',
     ]) {
-      expect(snapshot[`tests/${file}`]).toBe(readFileSync(
-        new URL(`./templates/react-vite-ssr/tests/${file}.ejs`, import.meta.url), 'utf8',
-      ));
+      expect(snapshot[`tests/${file}`]).toBe(
+        readFileSync(new URL(`./templates/react-vite-ssr/tests/${file}.ejs`, import.meta.url), 'utf8'),
+      );
     }
-    expect(snapshot['src/import-control.ts']).toBe(readFileSync(
-      new URL('./templates/react-vite-ssr/src/import-control.ts.ejs', import.meta.url), 'utf8',
-    ));
+    expect(snapshot['src/import-control.ts']).toBe(
+      readFileSync(new URL('./templates/react-vite-ssr/src/import-control.ts.ejs', import.meta.url), 'utf8'),
+    );
     expect(snapshot['src/main.ts']).toContain("process.env.FLUO_REACT_MANIFEST_URL ?? '../client/.vite/manifest.json'");
     expect(snapshot['src/main.ts']).toContain('navigationBuildId: selectedRenderer.buildId');
     expect(snapshot['src/main.ts']).toContain('createReactPageRenderer(manifest)');
@@ -189,18 +199,26 @@ describe('React SSR + Vite scaffold', () => {
     expect(snapshot['src/react-app.tsx']).toContain('ReactClientRouterProvider');
     expect(snapshot['src/react-app.tsx']).toContain("href='/assets/favicon.svg'");
     expect(snapshot['public/favicon.svg']).toContain('<svg xmlns="http://www.w3.org/2000/svg"');
-    expect(snapshot['src/page.tsx']).toContain("reactPageRoutes['GET /search SearchPageRouter show'].link({ q: 'catalog' })");
-    expect(snapshot['src/react-app.tsx']).toContain("reactPageRoutes['GET /products/:sku ProductPageRouter show'].push(router, { sku: 'sku-126' }, { preview: 'true' })");
+    expect(snapshot['src/page.tsx']).toContain(
+      "reactPageRoutes['GET /search SearchPageRouter show'].link({ q: 'catalog' })",
+    );
+    expect(snapshot['src/react-app.tsx']).toContain(
+      "reactPageRoutes['GET /products/:sku ProductPageRouter show'].push(router, { sku: 'sku-126' }, { preview: 'true' })",
+    );
     expect(snapshot['src/app.test.ts']).toContain("import { Test } from '@fluojs/testing';");
     expect(snapshot['src/app.test.ts']?.match(/Test\.createApp\(\{ rootModule: AppModule \}\)/g)).toHaveLength(6);
     expect(snapshot['src/app.test.ts']?.match(/defer\(\(\) => app\.close\(\)\);/g)).toHaveLength(6);
-    expect(snapshot['src/app.test.ts']).toContain("expect(response.headers['Content-Type']).toBe('text/html; charset=utf-8')");
-    expect(snapshot['src/load-manifest.test.ts']).toContain("expect(error.code).toBe('react-starter-manifest-missing')");
+    expect(snapshot['src/app.test.ts']).toContain(
+      "expect(response.headers['Content-Type']).toBe('text/html; charset=utf-8')",
+    );
+    expect(snapshot['src/load-manifest.test.ts']).toContain(
+      "expect(error.code).toBe('react-starter-manifest-missing')",
+    );
     expect(snapshot['src/app.test.ts']).toContain("expect(error.code).toBe('react-starter-entry-incompatible')");
-    expect(snapshot['src/react-app.test.tsx']).toContain("expect(consoleError).not.toHaveBeenCalled()");
+    expect(snapshot['src/react-app.test.tsx']).toContain('expect(consoleError).not.toHaveBeenCalled()');
     expect(snapshot['src/react-app.test.tsx']).toContain('reportReactHydrationMismatch(mismatch)');
     expect(snapshot['tests/production-hydration.spec.ts']).toContain('expect(browserDiagnostics).toEqual([])');
-    expect(snapshot['vite.client.config.ts']).toContain("manifest: true");
+    expect(snapshot['vite.client.config.ts']).toContain('manifest: true');
     expect(snapshot['vite.client.config.ts']).toContain("name: 'fluo:client-manifest-server-entry'");
     expect(snapshot['babel.config.cjs']).toContain("parserOptions.plugins.push('jsx')");
     expect(snapshot['vite.server.config.ts']).toContain("ssr: 'src/main.ts'");
@@ -211,7 +229,9 @@ describe('React SSR + Vite scaffold', () => {
       "fluoDecoratorsPlugin({ babelConfigFile: fileURLToPath(new URL('./babel.config.cjs', import.meta.url)) })",
     );
     expect(snapshot['vitest.config.ts']).toContain("transformBoundary: 'test'");
-    expect(snapshot['vitest.config.ts']).toContain("babelConfigFile: fileURLToPath(new URL('./babel.config.cjs', import.meta.url))");
+    expect(snapshot['vitest.config.ts']).toContain(
+      "babelConfigFile: fileURLToPath(new URL('./babel.config.cjs', import.meta.url))",
+    );
     expect(snapshot['vitest.config.ts']).toContain("setupFiles: ['@fluojs/core/metadata-preload']");
     expect(snapshot['src/main.ts']).toMatch(/^import '@fluojs\/core\/metadata-preload';/u);
     for (const config of ['vite.client.config.ts', 'vite.server.config.ts', 'vitest.config.ts']) {
@@ -230,28 +250,25 @@ describe('React SSR + Vite scaffold', () => {
     ['npm', 'npm run'],
     ['pnpm', 'pnpm'],
     ['yarn', 'yarn'],
-  ] as const)(
-    'uses the selected %s package manager in browser test commands',
-    async (packageManager, runPrefix) => {
-      // Given
-      const targetDirectory = mkdtempSync(join(tmpdir(), `fluo-scaffold-react-vite-${packageManager}-`));
-      temporaryDirectories.push(targetDirectory);
-      const runCommand = (script: string) => `${runPrefix} ${script}`;
+  ] as const)('uses the selected %s package manager in browser test commands', async (packageManager, runPrefix) => {
+    // Given
+    const targetDirectory = mkdtempSync(join(tmpdir(), `fluo-scaffold-react-vite-${packageManager}-`));
+    temporaryDirectories.push(targetDirectory);
+    const runCommand = (script: string) => `${runPrefix} ${script}`;
 
-      // When
-      await scaffoldBootstrapApp({
-        ...DEFAULT_BOOTSTRAP_SCHEMA,
-        packageManager,
-        projectName: 'react-app',
-        skipInstall: true,
-        starter: 'react-vite-ssr',
-        targetDirectory,
-      });
+    // When
+    await scaffoldBootstrapApp({
+      ...DEFAULT_BOOTSTRAP_SCHEMA,
+      packageManager,
+      projectName: 'react-app',
+      skipInstall: true,
+      starter: 'react-vite-ssr',
+      targetDirectory,
+    });
 
-      // Then
-      const playwrightConfig = readFileSync(join(targetDirectory, 'playwright.config.ts'), 'utf8');
-      expect(playwrightConfig).toContain(JSON.stringify(runCommand('dev')));
-      expect(playwrightConfig).toContain(JSON.stringify(runCommand('start')));
-    },
-  );
+    // Then
+    const playwrightConfig = readFileSync(join(targetDirectory, 'playwright.config.ts'), 'utf8');
+    expect(playwrightConfig).toContain(JSON.stringify(runCommand('dev')));
+    expect(playwrightConfig).toContain(JSON.stringify(runCommand('start')));
+  });
 });

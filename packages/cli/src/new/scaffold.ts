@@ -46,12 +46,19 @@ type ApplicationStarterDescriptor = {
   adapterCall?: string;
   adapterFactory?: string;
   entrypoint: 'src/main.ts' | 'src/worker.ts';
-  packageName?: '@fluojs/platform-bun' | '@fluojs/platform-cloudflare-workers' | '@fluojs/platform-express' | '@fluojs/platform-fastify' | '@fluojs/platform-nodejs';
+  packageName?:
+    | '@fluojs/platform-bun'
+    | '@fluojs/platform-cloudflare-workers'
+    | '@fluojs/platform-express'
+    | '@fluojs/platform-fastify'
+    | '@fluojs/platform-nodejs';
   platformLabel: string;
   runtimeLabel: string;
 };
 
-function describeApplicationStarter(options: Pick<BootstrapOptions, 'platform' | 'runtime'>): ApplicationStarterDescriptor {
+function describeApplicationStarter(
+  options: Pick<BootstrapOptions, 'platform' | 'runtime'>,
+): ApplicationStarterDescriptor {
   if (options.runtime === 'bun') {
     return {
       adapterCall: 'BunHttpApplicationAdapter.create({ port })',
@@ -108,7 +115,9 @@ function packageRootFromImportMeta(importMetaUrl: string): string {
 }
 
 function readOwnPackageVersion(importMetaUrl: string): string {
-  const packageJson = JSON.parse(readFileSync(join(packageRootFromImportMeta(importMetaUrl), 'package.json'), 'utf8')) as {
+  const packageJson = JSON.parse(
+    readFileSync(join(packageRootFromImportMeta(importMetaUrl), 'package.json'), 'utf8'),
+  ) as {
     version: string;
   };
 
@@ -129,10 +138,12 @@ function createDependencySpec(
     return packageSpecs[packageName] ?? createPublishedInternalDependencySpec(releaseVersion);
   }
 
-  return packageSpecs[packageName]
-    ?? PUBLISHED_RUNTIME_DEPENDENCIES[packageName as keyof typeof PUBLISHED_RUNTIME_DEPENDENCIES]
-    ?? PUBLISHED_INTERNAL_DEPENDENCIES[packageName as keyof typeof PUBLISHED_INTERNAL_DEPENDENCIES]
-    ?? createPublishedInternalDependencySpec(releaseVersion);
+  return (
+    packageSpecs[packageName] ??
+    PUBLISHED_RUNTIME_DEPENDENCIES[packageName as keyof typeof PUBLISHED_RUNTIME_DEPENDENCIES] ??
+    PUBLISHED_INTERNAL_DEPENDENCIES[packageName as keyof typeof PUBLISHED_INTERNAL_DEPENDENCIES] ??
+    createPublishedInternalDependencySpec(releaseVersion)
+  );
 }
 
 function createPublishedInternalDependencySpec(version: string): string {
@@ -169,16 +180,21 @@ function createProjectScripts(bootstrapPlan: ResolvedBootstrapPlan): Record<stri
   switch (bootstrapPlan.profile.id) {
     case 'application-node-fastify-react-vite-ssr':
       return {
-        typegen: 'fluo typegen src/app.ts --export AppModule --options applicationOptions --tsconfig tsconfig.json --output src/generated/react-pages.ts',
-        'typegen:check': 'fluo typegen src/app.ts --export AppModule --options applicationOptions --tsconfig tsconfig.json --output src/generated/react-pages.ts --check',
-        'typegen:watch': 'fluo typegen src/app.ts --export AppModule --options applicationOptions --tsconfig tsconfig.json --output src/generated/react-pages.ts --watch',
-        build: 'fluo typegen src/app.ts --export AppModule --options applicationOptions --tsconfig tsconfig.json --output src/generated/react-pages.ts --check && vite build --config vite.client.config.ts && vite build --config vite.server.config.ts',
+        typegen:
+          'fluo typegen src/app.ts --export AppModule --options applicationOptions --tsconfig tsconfig.json --output src/generated/react-pages.ts',
+        'typegen:check':
+          'fluo typegen src/app.ts --export AppModule --options applicationOptions --tsconfig tsconfig.json --output src/generated/react-pages.ts --check',
+        'typegen:watch':
+          'fluo typegen src/app.ts --export AppModule --options applicationOptions --tsconfig tsconfig.json --output src/generated/react-pages.ts --watch',
+        build:
+          'fluo typegen src/app.ts --export AppModule --options applicationOptions --tsconfig tsconfig.json --output src/generated/react-pages.ts --check && vite build --config vite.client.config.ts && vite build --config vite.server.config.ts',
         dev: 'fluo dev',
         start: 'node dist/server/main.js',
         test: 'vitest run',
         'test:browser': 'playwright test --config playwright.config.ts',
         'test:watch': 'vitest',
-        typecheck: 'fluo typegen src/app.ts --export AppModule --options applicationOptions --tsconfig tsconfig.json --output src/generated/react-pages.ts --check && tsc -p tsconfig.json --noEmit',
+        typecheck:
+          'fluo typegen src/app.ts --export AppModule --options applicationOptions --tsconfig tsconfig.json --output src/generated/react-pages.ts --check && tsc -p tsconfig.json --noEmit',
       };
     case 'application-bun-bun-http':
       return {
@@ -311,9 +327,7 @@ function createProjectPackageJson(
 }
 
 function createProjectTsconfig(bootstrapPlan: ResolvedBootstrapPlan): string {
-  const types = bootstrapPlan.profile.id === 'application-bun-bun-http'
-    ? ['node', 'bun']
-    : ['node'];
+  const types = bootstrapPlan.profile.id === 'application-bun-bun-http' ? ['node', 'bun'] : ['node'];
 
   return `{
   "compilerOptions": {
@@ -450,16 +464,18 @@ function createHttpProjectReadme(options: BootstrapOptions): string {
   const starter = describeApplicationStarter(options);
   const adapterCreation = starter.adapterCall?.split('(')[0];
   const entrypointLabel = starter.entrypoint;
-  const starterContract = options.runtime === 'node' || options.runtime === 'bun'
-    ? `\`${entrypointLabel}\` boots the selected first-class application starter: ${starter.runtimeLabel} + ${starter.platformLabel} via \`FluoFactory.create(..., { adapter, shutdownRegistration })\` then \`app.listen()\``
-    : options.runtime === 'cloudflare-workers'
-      ? `\`${entrypointLabel}\` exports the selected first-class application starter: ${starter.runtimeLabel} + ${starter.platformLabel} via \`CloudflareWorkerApplicationHost.create(...)\``
-      : `\`${entrypointLabel}\` wires the selected first-class application starter: ${starter.runtimeLabel} + ${starter.platformLabel} via \`${adapterCreation}(...)\`, then \`FluoFactory.create(AppModule, { adapter })\` and \`app.listen()\`. The application owner calls \`app.close()\`; process-signal registration is explicit.`;
-  const corsLine = options.runtime === 'node'
-    ? '- CORS: no CORS middleware is added by default; pass `cors` explicitly to `FluoFactory.create(AppModule, { adapter, cors })` to configure it'
-    : options.runtime === 'cloudflare-workers'
-    ? '- CORS: no CORS middleware is added by default; pass `cors` explicitly to `CloudflareWorkerApplicationHost.create(AppModule, { cors })` to configure it'
-    : `- CORS: no CORS middleware is added by default; pass \`cors\` explicitly to \`FluoFactory.create(AppModule, { adapter, cors })\` to configure it`;
+  const starterContract =
+    options.runtime === 'node' || options.runtime === 'bun'
+      ? `\`${entrypointLabel}\` boots the selected first-class application starter: ${starter.runtimeLabel} + ${starter.platformLabel} via \`FluoFactory.create(..., { adapter, shutdownRegistration })\` then \`app.listen()\``
+      : options.runtime === 'cloudflare-workers'
+        ? `\`${entrypointLabel}\` exports the selected first-class application starter: ${starter.runtimeLabel} + ${starter.platformLabel} via \`CloudflareWorkerApplicationHost.create(...)\``
+        : `\`${entrypointLabel}\` wires the selected first-class application starter: ${starter.runtimeLabel} + ${starter.platformLabel} via \`${adapterCreation}(...)\`, then \`FluoFactory.create(AppModule, { adapter })\` and \`app.listen()\`. The application owner calls \`app.close()\`; process-signal registration is explicit.`;
+  const corsLine =
+    options.runtime === 'node'
+      ? '- CORS: no CORS middleware is added by default; pass `cors` explicitly to `FluoFactory.create(AppModule, { adapter, cors })` to configure it'
+      : options.runtime === 'cloudflare-workers'
+        ? '- CORS: no CORS middleware is added by default; pass `cors` explicitly to `CloudflareWorkerApplicationHost.create(AppModule, { cors })` to configure it'
+        : `- CORS: no CORS middleware is added by default; pass \`cors\` explicitly to \`FluoFactory.create(AppModule, { adapter, cors })\` to configure it`;
   const testingSection = `## Official generated testing templates\n\n- \`src/greeting/greeting.repo.test.ts\`, \`src/greeting/greeting.service.test.ts\`, and \`src/greeting/greeting.controller.test.ts\` — unit templates for the starter-owned greeting slice.\n- \`src/greeting/greeting.slice.test.ts\` — module/slice template via \`Test.createTestingModule\` for real DI graph confidence.\n- \`src/app.test.ts\` — integration-style dispatch template for runtime + starter routes.\n- \`test/app.e2e.test.ts\` — default HTTP/e2e-style template powered by \`Test.createApp\` and \`app.request(...).send()\` from \`@fluojs/testing\`; older \`src/app.e2e.test.ts\` tests can be moved here without changing the request helper.\n- \`${createExecCommand(options.packageManager, 'fluo g repo User')}\` also adds:\n  - \`src/users/user.repo.test.ts\` (unit template)\n  - \`src/users/user.repo.slice.test.ts\` (slice/integration template via \`Test.createTestingModule\`)\n\nUse unit templates for fast logic checks, \`${createRunCommand(options.packageManager, 'test:e2e')}\` for the dedicated request-level e2e suite, and \`${createRunCommand(options.packageManager, 'test:cov')}\` when your Vitest runtime supports coverage.`;
 
   return `# ${options.projectName}
@@ -509,14 +525,20 @@ function describeMicroserviceStarter(options: Pick<BootstrapOptions, 'transport'
           '- Redis Streams broker: configure `REDIS_URL` in `.env` before you start the service',
           '- Optional stream tuning: `REDIS_STREAMS_NAMESPACE` and `REDIS_STREAMS_CONSUMER_GROUP` let you align stream names and the consumer group with your broker contract',
         ],
-        entrypointNote: '`src/app.ts` wires `RedisStreamsMicroserviceTransport` with dedicated reader/writer `ioredis` clients configured for lazy connection startup',
-        generatedProjectVerification: 'The generated-project verification path typechecks, builds, and tests the scaffold while asserting the Redis Streams starter keeps the `ioredis` dependency, `.env` contract, and transport entrypoint wiring intact.',
-        packageManagerNote: 'runtime choice stays explicit and independent from the package manager you picked; the generated manifest adds the `ioredis` dependency because Redis Streams transport support lives outside the base fluo packages',
+        entrypointNote:
+          '`src/app.ts` wires `RedisStreamsMicroserviceTransport` with dedicated reader/writer `ioredis` clients configured for lazy connection startup',
+        generatedProjectVerification:
+          'The generated-project verification path typechecks, builds, and tests the scaffold while asserting the Redis Streams starter keeps the `ioredis` dependency, `.env` contract, and transport entrypoint wiring intact.',
+        packageManagerNote:
+          'runtime choice stays explicit and independent from the package manager you picked; the generated manifest adds the `ioredis` dependency because Redis Streams transport support lives outside the base fluo packages',
         pattern: 'math.sum',
         readmeTransportLabel: 'redis-streams',
-        runtimeDependencyNote: 'runtime dependency set: `@fluojs/microservices` plus `ioredis` for the broker client pair used by `RedisStreamsMicroserviceTransport`',
-        starterNote: 'the Redis Streams starter keeps TCP as the default microservice path when you omit `--transport`, but this scaffold becomes runnable as soon as `REDIS_URL` points at a broker',
-        testNote: '`src/app.test.ts` preserves a broker-free integration template via an in-memory transport, while generated-project verification still checks the Redis Streams entrypoint/build contract.',
+        runtimeDependencyNote:
+          'runtime dependency set: `@fluojs/microservices` plus `ioredis` for the broker client pair used by `RedisStreamsMicroserviceTransport`',
+        starterNote:
+          'the Redis Streams starter keeps TCP as the default microservice path when you omit `--transport`, but this scaffold becomes runnable as soon as `REDIS_URL` points at a broker',
+        testNote:
+          '`src/app.test.ts` preserves a broker-free integration template via an in-memory transport, while generated-project verification still checks the Redis Streams entrypoint/build contract.',
       };
     case 'mqtt':
       return {
@@ -524,14 +546,20 @@ function describeMicroserviceStarter(options: Pick<BootstrapOptions, 'transport'
           '- MQTT broker: configure `MQTT_URL` in `.env` before you start the service',
           '- Topic namespace: adjust `MQTT_NAMESPACE` when you need transport-owned topics to coexist with other services on the same broker',
         ],
-        entrypointNote: '`src/app.ts` wires `MqttMicroserviceTransport` with the generated broker URL and namespace settings so the starter can own its MQTT client at runtime',
-        generatedProjectVerification: 'The generated-project verification path typechecks, builds, and tests the scaffold while asserting the MQTT starter keeps the `mqtt` dependency, `.env` contract, and transport entrypoint wiring intact.',
-        packageManagerNote: 'runtime choice stays explicit and independent from the package manager you picked; the generated manifest adds the `mqtt` dependency because MQTT transport support lives outside the base fluo packages',
+        entrypointNote:
+          '`src/app.ts` wires `MqttMicroserviceTransport` with the generated broker URL and namespace settings so the starter can own its MQTT client at runtime',
+        generatedProjectVerification:
+          'The generated-project verification path typechecks, builds, and tests the scaffold while asserting the MQTT starter keeps the `mqtt` dependency, `.env` contract, and transport entrypoint wiring intact.',
+        packageManagerNote:
+          'runtime choice stays explicit and independent from the package manager you picked; the generated manifest adds the `mqtt` dependency because MQTT transport support lives outside the base fluo packages',
         pattern: 'math.sum',
         readmeTransportLabel: 'mqtt',
-        runtimeDependencyNote: 'runtime dependency set: `@fluojs/microservices` plus `mqtt` for the broker client that `MqttMicroserviceTransport` loads at runtime',
-        starterNote: 'the MQTT starter keeps TCP as the default microservice path when you omit `--transport`, but this scaffold becomes runnable as soon as `MQTT_URL` points at a broker',
-        testNote: '`src/app.test.ts` preserves a broker-free integration template via an in-memory transport, while generated-project verification still checks the MQTT entrypoint/build contract.',
+        runtimeDependencyNote:
+          'runtime dependency set: `@fluojs/microservices` plus `mqtt` for the broker client that `MqttMicroserviceTransport` loads at runtime',
+        starterNote:
+          'the MQTT starter keeps TCP as the default microservice path when you omit `--transport`, but this scaffold becomes runnable as soon as `MQTT_URL` points at a broker',
+        testNote:
+          '`src/app.test.ts` preserves a broker-free integration template via an in-memory transport, while generated-project verification still checks the MQTT entrypoint/build contract.',
       };
     case 'grpc':
       return {
@@ -539,15 +567,21 @@ function describeMicroserviceStarter(options: Pick<BootstrapOptions, 'transport'
           '- gRPC listener: configure `GRPC_URL` in `.env` before you start the service',
           '- Protobuf contract: `proto/math.proto` stays in the generated project root and `src/app.ts` resolves it from `process.cwd()` so builds and runtime launches share the same schema path',
         ],
-        entrypointNote: '`src/app.ts` wires `GrpcMicroserviceTransport` against `proto/math.proto`, the `fluo.microservices` package, and the generated `MathService` RPC contract',
+        entrypointNote:
+          '`src/app.ts` wires `GrpcMicroserviceTransport` against `proto/math.proto`, the `fluo.microservices` package, and the generated `MathService` RPC contract',
         extraFiles: ['- `proto/math.proto` — protobuf contract for the generated `MathService.Sum` RPC'],
-        generatedProjectVerification: 'The generated-project verification path typechecks, builds, and tests the scaffold while asserting the gRPC starter keeps the protobuf file, gRPC peer dependencies, `.env` contract, and transport entrypoint wiring intact.',
-        packageManagerNote: 'runtime choice stays explicit and independent from the package manager you picked; the generated manifest adds `@grpc/grpc-js` and `@grpc/proto-loader` because gRPC transport support lives outside the base fluo packages',
+        generatedProjectVerification:
+          'The generated-project verification path typechecks, builds, and tests the scaffold while asserting the gRPC starter keeps the protobuf file, gRPC peer dependencies, `.env` contract, and transport entrypoint wiring intact.',
+        packageManagerNote:
+          'runtime choice stays explicit and independent from the package manager you picked; the generated manifest adds `@grpc/grpc-js` and `@grpc/proto-loader` because gRPC transport support lives outside the base fluo packages',
         pattern: 'MathService.Sum',
         readmeTransportLabel: 'grpc',
-        runtimeDependencyNote: 'runtime dependency set: `@fluojs/microservices` plus `@grpc/grpc-js` and `@grpc/proto-loader` for the generated protobuf-backed RPC listener',
-        starterNote: 'the gRPC starter keeps TCP as the default microservice path when you omit `--transport`, but this scaffold becomes runnable as soon as `GRPC_URL` is reachable for the generated protobuf contract',
-        testNote: '`src/app.test.ts` preserves a broker-free integration template via an in-memory transport, while generated-project verification still checks the gRPC entrypoint/build contract and the generated `proto/math.proto` file.',
+        runtimeDependencyNote:
+          'runtime dependency set: `@fluojs/microservices` plus `@grpc/grpc-js` and `@grpc/proto-loader` for the generated protobuf-backed RPC listener',
+        starterNote:
+          'the gRPC starter keeps TCP as the default microservice path when you omit `--transport`, but this scaffold becomes runnable as soon as `GRPC_URL` is reachable for the generated protobuf contract',
+        testNote:
+          '`src/app.test.ts` preserves a broker-free integration template via an in-memory transport, while generated-project verification still checks the gRPC entrypoint/build contract and the generated `proto/math.proto` file.',
       };
     case 'nats':
       return {
@@ -555,14 +589,20 @@ function describeMicroserviceStarter(options: Pick<BootstrapOptions, 'transport'
           '- NATS broker: configure `NATS_SERVERS` in `.env` before you start the service',
           '- Subject contract: keep `NATS_MESSAGE_SUBJECT` and `NATS_EVENT_SUBJECT` aligned with the peer services that share the broker namespace',
         ],
-        entrypointNote: '`src/app.ts` keeps the `nats` client plus `JSONCodec()` contract explicit; the generated wrapper creates, owns, and lifecycle-manages that client before supplying it to the concrete transport adapter',
-        generatedProjectVerification: 'The generated-project verification path typechecks, builds, and tests the scaffold while asserting the NATS starter keeps the `nats` dependency, `.env` contract, and transport entrypoint wiring intact.',
-        packageManagerNote: 'runtime choice stays explicit and independent from the package manager you picked; the generated manifest adds the `nats` client because the NATS starter depends on an external broker plus a wrapper-owned client/bootstrap pair',
+        entrypointNote:
+          '`src/app.ts` keeps the `nats` client plus `JSONCodec()` contract explicit; the generated wrapper creates, owns, and lifecycle-manages that client before supplying it to the concrete transport adapter',
+        generatedProjectVerification:
+          'The generated-project verification path typechecks, builds, and tests the scaffold while asserting the NATS starter keeps the `nats` dependency, `.env` contract, and transport entrypoint wiring intact.',
+        packageManagerNote:
+          'runtime choice stays explicit and independent from the package manager you picked; the generated manifest adds the `nats` client because the NATS starter depends on an external broker plus a wrapper-owned client/bootstrap pair',
         pattern: 'math.sum',
         readmeTransportLabel: 'nats',
-        runtimeDependencyNote: 'runtime dependency set: `@fluojs/microservices` plus `nats` for the broker client and codec that `NatsMicroserviceTransport` expects the caller to supply',
-        starterNote: 'the NATS starter keeps TCP as the default microservice path when you omit `--transport`, but this scaffold becomes runnable as soon as `NATS_SERVERS` points at a reachable broker cluster',
-        testNote: '`src/app.test.ts` preserves a broker-free integration template via an in-memory transport, while generated-project verification still checks the NATS entrypoint/build contract and import-safe lazy client bootstrap wiring.',
+        runtimeDependencyNote:
+          'runtime dependency set: `@fluojs/microservices` plus `nats` for the broker client and codec that `NatsMicroserviceTransport` expects the caller to supply',
+        starterNote:
+          'the NATS starter keeps TCP as the default microservice path when you omit `--transport`, but this scaffold becomes runnable as soon as `NATS_SERVERS` points at a reachable broker cluster',
+        testNote:
+          '`src/app.test.ts` preserves a broker-free integration template via an in-memory transport, while generated-project verification still checks the NATS entrypoint/build contract and import-safe lazy client bootstrap wiring.',
       };
     case 'kafka':
       return {
@@ -570,14 +610,20 @@ function describeMicroserviceStarter(options: Pick<BootstrapOptions, 'transport'
           '- Kafka brokers: configure `KAFKA_BROKERS` in `.env` before you start the service',
           '- Topic/group contract: `KAFKA_CLIENT_ID`, `KAFKA_CONSUMER_GROUP`, `KAFKA_MESSAGE_TOPIC`, `KAFKA_EVENT_TOPIC`, and `KAFKA_RESPONSE_TOPIC` stay explicit so the starter never hides its shared broker topology',
         ],
-        entrypointNote: '`src/app.ts` keeps the canonical `kafkajs` producer/consumer collaborator contract explicit; the generated wrapper creates, owns, and lifecycle-manages those clients before supplying them to the concrete transport adapter',
-        generatedProjectVerification: 'The generated-project verification path typechecks, builds, and tests the scaffold while asserting the Kafka starter keeps the `kafkajs` dependency, `.env` contract, and transport entrypoint wiring intact.',
-        packageManagerNote: 'runtime choice stays explicit and independent from the package manager you picked; the generated manifest adds `kafkajs` because the Kafka starter depends on an external broker plus wrapper-owned producer/consumer collaborators',
+        entrypointNote:
+          '`src/app.ts` keeps the canonical `kafkajs` producer/consumer collaborator contract explicit; the generated wrapper creates, owns, and lifecycle-manages those clients before supplying them to the concrete transport adapter',
+        generatedProjectVerification:
+          'The generated-project verification path typechecks, builds, and tests the scaffold while asserting the Kafka starter keeps the `kafkajs` dependency, `.env` contract, and transport entrypoint wiring intact.',
+        packageManagerNote:
+          'runtime choice stays explicit and independent from the package manager you picked; the generated manifest adds `kafkajs` because the Kafka starter depends on an external broker plus wrapper-owned producer/consumer collaborators',
         pattern: 'math.sum',
         readmeTransportLabel: 'kafka',
-        runtimeDependencyNote: 'runtime dependency set: `@fluojs/microservices` plus `kafkajs` for the generated producer/consumer/bootstrap contract used by `KafkaMicroserviceTransport`',
-        starterNote: 'the Kafka starter keeps TCP as the default microservice path when you omit `--transport`, but this scaffold becomes runnable as soon as `KAFKA_BROKERS` points at a reachable broker set',
-        testNote: '`src/app.test.ts` preserves a broker-free integration template via an in-memory transport, while generated-project verification still checks the Kafka entrypoint/build contract and import-safe lazy topic/client bootstrap wiring.',
+        runtimeDependencyNote:
+          'runtime dependency set: `@fluojs/microservices` plus `kafkajs` for the generated producer/consumer/bootstrap contract used by `KafkaMicroserviceTransport`',
+        starterNote:
+          'the Kafka starter keeps TCP as the default microservice path when you omit `--transport`, but this scaffold becomes runnable as soon as `KAFKA_BROKERS` points at a reachable broker set',
+        testNote:
+          '`src/app.test.ts` preserves a broker-free integration template via an in-memory transport, while generated-project verification still checks the Kafka entrypoint/build contract and import-safe lazy topic/client bootstrap wiring.',
       };
     case 'rabbitmq':
       return {
@@ -585,26 +631,36 @@ function describeMicroserviceStarter(options: Pick<BootstrapOptions, 'transport'
           '- RabbitMQ broker: configure `RABBITMQ_URL` in `.env` before you start the service',
           '- Queue contract: `RABBITMQ_MESSAGE_QUEUE`, `RABBITMQ_EVENT_QUEUE`, and `RABBITMQ_RESPONSE_QUEUE` stay explicit so the starter advertises exactly which queues and reply path it owns',
         ],
-        entrypointNote: '`src/app.ts` keeps the canonical `amqplib` connection/channel pair and publisher/consumer collaborator contract explicit; the generated wrapper creates, owns, and lifecycle-manages them before supplying collaborators to the concrete transport adapter',
-        generatedProjectVerification: 'The generated-project verification path typechecks, builds, and tests the scaffold while asserting the RabbitMQ starter keeps the `amqplib` dependency, `.env` contract, and transport entrypoint wiring intact.',
-        packageManagerNote: 'runtime choice stays explicit and independent from the package manager you picked; the generated manifest adds `amqplib` because the RabbitMQ starter depends on an external broker plus wrapper-owned publisher/consumer collaborators',
+        entrypointNote:
+          '`src/app.ts` keeps the canonical `amqplib` connection/channel pair and publisher/consumer collaborator contract explicit; the generated wrapper creates, owns, and lifecycle-manages them before supplying collaborators to the concrete transport adapter',
+        generatedProjectVerification:
+          'The generated-project verification path typechecks, builds, and tests the scaffold while asserting the RabbitMQ starter keeps the `amqplib` dependency, `.env` contract, and transport entrypoint wiring intact.',
+        packageManagerNote:
+          'runtime choice stays explicit and independent from the package manager you picked; the generated manifest adds `amqplib` because the RabbitMQ starter depends on an external broker plus wrapper-owned publisher/consumer collaborators',
         pattern: 'math.sum',
         readmeTransportLabel: 'rabbitmq',
-        runtimeDependencyNote: 'runtime dependency set: `@fluojs/microservices`, `amqplib`, and `@types/amqplib` for the generated queue client/bootstrap contract used by `RabbitMqMicroserviceTransport`',
-        starterNote: 'the RabbitMQ starter keeps TCP as the default microservice path when you omit `--transport`, but this scaffold becomes runnable as soon as `RABBITMQ_URL` points at a reachable broker',
-        testNote: '`src/app.test.ts` preserves a broker-free integration template via an in-memory transport, while generated-project verification still checks the RabbitMQ entrypoint/build contract and import-safe lazy queue/bootstrap wiring.',
+        runtimeDependencyNote:
+          'runtime dependency set: `@fluojs/microservices`, `amqplib`, and `@types/amqplib` for the generated queue client/bootstrap contract used by `RabbitMqMicroserviceTransport`',
+        starterNote:
+          'the RabbitMQ starter keeps TCP as the default microservice path when you omit `--transport`, but this scaffold becomes runnable as soon as `RABBITMQ_URL` points at a reachable broker',
+        testNote:
+          '`src/app.test.ts` preserves a broker-free integration template via an in-memory transport, while generated-project verification still checks the RabbitMQ entrypoint/build contract and import-safe lazy queue/bootstrap wiring.',
       };
     default:
       return {
         configLines: ['- Local TCP listener: configure `MICROSERVICE_HOST` and `MICROSERVICE_PORT` in `.env`'],
-        entrypointNote: '`src/app.ts` wires `TcpMicroserviceTransport` directly with the generated host/port environment settings',
-        generatedProjectVerification: 'The generated-project verification path typechecks, builds, and tests the scaffold while asserting the TCP starter keeps the default `.env` contract and transport entrypoint wiring intact.',
+        entrypointNote:
+          '`src/app.ts` wires `TcpMicroserviceTransport` directly with the generated host/port environment settings',
+        generatedProjectVerification:
+          'The generated-project verification path typechecks, builds, and tests the scaffold while asserting the TCP starter keeps the default `.env` contract and transport entrypoint wiring intact.',
         packageManagerNote: 'transport choice stays explicit and is independent from the package manager you picked',
         pattern: 'math.sum',
         readmeTransportLabel: 'tcp',
-        runtimeDependencyNote: 'runtime dependency set: `@fluojs/microservices` with no extra transport peer dependencies beyond the base fluo packages',
+        runtimeDependencyNote:
+          'runtime dependency set: `@fluojs/microservices` with no extra transport peer dependencies beyond the base fluo packages',
         starterNote: 'TCP remains the simplest default microservice path when you omit `--transport`.',
-        testNote: '`src/app.test.ts` preserves a broker-free integration template via an in-memory transport that matches the generated message pattern contract.',
+        testNote:
+          '`src/app.test.ts` preserves a broker-free integration template via an in-memory transport that matches the generated message pattern contract.',
       };
   }
 }
@@ -615,9 +671,7 @@ function createMicroserviceResponseExpectation(options: Pick<BootstrapOptions, '
 
 function createMicroserviceProjectReadme(options: BootstrapOptions): string {
   const starter = describeMicroserviceStarter(options);
-  const extraFilesSection = starter.extraFiles?.length
-    ? `${starter.extraFiles.join('\n')}\n`
-    : '';
+  const extraFilesSection = starter.extraFiles?.length ? `${starter.extraFiles.join('\n')}\n` : '';
 
   return `# ${options.projectName}
 
@@ -927,14 +981,13 @@ export default {
 `;
   }
 
-  const portExpression = options.runtime === 'bun'
-    ? "Bun.env.PORT ?? '3000'"
-    : "process.env.PORT ?? '3000'";
+  const portExpression = options.runtime === 'bun' ? "Bun.env.PORT ?? '3000'" : "process.env.PORT ?? '3000'";
 
   if (options.runtime === 'node') {
-    const platformImports = starter.packageName === '@fluojs/platform-nodejs'
-      ? `import { ${starter.adapterFactory}, createConsoleApplicationLogger, createNodeShutdownSignalRegistration } from '@fluojs/platform-nodejs';`
-      : `import { ${starter.adapterFactory} } from '${starter.packageName}';
+    const platformImports =
+      starter.packageName === '@fluojs/platform-nodejs'
+        ? `import { ${starter.adapterFactory}, createConsoleApplicationLogger, createNodeShutdownSignalRegistration } from '@fluojs/platform-nodejs';`
+        : `import { ${starter.adapterFactory} } from '${starter.packageName}';
 import { createConsoleApplicationLogger, createNodeShutdownSignalRegistration } from '@fluojs/platform-nodejs';`;
     return `import '@fluojs/core/metadata-preload';
 ${platformImports}
@@ -954,15 +1007,10 @@ await app.listen();
 `;
   }
 
-  const hostShutdownRegistration = options.runtime === 'bun'
-    ? ', createBunShutdownSignalRegistration'
-    : '';
-  const adapterOptions = options.runtime === 'bun'
-    ? '{ port, shutdownTimeoutMs: 30_000 }'
-    : '{ port }';
-  const shutdownRegistration = options.runtime === 'bun'
-    ? '\n  shutdownRegistration: createBunShutdownSignalRegistration(),'
-    : '';
+  const hostShutdownRegistration = options.runtime === 'bun' ? ', createBunShutdownSignalRegistration' : '';
+  const adapterOptions = options.runtime === 'bun' ? '{ port, shutdownTimeoutMs: 30_000 }' : '{ port }';
+  const shutdownRegistration =
+    options.runtime === 'bun' ? '\n  shutdownRegistration: createBunShutdownSignalRegistration(),' : '';
 
   return `import '@fluojs/core/metadata-preload';
 import { ${starter.adapterFactory}${hostShutdownRegistration} } from '${starter.packageName}';
@@ -2326,7 +2374,10 @@ function createEnvFile(bootstrapPlan: ResolvedBootstrapPlan): string | undefined
     return undefined;
   }
 
-  if (bootstrapPlan.profile.id === 'microservice-node-none-tcp' || bootstrapPlan.profile.id === 'mixed-node-fastify-tcp') {
+  if (
+    bootstrapPlan.profile.id === 'microservice-node-none-tcp' ||
+    bootstrapPlan.profile.id === 'mixed-node-fastify-tcp'
+  ) {
     return `MICROSERVICE_HOST=127.0.0.1
 MICROSERVICE_PORT=4000
 PORT=3000
@@ -2421,8 +2472,9 @@ function emitSharedScaffoldFiles(
   const sharedFiles: ScaffoldFile[] = [
     { content: createProjectPackageJson(options, bootstrapPlan, releaseVersion, packageSpecs), path: 'package.json' },
     {
-      content: createProjectReadme(options, bootstrapPlan)
-        + (bootstrapPlan.schema.runtime === 'node'
+      content:
+        createProjectReadme(options, bootstrapPlan) +
+        (bootstrapPlan.schema.runtime === 'node'
           ? '\n## Node.js support\n\nRequires Node.js `>=24.11.0 <27` for the Babel 8 compiler toolchain. Use latest Node 24 LTS for local development, CI, and container images. Node builds target `node24` and use `@types/node@^24.0.0`.\n'
           : ''),
       path: 'README.md',
@@ -2479,37 +2531,38 @@ function emitScaffoldFilesForRecipe(options: BootstrapOptions, recipeId: Starter
   }
 
   if (
-    recipeId === 'application-bun-bun-http'
-    || recipeId === 'application-cloudflare-workers-cloudflare-workers-http'
-    || recipeId === 'application-node-fastify-http'
-    || recipeId === 'application-node-express-http'
-    || recipeId === 'application-node-nodejs-http'
+    recipeId === 'application-bun-bun-http' ||
+    recipeId === 'application-cloudflare-workers-cloudflare-workers-http' ||
+    recipeId === 'application-node-fastify-http' ||
+    recipeId === 'application-node-express-http' ||
+    recipeId === 'application-node-nodejs-http'
   ) {
     return emitApplicationScaffoldFiles(options);
   }
 
   if (
-    recipeId === 'microservice-node-none-tcp'
-    || recipeId === 'microservice-node-none-redis-streams'
-    || recipeId === 'microservice-node-none-mqtt'
-    || recipeId === 'microservice-node-none-grpc'
-    || recipeId === 'microservice-node-none-nats'
-    || recipeId === 'microservice-node-none-kafka'
-    || recipeId === 'microservice-node-none-rabbitmq'
+    recipeId === 'microservice-node-none-tcp' ||
+    recipeId === 'microservice-node-none-redis-streams' ||
+    recipeId === 'microservice-node-none-mqtt' ||
+    recipeId === 'microservice-node-none-grpc' ||
+    recipeId === 'microservice-node-none-nats' ||
+    recipeId === 'microservice-node-none-kafka' ||
+    recipeId === 'microservice-node-none-rabbitmq'
   ) {
-    const transport = recipeId === 'microservice-node-none-redis-streams'
-      ? 'redis-streams'
-      : recipeId === 'microservice-node-none-mqtt'
-        ? 'mqtt'
-        : recipeId === 'microservice-node-none-nats'
-          ? 'nats'
-          : recipeId === 'microservice-node-none-kafka'
-            ? 'kafka'
-            : recipeId === 'microservice-node-none-rabbitmq'
-              ? 'rabbitmq'
-        : recipeId === 'microservice-node-none-grpc'
-          ? 'grpc'
-          : 'tcp';
+    const transport =
+      recipeId === 'microservice-node-none-redis-streams'
+        ? 'redis-streams'
+        : recipeId === 'microservice-node-none-mqtt'
+          ? 'mqtt'
+          : recipeId === 'microservice-node-none-nats'
+            ? 'nats'
+            : recipeId === 'microservice-node-none-kafka'
+              ? 'kafka'
+              : recipeId === 'microservice-node-none-rabbitmq'
+                ? 'rabbitmq'
+                : recipeId === 'microservice-node-none-grpc'
+                  ? 'grpc'
+                  : 'tcp';
     const files: ScaffoldFile[] = [
       { content: createMicroserviceAppFile({ transport }), path: 'src/app.ts' },
       { content: createMicroserviceMainFile(), path: 'src/main.ts' },
@@ -2570,10 +2623,7 @@ function buildScaffoldFiles(
  * @param importMetaUrl Optional URL of the importing module for relative path resolution.
  * @returns A promise that resolves when the project has been scaffolded.
  */
-export async function scaffoldBootstrapApp(
-  options: BootstrapOptions,
-  importMetaUrl = import.meta.url,
-): Promise<void> {
+export async function scaffoldBootstrapApp(options: BootstrapOptions, importMetaUrl = import.meta.url): Promise<void> {
   const targetDirectory = resolve(options.targetDirectory);
   const releaseVersion = readOwnPackageVersion(importMetaUrl);
   const bootstrapPlan = resolveBootstrapPlan(options);
@@ -2586,7 +2636,7 @@ export async function scaffoldBootstrapApp(
     if (existingFiles.length > 0) {
       throw new Error(
         `Target directory "${targetDirectory}" is not empty. ` +
-        'Remove the existing files or use --force to overwrite.',
+          'Remove the existing files or use --force to overwrite.',
       );
     }
   }
@@ -2603,13 +2653,25 @@ export async function scaffoldBootstrapApp(
     await installDependencies(targetDirectory, options.packageManager);
     if (bootstrapPlan.profile.id === 'application-node-fastify-react-vite-ssr') {
       const { runTypegenCommand } = await import('../commands/typegen.js');
-      const exit = await runTypegenCommand([
-        'src/app.ts', '--export', 'AppModule', '--options', 'applicationOptions',
-        '--tsconfig', 'tsconfig.json', '--output', 'src/generated/react-pages.ts',
-      ], { cwd: targetDirectory });
+      const exit = await runTypegenCommand(
+        [
+          'src/app.ts',
+          '--export',
+          'AppModule',
+          '--options',
+          'applicationOptions',
+          '--tsconfig',
+          'tsconfig.json',
+          '--output',
+          'src/generated/react-pages.ts',
+        ],
+        { cwd: targetDirectory },
+      );
       if (exit !== 0) {
         const { TypegenCommandError } = await import('../commands/typegen-options.js');
-        throw new TypegenCommandError('Initial React contracts could not be generated. Correct the reported source diagnostic and run the generated typegen script.');
+        throw new TypegenCommandError(
+          'Initial React contracts could not be generated. Correct the reported source diagnostic and run the generated typegen script.',
+        );
       }
     }
   }

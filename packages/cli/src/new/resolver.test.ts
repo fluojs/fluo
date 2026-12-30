@@ -43,10 +43,12 @@ describe('resolveBootstrapSchema', () => {
 
 describe('resolveBootstrapPlan', () => {
   it('locks the shipped starter registry to the current fourteen supported matrix profiles', () => {
-    expect(STARTER_PROFILE_REGISTRY.map((profile) => ({
-      id: profile.id,
-      schema: profile.schema,
-    }))).toEqual([
+    expect(
+      STARTER_PROFILE_REGISTRY.map((profile) => ({
+        id: profile.id,
+        schema: profile.schema,
+      })),
+    ).toEqual([
       {
         id: 'application-bun-bun-http',
         schema: {
@@ -259,11 +261,7 @@ describe('resolveBootstrapPlan', () => {
           '@fluojs/platform-nodejs',
           '@fluojs/runtime',
         ],
-        devDependencies: [
-          '@fluojs/cli',
-          '@fluojs/testing',
-          '@fluojs/vite',
-        ],
+        devDependencies: ['@fluojs/cli', '@fluojs/testing', '@fluojs/vite'],
       },
       emitter: {
         platform: 'fastify',
@@ -286,34 +284,30 @@ describe('resolveBootstrapPlan', () => {
     expect(plan.profile.id).toBe('application-node-fastify-react-vite-ssr');
     expect(plan.profile.starter).toBe('react-vite-ssr');
     expect(plan.schema).toEqual(DEFAULT_BOOTSTRAP_SCHEMA);
-    expect(plan.dependencies.dependencies).toEqual(expect.arrayContaining([
-      '@fluojs/react',
-      'react',
-      'react-dom',
-    ]));
-    expect(plan.dependencies.devDependencies).toEqual(expect.arrayContaining([
-      '@playwright/test',
-      '@types/react',
-      '@types/react-dom',
-    ]));
-  });
-
-  it('rejects the React SSR + Vite starter when combined with an incompatible runtime', () => {
-    expect(() => resolveBootstrapPlan({
-      packageManager: 'pnpm',
-      runtime: 'bun',
-      starter: 'react-vite-ssr',
-    })).toThrow(
-      'The React SSR + Vite starter requires application/node/http/fastify/standard/single-package.',
+    expect(plan.dependencies.dependencies).toEqual(expect.arrayContaining(['@fluojs/react', 'react', 'react-dom']));
+    expect(plan.dependencies.devDependencies).toEqual(
+      expect.arrayContaining(['@playwright/test', '@types/react', '@types/react-dom']),
     );
   });
 
+  it('rejects the React SSR + Vite starter when combined with an incompatible runtime', () => {
+    expect(() =>
+      resolveBootstrapPlan({
+        packageManager: 'pnpm',
+        runtime: 'bun',
+        starter: 'react-vite-ssr',
+      }),
+    ).toThrow('The React SSR + Vite starter requires application/node/http/fastify/standard/single-package.');
+  });
+
   it('resolves the Bun application starter as a first-class HTTP path', () => {
-    expect(resolveBootstrapPlan({
-      packageManager: 'pnpm' as const,
-      runtime: 'bun',
-      shape: 'application',
-    })).toEqual({
+    expect(
+      resolveBootstrapPlan({
+        packageManager: 'pnpm' as const,
+        runtime: 'bun',
+        shape: 'application',
+      }),
+    ).toEqual({
       dependencies: {
         dependencies: [
           '@fluojs/config',
@@ -324,11 +318,7 @@ describe('resolveBootstrapPlan', () => {
           '@fluojs/platform-bun',
           '@fluojs/runtime',
         ],
-        devDependencies: [
-          '@fluojs/cli',
-          '@fluojs/testing',
-          '@fluojs/vite',
-        ],
+        devDependencies: ['@fluojs/cli', '@fluojs/testing', '@fluojs/vite'],
       },
       emitter: {
         platform: 'bun',
@@ -353,26 +343,36 @@ describe('resolveBootstrapPlan', () => {
   });
 
   it('rejects the retired Deno runtime and platform with the support-ended migration direction', () => {
-    expect(() => Reflect.apply(resolveBootstrapPlan, undefined, [{
-      packageManager: 'pnpm' as const,
-      runtime: 'deno',
-      shape: 'application',
-    }])).toThrow('https://github.com/fluojs/fluo/blob/main/docs/getting-started/migrate-from-deno.md');
+    expect(() =>
+      Reflect.apply(resolveBootstrapPlan, undefined, [
+        {
+          packageManager: 'pnpm' as const,
+          runtime: 'deno',
+          shape: 'application',
+        },
+      ]),
+    ).toThrow('https://github.com/fluojs/fluo/blob/main/docs/getting-started/migrate-from-deno.md');
 
-    expect(() => Reflect.apply(resolveBootstrapPlan, undefined, [{
-      packageManager: 'pnpm' as const,
-      platform: 'deno',
-      runtime: 'node',
-      shape: 'application',
-    }])).toThrow('https://github.com/fluojs/fluo/blob/main/docs/getting-started/migrate-from-deno.md');
+    expect(() =>
+      Reflect.apply(resolveBootstrapPlan, undefined, [
+        {
+          packageManager: 'pnpm' as const,
+          platform: 'deno',
+          runtime: 'node',
+          shape: 'application',
+        },
+      ]),
+    ).toThrow('https://github.com/fluojs/fluo/blob/main/docs/getting-started/migrate-from-deno.md');
   });
 
   it('resolves the Cloudflare Workers application starter as a first-class HTTP path', () => {
-    expect(resolveBootstrapPlan({
-      packageManager: 'pnpm' as const,
-      runtime: 'cloudflare-workers',
-      shape: 'application',
-    })).toEqual({
+    expect(
+      resolveBootstrapPlan({
+        packageManager: 'pnpm' as const,
+        runtime: 'cloudflare-workers',
+        shape: 'application',
+      }),
+    ).toEqual({
       dependencies: {
         dependencies: [
           '@fluojs/core',
@@ -382,11 +382,7 @@ describe('resolveBootstrapPlan', () => {
           '@fluojs/platform-cloudflare-workers',
           '@fluojs/runtime',
         ],
-        devDependencies: [
-          '@fluojs/cli',
-          '@fluojs/testing',
-          '@fluojs/vite',
-        ],
+        devDependencies: ['@fluojs/cli', '@fluojs/testing', '@fluojs/vite'],
       },
       emitter: {
         platform: 'cloudflare-workers',
@@ -411,26 +407,30 @@ describe('resolveBootstrapPlan', () => {
   });
 
   it('accepts explicit Fastify HTTP shape flags without changing the compatibility baseline', () => {
-    expect(resolveBootstrapPlan({
-      packageManager: 'pnpm' as const,
-      platform: 'fastify',
-      runtime: 'node',
-      shape: 'application',
-      tooling: 'standard',
-      topology: {
-        deferred: true,
-        mode: 'single-package',
-      },
-      transport: 'http',
-    })).toEqual(resolveBootstrapPlan({ packageManager: 'pnpm' as const }));
+    expect(
+      resolveBootstrapPlan({
+        packageManager: 'pnpm' as const,
+        platform: 'fastify',
+        runtime: 'node',
+        shape: 'application',
+        tooling: 'standard',
+        topology: {
+          deferred: true,
+          mode: 'single-package',
+        },
+        transport: 'http',
+      }),
+    ).toEqual(resolveBootstrapPlan({ packageManager: 'pnpm' as const }));
   });
 
   it('resolves the Express application starter as a first-class HTTP path', () => {
-    expect(resolveBootstrapPlan({
-      packageManager: 'pnpm' as const,
-      platform: 'express',
-      shape: 'application',
-    })).toEqual({
+    expect(
+      resolveBootstrapPlan({
+        packageManager: 'pnpm' as const,
+        platform: 'express',
+        shape: 'application',
+      }),
+    ).toEqual({
       dependencies: {
         dependencies: [
           '@fluojs/config',
@@ -442,11 +442,7 @@ describe('resolveBootstrapPlan', () => {
           '@fluojs/platform-nodejs',
           '@fluojs/runtime',
         ],
-        devDependencies: [
-          '@fluojs/cli',
-          '@fluojs/testing',
-          '@fluojs/vite',
-        ],
+        devDependencies: ['@fluojs/cli', '@fluojs/testing', '@fluojs/vite'],
       },
       emitter: {
         platform: 'express',
@@ -471,11 +467,13 @@ describe('resolveBootstrapPlan', () => {
   });
 
   it('resolves the raw Node.js application starter as a first-class HTTP path', () => {
-    expect(resolveBootstrapPlan({
-      packageManager: 'pnpm' as const,
-      platform: 'nodejs',
-      shape: 'application',
-    })).toEqual({
+    expect(
+      resolveBootstrapPlan({
+        packageManager: 'pnpm' as const,
+        platform: 'nodejs',
+        shape: 'application',
+      }),
+    ).toEqual({
       dependencies: {
         dependencies: [
           '@fluojs/config',
@@ -486,11 +484,7 @@ describe('resolveBootstrapPlan', () => {
           '@fluojs/platform-nodejs',
           '@fluojs/runtime',
         ],
-        devDependencies: [
-          '@fluojs/cli',
-          '@fluojs/testing',
-          '@fluojs/vite',
-        ],
+        devDependencies: ['@fluojs/cli', '@fluojs/testing', '@fluojs/vite'],
       },
       emitter: {
         platform: 'nodejs',
@@ -524,23 +518,15 @@ describe('resolveBootstrapPlan', () => {
   });
 
   it('resolves the runnable TCP microservice starter as a first-class path', () => {
-    expect(resolveBootstrapPlan({
-      packageManager: 'pnpm' as const,
-      shape: 'microservice',
-    })).toEqual({
+    expect(
+      resolveBootstrapPlan({
+        packageManager: 'pnpm' as const,
+        shape: 'microservice',
+      }),
+    ).toEqual({
       dependencies: {
-        dependencies: [
-          '@fluojs/config',
-          '@fluojs/core',
-          '@fluojs/di',
-          '@fluojs/microservices',
-          '@fluojs/runtime',
-        ],
-        devDependencies: [
-          '@fluojs/cli',
-          '@fluojs/testing',
-          '@fluojs/vite',
-        ],
+        dependencies: ['@fluojs/config', '@fluojs/core', '@fluojs/di', '@fluojs/microservices', '@fluojs/runtime'],
+        devDependencies: ['@fluojs/cli', '@fluojs/testing', '@fluojs/vite'],
       },
       emitter: {
         platform: 'none',
@@ -565,12 +551,14 @@ describe('resolveBootstrapPlan', () => {
   });
 
   it('resolves the Redis Streams microservice starter as a first-class path', () => {
-    expect(resolveBootstrapPlan({
-      packageManager: 'pnpm' as const,
-      platform: 'none',
-      shape: 'microservice',
-      transport: 'redis-streams',
-    })).toEqual({
+    expect(
+      resolveBootstrapPlan({
+        packageManager: 'pnpm' as const,
+        platform: 'none',
+        shape: 'microservice',
+        transport: 'redis-streams',
+      }),
+    ).toEqual({
       dependencies: {
         dependencies: [
           '@fluojs/config',
@@ -580,11 +568,7 @@ describe('resolveBootstrapPlan', () => {
           '@fluojs/runtime',
           'ioredis',
         ],
-        devDependencies: [
-          '@fluojs/cli',
-          '@fluojs/testing',
-          '@fluojs/vite',
-        ],
+        devDependencies: ['@fluojs/cli', '@fluojs/testing', '@fluojs/vite'],
       },
       emitter: {
         platform: 'none',
@@ -609,12 +593,14 @@ describe('resolveBootstrapPlan', () => {
   });
 
   it('resolves the MQTT microservice starter as a first-class path', () => {
-    expect(resolveBootstrapPlan({
-      packageManager: 'pnpm' as const,
-      platform: 'none',
-      shape: 'microservice',
-      transport: 'mqtt',
-    })).toEqual({
+    expect(
+      resolveBootstrapPlan({
+        packageManager: 'pnpm' as const,
+        platform: 'none',
+        shape: 'microservice',
+        transport: 'mqtt',
+      }),
+    ).toEqual({
       dependencies: {
         dependencies: [
           '@fluojs/config',
@@ -624,11 +610,7 @@ describe('resolveBootstrapPlan', () => {
           '@fluojs/runtime',
           'mqtt',
         ],
-        devDependencies: [
-          '@fluojs/cli',
-          '@fluojs/testing',
-          '@fluojs/vite',
-        ],
+        devDependencies: ['@fluojs/cli', '@fluojs/testing', '@fluojs/vite'],
       },
       emitter: {
         platform: 'none',
@@ -653,12 +635,14 @@ describe('resolveBootstrapPlan', () => {
   });
 
   it('resolves the gRPC microservice starter as a first-class path', () => {
-    expect(resolveBootstrapPlan({
-      packageManager: 'pnpm' as const,
-      platform: 'none',
-      shape: 'microservice',
-      transport: 'grpc',
-    })).toEqual({
+    expect(
+      resolveBootstrapPlan({
+        packageManager: 'pnpm' as const,
+        platform: 'none',
+        shape: 'microservice',
+        transport: 'grpc',
+      }),
+    ).toEqual({
       dependencies: {
         dependencies: [
           '@fluojs/config',
@@ -669,11 +653,7 @@ describe('resolveBootstrapPlan', () => {
           '@grpc/grpc-js',
           '@grpc/proto-loader',
         ],
-        devDependencies: [
-          '@fluojs/cli',
-          '@fluojs/testing',
-          '@fluojs/vite',
-        ],
+        devDependencies: ['@fluojs/cli', '@fluojs/testing', '@fluojs/vite'],
       },
       emitter: {
         platform: 'none',
@@ -698,12 +678,14 @@ describe('resolveBootstrapPlan', () => {
   });
 
   it('resolves the NATS microservice starter as a first-class path', () => {
-    expect(resolveBootstrapPlan({
-      packageManager: 'pnpm' as const,
-      platform: 'none',
-      shape: 'microservice',
-      transport: 'nats',
-    })).toEqual({
+    expect(
+      resolveBootstrapPlan({
+        packageManager: 'pnpm' as const,
+        platform: 'none',
+        shape: 'microservice',
+        transport: 'nats',
+      }),
+    ).toEqual({
       dependencies: {
         dependencies: [
           '@fluojs/config',
@@ -713,11 +695,7 @@ describe('resolveBootstrapPlan', () => {
           '@fluojs/runtime',
           'nats',
         ],
-        devDependencies: [
-          '@fluojs/cli',
-          '@fluojs/testing',
-          '@fluojs/vite',
-        ],
+        devDependencies: ['@fluojs/cli', '@fluojs/testing', '@fluojs/vite'],
       },
       emitter: {
         platform: 'none',
@@ -742,12 +720,14 @@ describe('resolveBootstrapPlan', () => {
   });
 
   it('resolves the Kafka microservice starter as a first-class path', () => {
-    expect(resolveBootstrapPlan({
-      packageManager: 'pnpm' as const,
-      platform: 'none',
-      shape: 'microservice',
-      transport: 'kafka',
-    })).toEqual({
+    expect(
+      resolveBootstrapPlan({
+        packageManager: 'pnpm' as const,
+        platform: 'none',
+        shape: 'microservice',
+        transport: 'kafka',
+      }),
+    ).toEqual({
       dependencies: {
         dependencies: [
           '@fluojs/config',
@@ -757,11 +737,7 @@ describe('resolveBootstrapPlan', () => {
           '@fluojs/runtime',
           'kafkajs',
         ],
-        devDependencies: [
-          '@fluojs/cli',
-          '@fluojs/testing',
-          '@fluojs/vite',
-        ],
+        devDependencies: ['@fluojs/cli', '@fluojs/testing', '@fluojs/vite'],
       },
       emitter: {
         platform: 'none',
@@ -786,12 +762,14 @@ describe('resolveBootstrapPlan', () => {
   });
 
   it('resolves the RabbitMQ microservice starter as a first-class path', () => {
-    expect(resolveBootstrapPlan({
-      packageManager: 'pnpm' as const,
-      platform: 'none',
-      shape: 'microservice',
-      transport: 'rabbitmq',
-    })).toEqual({
+    expect(
+      resolveBootstrapPlan({
+        packageManager: 'pnpm' as const,
+        platform: 'none',
+        shape: 'microservice',
+        transport: 'rabbitmq',
+      }),
+    ).toEqual({
       dependencies: {
         dependencies: [
           '@fluojs/config',
@@ -801,12 +779,7 @@ describe('resolveBootstrapPlan', () => {
           '@fluojs/runtime',
           'amqplib',
         ],
-        devDependencies: [
-          '@fluojs/cli',
-          '@fluojs/testing',
-          '@fluojs/vite',
-          '@types/amqplib',
-        ],
+        devDependencies: ['@fluojs/cli', '@fluojs/testing', '@fluojs/vite', '@types/amqplib'],
       },
       emitter: {
         platform: 'none',
@@ -831,10 +804,12 @@ describe('resolveBootstrapPlan', () => {
   });
 
   it('resolves the mixed starter as one HTTP app with an attached TCP microservice', () => {
-    expect(resolveBootstrapPlan({
-      packageManager: 'pnpm' as const,
-      shape: 'mixed',
-    })).toEqual({
+    expect(
+      resolveBootstrapPlan({
+        packageManager: 'pnpm' as const,
+        shape: 'mixed',
+      }),
+    ).toEqual({
       dependencies: {
         dependencies: [
           '@fluojs/config',
@@ -847,11 +822,7 @@ describe('resolveBootstrapPlan', () => {
           '@fluojs/platform-nodejs',
           '@fluojs/runtime',
         ],
-        devDependencies: [
-          '@fluojs/cli',
-          '@fluojs/testing',
-          '@fluojs/vite',
-        ],
+        devDependencies: ['@fluojs/cli', '@fluojs/testing', '@fluojs/vite'],
       },
       emitter: {
         platform: 'fastify',
@@ -876,35 +847,39 @@ describe('resolveBootstrapPlan', () => {
   });
 
   it('rejects selecting the HTTP transport for the microservice shape', () => {
-    expect(() => resolveBootstrapPlan({
-      packageManager: 'pnpm' as const,
-      platform: 'none',
-      runtime: 'node',
-      shape: 'microservice',
-      tooling: 'standard',
-      topology: {
-        deferred: true,
-        mode: 'single-package',
-      },
-      transport: 'http',
-    })).toThrow(
+    expect(() =>
+      resolveBootstrapPlan({
+        packageManager: 'pnpm' as const,
+        platform: 'none',
+        runtime: 'node',
+        shape: 'microservice',
+        tooling: 'standard',
+        topology: {
+          deferred: true,
+          mode: 'single-package',
+        },
+        transport: 'http',
+      }),
+    ).toThrow(
       'Unsupported bootstrap schema "microservice/node/http/none/standard/single-package". Microservice starters require a transport-aware microservice transport such as tcp, redis-streams, mqtt, grpc, nats, kafka, or rabbitmq.',
     );
   });
 
   it('rejects application transport expansion outside the HTTP starter matrix', () => {
-    expect(() => resolveBootstrapPlan({
-      packageManager: 'pnpm' as const,
-      platform: 'fastify',
-      runtime: 'node',
-      shape: 'application',
-      tooling: 'standard',
-      topology: {
-        deferred: true,
-        mode: 'single-package',
-      },
-      transport: 'tcp',
-    })).toThrow(
+    expect(() =>
+      resolveBootstrapPlan({
+        packageManager: 'pnpm' as const,
+        platform: 'fastify',
+        runtime: 'node',
+        shape: 'application',
+        tooling: 'standard',
+        topology: {
+          deferred: true,
+          mode: 'single-package',
+        },
+        transport: 'tcp',
+      }),
+    ).toThrow(
       'Unsupported bootstrap schema "application/node/tcp/fastify/standard/single-package". Application starters currently require the HTTP transport across the Fastify, Express, raw Node.js, Bun, and Cloudflare Workers starter profiles.',
     );
   });
@@ -916,52 +891,58 @@ describe('resolveBootstrapPlan', () => {
   });
 
   it('rejects unsupported mixed transports while keeping the mixed contract narrow', () => {
-    expect(() => resolveBootstrapPlan({
-      packageManager: 'pnpm' as const,
-      platform: 'fastify',
-      runtime: 'node',
-      shape: 'mixed',
-      tooling: 'standard',
-      topology: {
-        deferred: true,
-        mode: 'single-package',
-      },
-      transport: 'kafka',
-    })).toThrow(
+    expect(() =>
+      resolveBootstrapPlan({
+        packageManager: 'pnpm' as const,
+        platform: 'fastify',
+        runtime: 'node',
+        shape: 'mixed',
+        tooling: 'standard',
+        topology: {
+          deferred: true,
+          mode: 'single-package',
+        },
+        transport: 'kafka',
+      }),
+    ).toThrow(
       'Unsupported bootstrap schema "mixed/node/kafka/fastify/standard/single-package". The first mixed starter currently supports only the attached TCP microservice contract.',
     );
   });
 
   it('rejects unsupported topology or runtime combinations until later issues extend the matrix', () => {
-    expect(() => resolveBootstrapPlan({
-      packageManager: 'pnpm' as const,
-      runtime: 'node',
-      shape: 'application',
-      tooling: 'standard',
-      topology: {
-        deferred: false,
-        mode: 'single-package',
-      },
-      transport: 'http',
-      platform: 'fastify',
-    })).toThrow(
+    expect(() =>
+      resolveBootstrapPlan({
+        packageManager: 'pnpm' as const,
+        runtime: 'node',
+        shape: 'application',
+        tooling: 'standard',
+        topology: {
+          deferred: false,
+          mode: 'single-package',
+        },
+        transport: 'http',
+        platform: 'fastify',
+      }),
+    ).toThrow(
       'Unsupported bootstrap schema "application/node/http/fastify/standard/single-package". The current compatibility baseline supports the standard single-package Node + Fastify/Express/raw Node.js HTTP starters, Bun/Cloudflare Workers HTTP starters, the tcp/redis-streams/nats/kafka/rabbitmq/mqtt/grpc microservice starters, and the mixed single-package starter.',
     );
   });
 
   it('rejects unsupported mixed topology expansions until a later issue adds them', () => {
-    expect(() => resolveBootstrapPlan({
-      packageManager: 'pnpm' as const,
-      platform: 'fastify',
-      runtime: 'node',
-      shape: 'mixed',
-      tooling: 'standard',
-      topology: {
-        deferred: false,
-        mode: 'single-package',
-      },
-      transport: 'tcp',
-    })).toThrow(
+    expect(() =>
+      resolveBootstrapPlan({
+        packageManager: 'pnpm' as const,
+        platform: 'fastify',
+        runtime: 'node',
+        shape: 'mixed',
+        tooling: 'standard',
+        topology: {
+          deferred: false,
+          mode: 'single-package',
+        },
+        transport: 'tcp',
+      }),
+    ).toThrow(
       'Unsupported bootstrap schema "mixed/node/tcp/fastify/standard/single-package". The current compatibility baseline supports the standard single-package Node + Fastify/Express/raw Node.js HTTP starters, Bun/Cloudflare Workers HTTP starters, the tcp/redis-streams/nats/kafka/rabbitmq/mqtt/grpc microservice starters, and the mixed single-package starter.',
     );
   });

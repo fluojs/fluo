@@ -1,6 +1,16 @@
 import { type ChildProcess, spawnSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
-import { chmodSync, existsSync, type FSWatcher, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  type FSWatcher,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { PassThrough } from 'node:stream';
@@ -16,11 +26,7 @@ import { CliPromptCancelledError, runCli as runCliImplementation } from './index
 const createdDirectories: string[] = [];
 const cliPackageDirectory = dirname(fileURLToPath(import.meta.url));
 
-const inspectFixtureModulePath = join(
-  dirname(fileURLToPath(import.meta.url)),
-  'fixtures',
-  'inspect-app.module.mjs',
-);
+const inspectFixtureModulePath = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'inspect-app.module.mjs');
 const inspectTypeScriptFixtureModulePath = join(
   dirname(fileURLToPath(import.meta.url)),
   'fixtures',
@@ -38,17 +44,77 @@ const updateCheckEnv: NodeJS.ProcessEnv = {
 
 // Public vocabulary from the README; do not derive this oracle from the implementation manifest.
 const expectedGenerators = [
-  { kind: 'controller', aliases: ['co'], wiring: 'auto', file: 'src/users/user.controller.ts', symbol: 'UserController', array: 'controllers' },
+  {
+    kind: 'controller',
+    aliases: ['co'],
+    wiring: 'auto',
+    file: 'src/users/user.controller.ts',
+    symbol: 'UserController',
+    array: 'controllers',
+  },
   { kind: 'e2e', aliases: [], wiring: 'manual', file: 'test/user.e2e.test.ts', symbol: 'Test.createApp' },
-  { kind: 'guard', aliases: ['gu'], wiring: 'auto', file: 'src/users/user.guard.ts', symbol: 'UserGuard', array: 'providers' },
-  { kind: 'interceptor', aliases: ['in'], wiring: 'auto', file: 'src/users/user.interceptor.ts', symbol: 'UserInterceptor', array: 'providers' },
-  { kind: 'middleware', aliases: ['mi'], wiring: 'auto', file: 'src/users/user.middleware.ts', symbol: 'UserMiddleware', array: 'middleware' },
+  {
+    kind: 'guard',
+    aliases: ['gu'],
+    wiring: 'auto',
+    file: 'src/users/user.guard.ts',
+    symbol: 'UserGuard',
+    array: 'providers',
+  },
+  {
+    kind: 'interceptor',
+    aliases: ['in'],
+    wiring: 'auto',
+    file: 'src/users/user.interceptor.ts',
+    symbol: 'UserInterceptor',
+    array: 'providers',
+  },
+  {
+    kind: 'middleware',
+    aliases: ['mi'],
+    wiring: 'auto',
+    file: 'src/users/user.middleware.ts',
+    symbol: 'UserMiddleware',
+    array: 'middleware',
+  },
   { kind: 'module', aliases: ['mo'], wiring: 'manual', file: 'src/users/user.module.ts', symbol: 'UserModule' },
-  { kind: 'repository', aliases: ['repo'], wiring: 'auto', file: 'src/users/user.repo.ts', symbol: 'UserRepo', array: 'providers' },
-  { kind: 'request-dto', aliases: ['req'], wiring: 'manual', file: 'src/users/user.request.dto.ts', symbol: 'UserRequestDto' },
-  { kind: 'resource', aliases: ['resrc'], wiring: 'manual', file: 'src/users/user.controller.ts', symbol: 'UserController' },
-  { kind: 'response-dto', aliases: ['res'], wiring: 'manual', file: 'src/users/user.response.dto.ts', symbol: 'UserResponseDto' },
-  { kind: 'service', aliases: ['s'], wiring: 'auto', file: 'src/users/user.service.ts', symbol: 'UserService', array: 'providers' },
+  {
+    kind: 'repository',
+    aliases: ['repo'],
+    wiring: 'auto',
+    file: 'src/users/user.repo.ts',
+    symbol: 'UserRepo',
+    array: 'providers',
+  },
+  {
+    kind: 'request-dto',
+    aliases: ['req'],
+    wiring: 'manual',
+    file: 'src/users/user.request.dto.ts',
+    symbol: 'UserRequestDto',
+  },
+  {
+    kind: 'resource',
+    aliases: ['resrc'],
+    wiring: 'manual',
+    file: 'src/users/user.controller.ts',
+    symbol: 'UserController',
+  },
+  {
+    kind: 'response-dto',
+    aliases: ['res'],
+    wiring: 'manual',
+    file: 'src/users/user.response.dto.ts',
+    symbol: 'UserResponseDto',
+  },
+  {
+    kind: 'service',
+    aliases: ['s'],
+    wiring: 'auto',
+    file: 'src/users/user.service.ts',
+    symbol: 'UserService',
+    array: 'providers',
+  },
 ] as const;
 
 function runCli(
@@ -132,7 +198,10 @@ function flushMicrotasks(): Promise<void> {
   return new Promise((resolve) => queueMicrotask(resolve));
 }
 
-function createTransitionSignal(transition: string, timeoutMs = 2_000): {
+function createTransitionSignal(
+  transition: string,
+  timeoutMs = 2_000,
+): {
   resolve(): void;
   wait(): Promise<void>;
 } {
@@ -169,7 +238,10 @@ function createTransitionSignal(transition: string, timeoutMs = 2_000): {
 function createSignalTarget(): {
   offCalls: string[];
   onCalls: string[];
-  target: { off(signal: 'SIGINT' | 'SIGTERM', listener: () => void): void; on(signal: 'SIGINT' | 'SIGTERM', listener: () => void): void };
+  target: {
+    off(signal: 'SIGINT' | 'SIGTERM', listener: () => void): void;
+    on(signal: 'SIGINT' | 'SIGTERM', listener: () => void): void;
+  };
 } {
   const onCalls: string[] = [];
   const offCalls: string[] = [];
@@ -217,8 +289,10 @@ describe('CLI command runner', () => {
       const stderr: string[] = [];
 
       const exit = await runCli(['g', entry.token, 'User'], {
-        cwd, updateCheck: false,
-        stdout: { write: (message) => stdout.push(message) }, stderr: { write: (message) => stderr.push(message) },
+        cwd,
+        updateCheck: false,
+        stdout: { write: (message) => stdout.push(message) },
+        stderr: { write: (message) => stderr.push(message) },
       });
 
       expect({ exit, stderr }).toEqual({ exit: 0, stderr: [] });
@@ -351,9 +425,15 @@ describe('CLI command runner', () => {
     });
     expect(manifest.files).toEqual(['dist', 'bin']);
     expect(readFileSync(join(packageRoot, 'README.md'), 'utf8')).toContain('The canonical CLI for fluo');
-    expect(readFileSync(join(packageRoot, 'docs/reference/releases.md'), 'utf8')).toContain('dist-built CLI entrypoint');
-    expect(readFileSync(join(packageRoot, 'docs/reference/releases.ko.md'), 'utf8')).toContain('dist 빌드 CLI 엔트리포인트');
-    expect(readFileSync(join(packageRoot, 'docs/guides/inspection.ko.md'), 'utf8')).toContain('# @fluojs/studio용 snapshot 내보내기');
+    expect(readFileSync(join(packageRoot, 'docs/reference/releases.md'), 'utf8')).toContain(
+      'dist-built CLI entrypoint',
+    );
+    expect(readFileSync(join(packageRoot, 'docs/reference/releases.ko.md'), 'utf8')).toContain(
+      'dist 빌드 CLI 엔트리포인트',
+    );
+    expect(readFileSync(join(packageRoot, 'docs/guides/inspection.ko.md'), 'utf8')).toContain(
+      '# @fluojs/studio용 snapshot 내보내기',
+    );
   });
 
   it('keeps process ownership isolated to the binary entrypoint', () => {
@@ -368,7 +448,9 @@ describe('CLI command runner', () => {
       expect(readFileSync(sourceFile, 'utf8')).not.toContain('process.exit(');
     }
 
-    expect(readFileSync(join(sourceRoot, '..', 'bin', 'fluo.mjs'), 'utf8')).toContain('process.exitCode = await runCli');
+    expect(readFileSync(join(sourceRoot, '..', 'bin', 'fluo.mjs'), 'utf8')).toContain(
+      'process.exitCode = await runCli',
+    );
   });
 
   it('asks before installing a newer CLI and continues when the update is declined', async () => {
@@ -478,112 +560,133 @@ describe('CLI command runner', () => {
     ['npm', 'npm install -g @fluojs/cli@1.0.0-beta.2'],
     ['pnpm', 'pnpm add -g @fluojs/cli@1.0.0-beta.2'],
     ['yarn', 'yarn global add @fluojs/cli@1.0.0-beta.2'],
-  ] as const)('uses %s for accepted CLI updates when that installer is detected', async (packageManager, expectedCommand) => {
-    const stdoutBuffer: string[] = [];
-    const stderrBuffer: string[] = [];
-    const installCommands: string[] = [];
+  ] as const)(
+    'uses %s for accepted CLI updates when that installer is detected',
+    async (packageManager, expectedCommand) => {
+      const stdoutBuffer: string[] = [];
+      const stderrBuffer: string[] = [];
+      const installCommands: string[] = [];
 
-    const exitCode = await runCli(['upgrade'], {
-      env: {
-        ...updateCheckEnv,
-        npm_config_user_agent: `${packageManager}/1.0.0 node/v20.0.0 darwin arm64`,
-      },
-      stderr: createTtyBufferStream(stderrBuffer),
-      stdin: { isTTY: true },
-      stdout: createTtyBufferStream(stdoutBuffer),
-      updateCheck: {
-        cacheFile: createUpdateCacheFile(),
-        currentVersion: '1.0.0-beta.1',
-        fetchLatestVersion: async () => '1.0.0-beta.2',
-        installPackage: async (installCommand) => {
-          installCommands.push(installCommand.display);
-          return 0;
+      const exitCode = await runCli(['upgrade'], {
+        env: {
+          ...updateCheckEnv,
+          npm_config_user_agent: `${packageManager}/1.0.0 node/v20.0.0 darwin arm64`,
         },
-        prompt: {
-          confirm: async () => true,
+        stderr: createTtyBufferStream(stderrBuffer),
+        stdin: { isTTY: true },
+        stdout: createTtyBufferStream(stdoutBuffer),
+        updateCheck: {
+          cacheFile: createUpdateCacheFile(),
+          currentVersion: '1.0.0-beta.1',
+          fetchLatestVersion: async () => '1.0.0-beta.2',
+          installPackage: async (installCommand) => {
+            installCommands.push(installCommand.display);
+            return 0;
+          },
+          prompt: {
+            confirm: async () => true,
+          },
+          rerunCli: async () => 0,
         },
-        rerunCli: async () => 0,
-      },
-    });
+      });
 
-    expect(exitCode).toBe(0);
-    expect(installCommands).toEqual([expectedCommand]);
-    expect(stderrBuffer.join('')).toContain(`Installing @fluojs/cli@1.0.0-beta.2 with \`${expectedCommand}\``);
-  });
+      expect(exitCode).toBe(0);
+      expect(installCommands).toEqual([expectedCommand]);
+      expect(stderrBuffer.join('')).toContain(`Installing @fluojs/cli@1.0.0-beta.2 with \`${expectedCommand}\``);
+    },
+  );
 
   it.each([
     ['bun', '/Users/example/.bun/bin/bun', 'bun add -g @fluojs/cli@1.0.0-beta.2'],
-    ['npm', '/Users/example/.nvm/versions/node/v20.0.0/lib/node_modules/npm/bin/npm-cli.js', 'npm install -g @fluojs/cli@1.0.0-beta.2'],
+    [
+      'npm',
+      '/Users/example/.nvm/versions/node/v20.0.0/lib/node_modules/npm/bin/npm-cli.js',
+      'npm install -g @fluojs/cli@1.0.0-beta.2',
+    ],
     ['pnpm', '/Users/example/Library/pnpm/pnpm.cjs', 'pnpm add -g @fluojs/cli@1.0.0-beta.2'],
     ['yarn', '/Users/example/.yarn/bin/yarn.js', 'yarn global add @fluojs/cli@1.0.0-beta.2'],
-  ] as const)('uses %s for accepted CLI updates when npm_execpath points at that installer', async (_packageManager, npmExecPath, expectedCommand) => {
-    const stdoutBuffer: string[] = [];
-    const stderrBuffer: string[] = [];
-    const installCommands: string[] = [];
+  ] as const)(
+    'uses %s for accepted CLI updates when npm_execpath points at that installer',
+    async (_packageManager, npmExecPath, expectedCommand) => {
+      const stdoutBuffer: string[] = [];
+      const stderrBuffer: string[] = [];
+      const installCommands: string[] = [];
 
-    const exitCode = await runCli(['upgrade'], {
-      env: {
-        ...updateCheckEnv,
-        npm_execpath: npmExecPath,
-      },
-      stderr: createTtyBufferStream(stderrBuffer),
-      stdin: { isTTY: true },
-      stdout: createTtyBufferStream(stdoutBuffer),
-      updateCheck: {
-        cacheFile: createUpdateCacheFile(),
-        currentVersion: '1.0.0-beta.1',
-        fetchLatestVersion: async () => '1.0.0-beta.2',
-        installPackage: async (installCommand) => {
-          installCommands.push(installCommand.display);
-          return 0;
+      const exitCode = await runCli(['upgrade'], {
+        env: {
+          ...updateCheckEnv,
+          npm_execpath: npmExecPath,
         },
-        prompt: {
-          confirm: async () => true,
+        stderr: createTtyBufferStream(stderrBuffer),
+        stdin: { isTTY: true },
+        stdout: createTtyBufferStream(stdoutBuffer),
+        updateCheck: {
+          cacheFile: createUpdateCacheFile(),
+          currentVersion: '1.0.0-beta.1',
+          fetchLatestVersion: async () => '1.0.0-beta.2',
+          installPackage: async (installCommand) => {
+            installCommands.push(installCommand.display);
+            return 0;
+          },
+          prompt: {
+            confirm: async () => true,
+          },
+          rerunCli: async () => 0,
         },
-        rerunCli: async () => 0,
-      },
-    });
+      });
 
-    expect(exitCode).toBe(0);
-    expect(installCommands).toEqual([expectedCommand]);
-  });
+      expect(exitCode).toBe(0);
+      expect(installCommands).toEqual([expectedCommand]);
+    },
+  );
 
   it.each([
     ['bun', '/Users/example/.bun/install/global/node_modules/@fluojs/cli', 'bun add -g @fluojs/cli@1.0.0-beta.2'],
-    ['npm', '/Users/example/.nvm/versions/node/v20.0.0/lib/node_modules/@fluojs/cli', 'npm install -g @fluojs/cli@1.0.0-beta.2'],
-    ['pnpm', '/Users/example/Library/pnpm/global/5/node_modules/.pnpm/@fluojs+cli@1.0.0-beta.1/node_modules/@fluojs/cli', 'pnpm add -g @fluojs/cli@1.0.0-beta.2'],
+    [
+      'npm',
+      '/Users/example/.nvm/versions/node/v20.0.0/lib/node_modules/@fluojs/cli',
+      'npm install -g @fluojs/cli@1.0.0-beta.2',
+    ],
+    [
+      'pnpm',
+      '/Users/example/Library/pnpm/global/5/node_modules/.pnpm/@fluojs+cli@1.0.0-beta.1/node_modules/@fluojs/cli',
+      'pnpm add -g @fluojs/cli@1.0.0-beta.2',
+    ],
     ['pnpm', '/Users/example/Library/pnpm/global/5/node_modules/@fluojs/cli', 'pnpm add -g @fluojs/cli@1.0.0-beta.2'],
     ['yarn', '/Users/example/.config/yarn/global/node_modules/@fluojs/cli', 'yarn global add @fluojs/cli@1.0.0-beta.2'],
-  ] as const)('uses the package root as the install-owner signal for %s global installs', async (_packageManager, packageRoot, expectedCommand) => {
-    const stdoutBuffer: string[] = [];
-    const stderrBuffer: string[] = [];
-    const installCommands: string[] = [];
+  ] as const)(
+    'uses the package root as the install-owner signal for %s global installs',
+    async (_packageManager, packageRoot, expectedCommand) => {
+      const stdoutBuffer: string[] = [];
+      const stderrBuffer: string[] = [];
+      const installCommands: string[] = [];
 
-    const exitCode = await runCli(['upgrade'], {
-      env: updateCheckEnv,
-      stderr: createTtyBufferStream(stderrBuffer),
-      stdin: { isTTY: true },
-      stdout: createTtyBufferStream(stdoutBuffer),
-      updateCheck: {
-        cacheFile: createUpdateCacheFile(),
-        currentVersion: '1.0.0-beta.1',
-        env: undefined,
-        fetchLatestVersion: async () => '1.0.0-beta.2',
-        installPackage: async (installCommand) => {
-          installCommands.push(installCommand.display);
-          return 0;
+      const exitCode = await runCli(['upgrade'], {
+        env: updateCheckEnv,
+        stderr: createTtyBufferStream(stderrBuffer),
+        stdin: { isTTY: true },
+        stdout: createTtyBufferStream(stdoutBuffer),
+        updateCheck: {
+          cacheFile: createUpdateCacheFile(),
+          currentVersion: '1.0.0-beta.1',
+          env: undefined,
+          fetchLatestVersion: async () => '1.0.0-beta.2',
+          installPackage: async (installCommand) => {
+            installCommands.push(installCommand.display);
+            return 0;
+          },
+          packageRoot,
+          prompt: {
+            confirm: async () => true,
+          },
+          rerunCli: async () => 0,
         },
-        packageRoot,
-        prompt: {
-          confirm: async () => true,
-        },
-        rerunCli: async () => 0,
-      },
-    });
+      });
 
-    expect(exitCode).toBe(0);
-    expect(installCommands).toEqual([expectedCommand]);
-  });
+      expect(exitCode).toBe(0);
+      expect(installCommands).toEqual([expectedCommand]);
+    },
+  );
 
   it('prefers the package root install-owner signal over launcher package-manager hints', async () => {
     const stdoutBuffer: string[] = [];
@@ -647,7 +750,9 @@ describe('CLI command runner', () => {
 
     expect(exitCode).toBe(0);
     expect(reran).toBe(false);
-    expect(stderrBuffer.join('')).toContain('Update install failed with exit code 7; continuing with @fluojs/cli@1.0.0-beta.1.');
+    expect(stderrBuffer.join('')).toContain(
+      'Update install failed with exit code 7; continuing with @fluojs/cli@1.0.0-beta.1.',
+    );
     expect(stdoutBuffer.join('')).toContain('fluo upgrade');
   });
 
@@ -749,35 +854,32 @@ describe('CLI command runner', () => {
     expect(stdoutBuffer.join('')).toContain('fluo upgrade');
   });
 
-  it.each([
-    ['help'],
-    ['help', 'info'],
-    ['--help'],
-    ['new', '--help'],
-    ['create', '--help'],
-  ])('skips the update check for pure help invocation `%s`', async (...argv) => {
-    let fetchCount = 0;
-    const stdoutBuffer: string[] = [];
+  it.each([['help'], ['help', 'info'], ['--help'], ['new', '--help'], ['create', '--help']])(
+    'skips the update check for pure help invocation `%s`',
+    async (...argv) => {
+      let fetchCount = 0;
+      const stdoutBuffer: string[] = [];
 
-    const exitCode = await runCli([...argv], {
-      env: updateCheckEnv,
-      stderr: createTtyBufferStream([]),
-      stdin: { isTTY: true },
-      stdout: createTtyBufferStream(stdoutBuffer),
-      updateCheck: {
-        cacheFile: createUpdateCacheFile(),
-        currentVersion: '1.0.0-beta.1',
-        fetchLatestVersion: async (): Promise<string> => {
-          fetchCount += 1;
-          return '1.0.0-beta.2';
+      const exitCode = await runCli([...argv], {
+        env: updateCheckEnv,
+        stderr: createTtyBufferStream([]),
+        stdin: { isTTY: true },
+        stdout: createTtyBufferStream(stdoutBuffer),
+        updateCheck: {
+          cacheFile: createUpdateCacheFile(),
+          currentVersion: '1.0.0-beta.1',
+          fetchLatestVersion: async (): Promise<string> => {
+            fetchCount += 1;
+            return '1.0.0-beta.2';
+          },
         },
-      },
-    });
+      });
 
-    expect(exitCode).toBe(0);
-    expect(fetchCount).toBe(0);
-    expect(stdoutBuffer.join('')).toContain('Usage: fluo');
-  });
+      expect(exitCode).toBe(0);
+      expect(fetchCount).toBe(0);
+      expect(stdoutBuffer.join('')).toContain('Usage: fluo');
+    },
+  );
 
   it('does not check for updates while summarizing diagnostics', async () => {
     const cacheFile = createUpdateCacheFile();
@@ -817,50 +919,57 @@ describe('CLI command runner', () => {
 
   it.each(['new', 'create'] as const)('keeps fluo %s dry-run previews free of update checks', async (command) => {
     const cacheFile = createUpdateCacheFile();
-    writeFileSync(cacheFile, `${JSON.stringify({ checkedAt: Date.parse('2026-04-26T00:00:00.000Z'), latestVersion: '1.0.0-beta.2' })}\n`, 'utf8');
+    writeFileSync(
+      cacheFile,
+      `${JSON.stringify({ checkedAt: Date.parse('2026-04-26T00:00:00.000Z'), latestVersion: '1.0.0-beta.2' })}\n`,
+      'utf8',
+    );
 
     const stdoutBuffer: string[] = [];
     const stderrBuffer: string[] = [];
     let fetchCount = 0;
 
-    const exitCode = await runCli([
-      command,
-      'starter-app',
-      '--shape',
-      'application',
-      '--runtime',
-      'node',
-      '--platform',
-      'fastify',
-      '--transport',
-      'http',
-      '--tooling',
-      'standard',
-      '--topology',
-      'single-package',
-      '--package-manager',
-      'pnpm',
-      '--no-install',
-      '--no-git',
-      '--dry-run',
-    ], {
-      env: updateCheckEnv,
-      stderr: createTtyBufferStream(stderrBuffer),
-      stdin: { isTTY: true },
-      stdout: createTtyBufferStream(stdoutBuffer),
-      updateCheck: {
-        cacheFile,
-        currentVersion: '1.0.0-beta.1',
-        fetchLatestVersion: async (): Promise<string> => {
-          fetchCount += 1;
-          return '1.0.0-beta.3';
-        },
-        now: () => new Date('2026-04-26T00:00:00.000Z'),
-        prompt: {
-          confirm: async () => false,
+    const exitCode = await runCli(
+      [
+        command,
+        'starter-app',
+        '--shape',
+        'application',
+        '--runtime',
+        'node',
+        '--platform',
+        'fastify',
+        '--transport',
+        'http',
+        '--tooling',
+        'standard',
+        '--topology',
+        'single-package',
+        '--package-manager',
+        'pnpm',
+        '--no-install',
+        '--no-git',
+        '--dry-run',
+      ],
+      {
+        env: updateCheckEnv,
+        stderr: createTtyBufferStream(stderrBuffer),
+        stdin: { isTTY: true },
+        stdout: createTtyBufferStream(stdoutBuffer),
+        updateCheck: {
+          cacheFile,
+          currentVersion: '1.0.0-beta.1',
+          fetchLatestVersion: async (): Promise<string> => {
+            fetchCount += 1;
+            return '1.0.0-beta.3';
+          },
+          now: () => new Date('2026-04-26T00:00:00.000Z'),
+          prompt: {
+            confirm: async () => false,
+          },
         },
       },
-    });
+    );
 
     const cache = JSON.parse(readFileSync(cacheFile, 'utf8')) as { latestVersion: string };
     expect(exitCode).toBe(0);
@@ -872,7 +981,11 @@ describe('CLI command runner', () => {
 
   it('keeps diagnostic summaries free of update-check cache behavior', async () => {
     const cacheFile = createUpdateCacheFile();
-    writeFileSync(cacheFile, `${JSON.stringify({ checkedAt: Date.parse('2026-04-26T00:00:00.000Z'), latestVersion: '1.0.0-beta.2' })}\n`, 'utf8');
+    writeFileSync(
+      cacheFile,
+      `${JSON.stringify({ checkedAt: Date.parse('2026-04-26T00:00:00.000Z'), latestVersion: '1.0.0-beta.2' })}\n`,
+      'utf8',
+    );
 
     const stdoutBuffer: string[] = [];
     const stderrBuffer: string[] = [];
@@ -908,40 +1021,43 @@ describe('CLI command runner', () => {
     const stderrBuffer: string[] = [];
     let fetchCount = 0;
 
-    const exitCode = await runCli([
-      'new',
-      'starter-app',
-      '--shape',
-      'application',
-      '--runtime',
-      'node',
-      '--platform',
-      'fastify',
-      '--transport',
-      'http',
-      '--tooling',
-      'standard',
-      '--topology',
-      'single-package',
-      '--package-manager',
-      'pnpm',
-      '--no-install',
-      '--no-git',
-      '--dry-run',
-    ], {
-      env: updateCheckEnv,
-      stderr: createTtyBufferStream(stderrBuffer),
-      stdin: { isTTY: true },
-      stdout: createTtyBufferStream(stdoutBuffer),
-      updateCheck: {
-        cacheFile: createUpdateCacheFile(),
-        currentVersion: '1.0.0-beta.1',
-        fetchLatestVersion: async () => {
-          fetchCount += 1;
-          throw new Error('registry unavailable');
+    const exitCode = await runCli(
+      [
+        'new',
+        'starter-app',
+        '--shape',
+        'application',
+        '--runtime',
+        'node',
+        '--platform',
+        'fastify',
+        '--transport',
+        'http',
+        '--tooling',
+        'standard',
+        '--topology',
+        'single-package',
+        '--package-manager',
+        'pnpm',
+        '--no-install',
+        '--no-git',
+        '--dry-run',
+      ],
+      {
+        env: updateCheckEnv,
+        stderr: createTtyBufferStream(stderrBuffer),
+        stdin: { isTTY: true },
+        stdout: createTtyBufferStream(stdoutBuffer),
+        updateCheck: {
+          cacheFile: createUpdateCacheFile(),
+          currentVersion: '1.0.0-beta.1',
+          fetchLatestVersion: async () => {
+            fetchCount += 1;
+            throw new Error('registry unavailable');
+          },
         },
       },
-    });
+    );
 
     expect(exitCode).toBe(0);
     expect(fetchCount).toBe(0);
@@ -1070,7 +1186,9 @@ void bootstrap();
     });
 
     expect(exitCode).toBe(0);
-    expect(readFileSync(join(workspaceDirectory, 'apps', 'starter-app', 'src', 'users', 'user.repo.ts'), 'utf8')).toContain('return [];');
+    expect(
+      readFileSync(join(workspaceDirectory, 'apps', 'starter-app', 'src', 'users', 'user.repo.ts'), 'utf8'),
+    ).toContain('return [];');
     expect(stdoutBuffer.join('')).toContain('Generated 4 file(s):');
   });
 
@@ -1150,7 +1268,11 @@ void bootstrap();
       interactive: true,
       prompt: {
         confirm: async (message) => message === 'Initialize a git repository',
-        select: async <T extends string>(message: string, _choices: readonly { label: string; value: T }[], _defaultValue?: T) => {
+        select: async <T extends string>(
+          message: string,
+          _choices: readonly { label: string; value: T }[],
+          _defaultValue?: T,
+        ) => {
           switch (message) {
             case 'Starter':
               return 'standard' as T;
@@ -1174,7 +1296,9 @@ void bootstrap();
 
     expect(exitCode).toBe(0);
     expect(existsSync(join(workspaceDirectory, 'wizard-app', '.git'))).toBe(true);
-    expect(readFileSync(join(workspaceDirectory, 'wizard-app', 'README.md'), 'utf8')).toContain('Shape: `microservice`');
+    expect(readFileSync(join(workspaceDirectory, 'wizard-app', 'README.md'), 'utf8')).toContain(
+      'Shape: `microservice`',
+    );
     expect(stdoutBuffer.join('')).toContain('Skipping dependency installation.');
   });
 
@@ -1234,27 +1358,30 @@ void bootstrap();
     createdDirectories.push(workspaceDirectory);
     const stdoutBuffer: string[] = [];
 
-    const exitCode = await runCli([
-      'new',
-      '--shape',
-      'application',
-      '--transport',
-      'http',
-      '--runtime',
-      'node',
-      '--platform',
-      'fastify',
-      '--tooling',
-      'standard',
-      '--topology',
-      'single-package',
-      'starter-app',
-    ], {
-      cwd: workspaceDirectory,
-      skipInstall: true,
-      stderr: { write: () => undefined },
-      stdout: { write: (message) => stdoutBuffer.push(message) },
-    });
+    const exitCode = await runCli(
+      [
+        'new',
+        '--shape',
+        'application',
+        '--transport',
+        'http',
+        '--runtime',
+        'node',
+        '--platform',
+        'fastify',
+        '--tooling',
+        'standard',
+        '--topology',
+        'single-package',
+        'starter-app',
+      ],
+      {
+        cwd: workspaceDirectory,
+        skipInstall: true,
+        stderr: { write: () => undefined },
+        stdout: { write: (message) => stdoutBuffer.push(message) },
+      },
+    );
 
     const projectDirectory = join(workspaceDirectory, 'starter-app');
     const packageJson = readFileSync(join(projectDirectory, 'package.json'), 'utf8');
@@ -1277,27 +1404,30 @@ void bootstrap();
     createdDirectories.push(workspaceDirectory);
     const stdoutBuffer: string[] = [];
 
-    const exitCode = await runCli([
-      'new',
-      '--shape',
-      'application',
-      '--transport',
-      'http',
-      '--runtime',
-      'node',
-      '--platform',
-      'express',
-      '--tooling',
-      'standard',
-      '--topology',
-      'single-package',
-      'starter-express',
-    ], {
-      cwd: workspaceDirectory,
-      skipInstall: true,
-      stderr: { write: () => undefined },
-      stdout: { write: (message) => stdoutBuffer.push(message) },
-    });
+    const exitCode = await runCli(
+      [
+        'new',
+        '--shape',
+        'application',
+        '--transport',
+        'http',
+        '--runtime',
+        'node',
+        '--platform',
+        'express',
+        '--tooling',
+        'standard',
+        '--topology',
+        'single-package',
+        'starter-express',
+      ],
+      {
+        cwd: workspaceDirectory,
+        skipInstall: true,
+        stderr: { write: () => undefined },
+        stdout: { write: (message) => stdoutBuffer.push(message) },
+      },
+    );
 
     const projectDirectory = join(workspaceDirectory, 'starter-express');
     const packageJson = readFileSync(join(projectDirectory, 'package.json'), 'utf8');
@@ -1318,27 +1448,30 @@ void bootstrap();
     createdDirectories.push(workspaceDirectory);
     const stdoutBuffer: string[] = [];
 
-    const exitCode = await runCli([
-      'new',
-      '--shape',
-      'application',
-      '--transport',
-      'http',
-      '--runtime',
-      'node',
-      '--platform',
-      'nodejs',
-      '--tooling',
-      'standard',
-      '--topology',
-      'single-package',
-      'starter-nodejs',
-    ], {
-      cwd: workspaceDirectory,
-      skipInstall: true,
-      stderr: { write: () => undefined },
-      stdout: { write: (message) => stdoutBuffer.push(message) },
-    });
+    const exitCode = await runCli(
+      [
+        'new',
+        '--shape',
+        'application',
+        '--transport',
+        'http',
+        '--runtime',
+        'node',
+        '--platform',
+        'nodejs',
+        '--tooling',
+        'standard',
+        '--topology',
+        'single-package',
+        'starter-nodejs',
+      ],
+      {
+        cwd: workspaceDirectory,
+        skipInstall: true,
+        stderr: { write: () => undefined },
+        stdout: { write: (message) => stdoutBuffer.push(message) },
+      },
+    );
 
     const projectDirectory = join(workspaceDirectory, 'starter-nodejs');
     const packageJson = readFileSync(join(projectDirectory, 'package.json'), 'utf8');
@@ -1350,7 +1483,9 @@ void bootstrap();
     expect(mainFile).toContain('FluoFactory.create(AppModule, {');
     expect(mainFile).toContain('adapter: NodeHttpApplicationAdapter.create({ port })');
     expect(mainFile).toContain('shutdownRegistration: createNodeShutdownSignalRegistration()');
-    expect(mainFile).toContain("import { NodeHttpApplicationAdapter, createConsoleApplicationLogger, createNodeShutdownSignalRegistration } from '@fluojs/platform-nodejs';");
+    expect(mainFile).toContain(
+      "import { NodeHttpApplicationAdapter, createConsoleApplicationLogger, createNodeShutdownSignalRegistration } from '@fluojs/platform-nodejs';",
+    );
     expect(mainFile).toContain('await app.listen();');
     expect(mainFile).not.toContain('runNodejsApplication');
   });
@@ -1360,27 +1495,30 @@ void bootstrap();
     createdDirectories.push(workspaceDirectory);
     const stdoutBuffer: string[] = [];
 
-    const exitCode = await runCli([
-      'new',
-      '--shape',
-      'application',
-      '--transport',
-      'http',
-      '--runtime',
-      'bun',
-      '--platform',
-      'bun',
-      '--tooling',
-      'standard',
-      '--topology',
-      'single-package',
-      'starter-bun',
-    ], {
-      cwd: workspaceDirectory,
-      skipInstall: true,
-      stderr: { write: () => undefined },
-      stdout: { write: (message) => stdoutBuffer.push(message) },
-    });
+    const exitCode = await runCli(
+      [
+        'new',
+        '--shape',
+        'application',
+        '--transport',
+        'http',
+        '--runtime',
+        'bun',
+        '--platform',
+        'bun',
+        '--tooling',
+        'standard',
+        '--topology',
+        'single-package',
+        'starter-bun',
+      ],
+      {
+        cwd: workspaceDirectory,
+        skipInstall: true,
+        stderr: { write: () => undefined },
+        stdout: { write: (message) => stdoutBuffer.push(message) },
+      },
+    );
 
     const projectDirectory = join(workspaceDirectory, 'starter-bun');
     const packageJson = readFileSync(join(projectDirectory, 'package.json'), 'utf8');
@@ -1400,31 +1538,36 @@ void bootstrap();
     createdDirectories.push(workspaceDirectory);
     const stderrBuffer: string[] = [];
 
-    const exitCode = await runCli([
-      'new',
-      '--shape',
-      'application',
-      '--transport',
-      'http',
-      '--runtime',
-      'deno',
-      '--platform',
-      'deno',
-      '--tooling',
-      'standard',
-      '--topology',
-      'single-package',
-      'starter-deno',
-    ], {
-      cwd: workspaceDirectory,
-      skipInstall: true,
-      stderr: { write: (message) => stderrBuffer.push(message) },
-      stdout: { write: () => undefined },
-    });
+    const exitCode = await runCli(
+      [
+        'new',
+        '--shape',
+        'application',
+        '--transport',
+        'http',
+        '--runtime',
+        'deno',
+        '--platform',
+        'deno',
+        '--tooling',
+        'standard',
+        '--topology',
+        'single-package',
+        'starter-deno',
+      ],
+      {
+        cwd: workspaceDirectory,
+        skipInstall: true,
+        stderr: { write: (message) => stderrBuffer.push(message) },
+        stdout: { write: () => undefined },
+      },
+    );
 
     expect(exitCode).toBe(1);
     expect(stderrBuffer.join('')).toContain('--runtime deno');
-    expect(stderrBuffer.join('')).toContain('https://github.com/fluojs/fluo/blob/main/docs/getting-started/migrate-from-deno.md');
+    expect(stderrBuffer.join('')).toContain(
+      'https://github.com/fluojs/fluo/blob/main/docs/getting-started/migrate-from-deno.md',
+    );
     expect(existsSync(join(workspaceDirectory, 'starter-deno'))).toBe(false);
   });
 
@@ -1433,27 +1576,30 @@ void bootstrap();
     createdDirectories.push(workspaceDirectory);
     const stdoutBuffer: string[] = [];
 
-    const exitCode = await runCli([
-      'new',
-      '--shape',
-      'application',
-      '--transport',
-      'http',
-      '--runtime',
-      'cloudflare-workers',
-      '--platform',
-      'cloudflare-workers',
-      '--tooling',
-      'standard',
-      '--topology',
-      'single-package',
-      'starter-workers',
-    ], {
-      cwd: workspaceDirectory,
-      skipInstall: true,
-      stderr: { write: () => undefined },
-      stdout: { write: (message) => stdoutBuffer.push(message) },
-    });
+    const exitCode = await runCli(
+      [
+        'new',
+        '--shape',
+        'application',
+        '--transport',
+        'http',
+        '--runtime',
+        'cloudflare-workers',
+        '--platform',
+        'cloudflare-workers',
+        '--tooling',
+        'standard',
+        '--topology',
+        'single-package',
+        'starter-workers',
+      ],
+      {
+        cwd: workspaceDirectory,
+        skipInstall: true,
+        stderr: { write: () => undefined },
+        stdout: { write: (message) => stdoutBuffer.push(message) },
+      },
+    );
 
     const projectDirectory = join(workspaceDirectory, 'starter-workers');
     const packageJson = readFileSync(join(projectDirectory, 'package.json'), 'utf8');
@@ -1470,27 +1616,30 @@ void bootstrap();
     createdDirectories.push(workspaceDirectory);
     const stdoutBuffer: string[] = [];
 
-    const exitCode = await runCli([
-      'new',
-      '--shape',
-      'microservice',
-      '--transport',
-      'tcp',
-      '--runtime',
-      'node',
-      '--platform',
-      'none',
-      '--tooling',
-      'standard',
-      '--topology',
-      'single-package',
-      'starter-microservice',
-    ], {
-      cwd: workspaceDirectory,
-      skipInstall: true,
-      stderr: { write: () => undefined },
-      stdout: { write: (message) => stdoutBuffer.push(message) },
-    });
+    const exitCode = await runCli(
+      [
+        'new',
+        '--shape',
+        'microservice',
+        '--transport',
+        'tcp',
+        '--runtime',
+        'node',
+        '--platform',
+        'none',
+        '--tooling',
+        'standard',
+        '--topology',
+        'single-package',
+        'starter-microservice',
+      ],
+      {
+        cwd: workspaceDirectory,
+        skipInstall: true,
+        stderr: { write: () => undefined },
+        stdout: { write: (message) => stdoutBuffer.push(message) },
+      },
+    );
 
     const projectDirectory = join(workspaceDirectory, 'starter-microservice');
     const packageJson = readFileSync(join(projectDirectory, 'package.json'), 'utf8');
@@ -1509,27 +1658,30 @@ void bootstrap();
     createdDirectories.push(workspaceDirectory);
     const stdoutBuffer: string[] = [];
 
-    const exitCode = await runCli([
-      'new',
-      '--shape',
-      'microservice',
-      '--transport',
-      'redis-streams',
-      '--runtime',
-      'node',
-      '--platform',
-      'none',
-      '--tooling',
-      'standard',
-      '--topology',
-      'single-package',
-      'starter-microservice-redis-streams',
-    ], {
-      cwd: workspaceDirectory,
-      skipInstall: true,
-      stderr: { write: () => undefined },
-      stdout: { write: (message) => stdoutBuffer.push(message) },
-    });
+    const exitCode = await runCli(
+      [
+        'new',
+        '--shape',
+        'microservice',
+        '--transport',
+        'redis-streams',
+        '--runtime',
+        'node',
+        '--platform',
+        'none',
+        '--tooling',
+        'standard',
+        '--topology',
+        'single-package',
+        'starter-microservice-redis-streams',
+      ],
+      {
+        cwd: workspaceDirectory,
+        skipInstall: true,
+        stderr: { write: () => undefined },
+        stdout: { write: (message) => stdoutBuffer.push(message) },
+      },
+    );
 
     const projectDirectory = join(workspaceDirectory, 'starter-microservice-redis-streams');
     const packageJson = readFileSync(join(projectDirectory, 'package.json'), 'utf8');
@@ -1546,27 +1698,30 @@ void bootstrap();
     createdDirectories.push(workspaceDirectory);
     const stdoutBuffer: string[] = [];
 
-    const exitCode = await runCli([
-      'new',
-      '--shape',
-      'microservice',
-      '--transport',
-      'mqtt',
-      '--runtime',
-      'node',
-      '--platform',
-      'none',
-      '--tooling',
-      'standard',
-      '--topology',
-      'single-package',
-      'starter-microservice-mqtt',
-    ], {
-      cwd: workspaceDirectory,
-      skipInstall: true,
-      stderr: { write: () => undefined },
-      stdout: { write: (message) => stdoutBuffer.push(message) },
-    });
+    const exitCode = await runCli(
+      [
+        'new',
+        '--shape',
+        'microservice',
+        '--transport',
+        'mqtt',
+        '--runtime',
+        'node',
+        '--platform',
+        'none',
+        '--tooling',
+        'standard',
+        '--topology',
+        'single-package',
+        'starter-microservice-mqtt',
+      ],
+      {
+        cwd: workspaceDirectory,
+        skipInstall: true,
+        stderr: { write: () => undefined },
+        stdout: { write: (message) => stdoutBuffer.push(message) },
+      },
+    );
 
     const projectDirectory = join(workspaceDirectory, 'starter-microservice-mqtt');
     const packageJson = readFileSync(join(projectDirectory, 'package.json'), 'utf8');
@@ -1583,27 +1738,30 @@ void bootstrap();
     createdDirectories.push(workspaceDirectory);
     const stdoutBuffer: string[] = [];
 
-    const exitCode = await runCli([
-      'new',
-      '--shape',
-      'microservice',
-      '--transport',
-      'grpc',
-      '--runtime',
-      'node',
-      '--platform',
-      'none',
-      '--tooling',
-      'standard',
-      '--topology',
-      'single-package',
-      'starter-microservice-grpc',
-    ], {
-      cwd: workspaceDirectory,
-      skipInstall: true,
-      stderr: { write: () => undefined },
-      stdout: { write: (message) => stdoutBuffer.push(message) },
-    });
+    const exitCode = await runCli(
+      [
+        'new',
+        '--shape',
+        'microservice',
+        '--transport',
+        'grpc',
+        '--runtime',
+        'node',
+        '--platform',
+        'none',
+        '--tooling',
+        'standard',
+        '--topology',
+        'single-package',
+        'starter-microservice-grpc',
+      ],
+      {
+        cwd: workspaceDirectory,
+        skipInstall: true,
+        stderr: { write: () => undefined },
+        stdout: { write: (message) => stdoutBuffer.push(message) },
+      },
+    );
 
     const projectDirectory = join(workspaceDirectory, 'starter-microservice-grpc');
     const packageJson = readFileSync(join(projectDirectory, 'package.json'), 'utf8');
@@ -1623,27 +1781,30 @@ void bootstrap();
     createdDirectories.push(workspaceDirectory);
     const stdoutBuffer: string[] = [];
 
-    const exitCode = await runCli([
-      'new',
-      '--shape',
-      'mixed',
-      '--transport',
-      'tcp',
-      '--runtime',
-      'node',
-      '--platform',
-      'fastify',
-      '--tooling',
-      'standard',
-      '--topology',
-      'single-package',
-      'starter-mixed',
-    ], {
-      cwd: workspaceDirectory,
-      skipInstall: true,
-      stderr: { write: () => undefined },
-      stdout: { write: (message) => stdoutBuffer.push(message) },
-    });
+    const exitCode = await runCli(
+      [
+        'new',
+        '--shape',
+        'mixed',
+        '--transport',
+        'tcp',
+        '--runtime',
+        'node',
+        '--platform',
+        'fastify',
+        '--tooling',
+        'standard',
+        '--topology',
+        'single-package',
+        'starter-mixed',
+      ],
+      {
+        cwd: workspaceDirectory,
+        skipInstall: true,
+        stderr: { write: () => undefined },
+        stdout: { write: (message) => stdoutBuffer.push(message) },
+      },
+    );
 
     const projectDirectory = join(workspaceDirectory, 'starter-mixed');
     const packageJson = readFileSync(join(projectDirectory, 'package.json'), 'utf8');
@@ -1669,18 +1830,14 @@ void bootstrap();
     mkdirSync(targetDirectory, { recursive: true });
     writeFileSync(existingFile, 'keep me\n');
 
-    const exitCode = await runCli([
-      'new',
-      'starter-app',
-      '--target-directory',
-      targetDirectory,
-      '--no-install',
-      '--no-git',
-    ], {
-      cwd: workspaceDirectory,
-      stderr: { write: (message) => stderrBuffer.push(message) },
-      stdout: { write: () => undefined },
-    });
+    const exitCode = await runCli(
+      ['new', 'starter-app', '--target-directory', targetDirectory, '--no-install', '--no-git'],
+      {
+        cwd: workspaceDirectory,
+        stderr: { write: (message) => stderrBuffer.push(message) },
+        stdout: { write: () => undefined },
+      },
+    );
 
     expect(exitCode).toBe(1);
     expect(stderrBuffer.join('')).toContain(`Target directory "${targetDirectory}" is not empty.`);
@@ -1698,19 +1855,14 @@ void bootstrap();
     writeFileSync(existingFile, 'keep me\n');
     writeFileSync(join(targetDirectory, 'package.json'), '{"name":"stale-app"}\n');
 
-    const exitCode = await runCli([
-      'new',
-      'starter-app',
-      '--target-directory',
-      targetDirectory,
-      '--force',
-      '--no-install',
-      '--no-git',
-    ], {
-      cwd: workspaceDirectory,
-      stderr: { write: () => undefined },
-      stdout: { write: () => undefined },
-    });
+    const exitCode = await runCli(
+      ['new', 'starter-app', '--target-directory', targetDirectory, '--force', '--no-install', '--no-git'],
+      {
+        cwd: workspaceDirectory,
+        stderr: { write: () => undefined },
+        stdout: { write: () => undefined },
+      },
+    );
 
     expect(exitCode).toBe(0);
     expect(readFileSync(join(targetDirectory, 'package.json'), 'utf8')).toContain('"name": "starter-app"');
@@ -1723,25 +1875,28 @@ void bootstrap();
     createdDirectories.push(workspaceDirectory);
     const stdoutBuffer: string[] = [];
 
-    const exitCode = await runCli([
-      'new',
-      'starter-app',
-      '--shape',
-      'application',
-      '--runtime',
-      'node',
-      '--platform',
-      'fastify',
-      '--transport',
-      'http',
-      '--install',
-      '--git',
-      '--dry-run',
-    ], {
-      cwd: workspaceDirectory,
-      stderr: { write: () => undefined },
-      stdout: { write: (message) => stdoutBuffer.push(message) },
-    });
+    const exitCode = await runCli(
+      [
+        'new',
+        'starter-app',
+        '--shape',
+        'application',
+        '--runtime',
+        'node',
+        '--platform',
+        'fastify',
+        '--transport',
+        'http',
+        '--install',
+        '--git',
+        '--dry-run',
+      ],
+      {
+        cwd: workspaceDirectory,
+        stderr: { write: () => undefined },
+        stdout: { write: (message) => stdoutBuffer.push(message) },
+      },
+    );
 
     const output = stdoutBuffer.join('');
 
@@ -1767,19 +1922,14 @@ void bootstrap();
     createdDirectories.push(workspaceDirectory);
     const stdoutBuffer: string[] = [];
 
-    const exitCode = await runCli([
-      'new',
-      'react-app',
-      '--starter',
-      'react-vite-ssr',
-      '--no-install',
-      '--no-git',
-      '--dry-run',
-    ], {
-      cwd: workspaceDirectory,
-      stderr: { write: () => undefined },
-      stdout: { write: (message) => stdoutBuffer.push(message) },
-    });
+    const exitCode = await runCli(
+      ['new', 'react-app', '--starter', 'react-vite-ssr', '--no-install', '--no-git', '--dry-run'],
+      {
+        cwd: workspaceDirectory,
+        stderr: { write: () => undefined },
+        stdout: { write: (message) => stdoutBuffer.push(message) },
+      },
+    );
     const output = stdoutBuffer.join('');
 
     expect(exitCode).toBe(0);
@@ -1799,20 +1949,14 @@ void bootstrap();
     mkdirSync(targetDirectory, { recursive: true });
     writeFileSync(packageJsonPath, '{"name":"existing-app"}\n');
 
-    const exitCode = await runCli([
-      'new',
-      'starter-app',
-      '--target-directory',
-      targetDirectory,
-      '--force',
-      '--dry-run',
-      '--no-install',
-      '--no-git',
-    ], {
-      cwd: workspaceDirectory,
-      stderr: { write: () => undefined },
-      stdout: { write: (message) => stdoutBuffer.push(message) },
-    });
+    const exitCode = await runCli(
+      ['new', 'starter-app', '--target-directory', targetDirectory, '--force', '--dry-run', '--no-install', '--no-git'],
+      {
+        cwd: workspaceDirectory,
+        stderr: { write: () => undefined },
+        stdout: { write: (message) => stdoutBuffer.push(message) },
+      },
+    );
 
     expect(exitCode).toBe(0);
     expect(stdoutBuffer.join('')).toContain('Side effects: none.');
@@ -1825,21 +1969,24 @@ void bootstrap();
     createdDirectories.push(workspaceDirectory);
     const stdoutBuffer: string[] = [];
 
-    const exitCode = await runCli([
-      'new',
-      'starter-microservice',
-      '--shape',
-      'microservice',
-      '--transport',
-      'tcp',
-      '--no-install',
-      '--no-git',
-      '--dry-run',
-    ], {
-      cwd: workspaceDirectory,
-      stderr: { write: () => undefined },
-      stdout: { write: (message) => stdoutBuffer.push(message) },
-    });
+    const exitCode = await runCli(
+      [
+        'new',
+        'starter-microservice',
+        '--shape',
+        'microservice',
+        '--transport',
+        'tcp',
+        '--no-install',
+        '--no-git',
+        '--dry-run',
+      ],
+      {
+        cwd: workspaceDirectory,
+        stderr: { write: () => undefined },
+        stdout: { write: (message) => stdoutBuffer.push(message) },
+      },
+    );
 
     const output = stdoutBuffer.join('');
 
@@ -1866,7 +2013,11 @@ void bootstrap();
       interactive: true,
       prompt: {
         confirm: async (message) => message === 'Install dependencies now',
-        select: async <T extends string>(message: string, _choices: readonly { label: string; value: T }[], defaultValue?: T) => {
+        select: async <T extends string>(
+          message: string,
+          _choices: readonly { label: string; value: T }[],
+          defaultValue?: T,
+        ) => {
           if (message === 'Starter shape') {
             return 'mixed' as T;
           }
@@ -1900,12 +2051,15 @@ void bootstrap();
     createdDirectories.push(workspaceDirectory);
     const stderrBuffer: string[] = [];
 
-    const exitCode = await runCli(['new', 'starter-app', '--shape', 'microservice', '--transport', 'redis', '--platform', 'none'], {
-      cwd: workspaceDirectory,
-      skipInstall: true,
-      stderr: { write: (message) => stderrBuffer.push(message) },
-      stdout: { write: () => undefined },
-    });
+    const exitCode = await runCli(
+      ['new', 'starter-app', '--shape', 'microservice', '--transport', 'redis', '--platform', 'none'],
+      {
+        cwd: workspaceDirectory,
+        skipInstall: true,
+        stderr: { write: (message) => stderrBuffer.push(message) },
+        stdout: { write: () => undefined },
+      },
+    );
 
     expect(exitCode).toBe(1);
     expect(stderrBuffer.join('')).toContain('Invalid --transport value "redis".');
@@ -2008,7 +2162,9 @@ void bootstrap();
     expect(stdoutBuffer.join('')).toContain('| add      | -');
     expect(stdoutBuffer.join('')).toContain('| version  | --version, -v');
     expect(stdoutBuffer.join('')).toContain("Run 'fluo help <command>'");
-    expect(stdoutBuffer.join('')).toContain('Docs: https://github.com/fluojs/fluo/tree/main/docs/getting-started/quick-start.md');
+    expect(stdoutBuffer.join('')).toContain(
+      'Docs: https://github.com/fluojs/fluo/tree/main/docs/getting-started/quick-start.md',
+    );
   });
 
   it('prints the installed CLI version without running the update check', async () => {
@@ -2057,7 +2213,10 @@ void bootstrap();
   it('prints doctor diagnostics with registry and update cache context', async () => {
     const workspaceDirectory = mkdtempSync(join(tmpdir(), 'fluo-cli-'));
     createdDirectories.push(workspaceDirectory);
-    writeFileSync(join(workspaceDirectory, 'package.json'), JSON.stringify({ name: 'test-app', scripts: { dev: 'tsx src/main.ts' } }, null, 2));
+    writeFileSync(
+      join(workspaceDirectory, 'package.json'),
+      JSON.stringify({ name: 'test-app', scripts: { dev: 'tsx src/main.ts' } }, null, 2),
+    );
     const stdoutBuffer: string[] = [];
 
     const exitCode = await runCli(['doctor'], {
@@ -2077,7 +2236,10 @@ void bootstrap();
   it('prints info diagnostics through the direct info command', async () => {
     const workspaceDirectory = mkdtempSync(join(tmpdir(), 'fluo-cli-'));
     createdDirectories.push(workspaceDirectory);
-    writeFileSync(join(workspaceDirectory, 'package.json'), JSON.stringify({ name: 'test-app', scripts: { start: 'node dist/main.js' } }, null, 2));
+    writeFileSync(
+      join(workspaceDirectory, 'package.json'),
+      JSON.stringify({ name: 'test-app', scripts: { start: 'node dist/main.js' } }, null, 2),
+    );
     const stdoutBuffer: string[] = [];
 
     const exitCode = await runCli(['info'], {
@@ -2116,7 +2278,10 @@ void bootstrap();
   it('prints analyze guidance without mutating the project', async () => {
     const workspaceDirectory = mkdtempSync(join(tmpdir(), 'fluo-cli-'));
     createdDirectories.push(workspaceDirectory);
-    writeFileSync(join(workspaceDirectory, 'package.json'), JSON.stringify({ name: 'test-app', scripts: { build: 'tsc' } }, null, 2));
+    writeFileSync(
+      join(workspaceDirectory, 'package.json'),
+      JSON.stringify({ name: 'test-app', scripts: { build: 'tsc' } }, null, 2),
+    );
     const stdoutBuffer: string[] = [];
 
     const exitCode = await runCli(['analyze'], {
@@ -2131,12 +2296,13 @@ void bootstrap();
     expect(output).toContain('fluo inspect <module-path> --report');
   });
 
-
-
   it('prints Studio sidecar env in dev dry-runs without starting a server', async () => {
     const workspaceDirectory = mkdtempSync(join(tmpdir(), 'fluo-cli-'));
     createdDirectories.push(workspaceDirectory);
-    writeFileSync(join(workspaceDirectory, 'package.json'), JSON.stringify({ name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2));
+    writeFileSync(
+      join(workspaceDirectory, 'package.json'),
+      JSON.stringify({ name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2),
+    );
     const stdoutBuffer: string[] = [];
 
     const exitCode = await runCli(['dev', '--dry-run', '--studio', '--', '--port', '4000'], {
@@ -2157,7 +2323,10 @@ void bootstrap();
   it('prints explicit Studio sidecar ports in dev dry-runs without starting a server', async () => {
     const workspaceDirectory = mkdtempSync(join(tmpdir(), 'fluo-cli-'));
     createdDirectories.push(workspaceDirectory);
-    writeFileSync(join(workspaceDirectory, 'package.json'), JSON.stringify({ name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2));
+    writeFileSync(
+      join(workspaceDirectory, 'package.json'),
+      JSON.stringify({ name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2),
+    );
     const stdoutBuffer: string[] = [];
 
     const exitCode = await runCli(['dev', '--dry-run', '--studio', '--studio-port', '51234'], {
@@ -2176,7 +2345,10 @@ void bootstrap();
   it('starts a token-protected Studio sidecar and injects env into dev child processes', async () => {
     const workspaceDirectory = mkdtempSync(join(tmpdir(), 'fluo-cli-'));
     createdDirectories.push(workspaceDirectory);
-    writeFileSync(join(workspaceDirectory, 'package.json'), JSON.stringify({ name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2));
+    writeFileSync(
+      join(workspaceDirectory, 'package.json'),
+      JSON.stringify({ name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2),
+    );
     const stdoutBuffer: string[] = [];
     const spawned: Array<{ env: NodeJS.ProcessEnv }> = [];
 
@@ -2204,7 +2376,10 @@ void bootstrap();
   it('rejects Studio dev when the Node restart runner is bypassed', async () => {
     const workspaceDirectory = mkdtempSync(join(tmpdir(), 'fluo-cli-'));
     createdDirectories.push(workspaceDirectory);
-    writeFileSync(join(workspaceDirectory, 'package.json'), JSON.stringify({ name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2));
+    writeFileSync(
+      join(workspaceDirectory, 'package.json'),
+      JSON.stringify({ name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2),
+    );
     const stderrBuffer: string[] = [];
     const spawnedCommands: string[] = [];
 
@@ -2249,7 +2424,10 @@ void bootstrap();
   it('prints development lifecycle dry-runs with Next.js-like env defaults', async () => {
     const workspaceDirectory = mkdtempSync(join(tmpdir(), 'fluo-cli-'));
     createdDirectories.push(workspaceDirectory);
-    writeFileSync(join(workspaceDirectory, 'package.json'), JSON.stringify({ name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2));
+    writeFileSync(
+      join(workspaceDirectory, 'package.json'),
+      JSON.stringify({ name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2),
+    );
     const stdoutBuffer: string[] = [];
 
     const exitCode = await runCli(['dev', '--dry-run', '--', '--port', '4000'], {
@@ -2270,10 +2448,13 @@ void bootstrap();
   it('selects the React development transformer for an installed React starter', async () => {
     const workspaceDirectory = mkdtempSync(join(tmpdir(), 'fluo-cli-react-dev-'));
     createdDirectories.push(workspaceDirectory);
-    writeFileSync(join(workspaceDirectory, 'package.json'), JSON.stringify({
-      dependencies: { '@fluojs/react': '^0.1.0' },
-      scripts: { dev: 'fluo dev' },
-    }));
+    writeFileSync(
+      join(workspaceDirectory, 'package.json'),
+      JSON.stringify({
+        dependencies: { '@fluojs/react': '^0.1.0' },
+        scripts: { dev: 'fluo dev' },
+      }),
+    );
     writeFileSync(join(workspaceDirectory, 'vite.client.config.ts'), '');
     writeFileSync(join(workspaceDirectory, 'vite.server.config.ts'), '');
     const output: string[] = [];
@@ -2294,10 +2475,13 @@ void bootstrap();
   it('keeps React native watch scoped away from generated dist output', async () => {
     const workspaceDirectory = mkdtempSync(join(tmpdir(), 'fluo-cli-react-native-'));
     createdDirectories.push(workspaceDirectory);
-    writeFileSync(join(workspaceDirectory, 'package.json'), JSON.stringify({
-      dependencies: { '@fluojs/react': '^0.1.0' },
-      scripts: { dev: 'fluo dev' },
-    }));
+    writeFileSync(
+      join(workspaceDirectory, 'package.json'),
+      JSON.stringify({
+        dependencies: { '@fluojs/react': '^0.1.0' },
+        scripts: { dev: 'fluo dev' },
+      }),
+    );
     writeFileSync(join(workspaceDirectory, 'vite.client.config.ts'), '');
     writeFileSync(join(workspaceDirectory, 'vite.server.config.ts'), '');
     const output: string[] = [];
@@ -2323,7 +2507,10 @@ void bootstrap();
   it('forwards removed global option tokens after the dev pass-through separator without side effects', async () => {
     const workspaceDirectory = mkdtempSync(join(tmpdir(), 'fluo-cli-'));
     createdDirectories.push(workspaceDirectory);
-    writeFileSync(join(workspaceDirectory, 'package.json'), JSON.stringify({ name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2));
+    writeFileSync(
+      join(workspaceDirectory, 'package.json'),
+      JSON.stringify({ name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2),
+    );
     const stdoutBuffer: string[] = [];
     let installCalls = 0;
     let updateCheckCalls = 0;
@@ -2354,7 +2541,10 @@ void bootstrap();
   it('runs the update check when dev forwards --dry-run after the pass-through separator', async () => {
     const workspaceDirectory = mkdtempSync(join(tmpdir(), 'fluo-cli-'));
     createdDirectories.push(workspaceDirectory);
-    writeFileSync(join(workspaceDirectory, 'package.json'), JSON.stringify({ name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2));
+    writeFileSync(
+      join(workspaceDirectory, 'package.json'),
+      JSON.stringify({ name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2),
+    );
     let updateCheckCalls = 0;
 
     const exitCode = await runCli(['dev', '--', '--dry-run'], {
@@ -2381,7 +2571,10 @@ void bootstrap();
   it('skips the update check when dev receives --dry-run before the pass-through separator', async () => {
     const workspaceDirectory = mkdtempSync(join(tmpdir(), 'fluo-cli-'));
     createdDirectories.push(workspaceDirectory);
-    writeFileSync(join(workspaceDirectory, 'package.json'), JSON.stringify({ name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2));
+    writeFileSync(
+      join(workspaceDirectory, 'package.json'),
+      JSON.stringify({ name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2),
+    );
     let updateCheckCalls = 0;
 
     const exitCode = await runCli(['dev', '--dry-run'], {
@@ -2407,7 +2600,10 @@ void bootstrap();
   it('forwards removed global option tokens to the spawned dev child', async () => {
     const workspaceDirectory = mkdtempSync(join(tmpdir(), 'fluo-cli-'));
     createdDirectories.push(workspaceDirectory);
-    writeFileSync(join(workspaceDirectory, 'package.json'), JSON.stringify({ name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2));
+    writeFileSync(
+      join(workspaceDirectory, 'package.json'),
+      JSON.stringify({ name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2),
+    );
     const spawnedArgs: string[] = [];
 
     const exitCode = await runCli(['dev', '--', '--no-update-notifier'], {
@@ -2431,7 +2627,10 @@ void bootstrap();
   it('forwards --no-update-check after the dev pass-through separator without suppressing the update check', async () => {
     const workspaceDirectory = mkdtempSync(join(tmpdir(), 'fluo-cli-'));
     createdDirectories.push(workspaceDirectory);
-    writeFileSync(join(workspaceDirectory, 'package.json'), JSON.stringify({ name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2));
+    writeFileSync(
+      join(workspaceDirectory, 'package.json'),
+      JSON.stringify({ name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2),
+    );
     const spawnedArgs: string[] = [];
     let updateCheckCalls = 0;
 
@@ -2465,7 +2664,10 @@ void bootstrap();
   it('suppresses the update check when dev receives --no-update-check before the pass-through separator', async () => {
     const workspaceDirectory = mkdtempSync(join(tmpdir(), 'fluo-cli-'));
     createdDirectories.push(workspaceDirectory);
-    writeFileSync(join(workspaceDirectory, 'package.json'), JSON.stringify({ name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2));
+    writeFileSync(
+      join(workspaceDirectory, 'package.json'),
+      JSON.stringify({ name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2),
+    );
     let updateCheckCalls = 0;
 
     const exitCode = await runCli(['dev', '--no-update-check'], {
@@ -2509,7 +2711,10 @@ void bootstrap();
   it('keeps the runtime-native Node watcher behind raw watch escape hatches', async () => {
     const workspaceDirectory = mkdtempSync(join(tmpdir(), 'fluo-cli-'));
     createdDirectories.push(workspaceDirectory);
-    writeFileSync(join(workspaceDirectory, 'package.json'), JSON.stringify({ name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2));
+    writeFileSync(
+      join(workspaceDirectory, 'package.json'),
+      JSON.stringify({ name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2),
+    );
     const flagOutput: string[] = [];
     const envOutput: string[] = [];
     const runnerOutput: string[] = [];
@@ -2535,11 +2740,17 @@ void bootstrap();
       stdout: { write: (message) => runnerOutput.push(message) },
     });
 
-    expect(flagOutput.join('')).toContain('Would run: node --env-file=.env --watch --watch-preserve-output --import tsx src/main.ts');
+    expect(flagOutput.join('')).toContain(
+      'Would run: node --env-file=.env --watch --watch-preserve-output --import tsx src/main.ts',
+    );
     expect(flagOutput.join('')).toContain('Watch mode: native-watch');
-    expect(envOutput.join('')).toContain('Would run: node --env-file=.env --watch --watch-preserve-output --import tsx src/main.ts');
+    expect(envOutput.join('')).toContain(
+      'Would run: node --env-file=.env --watch --watch-preserve-output --import tsx src/main.ts',
+    );
     expect(envOutput.join('')).toContain('Watch mode: native-watch');
-    expect(runnerOutput.join('')).toContain('Would run: node --env-file=.env --watch --watch-preserve-output --import tsx src/main.ts');
+    expect(runnerOutput.join('')).toContain(
+      'Would run: node --env-file=.env --watch --watch-preserve-output --import tsx src/main.ts',
+    );
     expect(runnerOutput.join('')).toContain('Watch mode: native-watch');
   });
 
@@ -2548,7 +2759,11 @@ void bootstrap();
     createdDirectories.push(workspaceDirectory);
     writeFileSync(
       join(workspaceDirectory, 'package.json'),
-      JSON.stringify({ dependencies: { '@fluojs/platform-bun': '^1.0.0' }, name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2),
+      JSON.stringify(
+        { dependencies: { '@fluojs/platform-bun': '^1.0.0' }, name: 'test-app', scripts: { dev: 'fluo dev' } },
+        null,
+        2,
+      ),
     );
     const stdoutBuffer: string[] = [];
 
@@ -2569,7 +2784,11 @@ void bootstrap();
     createdDirectories.push(workspaceDirectory);
     writeFileSync(
       join(workspaceDirectory, 'package.json'),
-      JSON.stringify({ dependencies: { '@fluojs/platform-deno': '^1.0.0' }, name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2),
+      JSON.stringify(
+        { dependencies: { '@fluojs/platform-deno': '^1.0.0' }, name: 'test-app', scripts: { dev: 'fluo dev' } },
+        null,
+        2,
+      ),
     );
     const stdoutBuffer: string[] = [];
     const stderrBuffer: string[] = [];
@@ -2583,7 +2802,9 @@ void bootstrap();
 
     expect(exitCode).toBe(1);
     expect(stderrBuffer.join('')).toContain('@fluojs/platform-deno');
-    expect(stderrBuffer.join('')).toContain('https://github.com/fluojs/fluo/blob/main/docs/getting-started/migrate-from-deno.md');
+    expect(stderrBuffer.join('')).toContain(
+      'https://github.com/fluojs/fluo/blob/main/docs/getting-started/migrate-from-deno.md',
+    );
     expect(stdoutBuffer.join('')).not.toContain('Would run:');
   });
 
@@ -2592,7 +2813,15 @@ void bootstrap();
     createdDirectories.push(workspaceDirectory);
     writeFileSync(
       join(workspaceDirectory, 'package.json'),
-      JSON.stringify({ dependencies: { '@fluojs/platform-cloudflare-workers': '^1.0.0' }, name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2),
+      JSON.stringify(
+        {
+          dependencies: { '@fluojs/platform-cloudflare-workers': '^1.0.0' },
+          name: 'test-app',
+          scripts: { dev: 'fluo dev' },
+        },
+        null,
+        2,
+      ),
     );
     const stdoutBuffer: string[] = [];
 
@@ -2613,7 +2842,11 @@ void bootstrap();
     createdDirectories.push(workspaceDirectory);
     writeFileSync(
       join(workspaceDirectory, 'package.json'),
-      JSON.stringify({ dependencies: { '@fluojs/platform-bun': '^1.0.0' }, name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2),
+      JSON.stringify(
+        { dependencies: { '@fluojs/platform-bun': '^1.0.0' }, name: 'test-app', scripts: { dev: 'fluo dev' } },
+        null,
+        2,
+      ),
     );
     const stdoutBuffer: string[] = [];
 
@@ -2630,35 +2863,50 @@ void bootstrap();
   });
 
   it.each([
-    { argv: ['dev', '--dry-run', '--runner', 'native'], env: { FLUO_DEV_RUNNER: 'fluo' }, expectedMode: 'runtime-native-watch' },
+    {
+      argv: ['dev', '--dry-run', '--runner', 'native'],
+      env: { FLUO_DEV_RUNNER: 'fluo' },
+      expectedMode: 'runtime-native-watch',
+    },
     { argv: ['dev', '--dry-run'], env: { FLUO_DEV_RUNNER: 'fluo' }, expectedMode: 'fluo-restart' },
     { argv: ['dev', '--dry-run'], env: {}, expectedMode: 'runtime-native-watch' },
-  ] as const)('resolves the dev runner with flag then environment then runtime default', async ({ argv, env, expectedMode }) => {
-    const workspaceDirectory = mkdtempSync(join(tmpdir(), 'fluo-cli-'));
-    createdDirectories.push(workspaceDirectory);
-    writeFileSync(
-      join(workspaceDirectory, 'package.json'),
-      JSON.stringify({ dependencies: { '@fluojs/platform-bun': '^1.0.0' }, name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2),
-    );
-    const stdoutBuffer: string[] = [];
+  ] as const)(
+    'resolves the dev runner with flag then environment then runtime default',
+    async ({ argv, env, expectedMode }) => {
+      const workspaceDirectory = mkdtempSync(join(tmpdir(), 'fluo-cli-'));
+      createdDirectories.push(workspaceDirectory);
+      writeFileSync(
+        join(workspaceDirectory, 'package.json'),
+        JSON.stringify(
+          { dependencies: { '@fluojs/platform-bun': '^1.0.0' }, name: 'test-app', scripts: { dev: 'fluo dev' } },
+          null,
+          2,
+        ),
+      );
+      const stdoutBuffer: string[] = [];
 
-    const exitCode = await runCli([...argv], {
-      cwd: workspaceDirectory,
-      env,
-      stderr: { write: () => undefined },
-      stdout: { write: (message) => stdoutBuffer.push(message) },
-    });
+      const exitCode = await runCli([...argv], {
+        cwd: workspaceDirectory,
+        env,
+        stderr: { write: () => undefined },
+        stdout: { write: (message) => stdoutBuffer.push(message) },
+      });
 
-    expect(exitCode).toBe(0);
-    expect(stdoutBuffer.join('')).toContain(`Watch mode: ${expectedMode}`);
-  });
+      expect(exitCode).toBe(0);
+      expect(stdoutBuffer.join('')).toContain(`Watch mode: ${expectedMode}`);
+    },
+  );
 
   it('supports explicit runtime-native Bun dev dry-runs with pass-through args', async () => {
     const workspaceDirectory = mkdtempSync(join(tmpdir(), 'fluo-cli-'));
     createdDirectories.push(workspaceDirectory);
     writeFileSync(
       join(workspaceDirectory, 'package.json'),
-      JSON.stringify({ dependencies: { '@fluojs/platform-bun': '^1.0.0' }, name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2),
+      JSON.stringify(
+        { dependencies: { '@fluojs/platform-bun': '^1.0.0' }, name: 'test-app', scripts: { dev: 'fluo dev' } },
+        null,
+        2,
+      ),
     );
     const stdoutBuffer: string[] = [];
 
@@ -2677,7 +2925,10 @@ void bootstrap();
   it('returns non-zero exit codes for invalid dev runner preferences', async () => {
     const workspaceDirectory = mkdtempSync(join(tmpdir(), 'fluo-cli-'));
     createdDirectories.push(workspaceDirectory);
-    writeFileSync(join(workspaceDirectory, 'package.json'), JSON.stringify({ name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2));
+    writeFileSync(
+      join(workspaceDirectory, 'package.json'),
+      JSON.stringify({ name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2),
+    );
     const stderrBuffer: string[] = [];
 
     const flagExitCode = await runCli(['dev', '--dry-run', '--runner', 'bogus'], {
@@ -2703,7 +2954,10 @@ void bootstrap();
   it('ignores dev runner environment preferences outside the dev lifecycle', async () => {
     const workspaceDirectory = mkdtempSync(join(tmpdir(), 'fluo-cli-'));
     createdDirectories.push(workspaceDirectory);
-    writeFileSync(join(workspaceDirectory, 'package.json'), JSON.stringify({ name: 'test-app', scripts: { build: 'fluo build' } }, null, 2));
+    writeFileSync(
+      join(workspaceDirectory, 'package.json'),
+      JSON.stringify({ name: 'test-app', scripts: { build: 'fluo build' } }, null, 2),
+    );
     const stdoutBuffer: string[] = [];
 
     const exitCode = await runCli(['build', '--dry-run'], {
@@ -2720,7 +2974,10 @@ void bootstrap();
   it('returns non-zero for dev runner flags outside the dev lifecycle while preserving child pass-through args', async () => {
     const workspaceDirectory = mkdtempSync(join(tmpdir(), 'fluo-cli-'));
     createdDirectories.push(workspaceDirectory);
-    writeFileSync(join(workspaceDirectory, 'package.json'), JSON.stringify({ name: 'test-app', scripts: { build: 'fluo build', start: 'fluo start' } }, null, 2));
+    writeFileSync(
+      join(workspaceDirectory, 'package.json'),
+      JSON.stringify({ name: 'test-app', scripts: { build: 'fluo build', start: 'fluo start' } }, null, 2),
+    );
     const stderrBuffer: string[] = [];
     const stdoutBuffer: string[] = [];
 
@@ -2740,7 +2997,9 @@ void bootstrap();
 
     expect(buildExitCode).toBe(1);
     expect(startExitCode).toBe(1);
-    expect(stderrBuffer.join('')).toContain('--runner is only supported for fluo dev. Use -- to forward --runner to the child command.');
+    expect(stderrBuffer.join('')).toContain(
+      '--runner is only supported for fluo dev. Use -- to forward --runner to the child command.',
+    );
 
     const exitCode = await runCli(['build', '--dry-run', '--', '--runner', 'native'], {
       cwd: workspaceDirectory,
@@ -2838,7 +3097,10 @@ void bootstrap();
     writeFileSync(ignoredFile, 'console.log("ignored");\n');
     const children: ChildProcess[] = [];
     const restartScheduler = createManualRestartScheduler();
-    const watchedTargets: Array<{ listener: (event: string, filename: string | Buffer | null) => void; target: string }> = [];
+    const watchedTargets: Array<{
+      listener: (event: string, filename: string | Buffer | null) => void;
+      target: string;
+    }> = [];
 
     const runPromise = runNodeRestartRunner({
       debounceMs: 5,
@@ -2909,7 +3171,9 @@ void bootstrap();
       stderr: { write: () => undefined },
       stdout: { write: () => undefined },
       watchTarget: (_target, optionsOrListener, listener) => {
-        watchListeners.push(typeof optionsOrListener === 'function' ? optionsOrListener : listener ?? (() => undefined));
+        watchListeners.push(
+          typeof optionsOrListener === 'function' ? optionsOrListener : (listener ?? (() => undefined)),
+        );
         return { close: () => undefined } as never;
       },
     });
@@ -2973,7 +3237,12 @@ void bootstrap();
       watchTarget: () => ({ close: () => undefined }) as never,
     });
 
-    expect(spawnedArgs[0]?.slice(0, 4)).toEqual(['--env-file=.env', '--import', expect.stringMatching(/^data:text\/javascript,/), '--import']);
+    expect(spawnedArgs[0]?.slice(0, 4)).toEqual([
+      '--env-file=.env',
+      '--import',
+      expect.stringMatching(/^data:text\/javascript,/),
+      '--import',
+    ]);
     const injectedSource = decodeURIComponent(String(spawnedArgs[0]?.[2]).replace('data:text/javascript,', ''));
     expect(injectedSource).toContain('__FLUO_STUDIO_DEVTOOLS_CONFIG__');
     expect(injectedSource).toContain('studio-token');
@@ -3002,13 +3271,20 @@ void bootstrap();
 
     const originalFetch = globalThis.fetch;
     globalThis.fetch = async (_input, init) => {
-      const body = typeof init?.body === 'string' ? JSON.parse(init.body) as { payload?: { epoch?: string } } : {};
+      const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as { payload?: { epoch?: string } }) : {};
       lifecycleEpochs.push(body.payload?.epoch);
 
-      return new Response(JSON.stringify({ accepted: true, epoch: body.payload?.epoch ?? 'missing-epoch', sequence: lifecycleEpochs.length }), {
-        headers: { 'content-type': 'application/json' },
-        status: 202,
-      });
+      return new Response(
+        JSON.stringify({
+          accepted: true,
+          epoch: body.payload?.epoch ?? 'missing-epoch',
+          sequence: lifecycleEpochs.length,
+        }),
+        {
+          headers: { 'content-type': 'application/json' },
+          status: 202,
+        },
+      );
     };
 
     try {
@@ -3033,10 +3309,14 @@ void bootstrap();
           return child;
         },
         watchTarget: (_target, optionsOrListener, listener) => {
-          watchListeners.push(typeof optionsOrListener === 'function' ? optionsOrListener : listener ?? (() => undefined));
-          return { close: () => {
-            watcherCloseCalls += 1;
-          } } as never;
+          watchListeners.push(
+            typeof optionsOrListener === 'function' ? optionsOrListener : (listener ?? (() => undefined)),
+          );
+          return {
+            close: () => {
+              watcherCloseCalls += 1;
+            },
+          } as never;
         },
       });
 
@@ -3102,7 +3382,9 @@ void bootstrap();
         return child;
       },
       watchTarget: (_target, optionsOrListener, listener) => {
-        watchListeners.push(typeof optionsOrListener === 'function' ? optionsOrListener : listener ?? (() => undefined));
+        watchListeners.push(
+          typeof optionsOrListener === 'function' ? optionsOrListener : (listener ?? (() => undefined)),
+        );
         return { close: () => undefined } as never;
       },
     });
@@ -3144,11 +3426,12 @@ void bootstrap();
         return child;
       },
       stderr: { write: (message) => stderrBuffer.push(message) },
-      watchTarget: () => ({
-        close: () => {
-          watcherClosed = true;
-        },
-      }) as never,
+      watchTarget: () =>
+        ({
+          close: () => {
+            watcherClosed = true;
+          },
+        }) as never,
     });
 
     await expect(runPromise).resolves.toBe(1);
@@ -3189,7 +3472,9 @@ void bootstrap();
       },
       stdout: { write: (message) => stdoutBuffer.push(message) },
       watchTarget: (_target, optionsOrListener, listener) => {
-        watchListeners.push(typeof optionsOrListener === 'function' ? optionsOrListener : listener ?? (() => undefined));
+        watchListeners.push(
+          typeof optionsOrListener === 'function' ? optionsOrListener : (listener ?? (() => undefined)),
+        );
         return { close: () => undefined } as never;
       },
     });
@@ -3220,7 +3505,9 @@ void bootstrap();
     }
     restartScheduler.flush();
 
-    expect(stdoutBuffer.filter((message) => message.startsWith('[fluo] restarting after content change:'))).toHaveLength(2);
+    expect(
+      stdoutBuffer.filter((message) => message.startsWith('[fluo] restarting after content change:')),
+    ).toHaveLength(2);
 
     children[1]?.emit('close', 0);
     await expect(runPromise).resolves.toBe(0);
@@ -3265,7 +3552,9 @@ void bootstrap();
         return child;
       },
       watchTarget: (_target, optionsOrListener, listener) => {
-        watchListeners.push(typeof optionsOrListener === 'function' ? optionsOrListener : listener ?? (() => undefined));
+        watchListeners.push(
+          typeof optionsOrListener === 'function' ? optionsOrListener : (listener ?? (() => undefined)),
+        );
         return { close: () => undefined } as never;
       },
     });
@@ -3320,7 +3609,9 @@ void bootstrap();
       },
     });
 
-    expect([...watchListeners.keys()]).toEqual(expect.arrayContaining([sourceDirectory, join(sourceDirectory, 'features'), nestedDirectory]));
+    expect([...watchListeners.keys()]).toEqual(
+      expect.arrayContaining([sourceDirectory, join(sourceDirectory, 'features'), nestedDirectory]),
+    );
 
     writeFileSync(sourceFile, 'export const users = "two";\n');
     watchListeners.get(nestedDirectory)?.('change', 'users.service.ts');
@@ -3341,7 +3632,9 @@ void bootstrap();
     const children: ChildProcess[] = [];
     const watchListeners = new Map<string, (event: string, filename: string | Buffer | null) => void>();
     const restartScheduler = createManualRestartScheduler();
-    const fallbackWatcherRegistered = createTransitionSignal('fallback watcher registration for the created source directory');
+    const fallbackWatcherRegistered = createTransitionSignal(
+      'fallback watcher registration for the created source directory',
+    );
     const restartedChild = createTransitionSignal('restart after the created fallback source directory changes');
     const createdDirectory = join(sourceDirectory, 'generated', 'admin');
     const createdFile = join(createdDirectory, 'admin.module.ts');
@@ -3438,7 +3731,9 @@ void bootstrap();
         return child;
       },
       watchTarget: (_target, optionsOrListener, listener) => {
-        watchListeners.push(typeof optionsOrListener === 'function' ? optionsOrListener : listener ?? (() => undefined));
+        watchListeners.push(
+          typeof optionsOrListener === 'function' ? optionsOrListener : (listener ?? (() => undefined)),
+        );
         return { close: () => undefined } as never;
       },
     });
@@ -3473,11 +3768,12 @@ void bootstrap();
         child = createMockChild();
         return child;
       },
-      watchTarget: (target) => ({
-        close: () => {
-          closedWatchers.push(target);
-        },
-      }) as never,
+      watchTarget: (target) =>
+        ({
+          close: () => {
+            closedWatchers.push(target);
+          },
+        }) as never,
     });
 
     expect(signalTarget.onCalls).toEqual(['SIGINT', 'SIGTERM']);
@@ -3527,7 +3823,9 @@ void bootstrap();
       },
       stdout: { write: (message) => stdoutBuffer.push(message) },
       watchTarget: (_target, optionsOrListener, listener) => {
-        watchListeners.push(typeof optionsOrListener === 'function' ? optionsOrListener : listener ?? (() => undefined));
+        watchListeners.push(
+          typeof optionsOrListener === 'function' ? optionsOrListener : (listener ?? (() => undefined)),
+        );
         return { close: () => undefined } as never;
       },
     });
@@ -3575,7 +3873,9 @@ void bootstrap();
       },
       stdout: { write: (message) => stdoutBuffer.push(message) },
       watchTarget: (_target, optionsOrListener, listener) => {
-        watchListeners.push(typeof optionsOrListener === 'function' ? optionsOrListener : listener ?? (() => undefined));
+        watchListeners.push(
+          typeof optionsOrListener === 'function' ? optionsOrListener : (listener ?? (() => undefined)),
+        );
         return { close: () => undefined } as never;
       },
     });
@@ -3596,7 +3896,10 @@ void bootstrap();
   it('clears and redraws the dev script header before restarted app logs in explicit restart UI mode', async () => {
     const workspaceDirectory = mkdtempSync(join(tmpdir(), 'fluo-cli-'));
     createdDirectories.push(workspaceDirectory);
-    writeFileSync(join(workspaceDirectory, 'package.json'), JSON.stringify({ name: 'starter-app', scripts: { dev: 'fluo dev' }, version: '0.1.0' }, null, 2));
+    writeFileSync(
+      join(workspaceDirectory, 'package.json'),
+      JSON.stringify({ name: 'starter-app', scripts: { dev: 'fluo dev' }, version: '0.1.0' }, null, 2),
+    );
     const sourceDirectory = join(workspaceDirectory, 'src');
     mkdirSync(sourceDirectory, { recursive: true });
     const sourceFile = join(sourceDirectory, 'main.ts');
@@ -3623,7 +3926,9 @@ void bootstrap();
       },
       stdout: { write: (message) => stdoutBuffer.push(message) },
       watchTarget: (_target, optionsOrListener, listener) => {
-        watchListeners.push(typeof optionsOrListener === 'function' ? optionsOrListener : listener ?? (() => undefined));
+        watchListeners.push(
+          typeof optionsOrListener === 'function' ? optionsOrListener : (listener ?? (() => undefined)),
+        );
         return { close: () => undefined } as never;
       },
     });
@@ -3648,7 +3953,11 @@ void bootstrap();
   it('uses the same restart runner boundary for Bun and Workers app children', async () => {
     const cases: Array<{ args: string[]; command: string; runtime: 'bun' | 'cloudflare-workers' }> = [
       { args: ['src/main.ts', '--port', '4000'], command: 'bun', runtime: 'bun' },
-      { args: ['dev', '--show-interactive-dev-session=false', '--port', '4000'], command: 'wrangler', runtime: 'cloudflare-workers' },
+      {
+        args: ['dev', '--show-interactive-dev-session=false', '--port', '4000'],
+        command: 'wrangler',
+        runtime: 'cloudflare-workers',
+      },
     ];
 
     for (const entry of cases) {
@@ -3683,7 +3992,10 @@ void bootstrap();
   it('shows app-only child output by default so fluo dev and fluo start match', async () => {
     const workspaceDirectory = mkdtempSync(join(tmpdir(), 'fluo-cli-'));
     createdDirectories.push(workspaceDirectory);
-    writeFileSync(join(workspaceDirectory, 'package.json'), JSON.stringify({ name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2));
+    writeFileSync(
+      join(workspaceDirectory, 'package.json'),
+      JSON.stringify({ name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2),
+    );
     const stdoutBuffer: string[] = [];
     const stderrBuffer: string[] = [];
     const spawned: Array<{ forceColor?: string; prettyTtyColor?: string; stdio: string }> = [];
@@ -3692,7 +4004,11 @@ void bootstrap();
       cwd: workspaceDirectory,
       env: {},
       spawnCommand: async (_command, _args, options) => {
-        spawned.push({ forceColor: options.env.FORCE_COLOR, prettyTtyColor: options.env.FLUO_DEV_PRETTY_TTY_COLOR, stdio: options.stdio });
+        spawned.push({
+          forceColor: options.env.FORCE_COLOR,
+          prettyTtyColor: options.env.FLUO_DEV_PRETTY_TTY_COLOR,
+          stdio: options.stdio,
+        });
         options.stdout?.write('child stdout\n');
         options.stderr?.write('child stderr\n');
         return 1;
@@ -3711,7 +4027,10 @@ void bootstrap();
     // Given: a generated project and a child-only help argument.
     const workspaceDirectory = mkdtempSync(join(tmpdir(), 'fluo-cli-'));
     createdDirectories.push(workspaceDirectory);
-    writeFileSync(join(workspaceDirectory, 'package.json'), JSON.stringify({ name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2));
+    writeFileSync(
+      join(workspaceDirectory, 'package.json'),
+      JSON.stringify({ name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2),
+    );
     const stdoutBuffer: string[] = [];
     const spawned: Array<{ args: string[]; command: string }> = [];
 
@@ -3738,14 +4057,21 @@ void bootstrap();
   it('does not force child color output when NO_COLOR is set in app-only mode', async () => {
     const workspaceDirectory = mkdtempSync(join(tmpdir(), 'fluo-cli-'));
     createdDirectories.push(workspaceDirectory);
-    writeFileSync(join(workspaceDirectory, 'package.json'), JSON.stringify({ name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2));
+    writeFileSync(
+      join(workspaceDirectory, 'package.json'),
+      JSON.stringify({ name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2),
+    );
     const spawned: Array<{ forceColor?: string; prettyTtyColor?: string; stdio: string }> = [];
 
     const exitCode = await runCli(['dev'], {
       cwd: workspaceDirectory,
       env: { NO_COLOR: '1' },
       spawnCommand: async (_command, _args, options) => {
-        spawned.push({ forceColor: options.env.FORCE_COLOR, prettyTtyColor: options.env.FLUO_DEV_PRETTY_TTY_COLOR, stdio: options.stdio });
+        spawned.push({
+          forceColor: options.env.FORCE_COLOR,
+          prettyTtyColor: options.env.FLUO_DEV_PRETTY_TTY_COLOR,
+          stdio: options.stdio,
+        });
         return 0;
       },
       stderr: { isTTY: true, write: () => undefined },
@@ -3759,7 +4085,10 @@ void bootstrap();
   it('supports an explicit TTY-aware pretty reporter for fluo dev without hiding child output', async () => {
     const workspaceDirectory = mkdtempSync(join(tmpdir(), 'fluo-cli-'));
     createdDirectories.push(workspaceDirectory);
-    writeFileSync(join(workspaceDirectory, 'package.json'), JSON.stringify({ name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2));
+    writeFileSync(
+      join(workspaceDirectory, 'package.json'),
+      JSON.stringify({ name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2),
+    );
     const stdoutBuffer: string[] = [];
     const stderrBuffer: string[] = [];
     const spawned: Array<{ stdio: string }> = [];
@@ -3788,7 +4117,10 @@ void bootstrap();
   it('keeps colorized child output enabled for TTY pretty dev runs', async () => {
     const workspaceDirectory = mkdtempSync(join(tmpdir(), 'fluo-cli-'));
     createdDirectories.push(workspaceDirectory);
-    writeFileSync(join(workspaceDirectory, 'package.json'), JSON.stringify({ name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2));
+    writeFileSync(
+      join(workspaceDirectory, 'package.json'),
+      JSON.stringify({ name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2),
+    );
     const stdoutBuffer: string[] = [];
     const spawned: Array<{ forceColor?: string; prettyTtyColor?: string; stdio: string }> = [];
 
@@ -3796,7 +4128,11 @@ void bootstrap();
       cwd: workspaceDirectory,
       env: {},
       spawnCommand: async (_command, _args, options) => {
-        spawned.push({ forceColor: options.env.FORCE_COLOR, prettyTtyColor: options.env.FLUO_DEV_PRETTY_TTY_COLOR, stdio: options.stdio });
+        spawned.push({
+          forceColor: options.env.FORCE_COLOR,
+          prettyTtyColor: options.env.FLUO_DEV_PRETTY_TTY_COLOR,
+          stdio: options.stdio,
+        });
         options.stdout?.write('\u001B[32mchild stdout\u001B[0m\n');
         return 0;
       },
@@ -3813,14 +4149,21 @@ void bootstrap();
   it('does not force app child color detection when stderr is not a TTY', async () => {
     const workspaceDirectory = mkdtempSync(join(tmpdir(), 'fluo-cli-'));
     createdDirectories.push(workspaceDirectory);
-    writeFileSync(join(workspaceDirectory, 'package.json'), JSON.stringify({ name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2));
+    writeFileSync(
+      join(workspaceDirectory, 'package.json'),
+      JSON.stringify({ name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2),
+    );
     const spawned: Array<{ forceColor?: string; prettyTtyColor?: string; stdio: string }> = [];
 
     const exitCode = await runCli(['dev', '--reporter', 'pretty'], {
       cwd: workspaceDirectory,
       env: {},
       spawnCommand: async (_command, _args, options) => {
-        spawned.push({ forceColor: options.env.FORCE_COLOR, prettyTtyColor: options.env.FLUO_DEV_PRETTY_TTY_COLOR, stdio: options.stdio });
+        spawned.push({
+          forceColor: options.env.FORCE_COLOR,
+          prettyTtyColor: options.env.FLUO_DEV_PRETTY_TTY_COLOR,
+          stdio: options.stdio,
+        });
         return 0;
       },
       stderr: { write: () => undefined },
@@ -3891,15 +4234,31 @@ void bootstrap();
     createdDirectories.push(workspaceDirectory);
     writeFileSync(
       join(workspaceDirectory, 'package.json'),
-      JSON.stringify({ dependencies: { '@fluojs/platform-bun': '^1.0.0' }, name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2),
+      JSON.stringify(
+        { dependencies: { '@fluojs/platform-bun': '^1.0.0' }, name: 'test-app', scripts: { dev: 'fluo dev' } },
+        null,
+        2,
+      ),
     );
-    const spawned: Array<{ args: string[]; command: string; forceColor?: string; prettyTtyColor?: string; stdio: string }> = [];
+    const spawned: Array<{
+      args: string[];
+      command: string;
+      forceColor?: string;
+      prettyTtyColor?: string;
+      stdio: string;
+    }> = [];
 
     const exitCode = await runCli(['dev'], {
       cwd: workspaceDirectory,
       env: {},
       spawnCommand: async (command, args, options) => {
-        spawned.push({ args, command, forceColor: options.env.FORCE_COLOR, prettyTtyColor: options.env.FLUO_DEV_PRETTY_TTY_COLOR, stdio: options.stdio });
+        spawned.push({
+          args,
+          command,
+          forceColor: options.env.FORCE_COLOR,
+          prettyTtyColor: options.env.FLUO_DEV_PRETTY_TTY_COLOR,
+          stdio: options.stdio,
+        });
         return 0;
       },
       stderr: { isTTY: true, write: () => undefined },
@@ -3922,15 +4281,35 @@ void bootstrap();
     createdDirectories.push(workspaceDirectory);
     writeFileSync(
       join(workspaceDirectory, 'package.json'),
-      JSON.stringify({ dependencies: { '@fluojs/platform-cloudflare-workers': '^1.0.0' }, name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2),
+      JSON.stringify(
+        {
+          dependencies: { '@fluojs/platform-cloudflare-workers': '^1.0.0' },
+          name: 'test-app',
+          scripts: { dev: 'fluo dev' },
+        },
+        null,
+        2,
+      ),
     );
-    const spawned: Array<{ args: string[]; command: string; forceColor?: string; prettyTtyColor?: string; stdio: string }> = [];
+    const spawned: Array<{
+      args: string[];
+      command: string;
+      forceColor?: string;
+      prettyTtyColor?: string;
+      stdio: string;
+    }> = [];
 
     const exitCode = await runCli(['dev'], {
       cwd: workspaceDirectory,
       env: {},
       spawnCommand: async (command, args, options) => {
-        spawned.push({ args, command, forceColor: options.env.FORCE_COLOR, prettyTtyColor: options.env.FLUO_DEV_PRETTY_TTY_COLOR, stdio: options.stdio });
+        spawned.push({
+          args,
+          command,
+          forceColor: options.env.FORCE_COLOR,
+          prettyTtyColor: options.env.FLUO_DEV_PRETTY_TTY_COLOR,
+          stdio: options.stdio,
+        });
         return 0;
       },
       stderr: { isTTY: true, write: () => undefined },
@@ -3938,13 +4317,24 @@ void bootstrap();
     });
 
     expect(exitCode).toBe(0);
-    expect(spawned).toEqual([{ args: ['dev', '--show-interactive-dev-session=false'], command: 'wrangler', forceColor: '1', prettyTtyColor: '1', stdio: 'pipe' }]);
+    expect(spawned).toEqual([
+      {
+        args: ['dev', '--show-interactive-dev-session=false'],
+        command: 'wrangler',
+        forceColor: '1',
+        prettyTtyColor: '1',
+        stdio: 'pipe',
+      },
+    ]);
   });
 
   it('prefixes multiline child output in explicit non-verbose pretty reporter runs', async () => {
     const workspaceDirectory = mkdtempSync(join(tmpdir(), 'fluo-cli-'));
     createdDirectories.push(workspaceDirectory);
-    writeFileSync(join(workspaceDirectory, 'package.json'), JSON.stringify({ name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2));
+    writeFileSync(
+      join(workspaceDirectory, 'package.json'),
+      JSON.stringify({ name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2),
+    );
     const stdoutBuffer: string[] = [];
     const stderrBuffer: string[] = [];
 
@@ -3974,7 +4364,10 @@ void bootstrap();
   it('separates lifecycle status from app output that has no trailing newline', async () => {
     const workspaceDirectory = mkdtempSync(join(tmpdir(), 'fluo-cli-'));
     createdDirectories.push(workspaceDirectory);
-    writeFileSync(join(workspaceDirectory, 'package.json'), JSON.stringify({ name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2));
+    writeFileSync(
+      join(workspaceDirectory, 'package.json'),
+      JSON.stringify({ name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2),
+    );
     const stdoutBuffer: string[] = [];
     const stderrBuffer: string[] = [];
 
@@ -4005,7 +4398,10 @@ void bootstrap();
     createdDirectories.push(workspaceDirectory);
     const binDirectory = join(workspaceDirectory, 'node_modules', '.bin');
     mkdirSync(binDirectory, { recursive: true });
-    writeFileSync(join(workspaceDirectory, 'package.json'), JSON.stringify({ name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2));
+    writeFileSync(
+      join(workspaceDirectory, 'package.json'),
+      JSON.stringify({ name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2),
+    );
 
     const nodeBin = join(binDirectory, 'node');
     writeFileSync(
@@ -4034,13 +4430,18 @@ exit 7
     expect(stdoutBuffer.join('')).toContain('[fluo] dev node lifecycle starting');
     expect(stdoutBuffer.join('')).toContain('app │ default spawn stdout before failure');
     expect(stderrOutput).toContain('app │ default spawn stderr before failure');
-    expect(stderrOutput.indexOf('app │ default spawn stderr before failure')).toBeLessThan(stderrOutput.indexOf('[fluo] dev lifecycle failed with exit code 7'));
+    expect(stderrOutput.indexOf('app │ default spawn stderr before failure')).toBeLessThan(
+      stderrOutput.indexOf('[fluo] dev lifecycle failed with exit code 7'),
+    );
   });
 
   it('keeps app-only output by default and raw stream output for explicit verbose dev runs', async () => {
     const workspaceDirectory = mkdtempSync(join(tmpdir(), 'fluo-cli-'));
     createdDirectories.push(workspaceDirectory);
-    writeFileSync(join(workspaceDirectory, 'package.json'), JSON.stringify({ name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2));
+    writeFileSync(
+      join(workspaceDirectory, 'package.json'),
+      JSON.stringify({ name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2),
+    );
     const modes: string[] = [];
 
     await runCli(['dev'], {
@@ -4072,7 +4473,10 @@ exit 7
   it('supports a silent lifecycle reporter that preserves child stderr and failures', async () => {
     const workspaceDirectory = mkdtempSync(join(tmpdir(), 'fluo-cli-'));
     createdDirectories.push(workspaceDirectory);
-    writeFileSync(join(workspaceDirectory, 'package.json'), JSON.stringify({ name: 'test-app', scripts: { build: 'fluo build' } }, null, 2));
+    writeFileSync(
+      join(workspaceDirectory, 'package.json'),
+      JSON.stringify({ name: 'test-app', scripts: { build: 'fluo build' } }, null, 2),
+    );
     const stdoutBuffer: string[] = [];
     const stderrBuffer: string[] = [];
 
@@ -4099,7 +4503,10 @@ exit 7
   it('returns a numeric exit code when lifecycle command spawning fails', async () => {
     const workspaceDirectory = mkdtempSync(join(tmpdir(), 'fluo-cli-'));
     createdDirectories.push(workspaceDirectory);
-    writeFileSync(join(workspaceDirectory, 'package.json'), JSON.stringify({ name: 'test-app', scripts: { build: 'fluo build' } }, null, 2));
+    writeFileSync(
+      join(workspaceDirectory, 'package.json'),
+      JSON.stringify({ name: 'test-app', scripts: { build: 'fluo build' } }, null, 2),
+    );
     const stderrBuffer: string[] = [];
 
     const exitCode = await runCli(['build'], {
@@ -4137,13 +4544,18 @@ exit 7
     });
 
     expect(exitCode).toBe(0);
-    expect(spawned).toEqual([{ args: ['dist/main.js', '--host', '0.0.0.0'], command: 'node', cwd: workspaceDirectory, nodeEnv: 'staging' }]);
+    expect(spawned).toEqual([
+      { args: ['dist/main.js', '--host', '0.0.0.0'], command: 'node', cwd: workspaceDirectory, nodeEnv: 'staging' },
+    ]);
   });
 
   it('defaults production lifecycle NODE_ENV to production when unset', async () => {
     const workspaceDirectory = mkdtempSync(join(tmpdir(), 'fluo-cli-'));
     createdDirectories.push(workspaceDirectory);
-    writeFileSync(join(workspaceDirectory, 'package.json'), JSON.stringify({ name: 'test-app', scripts: { start: 'fluo start' } }, null, 2));
+    writeFileSync(
+      join(workspaceDirectory, 'package.json'),
+      JSON.stringify({ name: 'test-app', scripts: { start: 'fluo start' } }, null, 2),
+    );
     const spawned: Array<{ nodeEnv?: string }> = [];
 
     const exitCode = await runCli(['start'], {
@@ -4164,14 +4576,22 @@ exit 7
   it('preserves TTY color detection for direct Node app lifecycle runs', async () => {
     const workspaceDirectory = mkdtempSync(join(tmpdir(), 'fluo-cli-'));
     createdDirectories.push(workspaceDirectory);
-    writeFileSync(join(workspaceDirectory, 'package.json'), JSON.stringify({ name: 'test-app', scripts: { start: 'fluo start' } }, null, 2));
+    writeFileSync(
+      join(workspaceDirectory, 'package.json'),
+      JSON.stringify({ name: 'test-app', scripts: { start: 'fluo start' } }, null, 2),
+    );
     const spawned: Array<{ args: string[]; forceColor?: string; prettyTtyColor?: string; stdio: string }> = [];
 
     const exitCode = await runCli(['start'], {
       cwd: workspaceDirectory,
       env: {},
       spawnCommand: async (_command, args, options) => {
-        spawned.push({ args, forceColor: options.env.FORCE_COLOR, prettyTtyColor: options.env.FLUO_DEV_PRETTY_TTY_COLOR, stdio: options.stdio });
+        spawned.push({
+          args,
+          forceColor: options.env.FORCE_COLOR,
+          prettyTtyColor: options.env.FLUO_DEV_PRETTY_TTY_COLOR,
+          stdio: options.stdio,
+        });
         return 0;
       },
       stderr: { isTTY: true, write: () => undefined },
@@ -4193,15 +4613,31 @@ exit 7
     createdDirectories.push(workspaceDirectory);
     writeFileSync(
       join(workspaceDirectory, 'package.json'),
-      JSON.stringify({ dependencies: { '@fluojs/platform-bun': '^1.0.0' }, name: 'test-app', scripts: { start: 'fluo start' } }, null, 2),
+      JSON.stringify(
+        { dependencies: { '@fluojs/platform-bun': '^1.0.0' }, name: 'test-app', scripts: { start: 'fluo start' } },
+        null,
+        2,
+      ),
     );
-    const spawned: Array<{ args: string[]; command: string; forceColor?: string; prettyTtyColor?: string; stdio: string }> = [];
+    const spawned: Array<{
+      args: string[];
+      command: string;
+      forceColor?: string;
+      prettyTtyColor?: string;
+      stdio: string;
+    }> = [];
 
     const exitCode = await runCli(['start'], {
       cwd: workspaceDirectory,
       env: {},
       spawnCommand: async (command, args, options) => {
-        spawned.push({ args, command, forceColor: options.env.FORCE_COLOR, prettyTtyColor: options.env.FLUO_DEV_PRETTY_TTY_COLOR, stdio: options.stdio });
+        spawned.push({
+          args,
+          command,
+          forceColor: options.env.FORCE_COLOR,
+          prettyTtyColor: options.env.FLUO_DEV_PRETTY_TTY_COLOR,
+          stdio: options.stdio,
+        });
         return 0;
       },
       stderr: { isTTY: true, write: () => undefined },
@@ -4222,14 +4658,21 @@ exit 7
   it('does not force direct Node lifecycle colors when NO_COLOR is set', async () => {
     const workspaceDirectory = mkdtempSync(join(tmpdir(), 'fluo-cli-'));
     createdDirectories.push(workspaceDirectory);
-    writeFileSync(join(workspaceDirectory, 'package.json'), JSON.stringify({ name: 'test-app', scripts: { start: 'fluo start' } }, null, 2));
+    writeFileSync(
+      join(workspaceDirectory, 'package.json'),
+      JSON.stringify({ name: 'test-app', scripts: { start: 'fluo start' } }, null, 2),
+    );
     const spawned: Array<{ args: string[]; forceColor?: string; prettyTtyColor?: string }> = [];
 
     const exitCode = await runCli(['start'], {
       cwd: workspaceDirectory,
       env: { NO_COLOR: '1' },
       spawnCommand: async (_command, args, options) => {
-        spawned.push({ args, forceColor: options.env.FORCE_COLOR, prettyTtyColor: options.env.FLUO_DEV_PRETTY_TTY_COLOR });
+        spawned.push({
+          args,
+          forceColor: options.env.FORCE_COLOR,
+          prettyTtyColor: options.env.FLUO_DEV_PRETTY_TTY_COLOR,
+        });
         return 0;
       },
       stderr: { isTTY: true, write: () => undefined },
@@ -4243,7 +4686,10 @@ exit 7
   it('rejects package-manager overrides for direct lifecycle runners', async () => {
     const workspaceDirectory = mkdtempSync(join(tmpdir(), 'fluo-cli-'));
     createdDirectories.push(workspaceDirectory);
-    writeFileSync(join(workspaceDirectory, 'package.json'), JSON.stringify({ name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2));
+    writeFileSync(
+      join(workspaceDirectory, 'package.json'),
+      JSON.stringify({ name: 'test-app', scripts: { dev: 'fluo dev' } }, null, 2),
+    );
     const stderrBuffer: string[] = [];
 
     const exitCode = await runCli(['dev', '--dry-run', '--package-manager', 'npm'], {
@@ -4260,7 +4706,10 @@ exit 7
   it('runs the Node build lifecycle directly with production env defaults', async () => {
     const workspaceDirectory = mkdtempSync(join(tmpdir(), 'fluo-cli-'));
     createdDirectories.push(workspaceDirectory);
-    writeFileSync(join(workspaceDirectory, 'package.json'), JSON.stringify({ name: 'test-app', scripts: { build: 'fluo build' } }, null, 2));
+    writeFileSync(
+      join(workspaceDirectory, 'package.json'),
+      JSON.stringify({ name: 'test-app', scripts: { build: 'fluo build' } }, null, 2),
+    );
     const spawned: Array<{ args: string[]; command: string; cwd: string; nodeEnv?: string; path?: string }> = [];
 
     const exitCode = await runCli(['build'], {
@@ -4276,8 +4725,20 @@ exit 7
 
     expect(exitCode).toBe(0);
     expect(spawned).toEqual([
-      { args: ['build'], command: 'vite', cwd: workspaceDirectory, nodeEnv: 'production', path: `${join(workspaceDirectory, 'node_modules', '.bin')}${delimiter}/usr/bin` },
-      { args: ['-p', 'tsconfig.build.json'], command: 'tsc', cwd: workspaceDirectory, nodeEnv: 'production', path: `${join(workspaceDirectory, 'node_modules', '.bin')}${delimiter}/usr/bin` },
+      {
+        args: ['build'],
+        command: 'vite',
+        cwd: workspaceDirectory,
+        nodeEnv: 'production',
+        path: `${join(workspaceDirectory, 'node_modules', '.bin')}${delimiter}/usr/bin`,
+      },
+      {
+        args: ['-p', 'tsconfig.build.json'],
+        command: 'tsc',
+        cwd: workspaceDirectory,
+        nodeEnv: 'production',
+        path: `${join(workspaceDirectory, 'node_modules', '.bin')}${delimiter}/usr/bin`,
+      },
     ]);
   });
 
@@ -4286,7 +4747,15 @@ exit 7
     createdDirectories.push(workspaceDirectory);
     writeFileSync(
       join(workspaceDirectory, 'package.json'),
-      JSON.stringify({ dependencies: { '@fluojs/platform-cloudflare-workers': '^1.0.0' }, name: 'test-app', scripts: { start: 'fluo start' } }, null, 2),
+      JSON.stringify(
+        {
+          dependencies: { '@fluojs/platform-cloudflare-workers': '^1.0.0' },
+          name: 'test-app',
+          scripts: { start: 'fluo start' },
+        },
+        null,
+        2,
+      ),
     );
     const spawned: Array<{ args: string[]; command: string; nodeEnv?: string; path?: string }> = [];
 
@@ -4317,7 +4786,11 @@ exit 7
     createdDirectories.push(workspaceDirectory);
     writeFileSync(
       join(workspaceDirectory, 'package.json'),
-      JSON.stringify({ dependencies: { '@fluojs/platform-bun': '^1.0.0' }, name: 'test-app', scripts: { build: 'fluo build' } }, null, 2),
+      JSON.stringify(
+        { dependencies: { '@fluojs/platform-bun': '^1.0.0' }, name: 'test-app', scripts: { build: 'fluo build' } },
+        null,
+        2,
+      ),
     );
     const stdoutBuffer: string[] = [];
 
@@ -4336,10 +4809,13 @@ exit 7
   it('prints add dry-runs with normalized fluo package names', async () => {
     const stdoutBuffer: string[] = [];
 
-    const exitCode = await runCli(['add', 'studio', '@fluojs/testing', '--dev', '--dry-run', '--package-manager', 'pnpm'], {
-      stderr: { write: () => undefined },
-      stdout: { write: (message) => stdoutBuffer.push(message) },
-    });
+    const exitCode = await runCli(
+      ['add', 'studio', '@fluojs/testing', '--dev', '--dry-run', '--package-manager', 'pnpm'],
+      {
+        stderr: { write: () => undefined },
+        stdout: { write: (message) => stdoutBuffer.push(message) },
+      },
+    );
 
     expect(exitCode).toBe(0);
     expect(stdoutBuffer.join('')).toContain('Would run: pnpm add -D @fluojs/studio @fluojs/testing');
@@ -4348,7 +4824,10 @@ exit 7
   it('detects the add package manager from project lockfiles before user-agent fallback', async () => {
     const workspaceDirectory = mkdtempSync(join(tmpdir(), 'fluo-cli-'));
     createdDirectories.push(workspaceDirectory);
-    writeFileSync(join(workspaceDirectory, 'package.json'), JSON.stringify({ name: 'test-app', private: true }, null, 2));
+    writeFileSync(
+      join(workspaceDirectory, 'package.json'),
+      JSON.stringify({ name: 'test-app', private: true }, null, 2),
+    );
     writeFileSync(join(workspaceDirectory, 'yarn.lock'), '');
     const stdoutBuffer: string[] = [];
 
@@ -4405,7 +4884,9 @@ exit 7
     expect(stdoutBuffer.join('')).toContain('Next steps:');
     expect(stdoutBuffer.join('')).toContain('cd <app-name>');
     expect(stdoutBuffer.join('')).toContain('pnpm dev');
-    expect(stdoutBuffer.join('')).toContain('Docs: https://github.com/fluojs/fluo/tree/main/docs/getting-started/quick-start.md');
+    expect(stdoutBuffer.join('')).toContain(
+      'Docs: https://github.com/fluojs/fluo/tree/main/docs/getting-started/quick-start.md',
+    );
   });
 
   it('prints `new` usage for `create --help`', async () => {
@@ -4433,9 +4914,19 @@ exit 7
     expect(exitCode).toBe(0);
     expect(stdoutBuffer.join('')).toContain('Usage: fluo generate|g <kind> <name> [options]');
     expect(stdoutBuffer.join('')).toMatch(/\| Schematic\s+\| Aliases\s+\| Wiring\s+\| Description\s+\|/);
-    const rows = stdoutBuffer.join('').split('\n').filter((line) => /^\|\s*[a-z][a-z0-9-]*\s*\|/u.test(line))
-      .map((line) => line.split('|').slice(1, 4).map((cell) => cell.trim()));
-    expect(rows).toEqual(expectedGenerators.map((entry) => [entry.kind, entry.aliases.join(', ') || '-', entry.wiring]));
+    const rows = stdoutBuffer
+      .join('')
+      .split('\n')
+      .filter((line) => /^\|\s*[a-z][a-z0-9-]*\s*\|/u.test(line))
+      .map((line) =>
+        line
+          .split('|')
+          .slice(1, 4)
+          .map((cell) => cell.trim()),
+      );
+    expect(rows).toEqual(
+      expectedGenerators.map((entry) => [entry.kind, entry.aliases.join(', ') || '-', entry.wiring]),
+    );
 
     for (const entry of generatorManifest) {
       expect(stdoutBuffer.join('')).toContain(entry.schematic);
@@ -4451,7 +4942,9 @@ exit 7
     expect(stdoutBuffer.join('')).not.toContain('Usage: fluo new|create');
     expect(stdoutBuffer.join('')).toContain('Next steps:');
     expect(stdoutBuffer.join('')).toContain("Run 'pnpm typecheck'");
-    expect(stdoutBuffer.join('')).toContain('Docs: https://github.com/fluojs/fluo/tree/main/docs/getting-started/generator-workflow.md');
+    expect(stdoutBuffer.join('')).toContain(
+      'Docs: https://github.com/fluojs/fluo/tree/main/docs/getting-started/generator-workflow.md',
+    );
   });
 
   it('prints inspect usage for `help inspect`', async () => {
@@ -4470,7 +4963,9 @@ exit 7
     expect(stdoutBuffer.join('')).toContain('--timing');
     expect(stdoutBuffer.join('')).toContain('--report');
     expect(stdoutBuffer.join('')).toContain('--output <path>');
-    expect(stdoutBuffer.join('')).toContain('Docs: https://github.com/fluojs/fluo/tree/main/docs/getting-started/quick-start.md');
+    expect(stdoutBuffer.join('')).toContain(
+      'Docs: https://github.com/fluojs/fluo/tree/main/docs/getting-started/quick-start.md',
+    );
   });
 
   it('prints typegen usage for `help typegen`', async () => {
@@ -4513,7 +5008,7 @@ exit 7
     const lifecycleLogPath = join(workspaceDirectory, 'close.log');
     const stdoutBuffer: string[] = [];
     const stderrBuffer: string[] = [];
-    const lifecycleFixture = await import(pathToFileURL(inspectFixtureModulePath).href) as {
+    const lifecycleFixture = (await import(pathToFileURL(inspectFixtureModulePath).href)) as {
       configureInspectLifecycleLogPath(logPath: string): void;
       resetInspectLifecycleLogPath(): void;
     };
@@ -4562,7 +5057,10 @@ exit 7
     const stderrBuffer: string[] = [];
 
     mkdirSync(runtimeDirectory, { recursive: true });
-    writeFileSync(join(projectDirectory, 'package.json'), JSON.stringify({ name: 'inspected-project', type: 'module' }));
+    writeFileSync(
+      join(projectDirectory, 'package.json'),
+      JSON.stringify({ name: 'inspected-project', type: 'module' }),
+    );
     writeFileSync(
       join(runtimeDirectory, 'package.json'),
       JSON.stringify({
@@ -4606,12 +5104,15 @@ exit 7
   it('loads TypeScript source modules for inspect without narrowing native JavaScript module support', async () => {
     const stdoutBuffer: string[] = [];
     const stderrBuffer: string[] = [];
-    const exitCode = await runCli(['inspect', inspectTypeScriptFixtureModulePath, '--export', 'AdminModule', '--json'], {
-      cwd: process.cwd(),
-      loadRuntimeInspectionModule,
-      stderr: { write: (message) => stderrBuffer.push(message) },
-      stdout: { write: (message) => stdoutBuffer.push(message) },
-    });
+    const exitCode = await runCli(
+      ['inspect', inspectTypeScriptFixtureModulePath, '--export', 'AdminModule', '--json'],
+      {
+        cwd: process.cwd(),
+        loadRuntimeInspectionModule,
+        stderr: { write: (message) => stderrBuffer.push(message) },
+        stdout: { write: (message) => stdoutBuffer.push(message) },
+      },
+    );
 
     expectCliCommandSuccess(exitCode, stdoutBuffer, stderrBuffer);
 
@@ -4804,44 +5305,47 @@ exit 7
     expect(report.summary.healthStatus).toBe('healthy');
   });
 
-  it.each(['direct path', 'symlink'] as const)('rejects a %s output alias to the inspected application module', async (aliasKind) => {
-    // Given
-    const fixtureDirectory = mkdtempSync(join(dirname(inspectFixtureModulePath), 'inspect-output-alias-'));
-    createdDirectories.push(fixtureDirectory);
-    const modulePath = join(fixtureDirectory, 'app.module.mjs');
-    const source = readFileSync(inspectFixtureModulePath, 'utf8');
-    writeFileSync(modulePath, source, 'utf8');
-    const outputPath = aliasKind === 'direct path'
-      ? modulePath
-      : join(fixtureDirectory, 'inspect-output.json');
-    if (aliasKind === 'symlink') {
-      symlinkSync(modulePath, outputPath);
-    }
-    const stdoutBuffer: string[] = [];
-    const stderrBuffer: string[] = [];
+  it.each(['direct path', 'symlink'] as const)(
+    'rejects a %s output alias to the inspected application module',
+    async (aliasKind) => {
+      // Given
+      const fixtureDirectory = mkdtempSync(join(dirname(inspectFixtureModulePath), 'inspect-output-alias-'));
+      createdDirectories.push(fixtureDirectory);
+      const modulePath = join(fixtureDirectory, 'app.module.mjs');
+      const source = readFileSync(inspectFixtureModulePath, 'utf8');
+      writeFileSync(modulePath, source, 'utf8');
+      const outputPath = aliasKind === 'direct path' ? modulePath : join(fixtureDirectory, 'inspect-output.json');
+      if (aliasKind === 'symlink') {
+        symlinkSync(modulePath, outputPath);
+      }
+      const stdoutBuffer: string[] = [];
+      const stderrBuffer: string[] = [];
 
-    // When
-    const exitCode = await runCli(['inspect', modulePath, '--output', outputPath], {
-      cwd: process.cwd(),
-      stderr: { write: (message) => stderrBuffer.push(message) },
-      stdout: { write: (message) => stdoutBuffer.push(message) },
-    });
+      // When
+      const exitCode = await runCli(['inspect', modulePath, '--output', outputPath], {
+        cwd: process.cwd(),
+        stderr: { write: (message) => stderrBuffer.push(message) },
+        stdout: { write: (message) => stdoutBuffer.push(message) },
+      });
 
-    // Then
-    expect(exitCode).toBe(1);
-    expect(stdoutBuffer).toEqual([]);
-    expect(stderrBuffer).toHaveLength(1);
-    expect(readFileSync(modulePath, 'utf8')).toBe(source);
-    // The lazy `runCli` facade transforms the full CLI module graph on first use,
-    // which exceeds the default per-test budget on a cold Vitest cache.
-  }, 90000);
+      // Then
+      expect(exitCode).toBe(1);
+      expect(stdoutBuffer).toEqual([]);
+      expect(stderrBuffer).toHaveLength(1);
+      expect(readFileSync(modulePath, 'utf8')).toBe(source);
+      // The lazy `runCli` facade transforms the full CLI module graph on first use,
+      // which exceeds the default per-test budget on a cold Vitest cache.
+    },
+    90000,
+  );
 
   it('delegates inspect --mermaid output to Studio when resolvable', async () => {
     const stdoutBuffer: string[] = [];
     const exitCode = await runCli(['inspect', inspectFixtureModulePath, '--mermaid'], {
       cwd: process.cwd(),
       loadRuntimeInspectionModule,
-      loadStudioMermaidRenderer: async () => (snapshot) => `graph TD\n  STUDIO["components: ${snapshot.components.length}"]`,
+      loadStudioMermaidRenderer: async () => (snapshot) =>
+        `graph TD\n  STUDIO["components: ${snapshot.components.length}"]`,
       stderr: { write: () => undefined },
       stdout: { write: (message) => stdoutBuffer.push(message) },
     });
@@ -4860,7 +5364,8 @@ exit 7
     const exitCode = await runCli(['inspect', inspectFixtureModulePath, '--mermaid', '--output', outputPath], {
       cwd: process.cwd(),
       loadRuntimeInspectionModule,
-      loadStudioMermaidRenderer: async () => (snapshot) => `graph TD\n  STUDIO["components: ${snapshot.components.length}"]`,
+      loadStudioMermaidRenderer: async () => (snapshot) =>
+        `graph TD\n  STUDIO["components: ${snapshot.components.length}"]`,
       stderr: { write: (message) => stderrBuffer.push(message) },
       stdout: { write: (message) => stdoutBuffer.push(message) },
     });
@@ -5212,7 +5717,9 @@ exit 7
     expect(existsSync(join(workspaceDirectory, 'src', 'users', 'user.repo.ts'))).toBe(true);
     expect(existsSync(join(workspaceDirectory, 'src', 'users', 'create-user.request.dto.ts'))).toBe(true);
     expect(existsSync(join(workspaceDirectory, 'src', 'users', 'user.response.dto.ts'))).toBe(true);
-    expect(readFileSync(join(workspaceDirectory, 'src', 'users', 'user.module.ts'), 'utf8')).toContain('providers: [UserRepo, UserService]');
+    expect(readFileSync(join(workspaceDirectory, 'src', 'users', 'user.module.ts'), 'utf8')).toContain(
+      'providers: [UserRepo, UserService]',
+    );
     expect(stdoutBuffer.join('')).toContain('Wiring: files only');
   });
 
@@ -5221,7 +5728,10 @@ exit 7
     createdDirectories.push(workspaceDirectory);
 
     mkdirSync(join(workspaceDirectory, 'src'), { recursive: true });
-    writeFileSync(join(workspaceDirectory, 'package.json'), JSON.stringify({ name: 'test-app', private: true }, null, 2));
+    writeFileSync(
+      join(workspaceDirectory, 'package.json'),
+      JSON.stringify({ name: 'test-app', private: true }, null, 2),
+    );
 
     const moduleExitCode = await runCli(['g', 'module', 'Billing', '--with-slice-test'], {
       cwd: workspaceDirectory,
@@ -5245,8 +5755,12 @@ exit 7
     expect(readFileSync(join(workspaceDirectory, 'src', 'billings', 'billing.slice.test.ts'), 'utf8')).toContain(
       'Test.createTestingModule({ rootModule: BillingModule })',
     );
-    expect(readFileSync(join(workspaceDirectory, 'src', 'users', 'user.slice.test.ts'), 'utf8')).toContain('overrideProvider(UserRepo)');
-    expect(readFileSync(join(workspaceDirectory, 'src', 'users', 'user.slice.test.ts'), 'utf8')).toContain('.useValue({');
+    expect(readFileSync(join(workspaceDirectory, 'src', 'users', 'user.slice.test.ts'), 'utf8')).toContain(
+      'overrideProvider(UserRepo)',
+    );
+    expect(readFileSync(join(workspaceDirectory, 'src', 'users', 'user.slice.test.ts'), 'utf8')).toContain(
+      '.useValue({',
+    );
     expect(readFileSync(join(workspaceDirectory, 'test', 'users.e2e.test.ts'), 'utf8')).toContain(
       "import { AppModule } from '../src/app';",
     );
@@ -5526,8 +6040,12 @@ exit 7
     expect(existsSync(join(projectDirectory, 'src', 'app.test.ts'))).toBe(true);
     expect(existsSync(join(projectDirectory, 'test', 'app.e2e.test.ts'))).toBe(true);
     expect(readmeContent).toContain('FluoFactory.create');
-    expect(readmeContent).toContain('Default baseline: when you omit `--platform`, `fluo new` still generates the Node.js + Fastify HTTP starter by default');
-    expect(readmeContent).toContain('Broader runtime/adapter package coverage is documented in the fluo docs and package READMEs; this generated starter intentionally describes only the wired starter path above');
+    expect(readmeContent).toContain(
+      'Default baseline: when you omit `--platform`, `fluo new` still generates the Node.js + Fastify HTTP starter by default',
+    );
+    expect(readmeContent).toContain(
+      'Broader runtime/adapter package coverage is documented in the fluo docs and package READMEs; this generated starter intentionally describes only the wired starter path above',
+    );
     expect(packageJson.dependencies).toHaveProperty('@fluojs/platform-nodejs');
     expect(mainContent).toContain("from '@fluojs/platform-nodejs'");
     expect(readmeContent).not.toContain('runFastifyApplication');
@@ -5543,7 +6061,6 @@ exit 7
     expect(appE2eTestContent).toContain("app.request('GET', '/health').send()");
     expect(appE2eTestContent).toContain("app.request('GET', '/ready').send()");
     expect(appE2eTestContent).toContain("app.request('GET', '/greeting/').send()");
-
   }, 90000);
 
   it('keeps the local sandbox outside the repo workspace', () => {
@@ -5722,7 +6239,9 @@ exit 7
     });
 
     expect(exitCode).toBe(1);
-    expect(stderrBuffer.join('')).toContain('Invalid --package-manager value "berry". Use one of: pnpm, npm, yarn, bun.');
+    expect(stderrBuffer.join('')).toContain(
+      'Invalid --package-manager value "berry". Use one of: pnpm, npm, yarn, bun.',
+    );
     expect(existsSync(join(workspaceDirectory, 'starter-app'))).toBe(false);
   });
 
@@ -5761,14 +6280,17 @@ exit 7
   it('uses the explicit user agent for a React starter even when the environment differs', async () => {
     const cwd = mkdtempSync(join(tmpdir(), 'fluo-cli-'));
     createdDirectories.push(cwd);
-    const exitCode = await runCli(['create', 'react-app', '--starter', 'react-vite-ssr', '--package-manager', 'pnpm', '--no-git'], {
-      cwd,
-      env: { npm_config_user_agent: 'pnpm/10.4.1' },
-      userAgent: 'pnpm/10.9.0',
-      skipInstall: true,
-      stderr: { write: () => undefined },
-      stdout: { write: () => undefined },
-    });
+    const exitCode = await runCli(
+      ['create', 'react-app', '--starter', 'react-vite-ssr', '--package-manager', 'pnpm', '--no-git'],
+      {
+        cwd,
+        env: { npm_config_user_agent: 'pnpm/10.4.1' },
+        userAgent: 'pnpm/10.9.0',
+        skipInstall: true,
+        stderr: { write: () => undefined },
+        stdout: { write: () => undefined },
+      },
+    );
     expect(exitCode).toBe(0);
     expect(JSON.parse(readFileSync(join(cwd, 'react-app', 'package.json'), 'utf8')).packageManager).toBe('pnpm@10.9.0');
   });
@@ -5786,7 +6308,9 @@ exit 7
     });
 
     expect(exitCode).toBe(0);
-    expect(readFileSync(join(workspaceDirectory, 'starter-app', 'package.json'), 'utf8')).toContain('"packageManager": "bun@1.2.5"');
+    expect(readFileSync(join(workspaceDirectory, 'starter-app', 'package.json'), 'utf8')).toContain(
+      '"packageManager": "bun@1.2.5"',
+    );
   });
 
   it('rejects traversal-style project names for `new` before scaffolding side effects', async () => {
@@ -5833,7 +6357,9 @@ exit 7
     });
 
     expect(exitCode).toBe(0);
-    expect(readFileSync(join(workspaceDirectory, "starter'app", 'src', 'greeting', 'greeting.repo.ts'), 'utf8')).toContain('project: "starter\'app"');
+    expect(
+      readFileSync(join(workspaceDirectory, "starter'app", 'src', 'greeting', 'greeting.repo.ts'), 'utf8'),
+    ).toContain('project: "starter\'app"');
   });
 
   it('prints generate usage for an unknown schematic', async () => {
@@ -6171,11 +6697,14 @@ exit 7
     writeFileSync(servicePath, 'export class CustomUserService {}\n', 'utf8');
 
     const stdoutBuffer: string[] = [];
-    const exitCode = await runCli(['g', 'service', 'User', '--dry-run', '--force', '--target-directory', 'custom-src'], {
-      cwd: workspaceDirectory,
-      stderr: { write: () => undefined },
-      stdout: { write: (message) => stdoutBuffer.push(message) },
-    });
+    const exitCode = await runCli(
+      ['g', 'service', 'User', '--dry-run', '--force', '--target-directory', 'custom-src'],
+      {
+        cwd: workspaceDirectory,
+        stderr: { write: () => undefined },
+        stdout: { write: (message) => stdoutBuffer.push(message) },
+      },
+    );
 
     const output = stdoutBuffer.join('');
 
@@ -6248,7 +6777,9 @@ exit 7
     expect(stdoutBuffer.join('')).toContain('--only <comma-list>');
     expect(stdoutBuffer.join('')).toContain('Next steps:');
     expect(stdoutBuffer.join('')).toContain('--apply');
-    expect(stdoutBuffer.join('')).toContain('Docs: https://github.com/fluojs/fluo/tree/main/docs/getting-started/migrate-from-nestjs.md');
+    expect(stdoutBuffer.join('')).toContain(
+      'Docs: https://github.com/fluojs/fluo/tree/main/docs/getting-started/migrate-from-nestjs.md',
+    );
   });
 
   it('runs migrate in dry-run by default and only writes with --apply', async () => {

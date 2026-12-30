@@ -1,6 +1,16 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -37,7 +47,9 @@ const LOCAL_PACKAGE_DIRECTORY_BY_NAME = {
   '@fluojs/vite': 'vite',
 } as const;
 
-const FIXTURE_WORKSPACE_DEPENDENCIES: Partial<Record<keyof typeof LOCAL_PACKAGE_DIRECTORY_BY_NAME, Record<string, string>>> = {
+const FIXTURE_WORKSPACE_DEPENDENCIES: Partial<
+  Record<keyof typeof LOCAL_PACKAGE_DIRECTORY_BY_NAME, Record<string, string>>
+> = {
   '@fluojs/http': {
     '@fluojs/core': 'workspace:^',
     '@fluojs/di': 'workspace:^',
@@ -99,7 +111,11 @@ function readDirectorySnapshot(rootDirectory: string): Record<string, string> {
 }
 
 function createLocalPackageCacheDirectory(repoRoot: string): string {
-  return join(tmpdir(), 'fluo-cli-local-packages', createHash('sha1').update(resolve(repoRoot)).digest('hex').slice(0, 12));
+  return join(
+    tmpdir(),
+    'fluo-cli-local-packages',
+    createHash('sha1').update(resolve(repoRoot)).digest('hex').slice(0, 12),
+  );
 }
 
 function createFixtureLocalRepo(): string {
@@ -120,7 +136,8 @@ function createFixtureLocalRepo(): string {
           files: ['dist'],
           main: 'dist/index.js',
           types: 'dist/index.d.ts',
-          dependencies: FIXTURE_WORKSPACE_DEPENDENCIES[packageName as keyof typeof LOCAL_PACKAGE_DIRECTORY_BY_NAME] ?? {},
+          dependencies:
+            FIXTURE_WORKSPACE_DEPENDENCIES[packageName as keyof typeof LOCAL_PACKAGE_DIRECTORY_BY_NAME] ?? {},
         },
         null,
         2,
@@ -133,11 +150,10 @@ function createFixtureLocalRepo(): string {
 
   execFileSync('git', ['init'], { cwd: repoRoot, stdio: 'ignore' });
   execFileSync('git', ['add', '.'], { cwd: repoRoot, stdio: 'ignore' });
-  execFileSync(
-    'git',
-    ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.com', 'commit', '-m', 'fixture'],
-    { cwd: repoRoot, stdio: 'ignore' },
-  );
+  execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.com', 'commit', '-m', 'fixture'], {
+    cwd: repoRoot,
+    stdio: 'ignore',
+  });
 
   return repoRoot;
 }
@@ -155,7 +171,9 @@ function createDefaultLocalScaffoldOptions(targetDirectory: string, repoRoot: st
 }
 
 function expectGeneratedConfigRegistration(appFile: string): void {
-  expect(appFile).toContain("ConfigModule.forRoot({\n      envFilePaths: ['.env'],\n      processEnv: process.env,\n    })");
+  expect(appFile).toContain(
+    "ConfigModule.forRoot({\n      envFilePaths: ['.env'],\n      processEnv: process.env,\n    })",
+  );
   expect(appFile).not.toContain("envFile: '.env'");
 }
 
@@ -212,30 +230,31 @@ function writeStubPackage(projectDirectory: string, packageName: string, source:
   mkdirSync(packageDirectory, { recursive: true });
   writeFileSync(
     join(packageDirectory, 'package.json'),
-    `${JSON.stringify({
-      exports: packageName === '@fluojs/microservices'
-        ? {
-            '.': './index.js',
-            './kafka': './index.js',
-            './nats': './index.js',
-            './rabbitmq': './index.js',
-          }
-        : './index.js',
-      name: packageName,
-      type: 'module',
-      version: '0.0.0-test',
-    }, null, 2)}\n`,
+    `${JSON.stringify(
+      {
+        exports:
+          packageName === '@fluojs/microservices'
+            ? {
+                '.': './index.js',
+                './kafka': './index.js',
+                './nats': './index.js',
+                './rabbitmq': './index.js',
+              }
+            : './index.js',
+        name: packageName,
+        type: 'module',
+        version: '0.0.0-test',
+      },
+      null,
+      2,
+    )}\n`,
     'utf8',
   );
   writeFileSync(join(packageDirectory, 'index.js'), source, 'utf8');
 }
 
 function installImportSafeBrokerStarterStubs(projectDirectory: string): void {
-  writeStubPackage(
-    projectDirectory,
-    '@fluojs/core',
-    `export function Module() {\n  return () => undefined;\n}\n`,
-  );
+  writeStubPackage(projectDirectory, '@fluojs/core', `export function Module() {\n  return () => undefined;\n}\n`);
   writeStubPackage(
     projectDirectory,
     '@fluojs/config',
@@ -287,110 +306,137 @@ function assertGeneratedBrokerStarterIsImportAndInspectSafe(projectDirectory: st
 }
 
 describe('scaffoldBootstrapApp', () => {
-  it.each([false, true])('compiles and discovers generated HTTP and unit consumers (siblings: %s)', async (dependencies) => {
-    const targetDirectory = realpathSync(mkdtempSync(join(tmpdir(), 'fluo-generated-consumer-')));
-    temporaryDirectories.push(targetDirectory);
-    await scaffoldBootstrapApp({
-      ...DEFAULT_BOOTSTRAP_SCHEMA, packageManager: 'pnpm', projectName: 'consumer',
-      skipInstall: true, targetDirectory,
-    });
-    const directory = join(targetDirectory, 'src/users');
-    mkdirSync(directory);
-    for (const file of [
-      ...generateResourceFiles('User'),
-      ...generateControllerFiles('User', { hasService: dependencies }),
-      ...generateServiceFiles('User', { hasRepo: dependencies }),
-      ...generateRepoFiles('User'),
-    ]) writeFileSync(join(directory, file.path), file.content);
-    const expectedTests = Object.keys(readDirectorySnapshot(targetDirectory))
-      .filter((path) => path.endsWith('.test.ts')).map((path) => join(targetDirectory, path)).sort();
-    const workspace = fileURLToPath(new URL('../../../../', import.meta.url));
-    const nodeModules = join(targetDirectory, 'node_modules');
-    mkdirSync(nodeModules);
-    for (const entry of readdirSync(join(workspace, 'node_modules'))) {
-      symlinkSync(join(workspace, 'node_modules', entry), join(nodeModules, entry));
-    }
-    mkdirSync(join(nodeModules, '@fluojs'));
-    for (const [name, path] of Object.entries(LOCAL_PACKAGE_DIRECTORY_BY_NAME)) {
-      symlinkSync(join(workspace, 'packages', path), join(nodeModules, name));
-    }
-    const compile = () => spawnSync(process.execPath, [require.resolve('typescript/bin/tsc'), '-p', 'tsconfig.json', '--noEmit'], {
-      cwd: targetDirectory, encoding: 'utf8', timeout: 30_000,
-    });
-    const reportPath = join(targetDirectory, 'discovery.json');
-    const test = () => spawnSync('pnpm', ['test', '--maxWorkers=1', '--reporter=json', `--outputFile=${reportPath}`], {
-      cwd: targetDirectory, encoding: 'utf8', timeout: 30_000,
-    });
-    const compiled = compile();
-    expect(compiled.error).toBeUndefined();
-    expect(compiled.status, compiled.stdout + compiled.stderr).toBe(0);
-    const tested = test();
-    expect(tested.error).toBeUndefined();
-    expect(tested.status, tested.stdout + tested.stderr).toBe(0);
-    const report = JSON.parse(readFileSync(reportPath, 'utf8'));
-    expect(report.numFailedTests).toBe(0);
-    expect(report.testResults.map((result: { name: string }) => result.name).sort()).toEqual(expectedTests);
-    expect(expectedTests).toEqual(expect.arrayContaining([
-      join(directory, 'user.controller.test.ts'), join(directory, 'user.service.test.ts'),
-      join(directory, 'user.repo.test.ts'), join(targetDirectory, 'test/app.e2e.test.ts'),
-    ]));
-
-    const file = join(directory, 'user.controller.test.ts');
-    const original = readFileSync(file, 'utf8');
-    for (const mutation of [
-      `${original}\nconst = ;\n`,
-      original.replace(/import \{ UserController \} from ['"].\/user.controller['"];?/u, ''),
-    ]) {
-      expect(mutation).not.toBe(original);
-      try {
-        writeFileSync(file, mutation);
-        const invalidCompile = compile();
-        expect(invalidCompile.error).toBeUndefined();
-        expect(invalidCompile.status).toBe(2);
-        expect(invalidCompile.stdout).toContain('user.controller.test.ts');
-        const invalidTest = test();
-        expect(invalidTest.error).toBeUndefined();
-        expect(invalidTest.status).toBe(1);
-      } finally {
-        writeFileSync(file, original);
+  it.each([false, true])(
+    'compiles and discovers generated HTTP and unit consumers (siblings: %s)',
+    async (dependencies) => {
+      const targetDirectory = realpathSync(mkdtempSync(join(tmpdir(), 'fluo-generated-consumer-')));
+      temporaryDirectories.push(targetDirectory);
+      await scaffoldBootstrapApp({
+        ...DEFAULT_BOOTSTRAP_SCHEMA,
+        packageManager: 'pnpm',
+        projectName: 'consumer',
+        skipInstall: true,
+        targetDirectory,
+      });
+      const directory = join(targetDirectory, 'src/users');
+      mkdirSync(directory);
+      for (const file of [
+        ...generateResourceFiles('User'),
+        ...generateControllerFiles('User', { hasService: dependencies }),
+        ...generateServiceFiles('User', { hasRepo: dependencies }),
+        ...generateRepoFiles('User'),
+      ])
+        writeFileSync(join(directory, file.path), file.content);
+      const expectedTests = Object.keys(readDirectorySnapshot(targetDirectory))
+        .filter((path) => path.endsWith('.test.ts'))
+        .map((path) => join(targetDirectory, path))
+        .sort();
+      const workspace = fileURLToPath(new URL('../../../../', import.meta.url));
+      const nodeModules = join(targetDirectory, 'node_modules');
+      mkdirSync(nodeModules);
+      for (const entry of readdirSync(join(workspace, 'node_modules'))) {
+        symlinkSync(join(workspace, 'node_modules', entry), join(nodeModules, entry));
       }
-    }
-    const restored = compile();
-    expect(restored.status, restored.stdout + restored.stderr).toBe(0);
-    const restoredTest = test();
-    expect(restoredTest.status, restoredTest.stdout + restoredTest.stderr).toBe(0);
-  }, 120_000);
+      mkdirSync(join(nodeModules, '@fluojs'));
+      for (const [name, path] of Object.entries(LOCAL_PACKAGE_DIRECTORY_BY_NAME)) {
+        symlinkSync(join(workspace, 'packages', path), join(nodeModules, name));
+      }
+      const compile = () =>
+        spawnSync(process.execPath, [require.resolve('typescript/bin/tsc'), '-p', 'tsconfig.json', '--noEmit'], {
+          cwd: targetDirectory,
+          encoding: 'utf8',
+          timeout: 30_000,
+        });
+      const reportPath = join(targetDirectory, 'discovery.json');
+      const test = () =>
+        spawnSync('pnpm', ['test', '--maxWorkers=1', '--reporter=json', `--outputFile=${reportPath}`], {
+          cwd: targetDirectory,
+          encoding: 'utf8',
+          timeout: 30_000,
+        });
+      const compiled = compile();
+      expect(compiled.error).toBeUndefined();
+      expect(compiled.status, compiled.stdout + compiled.stderr).toBe(0);
+      const tested = test();
+      expect(tested.error).toBeUndefined();
+      expect(tested.status, tested.stdout + tested.stderr).toBe(0);
+      const report = JSON.parse(readFileSync(reportPath, 'utf8'));
+      expect(report.numFailedTests).toBe(0);
+      expect(report.testResults.map((result: { name: string }) => result.name).sort()).toEqual(expectedTests);
+      expect(expectedTests).toEqual(
+        expect.arrayContaining([
+          join(directory, 'user.controller.test.ts'),
+          join(directory, 'user.service.test.ts'),
+          join(directory, 'user.repo.test.ts'),
+          join(targetDirectory, 'test/app.e2e.test.ts'),
+        ]),
+      );
 
-  it.each([
-    { version: 'workspace Babel 8' },
-    { version: 'isolated Babel 8' },
-  ])('transforms decorated application and test files through the generated config with $version', async ({ version }) => {
-    const babelRoot = version === 'isolated Babel 8'
-      ? execFileSync(process.execPath, [fileURLToPath(new URL('../../../../tooling/babel/babel8-fixture.mjs', import.meta.url))], { encoding: 'utf8' })
-      : undefined;
-    if (babelRoot) {
-      temporaryDirectories.push(babelRoot);
-    }
-    const targetDirectory = realpathSync(mkdtempSync(join(tmpdir(), 'fluo-scaffold-test-decorators-')));
-    temporaryDirectories.push(targetDirectory);
-    await scaffoldBootstrapApp({
-      ...DEFAULT_BOOTSTRAP_SCHEMA,
-      packageManager: 'pnpm',
-      projectName: 'starter-app',
-      skipInstall: true,
-      targetDirectory,
-    });
-    symlinkSync(
-      babelRoot ? join(babelRoot, 'node_modules') : fileURLToPath(new URL('../../../../node_modules', import.meta.url)),
-      join(targetDirectory, 'node_modules'),
-      'dir',
-    );
+      const file = join(directory, 'user.controller.test.ts');
+      const original = readFileSync(file, 'utf8');
+      for (const mutation of [
+        `${original}\nconst = ;\n`,
+        original.replace(/import \{ UserController \} from ['"].\/user.controller['"];?/u, ''),
+      ]) {
+        expect(mutation).not.toBe(original);
+        try {
+          writeFileSync(file, mutation);
+          const invalidCompile = compile();
+          expect(invalidCompile.error).toBeUndefined();
+          expect(invalidCompile.status).toBe(2);
+          expect(invalidCompile.stdout).toContain('user.controller.test.ts');
+          const invalidTest = test();
+          expect(invalidTest.error).toBeUndefined();
+          expect(invalidTest.status).toBe(1);
+        } finally {
+          writeFileSync(file, original);
+        }
+      }
+      const restored = compile();
+      expect(restored.status, restored.stdout + restored.stderr).toBe(0);
+      const restoredTest = test();
+      expect(restoredTest.status, restoredTest.stdout + restoredTest.stderr).toBe(0);
+    },
+    120_000,
+  );
 
-    const babel: typeof import('@babel/core') = babelRoot
-      ? await import(pathToFileURL(join(babelRoot, 'node_modules/@babel/core/lib/index.js')).href)
-      : { transformAsync };
-    for (const file of ['src/dto.ts', 'src/dto.test.ts']) {
-      const transformed = await babel.transformAsync(`
+  it.each([{ version: 'workspace Babel 8' }, { version: 'isolated Babel 8' }])(
+    'transforms decorated application and test files through the generated config with $version',
+    async ({ version }) => {
+      const babelRoot =
+        version === 'isolated Babel 8'
+          ? execFileSync(
+              process.execPath,
+              [fileURLToPath(new URL('../../../../tooling/babel/babel8-fixture.mjs', import.meta.url))],
+              { encoding: 'utf8' },
+            )
+          : undefined;
+      if (babelRoot) {
+        temporaryDirectories.push(babelRoot);
+      }
+      const targetDirectory = realpathSync(mkdtempSync(join(tmpdir(), 'fluo-scaffold-test-decorators-')));
+      temporaryDirectories.push(targetDirectory);
+      await scaffoldBootstrapApp({
+        ...DEFAULT_BOOTSTRAP_SCHEMA,
+        packageManager: 'pnpm',
+        projectName: 'starter-app',
+        skipInstall: true,
+        targetDirectory,
+      });
+      symlinkSync(
+        babelRoot
+          ? join(babelRoot, 'node_modules')
+          : fileURLToPath(new URL('../../../../node_modules', import.meta.url)),
+        join(targetDirectory, 'node_modules'),
+        'dir',
+      );
+
+      const babel: typeof import('@babel/core') = babelRoot
+        ? await import(pathToFileURL(join(babelRoot, 'node_modules/@babel/core/lib/index.js')).href)
+        : { transformAsync };
+      for (const file of ['src/dto.ts', 'src/dto.test.ts']) {
+        const transformed = await babel.transformAsync(
+          `
       const bindings: string[] = [];
       function Field(_value: undefined, context: ClassFieldDecoratorContext) {
         bindings.push(String(context.name));
@@ -405,21 +451,24 @@ describe('scaffoldBootstrapApp', () => {
       }
       const dto = new TestDto();
       export default { bindings, code: dto.code };
-    `, {
-      babelrc: false,
-      configFile: join(targetDirectory, 'babel.config.cjs'),
-      cwd: targetDirectory,
-      filename: join(targetDirectory, file),
-    });
+    `,
+          {
+            babelrc: false,
+            configFile: join(targetDirectory, 'babel.config.cjs'),
+            cwd: targetDirectory,
+            filename: join(targetDirectory, file),
+          },
+        );
 
-      expect(transformed).not.toBeNull();
-      if (!transformed?.code) {
-        throw new TypeError(`Expected generated Babel config to transform ${file}.`);
+        expect(transformed).not.toBeNull();
+        if (!transformed?.code) {
+          throw new TypeError(`Expected generated Babel config to transform ${file}.`);
+        }
+        const module = await import(`data:text/javascript;base64,${Buffer.from(transformed.code).toString('base64')}`);
+        expect(module.default).toEqual({ bindings: ['name'], code: 'base' });
       }
-      const module = await import(`data:text/javascript;base64,${Buffer.from(transformed.code).toString('base64')}`);
-      expect(module.default).toEqual({ bindings: ['name'], code: 'base' });
-    }
-  });
+    },
+  );
 
   it('generates TS6 starter configs without deprecated baseUrl aliases', async () => {
     const targetDirectory = mkdtempSync(join(tmpdir(), 'fluo-scaffold-'));
@@ -443,7 +492,10 @@ describe('scaffoldBootstrapApp', () => {
     const tsconfigBuild = readFileSync(join(targetDirectory, 'tsconfig.build.json'), 'utf8');
     const appFile = readFileSync(join(targetDirectory, 'src', 'app.ts'), 'utf8');
     const mainFile = readFileSync(join(targetDirectory, 'src', 'main.ts'), 'utf8');
-    const greetingControllerFile = readFileSync(join(targetDirectory, 'src', 'greeting', 'greeting.controller.ts'), 'utf8');
+    const greetingControllerFile = readFileSync(
+      join(targetDirectory, 'src', 'greeting', 'greeting.controller.ts'),
+      'utf8',
+    );
     const greetingRepoFile = readFileSync(join(targetDirectory, 'src', 'greeting', 'greeting.repo.ts'), 'utf8');
     const greetingModuleFile = readFileSync(join(targetDirectory, 'src', 'greeting', 'greeting.module.ts'), 'utf8');
     const greetingSliceTest = readFileSync(join(targetDirectory, 'src', 'greeting', 'greeting.slice.test.ts'), 'utf8');
@@ -599,7 +651,6 @@ describe('scaffoldBootstrapApp', () => {
       cwd: targetDirectory,
       stdio: 'pipe',
     });
-
   }, 30_000);
 
   it('invalidates stale local package cache tarballs from the old rewrite pipeline', async () => {
@@ -643,7 +694,9 @@ describe('scaffoldBootstrapApp', () => {
 
     await scaffoldBootstrapApp(createDefaultLocalScaffoldOptions(targetDirectory, repoRoot));
 
-    const refreshedTarballPath = readLocalDependencyTarballPaths(targetDirectory).find((tarballPath) => tarballPath.endsWith(`/${staleTarballName}`));
+    const refreshedTarballPath = readLocalDependencyTarballPaths(targetDirectory).find((tarballPath) =>
+      tarballPath.endsWith(`/${staleTarballName}`),
+    );
     expect(refreshedTarballPath).toBeTruthy();
     expect(readFileSync(refreshedTarballPath!, 'utf8')).not.toContain('stale tarball from old rewrite pipeline');
     expectPackedManifestUsesPublishedWorkspaceCaretPolicy(refreshedTarballPath!);
@@ -697,8 +750,12 @@ describe('scaffoldBootstrapApp', () => {
     const mainFile = readFileSync(join(targetDirectory, 'src', 'main.ts'), 'utf8');
 
     expect(mainFile).toContain('const app = await FluoFactory.create(AppModule, {');
-    expect(readme).toContain('Default baseline: when you omit `--platform`, `fluo new` still generates the Node.js + Fastify HTTP starter by default');
-    expect(readme).toContain('Broader runtime/adapter package coverage is documented in the fluo docs and package READMEs; this generated starter intentionally describes only the wired starter path above');
+    expect(readme).toContain(
+      'Default baseline: when you omit `--platform`, `fluo new` still generates the Node.js + Fastify HTTP starter by default',
+    );
+    expect(readme).toContain(
+      'Broader runtime/adapter package coverage is documented in the fluo docs and package READMEs; this generated starter intentionally describes only the wired starter path above',
+    );
     expect(readme).not.toContain('Bun');
     expect(readme).not.toContain('Deno');
     expect(readme).not.toContain('Cloudflare');
@@ -710,7 +767,9 @@ describe('scaffoldBootstrapApp', () => {
     expect(mainFile).not.toContain('Bun');
     expect(mainFile).not.toContain('Deno');
     expect(mainFile).not.toContain('Cloudflare');
-    expect(mainFile).toContain("import { createConsoleApplicationLogger, createNodeShutdownSignalRegistration } from '@fluojs/platform-nodejs';");
+    expect(mainFile).toContain(
+      "import { createConsoleApplicationLogger, createNodeShutdownSignalRegistration } from '@fluojs/platform-nodejs';",
+    );
   });
 
   it('generates the Express application starter scaffold', async () => {
@@ -798,14 +857,18 @@ describe('scaffoldBootstrapApp', () => {
     expect(packageJson.scripts?.dev).toBe('fluo dev');
     expect(packageJson.scripts?.start).toBe('bun dist/main.js');
     expect(tsconfig.compilerOptions?.types).toEqual(['node', 'bun']);
-    expect(readme).toContain('Bun runtime + Bun native HTTP via `FluoFactory.create(..., { adapter, shutdownRegistration })` then `app.listen()`');
-    expect(readme).toContain('defaulting to Bun\'s native watch loop');
+    expect(readme).toContain(
+      'Bun runtime + Bun native HTTP via `FluoFactory.create(..., { adapter, shutdownRegistration })` then `app.listen()`',
+    );
+    expect(readme).toContain("defaulting to Bun's native watch loop");
     expect(readme).toContain('fluo dev --runner fluo');
     expect(readme).toContain('Bun-native production commands');
     expect(readme).toContain('bun dist/main.js');
     expect(appFile).toContain('processEnv: process.env');
     expect(appFile).not.toContain('Bun.env');
-    expect(mainFile).toContain("import { BunHttpApplicationAdapter, createBunShutdownSignalRegistration } from '@fluojs/platform-bun';");
+    expect(mainFile).toContain(
+      "import { BunHttpApplicationAdapter, createBunShutdownSignalRegistration } from '@fluojs/platform-bun';",
+    );
     expect(mainFile).toContain("Bun.env.PORT ?? '3000'");
     expect(mainFile).toContain('adapter: BunHttpApplicationAdapter.create({ port, shutdownTimeoutMs: 30_000 })');
     expect(mainFile).toContain('shutdownRegistration: createBunShutdownSignalRegistration()');
@@ -847,7 +910,9 @@ describe('scaffoldBootstrapApp', () => {
     expect(packageJson.dependencies).not.toHaveProperty('@fluojs/platform-fastify');
     expect(packageJson.dependencies).not.toHaveProperty('@fluojs/platform-express');
     expect(mainFile).toContain('const app = await FluoFactory.create(AppModule, {');
-    expect(mainFile).toContain("import { NodeHttpApplicationAdapter, createConsoleApplicationLogger, createNodeShutdownSignalRegistration } from '@fluojs/platform-nodejs';");
+    expect(mainFile).toContain(
+      "import { NodeHttpApplicationAdapter, createConsoleApplicationLogger, createNodeShutdownSignalRegistration } from '@fluojs/platform-nodejs';",
+    );
     expect(mainFile).toContain('await app.listen();');
     expect(mainFile).toContain('logger: createConsoleApplicationLogger(),');
     expect(mainFile).toContain("import { FluoFactory } from '@fluojs/runtime';");
@@ -1256,7 +1321,10 @@ describe('scaffoldBootstrapApp', () => {
 
   it('uses envFilePaths for every generated transport and mixed config registration', async () => {
     const recipes = [
-      ...(['tcp', 'redis-streams', 'mqtt', 'grpc', 'nats', 'kafka', 'rabbitmq'] as const).map((transport) => ({ shape: 'microservice' as const, transport })),
+      ...(['tcp', 'redis-streams', 'mqtt', 'grpc', 'nats', 'kafka', 'rabbitmq'] as const).map((transport) => ({
+        shape: 'microservice' as const,
+        transport,
+      })),
       { shape: 'mixed' as const, transport: 'tcp' as const },
     ];
 

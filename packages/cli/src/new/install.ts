@@ -48,19 +48,13 @@ class DependencyInstallationError extends Error {
   }
 }
 
-function appendStreamOutput(
-  stream: NodeJS.ReadableStream | null | undefined,
-  output: string[],
-): void {
+function appendStreamOutput(stream: NodeJS.ReadableStream | null | undefined, output: string[]): void {
   stream?.on('data', (chunk) => {
     output.push(typeof chunk === 'string' ? chunk : chunk.toString());
   });
 }
 
-function waitForChildProcess(
-  child: ChildProcess,
-  capturedOutput?: string[],
-): Promise<void> {
+function waitForChildProcess(child: ChildProcess, capturedOutput?: string[]): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     child.on('error', reject);
     child.on('close', (code) => {
@@ -134,9 +128,8 @@ export async function installDependencies(
   packageManager: PackageManager,
   options: InstallDependenciesOptions = {},
 ): Promise<void> {
-  const hasCorepack = packageManager === 'yarn'
-    ? (options.isCorepackAvailable ?? checkCommandAvailability('corepack'))
-    : undefined;
+  const hasCorepack =
+    packageManager === 'yarn' ? (options.isCorepackAvailable ?? checkCommandAvailability('corepack')) : undefined;
   const { args, command } = resolveInstallCommand(packageManager, { isCorepackAvailable: hasCorepack });
 
   if (packageManager === 'yarn' && hasCorepack === false) {
